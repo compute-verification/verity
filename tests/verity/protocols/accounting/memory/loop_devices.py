@@ -1,9 +1,11 @@
 """What the memory specs' device tests share: each spec hosted from its Lean package, the adapter's store
-(`weight_store.Store`) encoded on the CPU, and the prover's device in a process of its own (`verity.runtime.process`'s
-`protocol` and `capabilities`, the device's data `child`'s)."""
+(`weight_store.Store`) encoded on the CPU, under a salt Python derives (`store`) or as one run of the setup's spec
+leaves it (`set_up`), and the prover's device in a process of its own (`verity.runtime.process`'s `protocol` and
+`capabilities`, the device's data `child`'s)."""
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import fcntl
 import functools
@@ -57,21 +59,60 @@ def hosted(kind: str) -> loop.Hosted:
     return loop.Hosted.of((str(package / ".lake" / "build" / "bin" / exe), "spec"), f"adaptive({id})")
 
 
-@functools.cache
-def store(blocks_per_segment: int) -> weight_store.Store:
-    """A real `weight_store.Store` of one small int8 tensor at the registered scheme's point but `blocks_per_segment`
-    blocks in its one segment, encoded on the CPU (`weight_store.geometry` so narrowed while it encodes)."""
-    import torch
-
-    w = {"a.weight": torch.randint(-128, 128, (6, 40), dtype=torch.int8, generator=torch.Generator().manual_seed(7))}
+@contextlib.contextmanager
+def narrowed(blocks_per_segment: int):
+    """`weight_store.geometry` at the registered scheme's point but `blocks_per_segment` blocks a segment, while a
+    store's layout is made."""
     geometry = weight_store.geometry
     narrow = dataclasses.replace(geometry(SCHEME), blocks_per_segment=blocks_per_segment)
     weight_store.geometry = lambda _scheme: narrow
     try:
-        layout, commitment = weight_store.commit(SCHEME, w)
-        return weight_store.encode(layout, w, commitment, weight_store.salt(SALT_SOURCE, commitment), "test", None)
+        yield narrow
     finally:
         weight_store.geometry = geometry
+
+
+def weights(n: int = 240) -> dict[str, Any]:
+    """One small int8 tensor of `n` bytes, the same in every process that builds it."""
+    import torch
+
+    return {"a.weight": torch.randint(-128, 128, (n,), dtype=torch.int8, generator=torch.Generator().manual_seed(7))}
+
+
+@functools.cache
+def store(blocks_per_segment: int) -> weight_store.Store:
+    """A real `weight_store.Store` of `weights` at the registered scheme's point but `blocks_per_segment` blocks in its
+    one segment, encoded on the CPU under a salt Python derives."""
+    w = weights()
+    with narrowed(blocks_per_segment):
+        layout, commitment = weight_store.commit(SCHEME, w)
+        return weight_store.encode(layout, w, commitment, weight_store.salt(SALT_SOURCE, commitment), "test", None)
+
+
+def set_up(tensors: Mapping[str, Any], blocks_per_segment: int, state: Path | None = None,
+           seed: bytes = b"the setup's spec") -> weight_store.Store:
+    """The adapter's store one honest run of the setup's spec leaves (`PousVerifier.SetupSpec`, which `pous-setup spec`
+    hosts) at the registered scheme's point but `blocks_per_segment` blocks a segment: ``W`` committed, the salt the
+    verifier flipped after it, ``C*`` encoded on the CPU a segment a message (`weight_store.Setup`), and what the
+    verifier published, which its device keeps, in the state directory `state`'s kept store where it has one. Refuses
+    unless the verifier accepts."""
+    from verity.commitments.domains import POUS_P2_SETUP
+    from verity.runtime.runner import run
+
+    with narrowed(blocks_per_segment):
+        layout, commitment = weight_store.commit(SCHEME, tensors)
+    device = weight_store.Setup(layout, tensors, commitment)
+    setup = loop.Hosted.of((str(D.build(spec("pous")[0], "pous-setup")), "spec"), POUS_P2_SETUP)
+    kept: dict[str, str] = {}
+    r = run(config(setup, layout.params.manifest()), setup.parties, "simulated", state,
+            protocols={setup.id: loop.protocol(setup)}, seed=seed, authenticate=False,
+            capabilities={"prover": {"programs": {setup.id: device.programs()}, "given": commitment},
+                          "verifier": {"kept": kept}})
+    if r.status != "completed" or r.outcomes["verifier"] != {"outcome": {"bit": True, "reason": None}, "refused": None}:
+        raise RuntimeError(f"the setup's run is not accepted: {r.status} {r.outcomes}")
+    if state is not None:
+        kept = json.loads((state / "verifier" / loop.KEPT).read_text())
+    return device.store(bytes.fromhex(kept[setup.id]))
 
 
 def wipe_params(labels: int, k: int, limit_ns: int) -> sw.WipeParams:

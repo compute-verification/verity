@@ -2,8 +2,8 @@
 attester's (`loop_device.device`), its key loaded from a device directory under the pin its data holds, at S1's deployed
 parameters, and the prover's over the adapter's store (`period_device.programs` on a `weight_store.Store` of one block,
 encoded on the CPU). Each honest run is accepted: on the small point's store, which a run of the setup's spec left
-(`test_setup_spec.set_up`), on the adapter's, and with the prover in a process of its own over TCP, every party's clock
-virtual. Data that pins no key is refused by name before any key is read."""
+(`test_setup_spec.set_up`), on the adapter's, which a run of that spec left too (`loop_devices.set_up`), and with the
+prover in a process of its own over TCP, every party's clock virtual. Data that pins no key is refused by name before any key is read."""
 
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ def test_one_honest_run_with_the_attesters_pinned_device_is_accepted(attester) -
 @lake
 @pytest.mark.slow
 def test_one_honest_run_on_the_adapters_store_is_accepted(attester) -> None:
-    store = L.store(1)
+    store = L.set_up(L.weights(), 1)
     point = dataclasses.replace(store.point, k=K, limit_ns=LIMIT_NS)
     accepted(point, store.published(), attester[0], attester[1], period_device.programs(store))
 
@@ -79,7 +79,7 @@ def test_one_honest_run_on_the_adapters_store_is_accepted(attester) -> None:
 def test_one_honest_run_with_the_prover_in_a_process_of_its_own_over_tcp_is_accepted(attester, tmp_path) -> None:
     """The prover's device in a child process over loopback, the attester's and the verifier's here; each party's
     clock is virtual and seeded, so no wall-clock time decides the session's deadlines."""
-    store = L.store(1)
+    store = L.set_up(L.weights(), 1)
     point = dataclasses.replace(store.point, k=K, limit_ns=LIMIT_NS)
     accepted(point, store.published(), attester[0], attester[1], state=tmp_path / "state",
              child=lambda given: L.child(tmp_path / "prover.json", "pous", given, store=store))

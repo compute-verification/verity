@@ -3,7 +3,9 @@ its commitment to `W`, the verifier flips the salt, the prover's device sends `C
 (`period_prover.setup_programs`), and the verifier sends what the setup check publishes, which its device keeps. One
 honest run is accepted and leaves in the verifier's kept store the setup that Python's `verifier_key_from_encoding`
 gives at the salt the verifier flipped; a device that answers one segment with another's bytes is refused with the
-setup check's refusal by name, which names the segment before Python's reason. `set_up` is the store such a run leaves, on which `test_run_spec` runs PoUS's run."""
+setup check's refusal by name, which names the segment before Python's reason. The adapter's device
+(`weight_store.Setup`) sends the segments `weight_store.encode` holds under the same salt and leaves that store.
+`set_up` is the store such a run leaves, on which `test_run_spec` runs PoUS's run."""
 
 from __future__ import annotations
 
@@ -75,6 +77,31 @@ def test_the_device_s_segments_are_c_star_in_the_evidence_s_form_and_leave_the_s
     assert left == period_prover._encoded(POINT, w, published.commitment, salt, 1)
     with pytest.raises(ValueError, match="not of this W under this salt"):
         period_prover.set_up(STORE, POINT, bytes(len(salt)), canonical_json_bytes(published.to_json()))
+
+
+def test_the_adapter_s_device_sends_the_segments_encode_holds_and_leaves_its_store() -> None:
+    from tests.verity.protocols.accounting.memory import loop_devices as L
+    from verity.protocols.accounting.memory.pous.prover import weight_store
+
+    w = L.weights(3000)
+    with L.narrowed(1):
+        layout, commitment = weight_store.commit(L.SCHEME, w)
+    q, salt = layout.params, bytes(range(setup.SALT_BITS // 8))
+    assert q.segments == 2
+    whole = weight_store.encode(layout, w, commitment, salt, "test", None)
+    device = weight_store.Setup(layout, w, commitment)
+    with pytest.raises(ValueError, match="segment 1 of C\\* is asked for after 0 of its 2"):
+        device.segment(salt + (1).to_bytes(4, "big"))
+    device = weight_store.Setup(layout, w, commitment)
+    sent = [device.segment(salt + s.to_bytes(4, "big")) for s in range(q.segments)]
+    assert sent == [period.framed_segment(seg) for seg in whole.segments()]
+    with pytest.raises(ValueError, match="a second salt"):
+        device.segment(bytes(len(salt)) + bytes(4))
+    left = device.store(canonical_json_bytes(whole.published().to_json()))
+    assert (left.salt, left.root, left.digests, left.segments()) == (salt, whole.root, whole.digests, whole.segments())
+    other = R.Setup(q.blocks, commitment, whole.root, bytes(len(salt)))
+    with pytest.raises(ValueError, match="not of this W under its salt"):
+        device.store(canonical_json_bytes(other.to_json()))
 
 
 def test_one_honest_run_is_accepted_and_the_verifier_keeps_the_setup_python_gives_at_its_salt() -> None:
