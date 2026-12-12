@@ -26,6 +26,7 @@ from verity_vllm.observe import capture as C
 from verity_vllm.observe import events as E
 from verity_vllm.observe.capture import Capture, ObserverConfig
 from verity_vllm.observe.log import read_log
+from verity_vllm.observe.runners import propose_site
 
 BLOCK_SIZE = 2
 NUM_BLOCKS = 16
@@ -961,6 +962,52 @@ def test_the_v1_runner_is_captured_through_its_own_sample_with_its_logits_in_the
         assert [e.op for e in enters if e.phase == "sample"][:2] == ["aten.permute.default", "aten.mm.default"]
     note = next(data for text, data in _notes(events) if text.startswith("external buffers"))
     assert sorted(note["buffers"]) == ["kv_cache[attn]", "runner.input_ids", "runner.kv_caches[0]", "runner.positions"]
+
+
+class _V1DraftingRunner(_V1Runner):
+    """The V1 runner with an MTP drafter: `propose_draft_token_ids` picks each request's next token from the sampled ids
+    (`prepare_next_token_ids_padded`) before it calls `drafter.propose`."""
+
+    def __init__(self, model: _Model, steps: list[dict]) -> None:
+        super().__init__(model, steps)
+        self.drafter = _Speculator(model)
+
+    def propose_draft_token_ids(self, sampled: Any) -> Any:
+        next_ids = sampled[:, -1].contiguous()
+        return self.drafter.propose(self.input_batch, next_ids)
+
+
+def test_the_v1_runners_draft_phase_holds_its_propose_whole_with_the_drafters_roots_through_the_same_hook(tmp_path, device):
+    model = _Model()
+    runner = _V1DraftingRunner(model, STEPS)
+    capture = Capture(SimpleNamespace(runner=runner, model=model), header=None, log_path=tmp_path / "log.jsonl",
+                      config=ObserverConfig(triton=False, draft=True))
+    capture.install()
+    assert capture.runner_kind == "v1" and capture.drafter is runner.drafter.model
+    for step in (0, 1):
+        runner.execute_model(_scheduled(step))
+        out = runner._sample(runner.logits, None)
+        assert _held(capture)[0] == step and capture._cur.awaiting_draft
+        assert runner.propose_draft_token_ids(out.sampled_token_ids).tolist() == [15, 15]
+        assert _held(capture) == (None, step)
+    # a propose outside a held step (a dummy run's) passes through unobserved
+    runner.propose_draft_token_ids(torch.tensor([[1]]))
+    assert capture.rec.active is False and len(runner.drafter.calls) == 3
+    events, starts = _logged(tmp_path, capture)
+    assert capture.errors == [] and [s.step for s in starts] == [0, 1]
+    assert [r.name for r in capture.roots] == ["table", "scale", "drafter.eh"]
+    for start in starts:
+        enters = [e for e in events if isinstance(e, E.DispatchEnter) and e.step == start.step]
+        assert _runs([e.phase for e in enters]) == ["other", "forward", "other", "sample", "draft"]
+        # the next-token pick before `drafter.propose` is the draft phase's first launch
+        assert [e.op for e in enters if e.phase == "draft"][0] == "aten.select.int"
+
+
+def test_each_runner_proposes_through_its_own_site():
+    v2, v1 = _Runner(_Model(), STEPS), _V1DraftingRunner(_Model(), STEPS)
+    v2.speculator = _Speculator(v2.model)
+    assert propose_site(v2, "v2") == (v2.speculator, "propose")
+    assert propose_site(v1, "v1") == (v1, "propose_draft_token_ids")
 
 
 def test_a_runner_with_neither_sample_method_or_both_is_refused():

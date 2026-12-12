@@ -6,7 +6,7 @@ calls `runner.sample(hidden_states, input_batch, grammar_output)` (lm_head GEMM,
 `runner._sample(logits, spec_decode_metadata)` (the sampler; V1's lm_head GEMM ends execute_model and takes phase "sample").
 Both are wrapped, each observed under its own phase, "forward" or "sample" (input preparation before the model's root
 forward is "other" when module hooks are on); dummy / profile runs and empty steps pass through.
-The speculator's `propose`, after `sample`, is observed only under the opt-in draft phase (`capture_draft`).
+The drafts' propose, after the sample, is observed only under the opt-in draft phase (`capture_draft`).
 
 Log order requires `StepStart` (whose facts are known only after input preparation) before the step's dispatch
 events, and `SampleEnd` needs the sampled ids: the step's events are **buffered in memory**; the tiny per-step
