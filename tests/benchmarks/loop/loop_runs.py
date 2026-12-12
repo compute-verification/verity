@@ -4,7 +4,7 @@ wipe's (`MemoryAttester.WipeSpec`) and PoUB's P2 run (`Poub.P2RunSpec`), under t
 its device over host memory (`wipe-devices`: `wipe_device` over a `wipe_store.StoreProver`, its served fill 1 GiB in
 messages of the spec's largest chunk), and P2's run on the devices a deployment binds (`p2-devices`: `p2_device` over
 the adapter's store, `loop_device`). The benchmark
-loads it by file; the prover's process (`verity.runtime.process`) imports it by name and reads the run it is in from
+loads it by file; a party's process (`verity.runtime.process`) imports it by name and reads the run it is in from
 `ENV`, whose protocol is the module's `PROTOCOL`. Each spec is served with its statement said in the run
 (`adaptive`)."""
 
@@ -32,7 +32,7 @@ MEMORY = ROOT / "tests/verity/protocols/accounting/memory"
 TESTS = [MEMORY / "pous/verifier/check", MEMORY / "pous/verifier", MEMORY / "pous/attester/lean",
          MEMORY / "poub/verifier/lean"]
 ENV = "VERITY_LOOP_RUN"
-"""What the prover's process reads of its run: JSON ``{"kind", "size", "out"}``."""
+"""What a party's process reads of its run: JSON ``{"kind", "size", "out"}``."""
 ATTESTER = "memory"
 SECRET = b"the verifier's secret"
 
@@ -367,7 +367,7 @@ RUNS: tuple[Run, ...] = (
 
 @functools.cache
 def here() -> Case:
-    """The run `ENV` names, in the prover's process."""
+    """The run `ENV` names, in a party's process."""
     said = json.loads(of(__file__).get(ENV))
     run = next(r for r in RUNS if r.name == said["kind"])
     return run.case(said["size"], Path(said["out"]))
