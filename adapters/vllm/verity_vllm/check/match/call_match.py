@@ -74,9 +74,9 @@ class CheckOptions:
     jobs: int = option("--jobs", type=int, default=1, help="children evaluating at a time")
     batch: int = option("--batch", type=int, default=64,
                         help="Calls of one Definition a child evaluates, together in one `evaluate_batch` (it packs 64 to a word)")
-    batch_mb: int = option("--batch-mb", type=int, default=256,
-                           help="operand bytes one `evaluate_batch` of a child holds (the bit-sliced path holds about 64 bytes per operand byte)")
-    call_s: int = option("--call-s", type=int, default=600, help="a child's time")
+    batch_mb: int = option("--batch-mb", type=int, default=1024,
+                           help="operand bytes one `evaluate_batch` of a child holds (it takes about 11 bytes per operand byte)")
+    call_s: int = option("--call-s", type=int, default=600, help="a child's time for each `evaluate_batch`")
     call_gb: int = option("--call-gb", type=int, default=64,
                           help="address space a child may take past the fold's, at most its share of the job's cgroup room")
     budget_s: int = option("--budget-s", type=int, default=0, help="stop starting Calls after this many seconds (0: none)")
@@ -317,6 +317,7 @@ def check(a: CheckOptions) -> int:
         return spec.name == "Embedding" or bool(call_eval.gemm_rows(spec) and spec.bindings["N"] > a.rows_over)
 
     def run(ms: list[dict], args: list[list[np.ndarray]]) -> list[dict]:
+        signal.alarm(a.call_s)
         stacked = [np.stack([x[j].reshape(-1) for x in args]) for j in range(len(args[0]))]
         got = np.asarray(evaluate_batch(ms[0]["_spec"], *stacked)).reshape(len(ms), -1)
         return [call_eval.call_twin(store, m, [int(x) for x in g], writes) for m, g in zip(ms, got)]
