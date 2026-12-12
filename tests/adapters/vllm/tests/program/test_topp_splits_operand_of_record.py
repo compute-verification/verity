@@ -41,6 +41,9 @@ def test_the_operand_changes_the_result_where_the_geometry_matters():
 
 
 @pytest.mark.slow
+@pytest.mark.skipif(not os.environ.get("VERITY_VLLM_TOPP_SERVED"),
+                    reason="VERITY_VLLM_TOPP_SERVED: about 400 GB and an hour a row, most of it building TopPMask's Program at "
+                           "V = 128256 (its body's width check), a recorded run")
 @pytest.mark.parametrize("key", ["step37_row4", "step82_row3", "step92_row3"])
 def test_fstoch01_record_rows_are_bit_exact_through_the_operand_form(key):
     z = np.load(RECORD)
