@@ -5,22 +5,11 @@
 and `Frames`. `session(side, request, respond)` is one session with the challenger's side: `request` sent to the side
 (`challenger_session.Side`), each index answered with `respond(index)`, and the side's report back. `PROTOCOL` declares
 its one role and `start` how a deployment starts it; the challenger's is `challenger_party.PROTOCOL`'s.
-
-`subprotocol(period_dir, node, out, side_of=...)` is `benchmarks/all_protocols`' subprotocol for space: by default it sets the node's
-store up once at `point_for`'s certified point and audits it every period, the coins fresh from the OS. The memory
-attester is a party of its own (`challenger_party`) on `period.json`'s `challenger_host`, with its own coins and a key
-at S1's deployed parameters (`memory_attester.LMS`) that `onsite.device_key` makes once on that host; the
-prover and the verifier run on the node.
 """
 
 from __future__ import annotations
 
-import hashlib
-import json
-import os
-import secrets
 import socket
-import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -37,23 +26,7 @@ from verity.protocols.accounting.memory.pous.attester.challenger_session import 
     Frames,
     Polled,
     Side,
-    command,
-    placement,
     run,
-)
-from verity.protocols.accounting.memory.pous.prover.period_prover import (
-    EncodedStore,
-    Session,
-    audit,
-    records,
-    setup_store,
-)
-from verity.protocols.accounting.memory.pous.verifier.period import (
-    SETUP_WORKERS,
-    deployment,
-    point_for,
-    serve,
-    unjudged,
 )
 
 
@@ -114,62 +87,5 @@ def session(side: Side, request: Mapping[str, Any], respond: Callable[[int], byt
     return out | {"rounds": rounds - out.get("warmups", 0)}
 
 
-def subprotocol(period_dir: Path, node: str, out: Path, *, side_of: Callable[..., Side],
-        session: Session) -> dict[str, Any]:
-    """Space's subprotocol (`subprotocol(period_dir, node, out, side_of=...) -> answer`). The node's store is set up
-    once, at the smallest point P2's certificates cover (`point_for`): `W` is the node's records at its first period
-    (`records`, the auditor's ledger in them cut to the entries their window cites), encoded in up to `SETUP_WORKERS`
-    processes and kept beside the periods (`pous-store`), and every period audits it with fresh coins, so an accepted
-    period certifies `s_bits > 0` at the certificate's `eps`. The memory attester is a party of its own on `period.json`'s `challenger_host` (`side_of(period, node, key, local)`,
-    which the caller that starts the run hands in, the runtime's `Side.of`; on this node by default, a process whose key
-    and session log are beside the periods) and the prover is here, answering it in `session`
-    (`challenger_prover.session`, which the caller hands in too). With `pous-run-protocol` and `pous-setup` among the
-    period's tools, the Lean verifier answers alone; without `pous-run-protocol` the Python's
-    reject or undecided stands and its accept is undecided (`unjudged`). It writes `out/pous.case.json` (onsite's PoUS
-    case), `out/pous.json` and, in a period that set a store up, `out/pous-setup.case.json`. Which host ran each party,
-    whether `trusted-device`'s premise holds for the session's key (`challenger_session.placement`, under
-    `period.json`'s `deployment`), and that setup was checked by the developer, not the auditor
-    (`challenger_session.SETUP`), go in `pous.json` and in an accepted answer's profile (`placement`)."""
-    doc = json.loads((Path(period_dir) / "period.json").read_text())
-    tools = doc.get("tools") or {}
-    workers = min(SETUP_WORKERS, len(os.sched_getaffinity(0)))
-    party = side_of(doc, node, "pous", command(Path(period_dir).parent / "pous-challenger"))
-    kept = Path(period_dir).parent / "pous-store"
-    t = time.monotonic()
-    if not (kept / "store.json").exists():
-        store = records(period_dir)
-        held = setup_store(store, secrets.token_bytes(64), point_for(len(store)), workers=workers)
-        held.save(kept)
-        fresh = True
-    else:
-        held, fresh = EncodedStore.load(kept), False
-    setup_s = round(time.monotonic() - t, 2)
-    t = time.monotonic()
-    period = audit(node, held, secrets.token_bytes(64), party=party, session=session)
-    seconds = round(time.monotonic() - t, 2)
-    key_sha512 = hashlib.sha512(bytes.fromhex(period.case["params"]["trusted"][0])).hexdigest()
-    where = placement(node, party.host, key_sha512, **deployment(doc))
-    answer, lean = period.answer, {}
-    if "pous-run-protocol" in tools:
-        answer = lean["run"] = serve(tools["pous-run-protocol"], [period.case])[0]
-    else:
-        answer = unjudged(answer)
-    if fresh and "pous-setup" in tools:
-        lean["setup"] = serve(tools["pous-setup"], [period.setup_case])[0]
-        if lean["setup"]["verdict"] != "accept":
-            raise RuntimeError(f"pous-setup refused the setup the Python accepted: {lean['setup']}")
-    if answer["profile"] is not None:
-        answer = answer | {"profile": answer["profile"] | {"placement": where}}
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "pous.case.json").write_text(json.dumps(period.case, sort_keys=True))
-    if fresh:
-        (out / "pous-setup.case.json").write_text(json.dumps(period.setup_case, sort_keys=True))
-    q = held.point.params
-    (out / "pous.json").write_text(json.dumps({
-        "answer": answer, "blocks": q.blocks, "eps": str(period.eps), "lean": lean, "placement": where,
-        "s_bits": period.public("s_bits"), "seconds": seconds,
-        "setup": {"fresh": fresh, "seconds": setup_s if fresh else 0}, "w_bytes": q.w_bytes}, sort_keys=True, indent=1))
-    return answer
 
-
-__all__ = ["PROTOCOL", "Prover", "answer", "session", "start", "subprotocol"]
+__all__ = ["PROTOCOL", "Prover", "answer", "session", "start"]

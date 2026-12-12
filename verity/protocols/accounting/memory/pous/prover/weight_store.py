@@ -323,7 +323,7 @@ def audit(store: Store, node: str, coins: bytes, **kw: Any) -> Any:
 def subprotocol(store: Store | None, period_dir: str | Path, node: str, out: str | Path, *, audit: Callable[..., Any],
         side_of: Callable[..., Any], fresh: bool, answered: Callable[[], int],
         schemes: Mapping[str, Any] | None = None, protocol: str | None = None) -> dict[str, Any]:
-    """One period's PoUS of ``store``, as `challenger_prover.subprotocol` runs it for a node's records: the memory attester at
+    """One period's PoUS of ``store``: the memory attester at
     ``period.json``'s ``challenger_host`` (``side_of``, the runtime's ``Side.of``, its side's key and session log in
     ``pous-challenger`` beside the periods when it is this node), fresh coins handed to ``audit`` (the holder's
     `audit`), and the Lean's answer where the period's tools name ``pous-run-protocol`` (and, at the first period,

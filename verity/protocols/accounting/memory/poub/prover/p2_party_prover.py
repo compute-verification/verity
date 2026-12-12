@@ -56,13 +56,13 @@ class Prover:
         c = identity.capabilities
         self.store: Peer = c["store"]
         self.log: Callable[[str], None] = c.get("log") or (lambda _m: None)
-        return [Send(P2.VERIFIER, Message("Request", body=P2.line_of("request", dict(params))))]
+        return [Send(P2.VERIFIER, Message("Request", body=p2.line_of("request", dict(params))))]
 
     def on(self, r: Received) -> list[Any]:
         m = r.message
         if m.type in ("Closed", "Refused"):
             return [Finish(None, "closed")]
-        (kind, v), = P2.message(m.body).items()
+        (kind, v), = p2.message(m.body).items()
         out: list[Any] = []
         if kind == "hold":
             self.store.hold(v["registration"])
