@@ -20,12 +20,12 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
     - `accounting/`: the accounting layer: `compute/pouw`, `memory/pous`, `memory/poub` and `network`, each attester
       inside its accounting protocol. Compilation, which comes first, has no directory yet.
     - `policy/`: the policy layer, `training_detection/inference_only`.
-    - `remote/` and `onsite/`: the two lists of subprotocols an auditor accepts, each a spec (`verifier/lean/`):
+    - `remote/` and `onsite/`: the two lists an auditor accepts, each a spec (`verifier/lean/`):
       `remote/`, an auditor with no devices at the datacenter; `onsite/`, one with devices there.
     - `run/`: no protocol. Its `verifier/` holds the Lean both lists read to join their entries, beside the older
       format's composition (`lean/`), and the auditor device's challenger service (`live_challenger/`).
     - `registration/`: the registration protocol (its site log's types are the Site's).
-    - `interface/`: the spec format and `build`, in Lean, beside the interface each check implements.
+    - `Spec.lean`: the spec format, with `build` in `verity/runtime/lean/`; `interface/`: each check's Lean interface.
     - `experimental/`: the protocols being tried that no configuration lists (`dither/`, `pearl_c4/`).
 
     Inside a protocol, `verifier/` is trusted code (its Lean verifier, `lean/`, and while one stands, a Python copy that

@@ -145,7 +145,7 @@ means = "how a compiled Lean verifier is started and when its answer is read: th
 
 [[tree]]
 path = "verity/runtime/"
-means = "runs parties over channels (pipes, framing, handshake)"
+means = "runs parties over channels (pipes, framing, handshake), and the one loop over a spec, in Lean (lean/, core_runtime)"
 
 [[tree]]
 path = "verity/protocols/"
@@ -233,7 +233,7 @@ means = "the challenger's program, which the auditor's device runs"
 
 [[tree]]
 path = "verity/protocols/proof/recursion/"
-means = "one proof system's verifier proved in another's proofs, and the outer prover's release side"
+means = "one proof system's verifier proved in another's proofs, recursion over a spec in Lean (verifier/lean/, core_rec), and the outer prover's release side"
 protocol = true
 
 [[tree]]
@@ -324,7 +324,27 @@ means = "experimental/NAME/, a whole directory no configuration lists; made with
 
 [[tree]]
 path = "verity/protocols/interface/"
-means = "the spec format (Core.Spec) and build, the one loop, in Lean; the shape every protocol's check has (Core.Protocol, its command line and its outcome), which remains until the served command runs the spec; and the periods, which every protocol's package reads"
+means = "the shape every protocol's check has (Core.Protocol, its command line and its outcome), which remains until the served command runs the spec; and the periods, which every protocol's package reads"
+
+[[tree]]
+path = "verity/protocols/Spec.lean"
+means = "the spec format (Core.Spec): a protocol written once, its parties and its rounds in order; every protocol is a value of it"
+
+[[tree]]
+path = "verity/protocols/lakefile.toml"
+means = "the spec format's Lake package, core_spec, whose one library is Spec.lean"
+
+[[tree]]
+path = "verity/protocols/lake-manifest.json"
+means = "the spec format's Lake manifest"
+
+[[tree]]
+path = "verity/protocols/lean-toolchain"
+means = "the spec format's Lean toolchain, the one every package shares"
+
+[[tree]]
+path = "verity/protocols/lean-audit.json"
+means = "the spec format's lock, whose `own` names Spec.lean as the one file the package reads"
 
 [[tree]]
 path = "verity/protocols/__init__.py"

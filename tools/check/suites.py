@@ -297,7 +297,7 @@ CUSTODY_ENV, STORE_REQUIRED_ENV, REGRESSION_ENV = "CHECK_STORE_CUSTODY", "VERITY
 AFTER_LEAN = ("verity-flock", "verity-lean-audit", "verity-difftest", "pous-verifier", "core-identity", "verity-core-composition",
               "verity", "verity-core-evaluate", "verity-core-zk-server",
               "verity/protocols/proof/recursion/verifier/vstar_cli", "verity/protocols/proof/flock/verifier/sigma", "verity-core-sampled-proofs",
-              "verity/protocols/registration/verifier/lean",
+              "verity/protocols/registration/verifier/lean", "verity/protocols",
               "verity/protocols/accounting/memory/poub/verifier/lean", "verity/protocols/accounting/memory/poub/verifier",
               "verity/protocols/accounting/memory/poub",
               "verity/protocols/accounting/network/verifier/network", "verity-pouw-window-difftest",

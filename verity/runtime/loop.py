@@ -1,5 +1,5 @@
 """A party of a spec as the runtime runs it. The loop is Lean's (`Core.Order.walk`, in
-`verity/protocols/interface/CoreProtocol/Build.lean`): `LoopParty` starts the executable that hosts the spec
+`verity/runtime/lean/Runtime/Build.lean`): `LoopParty` starts the executable that hosts the spec
 (`Core.Hosted.main`) once for its part in a run, tells it each message the party sends or receives, asks it for the
 party's next move and does what the move says. The executable walks from where the walk stands (`Core.Cursor`, which
 moves as the walk of every message held, `Core.Opened.walk`); under `check` (`Hosted.check`, or `CHECK_ALL`) it

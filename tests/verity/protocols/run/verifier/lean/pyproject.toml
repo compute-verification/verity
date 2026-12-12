@@ -48,7 +48,7 @@ inputs = [
           "verity/protocols/registration/verifier/registration.py", "verity/protocols/registration/verifier/site_log.py",
           "verity/protocols/registration/verifier/lean",
           "verity/site/__init__.py", "verity/site/device.py", "tests/verity/tests", "verity/channel.py", "verity/release.py", "verity/runtime",
-          "verity/protocols/onsite/verifier/lean", "verity/protocols/remote/verifier/lean", "verity/protocols/interface", "verity/site/lean", "verity/protocols/accounting/verifier/lean",
+          "verity/protocols/onsite/verifier/lean", "verity/protocols/remote/verifier/lean", "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/protocols/lake-manifest.json", "verity/runtime/lean", "verity/protocols/proof/recursion/verifier/lean", "verity/site/lean", "verity/protocols/accounting/verifier/lean",
           "verity/protocols/accounting/compute/pouw/verifier", "verity/protocols/proof/spot",
           # pouw_credit_cases.registry_window, which POUW_PERIOD_CASES' windows read, builds them from PoUW's H1 circuits
           "verity/protocols/accounting/compute/pouw/prover/__init__.py", "verity/protocols/accounting/compute/pouw/prover/circuit",

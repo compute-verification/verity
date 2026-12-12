@@ -2079,6 +2079,18 @@ def test_inputs_are_the_package_its_path_dependencies_and_the_auditor(tmp_path, 
     assert "pkg/a/inner/X.lean" not in LA.own_files("pkg/a", nested)
 
 
+def test_a_lock_stating_its_own_files_keeps_only_those_and_its_lake_files(tmp_path, monkeypatch):
+    lock = json.dumps({"own": ["A.lean"]})
+    _tree(tmp_path, monkeypatch, {"pkg/a/lean-audit.json": lock, "pkg/a/other.py": "", "pkg/a/sub/Other.lean": "",
+                                  "pkg/a/sub/lakefile.toml": "", "pkg/b/lean-audit.json": lock, "pkg/b/other.py": ""})
+    files = LA.COMMON.tracked_files()
+    assert LA.own_files("pkg/a", files) == ["pkg/a/A.lean", "pkg/a/lake-manifest.json", "pkg/a/lakefile.toml",
+                                            "pkg/a/lean-audit.json", "pkg/a/lean-toolchain"]
+    assert "pkg/b/other.py" in LA.own_files("pkg/b", files), "a package with none nested in it keeps every file"
+    (tmp_path / "repo" / "pkg/a/lean-audit.json").write_text(json.dumps({"own": "A.lean"}))
+    assert "pkg/a/other.py" in LA.own_files("pkg/a", files), "an `own` that is no list of globs keeps every file"
+
+
 @pytest.mark.parametrize("file, text", [
     ("lake-manifest.json", json.dumps({"packages": [{"name": "v", "type": "path", "dir": "../../../victim"}]})),
     ("lake-manifest.json", json.dumps({"packages": [{"name": "v", "type": "path", "dir": "/var/tmp/victim"}]})),

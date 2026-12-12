@@ -2,8 +2,8 @@
 # v1's live audit with its verdict of record V*'s compiled check (`verity-verify-proof verify --zk` once per V* part, at that part's
 # recursive inputs) on the blobs; and SPOT (`verity/sampled-proofs/v1`): one-stage v2, the two-stage form read
 # and refused while its switch is off, one-stage v1 and the recursive audit refused. Their command, `vstar-recursive`, is
-# built in `spot_flock_recursion/verifier/lean/`. Code, not analysis: Lean core, Flock, the interface and the one-stage
-# audit.
+# built in `spot_flock_recursion/verifier/lean/`. Code, not analysis: Lean core, Flock, the interface, recursion over a spec (`core_rec`) and the
+# one-stage audit.
 name = "core_vstar_recursive"
 defaultTargets = ["VStarRecursive"]
 
@@ -23,6 +23,10 @@ path = "../../../flock/verifier"
 [[require]]
 name = "core_spot"
 path = "../../../spot/verifier/lean"
+
+[[require]]
+name = "core_rec"
+path = "../../../recursion/verifier/lean"
 
 [[lean_lib]]
 name = "VStarRecursive"
