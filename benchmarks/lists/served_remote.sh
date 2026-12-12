@@ -44,7 +44,7 @@ records=("$D"/pearlplus/w*/registration.json)
   || { say "FAILED (a): ${#records[@]} window records of Pearl+'s under its serve directory, not one"; exit 1; }
 W=${records[0]}
 
-ROW=$ROW TOOLKIT=$TOOLKIT LAW=$SAMPLING_DESIGN SR=$S/window SERVED=$D PREVIOUS_RECORD=$W OUT=$OUT/window \
+ROW=$ROW TOOLKIT=$TOOLKIT SAMPLING_DESIGN=$SAMPLING_DESIGN SR=$S/window SERVED=$D PREVIOUS_RECORD=$W OUT=$OUT/window \
   bash adapters/vllm/tools/served_run/h100_smoke.sh \
   || { say "FAILED (b): the window's serve and commit (h100_smoke.sh, above)"; exit 1; }
 windows=("$D"/v3c-w*/window)

@@ -16,6 +16,7 @@
 #   lists the wipe, and refused without CONFIGURATION, wipes the leased card before serve-openai starts, its answer in the serve's pieces/wipe (unset: no wipe).
 #   ROW names another card's row of adapters/vllm/workloads (default the H100's), and SR the directory the serve's files go under.
 #   PREVIOUS_RECORD is the record the window's docket is chained right after (window-commit's --previous-record; unset: none).
+#   SAMPLING_DESIGN, where set, is the window's sampling design.
 #   SERVED is a serve directory in the served layout: the window's commit is written to SERVED/v3c-wK/window, where
 #   benchmarks/one_stage/served_cases.py --serve-dir finds its audit (unset: SR/window).
 # Writes: the serve's directory, the private directory (keys, salts) and every log under SR, outside the run's directory
@@ -42,7 +43,7 @@ DESIGN="(the registered sampling design)"
 #   proof blocks, refused on another class: give LAW), which each record says, with what an accept of it establishes at δ
 DEVELOPMENT_DESIGN=${DEVELOPMENT_DESIGN:-0} DEV_CLASS=4,27,2 DEV_LAW=rate:4/3654200
 [ "$DEVELOPMENT_DESIGN" = 1 ] && LAW=${LAW:-$DEV_LAW}
-MNBT=${MNBT:-512} LAW=${LAW:-rate:1/3481648} WC_TIMEOUT=${WC_TIMEOUT:-90m} FIN_TIMEOUT=${FIN_TIMEOUT:-120m}
+MNBT=${MNBT:-512} LAW=${SAMPLING_DESIGN:-${LAW:-rate:1/3481648}} WC_TIMEOUT=${WC_TIMEOUT:-90m} FIN_TIMEOUT=${FIN_TIMEOUT:-120m}
 RECORD_IN_LEASE=${RECORD_IN_LEASE:-0}
 export PYTHONPATH=$TREE:$TREE/library/datasets:$TREE/adapters/vllm:$TREE/adapters/torch:$TREE/tools/config:$TREE/verity/protocols/proof/flock/prover/python:$TREE/tools/research/src
 [ -z "${WIPE_CMD:-}" ] || [ -n "${CONFIGURATION:-}" ] || { echo "SMOKE REFUSED configuration: WIPE_CMD is set where a" \

@@ -192,9 +192,10 @@ def test_the_window_commit_is_the_runs_launchers_entry_off_the_card(tmp_path):
 
 
 def test_another_cards_row_a_previous_record_and_a_serve_directory_reach_the_build_and_the_window_commit(tmp_path):
-    p, calls = run_dry(tmp_path, ROW="another-cards-row", PREVIOUS_RECORD="/w/registration.json")
+    p, calls = run_dry(tmp_path, ROW="another-cards-row", PREVIOUS_RECORD="/w/registration.json", SAMPLING_DESIGN="rate:1/7")
     assert p.returncode == 0, p.stdout[-2000:] + p.stderr[-2000:]
-    assert opt(served(calls, p.stdout)[2], "--previous-record") == "/w/registration.json"
+    commit = served(calls, p.stdout)[2]
+    assert [opt(commit, k) for k in ("--previous-record", "--sampling-design")] == ["/w/registration.json", "rate:1/7"]
     assert opt(next(c["argv"] for c in calls if c["argv"][2:4] == ["predict", "row"]), "--row") == "another-cards-row"
     script = (ROOT / SMOKE).read_text()
     under = '[ -z "${SERVED:-}" ] || VW=$SERVED/v3c-w$K/window\n'
