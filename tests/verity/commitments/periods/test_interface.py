@@ -501,6 +501,40 @@ def test_run_inputs_are_committed_once_each_in_its_run_input_nodes_tree(tmp_path
         I.window_of_record({**rec, "run_inputs": rec["run_inputs"][:1]}, SAMPLING_DESIGN, BY_ID.__getitem__)
 
 
+def test_a_template_of_several_ranges_reads_each_run_input_from_its_one_node(tmp_path):
+    """A template whose units are two ranges of C's root, around another template's (a, b, a), still has one run input
+    node a port, its own units' rows in unit order: each range reads it at its own units, so the second range's member
+    reads row 1, and the verifier's period from the record is the prover's."""
+    order = ((TID, 0, 1), (AID, 0, 1), (TID, 1, 1))
+    reg = type("R", (), {"KINDS": ("served",), "record": staticmethod(lambda *a, **_k: {"leaf_layer": "l"}),
+                         "digest": staticmethod(lambda rec: "d")})
+    win = I.Window(I.Circuit("ab", ((COORD, 2), (ACC, 1)), run_inputs=True, order=order), RUN, SAMPLING_DESIGN, 4)
+    assert [(m.template, m.base, m.n) for m in win.window.members] == [(TID, 0, 1), (AID, 1, 1), (TID, 2, 1)]
+    assert [(r.reader, r.port, r.radix) for r in win.runs if r.reader == TID] == [(TID, p, (2,)) for p in ("x", "sx", "wrow", "sw")]
+    win.record(COORD, *values(2))
+    ax = [np.random.default_rng(1).integers(0, 256, (1, K)).astype(np.uint8) for _ in range(2)]
+    win.record(ACC, ax, [np.asarray(evaluate_batch(ACC, *ax, kernel="reference"), dtype=np.uint32)])
+    doc = win.write(win.close(), tmp_path, {"by": "test"}, registrar=reg)
+    x = next(r.param for r in win.runs if (r.reader, r.port) == (TID, "x"))
+    assert [m["registered"]["x"] for m in doc["members"][::2]] == [{"value": x, "positions": [k]} for k in (0, 1)]
+    rec = json.loads(I.circuit_bytes(win.circuit_record()))
+    assert I.window_of_record(rec, SAMPLING_DESIGN, BY_ID.__getitem__).members == win.window.members
+
+
+@pytest.mark.parametrize("name, templates, record, heads", [
+    ("one", ((COORD, 10),), "07043e28f00f634965dfdb4d95ae9c03b1e764c4663100894fc0571e6ffd3afda7e7ff9c242c59130849ee785e9b632b"
+     "ae535cbefd4aabd95af26ab29c83fe9b", "ec00a30f44fd01be320afcb9235d5c78cb9dd5564dc7ed4648a9067dafeb5df1"),
+    ("two", ((COORD, 3), (ACC, 2)), "56c27401cc915d6faeefb4f998d2a36345272743e8e089b08dd906a8cce9f77e1d72a3d69aef9d8e19c0e354a27a"
+     "52e637a6ddee096f96d8b6e666263036d2ba", "c279b6116906b982943832ef0edba397559a848a36e15b21ad97c869ae1f7147")])
+def test_a_window_whose_templates_are_one_range_each_records_its_run_inputs_as_pinned(name, templates, record, heads):
+    """Where each template is one range of C's root, the circuit record (its ``run_inputs`` among it) and the members'
+    reads are the pinned bytes, whatever reads a template of several ranges."""
+    win = I.Window(I.Circuit(name, templates, run_inputs=True), RUN, SAMPLING_DESIGN, 4)
+    assert hashlib.sha512(I.circuit_bytes(win.circuit_record())).hexdigest() == record
+    got = [(m.key, m.base, m.n, m.values, m.tables) for m in win.window.members]
+    assert hashlib.sha512(json.dumps(got).encode()).hexdigest()[:64] == heads
+
+
 @pytest.mark.parametrize("templates", [((COORD, 10),), ((COORD, 3), (ACC, 2))])
 def test_the_verifiers_period_is_the_circuit_records(templates):
     win = I.Window(I.Circuit("rec", templates), RUN, SAMPLING_DESIGN, 4)
