@@ -41,7 +41,7 @@ query_ast.evaluate(program, "//GemmCoordinate")   # its 8 output coordinates, ea
 | [`site/`](site/lean/README.md) | The Site: the registered hardware, folded from the registration log, and the views the protocols read. In Lean, `lean/` (`core_site`). In Python, `device.py`, with the readers of the data sheets in [`calibration/hardware/`](../calibration/hardware/README.md). The site log it is folded from and the check each entry passes are registration's (`protocols/registration/verifier/site_log.py`). |
 | `build.py` | The configuration a run starts from (`verity run CONFIG`), and `build`, from it to the list of the subprotocols it enables, as one spec on the runtime's loop. |
 
-The three layers, with registration and the whole run's verifier beside them; no protocol is on top:
+The three layers, with registration, the two lists and what both lists read beside them; no protocol is on top:
 
 | Layer | Directory | Protocols |
 | --- | --- | --- |
@@ -49,7 +49,8 @@ The three layers, with registration and the whole run's verifier beside them; no
 | Registration | `protocols/registration/` | [The registration log and its check](protocols/registration/README.md), run once, before any challenge |
 | Accounting layer | `protocols/accounting/` | [`compute/pouw/`](protocols/accounting/compute/pouw/verifier/README.md), [`memory/pous/`](protocols/accounting/memory/pous/README.md) and [`memory/poub/`](protocols/accounting/memory/poub/README.md), [`network/`](protocols/accounting/network/verifier/README.md) (the network attester) |
 | Policy layer | `protocols/policy/` | [`training_detection/inference_only/`](protocols/policy/training_detection/inference_only/README.md), whose verifier is Lean only (`verifier/lean/`) |
-| The whole run's verifier | `protocols/run/` | The Lean that makes every enabled subprotocol's verdict one (`verifier/lean/`), which the two lists read: [`remote`](protocols/remote/verifier/lean/README.md) and `onsite` (`protocols/remote/`, `protocols/onsite/`), each a list of subprotocols on one registration (`Core.Remote.V1.list`, `Core.Onsite.list`); `period.py` still writes a served period's order; `verifier/live_challenger/` is the auditor host's challenger service |
+| The two lists | `protocols/remote/`, `protocols/onsite/` | [`remote`](protocols/remote/verifier/lean/README.md) and `onsite`, each a list of subprotocols on one registration (`Core.Remote.V1.list`, `Core.Onsite.list`), whose last round is the list's bit |
+| No protocol | `protocols/run/` | The Lean both lists read to join their entries, beside the older composition (`verifier/lean/`); `period.py` still writes a served period's order; `verifier/live_challenger/` is the auditor host's challenger service |
 | Being tried | `protocols/experimental/` | `dither/`, [`pearl_c4/`](protocols/experimental/pearl_c4/README.md) |
 | Shared | [`protocols/interface/`](protocols/interface/README.md) | The spec format (`Core.Spec`) and `build`, the one loop, in Lean, beside the interface each protocol's check implements |
 
