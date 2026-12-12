@@ -49,7 +49,7 @@ from verity.protocol import Channel, Manifest, ProtocolDef, Role
 
 PROVER, VERIFIER = "prover", "verifier"
 KEPT = "kept.json"
-#: the most fresh bytes the coins source gives at once: a message that takes more draws them in as many requests
+#: the most fresh bytes the coins source gives at once: a message that takes more asks for them in as many requests
 MAX_COINS = 1 << 16
 #: the most bytes a request's line holds as hex
 INLINE = 1 << 16
@@ -255,8 +255,8 @@ class LoopParty:
                                 **({"check": True} if self.spec.check or CHECK_ALL else {}))
         self.now = 0
         self.coins: bytes | None = None
-        #: the fresh bytes the next message takes, 0 when it has asked for none, and those drawn of them so far
-        self.flipping, self.drawn = 0, b""
+        #: the fresh bytes the next message takes, 0 when it has asked for none, and those of them it has so far
+        self.flipping, self.flipped = 0, b""
         self.alarm: int | None = None
         self.alone = False
         self.asked = self.answered = 0
@@ -308,11 +308,11 @@ class LoopParty:
             yield from self._moves()
             return
         if m.type == "Coins":
-            self.drawn += m.body
-            if len(self.drawn) < self.flipping:
-                yield self._draw()
+            self.flipped += m.body
+            if len(self.flipped) < self.flipping:
+                yield self._flip()
                 return
-            self.coins, self.flipping, self.drawn = self.drawn, 0, b""
+            self.coins, self.flipping, self.flipped = self.flipped, 0, b""
             yield from self._moves()
             return
         run = [int(n) for n in m.fields["run"].split(".")] if m.fields["run"] else []
@@ -356,9 +356,9 @@ class LoopParty:
         roles = [r for r, p in self.of.items() if p == party and r != self.role]
         return bool(roles) and self.left.issuperset(roles)
 
-    def _draw(self) -> Action:
+    def _flip(self) -> Action:
         """The request for the next of the fresh bytes the message takes, at most `MAX_COINS` of them."""
-        return Send("coins", Message("CoinsDraw", {"n": min(self.flipping - len(self.drawn), MAX_COINS)}))
+        return Send("coins", Message("CoinsDraw", {"n": min(self.flipping - len(self.flipped), MAX_COINS)}))
 
     def _sent(self) -> Iterator[Action]:
         """The message that waited for the clock, sent at the reading."""
@@ -399,7 +399,7 @@ class LoopParty:
             elif kind == "flip":
                 if not self.flipping:
                     self.flipping = move["bytes"]
-                    out.append(self._draw())
+                    out.append(self._flip())
                 return out
             elif kind == "wait":
                 if left := sorted(filter(self._gone, move["senders"])):

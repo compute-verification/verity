@@ -77,8 +77,8 @@ def test_the_runtime_sends_the_messages_of_the_model(id):
     assert got == want and len(got) > 2
 
 
-def test_a_message_that_takes_more_coins_than_one_draw_gives_draws_them_in_several(monkeypatch):
-    """With one byte a draw, each message's fresh bytes come in as many draws: the run still sends the model's."""
+def test_a_message_that_takes_more_coins_than_the_source_gives_at_once_asks_for_them_in_several(monkeypatch):
+    """With one byte an answer, each message's fresh bytes come in as many answers: the run still sends the model's."""
     monkeypatch.setattr(loop, "MAX_COINS", 1)
     test_the_runtime_sends_the_messages_of_the_model(L.AUDITED)
     party = loop.LoopParty(L.spec(L.AUDITED), L.MEMORY)
