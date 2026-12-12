@@ -143,3 +143,12 @@ inputs = ["tests/verity/circuits/stand_in.py", "library/datasets/input_datasets"
 [[tool.verity.tests.reads]]
 tests = ["test_prove_subprotocol_served.py"]
 paths = ["verity/circuits/ops"]
+
+[[tool.verity.tests.reads]]
+tests = ["test_served_small.py"]
+paths = ["tests/adapters/vllm/tests/__init__.py", "tests/adapters/vllm/tests/check/__init__.py",
+         "tests/adapters/vllm/tests/check/test_weights_of_record.py", "tests/adapters/vllm/tests/program/__init__.py",
+         "tests/adapters/vllm/tests/program/predict/__init__.py", "tests/adapters/vllm/tests/program/predict/test_steps.py",
+         "tests/adapters/vllm/tests/program/predict/test_window_circuit.py",
+         "tests/adapters/vllm/tests/program/predict/test_window_circuit_fa3.py",
+         "tests/adapters/vllm/tests/program/predict/test_window_rows.py"]
