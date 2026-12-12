@@ -11,7 +11,7 @@ with probation (`refresh`), which no configuration lists and which holds the des
 
 The guarantee: `Properties.Poub.Line.LineHeld` (`security/Properties/Poub/Remote/Line.lean`), deployed, is `poub`'s; `bandwidth`'s `SketchBoundP2` is drafted.
 
-Not yet: openings and plans reach the verifier in the clear, no session proves its opening unit, the requirement link and the stacking property are inputs to the ledger, and nothing starts either from `run`. The served `bandwidth` session is `verifier/p2_parties.py`'s and not the run's spec, whose coins are the stream with no End message and whose Roots fall due from each window's first Run.
+Not yet: openings and plans reach the verifier in the clear, no session proves its opening unit, the requirement link and the stacking property are inputs to the ledger, and no list holds `poub`. `bandwidth` is an entry of onsite's list (`Core.Onsite.bandwidth`), which `verity run` runs; the served `bandwidth` session is `verifier/p2_parties.py`'s and not the run's spec, whose coins are the stream with no End message and whose Roots fall due from each window's first Run.
 
 ## Pieces
 
