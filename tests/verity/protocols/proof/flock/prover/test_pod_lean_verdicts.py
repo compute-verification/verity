@@ -226,7 +226,7 @@ def test_cover_says_whether_a_part_run_reads_the_forged_coin(capsys, kind, parts
 
 
 # `verity-verify-proof rec-compose`'s rule (`RecCompose.check`, whose #guards are `Flock/Test/RecCompose.lean`), for the wiring:
-# its mirror, `verity_flock.rec_compose`, which `test_lean_rec_compose.py` holds to the binary.
+# its mirror, `verity_flock.rec_compose`.
 COMPOSER = r'''
 import json, sys
 from verity_flock import rec_compose as RC
