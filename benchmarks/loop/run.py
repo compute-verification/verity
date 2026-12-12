@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The loop's benchmark: what one request to the Lean process that hosts a party costs as its run grows (`move`, a `next`,
 and `hold`, at `n` entries of the order passed; `inside`, the same with those entries in runs inside), and the memory
-specs' runs on real clocks, the verifier and the memory attester in this process and the prover in one of its own over
-TCP on the loopback interface (`pous`, `wipe`, `p2`, and `wipe-devices` and `p2-devices` on the devices a deployment binds).
+specs' runs on real clocks, the memory attester in this process and the prover and the verifier each in one of its own
+over TCP on the loopback interface (`pous`, `wipe`, `p2`, and `wipe-devices` and `p2-devices` on the devices a deployment binds).
 Prints one JSON object. `--guard` runs each of the three at its smallest size on the simulated clock in place of the
 numbers, and exits 0 where each is accepted and each party sent the model's messages (`guard`). What builds each run
 is `tests/benchmarks/loop/loop_runs.py`'s `RUNS`, loaded by file.
@@ -17,6 +17,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import socket
 import statistics
 import sys
 import tempfile
@@ -135,8 +136,9 @@ def inside(ns=NS, asks: int = ASKS) -> dict:
 
 
 def placed(case: R.Case, mode: str):
-    """One run of `case`: in `live`, the prover in a process of its own; in `simulated`, every party here."""
-    here = [p for p in case.spec.parties if mode == "simulated" or p != loop.PROVER]
+    """One run of `case`: in `live`, the memory attester here and each other party in a process of its own, so that an
+    answer's time on the attester's clock holds no other party's work; in `simulated`, every party here."""
+    here = [p for p in case.spec.parties if mode == "simulated" or p == R.ATTESTER]
     given = {p: case.capabilities(p) for p in here}
     if mode == "simulated":
         return run(case.config, here, mode, None, protocols={case.spec.id: case.protocol}, seed=SEED,
@@ -144,8 +146,15 @@ def placed(case: R.Case, mode: str):
     os.environ[R.ENV] = json.dumps({"kind": case.run.name, "size": case.size, "out": str(case.out)})
     child = {"protocols": {case.spec.id: "loop_runs:PROTOCOL"}, "capabilities": "loop_runs:capabilities",
              "path": [str(RUNS)]}
-    return run(case.config, here, mode, None, protocols={case.spec.id: case.protocol}, authenticate=False,
-               processes={loop.PROVER: child}, capabilities=given)
+    apart = [p for p in case.spec.parties if p not in here]
+    # the processes reach this one at the ports it binds for them, and each other at the address the first states
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        address = f"127.0.0.1:{s.getsockname()[1]}"
+    config = {**case.config, "party": [{**p, "address": address} if p["name"] == apart[0] else p
+                                       for p in case.config["party"]]}
+    return run(config, here, mode, None, protocols={case.spec.id: case.protocol}, authenticate=False,
+               processes=dict.fromkeys(apart, child), capabilities=given)
 
 
 def _verdict(r) -> str:
