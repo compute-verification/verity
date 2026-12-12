@@ -14,6 +14,10 @@
 #   CARD_SKU (machine.py sku), PYTHONPATH and VERITY_PROTOCOLS_CONFIG are set here. CONFIGURATION (benchmarks/runs/NAME.toml),
 #   read once, gives the dataset, the timing and the class `verity run` gives. WIPE_CMD, set only where the configuration
 #   lists the wipe, and refused without CONFIGURATION, wipes the leased card before serve-openai starts, its answer in the serve's pieces/wipe (unset: no wipe).
+#   ROW names another card's row of adapters/vllm/workloads (default the H100's), and SR the directory the serve's files go under.
+#   PREVIOUS_RECORD is the record the window's docket is chained right after (window-commit's --previous-record; unset: none).
+#   SERVED is a serve directory in the served layout: the window's commit is written to SERVED/v3c-wK/window, where
+#   benchmarks/one_stage/served_cases.py --serve-dir finds its audit (unset: SR/window).
 # Writes: the serve's directory, the private directory (keys, salts) and every log under SR, outside the run's directory
 #   (named private in the run's private-paths.json); under $OUT/window, named private too, the window's registration.json
 #   and circuit.json and the deployment registration (it carries the Program digest); under $OUT smoke.txt: the reader's
@@ -28,7 +32,7 @@ set -euo pipefail
 [ -z "${SCHEME:-}" ] || { echo "h100_smoke.sh: SCHEME is retired (the smoke serves with no scheme; Pearl+ is served_verdicts.sh's POUW=pearlplus); unset it" >&2; exit 3; }
 SELF=adapters/vllm/tools/served_run/h100_smoke.sh
 TREE=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd); cd "$TREE"
-ROW=llama32-1b__bf16__h100__tp1__b4__i256__o32__mixed__greedy__bi-eager
+ROW=${ROW:-llama32-1b__bf16__h100__tp1__b4__i256__o32__mixed__greedy__bi-eager}
 DRY=${DRY:-0} PY=${PY:-/workspace/venv312/bin/python} LEASE_MIN=${LEASE_MIN:-30} LEASE_MEM_GB=${LEASE_MEM_GB:-64}
 [ -x "$PY" ] || { echo "SMOKE REFUSED interpreter: the interpreter PY=$PY does not exist on this node: pass PY=/path/to/python" \
   "(the node's venv)"; exit 3; }
@@ -78,7 +82,7 @@ trap stop EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
 if [ "$DRY" = 1 ]; then
   SCRATCH=$(mktemp -d) SR=$SCRATCH/smoke
 else
-  SR=/workspace/research/vllm-servedproof/serve-root/smoke-${RESEARCH_RUN_ID:-local}
+  SR=${SR:-/workspace/research/vllm-servedproof/serve-root/smoke-${RESEARCH_RUN_ID:-local}}
   command -v gpu-lease > /dev/null || { echo "SMOKE REFUSED lease: this machine has no gpu-lease, which the serve's card is leased under"; exit 3; }
 fi
 NOKIT= TOOLKIT=${TOOLKIT:-12.9}
@@ -130,6 +134,7 @@ window_commit_of() {  # WC: window $1's commit as its class circuit's units, ser
   WC=(benchmarks/one_stage/window_commit.py window-commit --serve-run "$D" --window "$1" --row-dir "$D/windows/w$1"
     --advice "$D/advice/w$1/private/advice.bin" --class "$CLASS" --registration "$WREG" --checkpoint-dir "$SNAP"
     --sampling-design "$LAW" --out "$VW")
+  [ -z "${PREVIOUS_RECORD:-}" ] || WC+=(--previous-record "$PREVIOUS_RECORD")
 }
 
 plan_lines() {  # the serve's close of window $K as plans.jsonl holds it: its plan, its strings and its record
@@ -291,6 +296,7 @@ CA=$("$PY" benchmarks/prove_path/prove_path.py compiler --serve-run "$D" --cap-b
 K=$("$PY" benchmarks/one_stage/served_verdicts.py window "$D" --slots "$SLOTS" --of-load "$SR/load.jsonl" 2> "$SR/window.err" \
   | "$PY" -c 'import json, sys; print(json.load(sys.stdin)["window"])') \
   || { say "$said; SMOKE FAILED window: no one sealed window holds the fixed load ($SR/window.err)"; exit 1; }
+[ -z "${SERVED:-}" ] || VW=$SERVED/v3c-w$K/window
 if [ "${RECORD:-1}" = 0 ]; then echo "WINDOW-RECORD after the lease: not run (RECORD=0: the plan alone)"
 elif [ "$RECORD_IN_LEASE" = 1 ]; then echo "WINDOW-RECORD after the lease: not run (RECORD_IN_LEASE=1: the serve's close made it)"
 else  # the serve's close left the card's strings; the record is made here, from the advice its close committed

@@ -26,7 +26,7 @@ VERDICTS = ROOT / "benchmarks/one_stage/served_verdicts.sh"
 #: library and the adapter from the tree as on a node, whatever the test's environment installs
 PATH_PARTS = ("verity", "tools/verity/cli", "adapters/vllm/verity_vllm", "adapters/torch", "tools/config", "tools/research", "library/datasets",
               "benchmarks/runs", "adapters/vllm/tools/served_run/inputs.py")
-ROW = re.search(r"^ROW=(\S+)", (ROOT / SMOKE).read_text(), re.M).group(1)
+ROW = re.search(r"^ROW=\$\{ROW:-(\S+)\}", (ROOT / SMOKE).read_text(), re.M).group(1)
 
 #: the stand-in ``PY``: each call's argv (and, for the serve, its config) as one JSON line in ``$STUB_LOG``; the
 #: script's own Python run for real; every check off a card answered as a card-less machine answers it, a toolkit query
@@ -73,8 +73,9 @@ def run_dry(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess, li
         (tree / part).symlink_to(ROOT / part)
     wl = tree / "adapters/vllm/workloads"
     wl.mkdir(parents=True)
-    (wl / f"{ROW}.json").write_text("{}")
-    (wl / "SHA256SUMS").write_text(f"{hashlib.sha256(b'{}').hexdigest()}  {ROW}.json\n")
+    row = env.get("ROW", ROW)
+    (wl / f"{row}.json").write_text("{}")
+    (wl / "SHA256SUMS").write_text(f"{hashlib.sha256(b'{}').hexdigest()}  {row}.json\n")
     py = tmp_path / "py"
     py.write_text(f"#!{sys.executable}\n{STUB}")
     py.chmod(0o755)
@@ -187,6 +188,18 @@ def test_the_window_commit_is_the_runs_launchers_entry_off_the_card(tmp_path):
     assert re.search(r"^LEASE: gpu-lease 1 --wait --max-min 30 --mem-gb 64 -- bash \S+/h100_smoke\.sh card$", p.stdout, re.M), p.stdout
     assert script.index('"${LEASE[@]}"') < script.index('timeout -k 1m "$WC_TIMEOUT" "$PY" "${WC[@]}"')
     assert re.search(r"benchmarks/one_stage/window_commit\.py window-commit --serve-run \"\$D\"", VERDICTS.read_text())
+    assert "--previous-record" not in commit and opt(commit, "--out").endswith("/smoke/window")
+
+
+def test_another_cards_row_a_previous_record_and_a_serve_directory_reach_the_build_and_the_window_commit(tmp_path):
+    p, calls = run_dry(tmp_path, ROW="another-cards-row", PREVIOUS_RECORD="/w/registration.json")
+    assert p.returncode == 0, p.stdout[-2000:] + p.stderr[-2000:]
+    assert opt(served(calls, p.stdout)[2], "--previous-record") == "/w/registration.json"
+    assert opt(next(c["argv"] for c in calls if c["argv"][2:4] == ["predict", "row"]), "--row") == "another-cards-row"
+    script = (ROOT / SMOKE).read_text()
+    under = '[ -z "${SERVED:-}" ] || VW=$SERVED/v3c-w$K/window\n'
+    assert script.index('K=$("$PY" benchmarks/one_stage/served_verdicts.py window') < script.index(under) \
+        < script.index('window_commit_of "$K"')
 
 
 def test_the_serve_makes_each_windows_record_as_window_commit_does_unless_record_0_and_its_plan_is_preflighted_first(tmp_path):
