@@ -13,12 +13,14 @@ machine, all on this host.
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import contextlib
 import functools
 import importlib.util
 import io
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -494,6 +496,22 @@ def machine_bindings(config: Path, bindings: Path, out: Path) -> dict[str, tuple
     return made
 
 
+def waited(children: dict[str, subprocess.Popen]) -> dict[str, int]:
+    """Each child's exit code. Each child leads a process group of its own; once one fails the rest are stopped, since
+    a role dials a peer that never listens without end."""
+    codes: dict[str, int] = {}
+    with concurrent.futures.ThreadPoolExecutor(len(children)) as pool:
+        ends = {pool.submit(c.wait): m for m, c in children.items()}
+        for end in concurrent.futures.as_completed(ends):
+            codes[ends[end]] = end.result()
+            if end.result():
+                for m, c in children.items():
+                    if m not in codes and c.poll() is None:
+                        with contextlib.suppress(ProcessLookupError):
+                            os.killpg(c.pid, signal.SIGTERM)
+    return {m: codes[m] for m in children}
+
+
 def run_by_machine(id: str, args: tuple[list, dict], phase: tuple, out: Path, config: Path | None = None,
                    devices: Path | None = None) -> tuple[dict[str, int], dict]:
     """One run of the list `id` on `arguments`' `args` as one `verity run --on MACHINE` for each machine its
@@ -501,8 +519,9 @@ def run_by_machine(id: str, args: tuple[list, dict], phase: tuple, out: Path, co
     own state, the roles meeting over loopback TCP -> each machine's exit code, and each role's run summary."""
     each = machine_bindings(*deployment(id, args, phase, out, config, devices), out / MACHINES)
     children = {m: subprocess.Popen([*VERITY, "run", str(c), "--on", m, "--bindings", str(b), "--state",
-                                     str(c.parent / "state")], cwd=ROOT) for m, (c, b) in each.items()}
-    codes = {m: child.wait() for m, child in children.items()}
+                                     str(c.parent / "state")], cwd=ROOT, start_new_session=True)
+                for m, (c, b) in each.items()}
+    codes = waited(children)
     return codes, {r: s for c, _ in each.values() for r, s in summaries(c.parent / "state").items()}
 
 

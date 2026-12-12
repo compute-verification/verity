@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import signal
+import subprocess
 import sys
 from pathlib import Path
 
@@ -152,3 +154,16 @@ def test_a_file_bound_for_parties_on_two_machines_is_refused(tmp_path):
     (f := tmp_path / "bindings.toml").write_text(REMOTE_HERE.replace("device-prover.json", "device-verifier.json"))
     with pytest.raises(RuntimeError, match="device-verifier.json for parties on auditor-remote and prover-node"):
         L.machine_bindings(L.CONFIGS[L.REMOTE], f, tmp_path / "machines")
+
+
+def test_once_a_machines_run_fails_the_others_are_stopped():
+    children = {"failed": subprocess.Popen([sys.executable, "-c", "import sys; sys.exit(3)"], start_new_session=True),
+                "dialing": subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"],
+                                            stdin=subprocess.PIPE, start_new_session=True)}
+    assert L.waited(children) == {"failed": 3, "dialing": -signal.SIGTERM}
+    children["dialing"].stdin.close()
+
+
+def test_every_machines_exit_code_is_reported_where_none_fails():
+    children = {m: subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True) for m in ("a", "b", "c")}
+    assert L.waited(children) == dict.fromkeys(("a", "b", "c"), 0)
