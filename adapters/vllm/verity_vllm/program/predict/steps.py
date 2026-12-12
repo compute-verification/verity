@@ -40,7 +40,8 @@ its account in the output accounting (the advice through `reads.gate`):
   kept output. This rests on the target computing a position's row bit for bit alike however its prefill is chunked or
   recomputed; where it doesn't, the committed row isn't the Program's and the proof fails visibly.
 - Off batch invariance the compiler serves class G alone (`launch_class`, `engine.profiles.engine_classes.CLASS_G`: GLM-5.3 at
-  TP8, eager or compiled at breakable CUDA graphs, on H200, under a registration of at most `CLASS_G_LIMITS`: steps of at most
+  TP8, eager or compiled at breakable CUDA graphs, on any device whose registered target runs kernels `predict.dsa` writes
+  (`dsa.Net.route`), under a registration of at most `CLASS_G_LIMITS`: steps of at most
   8,192 tokens and 1,024 sequences, positions at most 131,072, prefill chunks of at most 256 rows (or unclamped at a threshold of 0),
   the prefix cache stated on or off), whose token-count-dependent kernel choices read the whole launch, padded to its capture size where it runs in a captured
   graph. There a request's Program is its rows in the window alone: the request wrapper after a
@@ -135,7 +136,6 @@ from verity_vllm.engine.profiles.engine_classes import (
     CLASS_G_EXECUTIONS,
     CLASS_G_LIMITS,
 )
-from verity_vllm.engine.profiles.engine_classes import devices as class_devices
 from verity_vllm.pipeline import window_advice as WA
 from verity_vllm.pipeline.advice_windows import CAP_BITS
 from verity_vllm.program import prefix_plan as PP
@@ -420,8 +420,8 @@ def place(i: int, LP: int, T: int, C: int, rows: Rows, output_len: int, carry: W
 
 
 def launch_class(phi: Phi) -> None:
-    """Refuse a registration without batch invariance outside class G (`CLASS_G`), naming each fact of it outside: the model,
-    world and device, an execution the class doesn't serve (`CLASS_G_EXECUTIONS`) or a target compilation other than the one it
+    """Refuse a registration without batch invariance outside class G (`CLASS_G`), naming each fact of it outside: the model and
+    world, an execution the class doesn't serve (`CLASS_G_EXECUTIONS`) or a target compilation other than the one it
     serves that execution at, and the engine limits, each stated and within `CLASS_G_LIMITS` (a long-prefill threshold of 0 too: vLLM's
     no clamp a request), and the prefix cache stated on or
     off (vLLM's default is on).  Async scheduling isn't one: the rows it runs past a request's stop are the advice's, `discarded`
@@ -429,8 +429,6 @@ def launch_class(phi: Phi) -> None:
     eng = dict(phi.engine or {})
     facts = [f"{k} {v!r}, not {CLASS_G[k]!r}" for k, v in (("model_type", str(phi.hf_config.get("model_type", "")).lower()),
                                                         ("world", int((phi.tp or {}).get("world", 1)))) if v != CLASS_G[k]]
-    if (device := phi.target_profile().device_name) not in (on := class_devices("G")):
-        facts.append(f"device_name {device!r}, not {' or '.join(map(repr, on))}")
     if phi.execution not in CLASS_G_EXECUTIONS:
         facts.append(f"execution {phi.execution!r}, not one of {', '.join(map(repr, CLASS_G_EXECUTIONS))}")
     elif (phi.target or {}).get("compilation") != CLASS_G_EXECUTIONS[phi.execution]:
