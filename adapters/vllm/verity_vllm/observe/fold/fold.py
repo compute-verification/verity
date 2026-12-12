@@ -119,6 +119,7 @@ from verity_vllm.observe.fold.patterns.collectives import (
     FUSED_KIND as FUSED_COLLECTIVE_KIND,
 )
 from verity_vllm.observe.fold.patterns.collectives import KINDS as COLLECTIVE_KINDS
+from verity_vllm.observe.fold.patterns import spec_verify as SV
 from verity_vllm.observe.fold.patterns.target import (
     GEMM_TARGET_SCRATCH_KEY,
     X01_SCRATCH_KEY,
@@ -1152,22 +1153,24 @@ class _Fold:
         if len(sample.sampled_token_ids) != len(start.logits_rows):
             raise FoldError(f"step {start.step}: {len(sample.sampled_token_ids)} sampled ids for {len(start.logits_rows)} logits rows")
         for j, (req, pos) in enumerate(start.logits_rows):
+            if SV.rejected_slot(start.logits_rows, j, sample.sampled_token_ids[j]):
+                continue                    # a draft's slot past its request's first rejection holds no token
             try:
                 tok = SE.circuit_token_id(sample.sampled_token_ids[j])
             except ValueError as e:
                 raise FoldError(f"step {start.step}: sampled row {j} of {req!r}: {e}") from None
             refs: Refs | None = None
             failure: Exception | None = None
-            if sample.sampled_view is not None:
+            view = SV.sampled_element(sample.sampled_view, start.logits_rows, j) if sample.sampled_view is not None else None
+            if view is not None:
                 try:
-                    refs = self._mem("read", self.mem.read, row_view(sample.sampled_view, j))
+                    refs = self._mem("read", self.mem.read, view)
                 except (Unresolved, FoldError) as e:
                     failure = e
             if refs is None:
-                # The sampler's output buffer may already be freed when SampleEnd is logged (the observer orders
-                # StorageFree after the step buffer; the last step has no successor): fall back to the step's
-                # TokenSelect instance for this logits row, which is what the view held.  A note, not an error.
-                refs = self._token_select_output(start.step, j, row_view(sample.sampled_view, j) if sample.sampled_view is not None else None)
+                # the sampler's buffer may be freed by SampleEnd (its StorageFree follows the step buffer; the last step has no
+                # successor): the step's TokenSelect instance for this logits row, which is what the view held, with a note
+                refs = self._token_select_output(start.step, j, view)
                 if refs is not None:
                     self.notes.append(f"step {start.step}: sampled row {j} taken from its TokenSelect instance"
                                       + (f" (sampled view unreadable: {failure})" if failure else " (no sampled view)"))
@@ -1180,14 +1183,11 @@ class _Fold:
             self.sampled[(req, start.step)] = tok           # (req, step) maps stay complete: StepLink checks look them up
             if refs is not None:
                 self.outputs[(req, start.step)] = refs
-            # Served or discarded?  vLLM samples a row for every request in the batch, including a request whose prompt is
-            # still being prefilled in chunks (or whose prompt + generated tokens are being recomputed in chunks after a
-            # preemption); the engine then drops that sample (gpu_model_runner: `discard_request_mask = seq_len < num_tokens`
-            # -> `valid_sampled_token_ids[i].clear()`, `num_tokens = len(prompt_token_ids) + len(output_token_ids)`).
-            # `StepStart.seq_lens[r]` is that seq_len (tokens in the KV cache after this step) and the fold knows the served
-            # samples so far, so the rule is decidable from the log: served <=> seq_lens[r] >= prompt_len_r + served_so_far_r.
-            # The discarded sample's TokenSelect instance is real computation and stays in the Program; it is simply not a
-            # served token (not returned, not in `sampled`, never fed back).
+            # Served or discarded?  vLLM samples every request of the batch, one still prefilling (or recomputing after a preemption)
+            # in chunks included, and drops that sample (gpu_model_runner: `discard_request_mask = seq_len < num_tokens`, `num_tokens
+            # = len(prompt_token_ids) + len(output_token_ids)`); `StepStart.seq_lens[r]` is that seq_len, so from the log: served <=>
+            # seq_lens[r] >= prompt_len_r + served_so_far_r.  A discarded sample's TokenSelect instance stays in the Program,
+            # computed and never served (not returned, not in `sampled`, never fed back).
             served = self._prompt_complete(req, start)
             if served:
                 self.sampled_by_request.setdefault(req, []).append((start.step, tok))

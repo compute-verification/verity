@@ -13,17 +13,13 @@ from typing import Any
 
 import torch
 
-from verity_vllm.observe.events import Note
+from verity_vllm.observe.events import REJECTED, Note
 from verity_vllm.observe.runners import SPECULATOR, propose_site
 
 __all__ = ["DRAFTER_PREFIX", "REJECTED", "close_awaiting", "drafter_of", "patch_propose", "per_logits_row"]
 
 #: the drafter's roots and KV caches are named under this prefix
 DRAFTER_PREFIX = "drafter."
-
-#: the id vLLM's rejection sampler leaves in each slot past a request's first rejected draft (`PLACEHOLDER_TOKEN_ID`)
-REJECTED = -1
-
 
 def per_logits_row(rows: list[list[int]], logits_rows: list[tuple[str, int]]) -> list[int]:
     """The sampled id of each logits row: column 0 of each of the sampler's rows when it returns one id a row; else, on a

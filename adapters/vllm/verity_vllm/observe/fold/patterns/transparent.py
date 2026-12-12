@@ -143,6 +143,11 @@ def classify_transparent(node: TreeNode, ctx: StepContext) -> Transparent | Unsu
             return unsupported(node, "dtype change", src=repr(src), dst=repr(dst))
         if _same_view(src, dst):
             return Transparent("alias", (node.id,), hint=f"{hint}: returned self")
+        narrow = widened_source(src, ctx) if src.dtype == "float32" and src.shape == dst.shape else None
+        if narrow is not None:
+            # a copy of an exact widening is one too (the rejection sampler's `target_logits.clone()`): its consumers re-point
+            ctx.scratch.setdefault(SCRATCH_F32_UPCASTS, {})[dst.alloc] = (narrow, dst)
+            return Transparent("noop", (node.id,), hint=f"{hint}: copy of an exact float32 widening (consumers re-point to the source)")
         if src.shape == dst.shape:
             return Transparent("move", (node.id,), src=PerRow(src), dst=PerRow(dst), rows=dst.shape[0] if dst.rank else 1,
                                hint=hint, kernels=COPY_KERNELS)
@@ -179,10 +184,11 @@ class TransparentTritonMetadata:
     integer aten ops → `Transparent(noop)`.  A launch with any floating-point pointer is not covered (a compute pattern
     must explain it).
 
-    In a step that verifies draft tokens (`step_verifies_drafts`) no integer-only launch is taken as metadata: each is
-    refused by name, since there one may carry draft ids (`_combine_sampled_and_draft_tokens_kernel` writes them into the
-    input ids) or accepted counts (`_get_num_sampled_and_rejected_kernel` reads the accept test's), values that no pattern
-    folds yet."""
+    In a step that verifies draft tokens (`step_verifies_drafts`) no integer-only launch but V1's slot mapping (`VERIFY_METADATA`,
+    which reads only positions and the block table) is taken as metadata, and in the draft phase none is: each is refused by
+    name, since there one may carry draft ids (`_combine_sampled_and_draft_tokens_kernel` writes them into the input ids), the
+    next token (`eagle_prepare_next_token_padded_kernel` picks each request's last accepted slot) or accepted counts
+    (`_get_num_sampled_and_rejected_kernel`, `eagle_prepare_inputs_padded_kernel`), values that no pattern folds yet."""
 
     name = "transparent.triton_metadata"
 
@@ -193,11 +199,18 @@ class TransparentTritonMetadata:
         if not views or not all(is_int(v) for v in views):
             return None
         name = triton_name(node)
-        if step_verifies_drafts(ctx):
+        if node.phase == "draft":
+            return unsupported(node, f"{name}: an integer-only launch in the draft phase, where it may carry the next token or "
+                               "accepted counts, which are values, and no pattern folds them yet", kernel=name)
+        if step_verifies_drafts(ctx) and node.enter.fn not in VERIFY_METADATA:
             return unsupported(node, f"{name}: an integer-only launch in a step that verifies draft tokens, where it may carry "
                                "draft ids or accepted counts, which are values, and no pattern folds them yet", kernel=name,
                                logits_rows=len(ctx.start.logits_rows), requests=ctx.start.num_reqs)
         return Transparent("noop", (node.id,), hint=f"{name}: integer metadata kernel", kernels=(name,), pattern=self.name)
+
+
+#: the integer-only launches of a step verifying drafts that are its metadata: V1's slot mapping, from positions and block table
+VERIFY_METADATA = frozenset({"vllm.v1.worker.block_table.ComputeSlotMappingKernel.kernel"})
 
 
 def step_verifies_drafts(ctx: StepContext) -> bool:

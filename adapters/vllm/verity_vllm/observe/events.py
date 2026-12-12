@@ -35,7 +35,7 @@ from typing import Any
 
 from verity_vllm.records.schema_ids import CAPTURE_LOG_SCHEMA
 
-__all__ = ["DispatchEnter", "DispatchExit", "Event", "Note", "Root", "RunEnd", "RunHeader", "SampleEnd", "StepEnd",
+__all__ = ["REJECTED", "DispatchEnter", "DispatchExit", "Event", "Note", "Root", "RunEnd", "RunHeader", "SampleEnd", "StepEnd",
            "StepLink", "StepStart", "StorageAlloc", "StorageFree", "TritonLaunch", "ViewDesc", "views_in"]
 
 SCHEMA = CAPTURE_LOG_SCHEMA
@@ -192,13 +192,17 @@ class StepStart:
     kv_groups: list[dict] | None = None
 
 
+#: the id vLLM's rejection sampler leaves in each slot past a request's first rejected draft (`PLACEHOLDER_TOKEN_ID`)
+REJECTED = -1
+
+
 @dataclass(frozen=True)
 class SampleEnd:
     """Sampler result of a step: sampled token per logits row (greedy in the MVP profile)."""
 
     step: int
     logits_view: ViewDesc | None
-    sampled_token_ids: list[int]           # per logits row; on a step verifying drafts, -1 past a request's first rejection
+    sampled_token_ids: list[int]           # per logits row; on a step verifying drafts, `REJECTED` past a request's first rejection
     sampled_view: ViewDesc | None = None
 
 
