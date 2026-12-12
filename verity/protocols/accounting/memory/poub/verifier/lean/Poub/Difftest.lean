@@ -27,7 +27,7 @@ so their reasons are compared, as are those of `schedule.py`'s schedule check (`
 `p2.py`'s P2 store (`Poub.P2`): a registration's digest (`p2_registration_digest`), a unit's partials, sketch
 and receipt (`p2_sketch`) and an opening's check on PoUS's vk (`p2_opening`); and a whole P2 session as
 `p2_parties.py` runs it (`p2_session`, `Poub.P2Session`), on the registration file's bytes and the prover's lines,
-and the reading of a line under it (`p2_line_json`, `P2Session.lineJsonOf`, `p2_parties.line_json`).
+and the reading of a line under it (`p2_line_json`, `P2Session.lineJsonOf`, `p2.line_json`).
 The span's check (`Poub.Span`): on a session run to its samples, the rows the verifier derives for each sample
 (`span_public`), the window decided on public files taken as accepted (`span_held`), and decided from the statements
 the proof system's audit must accept (`span`).
