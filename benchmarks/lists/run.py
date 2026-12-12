@@ -403,13 +403,10 @@ def setup_capabilities(role: str, device: str | None = None) -> dict:
         return {}
     import pickle
 
-    from verity.protocols.accounting.memory.pous.prover import weight_store
-
-    L, d = _loop_devices(), json.loads(Path(device).read_text())
+    d = json.loads(Path(device).read_text())
     tensors, store = pickle.loads(Path(d["weights"]).read_bytes()), Path(d["store"])
-    with L.narrowed(d["blocks_per_segment"]):
-        layout, commitment = weight_store.commit(L.SCHEME, tensors)
-    setup = weight_store.Setup(layout, tensors, commitment, leave=lambda s: store.write_bytes(pickle.dumps(s)))
+    setup, commitment = _loop_devices().setup_device(tensors, d["blocks_per_segment"],
+                                                     leave=lambda s: store.write_bytes(pickle.dumps(s)))
     return {"programs": {DM.POUS_P2_SETUP: setup.programs()}, "given": commitment}
 
 
@@ -440,21 +437,18 @@ def run_before(config: Path, params: dict, out: Path, state: Path, device: str, 
 def setup_run(out: Path, state: Path, tensors: dict, blocks_per_segment: int):
     """The adapter's store one run of PoUS's setup's spec by `verity run` leaves (`run_before` of `SETUP_CONFIG` at the
     manifest of `tensors` at `blocks_per_segment`, the prover's device `setup_capabilities`): the prover's device's,
-    held to the setup the verifier published and its device kept (`weight_store.published_by`)."""
+    held to the setup the verifier published and its device kept."""
     import pickle
-
-    from verity.protocols.accounting.memory.pous.prover import weight_store
 
     L = _loop_devices()
     out.mkdir(parents=True, exist_ok=True)
-    with L.narrowed(blocks_per_segment):
-        layout, _ = weight_store.commit(L.SCHEME, tensors)
     (out / "weights.pickle").write_bytes(pickle.dumps(tensors))
-    run_before(SETUP_CONFIG, layout.params.manifest(), out, state, "setup_capabilities",
+    run_before(SETUP_CONFIG, L.setup_device(tensors, blocks_per_segment)[0].layout.params.manifest(), out, state,
+               "setup_capabilities",
                {"weights": str(out / "weights.pickle"), "store": str(out / "store.pickle"),
                 "blocks_per_segment": blocks_per_segment})
     kept = bytes.fromhex(kept_of(state)[DM.POUS_P2_SETUP])
-    return weight_store.published_by(pickle.loads((out / "store.pickle").read_bytes()), kept)
+    return L.left(out / "store.pickle", kept)
 
 
 def before_capabilities(role: str, device: str | None = None) -> dict:

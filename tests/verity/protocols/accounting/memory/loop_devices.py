@@ -11,7 +11,7 @@ import itertools
 import json
 import pickle
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -76,6 +76,21 @@ def weights(n: int = 240) -> dict[str, Any]:
     return {"a.weight": torch.randint(-128, 128, (n,), dtype=torch.int8, generator=torch.Generator().manual_seed(7))}
 
 
+def setup_device(tensors: Mapping[str, Any], blocks_per_segment: int,
+                 leave: Callable[[weight_store.Store], None] | None = None) -> tuple[weight_store.Setup, bytes]:
+    """The adapter's device in the setup's spec over `tensors` (`weight_store.Setup`, `leave` as its own), at the
+    registered scheme's point but `blocks_per_segment` blocks a segment, and its commitment to ``W``."""
+    with narrowed(blocks_per_segment):
+        layout, commitment = weight_store.commit(SCHEME, tensors)
+    return weight_store.Setup(layout, tensors, commitment, leave=leave), commitment
+
+
+def left(path: Path, kept: bytes) -> weight_store.Store:
+    """The store a setup's device left pickled at `path`, held to the setup the run's verifier kept, `kept`
+    (`weight_store.published_by`)."""
+    return weight_store.published_by(pickle.loads(path.read_bytes()), kept)
+
+
 def set_up(tensors: Mapping[str, Any], blocks_per_segment: int, state: Path | None = None,
            seed: bytes = b"the setup's spec") -> weight_store.Store:
     """The adapter's store one honest run of the setup's spec leaves (`PousVerifier.SetupSpec`, which `pous-setup spec`
@@ -86,12 +101,10 @@ def set_up(tensors: Mapping[str, Any], blocks_per_segment: int, state: Path | No
     from verity.commitments.domains import POUS_P2_SETUP
     from verity.runtime.runner import run
 
-    with narrowed(blocks_per_segment):
-        layout, commitment = weight_store.commit(SCHEME, tensors)
-    device = weight_store.Setup(layout, tensors, commitment)
+    device, commitment = setup_device(tensors, blocks_per_segment)
     setup = loop.Hosted.of((str(D.build(spec("pous")[0], "pous-setup")), "spec"), POUS_P2_SETUP)
     kept: dict[str, str] = {}
-    r = run(config(setup, layout.params.manifest()), setup.parties, "simulated", state,
+    r = run(config(setup, device.layout.params.manifest()), setup.parties, "simulated", state,
             protocols={setup.id: loop.protocol(setup)}, seed=seed, authenticate=False,
             capabilities={"prover": {"programs": {setup.id: device.programs()}, "given": commitment},
                           "verifier": {"kept": kept}})
