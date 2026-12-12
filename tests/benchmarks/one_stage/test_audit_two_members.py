@@ -250,6 +250,20 @@ def test_a_value_the_program_takes_registered_afresh_passes_the_audit(tmp_path, 
     assert row["leak"]["untied"] == [STATE] and "tie" not in row, row["leak"]
 
 
+def test_a_window_whose_template_is_two_ranges_of_its_root_passes_the_audit(tmp_path, binaries):
+    """No other test audits a template of several ranges of C's root: K = 128's two units around K = 256's one
+    (`TM.INTERLEAVED`), each a member reading its ports from the template's run input nodes. Every proof block is
+    sampled (`TM.ALL`), and each member is accepted by the prover's own verifier, Lean's and the challenger."""
+    window = _window(tmp_path / "window", interleaved=True)
+    rc, row, _out, said = _audit(tmp_path, window, binaries, "--deployed-key", design=TM.ALL, ports=4)
+    assert rc == 0 and row.get("ok") is True and row["refused"] is None, said
+    assert row["population"] == 3, row
+    assert [(m["template"], m["base"], m["n"]) for m in row["members"]] == \
+        [(tid, k, 1) for k, (tid, _, _) in enumerate(TM.INTERLEAVED)]
+    assert row["audit"]["accepted"] is True
+    assert row["audit"]["verdicts"] == {f"{v}/m{k}": True for v in (*VERDICTS, "challenger") for k in range(3)}
+
+
 def _answer(out: Path) -> dict:
     """SPOT's answer on the audit under ``out`` (`served_integrity.answer`, as the served run's record and the
     attestation period read it), its docket the one the audit registered."""
