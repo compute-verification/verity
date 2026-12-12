@@ -7,7 +7,7 @@ the one loop and the verifier accepts; it is no served run and reports no overhe
 The guarantee: none of its own; each entry's is its subprotocol's, and the list's is `Core.Remote.V1.list`'s or
 `Core.Onsite.list`'s accept (`verity/protocols/remote/verifier/lean/`, `verity/protocols/onsite/verifier/lean/`).
 
-Not yet: the prover's devices are small CPU stand-ins for the served provers, and they load three modules by path, two of them test modules.
+Not yet: the prover's devices are small CPU stand-ins for the served provers, and they load three modules by path, two of them test modules, and the tests' `loop_devices` by name.
 
 ## Pieces
 
