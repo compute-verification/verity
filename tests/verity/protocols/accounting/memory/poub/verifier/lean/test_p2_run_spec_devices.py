@@ -29,7 +29,7 @@ NODE = b"p2-devices-test/node"
 
 def one_run(tmp_path, *, apart: bool) -> None:
     spec = L.hosted("p2")
-    store = L.store(4)
+    store = L.set_up(L.weights(), 4)
     reg = bandwidth.Held(store, NODE).registration
     public = device_dir.made(tmp_path / "device")
     attester = loop_device.device(device_dir.ATTESTER, str(device_dir.data(tmp_path / "device.toml", "device",

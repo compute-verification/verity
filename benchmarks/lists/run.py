@@ -283,7 +283,7 @@ def programs(id: str, device: SD.Device | None, record: dict | None, devices: bo
     """Each party's programs on the list `id`, by the id of the spec that names them: the prover's device's (none where
     `device` is None), the auditor's device's over the challenger's record `record` (`verifier_programs`), and on site's
     the network period's (`period_case`'s smallest accepted one) and, unless the memory entries run on their `devices`,
-    the memory list's committed store's, which are the same in every process that builds them."""
+    the memory list's store's (`test_memory_list.entries`)."""
     verifier = verifier_programs(record)
     mine = {} if device is None else device.programs()
     if id == REMOTE:
@@ -302,9 +302,9 @@ def arguments(id: str, phase: tuple, devices: Path | None = None, config: Path |
     """The list `id`'s run on `phase` -> its entries' parameters and each party's capabilities. The prover's input
     opens with the statement it says as the run's first message (`loop.adaptive`): what each entry's check publishes, by
     id, the values the entries name alike, and what serving made, by its name (`taken`). Onsite's adds communication's entry, network attestation's run over
-    `period_case`'s smallest accepted monitoring period, and space's, bandwidth's and the wipe's on the memory list's
-    committed store, or on their devices in `devices` (`test_memory_list.on_devices`, at the configuration `config`'s
-    parameters), whose store one run of PoUS's setup's spec leaves first, the verifier's device keeping what it
+    `period_case`'s smallest accepted monitoring period, and space's, bandwidth's and the wipe's on the adapter's store
+    one run of PoUS's setup's spec leaves first: in this process (`test_memory_list.entries`), or on their devices in
+    `devices` (`on_devices`, at the configuration `config`'s parameters), the verifier's device keeping what the setup
     published in its state directory `state`. The auditor's device answers SPOT's run's coins (`verifier_programs`), and the verifier's device keeps
     what it kept in the run before serving (`phase`)."""
     params, outputs, values, made, given = remote(id, phase)

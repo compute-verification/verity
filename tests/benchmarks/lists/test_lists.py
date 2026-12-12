@@ -132,8 +132,7 @@ def test_onsites_list_accepts_one_honest_run(phase):
 @OPT_IN
 def test_onsites_list_accepts_one_honest_run_by_machine(phase):
     """Only here does a role run from its own machine's bindings and state alone, dialing roles that may not listen yet,
-    and only here is the memory entries' store set up by a run of PoUS's setup's spec, space's and bandwidth's ``setup``
-    what its verifier kept."""
+    and only here is space's and bandwidth's ``setup`` read back from what the setup's run's verifier kept in its state."""
     d = phase[0].tmp.parents[1]
     args = L.arguments(L.ONSITE, phase, d / L.DEVICES, state=d / L.VERIFIER_STATE)
     kept = L.kept_of(d / L.VERIFIER_STATE)

@@ -269,11 +269,12 @@ def _devices():
 
 
 def _adapter_store(out: Path):
-    """The adapter's store of 4 blocks (`loop_devices.store`), encoded by the run's process and pickled in `out`, which
-    the prover's process loads."""
+    """The adapter's store of 4 blocks as one run of PoUS's setup's spec leaves it (`loop_devices.set_up`), made by the
+    run's process and pickled in `out`, which the prover's process loads."""
     path = out / "adapter-store.pickle"
     if not path.exists():
-        path.write_bytes(pickle.dumps(_devices()[0].store(4)))
+        L, _ = _devices()
+        path.write_bytes(pickle.dumps(L.set_up(L.weights(), 4)))
     return pickle.loads(path.read_bytes())
 
 

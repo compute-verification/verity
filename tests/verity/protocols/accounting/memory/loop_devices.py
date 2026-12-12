@@ -1,14 +1,12 @@
 """What the memory specs' device tests share: each spec hosted from its Lean package, the adapter's store
-(`weight_store.Store`) encoded on the CPU, under a salt Python derives (`store`) or as one run of the setup's spec
-leaves it (`set_up`), and the prover's device in a process of its own (`verity.runtime.process`'s `protocol` and
-`capabilities`, the device's data `child`'s)."""
+(`weight_store.Store`) encoded on the CPU as one run of the setup's spec leaves it (`set_up`), and the prover's device
+in a process of its own (`verity.runtime.process`'s `protocol` and `capabilities`, the device's data `child`'s)."""
 
 from __future__ import annotations
 
 import contextlib
 import dataclasses
 import fcntl
-import functools
 import itertools
 import json
 import pickle
@@ -28,7 +26,6 @@ from verity.runtime import loop
 ROOT = Path(__file__).resolve().parents[5]
 MEMORY = ROOT / "verity/protocols/accounting/memory"
 SCHEME = "p2-16448/v4"
-SALT_SOURCE = bytes([0xA5]) * 32
 #: the audit's binding each run's session id is derived from
 AUDIT = bytes(range(64))
 
@@ -77,16 +74,6 @@ def weights(n: int = 240) -> dict[str, Any]:
     import torch
 
     return {"a.weight": torch.randint(-128, 128, (n,), dtype=torch.int8, generator=torch.Generator().manual_seed(7))}
-
-
-@functools.cache
-def store(blocks_per_segment: int) -> weight_store.Store:
-    """A real `weight_store.Store` of `weights` at the registered scheme's point but `blocks_per_segment` blocks in its
-    one segment, encoded on the CPU under a salt Python derives."""
-    w = weights()
-    with narrowed(blocks_per_segment):
-        layout, commitment = weight_store.commit(SCHEME, w)
-        return weight_store.encode(layout, w, commitment, weight_store.salt(SALT_SOURCE, commitment), "test", None)
 
 
 def set_up(tensors: Mapping[str, Any], blocks_per_segment: int, state: Path | None = None,
