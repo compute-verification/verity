@@ -95,24 +95,24 @@ def programs(store: Peer) -> dict[str, Callable[[bytes], bytes]]:
         if not asked:
             return b""
         if not held:
-            store.hold(P2.message(hold, "hold")["registration"])
+            store.hold(p2.message(hold, "hold")["registration"])
             held.append(True)
-        return _root(store, P2.message(asked[0], "run"))
+        return _root(store, p2.message(asked[0], "run"))
 
     def open_(line: bytes) -> bytes:
-        return _openings(store, P2.message(line, "open")) if line else b""
+        return _openings(store, p2.message(line, "open")) if line else b""
 
     return {"run": run, "open": open_}
 
 
 def _root(store: Peer, v: Mapping[str, Any]) -> bytes:
     root = store.run(released_of(v["challenge"]), v["t"], v["i"], bytes.fromhex(v["previous"]))
-    return P2.line_of("root", root.hex())
+    return p2.line_of("root", root.hex())
 
 
 def _openings(store: Peer, v: Mapping[str, Any]) -> bytes:
     opened = store.open(v["t"], [tuple(d) for d in v["draws"]])
-    return P2.line_of("openings", [P2.opening_json(o) for o in opened])
+    return p2.line_of("openings", [p2.opening_json(o) for o in opened])
 
 
 def start(configuration: Mapping[str, Any], bound: Mapping[str, Any], state: Path | None) -> Start:

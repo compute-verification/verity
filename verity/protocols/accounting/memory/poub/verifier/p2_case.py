@@ -5,13 +5,13 @@ to PoUS's.
 A case (`case_of`) is ``{"params", "commitment", "evidence"}``, the commitment and evidence canonical JSON in hex:
 
 * ``params``: ``{"not_before_ns": n, "request": R, "session": hex, "store_root": hex, "trusted": [hex, …]}``, the
-  verifier's clock floor, the prover's request R, which the replay refuses unless it restates `p2_parties.SESSION`
+  verifier's clock floor, the prover's request R, which the replay refuses unless it restates `p2.SESSION`
   (`P2Session.SESSION`, pinned there, since no digest binds R), naming each value that doesn't, so a toy party's case
   is refused; the session id the auditor gave the memory attester that ran the party; the store the session must
   audit, the root of `C*` PoUS's setup published (`pous.run.Setup.root`), which the verifier puts there from PoUS's
   run case (`storing`) and the replay refuses unless the registration names it (`P2Protocol.NOT_POUS_STORE`); and the
   memory attesters' keys the check trusts;
-* ``commitment``: the auditor's registration file, its fields and its plan (`p2_parties.registration_json`), whose digest
+* ``commitment``: the auditor's registration file, its fields and its plan (`p2.registration_json`), whose digest
   (`digest`) is SHA-512 of `DIGEST_DOMAIN` and those bytes, so it binds the plan with the registration;
 * ``evidence``: ``{"close": {"chain", "lines", "public_key", "signature"}, "log": [...]}``. The log is every request the
   verifier's Lean process answered of the session after it opened, in order (`p2_parties.LeanSession` records them), each
@@ -45,14 +45,11 @@ from verity.commitments.identity import canonical_json_bytes
 from verity import lean_process as LC
 from verity.protocols.accounting.memory.pous.verifier.run import Setup
 
-from . import p2_parties
+from .p2 import EPS_TERMS, PROTOCOL
 
-PROTOCOL = p2_parties.PROTOCOL
 EXE = "poub-p2-protocol"
 DIGEST_DOMAIN = b"verity/remote-bandwidth/p2/commitment/v0\0"
 CASE, ANSWER = "case.json", "answer.json"
-#: what an accepted case's `eps` sums, as `Poub.P2Protocol.certify` does
-EPS_TERMS = p2_parties.EPS_TERMS
 #: P2's tag, NUL-ended (`Poub.P2Close.CLOSE_TAG`): the log's chain starts from it and the close's record opens
 #: with it
 CLOSE_TAG = domains.POUB_P2_CLOSE.encode() + b"\0"
@@ -102,7 +99,7 @@ def close_of(signer: Any, session: bytes, head_: bytes, log: Sequence[Mapping[st
 def case_of(registration: Mapping[str, Any], request: Mapping[str, Any], not_before_ns: int,
             log: Sequence[Mapping[str, Any]], *, session: bytes, trusted: Sequence[bytes],
             close: Mapping[str, Any]) -> dict[str, Any]:
-    """The case of a session over the store `registration` (`p2_parties.registration_json`, with its plan): the
+    """The case of a session over the store `registration` (`p2.registration_json`, with its plan): the
     prover's `request`, the verifier's clock floor, the memory attester's `session` id, the keys the check
     `trusted`, its process's `log` and the memory attester's `close` of it (`close_of`; module docstring). The store
     it names is the registration's own until the verifier puts PoUS's there (`storing`)."""
@@ -145,7 +142,7 @@ def storing(case: Mapping[str, Any], pous_case: Mapping[str, Any]) -> dict[str, 
 
 def answer(case: Mapping[str, Any], session: Mapping[str, Any]) -> dict[str, Any]:
     """The case's answer in the core interface's form from the session's own answer `session` (`P2Session.answer`), as
-    `Poub.P2Protocol` answers a case of `p2_parties.SESSION`'s session: accepted, `{"eps", "q_bytes", "span_ns"}` and
+    `Poub.P2Protocol` answers a case of `p2.SESSION`'s session: accepted, `{"eps", "q_bytes", "span_ns"}` and
     the rest of the answer as its profile; rejected with the failure, its window and its sample; or undecided. It takes the live verifier's word for the session's parameters, so a toy party's case,
     which the replay refuses, is answered here as its session was."""
     out: dict[str, Any] = {"commitment": digest(case).hex(), "profile": None, "protocol": PROTOCOL, "public": None,
