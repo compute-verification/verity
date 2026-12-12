@@ -13,6 +13,8 @@ tensor from ``C*`` at use, and each period's audit of what is held. PoUS's schem
   tensor on the weights' device; the memory attester's table of it and the root over that table
   (`VerifierKey.from_row_digests`). The salt is ``setup.sample_salt(source, commitment)``, ``source`` the auditor's coin
   flipped after the commitment (`salt_from`).
+* **Setup as a spec** (`Setup`): the prover's device in `PousVerifier.SetupSpec`, where the salt is the verifier's own
+  coin and ``C*`` goes to it a segment a message, encoded by the same encoder (`Encoding`).
 * **Decode** (`decoder`): a tensor's bytes from ``C*`` into a fresh buffer, by the store's load
   `p2_store.load.EncodedRows.decode_into` on the GPU, refusing what the reference refuses, or the scheme's codec on the
   CPU (`Store.decode_cpu`).
@@ -220,49 +222,119 @@ class Blocks:
         return self.store.block(i)
 
 
-def encode(layout: Any, tensors: Mapping[str, Any], commitment: bytes, salt: bytes, salt_source: str,
-            lib: str | None) -> Store:
-    """``C*`` of ``W`` under ``salt`` on the weights' device, each segment's encode checked (module docstring)."""
-    from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
-    from verity.protocols.accounting.memory.pous.verifier import period
-    from verity.protocols.accounting.memory.pous.verifier import run as R
-    from verity.protocols.accounting.memory.pous.verifier.schemes.p2 import expand_prefix
-    from verity.protocols.accounting.memory.pous.verifier.verifier import (
-        DIGEST_BYTES,
-        VerifierKey,
-    )
+class Encoding:
+    """``C*`` of ``W`` under ``salt`` as it is encoded on the weights' device, a segment at a time in order, each
+    segment's encode checked (module docstring); `store` is the whole."""
 
-    S, T = p2_module("store"), p2_module("tensors")
-    q = layout.params
-    n, nb, pb = q.blocks_per_segment, q.block_bytes, q.payload_bytes
-    device = next(iter(tensors.values())).device
-    if device.type == "cuda":
-        if not lib:
-            raise ValueError("the weights are on a GPU and no p2_lib names libp2v1.so's directory "
-                             "(verity/protocols/accounting/memory/pous/prover/p2/p2_store/Makefile builds it)")
-        enc = S.GpuEncoder(q, salt, str(lib), T.device_index(device))
-    else:
-        enc = S.CpuEncoder(q, salt)
-    prefix, flats = expand_prefix(q, salt), {name: flat(t) for name, t in tensors.items()}
-    rows = T.rows(q.blocks, nb, device)
-    digests, device_s, t0 = bytearray(), 0.0, time.perf_counter()
-    for s in range(q.segments):
-        w_seg = segment(layout, flats, s)
-        c_seg, extra = enc.encode(s, w_seg)
-        device_s += extra.get("encode_s", 0.0)
-        for j in S.spot_blocks(salt, s, n):
-            if S.decode_block(q, prefix, s * n + j, c_seg[j * nb:(j + 1) * nb]) != w_seg[j * pb:(j + 1) * pb]:
+    def __init__(self, layout: Any, tensors: Mapping[str, Any], commitment: bytes, salt: bytes, salt_source: str,
+                 lib: str | None) -> None:
+        from verity.protocols.accounting.memory.pous.verifier.schemes.p2 import expand_prefix
+
+        self.S, self.T = p2_module("store"), p2_module("tensors")
+        q = layout.params
+        self.device = next(iter(tensors.values())).device
+        if self.device.type == "cuda":
+            if not lib:
+                raise ValueError("the weights are on a GPU and no p2_lib names libp2v1.so's directory "
+                                 "(verity/protocols/accounting/memory/pous/prover/p2/p2_store/Makefile builds it)")
+            self.enc = self.S.GpuEncoder(q, salt, str(lib), self.T.device_index(self.device))
+        else:
+            self.enc = self.S.CpuEncoder(q, salt)
+        self.layout, self.commitment, self.salt, self.salt_source = layout, commitment, salt, salt_source
+        self.prefix, self.flats = expand_prefix(q, salt), {name: flat(t) for name, t in tensors.items()}
+        self.rows = self.T.rows(q.blocks, q.block_bytes, self.device)
+        self.digests, self.device_s, self.encode_s, self.extra = bytearray(), 0.0, 0.0, {}
+
+    def segment(self, s: int) -> Any:
+        """Segment ``s`` of ``C*``, its blocks end to end; `ValueError` unless ``s`` is the next segment."""
+        from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
+        from verity.protocols.accounting.memory.pous.verifier.verifier import DIGEST_BYTES
+
+        S, q = self.S, self.layout.params
+        n, nb, pb = q.blocks_per_segment, q.block_bytes, q.payload_bytes
+        if not 0 <= s < q.segments or len(self.digests) != s * n * DIGEST_BYTES:
+            raise ValueError(f"segment {s} of C* is asked for after {len(self.digests) // (n * DIGEST_BYTES)} of "
+                             f"its {q.segments}")
+        t0 = time.perf_counter()
+        w_seg = segment(self.layout, self.flats, s)
+        c_seg, self.extra = self.enc.encode(s, w_seg)
+        self.device_s += self.extra.get("encode_s", 0.0)
+        for j in S.spot_blocks(self.salt, s, n):
+            if S.decode_block(q, self.prefix, s * n + j, c_seg[j * nb:(j + 1) * nb]) != w_seg[j * pb:(j + 1) * pb]:
                 raise RuntimeError(f"segment {s} block {j}: the reference decode of C* is not W's payload")
-        T.put(rows, s * n, c_seg, nb)
-        digests += b"".join(mc.block_digest(c_seg[i * nb:(i + 1) * nb]) for i in range(n))
-    encode_s = time.perf_counter() - t0
-    root = VerifierKey.from_row_digests(q, salt, [bytes(digests[DIGEST_BYTES * i:DIGEST_BYTES * (i + 1)])
-                                                  for i in range(q.blocks)]).root
-    timing = {"encoder": extra.get("encoder"), "device": extra.get("device", str(device)), "wall_s": round(encode_s, 3),
-              "device_encode_s": round(device_s, 3), "root_s": round(time.perf_counter() - t0 - encode_s, 3),
-              "blocks_per_s": round(q.blocks / encode_s, 1) if encode_s else None}
-    return Store(R.Point(q, period.K, period.LIMIT_NS), layout, commitment, salt, salt_source, rows, bytes(digests), root,
-                  timing)
+        self.T.put(self.rows, s * n, c_seg, nb)
+        self.digests += b"".join(mc.block_digest(c_seg[i * nb:(i + 1) * nb]) for i in range(n))
+        self.encode_s += time.perf_counter() - t0
+        return c_seg
+
+    def store(self) -> Store:
+        """``C*`` once its last segment is encoded; `ValueError` before."""
+        from verity.protocols.accounting.memory.pous.verifier import period
+        from verity.protocols.accounting.memory.pous.verifier import run as R
+        from verity.protocols.accounting.memory.pous.verifier.verifier import (
+            DIGEST_BYTES,
+            VerifierKey,
+        )
+
+        q, digests = self.layout.params, bytes(self.digests)
+        if len(digests) != q.blocks * DIGEST_BYTES:
+            raise ValueError(f"C* has {len(digests) // DIGEST_BYTES} of its {q.blocks} blocks encoded")
+        t0 = time.perf_counter()
+        root = VerifierKey.from_row_digests(q, self.salt, [digests[DIGEST_BYTES * i:DIGEST_BYTES * (i + 1)]
+                                                           for i in range(q.blocks)]).root
+        timing = {"encoder": self.extra.get("encoder"), "device": self.extra.get("device", str(self.device)),
+                  "wall_s": round(self.encode_s, 3), "device_encode_s": round(self.device_s, 3),
+                  "root_s": round(time.perf_counter() - t0, 3),
+                  "blocks_per_s": round(q.blocks / self.encode_s, 1) if self.encode_s else None}
+        return Store(R.Point(q, period.K, period.LIMIT_NS), self.layout, self.commitment, self.salt, self.salt_source,
+                     self.rows, digests, root, timing)
+
+
+def encode(layout: Any, tensors: Mapping[str, Any], commitment: bytes, salt: bytes, salt_source: str,
+           lib: str | None) -> Store:
+    """``C*`` of ``W`` under ``salt`` on the weights' device, each segment's encode checked (module docstring)."""
+    encoding = Encoding(layout, tensors, commitment, salt, salt_source, lib)
+    for s in range(layout.params.segments):
+        encoding.segment(s)
+    return encoding.store()
+
+
+class Setup:
+    """The prover's device in the setup's spec (`PousVerifier.SetupSpec`) over ``W``, committed before any salt:
+    ``segment`` is handed the salt the verifier flipped and a segment's index (4 bytes) and gives that segment of
+    ``C*`` as the setup's evidence frames one (`period.framed_segment`), encoded as `encode` does. `store` is what the
+    run leaves."""
+
+    #: how a store this device leaves says its salt came
+    SALT_SOURCE = "the verifier's coin in the setup's spec"
+
+    def __init__(self, layout: Any, tensors: Mapping[str, Any], commitment: bytes, lib: str | None = None) -> None:
+        self.layout, self.tensors, self.commitment, self.lib = layout, tensors, commitment, lib
+        self.encoding: Encoding | None = None
+
+    def segment(self, asked: bytes) -> bytes:
+        from verity.protocols.accounting.memory.pous.verifier import period
+
+        salt, s = asked[:-4], int.from_bytes(asked[-4:], "big")
+        if self.encoding is None:
+            self.encoding = Encoding(self.layout, self.tensors, self.commitment, salt, self.SALT_SOURCE, self.lib)
+        if salt != self.encoding.salt:
+            raise ValueError("the setup's spec names a second salt")
+        c, nb = self.encoding.segment(s), self.layout.params.block_bytes
+        return period.framed_segment([bytes(c[i:i + nb]) for i in range(0, len(c), nb)])
+
+    def programs(self) -> dict[str, Callable[[bytes], bytes]]:
+        return {"segment": self.segment}
+
+    def store(self, kept: bytes) -> Store:
+        """``C*`` as the run left it; `ValueError` where `kept`, the setup the verifier published and its device kept,
+        is not this store's."""
+        if self.encoding is None:
+            raise ValueError("the setup's spec asked for no segment of C*")
+        store = self.encoding.store()
+        if json.loads(kept) != store.published().to_json():
+            raise ValueError("the setup the verifier published is not of this W under its salt")
+        return store
 
 
 def decoder(store: Store, lib: str | None) -> Callable[[Any, Any], None]:
