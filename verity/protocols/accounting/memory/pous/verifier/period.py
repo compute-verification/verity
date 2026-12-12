@@ -1,6 +1,6 @@
 """The verifier's side of one PoUS period on one node: the run's check, with the answer of PoUS's component of onsite
-Verity (`verity/pous/p2/v4/run`, `PousCheck.RunProtocol` in `check/`). The prover's side, the setup, the session and the
-period's subprotocol, is `verity/protocols/accounting/memory/pous/prover/period_prover.py`, which ends each period here.
+Verity (`verity/pous/p2/v4/run`, `PousCheck.RunProtocol` in `check/`). The prover's side, the setup and the session, is
+`verity/protocols/accounting/memory/pous/prover/period_prover.py`, which ends each period here.
 
 The verifier judges the run, setup's acceptance of `C*` publishing exactly the run's commitment (`tie`) and then
 `run.check_at`, and answers in the core interface's canonical form (`answer`); the case (`case`) carries setup's own
