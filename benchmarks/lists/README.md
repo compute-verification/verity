@@ -47,8 +47,8 @@ made at its α and Γ, and every other entry's epoch is held to them, a value ma
   (`remote_list.toml`, `onsite_list.toml`) at loopback's port 0, which `verity run` binds for each role and hands its
   process, and the bindings `run.py`'s `deployment` writes
   beside the epoch (`bindings.toml`: the rest of the run's parameters, `params.json`; each party's device, `run.py`'s
-  `capabilities` over `device.json`, which rebuilds the party's programs and the prover's device from the epoch's
-  files; the verifier's state directory, `VERIFIER_STATE`, where the run before serving left the salt session's
+  `capabilities` over the party's own `device-PARTY.json`, which rebuilds the party's programs and the prover's device
+  from the epoch's files; the verifier's state directory, `VERIFIER_STATE`, where the run before serving left the salt session's
   commitment its device keeps; and the subparties at their addresses). `verity run` starts each party and subparty in a process of its own,
   with a key it makes for the run, the processes meeting over loopback TCP, authenticated, on real clocks; the same
   bindings run the committed file by hand (`verity run benchmarks/runs/remote_list.toml --here --bindings
