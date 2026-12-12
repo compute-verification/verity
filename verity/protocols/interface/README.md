@@ -196,14 +196,15 @@ order from the outermost, a place or every place) and in the runs inside them. A
 innermost run holding it. `subparty S pp p x given parts k` is subparty `k`'s algorithm (`Order.subparty`). In a run of
 its own it is the loop: the same step at a round (`Message.step`) and the same last move (`lastMove`). In any other run
 it makes no move: it reads a round from the message that the subparty making the party's moves there shares with it,
-and waits for that subparty until then. A subparty holds the messages of its own runs, of the runs around them and of
-the runs inside them, and the first holds every one (`Subparties.holds`). A shared message keeps the timestamp of the
-subparty that sent or received it, so a deadline that counts from a message of another subparty's run counts on that
-one's clock. With no other subparty the first is `build` (`subparty_build`), and run together a party's subparties
-send what the party sends (`Subparties.together`, `#guard`s on the toys). `open` takes each party's subparties
-(`subparties`) and which of them the process holds (`subparty`); a `send` then says which subparty of each receiver
-makes its moves in the message's run (`to`), and `hold` answers with the party's others that hold the message
-(`share`).
+and waits for that subparty until then. It passes a run it reads nothing of, so the entries of a list that different
+subparties hold run at the same time: a list's order is the order of its runs in a log, not in time. A subparty holds
+the messages of its own runs, of the runs around them and of the runs inside them, and the first holds every one
+(`Subparties.holds`). A shared message keeps the timestamp of the subparty that sent or received it, so a deadline that
+counts from a message of another subparty's run counts on that one's clock. With no other subparty the first is `build`
+(`subparty_build`), and run together a party's subparties send what the party sends (`Subparties.together`, `#guard`s
+on the toys). `open` takes each party's subparties (`subparties`) and which of them the process holds (`subparty`); a
+`send` then says which subparty of each receiver makes its moves in the message's run (`to`), and `hold` answers with
+the party's others that hold the message (`share`).
 
 **Recursion over a spec (`CoreProtocol/Rec.lean`).** `Rec.spec S C Out` is `S` under recursion, written once for
 every spec `S` between a prover and a verifier, every commitment scheme `C` (`Rec.Com`) and every argument system's
