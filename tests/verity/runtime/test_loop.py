@@ -77,6 +77,22 @@ def test_the_runtime_sends_the_messages_of_the_model(id):
     assert got == want and len(got) > 2
 
 
+def test_a_message_that_takes_more_coins_than_one_draw_gives_draws_them_in_several(monkeypatch):
+    """With one byte a draw, each message's fresh bytes come in as many draws: the run still sends the model's."""
+    monkeypatch.setattr(loop, "MAX_COINS", 1)
+    test_the_runtime_sends_the_messages_of_the_model(L.AUDITED)
+    party = loop.LoopParty(L.spec(L.AUDITED), L.MEMORY)
+    try:
+        party.start({"params": {**L.AUDIT, "deadline": 1_000_000}}, Identity(L.MEMORY))
+        party.on(reading(100))
+        coin = Received("coins", Message("Coins", body=bytes(1)))
+        assert [a.message.fields for a in party.on(relayed(L.DIGESTS, 100))] == [{"n": 1}]
+        assert [a.message.fields for a in party.on(coin)] == [{"n": 1}]
+        assert kinds(party.on(coin)) == [("clock", "ClockRead")]
+    finally:
+        party.opened.close()
+
+
 def test_a_send_s_bytes_past_the_bound_come_in_a_file_and_read_back_the_same(monkeypatch):
     """With no byte inline, every send's bytes come in the file the request names: the run still sends the model's."""
     monkeypatch.setattr(loop, "INLINE", 0)
