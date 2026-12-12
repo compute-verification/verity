@@ -139,7 +139,7 @@ class ServedWindow(NamedTuple):
 
 def served_window(lanes=LANES, config=S.TINY, cls=CLASS, grain=GRAIN, seed: int = 3) -> ServedWindow:
     """The served circuit of ``lanes`` (bucket 0's lanes of ``cls``, each (occupancy, prompt length, max_tokens, ids)),
-    a request each occupied lane, lowered at ``config`` and ``grain``: weights drawn at ``seed``, each weight's parameter
+    a request each occupied lane, lowered at ``config`` and ``grain``: weights generated from ``seed``, each weight's parameter
     under fresh salts, scan state rows whose every later bucket holds another request in each lane."""
     reg = _registered(config)
     requests = tuple(WC.Request(cls.anchor(k), cls.lane(k), lp, m) for k, (occ, lp, m, _ids) in enumerate(lanes) if occ)
@@ -1013,7 +1013,7 @@ class _Kept:
 
 
 def _rows(lanes, seed: int = 3):
-    """The served circuit of ``lanes`` (`served_window`) under weights drawn at ``seed``, its registered values and its
+    """The served circuit of ``lanes`` (`served_window`) under weights generated from ``seed``, its registered values and its
     `Rows` of every node computed."""
     w = served_window(lanes, seed=seed)
     values = {**w.values, SS.SCAN_STATE: _state(w.state)}
