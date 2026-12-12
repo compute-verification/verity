@@ -121,6 +121,7 @@ REFUSALS = {
     "scan-request-in-two-slots": "the scan starts one request in two slots of the window",
     "compiler-without-code": "the verifier's table names no code for this compiler, so a checkout's digest can't be recomputed",
     "tie-without-values": "the audit is tied to an earlier registration (--tie), and the circuit takes no values",
+    "after-with-tie": "--after names a record none of whose values the circuit takes, and --tie one that registered them first: give one",
     "day-without-day-log": "--day needs --day-log, the registration log whose declarations R2 reads",
     "answer-of-another-registration": "the audit's answer commits to another registration than the window's",
     "day-log-without-day": "--day-log and --day-params go with --day",
