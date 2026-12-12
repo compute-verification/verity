@@ -161,10 +161,14 @@ def answer(point: R.Point, schemes: Mapping[str, mc.Verify], trusted: Collection
             "reason": None, "verdict": "accept"}
 
 
+def framed_segment(segment: Sequence[bytes]) -> bytes:
+    """A segment of `C*` as the setup protocol's evidence holds it: its block count, then each block after its length."""
+    return len(segment).to_bytes(4, "big") + b"".join(len(b).to_bytes(4, "big") + b for b in segment)
+
+
 def setup_case(q: P2.P2Params, commitment: bytes, salt: bytes, encoded: Sequence[Sequence[bytes]]) -> dict[str, Any]:
     """The setup protocol's case (`PousCheck.SetupProtocol`): the manifest, `commitment ‖ salt`, and `C*` framed."""
-    u32 = lambda n: n.to_bytes(4, "big")  # noqa: E731
-    evidence = u32(len(encoded)) + b"".join(u32(len(seg)) + b"".join(u32(len(b)) + b for b in seg) for seg in encoded)
+    evidence = len(encoded).to_bytes(4, "big") + b"".join(framed_segment(seg) for seg in encoded)
     return {"commitment": (commitment + salt).hex(), "evidence": evidence.hex(), "params": q.manifest()}
 
 
@@ -320,5 +324,5 @@ CPUs each may run on (`period_prover.setup_store`; `onsite.device_key`, from `ch
 
 __all__ = ["ANSWER", "DEPLOYMENT", "DEVELOPMENT", "NO_JUDGE", "PIN_FIELDS", "PROTOCOL", "SETUP_WORKERS", "UNPINNED",
            "Run", "SetupInputs", "answer", "case", "certificate", "certify", "decided_by", "deployment",
-           "development_of", "executables", "gaps", "point_for", "point_of", "profile", "publish", "serve",
+           "development_of", "executables", "framed_segment", "gaps", "point_for", "point_of", "profile", "publish", "serve",
            "setup_case", "setup_inputs", "tie", "unjudged"]

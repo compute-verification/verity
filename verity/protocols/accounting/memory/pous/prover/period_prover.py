@@ -45,6 +45,7 @@ from verity.protocols.accounting.memory.pous.verifier.period import (
     Run,
     answer,
     case,
+    framed_segment,
     point_for,
     point_json,
     point_of,
@@ -103,12 +104,18 @@ def _encode_part(job: tuple[P2.P2Params, bytes, int, int, bytes]) -> list[bytes]
     return P2.encode_blocks(*job)
 
 
+def encode_segment(q: P2.P2Params, salt: bytes, w: bytes, s: int) -> list[bytes]:
+    """Segment `s` of `C*` of `W` under `salt`."""
+    seg = q.segment_bytes
+    return P2.encode_segment(q, None, salt, s, w[s * seg:(s + 1) * seg])
+
+
 def encode(q: P2.P2Params, salt: bytes, w: bytes, workers: int = 1) -> list[list[bytes]]:
     """`C*` of `W` under `salt`, segment by segment: in this process, or split by blocks (`p2.encode_blocks`) over a pool of
     `workers` processes when more than one, which gives the same blocks."""
     seg, pb, bps = q.segment_bytes, q.payload_bytes, q.blocks_per_segment
     if workers <= 1:
-        return [P2.encode_segment(q, None, salt, s, w[s * seg:(s + 1) * seg]) for s in range(q.segments)]
+        return [encode_segment(q, salt, w, s) for s in range(q.segments)]
     step = max(1, -(-q.blocks // (4 * workers)))
     jobs = [(q, salt, s, j, w[s * seg + j * pb:s * seg + min(j + step, bps) * pb])
             for s in range(q.segments) for j in range(0, bps, step)]
@@ -125,21 +132,54 @@ def setup_store(store: bytes, coins: bytes, point: R.Point | None = None, *, wor
     from the verifier's `coins` after the commitment, `C*` encoded in `workers` processes, and the public-encoder check of
     it (`setup.verifier_key_from_encoding`), which raises `ValueError` on a setup it refuses."""
     point = point_for(len(store)) if point is None else point
+    w = payload(store, point)
+    commitment = setup.commit(point.params, w)
+    return _encoded(point, w, commitment, setup.sample_salt(coins, commitment), workers)
+
+
+def payload(store: bytes, point: R.Point) -> bytes:
+    """`W`: `store` padded with zeros to the point's payload; `ValueError` past it."""
     q = point.params
     if len(store) > q.w_bytes:
         raise ValueError(f"the store is {len(store)} bytes, past the point's payload of {q.w_bytes}")
-    w = bytes(store) + bytes(q.w_bytes - len(store))
-    commitment = setup.commit(q, w)
-    return _encoded(point, w, commitment, setup.sample_salt(coins, commitment), workers)
+    return bytes(store) + bytes(q.w_bytes - len(store))
+
+
+def setup_programs(store: bytes, point: R.Point) -> dict[str, Callable[[bytes], bytes]]:
+    """The prover's device function in the setup's spec (`PousVerifier.SetupSpec`) over `W`, `store` padded to the
+    point's payload: `segment` is handed the salt and a segment's index (4 bytes) and gives that segment of `C*`
+    (`framed_segment`)."""
+    q, w = point.params, payload(store, point)
+
+    def segment(asked: bytes) -> bytes:
+        salt, s = asked[:-4], int.from_bytes(asked[-4:], "big")
+        return framed_segment(encode_segment(q, salt, w, s))
+
+    return {"segment": segment}
+
+
+def set_up(store: bytes, point: R.Point, salt: bytes, kept: bytes, *, workers: int = 1) -> EncodedStore:
+    """What the setup's spec leaves on the node: `C*` of `W` (`store` padded to the point's payload) under the `salt`
+    the verifier sent, and what the verifier kept, its published setup. `ValueError` where that names another salt or
+    another commitment to `W`."""
+    q, w = point.params, payload(store, point)
+    published = R.Setup.from_json(json.loads(kept))
+    if (published.salt, published.commitment) != (salt, setup.commit(q, w)):
+        raise ValueError("the setup the verifier published is not of this W under this salt")
+    return _stored(point, published, encode(q, salt, w, workers))
 
 
 def _encoded(point: R.Point, w: bytes, commitment: bytes, salt: bytes, workers: int) -> EncodedStore:
     q = point.params
     encoded = encode(q, salt, w, workers)
     root = setup.verifier_key_from_encoding(q, None, commitment, salt, encoded).root
+    return _stored(point, R.Setup(q.blocks, commitment, root, salt), encoded)
+
+
+def _stored(point: R.Point, published: R.Setup, encoded: Sequence[Sequence[bytes]]) -> EncodedStore:
     blocks = tuple(b for seg in encoded for b in seg)
-    return EncodedStore(point, R.Setup(q.blocks, commitment, root, salt), blocks,
-                        b"".join(mc.block_digest(b) for b in blocks), setup_case(q, commitment, salt, encoded))
+    return EncodedStore(point, published, blocks, b"".join(mc.block_digest(b) for b in blocks),
+                        setup_case(point.params, published.commitment, published.salt, encoded))
 
 
 def programs(held: EncodedStore) -> dict[str, Callable[[bytes], bytes]]:
@@ -331,5 +371,5 @@ def records(period_dir: str | os.PathLike, skip: Collection[str] = ("answers",))
     return bytes(out)
 
 
-__all__ = ["LEDGER_SCHEMAS", "EncodedStore", "Prover", "Session", "audit", "cite", "cited", "encode", "honest", "programs",
-           "records", "run", "setup_store"]
+__all__ = ["LEDGER_SCHEMAS", "EncodedStore", "Prover", "Session", "audit", "cite", "cited", "encode", "encode_segment",
+           "honest", "payload", "programs", "records", "run", "set_up", "setup_programs", "setup_store"]
