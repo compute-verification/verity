@@ -9,7 +9,7 @@ process of its own, the processes meeting over loopback TCP, on real clocks and 
 machine, all on this host.
 
     verity bench lists remote|onsite [--out DIR] [--apart | --by-machine] [--config FILE | --from-division]
-        [--served D [--audit REGISTERED RUN DESIGN] | --interleaved | --adapter FORM]
+        [--served D [--audit REGISTERED RUN DESIGN [--tmpl-unit-bin FILE]] | --interleaved | --adapter FORM]
 """
 from __future__ import annotations
 
@@ -79,6 +79,8 @@ STATE = DM.CERTIFIER_SCAN_STATE
 RATE = "stratified-rate:1/1"
 #: the ports `audit_served` reserves, as the served path's audit does: at least the sessions a served window's rate runs
 SERVED_PORTS = 16
+#: the Lean checks `audit_served` runs at once beside its sessions, each admitted by the audit's own estimate of memory
+SERVED_LEAN_WORKERS = 4
 #: `served`'s policy that is no auditor's: α and Γ read off the window's own division (`served_cases`' ``--from-division``)
 DIVISION = "division"
 #: the network attester's monitoring period: `period_case`'s smallest accepted one
@@ -159,18 +161,21 @@ def chained(d: Path, window: Path, binaries: dict[str, Path], wfile: Path, *flag
     return row, said
 
 
-def audit_served(d: Path, built: Path, registered: Path, run: str, design: str) -> None:
+def audit_served(d: Path, built: Path, registered: Path, run: str, design: str, tmpl_unit: Path | None = None) -> None:
     """The records audit of the one window committed in the serve directory `d` (``v3c-w*/window``), written beside it
     where `served` reads it: chained right after Pearl+'s window record W of `d`, the weights it reads pinned by
     `registered`, held to its serve's run root `run`, under the sampling design `design` its record registers, the
-    prover built into `built`. Refuses with `two_members.Missing` as `phase` does."""
+    prover built into `built`, its members staged over as many workers as the machine's CPUs and memory hold and placed
+    by `tmpl_unit` (`two_members.binaries`). Refuses with `two_members.Missing` as `phase` does."""
     windows = sorted(w for w in d.glob("v3c-w*/window") if w.is_dir())
     records = sorted(d.glob(f"{W_RECORDS}/w*/registration.json"))
     _need(len(windows) == 1 and len(records) == 1, f"{d} holds {len(windows)} committed windows (v3c-w*/window) and "
           f"{len(records)} of Pearl+'s window records ({W_RECORDS}/w*/registration.json), not one of each")
     built.mkdir(parents=True, exist_ok=True)
-    row, said = chained(windows[0].parent, windows[0], TM.binaries(built), records[0], "--registered", str(registered),
-                        design=design, ports=SERVED_PORTS, run=run, more={"RAYON_NUM_THREADS": str(os.cpu_count() or 1)})
+    cpus = str(os.cpu_count() or 1)
+    row, said = chained(windows[0].parent, windows[0], TM.binaries(built, tmpl_unit), records[0], "--registered",
+                        str(registered), "--stage-workers", cpus, "--lean-workers", str(SERVED_LEAN_WORKERS),
+                        design=design, ports=SERVED_PORTS, run=run, more={"RAYON_NUM_THREADS": cpus})
     _need((row.get("audit") or {}).get("accepted") is True, said)
 
 
@@ -608,6 +613,9 @@ def main(argv: list[str] | None = None) -> int:
                     "one window D holds committed (v3c-w*/window), chained after Pearl+'s window record of D: "
                     "REGISTERED pins the weights it reads, RUN is its serve's run root and DESIGN the sampling design "
                     "its record registers")
+    ap.add_argument("--tmpl-unit-bin", type=Path, metavar="FILE", help="with --audit: a built flock-tmpl-unit, which "
+                    "places each member's unit; without it the audit interprets that program, too slow at a served "
+                    "model's size")
     ap.add_argument("--config", type=Path, metavar="FILE", help="the list's configuration, whose auditor's parameters "
                     "the epoch is held to and which --apart runs (default: the list's in benchmarks/runs/)")
     which = ap.add_mutually_exclusive_group()
@@ -629,6 +637,8 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--from-division is for a window the run doesn't size: give --served or --adapter")
     if a.audit and not a.served:
         ap.error("--audit audits the window a serve directory holds: give --served")
+    if a.tmpl_unit_bin and not a.audit:
+        ap.error("--tmpl-unit-bin is the audit's placement program: give --audit")
     if a.served and not a.out:
         ap.error("--served reads the verifier's state the run before serving left in OUT/verifier: give --out")
     id, seconds, apart, codes = NAMES[a.list], {}, a.apart or a.by_machine, None
@@ -640,7 +650,7 @@ def main(argv: list[str] | None = None) -> int:
             at_window = a.from_division or (a.adapter is not None and a.config is None)
             policy = None if at_window else auditor(id, a.config)[SC.INFERENCE_ONLY]
             if a.audit:
-                audit_served(a.served, out / "flock-circuit", Path(a.audit[0]), *a.audit[1:])
+                audit_served(a.served, out / "flock-circuit", Path(a.audit[0]), *a.audit[1:], tmpl_unit=a.tmpl_unit_bin)
             epoch = (served(a.served, kept_of(out / VERIFIER_STATE), DIVISION if at_window else policy) if a.served else
                      phase(out, out / VERIFIER_STATE if apart else None, policy, a.interleaved, a.adapter))
             if policy is None:
