@@ -271,16 +271,24 @@ def hosted(id: str) -> loop.Hosted:
     return loop.Hosted.of((str(D.build(ONSITE_PACKAGE, "product")), "spec"), id)
 
 
+#: a key an entry's parameters leave out where serving made none of it, with the value that states none: the statement
+#: states every name an entry takes (`Core.Composition.joined`), and SPOT's parameters name their `outputs` only where
+#: the window takes a value of an earlier record
+NONE_MADE = {"outputs": {}}
+
+
 def taken(id: str, ids: list[str], params: list) -> tuple[list, dict]:
     """Each entry's parameters, by its id in `ids`, less what it takes from the list `id`'s statement, as the list
-    answers it (`Core.Hosted.takes`), and what serving made, by its name there, each value once; an entry made at
-    another value of a name is refused."""
+    answers it (`Core.Hosted.takes`), and what serving made, by its name there, each value once, a key the parameters
+    leave out at its `NONE_MADE`; an entry made at another value of a name is refused."""
     out, said, listed = [], {}, hosted(id).ask("takes")
     for e, p in zip(ids, params, strict=True):
         takes = listed.get(e, {})
         for key, name in takes.items():
-            _need(name not in said or said[name] == p[key], f"{e}: its {key} is not the {name} another entry states")
-            said[name] = p[key]
+            _need(key in p or key in NONE_MADE, f"{e}: its parameters state no {key}, which the list takes as {name}")
+            value = p[key] if key in p else NONE_MADE[key]
+            _need(name not in said or said[name] == value, f"{e}: its {key} is not the {name} another entry states")
+            said[name] = value
         out.append({k: v for k, v in p.items() if k not in takes})
     return out, said
 

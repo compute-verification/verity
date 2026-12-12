@@ -101,6 +101,18 @@ def test_an_audit_is_of_the_window_a_serve_directory_holds_committed(tmp_path, c
     assert not (tmp_path / "built").exists()
 
 
+def test_spots_parameters_that_name_no_outputs_state_none_and_any_other_key_left_out_is_refused():
+    """A window chained after a record it takes no value of leaves `outputs` out of SPOT's parameters, and the list
+    takes it from the statement all the same."""
+    takes = L.hosted(L.REMOTE).ask("takes")[L.SC.SAMPLED]
+    params = {key: key for key in takes if key != "outputs"} | {"delta": "1/2"}
+    (own,), said = L.taken(L.REMOTE, [L.SC.SAMPLED], [params])
+    assert own == {"delta": "1/2"} and said[takes["outputs"]] == {}
+    assert said == {name: key for key, name in takes.items() if key != "outputs"} | {takes["outputs"]: {}}
+    with pytest.raises(RuntimeError, match="its parameters state no program, which the list takes as program"):
+        L.taken(L.REMOTE, [L.SC.SAMPLED], [{k: v for k, v in params.items() if k != "program"}])
+
+
 @OPT_IN
 def test_remotes_list_accepts_one_honest_run(phase):
     _accepted(L.REMOTE, phase)
