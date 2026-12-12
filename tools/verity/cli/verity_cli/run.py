@@ -106,13 +106,15 @@ party that failed or was refused, and the verifier gave no verdict). `verity con
 program the running tree's commit; with ``--list ID``, a list's.
 
 A list's configuration (`verity/config/v1`, `verity.build.check_list`) runs the list's spec on the loop instead, the
-path picked by the format alone. Its parties are the spec's (`list_parties`, asked of `product spec`, `LIST_HOST`,
+path picked by the format alone; so does one that names a spec `product spec` hosts that is no list (PoUS's setup,
+run before the period). Its parties are the spec's (`list_parties`, asked of `product spec`, `LIST_HOST`,
 built where it isn't), and ``--bindings FILE`` is TOML of these, each path from the file's directory:
 
     params = "PATH"                              the run's parameters: {"params": [each entry's]}, each entry's with
                                                  its keys in the configuration (``[params."ID"]``) added, none of which
                                                  it restates (else refused ``restated``); no statement, which the
-                                                 prover says in the run (else refused ``statement``)
+                                                 prover says in the run (else refused ``statement``). Where the spec
+                                                 is no list: {"params": its own}, with the configuration's ``[params]``
     path = ["DIR", ...]                          directories on each party's process's sys.path
     [party.P]  device, data, key, state          device: module:attr, called (role, data) for what P's device gives
                                                  it (`verity.runtime.process`'s capabilities and device); key: its file;
@@ -131,8 +133,8 @@ is before any party starts. A run starts every role of the parties placed here a
 in ``.log``), each handed a socket listening at its address that `verity run` binds (``listen_fd``), so that an
 address may be port 0 where every role runs here (else refused ``address``); it waits for each and prints its
 ``PARTY`` line, and where the verifier runs here the ``VERDICT`` line from the verifier's outcome in its run's summary:
-``product`` the list's id, ``components`` each entry's verdict by the entry's id (the spec's, as `product spec`
-answers a list's ``entries``) from the verifier's record, ``coins`` ``simulated`` where an auditor's party shares a host
+``product`` the spec's id, ``components`` each entry's verdict by the entry's id (the spec's, as `product spec`
+answers a list's ``entries``; none where the spec is no list) from the verifier's record, ``coins`` ``simulated`` where an auditor's party shares a host
 with a developer's (each named in ``simulated``), else ``development``, and ``block`` and ``registration`` null. A
 list's run is one run (else refused ``periods``). The exit code is 0 where the verifier accepts and every role here
 completed, 1 where it rejects (an abort ends the run rejected, its reason the outcome's or ``left: PARTY``), 2
@@ -789,7 +791,7 @@ def party_main(argv: Sequence[str]) -> int:
 
 # --- a list on the loop (verity/config/v1) -----------------------------------------------------------------------------
 
-#: the Lake package whose executable hosts both lists' specs (`product spec`), and the executable
+#: the Lake package whose executable hosts the specs a configuration names (`product spec`), and the executable
 LIST_HOST = ("verity/protocols/onsite/verifier/lean", "product")
 #: the bindings of a list's run: the top level's keys, a party's, and a subparty's
 LIST_BINDINGS = ("params", "party", "path")
@@ -825,7 +827,8 @@ def list_parties(id: str) -> dict[str, str]:
 
 
 def list_entries(id: str) -> tuple[str, ...]:
-    """The ids of the list ``id``'s entries, in its order, as its spec has them (`loop.Hosted`'s ``entries``)."""
+    """The ids of the list ``id``'s entries, in its order, as its spec has them (`loop.Hosted`'s ``entries``); none
+    where the spec is no list."""
     try:
         return loop.Hosted.of(list_host(), id).entries
     except loop.NoAnswer as e:
@@ -834,8 +837,9 @@ def list_entries(id: str) -> tuple[str, ...]:
 
 def list_params(cfg: Mapping[str, Any], path: str) -> dict[str, Any]:
     """The run's parameters: the bindings' file at ``path`` (module docstring), each entry's parameters with its table's
-    in the configuration (``[params."ENTRY-ID"]``) added. Refused by name where the file's ``params`` is no list of one
-    for each entry (``entries``), where an entry the configuration states keys of has parameters that are no object
+    in the configuration (``[params."ENTRY-ID"]``) added; where the spec is no list, its own with the configuration's
+    ``[params]`` added. Refused by name where the file's ``params`` is no list of one for each entry (``entries``),
+    where an entry the configuration states keys of, or a spec that is no list, has parameters that are no object
     (``binding``), where the file states a key the configuration states (``restated``): the auditor's parameter is
     not the bindings' to restate, and where it states a statement (``statement``), which the prover says in the run."""
     got = json.loads(Path(path).read_text())
@@ -844,6 +848,14 @@ def list_params(cfg: Mapping[str, Any], path: str) -> dict[str, Any]:
                                    "the run, from its input, and no parameter")
     ids, tables = list_entries(cfg["protocol"]), cfg.get("params", {})
     each = got.get("params") if isinstance(got, Mapping) else None
+    if not ids:
+        if not isinstance(each, Mapping):
+            raise Refused("binding", f"{path}: params is the object of {cfg['protocol']}'s parameters, which is no "
+                                     f"list, not {type(each).__name__}")
+        if both := sorted(set(tables) & set(each)):
+            raise Refused("restated", f"{path} states {', '.join(both)}, which the configuration states: the auditor's "
+                                      "parameter is not the bindings' to restate")
+        return {"params": {**each, **tables}}
     if not isinstance(each, list) or len(each) != len(ids):
         raise Refused("entries", f"{path}: params is a list of the parameters of each of the list's {len(ids)} entries "
                                  f"({', '.join(ids)}), not {type(each).__name__ if not isinstance(each, list) else len(each)}")

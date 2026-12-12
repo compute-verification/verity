@@ -1,7 +1,7 @@
 """The committed configurations' hashes (`tools/verity/cli/verity_cli/configurations.toml`): a line for each `.toml` file of
 `benchmarks/runs/` but its `metrics.toml` (a configuration `verity run PATH` runs), and none for another file, each the hash `verity config hash`
-prints of it. A list's configuration (`verity/config/v1`) is checked against its spec's parties and entries as pinned
-here, so no Lean is built."""
+prints of it. A spec's configuration (`verity/config/v1`) is checked against its spec's parties and entries as pinned
+here (a spec that is no list has no entry), so no Lean is built."""
 from __future__ import annotations
 
 import tomllib
@@ -13,11 +13,13 @@ from verity_cli import run as R
 ROOT = Path(__file__).resolve().parents[1]
 HASHES = ROOT / "tools" / "verity" / "cli" / "verity_cli" / "configurations.toml"
 LISTS = {"verity/remote/v1": {"verifier": "auditor", "prover": "developer"},
-         "verity/onsite/v1": {"verifier": "auditor", "prover": "developer", "network": "auditor", "memory": "auditor"}}
+         "verity/onsite/v1": {"verifier": "auditor", "prover": "developer", "network": "auditor", "memory": "auditor"},
+         "verity/pous/p2/v4/setup": {"prover": "developer", "verifier": "auditor"}}
 ENTRIES = {"verity/remote/v1": ("verity/inference-only/v0", "verity/pouw/pearl-plus/v1", "verity/sampled-proofs/v1"),
            "verity/onsite/v1": ("verity/certifier/v0", "verity/inference-only/v0", "verity/pous/p2/v4/run",
                                 "verity/pouw/pearl-plus/v1", "verity/remote-bandwidth/p2/v0", "verity/sampled-proofs/v1",
-                                "verity/wipe/v0")}
+                                "verity/wipe/v0"),
+           "verity/pous/p2/v4/setup": ()}
 
 
 def test_each_run_configuration_has_its_hash_and_nothing_else_does(monkeypatch):

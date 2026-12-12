@@ -23,7 +23,7 @@ channels between them and runs nothing: it prints a `PLAN` line for each party, 
 | `verity tasks`, `verity graph` | The check as a graph of tasks: listed, or one task run here. |
 | `verity bench NAME` | A benchmark's runner. |
 | `verity calibrate NAME` | A calibration's runner. |
-| `verity run CONFIG` | A configuration's parties on the machines this host stands for (an `--on` for each), and its verdict. Under `--here` this host stands for every machine the configuration places parties on, with the running tree's commit as its program. Remote's and onsite's configurations are in `benchmarks/runs/`; a list's (`verity/config/v1`, `*_list.toml`) runs the list's spec on the loop, each party in a process of its own. |
+| `verity run CONFIG` | A configuration's parties on the machines this host stands for (an `--on` for each), and its verdict. Under `--here` this host stands for every machine the configuration places parties on, with the running tree's commit as its program. Remote's and onsite's configurations are in `benchmarks/runs/`; a list's (`verity/config/v1`, `*_list.toml`) runs the list's spec on the loop, each party in a process of its own, and so does the configuration of a spec that is no list (`pous_setup.toml`). |
 | `verity config` | Writes, checks or hashes a configuration. |
 | `verity verify proof` | Flock's Lean verifier, with its own arguments. |
 | `verity lean try FILE`, `verity lean deployed` | One Lean file elaborated, the edit loop; the deployed guarantees' rows from the locks. |
@@ -57,3 +57,10 @@ here listens on a socket `verity run` binds at its address and hands its process
 
     verity bench lists remote --apart --out OUT
     verity run benchmarks/runs/remote_list.toml --here --bindings OUT/bindings.toml --state STATE
+
+PoUS's setup's configuration (`benchmarks/runs/pous_setup.toml`) names a spec that is no list: its `[params]` are the
+spec's own, and the lists benchmark runs it before onsite's list, the verifier's device keeping what it publishes in
+the state directory onsite's list's verifier is bound to:
+
+    verity bench lists onsite --apart --out OUT
+    verity run benchmarks/runs/pous_setup.toml --here --bindings OUT/setup/bindings.toml --state STATE

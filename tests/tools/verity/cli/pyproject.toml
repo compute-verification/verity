@@ -23,7 +23,7 @@ untraced = ["test_lean_deployed.py", "test_lean_try.py", "test_onsite_served.py"
 # the test's table (`tests/step0.py`) runs. The served window's onsite configuration and its table
 # (`tests/test_onsite_served.py`): `verity_cli/served_table.py`, the piece scripts whose existence its dry run checks, and
 # each configuration in benchmarks/runs/, which it loads (`onsite_full.toml` is also where the auditor's pins are stated);
-# the lists' configurations, which `tests/test_run_list.py` checks, plans and hashes.
+# the lists' configurations and PoUS's setup's, which `tests/test_run_list.py` checks, plans and hashes.
 # `verity lean try` (`tests/test_lean_try.py`): the axiom probe it loads, and `siblings.py` (with the `headers.py` it
 # loads), which gives every try its package's Lean options. `verity lean deployed` (`tests/test_lean_deployed.py`): the Lean
 # check whose `trust_gaps` it calls, and the tree's locks through git (those under `verity` come with it).
@@ -41,7 +41,7 @@ inputs = ["verity", "tools/difftest/python/verity_difftest", "tools/verity/lean/
           "benchmarks/pous/served_piece.sh", "benchmarks/pous/onsite_pieces.sh",
           "benchmarks/pous/served_piece.py", "benchmarks/pous/run_attester.sh",
           "benchmarks/pous/served_case.py", "benchmarks/runs/onsite_full.toml", "benchmarks/runs/remote.toml",
-          "benchmarks/runs/onsite_list.toml", "benchmarks/runs/remote_list.toml",
+          "benchmarks/runs/onsite_list.toml", "benchmarks/runs/remote_list.toml", "benchmarks/runs/pous_setup.toml",
           "library/datasets/input_datasets", "library/datasets/definitions", "adapters/vllm/verity_vllm/inputs",
           "tests/tools/verity/lean/fixtures/judge", "adapters/vllm/verity_vllm/__init__.py",
           "adapters/vllm/verity_vllm/errors.py"]

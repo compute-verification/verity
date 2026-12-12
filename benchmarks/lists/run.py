@@ -58,6 +58,9 @@ REMOTE, ONSITE = "verity/remote/v1", "verity/onsite/v1"
 #: each list's configuration on the loop, which `verity run` reads
 CONFIGS = {REMOTE: ROOT / "benchmarks/runs/remote_list.toml", ONSITE: ROOT / "benchmarks/runs/onsite_list.toml"}
 NAMES = {"remote": REMOTE, "onsite": ONSITE}
+#: PoUS's setup's configuration on the loop, which `verity run` reads before onsite's list's under `--apart`, and the
+#: directory of that run's files, from the epoch's directory (`setup_run`)
+SETUP_CONFIG, SETUP = ROOT / "benchmarks/runs/pous_setup.toml", "setup"
 NETWORK, MEMORY = "network", "memory"
 PARTIES = {REMOTE: ("verifier", "prover"), ONSITE: ("verifier", "prover", NETWORK, MEMORY)}
 #: each list's entries, in its order
@@ -298,14 +301,14 @@ def programs(id: str, device: SD.Device | None, record: dict | None, devices: bo
 
 
 def arguments(id: str, phase: tuple, devices: Path | None = None, config: Path | None = None,
-              state: Path | None = None) -> tuple[list, dict]:
+              state: Path | None = None, set_up=None) -> tuple[list, dict]:
     """The list `id`'s run on `phase` -> its entries' parameters and each party's capabilities. The prover's input
     opens with the statement it says as the run's first message (`loop.adaptive`): what each entry's check publishes, by
     id, the values the entries name alike, and what serving made, by its name (`taken`). Onsite's adds communication's entry, network attestation's run over
     `period_case`'s smallest accepted monitoring period, and space's, bandwidth's and the wipe's on the adapter's store
     one run of PoUS's setup's spec leaves first: in this process (`test_memory_list.entries`), or on their devices in
     `devices` (`on_devices`, at the configuration `config`'s parameters), the verifier's device keeping what the setup
-    published in its state directory `state`. The auditor's device answers SPOT's run's coins (`verifier_programs`), and the verifier's device keeps
+    published in its state directory `state`; with `set_up`, that run is `set_up`'s (`setup_run`'s, by `verity run`). The auditor's device answers SPOT's run's coins (`verifier_programs`), and the verifier's device keeps
     what it kept in the run before serving (`phase`)."""
     params, outputs, values, made, given = remote(id, phase)
     each = programs(id, phase[0], coins_record(phase), devices is not None)
@@ -323,7 +326,7 @@ def arguments(id: str, phase: tuple, devices: Path | None = None, config: Path |
     if devices is None:
         (space, bandwidth, wiped), memory, store, stored, _, _ = ML.entries()
     else:
-        (space, bandwidth, wiped), memory, store = ML.on_devices(devices, auditor(id, config), state)
+        (space, bandwidth, wiped), memory, store = ML.on_devices(devices, auditor(id, config), state, set_up)
         stored = {}
     (period_params,), heard = taken(id, [PC.ID], [period["params"]])
     said = loop.adaptive({"outputs": {PC.ID: loop.outputs(communication), **outputs, **memory},
@@ -362,6 +365,64 @@ def capabilities(role: str, device: str) -> dict:
     prover = PP.device(Path(d["device"]["epoch"]), d["device"]["w"], d["device"]["record"]) if "device" in d else None
     given = {"given": bytes.fromhex(d["given"])} if "given" in d else {}
     return {"programs": programs(d["list"], prover, d.get("coins"), d["devices"]).get(party, {}), **given}
+
+
+def _loop_devices():
+    if str(ROOT) not in sys.path:
+        sys.path.append(str(ROOT))
+    from tests.verity.protocols.accounting.memory import loop_devices
+    return loop_devices
+
+
+def setup_capabilities(role: str, device: str | None = None) -> dict:
+    """What `role`'s device gives it in a run of PoUS's setup's spec by `verity run`. The prover's is the adapter's
+    (`weight_store.Setup`) over the weights the file `device` names (`setup_run` writes it), given its commitment to
+    them; it leaves its store at the file's ``store`` once C*'s last segment is encoded. The verifier's gives it
+    nothing: it keeps what it publishes in its state directory."""
+    if role != "prover":
+        return {}
+    import pickle
+
+    from verity.protocols.accounting.memory.pous.prover import weight_store
+
+    L, d = _loop_devices(), json.loads(Path(device).read_text())
+    tensors, store = pickle.loads(Path(d["weights"]).read_bytes()), Path(d["store"])
+    with L.narrowed(d["blocks_per_segment"]):
+        layout, commitment = weight_store.commit(L.SCHEME, tensors)
+    setup = weight_store.Setup(layout, tensors, commitment, leave=lambda s: store.write_bytes(pickle.dumps(s)))
+    return {"programs": {DM.POUS_P2_SETUP: setup.programs()}, "given": commitment}
+
+
+def setup_run(out: Path, state: Path, tensors: dict, blocks_per_segment: int):
+    """The adapter's store one run of PoUS's setup's spec by `verity run` leaves: `SETUP_CONFIG` at the manifest of
+    `tensors` at `blocks_per_segment`, each party in a process of its own over loopback TCP, with the bindings written
+    in `out` (the prover's device `setup_capabilities`, the verifier's state directory `state`). The store is the
+    prover's device's, held to the setup the verifier published and its device kept (`weight_store.published_by`)."""
+    import pickle
+
+    from verity.protocols.accounting.memory.pous.prover import weight_store
+
+    L = _loop_devices()
+    out.mkdir(parents=True, exist_ok=True)
+    with L.narrowed(blocks_per_segment):
+        layout, _ = weight_store.commit(L.SCHEME, tensors)
+    cfg = K.parse(SETUP_CONFIG.read_text())
+    cfg["params"] = layout.params.manifest()
+    for p in cfg["party"]:
+        p["address"] = LOOPBACK
+    (config := out / SETUP_CONFIG.name).write_text(K.render(cfg))
+    (out / "weights.pickle").write_bytes(pickle.dumps(tensors))
+    (out / "params.json").write_text(json.dumps({"params": {}}))
+    (out / "prover.json").write_text(json.dumps({"weights": str(out / "weights.pickle"), "store": str(out / "store.pickle"),
+                                                 "blocks_per_segment": blocks_per_segment}))
+    (bindings := out / "bindings.toml").write_text("\n".join([
+        'params = "params.json"', f"path = [{json.dumps(str(HERE))}]", "",
+        "[party.prover]", 'device = "run:setup_capabilities"', 'data = "prover.json"', "",
+        "[party.verifier]", 'device = "run:setup_capabilities"', f"state = {json.dumps(str(state))}"]) + "\n")
+    rc = R.run_main([str(config), "--here", "--bindings", str(bindings), "--state", str(out / "state")])
+    _need(rc == 0, f"`verity run {config}` exited {rc}: {summaries(out / 'state')}")
+    kept = bytes.fromhex(kept_of(state)[DM.POUS_P2_SETUP])
+    return weight_store.published_by(pickle.loads((out / "store.pickle").read_bytes()), kept)
 
 
 def place(id: str) -> int:
@@ -606,7 +667,8 @@ def main(argv: list[str] | None = None) -> int:
             if policy is None:
                 a.config = at_division(id, epoch, out)
             devices = out / DEVICES if apart and id == ONSITE else None
-            args = arguments(id, epoch, devices, a.config, out / VERIFIER_STATE if apart else None)
+            args = arguments(id, epoch, devices, a.config, out / VERIFIER_STATE if apart else None,
+                             functools.partial(setup_run, out / SETUP, out / VERIFIER_STATE) if apart else None)
         except TM.Missing as e:
             print(f"lists: {e}", file=sys.stderr)
             return 1

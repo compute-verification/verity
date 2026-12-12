@@ -303,13 +303,15 @@ class Setup:
     """The prover's device in the setup's spec (`PousVerifier.SetupSpec`) over ``W``, committed before any salt:
     ``segment`` is handed the salt the verifier flipped and a segment's index (4 bytes) and gives that segment of
     ``C*`` as the setup's evidence frames one (`period.framed_segment`), encoded as `encode` does. `store` is what the
-    run leaves."""
+    run leaves; a device whose process ends with the run is handed ``leave``, called with the store once ``C*``'s last
+    segment is encoded, and what it left is held to the setup the verifier published by `published_by`."""
 
     #: how a store this device leaves says its salt came
     SALT_SOURCE = "the verifier's coin in the setup's spec"
 
-    def __init__(self, layout: Any, tensors: Mapping[str, Any], commitment: bytes, lib: str | None = None) -> None:
-        self.layout, self.tensors, self.commitment, self.lib = layout, tensors, commitment, lib
+    def __init__(self, layout: Any, tensors: Mapping[str, Any], commitment: bytes, lib: str | None = None,
+                 leave: Callable[[Store], None] | None = None) -> None:
+        self.layout, self.tensors, self.commitment, self.lib, self.leave = layout, tensors, commitment, lib, leave
         self.encoding: Encoding | None = None
 
     def segment(self, asked: bytes) -> bytes:
@@ -321,6 +323,8 @@ class Setup:
         if salt != self.encoding.salt:
             raise ValueError("the setup's spec names a second salt")
         c, nb = self.encoding.segment(s), self.layout.params.block_bytes
+        if self.leave is not None and s + 1 == self.layout.params.segments:
+            self.leave(self.encoding.store())
         return period.framed_segment([bytes(c[i:i + nb]) for i in range(0, len(c), nb)])
 
     def programs(self) -> dict[str, Callable[[bytes], bytes]]:
@@ -331,10 +335,15 @@ class Setup:
         is not this store's."""
         if self.encoding is None:
             raise ValueError("the setup's spec asked for no segment of C*")
-        store = self.encoding.store()
-        if json.loads(kept) != store.published().to_json():
-            raise ValueError("the setup the verifier published is not of this W under its salt")
-        return store
+        return published_by(self.encoding.store(), kept)
+
+
+def published_by(store: Store, kept: bytes) -> Store:
+    """``store``, which a run of the setup's spec left; `ValueError` where ``kept``, the setup that run's verifier
+    published and its device kept, is not this store's."""
+    if json.loads(kept) != store.published().to_json():
+        raise ValueError("the setup the verifier published is not of this W under its salt")
+    return store
 
 
 def decoder(store: Store, lib: str | None) -> Callable[[Any, Any], None]:

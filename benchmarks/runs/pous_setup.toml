@@ -1,0 +1,29 @@
+# PoUS's setup on the loop (verity/pous/p2/v4/setup), a spec that is no list, run once before the period: its verifier
+# and its prover, whose device sends C* under the salt the verifier flips; the verifier's device keeps the setup it
+# publishes, which onsite's list's space and bandwidth entries take as `setup`.
+# `verity run THIS --here --bindings FILE`, the bindings giving each party's device (`benchmarks/lists/run.py onsite
+# --apart` writes them).
+format = "verity/config/v1"
+protocol = "verity/pous/p2/v4/setup"
+
+# The codec's manifest, the auditor's, fixed before any salt: onsite's list's space entry's point is at it.
+[params]
+blocks_per_segment = 3
+c0 = 21065
+expander = "sha512-ctr-v4"
+profile = "p2-2054B"
+scheme = "p2"
+segments = 3
+w = 16448
+
+[[party]]
+name = "verifier"
+machine = "auditor-host"
+principal = "auditor"
+address = "127.0.0.1:7421"
+
+[[party]]
+name = "prover"
+machine = "prover-node"
+principal = "developer"
+address = "127.0.0.1:7422"

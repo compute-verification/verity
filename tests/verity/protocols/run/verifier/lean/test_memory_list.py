@@ -55,11 +55,12 @@ DEVICES = {"space": (pous.PROTOCOL, "verity.protocols.accounting.memory.pous.pro
 ATTESTER_DEVICE = "verity.protocols.accounting.memory.pous.attester.loop_device:device"
 
 
-def spec_store(point: dict, state: Path | None = None):
+def spec_store(point: dict, state: Path | None = None, set_up=None):
     """The adapter's store (`weight_store.Store`) of one int8 tensor that fills every block of `point`, a PoUS point
     as a configuration states it, as one run of the setup's spec before the list's leaves it (`loop_devices.set_up`:
     the salt is the verifier's coin, and its device keeps what the setup published, in the state directory `state`
-    where it has one)."""
+    where it has one). With `set_up`, the run is its caller's: `set_up(tensors, blocks_per_segment)` gives the store
+    it left."""
     from verity.protocols.accounting.memory.pous.prover import weight_store
 
     if str(ROOT) not in sys.path:
@@ -70,7 +71,7 @@ def spec_store(point: dict, state: Path | None = None):
     narrow = weight_store.geometry(SCHEME)
     assert (L.SCHEME, narrow.w, narrow.c0) == (SCHEME, q["w"], q["c0"]), f"{SCHEME} is not at the point {q}"
     n = (q["blocks_per_segment"] * q["segments"] - 1) * narrow.payload_bytes + 1
-    store = L.set_up(L.weights(n), q["blocks_per_segment"], state, b"lists/setup")
+    store = (set_up or functools.partial(L.set_up, state=state, seed=b"lists/setup"))(L.weights(n), q["blocks_per_segment"])
     store.point = dataclasses.replace(store.point, k=point["k"], limit_ns=point["limit_ns"])
     assert pous.point_json(store.point) == point, f"the store is at {pous.point_json(store.point)}, not {point}"
     return store
@@ -117,19 +118,21 @@ def entries() -> tuple[list[dict], dict[str, dict], str, dict, dict[str, dict], 
     return params, outputs, store.root.hex(), {}, prover, dict.fromkeys(outputs, mc.programs(signer, log))
 
 
-def adapter_store(point: dict, path: Path, state: Path | None = None):
+def adapter_store(point: dict, path: Path, state: Path | None = None, set_up=None):
     """`spec_store`, pickled at `path` for the devices that load it."""
     import pickle
 
-    store = spec_store(point, state)
+    store = spec_store(point, state, set_up)
     path.write_bytes(pickle.dumps(store))
     return store
 
 
-def on_devices(d: Path, tables: dict[str, dict], state: Path | None = None) -> tuple[list[dict], dict[str, dict], str]:
+def on_devices(d: Path, tables: dict[str, dict], state: Path | None = None,
+               set_up=None) -> tuple[list[dict], dict[str, dict], str]:
     """`entries` on the devices a deployment binds, in `d`, at the configuration's parameters `tables` (by entry id) ->
     each one's parameters, what each one's check publishes, and the store's root, hex. The store is the adapter's,
-    set up by a run of the setup's spec (`adapter_store`, the verifier's state directory `state`), and space's and
+    set up by a run of the setup's spec (`adapter_store`: in this process with the verifier's state directory `state`,
+    or `set_up`'s), and space's and
     bandwidth's ``setup`` is what that run's verifier published; each memory role's device and its data are `d`'s
     ``bindings.json`` (role -> [module:attr, path]):
     a prover role's, its entry's `DEVICES` over the store or host memory, the prover's input not yet in its data; the
@@ -143,7 +146,7 @@ def on_devices(d: Path, tables: dict[str, dict], state: Path | None = None) -> t
 
     P2 = R.module("p2_run_spec", POUB_TESTS / "test_p2_run_spec.py")
     d.mkdir(parents=True, exist_ok=True)
-    store = adapter_store(tables[pous.PROTOCOL]["point"], d / "store.pickle", state)
+    store = adapter_store(tables[pous.PROTOCOL]["point"], d / "store.pickle", state, set_up)
     reg = bandwidth.Held(store, NODE).registration
     keys, bindings = {}, {}
     for e, (id, device) in DEVICES.items():

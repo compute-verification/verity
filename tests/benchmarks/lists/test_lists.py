@@ -7,6 +7,7 @@ suite, and the composition difftest's list never accepts; only here do a list's 
 one list among its parties."""
 from __future__ import annotations
 
+import functools
 import importlib.util
 import json
 import shutil
@@ -132,9 +133,11 @@ def test_onsites_list_accepts_one_honest_run(phase):
 @OPT_IN
 def test_onsites_list_accepts_one_honest_run_by_machine(phase):
     """Only here does a role run from its own machine's bindings and state alone, dialing roles that may not listen yet,
-    and only here is space's and bandwidth's ``setup`` read back from what the setup's run's verifier kept in its state."""
+    and only here is space's and bandwidth's ``setup`` read back from what the verifier of the setup's run, `verity
+    run`'s before the list's, kept in its state."""
     d = phase[0].tmp.parents[1]
-    args = L.arguments(L.ONSITE, phase, d / L.DEVICES, state=d / L.VERIFIER_STATE)
+    args = L.arguments(L.ONSITE, phase, d / L.DEVICES, state=d / L.VERIFIER_STATE,
+                       set_up=functools.partial(L.setup_run, d / L.SETUP, d / L.VERIFIER_STATE))
     kept = L.kept_of(d / L.VERIFIER_STATE)
     assert all(json.loads(bytes.fromhex(kept[SETUP])) == args[0][k]["setup"] for k in (2, 4))
     codes, each = L.run_by_machine(L.ONSITE, args, phase, d, devices=d / L.DEVICES)
@@ -152,6 +155,20 @@ def test_onsites_devices_store_is_the_one_pous_setups_spec_leaves_and_its_verifi
     assert sorted(held) == sorted(["an earlier run's", SETUP])
     published = json.loads(bytes.fromhex(held[SETUP]))
     assert published == params[0]["setup"] == params[1]["setup"] and published["root"] == root
+
+
+def test_verity_run_runs_pous_setups_spec_and_the_prover_leaves_the_store_its_verifier_published(tmp_path):
+    """Only here does `verity run` run a spec that is no list, from its configuration and bindings, each party in a
+    process of its own: a build of `product` and a few seconds."""
+    from verity import build as K
+
+    ML, _ = L._neighbours()
+    d, state = tmp_path / L.SETUP, tmp_path / L.VERIFIER_STATE
+    store = ML.spec_store(L.auditor(L.ONSITE)[ML.pous.PROTOCOL]["point"], set_up=functools.partial(L.setup_run, d, state))
+    assert K.parse((d / L.SETUP_CONFIG.name).read_text())["params"] == K.parse(L.SETUP_CONFIG.read_text())["params"]
+    assert json.loads(bytes.fromhex(L.kept_of(state)[SETUP])) == store.published().to_json()
+    verdict = json.loads((d / "state" / "record" / "verdicts.jsonl").read_text())
+    assert (verdict["verdict"], verdict["product"], verdict["components"]) == ("accept", SETUP, {})
 
 
 @OPT_IN

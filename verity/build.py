@@ -38,24 +38,26 @@ party (``pin-protocol``), and a second pin of one party for one subprotocol (``r
 configuration holds its pins sorted by party and subprotocol, and no ``pin`` key when the file states none, so a
 configuration without pins hashes as one of a format without them would. The pins are inside what the hash covers.
 
-A configuration of a list on the loop is of the format ``verity/config/v1`` (`LIST_FORMAT`), checked by `check_list`:
+A configuration of a spec on the loop, a list or a spec that is none (PoUS's setup), is of the format
+``verity/config/v1`` (`LIST_FORMAT`), checked by `check_list`:
 
     format = "verity/config/v1"
-    protocol = ID                                    the list, by its spec's id (``verity/remote/v1``)
+    protocol = ID                                    the spec, by its id (``verity/remote/v1``)
     [params."ENTRY-ID"]                              the auditor's parameters of the list's entry ENTRY-ID: keys of
                                                      the entry's parameters, fixed before any serving
-    [[party]]   name, machine, principal, address    each party of the list's spec, as `build` gives it; address: a
+    [params]                                         where the spec is no list, the auditor's keys of its own parameters
+    [[party]]   name, machine, principal, address    each party of the spec, as `build` gives it; address: a
                                                      port of 0 is one its starter binds (`verity run`)
 
 It has no channel (the spec's order says who sends to whom) and no workload (what a run is about is the prover's first
 message). An entry's parameters in a run are its table's keys and the bindings' (`verity run`'s ``params``), which
-state none of its table's. `check_list` refuses by name what `check` does of the keys, the format and the parties, an
+state none of its table's; so are those of a spec that is no list. `check_list` refuses by name what `check` does of the keys, the format and the parties, an
 id that is no list's (``unknown-protocol``), a party the list's spec doesn't have (``unknown-party``) or lacks
 (``missing-party``), and a table of parameters under an id that is no entry of the list (``unknown-entry``). The
 checked configuration holds the tables in the list's order, an empty one left out, and no ``params`` where it states
 none, so a file without them hashes as before; the tables are inside what the hash covers.
 
-`build` gives the protocol a checked list's configuration states, as the runtime runs it: the list, one spec, each
+`build` gives the protocol a checked configuration of this format states, as the runtime runs it: one spec, each
 party of which is the one loop (`verity.runtime.loop`).
 
 The canonical form is canonical JSON of the checked configuration (sorted keys, no whitespace, UTF-8, no float), and its
@@ -329,11 +331,14 @@ def check_list(cfg: Mapping[str, Any], parties: Callable[[str], Mapping[str, str
 
 def list_params(tables: Any, entries: Callable[[], Sequence[str]]) -> dict[str, dict[str, Any]]:
     """A list's ``[params."ENTRY-ID"]`` tables checked against its entries (``entries()``), in the list's order, an
-    empty one left out; refused by name (``type``, ``unknown-entry``)."""
+    empty one left out; refused by name (``type``, ``unknown-entry``). Where the spec has no entry, ``[params]`` is
+    its own parameters' table, as stated."""
     tables = _table("[params]", tables)
     if not tables:
         return {}
     ids = list(entries())
+    if not ids:
+        return tables
     if unknown := sorted(set(tables) - set(ids)):
         raise Refused("unknown-entry", f"{', '.join(unknown)}: no entry of the list (its entries: "
                                        f"{', '.join(ids) or 'none'})")
@@ -352,8 +357,8 @@ def composite(names: Sequence[str], components: Mapping[str, Component]) -> str:
 
 
 def build(cfg: Mapping[str, Any], host: Sequence[str], **bounds: Any) -> ProtocolDef:
-    """The protocol the list's configuration ``cfg`` states (``protocol``), as a run takes it: the spec under that id
-    that the command ``host`` hosts (`product spec`, `Core.Composites.lists`), each party of it the one loop
+    """The protocol the configuration ``cfg`` states (``protocol``), as a run takes it: the spec under that id
+    that the command ``host`` hosts (`product spec`, `Core.Composites.specs`), each party of it the one loop
     (`verity.runtime.loop.protocol`). The command is handed in, and ``bounds`` are the run's own
     (`verity.runtime.loop.Hosted`'s: ``max_body``, ``latency_ms``, and ``subparties``, the subparties a party runs as,
     which the deployment says and no spec names)."""
@@ -547,8 +552,12 @@ def render(cfg: Mapping[str, Any], header: Sequence[str] = ()) -> str:
     lines += [f"{k} = {_value(cfg[k])}" for k in ("format", "protocol", "protocols") if k in cfg]
     for k in (k for k in ("workload", "service", "program") if k in cfg):
         _render_table(lines, k, cfg[k])
-    for pid, p in cfg.get("params", {}).items():
-        _render_table(lines, f"params.{_bare(pid)}", p)
+    if "params" in cfg:
+        if all(isinstance(p, Mapping) for p in cfg["params"].values()):
+            for pid, p in cfg["params"].items():
+                _render_table(lines, f"params.{_bare(pid)}", p)
+        else:
+            _render_table(lines, "params", cfg["params"])
     for k in ("party", "pin", "channel"):
         for e in cfg.get(k, []):
             lines += ["", f"[[{k}]]", *(f"{_bare(f)} = {_value(v)}" for f, v in e.items())]
