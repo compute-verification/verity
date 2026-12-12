@@ -48,14 +48,14 @@ def test_calls_of_one_definition_go_to_a_child_together_and_a_call_evaluated_alo
 def test_a_batch_whose_child_dies_is_evaluated_again_in_halves_and_its_definition_goes_no_larger():
     from types import SimpleNamespace
     ms = [{"_spec": SimpleNamespace(id="A"), "n": i} for i in range(8)]
-    cap: dict = {}
-    assert CM.halves(ms, {"ok": []}, cap) == [] and CM.halves(ms[:1], {"error": "died (signal 9)"}, cap) == []
-    assert CM.halves(ms, {"error": "ValueError: outside the domain"}, cap) == [] and cap == {}
-    assert [[m["n"] for m in u] for u in CM.halves(ms, {"error": "died (signal 9)"}, cap)] == [[0, 1, 2, 3], [4, 5, 6, 7]]
-    assert [[m["n"] for m in u] for u in CM.capped(ms[:6], cap)] == [[0, 1, 2, 3], [4, 5]]
-    CM.halves(ms[:4], {"error": "over 64 GiB"}, cap)
-    CM.halves(ms, {"error": "died (signal 9)"}, cap)
-    assert cap == {"A": 2}
+    largest: dict = {}
+    assert CM.halves(ms, {"ok": []}, largest) == [] and CM.halves(ms[:1], {"error": "died (signal 9)"}, largest) == []
+    assert CM.halves(ms, {"error": "ValueError: outside the domain"}, largest) == [] and largest == {}
+    assert [[m["n"] for m in u] for u in CM.halves(ms, {"error": "died (signal 9)"}, largest)] == [[0, 1, 2, 3], [4, 5, 6, 7]]
+    assert [[m["n"] for m in u] for u in CM.pieces(ms[:6], largest)] == [[0, 1, 2, 3], [4, 5]]
+    CM.halves(ms[:4], {"error": "over 64 GiB"}, largest)
+    CM.halves(ms, {"error": "died (signal 9)"}, largest)
+    assert largest == {"A": 2}
 
 
 def test_a_childs_room_is_the_least_its_cgroup_and_its_ancestors_may_still_take(tmp_path):

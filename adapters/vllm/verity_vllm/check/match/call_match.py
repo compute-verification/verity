@@ -194,8 +194,8 @@ def _room(proc: Path = Path("/proc/self/cgroup"), root: Path = Path("/sys/fs/cgr
         if not d.is_relative_to(root):
             break
         limit, used = d / "memory.max", d / "memory.current"
-        if limit.is_file() and used.is_file() and (cap := limit.read_text().strip()) != "max":
-            r = int(cap) - int(used.read_text())
+        if limit.is_file() and used.is_file() and (top := limit.read_text().strip()) != "max":
+            r = int(top) - int(used.read_text())
             room = r if room is None else min(room, r)
     return room
 
@@ -355,11 +355,11 @@ def check(a: CheckOptions) -> int:
     sampled: list[dict] = []
 
     queue = deque(units(mine, a.batch, alone))
-    cap: dict[str, int] = {}
+    largest: dict[str, int] = {}
 
     def settle() -> None:
         got, ms = kids.wait()
-        again = halves(ms, got, cap)
+        again = halves(ms, got, largest)
         if again:
             queue.extendleft(reversed(again))
             return
@@ -384,7 +384,7 @@ def check(a: CheckOptions) -> int:
         if not queue or len(kids.running) >= kids.jobs:
             settle()
             continue
-        ms, *rest = capped(queue.popleft(), cap)
+        ms, *rest = pieces(queue.popleft(), largest)
         queue.extendleft(reversed(rest))
         if deadline is not None and time.time() > deadline:
             for m in ms:
@@ -423,20 +423,20 @@ def units(ms: list[dict], batch: int, alone: Any) -> list[list[dict]]:
     return out + list(gathering.values())
 
 
-def halves(ms: list[dict], got: dict, cap: dict[str, int]) -> list[list[dict]]:
+def halves(ms: list[dict], got: dict, largest: dict[str, int]) -> list[list[dict]]:
     """A unit of several Calls whose child died or ran out of memory, as its two halves to evaluate again, its Definition's
-    ``cap`` lowered to the half so its later units go no larger; nothing for any other outcome."""
+    ``largest`` lowered to the half so its later units go no larger; nothing for any other outcome."""
     if len(ms) < 2 or not str(got.get("error", "")).startswith(("died", "over ")):
         return []
     h = len(ms) // 2
     key = ms[0]["_spec"].id
-    cap[key] = min(cap.get(key, h), h)
+    largest[key] = min(largest.get(key, h), h)
     return [ms[:h], ms[h:]]
 
 
-def capped(ms: list[dict], cap: dict[str, int]) -> list[list[dict]]:
-    """A unit cut into pieces of at most its Definition's ``cap``."""
-    c = cap.get(ms[0]["_spec"].id, len(ms))
+def pieces(ms: list[dict], largest: dict[str, int]) -> list[list[dict]]:
+    """A unit cut into pieces no larger than ``largest`` holds for its Definition."""
+    c = largest.get(ms[0]["_spec"].id, len(ms))
     return [ms[i:i + c] for i in range(0, len(ms), c)]
 
 
