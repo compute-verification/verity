@@ -82,3 +82,31 @@ def test_a_wide_gemm_is_held_on_its_argmax_row_and_a_seeded_sample_of_its_rows()
     bad = y.copy()
     bad[tw["rows"][0]] ^= 1
     assert call_eval.gemm_rows_twin(_Words({2: w, 3: bad}), m, x, 4, 0)["first_diff"] == [tw["rows"][0]]
+
+
+def test_the_mtp_arms_dry_run_writes_its_plugins_and_drafts_five_tokens_a_step_with_the_draft_phase_recorded(tmp_path, capsys):
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "dsa_topk.py").write_text("")
+    out = tmp_path / "cap"
+    assert cli.main(["call-match", "capture", "--out", str(out), "--plugin-site", str(site), "--arm", "served-mtp",
+                     "--prompt", "32", "--decode", "1", "--dry-run"]) == 0
+    doc = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    args = doc["args"]
+    assert "--draft" in args and args[args.index("--snapshot-steps") + 1] == "0,1"
+    assert 'speculative_config={"method": "mtp", "num_speculative_tokens": 5}' in args and 'kv_cache_dtype="fp8"' in args
+    assert doc["env"]["VLLM_USE_V2_MODEL_RUNNER"] == "0"
+    ep = (site / "verity_captured_kv_writes-0.0.dist-info" / "entry_points.txt").read_text()
+    assert "verity_captured_kv_writes = verity_vllm.engine.captured_kv_writes:register" in ep
+    assert json.loads((out / "workload.json").read_text())["requests"][0]["max_tokens"] == 2
+    assert not (out / "checkpoint" / "tokenizer.json").exists()
+
+
+def test_the_triton_arm_records_no_draft_phase_and_writes_no_plugin(tmp_path, capsys):
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "dsa_topk.py").write_text("")
+    assert cli.main(["call-match", "capture", "--out", str(tmp_path / "cap"), "--plugin-site", str(site), "--dry-run"]) == 0
+    args = json.loads(capsys.readouterr().out.strip().splitlines()[-1])["args"]
+    assert "--draft" not in args and not any("speculative_config" in x for x in args)
+    assert [p.name for p in site.iterdir()] == ["dsa_topk.py"]
