@@ -8,8 +8,8 @@ process of its own, the processes meeting over loopback TCP, on real clocks and 
 `--by-machine`, the same bindings split by machine (`machine_bindings`) run as one `verity run --on MACHINE` for each
 machine, all on this host.
 
-    verity bench lists remote|onsite [--out DIR] [--apart | --by-machine] [--served D] [--config FILE | --from-division]
-        [--interleaved | --adapter FORM]
+    verity bench lists remote|onsite [--out DIR] [--apart | --by-machine] [--config FILE | --from-division]
+        [--served D [--audit REGISTERED RUN DESIGN] | --interleaved | --adapter FORM]
 """
 from __future__ import annotations
 
@@ -77,6 +77,8 @@ PEARL, W_RECORDS, WINDOW = "pearl", "pearlplus", "w0"
 STATE = DM.CERTIFIER_SCAN_STATE
 #: the rate that samples both members: a template is a stratum, and the value's reader is sampled like any proof block
 RATE = "stratified-rate:1/1"
+#: the ports `audit_served` reserves, as the served path's audit does: at least the sessions a served window's rate runs
+SERVED_PORTS = 16
 #: `served`'s policy that is no auditor's: α and Γ read off the window's own division (`served_cases`' ``--from-division``)
 DIVISION = "division"
 #: the network attester's monitoring period: `period_case`'s smallest accepted one
@@ -146,6 +148,32 @@ def auditor(id: str, config: Path | None = None) -> dict[str, dict]:
     return configuration(id, config)[1].get("params", {})
 
 
+def chained(d: Path, window: Path, binaries: dict[str, Path], wfile: Path, *flags: str, **how) -> tuple[dict, str]:
+    """The records audit of `window` into `d`/audit on a local challenger's coins (`two_members.audit`, `how` its
+    keywords), its docket chained right after the record in `wfile` (the audit's ``--after``), none of whose values it
+    takes -> its summary and the end of its output. Refused where the audit fails or names another record."""
+    rc, row, _, said = TM.audit(d, window, binaries, "--deployed-key", "--after", str(wfile), *flags, **how)
+    _need(rc == 0 and row.get("ok") is True, said)
+    w = json.loads(wfile.read_text())
+    _need(row.get("tie") == {"record": DD.digest(w), "values": []}, f"the audit names {row.get('tie')}, not W with no value")
+    return row, said
+
+
+def audit_served(d: Path, built: Path, registered: Path, run: str, design: str) -> None:
+    """The records audit of the one window committed in the serve directory `d` (``v3c-w*/window``), written beside it
+    where `served` reads it: chained right after Pearl+'s window record W of `d`, the weights it reads pinned by
+    `registered`, held to its serve's run root `run`, under the sampling design `design` its record registers, the
+    prover built into `built`. Refuses with `two_members.Missing` as `phase` does."""
+    windows = sorted(w for w in d.glob("v3c-w*/window") if w.is_dir())
+    records = sorted(d.glob(f"{W_RECORDS}/w*/registration.json"))
+    _need(len(windows) == 1 and len(records) == 1, f"{d} holds {len(windows)} committed windows (v3c-w*/window) and "
+          f"{len(records)} of Pearl+'s window records ({W_RECORDS}/w*/registration.json), not one of each")
+    built.mkdir(parents=True, exist_ok=True)
+    row, said = chained(windows[0].parent, windows[0], TM.binaries(built), records[0], "--registered", str(registered),
+                        design=design, ports=SERVED_PORTS, run=run, more={"RAYON_NUM_THREADS": str(os.cpu_count() or 1)})
+    _need((row.get("audit") or {}).get("accepted") is True, said)
+
+
 def phase(tmp: Path, state: Path | None = None, policy: dict | None = None, interleaved: bool = False,
           adapter: str | None = None) -> tuple:
     """One epoch up to a list's run, made on this machine in `tmp` in the served layout (`served`'s) and read back by
@@ -168,19 +196,17 @@ def phase(tmp: Path, state: Path | None = None, policy: dict | None = None, inte
     audited = tmp / f"v3c-{WINDOW}"
     (wfile := tmp / W_RECORDS / WINDOW / "registration.json").parent.mkdir(parents=True, exist_ok=True)
     wfile.write_text(json.dumps(w))
-    chained = ("--deployed-key", "--after", str(wfile))
     if adapter is None:
         window = TM.window(audited / "window", own=STATE, after=w, interleaved=interleaved)
         members = 3 if interleaved else 2
-        rc, row, _, said = TM.audit(audited, window, binaries, *chained, design=RATE, ports=4 if interleaved else 2)
-        _need(rc == 0 and row.get("ok") is True and row["draw"] == list(range(members)), said)
+        row, said = chained(audited, window, binaries, wfile, design=RATE, ports=4 if interleaved else 2)
+        _need(row["draw"] == list(range(members)), said)
     else:
         audited.mkdir(parents=True, exist_ok=True)
         members = SM.write(audited, SM.build(), SM.FORMS[adapter], previous=DD.digest(w))
-        rc, row, _, said = TM.audit(audited, audited / "window", binaries, *chained, "--registered",
-                                    str(audited / "registered.json"), design=SM.RULE, ports=members)
-        _need(rc == 0 and row.get("ok") is True and (row.get("audit") or {}).get("accepted") is True, said)
-    _need(row.get("tie") == {"record": DD.digest(w), "values": []}, f"the audit names {row.get('tie')}, not W with no value")
+        row, said = chained(audited, audited / "window", binaries, wfile, "--registered",
+                            str(audited / "registered.json"), design=SM.RULE, ports=members)
+        _need((row.get("audit") or {}).get("accepted") is True, said)
     return served(tmp, kept, DIVISION if adapter is not None and policy is None else policy)
 
 
@@ -570,6 +596,10 @@ def main(argv: list[str] | None = None) -> int:
                      "machine the configuration names, each with its own bindings and state")
     ap.add_argument("--served", type=Path, metavar="D", help="the epoch served in the serve directory D, in the served "
                     "layout (`served`), whose run before serving left the verifier's state in OUT/verifier (with --out)")
+    ap.add_argument("--audit", nargs=3, metavar=("REGISTERED", "RUN", "DESIGN"), help="with --served: first audit the "
+                    "one window D holds committed (v3c-w*/window), chained after Pearl+'s window record of D: "
+                    "REGISTERED pins the weights it reads, RUN is its serve's run root and DESIGN the sampling design "
+                    "its record registers")
     ap.add_argument("--config", type=Path, metavar="FILE", help="the list's configuration, whose auditor's parameters "
                     "the epoch is held to and which --apart runs (default: the list's in benchmarks/runs/)")
     which = ap.add_mutually_exclusive_group()
@@ -589,6 +619,8 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--from-division reads the policy's α and Γ off the window: not with --config, which states them")
     if a.from_division and not (a.served or a.adapter):
         ap.error("--from-division is for a window the run doesn't size: give --served or --adapter")
+    if a.audit and not a.served:
+        ap.error("--audit audits the window a serve directory holds: give --served")
     if a.served and not a.out:
         ap.error("--served reads the verifier's state the run before serving left in OUT/verifier: give --out")
     id, seconds, apart, codes = NAMES[a.list], {}, a.apart or a.by_machine, None
@@ -599,6 +631,8 @@ def main(argv: list[str] | None = None) -> int:
         try:
             at_window = a.from_division or (a.adapter is not None and a.config is None)
             policy = None if at_window else auditor(id, a.config)[SC.INFERENCE_ONLY]
+            if a.audit:
+                audit_served(a.served, out / "flock-circuit", Path(a.audit[0]), *a.audit[1:])
             epoch = (served(a.served, kept_of(out / VERIFIER_STATE), DIVISION if at_window else policy) if a.served else
                      phase(out, out / VERIFIER_STATE if apart else None, policy, a.interleaved, a.adapter))
             if policy is None:

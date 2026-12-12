@@ -92,6 +92,15 @@ def test_the_policys_parameters_come_off_the_division_only_for_a_window_the_run_
     assert "--from-division" in capsys.readouterr().err
 
 
+def test_an_audit_is_of_the_window_a_serve_directory_holds_committed(tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        L.main(["remote", "--audit", "registered.json", "ab" * 64, L.RATE])
+    assert "--audit" in capsys.readouterr().err
+    with pytest.raises(RuntimeError, match="0 committed windows"):
+        L.audit_served(tmp_path, tmp_path / "built", tmp_path / "registered.json", "ab" * 64, L.RATE)
+    assert not (tmp_path / "built").exists()
+
+
 @OPT_IN
 def test_remotes_list_accepts_one_honest_run(phase):
     _accepted(L.REMOTE, phase)

@@ -110,11 +110,13 @@ def binaries(d: Path) -> dict[str, Path]:
 
 
 def audit(tmp: Path, window: Path, binaries: dict[str, Path], *flags: str,
-          more: dict[str, str] | None = None, design: str = RULE, ports: int = 2) -> tuple[int, dict, Path, str]:
+          more: dict[str, str] | None = None, design: str = RULE, ports: int = 2,
+          run: str = RUN) -> tuple[int, dict, Path, str]:
     """``records_audit.py audit`` of ``window`` into ``tmp/audit`` as `v3c_audit` runs it, on a local challenger's coins,
     under the rate ``design`` (``--sampling-design``, `RULE` unless given), which names the window's sampling design
-    over its proof blocks, on ``ports`` reserved ports (at least the sessions it runs), with ``more`` added to its
-    environment -> (its exit code, its summary, its out directory, the end of its output for a failure's message)."""
+    over its proof blocks, on ``ports`` reserved ports (at least the sessions it runs), held to the run root ``run``
+    (``--run``: a served window's is its serve's), with ``more`` added to its environment -> (its exit code, its
+    summary, its out directory, the end of its output for a failure's message)."""
     out, main = tmp / "audit", tmp / "main.txt"
     main.write_text(subprocess.run(["git", "-C", str(ROOT), "rev-list", "--first-parent", "HEAD"], capture_output=True,
                                    text=True, check=True).stdout)
@@ -122,7 +124,7 @@ def audit(tmp: Path, window: Path, binaries: dict[str, Path], *flags: str,
                                                  "verity/protocols/proof/flock/prover/python", "adapters/vllm"))
     argv = [sys.executable, str(ROOT / "benchmarks" / "prove_path" / "records_audit.py"), "audit", "--window", str(window),
             "--sampling-design", design, "--circuit", hashlib.sha512((window / "circuit.json").read_bytes()).hexdigest(),
-            "--run", RUN, "--challenger", "local", "--main", str(main), "--m0-pythonpath", m0,
+            "--run", run, "--challenger", "local", "--main", str(main), "--m0-pythonpath", m0,
             *(x for k, p in binaries.items() for x in (f"--{k}", str(p))), "--ports", str(ports), "--out", str(out), *flags]
     # no setting of the prover's or the sessions' that the caller's environment happens to hold (FC_*, FLOCK_CHALLENGER)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("FC_", "FLOCK_"))}
