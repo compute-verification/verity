@@ -55,11 +55,12 @@ def build(at: tuple[Any, Any, Any] | None = None) -> tuple[Any, Any]:
     return TW.served_window(lanes(cls), config, cls, grain), cls
 
 
-def write(d: Path, built: tuple[Any, Any], run_inputs: bool, rule: str = RULE) -> int:
+def write(d: Path, built: tuple[Any, Any], run_inputs: bool, rule: str = RULE, previous: str | None = None) -> int:
     """The window written to ``d / "window"`` as `prove_path.py window-commit` writes one (its scan state a stand-in,
     the window's own value under its run root), in the run-inputs form or as lowered, under the design ``rule`` names
-    over it, and the weights' registered entries the verifier pins before the run, ``d / "registered.json"`` (the
-    audit's ``--registered``) -> its members."""
+    over it, its docket chained right after the record of digest ``previous`` where one is given, and the weights'
+    registered entries the verifier pins before the run, ``d / "registered.json"`` (the audit's ``--registered``) ->
+    its members."""
     from verity.circuits.codec import program_digest
     from verity.commitments.periods import interface as IF
     from verity.protocols.accounting.network.prover import scan_state_rows as SR
@@ -76,7 +77,7 @@ def write(d: Path, built: tuple[Any, Any], run_inputs: bool, rule: str = RULE) -
     win = IF.Window(circuit, RUN, window_design(rule, circuit), MEMBER_UNITS, registered=values, forms=WR.FORMS)
     win.supply()
     WR.Rows(w.low, w.slots, values).record(win)
-    win.write(win.close(), d / "window", {"served_small": {"run_inputs": run_inputs}}, registrar=DK)
+    win.write(win.close(), d / "window", {"served_small": {"run_inputs": run_inputs}}, registrar=DK, previous=previous)
     pins: dict[str, dict[str, Any]] = {}
     for p, v in sorted(w.values.items()):
         pins.setdefault(v.program, {})[p] = v.entry()

@@ -18,6 +18,7 @@ Not yet: the prover's devices are small CPU stand-ins for the served provers, an
 | the epoch read | a serve directory in the served layout (Pearl+'s retained epoch `pearl/wk/`, W in `pearlplus/wk/registration.json`, the audit in `v3c-w*/audit`) read into the prover's device and the cases | `run.py`'s `served` |
 | Pearl+'s device | one pass at k = 1,024 in 64 x 64 tiles, and the run's rounds | `benchmarks/pouw/pearl_c_vllm/run_spec_device.py` |
 | the two-member window | its window, binaries and records audit | `benchmarks/one_stage/two_members.py` |
+| the adapter's window | with `--adapter FORM`, the vLLM adapter's own served window in the epoch's place of the two-member one, chained after W alike | `benchmarks/one_stage/served_small.py` |
 | the lists | the lists' Lean (`Core.Remote.V1.list`, `Core.Onsite.list`) and `product spec`, which hosts both | `verity/protocols/remote/verifier/lean/CoreRemote.lean`, `verity/protocols/onsite/verifier/lean/` |
 
 ## What varies
@@ -33,6 +34,8 @@ Fixed for every list: the public parameters, named once at the top of `run.py` (
 two members, the smallest accepted monitoring period). The auditor's parameters of each entry are the list's
 configuration's (`[params."ENTRY-ID"]` in `benchmarks/runs/*_list.toml`, `run.py`'s `auditor`): the policy's case is
 made at its α and Γ, and every other entry's epoch is held to them, a value made otherwise refused (`run.py`'s `bound`).
+With `--adapter` and no `--config`, the policy's α and Γ are read off the window's own division, and the run reads the
+list's configuration at them (`run.py`'s `at_division`).
 
 ## Interfaces
 

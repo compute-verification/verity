@@ -8,7 +8,8 @@ process of its own, the processes meeting over loopback TCP, on real clocks and 
 `--by-machine`, the same bindings split by machine (`machine_bindings`) run as one `verity run --on MACHINE` for each
 machine, all on this host.
 
-    verity bench lists remote|onsite [--out DIR] [--apart | --by-machine] [--served D] [--config FILE] [--interleaved]
+    verity bench lists remote|onsite [--out DIR] [--apart | --by-machine] [--served D] [--config FILE]
+        [--interleaved | --adapter FORM]
 """
 from __future__ import annotations
 
@@ -45,6 +46,7 @@ ONE_STAGE = ROOT / "benchmarks" / "one_stage"
 sys.path[:0] = [str(ONE_STAGE), str(ROOT / "benchmarks" / "prove_path"),
                 str(ROOT / "verity/protocols/accounting/compute/pouw/prover/clear")]
 import served_cases as SC  # noqa: E402
+import served_small as SM  # noqa: E402
 import spec_device as SD  # noqa: E402
 import two_members as TM  # noqa: E402
 
@@ -75,6 +77,8 @@ PEARL, W_RECORDS, WINDOW = "pearl", "pearlplus", "w0"
 STATE = DM.CERTIFIER_SCAN_STATE
 #: the rate that samples both members: a template is a stratum, and the value's reader is sampled like any proof block
 RATE = "stratified-rate:1/1"
+#: `served`'s policy that is no auditor's: α and Γ read off the window's own division (`served_cases`' ``--from-division``)
+DIVISION = "division"
 #: the network attester's monitoring period: `period_case`'s smallest accepted one
 PERIOD_CASE = ("rows-honest", 0)
 ACCEPT = {"outcome": {"bit": True, "reason": None}, "refused": None}
@@ -142,14 +146,17 @@ def auditor(id: str, config: Path | None = None) -> dict[str, dict]:
     return configuration(id, config)[1].get("params", {})
 
 
-def phase(tmp: Path, state: Path | None = None, policy: dict | None = None, interleaved: bool = False) -> tuple:
+def phase(tmp: Path, state: Path | None = None, policy: dict | None = None, interleaved: bool = False,
+          adapter: str | None = None) -> tuple:
     """One epoch up to a list's run, made on this machine in `tmp` in the served layout (`served`'s) and read back by
     `served`. It opens with one run of Pearl+'s spec before the epoch is served, the verifier's state directory `state`
     where it has one (`RS.salted`), and the device serves one pass under the coin that run opens; W is Pearl+'s window
     record over it. The window is `two_members`' two members (with `interleaved`, its interleaved window's three),
     taking none of W's values, its docket R chained right after W (the audit's ``--after W``), every member sampled and
-    proved on a local challenger's coins. Refuses with `two_members.Missing` where a binary the audit needs is not on
-    this machine."""
+    proved on a local challenger's coins. With `adapter`, the window is instead the vLLM adapter's own served window
+    (`served_small`'s, in its form of that name), chained after W alike, the weights it reads pinned, one proof block of
+    each stratum sampled; its policy is then read off its division where `policy` is None (`served`). Refuses with
+    `two_members.Missing` where a binary the audit needs is not on this machine."""
     (built_here := tmp / "flock-circuit").mkdir(exist_ok=True)
     binaries = TM.binaries(built_here)
     device = SD.Device(tmp / PEARL / WINDOW, loop.frame, canonical)
@@ -159,26 +166,35 @@ def phase(tmp: Path, state: Path | None = None, policy: dict | None = None, inte
     w = RS.serve(device, coins, opening)
 
     audited = tmp / f"v3c-{WINDOW}"
-    window = TM.window(audited / "window", own=STATE, after=w, interleaved=interleaved)
     (wfile := tmp / W_RECORDS / WINDOW / "registration.json").parent.mkdir(parents=True, exist_ok=True)
     wfile.write_text(json.dumps(w))
-    members = 3 if interleaved else 2
-    rc, row, _, said = TM.audit(audited, window, binaries, "--deployed-key", "--after", str(wfile), design=RATE,
-                                ports=4 if interleaved else 2)
-    _need(rc == 0 and row.get("ok") is True and row["draw"] == list(range(members)), said)
+    chained = ("--deployed-key", "--after", str(wfile))
+    if adapter is None:
+        window = TM.window(audited / "window", own=STATE, after=w, interleaved=interleaved)
+        members = 3 if interleaved else 2
+        rc, row, _, said = TM.audit(audited, window, binaries, *chained, design=RATE, ports=4 if interleaved else 2)
+        _need(rc == 0 and row.get("ok") is True and row["draw"] == list(range(members)), said)
+    else:
+        audited.mkdir(parents=True, exist_ok=True)
+        members = SM.write(audited, SM.build(), SM.FORMS[adapter], previous=DD.digest(w))
+        rc, row, _, said = TM.audit(audited, audited / "window", binaries, *chained, "--registered",
+                                    str(audited / "registered.json"), design=SM.RULE, ports=members)
+        _need(rc == 0 and row.get("ok") is True and (row.get("audit") or {}).get("accepted") is True, said)
     _need(row.get("tie") == {"record": DD.digest(w), "values": []}, f"the audit names {row.get('tie')}, not W with no value")
-    return served(tmp, kept, policy)
+    return served(tmp, kept, DIVISION if adapter is not None and policy is None else policy)
 
 
-def served(d: Path, kept: dict, policy: dict | None = None) -> tuple:
+def served(d: Path, kept: dict, policy: dict | str | None = None) -> tuple:
     """One epoch up to a list's run, from the serve directory `d` in the served path's layout -> the prover's device,
     which holds W and the digest of R; the verifier's kept store `kept`, which holds the salt session's commitment; and
     the policy's and SPOT's cases (`_case`). `d` holds Pearl+'s one retained epoch of window k (``pearl/wk/``:
     ``served.json``, ``coins.json``, ``pass-NNNNN/``), its window record W (``pearlplus/wk/registration.json``), and the
     window's records audit, its docket chained after W, under ``v3c-w*/audit``; the cases are `served_cases`' of that audit
-    (``--serve-dir``), the policy's at the auditor's α and Γ (`policy`, default remote's configuration's) on the log of
-    records before R, walked back from R."""
+    (``--serve-dir``), the policy's at the auditor's α and Γ (`policy`, default remote's configuration's; `DIVISION`:
+    the ones `served_cases` reads off the window's own division) on the log of records before R, walked back from R."""
     policy = auditor(REMOTE)[SC.INFERENCE_ONLY] if policy is None else policy
+    budget = ["--from-division"] if policy == DIVISION else \
+        ["--alpha", "/".join(map(str, policy["alpha"])), "--gamma", str(policy["gamma"])]
     epochs = sorted(d.glob(f"{PEARL}/w*"))
     _need(len(epochs) == 1, f"{d} holds {len(epochs)} of Pearl+'s retained epochs ({PEARL}/w*), not one")
     device = PP.device(epochs[0], json.loads((d / W_RECORDS / epochs[0].name / "registration.json").read_text()))
@@ -186,8 +202,7 @@ def served(d: Path, kept: dict, policy: dict | None = None) -> tuple:
 
     cases = d / "private" / "cases"
     with contextlib.redirect_stdout(io.StringIO()) as out:
-        _need(SC.main(["--serve-dir", str(d), "--private", str(cases), "--alpha", "/".join(map(str, policy["alpha"])),
-                       "--gamma", str(policy["gamma"])]) == 0, out.getvalue()[-4000:])
+        _need(SC.main(["--serve-dir", str(d), "--private", str(cases), *budget]) == 0, out.getvalue()[-4000:])
     made = [json.loads(x[5:]) for x in out.getvalue().splitlines() if x.startswith("CASE ")]
     verdicts = {c["protocol"]: c["verdict"] for c in made}
     _need(all(verdicts.get(p) == "accept" for p in (SC.V1, SC.SAMPLED, SC.INFERENCE_ONLY)), verdicts)
@@ -196,6 +211,16 @@ def served(d: Path, kept: dict, policy: dict | None = None) -> tuple:
     device.record = policy[1]["commitment"]
     _need(sampled[1]["commitment"] == device.record, "SPOT's case and the policy's name two records")
     return device, kept, policy, sampled
+
+
+def at_division(id: str, epoch: tuple, out: Path) -> Path:
+    """The list `id`'s own configuration with the policy's α and Γ the ones `epoch`'s case is made at (`DIVISION`'s),
+    written under `out`: the configuration a run of that epoch reads."""
+    path, cfg = configuration(id)
+    made = epoch[2][0]["params"]
+    cfg["params"][SC.INFERENCE_ONLY] |= {"alpha": made["alpha"], "gamma": made["gamma"]}
+    (given := out / f"division-{path.name}").write_text(K.render(cfg))
+    return given
 
 
 def kept_of(state: Path) -> dict:
@@ -547,11 +572,16 @@ def main(argv: list[str] | None = None) -> int:
                     "layout (`served`), whose run before serving left the verifier's state in OUT/verifier (with --out)")
     ap.add_argument("--config", type=Path, metavar="FILE", help="the list's configuration, whose auditor's parameters "
                     "the epoch is held to and which --apart runs (default: the list's in benchmarks/runs/)")
-    ap.add_argument("--interleaved", action="store_true", help="SPOT's window is two_members' interleaved one, whose "
-                    "one inference block holds three units: give a --config whose Γ covers them")
+    which = ap.add_mutually_exclusive_group()
+    which.add_argument("--interleaved", action="store_true", help="SPOT's window is two_members' interleaved one, whose "
+                       "one inference block holds three units: give a --config whose Γ covers them")
+    which.add_argument("--adapter", choices=sorted(SM.FORMS), metavar="FORM", help="SPOT's window is the vLLM adapter's "
+                       f"own served window (served_small's) in the form FORM, one of {', '.join(sorted(SM.FORMS))}; "
+                       "without --config the policy's α and Γ are read off its division, and the run reads the list's "
+                       "configuration at them")
     a = ap.parse_args(argv)
-    if a.served and a.interleaved:
-        ap.error("--served reads the window the serve directory holds: not with --interleaved")
+    if a.served and (a.interleaved or a.adapter):
+        ap.error("--served reads the window the serve directory holds: not with --interleaved or --adapter")
     if a.served and not a.out:
         ap.error("--served reads the verifier's state the run before serving left in OUT/verifier: give --out")
     id, seconds, apart, codes = NAMES[a.list], {}, a.apart or a.by_machine, None
@@ -560,9 +590,11 @@ def main(argv: list[str] | None = None) -> int:
         out.mkdir(parents=True, exist_ok=True)
         t = clock()
         try:
-            policy = auditor(id, a.config)[SC.INFERENCE_ONLY]
+            policy = None if a.adapter and a.config is None else auditor(id, a.config)[SC.INFERENCE_ONLY]
             epoch = (served(a.served, kept_of(out / VERIFIER_STATE), policy) if a.served else
-                     phase(out, out / VERIFIER_STATE if apart else None, policy, a.interleaved))
+                     phase(out, out / VERIFIER_STATE if apart else None, policy, a.interleaved, a.adapter))
+            if policy is None:
+                a.config = at_division(id, epoch, out)
             devices = out / DEVICES if apart and id == ONSITE else None
             args = arguments(id, epoch, devices, a.config)
         except TM.Missing as e:

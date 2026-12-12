@@ -76,6 +76,14 @@ def test_the_run_reads_the_configuration_it_is_given_and_refuses_another_lists(t
         L.auditor(L.REMOTE, other)
 
 
+def test_a_configuration_at_an_epochs_division_states_the_policys_parameters_its_case_is_made_at(tmp_path):
+    made = {"alpha": [3, 7], "gamma": 12345}
+    given = L.at_division(L.REMOTE, (None, None, ({"params": made},), None), tmp_path)
+    assert L.auditor(L.REMOTE, given)[L.SC.INFERENCE_ONLY] == made
+    assert {k: v for k, v in L.auditor(L.REMOTE, given).items() if k != L.SC.INFERENCE_ONLY} == \
+        {k: v for k, v in L.auditor(L.REMOTE).items() if k != L.SC.INFERENCE_ONLY}
+
+
 @OPT_IN
 def test_remotes_list_accepts_one_honest_run(phase):
     _accepted(L.REMOTE, phase)
