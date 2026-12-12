@@ -42,6 +42,7 @@ from verity_vllm.program.predict.build import (
     Unexpressible,
     _Specs,
     build_program,
+    decoder,
     model_shape,
 )
 from verity_vllm.program.predict.common import _arr
@@ -1157,12 +1158,21 @@ def test_class_g_compiles_a_window_under_async_scheduling_with_the_row_it_discar
     ({"max_num_seqs": 1025}, {}, "engine arg max_num_seqs 1025, not a stated value of at most 1024"),
     ({"enable_prefix_caching": None}, {}, "engine arg enable_prefix_caching None, not stated True or False"),
     ({}, {"tp": {"world": 4}}, "world 4, not 8"),
-    ({}, {"target": {"card": "h100-sxm-80gb"}}, "device_name 'NVIDIA H100 80GB HBM3', not 'NVIDIA H200'"),
 ])
 def test_class_g_is_the_one_registration_without_batch_invariance_that_compiles(engine, edit, fact, tmp_path):
     with pytest.raises(Unexpressible, match=re.escape(f"a target without batch invariance outside class G ('eager'), whose launches the "
                                                       f"advice doesn't fix: {fact}")):
         plan_steps(_class_g(tmp_path, engine=engine, **edit), *_b8_window()[:2])
+
+
+def test_class_g_names_no_device_and_the_targets_routes_refuse_by_name(tmp_path):
+    """Class G names no card: a registration on another device plans, and the decoder takes each launch's kernel from the
+    device's registered target (`dsa.Net.route`).  A target that registers none of the launches every step takes (the B200's)
+    is refused when the decoder is made, naming each route."""
+    plan_steps(_class_g(tmp_path / "h100", target={"card": "h100-sxm-80gb"}), *_b8_window()[:2])
+    with pytest.raises(Unexpressible, match=re.escape("route sparse_mla: the target at cc 10.0 ('NVIDIA B200') registers no kernel for "
+                                                      "it (GemmTarget.kernels); route bf16_linear")):
+        decoder(_class_g(tmp_path / "b200", layers=4, target={"card": "b200-sxm-180gb", "compute_capability": [10, 0], "num_sms": 148}).phi)
 
 
 A = WA.RequestAdvice("a", 3, 4, "length")

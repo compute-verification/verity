@@ -1,10 +1,12 @@
 """The DeepSeek sparse-attention MoE decoder (`FAMILY_FACTS[...]["arch"]` "dsa-moe": GLM-5.3's `glm_moe_dsa`, which vLLM serves as
-`DeepseekV32ForCausalLM`) for `build.build_program`: one tensor-parallel rank of a block-FP8 checkpoint on cc 9.0 without batch
-invariance under vLLM d9105ea80's served defaults, written with the calls the Build's rules make (`rules.vllm_dsa`,
-`vllm_bindings.fp8`, `bf16_gemm`, `collectives`, `vllm_moe_fp8`, `vllm_moe_router`) at the selections they read, each at the call's
-launch (`common._Launch`: the batch a request's calls run in without batch invariance, else the call's own rows): the captured cuBLAS
-and all-reduce routes (`registry.bf16_gemm_check`, `registry.tp_allreduce`), vLLM's tuned fused-MoE tile for the device
-(`engine.profiles.devices`) and FA3's split count (`registry.sparse_mla_split`).  The configuration is the generic profile's
+`DeepseekV32ForCausalLM`) for `build.build_program`: one tensor-parallel rank of a block-FP8 checkpoint without batch
+invariance under vLLM d9105ea80's served defaults, on whichever kernels its device's registered target runs (`Net.route`, from
+`GemmTarget.kernels` through `targets.registered_kernel`; a kernel `Net.ROUTES` writes no Calls for is refused by name), written
+with the calls the Build's rules make (`rules.vllm_dsa`, `vllm_bindings.fp8`, `bf16_gemm`, `collectives`, `vllm_moe_fp8`,
+`vllm_moe_router`) at the selections they read, each at the call's launch (`common._Launch`: the batch a request's calls run in
+without batch invariance, else the call's own rows): the captured cuBLAS and all-reduce routes (`registry.bf16_gemm_check`,
+`registry.tp_allreduce`), vLLM's fused-MoE tile for the device (`engine.profiles.devices.fused_moe_tile`) and the sparse MLA's
+split or CTA count (`registry.sparse_mla_split`, `registry.sparse_mla_trtllm`).  The configuration is the generic profile's
 (`generic.derive_config` at the rank) and the weights record its map (`generic._mla_weight_field`) in the family's module order.
 A request after a history of C positions (`build.build_program`'s C: a prefix-cache hit, or where a Commit window carries it in)
 reads each layer's history as Inputs (`Net.prefix_params`): every layer's latent rows and every indexer layer's keys and scales,
@@ -17,9 +19,10 @@ choose by bytes alone), but the indexer's and the sparse MLA's: graph breaks on 
 padded batch under a FULL graph, its padding rows without keys (`_Launch.keys`); and the logits', computed outside the graphs.
 
 Vocabulary: EmbeddingShard and the embedding's all-reduce; RMSNorm (layer 0's input norm); per layer the block-FP8 linears (FlashInfer
-below 32 rows, else DeepGEMM), DsaRMSNorm of q_c and kv_c, the interleaved RoPE of k_pe and of each head's q_pe, the latent absorptions
-(BatchedGemm), SparseMlaSplit over the layer's latent history, and on an indexer layer the bf16 weights projection, DsaIndexerKRow,
-DsaIndexerQ, DsaMqaLogits and DsaTopKShortRow; a step's prefills (more rows than the decode threshold) of at most INDEX_TOPK keys
+below 32 rows, else DeepGEMM; or DeepGEMM's sm_100 Fp8GroupQuantUe8m0Byte and ScaledMmMxf8Rows), DsaRMSNorm of q_c and kv_c, the
+interleaved RoPE of k_pe and of each head's q_pe, the latent absorptions (BatchedGemm), SparseMlaSplit (or SparseMlaTrtllm) over the
+layer's latent history, and on an indexer layer the bf16 weights projection, DsaIndexerKRow, DsaIndexerQ, DsaMqaLogits (or
+DsaMqaLogitsBlackwell) and DsaTopKShortRow; a step's prefills (more rows than the decode threshold) of at most INDEX_TOPK keys
 by dense MHA instead (`use_dense_mha`, `_Model._dense_prefill`): kv_b_proj, FA3's prefill heads (Attention_v4, AttentionSplit, and
 with the lse AttentionHeadLse and AttentionHeadSplitLse where the step has context) and MergeAttnStates, while longer prefills take
 the decode kernels; the all-reduce + residual + RMSNorm (FlashInfer's fused MNNVL kernel within its token
@@ -114,12 +117,20 @@ class Net:
     selections the forward (`model`) reads."""
 
     DOMAIN = ((8,), ("eager", "compiled"), ("float8_e4m3fn",), ("fp8_ds_mla",))
-    #: the served launches the forward writes, each with the kernel the target must register for it (`targets.kernel_of`)
-    KERNELS = (("sparse_mla", "fa3"), ("dense_mha_prefill", "fa3"), ("bf16_linear", "cublas"), ("bf16_f32out", "cublas"),
-               ("router_gemm", "cutedsl_ll_bf16"), ("fp8_block_linear", "flashinfer_deepgemm"), ("fp8_moe_tuned_tile", "triton_mma_rule"))
+    #: the served launches the forward writes, each with the kernels it writes Calls for; the target names the one vLLM runs
+    #: (`targets.kernel_of`, `GemmTarget.kernels`), and a launch whose kernel is none of these is refused by name (`route`)
+    ROUTES = {"sparse_mla": ("fa3", "trtllm_gen"), "dense_mha_prefill": ("fa3",), "sparse_mla_fp8": ("flashmla",),
+              "bf16_linear": ("cublas",), "bf16_f32out": ("cublas",), "router_gemm": ("cutedsl_ll_bf16", "cutedsl_ll_bf16_cc10x"),
+              "fp8_block_linear": ("flashinfer_deepgemm", "deepgemm_mxf8"), "fp8_moe_tuned_tile": ("triton_mma_rule", "triton_tcgen05_rule"),
+              "dsa_mqa_logits": ("deepgemm_hopper", "deepgemm_blackwell")}
+    #: the launches only some steps or caches take, refused where one is written rather than when the decoder is made
+    SOMETIMES = ("dense_mha_prefill", "sparse_mla_fp8")
 
     def __init__(self, phi: Phi, M: int, history: int) -> None:
         from verity_vllm.definitions.registry import dsa
+        from verity_vllm.definitions.registry.sparse_mla_trtllm import (
+            SPARSE_MLA_TRTLLM_GLM53 as TRTLLM,
+        )
         from verity_vllm.definitions.registry.tp_allreduce import settings_of
         from verity_vllm.engine.profiles import family_facts as FF
         from verity_vllm.engine.profiles.engine_classes import DSA_TOPK_ENV
@@ -137,8 +148,10 @@ class Net:
             C, _ = derive_config(hf, repo=phi.model.get("repo"), revision=phi.model.get("revision"), world=self.world)
         except (KeyError, ValueError) as e:
             raise Unexpressible(f"config.json: {e}") from None
-        self.C, self.tp = C, phi.target_profile()
-        self.device = self.tp.device_name
+        self.tp = phi.target_profile()
+        if C.get("FP8_BLOCK") and (layout := TG.fp8_weight_scale_layout(self.tp)) != "f32_blocks":
+            C = {**C, "FP8_WEIGHT_SCALES": layout}
+        self.C, self.device = C, self.tp.device_name
         self.indexers = frozenset(C.get("INDEXER_LAYERS") or ())
         facts = []
         if phi.execution == "compiled" and self.tp.compilation != "breakable":
@@ -148,8 +161,8 @@ class Net:
         if self.capture_sizes and type(self.max_num_seqs) is not int:
             facts.append(f"breakable CUDA graphs at engine arg max_num_seqs {self.max_num_seqs!r}, not a stated count (a uniform decode "
                          f"step replays a FULL graph up to it)")
-        if missing := [launch for launch, kernel in self.KERNELS if TG.kernel_refusal(self.tp, launch, kernel)]:
-            facts.append(f"target cc {self.tp.capability_str} without the served {', '.join(missing)} kernels (GemmTarget.kernels)")
+        self.kernels = {launch: TG.registered_kernel(self.tp, launch) for launch in self.ROUTES}
+        facts += [why for launch in self.ROUTES if launch not in self.SOMETIMES and (why := self.unrouted(launch))]
         if not self.device:
             facts.append("a target without a device name (vLLM keys its tuned fused-MoE tiles by it)")
         if self.tp.moe_backend != "triton":
@@ -162,8 +175,11 @@ class Net:
             facts.append(f"a router of {C['N_GROUP']} groups (top {C['TOPK_GROUP']}), renormalize {C['RENORMALIZE']}, {C['SCORING']} scores, "
                          f"gate in the experts {C['GATE_IN_EXPERTS']} (MoeRouterSigmoidBias: one group, renormalized, sigmoid, in the "
                          f"shared-expert forward)")
-        if (int(C["QK_ROPE"]), int(C["KV_LORA"])) not in FA3_SPARSE_GEOMETRY:
+        if self.kernels["sparse_mla"] == "fa3" and (int(C["QK_ROPE"]), int(C["KV_LORA"])) not in FA3_SPARSE_GEOMETRY:
             facts.append(f"FA3's sparse MLA at rope {C['QK_ROPE']}, latent {C['KV_LORA']} ({sorted(FA3_SPARSE_GEOMETRY)})")
+        if self.kernels["sparse_mla"] == "trtllm_gen" and (want := {k: TRTLLM[k] for k in ("NH", "DR", "DV")}) != \
+                (got := {"NH": int(C["NH"]), "DR": int(C["QK_ROPE"]), "DV": int(C["KV_LORA"])}):
+            facts.append(f"TRT-LLM-gen's sparse MLA at {got} heads a rank, rope and latent (SparseMlaTrtllm_v1 is written at {want})")
         if 0 not in self.indexers:
             facts.append("a first layer without an indexer (an IndexShare layer reads the top-k of the indexer layer before it)")
         try:
@@ -207,6 +223,22 @@ class Net:
             for rest in ff["params"]["buffers"]:
                 add(f"model.layers.{L}.{rest}")
 
+    def unrouted(self, launch: str) -> str | None:
+        """None where the target's kernel for `launch` is one the forward writes Calls for (`ROUTES`), else why not, naming it."""
+        got, kernels = self.kernels[launch], self.ROUTES[launch]
+        if got in kernels:
+            return None
+        where = f"cc {self.tp.capability_str} ({self.device!r})"
+        if got is None:
+            return f"route {launch}: the target at {where} registers no kernel for it (GemmTarget.kernels)"
+        return f"route {launch}: the target at {where} runs {got!r}, which the decoder writes no Call for (it writes {', '.join(kernels)})"
+
+    def route(self, launch: str) -> str:
+        """The kernel the target runs for `launch`, one the forward writes Calls for; `Unexpressible` naming the route where it is not."""
+        if (why := self.unrouted(launch)) is not None:
+            _refuse(why)
+        return str(self.kernels[launch])
+
     def _kv_layout_facts(self) -> list[str]:
         """What of an `fp8_ds_mla` cache (`phi.STATED_KV_LAYOUT`) the calls `_Model.attention` writes over it do not hold: its rows
         are the DsaLatentRowDsMla split of a latent of 512 and a rope of 64 (`DsaLatentRowDsMla_v1`, `Fp8DsMlaUpconvertRow_v1`), and
@@ -219,7 +251,7 @@ class Net:
         C, G = self.C, FLASHMLA_GLM53
         if self.kv_layout != "fp8_ds_mla":
             return [f"a KV cache in layout {self.kv_layout!r} (the decoder writes fp8_ds_mla's)"]
-        facts = []
+        facts = [why] if (why := self.unrouted("sparse_mla_fp8")) else []
         if (int(C["KV_LORA"]), int(C["QK_ROPE"])) != (G["DN"], G["DR"]):
             facts.append(f"an fp8_ds_mla cache at latent {C['KV_LORA']} and rope {C['QK_ROPE']} (its row is {G['DN']} e4m3, "
                          f"{G['DN'] // G['QT']} f32 scales and {G['DR']} bf16)")
@@ -402,11 +434,9 @@ class _Model(_Calls):
     def attention(self, L: int, x: list[Refs], pos0: int) -> list[Refs]:
         """One layer's attention over the rows x at positions pos0.. (`DsaNormRopeRule`, `DsaQRule`, `DsaIndexerAttnRule`, op-major
         over the rows) -> the o projection's partials."""
-        from verity_vllm.definitions.registry.sparse_mla_split import launch_num_splits
         from verity_vllm.program.frontend.rules.vllm_dsa import (
             DECODE_THRESHOLD,
             DECODE_THRESHOLD_DEFAULT,
-            FA3_SPARSE_GEOMETRY,
             PAD_SCORE,
             emit_indexer,
             long_row_blocks,
@@ -420,6 +450,8 @@ class _Model(_Calls):
         w = lambda f: self.w[(L, f)]  # noqa: E731
         prefills = self.launch.prefills((E, pos0), DECODE_THRESHOLD.get(NH, DECODE_THRESHOLD_DEFAULT))
         dense = prefills if prefills and max(n + p for n, p in prefills) <= TOPK else []
+        if dense:
+            self.net.route("dense_mha_prefill")
         logs = self.logs.setdefault(L, {"latent": PartLog(), "ik": PartLog(), "iks": PartLog(), "scale": PartLog(), "rope": PartLog()})
         keys = [len(logs["latent"]) + i + 1 for i in range(M)]
         fp8 = self.net.kv_layout is not None
@@ -472,8 +504,7 @@ class _Model(_Calls):
             self.topk = {}
             blocks = long_row_blocks(keys, TOPK) if self.batched and mqa else []
             def logits(i: int, n: int) -> Coll:
-                return self.call(self.k("dsa_mqa_logits", N=n, H=IH, D=ID), iq[i][0].refs, iq[i][1].refs, logs["ik"].cut(n),
-                                 logs["iks"].cut(n))
+                return self.call(self.mqa_logits(n, IH, ID), iq[i][0].refs, iq[i][1].refs, logs["ik"].cut(n), logs["iks"].cut(n))
             def alone(i: int, n: int, lg: Coll) -> None:
                 if n <= TOPK:
                     self.call(select, self.call(self.k("const", W=32, BITS=n)).refs)
@@ -501,9 +532,7 @@ class _Model(_Calls):
         if fp8:
             return self.fp8_linear(self.absorb(self._flashmla_fp8(logs, ql, qpe, keys, len(mqa)), w("w_uv"), NH, KVL, VH),
                                    w("o_w"), w("o_ws"))
-        G = FA3_SPARSE_GEOMETRY[(R, KVL)]
-        batch = [min(n, TOPK) for n in mqa]
-        by_keys = dict(zip(batch, launch_num_splits(batch, int(self.net.tp.num_sms), TOPK, 0)))
+        mla = self.sparse_mla(mqa)
         rows_of: dict[int, Refs] = {}
         for Nb, rows in (long_row_blocks(keys, TOPK) if self.batched else ()):
             N, hist = long_row_keys(Nb, TOPK), logs["latent"].cut(Nb)
@@ -523,9 +552,39 @@ class _Model(_Calls):
                                    self.pad(16, 0, pad_words(TOPK, KVL + R), (N - n) * (KVL + R))).refs
                 else:
                     kv = self.call(self.k("dsa_butterfly_rows", N=N, TOPK=TOPK, W=KVL + R), self.topk[pos0 + i].refs, kv).refs
-            att.append(self.call(self.k("sparse_mla_split", T=min(n, TOPK), NS=by_keys[min(n, TOPK)], NH=NH, DR=R, DV=KVL, BN=G["BN"],
-                                        DOT=G["DOT"], INV=G["INV"], SM_SCALE=float(C["ATTN_SCALE"])), ql[i], qpe[i], kv).refs)
+            att.append(self.call(mla(min(n, TOPK)), ql[i], qpe[i], kv).refs)
         return self.fp8_linear(self.absorb(att, w("w_uv"), NH, KVL, VH), w("o_w"), w("o_ws"))
+
+    def sparse_mla(self, mqa: list[int]):
+        """The kind of a row's sparse MLA over T selected rows in a launch of query rows with key counts `mqa` (a function of T),
+        on the target's kernel (`Net.route`): FA3's at the split count its scheduler gives rows of T keys among the launch's
+        (`SparseMlaSplit_v1`, `sparse_mla_split.launch_num_splits`), or TRT-LLM-gen's at the launch's CTA bound
+        (`SparseMlaTrtllm_v1`, `sparse_mla_trtllm.ctas_kv` of its rows over INDEX_TOPK-wide page-table rows)."""
+        C = self.C
+        KVL, R, NH, TOPK, scale = int(C["KV_LORA"]), int(C["QK_ROPE"]), int(C["NH"]), int(C["INDEX_TOPK"]), float(C["ATTN_SCALE"])
+        if self.net.route("sparse_mla") == "trtllm_gen":
+            from verity_vllm.definitions.registry.sparse_mla_trtllm import (
+                SPARSE_MLA_TRTLLM_GLM53,
+                SparseMlaTrtllm,
+                ctas_kv,
+            )
+            NS = ctas_kv(len(mqa), sms=int(self.net.tp.num_sms), heads=NH, max_seq_len=TOPK, top_k=TOPK, dim_v=KVL) if mqa else 1
+            return lambda T: self.bound(SparseMlaTrtllm, T=T, NS=NS, **{**SPARSE_MLA_TRTLLM_GLM53, "SCALE": scale})
+        from verity_vllm.definitions.registry.sparse_mla_split import launch_num_splits
+        from verity_vllm.program.frontend.rules.vllm_dsa import FA3_SPARSE_GEOMETRY
+        G = FA3_SPARSE_GEOMETRY[(R, KVL)]
+        batch = [min(n, TOPK) for n in mqa]
+        by_keys = dict(zip(batch, launch_num_splits(batch, int(self.net.tp.num_sms), TOPK, 0)))
+        return lambda T: self.k("sparse_mla_split", T=T, NS=by_keys[T], NH=NH, DR=R, DV=KVL, BN=G["BN"], DOT=G["DOT"], INV=G["INV"],
+                                SM_SCALE=scale)
+
+    def mqa_logits(self, N: int, H: int, D: int):
+        """The kind of the indexer's logits of one query over N keys on the target's kernel (`Net.route`): DeepGEMM's sm_90 MQA logits
+        (`DsaMqaLogits_v3`) or its sm_100 ones (`DsaMqaLogitsBlackwell_v1`)."""
+        if self.net.route("dsa_mqa_logits") == "deepgemm_blackwell":
+            from verity_vllm.definitions.registry import dsa as DSA
+            return self.bound(DSA.DsaMqaLogitsBlackwell, N=N, H=H, D=D)
+        return self.k("dsa_mqa_logits", N=N, H=H, D=D)
 
     def _flashmla_fp8(self, logs: dict[str, PartLog], ql: list[Refs], qpe: list[Refs], keys: list[int], tokens: int) -> list[Refs]:
         """The rows' attention over an fp8_ds_mla cache (`FlashMLASparseImpl._forward_fp8_kv_mixed_batch`) -> rows [NH * KV_LORA]: one
@@ -628,7 +687,7 @@ class _Model(_Calls):
         top-k, its block-FP8 quantization, then per (token, slot) pair p = t * TOPK + k the w13 GEMM, the activation, its quantization
         and the routed w2 GEMM; each row's sum of its TOPK down rows, plus the shared expert's."""
         from verity_vllm.definitions.registry.moe import router_kernel
-        from verity_vllm.engine.profiles.devices import fused_moe_config
+        from verity_vllm.engine.profiles.devices import fused_moe_tile
         from verity_vllm.program.frontend import targets as TG
         C, M, H, G = self.C, len(x), self.H, self.G
         E, TOPK, INTER = int(C["NUM_EXPERTS"]), int(C["TOPK"]), int(C["I"])
@@ -642,11 +701,12 @@ class _Model(_Calls):
         top = [self.call(rt, lg, w("gate_bias").refs) for lg in logits]
         xq = [self.call(self.k("fp8_group_quant_ue8m0", K=H, G=G), r) for r in x]
         device: Any = self.net.device   # as given: a net that names no device is None's AttributeError
-        cfg = fused_moe_config(E, INTER, device, "fp8_w8a8", (G, G), self.launch.tokens(M))
+        cfg = fused_moe_tile(E, INTER, device, "fp8_w8a8", (G, G), self.launch.tokens(M))
         if cfg is None:
-            _refuse(f"no tuned fused-MoE config for E={E}, N={INTER} on {self.net.device!r} (engine.profiles.devices.FUSED_MOE_CONFIGS)")
+            _refuse(f"no fused-MoE tile for E={E}, N={INTER} on {self.net.device!r} (engine.profiles.devices.fused_moe_tile: vLLM "
+                    f"ships a tuned file for it that FUSED_MOE_CONFIGS doesn't hold)")
         BM, BN, KB, warps = cfg["BLOCK_SIZE_M"], cfg["BLOCK_SIZE_N"], min(cfg["BLOCK_SIZE_K"], G), cfg["num_warps"]
-        swap = BM < 64 and BN >= 64
+        swap = TG.moe_fp8_swap_ab(self.net.tp, BM, BN)
         if (why := TG.moe_fp8_tuned_tile_refusal(self.net.tp, BM, BN, KB, warps, swap)):
             _refuse(why)
         st = {"E": E, "G": G, "KB": KB, "SWAP": swap, "DOT": TG.moe_expert_fp8_launch_dot(self.net.tp, BM, BN, warps, swap)}
