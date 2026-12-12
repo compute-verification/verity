@@ -2,7 +2,8 @@
 
 One run of remote's list or onsite's, built from its id by `verity.build.build`, every party on the
 runtime's one loop on a CPU at cheap public parameters, and the verifier's bit. It shows that each list's parties run on
-the one loop and the verifier accepts; it is no served run and reports no overhead.
+the one loop and the verifier accepts, and reports no overhead. The epoch is made here unless a serve directory is
+given (`--served`), which `served_remote.sh` fills on a GPU node.
 
 The guarantee: none of its own; each entry's is its subprotocol's, and the list's is `Core.Remote.V1.list`'s or
 `Core.Onsite.list`'s accept (`verity/protocols/remote/verifier/lean/`, `verity/protocols/onsite/verifier/lean/`).
@@ -16,6 +17,8 @@ Not yet: the prover's devices are small CPU stand-ins for the served provers, an
 | the run | the epoch, the list built, the run, one JSON line | `run.py` |
 | the epoch | Pearl+'s run before serving and one pass, the two-member window chained after W and its audit, written in the served layout | `run.py`'s `phase` |
 | the epoch read | a serve directory in the served layout (Pearl+'s retained epoch `pearl/wk/`, W in `pearlplus/wk/registration.json`, the audit in `v3c-w*/audit`) read into the prover's device and the cases | `run.py`'s `served` |
+| the served window's audit | with `--served D --audit`, the records audit of the one window D holds committed (`v3c-w*/window`), chained after W, before the epoch is read | `run.py`'s `audit_served` |
+| the served epoch | on a GPU node: Pearl+'s epoch, then the adapter's window served by the engine with no scheme and committed after W into the same serve directory, then the audit and the list on it | `served_remote.sh` |
 | Pearl+'s device | one pass at k = 1,024 in 64 x 64 tiles, and the run's rounds | `benchmarks/pouw/pearl_c_vllm/run_spec_device.py` |
 | the two-member window | its window, binaries and records audit | `benchmarks/one_stage/two_members.py` |
 | the adapter's window | with `--adapter FORM`, the vLLM adapter's own served window in the epoch's place of the two-member one, chained after W alike | `benchmarks/one_stage/served_small.py` |
@@ -72,6 +75,7 @@ verity bench lists remote --apart
 verity bench lists onsite --apart
 verity bench lists onsite --by-machine
 verity bench lists remote --apart --out DIR --served D
+research run --on NODE --cwd clone -- bash benchmarks/lists/served_remote.sh
 ~~~
 
 One JSON line: `list`, `outcomes` (the verifier's `{"bit": true, "reason": null}` where it accepts), with
