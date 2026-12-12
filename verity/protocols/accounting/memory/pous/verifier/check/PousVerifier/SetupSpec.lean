@@ -104,24 +104,24 @@ private def segmentOf (blocks : Array String) : ByteArray :=
   e.extract 4 e.size
 
 /-- What the verifier holds once the segment `seg` reached it. -/
-private def held (seg : ByteArray) : Held :=
+private def verifierHeld (seg : ByteArray) : Held :=
   let c := bytesOf SetupProtocol.COMMITMENT
   #[some ⟨c.extract 0 SetupProtocol.W_COMMITMENT_BYTES, 0⟩,
     some ⟨c.extract SetupProtocol.W_COMMITMENT_BYTES c.size, 0⟩, some ⟨seg, 0⟩]
 
-#guard match published TOY (held (segmentOf SetupProtocol.HONEST)) with
+#guard match published TOY (verifierHeld (segmentOf SetupProtocol.HONEST)) with
   | .ok bytes => ((Core.canonicalJson bytes).toOption.map (·.getObjValD "root")) == some (.str SetupProtocol.ROOT)
   | .error _ => false
 
 private def CHANGED : Array String := #["03c7dc4c7c6466f3", "16f7feeb615c1874"]
 
-#guard match published TOY (held (segmentOf CHANGED)), Commit.manifest TOY with
+#guard match published TOY (verifierHeld (segmentOf CHANGED)), Commit.manifest TOY with
   | .error why, .ok manifest =>
     why == Core.Protocol.refusal (SetupProtocol.protocol.answer manifest (bytesOf SetupProtocol.COMMITMENT)
       (SetupProtocol.encodeEvidence #[CHANGED.map bytesOf]))
   | _, _ => false
 
-#guard match published TOY (held (segmentOf SetupProtocol.HONEST |>.push 0)) with
+#guard match published TOY (verifierHeld (segmentOf SetupProtocol.HONEST |>.push 0)) with
   | .error why => why == segmentRefusal 0 "1 bytes follow the last segment"
   | .ok _ => false
 
