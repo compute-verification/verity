@@ -90,7 +90,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from verity.commitments import session_coins as SC
 from verity.commitments.crypto import lms
@@ -100,6 +100,9 @@ from verity.commitments.rowleaf import sha512_row_v2_digest
 from verity.protocols.accounting.memory.pous.verifier.params import SALT_BITS
 from verity.protocols.accounting.memory.pous.verifier.protocol import CapacityBound, Scheme
 from verity.protocols.accounting.memory.pous.verifier.verifier import DIGEST_BYTES
+
+if TYPE_CHECKING:
+    from verity.protocols.accounting.memory.pous.verifier import run as R
 
 log = logging.getLogger(__name__)
 
@@ -115,6 +118,11 @@ TEST_PREFIX = "test/"
 CLOCK_RESOLUTION_NS = 1_000
 """The coarsest clock the memory attester runs on: a microsecond (the network attester's 100 ms buckets are far too coarse)."""
 HM96 = SC.HM96
+SESSION_ID_TAG = b"verity-pous/memory-challenger/session-id/v1\0"
+AUDIT_BYTES = 64
+PARAMS = ("blocks_per_segment", "c0", "expander", "segments", "w")
+#: the goal under which a start that reads the served store or the card is still to be written
+ONSITE_GOAL = "memory-accounting/onsite-memory-verdicts"
 
 
 def _sha512(*parts: bytes) -> bytes:
@@ -289,21 +297,48 @@ SESSION_CLAIMED = "the memory attester runs one session under an id"
 """The session log's refusal of an id it already holds (`SessionLog.claim`)."""
 
 UNDERIVED = "the session id is not the one its audit, commitment and salt derive"
-"""`sign`'s refusal of a session id that is not `challenger_session.session_id` of what it is handed beside it."""
+"""`sign`'s refusal of a session id that is not `session_id` of what it is handed beside it."""
+
+
+def session_id(audit: bytes, commitment: bytes, salt: bytes) -> bytes:
+    """The id an audit's session runs under: the first 32 bytes of `SHA-512(SESSION_ID_TAG ‖ audit ‖ commitment ‖ salt)`,
+    of the audit's binding, the commitment to `W` and the salt the challenger drew after it for that audit. The salt and
+    the commitment are in it because the signed header binds only the root of `C*`: an id of the audit alone would let a
+    setup under a salt of the prover's pass as one under the challenger's."""
+    if (len(audit), len(commitment), len(salt)) != (AUDIT_BYTES, 64, SALT_BYTES):
+        raise ValueError(f"an audit's binding and a commitment to W are 64 bytes, a salt {SALT_BYTES}")
+    return hashlib.sha512(SESSION_ID_TAG + audit + commitment + salt).digest()[:32]
+
+
+def coin_session_id(coins: bytes, domain: str, node: str, root: bytes) -> bytes:
+    """The id a session that names no audit runs under: the one designated from the auditor's `coins` under `domain`
+    (`period.SESSION_DOMAIN`), the node and the root of the `C*` it audits."""
+    return derive(coins, domain, {"node": node, "setup": root}).stream("session", 32)
+
+
+def request_of(node: str, point: R.Point, binding: bytes, *, audit: bytes | None = None,
+               published: R.Setup | None = None) -> dict[str, Any]:
+    """The session's request, `binding` the root of the `C*` it audits; with `audit`, the request names its audit and
+    setup's `published` outputs, whose root is `binding`."""
+    q = point.params
+    out = {"binding": binding.hex(), "block_bytes": q.block_bytes, "blocks": q.blocks, "k": point.k,
+           "limit_ns": point.limit_ns, "node": node}
+    if audit is not None:
+        out |= {"audit": audit.hex(), "published": published.to_json(), "params": {k: getattr(q, k) for k in PARAMS}}
+    return out
 
 
 def programs(signer: Signer, log: SessionLog) -> dict[str, Callable[[bytes], bytes]]:
     """The memory attester's device functions in the runs' specs (`PousVerifier.RunSpec`, `MemoryAttester.WipeSpec`,
     `Poub.P2RunSpec`): `sign` is handed the 32-byte session id, the audit's 64-byte binding, the 64-byte commitment and
-    the salt it is derived from (`challenger_session.session_id`), then the record's digest. It refuses an id they don't
+    the salt it is derived from (`session_id`), then the record's digest. It refuses an id they don't
     derive (`UNDERIVED`) and one `log` already holds (`SESSION_CLAIMED`), claims the id, and gives its signature of the
     id and the digest with its scheme and its key."""
-    from . import challenger_session as CS
 
     def sign(named: bytes) -> bytes:
-        cut = 32 + CS.AUDIT_BYTES + 64 + SALT_BYTES
+        cut = 32 + AUDIT_BYTES + 64 + SALT_BYTES
         session, audit, commitment, salt = named[:32], named[32:96], named[96:160], named[160:cut]
-        if CS.session_id(audit, commitment, salt) != session:
+        if session_id(audit, commitment, salt) != session:
             raise ValueError(f"{UNDERIVED}: {session.hex()}")
         log.claim(session)
         signed = {"public_key": signer.public_key.hex(), "scheme": signer.scheme,
@@ -928,12 +963,13 @@ def verdict(signed: SignedSession, commitment: SessionCommitment, openings: Sequ
     return Verdict(not reasons, tuple(reasons), late, wrong)
 
 
-__all__ = ["CLOCK_RESOLUTION_NS", "COIN_DOMAIN", "COMMITTED", "HM96", "LMS", "MATCHED", "PREMISE",
-           "PREMISE_BEFORE", "REHEARSAL", "SEED_BYTES", "UNCOMMITTED", "committed", "create_leaf_state",
+__all__ = ["AUDIT_BYTES", "CLOCK_RESOLUTION_NS", "COIN_DOMAIN", "COMMITTED", "HM96", "LMS", "MATCHED", "ONSITE_GOAL",
+           "PARAMS", "PREMISE", "PREMISE_BEFORE", "REHEARSAL", "SEED_BYTES", "SESSION_ID_TAG", "UNCOMMITTED", "coin_session_id",
+           "committed", "create_leaf_state",
            "deployed_key", "holds", "key_tree", "pinned", "premise", "trusted_device",
            "RECORD_BYTES", "RECORD_SALT_BYTES", "SALT_BYTES", "SALT_LOG", "SCHEMES", "SESSION_LOG", "SETUP_RECORD_TAG",
            "TEST_PREFIX", "CoinOpening", "CoinTree", "LmsSigner", "MemoryAttester", "Round", "SaltLog",
            "SessionCommitment", "SessionLog", "SessionLogError", "SetupRecord", "SignedSession", "SignedSetupRecord",
            "Signer", "Verdict", "Verify", "block_digest", "coin_digest", "coin_key", "collector_paused",
-           "covering_certificate", "lms_verify", "message", "programs", "records_digest", "register", "resolution_of",
-           "setup_record_message", "setup_record_ok", "sign_setup_record", "verdict", "verify_coin"]
+           "covering_certificate", "lms_verify", "message", "programs", "records_digest", "register", "request_of",
+           "resolution_of", "session_id", "setup_record_message", "setup_record_ok", "sign_setup_record", "verdict", "verify_coin"]

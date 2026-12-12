@@ -20,7 +20,6 @@ import pytest
 import verity_difftest as D
 from test_run import LEAN, M
 
-from verity.protocols.accounting.memory.pous.attester import challenger_session as CS
 from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
 from verity.protocols.accounting.memory.pous.prover import period_prover
 from verity.protocols.accounting.memory.pous.verifier import period
@@ -101,7 +100,7 @@ def test_a_block_past_the_limit_is_signed_late_and_refused_by_name_and_a_warm_up
 def test_the_attester_signs_once_under_an_id_and_only_under_the_id_its_audit_derives(tmp_path) -> None:
     sign = mc.programs(M.test_signer(M.SECRETS[0], 2, 1), session_log(tmp_path))["sign"]
     commitment, salt = bytes(range(64, 128)), bytes(mc.SALT_BYTES)
-    named = CS.session_id(AUDIT, commitment, salt) + AUDIT + commitment + salt
+    named = mc.session_id(AUDIT, commitment, salt) + AUDIT + commitment + salt
     assert json.loads(sign(named + bytes(64)))["signature"]
     with pytest.raises(mc.SessionLogError, match=mc.SESSION_CLAIMED):
         sign(named + bytes(range(64)))

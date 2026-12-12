@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from verity.protocol import Start
-from verity.protocols.accounting.memory.pous.attester.challenger_session import ONSITE_GOAL
+from verity.protocols.accounting.memory.pous.attester.memory_attester import ONSITE_GOAL
 from verity.protocols.accounting.memory.pous.verifier import streamed_wipe as sw
 
 from . import wipe_store
