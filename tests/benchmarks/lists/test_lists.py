@@ -98,6 +98,16 @@ def test_onsites_list_accepts_one_honest_run(phase):
 
 
 @OPT_IN
+def test_onsites_list_accepts_one_honest_run_by_machine(phase):
+    """Only here does a role run from its own machine's bindings and state alone, dialing roles that may not listen yet."""
+    d = phase[0].tmp.parents[1]
+    codes, each = L.run_by_machine(L.ONSITE, L.arguments(L.ONSITE, phase, d / L.DEVICES), phase, d,
+                                   devices=d / L.DEVICES)
+    assert codes == dict.fromkeys(("auditor-host", "prover-node", "gate-host"), 0)
+    assert each["verifier"]["outcomes"]["verifier"] == L.ACCEPT
+
+
+@OPT_IN
 def test_spots_run_accepts_one_honest_run(phase):
     """SPOT's run by its own rounds (`VStar.Recursive.SampledRun`, its statement said first) on the phase's case alone:
     the auditor's device
