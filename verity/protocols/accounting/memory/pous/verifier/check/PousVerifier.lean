@@ -8,6 +8,7 @@ public import PousVerifier.Keys
 public import PousVerifier.Commit
 public import PousVerifier.Setup
 public import PousVerifier.SetupProtocol
+public import PousVerifier.SetupSpec
 public import PousVerifier.SetupInProofs
 public import PousVerifier.SetupDifftest
 public import PousVerifier.Merkle
@@ -34,7 +35,8 @@ of the setup and a memory challenger's session, reading the formats the Python r
 * `Params`, the deployed P2 parameters; `Prim.Bytes` and `Prim.PyJson`, the byte encodings and Python's reading of a
   JSON text; `P2`, `Keys` and `Wire.Codec`, P2's maps and keys;
 * `Commit`, the commitment to `W`; `Merkle`, the verification tree; `Challenge`, the audit's challenges;
-* `Setup`, the public-encoder setup check, and `SetupProtocol`, that check as a core protocol; `SetupInProofs`, the
+* `Setup`, the public-encoder setup check, and `SetupProtocol`, that check as a core protocol; `SetupSpec`, the setup
+  as a spec, whose verifier publishes what that check publishes; `SetupInProofs`, the
   setup checked on a sampled proof about the store in place of the store;
 * `Wire` and `Audit`, a setup and one timed audit, verified to its `FINAL` frame; `Certificate`, the certificate gate
   and the StorageProfile; `TimedAudit`, the timed audit's verdict on its record;
