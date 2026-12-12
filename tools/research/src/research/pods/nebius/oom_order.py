@@ -21,8 +21,11 @@ only ones with a reservation: reading it walks the process's page tables (12 s a
   over (use > reservation, or no reservation)   OVER + round(SPAN * (use - reservation) / MemTotal), at most 1000
   within                                         WITHIN (0)
   either, under a "priority" reservation         PRIORITY (500) lower, at least -999
+  no reservation, use under TINY (1 GB)          IDLE (-999)
 
-so a run over its reservation, or without one, is killed before a run within it, and the further over the sooner. WITHIN is 0, the
+so a run over its reservation, or without one, is killed before a run within it, and the further over the sooner; a run that
+holds almost nothing and no reservation (one waiting in a slot's line, or in research.mem's) is killed last, after every run
+that holds a slot: its kill frees nothing, and at OVER it outranks a priority check far over its reservation. WITHIN is 0, the
 value each run's processes start at from its ssh login and could set again themselves: a root write also sets the process's floor
 (oom_score_adj_min) to the value written, so a run once raised can't lower itself, and a run within its reservation is given
 nothing below where it started. A process at -1000 (OOM-disabled by root on purpose) is left alone. Processes outside any run
@@ -48,6 +51,8 @@ OVER, SPAN, WITHIN, MAX = 500, 500, 0, 1000
 #: a run under a reservation marked "priority": true (a candidate's check's slot) ranks this much lower, so a research job
 #: growing back into its reservation is killed before a candidate's check: landing comes first
 PRIORITY = 500
+#: a run with no reservation holding less than TINY bytes is set to IDLE, below every run with a reservation
+TINY, IDLE = 1e9, -999
 DISABLED = -1000
 #: a run's runner (`python3 -m research run`), in its run's scope but never one of its processes (nor its session's sshd)
 RUNNER = b"-m\0research\0run\0"
@@ -148,6 +153,8 @@ def _runner(pid: int, proc: Path = PROC) -> bool:
 
 
 def target(use: int, reserved: float, limit: int, priority: bool = False) -> int:
+    if reserved <= 0 and use < TINY:
+        return IDLE
     if reserved > 0 and use <= reserved:
         adj = WITHIN
     else:
