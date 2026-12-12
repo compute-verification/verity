@@ -32,6 +32,7 @@ import verity_difftest as D
 from verity import build as K
 from verity.channel import canonical
 from verity.commitments import docket_digest as DD
+from verity.commitments import domains as DM
 from verity.protocol import ProtocolDef
 from verity.runtime import loop
 from verity.runtime.runner import RunResult, run
@@ -70,8 +71,9 @@ VERIFIER_STATE = "verifier"
 #: the served layout in a serve directory (`served`): Pearl+'s retained epochs and its window records, each window's
 #: under ``wk``, and the window `phase` makes
 PEARL, W_RECORDS, WINDOW = "pearl", "pearlplus", "w0"
-TABLE = "tied-table/0"
-#: the rate that samples both members: a template is a stratum, and the table's reader is sampled like any proof block
+#: the value the window registers afresh under its run root, the one an execution phase registers so
+STATE = DM.CERTIFIER_SCAN_STATE
+#: the rate that samples both members: a template is a stratum, and the value's reader is sampled like any proof block
 RATE = "stratified-rate:1/1"
 #: the network attester's monitoring period: `period_case`'s smallest accepted one
 PERIOD_CASE = ("rows-honest", 0)
@@ -144,9 +146,10 @@ def phase(tmp: Path, state: Path | None = None, policy: dict | None = None, inte
     """One epoch up to a list's run, made on this machine in `tmp` in the served layout (`served`'s) and read back by
     `served`. It opens with one run of Pearl+'s spec before the epoch is served, the verifier's state directory `state`
     where it has one (`RS.salted`), and the device serves one pass under the coin that run opens; W is Pearl+'s window
-    record over it. The window is `two_members`' two members tied to W (with `interleaved`, its interleaved window's
-    three), its docket R chained right after W, every member sampled and proved on a local challenger's coins. Refuses
-    with `two_members.Missing` where a binary the audit needs is not on this machine."""
+    record over it. The window is `two_members`' two members (with `interleaved`, its interleaved window's three),
+    taking none of W's values, its docket R chained right after W (the audit's ``--after W``), every member sampled and
+    proved on a local challenger's coins. Refuses with `two_members.Missing` where a binary the audit needs is not on
+    this machine."""
     (built_here := tmp / "flock-circuit").mkdir(exist_ok=True)
     binaries = TM.binaries(built_here)
     device = SD.Device(tmp / PEARL / WINDOW, loop.frame, canonical)
@@ -156,13 +159,14 @@ def phase(tmp: Path, state: Path | None = None, policy: dict | None = None, inte
     w = RS.serve(device, coins, opening)
 
     audited = tmp / f"v3c-{WINDOW}"
-    window = TM.window(audited / "window", own=TABLE, tie=w, interleaved=interleaved)
+    window = TM.window(audited / "window", own=STATE, after=w, interleaved=interleaved)
     (wfile := tmp / W_RECORDS / WINDOW / "registration.json").parent.mkdir(parents=True, exist_ok=True)
     wfile.write_text(json.dumps(w))
     members = 3 if interleaved else 2
-    rc, row, _, said = TM.audit(audited, window, binaries, "--deployed-key", "--tie", str(wfile), design=RATE,
+    rc, row, _, said = TM.audit(audited, window, binaries, "--deployed-key", "--after", str(wfile), design=RATE,
                                 ports=4 if interleaved else 2)
     _need(rc == 0 and row.get("ok") is True and row["draw"] == list(range(members)), said)
+    _need(row.get("tie") == {"record": DD.digest(w), "values": []}, f"the audit names {row.get('tie')}, not W with no value")
     return served(tmp, kept, policy)
 
 
@@ -171,7 +175,7 @@ def served(d: Path, kept: dict, policy: dict | None = None) -> tuple:
     which holds W and the digest of R; the verifier's kept store `kept`, which holds the salt session's commitment; and
     the policy's and SPOT's cases (`_case`). `d` holds Pearl+'s one retained epoch of window k (``pearl/wk/``:
     ``served.json``, ``coins.json``, ``pass-NNNNN/``), its window record W (``pearlplus/wk/registration.json``), and the
-    window's records audit, tied to W, under ``v3c-w*/audit``; the cases are `served_cases`' of that audit
+    window's records audit, its docket chained after W, under ``v3c-w*/audit``; the cases are `served_cases`' of that audit
     (``--serve-dir``), the policy's at the auditor's α and Γ (`policy`, default remote's configuration's) on the log of
     records before R, walked back from R."""
     policy = auditor(REMOTE)[SC.INFERENCE_ONLY] if policy is None else policy

@@ -14,7 +14,7 @@ Not yet: the prover's devices are small CPU stand-ins for the served provers, an
 | piece | what it is | where |
 | --- | --- | --- |
 | the run | the epoch, the list built, the run, one JSON line | `run.py` |
-| the epoch | Pearl+'s run before serving and one pass, the two-member window tied to W and its audit, written in the served layout | `run.py`'s `phase` |
+| the epoch | Pearl+'s run before serving and one pass, the two-member window chained after W and its audit, written in the served layout | `run.py`'s `phase` |
 | the epoch read | a serve directory in the served layout (Pearl+'s retained epoch `pearl/wk/`, W in `pearlplus/wk/registration.json`, the audit in `v3c-w*/audit`) read into the prover's device and the cases | `run.py`'s `served` |
 | Pearl+'s device | one pass at k = 1,024 in 64 x 64 tiles, and the run's rounds | `benchmarks/pouw/pearl_c_vllm/run_spec_device.py` |
 | the two-member window | its window, binaries and records audit | `benchmarks/one_stage/two_members.py` |

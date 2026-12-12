@@ -55,12 +55,12 @@ def fixed(w, seed: int = 0) -> dict[str, bytes]:
     return {p: hashlib.shake_256(f"{seed} {p}".encode()).digest(n * rows.SALT_BYTES) for p, n in rows.full_ports(w).items()}
 
 
-def window(d: Path, own: str | None = None, tie: dict | None = None, interleaved: bool = False) -> Path:
+def window(d: Path, own: str | None = None, after: dict | None = None, interleaved: bool = False) -> Path:
     """The window written to ``d``. ``own``: the K = 128 proof blocks read their ``sw`` from a value of that name the
     Program takes, registered afresh under the run root as one 32-bit word a unit, the width it is read at, and the window
     is in the run-inputs form (`IF.Circuit`'s ``run_inputs``), the one whose positions give a registered input node its
-    rows (`Flock.OneCircuit.pos`). ``tie``: an earlier record W, which registers that value first instead (its entry is
-    added to W's ``registered``), the window's docket chained right after W. ``interleaved``: K = 128 has two units in
+    rows (`Flock.OneCircuit.pos`). ``after``: an earlier record W the window's docket is chained right after, none of
+    whose values the window takes. ``interleaved``: K = 128 has two units in
     C's root, one range each around K = 256's (`INTERLEAVED`), under `INTERLEAVED_DESIGN`, in the run-inputs form, since
     a template split into members has its ports read from its run input nodes."""
     units = (2, 1) if interleaved else (1, 1)
@@ -78,17 +78,14 @@ def window(d: Path, own: str | None = None, tie: dict | None = None, interleaved
                          run_inputs=interleaved or own is not None, order=INTERLEAVED if interleaved else None)
     values = {} if own is None else {own: RV.Registered.commit(program_digest(circuit.program()[0]), own,
                                                                 [[v] for v in data[0][3].view(np.uint32).tolist()],
-                                                                word_bits=32, schema=REG.SCHEMA_V2,
-                                                                window=RUN if tie is None else None)}
-    if tie is not None:
-        tie["registered"].append(values[own].entry())
+                                                                word_bits=32, schema=REG.SCHEMA_V2, window=RUN)}
     win = IF.Window(circuit, RUN, RND.parse_design(INTERLEAVED_DESIGN if interleaved else DESIGN), 4, registered=values)
     for t, k, (x, w, sx, sw) in zip(TEMPLATES, KS, data):
         ins = [x.view(np.uint8), sx.view(np.uint32), w.view(np.uint8), sw.view(np.uint32)]
         out = np.asarray(evaluate_batch(t, *ins, kernel="reference"), dtype=np.uint16)
         win.record(t, ins, [out])
     win.write(win.close(salts_of=fixed(win)), d, {"label": "test"}, registrar=DK,
-              previous=None if tie is None else DD.digest(tie))
+              previous=None if after is None else DD.digest(after))
     return d
 
 
