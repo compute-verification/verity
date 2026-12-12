@@ -92,6 +92,8 @@ def test_the_policys_parameters_come_off_the_division_only_for_a_window_the_run_
     with pytest.raises(SystemExit):
         L.main(argv)
     assert "--from-division" in capsys.readouterr().err
+
+
 def test_spots_parameters_that_name_no_outputs_state_none_and_any_other_key_left_out_is_refused():
     """A window chained after a record it takes no value of leaves `outputs` out of SPOT's parameters, and the list
     takes it from the statement all the same."""
