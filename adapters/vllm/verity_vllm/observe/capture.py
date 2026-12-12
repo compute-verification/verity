@@ -633,10 +633,10 @@ class Capture:
         sampled_ids: list[int] = []
         if st.sampled_shape[0]:
             host = self._pin_cache["sampled"][: st.sampled_shape[0] * st.sampled_shape[1]].view(*st.sampled_shape)
-            sampled_ids = [int(v) for v in host[:, 0].tolist()]
+            sampled_ids = capture_draft.per_logits_row(host.tolist(), logits_rows)
         sample_end = SampleEnd(st.step, st.logits_view, sampled_ids, st.sampled_view)
         for i, (rid, p) in enumerate(logits_rows):
-            if i < len(sampled_ids):
+            if i < len(sampled_ids) and sampled_ids[i] != capture_draft.REJECTED:
                 self._pending_token[rid] = (st.step, sampled_ids[i], p + 1)
         self.sample_ids[st.step] = sampled_ids
         self.step_rows[st.step] = rows

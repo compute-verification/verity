@@ -16,10 +16,29 @@ import torch
 from verity_vllm.observe.events import Note
 from verity_vllm.observe.runners import SPECULATOR, propose_site
 
-__all__ = ["DRAFTER_PREFIX", "close_awaiting", "drafter_of", "patch_propose"]
+__all__ = ["DRAFTER_PREFIX", "REJECTED", "close_awaiting", "drafter_of", "patch_propose", "per_logits_row"]
 
 #: the drafter's roots and KV caches are named under this prefix
 DRAFTER_PREFIX = "drafter."
+
+#: the id vLLM's rejection sampler leaves in each slot past a request's first rejected draft (`PLACEHOLDER_TOKEN_ID`)
+REJECTED = -1
+
+
+def per_logits_row(rows: list[list[int]], logits_rows: list[tuple[str, int]]) -> list[int]:
+    """The sampled id of each logits row: column 0 of each of the sampler's rows when it returns one id a row; else, on a
+    step that verifies drafts, request k's logits rows (its 1 + drafts, in batch order) take slots 0, 1, .. of row k, a
+    slot past its first rejected draft `REJECTED`.  Stops at a logits row the sampler's rows don't reach."""
+    if not rows or len(rows[0]) == 1:
+        return [int(r[0]) for r in rows]
+    out: list[int] = []
+    k, slot, prev = -1, 0, None
+    for rid, _ in logits_rows:
+        k, slot, prev = (k + 1, 0, rid) if rid != prev else (k, slot + 1, prev)
+        if k >= len(rows) or slot >= len(rows[k]):
+            break
+        out.append(int(rows[k][slot]))
+    return out
 
 
 def drafter_of(capture: Any) -> torch.nn.Module | None:

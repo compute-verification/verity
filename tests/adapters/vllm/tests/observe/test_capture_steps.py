@@ -551,6 +551,15 @@ def test_sampled_ids_are_read_as_a_row_a_request_whatever_their_shape(tmp_path, 
         assert events[events.index(end) - 4].alloc == last.alloc and _kinds(events[events.index(end) - 3:][:2]) == ["DispatchEnter", "DispatchExit"]
 
 
+def test_a_verify_steps_logits_rows_take_their_requests_slots_in_order_with_the_rejected_ones_minus_one():
+    rows = [[7, 8, -1, -1], [5, -1, -1, -1], [3, -1, -1, -1]]
+    logits_rows = [("a", 10), ("a", 11), ("a", 12), ("a", 13), ("b", 4), ("c", 6), ("c", 7)]
+    assert C.capture_draft.per_logits_row(rows, logits_rows) == [7, 8, -1, -1, 5, 3, -1]
+    # one id a row is column 0 whatever the rows; rows the sampler doesn't reach stop the list
+    assert C.capture_draft.per_logits_row([[9], [4]], [("a", 1), ("a", 2)]) == [9, 4]
+    assert C.capture_draft.per_logits_row([[1, 2]], [("a", 0), ("a", 1), ("b", 0)]) == [1, 2]
+
+
 def test_a_pinned_buffer_is_kept_by_name_and_made_again_only_to_grow_or_for_another_dtype(tmp_path, device):
     capture, _ = _capture(tmp_path)
     two = capture._pin("x", 2, torch.int64)

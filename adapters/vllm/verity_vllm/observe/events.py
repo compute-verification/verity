@@ -198,7 +198,7 @@ class SampleEnd:
 
     step: int
     logits_view: ViewDesc | None
-    sampled_token_ids: list[int]           # per logits row
+    sampled_token_ids: list[int]           # per logits row; on a step verifying drafts, -1 past a request's first rejection
     sampled_view: ViewDesc | None = None
 
 
