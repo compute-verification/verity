@@ -77,7 +77,8 @@ class CheckOptions:
     batch_mb: int = option("--batch-mb", type=int, default=256,
                            help="operand bytes one `evaluate_batch` of a child holds (the bit-sliced path holds about 64 bytes per operand byte)")
     call_s: int = option("--call-s", type=int, default=600, help="a child's time")
-    call_gb: int = option("--call-gb", type=int, default=64, help="address space a child may take past the fold's")
+    call_gb: int = option("--call-gb", type=int, default=64,
+                          help="address space a child may take past the fold's, at most its share of the job's cgroup room")
     budget_s: int = option("--budget-s", type=int, default=0, help="stop starting Calls after this many seconds (0: none)")
     rows_over: int = option("--rows-over", type=int, default=16384,
                             help="a one-row GEMM of more output rows is evaluated on sampled rows (`call_eval.gemm_rows_twin`)")
@@ -180,6 +181,23 @@ def _vm_bytes() -> int:
         if line.startswith("VmSize:"):
             return int(line.split()[1]) << 10
     return 0
+
+
+def _room(proc: Path = Path("/proc/self/cgroup"), root: Path = Path("/sys/fs/cgroup")) -> int | None:
+    """The bytes this process's cgroup (v2) and its ancestors may still take, the least of them; None under no limit."""
+    text = proc.read_text() if proc.is_file() else ""
+    if "::" not in text:
+        return None
+    rel = text.split("::", 1)[1].strip().strip("/")
+    room = None
+    for d in [root / rel, *(root / rel).parents]:
+        if not d.is_relative_to(root):
+            break
+        limit, used = d / "memory.max", d / "memory.current"
+        if limit.is_file() and used.is_file() and (cap := limit.read_text().strip()) != "max":
+            r = int(cap) - int(used.read_text())
+            room = r if room is None else min(room, r)
+    return room
 
 
 #: what a Call's evaluation raises on operands or a Definition it can't evaluate, counted as that Call's reason
@@ -325,7 +343,10 @@ def check(a: CheckOptions) -> int:
 
     mine = [m for i, m in enumerate(every) if i % of == shard]
     deadline = time.time() + a.budget_s if a.budget_s else None
-    kids = _Children(max(1, a.jobs), a.call_s, a.call_gb << 30)
+    room = _room()
+    # a child over its share of the job's memory raises MemoryError, which `halves` takes, where the cgroup would kill the job
+    extra = a.call_gb << 30 if room is None else max(1 << 30, min(a.call_gb << 30, room // max(1, a.jobs)))
+    kids = _Children(max(1, a.jobs), a.call_s, extra)
     sampled: list[dict] = []
 
     queue = deque(units(mine, a.batch, alone))

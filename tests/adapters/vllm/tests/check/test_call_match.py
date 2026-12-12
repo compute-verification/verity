@@ -58,6 +58,22 @@ def test_a_batch_whose_child_dies_is_evaluated_again_in_halves_and_its_definitio
     assert cap == {"A": 2}
 
 
+def test_a_childs_room_is_the_least_its_cgroup_and_its_ancestors_may_still_take(tmp_path):
+    proc, root = tmp_path / "cgroup", tmp_path / "fs"
+    step = root / "slurm" / "job_7" / "step_batch"
+    step.mkdir(parents=True)
+    for d, limit, used in ((root / "slurm", "max", 50), (root / "slurm" / "job_7", "1000", 300), (step, "max", 100)):
+        (d / "memory.max").write_text(limit + "\n")
+        (d / "memory.current").write_text(f"{used}\n")
+    proc.write_text("0::/slurm/job_7/step_batch\n")
+    assert CM._room(proc, root) == 700
+    (step / "memory.max").write_text("400\n")
+    assert CM._room(proc, root) == 300
+    proc.write_text("0::/\n")
+    assert CM._room(proc, root) is None
+    assert CM._room(tmp_path / "absent", root) is None
+
+
 def test_a_batch_is_evaluated_in_groups_of_its_operand_bytes_and_an_error_stays_with_its_own_call():
     import numpy as np
     ms = [{"n": i} for i in range(5)]
