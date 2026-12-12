@@ -23,7 +23,7 @@ channels between them and runs nothing: it prints a `PLAN` line for each party, 
 | `verity tasks`, `verity graph` | The check as a graph of tasks: listed, or one task run here. |
 | `verity bench NAME` | A benchmark's runner. |
 | `verity calibrate NAME` | A calibration's runner. |
-| `verity run CONFIG` | A configuration's parties on the machines this host stands for (an `--on` for each), and its verdict. Under `--here` this host stands for every machine the configuration places parties on, with the running tree's commit as its program. Remote's and onsite's configurations are in `benchmarks/runs/`; a list's (`verity/config/v1`, `*_list.toml`) runs the list's spec on the loop, each party in a process of its own, and so does the configuration of a spec that is no list (`pous_setup.toml`, `pearl_plus_before.toml`). |
+| `verity run CONFIG` | A configuration's parties on the machines this host stands for (an `--on` for each), and its verdict. Under `--here` this host stands for every machine the configuration places parties on, with the running tree's commit as its program. Remote's and onsite's configurations are in `benchmarks/runs/`; a list's (`verity/config/v1`, `*_list.toml`) runs the list's spec on the loop, each party in a process of its own, and so does the configuration of a spec that is no list (`registration.toml`, `pous_setup.toml`, `pearl_plus_before.toml`). |
 | `verity config` | Writes, checks or hashes a configuration. |
 | `verity verify proof` | Flock's Lean verifier, with its own arguments. |
 | `verity lean try FILE`, `verity lean deployed` | One Lean file elaborated, the edit loop; the deployed guarantees' rows from the locks. |
@@ -65,8 +65,14 @@ the state directory onsite's list's verifier is bound to:
     verity bench lists onsite --apart --out OUT
     verity run benchmarks/runs/pous_setup.toml --here --bindings OUT/setup/bindings.toml --state STATE
 
-Pearl+'s run before an epoch is served is the other (`benchmarks/runs/pearl_plus_before.toml`, the spec with its
+Pearl+'s run before an epoch is served is another (`benchmarks/runs/pearl_plus_before.toml`, the spec with its
 statement said first, at `[params.before]`): the lists benchmark runs it under `--apart` before it serves the epoch,
 the prover's transcript in STATE holding the salt coin it serves under:
 
     verity run benchmarks/runs/pearl_plus_before.toml --here --bindings OUT/before/bindings.toml --state STATE
+
+Registration is the third (`benchmarks/runs/registration.toml`, the log's check with its statement said first): its
+`[params]` name the list whose log it is, and its bindings give the auditor's figures for the site, which hold a
+figure TOML has no word for. The lists benchmark runs it first under `--apart` of remote's list:
+
+    verity run benchmarks/runs/registration.toml --here --bindings OUT/registration/bindings.toml --state STATE

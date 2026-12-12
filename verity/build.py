@@ -38,8 +38,8 @@ party (``pin-protocol``), and a second pin of one party for one subprotocol (``r
 configuration holds its pins sorted by party and subprotocol, and no ``pin`` key when the file states none, so a
 configuration without pins hashes as one of a format without them would. The pins are inside what the hash covers.
 
-A configuration of a spec on the loop, a list or a spec that is none (PoUS's setup, Pearl+'s run), is of the format
-``verity/config/v1`` (`LIST_FORMAT`), checked by `check_list`:
+A configuration of a spec on the loop, a list or a spec that is none (registration, PoUS's setup, Pearl+'s run), is of
+the format ``verity/config/v1`` (`LIST_FORMAT`), checked by `check_list`:
 
     format = "verity/config/v1"
     protocol = ID                                    the spec, by its id (``verity/remote/v1``)

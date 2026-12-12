@@ -19,7 +19,7 @@ Not yet: the prover's devices are small CPU stand-ins for the served provers, an
 | Pearl+'s device | one pass at k = 1,024 in 64 x 64 tiles, and the run's rounds | `benchmarks/pouw/pearl_c_vllm/run_spec_device.py` |
 | the two-member window | its window, binaries and records audit | `benchmarks/one_stage/two_members.py` |
 | the adapter's window | with `--adapter FORM`, the vLLM adapter's own served window in the epoch's place of the two-member one, chained after W alike | `benchmarks/one_stage/served_small.py` |
-| the lists | the lists' Lean (`Core.Remote.V1.list`, `Core.Onsite.list`) and `product spec`, which hosts both, PoUS's setup and Pearl+'s run with its statement said first | `verity/protocols/remote/verifier/lean/CoreRemote.lean`, `verity/protocols/onsite/verifier/lean/` |
+| the lists | the lists' Lean (`Core.Remote.V1.list`, `Core.Onsite.list`) and `product spec`, which hosts both, PoUS's setup, and Pearl+'s run and registration with their statements said first | `verity/protocols/remote/verifier/lean/CoreRemote.lean`, `verity/protocols/onsite/verifier/lean/` |
 
 ## What varies
 
@@ -57,6 +57,10 @@ division is not known before it is committed.
   with a key it makes for the run, the processes meeting over loopback TCP, authenticated, on real clocks; the same
   bindings run the committed file by hand (`verity run benchmarks/runs/remote_list.toml --here --bindings
   OUT/bindings.toml`).
+- With `--apart`, remote's run opens with registration: `verity run` of `benchmarks/runs/registration.toml`
+  (`run.py`'s `registration_run`, its files in `OUT/registration/`) on the log of one node's site entry, read from the
+  node file and its cards (`node_log`), the auditor's figures for it the bindings'. No entry of the list reads the
+  view that run publishes, and onsite's log, which needs the attesters' entries, is not written.
 - With `--apart`, Pearl+'s run before serving is `verity run` of `benchmarks/runs/pearl_plus_before.toml` (`run.py`'s
   `before_run`, its files in `OUT/before/`): the prover's device is given the fixed operands' root, its transcript in
   the run's state holds the commitment and the salt coin's opening it serves under, and the verifier's device keeps the

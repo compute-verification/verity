@@ -185,6 +185,21 @@ def test_verity_run_runs_pearl_plus_s_run_before_serving_and_the_epoch_served_un
     assert (r.status, r.outcomes["verifier"]) == ("completed", {"outcome": {"bit": True, "reason": None}, "refused": None})
 
 
+def test_verity_run_runs_registrations_spec_on_the_log_of_one_node_read_from_its_data_sheets(tmp_path):
+    """Only here does `verity run` run registration's spec, from its configuration and bindings, each party in a
+    process of its own: the log is one node's site entry, and the auditor's figures for it are the bindings'."""
+    said = L.registration_run(tmp_path / L.REGISTRATION, tmp_path / L.VERIFIER_STATE)
+    auditor, log = L.node_log("remote", L.NODE)
+    assert said["profile"] == {"entries": 1} and said["public"]["head"] == said["public"]["heads"][-1]["head"]
+    written = L.K.parse((tmp_path / L.REGISTRATION / L.REGISTRATION_CONFIG.name).read_text())
+    assert written["params"] == L.K.parse(L.REGISTRATION_CONFIG.read_text())["params"] == {"composite": "remote"}
+    assert json.loads((tmp_path / L.REGISTRATION / "params.json").read_text()) == {"params": {"auditor": auditor}}
+    assert (tmp_path / L.REGISTRATION / "log.json").read_bytes() == log
+    verdict = json.loads((tmp_path / L.REGISTRATION / "state" / "record" / "verdicts.jsonl").read_text())
+    assert (verdict["verdict"], verdict["product"], verdict["components"]) == \
+        ("accept", "adaptive(verity/registration/log/v1)", {})
+
+
 @OPT_IN
 def test_spots_run_accepts_one_honest_run(phase):
     """SPOT's run by its own rounds (`VStar.Recursive.SampledRun`, its statement said first) on the phase's case alone:

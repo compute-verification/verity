@@ -15,7 +15,7 @@ worker_gb = 6
 # pouw suite's `proved_pass`), and the test modules it loads by path: the memory list's entries and the poub tests they
 # load, the memory specs' devices' helpers (`loop_devices.py`, `device_dir.py`), and network attestation's period case
 # and programs, with what each suite of theirs declares; the lists'
-# configurations, PoUS's setup's and Pearl+'s run's before serving, the remote one's policy parameters the policy's case is made at, which `machine_bindings` splits by
+# configurations, PoUS's setup's, Pearl+'s run's before serving and registration's (with the node file whose entry its log is), the remote one's policy parameters the policy's case is made at, which `machine_bindings` splits by
 # machine; and `verity run` (`verity_cli`), which `--apart` and `--by-machine` call.
 inputs = ["benchmarks/lists",
           "tools/verity/cli/verity_cli",
@@ -34,6 +34,7 @@ inputs = ["benchmarks/lists",
           "benchmarks/runs/onsite_list.toml",
           "benchmarks/runs/pous_setup.toml",
           "benchmarks/runs/pearl_plus_before.toml",
+          "benchmarks/runs/registration.toml",
           "tools/config/verity_config",
           "benchmarks/pouw/pearl_c_sm120",
           "benchmarks/pouw/pearl_c_sm90",
@@ -45,6 +46,7 @@ inputs = ["benchmarks/lists",
           "benchmarks/pouw/settings.py",
           "verity",
           "calibration/hardware/cards",
+          "calibration/hardware/nodes/h200-sxm-141gb-x1.toml",
           "calibration/hardware/architectures/sm_90a.toml",
           "calibration/hardware/architectures/sm_120a.toml",
           "benchmarks/harness/verity_bench/__init__.py",

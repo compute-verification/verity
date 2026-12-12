@@ -36,7 +36,7 @@ Not yet: compilation accepts every circuit, the wipe is the adapter's launcher's
 exists: the configuration lists the protocol and `verity run --dry-run` resolves its parties; never written: it does not list it.
 
 A new implementation supplies: a configuration file, and for a set of protocols no list holds, its list (among
-`Core.Composites.lists`, which `product spec` hosts with PoUS's setup and Pearl+'s run) and its older composition (`Core.Composites.ofIds`, `verity.build.COMPOSITES`).
+`Core.Composites.lists`, which `product spec` hosts with registration, PoUS's setup and Pearl+'s run) and its older composition (`Core.Composites.ofIds`, `verity.build.COMPOSITES`).
 Fixed for every implementation: the formats `verity/config/v0` and `v1`, and the names in `schemes.py`.
 
 ## Interfaces

@@ -50,10 +50,10 @@ with the network attester a party, and PoUS, PoUB and the wipe, with the memory 
 (`Core.Onsite.entries`). The policy's and SPOT's entries, and every entry of `countedList`, are checks. `onsite spec`
 also hosts PoUS's, PoUB's and the wipe's entries alone, as a list on one statement that states the
 store once (`Core.Onsite.memory`, `verity/onsite/memory/v1`). `product spec` hosts the two lists
-(`Core.Composites.lists`) and two that are no list, PoUS's setup and Pearl+'s run with its statement said first, which
-its parameters before the epoch run before the list's (`Core.Composites.specs`): what
-`verity.build.build` gives a configuration's parties to walk. A list holds one
-run of each subprotocol: no registration read once at its head, and no loop over a monitoring period's epochs.
+(`Core.Composites.lists`) and three that are no list: registration's log's check and PoUS's setup, each run once
+before the period, and Pearl+'s run, which its parameters before the epoch run before the list's
+(`Core.Composites.specs`). These are what `verity.build.build` gives a configuration's parties to walk. A list holds
+one run of each subprotocol: no registration read once at its head, and no loop over a monitoring period's epochs.
 
 These two older compositions are the only ones a verifier runs. `product IDS id | check | serve` (`verity/protocols/onsite/verifier/lean/CoreComposites.lean`,
 `Core.Composites.ofIds`; its Python, `verity.build.COMPOSITES`, holds a v0 configuration's subprotocols) is each one's

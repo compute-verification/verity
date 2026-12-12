@@ -65,6 +65,10 @@ SETUP_CONFIG, SETUP = ROOT / "benchmarks/runs/pous_setup.toml", "setup"
 #: the configuration of Pearl+'s run before the epoch is served, which `verity run` reads before a list's under
 #: `--apart`, and the directory of that run's files, from the epoch's directory (`before_run`)
 BEFORE_CONFIG, BEFORE = ROOT / "benchmarks/runs/pearl_plus_before.toml", "before"
+#: registration's configuration on the loop, which `verity run` reads before remote's list's under `--apart`, the
+#: directory of that run's files, and the kind of node whose site entry is the log it runs on (`registration_run`)
+REGISTRATION_CONFIG, REGISTRATION = ROOT / "benchmarks/runs/registration.toml", "registration"
+NODE, HARDWARE = "h200-sxm-141gb-x1", ROOT / "calibration/hardware"
 NETWORK, MEMORY = "network", "memory"
 PARTIES = {REMOTE: ("verifier", "prover"), ONSITE: ("verifier", "prover", NETWORK, MEMORY)}
 #: each list's entries, in its order
@@ -401,11 +405,12 @@ def setup_capabilities(role: str, device: str | None = None) -> dict:
     return {"programs": {DM.POUS_P2_SETUP: setup.programs()}, "given": commitment}
 
 
-def run_before(config: Path, params: dict, out: Path, state: Path, device: str, prover: dict) -> Path:
+def run_before(config: Path, params: dict, out: Path, state: Path, device: str, prover: dict,
+               rest: dict | None = None) -> Path:
     """`verity run` of `config`, the configuration of a spec that is no list and runs before the period, at its
-    parameters `params`: each party in a process of its own over loopback TCP, its files in `out`, the prover's device
-    `device` (`run:ATTR`) on the data `prover`, the verifier's device keeping what it keeps in its state directory
-    `state` -> the run's state. Refuses unless the verifier accepts."""
+    parameters `params`, with those its bindings give, `rest`: each party in a process of its own over loopback TCP,
+    its files in `out`, the prover's device `device` (`run:ATTR`) on the data `prover`, the verifier's device keeping
+    what it keeps in its state directory `state` -> the run's state. Refuses unless the verifier accepts."""
     D.build(ONSITE_PACKAGE, "product")  # `verity run` builds its host only where it is missing
     out.mkdir(parents=True, exist_ok=True)
     cfg = K.parse(config.read_text())
@@ -413,7 +418,7 @@ def run_before(config: Path, params: dict, out: Path, state: Path, device: str, 
     for p in cfg["party"]:
         p["address"] = LOOPBACK
     (config := out / config.name).write_text(K.render(cfg))
-    (out / "params.json").write_text(json.dumps({"params": {}}))
+    (out / "params.json").write_text(json.dumps({"params": rest or {}}))
     (out / "prover.json").write_text(json.dumps(prover))
     (bindings := out / "bindings.toml").write_text("\n".join([
         'params = "params.json"', f"path = [{json.dumps(str(HERE))}]", "",
@@ -464,6 +469,50 @@ def before_run(out: Path, state: Path, root: bytes) -> tuple[dict, dict, dict]:
     spec = loop.Hosted.of(R.list_host(), SD.ADAPTIVE)
     coins, opening = (json.loads(RS.received(spec, PartyLog.read(log, "prover"), place)) for place in (1, 3))
     return coins, opening, kept_of(state)
+
+
+def node_log(composite: str, kind: str, host: str = "node0") -> tuple[dict, bytes]:
+    """The auditor's figures for one node of kind `kind` registered as host `host`, read from its node file and its
+    cards, and `composite`'s registration log of that node's site entry alone, as committed."""
+    from verity.protocols.registration.verifier import registration as G
+    from verity.protocols.registration.verifier.site_log import Registration
+    from verity.site.device import Auditor, leaves, load_card, load_node, node_figures, ways_out
+
+    cards = HARDWARE / "cards"
+    node = load_node(kind, directory=HARDWARE / "nodes", cards_directory=cards)
+    gpu, card = load_card(node["device"]["sku"], directory=cards), load_card(node["host"]["sku"], directory=cards)
+    out, own = ways_out(node, host, card), leaves(node, host, card)
+    entry = Registration(composite).node_entry(node, gpu, host, host_card=card, ways=out, leaves=own)
+    memory, figures = node_figures(node, card, host, ways=out, leaves=own)
+    auditor = Auditor.of_files([gpu], memory=memory, hosts=[(host, figures)])
+    return auditor.to_json(), G.committed(composite, G.chain(composite, [entry]))
+
+
+def registration_capabilities(role: str, device: str | None = None) -> dict:
+    """What `role`'s device gives it in registration's run by `verity run`: the prover is given the statement and the
+    log the file `device` names (`registration_run` writes it); the verifier's gives it nothing."""
+    if role != "prover":
+        return {}
+    data = json.loads(Path(device).read_text())
+    return {"given": loop.adaptive(data["statement"], loop.checked(Path(data["log"]).read_bytes(), b"{}"))}
+
+
+def registration_run(out: Path, state: Path, kind: str = NODE) -> dict:
+    """One run of registration's spec by `verity run` (`run_before` of `REGISTRATION_CONFIG`) on the log of one node of
+    kind `kind` (`node_log`), under the auditor's figures for it, which the bindings give -> the statement the prover
+    says, the log's view as the check publishes it. No entry of a list reads that view."""
+    from verity.protocols.registration.verifier import registration as G
+
+    params = K.parse(REGISTRATION_CONFIG.read_text())["params"]
+    auditor, log = node_log(params["composite"], kind)
+    answer = G.check_log(G.params_of({**params, "auditor": auditor}), G.log_of(json.loads(log)))
+    _need(answer[0] == "accept", f"the log of one {kind} is refused: {answer}")
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "log.json").write_bytes(log)
+    statement = {"profile": answer[2], "public": answer[1]}
+    run_before(REGISTRATION_CONFIG, params, out, state, "registration_capabilities",
+               {"log": str(out / "log.json"), "statement": statement}, {"auditor": auditor})
+    return statement
 
 
 def place(id: str) -> int:
@@ -701,6 +750,8 @@ def main(argv: list[str] | None = None) -> int:
         out.mkdir(parents=True, exist_ok=True)
         t = clock()
         try:
+            if apart and id == REMOTE:
+                registration_run(out / REGISTRATION, out / VERIFIER_STATE)
             at_window = a.from_division or (a.adapter is not None and a.config is None)
             policy = None if at_window else auditor(id, a.config)[SC.INFERENCE_ONLY]
             epoch = (served(a.served, kept_of(out / VERIFIER_STATE), DIVISION if at_window else policy) if a.served else

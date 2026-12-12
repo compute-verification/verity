@@ -1,0 +1,24 @@
+# Registration on the loop (adaptive(verity/registration/log/v1), a spec that is no list), run once before the period:
+# the prover says the log's view and sends the log, and the verifier's last round is the log's check under the
+# auditor's figures for the site. Those are its bindings' (`params.json`'s `auditor`, read from its data sheets): an
+# interface with no line rate states none, which TOML has no word for.
+# `verity run THIS --here --bindings FILE`, the bindings giving each party's device (`benchmarks/lists/run.py remote
+# --apart` writes them).
+format = "verity/config/v1"
+protocol = "adaptive(verity/registration/log/v1)"
+
+# The list whose log it is.
+[params]
+composite = "remote"
+
+[[party]]
+name = "verifier"
+machine = "auditor-host"
+principal = "auditor"
+address = "127.0.0.1:7441"
+
+[[party]]
+name = "prover"
+machine = "prover-node"
+principal = "developer"
+address = "127.0.0.1:7442"

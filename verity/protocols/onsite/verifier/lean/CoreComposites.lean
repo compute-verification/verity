@@ -14,9 +14,9 @@ as a hypothesis, and no compiled check carries the rows check's id.
     product spec ids | serve                                         the specs it hosts (`specs`)
 
 The command after `IDS` is the core CLI's (`CoreProtocol.Cli`), of the composite `ofIds IDS`. After `spec` it hosts each
-composite's list under the composite's id and, each under its own, the two specs run before the period: PoUS's setup,
-and Pearl+'s run with its statement said first, whose parameters before the epoch is served open its salt session
-(`Core.Hosted.main`). These are what a party of a configuration's run walks.
+composite's list under the composite's id and, each under its own, the three specs that are no list: registration's
+log's check and Pearl+'s run, each with its statement said first, and PoUS's setup. Registration and the setup run
+before the period, and Pearl+'s parameters before an epoch is served open its salt session (`Core.Hosted.main`). These are what a party of a configuration's run walks.
 -/
 module
 
@@ -27,6 +27,7 @@ public import CoreSite
 public import CoreRemote
 public import CoreRemoteComposition
 public import PousVerifier.SetupSpec
+public import RegistrationLog
 meta import CoreOnsite
 meta import CoreOnsiteComposition
 meta import CoreProtocol.Cli
@@ -34,6 +35,7 @@ meta import CoreSite
 meta import CoreRemote
 meta import CoreRemoteComposition
 meta import PousVerifier.SetupSpec
+meta import RegistrationLog
 
 @[expose] public section
 set_option backward.privateInPublic true
@@ -78,13 +80,16 @@ def lists : List Hosted := [Core.Onsite.list, Core.Remote.V1.list]
 
 #guard lists.map (·.spec.id) == composites.map (·.1.id)
 
-/-- The specs a configuration names: the lists, and the two that are no list and run before the period, PoUS's setup
-and Pearl+'s run with its statement said first, which its parameters before the epoch is served run. -/
+/-- The specs a configuration names: the lists, and the three that are no list: PoUS's setup and the registration
+log's check, each run once before the period, and Pearl+'s run, which its parameters before an epoch is served run. The
+check and Pearl+'s run have their statement said first. -/
 def specs : List Hosted := lists ++ [PousVerifier.SetupSpec.hosted,
-  PouwVerifier.PearlPlus.RunSpec.hosted.asAdaptive fun _ => Hosted.MESSAGE]
+  PouwVerifier.PearlPlus.RunSpec.hosted.asAdaptive fun _ => Hosted.MESSAGE,
+  Core.Registration.protocol.hosted.asAdaptive fun _ => Hosted.MESSAGE]
 
 #guard specs.map (·.spec.id) == lists.map (·.spec.id) ++
-  [PousVerifier.SetupProtocol.ID, s!"adaptive({PouwVerifier.PearlPlus.Protocol.protocolId})"]
+  [PousVerifier.SetupProtocol.ID, s!"adaptive({PouwVerifier.PearlPlus.Protocol.protocolId})",
+   s!"adaptive({Core.Registration.protocolId})"]
 #guard (specs.map (·.spec.id)).eraseDups.length == specs.length
 #guard (specs.drop lists.length).all (·.entries == [])
 

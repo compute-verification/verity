@@ -15,12 +15,14 @@ HASHES = ROOT / "tools" / "verity" / "cli" / "verity_cli" / "configurations.toml
 LISTS = {"verity/remote/v1": {"verifier": "auditor", "prover": "developer"},
          "verity/onsite/v1": {"verifier": "auditor", "prover": "developer", "network": "auditor", "memory": "auditor"},
          "verity/pous/p2/v4/setup": {"prover": "developer", "verifier": "auditor"},
-         "adaptive(verity/pouw/pearl-plus/v1)": {"prover": "developer", "verifier": "auditor"}}
+         "adaptive(verity/pouw/pearl-plus/v1)": {"prover": "developer", "verifier": "auditor"},
+         "adaptive(verity/registration/log/v1)": {"prover": "developer", "verifier": "auditor"}}
 ENTRIES = {"verity/remote/v1": ("verity/inference-only/v0", "verity/pouw/pearl-plus/v1", "verity/sampled-proofs/v1"),
            "verity/onsite/v1": ("verity/certifier/v0", "verity/inference-only/v0", "verity/pous/p2/v4/run",
                                 "verity/pouw/pearl-plus/v1", "verity/remote-bandwidth/p2/v0", "verity/sampled-proofs/v1",
                                 "verity/wipe/v0"),
-           "verity/pous/p2/v4/setup": (), "adaptive(verity/pouw/pearl-plus/v1)": ()}
+           "verity/pous/p2/v4/setup": (), "adaptive(verity/pouw/pearl-plus/v1)": (),
+           "adaptive(verity/registration/log/v1)": ()}
 
 
 def test_each_run_configuration_has_its_hash_and_nothing_else_does(monkeypatch):
