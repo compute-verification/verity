@@ -171,6 +171,20 @@ def test_verity_run_runs_pous_setups_spec_and_the_prover_leaves_the_store_its_ve
     assert (verdict["verdict"], verdict["product"], verdict["components"]) == ("accept", SETUP, {})
 
 
+def test_verity_run_runs_pearl_plus_s_run_before_serving_and_the_epoch_served_under_its_coin_is_accepted(tmp_path):
+    """Only here does `verity run` run Pearl+'s spec before an epoch is served, from its configuration and bindings,
+    each party in a process of its own, and the run after serving accept the pass served under the coin it opened, its
+    verifier reading the commitment from the state directory the command's verifier kept it in."""
+    state, device = tmp_path / L.VERIFIER_STATE, L.SD.Device(tmp_path / L.PEARL / L.WINDOW, L.loop.frame, L.canonical)
+    coins, opening, kept = L.before_run(tmp_path / L.BEFORE, state, L.RS.fixed_root(tmp_path / "root"))
+    assert kept == L.kept_of(state) and {i: json.loads(bytes.fromhex(k)) for i, k in kept.items()} == {L.SD.PROTOCOL: coins}
+    verdict = json.loads((tmp_path / L.BEFORE / "state" / "record" / "verdicts.jsonl").read_text())
+    assert (verdict["verdict"], verdict["product"], verdict["components"]) == ("accept", L.SD.ADAPTIVE, {})
+    L.RS.serve(device, coins, opening)
+    r = L.RS.after(str(L.D.build(L.PEARL_PLUS_PACKAGE, "pouw-pearlplus")), device, b"lists/after", state=state)
+    assert (r.status, r.outcomes["verifier"]) == ("completed", {"outcome": {"bit": True, "reason": None}, "refused": None})
+
+
 @OPT_IN
 def test_spots_run_accepts_one_honest_run(phase):
     """SPOT's run by its own rounds (`VStar.Recursive.SampledRun`, its statement said first) on the phase's case alone:

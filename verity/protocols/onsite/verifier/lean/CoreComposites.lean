@@ -14,8 +14,9 @@ as a hypothesis, and no compiled check carries the rows check's id.
     product spec ids | serve                                         the specs it hosts (`specs`)
 
 The command after `IDS` is the core CLI's (`CoreProtocol.Cli`), of the composite `ofIds IDS`. After `spec` it hosts each
-composite's list under the composite's id and PoUS's setup, which is run before the period, under its own
-(`Core.Hosted.main`), which is what a party of a configuration's run walks.
+composite's list under the composite's id and, each under its own, the two specs run before the period: PoUS's setup,
+and Pearl+'s run with its statement said first, whose parameters before the epoch is served open its salt session
+(`Core.Hosted.main`). These are what a party of a configuration's run walks.
 -/
 module
 
@@ -77,12 +78,15 @@ def lists : List Hosted := [Core.Onsite.list, Core.Remote.V1.list]
 
 #guard lists.map (·.spec.id) == composites.map (·.1.id)
 
-/-- The specs a configuration names: the lists, and PoUS's setup, no list, which is run once before the period. -/
-def specs : List Hosted := lists ++ [PousVerifier.SetupSpec.hosted]
+/-- The specs a configuration names: the lists, and the two that are no list and run before the period, PoUS's setup
+and Pearl+'s run with its statement said first, which its parameters before the epoch is served run. -/
+def specs : List Hosted := lists ++ [PousVerifier.SetupSpec.hosted,
+  PouwVerifier.PearlPlus.RunSpec.hosted.asAdaptive fun _ => Hosted.MESSAGE]
 
-#guard specs.map (·.spec.id) == lists.map (·.spec.id) ++ [PousVerifier.SetupProtocol.ID]
+#guard specs.map (·.spec.id) == lists.map (·.spec.id) ++
+  [PousVerifier.SetupProtocol.ID, s!"adaptive({PouwVerifier.PearlPlus.Protocol.protocolId})"]
 #guard (specs.map (·.spec.id)).eraseDups.length == specs.length
-#guard PousVerifier.SetupSpec.hosted.entries == []
+#guard (specs.drop lists.length).all (·.entries == [])
 
 /-- `product IDS ...`: the core CLI of `ofIds IDS`; 64 when `IDS` is refused or missing. `product spec ...` hosts
 `specs`. -/

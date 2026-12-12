@@ -25,7 +25,7 @@ Not yet: the served period's verdict is the older composition's, and only `verit
 | entry 6 | the memory attester's streamed-label wipe by its rounds (`wiped`, `verity/wipe/v0`) | `verifier/lean/CoreOnsite.lean` |
 | memory alone | `memory` (`verity/onsite/memory/v1`): entries 2, 4 and 6 on one statement | `verifier/lean/CoreOnsite.lean` |
 | the older composition | `protocol`, a `tiedSameB` over the seven checks, and the development `counted` (`verity/onsite/counted/v1`) | `verifier/lean/CoreOnsiteComposition.lean` |
-| its hosts | `onsite spec` hosts `list` and `memory`, `product spec` both lists and PoUS's setup; `onsite`, `onsite-counted` and `product IDS` the older composition | `verifier/lean/OnsiteMain.lean`, `verifier/lean/ProductMain.lean` |
+| its hosts | `onsite spec` hosts `list` and `memory`, `product spec` both lists, PoUS's setup and Pearl+'s run; `onsite`, `onsite-counted` and `product IDS` the older composition | `verifier/lean/OnsiteMain.lean`, `verifier/lean/ProductMain.lean` |
 | the auditor's devices | the network attester and the memory attester, each a party | `../accounting/network/attester/`, `../accounting/memory/pous/attester/` |
 
 ## What varies

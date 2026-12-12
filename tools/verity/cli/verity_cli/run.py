@@ -106,8 +106,8 @@ party that failed or was refused, and the verifier gave no verdict). `verity con
 program the running tree's commit; with ``--list ID``, a list's.
 
 A list's configuration (`verity/config/v1`, `verity.build.check_list`) runs the list's spec on the loop instead, the
-path picked by the format alone; so does one that names a spec `product spec` hosts that is no list (PoUS's setup,
-run before the period). Its parties are the spec's (`list_parties`, asked of `product spec`, `LIST_HOST`,
+path picked by the format alone; so does one that names a spec `product spec` hosts that is no list (PoUS's setup
+and Pearl+'s run before an epoch is served). Its parties are the spec's (`list_parties`, asked of `product spec`, `LIST_HOST`,
 built where it isn't), and ``--bindings FILE`` is TOML of these, each path from the file's directory:
 
     params = "PATH"                              the run's parameters: {"params": [each entry's]}, each entry's with

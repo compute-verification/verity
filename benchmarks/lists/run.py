@@ -37,6 +37,7 @@ from verity.commitments import domains as DM
 from verity.protocol import ProtocolDef
 from verity.runtime import loop
 from verity.runtime.runner import RunResult, run
+from verity.runtime.transcript import PartyLog
 from verity_cli import pearl_plus as PP
 from verity_cli import run as R
 
@@ -61,6 +62,9 @@ NAMES = {"remote": REMOTE, "onsite": ONSITE}
 #: PoUS's setup's configuration on the loop, which `verity run` reads before onsite's list's under `--apart`, and the
 #: directory of that run's files, from the epoch's directory (`setup_run`)
 SETUP_CONFIG, SETUP = ROOT / "benchmarks/runs/pous_setup.toml", "setup"
+#: the configuration of Pearl+'s run before the epoch is served, which `verity run` reads before a list's under
+#: `--apart`, and the directory of that run's files, from the epoch's directory (`before_run`)
+BEFORE_CONFIG, BEFORE = ROOT / "benchmarks/runs/pearl_plus_before.toml", "before"
 NETWORK, MEMORY = "network", "memory"
 PARTIES = {REMOTE: ("verifier", "prover"), ONSITE: ("verifier", "prover", NETWORK, MEMORY)}
 #: each list's entries, in its order
@@ -150,10 +154,11 @@ def auditor(id: str, config: Path | None = None) -> dict[str, dict]:
 
 
 def phase(tmp: Path, state: Path | None = None, policy: dict | None = None, interleaved: bool = False,
-          adapter: str | None = None) -> tuple:
+          adapter: str | None = None, before=None) -> tuple:
     """One epoch up to a list's run, made on this machine in `tmp` in the served layout (`served`'s) and read back by
     `served`. It opens with one run of Pearl+'s spec before the epoch is served, the verifier's state directory `state`
-    where it has one (`RS.salted`), and the device serves one pass under the coin that run opens; W is Pearl+'s window
+    where it has one (`RS.salted`, in this process; with `before`, `before`'s, `before_run`'s by `verity run`, on the
+    fixed operands' root), and the device serves one pass under the coin that run opens; W is Pearl+'s window
     record over it. The window is `two_members`' two members (with `interleaved`, its interleaved window's three),
     taking none of W's values, its docket R chained right after W (the audit's ``--after W``), every member sampled and
     proved on a local challenger's coins. With `adapter`, the window is instead the vLLM adapter's own served window
@@ -164,8 +169,11 @@ def phase(tmp: Path, state: Path | None = None, policy: dict | None = None, inte
     binaries = TM.binaries(built_here)
     device = SD.Device(tmp / PEARL / WINDOW, loop.frame, canonical)
     kept: dict = {}
-    coins, opening = RS.salted(str(D.build(PEARL_PLUS_PACKAGE, "pouw-pearlplus")), RS.fixed_root(tmp / "root"),
-                               SALT_SEED, kept, state)
+    root = RS.fixed_root(tmp / "root")
+    if before is None:
+        coins, opening = RS.salted(str(D.build(PEARL_PLUS_PACKAGE, "pouw-pearlplus")), root, SALT_SEED, kept, state)
+    else:
+        coins, opening, kept = before(root)
     w = RS.serve(device, coins, opening)
 
     audited = tmp / f"v3c-{WINDOW}"
@@ -393,11 +401,33 @@ def setup_capabilities(role: str, device: str | None = None) -> dict:
     return {"programs": {DM.POUS_P2_SETUP: setup.programs()}, "given": commitment}
 
 
+def run_before(config: Path, params: dict, out: Path, state: Path, device: str, prover: dict) -> Path:
+    """`verity run` of `config`, the configuration of a spec that is no list and runs before the period, at its
+    parameters `params`: each party in a process of its own over loopback TCP, its files in `out`, the prover's device
+    `device` (`run:ATTR`) on the data `prover`, the verifier's device keeping what it keeps in its state directory
+    `state` -> the run's state. Refuses unless the verifier accepts."""
+    D.build(ONSITE_PACKAGE, "product")  # `verity run` builds its host only where it is missing
+    out.mkdir(parents=True, exist_ok=True)
+    cfg = K.parse(config.read_text())
+    cfg["params"] = params
+    for p in cfg["party"]:
+        p["address"] = LOOPBACK
+    (config := out / config.name).write_text(K.render(cfg))
+    (out / "params.json").write_text(json.dumps({"params": {}}))
+    (out / "prover.json").write_text(json.dumps(prover))
+    (bindings := out / "bindings.toml").write_text("\n".join([
+        'params = "params.json"', f"path = [{json.dumps(str(HERE))}]", "",
+        "[party.prover]", f'device = "run:{device}"', 'data = "prover.json"', "",
+        "[party.verifier]", f'device = "run:{device}"', f"state = {json.dumps(str(state))}"]) + "\n")
+    rc = R.run_main([str(config), "--here", "--bindings", str(bindings), "--state", str(out / "state")])
+    _need(rc == 0, f"`verity run {config}` exited {rc}: {summaries(out / 'state')}")
+    return out / "state"
+
+
 def setup_run(out: Path, state: Path, tensors: dict, blocks_per_segment: int):
-    """The adapter's store one run of PoUS's setup's spec by `verity run` leaves: `SETUP_CONFIG` at the manifest of
-    `tensors` at `blocks_per_segment`, each party in a process of its own over loopback TCP, with the bindings written
-    in `out` (the prover's device `setup_capabilities`, the verifier's state directory `state`). The store is the
-    prover's device's, held to the setup the verifier published and its device kept (`weight_store.published_by`)."""
+    """The adapter's store one run of PoUS's setup's spec by `verity run` leaves (`run_before` of `SETUP_CONFIG` at the
+    manifest of `tensors` at `blocks_per_segment`, the prover's device `setup_capabilities`): the prover's device's,
+    held to the setup the verifier published and its device kept (`weight_store.published_by`)."""
     import pickle
 
     from verity.protocols.accounting.memory.pous.prover import weight_store
@@ -406,23 +436,34 @@ def setup_run(out: Path, state: Path, tensors: dict, blocks_per_segment: int):
     out.mkdir(parents=True, exist_ok=True)
     with L.narrowed(blocks_per_segment):
         layout, _ = weight_store.commit(L.SCHEME, tensors)
-    cfg = K.parse(SETUP_CONFIG.read_text())
-    cfg["params"] = layout.params.manifest()
-    for p in cfg["party"]:
-        p["address"] = LOOPBACK
-    (config := out / SETUP_CONFIG.name).write_text(K.render(cfg))
     (out / "weights.pickle").write_bytes(pickle.dumps(tensors))
-    (out / "params.json").write_text(json.dumps({"params": {}}))
-    (out / "prover.json").write_text(json.dumps({"weights": str(out / "weights.pickle"), "store": str(out / "store.pickle"),
-                                                 "blocks_per_segment": blocks_per_segment}))
-    (bindings := out / "bindings.toml").write_text("\n".join([
-        'params = "params.json"', f"path = [{json.dumps(str(HERE))}]", "",
-        "[party.prover]", 'device = "run:setup_capabilities"', 'data = "prover.json"', "",
-        "[party.verifier]", 'device = "run:setup_capabilities"', f"state = {json.dumps(str(state))}"]) + "\n")
-    rc = R.run_main([str(config), "--here", "--bindings", str(bindings), "--state", str(out / "state")])
-    _need(rc == 0, f"`verity run {config}` exited {rc}: {summaries(out / 'state')}")
+    run_before(SETUP_CONFIG, layout.params.manifest(), out, state, "setup_capabilities",
+               {"weights": str(out / "weights.pickle"), "store": str(out / "store.pickle"),
+                "blocks_per_segment": blocks_per_segment})
     kept = bytes.fromhex(kept_of(state)[DM.POUS_P2_SETUP])
     return weight_store.published_by(pickle.loads((out / "store.pickle").read_bytes()), kept)
+
+
+def before_capabilities(role: str, device: str | None = None) -> dict:
+    """What `role`'s device gives it in Pearl+'s run before the epoch is served by `verity run`: the prover is given
+    the fixed operands' root the file `device` holds (`before_run` writes it), after no statement; the verifier's gives
+    it nothing, and keeps the salt session's commitment in its state directory."""
+    if role != "prover":
+        return {}
+    return {"given": loop.adaptive(None, bytes.fromhex(json.loads(Path(device).read_text())["root"]))}
+
+
+def before_run(out: Path, state: Path, root: bytes) -> tuple[dict, dict, dict]:
+    """One run of Pearl+'s spec before the epoch is served by `verity run` (`run_before` of `BEFORE_CONFIG`), where the
+    prover is given the fixed operands' root `root` -> the salt session's commitment and its coin's opening, as the
+    prover's transcript holds them received, and the verifier's kept store, which holds that commitment."""
+    params = K.parse(BEFORE_CONFIG.read_text())["params"]
+    _need(params == {"before": {"epoch": SD.EPOCH, "pass_index": RS.PASS_INDEX}}, f"{BEFORE_CONFIG} states {params}")
+    ran = run_before(BEFORE_CONFIG, params, out, state, "before_capabilities", {"root": root.hex()})
+    (log,) = (ran / "roles" / "prover" / "runs").glob("*/prover.transcript")
+    spec = loop.Hosted.of(R.list_host(), SD.ADAPTIVE)
+    coins, opening = (json.loads(RS.received(spec, PartyLog.read(log, "prover"), place)) for place in (1, 3))
+    return coins, opening, kept_of(state)
 
 
 def place(id: str) -> int:
@@ -663,7 +704,8 @@ def main(argv: list[str] | None = None) -> int:
             at_window = a.from_division or (a.adapter is not None and a.config is None)
             policy = None if at_window else auditor(id, a.config)[SC.INFERENCE_ONLY]
             epoch = (served(a.served, kept_of(out / VERIFIER_STATE), DIVISION if at_window else policy) if a.served else
-                     phase(out, out / VERIFIER_STATE if apart else None, policy, a.interleaved, a.adapter))
+                     phase(out, out / VERIFIER_STATE if apart else None, policy, a.interleaved, a.adapter,
+                           functools.partial(before_run, out / BEFORE, out / VERIFIER_STATE) if apart else None))
             if policy is None:
                 a.config = at_division(id, epoch, out)
             devices = out / DEVICES if apart and id == ONSITE else None

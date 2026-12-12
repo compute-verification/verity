@@ -1,7 +1,7 @@
 """Remote and onsite as specs: after `spec`, each composite's executable hosts its list (`Core.Remote.V1.list`,
 `Core.Onsite.list`, `Core.Onsite.countedList`) under the composite's id, onsite's hosts its memory accounting's beside
-it (`Core.Onsite.memory`), and `product` hosts both composites' (`Core.Composites.lists`) and PoUS's setup, which is
-no list (`Core.Composites.specs`). A list's parties are the
+it (`Core.Onsite.memory`), and `product` hosts both composites' (`Core.Composites.lists`) and PoUS's setup and Pearl+'s
+run with its statement said first, which are no list (`Core.Composites.specs`). A list's parties are the
 verifier and the prover, and each attester of an entry that is its run's own rounds: the memory attester in onsite's
 two, for PoUS, PoUB and the wipe, and the network attester in onsite's, for the network period. Pearl+'s run, its own
 rounds in remote's and onsite's, is between the prover and the verifier. A configuration that names a list builds
@@ -26,14 +26,15 @@ pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean to
 ROOT = Path(__file__).resolve().parents[6]
 ONSITE, REMOTE = "verity/protocols/onsite/verifier/lean", "verity/protocols/remote/verifier/lean"
 CHECKS = ("verifier", "prover")
-#: PoUS's setup, a spec that is no list
-SETUP = "verity/pous/p2/v4/setup"
+#: PoUS's setup and Pearl+'s run with its statement said first, specs that are no list
+SETUP, PEARL_PLUS = "verity/pous/p2/v4/setup", "adaptive(verity/pouw/pearl-plus/v1)"
 PARTIES = {"verity/onsite/counted/v1": CHECKS, "verity/onsite/memory/v1": (*CHECKS, "memory"),
-           "verity/onsite/v1": (*CHECKS, "network", "memory"), "verity/remote/v1": CHECKS, SETUP: ("prover", "verifier")}
+           "verity/onsite/v1": (*CHECKS, "network", "memory"), "verity/remote/v1": CHECKS, SETUP: ("prover", "verifier"),
+           PEARL_PLUS: ("prover", "verifier")}
 #: each executable that hosts specs after `spec`, with their ids in the order it prints them
 HOSTS = {(ONSITE, "onsite"): ["verity/onsite/v1", "verity/onsite/memory/v1"],
          (ONSITE, "onsite-counted"): ["verity/onsite/counted/v1"],
-         (ONSITE, "product"): ["verity/onsite/v1", "verity/remote/v1", SETUP],
+         (ONSITE, "product"): ["verity/onsite/v1", "verity/remote/v1", SETUP, PEARL_PLUS],
          (REMOTE, "remote-v1"): ["verity/remote/v1"]}
 
 
@@ -58,7 +59,7 @@ ENTRIES = {"verity/onsite/v1": ("verity/certifier/v0", "verity/inference-only/v0
                                 "verity/pouw/pearl-plus/v1", "verity/remote-bandwidth/p2/v0", "verity/sampled-proofs/v1",
                                 "verity/wipe/v0"),
            "verity/remote/v1": ("verity/inference-only/v0", "verity/pouw/pearl-plus/v1", "verity/sampled-proofs/v1"),
-           SETUP: ()}
+           SETUP: (), PEARL_PLUS: ()}
 
 
 @pytest.mark.parametrize("id", HOSTS[(ONSITE, "product")])

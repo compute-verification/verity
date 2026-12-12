@@ -1,8 +1,8 @@
 """`verity config` and `verity run` on a list's configuration (`verity/config/v1`, `verity.build.check_list`): the
 committed files check and hash, their parties read from the list's spec through a stand-in for `product spec`
 (`list_host.py`), each refusal by name, `config new` of a list, the dry run's plan, the bindings' refusals, and a run
-refused before any party starts; and on the configuration of a spec that is no list (PoUS's setup), whose parameters
-are its own. No Lean is built and no party runs."""
+refused before any party starts; and on the configuration of a spec that is no list (PoUS's setup, Pearl+'s run
+before serving), whose parameters are its own. No Lean is built and no party runs."""
 from __future__ import annotations
 
 import json
@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[4]
 REMOTE = ROOT / "benchmarks" / "runs" / "remote_list.toml"
 ONSITE = ROOT / "benchmarks" / "runs" / "onsite_list.toml"
 SETUP = ROOT / "benchmarks" / "runs" / "pous_setup.toml"
+BEFORE = ROOT / "benchmarks" / "runs" / "pearl_plus_before.toml"
 REG = R.registry((Path(__file__).parent, "step0"))
 #: remote's configuration of the format the table's parties run
 V0 = ROOT / "benchmarks" / "runs" / "remote.toml"
@@ -46,7 +47,7 @@ def test_the_lists_parties_are_their_specs():
                                                   "memory": "auditor"}
 
 
-@pytest.mark.parametrize("path", [REMOTE, ONSITE, SETUP])
+@pytest.mark.parametrize("path", [REMOTE, ONSITE, SETUP, BEFORE])
 def test_a_lists_configuration_checks_and_hashes_without_its_addresses(path, capsys, tmp_path):
     assert R.config_main(["check", str(path)], REG) == 0
     digest = K.digest(R.load(path, REG))
@@ -131,6 +132,8 @@ def test_a_spec_that_is_no_list_states_its_own_parameters_inside_its_hash(tmp_pa
 
 
 def test_the_run_of_a_spec_that_is_no_list_takes_the_configurations_parameters_and_the_bindings(tmp_path):
+    before = K.check_list(K.parse(BEFORE.read_text()), R.list_parties, R.list_entries)
+    assert R.list_params(before, run_params(tmp_path, {})) == {"params": {"before": {"epoch": 0, "pass_index": 0}}}
     cfg = K.parse(SETUP.read_text())
     assert R.list_params(cfg, run_params(tmp_path, {})) == {"params": cfg["params"]}
     cfg["params"].pop("segments")

@@ -14,12 +14,12 @@ Not yet: the prover's devices are small CPU stand-ins for the served provers, an
 | piece | what it is | where |
 | --- | --- | --- |
 | the run | the epoch, the list built, the run, one JSON line | `run.py` |
-| the epoch | Pearl+'s run before serving and one pass, the two-member window chained after W and its audit, written in the served layout | `run.py`'s `phase` |
+| the epoch | Pearl+'s run before serving (in this process, or with `--apart` by `verity run` of `benchmarks/runs/pearl_plus_before.toml`) and one pass, the two-member window chained after W and its audit, written in the served layout | `run.py`'s `phase` |
 | the epoch read | a serve directory in the served layout (Pearl+'s retained epoch `pearl/wk/`, W in `pearlplus/wk/registration.json`, the audit in `v3c-w*/audit`) read into the prover's device and the cases | `run.py`'s `served` |
 | Pearl+'s device | one pass at k = 1,024 in 64 x 64 tiles, and the run's rounds | `benchmarks/pouw/pearl_c_vllm/run_spec_device.py` |
 | the two-member window | its window, binaries and records audit | `benchmarks/one_stage/two_members.py` |
 | the adapter's window | with `--adapter FORM`, the vLLM adapter's own served window in the epoch's place of the two-member one, chained after W alike | `benchmarks/one_stage/served_small.py` |
-| the lists | the lists' Lean (`Core.Remote.V1.list`, `Core.Onsite.list`) and `product spec`, which hosts both and PoUS's setup | `verity/protocols/remote/verifier/lean/CoreRemote.lean`, `verity/protocols/onsite/verifier/lean/` |
+| the lists | the lists' Lean (`Core.Remote.V1.list`, `Core.Onsite.list`) and `product spec`, which hosts both, PoUS's setup and Pearl+'s run with its statement said first | `verity/protocols/remote/verifier/lean/CoreRemote.lean`, `verity/protocols/onsite/verifier/lean/` |
 
 ## What varies
 
@@ -57,6 +57,10 @@ division is not known before it is committed.
   with a key it makes for the run, the processes meeting over loopback TCP, authenticated, on real clocks; the same
   bindings run the committed file by hand (`verity run benchmarks/runs/remote_list.toml --here --bindings
   OUT/bindings.toml`).
+- With `--apart`, Pearl+'s run before serving is `verity run` of `benchmarks/runs/pearl_plus_before.toml` (`run.py`'s
+  `before_run`, its files in `OUT/before/`): the prover's device is given the fixed operands' root, its transcript in
+  the run's state holds the commitment and the salt coin's opening it serves under, and the verifier's device keeps the
+  commitment in `VERIFIER_STATE`.
 - Onsite's memory entries' store is the adapter's, as a run of PoUS's setup's spec before the list's leaves it:
   in this process (`loop_devices.set_up`), or with `--apart` and `--by-machine` by `verity run` of
   `benchmarks/runs/pous_setup.toml` (`run.py`'s `setup_run`, its files in `OUT/setup/`), the prover's device leaving
