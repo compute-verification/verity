@@ -1,5 +1,5 @@
-"""The prover's side of one PoUS period on one node: the setup, the session with the memory attester and the period's
-subprotocol, each ending in the verifier's check (`verity.protocols.accounting.memory.pous.verifier.period`).
+"""The prover's side of one PoUS period on one node: the setup and the session with the memory attester, each ending in
+the verifier's check (`verity.protocols.accounting.memory.pous.verifier.period`).
 
 `run(node, store, coins, signer=..., log=...)` plays every party in one process, in the protocol's order (`setup_store`
 is steps 1 to 3, `audit` steps 4 and 5, so a node's store can be set up once and audited every period):
@@ -20,49 +20,41 @@ so 16 core-minutes at 256 blocks and 550 core-hours at the deployed `2^19`; `enc
 over processes. The toy's 6,240,150-byte store is 3,039 blocks there, set up in 367 s in 32 processes (3.86 core-seconds
 a block). An audit is cheap: about 1.7 s at `2^19` blocks, mostly the table's root.
 
-`subprotocol(period_dir, node, out, side_of=...)` is `benchmarks/all_protocols`' subprotocol for space: by default it sets the node's
-store up once at `point_for`'s certified point and audits it every period, the coins fresh from the OS. The memory
-attester is a party of its own (`challenger_party`) on `period.json`'s `challenger_host`, with its own coins and a key
-at S1's deployed parameters (`memory_attester.LMS`) that `onsite.device_key` makes once on that host; the
-prover and the verifier run on the node. `records` is the store it sets up: the period's files, the auditor's ledger in
-them cut to the entries their window cites (`cite`).
+`records` is the store a node's setup encodes: the period's files, the auditor's ledger in them cut to the entries
+their window cites (`cite`).
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
-import secrets
 import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from verity.commitments.identity import canonical_json_bytes
-from verity.protocols.accounting.memory.pous.attester import challenger_session
 from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
 from verity.protocols.accounting.memory.pous.verifier import run as R
 from verity.protocols.accounting.memory.pous.verifier import setup
 from verity.protocols.accounting.memory.pous.verifier.period import (
     PROTOCOL,
     SESSION_DOMAIN,
-    SETUP_WORKERS,
     Run,
     answer,
     case,
-    deployment,
     point_for,
     point_json,
     point_of,
-    serve,
     setup_case,
     setup_inputs,
-    unjudged,
 )
 from verity.protocols.accounting.memory.pous.verifier.schemes import p2 as P2
+
+if TYPE_CHECKING:
+    from verity.protocols.accounting.memory.pous.attester import challenger_session
 
 type Prover = Callable[[Sequence[bytes]], Callable[[int], bytes]]
 """The prover's side of the session: from the blocks of `C*` it was sent, its answer to each index."""
@@ -177,7 +169,7 @@ def audit(node: str, held: EncodedStore, coins: bytes, *, signer: mc.Signer | No
     point, published = held.point, held.published
     q = point.params
     if party is None:
-        session_id = challenger_session.coin_session_id(coins, SESSION_DOMAIN, node, published.root)
+        session_id = mc.coin_session_id(coins, SESSION_DOMAIN, node, published.root)
         tree = mc.CoinTree.draw(coins, session_id, q.blocks, point.k)
         challenger = mc.MemoryAttester(tree, signer, log=log, limit_ns=point.limit_ns, block_bytes=q.block_bytes,
                                          binding=published.root, clock=clock)
@@ -186,7 +178,7 @@ def audit(node: str, held: EncodedStore, coins: bytes, *, signer: mc.Signer | No
     else:
         if session is None:
             raise ValueError("a memory attester of its own takes the prover's session (`challenger_prover.session`)")
-        got = session(party, challenger_session.request_of(node, point, published.root), prover(held.blocks))
+        got = session(party, mc.request_of(node, point, published.root), prover(held.blocks))
         session_id, key = bytes.fromhex(got["session_id"]), bytes.fromhex(got["public_key"])
         session = R.ChallengePhaseRecord.from_json(got["session"])
     trusted = (key,) if trusted is None else tuple(trusted)
@@ -339,63 +331,5 @@ def records(period_dir: str | os.PathLike, skip: Collection[str] = ("answers",))
     return bytes(out)
 
 
-def subprotocol(period_dir: Path, node: str, out: Path, *, side_of: Callable[..., challenger_session.Side],
-        session: Session) -> dict[str, Any]:
-    """Space's subprotocol (`subprotocol(period_dir, node, out, side_of=...) -> answer`). The node's store is set up
-    once, at the smallest point P2's certificates cover (`point_for`): `W` is the node's records at its first period
-    (`records`, the auditor's ledger in them cut to the entries their window cites), encoded in up to `SETUP_WORKERS`
-    processes and kept beside the periods (`pous-store`), and every period audits it with fresh coins, so an accepted
-    period certifies `s_bits > 0` at the certificate's `eps`. The memory attester is a party of its own on `period.json`'s `challenger_host` (`side_of(period, node, key, local)`,
-    which the caller that starts the run hands in, the runtime's `Side.of`; on this node by default, a process whose key
-    and session log are beside the periods) and the prover is here, answering it in `session`
-    (`challenger_prover.session`, which the caller hands in too). With `pous-run-protocol` and `pous-setup` among the
-    period's tools, the Lean verifier answers alone; without `pous-run-protocol` the Python's
-    reject or undecided stands and its accept is undecided (`unjudged`). It writes `out/pous.case.json` (onsite's PoUS
-    case), `out/pous.json` and, in a period that set a store up, `out/pous-setup.case.json`. Which host ran each party,
-    whether `trusted-device`'s premise holds for the session's key (`challenger_session.placement`, under
-    `period.json`'s `deployment`), and that setup was checked by the developer, not the auditor
-    (`challenger_session.SETUP`), go in `pous.json` and in an accepted answer's profile (`placement`)."""
-    doc = json.loads((Path(period_dir) / "period.json").read_text())
-    tools = doc.get("tools") or {}
-    workers = min(SETUP_WORKERS, len(os.sched_getaffinity(0)))
-    party = side_of(doc, node, "pous", challenger_session.command(Path(period_dir).parent / "pous-challenger"))
-    kept = Path(period_dir).parent / "pous-store"
-    t = time.monotonic()
-    if not (kept / "store.json").exists():
-        store = records(period_dir)
-        held = setup_store(store, secrets.token_bytes(64), point_for(len(store)), workers=workers)
-        held.save(kept)
-        fresh = True
-    else:
-        held, fresh = EncodedStore.load(kept), False
-    setup_s = round(time.monotonic() - t, 2)
-    t = time.monotonic()
-    period = audit(node, held, secrets.token_bytes(64), party=party, session=session)
-    seconds = round(time.monotonic() - t, 2)
-    key_sha512 = hashlib.sha512(bytes.fromhex(period.case["params"]["trusted"][0])).hexdigest()
-    where = challenger_session.placement(node, party.host, key_sha512, **deployment(doc))
-    answer, lean = period.answer, {}
-    if "pous-run-protocol" in tools:
-        answer = lean["run"] = serve(tools["pous-run-protocol"], [period.case])[0]
-    else:
-        answer = unjudged(answer)
-    if fresh and "pous-setup" in tools:
-        lean["setup"] = serve(tools["pous-setup"], [period.setup_case])[0]
-        if lean["setup"]["verdict"] != "accept":
-            raise RuntimeError(f"pous-setup refused the setup the Python accepted: {lean['setup']}")
-    if answer["profile"] is not None:
-        answer = answer | {"profile": answer["profile"] | {"placement": where}}
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "pous.case.json").write_text(json.dumps(period.case, sort_keys=True))
-    if fresh:
-        (out / "pous-setup.case.json").write_text(json.dumps(period.setup_case, sort_keys=True))
-    q = held.point.params
-    (out / "pous.json").write_text(json.dumps({
-        "answer": answer, "blocks": q.blocks, "eps": str(period.eps), "lean": lean, "placement": where,
-        "s_bits": period.public("s_bits"), "seconds": seconds,
-        "setup": {"fresh": fresh, "seconds": setup_s if fresh else 0}, "w_bytes": q.w_bytes}, sort_keys=True, indent=1))
-    return answer
-
-
 __all__ = ["LEDGER_SCHEMAS", "EncodedStore", "Prover", "Session", "audit", "cite", "cited", "encode", "honest", "programs",
-           "subprotocol", "records", "run", "setup_store"]
+           "records", "run", "setup_store"]
