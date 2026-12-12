@@ -24,6 +24,7 @@ from verity.circuits.refs import runs
 from verity_torch.prune import dead_free_versions
 
 from verity_vllm.config import WORKLOADS, RowEngine, workload_file
+from verity_vllm.definitions.registry import bf16_gemm_check as BC
 from verity_vllm.definitions.registry import io_shell as IO
 from verity_vllm.definitions.registry import stop_check as SC
 from verity_vllm.definitions.registry.topp_geometry import registered_splits
@@ -1173,6 +1174,45 @@ def test_class_g_names_no_device_and_the_targets_routes_refuse_by_name(tmp_path)
     with pytest.raises(Unexpressible, match=re.escape("route sparse_mla: the target at cc 10.0 ('NVIDIA B200') registers no kernel for "
                                                       "it (GemmTarget.kernels); route bf16_linear")):
         decoder(_class_g(tmp_path / "b200", layers=4, target={"card": "b200-sxm-180gb", "compute_capability": [10, 0], "num_sms": 148}).phi)
+
+
+
+def _definitions(program) -> set[str]:
+    """Every Definition a Program calls, at any depth, by name (version kept, statics dropped)."""
+    seen, names, todo = set(), set(), [program.root]
+    while todo:
+        fn = todo.pop()
+        for n in getattr(getattr(fn, "body", None), "nodes", ()):
+            if id(n.fn) not in seen:
+                seen.add(id(n.fn))
+                names.add(n.fn.id.split("{", 1)[0])
+                todo.append(n.fn)
+    return names
+
+
+@pytest.mark.slow
+def test_a_b300_window_compiles_on_its_targets_kernels(tmp_path, monkeypatch):
+    """A class-G window on the B300 (GLM-5.3's first four layers, rank 0 at TP8) compiles from its registered target's kernels
+    (`dsa.Net.route`): TRT-LLM-gen's sparse MLA, DeepGEMM's sm_100 FP8 linear (and MQA logits, which a row this short leaves
+    dead), and vLLM's default fused-MoE tile, none of the H200's.  The B300's cuBLAS pin holds no route for the lm_head shard at TP8, which is refused by its shape; with a
+    non-split route standing in for that one shape, the window compiles.  What no cheaper test can: that a second card's
+    registered target, and no change in the compiler, gives a window's whole Program."""
+    reg = _class_g(tmp_path, layers=4, target={"card": "b300-sxm-270gb", "compute_capability": [10, 3], "num_sms": 148})
+    window = _session([(8, 3, {**GREEDY, "max_tokens": 3})], [[(0, 0, 8)], [(0, 8, 1)], [(0, 9, 1)]])
+    with pytest.raises(Unexpressible, match=re.escape("a bf16 linear GEMM of M=1, K=6144, N=19360 (no captured vLLM-default cuBLAS route)")):
+        compile_steps(reg, *window)
+    real = BC.default_cublas_route
+    monkeypatch.setattr(BC, "default_cublas_route", lambda phase, M, K, N, device=None: real(phase, M, K, N, device) or (
+        ("non_split", {}) if (phase, K, N) == ("linear", 6144, 19360) else None))
+    c = compile_steps(reg, *window)
+    assert not c.refused and len(c.programs) == 1
+    names = _definitions(next(iter(c.programs.values())))
+    assert {"SparseMlaTrtllm_v1", "ScaledMmMxf8Rows_v1", "Fp8GroupQuantUe8m0Byte_v1", "MoeExpertFp8Gemm_v1"} <= names
+    assert not names & {"SparseMlaSplit_v1", "FlashInferFp8Linear_v1", "DeepGemmFp8Linear_v1"}
+    net = Net(reg.phi, 1, 8)
+    assert {launch: net.route(launch) for launch in ("sparse_mla", "fp8_block_linear", "dsa_mqa_logits", "fp8_moe_tuned_tile")} == {
+        "sparse_mla": "trtllm_gen", "fp8_block_linear": "deepgemm_mxf8", "dsa_mqa_logits": "deepgemm_blackwell",
+        "fp8_moe_tuned_tile": "triton_tcgen05_rule"}, "rows of at most INDEX_TOPK keys select every key: their logits are dead"
 
 
 A = WA.RequestAdvice("a", 3, 4, "length")
