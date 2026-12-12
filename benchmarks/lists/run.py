@@ -8,7 +8,7 @@ process of its own, the processes meeting over loopback TCP, on real clocks and 
 `--by-machine`, the same bindings split by machine (`machine_bindings`) run as one `verity run --on MACHINE` for each
 machine, all on this host.
 
-    verity bench lists remote|onsite [--out DIR] [--apart | --by-machine] [--served D] [--config FILE]
+    verity bench lists remote|onsite [--out DIR] [--apart | --by-machine] [--served D] [--config FILE | --from-division]
         [--interleaved | --adapter FORM]
 """
 from __future__ import annotations
@@ -579,9 +579,16 @@ def main(argv: list[str] | None = None) -> int:
                        f"own served window (served_small's) in the form FORM, one of {', '.join(sorted(SM.FORMS))}; "
                        "without --config the policy's α and Γ are read off its division, and the run reads the list's "
                        "configuration at them")
+    ap.add_argument("--from-division", action="store_true", help="the policy's α and Γ are read off the window's own "
+                    "division, and the run reads the list's configuration at them: a size of the run, no security "
+                    "setting; not with --config")
     a = ap.parse_args(argv)
     if a.served and (a.interleaved or a.adapter):
         ap.error("--served reads the window the serve directory holds: not with --interleaved or --adapter")
+    if a.from_division and a.config is not None:
+        ap.error("--from-division reads the policy's α and Γ off the window: not with --config, which states them")
+    if a.from_division and not (a.served or a.adapter):
+        ap.error("--from-division is for a window the run doesn't size: give --served or --adapter")
     if a.served and not a.out:
         ap.error("--served reads the verifier's state the run before serving left in OUT/verifier: give --out")
     id, seconds, apart, codes = NAMES[a.list], {}, a.apart or a.by_machine, None
@@ -590,8 +597,9 @@ def main(argv: list[str] | None = None) -> int:
         out.mkdir(parents=True, exist_ok=True)
         t = clock()
         try:
-            policy = None if a.adapter and a.config is None else auditor(id, a.config)[SC.INFERENCE_ONLY]
-            epoch = (served(a.served, kept_of(out / VERIFIER_STATE), policy) if a.served else
+            at_window = a.from_division or (a.adapter is not None and a.config is None)
+            policy = None if at_window else auditor(id, a.config)[SC.INFERENCE_ONLY]
+            epoch = (served(a.served, kept_of(out / VERIFIER_STATE), DIVISION if at_window else policy) if a.served else
                      phase(out, out / VERIFIER_STATE if apart else None, policy, a.interleaved, a.adapter))
             if policy is None:
                 a.config = at_division(id, epoch, out)

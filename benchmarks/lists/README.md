@@ -34,8 +34,9 @@ Fixed for every list: the public parameters, named once at the top of `run.py` (
 two members, the smallest accepted monitoring period). The auditor's parameters of each entry are the list's
 configuration's (`[params."ENTRY-ID"]` in `benchmarks/runs/*_list.toml`, `run.py`'s `auditor`): the policy's case is
 made at its α and Γ, and every other entry's epoch is held to them, a value made otherwise refused (`run.py`'s `bound`).
-With `--adapter` and no `--config`, the policy's α and Γ are read off the window's own division, and the run reads the
-list's configuration at them (`run.py`'s `at_division`).
+With `--from-division` (and with `--adapter` and no `--config`), the policy's α and Γ are read off the window's own
+division, and the run reads the list's configuration at them (`run.py`'s `at_division`): for a served window, whose
+division is not known before it is committed.
 
 ## Interfaces
 

@@ -84,6 +84,14 @@ def test_a_configuration_at_an_epochs_division_states_the_policys_parameters_its
         {k: v for k, v in L.auditor(L.REMOTE).items() if k != L.SC.INFERENCE_ONLY}
 
 
+@pytest.mark.parametrize("argv", [["remote", "--from-division"],
+                                  ["remote", "--served", "d", "--out", "o", "--from-division", "--config", "c.toml"]])
+def test_the_policys_parameters_come_off_the_division_only_for_a_window_the_run_does_not_size(argv, capsys):
+    with pytest.raises(SystemExit):
+        L.main(argv)
+    assert "--from-division" in capsys.readouterr().err
+
+
 @OPT_IN
 def test_remotes_list_accepts_one_honest_run(phase):
     _accepted(L.REMOTE, phase)
