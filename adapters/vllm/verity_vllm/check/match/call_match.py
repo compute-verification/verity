@@ -317,7 +317,11 @@ def check(a: CheckOptions) -> int:
         return spec.name == "Embedding" or bool(call_eval.gemm_rows(spec) and spec.bindings["N"] > a.rows_over)
 
     def run(ms: list[dict], args: list[list[np.ndarray]]) -> list[dict]:
-        signal.alarm(a.call_s)
+        # a child ends by one evaluation past the shard's budget, so the shard writes its table inside its job's time
+        left = a.call_s if deadline is None else min(a.call_s, int(deadline + a.call_s - time.time()))
+        if left <= 0:
+            raise TimeoutError("past the shard's budget")
+        signal.alarm(left)
         stacked = [np.stack([x[j].reshape(-1) for x in args]) for j in range(len(args[0]))]
         got = np.asarray(evaluate_batch(ms[0]["_spec"], *stacked)).reshape(len(ms), -1)
         return [call_eval.call_twin(store, m, [int(x) for x in g], writes) for m, g in zip(ms, got)]
