@@ -1,8 +1,8 @@
 # Loop
 
 What one request to the Lean process that hosts a party costs as its run grows, and the memory specs' runs on real
-clocks with the prover in a process of its own over TCP. It measures the runtime's loop (`verity/runtime/loop.py`, over
-`Core.Hosted`); it is no served run and reports no overhead.
+clocks with the prover and the verifier each in a process of its own over TCP. It measures the runtime's loop
+(`verity/runtime/loop.py`, over `Core.Hosted`); it is no served run and reports no overhead.
 
 The guarantee: none of its own; each run's is its spec's (`PousVerifier.RunSpec`, `MemoryAttester.WipeSpec`,
 `Poub.P2RunSpec`).
@@ -31,10 +31,9 @@ Not yet: PoUS runs at the small point's 128-byte blocks, since the registered po
 | `p2` | accepted or the refusal's name, the wall time | `p2_parties.SESSION` |
 | `p2-devices` | the same, P2's run on the devices a deployment binds (`p2_device` over the adapter's store, `loop_device`'s pinned key) | `p2_parties.SESSION`, a store of 4 blocks |
 
-The targets: `move` at 10,000 no more than twice `move` at 100, and `inside` the same; `pous` 10 of 10 accepted with the
-slowest answer under half the limit.
-Fixed for every measure: the verifier and the memory attester in this process, the prover in its own, the test signer
-(but `p2-devices`'s, at S1's deployed parameters).
+The targets: `move` at 10,000 no more than twice `move` at 100, and `inside` the same; `pous` 10 of 10 accepted with
+the slowest answer under half the limit. Fixed for every measure: the memory attester in this process, the prover and
+the verifier each in its own, the test signer (but `p2-devices`'s, at S1's deployed parameters).
 
 ## Interfaces
 
