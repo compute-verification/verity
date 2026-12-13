@@ -531,7 +531,7 @@ private def refused (S : HardwareDescription) (host : String) : Option String :=
   | .error e => some e
   | .ok _ => none
 #guard refused bare "vm0" == none
-#guard refused bare "vm1" == some "premise ClockRateWithin(vm0, 5e-4): vm1 is no auditor's device of the Site"
+#guard refused bare "vm1" == some "premise ClockRateWithin(vm0, 5e-4): vm1 is no auditor's device of the hardware description"
 #guard (refused bare "cert0").isSome ∧ (refused bare "node0").isSome
 private def atSite : HardwareDescription := ⟨[sheet], base, links⟩
 #guard (refused atSite "vm0").isSome ∧ (refused atSite "cert0").isSome

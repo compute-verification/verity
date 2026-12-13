@@ -827,7 +827,7 @@ one for a clock it does not. -/
 def rows (S : HardwareDescription) (digest : Sheet → String) (A : HardwareDescription.Registration.Auditor) (period : Monitored)
     (accounts : List Account) (answers : List Answer) (premised : List Premised := []) : Except String (List Row) := do
   if let some q := premised.find? fun q => S.kind? q.host ≠ some .auditorHost then
-    throw s!"premise {q.premise}: {q.host} is no auditor's device of the Site"
+    throw s!"premise {q.premise}: {q.host} is no auditor's device of the hardware description"
   let some tick := S.timeUnit | pure []
   let cs := readings S A tick accounts answers
   let groups : List (Amount × Option String) := (cs.map fun x => (x.1, x.2.witness)).eraseDups

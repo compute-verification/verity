@@ -21,11 +21,8 @@ exclude = [
 ]
 
 [keep]
-# a domain tag or format id (`verity/registration/site/v2`, `verity/site/device-reader/v0`), and the texts a program
-# prints or writes: a refusal, an option's help, a record's description of a check
+# a domain tag or format id (`verity/registration/site/v2`, `verity/site/device-reader/v0`)
 patterns = ['[\w.-]+(?:/[\w.-]+)*/v\d+(?:\.\d+)*\b']
-strings = ["auditor's device of the Site\"", "verifier holding a Site,",
-           "parses from its record (Core.Site.Registration.Auditor.ofJson"]
 
 [words]
 "verity/site" = "verity/hardware"
