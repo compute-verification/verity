@@ -8,8 +8,6 @@ public import CoreProtocol.Protocol.Canonical
 public import CoreProtocol.Record
 public import CoreProtocol.ProtocolSpec
 public import CoreProtocol.Cli
-public import ProtocolExamples.Example
 public import CoreProtocol.Blobs
-public import ProtocolExamples.Blobs
 
 @[expose] public section
