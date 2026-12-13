@@ -23,6 +23,11 @@ path = "../../../interface"
 name = "core_hardware"
 path = "../../../../hardware/lean"
 
+# The site log's composites (`RegistrationLog.SiteLog`), whose plain sibling `CoreComposites` refuses by name.
+[[require]]
+name = "core_registration"
+path = "../../../registration/verifier/lean"
+
 [[require]]
 name = "core_composition"
 path = "../../../run/verifier/lean"
