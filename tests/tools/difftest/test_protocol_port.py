@@ -13,7 +13,7 @@ from hypothesis import strategies as st
 import verity_difftest as D
 from verity_difftest import protocol as P
 
-INTERFACE = Path(__file__).resolve().parents[3] / "verity" / "protocols" / "interface"
+PROTOCOL_EXAMPLES = Path(__file__).resolve().parents[3] / "tests" / "verity" / "protocols" / "lean"
 pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")
 
 ID = "verity/example/v0"
@@ -92,7 +92,7 @@ CASES = st.one_of(VALID, VALID, MUTATED, JSON)
 
 
 def port(reference=example, inputs=CASES) -> D.ProtocolPort:
-    return D.ProtocolPort("core-protocol-example", reference, inputs, package=INTERFACE)
+    return D.ProtocolPort("core-protocol-example", reference, inputs, package=PROTOCOL_EXAMPLES)
 
 
 server = D.server_fixture(port())

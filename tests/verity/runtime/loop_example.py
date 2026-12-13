@@ -16,7 +16,7 @@ import verity_difftest as D
 from verity.protocol import ProtocolDef
 from verity.runtime import loop
 
-INTERFACE = Path(__file__).resolve().parents[3] / "verity" / "protocols" / "interface"
+PROTOCOL_EXAMPLES = Path(__file__).resolve().parents[3] / "tests" / "verity" / "protocols" / "lean"
 HERE = Path(__file__).parent
 EXAMPLES = HERE / "lean"
 MEMORY = "memory"
