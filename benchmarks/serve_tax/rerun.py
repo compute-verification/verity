@@ -3,6 +3,8 @@ close the rerun came.
 
     rerun.py --arm-dir OUT/prod-carried --edge K [K ...] [--checkpoint DIR] [--tp N] [--eager] [--fresh-tactics] --private DIR --out DIR
 
+(a negative K counts back from the edges the server kept: -2 is its last window)
+
 The served arm cut every running request at each window edge and kept there what the window before it wrote of the
 carried pool (`verity_vllm.pipeline.carried_pool`: under its private directory, ``pool/edge-K``). The window edge K opens
 ends at edge K+1. This builds the served engine again in this process, as `replay` does (the served line, the arm's plugins and
@@ -44,13 +46,16 @@ import serve_tax as S  # noqa: E402
 
 
 def edge(arm_dir: Path, k: int) -> tuple[Path, dict[str, Any]]:
-    """Edge ``k`` as the arm's server kept it: its directory and its index."""
+    """Edge ``k`` as the arm's server kept it, a negative ``k`` counted back from the edges it kept: its directory and
+    its index."""
     private = S.private_of(arm_dir)
     if private is None:
         raise SystemExit(f"{arm_dir} names no private directory, where its edges are kept")
+    kept = sorted(int(p.parent.name.split("-")[1]) for p in (private / S.POOL_DIR).glob("edge-*/index.json"))
+    if k < 0:
+        k += len(kept)
     d = private / S.POOL_DIR / f"edge-{k}"
-    if not (d / "index.json").is_file():
-        kept = sorted(int(p.parent.name.split("-")[1]) for p in (private / S.POOL_DIR).glob("edge-*/index.json"))
+    if k not in kept:
         raise SystemExit(f"{arm_dir} kept no edge {k}: its edges are {kept}")
     return d, json.loads((d / "index.json").read_text())
 
@@ -61,6 +66,7 @@ def window(arm_dir: Path, k: int) -> dict[str, Any]:
     before), the served steps between the edges, and the tokens each request sampled between them (``want``). Steps
     carry the served trace's indices."""
     d0, opening = edge(arm_dir, k)
+    k = opening["edge"]
     d1, closing = edge(arm_dir, k + 1)
     if opening["at"] is None or closing["at"] is None:
         raise SystemExit(f"{arm_dir}'s edges name no place in a step trace: a rerun reads the trace of an arm that records")
@@ -252,7 +258,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--arm-dir", type=Path, required=True)
     ap.add_argument("--edge", type=int, nargs="+", required=True,
-                    help="each edge whose window is rerun, to the edge after it, one after another on one engine")
+                    help="each edge whose window is rerun, to the edge after it, one after another on one engine; a "
+                         "negative one counts back from the edges the server kept (-2: its last window)")
     ap.add_argument("--checkpoint", type=Path)
     ap.add_argument("--tp", type=int, default=1, help="the tensor-parallel width the window was served at")
     ap.add_argument("--eager", action="store_true", help="the rerun's engine executes eagerly")

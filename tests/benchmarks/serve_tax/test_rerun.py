@@ -96,6 +96,7 @@ def test_a_window_is_the_edges_held_requests_the_arrivals_to_the_next_edge_and_e
     assert w["want"] == {A: [11, 12], B: [20, 21, 22], C: [30], D: []}
     assert w["served_s"] == 2.0 and "pool" not in w["opening"] and w["dir"].name == "edge-0"
     later = RR.window(d, 1)
+    assert RR.window(d, -2) == later and later["edge"] == 1          # the last window: three edges were kept
     assert [r["engine_id"] for r in later["held"]] == [A, C, D] and later["empty"] == 0
     assert [(r["engine_id"], r["after_empty"]) for r in later["requests"]] == [(E, 1)]
     assert later["want"] == {A: [13, 14], C: [31, 32, 33, 34], D: [40, 41], E: [50, 51, 52]}
@@ -105,6 +106,10 @@ def test_a_window_is_refused_without_its_edges_or_a_requests_ids(tmp_path: Path)
     d = arm(tmp_path)
     with pytest.raises(SystemExit, match=r"kept no edge 3: its edges are \[0, 1, 2\]"):
         RR.window(d, 2)
+    with pytest.raises(SystemExit, match=r"kept no edge 3: its edges are \[0, 1, 2\]"):
+        RR.window(d, -1)
+    with pytest.raises(SystemExit, match=r"kept no edge -1: its edges are \[0, 1, 2\]"):
+        RR.window(d, -4)
     with pytest.raises(SystemExit, match="kept no ids for it: it did not finish"):
         RR.window(arm(tmp_path / "unfinished", finished=(W, A, B, D, E)), 0)
     (d / "meta.json").write_text(json.dumps({"arm": "prod-carried"}))
