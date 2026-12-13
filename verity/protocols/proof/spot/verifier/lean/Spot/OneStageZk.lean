@@ -1889,8 +1889,8 @@ private def wiredSliceT (W : Spot.Wires.Wiring) : Json :=
 
 /-- `wiringT` with `R`'s port `x` cut two ways, each row wired from `W`'s output `y`: its rows are `x#0` and `x#1`. -/
 private def cutWiringT : Spot.Wires.Wiring :=
-  let w := (wiringT true).wires.head!
-  { wiringT true with cuts := [("R", [("x", 2)])], wires := [w, { w with cut0 := 1 }] }
+  let W := wiringT true
+  { W with cuts := [("R", [("x", 2)])], wires := W.wires ++ W.wires.map fun w => { w with cut0 := 1 } }
 
 -- a cut port's rows are held under the names the block circuit gives them (`cutRows`), never the bare port
 #guard (cutRows [("x", 2)] #[("x", 32)]).map (·.1) == #[Spot.Wires.rowName "x" 0 2, Spot.Wires.rowName "x" 1 2]
