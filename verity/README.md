@@ -41,6 +41,12 @@ query_ast.evaluate(program, "//GemmCoordinate")   # its 8 output coordinates, ea
 | [`site/`](site/lean/README.md) | The Site: the registered hardware, folded from the registration log, and the views the protocols read. In Lean, `lean/` (`core_site`). In Python, `device.py`, with the readers of the data sheets in [`calibration/hardware/`](../calibration/hardware/README.md). The site log it is folded from and the check each entry passes are registration's (`protocols/registration/verifier/site_log.py`). |
 | `build.py` | The configuration a run starts from (`verity run CONFIG`), and `build`, from it to the list of the subprotocols it enables, as one spec on the runtime's loop. |
 
+Each file at the top but `build.py` is what several sides import, there so that those sides need not import one
+another: `party.py`, `channel.py` and `protocol.py` are the protocols' and the runtime's; `hooks.py` and `release.py`
+are a serving system's adapter's and the accounting protocols', whose packages the adapter does not import;
+`errors.py`, `lean_process.py` and `ports.py` load the standard library alone and are in no place of
+`tests/import_order.toml`, so every place may import them.
+
 The three layers, with registration, the two lists and what both lists read beside them; no protocol is on top:
 
 | Layer | Directory | Protocols |
