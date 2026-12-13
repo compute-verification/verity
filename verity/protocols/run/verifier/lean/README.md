@@ -186,7 +186,7 @@ refusals only (no accepting onsite or remote run is compared), to `tests/verity/
 (`verity_difftest.protocol.answer`), and each subprotocol's own Python, which that subprotocol's own difftest holds its
 Lean to:
 
-- PoUW's period: `period_check.case`, with `credit.commit_of` reading each window's Commit record for remote's tie;
+- PoUW's period: `period_check.case_twin`, with `credit.commit_of` reading each window's Commit record for remote's tie;
 - SPOT: its form's split (`spot`) over one-stage v2's decoders and checks before the proof check
   (the challenger's coins and coin trees, the registered file, the proofs' blobs) and then the one-stage difftest's
   `check`, on v2's audits whose sample at the challenger's coins is empty, those with one break each (`V2_BREAKS`, among
