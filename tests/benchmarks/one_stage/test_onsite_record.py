@@ -135,10 +135,10 @@ def site_registration(held: str = CERT_KEY["public"], placed: str | None = None,
     log = REG.chain(composite, [REG.site(
         locs=(S.Loc("site0", "site", time_unit=L.TIME_UNIT), S.Loc("node0", "host", "site0", chip=NODE0.chip),
               S.Loc("cert0", "certifier", "site0", "auditor", key=held if placed is None else placed,
-                    scheme=S.SCHEMES[0])),
+                    scheme=L.SCHEMES[0])),
         links=(S.Link("uplink0", ("node0", "cert0"), 100_000, 100_000),
                S.Link("uplink0-out", ("cert0", S.OUTSIDE), 100_000, 0)))])
-    return {"params": REG.params(composite, S.Auditor(keys=(("cert0", held, S.SCHEMES[0]),), hosts=(("node0", NODE0),))),
+    return {"params": REG.params(composite, S.Auditor(keys=(("cert0", held, L.SCHEMES[0]),), hosts=(("node0", NODE0),))),
             "log": json.loads(REG.committed(composite, log))}
 
 

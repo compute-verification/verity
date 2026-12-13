@@ -34,7 +34,7 @@ SHEET = S.Sheet(S.DeviceFigures("sim-a", 2_000_000_000, (10**15, 2 * 10**15, 2 *
                 3_200_000_000_000, 1 << 25, 64 << 30)
 SHEET_B = S.Sheet(S.DeviceFigures("sim-b", 1_000_000_000, (5 * 10**14, 10**15, 10**15, 75 * 10**13, 2 * 10**15)),
                   6_400_000_000_000, 1 << 26, 128 << 30)
-LMS = S.SCHEMES[0]
+LMS = L.SCHEMES[0]
 NS = Fraction(1, 10**9)
 AUDITOR = G.Auditor((SHEET,), Fraction(1, 20), (("cert0", "k0", LMS), ("chal0", "k1", LMS)),
                     hosts=(("node0", S.HostFigures(1 << 25)),))
@@ -275,7 +275,7 @@ def _break(draw, j: Any) -> Any:
 
 @st.composite
 def cases(draw) -> dict:
-    composite = pick(draw, S.COMPOSITES)
+    composite = pick(draw, L.COMPOSITES)
     source = pick(draw, ["changed"] * 5 + ["twist"] * 3 + ["random"] * 2)
     if source == "twist":
         return case(composite, chain(composite, [*EXAMPLE, pick(draw, TWISTS)]), WIDE)
@@ -290,7 +290,7 @@ def cases(draw) -> dict:
                                          dataclasses.replace(AUDITOR, tolerance=0),
                                          dataclasses.replace(AUDITOR, tolerance=1),
                                          dataclasses.replace(AUDITOR, keys=(("cert0", "k1", LMS), ("chal0", "k1", LMS))),
-                                         dataclasses.replace(AUDITOR, keys=(("cert0", "k0", S.SCHEMES[1]),
+                                         dataclasses.replace(AUDITOR, keys=(("cert0", "k0", L.SCHEMES[1]),
                                                                             ("chal0", "k1", LMS))),
                                          dataclasses.replace(AUDITOR, drift=(("cert0", Fraction(1, 10)),)),
                                          drifted(("vm0", TENTH)),
@@ -300,7 +300,7 @@ def cases(draw) -> dict:
                                              ("up0", 100_000_000_000),))),)),
                                          dataclasses.replace(AUDITOR, keys=(("cert0", "k\u00e9", LMS), ("chal0", "k1", LMS))),
                                          dataclasses.replace(AUDITOR, keys=(("cert0", "k\x7f", LMS), ("chal0", "k1", LMS)))])
-    composed = composite if pick(draw, range(16)) else pick(draw, S.COMPOSITES)
+    composed = composite if pick(draw, range(16)) else pick(draw, L.COMPOSITES)
     c = case(composite, log, auditor, composed)
     broken = pick(draw, ["none"] * 12 + ["commitment", "params", "evidence"])
     if broken == "commitment":

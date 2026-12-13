@@ -33,7 +33,7 @@ OTHER = ADV.registered_compiler("test-compiler", "ab" * 64, 1 << 20)
 #: a hardware description of one host with one device, its network attester and its challenger, and the auditor that accepts it
 SHEET = S.Sheet(S.DeviceFigures("sim-a", 2_000_000_000, (10**15, 2 * 10**15, 2 * 10**15, 15 * 10**14, 4 * 10**15)),
                 3_200_000_000_000, 1 << 25, 64 << 30)
-LMS = S.SCHEMES[0]
+LMS = L.SCHEMES[0]
 AUDITOR = G.Auditor((SHEET,), Fraction(1, 20), (("cert0", "k0", LMS), ("chal0", "k1", LMS)),
                     hosts=(("node0", S.HostFigures(1 << 25)),))
 SITE = G.site((SHEET,), (S.Loc("site0", "site", time_unit=Fraction(1, 10**9)), S.Loc("node0", "host", "site0", chip=1 << 25),
