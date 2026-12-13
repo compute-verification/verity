@@ -1175,8 +1175,9 @@ def audit(a: argparse.Namespace, sets: dict, out: Path, mine: CS.Binding, served
             elif (m.template, circ.pin) not in programs_ok:   # a function of the circuit's META and the template: once per circuit
                 programs_ok[m.template, circ.pin] = a0.template_program_ok(meta, defn)
             # the header against the member's slice of the docket: the per-member form's rule, in its one Python
-            # at the reads the verifier opens a shared output tree at (`rows.own_reads`'s `rows.out_value`)
-            opened = {(p, mine.tree(m, p)) for p, _ in m.outs if mine.tree(m, p) != m.port(p)}
+            # at the reads the verifier opens a shared field tree at, an output's or a wired row's (`rows.own_reads`'s
+            # `rows.tree_value`)
+            opened = {(p, mine.tree(m, p)) for p, _ in m.all_rows if mine.tree(m, p) != m.port(p)}
             # and at what its registered file reads (`interface.registered_file`: the run input nodes' trees and the
             # registered values), as Lean's members check reads them off that file (`Member.reads`, `Member.held`)
             reads, held = MB.registered_reads((registered or {}).get(m.key))
