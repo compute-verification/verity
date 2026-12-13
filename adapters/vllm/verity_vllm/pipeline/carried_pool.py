@@ -317,15 +317,12 @@ def carry_requests(worker: Any, states: Sequence[tuple[str, list[int], Any, list
     runner = worker.model_runner
     if not isinstance(getattr(runner, "requests", None), dict):
         return 0
-    import torch
     from vllm.v1.worker.gpu_input_batch import CachedRequestState
 
+    from verity_vllm.commit import challenge
+
     for rid, prompt, params, outputs, generator in states:
-        g = None
-        if generator is not None:
-            g = torch.Generator(device=runner.device)
-            g.manual_seed(generator[0])
-            g.set_offset(generator[1])
+        g = None if generator is None else challenge.sampling_generator(*generator, runner.device)
         runner.requests[rid] = CachedRequestState(
             req_id=rid, prompt_token_ids=list(prompt), mm_features=[], sampling_params=params, generator=g,
             block_ids=([],), num_computed_tokens=0, output_token_ids=list(outputs))
