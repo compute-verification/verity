@@ -1,7 +1,7 @@
 # The account (`Core.Account`): what an accounting protocol's published amounts are about, the rows an auditor reads
 # from them, and the example protocol's account with its `#guard`s. Code: no Mathlib.
 name = "core_account"
-defaultTargets = ["CoreAccount", "CoreAccountExample"]
+defaultTargets = ["CoreAccount", "ProtocolExamples.Account"]
 
 [leanOptions]
 autoImplicit = false
@@ -20,4 +20,4 @@ path = "../../../../site/lean"
 name = "CoreAccount"
 
 [[lean_lib]]
-name = "CoreAccountExample"
+name = "ProtocolExamples.Account"

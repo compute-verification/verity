@@ -43,4 +43,4 @@ root = "CoreProtocol.CanonicalJsonDifftestMain"
 
 [[lean_exe]]
 name = "core-protocol-example"
-root = "CoreProtocol.ExampleMain"
+root = "ProtocolExamples.ExampleMain"

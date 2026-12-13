@@ -5619,6 +5619,16 @@
         "verity/protocols/interface/CoreProtocol/Rec.lean": "verity/protocols/proof/recursion/verifier/lean/Rec.lean",
         "verity/protocols/interface/CoreProtocol/Rec/Hm96.lean": "verity/protocols/proof/recursion/verifier/lean/Rec/Hm96.lean"
       }
+    },
+    {
+      "paths": {
+        "verity/protocols/accounting/verifier/lean/CoreAccountExample.lean": "tests/verity/protocols/lean/ProtocolExamples/Account.lean",
+        "verity/protocols/interface/CoreProtocol/BlobsExample.lean": "tests/verity/protocols/lean/ProtocolExamples/Blobs.lean",
+        "verity/protocols/interface/CoreProtocol/Example.lean": "tests/verity/protocols/lean/ProtocolExamples/Example.lean",
+        "verity/protocols/interface/CoreProtocol/ExampleMain.lean": "tests/verity/protocols/lean/ProtocolExamples/ExampleMain.lean",
+        "verity/protocols/run/verifier/lean/CoreComposition/Guards.lean": "tests/verity/protocols/lean/ProtocolExamples/CompositionGuards.lean",
+        "verity/protocols/run/verifier/lean/CoreComposition/Stubs.lean": "tests/verity/protocols/lean/ProtocolExamples/Stubs.lean"
+      }
     }
   ]
 }

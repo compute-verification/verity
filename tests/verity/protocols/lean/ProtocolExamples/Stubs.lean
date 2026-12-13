@@ -1,6 +1,6 @@
 module
 
-public import CoreProtocol.Example
+public import ProtocolExamples.Example
 
 /-!
 The subprotocols a composition stands on until their ports land: each is `Core.Example.protocol` (k units sampled, all

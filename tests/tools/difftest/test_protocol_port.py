@@ -1,4 +1,4 @@
-"""The harness in protocol mode, against the core protocol interface's toy protocol (`CoreProtocol.Example`, its
+"""The harness in protocol mode, against the core protocol interface's toy protocol (`ProtocolExamples.Example`, its
 `core-protocol-example serve`): its Python reference agrees on every sampled case, valid and malformed, and a reference wrong
 in the verdict, the commitment or the profile is caught and shrunk, while one wrong only in the reason passes."""
 
@@ -43,7 +43,7 @@ def _check(k: int, root: bytes, e: tuple[int, int], delta: str = "1/1000000") ->
 
 
 def example(case, check=_check, commitment=_root) -> dict:
-    """`CoreProtocol.Example` in Python: parameters `{"k"}`, a 32-byte root that is its own digest, and evidence
+    """`ProtocolExamples.Example` in Python: parameters `{"k"}`, a 32-byte root that is its own digest, and evidence
     `{"drawn", "passed"}` in canonical JSON."""
     return P.answer(ID, case, params=lambda j: P.nat(j, "k"), commitment=commitment, evidence=_evidence, check=check)
 

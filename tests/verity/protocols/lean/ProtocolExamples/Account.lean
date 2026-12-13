@@ -1,10 +1,10 @@
 module
 
 public import CoreAccount
-public import CoreProtocol.Example
+public import ProtocolExamples.Example
 public import CoreSiteExample
 meta import CoreAccount
-meta import CoreProtocol.Example
+meta import ProtocolExamples.Example
 meta import CoreSiteExample
 
 /-!
