@@ -2,16 +2,18 @@
 (`records_audit.py audit`, as `two_members.audit` runs it) in each of two forms of the same circuit: as lowered, and with
 its run inputs (`interface.Circuit`'s ``run_inputs``), each input port nothing else fills read from its run input node.
 
-    python benchmarks/one_stage/served_small.py --out DIR
+    python benchmarks/one_stage/served_small.py --out DIR [--form FORM] [--stage-workers N]
 
 It prints one JSON line: for each form, whether its window was written, the audit's exit code, and its verdict or the
 refusal's text. Where this machine lacks the audit's binaries (`two_members.binaries`) it writes both windows, runs no
-audit and exits `NOT_RUN`."""
+audit and exits `NOT_RUN`. Staging is where the audit's time before the draw goes, so it places each class's unit with a
+compiled `flock-tmpl-unit` (`two_members.tmpl_unit_exe`) and stages `STAGE_WORKERS` members at once."""
 from __future__ import annotations
 
 import argparse
 import dataclasses
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -31,6 +33,10 @@ MEMBER_UNITS = 64
 FORMS = {"lowered": False, "run-inputs": True}
 #: the exit where the audit's binaries are not on this machine
 NOT_RUN = 3
+#: door stagings at once (the audit's ``--stage-workers``, which it caps at what the machine's CPUs and memory hold)
+STAGE_WORKERS = os.cpu_count() or 1
+#: Lean checks of finished members at once (the audit's ``--lean-workers``)
+LEAN_WORKERS = 4
 
 
 def lanes(cls: Any) -> list[tuple[int, int, int, list[int]]]:
@@ -83,11 +89,13 @@ def write(d: Path, built: tuple[Any, Any], run_inputs: bool, rule: str = RULE, p
     return len(win.window.members)
 
 
-def audit(d: Path, binaries: dict[str, Path], members: int, rule: str = RULE) -> dict[str, Any]:
+def audit(d: Path, binaries: dict[str, Path], members: int, rule: str = RULE, workers: int = STAGE_WORKERS) -> dict[str, Any]:
     """`write`'s window in ``d`` audited under ``rule`` on a local challenger's coins (`two_members.audit`, a port for each
-    of its ``members``) -> its exit code, and its verdict or the refusal's text."""
+    of its ``members``), ``workers`` door stagings at once, the prover on every CPU -> its exit code, and its verdict or
+    the refusal's text."""
     rc, summary, _out, said = TM.audit(d, d / "window", binaries, "--registered", str(d / "registered.json"),
-                                       design=rule, ports=members)
+                                       "--stage-workers", str(workers), "--lean-workers", str(LEAN_WORKERS), design=rule,
+                                       ports=members, more={"RAYON_NUM_THREADS": str(os.cpu_count() or 1)})
     accepted = (summary.get("audit") or {}).get("accepted")
     refused = summary.get("refused") or (None if rc == 0 or accepted is not None else said[-4000:])
     return {"exit": rc, "verdict": None if accepted is None else "accept" if accepted else "reject", "refused": refused}
@@ -96,11 +104,15 @@ def audit(d: Path, binaries: dict[str, Path], members: int, rule: str = RULE) ->
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--out", required=True, type=Path, help="a directory each form's window and audit go under")
+    ap.add_argument("--form", action="append", choices=sorted(FORMS), help="a form to run; each of them unless given")
+    ap.add_argument("--stage-workers", type=int, default=STAGE_WORKERS,
+                    help=f"door stagings at once before the draw; default {STAGE_WORKERS}")
     a = ap.parse_args(argv)
+    forms = {form: FORMS[form] for form in a.form or FORMS}
     built = build()
     rows: dict[str, dict[str, Any]] = {}
     members: dict[str, int] = {}
-    for form, run_inputs in FORMS.items():
+    for form, run_inputs in forms.items():
         d = a.out / form
         d.mkdir(parents=True, exist_ok=True)
         try:
@@ -109,16 +121,16 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as e:
             rows[form] = {"written": False, "exit": None, "verdict": None, "refused": f"{type(e).__name__}: {e}"}
     try:
-        binaries = TM.binaries(a.out)
+        binaries = TM.binaries(a.out, compiled=True)
     except TM.Missing as e:
         for form in members:
             rows[form] |= {"exit": None, "verdict": None, "refused": None, "not_run": str(e)}
         print(json.dumps(rows, sort_keys=True), flush=True)
         return NOT_RUN
     for form, n in members.items():
-        rows[form] |= audit(a.out / form, binaries, n)
+        rows[form] |= audit(a.out / form, binaries, n, workers=a.stage_workers)
     print(json.dumps(rows, sort_keys=True, default=str), flush=True)
-    return 0 if len(members) == len(FORMS) else 1
+    return 0 if len(members) == len(forms) else 1
 
 
 if __name__ == "__main__":

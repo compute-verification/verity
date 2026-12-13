@@ -203,7 +203,7 @@ def phase(tmp: Path, state: Path | None = None, policy: dict | None = None, inte
     each stratum sampled; its policy is then read off its division where `policy` is None (`served`). Refuses with
     `two_members.Missing` where a binary the audit needs is not on this machine."""
     (built_here := tmp / "flock-circuit").mkdir(exist_ok=True)
-    binaries = TM.binaries(built_here)
+    binaries = TM.binaries(built_here, compiled=adapter is not None)
     device = SD.Device(tmp / PEARL / WINDOW, loop.frame, canonical)
     kept: dict = {}
     root = RS.fixed_root(tmp / "root")
@@ -225,7 +225,9 @@ def phase(tmp: Path, state: Path | None = None, policy: dict | None = None, inte
         audited.mkdir(parents=True, exist_ok=True)
         members = SM.write(audited, SM.build(), SM.FORMS[adapter], previous=DD.digest(w))
         row, said = chained(audited, audited / "window", binaries, wfile, "--registered",
-                            str(audited / "registered.json"), design=SM.RULE, ports=members)
+                            str(audited / "registered.json"), "--stage-workers", str(SM.STAGE_WORKERS), "--lean-workers",
+                            str(SM.LEAN_WORKERS), design=SM.RULE, ports=members,
+                            more={"RAYON_NUM_THREADS": str(os.cpu_count() or 1)})
         _need((row.get("audit") or {}).get("accepted") is True, said)
     return served(tmp, kept, DIVISION if adapter is not None and policy is None else policy)
 

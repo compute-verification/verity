@@ -95,10 +95,29 @@ def window(d: Path, own: str | None = None, tie: dict | None = None, after: dict
     return d
 
 
-def binaries(d: Path, tmpl_unit: Path | None = None) -> dict[str, Path]:
+def tmpl_unit_exe(d: Path) -> Path:
+    """`flock-tmpl-unit` compiled into ``d``: a Lake package of its own there that requires the verifier's package by
+    path, so it links that package's build (which `binaries` holds built) and copies none of it."""
+    pkg = d / "flock-tmpl-unit-pkg"
+    pkg.mkdir(parents=True, exist_ok=True)
+    verifier = LEAN.parents[2]
+    for f in (verifier / "lean-toolchain", TMPL_UNIT):
+        (pkg / f.name).write_bytes(f.read_bytes())
+    (pkg / "lakefile.toml").write_text(
+        f'name = "flock_tmpl_unit"\n\n[leanOptions]\nautoImplicit = false\n\n[[require]]\nname = "flock_verifier"\n'
+        f'path = "{verifier}"\n\n[[lean_exe]]\nname = "flock-tmpl-unit"\nroot = "{TMPL_UNIT.stem}"\n')
+    p = subprocess.run(["lake", "build", "flock-tmpl-unit"], cwd=pkg, capture_output=True, text=True)
+    exe = pkg / ".lake" / "build" / "bin" / "flock-tmpl-unit"
+    if p.returncode != 0 or not exe.is_file():
+        raise RuntimeError(f"lake build flock-tmpl-unit in {pkg}: {p.stdout[-2000:]}\n{p.stderr[-2000:]}")
+    return exe
+
+
+def binaries(d: Path, tmpl_unit: Path | None = None, compiled: bool = False) -> dict[str, Path]:
     """The prover, built into ``d``, the Lean verifier and the outer prover. Refuses with `Missing` where check's
     lean-build step has not built the Lean ones or this machine has nothing to build the prover on. ``tmpl_unit``: a
-    built `flock-tmpl-unit`, which a window of a served model's size needs: the one made here is interpreted."""
+    built `flock-tmpl-unit`, which a window of a served model's size needs: the one made here is interpreted unless
+    ``compiled`` (`tmpl_unit_exe`)."""
     lean = {"lean": LEAN / "verity-verify-proof", "zk-server": LEAN / "flock-zk-server", "lower": LEAN / "flock-lower-check"}
     if not all(p.is_file() for p in lean.values()):
         raise Missing(f"no {' or '.join(p.name for p in lean.values())} under {LEAN}: check's lean-build step builds them")
@@ -110,6 +129,8 @@ def binaries(d: Path, tmpl_unit: Path | None = None) -> dict[str, Path]:
         raise RuntimeError(f"check_build.sh bin: {p.stdout[-2000:]}\n{p.stderr[-4000:]}")
     # the door's member circuits are templated: the prover reads each unit placed by `flock-tmpl-unit`, here run on the
     # verifier package's build rather than built as an executable of a copy of it
+    if tmpl_unit is None and compiled:
+        tmpl_unit = tmpl_unit_exe(d)
     if tmpl_unit is None:
         tmpl_unit = d / "flock-tmpl-unit"
         tmpl_unit.write_text(f"#!/bin/sh\ncd {LEAN.parents[2]} && exec lake env lean --run {TMPL_UNIT} \"$@\"\n")
