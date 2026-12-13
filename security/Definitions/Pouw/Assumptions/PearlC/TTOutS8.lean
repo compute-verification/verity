@@ -28,7 +28,7 @@ listed under `open` in the lock, and the guarantees that take them are condition
   `devH100Tensor`, over W1 on that setting. It is about W1 programs only, and it is falsified by one: a W1 program
   that outputs a set of good tiles' words for less than `(1 − g₀)` of their credit. The standing falsification test is
   the census's known skip classes replayed against rev1's credit at that record
-  (`benchmarks/pouw/tests/test_tt_out_tile_h100_rev1.py`). TT_OUT rev1 itself is refuted by the proofs red team's
+  (`tests/benchmarks/pouw/test_tt_out_tile_h100_rev1.py`). TT_OUT rev1 itself is refuted by the proofs red team's
   rating.
 
 Together they give TT_OUT per tile at `CM` on `devH100Tensor` (`Pouw.PearlC.ttOutTilePearlCH100Rev1_of_s8`, in

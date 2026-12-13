@@ -744,7 +744,7 @@ def Fp4Sem.SaltKeyedB (sem : Fp4Sem Q R S) : Prop :=
 unit's `seed_A`, and `F_A`, `E_B`, `F_B` from the weight's `seed_B`. The oracle is unused.
 
 `rootA` stands for h0's root of the unit's rows, committed after the salt under the salt and the unit's index: a plain
-SHA-256 tree over TurboSHAKE128 digests (`verity/protocols/pouw/verifier/serving.py`, `audit.commit_rows` with `public`).
+SHA-256 tree over TurboSHAKE128 digests (`verity/protocols/accounting/compute/pouw/verifier/serving.py`, `audit.commit_rows` with `public`).
 The spec has neither hash, so it is a parameter, and the term is the registered scheme's noise only at that `rootA`. At a
 `rootA` that doesn't read `act`, `seed_A` is fixed before the rows are, and Pearl-C's adaptive-A attack runs (measured on
 FP8, not run on FP4): TT_OUT-FP4 is not believed there, and what takes it holds there only vacuously. -/
