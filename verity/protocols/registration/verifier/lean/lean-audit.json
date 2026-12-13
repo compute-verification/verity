@@ -8,9 +8,14 @@
  "escapes": {},
  "layers": {
   "RegistrationLog.HardwareCheck": {
+   "imports": ["CoreHardware", "RegistrationLog.SiteLog"],
+   "except": [],
+   "why": "registration's check is stated over the hardware description (`CoreHardware`) and the site log's types (`RegistrationLog.SiteLog`) alone, which `Properties.HardwareDescription` reads; nothing of Mathlib or of `security`"
+  },
+  "RegistrationLog.SiteLog": {
    "imports": ["CoreHardware"],
    "except": [],
-   "why": "the site's registration check is stated over core's site (`CoreHardware`) alone, which `Properties.HardwareDescription` reads; nothing of Mathlib or of `security`"
+   "why": "the site log's types are spec: the properties of registration's check are stated over the log's entries and its fold, so it imports only the hardware description (`CoreHardware`)"
   }
  },
  "guarantees": {},
