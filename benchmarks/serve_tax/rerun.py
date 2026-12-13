@@ -1,7 +1,8 @@
 """Rerun the window a kept edge opens (`serve_tax`'s ``prod-carried``) from the carried pool the edge kept, and say how
 close the rerun came.
 
-    rerun.py --arm-dir OUT/prod-carried --edge K [K ...] [--checkpoint DIR] [--tp N] [--eager] [--fresh-tactics] --private DIR --out DIR
+    rerun.py --arm-dir OUT/prod-carried --edge K [K ...] [--checkpoint DIR] [--tp N] [--eager] [--record I [I ...]]
+             [--fresh-tactics] --private DIR --out DIR
 
 (a negative K counts back from the edges the server kept: -2 is its last window)
 
@@ -22,9 +23,12 @@ edge to edge: the schedule step by step, each request's tokens sampled in the wi
 count at edge K to its count at edge K+1, or to its end where it finished between them), and the closing edge: the step
 of the trace it falls before, the requests held with their counts, their generators, the pool's index, which edge holds
 each carried block's rows, and on every rank the rows of every block serving's pool carries there, those the window
-wrote and those it did not, against the K/V the rerun's engine holds (`carried_pool.differing`). It holds no request
-value: the rerun's tokens and step records are kept in ``--private`` under ``edge-K``, where its engine keeps its own
-edges too.
+wrote and those it did not, against the K/V the rerun's engine holds (`carried_pool.differing`). ``--record`` names
+steps of each window, its first step 0, that the engine's observer records on every rank
+(`window_rerun.observe`: each kernel the step ran, with its operands and results), and ``recorded`` then says what each
+rank kept and whether those steps are the served ones. rerun.json holds no request value: the rerun's tokens and step
+records are kept in ``--private`` under ``edge-K``, the recorded steps in ``recorded`` there, and its engine keeps its
+own edges there too.
 """
 from __future__ import annotations
 
@@ -32,7 +36,7 @@ import argparse
 import json
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -131,9 +135,11 @@ def second_engine(header: dict, server_argv: list[str], checkpoint: Path, tp: in
     return second, ready
 
 
-def rerun(second: Any, w: dict) -> dict:
+def rerun(second: Any, w: dict, record: Sequence[int] = (), into: Path | None = None) -> dict:
     """``w`` (`window`) rerun on ``second`` (`second_engine`) from its opening edge: the rerun's steps and tokens in the
-    window, and the closing edge its engine took, with its record and the directory it is kept in."""
+    window, and the closing edge its engine took, with its record and the directory it is kept in. ``record`` names
+    steps of the window, its first step 0, whose kernels' operands and results the engine's observer keeps in ``into``
+    (`window_rerun.observe`)."""
     from verity_vllm.pipeline.window_rerun import Arrival, Window
 
     try:
@@ -142,9 +148,29 @@ def rerun(second: Any, w: dict) -> dict:
             held={r["engine_id"]: (r["prompt_ids"], R.params(r), r["served"]) for r in w["held"]},
             arrivals=[Arrival(r["engine_id"], r["prompt_ids"], R.params(r), r["before_step"], r["after_empty"],
                               r["reset_before"]) for r in w["requests"]],
-            closing=w["closing_dir"]))
+            closing=w["closing_dir"], record=[w["lo"] + i for i in record], into=into))
     except RuntimeError as e:
         raise SystemExit(f"edge {w['edge']}: {e}") from e
+
+
+def recorded(w: dict, got: dict) -> dict[str, Any] | None:
+    """What a rerun's observers kept of the steps it recorded (`rerun`'s ``recorded``): each rank's counts, and of each
+    step what every rank kept beside what serving's trace says of it. A step is ``as_served`` where every rank observed
+    it with the served step's requests and tokens, by number."""
+    kept = got["recorded"]
+    if kept is None:
+        return None
+    steps = []
+    for s in kept["steps"]:
+        served = w["steps"].get(s)
+        served = served and {"num_reqs": len(served["rows"]), "num_tokens": sum(r[2] for r in served["rows"])}
+        ranks = [{"rank": r["rank"], **{k: v for k, v in t.items() if k != "step"}}
+                 for r in kept["ranks"] for t in r["steps"] if t["step"] == s - kept["steps"][0]]
+        steps.append({"step": s, "served": served, "ranks": ranks,
+                      "as_served": bool(served) and 0 < len(kept["ranks"]) == len(ranks) and all(
+                          (t["num_reqs"], t["num_tokens"]) == (served["num_reqs"], served["num_tokens"]) for t in ranks)})
+    return {"ranks": [{k: v for k, v in r.items() if k != "steps"} for r in kept["ranks"]], "steps": steps,
+            "as_served": all(s["as_served"] for s in steps)}
 
 
 def step_diff(want: dict[int, dict], got: dict[int, dict]) -> dict[str, Any]:
@@ -264,6 +290,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--checkpoint", type=Path)
     ap.add_argument("--tp", type=int, default=1, help="the tensor-parallel width the window was served at")
     ap.add_argument("--eager", action="store_true", help="the rerun's engine executes eagerly")
+    ap.add_argument("--record", type=int, nargs="+", default=[],
+                    help="steps of each window, its first step 0, whose kernels the engine's observer records with "
+                         "their operands and results, under --private; the engine then executes eagerly")
     ap.add_argument("--fresh-tactics", action="store_true",
                     help="the engine times FlashInfer's autotune tactics itself instead of running the served engine's")
     ap.add_argument("--private", type=Path, required=True,
@@ -271,6 +300,7 @@ def main(argv: list[str] | None = None) -> int:
                          "records, and the edges its engine keeps")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
+    a.eager = a.eager or bool(a.record)
     a.private = S.outside(a.private.resolve(), a.out)
     a.out.mkdir(parents=True, exist_ok=True)
     if sys.flags.hash_randomization:
@@ -295,15 +325,15 @@ def main(argv: list[str] | None = None) -> int:
                                   a.tp, lambda: R.refuse_tactics(tactics, under, meta.get("autotune")), a.eager)
     out |= {"tactics": R.tactics_ran(tactics, under), "engine_ready_s": ready}
     for w in windows:
-        got = rerun(second, w)
+        kept = a.private / f"edge-{w['edge']}"
+        got = rerun(second, w, a.record, kept / "recorded")
         out["windows"].append({
             "edge": w["edge"], "from_step": w["lo"], "to_step": w["hi"], "held": len(w["held"]),
             "arrivals": len(w["requests"]), "resumed": got["loaded"]["resumed"], "loaded": got["loaded"]["loaded"],
             "served_window_s": w["served_s"], "load_s": got["load_s"], "rerun_wall_s": got["wall_s"],
-            "compare_s": got["compare_s"],
+            "compare_s": got["compare_s"], "recorded": recorded(w, got),
             "closing_copy": copied(got["closing"]["rows"]), **compare(w, got)})
         (a.out / "rerun.json").write_text(json.dumps(out, indent=1))
-        kept = a.private / f"edge-{w['edge']}"
         kept.mkdir(parents=True, exist_ok=True)
         R.write_tokens(kept, got["tokens"])
         with open(R._kept(kept, "replay_steps.jsonl"), "w") as f:
@@ -317,7 +347,11 @@ def main(argv: list[str] | None = None) -> int:
          "steps_differing": x["schedule"]["steps_differing"], "requests": x["requests"],
          "requests_tokens_differing": x["requests_tokens_differing"], "closing_edge_equal": x["closing_edge"]["equal"],
          "blocks_written": x["closing_edge"]["blocks_written"],
-         "load_s": x["load_s"], "rerun_wall_s": x["rerun_wall_s"]} for x in out["windows"]]}))
+         "load_s": x["load_s"], "rerun_wall_s": x["rerun_wall_s"],
+         **({"recorded_as_served": x["recorded"]["as_served"],
+             "recorded_bytes": sum(r["snapshot_bytes"] for r in x["recorded"]["ranks"]),
+             "recorded_errors": sum(len(r["errors"]) for r in x["recorded"]["ranks"])} if x["recorded"] else {})}
+        for x in out["windows"]]}))
     return 0
 
 

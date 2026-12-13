@@ -317,6 +317,61 @@ def test_a_rerun_adds_each_arrival_at_its_step_holds_what_arrived_at_the_closing
     assert (out["closing_edge"]["blocks"], out["closing_edge"]["blocks_written"]) == (3, 2)
 
 
+def observers(eng: Engine, second, steps: dict[int, tuple[int, int]], ranks: int = 2) -> list[tuple[str, int, tuple]]:
+    """Give ``eng``'s executor ``ranks`` workers whose observers kept, of the step numbered k from where they were put
+    on, ``steps[k]`` requests and tokens; the calls it then takes, each with the step the trace would schedule next."""
+    calls: list[tuple[str, int, tuple]] = []
+
+    def rpc(fn, args=()):
+        calls.append((fn.__name__, second.trace.scheduled, args))
+        if fn.__name__ != "observed":
+            return list(range(ranks))
+        return [{"rank": r, "observed": 1 + max(steps), "events": 9, "snapshot_files": 2, "snapshot_bytes": 64, "errors": [],
+                 "steps": [{"step": k, "num_reqs": n, "num_tokens": t, "events": 4, "snapshots": 2} for k, (n, t) in steps.items()]}
+                for r in range(ranks)]
+
+    eng.engine_core.model_executor.collective_rpc = rpc
+    return calls
+
+
+def test_a_rerun_records_the_named_steps_under_an_observer_put_on_before_the_first_and_taken_off_after_the_last(tmp_path: Path, engine):
+    w = served_window(tmp_path)
+    eng = engine(w)
+    second, _ = RR.second_engine(w["header"], [], tmp_path)
+    calls = observers(eng, second, {0: (3, 3), 1: (3, 3)})
+    got = RR.rerun(second, w, [1, 2], tmp_path / "recorded")
+    # the window is steps 3 to 5: its steps 1 and 2 are 4 and 5, and the observer is off before the engine's next step,
+    # which takes the closing edge and goes on into step 6
+    assert calls == [("observe", 4, (str(tmp_path / "recorded"), [0, 1])), ("observed", 6, ()), ("flush", 7, ())]
+    assert got["recorded"]["steps"] == [4, 5] and RR.compare(w, got)["bit_exact"]
+    out = RR.recorded(w, got)
+    assert out["as_served"] and out["ranks"] == [{"rank": r, "observed": 2, "events": 9, "snapshot_files": 2, "snapshot_bytes": 64,
+                                                 "errors": []} for r in (0, 1)]
+    assert out["steps"][0] == {"step": 4, "served": {"num_reqs": 3, "num_tokens": 3}, "as_served": True, "ranks": [
+        {"rank": r, "num_reqs": 3, "num_tokens": 3, "events": 4, "snapshots": 2} for r in (0, 1)]}
+    assert RR.recorded(w, RR.rerun(second, w)) is None and [c[0] for c in calls[3:]] == ["flush"]
+
+
+def test_a_recorded_step_the_observer_saw_other_rows_of_or_did_not_keep_is_not_as_served(tmp_path: Path, engine):
+    w = served_window(tmp_path)
+    eng = engine(w)
+    second, _ = RR.second_engine(w["header"], [], tmp_path)
+    observers(eng, second, {0: (2, 3)})                   # step 3 with three rows where serving ran two; step 5 not kept
+    out = RR.recorded(w, RR.rerun(second, w, [0, 2], tmp_path / "recorded"))
+    assert [(s["step"], s["as_served"], len(s["ranks"])) for s in out["steps"]] == [(3, False, 2), (5, False, 0)]
+    assert not out["as_served"]
+
+
+def test_a_window_records_only_its_own_steps_and_into_a_directory(tmp_path: Path, engine):
+    w = served_window(tmp_path)
+    engine(w)
+    second, _ = RR.second_engine(w["header"], [], tmp_path)
+    with pytest.raises(SystemExit, match=r"edge 0: steps 3 to 6 are recorded.*steps of its own, 3 up to 6"):
+        RR.rerun(second, w, [0, 3], tmp_path / "recorded")
+    with pytest.raises(SystemExit, match="recorded into None"):
+        RR.rerun(second, w, [0])
+
+
 def test_a_rerun_that_differs_says_where(tmp_path: Path, engine):
     w = served_window(tmp_path)
     engine(w, (1,))                    # the rerun's engine holds other rows of block 1, which the window did not write

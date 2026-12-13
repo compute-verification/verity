@@ -117,7 +117,11 @@ edge, which its own cut takes once the last step the served trace has before it 
 step by step, each request's tokens sampled between the two edges, and the closing edge: the requests it holds, their
 generators, the pool's index and every rank's rows byte for byte (`RERUN="prod-carried=K"`, into
 `OUT/rerun-prod-carried-K`, or `prod-carried=K,K,...` for several windows in turn on one engine, emptied between two;
-rerun.json also has what each kept edge's copy took and the engine's whole stop at it). `replay.py` refuses the arm: its
+rerun.json also has what each kept edge's copy took and the engine's whole stop at it). `prod-carried=K=eager` reruns
+on an engine that executes eagerly, and `prod-carried=K=record:I,I,...` on such an engine under the adapter's observer
+(`verity_vllm.pipeline.window_rerun.observe`), which keeps the kernels of the window's steps `I`, its first step 0,
+with their operands and results on the node, a directory a rank; rerun.json then says what each rank kept and whether
+those steps had the served steps' requests and tokens. `replay.py` refuses the arm: its
 cut's period counts every schedule of its engine, those that scheduled nothing too, so a second engine cuts at other
 steps.
 

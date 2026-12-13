@@ -11,18 +11,24 @@ engine's own step trace records them, the tokens each request sampled in it, and
 which is serving's next edge where the rerun is exact, with the blocks of serving's pool there that the engine holds
 other rows of. Before a second window the engine is emptied of the first (`carried_pool.clear`).
 
+A window may name steps to record (``Window.record``): the rerun then runs under the adapter's observer
+(`observe.capture`), on every rank, which keeps each named step's kernels with their operands and results as the Match
+stage's capture keeps a workload's (its observation log and snapshots, a directory a rank). The engine must execute
+eagerly for it: a compiled engine replays CUDA graphs, whose kernels no observer sees.
+
 A window's requests are the caller's to give (their prompts, sampling parameters and, for a held one, its outputs so
 far): this module reads no served record.
 """
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-__all__ = ["Arrival", "Rerun", "Window"]
+__all__ = ["Arrival", "Rerun", "Window", "observe", "observed"]
 
 
 @dataclass(frozen=True)
@@ -44,7 +50,9 @@ class Window:
     ``lo`` up to ``hi``, as the served step trace numbers them, and ``empty``, the schedules that scheduled nothing
     right before ``lo``; ``held``, each request the opening edge held (its prompt, sampling parameters and outputs so
     far); ``arrivals``; and ``closing``, the directory of the edge that closes it, where serving kept it beside
-    ``opening``. A request that arrived while the served engine drained for the closing edge has ``before_step == hi``."""
+    ``opening``. A request that arrived while the served engine drained for the closing edge has ``before_step == hi``.
+    ``record`` names the steps of it to record, and ``into`` the directory their records are kept in, which hold
+    request values."""
 
     opening: Path
     lo: int
@@ -53,6 +61,46 @@ class Window:
     held: Mapping[str, tuple[Sequence[int], Any, Sequence[int]]]
     arrivals: Sequence[Arrival] = ()
     closing: Path | None = None
+    record: Sequence[int] = ()
+    into: Path | None = None
+
+
+def observe(worker: Any, directory: str, steps: Sequence[int]) -> int:
+    """In a worker (the executor's ``collective_rpc``): put the observer on this rank's runner. It numbers the steps
+    the runner executes from here on from 0, logs each one's kernels, the drafter's too, and keeps the operands and
+    results of ``steps``' under ``directory``/rank<r>. Returns the rank. Refused on an engine that does not execute
+    eagerly."""
+    from verity_vllm.engine.build import Engine
+    from verity_vllm.observe.capture import Capture, ObserverConfig
+
+    runner, rank = worker.model_runner, int(worker.rank)
+    if not worker.vllm_config.model_config.enforce_eager:
+        raise RuntimeError("the engine replays CUDA graphs, whose kernels no observer sees: a window is recorded on an "
+                           "engine that executes eagerly")
+    d = Path(directory) / f"rank{rank}"
+    d.mkdir(parents=True, exist_ok=True)
+    # the observer reads an engine's runner and model, which at any tensor-parallel world are this rank's
+    observer = Capture(Engine(None, runner, runner.model, {}, {}, {}, 0.0), header=None, log_path=d / "log.jsonl.gz",
+                       config=ObserverConfig(mode="record", draft=True, snapshot_steps=frozenset(steps), snapshot_dir=d))
+    observer.install()
+    worker._verity_window_observer = observer
+    return rank
+
+
+def observed(worker: Any) -> dict[str, Any]:
+    """In a worker: take `observe`'s observer off this rank's runner, its log closed and its snapshots indexed. The
+    rank, how many steps it observed, the events and snapshot bytes it wrote, each step it kept the operands of (its
+    requests, tokens, events and snapshots, by number) and where it failed (``errors``, the place of each); what it
+    failed with stays in the rank's directory (stats.json), which holds request values."""
+    observer = worker._verity_window_observer
+    del worker._verity_window_observer
+    stats = observer.close()
+    Path(observer.cfg.snapshot_dir, "stats.json").write_text(json.dumps(stats, default=str))
+    return {"rank": int(worker.rank), "observed": stats["steps"], "events": stats["events_written"],
+            "snapshot_files": stats["snapshot_files"], "snapshot_bytes": stats["snapshot_bytes"],
+            "errors": [e.get("where") for e in stats["errors"]],
+            "steps": [{k: s.get(k) for k in ("step", "num_reqs", "num_tokens", "events", "snapshots")}
+                      for s in stats["step_times"] if s["step"] in observer.cfg.snapshot_steps]}
 
 
 class Rerun:
@@ -69,14 +117,38 @@ class Rerun:
         self.trace = StepTrace().install(engine)
         self.windows = 0
         self._pending: list[Arrival] = []
+        self._record: tuple[Path, int, int, list[int]] | None = None
+        self._observing = False
+        self._recorded: list[dict[str, Any]] | None = None
         self._hooks = Hooks(tag="window-rerun")
         self._hooks.wrap(self.trace.sched, "schedule", self._before_schedule)
 
     def _before_schedule(self, schedule: Callable[..., Any]) -> Callable[..., Any]:
         def wrapped(*a: Any, **kw: Any) -> Any:
             self._add_due(scheduling=True)
+            self._observe_due()
             return schedule(*a, **kw)
         return wrapped
+
+    def _observe_due(self) -> None:
+        """Before a schedule call: put the observer on every rank where the next step is the first the window records.
+        A worker takes its calls in order, so the observer goes on once the step before has run."""
+        from verity_vllm.engine import handle
+
+        record = self._record
+        if record is not None and self._recorded is None and not self._observing and self.trace.scheduled == record[1]:
+            handle.executor(self.engine).collective_rpc(observe, args=(str(record[0]), record[3]))
+            self._observing = True
+
+    def _observed_due(self) -> None:
+        """After an engine step: take the observer off every rank once the last step the window records is scheduled,
+        so that it sees that step's kernels and none of the closing edge's copy."""
+        from verity_vllm.engine import handle
+
+        record = self._record
+        if self._observing and record is not None and self.trace.scheduled > record[2]:
+            self._recorded = handle.executor(self.engine).collective_rpc(observed)
+            self._observing = False
 
     def _add(self, r: Arrival) -> None:
         from verity_vllm.engine import handle
@@ -99,12 +171,21 @@ class Rerun:
     def window(self, w: Window) -> dict[str, Any]:
         """Rerun ``w``. The edge the engine started from (``loaded``, `carried_pool.load`'s), the window's steps by
         index (``steps``), each request's tokens sampled in it (``tokens``), the closing edge's record and the
-        directory the engine kept it in (``closing``, ``closing_dir``), and the seconds the load, the rerun and the
-        closing pool's comparison with serving's (``w.closing``) took."""
+        directory the engine kept it in (``closing``, ``closing_dir``), the seconds the load, the rerun and the
+        closing pool's comparison with serving's (``w.closing``) took, and where ``w`` names steps to record, those
+        steps and what each rank's observer kept of them (``recorded``: `observed`'s of each rank, whose step 0 is the
+        first of them)."""
         from verity_vllm.engine import handle
         from verity_vllm.pipeline import carried_pool
 
         eng, trace, clock = self.engine, self.trace, self.clock
+        record = sorted(set(w.record))
+        self._record = self._recorded = None
+        if record:
+            if w.into is None or record[0] < w.lo or record[-1] >= w.hi:
+                raise RuntimeError(f"steps {record[0]} to {record[-1]} are recorded into {w.into}: a window records "
+                                   f"steps of its own, {w.lo} up to {w.hi}, into a directory")
+            self._record = (w.into, record[0], record[-1], [s - record[0] for s in record])
         boundary = self.seam.named(handle.core(eng), "boundary")
         if self.windows:
             carried_pool.clear(eng, seam=self.seam)
@@ -133,6 +214,7 @@ class Rerun:
                     raise RuntimeError(f"the rerun is idle at step {trace.scheduled}, short of the closing edge at {w.hi}")
             for o in eng.step():
                 tokens[o.request_id] = [int(x) for x in o.outputs[0].token_ids]
+            self._observed_due()
         t2 = clock()
         handle.executor(eng).collective_rpc(carried_pool.flush)
         closing = boundary.edges[-1]
@@ -144,8 +226,11 @@ class Rerun:
                 tokens[h["id"]] = tokens[h["id"]][:h["n"] - before.get(h["id"], 0)]
         steps = {r["step"]: r for r in trace.records[first:] if r["kind"] == "step" and w.lo <= r["step"] < w.hi}
         compare_s = closing["against"]["compare_s"] if closing["against"] else 0.0
+        recorded = {"steps": record, "ranks": self._recorded} if record else None
+        self._record = None
         return {"loaded": loaded, "load_s": t1 - t0, "wall_s": t2 - t1 - compare_s, "compare_s": compare_s, "steps": steps,
-                "tokens": tokens, "closing": closing, "closing_dir": boundary.dir / f"edge-{closing['edge']}"}
+                "tokens": tokens, "closing": closing, "closing_dir": boundary.dir / f"edge-{closing['edge']}",
+                "recorded": recorded}
 
     def uninstall(self) -> None:
         self._hooks.uninstall()

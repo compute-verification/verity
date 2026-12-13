@@ -192,8 +192,9 @@ PUBLIC = {
                                        "(SentFeed), configured by VERITY_CUT, which the trace corpus's cut traces serve under",
     "verity_vllm.pipeline.window_rerun": "I1: a served window rerun on a second engine from the carried pool it opened: the "
                                          "engine started once and handed window after window (Rerun), each as the caller "
-                                         "reads it from serving's record (Window, Arrival); benchmarks/serve_tax's rerun.py "
-                                         "hands it an arm's windows",
+                                         "reads it from serving's record (Window, Arrival), the steps a window names "
+                                         "recorded by the observer on every rank (observe, observed); "
+                                         "benchmarks/serve_tax's rerun.py hands it an arm's windows",
     "verity_vllm.pipeline.scheme_plugin": "I1: schemes turned on by name inside vLLM's own OpenAI server: its general "
                                           "plugin (register) and ASGI middleware (Front), configured by VERITY_PROTOCOLS, "
                                           "which serve-tax's tick arms and the trace corpus serve under",
