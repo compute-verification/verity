@@ -1,8 +1,10 @@
 """The memory specs' runs the loop's benchmark (`benchmarks/loop/run.py`) makes, each a `Run` of `RUNS` with its sizes,
 the spec, the run's configuration, its statement and what each party's machine gives it: PoUS's run (`PousVerifier.RunSpec`), the
-wipe's (`MemoryAttester.WipeSpec`) and PoUB's P2 run (`Poub.P2RunSpec`), under the test signers' schemes, and P2's run
-on the devices a deployment binds (`p2-devices`: `p2_device` over the adapter's store, `loop_device`). The benchmark
-loads it by file; the prover's process (`verity.runtime.process`) imports it by name and reads the run it is in from
+wipe's (`MemoryAttester.WipeSpec`) and PoUB's P2 run (`Poub.P2RunSpec`), under the test signers' schemes, the wipe's on
+its device over host memory (`wipe-devices`: `wipe_device` over a `wipe_store.StoreProver`, its served fill 1 GiB in
+messages of the spec's largest chunk), and P2's run on the devices a deployment binds (`p2-devices`: `p2_device` over
+the adapter's store, `loop_device`). The benchmark
+loads it by file; a party's process (`verity.runtime.process`) imports it by name and reads the run it is in from
 `ENV`, whose protocol is the module's `PROTOCOL`. Each spec is served with its statement said in the run
 (`adaptive`)."""
 
@@ -30,7 +32,7 @@ MEMORY = ROOT / "tests/verity/protocols/accounting/memory"
 TESTS = [MEMORY / "pous/verifier/check", MEMORY / "pous/verifier", MEMORY / "pous/attester/lean",
          MEMORY / "poub/verifier/lean"]
 ENV = "VERITY_LOOP_RUN"
-"""What the prover's process reads of its run: JSON ``{"kind", "size", "out"}``."""
+"""What a party's process reads of its run: JSON ``{"kind", "size", "out"}``."""
 ATTESTER = "memory"
 SECRET = b"the verifier's secret"
 
@@ -113,14 +115,14 @@ def _pous_point(size: dict):
 
 @functools.cache
 def _pous_store(store: int, challenges: int, limit_ns: int):
-    from verity.protocols.accounting.memory.pous.prover import period_prover
     point = _pous_point({"store": store, "challenges": challenges, "limit_ns": limit_ns})
-    return point, period_prover.setup_store(bytes(i % 256 for i in range(store)), SECRET, point)
+    L, _ = _devices()
+    return point, L.held(bytes(i % 256 for i in range(store)), SECRET, point)
 
 
 def pous(run: Run, size: dict, out: Path) -> Case:
-    """PoUS's run at the small point (`period.W`, 128-byte blocks), a store of `size["store"]` bytes,
-    `size["challenges"]` timed rounds within `size["limit_ns"]` after `size["warmups"]` warm-ups."""
+    """PoUS's run at the small point (`period.W`, 128-byte blocks) on the adapter's store of `size["store"]` bytes
+    (`loop_devices.held`), `size["challenges"]` timed rounds within `size["limit_ns"]` after `size["warmups"]` warm-ups."""
     _paths()
     from test_run import LEAN
 
@@ -209,6 +211,14 @@ def _wipe_capabilities(case: Case, party: str) -> dict[str, Any]:
     return {"programs": {case.id: {**programs, "ack": acked}}}
 
 
+def _wipe_devices_capabilities(case: Case, party: str) -> dict[str, Any]:
+    from verity.protocols.accounting.memory.pous.prover import wipe_device, wipe_store
+    if party != "prover":
+        return _wipe_capabilities(case, party)
+    store = wipe_store.StoreProver(_wipe_params(case.size), wipe_store.HostMemory())
+    return {"programs": {case.id: wipe_device.programs(store)}}
+
+
 def _p2():
     _paths()
     return _module("loop_p2_run_spec", MEMORY / "poub/verifier/lean/test_p2_run_spec.py")
@@ -259,11 +269,12 @@ def _devices():
 
 
 def _adapter_store(out: Path):
-    """The adapter's store of 4 blocks (`loop_devices.store`), encoded by the run's process and pickled in `out`, which
-    the prover's process loads."""
+    """The adapter's store of 4 blocks as one run of PoUS's setup's spec leaves it (`loop_devices.set_up`), made by the
+    run's process and pickled in `out`, which the prover's process loads."""
     path = out / "adapter-store.pickle"
     if not path.exists():
-        path.write_bytes(pickle.dumps(_devices()[0].store(4)))
+        L, _ = _devices()
+        path.write_bytes(pickle.dumps(L.set_up(L.weights(), 4)))
     return pickle.loads(path.read_bytes())
 
 
@@ -346,6 +357,9 @@ RUNS: tuple[Run, ...] = (
     Run("wipe", lambda: {"labels": 1 << 20, "chunk": 1 << 14, "reads": 2_152, "limit_ns": 20_000_000},
         lambda: {"labels": 4, "chunk": 3, "reads": 3, "limit_ns": 3_000_000},
         wipe, _wipe_capabilities, fill=True),
+    Run("wipe-devices", lambda: {"labels": 1 << 24, "chunk": 1 << 14, "reads": 2_152, "limit_ns": 20_000_000},
+        lambda: {"labels": 4, "chunk": 3, "reads": 3, "limit_ns": 3_000_000},
+        wipe, _wipe_devices_capabilities, fill=True),
     Run("p2", _p2_session, _p2_session, p2, _p2_capabilities),
     Run("p2-devices", _p2_session, _p2_session, p2_devices, _p2_devices_capabilities),
 )
@@ -353,7 +367,7 @@ RUNS: tuple[Run, ...] = (
 
 @functools.cache
 def here() -> Case:
-    """The run `ENV` names, in the prover's process."""
+    """The run `ENV` names, in a party's process."""
     said = json.loads(of(__file__).get(ENV))
     run = next(r for r in RUNS if r.name == said["kind"])
     return run.case(said["size"], Path(said["out"]))

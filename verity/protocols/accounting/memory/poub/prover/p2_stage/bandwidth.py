@@ -8,7 +8,7 @@
                  [--skip-layer L | --cache] [--expect accept|reject] [--device cuda] [--ref-decode]
                  [--case-dir DIR [--case-exe EXE]]
 
-**The plan.** A pass reads the units of the registration's plan (`p2_parties.plan_of`), which the verifier holds and sends
+**The plan.** A pass reads the units of the registration's plan (`p2.plan_of`), which the verifier holds and sends
 with it: `tensor_plan`, the units holding a tensor's block, so not the store's padding past the last tensor (it is
 PoUS's, and the decode never reads it). `registration --layout` writes it into the registration.
 
@@ -77,7 +77,7 @@ from verity.commitments import advice
 from verity.commitments.identity import canonical_json_bytes
 from verity.commitments.merkle import levels, merkle_depth
 from verity.protocols.accounting.memory.poub.prover import p2_party_prover
-from verity.protocols.accounting.memory.poub.verifier import coins, ledger, p2, p2_case, p2_parties, receipts
+from verity.protocols.accounting.memory.poub.verifier import coins, ledger, p2, p2_case, receipts
 from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
 from verity.protocols.accounting.memory.pous.verifier import period
 from verity.protocols.accounting.memory.pous.verifier import verifier as V
@@ -530,9 +530,9 @@ class Prover:
         self.kept = doc
 
     def hold(self, registration: dict) -> None:
-        if p2_parties.registration_of(registration) != self.registration:
+        if p2.registration_of(registration) != self.registration:
             raise ValueError("the verifier's registration is not this store's")
-        self.engine.serve(p2_parties.plan_of(registration, self.registration))
+        self.engine.serve(p2.plan_of(registration, self.registration))
 
     def end(self, commitment: coins.LiveCommitment, openings: list[coins.LiveOpening]) -> None:
         why = coins.received_reason(commitment, [self.received[t] for t in sorted(self.received)], openings)
@@ -612,8 +612,8 @@ class Prover:
         return out
 
 
-WINDOWS, PASSES, SAMPLES = (p2_parties.SESSION[k] for k in ("windows", "passes", "samples"))
-WINDOW_S, DEADLINE_S = p2_parties.SESSION["window_ns"] / 1e9, p2_parties.SESSION["deadline_ns"] / 1e9
+WINDOWS, PASSES, SAMPLES = (p2.SESSION[k] for k in ("windows", "passes", "samples"))
+WINDOW_S, DEADLINE_S = p2.SESSION["window_ns"] / 1e9, p2.SESSION["deadline_ns"] / 1e9
 BINDING_TAG = b"verity/remote-bandwidth/served-window/v1"
 #: the session's record, and its case until `decide` answers it, in the private directory
 SESSION, HELD = "session.json", "held-case.json"
@@ -632,12 +632,12 @@ def binding(model: str, revision: str, window: int) -> bytes:
 
 def request(node: bytes, *, windows: int = WINDOWS, passes: int = PASSES, samples: int = SAMPLES,
             window_s: float = WINDOW_S, deadline_s: float = DEADLINE_S) -> dict[str, Any]:
-    return p2_parties.request_of(node, windows=windows, passes=passes, samples=samples, window_ns=int(window_s * 1e9),
-                               deadline_ns=int(deadline_s * 1e9))
+    return p2.request_of(node, windows=windows, passes=passes, samples=samples, window_ns=int(window_s * 1e9),
+                         deadline_ns=int(deadline_s * 1e9))
 
 
 def _no(verdict: str, reason: str) -> dict[str, Any]:
-    return {"commitment": None, "profile": None, "protocol": p2_parties.PROTOCOL, "public": None, "reason": reason,
+    return {"commitment": None, "profile": None, "protocol": p2.PROTOCOL, "public": None, "reason": reason,
             "verdict": verdict}
 
 
@@ -683,13 +683,13 @@ def public_answer(judged: Mapping[str, Any], bind: bytes, scope: str, r_bytes_pe
 
         public |= {"gamma": str(1 - Fraction(public["q_bytes"] * 10**9, r_bytes_per_s * public["span_ns"])),
                    "r_bytes_per_s": r_bytes_per_s}
-        profile["gamma_terms"] = p2_parties.GAMMA_TERMS
+        profile["gamma_terms"] = p2.GAMMA_TERMS
     return out | {"public": public, "profile": profile}
 
 
 def key_of(deployment: Mapping[str, Any], trusted_sha512: str | None = None) -> str | None:
     """`trusted_sha512`, a rehearsal's, else the configuration's pin for the close."""
-    pinned = mc.pinned(deployment["pins"], p2_parties.CLOSER_PARTY, p2_parties.COMPONENT)
+    pinned = mc.pinned(deployment["pins"], p2.CLOSER_PARTY, p2.COMPONENT)
     return trusted_sha512 or min(pinned, default=None)
 
 
@@ -699,11 +699,11 @@ def key_record(case: Mapping[str, Any], trusted_sha512: str, deployment: Mapping
     its party (`memory_attester.ATTESTER_MACHINE`), never by the address the party was reached at."""
     key = p2_case.close_key(case)
     key_sha = None if key is None else hashlib.sha512(key).hexdigest()
-    pinned = mc.pinned(deployment["pins"], p2_parties.CLOSER_PARTY, p2_parties.COMPONENT)
+    pinned = mc.pinned(deployment["pins"], p2.CLOSER_PARTY, p2.COMPONENT)
     return {"key_sha512": key_sha, "key_pinned": key_sha == trusted_sha512,
             "key_pin": "run", "pins_matched": trusted_sha512 in pinned,
             mc.PREMISE: mc.trusted_device(
-                deployment["pins"], p2_parties.CLOSER_PARTY, p2_parties.COMPONENT, key_sha,
+                deployment["pins"], p2.CLOSER_PARTY, p2.COMPONENT, key_sha,
                 f"the bandwidth verifier, which signs the close with the memory attester's key on {mc.ATTESTER_MACHINE}",
                 configuration=deployment["configuration"], committed=deployment["committed"])}
 
@@ -769,7 +769,7 @@ def decide(private: Path, public: Path, *, bind: bytes, window: int, pous_case: 
     if out.get("reason"):
         out = out | {"reason": mc.unnamed(out["reason"], (doc["request"].get("node"), socket.gethostname()),
                                           (doc.get("party_host"),))}
-    pinned = mc.pinned(deployed["pins"], p2_parties.CLOSER_PARTY, p2_parties.COMPONENT)
+    pinned = mc.pinned(deployed["pins"], p2.CLOSER_PARTY, p2.COMPONENT)
     development = period.development_of(trusted_sha512, pinned)
     period.publish(public, out, development)
     _write(public / "bandwidth.json", summary | {"development": development, "verdict": out["verdict"],
@@ -827,9 +827,9 @@ class Held:
         self.kept = doc
 
     def hold(self, registration: Mapping[str, Any]) -> None:
-        if p2_parties.registration_of(registration) != self.registration:
+        if p2.registration_of(registration) != self.registration:
             raise ValueError("the verifier's registration is not the held store's")
-        self.plan = p2_parties.plan_of(registration, self.registration)
+        self.plan = p2.plan_of(registration, self.registration)
 
     def end(self, commitment: coins.LiveCommitment, openings: Sequence[coins.LiveOpening]) -> None:
         why = coins.received_reason(commitment, [self.received[t] for t in sorted(self.received)], openings)
@@ -965,7 +965,7 @@ class Attached:
                 f.write(canonical_json_bytes(dict(prover.kept)) + b"\n")
         _write(private / SESSION, {
             "answer": answer, "verifier_rc": rc, "request": dict(request_),
-            "registration": None if prover is None else p2_parties.registration_json(prover.registration, prover.plan),
+            "registration": None if prover is None else p2.registration_json(prover.registration, prover.plan),
             "steps": None if prover is None else prover.steps, "opened": None if prover is None else prover.opened,
             "pous_session": sid.hex(), "session": None if p2_session is None else p2_session.hex(), "party": command,
             "party_host": party_host, "card": card, "r_bytes_per_s": r_bytes_per_s,
@@ -974,7 +974,7 @@ class Attached:
 
 
 def registration_file(reg: p2.Registration, path: Path, plan: receipts.Plan | None = None) -> None:
-    path.write_text(json.dumps(p2_parties.registration_json(reg, plan), indent=1, sort_keys=True) + "\n")
+    path.write_text(json.dumps(p2.registration_json(reg, plan), indent=1, sort_keys=True) + "\n")
 
 
 # --- the session -------------------------------------------------------------------------------------------------------
@@ -1043,7 +1043,7 @@ def session(a: argparse.Namespace) -> int:
         list(pool.map(abs, range(a.workers)))  # a fork pool starts every worker at its first task: before CUDA does
     node = a.node.encode()
     reg = registration_of_store(a.store, node)
-    if a.registration is not None and p2_parties.registration_of(json.loads(a.registration.read_text())) != reg:
+    if a.registration is not None and p2.registration_of(json.loads(a.registration.read_text())) != reg:
         raise SystemExit("the store's registration is not --registration's")
     with open(out / "prover.log", "a") as log_f:
 
@@ -1057,8 +1057,8 @@ def session(a: argparse.Namespace) -> int:
                         skip_layer=a.skip_layer, ref_decode=a.ref_decode)
         prover = Prover(engine, vk, pool, log, cache=a.cache)
         setup_s = time.perf_counter() - t0
-        request = p2_parties.request_of(node, windows=a.windows, passes=a.passes, samples=a.samples,
-                                      window_ns=int(a.window_s * 1e9), deadline_ns=int(a.deadline_s * 1e9))
+        request = p2.request_of(node, windows=a.windows, passes=a.passes, samples=a.samples,
+                              window_ns=int(a.window_s * 1e9), deadline_ns=int(a.deadline_s * 1e9))
         log(json.dumps({"start": {"node": a.node, "units": reg.blocks, "registration": reg.digest.hex(),
                                   "request": request, "setup_s": round(setup_s, 3), "host": socket.gethostname(),
                                   "skip_layer": a.skip_layer, "cache": a.cache}}))
@@ -1098,7 +1098,7 @@ def session(a: argparse.Namespace) -> int:
         pool.shutdown()
     line = verdict_line(answer, a.expect)
     verifier = (f"party {a.party} at {a.party_host}" if a.party else a.verifier or f"tcp {a.connect}")
-    doc = {"answer": answer, "request": request, "registration": p2_parties.registration_json(reg, engine.plan),
+    doc = {"answer": answer, "request": request, "registration": p2.registration_json(reg, engine.plan),
            "steps": prover.steps,
            "opened": prover.opened, "setup_s": round(setup_s, 3), "session_wall_s": round(wall, 3),
            "verifier_rc": rc, "verifier": verifier, "prover_host": socket.gethostname(),
@@ -1129,8 +1129,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     to.add_argument("--party", help="the shell command (ssh to the auditor's gate) that starts p2_parties --listen there")
     s.add_argument("--party-host", help="with --party: the address its port is reached at from here")
     s.add_argument("--out", type=Path, required=True)
-    held = p2_parties.SESSION
-    s.add_argument("--windows", type=int, default=held["windows"], help="default the auditor's (`p2_parties.SESSION`)")
+    held = p2.SESSION
+    s.add_argument("--windows", type=int, default=held["windows"], help="default the auditor's (`p2.SESSION`)")
     s.add_argument("--passes", type=int, default=held["passes"])
     s.add_argument("--samples", type=int, default=held["samples"])
     s.add_argument("--window-s", type=float, default=held["window_ns"] / 1e9)

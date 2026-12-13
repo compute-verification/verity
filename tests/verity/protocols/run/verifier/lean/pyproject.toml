@@ -56,6 +56,11 @@ inputs = [
           "verity/protocols/accounting/memory/pous", "verity/protocols/accounting/memory/poub/verifier",
           "verity/protocols/accounting/memory/poub/prover/__init__.py", "verity/protocols/accounting/memory/poub/prover/audit_prover.py",
           "verity/protocols/accounting/memory/poub/prover/p2_prover.py", "verity/protocols/accounting/memory/poub/prover/p2_party_prover.py",
+          # the memory list's store is the adapter's, set up by a run of PoUS's setup's spec (`loop_devices.set_up`), and
+          # PoUB-P2's device over it
+          "tests/verity/protocols/accounting/memory/loop_devices.py",
+          "verity/protocols/accounting/memory/poub/prover/p2_device.py", "verity/protocols/accounting/memory/poub/prover/p2_stage/__init__.py",
+          "verity/protocols/accounting/memory/poub/prover/p2_stage/bandwidth.py",
           "verity/protocols/accounting/memory/pous/attester/lean", "verity/commitments/attest/lean",
           "verity/protocols/proof/spot/verifier/lean", "verity/protocols/proof/spot_flock/verifier/lean", "verity/protocols/proof/flock/verifier",
           "verity/circuits/base", "verity/circuits/lean", "verity/commitments/lean",

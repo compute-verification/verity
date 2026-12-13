@@ -14,7 +14,8 @@ subprotocols' packages:
   `product id subprotocols`, the `Core.Protocol` of the older composition, with its verdict rule, its formats and the commitment's binding (`Product.lean`);
   `same id ss components`, the product whose subprotocols `ss` must commit to one record (`Same.lean`), and `tiedSame id
   ss ties components`, `same` whose subprotocols of each tie must name one value (`TiedSame.lean`); all over blobs
-  (`Blobs.lean`); the stub subprotocols (`Stubs.lean`); and the `#guard`s that pin the rules (`Guards.lean`).
+  (`Blobs.lean`). The stub subprotocols and the `#guard`s that pin the rules are the protocol examples' test package's
+  (`tests/verity/protocols/lean/ProtocolExamples/Stubs.lean`, `CompositionGuards.lean`).
 - `core_onsite` (`verity/protocols/onsite/verifier/lean`): onsite's list, and its older composition `Core.Onsite.protocol` (`verity/onsite/v1`): SPOT, the inference-only policy,
   Pearl+'s run verdict, PoUS, PoUB-P2 (on PoUS's store), network attestation and the memory attester's
   wipe, the policy and SPOT on one registration record, Pearl+'s run on it and its W the one it is chained after, as at
@@ -50,8 +51,10 @@ with the network attester a party, and PoUS, PoUB and the wipe, with the memory 
 (`Core.Onsite.entries`). The policy's and SPOT's entries, and every entry of `countedList`, are checks. `onsite spec`
 also hosts PoUS's, PoUB's and the wipe's entries alone, as a list on one statement that states the
 store once (`Core.Onsite.memory`, `verity/onsite/memory/v1`). `product spec` hosts the two lists
-(`Core.Composites.lists`), which is what `verity.build.build` gives a configuration's parties to walk. A list holds one
-run of each subprotocol: no registration read once at its head, and no loop over a monitoring period's epochs.
+(`Core.Composites.lists`) and three that are no list: registration's log's check and PoUS's setup, each run once
+before the period, and Pearl+'s run, which its parameters before the epoch run before the list's
+(`Core.Composites.specs`). These are what `verity.build.build` gives a configuration's parties to walk. A list holds
+one run of each subprotocol: no registration read once at its head, and no loop over a monitoring period's epochs.
 
 These two older compositions are the only ones a verifier runs. `product IDS id | check | serve` (`verity/protocols/onsite/verifier/lean/CoreComposites.lean`,
 `Core.Composites.ofIds`; its Python, `verity.build.COMPOSITES`, holds a v0 configuration's subprotocols) is each one's
@@ -111,7 +114,8 @@ subprotocol accepts its own case, and the commitment is `bind` of the subprotoco
 
 Every subprotocol of both products is ported to its own `Core.Protocol`.
 
-A subprotocol without a port is a stub, `Core.Example.protocol` under an id that says so (`Stubs.lean`). A port replaces
+A subprotocol without a port is a stub, `Core.Example.protocol` under an id that says so
+(`tests/verity/protocols/lean/ProtocolExamples/Stubs.lean`). A port replaces
 its stub in `Core.Onsite.components` and `Core.Remote.components` with its own `Core.Protocol` value, its package a
 `[[require]]` of each product, keeping each list in the order of its ids (`ordered`, which each product's `#guard`
 checks), and deletes the stub. The difftest's reference (`tests/verity/protocols/run/verifier/lean/reference.py`) replaces the stub's mirror with the port's

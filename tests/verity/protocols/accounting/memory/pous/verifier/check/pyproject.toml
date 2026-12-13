@@ -31,6 +31,7 @@ untraced = [
     "test_run_protocol.py",
     "test_run_spec_devices.py",
     "test_setup_difftest.py",
+    "test_setup_spec.py",
     "test_timed_audit.py",
     "test_verdict_difftest.py",
 ]

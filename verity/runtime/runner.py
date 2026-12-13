@@ -108,6 +108,8 @@ class Host:
         self.finished: Finish | None = None
         self.started = False
         self.early: list[tuple[str, bytes, int | None]] = []
+        #: the times of the timers it set alone (`Timer.alone`)
+        self.alone: set[int] = set()
 
     def start(self) -> None:
         """The start entry and each channel's hello; the party itself starts once every handshake is done."""
@@ -199,6 +201,7 @@ class Host:
 
     def _do(self, a: Action) -> None:
         if isinstance(a, Timer):
+            (self.alone.add if a.alone else self.alone.discard)(a.at)
             a = Send("clock", Message("ClockAlarm", {"at": a.at}))
         if isinstance(a, Send):
             ep = self.endpoints.get(a.channel)
@@ -398,9 +401,15 @@ class Runtime:
     def _fire(self, s: _Source) -> None:
         s._send(s.source.fire(s.source.now()))
 
+    def _alone(self, s: _Source) -> int | None:
+        """The earliest alarm on the clock `s` that its party set alone (`Timer.alone`)."""
+        return min((a for a in s.source.alarms if a in self.hosts[s.owner].alone), default=None)
+
     def _idle(self) -> bool:
         """Let time pass: release what an adversary holds, wait on the streams, or advance virtual time to the next
-        frame in flight or alarm. False when nothing can happen any more."""
+        frame in flight or alarm. With streams open and every peer connected, a virtual clock's alarm its party set
+        alone fires once nothing is ready on them, which the wait polls for; its other alarms wait on them. False when
+        nothing can happen any more."""
         pipes = self._pipes()
         if any(isinstance(p, Adversary) and p.idle() for p in pipes):
             return True
@@ -409,8 +418,13 @@ class Runtime:
         real = [s for s in clocks if not s.source.virtual]
         streams = [fd for p in pipes for fd in filenos(p)]
         kids = {self.children[n][0].stdout.fileno(): n for n in self.children if n not in self.ended} if streams else {}
+        connecting = any(isinstance(q := p.pipe if isinstance(p, Adversary) else p, Listened) and q.waiting
+                         for p in pipes)
+        alone = ([s for s in clocks if s.source.virtual and self._alone(s) is not None]
+                 if streams and not real and not connecting else [])
         if streams or real:
-            timeout = None if not real else max(0, min(s.source.alarm() - s.source.now() for s in real)) / 1e9
+            timeout = 0 if alone else None if not real else max(0, min(s.source.alarm() - s.source.now()
+                                                                        for s in real)) / 1e9
             if streams:
                 ready, _, _ = select.select(streams + list(kids), [], [], timeout)
             else:
@@ -422,6 +436,11 @@ class Runtime:
             for fd in ready:
                 if fd in kids:
                     self._hear(kids[fd])
+            if alone and not ready:
+                s = min(alone, key=self._alone)
+                s.source.time.advance(self._alone(s))
+                self._fire(s)
+                return True
             if streams:
                 return True
             return bool(real)

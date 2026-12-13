@@ -21,11 +21,18 @@ untraced = ["test_example_port.py", "test_protocol_port.py", "test_program_decod
 # and what it imports; `Base.JsonParse`, the JSON parser's port). The annotation port's test builds `annot-difftest`,
 # which reads `Circuits.Annot`, `Circuits.AnnotExpand` and what they import (`verity_difftest.annot.INPUTS`), and holds
 # it to `verity.circuits.query_ast`. The protocol-mode tests build the core protocol interface's example
-# (`core-protocol-example`) and the canonical reader's port (`core-canonical-json-difftest`), which read the interface
+# (`core-protocol-example`, in the protocol examples' package, `tests/verity/protocols/lean`, which Lake reads with the
+# lakefiles and manifests of its other requirements, the run verifier's, the account's and the Site's) and the canonical
+# reader's port (`core-canonical-json-difftest`), which read the interface
 # package and, of Flock's verifier, which it requires by path, the
 # package's configuration, the names it imports the base modules by (`Flock.Bytes`, `Flock.Canon`, `Flock.Hash`) and
 # the packages that one requires.
-inputs = ["verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/protocols/lake-manifest.json", "verity/runtime/lean", "verity/protocols/proof/recursion/verifier/lean", "verity/protocols/proof/flock/verifier/lakefile.toml", "verity/protocols/proof/flock/verifier/lake-manifest.json",
+inputs = ["tests/verity/protocols/lean",
+          "verity/protocols/run/verifier/lean/lakefile.toml", "verity/protocols/run/verifier/lean/lake-manifest.json",
+          "verity/protocols/accounting/verifier/lean/lakefile.toml",
+          "verity/protocols/accounting/verifier/lean/lake-manifest.json",
+          "verity/site/lean/lakefile.toml", "verity/site/lean/lake-manifest.json",
+          "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/protocols/lake-manifest.json", "verity/runtime/lean", "verity/protocols/proof/recursion/verifier/lean", "verity/protocols/proof/flock/verifier/lakefile.toml", "verity/protocols/proof/flock/verifier/lake-manifest.json",
           "verity/protocols/proof/flock/verifier/lean-toolchain", "verity/protocols/proof/flock/verifier/Flock/Bytes.lean",
           "verity/protocols/proof/flock/verifier/Flock/Canon.lean", "verity/protocols/proof/flock/verifier/Flock/Hash.lean",
           "verity/circuits/base", "verity/circuits/lean", "verity/commitments/lean",

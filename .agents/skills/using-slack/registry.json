@@ -420,7 +420,7 @@
       "linear_label": "lane:compute-research",
       "owns": [
         "tests/verity/tests/test_cards.py", "tests/verity/tests/test_imports.py", "tests/verity/tests/test_nodes.py", "tests/verity/tests/test_sheet_lean.py",
-        "hardware/",
+        "calibration/hardware/",
         "calibration/pouw/tensor_kinds/",
         "calibration/pouw/opcode_probe/",
         "calibration/pouw/sass_census/",

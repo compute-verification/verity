@@ -46,9 +46,12 @@ per unit σ and y.  `Sketcher` is its CPU reference.
 from __future__ import annotations
 
 import hashlib
+import json
+import re
 import struct
-from collections.abc import Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from verity.commitments.randomness import frame
 from verity.protocols.accounting.memory.pous.verifier import setup
@@ -68,6 +71,26 @@ SECTOR_BYTES = 32
 UNIT_SECTORS = UNIT_BYTES // SECTOR_BYTES
 BLOCK_SIGN_BYTES = BLOCK_BYTES // 8
 """A block's share of each sign row, in bytes: 257, so block j's signs are whole bytes of the row."""
+PROTOCOL = "verity/remote-bandwidth/p2/v0"
+SESSION = {"deadline_ns": 10**9, "passes": 4, "samples": 1024, "window_ns": 20 * 10**9, "windows": 6}
+"""The auditor's session parameters, which a request must carry as they are (`params_of`): the served bandwidth piece's
+(`p2_stage/bandwidth.py`'s defaults, over the store the PoUS piece holds), six windows of at least 20 s,
+four passes each, 1,024 openings a window and an allowance of 1 s. At δ = 2^-40 an accepted session's ε is
+δ + 6,144/2^64 (`EPS_TERMS`), about 9.1e-13, which leaves out Σ_t adv_t (SHA-512 stream as PRF: not priced, not
+assumed)."""
+#: what an accepted session's `eps` sums (`core_answer`)
+EPS_TERMS = ("δ and the samples' rejected first words, δ + Σ samples/2^64, the terms `Poub.Protocol.certify` sums; "
+             "not the sketch's term at units (`SketchBoundP2`, drafted), and not Σ_t adv_t (SHA-512 stream as PRF: "
+             "not priced, not assumed)")
+#: what an accepted session's `gamma` is against, and what it and `q_bytes` are before (`core_answer`)
+GAMMA_TERMS = ("μ_timing + μ_sample only, 1 − q_bytes/(R · span), R the read rate `r_bytes_per_s`; q_bytes and γ are "
+               "before μ_chip, λ, μ_rebuild, μ_host, μ_link and μ_carrier, which `audit.ledger` does not take off a P2 "
+               "record")
+_HEX = re.compile(r"(?:[0-9a-f]{2})*")
+#: PoUB's P2 session's name in a deployment configuration: in its `protocols` and a binding's table
+COMPONENT = "bandwidth"
+#: its `[[pin]]` names PoUS's key: it signs the close with the memory attester's PoUS key
+CLOSER_PARTY = "bandwidth-verifier"
 
 
 def codec_of(params: P2Params) -> P2Codec:
@@ -231,5 +254,121 @@ def check(registration: Registration, seed: bytes, plan: Plan, root: bytes, i: i
     return None
 
 
-__all__ = ["BLOCK_BYTES", "Opening", "Registration", "Sketcher", "UNIT_BLOCKS", "UNIT_BYTES",
-           "codec_of", "register"]
+def _pairs(kvs: list) -> dict:
+    if len({k for k, _ in kvs}) != len(kvs):
+        raise ValueError("an object names a key twice")
+    return dict(kvs)
+
+
+def _refused(text: str) -> Any:
+    raise ValueError(f"{text} is not an integer or a JSON constant")
+
+
+def _strings(doc: Any) -> Iterator[str]:
+    if isinstance(doc, str):
+        yield doc
+    elif isinstance(doc, list):
+        for x in doc:
+            yield from _strings(x)
+    elif isinstance(doc, dict):
+        for k, v in doc.items():
+            yield k
+            yield from _strings(v)
+
+
+def line_json(b: bytes) -> Any:
+    """A line's JSON as the prover alone reads it (`P2Session.lineJsonOf`): ValueError for bytes that aren't UTF-8 JSON,
+    or name a key twice in an object, or hold a number with a fraction or an exponent, `NaN` or `Infinity`, or a string
+    with a surrogate or U+FFFD (which Lean's reader makes of a lone surrogate escape)."""
+    try:
+        doc = json.loads(b.decode(), object_pairs_hook=_pairs, parse_float=_refused, parse_constant=_refused)
+    except RecursionError:
+        raise ValueError("a message nests too deep") from None
+    if any(c == "\ufffd" or "\ud800" <= c <= "\udfff" for s in _strings(doc) for c in s):
+        raise ValueError("a string holds a surrogate or U+FFFD")
+    return doc
+
+
+def message(line: bytes, key: str | None = None) -> Any:
+    """The message `line` carries (its one key `key`'s value, if given; `P2Session.messageOf`): ConnectionError for a
+    line its sender didn't end, ValueError for one that isn't JSON as `line_json` reads it, an object of one key
+    (`key`)."""
+    if not line.endswith(b"\n"):
+        raise ConnectionError("the peer closed mid-session")
+    doc = line_json(line[:-1])
+    if not isinstance(doc, dict) or len(doc) != 1:
+        raise ValueError("a message is a JSON object of one key")
+    if key is None:
+        return doc
+    if key not in doc:
+        raise ValueError(f"expected {key!r}, got {next(iter(doc))!r}")
+    return doc[key]
+
+
+def _unhex(x: Any) -> bytes:
+    """Lowercase hex's bytes (`Flock.unhex`), else ValueError."""
+    if type(x) is not str or not _HEX.fullmatch(x):
+        raise ValueError("not lowercase hex")
+    return bytes.fromhex(x)
+
+
+def _nat(doc: Mapping[str, Any], k: str) -> int:
+    v = doc[k]
+    if type(v) is not int or v < 0:
+        raise ValueError(f"{k} is a natural number")
+    return v
+
+
+def registration_json(r: Registration, plan: Plan | None = None) -> dict[str, Any]:
+    c = r.codec
+    out = {"blocks_per_segment": c.blocks_per_segment, "c0": c.c0, "commitment": r.commitment.hex(),
+           "digest": r.digest.hex(), "expander": c.expander, "node": r.node.hex(), "root": r.root.hex(),
+           "rows": r.rows, "salt": r.salt.hex(), "segments": c.segments, "w": c.w}
+    return out if plan is None else out | {"plan": [list(run) for run in plan.runs]}
+
+
+def plan_of(doc: Mapping[str, Any], reg: Registration) -> Plan:
+    """The plan of `registration_json`'s record `doc`, its `plan` runs `[first, count]` over `reg`'s units, or every
+    unit without one; refused (ValueError) unless it is a plan of them."""
+    runs = doc.get("plan")
+    if runs is None:
+        return Plan.whole(reg.blocks)
+    if not isinstance(runs, list) or not all(isinstance(r, list) and len(r) == 2 and all(type(x) is int for x in r)
+                                             for r in runs):
+        raise ValueError("a registration's plan is a list of runs [first, count]")
+    return Plan(tuple(tuple(r) for r in runs), reg.blocks)
+
+
+def registration_of(doc: Mapping[str, Any]) -> Registration:
+    """`registration_json`'s inverse (`P2Session.heldOf`), refused if its `digest` (when given) isn't the fields'."""
+    if type(doc["expander"]) is not str:
+        raise ValueError("expander is a string")
+    params = P2Params(_nat(doc, "w"), _nat(doc, "c0"), _nat(doc, "blocks_per_segment"), _nat(doc, "segments"),
+                      doc["expander"])
+    reg = Registration(_unhex(doc["node"]), codec_of(params), _unhex(doc["commitment"]), _unhex(doc["salt"]),
+                          _unhex(doc["root"]), _nat(doc, "rows"))
+    if "digest" in doc and _unhex(doc["digest"]) != reg.digest:
+        raise ValueError("the registration's digest is not its fields'")
+    return reg
+
+
+def opening_json(o: Opening) -> dict[str, Any]:
+    return {"blocks": [b.hex() for b in o.blocks], "leaf": o.leaf.hex(), "leaf_salt": o.leaf_salt.hex(),
+            "pass": o.pass_index, "paths": [[x.hex() for x in path] for path in o.paths], "position": o.position,
+            "receipt_path": [x.hex() for x in o.receipt_path]}
+
+
+def request_of(node: bytes, *, windows: int, passes: int, samples: int, window_ns: int,
+               deadline_ns: int) -> dict[str, Any]:
+    return {"deadline_ns": deadline_ns, "node": node.hex(), "passes": passes, "samples": samples,
+            "window_ns": window_ns, "windows": windows}
+
+
+def line_of(key: str, value: Any) -> bytes:
+    """The line `send` writes for `{key: value}`."""
+    return json.dumps({key: value}, sort_keys=True).encode() + b"\n"
+
+
+__all__ = ["BLOCK_BYTES", "CLOSER_PARTY", "COMPONENT", "EPS_TERMS", "GAMMA_TERMS", "Opening", "PROTOCOL", "Registration",
+           "SESSION", "Sketcher", "UNIT_BLOCKS", "UNIT_BYTES", "codec_of", "line_json", "line_of", "message", "opening_json",
+           "plan_of", "register", "registration_json", "registration_of", "request_of"]

@@ -10,7 +10,7 @@ The run's parameters are `wipe_party.request_of`'s request, which names no reads
 prover. A deployment starts both parties from its configuration (`wipe_challenger.start`, `wipe_prover.start`), where the
 wipe is `COMPONENT`, each with that request (`deployed_request`): its fill and tiers are the node's card memory and its deadline
 the card's calibration, which no configuration states, so until those are read it raises
-`NotImplementedError(challenger_session.ONSITE_GOAL)`.
+`NotImplementedError(memory_attester.ONSITE_GOAL)`.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from typing import Any
 
 from verity.protocol import Channel, Manifest, Role
 from verity.channel import Body, Int, List, Schema
-from verity.protocols.accounting.memory.pous.attester.challenger_session import ONSITE_GOAL
+from verity.protocols.accounting.memory.pous.attester.memory_attester import ONSITE_GOAL
 
 from . import streamed_wipe as sw
 from . import wipe_party as WP

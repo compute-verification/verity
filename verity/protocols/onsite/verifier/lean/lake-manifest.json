@@ -3,6 +3,13 @@
  "packages":
  [{"type": "path",
    "scope": "",
+   "name": "core_registration",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "../../../registration/verifier/lean",
+   "configFile": "lakefile.toml"},
+  {"type": "path",
+   "scope": "",
    "name": "core_remote",
    "manifestFile": "lake-manifest.json",
    "inherited": false,

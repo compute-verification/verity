@@ -7,11 +7,11 @@ Under `--test` (`testProtocol`, the test signers' schemes alone) the cases are `
 honest and under one edit of the run, of its session or of its JSON, each as the protocol's case with its setup's own
 commitment and evidence, those under one edit of the case's framing, and those under one edit of the setup's evidence
 (another setup's, a bit of its commitment, salt or `C*` off, `C*` cut short, the setup missing). Under the deployed
-protocol (S1's LMS alone) they are a small period of `pous.period_prover.run` (the small point, `point_for(size, W, C0)`),
-signed by a key at S1's deployed parameters (`mc_cases.deployed_signer`), honest and under a prover that answers every
-other round with zeros; each protocol refuses the other's signer; and the same two at the certified point
-(`period.point_for`'s default) on a store set up there, where the honest one certifies its store (slow: a 256-block
-encode). The period's setup case is the setup protocol's (`pous-setup`), which accepts it; the period's case with another
+protocol (S1's LMS alone) they are a small period's audit (`period_prover.audit`) of the adapter's store at the small
+point (`loop_devices.held`, `point_for(size, W, C0)`), signed by a key at S1's deployed parameters
+(`mc_cases.deployed_signer`), honest and under a prover that answers every other round with zeros; each protocol refuses
+the other's signer; and the same two at the certified point (`period.point_for`'s default) on the adapter's store
+there, where the honest one certifies its store (slow: a 256-block encode). The period's setup case is the setup protocol's (`pous-setup`), which accepts it; the period's case with another
 store's setup (a run committed to a different setup) is refused, for the tie's reason.
 
 `pous-run serve`'s `certify` (`PousCheck.RunProtocol.certifyFn`) against `period.certify` and `period.profile` at points
@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import shutil
 
 import pytest
@@ -46,6 +45,7 @@ from test_setup_difftest import _evidence as _setup_evidence
 from test_setup_difftest import _evidence_bytes, honest, setup_port, setup_protocol
 from verity_difftest import protocol as P
 
+from tests.verity.protocols.accounting.memory import loop_devices as L
 from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
 from verity.protocols.accounting.memory.pous.prover import period_prover
 from verity.protocols.accounting.memory.pous.verifier import period
@@ -223,14 +223,14 @@ def _zeros_on_odd_rounds(blocks):
 
 
 def periods(signer, store: bytes = STORE) -> dict[str, period.Run]:
-    """A small period of `store` on node `n0` at the small point, signed by `signer`: honest, and under a prover that
-    answers every other label with zeros."""
+    """A small period of the adapter's store of `store` on node `n0` at the small point, signed by `signer`: honest, and
+    under a prover that answers every other label with zeros."""
     kw = dict(signer=signer, schemes=mc.SCHEMES if signer.scheme == mc.LMS else M.ts.SCHEMES,
-              protocol=period.PROTOCOL if signer.scheme == mc.LMS else TEST_ID,
-              point=period.point_for(len(store), period.W, period.C0))
-    return {"honest": period_prover.run("n0", store, COINS, log=M.ts.session_log(), clock=M.Clock(10 ** 9), **kw),
-            "zeros": period_prover.run("n0", store, COINS, log=M.ts.session_log(), clock=M.Clock(10 ** 9),
-                                prover=_zeros_on_odd_rounds, **kw)}
+              protocol=period.PROTOCOL if signer.scheme == mc.LMS else TEST_ID)
+    held = L.held(store, COINS, period.point_for(len(store), period.W, period.C0))
+    return {"honest": period_prover.audit("n0", held, COINS, log=M.ts.session_log(), clock=M.Clock(10 ** 9), **kw),
+            "zeros": period_prover.audit("n0", held, COINS, log=M.ts.session_log(), clock=M.Clock(10 ** 9),
+                                         prover=_zeros_on_odd_rounds, **kw)}
 
 
 def with_setup_of(case: dict, of: dict) -> dict:
@@ -266,11 +266,10 @@ def test_a_small_periods_answers_agree(deployed_server, test_server) -> None:
 
 @pytest.fixture(scope="module")
 def certified_store() -> period_prover.EncodedStore:
-    """`STORE` set up at the certified point (`period.point_for`'s default, 256 labels), its `C*` encoded in up to
-    `period.SETUP_WORKERS` processes: about 16 core-minutes, since no `C*` that setup accepts there is cheaper than
-    encoding one (a random label decodes to a payload with probability 2^-16)."""
-    workers = min(period.SETUP_WORKERS, len(os.sched_getaffinity(0)))
-    return period_prover.setup_store(STORE, COINS, period.point_for(len(STORE)), workers=workers)
+    """The adapter's store of `STORE` at the certified point (`period.point_for`'s default, 256 labels), its `C*`
+    encoded on the CPU (`loop_devices.held`): no `C*` that setup accepts there is cheaper than encoding one (a random
+    label decodes to a payload with probability 2^-16)."""
+    return L.held(STORE, COINS, period.point_for(len(STORE)))
 
 
 @pytest.mark.slow

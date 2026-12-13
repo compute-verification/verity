@@ -34,7 +34,7 @@ same sessions, which no second session replaces. With neither, one process does 
    indices (`ROUNDS` by default) from ``C*`` on the card (`challenger_prover.session`). The request names the window's
    binding and setup's published outputs; the challenger refuses it unless they carry the salt it logged and the
    commitment it was sampled after, and runs one session a binding, under the id derived from them
-   (`challenger_session.session_id`).
+   (`memory_attester.session_id`).
 4. **The verdict**: the run protocol's case (`period.case`: setup's published outputs, the session, the table and setup's
    own inputs) under the session id the verdict derives itself from the window's binding and what setup published,
    never the report's (a report of a session under any other id is a reject), and the run protocol's Lean's answer on
@@ -500,7 +500,7 @@ def sessions(serve_dir: Path, window: int, out: Path, *, hf_home: Path, device: 
         _stamp(out, "PoUS's session done")
         if rep.get("session_id") != sid.hex():
             return done(_no("reject", "the memory attester's report is of a session under another id than the one "
-                            "the window's binding and its setup fix (challenger_session.session_id)", None, protocol),
+                            "the window's binding and its setup fix (memory_attester.session_id)", None, protocol),
                         session_s=session_s)
         _private(private, {
             "run.json": {"point": period.point_json(point), "published": published.to_json(),
@@ -567,7 +567,7 @@ def answers(serve_dir: Path, window: int, out: Path, *, trusted_sha512: str | No
     sid, key = CS.session_id(bind, published.commitment, published.salt), bytes.fromhex(kept["public_key"])
     if (summary["binding"], kept["session_id"]) != (bind.hex(), sid.hex()):
         raise Refusal(f"{private} keeps sessions under another binding or id than the ones window {window} of "
-                      f"{serve_dir} and its setup fix (challenger_session.session_id): they are not this window's")
+                      f"{serve_dir} and its setup fix (memory_attester.session_id): they are not this window's")
     out.mkdir(parents=True, exist_ok=True)
     session, digests = R.ChallengePhaseRecord.from_json(kept["session"]), (private / "digests.bin").read_bytes()
     deployed = from_runner() if deployment is None else dict(deployment)

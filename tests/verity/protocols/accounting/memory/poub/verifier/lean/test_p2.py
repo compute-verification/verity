@@ -782,12 +782,12 @@ def lines(draw) -> dict:
 
 
 def line_json(v: dict):
-    return p2_parties.line_json(bytes.fromhex(v["line"]))
+    return p2.line_json(bytes.fromhex(v["line"]))
 
 
 def test_p2_line_json(server) -> None:
     """`P2Session.lineJsonOf`, the reading of every line of a P2 session (`scan` and Lean's reader), against Python's
-    strict reader (`p2_parties.line_json`: `json.loads` refusing a key named twice, a float, `NaN` and `Infinity`, and a
+    strict reader (`p2.line_json`: `json.loads` refusing a key named twice, a float, `NaN` and `Infinity`, and a
     surrogate or U+FFFD) on 3,000 seeded lines: escapes of every spelling, nested objects and arrays, whitespace before
     the colon, a key repeated under another spelling, exponents and fractions, constants, and what JSON refuses."""
     stats = D.run(port("p2_line_json", line_json, lines()), examples=3000, server=server)

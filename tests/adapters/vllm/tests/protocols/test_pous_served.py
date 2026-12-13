@@ -31,7 +31,7 @@ from verity.protocols.accounting.memory.pous.prover import period_prover
 from verity.protocols.accounting.memory.pous.prover import served
 from verity.protocols.accounting.memory.pous.prover import weight_store as ws
 from verity.protocols.accounting.memory.pous.verifier import period, setup
-from verity.protocols.accounting.memory.pous.verifier.schemes.p2 import P2Params
+from verity.protocols.accounting.memory.pous.verifier.schemes.p2 import P2Params, encode_segment
 from verity.runtime.stream import Side
 
 from verity_vllm import messages
@@ -195,7 +195,9 @@ def test_a_tiny_int8_models_weights_are_held_as_p2_and_served_bit_exact(toy):
     held = s.held()                                                                     # the verifier's setup check of C*
     period.tie(held.point, held.published, period.setup_inputs(held.setup_case))
     assert held.published.root.hex() == c["storage_root"]
-    assert [b for seg in period_prover.encode(q, s.salt, w) for b in seg] == [held.blocks[i] for i in range(q.blocks)]
+    seg = q.segment_bytes
+    assert [b for i in range(q.segments) for b in encode_segment(q, None, s.salt, i, w[i * seg:(i + 1) * seg])] == \
+        [held.blocks[i] for i in range(q.blocks)]
 
     released = {r.value: r for _, r in ex.requests if isinstance(r, H.ReleaseValue)}
     assert sorted(released) == ["k.weight", "q.weight"]                                 # the tied head: encoded once

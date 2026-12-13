@@ -43,7 +43,7 @@ import queue
 import socket
 import stat
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, BinaryIO, Protocol
@@ -671,6 +671,11 @@ class Joint:
     def close(self) -> None:
         for m, _ in self.parts:
             m.close()
+
+
+def params_of(doc: Mapping[str, Any]) -> sw.WipeParams:
+    """The wipe's parameters as a run states them (``labels``, ``k``, ``limit_ns``, ``tiers``), one read a batch."""
+    return sw.WipeParams(doc["labels"], doc["k"], 1, doc["limit_ns"], tuple((t, b) for t, b in doc["tiers"]))
 
 
 def gate_indices(labels: int) -> list[int]:

@@ -163,7 +163,7 @@ end
 /-- A line's JSON as the prover alone reads it, so no reader could read it otherwise: `jsonOf`'s, refused when an object
 in it names a key twice (Lean's reader keeps the last, another reader the first), a number in it has a fraction or an
 exponent (`1.0` or `1e2` for an integer, which Lean's reader takes as one where Python's reads a float), a string in it
-holds U+FFFD (`replaced`), or it isn't JSON (`NaN`, which Python's reader takes). `p2_parties.line_json` is its Python,
+holds U+FFFD (`replaced`), or it isn't JSON (`NaN`, which Python's reader takes). `p2.line_json` is its Python,
 held to it by `poub-difftest` (`p2_line_json`). -/
 def lineJsonOf (b : ByteArray) : Option Json := do
   let j ← jsonOf b

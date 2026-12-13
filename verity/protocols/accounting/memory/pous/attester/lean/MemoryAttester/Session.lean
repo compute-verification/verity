@@ -25,7 +25,7 @@ def late (round : Nat) (sendNs receiptNs : Int) : String :=
   s!"{LATE_REFUSED}: round {round}, sent at {sendNs} ns and answered at {receiptNs} ns"
 
 /-! The session id each run is under, derived as the served memory attester derives an audit's
-(`challenger_session.session_id`), so that its session log, which refuses an id it has used, refuses a second session of
+(`memory_attester.session_id`), so that its session log, which refuses an id it has used, refuses a second session of
 one audit on one commitment. -/
 
 def SESSION_ID_TAG : ByteArray := "verity-pous/memory-challenger/session-id/v1".toUTF8.push 0
