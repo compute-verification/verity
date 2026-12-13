@@ -28,6 +28,8 @@ finds the one a word Definition has.
 
 ## Tests
 
-`tests/test_boolean.py`, in `verity/circuits`'s suite, with its vectors `tests/boolean_vectors.json`, and
-`tests/test_memcheck.py`, with the RAM pool's logs `tests/fixtures/memcheck_pool.json` (`benchmarks/mempool/vectors.py`
+`tests/verity/circuits/test_boolean.py`, in `verity/circuits`'s suite, with its vectors
+`tests/verity/circuits/boolean_vectors.json`, and
+`tests/verity/circuits/test_memcheck.py`, with the RAM pool's logs `tests/verity/circuits/fixtures/memcheck_pool.json`
+(`benchmarks/mempool/vectors.py`
 writes them).

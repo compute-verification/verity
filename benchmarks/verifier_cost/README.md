@@ -263,7 +263,8 @@ has none.
 Apart from `inference_only_glm`'s inputs, nothing here is a served Program: `on_bits`'s output and `inference_only_glm`'s derived Programs are
 this benchmark's constructions, and nothing outside this directory reads them.
 
-The suite (`tests/test_mains.py`, which `check` runs after its Lean steps) holds every `<name>/Main.lean` here to the
+The suite (`tests/benchmarks/verifier_cost/test_mains.py`, which `check` runs after its Lean steps) holds every
+`<name>/Main.lean` here to the
 verifier it times: each must still elaborate in the checkout's package, `whole_run.py DIR toy 146 --check` must still
 accept the run it writes, and the ledger replay's generators must still write a ledger the challenger accepts and a
 period PoUW's period check accepts. It builds no executable and runs no benchmark. Each main is also one of `scaling`'s
