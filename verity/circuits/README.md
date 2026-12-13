@@ -153,7 +153,7 @@ calls.count(), calls.by_index(2)        # (4, GateSet(2 gates; [12:14]))
 
 ## Definitions and Programs
 
-- `types` (`Value`, `Array`, `Tuple`, `Record`): `Value(w)` is the only leaf, a w-bit word; arrays, tuples and records are
+- `types` (`Value`, `Array`, `Tuple`, `RecordType`): `Value(w)` is the only leaf, a w-bit word; arrays, tuples and records are
   static collections of references to leaves, not structured values. `refs` builds collections of references
   (`tuple_of`, `array_of`, `record_of`).
 - `defs`: `primitive(name, version, params, ret)` registers a primitive with its evaluator; `composite(name, version,
