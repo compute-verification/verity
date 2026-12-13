@@ -296,11 +296,12 @@ def program_values(program: Program) -> tuple[tuple[str, int, int], ...]:
 
 def tied_values(a: argparse.Namespace, program: Program) -> tuple[tuple[str, int, int], ...]:
     """The values of the window's tie (`tie`'s ``registered``) that ``program`` takes as parameters bound at registration
-    (`wired_population_program`'s, the circuit record's ``values``), ``(name, leaves, width)`` each as `program_values`
-    gives a mixed population's; none without a tie."""
-    named = tie(a).get("registered") or {}
+    (`wired_population_program`'s, the circuit record's ``values``) or pinned under the program that registered them
+    (``pinned_programs``, whatever their binding: the docket registers those too), ``(name, leaves, width)`` each as
+    `program_values` gives a mixed population's; none without a tie."""
+    named, pinned = tie(a).get("registered") or {}, tie(a).get("pinned_programs") or {}
     return tuple((v, t.n, t.elem.w) for (v, t), b in zip(program.fn.signature()[0], program.bindings)
-                 if b == REGISTRATION and v in named)
+                 if (b == REGISTRATION or v in pinned) and v in named)
 
 
 def stream_of(a: argparse.Namespace, mine: CS.Binding, members: list[dict], want: dict, leaf_layer: str | None,
