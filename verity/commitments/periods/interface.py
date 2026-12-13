@@ -3239,7 +3239,9 @@ class Window:
         first), its period naming ``provenance``, the circuit record's SHA-512, the advice binding and
         each registered value's root by parameter (``registered_roots``, which `input_count` holds to the verifier's pins);
         with the circuit's values (`Registered.values`), a ``verity/registration/v2`` record registering each by its
-        committed value's entry, as one-stage's R7 holds its program's parameters;
+        committed value's entry, and each other value of ``registered`` its program takes as a parameter that another
+        program registered by the entry that registration gave it, as one-stage's R7 holds its program's parameters (a
+        pinned value under the program that registered it);
         each member reading a registered value, its header naming each table row's position and path (`close`), each path
         and each row it reads by reference written once for the period (`rows.write`)."""
         held = self.registered or {}
@@ -3253,9 +3255,13 @@ class Window:
         roots = {p: v.root.hex() for p, v in sorted(held.items())}
         bound = {**provenance, "circuit": hashlib.sha512(body).hexdigest(), **(self.advice or {}),
                  **({"registered_roots": roots} if roots else {})}
+        own = [v for v, _n, _w in program_values(self.circuit.registered)]
+        params = {n for n, _t in self.window.program.fn.signature()[0]}
+        pinned = sorted(v for v, x in held.items() if v in params and v not in own
+                        and getattr(x, "program", None) not in (None, self.window.program_digest))
         return CS.write(c, d, bound, self.labels(), kind=kind, registered=self._entries, registrar=registrar,
                         index_salt=index_salt, previous=previous,
-                        entries=[held[v].entry() for v, _n, _w in program_values(self.circuit.registered)],
+                        entries=[held[v].entry() for v in [*own, *pinned]],
                         outputs=[{"port": v.value, "root": v.root.hex(), "leaves": v.leaves,
                                   "domain": v.domain.domain_id.hex()} for v in self._inputs().values()])
 
