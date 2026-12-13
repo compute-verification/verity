@@ -10,9 +10,11 @@ writes that state as one directory, ``edge-K``:
   scheduler, its place in the trace's steps (``at``); the pool's index (`pool_index`: each cached block's hash, the hash
   map, the free queue's order); the requests the engine holds, in waiting order, each with its output count and whether
   it had run (``held``); each resumed request's sampling generator (``generators``); and what the copy took.
-- ``rows-R.bin`` and ``rows-R.json``: rank R's K/V bytes of the carried blocks, one row a block in ascending block id
-  (`copy_out`), and the ids. The engine stops for the copy from the card to host memory only; a thread of the worker
-  writes the file, and ``rows-R.json`` appears once it is whole (`settle` waits for it).
+- ``rows-R.bin`` and ``rows-R.json``: rank R's K/V bytes of the carried blocks (`copy_out`), and the ids. vLLM keeps
+  every layer's K/V in one buffer, a block's bytes in one run of it or in one run a layer, as the model's layout has
+  it; the file holds each run's bytes of every carried block in ascending block id, run after run, and
+  ``rows-R.json`` each run's bytes a block (``parts``). The engine stops for the copy from the card to host memory
+  only; a thread of the worker writes the file, and ``rows-R.json`` appears once it is whole (`settle` waits for it).
 
 Every rank copies the whole pool unless ``shard`` is set: then rank r copies the r-th of the carried blocks' equal
 shares, so the stop is the copy of one pool's bytes spread over every card, which holds where the ranks hold equal K/V
@@ -28,7 +30,7 @@ compared with.
 
 ``VERITY_CARRIED_POOL`` is a JSON object: ``dir`` (the directory, which holds request values) and ``shard`` (false by
 default). It needs ``VERITY_CUT``: the pool is copied at the cut's edges. Refused at an edge: a block still held, a
-request the scheduler keeps outside its waiting queue, and K/V that is not vLLM's one block-major allocation.
+request the scheduler keeps outside its waiting queue, and K/V whose layers' views don't cover one allocation.
 
 vLLM loads its general plugins in each of its processes, so this module imports only the stdlib and
 `verity_vllm.settings` at import; the seam, torch and vLLM are imported where an edge or a worker uses them.
@@ -40,7 +42,7 @@ import json
 import os
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -53,7 +55,7 @@ __all__ = ["POOL_ENV", "CarriedPool", "carried", "carry_requests", "copy_in", "c
 POOL_ENV = "VERITY_CARRIED_POOL"
 #: how many carried blocks every rank hashes at an edge, spread evenly over them
 SAMPLE = 8
-#: the most bytes `copy_in` reads from a file at once
+#: the most bytes gathered on the card for one copy to the host, and read from a file for one copy back
 CHUNK = 1 << 28
 
 
@@ -135,31 +137,39 @@ def put_index(pool: Any, index: Mapping[str, Any]) -> None:
 
 # -------------------------------------------------------------------------------------------- a rank's rows, in a worker
 
-def _rows(runner: Any) -> Any:
-    """The runner's K/V as bytes, one row a block: vLLM allocates every layer's cache in one backing buffer, block-major,
-    so a block's bytes over all layers are one contiguous run of it. Refused for any other layout."""
+def _parts(runner: Any) -> list[Any]:
+    """The runner's K/V as bytes: the parts of vLLM's one backing buffer, in its order, each a view of a row a block. A
+    layer's view puts block b at its first byte plus b strides, so a part is what the layers whose blocks are a same
+    stride apart address in a block, joined where they touch: one part of whole blocks where the buffer is block-major,
+    and one a layer where it is layer-major. Refused where the layers' views are of several allocations or leave bytes
+    of the buffer to no block."""
     import torch
 
     caches = list(runner.kv_caches)
     n = int(runner.kv_cache_config.num_blocks)
     if not caches:
         raise RuntimeError("the model runner holds no K/V")
-    first = caches[0]
-    storage = first.untyped_storage()
-    stride = first.stride(0) * first.element_size() * (first.shape[0] // n)
-    if any(c.untyped_storage().data_ptr() != storage.data_ptr() for c in caches) or storage.nbytes() != n * stride:
-        raise RuntimeError(f"the K/V is not one allocation of {n} blocks of {stride} bytes ({storage.nbytes()} bytes): "
-                           "the carried pool copies vLLM's block-major backing buffer")
-    return torch.empty(0, dtype=torch.uint8, device=first.device).set_(storage).view(n, -1)
-
-
-def _runs(ids: Sequence[int]) -> Iterator[tuple[int, int, int]]:
-    """``ids``, ascending, as runs of consecutive blocks: each run's place in ``ids`` and its first and past-last block."""
-    start = 0
-    for k in range(1, len(ids) + 1):
-        if k == len(ids) or ids[k] != ids[k - 1] + 1:
-            yield start, ids[start], ids[k - 1] + 1
-            start = k
+    storage = caches[0].untyped_storage()
+    spans = set()
+    for c in caches:
+        if c.untyped_storage().data_ptr() != storage.data_ptr():
+            raise RuntimeError("the layers' K/V are views of several allocations: the carried pool copies vLLM's one "
+                               "backing buffer")
+        each, step = c.shape[0] // n, c.stride(0) * c.element_size()
+        last = sum((size - 1) * stride for size, stride in zip(c.shape[1:], c.stride()[1:]))
+        spans.add((step * each, c.data_ptr() - storage.data_ptr(), step * (each - 1) + (last + 1) * c.element_size()))
+    parts: list[list[int]] = []
+    for stride, at, width in sorted(spans):
+        if parts and parts[-1][0] == stride and at <= parts[-1][1] + parts[-1][2]:
+            parts[-1][2] = max(parts[-1][2], at + width - parts[-1][1])
+        else:
+            parts.append([stride, at, width])
+    if any(width > stride for stride, _, width in parts) or n * sum(p[2] for p in parts) != storage.nbytes():
+        raise RuntimeError(f"the layers' K/V cover {sum(p[2] for p in parts)} bytes a block in {len(parts)} parts, and "
+                           f"the allocation is {storage.nbytes()} bytes for {n} blocks: the carried pool copies every "
+                           "byte of vLLM's backing buffer")
+    raw = torch.empty(0, dtype=torch.uint8, device=caches[0].device).set_(storage)
+    return [torch.as_strided(raw, (n, width), (stride, 1), at) for stride, at, width in sorted(parts, key=lambda p: p[1])]
 
 
 def _share(ids: Sequence[int], rank: int, ranks: int, shard: bool) -> Sequence[int]:
@@ -182,14 +192,13 @@ class _Out:
         if self.failed is not None:
             raise RuntimeError(f"the last edge's rows were not written: {self.failed!r}")
 
-    def buffer(self, blocks: int, block_bytes: int) -> Any:
+    def buffer(self, need: int) -> Any:
         import torch
 
-        need = blocks * block_bytes
         if self.host is None or self.host.numel() < need:
             self.host = None
             self.host = torch.empty(need + need // 4, dtype=torch.uint8)
-        return self.host[:need].view(blocks, block_bytes)
+        return self.host[:need]
 
     def write(self, stem: Path, meta: dict[str, Any], rows: Any) -> None:
         def run() -> None:
@@ -207,33 +216,42 @@ class _Out:
 
 def copy_out(worker: Any, directory: str, ids: Sequence[int], resumed: Sequence[str], shard: bool) -> dict[str, Any]:
     """In a worker (the executor's ``collective_rpc``): copy this rank's rows of the carried blocks ``ids`` (ascending),
-    or under ``shard`` its share of them, to host memory, and start writing ``directory``/rows-RANK. Returns the rank,
-    what it copied and how long it took, a SHA-512 over `SAMPLE` of the blocks, the same on every rank, and each of
-    ``resumed``'s sampling generator (its seed and offset) where the runner keeps one."""
+    or under ``shard`` its share of them, to host memory, part by part (`_parts`), each part's rows gathered on the card
+    and copied as one run, and start writing ``directory``/rows-RANK. Returns the rank, what it copied and how long it
+    took, a SHA-512 over `SAMPLE` of the blocks, the same on every rank, and each of ``resumed``'s sampling generator
+    (its seed and offset) where the runner keeps one."""
+    import torch
+
     runner, rank = worker.model_runner, int(worker.rank)
     out = getattr(worker, "_verity_carried_pool", None)
     if out is None:
         out = worker._verity_carried_pool = _Out()
     t0 = time.monotonic()
     out.wait()
-    rows = _rows(runner)
+    parts = _parts(runner)
+    widths = [int(p.shape[1]) for p in parts]
     ranks = int(worker.vllm_config.parallel_config.tensor_parallel_size)
     mine = list(_share(ids, rank, ranks, shard))
-    host = out.buffer(len(mine), rows.shape[1])
+    host = out.buffer(len(mine) * sum(widths))
     t1 = time.monotonic()
-    runs = 0
-    for at, a, b in _runs(mine):
-        host[at:at + b - a].copy_(rows[a:b])
-        runs += 1
+    pick = torch.as_tensor(mine, dtype=torch.long, device=parts[0].device)
+    at = 0
+    for part, width in zip(parts, widths):
+        step = max(1, CHUNK // width)
+        for lo in range(0, len(mine), step):
+            got = part.index_select(0, pick[lo:lo + step])
+            host[at:at + got.numel()].view(got.shape).copy_(got)
+            at += got.numel()
     t2 = time.monotonic()
     digest = hashlib.sha512()
-    for i in ids[::max(1, len(ids) // SAMPLE)][:SAMPLE]:
-        digest.update(rows[i].cpu().numpy().tobytes())
+    sample = torch.as_tensor(ids[::max(1, len(ids) // SAMPLE)][:SAMPLE], dtype=torch.long, device=parts[0].device)
+    for part in parts:
+        digest.update(part.index_select(0, sample).cpu().numpy().tobytes())
     held = getattr(runner, "requests", None) or {}
     generators = {rid: [int(g.initial_seed()), int(g.get_offset())] for rid in resumed
                   if rid in held and (g := held[rid].generator) is not None}
-    out.write(Path(directory) / f"rows-{rank}", {"rank": rank, "blocks": mine, "block_bytes": int(rows.shape[1])}, host)
-    return {"rank": rank, "blocks": len(mine), "bytes": len(mine) * int(rows.shape[1]), "runs": runs,
+    out.write(Path(directory) / f"rows-{rank}", {"rank": rank, "blocks": mine, "parts": widths}, host)
+    return {"rank": rank, "blocks": len(mine), "bytes": len(mine) * sum(widths), "parts": len(parts),
             "wait_s": t1 - t0, "copy_s": t2 - t1, "sample": digest.hexdigest(), "generators": generators}
 
 
@@ -253,28 +271,28 @@ def copy_in(worker: Any, directory: str, shard: bool) -> dict[str, Any]:
     import torch
 
     rank, d = int(worker.rank), Path(directory)
-    rows = _rows(worker.model_runner)
+    parts = _parts(worker.model_runner)
+    widths = [int(p.shape[1]) for p in parts]
     metas = [json.loads(p.read_text()) for p in sorted(d.glob("rows-*.json"))]
     metas = metas if shard else [m for m in metas if m["rank"] == rank]
     if not metas:
         raise RuntimeError(f"{d} holds no rows for rank {rank}: its file is written once the edge's copy is whole")
     blocks = 0
     for m in metas:
-        bb = int(m["block_bytes"])
-        if bb != rows.shape[1]:
-            raise RuntimeError(f"rows of {bb} bytes a block, and this engine's blocks are {rows.shape[1]}")
+        if m["parts"] != widths:
+            raise RuntimeError(f"rows in parts of {m['parts']} bytes a block, and this engine's K/V is in parts of {widths}")
+        pick = torch.as_tensor(m["blocks"], dtype=torch.long, device=parts[0].device)
         with open(d / f"rows-{m['rank']}.bin", "rb") as f:
-            for at, a, b in _runs(m["blocks"]):
-                f.seek(at * bb)
-                step = max(1, CHUNK // bb)
-                for lo in range(a, b, step):
-                    hi = min(b, lo + step)
-                    raw = np.fromfile(f, dtype=np.uint8, count=(hi - lo) * bb)
-                    if raw.size != (hi - lo) * bb:
-                        raise RuntimeError(f"{f.name} ends inside block {lo + raw.size // bb}")
-                    rows[lo:hi].copy_(torch.from_numpy(raw).view(hi - lo, bb))
+            for part, width in zip(parts, widths):
+                step = max(1, CHUNK // width)
+                for lo in range(0, len(pick), step):
+                    to = pick[lo:lo + step]
+                    raw = np.fromfile(f, dtype=np.uint8, count=len(to) * width)
+                    if raw.size != len(to) * width:
+                        raise RuntimeError(f"{f.name} ends inside its rows")
+                    part.index_copy_(0, to, torch.from_numpy(raw).view(len(to), width).to(part.device))
         blocks += len(m["blocks"])
-    return {"rank": rank, "blocks": blocks, "bytes": blocks * int(rows.shape[1])}
+    return {"rank": rank, "blocks": blocks, "bytes": blocks * sum(widths)}
 
 
 def carry_requests(worker: Any, states: Sequence[tuple[str, list[int], Any, list[int], list[int] | None]]) -> int:

@@ -31,17 +31,17 @@ def index(k: int, step: int, at: int, held: list[tuple[str, int, str]], empty: i
             "held": [{"id": r, "n": n, "status": s} for r, n, s in held],
             "generators": {r: [7, 4 * n] for r, n, s in held if s == "PREEMPTED"},
             "rows": {"shard": False, "agree": True, "blocks": len(blocks), "bytes": 4 * len(blocks), "index_s": 0.0,
-                     "copy_s": 0.5, "ranks": [{"rank": 0, "blocks": len(blocks), "bytes": 4 * len(blocks), "runs": 1,
+                     "copy_s": 0.5, "ranks": [{"rank": 0, "blocks": len(blocks), "bytes": 4 * len(blocks), "parts": 1,
                                                "wait_s": 0.0, "copy_s": 0.5, "sample": "ab"}]},
             "pool": {"blocks": 8, "null": 0, "hash": {str(b): ["aa", 4] for b in blocks}, "cache": [["aa", list(blocks)]],
                      "more": {}, "free": [3, 4]}}
 
 
-def keep(d: Path, idx: dict, rows: bytes = b"") -> Path:
+def keep(d: Path, idx: dict, rows: bytes = b"", parts: tuple[int, ...] = (4,)) -> Path:
     d.mkdir(parents=True)
     (d / "index.json").write_text(json.dumps(idx))
     blocks = sorted(map(int, idx["pool"]["hash"]))
-    (d / "rows-0.json").write_text(json.dumps({"rank": 0, "blocks": blocks, "block_bytes": 4}))
+    (d / "rows-0.json").write_text(json.dumps({"rank": 0, "blocks": blocks, "parts": list(parts)}))
     (d / "rows-0.bin").write_bytes(rows or bytes(range(4 * len(blocks))))
     return d
 
@@ -230,7 +230,8 @@ def test_a_rerun_adds_each_arrival_at_its_step_holds_what_arrived_at_the_closing
     out = RR.compare(w, got)
     assert out["bit_exact"] and out["schedule"]["steps_served"] == 3 and out["tokens_served"] == 8
     assert out["closing_edge"]["equal"] and out["closing_edge"]["rows"] == {
-        "equal": True, "ranks": [{"rank": 0, "blocks": 3, "same_blocks": True, "blocks_differing": 0, "first": []}]}
+        "equal": True, "ranks": [{"rank": 0, "blocks": 3, "same_blocks": True, "blocks_differing": 0, "first": [],
+                                  "parts": 1, "parts_differing": []}]}
 
 
 def test_a_rerun_that_differs_says_where(tmp_path: Path, engine):
@@ -248,7 +249,8 @@ def test_a_rerun_that_differs_says_where(tmp_path: Path, engine):
     assert (edge["step"], edge["held"], edge["generators"], edge["pool"]["free"], edge["pool"]["hash"]) == (
         True, True, False, False, True)
     assert not edge["equal"] and edge["rows"]["ranks"][0] == {
-        "rank": 0, "blocks": 3, "same_blocks": True, "blocks_differing": 2, "first": [1, 5]}
+        "rank": 0, "blocks": 3, "same_blocks": True, "blocks_differing": 2, "first": [1, 5], "parts": 1,
+        "parts_differing": [0]}
 
 
 def test_a_rerun_that_runs_dry_short_of_the_closing_edge_is_refused(tmp_path: Path, engine):
@@ -266,6 +268,17 @@ def test_rows_differ_where_a_rank_kept_other_blocks_or_none(tmp_path: Path):
     (b / "rows-0.json").unlink()
     assert RR.rows_diff(a, b) == {"equal": False, "ranks": [{"rank": 0, "blocks": 2, "kept_by_the_rerun": False}]}
     assert RR.rows_diff(a, a)["equal"] and not RR.rows_diff(tmp_path, a)["equal"]
+
+
+def test_rows_in_parts_are_compared_part_by_part(tmp_path: Path):
+    """A layer-major pool's file holds each part's bytes of every block, part after part."""
+    idx = index(1, 9, 6, [], blocks=(1, 2, 6))
+    a = keep(tmp_path / "a", idx, bytes(range(12)), parts=(3, 1))
+    b = keep(tmp_path / "b", idx, bytes(range(10)) + b"\xff" + bytes([11]), parts=(3, 1))    # block 2's byte of part 1
+    assert RR.rows_diff(a, b)["ranks"] == [{"rank": 0, "blocks": 3, "same_blocks": True, "blocks_differing": 1,
+                                            "first": [2], "parts": 2, "parts_differing": [1]}]
+    c = keep(tmp_path / "c", idx, bytes(range(12)), parts=(4,))
+    assert RR.rows_diff(a, c)["ranks"] == [{"rank": 0, "blocks": 3, "same_blocks": False}]
 
 
 def test_step_diff_counts_a_step_whose_rows_agree_and_another_field_differs_apart():

@@ -212,15 +212,19 @@ def rows_diff(served: Path, mine: Path) -> dict[str, Any]:
         b = json.loads(other.read_text())
         rec = {"rank": a["rank"], "blocks": len(a["blocks"]), "same_blocks": a == b}
         if rec["same_blocks"]:
-            bb, differing = int(a["block_bytes"]), []
-            per = max(1, CHUNK // bb)
+            differing: set[int] = set()
+            parts = []
             with open(meta.with_suffix(".bin"), "rb") as fa, open(other.with_suffix(".bin"), "rb") as fb:
-                for at in range(0, len(a["blocks"]), per):
-                    x, y = fa.read(per * bb), fb.read(per * bb)
-                    if x != y:
-                        differing += [a["blocks"][at + i] for i in range(len(a["blocks"][at:at + per]))
-                                      if x[i * bb:(i + 1) * bb] != y[i * bb:(i + 1) * bb]]
-            rec |= {"blocks_differing": len(differing), "first": differing[:BLOCKS_MAX]}
+                for part, width in enumerate(a["parts"]):
+                    per = max(1, CHUNK // width)
+                    for at in range(0, len(a["blocks"]), per):
+                        ids = a["blocks"][at:at + per]
+                        x, y = fa.read(len(ids) * width), fb.read(len(ids) * width)
+                        if x != y:
+                            differing |= {b for i, b in enumerate(ids) if x[i * width:(i + 1) * width] != y[i * width:(i + 1) * width]}
+                            parts.append(part)
+            rec |= {"blocks_differing": len(differing), "first": sorted(differing)[:BLOCKS_MAX],
+                    "parts": len(a["parts"]), "parts_differing": sorted(set(parts))[:BLOCKS_MAX]}
         ranks.append(rec)
     return {"equal": bool(ranks) and all(r.get("same_blocks") and not r["blocks_differing"] for r in ranks), "ranks": ranks}
 

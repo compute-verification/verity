@@ -1,6 +1,6 @@
 """The carried pool at each window edge (`carried_pool`): the pool's index and rows, on stand-ins for vLLM d9105ea80's
 block pool (blocks, the free queue's linked list, the hash map) and model runner (every layer's K/V a view of one
-block-major buffer); the edge through the engine core's seam behind the cut, on `test_cut_plugin`'s scheduler and
+buffer, block-major or layer-major); the edge through the engine core's seam behind the cut, on `test_cut_plugin`'s scheduler and
 engine core; and `load`, on a stand-in engine whose scheduler holds its requests as vLLM's does."""
 from __future__ import annotations
 
@@ -147,20 +147,24 @@ class Generator:
         return self.offset
 
 
-def worker(rank: int = 0, ranks: int = 1, blocks: int = 8, fill: bool = True, requests: dict | None = None) -> NS:
+def worker(rank: int = 0, ranks: int = 1, blocks: int = 8, fill: bool = True, requests: dict | None = None,
+           layer_major: bool = False) -> NS:
     """A worker whose runner holds ``blocks`` blocks of K/V in one buffer, two layers' caches views of it (of 8 and 4
-    bytes a block), each byte a function of its block and offset where ``fill``."""
+    bytes a block): a block's 12 bytes one run of it, or under ``layer_major`` the first layer's blocks and then the
+    second's, whose view splits a block into two kernel blocks. Each byte is a function of its place where ``fill``."""
     buf = torch.zeros(blocks * BLOCK_BYTES, dtype=torch.int8)
     if fill:
         buf.copy_(((torch.arange(blocks * BLOCK_BYTES) * 7 + 3) % 251 - 125).to(torch.int8))
     rows = buf.view(blocks, BLOCK_BYTES)
-    runner = NS(kv_caches=[rows[:, :8], rows[:, 8:]], kv_cache_config=NS(num_blocks=blocks), requests=requests or {},
-                device="cpu")
+    caches = [buf[:blocks * 8].view(blocks, 2, 4), buf[blocks * 8:].view(blocks * 2, 2)] if layer_major else \
+        [rows[:, :8], rows[:, 8:]]
+    runner = NS(kv_caches=caches, kv_cache_config=NS(num_blocks=blocks), requests=requests or {}, device="cpu")
     return NS(rank=rank, model_runner=runner, vllm_config=NS(parallel_config=NS(tensor_parallel_size=ranks)))
 
 
 def rows_of(w: NS) -> Any:
-    return P._rows(w.model_runner)
+    """The runner's K/V, a row a block: its parts side by side."""
+    return torch.cat(P._parts(w.model_runner), dim=1)
 
 
 def test_a_ranks_rows_are_copied_out_and_put_back_at_the_same_blocks(tmp_path: Path) -> None:
@@ -171,9 +175,9 @@ def test_a_ranks_rows_are_copied_out_and_put_back_at_the_same_blocks(tmp_path: P
     ids = [1, 2, 3, 6]
     out = P.copy_out(w, str(tmp_path), ids, ["a", "b", "gone"], False)
     P.settle(w)
-    assert out["rank"] == 0 and out["blocks"] == 4 and out["bytes"] == 4 * BLOCK_BYTES and out["runs"] == 2
+    assert out["rank"] == 0 and out["blocks"] == 4 and out["bytes"] == 4 * BLOCK_BYTES and out["parts"] == 1
     assert out["generators"] == {"a": [7, 12]}
-    assert json.loads((tmp_path / "rows-0.json").read_text()) == {"rank": 0, "blocks": ids, "block_bytes": BLOCK_BYTES}
+    assert json.loads((tmp_path / "rows-0.json").read_text()) == {"rank": 0, "blocks": ids, "parts": [BLOCK_BYTES]}
     assert (tmp_path / "rows-0.bin").read_bytes() == rows_of(w)[ids].numpy().tobytes()
     assert not (tmp_path / "rows-0.bin.tmp").exists()
     fresh = worker(fill=False)
@@ -182,13 +186,34 @@ def test_a_ranks_rows_are_copied_out_and_put_back_at_the_same_blocks(tmp_path: P
     assert not rows_of(fresh)[[0, 4, 5, 7]].any()
 
 
+def test_a_layer_major_buffers_rows_are_copied_part_by_part(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """vLLM lays some models' K/V out a layer after another: a block's bytes are then one run in each layer's part."""
+    monkeypatch.setattr(P, "CHUNK", 20)                         # two blocks of the first part a copy, five of the second
+    w = worker(layer_major=True)
+    first, second = P._parts(w.model_runner)
+    assert first.shape == (8, 8) and second.shape == (8, 4)
+    assert torch.equal(first.reshape(-1), w.model_runner.kv_caches[0].reshape(-1).view(torch.uint8))
+    assert torch.equal(second.reshape(-1), w.model_runner.kv_caches[1].reshape(-1).view(torch.uint8))
+    ids = [1, 2, 3, 6, 7]
+    out = P.copy_out(w, str(tmp_path), ids, [], False)
+    P.settle(w)
+    assert out["bytes"] == 5 * BLOCK_BYTES and out["parts"] == 2
+    assert json.loads((tmp_path / "rows-0.json").read_text()) == {"rank": 0, "blocks": ids, "parts": [8, 4]}
+    assert (tmp_path / "rows-0.bin").read_bytes() == first[ids].numpy().tobytes() + second[ids].numpy().tobytes()
+    fresh = worker(fill=False, layer_major=True)
+    assert P.copy_in(fresh, str(tmp_path), False) == {"rank": 0, "blocks": 5, "bytes": 5 * BLOCK_BYTES}
+    assert torch.equal(rows_of(fresh)[ids], rows_of(w)[ids]) and not rows_of(fresh)[[0, 4, 5]].any()
+    with pytest.raises(RuntimeError, match=r"parts of \[8, 4\] bytes a block, and this engine's K/V is in parts of \[12\]"):
+        P.copy_in(worker(fill=False), str(tmp_path), False)
+
+
 def test_a_second_edge_reuses_the_host_buffer_once_the_first_is_written(tmp_path: Path) -> None:
     w = worker()
     (tmp_path / "e0").mkdir()
     (tmp_path / "e1").mkdir()
     P.copy_out(w, str(tmp_path / "e0"), [1, 2, 3], [], False)
     host = w._verity_carried_pool.host
-    rows_of(w)[2] += 1
+    P._parts(w.model_runner)[0][2] += 1
     P.copy_out(w, str(tmp_path / "e1"), [2, 3], [], False)
     assert P.settle(w) == 0 and P.settle(worker(1, 2)) == 1          # the second has copied nothing
     assert w._verity_carried_pool.host is host
@@ -209,16 +234,20 @@ def test_under_shard_each_rank_copies_its_share_and_every_rank_loads_them_all(tm
         fresh = worker(r, 2, fill=False)
         assert P.copy_in(fresh, str(tmp_path), True)["blocks"] == 5
         assert torch.equal(rows_of(fresh)[ids], rows_of(ws[0])[ids]) and not rows_of(fresh)[[0, 4, 7]].any()
-    rows_of(ws[1])[5] += 1
+    P._parts(ws[1].model_runner)[0][5] += 1
     (tmp_path / "again").mkdir()
     again = [P.copy_out(w, str(tmp_path / "again"), ids, [], True) for w in ws]
     assert again[0]["sample"] != again[1]["sample"]
 
 
-def test_rows_are_refused_where_the_kv_is_not_one_block_major_buffer_and_where_a_rank_has_no_file(tmp_path: Path) -> None:
+def test_rows_are_refused_where_the_views_dont_cover_one_buffer_and_where_a_rank_has_no_file(tmp_path: Path) -> None:
     w = worker()
     w.model_runner.kv_caches = [torch.zeros(8, 8, dtype=torch.int8), torch.zeros(8, 4, dtype=torch.int8)]
-    with pytest.raises(RuntimeError, match="not one allocation of 8 blocks"):
+    with pytest.raises(RuntimeError, match="views of several allocations"):
+        P.copy_out(w, str(tmp_path), [1], [], False)
+    w = worker()
+    w.model_runner.kv_caches = w.model_runner.kv_caches[:1]
+    with pytest.raises(RuntimeError, match="cover 8 bytes a block in 1 parts, and the allocation is 96 bytes for 8 blocks"):
         P.copy_out(w, str(tmp_path), [1], [], False)
     with pytest.raises(RuntimeError, match="holds no rows for rank 0"):
         P.copy_in(worker(), str(tmp_path), False)
@@ -297,7 +326,7 @@ def test_an_edge_is_refused_without_a_cut_and_under_shard_where_the_ranks_differ
     sched = Sched()
     sched.kv_cache_manager.block_pool = served_pool()
     ws = [worker(r, 2) for r in range(2)]
-    rows_of(ws[1])[1] += 1
+    P._parts(ws[1].model_runner)[0][1] += 1
     cls, _ = seams(CP.Cut(every_steps=2), tmp_path / "shard", shard=True)
     core = cls(sched)
     core.model_executor = executor(ws)
