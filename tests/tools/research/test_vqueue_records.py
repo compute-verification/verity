@@ -422,6 +422,22 @@ def test_a_records_commit_carried_onto_another_base_holds_the_same_records_on_it
         commit(h.d, sha, rid, (1,), onto=_on(wd, sha, {"pkg/notes.txt": "n\n"}))
 
 
+def test_a_records_commit_whose_message_is_past_what_one_argument_holds_is_made_and_carried_whole(world, monkeypatch):
+    """A message past the 128 KiB one argument holds (a rename's records name each declaration they change) is the records
+    commit's and its carry's, whole."""
+    h, sha = _harness(world, monkeypatch)
+    rid = start(h.d, sha)["ids"][0]
+    review = [f"definition Pkg.d{i} (Pkg.M): changed" for i in range(5000)]
+    _passes(h, rid, sha, reports={"pkg": {"review": review, "statement_changes": True}})
+    wd = h.q.workdir
+    onto = _on(wd, sha, {"b.txt": "b\n"})
+    made, files, _ = commit(h.d, sha, rid, (1,), onto=onto)
+    body = _git(wd, "log", "-1", "--format=%B", made)
+    named = [f"pkg: {line} ({CI})" for line in review]
+    assert len(body.encode()) > 128 << 10
+    assert body == lock_message("#1", rid, f"queue/{sha[:12]}", sha, [], files, named, onto=onto).strip()
+
+
 def _but_who(repo, made: str) -> str:
     """Commit ``made`` as git stores it, without who made it and when: its tree, its parents and its message."""
     return re.sub(r"^(author|committer) .*\n", "", _git(repo, "cat-file", "commit", made), flags=re.M)
