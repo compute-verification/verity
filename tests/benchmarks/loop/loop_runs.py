@@ -115,14 +115,14 @@ def _pous_point(size: dict):
 
 @functools.cache
 def _pous_store(store: int, challenges: int, limit_ns: int):
-    from verity.protocols.accounting.memory.pous.prover import period_prover
     point = _pous_point({"store": store, "challenges": challenges, "limit_ns": limit_ns})
-    return point, period_prover.setup_store(bytes(i % 256 for i in range(store)), SECRET, point)
+    L, _ = _devices()
+    return point, L.held(bytes(i % 256 for i in range(store)), SECRET, point)
 
 
 def pous(run: Run, size: dict, out: Path) -> Case:
-    """PoUS's run at the small point (`period.W`, 128-byte blocks), a store of `size["store"]` bytes,
-    `size["challenges"]` timed rounds within `size["limit_ns"]` after `size["warmups"]` warm-ups."""
+    """PoUS's run at the small point (`period.W`, 128-byte blocks) on the adapter's store of `size["store"]` bytes
+    (`loop_devices.held`), `size["challenges"]` timed rounds within `size["limit_ns"]` after `size["warmups"]` warm-ups."""
     _paths()
     from test_run import LEAN
 
@@ -269,11 +269,12 @@ def _devices():
 
 
 def _adapter_store(out: Path):
-    """The adapter's store of 4 blocks (`loop_devices.store`), encoded by the run's process and pickled in `out`, which
-    the prover's process loads."""
+    """The adapter's store of 4 blocks as one run of PoUS's setup's spec leaves it (`loop_devices.set_up`), made by the
+    run's process and pickled in `out`, which the prover's process loads."""
     path = out / "adapter-store.pickle"
     if not path.exists():
-        path.write_bytes(pickle.dumps(_devices()[0].store(4)))
+        L, _ = _devices()
+        path.write_bytes(pickle.dumps(L.set_up(L.weights(), 4)))
     return pickle.loads(path.read_bytes())
 
 

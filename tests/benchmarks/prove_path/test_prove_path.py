@@ -1121,7 +1121,8 @@ def test_window_commit_fills_the_served_circuits_slots_and_rows_from_its_served_
     """`window_commit_of_builds` on TINY's served window at class 2,4,2 (r0 at a prompt of 4 keeping 1 output, r1 at 4
     keeping 2): it lowers the served circuit of the requests it takes, builds one `Slot` per Program from the slot its
     anchor and lane name, each of its served request's values, registers the weights and the scan state, and fills the
-    circuit's every unit (`Rows`), up to the window it closes. The record, store, checkpoint and scan readers are stood
+    circuit's every unit (`Rows`), up to the window it closes, whose docket it chains after the record
+    ``--previous-record`` names. The record, store, checkpoint and scan readers are stood
     in, and TINY's templates are below what Flock's composer proves; the lowering, the slots, the weights' values and
     the rows are window-commit's own. Slow (about two minutes) for TINY's rows, which every unit of the circuit fills:
     what no cheaper test reaches is window-commit's own path from the lowering to the rows, which none runs past a slot."""
@@ -1207,9 +1208,14 @@ def test_window_commit_fills_the_served_circuits_slots_and_rows_from_its_served_
     monkeypatch.setattr(WRS, "Rows", rows)
     monkeypatch.setattr(IF, "Window", window)
     (tmp_path / "advice.bin").write_bytes(b"")
+    commit = PP.WREC.commit
+    monkeypatch.setattr(PP.WREC, "commit", lambda *a, **k: (filled.update(previous=k["previous"]), commit(*a, **k))[1])
+    earlier = {"format": "an earlier record", "previous": None}
+    (tmp_path / "earlier.json").write_text(json.dumps(earlier))
     a = argparse.Namespace(sampling_design="rate:1/4", advice=str(tmp_path / "advice.bin"), window_class="2,4,2", cap=64, bundle="unread",
                            row_dir="unread", checkpoint_dir="unread", checkpoints=None, serve_run=str(tmp_path),
-                           registration=str(tmp_path / "registration.json"), window=0, workers=1, out=str(tmp_path / "out"))
+                           registration=str(tmp_path / "registration.json"), window=0, workers=1, out=str(tmp_path / "out"),
+                           previous_record=str(tmp_path / "earlier.json"))
     (tmp_path / "registration.json").write_text("{}")
     with pytest.raises(Closed):
         PP.window_commit_of_builds(a, kept_ingress=lambda serve_dir: None, scan_state_file="unread")
@@ -1217,7 +1223,7 @@ def test_window_commit_fills_the_served_circuits_slots_and_rows_from_its_served_
     assert [P.positions for P in low.programs] == [5, 4] and len(slots) == 2
     assert [s.fn for s in slots] == [P.fn for P in low.programs]
     assert SS.SCAN_STATE in filled["values"] and sum(filled["rows"].n.values()) > 0
-    assert filled["advice"] is bound
+    assert filled["advice"] is bound and filled["previous"] == DD.digest(earlier)
 
 
 def test_a_served_window_commit_binds_the_advice_the_server_committed(tmp_path, monkeypatch):

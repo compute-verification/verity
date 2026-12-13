@@ -10,7 +10,7 @@ honest server) unless a test passes another, such as `wipe_store.keeping`. Then 
 it, and `session(side, request, prover)` is the prover's end of it: one session with the side, answered from `prover`
 (`answer`, over `wipe_party`'s frames), with the connection's two addresses as it saw them.
 
-`subprotocol(period_dir, node, out, side_of=...)` is the wipe's subprotocol of `benchmarks/all_protocols`: one wipe as `period.json`'s
+`subprotocol(period_dir, node, out, side_of=...)` is the wipe of one period, which `wipe_served` runs: one wipe as `period.json`'s
 `wipe` says (`CONFIG`: `SEGMENTS` 32 MiB segments in host memory by default, or a GPU's memory through `wipe_store`, the
 whole device declared, the driver's reserve included (`wipe_store.Cuda.info`'s `total_bytes`), so that its memory
 outside the fill counts in `R`, the server's disks ahead of it in the same session, `wipe.disk`, and the host's DRAM
@@ -417,7 +417,7 @@ def undeclared(tier: str, declared_bytes: int, store: Mapping[str, Any] | None =
 
 def subprotocol(period_dir: Path, node: str, out: Path, *, side_of: Callable[..., Side],
                 ready: Callable[[str], None] = lambda exe: None) -> dict[str, Any]:
-    """The wipe's subprotocol of `benchmarks/all_protocols` (`subprotocol(period_dir, node, out, side_of=...) -> answer`): one wipe as
+    """The wipe of one period (`subprotocol(period_dir, node, out, side_of=...) -> answer`): one wipe as
     `period.json`'s `wipe` says (`CONFIG`; by default `SEGMENTS` 32 MiB segments kept by `wipe_store.Prover`), the
     memory attester a party of its own on `period.json`'s `challenger_host` (`side_of(period, node, key, local,
     what)`, which the caller that starts the run hands in, the runtime's `Side.of`; on this node by default, a process

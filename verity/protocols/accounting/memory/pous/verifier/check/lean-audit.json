@@ -2,7 +2,7 @@
  "format": 2,
  "roots": ["PousVerifier"],
  "exempt": {
-  "PousVerifier.SetupProtocolMain": "the pous-setup executable's entry point, one line; its command is Core.Protocol.main of PousVerifier.SetupProtocol.protocol, audited under PousVerifier and CoreProtocol",
+  "PousVerifier.SetupProtocolMain": "the pous-setup executable's entry point: Core.Protocol.main of PousVerifier.SetupProtocol.protocol, and after `spec` Core.Hosted.main of PousVerifier.SetupSpec.hosted, audited under PousVerifier and CoreProtocol",
   "PousVerifier.SetupDifftestMain": "the pous-setup-difftest server's entry point, one line: Difftest.serve of PousVerifier.SetupDifftest.table, which tests/test_setup_difftest.py drives against the Python reference; audited under PousVerifier",
   "PousVerifier.TimedAuditMain": "the pous-timed-audit executable's entry point: with three files, PousVerifier.TimedAudit.run, the timed audit's verdict of record, audited under PousVerifier; with `serve`, Difftest.serve of PousVerifier.TimedAudit.verdictFn, which timed_audit.py drives against memory_challenger.verdict",
   "PousVerifier.RunMain": "the pous-run executable's entry point: with four files (the verifier's trusted keys, the setup, the table, the session) and the designated id, PousVerifier.Run.run, the composed check of a recorded run, audited under PousVerifier; with `serve`, Difftest.serve of PousVerifier.Run.runFn, which tests/test_run.py drives against run.check_at, and of PousVerifier.RunProtocol.certifyFn, which tests/test_run_protocol.py drives against period.certify and period.profile",

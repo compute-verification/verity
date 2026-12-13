@@ -40,5 +40,7 @@ registered compiler and the days' registered circuits, `View.declared?`, at the 
 `core-registration` executable) takes the auditor's parameters (`{"auditor", "composite"}`, the auditor the Site's
 `Core.Site.Registration.Auditor`), the log as commitment (`{"composite", "entries"}`, its head the digest) and `{}` as
 evidence; it makes public the log's view and rejects as `entry I: REFUSAL`, and refuses a log or parameters outside
-ASCII without DEL as `Core.canonicalJson` does. `verity.protocols.registration.verifier.registration` is
+ASCII without DEL as `Core.canonicalJson` does. As a spec, with the view said first as its statement, `core-registration
+spec` and `product spec` host it, and `verity run benchmarks/runs/registration.toml` runs it on the loop.
+`verity.protocols.registration.verifier.registration` is
 its Python, held to it by its difftest (`../../../tests/verity/protocols/registration/verifier/lean/test_registration_difftest.py`).
