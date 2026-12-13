@@ -17,7 +17,7 @@ the parties it places on the machines this host stands for (``--on``, once for e
 ``--state`` (default a new directory under the system's temporary one). The parties are those of the static table
 `REGISTRY` names: the served window's (`tools/verity/cli/verity_cli/served_table.py`);
 `verity_cli`'s tests also run the toy's (`tests/tools/verity/cli/step0.py`). With no table, `verity run` and
-`verity config` are refused by name (``no-table``).
+`verity config` are refused by name (``no-table``), but on a list's configuration, which reads no table.
 
 ``--bindings FILE`` gives the bindings: the hosts, addresses and gate commands the table's pieces reach the
 parties by, which the configuration never states, so binding another host changes no hash. It is TOML, a table per
@@ -259,12 +259,13 @@ def registry(table: tuple[Path, str] | None = None) -> Registry:
                     {n: e for n, (_, e) in D.WORKLOADS.items()}, D.PIECES, D.ORDER, D.live, getattr(D, "STARTS", {}))
 
 
-def load(path: Path, reg: Registry) -> dict[str, Any]:
+def load(path: Path, reg: Registry | None = None) -> dict[str, Any]:
     """The configuration at ``path``, checked (`Refused` by name): a list's (`verity/config/v1`) against its spec's
-    parties (`list_parties`), any other against the table's declarations."""
+    parties (`list_parties`), any other against the declarations of the table ``reg``, else `registry`'s."""
     cfg = K.parse(path.read_text())
     if K.format_of(cfg) == K.LIST_FORMAT:
         return K.check_list(cfg, list_parties, list_entries)
+    reg = reg or registry()
     return K.check(cfg, reg.components, reg.workloads)
 
 
@@ -749,11 +750,11 @@ def run_main(argv: Sequence[str], reg: Registry | None = None, in_process: bool 
     if a.periods < 1:
         ap.error(f"--periods is at least 1, not {a.periods}")
     try:
-        reg = reg or registry()
         config = Path(a.config)
         cfg = load(config, reg)
         if cfg["format"] == K.LIST_FORMAT:
             return list_main(a, cfg)
+        reg = reg or registry()
         bound = bindings(Path(a.bindings) if a.bindings else None, cfg, reg)
         machines = list(dict.fromkeys(a.machines or (placed(cfg).values() if a.here else [K.LOCAL])))
         if a.dry_run:
@@ -1189,13 +1190,13 @@ def config_main(argv: Sequence[str], reg: Registry | None = None) -> int:
         sub.add_parser(name).add_argument("config", metavar="CONFIG")
     a = ap.parse_args(argv)
     try:
-        reg = reg or registry()
         if a.cmd == "new":
             if (a.list is None) == (a.workload is None or a.protocols is None) or (a.list and (a.workload or a.protocols)):
                 ap.error("new takes --list ID, or --workload W and --protocols P,...")
             if a.list is not None:
                 cfg, header, said = K.new_list(a.list, list_parties, a.machine), LIST_HEADER, a.list
             else:
+                reg = reg or registry()
                 protocols = [x for x in a.protocols.split(",") if x]
                 cfg, header, said = K.new(a.workload, protocols, reg.components, reg.workloads, a.commit or head() or "",
                                           a.machine), HEADER, " and ".join(protocols)

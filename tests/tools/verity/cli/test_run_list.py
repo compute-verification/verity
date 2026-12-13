@@ -166,6 +166,17 @@ def test_each_check_refuses_the_others_format():
     assert e.value.name == "unknown-version"
 
 
+def test_a_lists_configuration_reads_no_table(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(R, "REGISTRY", None)
+    assert R.config_main(["check", str(REMOTE)]) == 0
+    assert capsys.readouterr().out == f"ok {K.digest(R.load(REMOTE))}\n"
+    assert R.run_main([str(REMOTE), "--dry-run"]) == 0
+    assert R.config_main(["new", "--list", "verity/remote/v1", "--out", str(tmp_path / "new.toml")]) == 0
+    capsys.readouterr()
+    assert R.config_main(["check", str(V0)]) == 2
+    assert capsys.readouterr().out.startswith("refused no-table: ")
+
+
 def test_config_new_writes_a_lists_configuration(tmp_path):
     out = tmp_path / "new.toml"
     assert R.config_main(["new", "--list", "verity/remote/v1", "--on", "box", "--out", str(out)], REG) == 0
