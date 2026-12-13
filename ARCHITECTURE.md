@@ -228,7 +228,7 @@ verity/
     interface/     the shape of every protocol's check, in Lean
   circuits/        the circuit language; ops/ holds the circuits a protocol names
   commitments/     hiding commitments, the one hash, signatures, and their GPU code
-  hardware/        the hardware description, folded from the registration
+  hardware/        the hardware description, from the registration
                    log; in Lean (lean/) and in Python (device.py, with the data sheets' readers)
 adapters/
   torch/
