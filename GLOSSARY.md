@@ -179,7 +179,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Value acquisition** (vLLM adapter): taking a value's bytes where vLLM computes it, by a Python hook or a native tap compiled into a kernel (`acquire/`).
 - **Verification phase**: an epoch's second phase, which verifies its run, its sample stratified by circuit template, its guarantee one joint harm bound over every stratum.
 - **Verified compute**: V, the part of the actual circuit proved to match the declared circuit, served inference and the protocols' own work.
-- **Verified queue** (landing): the one landing path (`research queue vqueue`), which merges ready PRs onto `main` as candidates and moves `main` only to one with no new failure.
+- **Verified queue** (landing): the one landing path (`research queue vqueue`), which merges ready PRs onto `main` as candidates.
 - **Verifier**: the auditor's side: a live part, which the challenger runs, and a check, the Lean verifier, run offline and cross-checked by upstream Flock's Rust verifier.
 - **Wire**: a vertex of a circuit, taking a value; an input or a gate.
 - **Word** (training): a set of wires of a circuit; its width is its number of wires.
