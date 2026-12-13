@@ -3,10 +3,10 @@
 (`poub/tests/fixtures/p2-store.json`), registered for PoUB-P2 on its PoUS setup. Space's
 (`pous.period_prover.audit` of that `C*` on node `n0`, signed by a key at S1's deployed parameters, `mc_cases.deployed_signer`)
 honest, under a prover that answers every other round with zeros, the honest audit's case committed to a setup with
-another salt (refused by the setup tie), and an honest run on another store (`OTHER_STORE`, accepted, which onsite's
-store tie refuses beside PoUB-P2's case); PoUB-P2's (`p2_case`, its sessions over a socket pair against
+another salt (refused by the setup tie), and an honest audit of the adapter's store of other bytes at the small point
+(`OTHER_STORE`, `loop_devices.held`, accepted, which onsite's store tie refuses beside PoUB-P2's case); PoUB-P2's (`p2_case`, its sessions over a socket pair against
 `poub-verifier`, as `poub/lean/tests/test_p2_party.py` runs them, held to the auditor's session
-`p2_parties.SESSION`, the only one whose case the replay takes) honest, under a prover whose receipts skip a unit's reads,
+`p2.SESSION`, the only one whose case the replay takes) honest, under a prover whose receipts skip a unit's reads,
 and the honest session's log stopped before its last window is verified; and of each, its honest case with params or
 evidence that don't decode. A P2 case is recorded as the composition hands it, without its `store_root`: onsite reads
 the store off its commitment's registration."""
@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 import reference as R
@@ -26,7 +27,7 @@ from verity.protocols.accounting.memory.pous.verifier import run as RUN
 from verity.protocols.accounting.memory.pous.verifier import setup
 from verity.protocols.accounting.memory.pous.verifier.schemes import p2 as P2
 from verity.protocols.accounting.memory.poub.prover import p2_prover
-from verity.protocols.accounting.memory.poub.verifier import p2, p2_case, p2_lean, p2_parties
+from verity.protocols.accounting.memory.poub.verifier import p2, p2_case, p2_lean
 from verity.commitments.identity import canonical_json_bytes
 
 ROOT = Path(__file__).resolve().parents[6]
@@ -38,7 +39,7 @@ OTHER_POUS_STORE = hashlib.shake_256(b"another tiny MLP's weights").digest(500)
 """Four blocks of P2's 126 payload bytes at the small point's width: a store PoUS sets up, never the committed `C*`."""
 COINS = hashlib.sha512(b"the period's live coins").digest()
 OTHER_STORE = "other-store"
-"""PoUS's honest run on `OTHER_POUS_STORE`, accepted: the one that meets PoUB-P2's case on two stores."""
+"""PoUS's honest audit of `OTHER_POUS_STORE`, accepted: the one that meets PoUB-P2's case on two stores."""
 
 
 def _committed(T) -> p2_prover.Store:
@@ -108,16 +109,19 @@ def build(tmp: Path) -> None:
     signer = M.deployed_signer()
     store = _committed(T)
 
-    def space(name: str, run=None, **kw) -> pous.Run:
+    if str(ROOT) not in sys.path:
+        sys.path.append(str(ROOT))
+    from tests.verity.protocols.accounting.memory import loop_devices as L
+
+    def space(name: str, held: period_prover.EncodedStore | None = None, **kw) -> pous.Run:
         mc.SessionLog.create(tmp / name)
         kw = {"signer": signer, "log": mc.SessionLog(tmp / name), "clock": M.Clock(10 ** 9), **kw}
-        if run is not None:
-            return period_prover.run("n0", run, COINS, point=pous.point_for(len(run), pous.W, pous.C0, k=POUS_K), **kw)
-        return period_prover.audit("n0", _held(store), COINS, **kw)
+        return period_prover.audit("n0", _held(store) if held is None else held, COINS, **kw)
 
     honest = space("honest")
     zeros = space("zeros", prover=lambda blocks: lambda i: bytes(len(blocks[i])) if i % 2 else blocks[i])
-    other = space("other", run=OTHER_POUS_STORE)
+    other = space("other", L.held(OTHER_POUS_STORE, COINS,
+                                  pous.point_for(len(OTHER_POUS_STORE), pous.W, pous.C0, k=POUS_K)))
     R.POUS.cases.update({R.ACCEPT: (honest.case, honest.answer), R.REJECT: (zeros.case, zeros.answer),
                          "other-setup": _with_setup(_other_salt(honest.case), honest.setup_case, (signer.public_key,)),
                          OTHER_STORE: (other.case, other.answer)}
@@ -138,8 +142,8 @@ def build(tmp: Path) -> None:
             def case(self, doc) -> None:
                 kept.append(doc)
 
-        proved, answer = T.run(exe, store, lambda c: Keeping(store, c, **kw), T.request(store, p2_parties.SESSION),
-                               auditor=p2_parties.SESSION)
+        proved, answer = T.run(exe, store, lambda c: Keeping(store, c, **kw), T.request(store, p2.SESSION),
+                               auditor=p2.SESSION)
         assert proved == answer and len(kept) == 1, answer
         assert kept[0]["params"]["store_root"] == root(honest.case).hex()
         return _served(kept[0]), p2_case.answer(kept[0], answer)

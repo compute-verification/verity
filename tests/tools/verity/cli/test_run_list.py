@@ -1,7 +1,8 @@
 """`verity config` and `verity run` on a list's configuration (`verity/config/v1`, `verity.build.check_list`): the
 committed files check and hash, their parties read from the list's spec through a stand-in for `product spec`
 (`list_host.py`), each refusal by name, `config new` of a list, the dry run's plan, the bindings' refusals, and a run
-refused before any party starts. No Lean is built and no party runs."""
+refused before any party starts; and on the configuration of a spec that is no list (PoUS's setup, Pearl+'s run
+before serving, registration), whose parameters are its own. No Lean is built and no party runs."""
 from __future__ import annotations
 
 import json
@@ -18,6 +19,9 @@ from verity_cli import run as R
 ROOT = Path(__file__).resolve().parents[4]
 REMOTE = ROOT / "benchmarks" / "runs" / "remote_list.toml"
 ONSITE = ROOT / "benchmarks" / "runs" / "onsite_list.toml"
+SETUP = ROOT / "benchmarks" / "runs" / "pous_setup.toml"
+BEFORE = ROOT / "benchmarks" / "runs" / "pearl_plus_before.toml"
+REGISTRATION = ROOT / "benchmarks" / "runs" / "registration.toml"
 REG = R.registry((Path(__file__).parent, "step0"))
 #: remote's configuration of the format the table's parties run
 V0 = ROOT / "benchmarks" / "runs" / "remote.toml"
@@ -44,7 +48,7 @@ def test_the_lists_parties_are_their_specs():
                                                   "memory": "auditor"}
 
 
-@pytest.mark.parametrize("path", [REMOTE, ONSITE])
+@pytest.mark.parametrize("path", [REMOTE, ONSITE, SETUP, BEFORE, REGISTRATION])
 def test_a_lists_configuration_checks_and_hashes_without_its_addresses(path, capsys, tmp_path):
     assert R.config_main(["check", str(path)], REG) == 0
     digest = K.digest(R.load(path, REG))
@@ -118,6 +122,35 @@ def test_the_runs_parameters_are_refused_by_name(each, name, tmp_path):
     assert e.value.name == name
 
 
+def test_a_spec_that_is_no_list_states_its_own_parameters_inside_its_hash(tmp_path):
+    cfg = K.parse(SETUP.read_text())
+    got = K.check_list(cfg, R.list_parties, R.list_entries)
+    assert got["params"] == cfg["params"] and got["params"]["segments"] == 3
+    (f := tmp_path / "setup.toml").write_text(K.render(got))
+    assert K.check_list(K.parse(f.read_text()), R.list_parties, R.list_entries) == got
+    cfg["params"]["segments"] = 4
+    assert K.digest(K.check_list(cfg, R.list_parties, R.list_entries)) != K.digest(got)
+
+
+def test_the_run_of_a_spec_that_is_no_list_takes_the_configurations_parameters_and_the_bindings(tmp_path):
+    before = K.check_list(K.parse(BEFORE.read_text()), R.list_parties, R.list_entries)
+    assert R.list_params(before, run_params(tmp_path, {})) == {"params": {"before": {"epoch": 0, "pass_index": 0}}}
+    registration = K.check_list(K.parse(REGISTRATION.read_text()), R.list_parties, R.list_entries)
+    assert R.list_params(registration, run_params(tmp_path, {"auditor": {"keys": []}})) == \
+        {"params": {"auditor": {"keys": []}, "composite": "remote"}}
+    cfg = K.parse(SETUP.read_text())
+    assert R.list_params(cfg, run_params(tmp_path, {})) == {"params": cfg["params"]}
+    cfg["params"].pop("segments")
+    assert R.list_params(cfg, run_params(tmp_path, {"segments": 3})) == {"params": {**cfg["params"], "segments": 3}}
+
+
+@pytest.mark.parametrize(("own", "name"), [([{}], "binding"), (None, "binding"), ({"segments": 3}, "restated")])
+def test_the_parameters_of_a_spec_that_is_no_list_are_refused_by_name(own, name, tmp_path):
+    with pytest.raises(Refused) as e:
+        R.list_params(K.parse(SETUP.read_text()), run_params(tmp_path, own))
+    assert e.value.name == name
+
+
 def test_a_bindings_file_stating_a_statement_is_refused_by_name(tmp_path):
     with pytest.raises(Refused) as e:
         R.list_params(remote(), run_params(tmp_path, [{}, {}, {}], statement=None))
@@ -131,6 +164,17 @@ def test_each_check_refuses_the_others_format():
     with pytest.raises(Refused) as e:
         K.check_list(K.parse(V0.read_text()), R.list_parties)
     assert e.value.name == "unknown-version"
+
+
+def test_a_lists_configuration_reads_no_table(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(R, "REGISTRY", None)
+    assert R.config_main(["check", str(REMOTE)]) == 0
+    assert capsys.readouterr().out == f"ok {K.digest(R.load(REMOTE))}\n"
+    assert R.run_main([str(REMOTE), "--dry-run"]) == 0
+    assert R.config_main(["new", "--list", "verity/remote/v1", "--out", str(tmp_path / "new.toml")]) == 0
+    capsys.readouterr()
+    assert R.config_main(["check", str(V0)]) == 2
+    assert capsys.readouterr().out.startswith("refused no-table: ")
 
 
 def test_config_new_writes_a_lists_configuration(tmp_path):
@@ -271,6 +315,18 @@ def test_the_verdicts_components_are_each_entrys_by_its_id(tmp_path):
     line = R.list_verdict(R.load(REMOTE, REG), {"configuration": "c", "run": "local"}, summary, tmp_path, [], entries)
     assert line["components"] == {"verity/inference-only/v0": "accept", "verity/pouw/pearl-plus/v1": "accept",
                                   "verity/sampled-proofs/v1": "reject"}
+
+
+def test_a_rejected_lists_reason_is_the_first_rejected_runs_after_its_entrys_id(tmp_path):
+    log = PartyLog(R.VERIFIER, tmp_path / "roles" / R.VERIFIER / "runs" / "1" / f"{R.VERIFIER}.transcript")
+    for run, bit, reason in (([1, 0], True, None), ([1, 2, 0], False, "inside"), ([1, 2], False, "its entry's"),
+                             ([1], False, "all"), ([], False, "adaptive")):
+        log.append("record", "", "output", json.dumps({"run": run, "bit": bit, "reason": reason}).encode())
+    log.close()
+    summary = {"outcomes": {"verifier": {"outcome": {"bit": False, "reason": "adaptive"}, "refused": "rejected"}}, "run": 1}
+    entries = R.list_entries("verity/remote/v1")
+    line = R.list_verdict(R.load(REMOTE, REG), {"configuration": "c", "run": "local"}, summary, tmp_path, [], entries)
+    assert (line["verdict"], line["reason"]) == ("reject", "verity/sampled-proofs/v1: inside")
 
 
 def test_the_commands_run_key_signs_for_the_handshake(tmp_path):

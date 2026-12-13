@@ -2697,7 +2697,7 @@
     {"file": "verity/protocols/accounting/memory/poub/verifier/line.py", "count": 11},
     {"file": "verity/protocols/accounting/memory/poub/verifier/opening.py", "count": 1},
     {"file": "verity/protocols/accounting/memory/poub/verifier/p2_case.py", "count": 3},
-    {"file": "verity/protocols/accounting/memory/poub/verifier/p2_parties.py", "count": 14},
+    {"file": "verity/protocols/accounting/memory/poub/verifier/p2_parties.py", "count": 12},
     {"file": "verity/protocols/accounting/memory/poub/verifier/period.py", "count": 6},
     {"file": "verity/protocols/accounting/memory/poub/verifier/pooled.py", "count": 5},
     {"file": "verity/protocols/accounting/memory/poub/verifier/session/challengers.py", "count": 1},

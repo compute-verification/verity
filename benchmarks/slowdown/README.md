@@ -74,7 +74,7 @@ under (H) at `q = β_w β_x` and (E) at `b` (`training-cut-hardness`, `training-
   stand and up to what block size, and holds (H)'s `β` by block size (`premise.training-cut-hardness.beta`).
 - The Lean locks (`security/lean-audit.json`, `security/Properties/lean-audit.json`), which `lean.py` reads for each
   citation's status, and the Lean files that define the min-cut bound's `alphaHE`, `shareF` and `workHEOn` and state
-  its `HE`, `HEShared` and `HECharged`, which `tests/test_min_cut.py` holds `min_cut.py` to.
+  its `HE`, `HEShared` and `HECharged`, which `tests/benchmarks/slowdown/test_min_cut.py` holds `min_cut.py` to.
 
 ## Modules
 

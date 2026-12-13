@@ -1,6 +1,6 @@
 """`challenger_party` and `challenger_prover`: the memory attester's side and the prover's over a socket pair, each
 in its own thread, the challenger on an injected clock. Given the period's coins, the challenger's side designates
-the id `period_prover.run` does in one process and challenges the same indices. The run's check accepts its session against
+the id `period_prover.audit` does in one process and challenges the same indices. The run's check accepts its session against
 the honest prover and refuses it against one that answers zeros. The warm-ups before round 0 are on a public index,
 and neither timed nor judged. The prover answers with the collector paused, as the challenger does. The deployment
 layer's runtime, running the same two parties on the same coins and clock readings, signs the session the stream
@@ -22,6 +22,7 @@ import pous_fakes
 import pous_test_signer as ts
 import pytest
 
+from tests.verity.protocols.accounting.memory import loop_devices as L
 from verity.commitments import session_coins as SC
 from verity.runtime import sources as S
 from verity.party import Send
@@ -44,11 +45,11 @@ Clock = functools.partial(pous_fakes.Clock, 10 ** 9, 1_000)
 
 
 def _in_process() -> tuple[period.Run, run.Point, run.Setup, list[bytes], bytes]:
-    """`period_prover.run` in one process under a test signer at the small point: its period, point, published setup, `C*`'s
-    labels and table."""
+    """`period_prover.audit` in one process under a test signer of the adapter's store at the small point
+    (`loop_devices.held`): its period, point, published setup, `C*`'s labels and table."""
     point = period.point_for(len(STORE), period.W, period.C0)
-    p = period_prover.run("n0", STORE, COINS, signer=ts.TestSigner(b"in process", 2), log=ts.session_log(), clock=Clock(),
-                   point=point, schemes=ts.SCHEMES, protocol=TEST_ID)
+    p = period_prover.audit("n0", L.held(STORE, COINS, point), COINS, signer=ts.TestSigner(b"in process", 2),
+                            log=ts.session_log(), clock=Clock(), schemes=ts.SCHEMES, protocol=TEST_ID)
     published = run.Setup.from_json(json.loads(bytes.fromhex(p.case["commitment"])))
     _, _, encoded = period.setup_inputs(p.setup_case)
     blocks = [b for seg in encoded for b in seg]
@@ -95,9 +96,10 @@ def test_the_split_session_is_the_periods() -> None:
 
 
 def test_a_challenger_of_its_own_takes_the_provers_session_from_the_caller() -> None:
-    """With `party`, `period_prover.run` hands the caller's `session` the side, the request and the prover's answers, and judges
-    the session it returns. With no `session` it refuses, naming what to pass."""
+    """With `party`, `period_prover.audit` hands the caller's `session` the side, the request and the prover's answers, and
+    judges the session it returns. With no `session` it refuses, naming what to pass."""
     point = period.point_for(len(STORE), period.W, period.C0)
+    held = L.held(STORE, COINS, point)
     signer, side, seen = ts.TestSigner(b"challenger host", 2), object(), []
 
     def session(party, request, respond) -> dict:
@@ -105,13 +107,13 @@ def test_a_challenger_of_its_own_takes_the_provers_session_from_the_caller() -> 
         sid, record, _ = _split(point, bytes.fromhex(request["binding"]), respond, signer)
         return {"session_id": sid.hex(), "public_key": signer.public_key.hex(), "session": record.to_json()}
 
-    kw = {"point": point, "schemes": ts.SCHEMES, "protocol": TEST_ID, "party": side}
-    p = period_prover.run("n0", STORE, COINS, session=session, **kw)
+    kw = {"schemes": ts.SCHEMES, "protocol": TEST_ID, "party": side}
+    p = period_prover.audit("n0", held, COINS, session=session, **kw)
     assert p.verdict == "accept", p.answer
     published = run.Setup.from_json(json.loads(bytes.fromhex(p.case["commitment"])))
     assert seen == [(side, CS.request_of("n0", point, published.root))]
     with pytest.raises(ValueError, match=r"challenger_prover\.session"):
-        period_prover.run("n0", STORE, COINS, **kw)
+        period_prover.audit("n0", held, COINS, **kw)
 
 
 def test_the_warmups_come_first_and_are_neither_timed_nor_judged() -> None:
@@ -340,7 +342,7 @@ def test_a_setup_under_the_provers_salt_fails_the_verifier_though_its_root_carri
     gets a session bound to that root, since the challenger can't see which salt the root is under. The verifier, which
     takes setup's published outputs under the prover's salt, computes another id, so the run is refused."""
     _, point, _, _, _ = _in_process()
-    mine = period_prover.setup_store(STORE, hashlib.sha512(b"the prover's own coins").digest(), point)
+    mine = L.held(STORE, hashlib.sha512(b"the prover's own coins").digest(), point)
     salts, log = _salt_log(tmp_path), ts.session_log(tmp_path)
     CP.give_salt(salts, {"audit": AUDIT.hex(), "commitment": mine.published.commitment.hex()}, entropy=lambda n: COINS)
     shown = run.Setup(mine.published.blocks, mine.published.commitment, mine.published.root, salts.get(AUDIT)[1])
@@ -411,27 +413,6 @@ def test_what_no_auditor_side_entry_checks_is_carried_by_storages_and_the_wipes_
         assert where["unchecked"] == dict(mc.UNCHECKED) and not mc.holds(where)
     forged = {mc.PREMISE: mc.REHEARSAL, "unchecked": {k: "holds: " + w for k, w in mc.UNCHECKED.items()}}
     assert not mc.holds(forged) and mc.holds(forged | {mc.PREMISE: "holds: the auditor's device"})
-
-
-class Handed(Exception):
-    """What a stand-in for the runtime's `Side.of` raises once it has seen what it is handed."""
-
-
-def test_a_period_asks_its_caller_for_the_pous_side(tmp_path) -> None:
-    """A period's PoUS takes the side from the program that starts the run: `period.json`'s challenger under pous's key,
-    started on this node by `challenger_session.command` with its key and session log beside the periods."""
-    period_dir = tmp_path / "periods" / "p0"
-    period_dir.mkdir(parents=True)
-    (period_dir / "period.json").write_text("{}")
-    handed = []
-
-    def side_of(doc, node, key, local, what=None):
-        handed.append((doc, node, key, local, what))
-        raise Handed
-
-    with pytest.raises(Handed):
-        period_prover.subprotocol(period_dir, "n0", tmp_path / "out", side_of=side_of, session=CR.session)
-    assert handed == [({}, "n0", "pous", CS.command(tmp_path / "periods" / "pous-challenger"), None)]
 
 
 def test_a_request_carries_its_setup_and_the_challenger_keeps_each_completed_session_privately(tmp_path) -> None:

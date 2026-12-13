@@ -40,7 +40,7 @@ The committed run, and the only one (``--tp-commit`` is refused by name: the TP 
         [--class SLOTS,PROMPT,OUTPUTS[,LANES,EVERY]] [--probe SLOTS,PROMPT,OUTPUTS] [--hf-config F] [--target F] [--cap-bits L]
     prove_path.py window-commit --serve-run DIR --window K --row-dir DIR --advice FILE --registration FILE \\
         --checkpoint-dir DIR --out DIR --sampling-design RATE [--checkpoints F] [--class SLOTS,PROMPT,OUTPUTS[,LANES,EVERY]] [--cap N] \\
-        [--workers N] [--hf-config F] [--target F] [--cap-bits L]
+        [--workers N] [--hf-config F] [--target F] [--cap-bits L] [--previous-record W]
 
 * **advice**: a declared run's I1 advice from its workload file (`advice_windows.advice_of_workload`), its canonical encoding.
   A served run's comes from its step trace instead (ADVICE-SRC); `compile_advice` reads either.
@@ -1014,7 +1014,8 @@ def window_commit_of_builds(a: argparse.Namespace, kept_ingress: KeptIngress | N
     held = sorted(p for p, e in reg.values.items() if p in values and values[p].entry() == dict(e))
     lap("weights")
     filled, win = WREC.commit(low, cls, slots, values, run, window_design(a.sampling_design, low.circuit), a.cap, bound, a.out,
-                              int(a.window), strings=WRS.leaf_strings, workers=a.workers or min(16, os.cpu_count() or 1), lap=lap)
+                              int(a.window), strings=WRS.leaf_strings, workers=a.workers or min(16, os.cpu_count() or 1), lap=lap,
+                              previous=DD.digest(json.loads(Path(a.previous_record).read_text())) if a.previous_record else None)
     scan_state_opening(values[SS.SCAN_STATE], Path(a.out) / scan_state_file)
     lap("scan_state")
     sources = {s: int(sum((x == i).sum() for x in filled.source.values())) for i, s in enumerate(WRS.SOURCES)}
@@ -1107,6 +1108,8 @@ def main(argv: list[str] | None = None, kept_ingress: KeptIngress | None = None,
                    "stratified-rate:NUM/DEN), the window committed under the sampling design it names over the class "
                    "circuit's proof blocks (`window_design`)")
     p.add_argument("--cap", type=int, default=64, help="units a member (a statement)")
+    p.add_argument("--previous-record", help="the record the window's docket is chained right after (Pearl+'s window "
+                   "record of the epoch), which its audit names with --after or --tie")
     p.add_argument("--workers", type=int, default=None, help="commit workers (default min(16, CPUs))")
     sub.choices["window-circuit"].add_argument("--pearl-tables", metavar="SCHEME", help="the circuit cut at its linears, "
                                                "as a window tied to Pearl+'s W under PoUW scheme SCHEME commits it "
