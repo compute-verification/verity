@@ -1,16 +1,15 @@
-# core_protocol: the spec format, the one loop, and the interface every core protocol's check implements
+# core_protocol: the interface every core protocol's check implements
 
-A protocol is written once as a spec (`Core.Spec`, `CoreProtocol/Spec.lean`), and `Core.build` (`Build.lean`) gives
-every party of it the one loop, which an executable hosts (`Host.lean`) and `verity/runtime/loop.py` drives (the
-section "A spec, and the one loop every party runs"). `Core.Protocol`, described first, is what remains until the
-served command runs the spec.
+A protocol is written once as a spec (`Core.Spec`, `verity/protocols/Spec.lean`, the package `core_spec`), and
+`Core.build` (`verity/runtime/lean/Runtime/Build.lean`, the package `core_runtime`) gives every party of it the one loop,
+which an executable hosts (`Runtime/Host.lean`) and `verity/runtime/loop.py` drives (the section "A spec, and the one
+loop every party runs"). `Core.Protocol`, described first, is what remains until the served command runs the spec.
 
 This is a Lake package (`CoreProtocol`, namespace `Core`). Its modules import the base package (`core_base`) for
-canonical JSON, bytes and hashes, and the difftest harness's Lean for its periods' port, and one module
-(`CoreProtocol/Rec/Hm96.lean`) the commitments' package (`core_commitments`) for the hiding commitment recursion
-commits under; nothing else: no Mathlib, no sample and nothing of Flock's verifier. A protocol's port is its own
-package. It requires this one by path, defines one `Core.Protocol` value, and makes its executable
-`def main (args) := myProtocol.main args`.
+canonical JSON, bytes and hashes, the loop's Lean (`core_runtime`, with the format, `core_spec`) for a protocol's check as
+a spec, and the difftest harness's Lean for its periods' port; nothing else: no Mathlib, no sample and nothing of Flock's
+verifier. A protocol's port is its own package. It requires this one by path, defines one `Core.Protocol` value, and
+makes its executable `def main (args) := myProtocol.main args`.
 
 ## The interface (`CoreProtocol/Protocol.lean`)
 
@@ -127,7 +126,7 @@ port, are what makes a verifier proven. All protocols share one Lake package for
 `CoreProtocol/Example.lean` is a toy protocol whose `#guard`s pin every path of `answer` and `case`, and the decoders'
 round trips and refusals; `core-protocol-example` runs it.
 
-## A spec, and the one loop every party runs (`CoreProtocol/Spec.lean`, `Build.lean`, `Subparties.lean`, `Cursor.lean`, `Host.lean`, `Rec.lean`)
+## A spec, and the one loop every party runs (`verity/protocols/Spec.lean`; `verity/runtime/lean/Runtime/`; recursion's `Rec.lean`)
 
 A spec (`Core.Spec`) is one run of a protocol: its parties and its rounds in order (`Core.Order`). A round is one
 message (`Core.Message`): its sender, its receivers, its size, the coins it takes, its times, and the function of what
@@ -189,7 +188,7 @@ the honest run. `verity.runtime.loop` is the party that asks it.
 A message's `size` is its length, or, where it is not `exact`, the most it may be: its length is then its sender's to
 choose.
 
-**A party as its subparties (`CoreProtocol/Subparties.lean`).** A layer over `build`: no spec names a subparty, and no
+**A party as its subparties (`verity/runtime/lean/Runtime/Subparties.lean`).** A layer over `build`: no spec names a subparty, and no
 run's value reads one. A party's subparties (`Core.Subparties`) are devices that each run the party in some of the
 spec's runs: the first in the run itself, and each other in the runs it names by where they are (`Core.Runs`: in each
 order from the outermost, a place or every place) and in the runs inside them. A run is the one's that names the
@@ -205,7 +204,7 @@ send what the party sends (`Subparties.together`, `#guard`s on the toys). `open`
 makes its moves in the message's run (`to`), and `hold` answers with the party's others that hold the message
 (`share`).
 
-**Recursion over a spec (`CoreProtocol/Rec.lean`).** `Rec.spec S C Out` is `S` under recursion, written once for
+**Recursion over a spec (`verity/protocols/proof/recursion/verifier/lean/Rec.lean`).** `Rec.spec S C Out` is `S` under recursion, written once for
 every spec `S` between a prover and a verifier, every commitment scheme `C` (`Rec.Com`) and every argument system's
 spec `Out`. Its statement and its prover's input are `S`'s. Where `S`'s prover sends the verifier a message, the prover
 makes the message and flips a salt, each a message to no one, and sends the commitment to the message under the salt,
@@ -232,7 +231,7 @@ prover's input from the openings, so `Out` reads `S`'s verifier as data. What it
 Run as subparties, the prover in the runs of `Out` is the outer prover. It is given nothing: it reads the messages and
 the salts from what the prover's first subparty shares with it.
 
-`Rec.hm96` (`CoreProtocol/Rec/Hm96.lean`) is the tree's hiding commitment as a scheme: the commit string of
+`Rec.hm96` (`verity/protocols/proof/recursion/verifier/lean/Rec/Hm96.lean`) is the tree's hiding commitment as a scheme: the commit string of
 `hm96-sha512/v1` under its default key, on a message's SHA-512 digest.
 
 The spec examples' test package (`tests/verity/runtime/lean/`) holds the toys: `Examples/Spec.lean` holds toy specs

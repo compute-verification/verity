@@ -1,7 +1,7 @@
 module
 
 public import CoreProtocol.Live
-public import CoreProtocol.Host
+public import Runtime.Host
 public import Base.Bytes
 
 /-!

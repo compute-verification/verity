@@ -1,6 +1,6 @@
 module
 
-public import CoreProtocol.Host
+public import Runtime.Host
 public import Spot.Draw
 public import Spot.Levels
 public import Spot.OneStage

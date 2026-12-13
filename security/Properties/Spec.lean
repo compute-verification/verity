@@ -1,6 +1,6 @@
 module
 
-public import CoreProtocol.Build
+public import Runtime.Build
 
 /-!
 # What the verifier's loop establishes of a spec that imports others

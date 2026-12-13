@@ -1,6 +1,6 @@
 module
 
-public import CoreProtocol.Build
+public import Runtime.Build
 public import Definitions.Core.Game.Seq
 public import Definitions.Model.Argument
 public import Mathlib.Data.Fintype.Pi
