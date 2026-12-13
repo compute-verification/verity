@@ -25,7 +25,7 @@
     {"file": "security/Definitions/Pouw/PearlC/W1Fp4Sm120.lean", "count": 1, "lane": "compute-accounting"},
     {"file": "security/Proofs/Core/Accel/Sheet.lean", "count": 4, "lane": "proofs"},
     {"file": "security/Proofs/Core/Accel/Witness.lean", "count": 1, "lane": "proofs"},
-    {"file": "security/Proofs/Core/Site.lean", "count": 1, "lane": "proofs"},
+    {"file": "security/Proofs/Core/HardwareDescription.lean", "count": 1, "lane": "proofs"},
     {"file": "security/Proofs/Flock/Claims/Complete/Coins.lean", "count": 1, "lane": "proofs"},
     {"file": "security/Proofs/Flock/Claims/Recursion/DeployComplete.lean", "count": 1, "lane": "proofs"},
     {"file": "security/Proofs/Poub/RemoteHeld/DrawMeets.lean", "count": 3, "lane": "memory-accounting"},

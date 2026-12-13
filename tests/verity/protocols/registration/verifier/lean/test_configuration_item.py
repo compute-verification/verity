@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from verity.site.device import Auditor, Malformed
+from verity.hardware.device import Auditor, Malformed
 from verity.protocols.registration.verifier import registration as G
 
 

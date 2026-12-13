@@ -24,7 +24,7 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
       `remote/`, an auditor with no devices at the datacenter; `onsite/`, one with devices there.
     - `run/`: no protocol. Its `verifier/` holds the Lean both lists read to join their entries, beside the older
       format's composition (`lean/`), and the auditor device's challenger service (`live_challenger/`).
-    - `registration/`: the registration protocol (its site log's types are the Site's).
+    - `registration/`: the registration protocol (its site log's types are the hardware description's).
     - `Spec.lean`: the spec format, with `build` in `verity/runtime/lean/`; `interface/`: each check's Lean interface.
     - `experimental/`: the protocols being tried that no configuration lists (`dither/`, `pearl_c4/`).
 
@@ -55,12 +55,12 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
     the prover for each epoch).
   - Files directly under `verity/`: the shared interface (`party.py`, `channel.py`, `protocol.py`, `build.py` and
     `errors.py`), served events (`hooks.py`), a Lean verifier's launch (`lean_process.py`), a free port (`ports.py`)
-    and a network attester's release formats (`release.py`); `verity/runtime/`, the runtime; and `verity/site/`, the
-    Site (`lean/` and `device.py`). `verity_config`, a distribution, is `tools/config/`.
+    and a network attester's release formats (`release.py`); `verity/runtime/`, the runtime; and `verity/hardware/`, the
+    hardware description (`lean/` and `device.py`). `verity_config`, a distribution, is `tools/config/`.
   - `tools/difftest/`: the differential tests that hold the Python to each Lean (`verity_difftest`).
 - `calibration/`: the cards, the probes and the measurements that choose parameters. `calibration/hardware/` is the
   data sheets, and data only: `cards/` (one TOML data sheet per GPU, host or server model, or time
-  base) and `nodes/` (one per kind of node). `verity.site.device`'s readers (`load_card`, `load_node`) read them.
+  base) and `nodes/` (one per kind of node). `verity.hardware.device`'s readers (`load_card`, `load_node`) read them.
   Decided, not yet made: the data sheets move to library/hardware/.
 - `security/`: the Lean every guarantee is stated and proved in (Lean, below).
 - `adapters/`: one directory per serving system, holding its adapter (Design rules). `adapters/vllm/` (`verity_vllm`)
@@ -93,7 +93,7 @@ the ties the listing names by file (`against`, which only shrinks). No file unde
 `prover/`. `verity`'s own Python is in places, each the directories and files its `place` entry names, and a place's
 Python imports only its own place and the places its `loads` lists: to allow an import, write it, run the generator
 and say why in the pull request. A place under a `verifier/`, an `attester/` or a `device/`, or one the listing marks `trusted` (the
-wire, the deployment layer, the Site, the record, the Lean of the verifiers' side with its tests), is
+wire, the deployment layer, the hardware description, the record, the Lean of the verifiers' side with its tests), is
 the verifiers' side, trusted code; the rest is the provers' side and the Python that mirrors the Lean for speed. Until
 its protocol's verifier is Lean, a trusted place loads and reaches only the places the listing froze for it, and from
 outside the trusted places only the files its `loaded_by` names import one, a test included; these lists only shrink,

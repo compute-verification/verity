@@ -1,12 +1,12 @@
-"""The site log in Python: the registration log the Site is folded from, its site entries and the digests they name
-things by, and the check each entry passes. It mirrors the spec's site log (`Site.Registration`, `Site.ofLog`, the
+"""The site log in Python: the registration log the hardware description is folded from, its site entries and the digests they name
+things by, and the check each entry passes. It mirrors the spec's site log (`HardwareDescription.Registration`, `HardwareDescription.ofLog`, the
 digests and `Registration.Refusal`) and its check (`Registration.Entry.refusal`, `Registration.check`), check for
-check and in the same order, over the Site's types in `verity.site.device`.
+check and in the same order, over the hardware description's types in `verity.hardware.device`.
 
 The log (`Registration`) is append-only: each site entry adds sheets, locations and links and names the head of the log
 before it (`Entry.previous`), the digest of its last entry or, for an empty log, its composite's genesis. `of_log`
 is the site a log registers, and `check_registration` holds one entry to the log before it, refusing by the first check
-it fails (`CHECKS`, the spec's `Site.Entry` checks by name and in its order, each with its refusal; `REFUSALS`, the
+it fails (`CHECKS`, the spec's `HardwareDescription.Entry` checks by name and in its order, each with its refusal; `REFUSALS`, the
 spec's `Registration.Refusal` in kebab case); `check` holds each entry so, then the whole log by `inventory` at its
 end (`incomplete`):
 
@@ -24,7 +24,7 @@ end (`incomplete`):
 | `uncertified` | onsite: every boundary link is certified or says why no certifier splits it |
 | `challenger-reach` | onsite: the host of every memory leaf is at an end of a memory attester's link |
 
-`Registration.node_entry` is a node's entry, read from its node file and cards (`verity.site.device`'s `load_node`,
+`Registration.node_entry` is a node's entry, read from its node file and cards (`verity.hardware.device`'s `load_node`,
 `load_card`, `ways_out` and `leaves`). Digests are SHA-512 over canonical JSON (`verity.channel.canonical`) under the
 registration log's tags (`SITE`, `GENESIS`).
 """
@@ -37,8 +37,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any
 
-from verity.site.device import (AUDITOR_KINDS, COMPOSITES, LINKS, OUTSIDE, PARENTS, SCHEMES, Auditor, Link, Loc, Malformed,
-                           Sheet, Site, _exactly, _list, _lookup, _Node, _one_of, _str, tagged)
+from verity.hardware.device import (AUDITOR_KINDS, COMPOSITES, LINKS, OUTSIDE, PARENTS, SCHEMES, Auditor, Link, Loc, Malformed,
+                           Sheet, HardwareDescription, _exactly, _list, _lookup, _Node, _one_of, _str, tagged)
 
 SITE = "verity/registration/site/v2"
 """A site entry's format: the tag its digest is taken under."""
@@ -171,7 +171,7 @@ class Registration:
 
         `attester_host` is the auditor's device the network attester runs in (`auditor_host`'s location, which states its
         time base and its clock's drift): the entry adds it where the log has none, at `site`, and the network attester in
-        it, whose clock is then that host's (`Site.clock`, `Site.drift`). With none the network attester is under the site,
+        it, whose clock is then that host's (`HardwareDescription.clock`, `HardwareDescription.drift`). With none the network attester is under the site,
         where it reads no clock and times nothing.
 
         A file that states no `dram` leaf or no `disk` leaf is refused: its entry would pass `check` for `remote` with
@@ -229,15 +229,15 @@ class Registration:
 
 
 
-def add(s: Site, e: Entry) -> Site:
-    """The site `e` extends `s` to, unchecked (`Site.add`)."""
-    return Site(s.sheets + e.sheets, s.locs + e.locs, s.links + e.links)
+def add(s: HardwareDescription, e: Entry) -> HardwareDescription:
+    """The site `e` extends `s` to, unchecked (`HardwareDescription.add`)."""
+    return HardwareDescription(s.sheets + e.sheets, s.locs + e.locs, s.links + e.links)
 
 
-def of_log(log: Registration | Sequence[Entry]) -> Site:
-    """**The site of a log** (`Site.ofLog`): its entries' sheets, locations and links, in the log's order. The site of a
+def of_log(log: Registration | Sequence[Entry]) -> HardwareDescription:
+    """**The site of a log** (`HardwareDescription.ofLog`): its entries' sheets, locations and links, in the log's order. The site of a
     prefix of the log is the site as registered when that prefix was the log."""
-    s = Site()
+    s = HardwareDescription()
     for e in log.entries if isinstance(log, Registration) else log:
         s = add(s, e)
     return s
@@ -247,7 +247,7 @@ def _dups(xs: Sequence[str]) -> list[str]:
     return sorted({x for x in xs if xs.count(x) > 1})
 
 
-def _fresh(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
+def _fresh(c: str, a: Auditor, s: HardwareDescription, e: Entry) -> str | None:
     """No id is registered twice, the outside's among them, and no sheet twice."""
     t = add(s, e)
     digests = [k.digest() for k in t.sheets]
@@ -256,7 +256,7 @@ def _fresh(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
     return None
 
 
-def _refs(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
+def _refs(c: str, a: Auditor, s: HardwareDescription, e: Entry) -> str | None:
     """Each new location's parent and each new link's ends name something registered."""
     t = add(s, e)
     for x in e.locs:
@@ -268,7 +268,7 @@ def _refs(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
     return None
 
 
-def _kinds(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
+def _kinds(c: str, a: Auditor, s: HardwareDescription, e: Entry) -> str | None:
     """Parents and tiers by kind, so an auditor's device is at the site and holds only the auditor's devices; links
     between kinds a link may join, each at a positive capacity or, where it says no certifier splits it, at none, and
     each attester splitting exactly one uplink."""
@@ -289,7 +289,7 @@ def _kinds(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
     return None
 
 
-def _sheets(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
+def _sheets(c: str, a: Auditor, s: HardwareDescription, e: Entry) -> str | None:
     """Each new sheet's SKU is one the auditor has a data sheet for, and each new device names a registered sheet."""
     for k in e.sheets:
         if a.sheet(k.sku) is None:
@@ -301,7 +301,7 @@ def _sheets(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
     return None
 
 
-def _figures(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
+def _figures(c: str, a: Auditor, s: HardwareDescription, e: Entry) -> str | None:
     """Each new sheet is accepted against the auditor's sheet for its SKU: its figures against the estimate, and its
     memory figures exactly the auditor's."""
     for k in e.sheets:
@@ -312,7 +312,7 @@ def _figures(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
     return None
 
 
-def _rates(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
+def _rates(c: str, a: Auditor, s: HardwareDescription, e: Entry) -> str | None:
     """Each new memory leaf directly under a host states the auditor's figures for it: the host it is under, a rate
     that is not 0, and its bytes; every other new location states no rate."""
     t = add(s, e)
@@ -327,7 +327,7 @@ def _rates(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
     return None
 
 
-def _timed(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
+def _timed(c: str, a: Auditor, s: HardwareDescription, e: Entry) -> str | None:
     """Each new location of kind `site` states the site's unit of time, which is not 0 and is the one the site states;
     every other new location states none."""
     t = add(s, e)
@@ -341,7 +341,7 @@ def _timed(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
     return None
 
 
-def _chips(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
+def _chips(c: str, a: Auditor, s: HardwareDescription, e: Entry) -> str | None:
     """Each new host states the auditor's figures for it, its on-chip state in bits and each tier's shared rate, none
     of them 0; every other new location states neither."""
     for x in e.locs:
@@ -355,7 +355,7 @@ def _chips(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
     return None
 
 
-def _capacity(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
+def _capacity(c: str, a: Auditor, s: HardwareDescription, e: Entry) -> str | None:
     """Each new memory leaf holds something, and each device's memory leaves fit in its sheet's memory."""
     t = add(s, e)
     for x in e.locs:
@@ -367,7 +367,7 @@ def _capacity(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
     return None
 
 
-def _owners(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
+def _owners(c: str, a: Auditor, s: HardwareDescription, e: Entry) -> str | None:
     """Each new attester, challenger or auditor's device is the auditor's own, owned by it, with its key and its key's
     scheme, one of `SCHEMES`; every other new location is the prover's and states no scheme; and each new auditor's
     device states its time base, the auditor's for it, held as its key is, and the auditor's figure for its clock, below
@@ -393,7 +393,7 @@ def _owners(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
     return None
 
 
-def _covered(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
+def _covered(c: str, a: Auditor, s: HardwareDescription, e: Entry) -> str | None:
     """Onsite: every boundary link is certified, or says why no certifier splits it."""
     t = add(s, e)
     if c == "onsite" and (bare := [k.id for k in t.links if t.is_boundary(k) and not t.certified(k)
@@ -402,7 +402,7 @@ def _covered(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
     return None
 
 
-def _reached(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
+def _reached(c: str, a: Auditor, s: HardwareDescription, e: Entry) -> str | None:
     """Onsite: the host of every memory leaf is at an end of a memory attester's link."""
     t = add(s, e)
     if c == "onsite":
@@ -412,17 +412,17 @@ def _reached(c: str, a: Auditor, s: Site, e: Entry) -> str | None:
     return None
 
 
-CHECKS: dict[str, tuple[str, Callable[[str, Auditor, Site, Entry], str | None]]] = {
+CHECKS: dict[str, tuple[str, Callable[[str, Auditor, HardwareDescription, Entry], str | None]]] = {
     "Fresh": ("duplicate-id", _fresh), "Refs": ("unknown-ref", _refs), "Kinds": ("kind", _kinds),
     "Sheets": ("sheet-digest", _sheets), "Figures": ("figures", _figures), "Rates": ("figures", _rates),
     "Timed": ("figures", _timed), "Chips": ("figures", _chips), "Capacity": ("capacity", _capacity),
     "Owners": ("owner", _owners), "Covered": ("uncertified", _covered), "Reached": ("challenger-reach", _reached)}
-"""A site entry's checks (`Site.Entry`'s), by their names in the spec, in the order `Site.Entry.refusal` makes them,
+"""A site entry's checks (`HardwareDescription.Entry`'s), by their names in the spec, in the order `HardwareDescription.Entry.refusal` makes them,
 each with the refusal it gives and the check: given the composite, the auditor, the site of the log before the entry
 and the entry, what it fails, or None."""
 
 
-def _first(composite: str, s: Site, head: str, e: Entry, auditor: Auditor) -> tuple[str, str] | None:
+def _first(composite: str, s: HardwareDescription, head: str, e: Entry, auditor: Auditor) -> tuple[str, str] | None:
     """The first check `e` fails against the site `s` and head `head` of the log before it, with what failed."""
     if e.previous != head:
         return "previous", f"the entry follows {e.previous[:16]}..., not the log's head {head[:16]}..."
@@ -432,7 +432,7 @@ def _first(composite: str, s: Site, head: str, e: Entry, auditor: Auditor) -> tu
     return None
 
 
-def incomplete(s: Site, auditor: Auditor) -> str | None:
+def incomplete(s: HardwareDescription, auditor: Auditor) -> str | None:
     """What the site lacks of the auditor's figures (`Registration.Complete`), or None: under each host, every memory
     leaf the auditor has figures for, at least the count of devices of each SKU it lists, and every way out it lists,
     a link under the way's id with an end at the host at the way's rate."""
@@ -453,7 +453,7 @@ def incomplete(s: Site, auditor: Auditor) -> str | None:
     return None
 
 
-def entry_refusal(composite: str, site: Site, head: str, e: Entry, auditor: Auditor) -> str | None:
+def entry_refusal(composite: str, site: HardwareDescription, head: str, e: Entry, auditor: Auditor) -> str | None:
     """**The refusal** (`Registration.Entry.refusal`): the first check `e` fails against the site `site` and head `head`
     of the log before it, or None."""
     r = _first(composite, site, head, e, auditor)
@@ -472,12 +472,12 @@ def check_registration(log: Registration, e: Entry, auditor: Auditor) -> Registr
     return log.append(e)
 
 
-def check(log: Registration, auditor: Auditor) -> Site:
+def check(log: Registration, auditor: Auditor) -> HardwareDescription:
     """**A valid log** (`Registration.check`): each entry held to the log before it, and the site the log registers;
     `Refused` at the first entry that fails, or, where every entry passes and the site lacks hardware the auditor's
     figures list (`Complete`), `Refused` by `inventory` at the log's length. The log is held to the auditor's
     inventory at its end and not entry by entry, so a later entry may add hardware under a registered host."""
-    s, head = Site(), genesis(log.composite)
+    s, head = HardwareDescription(), genesis(log.composite)
     for i, e in enumerate(log.entries):
         if r := _first(log.composite, s, head, e, auditor):
             raise Refused(*r, i)

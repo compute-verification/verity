@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from verity.protocols.registration.verifier import registration as G
 from verity.protocols.registration.verifier import site_log as L
-from verity.site import device as ST
+from verity.hardware import device as ST
 
 from verity_vllm.pipeline import cli
 from verity_vllm.pipeline import serve_day as SD

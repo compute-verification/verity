@@ -34,7 +34,7 @@ tests = ["test_network_check_lean_difftest.py"]
 paths = ["verity"]
 
 # `lake build NetworkCheck.Registered` and the script it then runs: the check's Lake package (its lakefile and its Lean),
-# the script, and the packages the module's imports are in (the Site and what it imports)
+# the script, and the packages the module's imports are in (the hardware description and what it imports)
 [[tool.verity.tests.reads]]
 tests = ["test_network_attester_registered.py"]
 paths = [

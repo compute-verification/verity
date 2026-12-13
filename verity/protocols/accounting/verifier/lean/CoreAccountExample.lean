@@ -2,16 +2,16 @@ module
 
 public import CoreAccount
 public import CoreProtocol.Example
-public import CoreSiteExample
+public import CoreHardwareExample
 meta import CoreAccount
 meta import CoreProtocol.Example
-meta import CoreSiteExample
+meta import CoreHardwareExample
 
 /-!
 # The example protocol's account, and the rows of one node
 
 `Account.Example.account` is the account of the example protocol (`Core.Example.protocol`), and the `#guard`s pin
-`Account.rows` on its answers at the example site (`Core.Site.Example`) and the sites beside it.
+`Account.rows` on its answers at the example site (`Core.HardwareDescription.Example`) and the sites beside it.
 -/
 
 @[expose] public section
@@ -23,11 +23,11 @@ namespace Core
 namespace Account
 
 open Lean (Json)
-open Site (Tier Figure Sheet)
+open HardwareDescription (Tier Figure Sheet)
 
 namespace Example
 
-open Core.Site.Example (sheet links fig rated)
+open Core.HardwareDescription.Example (sheet links fig rated)
 
 /-- **The example protocol's account** (`Core.Example.protocol`): the units it reports passed, each counted as one
 tensor-core MAC of the site's devices, verified from below, with the error its profile states, once a period. It
@@ -41,47 +41,47 @@ def account : Account :=
                   uncertified := .refused, unpriced := ["the toy's units are not work"] }] }
 
 /-- The rows, or none where `rows` refuses a premise. -/
-private def rowsOf (S : Site) (digest : Sheet → String) (A : Site.Registration.Auditor) (period : Monitored)
+private def rowsOf (S : HardwareDescription) (digest : Sheet → String) (A : HardwareDescription.Registration.Auditor) (period : Monitored)
     (accounts : List Account) (answers : List Answer) (premised : List Premised := []) : List Row :=
   (rows S digest A period accounts answers premised).toOption.getD []
 
 /-- The auditor whose registered keys are the keys the locations `xs` of the auditor's state. -/
-private def keysOf (xs : List Site.Loc) : Site.Registration.Auditor :=
-  { Core.Site.Example.auditor with
+private def keysOf (xs : List HardwareDescription.Loc) : HardwareDescription.Registration.Auditor :=
+  { Core.HardwareDescription.Example.auditor with
     key := fun i => (xs.find? (·.id == i)).bind fun x => if x.kind.auditor then some x.key else none }
 
-/-- The keys of the example's certifier and challenger in lower-case hex, the one form `Site.holder` reads. -/
+/-- The keys of the example's certifier and challenger in lower-case hex, the one form `HardwareDescription.holder` reads. -/
 private def certKey : String := "c0"
 private def chalKey : String := "e1"
-private def hexed (x : Site.Loc) : Site.Loc :=
+private def hexed (x : HardwareDescription.Loc) : HardwareDescription.Loc :=
   match x.id with
   | "cert0" => { x with key := certKey }
   | "chal0" => { x with key := chalKey }
   | _ => x
 
 /-- The example's locations, its devices' keys in lower-case hex. -/
-private def base : List Site.Loc := Core.Site.Example.locs.map hexed
+private def base : List HardwareDescription.Loc := Core.HardwareDescription.Example.locs.map hexed
 
 /-- An auditor's device, at the site, whose clock may run `drift` from real time, or states none. -/
-private def vm (id : String) (drift : Option Figure) : Site.Loc :=
+private def vm (id : String) (drift : Option Figure) : HardwareDescription.Loc :=
   { id, kind := .auditorHost, parent := some "site0", owner := .auditor, key := "a2",
-    scheme := Core.Site.Example.lms, timebase := some "tb0", drift }
+    scheme := Core.HardwareDescription.Example.lms, timebase := some "tb0", drift }
 
 /-- The example's auditor, who registers the keys of its devices, `vm0`'s among them. -/
-private def auditor : Site.Registration.Auditor := keysOf (base ++ [vm "vm0" none])
+private def auditor : HardwareDescription.Registration.Auditor := keysOf (base ++ [vm "vm0" none])
 
 /-- The example's locations with its certifier in an auditor's device, `vm0`, which states `drift` for its clock. -/
-private def hostedBy (drift : Option Figure) : List Site.Loc :=
+private def hostedBy (drift : Option Figure) : List HardwareDescription.Loc :=
   (base.map fun x => if x.id == "cert0" then { x with parent := some "vm0" } else x) ++ [vm "vm0" drift]
 
 /-- The example's locations with a drift of `n / d` stated for its certifier's host. -/
-private def drifting (n d : Nat) : List Site.Loc := hostedBy (some (fig n d))
+private def drifting (n d : Nat) : List HardwareDescription.Loc := hostedBy (some (fig n d))
 
 /-- The example's locations, its certifier's host's clock taken at real time's rate. -/
-private def locs : List Site.Loc := drifting 0 1
+private def locs : List HardwareDescription.Loc := drifting 0 1
 
-private def site : Site := ⟨[sheet], locs, links⟩
-private def digest : Sheet → String := Site.Registration.sha512.sheet
+private def site : HardwareDescription := ⟨[sheet], locs, links⟩
+private def digest : Sheet → String := HardwareDescription.Registration.sha512.sheet
 private def tick : Figure := fig 1 1000000000
 private def root : ByteArray := ⟨(List.replicate 32 (7 : UInt8)).toArray⟩
 /-- The example protocol's accepted answer on two units: its check's public output and profile, as it writes them. -/
@@ -182,7 +182,7 @@ private def period (ticks : Nat := 1000) (origin : String → Option Origin := f
     Monitored :=
   { ticks, origin }
 
-private def table (accounts : List Account) (answers : List Answer) (A : Site.Registration.Auditor := auditor)
+private def table (accounts : List Account) (answers : List Answer) (A : HardwareDescription.Registration.Auditor := auditor)
     (ticks : Nat := 1000) : List Row :=
   rowsOf site digest A (period ticks) accounts answers
 
@@ -194,26 +194,26 @@ private def cells (rs : List Row) :
   rs.map fun r => (r.metric, r.place, r.reading, r.capacity, r.verified, r.free, r.error.toString)
 
 /-- The example's site with a DRAM leaf under its host. -/
-private def hosted : Site :=
+private def hosted : HardwareDescription :=
   ⟨[sheet],
     locs ++ [{ id := "dram0", kind := .memory, parent := some "node0", tier := some .dram, bytes := 1 <<< 31 }],
     links⟩
 
-private def registered (p : Part) (S : Site) : List (String × Nat) := p.capacity S digest auditor 1 (p.leaves S)
+private def registered (p : Part) (S : HardwareDescription) : List (String × Nat) := p.capacity S digest auditor 1 (p.leaves S)
 
 /-- The example's site with a DRAM leaf under its host that states its read rate, in bits a second. -/
-private def hostRated : Site :=
-  let leaf : Site.Loc :=
+private def hostRated : HardwareDescription :=
+  let leaf : HardwareDescription.Loc :=
     { id := "dram0", kind := .memory, parent := some "node0", tier := some .dram, bytes := 1 <<< 31,
       bw := some 6554000000000 }
   ⟨[sheet], locs ++ [leaf], links⟩
 
 /-- The example's site with a DRAM leaf and a disk leaf under its host, each stating its read rate. -/
-private def cached : Site :=
-  let dram : Site.Loc :=
+private def cached : HardwareDescription :=
+  let dram : HardwareDescription.Loc :=
     { id := "dram0", kind := .memory, parent := some "node0", tier := some .dram, bytes := 1 <<< 31,
       bw := some 6554000000000 }
-  let disk : Site.Loc :=
+  let disk : HardwareDescription.Loc :=
     { id := "disk0", kind := .memory, parent := some "node0", tier := some .disk, bytes := 1 <<< 33,
       bw := some 2000000000000 }
   ⟨[sheet], locs ++ [dram, disk], links⟩
@@ -231,7 +231,7 @@ private def cached : Site :=
 #guard ((rowsOf cached digest auditor period [] []).filter fun r => r.part = .read [.disk]).map
     (fun r => (r.reading, r.status, r.capacity)) ==
   [(Part.READ_WITH_DRAM, .notAudited, some ((2000 + 6554) * 1000))]
--- the device model's memory bandwidth a tick, from its sheet's bits a second at the Site's unit of time
+-- the device model's memory bandwidth a tick, from its sheet's bits a second at the hardware description's unit of time
 #guard (site.device digest auditor "gpu0" 0 0 (fun (e : Empty) => nomatch e)).map (fun m => m.bw) == some 3200
 -- a rate a second is rounded up once over the ticks it is read at: 1.31 Mbit/s over a millisecond of nanoseconds
 #guard hostRated.over 1310000 1000000 == some 1310 ∧ hostRated.over 1310000 1 == some 1
@@ -450,7 +450,7 @@ private def drifted (p : Monitored) (accounts : List Account) (answers : List An
     [check 3000 400 "1/1000"]).take 1).map (fun r => (r.status, r.free == r.capacity)) == [(.certified, true)]
 #guard ((rowsOf ⟨[sheet], base, links⟩ digest auditor period [sent]
     [check 3000 400 "1/1000"]).take 1).map (fun r => (r.status, r.free == r.capacity)) == [(.certified, true)]
--- an origin that names a device the Site does not hold: the same
+-- an origin that names a device the hardware description does not hold: the same
 #guard ((rowsOf site digest auditor (period (origin := fun _ => some ⟨0, 0, "nobody"⟩)) [sent]
     [check 3000 400 "1/1000"]).take 1).map (fun r => (r.status, r.free == r.capacity)) == [(.certified, true)]
 -- the period's end: of 1000 steps over a period of 1000 ticks only 999 surely end in it, and they cover 998 ticks
@@ -464,19 +464,19 @@ private def spans (n len : Nat) : List Answer :=
       ("start_ns", Lean.toJson (i * len))] [("key", .str certKey)]
 #guard drifted (period 2000) [sent] (spans 10 100) == [some (100 + 1001 * 100)]
 #guard drifted (period 2000) [sent] (spans 1 1000) == [some (10 + 1001 * 100)]
--- a Site that is not mediated: a boundary link says no certifier splits it, so every link's row prints no amount,
+-- a hardware description that is not mediated: a boundary link says no certifier splits it, so every link's row prints no amount,
 -- the certified link's too, and the rows of every other part are as they were
-private def standin : Site :=
-  ⟨[sheet], locs, links ++ [{ id := "eth0", ends := ("node0", Site.outside), β := some 400000000000, latency := 0,
+private def standin : HardwareDescription :=
+  ⟨[sheet], locs, links ++ [{ id := "eth0", ends := ("node0", HardwareDescription.outside), β := some 400000000000, latency := 0,
                               unmediated := some "no certifier splits it" }]⟩
-private def egress (S : Site) : List Row × List Row :=
+private def egress (S : HardwareDescription) : List Row × List Row :=
   (rowsOf S digest auditor period [sent] [check 3000 400 "1/1000"]).partition fun r => r.part = .egress
 #guard (egress standin).1.map (fun r => (r.place, r.status, r.capacity, r.verified, r.free)) ==
   [("up0", .unmediated, none, none, none), ("eth0", .unmediated, none, none, none)]
 #guard (egress site).1.map (fun r => (r.place, r.status)) == [("up0", .certified)]
 -- the same where the link states no capacity: the registration holds none for the part, and no row prints a number
-private def unrated : Site :=
-  ⟨[sheet], locs, links ++ [{ id := "eth0", ends := ("node0", Site.outside), β := none, latency := 0,
+private def unrated : HardwareDescription :=
+  ⟨[sheet], locs, links ++ [{ id := "eth0", ends := ("node0", HardwareDescription.outside), β := none, latency := 0,
                               unmediated := some "no certifier splits it" }]⟩
 #guard registered .egress unrated == [] ∧ (registered .egress standin).length == 1
 #guard (egress unrated).1.map (fun r => (r.place, r.status, r.capacity, r.verified, r.free)) ==
@@ -493,10 +493,10 @@ private def week : Nat := 604800 * 1000000000
 private def paced : Account :=
   { sent with amounts := sent.amounts.map fun m =>
       { m with time := .steps (.run (.published "start_ns") (.published "span_ns")) ⟨1, 1000⟩ } }
-private def bare : Site := ⟨[sheet], hostedBy none, links⟩
+private def bare : HardwareDescription := ⟨[sheet], hostedBy none, links⟩
 private def onPremise : List Premised :=
   [{ host := "vm0", drift := fig 1 2000, premise := "ClockRateWithin(vm0, 5e-4)" }]
-private def weekRows (S : Site) (premised : List Premised) : List Row :=
+private def weekRows (S : HardwareDescription) (premised : List Premised) : List Row :=
   (rowsOf S digest auditor (period week) [paced] [check 1000000000000000 604800000 "1/1000"] premised).filter
     fun r => r.metric = "sent"
 #guard (weekRows bare []).map (fun r => (r.premises, r.capacity, r.verified, r.free)) ==
@@ -519,13 +519,13 @@ private def weekRows (S : Site) (premised : List Premised) : List Row :=
 #guard weekRows ⟨[sheet], drifting 1 2000, links⟩ onPremise ==
   ((weekRows bare onPremise).drop 1).map fun r => { r with premises := [] }
 -- a premise for a host none of whose devices times a series of the amount adds no row
-private def twoHosts : Site := ⟨[sheet], hostedBy none ++ [vm "vm1" none], links⟩
+private def twoHosts : HardwareDescription := ⟨[sheet], hostedBy none ++ [vm "vm1" none], links⟩
 private def other : List Premised := [{ host := "vm1", drift := fig 1 2000, premise := "ClockRateWithin(vm1, 5e-4)" }]
 #guard weekRows twoHosts other == weekRows bare [] ∧ weekRows twoHosts (other ++ onPremise) == weekRows bare onPremise
--- a premise for a host that is no auditor's device of the Site is refused by name, and no row is printed: one the Site
+-- a premise for a host that is no auditor's device of the hardware description is refused by name, and no row is printed: one the hardware description
 -- does not hold, the auditor's device, the prover's host; a certifier at the site is in no host, so no premise times
 -- it and its row covers nothing
-private def refused (S : Site) (host : String) : Option String :=
+private def refused (S : HardwareDescription) (host : String) : Option String :=
   match rows S digest auditor (period week) [paced] [check 1000000000000000 604800000 "1/1000"]
       [{ host, drift := fig 1 2000, premise := "ClockRateWithin(vm0, 5e-4)" }] with
   | .error e => some e
@@ -533,7 +533,7 @@ private def refused (S : Site) (host : String) : Option String :=
 #guard refused bare "vm0" == none
 #guard refused bare "vm1" == some "premise ClockRateWithin(vm0, 5e-4): vm1 is no auditor's device of the Site"
 #guard (refused bare "cert0").isSome ∧ (refused bare "node0").isSome
-private def atSite : Site := ⟨[sheet], base, links⟩
+private def atSite : HardwareDescription := ⟨[sheet], base, links⟩
 #guard (refused atSite "vm0").isSome ∧ (refused atSite "cert0").isSome
 #guard (weekRows atSite []).map (fun r => (r.premises, r.capacity, r.verified, r.free)) ==
   [([], some 60480000000000000, some 0, some 60480000000000000)]
@@ -543,29 +543,29 @@ private def atSite : Site := ⟨[sheet], base, links⟩
 #guard stepsWithin 1000 ⟨1, 1000000000⟩ tick (some (fig 1 1000)) == 999
 #guard stepsWithin 1000 ⟨1, 1000000000⟩ tick none == 0
 
-/-! The auditor's device a key names (`Site.holder`), what it reaches (`Site.hostLinks`, `Site.hostsOf`), and the rows
+/-! The auditor's device a key names (`HardwareDescription.holder`), what it reaches (`HardwareDescription.hostLinks`, `HardwareDescription.hostsOf`), and the rows
 of the answers it witnessed. -/
 
-private def host1 : Site.Loc := { id := "node1", kind := .host, parent := some "site0", chip := some (1 <<< 25) }
-private def dram (id h : String) : Site.Loc :=
+private def host1 : HardwareDescription.Loc := { id := "node1", kind := .host, parent := some "site0", chip := some (1 <<< 25) }
+private def dram (id h : String) : HardwareDescription.Loc :=
   { id, kind := .memory, parent := some h, tier := some .dram, bytes := 1 <<< 31 }
-private def device (id : String) (kind : Site.Kind) (key : String) : Site.Loc :=
-  { id, kind, parent := some "site0", owner := .auditor, key, scheme := Core.Site.Example.lms }
-private def link (id a b : String) : Site.Link := { id, ends := (a, b), β := some 10000000000, latency := 1 }
+private def device (id : String) (kind : HardwareDescription.Kind) (key : String) : HardwareDescription.Loc :=
+  { id, kind, parent := some "site0", owner := .auditor, key, scheme := Core.HardwareDescription.Example.lms }
+private def link (id a b : String) : HardwareDescription.Link := { id, ends := (a, b), β := some 10000000000, latency := 1 }
 
 /-- Beside the example: a second host, joined to the challenger and to the first host; a DRAM leaf under each host; a
 second challenger, joined to the first host; and a certifier with no link. -/
-private def wideLocs : List Site.Loc :=
+private def wideLocs : List HardwareDescription.Loc :=
   locs ++ [host1, dram "dram0" "node0", dram "dram1" "node1", device "chal1" .challenger "e2",
     device "cert1" .certifier "c1"]
-private def wide : Site :=
+private def wide : HardwareDescription :=
   ⟨[sheet], wideLocs, links ++ [link "mc1" "chal0" "node1", link "mc2" "chal1" "node0", link "hh0" "node0" "node1"]⟩
 private def wideRows (accounts : List Account) (answers : List Answer) (ticks : Nat := 1000) : List Row :=
   rowsOf wide digest (keysOf wideLocs) (period ticks) accounts answers
 
 /-- The example's locations with a second certifier that holds the first's key. -/
-private def twice : List Site.Loc := locs ++ [device "cert1" .certifier certKey]
-private def upper (x : Site.Loc) : Site.Loc := if x.id == "cert0" then { x with key := "C0" } else x
+private def twice : List HardwareDescription.Loc := locs ++ [device "cert1" .certifier certKey]
+private def upper (x : HardwareDescription.Loc) : HardwareDescription.Loc := if x.id == "cert0" then { x with key := "C0" } else x
 
 -- a key names its device: the certifier's its certifier, the challenger's its challenger
 #guard (site.holder auditor certKey).map (·.id) == some "cert0"
@@ -575,15 +575,15 @@ private def upper (x : Site.Loc) : Site.Loc := if x.id == "cert0" then { x with 
 -- registration's example's own, and one in upper case
 #guard (site.holder auditor "a2").isNone ∧ (site.holder auditor "ff").isNone
 #guard (site.holder (keysOf []) certKey).isNone
-#guard (Site.holder ⟨[sheet], twice, links⟩ (keysOf twice) certKey).isNone
-#guard (Site.holder ⟨[sheet], Core.Site.Example.locs, links⟩ Core.Site.Example.auditor "k0").isNone
-#guard (Site.holder ⟨[sheet], locs.map upper, links⟩ (keysOf (locs.map upper)) "C0").isNone
+#guard (HardwareDescription.holder ⟨[sheet], twice, links⟩ (keysOf twice) certKey).isNone
+#guard (HardwareDescription.holder ⟨[sheet], Core.HardwareDescription.Example.locs, links⟩ Core.HardwareDescription.Example.auditor "k0").isNone
+#guard (HardwareDescription.holder ⟨[sheet], locs.map upper, links⟩ (keysOf (locs.map upper)) "C0").isNone
 -- the certifier reaches its uplink's half on its host's side, never the half to the outside, and no host; the
 -- challenger reaches the hosts its links join it to, each once, and no link
 #guard (site.hostLinks "cert0").map (·.id) == ["up0"] ∧ site.hostsOf "cert0" == []
 #guard site.hostLinks "chal0" == [] ∧ site.hostsOf "chal0" == ["node0"]
 #guard wide.hostsOf "chal0" == ["node0", "node1"] ∧ wide.hostsOf "chal1" == ["node0"]
--- a certifier the Site gives no link reaches nothing, though its key names it; a link between hosts, no device's
+-- a certifier the hardware description gives no link reaches nothing, though its key names it; a link between hosts, no device's
 #guard (wide.holder (keysOf wideLocs) "c1").map (·.id) == some "cert1" ∧ wide.hostLinks "cert1" == []
 #guard !(["cert0", "cert1", "chal0", "chal1"].any fun i => (wide.hostLinks i).any (·.id == "hh0"))
 
@@ -608,7 +608,7 @@ private def heldDram : Account := { held with amounts := held.amounts.map fun m 
 -- audits under a challenger's key: two of one key over overlapping spans count the larger once; two devices' give a
 -- row each, and their amounts never add, though their spans are disjoint
 private def rangedAt : Account := { ranged with witness := some (.profile "key") }
-private def audits (answers : List Answer) (S : Site := wide) (xs : List Site.Loc := wideLocs) :
+private def audits (answers : List Answer) (S : HardwareDescription := wide) (xs : List HardwareDescription.Loc := wideLocs) :
     List (String × String × Option Nat) :=
   ((rowsOf S digest (keysOf xs) (period 20000) [rangedAt] answers).filter (·.metric == "audited")).map fun r =>
     (r.place, r.reading, r.verified)
@@ -618,8 +618,8 @@ private def audits (answers : List Answer) (S : Site := wide) (xs : List Site.Lo
   [("node0, node1", "stated", some 700), ("node0, node1", "bound", some 700), ("node0", "stated", some 500),
    ("node0", "bound", some 500)]
 -- two devices that reach one host: two rows at one place, separate audits of the same hardware, never added
-private def pairLocs : List Site.Loc := locs ++ [device "chal1" .challenger "e2"]
-private def pair : Site := ⟨[sheet], pairLocs, links ++ [link "mc2" "chal1" "node0"]⟩
+private def pairLocs : List HardwareDescription.Loc := locs ++ [device "chal1" .challenger "e2"]
+private def pair : HardwareDescription := ⟨[sheet], pairLocs, links ++ [link "mc2" "chal1" "node0"]⟩
 #guard audits [audit 700 (some (0, 9)) (key := some chalKey), audit 500 (some (10, 19)) (key := some "e2")]
     pair pairLocs ==
   [("node0", "stated", some 700), ("node0", "bound", some 700), ("node0", "stated", some 500),

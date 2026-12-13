@@ -57,7 +57,7 @@ These two older compositions are the only ones a verifier runs. `product IDS id 
 `Core.Composites.ofIds`; its Python, `verity.build.COMPOSITES`, holds a v0 configuration's subprotocols) is each one's
 CLI for its subprotocols, in any order, and refuses every other set, since protocol soundness covers only onsite and
 `verity/remote/v1`: H1's `verity/remote/v0` is refused, and runs only as its development executable. Remote's plain
-sibling (`Core.Site.Registration.Composite.plain`, the inference-only policy's rows check in v0's place) is refused by
+sibling (`Core.HardwareDescription.Registration.Composite.plain`, the inference-only policy's rows check in v0's place) is refused by
 name until its soundness is proved (`Core.Composites.plainRefusal`).
 
 Their security argument, layer by layer from one proof to the training slowdown, is the remote protocol's README

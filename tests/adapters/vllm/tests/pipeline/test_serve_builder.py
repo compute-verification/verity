@@ -17,7 +17,7 @@ from tests.pipeline.test_serve_advice import C, _served
 from tests.pipeline.test_serve_day import PROGRAM, _day, _opts, _params
 from verity.protocols.registration.verifier import registration as G
 from verity.protocols.registration.verifier import site_log as L
-from verity.site import device as S
+from verity.hardware import device as S
 from verity_vllm.pipeline.advice_code import format as I1
 from verity_vllm.engine import step_trace as ST
 from verity_vllm.pipeline import advice as ADV
@@ -30,7 +30,7 @@ pytestmark = pytest.mark.usefixtures("code_versions_stood_in")
 #: another registered compiler: the same inner compiler under another ℓ
 OTHER = ADV.registered_compiler("test-compiler", "ab" * 64, 1 << 20)
 
-#: a Site of one host with one device, its network attester and its challenger, and the auditor that accepts it
+#: a hardware description of one host with one device, its network attester and its challenger, and the auditor that accepts it
 SHEET = S.Sheet(S.DeviceFigures("sim-a", 2_000_000_000, (10**15, 2 * 10**15, 2 * 10**15, 15 * 10**14, 4 * 10**15)),
                 3_200_000_000_000, 1 << 25, 64 << 30)
 LMS = S.SCHEMES[0]

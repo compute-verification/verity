@@ -113,7 +113,7 @@
   "Properties.Pous.SetupProof",
   "Properties.Challenger",
   "Properties.ZkServer",
-  "Properties.Core.Site",
+  "Properties.Core.HardwareDescription",
   "Properties.InferenceOnly.Opening",
   "Properties.InferenceOnly.PinnedRead",
   "Properties.InferenceOnly.RecordForm",
@@ -266,7 +266,7 @@
    "digest": "7dc13a0561426452ff047fb01ccb9c812f0e521d80204322e46e089cb231e054",
    "why": "The gates a clause of `Scope` speaks of: the values the prover writes (`LayerCommitted`)."
   },
-  "Verity.Site.Boundary": {
+  "Verity.HardwareDescription.Boundary": {
    "owner": "@soundness",
    "digest": "50c25787a970be9a17ca64fb4e05503a0761b0713bc7559c426f3103eb93fa35",
    "why": "A scope inside the conclusion: the links onsite coverage is about, a host's link to the outside or to its certifier."
@@ -1201,7 +1201,7 @@
   "Definitions.Pouw.Game.Defs",
   "Properties.Core.Period",
   "Properties.Core",
-  "CoreSite",
+  "CoreHardware",
   "RegistrationLog",
   "Definitions.Spot.Sampling",
   "Definitions.Flock.Game",
@@ -1286,17 +1286,17 @@
    "honest": ["Properties.Pouw.Credit.SecurityProofs.sampleWithheld_honest"],
    "nontrivial": "Properties.Pouw.Credit.SecurityProofs.drawWithheld_nontrivial"
   },
-  "Properties.Site.refuses": {
-   "honest": ["Properties.Site.refuses_honest"],
-   "nontrivial": "Properties.Site.refuses_nontrivial"
+  "Properties.HardwareDescription.refuses": {
+   "honest": ["Properties.HardwareDescription.refuses_honest"],
+   "nontrivial": "Properties.HardwareDescription.refuses_nontrivial"
   },
-  "Properties.Site.entryValid": {
-   "honest": ["Properties.Site.entryValid_honest"],
-   "nontrivial": "Properties.Site.entryValid_nontrivial"
+  "Properties.HardwareDescription.entryValid": {
+   "honest": ["Properties.HardwareDescription.entryValid_honest"],
+   "nontrivial": "Properties.HardwareDescription.entryValid_nontrivial"
   },
-  "Properties.Site.checks": {
-   "honest": ["Properties.Site.checks_honest"],
-   "nontrivial": "Properties.Site.checks_nontrivial"
+  "Properties.HardwareDescription.checks": {
+   "honest": ["Properties.HardwareDescription.checks_honest"],
+   "nontrivial": "Properties.HardwareDescription.checks_nontrivial"
   },
   "Verity.soundness_at_of_targets": {
    "honest": ["Verity.soundness_at_of_targets_honest"],
@@ -2471,7 +2471,7 @@
     "Flock.Hash",
     "CoreComposites",
     "Definitions.Core.Blocks",
-    "Definitions.Core.Site",
+    "Definitions.Core.HardwareDescription",
     "Definitions.InferenceOnly",
     "Definitions.Hash.Assumptions",
     "Lms.Verify",
@@ -2498,9 +2498,9 @@
    "why": "soundness at the verifier of record is stated over the composites' compiled code (CoreComposites, CoreOnsite) and its SHA-512 and LMS verifier, the composition's properties, Pearl+'s properties its remote PoUW target takes as hypotheses, the committed files as the verifier reads them (Flock.Bridge.circuitOfFile), the one vocabulary's shared definitions (ResourceAccounting.PeriodLive, the one definition of a period; soundness at the verifier of record is stated over the composites' compiled code (CoreComposites, CoreOnsite) and its SHA-512 (`Properties.Verity.Sha512`, read in the hash area's message and digest, `Definitions.Core.Hash`) and LMS verifier, the composition's properties, the committed files as the verifier reads them (Flock.Bridge.circuitOfFile), a window's files as its members' side by side (`Properties.Verity.ExecutionPhaseFiles`, whose circuit is the compiler's `Circuit.append`, `Definitions.Core.Compiler`), the one vocabulary's shared definitions (ResourceAccounting.PeriodLive, the one definition of a period; the blocks and the wipe; the site; the inference-only policy, and its claim on the Program its compiled check judges, `Properties.Remote.PolicyHeld`; the hash area's named assumptions), the shared game and the row-leaf opening it reads the commitment through, and the challenger's coin tree as the code builds it (Flock.CoinTree's spec, Flock.Hm96's leaf and commit string); the two statements that tie the policy's clause to the committed files (`Properties.Verity.Committed`) read a wiring's rows (`Properties.Spot.Wires`) and a wired row's label (`Properties.Spot.Labels`), a file's rows a unit (`Spot.FilePart`) and the record's text as SPOT's reader reads it (`Spot.RecordText`), never over a proof"
   },
   "Properties.Core": {
-   "imports": ["Definitions.Core", "CoreSite", "RegistrationLog.SiteCheck"],
+   "imports": ["Definitions.Core", "CoreHardware", "RegistrationLog.HardwareCheck"],
    "except": [],
-   "why": "the Site's code is stated against its own functions (`Core.Site`, `CoreSite`, and registration's check on it, `RegistrationLog.SiteCheck`) and the spec's Site and registration they copy (`Definitions.Core.Site`), never a proof"
+   "why": "the hardware description's code is stated against its own functions (`Core.HardwareDescription`, `CoreHardware`, and registration's check on it, `RegistrationLog.HardwareCheck`) and the spec's hardware description and registration they copy (`Definitions.Core.HardwareDescription`), never a proof"
   },
   "Properties.Remote": {
    "imports": [
@@ -2746,12 +2746,12 @@
    "imports": [
     "Definitions.Registration",
     "RegistrationLog",
-    "Properties.Core.Site",
+    "Properties.Core.HardwareDescription",
     "Properties.Registration.Premises",
     "Definitions.Core.Compiler"
    ],
    "except": [],
-   "why": "the registration log's code is stated against its own functions (`Core.Registration`, `CoreProtocol.Registration`) and the spec's view it copies (`Definitions.Registration.View`), over the Site's denotations (`Properties.Core.Site`) and, for the builders' caps (`Properties.Registration.Premises`), the compilers they name (`Definitions.Core.Compiler`), never a proof",
+   "why": "the registration log's code is stated against its own functions (`Core.Registration`, `CoreProtocol.Registration`) and the spec's view it copies (`Definitions.Registration.View`), over the hardware description's denotations (`Properties.Core.HardwareDescription`) and, for the builders' caps (`Properties.Registration.Premises`), the compilers they name (`Definitions.Core.Compiler`), never a proof",
    "sealed": true
   },
   "Properties.Pouw.MonitoringPeriod": {
@@ -14452,20 +14452,20 @@
     "function": "Core.Composition.bind",
     "outcome": "none"
    },
-   "Properties.Site.checks": {
-    "function": "Core.Site.Registration.check",
+   "Properties.HardwareDescription.checks": {
+    "function": "Core.HardwareDescription.Registration.check",
     "outcome": "none"
    },
-   "Properties.Site.entryValid": {
-    "function": "Core.Site.Registration.Entry.refusal",
+   "Properties.HardwareDescription.entryValid": {
+    "function": "Core.HardwareDescription.Registration.Entry.refusal",
     "outcome": "none"
    },
-   "Properties.Site.fold": {
-    "function": "Core.Site.ofLog",
+   "Properties.HardwareDescription.fold": {
+    "function": "Core.HardwareDescription.ofLog",
     "outcome": "none"
    },
-   "Properties.Site.refuses": {
-    "function": "Core.Site.Registration.Entry.refusal",
+   "Properties.HardwareDescription.refuses": {
+    "function": "Core.HardwareDescription.Registration.Entry.refusal",
     "outcome": "none"
    },
    "Properties.Remote.SecurityProofs.acceptInferenceOnly": {
@@ -15146,7 +15146,7 @@
    "InferenceOnlyVerifier.Properties.Record.PinnedReadHonest": "unstated: PinnedReadBinds's witness that the check's own form has a pinned read, stated and not yet proved, so no guarantee states it; decided after the landing, NET-451, Wed 18 Nov",
    "InferenceOnlyVerifier.Properties.Record.PinnedReadNontrivial": "unstated: PinnedReadBinds's witness that at the verdict bit 0 some pinned read does not return its table's row, stated and not yet proved, so no guarantee states it; decided after the landing, NET-451, Wed 18 Nov",
    "InferenceOnlyVerifier.Properties.Record.OpenedRowReturned": "unstated: that an opening's declared row is the row its reader returns, stated and not yet proved, so no guarantee states it; decided after the landing, NET-451, Wed 18 Nov",
-   "Properties.Site.RefusedAt": "unstated: a site entry's refusal, the first of its checks it fails, whose guarantee Properties.Site.refusedAt left the lock by name with its honest and nontrivial witnesses; it is listed again with them (owner @lean).",
+   "Properties.HardwareDescription.RefusedAt": "unstated: a site entry's refusal, the first of its checks it fails, whose guarantee Properties.HardwareDescription.refusedAt left the lock by name with its honest and nontrivial witnesses; it is listed again with them (owner @lean).",
    "Properties.Poub.RegisteredCapped": "unstated: one of refresh's code-side statements (Properties.Poub.Remote.Refresh), proved by Properties.Poub.registeredCapped; it gets a guarantee entry, with its shape and record, after tonight's landing",
    "Properties.Poub.ProbationKept": "unstated: one of refresh's code-side statements (Properties.Poub.Remote.Refresh), proved by Properties.Poub.probationKept; it gets a guarantee entry, with its shape and record, after tonight's landing",
    "Properties.Poub.OriginsOnRota": "unstated: one of refresh's code-side statements (Properties.Poub.Remote.Refresh), proved by Properties.Poub.originsOnRota; it gets a guarantee entry, with its shape and record, after tonight's landing",

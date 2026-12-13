@@ -6,7 +6,7 @@ two (`Verity.verifier`), so `ofIds` refuses any other set by name (an id no comp
 or a set that is no composite's). Both compose Pearl+'s run verdict as their work. Remote's development composite,
 H1's `Core.Remote.protocol` (`verity/remote/v0`), is no composite here: `ofIds` refuses its subprotocols, since H1's
 period is no composite's, and it runs only as its own development executable (`remote`).
-Remote's plain sibling (`Core.Site.Registration.Composite.plain`, the inference-only policy's rows check in v0's place)
+Remote's plain sibling (`Core.HardwareDescription.Registration.Composite.plain`, the inference-only policy's rows check in v0's place)
 is refused by name until its soundness is proved (`plainRefusal`): `Verity.PlainSoundness` takes the rows check's target
 as a hypothesis, and no compiled check carries the rows check's id.
 
@@ -21,13 +21,13 @@ module
 public import CoreOnsite
 public import CoreOnsiteComposition
 public import CoreProtocol.Cli
-public import CoreSite
+public import CoreHardware
 public import CoreRemote
 public import CoreRemoteComposition
 meta import CoreOnsite
 meta import CoreOnsiteComposition
 meta import CoreProtocol.Cli
-meta import CoreSite
+meta import CoreHardware
 meta import CoreRemote
 meta import CoreRemoteComposition
 
@@ -49,12 +49,12 @@ def known : List String := (composites.flatMap (·.2)).eraseDups
 
 /-- Why remote's plain sibling is refused, named whatever order its ids come in. -/
 def plainRefusal : String :=
-  s!"[{", ".intercalate Core.Site.Registration.Composite.plain}] is remote's plain sibling, refused until its " ++
+  s!"[{", ".intercalate Core.HardwareDescription.Registration.Composite.plain}] is remote's plain sibling, refused until its " ++
     "soundness is proved (Verity.PlainSoundness takes the rows check's target as a hypothesis)"
 
 /-- The composite over exactly the subprotocols `ids` names, in any order, or why the list is refused. -/
 def ofIds (ids : List String) : Except String BlobProtocol :=
-  let plain := Core.Site.Registration.Composite.plain
+  let plain := Core.HardwareDescription.Registration.Composite.plain
   if plain.length == ids.length && plain.all ids.contains then .error plainRefusal else
   match ids.find? (fun i => !known.contains i) with
   | some i => .error s!"{i} is no composite's subprotocol ({", ".intercalate known})"
@@ -128,7 +128,7 @@ private def h1OnsiteIds : List String :=
 #guard contains (match ofIds ["verity/sampled-proofs/one-stage/v2"] with | .error e => e | .ok _ => "")
   "is no composite's subprotocol"
 -- remote's plain sibling is refused by name, in any order, and a list of its ids that isn't it as before
-private def plainIds : List String := Core.Site.Registration.Composite.plain
+private def plainIds : List String := Core.HardwareDescription.Registration.Composite.plain
 #guard idOf plainIds == none && idOf plainIds.reverse == none
 #guard (match ofIds plainIds with | .error e => e == plainRefusal | .ok _ => false)
 #guard (match ofIds plainIds.reverse with | .error e => e == plainRefusal | .ok _ => false)

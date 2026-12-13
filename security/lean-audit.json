@@ -529,12 +529,12 @@
    "digest": "bd59936e8a7d2ff64bdd5dd376cada99e5c95eb7a7c6679b8b240ab613cd6205",
    "why": "The recursion's interface: each session's witness is in the outer system's relation unless the stop fired, which RecZK takes of any recursion and lean/rec-zk proves at the deployed recursion (d17ae87c)."
   },
-  "Verity.Site.HostsWhole": {
+  "Verity.HardwareDescription.HostsWhole": {
    "owner": "@network-accounting",
    "digest": "50baea43b9b53ba3ee7a542c2a255b3b44f2cd21c7dd4e1bb88d256824baf470",
-   "why": "A scope: the subtrees of the Site that hold each host with every location in it or not at all, so that what leaves one crosses a registered link; a subtree at a device or a memory leaf is outside it."
+   "why": "A scope: the subtrees of the hardware description that hold each host with every location in it or not at all, so that what leaves one crosses a registered link; a subtree at a device or a memory leaf is outside it."
   },
-  "Verity.Site.RatedOn": {
+  "Verity.HardwareDescription.RatedOn": {
    "owner": "@network-accounting",
    "digest": "8a8d8dcbe567006acf9a30a92183bfb3c9676437638d5891176b7ef1fcd41b17",
    "why": "A scope: the links the limit sums are those the registered site gives a rate; across a link with none, no limit is stated."
@@ -3096,7 +3096,7 @@
   "CoreProtocol.Protocol",
   "CoreProtocol.Blobs",
   "CoreProtocol.Record",
-  "CoreSite",
+  "CoreHardware",
   "CoreProtocol.Live",
   "CoreComposition",
   "CoreOnsite",
@@ -24939,11 +24939,11 @@
    "Pouw.SecurityProofs.PearlC.GapFp4Sm120_8192": "frozen (conjecture,no-function,hash): It is a consequence of the named open conjecture TTOutFp4Sm120W1, stated over the PoUW game at the W1 machine (W1.w1Priced), whose oracle H is drawn uniformly and whose commitments are ideal (security/Definitions/Pouw/Game/Defs.lean:14, :33), not over a Lean function. At the registered scheme's noise (pearl-c-nvfp4-v0, h0: sha512Fp4Sem base salt rootA rootB at the cost model's own salt, with rootA h0's root of the unit's rows) it rests on W1's bounded text (W1.Prog.bounded, W1RT-1's fix F2): W1RT-1's tabulation by salt is not a W1 program (Proofs.Pouw.PearlC.W1Tabulate.tree_not_code), and the conjecture is open there. It says nothing about a strategy of unbounded text, which no machine holds, about a semantics at a salt other than the cost model's, or about a rootA that does not read the activations, where Pearl-C's adaptive-A attack runs (measured on FP8, not run on FP4) and the conjecture is not believed.",
    "Pouw.SecurityProofs.PearlC.EpsFp4Sm120_8192": "frozen (conjecture,no-function,hash): GapFp4Sm120_8192 in ε form. It is a consequence of the named open conjecture TTOutFp4Sm120W1, stated over the PoUW game at the W1 machine (W1.w1Priced), whose oracle H is sampled uniformly and whose commitments are ideal (security/Definitions/Pouw/Game/Defs.lean:14, :33), not over a Lean function. At the registered scheme's noise (pearl-c-nvfp4-v0, h0: sha512Fp4Sem base salt rootA rootB at the cost model's own salt, with rootA h0's root of the unit's rows) it rests on W1's bounded text (W1.Prog.bounded, W1RT-1's fix F2): W1RT-1's tabulation by salt is not a W1 program (Proofs.Pouw.PearlC.W1Tabulate.tree_not_code), and the conjecture is open there. It says nothing about a strategy of unbounded text, which no machine holds, about a semantics at a salt other than the cost model's, or about a rootA that does not read the activations, where Pearl-C's adaptive-A attack runs (measured on FP8, not run on FP4) and the conjecture is not believed.",
    "ResourceAccounting.SecurityProofs.EgressRegistered": "restatable: it takes A.cell_inj, a field of the placed run it ranges over that restricts no run, since egress and Links read no cell and every circuit at its leaves and ticks has cells meeting it (cell g = g, as Placed.onto gives); stated without the field, NET-450, Wed 18 Nov",
-   "Verity.Guarantees.RegistrationSound": "unstated: the view of a log that registration accepts holds the registered facts the theorems read of it. As stated it fails at the present Site: it asks that every boundary link of an onsite Site be certified, and registration's coverage rule (Site.Entry.Covered) also admits an unmediated one. No theorem proves it; it is to be restated to admit unmediated links and then proved.",
+   "Verity.Guarantees.RegistrationSound": "unstated: the view of a log that registration accepts holds the registered facts the theorems read of it. As stated it fails at the present hardware description: it asks that every boundary link of an onsite hardware description be certified, and registration's coverage rule (Site.Entry.Covered) also admits an unmediated one. No theorem proves it; it is to be restated to admit unmediated links and then proved.",
    "Verity.Guarantees.RegistrationSound_honest": "unstated: RegistrationSound's premise holding at a log with a device and a boundary link, stated with RegistrationSound; no theorem proves it, and it is restated and listed with RegistrationSound once that is.",
    "Verity.Guarantees.RegistrationSound_nontrivial": "unstated: the view of a log whose device names no sheet failing the registered facts, stated with RegistrationSound; no theorem proves it, and it is restated and listed with RegistrationSound once that is.",
    "ResourceAccounting.Guarantees.B4UnderId": "unstated: stated in the spec and proved by ResourceAccounting.SecurityProofs.B4UnderId in Proofs.ResourceAccounting.Actual.LinkEnds, listed as a guarantee after the landing, NET-450, Wed 18 Nov",
-   "ResourceAccounting.Guarantees.B4Via": "unstated: stated in the spec, no theorem proves it yet; Proofs.ResourceAccounting.Actual.LinkEnds derives it from B4 only at a Site whose every place is its own link end (b4Via_of_ownLinkEnds), NET-450, Wed 18 Nov",
+   "ResourceAccounting.Guarantees.B4Via": "unstated: stated in the spec, no theorem proves it yet; Proofs.ResourceAccounting.Actual.LinkEnds derives it from B4 only at a hardware description whose every place is its own link end (b4Via_of_ownLinkEnds), NET-450, Wed 18 Nov",
    "ResourceAccounting.Guarantees.LeakPartsRegistered": "unstated: the registered site's leak bound, whose guarantee ResourceAccounting.SecurityProofs.LeakPartsRegistered left the lock by name until its honest lemma concludes RatedOn; it is listed again with that lemma (owner @network-accounting).",
    "Slowdown.Cut.SecurityProofs.HECharged": "frozen (no-function): Like HE, it is about an arbitrary registered circuit, its charged work and the values its words carry (ValuesInjective, NoSharedPair), under the named (H) and (E) (security/Definitions/Assumptions.lean), with the fresh-input budget k on a set G of a partition's blocks only: the blocks outside G are charged whole, at the MACs each holds whole, and what all the blocks read outside θ is a total T. It is not about the code of the inference-only policy's check; nothing joins it to a verdict yet.",
    "Pous.SecurityProofs.StreamedWipeMeets96GiB": "frozen (no-function): A bound in the streamed-label wipe's game (security/Definitions/Pous/Model/StreamedWipe.lean) at k = 2152 reads, the figure verity/wipe/v0 publishes, on any card whose device memory fills a segment or more, the 96 GiB device among them, whose acceptance is the model's Accepts over an arbitrary prover, not a run of MemoryAttester.StreamedWipe.verdict (the port's judge, in a package the spec doesn't import) or any Lean function; it fits once a property states it against that verdict.",

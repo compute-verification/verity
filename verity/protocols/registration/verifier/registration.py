@@ -6,8 +6,8 @@ A deployment's registration is one append-only log of entries, each naming the h
 the digest of the log's last entry, or its composite's genesis when the log is empty, so the head names the whole log.
 An entry is one of three kinds:
 
-* a site entry, the Site's own (`site_log.Entry`, `verity/registration/site/v2`): the sheets, locations and
-  links it adds to the Site, its JSON, digest and check the Site's;
+* a site entry, the hardware description's own (`site_log.Entry`, `verity/registration/site/v2`): the sheets, locations and
+  links it adds to the hardware description, its JSON, digest and check the hardware description's;
 * an information entry (`Information`, `verity/registration/information/v1`): its items, each registered once in the
   log (`item_key`): θ, each registered value by its committed root, and the builder B (its digest, its advice's format
   and its public cap ℓ on one execution phase's reported advice, in bits). Registration registers the site, θ and B,
@@ -20,16 +20,16 @@ An entry is one of three kinds:
 
 ~~~text
 entry digest   SHA-512(format ‖ 0 ‖ canon(entry))                          the entry's format and previous among its keys
-genesis        the Site's: SHA-512("verity/registration/genesis/v1" ‖ 0 ‖ canon({"composite": NAME}))
+genesis        the hardware description's: SHA-512("verity/registration/genesis/v1" ‖ 0 ‖ canon({"composite": NAME}))
 the log        {"composite": "onsite" | "remote", "entries": [ENTRY, ...]}   committed; its digest is its head
 ~~~
 
 `check` holds each entry to the log before it and raises `Refused` at the first entry that fails, by the first check it
-fails (`REFUSALS`): a site entry by the Site's (`site_log.entry_refusal`), an information entry by `previous`,
+fails (`REFUSALS`): a site entry by the hardware description's (`site_log.entry_refusal`), an information entry by `previous`,
 then `configuration-unordered` (a configuration item, which the log has no coin or run to order) and then
 `duplicate-information`, and a declaration by `previous` and then `duplicate-declaration`; where every entry
-passes and the Site the log folds to lacks hardware the auditor's figures list (`site_log.incomplete`), it
-raises `Refused` by `inventory` at the log's length. A component reads its view of an accepted log (`View`): the Site,
+passes and the hardware description the log folds to lacks hardware the auditor's figures list (`site_log.incomplete`), it
+raises `Refused` by `inventory` at the log's length. A component reads its view of an accepted log (`View`): the hardware description,
 θ's values (`View.value`), the builder and the days' registered circuits (`View.declared`), at the head, and the head
 after the log's first entry (`View.first`). Decoding takes exactly what the encoders write and raises `Malformed`
 otherwise; a log or parameters holding a character outside ASCII without DEL are `Malformed` (`ascii`), in
@@ -43,8 +43,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from verity.site import device as S
-from verity.site.device import Auditor, Malformed
+from verity.hardware import device as S
+from verity.hardware.device import Auditor, Malformed
 from verity.channel import canonical
 from verity.protocols.registration.verifier import site_log as L
 
@@ -101,7 +101,7 @@ class Declaration:
 
 
 Entry = L.Entry | Information | Declaration
-"""An entry of the registration log: the Site's site entry, an information entry, or a declaration."""
+"""An entry of the registration log: the hardware description's site entry, an information entry, or a declaration."""
 
 
 def item_key(item: Mapping[str, Any]) -> str:
@@ -247,19 +247,19 @@ def _nodup(xs: Sequence[str]) -> bool:
     return len(set(xs)) == len(xs)
 
 
-def site_refusal(auditor: Auditor, composite: str, s: S.Site, head: str, e: L.Entry) -> str | None:
-    """The first check a site entry `e` fails against the Site `s` and head `head` of the log before it, or None: the
-    Site's (`site_log.entry_refusal`)."""
+def site_refusal(auditor: Auditor, composite: str, s: S.HardwareDescription, head: str, e: L.Entry) -> str | None:
+    """The first check a site entry `e` fails against the hardware description `s` and head `head` of the log before it, or None: the
+    hardware description's (`site_log.entry_refusal`)."""
     return L.entry_refusal(composite, s, head, e, auditor)
 
 
 @dataclass(frozen=True)
 class State:
-    """The log so far, folded: its Site, its information items in order, its head, its length, its declarations in
+    """The log so far, folded: its hardware description, its information items in order, its head, its length, its declarations in
     order, the head after its first entry (`first`, None while it is empty), and the head of each of its prefixes with
     the prefix's length, shortest first."""
 
-    site: S.Site
+    site: S.HardwareDescription
     items: tuple[Mapping[str, Any], ...]
     head: str
     entries: int
@@ -295,9 +295,9 @@ class State:
 
 def check(auditor: Auditor, composite: str, log: Sequence[Entry]) -> State:
     """The log folded entry by entry, each held to the log before it; `Refused` at the first entry that fails, or, where
-    every entry passes and the Site the log folds to is not complete against the auditor's figures, by `inventory` at
+    every entry passes and the hardware description the log folds to is not complete against the auditor's figures, by `inventory` at
     the log's length."""
-    s = State(S.Site(), (), L.genesis(composite), 0, heads=((0, L.genesis(composite)),))
+    s = State(S.HardwareDescription(), (), L.genesis(composite), 0, heads=((0, L.genesis(composite)),))
     for e in log:
         if r := s.refusal(auditor, composite, e):
             raise Refused(s.entries, r)
@@ -309,13 +309,13 @@ def check(auditor: Auditor, composite: str, log: Sequence[Entry]) -> State:
 
 @dataclass(frozen=True)
 class View:
-    """What a component reads of an accepted log, at its head: the Site, θ's registered values in order, the builder,
+    """What a component reads of an accepted log, at its head: the hardware description, θ's registered values in order, the builder,
     the days' registered circuits in order, the head, `first`, the head after the log's first entry (None for an empty
     log): the log only appends, so every later head of this log has the same one, and a value bound to it is bound to
     this log whatever is registered after; and the head of each prefix of the log with the prefix's length (shortest
     first), the heads an answer may name."""
 
-    site: S.Site
+    site: S.HardwareDescription
     theta: tuple[dict[str, Any], ...]
     builder: dict[str, Any] | None
     head: str
@@ -341,7 +341,7 @@ class View:
 # --- the core protocol ------------------------------------------------------------------------------------------------
 
 def params_of(j: Any) -> tuple[str, Auditor]:
-    """The auditor's parameters: `{"auditor": AUDITOR, "composite"}`, the auditor as `verity.site.device.Auditor.of_json`
+    """The auditor's parameters: `{"auditor": AUDITOR, "composite"}`, the auditor as `verity.hardware.device.Auditor.of_json`
     reads it."""
     ascii(j)
     _exactly(j, ["auditor", "composite"], "the params")

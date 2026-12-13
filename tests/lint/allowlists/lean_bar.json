@@ -272,7 +272,7 @@
     {"file": "verity/protocols/accounting/network/verifier/lean/NetworkVerifier/Period.lean", "rule": "long-file", "count": 1},
     {"file": "verity/protocols/accounting/compute/pouw/verifier/lean/check/PouwVerifier/Credit.lean", "rule": "long-file", "count": 1},
     {"file": "verity/protocols/registration/verifier/lean/RegistrationLog/Main.lean", "rule": "module-doc", "count": 1},
-    {"file": "verity/protocols/registration/verifier/lean/RegistrationLog/SiteDifftestMain.lean", "rule": "module-doc", "count": 1},
+    {"file": "verity/protocols/registration/verifier/lean/RegistrationLog/HardwareDifftestMain.lean", "rule": "module-doc", "count": 1},
     {"file": "verity/protocols/registration/verifier/lean/RegistrationLog/SiteV2Guards.lean", "rule": "module-doc", "count": 1},
     {"file": "verity/protocols/run/verifier/lean/CoreComposition.lean", "rule": "module-doc", "count": 1},
     {"file": "verity/protocols/onsite/verifier/lean/CoreComposites.lean", "rule": "module-doc", "count": 1},

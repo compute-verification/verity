@@ -273,9 +273,9 @@ open Verity.Challenger
 
 /-- Under `clock-within-drift` at a drift below 1, two readings of one device in order are of entries in that order
 of real time: a consumer checks `0 ≤ ra.elapsed rb` and takes `real a ≤ real b` from here. -/
-theorem ClockWithin.real_le {S : Site} {k : String} {real : Attested k → ℝ} (hc : ClockWithin S k real)
-    {x : Site.Loc} (hx : x ∈ S.locs) (hau : x.kind.auditor = true) (hk : x.key = k) {p : String} (hp : p ∈ x.parent)
-    {h : Site.Loc} (hh : h ∈ S.loc? p) {q : ℚ≥0} (hq : q ∈ h.drift) (hq1 : q < 1) {a b : Attested k}
+theorem ClockWithin.real_le {S : HardwareDescription} {k : String} {real : Attested k → ℝ} (hc : ClockWithin S k real)
+    {x : HardwareDescription.Loc} (hx : x ∈ S.locs) (hau : x.kind.auditor = true) (hk : x.key = k) {p : String} (hp : p ∈ x.parent)
+    {h : HardwareDescription.Loc} (hh : h ∈ S.loc? p) {q : ℚ≥0} (hq : q ∈ h.drift) (hq1 : q < 1) {a b : Attested k}
     {ra rb : Reading k} (hra : ra ∈ a.reading) (hrb : rb ∈ b.reading) (he : 0 ≤ ra.elapsed rb) :
     real a ≤ real b := by
   by_contra hlt

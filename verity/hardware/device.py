@@ -1,18 +1,18 @@
-"""The Site in code: the registered hardware and the views the protocols read; and the readers of the card files and
-the node files, the data sheets it is registered from. It mirrors the spec's `Verity.Site`
-(`security/Definitions/Core/Site.lean`): its sheets, locations and links. The registration log it is folded from and
+"""The hardware description in code: the registered hardware and the views the protocols read; and the readers of the card files and
+the node files, the data sheets it is registered from. It mirrors the spec's `Verity.HardwareDescription`
+(`security/Definitions/Core/HardwareDescription.lean`): its sheets, locations and links. The registration log it is folded from and
 the check each entry passes are the site log's (`verity.protocols.registration.verifier.site_log`).
 
-The Site is a tree of locations, each with its owner: the site at the root, stating the site's unit of time
-(`Site.time_unit`), its hosts, a host's devices, memory leaves by tier and bytes under a device or a host, and at the
+The hardware description is a tree of locations, each with its owner: the site at the root, stating the site's unit of time
+(`HardwareDescription.time_unit`), its hosts, a host's devices, memory leaves by tier and bytes under a device or a host, and at the
 site the auditor's own: its devices, the network attesters and memory attesters, and its hosts, each a machine a
 device of its may run in and one that holds none of the prover's hardware (`PARENTS`), each with its key, the key's
 scheme (`SCHEMES`). An auditor's device states its time base and how far its clock may drift, which is the drift of
-every device of the auditor's in it (`Site.drift`). A host states its on-chip state and the rate its leaves of a tier
+every device of the auditor's in it (`HardwareDescription.drift`). A host states its on-chip state and the rate its leaves of a tier
 share, and a leaf under a host the rate it is read at. Links join two ends, each a location or `OUTSIDE`, with a
 capacity `beta` in bits a second each way and a latency in the site's units of time (`LINKS`). A boundary link no
 attester splits may say why none does (`unmediated`), and a link states no capacity only where it does; a site is
-mediated when no link says so (`Site.mediated`). A network attester is the leaf that splits an uplink: one link from
+mediated when no link says so (`HardwareDescription.mediated`). A network attester is the leaf that splits an uplink: one link from
 a host to it, one from it to the outside. Hosts carry no compute: a device names its sheet by digest. A sheet
 (`Sheet`), a card, is the figures the prover states for an SKU: its compute figures (`DeviceFigures`: the SKU, the
 tensor clock and the peak rate of each operand class) and its memory figures (bits read from or written to device
@@ -28,7 +28,7 @@ host states and `Auditor.drift` holds it to, never both. `auditor_host` is the h
 which `node_entry` registers a network attester in (`attester_host`); `Auditor.of_files`' `timebases` hold the same, and a
 premise gives the host's `Account.Premised` (`ClockPremise.premised`).
 
-The views a protocol reads (`Site.sheet`, `device`, `node`, `tiers`, `held`, `read_rate`, `over`, `time_unit`,
+The views a protocol reads (`HardwareDescription.sheet`, `device`, `node`, `tiers`, `held`, `read_rate`, `over`, `time_unit`,
 `clock`, `drift`, `mediated`, `boundary`, `units`, `registered`) are functions of the site alone, but `device`, which reads the
 auditor's sheet too. Digests are SHA-512 over canonical JSON
 (`verity.channel.canonical`) under the registration log's tags (`tagged`); a rational is the string `n` or `n/d` in
@@ -50,7 +50,7 @@ numbers itself. `readings` is the tensor peak under each reading of its clock th
 that quotes a figure under every reading iterates it rather than naming a clock itself.
 
 ~~~python
-from verity.site.device import load_card, number, rate, readings, skus
+from verity.hardware.device import load_card, number, rate, readings, skus
 skus("host", directory=cards)                       # ['xeon-6776p-2s', 'xeon-platinum-8468-2s']
 drift = load_card("nebius-vm-monotonic-raw", directory=cards)["drift"]["max"]  # {'value': 0.0005, 'unit': 's/s', 'mark': 'premise', ...}
 number(drift)                      # Fraction(1, 2000): the auditor's figure for its device's drift, under that premise
@@ -99,7 +99,7 @@ the one that bounds the node's disks together, `leaves`'s for `disk`. A server w
 `storage` table and no such way out.
 
 ~~~python
-from verity.site.device import Auditor, leaves, load_card, load_node, node_figures, ways_out
+from verity.hardware.device import Auditor, leaves, load_card, load_node, node_figures, ways_out
 from verity.protocols.registration.verifier.site_log import Registration, check
 node = load_node("rtx-pro-6000-server-x8", directory=nodes, cards_directory=cards)
 gpu, host = load_card(node["device"]["sku"], directory=cards), load_card(node["host"]["sku"], directory=cards)
@@ -170,7 +170,7 @@ OPERAND_CLASSES = ("uniform-s8", "uniform-s2", "uniform-u2", "uniform-u4", "zero
 
 
 class Malformed(ValueError):
-    """A value no `Site` type can hold: an unknown kind, tier, owner, composite or operand class, a negative number, or
+    """A value no `HardwareDescription` type can hold: an unknown kind, tier, owner, composite or operand class, a negative number, or
     JSON that isn't what the encoders write."""
 
 
@@ -630,7 +630,7 @@ class Loc:
     devices their keys; a field the location's kind doesn't use is ignored.
 
     `bw` is the bits a second read from or written to a memory leaf directly under a host, and None on every other
-    location: a memory leaf under a device reads at its device's sheet's `bw` (`Site.read_rate`). A disk leaf's `bw`
+    location: a memory leaf under a device reads at its device's sheet's `bw` (`HardwareDescription.read_rate`). A disk leaf's `bw`
     bounds the bytes that come off the disk, not a read the host returns from memory, so a read rate over a host's
     disk leaves counts the host's DRAM tier's rate beside them, once. `chip` is a host's on-chip state in bits, as a
     sheet's is, and None on every other location. `shared` is, for a tier, the bits a second read from or written to a
@@ -638,9 +638,9 @@ class Loc:
     public key one of the auditor's devices or hosts is registered under, and `scheme` the id of the signature scheme
     that key is of (`SCHEMES`), which says how many levels of keys stand under it; both empty on every other location.
     `drift` is how far the clock of an auditor's device may run from real time, as a share of it, and it is the drift
-    of every device of the auditor's in that host, which reads that clock (`Site.drift`); None on every other
+    of every device of the auditor's in that host, which reads that clock (`HardwareDescription.drift`); None on every other
     location, and a device at the site, or in a host that states none, times nothing. `time_unit` is the site's unit of time in
-    seconds, on a location of kind `site` and None on every other (`Site.time_unit`). `timebase` is the SKU of the
+    seconds, on a location of kind `site` and None on every other (`HardwareDescription.time_unit`). `timebase` is the SKU of the
     time base the clock of an auditor's device runs on, the card the auditor reads the clock's drift from
     (`clock_drift`); None on every other location."""
 
@@ -883,9 +883,9 @@ class Auditor:
 
 
 @dataclass(frozen=True)
-class Site:
+class HardwareDescription:
     """**The registered hardware**: its sheets, its tree of locations and its links, as a log registers them (the site
-    log's `of_log`). A part of it, a host and what lies inside (`node`), is a `Site` too."""
+    log's `of_log`). A part of it, a host and what lies inside (`node`), is a `HardwareDescription` too."""
 
     sheets: tuple[Sheet, ...] = ()
     locs: tuple[Loc, ...] = ()
@@ -979,7 +979,7 @@ class Site:
 
     def device(self, d: str, auditor: Auditor, cuda: int = 0, oracle: int = 0,
                cap: Mapping[str, int] | None = None) -> dict[str, Any] | None:
-        """**Device `d`'s model** (`ResourceAccounting.Device`, `Site.device`), at ticks of the site's unit of time
+        """**Device `d`'s model** (`ResourceAccounting.Device`, `HardwareDescription.device`), at ticks of the site's unit of time
         (`time_unit`), read off its sheet `k` and the auditor's sheet `a` for `k`'s SKU: `k`'s on-chip state (`chip`),
         `k`'s device memory in bits (`mem`), and a tick's bits from device memory to the chip (`bw`) and tensor-core
         MACs (`rate["tc"]`), each a rate a second over one tick, rounded up: `k`'s `bw`, and the highest peak rate of
@@ -1029,15 +1029,15 @@ class Site:
                 return False
         return False
 
-    def part(self, i: str) -> Site:
+    def part(self, i: str) -> HardwareDescription:
         """The part of the site at location `i`: `i` and every location under it, the sheets its devices name, and the
         links with an end in it."""
         locs = tuple(x for x in self.locs if self._within(x, i))
         ids, digests = {x.id for x in locs}, {x.sheet for x in locs if x.kind == "device"}
-        return Site(tuple(k for k in self.sheets if k.digest() in digests), locs,
+        return HardwareDescription(tuple(k for k in self.sheets if k.digest() in digests), locs,
                     tuple(k for k in self.links if k.ends[0] in ids or k.ends[1] in ids))
 
-    def node(self, h: str) -> Site | None:
+    def node(self, h: str) -> HardwareDescription | None:
         """Host `h` as registered, its devices, their memory and its own, and its links; None when `h` is no host."""
         return self.part(h) if self.kind(h) == "host" else None
 
@@ -1047,7 +1047,7 @@ class Site:
         return {t: sum(x.bytes for x in p.locs if x.kind == "memory" and x.tier == t) for t in TIERS}
 
     def read_rate(self, xs: Iterable[str]) -> int | None:
-        """**The bits a second readable from the memory leaves `xs`** (`Site.readRate`): a host's leaves of one tier
+        """**The bits a second readable from the memory leaves `xs`** (`HardwareDescription.readRate`): a host's leaves of one tier
         at the sum of their own registered rates, or at the host's shared rate for the tier where that is less; and
         each device with a leaf among them at its sheet's `bw`, once. A disk leaf's rate bounds the bytes that come off
         the disk, and a host can return a disk leaf's bytes from memory, so a host with a disk leaf among `xs` counts
@@ -1077,7 +1077,7 @@ class Site:
 
     def over(self, rate: int, ticks: int) -> int | None:
         """What a rate of `rate` bits a second carries over `ticks` of the site's units of time, rounded up once
-        (`Site.over`); None when the site states no unit of time."""
+        (`HardwareDescription.over`); None when the site states no unit of time."""
         u = self.time_unit
         return None if u is None else math.ceil(u * rate * ticks)
 
@@ -1090,7 +1090,7 @@ class Site:
                 "sheets": [k.to_json() for k in self.sheets]}
 
     @classmethod
-    def of_json(cls, j: Any) -> Site:
+    def of_json(cls, j: Any) -> HardwareDescription:
         j = _exactly(j, ("links", "locs", "sheets"), "a site")
         return cls(tuple(Sheet.of_json(k) for k in _list(j["sheets"], "sheets")),
                    tuple(Loc.of_json(x) for x in _list(j["locs"], "locs")),

@@ -1,6 +1,6 @@
 module
 
-public import Definitions.Core.Site
+public import Definitions.Core.HardwareDescription
 
 /-!
 # The registered circuit

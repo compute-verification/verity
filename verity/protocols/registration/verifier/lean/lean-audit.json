@@ -1,16 +1,16 @@
 {
  "format": 2,
- "roots": ["RegistrationLog", "RegistrationLog.SiteDifftest", "RegistrationLog.SiteV2Guards"],
+ "roots": ["RegistrationLog", "RegistrationLog.HardwareDifftest", "RegistrationLog.SiteV2Guards"],
  "exempt": {
   "RegistrationLog.Main": "the core-registration executable's entry point, one line; its command is Core.Protocol.main, audited under CoreProtocol",
-  "RegistrationLog.SiteDifftestMain": "the site-difftest executable's entry point, one line; it serves RegistrationLog.SiteDifftest.table, audited under RegistrationLog"
+  "RegistrationLog.HardwareDifftestMain": "the hardware-difftest executable's entry point, one line; it serves RegistrationLog.HardwareDifftest.table, audited under RegistrationLog"
  },
  "escapes": {},
  "layers": {
-  "RegistrationLog.SiteCheck": {
-   "imports": ["CoreSite"],
+  "RegistrationLog.HardwareCheck": {
+   "imports": ["CoreHardware"],
    "except": [],
-   "why": "the site's registration check is stated over core's site (`CoreSite`) alone, which `Properties.Site` reads; nothing of Mathlib or of `security`"
+   "why": "the site's registration check is stated over core's site (`CoreHardware`) alone, which `Properties.HardwareDescription` reads; nothing of Mathlib or of `security`"
   }
  },
  "guarantees": {},

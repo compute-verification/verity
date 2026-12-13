@@ -21,11 +21,11 @@ order = [
     ["verity/protocols/Spec.lean", "verity/protocols/lakefile.toml"],
     ["verity/runtime/lean"],
     ["verity/protocols/interface"],
-    ["verity/site/lean"],
+    ["verity/hardware/lean"],
     ["verity/protocols/accounting/verifier"],
     ["verity/circuits/call_scope.py", "verity/circuits/charge", "verity/circuits/cross_call.py", "verity/circuits/tiny.py", "verity/circuits/word.py"],
     ["verity/channel.py", "verity/build.py", "verity/party.py", "verity/protocol.py", "verity/runtime"],
-    ["verity/site/device.py"],
+    ["verity/hardware/device.py"],
     ["verity/protocols/accounting/scheme.py"],
     ["verity/commitments/periods"],
     ["verity/protocols/proof/spot"],
@@ -876,11 +876,11 @@ paths = [
 trusted = true
 loads = [
     "verity/channel.py",
-    "verity/site/device.py",
+    "verity/hardware/device.py",
 ]
 reaches = [
     "verity/channel.py",
-    "verity/site/device.py",
+    "verity/hardware/device.py",
 ]
 
 [[place]]
@@ -936,7 +936,7 @@ loaded_by = [
 
 [[place]]
 paths = [
-    "verity/site/device.py",
+    "verity/hardware/device.py",
     "tests/verity/tests/test_device.py",
 ]
 trusted = true

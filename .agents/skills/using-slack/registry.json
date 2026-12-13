@@ -192,7 +192,7 @@
         "security/Proofs/Properties/Spot/",
         "security/Proofs/Properties/ResourceAccounting/Served.lean",
         "security/Proofs/Properties/Core/Period.lean",
-        "security/Proofs/Properties/Core/Site.lean",
+        "security/Proofs/Properties/Core/HardwareDescription.lean",
         "security/Proofs/Properties/Verity/SampledCoins.lean",
         "security/Proofs/Properties/Verity/SampledDraw.lean",
         "security/Proofs/Properties/Verity/SampledLog.lean",
@@ -205,7 +205,7 @@
         "security/Properties/Spot/",
         "security/Properties/ResourceAccounting/Served.lean",
         "security/Properties/Core/Period.lean",
-        "security/Properties/Core/Site.lean",
+        "security/Properties/Core/HardwareDescription.lean",
         "security/Properties/Flock/Circuit.lean",
         "security/Properties/Flock/Circuit/",
         "security/Properties/Flock/Nets.lean",
@@ -680,7 +680,7 @@
         "security/Definitions/ResourceAccounting/Records.lean",
         "security/Definitions/ResourceAccounting/RecordsToy.lean",
         "security/Definitions/ResourceAccounting/Guarantees/LinkEnds.lean",
-        "security/Definitions/ResourceAccounting/Guarantees/RegisteredSite.lean"
+        "security/Definitions/ResourceAccounting/Guarantees/RegisteredHardware.lean"
       ],
       "branch_suffixes": [
         "728f",
