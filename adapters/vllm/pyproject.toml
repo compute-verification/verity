@@ -18,6 +18,7 @@ verity-vllm = "verity_vllm.pipeline.cli:main"
 [project.entry-points."vllm.general_plugins"]
 verity_carried_pool = "verity_vllm.pipeline.carried_pool:register"
 verity_cut = "verity_vllm.pipeline.cut_plugin:register"
+verity_epoch = "verity_vllm.pipeline.epoch_plugin:register"
 verity_schemes = "verity_vllm.pipeline.scheme_plugin:register"
 
 [project.optional-dependencies]
