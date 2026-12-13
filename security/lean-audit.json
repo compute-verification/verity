@@ -494,6 +494,16 @@
    "digest": "e79ecdc887349564c389cf682a4b8a6e7a7467e8f9de6e664ee9c4853fc07516",
    "why": "A scope: the registration accepted the device's figures, the code's own check."
   },
+  "Verity.HardwareDescription.HostsWhole": {
+   "owner": "@network-accounting",
+   "digest": "d3313798501c1d728668c760a74119a54b7c84854a812c4ceef3aed88cf67b50",
+   "why": "A scope: the subtrees of the hardware description that hold each host with every location in it or not at all, so that what leaves one crosses a registered link; a subtree at a device or a memory leaf is outside it."
+  },
+  "Verity.HardwareDescription.RatedOn": {
+   "owner": "@network-accounting",
+   "digest": "e5d52868ae1da22a2f50393f4d53c5df029cf2ff61c39e9b217a12e2c10d448c",
+   "why": "A scope: the links the limit sums are those the registered site gives a rate; across a link with none, no limit is stated."
+  },
   "Verity.MemCheck.Checked": {
    "owner": "@proofs",
    "digest": "59c9fbd9e8827097c111a5a48fff2bc26389d88352bc98f1b264086b27006aff",
@@ -528,16 +538,6 @@
    "owner": "@lean",
    "digest": "bd59936e8a7d2ff64bdd5dd376cada99e5c95eb7a7c6679b8b240ab613cd6205",
    "why": "The recursion's interface: each session's witness is in the outer system's relation unless the stop fired, which RecZK takes of any recursion and lean/rec-zk proves at the deployed recursion (d17ae87c)."
-  },
-  "Verity.HardwareDescription.HostsWhole": {
-   "owner": "@network-accounting",
-   "digest": "50baea43b9b53ba3ee7a542c2a255b3b44f2cd21c7dd4e1bb88d256824baf470",
-   "why": "A scope: the subtrees of the hardware description that hold each host with every location in it or not at all, so that what leaves one crosses a registered link; a subtree at a device or a memory leaf is outside it."
-  },
-  "Verity.HardwareDescription.RatedOn": {
-   "owner": "@network-accounting",
-   "digest": "8a8d8dcbe567006acf9a30a92183bfb3c9676437638d5891176b7ef1fcd41b17",
-   "why": "A scope: the links the limit sums are those the registered site gives a rate; across a link with none, no limit is stated."
   },
   "Verity.Sound": {
    "owner": "@proofs",
@@ -4391,27 +4391,27 @@
   },
   "Flock.SecurityProofs.SampledKSLivePub": {
    "type_hash": "73bba6ca03a2bea3af5929f64cc490770d7705ec7e5b87dee4831fda9891a268",
-   "unfolded_hash": "18a3a19f6516bfd6192e70aad1c64384dc76988b6227e240d135e8f24a7f6813",
    "missing": "nontrivial",
-   "why": "nontrivial instance needs a fixture the kernel builds, or the statement restated to conclude a claims predicate over the record's verifier"
+   "why": "nontrivial instance needs a fixture the kernel builds, or the statement restated to conclude a claims predicate over the record's verifier",
+   "unfolded_hash": "18a3a19f6516bfd6192e70aad1c64384dc76988b6227e240d135e8f24a7f6813"
   },
   "Flock.SecurityProofs.SampledKSLiveV2": {
    "type_hash": "43e16e73206c75e215db6b95d1b2daba857ef90f89f56300e63260c0414d8aa5",
-   "unfolded_hash": "f082bd34e1bceee2d45b6d39c54dd7c0a8a9f8ecec7b4628aa7bbeeb66df4b10",
    "missing": "nontrivial",
-   "why": "nontrivial instance needs a fixture the kernel builds, or the statement restated to conclude a claims predicate over the record's verifier"
+   "why": "nontrivial instance needs a fixture the kernel builds, or the statement restated to conclude a claims predicate over the record's verifier",
+   "unfolded_hash": "f082bd34e1bceee2d45b6d39c54dd7c0a8a9f8ecec7b4628aa7bbeeb66df4b10"
   },
   "Flock.SecurityProofs.SampledKSLiveV3": {
    "type_hash": "363e8e7a18f9b0417428098088fd441f7724d15f39eee5ae5f424e4559e7f84b",
-   "unfolded_hash": "08ddaedfc702117803060293782fa5428f5e26a508532e6f7572416923b82ad0",
    "missing": "nontrivial",
-   "why": "nontrivial instance needs a fixture the kernel builds, or the statement restated to conclude a claims predicate over the record's verifier"
+   "why": "nontrivial instance needs a fixture the kernel builds, or the statement restated to conclude a claims predicate over the record's verifier",
+   "unfolded_hash": "08ddaedfc702117803060293782fa5428f5e26a508532e6f7572416923b82ad0"
   },
   "Flock.SecurityProofs.SampledKSLiveV5": {
    "type_hash": "1da5c430cbb43b0232626e9ac21f59025a435c8829d4500927b3bd052f108f35",
-   "unfolded_hash": "6942d5f17d6a9d25d70303e77453f4c31c93119d86f5ba388d38e064cb86f44e",
    "missing": "nontrivial",
-   "why": "nontrivial instance needs a fixture the kernel builds, or the statement restated to conclude a claims predicate over the record's verifier"
+   "why": "nontrivial instance needs a fixture the kernel builds, or the statement restated to conclude a claims predicate over the record's verifier",
+   "unfolded_hash": "6942d5f17d6a9d25d70303e77453f4c31c93119d86f5ba388d38e064cb86f44e"
   },
   "Flock.SecurityProofs.ServedRowsLinked": "2cde2f3d97c487723b8f8899ebf241205f576cceca38ba6d92a6a1872108aba6",
   "Flock.SecurityProofs.SessionLoopZK": "a4028bdba4de3cb93455dbf5d27c01dc1e341693a308bf26b99de7a4451e2862",
@@ -17414,7 +17414,7 @@
    "assumptions": [],
    "premises": {
     "assumptions": [],
-    "domain": ["Verity.Site.HostsWhole", "Verity.Site.RatedOn"],
+    "domain": ["Verity.HardwareDescription.HostsWhole", "Verity.HardwareDescription.RatedOn"],
     "open": ["ResourceAccounting.Placed.Links"],
     "reads": [
      "ResourceAccounting.Placed",
@@ -17429,7 +17429,7 @@
     ]
    },
    "type_hash": "03e4675eacccacd2d0d0e4e3fe6b7137cfb7c0690af6e1aa234dc77ca813ab6a",
-   "unfolded_hash": "80abb3f8101f8de71a551a5d01c943ae8249de4fd73a1b855a3fbb628280d926"
+   "unfolded_hash": "57ba20dc45dd08c2211c11fa1db6272479cf1b9fd7e335c0e712e8568b7024d8"
   },
   "ResourceAccounting.SecurityProofs.FillerLuck.FillerBlocksDeficit": {
    "owner": "@compute-accounting",
@@ -30027,6 +30027,86 @@
     "Verity.Guarantees.RegisteredStreamLeakage": "40c80ef1c99a61458f8437297ceb77e1f13edd8fbfc8c7d3e094fdfbb359eeaf"
    }
   },
+  "Definitions.Core.HardwareDescription": {
+   "digest": "46e3ac1349ff27c3216321d02e15cab612ddd06a05f4328e58bb2ad5d2e0e434",
+   "definitions": {
+    "Verity.HardwareDescription": "09ea694749977348a2b904d347427f36fc00b8d2d0755f6770e43b09c313161d",
+    "Verity.HardwareDescription.Entry": "95d830991e45f1ba319df22f63d99f5c9d3f6e3462b877a658e2813f3c4a7de4",
+    "Verity.HardwareDescription.Kind": "672d94a7ff9236a07c702888dd825b1e8ceb842992e70f873ea7524235cd2297",
+    "Verity.HardwareDescription.Kind.accelerator": "f3b8a2488681472001b043fb96ff224d5bb726c00126059aa326abdacab7d20b",
+    "Verity.HardwareDescription.Kind.auditorHost": "e97e2e7f33251827dfd4b05c9f9d2f5349f09b70b3cc6f06216af482000d0e98",
+    "Verity.HardwareDescription.Kind.casesOn": "42aa73f19668f377406ccf913a0d61564b996dd538ee8377c6f54f4ba3c28fe6",
+    "Verity.HardwareDescription.Kind.certifier": "c44b33440b1533db55a2edc359d7101e5740ab862055b4af2082cc63341bd7c7",
+    "Verity.HardwareDescription.Kind.challenger": "ecb3069104aeeaca3c706015426dfcb430e72bb4e9d2b24423809e82d303a68e",
+    "Verity.HardwareDescription.Kind.ctorIdx": "f5c48d76074d2538c15d2a7ff2982ee77196d19f613019a37c01a35da72813d8",
+    "Verity.HardwareDescription.Kind.host": "186909007fcd54110a431559649316922f5eba4c26e0994c2b088fad182a20fa",
+    "Verity.HardwareDescription.Kind.memory": "dd0e9f51ad89c396bcf00d3bc6fb6b65212f7e395dd7d1f5dec434ec4ce4eef5",
+    "Verity.HardwareDescription.Kind.outside": "dc80d476640436fd47fc22805863e1a2c766f9374031fb6b38a39e14f81682ee",
+    "Verity.HardwareDescription.Kind.rec": "c91291a2434f22394c56d029aefb1063a846c48ecebf5ca8dbc927e73ef5904f",
+    "Verity.HardwareDescription.Kind.site": "6e417a2342aaa638bbe1deac236318f29578933c315d64e386e2bb764bda4e05",
+    "Verity.HardwareDescription.Link": "f93fed1ec6f01eaf66b835ef04ea5243fd3467afb08e84f87fcce621aba16d4e",
+    "Verity.HardwareDescription.Link.ends": "29c99dbb4f1fef7806d099809dd585e829b93041b8b75dc8e9f2fb31b705a7ff",
+    "Verity.HardwareDescription.Link.β": "b42451c1972c8bcf977d421c740dd2571a5f6c7503a80e26bbb789ed568d2958",
+    "Verity.HardwareDescription.Loc": "7fbe082716d10ca7689fb537ee73e4f9e3ae7537f7731c021e0afcf0a2109a52",
+    "Verity.HardwareDescription.Loc.id": "f7d849daea0a7458e9e85a45b41b06f52733da6fca3ff5161e0235cb14755cd0",
+    "Verity.HardwareDescription.Loc.kind": "0c4cd52d10ec4d7380558608c27d01a39103ff49fed27f15ee25a63971ffa45d",
+    "Verity.HardwareDescription.Loc.parent": "7d3688168aeea2285330683b1c6885b057444365b243c47f62ceb1b6d2eb4f72",
+    "Verity.HardwareDescription.Owner": "f2b54428c58c032c0071af305a0c933cfcf7b38c01914c54f3ea4e891ec8c170",
+    "Verity.HardwareDescription.Owner.auditor": "10c6d4374cc7e26016e2eb3a5373800588e37d2f78bbab39091473693025ab2c",
+    "Verity.HardwareDescription.Owner.prover": "2304cc9efb241489f28f7ccc0775ae4b21ebfd14c38f9933a11fe99491c1d338",
+    "Verity.HardwareDescription.Sheet": "c678a14e8d1b635a66283c5b5baeb9b8f953212c3e6caf092077af3923b4b7fc",
+    "Verity.HardwareDescription.Tier": "4dc8cd93f7b82518063256cc17c9c65053fc58d13e97a2ca6c13fd1702173df6",
+    "Verity.HardwareDescription.Tier.disk": "974020a972b336b3d726f5171ad466b0782c0ae348f3e51105a7f73483977944",
+    "Verity.HardwareDescription.Tier.dram": "480e1e87ff84cdb3ab76ffe7a94087ffefc5a8a4774efa0daa088ef440fa636d",
+    "Verity.HardwareDescription.Tier.hbm": "afd27304493f50473b0258d61e404586547ee43b5afcc1f71e2208e66511c2f7",
+    "Verity.HardwareDescription.host?": "6813d41f84d72eb377f2ecc4127e706d4cd5d561d4e191b910c43130949c6f72",
+    "Verity.HardwareDescription.instDecidableEqKind": "fe35621bb73cdcab4cb16783a18eca440cc22a6dc6abea0dc6c33a3b81a4978a",
+    "Verity.HardwareDescription.kind?": "642f94e8275fc45328a4fcaa8c69122f6426a18d3246cf14ba11c8e5b5ca0c8a",
+    "Verity.HardwareDescription.links": "cb1e84c6e3d0514cfbc8c10aaf4d317549b361e341c13bdf0047ba510f6921e1",
+    "Verity.HardwareDescription.loc?": "54f537638a318fa997dcffa470239dc856a50e25b1b12b2f14b4539e57eddac7",
+    "Verity.HardwareDescription.locs": "a199b059111ace711b99e9e3e3f48c93f5a1b61740c2db9db54b795bed9121f5",
+    "Verity.HardwareDescription.outside": "786fe8d6674e7d8d3a1ba0a66593c081055ae2e6fe88670b3cae63815fce91e3",
+    "Verity.Registration": "19abeebc07b97795968bf46f58273cd0f421c08a96fa7f67c8af825c0732d9c1",
+    "Verity.Registration.Builder": "330557dcf94849eb4e17a37f661f7dcf381868026d5c68952c525352731fbdad",
+    "Verity.Registration.Builder.B": "4ea94ec6c82857314aba12667f0e9088a8fcc16ec4983f80cb1ef4ad53c7a54f",
+    "Verity.Registration.Composite": "e2f6823d5fa8fca82f2f9a54a9478aac12799c5dfa9badcf3990d402ef7b9363",
+    "Verity.Registration.Composite.onsite": "9751a92410f8b149761ffa1e52a6fd27fdcbb97a4b6e6a3679882f408176f918",
+    "Verity.Registration.Composite.remote": "fc05e2083693a78e9b467c652be7d3d931dfd491b1762b6a1c415241487134b0",
+    "Verity.Registration.Declared": "a5072072b5f757074f9a19637e0ed20f2f3e1bf4629e4cbe1eec93ebb60f0287",
+    "Verity.Registration.Entry": "cf77aec916a338f85f7b9c3ac5858168d0d2d430f39e7d80ac70509511aa69ae",
+    "Verity.Registration.Entry.casesOn": "b785a83bf865c1517112586d2e21e479cbfdad94c0c2f9d311db09907bc6b70b",
+    "Verity.Registration.Entry.declaration": "ba37f3a00672c5e04f349d9d47f5260e004dd98f1d5683e91ca18627700aa440",
+    "Verity.Registration.Entry.information": "9028bdb4ec51ebb417f1fa5be855d880e60a787b00b6bb7429dbcc7860aa3b3f",
+    "Verity.Registration.Entry.items": "aedb980b5571fce3dade66fd337f6c426492c205a1be092f3c92272d253984ab",
+    "Verity.Registration.Entry.rec": "0b54dfbd26d845c8acb44d6679ae7f96459a394afba9cc41983a020313c7427e",
+    "Verity.Registration.Entry.site": "674204863aad9919f275154e43afbc0a36a81ca5b7ccd10d707ea84c22f5d022",
+    "Verity.Registration.Item": "d3d0837256154918a98cb2ea1d91c1e11cd0a08d95b965a3d79721d90352715b",
+    "Verity.Registration.Item.builder": "1b9f60a01f96bf9b20aebcfe7dc84d3c6c4524a56e6f1ac9b4c8c58fbaf27fe7",
+    "Verity.Registration.Item.casesOn": "a6b8ac8702dfbf5b2babd92913a6a1fdb315001daf8ca6ec1a1cde96f83a6915",
+    "Verity.Registration.Item.rec": "95dbce62e1b6bccc04b3b7610d7a68ef01797679cde407fa483803f1d38d6632",
+    "Verity.Registration.Item.theta": "c827543f4f98e9805e555950cdeff15b30cf90b868dbaf01a7ab3a29a9e92b5d",
+    "Verity.Registration.builder?": "db73d6d7ed0b9999bcdbf9fc8e0f13112d70dc47f282feae0943a265c7a216a2",
+    "Verity.Registration.items": "d993e0f953c7ea5f4293ed172aa371168d27f7c37cf957882e986f85024de0d6",
+    "Verity.Registration.theta": "7c0838a8b1b1426b2f24da6346bbe18eb4ce285ba459392fe9ab84f2c1d8cc79"
+   }
+  },
+  "Definitions.Core.HardwareSubtree": {
+   "digest": "1e472bfcdac1a0c002b05d99e840c3959c0d5ea1d0e183f098cd0b5ee2fb3e1f",
+   "definitions": {
+    "Verity.HardwareDescription.Child": "17ff8fa748b775eab37cd41de96160bd27415c4c852ab6057941bf3fba94b56b",
+    "Verity.HardwareDescription.HostsWhole": "d3313798501c1d728668c760a74119a54b7c84854a812c4ceef3aed88cf67b50",
+    "Verity.HardwareDescription.Place": "61227379785736ab04d38e92bb8bb47f1804ea6f9ea8b000a26875cbcf42afec",
+    "Verity.HardwareDescription.RatedOn": "e5d52868ae1da22a2f50393f4d53c5df029cf2ff61c39e9b217a12e2c10d448c",
+    "Verity.HardwareDescription.linkEnd": "c696e49fa8e1f3d65f41cc86fe53c6adbdecc3dc5b09a861501a103b54bd1cf2",
+    "Verity.HardwareDescription.linkPlace": "7fef68adac4ce6ebb0e8786a113125aec0dc3d96ae27439cefeef3744c587395",
+    "Verity.HardwareDescription.linkβ": "47194988a350e05497ddc321e59ddd5f00c26290a4177e67b0f477bc26cb9870",
+    "Verity.HardwareDescription.place": "cab162ad01c086ab01e2af64713ea2152be2c81ab1bf9a0fc0f1b86b8233dc85",
+    "Verity.HardwareDescription.placeEnds": "bea18001e5ff3720da596db3efe4842db7ad9015c56afa8943fbb92a305e7b51",
+    "Verity.HardwareDescription.places": "07bdca13f9c7b8d8a528c0b36023cbc3905e14f7f1ab302a193ac743427585fd",
+    "Verity.HardwareDescription.placesIn": "e468b4e1ddae65f5ceea87a3af6e86ea14fc1c042c685baeefba363557b04227",
+    "Verity.HardwareDescription.under": "1b905e8b78967c5ae63050e89ac66301bace9b85443603967c3565af94ce4853"
+   }
+  },
   "Definitions.Core.Hash": {
    "digest": "6a1f65cc6a5d536649744c39fcf1345202cf6218ed50591da72c74ae152122dd",
    "definitions": {
@@ -30427,86 +30507,6 @@
     "Verity.Scalar.order": "b4195abaf9700312bf5fd53d90fc1fac1996ff7e99e32974eddf77357570af7d",
     "Verity.Scalar.selectBf16": "805dca972222c5f18663da83f393caab9e82600f00eb339bb2b0551a84b39380",
     "Verity.Scalar.selectI32": "8d6acb95867e3c09ee6d7cf6bdb8d4c17e68a5e7041d4b42fe949b0ee1170432"
-   }
-  },
-  "Definitions.Core.Site": {
-   "digest": "5891943acf250d0a396f34fcdaad09de913c1f76c4578e831a9bb58bc8df5d31",
-   "definitions": {
-    "Verity.Registration": "19abeebc07b97795968bf46f58273cd0f421c08a96fa7f67c8af825c0732d9c1",
-    "Verity.Registration.Builder": "330557dcf94849eb4e17a37f661f7dcf381868026d5c68952c525352731fbdad",
-    "Verity.Registration.Builder.B": "4ea94ec6c82857314aba12667f0e9088a8fcc16ec4983f80cb1ef4ad53c7a54f",
-    "Verity.Registration.Composite": "e2f6823d5fa8fca82f2f9a54a9478aac12799c5dfa9badcf3990d402ef7b9363",
-    "Verity.Registration.Composite.onsite": "9751a92410f8b149761ffa1e52a6fd27fdcbb97a4b6e6a3679882f408176f918",
-    "Verity.Registration.Composite.remote": "fc05e2083693a78e9b467c652be7d3d931dfd491b1762b6a1c415241487134b0",
-    "Verity.Registration.Declared": "a5072072b5f757074f9a19637e0ed20f2f3e1bf4629e4cbe1eec93ebb60f0287",
-    "Verity.Registration.Entry": "cf77aec916a338f85f7b9c3ac5858168d0d2d430f39e7d80ac70509511aa69ae",
-    "Verity.Registration.Entry.casesOn": "ff6f8e6cf4c7dad0c3a08f31e6ce45170a8125ccf8cb2db93278d281a349d76a",
-    "Verity.Registration.Entry.declaration": "ba37f3a00672c5e04f349d9d47f5260e004dd98f1d5683e91ca18627700aa440",
-    "Verity.Registration.Entry.information": "9028bdb4ec51ebb417f1fa5be855d880e60a787b00b6bb7429dbcc7860aa3b3f",
-    "Verity.Registration.Entry.items": "53818718e979bf4a277e2b39346904acbfea88a79732b5c6a587e0945d2df9c8",
-    "Verity.Registration.Entry.rec": "6eae3570a3bc160f1a27a3840980e90dbcc967c3956ee329bba856c1d7ad8ad7",
-    "Verity.Registration.Entry.site": "8deec6ad8d76cc90bf17eb90f2d707bc7f1409c1366a1d1900e3157e10b0a5c1",
-    "Verity.Registration.Item": "d3d0837256154918a98cb2ea1d91c1e11cd0a08d95b965a3d79721d90352715b",
-    "Verity.Registration.Item.builder": "1b9f60a01f96bf9b20aebcfe7dc84d3c6c4524a56e6f1ac9b4c8c58fbaf27fe7",
-    "Verity.Registration.Item.casesOn": "a6b8ac8702dfbf5b2babd92913a6a1fdb315001daf8ca6ec1a1cde96f83a6915",
-    "Verity.Registration.Item.rec": "95dbce62e1b6bccc04b3b7610d7a68ef01797679cde407fa483803f1d38d6632",
-    "Verity.Registration.Item.theta": "c827543f4f98e9805e555950cdeff15b30cf90b868dbaf01a7ab3a29a9e92b5d",
-    "Verity.Registration.builder?": "db73d6d7ed0b9999bcdbf9fc8e0f13112d70dc47f282feae0943a265c7a216a2",
-    "Verity.Registration.items": "d993e0f953c7ea5f4293ed172aa371168d27f7c37cf957882e986f85024de0d6",
-    "Verity.Registration.theta": "7c0838a8b1b1426b2f24da6346bbe18eb4ce285ba459392fe9ab84f2c1d8cc79",
-    "Verity.Site": "7a180f057bf197cb5e1e44202d2c0d7a2916fcfbb6cb80bb5decc98e06b5556e",
-    "Verity.Site.Entry": "eede2c2d387eb4a9f99d5ebf3aaeb8a876d36db8021ef093ad4c9f788a7e15a0",
-    "Verity.Site.Kind": "25686527e2604e7940fabb1c28353e7124b3967540ba78b07037d43c4b5631f6",
-    "Verity.Site.Kind.accelerator": "748d8b2497456d06c1cba76aa071a7977ac1f90503a3214b646357f54cdecc49",
-    "Verity.Site.Kind.auditorHost": "44794e51da4aa9fcded39c39c661110f4412a7f8aaecadf39b9f7618eb0611f9",
-    "Verity.Site.Kind.casesOn": "79a0d910db4523c5cdfa5c318102546b865e7c544ad8be92d3dec655c7c4768d",
-    "Verity.Site.Kind.certifier": "71665d4207fc3aa3cc7ab58bb4975f605c752d0a974e289613969a5515666443",
-    "Verity.Site.Kind.challenger": "6b66b12f125f4a337ca387fc897dfd46bc89f443bc1519c0c29791ec521890fa",
-    "Verity.Site.Kind.ctorIdx": "3c48bcbfdd5bba053434b33f30d49f515b96a5f977b49d3d636d8d3ac3b4381c",
-    "Verity.Site.Kind.host": "44ad0b82a4c527b3b403d053ef1fb5fb76f18373c63256418456f80cb2253006",
-    "Verity.Site.Kind.memory": "1bfdce81da8ecbc8debddecddc1dfbda685f4536704dfb51c0e09bdcf94a3ae7",
-    "Verity.Site.Kind.outside": "831eaf5e037a9ec38c07eaff5dff75fd3f92884d8a96707f4065be5ad609ae88",
-    "Verity.Site.Kind.rec": "6c68a20bdf33cc788b32e09da487fddede646ea8588b9269975fe1f709a3ae4b",
-    "Verity.Site.Kind.site": "da13405696114966c75713e4f0386c4c5ee83d232e51c9cd11ead140b56c610b",
-    "Verity.Site.Link": "62d906747d7eb6a2368d369f4cbf199d051aac58e7f6e3a256259454a981bc4b",
-    "Verity.Site.Link.ends": "97a7be8c3fb6f856b0aa85929f32aa4c373ef4aaa4dca48b46b34ae1b79062da",
-    "Verity.Site.Link.β": "cc14dbb0660a584fab30c7d99bcb8d0c3785570bda4cadf38ee42c080ea8493b",
-    "Verity.Site.Loc": "e52177045244a858ec3d89d1cbda926e9db6e8feebda2b453c5762b988493e3e",
-    "Verity.Site.Loc.id": "dddedc9fdad1f3cb9176e2280595125fed09427db703e42e0c60e1a92a669b9e",
-    "Verity.Site.Loc.kind": "f3eaea0614995fccc5dba08bc5145b01c630e1e47309fbd2f69e8244fb29780a",
-    "Verity.Site.Loc.parent": "15944e35c491f3bffd36655b9bb2aba43c2f83a526767412d15524a2bfbd5d7e",
-    "Verity.Site.Owner": "3b54969c79f0c5bb04ee5be5d7aa4f7070f84c3270a4226ae5c8c543da1b0047",
-    "Verity.Site.Owner.auditor": "3adf3b385218375bda24799f067a1c34a17e4927493cebd516530af6920651eb",
-    "Verity.Site.Owner.prover": "67ff08251b819c0feecedcebd010a7005d157b55d030aaa36acea9d16cbda19f",
-    "Verity.Site.Sheet": "f4e2edd460925e7152cc60a3bd0a116c5f0b6409b52f08406be7cf3d58163f2e",
-    "Verity.Site.Tier": "292703b61cb0987d095b46019fdd6cd3402b4525547fa7dc49fc376663a5d25e",
-    "Verity.Site.Tier.disk": "caaa0c0516c05a35d09cc826c4711b6fc843e5edeb750426460742b233c891f0",
-    "Verity.Site.Tier.dram": "8f447471011b33bfb52ef5ec0ae46169e087b579374ce64e18c49017fe1dd58e",
-    "Verity.Site.Tier.hbm": "aa95fe2b2bbfd0f2958e3693efb072e8e669f764ceda32a5534700038ad2307c",
-    "Verity.Site.host?": "6c48fe300e3560c48a52b3b25c64bf80703d8792a925473a5ccc21ca04529f6a",
-    "Verity.Site.instDecidableEqKind": "f1289c29c208a3014ec830ee905ac59538f6e70bd52646bd1fb39877ce328ceb",
-    "Verity.Site.kind?": "e5eb1675320f9ff350f875ed8c5002a540102b665a6fec53d9105233b63baf3b",
-    "Verity.Site.links": "18e947c3b314ecf0a0a6e5303b6cdecdc08fd7993f875408594b8d3c46f81594",
-    "Verity.Site.loc?": "f659ddc8398566862ac62a7e6fa7b393a64cd798f43aeb7cb4dd3863f899d65c",
-    "Verity.Site.locs": "020c7e6a57378aedc8fdb08096b50dde014142d51956ecd21472c46e8058354a",
-    "Verity.Site.outside": "b73f92ebaa02b2c8d0f8f9772ef2a64e89c3a2ee1377a603fd373a0e8b6368e2"
-   }
-  },
-  "Definitions.Core.SiteSubtree": {
-   "digest": "de41d198dde3145734c29c1e50f0cb31b0a9c694762c88910fb5ee66fb6e41b8",
-   "definitions": {
-    "Verity.Site.Child": "18b72de5aed1d004ee637cfc23b2d2bd41727ec43df89f9b60c2b21cc992f660",
-    "Verity.Site.HostsWhole": "50baea43b9b53ba3ee7a542c2a255b3b44f2cd21c7dd4e1bb88d256824baf470",
-    "Verity.Site.Place": "a3dfea269be22e1e83b5457f00df96bbdd214d1fa6855f526e4377522181b895",
-    "Verity.Site.RatedOn": "8a8d8dcbe567006acf9a30a92183bfb3c9676437638d5891176b7ef1fcd41b17",
-    "Verity.Site.linkEnd": "42e9e7c6c15e4c8225c86f33da1ae2d77a14a8334f21eae0535c221996955906",
-    "Verity.Site.linkPlace": "b0d471f3afa2cf6b64056f1cb4ce5e61732f3c0abdd22f80702eb85e6188480d",
-    "Verity.Site.linkβ": "2bb6ca308b8340e986c346e865977e363a8f8bf362d75e485e49eaa697f84faf",
-    "Verity.Site.place": "7aa4418b30cd96d655aa6ef276fa971eef86c8a46641b33c064051fcdcf6f036",
-    "Verity.Site.placeEnds": "cb3c789597050c13e01c0a1ce2bd028934715ff17cd478e57d90d06e88372fc0",
-    "Verity.Site.places": "2eafaf7de3bbede40be9dca53e2c5f9283e9288ba101688e8efd2306dbe8d294",
-    "Verity.Site.placesIn": "a5fd0bbfc42c682c8016123448950c4718e1e092d38d2af2918113ce7128e82e",
-    "Verity.Site.under": "20e74f3617d95719ee49a469eb42bf69d04018be5d234bd3b3d4c2dc04fe9aa2"
    }
   },
   "Definitions.Core.TC.Bridge": {
@@ -37056,10 +37056,10 @@
     "ResourceAccounting.Guarantees.RegisteredCircuitRequirement": "eb284e949b5f8a1c5aff7d4d5503a570ae62976e64ad00d8752ecda77220a799"
    }
   },
-  "Definitions.ResourceAccounting.Guarantees.RegisteredSite": {
-   "digest": "05dd0c63a27e153e8848f89d72a8e420c41084e2ec7edf48d396106c7f2356e2",
+  "Definitions.ResourceAccounting.Guarantees.RegisteredHardware": {
+   "digest": "8fe52c9fc9388e2bc3fe013e6d735e43985d6542cad54a5e2e087a714ec31122",
    "definitions": {
-    "ResourceAccounting.Guarantees.EgressRegistered": "eb892282e4c53141874b4b2cbcf0fcc339d12f9dd32eab05cf78d6bd2d71a0fa",
+    "ResourceAccounting.Guarantees.EgressRegistered": "2d51616f4e7704b0b1aae27712862efa9a48f827d350fe1cd6004563e633014c",
     "ResourceAccounting.Guarantees.LeakParts": "d01b7aaafb6f814ef3363b2212628faf77d175f432dd9757ea7a45d5a8a71891",
     "ResourceAccounting.Placed.onto": "0056cad2d153d69af562cb4eebe48f511eb50d1c9fb1c106cfd60100eea9aabd"
    }
