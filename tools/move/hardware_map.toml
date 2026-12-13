@@ -84,15 +84,16 @@ files = ["**"]
 "Core/Site" = "Core/HardwareDescription"
 
 # The type by its short name, in the Lean and the Python that read it: every Lean file outside Flock's discharge that
-# names it, and the Python of `verity.hardware.device`'s class
+# names it, and the Python of `verity.hardware.device`'s class; a file the move renames is named by a glob that matches
+# it before the move and after, so the map reruns on its own result
 [[words_in]]
 files = ["security/Definitions.lean", "security/Definitions/*.lean", "security/Properties/*.lean",
          "security/Proofs/Core.lean", "security/Proofs/Core/*.lean", "security/Proofs/Properties/*.lean",
          "security/Proofs/ResourceAccounting/*.lean", "security/Proofs/System/*.lean", "verity/*.lean",
-         "verity/site/device.py", "verity/protocols/registration/verifier/registration.py",
+         "verity/[sh]*/device.py", "verity/protocols/registration/verifier/registration.py",
          "verity/protocols/registration/verifier/site_log.py", "benchmarks/compute/run.py",
          "benchmarks/certifier_term/run.py", "tests/benchmarks/compute/test_compute.py",
-         "tests/verity/protocols/registration/verifier/lean/test_site_difftest.py",
+         "tests/verity/protocols/registration/verifier/lean/test_[sh]*_difftest.py",
          "tests/verity/protocols/registration/verifier/lean/test_site_log.py", "tests/verity/tests/test_device.py"]
 [words_in.words]
 "Site" = "HardwareDescription"
