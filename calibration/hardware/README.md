@@ -4,7 +4,8 @@ The hardware description's capacities: what each GPU, host, server and time base
 number with its source. Every guarantee assumes the real hardware is within these files, and the calibration probes
 measure devices against them.
 
-Not yet: a configuration's file names no hardware description, and four sets of helpers besides the kit wrap `load_card`.
+Not yet: a configuration's file names no hardware description, and many modules besides the kit name the cards'
+directory themselves to call `load_card`.
 
 ## Pieces
 
@@ -27,7 +28,7 @@ The device. Each cell is served (a configuration in `benchmarks/runs/` runs on i
 | `h100-sxm-80gb` | exists | exists (one card) | `sm_90a` | never written | exists | served |
 | `h200-sxm-141gb` | exists | exists (one card) | `sm_90a` | exists | exists | served |
 | `rtx-pro-6000-server` | exists | exists (eight cards) | `sm_120a` | exists | exists | exists |
-| `b200-sxm-180gb` | exists | never written | `sm_100a` | exists | never written | never written |
+| `b200-sxm-180gb` | exists | never written | `sm_100a` | exists | exists | never written |
 | `b300-sxm-270gb` | exists | never written | `sm_103a` | never written | never written | never written |
 
 A new device supplies: one card with every section of its kind; an architecture file if its `arch` is new; a node file
