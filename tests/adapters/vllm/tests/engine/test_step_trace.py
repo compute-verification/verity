@@ -348,3 +348,44 @@ def test_the_header_holds_the_cache_format_and_speculative_settings_an_engine_wa
         "method": "mtp", "num_speculative_tokens": 3, "num_speculative_tokens_per_batch_size": [[1, 8, 3]],
         "draft_sample_method": "greedy", "rejection_sample_method": "synthetic", "synthetic_acceptance_rates": [0.8, 0.6, 0.4],
         "disable_eagle_block_drop": False}
+
+
+def test_a_trace_with_ids_holds_each_prompt_and_each_steps_tokens_and_one_without_holds_neither(tmp_path):
+    sched, plain = _served(tmp_path / "plain.jsonl")
+    drive(sched, _plan())
+    plain.uninstall()
+    sched, trace = _served(tmp_path / "ids.jsonl", ids=True)
+    drive(sched, _plan())
+    trace.uninstall()
+    recs = ST.load(tmp_path / "ids.jsonl")
+    assert {r["request"]: r["prompt"] for r in recs if r["kind"] == "arrive"} == {
+        "a": list(range(10, 13)), "b": list(range(10, 22))}
+    emitted: dict[str, list[int]] = {}
+    for r in recs:
+        if r["kind"] == "step":
+            assert {rid: len(t) for rid, t in r["tokens"].items()} == r["emitted"]
+            for rid, t in r["tokens"].items():
+                emitted.setdefault(rid, []).extend(t)
+    assert emitted == {"a": [5, 6, 2], "b": [7, 7, 7]}
+    strip = lambda r: {k: v for k, v in r.items() if k not in ("prompt", "tokens")}   # noqa: E731
+    assert [strip(r) for r in recs] == plain.records and not any("prompt" in r or "tokens" in r for r in plain.records)
+
+
+def test_a_boundary_a_reset_and_the_close_are_records_at_the_step_they_fall_before_and_nothing_follows_the_close(tmp_path):
+    sched, trace = _served(tmp_path / "t.jsonl", writer=True, keep=False)
+    trace.boundary(0)
+    sched.add_request(_req("a", 3, [5, 6, 2], 8))
+    for _ in range(2):
+        so = sched.schedule()
+        sched.update_from_output(so, sched.execute(so))
+    trace.reset()
+    trace.boundary(1)
+    trace.close()
+    so = sched.schedule()
+    sched.update_from_output(so, sched.execute(so))
+    trace.boundary(2)
+    trace.uninstall()
+    recs = ST.load(tmp_path / "t.jsonl")
+    assert [(r["kind"], r.get("boundary"), r.get("before_step")) for r in recs if r["kind"] != "step"][1:] == [
+        ("boundary", 0, 0), ("arrive", None, 0), ("reset", None, 2), ("boundary", 1, 2), ("close", None, 2)]
+    assert [r["step"] for r in recs if r["kind"] == "step"] == [0, 1] and recs[-1]["kind"] == "close"

@@ -24,8 +24,9 @@ the schedule that made it, so rows that compute a token of a request that finish
 
 The trace is one JSON document per line (`SCHEMA`): a ``header`` (the scheduler's configuration), then ``arrive``, ``step`` and
 ``finish`` records in the order they happened, and on a server whose Commit runs in windows, each window's ``open`` and ``close``
-(`StepTrace.window`).  `load` reads it back.  `verity_vllm.pipeline.advice` turns a trace and the run's
-Commit record into the compiler's advice.
+(`StepTrace.window`), and on one that takes boundaries between its steps, each ``boundary`` (`StepTrace.boundary`), each
+``reset`` of its prefix cache (`StepTrace.reset`) and, where the trace ends before the engine does, its ``close``
+(`StepTrace.close`).  `load` reads it back.  `verity_vllm.pipeline.advice` turns a trace and the run's Commit record into the compiler's advice.
 """
 from __future__ import annotations
 
@@ -140,11 +141,13 @@ class StepTrace:
     collector walks every record of its lifetime.  `uninstall` puts the scheduler back.  ``writer``: the file is encoded and
     written by a thread of its own, in the same order and bytes, so the engine thread never waits on its disk (a sealer's writes
     can hold an append there for hundreds of ms); `drain` waits until a reader of the file sees every record so far, and a
-    failed write is raised on the engine thread at its next record."""
+    failed write is raised on the engine thread at its next record.  ``ids``: each ``arrive`` also holds the request's prompt
+    ids (``prompt``) and each ``step`` the ids each request emitted in it (``tokens``), which are request values."""
 
     def __init__(self, path: str | Path | None = None, *, request_id: Callable[[str], str] | None = None,
-                 clock: Callable[[], float] | None = None, writer: bool = False, keep: bool = True) -> None:
+                 clock: Callable[[], float] | None = None, writer: bool = False, keep: bool = True, ids: bool = False) -> None:
         self.path = Path(path) if path is not None else None
+        self.ids = ids
         self.request_id = request_id or (lambda rid: rid)
         self.clock = clock                      # when given, each arrive and step record carries its reading `t`
         self.keep = keep
@@ -161,15 +164,18 @@ class StepTrace:
         self._lines: queue.SimpleQueue | None = None        # the writer thread's: (line, flush), a drain's Event, None to stop
         self._thread: threading.Thread | None = None
         self._failed: OSError | ValueError | None = None
+        self.closed = False
 
     def _emit(self, rec: dict[str, Any]) -> None:
+        if self.closed:
+            return
         if self.clock is not None and rec["kind"] in ("arrive", "step"):
             rec["t"] = self.clock()
         if self.keep:
             self.records.append(rec)
         if self._fh is None:
             return
-        flush = rec["kind"] in ("step", "header", "window")
+        flush = rec["kind"] in ("step", "header", "window", "boundary", "close")
         if (lines := self._lines) is None:
             self._fh.write(record_line(rec))
             if flush:
@@ -211,6 +217,23 @@ class StepTrace:
         from its open's ``before_step`` up to its close's."""
         self._emit({"kind": "window", "window": int(window), "event": event, "before_step": self.scheduled})
 
+    def boundary(self, boundary: int) -> None:
+        """Boundary ``boundary`` falls here, between two steps with every request waiting: the steps before it are those
+        scheduled before its ``before_step``."""
+        self._emit({"kind": "boundary", "boundary": int(boundary), "before_step": self.scheduled,
+                    **({"after_empty": self.empty} if self.empty else {})})
+
+    def reset(self) -> None:
+        """The scheduler emptied its prefix cache here: a request that arrives from now on hits no block cached before."""
+        self._emit({"kind": "reset", "before_step": self.scheduled})
+
+    def close(self) -> None:
+        """The trace ends here, before step ``before_step``: its ``close`` is its last record, in the file for a reader of
+        it, and what the scheduler does from now on is not recorded."""
+        self._emit({"kind": "close", "before_step": self.scheduled})
+        self.drain()
+        self.closed = True
+
     def place(self, step: int, empty: int = 0, preempted: Collection[str] = ()) -> None:
         """Put the trace where another engine's was, for an engine started from that one's state: the next step that
         schedules tokens gets index ``step``, after ``empty`` schedules that scheduled nothing, with ``preempted`` the
@@ -242,12 +265,15 @@ class StepTrace:
         order = "runner" if sorted(runner) == sorted(nst) else "scheduler"
         ids = runner if order == "runner" else list(nst)
         emitted: dict[str, int] = {}
+        tokens: dict[str, list[int]] = {}
         finished: dict[str, dict[str, Any]] = {}
         for eco in (outs or {}).values():
             for o in getattr(eco, "outputs", None) or ():
                 rid = self.request_id(o.request_id)
                 if o.new_token_ids:
                     emitted[rid] = len(o.new_token_ids)
+                    if self.ids:
+                        tokens[rid] = [int(t) for t in o.new_token_ids]
                 if o.finish_reason is not None:
                     finished[rid] = {"reason": FINISH.get(int(o.finish_reason), str(o.finish_reason)), "stop_reason": _plain(o.stop_reason)}
         ext = self.request_id
@@ -255,7 +281,7 @@ class StepTrace:
                     "rows": [[ext(r), start.get(r), int(nst[r])] for r in ids],
                     "new": [ext(r) for r in new], "resumed": [ext(r) for r in resumed], "cache_hit": {ext(r): k for r, k in hits.items()},
                     "preempted": sorted(ext(r) for r in preempted),
-                    "emitted": emitted, "finished": finished})
+                    "emitted": emitted, "finished": finished, **({"tokens": tokens} if self.ids else {})})
         self.executed += 1
 
     def uninstall(self) -> None:
@@ -292,7 +318,8 @@ class _Observes(scheduler_step.Part):
             me._emit({"kind": "arrive", "request": me.request_id(request.request_id), "before_step": me.scheduled, **after,
                       "prompt_len": int(getattr(request, "num_prompt_tokens", 0) or len(request.prompt_token_ids or ())),
                       "eos_token_id": _plain(getattr(request, "eos_token_id", None)),
-                      "sampling": {n: _plain(getattr(sp, n)) for n in SAMPLING if sp is not None and hasattr(sp, n)}})
+                      "sampling": {n: _plain(getattr(sp, n)) for n in SAMPLING if sp is not None and hasattr(sp, n)},
+                      **({"prompt": [int(t) for t in request.prompt_token_ids or ()]} if me.ids else {})})
         return out
 
     def around_schedule(self, call: Callable[..., Any], *a: Any, **kw: Any) -> Any:
