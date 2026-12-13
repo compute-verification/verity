@@ -48,7 +48,8 @@ def test_the_prod_arms_start_the_published_arms_server_and_are_costed_over_prod(
                                            "the captured KV writes"]
     # an arm is costed over the nearest stock arm above it: at the recipe's settings, stock at those settings
     assert [S.stock_of(a) for a in ("prod-again", "prod-record", "prod", "published")] == ["prod", "prod", "published", "compiled"]
-    prods = ("prod", "prod-again", "prod-record", "prod-seeded", "prod-trace", "prod-tick", "prod-all-on",
+    prods = ("prod", "prod-again", "prod-record", "prod-record-kv-offload", "prod-seeded", "prod-trace", "prod-tick",
+             "prod-all-on",
              "prod-routes", "prod-record-routes", "prod-record-routes-no-cache", "prod-record-routes-no-mtp-no-cache",
              "prod-record-bisect", "prod-steps", "prod-steps-kv-writes", "prod-steps-full-decode-only", "prod-steps-seeded",
              "prod-pearl-plus")

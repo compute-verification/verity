@@ -749,7 +749,8 @@ def test_the_published_arm_starts_the_server_as_the_models_recipe_does(tmp_path,
     # alone is started by it
     for name, m in S.MODELS.items():
         assert bool(m.published) == (m.published_context is not None) == (set(m.published_tokenizer) == set(S.FRONT_ENDS)), name
-    assert [n for n, a in S.ARMS.items() if a.published] == ["published", "prod", "prod-again", "prod-record", "prod-seeded",
+    assert [n for n, a in S.ARMS.items() if a.published] == ["published", "prod", "prod-again", "prod-record",
+                                                             "prod-record-kv-offload", "prod-seeded",
                                                              "prod-trace", "prod-tick", "prod-all-on", "prod-routes",
                                                              "prod-record-routes", "prod-record-routes-no-cache",
                                                              "prod-record-routes-no-mtp-no-cache", "prod-record-bisect",
@@ -757,6 +758,22 @@ def test_the_published_arm_starts_the_server_as_the_models_recipe_does(tmp_path,
                                                              "prod-steps-full-decode-only", "prod-steps-seeded",
                                                              "prod-pearl-plus"]
     assert S.ARMS["published"].parent == "compiled" and S.changes_of("published") == []
+
+
+def test_the_kv_offload_arm_is_prod_record_with_vllms_own_connector_storing_eagerly():
+    """The arm's line is prod-record's with vLLM's connector alone added, so its cost over prod-record is the copy's:
+    the connector vLLM ships, in the mode that copies each block as it fills, and nothing of ours on the engine."""
+    glm = S.MODELS["glm53"]
+    line = {a: S.server_argv(S.ARMS[a], glm, Path("/ck"), 8000, max_model_len=262144)
+            for a in ("prod-record", "prod-record-kv-offload")}
+    assert line["prod-record-kv-offload"] == [*line["prod-record"], *S.KV_OFFLOAD]
+    config = json.loads(S.KV_OFFLOAD[1])
+    assert config["kv_connector"] == "SimpleCPUOffloadConnector" and config["kv_role"] == "kv_both"
+    assert config["kv_connector_extra_config"] == {"cpu_bytes_to_use": S.KV_OFFLOAD_BYTES}
+    assert replace(S.ARMS["prod-record-kv-offload"], args=(), parent=None, what="") == replace(
+        S.ARMS["prod-record"], parent=None, what="")
+    assert set(S.changes_of("prod-record-kv-offload")) - set(S.changes_of("prod-record")) == {"vLLM's KV offload"}
+    assert S.stock_of("prod-record-kv-offload") == "prod" and not S.ARMS["prod-record-kv-offload"].edges
 
 
 def test_the_replay_ladders_rungs_are_prod_record_routes_one_switch_at_a_time():

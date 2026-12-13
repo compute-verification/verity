@@ -319,6 +319,12 @@ KV_WRITES = (("verity_captured_kv_writes = verity_vllm.engine.captured_kv_writes
 FULL_DECODE_ONLY = ("--compilation-config", '{"cudagraph_mode": "FULL_DECODE_ONLY"}')
 #: the recipe's speculative decoding, as flags an arm leaves off (`Arm.drops`)
 SPECULATIVE = ("--speculative-config.method", "--speculative-config.num_speculative_tokens")
+#: the host memory vLLM's KV offload keeps, all ranks together, its oldest blocks dropped past it
+KV_OFFLOAD_BYTES = 32 << 30
+#: vLLM's own KV offload connector in its eager mode: each block's K/V copied to host memory once the GPU has computed
+#: it, by a copy thread on a stream below the compute stream's priority, the engine loop never paused
+KV_OFFLOAD = ("--kv-transfer-config", json.dumps({"kv_connector": "SimpleCPUOffloadConnector", "kv_role": "kv_both",
+                                                  "kv_connector_extra_config": {"cpu_bytes_to_use": KV_OFFLOAD_BYTES}}))
 #: the boundary commitment's object (`verity_vllm.pipeline.boundary_windows.BoundaryWindows.of`): a replay block of
 #: one check a served id with the check template's body in place, a window closed when it drains
 ROWS = {"inline": True, "per_prompt": 0, "per_output": 1, "drained": True}
@@ -379,6 +385,11 @@ ARMS = {
     "prod-record": Arm("prod", "+ the scheduler's step trace (StepTrace), each request's prompt ids and served ids, and "
                        "the canonical DSA top-k", plugin=("record", "ids"), env=TOPK_ENV, general=(*TOPK, *KV_WRITES),
                        published=True),
+    "prod-record-kv-offload": Arm("prod-record", "+ vLLM's own KV offload connector, eager (`KV_OFFLOAD`): each block's "
+                                  "K/V copied to host memory as it fills, on every rank, with no pause: what a boundary "
+                                  "state's copy costs taken that way, read beside the edge snapshot's",
+                                  KV_OFFLOAD, plugin=("record", "ids"), env=TOPK_ENV, general=(*TOPK, *KV_WRITES),
+                                  published=True),
     "prod-seeded": Arm("prod", "that server, a sampled pass's client sending each user's seed as prod-record's does: "
                        "what a seed moves in vLLM's sampling, read apart", published=True, seeds=True),
     "prod-trace": Arm("prod", "+ the step trace and each request's ids, prod-record with the canonical top-k off: what "
@@ -453,6 +464,7 @@ CHANGES: dict[str, Callable[[Arm], bool]] = {
     "admission on the certified tick": lambda a: a.tick,
     "Pearl+ on every linear block": lambda a: "pearl-plus" in a.schemes,
     "the edge snapshot": lambda a: a.edges,
+    "vLLM's KV offload": lambda a: KV_OFFLOAD[0] in a.args,
     "the network certifier in front": lambda a: a.attester,
 }
 
