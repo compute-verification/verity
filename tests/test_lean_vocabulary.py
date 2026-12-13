@@ -88,6 +88,8 @@ BASE, CIRCUITS, COMMITMENTS = ("verity/circuits/base/Base/", "verity/circuits/le
 PROTOCOL = "verity/protocols/interface/CoreProtocol/Protocol.lean"
 REQ, REQ_PY = "verity/circuits/requirement/CircuitRequirement.lean", "verity/circuits/requirement.py"
 HARDWARE_LEAN, HARDWARE_PY = "verity/hardware/lean/CoreHardware.lean", "verity/hardware/device.py"
+SITE_LOG_LEAN = "verity/protocols/registration/verifier/lean/RegistrationLog/SiteLog.lean"
+SITE_LOG_PY = "verity/protocols/registration/verifier/site_log.py"
 #: Each concept's canonical declarations: at most one in Core or Hash, one in code Lean and one in Python, and when a concept
 #: has both code Lean and Python, ``MIRRORS`` holds the two together. An empty entry: no canonical yet, so every hit is known.
 CANONICAL: dict[str, tuple[str, ...]] = {
@@ -136,7 +138,7 @@ CANONICAL: dict[str, tuple[str, ...]] = {
     "Protocol": (f"{PROTOCOL}::Core.Protocol",),
     "Record": (),
     "Registration": (f"{CORE}HardwareDescription.lean::Verity.Registration",
-                     f"{HARDWARE_LEAN}::Core.HardwareDescription.Registration", f"{HARDWARE_PY}::Registration"),
+                     f"{SITE_LOG_LEAN}::Core.HardwareDescription.Registration", f"{SITE_LOG_PY}::Registration"),
     "Registry": (),
     "Session": (f"{CORE}Period.lean::Verity.Play",),
     "Sheet": (),
@@ -210,7 +212,7 @@ MIRRORS: dict[str, tuple[str, str, str]] = {
                                             "the hardware description's port folds the Python's logs and reads its views"),
     f"{HARDWARE_PY}::Link": (f"{HARDWARE_LEAN}::Core.HardwareDescription.Link", "hardware-difftest",
                              "the hardware description's port reads the Python's links"),
-    f"{HARDWARE_PY}::Registration": (f"{HARDWARE_LEAN}::Core.HardwareDescription.Registration", "hardware-difftest",
+    f"{SITE_LOG_PY}::Registration": (f"{SITE_LOG_LEAN}::Core.HardwareDescription.Registration", "hardware-difftest",
                                      "the hardware description's port checks the Python's logs, refusal for refusal"),
     f"{RA_PY}::Opening": (f"{RA}Window.lean::Poub.Opening", "poub-difftest", "PoUB's port"),
     f"{RA_PY}::Registration": (f"{RA}Window.lean::Poub.Registration", "poub-difftest", "PoUB's port"),

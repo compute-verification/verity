@@ -9,19 +9,16 @@ public import Base.Ratio
 # The hardware description in code
 
 The spec's `Verity.HardwareDescription` (`security/Definitions/Core/HardwareDescription.lean`) as code, on Lean core and Flock's canonical JSON and
-SHA-512: the registered hardware, folded from the registration log (`HardwareDescription.ofLog`), and the views the protocols read.
-The check each entry passes (`Registration.Entry.refusal`) is registration's (`RegistrationLog.HardwareCheck`, in
-`core_registration`). Its log holds site entries only; the spec's
-declarations of a day's circuit are the registration log's (`Core.Registration`). Its checks are the spec's, clause for
-clause and in the spec's order, over this file's own types, each decidable; `Properties.Core.HardwareDescription` states that each is the spec's, and
-`verity.accelerator` is its Python mirror, held to it by the difftest (`hardware-difftest`). A sheet carries its device's
-figures (`DeviceFigures`, the spec's `Definitions/Core/DeviceFigures.lean`), nonnegative rationals (`Figure`, the spec's
-`ℚ≥0`).
+SHA-512: the registered hardware, its sheets, locations and links, the views the protocols read, what the auditor brings
+to registration's check (`Registration.Auditor`), and their JSON. The site log the hardware description is folded from
+(its entries, `HardwareDescription.ofLog`, its composites, digests and refusals) and the check each entry passes are
+registration's (`RegistrationLog.SiteLog` and `RegistrationLog.HardwareCheck`, in `core_registration`).
+`verity.hardware.device` is its Python mirror, held to it by the difftest (`hardware-difftest`). A sheet carries its
+device's figures (`DeviceFigures`, the spec's `Definitions/Core/DeviceFigures.lean`), nonnegative rationals (`Figure`,
+the spec's `ℚ≥0`).
 
-The digests are parameters as in the spec (`Registration.Digests`); the deployed ones (`Registration.sha512`) are
-`SHA-512(tag ‖ 0 ‖ canon(j))` over the JSON `verity.accelerator` writes, under `verity/registration/site/v2`,
-`verity/registration/sheet/v2` and `verity/registration/genesis/v1`,
-a rational written as `Core.Ratio` writes one. The views (`HardwareDescription.sheetOf`, `device`, `node`, `tiers`, `boundary`, `units`,
+A sheet's deployed digest (`Sheet.sha512`) is `SHA-512(tag ‖ 0 ‖ canon(j))` over the JSON `verity.hardware.device`
+writes, under `verity/registration/sheet/v2`, a rational written as `Core.Ratio` writes one. The views (`HardwareDescription.sheetOf`, `device`, `node`, `tiers`, `boundary`, `units`,
 `registered`, `host`) are functions of the site alone, but `device`, which reads the auditor's sheet too.
 -/
 
@@ -48,20 +45,6 @@ inductive Kind
   | auditorHost
   | outside
   deriving DecidableEq, Repr
-
-/-- The kinds of parent a location of each kind may have, `none` being the root. -/
-def Kind.parents : Kind → List (Option Kind)
-  | .site => [none]
-  | .host => [some .site]
-  | .accelerator => [some .host]
-  | .memory => [some .accelerator, some .host]
-  | .certifier | .challenger => [some .site, some .auditorHost]
-  | .auditorHost => [some .site]
-  | .outside => []
-
-/-- The pairs of kinds a link may join, in either order. No link ends at an auditor's device. -/
-def Kind.links : List (Kind × Kind) :=
-  [(.host, .host), (.host, .outside), (.certifier, .host), (.certifier, .outside), (.challenger, .host)]
 
 /-- The auditor's own: its devices, the network attesters and the memory challengers, and its hosts. -/
 def Kind.auditor : Kind → Bool
@@ -124,24 +107,6 @@ instance DeviceFigures.instDecidableEq : DecidableEq DeviceFigures := fun a b =>
 structure DeviceEstimate where
   figures : DeviceFigures
   tolerance : Figure
-
-/-- `x` is within relative tolerance `τ` of `e`, in both directions (`Verity.WithinTolerance`): `(1 - τ)·e ≤ x ≤
-(1 + τ)·e`, `1 - τ` truncated at 0. -/
-def WithinTolerance (τ e x : Figure) : Prop := max (1 - τ.1) 0 * e.1 ≤ x.1 ∧ x.1 ≤ (1 + τ.1) * e.1
-
-instance instDecidableWithinTolerance (τ e x : Figure) : Decidable (WithinTolerance τ e x) := by
-  unfold WithinTolerance; infer_instance
-
-/-- Registration's check of a device's figures `d` against the auditor's estimate `est` (`DeviceFigures.Accepted`): the
-SKU is the estimate's, the clock and every peak rate are within the tolerance of the estimate's in both directions, and
-every peak rate is positive. -/
-def DeviceFigures.Accepted (est : DeviceEstimate) (d : DeviceFigures) : Prop :=
-  d.sku = est.figures.sku ∧ WithinTolerance est.tolerance est.figures.clock d.clock ∧
-    (∀ c ∈ OperandClass.all, WithinTolerance est.tolerance (est.figures.peakRate c) (d.peakRate c)) ∧
-    ∀ c ∈ OperandClass.all, 0 < (d.peakRate c).1
-
-instance DeviceFigures.instDecidableAccepted (est : DeviceEstimate) (d : DeviceFigures) : Decidable (d.Accepted est) := by
-  unfold DeviceFigures.Accepted; infer_instance
 
 /-- The figures the bound reads (`DeviceFigures.bounding`): the larger clock and the larger peak rate of each class, of
 `d`'s and the estimate's. The SKU is `d`'s. -/
@@ -213,10 +178,6 @@ structure HostFigures where
   ways : List (String × Option Nat) := []
   deriving DecidableEq, Repr
 
-/-- The signature schemes a registered key may be of: one LMS key that signs, and a root LMS key that certifies the
-keys that sign. -/
-def SCHEMES : List String := ["lms-sha512/n64-w1-h20/v0", "hss-lms-sha512/n64-w1-h20/n64-w1-h20/v0"]
-
 /-- A link between two ends, with its capacity `β` in bits a second each way and its latency in the hardware description's units of
 time. `unmediated` is the reason no certifier splits the link, where the link states one. A link states no capacity
 (`β` none) only where it carries `unmediated`: an interface that reads no line rate has none, and no amount is read
@@ -233,13 +194,6 @@ structure Link where
 /-- The rest of the world: an end every hardware description has, whose id no location may take. -/
 def outside : String := "outside"
 
-/-- A site entry: the sheets, locations and links it adds to the hardware description. -/
-structure Entry where
-  sheets : List Sheet := []
-  locs : List Loc := []
-  links : List Link := []
-  deriving DecidableEq
-
 end HardwareDescription
 
 /-- **The hardware description**: its sheets, its tree of locations and its links. -/
@@ -249,35 +203,7 @@ structure HardwareDescription where
   links : List HardwareDescription.Link
   deriving DecidableEq
 
-/-- An entry of the registration, by its kind, naming the head of the log it follows: the site entry. -/
-inductive HardwareDescription.Registration.Entry
-  | site (previous : String) (entry : HardwareDescription.Entry)
-  deriving DecidableEq
-
-/-- **The registration**: the log the hardware description is folded from, oldest entry first. -/
-abbrev HardwareDescription.Registration : Type := List HardwareDescription.Registration.Entry
-
 namespace HardwareDescription
-
-namespace Registration.Entry
-
-/-- The head of the log the entry follows. -/
-def previous : Entry → String
-  | .site p _ => p
-
-/-- What the entry adds to the hardware description. -/
-def added : Entry → HardwareDescription.Entry
-  | .site _ s => s
-
-end Registration.Entry
-
-/-- The hardware description an entry's additions extend `S` to, unchecked. -/
-def add (S : HardwareDescription) (e : Entry) : HardwareDescription :=
-  ⟨S.sheets ++ e.sheets, S.locs ++ e.locs, S.links ++ e.links⟩
-
-/-- **The hardware description of a log**: its entries' sheets, locations and links, in the log's order. -/
-def ofLog (log : Registration) : HardwareDescription :=
-  ⟨log.flatMap (·.added.sheets), log.flatMap (·.added.locs), log.flatMap (·.added.links)⟩
 
 variable (S : HardwareDescription)
 
@@ -341,32 +267,6 @@ end HardwareDescription
 
 namespace HardwareDescription.Registration
 
-/-- **A composite**: the ids of the protocols it composes, in the order of their ids, the spec's
-`Verity.Registration.Composite`: both are `List String`, so a composite here is the spec's. A site's log is registered
-for one. -/
-abbrev Composite : Type := List String
-
-/-- **Onsite**, the spec's `Verity.Registration.Composite.onsite`: the ids of `Core.Onsite.components`. -/
-def Composite.onsite : Composite :=
-  ["verity/certifier/v0", "verity/inference-only/v0", "verity/pous/p2/v4/run", "verity/pouw/pearl-plus/v1",
-    "verity/remote-bandwidth/p2/v0", "verity/sampled-proofs/v1", "verity/wipe/v0"]
-
-/-- **Remote**, the spec's `Verity.Registration.Composite.remote`: the ids of `Core.Remote.V1.components`. -/
-def Composite.remote : Composite :=
-  ["verity/inference-only/v0", "verity/pouw/pearl-plus/v1", "verity/sampled-proofs/v1"]
-
-/-- **Remote's plain sibling**, the spec's `Verity.Registration.Composite.plain`: remote's list with the inference-only
-policy's rows check in place of v0. No composite the code builds is this list: `Core.Composites.ofIds` refuses it by
-name. -/
-def Composite.plain : Composite :=
-  ["verity/inference-only/rows/v1", "verity/pouw/pearl-plus/v1", "verity/sampled-proofs/v1"]
-
-/-- The digests the log names things by: a sheet's, an entry's, and the head of a composite's empty log. -/
-structure Digests where
-  sheet : Sheet → String
-  entry : Entry → String
-  genesis : Composite → String
-
 /-- What the auditor brings to the check: its data sheet for each SKU, public, whose figures are its estimate of the
 SKU's; the tolerance registration allows around an estimate; the key of each of its own devices and hosts, by its id;
 its figures for each memory leaf directly under a host, by the leaf's id; its figures for each host of the prover's, by
@@ -385,21 +285,6 @@ structure Auditor where
 
 /-- The auditor's estimate its sheet `a` states: `a`'s figures, at the auditor's tolerance. -/
 def Auditor.estimate (A : Auditor) (a : Sheet) : DeviceEstimate := ⟨a.figures, A.tolerance⟩
-
-/-- A refusal, named by the check that fails. -/
-inductive Refusal
-  | previous
-  | duplicateId
-  | unknownRef
-  | kind
-  | sheetDigest
-  | figures
-  | capacity
-  | owner
-  | inventory
-  | uncertified
-  | challengerReach
-  deriving DecidableEq, Repr
 
 end HardwareDescription.Registration
 
@@ -579,10 +464,7 @@ namespace HardwareDescription
 open Lean (Json)
 open Flock (V)
 
-def SITE : String := "verity/registration/site/v2"
 def SHEET : String := "verity/registration/sheet/v2"
-def GENESIS : String := "verity/registration/genesis/v1"
-
 /-- `SHA-512(tag ‖ 0 ‖ canon(j))` as hex. Every JSON these types write holds integers and strings only, which
 `Flock.canon` always writes, so the fallback is never taken. -/
 def tagged (tag : String) (j : Json) : String :=
@@ -599,18 +481,6 @@ def Tier.name : Tier → String
 
 def Owner.name : Owner → String
   | .prover => "prover" | .auditor => "auditor"
-
-/-- A composite's name in `verity.hardware.device` (`COMPOSITES`): onsite's and remote's. No other list has a name there, so
-it is named by its ids, comma-separated, and no log read from JSON is registered for it (`Registration.Composite.ofJson`
-reads the two names). -/
-def Registration.Composite.name (c : Registration.Composite) : String :=
-  if c = .onsite then "onsite" else if c = .remote then "remote" else ",".intercalate c
-
-/-- A refusal's name in `verity.hardware.device` (`REFUSALS`): the constructor's, in kebab case. -/
-def Registration.Refusal.name : Registration.Refusal → String
-  | .previous => "previous" | .duplicateId => "duplicate-id" | .unknownRef => "unknown-ref" | .kind => "kind"
-  | .sheetDigest => "sheet-digest" | .figures => "figures" | .capacity => "capacity" | .owner => "owner"
-  | .inventory => "inventory" | .uncertified => "uncertified" | .challengerReach => "challenger-reach"
 
 /-- An operand class's name in `verity.hardware.device` (`OPERAND_CLASSES`): the constructor's, in kebab case. -/
 def OperandClass.name : OperandClass → String
@@ -646,20 +516,13 @@ def Link.toJson (k : Link) : Json :=
   Json.mkObj [("beta", optJson Lean.toJson k.β), ("ends", .arr #[.str k.ends.1, .str k.ends.2]), ("id", .str k.id),
     ("latency", Lean.toJson k.latency), ("unmediated", optJson .str k.unmediated)]
 
-def Registration.Entry.toJson : Registration.Entry → Json
-  | .site p s => Json.mkObj [("format", .str SITE), ("links", .arr (s.links.map Link.toJson).toArray),
-      ("locs", .arr (s.locs.map Loc.toJson).toArray), ("previous", .str p),
-      ("sheets", .arr (s.sheets.map Sheet.toJson).toArray)]
-
 def toJson (S : HardwareDescription) : Json :=
   Json.mkObj [("links", .arr (S.links.map Link.toJson).toArray), ("locs", .arr (S.locs.map Loc.toJson).toArray),
     ("sheets", .arr (S.sheets.map Sheet.toJson).toArray)]
 
-/-- The deployed digests: SHA-512 over the JSON `verity.hardware.device` writes, under the registration log's tags. -/
-def Registration.sha512 : Registration.Digests where
-  sheet k := tagged SHEET k.toJson
-  entry e := tagged SITE e.toJson
-  genesis c := tagged GENESIS (Json.mkObj [("composite", .str c.name)])
+/-- A sheet's deployed digest, the one a location names its sheet by: SHA-512 over the JSON `verity.hardware.device`
+writes, under `SHEET`. -/
+def Sheet.sha512 (k : Sheet) : String := tagged SHEET k.toJson
 
 private def keysOf : Json → Option (List String)
   | .obj kvs => some (kvs.toList.map (·.1))
@@ -669,7 +532,7 @@ private def keysOf : Json → Option (List String)
 def exactly (j : Json) (ks : List String) (what : String) : V Unit :=
   if keysOf j == some ks then pure () else throw s!"{what}: the keys must be [{", ".intercalate ks}]"
 
-private def byName {α : Type} (all : List α) (name : α → String) (j : Json) (what : String) : V α := do
+def byName {α : Type} (all : List α) (name : α → String) (j : Json) (what : String) : V α := do
   let s ← Flock.J.asStr j what
   match all.find? (name · == s) with
   | some x => pure x
@@ -739,14 +602,6 @@ def Link.ofJson (j : Json) : V Link := do
          latency := ← Flock.J.nat j "latency" "a link",
          unmediated := ← optOf (Flock.J.asStr · "a link's unmediated") (← Flock.J.get j "unmediated" "a link") }
 
-def Registration.Entry.ofJson (j : Json) : V Registration.Entry := do
-  exactly j ["format", "links", "locs", "previous", "sheets"] "an entry"
-  if (← Flock.J.str j "format" "an entry") != SITE then throw s!"an entry: format is not {SITE}"
-  let sheets ← (← Flock.J.arr j "sheets" "an entry").toList.mapM Sheet.ofJson
-  let locs ← (← Flock.J.arr j "locs" "an entry").toList.mapM Loc.ofJson
-  let links ← (← Flock.J.arr j "links" "an entry").toList.mapM Link.ofJson
-  pure (.site (← Flock.J.str j "previous" "an entry") ⟨sheets, locs, links⟩)
-
 /-- A hardware description as `toJson` writes it, and only so: what a check that takes the registered hardware as a parameter reads. -/
 def ofJson (j : Json) : V HardwareDescription := do
   exactly j ["links", "locs", "sheets"] "a site"
@@ -754,15 +609,6 @@ def ofJson (j : Json) : V HardwareDescription := do
   let locs ← (← Flock.J.arr j "locs" "a site").toList.mapM Loc.ofJson
   let links ← (← Flock.J.arr j "links" "a site").toList.mapM Link.ofJson
   pure ⟨sheets, locs, links⟩
-
-def Registration.Composite.ofJson (j : Json) : V Registration.Composite :=
-  byName [.onsite, .remote] Registration.Composite.name j "the log's composite"
-
-/-- A log as `Registration.to_json` writes it: its composite and its entries. -/
-def Registration.ofJson (j : Json) : V (Registration.Composite × Registration) := do
-  exactly j ["composite", "entries"] "the log"
-  pure (← Registration.Composite.ofJson (← Flock.J.get j "composite" "the log"),
-    ← (← Flock.J.arr j "entries" "the log").toList.mapM Registration.Entry.ofJson)
 
 /-- The auditor as `Auditor.to_json` writes it: its devices' and hosts' keys, its data sheets, the first under an SKU
 or a device being the one the check reads, its hosts' time bases and its tolerance. -/

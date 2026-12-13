@@ -81,7 +81,7 @@ private def drifting (n d : Nat) : List HardwareDescription.Loc := hostedBy (som
 private def locs : List HardwareDescription.Loc := drifting 0 1
 
 private def site : HardwareDescription := ⟨[sheet], locs, links⟩
-private def digest : Sheet → String := HardwareDescription.Registration.sha512.sheet
+private def digest : Sheet → String := HardwareDescription.Sheet.sha512
 private def tick : Figure := fig 1 1000000000
 private def root : ByteArray := ⟨(List.replicate 32 (7 : UInt8)).toArray⟩
 /-- The example protocol's accepted answer on two units: its check's public output and profile, as it writes them. -/

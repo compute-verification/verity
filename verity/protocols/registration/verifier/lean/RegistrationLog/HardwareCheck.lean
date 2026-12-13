@@ -1,6 +1,6 @@
 module
 
-public import CoreHardware
+public import RegistrationLog.SiteLog
 
 /-!
 # Registration's check on the hardware description
@@ -9,8 +9,9 @@ Each check a site entry passes against the hardware description before it (`Hard
 `sheetDigest`, `figures`, `capacity`, `owner`, `uncertified`, `challengerReach`, in the spec's order), a registration
 entry's refusal (`HardwareDescription.Registration.Entry.refusal`, `previous` first), the inventory a log is held to at its end
 (`HardwareDescription.Registration.Complete`), the log's head (`HardwareDescription.Registration.head`) and the check of a log
-(`HardwareDescription.Registration.check`). The hardware description's type, its views, the auditor's figures, the digests and the refusals' names are
-the hardware description's (`CoreHardware`, in `core_hardware`); `Properties.Core.HardwareDescription` states that each check is the spec's.
+(`HardwareDescription.Registration.check`). The log's entries, composites, digests and refusals are the site log's
+(`RegistrationLog.SiteLog`); the hardware description's type, its views and the auditor's figures are the hardware
+description's (`CoreHardware`, in `core_hardware`); `Properties.Core.HardwareDescription` states that each check is the spec's.
 -/
 
 @[expose] public section
