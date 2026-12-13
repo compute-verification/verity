@@ -1,0 +1,97 @@
+"""`pipeline.epoch_circuit`: an epoch's circuit description compiled from its advice a record at a time."""
+from __future__ import annotations
+
+from collections import Counter
+
+import pytest
+
+from verity_vllm.pipeline.epoch_circuit import SCHEMA, Compiler, compile_records, sampling_kinds, unit_at
+from verity_vllm.program.predict.step_needs import StepNeeds, workload_phi
+
+CLASS_G_ROW = "glm53__fp8__h200__tp8__b8__i256__o32__mixed-arrivals__greedy__eager"
+GREEDY = {"temperature": 0.0}
+SEEDED = {"temperature": 0.7, "top_p": 0.95, "seed": 3}
+
+
+@pytest.fixture(scope="module")
+def phi():
+    return workload_phi(CLASS_G_ROW, "GLM53")
+
+
+def advice():
+    """Two requests: a's 40-token prompt in one step, then both decode, a boundary between the steps."""
+    return [{"kind": "header", "schema": "verity-vllm/step-trace/v1", "config": {}},
+            {"kind": "arrive", "request": "a", "before_step": 0, "prompt_len": 40, "sampling": GREEDY},
+            {"kind": "boundary", "boundary": 0, "before_step": 0},
+            {"kind": "step", "step": 0, "rows": [["a", 0, 40]], "emitted": {"a": 1}, "finished": {}},
+            {"kind": "arrive", "request": "b", "before_step": 1, "prompt_len": 8, "sampling": SEEDED},
+            {"kind": "step", "step": 1, "rows": [["a", 40, 1], ["b", 0, 8]], "emitted": {"a": 1, "b": 1}, "finished": {}},
+            {"kind": "boundary", "boundary": 1, "before_step": 2},
+            {"kind": "step", "step": 2, "rows": [["a", 41, 1], ["b", 8, 1]], "emitted": {"a": 1, "b": 1},
+             "finished": {"a": {"reason": "length"}}},
+            {"kind": "step", "step": 3, "rows": [["a", 42, 1], ["b", 9, 1]], "emitted": {"b": 1}, "finished": {}},
+            {"kind": "step", "step": 4, "rows": [["b", 10, 1]], "emitted": {"b": 1}, "finished": {"b": {"reason": "length"}}}]
+
+
+def test_sampling_kinds_are_the_samplers_routes():
+    assert sampling_kinds(GREEDY) == ("greedy",)
+    assert sampling_kinds(SEEDED) == ("seeded", "top_p")
+    assert sampling_kinds({"temperature": 1.0, "top_k": 20, "min_p": 0.1, "repetition_penalty": 1.1}) == (
+        "random", "top_k", "min_p", "penalties")
+    assert sampling_kinds({"temperature": 0.0, "top_k": 20, "presence_penalty": 0.5}) == ("greedy", "penalties")
+
+
+def test_a_steps_units_are_what_the_decoder_calls_for_it(phi):
+    """Each step's units by template are `StepNeeds.step`'s calls for the step's rows at its tokens, a gap where the
+    decoder writes none; unit numbers run on from step to step, and a boundary opens the block its steps are in."""
+    records = list(compile_records(phi, advice()))
+    assert records[0] == {"kind": "header", "schema": SCHEMA, "ranks": 8}
+    templates = {r["template"]: r for r in records if r["kind"] == "template"}
+    steps = [r for r in records if r["kind"] == "step"]
+    assert [(r["step"], r["block"]) for r in steps] == [(0, 0), (1, 0), (2, 1), (3, 1), (4, 1)]
+    assert [r for r in records if r["kind"] == "boundary"] == [
+        {"kind": "boundary", "boundary": 0, "before_step": 0}, {"kind": "boundary", "boundary": 1, "before_step": 2}]
+    S = StepNeeds(phi)
+    want = [S.step(40, 40, [(40, 0)], [], 1, {"greedy": 1}, True),
+            S.step(9, 9, [(1, 40), (8, 0)], [], 2, {"greedy": 1, "seeded": 1, "top_p": 1}, True),
+            S.step(2, 2, [(1, 41), (1, 8)], [], 2, {"greedy": 1, "seeded": 1, "top_p": 1}, True),
+            S.step(2, 2, [(1, 42), (1, 9)], [], 2, {"greedy": 1, "seeded": 1, "top_p": 1}, True),
+            S.step(1, 1, [(1, 10)], [], 1, {"seeded": 1, "top_p": 1}, True)]
+    seen: Counter[int] = Counter()
+    for step, need in zip(steps, want):
+        got = {}
+        for t, n, at in step["units"]:
+            assert at == seen[t]
+            seen[t] += n
+            got[templates[t].get("id") or templates[t].get("what") or templates[t]["ids"][0]] = n
+        assert got == {nd.id: n for nd, n in need.items()}
+    assert all(("gap" in t) != ("id" in t or "ids" in t) for t in templates.values())
+
+
+def test_the_embeddings_template_names_each_ranks_shard(phi):
+    records = list(compile_records(phi, advice()))
+    shards = [r["ids"] for r in records if r["kind"] == "template" and "ids" in r]
+    assert len(shards) == 1 and len(shards[0]) == 8 and len(set(shards[0])) == 8
+    assert all(i.startswith("EmbeddingShard") for i in shards[0])
+
+
+def test_a_unit_is_found_by_its_number(phi):
+    records = list(compile_records(phi, advice()))
+    t = next(r["template"] for r in records if r["kind"] == "template" and "ids" in r)
+    assert [unit_at(records, t, u) for u in (0, 39, 40, 48, 49, 50, 53)] == [
+        (0, 0), (0, 39), (1, 0), (1, 8), (2, 0), (2, 1), (4, 0)]
+    with pytest.raises(LookupError, match="no unit 54"):
+        unit_at(records, t, 54)
+
+
+def test_the_state_kept_is_the_open_requests(phi):
+    """A request's sampling is dropped one step after it finishes, and nothing else grows with the steps."""
+    c = Compiler(phi)
+    for record in advice():
+        c.feed(record)
+    assert c.sampling == {"b": ("seeded", "top_p")} and c._finished == ["b"]
+    templates = len(c.templates)
+    c.feed({"kind": "arrive", "request": "c", "before_step": 5, "prompt_len": 1, "sampling": SEEDED})
+    for s in range(5, 9):
+        c.feed({"kind": "step", "step": s, "rows": [["c", s - 5, 1]], "emitted": {"c": 1}, "finished": {}})
+    assert set(c.sampling) == {"c"} and len(c.templates) - templates <= 2
