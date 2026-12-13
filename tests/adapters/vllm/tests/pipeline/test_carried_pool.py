@@ -12,14 +12,13 @@ from types import SimpleNamespace as NS
 from typing import Any
 
 import pytest
+import torch
 
-torch = pytest.importorskip("torch")
-
-from tests import fake_vllm  # noqa: E402
-from tests.pipeline.test_cut_plugin import Core, Queue, Req, Sched  # noqa: E402
-from verity_vllm.engine import core_gate as cg  # noqa: E402
-from verity_vllm.pipeline import carried_pool as P  # noqa: E402
-from verity_vllm.pipeline import cut_plugin as CP  # noqa: E402
+from tests import fake_vllm
+from tests.pipeline.test_cut_plugin import Core, Queue, Req, Sched
+from verity_vllm.engine import core_gate as cg
+from verity_vllm.pipeline import carried_pool as P
+from verity_vllm.pipeline import cut_plugin as CP
 
 BLOCK_BYTES = 12
 
