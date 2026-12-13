@@ -315,6 +315,17 @@ ROUTES = (("verity_route_capture = route_capture_plugin:register", "benchmarks/r
 #: the DSA attention's KV writes kept in its captured graphs (`verity_vllm.engine.captured_kv_writes`): under the V1
 #: runner, every arm that records a pass for replay serves it
 KV_WRITES = (("verity_captured_kv_writes = verity_vllm.engine.captured_kv_writes:register", "adapters/vllm"),)
+#: the cut at each window edge (`verity_vllm.pipeline.cut_plugin`) and the carried pool copied out at each
+#: (`verity_vllm.pipeline.carried_pool`): the two plugins, and their settings, an edge every `CUT_EVERY` scheduler steps
+#: with the cut's log and each edge's pool kept on the node. A job's environment sets another period (`CUT_EVERY_ENV`)
+#: and, with `POOL_SHARD_ENV` 1, has each rank copy its share of the pool (`arm_env`)
+CARRIED = (("verity_cut = verity_vllm.pipeline.cut_plugin:register", "adapters/vllm"),
+           ("verity_carried_pool = verity_vllm.pipeline.carried_pool:register", "adapters/vllm"))
+CUT_EVERY, CUT_EVERY_ENV, POOL_SHARD_ENV = 256, "CUT_EVERY_STEPS", "POOL_SHARD"
+#: under an arm's private directory, its cut's log and its kept edges
+CUT_DIR, POOL_DIR = "cut", "pool"
+CARRIED_ENV = {"VERITY_CUT": json.dumps({"every_steps": CUT_EVERY, "log": f"{PRIVATE}/{CUT_DIR}"}),
+               "VERITY_CARRIED_POOL": json.dumps({"dir": f"{PRIVATE}/{POOL_DIR}"})}
 #: CUDA graphs for uniform decodes only: every other step eager, the configuration's way to the KV writes
 FULL_DECODE_ONLY = ("--compilation-config", '{"cudagraph_mode": "FULL_DECODE_ONLY"}')
 #: the recipe's speculative decoding, as flags an arm leaves off (`Arm.drops`)
@@ -379,6 +390,10 @@ ARMS = {
     "prod-record": Arm("prod", "+ the scheduler's step trace (StepTrace), each request's prompt ids and served ids, and "
                        "the canonical DSA top-k", plugin=("record", "ids"), env=TOPK_ENV, general=(*TOPK, *KV_WRITES),
                        published=True),
+    "prod-carried": Arm("prod-record", "+ a window edge every so many scheduler steps: every running request cut "
+                        "(cut_plugin) and the carried pool copied out, its index and each rank's K/V rows kept on the "
+                        "node (carried_pool), which a rerun of a window starts from", plugin=("record", "ids"),
+                        env={**TOPK_ENV, **CARRIED_ENV}, general=(*TOPK, *KV_WRITES, *CARRIED), published=True),
     "prod-seeded": Arm("prod", "that server, a sampled pass's client sending each user's seed as prod-record's does: "
                        "what a seed moves in vLLM's sampling, read apart", published=True, seeds=True),
     "prod-trace": Arm("prod", "+ the step trace and each request's ids, prod-record with the canonical top-k off: what "
@@ -453,6 +468,7 @@ CHANGES: dict[str, Callable[[Arm], bool]] = {
     "admission on the certified tick": lambda a: a.tick,
     "Pearl+ on every linear block": lambda a: "pearl-plus" in a.schemes,
     "the edge snapshot": lambda a: a.edges,
+    "the cut and the carried pool": lambda a: CARRIED[1] in a.general,
     "the network certifier in front": lambda a: a.attester,
 }
 
@@ -904,11 +920,17 @@ def keep_autotune(srv: Path) -> dict | None:
 
 def arm_env(arm: Arm, job: Mapping[str, str]) -> dict[str, str]:
     """The arm's environment (`Arm.env`) as its server and its replay run it: under a job environment naming the
-    canonical selectors' build (`TOPK_EXT_ENV`), an arm on the canonical pass runs them (``canonical-ext``)."""
-    ext = job.get(TOPK_EXT_ENV)
-    if not ext or arm.env.get("VERITY_DSA_TOPK") != "canonical":
-        return dict(arm.env)
-    return {**arm.env, "VERITY_DSA_TOPK": "canonical-ext", TOPK_EXT_ENV: ext}
+    canonical selectors' build (`TOPK_EXT_ENV`), an arm on the canonical pass runs them (``canonical-ext``); under one
+    naming a period (`CUT_EVERY_ENV`), an arm that cuts has its edges that many scheduler steps apart, and under
+    `POOL_SHARD_ENV` 1 each of its ranks copies its share of the carried pool."""
+    env = dict(arm.env)
+    if job.get(TOPK_EXT_ENV) and env.get("VERITY_DSA_TOPK") == "canonical":
+        env.update({"VERITY_DSA_TOPK": "canonical-ext", TOPK_EXT_ENV: job[TOPK_EXT_ENV]})
+    if "VERITY_CUT" in env and job.get(CUT_EVERY_ENV):
+        env["VERITY_CUT"] = json.dumps({**json.loads(env["VERITY_CUT"]), "every_steps": int(job[CUT_EVERY_ENV])})
+    if "VERITY_CARRIED_POOL" in env and job.get(POOL_SHARD_ENV) == "1":
+        env["VERITY_CARRIED_POOL"] = json.dumps({**json.loads(env["VERITY_CARRIED_POOL"]), "shard": True})
+    return env
 
 
 def server_env(arm: Arm, d: Path, site: Path, tick: dict | None, window_s: float,

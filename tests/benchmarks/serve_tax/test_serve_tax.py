@@ -253,6 +253,28 @@ def test_no_server_writes_a_requests_or_a_responses_text_to_its_log(tmp_path: Pa
             assert not set(S.LOGS_TEXT_ARGS) & set(S.server_argv(arm, model, tmp_path, 8000))
 
 
+def test_the_carried_arm_cuts_and_keeps_each_edges_pool_on_the_node_at_the_jobs_period(tmp_path: Path):
+    """``prod-carried`` is ``prod-record`` under the adapter's cut and carried pool: both plugins after the arm's others,
+    their settings as the adapter reads them, what they keep under the private directory, and the period and the
+    sharing of the copy from the job's environment."""
+    from verity_vllm.pipeline import carried_pool, cut_plugin
+
+    arm, private = S.ARMS["prod-carried"], tmp_path / "private"
+    assert (arm.parent, S.stock_of("prod-carried"), arm.published) == ("prod-record", "prod", True)
+    assert S.changes_of("prod-carried") == [*S.changes_of("prod-record"), "the cut and the carried pool"]
+    assert S.keeps_private(arm) and S.records(arm)
+    assert S.entry_points(arm) == [*S.entry_points(S.ARMS["prod-record"]), *(entry for entry, _ in S.CARRIED)]
+    env = S.server_env(arm, tmp_path, tmp_path / "site", None, 600.0, private=private)
+    assert cut_plugin.cut_config(env) == {"every_s": None, "every_steps": S.CUT_EVERY, "hold_s": 30.0,
+                                          "log": str(private / S.CUT_DIR), "feed": None}
+    assert carried_pool.pool_config(env) == {"dir": str(private / S.POOL_DIR), "shard": False}
+    job = S.arm_env(arm, {S.CUT_EVERY_ENV: "4000", S.POOL_SHARD_ENV: "1"})
+    assert cut_plugin.cut_config(job)["every_steps"] == 4000 and carried_pool.pool_config(job)["shard"] is True
+    assert S.arm_env(S.ARMS["prod-record"], {S.CUT_EVERY_ENV: "4000", S.POOL_SHARD_ENV: "1"}) == S.ARMS["prod-record"].env
+    with pytest.raises(SystemExit, match="--private DIR"):
+        S.server_env(arm, tmp_path, tmp_path / "site", None, 600.0)
+
+
 def test_an_arms_plugins_are_loaded_once_before_its_server_starts(tmp_path: Path):
     """vLLM serves on without a plugin whose import fails; `check_plugins` refuses before the server starts."""
     site = tmp_path / "site"
@@ -749,8 +771,8 @@ def test_the_published_arm_starts_the_server_as_the_models_recipe_does(tmp_path,
     # alone is started by it
     for name, m in S.MODELS.items():
         assert bool(m.published) == (m.published_context is not None) == (set(m.published_tokenizer) == set(S.FRONT_ENDS)), name
-    assert [n for n, a in S.ARMS.items() if a.published] == ["published", "prod", "prod-again", "prod-record", "prod-seeded",
-                                                             "prod-trace", "prod-tick", "prod-all-on", "prod-routes",
+    assert [n for n, a in S.ARMS.items() if a.published] == ["published", "prod", "prod-again", "prod-record", "prod-carried",
+                                                                 "prod-seeded", "prod-trace", "prod-tick", "prod-all-on", "prod-routes",
                                                              "prod-record-routes", "prod-record-routes-no-cache",
                                                              "prod-record-routes-no-mtp-no-cache", "prod-record-bisect",
                                                              "prod-steps", "prod-steps-kv-writes",
