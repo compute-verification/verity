@@ -6,7 +6,7 @@ its run inputs (`interface.Circuit`'s ``run_inputs``), each input port nothing e
 
 It prints one JSON line: for each form, whether its window was written, the audit's exit code, and its verdict or the
 refusal's text. Where this machine lacks the audit's binaries (`two_members.binaries`) it writes both windows, runs no
-audit and exits `NOT_RUN`. Staging is where the audit's time before the draw goes, so it places each class's unit with a
+audit and exits `NOT_RUN`. Staging is where the audit's time before the sample goes, so it places each class's unit with a
 compiled `flock-tmpl-unit` (`two_members.tmpl_unit_exe`) and stages `STAGE_WORKERS` members at once."""
 from __future__ import annotations
 
