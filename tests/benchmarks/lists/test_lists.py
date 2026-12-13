@@ -94,6 +94,15 @@ def test_the_policys_parameters_come_off_the_division_only_for_a_window_the_run_
     assert "--from-division" in capsys.readouterr().err
 
 
+def test_an_audit_is_of_the_window_a_serve_directory_holds_committed(tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        L.main(["remote", "--audit", "registered.json", "ab" * 64, L.RATE])
+    assert "--audit" in capsys.readouterr().err
+    with pytest.raises(RuntimeError, match="0 committed windows"):
+        L.audit_served(tmp_path, tmp_path / "built", tmp_path / "registered.json", "ab" * 64, L.RATE)
+    assert not (tmp_path / "built").exists()
+
+
 def test_spots_parameters_that_name_no_outputs_state_none_and_any_other_key_left_out_is_refused():
     """A window chained after a record it takes no value of leaves `outputs` out of SPOT's parameters, and the list
     takes it from the statement all the same."""

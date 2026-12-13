@@ -1,6 +1,6 @@
 module
 
-public import CoreProtocol.Rec
+public import Rec
 public import Commitments.Hm96
 
 /-!

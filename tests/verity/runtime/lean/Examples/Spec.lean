@@ -1,8 +1,8 @@
 module
 
-public import CoreProtocol.Host
+public import Runtime.Host
 public import Base.Hash
-meta import CoreProtocol.Host
+meta import Runtime.Host
 meta import Base.Hash
 
 /-!
@@ -635,7 +635,7 @@ def long : Spec where
 #guard (long.honest () (5 : Nat) (Party.given ()) counting 16).log.map (·.sender)
   == #[.prover, .verifier, .prover, .verifier, .prover, .verifier]
 
-/-! A party as its subparties (`CoreProtocol.Subparties`). Run together, they send what the party sends. -/
+/-! A party as its subparties (`Runtime.Subparties`). Run together, they send what the party sends. -/
 
 /-- The honest run of `S`, where party `p` is its subparties `parts` run together. -/
 def subpartiesRun (S : Spec) (pp : S.Params) (x : S.Statement) (given : (p : Party) → p.Reads S.Input) (p : Party)

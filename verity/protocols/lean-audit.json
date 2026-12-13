@@ -1,0 +1,16 @@
+{
+ "format": 2,
+ "own": ["Spec.lean"],
+ "roots": ["Spec"],
+ "layers": {
+  "Spec": {
+   "imports": ["Base.Bytes"],
+   "except": [],
+   "why": "the spec format is code: a spec's parties, rounds and order are stated over the base package's bytes alone, no Mathlib and nothing of Security"
+  }
+ },
+ "guarantees": {},
+ "dependencies": {
+  "toolchain": "c294f2a04d5984ba7be879bb0074fc8a4db0da2b7bc5dc8673e7fe8d09dd640a"
+ }
+}

@@ -113,7 +113,7 @@
    "manifestFile": "lake-manifest.json",
    "inherited": true,
    "dir":
-   "../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../../../../../../../circuits/difftest",
+   "../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../window/../../../../../../../circuits/difftest",
    "configFile": "lakefile.toml"},
   {"type": "path",
    "scope": "",
@@ -137,7 +137,7 @@
    "manifestFile": "lake-manifest.json",
    "inherited": true,
    "dir":
-   "../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../../../../../../../commitments/lms/lean",
+   "../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../window/../../../../../../proof/spot/verifier/lean/../../../../../commitments/lms/lean",
    "configFile": "lakefile.toml"},
   {"type": "path",
    "scope": "",
@@ -145,7 +145,15 @@
    "manifestFile": "lake-manifest.json",
    "inherited": true,
    "dir":
-   "../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../../../../../../../commitments/randomness",
+   "../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../window/../commit/../../../../../../../commitments/randomness",
+   "configFile": "lakefile.toml"},
+  {"type": "path",
+   "scope": "",
+   "name": "core_rec",
+   "manifestFile": "lake-manifest.json",
+   "inherited": true,
+   "dir":
+   "../../../remote/verifier/lean/../../../proof/spot_flock/verifier/lean/../../../recursion/verifier/lean",
    "configFile": "lakefile.toml"},
   {"type": "path",
    "scope": "",
@@ -153,7 +161,7 @@
    "manifestFile": "lake-manifest.json",
    "inherited": true,
    "dir":
-   "../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../../../../../../../commitments/identity",
+   "../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../window/../commit/../../../../../../../commitments/identity",
    "configFile": "lakefile.toml"},
   {"type": "path",
    "scope": "",
@@ -169,7 +177,7 @@
    "manifestFile": "lake-manifest.json",
    "inherited": true,
    "dir":
-   "../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../../../../../../../circuits/lean",
+   "../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../window/../../../../../../proof/spot/verifier/lean/../../../../../circuits/difftest/../lean",
    "configFile": "lakefile.toml"},
   {"type": "path",
    "scope": "",
@@ -185,7 +193,23 @@
    "manifestFile": "lake-manifest.json",
    "inherited": true,
    "dir":
-   "../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../../../../../../../circuits/base",
+   "../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../window/../../../../../../proof/spot/verifier/lean/../../../../../circuits/difftest/../base",
+   "configFile": "lakefile.toml"},
+  {"type": "path",
+   "scope": "",
+   "name": "core_runtime",
+   "manifestFile": "lake-manifest.json",
+   "inherited": true,
+   "dir":
+   "../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../window/../../../../../../proof/spot/verifier/lean/../../../../interface/../../runtime/lean",
+   "configFile": "lakefile.toml"},
+  {"type": "path",
+   "scope": "",
+   "name": "core_spec",
+   "manifestFile": "lake-manifest.json",
+   "inherited": true,
+   "dir":
+   "../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../window/../../../../../../proof/spot/verifier/lean/../../../../interface/..",
    "configFile": "lakefile.toml"},
   {"type": "path",
    "scope": "",
@@ -193,7 +217,7 @@
    "manifestFile": "lake-manifest.json",
    "inherited": true,
    "dir":
-   "../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../../../../../../../commitments/lean",
+   "../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../window/../../../../../../proof/spot/verifier/lean/../../../flock/verifier/../../../../commitments/lean",
    "configFile": "lakefile.toml"},
   {"type": "path",
    "scope": "",

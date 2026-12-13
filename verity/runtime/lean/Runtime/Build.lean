@@ -1,6 +1,6 @@
 module
 
-public import CoreProtocol.Spec
+public import Spec
 
 /-!
 `build`: a spec at its parameters to each party's algorithm, the one loop over the spec's order. A run is those

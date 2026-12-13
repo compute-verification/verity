@@ -26,6 +26,11 @@ def device(role: str, data: str) -> dict[str, Any]:
     d = json.loads(Path(data).read_text())
     given = {"given": bytes.fromhex(d["given"])} if "given" in d else {}
     store = pickle.loads(Path(d["store"]).read_bytes())
+    if store.rows.device.type == "cpu":
+        # A pass's product on every core delays the timed answers of the specs this machine runs beside it.
+        import torch
+
+        torch.set_num_threads(1)
     return {"programs": {d["id"]: programs(store, bytes.fromhex(d["node"]))}, **given}
 
 

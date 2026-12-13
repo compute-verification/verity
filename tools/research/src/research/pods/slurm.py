@@ -16,7 +16,7 @@ GITDIR] ... -- CMD` builds infra/vcf/payload.sh's payload of GITDIR's HEAD commi
 by `research pods ssh`'s path, and starts the commit's own vcf-job-run.sh there in a session of its own (setsid), so the launch returns once
 Slurm has the job, and the job outlives the launching VM.  On the node the job runs CMD under `research run --local-only --id RUN
 --machine NAME`; vcf-job-run.sh copies its run dir back to `via` and publishes it to the store under RUN, where `research status
-RUN` and `research fetch RUN` find it.  No lease, slot or pool of ours exists there.  A machine the register marks stopped
+RUN` and `research fetch RUN` find it.  `research cancel RUN` has `via` scancel the run's Slurm job (`cancel`).  No lease, slot or pool of ours exists there.  A machine the register marks stopped
 (`research pods stopped NAME`) takes no job: the launch is refused before anything is sent.
 """
 from __future__ import annotations
@@ -44,6 +44,8 @@ VIA_JOBS = "/data/vcf-jobs"
 #: the payload's own scripts, run on `via` from the payload unpacked there
 JOB_RUN = "tree/infra/vcf/vcf-job-run.sh"
 JOB_SCRIPT = "tree/infra/vcf/vcf-bench.sh"
+#: this checkout's vcf-job-run.sh, which a cancel sends to `via` whole: a run's own copy there may predate `--cancel`
+CANCEL_SH = Path(__file__).resolve().parents[5] / "infra" / "vcf" / "vcf-job-run.sh"
 #: a commit without this file predates `research run --machine`, which the job runs on the node
 MARKER = "tools/research/src/research/pods/slurm.py"
 #: of a job's minutes, those uv sync takes on the node before the command starts: the command's own timeout is the rest
@@ -299,6 +301,28 @@ def fetch(local_dir: Path, rec: dict, *, store: Any = None) -> dict:
                   f"{rec['via_said'] or '(empty)'}", file=sys.stderr)
     write_json_atomic(local_dir / "remote.json", rec)
     return rec
+
+
+def cancel(local_dir: Path, rec: dict, *, reason: str, by: str) -> dict:
+    """`remote.cancel` of a slurm run, after its `fetch`: `via` runs scancel on the run's Slurm job under the cluster's key, and
+    remote.json records who cancelled and why (the node's run dir is out of reach, so its events.jsonl gets no intent).  Refused
+    for a published run, which has ended, and for one whose record names no job.  {"slurm_job", "via", "state"}: Slurm's state
+    for the job right after, empty once it has dropped it."""
+    run_id, via, job = rec["run_id"], rec.get("via"), str(rec.get("slurm_job") or "")
+    if rec.get("run_record"):
+        raise remote.Refused(f"{run_id} has ended and is published ({(rec.get('last_observed') or {}).get('state')}), so there is "
+                             "nothing to cancel")
+    if not (via and job.isdigit()):
+        raise remote.Refused(f"{run_id}'s record names no Slurm job (another VM launched it, or its launch ended before Slurm "
+                             f"gave an id): `research pods ssh {via or 'VIA'} -- tail {rec.get('via_dir')}/launch.log` names the "
+                             "job, and `bash /data/vcf/vcf-job-run.sh --cancel JOBID` there cancels it")
+    r = remote.ssh_run(_via_ssh(via), ["bash", "-s", "--", "--cancel", job], stdin=CANCEL_SH.read_bytes(), timeout=120)
+    if r.returncode != 0:
+        raise remote.Refused(f"Slurm job {job} of {run_id} was not cancelled (rc {r.returncode} from {via}): `research pods ssh "
+                             f"{via} -- true` shows ssh's message, and squeue on the cluster whether the job still runs")
+    rec["cancelled"] = {"at_utc": utc_now_ms(), "by": by, "reason": reason}
+    write_json_atomic(local_dir / "remote.json", rec)
+    return {"slurm_job": job, "via": via, "state": r.stdout.decode(errors="replace").strip()[-40:]}
 
 
 def adopt(runs_root: Path, run_id: str, *, store: Any = None) -> Path | None:

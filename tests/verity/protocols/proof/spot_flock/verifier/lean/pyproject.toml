@@ -16,7 +16,7 @@ inputs = [
     "verity/protocols/proof/spot_flock/verifier/lean",
     "verity/protocols/proof/spot/verifier/lean",
     "verity/protocols/proof/flock/verifier",
-    "verity/protocols/interface",
+    "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/protocols/lake-manifest.json", "verity/runtime/lean", "verity/protocols/proof/recursion/verifier/lean",
     "verity/circuits/base",
     "verity/circuits/lean",
     "verity/circuits/difftest",
