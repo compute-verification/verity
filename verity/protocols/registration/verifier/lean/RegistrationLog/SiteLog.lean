@@ -158,7 +158,7 @@ reads the two names). -/
 def Registration.Composite.name (c : Registration.Composite) : String :=
   if c = .onsite then "onsite" else if c = .remote then "remote" else ",".intercalate c
 
-/-- A refusal's name in `verity.hardware.device` (`REFUSALS`): the constructor's, in kebab case. -/
+/-- A refusal's name in the site log's Python (`site_log.py`'s `REFUSALS`): the constructor's, in kebab case. -/
 def Registration.Refusal.name : Registration.Refusal → String
   | .previous => "previous" | .duplicateId => "duplicate-id" | .unknownRef => "unknown-ref" | .kind => "kind"
   | .sheetDigest => "sheet-digest" | .figures => "figures" | .capacity => "capacity" | .owner => "owner"
@@ -169,7 +169,8 @@ def Registration.Entry.toJson : Registration.Entry → Json
       ("locs", .arr (s.locs.map Loc.toJson).toArray), ("previous", .str p),
       ("sheets", .arr (s.sheets.map Sheet.toJson).toArray)]
 
-/-- The deployed digests: SHA-512 over the JSON `verity.hardware.device` writes, under the registration log's tags. -/
+/-- The deployed digests: SHA-512 over the JSON `verity.hardware.device` and `site_log.py` write, under the registration
+log's tags. -/
 def Registration.sha512 : Registration.Digests where
   sheet := Sheet.sha512
   entry e := tagged SITE e.toJson
