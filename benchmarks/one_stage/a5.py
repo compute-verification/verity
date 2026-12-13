@@ -336,8 +336,9 @@ def stream_of(a: argparse.Namespace, mine: CS.Binding, members: list[dict], want
                     schemas.setdefault(e["value"], e.get(RV.SCHEMA_KEY, RV.SCHEMA))
     strata = [s["template"] for s in D.derive(mine.program, mine.query, mine.law, mine.work_table).get("strata") or ()]
     taken = program_values(mine.program)
-    # a wired program is given whole (`program`), so the stream takes no `values`; the Spec names its tied ones all the same
-    named = taken or tied_values(a, mine.program)
+    # the Spec names every value the docket registers: the stream's own (`taken`) and the tied ones, which a wired
+    # program, given whole (`program`), has alone and a window that reads pinned values has beside its own
+    named = (*taken, *(v for v in tied_values(a, mine.program) if v[0] not in {x[0] for x in taken}))
     public = [("population", "N, the window's proof units"), *((f"population:{t}", "a template's stratum") for t in strata),
               ("window", "the window's provenance"),
               *([("leaf_layer", "the leaf layer over the public bodies")] if leaf_layer is not None else []),
