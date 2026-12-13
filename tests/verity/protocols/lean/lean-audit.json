@@ -1,0 +1,8 @@
+{
+ "format": 2,
+ "roots": [],
+ "exempt": {
+  "ProtocolExamples.ExampleMain": "the core-protocol-example executable's entry point, one line; its command is Core.Protocol.main, audited under ProtocolExamples.Example"
+ },
+ "guarantees": {}
+}
