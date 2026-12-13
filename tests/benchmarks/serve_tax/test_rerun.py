@@ -143,13 +143,16 @@ def cut_log(d: Path, edges=(0, 1, 2)) -> None:
         json.dumps({"edge": k, "drain_s": 0.25, "wait_s": 1.0, "cut_s": 0.125}) + "\n" for k in edges))
 
 
-def test_an_edge_costs_its_requests_the_trace_clocks_seconds_across_it_and_an_edge_that_held_none_its_stop(tmp_path: Path):
+def test_an_edge_costs_its_requests_the_trace_clocks_seconds_across_it_and_an_edge_that_cut_none_its_stop(tmp_path: Path):
     """Edges 0 and 1 fall before steps 3 and 6, whose outputs the trace's clock has a second after the step before's;
-    edge 2 held no request, so it cost its stop."""
+    edge 2 held no request, so it cost its stop. So did an edge before step 2 that held only A, which had not run: the
+    engine held nothing for half of the second since step 1's output."""
     d = arm(tmp_path)
     assert [e["cost_s"] for e in RR.edges(d)] == [1.0, 1.0, None]
     cut_log(d)
     assert [e["cost_s"] for e in RR.edges(d)] == [1.0, 1.0, 1.875]
+    (priv(d) / RR.S.POOL_DIR / "edge-0" / "index.json").write_text(json.dumps(index(0, 4, 2, [(A, 0, "WAITING")])))
+    assert [(e["held"], e["resumed"], e["cost_s"]) for e in RR.edges(d)][0] == (1, 0, 1.875)
 
 
 def test_the_edges_cost_is_a_share_of_the_seconds_the_engine_held_a_request(tmp_path: Path):

@@ -205,7 +205,8 @@ def edges(arm_dir: Path) -> list[dict[str, Any]]:
     what the edge cost the requests it held (``cost_s``): the seconds from the output of the last step before it to the
     output of the first step after it by the step trace's clock, which hold the stop and the step that computes each
     cut request's unfinished block again, and are an upper bound, that step advancing its requests too. An edge that
-    held no request, or that no step followed, cost its stop."""
+    cut no request (it held none, or only requests that had not run), or that no step followed, cost its stop: the
+    engine may have held nothing since the step before it."""
     private = S.private_of(arm_dir)
     found = sorted((private / S.POOL_DIR).glob("edge-*/index.json"), key=lambda p: int(p.parent.name.split("-")[1])) \
         if private else []
@@ -218,10 +219,10 @@ def edges(arm_dir: Path) -> list[dict[str, Any]]:
         cut = cuts.get(e["edge"])
         stop = cut and sum(cut.values()) + e["rows"]["index_s"] + e["rows"]["copy_s"]
         b = e["at"] and e["at"]["before_step"]
-        gap = t[b] - t[b - 1] if e["held"] and b and t.get(b) is not None and t.get(b - 1) is not None else None
-        out.append({"edge": e["edge"], "step": e["step"], "at": e["at"], "held": len(e["held"]),
-                    "resumed": sum(h["status"] == "PREEMPTED" for h in e["held"]), "rows": copied(e["rows"]), "cut": cut,
-                    "stop_s": stop, "cost_s": stop if gap is None else gap})
+        resumed = sum(h["status"] == "PREEMPTED" for h in e["held"])
+        gap = t[b] - t[b - 1] if resumed and b and t.get(b) is not None and t.get(b - 1) is not None else None
+        out.append({"edge": e["edge"], "step": e["step"], "at": e["at"], "held": len(e["held"]), "resumed": resumed,
+                    "rows": copied(e["rows"]), "cut": cut, "stop_s": stop, "cost_s": stop if gap is None else gap})
     return out
 
 
