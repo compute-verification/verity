@@ -53,8 +53,8 @@ under its row table row's salt (so the same ``b || c``), read by offset; the int
 recorded segment roots (``tables.check_row_tables``).  ``write`` adds ``t<k>-public.bin``
 (every row's ``b || c``) and ``t<k>-private.bin`` (rows, then salts; prover only).  Each (template, output field) is one
 tree over its members' output rows, so each value is committed once, and a wired port (``Member.wired``) commits nothing:
-its table is the leaves of its writer template's tree its units read, at the positions its wire gives in closed form
-(`wiring.Wired`), each opened by its path (`shared_entries`).
+its table is every leaf of its writer template's tree, in the tree's order, each unit's ref the leaf its wire gives in
+closed form (`wiring.Wired`), each opened by its path (`shared_entries`).
 """
 from __future__ import annotations
 
@@ -226,7 +226,7 @@ class Member:
     schemas: tuple[tuple[str, str], ...] = ()
     link_units: tuple[int, ...] = ()             # a row-table member: per link, how many of its units (consecutive, in order) read it
     links: tuple[tuple[int, int], ...] = ()      # a row-table member: per row of its x table, the period's row table and rank it is
-    wired: tuple[WI.Wired, ...] = ()             # per wired port: the leaves of its writer template's output tree its units read
+    wired: tuple[WI.Wired, ...] = ()             # per wired port: its wire into its writer template's output tree, its table
     values: tuple[str, ...] = ()                 # input ports whose rows are a registered value's, given as `ValueRows`: no tree
 
     def __post_init__(self) -> None:
@@ -357,7 +357,7 @@ class Binding:
             for w in m.wired:
                 if dict(m.tables).get(w.port) != len(self.leaves(m, w.port)):
                     raise ValueError(f"{m.key}: its wired {w.port!r} table is the {len(self.leaves(m, w.port))} leaves of "
-                                     f"{WI.tree(w.writer, w.out)} its units read (wiring.table), not {dict(m.tables).get(w.port)}")
+                                     f"{WI.tree(w.writer, w.out)}, the whole tree (wiring.table), not {dict(m.tables).get(w.port)}")
         covered = [np.zeros(t.n, dtype=bool) for t in self.row_tables]
         for m in self.members:
             if m.links and m.schema(LINKED) != TABLE_SCHEMA:
@@ -490,10 +490,10 @@ class Binding:
         return np.arange(lo if port in dict(m.outs) else 0, (lo if port in dict(m.outs) else 0) + m.n, dtype=np.int64)
 
     def leaves(self, m: Member, port: str) -> np.ndarray:
-        """The leaf of `tree` each row of member ``m``'s table at port ``port`` is: a wired port's the leaves its units read,
-        first-read order (`wiring.table`); an output's its own rows; another port's its own tree's, in order."""
-        if self.wire(m, port) is not None:
-            return WI.table(self.reads(m, port))[0]
+        """The leaf of `tree` each row of member ``m``'s table at port ``port`` is: a wired port's every leaf of its
+        writer's tree, in order (`wiring.table`); an output's its own rows; another port's its own tree's, in order."""
+        if (w := self.wire(m, port)) is not None:
+            return WI.table(self.reads(m, port), self.templates[w.writer])[0]
         if port in dict(m.outs):
             return self.reads(m, port)
         return np.arange(dict(m.tables).get(port, m.n), dtype=np.int64)
@@ -501,8 +501,8 @@ class Binding:
     def refs(self, m: Member, port: str) -> np.ndarray:
         """Each of member ``m``'s units' ref into its table at input port ``port`` where the wiring fixes it: a wired port's
         its leaf's row (`wiring.table`), else its own row."""
-        if self.wire(m, port) is not None:
-            return WI.table(self.reads(m, port))[1]
+        if (w := self.wire(m, port)) is not None:
+            return WI.table(self.reads(m, port), self.templates[w.writer])[1]
         return np.arange(m.n, dtype=np.int64)
 
     @cached_property
@@ -932,8 +932,8 @@ def commit(window: Binding, data: Iterable[dict[str, dict[str, Any]]], *,
     output rows) or a `ValueRows` (rows of a registered value). Their rows are never held or hashed: each row's salt and
     ``b || c`` are its source's, so the commitment is the one their rows given in full make, and the committed rows (`_Rows`)
     are read off the sources when a body is written. Each (template, output field) is one tree over its members' output
-    rows (`Binding.trees`); a wired port, given `WIRED`, commits nothing: its table is the leaves of its writer's tree it
-    reads, each row's salt and ``b || c`` the writer's (`Binding.leaves`), and each unit's ref is its row's
+    rows (`Binding.trees`); a wired port, given `WIRED`, commits nothing: its table is every leaf of its writer's tree,
+    each row's salt and ``b || c`` the writer's (`Binding.leaves`), and each unit's ref is the leaf it reads
     (`wiring.table`).
 
     ``carried``: by port of ``salts_of``, the ``b || c`` its salts already carry in the value's own tree, one a row.  The
@@ -978,8 +978,8 @@ def commit(window: Binding, data: Iterable[dict[str, dict[str, Any]]], *,
                 raise ValueError(f"{m.key}: refs {r.shape} are not {m.n} x {len(m.rows)} rows inside tables {dict(m.tables)}")
             for i, (p, _w) in enumerate(m.rows):
                 if window.wire(m, p) is not None and not np.array_equal(r[:, i], window.refs(m, p)):
-                    raise ValueError(f"{m.port(p)}: a wired port's table is the leaves of its writer's tree it reads, so each "
-                                     "unit's ref is its leaf's row (wiring.table)")
+                    raise ValueError(f"{m.port(p)}: a wired port's table is its writer's whole tree, so each unit's ref is "
+                                     "the leaf it reads (wiring.table)")
             own = np.repeat(np.arange(m.n, dtype=np.int64)[:, None], len(m.outs), axis=1)
             refs[k] = np.concatenate([r, own], axis=1).astype(np.uint32)
     if segment_roots is not None and table_salts is None:
@@ -1241,8 +1241,8 @@ def _commit_into(window: Binding, data: Iterable[dict[str, Any]], d: Path, *, sa
                             raise ValueError(f"{m.key}: refs {r.shape} from unit {lo} are not rows inside tables {dict(m.tables)}")
                         for i, at in theirs.items():
                             if not np.array_equal(r[:, i], at[lo:lo + step]):
-                                raise ValueError(f"{m.port(m.rows[i][0])}: a wired port's table is the leaves of its writer's "
-                                                 "tree it reads, so each unit's ref is its leaf's row (wiring.table)")
+                                raise ValueError(f"{m.port(m.rows[i][0])}: a wired port's table is its writer's whole "
+                                                 "tree, so each unit's ref is the leaf it reads (wiring.table)")
                         own = np.repeat(np.arange(lo, lo + len(r), dtype=np.int64)[:, None], len(m.outs), axis=1)
                         pub.seek(refs_at[k] + 4 * len(names) * lo)
                         pub.write(np.concatenate([r, own], axis=1).astype("<u4").tobytes())
@@ -1505,7 +1505,8 @@ def shared_ports(win: Mapping[str, Any], k: int) -> dict[str, tuple[str, str, st
     for w in pieces:
         if w.port not in out:
             at = WI.reads([x for x in pieces if x.port == w.port], lo, int(mem["n"]))
-            out[w.port] = (w.writer, w.out, WI.tree(w.writer, w.out), WI.table(at)[0])
+            leaves = sum(int(x["n"]) for _j, x in _template_docs(win, w.writer))
+            out[w.port] = (w.writer, w.out, WI.tree(w.writer, w.out), WI.table(at, leaves)[0])
     return out
 
 

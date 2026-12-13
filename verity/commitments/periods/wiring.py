@@ -105,14 +105,14 @@ def reads(pieces: Sequence[Wired], lo: int, n: int) -> np.ndarray:
     return out
 
 
-def table(positions: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """A reader port's table: the leaves its units read (``positions``, one a unit), each once in first-read order, and
-    each unit's ref into them (core's ``registered.table`` order)."""
-    u, first, inv = np.unique(np.asarray(positions, dtype=np.int64), return_index=True, return_inverse=True)
-    order = np.argsort(first, kind="stable")
-    rank = np.empty(len(u), dtype=np.int64)
-    rank[order] = np.arange(len(u), dtype=np.int64)
-    return u[order], rank[inv.reshape(-1)]
+def table(positions: np.ndarray, leaves: int) -> tuple[np.ndarray, np.ndarray]:
+    """A reader port's table: its writer's whole output field, the tree's ``leaves`` leaves in the tree's order, so the
+    table's root and domain are the registration's for the tree; and each unit's ref into it, the leaf it reads
+    (``positions``, one a unit)."""
+    at = np.asarray(positions, dtype=np.int64).reshape(-1)
+    if at.size and (at.min() < 0 or at.max() >= leaves):
+        raise ValueError(f"a reader reads leaves {at.min()} to {at.max()}, outside its writer's tree of {leaves}")
+    return np.arange(leaves, dtype=np.int64), at
 
 
 def strings(publics: Mapping[str, bytes], m: Any, port: str) -> np.ndarray | None:

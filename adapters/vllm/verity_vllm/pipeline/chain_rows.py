@@ -572,9 +572,9 @@ def writer_units(ms: Sequence[CS.Member], m: CS.Member) -> tuple[tuple[str, str,
 
 def shared_tables(ms: Sequence[CS.Member]) -> list[CS.Member]:
     """``ms`` with each member whose rows lie in trees others share (`rows.Binding.shared`: wired ports, or a template of
-    several members) a shared-row member: a wired port's table the leaves its units read (`wiring.table`), any other
+    several members) a shared-row member: a wired port's table its writer's whole tree (`wiring.table`), any other
     port's its table as given, else its units' own rows."""
-    n_of, own = {}, owns(ms)
+    n_of = {}
     for m in ms:
         n_of[m.template] = n_of.get(m.template, 0) + m.n
     out = []
@@ -583,8 +583,7 @@ def shared_tables(ms: Sequence[CS.Member]) -> list[CS.Member]:
             out.append(m)
             continue
         given = dict(m.tables)
-        wired = {w.port: len(WI.table(WI.reads([x for x in m.wired if x.port == w.port], own[m.key], m.n))[0])
-                 for w in m.wired}
+        wired = {w.port: n_of[w.writer] for w in m.wired}
         out.append(replace(m, tables=tuple((p, wired.get(p, given.get(p, m.n))) for p, _w in m.rows)))
     return out
 
