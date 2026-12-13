@@ -2,6 +2,7 @@
 rerun's loop over a stand-in engine, its comparison with serving, and what the edges cost of the serving."""
 from __future__ import annotations
 
+import gzip
 import json
 import shutil
 import sys
@@ -317,15 +318,25 @@ def test_a_rerun_adds_each_arrival_at_its_step_holds_what_arrived_at_the_closing
     assert (out["closing_edge"]["blocks"], out["closing_edge"]["blocks_written"]) == (3, 2)
 
 
-def observers(eng: Engine, second, steps: dict[int, tuple[int, int]], ranks: int = 2) -> list[tuple[str, int, tuple]]:
+def observers(eng: Engine, second, into: Path, steps: dict[int, tuple[int, int]],
+              sampled: dict[int, list[tuple[str, int, int]]], ranks: int = 2) -> list[tuple[str, int, tuple]]:
     """Give ``eng``'s executor ``ranks`` workers whose observers kept, of the step numbered k from where they were put
-    on, ``steps[k]`` requests and tokens; the calls it then takes, each with the step the trace would schedule next."""
+    on, ``steps[k]`` requests and tokens, and whose logs in ``into`` say step k sampled ``sampled[k]``, a (request,
+    position, id) a logits row; the calls the executor then takes, each with the step the trace would schedule next."""
     calls: list[tuple[str, int, tuple]] = []
 
     def rpc(fn, args=()):
         calls.append((fn.__name__, second.trace.scheduled, args))
         if fn.__name__ != "observed":
             return list(range(ranks))
+        for r in range(ranks):
+            (into / f"rank{r}").mkdir(parents=True, exist_ok=True)
+            with gzip.open(into / f"rank{r}" / "log.jsonl.gz", "wt") as f:
+                f.write(json.dumps({"$e": "Note", "text": "decode row without a known source step", "data": {"request_id": A}}) + "\n")
+                for k, rows in sampled.items():
+                    f.write(json.dumps({"$e": "StepStart", "step": k, "rows": [], "logits_rows": [[q, p] for q, p, _ in rows]}) + "\n")
+                    f.write(json.dumps({"$e": "DispatchEnter", "step": k, "op": "aten.mm.default"}) + "\n")
+                    f.write(json.dumps({"$e": "SampleEnd", "step": k, "sampled_token_ids": [t for _, _, t in rows]}) + "\n")
         return [{"rank": r, "observed": 1 + max(steps), "events": 9, "snapshot_files": 2, "snapshot_bytes": 64, "errors": [],
                  "steps": [{"step": k, "num_reqs": n, "num_tokens": t, "events": 4, "snapshots": 2} for k, (n, t) in steps.items()]}
                 for r in range(ranks)]
@@ -335,31 +346,55 @@ def observers(eng: Engine, second, steps: dict[int, tuple[int, int]], ranks: int
 
 
 def test_a_rerun_records_the_named_steps_under_an_observer_put_on_before_the_first_and_taken_off_after_the_last(tmp_path: Path, engine):
+    """A's prompt is two tokens and it had one output at the opening edge, so the row at its position 3 samples its
+    third output; C arrived in the window, and the row at its position 1 samples its first. A row of C's prompt is no
+    token of the window, and a row past a rejected draft holds none."""
     w = served_window(tmp_path)
     eng = engine(w)
     second, _ = RR.second_engine(w["header"], [], tmp_path)
-    calls = observers(eng, second, {0: (3, 3), 1: (3, 3)})
-    got = RR.rerun(second, w, [1, 2], tmp_path / "recorded")
+    into = tmp_path / "recorded"
+    calls = observers(eng, second, into, {0: (3, 3), 1: (3, 3)},
+                      {0: [(A, 3, 12), (B, 2, 21), (C, 0, 7)], 1: [(A, 4, 13), (A, 5, RR.REJECTED), (B, 3, 22), (C, 1, 30)]})
+    got = RR.rerun(second, w, [1, 2], into)
     # the window is steps 3 to 5: its steps 1 and 2 are 4 and 5, and the observer is off before the engine's next step,
     # which takes the closing edge and goes on into step 6
-    assert calls == [("observe", 4, (str(tmp_path / "recorded"), [0, 1])), ("observed", 6, ()), ("flush", 7, ())]
+    assert calls == [("observe", 4, (str(into), [0, 1])), ("observed", 6, ()), ("flush", 7, ())]
     assert got["recorded"]["steps"] == [4, 5] and RR.compare(w, got)["bit_exact"]
-    out = RR.recorded(w, got)
-    assert out["as_served"] and out["ranks"] == [{"rank": r, "observed": 2, "events": 9, "snapshot_files": 2, "snapshot_bytes": 64,
-                                                 "errors": []} for r in (0, 1)]
+    out = RR.recorded(w, got, into)
+    assert out["as_served"] and out["ranks"] == [
+        {"rank": r, "observed": 2, "events": 9, "snapshot_files": 2, "snapshot_bytes": 64, "errors": [],
+         "notes": {"decode row without a known source step": 1},
+         "sampled": {"rows": 7, "rejected": 1, "checked": 5, "differing": 0}} for r in (0, 1)]
     assert out["steps"][0] == {"step": 4, "served": {"num_reqs": 3, "num_tokens": 3}, "as_served": True, "ranks": [
         {"rank": r, "num_reqs": 3, "num_tokens": 3, "events": 4, "snapshots": 2} for r in (0, 1)]}
-    assert RR.recorded(w, RR.rerun(second, w)) is None and [c[0] for c in calls[3:]] == ["flush"]
+    assert A not in json.dumps(out)
+    assert RR.recorded(w, RR.rerun(second, w), into) is None and [c[0] for c in calls[3:]] == ["flush"]
+
+
+def test_a_record_whose_log_has_another_token_than_the_server_sent_or_none_of_the_window_is_not_as_served(tmp_path: Path, engine):
+    w = served_window(tmp_path)
+    eng = engine(w)
+    second, _ = RR.second_engine(w["header"], [], tmp_path)
+    observers(eng, second, tmp_path / "other", {0: (3, 3)}, {0: [(A, 3, 12), (B, 2, 99)]})
+    out = RR.recorded(w, RR.rerun(second, w, [1], tmp_path / "other"), tmp_path / "other")
+    assert out["steps"][0]["as_served"] and not out["as_served"]
+    assert [r["sampled"] for r in out["ranks"]] == [{"rows": 2, "rejected": 0, "checked": 2, "differing": 1}] * 2
+    observers(eng, second, tmp_path / "none", {0: (3, 3)}, {0: [(C, 0, 7)]})
+    out = RR.recorded(w, RR.rerun(second, w, [1], tmp_path / "none"), tmp_path / "none")
+    assert not out["as_served"] and out["ranks"][0]["sampled"] == {"rows": 1, "rejected": 0, "checked": 0, "differing": 0}
+    # a rank whose observer left no log sampled nothing the record can be held to
+    assert RR.observed_samples(tmp_path / "absent" / "log.jsonl.gz") == ([], {})
 
 
 def test_a_recorded_step_the_observer_saw_other_rows_of_or_did_not_keep_is_not_as_served(tmp_path: Path, engine):
     w = served_window(tmp_path)
     eng = engine(w)
     second, _ = RR.second_engine(w["header"], [], tmp_path)
-    observers(eng, second, {0: (2, 3)})                   # step 3 with three rows where serving ran two; step 5 not kept
-    out = RR.recorded(w, RR.rerun(second, w, [0, 2], tmp_path / "recorded"))
+    into = tmp_path / "recorded"
+    observers(eng, second, into, {0: (2, 3)}, {0: [(A, 2, 11)]})   # step 3 with three rows where serving ran two; step 5 not kept
+    out = RR.recorded(w, RR.rerun(second, w, [0, 2], into), into)
     assert [(s["step"], s["as_served"], len(s["ranks"])) for s in out["steps"]] == [(3, False, 2), (5, False, 0)]
-    assert not out["as_served"]
+    assert not out["as_served"] and out["ranks"][0]["sampled"]["differing"] == 0
 
 
 def test_a_window_records_only_its_own_steps_and_into_a_directory(tmp_path: Path, engine):

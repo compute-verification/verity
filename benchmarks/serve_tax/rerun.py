@@ -26,14 +26,17 @@ each carried block's rows, and on every rank the rows of every block serving's p
 wrote and those it did not, against the K/V the rerun's engine holds (`carried_pool.differing`). ``--record`` names
 steps of each window, its first step 0, that the engine's observer records on every rank
 (`window_rerun.observe`: each kernel the step ran, with its operands and results), and ``recorded`` then says what each
-rank kept and whether those steps are the served ones. rerun.json holds no request value: the rerun's tokens and step
+rank kept, whether those steps are the served ones, and whether the ids each rank's log says they sampled are the
+tokens the server sent. rerun.json holds no request value: the rerun's tokens and step
 records are kept in ``--private`` under ``edge-K``, the recorded steps in ``recorded`` there, and its engine keeps its
 own edges there too.
 """
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
+import re
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -153,24 +156,68 @@ def rerun(second: Any, w: dict, record: Sequence[int] = (), into: Path | None = 
         raise SystemExit(f"edge {w['edge']}: {e}") from e
 
 
-def recorded(w: dict, got: dict) -> dict[str, Any] | None:
-    """What a rerun's observers kept of the steps it recorded (`rerun`'s ``recorded``): each rank's counts, and of each
-    step what every rank kept beside what serving's trace says of it. A step is ``as_served`` where every rank observed
-    it with the served step's requests and tokens, by number."""
+#: the lines of a rank's observation log `observed_samples` reads, by the event each opens with
+OBSERVED = re.compile(r'^\{"\$e":\s*"(StepStart|SampleEnd|Note)"')
+#: the id the observer leaves in a logits row past a request's first rejected draft (`observe.events.REJECTED`)
+REJECTED = -1
+
+
+def observed_samples(log: Path) -> tuple[list[tuple[str, int, int]], dict[str, int]]:
+    """A rank's observation log (`verity_vllm.observe.log`) as far as a rerun checks it: the id the observer has each
+    logits row of each step sample, with the row's request and position, and its notes counted by their text."""
+    rows: dict[int, list] = {}
+    ids: dict[int, list[int]] = {}
+    notes: dict[str, int] = {}
+    if not log.is_file():
+        return [], notes
+    with gzip.open(log, "rt") as f:
+        for line in f:
+            if m := OBSERVED.match(line):
+                d = json.loads(line)
+                if m.group(1) == "Note":
+                    notes[d["text"]] = notes.get(d["text"], 0) + 1
+                else:
+                    (rows if m.group(1) == "StepStart" else ids)[int(d["step"])] = d["logits_rows" if m.group(1) == "StepStart"
+                                                                                    else "sampled_token_ids"]
+    return [(r, int(p), int(t)) for s in sorted(rows) for (r, p), t in zip(rows[s], ids.get(s, ()))], notes
+
+
+def recorded(w: dict, got: dict, into: Path) -> dict[str, Any] | None:
+    """What a rerun's observers kept in ``into`` of the steps it recorded (`rerun`'s ``recorded``), against serving:
+
+    - of each rank, its counts, its notes by text, and of the ids its log says the steps it observed sampled, how many
+      are tokens of the window (``checked``: past the request's prompt and its outputs at the opening edge) and how
+      many of those are not the token the server sent at that position (``differing``);
+    - of each recorded step, what every rank kept beside what serving's trace says of it.
+
+    The record is ``as_served`` where every rank observed each recorded step with the served step's requests and
+    tokens, by number, and its log has a token of the window and none that differs."""
     kept = got["recorded"]
     if kept is None:
         return None
+    before = {h["id"]: h["n"] for h in w["opening"]["held"]}
+    sent = {r["engine_id"]: (len(r["prompt_ids"]) + before.get(r["engine_id"], 0), [*r["prompt_ids"], *r["served"]])
+            for r in (*w["held"], *w["requests"])}
+    ranks = []
+    for r in kept["ranks"]:
+        samples, notes = observed_samples(into / f"rank{r['rank']}" / "log.jsonl.gz")
+        of_window = [(ids[p + 1], t) for req, p, t in samples if t != REJECTED
+                     for first, ids in [sent.get(req, (0, []))] if first <= p + 1 < len(ids)]
+        ranks.append({**{k: v for k, v in r.items() if k != "steps"}, "notes": notes, "sampled": {
+            "rows": len(samples), "rejected": sum(t == REJECTED for _, _, t in samples), "checked": len(of_window),
+            "differing": sum(a != b for a, b in of_window)}})
     steps = []
     for s in kept["steps"]:
         served = w["steps"].get(s)
         served = served and {"num_reqs": len(served["rows"]), "num_tokens": sum(r[2] for r in served["rows"])}
-        ranks = [{"rank": r["rank"], **{k: v for k, v in t.items() if k != "step"}}
-                 for r in kept["ranks"] for t in r["steps"] if t["step"] == s - kept["steps"][0]]
-        steps.append({"step": s, "served": served, "ranks": ranks,
-                      "as_served": bool(served) and 0 < len(kept["ranks"]) == len(ranks) and all(
-                          (t["num_reqs"], t["num_tokens"]) == (served["num_reqs"], served["num_tokens"]) for t in ranks)})
-    return {"ranks": [{k: v for k, v in r.items() if k != "steps"} for r in kept["ranks"]], "steps": steps,
-            "as_served": all(s["as_served"] for s in steps)}
+        seen = [{"rank": r["rank"], **{k: v for k, v in t.items() if k != "step"}}
+                for r in kept["ranks"] for t in r["steps"] if t["step"] == s - kept["steps"][0]]
+        steps.append({"step": s, "served": served, "ranks": seen,
+                      "as_served": bool(served) and 0 < len(kept["ranks"]) == len(seen) and all(
+                          (t["num_reqs"], t["num_tokens"]) == (served["num_reqs"], served["num_tokens"]) for t in seen)})
+    return {"ranks": ranks, "steps": steps,
+            "as_served": all(s["as_served"] for s in steps) and all(
+                r["sampled"]["checked"] and not r["sampled"]["differing"] for r in ranks)}
 
 
 def step_diff(want: dict[int, dict], got: dict[int, dict]) -> dict[str, Any]:
@@ -331,7 +378,7 @@ def main(argv: list[str] | None = None) -> int:
             "edge": w["edge"], "from_step": w["lo"], "to_step": w["hi"], "held": len(w["held"]),
             "arrivals": len(w["requests"]), "resumed": got["loaded"]["resumed"], "loaded": got["loaded"]["loaded"],
             "served_window_s": w["served_s"], "load_s": got["load_s"], "rerun_wall_s": got["wall_s"],
-            "compare_s": got["compare_s"], "recorded": recorded(w, got),
+            "compare_s": got["compare_s"], "recorded": recorded(w, got, kept / "recorded"),
             "closing_copy": copied(got["closing"]["rows"]), **compare(w, got)})
         (a.out / "rerun.json").write_text(json.dumps(out, indent=1))
         kept.mkdir(parents=True, exist_ok=True)
