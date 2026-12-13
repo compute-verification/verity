@@ -1,23 +1,23 @@
 """Rerun the window a kept edge opens (`serve_tax`'s ``prod-carried``) from the carried pool the edge kept, and say how
 close the rerun came.
 
-    rerun.py --arm-dir OUT/prod-carried --edge K [--checkpoint DIR] [--tp N] [--fresh-tactics] --private DIR --out DIR
+    rerun.py --arm-dir OUT/prod-carried --edge K [K ...] [--checkpoint DIR] [--tp N] [--fresh-tactics] --private DIR --out DIR
 
 The served arm cut every running request at each window edge and kept the carried pool there
 (`verity_vllm.pipeline.carried_pool`: under its private directory, ``pool/edge-K``). The window edge K opens ends at edge
 K+1. This builds the served engine again in this process, as `replay` does (the served line, the arm's plugins and
-environment, the served FlashInfer tactics), starts it from edge K (`carried_pool.load`: the pool's index and rows at the
-same block ids, each held request with its outputs so far), and adds each request that arrived in the window right
-before the scheduled step it arrived before, emptying the prefix cache where the server's was emptied between two
-passes. The rerun's own cut falls due once it has scheduled the last step the served trace has before edge K+1
-(`carried_pool.close`), and its engine keeps its carried pool there as serving's did.
+environment, the served FlashInfer tactics), once, and hands it each window in turn (`verity_vllm.pipeline.window_rerun`):
+the engine starts from edge K (`carried_pool.load`: the pool's index and rows at the same block ids, each held request
+with its outputs so far), takes each request that arrived in the window right before the scheduled step it arrived
+before, the prefix cache emptied where the server's was emptied between two passes, and cuts once it has scheduled the
+last step the served trace has before edge K+1 (`carried_pool.close`), keeping its carried pool there as serving's did.
 
-rerun.json has what each edge the server kept cost and carried (`edges`), written before the rerun starts, and then
-compares, from edge to edge: the schedule step by step, each request's tokens sampled in the window (a
-request's served ids from its count at edge K to its count at edge K+1, or to its end where it finished between them),
-and the closing edge: the step of the trace it falls before, the requests held with their counts, their generators,
+rerun.json has what each edge the server kept cost and carried (`edges`), written before the engine starts, and then
+for each window (``windows``) compares, from edge to edge: the schedule step by step, each request's tokens sampled
+in the window (a request's served ids from its count at edge K to its count at edge K+1, or to its end where it
+finished between them), and the closing edge: the step of the trace it falls before, the requests held with their counts, their generators,
 the pool's index, and every rank's rows byte for byte (`rows_diff`). It holds no request value: the rerun's tokens and
-step records are kept in ``--private``, where its engine keeps its own edge too.
+step records are kept in ``--private`` under ``edge-K``, where its engine keeps its own edges too.
 """
 from __future__ import annotations
 
@@ -104,91 +104,46 @@ def window(arm_dir: Path, k: int) -> dict[str, Any]:
             "served_s": None if t0 is None or t1 is None else t1 - t0}
 
 
-def rerun(w: dict, server_argv: list[str], checkpoint: Path, tp: int = 1, up: Callable[[], None] | None = None) -> dict:
-    """``w`` (`window`) rerun on the served engine again (`replay.engine`) from its opening edge; ``up`` is called once
-    the engine is up, before the edge is loaded (`replay.refuse_tactics`). The rerun's steps and tokens in the window,
-    and the closing edge its engine took: its record and the directory it is kept in."""
+def second_engine(header: dict, server_argv: list[str], checkpoint: Path, tp: int = 1,
+                  up: Callable[[], None] | None = None) -> tuple[Any, float]:
+    """The served engine built again (`replay.engine`) for reruns of its windows (`window_rerun.Rerun`), and the seconds
+    it took to be up; ``header`` is the served step trace's, and ``up`` is called once the engine is up, before any
+    edge is loaded (`replay.refuse_tactics`)."""
     sys.path.insert(0, str(ROOT / "adapters/vllm"))
-    from verity_vllm.engine import handle
-    from verity_vllm.engine.core_gate import SEAM
-    from verity_vllm.engine.hooks import Hooks
-    from verity_vllm.engine.step_trace import StepTrace
-    from verity_vllm.pipeline import carried_pool
+    from verity_vllm.pipeline.window_rerun import Rerun
 
     t0 = time.monotonic()
-    eng = R.engine(server_argv, checkpoint, w["header"], False, tp)
+    eng = R.engine(server_argv, checkpoint, header, False, tp)
     if up:
         up()
     ready = time.monotonic() - t0
-    trace = StepTrace().install(eng)
-    limit, served = trace.records[0]["config"].get("max_model_len"), w["header"]["config"].get("max_model_len")
+    second = Rerun(eng)
+    limit, served = second.trace.records[0]["config"].get("max_model_len"), header["config"].get("max_model_len")
     if limit != served:
         raise SystemExit(f"the rerun's engine has a context limit of {limit}, the served engine's was {served}: not the "
                          f"engine that served this window")
-    trace.scheduled, trace.empty = w["lo"], w["empty"]
-    t = time.monotonic()
-    loaded = carried_pool.load(eng, w["dir"], {r["engine_id"]: (r["prompt_ids"], R.params(r), r["served"])
-                                               for r in w["held"]})
-    load_s = time.monotonic() - t
-    sched, boundary = handle.scheduler(eng), SEAM.made(handle.core(eng), "boundary")
-    pending = sorted(w["requests"], key=lambda r: r["before_step"])
-    tokens: dict[str, list[int]] = {}
+    return second, ready
 
-    def add(r: dict) -> None:
-        if r["reset_before"] and not sched.reset_prefix_cache():
-            raise SystemExit(f"the prefix cache could not be emptied before {r['engine_id']}, its pass's first request, "
-                             "as the server's was: a block was still held")
-        eng.add_request(r["engine_id"], {"prompt_token_ids": r["prompt_ids"]}, R.params(r))
 
-    def add_due(scheduling: bool = False) -> None:      # as `replay.replay` puts a request back
-        while (pending and pending[0]["before_step"] == trace.scheduled
-               and (not scheduling or pending[0]["after_empty"] == trace.empty)):
-            add(pending.pop(0))
-        if pending and pending[0]["before_step"] < trace.scheduled:
-            raise SystemExit(f"the rerun passed step {pending[0]['before_step']} before {pending[0]['engine_id']} arrived")
+def rerun(second: Any, w: dict) -> dict:
+    """``w`` (`window`) rerun on ``second`` (`second_engine`) from its opening edge: the rerun's steps and tokens in the
+    window, and the closing edge its engine took, with its record and the directory it is kept in."""
+    from verity_vllm.pipeline.window_rerun import Arrival, Window
 
-    def schedule(orig):
-        def wrapped(*a, **kw):
-            add_due(scheduling=True)
-            return orig(*a, **kw)
-        return wrapped
-
-    hooks = Hooks(tag="serve-tax-rerun")
-    hooks.wrap(trace.sched, "schedule", schedule)
-    start = time.monotonic()
-    closed = False
-    while not boundary.edges:
-        if not closed and trace.scheduled >= w["hi"]:
-            # the window's last step is scheduled: what arrived while serving drained for the edge is held there, so it
-            # goes in before the cut
-            while pending:
-                add(pending.pop(0))
-            carried_pool.close(eng)
-            closed = True
-        elif not closed and not eng.has_unfinished_requests():
-            add_due()
-            if not eng.has_unfinished_requests():
-                raise SystemExit(f"the rerun is idle at step {trace.scheduled}, short of the closing edge at {w['hi']}")
-        for o in eng.step():
-            tokens[o.request_id] = [int(x) for x in o.outputs[0].token_ids]
-    wall = time.monotonic() - start
-    handle.executor(eng).collective_rpc(carried_pool.settle)
-    hooks.uninstall()
-    trace.uninstall()
-    (closing,) = boundary.edges
-    # the engine goes on into the next window in the step that takes the edge: a token past the edge is not the window's
-    before = {h["id"]: h["n"] for h in w["opening"]["held"]}
-    for h in closing["held"]:
-        if h["id"] in tokens:
-            tokens[h["id"]] = tokens[h["id"]][:h["n"] - before.get(h["id"], 0)]
-    steps = {r["step"]: r for r in trace.records if r["kind"] == "step" and w["lo"] <= r["step"] < w["hi"]}
-    return {"ready_s": ready, "load_s": load_s, "wall_s": wall, "loaded": loaded, "steps": steps, "tokens": tokens,
-            "closing": closing, "closing_dir": boundary.dir / f"edge-{closing['edge']}"}
+    try:
+        return second.window(Window(
+            opening=w["dir"], lo=w["lo"], hi=w["hi"], empty=w["empty"],
+            held={r["engine_id"]: (r["prompt_ids"], R.params(r), r["served"]) for r in w["held"]},
+            arrivals=[Arrival(r["engine_id"], r["prompt_ids"], R.params(r), r["before_step"], r["after_empty"],
+                              r["reset_before"]) for r in w["requests"]]))
+    except RuntimeError as e:
+        raise SystemExit(f"edge {w['edge']}: {e}") from e
 
 
 def step_diff(want: dict[int, dict], got: dict[int, dict]) -> dict[str, Any]:
     """The steps whose rows (request, first position, tokens) differ, the first of them with each of its fields that
-    does (`replay.STEP_FIELDS`), and the steps whose rows agree while another field differs."""
+    does (`replay.STEP_FIELDS`), and the steps whose rows agree while another field differs, with the first of them
+    and the names of its fields that do."""
     def differs(s: int, f: str) -> bool:
         return want.get(s, {}).get(f) != got.get(s, {}).get(f)
 
@@ -201,7 +156,8 @@ def step_diff(want: dict[int, dict], got: dict[int, dict]) -> dict[str, Any]:
                                     for f in R.STEP_FIELDS if differs(bad[0], f)}}
     return {"steps_served": len(want), "steps_rerun": len(got), "steps_differing": len(bad), "first": first,
             "rows_served": sum(len(r.get("rows", ())) for r in want.values()),
-            "steps_differing_in_another_field": len(other), "first_in_another_field": other[0] if other else None}
+            "steps_differing_in_another_field": len(other), "first_in_another_field": other[0] if other else None,
+            "its_fields": [f for f in R.STEP_FIELDS if other and differs(other[0], f)]}
 
 
 def rows_diff(served: Path, mine: Path) -> dict[str, Any]:
@@ -274,14 +230,15 @@ def edges(arm_dir: Path) -> list[dict[str, Any]]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--arm-dir", type=Path, required=True)
-    ap.add_argument("--edge", type=int, required=True, help="the edge whose window is rerun, to the edge after it")
+    ap.add_argument("--edge", type=int, nargs="+", required=True,
+                    help="each edge whose window is rerun, to the edge after it, one after another on one engine")
     ap.add_argument("--checkpoint", type=Path)
     ap.add_argument("--tp", type=int, default=1, help="the tensor-parallel width the window was served at")
     ap.add_argument("--fresh-tactics", action="store_true",
                     help="the engine times FlashInfer's autotune tactics itself instead of running the served engine's")
     ap.add_argument("--private", type=Path, required=True,
                     help="a directory outside every run's, for what holds request values: the rerun's tokens and step "
-                         "records, and the edge its engine keeps")
+                         "records, and the edges its engine keeps")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     a.private = S.outside(a.private.resolve(), a.out)
@@ -294,29 +251,38 @@ def main(argv: list[str] | None = None) -> int:
     under = R.served_under(meta.get("arm"), a.out / ".site", a.private, tactics)
     R.use_env(under, a.out / ".site")
     settings = S.value_settings()
-    w = window(a.arm_dir, a.edge)
+    windows = [window(a.arm_dir, k) for k in a.edge]
     R.refuse_tactics(tactics, under, meta.get("autotune"))
-    out = {"schema": "verity-bench/serve-tax/rerun/v0", "arm_dir": str(a.arm_dir), "run_id": SHARED.RESEARCH_RUN_ID,
-           "served_run_id": meta.get("run_id"), "edges": edges(a.arm_dir), "edge": a.edge, "from_step": w["lo"],
-           "to_step": w["hi"], "held": len(w["held"]), "arrivals": len(w["requests"]), "settings": settings,
-           "gpus": a.tp, "private": str(a.private), "served_window_s": w["served_s"], "finished": False}
-    # what serving's edges cost is the record's whether or not the rerun reaches its closing edge
+    out = {"schema": "verity-bench/serve-tax/rerun/v1", "arm_dir": str(a.arm_dir), "run_id": SHARED.RESEARCH_RUN_ID,
+           "served_run_id": meta.get("run_id"), "edges": edges(a.arm_dir), "settings": settings, "gpus": a.tp,
+           "private": str(a.private), "finished": False, "windows": []}
+    # what serving's edges cost is the record's whether or not a rerun reaches its closing edge
     (a.out / "rerun.json").write_text(json.dumps(out, indent=1))
-    got = rerun(w, meta["server_argv"], a.checkpoint or Path(meta["checkpoint"]), a.tp,
-                lambda: R.refuse_tactics(tactics, under, meta.get("autotune")))
-    out |= {"finished": True, "resumed": got["loaded"]["resumed"], "loaded": got["loaded"]["loaded"],
-            "tactics": R.tactics_ran(tactics, under), "engine_ready_s": got["ready_s"], "load_s": got["load_s"], "rerun_wall_s": got["wall_s"],
-            "closing_copy": copied(got["closing"]["rows"]), **compare(w, got)}
+    second, ready = second_engine(windows[0]["header"], meta["server_argv"], a.checkpoint or Path(meta["checkpoint"]),
+                                  a.tp, lambda: R.refuse_tactics(tactics, under, meta.get("autotune")))
+    out |= {"tactics": R.tactics_ran(tactics, under), "engine_ready_s": ready}
+    for w in windows:
+        got = rerun(second, w)
+        out["windows"].append({
+            "edge": w["edge"], "from_step": w["lo"], "to_step": w["hi"], "held": len(w["held"]),
+            "arrivals": len(w["requests"]), "resumed": got["loaded"]["resumed"], "loaded": got["loaded"]["loaded"],
+            "served_window_s": w["served_s"], "load_s": got["load_s"], "rerun_wall_s": got["wall_s"],
+            "closing_copy": copied(got["closing"]["rows"]), **compare(w, got)})
+        (a.out / "rerun.json").write_text(json.dumps(out, indent=1))
+        kept = a.private / f"edge-{w['edge']}"
+        kept.mkdir(parents=True, exist_ok=True)
+        R.write_tokens(kept, got["tokens"])
+        with open(R._kept(kept, "replay_steps.jsonl"), "w") as f:
+            for s in sorted(got["steps"]):
+                f.write(json.dumps(got["steps"][s], separators=(",", ":")) + "\n")
+    second.close()
+    out |= {"finished": True, "bit_exact": all(x["bit_exact"] for x in out["windows"])}
     (a.out / "rerun.json").write_text(json.dumps(out, indent=1))
-    R.write_tokens(a.private, got["tokens"])
-    with open(R._kept(a.private, "replay_steps.jsonl"), "w") as f:
-        for s in sorted(got["steps"]):
-            f.write(json.dumps(got["steps"][s], separators=(",", ":")) + "\n")
-    print(json.dumps({"edge": a.edge, "bit_exact": out["bit_exact"], "steps_served": out["schedule"]["steps_served"],
-                      "steps_differing": out["schedule"]["steps_differing"], "requests": out["requests"],
-                      "requests_tokens_differing": out["requests_tokens_differing"],
-                      "closing_edge_equal": out["closing_edge"]["equal"], "load_s": out["load_s"],
-                      "rerun_wall_s": out["rerun_wall_s"]}))
+    print(json.dumps({"bit_exact": out["bit_exact"], "windows": [
+        {"edge": x["edge"], "bit_exact": x["bit_exact"], "steps_served": x["schedule"]["steps_served"],
+         "steps_differing": x["schedule"]["steps_differing"], "requests": x["requests"],
+         "requests_tokens_differing": x["requests_tokens_differing"], "closing_edge_equal": x["closing_edge"]["equal"],
+         "load_s": x["load_s"], "rerun_wall_s": x["rerun_wall_s"]} for x in out["windows"]]}))
     return 0
 
 

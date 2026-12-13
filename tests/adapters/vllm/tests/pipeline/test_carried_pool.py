@@ -74,6 +74,14 @@ class Pool:
         old = cache.get(h)
         cache[h] = b if old is None else {**(old if isinstance(old, dict) else {old.block_id: old}), i: b}
 
+    def reset_hash(self) -> bool:
+        """vLLM's: every hash forgotten, the free queue as it stands."""
+        self.cached_block_hash_to_block._cache.clear()
+        self.cached_block_hashes_by_block.clear()
+        for b in self.blocks:
+            b._block_hash = b._block_hash_num_tokens = None
+        return True
+
 
 def served_pool() -> Pool:
     """A pool of 8 blocks after some serving: blocks 1-4 cached (3 and 4 under one hash, 2 under a second hash too),
@@ -308,6 +316,7 @@ def test_the_pool_is_copied_at_each_cut_once_every_request_is_waiting(seams, tmp
     index = json.loads((tmp_path / "edge-0" / "index.json").read_text())
     assert [h["id"] for h in index["held"]] == cut.edges[0]["requeued"] == ["req-3", "req-1", "req-4", "req-0", "req-2"]
     assert [(h["n"], h["status"], h["preemptions"]) for h in index["held"]] == [(4, "PREEMPTED", 1)] * 3 + [(0, "WAITING", 0)] * 2
+    assert index["preempted"] == ["req-1", "req-3", "req-4"]
     assert index["at"] is None and index["generators"] == {} and index["pool"] == P.pool_index(served_pool())
     rows = index["rows"]
     assert rows["agree"] and not rows["shard"] and rows["blocks"] == 4 and rows["bytes"] == 2 * 4 * BLOCK_BYTES
@@ -357,9 +366,13 @@ class Request:
 
 
 def fresh_engine(seams, directory: Path, cut, workers: list[NS]):
-    """An in-process engine as `engine.handle` walks one, its core behind a seam with ``cut`` and a carried pool."""
+    """An in-process engine as `engine.handle` walks one, its core behind a seam with ``cut`` and a carried pool. An
+    aborted request leaves the scheduler at once, and the scheduler has it to tell the runners until the next step."""
+    pool = Pool(8)
     sched = NS(requests={}, waiting=Queue(), running=[], skipped_waiting=Queue(), current_step=0,
-               kv_cache_manager=NS(block_pool=Pool(8)))
+               reset_preempted_req_ids=set(), prev_step_scheduled_req_ids=set(), finished=[],
+               kv_cache_manager=NS(block_pool=pool), reset_prefix_cache=pool.reset_hash)
+    sched.has_requests = lambda: bool(sched.requests or sched.finished)
     cls, seam = seams(cut, directory)
     core = cls(sched)
     core.model_executor = executor(workers)
@@ -367,7 +380,21 @@ def fresh_engine(seams, directory: Path, cut, workers: list[NS]):
     def add_request(rid: str, prompt: dict, params) -> None:
         sched.requests[rid] = r = Request(rid, prompt["prompt_token_ids"], params)
         sched.waiting.add_request(r)
-    return NS(engine_core=NS(engine_core=core), add_request=add_request), sched, seam, core
+
+    def abort_request(ids: list[str], internal: bool = False) -> None:
+        assert internal, "the scheduler's ids are the engine's internal ones"
+        sched.waiting.remove_requests([sched.requests.pop(rid) for rid in ids])
+        sched.finished.extend(ids)
+
+    def step() -> list:
+        eng.steps += 1
+        if eng.stuck:
+            return []
+        sched.finished.clear()
+        return []
+    eng = NS(engine_core=NS(engine_core=core), add_request=add_request, abort_request=abort_request, step=step, steps=0,
+             stuck=False)
+    return eng, sched, seam, core
 
 
 def kept_edge(directory: Path) -> tuple[Path, list[NS]]:
@@ -378,6 +405,7 @@ def kept_edge(directory: Path) -> tuple[Path, list[NS]]:
         w.model_runner.requests["a"].generator.manual_seed(7)
         w.model_runner.requests["a"].generator.set_offset(8)
     sched = NS(running=[], skipped_waiting=[], current_step=40, kv_cache_manager=NS(block_pool=served_pool()),
+               reset_preempted_req_ids={"a"},
                waiting=[NS(request_id="a", num_output_tokens=2, status=Status.PREEMPTED, num_preemptions=2),
                         NS(request_id="b", num_output_tokens=0, status=Status.WAITING, num_preemptions=0)])
     pool = P.CarriedPool(directory, False, lambda c: None, clock=lambda: 0.0)
@@ -408,6 +436,7 @@ def test_a_fresh_engine_is_started_from_a_kept_edge(seams, tmp_path: Path, monke
     assert (a.request_id, a.outputs, a.status, a.prompt_token_ids) == ("a", [9, 8], Status.PREEMPTED, [1, 2, 3])
     assert (b.request_id, b.outputs, b.status) == ("b", [], Status.WAITING) and list(sched.requests) == ["a", "b"]
     assert (a.num_preemptions, b.num_preemptions) == (2, 0)     # vLLM takes a resumed request's cache hit past its prompt
+    assert sched.reset_preempted_req_ids == {"a"}               # the next scheduler output names it, as serving's did
     for w in ws:
         (rid, state), = w.model_runner.requests.items()
         assert (rid, state.prompt_token_ids, state.sampling_params, state.output_token_ids) == ("a", [1, 2, 3], "sampled", [9, 8])
@@ -417,6 +446,37 @@ def test_a_fresh_engine_is_started_from_a_kept_edge(seams, tmp_path: Path, monke
     assert not cut.due(core)
     P.close(eng, seam=seam)
     assert cut.due(core)
+
+
+def test_a_reruns_engine_is_emptied_and_started_from_an_edge_again(seams, tmp_path: Path,
+                                                                   monkeypatch: pytest.MonkeyPatch) -> None:
+    """`clear` aborts what the engine holds, steps it until the scheduler has told the runners, empties the prefix cache
+    and forgets what the scheduler and the cut kept; `load` then takes the engine as it takes a fresh one, and removes
+    the closing edge the last rerun of the window left."""
+    fake_vllm.install(monkeypatch).set("vllm.v1.worker.gpu_input_batch:CachedRequestState", lambda **kw: NS(**kw))
+    monkeypatch.setattr(torch, "Generator", Generator)
+    d, served = kept_edge(tmp_path / "served")
+    ws = [worker(r, 2, fill=False) for r in range(2)]
+    cut = CP.Cut(every_steps=10)
+    eng, sched, seam, core = fresh_engine(seams, tmp_path / "rerun", cut, ws)
+    requests = {"a": ([1, 2, 3], "sampled", [9, 8, 7, 6]), "b": ([4], "greedy", [5])}
+    P.load(eng, d, requests, seam=seam)
+    P.close(eng, seam=seam)
+    cut.seq.update(a=0, b=1)
+    cut.carried["a"] = 2
+    sched.prev_step_scheduled_req_ids.add("a")
+    (tmp_path / "rerun" / "edge-4").mkdir(parents=True)
+    assert P.clear(eng, seam=seam) == 2 and eng.steps == 1
+    assert not sched.requests and not sched.finished and not sched.prev_step_scheduled_req_ids
+    assert cut.next_due == float("inf") and not cut.seq and not cut.carried
+    assert not sched.kv_cache_manager.block_pool.cached_block_hash_to_block._cache
+    got = P.load(eng, d, requests, seam=seam)
+    assert got["resumed"] == 1 and [r.request_id for r in sched.waiting] == ["a", "b"]
+    assert P.pool_index(sched.kv_cache_manager.block_pool) == P.pool_index(served_pool())
+    assert not (tmp_path / "rerun" / "edge-4").exists()
+    eng.stuck = True
+    with pytest.raises(RuntimeError, match="still holds requests or a step in flight 64 steps after its 2 requests"):
+        P.clear(eng, seam=seam)
 
 
 def test_a_load_is_refused_into_an_engine_that_is_not_the_reruns(seams, tmp_path: Path) -> None:

@@ -168,6 +168,19 @@ def test_a_resumed_request_sent_again_in_full_is_no_cache_hit_of_a_new_one_and_a
     assert trace._preempted == set()
 
 
+def test_a_trace_placed_where_another_engines_was_numbers_its_steps_from_there():
+    """An engine started from another's state: its trace numbers the next step as the other's would have, and names a
+    request the other had preempted as resumed where its scheduler sends it again among the new ones."""
+    sched = FakeScheduler(budget=16, max_seqs=4)
+    trace = ST.StepTrace().install(sched)
+    trace.place(40, 2, preempted={"a"})
+    assert (trace.scheduled, trace.empty, trace._preempted) == (40, 2, {"a"})
+    drive(sched, {0: [_req("a", 4, [5, 6], 2)]})
+    assert [r["step"] for r in trace.records if r["kind"] == "step"] == [40, 41] and trace.scheduled == 42
+    assert ST.step_geometry(SimpleNamespace(scheduled_new_reqs=[SimpleNamespace(req_id="a", num_computed_tokens=0)]),
+                            preempted={"a"})[2] == ["a"]
+
+
 def test_an_abort_from_outside_the_scheduler_is_recorded_as_a_finish(tmp_path):
     sched = FakeScheduler(budget=16)
     trace = ST.StepTrace().install(sched)

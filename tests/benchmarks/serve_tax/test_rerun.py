@@ -3,6 +3,7 @@ rerun's loop over a stand-in engine, and its comparison with serving."""
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 import types
 from pathlib import Path
@@ -149,7 +150,7 @@ class Engine:
     def __init__(self, pool: Path, closing: dict, rows: bytes = b"") -> None:
         self.engine_core = NS(scheduler=Sched(), model_executor=NS(collective_rpc=lambda fn, args=(): []))
         self.boundary = NS(edges=[], dir=pool)
-        self.closing, self.rows, self.closed = closing, rows, False
+        self.closing, self.rows, self.closed, self.cleared = closing, rows, False, 0
         self.sampled: dict[str, list[int]] = {}
 
     def add_request(self, r, prompt, params):
@@ -160,7 +161,8 @@ class Engine:
 
     def step(self):
         sched = self.engine_core.scheduler
-        if self.closed and not self.boundary.edges:
+        if self.closed:
+            self.closed = False
             held = [{"id": r, "n": len(SERVED[r]) - len(left), "status": "PREEMPTED" if len(left) < len(SERVED[r]) else "WAITING",
                      "preemptions": int(len(left) < len(SERVED[r]))} for r, left in sched.requests.items()]
             idx = {**self.closing, "held": held, "step": sched.current_step}
@@ -189,17 +191,27 @@ def engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     def made(w: dict, rows: bytes = b"") -> Engine:
         eng = Engine(tmp_path / "rerun-pool", w["closing"], rows)
 
-        def load(e, directory, requests):
+        def load(e, directory, requests, seam=None):
+            assert not e.engine_core.scheduler.requests, "an edge is loaded into an empty engine"
             idx = json.loads((Path(directory) / "index.json").read_text())
             for h in idx["held"]:
                 e.add_request(h["id"], {"prompt_token_ids": requests[h["id"]][0]}, requests[h["id"]][1])
                 del e.engine_core.scheduler.requests[h["id"]][:h["n"]]
             e.engine_core.scheduler.current_step = idx["step"]
-            return {"resumed": sum(h["status"] == "PREEMPTED" for h in idx["held"]), "loaded": [{"rank": 0, "blocks": 2}]}
+            shutil.rmtree(e.boundary.dir / f"edge-{idx['edge'] + 1}", ignore_errors=True)
+            return {"held": idx["held"], "preempted": [], "resumed": sum(h["status"] == "PREEMPTED" for h in idx["held"]),
+                    "loaded": [{"rank": 0, "blocks": 2}]}
+
+        def clear(e, seam=None):
+            e.engine_core.scheduler.requests.clear()
+            e.sampled.clear()
+            e.closed = False
+            e.cleared += 1
 
         monkeypatch.setattr(RR.R, "engine", lambda *a, **kw: eng)
         monkeypatch.setattr(carried_pool, "load", load)
-        monkeypatch.setattr(carried_pool, "close", lambda e: setattr(e, "closed", True))
+        monkeypatch.setattr(carried_pool, "clear", clear)
+        monkeypatch.setattr(carried_pool, "close", lambda e, seam=None: setattr(e, "closed", True))
         monkeypatch.setattr(handle, "core", lambda e: e.engine_core)
         monkeypatch.setattr(core_gate.SEAM, "made", lambda core, name: eng.boundary)
         return eng
@@ -221,14 +233,15 @@ def served_window(tmp_path: Path, k: int = 0) -> dict:
 def test_a_rerun_adds_each_arrival_at_its_step_holds_what_arrived_at_the_closing_edge_and_stops_at_it(tmp_path: Path, engine):
     w = served_window(tmp_path)
     eng = engine(w, bytes(range(12)))
-    got = RR.rerun(w, [], tmp_path)
+    second, _ = RR.second_engine(w["header"], [], tmp_path)
+    got = RR.rerun(second, w)
     assert sorted(got["steps"]) == [3, 4, 5] and got["closing_dir"] == tmp_path / "rerun-pool" / "edge-1"
     # the step that took the edge went on to sample a token of the next window, which is not this one's
     assert eng.sampled[C] == [30, 31, 32] and got["tokens"] == {A: [11, 12, 13], B: [20, 21, 22], C: [30, 31], D: []}
     assert [h["id"] for h in got["closing"]["held"]] == [A, C, D] and got["loaded"]["resumed"] == 1
     # D, its pass's first request, arrived while serving drained for the closing edge: it goes in once the window's
     # last step is scheduled, three schedules after the opening edge, and is held at the edge
-    assert eng.engine_core.scheduler.resets == [w["opening"]["step"] + 3] and eng.closed
+    assert eng.engine_core.scheduler.resets == [w["opening"]["step"] + 3] and len(eng.boundary.edges) == 1
     out = RR.compare(w, got)
     assert out["bit_exact"] and out["schedule"]["steps_served"] == 3 and out["tokens_served"] == 8
     assert out["closing_edge"]["equal"] and out["closing_edge"]["rows"] == {
@@ -239,7 +252,7 @@ def test_a_rerun_adds_each_arrival_at_its_step_holds_what_arrived_at_the_closing
 def test_a_rerun_that_differs_says_where(tmp_path: Path, engine):
     w = served_window(tmp_path)
     engine(w, bytes(4) + bytes(range(4, 8)) + bytes(4))                # blocks 1 and 5 of the rerun's rows are other bytes
-    got = RR.rerun(w, [], tmp_path)
+    got = RR.rerun(RR.second_engine(w["header"], [], tmp_path)[0], w)
     w["want"][B] = [20, 21, 99]
     w["steps"][4]["rows"] = [[A, None, 1], [B, None, 1]]
     w["closing"] = {**w["closing"], "generators": {A: [7, 1]}, "pool": {**w["closing"]["pool"], "free": [4, 3]}}
@@ -259,8 +272,27 @@ def test_a_rerun_that_runs_dry_short_of_the_closing_edge_is_refused(tmp_path: Pa
     w = served_window(tmp_path)
     w["hi"] += 40
     engine(w)
-    with pytest.raises(SystemExit, match="idle at step .* short of the closing edge"):
-        RR.rerun(w, [], tmp_path)
+    with pytest.raises(SystemExit, match="edge 0: the rerun is idle at step .* short of the closing edge"):
+        RR.rerun(RR.second_engine(w["header"], [], tmp_path)[0], w)
+
+
+def test_one_engine_reruns_window_after_window_emptied_between_two(tmp_path: Path, engine):
+    w = served_window(tmp_path)
+    eng = engine(w, bytes(range(12)))
+    second, _ = RR.second_engine(w["header"], [], tmp_path)
+    first = RR.rerun(second, w)
+    again = RR.rerun(second, w)                                         # the same window, from the same edge
+    assert eng.cleared == 1 and second.windows == 2
+    assert again["tokens"] == first["tokens"] and again["steps"] == first["steps"]
+    assert RR.compare(w, again)["bit_exact"]
+    second.close()
+
+
+def test_an_engine_of_another_context_limit_is_refused(tmp_path: Path, engine):
+    w = served_window(tmp_path)
+    engine(w)
+    with pytest.raises(SystemExit, match="context limit of .*, the served engine's was 9"):
+        RR.second_engine({**w["header"], "config": {**w["header"]["config"], "max_model_len": 9}}, [], tmp_path)
 
 
 def test_rows_differ_where_a_rank_kept_other_blocks_or_none(tmp_path: Path):
@@ -288,5 +320,6 @@ def test_step_diff_counts_a_step_whose_rows_agree_and_another_field_differs_apar
     got = {3: {"rows": [["a", 0, 1]], "resumed": []}, 4: {"rows": [["a", 1, 1]]}}
     d = RR.step_diff(want, got)
     assert (d["steps_differing"], d["first"], d["steps_differing_in_another_field"], d["first_in_another_field"]) == (0, None, 1, 3)
+    assert d["its_fields"] == ["resumed"] and RR.step_diff(want, want)["its_fields"] == []
     d = RR.step_diff(want, {3: got[3]})
     assert d["steps_differing"] == 1 and d["first"] == {"step": 4, "rows": {"served": [["a", 1, 1]], "rerun": None}}

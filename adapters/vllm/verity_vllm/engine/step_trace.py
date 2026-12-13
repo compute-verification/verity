@@ -211,6 +211,13 @@ class StepTrace:
         from its open's ``before_step`` up to its close's."""
         self._emit({"kind": "window", "window": int(window), "event": event, "before_step": self.scheduled})
 
+    def place(self, step: int, empty: int = 0, preempted: Collection[str] = ()) -> None:
+        """Put the trace where another engine's was, for an engine started from that one's state: the next step that
+        schedules tokens gets index ``step``, after ``empty`` schedules that scheduled nothing, with ``preempted`` the
+        requests preempted and not scheduled since."""
+        self.scheduled, self.empty, self._preempted = int(step), int(empty), set(preempted)
+        self._pending.clear()
+
     def install(self, engine: Any) -> StepTrace:
         """Wraps the in-process scheduler of ``engine`` (`handle.scheduler`), or ``engine`` itself where it is the scheduler."""
         sched = self.sched = engine if hasattr(engine, "update_from_output") else handle.scheduler(engine)

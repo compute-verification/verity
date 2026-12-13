@@ -1,0 +1,148 @@
+"""Rerun a window of a served engine on a second engine, from the carried pool the window opened.
+
+A window is the served engine's steps between two window edges, and at each edge its server kept the carried pool
+(`carried_pool`). `Rerun` holds the second engine: an in-process ``LLMEngine`` built as the served one was, under the
+cut's and the carried pool's plugins, started once and handed one window after another. `Rerun.window` takes a `Window`,
+what serving's record says of it: the edge that opens it as kept, the requests the edge held, each request that arrived
+in it with the scheduled step it arrived before, and the step the window ends before. It starts the engine from the
+edge (`carried_pool.load`), adds each arrival right before its step, closes the window once the last step it holds is
+scheduled (`carried_pool.close`) and returns what the engine made of it: its steps as the engine's own step trace
+records them, the tokens each request sampled in it, and the edge the engine kept at its close, which is serving's next
+edge where the rerun is exact. Before a second window the engine is emptied of the first (`carried_pool.clear`).
+
+A window's requests are the caller's to give (their prompts, sampling parameters and, for a held one, its outputs so
+far): this module reads no served record.
+"""
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+__all__ = ["Arrival", "Rerun", "Window"]
+
+
+@dataclass(frozen=True)
+class Arrival:
+    """A request that arrived in a window: before the scheduled step ``before_step``, after ``after_empty`` schedules
+    that scheduled nothing since the step before it; ``reset_before``: the server emptied its prefix cache before it."""
+
+    id: str
+    prompt: Sequence[int]
+    params: Any
+    before_step: int
+    after_empty: int = 0
+    reset_before: bool = False
+
+
+@dataclass(frozen=True)
+class Window:
+    """One window of a served engine: ``opening``, the directory of the edge that opens it; its scheduled steps, from
+    ``lo`` up to ``hi``, as the served step trace numbers them, and ``empty``, the schedules that scheduled nothing
+    right before ``lo``; ``held``, each request the opening edge held (its prompt, sampling parameters and outputs so
+    far); and ``arrivals``. A request that arrived while the served engine drained for the closing edge has
+    ``before_step == hi``."""
+
+    opening: Path
+    lo: int
+    hi: int
+    empty: int
+    held: Mapping[str, tuple[Sequence[int], Any, Sequence[int]]]
+    arrivals: Sequence[Arrival] = ()
+
+
+class Rerun:
+    """The second engine (module docstring). ``engine`` has served nothing; ``clock`` times a window's load and rerun.
+    `close` takes this object's hooks off the engine."""
+
+    def __init__(self, engine: Any, *, seam: Any = None, clock: Callable[[], float] = time.monotonic) -> None:
+        from verity_vllm.engine import core_gate
+        from verity_vllm.engine.hooks import Hooks
+        from verity_vllm.engine.step_trace import StepTrace
+
+        self.engine, self.clock = engine, clock
+        self.seam = core_gate.SEAM if seam is None else seam
+        self.trace = StepTrace().install(engine)
+        self.windows = 0
+        self._pending: list[Arrival] = []
+        self._hooks = Hooks(tag="window-rerun")
+        self._hooks.wrap(self.trace.sched, "schedule", self._before_schedule)
+
+    def _before_schedule(self, schedule: Callable[..., Any]) -> Callable[..., Any]:
+        def wrapped(*a: Any, **kw: Any) -> Any:
+            self._add_due(scheduling=True)
+            return schedule(*a, **kw)
+        return wrapped
+
+    def _add(self, r: Arrival) -> None:
+        from verity_vllm.engine import handle
+
+        if r.reset_before and not handle.scheduler(self.engine).reset_prefix_cache():
+            raise RuntimeError(f"the prefix cache could not be emptied before {r.id} as the server's was: a block was "
+                               "still held")
+        self.engine.add_request(r.id, {"prompt_token_ids": list(r.prompt)}, r.params)
+
+    def _add_due(self, scheduling: bool = False) -> None:
+        """Add each arrival whose place in the step trace is here: before a schedule call, only one that arrived after
+        as many schedules that scheduled nothing as the trace has counted since the last step."""
+        pending, trace = self._pending, self.trace
+        while (pending and pending[0].before_step == trace.scheduled
+               and (not scheduling or pending[0].after_empty == trace.empty)):
+            self._add(pending.pop(0))
+        if pending and pending[0].before_step < trace.scheduled:
+            raise RuntimeError(f"the rerun passed step {pending[0].before_step} before {pending[0].id} arrived")
+
+    def window(self, w: Window) -> dict[str, Any]:
+        """Rerun ``w``. The edge the engine started from (``loaded``, `carried_pool.load`'s), the window's steps by
+        index (``steps``), each request's tokens sampled in it (``tokens``), the closing edge's record and the
+        directory the engine kept it in (``closing``, ``closing_dir``), and the seconds the load and the rerun took."""
+        from verity_vllm.engine import handle
+        from verity_vllm.pipeline import carried_pool
+
+        eng, trace, clock = self.engine, self.trace, self.clock
+        boundary = self.seam.made(handle.core(eng), "boundary")
+        if self.windows:
+            carried_pool.clear(eng, seam=self.seam)
+        self.windows += 1
+        trace.place(w.lo, w.empty)
+        t0 = clock()
+        loaded = carried_pool.load(eng, w.opening, w.held, seam=self.seam)
+        t1 = clock()
+        trace.place(w.lo, w.empty, {h["id"] for h in loaded["held"] if h["status"] == "PREEMPTED"}
+                    - set(loaded["preempted"]))
+        self._pending = pending = sorted(w.arrivals, key=lambda r: r.before_step)
+        first, edges = len(trace.records), len(boundary.edges)
+        tokens: dict[str, list[int]] = {}
+        closed = False
+        while len(boundary.edges) == edges:
+            if not closed and trace.scheduled >= w.hi:
+                # the window's last step is scheduled: what arrived while serving drained for the edge is held there,
+                # so it goes in before the cut
+                while pending:
+                    self._add(pending.pop(0))
+                carried_pool.close(eng, seam=self.seam)
+                closed = True
+            elif not closed and not eng.has_unfinished_requests():
+                self._add_due()
+                if not eng.has_unfinished_requests():
+                    raise RuntimeError(f"the rerun is idle at step {trace.scheduled}, short of the closing edge at {w.hi}")
+            for o in eng.step():
+                tokens[o.request_id] = [int(x) for x in o.outputs[0].token_ids]
+        t2 = clock()
+        handle.executor(eng).collective_rpc(carried_pool.settle)
+        closing = boundary.edges[-1]
+        # the engine goes on into the next window in the step that takes the edge: a token past the edge is not this
+        # window's
+        before = {h["id"]: h["n"] for h in loaded["held"]}
+        for h in closing["held"]:
+            if h["id"] in tokens:
+                tokens[h["id"]] = tokens[h["id"]][:h["n"] - before.get(h["id"], 0)]
+        steps = {r["step"]: r for r in trace.records[first:] if r["kind"] == "step" and w.lo <= r["step"] < w.hi}
+        return {"loaded": loaded, "load_s": t1 - t0, "wall_s": t2 - t1, "steps": steps, "tokens": tokens,
+                "closing": closing, "closing_dir": boundary.dir / f"edge-{closing['edge']}"}
+
+    def close(self) -> None:
+        self._hooks.uninstall()
+        self.trace.uninstall()
