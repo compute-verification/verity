@@ -12,7 +12,7 @@ the verdict reads it.
 uv run pytest tests/benchmarks/lean_records/test_guard.py
 ~~~
 
-It needs nothing but the checkout, and holds the guard's reading of a log and its verdict to fixtures (4 tests, under a
+It needs nothing but the checkout, and holds the guard's reading of a log and its verdict to fixtures (5 tests, under a
 second).
 
 ## Run
