@@ -140,7 +140,9 @@
 # POOL_SHARD set its edges, serve_tax.arm_env), each ARM=K from the edge K it kept to the next (rerun.py) into OUT/rerun-ARM-K, or
 # ARM=K,K,... each of those windows in turn on one engine, or ARM=K,...=eager on an engine that executes eagerly
 # (rerun.py --eager) into OUT/rerun-ARM-K,...-eager, or ARM=K,...=record:I,I,... on such an engine whose observer
-# records steps I of each window, its first step 0 (rerun.py --record), into OUT/rerun-ARM-K,...-record. Then OUT/table.{json,md}. MODEL_ID moonlight serves the replay-determinism benchmark's kept
+# records steps I of each window, its first step 0 (rerun.py --record), into OUT/rerun-ARM-K,...-record.
+# RERUN_FROM=OUT_DIR with no ARMS reruns windows of an earlier job's arms alone, from OUT_DIR/ARM, whose PRIVATE and
+# CHECKPOINT are still on the node: no arm is served, so a rerun is its engine's start and its windows. Then OUT/table.{json,md}. MODEL_ID moonlight serves the replay-determinism benchmark's kept
 # checkpoint on one GPU; glm53 GLM-5.3's on eight; glm53-standin
 # its stand-in on one, a directory under /tmp of the cut config and that checkpoint's tokenizer, and glm53-standin-tp2
 # the stand-in on two; llama8b,
@@ -275,7 +277,7 @@ PLAN_FILE=${PLAN_FILE:-$(ls "$D"/inputs/plan.jsonl 2>/dev/null)}
 unset NCCL_P2P_DISABLE VLLM_USE_DEEP_GEMM
 # Inductor's runtime R0_BLOCK choice (each process times a halved candidate) changes the reduction order: pin it
 export TORCHINDUCTOR_DYNAMIC_SCALE_RBLOCK=0
-replay_only=0; [ -z "${ARMS:-}" ] && [ "${CAPACITY:-0}" != 1 ] && [ -n "${REPLAY_FROM:-}${RESTORE_FROM:-}" ] && replay_only=1
+replay_only=0; [ -z "${ARMS:-}" ] && [ "${CAPACITY:-0}" != 1 ] && [ -n "${REPLAY_FROM:-}${RESTORE_FROM:-}${RERUN_FROM:-}" ] && replay_only=1
 [ -f "$C4" ] || [ $replay_only = 1 ] || [ -n "$PLAN_FILE" ] || [ "$CLIENT" = vllm-bench ] || { echo "serve-tax: no C4 shard (--send it, or C4=PATH)"; exit 2; }
 [ -d "$CK" ] || { echo "serve-tax: no checkpoint at $CK"; exit 2; }
 v=$("$PY" -c 'from vllm._version import __commit_id__ as c; print(c.removeprefix("g"))') || exit 2
@@ -446,7 +448,7 @@ if [ "${1:-}" = leased ]; then
     esac
     dir=rerun-$arm-$rest$how; IFS=, read -ra ks <<< "$rest"
     echo "== rerun of $arm from edge ${ks[*]}${how:+ (${how#-})} $(date -u +%FT%TZ)"
-    "$PY" "$here/rerun.py" --arm-dir "$OUT/$arm" --edge "${ks[@]}" --checkpoint "$CK" --tp "$GPUS" "${flag[@]}" \
+    "$PY" "$here/rerun.py" --arm-dir "${RERUN_FROM:-$OUT}/$arm" --edge "${ks[@]}" --checkpoint "$CK" --tp "$GPUS" "${flag[@]}" \
       ${PRIVATE:+--private "$PRIVATE/$dir"} --out "$OUT/$dir" > "$OUT/$dir.log" 2>&1 \
       || { tail -n 40 "$OUT/$dir.log"; rc=1; }
     tail -n 1 "$OUT/$dir.log"
@@ -462,7 +464,8 @@ print(" ".join(a for a in sys.argv[2:] if S.records(S.ARMS[a])))' "$here" ${ARMS
   [ "$CLIENT" = vllm-bench ] || { echo "serve-tax: the corpus client keeps each request's served ids, and the plan its prompts, on the node: PRIVATE, a directory outside every run's (or CLIENT=vllm-bench)"; exit 2; }
 fi
 if [ "${CAPACITY:-0}" != 1 ] && [ -z "${ARMS:-}" ]; then
-  [ $replay_only = 1 ] || { echo "serve-tax: ARMS: the arms to serve, in order (or only REPLAY with REPLAY_FROM, or RESTORE with RESTORE_FROM)"; exit 2; }
+  [ $replay_only = 1 ] || { echo "serve-tax: ARMS: the arms to serve, in order (or only REPLAY with REPLAY_FROM, RESTORE with RESTORE_FROM, or RERUN with RERUN_FROM)"; exit 2; }
+  [ -z "${RERUN_FROM:-}" ] || [ -n "${RERUN:-}" ] || { echo "serve-tax: RERUN_FROM=$RERUN_FROM names an earlier job's arms: RERUN names the windows of them to rerun"; exit 2; }
   [ -z "${RESTORE_FROM:-}" ] || [ -n "${KV_DIR:-}" ] || { echo "serve-tax: RESTORE_FROM reads the edges' KV bytes in KV_DIR/<arm>: set KV_DIR"; exit 2; }
 elif [ "$CLIENT" = vllm-bench ]; then
   # before the GPUs are held: the arms and the passes each serves checked, each load's pinned dataset file downloaded
