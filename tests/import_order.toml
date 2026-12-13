@@ -357,6 +357,19 @@ paths = [
 
 [[place]]
 paths = [
+    "verity/hardware/device.py",
+    "tests/verity/tests/test_device.py",
+]
+trusted = true
+loads = [
+    "verity/channel.py",
+]
+reaches = [
+    "verity/channel.py",
+]
+
+[[place]]
+paths = [
     "verity/protocols/accounting/compute/pouw/prover",
 ]
 loads = [
@@ -932,17 +945,4 @@ loaded_by = [
     "verity/protocols/policy/training_detection/inference_only/scheme.py",
     "verity/protocols/proof/spot/prover/workload.py",
     "verity/protocols/proof/spot/scheme.py",
-]
-
-[[place]]
-paths = [
-    "verity/hardware/device.py",
-    "tests/verity/tests/test_device.py",
-]
-trusted = true
-loads = [
-    "verity/channel.py",
-]
-reaches = [
-    "verity/channel.py",
 ]
