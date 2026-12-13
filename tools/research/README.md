@@ -3,7 +3,7 @@
 Shared tooling for executing, observing, and coordinating computational work
 during development. One installable package, one CLI (`research`), stdlib
 only. It runs commands and records what happened; it imports nothing from
-Verity's packages (enforced by `tests/test_cli.py::test_no_packages_import`).
+Verity's packages (enforced by `test_cli.py::test_no_packages_import`).
 
 This file is for people changing the tool; its users read the `team` and
 `writing-runs` skills.
@@ -353,7 +353,7 @@ by their cgroup scope (what `research cancel` and a timeout stop), `pyspy.py` du
 `source_identity.py` records which source tree each imported package resolves to. Outside `research`, `infra/ops` reads
 `telemetry.job`'s secret-name pattern, and the vLLM integration's tests import `source_identity`.
 
-`telemetry/fixtures/run_fixtures.sh` checks the classifier against the real kernel, which `tests/test_telemetry.py` feeds
+`telemetry/fixtures/run_fixtures.sh` checks the classifier against the real kernel, which `test_telemetry.py` feeds
 synthetic evidence: each case (`oom_own`, `timeout`, `guardian`, `bystander`, `forkshare`, `writer`, `sampler_killed`,
 `sampler_denied`, `truncated`, `spans`) runs a workload under `tele run`, the memory hog, shared mapping, buffered writer and
 span emitter beside it (`hog.py`, `forkshare.py`, `writer.py`, `spans.py`), and writes what `failure.json` concluded beside the
@@ -518,7 +518,7 @@ needs no reply) and closes a thread it was asked in with `close` (a status line,
 conventions (only handle holders are on Slack, who subscribes to what, the norms) are the `using-slack` skill, and
 `.agents/skills/using-slack/registry.json` names the handles (user groups, and the paths each `owns`), the channels and the
 humans the commands check against. It speaks the Web API over `urllib` with `$SLACK_BOT_TOKEN`, never prints a token, and
-`$SLACK_API_URL` points it elsewhere: `tests/test_slack.py` runs every subcommand against a fake Web API on a local port.
+`$SLACK_API_URL` points it elsewhere: `test_slack.py` runs every subcommand against a fake Web API on a local port.
 `--dry-run` sends nothing and prints each request. Every handle posts through the one bot under its own username, so the
 username is a label: `verify-author` proves a post is Verity's bot, a listed alerting bot or a named human, not which handle
 wrote it. The same bot can place each reaction on a message only once, which is why an announcement's addressees answer with
