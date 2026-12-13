@@ -14,7 +14,8 @@ subprotocols' packages:
   `product id subprotocols`, the `Core.Protocol` of the older composition, with its verdict rule, its formats and the commitment's binding (`Product.lean`);
   `same id ss components`, the product whose subprotocols `ss` must commit to one record (`Same.lean`), and `tiedSame id
   ss ties components`, `same` whose subprotocols of each tie must name one value (`TiedSame.lean`); all over blobs
-  (`Blobs.lean`); the stub subprotocols (`Stubs.lean`); and the `#guard`s that pin the rules (`Guards.lean`).
+  (`Blobs.lean`). The stub subprotocols and the `#guard`s that pin the rules are the protocol examples' test package's
+  (`tests/verity/protocols/lean/ProtocolExamples/Stubs.lean`, `CompositionGuards.lean`).
 - `core_onsite` (`verity/protocols/onsite/verifier/lean`): onsite's list, and its older composition `Core.Onsite.protocol` (`verity/onsite/v1`): SPOT, the inference-only policy,
   Pearl+'s run verdict, PoUS, PoUB-P2 (on PoUS's store), network attestation and the memory attester's
   wipe, the policy and SPOT on one registration record, Pearl+'s run on it and its W the one it is chained after, as at
@@ -113,7 +114,8 @@ subprotocol accepts its own case, and the commitment is `bind` of the subprotoco
 
 Every subprotocol of both products is ported to its own `Core.Protocol`.
 
-A subprotocol without a port is a stub, `Core.Example.protocol` under an id that says so (`Stubs.lean`). A port replaces
+A subprotocol without a port is a stub, `Core.Example.protocol` under an id that says so
+(`tests/verity/protocols/lean/ProtocolExamples/Stubs.lean`). A port replaces
 its stub in `Core.Onsite.components` and `Core.Remote.components` with its own `Core.Protocol` value, its package a
 `[[require]]` of each product, keeping each list in the order of its ids (`ordered`, which each product's `#guard`
 checks), and deletes the stub. The difftest's reference (`tests/verity/protocols/run/verifier/lean/reference.py`) replaces the stub's mirror with the port's

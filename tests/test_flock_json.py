@@ -34,8 +34,6 @@ PENDING: dict[tuple[str, str], str] = {
         "the in-place reader's switch: a string holding an escape is read from its own slice of the text",
     (INTERFACE + "Protocol/Canonical.lean", "refusal"):
         "the in-place reader's switch: the reason Core.canonicalJson gives for a text it refuses",
-    (INTERFACE + "Example.lean", "refusal"): "the example's guards' switch: an answer line read back",
-    (INTERFACE + "Example.lean", "profileRefusal"): "the example's guards' switch: a profile read back",
 }
 
 #: `/- … -/` and `-- …`, blanked so that line numbers stay
