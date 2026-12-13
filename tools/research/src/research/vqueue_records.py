@@ -283,7 +283,8 @@ def commit(driver: Landing, sha: str, rid: str, prs: Iterable[int],
     prs = " ".join(f"#{n}" for n in prs) or f"`{into}` {sha[:12]}"
     warned = bookkeeping_warnings(driver.q.store, rid, driver.fetch)
     message, identity = lock_message(prs, rid, into, sha, warned, files, changed), driver.q.identity
-    made = _git(repo, "commit-tree", tree, "-p", sha, "-m", message, env=identity).stdout.strip()
+    # the message goes on stdin: an argument holds at most 128 KiB (MAX_ARG_STRLEN), and a rename's records name more
+    made = _git(repo, "commit-tree", tree, "-p", sha, "-F", "-", env=identity, input=message).stdout.strip()
     if not made:
         raise QueueError(f"git commit-tree of {sha[:12]}'s records commit printed no commit")
     if why := unvouched(driver, rid, made):
@@ -305,7 +306,7 @@ def _carry(repo: Path, made: str, onto: str, files: list[str], message: str, ide
         tree = _git(repo, "write-tree", env=index).stdout.strip()
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-    carried = _git(repo, "commit-tree", tree, "-p", onto, "-m", message, env=identity).stdout.strip()
+    carried = _git(repo, "commit-tree", tree, "-p", onto, "-F", "-", env=identity, input=message).stdout.strip()
     if not carried:
         raise QueueError(f"git commit-tree of {made[:12]}'s records carried onto {onto[:12]} printed no commit")
     return carried
