@@ -307,6 +307,15 @@ def test_one_engine_reruns_window_after_window_emptied_between_two(tmp_path: Pat
     second.close()
 
 
+def test_the_second_engine_executes_eagerly_only_where_asked(tmp_path: Path, engine, monkeypatch):
+    w = served_window(tmp_path)
+    eng, built = engine(w), []
+    monkeypatch.setattr(RR.R, "engine", lambda argv, checkpoint, header, eager, tp: built.append(eager) or eng)
+    RR.second_engine(w["header"], [], tmp_path)
+    RR.second_engine(w["header"], [], tmp_path, eager=True)
+    assert built == [False, True]
+
+
 def test_an_engine_of_another_context_limit_is_refused(tmp_path: Path, engine):
     w = served_window(tmp_path)
     engine(w)

@@ -138,7 +138,8 @@
 # OUT/replay-ARM-PASS-from-start; each compared with OUT/replay-compiled's tokens where it was made. RERUN then reruns
 # windows of this job's arms that cut and kept the carried pool (prod-carried; CUT_EVERY_STEPS, POOL_SHARD and POOL_KEEP
 # set its edges, serve_tax.arm_env), each ARM=K from the edge K it kept to the next (rerun.py) into OUT/rerun-ARM-K, or
-# ARM=K,K,... each of those windows in turn on one engine. Then OUT/table.{json,md}. MODEL_ID moonlight serves the replay-determinism benchmark's kept
+# ARM=K,K,... each of those windows in turn on one engine, or ARM=K,...=eager on an engine that executes eagerly
+# (rerun.py --eager) into OUT/rerun-ARM-K,...-eager. Then OUT/table.{json,md}. MODEL_ID moonlight serves the replay-determinism benchmark's kept
 # checkpoint on one GPU; glm53 GLM-5.3's on eight; glm53-standin
 # its stand-in on one, a directory under /tmp of the cut config and that checkpoint's tokenizer, and glm53-standin-tp2
 # the stand-in on two; llama8b,
@@ -437,9 +438,11 @@ if [ "${1:-}" = leased ]; then
     tail -n 1 "$OUT/$dir.log"
   done
   for item in ${RERUN:-}; do
-    arm=${item%%=*}; dir=rerun-$arm-${item##*=}; IFS=, read -ra ks <<< "${item##*=}"
-    echo "== rerun of $arm from edge ${ks[*]} $(date -u +%FT%TZ)"
-    "$PY" "$here/rerun.py" --arm-dir "$OUT/$arm" --edge "${ks[@]}" --checkpoint "$CK" --tp "$GPUS" \
+    arm=${item%%=*}; rest=${item#*=}; flag=(); how=
+    [ "${rest##*=}" = eager ] && { flag=(--eager); how=-eager; rest=${rest%=eager}; }
+    dir=rerun-$arm-$rest$how; IFS=, read -ra ks <<< "$rest"
+    echo "== rerun of $arm from edge ${ks[*]}${how:+ (eager)} $(date -u +%FT%TZ)"
+    "$PY" "$here/rerun.py" --arm-dir "$OUT/$arm" --edge "${ks[@]}" --checkpoint "$CK" --tp "$GPUS" "${flag[@]}" \
       ${PRIVATE:+--private "$PRIVATE/$dir"} --out "$OUT/$dir" > "$OUT/$dir.log" 2>&1 \
       || { tail -n 40 "$OUT/$dir.log"; rc=1; }
     tail -n 1 "$OUT/$dir.log"

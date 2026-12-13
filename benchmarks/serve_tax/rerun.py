@@ -1,12 +1,13 @@
 """Rerun the window a kept edge opens (`serve_tax`'s ``prod-carried``) from the carried pool the edge kept, and say how
 close the rerun came.
 
-    rerun.py --arm-dir OUT/prod-carried --edge K [K ...] [--checkpoint DIR] [--tp N] [--fresh-tactics] --private DIR --out DIR
+    rerun.py --arm-dir OUT/prod-carried --edge K [K ...] [--checkpoint DIR] [--tp N] [--eager] [--fresh-tactics] --private DIR --out DIR
 
 The served arm cut every running request at each window edge and kept the carried pool there
 (`verity_vllm.pipeline.carried_pool`: under its private directory, ``pool/edge-K``). The window edge K opens ends at edge
 K+1. This builds the served engine again in this process, as `replay` does (the served line, the arm's plugins and
-environment, the served FlashInfer tactics), once, and hands it each window in turn (`verity_vllm.pipeline.window_rerun`):
+environment, the served FlashInfer tactics; under ``--eager`` with eager execution, whatever the served engine ran:
+the engine an observer can read every kernel's operands in), once, and hands it each window in turn (`verity_vllm.pipeline.window_rerun`):
 the engine starts from edge K (`carried_pool.load`: the pool's index and rows at the same block ids, each held request
 with its outputs so far), takes each request that arrived in the window right before the scheduled step it arrived
 before, the prefix cache emptied where the server's was emptied between two passes, and cuts once it has scheduled the
@@ -108,15 +109,15 @@ def window(arm_dir: Path, k: int) -> dict[str, Any]:
 
 
 def second_engine(header: dict, server_argv: list[str], checkpoint: Path, tp: int = 1,
-                  up: Callable[[], None] | None = None) -> tuple[Any, float]:
+                  up: Callable[[], None] | None = None, eager: bool = False) -> tuple[Any, float]:
     """The served engine built again (`replay.engine`) for reruns of its windows (`window_rerun.Rerun`), and the seconds
-    it took to be up; ``header`` is the served step trace's, and ``up`` is called once the engine is up, before any
-    edge is loaded (`replay.refuse_tactics`)."""
+    it took to be up; ``header`` is the served step trace's, ``up`` is called once the engine is up, before any
+    edge is loaded (`replay.refuse_tactics`), and ``eager`` builds it with eager execution."""
     sys.path.insert(0, str(ROOT / "adapters/vllm"))
     from verity_vllm.pipeline.window_rerun import Rerun
 
     t0 = time.monotonic()
-    eng = R.engine(server_argv, checkpoint, header, False, tp)
+    eng = R.engine(server_argv, checkpoint, header, eager, tp)
     if up:
         up()
     ready = time.monotonic() - t0
@@ -247,6 +248,7 @@ def main(argv: list[str] | None = None) -> int:
                     help="each edge whose window is rerun, to the edge after it, one after another on one engine")
     ap.add_argument("--checkpoint", type=Path)
     ap.add_argument("--tp", type=int, default=1, help="the tensor-parallel width the window was served at")
+    ap.add_argument("--eager", action="store_true", help="the rerun's engine executes eagerly")
     ap.add_argument("--fresh-tactics", action="store_true",
                     help="the engine times FlashInfer's autotune tactics itself instead of running the served engine's")
     ap.add_argument("--private", type=Path, required=True,
@@ -268,11 +270,13 @@ def main(argv: list[str] | None = None) -> int:
     R.refuse_tactics(tactics, under, meta.get("autotune"))
     out = {"schema": "verity-bench/serve-tax/rerun/v1", "arm_dir": str(a.arm_dir), "run_id": SHARED.RESEARCH_RUN_ID,
            "served_run_id": meta.get("run_id"), "edges": edges(a.arm_dir), "settings": settings, "gpus": a.tp,
+           "mode": "eager" if a.eager else "compiled",
+           "served_mode": "eager" if "--enforce-eager" in meta["server_argv"] else "compiled",
            "private": str(a.private), "finished": False, "windows": []}
     # what serving's edges cost is the record's whether or not a rerun reaches its closing edge
     (a.out / "rerun.json").write_text(json.dumps(out, indent=1))
     second, ready = second_engine(windows[0]["header"], meta["server_argv"], a.checkpoint or Path(meta["checkpoint"]),
-                                  a.tp, lambda: R.refuse_tactics(tactics, under, meta.get("autotune")))
+                                  a.tp, lambda: R.refuse_tactics(tactics, under, meta.get("autotune")), a.eager)
     out |= {"tactics": R.tactics_ran(tactics, under), "engine_ready_s": ready}
     for w in windows:
         got = rerun(second, w)
