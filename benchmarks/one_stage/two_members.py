@@ -55,12 +55,14 @@ def fixed(w, seed: int = 0) -> dict[str, bytes]:
     return {p: hashlib.shake_256(f"{seed} {p}".encode()).digest(n * rows.SALT_BYTES) for p, n in rows.full_ports(w).items()}
 
 
-def window(d: Path, own: str | None = None, tie: dict | None = None, interleaved: bool = False) -> Path:
+def window(d: Path, own: str | None = None, tie: dict | None = None, after: dict | None = None,
+           interleaved: bool = False) -> Path:
     """The window written to ``d``. ``own``: the K = 128 proof blocks read their ``sw`` from a value of that name the
     Program takes, registered afresh under the run root as one 32-bit word a unit, the width it is read at, and the window
     is in the run-inputs form (`IF.Circuit`'s ``run_inputs``), the one whose positions give a registered input node its
     rows (`Flock.OneCircuit.pos`). ``tie``: an earlier record W, which registers that value first instead (its entry is
-    added to W's ``registered``), the window's docket chained right after W. ``interleaved``: K = 128 has two units in
+    added to W's ``registered``), the window's docket chained right after W. ``after``: an earlier record W the window's
+    docket is chained right after, none of whose values the window takes. ``interleaved``: K = 128 has two units in
     C's root, one range each around K = 256's (`INTERLEAVED`), under `INTERLEAVED_DESIGN`, in the run-inputs form, since
     a template split into members has its ports read from its run input nodes."""
     units = (2, 1) if interleaved else (1, 1)
@@ -82,19 +84,21 @@ def window(d: Path, own: str | None = None, tie: dict | None = None, interleaved
                                                                 window=RUN if tie is None else None)}
     if tie is not None:
         tie["registered"].append(values[own].entry())
+    earlier = tie if tie is not None else after
     win = IF.Window(circuit, RUN, RND.parse_design(INTERLEAVED_DESIGN if interleaved else DESIGN), 4, registered=values)
     for t, k, (x, w, sx, sw) in zip(TEMPLATES, KS, data):
         ins = [x.view(np.uint8), sx.view(np.uint32), w.view(np.uint8), sw.view(np.uint32)]
         out = np.asarray(evaluate_batch(t, *ins, kernel="reference"), dtype=np.uint16)
         win.record(t, ins, [out])
     win.write(win.close(salts_of=fixed(win)), d, {"label": "test"}, registrar=DK,
-              previous=None if tie is None else DD.digest(tie))
+              previous=None if earlier is None else DD.digest(earlier))
     return d
 
 
-def binaries(d: Path) -> dict[str, Path]:
+def binaries(d: Path, tmpl_unit: Path | None = None) -> dict[str, Path]:
     """The prover, built into ``d``, the Lean verifier and the outer prover. Refuses with `Missing` where check's
-    lean-build step has not built the Lean ones or this machine has nothing to build the prover on."""
+    lean-build step has not built the Lean ones or this machine has nothing to build the prover on. ``tmpl_unit``: a
+    built `flock-tmpl-unit`, which a window of a served model's size needs: the one made here is interpreted."""
     lean = {"lean": LEAN / "verity-verify-proof", "zk-server": LEAN / "flock-zk-server", "lower": LEAN / "flock-lower-check"}
     if not all(p.is_file() for p in lean.values()):
         raise Missing(f"no {' or '.join(p.name for p in lean.values())} under {LEAN}: check's lean-build step builds them")
@@ -106,18 +110,21 @@ def binaries(d: Path) -> dict[str, Path]:
         raise RuntimeError(f"check_build.sh bin: {p.stdout[-2000:]}\n{p.stderr[-4000:]}")
     # the door's member circuits are templated: the prover reads each unit placed by `flock-tmpl-unit`, here run on the
     # verifier package's build rather than built as an executable of a copy of it
-    tmpl_unit = d / "flock-tmpl-unit"
-    tmpl_unit.write_text(f"#!/bin/sh\ncd {LEAN.parents[2]} && exec lake env lean --run {TMPL_UNIT} \"$@\"\n")
-    tmpl_unit.chmod(0o755)
+    if tmpl_unit is None:
+        tmpl_unit = d / "flock-tmpl-unit"
+        tmpl_unit.write_text(f"#!/bin/sh\ncd {LEAN.parents[2]} && exec lake env lean --run {TMPL_UNIT} \"$@\"\n")
+        tmpl_unit.chmod(0o755)
     return {"bin": prover, **lean, "tmpl-unit-bin": tmpl_unit}
 
 
 def audit(tmp: Path, window: Path, binaries: dict[str, Path], *flags: str,
-          more: dict[str, str] | None = None, design: str = RULE, ports: int = 2) -> tuple[int, dict, Path, str]:
+          more: dict[str, str] | None = None, design: str = RULE, ports: int = 2,
+          run: str = RUN) -> tuple[int, dict, Path, str]:
     """``records_audit.py audit`` of ``window`` into ``tmp/audit`` as `v3c_audit` runs it, on a local challenger's coins,
     under the rate ``design`` (``--sampling-design``, `RULE` unless given), which names the window's sampling design
-    over its proof blocks, on ``ports`` reserved ports (at least the sessions it runs), with ``more`` added to its
-    environment -> (its exit code, its summary, its out directory, the end of its output for a failure's message)."""
+    over its proof blocks, on ``ports`` reserved ports (at least the sessions it runs), held to the run root ``run``
+    (``--run``: a served window's is its serve's), with ``more`` added to its environment -> (its exit code, its
+    summary, its out directory, the end of its output for a failure's message)."""
     out, main = tmp / "audit", tmp / "main.txt"
     main.write_text(subprocess.run(["git", "-C", str(ROOT), "rev-list", "--first-parent", "HEAD"], capture_output=True,
                                    text=True, check=True).stdout)
@@ -125,7 +132,7 @@ def audit(tmp: Path, window: Path, binaries: dict[str, Path], *flags: str,
                                                  "verity/protocols/proof/flock/prover/python", "adapters/vllm"))
     argv = [sys.executable, str(ROOT / "benchmarks" / "prove_path" / "records_audit.py"), "audit", "--window", str(window),
             "--sampling-design", design, "--circuit", hashlib.sha512((window / "circuit.json").read_bytes()).hexdigest(),
-            "--run", RUN, "--challenger", "local", "--main", str(main), "--m0-pythonpath", m0,
+            "--run", run, "--challenger", "local", "--main", str(main), "--m0-pythonpath", m0,
             *(x for k, p in binaries.items() for x in (f"--{k}", str(p))), "--ports", str(ports), "--out", str(out), *flags]
     # no setting of the prover's or the sessions' that the caller's environment happens to hold (FC_*, FLOCK_CHALLENGER)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("FC_", "FLOCK_"))}

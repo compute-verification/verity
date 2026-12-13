@@ -7,6 +7,7 @@ suite, and the composition difftest's list never accepts; only here do a list's 
 one list among its parties."""
 from __future__ import annotations
 
+import functools
 import importlib.util
 import json
 import shutil
@@ -20,6 +21,7 @@ pytest.importorskip("torch")
 import verity_difftest as D
 from verity_difftest import settings as opt
 
+from verity.commitments.domains import POUS_P2_SETUP as SETUP
 from verity.runtime import loop
 from verity.runtime.runner import run
 
@@ -76,6 +78,43 @@ def test_the_run_reads_the_configuration_it_is_given_and_refuses_another_lists(t
         L.auditor(L.REMOTE, other)
 
 
+def test_a_configuration_at_an_epochs_division_states_the_policys_parameters_its_case_is_made_at(tmp_path):
+    made = {"alpha": [3, 7], "gamma": 12345}
+    given = L.at_division(L.REMOTE, (None, None, ({"params": made},), None), tmp_path)
+    assert L.auditor(L.REMOTE, given)[L.SC.INFERENCE_ONLY] == made
+    assert {k: v for k, v in L.auditor(L.REMOTE, given).items() if k != L.SC.INFERENCE_ONLY} == \
+        {k: v for k, v in L.auditor(L.REMOTE).items() if k != L.SC.INFERENCE_ONLY}
+
+
+@pytest.mark.parametrize("argv", [["remote", "--from-division"],
+                                  ["remote", "--served", "d", "--out", "o", "--from-division", "--config", "c.toml"]])
+def test_the_policys_parameters_come_off_the_division_only_for_a_window_the_run_does_not_size(argv, capsys):
+    with pytest.raises(SystemExit):
+        L.main(argv)
+    assert "--from-division" in capsys.readouterr().err
+
+
+def test_an_audit_is_of_the_window_a_serve_directory_holds_committed(tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        L.main(["remote", "--audit", "registered.json", "ab" * 64, L.RATE])
+    assert "--audit" in capsys.readouterr().err
+    with pytest.raises(RuntimeError, match="0 committed windows"):
+        L.audit_served(tmp_path, tmp_path / "built", tmp_path / "registered.json", "ab" * 64, L.RATE)
+    assert not (tmp_path / "built").exists()
+
+
+def test_spots_parameters_that_name_no_outputs_state_none_and_any_other_key_left_out_is_refused():
+    """A window chained after a record it takes no value of leaves `outputs` out of SPOT's parameters, and the list
+    takes it from the statement all the same."""
+    takes = L.hosted(L.REMOTE).ask("takes")[L.SC.SAMPLED]
+    params = {key: key for key in takes if key != "outputs"} | {"delta": "1/2"}
+    (own,), said = L.taken(L.REMOTE, [L.SC.SAMPLED], [params])
+    assert own == {"delta": "1/2"} and said[takes["outputs"]] == {}
+    assert said == {name: key for key, name in takes.items() if key != "outputs"} | {takes["outputs"]: {}}
+    with pytest.raises(RuntimeError, match="its parameters state no program, which the list takes as program"):
+        L.taken(L.REMOTE, [L.SC.SAMPLED], [{k: v for k, v in params.items() if k != "program"}])
+
+
 @OPT_IN
 def test_remotes_list_accepts_one_honest_run(phase):
     _accepted(L.REMOTE, phase)
@@ -110,6 +149,76 @@ def test_remotes_list_accepts_spots_entry_on_an_interleaved_window(tmp_path):
 @OPT_IN
 def test_onsites_list_accepts_one_honest_run(phase):
     _accepted(L.ONSITE, phase)
+
+
+@OPT_IN
+def test_onsites_list_accepts_one_honest_run_by_machine(phase):
+    """Only here does a role run from its own machine's bindings and state alone, dialing roles that may not listen yet,
+    and only here is space's and bandwidth's ``setup`` read back from what the verifier of the setup's run, `verity
+    run`'s before the list's, kept in its state."""
+    d = phase[0].tmp.parents[1]
+    args = L.arguments(L.ONSITE, phase, d / L.DEVICES, state=d / L.VERIFIER_STATE,
+                       set_up=functools.partial(L.setup_run, d / L.SETUP, d / L.VERIFIER_STATE))
+    kept = L.kept_of(d / L.VERIFIER_STATE)
+    assert all(json.loads(bytes.fromhex(kept[SETUP])) == args[0][k]["setup"] for k in (2, 4))
+    codes, each = L.run_by_machine(L.ONSITE, args, phase, d, devices=d / L.DEVICES)
+    assert codes == dict.fromkeys(("auditor-host", "prover-node", "gate-host"), 0)
+    assert each["verifier"]["outcomes"]["verifier"] == L.ACCEPT
+
+
+@OPT_IN
+def test_onsites_devices_store_is_the_one_pous_setups_spec_leaves_and_its_verifier_keeps_what_it_published(tmp_path):
+    ML, _ = L._neighbours()
+    (kept := tmp_path / L.VERIFIER_STATE / "verifier" / loop.KEPT).parent.mkdir(parents=True)
+    kept.write_text(json.dumps({"an earlier run's": "00"}))
+    params, _, root = ML.on_devices(tmp_path / L.DEVICES, L.auditor(L.ONSITE), tmp_path / L.VERIFIER_STATE)
+    held = L.kept_of(tmp_path / L.VERIFIER_STATE)
+    assert sorted(held) == sorted(["an earlier run's", SETUP])
+    published = json.loads(bytes.fromhex(held[SETUP]))
+    assert published == params[0]["setup"] == params[1]["setup"] and published["root"] == root
+
+
+def test_verity_run_runs_pous_setups_spec_and_the_prover_leaves_the_store_its_verifier_published(tmp_path):
+    """Only here does `verity run` run a spec that is no list, from its configuration and bindings, each party in a
+    process of its own: a build of `product` and a few seconds."""
+    from verity import build as K
+
+    ML, _ = L._neighbours()
+    d, state = tmp_path / L.SETUP, tmp_path / L.VERIFIER_STATE
+    store = ML.spec_store(L.auditor(L.ONSITE)[ML.pous.PROTOCOL]["point"], set_up=functools.partial(L.setup_run, d, state))
+    assert K.parse((d / L.SETUP_CONFIG.name).read_text())["params"] == K.parse(L.SETUP_CONFIG.read_text())["params"]
+    assert json.loads(bytes.fromhex(L.kept_of(state)[SETUP])) == store.published().to_json()
+    verdict = json.loads((d / "state" / "record" / "verdicts.jsonl").read_text())
+    assert (verdict["verdict"], verdict["product"], verdict["components"]) == ("accept", SETUP, {})
+
+
+def test_verity_run_runs_pearl_plus_s_run_before_serving_and_the_epoch_served_under_its_coin_is_accepted(tmp_path):
+    """Only here does `verity run` run Pearl+'s spec before an epoch is served, from its configuration and bindings,
+    each party in a process of its own, and the run after serving accept the pass served under the coin it opened, its
+    verifier reading the commitment from the state directory the command's verifier kept it in."""
+    state, device = tmp_path / L.VERIFIER_STATE, L.SD.Device(tmp_path / L.PEARL / L.WINDOW, L.loop.frame, L.canonical)
+    coins, opening, kept = L.before_run(tmp_path / L.BEFORE, state, L.RS.fixed_root(tmp_path / "root"))
+    assert kept == L.kept_of(state) and {i: json.loads(bytes.fromhex(k)) for i, k in kept.items()} == {L.SD.PROTOCOL: coins}
+    verdict = json.loads((tmp_path / L.BEFORE / "state" / "record" / "verdicts.jsonl").read_text())
+    assert (verdict["verdict"], verdict["product"], verdict["components"]) == ("accept", L.SD.ADAPTIVE, {})
+    L.RS.serve(device, coins, opening)
+    r = L.RS.after(str(L.D.build(L.PEARL_PLUS_PACKAGE, "pouw-pearlplus")), device, b"lists/after", state=state)
+    assert (r.status, r.outcomes["verifier"]) == ("completed", {"outcome": {"bit": True, "reason": None}, "refused": None})
+
+
+def test_verity_run_runs_registrations_spec_on_the_log_of_one_node_read_from_its_data_sheets(tmp_path):
+    """Only here does `verity run` run registration's spec, from its configuration and bindings, each party in a
+    process of its own: the log is one node's site entry, and the auditor's figures for it are the bindings'."""
+    said = L.registration_run(tmp_path / L.REGISTRATION, tmp_path / L.VERIFIER_STATE)
+    auditor, log = L.node_log("remote", L.NODE)
+    assert said["profile"] == {"entries": 1} and said["public"]["head"] == said["public"]["heads"][-1]["head"]
+    written = L.K.parse((tmp_path / L.REGISTRATION / L.REGISTRATION_CONFIG.name).read_text())
+    assert written["params"] == L.K.parse(L.REGISTRATION_CONFIG.read_text())["params"] == {"composite": "remote"}
+    assert json.loads((tmp_path / L.REGISTRATION / "params.json").read_text()) == {"params": {"auditor": auditor}}
+    assert (tmp_path / L.REGISTRATION / "log.json").read_bytes() == log
+    verdict = json.loads((tmp_path / L.REGISTRATION / "state" / "record" / "verdicts.jsonl").read_text())
+    assert (verdict["verdict"], verdict["product"], verdict["components"]) == \
+        ("accept", "adaptive(verity/registration/log/v1)", {})
 
 
 @OPT_IN

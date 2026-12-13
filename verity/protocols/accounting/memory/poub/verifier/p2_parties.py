@@ -78,7 +78,7 @@ import secrets
 import socket
 import sys
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from fractions import Fraction
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -94,11 +94,27 @@ from verity.protocols.accounting.memory.pous.verifier.schemes.p2 import P2Params
 from . import audit, p2, p2_lean
 from . import coins as C
 from . import period as P
+from .p2 import (
+    _HEX,
+    CLOSER_PARTY,
+    COMPONENT,
+    EPS_TERMS,
+    GAMMA_TERMS,
+    PROTOCOL,
+    SESSION,
+    _unhex,
+    line_of,
+    message,
+    opening_json,
+    plan_of,
+    registration_json,
+    registration_of,
+    request_of,
+)
 from .p2_lean import Lean, LeanError
 from .receipts import Plan
 
 MODULE = "verity.protocols.accounting.memory.poub.verifier.p2_parties"
-PROTOCOL = "verity/remote-bandwidth/p2/v0"
 ID, VERSION = PROTOCOL, 1
 VERIFIER, PROVER = "verifier", "prover"
 COIN_BYTES = 64
@@ -121,26 +137,11 @@ LINES = {PROVER: {"request": "Request", "root": "Root", "openings": "Openings"},
 CASE_DIGESTS = "case-digests.txt"
 """The file under a party's ``private/`` that `_keep` appends each session's `case_digest` to."""
 REQUEST_KEYS = ("deadline_ns", "node", "passes", "samples", "window_ns", "windows")
-SESSION = {"deadline_ns": 10**9, "passes": 4, "samples": 1024, "window_ns": 20 * 10**9, "windows": 6}
-"""The auditor's session parameters, which a request must carry as they are (`params_of`): the served bandwidth piece's
-(`p2_stage/bandwidth.py`'s defaults, over the store the PoUS piece holds), six windows of at least 20 s,
-four passes each, 1,024 openings a window and an allowance of 1 s. At δ = 2^-40 an accepted session's ε is
-δ + 6,144/2^64 (`EPS_TERMS`), about 9.1e-13, which leaves out Σ_t adv_t (SHA-512 stream as PRF: not priced, not
-assumed)."""
 DELTA = float(WINDOW_DELTA)
 """PoUB-P2's δ, the proof system's per-window δ (`profile.WINDOW_DELTA`, 2^-40; `P2Session.DELTA` in the Lean): each
 window's profile δ and the pooled bound's.  It is not PoUB's `audit.DELTA`, and not at an error of 2^-100."""
 #: The samples a thread of the Lean checks at once (`P2Session.checkOpeningsChunked`).
 CHUNK = 64
-#: what an accepted session's `eps` sums (`core_answer`)
-EPS_TERMS = ("δ and the draws' rejected first words, δ + Σ draws/2^64, the terms `Poub.Protocol.certify` sums; "
-             "not the sketch's term at units (`SketchBoundP2`, drafted), and not Σ_t adv_t (SHA-512 stream as PRF: "
-             "not priced, not assumed)")
-#: what an accepted session's `gamma` is against, and what it and `q_bytes` are before (`core_answer`)
-GAMMA_TERMS = ("μ_timing + μ_sample only, 1 − q_bytes/(R · span), R the read rate `r_bytes_per_s`; q_bytes and γ are "
-               "before μ_chip, λ, μ_rebuild, μ_host, μ_link and μ_carrier, which `audit.ledger` does not take off a P2 "
-               "record")
-_HEX = re.compile(r"(?:[0-9a-f]{2})*")
 
 
 def send(f: BinaryIO, doc: Mapping[str, Any]) -> None:
@@ -148,113 +149,15 @@ def send(f: BinaryIO, doc: Mapping[str, Any]) -> None:
     f.flush()
 
 
-def _pairs(kvs: list) -> dict:
-    if len({k for k, _ in kvs}) != len(kvs):
-        raise ValueError("an object names a key twice")
-    return dict(kvs)
-
-
-def _refused(text: str) -> Any:
-    raise ValueError(f"{text} is not an integer or a JSON constant")
-
-
-def _strings(doc: Any) -> Iterator[str]:
-    if isinstance(doc, str):
-        yield doc
-    elif isinstance(doc, list):
-        for x in doc:
-            yield from _strings(x)
-    elif isinstance(doc, dict):
-        for k, v in doc.items():
-            yield k
-            yield from _strings(v)
-
-
-def line_json(b: bytes) -> Any:
-    """A line's JSON as the prover alone reads it (`P2Session.lineJsonOf`): ValueError for bytes that aren't UTF-8 JSON,
-    or name a key twice in an object, or hold a number with a fraction or an exponent, `NaN` or `Infinity`, or a string
-    with a surrogate or U+FFFD (which Lean's reader makes of a lone surrogate escape)."""
-    try:
-        doc = json.loads(b.decode(), object_pairs_hook=_pairs, parse_float=_refused, parse_constant=_refused)
-    except RecursionError:
-        raise ValueError("a message nests too deep") from None
-    if any(c == "\ufffd" or "\ud800" <= c <= "\udfff" for s in _strings(doc) for c in s):
-        raise ValueError("a string holds a surrogate or U+FFFD")
-    return doc
-
-
-def message(line: bytes, key: str | None = None) -> Any:
-    """The message `line` carries (its one key `key`'s value, if given; `P2Session.messageOf`): ConnectionError for a
-    line its sender didn't end, ValueError for one that isn't JSON as `line_json` reads it, an object of one key
-    (`key`)."""
-    if not line.endswith(b"\n"):
-        raise ConnectionError("the peer closed mid-session")
-    doc = line_json(line[:-1])
-    if not isinstance(doc, dict) or len(doc) != 1:
-        raise ValueError("a message is a JSON object of one key")
-    if key is None:
-        return doc
-    if key not in doc:
-        raise ValueError(f"expected {key!r}, got {next(iter(doc))!r}")
-    return doc[key]
-
-
 def recv(f: BinaryIO, key: str | None = None) -> Any:
     """The next message's value (its one key `key`, if given)."""
     return message(f.readline(), key)
-
-
-def _unhex(x: Any) -> bytes:
-    """Lowercase hex's bytes (`Flock.unhex`), else ValueError."""
-    if type(x) is not str or not _HEX.fullmatch(x):
-        raise ValueError("not lowercase hex")
-    return bytes.fromhex(x)
 
 
 def _hexes(xs: Any) -> tuple[bytes, ...]:
     if type(xs) is not list:
         raise ValueError("not a list")
     return tuple(_unhex(x) for x in xs)
-
-
-def _nat(doc: Mapping[str, Any], k: str) -> int:
-    v = doc[k]
-    if type(v) is not int or v < 0:
-        raise ValueError(f"{k} is a natural number")
-    return v
-
-
-def registration_json(r: p2.Registration, plan: Plan | None = None) -> dict[str, Any]:
-    c = r.codec
-    out = {"blocks_per_segment": c.blocks_per_segment, "c0": c.c0, "commitment": r.commitment.hex(),
-           "digest": r.digest.hex(), "expander": c.expander, "node": r.node.hex(), "root": r.root.hex(),
-           "rows": r.rows, "salt": r.salt.hex(), "segments": c.segments, "w": c.w}
-    return out if plan is None else out | {"plan": [list(run) for run in plan.runs]}
-
-
-def plan_of(doc: Mapping[str, Any], reg: p2.Registration) -> Plan:
-    """The plan of `registration_json`'s record `doc`, its `plan` runs `[first, count]` over `reg`'s units, or every
-    unit without one; refused (ValueError) unless it is a plan of them."""
-    runs = doc.get("plan")
-    if runs is None:
-        return Plan.whole(reg.blocks)
-    if not isinstance(runs, list) or not all(isinstance(r, list) and len(r) == 2 and all(type(x) is int for x in r)
-                                             for r in runs):
-        raise ValueError("a registration's plan is a list of runs [first, count]")
-    return Plan(tuple(tuple(r) for r in runs), reg.blocks)
-
-
-def registration_of(doc: Mapping[str, Any]) -> p2.Registration:
-    """`registration_json`'s inverse (`P2Session.heldOf`), refused if its `digest` (when given) isn't the fields'."""
-    if type(doc["expander"]) is not str:
-        raise ValueError("expander is a string")
-    params = P2Params(_nat(doc, "w"), _nat(doc, "c0"), _nat(doc, "blocks_per_segment"), _nat(doc, "segments"),
-                      doc["expander"])
-    reg = p2.Registration(_unhex(doc["node"]), p2.codec_of(params), _unhex(doc["commitment"]), _unhex(doc["salt"]),
-                          _unhex(doc["root"]), _nat(doc, "rows"))
-    if "digest" in doc and _unhex(doc["digest"]) != reg.digest:
-        raise ValueError("the registration's digest is not its fields'")
-    return reg
 
 
 def registration_of_setup(record: Mapping[str, Any]) -> p2.Registration:
@@ -282,12 +185,6 @@ def pous_record(directory: Path, session_id: str) -> bytes:
     return json.dumps(registration_json(registration_of_setup(doc)), sort_keys=True).encode()
 
 
-def opening_json(o: p2.Opening) -> dict[str, Any]:
-    return {"blocks": [b.hex() for b in o.blocks], "leaf": o.leaf.hex(), "leaf_salt": o.leaf_salt.hex(),
-            "pass": o.pass_index, "paths": [[x.hex() for x in path] for path in o.paths], "position": o.position,
-            "receipt_path": [x.hex() for x in o.receipt_path]}
-
-
 def opening_of(doc: Any) -> p2.Opening | None:
     """`opening_json`'s inverse (`P2Session.openingOf`), None for anything else (the session rejects it
     `malformed`)."""
@@ -300,12 +197,6 @@ def opening_of(doc: Any) -> p2.Opening | None:
                           _unhex(doc["leaf_salt"]), _hexes(doc["receipt_path"]))
     except (KeyError, ValueError):
         return None
-
-
-def request_of(node: bytes, *, windows: int, passes: int, samples: int, window_ns: int,
-               deadline_ns: int) -> dict[str, Any]:
-    return {"deadline_ns": deadline_ns, "node": node.hex(), "passes": passes, "samples": samples,
-            "window_ns": window_ns, "windows": windows}
 
 
 def params_of(reg: p2.Registration, request: Mapping[str, Any],
@@ -582,11 +473,6 @@ class Closer:
         except mc.SessionLogError as e:
             return f"the memory attester refuses the session id: {e}"
         return None
-
-
-def line_of(key: str, value: Any) -> bytes:
-    """The line `send` writes for `{key: value}`."""
-    return json.dumps({key: value}, sort_keys=True).encode() + b"\n"
 
 
 class Lines:
@@ -969,12 +855,6 @@ def main(argv: Sequence[str] | None = None, *, device_key: Callable[[Path], mc.L
 
 
 GOAL = CS.ONSITE_GOAL
-#: PoUB's P2 session's name in a deployment configuration: in its `protocols` and a binding's table
-COMPONENT = "bandwidth"
-#: its `[[pin]]` names PoUS's key: it signs the close with the memory attester's PoUS key
-CLOSER_PARTY = "bandwidth-verifier"
-
-
 def deployed_request(configuration: Mapping[str, Any], bound: Mapping[str, Any]) -> dict[str, Any]:
     """The prover's request (`request_of`) as a deployment starts it: the session parameters `SESSION`, and `node` the
     node the store was registered under, which PoUS's setup over the served store gives and no configuration states."""

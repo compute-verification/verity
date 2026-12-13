@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+import json
+import pickle
 from collections.abc import Callable, Iterator, Mapping
+from pathlib import Path
 from typing import Any
 
 from verity.protocols.accounting.memory.pous.prover import period_prover, weight_store
@@ -35,4 +38,13 @@ def programs(store: weight_store.Store) -> dict[str, Callable[[bytes], bytes]]:
                                                              store.digests, _Setup(store)))  # type: ignore[arg-type]
 
 
-__all__ = ["programs"]
+def device(role: str, data: str) -> dict[str, Any]:
+    """What the PoUS prover's device gives `role` in a run (a binding's ``device``, called with its ``data``): `programs`
+    over the store pickled at the JSON file `data`'s ``store``, under the spec's id (``id``), and the prover's input
+    where the file holds one (``given``, hex)."""
+    d = json.loads(Path(data).read_text())
+    given = {"given": bytes.fromhex(d["given"])} if "given" in d else {}
+    return {"programs": {d["id"]: programs(pickle.loads(Path(d["store"]).read_bytes()))}, **given}
+
+
+__all__ = ["device", "programs"]

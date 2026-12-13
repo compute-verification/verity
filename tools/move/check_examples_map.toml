@@ -1,0 +1,28 @@
+# The check interface's toys' move (`python3 tools/move/rename.py --map tools/move/check_examples_map.toml`): the toy
+# protocol and its entry point, the blob protocol's toy, the composition's stubs and guards and the account's example
+# leave the interface's package, the run verifier's and the account's for the protocol examples' test package,
+# `tests/verity/protocols/lean/` (`protocol_examples`, library `ProtocolExamples`). Their declarations keep their
+# namespaces (`Core.Example`, `Core.BlobsExample`, `Core.Composition.Stub`, `Core.Composition.Guards`,
+# `Core.Account.Example`), and no guarantee reads them, so no lock record moves. The rules for [words] are
+# `tests/tools/move/fixtures/rename_map.toml`'s; a word ending in a module or a path's stem also renames its `Main`.
+
+[rewrite]
+exclude = [
+    "archive/**",
+    "tools/move/**",
+    "**/CHANGELOG.md",
+    "tools/research/src/research/store/moves.json",
+    "**/fixtures/**",
+]
+
+[words]
+"verity/protocols/interface/CoreProtocol/Example" = "tests/verity/protocols/lean/ProtocolExamples/Example"
+"verity/protocols/interface/CoreProtocol/BlobsExample" = "tests/verity/protocols/lean/ProtocolExamples/Blobs"
+"verity/protocols/run/verifier/lean/CoreComposition/Stubs" = "tests/verity/protocols/lean/ProtocolExamples/Stubs"
+"verity/protocols/run/verifier/lean/CoreComposition/Guards" = "tests/verity/protocols/lean/ProtocolExamples/CompositionGuards"
+"verity/protocols/accounting/verifier/lean/CoreAccountExample" = "tests/verity/protocols/lean/ProtocolExamples/Account"
+"CoreProtocol.Example" = "ProtocolExamples.Example"
+"CoreProtocol.BlobsExample" = "ProtocolExamples.Blobs"
+"CoreComposition.Stubs" = "ProtocolExamples.Stubs"
+"CoreComposition.Guards" = "ProtocolExamples.CompositionGuards"
+"CoreAccountExample" = "ProtocolExamples.Account"

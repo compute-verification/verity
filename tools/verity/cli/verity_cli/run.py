@@ -17,7 +17,7 @@ the parties it places on the machines this host stands for (``--on``, once for e
 ``--state`` (default a new directory under the system's temporary one). The parties are those of the static table
 `REGISTRY` names: the served window's (`tools/verity/cli/verity_cli/served_table.py`);
 `verity_cli`'s tests also run the toy's (`tests/tools/verity/cli/step0.py`). With no table, `verity run` and
-`verity config` are refused by name (``no-table``).
+`verity config` are refused by name (``no-table``), but on a list's configuration, which reads no table.
 
 ``--bindings FILE`` gives the bindings: the hosts, addresses and gate commands the table's pieces reach the
 parties by, which the configuration never states, so binding another host changes no hash. It is TOML, a table per
@@ -106,13 +106,15 @@ party that failed or was refused, and the verifier gave no verdict). `verity con
 program the running tree's commit; with ``--list ID``, a list's.
 
 A list's configuration (`verity/config/v1`, `verity.build.check_list`) runs the list's spec on the loop instead, the
-path picked by the format alone. Its parties are the spec's (`list_parties`, asked of `product spec`, `LIST_HOST`,
+path picked by the format alone; so does one that names a spec `product spec` hosts that is no list (registration,
+PoUS's setup and Pearl+'s run before an epoch is served). Its parties are the spec's (`list_parties`, asked of `product spec`, `LIST_HOST`,
 built where it isn't), and ``--bindings FILE`` is TOML of these, each path from the file's directory:
 
     params = "PATH"                              the run's parameters: {"params": [each entry's]}, each entry's with
                                                  its keys in the configuration (``[params."ID"]``) added, none of which
                                                  it restates (else refused ``restated``); no statement, which the
-                                                 prover says in the run (else refused ``statement``)
+                                                 prover says in the run (else refused ``statement``). Where the spec
+                                                 is no list: {"params": its own}, with the configuration's ``[params]``
     path = ["DIR", ...]                          directories on each party's process's sys.path
     [party.P]  device, data, key, state          device: module:attr, called (role, data) for what P's device gives
                                                  it (`verity.runtime.process`'s capabilities and device); key: its file;
@@ -131,12 +133,13 @@ is before any party starts. A run starts every role of the parties placed here a
 in ``.log``), each handed a socket listening at its address that `verity run` binds (``listen_fd``), so that an
 address may be port 0 where every role runs here (else refused ``address``); it waits for each and prints its
 ``PARTY`` line, and where the verifier runs here the ``VERDICT`` line from the verifier's outcome in its run's summary:
-``product`` the list's id, ``components`` each entry's verdict by the entry's id (the spec's, as `product spec`
-answers a list's ``entries``) from the verifier's record, ``coins`` ``simulated`` where an auditor's party shares a host
+``product`` the spec's id, ``components`` each entry's verdict by the entry's id (the spec's, as `product spec`
+answers a list's ``entries``; none where the spec is no list) from the verifier's record, ``coins`` ``simulated`` where an auditor's party shares a host
 with a developer's (each named in ``simulated``), else ``development``, and ``block`` and ``registration`` null. A
 list's run is one run (else refused ``periods``). The exit code is 0 where the verifier accepts and every role here
-completed, 1 where it rejects (an abort ends the run rejected, its reason the outcome's or ``left: PARTY``), 2
-otherwise.
+completed, 1 where it rejects (its reason the first rejected run's in the verifier's record, after its entry's id,
+or the outcome's where no entry's run is rejected; an abort ends the run rejected, its reason the outcome's or
+``left: PARTY``), 2 otherwise.
 """
 from __future__ import annotations
 
@@ -256,12 +259,13 @@ def registry(table: tuple[Path, str] | None = None) -> Registry:
                     {n: e for n, (_, e) in D.WORKLOADS.items()}, D.PIECES, D.ORDER, D.live, getattr(D, "STARTS", {}))
 
 
-def load(path: Path, reg: Registry) -> dict[str, Any]:
+def load(path: Path, reg: Registry | None = None) -> dict[str, Any]:
     """The configuration at ``path``, checked (`Refused` by name): a list's (`verity/config/v1`) against its spec's
-    parties (`list_parties`), any other against the table's declarations."""
+    parties (`list_parties`), any other against the declarations of the table ``reg``, else `registry`'s."""
     cfg = K.parse(path.read_text())
     if K.format_of(cfg) == K.LIST_FORMAT:
         return K.check_list(cfg, list_parties, list_entries)
+    reg = reg or registry()
     return K.check(cfg, reg.components, reg.workloads)
 
 
@@ -746,11 +750,11 @@ def run_main(argv: Sequence[str], reg: Registry | None = None, in_process: bool 
     if a.periods < 1:
         ap.error(f"--periods is at least 1, not {a.periods}")
     try:
-        reg = reg or registry()
         config = Path(a.config)
         cfg = load(config, reg)
         if cfg["format"] == K.LIST_FORMAT:
             return list_main(a, cfg)
+        reg = reg or registry()
         bound = bindings(Path(a.bindings) if a.bindings else None, cfg, reg)
         machines = list(dict.fromkeys(a.machines or (placed(cfg).values() if a.here else [K.LOCAL])))
         if a.dry_run:
@@ -789,7 +793,7 @@ def party_main(argv: Sequence[str]) -> int:
 
 # --- a list on the loop (verity/config/v1) -----------------------------------------------------------------------------
 
-#: the Lake package whose executable hosts both lists' specs (`product spec`), and the executable
+#: the Lake package whose executable hosts the specs a configuration names (`product spec`), and the executable
 LIST_HOST = ("verity/protocols/onsite/verifier/lean", "product")
 #: the bindings of a list's run: the top level's keys, a party's, and a subparty's
 LIST_BINDINGS = ("params", "party", "path")
@@ -825,7 +829,8 @@ def list_parties(id: str) -> dict[str, str]:
 
 
 def list_entries(id: str) -> tuple[str, ...]:
-    """The ids of the list ``id``'s entries, in its order, as its spec has them (`loop.Hosted`'s ``entries``)."""
+    """The ids of the list ``id``'s entries, in its order, as its spec has them (`loop.Hosted`'s ``entries``); none
+    where the spec is no list."""
     try:
         return loop.Hosted.of(list_host(), id).entries
     except loop.NoAnswer as e:
@@ -834,8 +839,9 @@ def list_entries(id: str) -> tuple[str, ...]:
 
 def list_params(cfg: Mapping[str, Any], path: str) -> dict[str, Any]:
     """The run's parameters: the bindings' file at ``path`` (module docstring), each entry's parameters with its table's
-    in the configuration (``[params."ENTRY-ID"]``) added. Refused by name where the file's ``params`` is no list of one
-    for each entry (``entries``), where an entry the configuration states keys of has parameters that are no object
+    in the configuration (``[params."ENTRY-ID"]``) added; where the spec is no list, its own with the configuration's
+    ``[params]`` added. Refused by name where the file's ``params`` is no list of one for each entry (``entries``),
+    where an entry the configuration states keys of, or a spec that is no list, has parameters that are no object
     (``binding``), where the file states a key the configuration states (``restated``): the auditor's parameter is
     not the bindings' to restate, and where it states a statement (``statement``), which the prover says in the run."""
     got = json.loads(Path(path).read_text())
@@ -844,6 +850,14 @@ def list_params(cfg: Mapping[str, Any], path: str) -> dict[str, Any]:
                                    "the run, from its input, and no parameter")
     ids, tables = list_entries(cfg["protocol"]), cfg.get("params", {})
     each = got.get("params") if isinstance(got, Mapping) else None
+    if not ids:
+        if not isinstance(each, Mapping):
+            raise Refused("binding", f"{path}: params is the object of {cfg['protocol']}'s parameters, which is no "
+                                     f"list, not {type(each).__name__}")
+        if both := sorted(set(tables) & set(each)):
+            raise Refused("restated", f"{path} states {', '.join(both)}, which the configuration states: the auditor's "
+                                      "parameter is not the bindings' to restate")
+        return {"params": {**each, **tables}}
     if not isinstance(each, list) or len(each) != len(ids):
         raise Refused("entries", f"{path}: params is a list of the parameters of each of the list's {len(ids)} entries "
                                  f"({', '.join(ids)}), not {type(each).__name__ if not isinstance(each, list) else len(each)}")
@@ -1024,7 +1038,8 @@ def list_verdict(cfg: Mapping[str, Any], run: Mapping[str, Any], summary: Mappin
                  own: Path | None = None) -> dict[str, Any]:
     """The verdict line (module docstring) from the verifier's outcome in its run's summary, each entry's from the
     verifier's record of its run in its state directory `own` (``STATE/roles/verifier`` where None), by the id of the
-    entry (``entries``, in the list's order) the run is of."""
+    entry (``entries``, in the list's order) the run is of. A rejected list's reason is the first rejected run's in
+    that record, the innermost, after its entry's id, where the record holds one inside an entry."""
     o = (summary or {}).get("outcomes", {}).get(VERIFIER) or {"outcome": None, "refused": "absent"}
     out = o["outcome"] or {}
     verdict = ("accept" if o["refused"] is None and out.get("bit") is True else
@@ -1038,6 +1053,10 @@ def list_verdict(cfg: Mapping[str, Any], run: Mapping[str, Any], summary: Mappin
             bits = [json.loads(e.data) for e in PartyLog.read(f, VERIFIER) if e.dir == "record" and e.kind == "output"]
             components = {entries[b["run"][1]]: "accept" if b["bit"] else "reject"
                           for b in bits if "run" in b and len(b["run"]) == 2 and b["run"][1] < len(entries)}
+            first = next((b for b in bits if b.get("bit") is False and b.get("reason")
+                          and len(b.get("run", ())) >= 2 and b["run"][1] < len(entries)), None)
+            if verdict == "reject" and first is not None:
+                reason = f"{entries[first['run'][1]]}: {first['reason']}"
     at = placed(cfg)
     auditor = {p["name"]: at[p["name"]] for p in cfg["party"] if p["principal"] == K.AUDITOR}
     return {"block": None, "coins": "simulated" if premises else "development", "coins_on": auditor,
@@ -1171,13 +1190,13 @@ def config_main(argv: Sequence[str], reg: Registry | None = None) -> int:
         sub.add_parser(name).add_argument("config", metavar="CONFIG")
     a = ap.parse_args(argv)
     try:
-        reg = reg or registry()
         if a.cmd == "new":
             if (a.list is None) == (a.workload is None or a.protocols is None) or (a.list and (a.workload or a.protocols)):
                 ap.error("new takes --list ID, or --workload W and --protocols P,...")
             if a.list is not None:
                 cfg, header, said = K.new_list(a.list, list_parties, a.machine), LIST_HEADER, a.list
             else:
+                reg = reg or registry()
                 protocols = [x for x in a.protocols.split(",") if x]
                 cfg, header, said = K.new(a.workload, protocols, reg.components, reg.workloads, a.commit or head() or "",
                                           a.machine), HEADER, " and ".join(protocols)

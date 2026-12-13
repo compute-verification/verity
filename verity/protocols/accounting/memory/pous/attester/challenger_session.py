@@ -49,7 +49,6 @@ setup was checked by the developer, not the auditor (`SETUP`).
 
 from __future__ import annotations
 
-import hashlib
 import socket
 import sys
 import time
@@ -58,7 +57,6 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any, BinaryIO, Protocol, TypeVar
 
-from verity.commitments.randomness import derive
 from verity.protocol import Channel, Manifest, Role
 from verity.party import Finish, Identity, LogEntry, Params, Party, Received, Send, Timer
 from verity.channel import Body, Int, Message, Schema
@@ -66,6 +64,14 @@ from verity.protocols.accounting.memory.pous.verifier import run as R
 from verity.protocols.accounting.memory.pous.verifier.schemes.p2 import P2Params
 
 from . import memory_attester as mc
+from .memory_attester import (
+    ONSITE_GOAL,
+    PARAMS,
+    SESSION_ID_TAG,
+    coin_session_id,
+    request_of,
+    session_id,
+)
 
 END = 2 ** 64 - 1
 #: the untimed exchanges before round 0 (`challenger_party`'s docstring); the index is public, so they reveal no coin
@@ -80,10 +86,6 @@ VERSION = 1
 CHALLENGER, PROVER = "memory-challenger", "prover"
 #: PoUS's name in a deployment configuration: in its `protocols`, a `[[pin]]`'s `protocol` and a binding's table
 COMPONENT = "pous"
-#: the goal under which a start that reads the served store or the card is still to be written
-ONSITE_GOAL = "memory-accounting/onsite-memory-verdicts"
-SESSION_ID_TAG = b"verity-pous/memory-challenger/session-id/v1\0"
-AUDIT_BYTES = 64
 MAX_BLOCK = 1 << 24
 MANIFEST = Manifest(
     ID, VERSION, "verity.protocols.accounting.memory.pous.attester.challenger_session:request_of",
@@ -94,7 +96,6 @@ MANIFEST = Manifest(
     messages=(Schema("Warmup", 1, "structure", {"index": Int()}), Schema("Index", 1, "coins", {"index": Int()}),
               Schema("End", 1, "structure"), Schema("Block", 1, "private", body=Body(max=MAX_BLOCK))))
 SETUPS = "setups"
-PARAMS = ("blocks_per_segment", "c0", "expander", "segments", "w")
 SPIN_NS = 2_000_000
 """How long a side's read polls its connection before it blocks (`Polled`). A side that blocks between rounds pays its
 host's wake-up, which between the KVM guests of the cross-host path took rounds from about 90 µs to 550–650 µs, most
@@ -248,22 +249,6 @@ class Frames:
         return Message("End") if i == END else Message("Index", {"index": i})
 
 
-def session_id(audit: bytes, commitment: bytes, salt: bytes) -> bytes:
-    """The id an audit's session runs under: the first 32 bytes of `SHA-512(SESSION_ID_TAG ‖ audit ‖ commitment ‖ salt)`,
-    of the audit's binding, the commitment to `W` and the salt the challenger drew after it for that audit. The salt and
-    the commitment are in it because the signed header binds only the root of `C*`: an id of the audit alone would let a
-    setup under a salt of the prover's pass as one under the challenger's."""
-    if (len(audit), len(commitment), len(salt)) != (AUDIT_BYTES, 64, mc.SALT_BYTES):
-        raise ValueError(f"an audit's binding and a commitment to W are 64 bytes, a salt {mc.SALT_BYTES}")
-    return hashlib.sha512(SESSION_ID_TAG + audit + commitment + salt).digest()[:32]
-
-
-def coin_session_id(coins: bytes, domain: str, node: str, root: bytes) -> bytes:
-    """The id a session that names no audit runs under: the one designated from the auditor's `coins` under `domain`
-    (`period.SESSION_DOMAIN`), the node and the root of the `C*` it audits."""
-    return derive(coins, domain, {"node": node, "setup": root}).stream("session", 32)
-
-
 def command(device: str | Path) -> tuple[str, ...]:
     """The argv that starts the challenger's side as a process on this machine, its key and logs in `device`."""
     return (sys.executable, "-m", MODULE, "--device", str(device), "--listen", "127.0.0.1:0")
@@ -298,18 +283,6 @@ def salt(side: Side, audit: bytes, commitment: bytes) -> bytes:
         return bytes.fromhex(doc["source"])
     why = doc.get("refused") or (f"it answered {line.strip()[:200]!r}" if "listening" in doc else f"it exited {rc}")
     raise RuntimeError(f"the memory attester on {mc.ATTESTER_MACHINE} drew no salt: {why}")
-
-
-def request_of(node: str, point: R.Point, binding: bytes, *, audit: bytes | None = None,
-               published: R.Setup | None = None) -> dict[str, Any]:
-    """The session's request, `binding` the root of the `C*` it audits; with `audit`, the request names its audit and
-    setup's `published` outputs, whose root is `binding`."""
-    q = point.params
-    out = {"binding": binding.hex(), "block_bytes": q.block_bytes, "blocks": q.blocks, "k": point.k,
-           "limit_ns": point.limit_ns, "node": node}
-    if audit is not None:
-        out |= {"audit": audit.hex(), "published": published.to_json(), "params": {k: getattr(q, k) for k in PARAMS}}
-    return out
 
 
 def deployed_request(configuration: Mapping[str, Any], bound: Mapping[str, Any]) -> dict[str, Any]:

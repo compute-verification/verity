@@ -1,0 +1,25 @@
+# Pearl+'s run before the epoch is served, on the loop (adaptive(verity/pouw/pearl-plus/v1), a spec that is no list):
+# the verifier flips the salt session's coin and sends its commitment, which its device keeps, the prover sends the
+# fixed operands' root, and the verifier opens the coin after it. The epoch's run after serving, an entry of both
+# lists, opens with the commitment kept.
+# `verity run THIS --here --bindings FILE`, the bindings giving each party's device (`benchmarks/lists/run.py LIST
+# --apart` writes them).
+format = "verity/config/v1"
+protocol = "adaptive(verity/pouw/pearl-plus/v1)"
+
+# The epoch whose salt the run opens, and the pass the lists' epoch serves under it.
+[params.before]
+epoch = 0
+pass_index = 0
+
+[[party]]
+name = "verifier"
+machine = "auditor-host"
+principal = "auditor"
+address = "127.0.0.1:7431"
+
+[[party]]
+name = "prover"
+machine = "prover-node"
+principal = "developer"
+address = "127.0.0.1:7432"

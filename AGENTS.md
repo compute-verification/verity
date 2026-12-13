@@ -71,8 +71,8 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
   API over definitions.
 - `benchmarks/`: the measuring side: reproducible workloads and measurements, among them `runs/`, which holds the
   configurations `verity run` reads (`remote.toml`, `onsite_full.toml`, `*_list.toml`; its README tables them) and
-  runs remote or onsite at them, `one_stage/`, the one-stage audit end to end, GPU probes, and `calibration/census/`,
-  data that `verity` only takes as parameters.
+  runs remote or onsite at them, `one_stage/`, the one-stage audit end to end, and GPU probes. `calibration/census/` is
+  data `verity` only takes as parameters.
 - `tools/verity/`: the `verity` command (`cli/`), `circuit_check/`, `graph/` (the check as a graph of tasks) and `lean/`
   (the Lean check); `tools/check/`: the one check.
 - `artifacts.json`: the fixture registry, every replicated fixture by `art:` id (no root `fixtures/`: each file sits beside
@@ -228,7 +228,7 @@ The rules in force, each stated as itself; the friction skill has the standing r
 - **Verifier cost: O(circuit description), never O(unrolled circuit).** A verifier works in
   proportion to the descriptor it reads (its Definitions, nodes and references) and never walks every gate, batch member
   or scan iteration: it summarizes once per specialized Definition and multiplies through batches and scans
-  (`InferenceOnlyCheck.Desc`). An unrolled walk survives only as a difftest's reference. `tests/test_verifier_cost.py` enforces it
+  (`InferenceOnlyVerifier.Desc`). An unrolled walk survives only as a difftest's reference. `tests/test_verifier_cost.py` enforces it
   (the walks still open are its `ALLOWED`), and `benchmarks/verifier_cost/` measures it.
 - **PoUW is mostly useful work.** A PoUW scheme leaves the useful work at least half of the honest developer's GPU
   effort, its commitments and checks included. The trivial PoUW, which hashes every product and leaves

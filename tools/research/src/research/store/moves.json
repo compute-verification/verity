@@ -5622,6 +5622,16 @@
     },
     {
       "paths": {
+        "verity/protocols/accounting/verifier/lean/CoreAccountExample.lean": "tests/verity/protocols/lean/ProtocolExamples/Account.lean",
+        "verity/protocols/interface/CoreProtocol/BlobsExample.lean": "tests/verity/protocols/lean/ProtocolExamples/Blobs.lean",
+        "verity/protocols/interface/CoreProtocol/Example.lean": "tests/verity/protocols/lean/ProtocolExamples/Example.lean",
+        "verity/protocols/interface/CoreProtocol/ExampleMain.lean": "tests/verity/protocols/lean/ProtocolExamples/ExampleMain.lean",
+        "verity/protocols/run/verifier/lean/CoreComposition/Guards.lean": "tests/verity/protocols/lean/ProtocolExamples/CompositionGuards.lean",
+        "verity/protocols/run/verifier/lean/CoreComposition/Stubs.lean": "tests/verity/protocols/lean/ProtocolExamples/Stubs.lean"
+      }
+    },
+    {
+      "paths": {
         "security/Definitions/Core/Site.lean": "security/Definitions/Core/HardwareDescription.lean",
         "security/Definitions/Core/SiteSubtree.lean": "security/Definitions/Core/HardwareSubtree.lean",
         "security/Definitions/ResourceAccounting/Guarantees/RegisteredSite.lean": "security/Definitions/ResourceAccounting/Guarantees/RegisteredHardware.lean",

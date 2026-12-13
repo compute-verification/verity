@@ -80,6 +80,8 @@ path = "../../../accounting/memory/pous/attester/lean"
 name = "core_remote"
 path = "../../../remote/verifier/lean"
 
+# Registration, whose log's check `product spec` hosts as a spec (`Core.Registration.protocol`).
+
 [[lean_lib]]
 name = "CoreOnsite"
 

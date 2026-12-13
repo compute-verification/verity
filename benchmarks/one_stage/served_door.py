@@ -360,7 +360,7 @@ def step(a) -> int:
 
 
 def window(a) -> int:
-    """The adapter's staged window (`test_window_rows`' TINY class and requests, random weights, every node computed, its
+    """The adapter's staged window (`test_window_rows.served_window`: its TINY class and requests, every node computed, its
     scan state the execution phase's own, `window_rows.state_value` under the run root) recorded, closed and written as
     serving writes a window (`Window.supply`, `Rows.record`, `close`, `write` under the docket), for ``records_audit.py
     audit``."""
@@ -374,13 +374,12 @@ def window(a) -> int:
     from verity_vllm.program.predict import scan_state as SS
     from verity_vllm.program.predict import window_rows as WR
     t = time.perf_counter()
-    reg = TW._registered()
-    low = TW.WC.lower(reg, TW.CLASS, None, TW.GRAIN, requests=TW.REQUESTS)
-    fields = TW._weights(low.fn, a.seed)
-    bits = [[w >> k & 1 for w in row for k in range(16)] for row in TW.STATE]
-    values = {**TW.WW.weight_values(reg, fields, None, TW.GRAIN, keep_rows=True),
+    w = TW.served_window(seed=a.seed)
+    low = w.low
+    bits = [[x >> k & 1 for x in row for k in range(16)] for row in w.state]
+    values = {**w.values,
               SS.SCAN_STATE: WR.state_value(program_digest(low.circuit.program()[0]), TW.CLASS, bits, window=TW.RUN)}
-    rows = WR.Rows(low, TW.unserved_slots(low, TW.STATE, lambda label, lo, hi: fields[label][lo:hi]), values)
+    rows = WR.Rows(low, w.slots, values)
     win = IF.Window(low.circuit, TW.RUN, TW.DESIGN, 64, registered=values, forms=WR.FORMS)
     win.supply()
     rows.record(win)
