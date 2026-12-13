@@ -6,7 +6,7 @@ calls `runner.sample(hidden_states, input_batch, grammar_output)` (lm_head GEMM,
 `runner._sample(logits, spec_decode_metadata)` (the sampler; V1's lm_head GEMM ends execute_model and takes phase "sample").
 Both are wrapped, each observed under its own phase, "forward" or "sample" (input preparation before the model's root
 forward is "other" when module hooks are on); dummy / profile runs and empty steps pass through.
-The speculator's `propose`, after `sample`, is observed only under the opt-in draft phase (`capture_draft`).
+The drafts' propose, after the sample, is observed only under the opt-in draft phase (`capture_draft`).
 
 Log order requires `StepStart` (whose facts are known only after input preparation) before the step's dispatch
 events, and `SampleEnd` needs the sampled ids: the step's events are **buffered in memory**; the tiny per-step
@@ -633,10 +633,10 @@ class Capture:
         sampled_ids: list[int] = []
         if st.sampled_shape[0]:
             host = self._pin_cache["sampled"][: st.sampled_shape[0] * st.sampled_shape[1]].view(*st.sampled_shape)
-            sampled_ids = [int(v) for v in host[:, 0].tolist()]
+            sampled_ids = capture_draft.per_logits_row(host.tolist(), logits_rows)
         sample_end = SampleEnd(st.step, st.logits_view, sampled_ids, st.sampled_view)
         for i, (rid, p) in enumerate(logits_rows):
-            if i < len(sampled_ids):
+            if i < len(sampled_ids) and sampled_ids[i] != capture_draft.REJECTED:
                 self._pending_token[rid] = (st.step, sampled_ids[i], p + 1)
         self.sample_ids[st.step] = sampled_ids
         self.step_rows[st.step] = rows

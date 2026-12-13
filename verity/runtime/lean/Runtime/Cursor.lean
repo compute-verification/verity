@@ -1,6 +1,6 @@
 module
 
-public import CoreProtocol.Subparties
+public import Runtime.Subparties
 
 /-!
 Where a subparty's walk of a spec's order stands (`Cursor`), so that the process that hosts the subparty reads, at a

@@ -187,6 +187,27 @@ def test_status_reads_vias_log_until_the_run_is_published_and_fetch_reads_the_st
     assert json.loads((run_dir / "remote.json").read_text())["phase"] == "published"
 
 
+def test_cancel_has_via_scancel_the_runs_slurm_job_and_refuses_a_published_run(site, capsys, monkeypatch):
+    assert _run(site) == 0
+    (run_dir,) = site["runs"].iterdir()
+    rid = run_dir.name
+    monkeypatch.setattr(slurm, "_open_store", lambda: Store(None, {}))
+    seen = site["via"] / "cancel-args"
+    monkeypatch.setattr(slurm, "CANCEL_SH", _exe(site["stubs"] / "cancel.sh", f'printf "%s " "$@" > {seen}\necho CANCELLED\n'))
+    capsys.readouterr()
+    assert cli.main(["cancel", "--runs-dir", str(site["runs"]), "--reason", "wrong flag", "--by", "t", rid]) == 0
+    assert seen.read_text() == "--cancel 4242 "
+    assert "scancel of Slurm job 4242 through vy-via (Slurm's state for it now: CANCELLED)" in capsys.readouterr().out
+    did = json.loads((run_dir / "remote.json").read_text())["cancelled"]
+    assert (did["by"], did["reason"]) == ("t", "wrong flag")
+
+    seen.unlink()
+    monkeypatch.setattr(slurm, "_open_store", lambda: Store({"outputs": {"run_record": "art:0"}},
+                                                            {"status.json": json.dumps({"state": "done", "rc": 0})}))
+    assert cli.main(["cancel", "--runs-dir", str(site["runs"]), "--reason", "late", "--by", "t", rid]) == 1
+    assert "has ended and is published (done), so there is nothing to cancel" in capsys.readouterr().err and not seen.exists()
+
+
 def test_another_vm_finds_a_published_slurm_run_in_the_store(site, capsys, monkeypatch):
     rid = "r20261118-020000-abcd"
     monkeypatch.setattr(remote, "adopt", lambda *a, **k: (_ for _ in ()).throw(remote.Refused("no machine holds it")))

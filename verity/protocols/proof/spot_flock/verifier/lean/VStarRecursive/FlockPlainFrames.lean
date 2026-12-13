@@ -6,11 +6,11 @@ recursion commits; the `Commit`'s are `root_B`'s nodes, and the `Link` has none.
 -/
 module
 
-public import CoreProtocol.Rec.Hm96
+public import Rec.Hm96
 public import Flock.RecVStar
 public import Flock.ZkServer
 public import VStarRecursive.FlockRun
-meta import CoreProtocol.Rec.Hm96
+meta import Rec.Hm96
 meta import Flock.RecVStar
 meta import Flock.ZkServer
 meta import VStarRecursive.FlockRun
