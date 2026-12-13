@@ -190,6 +190,10 @@ PUBLIC = {
     "verity_vllm.pipeline.cut_plugin": "I1: the carried pool's cut at each window edge under vLLM's own OpenAI server: its "
                                        "general plugin (register, an edge of the engine core's seam) and ASGI middleware "
                                        "(SentFeed), configured by VERITY_CUT, which the trace corpus's cut traces serve under",
+    "verity_vllm.pipeline.window_rerun": "I1: a served window rerun on a second engine from the carried pool it opened: the "
+                                         "engine started once and handed window after window (Rerun), each as the caller "
+                                         "reads it from serving's record (Window, Arrival); benchmarks/serve_tax's rerun.py "
+                                         "hands it an arm's windows",
     "verity_vllm.pipeline.scheme_plugin": "I1: schemes turned on by name inside vLLM's own OpenAI server: its general "
                                           "plugin (register) and ASGI middleware (Front), configured by VERITY_PROTOCOLS, "
                                           "which serve-tax's tick arms and the trace corpus serve under",
