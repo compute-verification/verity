@@ -1,5 +1,5 @@
-# The hardware description (`Core.HardwareDescription`): the registered hardware, its sheets, locations and links folded from the registration log, and
-# the views the protocols read, with an example hardware description. Code: no Mathlib.
+# The hardware description (`Core.HardwareDescription`): the registered hardware, its sheets, locations and links, the views
+# the protocols read and what the auditor brings, with an example hardware description. Code: no Mathlib.
 name = "core_hardware"
 defaultTargets = ["CoreHardware", "CoreHardwareExample"]
 

@@ -1,4 +1,4 @@
-"""The hardware description in code (`Core.HardwareDescription`, `verity/hardware/lean/CoreHardware.lean`, and its check, `RegistrationLog/HardwareCheck.lean`,
+"""The hardware description in code (`Core.HardwareDescription`, `verity/hardware/lean/CoreHardware.lean`, the site log, `RegistrationLog/SiteLog.lean`, and its check, `RegistrationLog/HardwareCheck.lean`,
 served by `hardware-difftest`) held to its Python mirror, `verity.hardware.device` and the site log (`site_log`): an entry's refusal
 against the log before it (`site_refusal`, `Registration.Entry.refusal`), a whole log's check and fold (`site_check`,
 `Registration.check`), and the views of a log's site, unchecked (`site_views`), its devices' models read against an

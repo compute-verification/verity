@@ -38,7 +38,7 @@ query_ast.evaluate(program, "//GemmCoordinate")   # its 8 output coordinates, ea
 | `release.py` | The formats of a network attester's release of a request: its headers and its watermark. |
 | `ports.py` | A loopback port the OS has free now (`free_port`), for a local session or server. |
 | `lean_process.py` | How a compiled Lean verifier whose answer can become a verdict is started (`LEAN_ABORT_ON_PANIC` set) and read (a panic line on its error stream refuses the answer, whatever the exit status). |
-| [`hardware/`](hardware/lean/README.md) | The hardware description: the registered hardware, folded from the registration log, and the views the protocols read. In Lean, `lean/` (`core_hardware`). In Python, `device.py`, with the readers of the data sheets in [`calibration/hardware/`](../calibration/hardware/README.md). The site log it is folded from and the check each entry passes are registration's (`protocols/registration/verifier/site_log.py`). |
+| [`hardware/`](hardware/lean/README.md) | The hardware description: the registered hardware and the views the protocols read. In Lean, `lean/` (`core_hardware`). In Python, `device.py`, with the readers of the data sheets in [`calibration/hardware/`](../calibration/hardware/README.md). The site log it is folded from and the check each entry passes are registration's (`protocols/registration/verifier/lean/RegistrationLog/SiteLog.lean`, `protocols/registration/verifier/site_log.py`). |
 | `build.py` | The configuration a run starts from (`verity run CONFIG`), and `build`, from it to the list of the subprotocols it enables, as one spec on the runtime's loop. |
 
 The three layers, with registration, the two lists and what both lists read beside them; no protocol is on top:

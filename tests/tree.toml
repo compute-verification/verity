@@ -161,7 +161,7 @@ means = "the commitment schemes"
 
 [[tree]]
 path = "verity/hardware/"
-means = "the hardware description, folded from the registration log, and the views the protocols read: in Lean (lean/: Core.HardwareDescription, the package core_hardware) and in Python (device.py, with the readers of the data sheets)"
+means = "the hardware description and the views the protocols read: in Lean (lean/: Core.HardwareDescription, the package core_hardware) and in Python (device.py, with the readers of the data sheets)"
 
 [[tree]]
 path = "verity/__init__.py"
@@ -293,7 +293,7 @@ means = "the inference-only check as a scheme that charges nothing, registered a
 
 [[tree]]
 path = "verity/protocols/registration/"
-means = "the protocol that runs once, before any challenge: the hardware against its data sheets, the circuit compiler, the commitments to other information, every device accounted for"
+means = "the protocol that runs once, before any challenge: the site log the hardware description is folded from, checked against its data sheets, the circuit compiler, the commitments to other information, every device accounted for"
 protocol = true
 
 [[tree]]

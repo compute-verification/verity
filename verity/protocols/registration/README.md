@@ -5,8 +5,10 @@ check.
 Its Lean check is `verifier/lean/` (the Lake package `core_registration`: `RegistrationLog.lean`, and the
 `core-registration` executable, `RegistrationLog/Main.lean`), on the interface every core protocol implements
 (`../interface/`), and its Python verifier, until the Lean replaces it, is `verifier/registration.py`. The package
-also holds registration's check on the hardware description (`RegistrationLog/HardwareCheck.lean`: each site entry's checks and refusal,
-the inventory a log is held to, the log's head and its check, over the hardware description, `../../hardware/lean/CoreHardware.lean`),
+also holds the site log's types (`RegistrationLog/SiteLog.lean`: its entries, the fold `HardwareDescription.ofLog`, its
+composites, digests and refusals, over the hardware description, `../../hardware/lean/CoreHardware.lean`) and
+registration's check on the hardware description (`RegistrationLog/HardwareCheck.lean`: each site entry's checks and refusal,
+the inventory a log is held to, the log's head and its check),
 with their guards (`RegistrationLog/SiteV2Guards.lean`), and serves the hardware description's port (`hardware-difftest`, `RegistrationLog/HardwareDifftest.lean`), which its suite
 (`tests/verity/protocols/registration/verifier/lean/test_hardware_difftest.py`) holds to `verity.hardware.device`.
 
@@ -20,7 +22,7 @@ format:
 
 | format | what it registers |
 | --- | --- |
-| `verity/registration/site/v2` | the hardware description's own site entry (`Core.HardwareDescription.Registration.Entry`, `../../hardware/lean/CoreHardware.lean`): the sheets, locations and links it adds to the hardware description, with the hardware description's JSON and digest, and its check `verifier/lean/RegistrationLog/HardwareCheck.lean`'s |
+| `verity/registration/site/v2` | the hardware description's own site entry (`Core.HardwareDescription.Registration.Entry`, `verifier/lean/RegistrationLog/SiteLog.lean`): the sheets, locations and links it adds to the hardware description, with the hardware description's JSON and digest, and its check `verifier/lean/RegistrationLog/HardwareCheck.lean`'s |
 | `verity/registration/information/v1` | θ, each registered value by its committed root (`value`, `root`, `leaves`, `words`, `word_bits`, `domain`, a public checkpoint's pin), and the registered compiler `B` (digest, advice format, public advice cap `ℓ`); each once in the log |
 | `verity/registration/declaration/v1` | a day's circuit (`day`, the day's index among the monitoring period's days; `program`, its program's SHA-512; `blocks`, its block Definitions by descriptor key); one a day, before the day's first coin |
 
