@@ -9,31 +9,15 @@ be older than `main`: `git show origin/main:AGENTS.md` wins.
 
 ## Map and commands
 
-The tree is in the layout below. `tests/tree.toml` is the layout of record, and `tests/test_tree.py` holds the tree to
-it; a line marked "Decided, not yet made" says what the tree lacks.
+ARCHITECTURE.md lays the tree out (its section 6), says what each part does (section 4) and lists where `main`
+differs, with what is decided and not yet made (section 7). `tests/tree.toml` is the layout of record, and
+`tests/test_tree.py` holds the tree to it. Below is what they leave out.
 
 - `verity/`: the distribution `verity` (the root `pyproject.toml`; `verity/README.md` outlines it). Import from the
   owning module (`from verity.circuits import Program`); `verity` re-exports nothing.
-  - `verity/protocols/`: the three layers (Design rules), a directory each, and six beside them:
-    - `proof/`: the proof layer: `flock`, with `spot` and `recursion` on it, `spot_flock` on those and
-      `spot_flock_recursion` on top, what the other protocols call to prove.
-    - `accounting/`: the accounting layer: `compute/pouw`, `memory/pous`, `memory/poub` and `network`, each attester
-      inside its accounting protocol. Compilation, which comes first, has no directory yet.
-    - `policy/`: the policy layer, `training_detection/inference_only`.
-    - `remote/` and `onsite/`: the two lists an auditor accepts, each a spec (`verifier/lean/`):
-      `remote/`, an auditor with no devices at the datacenter; `onsite/`, one with devices there.
-    - `run/`: no protocol. Its `verifier/` holds the Lean both lists read to join their entries, beside the older
-      format's composition (`lean/`), and the auditor device's challenger service (`live_challenger/`).
-    - `registration/`: the registration protocol (its site log's types are the Site's).
-    - `Spec.lean`: the spec format, with `build` in `verity/runtime/lean/`; `interface/`: each check's Lean interface.
-    - `experimental/`: the protocols being tried that no configuration lists (`dither/`, `pearl_c4/`).
-
-    Inside a protocol, `verifier/` is trusted code (its Lean verifier, `lean/`, and while one stands, a Python copy that
-    is to go), `prover/` is what its prover builds and its verifier doesn't read, and `attester/` is the
-    auditor's device (the network attester, the memory attester).
-    `flock/` is the proof system: its Lean verifier and the outer prover (`flock/verifier/`, `Flock.ZkServer`), its prover
-    (`flock/prover/`: `verity_flock`, its own distribution) and the agreement with upstream's verifier
-    (`flock/prover/agreement/`). `spot/verifier/` is SPOT, with the integrity profile (`profile`).
+  - `verity/protocols/`: `flock/` is the proof system: its Lean verifier and the outer prover (`flock/verifier/`,
+    `Flock.ZkServer`), its prover (`flock/prover/`: `verity_flock`, its own distribution) and the agreement with
+    upstream's verifier (`flock/prover/agreement/`). `spot/verifier/` is SPOT, with the integrity profile (`profile`).
     `spot_flock/verifier/lean/` is SPOT[Flock], the argument SPOT builds over Flock: what stands on the two lists
     for the proofs, with the recursive audit. The inference-only policy's verifier (`inference_only/verifier/lean/`),
     `spot_flock/`, `remote/` and `onsite/` are Lean only; the policy's Python is its
@@ -46,40 +30,29 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
     parsing), `verity/circuits/lean/` (the circuit format) and `verity/commitments/lean/` (frame-v3 and the
     sampling of proof blocks). The circuits written in it are under `verity/circuits/` too: `ops` (the primitive circuits'
     Definitions), `silicon` (the GPUs' exact semantics), `kernels`, `private_circuits` (the universal circuit), and the
-    evaluator and a circuit's requirement in Lean (`evaluate`, `requirement`). The served kernels' circuits are the vLLM
-    adapter's (`adapters/vllm/verity_vllm/definitions/`). Decided, not yet made: every workload circuit Definition moves
-    to library/circuits/, and `verity/circuits/` keeps the circuit language, the circuits a protocol itself names and
-    only the primitives defining work needs.
+    evaluator and a circuit's requirement in Lean (`evaluate`, `requirement`).
   - `verity/commitments/`: the commitment schemes, with `crypto`, `randomness` (the one challenge derivation), `lms`
     and `identity` (Lean), `attest` (an auditor's device's signed period roots) and `periods` (what an adapter hands
     the prover for each epoch).
-  - Files directly under `verity/`: the shared interface (`party.py`, `channel.py`, `protocol.py`, `build.py` and
-    `errors.py`), served events (`hooks.py`), a Lean verifier's launch (`lean_process.py`), a free port (`ports.py`)
-    and a network attester's release formats (`release.py`); `verity/runtime/`, the runtime; and `verity/site/`, the
-    Site (`lean/` and `device.py`). `verity_config`, a distribution, is `tools/config/`.
-  - `tools/difftest/`: the differential tests that hold the Python to each Lean (`verity_difftest`).
 - `calibration/`: the cards, the probes and the measurements that choose parameters. `calibration/hardware/` is the
   data sheets, and data only: `cards/` (one TOML data sheet per GPU, host or server model, or time
-  base) and `nodes/` (one per kind of node). `verity.site.device`'s readers (`load_card`, `load_node`) read them.
-  Decided, not yet made: the data sheets move to library/hardware/.
+  base) and `nodes/` (one per kind of node).
 - `security/`: the Lean every guarantee is stated and proved in (Lean, below).
 - `adapters/`: one directory per serving system, holding its adapter (Design rules). `adapters/vllm/` (`verity_vllm`)
   builds each served workload's circuit and commits its values while serving. It sits on `adapters/torch/`
   (`verity_torch`), the translator from PyTorch to circuits, which also traces a training step.
-- `library/`: what adapters and benchmarks share and Verity never looks at. Nothing under `verity/` imports it, and
-  it may import `verity`. `library/datasets/` holds the input datasets (`input_datasets`, its own distribution): one read
-  API over definitions.
-- `benchmarks/`: the measuring side: reproducible workloads and measurements, among them `runs/`, which holds the
-  configurations `verity run` reads (`remote.toml`, `onsite_full.toml`, `*_list.toml`; its README tables them) and
-  runs remote or onsite at them, `one_stage/`, the one-stage audit end to end, and GPU probes. `calibration/census/` is
+- `library/` (Glossary): nothing under `verity/` imports it, and it may import `verity`. `library/datasets/` is
+  `input_datasets`, its own distribution.
+- `benchmarks/`: the measuring side: reproducible workloads and measurements, among them `runs/`, the
+  configurations `verity run` reads, `one_stage/`, the one-stage audit end to end, and GPU probes. `calibration/census/` is
   data `verity` only takes as parameters.
 - `tools/verity/`: the `verity` command (`cli/`), `circuit_check/`, `graph/` (the check as a graph of tasks) and `lean/`
-  (the Lean check); `tools/check/`: the one check.
-- `artifacts.json`: the fixture registry, every replicated fixture by `art:` id (no root `fixtures/`: each file sits beside
-  its reader). `tests/`: invariants of the whole tree. The tree keeps no archive directory: code that is retired is
-  deleted, and history keeps every file. The archived proof systems (A-GKR, B-Ligero, D-SP1, the VOLE prover) were
-  deleted in `2091252fe3`; `git checkout 2091252fe3^ -- archive` restores them. The H200 demo and the rest of what the
-  layout set aside went with the directory; `git checkout 61f13c2275 -- archive` restores it as it last stood.
+  (the Lean check); `tools/check/`: the one check; `tools/config/`: `verity_config`, a distribution;
+  `tools/difftest/`: the differential tests that hold the Python to each Lean (`verity_difftest`).
+- `artifacts.json`: the fixture registry (Glossary). `tests/`: invariants of the whole tree. Code that is retired is
+  deleted, and history keeps every file: `git checkout 2091252fe3^ -- archive` restores the archived proof systems
+  (A-GKR, B-Ligero, D-SP1, the VOLE prover), and `git checkout 61f13c2275 -- archive` the H200 demo and the rest of
+  what the layout set aside.
 - The team's own tooling and machines, which nothing in `verity/` reads: `tools/research/` (runs, the evidence store,
   messaging, pods), `tools/agent-guard/`, `tools/move/` and `infra/` (the team skill). They stay here, and this
   repository is public whole; new infra goes here too. The `platform` repository (compute-verification/infra) is where
@@ -110,10 +83,8 @@ A Lean package requires Flock's verifier only while `REQUIRES_FLOCK_VERIFIER` li
 require nothing above them (`BASE_LEAN`).
 `benchmarks/` is measurement only: nothing outside it imports its code, by package name or by a path put on `sys.path`
 or loaded by file (`BENCHMARKS_IMPORTERS` names today's importers); a number a protocol uses reaches it through a card
-file citing an `art:` id. Target, not yet enforced: the layout's own rules. The runtime imports no protocol, and no
-protocol or adapter imports it; `circuits/` imports nothing and `commitments/` only `circuits/`; no code imports
-`security/` or the hardware data; inside `verity/protocols/`, flock is at the bottom, spot and recursion on it,
-spot_flock and the audits on those, and the two lists last; no protocol imports a configuration.
+file citing an `art:` id. Target, not yet enforced: the layout's own rules, which
+ARCHITECTURE.md's section 6 numbers; no protocol imports a configuration.
 
 `verity` is the one command: `verity check [tests|lean|circuits]`, `verity bench NAME`, `verity run CONFIG`, `verity verify proof ARGS`,
 `verity --help`.
@@ -164,8 +135,8 @@ The rules in force, each stated as itself; the friction skill has the standing r
 - **Circuits and values.** A circuit holds only gates. Everything a program or a request brings, every intermediate and
   every output, is a value, touched only inside a zero-knowledge proof. Only the values on wires that cross a block
   boundary are committed, each under a hiding leaf; the values inside a block never are. Each such wire is to have one
-  commitment that every block reading or writing it shares, so there is no wire check to switch on; today each
-  block commits its own rows, and a wiring check (`HmLinks`) ties them only where an audit's case names a wiring.
+  commitment that every block reading or writing it shares, so there is no wire check to switch on (where `main`
+  differs: ARCHITECTURE.md's section 7).
   A hiding leaf's salt is fresh operating-system bytes, or the randomness module's keyed SHA-512 stream under a key
   made fresh for the one step, pass or registration it salts. No other derivation salts a leaf, and no verifier
   chooses or learns a key (`verity/commitments/hm96/PROTOCOL.md`, section 3; `tests/test_no_keyed_salts.py` enforces it).
@@ -255,8 +226,7 @@ The rules in force, each stated as itself; the friction skill has the standing r
   prover is proved in Lean or rests on an auditor-trusted device; that honest serving passes may be checked in Python.
 - **That a circuit computes what the model computes is completeness, never proved.** It decides only whether
   honest serving passes: every guarantee is about the registered circuit, one that passes circuit-check, and the
-  developer's completeness tests hold it to what the engine computes (circuit-check, hardware captures, served outputs,
-  the vLLM adapter's `check/match/`), one kept and consolidated set of tools. Nobody proves it, lists it
+  developer's completeness tests (Glossary) hold it to what the engine computes, one kept and consolidated set of tools. Nobody proves it, lists it
   as an assumption or counts it as a gap. Lean holds one description of the circuit, the parsed circuit file the verifier
   checks, and defines every other layer's circuit from it.
 - **Adapters are frontends, and Verity owns what verification rests on.** Everything soundness or
@@ -371,9 +341,10 @@ that holds it. Nobody is asked first, and a superseded PR is not left open as a 
   guarantee of the layer below: one run's knowledge soundness for sampling, sampling's for recursion and for an
   audit, an audit's for an accounting bound, and every subprotocol's for the one verdict. Each configuration
   (zero-knowledge, plain, recursive) and each protocol instantiates those theorems: each deployed guarantee is to be an
-  instance of a layer theorem, not a proof of its own (today most are proved on their own), and a proof that redoes a
+  instance of a layer theorem, not a proof of its own, and a proof that redoes a
   layer is refactored onto the shared one. The ZK, sampling and recursion layers are each to be one generic compiler,
-  generic in the argument system and the circuit type; Flock over Boolean circuits is one instance, today the only one.
+  generic in the argument system and the circuit type; Flock over Boolean circuits is one instance
+  (where `main` differs: ARCHITECTURE.md's section 7).
 - **One vocabulary.** A concept more than one guarantee reads (the circuit, commitments and hashes, coins and samples,
   probability, partitions, levels and proof blocks, devices and signatures) has one definition, in `Core` or `Hash`,
   which every area and protocol reads; an area defines only its own, and no new Lean or Python adds a second definition

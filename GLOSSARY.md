@@ -175,7 +175,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Two-stage design** (SPOT): serving commits only values read across replay-block boundaries; the first stage samples replay blocks, which the prover replays and commits, and the second samples k_t of each template t's n_t proof blocks on new challenges.
 - **Unregistered input**: x, anything read later that is not registered information (prompts, network bits, what a memory wipe leaves), read at most to a block's unregistered-input budget. Code: `Partition.IsCK.reads`.
 - **Utilization**: the registered programs' operations per second over the device's ceiling, an honest developer's cost, not a share of a bound.
-- **Value**: the bit a gate takes in one run, always under a hiding leaf and touched only inside a zero-knowledge proof; gates, wires, ports and shapes are public.
+- **Value**: the bit a gate takes in one run, touched only inside a zero-knowledge proof and committed, under a hiding leaf, only on a wire that crosses a block boundary; gates, wires, ports and shapes are public.
 - **Value acquisition** (vLLM adapter): taking a value's bytes where vLLM computes it, by a Python hook or a native tap compiled into a kernel (`acquire/`).
 - **Verification phase**: an epoch's second phase, which verifies its run, its sample stratified by circuit template, its guarantee one joint harm bound over every stratum.
 - **Verified compute**: V, the part of the actual circuit proved to match the declared circuit, served inference and the protocols' own work.
