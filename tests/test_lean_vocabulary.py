@@ -71,7 +71,7 @@ FIX = "see AGENTS.md 'One vocabulary' and this module's docstring"
 CONCEPTS = ("Circuit", "Prog", "Program", "Gate", "Op", "PrivateCircuit", "Partition", "Coins", "CoinTree", "Draw", "SamplingDesign", "Stmt",
             "Statement", "Witness", "Digest", "Commitment", "Merkle", "Collision", "Device", "InteractiveDevice", "Dag",
             "Transcript", "Hash", "Signature",
-            "Site", "Layout", "Hardware", "Machine", "Node", "Card", "Sheet", "Link", "Registration", "Registry", "Period",
+            "HardwareDescription", "Layout", "Hardware", "Machine", "Node", "Card", "Sheet", "Link", "Registration", "Registry", "Period",
             "Window", "Session", "Block", "Verdict", "Outcome", "Answer", "Record", "Ledger", "Opening", "Challenger",
             "Certificate", "Store", "Placement", "Game", "Strategy", "Protocol", "Trace")
 #: The concepts that are propositions, so a `def … : Prop` of their name defines them too.
@@ -87,7 +87,7 @@ BASE, CIRCUITS, COMMITMENTS = ("verity/circuits/base/Base/", "verity/circuits/le
                                "verity/commitments/lean/Commitments/")
 PROTOCOL = "verity/protocols/interface/CoreProtocol/Protocol.lean"
 REQ, REQ_PY = "verity/circuits/requirement/CircuitRequirement.lean", "verity/circuits/requirement.py"
-SITE_LEAN, SITE_PY = "verity/hardware/lean/CoreHardware.lean", "verity/hardware/device.py"
+HARDWARE_LEAN, HARDWARE_PY = "verity/hardware/lean/CoreHardware.lean", "verity/hardware/device.py"
 #: Each concept's canonical declarations: at most one in Core or Hash, one in code Lean and one in Python, and when a concept
 #: has both code Lean and Python, ``MIRRORS`` holds the two together. An empty entry: no canonical yet, so every hit is known.
 CANONICAL: dict[str, tuple[str, ...]] = {
@@ -109,13 +109,16 @@ CANONICAL: dict[str, tuple[str, ...]] = {
     "Game": (f"{CORE}Game.lean::Verity.Game",),
     "Gate": (f"{CIRCUITS}Gate.lean::Flock.Program.Gate",),
     "Hardware": (),
+    "HardwareDescription": (f"{CORE}HardwareDescription.lean::Verity.HardwareDescription",
+                            f"{HARDWARE_LEAN}::Core.HardwareDescription", f"{HARDWARE_PY}::HardwareDescription"),
     "Hash": (),
     "InteractiveDevice": (),
     "SamplingDesign": (f"{CORE}Draw.lean::Verity.SamplingDesign", f"{COMMITMENTS}Draw.lean::Flock.Draw.SamplingDesign",
             "verity/protocols/proof/spot/verifier/service.py::SamplingDesign"),
     "Layout": (),
     "Ledger": (),
-    "Link": (f"{CORE}Site.lean::Verity.HardwareDescription.Link", f"{SITE_LEAN}::Core.HardwareDescription.Link", f"{SITE_PY}::Link"),
+    "Link": (f"{CORE}HardwareDescription.lean::Verity.HardwareDescription.Link",
+             f"{HARDWARE_LEAN}::Core.HardwareDescription.Link", f"{HARDWARE_PY}::Link"),
     "Machine": (f"{CORE}Accel/Machine.lean::Verity.Accel.Machine",),
     "Merkle": (),  # nothing in scope declares it
     "PrivateCircuit": ("verity/circuits/private_circuits/universal.py::PrivateCircuit",
@@ -132,13 +135,12 @@ CANONICAL: dict[str, tuple[str, ...]] = {
     "Program": ("verity/circuits/program.py::Program",),
     "Protocol": (f"{PROTOCOL}::Core.Protocol",),
     "Record": (),
-    "Registration": (f"{CORE}Site.lean::Verity.Registration", f"{SITE_LEAN}::Core.HardwareDescription.Registration",
-                     f"{SITE_PY}::Registration"),
+    "Registration": (f"{CORE}HardwareDescription.lean::Verity.Registration",
+                     f"{HARDWARE_LEAN}::Core.HardwareDescription.Registration", f"{HARDWARE_PY}::Registration"),
     "Registry": (),
     "Session": (f"{CORE}Period.lean::Verity.Play",),
     "Sheet": (),
     "Signature": ("verity/commitments/lms/lean/Lms/Verify.lean::Lms.Signature", "verity/commitments/crypto/lms.py::Signature"),
-    "Site": (f"{CORE}Site.lean::Verity.HardwareDescription", f"{SITE_LEAN}::Core.HardwareDescription", f"{SITE_PY}::Site"),
     "Statement": (),
     "Stmt": (f"{FLOCK}Statement.lean::Flock.Stmt",),
     "Store": (f"{CORE}Requirement.lean::ResourceAccounting.Requirement.Store", f"{REQ}::CircuitRequirement.Store",
@@ -204,10 +206,12 @@ MIRRORS: dict[str, tuple[str, str, str]] = {
                                            "the LMS port verifies the Python's signatures"),
     f"{REQ_PY}::Store": (f"{REQ}::CircuitRequirement.Store", "requirement-difftest", "the requirement's port"),
     f"{REQ_PY}::Placement": (f"{REQ}::CircuitRequirement.Placement", "requirement-difftest", "the requirement's port"),
-    f"{SITE_PY}::Site": (f"{SITE_LEAN}::Core.HardwareDescription", "hardware-difftest", "the hardware description's port folds the Python's logs and reads its views"),
-    f"{SITE_PY}::Link": (f"{SITE_LEAN}::Core.HardwareDescription.Link", "hardware-difftest", "the hardware description's port reads the Python's links"),
-    f"{SITE_PY}::Registration": (f"{SITE_LEAN}::Core.HardwareDescription.Registration", "hardware-difftest",
-                                 "the hardware description's port checks the Python's logs, refusal for refusal"),
+    f"{HARDWARE_PY}::HardwareDescription": (f"{HARDWARE_LEAN}::Core.HardwareDescription", "hardware-difftest",
+                                            "the hardware description's port folds the Python's logs and reads its views"),
+    f"{HARDWARE_PY}::Link": (f"{HARDWARE_LEAN}::Core.HardwareDescription.Link", "hardware-difftest",
+                             "the hardware description's port reads the Python's links"),
+    f"{HARDWARE_PY}::Registration": (f"{HARDWARE_LEAN}::Core.HardwareDescription.Registration", "hardware-difftest",
+                                     "the hardware description's port checks the Python's logs, refusal for refusal"),
     f"{RA_PY}::Opening": (f"{RA}Window.lean::Poub.Opening", "poub-difftest", "PoUB's port"),
     f"{RA_PY}::Registration": (f"{RA}Window.lean::Poub.Registration", "poub-difftest", "PoUB's port"),
     f"{RA_PY}::Registry": (f"{RA}Registry.lean::Poub.Registry", "poub-difftest", "PoUB's port"),
