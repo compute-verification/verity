@@ -10,8 +10,9 @@ does. `KVOffloadConnector` is that connector with a worker that differs in those
 
 * `regions` gives the ranges a block is copied from and to, read from the layers' own views of the allocation: one range
   for each layer whose blocks no earlier range holds, so a cache of one page size gives the ranges vLLM's worker takes;
-* `host_memory` leaves the host copy pageable where the registration is refused (`REFUSED`), which the batched copies
-  take as they take pinned memory. Any other failure stands. The disk backend's buffers are vLLM's own.
+* `host_copy` leaves the host copy pageable where the driver does not support the registration (`NOT_SUPPORTED`), which
+  the batched copies take as they take registered memory. Any other failure stands. The disk backend's buffers are
+  vLLM's own.
 
 A server names it by module: ``--kv-transfer-config`` with ``kv_connector`` `CONNECTOR` and ``kv_connector_module_path``
 `MODULE`; every other key is `SimpleCPUOffloadConnector`'s. The class is built when vLLM first asks this module for it,
@@ -19,6 +20,7 @@ so the module imports where vLLM is not installed.
 """
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -26,14 +28,14 @@ import torch
 
 from verity_vllm.log import init_logger
 
-__all__ = ["CONNECTOR", "MODULE", "REFUSED", "connector", "host_blocks", "host_memory", "regions"]
+__all__ = ["CONNECTOR", "MODULE", "NOT_SUPPORTED", "connector", "host_blocks", "host_copy", "regions"]
 
 logger = init_logger(__name__)
 
 CONNECTOR = "KVOffloadConnector"
 MODULE = __name__
-#: how vLLM's `pin_tensor` starts the error of a registration the driver refused
-REFUSED = "cudaHostRegister failed"
+#: ``cudaErrorNotSupported``, the code a driver gives a host registration it does not support
+NOT_SUPPORTED = 801
 
 
 def regions(views: Mapping[str, torch.Tensor], num_blocks: int, nbytes: int) -> dict[str, torch.Tensor]:
@@ -78,26 +80,38 @@ def host_blocks(num_blocks: int, nbytes: int, capacity: int) -> int:
     return max(1, num_blocks * capacity // nbytes)
 
 
-def host_memory(blocks: int, like: torch.Tensor, pin: Callable[[torch.Tensor], None] | None) -> torch.Tensor:
-    """Host memory for ``blocks`` rows of the range ``like``, zeroed, and registered through ``pin`` (vLLM's `pin_tensor`;
-    None where vLLM pins nothing). A registration the driver refuses leaves it pageable."""
-    memory = torch.zeros((blocks, *like.shape[1:]), dtype=like.dtype, device="cpu")
-    if pin is not None:
-        try:
-            pin(memory)
-        except RuntimeError as refusal:
-            if not str(refusal).startswith(REFUSED):
-                raise
-            logger.warning_once("the KV offload's host memory stays pageable: %s", str(refusal))
-    return memory
+def host_copy(gpu: Mapping[str, torch.Tensor], blocks: int,
+              register: Callable[[torch.Tensor], int] | None) -> dict[str, torch.Tensor]:
+    """Host memory for ``blocks`` blocks of each range of ``gpu``, zeroed. ``register`` registers one range's with the
+    driver and gives ``cudaHostRegister``'s code, 0 where it did (None where vLLM pins nothing). At `NOT_SUPPORTED` the
+    memory stays pageable and no other range's is asked; any other code is an error.
+
+    The CUDA runtime keeps a failed call's code as its thread's last error, which torch's next kernel launch would
+    report as its own: a launch here takes it."""
+    host = {name: torch.zeros((blocks, *rows.shape[1:]), dtype=rows.dtype, device="cpu") for name, rows in gpu.items()}
+    if register is None:
+        return host
+    for name, memory in host.items():
+        if not (code := register(memory)):
+            continue
+        if code != NOT_SUPPORTED:
+            raise RuntimeError(f"cudaHostRegister failed with code {code} on the {memory.nbytes} bytes of {name}'s host copy")
+        logger.warning("the KV offload's host memory stays pageable: the driver does not support registering it")
+        with contextlib.suppress(torch.AcceleratorError):
+            torch.zeros(1, device=gpu[name].device)
+        break
+    return host
+
+
+def _register(memory: torch.Tensor) -> int:
+    return int(torch.cuda.cudart().cudaHostRegister(memory.data_ptr(), memory.nbytes, 0).value)
 
 
 def connector() -> type:
-    """`KVOffloadConnector`: vLLM's `SimpleCPUOffloadConnector` whose worker takes `regions` and `host_memory`."""
+    """`KVOffloadConnector`: vLLM's `SimpleCPUOffloadConnector` whose worker takes `regions` and `host_copy`."""
     from vllm.distributed.kv_transfer.kv_connector.v1.simple_cpu_offload_connector import SimpleCPUOffloadConnector
     from vllm.utils.torch_utils import PIN_MEMORY
     from vllm.v1.simple_kv_offload.copy_backend import DmaCopyBackend
-    from vllm.v1.simple_kv_offload.cuda_mem_ops import pin_tensor
     from vllm.v1.simple_kv_offload.worker import SimpleCPUOffloadWorker
 
     class Worker(SimpleCPUOffloadWorker):
@@ -122,8 +136,7 @@ def connector() -> type:
         def _init_cpu_mode(self, gpu: dict[str, torch.Tensor], per_block: int, device: torch.device) -> None:
             logger.info("the KV offload's host copy: %d ranges, %d blocks of %d bytes", len(gpu), self.num_cpu_blocks,
                         per_block)
-            pin = pin_tensor if PIN_MEMORY else None
-            self.cpu_kv_caches = {name: host_memory(self.num_cpu_blocks, rows, pin) for name, rows in gpu.items()}
+            self.cpu_kv_caches = host_copy(gpu, self.num_cpu_blocks, _register if PIN_MEMORY else None)
             self._backend = DmaCopyBackend()
             self._backend.init(gpu, self.cpu_kv_caches, device, self.load_stream, self.store_stream)
 

@@ -46,7 +46,7 @@ def test_layers_of_two_page_sizes_give_a_range_each_whose_rows_are_the_layers_bl
 def test_copying_a_row_of_every_range_moves_that_block_and_no_other():
     raw, views = _two_page_sizes()
     found = K.regions(views, BLOCKS, raw.numel())
-    host = {name: K.host_memory(2, rows, None) for name, rows in found.items()}
+    host = K.host_copy(found, 2, None)
     before = raw.clone()
     for name, rows in found.items():
         host[name][1] = rows[3]
@@ -98,22 +98,47 @@ def test_the_host_copy_holds_the_blocks_the_scheduler_counts():
     assert K.host_blocks(100, 1000, 5) == 1
 
 
-def test_a_refused_registration_leaves_the_host_copy_pageable_and_any_other_failure_stands():
-    like = torch.zeros((BLOCKS, 12), dtype=torch.int8)
-    pinned: list[torch.Tensor] = []
-    memory = K.host_memory(3, like, pinned.append)
-    assert tuple(memory.shape) == (3, 12) and memory.dtype == torch.int8 and not memory.any() and pinned[0] is memory
+def _registers(code: int, asked: list[torch.Tensor]):
+    def register(memory: torch.Tensor) -> int:
+        asked.append(memory)
+        return code
+    return register
 
-    def refused(_: torch.Tensor) -> None:
-        raise RuntimeError(f"{K.REFUSED}: cudaError.???")
 
-    def failed(_: torch.Tensor) -> None:
-        raise RuntimeError(f"out of memory while {K.REFUSED}")
+def test_the_host_copy_is_registered_range_by_range_where_the_driver_takes_it():
+    raw, views = _two_page_sizes()
+    gpu = K.regions(views, BLOCKS, raw.numel())
+    asked: list[torch.Tensor] = []
+    host = K.host_copy(gpu, 3, _registers(0, asked))
+    assert [tuple(m.shape) for m in host.values()] == [(3, 12)] * 3 + [(3, 4)] * 2
+    assert all(m.dtype == torch.int8 and not m.any() for m in host.values())
+    assert [id(m) for m in asked] == [id(m) for m in host.values()] and list(K.host_copy(gpu, 3, None)) == list(gpu)
 
-    assert tuple(K.host_memory(3, like, refused).shape) == (3, 12)
-    with pytest.raises(RuntimeError, match="out of memory"):
-        K.host_memory(3, like, failed)
-    assert tuple(K.host_memory(3, like, None).shape) == (3, 12)
+
+def test_a_registration_the_driver_does_not_support_leaves_the_host_copy_pageable_and_takes_its_error(monkeypatch):
+    """The refusal's code stays the CUDA runtime's last error, which torch's next kernel launch reports as its own: the
+    engine's start failed on it. The host copy's own launch takes it, once, and no other range is asked."""
+    raw, views = _two_page_sizes()
+    gpu = K.regions(views, BLOCKS, raw.numel())
+    asked: list[torch.Tensor] = []
+    launches: list[torch.device] = []
+    zeros = torch.zeros
+
+    def launch(*size, device=None, **more):
+        if size == (1,):
+            launches.append(device)
+            raise torch.AcceleratorError("CUDA error: operation not supported")
+        return zeros(*size, device=device, **more)
+
+    monkeypatch.setattr(torch, "zeros", launch)
+    host = K.host_copy(gpu, 3, _registers(K.NOT_SUPPORTED, asked))
+    assert len(asked) == 1 and list(host) == list(gpu) and launches == [raw.device]
+
+
+def test_any_other_failure_of_a_registration_stands():
+    raw, views = _two_page_sizes()
+    with pytest.raises(RuntimeError, match="code 2 on the 36 bytes"):
+        K.host_copy(K.regions(views, BLOCKS, raw.numel()), 3, lambda _: 2)
 
 
 class _Worker:
@@ -163,9 +188,9 @@ def made(monkeypatch):
     fake.set("vllm.distributed.kv_transfer.kv_connector.v1.simple_cpu_offload_connector:SimpleCPUOffloadConnector", _Connector)
     fake.set("vllm.v1.simple_kv_offload.worker:SimpleCPUOffloadWorker", _Worker)
     fake.set("vllm.v1.simple_kv_offload.copy_backend:DmaCopyBackend", _Backend)
-    fake.set("vllm.v1.simple_kv_offload.cuda_mem_ops:pin_tensor", pinned.append)
     fake.set("vllm.utils.torch_utils:PIN_MEMORY", True)
     monkeypatch.setattr(torch.cuda, "Stream", _Stream)
+    monkeypatch.setattr(K, "_register", _registers(0, pinned))
     monkeypatch.delitem(vars(K), K.CONNECTOR, raising=False)
     yield getattr(K, K.CONNECTOR), pinned
     vars(K).pop(K.CONNECTOR, None)

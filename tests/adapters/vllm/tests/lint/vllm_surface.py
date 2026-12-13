@@ -39,8 +39,6 @@ SURFACE = {
                                                                "cache's ranges and its host copy in place of",
     "vllm.v1.simple_kv_offload.copy_backend:DmaCopyBackend": "the KV offload's batched copies, which kv_offload's worker "
                                                              "starts over its ranges",
-    "vllm.v1.simple_kv_offload.cuda_mem_ops:pin_tensor": "the registration of the KV offload's host copy, which kv_offload "
-                                                         "takes a refusal of",
     "vllm.utils.torch_utils:PIN_MEMORY": "whether vLLM pins host memory here, which kv_offload's host copy follows",
     # configuration and the platform
     "vllm.envs": "vLLM's environment switches, which engine.build, the inventory and the served facts read back",
