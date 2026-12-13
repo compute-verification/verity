@@ -121,7 +121,7 @@ class EngineCoreGate:
         """Add the edge ``name``, one of `EDGES`: ``make(core)`` makes it for an engine core, or returns None."""
         self._add(name, EDGES, make)
 
-    def made(self, core: Any, name: str) -> Any:
+    def named(self, core: Any, name: str) -> Any:
         """``core``'s gate or edge ``name``, None where it has none: what an edge that falls due with another asks."""
         return self._state(core).made.get(name)
 

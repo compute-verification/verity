@@ -4,11 +4,12 @@ A window is the served engine's steps between two window edges, and at each edge
 (`carried_pool`). `Rerun` holds the second engine: an in-process ``LLMEngine`` built as the served one was, under the
 cut's and the carried pool's plugins, started once and handed one window after another. `Rerun.window` takes a `Window`,
 what serving's record says of it: the edge that opens it as kept, the requests the edge held, each request that arrived
-in it with the scheduled step it arrived before, and the step the window ends before. It starts the engine from the
-edge (`carried_pool.load`), adds each arrival right before its step, closes the window once the last step it holds is
-scheduled (`carried_pool.close`) and returns what the engine made of it: its steps as the engine's own step trace
-records them, the tokens each request sampled in it, and the edge the engine kept at its close, which is serving's next
-edge where the rerun is exact. Before a second window the engine is emptied of the first (`carried_pool.clear`).
+in it with the scheduled step it arrived before, the step the window ends before and the edge serving kept there. It
+starts the engine from the edge (`carried_pool.load`), adds each arrival right before its step, ends the window once
+the last step it holds is scheduled (`carried_pool.end_window`) and returns what the engine made of it: its steps as the
+engine's own step trace records them, the tokens each request sampled in it, and the edge the engine kept at its end,
+which is serving's next edge where the rerun is exact, with the blocks of serving's pool there that the engine holds
+other rows of. Before a second window the engine is emptied of the first (`carried_pool.clear`).
 
 A window's requests are the caller's to give (their prompts, sampling parameters and, for a held one, its outputs so
 far): this module reads no served record.
@@ -42,8 +43,8 @@ class Window:
     """One window of a served engine: ``opening``, the directory of the edge that opens it; its scheduled steps, from
     ``lo`` up to ``hi``, as the served step trace numbers them, and ``empty``, the schedules that scheduled nothing
     right before ``lo``; ``held``, each request the opening edge held (its prompt, sampling parameters and outputs so
-    far); and ``arrivals``. A request that arrived while the served engine drained for the closing edge has
-    ``before_step == hi``."""
+    far); ``arrivals``; and ``closing``, the directory of the edge that closes it, where serving kept it beside
+    ``opening``. A request that arrived while the served engine drained for the closing edge has ``before_step == hi``."""
 
     opening: Path
     lo: int
@@ -51,11 +52,12 @@ class Window:
     empty: int
     held: Mapping[str, tuple[Sequence[int], Any, Sequence[int]]]
     arrivals: Sequence[Arrival] = ()
+    closing: Path | None = None
 
 
 class Rerun:
     """The second engine (module docstring). ``engine`` has served nothing; ``clock`` times a window's load and rerun.
-    `close` takes this object's hooks off the engine."""
+    `uninstall` takes this object's hooks off the engine."""
 
     def __init__(self, engine: Any, *, seam: Any = None, clock: Callable[[], float] = time.monotonic) -> None:
         from verity_vllm.engine import core_gate
@@ -97,12 +99,13 @@ class Rerun:
     def window(self, w: Window) -> dict[str, Any]:
         """Rerun ``w``. The edge the engine started from (``loaded``, `carried_pool.load`'s), the window's steps by
         index (``steps``), each request's tokens sampled in it (``tokens``), the closing edge's record and the
-        directory the engine kept it in (``closing``, ``closing_dir``), and the seconds the load and the rerun took."""
+        directory the engine kept it in (``closing``, ``closing_dir``), and the seconds the load, the rerun and the
+        closing pool's comparison with serving's (``w.closing``) took."""
         from verity_vllm.engine import handle
         from verity_vllm.pipeline import carried_pool
 
         eng, trace, clock = self.engine, self.trace, self.clock
-        boundary = self.seam.made(handle.core(eng), "boundary")
+        boundary = self.seam.named(handle.core(eng), "boundary")
         if self.windows:
             carried_pool.clear(eng, seam=self.seam)
         self.windows += 1
@@ -115,23 +118,23 @@ class Rerun:
         self._pending = pending = sorted(w.arrivals, key=lambda r: r.before_step)
         first, edges = len(trace.records), len(boundary.edges)
         tokens: dict[str, list[int]] = {}
-        closed = False
+        ended = False
         while len(boundary.edges) == edges:
-            if not closed and trace.scheduled >= w.hi:
+            if not ended and trace.scheduled >= w.hi:
                 # the window's last step is scheduled: what arrived while serving drained for the edge is held there,
                 # so it goes in before the cut
                 while pending:
                     self._add(pending.pop(0))
-                carried_pool.close(eng, seam=self.seam)
-                closed = True
-            elif not closed and not eng.has_unfinished_requests():
+                carried_pool.end_window(eng, w.closing, seam=self.seam)
+                ended = True
+            elif not ended and not eng.has_unfinished_requests():
                 self._add_due()
                 if not eng.has_unfinished_requests():
                     raise RuntimeError(f"the rerun is idle at step {trace.scheduled}, short of the closing edge at {w.hi}")
             for o in eng.step():
                 tokens[o.request_id] = [int(x) for x in o.outputs[0].token_ids]
         t2 = clock()
-        handle.executor(eng).collective_rpc(carried_pool.settle)
+        handle.executor(eng).collective_rpc(carried_pool.flush)
         closing = boundary.edges[-1]
         # the engine goes on into the next window in the step that takes the edge: a token past the edge is not this
         # window's
@@ -140,9 +143,10 @@ class Rerun:
             if h["id"] in tokens:
                 tokens[h["id"]] = tokens[h["id"]][:h["n"] - before.get(h["id"], 0)]
         steps = {r["step"]: r for r in trace.records[first:] if r["kind"] == "step" and w.lo <= r["step"] < w.hi}
-        return {"loaded": loaded, "load_s": t1 - t0, "wall_s": t2 - t1, "steps": steps, "tokens": tokens,
-                "closing": closing, "closing_dir": boundary.dir / f"edge-{closing['edge']}"}
+        compare_s = closing["against"]["compare_s"] if closing["against"] else 0.0
+        return {"loaded": loaded, "load_s": t1 - t0, "wall_s": t2 - t1 - compare_s, "compare_s": compare_s, "steps": steps,
+                "tokens": tokens, "closing": closing, "closing_dir": boundary.dir / f"edge-{closing['edge']}"}
 
-    def close(self) -> None:
+    def uninstall(self) -> None:
         self._hooks.uninstall()
         self.trace.uninstall()
