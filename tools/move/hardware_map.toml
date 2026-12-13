@@ -1,0 +1,120 @@
+# The hardware description's names (`python3 tools/move/rename.py --map tools/move/hardware_map.toml`): the code takes the
+# Glossary's term. The Site becomes the hardware description: `verity/site/` becomes `verity/hardware/` (the module
+# `verity.hardware`, `device.py` keeping its name), the package `core_site` and its libraries `CoreSite`,
+# `CoreSiteExample` become `core_hardware`, `CoreHardware`, `CoreHardwareExample`, the type `Core.Site`, `Verity.Site`
+# and the Python class `Site` become `HardwareDescription` in the same namespace, and the names built on it take
+# `Hardware` (`RegisteredHardware`, `HardwareSubtree`). `ResourceAccounting.Hardware` keeps its name. The lower-case
+# `site` (the datacenter, a location's kind `.site`, the site log, `site_of`), wire tags and refusal texts, Flock's call
+# sites (`Sites`, `SiteH`, `BcSite`, `Layout/Site.lean`, `hSite_of_checked`) and the other classes named `Site` keep
+# theirs; so do `SiteV2Guards`, named for the site entry's format `site/v2`, and `atSite`, `onSite`, which name a place.
+# The rules for [words] are `tests/tools/move/fixtures/rename_map.toml`'s.
+
+[rewrite]
+exclude = [
+    "archive/**",
+    "tools/move/**",
+    "**/CHANGELOG.md",
+    "tools/research/src/research/store/moves.json",
+    "**/fixtures/**",
+    "security/Proofs/Flock/**",
+    "tests/lint/retired_terms.md",
+]
+
+[keep]
+# a domain tag or format id (`verity/registration/site/v2`, `verity/site/device-reader/v0`), and the texts a program
+# prints or writes: a refusal, an option's help, a record's description of a check
+patterns = ['[\w.-]+(?:/[\w.-]+)*/v\d+(?:\.\d+)*\b']
+strings = ["auditor's device of the Site\"", "verifier holding a Site,",
+           "parses from its record (Core.Site.Registration.Auditor.ofJson"]
+
+[words]
+"verity/site" = "verity/hardware"
+"verity.site" = "verity.hardware"
+"../site/lean" = "../hardware/lean"
+"site/device.py" = "hardware/device.py"
+"core_site" = "core_hardware"
+"CoreSiteExample" = "CoreHardwareExample"
+"CoreSite" = "CoreHardware"
+"RegisteredSite" = "RegisteredHardware"
+"SiteSubtree" = "HardwareSubtree"
+"SiteCheck" = "HardwareCheck"
+"SiteCovered" = "HardwareCovered"
+"SiteDifftest" = "HardwareDifftest"
+"emptySite" = "emptyHardware"
+"guardSite" = "guardHardware"
+"holdsSite" = "holdsHardware"
+"test_site_difftest" = "test_hardware_difftest"
+"site-difftest" = "hardware-difftest"
+# prose
+"the Site's" = "the hardware description's"
+"The Site's" = "The hardware description's"
+"the Site" = "the hardware description"
+"The Site" = "The hardware description"
+"a Site" = "a hardware description"
+"A Site" = "A hardware description"
+"'s Site" = "'s hardware description"
+"its Site" = "its hardware description"
+"whole Site" = "whole hardware description"
+"registered Site" = "registered hardware description"
+"every Site" = "every hardware description"
+"any Site" = "any hardware description"
+"some Site" = "some hardware description"
+"no Site" = "no hardware description"
+"one Site" = "one hardware description"
+"same Site" = "same hardware description"
+"valid Site" = "valid hardware description"
+"nonempty Site" = "nonempty hardware description"
+"present Site" = "present hardware description"
+"empty Site" = "empty hardware description"
+"example Site" = "example hardware description"
+"onsite Site" = "onsite hardware description"
+"remote Site" = "remote hardware description"
+"code Site" = "code hardware description"
+"Python Site" = "Python hardware description"
+"made-up Site" = "made-up hardware description"
+
+# The type's namespaces, wherever they stand: `Core.Site` (the code's), `Verity.Site` (the spec's), `Properties.Site`
+# (its properties), and the modules and files named for it (`Definitions.Core.Site`, `Core/Site.lean`)
+[[words_in]]
+files = ["**"]
+[words_in.words]
+"Core.Site" = "Core.HardwareDescription"
+"Verity.Site" = "Verity.HardwareDescription"
+"Properties.Site" = "Properties.HardwareDescription"
+"Core/Site" = "Core/HardwareDescription"
+
+# The type by its short name, in the Lean and the Python that read it: every Lean file outside Flock's discharge that
+# names it, and the Python of `verity.hardware.device`'s class
+[[words_in]]
+files = ["security/Definitions.lean", "security/Definitions/*.lean", "security/Properties/*.lean",
+         "security/Proofs/Core.lean", "security/Proofs/Core/*.lean", "security/Proofs/Properties/*.lean",
+         "security/Proofs/ResourceAccounting/*.lean", "security/Proofs/System/*.lean", "verity/*.lean",
+         "verity/site/device.py", "verity/protocols/registration/verifier/registration.py",
+         "verity/protocols/registration/verifier/site_log.py", "benchmarks/compute/run.py",
+         "benchmarks/certifier_term/run.py", "tests/benchmarks/compute/test_compute.py",
+         "tests/verity/protocols/registration/verifier/lean/test_site_difftest.py",
+         "tests/verity/protocols/registration/verifier/lean/test_site_log.py", "tests/verity/tests/test_device.py"]
+[words_in.words]
+"Site" = "HardwareDescription"
+
+# The type's name as the docs quote it
+[[words_in]]
+files = ["**/*.md"]
+[words_in.words]
+"`Site" = "`HardwareDescription"
+
+[[words_in]]
+files = ["GLOSSARY.md"]
+[words_in.words]
+"a public parameter; in the code, the Site." = "a public parameter."
+"(Site)" = "(hardware description)"
+
+[[words_in]]
+files = ["ARCHITECTURE.md"]
+[words_in.words]
+"site/            the registered hardware (the Site):" = "hardware/        the hardware description:"
+
+[[words_in]]
+files = ["verity/README.md"]
+[words_in.words]
+"[`site/`](site/lean/README.md)" = "[`hardware/`](hardware/lean/README.md)"
