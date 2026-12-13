@@ -24,10 +24,10 @@ import pytest
 
 from verity.errors import InvalidArtifact
 from verity.hardware import device as S
-from verity.hardware.device import (MARKS, OUTSIDE, SCHEMES, TIERS, Auditor, ClockPremise, HostFigures, Link, Loc, Malformed,
+from verity.hardware.device import (MARKS, OUTSIDE, TIERS, Auditor, ClockPremise, HostFigures, Link, Loc, Malformed,
                            Sheet, auditor_host, clock_drift, node_figures)
-from verity.protocols.registration.verifier.site_log import (NO_LINE_RATE, STORAGE_PATH, Entry, Refused, Registration,
-                                                             check, of_log, refusal)
+from verity.protocols.registration.verifier.site_log import (NO_LINE_RATE, SCHEMES, STORAGE_PATH, Entry, Refused,
+                                                             Registration, check, of_log, refusal)
 
 CARD_FILES = Path(__file__).resolve().parents[3] / "calibration/hardware/cards"
 NODE_FILES = Path(__file__).resolve().parents[3] / "calibration/hardware/nodes"

@@ -17,7 +17,7 @@ end (`incomplete`):
 | `unknown-ref` | each new location's parent and each new link's ends are registered |
 | `kind` | each new location sits under a parent its kind allows, so an auditor's device is at the site and holds only the auditor's devices, and has a tier exactly when it is memory; each new link joins two different ends of kinds a link may join, at a positive capacity or, where it says why no certifier splits it, at none; each attester splits exactly one uplink |
 | `sheet-digest` | each new sheet's SKU is one the auditor has a data sheet for, and each new device names a registered sheet |
-| `figures` | each new sheet's figures are within the auditor's tolerance of its estimate for the SKU (`DeviceFigures.accepted`), and its memory figures are the auditor's; each new memory leaf directly under a host states the auditor's figures for it (its host, a rate above 0, its bytes), and no other new location a rate; each new site states the site's unit of time, above 0, and no other new location one; each new host states the auditor's figures for it (its on-chip state and each tier's shared rate, none 0), and no other new location either |
+| `figures` | each new sheet's figures are within the auditor's tolerance of its estimate for the SKU (`accepted`), and its memory figures are the auditor's; each new memory leaf directly under a host states the auditor's figures for it (its host, a rate above 0, its bytes), and no other new location a rate; each new site states the site's unit of time, above 0, and no other new location one; each new host states the auditor's figures for it (its on-chip state and each tier's shared rate, none 0), and no other new location either |
 | `capacity` | each new memory leaf holds something, and each device's memory leaves fit in its sheet's memory |
 | `owner` | each new attester, challenger or auditor's device is the auditor's own, with its key and its key's scheme, one of `SCHEMES`; every other new location is the prover's and states no scheme; each new auditor's device states its time base, the auditor's for it, and the auditor's figure for its clock's drift, below 1 where there is one, and no other new location states a time base or a drift |
 | `inventory` | the log, at its end: under each host, every memory leaf the auditor has figures for, at least its count of devices of each SKU it lists, and each way out it lists, as a link under that id with an end at the host at its rate |
@@ -37,12 +37,24 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any
 
-from verity.hardware.device import (AUDITOR_KINDS, COMPOSITES, LINKS, OUTSIDE, PARENTS, SCHEMES, Auditor, Link, Loc, Malformed,
-                           Sheet, HardwareDescription, _exactly, _list, _lookup, _Node, _one_of, _str, tagged)
+from verity.hardware.device import (AUDITOR_KINDS, OUTSIDE, Auditor, DeviceEstimate, DeviceFigures, HardwareDescription, Link, Loc,
+                                    Malformed, Sheet, _exactly, _list, _lookup, _Node, _one_of, _str, tagged)
 
 SITE = "verity/registration/site/v2"
 """A site entry's format: the tag its digest is taken under."""
 GENESIS = "verity/registration/genesis/v1"
+COMPOSITES = ("onsite", "remote")
+"""The lists a log is registered for, by name (`Registration.Composite.name`)."""
+PARENTS: dict[str, tuple[str | None, ...]] = {
+    "site": (None,), "host": ("site",), "device": ("host",), "memory": ("device", "host"),
+    "certifier": ("site", "auditor-host"), "challenger": ("site", "auditor-host"), "auditor-host": ("site",),
+    "outside": ()}
+"""The kinds of parent a location of each kind may have, None being the root (`Kind.parents`)."""
+LINKS = (("host", "host"), ("host", "outside"), ("certifier", "host"), ("certifier", "outside"), ("challenger", "host"))
+"""The pairs of kinds a link may join, in either order (`Kind.links`). No link ends at an auditor's device."""
+SCHEMES = ("lms-sha512/n64-w1-h20/v0", "hss-lms-sha512/n64-w1-h20/n64-w1-h20/v0")
+"""The signature schemes a registered key may be of: one LMS key that signs, and a root LMS key that certifies the
+keys that sign."""
 REFUSALS = ("previous", "duplicate-id", "unknown-ref", "kind", "sheet-digest", "figures", "capacity", "owner",
             "inventory", "uncertified", "challenger-reach")
 """The refusals, in the spec's order: `check_registration` makes each check but `inventory` in this order, and
@@ -66,6 +78,22 @@ class Refused(Exception):
 def genesis(composite: str) -> str:
     """The head of a composite's empty log."""
     return tagged(GENESIS, {"composite": composite})
+
+
+def within_tolerance(tau: Fraction, e: Fraction, x: Fraction) -> bool:
+    """`x` is within relative tolerance `tau` of `e`, in both directions (`WithinTolerance`): `(1 - tau)·e ≤ x ≤
+    (1 + tau)·e`, with `1 - tau` truncated at 0, so a tolerance of 1 or more sets no lower bound."""
+    return max(Fraction(0), 1 - tau) * e <= x <= (1 + tau) * e
+
+
+def accepted(figures: DeviceFigures, est: DeviceEstimate) -> bool:
+    """**Registration's check of a device's figures** against the auditor's estimate `est` (`DeviceFigures.Accepted`):
+    the SKU is the estimate's, the clock and every peak rate are within the tolerance of the estimate's in both
+    directions, and every peak rate is positive."""
+    e, tau = est.figures, est.tolerance
+    return (figures.sku == e.sku and within_tolerance(tau, e.clock, figures.clock)
+            and all(within_tolerance(tau, a, d) for a, d in zip(e.peak_rate, figures.peak_rate, strict=True))
+            and all(d > 0 for d in figures.peak_rate))
 
 
 @dataclass(frozen=True)
@@ -305,7 +333,7 @@ def _figures(c: str, a: Auditor, s: HardwareDescription, e: Entry) -> str | None
     """Each new sheet is accepted against the auditor's sheet for its SKU: its figures against the estimate, and its
     memory figures exactly the auditor's."""
     for k in e.sheets:
-        if (b := a.sheet(k.sku)) is not None and not (k.figures.accepted(a.estimate(b))
+        if (b := a.sheet(k.sku)) is not None and not (accepted(k.figures, a.estimate(b))
                                                        and (k.bw, k.chip, k.mem) == (b.bw, b.chip, b.mem)):
             return (f"sheet {k.sku}'s figures aren't within the auditor's tolerance of its estimate, or its memory "
                     "figures aren't the auditor's")

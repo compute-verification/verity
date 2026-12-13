@@ -11,14 +11,14 @@ from fractions import Fraction
 import pytest
 
 from verity.channel import canonical
-from verity.hardware.device import (OPERAND_CLASSES, OUTSIDE, SCHEMES, Auditor, DeviceFigures, HostFigures, Link, Loc, Malformed,
+from verity.hardware.device import (OUTSIDE, Auditor, DeviceFigures, HostFigures, Link, Loc, Malformed,
                            MemoryFigures, Sheet, HardwareDescription)
 
 GHZ = 10 ** 9
 SHEET_A = Sheet(DeviceFigures("sim-int8-a", GHZ, 64 * GHZ), 3200 * GHZ, 1 << 25, 64 << 30)
 SHEET_B = Sheet(DeviceFigures("sim-int8-b", GHZ, 128 * GHZ), 6400 * GHZ, 1 << 26, 128 << 30)
 TOLERANCE = Fraction(1, 20)
-SCHEME = SCHEMES[0]
+SCHEME = "lms-sha512/n64-w1-h20/v0"
 NS = Fraction(1, 10 ** 9)
 HOSTS = {"node0": HostFigures(1 << 23, (("sim-int8-a", 1), ("sim-int8-b", 1)), (("disk", 50),), (("uplink0", 100_000),)),
          "node1": HostFigures(1 << 23), "node9": HostFigures(1 << 23)}
@@ -37,20 +37,6 @@ AUDITOR = {"onsite": Auditor((SHEET_A, SHEET_B), TOLERANCE,
 """The auditor's data sheets for the simulated SKUs, 1 GHz clocks at 64 and 128 MACs a nanosecond in every operand class,
 its 5% tolerance around them, its own devices' keys, each with its scheme (onsite a network attester and a challenger), and
 its figures for the hosts and their leaves. The node registers the auditor's own sheets."""
-
-
-def figures(sheet: Sheet, clock: Fraction | int | None = None, **rates: Fraction | int) -> Sheet:
-    """`sheet` stating another clock, or other peak rates for the classes named (`uniform_s8=` for `uniform-s8`)."""
-    f = sheet.figures
-    peak = {c: rates.get(c.replace("-", "_"), f.rate(c)) for c in OPERAND_CLASSES}
-    return replace(sheet, figures=replace(f, clock=f.clock if clock is None else clock, peak_rate=peak))
-
-
-def test_a_zero_rate_is_refused_at_any_tolerance() -> None:
-    """A tolerance of 1 or more sets no lower bound, so only the rule that every peak rate is positive refuses a zero."""
-    loose = Auditor((SHEET_A,), 1)
-    assert figures(SHEET_A, clock=0, uniform_s8=1).figures.accepted(loose.estimate(SHEET_A))
-    assert not figures(SHEET_A, uniform_s8=0).figures.accepted(loose.estimate(SHEET_A))
 
 
 def _entry(v: object) -> dict[str, object]:
@@ -119,7 +105,7 @@ def test_a_locations_and_the_auditors_encodings_are_the_leans() -> None:
         b'{"bw":null,"bytes":0,"chip":null,"drift":null,"id":"site0","key":"","kind":"site","owner":"prover",'
         b'"parent":null,"scheme":"","shared":[],"sheet":"","tier":null,"time_unit":"1/1000000000",'
         b'"timebase":null}')
-    cert = Loc("cert0", "certifier", "site0", "auditor", key="k0", scheme=SCHEMES[1])
+    cert = Loc("cert0", "certifier", "site0", "auditor", key="k0", scheme="hss-lms-sha512/n64-w1-h20/n64-w1-h20/v0")
     host = Loc("node0", "host", "site0", chip=8002732032, shared=(("disk", 50),))
     for x in (LEAF, ROOT, cert, host):
         assert Loc.of_json(x.to_json()) == x
@@ -131,7 +117,6 @@ def test_a_locations_and_the_auditors_encodings_are_the_leans() -> None:
         "k0", "lms-sha512/n64-w1-h20/v0", None, (("vm0", Fraction(3, 5000)),))
     assert a.timebases == (("vm0", "tb0"),)
     assert a.to_json() == AUDITOR_JSON and Auditor.of_json(a.to_json()) == a
-    assert SCHEMES == ("lms-sha512/n64-w1-h20/v0", "hss-lms-sha512/n64-w1-h20/n64-w1-h20/v0")
 
 
 def _sheet_json(**f: object) -> Sheet:

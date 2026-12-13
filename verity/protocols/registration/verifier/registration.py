@@ -238,7 +238,7 @@ def log_of(j: Any) -> tuple[str, list[Entry]]:
     """The committed log's composite and entries."""
     ascii(j)
     _exactly(j, ["composite", "entries"], "the log")
-    return _one_of(j["composite"], S.COMPOSITES, "the log's composite"), [entry_of(e) for e in _list(j["entries"], "entries")]
+    return _one_of(j["composite"], L.COMPOSITES, "the log's composite"), [entry_of(e) for e in _list(j["entries"], "entries")]
 
 
 # --- the check --------------------------------------------------------------------------------------------------------
@@ -345,7 +345,7 @@ def params_of(j: Any) -> tuple[str, Auditor]:
     reads it."""
     ascii(j)
     _exactly(j, ["auditor", "composite"], "the params")
-    return _one_of(j["composite"], S.COMPOSITES, "the params' composite"), Auditor.of_json(j["auditor"])
+    return _one_of(j["composite"], L.COMPOSITES, "the params' composite"), Auditor.of_json(j["auditor"])
 
 
 def params(composite: str, auditor: Auditor) -> dict[str, Any]:

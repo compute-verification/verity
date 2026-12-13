@@ -23,9 +23,10 @@ import pytest
 from hypothesis import strategies as st
 
 import verity_difftest as D
-from verity.hardware.device import (COMPOSITES, KINDS, OPERAND_CLASSES, OUTSIDE, OWNERS, SCHEMES, TIERS, Auditor,
+from verity.hardware.device import (KINDS, OPERAND_CLASSES, OUTSIDE, OWNERS, TIERS, Auditor,
                                   DeviceFigures, HostFigures, Link, Loc, Malformed, MemoryFigures, Sheet, HardwareDescription)
-from verity.protocols.registration.verifier.site_log import Entry, Refused, Registration, check, genesis, of_log, refusal
+from verity.protocols.registration.verifier.site_log import (COMPOSITES, SCHEMES, Entry, Refused, Registration, check, genesis,
+                                                             of_log, refusal)
 
 PACKAGE = (Path(__file__).resolve().parents[6] / "verity" / "protocols" / "registration" / "verifier" / "lean")
 EXE = "hardware-difftest"

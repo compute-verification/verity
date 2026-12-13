@@ -152,9 +152,9 @@ open Flock (V)
 def SITE : String := "verity/registration/site/v2"
 def GENESIS : String := "verity/registration/genesis/v1"
 
-/-- A composite's name in `verity.hardware.device` (`COMPOSITES`): onsite's and remote's. No other list has a name there, so
-it is named by its ids, comma-separated, and no log read from JSON is registered for it (`Registration.Composite.ofJson`
-reads the two names). -/
+/-- A composite's name in the site log's Python (`site_log.py`'s `COMPOSITES`): onsite's and remote's. No other list has
+a name there, so it is named by its ids, comma-separated, and no log read from JSON is registered for it
+(`Registration.Composite.ofJson` reads the two names). -/
 def Registration.Composite.name (c : Registration.Composite) : String :=
   if c = .onsite then "onsite" else if c = .remote then "remote" else ",".intercalate c
 

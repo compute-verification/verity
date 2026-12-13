@@ -6,11 +6,11 @@ the check each entry passes are the site log's (`verity.protocols.registration.v
 The hardware description is a tree of locations, each with its owner: the site at the root, stating the site's unit of time
 (`HardwareDescription.time_unit`), its hosts, a host's devices, memory leaves by tier and bytes under a device or a host, and at the
 site the auditor's own: its devices, the network attesters and memory attesters, and its hosts, each a machine a
-device of its may run in and one that holds none of the prover's hardware (`PARENTS`), each with its key, the key's
-scheme (`SCHEMES`). An auditor's device states its time base and how far its clock may drift, which is the drift of
+device of its may run in and one that holds none of the prover's hardware, each with its key and the key's
+scheme. An auditor's device states its time base and how far its clock may drift, which is the drift of
 every device of the auditor's in it (`HardwareDescription.drift`). A host states its on-chip state and the rate its leaves of a tier
 share, and a leaf under a host the rate it is read at. Links join two ends, each a location or `OUTSIDE`, with a
-capacity `beta` in bits a second each way and a latency in the site's units of time (`LINKS`). A boundary link no
+capacity `beta` in bits a second each way and a latency in the site's units of time. A boundary link no
 attester splits may say why none does (`unmediated`), and a link states no capacity only where it does; a site is
 mediated when no link says so (`HardwareDescription.mediated`). A network attester is the leaf that splits an uplink: one link from
 a host to it, one from it to the outside. Hosts carry no compute: a device names its sheet by digest. A sheet
@@ -145,25 +145,14 @@ from verity.errors import InvalidArtifact
 SHEET = "verity/registration/sheet/v2"
 OUTSIDE = "outside"
 """The rest of the world: an end every site has, whose id no location may take."""
-COMPOSITES = ("onsite", "remote")
 KINDS = ("site", "host", "device", "memory", "certifier", "challenger", "auditor-host", "outside")
 """What a location is. `host` is a machine of the prover's; `auditor-host` is a machine of the auditor's, which its
 devices may run in and which holds none of the prover's hardware. `outside`, the kind of the rest of the world, is no
 registered location's."""
 TIERS = ("hbm", "dram", "disk")
 OWNERS = ("prover", "auditor")
-PARENTS: dict[str, tuple[str | None, ...]] = {
-    "site": (None,), "host": ("site",), "device": ("host",), "memory": ("device", "host"),
-    "certifier": ("site", "auditor-host"), "challenger": ("site", "auditor-host"), "auditor-host": ("site",),
-    "outside": ()}
-"""The kinds of parent a location of each kind may have, None being the root."""
-LINKS = (("host", "host"), ("host", "outside"), ("certifier", "host"), ("certifier", "outside"), ("challenger", "host"))
-"""The pairs of kinds a link may join, in either order. No link ends at an auditor's device."""
 AUDITOR_KINDS = ("certifier", "challenger", "auditor-host")
 """The auditor's own: its devices, the network certifiers and the memory attesters, and its hosts."""
-SCHEMES = ("lms-sha512/n64-w1-h20/v0", "hss-lms-sha512/n64-w1-h20/n64-w1-h20/v0")
-"""The signature schemes a registered key may be of: one LMS key that signs, and a root LMS key that certifies the
-keys that sign."""
 OPERAND_CLASSES = ("uniform-s8", "uniform-s2", "uniform-u2", "uniform-u4", "zero")
 """The operand classes of a tensor-core MAC (`OperandClass`, in kebab case): int8 operands sampled uniformly over
 [-128, 127], [-2, 1], [0, 3] and [0, 15], and the one value 0."""
@@ -464,12 +453,6 @@ def auditor_host(host: str, key: str, scheme: str, card: Mapping[str, Any], site
                drift=None if isinstance(clock, ClockPremise) else clock, timebase=_timebase(host, card))
 
 
-def within_tolerance(tau: Fraction, e: Fraction, x: Fraction) -> bool:
-    """`x` is within relative tolerance `tau` of `e`, in both directions (`WithinTolerance`): `(1 - tau)·e ≤ x ≤
-    (1 + tau)·e`, with `1 - tau` truncated at 0, so a tolerance of 1 or more sets no lower bound."""
-    return max(Fraction(0), 1 - tau) * e <= x <= (1 + tau) * e
-
-
 @dataclass(frozen=True)
 class DeviceFigures:
     """A device's compute figures, which its sheet carries (`DeviceFigures`): its SKU, its tensor clock in Hz and the
@@ -496,15 +479,6 @@ class DeviceFigures:
     def rate(self, c: str) -> Fraction:
         """The peak rate of operand class `c`."""
         return self.peak_rate[OPERAND_CLASSES.index(c)]
-
-    def accepted(self, est: DeviceEstimate) -> bool:
-        """**Registration's check of the figures** against the auditor's estimate `est` (`DeviceFigures.Accepted`): the
-        SKU is the estimate's, the clock and every peak rate are within the tolerance of the estimate's in both
-        directions, and every peak rate is positive."""
-        e, tau = est.figures, est.tolerance
-        return (self.sku == e.sku and within_tolerance(tau, e.clock, self.clock)
-                and all(within_tolerance(tau, a, d) for a, d in zip(e.peak_rate, self.peak_rate, strict=True))
-                and all(d > 0 for d in self.peak_rate))
 
     def bounding(self, est: DeviceEstimate) -> DeviceFigures:
         """**The figures the bound reads** (`DeviceFigures.bounding`): the larger clock and the larger peak rate of each
@@ -636,7 +610,7 @@ class Loc:
     sheet's is, and None on every other location. `shared` is, for a tier, the bits a second read from or written to a
     host's leaves of that tier together, where one ceiling holds them all; empty on every other location. `key` is the
     public key one of the auditor's devices or hosts is registered under, and `scheme` the id of the signature scheme
-    that key is of (`SCHEMES`), which says how many levels of keys stand under it; both empty on every other location.
+    that key is of (the site log's `SCHEMES`), which says how many levels of keys stand under it; both empty on every other location.
     `drift` is how far the clock of an auditor's device may run from real time, as a share of it, and it is the drift
     of every device of the auditor's in that host, which reads that clock (`HardwareDescription.drift`); None on every other
     location, and a device at the site, or in a host that states none, times nothing. `time_unit` is the site's unit of time in

@@ -13,11 +13,12 @@ from fractions import Fraction
 import pytest
 
 from verity.channel import canonical
-from verity.hardware.device import (OPERAND_CLASSES, OUTSIDE, SCHEMES, SHEET, Auditor, DeviceFigures, HostFigures, Link, Loc,
+from verity.hardware.device import (OPERAND_CLASSES, OUTSIDE, SHEET, Auditor, DeviceFigures, HostFigures, Link, Loc,
                            Malformed, MemoryFigures, Sheet, HardwareDescription, node_figures)
-from verity.protocols.registration.verifier.site_log import (CHECKS, GENESIS, NO_LINE_RATE, REFUSALS, SITE, STORAGE_PATH,
-                                                             TIME_UNIT, Entry, Refused, Registration, check,
-                                                             check_registration, genesis, incomplete, of_log, refusal)
+from verity.protocols.registration.verifier.site_log import (CHECKS, GENESIS, NO_LINE_RATE, REFUSALS, SCHEMES, SITE,
+                                                             STORAGE_PATH, TIME_UNIT, Entry, Refused, Registration,
+                                                             accepted, check, check_registration, genesis, incomplete,
+                                                             of_log, refusal)
 
 GHZ = 10 ** 9
 SHEET_A = Sheet(DeviceFigures("sim-int8-a", GHZ, 64 * GHZ), 3200 * GHZ, 1 << 25, 64 << 30)
@@ -229,7 +230,7 @@ def test_remote_boundary_is_uncertified() -> None:
     assert [k.id for k in s.boundary("node0")] == ["uplink0"] and not s.certified(s.boundary()[0])
 
 
-@pytest.mark.parametrize(("sheet", "accepted"), [
+@pytest.mark.parametrize(("sheet", "passes"), [
     (figures(SHEET_A, clock=Fraction(95, 100) * GHZ), True),
     (figures(SHEET_A, clock=Fraction(105, 100) * GHZ), True),
     (figures(SHEET_A, clock=Fraction(94, 100) * GHZ), False),
@@ -240,13 +241,20 @@ def test_remote_boundary_is_uncertified() -> None:
     (replace(SHEET_A, bw=3201), False),
     (replace(SHEET_A, mem=(64 << 30) - 1), False),
 ])
-def test_a_sheets_figures_against_the_estimate(sheet: Sheet, accepted: bool) -> None:
+def test_a_sheets_figures_against_the_estimate(sheet: Sheet, passes: bool) -> None:
     """At the auditor's 5%: the clock and each class's peak rate are accepted within 5% of its estimate's either way,
     and refused past it, less capacity as well as more; a rate of zero is refused; and the memory figures are exactly the
     auditor's."""
     log = first("remote")
-    assert sheet.figures.accepted(AUDITOR["remote"].estimate(SHEET_A)) is (accepted or sheet.figures == SHEET_A.figures)
-    assert refusal(log, log.entry([sheet]), AUDITOR["remote"]) == (None if accepted else "figures")
+    assert accepted(sheet.figures, AUDITOR["remote"].estimate(SHEET_A)) is (passes or sheet.figures == SHEET_A.figures)
+    assert refusal(log, log.entry([sheet]), AUDITOR["remote"]) == (None if passes else "figures")
+
+
+def test_a_zero_rate_is_refused_at_any_tolerance() -> None:
+    """A tolerance of 1 or more sets no lower bound, so only the rule that every peak rate is positive refuses a zero."""
+    loose = Auditor((SHEET_A,), 1)
+    assert accepted(figures(SHEET_A, clock=0, uniform_s8=1).figures, loose.estimate(SHEET_A))
+    assert not accepted(figures(SHEET_A, uniform_s8=0).figures, loose.estimate(SHEET_A))
 
 
 @pytest.mark.parametrize(("rates", "tc", "half"), [
@@ -775,7 +783,7 @@ def test_an_auditors_device_states_its_scheme() -> None:
     def cert(scheme: str = ROOT2) -> Entry:
         return Entry("", locs=(G_ROOT, Loc("cert0", "certifier", "site0", "auditor", key="k0", scheme=scheme)))
 
-    assert ROOT2 in SCHEMES
+    assert SCHEMES == ("lms-sha512/n64-w1-h20/v0", ROOT2)
     assert holds("Owners", keyed(), cert())
     assert not holds("Owners", keyed(SCHEME), cert())
     assert not holds("Owners", keyed("x"), cert("x"))
