@@ -83,8 +83,8 @@ the caller's blobs. `toProtocol` is the protocol on no blobs, so a composition o
 `BlobProtocol` is asked for, it is one whose check ignores them (`Protocol.withoutBlobs`, a coercion).
 
 `BlobProtocol.main`'s command line is `Protocol.main`'s, with `check PARAMS COMMITMENT EVIDENCE [BLOB ...]` (each blob a
-file) and a `serve` case that may carry `"blobs": ["<hex>", ...]` (absent: none). `CoreProtocol/BlobsExample.lean` is
-the toy protocol whose guards cover both.
+file) and a `serve` case that may carry `"blobs": ["<hex>", ...]` (absent: none). The protocol examples' test package's
+`tests/verity/protocols/lean/ProtocolExamples/Blobs.lean` is the toy protocol whose guards cover both.
 
 ## Records (`CoreProtocol/Record.lean`)
 
@@ -123,8 +123,9 @@ port, are what makes a verifier proven. All protocols share one Lake package for
   (`Proofs/Spot/Sampling/OneStage.lean`) is one such result.
 - Each protocol adds its root and its `[[require]]` to that one lakefile.
 
-`CoreProtocol/Example.lean` is a toy protocol whose `#guard`s pin every path of `answer` and `case`, and the decoders'
-round trips and refusals; `core-protocol-example` runs it.
+The protocol examples' test package (`tests/verity/protocols/lean/`) holds `ProtocolExamples/Example.lean`, a toy
+protocol whose `#guard`s pin every path of `answer` and `case`, and the decoders' round trips and refusals;
+`core-protocol-example` runs it.
 
 ## A spec, and the one loop every party runs (`verity/protocols/Spec.lean`; `verity/runtime/lean/Runtime/`; recursion's `Rec.lean`)
 
