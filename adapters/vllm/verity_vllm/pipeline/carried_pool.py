@@ -38,7 +38,8 @@ empties the engine of the window it reran, so that one engine reruns window afte
 it).
 
 ``VERITY_CARRIED_POOL`` is a JSON object: ``dir`` (the directory, which holds request values) and ``shard`` (false by
-default). It needs ``VERITY_CUT``: the pool is copied at the cut's edges. Refused at an edge: a block still held, a
+default). It needs ``VERITY_CUT``: the pool is copied at the cut's edges. Where the scheduler has a step trace, each
+edge is a ``boundary`` record of it (`engine.step_trace.StepTrace.boundary`). Refused at an edge: a block still held, a
 request the scheduler keeps outside its waiting queue, a carried block the pool never handed out under the watch and no
 edge copied, and K/V whose layers' views don't cover one allocation.
 
@@ -61,7 +62,7 @@ from typing import Any
 from verity_vllm import settings
 
 __all__ = ["POOL_ENV", "CarriedPool", "carried", "carry_requests", "clear", "copy_in", "copy_out", "differing",
-           "end_window", "flush", "load", "make", "pool_config", "pool_index", "put_index", "register"]
+           "end_window", "flush", "load", "make", "pool_config", "pool_index", "put_index", "register", "trace_of"]
 
 #: `register`'s configuration, a JSON object (`pool_config`)
 POOL_ENV = "VERITY_CARRIED_POOL"
@@ -365,16 +366,22 @@ def carry_requests(worker: Any, states: Sequence[tuple[str, list[int], Any, list
 
 # ------------------------------------------------------------------------------------------------------------ the edge
 
-def _at(sched: Any) -> dict[str, int] | None:
-    """Where the scheduler is in its step trace, where it has one: the index the next step that schedules tokens gets,
-    and the schedules that scheduled nothing since the last one."""
+def trace_of(sched: Any) -> Any:
+    """The scheduler's step trace, None where it has none."""
     from verity_vllm.engine import scheduler_step
 
     for part in scheduler_step.parts(sched):
         trace = getattr(part, "trace", None)
         if trace is not None and hasattr(trace, "scheduled") and hasattr(trace, "empty"):
-            return {"before_step": int(trace.scheduled), "after_empty": int(trace.empty)}
+            return trace
     return None
+
+
+def _at(sched: Any) -> dict[str, int] | None:
+    """Where the scheduler is in its step trace, where it has one: the index the next step that schedules tokens gets,
+    and the schedules that scheduled nothing since the last one."""
+    trace = trace_of(sched)
+    return None if trace is None else {"before_step": int(trace.scheduled), "after_empty": int(trace.empty)}
 
 
 class CarriedPool:
@@ -384,11 +391,14 @@ class CarriedPool:
     ``written`` the blocks the pool handed out since the last edge (`watch`), and ``copied`` each block of the last
     edge's pool with the edge that holds its rows. With ``against`` a kept edge's directory, the next edge also has
     each rank say which blocks of that edge's pool it holds other rows of (the record's ``against``: `differing`'s of
-    each rank and the seconds it took)."""
+    each rank and the seconds it took). With ``first``, edge 0 is due at the engine core's first step, before it
+    schedules and before the cut's first: the empty pool and the requests waiting then, so that every step is in a
+    window an edge opens."""
 
     def __init__(self, directory: Path, shard: bool, cut_of: Callable[[Any], Any],
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic, first: bool = False) -> None:
         self.dir, self.shard, self.cut_of, self.clock = Path(directory), shard, cut_of, clock
+        self.first = first
         self.edge = 0
         self.edges: list[dict[str, Any]] = []
         self.written: set[int] = set()
@@ -415,7 +425,7 @@ class CarriedPool:
         if cut is None:
             raise RuntimeError(f"{POOL_ENV} copies the pool each cut leaves, and this engine core has no cut: set "
                                "VERITY_CUT and load its plugin (verity_cut)")
-        return bool(cut.due(core))
+        return (self.first and not self.edge) or bool(cut.due(core))
 
     def take(self, core: Any, drained: Any) -> None:
         from verity_vllm.engine import handle
@@ -465,6 +475,8 @@ class CarriedPool:
                         "ranks": [{k: v for k, v in r.items() if k != "generators"} for r in ranks]},
                "against": against}
         (d / "index.json").write_text(json.dumps({**rec, "from": sources, "pool": index}, separators=(",", ":")))
+        if (trace := trace_of(sched)) is not None:
+            trace.boundary(self.edge)
         self.edges.append(rec)
         self.edge += 1
 
