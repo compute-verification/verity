@@ -2064,7 +2064,9 @@ def cmd_cancel(argv: list[str]) -> int:
                                                                      "its machine (disk-hold, cpu-hold), is withdrawn: its hold "
                                                                      "ends and refused.json records it Withdrawn. A run that "
                                                                      "has a late twin on another machine is cancelled "
-                                                                     "with it: whichever of the two is left")
+                                                                     "with it: whichever of the two is left. A run on a "
+                                                                     "Slurm machine: scancel of its job, through the machine "
+                                                                     "that submitted it")
     ap.add_argument("ref", help="a run id or prefix under the runs root; a full run id another VM launched is found on its machine")
     ap.add_argument("--reason", required=True)
     ap.add_argument("--by", default=os.environ.get("RESEARCH_LANE") or os.environ.get("USER") or "-")
@@ -2110,6 +2112,11 @@ def _cancel(run_dir: Path, reason: str, by: str) -> int:
     except remote.Refused as e:
         print(f"research cancel: {e}", file=sys.stderr)
         return 1
+    if job := out.get("slurm_job"):
+        print(f"research cancel: {run_dir.name}: scancel of Slurm job {job} through {out['via']} (Slurm's state for it now: "
+              f"{out['state'] or 'none, it has dropped the job'}); {out['via']} copies and publishes what the job left "
+              f"(`research fetch {run_dir.name}`)")
+        return 0
     if out.get("withdrawn"):
         holds = ", ".join(f"research {h['hold']} pid {h['pid']}" for h in out["holds"])
         print(f"research cancel: {run_dir.name}: withdrawn before it started: SIGTERM to its hold ({holds}), recorded as a manual "

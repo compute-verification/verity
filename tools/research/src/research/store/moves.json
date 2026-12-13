@@ -5600,6 +5600,25 @@
         "benchmarks/pouw/pearl_c_vllm/fast_tile.py": "verity/protocols/accounting/compute/pouw/prover/clear/fast_tile.py",
         "benchmarks/pouw/pearl_c_vllm/verify_run.py": "verity/protocols/accounting/compute/pouw/prover/clear/verify_run.py"
       }
+    },
+    {
+      "paths": {
+        "verity/protocols/interface/CoreProtocol/Spec.lean": "verity/protocols/Spec.lean"
+      }
+    },
+    {
+      "paths": {
+        "verity/protocols/interface/CoreProtocol/Build.lean": "verity/runtime/lean/Runtime/Build.lean",
+        "verity/protocols/interface/CoreProtocol/Cursor.lean": "verity/runtime/lean/Runtime/Cursor.lean",
+        "verity/protocols/interface/CoreProtocol/Host.lean": "verity/runtime/lean/Runtime/Host.lean",
+        "verity/protocols/interface/CoreProtocol/Subparties.lean": "verity/runtime/lean/Runtime/Subparties.lean"
+      }
+    },
+    {
+      "paths": {
+        "verity/protocols/interface/CoreProtocol/Rec.lean": "verity/protocols/proof/recursion/verifier/lean/Rec.lean",
+        "verity/protocols/interface/CoreProtocol/Rec/Hm96.lean": "verity/protocols/proof/recursion/verifier/lean/Rec/Hm96.lean"
+      }
     }
   ]
 }

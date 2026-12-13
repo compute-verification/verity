@@ -1,0 +1,28 @@
+# The loop's Lean move (`python3 tools/move/rename.py --map tools/move/runtime_lean_map.toml`): `Build`, `Subparties`,
+# `Cursor` and `Host` leave the interface's package for the runtime's, `verity/runtime/lean/` (`core_runtime`), beside
+# `verity/runtime/loop.py`, as the modules `Runtime.Build`, `Runtime.Subparties`, `Runtime.Cursor` and `Runtime.Host`.
+# Their declarations keep their namespaces (`Core`, `Core.Protocol`), so no lock record moves. The rules for [words]
+# are `tests/tools/move/fixtures/rename_map.toml`'s.
+
+[rewrite]
+exclude = [
+    "archive/**",
+    "tools/move/**",
+    "**/CHANGELOG.md",
+    "tools/research/src/research/store/moves.json",
+    "**/fixtures/**",
+]
+
+[words]
+"verity/protocols/interface/CoreProtocol/Build" = "verity/runtime/lean/Runtime/Build"
+"verity/protocols/interface/CoreProtocol/Subparties" = "verity/runtime/lean/Runtime/Subparties"
+"verity/protocols/interface/CoreProtocol/Cursor" = "verity/runtime/lean/Runtime/Cursor"
+"verity/protocols/interface/CoreProtocol/Host" = "verity/runtime/lean/Runtime/Host"
+"CoreProtocol/Build.lean" = "verity/runtime/lean/Runtime/Build.lean"
+"CoreProtocol/Subparties.lean" = "verity/runtime/lean/Runtime/Subparties.lean"
+"CoreProtocol/Cursor.lean" = "verity/runtime/lean/Runtime/Cursor.lean"
+"CoreProtocol/Host.lean" = "verity/runtime/lean/Runtime/Host.lean"
+"CoreProtocol.Build" = "Runtime.Build"
+"CoreProtocol.Subparties" = "Runtime.Subparties"
+"CoreProtocol.Cursor" = "Runtime.Cursor"
+"CoreProtocol.Host" = "Runtime.Host"
