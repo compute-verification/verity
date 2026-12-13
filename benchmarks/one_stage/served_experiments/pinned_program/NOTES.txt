@@ -1,0 +1,9 @@
+EXPERIMENT, not for landing: the scripts that measured the pinned-program rule on the small served window.
+
+  uv run --extra torch-cpu python write_base.py OUT        # both forms' windows (served_small.build, .write)
+  uv run --extra torch-cpu python check2.py OUT/lowered    # docket codes and each member's refusal, by the Python copy
+  uv run --extra torch-cpu python check2.py OUT/lowered --no-programs
+  uv run --extra torch-cpu python pp_difftest.py           # Lean against Python, W pinned, every pinned_programs change
+
+Measured (Python copy): with the writer's change and the pins' programs, docket ok (no codes) and 37/37 members pass
+in both forms; without the writer's change, R7-values; without the programs, R7-domain.
