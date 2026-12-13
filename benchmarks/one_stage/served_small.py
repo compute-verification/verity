@@ -33,7 +33,7 @@ MEMBER_UNITS = 64
 FORMS = {"lowered": False, "run-inputs": True}
 #: the exit where the audit's binaries are not on this machine
 NOT_RUN = 3
-#: door stagings at once (the audit's ``--stage-workers``, which it caps at what the machine's CPUs and memory hold)
+#: door stagings at once (the audit's ``--stage-workers``, which it holds to what the machine's CPUs and memory allow)
 STAGE_WORKERS = os.cpu_count() or 1
 #: Lean checks of finished members at once (the audit's ``--lean-workers``)
 LEAN_WORKERS = 4
@@ -106,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", required=True, type=Path, help="a directory each form's window and audit go under")
     ap.add_argument("--form", action="append", choices=sorted(FORMS), help="a form to run; each of them unless given")
     ap.add_argument("--stage-workers", type=int, default=STAGE_WORKERS,
-                    help=f"door stagings at once before the draw; default {STAGE_WORKERS}")
+                    help=f"door stagings at once before the sample; default {STAGE_WORKERS}")
     a = ap.parse_args(argv)
     forms = {form: FORMS[form] for form in a.form or FORMS}
     built = build()
