@@ -110,6 +110,15 @@ over its computed tokens as a SHA-512 root at both edges (``--tail`` sets what a
 With `--at-step S --mirror-out DIR`, then `--from-mirror DIR`, it starts at an arbitrary step inside the replay block
 instead, from per-step copies of the slots each step wrote (its docstring says how).
 
+`rerun.py` starts from a window edge of an arm that cuts there (`prod-carried`), where the engine holds no request
+mid-step: it loads the carried pool the edge kept into a fresh engine (the pool's index and each rank's rows at the same
+block ids, each held request with its outputs so far: `verity_vllm.pipeline.carried_pool.load`), reruns to the next edge
+under the rerun's own cut, and compares the schedule step by step, each request's tokens sampled between the two edges,
+and the closing edge: the requests it holds, their generators, the pool's index and every rank's rows byte for byte
+(`RERUN="prod-carried=K"`, into `OUT/rerun-prod-carried-K`; rerun.json also has what each kept edge's copy took). The
+arm's whole lifetime replays under its cuts with `replay.py --from-start`; a window of it on a fresh engine is refused,
+its edges falling by scheduler steps since the engine started.
+
 The workload is the trace corpus's (`benchmarks/network_e2e/traces`: C4 prompts of 16 to 1,024 tokens, about 60% behind
 one of eight shared prefixes, max_tokens of 64 or 256) under Poisson arrivals, every request decoding to its max_tokens
 (`ignore_eos`) so that every arm serves the same tokens, sent by the corpus's streaming client. A job serves each arm in

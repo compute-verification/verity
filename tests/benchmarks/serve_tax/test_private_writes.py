@@ -100,6 +100,9 @@ WRITES = {
         ("main", "a.out / 'replay.json'"): "public",
         ("served_under", "Path(under[S.AUTOTUNE_ENV]) / TACTICS"): "public",
     },
+    "benchmarks/serve_tax/rerun.py": {
+        ("main", "a.out / 'rerun.json'"): "public",
+    },
     "benchmarks/serve_tax/restore.py": {
         ("main", "a.out / 'restore.json'"): "public",
     },
