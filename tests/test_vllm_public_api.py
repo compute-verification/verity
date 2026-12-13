@@ -183,6 +183,10 @@ PUBLIC = {
                                             "(SamplerHook), the builder and its channel to the boundary commitment "
                                             "(Builder, Channel), and the rows and salts kept on the node, which "
                                             "benchmarks/serve_tax's plugin installs",
+    "verity_vllm.pipeline.carried_pool": "I1: the carried pool at each of the cut's window edges under vLLM's own OpenAI server: its "
+                                         "general plugin (register, the boundary edge of the engine core's seam), which copies the pool's "
+                                         "index and rows out, configured by VERITY_CARRIED_POOL, and load, which starts a rerun's engine "
+                                         "from an edge; benchmarks/serve_tax serves and reruns under it",
     "verity_vllm.pipeline.cut_plugin": "I1: the carried pool's cut at each window edge under vLLM's own OpenAI server: its "
                                        "general plugin (register, an edge of the engine core's seam) and ASGI middleware "
                                        "(SentFeed), configured by VERITY_CUT, which the trace corpus's cut traces serve under",

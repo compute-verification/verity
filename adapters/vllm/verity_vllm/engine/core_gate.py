@@ -94,6 +94,7 @@ class _Core:
     gates: tuple[Gate, ...]
     edges: tuple[Edge, ...]
     held: tuple[HeldEdge, ...]
+    made: dict[str, Any]
     since: float | None = None
     drained_t: float | None = None
     calls: int = 0
@@ -119,6 +120,10 @@ class EngineCoreGate:
     def edge(self, name: str, make: Callable[[Any], Edge | None]) -> None:
         """Add the edge ``name``, one of `EDGES`: ``make(core)`` makes it for an engine core, or returns None."""
         self._add(name, EDGES, make)
+
+    def made(self, core: Any, name: str) -> Any:
+        """``core``'s gate or edge ``name``, None where it has none: what an edge that falls due with another asks."""
+        return self._state(core).made.get(name)
 
     def uninstall(self) -> None:
         """Take the wraps off and forget every gate, edge and engine core."""
@@ -159,7 +164,7 @@ class EngineCoreGate:
             made = {n: self._makers[n](core) for n in GATES + EDGES if n in self._makers}
             edges = tuple(made[n] for n in EDGES if made.get(n) is not None)
             st = _Core(tuple(made[n] for n in GATES if made.get(n) is not None), edges,
-                       tuple(e for e in edges if hasattr(e, "ready")))
+                       tuple(e for e in edges if hasattr(e, "ready")), made)
             self._cores[core] = st
         return st
 

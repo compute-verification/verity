@@ -1,0 +1,429 @@
+"""The carried pool at each window edge (`carried_pool`): the pool's index and rows, on stand-ins for vLLM d9105ea80's
+block pool (blocks, the free queue's linked list, the hash map) and model runner (every layer's K/V a view of one
+block-major buffer); the edge through the engine core's seam behind the cut, on `test_cut_plugin`'s scheduler and
+engine core; and `load`, on a stand-in engine whose scheduler holds its requests as vLLM's does."""
+from __future__ import annotations
+
+import enum
+import json
+import tomllib
+from pathlib import Path
+from types import SimpleNamespace as NS
+from typing import Any
+
+import pytest
+
+torch = pytest.importorskip("torch")
+
+from tests import fake_vllm  # noqa: E402
+from tests.pipeline.test_cut_plugin import Core, Queue, Req, Sched  # noqa: E402
+from verity_vllm.engine import core_gate as cg  # noqa: E402
+from verity_vllm.pipeline import carried_pool as P  # noqa: E402
+from verity_vllm.pipeline import cut_plugin as CP  # noqa: E402
+
+BLOCK_BYTES = 12
+
+
+class Block:
+    def __init__(self, i: int) -> None:
+        self.block_id, self.ref_cnt, self.is_null = i, 0, False
+        self._block_hash: bytes | None = None
+        self._block_hash_num_tokens: int | None = None
+        self.prev_free_block: Any = None
+        self.next_free_block: Any = None
+
+
+class Pool:
+    """vLLM's `BlockPool` as the carried pool reads it: block 0 the null block, the rest free in block order; `use`
+    takes a block off the free queue, `free` puts it at the back, and `cache` gives it a hash, a second block under one
+    hash turning the map's entry into a dict and a second hash on one block going to ``cached_block_hashes_by_block``."""
+
+    def __init__(self, n: int) -> None:
+        self.blocks = [Block(i) for i in range(n)]
+        head, tail = Block(-1), Block(-1)
+        head.next_free_block, tail.prev_free_block = tail, head
+        self.free_block_queue = NS(fake_free_list_head=head, fake_free_list_tail=tail, num_free_blocks=0)
+        self.cached_block_hash_to_block = NS(_cache={})
+        self.cached_block_hashes_by_block: dict[int, set[bytes]] = {}
+        self.null_block = self.blocks[0]
+        self.null_block.is_null = True
+        for b in self.blocks[1:]:
+            self.free(b, held=False)
+
+    def use(self, i: int) -> Block:
+        b = self.blocks[i]
+        b.prev_free_block.next_free_block, b.next_free_block.prev_free_block = b.next_free_block, b.prev_free_block
+        b.prev_free_block = b.next_free_block = None
+        b.ref_cnt += 1
+        self.free_block_queue.num_free_blocks -= 1
+        return b
+
+    def free(self, b: Block, held: bool = True) -> None:
+        b.ref_cnt -= held
+        tail = self.free_block_queue.fake_free_list_tail
+        last = tail.prev_free_block
+        last.next_free_block, b.prev_free_block, b.next_free_block, tail.prev_free_block = b, last, tail, b
+        self.free_block_queue.num_free_blocks += 1
+
+    def cache(self, i: int, h: bytes, tokens: int | None = None) -> None:
+        b, cache = self.blocks[i], self.cached_block_hash_to_block._cache
+        if b._block_hash is None:
+            b._block_hash, b._block_hash_num_tokens = h, tokens
+        else:
+            self.cached_block_hashes_by_block.setdefault(i, set()).add(h)
+        old = cache.get(h)
+        cache[h] = b if old is None else {**(old if isinstance(old, dict) else {old.block_id: old}), i: b}
+
+
+def served_pool() -> Pool:
+    """A pool of 8 blocks after some serving: blocks 1-4 cached (3 and 4 under one hash, 2 under a second hash too),
+    block 5 used and freed without a hash, and the free queue in the order they were freed."""
+    pool = Pool(8)
+    for i in (1, 2, 3, 4, 5):
+        pool.use(i)
+    pool.cache(1, b"\x01" * 4)
+    pool.cache(2, b"\x02" * 4, tokens=3)
+    pool.cache(2, b"\x12" * 4)
+    pool.cache(3, b"\x03" * 4)
+    pool.cache(4, b"\x03" * 4)
+    for i in (5, 3, 4, 2, 1):
+        pool.free(pool.blocks[i])
+    return pool
+
+
+def test_an_index_put_into_a_fresh_pool_makes_it_the_indexed_pool() -> None:
+    pool = served_pool()
+    index = json.loads(json.dumps(P.pool_index(pool)))
+    assert index["free"] == [6, 7, 5, 3, 4, 2, 1] and P.carried(index) == [1, 2, 3, 4]
+    assert index["hash"]["2"] == ["02020202", 3] and index["more"] == {"2": ["12121212"]}
+    assert index["cache"][-1] == ["03030303", [3, 4]]
+    fresh = Pool(8)
+    P.put_index(fresh, index)
+    assert P.pool_index(fresh) == index
+    cache = fresh.cached_block_hash_to_block._cache
+    assert cache[b"\x01" * 4] is fresh.blocks[1] and cache[b"\x03" * 4] == {3: fresh.blocks[3], 4: fresh.blocks[4]}
+    assert fresh.cached_block_hashes_by_block == {2: {b"\x12" * 4}}
+    q = fresh.free_block_queue
+    back, b = [], q.fake_free_list_tail.prev_free_block
+    while b is not q.fake_free_list_head:
+        back.append(b.block_id)
+        b = b.prev_free_block
+    assert back == index["free"][::-1] and q.num_free_blocks == 7
+
+
+def test_an_index_is_refused_while_a_block_is_held_and_for_a_pool_that_is_not_fresh_or_of_another_size() -> None:
+    pool = served_pool()
+    index = P.pool_index(pool)
+    pool.use(3)
+    with pytest.raises(RuntimeError, match="1 blocks are still held"):
+        P.pool_index(pool)
+    with pytest.raises(ValueError, match="a pool of 9 blocks"):
+        P.put_index(Pool(9), index)
+    with pytest.raises(ValueError, match="put into a fresh engine's pool"):
+        P.put_index(served_pool(), index)
+    used = Pool(8)
+    used.use(6)
+    with pytest.raises(ValueError, match="6 blocks free of the index's 7"):
+        P.put_index(used, index)
+
+
+class Generator:
+    """A CUDA `torch.Generator` as the first model runner keeps one a seeded request: its seed and Philox offset."""
+
+    def __init__(self, device=None) -> None:
+        self.device, self.offset = device, 0
+        self.seed: int | None = None
+
+    def manual_seed(self, seed: int) -> None:
+        self.seed = seed
+
+    def set_offset(self, offset: int) -> None:
+        self.offset = offset
+
+    def initial_seed(self) -> int | None:
+        return self.seed
+
+    def get_offset(self) -> int:
+        return self.offset
+
+
+def worker(rank: int = 0, ranks: int = 1, blocks: int = 8, fill: bool = True, requests: dict | None = None) -> NS:
+    """A worker whose runner holds ``blocks`` blocks of K/V in one buffer, two layers' caches views of it (of 8 and 4
+    bytes a block), each byte a function of its block and offset where ``fill``."""
+    buf = torch.zeros(blocks * BLOCK_BYTES, dtype=torch.int8)
+    if fill:
+        buf.copy_(((torch.arange(blocks * BLOCK_BYTES) * 7 + 3) % 251 - 125).to(torch.int8))
+    rows = buf.view(blocks, BLOCK_BYTES)
+    runner = NS(kv_caches=[rows[:, :8], rows[:, 8:]], kv_cache_config=NS(num_blocks=blocks), requests=requests or {},
+                device="cpu")
+    return NS(rank=rank, model_runner=runner, vllm_config=NS(parallel_config=NS(tensor_parallel_size=ranks)))
+
+
+def rows_of(w: NS) -> Any:
+    return P._rows(w.model_runner)
+
+
+def written(w: NS) -> None:
+    w._verity_carried_pool.wait()
+
+
+def test_a_ranks_rows_are_copied_out_and_put_back_at_the_same_blocks(tmp_path: Path) -> None:
+    held = {"a": NS(generator=(g := Generator())), "b": NS(generator=None)}
+    g.manual_seed(7)
+    g.set_offset(12)
+    w = worker(requests=held)
+    ids = [1, 2, 3, 6]
+    out = P.copy_out(w, str(tmp_path), ids, ["a", "b", "gone"], False)
+    written(w)
+    assert out["rank"] == 0 and out["blocks"] == 4 and out["bytes"] == 4 * BLOCK_BYTES and out["runs"] == 2
+    assert out["generators"] == {"a": [7, 12]}
+    assert json.loads((tmp_path / "rows-0.json").read_text()) == {"rank": 0, "blocks": ids, "block_bytes": BLOCK_BYTES}
+    assert (tmp_path / "rows-0.bin").read_bytes() == rows_of(w)[ids].numpy().tobytes()
+    assert not (tmp_path / "rows-0.bin.tmp").exists()
+    fresh = worker(fill=False)
+    assert P.copy_in(fresh, str(tmp_path), False) == {"rank": 0, "blocks": 4, "bytes": 4 * BLOCK_BYTES}
+    assert torch.equal(rows_of(fresh)[ids], rows_of(w)[ids])
+    assert not rows_of(fresh)[[0, 4, 5, 7]].any()
+
+
+def test_a_second_edge_reuses_the_host_buffer_once_the_first_is_written(tmp_path: Path) -> None:
+    w = worker()
+    (tmp_path / "e0").mkdir()
+    (tmp_path / "e1").mkdir()
+    P.copy_out(w, str(tmp_path / "e0"), [1, 2, 3], [], False)
+    host = w._verity_carried_pool.host
+    rows_of(w)[2] += 1
+    P.copy_out(w, str(tmp_path / "e1"), [2, 3], [], False)
+    written(w)
+    assert w._verity_carried_pool.host is host
+    assert (tmp_path / "e0" / "rows-0.bin").read_bytes()[BLOCK_BYTES:2 * BLOCK_BYTES] != \
+        (tmp_path / "e1" / "rows-0.bin").read_bytes()[:BLOCK_BYTES]
+    assert (tmp_path / "e1" / "rows-0.bin").read_bytes() == rows_of(w)[[2, 3]].numpy().tobytes()
+
+
+def test_under_shard_each_rank_copies_its_share_and_every_rank_loads_them_all(tmp_path: Path) -> None:
+    ws = [worker(r, 2) for r in range(2)]
+    ids = [1, 2, 3, 5, 6]
+    outs = [P.copy_out(w, str(tmp_path), ids, [], True) for w in ws]
+    for w in ws:
+        written(w)
+    assert [o["blocks"] for o in outs] == [2, 3] and outs[0]["sample"] == outs[1]["sample"]
+    assert json.loads((tmp_path / "rows-1.json").read_text())["blocks"] == [3, 5, 6]
+    for r in range(2):
+        fresh = worker(r, 2, fill=False)
+        assert P.copy_in(fresh, str(tmp_path), True)["blocks"] == 5
+        assert torch.equal(rows_of(fresh)[ids], rows_of(ws[0])[ids]) and not rows_of(fresh)[[0, 4, 7]].any()
+    rows_of(ws[1])[5] += 1
+    (tmp_path / "again").mkdir()
+    again = [P.copy_out(w, str(tmp_path / "again"), ids, [], True) for w in ws]
+    assert again[0]["sample"] != again[1]["sample"]
+
+
+def test_rows_are_refused_where_the_kv_is_not_one_block_major_buffer_and_where_a_rank_has_no_file(tmp_path: Path) -> None:
+    w = worker()
+    w.model_runner.kv_caches = [torch.zeros(8, 8, dtype=torch.int8), torch.zeros(8, 4, dtype=torch.int8)]
+    with pytest.raises(RuntimeError, match="not one allocation of 8 blocks"):
+        P.copy_out(w, str(tmp_path), [1], [], False)
+    with pytest.raises(RuntimeError, match="holds no rows for rank 0"):
+        P.copy_in(worker(), str(tmp_path), False)
+
+
+def test_the_first_runner_is_given_each_resumed_requests_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_vllm.install(monkeypatch).set("vllm.v1.worker.gpu_input_batch:CachedRequestState", lambda **kw: NS(**kw))
+    monkeypatch.setattr(torch, "Generator", Generator)
+    w = worker()
+    assert P.carry_requests(w, [("a", [1, 2], "params", [5, 6], [7, 12]), ("b", [3], None, [], None)]) == 2
+    a, b = w.model_runner.requests["a"], w.model_runner.requests["b"]
+    assert (a.req_id, a.prompt_token_ids, a.sampling_params, a.output_token_ids) == ("a", [1, 2], "params", [5, 6])
+    assert (a.generator.device, a.generator.seed, a.generator.offset) == ("cpu", 7, 12) and b.generator is None
+    assert a.num_computed_tokens == 0 and a.block_ids == ([],) and a.mm_features == []
+    v2 = NS(rank=0, model_runner=NS(req_states=object()))
+    assert P.carry_requests(v2, [("a", [1], None, [], None)]) == 0
+
+
+def executor(workers: list[NS]) -> NS:
+    return NS(collective_rpc=lambda fn, args=(): [fn(w, *args) for w in workers])
+
+
+@pytest.fixture
+def seams():
+    made = []
+
+    def build(cut, directory: Path, shard: bool = False):
+        cls = type("C", (Core,), {})
+        seam = cg.EngineCoreGate(proc=cls, core=cls, clock=lambda: 0.0)
+        if cut is not None:
+            seam.edge("cut", lambda core: cut)
+        seam.edge("boundary", lambda core: P.CarriedPool(directory, shard, lambda c: seam.made(c, "cut"), clock=lambda: 0.0))
+        made.append(seam)
+        return cls, seam
+    yield build
+    for seam in made:
+        seam.uninstall()
+
+
+def test_the_pool_is_copied_at_each_cut_once_every_request_is_waiting(seams, tmp_path: Path) -> None:
+    """Every 4 steps the seam takes the cut and then the carried pool: the index holds the requests in the order the cut
+    requeued them, those it preempted as preempted, and each rank's rows of the cached blocks are written."""
+    sched, cut = Sched(), CP.Cut(every_steps=4)
+    sched.kv_cache_manager.block_pool = served_pool()
+    ws = [worker(r, 2) for r in range(2)]
+    cls, seam = seams(cut, tmp_path)
+    core = cls(sched)
+    core.model_executor = executor(ws)
+    reqs = [Req(i) for i in (3, 1, 4, 0, 2)]
+    for r in reqs:
+        sched.add_request(r)
+    for _ in range(6):
+        core.step()
+    for w in ws:
+        written(w)
+    pool = seam.made(core, "boundary")
+    assert pool.edge == 1 and [e["step"] for e in pool.edges] == [4] == [e["step"] for e in cut.edges]
+    index = json.loads((tmp_path / "edge-0" / "index.json").read_text())
+    assert [h["id"] for h in index["held"]] == cut.edges[0]["requeued"] == ["req-3", "req-1", "req-4", "req-0", "req-2"]
+    assert [(h["n"], h["status"]) for h in index["held"]] == [(4, "PREEMPTED")] * 3 + [(0, "WAITING")] * 2
+    assert index["at"] is None and index["generators"] == {} and index["pool"] == P.pool_index(served_pool())
+    rows = index["rows"]
+    assert rows["agree"] and not rows["shard"] and rows["blocks"] == 4 and rows["bytes"] == 2 * 4 * BLOCK_BYTES
+    assert [r["rank"] for r in rows["ranks"]] == [0, 1] and "generators" not in rows["ranks"][0]
+    for rank in range(2):
+        assert (tmp_path / "edge-0" / f"rows-{rank}.bin").read_bytes() == rows_of(ws[rank])[[1, 2, 3, 4]].numpy().tobytes()
+    assert {k: v for k, v in index.items() if k != "pool"} == pool.edges[0]
+
+
+def test_an_edge_is_refused_without_a_cut_and_under_shard_where_the_ranks_differ(seams, tmp_path: Path) -> None:
+    cls, _ = seams(None, tmp_path / "none")
+    core = cls(Sched())
+    core.scheduler.add_request(Req(0))
+    with pytest.raises(RuntimeError, match="this engine core has no cut"):
+        core.step()
+    sched = Sched()
+    sched.kv_cache_manager.block_pool = served_pool()
+    ws = [worker(r, 2) for r in range(2)]
+    rows_of(ws[1])[1] += 1
+    cls, _ = seams(CP.Cut(every_steps=2), tmp_path / "shard", shard=True)
+    core = cls(sched)
+    core.model_executor = executor(ws)
+    sched.add_request(Req(0))
+    with pytest.raises(RuntimeError, match="the 2 ranks hold different K/V"):
+        for _ in range(4):
+            core.step()
+
+
+class Status(enum.Enum):
+    WAITING = enum.auto()
+    PREEMPTED = enum.auto()
+
+
+class Request:
+    def __init__(self, rid: str, prompt: list[int], params) -> None:
+        self.request_id, self.prompt_token_ids, self.sampling_params = rid, prompt, params
+        self.status = Status.WAITING
+        self.outputs: list[int] = []
+
+    @property
+    def num_output_tokens(self) -> int:
+        return len(self.outputs)
+
+    def append_output_token_ids(self, ids: list[int]) -> None:
+        self.outputs.extend(ids)
+
+
+def fresh_engine(seams, directory: Path, cut, workers: list[NS]):
+    """An in-process engine as `engine.handle` walks one, its core behind a seam with ``cut`` and a carried pool."""
+    sched = NS(requests={}, waiting=Queue(), running=[], skipped_waiting=Queue(), current_step=0,
+               kv_cache_manager=NS(block_pool=Pool(8)))
+    cls, seam = seams(cut, directory)
+    core = cls(sched)
+    core.model_executor = executor(workers)
+
+    def add_request(rid: str, prompt: dict, params) -> None:
+        sched.requests[rid] = r = Request(rid, prompt["prompt_token_ids"], params)
+        sched.waiting.add_request(r)
+    return NS(engine_core=NS(engine_core=core), add_request=add_request), sched, seam, core
+
+
+def kept_edge(directory: Path) -> tuple[Path, list[NS]]:
+    """Edge 3 as a serve of two ranks kept it at scheduler step 40: `served_pool`'s blocks cached, request ``a``
+    preempted after 2 outputs with its generator, ``b`` waiting."""
+    ws = [worker(r, 2, requests={"a": NS(generator=Generator())}) for r in range(2)]
+    for w in ws:
+        w.model_runner.requests["a"].generator.manual_seed(7)
+        w.model_runner.requests["a"].generator.set_offset(8)
+    sched = NS(running=[], skipped_waiting=[], current_step=40, kv_cache_manager=NS(block_pool=served_pool()),
+               waiting=[NS(request_id="a", num_output_tokens=2, status=Status.PREEMPTED),
+                        NS(request_id="b", num_output_tokens=0, status=Status.WAITING)])
+    pool = P.CarriedPool(directory, False, lambda c: None, clock=lambda: 0.0)
+    pool.edge = 3
+    pool.take(NS(scheduler=sched, model_executor=executor(ws)), None)
+    for w in ws:
+        written(w)
+    return directory / "edge-3", ws
+
+
+def test_a_fresh_engine_is_started_from_a_kept_edge(seams, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fresh engine's pool, rows, requests and runners are the edge's; its cut falls due at the closing edge's step,
+    and the pool it then copies is numbered as the edge after."""
+    fake_vllm.install(monkeypatch).set("vllm.v1.worker.gpu_input_batch:CachedRequestState", lambda **kw: NS(**kw))
+    monkeypatch.setattr(torch, "Generator", Generator)
+    d, served = kept_edge(tmp_path / "served")
+    ws = [worker(r, 2, fill=False) for r in range(2)]
+    cut = CP.Cut(every_steps=1000)
+    eng, sched, seam, core = fresh_engine(seams, tmp_path / "rerun", cut, ws)
+    requests = {"a": ([1, 2, 3], "sampled", [9, 8, 7, 6]), "b": ([4], "greedy", [5]), "later": ([0], None, [])}
+    got = P.load(eng, d, requests, 52, seam=seam)
+    assert got["edge"] == 3 and got["step"] == 40 and got["resumed"] == 1 and "pool" not in got
+    assert [x["blocks"] for x in got["loaded"]] == [4, 4]
+    assert P.pool_index(sched.kv_cache_manager.block_pool) == P.pool_index(served_pool())
+    for w, s in zip(ws, served):
+        assert torch.equal(rows_of(w)[[1, 2, 3, 4]], rows_of(s)[[1, 2, 3, 4]]) and not rows_of(w)[[0, 5, 6, 7]].any()
+    a, b = sched.waiting
+    assert (a.request_id, a.outputs, a.status, a.prompt_token_ids) == ("a", [9, 8], Status.PREEMPTED, [1, 2, 3])
+    assert (b.request_id, b.outputs, b.status) == ("b", [], Status.WAITING) and list(sched.requests) == ["a", "b"]
+    for w in ws:
+        (rid, state), = w.model_runner.requests.items()
+        assert (rid, state.prompt_token_ids, state.sampling_params, state.output_token_ids) == ("a", [1, 2, 3], "sampled", [9, 8])
+        assert (state.generator.seed, state.generator.offset) == (7, 8)
+    assert sched.current_step == 40 and cut.next_due == 52 and seam.made(core, "boundary").edge == 4
+    assert not cut.due(core)
+    sched.current_step = 52
+    assert cut.due(core)
+
+
+def test_a_load_is_refused_into_an_engine_that_is_not_the_reruns(seams, tmp_path: Path) -> None:
+    d, _ = kept_edge(tmp_path / "served")
+    requests = {"a": ([1, 2, 3], None, [9, 8]), "b": ([4], None, [])}
+    eng, sched, seam, _ = fresh_engine(seams, tmp_path / "by-clock", CP.Cut(every_s=5.0), [worker()])
+    with pytest.raises(RuntimeError, match="VERITY_CUT with every_steps"):
+        P.load(eng, d, requests, 52, seam=seam)
+    eng, sched, seam, _ = fresh_engine(seams, tmp_path / "short", CP.Cut(every_steps=9), [worker()])
+    with pytest.raises(ValueError, match="1 requests the edge held are not given with their outputs so far \\(a first\\)"):
+        P.load(eng, d, {**requests, "a": ([1, 2, 3], None, [9])}, 52, seam=seam)
+    eng.add_request("x", {"prompt_token_ids": [1]}, None)
+    with pytest.raises(RuntimeError, match="already holds 1 requests"):
+        P.load(eng, d, requests, 52, seam=seam)
+
+
+def test_the_setting_is_a_directory_and_a_shard_switch() -> None:
+    assert P.pool_config({}) is None
+    assert P.pool_config({P.POOL_ENV: '{"dir": "/x"}'}) == {"dir": "/x", "shard": False}
+    assert P.pool_config({P.POOL_ENV: '{"dir": "/x", "shard": true}'})["shard"] is True
+    for bad, why in (('{"shard": true}', "a JSON object with dir"), ('{"dir": "/x", "every": 2}', "unknown keys"),
+                     ('{"dir": "/x", "shard": 1}', "shard is true or false"), ("[]", "a JSON object with dir")):
+        with pytest.raises(ValueError, match=why):
+            P.pool_config({P.POOL_ENV: bad})
+
+
+def test_the_plugin_is_declared_beside_the_cuts() -> None:
+    root = next(p for p in Path(__file__).resolve().parents if (p / "adapters/vllm/pyproject.toml").is_file())
+    plugins = tomllib.loads((root / "adapters/vllm/pyproject.toml").read_text())["project"]["entry-points"]["vllm.general_plugins"]
+    assert plugins["verity_carried_pool"] == "verity_vllm.pipeline.carried_pool:register" and "verity_cut" in plugins
+
+
+def test_the_seam_gives_a_cores_edge_by_name(seams, tmp_path: Path) -> None:
+    cut = CP.Cut(every_steps=3)
+    cls, seam = seams(cut, tmp_path)
+    core = cls(Sched())
+    assert seam.made(core, "cut") is cut and isinstance(seam.made(core, "boundary"), P.CarriedPool)
+    assert seam.made(core, "release") is None

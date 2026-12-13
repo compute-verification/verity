@@ -141,6 +141,8 @@ SETTINGS: dict[str, Setting] = _declare(
     S("VERITY_ARENA_WAIT_S", float, 600.0, WHERE, "seconds the serving thread waits for a free host-arena block before failing"),
     S("VERITY_COLLECT_DEAD_GRACE_S", float, 120.0, WHERE, "seconds a dead collector waits for progress before its watchdog exits"),
     S("VERITY_COLLECT_WATCHDOG_MARKER", str, "", WHERE, "the file the collector's watchdog writes when it exits (the Commit sets it)"),
+    S("VERITY_CARRIED_POOL", json.loads, None, VALUE, "the carried pool copied out at each of the cut's window edges under vLLM's engine core "
+      "(`pipeline.carried_pool`), a JSON object: dir, the directory each edge is kept in, and shard; unset, none"),
     S("VERITY_CONFIGURATION", str, None, VALUE, "the committed configuration's hash the launcher was given (`verity run`'s "
       "runner sets it), which `messages.Exchange.attach` hands each scheme as ctx['configuration']; unset, none was given"),
     S("VERITY_CONSUMER_DELAY_MS", float, 0.0, DEBUG, "milliseconds the collector's consumer sleeps per step (a stall injected for tests)"),
