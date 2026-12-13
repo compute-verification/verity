@@ -24,7 +24,7 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
       `remote/`, an auditor with no devices at the datacenter; `onsite/`, one with devices there.
     - `run/`: no protocol. Its `verifier/` holds the Lean both lists read to join their entries, beside the older
       format's composition (`lean/`), and the auditor device's challenger service (`live_challenger/`).
-    - `registration/`: the registration protocol (its site log's types are the hardware description's).
+    - `registration/`: the registration protocol.
     - `Spec.lean`: the spec format, with `build` in `verity/runtime/lean/`; `interface/`: each check's Lean interface.
     - `experimental/`: the protocols being tried that no configuration lists (`dither/`, `pearl_c4/`).
 
