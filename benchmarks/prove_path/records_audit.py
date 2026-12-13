@@ -663,6 +663,22 @@ def tie_of(circuit: Mapping[str, Any], w: Mapping[str, Any] | None, prefix: str 
              "outputs": outputs, "schemas": {**fresh["schemas"], **{v: IF.value_format(reg, v)[0] for v in values}}}, pins)
 
 
+def pinned_tie(tied: Mapping[str, Any], doc: Any, program: Any) -> dict[str, Any]:
+    """a5's ``tie`` (`tie_of`'s) with the pinned values (``--registered``'s ``doc``, `pinned`) that ``program`` takes as
+    parameters and the tie names none of: each registered at its entry's words and pinned at its root, under the program
+    that registered it (one-stage's ``pinned_programs``), so its domain is that program's whatever the window's.
+    ``tied`` as it is where there are none."""
+    groups = doc if isinstance(doc, list) else [doc] if doc is not None else []
+    params = {n for n, _t in program.fn.signature()[0]}
+    have = set(tied.get("registered") or ())
+    add = {v: (g["program"], e) for g in groups for v, e in pinned(g).items() if v in params and v not in have}
+    if not add:
+        return dict(tied)
+    return {**tied, "registered": {**(tied.get("registered") or {}), **{v: int(e["words"]) for v, (_p, e) in add.items()}},
+            "pinned": {v: e["root"] for v, (_p, e) in add.items()},
+            "pinned_programs": {v: p for v, (p, _e) in add.items()}}
+
+
 #: what holds the roots of Pearl+'s window record to the ones its passes credited, which an audit tied to it rests on
 def chained(tied: Mapping[str, Any], w: Mapping[str, Any], rec: Mapping[str, Any]) -> dict[str, Any]:
     """a5's ``tie`` for a docket ``rec`` chained right after ``w`` (``--after W``), a record none of whose values the
@@ -1127,7 +1143,8 @@ def audit(a: argparse.Namespace) -> int:
     try:
         mine, doc, sets = verifier_window(wdir, a.sampling_design, Path(a.template_sets) if a.template_sets else None)
         A5.progress("window", t0, members=len(mine.members))
-        pins = pinned(json.loads(Path(a.registered).read_text())) if a.registered else {}
+        registered = json.loads(Path(a.registered).read_text()) if a.registered else None
+        pins = pinned(registered) if registered is not None else {}
         def resolve(t: str) -> Any:
             return sets[t][1] if t in sets else catalog_resolve(t)
         docket = json.loads((wdir / "registration.json").read_text())
@@ -1148,6 +1165,7 @@ def audit(a: argparse.Namespace) -> int:
         if a.after:
             w_tie = json.loads(Path(a.after).read_text())
             tied = chained(tied, w_tie, docket)
+        tied = pinned_tie(tied, registered, mine.program)
         if twice := sorted(set(tie_pins) & set(pins)):
             raise ValueError(f"values {twice} are both pinned and the earlier registration's")
         pins |= tie_pins
