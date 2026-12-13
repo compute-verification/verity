@@ -17,7 +17,7 @@ Not yet: PoUS runs at the small point's 128-byte blocks, since the registered po
 | the runs | each memory spec's run: its sizes, configuration, signers, store and each party's machine | `tests/benchmarks/loop/loop_runs.py` |
 | the long toy | an order of `n` rounds, the prover and the verifier in turn | `tests/verity/runtime/lean/Examples/Spec.lean`'s `long` |
 | its runs | runs of the long toy one after another, then the last round | `forEach(example/long)`, `hostedForEach hostedLong` there |
-| the model | the honest run the guard holds each party's messages to | `CoreProtocol/Host.lean`'s `Hosted.honest` |
+| the model | the honest run the guard holds each party's messages to | `verity/runtime/lean/Runtime/Host.lean`'s `Hosted.honest` |
 
 ## What varies
 
@@ -38,7 +38,8 @@ Fixed for every measure: the verifier and the memory attester in this process, t
 ## Interfaces
 
 - From the workload: nothing; each run's store and statement are the memory tests'.
-- From `run`: each run's configuration and capabilities, the live or simulated transport.
+- From the configuration: nothing, none is read; each run's parameters and capabilities are `run.py`'s, on the live or
+  simulated transport.
 - It gives: one JSON object, `move`, `inside`, `pous`, `wipe`, `p2` and `p2-devices`; under `--guard`, exit 0 where each run is
   accepted and each party sent the model's messages.
 

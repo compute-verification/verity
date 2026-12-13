@@ -1,6 +1,6 @@
 """Every Call of a stand-in capture evaluated on its captured operands and held to the capture: the Match of one card.
 
-    verity-vllm call-match capture --out DIR --plugin-site SITE [--arm triton|served] [--target JSON]   # one GPU
+    verity-vllm call-match capture --out DIR --plugin-site SITE [--arm triton|served|served-mtp] [--target JSON] [--dry-run]   # one GPU
     verity-vllm call-match check --capture DIR/log --out OUT [--shard I/K] [--jobs J]                        # CPU
     verity-vllm call-match merge --out OUT SHARD_OUT...
 
@@ -9,12 +9,15 @@ The stand-in is GLM-5.3 cut to one card: a TP8 rank's shapes at TP1 (8 heads, th
 under the DSA top-k plugin (``SITE``, as ``benchmarks/dsa_topk/dsa_topk.py site SITE`` writes it; its mode is
 ``VERITY_DSA_TOPK``'s, else the class's), eager, on the V1 model runner, ``--requests`` requests (one by default) arriving
 together, each of ``--prompt`` tokens and ``--decode`` more, every step snapshotted. The arm picks the experts and the KV cache
-(``triton``: the Triton experts on the auto cache; ``served``: vLLM's own choice on an FP8 cache), and ``--target`` adds target
-fields; the device is the card's.
+(``triton``: the Triton experts on the auto cache; ``served``: vLLM's own choice on an FP8 cache, with the served plugins;
+``served-mtp``: that with the served recipe's MTP drafter, five draft tokens a step, its propose recorded as each step's draft
+phase), and ``--target`` adds target fields; the device is the card's. ``--dry-run`` writes the files and prints the capture's
+command without the tokenizer or the run.
 
-``check`` folds the log with the stand-in's derived profile and evaluates the Calls whose index is I modulo K, each in a
-child of its own under ``--call-s`` and ``--call-gb``, ``--jobs`` at a time, on its operands (`call_eval.operands`; an
-Embedding on its token's row, `call_eval.embedding_operands`) and holds its returns to the capture (`call_eval.call_twin`).
+``check`` folds the log with the stand-in's derived profile and evaluates the Calls whose index is I modulo K, up to
+``--batch`` Calls of one Definition in a child under ``--call-s`` and ``--call-gb``, ``--jobs`` at a time, on their operands
+stacked into one `evaluate_batch` (`call_eval.operands`; an
+Embedding on its token's row, `call_eval.embedding_operands`; a batch whose child dies is evaluated again in halves) and holds its returns to the capture (`call_eval.call_twin`).
 ``OUT/table.json`` has, per step, layer and launch and per role (the binding pattern), the Calls exact, mismatched and
 not evaluated (each reason counted) and the launches refused by name with the reason; ``merge`` sums shards' tables.
 """
@@ -29,7 +32,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -46,8 +49,12 @@ __all__ = ["COMMANDS", "CaptureOptions", "CheckOptions", "MergeOptions", "config
 
 REPO, REVISION, ROLE = "zai-org/GLM-5.3", "aca966e4e02791568aa6a4ced368624b3d897f42", "GLM53STANDIN"
 LAYER = re.compile(r"layers\.(\d+)[./]")
-ARMS = {"triton": {"target": {"moe_backend": "triton"}, "engine": ()},
-        "served": {"target": {}, "engine": ('kv_cache_dtype="fp8"',)}}
+#: a served arm's vLLM general plugins beside the DSA top-k's, as serving loads them
+SERVED_PLUGINS = {"verity_captured_kv_writes": "verity_vllm.engine.captured_kv_writes:register"}
+ARMS = {"triton": {"target": {"moe_backend": "triton"}, "engine": (), "plugins": {}, "capture": ()},
+        "served": {"target": {}, "engine": ('kv_cache_dtype="fp8"',), "plugins": SERVED_PLUGINS, "capture": ()},
+        "served-mtp": {"target": {}, "plugins": SERVED_PLUGINS, "capture": ("--draft",),
+                       "engine": ('kv_cache_dtype="fp8"', 'speculative_config={"method": "mtp", "num_speculative_tokens": 5}')}}
 COUNTS = ("exact", "mismatched", "not_evaluated", "refused")
 
 
@@ -62,6 +69,7 @@ class CaptureOptions:
     prompt: int = option("--prompt", type=int, default=32)
     decode: int = option("--decode", type=int, default=3)
     requests: int = option("--requests", type=int, default=1, help="requests of --prompt tokens each, arriving together")
+    dry_run: bool = option("--dry-run", default=False, action="store_true", help="write the files and print the command; fetch and run nothing")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -70,9 +78,14 @@ class CheckOptions:
     capture: str = option("--capture")
     out: str = option("--out")
     shard: str = option("--shard", default="0/1", help="I/K: the Calls whose index is I modulo K")
-    jobs: int = option("--jobs", type=int, default=1, help="Calls evaluated at a time")
-    call_s: int = option("--call-s", type=int, default=600)
-    call_gb: int = option("--call-gb", type=int, default=64, help="address space a Call's evaluation may take past the fold's")
+    jobs: int = option("--jobs", type=int, default=1, help="children evaluating at a time")
+    batch: int = option("--batch", type=int, default=64,
+                        help="Calls of one Definition a child evaluates, together in one `evaluate_batch` (it packs 64 to a word)")
+    batch_mb: int = option("--batch-mb", type=int, default=1024,
+                           help="operand bytes one `evaluate_batch` of a child holds (it takes about 11 bytes per operand byte)")
+    call_s: int = option("--call-s", type=int, default=600, help="a child's time for each `evaluate_batch`")
+    call_gb: int = option("--call-gb", type=int, default=64,
+                          help="address space a child may take past the fold's, at most its share of the job's cgroup room")
     budget_s: int = option("--budget-s", type=int, default=0, help="stop starting Calls after this many seconds (0: none)")
     rows_over: int = option("--rows-over", type=int, default=16384,
                             help="a one-row GEMM of more output rows is evaluated on sampled rows (`call_eval.gemm_rows_twin`)")
@@ -102,11 +115,16 @@ def capture(a: CaptureOptions) -> int:
     out, site = Path(a.out), Path(a.plugin_site)
     if not (site / "dsa_topk.py").is_file():
         raise UsageError(f"--plugin-site {site}: no dsa_topk.py there (benchmarks/dsa_topk/dsa_topk.py site {site})")
+    for name, ep in ARMS[a.arm]["plugins"].items():
+        info = site / f"{name}-0.0.dist-info"
+        info.mkdir(exist_ok=True)
+        (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name.replace('_', '-')}\nVersion: 0.0\n")
+        (info / "entry_points.txt").write_text(f"[vllm.general_plugins]\n{name} = {ep}\n")
     ck = out / "checkpoint"
     ck.mkdir(parents=True, exist_ok=True)
     (ck / "config.json").write_text(json.dumps(config(), indent=1) + "\n")
     src = Path(a.tokenizer_from) if a.tokenizer_from else None
-    for name in COPIED:
+    for name in () if a.dry_run else COPIED:
         if src is not None and (src / name).is_file():
             (ck / name).write_bytes((src / name).read_bytes())
         else:
@@ -115,7 +133,7 @@ def capture(a: CaptureOptions) -> int:
                 (ck / name).write_bytes(Path(hf_hub_download(REPO, name, revision=REVISION)).read_bytes())
             except (OSError, ValueError) as e:
                 logger.warning("%s: %s: %s", name, type(e).__name__, e)
-    if not (ck / "tokenizer.json").is_file():
+    if not a.dry_run and not (ck / "tokenizer.json").is_file():
         raise UsageError("no tokenizer.json: give --tokenizer-from, or a Hugging Face cache that holds it")
     manifest = {"hf_home": settings.HF_HOME or "",
                 "checkpoints": [{"repo": REPO, "role": ROLE, "revision": REVISION, "downloaded": True, "local_path": str(ck),
@@ -135,11 +153,14 @@ def capture(a: CaptureOptions) -> int:
             "--out", str(out / "log"), "--checkpoints", str(out / "checkpoints.json"), "--case", ROLE,
             "--snapshot-steps", ",".join(str(s) for s in range(chunks + a.decode)),
             "--snapshot-max-bytes", str(8 << 30), "--snapshot-max-bytes-op", str(8 << 30), "--snapshot-roots",
-            "--target", json.dumps(target),
+            "--target", json.dumps(target), *ARMS[a.arm]["capture"],
             *(x for kv in ARMS[a.arm]["engine"] for x in ("--engine-arg", kv)),
             "--engine-arg", 'load_format="dummy"', "--engine-arg", "max_model_len=4096",
             *(x for k, v in CLASS_G_SERVED.items() for x in ("--engine-arg", f"{k}={v}"))]
     logger.info("%s", " ".join(args))
+    if a.dry_run:
+        print(json.dumps({"args": args, "env": {k: env[k] for k in ("VLLM_USE_V2_MODEL_RUNNER", "PYTHONPATH")}}))
+        return 0
     return subprocess.call(args, env=env)
 
 
@@ -175,6 +196,23 @@ def _vm_bytes() -> int:
         if line.startswith("VmSize:"):
             return int(line.split()[1]) << 10
     return 0
+
+
+def _room(proc: Path = Path("/proc/self/cgroup"), root: Path = Path("/sys/fs/cgroup")) -> int | None:
+    """The bytes this process's cgroup (v2) and its ancestors may still take, the least of them; None under no limit."""
+    text = proc.read_text() if proc.is_file() else ""
+    if "::" not in text:
+        return None
+    rel = text.split("::", 1)[1].strip().strip("/")
+    room = None
+    for d in [root / rel, *(root / rel).parents]:
+        if not d.is_relative_to(root):
+            break
+        limit, used = d / "memory.max", d / "memory.current"
+        if limit.is_file() and used.is_file() and (top := limit.read_text().strip()) != "max":
+            r = int(top) - int(used.read_text())
+            room = r if room is None else min(room, r)
+    return room
 
 
 #: what a Call's evaluation raises on operands or a Definition it can't evaluate, counted as that Call's reason
@@ -289,6 +327,25 @@ def check(a: CheckOptions) -> int:
         got = np.asarray(evaluate_batch(spec, *[w.reshape(1, -1) for w in args])).reshape(-1)
         return call_eval.call_twin(store, m, [int(x) for x in got], writes)
 
+    def alone(m: dict) -> bool:
+        spec = m["_spec"]
+        return spec.name == "Embedding" or bool(call_eval.gemm_rows(spec) and spec.bindings["N"] > a.rows_over)
+
+    def run(ms: list[dict], args: list[list[np.ndarray]]) -> list[dict]:
+        # a child ends by one evaluation past the shard's budget, so the shard writes its table inside its job's time
+        left = a.call_s if deadline is None else min(a.call_s, int(deadline + a.call_s - time.time()))
+        if left <= 0:
+            raise TimeoutError("past the shard's budget")
+        signal.alarm(left)
+        stacked = [np.stack([x[j].reshape(-1) for x in args]) for j in range(len(args[0]))]
+        got = np.asarray(evaluate_batch(ms[0]["_spec"], *stacked)).reshape(len(ms), -1)
+        return [call_eval.call_twin(store, m, [int(x) for x in g], writes) for m, g in zip(ms, got)]
+
+    def evaluate_unit(ms: list[dict]) -> list[dict]:
+        if len(ms) == 1 and alone(ms[0]):
+            return [{"ok": evaluate_one(ms[0])}]
+        return evaluate_many(ms, lambda m: call_eval.operands(res, store, vals, m), run, a.batch_mb << 20)
+
     by_launch: dict = defaultdict(_row)
     by_role: dict = defaultdict(_row)
 
@@ -306,11 +363,25 @@ def check(a: CheckOptions) -> int:
 
     mine = [m for i, m in enumerate(every) if i % of == shard]
     deadline = time.time() + a.budget_s if a.budget_s else None
-    kids = _Children(max(1, a.jobs), a.call_s, a.call_gb << 30)
+    room = _room()
+    # a child over its share of the job's memory raises MemoryError, which `halves` takes, where the cgroup would kill the job
+    extra = a.call_gb << 30 if room is None else max(1 << 30, min(a.call_gb << 30, room // max(1, a.jobs)))
+    kids = _Children(max(1, a.jobs), a.call_s, extra)
     sampled: list[dict] = []
 
+    queue = deque(units(mine, a.batch, alone))
+    largest: dict[str, int] = {}
+
     def settle() -> None:
-        got, m = kids.wait()
+        got, ms = kids.wait()
+        again = halves(ms, got, largest)
+        if again:
+            queue.extendleft(reversed(again))
+            return
+        for m, one in zip(ms, got["ok"] if "ok" in got else [got] * len(ms)):
+            settle_one(m, one)
+
+    def settle_one(m: dict, got: dict) -> None:
         if "error" in got:
             note(m, "not_evaluated", got["error"])
             return
@@ -324,15 +395,17 @@ def check(a: CheckOptions) -> int:
         if kind == "mismatched":
             logger.info("mismatched %s event %s: %s", m["_spec"].id, m["event"], tw)
 
-    for m in mine:
-        if deadline is not None and time.time() > deadline:
-            note(m, "not_evaluated", "past the shard's budget")
-            continue
-        while len(kids.running) >= kids.jobs:
+    while queue or kids.running:
+        if not queue or len(kids.running) >= kids.jobs:
             settle()
-        kids.start(lambda m=m: evaluate_one(m), m)
-    while kids.running:
-        settle()
+            continue
+        ms, *rest = pieces(queue.popleft(), largest)
+        queue.extendleft(reversed(rest))
+        if deadline is not None and time.time() > deadline:
+            for m in ms:
+                note(m, "not_evaluated", "past the shard's budget")
+            continue
+        kids.start(lambda ms=ms: evaluate_unit(ms), ms)
     if shard == 0:
         for event, op_, reason in res.report.refusals:
             step, module, op = where.get(event, (None, None, op_))
@@ -347,6 +420,72 @@ def check(a: CheckOptions) -> int:
     (out / "table.json").write_text(json.dumps(_sorted(doc), indent=1, default=str) + "\n")
     _print(doc)
     return 0
+
+
+def units(ms: list[dict], batch: int, alone: Any) -> list[list[dict]]:
+    """The Calls as a child takes them: one a Call ``alone`` says is evaluated on its own, the rest gathered by Definition,
+    ``batch`` at most, a unit leaving as it fills and the unfilled ones last."""
+    out: list[list[dict]] = []
+    gathering: dict[str, list[dict]] = {}
+    for m in ms:
+        if alone(m):
+            out.append([m])
+            continue
+        u = gathering.setdefault(m["_spec"].id, [])
+        u.append(m)
+        if len(u) >= batch:
+            out.append(gathering.pop(m["_spec"].id))
+    return out + list(gathering.values())
+
+
+def halves(ms: list[dict], got: dict, largest: dict[str, int]) -> list[list[dict]]:
+    """A unit of several Calls whose child died or ran out of memory, as its two halves to evaluate again, its Definition's
+    ``largest`` lowered to the half so its later units go no larger; nothing for any other outcome."""
+    if len(ms) < 2 or not str(got.get("error", "")).startswith(("died", "over ")):
+        return []
+    h = len(ms) // 2
+    key = ms[0]["_spec"].id
+    largest[key] = min(largest.get(key, h), h)
+    return [ms[:h], ms[h:]]
+
+
+def pieces(ms: list[dict], largest: dict[str, int]) -> list[list[dict]]:
+    """A unit cut into pieces no larger than ``largest`` holds for its Definition."""
+    c = largest.get(ms[0]["_spec"].id, len(ms))
+    return [ms[i:i + c] for i in range(0, len(ms), c)]
+
+
+def evaluate_many(ms: list[dict], operands: Any, run: Any, batch_bytes: int) -> list[dict]:
+    """Calls of one Definition evaluated together: ``run(calls, their operands)`` gives their twins from one stacked
+    `evaluate_batch`, over groups whose ``operands`` hold at least ``batch_bytes`` or the last. Each Call's ``{"ok": twin}``,
+    or ``{"error"}`` for operands that raised; a group whose evaluation raises is evaluated a Call at a time, so an error
+    is its own Call's."""
+    out: list[dict] = [{} for _ in ms]
+    held: list[tuple[int, list]] = []
+
+    def flush() -> None:
+        try:
+            got = [{"ok": tw} for tw in run([ms[i] for i, _ in held], [x for _, x in held])]
+        except EVAL_ERRORS:
+            got = []
+            for i, x in held:
+                try:
+                    got += [{"ok": tw} for tw in run([ms[i]], [x])]
+                except EVAL_ERRORS as e:
+                    got.append({"error": f"{type(e).__name__}: {str(e)[:200]}"})
+        for (i, _), one in zip(held, got):
+            out[i] = one
+        held.clear()
+    for i, m in enumerate(ms):
+        try:
+            held.append((i, operands(m)))
+        except EVAL_ERRORS as e:
+            out[i] = {"error": f"{type(e).__name__}: {str(e)[:200]}"}
+        if held and sum(x.nbytes for _, args in held for x in args) >= batch_bytes:
+            flush()
+    if held:
+        flush()
+    return out
 
 
 def calls(res: Any) -> list[dict]:

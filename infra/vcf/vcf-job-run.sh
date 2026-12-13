@@ -6,13 +6,10 @@
 # still pending after PEND_MIN minutes (default 20) is cancelled. sacct.txt records its node, submit, start and end.
 # With SEND (a payload.sh archive), vcf-publish.sh beside it then publishes each run directory the job left under
 # result/runs/ to the evidence store with run custody.
+# vcf-job-run.sh --cancel JOBID: scancel that job of the account's and print its state after (empty once Slurm has dropped it);
+# the waiting vcf-job-run.sh that submitted it then copies and publishes what the job left, as for any ended job.
 #   SEND=/data/vcf/payloads/x.tar.gz vcf-job-run.sh native-peak main 30 /data/vcf/vcf-bench.sh --gres=gpu:1 --cpus-per-task=16 --mem=64G
 set -u
-NAME=${1:?name}; PART=${2:?partition}; MIN=${3:?minutes}; JOB=${4:?job script}; shift 4
-[ "$MIN" -le 240 ] 2>/dev/null || { echo "MINUTES: a whole number, at most 240" >&2; exit 2; }
-[ -f "$JOB" ] || { echo "no job script at $JOB" >&2; exit 2; }
-case "$NAME" in *[!A-Za-z0-9_-]*) echo "NAME: letters, digits, - and _ only" >&2; exit 2;; esac
-PEND=${PEND_MIN:-20}
 H=login.verifiable.studio; U=daniel_reuter; KEY=/data/state/secrets/vcf-b300-login
 WANT='SHA256:c3MF4tUfCJIPPyQgLNM8Tf6mPuhvEQLXyi/khc+8R8s'
 KH=/data/state/vcf-studio-known-hosts
@@ -24,6 +21,15 @@ fi
 S=(ssh -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityAgent=none -o ForwardAgent=no -o ClearAllForwardings=yes -o ConnectTimeout=15
    -o PreferredAuthentications=publickey -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$KH" -o GlobalKnownHostsFile=/dev/null
    -i "$KEY" "$U@$H")
+if [ "${1:-}" = --cancel ]; then
+  case "${2:-}" in ''|*[!0-9]*) echo "--cancel JOBID: digits only" >&2; exit 2;; esac
+  "${S[@]}" "scancel $2 && squeue -h -j $2 -o %T 2>/dev/null | head -n 1"; exit $?
+fi
+NAME=${1:?name}; PART=${2:?partition}; MIN=${3:?minutes}; JOB=${4:?job script}; shift 4
+[ "$MIN" -le 240 ] 2>/dev/null || { echo "MINUTES: a whole number, at most 240" >&2; exit 2; }
+[ -f "$JOB" ] || { echo "no job script at $JOB" >&2; exit 2; }
+case "$NAME" in *[!A-Za-z0-9_-]*) echo "NAME: letters, digits, - and _ only" >&2; exit 2;; esac
+PEND=${PEND_MIN:-20}
 STAMP=$(date -u +%Y%m%dT%H%M%SZ); D="verity-jobs/$NAME-$STAMP"; OUT=${OUT:-/data/vcf-jobs/$NAME-$STAMP}
 mkdir -p "$OUT" || exit 4
 say() { echo "$(date -u +%H:%M:%SZ) $*" | tee -a "$OUT/vcf-job.log"; }

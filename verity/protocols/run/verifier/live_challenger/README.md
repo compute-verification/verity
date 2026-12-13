@@ -22,6 +22,6 @@ A session reads the source tree, the challenger's key directory (`~/.local/state
 `/etc/vy/peers`. It writes `record.json`, `key.json`, `releases.jsonl`, `hellos.jsonl` and the signed close (`challenger.json`)
 to its `out/`; a verifier reads them from there, never from the prover.
 
-Status: in service on the auditor's device. The suite (`tests/`) runs `serve.py` as a process over loopback with a test key and the
-Lean verifier's coins stubbed (`tests/stub_serve.py`), and covers the gate, its periods, declared days, models, load and
+Status: in service on the auditor's device. The suite (`tests/verity/protocols/run/verifier/live_challenger/`) runs `serve.py` as a process over loopback with a test key and the
+Lean verifier's coins stubbed (`stub_serve.py` there), and covers the gate, its periods, declared days, models, load and
 rehearsals, and the coin link.

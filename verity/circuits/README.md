@@ -8,7 +8,7 @@ words mean, names the one front door for each job, and links each part's README.
 Everything in this package is on the soundness path (the trusted places of `tests/import_order.toml` reach it): the
 verifiers in `verity/protocols/` (each protocol's `verifier/`) read Programs, their digests and these semantics. The
 descriptor format, its canonical bytes and its digests are specified in [`PROTOCOL.md`](PROTOCOL.md), and
-`tests/format_vectors.json` pins them.
+`tests/verity/circuits/format_vectors.json` pins them.
 
 ## Terms
 
@@ -95,8 +95,9 @@ report in the PR.
 ### Regenerating pins and fixtures: `tools/check/pins.py`
 
 `python tools/check/pins.py` lists every tracked file a command regenerates from the tree, with its command, and
-`--stale` and `--regen` find and rewrite the stale pins. This package's test vectors (`tests/format_vectors.json`,
-`tests/boolean_vectors.json` and the others its `WRITERS` lists) are each rewritten only by
+`--stale` and `--regen` find and rewrite the stale pins. This package's test vectors
+(`tests/verity/circuits/format_vectors.json`, `tests/verity/circuits/boolean_vectors.json` and the others its
+`WRITERS` lists) are each rewritten only by
 `uv run python tools/check/pins.py --write PATH`, the command a failing test names. A lowering pin in a
 `.circuit-check.json` is circuit-check's own: `uv run circuit-check TARGET --update-pins` writes what the target measures
 now, and the diff is reviewed.
@@ -214,5 +215,5 @@ Pure functions of a Program, read by the resource audits:
 
 ## Tests
 
-`tests/` is this package's suite (`uv run tools/check/suites.py verity/circuits`), and `../../tests/verity/circuits/ops/` is a suite
-of its own.
+`tests/verity/circuits/` is this package's suite (`uv run tools/check/suites.py verity/circuits`), and
+`../../tests/verity/circuits/ops/` is a suite of its own.

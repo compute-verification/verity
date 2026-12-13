@@ -40,7 +40,7 @@ command runs (a `card = ` line), never copied into the model's data.
 ## Interfaces
 
 - From the workload: nothing.
-- From `run`: nothing; it takes a card's rates, clocks and stores from the hardware data sheets
+- From the configuration: nothing; it takes a card's rates, clocks and stores from the hardware data sheets
   (`verity.site.device.load_card`) and a census of instruction classes on a device from the probes, as a file.
 - It gives: to useful work's accounting, a design's ε (`eps`, `headline`) and the generated Lean that states a card's
   sheet and a design's headline (`sheet --lean`, `lean-headline`), each held current by a test; to the dashboard, one

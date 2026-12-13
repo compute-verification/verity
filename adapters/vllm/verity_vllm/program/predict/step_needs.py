@@ -3,8 +3,8 @@ each Definition by id with its calls, and, where `dsa` would raise `Unexpressibl
 while the rest of the step is still counted.
 
 Each selection is the one `dsa._Model` makes, through the same registry calls (the all-reduce's served route and the capture that
-covers it, the captured cuBLAS route of φ's device, the LL bf16 tier, the grouped top-k kernel, the tuned fused-MoE tile, FA3's split count over
-the launch's key counts) and the vocabulary's kind at the statics `dsa` passes (`common.kind`). Every token-count-dependent
+covers it, the captured cuBLAS route of φ's device, the LL bf16 tier, the grouped top-k kernel, the fused-MoE tile, each kernel the target
+runs (`dsa.Net.route`) and the sparse MLA's split or CTA count over the launch's key counts) and the vocabulary's kind at the statics `dsa` passes (`common.kind`). Every token-count-dependent
 selection reads the step's launch: the tokens the CUDA-graph dispatch pads it to. A request's query rows past the decode threshold
 are one refusal per row and layer (the dense-MHA prefill backend while its sequence fits INDEX_TOPK keys, the sparse-MQA prefill past
 it), and a row past INDEX_TOPK keys refuses only its top-k (the radix selection); its other Definitions are counted. Consts are not
@@ -24,9 +24,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from verity.circuits.defs import bind
 from verity_vllm.config import RowEngine, row_file
 from verity_vllm.engine.profiles.dense_generic import HF_CONFIG_DIR
-from verity_vllm.engine.profiles.devices import fused_moe_config
+from verity_vllm.engine.profiles.devices import fused_moe_tile
 
 from . import dsa
 from .common import Unexpressible, _arr_shape, kind
@@ -114,6 +115,14 @@ class StepNeeds:
                 self._memo[key] = Need(role, _id(role, **statics), f"no kind: {e}", "at other statics")
         return self._memo[key]
 
+    def bound(self, fn: Any, **statics: object) -> Need:
+        """`fn`'s Definition at `statics`, one of a kernel only some targets run (`dsa._Calls.bound`)."""
+        key = (fn, repr(sorted(statics.items(), key=lambda kv: kv[0])))
+        if key not in self._memo:
+            f = bind(fn, **statics)
+            self._memo[key] = Need(self._routes.get(f.name, f.name), f.id)
+        return self._memo[key]
+
     def step(self, tokens: int, launch: int, prefills: Sequence[tuple[int, int]], decodes: Sequence[int], requests: int,
              sampling: Mapping[str, int], flashinfer_sampler: bool) -> Counter[Need]:
         """One engine step at this rank -> each Need with its calls. `tokens` rows run in a launch of `launch` tokens (the graph's
@@ -123,7 +132,6 @@ class StepNeeds:
         is on, which samples a step's unseeded requests only when some request filters by top-k or top-p and none is seeded (one
         request's generator sends the whole batch to the native sampler); an unseeded request's select is refused once, as
         FlashInfer's or as unseeded."""
-        from verity_vllm.definitions.registry.sparse_mla_split import launch_num_splits
         calls = [(int(q), int(done)) for q, done in prefills] + [(1, int(k) - 1) for k in decodes]
         keys: Counter[int] = Counter()
         long_calls = []
@@ -133,7 +141,7 @@ class StepNeeds:
             else:
                 keys.update(range(done + 1, done + q + 1))
         batch = [min(k, self.index_topk) for k in sorted(keys.elements())]
-        splits = dict(zip(batch, launch_num_splits(batch, int(self.tp.num_sms), self.index_topk, 0))) if batch else {}
+        mla = self._sparse_mla(batch)
         need: Counter[Need] = Counter()
 
         def add(pairs: list[tuple[Need, int]], times: int = 1) -> None:
@@ -147,7 +155,7 @@ class StepNeeds:
         for (indexer, moe), times in self._layers.items():
             L = self._rep[(indexer, moe)]
             if keys:
-                add(self._attention(M, keys, splits, L, indexer), times)
+                add(self._attention(M, keys, mla, L, indexer), times)
             for q, done in long_calls:
                 dense = done + q <= self.index_topk
                 add([(Need("fa3-prefill-attention" if dense else "dsa-sparse-prefill", _id("prefill-call", ROWS=q, KEYS=done + q),
@@ -156,9 +164,37 @@ class StepNeeds:
         add(self._sample(int(requests), sampling, flashinfer_sampler))
         return need
 
-    def _fp8_linear(self, M: int, w: tuple[int, str]) -> Need:
+    def _fp8_linear(self, M: int, w: tuple[int, str], n: int) -> list[tuple[Need, int]]:
         N, K = self._shape[w]
-        return self.kind("flashinfer_fp8_linear" if M < 32 else "deepgemm_fp8_linear", K=K, N=N)
+        if self.net.route("fp8_block_linear") == "deepgemm_mxf8":
+            from verity_vllm.definitions.registry import deepgemm as DG
+            return [(self.bound(DG.Fp8GroupQuantUe8m0Byte, K=K), n), (self.bound(DG.ScaledMmMxf8Rows, K=K, N=N), n)]
+        return [(self.kind("flashinfer_fp8_linear" if M < 32 else "deepgemm_fp8_linear", K=K, N=N), n)]
+
+    def _sparse_mla(self, batch: list[int]) -> Any:
+        """The sparse MLA's Need for a row of T selected keys in a launch of the key counts `batch` (`dsa._Model.sparse_mla`)."""
+        from verity_vllm.definitions.registry.sparse_mla_split import launch_num_splits
+        from verity_vllm.program.frontend.rules.vllm_dsa import FA3_SPARSE_GEOMETRY
+        C = self.C
+        KVL, R, NH, TOPK, scale = int(C["KV_LORA"]), int(C["QK_ROPE"]), int(C["NH"]), self.index_topk, float(C["ATTN_SCALE"])
+        if self.net.route("sparse_mla") == "trtllm_gen":
+            from verity_vllm.definitions.registry.sparse_mla_trtllm import (
+                SPARSE_MLA_TRTLLM_GLM53,
+                SparseMlaTrtllm,
+                ctas_kv,
+            )
+            NS = ctas_kv(len(batch), sms=int(self.tp.num_sms), heads=NH, max_seq_len=TOPK, top_k=TOPK, dim_v=KVL) if batch else 1
+            return lambda T: self.bound(SparseMlaTrtllm, T=T, NS=NS, **{**SPARSE_MLA_TRTLLM_GLM53, "SCALE": scale})
+        G = FA3_SPARSE_GEOMETRY[(R, KVL)]
+        splits = dict(zip(batch, launch_num_splits(batch, int(self.tp.num_sms), TOPK, 0))) if batch else {}
+        return lambda T: self.kind("sparse_mla_split", T=T, NS=splits[T], NH=NH, DR=R, DV=KVL, BN=G["BN"], DOT=G["DOT"], INV=G["INV"],
+                                   SM_SCALE=scale)
+
+    def _mqa_logits(self, N: int, H: int, D: int) -> Need:
+        if self.net.route("dsa_mqa_logits") == "deepgemm_blackwell":
+            from verity_vllm.definitions.registry import dsa as DSA
+            return self.bound(DSA.DsaMqaLogitsBlackwell, N=N, H=H, D=D)
+        return self.kind("dsa_mqa_logits", N=N, H=H, D=D)
 
     def _cublas(self, M: int, w: object, f32: bool = False) -> Need:
         from verity_vllm.definitions.registry.bf16_gemm_check import (
@@ -239,20 +275,20 @@ class StepNeeds:
         C, H, G = self.C, self.H, self.G
         E, TOPK, INTER = int(C["NUM_EXPERTS"]), int(C["TOPK"]), int(C["I"])
         pairs = n * TOPK
-        out = [(self._router(M, (L, "gate_w")), n), (self._fp8_linear(M, (L, "sh_gate_up_w")), n),
-               (self.kind("silu_mul", I=self._shape[(L, "sh_gate_up_w")][0] // 2), n), (self._fp8_linear(M, (L, "sh_down_w")), n)]
+        out = [(self._router(M, (L, "gate_w")), n), *self._fp8_linear(M, (L, "sh_gate_up_w"), n),
+               (self.kind("silu_mul", I=self._shape[(L, "sh_gate_up_w")][0] // 2), n), *self._fp8_linear(M, (L, "sh_down_w"), n)]
         kernel = router_kernel(E, M, TOPK)
         out.append((self.kind("moe_router_sigmoid_bias", E=E, TOPK=TOPK, RSF=float(C["ROUTED_SCALING_FACTOR"]), KERNEL=kernel), n)
                    if kernel else (Need("sigmoid-router", _id("grouped-topk", E=E, M=M), "no capture", "at other statics"), n))
         out.append((self.kind("fp8_group_quant_ue8m0", K=H, G=G), n))
         device: Any = self.net.device   # the target's `device_name`: a target that names no card names no tuned file (AttributeError)
-        cfg = fused_moe_config(E, INTER, device, "fp8_w8a8", (G, G), M)
+        cfg = fused_moe_tile(E, INTER, device, "fp8_w8a8", (G, G), M)
         why: str | None
         if cfg is None:
-            why = f"no tuned fused-MoE config at M={M}"
+            why = f"no fused-MoE tile at M={M}"
         else:
             BM, BN, KB, warps = cfg["BLOCK_SIZE_M"], cfg["BLOCK_SIZE_N"], min(cfg["BLOCK_SIZE_K"], G), cfg["num_warps"]
-            swap = BM < 64 and BN >= 64
+            swap = TG.moe_fp8_swap_ab(self.tp, BM, BN)
             why = TG.moe_fp8_tuned_tile_refusal(self.tp, BM, BN, KB, warps, swap)
         if why:
             out.append((Need("fp8-moe-triton", _id("fused-moe-tile", E=E, M=M), f"no capture: {why}", "at other statics"), 2 * pairs))
@@ -264,32 +300,29 @@ class StepNeeds:
         return out
 
     def _mlp(self, M: int, n: int, L: int) -> list[tuple[Need, int]]:
-        return [(self._fp8_linear(M, (L, "gate_up_w")), n), (self.kind("silu_mul", I=self._shape[(L, "gate_up_w")][0] // 2), n),
-                (self._fp8_linear(M, (L, "down_w")), n)]
+        return [*self._fp8_linear(M, (L, "gate_up_w"), n), (self.kind("silu_mul", I=self._shape[(L, "gate_up_w")][0] // 2), n),
+                *self._fp8_linear(M, (L, "down_w"), n)]
 
-    def _attention(self, M: int, keys: Counter[int], splits: dict[int, int], L: int, indexer: bool) -> list[tuple[Need, int]]:
-        from verity_vllm.program.frontend.rules.vllm_dsa import FA3_SPARSE_GEOMETRY
+    def _attention(self, M: int, keys: Counter[int], mla: Any, L: int, indexer: bool) -> list[tuple[Need, int]]:
         C = self.C
         QL, KVL, R, NOPE, VH, NH = (int(C[k]) for k in ("Q_LORA", "KV_LORA", "QK_ROPE", "QK_NOPE", "V_HEAD", "NH"))
         IH, ID = int(C["INDEX_HEADS"]), int(C["INDEX_HEAD_DIM"])
-        G = FA3_SPARSE_GEOMETRY[(R, KVL)]
         n = sum(keys.values())
-        out = [(self._fp8_linear(M, (L, "qkv_a_w")), n), (self.kind("dsa_rmsnorm", N=QL, EPS=self.EPS), n),
+        out = [*self._fp8_linear(M, (L, "qkv_a_w"), n), (self.kind("dsa_rmsnorm", N=QL, EPS=self.EPS), n),
                (self.kind("dsa_rmsnorm", N=KVL, EPS=self.EPS), n), (self.kind("dsa_kv_rope", D=R), n),
-               (self._fp8_linear(M, (L, "q_b_w")), n), (self.kind("batched_gemm", B=NH, K=NOPE, N=KVL, DOT=self.net.dot), n),
+               *self._fp8_linear(M, (L, "q_b_w"), n), (self.kind("batched_gemm", B=NH, K=NOPE, N=KVL, DOT=self.net.dot), n),
                (self.kind("dsa_q_rope", D=R), n * NH), (self.kind("batched_gemm", B=NH, K=KVL, N=VH, DOT=self.net.dot), n),
-               (self._fp8_linear(M, (L, "o_w")), n)]
+               *self._fp8_linear(M, (L, "o_w"), n)]
         if indexer:
             out += [(self._cublas(M, (L, "wk_w")), n), (self.kind("dsa_indexer_k_row", D=ID, ROPE=R, EPS=float(C["INDEX_K_EPS"])), n),
-                    (self._fp8_linear(M, (L, "wq_b_w")), n), (self.kind("dsa_indexer_q", H=IH, D=ID, ROPE=R), n)]
+                    *self._fp8_linear(M, (L, "wq_b_w"), n), (self.kind("dsa_indexer_q", H=IH, D=ID, ROPE=R), n)]
         for k, c in keys.items():
             T = min(k, self.index_topk)
             if indexer:
-                out.append((self.kind("dsa_mqa_logits", N=k, H=IH, D=ID), c))
+                out.append((self._mqa_logits(k, IH, ID), c))
                 out.append((self.kind("dsa_topk_short_row", TOPK=self.index_topk), c) if k <= self.index_topk else
                            (Need("dsa-topk", _id("radix-topk", TOPK=self.index_topk, KEYS=k), "radix top-k", "no"), c))
-            out.append((self.kind("sparse_mla_split", T=T, NS=splits[T], NH=NH, DR=R, DV=KVL, BN=G["BN"], DOT=G["DOT"], INV=G["INV"],
-                                  SM_SCALE=float(C["ATTN_SCALE"])), c))
+            out.append((mla(T), c))
         return out
 
     def _sample(self, n_seq: int, sampling: Mapping[str, int], flashinfer_sampler: bool) -> list[tuple[Need, int]]:

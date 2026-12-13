@@ -39,7 +39,8 @@ a bound no program on that SKU exceeds, and a figure stated at a clock reading n
 ## Interfaces
 
 - From the workload: nothing.
-- From `run`: the name a device's driver reports (`gpu_card_reporting`), or a node's kind (`load_node`).
+- From the configuration: nothing; a reader passes the name a device's driver reports (`gpu_card_reporting`), or a
+  node's kind (`load_node`).
 - It gives: to accounting, a device's capacities as entries (`load_card`, `rate(card, fmt, reading)`); to a build, the
   compile target of a card's architecture (`kit.card_gencode`, `load_architecture`); to the device model and the
   probes, a card's rows and ceilings, read at run time and never copied.
