@@ -26,7 +26,7 @@ the verifier follows upstream because the paper is silent are listed below.
 | the pinned configuration: profile, reps, flavour, link shape, coin scheme, statement versions | `Flock.Tags` |
 | the session record (`flock-live-session/v1`), its session checks and its one canonical text | `Flock.Record`, `Flock.RecordText` |
 | the replay transcript (transcript-v2 framing; coins read from the record, never derived) | `Flock.Transcript` |
-| the proof-block sample (subset, bernoulli, stratified, work; derived by the verifier, never taken as stated) | `Flock.Draw` (`HmRow.stratifiedLaw`, `HmRow.workLaw`; commitment readers sampled in full: `Registered.checkFull`) |
+| the proof-block sample (subset, bernoulli, stratified, work; derived by the verifier, never taken as stated) | `Flock.Draw` (`HmRow.stratifiedSamplingDesign`, `HmRow.workSamplingDesign`; commitment readers sampled in full: `Registered.checkFull`) |
 | a `--zk` session's keyed coin tree | `Flock.CoinTree` (`checkFresh`) |
 | the proof container (bincode, refused unless canonical, every nonce 0) | `Flock.Proof` (`decodeProof_canonical`), `Flock.ZkProof` |
 | statement binding, zerocheck, lincheck, the claims handed to the opening | `Flock.Piop` |
@@ -36,7 +36,7 @@ the verifier follows upstream because the paper is silent are listed below.
 | the `fast100` schedule, `m = 22 … 35` | `Flock.Schedule` |
 | the wide-leaf schedule, beside `fast100`: level 0 held at `2^19` symbols for `m = 32 … 35`; a wide-leaf statement's tables read it, under `--zk` only | `Flock.WideLeaf` (`fast100Wide`, `fast100At`), `Tags.wideLeaf`, `Zk.schedule`, `ProvedScope.wideLeafWhy` |
 | statements: block matrices, regions, Σ, the statement digest, `Hello` | `Flock.Statement`, `Flock.Net` |
-| the circuit file, lookup slots, row leaves, the proved range | `Flock.Circuit`, `Flock.Lookup`, `Flock.RowLeaf`, `Flock.Comp` (`checkInRange`) |
+| the circuit file, lookup slots, row leaves, the proved range | `Flock.Circuit`, `Flock.Lookup`, `Flock.RowLeaf`, `Flock.Statement` (`checkInRange`) |
 | frame-v3 roots of the public file | `Flock.HmRow` (`checkPublic`) |
 | the partition invariant and the width rule, on the verifier's own program | `Flock.Partition` (`checkCut`), `Flock.Qword`, `Flock.Qcall`, `Flock.Program`, `Flock.Extract`, `Flock.Sigma` |
 | hm96-sha512 rows, their nets, template queries, registered reads | `Flock.HmRow`, `Flock.HmNets`, `Flock.TemplateQuery`, `Flock.Registered`, `Flock.KnownRead` |
@@ -47,7 +47,7 @@ the verifier follows upstream because the paper is silent are listed below.
 | sessions of several tables | `Stmt.setupTables`, `Draw.tablesWhy` |
 | `--zk` sessions: the mask slot, and Δ and regions kept off it | `Flock.Zk` (`shapeOk`, `maskFree`, `SLOT_LOG_MIN`) |
 | plain leaves, a recursive session's inner statement | `Tags.withPlainLeaves`, `Registered.checkDescription` |
-| fail-closed: the forms the soundness proof covers | `Flock.ProvedScope` (`check`, `checkP`, `scopeOkI`, `sampleLaw`, `programHeld`, `programBound`) |
+| fail-closed: the forms the soundness proof covers | `Flock.ProvedScope` (`check`, `checkP`, `scopeOkI`, `sampleDesign`, `programHeld`, `programBound`) |
 | the outer prover's contract, frames, coins, `Hello` and session loop | `Flock.ZkServer` and `Flock/ZkServer/` |
 
 `verify` fails closed: after every check passes, `Flock.ProvedScope` refuses each statement form, sampling design or setting
