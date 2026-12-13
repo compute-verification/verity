@@ -161,7 +161,7 @@ means = "the commitment schemes"
 
 [[tree]]
 path = "verity/hardware/"
-means = "the hardware description, the registered hardware, folded from the registration log, and the views the protocols read: in Lean (lean/: Core.HardwareDescription, the package core_hardware) and in Python (device.py, with the readers of the data sheets)"
+means = "the hardware description, folded from the registration log, and the views the protocols read: in Lean (lean/: Core.HardwareDescription, the package core_hardware) and in Python (device.py, with the readers of the data sheets)"
 
 [[tree]]
 path = "verity/__init__.py"
