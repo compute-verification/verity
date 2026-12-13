@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 import reference as R
@@ -108,6 +109,8 @@ def build(tmp: Path) -> None:
     signer = M.deployed_signer()
     store = _committed(T)
 
+    if str(ROOT) not in sys.path:
+        sys.path.append(str(ROOT))
     from tests.verity.protocols.accounting.memory import loop_devices as L
 
     def space(name: str, held: period_prover.EncodedStore | None = None, **kw) -> pous.Run:
