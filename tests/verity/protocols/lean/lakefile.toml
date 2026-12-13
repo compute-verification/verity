@@ -22,8 +22,8 @@ name = "core_account"
 path = "../../../../verity/protocols/accounting/verifier/lean"
 
 [[require]]
-name = "core_site"
-path = "../../../../verity/site/lean"
+name = "core_hardware"
+path = "../../../../verity/hardware/lean"
 
 [[lean_lib]]
 name = "ProtocolExamples"

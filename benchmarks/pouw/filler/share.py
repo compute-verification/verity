@@ -47,7 +47,7 @@ import math
 import pathlib
 from collections.abc import Iterable, Mapping, Sequence
 
-from verity.site.device import load_card, number
+from verity.hardware.device import load_card, number
 from verity_bench import kit
 
 #: what the scorer and the tests read

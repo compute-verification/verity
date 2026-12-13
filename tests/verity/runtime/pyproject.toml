@@ -20,7 +20,7 @@ inputs = ["verity/__init__.py", "verity/errors.py", "verity/channel.py",
 # it requires (under `verity/circuits` and `verity/commitments`), and `verity.lean_process` starts; Lake reads the
 # lakefiles and manifests of the package's other requirements, SPOT's, SPOT[Flock]'s and Flock's verifier. The example
 # protocols' spec is `core-protocol-example`, which it builds in the protocol examples' package
-# (`tests/verity/protocols/lean`), whose other requirements, the run verifier's, the account's and the Site's, Lake reads
+# (`tests/verity/protocols/lean`), whose other requirements, the run verifier's, the account's and the hardware description's, Lake reads
 # the lakefiles and manifests of.
           "verity/lean_process.py", "tools/difftest", "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/protocols/lake-manifest.json", "verity/runtime/lean", "verity/protocols/proof/recursion/verifier/lean", "verity/circuits",
           "verity/commitments", "tests/verity/runtime/lean/lakefile.toml",
@@ -34,4 +34,4 @@ inputs = ["verity/__init__.py", "verity/errors.py", "verity/channel.py",
           "verity/protocols/run/verifier/lean/lakefile.toml", "verity/protocols/run/verifier/lean/lake-manifest.json",
           "verity/protocols/accounting/verifier/lean/lakefile.toml",
           "verity/protocols/accounting/verifier/lean/lake-manifest.json",
-          "verity/site/lean/lakefile.toml", "verity/site/lean/lake-manifest.json"]
+          "verity/hardware/lean/lakefile.toml", "verity/hardware/lean/lake-manifest.json"]

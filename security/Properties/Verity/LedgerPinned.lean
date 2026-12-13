@@ -1,7 +1,7 @@
 module
 
 public import Properties.Challenger
-public import Definitions.Core.Site
+public import Definitions.Core.HardwareDescription
 
 /-!
 # A ledger line signed under a key the registration pins
@@ -9,9 +9,9 @@ public import Definitions.Core.Site
 The challenger's ledger lines are what the auditor's device signs (`Properties.Challenger.History.ledger`); the reader
 checks each one's signature under the key the parameters name (`Properties.Challenger.signatures`). That key is the
 auditor's only where the registration pins it. These say so of a line and of a list of lines, against the registration
-log's Site (`Verity.Site.ofLog`) and the auditor's own keys (`Verity.Registration.Auditor.key`):
+log's hardware description (`Verity.HardwareDescription.ofLog`) and the auditor's own keys (`Verity.Registration.Auditor.key`):
 
-* `KeyPinned`: a location of the auditor's (`Verity.Site.Kind.auditor`) in the log's Site is registered under the key,
+* `KeyPinned`: a location of the auditor's (`Verity.HardwareDescription.Kind.auditor`) in the log's hardware description is registered under the key,
   in lower-case hex (`Flock.hexOf`, the one form a key is compared in), and the auditor's own key for that location is
   the same string, as the registration's `Owners` check holds a registered key to;
 * `LinePinned`: the line is a ledger entry (`Spot.Challenger.ledgerEntry?`), whose signature LMS verifies over the
@@ -29,10 +29,10 @@ namespace Properties.Verity
 open Lean (Json)
 open Spot.Challenger
 
-/-- **The registration pins the public key `pk`**: some location of the auditor's in the Site the log `log` builds is
+/-- **The registration pins the public key `pk`**: some location of the auditor's in the hardware description the log `log` builds is
 registered under `pk` in lower-case hex, and the auditor's own key for that location (`A.key`) is that string. -/
 def KeyPinned (log : _root_.Verity.Registration) (A : _root_.Verity.Registration.Auditor) (pk : ByteArray) : Prop :=
-  ∃ x ∈ (_root_.Verity.Site.ofLog log).locs, x.kind.auditor = true ∧ x.key = Flock.hexOf pk ∧ A.key x.id = some x.key
+  ∃ x ∈ (_root_.Verity.HardwareDescription.ofLog log).locs, x.kind.auditor = true ∧ x.key = Flock.hexOf pk ∧ A.key x.id = some x.key
 
 /-- **A ledger line signed under a pinned key**: `line` parses as a ledger entry, the entry's message under `key`'s LMS
 identifier is defined, LMS verifies the entry's signature over that message under `key`, and the registration pins

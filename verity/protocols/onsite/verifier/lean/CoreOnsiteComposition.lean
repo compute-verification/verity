@@ -227,7 +227,7 @@ def countedWipe : Protocol :=
 attesters' are one link, and it joins `host` and a network attester. Refused, by name: an id that is no host's; a
 host with no such link; a host with more than one, a link to another host and a bare uplink among them, since a count
 on one link is not of what left on another; and a host whose one link joins no network attester. -/
-def wipeLink (S : Core.Site) (host : String) : Except String String := do
+def wipeLink (S : Core.HardwareDescription) (host : String) : Except String String := do
   unless S.kind? host = some .host do throw s!"{host} is no host of the registered hardware"
   let own := S.links.filter fun k => (k.ends.1 = host ∨ k.ends.2 = host) ∧ ¬ S.Joins k .challenger .host
   match own with
@@ -348,17 +348,17 @@ private def countedAnswer (xs : List Case) : Answer :=
 private def key0 : String := "".pushn '0' 48
 
 /-- Two hosts, a network attester registering `key0` and a memory attester, joined by `links`. -/
-private def siteWith (links : List Core.Site.Link) : Core.Site :=
+private def siteWith (links : List Core.HardwareDescription.Link) : Core.HardwareDescription :=
   ⟨[],
     [{ id := "node0", kind := .host }, { id := "node1", kind := .host },
       { id := "cert0", kind := .certifier, owner := .auditor, key := key0 },
       { id := "chal0", kind := .challenger, owner := .auditor }],
     links⟩
 
-private def uplink : Core.Site.Link := { id := "eth0", ends := ("node0", "cert0"), β := some 100, latency := 1 }
-private def challenged : Core.Site.Link := { id := "mc0", ends := ("chal0", "node0"), β := some 10, latency := 1 }
-private def between : Core.Site.Link := { id := "hh0", ends := ("node0", "node1"), β := some 400, latency := 1 }
-private def bare : Core.Site.Link := { id := "up1", ends := ("node0", Core.Site.outside), β := some 10, latency := 1 }
+private def uplink : Core.HardwareDescription.Link := { id := "eth0", ends := ("node0", "cert0"), β := some 100, latency := 1 }
+private def challenged : Core.HardwareDescription.Link := { id := "mc0", ends := ("chal0", "node0"), β := some 10, latency := 1 }
+private def between : Core.HardwareDescription.Link := { id := "hh0", ends := ("node0", "node1"), β := some 400, latency := 1 }
+private def bare : Core.HardwareDescription.Link := { id := "up1", ends := ("node0", Core.HardwareDescription.outside), β := some 10, latency := 1 }
 
 -- a host's one link, its ends in either order, the memory attester's link aside
 #guard (wipeLink (siteWith [uplink]) "node0").toOption == some "eth0"
@@ -377,7 +377,7 @@ private def spanJson (more : List (String × Lean.Json)) : Lean.Json :=
   more.foldl (fun j (k, v) => j.setObjVal! k v)
     ((Core.canonicalJson NetworkVerifier.Span.guardParams.toUTF8).toOption.getD .null)
 
-private def onSite (S : Core.Site) : Lean.Json := spanJson [("head", .str "h"), ("site", S.toJson)]
+private def onSite (S : Core.HardwareDescription) : Lean.Json := spanJson [("head", .str "h"), ("site", S.toJson)]
 
 -- the count's parameters hold the registered hardware, and their link is its host's one link
 #guard (spanParams (onSite (siteWith [uplink, challenged]))).isOk

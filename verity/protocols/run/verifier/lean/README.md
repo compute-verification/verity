@@ -60,7 +60,7 @@ These two older compositions are the only ones a verifier runs. `product IDS id 
 `Core.Composites.ofIds`; its Python, `verity.build.COMPOSITES`, holds a v0 configuration's subprotocols) is each one's
 CLI for its subprotocols, in any order, and refuses every other set, since protocol soundness covers only onsite and
 `verity/remote/v1`: H1's `verity/remote/v0` is refused, and runs only as its development executable. Remote's plain
-sibling (`Core.Site.Registration.Composite.plain`, the inference-only policy's rows check in v0's place) is refused by
+sibling (`Core.HardwareDescription.Registration.Composite.plain`, the inference-only policy's rows check in v0's place) is refused by
 name until its soundness is proved (`Core.Composites.plainRefusal`).
 
 Their security argument, layer by layer from one proof to the training slowdown, is the remote protocol's README
@@ -186,7 +186,7 @@ refusals only (no accepting onsite or remote run is compared), to `tests/verity/
 (`verity_difftest.protocol.answer`), and each subprotocol's own Python, which that subprotocol's own difftest holds its
 Lean to:
 
-- PoUW's period: `period_check.case`, with `credit.commit_of` reading each window's Commit record for remote's tie;
+- PoUW's period: `period_check.case_twin`, with `credit.commit_of` reading each window's Commit record for remote's tie;
 - SPOT: its form's split (`spot`) over one-stage v2's decoders and checks before the proof check
   (the challenger's coins and coin trees, the registered file, the proofs' blobs) and then the one-stage difftest's
   `check`, on v2's audits whose sample at the challenger's coins is empty, those with one break each (`V2_BREAKS`, among

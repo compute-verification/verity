@@ -35,7 +35,7 @@ stated on these objects.
   **explains** the committed trace (`Committed.Explains`) when its committed gates take distinct positions (a root and a
   leaf, `Partition.pos`) and some transcript holds the registered values on `θ` and, at each proof block's committed inputs and outputs, the
   committed value at the gate's position: what the developer proves of `B`'s run before any coin. `R` is not the
-  registration (`Verity.Registration`), which holds only the Site, `θ` and the builder `B`: the advice, and with it the
+  registration (`Verity.Registration`), which holds only the hardware description, `θ` and the builder `B`: the advice, and with it the
   partition, is private. An inference block is a unit of a
   `Partition`; training's instance calls them serving blocks. No ordering of the inference blocks is required: Lemma 1
   and Theorem 3 read none, so the draft's "inter-block edges point forward" is dropped.

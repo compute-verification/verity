@@ -1,5 +1,5 @@
-"""The Site's types: a zero rate against any tolerance, a sheet's memory read from a card file, the encodings of a
-link, a location and the auditor, what no Site type holds, a rational of any length, and the read rate of a host's
+"""The hardware description's types: a zero rate against any tolerance, a sheet's memory read from a card file, the encodings of a
+link, a location and the auditor, what no hardware description type holds, a rational of any length, and the read rate of a host's
 leaves. The site log's tests are registration's (`test_site_log.py`)."""
 
 from __future__ import annotations
@@ -11,8 +11,8 @@ from fractions import Fraction
 import pytest
 
 from verity.channel import canonical
-from verity.site.device import (OPERAND_CLASSES, OUTSIDE, SCHEMES, Auditor, DeviceFigures, HostFigures, Link, Loc, Malformed,
-                           MemoryFigures, Sheet, Site)
+from verity.hardware.device import (OPERAND_CLASSES, OUTSIDE, SCHEMES, Auditor, DeviceFigures, HostFigures, Link, Loc, Malformed,
+                           MemoryFigures, Sheet, HardwareDescription)
 
 GHZ = 10 ** 9
 SHEET_A = Sheet(DeviceFigures("sim-int8-a", GHZ, 64 * GHZ), 3200 * GHZ, 1 << 25, 64 << 30)
@@ -161,7 +161,7 @@ def _sheet_json(**f: object) -> Sheet:
     (lambda: Loc.of_json({k: v for k, v in LEAF.to_json().items() if k != "scheme"}), "keys"),
     (lambda: Link("l", ("a", "b"), 1, 1, 7), "unmediated"),
     (lambda: Link.of_json({"beta": 1, "ends": ["a", "b"], "id": "l", "latency": 0}), "keys"),
-    (lambda: Site.of_json({"links": [], "locs": [], "sheets": [], "extra": 1}), "keys"),
+    (lambda: HardwareDescription.of_json({"links": [], "locs": [], "sheets": [], "extra": 1}), "keys"),
     (lambda: DeviceFigures("x", -1, 1), "rational"),
     (lambda: DeviceFigures("x", 1, 0.5), "rational"),
     (lambda: DeviceFigures("x", 1, (1, 2)), "one for each"),
@@ -188,7 +188,7 @@ interpreter's default limit on integer strings."""
 @pytest.fixture
 def lowest_limit():
     """The test runs at the lowest limit on integer strings the interpreter takes, whatever its environment set: the
-    Site reads and writes a rational under every setting of it."""
+    hardware description reads and writes a rational under every setting of it."""
     before = sys.get_int_max_str_digits()
     sys.set_int_max_str_digits(640)
     yield
@@ -231,8 +231,8 @@ def g_disk(bw: int | None, i: int = 0, parent: str = "node0") -> Loc:
     return Loc(f"disk{i}", "memory", parent, tier="disk", bytes=1 << 40, bw=bw)
 
 
-def g_disks(shared: tuple = ()) -> Site:
-    return Site(locs=(G_ROOT, replace(G_HOST, shared=shared), g_dram(6554), *(g_disk(28, i) for i in range(3))))
+def g_disks(shared: tuple = ()) -> HardwareDescription:
+    return HardwareDescription(locs=(G_ROOT, replace(G_HOST, shared=shared), g_dram(6554), *(g_disk(28, i) for i in range(3))))
 
 
 @pytest.mark.parametrize(("shared", "xs", "rate"), [

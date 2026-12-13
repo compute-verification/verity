@@ -30,7 +30,7 @@ NO_GPU = "cpu"
 @cache
 def capability(card: str) -> tuple[int, int]:
     """Card file ``card``'s compute capability."""
-    from verity.site.device import compute_capability, load_card
+    from verity.hardware.device import compute_capability, load_card
 
     return compute_capability(load_card(card, directory=card_files()))
 
@@ -59,7 +59,7 @@ CARDS = Path("calibration/hardware/cards")
 
 
 def card_files() -> Path:
-    """The source tree's GPU card files (`verity.site.device`), the first `CARDS` above this file, wherever the Definitions sit in
+    """The source tree's GPU card files (`verity.hardware.device`), the first `CARDS` above this file, wherever the Definitions sit in
     the tree; FileNotFoundError where none is (an install outside a source tree)."""
     here = Path(__file__).resolve()
     for root in here.parents:

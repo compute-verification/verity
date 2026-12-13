@@ -4,7 +4,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 
 ## Terms
 
-- **ACCEL model**: 𝓜, the physical model the accounting reads, each device resource at its data-sheet rate; its six instruction kinds, the ACCEL ops, are priced by a data sheet's rates. Code: `Verity.Accel.Machine`, `Accel.Op`.
+- **ACCEL model**: 𝓜, the physical model the accounting reads, each device resource at its data-sheet rate; its six instruction kinds, the ACCEL ops, are priced by a data sheet's rates. Code: `Verity.Accel.Machine`, `Accel.Opcode`.
 - **Accounting layer**: the accounting protocols (`verity/protocols/accounting`), compilation first, then compute, memory and network, each attester inside one. Code: `Scheme`.
 - **Actual circuit**: everything the developer's hardware computes in a period, treated as one Boolean circuit, each gate placed at a device and a tick. Code: `ResourceAccounting.Placed`.
 - **Adapter**: what attaches Verity to one serving system (`adapters/`), only what completeness rests on: its compiler, and finding the engine's values for Verity's commitment functions.
@@ -50,7 +50,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Developer**: who runs computations in its datacenters and proves properties of its records of them: the prover is its.
 - **Device**: a piece of the agreed hardware.
 - **Device assumption**: what a device computes in time T, the ACCEL machine computes within T at its data sheet's rates; its evidence is the opcode table. Code: `CardWithinAccel`.
-- **Device model**: the device the resource audits are about: S_chip bits on chip, M bits of memory, and per tick BW bits read, each side channel's capacity and each op class's rate. Code: `Verity.Device`.
+- **Device model**: the device the resource audits are about: S_chip bits on chip, M bits of memory, and per tick BW bits read, each side channel's capacity and each op class's rate. Code: `ResourceAccounting.Device`.
 - **Dither** (PoUW): PoUW's no-fold design, beside H1's fold: it commits each segment's noised prefix sums before its challenge and opens sampled output cells after it. Code: `Pouw.Dither`.
 - **Docket** (SPOT): what a run is committed to before any challenge: its circuit's digest, its pieces, the sampling rule and the committed roots. Code: `Spot.Docket`.
 - **Enforced set**: 𝓔 = ⋂_p 𝓔_p over the enabled subprotocols; an accepted run lies in 𝓗 ∩ 𝓔 except with probability Σ_p δ_p and the cryptographic terms. Code: `Verity.Layer.all`.
@@ -65,8 +65,8 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Gate**: a wire with predecessors, computing a function of their values; in `verity.circuits` (where an input is an input gate) a constant bit of an operation, an AND or XOR of bits, or NOT. Code: `verity.circuits.boolean`.
 - **GPU lease** (jobs): a booking of a node's GPUs for one workload while it runs (`gpu-lease`).
 - **Guarantee**: a proved `Prop` in which named assumptions imply a conclusion, stated in its package's `Guarantees`, proved in `SecurityProofs` and recorded in the lock, on which something relies as proved.
-- **Hardware description**: the devices and links the developer and the auditor agreed on, each with its capacities, a public parameter; in the code, the Site. Code: `Verity.Site`.
-- **Hiding leaf**: a leaf whose published data hides the committed value; `hm96-sha512/v1` salts a SHA-512 leaf digest. Code: `verity.commitments.hm96`, `Hash.Keyed`.
+- **Hardware description**: the devices and links the developer and the auditor agreed on, each with its capacities, a public parameter. Code: `Verity.HardwareDescription`.
+- **Hiding leaf**: a leaf whose published data hides the committed value; `hm96-sha512/v1` salts a SHA-512 leaf digest. Code: `verity.commitments.hm96`, `Hash.Hm96`.
 - **Honest lemma**: a guarantee's companion showing its hypotheses hold at the honest deployed instance, constructed rather than assumed.
 - **Incorrect proof block**: one whose committed outputs differ from its gates applied to its committed inputs; such blocks make up the incorrect set F.
 - **Inert work** (PoUW): a Pearl tile's operations that don't affect its output; a sampled tile over ι of it earns nothing. Code: `Pouw.PearlC.Skip`.
@@ -115,7 +115,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Phase**: a protocol's three steps: commit; challenge, where the challenger sends live challenges; and response, where the prover sends openings and proofs.
 - **Physical layer**: the interpretation of the logical layer on registered hardware, ending in the joint ledger. Code: `ResourceAccounting.Guarantees.Fit`.
 - **Pinned** (circuits): fixed before the run, and of an instruction, its silicon model matched every hardware probe. Code: `verity.circuits.silicon.instructions`.
-- **Place** (Site): a registered location or the outside, where a gate is placed; a link ends only at a host, a network attester, a challenger or the outside. Code: `Site.places`, `Site.linkEnd`.
+- **Place** (hardware): a registered location or the outside, where a gate is placed; a link ends only at a host, a network attester, a challenger or the outside. Code: `HardwareDescription.Known`.
 - **Placement**: which machine runs each party: the runtime's input, which changes no message. Code: `verity.protocol.place`.
 - **Policy**: a condition the verifier checks from the declared circuit and its registered information alone, such as inference-only; in a list, its check is its spec's last round (`Core.Protocol.checked`). Code: `InferenceOnly.Complies`, `InferenceOnlyVerifier`.
 - **Policy layer**: the policies (`verity/protocols/policy`), on the accounting layer's verified properties of blocks.
@@ -141,7 +141,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Registered hardware**: hardware in the auditors' inventory; the rest is unregistered hardware, its devices L_unreg.
 - **Registered information**: θ, what the developer commits to before the first epoch: weights, programs, stored data and the compiler. Code: `Verity.RegisteredCircuit.θ`.
 - **Registered input**: a program input bound at registration: weights, constants and tables such as `gelu_tanh_bf16`. Code: `RegisteredInput<w>_v1`.
-- **Registration**: the protocol run once before any challenge, a protocol because its verifier can reject; its append-only log holds θ, the registered compiler and today the hardware description. Code: `Verity.Registration`, `Site.ofLog`.
+- **Registration**: the protocol run once before any challenge, a protocol because its verifier can reject; its append-only log holds θ, the registered compiler and today the hardware description. Code: `Verity.Registration`, `HardwareDescription.ofLog`.
 - **Remote**: the list an auditor with no devices at the site accepts. Code: `Core.Remote.V1.list`.
 - **Replay block** (SPOT): a part of a Program the prover re-executes from the last committed state to build a sampled proof block's witness. Code: `ReplayGrain`.
 - **Resource account**: what a schedule charges: compute in AND gates, bandwidth in bits read from device memory, capacity in bit-ticks held. Code: `ResourceAccounting.Resource`.
@@ -164,7 +164,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Spec**: one run of a protocol, as written: its parties and its rounds in order, the last the verifier's; it may import specs, as a list does its entries'. Apart: a Lean package's spec, the declarations a reader must trust (its lock's `layers`), and SPOT's service's `Spec`, what a protocol states to it. Code: `Core.Spec`.
 - **SPOT**: the Sample-and-PrOve Transform: from a proof system Π knowledge sound for one proof block, SPOT[Π] commits every proof block and proves the sampled ones; SPOT[Flock] is deployed. Code: `Claims.SamplingGeneric`, `Claims.Sampling`.
 - **Statement**: what a run's bit is about: a message, the run's first, which the prover says, or one of the spec that holds the run. A protocol's or policy's is what it needs shown about the trace, as a circuit whose inputs and outputs the commitment scheme binds, proved on a sample of its proof blocks. Code: `Core.Spec.adaptive`.
-- **Subtree** (Site): a registered location with every location under it, whose egress limit is its registered links' capacity out. Code: `Site.under`, `ResourceAccounting.Guarantees.EgressRegistered`.
+- **Subtree** (hardware): a registered location with every location under it, whose egress limit is its registered links' capacity out. Code: `ResourceAccounting.Guarantees.EgressRegistered`.
 - **Suspect** (landing): a PR of a failed candidate whose change touches what a failure its base doesn't share names; a lone suspect is ejected, and several are bisected.
 - **Tolerance**: how much declared use could be wrong without the sample showing it, except with small probability.
 - **Trace**: the values on the declared circuit's wires in one run. Code: `verity.circuits.evaluation.reference.Trace`.

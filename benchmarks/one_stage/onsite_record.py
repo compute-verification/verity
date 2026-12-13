@@ -494,7 +494,7 @@ REGISTERED_FILES = "registered-files"
 #: the name `RESTS_ON`'s takes and `PREMISES` give it: never a named assumption, and never charged
 CHECKED = {
     AUDITOR_RECORD: ("PeriodLeakRegistered's hA, hr and hkey, an obligation on the auditor's configuration that the run "
-                     "checks: the auditor's registration A parses from its record (Core.Site.Registration.Auditor.ofJson "
+                     "checks: the auditor's registration A parses from its record (Core.HardwareDescription.Registration.Auditor.ofJson "
                      "of the registration's params' auditor), the period's LMS parameters, and the key and session of "
                      "the listed entry whose stretch holds its one execution phase (its params' first, the entry "
                      "NetworkVerifier.Period.entryAt picks), are the auditor's record of its network certifier "

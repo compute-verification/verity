@@ -1,6 +1,6 @@
 module
 
-public import Definitions.ResourceAccounting.Guarantees.RegisteredSite
+public import Definitions.ResourceAccounting.Guarantees.RegisteredHardware
 public import Proofs.ResourceAccounting.Actual.Bridges
 import Mathlib.Data.Set.Card
 import Mathlib.Algebra.BigOperators.Fin

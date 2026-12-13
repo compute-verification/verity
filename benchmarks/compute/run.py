@@ -139,7 +139,7 @@ card `out/compute-run.json` says the run served on (``llama-3.2-1b-h200``); none
 card. The metric is
 named by its id in `metrics.toml` beside this file (`METRIC`), where the console reads it; the rest are every
 resource's names: `verified`, `capacity`, `free` and `error`. A reading is a clock of a
-registered device's card file (`clock.tensor`, `clock.sm`; `verity.site.device.load_card`), capacity the registered devices'
+registered device's card file (`clock.tensor`, `clock.sm`; `verity.hardware.device.load_card`), capacity the registered devices'
 peak e4m3 MACs a second at that clock times the run's span (`capacity`), and free capacity less verified. A recorded
 run's record holds no registration of its hardware and no span the verifier holds its passes to, so capacity and free
 are written as one entry each, with no value and why. A made-up record's entries are marked modeled and made up
@@ -158,7 +158,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from verity.site.device import Site, load_card, rate
+from verity.hardware.device import HardwareDescription, load_card, rate
 from verity.protocols.accounting.scheme import Scheme
 from verity_bench import kit, schemes
 from verity_bench.kit_report import RUN_ID
@@ -692,10 +692,10 @@ def ceiling_clock(card: dict, reading: str) -> int | float:
     return card["clock"][reading if card["clock"][reading]["mark"] == "ceiling" else "sm"]["value"]
 
 
-def capacity(site: Site, span_s: Fraction) -> dict[str, int]:
+def capacity(site: HardwareDescription, span_s: Fraction) -> dict[str, int]:
     """The registered hardware's MACs over `span_s` seconds at each data-sheet reading (`READINGS`): each registered
     device's peak `FORMAT` MACs a second at its card's clock of that reading, or at `clock.sm` where that clock is no
-    ceiling (`ceiling_clock`; `verity.site.device.rate` on the card file of its sheet's SKU), summed over the devices, times
+    ceiling (`ceiling_clock`; `verity.hardware.device.rate` on the card file of its sheet's SKU), summed over the devices, times
     the span, rounded up. `Unreadable` where the site registers no device, or a device names no registered sheet or an SKU with no card file."""
     if not site.units:
         raise Unreadable("the registered hardware holds no device")
@@ -712,7 +712,7 @@ def capacity(site: Site, span_s: Fraction) -> dict[str, int]:
     return {r: math.ceil(v) for r, v in total.items()}
 
 
-def amounts(doc: dict, site: Site | None = None, span_s: Fraction | None = None) -> list[dict]:
+def amounts(doc: dict, site: HardwareDescription | None = None, span_s: Fraction | None = None) -> list[dict]:
     """The result a document `doc` gives in the fields every resource's benchmark reports, as the kit writer's
     measurements: the metric (`METRIC`, the printed number in its unit, beside its target), the two shares it is the
     product of (`CREDITABLE`, `OF_CREDITABLE`, the printed line's "Pearl+ credits ..."), the verified amount

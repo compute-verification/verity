@@ -169,11 +169,11 @@
    "configFile": "lakefile.toml"},
   {"type": "path",
    "scope": "",
-   "name": "core_site",
+   "name": "core_hardware",
    "manifestFile": "lake-manifest.json",
    "inherited": true,
    "dir":
-   "../../../accounting/compute/pouw/verifier/lean/check/../../../../../verifier/lean/../../../../site/lean",
+   "../../../accounting/compute/pouw/verifier/lean/check/../../../../../verifier/lean/../../../../hardware/lean",
    "configFile": "lakefile.toml"}],
  "name": "core_remote",
  "lakeDir": ".lake",

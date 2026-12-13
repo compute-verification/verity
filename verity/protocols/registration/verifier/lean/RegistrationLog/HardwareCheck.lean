@@ -1,16 +1,16 @@
 module
 
-public import CoreSite
+public import CoreHardware
 
 /-!
-# Registration's check on the Site
+# Registration's check on the hardware description
 
-Each check a site entry passes against the Site before it (`Site.Entry.refusal`: `duplicateId`, `unknownRef`, `kind`,
+Each check a site entry passes against the hardware description before it (`HardwareDescription.Entry.refusal`: `duplicateId`, `unknownRef`, `kind`,
 `sheetDigest`, `figures`, `capacity`, `owner`, `uncertified`, `challengerReach`, in the spec's order), a registration
-entry's refusal (`Site.Registration.Entry.refusal`, `previous` first), the inventory a log is held to at its end
-(`Site.Registration.Complete`), the log's head (`Site.Registration.head`) and the check of a log
-(`Site.Registration.check`). The Site's type, its views, the auditor's figures, the digests and the refusals' names are
-the Site's (`CoreSite`, in `core_site`); `Properties.Core.Site` states that each check is the spec's.
+entry's refusal (`HardwareDescription.Registration.Entry.refusal`, `previous` first), the inventory a log is held to at its end
+(`HardwareDescription.Registration.Complete`), the log's head (`HardwareDescription.Registration.head`) and the check of a log
+(`HardwareDescription.Registration.check`). The hardware description's type, its views, the auditor's figures, the digests and the refusals' names are
+the hardware description's (`CoreHardware`, in `core_hardware`); `Properties.Core.HardwareDescription` states that each check is the spec's.
 -/
 
 @[expose] public section
@@ -19,7 +19,7 @@ set_option backward.privateInPublic.warn false
 
 namespace Core
 
-namespace Site.Registration
+namespace HardwareDescription.Registration
 
 /-- The log's head: the digest of its last entry, or of its composite's genesis when it is empty. -/
 def head (D : Digests) (c : Composite) (log : Registration) : String :=
@@ -27,13 +27,13 @@ def head (D : Digests) (c : Composite) (log : Registration) : String :=
   | none => D.genesis c
   | some e => D.entry e
 
-end Site.Registration
+end HardwareDescription.Registration
 
-namespace Site.Entry
+namespace HardwareDescription.Entry
 
-open Site.Registration (Digests Auditor Composite Refusal)
+open HardwareDescription.Registration (Digests Auditor Composite Refusal)
 
-variable (D : Digests) (A : Auditor) (c : Composite) (S : Site) (e : Entry)
+variable (D : Digests) (A : Auditor) (c : Composite) (S : HardwareDescription) (e : Entry)
 
 /-- `duplicateId`: no id is registered twice, the outside's among them, and no sheet twice. -/
 def Fresh : Prop := (S.add e).ids.Nodup ∧ ((S.add e).sheets.map D.sheet).Nodup
@@ -80,8 +80,8 @@ def Chips : Prop :=
         (h.shared.all fun (p : Tier × Nat) => decide (0 < p.2)) = true
     else x.chip = none ∧ x.shared = []
 
-/-- `figures`, the unit of time: each new location of kind `site` states the Site's unit of time, which is not 0 and is
-the one the Site states; every other new location states none. -/
+/-- `figures`, the unit of time: each new location of kind `site` states the hardware description's unit of time, which is not 0 and is
+the one the hardware description states; every other new location states none. -/
 def Timed : Prop :=
   ∀ x ∈ e.locs,
     if x.kind = .site then ∃ u ∈ x.timeUnit, 0 < u.1 ∧ (S.add e).timeUnit = some u else x.timeUnit = none
@@ -139,13 +139,13 @@ def refusal : Option Refusal :=
   else if ¬Reached c S e then some .challengerReach
   else none
 
-end Site.Entry
+end HardwareDescription.Entry
 
-namespace Site.Registration
+namespace HardwareDescription.Registration
 
 namespace Entry
 
-variable (D : Digests) (A : Auditor) (c : Composite) (S : Site) (head : String)
+variable (D : Digests) (A : Auditor) (c : Composite) (S : HardwareDescription) (head : String)
 
 /-- The refusal of the entry's kind: a site entry's. -/
 def kindRefusal : Entry → Option Refusal
@@ -157,12 +157,12 @@ def refusal (e : Entry) : Option Refusal :=
 
 end Entry
 
-/-- `inventory`, of the Site a log folds to: under each of its hosts, every memory leaf the auditor has figures for is
+/-- `inventory`, of the hardware description a log folds to: under each of its hosts, every memory leaf the auditor has figures for is
 registered, and so is every card it lists for the host, at least its count of devices whose sheet is of its SKU, and
 every way out it lists, as a link under that id with an end at the host and the auditor's rate. A log is held to it at
 its end and not entry by entry, so a later entry may add hardware under a registered host; a result at a head is over a
-Site complete against the auditor's figures at that head. -/
-def Complete (D : Digests) (A : Auditor) (S : Site) : Prop :=
+hardware description complete against the auditor's figures at that head. -/
+def Complete (D : Digests) (A : Auditor) (S : HardwareDescription) : Prop :=
   ∀ h ∈ S.locs, h.kind = .host →
     (∀ f ∈ A.memory, f.2.host = h.id →
       ∃ x ∈ S.locs, x.id = f.1 ∧ x.kind = .memory ∧ x.parent = some h.id) ∧
@@ -171,22 +171,22 @@ def Complete (D : Digests) (A : Auditor) (S : Site) : Prop :=
         d.kind = .accelerator ∧ d.parent = some h.id ∧ (S.sheet? D.sheet d).map (·.sku) = some k.1).length) ∧
       ∀ w ∈ g.ways, ∃ k ∈ S.links, k.id = w.1 ∧ (k.ends.1 = h.id ∨ k.ends.2 = h.id) ∧ k.β = w.2
 
-instance instDecidableComplete (D : Digests) (A : Auditor) (S : Site) : Decidable (Complete D A S) := by
+instance instDecidableComplete (D : Digests) (A : Auditor) (S : HardwareDescription) : Decidable (Complete D A S) := by
   unfold Complete; infer_instance
 
-/-- **The check of a log**: the Site it folds to; or the first entry refused, with its index and refusal; or, where
-every entry passes and the Site is not complete against the auditor's figures (`Complete`), `inventory` at the log's
+/-- **The check of a log**: the hardware description it folds to; or the first entry refused, with its index and refusal; or, where
+every entry passes and the hardware description is not complete against the auditor's figures (`Complete`), `inventory` at the log's
 length. -/
-def check (D : Digests) (A : Auditor) (c : Composite) (log : Registration) : Except (Nat × Refusal) Site :=
+def check (D : Digests) (A : Auditor) (c : Composite) (log : Registration) : Except (Nat × Refusal) HardwareDescription :=
   go 0 ⟨[], [], []⟩ (D.genesis c) log
 where
-  go : Nat → Site → String → Registration → Except (Nat × Refusal) Site
+  go : Nat → HardwareDescription → String → Registration → Except (Nat × Refusal) HardwareDescription
     | i, S, _, [] => if Complete D A S then .ok S else .error (i, .inventory)
     | i, S, h, e :: rest =>
       match e.refusal D A c S h with
       | some r => .error (i, r)
       | none => go (i + 1) (S.add e.added) (D.entry e) rest
 
-end Site.Registration
+end HardwareDescription.Registration
 
 end Core

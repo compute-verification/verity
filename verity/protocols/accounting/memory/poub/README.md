@@ -42,8 +42,8 @@ Fixed for every implementation: the live coins and the epoch's deadline, the rec
 ## Interfaces
 
 - From the workload: `bandwidth`, nothing of its own: PoUS's store on the same exchange (`depends`); `poub`, through
-  `verity/hooks.py`, `Declared`, `RegisteredValues` and the `steps` events, filing `ReuseOldestFreed`, `FixRanges`,
-  `RequireProperty` and `StartBeside` (its session's process).
+  `verity/hooks.py`, `Declared`, `RegisteredValues` and the `steps` events, filing `ReuseOldestFreed`, `FixRanges`
+  and `RequireProperty`; its session is its own process (`SESSION_PROCESS`).
 - From onsite's list: P2's run is the entry `bandwidth`, its registration and store root derived from PoUS's setup
   and point in its auditor's parameters (`Poub.P2RunSpec.decodeParams`), and held to the statement's store. The
   served runs take nothing from it: `bandwidth` runs in PoUS's piece after the serve (`benchmarks/pous/served_piece.py`), and

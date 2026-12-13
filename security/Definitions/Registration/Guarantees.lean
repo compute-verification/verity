@@ -19,7 +19,7 @@ open Verity
 (`Registration.Valid`: each entry passes its checks against the log before it), its view holds the registered facts the
 theorems read (`Registration.View.Holds`): every registered device has accepted figures, onsite every boundary link is
 certified and every memory leaf in a reached host, θ's values and the declared days are each registered once, and the
-whole Site passes every check of a site entry (`Site.Checked`: fresh ids and sheets, known references, kinds, sheets,
+whole hardware description passes every check of a site entry (`HardwareDescription.Checked`: fresh ids and sheets, known references, kinds, sheets,
 figures, capacity, owners, coverage and reach); and each entry names the head of the log before it
 (`Registration.Chained`). -/
 def RegistrationSound : Prop :=

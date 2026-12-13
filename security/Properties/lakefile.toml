@@ -83,8 +83,8 @@ name = "core_registration"
 path = "../../verity/protocols/registration/verifier/lean"
 
 [[require]]
-name = "core_site"
-path = "../../verity/site/lean"
+name = "core_hardware"
+path = "../../verity/hardware/lean"
 
 [[require]]
 name = "flock_verifier"
@@ -128,7 +128,7 @@ roots = ["Properties.Pouw", "Properties.Pouw.Check", "Properties.Pouw.Commit", "
   "Properties.Verity.Committed", "Properties.Flock.Circuit.GateARow",
   "Properties.Ties", "Properties.Flock.Nets", "Properties.Flock.EvalBool", "Properties.Remote",
   "Properties.InferenceOnly.Record", "Properties.Pous.WipeSigned", "Properties.Pous.WipeCount", "Properties.Challenger",
-  "Properties.ZkServer", "Properties.Core.Site",
+  "Properties.ZkServer", "Properties.Core.HardwareDescription",
   "Properties.Registration.Premises",
   "Properties.Assumptions", "Properties.Verity.ExecutionPhaseFiles", "Properties.InferenceOnly.Opening",
   "Properties.InferenceOnly.PinnedRead", "Properties.InferenceOnly.RecordForm", "Properties.Verity.LedgerPinned",

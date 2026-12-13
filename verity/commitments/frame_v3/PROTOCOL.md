@@ -260,7 +260,7 @@ row schema: every commitment is hm96 rows in `frame-v3-sha512` trees (one hash, 
 **Keyed leaves.** The one exception is PoUW's lead, whose instances are keyed leaves. A keyed leaf is a `frame-v3-sha512`
 subtree hashed as above up to M_top, the message whose SHA-512 would be its root (its root node, or a one-leaf subtree's
 leaf), and published as d = SHA-512(ks ‖ salt ‖ M_top) in the root's place, with ks the window's secret key (64 OS bytes,
-never published) and salt its live salt; ks ‖ salt is one 128-byte block (`Hash.Keyed`). It hides computationally: over
+never published) and salt its live salt; ks ‖ salt is one 128-byte block. It hides computationally: over
 tops with distinct domain ids, a distinguisher's view (the key leaf and every digest) moves by at most the explicit
 advantages of two distinguishers built from it, one in hm96's hiding game and one against SHA-512 as a PRF keyed by its
 first block (`Pouw.Guarantees.KeyedLeaf.Hides`). The window's key is committed before its salt as its key leaf, the

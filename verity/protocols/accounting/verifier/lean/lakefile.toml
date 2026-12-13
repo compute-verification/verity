@@ -13,8 +13,8 @@ name = "core_protocol"
 path = "../../../interface"
 
 [[require]]
-name = "core_site"
-path = "../../../../site/lean"
+name = "core_hardware"
+path = "../../../../hardware/lean"
 
 [[lean_lib]]
 name = "CoreAccount"

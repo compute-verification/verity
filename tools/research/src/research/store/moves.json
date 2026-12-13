@@ -5629,6 +5629,25 @@
         "verity/protocols/run/verifier/lean/CoreComposition/Guards.lean": "tests/verity/protocols/lean/ProtocolExamples/CompositionGuards.lean",
         "verity/protocols/run/verifier/lean/CoreComposition/Stubs.lean": "tests/verity/protocols/lean/ProtocolExamples/Stubs.lean"
       }
+    },
+    {
+      "paths": {
+        "security/Definitions/Core/Site.lean": "security/Definitions/Core/HardwareDescription.lean",
+        "security/Definitions/Core/SiteSubtree.lean": "security/Definitions/Core/HardwareSubtree.lean",
+        "security/Definitions/ResourceAccounting/Guarantees/RegisteredSite.lean": "security/Definitions/ResourceAccounting/Guarantees/RegisteredHardware.lean",
+        "security/Proofs/Core/Site.lean": "security/Proofs/Core/HardwareDescription.lean",
+        "security/Proofs/Core/SiteSubtree.lean": "security/Proofs/Core/HardwareSubtree.lean",
+        "security/Proofs/Properties/Core/Site.lean": "security/Proofs/Properties/Core/HardwareDescription.lean",
+        "security/Proofs/ResourceAccounting/Actual/RegisteredSite.lean": "security/Proofs/ResourceAccounting/Actual/RegisteredHardware.lean",
+        "security/Properties/Core/Site.lean": "security/Properties/Core/HardwareDescription.lean",
+        "tests/verity/protocols/registration/verifier/lean/test_site_difftest.py": "tests/verity/protocols/registration/verifier/lean/test_hardware_difftest.py",
+        "verity/protocols/registration/verifier/lean/RegistrationLog/SiteCheck.lean": "verity/protocols/registration/verifier/lean/RegistrationLog/HardwareCheck.lean",
+        "verity/protocols/registration/verifier/lean/RegistrationLog/SiteDifftest.lean": "verity/protocols/registration/verifier/lean/RegistrationLog/HardwareDifftest.lean",
+        "verity/protocols/registration/verifier/lean/RegistrationLog/SiteDifftestMain.lean": "verity/protocols/registration/verifier/lean/RegistrationLog/HardwareDifftestMain.lean",
+        "verity/site/": "verity/hardware/",
+        "verity/site/lean/CoreSite.lean": "verity/hardware/lean/CoreHardware.lean",
+        "verity/site/lean/CoreSiteExample.lean": "verity/hardware/lean/CoreHardwareExample.lean"
+      }
     }
   ]
 }

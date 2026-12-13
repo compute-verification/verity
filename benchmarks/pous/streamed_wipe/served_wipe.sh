@@ -67,7 +67,7 @@ attach() { "$PY" - "$@" "$DIR" "$SERVE_DIR" "$WINDOW" "$SETTINGS" "${WIPE_NODE:-
 import json, os, shutil, socket, sys, tempfile
 from pathlib import Path
 from verity import hooks as H
-from verity.site import device
+from verity.hardware import device
 from verity.protocols.run import schemes
 from verity.protocols.accounting import scheme as S
 from verity.protocols.accounting.memory.pous.attester import memory_attester as mc

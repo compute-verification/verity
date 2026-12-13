@@ -509,7 +509,7 @@ def node_log(composite: str, kind: str, host: str = "node0") -> tuple[dict, byte
     cards, and `composite`'s registration log of that node's site entry alone, as committed."""
     from verity.protocols.registration.verifier import registration as G
     from verity.protocols.registration.verifier.site_log import Registration
-    from verity.site.device import Auditor, leaves, load_card, load_node, node_figures, ways_out
+    from verity.hardware.device import Auditor, leaves, load_card, load_node, node_figures, ways_out
 
     cards = HARDWARE / "cards"
     node = load_node(kind, directory=HARDWARE / "nodes", cards_directory=cards)

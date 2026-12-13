@@ -60,7 +60,7 @@ lowrisk_lane = true
 # what keeps a change off the low-risk lane: a directory from the root (ending in `/`), one file by its path from the root (a
 # `/` before its end), or a file name glob (no `/`: any directory).
 # Lean, its locks and Lake files, the trusted hashes, the verifiers and the trusted places of tests/import_order.toml with
-# their tests, and the soundness-path Python (AGENTS.md's soundness path); the data sheets the Site and the accounting
+# their tests, and the soundness-path Python (AGENTS.md's soundness path); the data sheets the hardware description and the accounting
 # read (calibration/hardware/: a changed figure changes a device's assumed capacity bound); the auditor's devices (every `attester/` and compose's `verifier/`: the
 # network attester, the memory attester, the challenger service and the verifier's auditor device) and what both auditor
 # devices pin beside them and run or read as `auditor`: the challenger's (benchmarks/network_traces/, the network attester's
@@ -83,8 +83,8 @@ lowrisk_lane = true
 # verity/protocols/onsite/verifier/), not only their lean/
 lowrisk_excludes = ["*.lean", "lean-audit.json", "lakefile.*", "lean-toolchain", "lake-manifest.json", "TRUSTED.sha256",
                     "verity/runtime/", "verity/circuits/evaluate/", "verity/circuits/requirement/", "tools/difftest/", "record.py", "registration.py", "verity/protocols/accounting/network/attester/", "verity/protocols/accounting/network/verifier/", "verity/protocols/proof/flock/verifier/sigma/", "verity/protocols/proof/flock/verifier/", "verity/protocols/policy/training_detection/inference_only/verifier/", "verity/protocols/interface/", "verity/protocols/onsite/verifier/lean/", "verity/protocols/accounting/memory/poub/verifier/", "verity/protocols/accounting/memory/pous/attester/", "tools/pous_grader/", "verity/protocols/accounting/memory/pous/verifier/", "verity/protocols/accounting/compute/pouw/verifier/", "verity/protocols/proof/recursion/verifier/", "verity/protocols/remote/verifier/lean/", "verity/protocols/run/verifier/lean/", "verity/protocols/proof/spot/", "verity/protocols/proof/spot_flock/verifier/", "verity/protocols/proof/spot_flock_recursion/verifier/", "tests/verity/protocols/",
-                    "verity/protocols/registration/verifier/", "verity/protocols/run/verifier/", "verity/protocols/remote/verifier/", "verity/protocols/onsite/verifier/", "verity/protocols/accounting/verifier/", "verity/site/",
-                    "verity/party.py", "verity/protocol.py", "verity/build.py", "verity/channel.py", "verity/site/device.py", "verity/errors.py", "tests/verity/", "calibration/hardware/",
+                    "verity/protocols/registration/verifier/", "verity/protocols/run/verifier/", "verity/protocols/remote/verifier/", "verity/protocols/onsite/verifier/", "verity/protocols/accounting/verifier/", "verity/hardware/",
+                    "verity/party.py", "verity/protocol.py", "verity/build.py", "verity/channel.py", "verity/hardware/device.py", "verity/errors.py", "tests/verity/", "calibration/hardware/",
                     "verity/protocols/accounting/memory/poub/attester/", "benchmarks/network_traces/", "adapters/vllm/manifests/checkpoints-int8.json",
                     "benchmarks/one_stage/", "verity/protocols/accounting/memory/poub/verifier/bandwidth-mem69-v2.json", "benchmarks/poub_session/auditor_line.py",
                     "__init__.py",

@@ -7,7 +7,7 @@ from fractions import Fraction
 
 import pytest
 
-from verity.site.device import node_kinds
+from verity.hardware.device import node_kinds
 from verity_bench import kit, overhead
 from verity_bench.host_weight import cpu_sm_s_per_core_s
 
