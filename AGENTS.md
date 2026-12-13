@@ -379,10 +379,11 @@ that holds it. Nobody is asked first, and a superseded PR is not left open as a 
   which every area and protocol reads; an area defines only its own, and no new Lean or Python adds a second definition
   (`tests/test_lean_vocabulary.py`).
 - **Lean is code or security analysis.** Code stays with its subsystem and never requires `security/`: Flock's
-  executable verifier and the outer prover (`verity/protocols/proof/flock/verifier/`, with the release side in
-  `verity/protocols/proof/recursion/verifier/zk_server/`), the PoUS grader, the network attester's program, the inference-only policy's verifier and
-  PoUB's verifier, each in its protocol's `lean/` with a difftest. Under `FC_ZK_SERVER=1` every byte that leaves is
-  computed by `Flock.ZkServer`; the ZK theorem (`Flock.zk_server_lean_loop`) still reads the released bytes through
+  executable verifier and the outer prover (`verity/protocols/proof/flock/verifier/`, its release side in
+  `verity/protocols/proof/recursion/verifier/zk_server/`), the PoUS grader (`tools/pous_grader/`); the network attester's
+  program, the policy's verifier and PoUB's verifier, each in its protocol's `lean/` with a difftest. Under
+  `FC_ZK_SERVER=1` every byte that leaves is computed by `Flock.ZkServer`; the ZK theorem
+  (`Flock.zk_server_lean_loop`) reads the released bytes through
   hypotheses not yet proved about the live path. The analysis is `security/`, three trees: definitions
   (`Definitions/`, the package `security`, Mathlib only: the vocabulary, named assumptions and guarantee
   statements a reader checks), properties (`Properties/`, `security_properties`: statements about the code's Lean
