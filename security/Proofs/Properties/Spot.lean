@@ -1506,8 +1506,9 @@ theorem array_mapM_ok_map {α β γ ε : Type} {f : α → Except ε β} {g : β
 
 /-- The verifier's own entries are its registered values', in order. -/
 theorem entries_values {d : Flock.TemplateQuery.Desc} {ps : Array Registered.Param} {values : Array (String × Nat)}
-    {schemas : Array (String × String)} {window : Option String} {fixed : Array String} {mine : Array Registered.Entry}
-    (h : Registered.entries d ps values schemas window fixed = .ok mine) :
+    {schemas : Array (String × String)} {window : Option String} {fixed : Array String}
+    {programs : Array (String × String)} {mine : Array Registered.Entry}
+    (h : Registered.entries d ps values schemas window fixed programs = .ok mine) :
     mine.toList.map (·.value) = values.toList.map (·.1) := by
   unfold Registered.entries at h
   refine array_mapM_ok_map (fun a b hb => ?_) h
