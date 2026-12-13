@@ -1,6 +1,6 @@
-# core_hardware: the registered hardware
-`Core.HardwareDescription` is the registered hardware in code: data sheets, locations and links folded from the registration log
-(`HardwareDescription.ofLog`), and the views the protocols read. Hardware is a public parameter of a run, and no protocol's.
+# core_hardware: the hardware description
+`Core.HardwareDescription` is the hardware description in code: data sheets, locations and links folded from the
+registration log (`HardwareDescription.ofLog`), and the views the protocols read. Hardware is a public parameter of a run, and no protocol's.
 
 The guarantee: none of its own; `Properties.Core.HardwareDescription` states that its fold and checks are the spec's `Verity.HardwareDescription`.
 
