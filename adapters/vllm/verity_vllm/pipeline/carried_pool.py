@@ -8,8 +8,9 @@ writes that state as one directory, ``edge-K``:
 
 - ``index.json``: the scheduler step the edge falls before and, where a step trace (`engine.step_trace`) is on the
   scheduler, its place in the trace's steps (``at``); the pool's index (`pool_index`: each cached block's hash, the hash
-  map, the free queue's order); the requests the engine holds, in waiting order, each with its output count and whether
-  it had run (``held``); each resumed request's sampling generator (``generators``); and what the copy took.
+  map, the free queue's order); the requests the engine holds, in waiting order, each with its output count, whether
+  it had run and how often it was preempted (``held``); each resumed request's sampling generator (``generators``);
+  and what the copy took.
 - ``rows-R.bin`` and ``rows-R.json``: rank R's K/V bytes of the carried blocks (`copy_out`), and the ids. vLLM keeps
   every layer's K/V in one buffer, a block's bytes in one run of it or in one run a layer, as the model's layout has
   it; the file holds each run's bytes of every carried block in ascending block id, run after run, and
@@ -25,8 +26,9 @@ hashes differ is refused under ``shard`` and recorded (``rows.agree``) without.
 added in order with its outputs so far, one that had run as preempted, so the scheduler resumes it as serving did, and the
 first model runner, which resumes only a request it holds, is given each one's state with its generator where serving
 left it (Model Runner V2 holds none: it keys each sample's noise by the request's seed and the token's position). The
-rerun's cut then falls due at the step the closing edge fell before, and its own ``edge-K+1`` is what serving's is
-compared with.
+rerun's cut then falls due only when its driver says the window is over (`close`), which it reads from the step trace:
+the cut's own period counts every schedule, those that scheduled nothing too, so a second engine reaches it at another
+step of the window. The rerun's own ``edge-K+1`` is what serving's is compared with.
 
 ``VERITY_CARRIED_POOL`` is a JSON object: ``dir`` (the directory, which holds request values) and ``shard`` (false by
 default). It needs ``VERITY_CUT``: the pool is copied at the cut's edges. Refused at an edge: a block still held, a
@@ -39,6 +41,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import threading
 import time
@@ -48,8 +51,8 @@ from typing import Any
 
 from verity_vllm import settings
 
-__all__ = ["POOL_ENV", "CarriedPool", "carried", "carry_requests", "copy_in", "copy_out", "load", "make", "pool_config",
-           "pool_index", "put_index", "register", "settle"]
+__all__ = ["POOL_ENV", "CarriedPool", "carried", "carry_requests", "close", "copy_in", "copy_out", "load", "make",
+           "pool_config", "pool_index", "put_index", "register", "settle"]
 
 #: `register`'s configuration, a JSON object (`pool_config`)
 POOL_ENV = "VERITY_CARRIED_POOL"
@@ -360,8 +363,8 @@ class CarriedPool:
             raise RuntimeError(f"{len(outside)} requests are outside the waiting queue at the edge ({outside[0]} first): "
                                "the carried pool is taken after the cut, and a rerun starts from waiting requests alone")
         index = pool_index(sched.kv_cache_manager.block_pool)
-        held = [{"id": r.request_id, "n": int(r.num_output_tokens), "status": getattr(r.status, "name", str(r.status))}
-                for r in sched.waiting]
+        held = [{"id": r.request_id, "n": int(r.num_output_tokens), "status": getattr(r.status, "name", str(r.status)),
+                 "preemptions": int(r.num_preemptions)} for r in sched.waiting]
         d = self.dir / f"edge-{self.edge}"
         d.mkdir(parents=True)
         t1 = self.clock()
@@ -383,24 +386,28 @@ class CarriedPool:
         self.edge += 1
 
 
-def load(engine: Any, directory: str | Path, requests: Mapping[str, tuple[Sequence[int], Any, Sequence[int]]],
-         until: int, *, seam: Any = None) -> dict[str, Any]:
-    """Start ``engine`` (an in-process ``LLMEngine`` that has served nothing, built under the cut's and this module's
-    plugins) from the edge kept in ``directory``: the pool's index and rows put back, and each request the edge held
-    added in its order from ``requests`` (its prompt ids, sampling parameters and served output ids), with the outputs
-    it had at the edge. The engine's cut falls due at scheduler step ``until`` (the closing edge's ``step``), and its
-    carried pool is then written as the edge after this one. Returns the edge's record with what each rank loaded."""
-    from verity_vllm.engine import handle
-
+def _seam(seam: Any) -> Any:
     if seam is None:
         from verity_vllm.engine import core_gate
         seam = core_gate.SEAM
+    return seam
+
+
+def load(engine: Any, directory: str | Path, requests: Mapping[str, tuple[Sequence[int], Any, Sequence[int]]],
+         *, seam: Any = None) -> dict[str, Any]:
+    """Start ``engine`` (an in-process ``LLMEngine`` that has served nothing, built under the cut's and this module's
+    plugins) from the edge kept in ``directory``: the pool's index and rows put back, and each request the edge held
+    added in its order from ``requests`` (its prompt ids, sampling parameters and served output ids), with the outputs
+    it had at the edge. The engine's cut falls due at `close` and no sooner, and its carried pool is then written as the
+    edge after this one. Returns the edge's record with what each rank loaded."""
+    from verity_vllm.engine import handle
+
+    seam = _seam(seam)
     index = json.loads((Path(directory) / "index.json").read_text())
     sched, executor, core = handle.scheduler(engine), handle.executor(engine), handle.core(engine)
     cut, edge = seam.made(core, "cut"), seam.made(core, "boundary")
-    if cut is None or edge is None or cut.every_steps is None:
-        raise RuntimeError(f"a rerun's engine is built under VERITY_CUT with every_steps, whose edge falls due by "
-                           f"scheduler step, and {POOL_ENV}")
+    if cut is None or edge is None:
+        raise RuntimeError(f"a rerun's engine is built under VERITY_CUT and {POOL_ENV}, as the served one was")
     if sched.requests:
         raise RuntimeError(f"the engine already holds {len(sched.requests)} requests: an edge is loaded into a fresh one")
     if short := [h["id"] for h in index["held"] if h["id"] not in requests or len(requests[h["id"]][2]) < h["n"]]:
@@ -415,15 +422,24 @@ def load(engine: Any, directory: str | Path, requests: Mapping[str, tuple[Sequen
         q = sched.requests[rid]
         if n:
             q.append_output_token_ids(list(outputs[:n]))
+        q.num_preemptions = h["preemptions"]
         if h["status"] == "PREEMPTED":
             q.status = type(q.status).PREEMPTED
             states.append((rid, list(prompt), q.sampling_params, list(outputs[:n]), index["generators"].get(rid)))
     executor.collective_rpc(carry_requests, args=(states,))
     sched.current_step = index["step"]
-    cut.next_due = float(until)
+    cut.next_due = math.inf
     edge.edge = index["edge"] + 1
     return {**{k: v for k, v in index.items() if k != "pool"}, "resumed": len(states),
             "loaded": sorted(loaded, key=lambda r: r["rank"])}
+
+
+def close(engine: Any, *, seam: Any = None) -> None:
+    """The window a rerun's ``engine`` (`load`) is in is over: its cut is due at its next step, so the engine drains,
+    cuts and writes its carried pool before it schedules another."""
+    from verity_vllm.engine import handle
+
+    _seam(seam).made(handle.core(engine), "cut").next_due = 0.0
 
 
 def make(cfg: Mapping[str, Any]) -> Callable[[Any], CarriedPool]:

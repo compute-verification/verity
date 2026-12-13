@@ -28,7 +28,7 @@ def priv(d: Path) -> Path:
 
 def index(k: int, step: int, at: int, held: list[tuple[str, int, str]], empty: int = 0, blocks: tuple[int, ...] = (1, 2)) -> dict:
     return {"edge": k, "step": step, "at": {"before_step": at, "after_empty": empty},
-            "held": [{"id": r, "n": n, "status": s} for r, n, s in held],
+            "held": [{"id": r, "n": n, "status": s, "preemptions": int(s == "PREEMPTED")} for r, n, s in held],
             "generators": {r: [7, 4 * n] for r, n, s in held if s == "PREEMPTED"},
             "rows": {"shard": False, "agree": True, "blocks": len(blocks), "bytes": 4 * len(blocks), "index_s": 0.0,
                      "copy_s": 0.5, "ranks": [{"rank": 0, "blocks": len(blocks), "bytes": 4 * len(blocks), "parts": 1,
@@ -76,7 +76,7 @@ def arm(tmp_path: Path, finished: tuple[str, ...] = tuple(SERVED)) -> Path:
 def test_a_window_is_the_edges_held_requests_the_arrivals_to_the_next_edge_and_each_ones_tokens_between_them(tmp_path: Path):
     d = arm(tmp_path)
     w = RR.window(d, 0)
-    assert (w["lo"], w["hi"], w["until"], w["empty"]) == (3, 6, 9, 0) and sorted(w["steps"]) == [3, 4, 5]
+    assert (w["lo"], w["hi"], w["empty"]) == (3, 6, 0) and sorted(w["steps"]) == [3, 4, 5]
     assert [(r["engine_id"], r["prompt_ids"], r["served"], r["max_tokens"]) for r in w["held"]] == [
         (A, [10, 0], SERVED[A], 9), (B, [20, 0], SERVED[B], 9)]
     # C arrived inside; D arrived at the closing edge's step and is held there; E arrived there after the edge
@@ -143,13 +143,13 @@ class Sched:
 
 
 class Engine:
-    """The engine `rerun.rerun` drives: `Sched` under the seam's two edges as one, which at the scheduler step
-    ``until`` keeps the closing edge in ``pool`` (``closing``, its rows ``rows``) and goes on into the next step."""
+    """The engine `rerun.rerun` drives: `Sched` under the seam's two edges as one, which once ``closed`` keeps the
+    closing edge in ``pool`` (``closing``, its rows ``rows``) and goes on into the next step."""
 
     def __init__(self, pool: Path, closing: dict, rows: bytes = b"") -> None:
         self.engine_core = NS(scheduler=Sched(), model_executor=NS(collective_rpc=lambda fn, args=(): []))
         self.boundary = NS(edges=[], dir=pool)
-        self.closing, self.rows, self.until = closing, rows, None
+        self.closing, self.rows, self.closed = closing, rows, False
         self.sampled: dict[str, list[int]] = {}
 
     def add_request(self, r, prompt, params):
@@ -160,9 +160,9 @@ class Engine:
 
     def step(self):
         sched = self.engine_core.scheduler
-        if sched.current_step >= self.until and not self.boundary.edges:
-            held = [{"id": r, "n": len(SERVED[r]) - len(left), "status": "PREEMPTED" if len(left) < len(SERVED[r]) else "WAITING"}
-                    for r, left in sched.requests.items()]
+        if self.closed and not self.boundary.edges:
+            held = [{"id": r, "n": len(SERVED[r]) - len(left), "status": "PREEMPTED" if len(left) < len(SERVED[r]) else "WAITING",
+                     "preemptions": int(len(left) < len(SERVED[r]))} for r, left in sched.requests.items()]
             idx = {**self.closing, "held": held, "step": sched.current_step}
             keep(self.boundary.dir / f"edge-{idx['edge']}", idx, self.rows)
             self.boundary.edges.append({k: v for k, v in idx.items() if k != "pool"})
@@ -189,16 +189,17 @@ def engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     def made(w: dict, rows: bytes = b"") -> Engine:
         eng = Engine(tmp_path / "rerun-pool", w["closing"], rows)
 
-        def load(e, directory, requests, until):
+        def load(e, directory, requests):
             idx = json.loads((Path(directory) / "index.json").read_text())
             for h in idx["held"]:
                 e.add_request(h["id"], {"prompt_token_ids": requests[h["id"]][0]}, requests[h["id"]][1])
                 del e.engine_core.scheduler.requests[h["id"]][:h["n"]]
-            e.engine_core.scheduler.current_step, e.until = idx["step"], until
+            e.engine_core.scheduler.current_step = idx["step"]
             return {"resumed": sum(h["status"] == "PREEMPTED" for h in idx["held"]), "loaded": [{"rank": 0, "blocks": 2}]}
 
         monkeypatch.setattr(RR.R, "engine", lambda *a, **kw: eng)
         monkeypatch.setattr(carried_pool, "load", load)
+        monkeypatch.setattr(carried_pool, "close", lambda e: setattr(e, "closed", True))
         monkeypatch.setattr(handle, "core", lambda e: e.engine_core)
         monkeypatch.setattr(core_gate.SEAM, "made", lambda core, name: eng.boundary)
         return eng
@@ -210,10 +211,9 @@ def served_window(tmp_path: Path, k: int = 0) -> dict:
     w = RR.window(arm(tmp_path), k)
     w["steps"] = {3: {"step": 3, "rows": [[A, None, 1], [B, None, 1]]}, 4: {"step": 4, "rows": [[A, None, 1], [B, None, 1], [C, None, 1]]},
                   5: {"step": 5, "rows": [[A, None, 1], [B, None, 1], [C, None, 1]]}}
-    w["until"] = w["opening"]["step"] + 3
-    w["closing"]["step"] = w["until"]
-    w["closing"]["held"] = [{"id": A, "n": 4, "status": "PREEMPTED"}, {"id": C, "n": 2, "status": "PREEMPTED"},
-                            {"id": D, "n": 0, "status": "WAITING"}]
+    w["closing"]["held"] = [{"id": A, "n": 4, "status": "PREEMPTED", "preemptions": 1},
+                            {"id": C, "n": 2, "status": "PREEMPTED", "preemptions": 1},
+                            {"id": D, "n": 0, "status": "WAITING", "preemptions": 0}]
     w["want"] = {A: [11, 12, 13], B: [20, 21, 22], C: [30, 31], D: []}
     return w
 
@@ -226,7 +226,9 @@ def test_a_rerun_adds_each_arrival_at_its_step_holds_what_arrived_at_the_closing
     # the step that took the edge went on to sample a token of the next window, which is not this one's
     assert eng.sampled[C] == [30, 31, 32] and got["tokens"] == {A: [11, 12, 13], B: [20, 21, 22], C: [30, 31], D: []}
     assert [h["id"] for h in got["closing"]["held"]] == [A, C, D] and got["loaded"]["resumed"] == 1
-    assert eng.engine_core.scheduler.resets == [w["until"]]         # D is its pass's first request
+    # D, its pass's first request, arrived while serving drained for the closing edge: it goes in once the window's
+    # last step is scheduled, three schedules after the opening edge, and is held at the edge
+    assert eng.engine_core.scheduler.resets == [w["opening"]["step"] + 3] and eng.closed
     out = RR.compare(w, got)
     assert out["bit_exact"] and out["schedule"]["steps_served"] == 3 and out["tokens_served"] == 8
     assert out["closing_edge"]["equal"] and out["closing_edge"]["rows"] == {
@@ -246,7 +248,7 @@ def test_a_rerun_that_differs_says_where(tmp_path: Path, engine):
     assert out["schedule"]["steps_differing"] == 1 and out["schedule"]["first"]["step"] == 4
     assert out["schedule"]["first"]["rows"]["rerun"] == [[A, None, 1], [B, None, 1], [C, None, 1]]
     edge = out["closing_edge"]
-    assert (edge["step"], edge["held"], edge["generators"], edge["pool"]["free"], edge["pool"]["hash"]) == (
+    assert (edge["at"], edge["held"], edge["generators"], edge["pool"]["free"], edge["pool"]["hash"]) == (
         True, True, False, False, True)
     assert not edge["equal"] and edge["rows"]["ranks"][0] == {
         "rank": 0, "blocks": 3, "same_blocks": True, "blocks_differing": 2, "first": [1, 5], "parts": 1,
@@ -255,7 +257,7 @@ def test_a_rerun_that_differs_says_where(tmp_path: Path, engine):
 
 def test_a_rerun_that_runs_dry_short_of_the_closing_edge_is_refused(tmp_path: Path, engine):
     w = served_window(tmp_path)
-    w["until"] += 40
+    w["hi"] += 40
     engine(w)
     with pytest.raises(SystemExit, match="idle at step .* short of the closing edge"):
         RR.rerun(w, [], tmp_path)

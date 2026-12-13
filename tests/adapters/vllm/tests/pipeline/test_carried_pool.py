@@ -307,7 +307,7 @@ def test_the_pool_is_copied_at_each_cut_once_every_request_is_waiting(seams, tmp
     assert pool.edge == 1 and [e["step"] for e in pool.edges] == [4] == [e["step"] for e in cut.edges]
     index = json.loads((tmp_path / "edge-0" / "index.json").read_text())
     assert [h["id"] for h in index["held"]] == cut.edges[0]["requeued"] == ["req-3", "req-1", "req-4", "req-0", "req-2"]
-    assert [(h["n"], h["status"]) for h in index["held"]] == [(4, "PREEMPTED")] * 3 + [(0, "WAITING")] * 2
+    assert [(h["n"], h["status"], h["preemptions"]) for h in index["held"]] == [(4, "PREEMPTED", 1)] * 3 + [(0, "WAITING", 0)] * 2
     assert index["at"] is None and index["generators"] == {} and index["pool"] == P.pool_index(served_pool())
     rows = index["rows"]
     assert rows["agree"] and not rows["shard"] and rows["blocks"] == 4 and rows["bytes"] == 2 * 4 * BLOCK_BYTES
@@ -345,6 +345,7 @@ class Request:
     def __init__(self, rid: str, prompt: list[int], params) -> None:
         self.request_id, self.prompt_token_ids, self.sampling_params = rid, prompt, params
         self.status = Status.WAITING
+        self.num_preemptions = 0
         self.outputs: list[int] = []
 
     @property
@@ -371,14 +372,14 @@ def fresh_engine(seams, directory: Path, cut, workers: list[NS]):
 
 def kept_edge(directory: Path) -> tuple[Path, list[NS]]:
     """Edge 3 as a serve of two ranks kept it at scheduler step 40: `served_pool`'s blocks cached, request ``a``
-    preempted after 2 outputs with its generator, ``b`` waiting."""
+    preempted, a second time, after 2 outputs with its generator, ``b`` waiting."""
     ws = [worker(r, 2, requests={"a": NS(generator=Generator())}) for r in range(2)]
     for w in ws:
         w.model_runner.requests["a"].generator.manual_seed(7)
         w.model_runner.requests["a"].generator.set_offset(8)
     sched = NS(running=[], skipped_waiting=[], current_step=40, kv_cache_manager=NS(block_pool=served_pool()),
-               waiting=[NS(request_id="a", num_output_tokens=2, status=Status.PREEMPTED),
-                        NS(request_id="b", num_output_tokens=0, status=Status.WAITING)])
+               waiting=[NS(request_id="a", num_output_tokens=2, status=Status.PREEMPTED, num_preemptions=2),
+                        NS(request_id="b", num_output_tokens=0, status=Status.WAITING, num_preemptions=0)])
     pool = P.CarriedPool(directory, False, lambda c: None, clock=lambda: 0.0)
     pool.edge = 3
     pool.take(NS(scheduler=sched, model_executor=executor(ws)), None)
@@ -388,16 +389,16 @@ def kept_edge(directory: Path) -> tuple[Path, list[NS]]:
 
 
 def test_a_fresh_engine_is_started_from_a_kept_edge(seams, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The fresh engine's pool, rows, requests and runners are the edge's; its cut falls due at the closing edge's step,
-    and the pool it then copies is numbered as the edge after."""
+    """The fresh engine's pool, rows, requests and runners are the edge's; its cut falls due when the rerun closes the
+    window and no sooner, and the pool it then copies is numbered as the edge after."""
     fake_vllm.install(monkeypatch).set("vllm.v1.worker.gpu_input_batch:CachedRequestState", lambda **kw: NS(**kw))
     monkeypatch.setattr(torch, "Generator", Generator)
     d, served = kept_edge(tmp_path / "served")
     ws = [worker(r, 2, fill=False) for r in range(2)]
-    cut = CP.Cut(every_steps=1000)
+    cut = CP.Cut(every_steps=10)
     eng, sched, seam, core = fresh_engine(seams, tmp_path / "rerun", cut, ws)
     requests = {"a": ([1, 2, 3], "sampled", [9, 8, 7, 6]), "b": ([4], "greedy", [5]), "later": ([0], None, [])}
-    got = P.load(eng, d, requests, 52, seam=seam)
+    got = P.load(eng, d, requests, seam=seam)
     assert got["edge"] == 3 and got["step"] == 40 and got["resumed"] == 1 and "pool" not in got
     assert [x["blocks"] for x in got["loaded"]] == [4, 4]
     assert P.pool_index(sched.kv_cache_manager.block_pool) == P.pool_index(served_pool())
@@ -406,28 +407,30 @@ def test_a_fresh_engine_is_started_from_a_kept_edge(seams, tmp_path: Path, monke
     a, b = sched.waiting
     assert (a.request_id, a.outputs, a.status, a.prompt_token_ids) == ("a", [9, 8], Status.PREEMPTED, [1, 2, 3])
     assert (b.request_id, b.outputs, b.status) == ("b", [], Status.WAITING) and list(sched.requests) == ["a", "b"]
+    assert (a.num_preemptions, b.num_preemptions) == (2, 0)     # vLLM takes a resumed request's cache hit past its prompt
     for w in ws:
         (rid, state), = w.model_runner.requests.items()
         assert (rid, state.prompt_token_ids, state.sampling_params, state.output_token_ids) == ("a", [1, 2, 3], "sampled", [9, 8])
         assert (state.generator.seed, state.generator.offset) == (7, 8)
-    assert sched.current_step == 40 and cut.next_due == 52 and seam.made(core, "boundary").edge == 4
+    assert sched.current_step == 40 and seam.made(core, "boundary").edge == 4
+    sched.current_step = 10_000                                  # however many schedules the rerun makes
     assert not cut.due(core)
-    sched.current_step = 52
+    P.close(eng, seam=seam)
     assert cut.due(core)
 
 
 def test_a_load_is_refused_into_an_engine_that_is_not_the_reruns(seams, tmp_path: Path) -> None:
     d, _ = kept_edge(tmp_path / "served")
     requests = {"a": ([1, 2, 3], None, [9, 8]), "b": ([4], None, [])}
-    eng, sched, seam, _ = fresh_engine(seams, tmp_path / "by-clock", CP.Cut(every_s=5.0), [worker()])
-    with pytest.raises(RuntimeError, match="VERITY_CUT with every_steps"):
-        P.load(eng, d, requests, 52, seam=seam)
-    eng, sched, seam, _ = fresh_engine(seams, tmp_path / "short", CP.Cut(every_steps=9), [worker()])
+    eng, sched, seam, _ = fresh_engine(seams, tmp_path / "no-cut", None, [worker()])
+    with pytest.raises(RuntimeError, match="built under VERITY_CUT"):
+        P.load(eng, d, requests, seam=seam)
+    eng, sched, seam, _ = fresh_engine(seams, tmp_path / "short", CP.Cut(every_s=5.0), [worker()])
     with pytest.raises(ValueError, match="1 requests the edge held are not given with their outputs so far \\(a first\\)"):
-        P.load(eng, d, {**requests, "a": ([1, 2, 3], None, [9])}, 52, seam=seam)
+        P.load(eng, d, {**requests, "a": ([1, 2, 3], None, [9])}, seam=seam)
     eng.add_request("x", {"prompt_token_ids": [1]}, None)
     with pytest.raises(RuntimeError, match="already holds 1 requests"):
-        P.load(eng, d, requests, 52, seam=seam)
+        P.load(eng, d, requests, seam=seam)
 
 
 def test_the_setting_is_a_directory_and_a_shard_switch() -> None:
