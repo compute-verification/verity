@@ -77,6 +77,22 @@ def test_the_runtime_sends_the_messages_of_the_model(id):
     assert got == want and len(got) > 2
 
 
+def test_a_message_that_takes_more_coins_than_the_source_gives_at_once_asks_for_them_in_several(monkeypatch):
+    """With one byte an answer, each message's fresh bytes come in as many answers: the run still sends the model's."""
+    monkeypatch.setattr(loop, "MAX_COINS", 1)
+    test_the_runtime_sends_the_messages_of_the_model(L.AUDITED)
+    party = loop.LoopParty(L.spec(L.AUDITED), L.MEMORY)
+    try:
+        party.start({"params": {**L.AUDIT, "deadline": 1_000_000}}, Identity(L.MEMORY))
+        party.on(reading(100))
+        coin = Received("coins", Message("Coins", body=bytes(1)))
+        assert [a.message.fields for a in party.on(relayed(L.DIGESTS, 100))] == [{"n": 1}]
+        assert [a.message.fields for a in party.on(coin)] == [{"n": 1}]
+        assert kinds(party.on(coin)) == [("clock", "ClockRead")]
+    finally:
+        party.opened.close()
+
+
 def test_a_send_s_bytes_past_the_bound_come_in_a_file_and_read_back_the_same(monkeypatch):
     """With no byte inline, every send's bytes come in the file the request names: the run still sends the model's."""
     monkeypatch.setattr(loop, "INLINE", 0)
@@ -97,6 +113,24 @@ def test_another_placement_sends_the_same_messages(tmp_path):
         assert rounds(L.THREE, p, split.transcripts[p]) == rounds(L.THREE, p, one.transcripts[p]), p
     theirs = PartyLog.read(tmp_path / f"split/runs/1/process-{loop.PROVER}/runs/1/{loop.PROVER}.transcript")
     assert rounds(L.THREE, loop.PROVER, theirs) == rounds(L.THREE, loop.PROVER, one.transcripts[loop.PROVER])
+
+
+def test_with_a_party_apart_on_virtual_clocks_an_alarm_set_alone_wakes_its_party(tmp_path):
+    """The windowed toy with the verifier in a process of its own over TCP, every clock virtual: the attester waits
+    alone for its close, which the verifier waits for on the stream, and its alarm wakes it once nothing is on the
+    stream, so the run sends what it sends in one process."""
+    spec = L.spec(L.WINDOWED)
+    one = one_process(L.WINDOWED)
+    here = [p for p in spec.parties if p != loop.VERIFIER]
+    child = {"protocol": "loop_example:protocol", "capabilities": "loop_example:capabilities", "device": L.WINDOWED,
+             "path": [str(L.HERE)]}
+    split = run(L.config(L.WINDOWED), here, "live", tmp_path, protocols={L.WINDOWED: loop.protocol(spec)}, seed=SEED,
+                authenticate=False, capabilities={p: L.capabilities(p, L.WINDOWED) for p in here},
+                processes={loop.VERIFIER: child})
+    assert (one.status, split.status) == ("completed", "completed"), (one.outcomes, split.outcomes)
+    assert split.outcomes == one.outcomes
+    for p in here:
+        assert rounds(L.WINDOWED, p, split.transcripts[p]) == rounds(L.WINDOWED, p, one.transcripts[p]), p
 
 
 def test_a_party_keeps_what_the_spec_says_from_one_run_to_the_next(tmp_path):
