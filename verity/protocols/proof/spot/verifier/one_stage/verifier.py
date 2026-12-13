@@ -320,7 +320,8 @@ def _params(program: Program, query: Mapping[str, Any], sampling_design: Mapping
             seed_salt: str | None = None, pool: Mapping[str, Any] | None = None,
             tied: Sequence[str] | None = None, history: Mapping[str, Any] | None = None,
             compiler: Any = R.UNREAD, certified: Mapping[str, Mapping[str, Any]] | None = None,
-            verdicts: Mapping[str, bool] | None = None) -> dict[str, Any]:
+            verdicts: Mapping[str, bool] | None = None,
+            pinned_programs: Mapping[str, str] | None = None) -> dict[str, Any]:
     """`registration.check`'s copies as the Lean's parameters (`OneStage.paramsOfJson`), `pool` as the verifier holds it:
     the Lean adds its `pin` to the supplied or output values itself. The program function's parameters go with
     `registered` or `tied`, which name them; the certified entries name none."""
@@ -337,6 +338,8 @@ def _params(program: Program, query: Mapping[str, Any], sampling_design: Mapping
         p["supplied"] = {v: [[dict(s) for s in row] for row in rows] for v, rows in supplied.items()}
     if pinned:
         p["pinned"] = dict(pinned)
+    if pinned_programs:
+        p["pinned_programs"] = dict(pinned_programs)
     if binding is not None:
         p["binding"] = dict(binding)
     if schemas is not None:
@@ -377,7 +380,7 @@ def check(rec: Mapping[str, Any], program: Program, query: Mapping[str, Any], sa
           pool: Mapping[str, Any] | None = None, tied: Sequence[str] | None = None,
           history: Mapping[str, Any] | None = None, members: Sequence[LP.Member] = (),
           compiler: Any = R.UNREAD, certified: Mapping[str, Mapping[str, Any]] | None = None,
-          verdicts: Mapping[str, bool] | None = None) -> Verdict:
+          verdicts: Mapping[str, bool] | None = None, pinned_programs: Mapping[str, str] | None = None) -> Verdict:
     """`docket.check` (R1-R8) by the verifier, then, where it passes, the caller's check (`caller.check`, `Caller.gate`):
     the declared day when it passes `day` and `declarations`, the binding when it passes `binding`, the seed salt when it
     passes `seed_salt`, the registered compiler when it passes `compiler`, and the pool's reset, week and spent mark, a
@@ -399,13 +402,14 @@ def check(rec: Mapping[str, Any], program: Program, query: Mapping[str, Any], sa
                                      work_table, registered, supplied, pinned, binding, outputs=outputs, schemas=schemas,
                                      window_root=window_root, held=held, members=members, day=day,
                                      declarations=declarations, seed_salt=seed_salt, pool=pool, tied=tied, history=history,
-                                     compiler=compiler, certified=certified, verdicts=verdicts)
+                                     compiler=compiler, certified=certified, verdicts=verdicts,
+                                     pinned_programs=pinned_programs)
         why = None
     except R.HistoryRefused as e:
         py, why = None, str(e)
     params = _params(program, query, sampling_design, scheme, ports, leaf_layer, anchors, log, partition, work_table, registered,
                      supplied, pinned, binding, schemas, window_root, held, outputs, day, declarations, seed_salt, pool,
-                     tied, history, compiler, certified, verdicts)
+                     tied, history, compiler, certified, verdicts, pinned_programs)
     got = _codes(lean("registration", {
         "params": params, "record": dict(rec),
         **({"members": [{"units": us, "vus_per_block": g} for us, g in members]} if members else {})}))
@@ -421,7 +425,7 @@ def check(rec: Mapping[str, Any], program: Program, query: Mapping[str, Any], sa
         return spot
     py = C.check(rec, program, query, sampling_design, scheme, ports, leaf_layer, anchors, log, partition, work_table, registered,
                  supplied, pinned, binding, outputs, schemas, window_root, held, members, day, declarations, seed_salt,
-                 pool, tied, history, compiler, certified, verdicts)
+                 pool, tied, history, compiler, certified, verdicts, pinned_programs=pinned_programs)
     caller = _decide(_codes(lean("caller", {"params": params, "record": dict(rec)})), py, whole=False)
     return C.gate(spot, caller)
 
@@ -509,7 +513,8 @@ def run(python: Mapping[str, Any], rec: Mapping[str, Any], program: Program, que
         pool: Mapping[str, Any] | None = None, tied: Sequence[str] | None = None,
         history: Mapping[str, Any] | None = None, family: str | None = None,
         key: Mapping[str, Any] | None = None, main: Sequence[str] | None = None,
-        certified: Mapping[str, Mapping[str, Any]] | None = None, partition: Mapping[str, Any] | None = None) -> Verdict:
+        certified: Mapping[str, Mapping[str, Any]] | None = None, partition: Mapping[str, Any] | None = None,
+        pinned_programs: Mapping[str, str] | None = None) -> Verdict:
     """The stream's run of one docket, from its public check through its verdict, by the Lean (`Run.run`), held whole to
     `python`, the stream's own (`{"receipt", "draw", "read", "symbol", "public", "audit"}`, the audit record without its
     `verifiers`): on `check`'s copies (``value_outputs`` its `outputs`, the registered values an earlier record of the
@@ -544,7 +549,8 @@ def run(python: Mapping[str, Any], rec: Mapping[str, Any], program: Program, que
     exact = str(Fraction(delta)) if isinstance(delta, (int, float)) and math.isfinite(delta) else delta
     args = {"params": _params(program, query, sampling_design, scheme, ports, leaf_layer, anchors, log, partition, work_table,
                               registered, supplied, pinned, binding, schemas, window_root, held, value_outputs,
-                              seed_salt=seed_salt, pool=pool, tied=tied, history=history, certified=certified),
+                              seed_salt=seed_salt, pool=pool, tied=tied, history=history, certified=certified,
+                              pinned_programs=pinned_programs),
             "record": dict(rec), "rule": dict(rule), "values": [{"name": n, "registered": r} for n, r in values],
             "public": list(declared), "challenger": challenger, "received": received, "source": read.hex(),
             "closure": None if closure is None else [[u, list(cs)] for u, cs in closure.items()],

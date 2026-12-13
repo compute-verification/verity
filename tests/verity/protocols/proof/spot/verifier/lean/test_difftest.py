@@ -575,6 +575,7 @@ def decode_params(j) -> dict:
     keys = keys | {"tied"} if tied else keys
     keys = keys | {"supplied"} if isinstance(j, dict) and "supplied" in j else keys
     keys = keys | {"pinned"} if isinstance(j, dict) and "pinned" in j else keys
+    keys = keys | {"pinned_programs"} if isinstance(j, dict) and "pinned_programs" in j else keys
     keys = keys | {"outputs"} if isinstance(j, dict) and "outputs" in j else keys
     keys = keys | {k for k in ("row_schemas", "window_root", "held", "challenger", "seed_salt", "pool", "compiler",
                                "certified", "verdicts", "window_values", "coins", "commitments", "released")
@@ -649,6 +650,13 @@ def decode_params(j) -> dict:
             raise D.Reject("pinned roots are not an object")
         try:
             R._pins(j["pinned"], j["registered"] or {}, G.sources(j.get("supplied", {})))
+        except ValueError as e:
+            raise D.Reject(str(e)) from None
+    if "pinned_programs" in j:
+        if not isinstance(j["pinned_programs"], dict):
+            raise D.Reject("pinned programs are not an object")
+        try:
+            R._pin_programs(j["pinned_programs"], j.get("pinned") or {})
         except ValueError as e:
             raise D.Reject(str(e)) from None
     if "outputs" in j:
@@ -763,7 +771,8 @@ def _docket_verdict(p: dict, rec) -> Verdict:
                    p.get("binding"), p.get("outputs"), p.get("row_schemas"), p.get("window_root"), p.get("held"),
                    p.get("link_members", ()), seed_salt=p.get("seed_salt"), pool=p.get("pool"), tied=p.get("tied"),
                    compiler=p.get("compiler", R.UNREAD), certified=p.get("certified"), verdicts=p.get("verdicts"),
-                   coins=p.get("coins"), commitments=p.get("commitments"), released=p.get("released"))
+                   coins=p.get("coins"), commitments=p.get("commitments"), released=p.get("released"),
+                   pinned_programs=p.get("pinned_programs"))
 
 
 def _registration(p: dict, rec) -> tuple[str, ...]:
@@ -777,7 +786,7 @@ def _caller_verdict(p: dict, rec) -> Verdict:
                    day=p.get("day"), declarations=p.get("declarations"), seed_salt=p.get("seed_salt"),
                    pool=p.get("pool"), compiler=p.get("compiler", R.UNREAD), certified=p.get("certified"),
                    verdicts=p.get("verdicts"), coins=p.get("coins"), commitments=p.get("commitments"),
-                   released=p.get("released"))
+                   released=p.get("released"), pinned_programs=p.get("pinned_programs"))
 
 
 def _coins_of(p: dict, c: tuple[dict, bytes], e: dict) -> bytes | None:
@@ -954,7 +963,8 @@ def registered(j):
     p = _params_of(_json(j))
     fixed = [*(p.get("held") or ()), *(p.get("pinned") or {}), *G.sources(p.get("supplied", {})), *(p.get("outputs") or {})]
     try:
-        return G.registered_entries(p["program"], p["registered"] or {}, p.get("row_schemas"), p.get("window_root"), fixed)
+        return G.registered_entries(p["program"], p["registered"] or {}, p.get("row_schemas"), p.get("window_root"), fixed,
+                                    p.get("pinned_programs"))
     except ValueError:
         return None
 
@@ -2278,6 +2288,9 @@ SUPPLIED = [
     _set("params", "log", lambda a, x: [{**r, "population": ["3", -1, True, None, 2 ** 40, 0][x % 6]} for r in a["params"]["log"]]),
     _set("params", "pinned", lambda a, x: [{"W": "12" * 64}, {"W": ROOTS["x"]}, {"S": "12" * 64}, {"nope": "12" * 64},
                                            {"W": "AB" * 64}, {"W": "ab"}, {"W": 1}, ["W"], None, {}][x % 10]),
+    _set("params", "pinned_programs", lambda a, x: [
+        {"W": "f0" * 64}, {"W": PO.program_sha512(a["params"]["program"])}, {"S": "f0" * 64}, {"nope": "f0" * 64},
+        {"W": "F0" * 64}, {"W": "f0"}, {"W": 1}, ["W"], None, {}][x % 10]),
     _supplied(lambda s, x: {k: rows[:-1] or rows + rows for k, rows in s.items()}),
     _supplied(lambda s, x: {k: [r[:-1] for r in rows] for k, rows in s.items()}),
     _supplied(lambda s, x: {k: [r + r[:1] for r in rows] for k, rows in s.items()}),

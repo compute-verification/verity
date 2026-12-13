@@ -134,6 +134,23 @@ def V3 : Verifier := verifier
 -- 16-bit words are named by leaving `word_bits` out
 #guard codes V3 (putEntry · "registered" "word_bits" (16 : Nat)) == #["R7-word_bits"]
 #guard codes { V3 with pinned := #[("x", OTHER)] } == #["R7-held"]
+/-- `V3` with `x` pinned at `ROOT`, registered by the program `OTHER` names. -/
+def VP : Verifier := { V3 with pinned := #[("x", ROOT)], pinnedPrograms := #[("x", OTHER)] }
+/-- `x`'s domain (three rows of one 16-bit word) under program `p`, held across windows. -/
+def xDomain (p : String) : Option String := (Registered.domain p "x" 1 3 16).toOption.map Flock.hexOf
+-- a pinned value's domain binds the program that registered it, and without one the record's own program
+#guard (ownEntries VP).toOption.map (·.map (·.domain)) == (xDomain OTHER).map (#[·])
+#guard (ownEntries { VP with pinnedPrograms := #[] }).toOption.map (·.map (·.domain)) ==
+  (xDomain (Flock.hexOf V3.program.sha512)).map (#[·])
+#guard xDomain OTHER != xDomain (Flock.hexOf V3.program.sha512)
+#guard codes VP == #[]
+-- the record's entry under its own program's domain, where the pin names another program's
+#guard (honest { VP with pinnedPrograms := #[] }).toOption.map (check · VP) == some #["R7-domain"]
+-- a pin's program is refused by name unless it names a pinned value and is a program digest in lowercase hex
+#guard (pinnedProgram VP.pinned "x" (Json.str OTHER)).toOption == some ("x", OTHER)
+#guard [pinnedProgram VP.pinned "y" (Json.str OTHER), pinnedProgram VP.pinned "x" (Json.str OTHER.toUpper),
+  pinnedProgram VP.pinned "x" (Json.str (String.ofList (List.replicate 126 'b'))), pinnedProgram VP.pinned "x" (1 : Nat)].all fun r =>
+    match r with | .error e => e.endsWith PINNED_PROGRAM | .ok _ => false
 #guard codes { V3 with supplied := #[("z", #[])] } == #["R7-supplied"]
 #guard codes { V3 with certified := #[({ value := "c", leaves := 1, words := 1, wordBits := 16, domain := "d" }, OTHER)] }
   (withCertified "c" "d") == #["R7-certified"]

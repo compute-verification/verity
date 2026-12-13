@@ -11,7 +11,8 @@ digest, and R1–R8 against the verifier's own copies (`check`).
 A v2 record (`verity/registration/v2`) adds `"registered": [{"value", "root", "leaves", "words", "domain"}, ...]` (with
 `"word_bits"` for a value whose leaves are not 16 bits), and R7 holds it to the verifier's own entries
 (`Registered.entries`), a value the verifier pinned before the record to its root (`pinned`: the weights' root recorded
-before the salt), and each value an earlier record of the log registered under the domain it takes now to that record's
+before the salt) under the domain of the program that registered it (`pinnedPrograms`, the record's own program where
+it names none), and each value an earlier record of the log registered under the domain it takes now to that record's
 root (`heldRoots`). The verifier expects a v2 record exactly when it expects values registered or holds certified
 entries (`Verifier.v2`). Its entry for a value
 counts the value's rows in the row format the verifier holds for it (`schemas`; a bit row's `words` hold as many of its
@@ -254,6 +255,9 @@ structure Verifier where
   verifier built from a registration it read under the deployment's key, which R7 holds the record's entry for the
   value to (`checkOutputs`, `certifiedHeld`) -/
   certified : Array (Registered.Entry × String) := #[]
+  /-- of `pinned`, the values a program other than its own registered, `(value, program)` each, the program's digest in
+  lowercase hex, which the value's domain binds in place of its own program's (`Registered.entries`) -/
+  pinnedPrograms : Array (String × String) := #[]
 
 /-- Whether the verifier expects a v2 record: it expects values registered or holds certified entries. -/
 def Verifier.v2 (v : Verifier) : Bool := !(v.registered.isEmpty && v.certified.isEmpty)
@@ -309,14 +313,27 @@ def tiedThrough (v : Verifier) : Array String :=
     | some (first, count) => shared.any (Partition.within v.program.prog first count)
     | none => false
 
+/-- The refusal of a pin's program that is not 128 lowercase hex characters or names a value not in `pinned`. -/
+def PINNED_PROGRAM : String := "not a pinned value's, a program digest in lowercase hex of 64 bytes"
+
+/-- A pin's program, `(value, program)`, read from the verifier's parameters (`pinned_programs`,
+`OneStage.paramsParsed`): refused (`PINNED_PROGRAM`) unless `v` is one of `pinned`'s values and `p` a program digest
+in lowercase hex of 64 bytes. -/
+def pinnedProgram (pinned : Array (String × String)) (v : String) (p : Json) : V (String × String) :=
+  match p with
+  | .str p => if pinned.any (·.1 == v) && p.length == 128 && isHex p then pure (v, p)
+    else throw s!"pinned program of {v}: {PINNED_PROGRAM}"
+  | _ => throw s!"pinned program of {v}: {PINNED_PROGRAM}"
+
 /-- The values whose domain leaves the window's open root out: `held`, then the pinned, supplied and output values. -/
 def fixedOf (v : Verifier) : Array String :=
   v.held ++ v.pinned.map (·.1) ++ v.supplied.map (·.1) ++ v.outputs.map (·.1)
 
 /-- The verifier's own entries (`registration._check_registered`'s `registered_entries`): each value's domain under the
-window's open root, but `fixedOf`'s. -/
+window's open root, but `fixedOf`'s, and under its own program, but a pinned value's under the program that registered
+it (`pinnedPrograms`). -/
 def ownEntries (v : Verifier) : V (Array Registered.Entry) :=
-  Registered.entries v.program.desc v.params v.registered v.schemas v.windowRoot (fixedOf v)
+  Registered.entries v.program.desc v.params v.registered v.schemas v.windowRoot (fixedOf v) v.pinnedPrograms
 
 /-- `registration.held_roots`, read at the verifier's own entries (`mine`, none where they don't compute): `(value,
 root)` for each of its values an earlier record of the log registered under the domain `mine` gives it, the root of
