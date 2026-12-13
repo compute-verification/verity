@@ -33,6 +33,9 @@ SURFACE = {
                                                     "engine.kv_blocks' allocations are for",
     "vllm.v1.worker.gpu.model_runner:GPUModelRunner": "Model Runner V2, which engine.env.ENGINE selects, engine.handle returns and engine.kv_blocks patches",
     "vllm.v1.executor.multiproc_executor:WorkerProc": "the tensor-parallel worker process, which the TP lease hooks",
+    "vllm.v1.simple_kv_offload.worker": "the KV offload's worker, whose pin_tensor offload_memory wraps for its host copy",
+    "vllm.v1.simple_kv_offload.disk_backend": "the KV offload's disk backend, whose pin_tensor offload_memory wraps for its "
+                                              "staging buffers",
     # configuration and the platform
     "vllm.envs": "vLLM's environment switches, which engine.build, the inventory and the served facts read back",
     "vllm:envs": "vLLM's environment switches, which the MoE and RMSNorm sources read",

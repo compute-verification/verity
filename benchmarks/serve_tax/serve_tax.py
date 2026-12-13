@@ -319,6 +319,9 @@ KV_WRITES = (("verity_captured_kv_writes = verity_vllm.engine.captured_kv_writes
 FULL_DECODE_ONLY = ("--compilation-config", '{"cudagraph_mode": "FULL_DECODE_ONLY"}')
 #: the recipe's speculative decoding, as flags an arm leaves off (`Arm.drops`)
 SPECULATIVE = ("--speculative-config.method", "--speculative-config.num_speculative_tokens")
+#: vLLM's KV offload's host memory left pageable where the driver refuses to register it, as a confidential VM's does
+#: (`verity_vllm.engine.offload_memory`)
+OFFLOAD_MEMORY = (("verity_offload_memory = verity_vllm.engine.offload_memory:register", "adapters/vllm"),)
 #: the host memory vLLM's KV offload keeps, all ranks together, its oldest blocks dropped past it
 KV_OFFLOAD_BYTES = 32 << 30
 #: vLLM's own KV offload connector in its eager mode: each block's K/V copied to host memory once the GPU has computed
@@ -388,8 +391,8 @@ ARMS = {
     "prod-record-kv-offload": Arm("prod-record", "+ vLLM's own KV offload connector, eager (`KV_OFFLOAD`): each block's "
                                   "K/V copied to host memory as it fills, on every rank, with no pause: what a boundary "
                                   "state's copy costs taken that way, read beside the edge snapshot's",
-                                  KV_OFFLOAD, plugin=("record", "ids"), env=TOPK_ENV, general=(*TOPK, *KV_WRITES),
-                                  published=True),
+                                  KV_OFFLOAD, plugin=("record", "ids"), env=TOPK_ENV,
+                                  general=(*TOPK, *KV_WRITES, *OFFLOAD_MEMORY), published=True),
     "prod-seeded": Arm("prod", "that server, a sampled pass's client sending each user's seed as prod-record's does: "
                        "what a seed moves in vLLM's sampling, read apart", published=True, seeds=True),
     "prod-trace": Arm("prod", "+ the step trace and each request's ids, prod-record with the canonical top-k off: what "
