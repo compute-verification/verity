@@ -140,7 +140,7 @@ def cut_log(d: Path, edges=(0, 1, 2)) -> None:
 
 def test_an_edge_costs_its_requests_the_trace_clocks_seconds_across_it_and_an_edge_that_held_none_its_stop(tmp_path: Path):
     """Edges 0 and 1 fall before steps 3 and 6, whose outputs the trace's clock has a second after the step before's;
-    edge 2 held no request, so its stop delayed none longer than it took."""
+    edge 2 held no request, so it cost its stop."""
     d = arm(tmp_path)
     assert [e["cost_s"] for e in RR.edges(d)] == [1.0, 1.0, None]
     cut_log(d)
