@@ -748,7 +748,7 @@ def test_the_published_arm_starts_the_server_as_the_models_recipe_does(tmp_path,
     with pytest.raises(SystemExit, match="need a context of 16384"):
         S.context_of({"long": (1,)}, 4096)
     for model_id, why in (("moonlight", "no recipe for moonlight"), (None, "no recipe for no model")):
-        with pytest.raises(SystemExit, match=why + r" \(Model.published; it holds glm53, glm53-standin's\)"):
+        with pytest.raises(SystemExit, match=why + r" \(Model.published; it holds glm53, glm53-standin, glm53-standin-tp2's\)"):
             S.published_context("published", model_id, None)
     # the line of a model with no recipe, which a job never starts, adds nothing to stock's
     plain = S.server_argv(S.ARMS["compiled"], S.MODELS["moonlight"], Path("/ck"), 8000)
