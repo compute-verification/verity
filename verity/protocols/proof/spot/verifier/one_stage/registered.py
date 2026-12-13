@@ -297,17 +297,21 @@ def reads(program: Program, query: Mapping[str, Any], values: Mapping[str, int],
 
 
 def registered_entries(program: Program, values: Mapping[str, int], schemas: Mapping[str, str] | None = None,
-                       window: str | None = None, fixed: Sequence[str] = ()) -> dict[str, dict[str, Any]]:
+                       window: str | None = None, fixed: Sequence[str] = (),
+                       programs: Mapping[str, str] | None = None) -> dict[str, dict[str, Any]]:
     """The verifier's own `{value: {"leaves", "words", "word_bits", "domain"}}` for the parameters it expects registered
     (`values`: `{parameter: words}`), from its own program (`word_bits`: `width`; `leaves`: `shape`, in the value's row
     format from `schemas`, default `SCHEMA`). `window`: the window's open root, which every value's domain binds but the
-    ones in `fixed`, the values it holds across windows (`registered_value.domain`)."""
+    ones in `fixed`, the values it holds across windows (`registered_value.domain`). `programs`: `{value: program}`, the
+    program digest (lowercase hex) a value's domain binds in place of `program`'s, the program that registered a pinned
+    value."""
     prog = P.program_digest(program)
     out = {}
     for v, w in values.items():
         n, b = shape(program, v, w, (schemas or {}).get(v, RV.SCHEMA)), width(program, v)
         out[v] = {"leaves": n, "words": int(w), "word_bits": b,
-                  "domain": RV.domain(prog, v, w, n, b, None if v in fixed else window).domain_id.hex()}
+                  "domain": RV.domain((programs or {}).get(v, prog), v, w, n, b,
+                                      None if v in fixed else window).domain_id.hex()}
     return out
 
 

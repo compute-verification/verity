@@ -16,7 +16,9 @@ SPOT's one-stage audit as a `Core.Protocol` (`one_stage.audit.audit_record`, wit
   values registered, it may
   add `supplied`, the ones it fills itself (`Supplied.sources`: `{value: [[{"port" | "value" | "bytes" | "position" |
   "window": string}, ...], ...]}`), and `pinned`, the roots it held before the record for others (`{value: root}`, each
-  of a value it expects registered and doesn't fill, lowercase hex of 64 bytes), and `outputs`, the ones that are
+  of a value it expects registered and doesn't fill, lowercase hex of 64 bytes), and `pinned_programs`, the programs
+  that registered pinned values (`{value: program}`, each of a value in `pinned`, a program digest in lowercase hex of
+  64 bytes, `Docket.pinnedProgram`), whose domains bind them in place of the record's program, and `outputs`, the ones that are
   outputs of an earlier run or reuse an earlier record's registered value (`{value: {"record", "port" | "value"}}`, each
   of a value it expects registered and neither fills nor pinned, `record` lowercase hex of 64 bytes and `port` or `value`
   a string; or `{value: {"port"}}`, a window's history: that port of the previous record, the log's last, whose digest
@@ -344,6 +346,7 @@ def paramsParsed (j : Json) : V Params := do
   let keys := if (field? j "commitments").isSome then keys.push "commitments" else keys
   let keys := if (field? j "released").isSome then keys.push "released" else keys
   let keys := if (field? j "pinned").isSome then keys.push "pinned" else keys
+  let keys := if (field? j "pinned_programs").isSome then keys.push "pinned_programs" else keys
   let keys := if (field? j "outputs").isSome then keys.push "outputs" else keys
   let keys := if (field? j "row_schemas").isSome then keys.push "row_schemas" else keys
   let keys := if (field? j "window_root").isSome then keys.push "window_root" else keys
@@ -425,6 +428,10 @@ def paramsParsed (j : Json) : V Params := do
             pure (v, r) else throw s!"pinned value {v}: not a registered value it doesn't fill, pinned to 64 bytes"
         | _ => throw s!"pinned value {v}: its root is not a string"
     | some _ => throw "pinned roots are not an object"
+  let pinnedPrograms ← match field? j "pinned_programs" with
+    | none => pure #[]
+    | some (.obj kvs) => kvs.toArray.mapM fun (v, p) => Docket.pinnedProgram pinned v p
+    | some _ => throw "pinned programs are not an object"
   let outputs ← match outputsJ with
     | none => pure #[]
     | some (.obj kvs) => do
@@ -524,7 +531,7 @@ def paramsParsed (j : Json) : V Params := do
   if delta.num == 0 || delta.den ≤ delta.num then throw "delta is not in (0, 1)"
   let p : Params := { verifier := { program, query, samplingDesign, workTable, scheme, ports, leafLayer, anchors, log, partition,
                                     registered, params, supplied, pinned, outputs, binding, schemas, windowRoot, held,
-                                    declared, seedSalt, pool, verdicts, tied, compiler, certified },
+                                    declared, seedSalt, pool, verdicts, tied, compiler, certified, pinnedPrograms },
                       delta, challenger, tables, windowValues }
   let again := Docket.unwindowed p.verifier
   if !again.isEmpty then

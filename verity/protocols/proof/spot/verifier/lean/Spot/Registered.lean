@@ -19,7 +19,9 @@ gates are then its own nodes' gates.
   `"word_bits"` beside them when it is not 16: SHA-512 of the frame-v3 `domain` message over `B`, `uint(-2 + 2)`, the range's
   identity `identity_digest_sha512("veritor/indexed-domain/range/v1", {"start": 0, "step": 1, "stop": rows})` and
   `uint(rows)`; a per-window value's binding adds `"window": R`, the window's open root (`domainAt`), so a root
-  registered in one window opens under no other window's domain, and a value held across windows leaves it out.
+  registered in one window opens under no other window's domain, and a value held across windows leaves it out. A
+  pinned value's `"program"` is the program that registered it where the verifier names one, so a value registered once
+  under its own program opens under that domain in every window whose program reads it.
 -/
 module
 
@@ -185,9 +187,11 @@ def rowLeaves (p : Param) (schema : String) (words b : Nat) : V Nat :=
 words)`, in order), each in its row format (`schemas`: `(parameter, schema)`, `SCHEMA` for one it doesn't name), or an
 error where Python raises: no such parameter, its gates not one interval, its leaves not one width of at most 32 bits,
 or a row not dividing them into rows. `window`: the window's open root, which every value's domain binds but the ones in
-`fixed`, the values held across windows (`domainAt`). -/
+`fixed`, the values held across windows (`domainAt`). `programs`: `(value, program)` each, the program digest (lowercase
+hex) a value's domain binds in place of `d`'s, the program that registered a pinned value. -/
 def entries (d : Desc) (ps : Array Param) (values : Array (String × Nat)) (schemas : Array (String × String) := #[])
-    (window : Option String := none) (fixed : Array String := #[]) : V (Array Entry) :=
+    (window : Option String := none) (fixed : Array String := #[]) (programs : Array (String × String) := #[]) :
+    V (Array Entry) :=
   values.mapM fun (v, w) => do
     let some p := ps.find? (·.name == v) | throw s!"{v} is not a parameter of the program"
     let some (_, n) := p.gates | throw s!"parameter {v}: its gates are not one interval"
@@ -195,8 +199,8 @@ def entries (d : Desc) (ps : Array Param) (values : Array (String × Nat)) (sche
     let k ← rowLeaves p ((schemas.find? (·.1 == v)).elim SCHEMA (·.2)) w b
     if k < 1 || n % k != 0 then throw s!"parameter {v}: {n} leaves are not rows of {w}"
     return { value := v, leaves := n / k, words := w, wordBits := b,
-             domain := Flock.hexOf (← domainAt (Flock.hexOf d.sha512) v w (n / k) b
-               (if fixed.contains v then none else window)) }
+             domain := Flock.hexOf (← domainAt ((programs.find? (·.1 == v)).elim (Flock.hexOf d.sha512) (·.2)) v w
+               (n / k) b (if fixed.contains v then none else window)) }
 
 def Entry.toJson (e : Entry) : Json :=
   Json.mkObj [("leaves", Lean.toJson e.leaves), ("words", Lean.toJson e.words), ("word_bits", Lean.toJson e.wordBits),
