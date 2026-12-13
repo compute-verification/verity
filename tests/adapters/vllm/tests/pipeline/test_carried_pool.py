@@ -163,10 +163,6 @@ def rows_of(w: NS) -> Any:
     return P._rows(w.model_runner)
 
 
-def written(w: NS) -> None:
-    w._verity_carried_pool.wait()
-
-
 def test_a_ranks_rows_are_copied_out_and_put_back_at_the_same_blocks(tmp_path: Path) -> None:
     held = {"a": NS(generator=(g := Generator())), "b": NS(generator=None)}
     g.manual_seed(7)
@@ -174,7 +170,7 @@ def test_a_ranks_rows_are_copied_out_and_put_back_at_the_same_blocks(tmp_path: P
     w = worker(requests=held)
     ids = [1, 2, 3, 6]
     out = P.copy_out(w, str(tmp_path), ids, ["a", "b", "gone"], False)
-    written(w)
+    P.settle(w)
     assert out["rank"] == 0 and out["blocks"] == 4 and out["bytes"] == 4 * BLOCK_BYTES and out["runs"] == 2
     assert out["generators"] == {"a": [7, 12]}
     assert json.loads((tmp_path / "rows-0.json").read_text()) == {"rank": 0, "blocks": ids, "block_bytes": BLOCK_BYTES}
@@ -194,7 +190,7 @@ def test_a_second_edge_reuses_the_host_buffer_once_the_first_is_written(tmp_path
     host = w._verity_carried_pool.host
     rows_of(w)[2] += 1
     P.copy_out(w, str(tmp_path / "e1"), [2, 3], [], False)
-    written(w)
+    assert P.settle(w) == 0 and P.settle(worker(1, 2)) == 1          # the second has copied nothing
     assert w._verity_carried_pool.host is host
     assert (tmp_path / "e0" / "rows-0.bin").read_bytes()[BLOCK_BYTES:2 * BLOCK_BYTES] != \
         (tmp_path / "e1" / "rows-0.bin").read_bytes()[:BLOCK_BYTES]
@@ -206,7 +202,7 @@ def test_under_shard_each_rank_copies_its_share_and_every_rank_loads_them_all(tm
     ids = [1, 2, 3, 5, 6]
     outs = [P.copy_out(w, str(tmp_path), ids, [], True) for w in ws]
     for w in ws:
-        written(w)
+        P.settle(w)
     assert [o["blocks"] for o in outs] == [2, 3] and outs[0]["sample"] == outs[1]["sample"]
     assert json.loads((tmp_path / "rows-1.json").read_text())["blocks"] == [3, 5, 6]
     for r in range(2):
@@ -277,7 +273,7 @@ def test_the_pool_is_copied_at_each_cut_once_every_request_is_waiting(seams, tmp
     for _ in range(6):
         core.step()
     for w in ws:
-        written(w)
+        P.settle(w)
     pool = seam.made(core, "boundary")
     assert pool.edge == 1 and [e["step"] for e in pool.edges] == [4] == [e["step"] for e in cut.edges]
     index = json.loads((tmp_path / "edge-0" / "index.json").read_text())
@@ -358,7 +354,7 @@ def kept_edge(directory: Path) -> tuple[Path, list[NS]]:
     pool.edge = 3
     pool.take(NS(scheduler=sched, model_executor=executor(ws)), None)
     for w in ws:
-        written(w)
+        P.settle(w)
     return directory / "edge-3", ws
 
 

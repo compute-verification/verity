@@ -12,7 +12,7 @@ writes that state as one directory, ``edge-K``:
   it had run (``held``); each resumed request's sampling generator (``generators``); and what the copy took.
 - ``rows-R.bin`` and ``rows-R.json``: rank R's K/V bytes of the carried blocks, one row a block in ascending block id
   (`copy_out`), and the ids. The engine stops for the copy from the card to host memory only; a thread of the worker
-  writes the file, and ``rows-R.json`` appears once it is whole.
+  writes the file, and ``rows-R.json`` appears once it is whole (`settle` waits for it).
 
 Every rank copies the whole pool unless ``shard`` is set: then rank r copies the r-th of the carried blocks' equal
 shares, so the stop is the copy of one pool's bytes spread over every card, which holds where the ranks hold equal K/V
@@ -47,7 +47,7 @@ from typing import Any
 from verity_vllm import settings
 
 __all__ = ["POOL_ENV", "CarriedPool", "carried", "carry_requests", "copy_in", "copy_out", "load", "make", "pool_config",
-           "pool_index", "put_index", "register"]
+           "pool_index", "put_index", "register", "settle"]
 
 #: `register`'s configuration, a JSON object (`pool_config`)
 POOL_ENV = "VERITY_CARRIED_POOL"
@@ -235,6 +235,15 @@ def copy_out(worker: Any, directory: str, ids: Sequence[int], resumed: Sequence[
     out.write(Path(directory) / f"rows-{rank}", {"rank": rank, "blocks": mine, "block_bytes": int(rows.shape[1])}, host)
     return {"rank": rank, "blocks": len(mine), "bytes": len(mine) * int(rows.shape[1]), "runs": runs,
             "wait_s": t1 - t0, "copy_s": t2 - t1, "sample": digest.hexdigest(), "generators": generators}
+
+
+def settle(worker: Any) -> int:
+    """In a worker: wait until this rank's rows of the last edge are on disk, which `copy_out` only starts. Returns the
+    rank; raises where the write failed."""
+    out = getattr(worker, "_verity_carried_pool", None)
+    if out is not None:
+        out.wait()
+    return int(worker.rank)
 
 
 def copy_in(worker: Any, directory: str, shard: bool) -> dict[str, Any]:
