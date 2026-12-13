@@ -17,6 +17,8 @@ def header_of(wdir, k, win, rec, out):
 
 d = Path(sys.argv[1]); wdir = d / "window"
 mine, doc, sets = RA.verifier_window(wdir, SM.RULE, None)
+design, _ = A5.S.params_sampling_design(SM.RULE, mine.program, mine.query,
+                                        IF.of_records(wdir, {}, RA.catalog_resolve)[0].work_table)
 rec = json.loads((wdir / "registration.json").read_text()); win = json.loads((wdir / "window.json").read_text())
 reg_json = json.loads((d / "registered.json").read_text())
 pins = RA.pinned(reg_json)
@@ -36,7 +38,7 @@ if set(kw.get("registered") or ()) - set(kw.get("outputs") or ()) - set(kw.get("
     kw["window_root"] = mine.run
 print("TIE keys", sorted(kw), "registered", len(kw.get("registered") or {}), "pinned", len(kw.get("pinned") or {}),
       "programs", sorted(set((kw.get("pinned_programs") or {}).values())))
-v = DK.check(rec, mine.program, mine.query, mine.law, CS.SCHEME, want, leaf_layer=CS.leaf_layer(publics),
+v = DK.check(rec, mine.program, mine.query, design, CS.SCHEME, want, leaf_layer=CS.leaf_layer(publics),
              work_table=mine.work_table, partition=mine.partition, **kw).to_json()
 print("DOCKET ok", v.get("ok"), "codes", v.get("codes"))
 for c, det in (v.get("detail") or {}).items():

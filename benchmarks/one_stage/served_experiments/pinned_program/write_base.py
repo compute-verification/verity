@@ -1,4 +1,4 @@
-import sys, time, pickle
+import sys, time
 from pathlib import Path
 sys.path.insert(0, "/agent/repos/verity/benchmarks/one_stage")
 import served_small as SM
