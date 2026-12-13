@@ -52,7 +52,7 @@ The three layers, with registration, the two lists and what both lists read besi
 | The two lists | `protocols/remote/`, `protocols/onsite/` | [`remote`](protocols/remote/verifier/lean/README.md) and `onsite`, each a list of subprotocols on one registration (`Core.Remote.V1.list`, `Core.Onsite.list`), whose last round is the list's bit |
 | No protocol | `protocols/run/` | The Lean both lists read to join their entries, beside the older composition (`verifier/lean/`); `period.py` still writes a served period's order; `verifier/live_challenger/` is the auditor host's challenger service |
 | Being tried | `protocols/experimental/` | `dither/`, [`pearl_c4/`](protocols/experimental/pearl_c4/README.md) |
-| Shared | [`protocols/interface/`](protocols/interface/README.md) | The spec format (`Core.Spec`) and `build`, the one loop, in Lean, beside the interface each protocol's check implements |
+| Shared | `protocols/Spec.lean`, [`protocols/interface/`](protocols/interface/README.md) | The spec format (`Core.Spec`), one file, and the interface each protocol's check implements, in Lean; `build`, the one loop, is the runtime's Lean (`runtime/lean/`) |
 
 Nine directories here are distributions of their own, each with its own import root (`tests/import_order.toml`'s
 `[[distribution]]`), all under `protocols/`: `proof/flock/`, `run/verifier/live_challenger/`, and under

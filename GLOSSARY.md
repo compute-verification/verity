@@ -51,7 +51,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Dither** (PoUW): PoUW's no-fold design, beside H1's fold: it commits each segment's noised prefix sums before its challenge and opens sampled output cells after it. Code: `Pouw.Dither`.
 - **Docket** (SPOT): what a run is committed to before any challenge: its circuit's digest, its pieces, the sampling rule and the committed roots. Code: `Spot.Docket`.
 - **Enforced set**: 𝓔 = ⋂_p 𝓔_p over the enabled subprotocols; an accepted run lies in 𝓗 ∩ 𝓔 except with probability Σ_p δ_p and the cryptographic terms. Code: `Verity.Layer.all`.
-- **Epoch**: one round: the hardware runs, then the run is verified; for network attestation T ticks.
+- **Epoch**: the hardware runs once, then that run is verified; for network attestation T ticks.
 - **Feasible set**: 𝓗, the computations within the hardware's latencies, compute rates, memory and links. Code: `Verity.Security.H`.
 - **Fixed finder**: a construction from the prover's strategy that outputs a SHA-512 collision, the only thing `ecr/sha-512` applies to.
 - **Fixed operand** (PoUW): B_w, a GEMM operand fixed before the salt and reused by id, such as model weights. Code: `Pouw.Layout.fixedId`.

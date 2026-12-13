@@ -2980,10 +2980,15 @@ def cancel(local_dir: Path, *, reason: str, by: str) -> dict[str, Any]:
     (`--expect-run-dir`: RESEARCH_RUN_DIR in its environment), since a runner that died leaves status.json `running` and pids wrap; a
     run whose shipped tool predates that check is refused, not signalled unchecked.
     A run with no status.json yet is withdrawn instead (`withdraw`): its machine's hold ends and refused.json records it Withdrawn,
-    with the same manual-cancel record; one that its hold released as the cancel reached it is cancelled as a running run."""
+    with the same manual-cancel record; one that its hold released as the cancel reached it is cancelled as a running run.
+    A slurm run is its provider's (`pods.slurm.cancel`: scancel of its job)."""
     rec = fetch(local_dir)
     if err := rec.get("last_fetch_error"):
         raise Refused(f"the machine is unreachable ({err['stderr'].strip() or 'rc ' + str(err['rc'])}); nothing was signalled")
+    if rec.get("provider") == "slurm":
+        from .pods import slurm
+
+        return slurm.cancel(local_dir, rec, reason=reason, by=by)
     st = _read_json(local_dir / "status.json") or {}
     if not st:
         if refused := _read_json(local_dir / "refused.json"):

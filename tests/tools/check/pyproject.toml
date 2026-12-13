@@ -72,8 +72,9 @@ untraced = [
 # which the ratchet-gate step runs on a toy train, the two lints whose sites the added-lines step counts on a toy repository,
 # the `verity` command, whose `verity check` the cold-start smoke runs, and
 # the test files of the one-stage audit's two longest tests (benchmarks/one_stage's and the vLLM adapter's), which ci.toml's
-# plans place by their parts.
-inputs = ["tools/check", ".agents/skills/using-slack/registry.json", "READY.json", "tools/move/rename.py", "tools/move/layout.py", "verity/protocols/proof/flock/prover/check_build.sh", "verity/protocols/proof/flock/prover/flock-glue-b684b12.patch",
+# plans place by their parts, and the locks of the packages with packages nested in them, which may state their files
+# (`lean_audit.own_files`).
+inputs = ["tools/check", "security/lean-audit.json", "verity/protocols/lean-audit.json", ".agents/skills/using-slack/registry.json", "READY.json", "tools/move/rename.py", "tools/move/layout.py", "verity/protocols/proof/flock/prover/check_build.sh", "verity/protocols/proof/flock/prover/flock-glue-b684b12.patch",
           "verity/protocols/proof/flock/prover/flock-gpu-link-b684b12.patch", "verity/protocols/proof/flock/prover/flock-link-b684b12.patch",
           "verity/protocols/proof/flock/prover/flock-sha512-b684b12.patch", "verity/protocols/proof/flock/prover/flock-vtime-b684b12.patch",
           "verity/protocols/proof/flock/prover/flock-wide-b684b12.patch",

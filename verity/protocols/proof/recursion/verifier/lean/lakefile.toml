@@ -1,0 +1,22 @@
+# Recursion over a spec (`Core.Rec`): `Rec.spec S C Out`, a spec `S` under recursion, written once for every spec, every
+# commitment scheme and every argument system's spec `Out` (`Rec`), and the tree's hiding commitment as its scheme
+# (`Rec.Hm96`). It requires the loop's host (`core_runtime`) and the commitments' package (`core_commitments`).
+name = "core_rec"
+defaultTargets = ["Rec"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+backward.proofsInPublic = true
+
+[[require]]
+name = "core_runtime"
+path = "../../../../../runtime/lean"
+
+[[require]]
+name = "core_commitments"
+path = "../../../../../commitments/lean"
+
+[[lean_lib]]
+name = "Rec"
+roots = ["Rec", "Rec.Hm96"]

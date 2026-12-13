@@ -1,6 +1,6 @@
 """Every Call of a stand-in capture evaluated on its captured operands and held to the capture: the Match of one card.
 
-    verity-vllm call-match capture --out DIR --plugin-site SITE [--arm triton|served] [--target JSON]   # one GPU
+    verity-vllm call-match capture --out DIR --plugin-site SITE [--arm triton|served|served-mtp] [--target JSON] [--dry-run]   # one GPU
     verity-vllm call-match check --capture DIR/log --out OUT [--shard I/K] [--jobs J]                        # CPU
     verity-vllm call-match merge --out OUT SHARD_OUT...
 
@@ -9,8 +9,10 @@ The stand-in is GLM-5.3 cut to one card: a TP8 rank's shapes at TP1 (8 heads, th
 under the DSA top-k plugin (``SITE``, as ``benchmarks/dsa_topk/dsa_topk.py site SITE`` writes it; its mode is
 ``VERITY_DSA_TOPK``'s, else the class's), eager, on the V1 model runner, ``--requests`` requests (one by default) arriving
 together, each of ``--prompt`` tokens and ``--decode`` more, every step snapshotted. The arm picks the experts and the KV cache
-(``triton``: the Triton experts on the auto cache; ``served``: vLLM's own choice on an FP8 cache), and ``--target`` adds target
-fields; the device is the card's.
+(``triton``: the Triton experts on the auto cache; ``served``: vLLM's own choice on an FP8 cache, with the served plugins;
+``served-mtp``: that with the served recipe's MTP drafter, five draft tokens a step, its propose recorded as each step's draft
+phase), and ``--target`` adds target fields; the device is the card's. ``--dry-run`` writes the files and prints the capture's
+command without the tokenizer or the run.
 
 ``check`` folds the log with the stand-in's derived profile and evaluates the Calls whose index is I modulo K, up to
 ``--batch`` Calls of one Definition in a child under ``--call-s`` and ``--call-gb``, ``--jobs`` at a time, on their operands
@@ -47,8 +49,12 @@ __all__ = ["COMMANDS", "CaptureOptions", "CheckOptions", "MergeOptions", "config
 
 REPO, REVISION, ROLE = "zai-org/GLM-5.3", "aca966e4e02791568aa6a4ced368624b3d897f42", "GLM53STANDIN"
 LAYER = re.compile(r"layers\.(\d+)[./]")
-ARMS = {"triton": {"target": {"moe_backend": "triton"}, "engine": ()},
-        "served": {"target": {}, "engine": ('kv_cache_dtype="fp8"',)}}
+#: a served arm's vLLM general plugins beside the DSA top-k's, as serving loads them
+SERVED_PLUGINS = {"verity_captured_kv_writes": "verity_vllm.engine.captured_kv_writes:register"}
+ARMS = {"triton": {"target": {"moe_backend": "triton"}, "engine": (), "plugins": {}, "capture": ()},
+        "served": {"target": {}, "engine": ('kv_cache_dtype="fp8"',), "plugins": SERVED_PLUGINS, "capture": ()},
+        "served-mtp": {"target": {}, "plugins": SERVED_PLUGINS, "capture": ("--draft",),
+                       "engine": ('kv_cache_dtype="fp8"', 'speculative_config={"method": "mtp", "num_speculative_tokens": 5}')}}
 COUNTS = ("exact", "mismatched", "not_evaluated", "refused")
 
 
@@ -63,6 +69,7 @@ class CaptureOptions:
     prompt: int = option("--prompt", type=int, default=32)
     decode: int = option("--decode", type=int, default=3)
     requests: int = option("--requests", type=int, default=1, help="requests of --prompt tokens each, arriving together")
+    dry_run: bool = option("--dry-run", default=False, action="store_true", help="write the files and print the command; fetch and run nothing")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -108,11 +115,16 @@ def capture(a: CaptureOptions) -> int:
     out, site = Path(a.out), Path(a.plugin_site)
     if not (site / "dsa_topk.py").is_file():
         raise UsageError(f"--plugin-site {site}: no dsa_topk.py there (benchmarks/dsa_topk/dsa_topk.py site {site})")
+    for name, ep in ARMS[a.arm]["plugins"].items():
+        info = site / f"{name}-0.0.dist-info"
+        info.mkdir(exist_ok=True)
+        (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name.replace('_', '-')}\nVersion: 0.0\n")
+        (info / "entry_points.txt").write_text(f"[vllm.general_plugins]\n{name} = {ep}\n")
     ck = out / "checkpoint"
     ck.mkdir(parents=True, exist_ok=True)
     (ck / "config.json").write_text(json.dumps(config(), indent=1) + "\n")
     src = Path(a.tokenizer_from) if a.tokenizer_from else None
-    for name in COPIED:
+    for name in () if a.dry_run else COPIED:
         if src is not None and (src / name).is_file():
             (ck / name).write_bytes((src / name).read_bytes())
         else:
@@ -121,7 +133,7 @@ def capture(a: CaptureOptions) -> int:
                 (ck / name).write_bytes(Path(hf_hub_download(REPO, name, revision=REVISION)).read_bytes())
             except (OSError, ValueError) as e:
                 logger.warning("%s: %s: %s", name, type(e).__name__, e)
-    if not (ck / "tokenizer.json").is_file():
+    if not a.dry_run and not (ck / "tokenizer.json").is_file():
         raise UsageError("no tokenizer.json: give --tokenizer-from, or a Hugging Face cache that holds it")
     manifest = {"hf_home": settings.HF_HOME or "",
                 "checkpoints": [{"repo": REPO, "role": ROLE, "revision": REVISION, "downloaded": True, "local_path": str(ck),
@@ -141,11 +153,14 @@ def capture(a: CaptureOptions) -> int:
             "--out", str(out / "log"), "--checkpoints", str(out / "checkpoints.json"), "--case", ROLE,
             "--snapshot-steps", ",".join(str(s) for s in range(chunks + a.decode)),
             "--snapshot-max-bytes", str(8 << 30), "--snapshot-max-bytes-op", str(8 << 30), "--snapshot-roots",
-            "--target", json.dumps(target),
+            "--target", json.dumps(target), *ARMS[a.arm]["capture"],
             *(x for kv in ARMS[a.arm]["engine"] for x in ("--engine-arg", kv)),
             "--engine-arg", 'load_format="dummy"', "--engine-arg", "max_model_len=4096",
             *(x for k, v in CLASS_G_SERVED.items() for x in ("--engine-arg", f"{k}={v}"))]
     logger.info("%s", " ".join(args))
+    if a.dry_run:
+        print(json.dumps({"args": args, "env": {k: env[k] for k in ("VLLM_USE_V2_MODEL_RUNNER", "PYTHONPATH")}}))
+        return 0
     return subprocess.call(args, env=env)
 
 
