@@ -315,14 +315,14 @@ ROUTES = (("verity_route_capture = route_capture_plugin:register", "benchmarks/r
 #: the DSA attention's KV writes kept in its captured graphs (`verity_vllm.engine.captured_kv_writes`): under the V1
 #: runner, every arm that records a pass for replay serves it
 KV_WRITES = (("verity_captured_kv_writes = verity_vllm.engine.captured_kv_writes:register", "adapters/vllm"),)
-#: the cut at each window edge (`verity_vllm.pipeline.cut_plugin`) and the carried pool copied out at each
-#: (`verity_vllm.pipeline.carried_pool`): the two plugins, and their settings, an edge every `CUT_EVERY` scheduler steps
-#: with the cut's log and each edge's pool kept on the node. A job's environment sets another period (`CUT_EVERY_ENV`),
-#: with `POOL_SHARD_ENV` 1 has each rank copy its share of the pool, and names the edges whose rows are kept
-#: (`POOL_KEEP_ENV`, numbers separated by commas; every edge's by default) (`arm_env`)
+#: the cut at each window edge (`verity_vllm.pipeline.cut_plugin`) and what each window wrote of the carried pool
+#: copied out at each (`verity_vllm.pipeline.carried_pool`): the two plugins, and their settings, an edge every
+#: `CUT_EVERY` scheduler steps with the cut's log and each edge's rows kept on the node. A job's environment sets another
+#: period, in scheduler steps (`CUT_EVERY_ENV`) or in seconds (`CUT_EVERY_S_ENV`), and with `POOL_SHARD_ENV` 1 has each
+#: rank copy its share of the rows (`arm_env`)
 CARRIED = (("verity_cut = verity_vllm.pipeline.cut_plugin:register", "adapters/vllm"),
            ("verity_carried_pool = verity_vllm.pipeline.carried_pool:register", "adapters/vllm"))
-CUT_EVERY, CUT_EVERY_ENV, POOL_SHARD_ENV, POOL_KEEP_ENV = 256, "CUT_EVERY_STEPS", "POOL_SHARD", "POOL_KEEP"
+CUT_EVERY, CUT_EVERY_ENV, CUT_EVERY_S_ENV, POOL_SHARD_ENV = 256, "CUT_EVERY_STEPS", "CUT_EVERY_S", "POOL_SHARD"
 #: under an arm's private directory, its cut's log and its kept edges
 CUT_DIR, POOL_DIR = "cut", "pool"
 CARRIED_ENV = {"VERITY_CUT": json.dumps({"every_steps": CUT_EVERY, "log": f"{PRIVATE}/{CUT_DIR}"}),
@@ -927,19 +927,19 @@ def keep_autotune(srv: Path) -> dict | None:
 def arm_env(arm: Arm, job: Mapping[str, str]) -> dict[str, str]:
     """The arm's environment (`Arm.env`) as its server and its replay run it: under a job environment naming the
     canonical selectors' build (`TOPK_EXT_ENV`), an arm on the canonical pass runs them (``canonical-ext``); under one
-    naming a period (`CUT_EVERY_ENV`), an arm that cuts has its edges that many scheduler steps apart, under
-    `POOL_SHARD_ENV` 1 each of its ranks copies its share of the carried pool, and under `POOL_KEEP_ENV` it keeps the
-    rows of the edges that names alone."""
+    naming a period, an arm that cuts has its edges that many scheduler steps (`CUT_EVERY_ENV`) or that many seconds
+    (`CUT_EVERY_S_ENV`, which wins) apart, and under `POOL_SHARD_ENV` 1 each of its ranks copies its share of what a
+    window wrote of the carried pool."""
     env = dict(arm.env)
     if job.get(TOPK_EXT_ENV) and env.get("VERITY_DSA_TOPK") == "canonical":
         env.update({"VERITY_DSA_TOPK": "canonical-ext", TOPK_EXT_ENV: job[TOPK_EXT_ENV]})
     if "VERITY_CUT" in env and job.get(CUT_EVERY_ENV):
         env["VERITY_CUT"] = json.dumps({**json.loads(env["VERITY_CUT"]), "every_steps": int(job[CUT_EVERY_ENV])})
+    if "VERITY_CUT" in env and job.get(CUT_EVERY_S_ENV):
+        cut = {k: v for k, v in json.loads(env["VERITY_CUT"]).items() if k != "every_steps"}
+        env["VERITY_CUT"] = json.dumps({**cut, "every_s": float(job[CUT_EVERY_S_ENV])})
     if "VERITY_CARRIED_POOL" in env and job.get(POOL_SHARD_ENV) == "1":
         env["VERITY_CARRIED_POOL"] = json.dumps({**json.loads(env["VERITY_CARRIED_POOL"]), "shard": True})
-    if "VERITY_CARRIED_POOL" in env and job.get(POOL_KEEP_ENV):
-        env["VERITY_CARRIED_POOL"] = json.dumps({**json.loads(env["VERITY_CARRIED_POOL"]),
-                                                 "keep": [int(k) for k in job[POOL_KEEP_ENV].split(",")]})
     return env
 
 

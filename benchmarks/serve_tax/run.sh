@@ -136,8 +136,8 @@
 # itself in place of the served engine's (replay.py --fresh-tactics) into OUT/replay-ARM-PASS-fresh, or ARM=PASS=from-start
 # after every pass the arm's engine ran before it, on one engine (replay.py --from-start) into
 # OUT/replay-ARM-PASS-from-start; each compared with OUT/replay-compiled's tokens where it was made. RERUN then reruns
-# windows of this job's arms that cut and kept the carried pool (prod-carried; CUT_EVERY_STEPS, POOL_SHARD and POOL_KEEP
-# set its edges, serve_tax.arm_env), each ARM=K from the edge K it kept to the next (rerun.py) into OUT/rerun-ARM-K, or
+# windows of this job's arms that cut and kept the carried pool (prod-carried; CUT_EVERY_STEPS or CUT_EVERY_S and
+# POOL_SHARD set its edges, serve_tax.arm_env), each ARM=K from the edge K it kept to the next (rerun.py) into OUT/rerun-ARM-K, or
 # ARM=K,K,... each of those windows in turn on one engine, or ARM=K,...=eager on an engine that executes eagerly
 # (rerun.py --eager) into OUT/rerun-ARM-K,...-eager. Then OUT/table.{json,md}. MODEL_ID moonlight serves the replay-determinism benchmark's kept
 # checkpoint on one GPU; glm53 GLM-5.3's on eight; glm53-standin

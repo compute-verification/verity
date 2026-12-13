@@ -1,5 +1,5 @@
 """The rerun of a window from a kept edge: the window cut from a synthetic arm's edges, step trace and served ids, the
-rerun's loop over a stand-in engine, and its comparison with serving."""
+rerun's loop over a stand-in engine, its comparison with serving, and what the edges cost of the serving."""
 from __future__ import annotations
 
 import json
@@ -27,30 +27,35 @@ def priv(d: Path) -> Path:
     return d.parent / f"{d.name}.private"
 
 
-def index(k: int, step: int, at: int, held: list[tuple[str, int, str]], empty: int = 0, blocks: tuple[int, ...] = (1, 2)) -> dict:
+def index(k: int, step: int, at: int, held: list[tuple[str, int, str]], empty: int = 0, blocks: tuple[int, ...] = (1, 2),
+          wrote: tuple[int, ...] | None = None) -> dict:
+    """Edge ``k``'s index: the carried ``blocks``, of which its window wrote ``wrote`` (all of them unless given) and
+    the edge before it holds the rest."""
+    wrote = blocks if wrote is None else wrote
+    source = {str(k): list(wrote)} | ({str(k - 1): [b for b in blocks if b not in wrote]} if len(wrote) < len(blocks) else {})
     return {"edge": k, "step": step, "at": {"before_step": at, "after_empty": empty},
             "held": [{"id": r, "n": n, "status": s, "preemptions": int(s == "PREEMPTED")} for r, n, s in held],
             "generators": {r: [7, 4 * n] for r, n, s in held if s == "PREEMPTED"},
-            "rows": {"shard": False, "agree": True, "blocks": len(blocks), "bytes": 4 * len(blocks), "index_s": 0.0,
-                     "copy_s": 0.5, "ranks": [{"rank": 0, "blocks": len(blocks), "bytes": 4 * len(blocks), "parts": 1,
-                                               "wait_s": 0.0, "copy_s": 0.5, "sample": "ab"}]},
+            "rows": {"shard": False, "agree": True, "blocks": len(blocks), "copied": len(wrote), "bytes": 4 * len(wrote),
+                     "index_s": 0.0, "copy_s": 0.5, "ranks": [{"rank": 0, "blocks": len(wrote), "bytes": 4 * len(wrote),
+                                                               "parts": 1, "wait_s": 0.0, "copy_s": 0.5, "sample": "ab"}]},
+            "from": source,
             "pool": {"blocks": 8, "null": 0, "hash": {str(b): ["aa", 4] for b in blocks}, "cache": [["aa", list(blocks)]],
                      "more": {}, "free": [3, 4]}}
 
 
-def keep(d: Path, idx: dict, rows: bytes = b"", parts: tuple[int, ...] = (4,)) -> Path:
+def keep(d: Path, idx: dict) -> Path:
     d.mkdir(parents=True)
     (d / "index.json").write_text(json.dumps(idx))
-    blocks = sorted(map(int, idx["pool"]["hash"]))
-    (d / "rows-0.json").write_text(json.dumps({"rank": 0, "blocks": blocks, "parts": list(parts)}))
-    (d / "rows-0.bin").write_bytes(rows or bytes(range(4 * len(blocks))))
     return d
 
 
 def arm(tmp_path: Path, finished: tuple[str, ...] = tuple(SERVED)) -> Path:
     """An arm that served a warm-up, then pass ``p1`` (A, B, C), then ``p2`` (D, E), and cut before steps 3 and 6 and
     before step 8: at edge 0 it holds A (run, one token), B (arrived, not run); C arrives in the window, at step 4; at
-    edge 1 it holds A (three tokens) and C (one), and D, which arrived while it drained. B finished between them."""
+    edge 1 it holds A (three tokens) and C (one), and D, which arrived while it drained. B finished between them. Its
+    first window wrote blocks 2 and 5 of the three edge 1 carries. Its trace's clock reads a step's index at the step's
+    output and half a second less at an arrival before it; the warm-up ends at step 1 and the rest at step 7."""
     d = tmp_path / "prod-carried"
     for name, tag, t0 in (("warm", "warm", 1.0), ("x@1/rep-1", "p1", 2.0), ("x@1/rep-2", "p2", 3.0)):
         (d / name).mkdir(parents=True)
@@ -60,16 +65,20 @@ def arm(tmp_path: Path, finished: tuple[str, ...] = tuple(SERVED)) -> Path:
     for r, out in SERVED.items():
         ids.prompt(NS(request_id=r, prompt_token_ids=[out[0], 0]))
         ids.sampled({0: NS(outputs=[NS(request_id=r, new_token_ids=out, finish_reason=1 if r in finished else None)])})
-    arrive = lambda r, at, **more: {"kind": "arrive", "request": r, "before_step": at, "sampling": {"max_tokens": 9}, **more}  # noqa: E731
-    step = lambda s, *rows: {"kind": "step", "step": s, "rows": [list(r) for r in rows], "t": float(s)}  # noqa: E731
-    recs = [{"kind": "header", "config": {}}, arrive(W, 0), step(0, (W, 0, 2)), step(1, (W, 2, 1)),
+    arrive = lambda r, at, **more: {"kind": "arrive", "request": r, "before_step": at, "sampling": {"max_tokens": 9},  # noqa: E731
+                                    "t": at - 0.5, **more}
+    step = lambda s, *rows, done=(): {"kind": "step", "step": s, "rows": [list(r) for r in rows], "t": float(s),  # noqa: E731
+                                      "finished": dict.fromkeys(done, {})}
+    recs = [{"kind": "header", "config": {}}, arrive(W, 0), step(0, (W, 0, 2)), step(1, (W, 2, 1), done=(W,)),
             arrive(A, 2), step(2, (A, 0, 2)), arrive(B, 3),
-            step(3, (A, 0, 3), (B, 0, 2)), arrive(C, 4), step(4, (A, 3, 1), (B, 2, 1), (C, 0, 2)), step(5, (B, 3, 1), (C, 2, 1)),
-            arrive(D, 6), step(6, (A, 0, 5), (C, 0, 3), (D, 0, 2)), arrive(E, 6, after_empty=1), step(7, (E, 0, 2))]
+            step(3, (A, 0, 3), (B, 0, 2)), arrive(C, 4), step(4, (A, 3, 1), (B, 2, 1), (C, 0, 2)),
+            step(5, (B, 3, 1), (C, 2, 1), done=(B,)), arrive(D, 6), step(6, (A, 0, 5), (C, 0, 3), (D, 0, 2)),
+            arrive(E, 6, after_empty=1), step(7, (E, 0, 2), done=(A, C, D, E))]
     (priv(d) / "server" / "step_trace.9.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
     pool = priv(d) / RR.S.POOL_DIR
     keep(pool / "edge-0", index(0, 5, 3, [(A, 1, "PREEMPTED"), (B, 0, "WAITING")]))
-    keep(pool / "edge-1", index(1, 9, 6, [(A, 3, "PREEMPTED"), (C, 1, "PREEMPTED"), (D, 0, "WAITING")], blocks=(1, 2, 5)))
+    keep(pool / "edge-1", index(1, 9, 6, [(A, 3, "PREEMPTED"), (C, 1, "PREEMPTED"), (D, 0, "WAITING")], blocks=(1, 2, 5),
+                                wrote=(2, 5)))
     keep(pool / "edge-2", index(2, 12, 8, []))
     return d
 
@@ -101,19 +110,13 @@ def test_a_window_is_refused_without_its_edges_or_a_requests_ids(tmp_path: Path)
     (d / "meta.json").write_text(json.dumps({"arm": "prod-carried"}))
     with pytest.raises(SystemExit, match="names no private directory"):
         RR.window(d, 0)
-    d = arm(tmp_path / "unkept")
-    unkept = index(1, 9, 6, [])
-    unkept["rows"]["kept"] = False
-    (priv(d) / RR.S.POOL_DIR / "edge-1" / "index.json").write_text(json.dumps(unkept))
-    with pytest.raises(SystemExit, match=r"kept no rows of edge 1 \(POOL_KEEP\)"):
-        RR.window(d, 0)
 
 
 def test_edges_says_what_each_kept_edges_copy_took_and_no_hash_of_its_rows(tmp_path: Path):
     d = arm(tmp_path)
     got = RR.edges(d)
-    assert [(e["edge"], e["step"], e["held"], e["resumed"], e["rows"]["blocks"]) for e in got] == [
-        (0, 5, 2, 1, 2), (1, 9, 3, 2, 3), (2, 12, 0, 0, 2)]
+    assert [(e["edge"], e["step"], e["held"], e["resumed"], e["rows"]["blocks"], e["rows"]["copied"]) for e in got] == [
+        (0, 5, 2, 1, 2, 2), (1, 9, 3, 2, 3, 2), (2, 12, 0, 0, 2, 2)]
     assert "sample" not in json.dumps(got) and got[0]["rows"]["copy_s"] == 0.5
     assert [(e["cut"], e["stop_s"]) for e in got] == [(None, None)] * 3
 
@@ -127,6 +130,36 @@ def test_an_edges_stop_is_the_cuts_drain_wait_and_cut_with_the_pools_index_and_c
     got = RR.edges(d)
     assert got[0]["cut"] == {"drain_s": 0.25, "wait_s": 1.0, "cut_s": 0.125} and A not in json.dumps(got)
     assert [e["stop_s"] for e in got] == [1.875, 1.875, None]
+
+
+def cut_log(d: Path, edges=(0, 1, 2)) -> None:
+    (priv(d) / RR.S.CUT_DIR).mkdir()
+    (priv(d) / RR.S.CUT_DIR / "cut.9.jsonl").write_text("".join(
+        json.dumps({"edge": k, "drain_s": 0.25, "wait_s": 1.0, "cut_s": 0.125}) + "\n" for k in edges))
+
+
+def test_an_edge_costs_its_requests_the_trace_clocks_seconds_across_it_and_an_edge_that_held_none_its_stop(tmp_path: Path):
+    """Edges 0 and 1 fall before steps 3 and 6, whose outputs the trace's clock has a second after the step before's;
+    edge 2 held no request, so its stop delayed none longer than it took."""
+    d = arm(tmp_path)
+    assert [e["cost_s"] for e in RR.edges(d)] == [1.0, 1.0, None]
+    cut_log(d)
+    assert [e["cost_s"] for e in RR.edges(d)] == [1.0, 1.0, 1.875]
+
+
+def test_the_edges_cost_is_a_share_of_the_seconds_the_engine_held_a_request(tmp_path: Path):
+    """The engine held the warm-up from its arrival to step 1's output and the two passes from A's arrival to step 7's:
+    1.5 and 5.5 seconds, the idle half second between them no serving."""
+    d = arm(tmp_path)
+    recs = RR.S.trace_records(RR.S.step_traces(d)[0])
+    assert RR.serving_seconds(recs) == 7.0
+    assert RR.serving_seconds(recs[:8]) == 1.5 + 1.5                 # A and B still held where the trace ends, at step 3's output
+    outside = [*recs[:3], {"kind": "finish", "request": W, "after_step": 0}]
+    assert RR.serving_seconds(outside) == 0.5                       # aborted after step 0: held to that step's output
+    assert RR.edge_cost(d, RR.edges(d)) == {"edges": 3, "cost_s": None, "serving_s": None, "share": None}
+    cut_log(d)
+    assert RR.edge_cost(d, RR.edges(d)) == {"edges": 3, "cost_s": 3.875, "serving_s": 7.0, "share": 3.875 / 7.0}
+    assert RR.edge_cost(d, []) == {"edges": 0, "cost_s": None, "serving_s": None, "share": None}
 
 
 class Sched:
@@ -164,12 +197,13 @@ class Sched:
 
 class Engine:
     """The engine `rerun.rerun` drives: `Sched` under the seam's two edges as one, which once ``closed`` keeps the
-    closing edge in ``pool`` (``closing``, its rows ``rows``) and goes on into the next step."""
+    closing edge in ``pool`` (``closing``, with ``differing`` the blocks of serving's pool its one rank holds other
+    rows of) and goes on into the next step."""
 
-    def __init__(self, pool: Path, closing: dict, rows: bytes = b"") -> None:
+    def __init__(self, pool: Path, closing: dict, differing: tuple[int, ...] = ()) -> None:
         self.engine_core = NS(scheduler=Sched(), model_executor=NS(collective_rpc=lambda fn, args=(): []))
         self.boundary = NS(edges=[], dir=pool)
-        self.closing, self.rows, self.closed, self.cleared = closing, rows, False, 0
+        self.closing, self.differing, self.closed, self.cleared, self.against = closing, differing, False, 0, None
         self.sampled: dict[str, list[int]] = {}
 
     def add_request(self, r, prompt, params):
@@ -184,8 +218,10 @@ class Engine:
             self.closed = False
             held = [{"id": r, "n": len(SERVED[r]) - len(left), "status": "PREEMPTED" if len(left) < len(SERVED[r]) else "WAITING",
                      "preemptions": int(len(left) < len(SERVED[r]))} for r, left in sched.requests.items()]
-            idx = {**self.closing, "held": held, "step": sched.current_step}
-            keep(self.boundary.dir / f"edge-{idx['edge']}", idx, self.rows)
+            idx = {**self.closing, "held": held, "step": sched.current_step, "against": {"compare_s": 0.25, "ranks": [
+                {"rank": 0, "blocks": self.closing["rows"]["blocks"], "differing": len(self.differing),
+                 "first": list(self.differing)}]}}
+            keep(self.boundary.dir / f"edge-{idx['edge']}", idx)
             self.boundary.edges.append({k: v for k, v in idx.items() if k != "pool"})
         so = sched.schedule()
         out = []
@@ -207,8 +243,8 @@ def engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     vllm.SamplingParams = lambda **kw: NS(**kw)
     monkeypatch.setitem(sys.modules, "vllm", vllm)
 
-    def made(w: dict, rows: bytes = b"") -> Engine:
-        eng = Engine(tmp_path / "rerun-pool", w["closing"], rows)
+    def made(w: dict, differing: tuple[int, ...] = ()) -> Engine:
+        eng = Engine(tmp_path / "rerun-pool", w["closing"], differing)
 
         def load(e, directory, requests, seam=None):
             assert not e.engine_core.scheduler.requests, "an edge is loaded into an empty engine"
@@ -230,9 +266,12 @@ def engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setattr(RR.R, "engine", lambda *a, **kw: eng)
         monkeypatch.setattr(carried_pool, "load", load)
         monkeypatch.setattr(carried_pool, "clear", clear)
-        monkeypatch.setattr(carried_pool, "close", lambda e, seam=None: setattr(e, "closed", True))
+        def end_window(e, against=None, seam=None):
+            e.closed, e.against = True, against
+
+        monkeypatch.setattr(carried_pool, "end_window", end_window)
         monkeypatch.setattr(handle, "core", lambda e: e.engine_core)
-        monkeypatch.setattr(core_gate.SEAM, "made", lambda core, name: eng.boundary)
+        monkeypatch.setattr(core_gate.SEAM, "named", lambda core, name: eng.boundary)
         return eng
     return made
 
@@ -251,9 +290,10 @@ def served_window(tmp_path: Path, k: int = 0) -> dict:
 
 def test_a_rerun_adds_each_arrival_at_its_step_holds_what_arrived_at_the_closing_edge_and_stops_at_it(tmp_path: Path, engine):
     w = served_window(tmp_path)
-    eng = engine(w, bytes(range(12)))
+    eng = engine(w)
     second, _ = RR.second_engine(w["header"], [], tmp_path)
     got = RR.rerun(second, w)
+    assert eng.against == w["closing_dir"] and got["compare_s"] == 0.25
     assert sorted(got["steps"]) == [3, 4, 5] and got["closing_dir"] == tmp_path / "rerun-pool" / "edge-1"
     # the step that took the edge went on to sample a token of the next window, which is not this one's
     assert eng.sampled[C] == [30, 31, 32] and got["tokens"] == {A: [11, 12, 13], B: [20, 21, 22], C: [30, 31], D: []}
@@ -263,14 +303,15 @@ def test_a_rerun_adds_each_arrival_at_its_step_holds_what_arrived_at_the_closing
     assert eng.engine_core.scheduler.resets == [w["opening"]["step"] + 3] and len(eng.boundary.edges) == 1
     out = RR.compare(w, got)
     assert out["bit_exact"] and out["schedule"]["steps_served"] == 3 and out["tokens_served"] == 8
-    assert out["closing_edge"]["equal"] and out["closing_edge"]["rows"] == {
-        "equal": True, "ranks": [{"rank": 0, "blocks": 3, "same_blocks": True, "blocks_differing": 0, "first": [],
-                                  "parts": 1, "parts_differing": []}]}
+    # the closing edge carries three blocks, of which the window wrote two, and the engine holds serving's rows of all
+    assert out["closing_edge"]["equal"] and out["closing_edge"]["from"] and out["closing_edge"]["rows"] == {
+        "equal": True, "ranks": [{"rank": 0, "blocks": 3, "differing": 0, "first": []}]}
+    assert (out["closing_edge"]["blocks"], out["closing_edge"]["blocks_written"]) == (3, 2)
 
 
 def test_a_rerun_that_differs_says_where(tmp_path: Path, engine):
     w = served_window(tmp_path)
-    engine(w, bytes(4) + bytes(range(4, 8)) + bytes(4))                # blocks 1 and 5 of the rerun's rows are other bytes
+    engine(w, (1,))                    # the rerun's engine holds other rows of block 1, which the window did not write
     got = RR.rerun(RR.second_engine(w["header"], [], tmp_path)[0], w)
     w["want"][B] = [20, 21, 99]
     w["steps"][4]["rows"] = [[A, None, 1], [B, None, 1]]
@@ -282,9 +323,18 @@ def test_a_rerun_that_differs_says_where(tmp_path: Path, engine):
     edge = out["closing_edge"]
     assert (edge["at"], edge["held"], edge["generators"], edge["pool"]["free"], edge["pool"]["hash"]) == (
         True, True, False, False, True)
-    assert not edge["equal"] and edge["rows"]["ranks"][0] == {
-        "rank": 0, "blocks": 3, "same_blocks": True, "blocks_differing": 2, "first": [1, 5], "parts": 1,
-        "parts_differing": [0]}
+    assert not edge["equal"] and edge["from"] and edge["rows"] == {
+        "equal": False, "ranks": [{"rank": 0, "blocks": 3, "differing": 1, "first": [1]}]}
+
+
+def test_a_rerun_whose_window_wrote_other_blocks_differs(tmp_path: Path, engine):
+    w = served_window(tmp_path)
+    engine(w)
+    got = RR.rerun(RR.second_engine(w["header"], [], tmp_path)[0], w)
+    assert RR.compare(w, got)["bit_exact"]
+    w["closing"] = {**w["closing"], "from": {"0": [1, 2], "1": [5]}}
+    edge = RR.compare(w, got)["closing_edge"]
+    assert not edge["from"] and not edge["equal"] and edge["rows"]["equal"]
 
 
 def test_a_rerun_that_runs_dry_short_of_the_closing_edge_is_refused(tmp_path: Path, engine):
@@ -297,14 +347,14 @@ def test_a_rerun_that_runs_dry_short_of_the_closing_edge_is_refused(tmp_path: Pa
 
 def test_one_engine_reruns_window_after_window_emptied_between_two(tmp_path: Path, engine):
     w = served_window(tmp_path)
-    eng = engine(w, bytes(range(12)))
+    eng = engine(w)
     second, _ = RR.second_engine(w["header"], [], tmp_path)
     first = RR.rerun(second, w)
     again = RR.rerun(second, w)                                         # the same window, from the same edge
     assert eng.cleared == 1 and second.windows == 2
     assert again["tokens"] == first["tokens"] and again["steps"] == first["steps"]
     assert RR.compare(w, again)["bit_exact"]
-    second.close()
+    second.uninstall()
 
 
 def test_the_second_engine_executes_eagerly_only_where_asked(tmp_path: Path, engine, monkeypatch):
@@ -321,26 +371,6 @@ def test_an_engine_of_another_context_limit_is_refused(tmp_path: Path, engine):
     engine(w)
     with pytest.raises(SystemExit, match="context limit of .*, the served engine's was 9"):
         RR.second_engine({**w["header"], "config": {**w["header"]["config"], "max_model_len": 9}}, [], tmp_path)
-
-
-def test_rows_differ_where_a_rank_kept_other_blocks_or_none(tmp_path: Path):
-    a = keep(tmp_path / "a", index(1, 9, 6, [], blocks=(1, 2)))
-    b = keep(tmp_path / "b", index(1, 9, 6, [], blocks=(1, 3)))
-    assert RR.rows_diff(a, b) == {"equal": False, "ranks": [{"rank": 0, "blocks": 2, "same_blocks": False}]}
-    (b / "rows-0.json").unlink()
-    assert RR.rows_diff(a, b) == {"equal": False, "ranks": [{"rank": 0, "blocks": 2, "kept_by_the_rerun": False}]}
-    assert RR.rows_diff(a, a)["equal"] and not RR.rows_diff(tmp_path, a)["equal"]
-
-
-def test_rows_in_parts_are_compared_part_by_part(tmp_path: Path):
-    """A layer-major pool's file holds each part's bytes of every block, part after part."""
-    idx = index(1, 9, 6, [], blocks=(1, 2, 6))
-    a = keep(tmp_path / "a", idx, bytes(range(12)), parts=(3, 1))
-    b = keep(tmp_path / "b", idx, bytes(range(10)) + b"\xff" + bytes([11]), parts=(3, 1))    # block 2's byte of part 1
-    assert RR.rows_diff(a, b)["ranks"] == [{"rank": 0, "blocks": 3, "same_blocks": True, "blocks_differing": 1,
-                                            "first": [2], "parts": 2, "parts_differing": [1]}]
-    c = keep(tmp_path / "c", idx, bytes(range(12)), parts=(4,))
-    assert RR.rows_diff(a, c)["ranks"] == [{"rank": 0, "blocks": 3, "same_blocks": False}]
 
 
 def test_step_diff_counts_a_step_whose_rows_agree_and_another_field_differs_apart():

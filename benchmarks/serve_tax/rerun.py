@@ -3,22 +3,26 @@ close the rerun came.
 
     rerun.py --arm-dir OUT/prod-carried --edge K [K ...] [--checkpoint DIR] [--tp N] [--eager] [--fresh-tactics] --private DIR --out DIR
 
-The served arm cut every running request at each window edge and kept the carried pool there
-(`verity_vllm.pipeline.carried_pool`: under its private directory, ``pool/edge-K``). The window edge K opens ends at edge
-K+1. This builds the served engine again in this process, as `replay` does (the served line, the arm's plugins and
+The served arm cut every running request at each window edge and kept there what the window before it wrote of the
+carried pool (`verity_vllm.pipeline.carried_pool`: under its private directory, ``pool/edge-K``). The window edge K opens
+ends at edge K+1. This builds the served engine again in this process, as `replay` does (the served line, the arm's plugins and
 environment, the served FlashInfer tactics; under ``--eager`` with eager execution, whatever the served engine ran:
 the engine an observer can read every kernel's operands in), once, and hands it each window in turn (`verity_vllm.pipeline.window_rerun`):
-the engine starts from edge K (`carried_pool.load`: the pool's index and rows at the same block ids, each held request
-with its outputs so far), takes each request that arrived in the window right before the scheduled step it arrived
-before, the prefix cache emptied where the server's was emptied between two passes, and cuts once it has scheduled the
-last step the served trace has before edge K+1 (`carried_pool.close`), keeping its carried pool there as serving's did.
+the engine starts from edge K (`carried_pool.load`: the pool's index, and each carried block's rows at the same block
+id from the edge that copied them, each held request with its outputs so far), takes each request that arrived in the
+window right before the scheduled step it arrived before, the prefix cache emptied where the server's was emptied
+between two passes, and cuts once it has scheduled the last step the served trace has before edge K+1
+(`carried_pool.end_window`), keeping there what it wrote of its carried pool as serving did.
 
-rerun.json has what each edge the server kept cost and carried (`edges`), written before the engine starts, and then
-for each window (``windows``) compares, from edge to edge: the schedule step by step, each request's tokens sampled
-in the window (a request's served ids from its count at edge K to its count at edge K+1, or to its end where it
-finished between them), and the closing edge: the step of the trace it falls before, the requests held with their counts, their generators,
-the pool's index, and every rank's rows byte for byte (`rows_diff`). It holds no request value: the rerun's tokens and
-step records are kept in ``--private`` under ``edge-K``, where its engine keeps its own edges too.
+rerun.json has what each edge the server kept cost and carried (`edges`) and what the edges cost of the time the server
+held a request (`edge_cost`), written before the engine starts, and then for each window (``windows``) compares, from
+edge to edge: the schedule step by step, each request's tokens sampled in the window (a request's served ids from its
+count at edge K to its count at edge K+1, or to its end where it finished between them), and the closing edge: the step
+of the trace it falls before, the requests held with their counts, their generators, the pool's index, which edge holds
+each carried block's rows, and on every rank the rows of every block serving's pool carries there, those the window
+wrote and those it did not, against the K/V the rerun's engine holds (`carried_pool.differing`). It holds no request
+value: the rerun's tokens and step records are kept in ``--private`` under ``edge-K``, where its engine keeps its own
+edges too.
 """
 from __future__ import annotations
 
@@ -37,11 +41,6 @@ sys.path.append(str(ROOT))
 from verity_config.settings import SHARED  # noqa: E402 (from the tree's tools/config, put on sys.path above)
 import replay as R  # noqa: E402 (beside this file)
 import serve_tax as S  # noqa: E402
-
-#: the differing blocks `rows_diff` names for each rank
-BLOCKS_MAX = 16
-#: the most bytes `rows_diff` reads from each file at once
-CHUNK = 1 << 26
 
 
 def edge(arm_dir: Path, k: int) -> tuple[Path, dict[str, Any]]:
@@ -63,9 +62,6 @@ def window(arm_dir: Path, k: int) -> dict[str, Any]:
     carry the served trace's indices."""
     d0, opening = edge(arm_dir, k)
     d1, closing = edge(arm_dir, k + 1)
-    if unkept := [e["edge"] for e in (opening, closing) if not e["rows"].get("kept", True)]:
-        raise SystemExit(f"{arm_dir} kept no rows of edge {unkept[0]} ({S.POOL_KEEP_ENV}): the window of edge {k} is "
-                         f"rerun from edge {k}'s rows and compared with edge {k + 1}'s")
     if opening["at"] is None or closing["at"] is None:
         raise SystemExit(f"{arm_dir}'s edges name no place in a step trace: a rerun reads the trace of an arm that records")
     lo, hi = opening["at"]["before_step"], closing["at"]["before_step"]
@@ -139,7 +135,8 @@ def rerun(second: Any, w: dict) -> dict:
             opening=w["dir"], lo=w["lo"], hi=w["hi"], empty=w["empty"],
             held={r["engine_id"]: (r["prompt_ids"], R.params(r), r["served"]) for r in w["held"]},
             arrivals=[Arrival(r["engine_id"], r["prompt_ids"], R.params(r), r["before_step"], r["after_empty"],
-                              r["reset_before"]) for r in w["requests"]]))
+                              r["reset_before"]) for r in w["requests"]],
+            closing=w["closing_dir"]))
     except RuntimeError as e:
         raise SystemExit(f"edge {w['edge']}: {e}") from e
 
@@ -164,45 +161,18 @@ def step_diff(want: dict[int, dict], got: dict[int, dict]) -> dict[str, Any]:
             "its_fields": [f for f in R.STEP_FIELDS if other and differs(other[0], f)]}
 
 
-def rows_diff(served: Path, mine: Path) -> dict[str, Any]:
-    """Two kept edges' rows, rank by rank and byte for byte: for each rank whether it kept the same blocks, how many of
-    them differ and the first few of those; ``equal`` where every rank's rows are the same."""
-    ranks = []
-    for meta in sorted(served.glob("rows-*.json")):
-        a = json.loads(meta.read_text())
-        other = mine / meta.name
-        if not other.is_file():
-            ranks.append({"rank": a["rank"], "blocks": len(a["blocks"]), "kept_by_the_rerun": False})
-            continue
-        b = json.loads(other.read_text())
-        rec = {"rank": a["rank"], "blocks": len(a["blocks"]), "same_blocks": a == b}
-        if rec["same_blocks"]:
-            differing: set[int] = set()
-            parts = []
-            with open(meta.with_suffix(".bin"), "rb") as fa, open(other.with_suffix(".bin"), "rb") as fb:
-                for part, width in enumerate(a["parts"]):
-                    per = max(1, CHUNK // width)
-                    for at in range(0, len(a["blocks"]), per):
-                        ids = a["blocks"][at:at + per]
-                        x, y = fa.read(len(ids) * width), fb.read(len(ids) * width)
-                        if x != y:
-                            differing |= {b for i, b in enumerate(ids) if x[i * width:(i + 1) * width] != y[i * width:(i + 1) * width]}
-                            parts.append(part)
-            rec |= {"blocks_differing": len(differing), "first": sorted(differing)[:BLOCKS_MAX],
-                    "parts": len(a["parts"]), "parts_differing": sorted(set(parts))[:BLOCKS_MAX]}
-        ranks.append(rec)
-    return {"equal": bool(ranks) and all(r.get("same_blocks") and not r["blocks_differing"] for r in ranks), "ranks": ranks}
-
-
 def compare(w: dict, got: dict) -> dict[str, Any]:
     """`rerun`'s result against serving's: the schedule, the tokens, and the closing edge."""
     served, closing = w["closing"], json.loads((got["closing_dir"] / "index.json").read_text())
     tok = R.token_diff(w["want"], got["tokens"])
     pool = {part: served["pool"][part] == closing["pool"].get(part) for part in served["pool"]}
+    ranks = got["closing"]["against"]["ranks"]
     edge = {"at": served["at"]["before_step"] == closing["at"]["before_step"],
             "held": served["held"] == closing["held"], "generators": served["generators"] == closing["generators"],
-            "pool": pool, "blocks": served["rows"]["blocks"], "rows": rows_diff(w["closing_dir"], got["closing_dir"])}
-    edge["equal"] = (all(edge[x] for x in ("at", "held", "generators")) and all(pool.values())
+            "pool": pool, "from": served["from"] == closing["from"], "blocks": served["rows"]["blocks"],
+            "blocks_written": served["rows"]["copied"],
+            "rows": {"equal": bool(ranks) and not any(r["differing"] for r in ranks), "ranks": ranks}}
+    edge["equal"] = (all(edge[x] for x in ("at", "held", "generators", "from")) and all(pool.values())
                      and edge["rows"]["equal"])
     schedule = step_diff(w["steps"], got["steps"])
     return {"schedule": schedule, "requests": len(w["want"]), "requests_tokens_differing": len(tok),
@@ -224,21 +194,58 @@ CUT_SECONDS = ("drain_s", "wait_s", "cut_s")
 
 def edges(arm_dir: Path) -> list[dict[str, Any]]:
     """What each edge the arm's server kept cost and carried, in order: its number, its scheduler step, the requests it
-    held, its copy (`copied`), what the cut's log says the cut took before it (``cut``: `CUT_SECONDS`), and the engine's
-    whole stop at the edge (``stop_s``: those, the pool's index and the copy), None where the cut kept no log of it."""
+    held, its copy (`copied`), what the cut's log says the cut took before it (``cut``: `CUT_SECONDS`), the engine's
+    stop at the edge (``stop_s``: those, the pool's index and the copy), None where the cut kept no log of it, and
+    what the edge cost the requests it held (``cost_s``): the seconds from the output of the last step before it to the
+    output of the first step after it by the step trace's clock, which hold the stop and the step that computes each
+    cut request's unfinished block again, and are an upper bound, that step advancing its requests too. An edge that
+    held no request cost at most its stop."""
     private = S.private_of(arm_dir)
     found = sorted((private / S.POOL_DIR).glob("edge-*/index.json"), key=lambda p: int(p.parent.name.split("-")[1])) \
         if private else []
     cuts = {c["edge"]: {k: c[k] for k in CUT_SECONDS} for f in sorted((private / S.CUT_DIR).glob("cut.*.jsonl"))
             for c in map(json.loads, f.read_text().splitlines())} if private else {}
+    t = {r["step"]: r.get("t") for trace in S.step_traces(arm_dir) for r in S.trace_records(trace) if r["kind"] == "step"}
     out = []
     for p in found:
         e = json.loads(p.read_text())
         cut = cuts.get(e["edge"])
+        stop = cut and sum(cut.values()) + e["rows"]["index_s"] + e["rows"]["copy_s"]
+        b = e["at"] and e["at"]["before_step"]
+        gap = t[b] - t[b - 1] if e["held"] and b and t.get(b) is not None and t.get(b - 1) is not None else None
         out.append({"edge": e["edge"], "step": e["step"], "at": e["at"], "held": len(e["held"]),
                     "resumed": sum(h["status"] == "PREEMPTED" for h in e["held"]), "rows": copied(e["rows"]), "cut": cut,
-                    "stop_s": cut and sum(cut.values()) + e["rows"]["index_s"] + e["rows"]["copy_s"]})
+                    "stop_s": stop, "cost_s": stop if not e["held"] else gap})
     return out
+
+
+def serving_seconds(recs: list[dict[str, Any]]) -> float:
+    """The seconds a step trace's engine held a request, by the trace's clock: from each arrival that found it holding
+    none to the step whose output finished the last it held."""
+    held: set[str] = set()
+    since, last, total = None, None, 0.0
+    for r in recs:
+        if r["kind"] == "arrive":
+            if not held:
+                since = r["t"]
+            held.add(r["request"])
+        elif r["kind"] in ("step", "finish"):
+            last = r.get("t", last)
+            held -= set(r["finished"]) if r["kind"] == "step" else {r["request"]}
+            if not held and since is not None and last is not None:
+                total, since = total + last - since, None
+    return total + (last - since if held and since is not None and last is not None else 0.0)
+
+
+def edge_cost(arm_dir: Path, found: list[dict[str, Any]]) -> dict[str, Any]:
+    """What the arm's edges (`edges`) cost of its serving: their costs' sum over the seconds its engine held a request
+    (`serving_seconds`), at the spacing the arm ran them at; None where an edge's cost or the trace's clock is unknown."""
+    costs = [e["cost_s"] for e in found]
+    recs = [r for trace in S.step_traces(arm_dir) for r in S.trace_records(trace)]
+    if not costs or None in costs or any("t" not in r for r in recs if r["kind"] in ("arrive", "step")):
+        return {"edges": len(found), "cost_s": None, "serving_s": None, "share": None}
+    serving = serving_seconds(recs)
+    return {"edges": len(found), "cost_s": sum(costs), "serving_s": serving, "share": sum(costs) / serving if serving else None}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -269,7 +276,8 @@ def main(argv: list[str] | None = None) -> int:
     windows = [window(a.arm_dir, k) for k in a.edge]
     R.refuse_tactics(tactics, under, meta.get("autotune"))
     out = {"schema": "verity-bench/serve-tax/rerun/v1", "arm_dir": str(a.arm_dir), "run_id": SHARED.RESEARCH_RUN_ID,
-           "served_run_id": meta.get("run_id"), "edges": edges(a.arm_dir), "settings": settings, "gpus": a.tp,
+           "served_run_id": meta.get("run_id"), "edges": (found := edges(a.arm_dir)),
+           "edge_cost": edge_cost(a.arm_dir, found), "settings": settings, "gpus": a.tp,
            "mode": "eager" if a.eager else "compiled",
            "served_mode": "eager" if "--enforce-eager" in meta["server_argv"] else "compiled",
            "private": str(a.private), "finished": False, "windows": []}
@@ -284,6 +292,7 @@ def main(argv: list[str] | None = None) -> int:
             "edge": w["edge"], "from_step": w["lo"], "to_step": w["hi"], "held": len(w["held"]),
             "arrivals": len(w["requests"]), "resumed": got["loaded"]["resumed"], "loaded": got["loaded"]["loaded"],
             "served_window_s": w["served_s"], "load_s": got["load_s"], "rerun_wall_s": got["wall_s"],
+            "compare_s": got["compare_s"],
             "closing_copy": copied(got["closing"]["rows"]), **compare(w, got)})
         (a.out / "rerun.json").write_text(json.dumps(out, indent=1))
         kept = a.private / f"edge-{w['edge']}"
@@ -292,13 +301,14 @@ def main(argv: list[str] | None = None) -> int:
         with open(R._kept(kept, "replay_steps.jsonl"), "w") as f:
             for s in sorted(got["steps"]):
                 f.write(json.dumps(got["steps"][s], separators=(",", ":")) + "\n")
-    second.close()
+    second.uninstall()
     out |= {"finished": True, "bit_exact": all(x["bit_exact"] for x in out["windows"])}
     (a.out / "rerun.json").write_text(json.dumps(out, indent=1))
-    print(json.dumps({"bit_exact": out["bit_exact"], "windows": [
+    print(json.dumps({"bit_exact": out["bit_exact"], "edge_cost": out["edge_cost"], "windows": [
         {"edge": x["edge"], "bit_exact": x["bit_exact"], "steps_served": x["schedule"]["steps_served"],
          "steps_differing": x["schedule"]["steps_differing"], "requests": x["requests"],
          "requests_tokens_differing": x["requests_tokens_differing"], "closing_edge_equal": x["closing_edge"]["equal"],
+         "blocks_written": x["closing_edge"]["blocks_written"],
          "load_s": x["load_s"], "rerun_wall_s": x["rerun_wall_s"]} for x in out["windows"]]}))
     return 0
 
