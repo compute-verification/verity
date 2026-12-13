@@ -10986,7 +10986,7 @@
    "type_hash": "4eda244e871db8f10d252cf426606eb73ab8ae55c86ca35968158571dee735d5",
    "unfolded_hash": "8c752207a734954084d472818af2f9272d178f5f3e0e88824a029af6fb334864"
   },
-  "Properties.Site.checks": {
+  "Properties.HardwareDescription.checks": {
    "owner": "@lean",
    "signature": ["Properties.Site.checks : Properties.Site.Checks"],
    "assumptions": [],
@@ -10999,7 +10999,7 @@
    "type_hash": "2d8170bf6c6627424710a8c3e095295f580bdfa1b7934c90a76e0356caa3c517",
    "unfolded_hash": "0f0ec88ec9db88612e8110436b8014592a198368c58f7b1115766c6d009f0e98"
   },
-  "Properties.Site.checks_honest": {
+  "Properties.HardwareDescription.checks_honest": {
    "owner": "@lean",
    "signature": [
     "Properties.Site.checks_honest :",
@@ -11025,7 +11025,7 @@
    },
    "type_hash": "49a8cc76faf71cd479d8b77e0b28fa9488cf7562c2f5606a6f4fe9dfbd146b81"
   },
-  "Properties.Site.checks_nontrivial": {
+  "Properties.HardwareDescription.checks_nontrivial": {
    "owner": "@lean",
    "signature": [
     "Properties.Site.checks_nontrivial :",
@@ -11050,7 +11050,7 @@
    },
    "type_hash": "250b87acc2c9fc34241f4164c90d29396cea3f0cd9d1ff03eb0aca583923982e"
   },
-  "Properties.Site.entryValid": {
+  "Properties.HardwareDescription.entryValid": {
    "owner": "@lean",
    "signature": ["Properties.Site.entryValid : Properties.Site.EntryValid"],
    "assumptions": [],
@@ -11063,7 +11063,7 @@
    "type_hash": "8a89c567162cc9fa3f76cdf2e094f88fd657e778e58d1f37f25dd9b1ce78749f",
    "unfolded_hash": "aeadf3fbcd208de8840051dc26600e5a866165ac04073e4ffa27e906a98f3a86"
   },
-  "Properties.Site.entryValid_honest": {
+  "Properties.HardwareDescription.entryValid_honest": {
    "owner": "@lean",
    "signature": [
     "Properties.Site.entryValid_honest :",
@@ -11090,7 +11090,7 @@
    },
    "type_hash": "474f35a521aa29c550000982da7c82c6ad063bca60e7418fe1308edc49ff186f"
   },
-  "Properties.Site.entryValid_nontrivial": {
+  "Properties.HardwareDescription.entryValid_nontrivial": {
    "owner": "@lean",
    "signature": [
     "Properties.Site.entryValid_nontrivial :",
@@ -11110,7 +11110,7 @@
    },
    "type_hash": "1d19889e6011274b786cf37c12c0f3cdde0fff38e7004811227c8335eb15a3fb"
   },
-  "Properties.Site.fold": {
+  "Properties.HardwareDescription.fold": {
    "owner": "@lean",
    "signature": ["Properties.Site.fold : Properties.Site.Fold"],
    "assumptions": [],
@@ -11123,7 +11123,7 @@
    "type_hash": "e91c284b54e1f6120b1eb55e943c39395584f74cd8460c66826e4e149b49c407",
    "unfolded_hash": "3c5eb4b4c367027b938f4ae9cc43f8d0219e41ad7995d2cebf00eaf49e69cd9d"
   },
-  "Properties.Site.refuses": {
+  "Properties.HardwareDescription.refuses": {
    "owner": "@lean",
    "signature": ["Properties.Site.refuses : Properties.Site.Refuses"],
    "assumptions": [],
@@ -11136,7 +11136,7 @@
    "type_hash": "cb22f6c9f5a52ccc946173ae7376585926859abd08933bb077686088442d0087",
    "unfolded_hash": "73ddd3ad0a2beb57a4542e22ce0596b5b1ad4722ea2d2edee6d4ac38e27798bf"
   },
-  "Properties.Site.refuses_honest": {
+  "Properties.HardwareDescription.refuses_honest": {
    "owner": "@lean",
    "signature": [
     "Properties.Site.refuses_honest :",
@@ -11161,7 +11161,7 @@
    },
    "type_hash": "bcb7fb6fc9edca048dc1ce8a431ac9c3a2790f7351a665a70cc2fafc82bcd22a"
   },
-  "Properties.Site.refuses_nontrivial": {
+  "Properties.HardwareDescription.refuses_nontrivial": {
    "owner": "@lean",
    "signature": [
     "Properties.Site.refuses_nontrivial :",
