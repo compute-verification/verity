@@ -280,7 +280,7 @@ Each difference's owner and day are in `tests/tree.toml` (its `[[not_yet]]` line
 | --- | --- | --- |
 | The circuits of served kernels | `adapters/vllm/verity_vllm/definitions/`, the circuits a protocol names among them | what a protocol names to `verity/circuits/ops/`, the rest to library/circuits/ |
 | The data sheets | `calibration/hardware/` | library/hardware/ |
-| GPU code | 64 directories, 30 of them under `benchmarks/` | each protocol's `prover/`, `verity/commitments/`, the adapter |
+| GPU code | 55 directories of CUDA sources (`.cu`, `.cuh`), 11 of them under `benchmarks/` | each protocol's `prover/`, `verity/commitments/`, the adapter |
 | The compute audit's cost model, and the commands that run an audit on a served run | in SPOT (`prover/audit/`, `verifier/one_stage/`, `verifier/challenger/`) and `calibration/sampling_plan/`, but the audit commands still load scripts under `benchmarks/` (the proof subprotocol, the network attester's pieces, the one-stage replay, the tampered stagings, the bundle's format), and the demo's orchestration script runs them | SPOT's `prover/` and `verifier/`, started from a demo's configuration. The measured proving costs stay recorded under `benchmarks/` and are handed in as data |
 | Registration | The log's Lean and Python, the site entry's check and both difftests are in `verity/protocols/registration/`. The site log's own types (its entries, refusals and digests, and `Site.ofLog`) are the Site's, `verity/site/lean/CoreSite.lean`; their Python (the log and the site entry's check) is `verity/protocols/registration/verifier/site_log.py` | `verity/protocols/registration/`, a protocol that runs once, over `verity/site/device.py`'s types. Its Lean is cut out of the interface's package, so it is a code change and not in the two chains of moves |
 | The policy's two calculators | `benchmarks/inference_only/` and `benchmarks/slowdown/` | training renames the slowdown one |
@@ -295,7 +295,6 @@ Each difference's owner and day are in `tests/tree.toml` (its `[[not_yet]]` line
 | What | Today |
 | --- | --- |
 | Every protocol has parties | SPOT, PoUW, PoUS, PoUB, network attestation and the inference-only policy declare theirs; the proofs below SPOT and registration don't |
-| The messages between workload and prover as one stated list | Function calls and files; 15 files with no settled name or place |
 | PoUW's serving code and GPU kernels in one package under `verity/protocols/accounting/compute/pouw/`, reached by one call | The serving code is in `verity/protocols/accounting/compute/pouw/prover/serving/`, reached by `run_matmul`. Its device code over PyTorch is `adapters/torch/verity_torch/pouw/` (Pearl-C's run on the device, the row-table kernels' copy, the credit gate's trace), which imports modules below `serving`. Kernel checks are under `benchmarks/` |
 | Benchmarks reach the adapter through its public interface only | Outside code still imports the modules `tests/test_vllm_public_api.py` lists past it |
 | Each configuration is one file under `benchmarks/runs/` that `verity run` starts: `remote.toml` and `onsite_full.toml` | They, and each list's `*_list.toml`, are beside the runs' benchmark (`run.py`, `metrics.toml`, `README.md`); `verity run` starts each one's parties (`--dry-run` only resolves them). Its table writes each file and reads back only the pins, where the file should be the source the code reads |
@@ -324,7 +323,7 @@ Each difference's owner and day are in `tests/tree.toml` (its `[[not_yet]]` line
 | Every kernel the serving settings run has a circuit held to the kernel on an H200 | Three of five on `main` (the cache's write and both its reads) |
 | Every kind of piece in a request has a statement the Lean verifier accepts | 111 of the plan's 1,272 kinds (5 on Boolean versions only) by a stored record; the other 1,161 have none; `cover_count.py --card` checks its kinds |
 | The proofs' status on the dashboard: guarantees fully proved, open premises per lead | Printed by the Lean check only |
-| Every area of `security/` has a lead | 826 of its 4,816 files fall to lean because no lead claims them |
+| Every area of `security/` has a lead | 150 of its 4,927 files fall to lean because no lead claims them |
 | A memory-read session is proved in zero knowledge | Each span's openings go to the verifier as they are |
 | PoUS's setup is a proof about the store | Its verifier reads the whole store |
 | PoUS's session is checked inside a proof | Its verifier reads the memory attester's signed record as it is: for each round, which block was asked, when it was sent and answered, and the block's SHA-512 digest. It also reads a table of every block's digest. A digest hides nothing from someone who holds a candidate block |

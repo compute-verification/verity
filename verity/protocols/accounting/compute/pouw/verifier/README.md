@@ -108,7 +108,8 @@ multiplications the sample touches; its last round publishes the credit at that 
 - `lean/commit` (`pouw_commit`): PoUW's commitments: tagged bindings, frames, rows, execution-phase coins and samples, all SHA-512.
 
 The Python modules of the same names (`core_check.py`, `credit.py`, `window.py`, `coins.py`, `audit.py`) are their
-references, held to them by the difftests (`lean/check/tests`, `lean/window/tests`, `lean/commit/tests`).
+references, held to them by the difftests (`tests/verity/protocols/accounting/compute/pouw/verifier/lean/`: `check`, `window`,
+`commit`).
 `verifier.py` is the entry the Python side calls: `verifier.lean(fn, value)` runs the Lean, and `verifier.coins(n)` is
 the challenger's entropy, which the Lean reads from the operating system. `RECORD_VERDICT` (`"lean"`) switches what
 `of_record` doesn't read (the statement runs and the committed circuit files), and setting
