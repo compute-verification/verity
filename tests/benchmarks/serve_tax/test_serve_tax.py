@@ -267,9 +267,10 @@ def test_the_carried_arm_cuts_and_keeps_each_edges_pool_on_the_node_at_the_jobs_
     env = S.server_env(arm, tmp_path, tmp_path / "site", None, 600.0, private=private)
     assert cut_plugin.cut_config(env) == {"every_s": None, "every_steps": S.CUT_EVERY, "hold_s": 30.0,
                                           "log": str(private / S.CUT_DIR), "feed": None}
-    assert carried_pool.pool_config(env) == {"dir": str(private / S.POOL_DIR), "shard": False}
-    job = S.arm_env(arm, {S.CUT_EVERY_ENV: "4000", S.POOL_SHARD_ENV: "1"})
-    assert cut_plugin.cut_config(job)["every_steps"] == 4000 and carried_pool.pool_config(job)["shard"] is True
+    assert carried_pool.pool_config(env) == {"dir": str(private / S.POOL_DIR), "shard": False, "keep": None}
+    job = S.arm_env(arm, {S.CUT_EVERY_ENV: "4000", S.POOL_SHARD_ENV: "1", S.POOL_KEEP_ENV: "2,3"})
+    assert cut_plugin.cut_config(job)["every_steps"] == 4000
+    assert (carried_pool.pool_config(job)["shard"], carried_pool.pool_config(job)["keep"]) == (True, [2, 3])
     assert S.arm_env(S.ARMS["prod-record"], {S.CUT_EVERY_ENV: "4000", S.POOL_SHARD_ENV: "1"}) == S.ARMS["prod-record"].env
     with pytest.raises(SystemExit, match="--private DIR"):
         S.server_env(arm, tmp_path, tmp_path / "site", None, 600.0)

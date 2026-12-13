@@ -101,6 +101,12 @@ def test_a_window_is_refused_without_its_edges_or_a_requests_ids(tmp_path: Path)
     (d / "meta.json").write_text(json.dumps({"arm": "prod-carried"}))
     with pytest.raises(SystemExit, match="names no private directory"):
         RR.window(d, 0)
+    d = arm(tmp_path / "unkept")
+    unkept = index(1, 9, 6, [])
+    unkept["rows"]["kept"] = False
+    (priv(d) / RR.S.POOL_DIR / "edge-1" / "index.json").write_text(json.dumps(unkept))
+    with pytest.raises(SystemExit, match=r"kept no rows of edge 1 \(POOL_KEEP\)"):
+        RR.window(d, 0)
 
 
 def test_edges_says_what_each_kept_edges_copy_took_and_no_hash_of_its_rows(tmp_path: Path):

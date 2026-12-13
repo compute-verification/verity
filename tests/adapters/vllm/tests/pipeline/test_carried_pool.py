@@ -282,12 +282,13 @@ def executor(workers: list[NS]) -> NS:
 def seams():
     made = []
 
-    def build(cut, directory: Path, shard: bool = False):
+    def build(cut, directory: Path, shard: bool = False, keep=None):
         cls = type("C", (Core,), {})
         seam = cg.EngineCoreGate(proc=cls, core=cls, clock=lambda: 0.0)
         if cut is not None:
             seam.edge("cut", lambda core: cut)
-        seam.edge("boundary", lambda core: P.CarriedPool(directory, shard, lambda c: seam.made(c, "cut"), clock=lambda: 0.0))
+        seam.edge("boundary", lambda core: P.CarriedPool(directory, shard, lambda c: seam.made(c, "cut"),
+                                                         clock=lambda: 0.0, keep=keep))
         made.append(seam)
         return cls, seam
     yield build
@@ -319,11 +320,35 @@ def test_the_pool_is_copied_at_each_cut_once_every_request_is_waiting(seams, tmp
     assert index["preempted"] == ["req-1", "req-3", "req-4"]
     assert index["at"] is None and index["generators"] == {} and index["pool"] == P.pool_index(served_pool())
     rows = index["rows"]
-    assert rows["agree"] and not rows["shard"] and rows["blocks"] == 4 and rows["bytes"] == 2 * 4 * BLOCK_BYTES
+    assert rows["agree"] and rows["kept"] and not rows["shard"] and rows["blocks"] == 4
+    assert rows["bytes"] == 2 * 4 * BLOCK_BYTES
     assert [r["rank"] for r in rows["ranks"]] == [0, 1] and "generators" not in rows["ranks"][0]
     for rank in range(2):
         assert (tmp_path / "edge-0" / f"rows-{rank}.bin").read_bytes() == rows_of(ws[rank])[[1, 2, 3, 4]].numpy().tobytes()
     assert {k: v for k, v in index.items() if k != "pool"} == pool.edges[0]
+
+
+def test_an_edge_not_kept_is_copied_and_indexed_and_writes_no_rows(seams, tmp_path: Path) -> None:
+    sched = Sched()
+    sched.kv_cache_manager.block_pool = served_pool()
+    ws = [worker(r, 2) for r in range(2)]
+    cls, seam = seams(CP.Cut(every_steps=2), tmp_path, keep=[1])
+    core = cls(sched)
+    core.model_executor = executor(ws)
+    sched.add_request(Req(0))
+    for _ in range(6):
+        core.step()
+    for w in ws:
+        P.settle(w)
+    first, second = seam.made(core, "boundary").edges[:2]
+    assert (first["rows"]["kept"], second["rows"]["kept"]) == (False, True)
+    assert first["rows"]["bytes"] == second["rows"]["bytes"] == 2 * 4 * BLOCK_BYTES
+    assert sorted(p.name for p in (tmp_path / "edge-0").iterdir()) == ["index.json"]
+    assert sorted(p.name for p in (tmp_path / "edge-1").iterdir()) == [
+        "index.json", "rows-0.bin", "rows-0.json", "rows-1.bin", "rows-1.json"]
+    eng, _, load_seam, _ = fresh_engine(seams, tmp_path / "rerun", CP.Cut(every_steps=2), ws)
+    with pytest.raises(ValueError, match="edge 0's rows were not kept"):
+        P.load(eng, tmp_path / "edge-0", {"req-0": ([1], None, [9] * 8)}, seam=load_seam)
 
 
 def test_an_edge_is_refused_without_a_cut_and_under_shard_where_the_ranks_differ(seams, tmp_path: Path) -> None:
@@ -493,12 +518,15 @@ def test_a_load_is_refused_into_an_engine_that_is_not_the_reruns(seams, tmp_path
         P.load(eng, d, requests, seam=seam)
 
 
-def test_the_setting_is_a_directory_and_a_shard_switch() -> None:
+def test_the_setting_is_a_directory_a_shard_switch_and_the_edges_kept() -> None:
     assert P.pool_config({}) is None
-    assert P.pool_config({P.POOL_ENV: '{"dir": "/x"}'}) == {"dir": "/x", "shard": False}
+    assert P.pool_config({P.POOL_ENV: '{"dir": "/x"}'}) == {"dir": "/x", "shard": False, "keep": None}
     assert P.pool_config({P.POOL_ENV: '{"dir": "/x", "shard": true}'})["shard"] is True
+    assert P.pool_config({P.POOL_ENV: '{"dir": "/x", "keep": [2, 3]}'})["keep"] == [2, 3]
     for bad, why in (('{"shard": true}', "a JSON object with dir"), ('{"dir": "/x", "every": 2}', "unknown keys"),
-                     ('{"dir": "/x", "shard": 1}', "shard is true or false"), ("[]", "a JSON object with dir")):
+                     ('{"dir": "/x", "shard": 1}', "shard is true or false"), ("[]", "a JSON object with dir"),
+                     ('{"dir": "/x", "keep": 2}', "keep is a list of edge numbers"),
+                     ('{"dir": "/x", "keep": [true]}', "keep is a list of edge numbers")):
         with pytest.raises(ValueError, match=why):
             P.pool_config({P.POOL_ENV: bad})
 

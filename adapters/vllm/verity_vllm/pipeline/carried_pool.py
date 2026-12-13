@@ -32,9 +32,12 @@ the cut's own period counts every schedule, those that scheduled nothing too, so
 step of the window. The rerun's own ``edge-K+1`` is what serving's is compared with. `clear` empties the engine of the
 window it reran, so that one engine reruns window after window (`window_rerun.Rerun` drives it).
 
-``VERITY_CARRIED_POOL`` is a JSON object: ``dir`` (the directory, which holds request values) and ``shard`` (false by
-default). It needs ``VERITY_CUT``: the pool is copied at the cut's edges. Refused at an edge: a block still held, a
-request the scheduler keeps outside its waiting queue, and K/V whose layers' views don't cover one allocation.
+``VERITY_CARRIED_POOL`` is a JSON object: ``dir`` (the directory, which holds request values), ``shard`` (false by
+default) and ``keep``, the numbers of the edges whose rows are written (every edge's, by default): every edge is copied
+to host memory and has its index either way, so its stop is the same, and one not kept holds no rows to start a rerun
+from, for a server whose only storage is host memory and whose reruns are named before it serves. It needs
+``VERITY_CUT``: the pool is copied at the cut's edges. Refused at an edge: a block still held, a request the scheduler
+keeps outside its waiting queue, and K/V whose layers' views don't cover one allocation.
 
 vLLM loads its general plugins in each of its processes, so this module imports only the stdlib and
 `verity_vllm.settings` at import; the seam, torch and vLLM are imported where an edge or a worker uses them.
@@ -67,17 +70,20 @@ CHUNK = 1 << 28
 
 def pool_config(environ: Mapping[str, str] | None = None) -> dict[str, Any] | None:
     """``VERITY_CARRIED_POOL``'s JSON object (in ``environ``, by default the process environment), None where it isn't
-    set: ``dir`` (a directory) and ``shard`` (false by default)."""
+    set: ``dir`` (a directory), ``shard`` (false by default) and ``keep`` (edge numbers, or None for every edge)."""
     cfg = settings.get(POOL_ENV, environ)
     if cfg is None:
         return None
     if not isinstance(cfg, dict) or not isinstance(cfg.get("dir"), str) or not cfg["dir"]:
         raise ValueError(f"{POOL_ENV}: a JSON object with dir, a directory, not {json.dumps(cfg)[:80]!r}")
-    if unknown := set(cfg) - {"dir", "shard"}:
+    if unknown := set(cfg) - {"dir", "shard", "keep"}:
         raise ValueError(f"{POOL_ENV}: unknown keys {sorted(unknown)}")
     if type(cfg.get("shard", False)) is not bool:
         raise ValueError(f"{POOL_ENV}: shard is true or false, not {cfg['shard']!r}")
-    return {"dir": cfg["dir"], "shard": cfg.get("shard", False)}
+    keep = cfg.get("keep")
+    if keep is not None and not (isinstance(keep, list) and all(type(k) is int and k >= 0 for k in keep)):
+        raise ValueError(f"{POOL_ENV}: keep is a list of edge numbers, not {keep!r}")
+    return {"dir": cfg["dir"], "shard": cfg.get("shard", False), "keep": keep}
 
 
 # ------------------------------------------------------------------------------------------------- the pool's index
@@ -220,12 +226,13 @@ class _Out:
         self.writer.start()
 
 
-def copy_out(worker: Any, directory: str, ids: Sequence[int], resumed: Sequence[str], shard: bool) -> dict[str, Any]:
+def copy_out(worker: Any, directory: str, ids: Sequence[int], resumed: Sequence[str], shard: bool,
+             keep: bool = True) -> dict[str, Any]:
     """In a worker (the executor's ``collective_rpc``): copy this rank's rows of the carried blocks ``ids`` (ascending),
     or under ``shard`` its share of them, to host memory, part by part (`_parts`), each part's rows gathered on the card
-    and copied as one run, and start writing ``directory``/rows-RANK. Returns the rank, what it copied and how long it
-    took, a SHA-512 over `SAMPLE` of the blocks, the same on every rank, and each of ``resumed``'s sampling generator
-    (its seed and offset) where the runner keeps one."""
+    and copied as one run, and, under ``keep``, start writing ``directory``/rows-RANK. Returns the rank, what it copied
+    and how long it took, a SHA-512 over `SAMPLE` of the blocks, the same on every rank, and each of ``resumed``'s
+    sampling generator (its seed and offset) where the runner keeps one."""
     import torch
 
     runner, rank = worker.model_runner, int(worker.rank)
@@ -256,7 +263,8 @@ def copy_out(worker: Any, directory: str, ids: Sequence[int], resumed: Sequence[
     held = getattr(runner, "requests", None) or {}
     generators = {rid: [int(g.initial_seed()), int(g.get_offset())] for rid in resumed
                   if rid in held and (g := held[rid].generator) is not None}
-    out.write(Path(directory) / f"rows-{rank}", {"rank": rank, "blocks": mine, "parts": widths}, host)
+    if keep:
+        out.write(Path(directory) / f"rows-{rank}", {"rank": rank, "blocks": mine, "parts": widths}, host)
     return {"rank": rank, "blocks": len(mine), "bytes": len(mine) * sum(widths), "parts": len(parts),
             "wait_s": t1 - t0, "copy_s": t2 - t1, "sample": digest.hexdigest(), "generators": generators}
 
@@ -341,11 +349,13 @@ def _at(sched: Any) -> dict[str, int] | None:
 class CarriedPool:
     """One engine core's carried pools, an `engine.core_gate.Edge` due whenever the core's cut is (``cut_of(core)``, its
     `cut_plugin.Cut`): `take`, after the cut's, writes ``directory``/edge-K (the module's docstring) and keeps the
-    edge's record, without the pool's index, in ``edges``. ``edge`` is the next edge's number."""
+    edge's record, without the pool's index, in ``edges``. ``edge`` is the next edge's number, and ``keep`` the edges
+    whose rows are written, None for every edge."""
 
     def __init__(self, directory: Path, shard: bool, cut_of: Callable[[Any], Any],
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic, keep: Sequence[int] | None = None) -> None:
         self.dir, self.shard, self.cut_of, self.clock = Path(directory), shard, cut_of, clock
+        self.keep = None if keep is None else frozenset(keep)
         self.edge = 0
         self.edges: list[dict[str, Any]] = []
 
@@ -371,8 +381,10 @@ class CarriedPool:
         d = self.dir / f"edge-{self.edge}"
         d.mkdir(parents=True)
         t1 = self.clock()
+        kept = self.keep is None or self.edge in self.keep
         ranks = handle.core_executor(core).collective_rpc(
-            copy_out, args=(str(d), carried(index), [h["id"] for h in held if h["status"] == "PREEMPTED"], self.shard))
+            copy_out, args=(str(d), carried(index), [h["id"] for h in held if h["status"] == "PREEMPTED"], self.shard,
+                            kept))
         t2 = self.clock()
         ranks = sorted(ranks, key=lambda r: r["rank"])
         agree = len({r["sample"] for r in ranks}) == 1
@@ -381,7 +393,7 @@ class CarriedPool:
                                f"the pool: set {POOL_ENV}'s shard to false")
         rec = {"edge": self.edge, "step": int(sched.current_step), "at": _at(sched), "held": held,
                "preempted": sorted(sched.reset_preempted_req_ids), "generators": ranks[0].pop("generators"),
-               "rows": {"shard": self.shard, "agree": agree, "blocks": len(carried(index)),
+               "rows": {"shard": self.shard, "agree": agree, "kept": kept, "blocks": len(carried(index)),
                         "bytes": sum(r["bytes"] for r in ranks), "index_s": t1 - t0, "copy_s": t2 - t1,
                         "ranks": [{k: v for k, v in r.items() if k != "generators"} for r in ranks]}}
         (d / "index.json").write_text(json.dumps({**rec, "pool": index}, separators=(",", ":")))
@@ -415,6 +427,9 @@ def load(engine: Any, directory: str | Path, requests: Mapping[str, tuple[Sequen
     if sched.requests:
         raise RuntimeError(f"the engine already holds {len(sched.requests)} requests: an edge is loaded into a fresh "
                            "one, or one `clear` has emptied")
+    if not index["rows"]["kept"]:
+        raise ValueError(f"edge {index['edge']}'s rows were not kept ({POOL_ENV}'s keep): a rerun starts from an edge "
+                         "that was")
     if short := [h["id"] for h in index["held"] if h["id"] not in requests or len(requests[h["id"]][2]) < h["n"]]:
         raise ValueError(f"{len(short)} requests the edge held are not given with their outputs so far ({short[0]} first)")
     put_index(sched.kv_cache_manager.block_pool, index["pool"])
@@ -487,7 +502,7 @@ def make(cfg: Mapping[str, Any]) -> Callable[[Any], CarriedPool]:
         from verity_vllm.engine.core_gate import SEAM
 
         Path(cfg["dir"]).mkdir(parents=True, exist_ok=True)
-        return CarriedPool(Path(cfg["dir"]), cfg["shard"], lambda c: SEAM.made(c, "cut"))
+        return CarriedPool(Path(cfg["dir"]), cfg["shard"], lambda c: SEAM.made(c, "cut"), keep=cfg["keep"])
     return for_core
 
 

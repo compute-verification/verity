@@ -62,6 +62,9 @@ def window(arm_dir: Path, k: int) -> dict[str, Any]:
     carry the served trace's indices."""
     d0, opening = edge(arm_dir, k)
     d1, closing = edge(arm_dir, k + 1)
+    if unkept := [e["edge"] for e in (opening, closing) if not e["rows"].get("kept", True)]:
+        raise SystemExit(f"{arm_dir} kept no rows of edge {unkept[0]} ({S.POOL_KEEP_ENV}): the window of edge {k} is "
+                         f"rerun from edge {k}'s rows and compared with edge {k + 1}'s")
     if opening["at"] is None or closing["at"] is None:
         raise SystemExit(f"{arm_dir}'s edges name no place in a step trace: a rerun reads the trace of an arm that records")
     lo, hi = opening["at"]["before_step"], closing["at"]["before_step"]
