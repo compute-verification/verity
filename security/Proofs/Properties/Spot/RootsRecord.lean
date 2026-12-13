@@ -429,6 +429,13 @@ theorem fieldTreesOf_trees (ts : Std.HashSet String) (rec : Json) : FieldTrees r
     rw [Std.HashMap.getD_empty] at hfe
     simp at hfe
 
+theorem getD_e5j (d l r t : Json) (b : String) :
+    getD (Json.mkObj [("domain", d), ("leaves", l), ("port", .str b), ("root", r), ("tree", t)]) "port" = .str b ∧
+    getD (Json.mkObj [("domain", d), ("leaves", l), ("port", .str b), ("root", r), ("tree", t)]) "root" = r ∧
+    getD (Json.mkObj [("domain", d), ("leaves", l), ("port", .str b), ("root", r), ("tree", t)]) "domain" = d ∧
+    getD (Json.mkObj [("domain", d), ("leaves", l), ("port", .str b), ("root", r), ("tree", t)]) "leaves" = l := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> with_unfolding_all rfl
+
 /-- **`fieldRootIn`'s root is the record's root at `<template>/<field>`**, under the reader's port name. -/
 theorem fieldRootIn_carries {rec : Json} {ft : Std.HashMap String (Array (String × Json))} (hft : FieldTrees rec ft)
     {template field port : String} {r : Json} (h : OneStageZk.fieldRootIn ft template field port = some r) :
@@ -440,7 +447,7 @@ theorem fieldRootIn_carries {rec : Json} {ft : Std.HashMap String (Array (String
   subst hf
   try dsimp only
   obtain ⟨-, r0, hm, hp, hr, hd, hl⟩ := hft template (f, e) (Array.mem_of_find?_eq_some hfe)
-  obtain ⟨h1, h2, h3, h4⟩ := getD_e4 (getD e "domain") (getD e "leaves") (getD e "root") port
+  obtain ⟨h1, h2, h3, h4⟩ := getD_e5j (getD e "domain") (getD e "leaves") (getD e "root") (getD e "tree") port
   exact ⟨h1, r0, hm, hp, h2.trans hr, h3.trans hd, h4.trans hl⟩
 
 /-- **Each root `ownFieldsOf` returns is one of `roots`, or a tree `ft` files.** -/
