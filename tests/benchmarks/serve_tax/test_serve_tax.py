@@ -13,6 +13,7 @@ import pytest
 import serve_tax as S
 
 from verity.protocols.accounting.network.prover import admission as NA
+from verity_vllm.engine import kv_offload as KV
 from verity_vllm.pipeline.research_outputs import PRIVATE
 
 
@@ -760,20 +761,18 @@ def test_the_published_arm_starts_the_server_as_the_models_recipe_does(tmp_path,
     assert S.ARMS["published"].parent == "compiled" and S.changes_of("published") == []
 
 
-def test_the_kv_offload_arm_is_prod_record_with_vllms_own_connector_storing_eagerly():
-    """The arm's line is prod-record's with vLLM's connector alone added, so its cost over prod-record is the copy's:
-    the connector vLLM ships, in the mode that copies each block as it fills. The one plugin it adds lets the connector
-    start where the driver refuses to register its host memory."""
+def test_the_kv_offload_arm_is_prod_record_with_vllms_connector_storing_eagerly():
+    """The arm's line is prod-record's with the KV offload connector alone added, so its cost over prod-record is the
+    copy's: vLLM's connector with the adapter's worker, in the mode that copies each block as it fills."""
     glm = S.MODELS["glm53"]
     line = {a: S.server_argv(S.ARMS[a], glm, Path("/ck"), 8000, max_model_len=262144)
             for a in ("prod-record", "prod-record-kv-offload")}
     assert line["prod-record-kv-offload"] == [*line["prod-record"], *S.KV_OFFLOAD]
     config = json.loads(S.KV_OFFLOAD[1])
-    assert config["kv_connector"] == "SimpleCPUOffloadConnector" and config["kv_role"] == "kv_both"
-    assert config["kv_connector_extra_config"] == {"cpu_bytes_to_use": S.KV_OFFLOAD_BYTES}
-    assert replace(S.ARMS["prod-record-kv-offload"], args=(), general=(), parent=None, what="") == replace(
-        S.ARMS["prod-record"], general=(), parent=None, what="")
-    assert S.ARMS["prod-record-kv-offload"].general == (*S.ARMS["prod-record"].general, *S.OFFLOAD_MEMORY)
+    assert (config.pop("kv_connector"), config.pop("kv_connector_module_path")) == (KV.CONNECTOR, KV.MODULE)
+    assert config == {"kv_role": "kv_both", "kv_connector_extra_config": {"cpu_bytes_to_use": S.KV_OFFLOAD_BYTES}}
+    assert replace(S.ARMS["prod-record-kv-offload"], args=(), parent=None, what="") == replace(
+        S.ARMS["prod-record"], parent=None, what="")
     assert set(S.changes_of("prod-record-kv-offload")) - set(S.changes_of("prod-record")) == {"vLLM's KV offload"}
     assert S.stock_of("prod-record-kv-offload") == "prod" and not S.ARMS["prod-record-kv-offload"].edges
 
