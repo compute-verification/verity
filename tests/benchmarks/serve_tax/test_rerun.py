@@ -104,10 +104,23 @@ def test_a_window_is_refused_without_its_edges_or_a_requests_ids(tmp_path: Path)
 
 
 def test_edges_says_what_each_kept_edges_copy_took_and_no_hash_of_its_rows(tmp_path: Path):
-    got = RR.edges(arm(tmp_path))
+    d = arm(tmp_path)
+    got = RR.edges(d)
     assert [(e["edge"], e["step"], e["held"], e["resumed"], e["rows"]["blocks"]) for e in got] == [
         (0, 5, 2, 1, 2), (1, 9, 3, 2, 3), (2, 12, 0, 0, 2)]
     assert "sample" not in json.dumps(got) and got[0]["rows"]["copy_s"] == 0.5
+    assert [(e["cut"], e["stop_s"]) for e in got] == [(None, None)] * 3
+
+
+def test_an_edges_stop_is_the_cuts_drain_wait_and_cut_with_the_pools_index_and_copy(tmp_path: Path):
+    d = arm(tmp_path)
+    log = priv(d) / RR.S.CUT_DIR
+    log.mkdir()
+    (log / "cut.9.jsonl").write_text("".join(
+        json.dumps({"edge": k, "drain_s": 0.25, "wait_s": 1.0, "cut_s": 0.125, "cut": [{"id": A}]}) + "\n" for k in (0, 1)))
+    got = RR.edges(d)
+    assert got[0]["cut"] == {"drain_s": 0.25, "wait_s": 1.0, "cut_s": 0.125} and A not in json.dumps(got)
+    assert [e["stop_s"] for e in got] == [1.875, 1.875, None]
 
 
 class Sched:

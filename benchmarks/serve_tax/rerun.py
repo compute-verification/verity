@@ -213,17 +213,27 @@ def copied(rows: dict[str, Any]) -> dict[str, Any]:
     return {**rows, "ranks": [{x: v for x, v in r.items() if x != "sample"} for r in rows["ranks"]]}
 
 
+#: what the cut's log says an edge took, in seconds: the engine draining the steps in flight, the wait for the open
+#: requests' outputs to be released, and the cut itself
+CUT_SECONDS = ("drain_s", "wait_s", "cut_s")
+
+
 def edges(arm_dir: Path) -> list[dict[str, Any]]:
     """What each edge the arm's server kept cost and carried, in order: its number, its scheduler step, the requests it
-    held, and its copy (`copied`)."""
+    held, its copy (`copied`), what the cut's log says the cut took before it (``cut``: `CUT_SECONDS`), and the engine's
+    whole stop at the edge (``stop_s``: those, the pool's index and the copy), None where the cut kept no log of it."""
     private = S.private_of(arm_dir)
     found = sorted((private / S.POOL_DIR).glob("edge-*/index.json"), key=lambda p: int(p.parent.name.split("-")[1])) \
         if private else []
+    cuts = {c["edge"]: {k: c[k] for k in CUT_SECONDS} for f in sorted((private / S.CUT_DIR).glob("cut.*.jsonl"))
+            for c in map(json.loads, f.read_text().splitlines())} if private else {}
     out = []
     for p in found:
         e = json.loads(p.read_text())
+        cut = cuts.get(e["edge"])
         out.append({"edge": e["edge"], "step": e["step"], "at": e["at"], "held": len(e["held"]),
-                    "resumed": sum(h["status"] == "PREEMPTED" for h in e["held"]), "rows": copied(e["rows"])})
+                    "resumed": sum(h["status"] == "PREEMPTED" for h in e["held"]), "rows": copied(e["rows"]), "cut": cut,
+                    "stop_s": cut and sum(cut.values()) + e["rows"]["index_s"] + e["rows"]["copy_s"]})
     return out
 
 
