@@ -515,7 +515,8 @@ def test_a_registered_files_committed_trees_are_its_windows(tmp_path):
     """A member's registered port that opens a committed tree, a value ``committed/<port>``, is held to the record's
     root of it (`OneStageZk.treePortsHeld`) before any session: a genuine tree at another root (the last window's), the
     window's root under another domain, another leaf count, another member's own tree, and a tree the record holds no
-    root of are each refused by name, and a port whose value is a writer's field tree's name is refused by name."""
+    root of are each refused by name, and a port whose value is a writer's field tree's name is held to the record's
+    root of that tree the same way."""
     w = Window(tmp_path)
     ms = w.params["proofs"]["members"]
     tree = {"domain": "cc" * 64, "leaves": 4, "port": "a/out", "root": "33" * 64}
@@ -542,15 +543,17 @@ def test_a_registered_files_committed_trees_are_its_windows(tmp_path):
     assert "opens the committed tree" not in (why(value=f"committed/{A}/out", root=ROOTS[A][0], domain=ROOTS[A][1])
                                               or "")
     assert why(value=f"committed/{A}/out") == other(f"{A}/out", "root")
-    assert why(value="a/o0") == M.wired_tree_why(B, "x")
-    assert why(value="b/o0") == M.wired_tree_why(B, "x")
+    for t, n, r, d in TREES.values():
+        assert why(value=t) == other(t, "root")
+        assert why(value=t, root=r, domain=d, leaves=n + 1) == other(t, "leaf count")
+        assert "opens the committed tree" not in (why(value=t, root=r, domain=d, leaves=n) or "")
 
 
 def test_a_members_own_output_opens_its_templates_field_tree(tmp_path):
     """A member's registered output port ``o0`` whose value is its own template's field tree, ``b/o0``, is held to the
-    registration's root of that tree (`OneStageZk.portTreeHeld`): at the tree's root it passes this check, at another
-    root it is refused by name, and the same value at another member's template, or at a wired input, is still refused
-    by `wired_tree_why`."""
+    registration's root of that tree (`OneStageZk.portTreeHeld`): at the tree's root it passes this check and at another
+    root it is refused by name, and so is the same value at another member's port or at an input, which the member's
+    header then holds only at the tree its slice holds the port at (`OneStageZk.headerHeldAt`)."""
     w = Window(tmp_path)
     ms = w.params["proofs"]["members"]
     tree, record = RECORD["roots"][3], RECORD
@@ -559,12 +562,11 @@ def test_a_members_own_output_opens_its_templates_field_tree(tmp_path):
         reg = {"format": "verity/registered-reads/v2",
                "ports": {port: {"value": "b/o0", "root": root, "domain": tree["domain"], "leaves": 3}}}
         return w.run(record=record, params=w.params | {"proofs": {"members": {**ms, who: ms[who] | {"registered": reg}}}})[1]
-    assert "b/o0" not in (why() or "") and M.wired_tree_why(B, "o0") != why()
-    assert why(root="44" * 64) == (f"registered: member {B}'s port o0 opens the committed tree b/o0 at another root "
-                                   "than the registration's: a statement opens its window's registered tree, never "
-                                   "another window's or another member's")
-    assert why(who=A) == M.wired_tree_why(A, "o0")
-    assert why(port="x") == M.wired_tree_why(B, "x")
+    for who, port in ((B, "o0"), (A, "o0"), (B, "x")):
+        assert "b/o0" not in (why(who, port) or "")
+        assert why(who, port, root="44" * 64) == (
+            f"registered: member {who}'s port {port} opens the committed tree b/o0 at another root than the "
+            "registration's: a statement opens its window's registered tree, never another window's or another member's")
 
 
 @lean
