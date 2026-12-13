@@ -769,32 +769,40 @@ def _wired_roots(desc: Mapping[str, Any], ranges: Sequence[Sequence[Any]], ms: M
                  roots: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
     """`OneStageZk.fieldRoots` at C's wiring under the partition's `ranges` (`derivedWiring`), where C's root has an
     edge (`hasEdge`): each member's roots with, for each wire whose reader units meet its own, its writer's output
-    field's tree under the reader's port, the first wire's of each port. A member's own root at a wired port refuses
-    (`own_root_why`); `Outside` where C's wiring is refused."""
+    field's tree under each reader row the wire fills (`Wiring.rowsOf`: the port, or its row ``<port>#<j>`` where C
+    cuts it), the first wire's of each row. A member's own root at a wired row refuses (`own_root_why`); `Outside`
+    where C's wiring is refused."""
     if not EG.has_edge(desc):
         return roots
     try:
-        got = EG.edges(desc, ranges, {"templates": {t: {} for _k, t, _a, _c in ranges}, "cuts": EG.io_cuts(desc, ranges)})
+        cuts = EG.io_cuts(desc, ranges)
+        got = EG.edges(desc, ranges, {"templates": {t: {} for _k, t, _a, _c in ranges}, "cuts": cuts})
     except ValueError as e:
         raise Outside(f"C's wiring: {e}") from None
     if "refusal" in got:
         raise Outside(f"C's wiring: {got['refusal']}")
     lbase = _local_bases(ranges)
     reach = _reaching(ranges, lbase, got["wires"])
+
+    def rows_of(w: Mapping[str, Any]) -> list[str]:
+        k = cuts.get(w["reader"], {}).get(w["port"], 1)
+        return [w["port"] if k <= 1 else f"{w['port']}#{w['cut'][0] + i}" for i in range(w["cut"][1])]
+
     out = {}
     for name, m in ms.items():
         first, n = m["units"][0][0], _count(m)
         own = roots.get(name, [])
         wires = reach(first, n) if n >= 1 else [w for w in got["wires"] if _wire_reaches(ranges, lbase, first, n, w)]
-        if (w := next((w for w in wires if any(r.get("port") == w["port"] for r in own)), None)):
-            raise _Refused(own_root_why(name, w["port"]))
+        if (p := next((p for w in wires for p in rows_of(w) if any(r.get("port") == p for r in own)), None)):
+            raise _Refused(own_root_why(name, p))
         mine = list(own)
         for w in wires:
-            if not any(r.get("port") == w["port"] for r in mine):
-                e = next((e for f, e in ft.get(w["writer"], ()) if f == w["out"]), None)
-                if e is not None:
-                    mine.append({"domain": e.get("domain"), "leaves": e.get("leaves"), "port": w["port"],
-                                 "root": e.get("root")})
+            for p in rows_of(w):
+                if not any(r.get("port") == p for r in mine):
+                    e = next((e for f, e in ft.get(w["writer"], ()) if f == w["out"]), None)
+                    if e is not None:
+                        mine.append({"domain": e.get("domain"), "leaves": e.get("leaves"), "port": p,
+                                     "root": e.get("root")})
         out[name] = mine
     return out
 

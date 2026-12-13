@@ -667,10 +667,11 @@ def OWN_ROOT_WHY (member port : String) : String :=
 /-- **The members' roots with their wired ports'**: each member's roots (`roots`), then, for each wire of the wiring
 `W` whose reader units meet the member's (a wire's are its template's own count, so a range's are those of its
 template's earlier ranges on), its writer's output field's tree among the window's trees `ft` (`fieldTreesOf`,
-`fieldRootIn`), the first wire's of each port. A wired port the member holds a root of its own of is refused by name
-(`OWN_ROOT_WHY`). A reader's wired rows are references with paths into that tree; one whose writer's field the record
-names no tree of gets none, so its member's public file naming it is refused by name (`UNWIRED_WHY`). Its cost is the
-members' and the wires' numbers, each lookup among one template's fields. -/
+`fieldRootIn`), under each row the wire fills (`Wiring.rowsOf`: the port, or its row `<port>#<j>` where C cuts it,
+the name the member's public file gives the row), the first wire's of each row. A wired row the member holds a root of
+its own of is refused by name (`OWN_ROOT_WHY`). A reader's wired rows are references with paths into that tree; one
+whose writer's field the record names no tree of gets none, so its member's public file naming it is refused by name
+(`UNWIRED_WHY`). Its cost is the members' and the wires' numbers, each lookup among one template's fields. -/
 def fieldRoots (W : Spot.Wires.Wiring) (rs : Array (String × Nat × Nat)) (ms : Array Member)
     (ft : Std.HashMap String (Array (String × Json))) (roots : Std.HashMap String (Array Json)) :
     V (Std.HashMap String (Array Json)) :=
@@ -678,13 +679,16 @@ def fieldRoots (W : Spot.Wires.Wiring) (rs : Array (String × Nat × Nat)) (ms :
   ms.foldlM (fun acc m => do
     let inRange := wireReaches rs lbase m
     let own := roots.getD m.name #[]
-    if let some w := W.wires.find? fun w => inRange w && own.any (getD · "port" == Json.str w.port) then
-      throw (OWN_ROOT_WHY m.name w.port)
+    if let some p := W.wires.findSome? fun w =>
+        if inRange w then (W.rowsOf w).find? fun p => own.any (getD · "port" == Json.str p) else none then
+      throw (OWN_ROOT_WHY m.name p)
     let mine := W.wires.foldl (fun (got : Array Json) w =>
-      if got.any (getD · "port" == Json.str w.port) || !inRange w then got
-      else match fieldRootIn ft w.writer w.out w.port with
-        | some r => got.push r
-        | none => got) own
+      if !inRange w then got
+      else (W.rowsOf w).foldl (fun (got : Array Json) p =>
+        if got.any (getD · "port" == Json.str p) then got
+        else match fieldRootIn ft w.writer w.out p with
+          | some r => got.push r
+          | none => got) got) own
     pure (acc.insert m.name mine)) roots
 
 /-- **C's wiring under the partition**: the templates of the partition's ranges `rs`, read off C
@@ -1882,6 +1886,20 @@ private def wiredSliceT (W : Spot.Wires.Wiring) : Json :=
 #guard refusal (headerHeld (wiredSliceT (wiringT false)) (headerT 2 [("x", "aa"), ("z", "bb")])) == UNWIRED_WHY "x"
 #guard refusal (headerHeld (wiredSliceT (wiringT true "V")) (headerT 2 [("x", "aa"), ("z", "bb")])) ==
   UNWIRED_WHY "x"
+
+/-- `wiringT` with `R`'s port `x` cut two ways, each row wired from `W`'s output `y`: its rows are `x#0` and `x#1`. -/
+private def cutWiringT : Spot.Wires.Wiring :=
+  let w := (wiringT true).wires.head!
+  { wiringT true with cuts := [("R", [("x", 2)])], wires := [w, { w with cut0 := 1 }] }
+
+-- a cut port's rows are held under the names the block circuit gives them (`cutRows`), never the bare port
+#guard (cutRows [("x", 2)] #[("x", 32)]).map (·.1) == #[Spot.Wires.rowName "x" 0 2, Spot.Wires.rowName "x" 1 2]
+#guard (cutRows [] #[("x", 32)]).map (·.1) == #[Spot.Wires.rowName "x" 0 1]
+#guard cutWiringT.wires.map cutWiringT.rowsOf == [["x#0"], ["x#1"]]
+#guard refusal (headerHeld (wiredSliceT cutWiringT) (headerT 2 [("x#0", "aa"), ("x#1", "aa"), ("z", "bb")])) == ""
+#guard refusal (headerHeld (wiredSliceT cutWiringT) (headerT 2 [("x", "aa"), ("z", "bb")])) == UNWIRED_WHY "x"
+#guard refusal (headerHeld (wiredSliceT cutWiringT) (headerT 2 [("x#0", "aa"), ("z", "bb")])) ==
+  "public file: not the registration's: roots, domains"
 
 /-- A row of 16 `v16` leaves, a `Gemm{K=16, N=16}` unit's `x` and its output. -/
 private def rowT : Flock.Program.Ty := .array 16 (.value 16)
