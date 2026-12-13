@@ -5,9 +5,9 @@ public import Definitions.Pouw.HeadlineDc.Sm100
 /-!
 # B200 (sm_100)'s measured headline instance: DC-100-ri and `dither-2s-licpw-redux-ldtm0-l32` (trusted; generated)
 
-Written by `calibration/machine_model/verity_machine_model/lean_headline_dc.py` from the machine model's data (`calibration/machine_model/data`),
-and checked against it by `tests/benchmarks/pouw/test_lean_headline_dc.py`: edit the data and rerun the exporter, never
-this file. `ResourceAccounting.Guarantees.TS.Sm100MeasuredHeadline` reads it.
+Written by `calibration/machine_model/verity_machine_model/lean_headline_dc.py` from the machine model's data
+(`calibration/machine_model/data`), and checked against it by `tests/benchmarks/pouw/test_lean_headline_dc.py`: edit the
+data and rerun the exporter, never this file. `ResourceAccounting.Guarantees.TS.Sm100MeasuredHeadline` reads it.
 
 * `rowNames`, `dc100ri`, `machine`: the measured vector DC-100-ri, 9 rows of SMSP-cycles a warp instruction at its
   epoch's census, each sparse over `Sm100.classes`; every facet SM-clocked, f_max 1965 MHz. `UNLISTED` is A2's catch-all

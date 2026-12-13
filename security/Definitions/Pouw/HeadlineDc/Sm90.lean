@@ -5,9 +5,9 @@ public import Definitions.Pouw.HeadlineDc.Encoding
 /-!
 # H200 (sm_90)'s headline instance: DS-90 and `dither-2s-licpw-redux-p1-l32` (trusted; generated)
 
-Written by `calibration/machine_model/verity_machine_model/lean_headline_dc.py` from the machine model's data (`calibration/machine_model/data`),
-and checked against it by `tests/benchmarks/pouw/test_lean_headline_dc.py`: edit the data and rerun the exporter, never
-this file. `ResourceAccounting.Guarantees.TS.Sm90SheetHeadline` reads it.
+Written by `calibration/machine_model/verity_machine_model/lean_headline_dc.py` from the machine model's data
+(`calibration/machine_model/data`), and checked against it by `tests/benchmarks/pouw/test_lean_headline_dc.py`: edit the
+data and rerun the exporter, never this file. `ResourceAccounting.Guarantees.TS.Sm90SheetHeadline` reads it.
 
 * `classes`: the 50 instruction classes of the DS-90 census, in the order `Fin 50` indexes them. `NOROW` is A2's
   catch-all: every warp instruction no other class names counts there, at its issue slot alone.
