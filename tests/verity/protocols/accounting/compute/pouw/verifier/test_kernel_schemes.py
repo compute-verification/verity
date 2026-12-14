@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from verity.site.device import gpu_card_called
+from verity.hardware.device import gpu_card_called
 from verity.protocols.experimental.dither.scheme import DITHER
 from verity.protocols.accounting.compute.pouw import scheme as pouw_scheme
 from verity.protocols.accounting.compute.pouw.prover import circuit, schemes

@@ -6,9 +6,9 @@ list: PoUS's setup, and Pearl+'s run and registration's log's check with their s
 verifier and the prover, and each attester of an entry that is its run's own rounds: the memory attester in onsite's
 two, for PoUS, PoUB and the wipe, and the network attester in onsite's, for the network period. Pearl+'s run, its own
 rounds in remote's and onsite's, is between the prover and the verifier. A configuration that names a list builds
-to it on the one loop (`verity.build.build`). The list's rule and each refusal it adds are its package's `#guard`s
-(`CoreComposition/Guards.lean`). The host answers a list's entries, by id, in its order, and none for a spec that
-is no list."""
+to it on the one loop (`verity.build.build`). The list's rule and each refusal it adds are the protocol examples' test
+package's `#guard`s (`tests/verity/protocols/lean/ProtocolExamples/CompositionGuards.lean`). The host answers a list's
+entries, by id, in its order, and none for a spec that is no list."""
 
 from __future__ import annotations
 

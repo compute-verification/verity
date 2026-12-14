@@ -9,11 +9,11 @@ The workload is Serve_v1 (`benchmarks/network_sim/workload/served.py`) at a ladd
 word-level and on bits. On bits it is `lift.on_bits`: every Definition Serve_v1 reaches, lifted to bits all
 the way down (`ir="boolean"` can't derive Serve_v1; `lift.py`'s docstring says why). Two verifiers are measured:
 
-* `measure`, the inference-only check: `inference-only-check --policy` (`InferenceOnlyCheck.Desc`, one summary per Definition) on an instance whose θ is
+* `measure`, the inference-only check: `inference-only-verifier --policy` (`InferenceOnlyVerifier.Desc`, one summary per Definition) on an instance whose θ is
   the registered inputs and whose inference blocks are the root's Calls, one each. `--policy` leaves out θ's provenance
-  (`InferenceOnlyCheck.Theta`), which reads the registration log and adds work in θ's length and the log's. Where the unrolled
+  (`InferenceOnlyVerifier.Theta`), which reads the registration log and adds work in θ's length and the log's. Where the unrolled
   circuit is small enough (`--unrolled-max`), the instance expanded gate by gate also goes through
-  `inference-only-check --policy --unrolled` (`InferenceOnlyCheck.check`, the gate-by-gate reference), and the two verdicts must agree.
+  `inference-only-verifier --policy --unrolled` (`InferenceOnlyVerifier.check`, the gate-by-gate reference), and the two verdicts must agree.
 * `partition`, the one-stage verifier's partition: `spot-difftest`'s `partition` (`Partition.units`, `strata`,
   the expanded sampling design and the digest, as the verifier computes them) on Serve_v1 under the template query of its
   Calls (`Q_template_instances`), under `Q_word` v1 and `Q_call` v1 at `X = 16` where its Calls' distinct Definitions are
@@ -33,16 +33,16 @@ research run --on auto --project verity --source . --cwd clone [--mem-gb 32] -- 
   uv run verity bench verifier_cost scaling NAME [ARG ...]   # a script below at its small sizes (scaling --list)
 ~~~
 
-`inference_only_glm.sh` runs `inference-only-check --policy` on GLM-5.3's registered Programs: the eight per-rank workload Programs of the B1
+`inference_only_glm.sh` runs `inference-only-verifier --policy` on GLM-5.3's registered Programs: the eight per-rank workload Programs of the B1
 Build (vLLM, TP8 on 8×H200, a 256-token prompt and 32 sampled tokens), each checked against the Build's pinned
-digest. A registered Program's root is its inputs and one Call, the request, so the only division `InferenceOnlyCheck.Desc` can
+digest. A registered Program's root is its inputs and one Call, the request, so the only division `InferenceOnlyVerifier.Desc` can
 check on it is that one inference block; and its weights are bound per run (`Input<w>_v1`), so θ can't hold them
 (`theta-not-registered`). `inference_only_glm.py` (its docstring has the cases) derives Programs with the same computed gates and
 wires: rank 0's with its weights bound at registration (θ), one inference block per rank; and the eight ranks' requests joined into
 one Definition the node's root calls once, each collective reading the other ranks' partials where it read its
 `peers_*` inputs, one inference block per node session. The node's session is checked at the demo's policy, Γ = 2^44 gates and
 α = 2^-25 bits per gate (`GAMMA`, `ALPHA`), and at its four neighbours. Finer divisions of a whole session (per step,
-per layer, per Call) aren't checked here: their root would be the request's body, whose reads `InferenceOnlyCheck.Desc` holds as
+per layer, per Call) aren't checked here: their root would be the request's body, whose reads `InferenceOnlyVerifier.Desc` holds as
 segments of gates, each Definition's return coalesced into runs (`Desc.coalesce`). Three of rank 0's Definitions (the router, the fused all-reduce and norm, an FP8 linear layer) go per Call and in
 all through `--policy`, `--policy --unrolled` and the Python reference, which must agree. `$OUT/results.json`
 (`verity/nci-glm/v1`) has a row per check: the Program's SHA-512, bytes, root nodes and gates, the division, the verdict
@@ -68,11 +68,11 @@ research run --project verity --on vy-nebius-cpu-2 --source . --cwd clone --mem-
   - `--policy` at A (Γ = 2^44, α = 2^-25);
   - at C (α = 2^-28) with Γ = 2^44 and with Γ = 2^52;
   - at A's four neighbours.
-- **Each `inference-only-check`** decodes the whole descriptor (about 50 GB resident for a whole-node session).
+- **Each `inference-only-verifier`** decodes the whole descriptor (about 50 GB resident for a whole-node session).
   `--check-mem-gb` caps each one's address space, which runs about 15 GB above its resident peak, so a check that
   outgrows its share of the run's `--mem-gb` fails rather than the node. A dry run on a root `Desc` can't read ends
   there.
-- **The root must be inputs and one Call.** `InferenceOnlyCheck.Desc` can't hold a session laid out as the root's own nodes
+- **The root must be inputs and one Call.** `InferenceOnlyVerifier.Desc` can't hold a session laid out as the root's own nodes
   (`root_calls` in `results.json` counts them), for the reason above.
 
 ~~~sh
@@ -263,7 +263,8 @@ has none.
 Apart from `inference_only_glm`'s inputs, nothing here is a served Program: `on_bits`'s output and `inference_only_glm`'s derived Programs are
 this benchmark's constructions, and nothing outside this directory reads them.
 
-The suite (`tests/test_mains.py`, which `check` runs after its Lean steps) holds every `<name>/Main.lean` here to the
+The suite (`tests/benchmarks/verifier_cost/test_mains.py`, which `check` runs after its Lean steps) holds every
+`<name>/Main.lean` here to the
 verifier it times: each must still elaborate in the checkout's package, `whole_run.py DIR toy 146 --check` must still
 accept the run it writes, and the ledger replay's generators must still write a ledger the challenger accepts and a
 period PoUW's period check accepts. It builds no executable and runs no benchmark. Each main is also one of `scaling`'s

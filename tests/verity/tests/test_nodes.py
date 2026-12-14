@@ -23,8 +23,8 @@ from pathlib import Path
 import pytest
 
 from verity.errors import InvalidArtifact
-from verity.site import device as S
-from verity.site.device import (MARKS, OUTSIDE, SCHEMES, TIERS, Auditor, ClockPremise, HostFigures, Link, Loc, Malformed,
+from verity.hardware import device as S
+from verity.hardware.device import (MARKS, OUTSIDE, SCHEMES, TIERS, Auditor, ClockPremise, HostFigures, Link, Loc, Malformed,
                            Sheet, auditor_host, clock_drift, node_figures)
 from verity.protocols.registration.verifier.site_log import (NO_LINE_RATE, STORAGE_PATH, Entry, Refused, Registration,
                                                              check, of_log, refusal)
@@ -222,7 +222,7 @@ def test_onsite_refuses_a_nodes_own_ways_out(kind: str, attester: tuple[str, str
 
 @pytest.mark.parametrize("kind", WIRED)
 def test_a_attester_links_to_one_host_and_the_outside(kind: str) -> None:
-    """The stand-in's two links are the Site's shape of a certified way out, at the interfaces' rates summed: the
+    """The stand-in's two links are the hardware description's shape of a certified way out, at the interfaces' rates summed: the
     storage path's rate is not in the sum, and no attester is at an end of its link. A network attester with its link to
     the outside missing, or linked to a second host, is refused by `kind`."""
     log = log_of(kind, "remote", ATTESTER)
@@ -241,7 +241,7 @@ def test_a_attester_links_to_one_host_and_the_outside(kind: str) -> None:
 
 @pytest.mark.parametrize("kind", WIRED)
 def test_only_onsites_uncertified_refuses_a_host_with_a_bare_link_beside_its_attester(kind: str) -> None:
-    """No rule of the Site refuses a host that has a bare link out beside a certified one: `remote` accepts the entry
+    """No rule of the hardware description refuses a host that has a bare link out beside a certified one: `remote` accepts the entry
     with both. `onsite` refuses it by `uncertified`. With a network attester named and the interface's bare link taken out,
     takes the eight-card node's entry, storage path and all, since that link says why no certifier splits it: a
     network attester on the interface does not mediate the disks, so the site is not mediated. Without the path's link too,
@@ -335,7 +335,7 @@ def test_the_quoted_ways_out() -> None:
 
 @pytest.mark.parametrize("kind", S.node_kinds(directory=NODE_FILES))
 def test_every_leaf_states_a_ceiling_on_its_read(kind: str) -> None:
-    """Every memory leaf of every node file states a rate in bytes a second, above 0 and marked `ceiling`: the Site's
+    """Every memory leaf of every node file states a rate in bytes a second, above 0 and marked `ceiling`: the hardware description's
     check of a leaf's rate refuses 0, and a measured rate or a limit somebody sets bounds nothing. The DRAM leaf's is
     its host card's `memory.bandwidth_max`, and a disk's is at most its host card's `disk.read_max`, the lanes every
     disk's bytes enter the server by."""
@@ -374,7 +374,7 @@ def test_the_quoted_leaf_rates() -> None:
 
 @pytest.mark.parametrize("kind", READ)
 def test_the_leaves_are_the_ones_the_entry_registers(kind: str) -> None:
-    """`leaves` and the Site's entry read one file: the same leaves under the host, by id, tier and bytes, in
+    """`leaves` and the hardware description's entry read one file: the same leaves under the host, by id, tier and bytes, in
     the same order, and each tier's rate is the host card's ceiling in bits."""
     node = S.load_node(kind, directory=NODE_FILES, cards_directory=CARD_FILES)
     each, together = S.leaves(node, HOST, cards_directory=CARD_FILES)
@@ -708,7 +708,7 @@ def test_a_hosts_clock_on_a_premise_is_its_premise() -> None:
 
 def test_a_number_marked_premise_never_becomes_the_auditors_drift() -> None:
     """A premise is not a figure: the auditor takes none from it for its host, so a row that reads a device's drift
-    from the Site prints no premise only where the card's mark is `ceiling`, and the same number then gives the
+    from the hardware description prints no premise only where the card's mark is `ceiling`, and the same number then gives the
     figure and no premise."""
     premise = clock_drift("vy-auditor-1", S.load_card(TIMEBASE, directory=CARD_FILES))
     assert isinstance(premise, ClockPremise) and not isinstance(premise, Fraction)
@@ -767,8 +767,8 @@ def _clocked(kind: str, card: dict) -> tuple[Registration, Auditor]:
 def test_a_attester_reads_its_hosts_clock_and_a_premise_is_no_figure(kind: str) -> None:
     """A network attester registered in an auditor's device reads that host's clock. Where the time base's drift is a premise
     the host states its time base and no drift, the auditor takes none for it, the log is accepted, the network attester
-    reads no drift from the Site, and the premise is the host's `Account.Premised`. Marked a ceiling, the same number
-    is the host's drift and the auditor's, the network attester's as the Site reads it, and the log is accepted only by
+    reads no drift from the hardware description, and the premise is the host's `Account.Premised`. Marked a ceiling, the same number
+    is the host's drift and the auditor's, the network attester's as the hardware description reads it, and the log is accepted only by
     an auditor that holds it. Held as the auditor's figure while the host states none, the premise's number is refused
     by `owner`, as is another time base than the host's."""
     cert, vm = ATTESTER[0], VM[0]

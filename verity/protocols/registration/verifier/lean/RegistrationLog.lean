@@ -1,14 +1,14 @@
 module
 
 public import CoreProtocol.Protocol
-public import CoreSite
-public import CoreSiteExample
-public import RegistrationLog.SiteCheck
+public import CoreHardware
+public import CoreHardwareExample
+public import RegistrationLog.HardwareCheck
 public import Base.Hash
 meta import CoreProtocol.Protocol
-meta import CoreSite
-meta import CoreSiteExample
-meta import RegistrationLog.SiteCheck
+meta import CoreHardware
+meta import CoreHardwareExample
+meta import RegistrationLog.HardwareCheck
 meta import Base.Hash
 
 /-!
@@ -18,8 +18,8 @@ A deployment's registration is one append-only log of entries, each naming the h
 (`Entry.previous`): the digest of the log's last entry, or of its composite's genesis when the log is empty. So the head
 names the whole log. An entry is one of three kinds, each under its own versioned format:
 
-* **site** (`verity/registration/site/v1`): the Site's own registration entry (`Core.Site.Registration.Entry`), the
-  sheets, locations and links it adds to the Site (`Core.Site`), its JSON, digest and check the Site's.
+* **site** (`verity/registration/site/v1`): the hardware description's own registration entry (`Core.HardwareDescription.Registration.Entry`), the
+  sheets, locations and links it adds to the hardware description (`Core.HardwareDescription`), its JSON, digest and check the hardware description's.
 * **information** (`verity/registration/information/v1`): the items it registers, each once in the log (`Item.key`):
   θ, each registered value (weights, initial state, tables) by its committed root, and the registered compiler `B` that compiles
   advice into the circuit (its digest, its advice's format and its public cap `ℓ` on one execution phase's reported
@@ -33,20 +33,20 @@ names the whole log. An entry is one of three kinds, each under its own versione
   second declaration of a day is refused; a window's program is its day's (`View.declared?`).
 
 An entry's digest is `SHA-512(format ‖ 0 ‖ canon(entry))` over the entry's canonical JSON, its format and `previous`
-among its keys, and the genesis of a composite's log is the Site's (`Core.Site.Registration.sha512`), so a log of site
-entries alone has the Site's head. Registration is ASCII-only without DEL: a log or parameters holding any other
+among its keys, and the genesis of a composite's log is the hardware description's (`Core.HardwareDescription.Registration.sha512`), so a log of site
+entries alone has the hardware description's head. Registration is ASCII-only without DEL: a log or parameters holding any other
 character, as itself or escaped, is refused (`ascii`, in `Core.canonicalJson`'s words) before any entry is read.
 
 The check (`check`) holds each entry to the log before it, and refuses the first entry that fails by the first check it
-fails: a site entry by the Site's checks (`Core.Site.Registration.Entry.refusal`, `previous` first), an information
+fails: a site entry by the hardware description's checks (`Core.HardwareDescription.Registration.Entry.refusal`, `previous` first), an information
 entry by `previous`, then `configuration-unordered`, then `duplicate-information`, no item registered twice, and a declaration by `previous` and then
 `duplicate-declaration`, no day declared twice. A site entry's checks hold of an information entry or a declaration
 whenever they held of the log before it, which it adds no hardware to.
 
-A subprotocol reads its view of the log by projection (`View`): the Site, θ's values, the registered compiler and the days'
+A subprotocol reads its view of the log by projection (`View`): the hardware description, θ's values, the registered compiler and the days'
 registered circuits, at the head. As a
 core protocol (`protocol`, `verity/registration/log/v1`) the log is the commitment, its head the digest, and the
-parameters the auditor's own: the composite and the Site's auditor (`Core.Site.Registration.Auditor`: its data sheets,
+parameters the auditor's own: the composite and the hardware description's auditor (`Core.HardwareDescription.Registration.Auditor`: its data sheets,
 the tolerance it allows a sheet's figures around their estimates, and its devices' keys).
 -/
 
@@ -58,7 +58,7 @@ namespace Core.Registration
 
 open Lean (Json)
 open Flock (V)
-open Core.Site.Registration (Composite Auditor)
+open Core.HardwareDescription.Registration (Composite Auditor)
 
 def INFORMATION : String := "verity/registration/information/v1"
 def DECLARATION : String := "verity/registration/declaration/v1"
@@ -109,10 +109,10 @@ structure Declared where
   blocks : List String
   deriving DecidableEq, Repr
 
-/-- **An entry of the registration log**: the Site's site entry, an information entry naming the head of the log it
+/-- **An entry of the registration log**: the hardware description's site entry, an information entry naming the head of the log it
 follows and the items it registers, or a declaration naming that head and the day's circuit. -/
 inductive Entry
-  | site (e : Site.Registration.Entry)
+  | site (e : HardwareDescription.Registration.Entry)
   | information (previous : String) (items : List Item)
   | declaration (previous : String) (d : Declared)
   deriving DecidableEq
@@ -141,7 +141,7 @@ def Declared.toJson (d : Declared) : Json :=
   Json.mkObj [("blocks", .arr (d.blocks.map Json.str).toArray), ("day", Lean.toJson d.day), ("program", .str d.program)]
 
 def Entry.format : Entry → String
-  | .site _ => Site.SITE
+  | .site _ => HardwareDescription.SITE
   | .information .. => INFORMATION
   | .declaration .. => DECLARATION
 
@@ -153,11 +153,11 @@ def Entry.toJson : Entry → Json
     Json.mkObj [("blocks", .arr (d.blocks.map Json.str).toArray), ("day", Lean.toJson d.day),
       ("format", .str DECLARATION), ("previous", .str p), ("program", .str d.program)]
 
-/-- **An entry's digest**: `SHA-512(format ‖ 0 ‖ canon(entry))`, a site entry's the Site's. -/
-def Entry.digest (e : Entry) : String := Site.tagged e.format e.toJson
+/-- **An entry's digest**: `SHA-512(format ‖ 0 ‖ canon(entry))`, a site entry's the hardware description's. -/
+def Entry.digest (e : Entry) : String := HardwareDescription.tagged e.format e.toJson
 
-/-- The head of a composite's empty log, the Site's. -/
-def genesis (c : Composite) : String := Site.Registration.sha512.genesis c
+/-- The head of a composite's empty log, the hardware description's. -/
+def genesis (c : Composite) : String := HardwareDescription.Registration.sha512.genesis c
 
 /-- **The log's head**, which names it: its last entry's digest, or its composite's genesis when it is empty. -/
 def head (c : Composite) (log : Log) : String :=
@@ -166,7 +166,7 @@ def head (c : Composite) (log : Log) : String :=
   | some e => e.digest
 
 /-- A site entry adding `s`, to chain. -/
-def site (s : Site.Entry) : String → Entry := fun p => .site (.site p s)
+def site (s : HardwareDescription.Entry) : String → Entry := fun p => .site (.site p s)
 
 /-- An information entry registering `items`, to chain. -/
 def information (items : List Item) : String → Entry := fun p => .information p items
@@ -182,7 +182,7 @@ def chain (c : Composite) (entries : List (String → Entry)) : Log :=
 
 /-! ## Decoding: exactly what `toJson` writes -/
 
-open Core.Site (exactly)
+open Core.HardwareDescription (exactly)
 
 def hex64 (j : Json) (what : String) : V String := do
   let s ← Flock.J.asStr j what
@@ -217,7 +217,7 @@ def Item.ofJson (j : Json) : V Item := do
 
 def Entry.ofJson (j : Json) : V Entry := do
   let format ← Flock.J.str j "format" "an entry"
-  if format == Site.SITE then Entry.site <$> Site.Registration.Entry.ofJson j
+  if format == HardwareDescription.SITE then Entry.site <$> HardwareDescription.Registration.Entry.ofJson j
   else if format == INFORMATION then
     exactly j ["format", "items", "previous"] "an information entry"
     pure (.information (← Flock.J.str j "previous" "an entry")
@@ -229,7 +229,7 @@ def Entry.ofJson (j : Json) : V Entry := do
     let program ← hex64 (← Flock.J.get j "program" "a declaration") "a declaration's program"
     let blocks ← (← Flock.J.arr j "blocks" "a declaration").toList.mapM (Flock.J.asStr · "a declaration's block")
     pure (.declaration previous { day, program, blocks })
-  else throw s!"an entry: format {format} is not one of [{Site.SITE}, {INFORMATION}, {DECLARATION}]"
+  else throw s!"an entry: format {format} is not one of [{HardwareDescription.SITE}, {INFORMATION}, {DECLARATION}]"
 
 /-- The log as committed: its composite and its entries, `{"composite": NAME, "entries": [...]}`. -/
 structure Committed where
@@ -241,16 +241,16 @@ def Committed.toJson (c : Committed) : Json :=
 
 def Committed.ofJson (j : Json) : V Committed := do
   exactly j ["composite", "entries"] "the log"
-  pure { composite := ← Site.Registration.Composite.ofJson (← Flock.J.get j "composite" "the log"),
+  pure { composite := ← HardwareDescription.Registration.Composite.ofJson (← Flock.J.get j "composite" "the log"),
          log := ← (← Flock.J.arr j "entries" "the log").toList.mapM Entry.ofJson }
 
 /-! ## The check -/
 
-/-- A refusal: a site entry's, by the Site's check that fails, `duplicate-information`, `duplicate-declaration`, or
+/-- A refusal: a site entry's, by the hardware description's check that fails, `duplicate-information`, `duplicate-declaration`, or
 `configuration-unordered`, an information entry that registers a configuration, which the log has no coin or run to
 order against. -/
 inductive Refusal
-  | site (r : Site.Registration.Refusal)
+  | site (r : HardwareDescription.Registration.Refusal)
   | duplicateInformation
   | duplicateDeclaration
   | configurationUnordered
@@ -266,10 +266,10 @@ def nodup : List String → Bool
   | [] => true
   | x :: xs => !xs.contains x && nodup xs
 
-/-- The log so far, folded: its Site, its information items in order, its declarations in order, its head, its
+/-- The log so far, folded: its hardware description, its information items in order, its declarations in order, its head, its
 length, and the head of each of its prefixes with the prefix's length, shortest first. -/
 structure State where
-  site : Site
+  site : HardwareDescription
   items : List Item
   declared : List Declared := []
   head : String
@@ -280,10 +280,10 @@ structure State where
 def State.empty (c : Composite) : State :=
   { site := ⟨[], [], []⟩, items := [], head := genesis c, entries := 0, heads := [(0, genesis c)] }
 
-/-- The first check the entry `e` fails against the log folded to `s`, or `none`: a site entry's the Site's, under its
+/-- The first check the entry `e` fails against the log folded to `s`, or `none`: a site entry's the hardware description's, under its
 deployed digests. -/
 def Entry.refusal (A : Auditor) (c : Composite) (s : State) : Entry → Option Refusal
-  | .site e => (e.refusal Site.Registration.sha512 A c s.site s.head).map .site
+  | .site e => (e.refusal HardwareDescription.Registration.sha512 A c s.site s.head).map .site
   | .information p items =>
     if p ≠ s.head then some (.site .previous)
     else if items.any (fun | .configuration _ => true | _ => false) then some .configurationUnordered
@@ -301,23 +301,23 @@ def State.add (s : State) (e : Entry) : State :=
   | .declaration _ d => { s with declared := s.declared ++ [d] }
 
 /-- **The check**: the log folded entry by entry, each held to the log before it; or the first entry that fails, by its
-index and the first check it fails; or, where every entry passes and the Site the log folds to is not complete against
-the auditor's figures (`Site.Registration.Complete`), `inventory` at the log's length. -/
+index and the first check it fails; or, where every entry passes and the hardware description the log folds to is not complete against
+the auditor's figures (`HardwareDescription.Registration.Complete`), `inventory` at the log's length. -/
 def check (A : Auditor) (c : Composite) (log : Log) : Except (Nat × Refusal) State := do
   let s ← log.foldlM (fun s e => match e.refusal A c s with
     | some r => .error (s.entries, r)
     | none => .ok (s.add e)) (State.empty c)
-  if Site.Registration.Complete Site.Registration.sha512 A s.site then pure s else .error (s.entries, .site .inventory)
+  if HardwareDescription.Registration.Complete HardwareDescription.Registration.sha512 A s.site then pure s else .error (s.entries, .site .inventory)
 
 /-! ## Views: what a subprotocol reads of the log -/
 
-/-- What a subprotocol reads of an accepted log, at its head: the Site, θ's registered values in order, the registered
+/-- What a subprotocol reads of an accepted log, at its head: the hardware description, θ's registered values in order, the registered
 compiler, the days' registered circuits in order, the head, `first`, the head after the log's first entry (none for
 an empty log): the log only appends, so every later head of this log has the same one, and a value bound to it is bound
 to this log whatever is registered after; and the head of each prefix of the log with the prefix's length (`heads`,
 shortest first), the heads an answer may name. -/
 structure View where
-  site : Site
+  site : HardwareDescription
   theta : List Theta
   builder : Option Builder
   declarations : List Declared := []
@@ -362,8 +362,8 @@ def ascii (j : Json) : V Unit :=
 def Params.ofJson (j : Json) : V Params := do
   ascii j
   exactly j ["auditor", "composite"] "the params"
-  pure { composite := ← Site.Registration.Composite.ofJson (← Flock.J.get j "composite" "the params"),
-         auditor := ← Site.Registration.Auditor.ofJson (← Flock.J.get j "auditor" "the params") }
+  pure { composite := ← HardwareDescription.Registration.Composite.ofJson (← Flock.J.get j "composite" "the params"),
+         auditor := ← HardwareDescription.Registration.Auditor.ofJson (← Flock.J.get j "auditor" "the params") }
 
 /-- The log as committed, and its head as bytes. -/
 structure Commitment where
@@ -387,7 +387,7 @@ def checkLog (p : Params) (c : Commitment) (_ : Unit) : Outcome Json Json :=
     | .ok s => .accept s.view.toJson (Json.mkObj [("entries", Lean.toJson s.entries)])
 
 /-- **The registration log's check** as a core protocol, `verity/registration/log/v1`: the parameters are the auditor's
-(`{"auditor": AUDITOR, "composite"}`, the auditor as `Core.Site.Registration.Auditor.ofJson` reads it), the commitment
+(`{"auditor": AUDITOR, "composite"}`, the auditor as `Core.HardwareDescription.Registration.Auditor.ofJson` reads it), the commitment
 is the log (`{"composite", "entries": [ENTRY]}`) with its head as digest, the evidence is `{}`. It accepts a log the
 check passes, making public its view (`View.toJson`: its site, θ, registered compiler (`builder`), declarations, head and its
 prefixes' heads, each `{"entries", "head"}`) and keeping its
@@ -412,9 +412,9 @@ def protocol : Protocol where
 
 namespace Example
 
-open Core.Site (Sheet Loc Link Figure outside)
+open Core.HardwareDescription (Sheet Loc Link Figure outside)
 
-open Core.Site.Example (fig sheet clocked rated keys lms auditor hex locs links)
+open Core.HardwareDescription.Example (fig sheet clocked rated keys lms auditor hex locs links)
 
 def weights : Theta :=
   { value := "weights", root := hex 'a', leaves := 4, words := 64, domain := hex 'b', checkpoint := some (hex 'c') }
@@ -442,14 +442,14 @@ def at_ (n : Nat) (d : Nat := 1) : Auditor := { auditor with tolerance := fig n 
 #guard refusal .onsite entries == none
 #guard ((check auditor .onsite (chain .onsite entries)).toOption.map (·.view.value? "weights")) == some (some weights)
 #guard (chain .onsite entries).all fun e => match Entry.ofJson e.toJson with | .ok e' => e' == e | .error _ => false
--- a Site decodes from exactly what it encodes to, and from nothing with another key
-#guard (Site.ofJson (⟨[sheet], locs, links⟩ : Site).toJson).toOption == some ⟨[sheet], locs, links⟩
-#guard (Site.ofJson (Json.mkObj [("links", .arr #[]), ("locs", .arr #[]), ("sheets", .arr #[]), ("tick", .null)])
+-- a hardware description decodes from exactly what it encodes to, and from nothing with another key
+#guard (HardwareDescription.ofJson (⟨[sheet], locs, links⟩ : HardwareDescription).toJson).toOption == some ⟨[sheet], locs, links⟩
+#guard (HardwareDescription.ofJson (Json.mkObj [("links", .arr #[]), ("locs", .arr #[]), ("sheets", .arr #[]), ("tick", .null)])
   ).toOption == none
 #guard head .onsite (chain .onsite entries) != head .remote (chain .remote entries)
--- a log of site entries alone is the Site's log, with the Site's head
+-- a log of site entries alone is the hardware description's log, with the hardware description's head
 #guard head .onsite (chain .onsite [site ⟨[sheet], locs, links⟩]) ==
-  Site.Registration.head Site.Registration.sha512 .onsite [.site (genesis .onsite) ⟨[sheet], locs, links⟩]
+  HardwareDescription.Registration.head HardwareDescription.Registration.sha512 .onsite [.site (genesis .onsite) ⟨[sheet], locs, links⟩]
 -- a log chained for remote is not onsite's
 #guard (match check auditor .onsite (chain .remote entries) with | .error r => some r | .ok _ => none) ==
   some (0, .site .previous)
@@ -497,7 +497,7 @@ private def withVm : Auditor :=
 #guard refusal .onsite inVm == some (0, .site .owner)
 #guard refusal .onsite inVm { withVm with timebases := [("vm0", "tb1")] } == some (0, .site .owner)
 #guard refusal .onsite (inVm { vm0 with parent := some "node0" }) withVm == some (0, .site .kind)
--- the auditor's inventory, held of the Site the log folds to: a card it lists for the host and the log leaves out, and
+-- the auditor's inventory, held of the hardware description the log folds to: a card it lists for the host and the log leaves out, and
 -- a memory leaf it has figures for and the log leaves out, are refused at the log's end; a leaf a later entry adds
 -- under the registered host passes, and the log before that entry is then refused at its end; a host that states no
 -- on-chip state is refused at its entry

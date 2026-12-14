@@ -55,7 +55,7 @@ These are a deployment's parties. The list's spec has two, the prover and the ve
 
 | Subprotocol | What it establishes | Lean check | id |
 |---|---|---|---|
-| SPOT ([README](../../../proof/spot/verifier/README.md)) | the committed values satisfy the registered circuit outside the blocks the sample misses | `VStar.Recursive.Sampled.protocol` (`verity/protocols/proof/spot_flock/verifier/lean`), one-stage, recursive or two-stage by its `form` | `verity/sampled-proofs/v1` |
+| SPOT ([README](../../../proof/spot/verifier/README.md)) | the committed values satisfy the registered circuit outside the blocks the sample misses | `VStar.Recursive.Sampled.protocol` (`verity/protocols/proof/spot_flock/verifier/lean`), one level's audit (one-stage v2) by its parameters' `levels`; two levels are refused by name | `verity/sampled-proofs/v1` |
 | PoUW ([README](../../../accounting/compute/pouw/verifier/README.md)) | a run's credited MACs at Pearl's assumption, at δ over a work-weighted sample | `PouwVerifier.PearlPlus.Protocol.protocol` (`verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus`) | `verity/pouw/pearl-plus/v1` |
 | PoUW, v0 | the period's credited work, execution phases all or nothing | `PouwVerifier.Period.protocol` (`verity/protocols/accounting/compute/pouw/verifier/lean/check`) | `verity/pouw/period/v1` |
 | The inference-only policy ([README](../../../policy/training_detection/inference_only/verifier/README.md)) | the registered circuit divides into inference blocks within their gate and unregistered-input budgets; θ is registered | `InferenceOnlyVerifier.Protocol.protocol` (`verity/protocols/policy/training_detection/inference_only/verifier/lean`) | `verity/inference-only/v0` |
@@ -248,7 +248,7 @@ expansion meets it at Γ·W gates and k = ⌊α_f·Γ·W⌋.
 **How it is checked.**
 
 - *By whom.* By remote's verifier, whose subprotocol it is (Subprotocols, above), and on its own as
-  `inference-only-check` (`InferenceOnlyCheck.Theta.check`, `verity/protocols/policy/training_detection/inference_only/verifier/lean`).
+  `inference-only-verifier` (`InferenceOnlyVerifier.Theta.check`, `verity/protocols/policy/training_detection/inference_only/verifier/lean`).
 - *On what.* The registered circuit's description, its inference partition and θ's provenance, against the registration
   log. No hardware at the site is involved.
 - *From which coins.* None. The check is deterministic, so it adds no failure probability of its own. The run's record
@@ -272,9 +272,9 @@ registered circuit, and part 6's premises say why that shape trains little.
    remote's soundness carries its clause, `Properties.Remote.PolicyHeld`, proved by `Vocab.inferenceOnlySound`. That
    the case's circuit is the committed files' is **open** (`Vocab.ReadsByPath`: the open gap).
 2. *The policy's check accepts ⇒ `Theta.evaluate` complies ⇒ `Desc.evaluate` complies.*
-   `InferenceOnlyCheck.Properties.ProtocolAccepts`, **proved**: where the policy's check accepts, `Theta.evaluate`
+   `InferenceOnlyVerifier.Properties.ProtocolAccepts`, **proved**: where the policy's check accepts, `Theta.evaluate`
    accepts with `complies` true, and `Desc.evaluate` gives that verdict too. θ's provenance:
-   `InferenceOnlyCheck.Properties.SecurityProofs.ThetaProvenance`, **proved**.
+   `InferenceOnlyVerifier.Properties.SecurityProofs.ThetaProvenance`, **proved**.
 3. *A compliance verdict of `Desc.evaluate` ⇒ `InferenceOnly.CompliesRate Γ α_f` of the laid-out `Verity.RegisteredCircuit`, on every
    expansion:*
    `InferenceOnlyVerifier.Properties.SecurityProofs.DescWitnesses` (its `Witnessed`), **proved**, with `DescReports` (the verdict
@@ -288,7 +288,7 @@ registered circuit, and part 6's premises say why that shape trains little.
    statement bounds either per inference block yet: **open**.
 6. *The displayed bound reading the result instead of assuming `CompliesRate`:* **open** (part 6).
 7. *The count's verdict `InferenceOnly.CompliesAtMost c k n` ⇒ the day's bound:* `Slowdown.Cut.Guarantees.CountHE`, **proved** under
-   (H) and (E), the verdict its only premise on the circuit; `InferenceOnlyCheck.Properties.DescCountsCK`, from a published
+   (H) and (E), the verdict its only premise on the circuit; `InferenceOnlyVerifier.Properties.DescCountsCK`, from a published
    `complies` to the verdict, and the tie of the deployment's days to the registered circuits the count checked are **open**.
 
 ### 5. The monitoring period
@@ -385,7 +385,7 @@ SPOT's accept rule and theorems, and the composed soundness of remote
 | SPOT's accept rule | `Properties.Spot.AcceptMeans` (`security/Properties/Spot.lean`; proof `acceptMeans`) | **proved** | — |
 | A Flock `--zk` proof, read in the sampling relation: Pr[accept ∧ incorrect proof blocks outside what the sample catches at δ] ≤ δ + ε_ks + ε_bind | `Flock.Guarantees.SampledKSLiveV3` (stated in `security/Proofs/Flock/Bridge/ScopeGate.lean`, proved in `security/Proofs/Flock/Bridge/KSLive.lean`) | **proved** | SPOT `--zk`: proved |
 | SPOT over a monitoring period | `Flock.Guarantees.IntegrityMonitoringPeriod`, `IntegrityPooled` (`security/Proofs/Flock/EndToEnd/Period/Statement.lean`) | **proved** | — |
-| The composed soundness of remote | `Verity.remote_soundness_of_subprotocols : Verity.RemoteSoundness` (`security/Properties/Verity/Soundness.lean`) | **proved**, from two open targets and the two statements on the committed files (the open gap, above) | — |
+| The composed soundness of remote | `Verity.remote_soundness_of_subprotocols : Verity.RemoteSoundness` (`security/Properties/Verity/Soundness.lean`) | **proved**, from two open targets, SPOT's and PoUW's (the open gap, above) | — |
 
 ### 7. What is completeness, not security
 
@@ -404,9 +404,9 @@ measured cost, the unregistered share, the prices), each labelled with its sourc
   - `JointPooledLive` isn't instantiated with parts 2 and 3.
 - **The verifier's verdicts.** SPOT's one-stage form is v2 (`verity/sampled-proofs/one-stage/v2`), which runs
   the proof check (`verity verify proof verify --zk`) itself; v1, which takes the verdicts as
-  evidence, and the recursive form, which SPOT's soundness doesn't cover, are refused, and the two-stage form is read and
-  checked, then accepted while its switch is on, ahead of its proof. Where v2 accepts, its session
-  is in V5's event (`Verity.Sampled.checkBlobs_event`), which is coupled to it (`Verity.Sampled.CouplingTarget`).
+  evidence, and the recursive form, which SPOT's soundness doesn't cover, are refused, and so is the two-stage form, by
+  name (`Spot.Levels.TWO_LEVELS_REFUSED`): it is built, and no soundness theorem covers its accept. Where v2 accepts,
+  its session is in V5's event (`Verity.Sampled.checkBlobs_event`), which is coupled to it (`Verity.Sampled.CouplingTarget`).
 - **PoUW's deployed path.** It meets neither `SaltIsLiveCoin`, the roots' binding nor `AcceptedLive`; `TileSampleIsCoin`
   is an unproved code fact.
 - **The pooled δ.** δ_ks and δ_bind have no number, so PoUW's failure over a monitoring period has none either.

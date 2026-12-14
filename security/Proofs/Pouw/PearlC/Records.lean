@@ -22,7 +22,7 @@ device records (`Proofs.Pouw.Lemmas.PearlCRecords`, `Proofs.Pouw.Lemmas.Deadline
 The H100's record (`devH100`, `Prices.h100`), its W1 prices (`W1Prices.h100`) and
 its INT8 fragments (`h100Frags`, `h100S8Frags`, `W1Device.s8H100At`) stay in `Definitions.Pouw.PearlC.Device` and `.W1`,
 since `devH100Tensor` and `W1Device.s8H100Tensor`, which `Definitions.Pouw.Guarantees.PearlCS8` reads, are built on them.
-`benchmarks/pouw/tests/test_price_twins_accounting.py` holds the served prices to the RTX PRO 6000's card file.
+`tests/benchmarks/pouw/test_price_twins_accounting.py` holds the served prices to the RTX PRO 6000's card file.
 Pearl-C4's record on sm_120 (`devFp4Sm120`, `Fp4Prices.sm120`) stays in `Definitions.Pouw.PearlC.DeviceFp4`, since
 `Pouw.Guarantees.PearlC.TileCheck4WordsCore` reads it.
 -/

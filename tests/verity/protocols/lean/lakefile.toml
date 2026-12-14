@@ -1,0 +1,36 @@
+# The toy protocols that test the check interface (`Core.Protocol`), the composition of protocols and the account, with
+# the executable that hosts the toy for the runtime's and the difftest harness's tests. A test package: no Lean file
+# outside `tests/` imports it.
+name = "protocol_examples"
+defaultTargets = ["ProtocolExamples", "core-protocol-example"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+backward.proofsInPublic = true
+
+[[require]]
+name = "core_protocol"
+path = "../../../../verity/protocols/interface"
+
+[[require]]
+name = "core_composition"
+path = "../../../../verity/protocols/run/verifier/lean"
+
+[[require]]
+name = "core_account"
+path = "../../../../verity/protocols/accounting/verifier/lean"
+
+[[require]]
+name = "core_hardware"
+path = "../../../../verity/hardware/lean"
+
+[[lean_lib]]
+name = "ProtocolExamples"
+roots = ["ProtocolExamples.Example", "ProtocolExamples.Blobs", "ProtocolExamples.Stubs",
+         "ProtocolExamples.CompositionGuards", "ProtocolExamples.Account"]
+
+# The runtime's and the difftest harness's tests build it by name. It hosts the toy protocol of `ProtocolExamples.Example`.
+[[lean_exe]]
+name = "core-protocol-example"
+root = "ProtocolExamples.ExampleMain"

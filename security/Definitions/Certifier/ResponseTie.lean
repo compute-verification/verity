@@ -6,7 +6,7 @@ public import Definitions.Core.Boolean
 # The response tie: what its two Definitions compute, and what a release is held to
 
 Definitions only. The response tie is the proof block each connection of a tied class of the network attester's
-content rows gets (`verity/protocols/accounting/certifier/prover/response_tie.py`), of one of two Definitions by the
+content rows gets (`verity/protocols/accounting/network/prover/response_tie.py`), of one of two Definitions by the
 kind of its class: `ResponseTieStop{O}` in a stop class, whose connections the stop rule ends after the stop word's n ids, and
 `ResponseTieNoStop{O}` in a no-stop class, whose connections end where the network attester's end row says. Each
 reads the compute side's committed egress row of O u32 ids and the network attester's end row (u16 class, u16 at),

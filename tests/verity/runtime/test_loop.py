@@ -12,6 +12,7 @@ import dataclasses
 import json
 import shutil
 import sys
+import types
 
 import loop_example as L
 import pytest
@@ -131,6 +132,35 @@ def test_with_a_party_apart_on_virtual_clocks_an_alarm_set_alone_wakes_its_party
     assert split.outcomes == one.outcomes
     for p in here:
         assert rounds(L.WINDOWED, p, split.transcripts[p]) == rounds(L.WINDOWED, p, one.transcripts[p]), p
+
+
+class Scripted:
+    """A party's part in a run that gives the moves it is handed, in order."""
+
+    def __init__(self, moves: list[dict]) -> None:
+        self.moves = iter(moves)
+
+    def next(self, **asking) -> dict:
+        return next(self.moves)
+
+    def close(self) -> None:
+        pass
+
+
+def test_an_alarm_set_alone_is_set_again_not_alone_once_the_party_waits_on_a_sender(monkeypatch):
+    """A wait alone until a time, then, a third party's channel having closed, a wait on a sender with no wake: the
+    alarm is set again, not alone, so no runtime rings it on a virtual clock while the sender's message is on its way;
+    and once only."""
+    spec = types.SimpleNamespace(roles=lambda: {p: (p, None) for p in ("verifier", "prover", "gate")}, subparties={},
+                                 check=False)
+    on_prover = {"move": "wait", "senders": ["prover"], "wake": None}
+    waits = [{"move": "wait", "senders": [], "wake": 5}, on_prover, on_prover]
+    monkeypatch.setattr(loop, "_Opened", lambda *a, **k: Scripted(waits))
+    party = loop.LoopParty(spec, "verifier")
+    party.start({}, Identity("verifier"))
+    assert list(party.on(Received("clock", Message("ClockReading", {"ns": 0})))) == [Timer(6, True)]
+    assert list(party.on(Received("gate", Message("Closed"), at=1))) == [Timer(6, False)]
+    assert list(party.on(Received("gate", Message("Closed"), at=2))) == []
 
 
 def test_a_party_keeps_what_the_spec_says_from_one_run_to_the_next(tmp_path):
@@ -316,8 +346,8 @@ ROOT = bytes(32)
 
 
 def example(id: str) -> loop.Hosted:
-    """A spec of the example protocols' (`CoreProtocol.Example`), which `core-protocol-example spec` hosts."""
-    return loop.Hosted.of((str(L.D.build(L.INTERFACE, "core-protocol-example")), "spec"), id, check=True)
+    """A spec of the example protocols' (`ProtocolExamples.Example`), which `core-protocol-example spec` hosts."""
+    return loop.Hosted.of((str(L.D.build(L.PROTOCOL_EXAMPLES, "core-protocol-example")), "spec"), id, check=True)
 
 
 def example_run(spec: loop.Hosted, params, prover):

@@ -1,6 +1,6 @@
 module
 
-public import Definitions.Core.Site
+public import Definitions.Core.HardwareDescription
 public import Definitions.System.Accounting.Network.Count
 
 /-!
@@ -12,12 +12,12 @@ verifier's check of it reads nothing the developer computes, so to the argument 
 server only what the links at an auditor's device deliver (`EntersAttested`). With the attester's count on those
 links (`countOn`), that bounds what entered.
 
-The hardware description's links are the hardware's (`Site.linkEnds`); the developer's leaves are its hosts with
-what is under them (`Site.developer`), and the auditor's are its network attesters and memory attesters
-(`Site.auditors`). The Lean folds the hardware description from the registration log (`Site.ofLog`). A log the
+The hardware description's links are the hardware's (`HardwareDescription.linkEnds`); the developer's leaves are its hosts with
+what is under them (`HardwareDescription.developer`), and the auditor's are its network attesters and memory attesters
+(`HardwareDescription.auditors`). The Lean folds the hardware description from the registration log (`HardwareDescription.ofLog`). A log the
 check accepts on site (`Registration.Valid`), none of whose boundary links says why no network attester splits it
-(`Site.Mediated`), has an auditor's device at an end of every link across the boundary of the developer's leaves,
-whatever the links' capacities (`SiteCovered`). So at a hardware with those links, the check enforces
+(`HardwareDescription.Mediated`), has an auditor's device at an end of every link across the boundary of the developer's leaves,
+whatever the links' capacities (`HardwareCovered`). So at a hardware with those links, the check enforces
 `EntersAttested` at the frame whose one server is the developer's leaves (`CoverageEnters`). That is the
 developer's hardware as one server: a link between two of its hosts is no boundary link of the hardware
 description, and no check asks for a device on it.
@@ -25,9 +25,9 @@ description, and no check asks for a device on it.
 
 @[expose] public section
 
-namespace Verity.Site
+namespace Verity.HardwareDescription
 
-variable (S : Site)
+variable (S : HardwareDescription)
 
 /-- **The leaves link `e` joins**, by their ids: the hardware description's links as a hardware's
 (`ResourceAccounting.Hardware.ends`). -/
@@ -46,7 +46,7 @@ def auditors : Finset String :=
 boundary link that says so, at a capacity or at none, and nothing bounds what such a link delivers. -/
 def Mediated : Prop := ∀ k ∈ S.links, S.Boundary k → k.unmediated = none
 
-end Verity.Site
+end Verity.HardwareDescription
 
 namespace Verity.Security
 
@@ -75,26 +75,26 @@ universe v
 
 /-- **A hardware description the check accepts on site has an auditor's device on every way in.** For all digests
 `D`, auditors `A` and logs: where the check accepts the log on site (`Registration.Valid`) and none of the boundary
-links of its hardware description says why no network attester splits it (`Site.Mediated`), every link across the
-boundary of the developer's leaves (`Site.developer`) has an end at a network attester's or a memory attester's
-leaf (`Covered` at `Site.auditors`), at any capacities `β` of the links. -/
-def SiteCovered : Prop :=
+links of its hardware description says why no network attester splits it (`HardwareDescription.Mediated`), every link across the
+boundary of the developer's leaves (`HardwareDescription.developer`) has an end at a network attester's or a memory attester's
+leaf (`Covered` at `HardwareDescription.auditors`), at any capacities `β` of the links. -/
+def HardwareCovered : Prop :=
   ∀ (D : Registration.Digests) (A : Registration.Auditor) (log : Registration)
-    (β : Fin (Site.ofLog log).links.length → ℕ),
-    Registration.Valid D A Registration.Composite.onsite log → (Site.ofLog log).Mediated →
-      Covered (Site.ofLog log).linkEnds β (Site.ofLog log).auditors (Site.ofLog log).developer
+    (β : Fin (HardwareDescription.ofLog log).links.length → ℕ),
+    Registration.Valid D A Registration.Composite.onsite log → (HardwareDescription.ofLog log).Mediated →
+      Covered (HardwareDescription.ofLog log).linkEnds β (HardwareDescription.ofLog log).auditors (HardwareDescription.ofLog log).developer
 
 /-- **The coverage enforces that what enters the developer's hardware enters past an auditor's device.** For all
 digests `D`, auditors `A` and logs, and every hardware `hw` whose links are the log's hardware description's: at
 the frame whose one server is the developer's leaves, the coverage, whose verdict is the check of the log on site
-(`Registration.Valid`) with every boundary link mediated (`Site.Mediated`), enforces `EntersAttested` at the
+(`Registration.Valid`) with every boundary link mediated (`HardwareDescription.Mediated`), enforces `EntersAttested` at the
 auditor's devices' leaves in the run, with no error. -/
 def CoverageEnters : Prop :=
   ∀ {α : Type} (D : Registration.Digests) (A : Registration.Auditor) (log : Registration) (t : ℕ) (cuts : Cuts t)
-    (I : Interaction.{_, v} α (Computation String (Fin (Site.ofLog log).links.length)))
-    (hw : Hardware String (Fin (Site.ofLog log).links.length)),
-    hw.ends = (Site.ofLog log).linkEnds →
-    (coverage (Frame.single (Site.ofLog log).developer t cuts) hw (Site.ofLog log).auditors fun _ =>
-      Registration.Valid D A Registration.Composite.onsite log ∧ (Site.ofLog log).Mediated).Enforces I
+    (I : Interaction.{_, v} α (Computation String (Fin (HardwareDescription.ofLog log).links.length)))
+    (hw : Hardware String (Fin (HardwareDescription.ofLog log).links.length)),
+    hw.ends = (HardwareDescription.ofLog log).linkEnds →
+    (coverage (Frame.single (HardwareDescription.ofLog log).developer t cuts) hw (HardwareDescription.ofLog log).auditors fun _ =>
+      Registration.Valid D A Registration.Composite.onsite log ∧ (HardwareDescription.ofLog log).Mediated).Enforces I
 
 end Verity.Guarantees

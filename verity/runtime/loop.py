@@ -405,6 +405,11 @@ class LoopParty:
                 if left := sorted(filter(self._gone, move["senders"])):
                     return [*out, Finish({"left": left}, "abort")]
                 alone = not move["senders"]
+                # an alarm set alone that has not rung is set again, not alone, once the party waits on a sender: a
+                # runtime rings an alone alarm on a virtual clock as soon as nothing is ready
+                if self.alone and not alone and move["wake"] != self.alarm and self.now <= self.alarm:
+                    self.alone = False
+                    out.append(Timer(self.alarm + 1, False))
                 if move["wake"] is not None and (move["wake"], alone) != (self.alarm, self.alone):
                     self.alarm, self.alone = move["wake"], alone
                     out.append(Timer(move["wake"] + 1, alone))

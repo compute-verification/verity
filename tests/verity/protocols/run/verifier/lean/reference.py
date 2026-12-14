@@ -396,14 +396,14 @@ WIPE = Ported("verity/wipe/v0", WIPE_CASES.answer)
 
 
 def _site_kind(site: dict, i: str) -> str | None:
-    """`Core.Site.kind?`: the outside's kind, or that of the first location registered under `i`."""
+    """`Core.HardwareDescription.kind?`: the outside's kind, or that of the first location registered under `i`."""
     if i == RH.OUTSIDE:
         return RH.OUTSIDE
     return next((x["kind"] for x in site["locs"] if x["id"] == i), None)
 
 
 def _site_joins(site: dict, k: dict, a: str, b: str) -> bool:
-    """`Core.Site.Joins`: link `k` joins kinds `a` and `b`, in either order."""
+    """`Core.HardwareDescription.Joins`: link `k` joins kinds `a` and `b`, in either order."""
     return (_site_kind(site, k["ends"][0]), _site_kind(site, k["ends"][1])) in ((a, b), (b, a))
 
 

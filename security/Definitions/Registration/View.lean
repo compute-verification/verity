@@ -1,18 +1,18 @@
 module
 
-public import Definitions.Core.Site
+public import Definitions.Core.HardwareDescription
 public import Definitions.Compose.Joint
 
 /-!
 # What registration establishes, and what the protocols account for
 
-Registration is checked before any challenge: the developer's log (`Verity.Registration`, `Definitions.Core.Site`) is
+Registration is checked before any challenge: the developer's log (`Verity.Registration`, `Definitions.Core.HardwareDescription`) is
 valid when each entry passes its checks against the log before it (`Registration.Valid`). This file states what the
 theorems read of an accepted log and what its acceptance gives them, and the condition that every part of the registered
-hardware is accounted for by some protocol of the composite. It defines no second log, Site, sheet, builder or θ: each
-is the one `Definitions.Core.Site` and `Definitions.Core.Compiler` define.
+hardware is accounted for by some protocol of the composite. It defines no second log, HardwareDescription, sheet, builder or θ: each
+is the one `Definitions.Core.HardwareDescription` and `Definitions.Core.Compiler` define.
 
-* **The view** (`Registration.View`, `Registration.view`): what the theorems read of a log at its head, the Site, θ's
+* **The view** (`Registration.View`, `Registration.view`): what the theorems read of a log at its head, the hardware description, θ's
   values by their committed roots, the registered compiler `B` by its builder, each day's circuit by its program's
   digest, and the heads of the log's chain (`Registration.heads`). It is the spec's copy of the code's view
   (`Core.Registration.View`), which a protocol reads of an accepted log.
@@ -21,20 +21,20 @@ is the one `Definitions.Core.Site` and `Definitions.Core.Compiler` define.
   one registers, so what a prefix registers a longer prefix registers too.
 * **The readings** (`Registration.Reading`, `View.figures`): a registered device's figures as its sheet states them, or
   as the bound reads them, figure by figure the larger of those and the auditor's estimate (`DeviceFigures.bounding`),
-  the reading `Site.device` builds the device model from.
+  the reading `HardwareDescription.device` builds the device model from.
 * **The registered facts** (`View.Holds`): every registered device names a sheet registration accepted against the
   auditor's data sheet (`View.Devices`); onsite, every boundary link is certified and every memory leaf is in a host
   a memory challenger reaches (`View.Onsite`); θ registers each value once and the log declares each day once
-  (`View.Once`), so a lookup by name or by day reads the one registered value or circuit; and the whole Site passes
-  every check of a site entry (`Site.Checked`).
+  (`View.Once`), so a lookup by name or by day reads the one registered value or circuit; and the whole hardware description passes
+  every check of a site entry (`HardwareDescription.Checked`).
 * **The chain** (`Registration.Chained`): each entry names the head of the log before it.
 * **The guarantee** (`Verity.Guarantees.RegistrationSound`, in `Definitions.Registration.Guarantees`): a
   valid log's view holds the registered facts, and the log is chained.
-* **The parts of the registered hardware** (`Site.Accountable`, `Site.parts`): each device's compute, each memory leaf's
+* **The parts of the registered hardware** (`HardwareDescription.Accountable`, `HardwareDescription.parts`): each device's compute, each memory leaf's
   memory held and memory read, the device model's resources (`ResourceAccounting.Resource`) at the leaf's tier, and each
   boundary link's egress, by the id that holds it.
-* **The key's device** (`Site.holder`, `Site.Reaches`): no protocol names a device. An answer names the key its check
-  ran under, and the account looks up the one auditor's device that holds that key in the registered Site; the device
+* **The key's device** (`HardwareDescription.holder`, `HardwareDescription.Reaches`): no protocol names a device. An answer names the key its check
+  ran under, and the account looks up the one auditor's device that holds that key in the registered hardware description; the device
   reaches parts by its kind: a network attester its links to a host, a memory challenger what is in the hosts its links
   join it to. Keys are registered only for the auditor's devices.
 * **What an answer credits** (`Registration.Answer`, `Registration.Credits`): each protocol accounts for one kind of
@@ -45,22 +45,22 @@ is the one `Definitions.Core.Site` and `Definitions.Core.Compiler` define.
 * **Accounted for** (`Registration.AccountedFor`): every part of the registered hardware is credited by an answer of a
   protocol on the composite's list or charged at capacity, and each device's memory, by its sheet's capacity, is
   covered by memory leaves under it that such answers credit or is named unaccounted with its bytes
-  (`View.unaccounted`). A Site with no device, memory leaf or boundary link has nothing to account for.
+  (`View.unaccounted`). A hardware description with no device, memory leaf or boundary link has nothing to account for.
 
 **Not covered.** `RegistrationSound` reads the spec's check (`Registration.Valid`); that the code's check decides it is
 a property of the code (`Properties.Registration.Checks`). Nothing here ties a builder's digest to the compiler it
 holds: the spec's builder holds its compiler (`Registration.Builder.B`), while the code's holds a digest and a cap.
 What another protocol names of the registration (the circuit its parameters name, a network attester's links and key)
 joins two protocols, so it is stated in the composition's area (`Properties.Ties`), and nothing proves it.
-`Registration.Valid` doesn't check `AccountedFor`, so no guarantee here concludes it. Hardware outside the Site
-(unregistered hardware) and a host's own compute, which the Site registers no rate for, are parts of no Site.
+`Registration.Valid` doesn't check `AccountedFor`, so no guarantee here concludes it. Hardware outside the hardware description
+(unregistered hardware) and a host's own compute, which the hardware description registers no rate for, are parts of no hardware description.
 -/
 
 @[expose] public section
 
 namespace Verity
 
-namespace Site
+namespace HardwareDescription
 
 /-- **What a part of the registered hardware is of**, at one registered id: one of the device model's resources
 (`ResourceAccounting.Resource`), a device's compute or a memory leaf's bits read (`bandwidth`) or memory held (`capacity`) at
@@ -71,79 +71,79 @@ inductive Accountable
   | resource (r : ResourceAccounting.Resource)
   | egress
 
-/-- **The parts the Site holds to account for**, by the id of the location or link that holds each: each device's
-compute, each memory leaf's memory held and memory read, and each boundary link's egress (`Site.Boundary`). The site, a
+/-- **The parts the hardware description holds to account for**, by the id of the location or link that holds each: each device's
+compute, each memory leaf's memory held and memory read, and each boundary link's egress (`HardwareDescription.Boundary`). The site, a
 host and the auditor's devices hold none of their own: a host has no compute rate, and its memory is its memory leaves'.
 -/
-def parts (S : Site) : Set (String × Accountable) :=
+def parts (S : HardwareDescription) : Set (String × Accountable) :=
   {xr | (∃ x ∈ S.locs, x.kind = .accelerator ∧ xr = (x.id, .resource .compute)) ∨
     (∃ x ∈ S.locs, x.kind = .memory ∧ (xr = (x.id, .resource .capacity) ∨ xr = (x.id, .resource .bandwidth))) ∨
     ∃ k ∈ S.links, S.Boundary k ∧ xr = (k.id, .egress)}
 
-/-- **The Site as one site entry**: its sheets, locations and links. -/
-def asEntry (S : Site) : Entry := ⟨S.sheets, S.locs, S.links⟩
+/-- **The hardware description as one site entry**: its sheets, locations and links. -/
+def asEntry (S : HardwareDescription) : Entry := ⟨S.sheets, S.locs, S.links⟩
 
-/-- **The whole Site passes every check of a site entry**, for the digests `D`, the auditor `A` and the composite `c`:
-registered as one site entry over the empty Site, it passes each (`Site.Entry.Valid`). So its ids and sheets are fresh
+/-- **The whole hardware description passes every check of a site entry**, for the digests `D`, the auditor `A` and the composite `c`:
+registered as one site entry over the empty hardware description, it passes each (`HardwareDescription.Entry.Valid`). So its ids and sheets are fresh
 (`Entry.Fresh`), its references known (`Entry.Refs`), its locations' parents and links' ends of their kinds
 (`Entry.Kinds`), its sheets accepted and its devices' named (`Entry.Sheets`), its figures accepted (`Entry.Figures`),
 its memory within its devices' sheets (`Entry.Capacity`), its memory leaves owned (`Entry.Owners`), and onsite its
 boundary covered (`Entry.Covered`) and its memory reached (`Entry.Reached`). Each site entry is checked against the
-Site it extends, so this is what holds of the whole Site at a valid log's head. -/
-def Checked (D : Registration.Digests) (A : Registration.Auditor) (c : Registration.Composite) (S : Site) : Prop :=
+hardware description it extends, so this is what holds of the whole hardware description at a valid log's head. -/
+def Checked (D : Registration.Digests) (A : Registration.Auditor) (c : Registration.Composite) (S : HardwareDescription) : Prop :=
   Entry.Valid D A c ⟨[], [], []⟩ S.asEntry
 
 /-- **The auditor's device that holds key `k`**: the one location of an auditor's device (a network attester or a
 memory challenger, `Kind.auditor`) whose registered key is `k`; `none` when no such location holds it or more than one
 does. Registration's `owner` check holds each such key to the auditor's own (`Auditor.key`); the key field of any other
 location is read by nothing. -/
-def holder (S : Site) (k : String) : Option Loc :=
+def holder (S : HardwareDescription) (k : String) : Option Loc :=
   match S.locs.filter fun x => x.kind.auditor && x.key == k with
   | [x] => some x
   | _ => none
 
 /-- The links joining `i` to a host. -/
-def hostLinks (S : Site) (i : String) : List Link :=
+def hostLinks (S : HardwareDescription) (i : String) : List Link :=
   S.links.filter fun k =>
     (k.ends.1 = i ∧ S.kind? k.ends.2 = some .host) ∨ (k.ends.2 = i ∧ S.kind? k.ends.1 = some .host)
 
 /-- The hosts at the far ends of `i`'s links to a host. -/
-def hostsOf (S : Site) (i : String) : List String :=
+def hostsOf (S : HardwareDescription) (i : String) : List String :=
   (S.hostLinks i).map fun k => if k.ends.1 = i then k.ends.2 else k.ends.1
 
 /-- **What the auditor's device `x` reaches, at the id `i`**, by its kind: a network attester, its links to a host; a
 memory challenger, each location in a host its links join it to (`host?`: the host's devices and memory leaves). No
 other location reaches anything. -/
-def Reaches (S : Site) (x : Loc) (i : String) : Prop :=
+def Reaches (S : HardwareDescription) (x : Loc) (i : String) : Prop :=
   (x.kind = .certifier ∧ i ∈ (S.hostLinks x.id).map (·.id)) ∨
     (x.kind = .challenger ∧ ∃ y ∈ S.locs, y.id = i ∧ ∃ h ∈ S.host? y, h ∈ S.hostsOf x.id)
 
-end Site
+end HardwareDescription
 
 namespace Registration
 
-open Site (Sheet Loc)
+open HardwareDescription (Sheet Loc)
 
 /-- **The heads of the log's chain**: the head (`head`) of each prefix of the log with the prefix's length, shortest
 first: the empty prefix's, the composite's genesis, then one for each entry. -/
 def heads (D : Digests) (c : Composite) (log : Registration) : List (ℕ × String) :=
   (List.range (log.length + 1)).map fun n => (n, head D c (log.take n))
 
-/-- **What the theorems read of a registration log**, at its head: the Site, θ's registered values in order, the
+/-- **What the theorems read of a registration log**, at its head: the hardware description, θ's registered values in order, the
 registered compiler's builder, the days' declared circuits in order, its head, and the heads of its chain. The code's
 `Core.Registration.View` is its copy. -/
 structure View where
-  site : Site
+  site : HardwareDescription
   theta : List Theta
   builder : Option Builder
   declarations : List Declared
   head : String
   heads : List (ℕ × String)
 
-/-- **A log's view**: its Site (`Site.ofLog`), its θ (`Registration.theta`), its builder (`Registration.builder?`), its
+/-- **A log's view**: its hardware description (`HardwareDescription.ofLog`), its θ (`Registration.theta`), its builder (`Registration.builder?`), its
 declarations in the log's order, its head (`Registration.head`) and the heads of its chain (`Registration.heads`). -/
 def view (D : Digests) (c : Composite) (log : Registration) : View where
-  site := Site.ofLog log
+  site := HardwareDescription.ofLog log
   theta := log.theta
   builder := log.builder?
   declarations := log.filterMap Entry.declared?
@@ -170,7 +170,7 @@ variable (v : View)
 
 /-- **Device `x`'s figures at reading `r`**, for the sheet digest `digest` and the auditor `A`: its registered sheet's
 figures, or those bounded by the auditor's estimate for the sheet's SKU; `none` when `x` names no registered sheet or
-the auditor has no sheet for its SKU. `Site.device` reads `bound`. -/
+the auditor has no sheet for its SKU. `HardwareDescription.device` reads `bound`. -/
 def figures (digest : Sheet → String) (A : Auditor) (r : Reading) (x : Loc) : Option DeviceFigures :=
   (v.site.sheet? digest x).bind fun k => (A.sheet k.sku).map fun a =>
     match r with
@@ -180,7 +180,7 @@ def figures (digest : Sheet → String) (A : Auditor) (r : Reading) (x : Loc) : 
 /-- **Every registered device has accepted figures**: each device names a registered sheet (under the digests `D`) whose
 SKU the auditor `A` has a data sheet for, whose figures registration accepted against the auditor's estimate
 (`DeviceFigures.Accepted`) and whose memory figures are the auditor's. So both readings of its figures exist, and its
-device model (`Site.device`) is defined. -/
+device model (`HardwareDescription.device`) is defined. -/
 def Devices (D : Digests) (A : Auditor) : Prop :=
   ∀ x ∈ v.site.locs, x.kind = .accelerator →
     ∃ k ∈ v.site.sheet? D.sheet x, ∃ a ∈ A.sheet k.sku,
@@ -198,7 +198,7 @@ def Once : Prop := (v.theta.map (·.value)).Nodup ∧ (v.declarations.map (·.da
 
 /-- **The registered facts the theorems read** hold of the view, for the digests `D`, the auditor `A` and the composite
 `c`: its devices' figures (`Devices`), onsite coverage (`Onsite`), each value and day once (`Once`), and every check of
-a site entry, of the whole Site (`Site.Checked`). -/
+a site entry, of the whole hardware description (`HardwareDescription.Checked`). -/
 def Holds (D : Digests) (A : Auditor) (c : Composite) : Prop :=
   v.Devices D A ∧ v.Onsite c ∧ v.Once ∧ v.site.Checked D A c
 
@@ -219,7 +219,7 @@ inductive Accountant
 
 /-- **The one kind of part each protocol accounts for**, fixed by its definition: PoUW a device's compute, PoUS memory
 held, the bandwidth audit bits read, and the network attester a boundary link's egress. -/
-def Accountant.part : Accountant → Site.Accountable
+def Accountant.part : Accountant → HardwareDescription.Accountable
   | .pouw => .resource .compute
   | .pous => .resource .capacity
   | .bandwidth => .resource .bandwidth
@@ -231,10 +231,10 @@ the whole site. No answer names a device. An answer whose account names a witnes
 nothing, and is no answer here. -/
 abbrev Answer := Accountant × Option String
 
-/-- **Answer `a` credits part `r` at id `x`** of the Site `S`: `r` is the kind of part `a`'s protocol accounts for
+/-- **Answer `a` credits part `r` at id `x`** of the hardware description `S`: `r` is the kind of part `a`'s protocol accounts for
 (`Accountant.part`), and either `a` names no key, so it counts against the whole site, or the one auditor's device
-that holds its key (`Site.holder`) reaches `x` (`Site.Reaches`). -/
-def Credits (S : Site) (a : Answer) (x : String) (r : Site.Accountable) : Prop :=
+that holds its key (`HardwareDescription.holder`) reaches `x` (`HardwareDescription.Reaches`). -/
+def Credits (S : HardwareDescription) (a : Answer) (x : String) (r : HardwareDescription.Accountable) : Prop :=
   a.1.part = r ∧ match a.2 with
     | none => True
     | some k => ∃ y ∈ S.holder k, S.Reaches y x
@@ -245,7 +245,7 @@ structure Lists where
 
 open Classical in
 /-- **Device `x`'s memory no answer credits**, in bytes, under the digests `D`, the lists `L`, the answers `as` and
-the composite `k`: its sheet's memory (`Site.Sheet.mem`) less the bytes of the memory leaves directly under it that an
+the composite `k`: its sheet's memory (`HardwareDescription.Sheet.mem`) less the bytes of the memory leaves directly under it that an
 answer of a protocol on `k`'s list credits for memory held; none when `x` names no registered sheet, which
 `View.Devices` refuses. -/
 noncomputable def View.unaccounted (v : View) (D : Digests) (L : Lists) (as : List Answer) (k : Composite) (x : Loc) :
@@ -256,13 +256,13 @@ noncomputable def View.unaccounted (v : View) (D : Digests) (L : Lists) (as : Li
       ∃ a ∈ as, a.1 ∈ L.protocols k ∧ Credits v.site a y.id (.resource .capacity)).map (·.bytes)).sum
 
 /-- **The registered hardware is accounted for** by composite `k`'s protocols, under the answers `as`, with the parts
-`charged` charged at capacity and the device memory `unaccounted` named: every part the view's Site holds
-(`Site.parts`) is credited by an answer of a protocol on `k`'s list (`Credits`) or is in `charged`, which lists each
+`charged` charged at capacity and the device memory `unaccounted` named: every part the view's hardware description holds
+(`HardwareDescription.parts`) is credited by an answer of a protocol on `k`'s list (`Credits`) or is in `charged`, which lists each
 part once, and each device whose memory the answers leave uncovered (`View.unaccounted`) is named in `unaccounted` with
 those bytes. It is the account's check; that every part sits where an auditor's device can witness it is
 registration's (`View.Onsite`), and that the list has a protocol for each resource is the composite's. -/
 def AccountedFor (D : Digests) (L : Lists) (as : List Answer) (v : View) (k : Composite)
-    (charged : List (String × Site.Accountable)) (unaccounted : List (String × ℕ)) : Prop :=
+    (charged : List (String × HardwareDescription.Accountable)) (unaccounted : List (String × ℕ)) : Prop :=
   charged.Nodup ∧
     (∀ x r, (x, r) ∈ v.site.parts → (∃ a ∈ as, a.1 ∈ L.protocols k ∧ Credits v.site a x r) ∨ (x, r) ∈ charged) ∧
     ∀ x ∈ v.site.locs, x.kind = .accelerator → 0 < v.unaccounted D L as k x → (x.id, v.unaccounted D L as k x) ∈ unaccounted

@@ -1,16 +1,16 @@
 module
 
-public import CoreSite
-public import RegistrationLog.SiteCheck
-meta import CoreSite
-meta import RegistrationLog.SiteCheck
+public import CoreHardware
+public import RegistrationLog.HardwareCheck
+meta import CoreHardware
+meta import RegistrationLog.HardwareCheck
 meta import Lean.Data.Json
 
 @[expose] public section
 
 namespace Core
 
-namespace Site
+namespace HardwareDescription
 
 open Lean (Json)
 
@@ -28,7 +28,7 @@ private def hbm (bw : Option Nat) : Loc :=
 private def auditor : Registration.Auditor :=
   { sheet := fun _ => none, tolerance := ⟨0, by decide⟩, key := fun _ => none,
     memory := [("dram0", ⟨"node0", 6554, 1 <<< 31⟩)], hosts := [("node0", { chip := 8002732032 })] }
-private def empty : Site := ⟨[], [], []⟩
+private def empty : HardwareDescription := ⟨[], [], []⟩
 private def entry (xs : List Loc) : Entry := { locs := [root, host, gpu] ++ xs }
 
 -- a host's leaf states the auditor's rate and bytes; a device's leaf states none
@@ -69,8 +69,8 @@ private def auditorJson : Json :=
   some [("vm0", "3/5000")]
 #guard ((Registration.Auditor.ofJson auditorJson).toOption.map fun A => A.timebases) == some [("vm0", "tb0")]
 -- the read rate of a host's leaf alone; with a device's leaf whose sheet is not registered there is none
-#guard (⟨[], (entry [dram (some 6554), hbm none]).locs, []⟩ : Site).readRate (fun _ => "s") ["dram0"] == some 6554
-#guard (⟨[], (entry [dram (some 6554), hbm none]).locs, []⟩ : Site).readRate (fun _ => "s") ["dram0", "hbm0"] == none
+#guard (⟨[], (entry [dram (some 6554), hbm none]).locs, []⟩ : HardwareDescription).readRate (fun _ => "s") ["dram0"] == some 6554
+#guard (⟨[], (entry [dram (some 6554), hbm none]).locs, []⟩ : HardwareDescription).readRate (fun _ => "s") ["dram0", "hbm0"] == none
 
 -- a disk's leaf under a host is held as a DRAM leaf is: the check reads no tier
 private def disk (bw : Option Nat) : Loc :=
@@ -92,25 +92,25 @@ private def withDisk : Registration.Auditor :=
 #guard !decide (Entry.Timed empty { locs := [{ root with timeUnit := some ⟨0, by decide⟩ }] })
 #guard !decide (Entry.Timed empty { locs := [root, { host with timeUnit := some ns }] })
 #guard !decide (Entry.Timed ⟨[], [root], []⟩ { locs := [{ root with id := "site1", timeUnit := some us }] })
-#guard (⟨[], [root, host], []⟩ : Site).timeUnit == some ns ∧ empty.timeUnit == none
+#guard (⟨[], [root, host], []⟩ : HardwareDescription).timeUnit == some ns ∧ empty.timeUnit == none
 -- a rate a second over ticks, rounded up once: 1.31 Mbit/s over a millisecond of nanoseconds, and over one
-#guard (⟨[], [root], []⟩ : Site).over 1310000 1000000 == some 1310
-#guard (⟨[], [root], []⟩ : Site).over 1310000 1 == some 1 ∧ empty.over 1 1 == none
--- a boundary link no certifier splits: refused onsite, taken where it says why, and the Site then is not mediated
+#guard (⟨[], [root], []⟩ : HardwareDescription).over 1310000 1000000 == some 1310
+#guard (⟨[], [root], []⟩ : HardwareDescription).over 1310000 1 == some 1 ∧ empty.over 1 1 == none
+-- a boundary link no certifier splits: refused onsite, taken where it says why, and the hardware description then is not mediated
 private def bare (why : Option String) : Link :=
   { id := "eth0", ends := ("node0", outside), β := some 1000000000, latency := 0, unmediated := why }
 #guard !decide (Entry.Covered .onsite empty { locs := [root, host], links := [bare none] })
 #guard decide (Entry.Covered .onsite empty { locs := [root, host], links := [bare (some "a stand-in")] })
 #guard decide (Entry.Covered .remote empty { locs := [root, host], links := [bare none] })
-#guard (⟨[], [root, host], [bare (some "a stand-in")]⟩ : Site).mediated == false
-#guard (⟨[], [root, host], [bare none]⟩ : Site).mediated
+#guard (⟨[], [root, host], [bare (some "a stand-in")]⟩ : HardwareDescription).mediated == false
+#guard (⟨[], [root, host], [bare none]⟩ : HardwareDescription).mediated
 -- a link that states no capacity: taken only where it says no certifier splits it, and never at a capacity of 0
 private def unrated (why : Option String) : Link := { bare why with β := none }
 #guard decide (Entry.Kinds empty { locs := [root, host], links := [bare none] })
 #guard decide (Entry.Kinds empty { locs := [root, host], links := [unrated (some "a stand-in")] })
 #guard !decide (Entry.Kinds empty { locs := [root, host], links := [unrated none] })
 #guard !decide (Entry.Kinds empty { locs := [root, host], links := [{ bare none with β := some 0 }] })
-#guard (⟨[], [root, host], [unrated (some "a stand-in")]⟩ : Site).mediated == false
+#guard (⟨[], [root, host], [unrated (some "a stand-in")]⟩ : HardwareDescription).mediated == false
 -- a host's leaf under another host than the auditor's figure names is refused
 #guard !decide (Entry.Rates { auditor with memory := [("dram0", ⟨"node1", 6554, 1 <<< 31⟩)] } empty
   (entry [dram (some 6554)]))
@@ -122,14 +122,14 @@ private def unrated (why : Option String) : Link := { bare why with β := none }
 #guard !decide (Entry.Chips { auditor with hosts := [] } { locs := [root, host] })
 #guard !decide (Entry.Chips auditor { locs := [root, host, { gpu with chip := some 1 }] })
 #guard (Loc.ofJson host.toJson).toOption == some host
--- the auditor's inventory, of a whole Site: every memory leaf it has figures for under a host is registered under it,
+-- the auditor's inventory, of a whole hardware description: every memory leaf it has figures for under a host is registered under it,
 -- and every card it lists for the host; not with the disk left out, with the leaf under a device, or with a card short
 private def D : Registration.Digests := ⟨fun k => k.sku, fun _ => "", fun _ => ""⟩
 private def card : Sheet :=
   { figures := ⟨"k", ⟨0, by decide⟩, fun _ => ⟨0, by decide⟩⟩, bw := 1, chip := 1, mem := 1 <<< 30 }
 private def gpus (n : Nat) : List Loc :=
   (List.range n).map fun i => { id := s!"gpu{i}", kind := .accelerator, parent := some "node0", sheet := "k" }
-private def node (xs : List Loc) : Site := empty.add { sheets := [card], locs := [root, host] ++ xs }
+private def node (xs : List Loc) : HardwareDescription := empty.add { sheets := [card], locs := [root, host] ++ xs }
 private def listed (n : Nat) : Registration.Auditor :=
   { withDisk with hosts := [("node0", { chip := 8002732032, cards := [("k", n)] })] }
 #guard decide (Registration.Complete D withDisk (node [dram (some 6554), disk (some 28)]))
@@ -144,7 +144,7 @@ private def listed (n : Nat) : Registration.Auditor :=
 -- a host's shared rate for a tier: three disks at 28 bits a second each read 84 together, or the host's shared rate
 -- where that is less; a disk leaf's bytes can be returned from memory, so the host's DRAM tier adds its rate, once,
 -- whether or not its leaf is among them; a host states the auditor's shared rates
-private def disks (shared : List (Tier × Nat)) : Site :=
+private def disks (shared : List (Tier × Nat)) : HardwareDescription :=
   ⟨[], [root, { host with shared }, dram (some 6554)] ++ (List.range 3).map fun i =>
     { id := s!"disk{i}", kind := .memory, parent := some "node0", tier := some .disk, bytes := 1 <<< 40,
       bw := some 28 },
@@ -239,11 +239,11 @@ private def slow : Loc := { vm with drift := some tenth }
 #guard !decide (Entry.Owners (drifts []) { locs := [root, { host with drift := some tenth }] })
 #guard (Loc.ofJson slow.toJson).toOption == some slow
 -- the clock a device of the auditor's reads is its host's, with the host's drift; a device at the site reads none
-#guard (⟨[], [root, host, slow, inVm], uplinks⟩ : Site).clock? "cert0" == some "vm0"
-#guard (⟨[], [root, host, slow, inVm], uplinks⟩ : Site).drift? "cert0" == some tenth
-#guard (⟨[], [root, host, vm, inVm], uplinks⟩ : Site).drift? "cert0" == none
-#guard (⟨[], [root, host, cert], uplinks⟩ : Site).clock? "cert0" == none
-#guard (⟨[], [root, host, slow, inVm], uplinks⟩ : Site).clock? "vm0" == none
+#guard (⟨[], [root, host, slow, inVm], uplinks⟩ : HardwareDescription).clock? "cert0" == some "vm0"
+#guard (⟨[], [root, host, slow, inVm], uplinks⟩ : HardwareDescription).drift? "cert0" == some tenth
+#guard (⟨[], [root, host, vm, inVm], uplinks⟩ : HardwareDescription).drift? "cert0" == none
+#guard (⟨[], [root, host, cert], uplinks⟩ : HardwareDescription).clock? "cert0" == none
+#guard (⟨[], [root, host, slow, inVm], uplinks⟩ : HardwareDescription).clock? "vm0" == none
 -- it states no on-chip bytes and no unit of time, and the auditor's inventory holds nothing of it
 #guard decide (Entry.Chips auditor { locs := [root, host, vm] })
 #guard !decide (Entry.Chips auditor { locs := [root, host, { vm with chip := some 1 }] })
@@ -253,14 +253,14 @@ private def slow : Loc := { vm with drift := some tenth }
 #guard (Loc.ofJson vm.toJson).toOption == some vm
 #guard (vm.toJson.getObjValAs? String "kind").toOption == some "auditor-host"
 #guard (vm.toJson.getObjValAs? String "timebase").toOption == some "tb0"
-#guard (⟨[], [root, host, gpu, vm, inVm], uplinks⟩ : Site).host "cert0" == none
-#guard (⟨[], [root, host, gpu, vm, inVm], uplinks⟩ : Site).host "vm0" == none
-#guard (⟨[], [root, host, gpu, vm, inVm], uplinks⟩ : Site).host "gpu0" == some "node0"
+#guard (⟨[], [root, host, gpu, vm, inVm], uplinks⟩ : HardwareDescription).host "cert0" == none
+#guard (⟨[], [root, host, gpu, vm, inVm], uplinks⟩ : HardwareDescription).host "vm0" == none
+#guard (⟨[], [root, host, gpu, vm, inVm], uplinks⟩ : HardwareDescription).host "gpu0" == some "node0"
 #guard (⟨[], [root, host, vm, { inVm with id := "chal0", kind := .challenger }],
-  [{ id := "mc0", ends := ("chal0", "node0"), β := some 1, latency := 0 }]⟩ : Site).reached.contains "node0"
+  [{ id := "mc0", ends := ("chal0", "node0"), β := some 1, latency := 0 }]⟩ : HardwareDescription).reached.contains "node0"
 
 end Scratch
 
-end Site
+end HardwareDescription
 
 end Core

@@ -10,7 +10,7 @@ import Mathlib.Tactic.Finiteness.Attr
 /-!
 # Advice v1's charge: the counted coded length of a decision stream under the registered book
 
-Definitions only. They mirror `verity/protocols/accounting/certifier/verifier/arith_encode.py`'s references one for one, with each
+Definitions only. They mirror `verity/circuits/charge/arith_encode.py`'s references one for one, with each
 Python name in its docstring: `ChargeCount_v1{N}`'s charge (`reference_charge`), the bits ENC-CODE's 32-bit
 Witten–Neal–Cleary arithmetic coder (`benchmarks/network_e2e/encodings/code.py`'s `ArithEncoder`) would write for a
 execution phase that sends only decisions, counted rather than written (the counting variant, which the composition charges).
@@ -32,7 +32,7 @@ run) is committed in each window's rows (rows 0 and 1 of the charge's value, its
 prover chains it from the book's priors, as `charges` starts from `priors` and passes each execution phase's carry on.
 No verifier holds one window's carry-out row to the next window's carry-in, so the chain is the honest prover's and not
 a checked fact: the check that would hold it is
-`verity/protocols/accounting/network/verifier/charge_check.py`'s `check_chain` over
+`verity/protocols/accounting/network/prover/charge_check.py`'s `check_chain` over
 `interface/charge/charge_chain.check_rows`, and no verifier calls it.
 
 **What is left.** That `ChargeCount_v1`'s circuit computes `executionPhase` is not proved in Lean. circuit-check holds the circuit

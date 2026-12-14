@@ -17,7 +17,7 @@ public import Definitions.Pouw.Guarantees.FillerLuck
 public import Definitions.ResourceAccounting.Guarantees.FpG1
 public import Definitions.Pouw.Guarantees.HMu
 public import Definitions.ResourceAccounting.Guarantees.RegisteredCircuit
-public import Definitions.ResourceAccounting.Guarantees.RegisteredSite
+public import Definitions.ResourceAccounting.Guarantees.RegisteredHardware
 public import Definitions.ResourceAccounting.Guarantees.LinkEnds
 public import Definitions.ResourceAccounting.Guarantees.Gates
 public import Definitions.Pouw.Guarantees.Headline

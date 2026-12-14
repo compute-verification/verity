@@ -87,7 +87,7 @@ def DeclaredIsParams (V : Vocab d α) (θ : ByteArray) (F : Array ByteArray) (m 
   AtHead D c log h (DeclaredIn V θ F m cut w)
 
 /-- **The links network attesters certify, each with its certifier's key**: the id of a boundary link of the view's
-Site (`Site.Boundary`) with a network attester at an end, beside that certifier's registered key (`Site.Loc.key`: its
+hardware description (`HardwareDescription.Boundary`) with a network attester at an end, beside that certifier's registered key (`HardwareDescription.Loc.key`: its
 LMS public key, I ‖ T[1], in lower-case hex, which registration's `owner` check holds to the auditor's own). -/
 def certifiedKeys (v : View) : Set (String × String) :=
   {lk | ∃ k ∈ v.site.links, v.site.Boundary k ∧
@@ -104,7 +104,7 @@ certifier's parameters carry key entries (each a key, its session and its start)
 key pinned for its link in the prefix that entry's head names.
 
 No theorem reads it, and the certifier's check doesn't read the registration: its link names and key are its
-parameters. The code reads both off the registered Site (`NetworkCheck.Registered.registered`), but nothing holds the
+parameters. The code reads both off the registered hardware description (`NetworkCheck.Registered.registered`), but nothing holds the
 check's parameters to that reading. It becomes a lemma when the certifier's parameters are the ones
 `NetworkCheck.Registered.registered` returns at an accepted log's view, with a property that this reading is
 `certifiedKeys`. -/
@@ -133,15 +133,15 @@ def RootIsRegistered (t : Theta) (D : Digests) (c : Composite) (log : Registrati
   AtHead D c log h (RootIn t)
 
 /-- **A key an answer names is an auditor's device's**: the key `k` an answer's check ran under is the registered key
-of an auditor's device in the view's Site (`Site.Loc.key`, a network attester's or a memory challenger's,
+of an auditor's device in the view's hardware description (`HardwareDescription.Loc.key`, a network attester's or a memory challenger's,
 `Kind.auditor`; `NamesRegistered`, `f` the key). Keys are registered only for the auditor's devices, so this is the
-registration side of the account's lookup (`Site.holder`). -/
+registration side of the account's lookup (`HardwareDescription.holder`). -/
 def KeyIn (k : String) (v : View) : Prop :=
-  NamesRegistered {x | x ∈ v.site.locs ∧ x.kind.auditor = true} Site.Loc.key k
+  NamesRegistered {x | x ∈ v.site.locs ∧ x.kind.auditor = true} HardwareDescription.Loc.key k
 
 /-- **An answer's key was registered at the head its window fixes**: `KeyIn` at the view of the prefix of the log `h`
 heads (`AtHead`), with `h` the head the record of the answer's window fixes. It is the composite's tie. The period's
-account (`Core.Account`) looks an answer's key up in the Site at the period's last head and doesn't check when the key
+account (`Core.Account`) looks an answer's key up in the hardware description at the period's last head and doesn't check when the key
 was registered, so a key registered later in the period than the answer is still found there.
 
 No theorem reads it, and no code checks it. It becomes a lemma when the composite's check refuses an answer whose key

@@ -14,7 +14,8 @@ PoUB's prover's (`verity/protocols/accounting/memory/poub/prover/word_codec/`), 
 uv run tools/check/suites.py benchmarks/word_codec
 ~~~
 
-On the CPU, it checks the references against their vectors (`tests/vectors.json`, `tests/wide_vectors.json` and the
+On the CPU, it checks the references against their vectors (`tests/benchmarks/word_codec/vectors.json`,
+`tests/benchmarks/word_codec/wide_vectors.json` and the
 prover's `kv_vectors.json`) and the twins against the references. It writes no result. On one GPU,
 `bash benchmarks/word_codec/run.sh` builds `kv.cu` at each width, runs its tests, then its benchmark, and writes the
 gates, timings and profiles as JSON to `$RESEARCH_RUN_DIR/out`; its header lists `KV_FIELDS`, `KV_SCRIPT` and `KV_ARGS`.

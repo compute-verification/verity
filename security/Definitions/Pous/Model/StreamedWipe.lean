@@ -7,7 +7,7 @@ public import Definitions.Pous.Game.Prob
 # The streamed-label wipe (experimental)
 
 The game of `verity/protocols/accounting/pous/verifier/PROTOCOL.md` ("The streamed-label wipe"), whose reference is
-`verity/protocols/accounting/pous/verifier/streamed_wipe.py`. The memory challenger fills every memory tier of one
+`verity/protocols/accounting/memory/pous/verifier/streamed_wipe.py`. The memory challenger fills every memory tier of one
 server with `N` labels of `b` bits, `L : Fin N → Bits b`. Once the fill is complete it reveals `k` indices `c : Fin k →
 Fin N`, uniform and independent, one at a time, and accepts when every answer is its label (`Accepts`).
 

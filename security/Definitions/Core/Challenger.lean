@@ -73,7 +73,7 @@ namespace Verity
 
 namespace Challenger
 
-/-- **A reading of the auditor's device registered under key `k`** (`Site.Loc.key`): the count of its raw monotonic
+/-- **A reading of the auditor's device registered under key `k`** (`HardwareDescription.Loc.key`): the count of its raw monotonic
 clock in nanoseconds as it makes an entry. The key is in the type, so readings of two devices are never one type and
 are never compared. -/
 structure Reading (k : String) where

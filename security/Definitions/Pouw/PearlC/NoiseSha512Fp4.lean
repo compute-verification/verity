@@ -12,7 +12,7 @@ a function of the salt, the commitment roots and the unit's index, through the s
 a random oracle. D-SK (`Fp4Sem.SaltKeyedB`) reads `seedB` and `sampleB`, and `sha512Fp4Sem` (beside `Fp4Sem`) is the
 semantics whose lines these rules give; the oracle `H` is then unused, and what is uniform is the salt.
 
-The rules, op for op, are `verity/protocols/pouw/prover/schemes/pearl_c4.py` at h0:
+The rules, op for op, are `verity/protocols/experimental/pearl_c4/prover/pearl_c4.py` at h0:
 - `label name` (`pearl_c4.LABEL_BLOCKS`): the label's ASCII bytes and a NUL, zero-padded to 128 bytes, for the labels
   `"pearl-c4/v1/seed-A"`, `"pearl-c4/v1/seed-B"` and `"pearl-c4/v2/line"` (`verity.commitments.domains`).
 - `labelled name msg` (`pearl_c4.labelled`): the first 32 bytes of SHA-512 over the label block and `msg`.

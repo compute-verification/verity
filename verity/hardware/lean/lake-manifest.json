@@ -8,6 +8,6 @@
    "inherited": false,
    "dir": "../../circuits/base",
    "configFile": "lakefile.toml"}],
- "name": "core_site",
+ "name": "core_hardware",
  "lakeDir": ".lake",
  "fixedToolchain": false}

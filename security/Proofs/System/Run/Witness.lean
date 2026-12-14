@@ -473,7 +473,7 @@ theorem OnsiteWipeSecure_honest (q : ℕ) :
   exact ⟨hreg, kept_wipe q, hcount, key _ haccept, fun a => ⟨(hfeasible a).1.1, (hfeasible a).2⟩⟩
 
 /-- The hardware description of the example's log on site. -/
-abbrev site : Site := Site.ofLog [onsite]
+abbrev site : HardwareDescription := HardwareDescription.ofLog [onsite]
 
 /-- One input gate of one bit. -/
 abbrev inputGate : Verity.Circuit where
@@ -593,7 +593,7 @@ theorem OnsiteLogSecure_honest :
   have haccept : (Registration.Valid digests auditor .onsite [onsite] ∧ site.Mediated) ∧
       ∀ j : Fin siteFrame.cuts.J, (True ∧ siteHw.M site.developer - 1 ≤ 0) ∧ True ∧
         siteKept.observed siteFrame 0 j siteHw site.auditors ≤ 0 :=
-    ⟨⟨SiteCovered_honest.1, SiteCovered_honest.2.1⟩, fun j =>
+    ⟨⟨HardwareCovered_honest.1, HardwareCovered_honest.2.1⟩, fun j =>
       ⟨⟨trivial, by simp [siteHw_memory, site_node]⟩, trivial, (siteKept_observed j).le⟩⟩
   have key : ∀ Q : Prop, Q → Game.value (fun _ : Unit => ¬ Q) ((idle siteKept).run ()) = 0 := fun Q hQ => by
     simp [Interaction.run, Game.against, hQ]
@@ -622,7 +622,7 @@ theorem OnsiteWipeLogSecure_honest (q : ℕ) :
       ∀ a, (idle siteKept).circuit () a ∈ Causal siteHw ∩ Boolean ∩ DeliveredWithin siteHw := by
   have haccept : (Registration.Valid digests auditor .onsite [onsite] ∧ site.Mediated) ∧
       ∀ j : Fin siteFrame.cuts.J, True ∧ True ∧ siteKept.observed siteFrame 0 j siteHw site.auditors ≤ 0 :=
-    ⟨⟨SiteCovered_honest.1, SiteCovered_honest.2.1⟩, fun j =>
+    ⟨⟨HardwareCovered_honest.1, HardwareCovered_honest.2.1⟩, fun j =>
       ⟨trivial, trivial, (siteKept_observed j).le⟩⟩
   have key : ∀ Q : Prop, Q → Game.value (fun _ : Unit => ¬ Q) ((idle siteKept).run ()) = 0 := fun Q hQ => by
     simp [Interaction.run, Game.against, hQ]
@@ -770,8 +770,8 @@ theorem OnsiteLogSecure_nontrivial :
   refine ⟨rfl, Set.mem_univ _, by simp [macBound, alphaHE], fun h => ?_⟩
   have hbad := siteToy_feasible
   have htrain : siteToy ∈ TrainingCircuit siteFrame (0 + 0) 2 1 1 1 1 := training_of_toy siteToy_circuit
-  simp [Verity.Sound, Interaction.run, Game.against, hbad, htrain, SiteCovered_honest.1,
-    SiteCovered_honest.2.1] at h
+  simp [Verity.Sound, Interaction.run, Game.against, hbad, htrain, HardwareCovered_honest.1,
+    HardwareCovered_honest.2.1] at h
 
 /-- **`OnsiteWipeLogSecure` at an audit that accepts everything fails.** At the example's log on site, on the
 hardware `siteToyHw`, at the thresholds of nothing carried and nothing delivered outside the registered inputs,
@@ -791,7 +791,7 @@ theorem OnsiteWipeLogSecure_nontrivial :
     ⟨siteToy_feasible.1.1, siteToy_feasible.2⟩
   have htrain : siteToy ∈ TrainingCircuit siteFrame (0 + 0) 2 1 1 1 1 := training_of_toy siteToy_circuit
   simp [Verity.Sound, Interaction.run, Game.against, hbad, htrain, StreamedWipe.bound,
-    SiteCovered_honest.1, SiteCovered_honest.2.1] at h
+    HardwareCovered_honest.1, HardwareCovered_honest.2.1] at h
 
 /-! ## PoUB's audit of the machines at its game -/
 

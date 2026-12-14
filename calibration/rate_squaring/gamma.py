@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from verity.site.device import load_card, load_node, number
+from verity.hardware.device import load_card, load_node, number
 
 CARD_FILES = Path(__file__).resolve().parents[2] / "calibration/hardware/cards"
 NODE_FILES = Path(__file__).resolve().parents[2] / "calibration/hardware/nodes"

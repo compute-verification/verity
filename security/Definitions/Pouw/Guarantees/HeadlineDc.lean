@@ -43,7 +43,7 @@ The H200's and B200's headlines in `Definitions.Pouw.Guarantees.Headline`'s form
 reading, and a twin of the H200's measured one at (I3)'s `q = q_T = 3/5`, the family's credited work at least `1 − ε` of
 its credit, on one device's machine, one design's TS model on it
 and its floor program ♭, all exact data (`Definitions.Pouw.HeadlineDc`, written by
-`benchmarks/pouw/lean_headline_dc.py`). Each `ε` is the exporter's exact bound rounded up at `10^-5`. The hypotheses are
+`calibration/machine_model/verity_machine_model/lean_headline_dc.py`). Each `ε` is the exporter's exact bound rounded up at `10^-5`. The hypotheses are
 `Sm120SheetHeadline`'s and `Sm120MeasuredHeadline`'s, with two differences, each stated where it enters:
 
 * **The measured readings' word premises.** Both measured models are at A6's ½ floors, so A6 (`SheetWords`) stands in
@@ -66,7 +66,7 @@ either row). On the H200's three that fold breaks it at no certificate: the H200
 multiplies as IMAD.WIDE, and `N_w` times one of those prices at most that fold on every row. At `π*` the same fold costs
 far more: 2117 against 133.0 (DS-90), 22571 against 1066.7 (DS-100), 2073 against 130.2 (DC-90-ri), 2384 against 130.6
 (its twin) and 16936 against 1064.0 (DC-100-ri); on DS-90's `π*` an IMAD costs 1 and its 32 ALU 32, on DS-100's ⅔ and
-42⅔. At `π*` it is a conjecture (`shape.conjectures`), which `benchmarks/pouw/tests/test_lean_headline_dc.py` tests on
+42⅔. At `π*` it is a conjecture (`shape.conjectures`), which `tests/benchmarks/pouw/test_lean_headline_dc.py` tests on
 ♭'s fold and that one, and in which every fold route prices each class it issues above 0. It is open at all five `π*`.
 On the H200 the fold menu is split in two. ♭ folds by the built routes alone (`Design.built_routes`): the design's fold,
 the 12 bit-exact loops and li-bulk at its measured cost. The cheater's menu holds those and every counted fold known to

@@ -2,10 +2,10 @@ module
 
 public import CoreProtocol.Protocol
 public import Base.Ratio
-public import CoreSite
+public import CoreHardware
 meta import CoreProtocol.Protocol
 meta import Base.Ratio
-meta import CoreSite
+meta import CoreHardware
 
 /-!
 # What a protocol accounts for, and the rows an auditor reads
@@ -14,7 +14,7 @@ A protocol's check (`Core.Protocol`) publishes its amounts under its own keys an
 value beside a protocol, never a field of it: for each amount the protocol publishes (`Account.Amount`) it states
 
 * the part of the registered hardware the amount is about (`Part`: the devices' compute, the memory of some tiers, the
-  read rate of some tiers' memory, a link's egress), whose capacity is a function of the Site (`Part.capacity`), so a
+  read rate of some tiers' memory, a link's egress), whose capacity is a function of the hardware description (`Part.capacity`), so a
   row's
   capacity is read from the registration and never copied from an answer;
 * the form the amount is published in: its key, its unit, which side of the capacity it bounds (`Side`: the verified
@@ -27,13 +27,13 @@ value beside a protocol, never a field of it: for each amount the protocol publi
 and, for the protocol, the key under which an accepted answer names the key its check ran under (`Account.witness`),
 none for a protocol that needs no device of the auditor's on the site, and the answers its own rest on
 (`Account.rests`): those its check read as given and did not verify. An answer names no location and no registration's
-head: the composite reads the head once, from the window's record, and hands `rows` the Site registered at it and the
+head: the composite reads the head once, from the window's record, and hands `rows` the hardware description registered at it and the
 answers of the windows whose records name a head of the period.
 
 `rows` reads a site, the auditor, the protocols' answers and their accounts into the accounting rows. An answer counts
 only when it accepts and rests only on accepted answers `rows` is given. Where its protocol names a witness, it counts
-only when the key it names is held by exactly one of the auditor's devices (`Site.holder`), and its amounts are then
-about the hardware that device reaches (`Site.hostLinks`, `Site.hostsOf`): a link's egress at its links, and compute,
+only when the key it names is held by exactly one of the auditor's devices (`HardwareDescription.holder`), and its amounts are then
+about the hardware that device reaches (`HardwareDescription.hostLinks`, `HardwareDescription.hostsOf`): a link's egress at its links, and compute,
 memory and reads under its hosts. Where its protocol names none, its amounts are about the whole site. Each amount
 certified of a registered resource gets a row for each device, or one for the whole site, at each reading of the
 registration its capacity can be read at: the capacity, the certified amount with its error, and the other, which
@@ -64,7 +64,7 @@ namespace Core
 namespace Account
 
 open Lean (Json)
-open Site (Tier Figure Sheet)
+open HardwareDescription (Tier Figure Sheet)
 
 /-- Where an accepted answer holds a value: under a key of its public output, or of its profile. -/
 inductive Key where
@@ -102,7 +102,7 @@ def Rests.held (r : Rests) (a : Answer) (answers : List Answer) : Bool :=
 
 /-- A part of the registered hardware an amount is about: the devices' compute, in tensor-core MACs; the memory of some
 tiers, in bits held; the read rate of some tiers' memory, in bits read from it; a boundary link's egress, in bits sent
-over it out of the Site, whose capacity is the link's `β`, which is each way. -/
+over it out of the hardware description, whose capacity is the link's `β`, which is each way. -/
 inductive Part where
   | compute
   | memory (tiers : List Tier)
@@ -152,7 +152,7 @@ def Formed (p : Part) : Prop := p.tiers ≠ some []
 instance instDecidableFormed (p : Part) : Decidable p.Formed := by unfold Formed; infer_instance
 
 /-- The ids of a site's leaves of a part: its devices, its tiers' memory leaves, or its boundary links. -/
-def leaves (p : Part) (S : Site) : List String :=
+def leaves (p : Part) (S : HardwareDescription) : List String :=
   match p with
   | .compute => S.units
   | .memory ts => (S.locs.filter fun x => x.kind = .memory ∧ x.tier ∈ ts.map some).map (·.id)
@@ -161,7 +161,7 @@ def leaves (p : Part) (S : Site) : List String :=
 
 /-- The part's leaves that the auditor's device `witness` reaches: all of them where there is no device, the whole
 site's; a link's egress at the device's links; and otherwise the leaves at or under the hosts it reaches. -/
-def leavesAt (p : Part) (S : Site) (witness : Option String) : List String :=
+def leavesAt (p : Part) (S : HardwareDescription) (witness : Option String) : List String :=
   match witness, p with
   | none, _ => p.leaves S
   | some i, .egress => (p.leaves S).filter fun x => (S.hostLinks i).any (·.id == x)
@@ -170,18 +170,18 @@ def leavesAt (p : Part) (S : Site) (witness : Option String) : List String :=
 
 /-- Where the leaves `witness` reaches are, as a row names them: the device's links for a link's egress, else its
 hosts; nothing for the whole site. -/
-def placeAt (p : Part) (S : Site) (witness : Option String) : String :=
+def placeAt (p : Part) (S : HardwareDescription) (witness : Option String) : String :=
   match witness, p with
   | none, _ => ""
   | some i, .egress => ", ".intercalate ((S.hostLinks i).map (·.id))
   | some i, _ => ", ".intercalate (S.hostsOf i)
 
-/-- Device `d`'s tensor-core MACs a tick, the device model's (`Site.device`) under auditor `A`. -/
-def tensorRate (S : Site) (digest : Sheet → String) (A : Site.Registration.Auditor) (d : String) : Option Nat :=
+/-- Device `d`'s tensor-core MACs a tick, the device model's (`HardwareDescription.device`) under auditor `A`. -/
+def tensorRate (S : HardwareDescription) (digest : Sheet → String) (A : HardwareDescription.Registration.Auditor) (d : String) : Option Nat :=
   (S.device digest A d 0 0 (fun (e : Empty) => nomatch e)).map fun m => m.rate .tc
 
 /-- The reading a read rate's row prints where a host's disk leaf is among its leaves: the rate counts that host's whole
-DRAM tier's rate once, since a disk leaf's bytes can be returned from memory (`Site.readRate`). -/
+DRAM tier's rate once, since a disk leaf's bytes can be returned from memory (`HardwareDescription.readRate`). -/
 def READ_WITH_DRAM : String := "registered, the host's DRAM tier counted once beside its disk"
 
 /-- **The registered capacity** of the leaves `xs` of a part, at each reading of the registration it can be read at: a
@@ -189,7 +189,7 @@ rate a tick for a flow, an amount for memory. Compute has two readings: `stated`
 and `bound`, the larger of those and the auditor's estimate, which is the device model's rate. A read rate is the
 `bw` of the sheets of the devices its leaves are under; no sheet states one for a leaf under a host, so the list is
 empty where a leaf has none: the registration holds no rate for the part. -/
-def capacity (p : Part) (S : Site) (digest : Sheet → String) (A : Site.Registration.Auditor) (ticks : Nat)
+def capacity (p : Part) (S : HardwareDescription) (digest : Sheet → String) (A : HardwareDescription.Registration.Auditor) (ticks : Nat)
     (xs : List String) : List (String × Nat) :=
   match p with
   | .compute =>
@@ -199,12 +199,12 @@ def capacity (p : Part) (S : Site) (digest : Sheet → String) (A : Site.Registr
     (stated.map fun ns => ("stated", ns.sum * ticks)).toList ++ (bound.map fun ns => ("bound", ns.sum * ticks)).toList
   | .memory _ => [("registered", 8 * (xs.filterMap fun x => (S.loc? x).map fun y => y.bytes).sum)]
   | .read _ =>
-    let disk : Bool := xs.any fun x => (S.loc? x).any fun (y : Site.Loc) => y.bw.isSome && decide (y.tier = some .disk)
+    let disk : Bool := xs.any fun x => (S.loc? x).any fun (y : HardwareDescription.Loc) => y.bw.isSome && decide (y.tier = some .disk)
     (((S.readRate digest xs).bind fun n => S.over n ticks).map fun n =>
       (if disk then READ_WITH_DRAM else "registered", n)).toList
   | .egress =>
     let stated : Option (List Nat) :=
-      (xs.filterMap fun i => S.links.find? fun (k : Site.Link) => k.id == i).mapM fun (k : Site.Link) => k.β
+      (xs.filterMap fun i => S.links.find? fun (k : HardwareDescription.Link) => k.id == i).mapM fun (k : HardwareDescription.Link) => k.β
     ((stated.bind fun bs => S.over bs.sum ticks).map fun n => ("registered", n)).toList
 
 end Part
@@ -278,7 +278,7 @@ auditor's device its check ran under reaches (`Account.witness`). `series` is th
 series its steps are numbered in (a session whose steps are counted from its own start), none when every answer's steps
 are numbered in one series: two answers that name different series cannot be shown disjoint. `held` is the key under
 which an answer names the step of that series at which a moment amount held. `tiers` is the key under which an answer
-names the tiers its memory or read amount is about, by its protocol's labels, which `labels` maps to the Site's tiers
+names the tiers its memory or read amount is about, by its protocol's labels, which `labels` maps to the hardware description's tiers
 (`TiersNamed`); none when the part's own list is the tiers. `params` are the figures the answer was computed at
 (`Covers`). -/
 structure Amount where
@@ -331,7 +331,7 @@ the public key of one of the auditor's devices on the site (`witness`; none for 
 whose answers are about the whole site); the form of each amount it publishes; and the answers its own rest on
 (`rests`, none for a protocol whose check verifies all it reads); and the groups of its amounts' metrics that are
 alternative forms of one bound, never added (`alternatives`, which `rows` does not read yet). An answer that names no key under `witness`, or a key
-that no auditor's device or more than one holds (`Site.holder`), counts for nothing, as does one that rests on an answer
+that no auditor's device or more than one holds (`HardwareDescription.holder`), counts for nothing, as does one that rests on an answer
 `Account.rows` was not given, or on one that does not accept. -/
 structure Account where
   protocol : String
@@ -344,7 +344,7 @@ structure Account where
 namespace Account
 
 open Lean (Json)
-open Site (Tier Figure Sheet)
+open HardwareDescription (Tier Figure Sheet)
 
 /-- Every amount's form is one `rows` reads, and no two have one name. -/
 def Formed (c : Account) : Prop := (∀ m ∈ c.amounts, m.Formed) ∧ (c.amounts.map fun m => m.metric).Nodup
@@ -489,7 +489,7 @@ def stepsWithin (ticks : Nat) (seconds : Ratio) (tick : Figure) (drift : Option 
 
 /-- **Where a series of steps lies in the monitoring period**: step `first` of the series begins at the period's tick
 `tick`, and `device` is the auditor's device that numbers the steps, on the clock of the auditor's device it is in, so
-the drift the Site states for that host is the series' (`Site.drift?`). A series older than the period gives the step
+the drift the hardware description states for that host is the series' (`HardwareDescription.drift?`). A series older than the period gives the step
 it was at when the period began, at tick 0; one that began in the period gives its step 0, at the tick it began. The
 auditor gives it, independent of the device an answer's key names (`Account.witness`). -/
 structure Origin where
@@ -609,7 +609,7 @@ structure Row where
   deriving DecidableEq, Repr
 
 /-- **A drift taken on a premise**: how far the clock of the auditor's device `host` may run from real time, as a share
-of it, where no data sheet bounds it and the Site states none for the host; `premise` is the name of the premise that
+of it, where no data sheet bounds it and the hardware description states none for the host; `premise` is the name of the premise that
 says so, as the row that rests on it prints it. It is the drift of every device of the auditor's in the host. The
 three are the auditor's: no answer states them. -/
 structure Premised where
@@ -673,7 +673,7 @@ such leaf.
 
 A named span counts only where it surely lies in the period, which `origin` says for its series: a series with no
 origin, one whose device has no drift under `clock`, a step before the period and a step that might end past its last
-tick count for nothing. `clock` gives a device's drift: the Site's own for a row that takes no premise. A span that
+tick count for nothing. `clock` gives a device's drift: the hardware description's own for a row that takes no premise. A span that
 names no steps cannot be placed, and that it is the period's is the caller's to hold; it covers its length less its
 clock's drift.
 
@@ -691,7 +691,7 @@ ticks not covered it prints no amount.
 
 An amount at a moment has a row for each session and one for the period: the least verified, or the most free, of its
 sessions. The period's error is its answers' as the amount's `pool` says, for a flow and for a moment alike. -/
-def Amount.rows (m : Amount) (S : Site) (digest : Sheet → String) (A : Site.Registration.Auditor) (tick : Figure)
+def Amount.rows (m : Amount) (S : HardwareDescription) (digest : Sheet → String) (A : HardwareDescription.Registration.Auditor) (tick : Figure)
     (ticks : Nat) (origin : String → Option Origin) (clock : String → Option Figure) (witness : Option String)
     (rs : List Reading) : List Row :=
   let xs := m.part.leavesAt S witness
@@ -757,9 +757,9 @@ def Amount.rows (m : Amount) (S : Site) (digest : Sheet → String) (A : Site.Re
 
 /-- The device an answer under account `c` was witnessed by, at `S` registered for auditor `A`: `some none` where the
 account names no witness, the whole site; `some (some i)` where the key the answer names under `c.witness` is held by
-the auditor's one device `i` (`Site.holder`); none where it names no key, or one that no device or more than one
+the auditor's one device `i` (`HardwareDescription.holder`); none where it names no key, or one that no device or more than one
 holds. -/
-def witnessOf (S : Site) (A : Site.Registration.Auditor) (c : Account) (a : Answer) : Option (Option String) :=
+def witnessOf (S : HardwareDescription) (A : HardwareDescription.Registration.Auditor) (c : Account) (a : Answer) : Option (Option String) :=
   match c.witness with
   | none => some none
   | some k => (((k.read a).bind fun j => j.getStr?.toOption).bind (S.holder A)).map fun x => some x.id
@@ -768,7 +768,7 @@ def witnessOf (S : Site) (A : Site.Registration.Auditor) (c : Account) (a : Answ
 account when it names the account's protocol, accepts, rests only on accepted answers among `answers` (`Rests.held`),
 and is witnessed as the account says (`witnessOf`); of such an answer, each amount of a form `rows` reads that the
 answer holds, at the device that witnessed it. -/
-def readings (S : Site) (A : Site.Registration.Auditor) (tick : Figure) (accounts : List Account)
+def readings (S : HardwareDescription) (A : HardwareDescription.Registration.Auditor) (tick : Figure) (accounts : List Account)
     (answers : List Answer) : List (Amount × Reading) :=
   accounts.flatMap fun c =>
     let named : List (Answer × Option String) := answers.filterMap fun a =>
@@ -781,7 +781,7 @@ def readings (S : Site) (A : Site.Registration.Auditor) (tick : Figure) (account
 /-- The rows of what no counted answer covers: for each part, the leaves no reading's device reaches, where no reading
 is of the whole site, charged at capacity over the period. Their capacity is none where the registration holds
 none. -/
-def unaudited (S : Site) (digest : Sheet → String) (A : Site.Registration.Auditor) (ticks : Nat)
+def unaudited (S : HardwareDescription) (digest : Sheet → String) (A : HardwareDescription.Registration.Auditor) (ticks : Nat)
     (cs : List (Amount × Reading)) : List Row :=
   Part.all.flatMap fun p =>
     let covered : List String := (cs.filter fun x => x.1.part.same p).flatMap fun x => x.1.part.leavesAt S x.2.witness
@@ -795,39 +795,39 @@ def unaudited (S : Site) (digest : Sheet → String) (A : Site.Registration.Audi
         capacity := total, verified := some 0, free := total }
 
 /-- The rows of the device memory no leaf holds: a device's sheet states its memory, its memory leaves hold at most
-that (`Site.Entry.Capacity`), and an answer names leaves, so the bytes of the sheet beyond the leaves' are charged at
+that (`HardwareDescription.Entry.Capacity`), and an answer names leaves, so the bytes of the sheet beyond the leaves' are charged at
 capacity. -/
-def unregistered (S : Site) (digest : Sheet → String) : List Row :=
+def unregistered (S : HardwareDescription) (digest : Sheet → String) : List Row :=
   S.units.filterMap fun d => (S.sheetOf digest d).bind fun k =>
     let rest : Nat := 8 * (k.mem - S.held d)
     if rest = 0 then none
     else some { metric := "not audited", part := .memory [.hbm], place := d, reading := "registered",
                 status := .notAudited, capacity := some rest, verified := some 0, free := some rest }
 
-/-- **The accounting rows** of the site `S`, over the monitoring period `period` in the Site's units of time, from the
+/-- **The accounting rows** of the site `S`, over the monitoring period `period` in the hardware description's units of time, from the
 protocols' `answers` read by their `accounts`: the rows of each amount for each of the auditor's devices its answers
 were witnessed by, or for the whole site, then the rows of what none covers and of the device memory no leaf holds.
-`S` is the Site at the period's last head, and `answers` those of the windows whose records name a head of the period,
+`S` is the hardware description at the period's last head, and `answers` those of the windows whose records name a head of the period,
 both the composite's: the registration only adds, so a device and a key registered at an earlier head of the period
 are in `S` unchanged. A witness's key is read in `S`, so a key registered later in the period than an answer is still
 found: that the key was registered at the head the answer's window fixed is the composite's to hold, a limit of this
 file. `digest` and `A` are the registration's: the sheets' digest and the auditor, whose devices' keys
-`Site.holder` reads and whose estimate compute's `bound` reading reads. No row where the
-Site states no unit of time. Where a link of the Site says no certifier splits it (`Site.mediated` is false),
+`HardwareDescription.holder` reads and whose estimate compute's `bound` reading reads. No row where the
+hardware description states no unit of time. Where a link of the hardware description says no certifier splits it (`HardwareDescription.mediated` is false),
 bits leave by a way no answer counts, so every row of a link prints no amount, a certified one too, and says why.
 
-A row that takes no premise reads a device's drift from the Site alone: the drift the auditor's device it is in states
-(`Site.drift?`), and a device at the site, or in a host that states none, times nothing. `premised` lists drifts taken
+A row that takes no premise reads a device's drift from the hardware description alone: the drift the auditor's device it is in states
+(`HardwareDescription.drift?`), and a device at the site, or in a host that states none, times nothing. `premised` lists drifts taken
 on a premise, for auditor's devices whose locations state none. A flow's amount with a series timed on a device in such a
 host has, after its rows that take no premise, the same rows with those series covered at the premised drifts; each
 names the premises it rests on (`Row.premises`). The rows that take no premise are as they are without the list, so a
-premised row adds to none of them and replaces none. A premise for a host that is no auditor's device of the Site is
+premised row adds to none of them and replaces none. A premise for a host that is no auditor's device of the hardware description is
 refused, by the premise's name: a premise is taken for a clock the registration holds, and no row is printed beside
 one for a clock it does not. -/
-def rows (S : Site) (digest : Sheet → String) (A : Site.Registration.Auditor) (period : Monitored)
+def rows (S : HardwareDescription) (digest : Sheet → String) (A : HardwareDescription.Registration.Auditor) (period : Monitored)
     (accounts : List Account) (answers : List Answer) (premised : List Premised := []) : Except String (List Row) := do
   if let some q := premised.find? fun q => S.kind? q.host ≠ some .auditorHost then
-    throw s!"premise {q.premise}: {q.host} is no auditor's device of the Site"
+    throw s!"premise {q.premise}: {q.host} is no auditor's device of the hardware description"
   let some tick := S.timeUnit | pure []
   let cs := readings S A tick accounts answers
   let groups : List (Amount × Option String) := (cs.map fun x => (x.1, x.2.witness)).eraseDups

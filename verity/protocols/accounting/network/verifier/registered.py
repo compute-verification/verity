@@ -15,8 +15,8 @@ The registered key of a network attester is the string the checks' `key` paramet
 in lower-case hex. `key_refusal` is the one function that reads it.
 
 `site_of` reads the site as the view writes it, a plain mapping `{"links", "locs", "sheets"}` with each location and
-link as the Site's own JSON has them, and keeps what the reading reads: no sheet and no figure. It imports nothing of the
-Site's Python, and nothing here holds the site to an accepted log: its caller does. `Malformed` for a mapping that is
+link as the hardware description's own JSON has them, and keeps what the reading reads: no sheet and no figure. It imports nothing of the
+hardware description's Python, and nothing here holds the site to an accepted log: its caller does. `Malformed` for a mapping that is
 not such a site, where the two sides agree on the refusal and not on its words.
 """
 
@@ -91,7 +91,7 @@ def _named(x: Any, names: tuple[str, ...], what: str) -> str:
 
 
 def _figure(x: Any, what: str) -> str:
-    """A figure as the Site writes one, and only so: `n`, or `n/d` in lowest terms with d at least 2, each a natural
+    """A figure as the hardware description writes one, and only so: `n`, or `n/d` in lowest terms with d at least 2, each a natural
     number in ASCII digits with no leading zero."""
     parts = _str(x, what).split("/")
     if len(parts) > 2 or not all(_NATURAL.fullmatch(part) for part in parts):
@@ -139,9 +139,9 @@ def _link(j: Any) -> dict[str, Any]:
 
 
 def site_of(site: Any) -> dict[str, tuple[dict[str, Any], ...]]:
-    """The site of a registration log's view, as the Site's JSON writes it: its locations (`id`, `kind`, `key`) and its
+    """The site of a registration log's view, as the hardware description's JSON writes it: its locations (`id`, `kind`, `key`) and its
     links (`id`, `ends`, and `beta`, None where the link states no capacity), each in the site's order. Every other
-    field of a location and a link is held to the Site's form and dropped. Its sheets are not read."""
+    field of a location and a link is held to the hardware description's form and dropped. Its sheets are not read."""
     _exactly(site, SITE_KEYS, "the site")
     _list(site["sheets"], "the site.sheets")
     locs = tuple(_loc(x) for x in _list(site["locs"], "the site.locs"))

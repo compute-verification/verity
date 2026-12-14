@@ -6,7 +6,7 @@ import Mathlib.Tactic.Finiteness.Attr
 /-!
 # Advice v1's whole execution phase charged (`ChargeCount_v2`): every term, as `code_v1` codes it
 
-Definitions only. They mirror `verity/protocols/accounting/certifier/prover/window_charge.py`'s `reference_window` one for one,
+Definitions only. They mirror `verity/circuits/charge/window_charge.py`'s `reference_window` one for one,
 with each Python name in its docstring: `ChargeCount_v2{N, H, O, L}`'s charge, the length of
 `window_code.code_executionPhase`'s segment for the whole execution phase, counted by advice v1's counting encoder
 (`AdviceV1.countStep` and `AdviceV1.finish`, from `arith_encode.py`'s references), and of the length terms' tail after
@@ -30,7 +30,7 @@ each a plain tail after the segment (`window_code.Encoder.raw`, `lengths.tails`)
 committed in each window's rows (its carry-in and carry-out) and chained from execution phase to execution phase by the
 honest prover; the length terms carry nothing. No verifier holds one window's carry-out row to the next window's
 carry-in, so the chain is the honest prover's and not a checked fact: the check that would hold it is
-`verity/protocols/accounting/network/verifier/charge_check.py`'s `window_check_chain` over
+`verity/protocols/accounting/network/prover/charge_check.py`'s `window_check_chain` over
 `interface/charge/charge_chain.check_rows`, and no verifier calls it.
 
 **Scope.** Every advice v1 execution phase: v1 sends order entries and length terms, and never hits, resumes or lag bits

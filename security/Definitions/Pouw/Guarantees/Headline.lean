@@ -52,7 +52,7 @@ of the credited work, with the device that did it left to the attribution layer.
 against `T_cred`, the credited work priced on one device's machine, and nothing ties a committed tile to the GPU that
 computed it: the transcript commits tile digests, so a helper can supply whole tiles. A per-GPU reading needs LOC's host
 deduction (what the host CPU can compute of the credited work is deducted) and the peer-GPU premise, every billable GPU
-on the node credited each window or the node as the unit (`benchmarks/machine_model/README.md`, "The headline is
+on the node credited each window or the node as the unit (`calibration/machine_model/README.md`, "The headline is
 per node"). Counted per GPU without them, the host's AMX and AVX-512 (and NVLink peers) take every device over 1% on
 some real host.
 
@@ -75,7 +75,7 @@ FOLD-OPT is asked at the statement's own `π*` (`FoldOptFoldedAt`), the one cert
 At every certificate (`FoldOptFolded`) it is false for a
 bit-exact fold: the IMAD rotate costs 20 issue slots a unit against the menu's 16, and 14 against 16 halfway between
 issue and the LOP pipe. At `π*` it is a conjecture (`shape.conjectures`), checked within a stated menu by
-`benchmarks/pouw/tests/test_lean_headline.py`, at both headlines' `π*`:
+`tests/benchmarks/pouw/test_lean_headline.py`, at both headlines' `π*`:
 
 * fx1's lane fold and its uniform route, the Lean menu itself (`Sm120.h1fx1.folds`);
 * the bit-exact lane folds `FOLDS`: the IMAD, funnel and shift rotates and the IMAD.WIDE forms;
@@ -265,7 +265,7 @@ windows run so far have at most 18.
 The vector is VF3s-16, a refit of VF3r-16's joint issue rows, not model.toml's `current` (VF3r-16):
 bit-exact census programs load VF3r-16's `π*`, JI3s_0, at up to 1.0383, and honest's IMMA16832 form at 1.0107, so
 (I1) on its rows is false of runs that ran. No census program
-loads a VF3s-16 row above 1 (`benchmarks/pouw/tests/test_lean_headline.py`). The credit is 2.9% lower: ♭'s bound
+loads a VF3s-16 row above 1 (`tests/benchmarks/pouw/test_lean_headline.py`). The credit is 2.9% lower: ♭'s bound
 `B_♭` is 19.259 a unit at JI3t_0 against VF3r-16's 19.829 at JI3s_0. The ε reads `ln(8/7) ≥ 2/15`, its series'
 first term, where the sheet's reads `1/8`: 0.588% at the data, under 0.591%.
 

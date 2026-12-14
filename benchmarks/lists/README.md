@@ -48,8 +48,9 @@ division is not known before it is committed.
 - From the configuration: the list's id and each entry's auditor parameters. Each party's capabilities (the
   verifier's `kept`, what its device kept in Pearl+'s run before serving) and the simulated transport are `run.py`'s.
   The statement is in no configuration: the prover says it as the run's first message.
-- The prover runs as one subparty for each entry (`run.py`'s `subparties`, the run's own, passed to
-  `verity.build.build`), so a long move in one entry delays no other's.
+- The prover runs as one subparty for each entry, and onsite's memory attester as one for each of its three
+  (`run.py`'s `subparties`, the run's own, passed to `verity.build.build`), so a long move in one entry delays no
+  other's.
 - With `--apart`, from `verity run` (`verity_cli.run.run_main`): the list's configuration in `benchmarks/runs/`
   (`remote_list.toml`, `onsite_list.toml`) at loopback's port 0, which `verity run` binds for each role and hands its
   process, and the bindings `run.py`'s `deployment` writes

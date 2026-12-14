@@ -446,7 +446,8 @@ class Restacking(Exception):
     this reason (`RESTACKING`)."""
 
 
-def _git(repo: Path, *args: str, check: bool = True, env: dict | None = None) -> subprocess.CompletedProcess:
+def _git(repo: Path, *args: str, check: bool = True, env: dict | None = None,
+         input: str | None = None) -> subprocess.CompletedProcess:
     full = git_env(GIT_TERMINAL_PROMPT="0", **(env or {}))
     # an identity and nothing else (`IDENTITY`, or a repository's own: `Rules.identity`): the queue's commits carry the time
     # they're made, since a date a caller pins stops `log --since`; an identity given with its dates keeps them
@@ -455,7 +456,7 @@ def _git(repo: Path, *args: str, check: bool = True, env: dict | None = None) ->
             full.pop(k, None)
     with worktrees_shared(repo, full) if _subcommand(args) == "fetch" else contextlib.nullcontext():
         r = subprocess.run(["git", "-c", "commit.gpgsign=false", *args], cwd=repo, capture_output=True, text=True,
-                           errors="surrogateescape", env=full)
+                           errors="surrogateescape", env=full, input=input)
     if check and r.returncode:
         raise QueueError(f"git {' '.join(args)}: {(r.stderr or r.stdout).strip()[-400:]}")
     return r

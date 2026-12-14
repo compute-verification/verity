@@ -5,9 +5,9 @@ public import Definitions.Pouw.Headline.Encoding
 /-!
 # sm_120's headline instance: DS-120 and H1 + fx1 (trusted; generated)
 
-Written by `benchmarks/pouw/lean_headline.py` from the machine model's data (`benchmarks/machine_model/data`), and
-checked against it by `benchmarks/pouw/tests/test_lean_headline.py`: edit the data and rerun the exporter, never this
-file. `ResourceAccounting.Guarantees.TS.Sm120SheetHeadline` reads it.
+Written by `calibration/machine_model/verity_machine_model/lean_headline.py` from the machine model's data
+(`calibration/machine_model/data`), and checked against it by `tests/benchmarks/pouw/test_lean_headline.py`: edit the
+data and rerun the exporter, never this file. `ResourceAccounting.Guarantees.TS.Sm120SheetHeadline` reads it.
 
 * `classes`: the 122 instruction classes of the DS-120 census, in the order `Fin 122` indexes them. `NOROW` is A2's
   catch-all: every warp instruction no other class names counts there, at its issue slot alone.
