@@ -11,14 +11,20 @@ adapter's interface (`verity_vllm.adapter`), and what each step took.
    under one root over the blocks' (`verity.commitments.row_table`).
 3. Stage one: ``--stage-one`` blocks drawn with the coin (`verity.commitments.randomness`), one row of each opened
    against the epoch's root.
-4. Stage two: in each drawn block, ``--stage-two`` units drawn among those of templates that name a Definition; the
-   adapter rematerializes them by a replay of the block on a second engine built as the served one, eager
-   (`rerun.second_engine`), which it refuses unless the replay's tokens and K/V are the served ones; each unit's values
-   are committed, but for one whose call the replay's record does not hold (``missed``, by reason: the description
-   names a call the engine did not launch there). Only the drawn units of a block are committed: the driver has no
-   replay that hashes every call of a block on the card. With ``--check`` each drawn unit's Definition is evaluated on its recorded inputs and held to
-   its recorded outputs (`check`); the replay's records then hold the second engine's weights too, which the
-   Definitions read and a full-size model's do not fit.
+4. Stage two: each drawn block's interior (`Epoch.interior`: every value every step's calls produced on every rank,
+   each by its SHA-512, from a replay of the block on a second engine built as the served one, eager
+   (`rerun.second_engine`), which the adapter refuses unless the replay's tokens and K/V are the served ones) is
+   committed, a rank a table and a step a row, before its coin; ``--stage-two`` values are drawn among them, and the
+   adapter rematerializes the Call that produced each (two more replays), whose values are committed. A drawn value is
+   a ``call`` (the engine's call that produced it folds to Calls of Definitions), a ``wire`` (a copy or a view, which
+   a circuit has no gate for), a ``gap`` (a call no Definition states) or ``unread`` (a call the fold failed on).
+   With ``--check`` each drawn Call's Definition is evaluated on its recorded inputs and held to its recorded outputs
+   (`check`). A drawn value passes where it is a wire, or a Call whose value the last replay hashed as the interior
+   has it and whose Definition agrees; any other fails the epoch (``failed``, by what it is).
+
+The interior's values are hashed on the host, from copies of the card's memory that are dropped once hashed. Its
+commitment lists a step's values in one row, so opening one shows the step's other digests. A Call's operands are read
+where the engine's call read them: that each is the result the description wires to it is not checked here.
 
 epoch.json has what each step took and found, and holds no request value: the replays' records stay in the epoch's
 directory, which ``--release`` deletes at the end (`Epoch.release`). The second engine's own edges go under
@@ -27,6 +33,7 @@ directory, which ``--release`` deletes at the end (`Epoch.release`). The second 
 from __future__ import annotations
 
 import argparse
+import bisect
 import json
 import re
 import statistics
@@ -54,7 +61,7 @@ ROW, CASE = "glm53__fp8__h200__tp8__b8__i256__o32__mixed-arrivals__greedy__eager
 SECOND = "prod-carried"
 #: what of a served launch (its step trace's header) φ leaves out, for want of a φ that states it on this card
 LEFT_OUT = ("kv_cache_dtype", "speculative", "max_model_len")
-STAGE_ONE, STAGE_TWO = "verity/serve-tax/stage-one/v1", "verity/serve-tax/stage-two/v1"
+STAGE_ONE, STAGE_TWO = "verity/serve-tax/stage-one/v1", "verity/serve-tax/stage-two/v2"
 #: the tag of the domain of an epoch's tree over its stage-one blocks' roots
 BLOCKS = "verity/serve-tax/epoch-blocks/v1"
 
@@ -100,6 +107,22 @@ class Rows:
         return (self[i] for i in range(len(self)))
 
 
+class Interior(Rows):
+    """A rank's interior of a stage-one block (`Epoch.interior`: its index and its records) as bit rows, a row a step:
+    the step's signature, then the record of each value its calls produced, in their order."""
+
+    def __init__(self, index: Mapping[str, Any], records: Any) -> None:
+        self._steps, self._records = index["steps"], records
+
+    def __len__(self) -> int:
+        return len(self._steps)
+
+    def __getitem__(self, i: int) -> tuple[bytes, int]:
+        s = self._steps[i]
+        row = bytes.fromhex(s["signature"]) + self._records[s["at"]:s["at"] + s["n"]].tobytes()
+        return row, 8 * len(row)
+
+
 def commit(context: bytes, index: int, values: tuple[Mapping[str, Any], Mapping[str, Any]],
            salts: list[list[bytes]] | None = None) -> tuple[Any, list, dict[str, Any]]:
     """A block's input and output values committed as step ``index`` of row tables under ``context``, a table a value in
@@ -107,7 +130,7 @@ def commit(context: bytes, index: int, values: tuple[Mapping[str, Any], Mapping[
     ``salts``, an earlier commitment's of the same values, it is that commitment again."""
     from verity.commitments import row_table as RT
 
-    named = [Rows(part[name]) for part in values for name in sorted(part)]
+    named = [part[name] if isinstance(part[name], Rows) else Rows(part[name]) for part in values for name in sorted(part)]
     tables = list(zip(named, salts or [[RT.INST.fresh_salt() for _ in range(len(rows))] for rows in named], strict=True))
     t = time.monotonic()
     step = RT.Step(context, index, [RT.commit(RT.table_domain(context, index, i, len(rows)), rows, salts)
@@ -167,60 +190,83 @@ def described(circuit: list[dict[str, Any]], advice: list[dict[str, Any]], compi
             "engine_s_per_step": statistics.median(between) if between else None}
 
 
-def public(replay: Mapping[str, Any] | None) -> dict[str, Any] | None:
-    """What a replay took (`Epoch.replays`) without each rank's steps, which name the requests they ran."""
-    if replay is None:
-        return None
-    return {**replay, "recorded_ranks": replay["recorded_ranks"] and [
-        {k: v for k, v in r.items() if k != "steps"} for r in replay["recorded_ranks"]]}
+def drawn_values(key: Any, interior: Mapping[int, tuple[Mapping[str, Any], Any]], first: int, n: int) -> list[Any]:
+    """``n`` stage-two blocks drawn with ``key`` among the values of ``interior`` (`Epoch.interior`), whose block's
+    first step is ``first``: each a rank, then one of the values its steps produced, each as likely as another."""
+    from verity_vllm.adapter import StageTwo
+
+    out = []
+    for i in range(n):
+        rank = key.uniform(len(interior), ("rank", i))
+        index, records = interior[rank]
+        if not len(records):
+            continue
+        j = key.uniform(len(records), ("value", i))
+        step = bisect.bisect_right([s["at"] for s in index["steps"]], j) - 1
+        out.append(StageTwo(rank, first + step, j - index["steps"][step]["at"]))
+    return list(dict.fromkeys(out))
 
 
-def runs_of(circuit: list[dict[str, Any]], block: int) -> list[tuple[int, int, int]]:
-    """The units of stage-one block ``block`` that a Definition is named for, as the description lists them: each
-    step's units of a template, its template, how many they are and the first one's number."""
-    named = {r["template"] for r in circuit if r["kind"] == "template" and "gap" not in r}
-    return [(t, n, at) for r in circuit if r["kind"] == "step" and r["block"] == block for t, n, at in r["units"] if t in named]
+def short(text: Any) -> str:
+    """A reason without its numbers, which name calls and views."""
+    return re.sub(r"\d+", "N", str(text))[:200]
 
 
-def unit(runs: list[tuple[int, int, int]], j: int) -> tuple[int, int]:
-    """Unit ``j`` of ``runs`` (`runs_of`) in their order: its template and its number."""
-    for t, n, at in runs:
-        if j < n:
-            return t, at + j
-        j -= n
-    raise IndexError(j)
+def tally(epoch: Any, blocks: list[Any], values: Mapping[Any, Any], evaluated: bool) -> dict[str, Any]:
+    """What the adapter found of the drawn ``blocks`` (`Epoch.found`), counted: by ``kinds``; the gaps and the wires by
+    the engine's call, the unread by reason, the Calls by Definition; the Calls whose value the last replay did not
+    hash as the interior has it (``not_committed``) and those it kept no values of (``not_kept``, by reason); and
+    ``failed``, the drawn values that do not pass (the module's docstring), by what each is."""
+    kinds: Counter[str] = Counter()
+    by: dict[str, Counter[str]] = {k: Counter() for k in ("gap", "wire", "unread", "call", "not_kept", "failed")}
+    not_committed = 0
+    for b in blocks:
+        f = epoch.found[b]
+        kind = f["kind"]
+        kinds[kind] += 1
+        by[kind][short(f["why"]) if kind == "unread" else re.sub(r"\{.*", "", f["definition"]) if kind == "call" else str(f["op"])] += 1
+        if kind == "wire":
+            continue
+        if kind != "call":
+            by["failed"][kind] += 1
+            continue
+        twin = f.get("twin")
+        if not f["committed"]:
+            not_committed += 1
+            by["failed"]["a value the replays hashed differently"] += 1
+        elif b not in values:
+            by["not_kept"][short(f.get("why"))] += 1
+            by["failed"]["a call whose values the replay did not keep"] += 1
+        elif evaluated and not (twin and twin["agree"]):
+            by["failed"]["a call its Definition does not give" if twin and twin["agree"] is False else "a call not evaluated"] += 1
+    return {"kinds": dict(kinds), **{k: dict(v.most_common()) for k, v in by.items()}, "not_committed": not_committed}
 
 
 def check(epoch: Any, blocks: list[Any]) -> dict[str, Any]:
-    """Each of ``blocks``, stage-two blocks ``epoch`` rematerialized, with its Definition evaluated on its recorded
-    inputs and held to its recorded outputs (`check.match.recorded.Recorded.evaluate`): how many were evaluated and
-    agree, each that differs, and why the rest were not evaluated."""
-    t = time.monotonic()
+    """Of ``blocks``, the stage-two blocks ``epoch`` rematerialized, how many Calls the adapter evaluated on their
+    recorded inputs and found to give their recorded outputs (`Epoch.found`'s ``twin``), each that differs, and why
+    the rest were not evaluated."""
     agree, differ, missed = 0, [], Counter()
     for b in blocks:
-        recording, call = epoch.calls[b]
-        try:
-            twin = recording.evaluate(call)
-        except (LookupError, ValueError, TypeError) as e:
-            missed[f"{type(e).__name__}: {str(e)[:160]}"] += 1
-            continue
-        if twin["agree"] is None:
-            missed[twin.get("why", "nothing compared")] += 1
+        twin = epoch.found[b].get("twin")
+        if twin is None or twin["agree"] is None:
+            missed[short((twin or {}).get("why", "nothing compared"))] += 1
         elif twin["agree"]:
             agree += 1
         else:
-            differ.append({"rank": b.rank, "template": b.template, "unit": b.unit, "first_diff": twin.get("first_diff")})
-    return {"evaluated": agree + len(differ), "agree": agree, "differ": differ, "not_evaluated": dict(missed),
-            "s": time.monotonic() - t}
+            differ.append({"rank": b.rank, "step": b.step, "unit": b.unit, "definition": epoch.found[b]["definition"],
+                           "first_diff": twin.get("first_diff")})
+    return {"evaluated": agree + len(differ), "agree": agree, "differ": differ, "not_evaluated": dict(missed)}
 
 
 def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[dict[str, Any]], None],
             evaluate: bool = False) -> dict[str, Any]:
     """The epoch ``adapter`` records taken through the protocol's steps (the module's docstring) under ``coin``, drawing
-    ``n_one`` stage-one blocks and ``n_two`` units in each, and with ``evaluate`` holding each drawn unit to its
-    Definition (`check`): what each step took and found, handed to ``write`` as it grows."""
+    ``n_one`` stage-one blocks and ``n_two`` values in each one's interior, and with ``evaluate`` holding each drawn
+    Call to its Definition (`check`): what each step took and found, handed to ``write`` as it grows."""
+    from verity.commitments import row_table as RT
     from verity.commitments.randomness import derive
-    from verity_vllm.adapter import Epoch, StageOne, StageTwo
+    from verity_vllm.adapter import Epoch, StageOne
     from verity_vllm.pipeline import epoch_plugin as EP
     from verity_vllm.program.predict.common import Unexpressible
 
@@ -277,32 +323,52 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
     out["stage_one"] = {"drawn": drawn, "opened": all(opens(k) for k in drawn)}
     out["stage_two"] = []
     write(out)
-    ranks = int(adapter.phi.tp["world"])
+    first = {r["boundary"]: r["before_step"] for r in advice if r["kind"] == "boundary"}
     for k in drawn:
-        runs = runs_of(circuit, k)
-        units = sum(n for _, n, _ in runs)
-        key = derive(coin, STAGE_TWO, {"root": roots[k]})
-        mine = [StageTwo(key.uniform(ranks, ("rank", i)), *unit(runs, j))
-                for i, j in enumerate(key.subset(min(n_two, units), units, "units"))]
-        one: dict[str, Any] = {"block": k, "units": units, "drawn": len(mine)}
+        one: dict[str, Any] = {"block": k}
         out["stage_two"].append(one)
+        t = time.monotonic()
+        try:
+            interior = epoch.interior(k)
+        except (RuntimeError, LookupError) as e:
+            one |= {"refused": f"{type(e).__name__}: {e}", "replay": epoch.replays.get(k)}
+            write(out)
+            continue
+        names = [f"rank{r:03d}" for r in sorted(interior)]
+        step, tables, c = commit(roots[k], 0, ({name: Interior(*interior[r]) for name, r in zip(names, sorted(interior))}, {}))
+        one["interior"] = {
+            "s": time.monotonic() - t, "steps": len(interior[0][0]["steps"]), "values": sum(len(x) for _, x in interior.values()),
+            "hashed_bytes": sum(s["bytes"] for i, _ in interior.values() for s in i["steps"]),
+            "unhashed": sum(s["unhashed"] for i, _ in interior.values() for s in i["steps"]),
+            "signatures": len({s["signature"] for i, _ in interior.values() for s in i["steps"]}),
+            "commit": c, "root": step.root.hex()}
+        write(out)
+        key = derive(coin, STAGE_TWO, {"root": step.root})
+        mine = drawn_values(key, interior, first[k], n_two)
+        one["drawn"] = len(mine)
+        # each drawn value's step, a row of its rank's table, opens against the interior's root
+        one["opened"] = all(RT.verify_step(step.root, step.context, step.step, len(tables), len(tables[b.rank][0]),
+                                           step.open(b.rank, [b.step - first[k]]),
+                                           {b.step - first[k]: (*tables[b.rank][0][b.step - first[k]], tables[b.rank][1][b.step - first[k]])})
+                            for b in mine)
         if not mine:
             continue
         t = time.monotonic()
         try:
             values = epoch.rematerialize_io(mine)
         except (RuntimeError, LookupError) as e:
-            one |= {"refused": f"{type(e).__name__}: {e}", "replay": public(epoch.replays.get(k))}
+            one |= {"refused": f"{type(e).__name__}: {e}", "replay": epoch.replays.get(k)}
             write(out)
             continue
-        has = [b for b in mine if b in values]
-        one |= {"rematerialize_s": time.monotonic() - t, "replay": public(epoch.replays[k]), "rematerialized": len(has),
-                "missed": dict(Counter(re.sub(r"\d+", "N", epoch.missed[b])[:200] for b in mine if b not in values))}
-        committed = [commit(roots[k], i, values[b])[2] for i, b in enumerate(mine) if b in values]
+        one |= {"rematerialize_s": time.monotonic() - t, "replay": epoch.replays[k], "rematerialized": len(values),
+                **tally(epoch, mine, values, evaluate)}
+        committed = [commit(step.root, 1 + i, values[b])[2] for i, b in enumerate(mine) if b in values]
         one["commit"] = {"bytes": sum(c["bytes"] for c in committed), "s": sum(c["s"] for c in committed)}
         if evaluate:
-            one["check"] = check(epoch, has)
+            one["check"] = check(epoch, [b for b in mine if epoch.found[b]["kind"] == "call"])
         write(out)
+    out["passed"] = bool(out["stage_two"]) and out["stage_one"]["opened"] and all(
+        one.get("opened") and "refused" not in one and not one.get("failed") for one in out["stage_two"])
     out["epoch"] = epoch
     return out
 
@@ -314,10 +380,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tp", type=int, default=1, help="the tensor-parallel width the epoch was served at")
     ap.add_argument("--card", help="the data sheet of the card the epoch was served on (default: the card this runs on)")
     ap.add_argument("--stage-one", type=int, default=1, help="the stage-one blocks drawn")
-    ap.add_argument("--stage-two", type=int, default=8, help="the units drawn in each drawn block")
+    ap.add_argument("--stage-two", type=int, default=8, help="the values drawn in each drawn block's interior")
+    ap.add_argument("--workers", type=int, default=8, help="the processes that fold a replay's recordings")
     ap.add_argument("--coin", default="00" * 32, help="the verifier's coin, hex: a benchmark's stand-in for a live one")
     ap.add_argument("--check", action="store_true",
-                    help="evaluate each drawn unit's Definition: the replays' records then hold the engine's weights")
+                    help="evaluate each drawn Call's Definition: the replay then keeps the weights it reads")
     ap.add_argument("--release", action="store_true", help="delete the epoch's values at the end (Epoch.release)")
     ap.add_argument("--private", type=Path, required=True,
                     help="a directory outside every run's, for the edges the second engine keeps")
@@ -359,8 +426,8 @@ def main(argv: list[str] | None = None) -> int:
         (a.out / "epoch.json").write_text(json.dumps(
             {**top, **out, "engine_ready_s": ready[0] if ready else None, "finished": finished}, indent=1))
 
-    out = through(Adapter(directory, made, checkpoint, second=second, roots=a.check), bytes.fromhex(a.coin), a.stage_one,
-                  a.stage_two, write, evaluate=a.check)
+    out = through(Adapter(directory, made, checkpoint, second=second, evaluate=a.check, workers=a.workers),
+                  bytes.fromhex(a.coin), a.stage_one, a.stage_two, write, evaluate=a.check)
     epoch = out.pop("epoch")
     if a.release:
         epoch.release()
@@ -371,8 +438,8 @@ def main(argv: list[str] | None = None) -> int:
                       "edge_cost": out["serving"]["edge_cost"], "recorder_s": out["serving"]["recorder_s"],
                       "share": out["serving"]["share"], "closed": out["serving"]["closed"],
                       "stage_one": out["stage_one"], "stage_one_commit": {k: out["stage_one_commit"][k] for k in ("bytes", "s")},
-                      "stage_two": [{k: v for k, v in one.items() if k != "replay"} | {
-                          "differs": (one.get("replay") or {}).get("differs")} for one in out["stage_two"]]}))
+                      "stage_two": [{k: v for k, v in one.items() if k != "replay"} for one in out["stage_two"]],
+                      "passed": out["passed"]}))
     return 0
 
 
