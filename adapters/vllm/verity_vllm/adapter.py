@@ -21,12 +21,20 @@ output of an earlier block), the requests open there (each with its prompt, its 
 and its sampler's state) and the requests that arrive in it; out, the K/V pages it wrote, the cache's index at its
 last boundary, the tokens it emitted and the requests open there.
 
-A stage-two block (`StageTwo`) is one kernel call: a unit of a template of the description, on one rank. Its values,
-the call's operands and results, come from a replay on a second engine (`pipeline.window_rerun`), started once: for
-each stage-one block that holds a named call, the engine loads the K/V cache at its first boundary, runs its steps as
-the advice has them and records the steps that hold one (`check.match.recorded` reads the calls back). A replay whose
-tokens or whose K/V at the last boundary are not the served ones is refused. A unit whose call the replay's record
-does not hold (the engine launched no such call at its place) gets no values: `Epoch.missed` says why.
+A stage-one block's interior (`Epoch.interior`) is what its steps computed on each rank: of each step, every value
+its calls produced, in the order they produced them, each by its SHA-512. It comes from a replay of the block on a
+second engine (`pipeline.window_rerun`), started once: the engine loads the K/V cache at the block's first boundary and
+runs its steps as the advice has them, its observer hashing each value on the way and keeping none
+(`observe.capture`'s digests). A replay whose tokens or whose K/V at the last boundary are not the served ones is
+refused.
+
+A stage-two block (`StageTwo`) is one kernel call: on one rank, the Call that produced one value of one step of the
+interior. Its values, the Call's operands and results, come from two more replays of its stage-one block: one logs
+the calls of the steps that hold a named value, which `check.match.recorded` folds to Calls of Definitions
+(`name_calls`), and one keeps the views those Calls read (`read_calls`). `Epoch.found` says of each what the fold made
+of the engine's call that produced the value (a Call of a Definition, a gap, a wire, a call it failed on), whether the
+value the last replay hashed is the interior's, and, where the adapter evaluates, whether the Call's Definition gives
+its results on its operands. A block gets values only where it is a Call whose value is the interior's.
 """
 from __future__ import annotations
 
@@ -34,7 +42,7 @@ import hashlib
 import json
 import shutil
 import time
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -50,6 +58,11 @@ __all__ = ["Adapter", "Block", "Epoch", "Log", "Registration", "StageOne", "Stag
 Values = dict[str, Any]
 #: the directory of an epoch's recorded replays, which hold request values, and in a replay's, what it took
 RECORDED, REPLAY = "recorded", "replay.json"
+#: a stage-one block's replays, by what each keeps: every step's values hashed, the named steps' calls logged, and the
+#: views the named Calls read
+INTERIOR, LOGGED, KEPT = "interior", "logged", "kept"
+#: the directory of an epoch's step templates (`check.match.recorded.Recorded.template`), each by its SHA-256
+TEMPLATES = "templates"
 #: the sampling fields of an arrival that a replay does not give its engine, each with the values at which vLLM's
 #: sampler does nothing for it: a request served at another is refused
 UNAPPLIED = {"min_p": (0, 0.0), "presence_penalty": (0, 0.0), "frequency_penalty": (0, 0.0), "repetition_penalty": (1, 1.0),
@@ -65,11 +78,12 @@ class StageOne:
 
 @dataclass(frozen=True)
 class StageTwo:
-    """An interior stage-two block: unit ``unit`` of the description's template ``template`` on rank ``rank``, one
-    kernel call."""
+    """An interior stage-two block: on rank ``rank``, the Call that produced value ``unit`` of engine step ``step``,
+    the step's values in the order its stage-one block's interior lists them (`Epoch.interior`); where the engine's
+    call folds to several Calls, the one ``unit`` picks among them."""
 
     rank: int
-    template: int
+    step: int
     unit: int
 
 
@@ -151,13 +165,14 @@ class Adapter:
     (``VERITY_EPOCH``'s ``dir``), ``phi`` the engine it serves with, ``checkpoint`` the directory of its weights, and
     ``second(header)`` builds the second engine for replays, a `pipeline.window_rerun.Rerun` over an engine built as
     the served one (``header``: the advice's first record, the served engine's configuration) that executes eagerly.
-    With ``roots`` a replay's recording holds the second engine's weights and buffers beside the calls' values, which
-    evaluating a recorded call's Definition reads (`check.match.recorded.Recorded.evaluate`)."""
+    With ``evaluate`` a replay keeps, beside a named Call's values, the weights its Definition reads, and the Call's
+    Definition is evaluated on them (`check.match.recorded.Recorded.evaluate`). ``workers`` is how many processes
+    fold a replay's recordings, a step of a rank each (0: this one)."""
 
     def __init__(self, directory: Path, phi: Phi, checkpoint: Path, *,
-                 second: Callable[[dict[str, Any]], Any] | None = None, roots: bool = False) -> None:
+                 second: Callable[[dict[str, Any]], Any] | None = None, evaluate: bool = False, workers: int = 0) -> None:
         self.dir, self.phi, self.checkpoint, self.second = Path(directory), phi, Path(checkpoint), second
-        self.roots = roots
+        self.evaluate, self.workers = evaluate, workers
         self._epoch: Epoch | None = None
 
     @property
@@ -181,9 +196,9 @@ class Adapter:
 class Epoch:
     """One epoch's record in ``directory`` (the module's docstring). With ``compiler``, reading `circuit` compiles the
     advice appended since; without, it reads what another process compiled. ``adapter`` gives a replay its second
-    engine and the model it folds a recording under. ``replays`` holds, for each stage-one block replayed, what its
-    replay took, and ``calls``, for each stage-two block rematerialized, its replay's recording as read back
-    (`check.match.recorded.Recorded`) with the call in it."""
+    engine and the model it folds a recording under. ``replays`` holds, for each stage-one block replayed, what each
+    of its replays took, and ``found``, for each stage-two block asked for, what its replays found of it (the
+    module's docstring)."""
 
     def __init__(self, directory: Path, compiler: Compiler | None = None, adapter: Adapter | None = None) -> None:
         self.dir, self.adapter = Path(directory), adapter
@@ -192,9 +207,9 @@ class Epoch:
         self.circuit: Log = _Compiled(self.dir / plugin.CIRCUIT, Log(self.dir / plugin.ADVICE) if compiler else None,
                                       compiler)
         self.replays: dict[int, dict[str, Any]] = {}
-        self.calls: dict[StageTwo, tuple[Any, dict[str, Any]]] = {}
-        self.missed: dict[StageTwo, str] = {}
+        self.found: dict[StageTwo, dict[str, Any]] = {}
         self._second: Any = None
+        self._interiors: dict[int, dict[int, tuple[dict[str, Any], Any]]] = {}
 
     def close(self) -> None:
         """Ask serving to stop appending: its engine core takes the epoch's last boundary at its next step."""
@@ -333,44 +348,25 @@ class Epoch:
 
     # ------------------------------------------------------------------------------------------------- stage two
 
-    def units(self, blocks: Iterable[StageTwo]) -> dict[StageTwo, dict[str, Any]]:
-        """Where the description puts each of ``blocks``, read in one pass over it: the engine step that holds the unit
-        (``step``), its place among that step's units of its template (``place``), the stage-one block the step is
-        in (``block``) and the template's record (``template``)."""
-        want: dict[int, list[StageTwo]] = {}
-        for b in set(blocks):
-            want.setdefault(b.template, []).append(b)
-        templates: dict[int, dict[str, Any]] = {}
-        out: dict[StageTwo, dict[str, Any]] = {}
-        for r in self.circuit:
-            if r["kind"] == "template":
-                templates[r["template"]] = r
-            elif r["kind"] == "step":
-                for t, n, at in r["units"]:
-                    for b in want.get(t, ()):
-                        if at <= b.unit < at + n:
-                            out[b] = {"step": r["step"], "place": b.unit - at, "block": r["block"],
-                                      "template": templates[t]}
-        if missing := [b for bs in want.values() for b in bs if b not in out]:
-            raise LookupError(f"the description holds no unit {missing[0].unit} of template {missing[0].template}")
-        return out
-
-    def _replay(self, w: Mapping[str, Any], steps: list[int]) -> tuple[Path, int]:
-        """Replay the stage-one block ``w`` (`windows`) on the second engine, recording ``steps``: the directory its
-        ranks' records are in, and the first step they hold. Refused where the replay's tokens or its closing boundary
-        are not the served ones. A replay the epoch already holds the records of, ``steps`` among its own, is not run
-        again."""
+    def _replay(self, w: Mapping[str, Any], name: str, *, record: Sequence[int] = (), log: Sequence[int] = (),
+                digest: Sequence[int] | bool = False, wanted: Mapping[int, Mapping] | None = None) -> Path:
+        """Replay the stage-one block ``w`` (`windows`) on the second engine, observed from its first step: the calls
+        of steps ``log`` logged, the values of ``digest`` (True: of every step) hashed, and of steps ``record`` the
+        views ``wanted`` names for each rank kept. Returns the directory its ranks' recordings are in, ``name`` under
+        the block's. Refused where the replay's tokens or its closing boundary are not the served ones. A replay
+        the epoch already holds, asked the same, is not run again."""
         from verity_vllm.pipeline.window_rerun import Arrival, Window
 
         adapter = self.adapter
         k = w["boundary"]
-        into = self.dir / RECORDED / f"block-{k}"
+        into = self.dir / RECORDED / f"block-{k}" / name
+        asked = {"record": sorted(record), "log": sorted(log), "digest": digest if isinstance(digest, bool) else sorted(digest),
+                 "wanted": None if wanted is None else hashlib.sha256(json.dumps(wanted, sort_keys=True).encode()).hexdigest()}
         if (into / REPLAY).is_file():
             took = json.loads((into / REPLAY).read_text())
-            if (not took["differs"] and set(steps) <= set(took["recorded"])
-                    and took["roots"] >= (adapter is not None and adapter.roots)):
-                self.replays[k] = took
-                return into, took["recorded"][0]
+            if not took["differs"] and took["asked"] == asked:
+                self.replays.setdefault(k, {})[name] = took
+                return into
         if adapter is None or adapter.second is None:
             raise RuntimeError("a stage-two block's values come from a replay, and this epoch was given no second engine")
         if self._second is None:
@@ -381,72 +377,137 @@ class Epoch:
             held={h["id"]: (h["prompt"], _params(h), h["tokens"]) for h in w["held"]},
             arrivals=[Arrival(a["id"], a["prompt"], _params(a), a["before_step"], a["after_empty"], a["reset_before"])
                       for a in w["arrivals"]],
-            closing=w["closing_dir"], record=steps, into=into, roots=adapter.roots))
+            closing=w["closing_dir"], record=list(record), into=into, log=list(log), digest=digest, wanted=wanted))
         differs = _differs(w, got)
-        self.replays[k] = {"steps": w["hi"] - w["lo"], "recorded": steps, "load_s": got["load_s"], "wall_s": got["wall_s"],
-                           "compare_s": got["compare_s"], "differs": differs, "roots": adapter.roots,
-                           "recorded_ranks": got["recorded"]["ranks"] if got["recorded"] else None}
+        took = {"steps": w["hi"] - w["lo"], "asked": asked, "load_s": got["load_s"], "wall_s": got["wall_s"],
+                "compare_s": got["compare_s"], "differs": differs,
+                "ranks": got["recorded"] and [{x: v for x, v in r.items() if x != "steps"} for r in got["recorded"]["ranks"]]}
+        self.replays.setdefault(k, {})[name] = took
         into.mkdir(parents=True, exist_ok=True)
-        (into / REPLAY).write_text(json.dumps(self.replays[k]))
+        (into / REPLAY).write_text(json.dumps(took))
         if differs:
             raise RuntimeError(f"the replay of the stage-one block boundary {k} opens is not the served one, in its "
                                f"{', '.join(differs)}: its values are not the epoch's")
-        return into, steps[0]
+        return into
+
+    def interior(self, boundary: int) -> dict[int, tuple[dict[str, Any], Any]]:
+        """The interior of the stage-one block ``boundary`` opens (the module's docstring), by rank: the index of its
+        steps, the block's first step 0 (each one's ``at`` and ``n``, its values' place among the records, and its
+        ``signature``, which steps that ran the same calls on the same shapes share), and the records
+        (`observe.capture.DIGEST`: a value's call, its path there, its bytes and their SHA-512; a value too large or
+        not readable on the host is listed without one). It holds no value."""
+        if boundary not in self._interiors:
+            self._interiors[boundary] = self._interior(self.windows([boundary])[boundary])
+        return self._interiors[boundary]
+
+    def _interior(self, w: Mapping[str, Any]) -> dict[int, tuple[dict[str, Any], Any]]:
+        from verity_vllm.observe.capture import read_digests
+
+        if self.adapter is None:
+            raise RuntimeError("a block's interior comes from a replay, and this epoch was given no adapter")
+        into = self._replay(w, INTERIOR, digest=True)
+        out = {}
+        for rank in range(int(self.adapter.phi.tp["world"])):
+            index, rows = read_digests(into / f"rank{rank}")
+            if [x["step"] for x in index["steps"]] != list(range(w["hi"] - w["lo"])):
+                raise RuntimeError(f"rank {rank}'s observer hashed {len(index['steps'])} steps of the {w['hi'] - w['lo']} "
+                                   f"of the stage-one block boundary {w['boundary']} opens")
+            out[rank] = (index, rows)
+        return out
+
+    def _block_of(self, steps: Iterable[int]) -> dict[int, int]:
+        """The stage-one block each of ``steps`` is in, by the boundaries the epoch holds."""
+        edges = sorted((json.loads((d / "index.json").read_text())["at"]["before_step"], int(d.name.split("-")[1]))
+                       for d in (self.dir / plugin.BOUNDARIES).glob("edge-*") if (d / "index.json").is_file())
+        out = {}
+        for step in set(steps):
+            inside = [k for (lo, k), (hi, _) in zip(edges, edges[1:]) if lo <= step < hi]
+            if not inside:
+                raise LookupError(f"the epoch holds no stage-one block with step {step}")
+            out[step] = inside[0]
+        return out
+
+    def _jobs(self, job: Callable[[dict[str, Any]], dict[str, Any]], jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        workers = min(self.adapter.workers if self.adapter else 0, len(jobs))
+        if workers > 1:
+            import multiprocessing
+
+            with multiprocessing.get_context("spawn").Pool(workers) as pool:
+                return pool.map(job, jobs, chunksize=1)
+        return [job(j) for j in jobs]
 
     def _stage_two(self, blocks: list[StageTwo]) -> dict[Block, tuple[Values, Values]]:
-        from verity_vllm.check.match.recorded import Unreadable, fold_recording
+        from verity_vllm.check.match import recorded as R
+        from verity_vllm.observe.capture import read_digests
 
         adapter = self.adapter
         if adapter is None:
             raise RuntimeError("a stage-two block's values come from a replay, and this epoch was given no adapter")
-        where = self.units(blocks)
-        for b, u in where.items():
-            if "gap" in u["template"]:
-                raise LookupError(f"template {b.template} ({u['template']['what']}) has no circuit: {u['template']['gap']}")
+        where = self._block_of(b.step for b in blocks)
         by_block: dict[int, list[StageTwo]] = {}
-        for b, u in where.items():
-            by_block.setdefault(u["block"], []).append(b)
+        for b in dict.fromkeys(blocks):
+            by_block.setdefault(where[b.step], []).append(b)
         phi, out = adapter.phi, {}
         windows = self.windows(by_block)
         for k, mine in sorted(by_block.items()):
             w = windows[k]
-            steps = sorted({where[b]["step"] for b in mine})
-            into, first = self._replay(w, steps)
-            kv = w["header"]["config"].get("kv_cache_dtype", "auto")
-            for rank in sorted({b.rank for b in mine}):
-                t = time.monotonic()
-                # a rank's record is folded at the steps of its own units alone
-                asked = sorted({where[b]["step"] - first for b in mine if b.rank == rank})
-                try:
-                    rec = fold_recording(into / f"rank{rank}", role=str(phi.model.get("role") or phi.model.get("repo")),
-                                         hf_config=phi.hf_config, world=int(phi.tp["world"]), rank=rank, kv_cache_dtype=kv,
-                                         repo=phi.model.get("repo"), revision=phi.model.get("revision"),
-                                         target=phi.target_profile().to_json(), requests=_before(w, first), steps=asked)
-                except Unreadable as e:
-                    self.missed.update({b: str(e) for b in mine if b.rank == rank})
+            lo, kv = w["lo"], w["header"]["config"].get("kv_cache_dtype", "auto")
+            interior = self.interior(k)
+            value = {}
+            for b in mine:
+                index, rows = interior[b.rank]
+                at = index["steps"][b.step - lo]
+                if not 0 <= b.unit < at["n"]:
+                    raise LookupError(f"rank {b.rank}'s step {b.step} produced {at['n']} values, and value {b.unit} is asked for")
+                value[b] = _value(index, rows[at["at"] + b.unit])
+            steps = sorted({b.step for b in mine})
+            pairs = sorted({(b.rank, b.step) for b in mine})
+            logged = self._replay(w, LOGGED, log=steps)
+            jobs = [{"directory": str(logged / f"rank{rank}"), "step": step - lo,
+                     "units": [(value[b][0], b.unit) for b in mine if (b.rank, b.step) == (rank, step)],
+                     "weights": adapter.evaluate, "evaluate": adapter.evaluate, "templates": str(self.dir / TEMPLATES),
+                     "fold": {"role": str(phi.model.get("role") or phi.model.get("repo")), "hf_config": phi.hf_config,
+                              "world": int(phi.tp["world"]), "rank": rank, "kv_cache_dtype": kv,
+                              "repo": phi.model.get("repo"), "revision": phi.model.get("revision"),
+                              "target": phi.target_profile().to_json(), "requests": _before(w, step)}}
+                    for rank, step in pairs]
+            t = time.monotonic()
+            named = dict(zip(pairs, self._jobs(R.name_calls, jobs)))
+            took = self.replays[k]
+            took["name_s"], took["name_fold_s"] = time.monotonic() - t, [x["fold_s"] for x in named.values()]
+            wanted: dict[int, dict[int, Any]] = {}
+            for (rank, _), got in named.items():
+                wanted.setdefault(rank, {}).update(got.get("wanted", {}))
+            kept = self._replay(w, KEPT, record=steps, log=steps, digest=steps, wanted=wanted)
+            t = time.monotonic()
+            read = dict(zip(pairs, self._jobs(R.read_calls, [{**j, "directory": str(kept / f"rank{j['fold']['rank']}")}
+                                                              for j in jobs])))
+            took["read_s"], took["read_fold_s"] = time.monotonic() - t, [x["fold_s"] for x in read.values()]
+            again = {rank: read_digests(kept / f"rank{rank}") for rank in sorted({rank for rank, _ in pairs})}
+            took["templates"] = {f"{rank}/{step}": got.get("template") for (rank, step), got in named.items()}
+            took["unstable"] = {f"{rank}/{step}": n for rank, step in pairs
+                                if (n := _unstable(interior[rank], again[rank], step - lo))}
+            for b in mine:
+                first, second = named[b.rank, b.step], read[b.rank, b.step]
+                event = value[b][0]
+                index, rows = again[b.rank]
+                at = next((x for x in index["steps"] if x["step"] == b.step - lo), None)
+                one = self.found[b] = {
+                    "block": k, **(first["units"][event] if "units" in first else {"kind": "unread", "why": first["unread"]}),
+                    # the value the last replay kept is the interior's: the same call's, at the same place, with its digest
+                    "committed": at is not None and b.unit < at["n"] and _value(index, rows[at["at"] + b.unit]) == value[b]}
+                if one["kind"] != "call":
                     continue
-                finally:
-                    self.replays[k].setdefault("fold_s", {})[rank] = time.monotonic() - t
-                for b in mine:
-                    if b.rank != rank:
-                        continue
-                    u = where[b]
-                    name = u["template"]["ids"][rank] if "ids" in u["template"] else u["template"]["id"]
-                    try:
-                        call = rec.call(u["step"] - first, name, u["place"])
-                        operands, results = rec.io(call)
-                    except LookupError as e:
-                        self.missed[b] = str(e)
-                        continue
-                    self.calls[b] = (rec, call)
-                    out[b] = ({f"operand{i}": x for i, x in operands.items()},
-                              {f"result{i}": x for i, x in results.items()})
+                got = second["units"].get(event, {}) if "units" in second else {"why": second["unread"]}
+                one |= {x: got[x] for x in ("why", "twin") if x in got}
+                if "inputs" in got and one["committed"]:
+                    out[b] = (got["inputs"], got["outputs"])
         return out
 
     def rematerialize_io(self, blocks: Iterable[Block]) -> dict[Block, tuple[Values, Values]]:
         """Each of ``blocks`` with its input and its output values (the module's docstring): a stage-one block's from
-        storage, a stage-two block's from a replay of the stage-one block that holds it, but for one the replay's
-        record holds no call of (`missed`)."""
+        storage, a stage-two block's from replays of the stage-one block that holds it, but for one that is no Call
+        or whose values the replays do not hold (`found`)."""
         blocks = list(blocks)
         one = [b for b in blocks if isinstance(b, StageOne)]
         windows = self.windows(b.boundary for b in one)
@@ -455,6 +516,24 @@ class Epoch:
         if two:
             out.update(self._stage_two(two))
         return out
+
+
+def _value(index: Mapping[str, Any], row: Any) -> tuple[int, str, int, int, bytes]:
+    """A record of an interior (`observe.capture.DIGEST`) under its index: the call, the path, the kind, the bytes and
+    the digest."""
+    return (int(row["event"]), index["paths"][int(row["path"])], int(row["kind"]), int(row["nbytes"]), row["digest"].tobytes())
+
+
+def _unstable(interior: tuple[Mapping[str, Any], Any], again: tuple[Mapping[str, Any], Any], step: int) -> int:
+    """How many of step ``step``'s values a second replay hashed otherwise than the interior has them (all of them,
+    where it lists other calls)."""
+    (index, rows), (index2, rows2) = interior, again
+    a = index["steps"][step]
+    b = next((x for x in index2["steps"] if x["step"] == step), None)
+    if b is None or a["n"] != b["n"] or a["signature"] != b["signature"]:
+        return a["n"]
+    return sum(_value(index, x) != _value(index2, y)
+               for x, y in zip(rows[a["at"]:a["at"] + a["n"]], rows2[b["at"]:b["at"] + b["n"]]))
 
 
 def _before(w: Mapping[str, Any], step: int) -> list[dict[str, Any]]:

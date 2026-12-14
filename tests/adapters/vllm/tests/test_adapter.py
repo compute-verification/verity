@@ -1,9 +1,10 @@
 """The adapter's interface (`verity_vllm.adapter`) on an epoch's record written by hand as the engine core's plugin
 writes one: the advice of two requests over two stage-one blocks, each boundary's index, and K/V pages copied out of
-`test_carried_pool`'s workers. A replay is a stand-in for `window_rerun.Rerun`, and its recording's reader a stand-in
-for `check.match.recorded`."""
+`test_carried_pool`'s workers. A replay is a stand-in for `window_rerun.Rerun`, and its recordings' readers stand-ins
+for `check.match.recorded`'s."""
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -122,12 +123,33 @@ def test_a_stage_one_blocks_values_are_read_from_storage(tmp_path: Path) -> None
         epoch.rematerialize_io([A.StageOne(2)])
 
 
+RANKS, VALUES = 8, 3
+
+
+def digests(d: Path, rank: int, steps: list[int], lo: int, off: int = 0) -> None:
+    """A rank's digests in ``d`` as a capture writes them (`observe.capture`), of ``steps`` of a window whose first is
+    ``lo``: `VALUES` values a step, value j of step s the call 100 s + j's, its digest of the rank, the call and
+    ``off``."""
+    from verity_vllm.observe import capture as C
+
+    d.mkdir(parents=True, exist_ok=True)
+    rows = np.zeros(VALUES * len(steps), C.DIGEST)
+    for i, s in enumerate(steps):
+        for j in range(VALUES):
+            rows[VALUES * i + j] = (100 * s + j, 0, 0, 4, np.frombuffer(hashlib.sha512(f"{rank}/{s}/{j}/{off}".encode()).digest(), np.uint8))
+    rows.tofile(d / C.DIGESTS)
+    (d / C.DIGEST_INDEX).write_text(json.dumps({"paths": ["outs"], "steps": [
+        {"step": s - lo, "at": VALUES * i, "n": VALUES, "signature": f"{s % 2:032x}", "unhashed": 0, "bytes": 4 * VALUES}
+        for i, s in enumerate(steps)]}))
+
+
 class Second:
-    """`window_rerun.Rerun` as an epoch drives it: each window it is handed, and a replay that is the served block but
-    for ``tokens``."""
+    """`window_rerun.Rerun` as an epoch drives it: each window it is handed, with the digests its observers write, and
+    a replay that is the served block but for ``tokens``; ``off`` is what a replay that keeps values hashes them
+    with."""
 
     def __init__(self, tokens: dict | None = None) -> None:
-        self.windows, self.tokens = [], tokens
+        self.windows, self.tokens, self.off = [], tokens, 0
 
     def window(self, w) -> dict:
         self.windows.append(w)
@@ -137,71 +159,121 @@ class Second:
             if r["kind"] == "step" and w.lo <= r["step"] < w.hi:
                 for rid, ids in r["tokens"].items():
                     tokens.setdefault(rid, []).extend(ids)
+        if w.digest:
+            for rank in range(RANKS):
+                digests(w.into / f"rank{rank}", rank, sorted(steps) if w.digest is True else list(w.digest), w.lo,
+                        0 if w.digest is True else self.off)
         return {"load_s": 1.0, "wall_s": 2.0, "compare_s": 0.5, "steps": steps, "tokens": self.tokens or tokens,
                 "closing": {"against": {"ranks": [{"rank": 0, "differing": 0}, {"rank": 1, "differing": 0}]}},
-                "closing_dir": w.closing, "recorded": {"steps": list(w.record), "ranks": [{"rank": 0}, {"rank": 1}]}}
+                "closing_dir": w.closing,
+                "recorded": {"steps": list(w.record), "ranks": [{"rank": r, "steps": ["a request's"]} for r in range(RANKS)]}}
 
 
 @pytest.fixture
 def replayed(tmp_path: Path, phi, monkeypatch: pytest.MonkeyPatch):
-    """The epoch with a second engine, and a reader of its recordings in which every recorded step ran, on each rank,
-    every call asked of it, a call's second operand its rank, its step and its place and its first a registered value
-    the recording does not hold."""
+    """The epoch with a second engine, and readers of its recordings (`check.match.recorded`'s jobs) under which a
+    value's call folds to two Calls where its id is even, and is a gap where it is odd; a Call's operand is its rank,
+    its step and which of the two it is."""
     fake_vllm.install(monkeypatch).set("vllm:SamplingParams", lambda **kw: NS(**kw))
     served(tmp_path)
-    folded = []
+    jobs = []
 
-    def fold_recording(directory: Path, **kw):
-        folded.append((directory, kw))
-        rank = int(directory.name.removeprefix("rank"))
-        call = lambda step, definition, place: {"step": step, "place": place}   # noqa: E731
-        io = lambda c: ({1: np.array([rank, c["step"], c["place"]], np.uint64)},   # noqa: E731
-                        {0: np.array([1], np.uint64), 1: np.array([2], np.uint64)})
-        return NS(call=call, io=io)
-    monkeypatch.setattr("verity_vllm.check.match.recorded.fold_recording", fold_recording)
+    def units(job: dict) -> dict:
+        return {e: {"kind": "call", "op": "aten.mm", "definition": "Gemm_v1{N=2}", "of": 2} if e % 2 == 0 else
+                {"kind": "gap", "op": "a.kernel", "why": "no Definition"} for e, _ in job["units"]}
+
+    def name_calls(job: dict) -> dict:
+        jobs.append(("name", job))
+        return {"units": units(job), "wanted": {e: {"outs": [[0, [1], [1], "uint8"]]} for e, _ in job["units"] if e % 2 == 0},
+                "template": {"sha256": f"t{job['step']}", "units": 4}, "fold_s": 0.25}
+
+    def read_calls(job: dict) -> dict:
+        jobs.append(("read", job))
+        got = units(job)
+        for e, pick in job["units"]:
+            if e % 2 == 0:
+                got[e] |= {"inputs": {"operand1": np.array([job["fold"]["rank"], job["step"], pick % 2], np.uint64)},
+                           "outputs": {"result0": np.array([1], np.uint64)}, "twin": {"compared": 1, "agree": True}}
+        return {"units": got, "fold_s": 0.5}
+    monkeypatch.setattr("verity_vllm.check.match.recorded.name_calls", name_calls)
+    monkeypatch.setattr("verity_vllm.check.match.recorded.read_calls", read_calls)
     second = Second()
-    adapter = A.Adapter(tmp_path, phi, tmp_path / "checkpoint", second=lambda header: second)
-    return NS(epoch=adapter.open_epoch(), second=second, folded=folded, adapter=adapter)
+    adapter = A.Adapter(tmp_path, phi, tmp_path / "checkpoint", second=lambda header: second, evaluate=True)
+    return NS(epoch=adapter.open_epoch(), second=second, jobs=jobs, adapter=adapter)
 
 
-def test_a_stage_two_blocks_values_are_recorded_in_a_replay_of_the_stage_one_block_that_holds_it(replayed, tmp_path: Path) -> None:
+def test_a_blocks_interior_is_every_value_its_steps_produced_by_digest_from_a_replay_that_keeps_none(replayed, tmp_path: Path) -> None:
     epoch = replayed.epoch
-    circuit = list(epoch.circuit)
-    named = {r["template"] for r in circuit if r["kind"] == "template" and "id" in r}
-    by_step = {r["step"]: {t: (n, at) for t, n, at in r["units"]} for r in circuit if r["kind"] == "step"}
-    t = next(t for t in sorted(named) if all(t in by_step[s] for s in (1, 3, 4)) and by_step[3][t][0] >= 2)
-    at3, at1 = by_step[3][t][1], by_step[1][t][1]
-    blocks = [A.StageTwo(0, t, at3), A.StageTwo(1, t, at3 + 1), A.StageTwo(1, t, by_step[4][t][1]), A.StageTwo(0, t, at1)]
-    where = epoch.units(blocks)
-    assert [(where[b]["step"], where[b]["block"]) for b in blocks] == [(3, 1), (3, 1), (4, 1), (1, 0)]
+    interior = epoch.interior(1)
+    (w,) = replayed.second.windows
+    assert (w.lo, w.hi, w.empty, list(w.record), list(w.log), w.digest, w.wanted) == (2, 5, 0, [], [], True, None)
+    assert w.opening == tmp_path / EP.BOUNDARIES / "edge-1" and w.closing == tmp_path / EP.BOUNDARIES / "edge-2"
+    assert w.into == tmp_path / A.RECORDED / "block-1" / A.INTERIOR and not w.arrivals
+    assert {rid: (h[0], h[2]) for rid, h in w.held.items()} == {"a": (PROMPT_A, [7, 8]), "b": (PROMPT_B, [20])}
+    assert (w.held["b"][1].seed, w.held["b"][1].top_p, w.held["b"][1].max_tokens) == (3, 0.95, 4)
+    assert sorted(interior) == list(range(RANKS))
+    index, rows = interior[5]
+    assert [(x["step"], x["at"], x["n"]) for x in index["steps"]] == [(0, 0, 3), (1, 3, 3), (2, 6, 3)]
+    assert rows["event"].tolist() == [200, 201, 202, 300, 301, 302, 400, 401, 402]
+    assert rows[4]["digest"].tobytes() == hashlib.sha512(b"5/3/1/0").digest()
+    took = epoch.replays[1][A.INTERIOR]
+    assert took["differs"] == [] and took["steps"] == 3 and took["ranks"][0] == {"rank": 0}
+    # an interior the epoch holds is read again, by an epoch without a second engine too
+    assert epoch.interior(1) is interior and len(replayed.second.windows) == 1
+    later = A.Epoch(tmp_path, None, A.Adapter(tmp_path, replayed.adapter.phi, tmp_path / "checkpoint"))
+    assert later.interior(1)[5][1].tobytes() == rows.tobytes()
+    with pytest.raises(RuntimeError, match="no second engine"):
+        later.interior(0)
+
+
+def test_a_stage_two_blocks_values_are_those_of_the_call_that_produced_its_value_from_two_more_replays(replayed, tmp_path: Path) -> None:
+    epoch = replayed.epoch
+    blocks = [A.StageTwo(0, 3, 0), A.StageTwo(1, 3, 2), A.StageTwo(1, 4, 1), A.StageTwo(0, 1, 2), A.StageTwo(1, 3, 0)]
     got = epoch.rematerialize_io(blocks)
-    w0, w1 = replayed.second.windows
-    assert (w1.lo, w1.hi, w1.empty, list(w1.record)) == (2, 5, 0, [3, 4]) and (w0.lo, w0.hi, list(w0.record)) == (0, 2, [1])
-    assert w1.opening == tmp_path / EP.BOUNDARIES / "edge-1" and w1.closing == tmp_path / EP.BOUNDARIES / "edge-2"
-    assert w1.into == tmp_path / A.RECORDED / "block-1" and not w1.arrivals
-    assert {rid: (h[0], h[2]) for rid, h in w1.held.items()} == {"a": (PROMPT_A, [7, 8]), "b": (PROMPT_B, [20])}
-    assert (w1.held["b"][1].seed, w1.held["b"][1].top_p, w1.held["b"][1].max_tokens) == (3, 0.95, 4)
-    assert [(a.id, a.before_step, a.reset_before) for a in w0.arrivals] == [("b", 1, True)]
-    ins, outs = got[blocks[1]]
-    assert where[blocks[1]]["place"] == 1 and sorted(ins) == ["operand1"] and sorted(outs) == ["result0", "result1"]
-    assert ins["operand1"].tolist() == [1, 0, 1] and got[blocks[2]][0]["operand1"].tolist() == [1, 1, 0]
-    assert got[blocks[3]][0]["operand1"].tolist() == [0, 0, 0] and epoch.calls[blocks[2]][1] == {"step": 1, "place": 0}
-    assert [d.relative_to(tmp_path).as_posix() for d, _ in replayed.folded] == [
-        "recorded/block-0/rank0", "recorded/block-1/rank0", "recorded/block-1/rank1"]
-    assert replayed.folded[0][1]["world"] == 8 and replayed.folded[0][1]["kv_cache_dtype"] == "fp8_ds_mla"
-    assert [k["rank"] for _, k in replayed.folded] == [0, 0, 1] and replayed.folded[0][1]["target"]["card"]
-    assert [k["steps"] for _, k in replayed.folded] == [[0], [0], [0, 1]]   # a rank's own units' steps, the recording's first 0
-    assert replayed.folded[1][1]["requests"] == [
+    assert [(w.lo, w.into.name, list(w.record), list(w.log), w.digest) for w in replayed.second.windows] == [
+        (0, A.INTERIOR, [], [], True), (0, A.LOGGED, [], [1], False), (0, A.KEPT, [1], [1], [1]),
+        (2, A.INTERIOR, [], [], True), (2, A.LOGGED, [], [3, 4], False), (2, A.KEPT, [3, 4], [3, 4], [3, 4])]
+    assert [(a.id, a.before_step, a.reset_before) for a in replayed.second.windows[1].arrivals] == [("b", 1, True)]
+    # the last replay keeps, on each rank, the views its Calls read
+    assert replayed.second.windows[5].wanted == {0: {300: {"outs": [[0, [1], [1], "uint8"]]}},
+                                                  1: {302: {"outs": [[0, [1], [1], "uint8"]]}, 300: {"outs": [[0, [1], [1], "uint8"]]}}}
+    # a step of a rank is a job, read once of the replay that logged it and once of the one that kept its views
+    assert [(kind, Path(j["directory"]).relative_to(tmp_path).as_posix(), j["step"], j["units"]) for kind, j in replayed.jobs] == [
+        ("name", "recorded/block-0/logged/rank0", 1, [(102, 2)]), ("read", "recorded/block-0/kept/rank0", 1, [(102, 2)]),
+        ("name", "recorded/block-1/logged/rank0", 1, [(300, 0)]), ("name", "recorded/block-1/logged/rank1", 1, [(302, 2), (300, 0)]),
+        ("name", "recorded/block-1/logged/rank1", 2, [(401, 1)]),
+        ("read", "recorded/block-1/kept/rank0", 1, [(300, 0)]), ("read", "recorded/block-1/kept/rank1", 1, [(302, 2), (300, 0)]),
+        ("read", "recorded/block-1/kept/rank1", 2, [(401, 1)])]
+    job = replayed.jobs[3][1]
+    assert job["weights"] and job["evaluate"] and job["templates"] == str(tmp_path / A.TEMPLATES)
+    assert (job["fold"]["world"], job["fold"]["rank"], job["fold"]["kv_cache_dtype"]) == (8, 1, "fp8_ds_mla") and job["fold"]["target"]["card"]
+    assert job["fold"]["requests"] == [     # each request with the tokens it had before the job's step
         {"request_id": "a", "prompt_token_ids": [*PROMPT_A, 7, 8, 9], "seed": None},
         {"request_id": "b", "prompt_token_ids": [*PROMPT_B, 20, 21], "seed": 3}]
-    assert epoch.replays[1]["differs"] == [] and epoch.replays[1]["recorded"] == [3, 4]
-    # a block's records are read again, by an epoch without a second engine too, and a step they do not hold is replayed
-    assert epoch.rematerialize_io([blocks[2]])[blocks[2]][0]["operand1"].tolist() == [1, 1, 0] and len(replayed.second.windows) == 2
-    assert replayed.folded[-1][1]["steps"] == [1]
-    later = A.Epoch(tmp_path, None, A.Adapter(tmp_path, replayed.adapter.phi, tmp_path / "checkpoint"))
-    assert later.rematerialize_io([blocks[0]])[blocks[0]][0]["operand1"].tolist() == [0, 0, 0] and later.replays[1]["recorded"] == [3, 4]
+    assert set(got) == set(blocks) - {blocks[2]}      # a gap is no Call: it gets no values
+    ins, outs = got[blocks[1]]
+    assert sorted(ins) == ["operand1"] and sorted(outs) == ["result0"] and ins["operand1"].tolist() == [1, 1, 0]
+    assert got[blocks[3]][0]["operand1"].tolist() == [0, 1, 0]
+    assert epoch.found[blocks[1]] == {"block": 1, "kind": "call", "op": "aten.mm", "definition": "Gemm_v1{N=2}", "of": 2,
+                                      "committed": True, "twin": {"compared": 1, "agree": True}}
+    assert epoch.found[blocks[2]] == {"block": 1, "kind": "gap", "op": "a.kernel", "why": "no Definition", "committed": True}
+    took = epoch.replays[1]
+    assert sorted(took) == sorted([A.INTERIOR, A.LOGGED, A.KEPT, "name_s", "name_fold_s", "read_s", "read_fold_s", "templates", "unstable"])
+    assert took["templates"]["1/4"] == {"sha256": "t2", "units": 4} and took["unstable"] == {} and took["read_fold_s"] == [0.5] * 3
+    # replays asked the same are read again, by an epoch without a second engine too; other steps are replayed
+    assert epoch.rematerialize_io(blocks)[blocks[1]][0]["operand1"].tolist() == [1, 1, 0] and len(replayed.second.windows) == 6
+    later = A.Epoch(tmp_path, None, A.Adapter(tmp_path, replayed.adapter.phi, tmp_path / "checkpoint", evaluate=True))
+    assert set(later.rematerialize_io(blocks)) == set(got)
     with pytest.raises(RuntimeError, match="no second engine"):
-        later.rematerialize_io([A.StageTwo(0, t, by_step[2][t][1])])
+        later.rematerialize_io([A.StageTwo(0, 2, 0)])
+
+
+def test_a_value_the_last_replay_hashed_otherwise_than_the_interior_has_it_gets_no_values(replayed) -> None:
+    replayed.second.off = 1
+    block = A.StageTwo(2, 4, 0)
+    assert replayed.epoch.rematerialize_io([block]) == {}
+    assert replayed.epoch.found[block]["kind"] == "call" and not replayed.epoch.found[block]["committed"]
+    assert replayed.epoch.replays[1]["unstable"] == {"2/4": VALUES}
 
 
 def test_a_recording_is_read_with_each_request_under_the_id_it_names_it_by() -> None:
@@ -211,23 +283,16 @@ def test_a_recording_is_read_with_each_request_under_the_id_it_names_it_by() -> 
     assert A._before(w, 5) == [{"request_id": "cmpl-x-0", "prompt_token_ids": [1, 2, 3, 9], "seed": 5}]
 
 
-def test_a_replay_that_is_not_the_served_block_and_a_unit_without_a_circuit_are_refused(replayed) -> None:
+def test_a_replay_that_is_not_the_served_block_and_a_value_the_interior_does_not_hold_are_refused(replayed) -> None:
     epoch = replayed.epoch
-    circuit = list(epoch.circuit)
-    named = {r["template"] for r in circuit if r["kind"] == "template" and "id" in r}
-    template, _, unit = next(u for r in circuit if r["kind"] == "step" and r["step"] == 4 for u in r["units"] if u[0] in named)
-    gap = 1 + max(r["template"] for r in circuit if r["kind"] == "template")
-    with epoch.circuit.path.open("a") as f:
-        f.write(json.dumps({"kind": "template", "template": gap, "what": "a kernel", "gap": "no capture"}) + "\n")
-        f.write(json.dumps({"kind": "step", "step": 4, "block": 1, "units": [[gap, 1, 0]]}) + "\n")
+    with pytest.raises(LookupError, match="rank 0's step 4 produced 3 values, and value 3 is asked for"):
+        epoch.rematerialize_io([A.StageTwo(0, 4, 3)])
+    with pytest.raises(LookupError, match="no stage-one block with step 5"):
+        epoch.rematerialize_io([A.StageTwo(0, 5, 0)])
     replayed.second.tokens = {"a": [9], "b": [21, 22, 24]}
     with pytest.raises(RuntimeError, match="boundary 1 opens is not the served one, in its tokens"):
-        epoch.rematerialize_io([A.StageTwo(0, template, unit)])
-    assert epoch.replays[1]["differs"] == ["tokens"]
-    with pytest.raises(LookupError, match="\\(a kernel\\) has no circuit: no capture"):
-        epoch.rematerialize_io([A.StageTwo(0, gap, 0)])
-    with pytest.raises(LookupError, match=f"no unit 999999 of template {template}"):
-        epoch.rematerialize_io([A.StageTwo(0, template, 999999)])
+        epoch.rematerialize_io([A.StageTwo(0, 4, 0)])
+    assert epoch.replays[1][A.LOGGED]["differs"] == ["tokens"]
 
 
 def test_an_epoch_is_closed_by_its_file_and_released_once_serving_has_stopped(tmp_path: Path, phi) -> None:
