@@ -808,6 +808,20 @@ def test_a_tie_pins_the_circuits_values_at_the_earlier_registrations_tables():
             RA.tie_of(circuit, earlier, prefix)
 
 
+def test_a_pinned_value_needs_no_earlier_registration():
+    """`tie_of`: a value the verifier pins (a served window's weight, which its registration's program registered) is
+    tied by its pin (`pinned_tie`), not by W: with every value pinned there's no tie to W, and a value pinned beside
+    W's takes nothing of W."""
+    reg = {"params": {"w": 16, "v": 16}, "tables": [], "reads": [], "roots": [], "openings": [], "values": ["w"]}
+    assert RA.tie_of({"registered": reg}, None, None, None, {"w"}) == ({}, {})
+    with pytest.raises(ValueError, match="tie the audit to it"):
+        RA.tie_of({"registered": reg}, None, None)
+    v = RV.Registered.commit("w/program", "v", [[1, 2]]).entry()
+    tied, pins = RA.tie_of({"registered": {**reg, "values": ["w", "v"]}}, {"format": DM.REGISTRATION, "registered": [v]},
+                           None, None, {"w"})
+    assert set(tied["registered"]) == {"v"} and set(pins) == {"v"}
+
+
 @pytest.mark.parametrize("name, prefix, w_name", [("pearl-a/0/0", None, "pearl-a/0/0"),
                                                   (f"row-table/0/k{K}", "h1/", f"h1/a/{K}@0")])
 def test_a_value_w_registers_registered_afresh_by_the_window_is_held_to_w_and_refused(tmp_path, name, prefix, w_name):

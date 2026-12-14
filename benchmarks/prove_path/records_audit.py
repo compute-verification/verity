@@ -194,7 +194,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -619,7 +619,8 @@ def window_pins(w: Mapping[str, Any], circuit: Mapping[str, Any], resolve: Calla
 
 
 def tie_of(circuit: Mapping[str, Any], w: Mapping[str, Any] | None, prefix: str | None,
-           own: Mapping[str, Mapping[str, Any]] | None = None) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+           own: Mapping[str, Mapping[str, Any]] | None = None,
+           pinned: Collection[str] = ()) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
     """The window's tie to ``w`` (``--tie``: W, the earlier docket that registered first the values the circuit's
     program takes, `interface.Registered.values`): a5's ``tie``, one-stage's ``log`` (W), ``registered`` (each value's
     words), ``outputs`` (each value W's entry of it) and ``schemas`` (each value's rows, `interface.value_format`), and the
@@ -629,13 +630,14 @@ def tie_of(circuit: Mapping[str, Any], w: Mapping[str, Any] | None, prefix: str 
     no prefix, by the value's own name (Pearl+'s window record, `pearl_c.window`: each call's A rows and y, FP32 words in
     ``row-seg/v1`` rows, beside each weight's B rows, which the circuit doesn't take). ``({}, {})`` for a circuit that
     takes no values with no W. A value of ``own`` (`phase_values`) that is the execution phase's own (`PHASE_OWN`) is
-    registered afresh, under the execution phase's open root: it is in ``registered`` and ``schemas`` and never W's. Refused
-    (ValueError) for values without W, W without values, W registering a value other than once, and W registering a
-    value the execution phase registers afresh."""
+    registered afresh, under the execution phase's open root: it is in ``registered`` and ``schemas`` and never W's. A
+    value of ``pinned`` (the verifier's pins, `pinned`) is tied to the registration that registered it by its pin
+    (`pinned_tie`), and is none of W's. Refused (ValueError) for values without W, W without values, W registering a value
+    other than once, and W registering a value the execution phase registers afresh."""
     reg = IF.declarations(circuit)[2]
     values = tuple(reg.values) if reg is not None else ()
     mine = {v: own[v] for v in values if v in (own or {}) and v in PHASE_OWN}
-    values = tuple(v for v in values if v not in mine)
+    values = tuple(v for v in values if v not in mine and v not in pinned)
     named = {e.get("value") for e in ((w or {}).get("registered") or ()) if isinstance(e, Mapping)}
     if both := sorted(v for v in mine if (v if prefix is None else Wd.window_table(v, prefix)) in named or v in named):
         raise ValueError(f"the execution phase registers {both} afresh, and the earlier registration registers them too")
@@ -1145,6 +1147,7 @@ def audit(a: argparse.Namespace) -> int:
         A5.progress("window", t0, members=len(mine.members))
         registered = json.loads(Path(a.registered).read_text()) if a.registered else None
         pins = pinned(registered) if registered is not None else {}
+        pinned_names = frozenset(pins)
         def resolve(t: str) -> Any:
             return sets[t][1] if t in sets else catalog_resolve(t)
         docket = json.loads((wdir / "registration.json").read_text())
@@ -1161,7 +1164,7 @@ def audit(a: argparse.Namespace) -> int:
         if a.after and w_tie is not None:
             raise ValueError("--after names a record none of whose values the circuit takes, and --tie one that "
                              "registered them first: give one")
-        tied, tie_pins = tie_of(doc, w_tie, a.tie_prefix, phase_values(docket, decl.values if decl else ()))
+        tied, tie_pins = tie_of(doc, w_tie, a.tie_prefix, phase_values(docket, decl.values if decl else ()), pinned_names)
         if a.after:
             w_tie = json.loads(Path(a.after).read_text())
             tied = chained(tied, w_tie, docket)

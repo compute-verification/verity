@@ -978,8 +978,10 @@ def test_a_windows_registration_registers_its_scan_state_under_the_domain_the_ve
     path to `Window.write` skips."""
     low, _f, values, _w, slots = window
     c, words = low.circuit, SS.words(CLASS.scan)
-    assert c.registered.values == (SS.SCAN_STATE,)
     program, digest = c.program()[0], IB.program_digest(c)
+    read = {n for n, b in zip(dict(program.fn.signature()[0]), program.bindings) if b == "registration"}
+    assert c.registered.values[-1] == SS.SCAN_STATE and set(c.registered.values) <= read
+    assert set(c.registered.values) == {p for p in values if p in read}
     assert dict(program.fn.signature()[0])[SS.SCAN_STATE].leaves == CLASS.buckets * words
     state = WR.state_value(digest, CLASS, SR.standin_rows(CLASS, [(r, m) for r, (_o, _lp, m, _ids) in zip(SLOTS, LANES)]),
                            window=RUN)
@@ -992,7 +994,8 @@ def test_a_windows_registration_registers_its_scan_state_under_the_domain_the_ve
     kept = (tmp_path / CS.INDEX_SALT).read_bytes()
     assert len(kept) == CS.SALT_BYTES and kept not in {bytes(s) for s in state.salts}
     assert CS.index_leaf((tmp_path / "index.json").read_bytes(), kept).hex() == rec["window"]["index_leaf"]
-    (e,) = rec["registered"]
+    assert {x["value"] for x in rec["registered"]} == set(c.registered.values)
+    (e,) = (x for x in rec["registered"] if x["value"] == SS.SCAN_STATE)
     scan = RV.Registered.commit(digest, SS.SCAN_STATE, list(state.rows), list(state.salts), schema=CR.SCHEMA_V2, window=RUN)
     want = CR.registered_entries(program, {SS.SCAN_STATE: words}, {SS.SCAN_STATE: CR.SCHEMA_V2}, RUN)[SS.SCAN_STATE]
     assert rec["format"] == DM.REGISTRATION and e == state.entry() == scan.entry()
