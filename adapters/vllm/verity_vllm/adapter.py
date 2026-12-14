@@ -46,8 +46,8 @@ __all__ = ["Adapter", "Block", "Epoch", "Log", "Registration", "StageOne", "Stag
 #: a block's input or output values by name: an array of words (K/V rows, a call's operand or result) or, for what the
 #: engine holds as a record (the requests, the cache's index), a JSON value
 Values = dict[str, Any]
-#: the directory of an epoch's recorded replays, which hold request values
-RECORDED = "recorded"
+#: the directory of an epoch's recorded replays, which hold request values, and in a replay's, what it took
+RECORDED, REPLAY = "recorded", "replay.json"
 #: the sampling fields of an arrival that a replay does not give its engine, each with the values at which vLLM's
 #: sampler does nothing for it: a request served at another is refused
 UNAPPLIED = {"min_p": (0, 0.0), "presence_penalty": (0, 0.0), "frequency_penalty": (0, 0.0), "repetition_penalty": (1, 1.0),
@@ -352,18 +352,25 @@ class Epoch:
             raise LookupError(f"the description holds no unit {missing[0].unit} of template {missing[0].template}")
         return out
 
-    def _replay(self, w: Mapping[str, Any], steps: list[int]) -> Path:
-        """Replay the stage-one block ``w`` (`windows`) on the second engine, recording ``steps``; the directory its
-        ranks' records are in. Refused where the replay's tokens or its closing boundary are not the served ones."""
+    def _replay(self, w: Mapping[str, Any], steps: list[int]) -> tuple[Path, int]:
+        """Replay the stage-one block ``w`` (`windows`) on the second engine, recording ``steps``: the directory its
+        ranks' records are in, and the first step they hold. Refused where the replay's tokens or its closing boundary
+        are not the served ones. A replay the epoch already holds the records of, ``steps`` among its own, is not run
+        again."""
         from verity_vllm.pipeline.window_rerun import Arrival, Window
 
         adapter = self.adapter
+        k = w["boundary"]
+        into = self.dir / RECORDED / f"block-{k}"
+        if (into / REPLAY).is_file():
+            took = json.loads((into / REPLAY).read_text())
+            if set(steps) <= set(took["recorded"]) and took["roots"] >= (adapter is not None and adapter.roots):
+                self.replays[k] = took
+                return into, took["recorded"][0]
         if adapter is None or adapter.second is None:
             raise RuntimeError("a stage-two block's values come from a replay, and this epoch was given no second engine")
         if self._second is None:
             self._second = adapter.second(w["header"])
-        k = w["boundary"]
-        into = self.dir / RECORDED / f"block-{k}"
         shutil.rmtree(into, ignore_errors=True)
         got = self._second.window(Window(
             opening=w["dir"], lo=w["lo"], hi=w["hi"], empty=w["empty"],
@@ -373,12 +380,14 @@ class Epoch:
             closing=w["closing_dir"], record=steps, into=into, roots=adapter.roots))
         differs = _differs(w, got)
         self.replays[k] = {"steps": w["hi"] - w["lo"], "recorded": steps, "load_s": got["load_s"], "wall_s": got["wall_s"],
-                           "compare_s": got["compare_s"], "differs": differs,
+                           "compare_s": got["compare_s"], "differs": differs, "roots": adapter.roots,
                            "recorded_ranks": got["recorded"]["ranks"] if got["recorded"] else None}
         if differs:
             raise RuntimeError(f"the replay of the stage-one block boundary {k} opens is not the served one, in its "
                                f"{', '.join(differs)}: its values are not the epoch's")
-        return into
+        into.mkdir(parents=True, exist_ok=True)
+        (into / REPLAY).write_text(json.dumps(self.replays[k]))
+        return into, steps[0]
 
     def _stage_two(self, blocks: list[StageTwo]) -> dict[Block, tuple[Values, Values]]:
         from verity_vllm.check.match.recorded import fold_recording
@@ -398,19 +407,19 @@ class Epoch:
         for k, mine in sorted(by_block.items()):
             w = windows[k]
             steps = sorted({where[b]["step"] for b in mine})
-            into = self._replay(w, steps)
+            into, first = self._replay(w, steps)
             kv = w["header"]["config"].get("kv_cache_dtype", "auto")
             for rank in sorted({b.rank for b in mine}):
                 rec = fold_recording(into / f"rank{rank}", role=str(phi.model.get("role") or phi.model.get("repo")),
                                      hf_config=phi.hf_config, world=int(phi.tp["world"]), rank=rank, kv_cache_dtype=kv,
                                      repo=phi.model.get("repo"), revision=phi.model.get("revision"),
-                                     target=phi.target_profile().to_json(), requests=_before(w, steps[0]))
+                                     target=phi.target_profile().to_json(), requests=_before(w, first))
                 for b in mine:
                     if b.rank != rank:
                         continue
                     u = where[b]
                     name = u["template"]["ids"][rank] if "ids" in u["template"] else u["template"]["id"]
-                    call = rec.call(u["step"] - steps[0], name, u["place"])
+                    call = rec.call(u["step"] - first, name, u["place"])
                     operands, results = rec.io(call)
                     self.calls[b] = (rec, call)
                     out[b] = ({f"operand{i}": x for i, x in operands.items()},

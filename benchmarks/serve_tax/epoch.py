@@ -1,8 +1,8 @@
 """One epoch of an arm that records one (`serve_tax`'s ``prod-epoch``) taken through the protocol's four steps over the
 adapter's interface (`verity_vllm.adapter`), and what each step took.
 
-    epoch.py --arm-dir OUT/prod-epoch [--checkpoint DIR] [--tp N] [--stage-one N] [--stage-two N] [--coin HEX]
-             [--check] [--release] --private DIR --out DIR
+    epoch.py --arm-dir OUT/prod-epoch [--checkpoint DIR] [--tp N] [--card SKU] [--stage-one N] [--stage-two N]
+             [--coin HEX] [--check] [--release] --private DIR --out DIR
 
 1. Registration: the adapter's (`Adapter.registration`), its compiler registered for φ (`phi_of`).
 2. Serving, which is over: the circuit description compiled from the advice (`Epoch.circuit`), timed against the
@@ -290,6 +290,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--arm-dir", type=Path, required=True)
     ap.add_argument("--checkpoint", type=Path)
     ap.add_argument("--tp", type=int, default=1, help="the tensor-parallel width the epoch was served at")
+    ap.add_argument("--card", help="the data sheet of the card the epoch was served on (default: the card this runs on)")
     ap.add_argument("--stage-one", type=int, default=1, help="the stage-one blocks drawn")
     ap.add_argument("--stage-two", type=int, default=8, help="the units drawn in each drawn block")
     ap.add_argument("--coin", default="00" * 32, help="the verifier's coin, hex: a benchmark's stand-in for a live one")
@@ -318,7 +319,7 @@ def main(argv: list[str] | None = None) -> int:
     from verity_vllm.adapter import Adapter, Epoch
 
     header = next(iter(Epoch(directory).advice))
-    made, left = phi_of(json.loads((checkpoint / "config.json").read_text()), a.tp, kit.run_card_sku(), header)
+    made, left = phi_of(json.loads((checkpoint / "config.json").read_text()), a.tp, a.card or kit.run_card_sku(), header)
     ready: list[float] = []
 
     def second(header: dict[str, Any]) -> Any:

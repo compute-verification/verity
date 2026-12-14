@@ -194,6 +194,12 @@ def test_a_stage_two_blocks_values_are_recorded_in_a_replay_of_the_stage_one_blo
         {"request_id": "a", "prompt_token_ids": [*PROMPT_A, 7, 8, 9], "seed": None},
         {"request_id": "b", "prompt_token_ids": [*PROMPT_B, 20, 21], "seed": 3}]
     assert epoch.replays[1]["differs"] == [] and epoch.replays[1]["recorded"] == [3, 4]
+    # a block's records are read again, by an epoch without a second engine too, and a step they do not hold is replayed
+    assert epoch.rematerialize_io([blocks[2]])[blocks[2]][0]["operand1"].tolist() == [1, 1, 0] and len(replayed.second.windows) == 2
+    later = A.Epoch(tmp_path, None, A.Adapter(tmp_path, replayed.adapter.phi, tmp_path / "checkpoint"))
+    assert later.rematerialize_io([blocks[0]])[blocks[0]][0]["operand1"].tolist() == [0, 0, 0] and later.replays[1]["recorded"] == [3, 4]
+    with pytest.raises(RuntimeError, match="no second engine"):
+        later.rematerialize_io([A.StageTwo(0, t, by_step[2][t][1])])
 
 
 def test_a_replay_that_is_not_the_served_block_and_a_unit_without_a_circuit_are_refused(replayed) -> None:
