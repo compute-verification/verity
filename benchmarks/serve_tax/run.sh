@@ -143,7 +143,8 @@
 # records steps I of each window, its first step 0 (rerun.py --record), into OUT/rerun-ARM-K,...-record.
 # EPOCH then takes the epoch each of its arms recorded (prod-epoch, its boundaries set as prod-carried's edges are)
 # through the protocol's steps over the adapter's interface (epoch.py) into OUT/epoch-ARM, drawing EPOCH_STAGE_ONE
-# stage-one blocks and EPOCH_STAGE_TWO units in each.
+# stage-one blocks and EPOCH_STAGE_TWO units in each; EPOCH_CHECK=1 evaluates each drawn unit's Definition, on a
+# model whose weights its replays' records fit.
 # RERUN_FROM=OUT_DIR with no ARMS reruns windows of an earlier job's arms alone, or takes their epochs through (EPOCH),
 # from OUT_DIR/ARM, whose PRIVATE and
 # CHECKPOINT are still on the node: no arm is served, so a rerun is its engine's start and its windows. Then OUT/table.{json,md}. MODEL_ID moonlight serves the replay-determinism benchmark's kept
@@ -462,6 +463,7 @@ if [ "${1:-}" = leased ]; then
     echo "== the epoch of $arm through the adapter's interface $(date -u +%FT%TZ)"
     "$PY" "$here/epoch.py" --arm-dir "${RERUN_FROM:-$OUT}/$arm" --checkpoint "$CK" --tp "$GPUS" \
       ${EPOCH_STAGE_ONE:+--stage-one "$EPOCH_STAGE_ONE"} ${EPOCH_STAGE_TWO:+--stage-two "$EPOCH_STAGE_TWO"} \
+      ${EPOCH_CHECK:+--check} \
       --private "$PRIVATE/$dir" --out "$OUT/$dir" > "$OUT/$dir.log" 2>&1 \
       || { tail -n 40 "$OUT/$dir.log"; rc=1; }
     tail -n 1 "$OUT/$dir.log"

@@ -2,7 +2,7 @@
 adapter's interface (`verity_vllm.adapter`), and what each step took.
 
     epoch.py --arm-dir OUT/prod-epoch [--checkpoint DIR] [--tp N] [--stage-one N] [--stage-two N] [--coin HEX]
-             [--release] --private DIR --out DIR
+             [--check] [--release] --private DIR --out DIR
 
 1. Registration: the adapter's (`Adapter.registration`), its compiler registered for φ (`phi_of`).
 2. Serving, which is over: the circuit description compiled from the advice (`Epoch.circuit`), timed against the
@@ -14,8 +14,10 @@ adapter's interface (`verity_vllm.adapter`), and what each step took.
 4. Stage two: in each drawn block, ``--stage-two`` units drawn among those of templates that name a Definition; the
    adapter rematerializes them by a replay of the block on a second engine built as the served one, eager
    (`rerun.second_engine`), which it refuses unless the replay's tokens and K/V are the served ones; each unit's values
-   are committed and its Definition evaluated on its inputs and held to its outputs (`check`). Only the drawn units of
-   a block are committed: the driver has no replay that hashes every call of a block on the card.
+   are committed. Only the drawn units of a block are committed: the driver has no replay that hashes every call of
+   a block on the card. With ``--check`` each drawn unit's Definition is evaluated on its recorded inputs and held to
+   its recorded outputs (`check`); the replay's records then hold the second engine's weights too, which the
+   Definitions read and a full-size model's do not fit.
 
 epoch.json has what each step took and found, and holds no request value: the replays' records stay in the epoch's
 directory, which ``--release`` deletes at the end (`Epoch.release`). The second engine's own edges go under
@@ -185,10 +187,34 @@ def unit(runs: list[tuple[int, int, int]], j: int) -> tuple[int, int]:
     raise IndexError(j)
 
 
-def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+def check(epoch: Any, blocks: list[Any]) -> dict[str, Any]:
+    """Each of ``blocks``, stage-two blocks ``epoch`` rematerialized, with its Definition evaluated on its recorded
+    inputs and held to its recorded outputs (`check.match.recorded.Recorded.evaluate`): how many were evaluated and
+    agree, each that differs, and why the rest were not evaluated."""
+    t = time.monotonic()
+    agree, differ, missed = 0, [], Counter()
+    for b in blocks:
+        recording, call = epoch.calls[b]
+        try:
+            twin = recording.evaluate(call)
+        except (LookupError, ValueError, TypeError) as e:
+            missed[f"{type(e).__name__}: {str(e)[:160]}"] += 1
+            continue
+        if twin["agree"] is None:
+            missed[twin.get("why", "nothing compared")] += 1
+        elif twin["agree"]:
+            agree += 1
+        else:
+            differ.append({"rank": b.rank, "template": b.template, "unit": b.unit, "first_diff": twin.get("first_diff")})
+    return {"evaluated": agree + len(differ), "agree": agree, "differ": differ, "not_evaluated": dict(missed),
+            "s": time.monotonic() - t}
+
+
+def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[dict[str, Any]], None],
+            evaluate: bool = False) -> dict[str, Any]:
     """The epoch ``adapter`` records taken through the protocol's steps (the module's docstring) under ``coin``, drawing
-    ``n_one`` stage-one blocks and ``n_two`` units in each: what each step took and found, handed to ``write`` as it
-    grows."""
+    ``n_one`` stage-one blocks and ``n_two`` units in each, and with ``evaluate`` holding each drawn unit to its
+    Definition (`check`): what each step took and found, handed to ``write`` as it grows."""
     from verity.commitments.randomness import derive
     from verity_vllm.adapter import Epoch, StageOne, StageTwo
     from verity_vllm.pipeline import epoch_plugin as EP
@@ -252,6 +278,8 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
         one |= {"rematerialize_s": time.monotonic() - t, "replay": public(epoch.replays[k])}
         committed = [commit(steps[k].root, i, values[b])[2] for i, b in enumerate(mine)]
         one["commit"] = {"bytes": sum(c["bytes"] for c in committed), "s": sum(c["s"] for c in committed)}
+        if evaluate:
+            one["check"] = check(epoch, mine)
         write(out)
     out["epoch"] = epoch
     return out
@@ -265,6 +293,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--stage-one", type=int, default=1, help="the stage-one blocks drawn")
     ap.add_argument("--stage-two", type=int, default=8, help="the units drawn in each drawn block")
     ap.add_argument("--coin", default="00" * 32, help="the verifier's coin, hex: a benchmark's stand-in for a live one")
+    ap.add_argument("--check", action="store_true",
+                    help="evaluate each drawn unit's Definition: the replays' records then hold the engine's weights")
     ap.add_argument("--release", action="store_true", help="delete the epoch's values at the end (Epoch.release)")
     ap.add_argument("--private", type=Path, required=True,
                     help="a directory outside every run's, for the edges the second engine keeps")
@@ -305,7 +335,8 @@ def main(argv: list[str] | None = None) -> int:
         (a.out / "epoch.json").write_text(json.dumps(
             {**top, **out, "engine_ready_s": ready[0] if ready else None, "finished": finished}, indent=1))
 
-    out = through(Adapter(directory, made, checkpoint, second=second), bytes.fromhex(a.coin), a.stage_one, a.stage_two, write)
+    out = through(Adapter(directory, made, checkpoint, second=second, roots=a.check), bytes.fromhex(a.coin), a.stage_one,
+                  a.stage_two, write, evaluate=a.check)
     epoch = out.pop("epoch")
     if a.release:
         epoch.release()

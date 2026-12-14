@@ -52,7 +52,7 @@ class Window:
     far); ``arrivals``; and ``closing``, the directory of the edge that closes it, where serving kept it beside
     ``opening``. A request that arrived while the served engine drained for the closing edge has ``before_step == hi``.
     ``record`` names the steps of it to record, and ``into`` the directory their records are kept in, which hold
-    request values."""
+    request values; with ``roots`` they hold each rank's weights and buffers too, which a full-size model's do not fit."""
 
     opening: Path
     lo: int
@@ -63,13 +63,14 @@ class Window:
     closing: Path | None = None
     record: Sequence[int] = ()
     into: Path | None = None
+    roots: bool = False
 
 
-def observe(worker: Any, directory: str, steps: Sequence[int]) -> int:
+def observe(worker: Any, directory: str, steps: Sequence[int], roots: bool = False) -> int:
     """In a worker (the executor's ``collective_rpc``): put the observer on this rank's runner. It numbers the steps
     the runner executes from here on from 0, logs each one's kernels, the drafter's too, and keeps the operands and
-    results of ``steps``' under ``directory``/rank<r>. Returns the rank. Refused on an engine that does not execute
-    eagerly."""
+    results of ``steps``' under ``directory``/rank<r>, with ``roots`` the rank's weights and buffers too. Returns the
+    rank. Refused on an engine that does not execute eagerly."""
     from verity_vllm.engine.build import Engine
     from verity_vllm.observe.capture import Capture, ObserverConfig
 
@@ -81,7 +82,8 @@ def observe(worker: Any, directory: str, steps: Sequence[int]) -> int:
     d.mkdir(parents=True, exist_ok=True)
     # the observer reads an engine's runner and model, which at any tensor-parallel world are this rank's
     observer = Capture(Engine(None, runner, runner.model, {}, {}, {}, 0.0), header=None, log_path=d / "log.jsonl.gz",
-                       config=ObserverConfig(mode="record", draft=True, snapshot_steps=frozenset(steps), snapshot_dir=d))
+                       config=ObserverConfig(mode="record", draft=True, snapshot_steps=frozenset(steps), snapshot_dir=d,
+                                             snapshot_roots=roots))
     observer.install()
     worker._verity_window_observer = observer
     return rank
@@ -117,7 +119,7 @@ class Rerun:
         self.trace = StepTrace().install(engine)
         self.windows = 0
         self._pending: list[Arrival] = []
-        self._record: tuple[Path, int, int, list[int]] | None = None
+        self._record: tuple[Path, int, int, list[int], bool] | None = None
         self._observing = False
         self._recorded: list[dict[str, Any]] | None = None
         self._hooks = Hooks(tag="window-rerun")
@@ -137,7 +139,7 @@ class Rerun:
 
         record = self._record
         if record is not None and self._recorded is None and not self._observing and self.trace.scheduled == record[1]:
-            handle.executor(self.engine).collective_rpc(observe, args=(str(record[0]), record[3]))
+            handle.executor(self.engine).collective_rpc(observe, args=(str(record[0]), record[3], record[4]))
             self._observing = True
 
     def _observed_due(self) -> None:
@@ -185,7 +187,7 @@ class Rerun:
             if w.into is None or record[0] < w.lo or record[-1] >= w.hi:
                 raise RuntimeError(f"steps {record[0]} to {record[-1]} are recorded into {w.into}: a window records "
                                    f"steps of its own, {w.lo} up to {w.hi}, into a directory")
-            self._record = (w.into, record[0], record[-1], [s - record[0] for s in record])
+            self._record = (w.into, record[0], record[-1], [s - record[0] for s in record], w.roots)
         boundary = self.seam.named(handle.core(eng), "boundary")
         if self.windows:
             carried_pool.clear(eng, seam=self.seam)

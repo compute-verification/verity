@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from types import ModuleType
 from types import SimpleNamespace as NS
 
 import numpy as np
@@ -20,7 +19,7 @@ from verity.commitments.randomness import derive
 from verity_vllm import adapter as A
 from verity_vllm.engine.profiles import stand_in
 from verity_vllm.pipeline import epoch_plugin as EP
-from verity_vllm.program.predict.step_needs import HF_CONFIG_DIR
+from verity_vllm.engine.profiles.dense_generic import HF_CONFIG_DIR
 
 GREEDY = {"temperature": 0.0, "max_tokens": 5}
 PROMPT = list(range(100, 140))
@@ -86,20 +85,19 @@ class Second:
 @pytest.fixture
 def adapter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """The adapter over the record of the stand-in on one card, with a second engine, and a reader of its recordings in
-    which a recorded step ran twenty thousand calls of every Definition, each of one operand of four words and one
-    result of two."""
+    which a recorded step ran every call asked of it, each of one operand of four words and one result of two; of each
+    four in a row by place, its Definition holds two, is off one and reads a weight the recording does not hold of one."""
     served(tmp_path)
     monkeypatch.setitem(sys.modules, "vllm", NS(SamplingParams=lambda **kw: NS(**kw)))
 
-    class Any_:
-        def __eq__(self, other) -> bool:
-            return True
-    stub = ModuleType("verity_vllm.check.match.recorded")
-    spec = NS(id=Any_())
-    stub.fold_recording = lambda directory, **kw: NS(
-        calls=lambda step: [{"_spec": spec, "place": i} for i in range(20000)],
-        io=lambda c: ([np.arange(4, dtype=np.uint64) + c["place"]], [np.arange(2, dtype=np.uint64)]))
-    monkeypatch.setitem(sys.modules, "verity_vllm.check.match.recorded", stub)
+    def evaluated(call):
+        if call["place"] % 4 == 3:
+            raise LookupError("no weight source")
+        return {"agree": call["place"] % 4 != 2, "first_diff": [] if call["place"] % 4 != 2 else [1]}
+    monkeypatch.setattr("verity_vllm.check.match.recorded.fold_recording", lambda directory, **kw: NS(
+        call=lambda step, definition, place: {"place": place},
+        io=lambda c: ({0: np.arange(4, dtype=np.uint64) + c["place"]}, {0: np.arange(2, dtype=np.uint64)}),
+        evaluate=evaluated))
     phi, _ = E.phi_of(STAND_IN, 1, "b300-sxm-270gb", ADVICE[0])
     second = Second()
     made = A.Adapter(tmp_path, phi, tmp_path / "checkpoint", second=lambda header: second)
@@ -148,13 +146,23 @@ def test_an_epoch_goes_through_the_four_steps(adapter, tmp_path: Path) -> None:
     assert [t["block"] for t in out["stage_two"]] == out["stage_one"]["drawn"]
     for t in out["stage_two"]:
         assert t["drawn"] == 5 and t["units"] > 5 and t["replay"]["differs"] == [] and t["commit"]["bytes"] == 5 * 48
-        assert len(t["replay"]["recorded"]) <= 5
+        assert len(t["replay"]["recorded"]) <= 5 and "check" not in t
     assert {w.lo for w in adapter.second_engine.windows} == {[0, 2, 4][k] for k in out["stage_one"]["drawn"]}
     again = E.through(A.Adapter(tmp_path, adapter.phi, tmp_path / "checkpoint"), b"\1" * 32, 2, 5, lambda o: None)
     assert again["stage_one"]["drawn"] != [] and again["stage_one_commit"]["root"] != one["root"]
     assert "no second engine" in again["stage_two"][0]["refused"]
     epoch.release()
     assert not (tmp_path / EP.ADVICE).exists()
+
+
+def test_each_drawn_unit_is_held_to_its_definition_on_request(adapter) -> None:
+    out = E.through(adapter, b"\1" * 32, 1, 12, lambda o: None, evaluate=True)
+    (t,) = out["stage_two"]
+    c, epoch = t["check"], out["epoch"]
+    places = [epoch.calls[b][1]["place"] % 4 for b in epoch.calls]
+    assert len(places) == 12 and c["evaluated"] == sum(p != 3 for p in places) and c["agree"] == sum(p < 2 for p in places)
+    assert len(c["differ"]) == places.count(2) and all(d["first_diff"] == [1] for d in c["differ"])
+    assert c["not_evaluated"] == ({"LookupError: no weight source": places.count(3)} if 3 in places else {})
 
 
 def test_a_replay_that_is_not_the_served_block_is_reported_and_not_committed(adapter) -> None:
