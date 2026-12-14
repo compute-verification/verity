@@ -29,7 +29,9 @@ its change to the arm it names as its parent (`serve_tax.ARMS`):
 | `prod-again` | nothing: `prod` in a second server lifetime, the noise floor of a cost over `prod` | `prod` |
 | `prod-record` | the scheduler's step trace on that server, as `record` is on `compiled`; each request's prompt ids and served ids, which a replay of a pass sent by vLLM's client is given and compared with; and the canonical DSA top-k, as `two-stage` has it (its counters kept on the node), which that replay runs under too | `prod` |
 | `prod-carried` | a window edge every `CUT_EVERY_STEPS` scheduler steps (256 unless the job sets it) or every `CUT_EVERY_S` seconds: the cut (`verity_vllm.pipeline.cut_plugin`) preempts every running request, and what the window wrote of the carried pool is copied out at the same stop (`pipeline.carried_pool`): the pool's index and each rank's K/V rows of the cached blocks handed out since the last edge, kept on the node, each rank's share of them under `POOL_SHARD=1`; a rerun of a window starts from an edge and the edges before it (`rerun.py`), which also says what the edges cost of the serving (`edge_cost`) | `prod-record` |
-| `prod-epoch` | an epoch's record (`verity_vllm.pipeline.epoch_plugin`), which the adapter's interface reads back (`verity_vllm.adapter`): the advice (the step trace with each request's ids) written by a thread of its own, and a boundary every `CUT_EVERY_S` seconds (600 unless the job sets it) or `CUT_EVERY_STEPS` scheduler steps, where every running request is cut and what the steps since the last one wrote of the K/V cache is copied out, as at `prod-carried`'s edges; with the canonical DSA top-k; a sampled pass's client sends each user's seed. The epoch is closed after the passes; `epoch.py` takes it through the protocol's steps | `prod` |
+| `prod-topk` | the canonical DSA top-k alone (its counters kept on the node), a sampled pass's client sending each user's seed: the server `prod-epoch`'s cost is read over on a card where `prod` serves no row of more than 2,048 keys | `prod` |
+| `prod-topk-again` | nothing: `prod-topk` in a second server lifetime, the noise floor of a cost over `prod-topk` | `prod-topk` |
+| `prod-epoch` | an epoch's record (`verity_vllm.pipeline.epoch_plugin`), which the adapter's interface reads back (`verity_vllm.adapter`): the advice (the step trace with each request's ids) written by a thread of its own, and a boundary every `CUT_EVERY_S` seconds (600 unless the job sets it) or `CUT_EVERY_STEPS` scheduler steps, where every running request is cut and what the steps since the last one wrote of the K/V cache is copied out, as at `prod-carried`'s edges; with the canonical DSA top-k; a sampled pass's client sends each user's seed. The epoch is closed after the passes; `epoch.py` takes it through the protocol's steps | `prod-topk` |
 | `prod-seeded` | nothing on the server: `prod`, a sampled pass's client sending each user's seed as `prod-record`'s does | `prod` |
 | `prod-trace` | the step trace and each request's ids on that server: `prod-record` with the canonical top-k off; its client sends seeds, as `prod-record`'s does | `prod` |
 | `prod-all-on` | admission on the certified tick fed by a stand-in release front on the node (the network attester's egress pacing: off), and the edge snapshot, every rank's KV cache hashed and copied; useful-work kernels: off; commitment of values: off (below) | `prod-record` |
@@ -130,11 +132,17 @@ steps.
 `epoch.py` takes the epoch an arm recorded (`prod-epoch`) through the protocol's steps over the adapter's interface
 (`EPOCH="prod-epoch"`, into `OUT/epoch-prod-epoch`): it registers the compiler for φ, compiles the circuit description
 from the advice and times it against the engine's own steps, reads every stage-one block's input and output values
-back from storage and commits them (row tables of hiding leaves, on the CPU), draws `EPOCH_STAGE_ONE` stage-one blocks
-with its coin and, in each, `EPOCH_STAGE_TWO` units among those a Definition is named for, which the adapter
-rematerializes by replaying the block on a second engine built as the served one, eager, and refuses where the
-replay's tokens or K/V are not the served ones. epoch.json has what each step took, what the boundaries cost of the
-serving, the units no Definition is named for by their call, and what of the served launch φ leaves out.
+back from storage and commits them (row tables of hiding leaves, on the CPU), and draws `EPOCH_STAGE_ONE` stage-one
+blocks with its coin. Each drawn block is replayed on a second engine built as the served one, eager, which the adapter
+refuses where the replay's tokens or K/V are not the served ones: the replay's observer hashes every value every
+step's calls produce on every rank and keeps none, and the driver commits those digests, the block's interior, before
+it draws `EPOCH_STAGE_TWO` values among them. Two more replays of the block rematerialize the Call that produced each
+drawn value: one logs the drawn steps' calls, which the fold reads as Calls of Definitions, and one keeps the views
+those Calls read. With `EPOCH_CHECK` each drawn Call's Definition is evaluated on its operands and held to its
+results. A drawn value passes where it is a wire (a copy or a view) or a Call whose value the last replay hashed as
+the interior has it and whose Definition agrees; a call no Definition states, a call the fold fails on, and a Call
+that does not agree each fail the epoch (`passed`). epoch.json has what each step took, what the boundaries cost of
+the serving, each drawn block's values by what produced them, and what of the served launch φ leaves out.
 
 The workload is the trace corpus's (`benchmarks/network_e2e/traces`: C4 prompts of 16 to 1,024 tokens, about 60% behind
 one of eight shared prefixes, max_tokens of 64 or 256) under Poisson arrivals, every request decoding to its max_tokens

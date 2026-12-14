@@ -17,7 +17,9 @@
 # private/. KV_WRITES=VARIANT,... runs the KV-writes probe (benchmarks/serve_tax/kv_writes.py) into kv_writes/ before
 # the serve, and with ARM=none the job serves nothing else. PARTS="NAME:K=V K=V;NAME:..." serves each part in turn
 # in place of one serve, on the job's staged checkpoint and selectors, under the job's environment and the part's
-# K=V, into NAME/out/ (BESIDE_ARMS separated by commas there).
+# K=V, into NAME/out/ (BESIDE_ARMS separated by commas there). STOCK_ARM names the arm ARM's serving cost is over, served
+# before it in the same job, and AGAIN_ARM that arm's second lifetime, the cost's noise floor (prod_repro's --stock and
+# --again); without STOCK_ARM the job serves ARM alone and measures no cost.
 set -uo pipefail
 for v in VENV CUDA_HOME LOAD REPS; do
   [ -n "${!v:-}" ] || { echo "serve.sh: no $v: start it with \`adapters/vllm/tools/served_run/run.sh serve\`"; exit 2; }
@@ -111,7 +113,8 @@ export STARTUP_S=${STARTUP_S:-3600}
 # a Slurm job ends at its own time: the arm starts no pass the replay would then have no time for
 [ -z "${SLURM_JOB_END_TIME:-}" ] || STOP_AT=${STOP_AT:-$(date -u -d "@$((SLURM_JOB_END_TIME - ${REPLAY_MIN:-40} * 60))" +%FT%TZ)}
 REPLAY_MODES=${REPLAY_MODES:-compiled compiled} setsid bash benchmarks/prod_repro/run.sh --client vllm-bench --model glm53 \
-  --stock none --arms "${BESIDE_ARMS:+${BESIDE_ARMS//,/ } }$ARM" --ours "$ARM" --load "$LOAD" --pass-prompts "${LOAD%%=*}=${PASS_PROMPTS:-4}" \
+  --stock "${STOCK_ARM:-none}" ${STOCK_ARM:+--again "${AGAIN_ARM:-none}"} \
+  --arms "${BESIDE_ARMS:+${BESIDE_ARMS//,/ } }${STOCK_ARM:+$STOCK_ARM }${AGAIN_ARM:+$AGAIN_ARM }$ARM" --ours "$ARM" --load "$LOAD" --pass-prompts "${LOAD%%=*}=${PASS_PROMPTS:-4}" \
   --reps "$REPS" --replay "$PASS" ${STOP_AT:+--stop-at "$STOP_AT"} > "$OUT/prod_repro.log" 2>&1 &
 pr=$!
 # research run gives a command 10 min less than its Slurm job and 20 s from SIGTERM to SIGKILL: prod_repro's group (its

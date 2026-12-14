@@ -103,6 +103,10 @@ The arms, each one engine configuration; each adds its change to the arm it name
   accepted among them: ``prod-seeded`` against ``prod`` is the seed, ``prod-record`` against ``prod-trace`` the
   canonical top-k, and ``prod-trace`` against ``prod-seeded`` the record and its ids. Neither is an arm a replay is
   promised for.
+- ``prod-topk`` and ``prod-topk-again``: ``prod`` with the canonical DSA top-k alone, its sampled client sending each
+  user's seed, and that server in a second lifetime. On a card where ``prod`` serves no row of more than 2,048 keys
+  (a B300), ``prod-epoch``'s cost is read over ``prod-topk`` (prod_repro's ``--stock prod-topk --again
+  prod-topk-again``), which records nothing.
 - ``prod-all-on``: ``prod-record`` with admission on the certified tick and the edge snapshot, in one server, sent by
   vLLM's client: what the serving cost's target counts for the tick, the canonical top-k, the snapshot and the step
   record, on together. A stand-in release front on the node stands in for the network attester's release side
@@ -402,11 +406,15 @@ ARMS = {
                         "(cut_plugin) and the carried pool copied out, its index and each rank's K/V rows kept on the "
                         "node (carried_pool), which a rerun of a window starts from", plugin=("record", "ids"),
                         env={**TOPK_ENV, **CARRIED_ENV}, general=(*TOPK, *KV_WRITES, *CARRIED), published=True),
-    "prod-epoch": Arm("prod", "+ an epoch's record, which the adapter's interface reads back (verity_vllm.adapter): the "
-                      "advice written by a thread of its own, every running request cut at each boundary and what the "
-                      "steps since the last one wrote of the K/V cache copied out (epoch_plugin), with the canonical DSA "
-                      "top-k; a sampled pass's client sends each user's seed", env={**TOPK_ENV, **EPOCH_ENV},
-                      general=(*TOPK, *KV_WRITES, *EPOCH), published=True, seeds=True),
+    "prod-topk": Arm("prod", "+ the canonical DSA top-k, without which a B300 serves no long row; a sampled pass's "
+                     "client sends each user's seed: the server prod-epoch's cost is read over where prod serves no "
+                     "such row", env=TOPK_ENV, general=TOPK, published=True, seeds=True),
+    "prod-topk-again": Arm("prod-topk", "that server in a second lifetime: what two starts of its engine differ by",
+                           env=TOPK_ENV, general=TOPK, published=True, seeds=True),
+    "prod-epoch": Arm("prod-topk", "+ an epoch's record, which the adapter's interface reads back (verity_vllm.adapter): "
+                      "the advice written by a thread of its own, every running request cut at each boundary and what "
+                      "the steps since the last one wrote of the K/V cache copied out (epoch_plugin)",
+                      env={**TOPK_ENV, **EPOCH_ENV}, general=(*TOPK, *KV_WRITES, *EPOCH), published=True, seeds=True),
     "prod-seeded": Arm("prod", "that server, a sampled pass's client sending each user's seed as prod-record's does: "
                        "what a seed moves in vLLM's sampling, read apart", published=True, seeds=True),
     "prod-trace": Arm("prod", "+ the step trace and each request's ids, prod-record with the canonical top-k off: what "
