@@ -415,6 +415,10 @@ ARMS = {
                       "the advice written by a thread of its own, every running request cut at each boundary and what "
                       "the steps since the last one wrote of the K/V cache copied out (epoch_plugin)",
                       env={**TOPK_ENV, **EPOCH_ENV}, general=(*TOPK, *KV_WRITES, *EPOCH), published=True, seeds=True),
+    "prod-epoch-no-mtp": Arm("prod-epoch", "prod-epoch with the recipe's speculative decoding off: an epoch whose steps "
+                             "run no draft pass and no rejection sampler",
+                             env={**TOPK_ENV, **EPOCH_ENV}, general=(*TOPK, *KV_WRITES, *EPOCH), published=True, seeds=True,
+                             drops=SPECULATIVE),
     "prod-seeded": Arm("prod", "that server, a sampled pass's client sending each user's seed as prod-record's does: "
                        "what a seed moves in vLLM's sampling, read apart", published=True, seeds=True),
     "prod-trace": Arm("prod", "+ the step trace and each request's ids, prod-record with the canonical top-k off: what "
