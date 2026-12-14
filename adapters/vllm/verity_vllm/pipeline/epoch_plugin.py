@@ -5,7 +5,7 @@ With ``VERITY_EPOCH`` set, a JSON object (`epoch_config`), the engine core keeps
 
 - `ADVICE`: the scheduler's step trace (`verity_vllm.engine.step_trace.StepTrace`) with each request's prompt ids and
   the ids each step emitted, written as it happens by a thread of its own: every arrival, step, boundary and reset of
-  the prefix cache, then the epoch's ``close``;
+  the prefix cache, then the epoch's ``close``, which holds the seconds the records took on the engine's thread;
 - `BOUNDARIES`: the K/V cache at each boundary (`verity_vllm.pipeline.carried_pool`): boundary 0 before the engine's
   first step, then one at each cut (`verity_vllm.pipeline.cut_plugin`, `CUT` its log), ``every_s`` seconds or
   ``every_steps`` scheduler steps apart; at each, every request is stopped and what the steps since the last one wrote
@@ -121,7 +121,7 @@ def record(sched: Any, directory: Path) -> Any:
     path = Path(directory) / ADVICE
     if path.exists():
         raise RuntimeError(f"{path} exists: an epoch's directory holds one engine's record, so give this engine its own")
-    trace = StepTrace(path, clock=time.time, writer=True, keep=False, ids=True).install(sched)
+    trace = StepTrace(path, clock=time.time, writer=True, keep=False, ids=True, timer=time.perf_counter).install(sched)
 
     def noted(reset: Callable[..., bool]) -> Callable[..., bool]:
         def reset_prefix_cache(*a: Any, **kw: Any) -> bool:

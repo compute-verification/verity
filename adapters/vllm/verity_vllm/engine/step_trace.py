@@ -142,10 +142,14 @@ class StepTrace:
     written by a thread of its own, in the same order and bytes, so the engine thread never waits on its disk (a sealer's writes
     can hold an append there for hundreds of ms); `drain` waits until a reader of the file sees every record so far, and a
     failed write is raised on the engine thread at its next record.  ``ids``: each ``arrive`` also holds the request's prompt
-    ids (``prompt``) and each ``step`` the ids each request emitted in it (``tokens``), which are request values."""
+    ids (``prompt``) and each ``step`` the ids each request emitted in it (``tokens``), which are request values.
+    ``timer``: `spent` adds up the seconds, by it, that making the arrive and step records took on the engine's thread,
+    and the trace's ``close`` holds them (``recorded_s``)."""
 
     def __init__(self, path: str | Path | None = None, *, request_id: Callable[[str], str] | None = None,
-                 clock: Callable[[], float] | None = None, writer: bool = False, keep: bool = True, ids: bool = False) -> None:
+                 clock: Callable[[], float] | None = None, writer: bool = False, keep: bool = True, ids: bool = False,
+                 timer: Callable[[], float] | None = None) -> None:
+        self.timer, self.spent = timer, 0.0
         self.path = Path(path) if path is not None else None
         self.ids = ids
         self.request_id = request_id or (lambda rid: rid)
@@ -230,9 +234,16 @@ class StepTrace:
     def close(self) -> None:
         """The trace ends here, before step ``before_step``: its ``close`` is its last record, in the file for a reader of
         it, and what the scheduler does from now on is not recorded."""
-        self._emit({"kind": "close", "before_step": self.scheduled})
+        self._emit({"kind": "close", "before_step": self.scheduled, **({"recorded_s": self.spent} if self.timer else {})})
         self.drain()
         self.closed = True
+
+    def _timed(self, record: Callable[[], None]) -> None:
+        if self.timer is None:
+            return record()
+        t = self.timer()
+        record()
+        self.spent += self.timer() - t
 
     def place(self, step: int, empty: int = 0, preempted: Collection[str] = ()) -> None:
         """Put the trace where another engine's was, for an engine started from that one's state: the next step that
@@ -313,13 +324,14 @@ class _Observes(scheduler_step.Part):
         fresh = request.request_id not in self.sched.requests
         after = {"after_empty": me.empty} if me.empty else {}
         out = call(request, *a, **kw)
+        sp = getattr(request, "sampling_params", None)
         if fresh:
-            sp = getattr(request, "sampling_params", None)
-            me._emit({"kind": "arrive", "request": me.request_id(request.request_id), "before_step": me.scheduled, **after,
-                      "prompt_len": int(getattr(request, "num_prompt_tokens", 0) or len(request.prompt_token_ids or ())),
-                      "eos_token_id": _plain(getattr(request, "eos_token_id", None)),
-                      "sampling": {n: _plain(getattr(sp, n)) for n in SAMPLING if sp is not None and hasattr(sp, n)},
-                      **({"prompt": [int(t) for t in request.prompt_token_ids or ()]} if me.ids else {})})
+            me._timed(lambda: me._emit({
+                "kind": "arrive", "request": me.request_id(request.request_id), "before_step": me.scheduled, **after,
+                "prompt_len": int(getattr(request, "num_prompt_tokens", 0) or len(request.prompt_token_ids or ())),
+                "eos_token_id": _plain(getattr(request, "eos_token_id", None)),
+                "sampling": {n: _plain(getattr(sp, n)) for n in SAMPLING if sp is not None and hasattr(sp, n)},
+                **({"prompt": [int(t) for t in request.prompt_token_ids or ()]} if me.ids else {})}))
         return out
 
     def around_schedule(self, call: Callable[..., Any], *a: Any, **kw: Any) -> Any:
@@ -339,7 +351,7 @@ class _Observes(scheduler_step.Part):
         outs = call(scheduler_output, model_runner_output, *a, **kw)
         step = me._pending.pop(id(scheduler_output), None)
         if step is not None:
-            me._record_step(step, scheduler_output, model_runner_output, outs)
+            me._timed(lambda: me._record_step(step, scheduler_output, model_runner_output, outs))
         return outs
 
     def around_finish_requests(self, call: Callable[..., Any], request_ids: Any, finished_status: Any, *a: Any, **kw: Any) -> Any:

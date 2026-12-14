@@ -237,7 +237,11 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
     boundaries = sorted(r["boundary"] for r in advice if r["kind"] == "boundary")
     # boundary 0 falls before the engine's first step, where it holds no request: it costs the serving nothing
     found = RR.edges_in(epoch.dir / EP.BOUNDARIES, epoch.dir / EP.CUT, advice)[1:]
-    out["serving"] = {"closed": epoch.closed, "boundaries": len(boundaries), "edges": found, "edge_cost": RR.cost_of(found, advice)}
+    cost = RR.cost_of(found, advice)
+    recorder = next((r.get("recorded_s") for r in reversed(advice) if r["kind"] == "close"), None)
+    # what the epoch's record cost the serving: its boundaries and the advice's records made on the engine's thread
+    out["serving"] = {"closed": epoch.closed, "boundaries": len(boundaries), "edges": found, "edge_cost": cost, "recorder_s": recorder,
+                      "share": (cost["cost_s"] + recorder) / cost["serving_s"] if recorder is not None and cost["share"] is not None else None}
     write(out)
     blocks = boundaries[:-1]
     if not blocks:
@@ -350,7 +354,8 @@ def main(argv: list[str] | None = None) -> int:
     write(out, finished=True)
     print(json.dumps({"circuit": {k: out["circuit"].get(k) for k in ("refused", "units", "gap_units", "compile_s_per_step",
                                                                     "engine_s_per_step", "bytes_per_advice_byte")},
-                      "edge_cost": out["serving"]["edge_cost"], "closed": out["serving"]["closed"],
+                      "edge_cost": out["serving"]["edge_cost"], "recorder_s": out["serving"]["recorder_s"],
+                      "share": out["serving"]["share"], "closed": out["serving"]["closed"],
                       "stage_one": out["stage_one"], "stage_one_commit": {k: out["stage_one_commit"][k] for k in ("bytes", "s")},
                       "stage_two": [{k: v for k, v in one.items() if k != "replay"} | {
                           "differs": (one.get("replay") or {}).get("differs")} for one in out["stage_two"]]}))

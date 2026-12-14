@@ -389,3 +389,16 @@ def test_a_boundary_a_reset_and_the_close_are_records_at_the_step_they_fall_befo
     assert [(r["kind"], r.get("boundary"), r.get("before_step")) for r in recs if r["kind"] != "step"][1:] == [
         ("boundary", 0, 0), ("arrive", None, 0), ("reset", None, 2), ("boundary", 1, 2), ("close", None, 2)]
     assert [r["step"] for r in recs if r["kind"] == "step"] == [0, 1] and recs[-1]["kind"] == "close"
+
+
+def test_a_timed_trace_adds_up_the_seconds_its_arrive_and_step_records_took_and_its_close_holds_them(tmp_path):
+    ticks = iter(range(100))
+    sched, trace = _served(tmp_path / "t.jsonl", timer=lambda: next(ticks))
+    sched.add_request(_req("a", 3, [5, 6, 2], 8))
+    for _ in range(2):
+        so = sched.schedule()
+        sched.update_from_output(so, sched.execute(so))
+    trace.close()
+    trace.uninstall()
+    assert trace.spent == 3 and ST.load(tmp_path / "t.jsonl")[-1] == {"kind": "close", "before_step": 2, "recorded_s": 3}
+

@@ -37,7 +37,7 @@ ADVICE = [
     {"kind": "step", "step": 4, "rows": [["a", 43, 1]], "emitted": {"a": 1}, "tokens": {"a": [11]},
      "finished": {"a": {"reason": "length"}}, "t": 7.0},
     {"kind": "boundary", "boundary": 3, "before_step": 5},
-    {"kind": "close", "before_step": 5}]
+    {"kind": "close", "before_step": 5, "recorded_s": 0.07}]
 HELD = [[{"id": "a", "n": 0, "status": "WAITING", "preemptions": 0}], [{"id": "a", "n": 2, "status": "PREEMPTED", "preemptions": 1}],
         [{"id": "a", "n": 4, "status": "PREEMPTED", "preemptions": 2}], []]
 COPIED, WIDTH = [[], [1, 2], [3], [4]], 48
@@ -139,6 +139,7 @@ def test_an_epoch_goes_through_the_four_steps(adapter, tmp_path: Path) -> None:
     assert s["closed"] and s["boundaries"] == 4 and [e["edge"] for e in s["edges"]] == [1, 2, 3]
     assert s["edges"][0]["cost_s"] == 2.0 and s["edges"][2]["cost_s"] == pytest.approx(0.63)
     assert s["edge_cost"]["cost_s"] == pytest.approx(4.63) and s["edge_cost"]["serving_s"] == 7.0
+    assert s["recorder_s"] == 0.07 and s["share"] == pytest.approx(4.7 / 7.0)
     assert "sample" not in s["edges"][0]["rows"]["ranks"][0]
     one = out["stage_one_commit"]
     assert [b["block"] for b in one["blocks"]] == [0, 1, 2] and len(one["root"]) == 128
