@@ -178,6 +178,7 @@ def test_the_long_row_is_the_top_set_in_ascending_order(N, TOPK) -> None:
     rows = _rows(random.Random(N + TOPK), N, 16)
     ref = np.asarray(E.evaluate_batch(word, rows)).reshape(len(rows), -1)
     assert ref.tolist() == [sorted(T.topk_set(r, TOPK)) for r in rows]
+    assert np.array_equal(np.asarray(E.evaluate_batch(word, rows, kernel="reference")).reshape(len(rows), -1), ref), "the kernel"
     got = np.asarray(BS.evaluate_bits(target, _bits(rows, 32))).reshape(len(rows), TOPK, 32)
     assert np.array_equal(_words(got), ref), target.id
 

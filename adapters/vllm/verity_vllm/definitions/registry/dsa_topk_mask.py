@@ -10,8 +10,8 @@ logits, with no `run` value and no advice.
 
 These are the accelerators (`_v1`); `boolean_dsa_topk_mask` holds the definitions on bits, which circuit-check and
 tests/adapters/vllm/tests/program/test_dsa_topk_mask.py hold equal to them.  The concentrator and its settings have kernels on
-arrays (`concentrate_rows`, `settings_rows`), a stage a step, and the mask one (`mask_rows`): a row of the served context's keys
-is evaluated there.
+arrays (`concentrate_rows`, `settings_rows`), a stage a step, and the mask and the long row theirs (`mask_rows`, `index_rows`): a
+row of the served context's keys is evaluated there.
 
 The concentrator is the inverse butterfly over P = 2^L positions, L = ceil(log2 N), position j < N holding row j and the rest
 empty.  Stage t = 0..L-1 has a switch over each pair (p, p + 2^t), p's bit t zero: crossed when its setting bit is 1.  Member j,
@@ -482,15 +482,24 @@ def _stages(N: int, K: int):
                 i += len(ps)
 
 
-def mask_rows(scores, *, N: int, TOPK: int):
-    """`DsaTopKMask_v1{N,TOPK}` on rows: scores (..., N) f32 words -> (..., N) bits, the TOPK largest `ext` a row (a row's are
-    distinct: each holds its index)."""
+def _top(scores, N: int, TOPK: int) -> np.ndarray:
+    """Each row's `topk_set`, unordered: the TOPK largest `ext` (a row's are distinct: each holds its index)."""
     s = np.asarray(scores).reshape(-1, N).astype(np.uint32)
     key = np.where(s & np.uint32(0x80000000), ~s, s | np.uint32(0x80000000)).astype(np.uint64)
-    top = np.argpartition(key << np.uint64(32) | (np.uint64(M32) - np.arange(N, dtype=np.uint64)), N - TOPK, axis=1)[:, N - TOPK:]
-    out = np.zeros(s.shape, np.uint8)
+    return np.argpartition(key << np.uint64(32) | (np.uint64(M32) - np.arange(N, dtype=np.uint64)), N - TOPK, axis=1)[:, N - TOPK:]
+
+
+def mask_rows(scores, *, N: int, TOPK: int):
+    """`DsaTopKMask_v1{N,TOPK}` on rows: scores (..., N) f32 words -> (..., N) bits."""
+    top = _top(scores, N, TOPK)
+    out = np.zeros((len(top), N), np.uint8)
     np.put_along_axis(out, top, 1, axis=1)
     return out.reshape(np.shape(scores)), None
+
+
+def index_rows(scores, *, N: int, TOPK: int):
+    """`DsaTopKRow_v1{N,TOPK}` on rows: scores (..., N) f32 words -> (..., TOPK) indices, ascending."""
+    return np.sort(_top(scores, N, TOPK), axis=1).astype(np.uint32).reshape(*np.shape(scores)[:-1], TOPK), None
 
 
 def settings_rows(mask, *, N: int, K: int):
@@ -527,6 +536,7 @@ def concentrate_rows(sw, rows_, pad=None, *, N: int, K: int, W: int, E: int, T: 
 
 
 register_kernel(DsaTopKMask, mask_rows, domain="every row")
+register_kernel(DsaTopKRow, index_rows, domain="every row")
 register_kernel(DsaButterflySettings, settings_rows, domain="every mask")
 register_kernel(DsaButterflyRows, concentrate_rows, domain="every settings and rows")
 register_kernel(DsaButterflyRowsPad, concentrate_rows, domain="every settings, rows and pad")
