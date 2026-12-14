@@ -6,7 +6,8 @@ tests/program/test_dsa_topk.py holds equal to them.
     DsaTopKAscending_v1{TOPK}     (order: TOPK x 32 bits) -> bit: each slot below the next (unsigned); traced, no word Definition
     DsaTopKLongRow_v2{N,TOPK}     (scores: N x 32 bits, order: TOPK x 32 bits) -> bit: the selection (`_selection`) AND
                                   DsaTopKAscending_v1; word view DsaTopKLongRow_v1
-    Xor3x16_v2, Xor3x32_v2        (a, b, c: 16 or 32 bits) -> 16 or 32 bits; word views their _v1
+    Xor3x8_v2, Xor3x16_v2, Xor3x32_v2  (a, b, c: 8, 16 or 32 bits) -> as many bits; word views their _v1
+    SelectE4m3_v2                 (c: bit, a, b: 8 bits) -> 8 bits: c ? a : b, one AND a bit; word view SelectE4m3_v1
     DsaWaksmanSwap_v2{W,E}        (s: bit, a, b: W x E bits) -> 2 x W x E bits; word view DsaWaksmanSwap_v1
     DsaWaksmanPick_v2{W,E}        (s: bit, a, b: W x E bits) -> W x E bits; word view DsaWaksmanPick_v1
     DsaWaksmanRows_v2{N,K,W,E}    (sw: bits, rows: N x W x E bits) -> K x W x E bits; word view DsaWaksmanRows_v1
@@ -59,6 +60,7 @@ from verity_vllm.definitions.registry import dsa_topk as T
 BIT = BL.BIT
 F32 = I32 = Array(32, BIT)
 BF16 = Array(16, BIT)
+E4M3 = Array(8, BIT)
 
 
 def index_bits(N: int) -> int:
@@ -202,7 +204,11 @@ Xor3x16 = definition("Xor3x16", 2, _xor3, (("a", BF16), ("b", BF16), ("c", BF16)
                      doc="a ^ b ^ c on 16 bits: Xor3x16_v1")
 Xor3x32 = definition("Xor3x32", 2, _xor3, (("a", I32), ("b", I32), ("c", I32)), I32, word=T.Xor3x32,
                      doc="a ^ b ^ c on 32 bits: Xor3x32_v1")
-_SELECT, _XOR3 = {16: SC.SelectBf16, 32: SC.SelectI32}, {16: Xor3x16, 32: Xor3x32}
+Xor3x8 = definition("Xor3x8", 2, _xor3, (("a", E4M3), ("b", E4M3), ("c", E4M3)), E4M3, word=T.Xor3x8,
+                    doc="a ^ b ^ c on 8 bits: Xor3x8_v1")
+SelectE4m3 = definition("SelectE4m3", 2, lambda C, c, a, b: mux(C, c[0], a, b), (("c", BIT), ("a", E4M3), ("b", E4M3)), E4M3,
+                        word=T.SelectE4m3, doc="c ? a : b on 8 bits: SelectE4m3_v1")
+_SELECT, _XOR3 = {8: SelectE4m3, 16: SC.SelectBf16, 32: SC.SelectI32}, {8: Xor3x8, 16: Xor3x16, 32: Xor3x32}
 
 
 def _row(S):
@@ -215,14 +221,14 @@ def _sig_switch(S, two: bool):
 
 
 def _swap(B, S, s, a, b):
-    """`DsaWaksmanSwap_v1` on bits: `SelectBf16_v2` or `SelectI32_v2`(s, b, a) a word (one AND a bit), and `Xor3x<E>_v2`(a, b,
-    that) (no AND)."""
+    """`DsaWaksmanSwap_v1` on bits: `SelectE4m3_v2`, `SelectBf16_v2` or `SelectI32_v2`(s, b, a) a word (one AND a bit), and
+    `Xor3x<E>_v2`(a, b, that) (no AND)."""
     lo = B.batch(_SELECT[S.E], s, b, a, axes=(None, 0, 0))
     return Coll(Array(2, _row(S)), concat([lo.refs, B.batch(_XOR3[S.E], a, b, lo, axes=(0, 0, 0)).refs]))
 
 
 def _pick(B, S, s, a, b):
-    """`DsaWaksmanPick_v1` on bits: `SelectBf16_v2` or `SelectI32_v2`(s, b, a) a word."""
+    """`DsaWaksmanPick_v1` on bits: `SelectE4m3_v2`, `SelectBf16_v2` or `SelectI32_v2`(s, b, a) a word."""
     return B.batch(_SELECT[S.E], s, b, a, axes=(None, 0, 0))
 
 
@@ -258,6 +264,6 @@ def _net_order(B, S, sw):
 
 DsaWaksmanOrderV2 = EW.on_bits("DsaWaksmanOrder", 2, ["N", "TOPK"], _sig_net_order, _net_order, T.DsaWaksmanOrder)
 
-BOOLEAN_DSA_TOPK = [DsaTopKOneHot, DsaTopKVerdict, DsaTopKAscending, DsaTopKLongRowV2, Xor3x16, Xor3x32,
+BOOLEAN_DSA_TOPK = [DsaTopKOneHot, DsaTopKVerdict, DsaTopKAscending, DsaTopKLongRowV2, Xor3x8, Xor3x16, Xor3x32, SelectE4m3,
                     DsaWaksmanSwapV2, DsaWaksmanPickV2,
                     DsaWaksmanRowsV2, DsaWaksmanOrderV2]

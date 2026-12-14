@@ -116,8 +116,8 @@ def _refuse_net(b: dict) -> str | None:
             check_net(N, K)
         except ValueError as e:
             return str(e)
-    if b.get("E") is not None and b["E"] not in (16, 32):
-        return f"rows of 16- or 32-bit words (E={b['E']})"
+    if b.get("E") is not None and b["E"] not in (8, 16, 32):
+        return f"rows of 8-, 16- or 32-bit words (E={b['E']})"
     if b.get("W") is not None and b["W"] < 1:
         return f"rows of W >= 1 words (W={b['W']})"
     return None

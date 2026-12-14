@@ -158,9 +158,9 @@ def _pack(sw) -> int:
 
 
 #: (N, K, W, E): two rows, an odd and an even n with every pruning (K = N, N - 1, a pick at an odd K, one live output), GLM-5.3's
-#: shape scaled down, and index tags
+#: shape scaled down, index tags, and rows of bytes (an FP8 cache's)
 NETWORKS = [(2, 1, 2, 16), (2, 2, 1, 16), (3, 2, 2, 16), (3, 3, 1, 32), (5, 4, 3, 16), (6, 5, 2, 16), (6, 6, 1, 16), (7, 3, 1, 16),
-            (8, 8, 2, 32), (9, 8, 2, 16), (17, 16, 1, 16), (4, 1, 1, 16)]
+            (8, 8, 2, 32), (9, 8, 2, 16), (17, 16, 1, 16), (4, 1, 1, 16), (5, 4, 3, 8), (9, 8, 4, 8), (7, 3, 2, 8)]
 
 
 @pytest.mark.parametrize("N,K,W,WIDTH", NETWORKS)
@@ -207,7 +207,9 @@ def test_the_routed_indices_are_the_order_and_the_relation_reads_them(N, TOPK) -
 @pytest.mark.parametrize("target", [bind(BT.DsaTopKLongRowV2, N=20, TOPK=16),
                                     bind(BT.DsaWaksmanRowsV2, N=9, K=8, W=3, E=16),
                                     bind(BT.DsaWaksmanOrderV2, N=9, TOPK=8), bind(BT.DsaWaksmanSwapV2, W=3, E=32),
-                                    bind(BT.DsaWaksmanPickV2, W=3, E=16), bind(BT.Xor3x16), bind(BT.Xor3x32)], ids=lambda t: t.id)
+                                    bind(BT.DsaWaksmanPickV2, W=3, E=16), bind(BT.Xor3x16), bind(BT.Xor3x32),
+                                    bind(BT.DsaWaksmanSwapV2, W=3, E=8), bind(BT.DsaWaksmanPickV2, W=3, E=8),
+                                    bind(BT.Xor3x8), bind(BT.SelectE4m3)], ids=lambda t: t.id)
 def test_the_boolean_version_is_boolean_and_its_word_view_is_v1(target) -> None:
     word = TR.word_of(target)
     defn, bindings = (word.defn, word.bindings) if hasattr(word, "defn") else (word, {})

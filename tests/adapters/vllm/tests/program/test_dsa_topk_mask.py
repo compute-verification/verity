@@ -136,7 +136,8 @@ def test_the_settings_and_their_boolean_version_agree_on_any_mask(N, K) -> None:
     assert np.array_equal(got, ref), target.id
 
 
-@pytest.mark.parametrize("N,K,W,WIDTH", [(2, 1, 2, 16), (3, 2, 2, 16), (6, 5, 2, 32), (7, 3, 1, 16), (9, 8, 3, 16), (17, 16, 1, 32)])
+@pytest.mark.parametrize("N,K,W,WIDTH", [(2, 1, 2, 16), (3, 2, 2, 16), (6, 5, 2, 32), (7, 3, 1, 16), (9, 8, 3, 16), (17, 16, 1, 32),
+                                         (9, 8, 4, 8), (7, 3, 2, 8)])
 def test_the_rows_network_is_butterfly_apply_and_its_boolean_version_agrees(N, K, W, WIDTH) -> None:
     """At a mask's settings the outputs are the members' rows in index order; at any settings (random bits too) it is
     `butterfly_apply` with empty positions zero rows, and `DsaButterflyRows_v2` agrees."""
