@@ -701,8 +701,8 @@ def test_a_log_of_later_steps_alone_folds_with_what_they_read_of_earlier_ones_ca
     names = [n for n, _ in r.params]
     assert names == ["prompt", "carried_8", "carried_16", "carried_32", "carried_64", "weights"]
     carried = dict(r.params)
-    # the decode row's token, and the two prefill rows' keys and values (KVH * D words a row each)
-    assert carried["carried_32"] == Array(1, Value(32)) and carried["carried_16"] == Array(2 * 2 * 8, Value(16))
+    # the decode row's token, and of each cache all but the row the step wrote: a gathered read carries its view once
+    assert carried["carried_32"] == Array(1, Value(32)) and carried["carried_16"] == Array(KC.numel + VC.numel - 2 * 8, Value(16))
     att = instance_nodes(r, spec_prefix="Attention_v3")[0]
     k_refs = list(r.body.nodes[att["node"]].args[1].refs)
     assert [x[:2] for x in k_refs[:16]] == [("p", names.index("carried_16"))] * 16 and k_refs[16][0] == "n"

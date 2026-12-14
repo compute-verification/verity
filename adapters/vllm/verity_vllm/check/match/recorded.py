@@ -96,20 +96,27 @@ class Recorded:
 
 def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], world: int, rank: int = 0,
                    kv_cache_dtype: str = "auto", repo: str | None = None, revision: str | None = None,
-                   target: Mapping[str, Any] | None = None, requests: Iterable[Mapping[str, Any]] = ()) -> Recorded:
+                   target: Mapping[str, Any] | None = None, requests: Iterable[Mapping[str, Any]] = (),
+                   steps: Iterable[int] | None = None) -> Recorded:
     """The recording in ``directory`` folded under the profile of rank ``rank`` of a ``world``-way engine of
-    ``hf_config``. Refused (`Unreadable`) where the fold reads no Call of it."""
+    ``hf_config``: every step its log holds, or ``steps`` of them alone, the log's first step 0 (the steps whose
+    values the recording kept; of another step the fold then reads its allocations only). Refused (`Unreadable`)
+    where the fold reads no Call of it."""
     from verity_vllm.check import fold_compare
     from verity_vllm.check.fold_compare import SnapshotStore, Values, _attach_specs
-    from verity_vllm.observe.events import SCHEMA, Root, RunHeader
+    from verity_vllm.observe.events import SCHEMA, Note, Root, RunHeader, StorageAlloc, StorageFree
     from verity_vllm.observe.fold.fold import FoldError, fold
     from verity_vllm.observe.fold.profiles.generic import build_profile
-    from verity_vllm.observe.log import read_log
+    from verity_vllm.observe.log import read_log, split_steps
 
     for dt in ("float8_e4m3fn", "float8_e5m2", "float8_e8m0fnu"):
         fold_compare._NP.setdefault(dt, np.uint8)
     directory = Path(directory)
     events = list(read_log(directory / "log.jsonl.gz"))
+    if steps is not None:
+        keep, between = frozenset(steps), (StorageAlloc, StorageFree, Root, Note)
+        events = [e for pre, step in split_steps(events)
+                  for e in (*pre, *(step if step and step[0].step in keep else (x for x in step if isinstance(x, between))))]
     if not any(isinstance(e, RunHeader) for e in events):
         workload = {"requests": [{"request_id": r["request_id"], "prompt_token_ids": list(r["prompt_token_ids"]),
                                   **({"seed": r["seed"]} if r.get("seed") is not None else {})} for r in requests],

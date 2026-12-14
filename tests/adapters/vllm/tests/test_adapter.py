@@ -190,12 +190,14 @@ def test_a_stage_two_blocks_values_are_recorded_in_a_replay_of_the_stage_one_blo
         "recorded/block-0/rank0", "recorded/block-1/rank0", "recorded/block-1/rank1"]
     assert replayed.folded[0][1]["world"] == 8 and replayed.folded[0][1]["kv_cache_dtype"] == "fp8_ds_mla"
     assert [k["rank"] for _, k in replayed.folded] == [0, 0, 1] and replayed.folded[0][1]["target"]["card"]
+    assert [k["steps"] for _, k in replayed.folded] == [[0], [0, 1], [0, 1]]   # the steps asked for, the recording's first 0
     assert replayed.folded[1][1]["requests"] == [
         {"request_id": "a", "prompt_token_ids": [*PROMPT_A, 7, 8, 9], "seed": None},
         {"request_id": "b", "prompt_token_ids": [*PROMPT_B, 20, 21], "seed": 3}]
     assert epoch.replays[1]["differs"] == [] and epoch.replays[1]["recorded"] == [3, 4]
     # a block's records are read again, by an epoch without a second engine too, and a step they do not hold is replayed
     assert epoch.rematerialize_io([blocks[2]])[blocks[2]][0]["operand1"].tolist() == [1, 1, 0] and len(replayed.second.windows) == 2
+    assert replayed.folded[-1][1]["steps"] == [1]
     later = A.Epoch(tmp_path, None, A.Adapter(tmp_path, replayed.adapter.phi, tmp_path / "checkpoint"))
     assert later.rematerialize_io([blocks[0]])[blocks[0]][0]["operand1"].tolist() == [0, 0, 0] and later.replays[1]["recorded"] == [3, 4]
     with pytest.raises(RuntimeError, match="no second engine"):

@@ -414,7 +414,8 @@ class Epoch:
                 rec = fold_recording(into / f"rank{rank}", role=str(phi.model.get("role") or phi.model.get("repo")),
                                      hf_config=phi.hf_config, world=int(phi.tp["world"]), rank=rank, kv_cache_dtype=kv,
                                      repo=phi.model.get("repo"), revision=phi.model.get("revision"),
-                                     target=phi.target_profile().to_json(), requests=_before(w, first))
+                                     target=phi.target_profile().to_json(), requests=_before(w, first),
+                                     steps=[s - first for s in steps])
                 for b in mine:
                     if b.rank != rank:
                         continue

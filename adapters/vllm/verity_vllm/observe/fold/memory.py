@@ -23,8 +23,9 @@ API
     m.read(view) -> Refs                   row-major refs over view.shape; raises Unresolved(view, missing) when any
                                            element is unwritten, freed, or written with a different element width
     m.read_rows(view, indices) -> Refs     concat(read(row_view(view, i)) for i in indices)
-    m.carried = fn                         a read of elements nothing wrote gets `fn(run)`'s refs for each such run, written
-                                           there first, instead of raising: the log of a computation that began earlier
+    m.carried = fn                         a read of elements nothing wrote gets `fn(run)`'s refs for each unwritten run of
+                                           the view's byte extent (a gathered read's: the whole view's), written there
+                                           first, instead of raising: the log of a computation that began earlier
     m.coverage(view) -> float              fraction of elements resolvable (diagnostics)
     m.stats() -> dict                      allocations, live intervals, writes, reads
 
@@ -324,11 +325,13 @@ _ROW_INVALIDATE_SCAN = 4096
 
 
 class _Alloc:
-    __slots__ = ("device", "generation", "id", "ivs", "live", "nbytes", "origin", "root_maps", "row_cache", "row_geoms", "starts")
+    __slots__ = ("carried", "device", "generation", "id", "ivs", "live", "nbytes", "origin", "root_maps", "row_cache", "row_geoms",
+                 "starts")
 
     def __init__(self, id: int, generation: int, nbytes: int, device: str, origin: str) -> None:
         self.id, self.generation, self.nbytes, self.device, self.origin = id, generation, nbytes, device, origin
         self.live = True
+        self.carried: tuple[int, int] | None = None   # the byte span `MemoryModel._carry` left no gap in
         self.starts: list[int] = []          # ivs[k].lo, for bisect
         self.ivs: list[_Interval] = []
         # memo of `read(row_view(view, i))` for gathered rows (`read_rows`): `(geometry, i) -> Refs`, where geometry =
@@ -376,6 +379,7 @@ class MemoryModel:
                 self._n_generation_drops += 1
             a.starts.clear()
             a.ivs.clear()
+            a.carried = None
             a.row_cache.clear()
             a.root_maps.clear()
             a.generation = ev.generation
@@ -394,6 +398,7 @@ class MemoryModel:
             self._n_allocs += 1
         a.starts.clear()
         a.ivs.clear()
+        a.carried = None
         a.row_cache.clear()
         a.root_maps.clear()
         a.live = False
@@ -509,7 +514,8 @@ class MemoryModel:
             return Explicit(())
         a = self._allocs.get(view.alloc)
         if a is None and self.carried is not None:
-            return self._carry(view, element_runs(view))
+            self._carry(view)
+            a = self._allocs[view.alloc]
         if a is None or not a.live:
             self._n_unresolved += 1
             raise Unresolved(view, element_runs(view), "unknown" if a is None else "freed")
@@ -523,20 +529,38 @@ class MemoryModel:
         isz = view.itemsize
         for start, count in element_runs(view):
             self._collect(a, start * isz, (start + count) * isz, view, parts, missing, reasons)
-        if missing and self.carried is not None and reasons == {"unwritten"}:
-            return self._carry(view, _merge_runs(missing))
+        if missing and self.carried is not None and reasons == {"unwritten"} and self._carry(view):
+            return self.read(view)
         if missing:
             self._n_unresolved += 1
             raise Unresolved(view, _merge_runs(missing), "+".join(sorted(reasons)))
         return compact_refs(parts)
 
-    def _carry(self, view: ViewDesc, missing: list[tuple[int, int]]) -> Refs:
-        """The read of ``view`` once each of its unwritten element runs holds `carried`'s refs for it."""
+    def _carry(self, view: ViewDesc) -> bool:
+        """Give each whole-element run of ``view``'s byte extent that nothing wrote `carried`'s refs for it, a run a gap
+        between two written spans, so a cache read a row at a time is carried once. Whether any was."""
         assert self.carried is not None
-        for start, count in sorted(set(missing)):
-            run = ViewDesc(view.alloc, start, (count,), (1,), view.dtype, view.device)
-            self.write(run, self.carried(run))
-        return self.read(view)
+        a = self._alloc_for_write(view.alloc)
+        lo, hi = byte_extent(view)
+        if a.carried is not None and a.carried[0] <= lo and hi <= a.carried[1]:
+            return False
+        w, pos, i, gaps = view.itemsize, lo, a.first_overlapping(lo), []
+        while pos < hi:
+            x = a.ivs[i] if i < len(a.ivs) else None
+            if x is None or x.lo >= hi:
+                gaps.append((pos, hi))
+                break
+            if x.lo > pos:
+                gaps.append((pos, x.lo))
+            pos, i = max(pos, x.hi), i + 1
+        runs = [(-(-g_lo // w), g_hi // w) for g_lo, g_hi in gaps]
+        for e_lo, e_hi in runs:
+            if e_hi > e_lo:
+                run = ViewDesc(view.alloc, e_lo, (e_hi - e_lo,), (1,), view.dtype, view.device)
+                self.write(run, self.carried(run))
+        had = a.carried
+        a.carried = (lo, hi) if had is None or had[1] < lo or hi < had[0] else (min(lo, had[0]), max(hi, had[1]))
+        return any(e_hi > e_lo for e_lo, e_hi in runs)
 
     def _one_interval_read(self, a: _Alloc, view: ViewDesc) -> Refs | None:
         """The read when one `Affine` interval covers the whole byte extent of `view` (else None)."""
@@ -618,6 +642,8 @@ class MemoryModel:
             missing.extend(_merge_runs([(p // w, -(-q // w) - p // w) for p, q in bad]))
 
     def read_rows(self, view: ViewDesc, indices: list[int] | tuple[int, ...]) -> Refs:
+        if self.carried is not None and indices and view.numel:
+            self._carry(view)
         a = self._allocs.get(view.alloc)
         if a is None or not a.live or not indices or view.rank == 0 or view.shape[0] == 0:
             return compact_refs([self.read(row_view(view, i)) for i in indices])
