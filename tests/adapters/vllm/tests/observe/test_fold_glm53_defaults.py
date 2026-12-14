@@ -151,6 +151,24 @@ def test_a_linear_on_a_record_device_with_no_route_pin_is_refused_naming_the_pin
     assert isinstance(off, Unsupported) and off.reason.startswith("no cuBLAS route pin of the record's device") and "NVIDIA_H100" in off.reason
 
 
+def test_a_linear_under_a_header_with_no_device_document_reads_the_pin_of_its_declared_cards_device():
+    """A replayed block's recording is folded under a header that declares the target's card and holds no device document: the
+    route is the pin of the device that card reports, whatever card the fold itself runs on."""
+    from verity_vllm.observe.fold.patterns.target import record_device
+
+    V = 154880
+    head = Root(view(11, (V, H)), "weight", "lm_head.weight")
+    node = _node("aten.linear.default", LIN_SCHEMA, [view(2285, (6, H)), head.view], outs=view(2288, (6, V)), module="lm_head")
+    ctx = _ctx(6, [head])
+    b300 = dataclasses.replace(H200, card="b300-sxm-270gb", compute_capability=None, num_sms=None)
+    ctx.header = dataclasses.replace(ctx.header, profile={"backends": {}, "target": b300.to_json()})
+    assert record_device(ctx) == "NVIDIA B300 SXM6 AC"
+    r = CublasLinear().match(node, ctx)
+    assert isinstance(r, Compute) and f"K={H},N={V}" in spec_label(r.spec)
+    ctx.header = dataclasses.replace(ctx.header, profile={"backends": {}})
+    assert record_device(ctx) is None
+
+
 BMM_SCHEMA = "aten::bmm(Tensor self, Tensor mat2) -> Tensor"
 BMM_OUT_SCHEMA = "aten::bmm.out(Tensor self, Tensor mat2, *, Tensor(a!) out) -> Tensor(a!)"
 W_UK_T = Root(view(2, (8, 192, 512), strides=(448, 1, 3584)), "weight", "model.layers.0.self_attn.W_UK_T")
