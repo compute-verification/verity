@@ -62,7 +62,7 @@ def served(d: Path) -> None:
             "from": {str(k): blocks}, "pool": {"blocks": 8, "cache": k}}))
     (d / EP.CUT).mkdir()
     (d / EP.CUT / "cut.0.jsonl").write_text("".join(
-        json.dumps({"edge": k, "drain_s": 0.1, "wait_s": 0.2, "cut_s": 0.3}) + "\n" for k in (1, 2, 3)))
+        json.dumps({"edge": k, "drain_s": 0.1, "wait_s": 0.2, "cut_s": 0.3}) + "\n" for k in (1, 2)))   # not the close's
 
 
 class Second:
@@ -139,9 +139,9 @@ def test_an_epoch_goes_through_the_four_steps(adapter, tmp_path: Path) -> None:
     assert sum(c["gap_units_by_call"].values()) == c["gap_units"] and c["compile_s_per_step"] > 0
     s = out["serving"]
     assert s["closed"] and s["boundaries"] == 4 and [e["edge"] for e in s["edges"]] == [1, 2, 3]
-    assert s["edges"][0]["cost_s"] == 2.0 and s["edges"][2]["cost_s"] == pytest.approx(0.63)
-    assert s["edge_cost"]["cost_s"] == pytest.approx(4.63) and s["edge_cost"]["serving_s"] == 7.0
-    assert s["recorder_s"] == 0.07 and s["share"] == pytest.approx(4.7 / 7.0)
+    assert s["edges"][0]["cost_s"] == 2.0 and s["edges"][2]["cost_s"] == pytest.approx(0.03) and s["edges"][2]["cut"] is None
+    assert s["edge_cost"]["cost_s"] == pytest.approx(4.03) and s["edge_cost"]["serving_s"] == 7.0
+    assert s["recorder_s"] == 0.07 and s["share"] == pytest.approx(4.1 / 7.0)
     assert "sample" not in s["edges"][0]["rows"]["ranks"][0]
     one = out["stage_one_commit"]
     assert [b["block"] for b in one["blocks"]] == [0, 1, 2] and len(one["root"]) == 128

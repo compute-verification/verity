@@ -239,6 +239,9 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
     boundaries = sorted(r["boundary"] for r in advice if r["kind"] == "boundary")
     # boundary 0 falls before the engine's first step, where it holds no request: it costs the serving nothing
     found = RR.edges_in(epoch.dir / EP.BOUNDARIES, epoch.dir / EP.CUT, advice)[1:]
+    if epoch.closed and found and found[-1]["cut"] is None and not found[-1]["resumed"]:
+        # the boundary the close took resumes no request and the cut's log does not hold it: its cost is its copy
+        found[-1]["cost_s"] = found[-1]["rows"]["index_s"] + found[-1]["rows"]["copy_s"]
     cost = RR.cost_of(found, advice)
     recorder = next((r.get("recorded_s") for r in reversed(advice) if r["kind"] == "close"), None)
     # what the epoch's record cost the serving: its boundaries and the advice's records made on the engine's thread
