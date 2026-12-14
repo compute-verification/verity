@@ -95,7 +95,9 @@ as a root over its own rows, by its own name, and the window's members take its 
 ``weights/<label>@<words>/table``, its rows ``row-seg`` leaves), so a tied embedding is registered three times: as its
 table, as the LM head's rows and as ``x0``'s rows at the table's width. Nothing in the circuit ties their roots to one
 another or to the checkpoint: the verifier pins each by name, its root and domain id (`interface.registered_reads`), at the
-committer's registration (`window_weights`).
+committer's registration (`window_weights`). Where the circuit reads no tables, each weight a port reads is one of its
+program's values (`interface.Registered.values`), bound at registration, which the audit ties to that registration by
+its pin; the scan state is the last.
 
 Given H1's tables of the window (`Tables`, `window_class`), the circuit reads each where the model makes it, a read of an
 output row (`interface.Read`) that holds the proof block's output row to the registered row: each quantizer at the
@@ -335,7 +337,8 @@ def lower(registered: Any, cls: WindowClass, programs: int | None = None, grain:
     elif isinstance(tables, PearlTables) and layout is not None:
         held = cut_values(tables, cls, layout)
     else:
-        held = ()
+        read = {r.param for r in b.reads}
+        held = tuple(p for p in sorted(b.params) if p in read)
     reg = IF.Registered(dict(sorted(params.items())), tuple(b.tables.values()), tuple(IF.coalesce(b.reads)), tuple(roots),
                         tuple(openings), values=(*held, SS.SCAN_STATE),
                         formats={v: ROW_FORMAT for v in held} if layout is not None else {})
