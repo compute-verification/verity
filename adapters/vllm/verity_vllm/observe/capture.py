@@ -30,13 +30,27 @@ equals the KV cache's page count are snapshotted per (leading index, page-in-use
 tensors are listed as skipped, with the limit that applied.  `snapshot_max_bytes_op` (optional, lower) applies at
 dispatcher-call events only, so a large buffer a Triton launch produces is copied once, at the launch, and not at
 every aten view or custom-op call that touches it: one step's pinned copies are the capture's peak host memory.
+With `snapshot_wanted` a listed step copies only the views it names, each by the call's id and the tensor's place among
+the call's (the `path` of its index entry) as a view of the tensor's storage: a root's too, whatever its size, and
+nothing else of the step.  A step of a full-size model has more tensors than a capture can keep; the calls a reader
+names are few.
+
+Digests (`digest_dir`): of every step, logged or not, the SHA-512 of each value its calls produce, in the order they
+produce them: the tensors an aten call returns, unless it returns a view of what it was given; every tensor another
+call (a custom op, a Python entry point, a Triton launch) is handed or returns, which it may have written. Each is
+copied as a snapshot is and hashed at the step's end, and nothing of it is kept but the digest: ``digests.bin`` holds
+a record a value (`DIGEST`: the call's id, the tensor's path there, the bytes its view spans and their digest; a
+weight or buffer has none, and one over `digest_max_bytes` or not readable on the host is listed without one), and
+``digests.json`` each step's place in it, with the step's first call id and its signature: a hash of its calls' names
+and of the shapes of what they produced, which two steps that ran the same calls share.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -89,7 +103,12 @@ from verity_vllm.observe.runners import (
 from verity_vllm.observe.storage import StorageAdapter
 from verity_vllm.records.schema_ids import CAPTURE_SNAPSHOTS_SCHEMA
 
-__all__ = ["Capture", "ObserverConfig", "runner_kind"]
+__all__ = ["DIGEST", "Capture", "ObserverConfig", "runner_kind"]
+
+#: a record of ``digests.bin``: the call's id, the tensor's path there (its number in ``digests.json``'s ``paths``),
+#: whether it was hashed (0; 1: over the limit, 2: not readable on the host), its bytes and their SHA-512
+DIGEST = np.dtype([("event", "<i8"), ("path", "<i4"), ("kind", "u1"), ("nbytes", "<i8"), ("digest", "u1", (64,))])
+DIGESTS, DIGEST_INDEX = "digests.bin", "digests.json"
 
 
 class Capture:
@@ -134,6 +153,17 @@ class Capture:
         self._snap_files: dict[str, str] = {}      # sha256 -> the file that holds these bytes (content-addressed across steps)
         self._kv_num_blocks: int | None = None
         self._kv_blocks_in_step: list[int] = []
+        self._root_ptrs: set[int] = set()
+        self._dig_arena: PinnedArena | None = None
+        self._dig_pending: list[tuple[int, int, int, Any]] = []     # the call, the path, the bytes, their host copy (None: not hashed, its kind)
+        self._dig_rows: list[tuple] = []
+        self._dig_paths: dict[str, int] = {}
+        self._dig_views: dict[str, bool] = {}
+        self._dig_steps: list[dict] = []
+        self._dig_written = 0
+        self._dig_sig: Any = None
+        self._dig_first = 0
+        self._dig_file: Any = None
         self.installed = False
 
     # ------------------------------------------------------------------ sinks
@@ -169,9 +199,12 @@ class Capture:
             if cfg.triton:
                 triton_adapter.install(self.rec)
             self._install_py_entries()
-            if cfg.snapshot_steps:
+            if cfg.snapshot_steps or cfg.digest_dir is not None:
                 self.rec.after_call = self._after_call
                 self.rec.after_launch = self._after_launch
+            if cfg.digest_dir is not None:
+                Path(cfg.digest_dir).mkdir(parents=True, exist_ok=True)
+                self._dig_file = (Path(cfg.digest_dir) / DIGESTS).open("wb")
         self._wrap_runner()
         self.installed = True
 
@@ -206,6 +239,12 @@ class Capture:
             self.writer.close()
         if self.cfg.snapshot_dir is not None and self.cfg.snapshot_steps:
             self._write_snapshot_index()
+        if self._dig_file is not None:
+            self._dig_file.close()
+            self._dig_file = None
+            (Path(self.cfg.digest_dir) / DIGEST_INDEX).write_text(json.dumps(
+                {"paths": sorted(self._dig_paths, key=self._dig_paths.__getitem__), "max_bytes": self.cfg.digest_max_bytes,
+                 "steps": self._dig_steps}, separators=(",", ":")))
         return stats
 
     def stats(self) -> dict:
@@ -227,6 +266,7 @@ class Capture:
                     seen.add(id(t))
                     view = self.storage.view_of(t, origin=origin)
                     self.root_allocs.add(view.alloc)
+                    self._root_ptrs.add(t.untyped_storage().data_ptr())
                     for e in self.storage.events_pending():
                         self._write(e)
                     r = Root(view, role, prefix + name)
@@ -384,7 +424,12 @@ class Capture:
         st.t_wall0 = time.perf_counter()
         st.facts["sched_req_ids"] = list(getattr(scheduler_output, "num_scheduled_tokens", {}).keys())
         self.rec.step = st.step
+        self.rec.unlogged = self.cfg.log_steps is not None and st.step not in self.cfg.log_steps
         self._cur = st
+        if self.cfg.digest_dir is not None and self.cfg.mode == "record":
+            if self._dig_arena is None:
+                self._dig_arena = PinnedArena(self.cfg.arena_bytes)
+            self._dig_sig, self._dig_first = hashlib.sha256(), self.rec.next_id
         if st.step in self.cfg.snapshot_steps and self.cfg.mode == "record":
             if self._arena is None:
                 self._arena = PinnedArena(self.cfg.arena_bytes)
@@ -513,6 +558,8 @@ class Capture:
     def _close_step(self, st: _Step) -> None:
         st.awaiting_draft = False
         st.wall_s = time.perf_counter() - st.t_wall0
+        if self.cfg.digest_dir is not None and self.cfg.mode == "record":
+            self._close_digests(st)
         if st.step in self.cfg.snapshot_steps and self.cfg.mode == "record":
             self._flush_snapshots(st)
         # the step is complete; it is written out at the next step start (or at close)
@@ -667,9 +714,13 @@ class Capture:
 
     def _after_call(self, eid: int, op: str, args: tuple, kwargs: dict, out: Any) -> None:
         st = self._cur
+        if st is not None and self._dig_sig is not None:
+            self._digest_call(st, eid, op, args, kwargs, out)
         if st is None or st.step not in self.cfg.snapshot_steps:
             return
         if op in IDENTITY_ALIAS_OPS:      # no new value: its tensors are snapshotted where they are produced or read
+            return
+        if self.cfg.snapshot_wanted is not None and eid not in self.cfg.snapshot_wanted:
             return
         try:
             from torch.utils._python_dispatch import _disable_current_modes
@@ -685,7 +736,11 @@ class Capture:
 
     def _after_launch(self, eid: int, fn: str, bound: dict) -> None:
         st = self._cur
+        if st is not None and self._dig_sig is not None:
+            self._digest_call(st, eid, fn, (), {}, None, bound)
         if st is None or st.step not in self.cfg.snapshot_steps:
+            return
+        if self.cfg.snapshot_wanted is not None and eid not in self.cfg.snapshot_wanted:
             return
         try:
             from torch.utils._python_dispatch import _disable_current_modes
@@ -706,6 +761,10 @@ class Capture:
                     self._snap_struct(eid, f"{path}[{i}]", v, cap)
 
     def _snap_tensor(self, eid: int, path: str, t: torch.Tensor, sub: dict | None = None, cap: int | None = None) -> None:
+        if self.cfg.snapshot_wanted is not None:
+            for wanted in self.cfg.snapshot_wanted.get(eid, {}).get(path, ()):
+                self._snap_view(eid, path, t, wanted)
+            return
         if t.numel() == 0:
             return
         view = self.storage.view_of(t)
@@ -737,6 +796,26 @@ class Capture:
             self._snap_index.append({"event": eid, "path": path, "view": view.to_json(), "dtype": view.dtype, "shape": list(view.shape),
                                      "skipped": why})
             return
+        self._copy(eid, path, t, view, off, nbytes, sub)
+
+    def _snap_view(self, eid: int, path: str, t: torch.Tensor, wanted: Sequence) -> None:
+        """Copy the bytes that one view of ``t``'s storage spans, ``wanted`` (`ObserverConfig.snapshot_wanted`): listed as
+        that view, or as skipped where the storage does not hold it or the host cannot read it."""
+        offset, shape, strides, dtype = wanted
+        view = ViewDesc(self.storage.view_of(t).alloc, int(offset), tuple(shape), tuple(strides), str(dtype), str(t.device))
+        off = view.offset * view.itemsize
+        nbytes = (sum((n - 1) * s for n, s in zip(view.shape, view.strides)) + 1) * view.itemsize if view.numel else 0
+        held = int(t.untyped_storage().nbytes())
+        why = (DEVICE_BACKED if device_backed(t) else
+               f"the view spans bytes {off} to {off + nbytes} of a storage of {held}" if not nbytes or off + nbytes > held else None)
+        if why is not None:
+            self._snap_index.append({"event": eid, "path": path, "view": view.to_json(), "dtype": view.dtype, "shape": list(view.shape),
+                                     "skipped": why})
+            return
+        self._copy(eid, path, t, view, off, nbytes, None)
+
+    def _copy(self, eid: int, path: str, t: torch.Tensor, view: ViewDesc, off: int, nbytes: int, sub: dict | None) -> None:
+        """Copy bytes ``off`` to ``off + nbytes`` of ``t``'s storage to the host, to be written and listed as ``view``."""
         src = storage_bytes_view(t, off, nbytes)
         assert self._arena is not None
         if self._snap_pending and not self._arena.fits(nbytes):
@@ -751,6 +830,97 @@ class Capture:
         self._snap_pending.append({"host": host, "entry": entry})
         if self._cur is not None:
             self._cur.n_snap += 1
+
+    # ------------------------------------------------------------------ digests
+
+    def _returns_view(self, op: str) -> bool:
+        """Whether ``op`` names an aten call that returns a view of what it was given: no new value."""
+        known = self._dig_views.get(op)
+        if known is None:
+            ns, name, overload = op.split(".", 2) if op.count(".") >= 2 else ("", "", "")
+            try:
+                known = ns == "aten" and bool(getattr(getattr(torch.ops.aten, name), overload).is_view)
+            except (AttributeError, RuntimeError):
+                known = False
+            self._dig_views[op] = known
+        return known
+
+    def _digest_call(self, st: _Step, eid: int, op: str, args: tuple, kwargs: dict, out: Any, bound: dict | None = None) -> None:
+        """Take the values call ``eid`` produced (the module's docstring) into the step's digests and its signature."""
+        self._dig_sig.update(op.encode())
+        if op in IDENTITY_ALIAS_OPS or self._returns_view(op):
+            return
+        try:
+            from torch.utils._python_dispatch import _disable_current_modes
+
+            with _disable_current_modes():
+                if bound is not None:
+                    for k, v in bound.items():
+                        if isinstance(v, torch.Tensor):
+                            self._digest_tensor(eid, f"args.{k}", v)
+                    return
+                if not op.startswith("aten."):
+                    self._digest_struct(eid, "args", args)
+                    for k, v in kwargs.items():
+                        self._digest_struct(eid, f"kwargs.{k}", v)
+                self._digest_struct(eid, "outs", out)
+        except Exception as e:  # noqa: BLE001
+            self.errors.append({"where": "digest", "step": st.step, "id": eid, "error": repr(e)[:300]})
+
+    def _digest_struct(self, eid: int, path: str, x: Any) -> None:
+        if isinstance(x, torch.Tensor):
+            self._digest_tensor(eid, path, x)
+        elif isinstance(x, (list, tuple)):
+            for i, v in enumerate(x):
+                if isinstance(v, (torch.Tensor, list, tuple)):
+                    self._digest_struct(eid, f"{path}[{i}]", v)
+
+    def _digest_tensor(self, eid: int, path: str, t: torch.Tensor) -> None:
+        if t.numel() == 0 or t.untyped_storage().data_ptr() in self._root_ptrs:
+            return
+        off, nbytes = spanned_bytes(t)
+        self._dig_sig.update(b"%s:%s:%s;" % (path.encode(), str(tuple(t.shape)).encode(), str(t.dtype).encode()))
+        at = self._dig_paths.setdefault(path, len(self._dig_paths))
+        kind = 2 if device_backed(t) else 1 if nbytes > self.cfg.digest_max_bytes else 0
+        if kind:
+            self._dig_pending.append((eid, at, nbytes, kind))
+            return
+        arena = self._dig_arena
+        assert arena is not None
+        if self._dig_pending and not arena.fits(nbytes):
+            self._hash_digests()
+        host = arena.take(nbytes)
+        host.copy_(storage_bytes_view(t, off, nbytes), non_blocking=True)
+        self._dig_pending.append((eid, at, nbytes, host))
+
+    def _hash_digests(self) -> None:
+        """Wait for the copies so far and hash them: at a step's end, and whenever they fill the pinned arena inside one."""
+        t0 = time.perf_counter()
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        self.timing["sync_s"] += (t1 := time.perf_counter()) - t0
+        none = bytes(64)
+        for eid, at, nbytes, host in self._dig_pending:
+            hashed = not isinstance(host, int)
+            self._dig_rows.append((eid, at, 0 if hashed else host, nbytes,
+                                   np.frombuffer(hashlib.sha512(host.numpy()).digest() if hashed else none, np.uint8)))
+        self._dig_pending = []
+        assert self._dig_arena is not None
+        self._dig_arena.reset()
+        self.timing["digest_s"] = self.timing.get("digest_s", 0.0) + time.perf_counter() - t1
+
+    def _close_digests(self, st: _Step) -> None:
+        """Write the step's digests out and list the step: its place in the file, its call ids and its signature."""
+        if self._dig_sig is None:
+            return
+        self._hash_digests()
+        rows = np.array(self._dig_rows, dtype=DIGEST) if self._dig_rows else np.zeros(0, DIGEST)
+        self._dig_file.write(rows.tobytes())
+        self._dig_steps.append({"step": st.step, "at": self._dig_written, "n": len(rows), "first": self._dig_first,
+                                "next": self.rec.next_id, "signature": self._dig_sig.hexdigest()[:32],
+                                "unhashed": int((rows["kind"] != 0).sum()), "bytes": int(rows["nbytes"][rows["kind"] == 0].sum())})
+        self._dig_written += len(rows)
+        self._dig_rows, self._dig_sig = [], None
 
     def _blocks_in_use(self) -> list[int]:
         """The KV pages of every request scheduled in the current step (read once per snapshot step from the

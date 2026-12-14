@@ -114,6 +114,11 @@ def _run(self, *args, grid, warmup, **kwargs):
 
 def _record(jit_fn: Any, rec: Recorder, kernel: Any, bound: dict | None, options: dict, args: tuple, grid: Any) -> None:
     eid = rec.new_id()
+    if rec.unlogged:
+        rec.counts["triton"] += 1
+        if rec.after_launch is not None:
+            rec.after_launch(eid, fn_name(jit_fn), bound if bound is not None else {f"arg{i}": a for i, a in enumerate(args)})
+        return
     if bound is not None:
         args_enc = {k: encode_arg(v, rec.storage) for k, v in bound.items()}
         g = grid(bound) if callable(grid) else grid

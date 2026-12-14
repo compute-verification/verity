@@ -13,6 +13,10 @@ call carries, is recorded the same way by `py_entry`, which the capture patches 
 Non-interference: the observer never mutates tensors, never synchronises, keeps no tensor references beyond the
 call (only `ViewDesc`s, which are plain ints/strings), and records a `Note` before re-raising an exception.
 
+An unlogged step (`Recorder.unlogged`) writes none of its calls: each still takes its id, re-enters as a logged one does
+and is handed to the recorder's hooks, so a call has one id whether its step is logged or not, at a fraction of a logged
+call's time.
+
 `encode_arg` is the one encoder for arguments / outputs: tensors -> `ViewDesc` via `StorageAdapter.view_of`;
 None / bool / int / float / str as they are; lists and tuples -> lists; dicts -> dicts keyed by `str(key)`; dtype /
 device / memory_format / layout -> their `str`; `SymInt`/`SymFloat`/`SymBool` -> plain numbers, or their repr when
@@ -164,6 +168,7 @@ class Recorder:
         self.step = -1
         self.phase = "other"
         self.active = False
+        self.unlogged = False                         # the current step's calls take their ids and reach the hooks, and write no event
         self._root_forward = False                    # a root module's forward opened the "forward" phase (`capture`'s phase hooks)
         self.module_stack: list[str] = []
         self.after_call: Callable[[int, str, tuple, dict, Any], None] | None = None
@@ -228,6 +233,8 @@ class Observer(TorchDispatchMode):
             return func(*args, **kwargs)
         eid = rec.new_id()
         name = op_name(func)
+        if rec.unlogged:
+            return self._unlogged(eid, name, func, args, kwargs)
         t0 = time.perf_counter()
         enc_args, enc_kwargs = _encoded(rec, eid, name, "args", ([], {}), lambda: (
             [encode_arg(a, rec.storage) for a in args], {k: encode_arg(v, rec.storage) for k, v in kwargs.items()}))
@@ -270,6 +277,26 @@ class Observer(TorchDispatchMode):
         return out
 
 
+    def _unlogged(self, eid: int, name: str, func: Any, args: tuple, kwargs: dict) -> Any:
+        rec, base = self.rec, op_base_of(name)
+        rec.counts["dispatch"] += 1
+        impl = reenter_impl(base) if self.reenter and reenters(base) else None
+        rec.open.append(eid)
+        try:
+            if impl is not None:
+                rec.counts["reentered"] += 1
+                with Observer(rec, reenter=True):
+                    out = impl(*args, **kwargs)
+            else:
+                out = func(*args, **kwargs)
+        finally:
+            _pop(rec, eid)
+        out = _defined_tensor_list(rec, name, out)
+        if rec.after_call is not None:
+            rec.after_call(eid, name, args, kwargs, out)
+        return out
+
+
 def py_entry(rec: Recorder, name: str, fn: Callable) -> Callable:
     """``fn`` recorded as one call ``name`` while ``rec`` is active: its arguments bound to its parameter names, defaults
     applied, as kwargs; the dispatcher calls it makes as its children; its return as its outs."""
@@ -288,6 +315,16 @@ def py_entry(rec: Recorder, name: str, fn: Callable) -> Callable:
         except TypeError as e:
             named = {}
             rec.note("encode error (args)", id=eid, op=name, error=repr(e)[:300])
+        if rec.unlogged:
+            rec.counts["dispatch"] += 1
+            rec.open.append(eid)
+            try:
+                out = fn(*args, **kwargs)
+            finally:
+                _pop(rec, eid)
+            if rec.after_call is not None:
+                rec.after_call(eid, name, (), named, out)
+            return out
         enc_kwargs = _encoded(rec, eid, name, "args", {}, lambda: {k: encode_arg(v, rec.storage) for k, v in named.items()})
         rec.counts["dispatch"] += 1
         rec.emit(DispatchEnter(eid, rec.parent(), rec.step, rec.phase, name, schema, [], enc_kwargs, rec.stream(),
