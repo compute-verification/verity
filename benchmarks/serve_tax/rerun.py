@@ -39,7 +39,7 @@ import json
 import re
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -281,11 +281,18 @@ def edges(arm_dir: Path) -> list[dict[str, Any]]:
     cut no request (it held none, or only requests that had not run), or that no step followed, cost its stop: the
     engine may have held nothing since the step before it."""
     private = S.private_of(arm_dir)
-    found = sorted((private / S.POOL_DIR).glob("edge-*/index.json"), key=lambda p: int(p.parent.name.split("-")[1])) \
-        if private else []
-    cuts = {c["edge"]: {k: c[k] for k in CUT_SECONDS} for f in sorted((private / S.CUT_DIR).glob("cut.*.jsonl"))
-            for c in map(json.loads, f.read_text().splitlines())} if private else {}
-    t = {r["step"]: r.get("t") for trace in S.step_traces(arm_dir) for r in S.trace_records(trace) if r["kind"] == "step"}
+    if private is None:
+        return []
+    return edges_in(private / S.POOL_DIR, private / S.CUT_DIR,
+                    [r for trace in S.step_traces(arm_dir) for r in S.trace_records(trace)])
+
+
+def edges_in(pool: Path, log: Path, recs: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`edges`, of the edges kept in ``pool`` with the cut's log in ``log`` and the step trace's records ``recs``."""
+    found = sorted(pool.glob("edge-*/index.json"), key=lambda p: int(p.parent.name.split("-")[1]))
+    cuts = {c["edge"]: {k: c[k] for k in CUT_SECONDS} for f in sorted(log.glob("cut.*.jsonl"))
+            for c in map(json.loads, f.read_text().splitlines())}
+    t = {r["step"]: r.get("t") for r in recs if r["kind"] == "step"}
     out = []
     for p in found:
         e = json.loads(p.read_text())
@@ -320,8 +327,12 @@ def serving_seconds(recs: list[dict[str, Any]]) -> float:
 def edge_cost(arm_dir: Path, found: list[dict[str, Any]]) -> dict[str, Any]:
     """What the arm's edges (`edges`) cost of its serving: their costs' sum over the seconds its engine held a request
     (`serving_seconds`), at the spacing the arm ran them at; None where an edge's cost or the trace's clock is unknown."""
+    return cost_of(found, [r for trace in S.step_traces(arm_dir) for r in S.trace_records(trace)])
+
+
+def cost_of(found: list[dict[str, Any]], recs: list[dict[str, Any]]) -> dict[str, Any]:
+    """`edge_cost`, of the edges ``found`` (`edges_in`) of the step trace's records ``recs``."""
     costs = [e["cost_s"] for e in found]
-    recs = [r for trace in S.step_traces(arm_dir) for r in S.trace_records(trace)]
     if not costs or None in costs or any("t" not in r for r in recs if r["kind"] in ("arrive", "step")):
         return {"edges": len(found), "cost_s": None, "serving_s": None, "share": None}
     serving = serving_seconds(recs)
