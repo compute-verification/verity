@@ -345,6 +345,10 @@ def observers(eng: Engine, second, into: Path, steps: dict[int, tuple[int, int]]
     return calls
 
 
+#: each rank's own generators restart where the window opens, at its first step
+SEEDED = ("restart_generators", 3, (0,))
+
+
 def test_a_rerun_records_the_named_steps_under_an_observer_put_on_before_the_first_and_taken_off_after_the_last(tmp_path: Path, engine):
     """A's prompt is two tokens and it had one output at the opening edge, so the row at its position 3 samples its
     third output; C arrived in the window, and the row at its position 1 samples its first. A row of C's prompt is no
@@ -358,7 +362,7 @@ def test_a_rerun_records_the_named_steps_under_an_observer_put_on_before_the_fir
     got = RR.rerun(second, w, [1, 2], into)
     # the window is steps 3 to 5: its steps 1 and 2 are 4 and 5, and the observer is off before the engine's next step,
     # which takes the closing edge and goes on into step 6
-    assert calls == [("observe", 4, (str(into), [0, 1], False, None, False, None)), ("observed", 6, ()), ("flush", 7, ())]
+    assert calls == [SEEDED, ("observe", 4, (str(into), [0, 1], False, None, False, None)), ("observed", 6, ()), ("flush", 7, ())]
     assert got["recorded"]["steps"] == [4, 5] and RR.compare(w, got)["bit_exact"]
     out = RR.recorded(w, got, into)
     assert out["as_served"] and out["ranks"] == [
@@ -368,7 +372,7 @@ def test_a_rerun_records_the_named_steps_under_an_observer_put_on_before_the_fir
     assert out["steps"][0] == {"step": 4, "served": {"num_reqs": 3, "num_tokens": 3}, "as_served": True, "ranks": [
         {"rank": r, "num_reqs": 3, "num_tokens": 3, "events": 4, "snapshots": 2} for r in (0, 1)]}
     assert A not in json.dumps(out)
-    assert RR.recorded(w, RR.rerun(second, w), into) is None and [c[0] for c in calls[3:]] == ["flush"]
+    assert RR.recorded(w, RR.rerun(second, w), into) is None and [c[0] for c in calls[4:]] == ["restart_generators", "flush"]
 
 
 def test_a_window_observed_whole_has_its_observer_on_from_its_first_step_to_its_last(tmp_path: Path, engine):
@@ -383,10 +387,10 @@ def test_a_window_observed_whole_has_its_observer_on_from_its_first_step_to_its_
     window = second.window
     second.window = lambda asked: window(dataclasses.replace(asked, record=[4], log=[4, 5], digest=True, wanted={0: {}}))
     got = RR.rerun(second, w, [], into)
-    assert calls == [("observe", 3, (str(into), [1], False, [1, 2], True, {0: {}})), ("observed", 6, ()), ("flush", 7, ())]
+    assert calls == [SEEDED, ("observe", 3, (str(into), [1], False, [1, 2], True, {0: {}})), ("observed", 6, ()), ("flush", 7, ())]
     assert got["recorded"]["steps"] == [4] and RR.compare(w, got)["bit_exact"]
     second.window = lambda asked: window(dataclasses.replace(asked, log=[], digest=[3, 5]))
-    assert RR.rerun(second, w, [], into)["recorded"]["steps"] == [] and calls[3] == ("observe", 3, (str(into), [], False, [], [0, 2], None))
+    assert RR.rerun(second, w, [], into)["recorded"]["steps"] == [] and calls[4:6] == [SEEDED, ("observe", 3, (str(into), [], False, [], [0, 2], None))]
     second.window = lambda asked: window(dataclasses.replace(asked, digest=True))
     with pytest.raises(SystemExit, match="hashes them where it is observed whole"):
         RR.rerun(second, w, [], into)

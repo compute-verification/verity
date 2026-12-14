@@ -23,6 +23,9 @@ from: the observer logs the calls of the named steps alone, hashes what every st
 (``Window.digest``) and keeps of a recorded step only the views named (``Window.wanted``), so two reruns of one
 window give a call one id, and a full-size model's window is observed at a few times its rerun's time.
 
+Each rank's own generators restart at a window's opening edge (`restart_generators`), so the numbers a rerun takes
+from them, which no seeded request's token reads, are the same in every rerun of the window.
+
 A window's requests are the caller's to give (their prompts, sampling parameters and, for a held one, its outputs so
 far): this module reads no served record.
 """
@@ -35,7 +38,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-__all__ = ["Arrival", "Rerun", "Window", "observe", "observed", "size_as_compiled"]
+__all__ = ["WINDOW_SEED", "Arrival", "Rerun", "Window", "observe", "observed", "restart_generators", "size_as_compiled"]
+
+#: the seed a rank's own generators restart from at a window's opening edge
+WINDOW_SEED = 0
 
 
 @dataclass(frozen=True)
@@ -113,6 +119,18 @@ def size_as_compiled(worker: Any, compilation: Mapping[str, Any]) -> dict[str, A
             "largest": made.max_cudagraph_capture_size,
             "keys": {m.name: len(k) for m, k in runner.cudagraph_dispatcher.cudagraph_keys.items()},
             "drafter": dispatchers[1].cudagraph_mode.name if len(dispatchers) > 1 else None}
+
+
+def restart_generators(worker: Any, seed: int) -> int:
+    """In a worker: restart this rank's own generators, the process's and each device's, from ``seed``. A seeded
+    request samples from the generator the runner holds for it (`carried_pool.carry_requests`); a kernel that fills a
+    buffer from the rank's own generator before a request's writes it leaves numbers no token reads, which are values
+    of the step all the same: restarted at the opening edge, every rerun of a window produces the same ones. Returns
+    the rank."""
+    import torch
+
+    torch.manual_seed(seed)
+    return int(worker.rank)
 
 
 def observe(worker: Any, directory: str, steps: Sequence[int], roots: bool = False, log: Sequence[int] | None = None,
@@ -262,6 +280,7 @@ class Rerun:
         trace.place(w.lo, w.empty)
         t0 = clock()
         loaded = carried_pool.load(eng, w.opening, w.held, seam=self.seam)
+        handle.executor(eng).collective_rpc(restart_generators, args=(WINDOW_SEED,))
         t1 = clock()
         trace.place(w.lo, w.empty, {h["id"] for h in loaded["held"] if h["status"] == "PREEMPTED"}
                     - set(loaded["preempted"]))

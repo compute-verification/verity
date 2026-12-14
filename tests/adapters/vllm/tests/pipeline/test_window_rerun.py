@@ -67,6 +67,15 @@ def test_a_window_observed_whole_logs_the_named_steps_hashes_and_keeps_the_views
     assert (other.log_steps, other.digest_dir, other.digest_steps) == (frozenset(), tmp_path / "rank1", frozenset({0, 2}))
 
 
+def test_a_ranks_own_generators_restart_at_a_windows_opening_edge() -> None:
+    import torch
+
+    assert WR.restart_generators(NS(rank=3), WR.WINDOW_SEED) == 3
+    first = torch.rand(4)
+    torch.rand(4)
+    assert WR.restart_generators(NS(rank=3), WR.WINDOW_SEED) == 3 and torch.equal(torch.rand(4), first)
+
+
 def test_an_engine_that_replays_cuda_graphs_is_refused_an_observer(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="replays CUDA graphs.*executes eagerly"):
         WR.observe(worker(eager=False), str(tmp_path), [0])
