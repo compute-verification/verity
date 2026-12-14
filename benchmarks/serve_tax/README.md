@@ -141,8 +141,12 @@ drawn value: one logs the drawn steps' calls, which the fold reads as Calls of D
 those Calls read. With `EPOCH_CHECK` each drawn Call's Definition is evaluated on its operands and held to its
 results. A drawn value passes where it is a wire (a copy or a view) or a Call whose value the last replay hashed as
 the interior has it and whose Definition agrees; a call no Definition states, a call the fold fails on, and a Call
-that does not agree each fail the epoch (`passed`). epoch.json has what each step took, what the boundaries cost of
-the serving, each drawn block's values by what produced them, and what of the served launch φ leaves out.
+that does not agree each fail the epoch (`passed`). Under `EPOCH_INTERIOR_STEPS` the first coin also draws that many
+steps of each drawn block, and the interior committed before the second coin is theirs alone (the replay observes no
+other step). `EPOCH_FOLD_S` bounds each fold, a step of a rank, in seconds: one stopped leaves its step's values
+unread, which fails the epoch; `EPOCH_WORKERS` is how many folds run at once, and `EPOCH_MAX_S` bounds the whole step.
+epoch.json has what each step took, what the boundaries cost of the serving, each drawn block's values by what
+produced them, and what of the served launch φ leaves out.
 
 The workload is the trace corpus's (`benchmarks/network_e2e/traces`: C4 prompts of 16 to 1,024 tokens, about 60% behind
 one of eight shared prefixes, max_tokens of 64 or 256) under Poisson arrivals, every request decoding to its max_tokens
