@@ -114,6 +114,7 @@ from verity_vllm.observe.events import (
     TritonLaunch,
     ViewDesc,
 )
+from verity_vllm.observe.fold.carried import CarriedInputs
 from verity_vllm.observe.fold.memory import MemoryModel, Unresolved, compact_refs
 from verity_vllm.observe.fold.patterns.collectives import (
     FUSED_KIND as FUSED_COLLECTIVE_KIND,
@@ -148,11 +149,13 @@ from verity_vllm.observe.fold.resolver import (
     WeightField,
     WitnessParam,
     external_buffers,
+    layer_of,
     operand_rows,
     operand_view,
     parts_of,
     resolve_step,
     spec_label,
+    tail_of,
     whole_view,
 )
 from verity_vllm.observe.fold.summary import REFERENCE_INTEGRITY_RULE, summarize  # noqa: F401  (re-exported: fold_compare, tests)
@@ -239,8 +242,8 @@ def fold(events: Iterable[Event], profile: Profile, *, strict: bool | None = Non
          carried: bool = False) -> FoldResult:
     """`strict` defaults to `profile.accepted`: raise on the first Unsupported / Unresolved instead of recording. Without a `Program`,
     ``check_widths=False`` leaves out `Builder.finish`'s reinterpretation check, for a reader of the body's nodes alone (call-match).
-    ``carried``: the log is of steps of a computation that began before it (a replayed window's recorded steps), so an element a step
-    reads that nothing in the log wrote is an input, a leaf of the `carried_<bits>` parameter of its width, rather than Unresolved."""
+    ``carried``: the log's steps began before it, so an element one reads that nothing in the log wrote is an input (`carried`),
+    rather than Unresolved."""
     strict = bool(profile.accepted) if strict is None else bool(strict)
     f = _Fold(profile, strict, check_widths or with_program, carried)
     return f.run(events, with_program)
@@ -272,36 +275,12 @@ def weights_type_of(profile: Any, config: dict) -> RecordType:
     return own if own is not None else analytic.weights_type(config_for_weights(config))
 
 
-_LAYER_RE = re.compile(r"layers\.(\d+)")
-
-
-def _layer_of(hint: str) -> int | None:
-    m = _LAYER_RE.search(hint or "")
-    return int(m.group(1)) if m else None
-
-
-def _tail_of(hint: str) -> str | None:
-    """The op label of a hint: `model.layers.0.self_attn.qkv_proj/model.layers.0.self_attn.qkv_proj.weight` → `qkv_proj`,
-    `model.norm/model.norm.weight` → `norm`, `.../rope.q` → `q`, `.../attn` → `attn`."""
-    if not hint:
-        return None
-    h = hint.split()[0]
-    h = h.split("/")[-1]
-    parts = h.split(".")
-    while len(parts) > 1 and parts[-1] in ("weight", "bias"):   # a weight root name: label by its module
-        parts.pop()
-    return parts[-1] or None
-
-
 def _width_of(t: Type) -> int:
     w = t.homogeneous_width()
     if w is None:
         raise FoldError(f"operand type {t!r} is not width-homogeneous")
     return w
 
-
-#: the element widths a `fold(carried=True)` takes carried elements of, a parameter each
-CARRIED_BITS = (8, 16, 32, 64)
 
 # ---------------------------------------------------------------------------------------------------------
 # the fold
@@ -312,10 +291,7 @@ class _Fold:
     def __init__(self, profile: Profile, strict: bool, check_widths: bool = True, carried: bool = False) -> None:
         self.profile, self.strict, self.check_widths = profile, strict, check_widths
         self.mem = MemoryModel()
-        # `fold(carried=True)`: `carried_param[bits]` = the `carried_<bits>` parameter's index, `carried_leaves[bits]` = its leaves issued
-        self.carried = carried
-        self.carried_param: dict[int, int] = {}
-        self.carried_leaves: dict[int, int] = {}
+        self.carried = CarriedInputs(FoldError) if carried else None
         self.report = ResolutionReport()
         self.notes: list[str] = []
         self.errors: list[dict] = []
@@ -475,11 +451,9 @@ class _Fold:
         self.witness_inputs.declare(params, tuple(getattr(self.profile, "witnesses", ())), len(reqs))
         if getattr(self.profile, "registered_values", False):
             self.supplied_inputs.declare(params, len(reqs))
-        if self.carried:
-            for bits in CARRIED_BITS:
-                self.carried_param[bits], self.carried_leaves[bits] = len(params), 0
-                params.append((f"carried_{bits}", Array(0, Value(bits))))   # placeholder type: its length is set at _finish
-            self.mem.carried = self._carry
+        if self.carried is not None:
+            self.carried.declare(params)
+            self.mem.carried = self.carried.leaves
         params.append(("weights", self.weights_type))
         self.params = tuple(params)
         self.B = Builder(self.params, I32)  # ret type is set once the outputs are known
@@ -859,7 +833,7 @@ class _Fold:
         prim = b1.const(int(op.width), int(op.bits))
         tail = op.name or pname
         rp = self._attribution(c, 0)
-        name = "/".join(([f"t={rp[1]}"] if rp else []) + [f"{_tail_of(c.hint) or c.spec.base_id}/{tail}"])
+        name = "/".join(([f"t={rp[1]}"] if rp else []) + [f"{tail_of(c.hint) or c.spec.base_id}/{tail}"])
         out = self.B.call(prim, name=name)
         k = len(self.B.nodes) - 1
         event = min(c.consumed) if c.consumed else self.cur_event
@@ -1123,14 +1097,6 @@ class _Fold:
             return
         raise FoldError(f"{what}: {w}-bit leaves vs a {view.dtype} view {view!r}")
 
-    def _carry(self, run: ViewDesc) -> Refs:
-        """Fresh leaves of the `carried` parameter of ``run``'s width, for elements the log holds no producer of."""
-        if run.bits not in self.carried_param:
-            raise FoldError(f"an element of {run.bits} bits read before the log wrote it: {run!r}")
-        base = self.carried_leaves[run.bits]
-        self.carried_leaves[run.bits] = base + run.numel
-        return Affine("p", self.carried_param[run.bits], base, run.numel)
-
     def _mem(self, what: str, fn, *args):
         try:
             return fn(*args)
@@ -1155,8 +1121,8 @@ class _Fold:
     def _name(self, c: Compute, i: int) -> str:
         rp = self._attribution(c, i)
         pos = rp[1] if rp else None
-        layer = _layer_of(c.hint)
-        tail = _tail_of(c.hint) or c.spec.base_id
+        layer = layer_of(c.hint)
+        tail = tail_of(c.hint) or c.spec.base_id
         parts = []
         if pos is not None:
             parts.append(f"t={pos}")
@@ -1298,11 +1264,8 @@ class _Fold:
                 params[pidx] = (params[pidx][0], RecordType(*[(f["name"], f["type"]) for f in flds]))
             self.params = tuple(params)
             self.B.params = self.params
-        if self.carried:
-            params = list(self.params)
-            for bits, pidx in self.carried_param.items():
-                params[pidx] = (params[pidx][0], Array(self.carried_leaves[bits], Value(bits)))
-            self.params = self.B.params = tuple(params)
+        if self.carried is not None:
+            self.params = self.B.params = self.carried.finalise(self.params)
         self.params, empty = self.witness_inputs.finalise(self.params, self.requests)
         self.B.params = self.params
         for msg, detail in empty:

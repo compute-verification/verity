@@ -22,6 +22,7 @@ resolution's `consumed` set (no silent, unaccounted children) and that no id is 
 from __future__ import annotations
 
 import dataclasses
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
@@ -486,3 +487,25 @@ def spec_label(spec: Any) -> str:
         return spec.id
     except AttributeError:
         return repr(spec)
+
+
+_LAYER_RE = re.compile(r"layers\.(\d+)")
+
+
+def layer_of(hint: str) -> int | None:
+    """The layer a hint (`Compute.hint`) names, if any."""
+    m = _LAYER_RE.search(hint or "")
+    return int(m.group(1)) if m else None
+
+
+def tail_of(hint: str) -> str | None:
+    """The op label of a hint: `model.layers.0.self_attn.qkv_proj/model.layers.0.self_attn.qkv_proj.weight` → `qkv_proj`,
+    `model.norm/model.norm.weight` → `norm`, `.../rope.q` → `q`, `.../attn` → `attn`."""
+    if not hint:
+        return None
+    h = hint.split()[0]
+    h = h.split("/")[-1]
+    parts = h.split(".")
+    while len(parts) > 1 and parts[-1] in ("weight", "bias"):   # a weight root name: label by its module
+        parts.pop()
+    return parts[-1] or None
