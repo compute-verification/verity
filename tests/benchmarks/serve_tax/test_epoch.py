@@ -1,0 +1,174 @@
+"""An epoch taken through the protocol's steps over the adapter's interface (`epoch.through`), on an epoch's record
+written by hand as the engine core's plugin writes one, with a stand-in for the second engine and for the reader of its
+recordings."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from types import ModuleType
+from types import SimpleNamespace as NS
+
+import numpy as np
+import pytest
+
+pytest.importorskip("verity_vllm.program.predict.step_needs")
+
+import epoch as E
+from verity.commitments import row_table as RT
+from verity.commitments.randomness import derive
+from verity_vllm import adapter as A
+from verity_vllm.engine.profiles import stand_in
+from verity_vllm.pipeline import epoch_plugin as EP
+from verity_vllm.program.predict.step_needs import HF_CONFIG_DIR
+
+GREEDY = {"temperature": 0.0, "max_tokens": 5}
+PROMPT = list(range(100, 140))
+ADVICE = [
+    {"kind": "header", "schema": "verity-vllm/step-trace/v1", "config": {"kv_cache_dtype": "fp8_ds_mla", "speculative": None}},
+    {"kind": "arrive", "request": "a", "before_step": 0, "prompt_len": 40, "sampling": GREEDY, "prompt": PROMPT, "t": 0.0},
+    {"kind": "boundary", "boundary": 0, "before_step": 0},
+    {"kind": "step", "step": 0, "rows": [["a", 0, 40]], "emitted": {"a": 1}, "tokens": {"a": [7]}, "finished": {}, "t": 1.0},
+    {"kind": "step", "step": 1, "rows": [["a", 40, 1]], "emitted": {"a": 1}, "tokens": {"a": [8]}, "finished": {}, "t": 2.0},
+    {"kind": "boundary", "boundary": 1, "before_step": 2},
+    {"kind": "step", "step": 2, "rows": [["a", 41, 1]], "emitted": {"a": 1}, "tokens": {"a": [9]}, "finished": {}, "t": 4.0},
+    {"kind": "step", "step": 3, "rows": [["a", 42, 1]], "emitted": {"a": 1}, "tokens": {"a": [10]}, "finished": {}, "t": 5.0},
+    {"kind": "boundary", "boundary": 2, "before_step": 4},
+    {"kind": "step", "step": 4, "rows": [["a", 43, 1]], "emitted": {"a": 1}, "tokens": {"a": [11]},
+     "finished": {"a": {"reason": "length"}}, "t": 7.0},
+    {"kind": "boundary", "boundary": 3, "before_step": 5},
+    {"kind": "close", "before_step": 5}]
+HELD = [[{"id": "a", "n": 0, "status": "WAITING", "preemptions": 0}], [{"id": "a", "n": 2, "status": "PREEMPTED", "preemptions": 1}],
+        [{"id": "a", "n": 4, "status": "PREEMPTED", "preemptions": 2}], []]
+COPIED, WIDTH = [[], [1, 2], [3], [4]], 48
+FULL = json.loads((HF_CONFIG_DIR / "GLM53.config.json").read_text())
+STAND_IN = stand_in.cut(FULL, layers=7, experts=16, heads=8)
+
+
+def served(d: Path) -> None:
+    """The epoch's record in ``d``: its advice, each boundary's index and one rank's K/V pages, and the cut's log."""
+    d.mkdir(parents=True, exist_ok=True)
+    (d / EP.ADVICE).write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in ADVICE))
+    steps = [r["before_step"] for r in ADVICE if r["kind"] == "boundary"]
+    for k, blocks in enumerate(COPIED):
+        e = d / EP.BOUNDARIES / f"edge-{k}"
+        e.mkdir(parents=True)
+        (e / "rows-0.json").write_text(json.dumps({"blocks": blocks, "parts": [WIDTH]}))
+        (np.arange(len(blocks) * WIDTH, dtype=np.uint8) + k).tofile(e / "rows-0.bin")
+        (e / "index.json").write_text(json.dumps({
+            "edge": k, "step": steps[k], "at": {"before_step": steps[k], "after_empty": 0}, "held": HELD[k],
+            "preempted": [h["id"] for h in HELD[k]], "generators": {},
+            "rows": {"shard": False, "index_s": 0.01, "copy_s": 0.02, "ranks": [{"rank": 0, "sample": "x"}]},
+            "from": {str(k): blocks}, "pool": {"blocks": 8, "cache": k}}))
+    (d / EP.CUT).mkdir()
+    (d / EP.CUT / "cut.0.jsonl").write_text("".join(
+        json.dumps({"edge": k, "drain_s": 0.1, "wait_s": 0.2, "cut_s": 0.3}) + "\n" for k in (1, 2, 3)))
+
+
+class Second:
+    """`window_rerun.Rerun` as an epoch drives it: a replay that is the served block but for ``tokens``."""
+
+    def __init__(self) -> None:
+        self.windows, self.tokens = [], None
+
+    def window(self, w) -> dict:
+        self.windows.append(w)
+        mine = [r for r in ADVICE if r["kind"] == "step" and w.lo <= r["step"] < w.hi]
+        tokens: dict[str, list[int]] = {}
+        for r in mine:
+            for rid, ids in r["tokens"].items():
+                tokens.setdefault(rid, []).extend(ids)
+        return {"load_s": 1.0, "wall_s": 2.0, "compare_s": 0.5, "steps": {r["step"]: {"rows": r["rows"]} for r in mine},
+                "tokens": self.tokens or tokens, "closing": {"against": {"ranks": [{"rank": 0, "differing": 0}]}},
+                "closing_dir": w.closing, "recorded": {"steps": list(w.record), "ranks": [{"rank": 0}]}}
+
+
+@pytest.fixture
+def adapter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """The adapter over the record of the stand-in on one card, with a second engine, and a reader of its recordings in
+    which a recorded step ran twenty thousand calls of every Definition, each of one operand of four words and one
+    result of two."""
+    served(tmp_path)
+    monkeypatch.setitem(sys.modules, "vllm", NS(SamplingParams=lambda **kw: NS(**kw)))
+
+    class Any_:
+        def __eq__(self, other) -> bool:
+            return True
+    stub = ModuleType("verity_vllm.check.match.recorded")
+    spec = NS(id=Any_())
+    stub.fold_recording = lambda directory, **kw: NS(
+        calls=lambda step: [{"_spec": spec, "place": i} for i in range(20000)],
+        io=lambda c: ([np.arange(4, dtype=np.uint64) + c["place"]], [np.arange(2, dtype=np.uint64)]))
+    monkeypatch.setitem(sys.modules, "verity_vllm.check.match.recorded", stub)
+    phi, _ = E.phi_of(STAND_IN, 1, "b300-sxm-270gb", ADVICE[0])
+    second = Second()
+    made = A.Adapter(tmp_path, phi, tmp_path / "checkpoint", second=lambda header: second)
+    made.second_engine = second
+    return made
+
+
+def test_a_value_is_committed_a_row_at_a_time_and_a_row_of_it_opens() -> None:
+    rows = E.Rows(np.arange(12, dtype=np.uint16).reshape(3, 2, 2))
+    assert len(rows) == 3 and rows[1] == (np.arange(4, 8, dtype=np.uint16).tobytes(), 64) and list(rows)[2] == rows[2]
+    assert list(E.Rows(np.arange(3, dtype=np.uint8))) == [(b"\0\1\2", 24)]
+    assert list(E.Rows({"b": 1, "a": [2]})) == [(b'{"a":[2],"b":1}', 120)]
+    assert list(E.Rows(np.zeros((0, 4), np.uint8))) == [(b'{"dtype":"uint8","shape":[0,4]}', 248)]
+    context = bytes(64)
+    values = ({"x": np.arange(8, dtype=np.uint8).reshape(2, 4), "n": 3}, {"y": np.arange(6, dtype=np.uint8).reshape(3, 2)})
+    step, tables, took = E.commit(context, 5, values)
+    assert took["tables"] == 3 and took["rows"] == 1 + 2 + 3 and took["bytes"] == 1 + 8 + 6
+    assert [len(rows) for rows, _ in tables] == [1, 2, 3] and step.step == 5
+    over = E.tree(context, [bytes(64), step.root])
+    key = derive(b"coin", E.STAGE_ONE, {"root": over.root})
+    assert E.opened(over, 1, step, tables, key)
+    assert not E.opened(E.tree(context, [step.root, bytes(64)]), 1, step, tables, key)
+    other, _, _ = E.commit(context, 5, values)
+    assert other.root != step.root and RT.verify_step(step.root, context, 5, 3, 3, step.open(2, [0, 2]))
+
+
+def test_an_epoch_goes_through_the_four_steps(adapter, tmp_path: Path) -> None:
+    written = []
+    out = E.through(adapter, b"\1" * 32, 2, 5, lambda o: written.append(json.dumps({k: v for k, v in o.items() if k != "epoch"})))
+    epoch = out.pop("epoch")
+    json.dumps(out)
+    assert len(out["registration"]["compiler"]) == 128 and len(written) >= 4
+    c = out["circuit"]
+    assert c["steps"] == 5 and c["advice_records"] == len(ADVICE) and c["units"] > c["gap_units"] > 0
+    assert c["bytes"] == (tmp_path / EP.CIRCUIT).stat().st_size and c["engine_s_per_step"] == 1.5
+    assert sum(c["gap_units_by_call"].values()) == c["gap_units"] and c["compile_s_per_step"] > 0
+    s = out["serving"]
+    assert s["closed"] and s["boundaries"] == 4 and [e["edge"] for e in s["edges"]] == [1, 2, 3]
+    assert s["edges"][0]["cost_s"] == 2.0 and s["edges"][2]["cost_s"] == pytest.approx(0.63)
+    assert s["edge_cost"]["cost_s"] == pytest.approx(4.63) and s["edge_cost"]["serving_s"] == 7.0
+    assert "sample" not in s["edges"][0]["rows"]["ranks"][0]
+    one = out["stage_one_commit"]
+    assert [b["block"] for b in one["blocks"]] == [0, 1, 2] and len(one["root"]) == 128
+    assert one["blocks"][0]["bytes"] > 2 * WIDTH and one["bytes"] == sum(b["bytes"] for b in one["blocks"])
+    assert len(out["stage_one"]["drawn"]) == 2 and out["stage_one"]["opened"] is True
+    assert [t["block"] for t in out["stage_two"]] == out["stage_one"]["drawn"]
+    for t in out["stage_two"]:
+        assert t["drawn"] == 5 and t["units"] > 5 and t["replay"]["differs"] == [] and t["commit"]["bytes"] == 5 * 48
+        assert len(t["replay"]["recorded"]) <= 5
+    assert {w.lo for w in adapter.second_engine.windows} == {[0, 2, 4][k] for k in out["stage_one"]["drawn"]}
+    again = E.through(A.Adapter(tmp_path, adapter.phi, tmp_path / "checkpoint"), b"\1" * 32, 2, 5, lambda o: None)
+    assert again["stage_one"]["drawn"] != [] and again["stage_one_commit"]["root"] != one["root"]
+    assert "no second engine" in again["stage_two"][0]["refused"]
+    epoch.release()
+    assert not (tmp_path / EP.ADVICE).exists()
+
+
+def test_a_replay_that_is_not_the_served_block_is_reported_and_not_committed(adapter) -> None:
+    adapter.second_engine.tokens = {"a": [1, 2]}
+    out = E.through(adapter, b"\1" * 32, 1, 3, lambda o: None)
+    (t,) = out["stage_two"]
+    assert "is not the served one, in its tokens" in t["refused"] and t["replay"]["differs"] == ["tokens"] and "commit" not in t
+
+
+def test_phi_is_class_gs_at_the_served_config_width_and_card_and_states_what_it_leaves_out() -> None:
+    header = {"config": {"kv_cache_dtype": "fp8", "speculative": {"method": "mtp"}, "max_model_len": None, "other": 1}}
+    phi, left = E.phi_of(FULL, 8, "b300-sxm-270gb", header)
+    doc = phi.to_json()
+    assert doc["target"]["card"] == "b300-sxm-270gb" and doc["tp"]["world"] == 8 and doc["engine"]["tensor_parallel_size"] == 8
+    assert left == {"kv_cache_dtype": "fp8", "speculative": {"method": "mtp"}}
+    one, _ = E.phi_of(STAND_IN, 1, "b300-sxm-270gb", header)
+    assert one.to_json()["tp"]["world"] == 1 and one.to_json()["engine"]["tensor_parallel_size"] == 1

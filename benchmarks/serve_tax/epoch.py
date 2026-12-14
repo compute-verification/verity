@@ -1,0 +1,324 @@
+"""One epoch of an arm that records one (`serve_tax`'s ``prod-epoch``) taken through the protocol's four steps over the
+adapter's interface (`verity_vllm.adapter`), and what each step took.
+
+    epoch.py --arm-dir OUT/prod-epoch [--checkpoint DIR] [--tp N] [--stage-one N] [--stage-two N] [--coin HEX]
+             [--release] --private DIR --out DIR
+
+1. Registration: the adapter's (`Adapter.registration`), its compiler registered for φ (`phi_of`).
+2. Serving, which is over: the circuit description compiled from the advice (`Epoch.circuit`), timed against the
+   engine's own steps; every stage-one block's input and output values read back from storage
+   (`Epoch.rematerialize_io`) and committed, a block one step of row tables (`commit`: a hiding leaf a row, on the CPU),
+   under one root over the blocks' (`verity.commitments.row_table`).
+3. Stage one: ``--stage-one`` blocks drawn with the coin (`verity.commitments.randomness`), one row of each opened
+   against the epoch's root.
+4. Stage two: in each drawn block, ``--stage-two`` units drawn among those of templates that name a Definition; the
+   adapter rematerializes them by a replay of the block on a second engine built as the served one, eager
+   (`rerun.second_engine`), which it refuses unless the replay's tokens and K/V are the served ones; each unit's values
+   are committed and its Definition evaluated on its inputs and held to its outputs (`check`). Only the drawn units of
+   a block are committed: the driver has no replay that hashes every call of a block on the card.
+
+epoch.json has what each step took and found, and holds no request value: the replays' records stay in the epoch's
+directory, which ``--release`` deletes at the end (`Epoch.release`). The second engine's own edges go under
+``--private``.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import statistics
+import sys
+import time
+from collections import Counter
+from collections.abc import Callable, Iterator, Mapping
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "tools" / "config"))
+sys.path.append(str(ROOT))
+from verity_config.settings import SHARED  # noqa: E402 (from the tree's tools/config, put on sys.path above)
+import replay as R  # noqa: E402 (beside this file)
+import rerun as RR  # noqa: E402
+import serve_tax as S  # noqa: E402
+
+SCHEMA = "verity-bench/serve-tax/epoch/v0"
+#: class G's workload of record, whose φ the driver's is made from (`phi`)
+ROW, CASE = "glm53__fp8__h200__tp8__b8__i256__o32__mixed-arrivals__greedy__eager", "GLM53"
+#: the arm a replay of an epoch arm's block runs under: the served plugins and environment, with the cut and the carried
+#: pool in place of the epoch's record, which the second engine does not keep
+SECOND = "prod-carried"
+#: what of a served launch (its step trace's header) φ leaves out, for want of a φ that states it on this card
+LEFT_OUT = ("kv_cache_dtype", "speculative", "max_model_len")
+STAGE_ONE, STAGE_TWO = "verity/serve-tax/stage-one/v1", "verity/serve-tax/stage-two/v1"
+#: the tag of the domain of an epoch's tree over its stage-one blocks' roots
+BLOCKS = "verity/serve-tax/epoch-blocks/v1"
+
+
+def phi_of(hf_config: Mapping[str, Any], tp: int, card: str, header: Mapping[str, Any]) -> tuple[Any, dict[str, Any]]:
+    """φ the driver registers the compiler for: class G's (`step_needs.workload_phi`) at the served checkpoint's
+    config ``hf_config``, the served tensor-parallel width and the target the card ``card`` (its data sheet's name) is;
+    and what of the served launch it leaves out (`LEFT_OUT`, each as the advice's header states it)."""
+    from verity_vllm.program.predict.phi import Phi
+    from verity_vllm.program.predict.step_needs import workload_phi
+
+    doc = workload_phi(ROW, CASE).to_json()
+    target = {k: v for k, v in doc["target"].items() if k not in ("compute_capability", "num_sms")} | {"card": card}
+    made = Phi.from_json({**doc, "model": {**doc["model"], "hf_config": dict(hf_config)}, "target": target,
+                          "tp": {"world": tp, "rank": 0}, "engine": {**doc["engine"], "tensor_parallel_size": tp}})
+    return made, {k: header["config"][k] for k in LEFT_OUT if header["config"].get(k) is not None}
+
+
+class Rows:
+    """A value as bit rows, read a row at a time: an array's rows along its first axis (one row for a vector or a
+    scalar), and anything else, an empty array included, the one row of its canonical JSON."""
+
+    def __init__(self, value: Any) -> None:
+        import numpy as np
+
+        self._rows = self._one = None
+        if isinstance(value, np.ndarray) and value.size:
+            a = value if value.ndim >= 2 else value.reshape(1, -1)
+            self._rows = a.reshape(a.shape[0], -1)
+        else:
+            if isinstance(value, np.ndarray):
+                value = {"shape": list(value.shape), "dtype": str(value.dtype)}
+            self._one = json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+
+    def __len__(self) -> int:
+        return 1 if self._rows is None else len(self._rows)
+
+    def __getitem__(self, i: int) -> tuple[bytes, int]:
+        row = self._one if self._rows is None else self._rows[i].tobytes()
+        return row, 8 * len(row)
+
+    def __iter__(self) -> Iterator[tuple[bytes, int]]:
+        return (self[i] for i in range(len(self)))
+
+
+def commit(context: bytes, index: int, values: tuple[Mapping[str, Any], Mapping[str, Any]]) -> tuple[Any, list, dict[str, Any]]:
+    """A block's input and output values committed as step ``index`` of row tables under ``context``, a table a value in
+    name order, the inputs' then the outputs': the step, each table's rows and salts, and what it took."""
+    from verity.commitments import row_table as RT
+
+    tables = [(rows := Rows(part[name]), [RT.INST.fresh_salt() for _ in range(len(rows))])
+              for part in values for name in sorted(part)]
+    t = time.monotonic()
+    step = RT.Step(context, index, [RT.commit(RT.table_domain(context, index, i, len(rows)), rows, salts)
+                                    for i, (rows, salts) in enumerate(tables)])
+    return step, tables, {"tables": len(tables), "rows": sum(len(r) for r, _ in tables),
+                          "bytes": sum(n // 8 for r, _ in tables for _, n in r), "s": time.monotonic() - t}
+
+
+def tree(context: bytes, roots: list[bytes]) -> Any:
+    """The epoch's tree over its stage-one blocks' roots, in boundary order."""
+    from verity.commitments import row_table as RT
+    from verity.commitments.identity import identity_digest_sha512
+    from verity.commitments.indexed import RangeIndexedDomain
+    from verity.commitments.merkle import CommitmentDomain
+
+    domain = CommitmentDomain(identity_digest_sha512(BLOCKS, {"context": context.hex(), "blocks": len(roots)}), -1,
+                              RangeIndexedDomain(0, len(roots)), hash="sha512")
+    return RT.RootTree(domain, roots)
+
+
+def opened(over: Any, at: int, step: Any, tables: list, key: Any) -> bool:
+    """Whether a row of the committed block ``step``, drawn with ``key``, opens with its row and salt against the
+    block's root, and that root, the leaf at ``at`` of the epoch's tree ``over``, against the epoch's."""
+    from verity.commitments import row_table as RT
+
+    table = key.uniform(len(tables), ("table", step.step))
+    rows, salts = tables[table]
+    rank = key.uniform(len(rows), ("row", step.step))
+    return (RT.verify_roots(over.root, over.domain.domain_id, over.count, over.open([at]))
+            and over.roots[at] == step.root
+            and RT.verify_step(step.root, step.context, step.step, len(tables), len(rows), step.open(table, [rank]),
+                               {rank: (*rows[rank], salts[rank])}))
+
+
+def described(circuit: list[dict[str, Any]], advice: list[dict[str, Any]], compile_s: float, sizes: tuple[int, int]) -> dict[str, Any]:
+    """What the description holds and what compiling it took: its records and bytes over the advice's, its templates
+    and units, those of them that name no Definition (``gap_units_by_call``: by the call that has none), and the
+    compiler's seconds a step beside the engine's own (the median seconds between two steps' outputs by the advice's
+    clock)."""
+    templates = {r["template"]: r for r in circuit if r["kind"] == "template"}
+    units: Counter[int] = Counter()
+    for r in circuit:
+        if r["kind"] == "step":
+            for t, n, _ in r["units"]:
+                units[t] += n
+    steps = [r for r in advice if r["kind"] == "step"]
+    gaps = [t for t, r in templates.items() if "gap" in r]
+    between = [b["t"] - a["t"] for a, b in zip(steps, steps[1:]) if b["step"] == a["step"] + 1]
+    calls: Counter[str] = Counter()
+    for t in gaps:
+        calls[templates[t]["route"]] += units[t]
+    return {"records": len(circuit), "bytes": sizes[1], "advice_records": len(advice), "advice_bytes": sizes[0],
+            "bytes_per_advice_byte": sizes[1] / sizes[0] if sizes[0] else None, "steps": len(steps),
+            "templates": len(templates), "units": sum(units.values()), "gap_templates": len(gaps),
+            "gap_units": sum(units[t] for t in gaps), "gap_units_by_call": dict(calls.most_common()),
+            "compile_s": compile_s, "compile_s_per_step": compile_s / len(steps) if steps else None,
+            "engine_s_per_step": statistics.median(between) if between else None}
+
+
+def public(replay: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """What a replay took (`Epoch.replays`) without each rank's steps, which name the requests they ran."""
+    if replay is None:
+        return None
+    return {**replay, "recorded_ranks": replay["recorded_ranks"] and [
+        {k: v for k, v in r.items() if k != "steps"} for r in replay["recorded_ranks"]]}
+
+
+def runs_of(circuit: list[dict[str, Any]], block: int) -> list[tuple[int, int, int]]:
+    """The units of stage-one block ``block`` that a Definition is named for, as the description lists them: each
+    step's units of a template, its template, how many they are and the first one's number."""
+    named = {r["template"] for r in circuit if r["kind"] == "template" and "gap" not in r}
+    return [(t, n, at) for r in circuit if r["kind"] == "step" and r["block"] == block for t, n, at in r["units"] if t in named]
+
+
+def unit(runs: list[tuple[int, int, int]], j: int) -> tuple[int, int]:
+    """Unit ``j`` of ``runs`` (`runs_of`) in their order: its template and its number."""
+    for t, n, at in runs:
+        if j < n:
+            return t, at + j
+        j -= n
+    raise IndexError(j)
+
+
+def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+    """The epoch ``adapter`` records taken through the protocol's steps (the module's docstring) under ``coin``, drawing
+    ``n_one`` stage-one blocks and ``n_two`` units in each: what each step took and found, handed to ``write`` as it
+    grows."""
+    from verity.commitments.randomness import derive
+    from verity_vllm.adapter import Epoch, StageOne, StageTwo
+    from verity_vllm.pipeline import epoch_plugin as EP
+    from verity_vllm.program.predict.common import Unexpressible
+
+    registration = adapter.registration
+    context = bytes.fromhex(registration.compiler)
+    out: dict[str, Any] = {"registration": {"compiler": registration.compiler, "values": len(registration.values)}}
+    t = time.monotonic()
+    try:
+        epoch = adapter.open_epoch()
+        circuit, advice = list(epoch.circuit), list(epoch.advice)
+        out["circuit"] = described(circuit, advice, time.monotonic() - t,
+                                   (epoch.advice.path.stat().st_size, epoch.circuit.path.stat().st_size))
+    except Unexpressible as e:
+        epoch, circuit = Epoch(adapter.dir, None, adapter), []
+        advice, out["circuit"] = list(epoch.advice), {"refused": str(e)}
+    boundaries = sorted(r["boundary"] for r in advice if r["kind"] == "boundary")
+    # boundary 0 falls before the engine's first step, where it holds no request: it costs the serving nothing
+    found = RR.edges_in(epoch.dir / EP.BOUNDARIES, epoch.dir / EP.CUT, advice)[1:]
+    out["serving"] = {"closed": epoch.closed, "boundaries": len(boundaries), "edges": found, "edge_cost": RR.cost_of(found, advice)}
+    write(out)
+    blocks = boundaries[:-1]
+    if not blocks:
+        raise SystemExit(f"{epoch.dir} holds {len(boundaries)} boundaries: a stage-one block is the steps between two")
+    steps, tables, took = {}, {}, []
+    for k in blocks:
+        t = time.monotonic()
+        values = epoch.rematerialize_io([StageOne(k)])[StageOne(k)]
+        read = time.monotonic() - t
+        steps[k], tables[k], c = commit(context, k, values)
+        took.append({"block": k, "read_s": read, **c})
+    over = tree(context, [steps[k].root for k in blocks])
+    root = over.root
+    out["stage_one_commit"] = {"blocks": took, "bytes": sum(c["bytes"] for c in took), "s": sum(c["s"] for c in took),
+                               "root": root.hex()}
+    write(out)
+    key = derive(coin, STAGE_ONE, {"root": root})
+    drawn = [blocks[i] for i in key.subset(min(n_one, len(blocks)), len(blocks), "blocks")]
+    out["stage_one"] = {"drawn": drawn, "opened": all(opened(over, blocks.index(k), steps[k], tables[k], key) for k in drawn)}
+    out["stage_two"] = []
+    write(out)
+    ranks = int(adapter.phi.tp["world"])
+    for k in drawn:
+        runs = runs_of(circuit, k)
+        units = sum(n for _, n, _ in runs)
+        key = derive(coin, STAGE_TWO, {"root": steps[k].root})
+        mine = [StageTwo(key.uniform(ranks, ("rank", i)), *unit(runs, j))
+                for i, j in enumerate(key.subset(min(n_two, units), units, "units"))]
+        one: dict[str, Any] = {"block": k, "units": units, "drawn": len(mine)}
+        out["stage_two"].append(one)
+        if not mine:
+            continue
+        t = time.monotonic()
+        try:
+            values = epoch.rematerialize_io(mine)
+        except (RuntimeError, LookupError) as e:
+            one |= {"refused": f"{type(e).__name__}: {e}", "replay": public(epoch.replays.get(k))}
+            write(out)
+            continue
+        one |= {"rematerialize_s": time.monotonic() - t, "replay": public(epoch.replays[k])}
+        committed = [commit(steps[k].root, i, values[b])[2] for i, b in enumerate(mine)]
+        one["commit"] = {"bytes": sum(c["bytes"] for c in committed), "s": sum(c["s"] for c in committed)}
+        write(out)
+    out["epoch"] = epoch
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--arm-dir", type=Path, required=True)
+    ap.add_argument("--checkpoint", type=Path)
+    ap.add_argument("--tp", type=int, default=1, help="the tensor-parallel width the epoch was served at")
+    ap.add_argument("--stage-one", type=int, default=1, help="the stage-one blocks drawn")
+    ap.add_argument("--stage-two", type=int, default=8, help="the units drawn in each drawn block")
+    ap.add_argument("--coin", default="00" * 32, help="the verifier's coin, hex: a benchmark's stand-in for a live one")
+    ap.add_argument("--release", action="store_true", help="delete the epoch's values at the end (Epoch.release)")
+    ap.add_argument("--private", type=Path, required=True,
+                    help="a directory outside every run's, for the edges the second engine keeps")
+    ap.add_argument("--out", type=Path, required=True)
+    a = ap.parse_args(argv)
+    a.private = S.outside(a.private.resolve(), a.out)
+    a.out.mkdir(parents=True, exist_ok=True)
+    if sys.flags.hash_randomization:
+        raise SystemExit("run with PYTHONHASHSEED=0, as the served engine did: the scheduler iterates sets of request ids")
+    meta = json.loads((a.arm_dir / "meta.json").read_text())
+    kept = S.private_of(a.arm_dir)
+    if kept is None or not (kept / S.EPOCH_DIR).is_dir():
+        raise SystemExit(f"{a.arm_dir} kept no epoch: an arm that records one (prod-epoch) does, under its private directory")
+    directory, checkpoint = kept / S.EPOCH_DIR, a.checkpoint or Path(meta["checkpoint"])
+    tactics = a.arm_dir / "server" / S.AUTOTUNE_FILE
+    tactics = tactics if tactics.is_file() else None
+    under = R.served_under(SECOND, a.out / ".site", a.private, tactics)
+    R.use_env(under, a.out / ".site")
+    R.refuse_tactics(tactics, under, meta.get("autotune"))
+    from verity_bench import kit
+    from verity_vllm.adapter import Adapter, Epoch
+
+    header = next(iter(Epoch(directory).advice))
+    made, left = phi_of(json.loads((checkpoint / "config.json").read_text()), a.tp, kit.run_card_sku(), header)
+    ready: list[float] = []
+
+    def second(header: dict[str, Any]) -> Any:
+        engine, s = RR.second_engine(header, meta["server_argv"], checkpoint, a.tp,
+                                     lambda: R.refuse_tactics(tactics, under, meta.get("autotune")), eager=True)
+        ready.append(s)
+        return engine
+
+    top = {"schema": SCHEMA, "arm_dir": str(a.arm_dir), "run_id": SHARED.RESEARCH_RUN_ID, "served_run_id": meta.get("run_id"),
+           "gpus": a.tp, "settings": S.value_settings(), "private": str(a.private),
+           "phi": {k: made.to_json()[k] for k in ("target", "tp", "execution", "engine")}, "left_out": left}
+
+    def write(out: dict[str, Any], finished: bool = False) -> None:
+        (a.out / "epoch.json").write_text(json.dumps(
+            {**top, **out, "engine_ready_s": ready[0] if ready else None, "finished": finished}, indent=1))
+
+    out = through(Adapter(directory, made, checkpoint, second=second), bytes.fromhex(a.coin), a.stage_one, a.stage_two, write)
+    epoch = out.pop("epoch")
+    if a.release:
+        epoch.release()
+        out["released"] = True
+    write(out, finished=True)
+    print(json.dumps({"circuit": {k: out["circuit"].get(k) for k in ("refused", "units", "gap_units", "compile_s_per_step",
+                                                                    "engine_s_per_step", "bytes_per_advice_byte")},
+                      "edge_cost": out["serving"]["edge_cost"], "closed": out["serving"]["closed"],
+                      "stage_one": out["stage_one"], "stage_one_commit": {k: out["stage_one_commit"][k] for k in ("bytes", "s")},
+                      "stage_two": [{k: v for k, v in one.items() if k != "replay"} | {
+                          "differs": (one.get("replay") or {}).get("differs")} for one in out["stage_two"]]}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

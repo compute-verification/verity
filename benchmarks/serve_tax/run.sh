@@ -141,7 +141,11 @@
 # ARM=K,K,... each of those windows in turn on one engine, or ARM=K,...=eager on an engine that executes eagerly
 # (rerun.py --eager) into OUT/rerun-ARM-K,...-eager, or ARM=K,...=record:I,I,... on such an engine whose observer
 # records steps I of each window, its first step 0 (rerun.py --record), into OUT/rerun-ARM-K,...-record.
-# RERUN_FROM=OUT_DIR with no ARMS reruns windows of an earlier job's arms alone, from OUT_DIR/ARM, whose PRIVATE and
+# EPOCH then takes the epoch each of its arms recorded (prod-epoch, its boundaries set as prod-carried's edges are)
+# through the protocol's steps over the adapter's interface (epoch.py) into OUT/epoch-ARM, drawing EPOCH_STAGE_ONE
+# stage-one blocks and EPOCH_STAGE_TWO units in each.
+# RERUN_FROM=OUT_DIR with no ARMS reruns windows of an earlier job's arms alone, or takes their epochs through (EPOCH),
+# from OUT_DIR/ARM, whose PRIVATE and
 # CHECKPOINT are still on the node: no arm is served, so a rerun is its engine's start and its windows. Then OUT/table.{json,md}. MODEL_ID moonlight serves the replay-determinism benchmark's kept
 # checkpoint on one GPU; glm53 GLM-5.3's on eight; glm53-standin
 # its stand-in on one, a directory under /tmp of the cut config and that checkpoint's tokenizer, and glm53-standin-tp2
@@ -453,6 +457,15 @@ if [ "${1:-}" = leased ]; then
       || { tail -n 40 "$OUT/$dir.log"; rc=1; }
     tail -n 1 "$OUT/$dir.log"
   done
+  for arm in ${EPOCH:-}; do
+    dir=epoch-$arm
+    echo "== the epoch of $arm through the adapter's interface $(date -u +%FT%TZ)"
+    "$PY" "$here/epoch.py" --arm-dir "${RERUN_FROM:-$OUT}/$arm" --checkpoint "$CK" --tp "$GPUS" \
+      ${EPOCH_STAGE_ONE:+--stage-one "$EPOCH_STAGE_ONE"} ${EPOCH_STAGE_TWO:+--stage-two "$EPOCH_STAGE_TWO"} \
+      --private "$PRIVATE/$dir" --out "$OUT/$dir" > "$OUT/$dir.log" 2>&1 \
+      || { tail -n 40 "$OUT/$dir.log"; rc=1; }
+    tail -n 1 "$OUT/$dir.log"
+  done
   exit $rc
 fi
 
@@ -465,7 +478,7 @@ print(" ".join(a for a in sys.argv[2:] if S.records(S.ARMS[a])))' "$here" ${ARMS
 fi
 if [ "${CAPACITY:-0}" != 1 ] && [ -z "${ARMS:-}" ]; then
   [ $replay_only = 1 ] || { echo "serve-tax: ARMS: the arms to serve, in order (or only REPLAY with REPLAY_FROM, RESTORE with RESTORE_FROM, or RERUN with RERUN_FROM)"; exit 2; }
-  [ -z "${RERUN_FROM:-}" ] || [ -n "${RERUN:-}" ] || { echo "serve-tax: RERUN_FROM=$RERUN_FROM names an earlier job's arms: RERUN names the windows of them to rerun"; exit 2; }
+  [ -z "${RERUN_FROM:-}" ] || [ -n "${RERUN:-}${EPOCH:-}" ] || { echo "serve-tax: RERUN_FROM=$RERUN_FROM names an earlier job's arms: RERUN names the windows of them to rerun, EPOCH those whose epoch to take through"; exit 2; }
   [ -z "${RESTORE_FROM:-}" ] || [ -n "${KV_DIR:-}" ] || { echo "serve-tax: RESTORE_FROM reads the edges' KV bytes in KV_DIR/<arm>: set KV_DIR"; exit 2; }
 elif [ "$CLIENT" = vllm-bench ]; then
   # before the GPUs are held: the arms and the passes each serves checked, each load's pinned dataset file downloaded
