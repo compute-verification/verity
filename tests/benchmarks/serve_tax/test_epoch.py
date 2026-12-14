@@ -167,6 +167,22 @@ def test_each_drawn_unit_is_held_to_its_definition_on_request(adapter) -> None:
     assert c["not_evaluated"] == ({"LookupError: no weight source": places.count(3)} if 3 in places else {})
 
 
+def test_a_unit_whose_call_the_replays_record_does_not_hold_is_reported_and_the_rest_committed(adapter, monkeypatch) -> None:
+    def call(step, definition, place):
+        if place % 2:
+            raise LookupError(f"recorded step {step} ran {place} calls of it, and call {place} is asked for")
+        return {"place": place}
+    monkeypatch.setattr("verity_vllm.check.match.recorded.fold_recording", lambda directory, **kw: NS(
+        call=call, io=lambda c: ({0: np.arange(4, dtype=np.uint64)}, {0: np.arange(2, dtype=np.uint64)}),
+        evaluate=lambda c: {"agree": True}))
+    out = E.through(adapter, b"\1" * 32, 1, 12, lambda o: None, evaluate=True)
+    (t,), epoch = out["stage_two"], out["epoch"]
+    odd = len(epoch.missed)
+    assert 0 < odd < 12 and t["rematerialized"] == 12 - odd == len(epoch.calls) and t["commit"]["bytes"] == (12 - odd) * 48
+    assert t["missed"] == {"recorded step N ran N calls of it, and call N is asked for": odd}
+    assert t["check"]["evaluated"] == t["check"]["agree"] == 12 - odd
+
+
 def test_a_replay_that_is_not_the_served_block_is_reported_and_not_committed(adapter) -> None:
     adapter.second_engine.tokens = {"a": [1, 2]}
     out = E.through(adapter, b"\1" * 32, 1, 3, lambda o: None)

@@ -25,13 +25,15 @@ A stage-two block (`StageTwo`) is one kernel call: a unit of a template of the d
 the call's operands and results, come from a replay on a second engine (`pipeline.window_rerun`), started once: for
 each stage-one block that holds a named call, the engine loads the K/V cache at its first boundary, runs its steps as
 the advice has them and records the steps that hold one (`check.match.recorded` reads the calls back). A replay whose
-tokens or whose K/V at the last boundary are not the served ones is refused.
+tokens or whose K/V at the last boundary are not the served ones is refused. A unit whose call the replay's record
+does not hold (the engine launched no such call at its place) gets no values: `Epoch.missed` says why.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import shutil
+import time
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -191,6 +193,7 @@ class Epoch:
                                       compiler)
         self.replays: dict[int, dict[str, Any]] = {}
         self.calls: dict[StageTwo, tuple[Any, dict[str, Any]]] = {}
+        self.missed: dict[StageTwo, str] = {}
         self._second: Any = None
 
     def close(self) -> None:
@@ -411,18 +414,24 @@ class Epoch:
             into, first = self._replay(w, steps)
             kv = w["header"]["config"].get("kv_cache_dtype", "auto")
             for rank in sorted({b.rank for b in mine}):
+                t = time.monotonic()
                 rec = fold_recording(into / f"rank{rank}", role=str(phi.model.get("role") or phi.model.get("repo")),
                                      hf_config=phi.hf_config, world=int(phi.tp["world"]), rank=rank, kv_cache_dtype=kv,
                                      repo=phi.model.get("repo"), revision=phi.model.get("revision"),
                                      target=phi.target_profile().to_json(), requests=_before(w, first),
                                      steps=[s - first for s in steps])
+                self.replays[k].setdefault("fold_s", {})[rank] = time.monotonic() - t
                 for b in mine:
                     if b.rank != rank:
                         continue
                     u = where[b]
                     name = u["template"]["ids"][rank] if "ids" in u["template"] else u["template"]["id"]
-                    call = rec.call(u["step"] - first, name, u["place"])
-                    operands, results = rec.io(call)
+                    try:
+                        call = rec.call(u["step"] - first, name, u["place"])
+                        operands, results = rec.io(call)
+                    except LookupError as e:
+                        self.missed[b] = str(e)
+                        continue
                     self.calls[b] = (rec, call)
                     out[b] = ({f"operand{i}": x for i, x in operands.items()},
                               {f"result{i}": x for i, x in results.items()})
@@ -430,7 +439,8 @@ class Epoch:
 
     def rematerialize_io(self, blocks: Iterable[Block]) -> dict[Block, tuple[Values, Values]]:
         """Each of ``blocks`` with its input and its output values (the module's docstring): a stage-one block's from
-        storage, a stage-two block's from a replay of the stage-one block that holds it."""
+        storage, a stage-two block's from a replay of the stage-one block that holds it, but for one the replay's
+        record holds no call of (`missed`)."""
         blocks = list(blocks)
         one = [b for b in blocks if isinstance(b, StageOne)]
         windows = self.windows(b.boundary for b in one)

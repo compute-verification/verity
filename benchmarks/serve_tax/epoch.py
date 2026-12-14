@@ -14,8 +14,9 @@ adapter's interface (`verity_vllm.adapter`), and what each step took.
 4. Stage two: in each drawn block, ``--stage-two`` units drawn among those of templates that name a Definition; the
    adapter rematerializes them by a replay of the block on a second engine built as the served one, eager
    (`rerun.second_engine`), which it refuses unless the replay's tokens and K/V are the served ones; each unit's values
-   are committed. Only the drawn units of a block are committed: the driver has no replay that hashes every call of
-   a block on the card. With ``--check`` each drawn unit's Definition is evaluated on its recorded inputs and held to
+   are committed, but for one whose call the replay's record does not hold (``missed``, by reason: the description
+   names a call the engine did not launch there). Only the drawn units of a block are committed: the driver has no
+   replay that hashes every call of a block on the card. With ``--check`` each drawn unit's Definition is evaluated on its recorded inputs and held to
    its recorded outputs (`check`); the replay's records then hold the second engine's weights too, which the
    Definitions read and a full-size model's do not fit.
 
@@ -27,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import statistics
 import sys
 import time
@@ -275,11 +277,13 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
             one |= {"refused": f"{type(e).__name__}: {e}", "replay": public(epoch.replays.get(k))}
             write(out)
             continue
-        one |= {"rematerialize_s": time.monotonic() - t, "replay": public(epoch.replays[k])}
-        committed = [commit(steps[k].root, i, values[b])[2] for i, b in enumerate(mine)]
+        has = [b for b in mine if b in values]
+        one |= {"rematerialize_s": time.monotonic() - t, "replay": public(epoch.replays[k]), "rematerialized": len(has),
+                "missed": dict(Counter(re.sub(r"\d+", "N", epoch.missed[b])[:200] for b in mine if b not in values))}
+        committed = [commit(steps[k].root, i, values[b])[2] for i, b in enumerate(mine) if b in values]
         one["commit"] = {"bytes": sum(c["bytes"] for c in committed), "s": sum(c["s"] for c in committed)}
         if evaluate:
-            one["check"] = check(epoch, mine)
+            one["check"] = check(epoch, has)
         write(out)
     out["epoch"] = epoch
     return out
