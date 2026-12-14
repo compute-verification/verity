@@ -81,9 +81,11 @@ def _routes_of_definitions(repo: str, world: int, device: str | None) -> dict[st
 
 
 class StepNeeds:
-    """`dsa`'s decoder for φ (one tensor-parallel rank), and what it calls for an engine step (`step`)."""
+    """`dsa`'s decoder for φ (one tensor-parallel rank), and what it calls for an engine step (`step`). ``routes`` is each
+    Definition name's route (`Need.route`): by default the capture map's of φ's launch, refused where none is; a caller that
+    reads no route gives its own, and a name it leaves out has its role's."""
 
-    def __init__(self, phi: Phi) -> None:
+    def __init__(self, phi: Phi, routes: Mapping[str, str] | None = None) -> None:
         from verity_vllm.program.frontend.rules.vllm_dsa import (
             DECODE_THRESHOLD,
             DECODE_THRESHOLD_DEFAULT,
@@ -94,7 +96,8 @@ class StepNeeds:
                                 f"`dsa`'s Program, which this mirror does not write)")
         self.C, self.tp, self.W = self.net.C, self.net.tp, self.net.world
         self._shape = {key: _arr_shape(t) for _, t, key in self.net._leaves if key is not None}
-        self._routes = _routes_of_definitions(str(phi.model.get("repo")), self.W, self.net.device)
+        self._routes = (_routes_of_definitions(str(phi.model.get("repo")), self.W, self.net.device) if routes is None
+                        else dict(routes))
         self._memo: dict[tuple, Need] = {}
         C = self.C
         self.H, self.EPS, self.G = int(C["H"]), float(C["EPS"]), int(C["FP8_BLOCK"])
