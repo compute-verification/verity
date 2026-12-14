@@ -73,3 +73,51 @@ def test_a_rank_says_what_its_observer_kept_by_number_and_keeps_what_it_failed_w
                              {"step": 2, "num_reqs": 2, "num_tokens": 9, "events": 12, "snapshots": 3}]}
     assert "a value of a request" not in json.dumps(got)
     assert json.loads((tmp_path / "rank1" / "stats.json").read_text())["errors"][0]["error"] == "ValueError('a value of a request')"
+
+
+def test_an_eager_rank_sizes_each_batch_as_a_compiled_engine_does_and_still_executes_eagerly(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The runner's and the drafter's dispatchers resolve the compiled engine's mode and sizes through the runner's own
+    rule, read under that engine's compilation configuration; the runner's own stays the eager one, under which vLLM
+    wraps no graph."""
+    import enum
+    import sys
+
+    class Graphs(enum.Enum):
+        NONE, PIECEWISE, FULL_AND_PIECEWISE = 0, 1, 2
+
+        def mixed_mode(self) -> Graphs:
+            return Graphs.NONE if self is Graphs.NONE else Graphs.PIECEWISE
+
+    Compiled = enum.Enum("Compiled", "NONE VLLM_COMPILE")
+    monkeypatch.setitem(sys.modules, "vllm", NS())
+    monkeypatch.setitem(sys.modules, "vllm.config", NS(CUDAGraphMode=Graphs, CompilationMode=Compiled))
+
+    class Dispatcher:
+        def __init__(self, config) -> None:
+            self.compilation_config, self.cudagraph_mode, self.cudagraph_keys = config, Graphs.NONE, {}
+
+        def initialize_cudagraph_keys(self, mode, query_len: int = 1) -> None:
+            self.cudagraph_mode = mode
+            self.cudagraph_keys = {mode: set(self.compilation_config.cudagraph_capture_sizes)}
+
+    eager = NS(mode=Compiled.NONE, cudagraph_mode=Graphs.NONE, cudagraph_capture_sizes=[], max_cudagraph_capture_size=0)
+    runner = NS(compilation_config=eager, cudagraph_dispatcher=Dispatcher(eager), drafter=NS(cudagraph_dispatcher=Dispatcher(eager)),
+                attn_groups=[[NS(backend="sparse")], [NS(backend="indexer")]], kv_cache_config=NS(kv_cache_groups=["a", "b"]))
+
+    def resolve(backends, groups) -> None:
+        assert (backends, groups) == ([{"sparse"}, {"indexer"}], ["a", "b"]) and runner.compilation_config is not eager
+        made = runner.compilation_config
+        made.cudagraph_capture_sizes = [6 * -(-n // 6) for n in made.cudagraph_capture_sizes]   # a multiple of the draft's rows
+        runner.cudagraph_dispatcher.initialize_cudagraph_keys(made.cudagraph_mode, 6)
+        # the drafter's rule on an engine that executes eagerly: no graph of its own
+
+    runner._check_and_update_cudagraph_mode = resolve
+    got = WR.size_as_compiled(NS(rank=3, model_runner=runner), {
+        "mode": "VLLM_COMPILE", "cudagraph_mode": "FULL_AND_PIECEWISE", "cudagraph_capture_sizes": [1, 8, 16],
+        "max_cudagraph_capture_size": 16})
+    assert got == {"rank": 3, "mode": "FULL_AND_PIECEWISE", "sizes": [6, 12, 18], "largest": 16,
+                   "keys": {"FULL_AND_PIECEWISE": 3}, "drafter": "PIECEWISE"}
+    assert runner.compilation_config is eager and eager.cudagraph_capture_sizes == []
+    made = runner.cudagraph_dispatcher.compilation_config
+    assert made is runner.drafter.cudagraph_dispatcher.compilation_config and made.mode is Compiled.VLLM_COMPILE
+    assert runner.drafter.cudagraph_dispatcher.cudagraph_keys == {Graphs.PIECEWISE: {6, 12, 18}}
