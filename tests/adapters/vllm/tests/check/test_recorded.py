@@ -18,7 +18,7 @@ from verity_vllm.check.fold_compare import SnapshotStore, Values
 from verity_vllm.check.match import recorded as R
 from verity_vllm.definitions.registry import cublas_bf16 as CB
 from verity_vllm.definitions.registry import hopper
-from verity_vllm.observe.events import DispatchEnter, TritonLaunch, ViewDesc
+from verity_vllm.observe.events import DispatchEnter, DispatchExit, TritonLaunch, ViewDesc
 
 K, N = 64, 12
 SPEC = bind(CB.CublasSplitKGemmWord, K=K, N=N, SPLIT_K=4, DOT=hopper.HopperBF16WgmmaDot16)
@@ -153,3 +153,75 @@ def test_what_produced_a_value_is_what_the_fold_made_of_the_engines_call_it_ran_
     assert t["units"][2][2] == [[["n", 1, 0, K, []]], [["w", 0, N * K, []]]]     # node 0's place among the step's units
     assert (t["gaps"], t["calls"], t["unread"]) == ({"vllm.moe.default": 1}, 5, 1)
     assert rec.gap_reasons(1) == {"vllm.moe.default": ["no pattern"]} and rec.gap_reasons(2) == {}
+
+
+def test_a_call_that_reads_what_no_device_holds_is_held_to_the_calls_that_made_it(tmp_path: Path) -> None:
+    """A long row as the fold states it: under the top-k (event 20) the row's mask at its size class (six scores and two of the
+    pad's) and the concentrator's settings, under the attention (event 40) the rows it selects of a table gathered off one run
+    and of a zero pad, each in fold-private storage, and one Call over those rows whose result a device holds. The three are no
+    values of the engine's calls; the Call's operand is their Definitions on what the recording holds, and its Definition on
+    that is held to its result. A recording that kept no values names the views all four read."""
+    from verity.circuits.refs import concat
+
+    from verity_vllm.definitions.registry import dsa_topk as T
+    from verity_vllm.definitions.registry import dsa_topk_mask as M
+    from verity_vllm.observe.fold.resolver import Const
+    from verity_vllm.program.frontend.rules.vllm_dsa import PAD_SCORE
+
+    n, NK, TOPK, WW, slots = 6, 8, 4, 2, (7, 2, 3, 9, 0, 5)
+    g = np.random.default_rng(3)
+    scores = g.standard_normal(n).astype(np.float32).view(np.uint32)
+    table = g.integers(0, 256, (10, WW)).astype(np.uint8)
+    members = sorted(T.topk_set([int(x) for x in scores], TOPK))
+    rows = table[[slots[j] for j in members]]
+    SCORES, TABLE, OUT = (ViewDesc(5, 0, (1, n), (n, 1), "float32", "cuda:0"), ViewDesc(6, 0, (10, WW), (WW, 1), "uint8", "cuda:0"),
+                          ViewDesc(7, 0, (1,), (1,), "uint8", "cuda:0"))
+    S = M.butterfly_switches(NK, TOPK)
+    MASK, SW, KEPT = (ViewDesc(-161, 0, (NK,), (1,), "bool", "cuda:0"), ViewDesc(-162, 0, (S,), (1,), "bool", "cuda:0"),
+                      ViewDesc(-321, 0, (TOPK * WW,), (1,), "uint8", "cuda:0"))
+    specs = [bind(M.DsaTopKMask, N=NK, TOPK=TOPK), bind(M.DsaButterflySettings, N=NK, K=TOPK),
+             bind(M.DsaButterflyRowsPad, T=n, N=NK, K=TOPK, W=WW, E=8), T.Xor3x8]
+    want = int(rows[0, 0] ^ rows[1, 1] ^ rows[3, 0])
+    entries = []
+    for event, view, values in ((20, SCORES, scores), (40, TABLE, table), (40, OUT, np.array([want], np.uint8))):
+        name = f"values/{len(entries)}.bin"
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes(values.tobytes())
+        entries.append({"event": event, "path": "arg", "view": view.to_json(), "dtype": view.dtype, "shape": list(view.shape),
+                        "strides": list(view.strides), "byte_offset": 0, "nbytes": values.nbytes, "layout": "spanned-storage-bytes",
+                        "sha256": hashlib.sha256(values.tobytes()).hexdigest(), "file": name, "step": 0})
+    (tmp_path / "snapshots.json").write_text(json.dumps({"entries": entries}))
+    pad = Const(32, PAD_SCORE, "pad", shared=True, count=NK - n)
+    zero = Const(8, 0, "pad", shared=True, count=(NK - n) * WW)
+    args = [[NS(refs=Affine("p", 0, 0, NK))], [NS(refs=Affine("n", 0, 0, NK))],
+            [NS(refs=Affine("n", 1, 0, S)), NS(refs=Affine("p", 0, 0, n * WW)), NS(refs=Affine("p", 0, 0, (NK - n) * WW))],
+            [NS(refs=Affine("n", 2, at, 1)) for at in (0, 3, 6)]]
+    assert concat([a.refs for a in args[3]]).count == 3
+    views = [([None], [MASK], {"operand_pieces": {0: (SCORES, pad)}}), ([MASK], [SW], {}),
+             ([SW, TABLE, None], [KEPT], {"gathered_rows": {1: slots}, "operand_pieces": {2: (zero,)}}),
+             ([ViewDesc(-321, at, (1,), (1,), "uint8", "cuda:0") for at in (0, 3, 6)], [OUT], {})]
+    instances = [{"spec": spec.id, "_spec": spec, "name": spec.id, "step": 0, "event": 20 if i < 2 else 40, "node": i,
+                  "operand_views": ins, "output_views": outs, **more} for i, (spec, (ins, outs, more)) in enumerate(zip(specs, views))]
+    res = NS(instances=instances, body=NS(nodes={i: NS(fn=spec, args=a) for i, (spec, a) in enumerate(zip(specs, args))}),
+             params=[("carried_0", None), ("weights", None)], requests=[{"prompt_token_ids": []}])
+    events = (DispatchEnter(20, None, 0, "forward", "verity_dsa_topk.cooperative_topk.default", "", [SCORES], {}, 0),
+              DispatchEnter(40, None, 0, "forward", "py.attention.default", "", [TABLE], {}, 0))
+    store = SnapshotStore(tmp_path)
+    rec = R.Recorded(res, store, R.Held(res, store, frozenset({0})), frozenset(), events)
+    assert [R.private(m) for m in instances] == [True, True, True, False]
+    assert rec.produced(20) == {"kind": "wire", "op": "verity_dsa_topk.cooperative_topk.default"}
+    got = rec.produced(40)
+    assert (got["kind"], [c["_spec"].id for c in got["calls"]]) == ("call", ["Xor3x8_v1"])
+    operands, results = rec.io(got["calls"][0])
+    assert [int(operands[k][0]) for k in range(3)] == [int(rows[0, 0]), int(rows[1, 1]), int(rows[3, 0])]
+    assert results[0].tolist() == [want]
+    twin = rec.evaluate(got["calls"][0])
+    assert (twin["agree"], twin["compared"]) == (True, 1)
+    # the same Calls of a recording that kept its log alone: the views to keep are the scores at the top-k and, at the
+    # attention, the table's gathered runs, the Call's result aside (which the engine's own call holds)
+    events = (*events, DispatchExit(40, OUT))
+    alone = R._Views(events)
+    named = R.Recorded(res, alone, R.Held(res, alone, frozenset({0})), frozenset(), events)
+    wanted = named.wanted(named.produced(40)["calls"], weights=True)
+    assert wanted[20] == {"args[0]": [[0, [1, n], [n, 1], "float32"]]}
+    assert sorted(v[0] for v in wanted[40]["args[0]"]) == [0, 2 * WW, 5 * WW, 7 * WW, 9 * WW] and not alone.missed

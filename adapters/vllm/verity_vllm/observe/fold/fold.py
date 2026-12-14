@@ -995,6 +995,12 @@ class _Fold:
                     "output_views": []}
             if getattr(c, "roots", ()):
                 meta["operand_roots"] = list(c.roots)     # per-operand weight names (multi-weight Computes)
+            # what an operand reads that its one view does not say: a row's pieces, and the rows gathered off one ascending run
+            for j, op in enumerate(c.operands):
+                if isinstance(op, Pieces):
+                    meta.setdefault("operand_pieces", {})[j] = op.rows[i]
+                elif isinstance(op, GatherMany) and meta["operand_views"][j] is op.view:
+                    meta.setdefault("gathered_rows", {})[j] = op.indices[i]
             held = self._coll_prep.get(id(c))
             prep = held[1] if held is not None and held[0] is c else None
             if prep is not None:                          # the row's collective identity + the peers field it reads

@@ -10,7 +10,8 @@ Calls of it, in the order the engine launched them; `Recorded.io` its operand an
 them; and `Recorded.evaluate` its Definition evaluated on its operands and held to its results (`call_eval.call_twin`).
 
 An operand that is a registered value (a weight or a buffer of the model) is no value of the Call's: `io` leaves it
-out, and `evaluate` reads it of the recording.
+out, and `evaluate` reads it of the recording. A Call whose results no device holds (`private`: a long row's mask, its
+settings, the rows it selects) produced no value to ask for: it is evaluated where a Call that is asked for reads it.
 
 A step of a full-size model has more tensors than a recording can keep. Such a step is recorded twice: first its log
 alone, read here with ``values=False``, where `Recorded.wanted` names what the Calls asked for read of a recording;
@@ -36,6 +37,7 @@ from typing import Any
 import numpy as np
 from verity.circuits.refs import Affine, Concat, Grid, Strided
 
+from verity_vllm.check.fold_compare import Values, _component_ranges
 from verity_vllm.check.fold_sources import _NP, Snapshot, SnapshotStore, _extent
 from verity_vllm.check.match import call_eval
 from verity_vllm.observe.events import (
@@ -46,7 +48,7 @@ from verity_vllm.observe.events import (
     ViewDesc,
 )
 
-__all__ = ["Recorded", "Unreadable", "fold_recording", "name_calls", "read_calls"]
+__all__ = ["Held", "Recorded", "Unreadable", "fold_recording", "name_calls", "private", "read_calls"]
 
 #: a one-row GEMM of more output rows is evaluated on a sample of this many rows, beside its argmax row
 ROWS_OVER, ROWS = 16384, 256
@@ -54,6 +56,42 @@ ROWS_OVER, ROWS = 16384, 256
 
 class Unreadable(LookupError):
     """A recording the fold does not read as Calls."""
+
+
+def private(call: Mapping[str, Any]) -> bool:
+    """Whether every result of ``call`` is in fold-private storage (`resolver.scratch_view`): values the kernel keeps to itself,
+    which no device view holds and no snapshot has (a long row's mask, its settings and the rows it selects)."""
+    views = call["output_views"]
+    return bool(views) and all(v is not None and v.alloc < 0 for v in views)
+
+
+class Held(Values):
+    """A recording's values by provenance (`fold_compare.Values`, with no weight source): none of what the recorded steps
+    carried in (``carried``, those parameters), and of a Call no device holds a result of (`private`), its Definition's."""
+
+    def __init__(self, res: Any, store: Any, carried: frozenset[int] = frozenset()) -> None:
+        super().__init__(res, store, None)
+        self.carried, self.computed = carried, {}
+
+    def of_run(self, space: str, idx: int, lo: int, hi: int) -> np.ndarray:
+        if space == "p" and idx in self.carried:
+            raise LookupError("a value the recorded steps carried in, which no snapshot holds")
+        m = self.by_node.get(idx) if space == "n" else None
+        if m is not None and private(m):
+            return self.returns(m)[lo:hi]
+        return super().of_run(space, idx, lo, hi)
+
+    def returns(self, m: dict) -> np.ndarray:
+        """The returns of a Call no device holds a result of: its Definition on its operands, each read as a Call's
+        operand is (of a recording that kept no values, zeros, its operands read for their views)."""
+        if m["node"] not in self.computed:
+            from verity.circuits.evaluation import evaluate_batch
+
+            args = call_eval.operands(self.r, self.store, self, m)
+            self.computed[m["node"]] = (
+                np.zeros(_component_ranges(m)[-1][1], np.uint64) if isinstance(self.store, _Views) else
+                np.asarray(evaluate_batch(m["_spec"], *[w.reshape(1, -1) for w in args])).reshape(-1).astype(np.uint64))
+        return self.computed[m["node"]]
 
 
 class Recorded:
@@ -76,7 +114,8 @@ class Recorded:
         self._under: dict[int, list[dict]] = {}
         for m in sorted((m for m in res.instances if "const" not in m), key=lambda m: m["event"]):
             self._by_step.setdefault(m["step"], {}).setdefault(m["_spec"].id, []).append(m)
-            self._under.setdefault(self._top.get(m["event"], m["event"]), []).append(m)
+            if not private(m):   # a Call no device holds a result of produced no value of the engine's call
+                self._under.setdefault(self._top.get(m["event"], m["event"]), []).append(m)
         report = getattr(res, "report", None)
         self._gaps = {self._top.get(e, e): reason for e, _, reason in getattr(report, "refusals", ())}
         self._failed = {x["event"]: f"{x.get('class')}: {x.get('message')}" for x in getattr(res, "errors", ()) if "event" in x}
@@ -138,9 +177,8 @@ class Recorded:
     def io(self, call: Mapping[str, Any]) -> tuple[dict[int, np.ndarray], dict[int, np.ndarray]]:
         """The Call's operands by their place in its Definition's parameters, without the registered values, and its
         results by return component: each one the recording has a view of, read from the last snapshot before another
-        Call writes its allocation."""
-        from verity_vllm.check.fold_compare import _component_ranges
-
+        Call writes its allocation. An operand no device holds (`private`: the result of a Call the fold keeps to
+        itself) is that Call's Definition on its own operands, read the same way."""
         m = dict(call)
         held = [v is not None and v.alloc in self.registered for v in m["operand_views"]]
         operands = {k: call_eval.operand(self.res, self.store, self.vals, m, k)
@@ -177,8 +215,6 @@ class Recorded:
         ({event: {path: [[offset, shape, strides, dtype]]}}). A recording of the same steps that keeps them holds what
         both read, but for a read that goes by a value, which is named here as zeros have it: the embedding's row,
         and a wide GEMM's argmax row."""
-        from verity_vllm.check.fold_compare import _component_ranges
-
         store = self.store
         if not isinstance(store, _Views):
             raise TypeError("the recording kept its values: what a call reads of it is read from it")
@@ -389,7 +425,7 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
     when every one states a temperature of 0) and of what the rank's model attested beside the log
     (`kernel_readback.BACKENDS`)."""
     from verity_vllm.check import fold_compare
-    from verity_vllm.check.fold_compare import Values, _attach_specs
+    from verity_vllm.check.fold_compare import _attach_specs
     from verity_vllm.observe.events import (
         SCHEMA,
         Note,
@@ -430,13 +466,7 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
     store = SnapshotStore(directory) if values else _Views(events)
     registered = frozenset(e.view.alloc for e in events if isinstance(e, Root) and e.role in ("weight", "buffer"))
     carried = frozenset(i for i, (name, _) in enumerate(res.params) if name.startswith("carried_"))
-
-    class Held(Values):
-        def of_run(self, space: str, idx: int, lo: int, hi: int) -> np.ndarray:
-            if space == "p" and idx in carried:
-                raise LookupError("a value the recorded steps carried in, which no snapshot holds")
-            return super().of_run(space, idx, lo, hi)
-    recorded = Recorded(res, store, Held(res, store, None), registered, events)
+    recorded = Recorded(res, store, Held(res, store, carried), registered, events)
     if not recorded.steps:
         errors = list(getattr(res, "errors", ()))
         raise Unreadable(f"the fold reads no Call of {directory}: {len(errors)} errors, the first "

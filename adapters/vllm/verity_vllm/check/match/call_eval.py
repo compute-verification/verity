@@ -17,8 +17,10 @@ from verity.circuits.types import Array
 
 from verity_vllm.check.fold_compare import _component_ranges, _in_place
 from verity_vllm.commit import challenge
+from verity_vllm.observe.events import ViewDesc
+from verity_vllm.observe.fold.views import rows_view
 
-__all__ = ["call_twin", "constant_words", "embedding_operands", "gemm_rows", "gemm_rows_twin", "later_snapshots", "operand",
+__all__ = ["ascending_runs", "call_twin", "constant_words", "embedding_operands", "gemm_rows", "gemm_rows_twin", "later_snapshots", "operand",
            "operands", "producer_words", "write_events"]
 
 _CONSTANTS: dict[str, np.ndarray] = {}
@@ -69,20 +71,30 @@ def producer_words(m: dict | None, store: Any, lo: int, hi: int, idx: int,
 
 def operand(res: Any, store: Any, vals: Any, m: dict, k: int, first: str = "snapshot") -> np.ndarray:
     """Operand ``k``'s words from one of two sources, ``first`` and the other as fallback: the operand view's snapshot the
-    capture took at the Call (the latest before it, for an in-place Call), or provenance (weights, prompt, the producing Call's
-    output snapshot). Neither is right everywhere: a producer's snapshot at its own event can predate its write (the router's
+    capture took at the Call (the latest before it, for an in-place Call; of an operand of pieces, each piece's, and of rows
+    gathered off one run, each run's), or provenance (weights, prompt, the producing Call's output snapshot). Neither is right
+    everywhere: a producer's snapshot at its own event can predate its write (the router's
     logits, which the gate GEMM writes later), so only the reader's snapshot holds them; a view's latest snapshot can predate
     its producer's write."""
     a = res.body.nodes[m["node"]].args[k]
     view = m["operand_views"][k] if k < len(m["operand_views"]) else None
 
+    def read(v: Any) -> np.ndarray:
+        s = store.find(v, before=m["event"] if _in_place(m) else m["event"] + 1)
+        if s is None:
+            raise LookupError(f"operand {k}: no snapshot of {v!r} before event {m['event']}")
+        return np.asarray(store.extract(s, v)).astype(np.uint64)
+
     def snap() -> np.ndarray:
+        pieces, rows = m.get("operand_pieces", {}).get(k), m.get("gathered_rows", {}).get(k)
+        if pieces is not None:      # each piece its view's snapshot, or its constant's copies
+            return np.concatenate([read(p) if isinstance(p, ViewDesc) else np.full(int(p.count), int(p.bits), np.uint64)
+                                   for p in pieces] or [np.zeros(0, np.uint64)])
+        if rows is not None:        # the table's gathered rows, a run of them a read
+            return np.concatenate([read(rows_view(view, lo, hi)) for lo, hi in ascending_runs(rows)] or [np.zeros(0, np.uint64)])
         if view is None or view.numel != a.refs.count:
             raise LookupError(f"operand {k}: no snapshot view")
-        s = store.find(view, before=m["event"] if _in_place(m) else m["event"] + 1)
-        if s is None:
-            raise LookupError(f"operand {k}: no snapshot of {view!r} before event {m['event']}")
-        return store.extract(s, view)
+        return read(view)
 
     def prov() -> np.ndarray:
         return vals.of_refs(a.refs)
@@ -93,6 +105,17 @@ def operand(res: Any, store: Any, vals: Any, m: dict, k: int, first: str = "snap
     except LookupError:
         w = b_()
     return np.asarray(w).astype(np.uint64)
+
+
+def ascending_runs(rows: Any) -> list[tuple[int, int]]:
+    """``rows`` in their order as runs [lo, hi) of consecutive ascending indices."""
+    out: list[list[int]] = []
+    for r in rows:
+        if out and out[-1][1] == r:
+            out[-1][1] = r + 1
+        else:
+            out.append([int(r), int(r) + 1])
+    return [(lo, hi) for lo, hi in out]
 
 
 def operands(res: Any, store: Any, vals: Any, m: dict, first: str = "snapshot", upto: int | None = None) -> list[np.ndarray]:
