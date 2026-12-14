@@ -57,6 +57,7 @@ def test_the_mask_is_the_top_set_and_its_boolean_version_agrees(N, TOPK) -> None
     rows = _rows(random.Random(N * 100 + TOPK), N, 24)
     ref = np.asarray(E.evaluate_batch(word, rows)).reshape(len(rows), -1)
     assert ref.tolist() == [[int(j in T.topk_set(r, TOPK)) for j in range(N)] for r in rows]
+    assert np.array_equal(np.asarray(E.evaluate_batch(word, rows, kernel="reference")).reshape(len(rows), -1), ref), "the kernel"
     got = np.asarray(BS.evaluate_bits(target, _bits(rows, 32))).reshape(len(rows), -1)
     assert np.array_equal(got, ref), target.id
 
@@ -132,6 +133,7 @@ def test_the_settings_and_their_boolean_version_agree_on_any_mask(N, K) -> None:
     masks += [[rng.getrandbits(1) for _ in range(N)] for _ in range(16)] + [[1] * N, [0] * N]
     ref = np.asarray(E.evaluate_batch(word, masks)).reshape(len(masks), -1)
     assert ref.tolist() == [M.butterfly_settings(m, K) for m in masks]
+    assert np.array_equal(np.asarray(E.evaluate_batch(word, masks, kernel="reference")).reshape(len(masks), -1), ref), "the kernel"
     got = np.asarray(BS.evaluate_bits(target, np.asarray(masks, dtype=np.uint8))).reshape(len(masks), -1)
     assert np.array_equal(got, ref), target.id
 
@@ -158,6 +160,12 @@ def test_the_rows_network_is_butterfly_apply_and_its_boolean_version_agrees(N, K
         want.append([w for row in out for w in row])
     ref = np.asarray(E.evaluate_batch(word, sws, rows)).reshape(len(sws), -1)
     assert ref.tolist() == want
+    assert np.array_equal(np.asarray(E.evaluate_batch(word, sws, rows, kernel="reference")).reshape(len(sws), -1), ref), "the kernel"
+    if N > 2:   # the same rows as a history of N - 1 and a pad of one
+        pad = bind(M.DsaButterflyRowsPad, T=N - 1, N=N, K=K, W=W, E=WIDTH)
+        args = (sws, [r[:-1] for r in rows], [r[-1:] for r in rows])
+        for kernel in ("auto", "reference"):
+            assert np.array_equal(np.asarray(E.evaluate_batch(pad, *args, kernel=kernel)).reshape(len(sws), -1), ref), kernel
     got = BS.evaluate_bits(target, np.asarray(sws, dtype=np.uint8), _bits(rows, WIDTH))
     assert np.array_equal(_words(np.asarray(got).reshape(len(sws), K * W, WIDTH)), ref), target.id
 

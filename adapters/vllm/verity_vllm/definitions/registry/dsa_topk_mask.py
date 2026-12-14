@@ -9,7 +9,9 @@ logits, with no `run` value and no advice.
 * `DsaTopKRow` is the long-row check: the three above over the indices 0..N-1, whose output is `sorted(topk_set(scores, TOPK))`.
 
 These are the accelerators (`_v1`); `boolean_dsa_topk_mask` holds the definitions on bits, which circuit-check and
-tests/adapters/vllm/tests/program/test_dsa_topk_mask.py hold equal to them.
+tests/adapters/vllm/tests/program/test_dsa_topk_mask.py hold equal to them.  The concentrator and its settings have kernels on
+arrays (`concentrate_rows`, `settings_rows`), a stage a step, and the mask one (`mask_rows`): a row of the served context's keys
+is evaluated there.
 
 The concentrator is the inverse butterfly over P = 2^L positions, L = ceil(log2 N), position j < N holding row j and the rest
 empty.  Stage t = 0..L-1 has a switch over each pair (p, p + 2^t), p's bit t zero: crossed when its setting bit is 1.  Member j,
@@ -59,7 +61,9 @@ from __future__ import annotations
 import functools
 import heapq
 
+import numpy as np
 from verity.circuits.defs import PrimitiveDefinition, bind, composite, primitive
+from verity.circuits.evaluation import register_kernel
 from verity.circuits.ops.prims import const
 from verity.circuits.refs import Coll, broadcast, concat, strided_view, tuple_of
 from verity.circuits.types import Array, Tuple, Value
@@ -463,6 +467,69 @@ def DsaButterflyRowsPad(B, S, sw, rows_, pad):
     earlier argument to alias, and each row's history was written whole."""
     return B.call(bind(DsaButterflyRows, N=S.N, K=S.K, W=S.W, E=S.E), sw, Coll(Array(S.N, _row(S)), concat([rows_.refs, pad.refs])))
 
+
+# --- the concentrator on arrays ------------------------------------------------------------------------------------------------
+
+def _stages(N: int, K: int):
+    """`butterfly_plan` as arrays: per stage and kind, (the switches' lower positions, their upper ones, whether they swap, their
+    first setting).  A stage's switches share no position, so each kind's is one step over arrays."""
+    i = 0
+    for t, stage in enumerate(butterfly_plan(N, K)):
+        for ps, two in zip(stage, (True, False)):
+            if ps:
+                p = np.asarray(ps, dtype=np.int64)
+                yield t, p, p + (1 << t), two, i
+                i += len(ps)
+
+
+def mask_rows(scores, *, N: int, TOPK: int):
+    """`DsaTopKMask_v1{N,TOPK}` on rows: scores (..., N) f32 words -> (..., N) bits, the TOPK largest `ext` a row (a row's are
+    distinct: each holds its index)."""
+    s = np.asarray(scores).reshape(-1, N).astype(np.uint32)
+    key = np.where(s & np.uint32(0x80000000), ~s, s | np.uint32(0x80000000)).astype(np.uint64)
+    top = np.argpartition(key << np.uint64(32) | (np.uint64(M32) - np.arange(N, dtype=np.uint64)), N - TOPK, axis=1)[:, N - TOPK:]
+    out = np.zeros(s.shape, np.uint8)
+    np.put_along_axis(out, top, 1, axis=1)
+    return out.reshape(np.shape(scores)), None
+
+
+def settings_rows(mask, *, N: int, K: int):
+    """`DsaButterflySettings_v1{N,K}` on rows: mask (..., N) bits -> (..., `butterfly_switches`(N, K)) bits, `butterfly_settings`
+    a row."""
+    m = np.asarray(mask).reshape(-1, N).astype(np.int64) & 1
+    kb, P = rank_bits(K), 1 << max(1, (N - 1).bit_length())
+    valid, rank = np.zeros((len(m), P), np.int64), np.zeros((len(m), P), np.int64)
+    valid[:, :N], rank[:, :N] = m, (np.cumsum(m, axis=1) - m) % (1 << kb) * m
+    out = np.zeros((len(m), butterfly_switches(N, K)), np.uint8)
+    for t, p, q, two, i in _stages(N, K):
+        vl, dl, vh, dh = valid[:, p], rank[:, p], valid[:, q], rank[:, q]
+        sw = np.where(vl == 1, dl >> t & 1, vh & (1 - (dh >> t & 1))) if t < kb else vh
+        out[:, i:i + len(p)] = sw
+        valid[:, p], rank[:, p] = np.where(sw == 1, vh, vl), np.where(sw == 1, dh, dl)
+        valid[:, q], rank[:, q] = (np.where(sw == 1, vl, vh), np.where(sw == 1, dl, dh)) if two else (0, 0)
+    return out.reshape(*np.shape(mask)[:-1], out.shape[1]), None
+
+
+def concentrate_rows(sw, rows_, pad=None, *, N: int, K: int, W: int, E: int, T: int | None = None):
+    """`DsaButterflyRows_v1{N,K,W,E}` on rows (and `DsaButterflyRowsPad_v1`, its rows then its pad): sw (..., switches) bits and
+    rows (..., N, W) words -> (..., K, W) words, `butterfly_apply` a row."""
+    x = np.asarray(rows_).reshape(-1, N if pad is None else T, W)
+    s = np.asarray(sw).reshape(len(x), -1).astype(bool)
+    pos = np.zeros((len(x), 1 << max(1, (N - 1).bit_length()), W), x.dtype)
+    pos[:, :x.shape[1]] = x
+    if pad is not None:
+        pos[:, T:N] = np.asarray(pad).reshape(len(x), N - T, W)
+    for _, p, q, two, i in _stages(N, K):
+        cross, lo, hi = s[:, i:i + len(p), None], pos[:, p], pos[:, q]
+        pos[:, p] = np.where(cross, hi, lo)
+        pos[:, q] = np.where(cross, lo, hi) if two else 0
+    return pos[:, :K].reshape(*np.shape(rows_)[:-2], K, W), None
+
+
+register_kernel(DsaTopKMask, mask_rows, domain="every row")
+register_kernel(DsaButterflySettings, settings_rows, domain="every mask")
+register_kernel(DsaButterflyRows, concentrate_rows, domain="every settings and rows")
+register_kernel(DsaButterflyRowsPad, concentrate_rows, domain="every settings, rows and pad")
 
 DSA_TOPK_MASK_COMPOSITES = [DsaTopKMask, DsaTopKMaskCounted, DsaTopKRow, DsaMaskTagStep, DsaButterflyRoute, DsaButterflySettings,
                             DsaButterflyRows, DsaButterflyRowsPad]
