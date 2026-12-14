@@ -204,6 +204,13 @@ def test_a_stage_two_blocks_values_are_recorded_in_a_replay_of_the_stage_one_blo
         later.rematerialize_io([A.StageTwo(0, t, by_step[2][t][1])])
 
 
+def test_a_recording_is_read_with_each_request_under_the_id_it_names_it_by() -> None:
+    served = "cmpl-x-0-90fe0fb8"   # the engine's own id of the server's request cmpl-x-0, which a recording drops the tail of
+    w = {"held": [{"id": served, "prompt": [1, 2], "tokens": [3], "sampling": {"seed": 5}}], "arrivals": [],
+         "steps": {4: {"tokens": {served: [9]}}, 5: {"tokens": {served: [8]}}}}
+    assert A._before(w, 5) == [{"request_id": "cmpl-x-0", "prompt_token_ids": [1, 2, 3, 9], "seed": 5}]
+
+
 def test_a_replay_that_is_not_the_served_block_and_a_unit_without_a_circuit_are_refused(replayed) -> None:
     epoch = replayed.epoch
     circuit = list(epoch.circuit)

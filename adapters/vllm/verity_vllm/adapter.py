@@ -458,14 +458,17 @@ class Epoch:
 
 def _before(w: Mapping[str, Any], step: int) -> list[dict[str, Any]]:
     """Each request of the stage-one block ``w`` with the token ids it had before step ``step``: its prompt and the
-    tokens it had emitted."""
+    tokens it had emitted, under the id a recording names it by (`engine_driver.external_id`)."""
+    from verity_vllm.engine.engine_driver import external_id
+
     had = {h["id"]: (h, [*h["prompt"], *h["tokens"]]) for h in (*w["held"], *w["arrivals"])}
     for s in sorted(w["steps"]):
         if s >= step:
             break
         for rid, ids in w["steps"][s]["tokens"].items():
             had[rid][1].extend(ids)
-    return [{"request_id": rid, "prompt_token_ids": ids, "seed": r["sampling"].get("seed")} for rid, (r, ids) in had.items()]
+    return [{"request_id": external_id(rid), "prompt_token_ids": ids, "seed": r["sampling"].get("seed")}
+            for rid, (r, ids) in had.items()]
 
 
 def _params(r: Mapping[str, Any]) -> Any:
