@@ -186,56 +186,56 @@ def test_an_epoch_goes_through_the_four_steps(adapter, tmp_path: Path) -> None:
     one = out["stage_one_commit"]
     assert [b["block"] for b in one["blocks"]] == [0, 1, 2] and len(one["root"]) == 128
     assert one["blocks"][0]["bytes"] > 2 * WIDTH and one["bytes"] == sum(b["bytes"] for b in one["blocks"])
-    assert len(out["stage_one"]["drawn"]) == 2 and out["stage_one"]["opened"] is True
-    assert [t["block"] for t in out["stage_two"]] == out["stage_one"]["drawn"]
+    assert len(out["stage_one"]["sampled"]) == 2 and out["stage_one"]["opened"] is True
+    assert [t["block"] for t in out["stage_two"]] == out["stage_one"]["sampled"]
     for t in out["stage_two"]:
         steps = {0: 2, 1: 2, 2: 1}[t["block"]]
-        # the block's interior is committed whole, a step a row, before its values are drawn
+        # the block's interior is committed whole, a step a row, before its values are sampled
         assert t["interior"]["steps"] == steps and t["interior"]["values"] == VALUES * steps and len(t["interior"]["root"]) == 128
         assert t["interior"]["commit"]["rows"] == steps and t["interior"]["commit"]["bytes"] == steps * (16 + VALUES * E_DIGEST)
         assert t["interior"]["hashed_bytes"] == 4 * VALUES * steps and t["interior"]["signatures"] == min(steps, 2)
-        assert 0 < t["drawn"] <= 5 and t["opened"] is True and sum(t["kinds"].values()) == t["drawn"]
+        assert 0 < t["sampled"] <= 5 and t["opened"] is True and sum(t["kinds"].values()) == t["sampled"]
         assert t["rematerialized"] == t["kinds"].get("call", 0) and t["commit"]["bytes"] == 48 * t["rematerialized"]
         assert sorted(t["replay"]) >= ["interior", "kept", "logged"] and t["replay"]["interior"]["differs"] == [] and "check" not in t
     assert out["passed"] == all(set(t["kinds"]) <= {"call", "wire"} for t in out["stage_two"])
-    assert {w.lo for w in adapter.second_engine.windows} == {[0, 2, 4][k] for k in out["stage_one"]["drawn"]}
+    assert {w.lo for w in adapter.second_engine.windows} == {[0, 2, 4][k] for k in out["stage_one"]["sampled"]}
     shutil.rmtree(tmp_path / "recorded")   # the replays' records, which an adapter without a second engine would read
     again = E.through(A.Adapter(tmp_path, adapter.phi, tmp_path / "checkpoint"), b"\1" * 32, 2, 5, lambda o: None)
-    assert again["stage_one"]["drawn"] != [] and again["stage_one_commit"]["root"] != one["root"]
+    assert again["stage_one"]["sampled"] != [] and again["stage_one_commit"]["root"] != one["root"]
     assert "no second engine" in again["stage_two"][0]["refused"] and again["passed"] is False
     epoch.release()
     assert not (tmp_path / EP.ADVICE).exists()
 
 
-def test_values_are_drawn_among_all_a_blocks_ranks_produced_each_as_its_rank_step_and_place() -> None:
+def test_values_are_sampled_among_all_a_blocks_ranks_produced_each_as_its_rank_step_and_place() -> None:
     index = {"steps": [{"step": 0, "at": 0, "n": 2}, {"step": 1, "at": 2, "n": 0}, {"step": 2, "at": 2, "n": 3}]}
     interior = {r: (index, np.zeros(5, np.uint8)) for r in range(2)}
-    drawn = E.drawn_values(derive(b"coin", E.STAGE_TWO, {"root": b"r"}), interior, 10, 64)
-    assert {(b.rank, b.step, b.unit) for b in drawn} == {(r, s, u) for r in range(2) for s, u in ((10, 0), (10, 1), (12, 0), (12, 1), (12, 2))}
-    few = E.drawn_values(derive(b"coin", E.STAGE_TWO, {"root": b"r"}), interior, 10, 3)     # a value drawn twice is one block
-    assert len(drawn) == len(set(drawn)) and 0 < len(few) <= 3 and few == drawn[:len(few)]
-    assert E.drawn_values(derive(b"c", E.STAGE_TWO, {"root": b"r"}), {0: ({"steps": []}, np.zeros(0))}, 0, 4) == []
+    sampled = E.sampled_values(derive(b"coin", E.STAGE_TWO, {"root": b"r"}), interior, 10, 64)
+    assert {(b.rank, b.step, b.unit) for b in sampled} == {(r, s, u) for r in range(2) for s, u in ((10, 0), (10, 1), (12, 0), (12, 1), (12, 2))}
+    few = E.sampled_values(derive(b"coin", E.STAGE_TWO, {"root": b"r"}), interior, 10, 3)     # a value sampled twice is one block
+    assert len(sampled) == len(set(sampled)) and 0 < len(few) <= 3 and few == sampled[:len(few)]
+    assert E.sampled_values(derive(b"c", E.STAGE_TWO, {"root": b"r"}), {0: ({"steps": []}, np.zeros(0))}, 0, 4) == []
     # an interior of some of a block's steps: a value's step is the one its index names
     some = {0: ({"steps": [{"step": 3, "at": 0, "n": 2}, {"step": 7, "at": 2, "n": 1}]}, np.zeros(3, np.uint8))}
-    drawn = E.drawn_values(derive(b"coin", E.STAGE_TWO, {"root": b"r"}), some, 10, 64)
-    assert {(b.rank, b.step, b.unit) for b in drawn} == {(0, 13, 0), (0, 13, 1), (0, 17, 0)}
+    sampled = E.sampled_values(derive(b"coin", E.STAGE_TWO, {"root": b"r"}), some, 10, 64)
+    assert {(b.rank, b.step, b.unit) for b in sampled} == {(0, 13, 0), (0, 13, 1), (0, 17, 0)}
 
 
-def test_under_interior_steps_the_first_coin_draws_the_steps_whose_interior_is_committed(adapter) -> None:
+def test_under_interior_steps_the_first_coin_samples_the_steps_whose_interior_is_committed(adapter) -> None:
     out = E.through(adapter, b"\1" * 32, 3, 64, lambda o: None, n_steps=1)
     epoch = out["epoch"]
     assert [t["block"] for t in out["stage_two"]] == [0, 1, 2]
     for t in out["stage_two"]:
         steps = {0: 2, 1: 2, 2: 1}[t["block"]]
         assert (t["interior"]["block_steps"], t["interior"]["steps"], t["interior"]["values"]) == (steps, 1, VALUES)
-        assert t["interior"]["commit"]["rows"] == 1 and t["opened"] is True and t["drawn"] == VALUES
+        assert t["interior"]["commit"]["rows"] == 1 and t["opened"] is True and t["sampled"] == VALUES
         (step,) = {b.step for b in epoch.found if epoch.found[b]["block"] == t["block"]}
         # the replay that hashes the interior observes that step alone, where the block has others
         interior = next(w for w in adapter.second_engine.windows if w.into and w.into.name == A.INTERIOR and w.lo == 2 * t["block"])
         assert interior.digest == ([step] if steps > 1 else True)
 
 
-def test_each_drawn_value_passes_as_a_wire_or_a_call_its_definition_gives_and_fails_the_epoch_otherwise(adapter) -> None:
+def test_each_sampled_value_passes_as_a_wire_or_a_call_its_definition_gives_and_fails_the_epoch_otherwise(adapter) -> None:
     out = E.through(adapter, b"\1" * 32, 1, 64, lambda o: None, evaluate=True)
     (t,), epoch = out["stage_two"], out["epoch"]
     places = [b.unit for b in epoch.found]
@@ -252,7 +252,7 @@ def test_each_drawn_value_passes_as_a_wire_or_a_call_its_definition_gives_and_fa
     assert out["passed"] is False
 
 
-def test_an_epoch_whose_drawn_values_are_wires_and_calls_that_agree_passes(adapter, monkeypatch) -> None:
+def test_an_epoch_whose_sampled_values_are_wires_and_calls_that_agree_passes(adapter, monkeypatch) -> None:
     monkeypatch.setattr(sys.modules[__name__], "KINDS", ["call", "wire"] * 3)
     twin = {"compared": 2, "agree": True}
     monkeypatch.setattr("verity_vllm.check.match.recorded.read_calls", lambda job: {"fold_s": 0.5, "units": {

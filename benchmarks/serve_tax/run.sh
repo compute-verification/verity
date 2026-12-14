@@ -143,8 +143,8 @@
 # rather than as the served engine's CUDA graphs were (--own-sizes), or ARM=K,...=record:I,I,... on one whose observer
 # records steps I of each window, its first step 0 (rerun.py --record), into OUT/rerun-ARM-K,...-record.
 # EPOCH then takes the epoch each of its arms recorded (prod-epoch, its boundaries set as prod-carried's edges are)
-# through the protocol's steps over the adapter's interface (epoch.py) into OUT/epoch-ARM, drawing EPOCH_STAGE_ONE
-# stage-one blocks and EPOCH_STAGE_TWO units in each; EPOCH_CHECK=1 evaluates each drawn unit's Definition, on a
+# through the protocol's steps over the adapter's interface (epoch.py) into OUT/epoch-ARM, sampling EPOCH_STAGE_ONE
+# stage-one blocks and EPOCH_STAGE_TWO values in each; EPOCH_CHECK=1 evaluates each sampled Call's Definition, on a
 # model whose weights its replays' records fit; EPOCH_CARD names the card the epoch was served on where this job has
 # none (a job that only reads replays an earlier one recorded); EPOCH_INTERIOR_STEPS, EPOCH_WORKERS and EPOCH_FOLD_S
 # are epoch.py's --interior-steps, --workers and --fold-s, and EPOCH_MAX_S the seconds it may take, past which it is

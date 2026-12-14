@@ -9,19 +9,19 @@ adapter's interface (`verity_vllm.adapter`), and what each step took.
    engine's own steps; every stage-one block's input and output values read back from storage
    (`Epoch.rematerialize_io`) and committed, a block one step of row tables (`commit`: a hiding leaf a row, on the CPU),
    under one root over the blocks' (`verity.commitments.row_table`).
-3. Stage one: ``--stage-one`` blocks drawn with the coin (`verity.commitments.randomness`), one row of each opened
+3. Stage one: ``--stage-one`` blocks sampled with the coin (`verity.commitments.randomness`), one row of each opened
    against the epoch's root.
-4. Stage two: each drawn block's interior (`Epoch.interior`: every value every step's calls produced on every rank,
+4. Stage two: each sampled block's interior (`Epoch.interior`: every value every step's calls produced on every rank,
    each by its SHA-512, from a replay of the block on a second engine built as the served one, eager
    (`rerun.second_engine`), which the adapter refuses unless the replay's tokens and K/V are the served ones) is
-   committed, a rank a table and a step a row, before its coin; ``--stage-two`` values are drawn among them, and the
-   adapter rematerializes the Call that produced each (two more replays), whose values are committed. A drawn value is
+   committed, a rank a table and a step a row, before its coin; ``--stage-two`` values are sampled among them, and the
+   adapter rematerializes the Call that produced each (two more replays), whose values are committed. A sampled value is
    a ``call`` (the engine's call that produced it folds to Calls of Definitions), a ``wire`` (a copy or a view, which
    a circuit has no gate for), a ``gap`` (a call no Definition states) or ``unread`` (a call the fold failed on).
-   With ``--check`` each drawn Call's Definition is evaluated on its recorded inputs and held to its recorded outputs
-   (`check`). A drawn value passes where it is a wire, or a Call whose value the last replay hashed as the interior
+   With ``--check`` each sampled Call's Definition is evaluated on its recorded inputs and held to its recorded outputs
+   (`check`). A sampled value passes where it is a wire, or a Call whose value the last replay hashed as the interior
    has it and whose Definition agrees; any other fails the epoch (``failed``, by what it is). Under
-   ``--interior-steps`` the first coin also draws that many steps of each drawn block, and the interior committed
+   ``--interior-steps`` the first coin also samples that many steps of each sampled block, and the interior committed
    before the second coin is theirs alone: the replay observes no other step, and a step outside them is never checked.
 
 The interior's values are hashed on the host, from copies of the card's memory that are dropped once hashed. Its
@@ -154,7 +154,7 @@ def tree(context: bytes, roots: list[bytes]) -> Any:
 
 
 def opened(over: Any, at: int, step: Any, tables: list, key: Any) -> bool:
-    """Whether a row of the committed block ``step``, drawn with ``key``, opens with its row and salt against the
+    """Whether a row of the committed block ``step``, sampled with ``key``, opens with its row and salt against the
     block's root, and that root, the leaf at ``at`` of the epoch's tree ``over``, against the epoch's."""
     from verity.commitments import row_table as RT
 
@@ -192,8 +192,8 @@ def described(circuit: list[dict[str, Any]], advice: list[dict[str, Any]], compi
             "engine_s_per_step": statistics.median(between) if between else None}
 
 
-def drawn_values(key: Any, interior: Mapping[int, tuple[Mapping[str, Any], Any]], first: int, n: int) -> list[Any]:
-    """``n`` stage-two blocks drawn with ``key`` among the values of ``interior`` (`Epoch.interior`), whose block's
+def sampled_values(key: Any, interior: Mapping[int, tuple[Mapping[str, Any], Any]], first: int, n: int) -> list[Any]:
+    """``n`` stage-two blocks sampled with ``key`` among the values of ``interior`` (`Epoch.interior`), whose block's
     first step is ``first``: each a rank, then one of the values the steps it holds produced, each as likely as
     another."""
     from verity_vllm.adapter import StageTwo
@@ -216,10 +216,10 @@ def short(text: Any) -> str:
 
 
 def tally(epoch: Any, blocks: list[Any], values: Mapping[Any, Any], evaluated: bool) -> dict[str, Any]:
-    """What the adapter found of the drawn ``blocks`` (`Epoch.found`), counted: by ``kinds``; the gaps and the wires by
+    """What the adapter found of the sampled ``blocks`` (`Epoch.found`), counted: by ``kinds``; the gaps and the wires by
     the engine's call, the unread by reason, the Calls by Definition; the Calls whose value the last replay did not
     hash as the interior has it (``not_committed``) and those it kept no values of (``not_kept``, by reason); and
-    ``failed``, the drawn values that do not pass (the module's docstring), by what each is."""
+    ``failed``, the sampled values that do not pass (the module's docstring), by what each is."""
     kinds: Counter[str] = Counter()
     by: dict[str, Counter[str]] = {k: Counter() for k in ("gap", "wire", "unread", "call", "not_kept", "failed")}
     not_committed = 0
@@ -264,10 +264,10 @@ def check(epoch: Any, blocks: list[Any]) -> dict[str, Any]:
 
 def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[dict[str, Any]], None],
             evaluate: bool = False, n_steps: int = 0) -> dict[str, Any]:
-    """The epoch ``adapter`` records taken through the protocol's steps (the module's docstring) under ``coin``, drawing
-    ``n_one`` stage-one blocks and ``n_two`` values in each one's interior, and with ``evaluate`` holding each drawn
+    """The epoch ``adapter`` records taken through the protocol's steps (the module's docstring) under ``coin``, sampling
+    ``n_one`` stage-one blocks and ``n_two`` values in each one's interior, and with ``evaluate`` holding each sampled
     Call to its Definition (`check`): what each step took and found, handed to ``write`` as it grows. Under
-    ``n_steps`` a drawn block's interior is that of ``n_steps`` of its steps, drawn with the first coin."""
+    ``n_steps`` a sampled block's interior is that of ``n_steps`` of its steps, sampled with the first coin."""
     from verity.commitments import row_table as RT
     from verity.commitments.randomness import derive
     from verity_vllm.adapter import Epoch, StageOne
@@ -302,7 +302,7 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
     if not blocks:
         raise SystemExit(f"{epoch.dir} holds {len(boundaries)} boundaries: a stage-one block is the steps between two")
     # a block's committed rows are as large as its values, so the driver holds one block's at a time: of the others
-    # their roots and salts, under which a drawn block is committed again to be opened
+    # their roots and salts, under which a sampled block is committed again to be opened
     roots, salts, took = {}, {}, []
     for k in blocks:
         t = time.monotonic()
@@ -318,17 +318,17 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
                                "root": root.hex()}
     write(out)
     key = derive(coin, STAGE_ONE, {"root": root})
-    drawn = [blocks[i] for i in key.subset(min(n_one, len(blocks)), len(blocks), "blocks")]
+    sampled = [blocks[i] for i in key.subset(min(n_one, len(blocks)), len(blocks), "blocks")]
 
     def opens(k: int) -> bool:
         step, tables, _ = commit(context, k, epoch.rematerialize_io([StageOne(k)])[StageOne(k)], salts[k])
         return step.root == roots[k] and opened(over, blocks.index(k), step, tables, key)
 
-    out["stage_one"] = {"drawn": drawn, "opened": all(opens(k) for k in drawn)}
+    out["stage_one"] = {"sampled": sampled, "opened": all(opens(k) for k in sampled)}
     out["stage_two"] = []
     write(out)
     first = {r["boundary"]: r["before_step"] for r in advice if r["kind"] == "boundary"}
-    for k in drawn:
+    for k in sampled:
         one: dict[str, Any] = {"block": k}
         out["stage_two"].append(one)
         t = time.monotonic()
@@ -351,9 +351,9 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
             "commit": c, "root": step.root.hex()}
         write(out)
         two = derive(coin, STAGE_TWO, {"root": step.root})
-        mine = drawn_values(two, interior, first[k], n_two)
-        one["drawn"] = len(mine)
-        # each drawn value's step, a row of its rank's table, opens against the interior's root
+        mine = sampled_values(two, interior, first[k], n_two)
+        one["sampled"] = len(mine)
+        # each sampled value's step, a row of its rank's table, opens against the interior's root
         row = {x["step"]: i for i, x in enumerate(interior[0][0]["steps"])}
         one["opened"] = all(RT.verify_step(step.root, step.context, step.step, len(tables), len(tables[b.rank][0]),
                                            step.open(b.rank, [at]), {at: (*tables[b.rank][0][at], tables[b.rank][1][at])})
@@ -386,16 +386,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--checkpoint", type=Path)
     ap.add_argument("--tp", type=int, default=1, help="the tensor-parallel width the epoch was served at")
     ap.add_argument("--card", help="the data sheet of the card the epoch was served on (default: the card this runs on)")
-    ap.add_argument("--stage-one", type=int, default=1, help="the stage-one blocks drawn")
-    ap.add_argument("--stage-two", type=int, default=8, help="the values drawn in each drawn block's interior")
+    ap.add_argument("--stage-one", type=int, default=1, help="the stage-one blocks sampled")
+    ap.add_argument("--stage-two", type=int, default=8, help="the values sampled in each sampled block's interior")
     ap.add_argument("--interior-steps", type=int, default=0,
-                    help="the steps of a drawn block, drawn with the first coin, whose interior is committed (default: every step)")
+                    help="the steps of a sampled block, sampled with the first coin, whose interior is committed (default: every step)")
     ap.add_argument("--workers", type=int, default=8, help="the processes that fold a replay's recordings")
     ap.add_argument("--fold-s", type=float,
                     help="the seconds a fold of one step of one rank may take: past them it is stopped and its values are unread")
     ap.add_argument("--coin", default="00" * 32, help="the verifier's coin, hex: a benchmark's stand-in for a live one")
     ap.add_argument("--check", action="store_true",
-                    help="evaluate each drawn Call's Definition: the replay then keeps the weights it reads")
+                    help="evaluate each sampled Call's Definition: the replay then keeps the weights it reads")
     ap.add_argument("--release", action="store_true", help="delete the epoch's values at the end (Epoch.release)")
     ap.add_argument("--private", type=Path, required=True,
                     help="a directory outside every run's, for the edges the second engine keeps")

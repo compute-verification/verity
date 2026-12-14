@@ -132,20 +132,20 @@ steps.
 `epoch.py` takes the epoch an arm recorded (`prod-epoch`) through the protocol's steps over the adapter's interface
 (`EPOCH="prod-epoch"`, into `OUT/epoch-prod-epoch`): it registers the compiler for φ, compiles the circuit description
 from the advice and times it against the engine's own steps, reads every stage-one block's input and output values
-back from storage and commits them (row tables of hiding leaves, on the CPU), and draws `EPOCH_STAGE_ONE` stage-one
-blocks with its coin. Each drawn block is replayed on a second engine built as the served one, eager, which the adapter
+back from storage and commits them (row tables of hiding leaves, on the CPU), and samples `EPOCH_STAGE_ONE` stage-one
+blocks with its coin. Each sampled block is replayed on a second engine built as the served one, eager, which the adapter
 refuses where the replay's tokens or K/V are not the served ones: the replay's observer hashes every value every
 step's calls produce on every rank and keeps none, and the driver commits those digests, the block's interior, before
-it draws `EPOCH_STAGE_TWO` values among them. Two more replays of the block rematerialize the Call that produced each
-drawn value: one logs the drawn steps' calls, which the fold reads as Calls of Definitions, and one keeps the views
-those Calls read. With `EPOCH_CHECK` each drawn Call's Definition is evaluated on its operands and held to its
-results. A drawn value passes where it is a wire (a copy or a view) or a Call whose value the last replay hashed as
+it samples `EPOCH_STAGE_TWO` values among them. Two more replays of the block rematerialize the Call that produced each
+sampled value: one logs the sampled steps' calls, which the fold reads as Calls of Definitions, and one keeps the views
+those Calls read. With `EPOCH_CHECK` each sampled Call's Definition is evaluated on its operands and held to its
+results. A sampled value passes where it is a wire (a copy or a view) or a Call whose value the last replay hashed as
 the interior has it and whose Definition agrees; a call no Definition states, a call the fold fails on, and a Call
-that does not agree each fail the epoch (`passed`). Under `EPOCH_INTERIOR_STEPS` the first coin also draws that many
-steps of each drawn block, and the interior committed before the second coin is theirs alone (the replay observes no
+that does not agree each fail the epoch (`passed`). Under `EPOCH_INTERIOR_STEPS` the first coin also samples that many
+steps of each sampled block, and the interior committed before the second coin is theirs alone (the replay observes no
 other step). `EPOCH_FOLD_S` bounds each fold, a step of a rank, in seconds: one stopped leaves its step's values
 unread, which fails the epoch; `EPOCH_WORKERS` is how many folds run at once, and `EPOCH_MAX_S` bounds the whole step.
-epoch.json has what each step took, what the boundaries cost of the serving, each drawn block's values by what
+epoch.json has what each step took, what the boundaries cost of the serving, each sampled block's values by what
 produced them, and what of the served launch φ leaves out.
 
 The workload is the trace corpus's (`benchmarks/network_e2e/traces`: C4 prompts of 16 to 1,024 tokens, about 60% behind
