@@ -14,8 +14,9 @@ Non-interference: the observer never mutates tensors, never synchronises, keeps 
 call (only `ViewDesc`s, which are plain ints/strings), and records a `Note` before re-raising an exception.
 
 An unlogged step (`Recorder.unlogged`) writes none of its calls: each still takes its id, re-enters as a logged one does
-and is handed to the recorder's hooks, so a call has one id whether its step is logged or not, at a fraction of a logged
-call's time.
+and is handed to the recorder's hooks, so a call has one place in its step whether the step is logged or not, at a
+fraction of a logged call's time. The capture runs an unlogged step whose hooks would keep nothing with the recorder
+inactive, where a call takes no id.
 
 `encode_arg` is the one encoder for arguments / outputs: tensors -> `ViewDesc` via `StorageAdapter.view_of`;
 None / bool / int / float / str as they are; lists and tuples -> lists; dicts -> dicts keyed by `str(key)`; dtype /

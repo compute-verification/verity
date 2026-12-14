@@ -35,15 +35,19 @@ the call's (the `path` of its index entry) as a view of the tensor's storage: a 
 nothing else of the step.  A step of a full-size model has more tensors than a capture can keep; the calls a reader
 names are few.
 
-Digests (`digest_dir`): of every step, logged or not (or of `digest_steps` alone), the SHA-512 of each value its calls produce, in the order they
-produce them: the tensors an aten call returns, unless it returns a view of what it was given or memory it did not
-write (``empty``); every tensor another
-call (a custom op, a Python entry point, a Triton launch) is handed or returns, which it may have written. Each is
+Digests (`digest_dir`): of every step, logged or not (or of `digest_steps` alone), the SHA-512 of each value its
+calls produce, in the order they produce them: the tensors an aten call returns, unless it returns a view of what it
+was given or memory it did not write (``empty``); every tensor another call (a custom op, a Python entry point, a
+Triton launch) is handed or returns, which it may have written. Each is
 copied as a snapshot is and hashed at the step's end, and nothing of it is kept but the digest: ``digests.bin`` holds
 a record a value (`DIGEST`: the call's id, the tensor's path there, the bytes its view spans and their digest; a
 weight or buffer has none, and one over `digest_max_bytes` or not readable on the host is listed without one), and
 ``digests.json`` each step's place in it, with the step's first call id and its signature: a hash of its calls' names
 and of the shapes of what they produced, which two steps that ran the same calls share.
+
+A step that is not logged (`log_steps`), hashed or listed for snapshots runs unobserved: its calls take no id, so a
+call's id counts the calls of the observed steps before it, and its place in its own step is what two captures that
+observe other steps share.
 """
 
 from __future__ import annotations
@@ -52,6 +56,7 @@ import hashlib
 import json
 import time
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -112,6 +117,8 @@ DIGEST = np.dtype([("event", "<i8"), ("path", "<i4"), ("kind", "u1"), ("nbytes",
 DIGESTS, DIGEST_INDEX = "digests.bin", "digests.json"
 #: the calls that hand back memory they did not write, whose bytes are no value
 UNWRITTEN = ("aten.empty", "aten.new_empty")
+#: the threads a step's copies are hashed on
+HASH_THREADS = 8
 
 
 def read_digests(directory: Path) -> tuple[dict[str, Any], np.ndarray]:
@@ -168,6 +175,7 @@ class Capture:
         self._dig_rows: list[tuple] = []
         self._dig_paths: dict[str, int] = {}
         self._dig_views: dict[str, bool] = {}
+        self._dig_pool: ThreadPoolExecutor | None = None
         self._dig_steps: list[dict] = []
         self._dig_written = 0
         self._dig_sig: Any = None
@@ -248,6 +256,9 @@ class Capture:
             self.writer.close()
         if self.cfg.snapshot_dir is not None and self.cfg.snapshot_steps:
             self._write_snapshot_index()
+        if self._dig_pool is not None:
+            self._dig_pool.shutdown()
+            self._dig_pool = None
         if self._dig_file is not None:
             self._dig_file.close()
             self._dig_file = None
@@ -415,6 +426,9 @@ class Capture:
         if cfg.mode == "empty":
             with EmptyMode():
                 return fn()
+        st = self._cur
+        if st is not None and rec.unlogged and self._dig_sig is None and st.step not in cfg.snapshot_steps:
+            return fn()       # nothing is kept of the step's calls: it runs unobserved, and its calls take no id
         rec.active = True
         rec.phase = ("other" if (phase == "forward" and self.namer is not None) else phase)
         rec._root_forward = False
@@ -911,10 +925,13 @@ class Capture:
             torch.cuda.synchronize()
         self.timing["sync_s"] += (t1 := time.perf_counter()) - t0
         none = bytes(64)
-        for eid, at, nbytes, host in self._dig_pending:
-            hashed = not isinstance(host, int)
-            self._dig_rows.append((eid, at, 0 if hashed else host, nbytes,
-                                   np.frombuffer(hashlib.sha512(host.numpy()).digest() if hashed else none, np.uint8)))
+        if self._dig_pool is None:
+            self._dig_pool = ThreadPoolExecutor(HASH_THREADS)
+        # hashlib hashes a buffer outside the interpreter's lock, so the copies are hashed on threads
+        digests = self._dig_pool.map(lambda x: none if isinstance(x[3], int) else hashlib.sha512(x[3].numpy()).digest(),
+                                     self._dig_pending)
+        for (eid, at, nbytes, host), digest in zip(self._dig_pending, digests):
+            self._dig_rows.append((eid, at, host if isinstance(host, int) else 0, nbytes, np.frombuffer(digest, np.uint8)))
         self._dig_pending = []
         assert self._dig_arena is not None
         self._dig_arena.reset()

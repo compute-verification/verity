@@ -421,6 +421,25 @@ def test_every_steps_produced_values_are_hashed_whether_its_calls_are_logged_or_
     assert ([(e.id, e.op, e.parent) for e in events1 if isinstance(e, E.DispatchEnter)]
             == [(e.id, e.op, e.parent) for e in events if isinstance(e, E.DispatchEnter) and e.step == 1])
     assert [e.step for e in events1 if isinstance(e, E.StepStart)] == list(range(len(S.STEPS)))
+    # a step nothing is kept of runs unobserved: with step 1 alone logged and hashed, its calls are the capture's first,
+    # each at its place in the step, and its digests are the same but for the calls' ids
+    capture, runner = S._capture(tmp_path / "alone", ObserverConfig(
+        triton=False, digest_dir=tmp_path / "alone" / "digests", log_steps=frozenset({1}), digest_steps=frozenset({1}),
+        arena_bytes=1 << 16), S.STEPS)
+    for k in range(len(S.STEPS)):
+        S._step(runner, k)
+    assert capture.close()["errors"] == []
+    index2, rows2 = _digests(tmp_path / "alone" / "digests")
+    (at,), (was,) = index2["steps"], [x for x in index["steps"] if x["step"] == 1]
+    assert (at["step"], at["first"], at["n"], at["signature"]) == (1, 1, was["n"], was["signature"]) and was["first"] > 1
+    assert at["next"] - at["first"] == was["next"] - was["first"]
+    mine = rows[was["at"]:was["at"] + was["n"]]
+    assert (rows2["event"] - at["first"]).tolist() == (mine["event"] - was["first"]).tolist()
+    assert rows2["digest"].tobytes() == mine["digest"].tobytes()
+    events2 = list(read_log(tmp_path / "alone" / "log.jsonl"))
+    assert ([(e.id - at["first"], e.op) for e in events2 if isinstance(e, E.DispatchEnter)]
+            == [(e.id - was["first"], e.op) for e in events if isinstance(e, E.DispatchEnter) and e.step == 1])
+    assert [e.step for e in events2 if isinstance(e, E.StepStart)] == list(range(len(S.STEPS)))
 
 
 def test_a_value_over_the_limit_is_listed_without_a_digest_and_a_custom_calls_arguments_are_hashed(tmp_path, syncs):
