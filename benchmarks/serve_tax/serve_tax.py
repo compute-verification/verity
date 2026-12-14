@@ -1123,7 +1123,7 @@ def close_epoch(port: int, served: str, d: Path, wait_s: float = 120.0) -> bool:
 
     epoch = Epoch(d)
     epoch.close()
-    body = {"model": served, "prompt": [1], "max_tokens": 256, "ignore_eos": True, "user": "close"}
+    body = {"model": served, "prompt": [1], "max_tokens": 256, "temperature": 0, "ignore_eos": True, "user": "close"}
     req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/completions", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     end = time.monotonic() + wait_s
