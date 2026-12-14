@@ -102,7 +102,9 @@ def profile_manifest(engine: Engine, *, adapter_revision: str, wheel_sha256: str
                 manifest["backends"]["int8_k_scales"] = int8_k_scales_of(engine.model)
         # the MoE gates' cuteDSL ll_bf16_gemm tier (M <= 16), which leaves no torch op behind: written only when a gate took it, so
         # every record without such a gate keeps its profile id
-        from verity_vllm.program.frontend.kernel_readback import moe_gate_ll_bf16_gemm_of
+        from verity_vllm.program.frontend.kernel_readback import (
+            moe_gate_ll_bf16_gemm_of,
+        )
         if moe_gate_ll_bf16_gemm_of(engine.model):
             manifest["backends"]["moe_gate_ll_bf16_gemm"] = True
         kernel_config = engine.kwargs.get("kernel_config")
