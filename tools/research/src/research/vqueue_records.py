@@ -6,7 +6,8 @@ The run is a lock run (`Landing.launch_locks`: `train.sh SHA MACHINES --deferred
 train.sh), on the queue's machines (`Landing.on`), judged by `lock_outcome`: one its machine failed (lost, killed, out of disk
 or memory, its Lean pool closed: `machine_fault`) runs again once on the other machines (`resend_locks`); one that registered
 no run, never ran or was stopped is infra, which the loop launches again once, and one whose launch placed nothing for its
-machines' state (`UNPLACED_RE`) is infra the loop launches again whatever its count; one that failed refuses.  A passed run passes
+machines' state (`UNPLACED_RE`) is infra the loop launches again whatever its count; one that failed only the sampled recompile
+of modules no member changes (`SAMPLED_CODES`) is infra, launched again once; one that failed otherwise refuses.  A passed run passes
 once its Lean report
 (`merge.lean_report`) can be read: every package it regenerated is committed, and a change to what a guarantee says (the
 report's `statement_changes`: a guarantee's statement, a definition one reads, a listed premise or listed compile-time code)
@@ -40,7 +41,7 @@ from pathlib import Path
 from .landing import (ACTIVE, CI, LEAN_STEP, NOT_STARTED, PROGRESS, SIGTERM_RC, Landing, _step_log, failed_steps, killed,
                       step_records)
 from .merge import AUDIT, bookkeeping_warnings, lean_report
-from .queue import IDENTITY, QueueError, _git, _out
+from .queue import IDENTITY, QueueError, _git, _out, changed
 from .vqueue import FAIL, INFRA, PASS, PENDING, RecordsRun
 
 #: what is told of the bookkeeping a records run repaired, and to whom (`bookkeeping_told`)
@@ -62,6 +63,10 @@ LOCK = "lean-audit.json"
 #: the tail of a train.sh whose check.py placed nothing for its machines' state (each skipped for its deadline, no ssh
 #: reaching it or the register's stopped mark: check.py's `UNPLACED_RC`, which `test_placement.py` holds this to)
 UNPLACED_RE = re.compile(r"\btrain: check\.py exited 75 before launching a run\b")
+#: a records run's failure codes when only its sampled recompile failed: a module's build, restored from the artifact cache,
+#: differs from what its source compiles to (`sampled`, which evicts that entry), and the packages that require that one by
+#: path (`requires.sampled`)
+SAMPLED_CODES = frozenset({"sampled", "requires.sampled"})
 #: the subject a lock commit opens with (`lock_message`), before the PRs whose records it regenerated
 LOCK_SUBJECT = "Lock records regenerated for "
 
@@ -136,7 +141,8 @@ def judge(driver: Landing, rec: dict | None) -> RecordsRun:
     """The records run `start` recorded in ``rec``.  Pending while it launches or runs; infra when it registered no run
     (``rec`` None, or a detached launch that printed no run ids), never ran or was stopped, `unplaced` when its launch, or
     its resend's, placed nothing for its machines' state (`UNPLACED_RE`); launched again once elsewhere
-    when its machine failed it, and pending then; fail when it failed (or its resend registered no run), or passed with
+    when its machine failed it, and pending then; infra when only the sampled recompile of modules no member changes failed it
+    (`_sampled_only`); fail when it failed otherwise (or its resend registered no run), or passed with
     records that can't be committed (`_passed`); else pass.  A passed run whose Lean report can't be read yet is pending,
     with why.  Every verdict but pending is kept in ``rec`` (``verdict``, with the run that passed) and read from there."""
     if rec is None:
@@ -170,8 +176,46 @@ def judge(driver: Landing, rec: dict | None) -> RecordsRun:
     if outcome == "unrun":
         return _keep(rec, RecordsRun(INFRA, f"it never ran or was stopped ({' '.join(ids)})"))
     if outcome == "failed":
+        try:
+            mods = _sampled_only(driver, rec, states)
+        except Exception as e:  # noqa: BLE001  (a report or tree it can't read leaves the failure the candidate's: never a dead tick)
+            driver.q.log(f"research queue vqueue: {what}: whether only its sampled recompile failed it can't be read "
+                         f"({type(e).__name__}: {e}), so the failure stands as the candidate's")
+            mods = []
+        if mods:
+            return _keep(rec, RecordsRun(INFRA, f"it failed only the sampled recompile of {', '.join(mods)}, which no member "
+                                                "changes: a cached build its run evicted, so it is launched again"))
         return _keep(rec, RecordsRun(FAIL, f"it failed: {why}"))
     return _passed(driver, rec, why)
+
+
+def _sampled_only(driver: Landing, rec: dict, states: dict) -> list[str]:
+    """The modules whose sampled recompile alone failed records run ``rec`` (every failing package's codes, in each of its runs
+    that ran and failed, in `SAMPLED_CODES`), when the candidate's change since its merge base with `main` holds none of their
+    sources; else none, and the failure is the candidate's.  A Lean report that isn't a document, and a `sampled` failure that
+    names no module (the sample couldn't run), are none; one or a tree that can't be read raises, which `judge` takes as none."""
+    repo, tip = driver.repo, rec["tip"]
+    failed = [r for r, (_st, rc, *_) in states.items() if rc not in (0, None, NOT_STARTED, SIGTERM_RC)]
+    failing: list[dict] = []
+    for rid in failed:
+        if not isinstance(report := lean_report(driver.q.store, rid, driver.fetch), dict):
+            return []
+        failing += [p for p in (report.get("packages") or ()) if isinstance(p, dict) and p.get("failure_codes")]
+    if not failing or any(set(p["failure_codes"]) - SAMPLED_CODES
+                          or len(p.get("failure_entries") or ()) != len(p["failure_codes"]) for p in failing):
+        return []
+    named = [e for p in failing for c, e in zip(p["failure_codes"], p["failure_entries"]) if c == "sampled"]
+    if not named or not all(isinstance(e, str) and e for e in named):
+        return []
+    mods = sorted(set(named))
+    base = _git(repo, "merge-base", "origin/main", tip, check=False).stdout.strip()
+    if not base:
+        return []
+    files = changed(repo, base, tip)
+    sources = {m: m.replace(".", "/") + ".lean" for m in mods}
+    if any(f == src or f.endswith("/" + src) for src in sources.values() for f in files):
+        return []
+    return mods
 
 
 def _passed(driver: Landing, rec: dict, rid: str) -> RecordsRun:
