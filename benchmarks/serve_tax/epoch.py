@@ -315,6 +315,7 @@ def main(argv: list[str] | None = None) -> int:
     under = R.served_under(SECOND, a.out / ".site", a.private, tactics)
     R.use_env(under, a.out / ".site")
     R.refuse_tactics(tactics, under, meta.get("autotune"))
+    sys.path.insert(0, str(ROOT / "benchmarks/harness"))
     from verity_bench import kit
     from verity_vllm.adapter import Adapter, Epoch
 
