@@ -22,6 +22,7 @@ from verity.commitments import registered_value as RV
 from verity.commitments.periods import interface as IF
 from verity.protocols.proof.spot.prover import docket as DK
 from verity.protocols.proof.spot.verifier.one_stage import registered as REG
+from verity.protocols.proof.spot.verifier.one_stage import verifier as OSV
 
 ROOT = Path(__file__).resolve().parents[2]
 LEAN = ROOT / "verity" / "protocols" / "proof" / "flock" / "verifier" / ".lake" / "build" / "bin"
@@ -97,7 +98,8 @@ def window(d: Path, own: str | None = None, tie: dict | None = None, after: dict
 
 def tmpl_unit_exe(d: Path) -> Path:
     """`flock-tmpl-unit` compiled into ``d``: a Lake package of its own there that requires the verifier's package by
-    path, so it links that package's build (which `binaries` holds built) and copies none of it."""
+    path, so it links that package's build (which `binaries` holds built) and copies none of it; built under the tree's
+    one Lake build lock (`verifier.executable`)."""
     pkg = d / "flock-tmpl-unit-pkg"
     pkg.mkdir(parents=True, exist_ok=True)
     verifier = LEAN.parents[2]
@@ -106,11 +108,7 @@ def tmpl_unit_exe(d: Path) -> Path:
     (pkg / "lakefile.toml").write_text(
         f'name = "flock_tmpl_unit"\n\n[leanOptions]\nautoImplicit = false\n\n[[require]]\nname = "flock_verifier"\n'
         f'path = "{verifier}"\n\n[[lean_exe]]\nname = "flock-tmpl-unit"\nroot = "{TMPL_UNIT.stem}"\n')
-    p = subprocess.run(["lake", "build", "flock-tmpl-unit"], cwd=pkg, capture_output=True, text=True)
-    exe = pkg / ".lake" / "build" / "bin" / "flock-tmpl-unit"
-    if p.returncode != 0 or not exe.is_file():
-        raise RuntimeError(f"lake build flock-tmpl-unit in {pkg}: {p.stdout[-2000:]}\n{p.stderr[-2000:]}")
-    return exe
+    return OSV.executable("flock-tmpl-unit", pkg)
 
 
 def binaries(d: Path, tmpl_unit: Path | None = None, compiled: bool = False) -> dict[str, Path]:
