@@ -54183,7 +54183,7 @@
    }
   },
   "Spot.Docket": {
-   "digest": "f9d1981301ba9921459d69de3013a67b3630afc7a7fd67712f3f665787de8728",
+   "digest": "59118aca4d1012f705f5c3d5d743fa6463738cb8f0b954f7df19a59f8e751fcf",
    "definitions": {
     "Spot.Docket.Earlier": "2297adb9b5c2ec8483c5e7157ef78f696f5b51f938ef125801ac2ec4a46a04df",
     "Spot.Docket.Earlier.casesOn": "72bbf6c22573a442fca4ac766bab2deeb84463106b925b3504f896b09a86c4e7",
@@ -54193,6 +54193,7 @@
     "Spot.Docket.KEYS": "3c98476a652d4839b797200906d621faae5eb2489fea4ff99faa9930f70caa7b",
     "Spot.Docket.KEYS_V2": "38b325b1c682d03163fb2ebf7b54f27b48dfdd2967aca90e2d51c3f9bab98cee",
     "Spot.Docket.KINDS": "f354cb155b2632cc9be06fcb8166bd3b5dd411bc511a4cca14230ce012d15b52",
+    "Spot.Docket.PINNED_PROGRAM": "b64da3677a7f62332ed9883ec0eb733a30429b10c663dbbcd33aed9139d0a981",
     "Spot.Docket.PROTOCOL": "4a1d3f83cafc1e9eacc532bc3b72a7fac38687feacf4b0eabbda5ccc3fc2c232",
     "Spot.Docket.Pool": "55a66a25ccf843c47bcd835a11a48061a97a727514d7f6b206c53b9756f87a1e",
     "Spot.Docket.Pool.chains": "6709cb9d6ac6e9ec118090d3a1144fcc5e7792732e4017eecb28fe938a4b8e2b",
@@ -54214,7 +54215,7 @@
     "Spot.Docket.PortIndex.last": "4035ee12c6ab3db0ea81771273da49fa5fde5b2dfe76d00ee249ee3b8b5c2501",
     "Spot.Docket.PortIndex.rec": "8f5a72695d07713f49a0ae8076a28e292949afda9ec097a122d37c59d2c91c1e",
     "Spot.Docket.ROOT_KEYS": "d82d2ae2f09481ba64f1b103445f118b4bd8d057a7cf5e6f7a5146a44cb58054",
-    "Spot.Docket.Verifier": "204f3d20bfdbd6553eeeda5b4844f5b450a3623adc12b57d731338ef6dd5a03a",
+    "Spot.Docket.Verifier": "53ed2d65bb8cd706ce1514b668203443dafddad366150bd983d6098075c65c2a",
     "Spot.Docket.Verifier.anchors": "06f122910d28d9e9ac7bd01c32a146c3b2398811cbc1e4c737c5cc3d68516d82",
     "Spot.Docket.Verifier.binding": "7742d7027cb8362dc59e612461d974c937a2cbac4b7a9b7bd5a97f601f4e6910",
     "Spot.Docket.Verifier.certified": "a9033cd1f5cdd568ba6dcd3c9ccf57007189a59a9bb0ebc9e08702b452100241",
@@ -54228,6 +54229,7 @@
     "Spot.Docket.Verifier.params": "ca168355d0e49bcb73fa9a4e12149c2d91425411bb6473c2523773a087b2137a",
     "Spot.Docket.Verifier.partition": "bc5fbc321c4cbf28b0282e4ac371f6712b83e97b5748ea142267e1466361fd37",
     "Spot.Docket.Verifier.pinned": "ab07c21d37f44824bbae6aaeae4d013551048da78b6bbbb096cf082404207c91",
+    "Spot.Docket.Verifier.pinnedPrograms": "a5b1206afe6c78fa823126f7224889b4f1725f3ff42578e3be7b9f5b1c9100a5",
     "Spot.Docket.Verifier.pool": "bd3a807fd779203fe18407275bf4d18bd3188938c78e0cb55fbe8bd621aa8275",
     "Spot.Docket.Verifier.ports": "414016b3d44c9d319e8fefb0dd9452a0625a30590875dd8dde6566288b87b0fe",
     "Spot.Docket.Verifier.program": "7bb80404a23d985d0ad49eed64085e03cd43f62c044af86010cdb19a3849a8bf",
@@ -54264,7 +54266,8 @@
     "Spot.Docket.outputPort": "0a8dc250dfb51a4e6c90f5f092efb37695ff73fe2b990b452ea800a5496f171b",
     "Spot.Docket.outputRoot": "3f199d970c71da0c07dd15be2b8db5e61b5ea12dc9546e89738f66158ccb86be",
     "Spot.Docket.outputValue": "8356161a51108224326092873bd7aab399ac465ead1dbfef3c7328722f484a84",
-    "Spot.Docket.ownEntries": "2ee26eb431e046d9f423a8bd0cb1905bb13a774f3399df81a4aed929ceb0d7cb",
+    "Spot.Docket.ownEntries": "078bee88fe070633d1f5e24598097304650ad235e575cec70ad3e9073e3a5060",
+    "Spot.Docket.pinnedProgram": "22035edfc1c2a5498252db32b43f0cc991e7fcb076c67ea52f712902bc7af849",
     "Spot.Docket.poolOpen": "963c27d638adba58419d0212264e470d329f888628e27e4e8792bbf3295282a3",
     "Spot.Docket.portIndex": "53e90a3e26361af0ebfc50aa0c018858f90a913d43ee20846ddd63bd6a8d383e",
     "Spot.Docket.portsAccepted": "c17bc2e14a971da478c6318b474490fe25ae887a79b39b2816b85db0eeb9212b",
@@ -54469,7 +54472,7 @@
    }
   },
   "Spot.OneStage": {
-   "digest": "69665e3c7648eae1f121f72d596319f00e93f1e61fc496b650ad3890cdd820c2",
+   "digest": "16799afae58bd97e0009b922541d7ce76320eb5b43c442e2a491c1c80ab16cd9",
    "definitions": {
     "Spot.OneStage.CERTIFIED_KEYS": "cc810f37104e3a01d4fcab1fce134737d2b7eaadde17439a09739aea9311e1e9",
     "Spot.OneStage.CERTIFIED_REFUSED": "6cb4793ad6550fdba552a3bc8e2f987b307b478a12d504d43e591530a619e303",
@@ -54514,7 +54517,7 @@
     "Spot.OneStage.evidenceParsed": "b41893c95a243f5b9929c68df678f3483f8fa40523b96850745107b669388aad",
     "Spot.OneStage.markedRows": "205cf3cb2bde299981c8b1d6db52881f5b86039e82b88eaeb7acc20ae7ed69da",
     "Spot.OneStage.paramsOfJson": "01105dd9eb33995c33bcd87f86212b9b0cac74a5097ae0fc173764ed15c916fd",
-    "Spot.OneStage.paramsParsed": "805dc5bb13c8e69331d4dcb18af5d4e392fc48e5236d82e6a0d92163a2fddf78",
+    "Spot.OneStage.paramsParsed": "c5fe03f11f5daa4a7242f4a4233cc7eecce6f2f62361b96f90d9411fa3ced703",
     "Spot.OneStage.publicJson": "4bcf701fa845a3fcde02e6463e6da556a04c6d0bf8a35a2bf3d4c3d101867281",
     "Spot.OneStage.recordChecks": "90683d7162820159d650ff121f5b72b4095a77899845c33798fb295db5cd2f77",
     "Spot.OneStage.rule": "7ba31f61033f83f3ac5b2be2fd9efd65b893824765e65ede6a53be4109fd4abb",
@@ -54584,7 +54587,7 @@
    }
   },
   "Spot.OneStageZkStatement": {
-   "digest": "c2a288b1643a60b34f09744392d77be69eddd28b3f0361a338a3cae24b79f4ad",
+   "digest": "7a2bc4719032e544626aa77bd90b25eec9399a898151cf86753a07abf4c93515",
    "definitions": {
     "Spot.OneStageZk.COMMITTED": "d33728ad7198a816ee639ced18dc2e64d05f1b2b6f5f7ae08c7797f03bea2c2c",
     "Spot.OneStageZk.Evidence": "f5fc59dc0b4a0d0d0732da27e636afe6ec207cbbf2bbe5666d18c048c5459e52",
@@ -54721,7 +54724,7 @@
     "Spot.OneStageZk.membersHeld": "e1935c3cf06b4978654a7630080695cbf6e68f7d3384158ec88fe98a4fcaf628",
     "Spot.OneStageZk.membersKeysHeld": "407d6e7e948f544d3c27a4e0c4cd1ff77e8c681029b081d8960d54c7e3771546",
     "Spot.OneStageZk.membersOf": "f3df57fe542e30ddc6722c34de4675c3063bdbc5cfeb6b538e369e3d09c97224",
-    "Spot.OneStageZk.membersParamsOfJson": "39812f9ed7ffad19019316bdd7836340090791c54f5de222f989ed9b50e7044d",
+    "Spot.OneStageZk.membersParamsOfJson": "10fccac881bd2a64921fd96b9a9ec77296e160a293a712b6356866bccc91ffb9",
     "Spot.OneStageZk.oneSession": "3b5bc4ea098e1bcb9df88afa7689c9c6acaaf3fd29e1c6297447b1ce3a7ecf15",
     "Spot.OneStageZk.orderHeld": "dc4a26c43f92f5ac3e26f531238cf4bbaafb16dce2a97cb2859661952f44e482",
     "Spot.OneStageZk.ownFieldsHeld": "4bfb219ddd35eca9585bfbd6b4623decc6cfb7f2bdee17e968a67fa96cdf58d5",
@@ -54943,7 +54946,7 @@
    }
   },
   "Spot.Registered": {
-   "digest": "808c5c3fc02cd3be08e385448a8828bb0c8a3fae6faf4b29d4224b949986e9ea",
+   "digest": "b14a934416e16905243ac0a7be2726acc10950e6544f5933d362cd9dfff7b296",
    "definitions": {
     "Spot.Registered.ENTRY_KEYS": "a03f3ac8dde50e7c682f390921763cfe0f2794440ee001d806e527ca836708bb",
     "Spot.Registered.Entry": "c1ba42cd78ec22dd37be76f4096d6a91947aa79051ad6714e684a38528b5337c",
@@ -54960,7 +54963,7 @@
     "Spot.Registered.WINDOW_KEY": "8d88c6ca25f70ce3ef1fedcf2caf838755e1857c5dc85708c9dc820b7d81256b",
     "Spot.Registered.domainAt": "913d480f3555bc680180b4ea93cc3ac7fd24a47c2577a54c160e47660a7aba6e",
     "Spot.Registered.domainBound": "a2b965ae6676a0b967998b7cf2249e677dbf1933697bb80a90c7d88c50e8b7f0",
-    "Spot.Registered.entries": "e0a629e02ec2f3435aae1726612778660f0fe38a56234db2906b91dc414248fa",
+    "Spot.Registered.entries": "46f66f6d5845cc2f6f22dd266500b54ab1c83d35576cd4e8e8e1f1c94c979654",
     "Spot.Registered.inputNodes": "efe61d2dcd5e1287dfdda07e292ef502e794b978b4a203527cbe07d4a5fd4b75",
     "Spot.Registered.lower": "88d1ed3297397f9a75d0efb62bd505cf2482b6e90fe74c2c8e70c1c21463b437",
     "Spot.Registered.params": "0a72b1706c136ad8679315110e80279e9b09a29151c231dde9435a6337c0eeac",
@@ -54986,7 +54989,7 @@
    }
   },
   "Spot.Run": {
-   "digest": "4a05e7cfcc9e8c6126b7967e793798787bc5c86bb6471fff76b682341aacb8d5",
+   "digest": "116bfba26427f2617d88901e47db54be53b337b9c88438c37c37e9f9044c8e72",
    "definitions": {
     "Spot.Run.Input": "b418a756d28ea7c4bc7418709bb52f703d7c3a72295f0e9920a261f139c47f3e",
     "Spot.Run.Input.challenger": "d264406f6280f6c3d0c31fc3d1cb5c9cd461fe2293eff0b3d1eaeffd04289015",
@@ -55036,11 +55039,11 @@
     "Spot.Run.digest?": "157a6ddffadd82452732d2979cb9d5522a68e31e3fa7f7fe3441b63531b1ec3a",
     "Spot.Run.interiorAudit": "fb271fc4f1d0cf6a86c2181d87918c75e0be9ceb9e563f3fab3e5ac3afb13d5c",
     "Spot.Run.interiorRunOk": "63aaade22f918514138f72cf82f99ad03cc23bed7859144adc01a4134048b3d0",
-    "Spot.Run.interiorSteps": "40f8a5698dbcce6763f8fdfdf089a231119943a7df820e7358a0a1364aa0f6d6",
+    "Spot.Run.interiorSteps": "92d4701b7b9a8f83f203f6707c56eda2cc27c5345a238abe0cea1343b3deff6f",
     "Spot.Run.popFor": "e05cb9486be84315fedcf4da25eaba89ddbab8b0be3ade3484e69973cf270c70",
     "Spot.Run.readOf?": "9bfc496909d01f5c49efd6092eeca734f3f12d29452e743d975e5566464075cb",
     "Spot.Run.receipt": "5c2b2f50483c5a64c395685b0710da30383b5644afe46cf77788593f306b4199",
-    "Spot.Run.run": "f26de08208537e149fab5a23b62b4ee85d97006baa89a89ff79661f03b76a215",
+    "Spot.Run.run": "b48b13ce39f47f84e748c45a55c8ac37199cc9a3148cb64cc439d771190ab7d7",
     "Spot.Run.secondStage": "2f7da01cc6d861681ec684292ddaabdbd6a4b910ba30942b082723c0eb61775f",
     "Spot.Run.tableEntry?": "150887fc526adf489fd90eac03b3d42322e1e41aaecfd19beff49118cb70fdf6",
     "Spot.Run.tablesServed": "bcb6e6d655f0622162a27664377677f98840335188ea073c4b0e0b632764fa80",
@@ -55967,7 +55970,7 @@
    }
   },
   "VStarRecursive.SampledTwo": {
-   "digest": "62d38419628cc2596e8318c2085b5c3810b500fa69e393adf5c1a02ff9fb0fa0",
+   "digest": "38f20885b6465ff1d16d0b4410c4f031bef463fbcec450d1c369f7155ef1df70",
    "definitions": {
     "VStar.Recursive.SampledTwo.Evidence": "96c574c2a9826fdc813f4ac345b597cd310cd3f49f8725963e51885064aeac17",
     "VStar.Recursive.SampledTwo.Evidence.coins": "30b0317573e2138d49363fc0a443377797c783c636c52ad96877ade277803fcb",
@@ -56041,7 +56044,7 @@
     "VStar.Recursive.SampledTwo.readBack": "98c2e1ffcce7013a49a547fea51ea39fa514edce521fdcd9d321d82719175316",
     "VStar.Recursive.SampledTwo.repStreamsOrdered": "373d103154acdd29f5dc066aaf682004c3b9a2159385bdc3a49a36e319543ef9",
     "VStar.Recursive.SampledTwo.rootsSplit": "3386df8432c8d9732d8258639a477bb8626738be290b2b86a0930b0ededf5d56",
-    "VStar.Recursive.SampledTwo.secondCheck": "f1ee56924a32f9d939a1c76a00cd8e57104aec1db8c4bbbd7ac0981e8adb2685",
+    "VStar.Recursive.SampledTwo.secondCheck": "52f4b79b4c598fd19bcf58ef00bf3e169fa07bf20611f416d44d1c419d4b4ed8",
     "VStar.Recursive.SampledTwo.secondChecked": "fc66b80f6dd46c47fb930d27b03a1ce8dcf120ff186ca57584a6f9ccafa7969d",
     "VStar.Recursive.SampledTwo.secondDesignOf": "08889e419643cfdebd55c9f76b5c4fb67e18418b33cd74f00631b8adbbd79c7a",
     "VStar.Recursive.SampledTwo.sourceRead": "9276abf3383f29af945a08d76eccc6d35e1e740e7071e3185dcbb13ab1528531",
