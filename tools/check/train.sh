@@ -234,17 +234,23 @@ for _ in $(seq $((launch_wait_s / 5))); do
   sleep 5
 done
 ids=$(grep -oE 'run r20[0-9]{6}-[0-9]{6}-[0-9a-f]{4} launched' "$log" | cut -d' ' -f2 | awk '!seen[$0]++' | tr '\n' ' ') || true
+rc=
+# check.py prints `...; nothing launched` as it returns, so a launcher that printed it is waited for, not stopped: its exit is
+# what the verified queue reads (UNPLACED_RC: it placed nothing for its machines' state, launched again and counted as nothing)
+if [ -z "${ids// /}" ] && kill -0 "$pid" 2>/dev/null && grep -q '; nothing launched$' "$log"; then
+  rc=0; wait "$pid" || rc=$?
+fi
 # a launcher still running with no run after the wait is stopped, its whole session (setsid): left, it launched runs nobody
 # followed, which held check slots for hours on trees no longer a candidate
-if [ -z "${ids// /}" ] && kill -0 "$pid" 2>/dev/null; then
+if [ -z "${ids// /}" ] && [ -z "$rc" ] && kill -0 "$pid" 2>/dev/null; then
   kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
   ids=$(grep -oE 'run r20[0-9]{6}-[0-9]{6}-[0-9a-f]{4} launched' "$log" | cut -d' ' -f2 | awk '!seen[$0]++' | tr '\n' ' ') || true
   [ -n "${ids// /}" ] || die "no run launched in the wait; stopped its launcher (pid $pid), so none launches later; see $log"
 fi
 grep -E "^check:|refused|rror" "$log" | head -5 || true
-if [ -z "${ids// /}" ] && ! kill -0 "$pid" 2>/dev/null; then
-  rc=0; wait "$pid" || rc=$?
+if [ -z "${ids// /}" ] && { [ -n "$rc" ] || ! kill -0 "$pid" 2>/dev/null; }; then
+  [ -n "$rc" ] || { rc=0; wait "$pid" || rc=$?; }
   echo "train: check.py exited $rc before launching a run$([ "$rc" = 137 ] && echo ' (killed: SIGKILL, the OOM killer when memory runs out)'); see $log" | tee -a "$why" >&2
   exit $(( rc ? rc : 1 ))
 fi

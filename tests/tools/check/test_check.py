@@ -2427,6 +2427,32 @@ def test_train_sh_refuses_an_empty_commit_and_one_origin_lacks(tmp_path):
     assert not argv.exists()
 
 
+def test_train_sh_waits_for_a_launcher_that_said_nothing_launched_and_says_its_exit(tmp_path):
+    """check.py prints `...; nothing launched` as it returns, and the verified queue reads its exit in train.sh's output
+    (`UNPLACED_RE`), so a launcher still exiting when train.sh reads that line is waited for. Stopped there, its launch read
+    as one that registered no run, which the loop counts as infra and ejects at two, for nodes that were only stopped."""
+    from research.vqueue_records import UNPLACED_RE
+
+    git, train, _argv = _train_repo(tmp_path)
+    (tmp_path / "repo" / "a").write_text("b\n")
+    git("commit", "-q", "-am", "unplaced")
+    git("push", "-q", "origin", "HEAD:main")
+    bin_, read = tmp_path / "bin", tmp_path / "read"
+    # the launcher exits only once train.sh has read its refusal, as check.py may still be exiting when train.sh reads it
+    (bin_ / "uv").write_text(
+        "#!/bin/sh\n" + _POST_STUB.format(posted=tmp_path / "posted")
+        + "echo 'check: --on vy-x refused: no machine can take it now: vy-x: its deadline is 26 min away, under the 90 min "
+          "a check part takes; nothing launched' >&2\n"
+        + f"while [ ! -e {read} ]; do :; done\nexit 75\n")
+    (bin_ / "grep").write_text(f"#!/bin/sh\ncase \"$*\" in *'nothing launched'*) touch {read};; esac\nexec /usr/bin/grep \"$@\"\n")
+    (bin_ / "sleep").write_text(f"#!/bin/sh\nwhile ! /usr/bin/grep -qs 'nothing launched' {tmp_path}/train-*.log; do :; done\n")
+    for f in (bin_ / "grep", bin_ / "sleep"):
+        f.chmod(0o755)
+    p = train("HEAD", "vy-x")
+    assert p.returncode == 75 and UNPLACED_RE.search(p.stderr), (p.stdout, p.stderr)
+    assert "stopped its launcher" not in p.stderr, p.stderr
+
+
 def test_train_sh_launches_the_records_step_alone_and_hands_a_shard_its_artifact(tmp_path):
     """Drive's sharded after-landing run: `--cc-records` launches circuit-check's records step alone, in a worktree of its own,
     and `--cc-records-from ART@SHA256` reaches a shard's check.py; either is refused where it doesn't belong."""
