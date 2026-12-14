@@ -936,7 +936,7 @@
   },
   "Verity.Vocab.ReadsByPath": {
    "owner": "@lean",
-   "digest": "ff6e58dd569bfebd60b9abbc63be60294b0b4a76ad3796a180bf20ba764b8b1d",
+   "digest": "aa493da0f4b6fb1bcc2b94000ebf52ff53bd161aad9e3b39026df275ab150ac9",
    "issue": "LEAN-238",
    "due": "2026-11-24",
    "waits": "Verity.remote_soundness_of_subprotocols",
@@ -2255,7 +2255,7 @@
   },
   "Properties.Spot.SecurityProofs.membersRootsRecord": {
    "type_hash": "9d96a9a82c1f4c9666dd62628cf029d2144d605739bf6a274a30e3ea6ca910da",
-   "unfolded_hash": "9f10c3cc7e34264e2473ff315816e2130258b85a41628cec4eeea4120b07e3d1",
+   "unfolded_hash": "598b0473939ff4d271ed373943746a6455b065c2f490009ec7d03c5a5d5c7f49",
    "why": "no honest instance in Lean: the kernel does not reduce SHA-512, and an accept computes the record's digest, the coins, the program's hash and each member's sessions. The honest accept is the compiled verifier's, on the benchmark's honest arm at the entry's head."
   },
   "Properties.Spot.SecurityProofs.sampleMisses": {
@@ -11852,7 +11852,7 @@
     "reads": []
    },
    "type_hash": "9d96a9a82c1f4c9666dd62628cf029d2144d605739bf6a274a30e3ea6ca910da",
-   "unfolded_hash": "9f10c3cc7e34264e2473ff315816e2130258b85a41628cec4eeea4120b07e3d1"
+   "unfolded_hash": "598b0473939ff4d271ed373943746a6455b065c2f490009ec7d03c5a5d5c7f49"
   },
   "Properties.Spot.SecurityProofs.powLowerSound": {
    "owner": "@proofs",
@@ -28123,11 +28123,11 @@
    }
   },
   "Properties.Spot.PortsHeld": {
-   "digest": "3cd903c9a653ade8ca7b56b2d92ac36c70b98b000241092c54f113e764a6a131",
+   "digest": "d3726e152c95117845e636d43b4536ef1c6f55171d14394d28e545ed612d5a0e",
    "definitions": {
     "Properties.Spot.IsRecordRoot": "39e1c228b975a69009141a9311f0a13abcc1445a27dbd5ccb1a9e78c429221d2",
     "Properties.Spot.MembersPortsHeld": "2dec6aafa93db62b636a3d9fd5506138b4f0246b676e596655c0a0a90850f44e",
-    "Properties.Spot.MembersRootsRecord": "70cd1f1b83cf75a7ac4976a1ab9b134f6cb47b631352979b6aff7d4e912837bf",
+    "Properties.Spot.MembersRootsRecord": "344c7c14c11aaffc1ff8dc2a24d44e0e569d033ab5d03ab58babcb3311b81d6d",
     "Properties.Spot.PortHeld": "c27e40a0db31b6ae9cf1b1a2246ff3de99d2b0e3e683e95c3f1faf05c1de104a",
     "Properties.Spot.PortsHeld": "b141a2ae65b9ad884f356966ecad7c4b433690c9c61a456b60ca58be1f550cc1",
     "Properties.Spot.WireInto": "c07f0e2a5a3af8abc766e5e3c2c1f9c1cb5f67ac812e2ac5f913ee6f941a790a",
@@ -29398,9 +29398,11 @@
    }
   },
   "Spot.MembersWires": {
-   "digest": "cbe08a6cfdc2692126c42a8f016390338debc661fdd02c1a160392d4fb9d77fd",
+   "digest": "447aad466470c7689c30388f64ced33df389745dd0d0e07076597bf18d8aaf75",
    "definitions": {
     "Spot.OneStageZk.NAME_TWICE_WHY": "0daddd87eb7d7105487d1ecf331357dd892373b93eda6d412ff3cc9f64fb32c3",
+    "Spot.OneStageZk.OWN_ROOT_WHY": "f49d34457128d06c976b6b70af9ab24d92a3355fd0e4e788399d95583c4ec86c",
+    "Spot.OneStageZk.fieldRoots": "9fed06f417b63faec49994f2166505f958dd2da4a5d0765d1b6f206b4a5e8e6a",
     "Spot.OneStageZk.localBases": "1b473a086ef00230f2add040a3b80d1fd3cabc7eb748d59267cb48cf44b38f53",
     "Spot.OneStageZk.namesOnce": "76c2bd0296254f07861b9d1699cdf1ff231905d04bdf466998bf2847776a25d1",
     "Spot.OneStageZk.portTwice": "6ff8d642df5541960b4bd9e836081f45b09df5bf1b2d177bcf69f4d57dbd25e2",
@@ -29473,7 +29475,7 @@
    }
   },
   "Spot.OneStageZk": {
-   "digest": "3e52d442dbf3b084b6bf9b14ed892980b897efba6ac2f83f7b58ba0b8284e30d",
+   "digest": "4939c6a1902181198907bcd0da0c3e95b5d50de88ee279c2df912e385f5a385d",
    "definitions": {
     "Spot.OneStageZk.EVIDENCE_FITS": "33f8f6fbb586fcb57dae3c7bed6c76ad5db01ca4720f43a6ca18ab4f9dd6d705",
     "Spot.OneStageZk.FIELD_TREES_WHY": "6b42cd02addb065a5f51dbd5648810e3eebc8c93268707d88f28409c206842ba",
@@ -29485,7 +29487,6 @@
     "Spot.OneStageZk.Member.portsOnce": "77e5efb112b1ae2789d4ef3fda64c64a8ebcbc2cd5183d660b4c0f7d829a5195",
     "Spot.OneStageZk.Member.sampled": "1bc5a059e781874f7a93e57a79f39431cb655deb772f6c195eeb9519dfe55a5b",
     "Spot.OneStageZk.Member.tidIn": "deabe0e0cc40078dccf1d5a27dd5540040258baa94214c16da2dd49cdbd9199f",
-    "Spot.OneStageZk.OWN_ROOT_WHY": "f49d34457128d06c976b6b70af9ab24d92a3355fd0e4e788399d95583c4ec86c",
     "Spot.OneStageZk.PORT_TWICE_WHY": "6d3f468e0224781dfc7feb0be0933aee557ed7a59543799a1164f74e2764445a",
     "Spot.OneStageZk.RUN_OWN_ROOT_WHY": "13275f32f92c2a1bb2092493c71f973ae0b3da81d03aa114a5c85a5fc2f28230",
     "Spot.OneStageZk.SLICE_NO_PORT_WHY": "374412b7da5dba5de3a9ed022cdbcf7b51ed30e53d5ccb36d7f465e446f7e7f2",
@@ -29499,7 +29500,6 @@
     "Spot.OneStageZk.derivedFieldTrees": "b82cdc41598a82fe62892602ac6677c7e420891c1e18f0ca51e341d0bc780077",
     "Spot.OneStageZk.derivedWiring": "28afe90ee2d5c80dd505c9d44189836ad9e388e02cfc653e41ae0fda136a74c8",
     "Spot.OneStageZk.evidenceBytes": "ee22e17150755c25c7db5daa18c38317350755b1577ac10bdf8eb52f89edca2a",
-    "Spot.OneStageZk.fieldRoots": "03d1ad5d1929f2df756890648f0ebfe91862bf15bd9ea40c453ea6a7aefca3fc",
     "Spot.OneStageZk.fieldTreesHeld": "c4f95816c098549b0a43124e8c156e00acc1c001d04894c6d3817130e3aa3363",
     "Spot.OneStageZk.heldFiled": "1233b1aaa739d89ad836ffb1747366113b47ab0320d720950e1c9fe375e413ef",
     "Spot.OneStageZk.heldReadsFiled": "cc661f920ef29ec0832a0aab16e7a207f08e8d47778e57a7a184b80be1c28f8a",
@@ -29527,7 +29527,7 @@
    }
   },
   "Spot.OneStageZkStatement": {
-   "digest": "4b9b4907f803089f71caf7cf3db7b04909e8ec108f43898bcb3263b92af6be37",
+   "digest": "c2a288b1643a60b34f09744392d77be69eddd28b3f0361a338a3cae24b79f4ad",
    "definitions": {
     "Spot.OneStageZk.COMMITTED": "d33728ad7198a816ee639ced18dc2e64d05f1b2b6f5f7ae08c7797f03bea2c2c",
     "Spot.OneStageZk.Evidence": "f5fc59dc0b4a0d0d0732da27e636afe6ec207cbbf2bbe5666d18c048c5459e52",
@@ -29566,6 +29566,7 @@
     "Spot.OneStageZk.NO_SERVED": "58157362f3c07bf3c7ff2ae067dc910a16bf6b0efeffca7569fa927975dc00e2",
     "Spot.OneStageZk.NO_SESSION_ROOTS": "76a88c6e921eb893accfcee4442387ff1c6d2382d45a5421704eaa4b2a8d6871",
     "Spot.OneStageZk.NO_TABLES": "89a604bf3f3fab6ba56c515638fc1c6011ccaeb7feeab9bfa86e992a1c058ad0",
+    "Spot.OneStageZk.NO_TEMPLATE_WHY": "e88ab6c9675b27294e2d60fcbb2ee3cad0f2d38d8c05deeb0017748da3e3d818",
     "Spot.OneStageZk.OWN_FIELD": "2f8bffcddec2dbc2cb5e44f2a8391df38ce07bbc6a9215f5231e8694426681c4",
     "Spot.OneStageZk.Own": "459afde6505849ac1c1bb628e4a9839d15ad316b93003e2b806472ad75086b69",
     "Spot.OneStageZk.Own.blocks": "18b2f5778a51e5eada554de59a3820b47fcb97aa04dac31464dd9d9a9c1f64bc",
@@ -29628,7 +29629,6 @@
     "Spot.OneStageZk.UNREGISTERED_WHY": "dc863c794893086d7b14f1d4370135e5fda829d66f6dc6902b67b0fe358b39c7",
     "Spot.OneStageZk.UNWIRED_WHY": "dd6514e886f634f870c1bd33f0d4e1eebb8a3453beba8430203a1ea2b5841286",
     "Spot.OneStageZk.WIDE_WHY": "5951e578debd06c9e03a575a0d4365d95f6dcac3a93212669f566395413af179",
-    "Spot.OneStageZk.WIRED_TREE_WHY": "5208b38e5f6a9beb615e27edd701388e1d552ff646a0db465df7523ee6fead03",
     "Spot.OneStageZk.WORD": "42fd0e4755e72cb224a859d7c5d730f9723f654a5cf326ddef796cb95af5d8c6",
     "Spot.OneStageZk.buildSessionOf": "b82307e222513f508c5a43dd889fd12274438bc0c1aebdf52b7c0dca6a3af117",
     "Spot.OneStageZk.checkIdentifier": "ef0ffe1c96afe910c57ddd9af1d4c84a28fb5bf119cd435e9e683c61ec0bb395",
@@ -29643,7 +29643,7 @@
     "Spot.OneStageZk.evidenceEitherOf": "babd38662ee1a41912cf68aa6687e8efd8041e9e0e582795c4f4800ae365854c",
     "Spot.OneStageZk.evidenceOf": "41233685f52357c20ea38dbf6274b7b2ef82f264e9cba304597e65b9202fbc72",
     "Spot.OneStageZk.exactly": "edba0b5e8fd9256292fe747915a7246423c6985b50fe31981538e89576410e3e",
-    "Spot.OneStageZk.fieldRootIn": "d9ce04497f129e5fc4898d097b58cbada8d825c3b9860c95278f3d6577407659",
+    "Spot.OneStageZk.fieldRootIn": "df6e0d76f1ae5ed6bc1d54d4c9ba787acc9c065f81da60966ff1921868b504cf",
     "Spot.OneStageZk.fieldTreeName": "a46eadcf1bacccb62374f6724fa07d5f9c65fe9bc07a6d09f6b295638c7ad9ac",
     "Spot.OneStageZk.fieldTreesOf": "555e91c1f6d507d62dca326822b9b2acf05c37cb8358f77aadc50d21689950f7",
     "Spot.OneStageZk.filesOf": "2f9d7f9f662e9d9b11b144c6221427d29f0ae179e1649835cca643b0a14598e5",
@@ -29675,7 +29675,7 @@
     "Spot.OneStageZk.paramsOfJson": "be45fbb885da3e321cc609663337e0a8b10eac3b17fb61e2e99733f36a711911",
     "Spot.OneStageZk.paramsParsed": "c72fec4d65061a865e417d08f922795abcacea28d0e346a2fba21eeb8dbada40",
     "Spot.OneStageZk.popHeld": "6fa7b9673eb94d9f9cbe6a4810066f01c7fe9195de3cbdefa37eb572895b5362",
-    "Spot.OneStageZk.portTreeHeld": "5c8b94898f621c78b775d6b33238fcd4a47a91ea1d68870cfaa3449f6623cb58",
+    "Spot.OneStageZk.portTreeHeld": "89d6e65be4cb8bd49cc7aa69f279a91a49d63fb6cb3d9d0581bda8a426cb11ae",
     "Spot.OneStageZk.printedSize": "21773a089e602e511fa7324868a990d5499b94c52cff27aef4fb036abe58a528",
     "Spot.OneStageZk.programDigest": "e53b161f14ef403e7f12b43c0df51b1ed4e8f3cf5439480049df021737d6f9d3",
     "Spot.OneStageZk.proofsOf": "b41a8933b9ca02c90996338fcfbf5b6e2e04c783748fc5f19451d44aa7c9af3c",
@@ -30633,7 +30633,7 @@
    }
   },
   "Spot.Wires": {
-   "digest": "52d1871ad84ba8d9809d9e875a91de11a71367f51e9d9119f967443b4ac92da6",
+   "digest": "04bc830f30e0d8fbf29696b5d7b5045ec96400df777de7ef69d7305713b191c4",
    "definitions": {
     "Spot.Wires.Code": "b5c35a9a28b20c9dc064122b10482af39a84047fe2b6c53f649faf71f4c7813e",
     "Spot.Wires.Code.bounds": "9e44f65abee56ec7b5d9f1906f1c454499798d618183b91a43aca5484922a258",
@@ -30663,6 +30663,7 @@
     "Spot.Wires.Wiring.cutsOf": "b9869964201061452b7c13ffd9f94089b2ea98c5f5df4f8808b6eb9405917695",
     "Spot.Wires.Wiring.ofJson": "6cb8fefda1250e22cab93e6e3c9b783169e577e7dcf622d36b38c0e49bc70b1c",
     "Spot.Wires.Wiring.order": "b797497eb7b4ccbe88119dcae03b4239c1c22a98ac70cc1229a0a07419b34872",
+    "Spot.Wires.Wiring.rowsOf": "035932a72f12616e1971ef3e5fc4a8b6a4b40237446ba50d72cd9d0c7f348479",
     "Spot.Wires.Wiring.templates": "62cb6d8875c92f86875f6b0c8509ced7b7cef17c19d231e1475daed0a379e25e",
     "Spot.Wires.Wiring.wires": "48b9e2ab714c25a8b0dc6cef2984c2494667bdb7c559559be37867fd09fefe2f",
     "Spot.Wires.boundsOk": "dc2e794dc8d52f133131c1f7d9d88ddcf8a90d32e3c32ee1714f84ec34fa8d61",
@@ -30681,6 +30682,7 @@
     "Spot.Wires.pairwiseDisjointFast": "0f79d9d2b298b3ccc3cdc494514df656e9c9b20b676861cd975ef60378d30bdf",
     "Spot.Wires.rangeIndex": "9cab63b70c3cde671235d430bf0e5f53e1a65685a54690151426bae78f14347f",
     "Spot.Wires.rangesOf": "57c59e75bb349d1502e7251b55632224ede1dfacc092206b258ae7ec879a2e68",
+    "Spot.Wires.rowName": "ba946818169b1d36a9b2499821d09bfe9873900a3ae91ecc8e12a951f358a6ba",
     "Spot.Wires.rowWords": "0feb84b0103dfa08673c7caa232c3c48ce08333458150037a6a9f1994df8d2b8",
     "Spot.Wires.selfRanges": "e4267f0e9d222b349afbefc2556968c4692b5be228c65906d619b8b8a05f2a9e",
     "Spot.Wires.shape": "aa3a94c87bc2a27e54a1c293e5f9a75d779e6a87b000bceea9977a7af6c7ba96",
