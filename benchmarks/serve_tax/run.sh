@@ -139,7 +139,8 @@
 # windows of this job's arms that cut and kept the carried pool (prod-carried; CUT_EVERY_STEPS or CUT_EVERY_S and
 # POOL_SHARD set its edges, serve_tax.arm_env), each ARM=K from the edge K it kept to the next (rerun.py) into OUT/rerun-ARM-K, or
 # ARM=K,K,... each of those windows in turn on one engine, or ARM=K,...=eager on an engine that executes eagerly
-# (rerun.py --eager) into OUT/rerun-ARM-K,...-eager, or ARM=K,...=record:I,I,... on such an engine whose observer
+# (rerun.py --eager) into OUT/rerun-ARM-K,...-eager, or ARM=K,...=own on such an engine that sizes each batch as its own
+# rather than as the served engine's CUDA graphs were (--own-sizes), or ARM=K,...=record:I,I,... on one whose observer
 # records steps I of each window, its first step 0 (rerun.py --record), into OUT/rerun-ARM-K,...-record.
 # EPOCH then takes the epoch each of its arms recorded (prod-epoch, its boundaries set as prod-carried's edges are)
 # through the protocol's steps over the adapter's interface (epoch.py) into OUT/epoch-ARM, drawing EPOCH_STAGE_ONE
@@ -450,6 +451,7 @@ if [ "${1:-}" = leased ]; then
     arm=${item%%=*}; rest=${item#*=}; flag=(); how=
     case "${rest##*=}" in
       eager) flag=(--eager); how=-eager; rest=${rest%=eager} ;;
+      own) flag=(--eager --own-sizes); how=-own; rest=${rest%=own} ;;
       record:*) steps=${rest##*=record:}; flag=(--record ${steps//,/ }); how=-record; rest=${rest%=record:*} ;;
     esac
     dir=rerun-$arm-$rest$how; IFS=, read -ra ks <<< "$rest"

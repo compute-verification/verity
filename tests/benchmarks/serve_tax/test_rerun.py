@@ -358,7 +358,7 @@ def test_a_rerun_records_the_named_steps_under_an_observer_put_on_before_the_fir
     got = RR.rerun(second, w, [1, 2], into)
     # the window is steps 3 to 5: its steps 1 and 2 are 4 and 5, and the observer is off before the engine's next step,
     # which takes the closing edge and goes on into step 6
-    assert calls == [("observe", 4, (str(into), [0, 1])), ("observed", 6, ()), ("flush", 7, ())]
+    assert calls == [("observe", 4, (str(into), [0, 1], False)), ("observed", 6, ()), ("flush", 7, ())]
     assert got["recorded"]["steps"] == [4, 5] and RR.compare(w, got)["bit_exact"]
     out = RR.recorded(w, got, into)
     assert out["as_served"] and out["ranks"] == [
@@ -459,9 +459,11 @@ def test_the_second_engine_executes_eagerly_only_where_asked(tmp_path: Path, eng
     w = served_window(tmp_path)
     eng, built = engine(w), []
     monkeypatch.setattr(RR.R, "engine", lambda argv, checkpoint, header, eager, tp: built.append(eager) or eng)
-    RR.second_engine(w["header"], [], tmp_path)
-    RR.second_engine(w["header"], [], tmp_path, eager=True)
-    assert built == [False, True]
+    monkeypatch.setattr(RR, "size_as_served", lambda e, argv, checkpoint, header, tp: built.append("sized") or [{"rank": 0}])
+    assert RR.second_engine(w["header"], [], tmp_path)[0].sized is None
+    assert RR.second_engine(w["header"], [], tmp_path, eager=True)[0].sized == [{"rank": 0}]
+    assert RR.second_engine(w["header"], [], tmp_path, eager=True, own_sizes=True)[0].sized is None
+    assert built == [False, True, "sized", True]
 
 
 def test_an_engine_of_another_context_limit_is_refused(tmp_path: Path, engine):

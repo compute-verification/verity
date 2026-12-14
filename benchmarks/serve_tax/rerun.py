@@ -1,7 +1,7 @@
 """Rerun the window a kept edge opens (`serve_tax`'s ``prod-carried``) from the carried pool the edge kept, and say how
 close the rerun came.
 
-    rerun.py --arm-dir OUT/prod-carried --edge K [K ...] [--checkpoint DIR] [--tp N] [--eager] [--record I [I ...]]
+    rerun.py --arm-dir OUT/prod-carried --edge K [K ...] [--checkpoint DIR] [--tp N] [--eager [--own-sizes]] [--record I [I ...]]
              [--fresh-tactics] --private DIR --out DIR
 
 (a negative K counts back from the edges the server kept: -2 is its last window)
@@ -10,7 +10,8 @@ The served arm cut every running request at each window edge and kept there what
 carried pool (`verity_vllm.pipeline.carried_pool`: under its private directory, ``pool/edge-K``). The window edge K opens
 ends at edge K+1. This builds the served engine again in this process, as `replay` does (the served line, the arm's plugins and
 environment, the served FlashInfer tactics; under ``--eager`` with eager execution, whatever the served engine ran:
-the engine an observer can read every kernel's operands in), once, and hands it each window in turn (`verity_vllm.pipeline.window_rerun`):
+the engine an observer can read every kernel's operands in, each batch padded as the served engine's CUDA graphs were
+or, with ``--own-sizes``, left at its own size), once, and hands it each window in turn (`verity_vllm.pipeline.window_rerun`):
 the engine starts from edge K (`carried_pool.load`: the pool's index, and each carried block's rows at the same block
 id from the edge that copied them, each held request with its outputs so far), takes each request that arrived in the
 window right before the scheduled step it arrived before, the prefix cache emptied where the server's was emptied
@@ -118,24 +119,46 @@ def window(arm_dir: Path, k: int) -> dict[str, Any]:
 
 
 def second_engine(header: dict, server_argv: list[str], checkpoint: Path, tp: int = 1,
-                  up: Callable[[], None] | None = None, eager: bool = False) -> tuple[Any, float]:
+                  up: Callable[[], None] | None = None, eager: bool = False, own_sizes: bool = False) -> tuple[Any, float]:
     """The served engine built again (`replay.engine`) for reruns of its windows (`window_rerun.Rerun`), and the seconds
     it took to be up; ``header`` is the served step trace's, ``up`` is called once the engine is up, before any
-    edge is loaded (`replay.refuse_tactics`), and ``eager`` builds it with eager execution."""
+    edge is loaded (`replay.refuse_tactics`), and ``eager`` builds it with eager execution, each batch sized as the
+    served engine's CUDA graphs were where it served compiled (`window_rerun.size_as_compiled`; what each rank
+    resolved is the engine's ``sized``), or with ``own_sizes`` at the batch's own size, as an eager engine sizes it."""
     sys.path.insert(0, str(ROOT / "adapters/vllm"))
     from verity_vllm.pipeline.window_rerun import Rerun
 
     t0 = time.monotonic()
     eng = R.engine(server_argv, checkpoint, header, eager, tp)
+    sized = size_as_served(eng, server_argv, checkpoint, header, tp) if eager and not own_sizes else None
     if up:
         up()
     ready = time.monotonic() - t0
     second = Rerun(eng)
+    second.sized = sized
     limit, served = second.trace.records[0]["config"].get("max_model_len"), header["config"].get("max_model_len")
     if limit != served:
         raise SystemExit(f"the rerun's engine has a context limit of {limit}, the served engine's was {served}: not the "
                          f"engine that served this window")
     return second, ready
+
+
+def size_as_served(eng: Any, server_argv: list[str], checkpoint: Path, header: dict, tp: int = 1) -> list[dict] | None:
+    """An engine that executes eagerly sizes each batch from here on as the served engine's CUDA graphs were
+    (`window_rerun.size_as_compiled`, on every rank, under the compilation configuration vLLM makes of the served
+    line): what each rank resolved, None where the served engine executed eagerly too."""
+    from verity_vllm.pipeline.window_rerun import size_as_compiled
+    from vllm.usage.usage_lib import UsageContext
+
+    served = R.engine_args(server_argv, checkpoint, header, False, tp)
+    if served.enforce_eager:
+        return None
+    cc = served.create_engine_config(UsageContext.OPENAI_API_SERVER).compilation_config
+    return eng.collective_rpc(size_as_compiled, args=({
+        "mode": cc.mode.name, "cudagraph_mode": cc.cudagraph_mode.name,
+        "cudagraph_capture_sizes": list(cc.cudagraph_capture_sizes or []),
+        "max_cudagraph_capture_size": cc.max_cudagraph_capture_size, "splitting_ops": cc.splitting_ops,
+        "use_inductor_graph_partition": cc.use_inductor_graph_partition},))
 
 
 def rerun(second: Any, w: dict, record: Sequence[int] = (), into: Path | None = None) -> dict:
@@ -348,6 +371,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--checkpoint", type=Path)
     ap.add_argument("--tp", type=int, default=1, help="the tensor-parallel width the window was served at")
     ap.add_argument("--eager", action="store_true", help="the rerun's engine executes eagerly")
+    ap.add_argument("--own-sizes", action="store_true",
+                    help="with --eager: each batch at its own size, not padded as the served engine's CUDA graphs were")
     ap.add_argument("--record", type=int, nargs="+", default=[],
                     help="steps of each window, its first step 0, whose kernels the engine's observer records with "
                          "their operands and results, under --private; the engine then executes eagerly")
@@ -380,8 +405,8 @@ def main(argv: list[str] | None = None) -> int:
     # what serving's edges cost is the record's whether or not a rerun reaches its closing edge
     (a.out / "rerun.json").write_text(json.dumps(out, indent=1))
     second, ready = second_engine(windows[0]["header"], meta["server_argv"], a.checkpoint or Path(meta["checkpoint"]),
-                                  a.tp, lambda: R.refuse_tactics(tactics, under, meta.get("autotune")), a.eager)
-    out |= {"tactics": R.tactics_ran(tactics, under), "engine_ready_s": ready}
+                                  a.tp, lambda: R.refuse_tactics(tactics, under, meta.get("autotune")), a.eager, a.own_sizes)
+    out |= {"tactics": R.tactics_ran(tactics, under), "engine_ready_s": ready, "sized": second.sized}
     for w in windows:
         kept = a.private / f"edge-{w['edge']}"
         got = rerun(second, w, a.record, kept / "recorded")

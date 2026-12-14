@@ -149,7 +149,7 @@ def test_an_epoch_goes_through_the_four_steps(adapter, tmp_path: Path) -> None:
         assert t["drawn"] == 5 and t["units"] > 5 and t["replay"]["differs"] == [] and t["commit"]["bytes"] == 5 * 48
         assert len(t["replay"]["recorded"]) <= 5 and "check" not in t
     assert {w.lo for w in adapter.second_engine.windows} == {[0, 2, 4][k] for k in out["stage_one"]["drawn"]}
-    shutil.rmtree(tmp_path / A.RECORDED)   # the replays' records, which an adapter without a second engine would read
+    shutil.rmtree(tmp_path / "recorded")   # the replays' records, which an adapter without a second engine would read
     again = E.through(A.Adapter(tmp_path, adapter.phi, tmp_path / "checkpoint"), b"\1" * 32, 2, 5, lambda o: None)
     assert again["stage_one"]["drawn"] != [] and again["stage_one_commit"]["root"] != one["root"]
     assert "no second engine" in again["stage_two"][0]["refused"]

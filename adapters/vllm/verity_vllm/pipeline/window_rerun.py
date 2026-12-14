@@ -14,7 +14,9 @@ other rows of. Before a second window the engine is emptied of the first (`carri
 A window may name steps to record (``Window.record``): the rerun then runs under the adapter's observer
 (`observe.capture`), on every rank, which keeps each named step's kernels with their operands and results as the Match
 stage's capture keeps a workload's (its observation log and snapshots, a directory a rank). The engine must execute
-eagerly for it: a compiled engine replays CUDA graphs, whose kernels no observer sees.
+eagerly for it: a compiled engine replays CUDA graphs, whose kernels no observer sees. A compiled engine pads each batch
+to the size of the graph it replays, and a kernel's choice of route goes by its size, so an engine that executes eagerly
+reruns a compiled engine's window on that engine's sizes (`size_as_compiled`).
 
 A window's requests are the caller's to give (their prompts, sampling parameters and, for a held one, its outputs so
 far): this module reads no served record.
@@ -28,7 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-__all__ = ["Arrival", "Rerun", "Window", "observe", "observed"]
+__all__ = ["Arrival", "Rerun", "Window", "observe", "observed", "size_as_compiled"]
 
 
 @dataclass(frozen=True)
@@ -64,6 +66,42 @@ class Window:
     record: Sequence[int] = ()
     into: Path | None = None
     roots: bool = False
+
+
+def size_as_compiled(worker: Any, compilation: Mapping[str, Any]) -> dict[str, Any]:
+    """In a worker of an engine that executes eagerly: have this rank's runner, and its drafter, size each batch as an
+    engine compiled under ``compilation`` does (fields of that engine's compilation configuration, by name): padded to
+    the size of the CUDA graph that engine replays for it, a full graph's requests with it, and run under that graph's
+    mode. The model is still executed eagerly: an eager engine wraps no graph. Returns the rank, the mode the runner
+    resolved and the sizes it pads to."""
+    import copy
+
+    from vllm.config import CompilationMode, CUDAGraphMode
+
+    runner = worker.model_runner
+    made = copy.deepcopy(runner.compilation_config)
+    for name, value in compilation.items():
+        setattr(made, name, {"mode": CompilationMode, "cudagraph_mode": CUDAGraphMode}[name][value]
+                if name in ("mode", "cudagraph_mode") else value)
+    drafter = getattr(runner, "drafter", None)
+    dispatchers = [runner.cudagraph_dispatcher, *([drafter.cudagraph_dispatcher] if hasattr(drafter, "cudagraph_dispatcher") else [])]
+    had = runner.compilation_config
+    runner.compilation_config = made
+    for d in dispatchers:
+        d.compilation_config = made
+    try:
+        runner._check_and_update_cudagraph_mode([{g.backend for g in groups} for groups in runner.attn_groups],
+                                                runner.kv_cache_config.kv_cache_groups)
+    finally:
+        runner.compilation_config = had
+    mode = runner.cudagraph_dispatcher.cudagraph_mode
+    if len(dispatchers) > 1 and mode.mixed_mode() != CUDAGraphMode.NONE:
+        # the drafter's own rule leaves its batches unpadded on an engine that executes eagerly
+        dispatchers[1].initialize_cudagraph_keys(CUDAGraphMode.PIECEWISE)
+    return {"rank": int(worker.rank), "mode": mode.name, "sizes": list(made.cudagraph_capture_sizes or []),
+            "largest": made.max_cudagraph_capture_size,
+            "keys": {m.name: len(k) for m, k in runner.cudagraph_dispatcher.cudagraph_keys.items()},
+            "drafter": dispatchers[1].cudagraph_mode.name if len(dispatchers) > 1 else None}
 
 
 def observe(worker: Any, directory: str, steps: Sequence[int], roots: bool = False) -> int:
