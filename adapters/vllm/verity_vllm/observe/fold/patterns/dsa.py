@@ -69,14 +69,17 @@ from verity_vllm.observe.fold.resolver import (
     GatherMany,
     Group,
     PerRow,
+    Pieces,
     Resolution,
     Shared,
     StepContext,
     Transparent,
     Unsupported,
+    scratch_rows,
     scratch_view,
 )
 from verity_vllm.observe.fold.tree import TreeNode
+from verity_vllm.program.frontend.rules.vllm_dsa import PAD_SCORE, long_row_keys
 from verity_vllm.program.frontend.rules.vllm_dsa_fp8 import DS_MLA_TILE
 
 NORM_KERNEL = "_fused_norm_rope_kernel"
@@ -541,7 +544,10 @@ class DsaMqaGather:
 @dataclass
 class DsaTopK:
     """The top-k dispatches (prefill, and cc 9.0's and cc 10.x's decode): a row of at most TOPK keys as ``DsaTopKShortRow_v1``, and
-    a longer one, from the canonical selectors only, as ``DsaTopKRow_v1{N}`` of its MQA logits row (`DsaMqaAllocation`)."""
+    a longer one, from the canonical selectors only, as ``DsaTopKRow_v1{N}`` of its MQA logits row (`DsaMqaAllocation`).  A longer
+    row's sparse MLA reads its selected rows through the concentrator (`dsa_trtllm.long_row_rows`), so beside its indices the row keeps, in
+    fold-private bits, its mask at its size class (``DsaTopKMask_v1`` of its logits and the class's pad scores) and the
+    concentrator's settings for it (``DsaButterflySettings_v1``): the step's `long_rows`, which the layers sharing the indices read."""
 
     name = "dsa.topk_short_row"
 
@@ -566,8 +572,10 @@ class DsaTopK:
         kernel = {TOPK_PREFILL: "topKPerRowPrefill", TOPK_DECODE: "cooperative_topk", TOPK_PERSISTENT: "persistent_topk"}[name]
         logits = a.get("logits", node.enter.args[0] if node.enter.args else None)
         mqa = _module_state(ctx, node).get("mqa_rows", {})
+        at = [0, 0]
         for i, (req, position) in enumerate(ctx.start.rows[rows]):
             n = int(position) + 1
+            more: list[Compute] = []
             if n <= 2048:
                 spec, ins = bind(dsa.DsaTopKShortRow, TOPK=2048), (Const(32, n, "len"),)
             elif op_parts(node.op)[0] != CANONICAL_TOPK_NS:
@@ -579,9 +587,22 @@ class DsaTopK:
                     return unsupported(node, "canonical top-k row's logits are not its MQA logits row", position=position, keys=n,
                                        logits=repr(logits), mqa_row=repr(ov))
                 spec, ins = bind(dsa_topk_mask.DsaTopKRow, N=n, TOPK=2048), (PerRow(ov),)
+                N = long_row_keys(n, 2048)
+                S = dsa_topk_mask.butterfly_switches(N, 2048)
+                mask, sw = scratch_rows(out, node.id, 0, at[0], 1, N), scratch_rows(out, node.id, 1, at[1], 1, S)
+                at = [at[0] + N, at[1] + S]
+                scores = Pieces(((ov, Const(32, PAD_SCORE, "pad", shared=True, count=N - n)),)) if n < N else PerRow(ov)
+                more = [Compute(bind(dsa_topk_mask.DsaTopKMask, N=N, TOPK=2048), 1, (scores,), (PerRow(mask),), (),
+                                hint=f"{_module(node)}/topk_mask[t={position}]", kernels=(kernel,),
+                                attribution=((req, int(position)),), pattern=self.name),
+                        Compute(bind(dsa_topk_mask.DsaButterflySettings, N=N, K=2048), 1, (PerRow(mask),), (PerRow(sw),), (),
+                                hint=f"{_module(node)}/topk_settings[t={position}]", kernels=(kernel,),
+                                attribution=((req, int(position)),), pattern=self.name)]
+                _state(ctx).setdefault("long_rows", {})[rows.start + i] = (N, sw)
             parts.append(Compute(spec, 1, ins, (PerRow(_one_row(out, i)),), (node.id,) if not parts else (),
                                  hint=f"{_module(node)}/topk[t={position}]", kernels=(kernel,),
                                  attribution=((req, int(position)),), pattern=self.name))
+            parts += more
         return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
 
 

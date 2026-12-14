@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from verity.circuits.defs import bind
 
 from verity_vllm.definitions.registry import dsa_e4m3
+from verity_vllm.definitions.registry.dsa_topk_mask import DsaButterflyRows, DsaButterflyRowsPad
 from verity_vllm.definitions.registry.sparse_mla_trtllm import (
     SPARSE_MLA_E4M3_TRTLLM_GLM53,
     SPARSE_MLA_TRTLLM_GLM53,
@@ -25,6 +26,7 @@ from verity_vllm.observe.fold.patterns.dsa_cache import (
     _module,
     _module_state,
     _root,
+    _state,
 )
 from verity_vllm.observe.fold.patterns.geometry import GeometryError
 from verity_vllm.observe.fold.patterns.kv_cache import kv_slots
@@ -34,15 +36,22 @@ from verity_vllm.observe.fold.patterns.rotary import step_positions
 from verity_vllm.observe.fold.patterns.target import _targets, target_of
 from verity_vllm.observe.fold.resolver import (
     Compute,
+    Const,
     Gather,
     GatherMany,
     Group,
     PerRow,
+    Pieces,
     Resolution,
     StepContext,
     Unsupported,
+    scratch_rows,
 )
 from verity_vllm.observe.fold.tree import TreeNode
+from verity_vllm.program.frontend.rules.vllm_dsa import long_row_keys
+
+#: the sparse decode's key budget a row (`sparse_mla_top_k`, the page table's width, which `DsaIndexShare` pins)
+TOPK = 2048
 
 CUTE_Q_OP = PY_ENTRIES["fused_q"]["op"]
 TRTLLM_MLA_OP = "py.trtllm_batch_decode_with_kv_cache_mla.default"
@@ -113,7 +122,8 @@ class DsaTrtllmSparseMla:
     """FlashInfer's trtllm-gen sparse MLA decode, recorded at its Python entry: per query token `SparseMlaE4m3Trtllm_v1` on the FP8
     cache (`sparse_mla_fp8`), else `SparseMlaTrtllm_v1` (`sparse_mla`), over the row's selected latent rows in the selector's
     order, at the launch's CTA bound (`ctas_kv` of its rows) and its bmm1 and bmm2 scales.  Its page table is the conversion's output
-    (`DsaIndexShare`), and a row of T <= 2048 keys selects its T keys in position order (`DsaTopKShortRow_v1`)."""
+    (`DsaIndexShare`), and a row of T <= 2048 keys selects its T keys in position order (`DsaTopKShortRow_v1`); a longer row's are
+    the TOPK rows the concentrator lists at the step's settings for it (`long_row_rows`)."""
 
     name = "dsa.trtllm_sparse_mla"
 
@@ -164,21 +174,44 @@ class DsaTrtllmSparseMla:
         parts: list[Compute] = []
         for i, (req, position) in enumerate(rows):
             n = int(position) + 1
-            if n > 2048:
-                return unsupported(node, "trtllm-gen MLA row exceeds the short-row selection", position=position, keys=n)
             try:
                 slots = kv_slots(ctx, req, n, layer=_module(node))
             except GeometryError as e:
                 return unsupported(node, str(e), request=req, T=n)
             if any(s >= latent.shape[0] for s in slots):
                 return unsupported(node, "a selected latent-cache slot is outside the cache", T=n, cache_slots=latent.shape[0])
+            kv: PerRow | GatherMany = GatherMany(latent, (slots,))
+            if n > TOPK:
+                kept = _state(ctx).get("long_rows", {}).get(i)
+                if kept is None or kept[0] != long_row_keys(n, TOPK):
+                    return unsupported(node, "trtllm-gen MLA row past TOPK keys has no canonical selection of its keys this step "
+                                       "(`DsaTopK`'s settings)", position=position, keys=n, TOPK=TOPK)
+                at = scratch_rows(latent, node.id, 0, i * TOPK * 576, 1, TOPK * 576, latent.dtype)
+                parts.append(long_row_rows(kept, n, kv, at, (node.id,) if not parts else (),
+                                           hint=f"{_module(node)}/sparse_mla_rows[t={position}]", attribution=((req, int(position)),),
+                                           pattern=self.name))
+                kv = PerRow(at)
             qo, oo = q.offset + i * q.strides[0], out.offset + i * out.strides[0]
             qn, qr = (ViewDesc(q.alloc, qo + d, (1, 8, w), (q.strides[0], q.strides[2], 1), q.dtype, q.device) for d, w in ((0, 512), (512, 64)))
             o = ViewDesc(out.alloc, oo, (1, 8, 512), (out.strides[0], out.strides[2], 1), out.dtype, out.device)
-            parts.append(Compute(bind(fn, T=n, NS=NS, **statics), 1, (PerRow(qn), PerRow(qr), GatherMany(latent, (slots,))),
+            parts.append(Compute(bind(fn, T=min(n, TOPK), NS=NS, **statics), 1, (PerRow(qn), PerRow(qr), kv),
                                  (PerRow(o),), (node.id,) if not parts else (), hint=f"{_module(node)}/sparse_mla[t={position},ctas={NS}]",
                                  kernels=("trtllm_gen_mla",), attribution=((req, int(position)),), pattern=self.name))
         return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
 
 
-__all__ = ["CUTE_Q_OP", "TRTLLM_MLA_OP", "TRTLLM_PINS", "DsaQCuteDsl", "DsaTrtllmSparseMla"]
+def long_row_rows(kept: tuple[int, ViewDesc], n: int, history: GatherMany, at: ViewDesc, consumed: tuple[int, ...],
+                  **named) -> Compute:
+    """A row of n > TOPK keys' selected rows, in index order, into the fold-private rows ``at``: the concentrator at the step's
+    settings for the row (``kept``, `dsa.DsaTopK`'s: its size class N and the settings' bits) over its ``history`` of n rows and
+    the class's N - n zero rows, ``DsaButterflyRowsPad_v1{T=n}`` (``DsaButterflyRows_v1`` at n = N), a row's words its cache's."""
+    N, sw = kept
+    W, E = history.view.shape[1], history.view.bits
+    if n == N:
+        return Compute(bind(DsaButterflyRows, N=N, K=TOPK, W=W, E=E), 1, (PerRow(sw), history), (PerRow(at),), consumed, **named)
+    pad = Pieces(((Const(E, 0, "pad", shared=True, count=(N - n) * W),),))
+    return Compute(bind(DsaButterflyRowsPad, T=n, N=N, K=TOPK, W=W, E=E), 1, (PerRow(sw), history, pad), (PerRow(at),), consumed,
+                   **named)
+
+
+__all__ = ["CUTE_Q_OP", "TOPK", "TRTLLM_MLA_OP", "TRTLLM_PINS", "DsaQCuteDsl", "DsaTrtllmSparseMla", "long_row_rows"]

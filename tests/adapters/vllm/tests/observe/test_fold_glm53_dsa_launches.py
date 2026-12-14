@@ -38,6 +38,7 @@ from verity_vllm.observe.events import (
     TritonLaunch,
     ViewDesc,
 )
+from verity_vllm.definitions.registry.dsa_topk_mask import butterfly_switches
 from verity_vllm.observe.fold.patterns import dsa as D
 from verity_vllm.observe.fold.patterns.geometry import GeometryError
 from verity_vllm.observe.fold.profiles import profile_for_case
@@ -48,6 +49,7 @@ from verity_vllm.observe.fold.resolver import (
     GatherMany,
     Group,
     PerRow,
+    Pieces,
     Shared,
     StepContext,
     Transparent,
@@ -55,6 +57,7 @@ from verity_vllm.observe.fold.resolver import (
     spec_label,
 )
 from verity_vllm.observe.fold.tree import build_trees
+from verity_vllm.program.frontend.rules.vllm_dsa import PAD_SCORE
 
 CUDA, LAYER = "cuda:0", "model.layers.0.self_attn"
 GATHER = ("_C_cache_ops::cp_gather_indexer_k_quant_cache(Tensor kv_cache, Tensor($0! -> ) dst_k, Tensor($1! -> ) dst_scale, "
@@ -795,11 +798,19 @@ def test_a_canonical_selectors_row_past_topk_is_the_top_set_of_its_mqa_logits_ro
     node = _node(7, "verity_dsa_topk.cooperative_topk.default", DECODE_TOPK.replace("_C::", "verity_dsa_topk::"),
                  [view(40, (1, 2304)), view(3, (1, 1), "int32"), view(TOPK_ALLOC, (1, 2048), "int32"), view(4, (1048576,), "uint8"), 2048, 2304])
     r = D.DsaTopK().match(node, ctx)
-    assert isinstance(r, Group) and len(r.parts) == 1
-    (row,) = r.parts
+    assert isinstance(r, Group) and len(r.parts) == 3
+    row, mask, settings = r.parts
     assert (spec_label(row.spec), row.attribution) == ("DsaTopKRow_v1{N=2101,TOPK=2048}", (("a", 2100),))
     assert row.operands == (PerRow(view(40, (1, 2101), strides=(2304, 1))),)
     assert row.outputs == (PerRow(view(TOPK_ALLOC, (1, 2048), "int32")),)
+    # the row's mask at its size class, 4,096 keys, and the concentrator's settings for it, in fold-private bits the step keeps
+    switches = butterfly_switches(4096, 2048)
+    bits, sw = view(-(8 * 7) - 1, (1, 4096), "bool"), view(-(8 * 7 + 1) - 1, (1, switches), "bool")
+    assert [(spec_label(p.spec), p.attribution, p.consumed) for p in (mask, settings)] == [
+        ("DsaTopKMask_v1{N=4096,TOPK=2048}", (("a", 2100),), ()), ("DsaButterflySettings_v1{N=4096,K=2048}", (("a", 2100),), ())]
+    assert mask.operands == (Pieces(((view(40, (1, 2101), strides=(2304, 1)), Const(32, PAD_SCORE, "pad", shared=True, count=1995)),)),)
+    assert (mask.outputs, settings.operands, settings.outputs) == ((PerRow(bits),), (PerRow(bits),), (PerRow(sw),))
+    assert D._state(ctx)["long_rows"] == {0: (4096, sw)}
     other = _node(7, "verity_dsa_topk.cooperative_topk.default", DECODE_TOPK.replace("_C::", "verity_dsa_topk::"),
                   [view(41, (1, 2304)), view(3, (1, 1), "int32"), view(TOPK_ALLOC, (1, 2048), "int32"), view(4, (1048576,), "uint8"), 2048, 2304])
     off = D.DsaTopK().match(other, ctx)

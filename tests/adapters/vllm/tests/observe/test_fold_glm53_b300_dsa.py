@@ -26,15 +26,18 @@ from tests.observe.test_fold_glm53_dsa_launches import (
     _share,
     view,
 )
+from verity_vllm.definitions.registry.dsa_topk_mask import butterfly_switches
 from verity_vllm.definitions.registry.sparse_mla_trtllm import ctas_kv
 from verity_vllm.observe.fold.patterns import dsa as D
 from verity_vllm.observe.fold.patterns import dsa_trtllm as T
 from verity_vllm.observe.fold.resolver import (
     Compute,
+    Const,
     Gather,
     GatherMany,
     Group,
     PerRow,
+    Pieces,
     Shared,
     Transparent,
     Unsupported,
@@ -175,6 +178,32 @@ def test_the_trtllm_decode_is_one_e4m3_sparse_mla_a_row_over_its_requests_latent
                                  GatherMany(ROWS, (slots,)))
         assert part.outputs == (PerRow(view(80, (1, 8, 512), "bfloat16", offset=i * 4096, strides=(4096, 512, 1))),)
         assert part.consumed == ((45,) if i == 0 else ())
+
+
+def test_a_trtllm_decode_row_past_topk_reads_the_rows_the_concentrator_lists_at_the_steps_settings_for_it():
+    """A row of 2,101 keys: its 2,048 selected latent rows are the concentrator's outputs at the settings the step's top-k kept for
+    the row (its size class 4,096 keys), over its history and the class's zero rows, in fold-private rows of the cache's bytes."""
+    ctx = _b300([("a", [2100])], slots=(2100,))
+    args = {"kv_cache": view(77, (33, 1, 64, 576), "float8_e4m3fn", strides=(64 * 576, 64 * 576, 576, 1))}
+    assert isinstance(D.DsaIndexShare().match(_share(rows=1), ctx), Transparent)
+    off = T.DsaTrtllmSparseMla().match(_decode(rows=1, **args), ctx)
+    assert isinstance(off, Unsupported) and off.reason.startswith("trtllm-gen MLA row past TOPK keys has no canonical selection")
+    sw = view(-58, (1, butterfly_switches(4096, 2048)), "bool")
+    D._state(ctx)["long_rows"] = {0: (4096, sw)}
+    r = T.DsaTrtllmSparseMla().match(_decode(rows=1, **args), ctx)
+    assert isinstance(r, Group) and len(r.parts) == 2
+    rows, mla = r.parts
+    kept = view(-(8 * 45) - 1, (1, 2048 * 576), "float8_e4m3fn")
+    assert (spec_label(rows.spec), rows.consumed, rows.attribution) == (
+        "DsaButterflyRowsPad_v1{T=2101,N=4096,K=2048,W=576,E=8}", (45,), (("a", 2100),))
+    assert rows.operands == (PerRow(sw), GatherMany(view(77, (33 * 64, 576), "float8_e4m3fn"), (tuple(range(2101)),)),
+                             Pieces(((Const(8, 0, "pad", shared=True, count=1995 * 576),),)))
+    assert rows.outputs == (PerRow(kept),)
+    assert spec_label(mla.spec).startswith(f"SparseMlaE4m3Trtllm_v1{{T=2048,NS={ctas_kv(1)},")
+    assert (mla.operands[2], mla.consumed) == (PerRow(kept), ())
+    # a row whose keys are its class's whole reads no pad
+    whole = T.long_row_rows((4096, sw), 4096, GatherMany(ROWS, (tuple(range(4096)),)), kept, ())
+    assert spec_label(whole.spec) == "DsaButterflyRows_v1{N=4096,K=2048,W=576,E=8}" and len(whole.operands) == 2
 
 
 @pytest.mark.parametrize("kw,reason", [

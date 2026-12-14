@@ -180,6 +180,12 @@ def scratch_view(near: ViewDesc, event: int, k: int, n: int) -> ViewDesc:
     return ViewDesc(-(8 * event + k) - 1, 0, (n,), (1,), "int32", near.device)
 
 
+def scratch_rows(near: ViewDesc, event: int, k: int, at: int, rows: int, n: int, dtype: str = "bool") -> ViewDesc:
+    """A row-major `dtype` [rows, n] view at element ``at`` of event `event`'s `k`-th fold-private storage (`scratch_view`'s).  A
+    "bool" one holds a bit an element (a Definition's `Value<1>` leaves, which no device dtype states)."""
+    return ViewDesc(scratch_view(near, event, k, 1).alloc, at, (rows, n), (n, 1), dtype, near.device)
+
+
 def operand_rows(op: Operand) -> int | None:
     """How many rows an operand can serve (None for one every row shares)."""
     if isinstance(op, (Param, WitnessParam)):

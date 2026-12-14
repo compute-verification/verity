@@ -91,7 +91,7 @@ from typing import Any
 from verity.circuits.codec import encode_program, program_digest
 from verity.circuits.defs import Body, Builder, CompositeDefinition, bind
 from verity.circuits.program import Program
-from verity.circuits.refs import Affine, Coll, Refs, array_of, concat, runs, tuple_of
+from verity.circuits.refs import Affine, Coll, Refs, array_of, broadcast, concat, runs, tuple_of
 from verity.circuits.types import Array, RecordType, Type, Value
 from verity.circuits.types import Tuple as TupleT
 
@@ -801,7 +801,8 @@ class _Fold:
             if isinstance(piece, Const):
                 if int(piece.width) != w or not piece.shared:
                     raise FoldError(f"{what}: a piece's Const{piece.width} is not a shared constant of the parameter's {w}-bit leaves")
-                parts += [self._const(piece, Value(w), c, pname).refs] * int(piece.count)
+                one, k = self._const(piece, Value(w), c, pname).refs, int(piece.count)
+                parts += [broadcast(one.space, one.idx, one.base, k)] if isinstance(one, Affine) and one.count == 1 else [one] * k
             else:
                 self._check_width(ptype, piece, what)
                 if piece not in read:
@@ -1094,6 +1095,8 @@ class _Fold:
         if w == view.bits:
             return
         if token and (view.dtype, w) in _TOKEN_WIDTHS:
+            return
+        if w == 1 and view.dtype == "bool" and view.alloc < 0:      # a bit a byte of fold-private storage (`resolver.scratch_bits`)
             return
         raise FoldError(f"{what}: {w}-bit leaves vs a {view.dtype} view {view!r}")
 
