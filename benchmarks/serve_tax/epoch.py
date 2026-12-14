@@ -100,13 +100,15 @@ class Rows:
         return (self[i] for i in range(len(self)))
 
 
-def commit(context: bytes, index: int, values: tuple[Mapping[str, Any], Mapping[str, Any]]) -> tuple[Any, list, dict[str, Any]]:
+def commit(context: bytes, index: int, values: tuple[Mapping[str, Any], Mapping[str, Any]],
+           salts: list[list[bytes]] | None = None) -> tuple[Any, list, dict[str, Any]]:
     """A block's input and output values committed as step ``index`` of row tables under ``context``, a table a value in
-    name order, the inputs' then the outputs': the step, each table's rows and salts, and what it took."""
+    name order, the inputs' then the outputs': the step, each table's rows and salts, and what it took. Under
+    ``salts``, an earlier commitment's of the same values, it is that commitment again."""
     from verity.commitments import row_table as RT
 
-    tables = [(rows := Rows(part[name]), [RT.INST.fresh_salt() for _ in range(len(rows))])
-              for part in values for name in sorted(part)]
+    named = [Rows(part[name]) for part in values for name in sorted(part)]
+    tables = list(zip(named, salts or [[RT.INST.fresh_salt() for _ in range(len(rows))] for rows in named], strict=True))
     t = time.monotonic()
     step = RT.Step(context, index, [RT.commit(RT.table_domain(context, index, i, len(rows)), rows, salts)
                                     for i, (rows, salts) in enumerate(tables)])
@@ -246,28 +248,37 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
     blocks = boundaries[:-1]
     if not blocks:
         raise SystemExit(f"{epoch.dir} holds {len(boundaries)} boundaries: a stage-one block is the steps between two")
-    steps, tables, took = {}, {}, []
+    # a block's committed rows are as large as its values, so the driver holds one block's at a time: of the others
+    # their roots and salts, under which a drawn block is committed again to be opened
+    roots, salts, took = {}, {}, []
     for k in blocks:
         t = time.monotonic()
         values = epoch.rematerialize_io([StageOne(k)])[StageOne(k)]
         read = time.monotonic() - t
-        steps[k], tables[k], c = commit(context, k, values)
+        step, tables, c = commit(context, k, values)
+        roots[k], salts[k] = step.root, [y for _, y in tables]
         took.append({"block": k, "read_s": read, **c})
-    over = tree(context, [steps[k].root for k in blocks])
+        del values, step, tables
+    over = tree(context, [roots[k] for k in blocks])
     root = over.root
     out["stage_one_commit"] = {"blocks": took, "bytes": sum(c["bytes"] for c in took), "s": sum(c["s"] for c in took),
                                "root": root.hex()}
     write(out)
     key = derive(coin, STAGE_ONE, {"root": root})
     drawn = [blocks[i] for i in key.subset(min(n_one, len(blocks)), len(blocks), "blocks")]
-    out["stage_one"] = {"drawn": drawn, "opened": all(opened(over, blocks.index(k), steps[k], tables[k], key) for k in drawn)}
+
+    def opens(k: int) -> bool:
+        step, tables, _ = commit(context, k, epoch.rematerialize_io([StageOne(k)])[StageOne(k)], salts[k])
+        return step.root == roots[k] and opened(over, blocks.index(k), step, tables, key)
+
+    out["stage_one"] = {"drawn": drawn, "opened": all(opens(k) for k in drawn)}
     out["stage_two"] = []
     write(out)
     ranks = int(adapter.phi.tp["world"])
     for k in drawn:
         runs = runs_of(circuit, k)
         units = sum(n for _, n, _ in runs)
-        key = derive(coin, STAGE_TWO, {"root": steps[k].root})
+        key = derive(coin, STAGE_TWO, {"root": roots[k]})
         mine = [StageTwo(key.uniform(ranks, ("rank", i)), *unit(runs, j))
                 for i, j in enumerate(key.subset(min(n_two, units), units, "units"))]
         one: dict[str, Any] = {"block": k, "units": units, "drawn": len(mine)}
@@ -284,7 +295,7 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
         has = [b for b in mine if b in values]
         one |= {"rematerialize_s": time.monotonic() - t, "replay": public(epoch.replays[k]), "rematerialized": len(has),
                 "missed": dict(Counter(re.sub(r"\d+", "N", epoch.missed[b])[:200] for b in mine if b not in values))}
-        committed = [commit(steps[k].root, i, values[b])[2] for i, b in enumerate(mine) if b in values]
+        committed = [commit(roots[k], i, values[b])[2] for i, b in enumerate(mine) if b in values]
         one["commit"] = {"bytes": sum(c["bytes"] for c in committed), "s": sum(c["s"] for c in committed)}
         if evaluate:
             one["check"] = check(epoch, has)

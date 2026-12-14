@@ -123,6 +123,8 @@ def test_a_value_is_committed_a_row_at_a_time_and_a_row_of_it_opens() -> None:
     assert not E.opened(E.tree(context, [step.root, bytes(64)]), 1, step, tables, key)
     other, _, _ = E.commit(context, 5, values)
     assert other.root != step.root and RT.verify_step(step.root, context, 5, 3, 3, step.open(2, [0, 2]))
+    again, _, _ = E.commit(context, 5, values, [salts for _, salts in tables])
+    assert again.root == step.root
 
 
 def test_an_epoch_goes_through_the_four_steps(adapter, tmp_path: Path) -> None:
