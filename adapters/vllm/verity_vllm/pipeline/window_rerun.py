@@ -251,10 +251,10 @@ class Rerun:
                 raise RuntimeError(f"steps {low} to {high} are recorded into {w.into}: a window records steps of its "
                                    f"own, {w.lo} up to {w.hi}, into a directory, and hashes them where it is observed whole")
             first, last = (w.lo, w.hi - 1) if whole else (record[0], record[-1])
-            of = lambda steps: [s - first for s in steps]   # noqa: E731
+            kept, logged, hashed = ([s - first for s in steps] for steps in (
+                record, w.log if whole else (), () if isinstance(w.digest, bool) else w.digest))
             self._record = (w.into, first, last, (
-                of(record), w.roots, of(w.log) if whole else None,
-                w.digest if isinstance(w.digest, bool) else of(w.digest), w.wanted))
+                kept, w.roots, logged if whole else None, w.digest if isinstance(w.digest, bool) else hashed, w.wanted))
         boundary = self.seam.named(handle.core(eng), "boundary")
         if self.windows:
             carried_pool.clear(eng, seam=self.seam)

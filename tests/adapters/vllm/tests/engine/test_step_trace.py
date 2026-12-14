@@ -367,8 +367,8 @@ def test_a_trace_with_ids_holds_each_prompt_and_each_steps_tokens_and_one_withou
             for rid, t in r["tokens"].items():
                 emitted.setdefault(rid, []).extend(t)
     assert emitted == {"a": [5, 6, 2], "b": [7, 7, 7]}
-    strip = lambda r: {k: v for k, v in r.items() if k not in ("prompt", "tokens")}   # noqa: E731
-    assert [strip(r) for r in recs] == plain.records and not any("prompt" in r or "tokens" in r for r in plain.records)
+    stripped = [{k: v for k, v in r.items() if k not in ("prompt", "tokens")} for r in recs]
+    assert stripped == plain.records and not any("prompt" in r or "tokens" in r for r in plain.records)
 
 
 def test_a_boundary_a_reset_and_the_close_are_records_at_the_step_they_fall_before_and_nothing_follows_the_close(tmp_path):

@@ -34,10 +34,17 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from verity.circuits.refs import Affine, Concat, Grid, Strided
 
 from verity_vllm.check.fold_sources import _NP, Snapshot, SnapshotStore, _extent
 from verity_vllm.check.match import call_eval
-from verity_vllm.observe.events import IDENTITY_ALIAS_OPS, DispatchEnter, DispatchExit, TritonLaunch, ViewDesc
+from verity_vllm.observe.events import (
+    IDENTITY_ALIAS_OPS,
+    DispatchEnter,
+    DispatchExit,
+    TritonLaunch,
+    ViewDesc,
+)
 
 __all__ = ["Recorded", "Unreadable", "fold_recording", "name_calls", "read_calls"]
 
@@ -166,14 +173,14 @@ class Recorded:
         store = self.store
         if not isinstance(store, _Views):
             raise TypeError("the recording kept its values: what a call reads of it is read from it")
-        store.read = {}
+        store.read, store.missed = {}, []
         for call in calls:
             zeros = np.zeros((1, _component_ranges(dict(call))[-1][1]), np.uint64)
             for read in (self.io, *([lambda c, zeros=zeros: self._held(c, lambda spec, *args: zeros)] if weights else [])):
                 try:
                     read(call)
-                except LookupError:      # what this recording has no view of, one with values does not hold either
-                    pass
+                except LookupError as e:   # what this recording has no view of, one with values does not hold either
+                    store.missed.append(f"{type(e).__name__}: {e}")
         return {e: {path: [[v.offset, list(v.shape), list(v.strides), v.dtype] for v in views] for path, views in paths.items()}
                 for e, paths in store.read.items()}
 
@@ -185,15 +192,14 @@ PARTS = 20000
 def _parts(refs: Any) -> Iterable[tuple[str, int, int, int, tuple]]:
     """``refs`` (a `verity.circuits` reference list) as its one-level parts: (space, index, base, count, shape) each,
     shape () for a plain run."""
-    name = type(refs).__name__
-    if name == "Affine":
+    if isinstance(refs, Affine):
         yield (refs.space, refs.idx, refs.base, refs.count, ())
-    elif name == "Strided":
+    elif isinstance(refs, Strided):
         yield (refs.space, refs.idx, refs.base, refs.count, (refs.inner, refs.outer_stride, refs.inner_stride))
-    elif name == "Grid":
+    elif isinstance(refs, Grid):
         for space, i, base, e, lv in refs.lanes:
             yield (space, i, base, refs.run * refs.periods, ("grid", refs.run, e, tuple(lv)))
-    elif name == "Concat":
+    elif isinstance(refs, Concat):
         ps = refs.parts
         cut = len(ps) > PARTS
         for q in (ps if not cut else [*ps[:PARTS // 10], *ps[-PARTS // 10:]]):
@@ -318,11 +324,12 @@ def read_calls(job: Mapping[str, Any]) -> dict[str, Any]:
 class _Views(SnapshotStore):
     """The snapshots of a recording that kept its log alone: each tensor of each call and launch, by the event and the
     path the capture's index would list it under, with no file. One reads as zeros, and ``read`` holds the views read
-    of each: {event: {path: [view]}}."""
+    of each: {event: {path: [view]}}, and ``missed`` what a read asked for that the recording has no view of."""
 
     def __init__(self, events: Iterable[Any]) -> None:
         self.root, self.meta, self.skipped = Path(), {}, []
         self.read: dict[int, dict[str, list[ViewDesc]]] = {}
+        self.missed: list[str] = []
         self._file([Snapshot(e, path, v, Path(), lo=_extent(v)[0]) for e, path, v in _tensors(events) if v.numel])
 
     def extract(self, s: Snapshot, view: ViewDesc) -> np.ndarray:
@@ -370,7 +377,14 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
     what each reads (`Recorded.wanted`)."""
     from verity_vllm.check import fold_compare
     from verity_vllm.check.fold_compare import Values, _attach_specs
-    from verity_vllm.observe.events import SCHEMA, Note, Root, RunHeader, StorageAlloc, StorageFree
+    from verity_vllm.observe.events import (
+        SCHEMA,
+        Note,
+        Root,
+        RunHeader,
+        StorageAlloc,
+        StorageFree,
+    )
     from verity_vllm.observe.fold.fold import FoldError, fold
     from verity_vllm.observe.fold.profiles.generic import build_profile
     from verity_vllm.observe.log import read_log, split_steps

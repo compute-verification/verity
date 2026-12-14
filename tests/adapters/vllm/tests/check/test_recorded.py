@@ -98,7 +98,9 @@ def test_a_call_is_held_to_its_definition_on_its_recorded_values(tmp_path: Path)
 def test_what_produced_a_value_is_what_the_fold_made_of_the_engines_call_it_ran_under(tmp_path: Path) -> None:
     """The engine's calls of step 1: 20 and 30, a GEMM each (22 a call under 20's); 40, whose launch 41 no Definition
     states; 50, a copy; 60, which the fold failed on."""
-    call = lambda i, parent, op: DispatchEnter(i, parent, 1, "forward", op, "", [], {}, 0)   # noqa: E731
+    def call(i: int, parent: int | None, op: str) -> DispatchEnter:
+        return DispatchEnter(i, parent, 1, "forward", op, "", [], {}, 0)
+
     events = (call(20, None, "aten.linear.default"), call(22, 20, "aten.addmm.default"), call(30, None, "aten.linear.default"),
               call(40, None, "vllm.moe.default"), TritonLaunch(41, 40, 1, "forward", "moe.kernel", "", {}, {}, [], None, None, 0),
               call(50, None, "aten.copy_.default"), call(60, None, "aten.topk.default"))

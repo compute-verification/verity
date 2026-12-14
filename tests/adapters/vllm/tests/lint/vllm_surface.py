@@ -40,6 +40,10 @@ SURFACE = {
     "vllm:envs": "vLLM's environment switches, which the MoE and RMSNorm sources read",
     "vllm.config:get_current_vllm_config": "the model config, which the int8 attention backend reads",
     "vllm.config:set_current_vllm_config": "the config the meta-device frontend builds its model under",
+    "vllm.config:CompilationMode": "the compilation modes, by name: the mode of the served engine, which "
+                                   "pipeline.window_rerun has a rerun's eager runner size its batches under",
+    "vllm.config:CUDAGraphMode": "the CUDA graph modes, by name: the served engine's, whose graph sizes "
+                                 "pipeline.window_rerun has a rerun's eager runner pad its batches to",
     "vllm.platforms:current_platform": "the platform, whose device capability the frontend's profile pins and facts record",
     "vllm.platforms.interface:DeviceCapability": "a compute capability, to ask vLLM's tuned GEMM arch family for a device",
     "vllm.utils:deep_gemm": "vLLM's DeepGEMM: its verdict, which the build inventory records",
