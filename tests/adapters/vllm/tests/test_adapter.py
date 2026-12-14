@@ -360,9 +360,9 @@ def test_a_replay_that_leaves_the_served_block_says_at_which_step_and_in_what_an
     assert A._first(w, {"steps": {10: row, 11: row, 12: row}}) == {}
     assert A._first(w, {"steps": {s: {"rows": row["rows"], "emitted": row["emitted"], "finished": []} for s in w["steps"]}}) == {}
     assert A._first(w, {"steps": {10: row, 11: row | {"tokens": {"a": [8]}}, 12: row | {"rows": []}}}) == {
-        "first": {"step": 1, "fields": {}, "tokens": True}}
+        "first": {"step": 1, "scheduled": [1], "fields": {}, "tokens": True}}
     assert A._first(w, {"steps": {10: row, 11: row | {"emitted": {"a": 2}, "finished": ["a"]}}}) == {"first": {
-        "step": 1, "tokens": False, "fields": {"emitted": {"served": {"a": 1}, "replayed": {"a": 2}},
+        "step": 1, "scheduled": [1], "tokens": False, "fields": {"emitted": {"served": {"a": 1}, "replayed": {"a": 2}},
                                                "finished": {"served": [], "replayed": ["a"]}}}}
 
 

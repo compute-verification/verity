@@ -680,14 +680,16 @@ def _params(r: Mapping[str, Any]) -> Any:
 
 def _first(w: Mapping[str, Any], got: Mapping[str, Any]) -> dict[str, Any]:
     """Where a replay first leaves the served block ``w`` (``first``), and nothing where its steps are the served
-    ones: the step, counted from the block's first, each field of its record that differs (`STEP_FIELDS`), served and
-    replayed, and whether the tokens it emitted do, which are named and never given."""
+    ones: the step, counted from the block's first, how many tokens the served step ran of each of its requests
+    (``scheduled``), each field of its record that differs (`STEP_FIELDS`), served and replayed, and whether the
+    tokens it emitted do, which are named and never given."""
     for s in sorted({*w["steps"], *got["steps"]}):
         a, b = w["steps"].get(s, {}), got["steps"].get(s, {})
         fields = {f: {"served": a.get(f), "replayed": b.get(f)} for f in STEP_FIELDS if a.get(f) != b.get(f)}
         tokens = "tokens" in b and a.get("tokens") != b["tokens"]
         if fields or tokens:
-            return {"first": {"step": s - w["lo"], "fields": fields, "tokens": tokens}}
+            return {"first": {"step": s - w["lo"], "scheduled": [int(r[2]) for r in a.get("rows", ())],
+                              "fields": fields, "tokens": tokens}}
     return {}
 
 
