@@ -7,7 +7,7 @@ public import Properties.Flock.Circuit.CircuitOf
 public import Definitions.Compose.JointLive
 public import Definitions.Core.Blocks
 public import Definitions.Core.Game
-public import Definitions.Core.Site
+public import Definitions.Core.HardwareDescription
 public import Definitions.Hash.Assumptions
 public import Definitions.Hash.RowLeaf
 public import Definitions.InferenceOnly

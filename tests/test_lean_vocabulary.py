@@ -71,7 +71,7 @@ FIX = "see AGENTS.md 'One vocabulary' and this module's docstring"
 CONCEPTS = ("Circuit", "Prog", "Program", "Gate", "Op", "PrivateCircuit", "Partition", "Coins", "CoinTree", "Draw", "SamplingDesign", "Stmt",
             "Statement", "Witness", "Digest", "Commitment", "Merkle", "Collision", "Device", "InteractiveDevice", "Dag",
             "Transcript", "Hash", "Signature",
-            "Site", "Layout", "Hardware", "Machine", "Node", "Card", "Sheet", "Link", "Registration", "Registry", "Period",
+            "HardwareDescription", "Layout", "Hardware", "Machine", "Node", "Card", "Sheet", "Link", "Registration", "Registry", "Period",
             "Window", "Session", "Block", "Verdict", "Outcome", "Answer", "Record", "Ledger", "Opening", "Challenger",
             "Certificate", "Store", "Placement", "Game", "Strategy", "Protocol", "Trace")
 #: The concepts that are propositions, so a `def … : Prop` of their name defines them too.
@@ -87,7 +87,7 @@ BASE, CIRCUITS, COMMITMENTS = ("verity/circuits/base/Base/", "verity/circuits/le
                                "verity/commitments/lean/Commitments/")
 PROTOCOL = "verity/protocols/interface/CoreProtocol/Protocol.lean"
 REQ, REQ_PY = "verity/circuits/requirement/CircuitRequirement.lean", "verity/circuits/requirement.py"
-SITE_LEAN, SITE_PY = "verity/site/lean/CoreSite.lean", "verity/site/device.py"
+HARDWARE_LEAN, HARDWARE_PY = "verity/hardware/lean/CoreHardware.lean", "verity/hardware/device.py"
 #: Each concept's canonical declarations: at most one in Core or Hash, one in code Lean and one in Python, and when a concept
 #: has both code Lean and Python, ``MIRRORS`` holds the two together. An empty entry: no canonical yet, so every hit is known.
 CANONICAL: dict[str, tuple[str, ...]] = {
@@ -109,13 +109,16 @@ CANONICAL: dict[str, tuple[str, ...]] = {
     "Game": (f"{CORE}Game.lean::Verity.Game",),
     "Gate": (f"{CIRCUITS}Gate.lean::Flock.Program.Gate",),
     "Hardware": (),
+    "HardwareDescription": (f"{CORE}HardwareDescription.lean::Verity.HardwareDescription",
+                            f"{HARDWARE_LEAN}::Core.HardwareDescription", f"{HARDWARE_PY}::HardwareDescription"),
     "Hash": (),
     "InteractiveDevice": (),
     "SamplingDesign": (f"{CORE}Draw.lean::Verity.SamplingDesign", f"{COMMITMENTS}Draw.lean::Flock.Draw.SamplingDesign",
             "verity/protocols/proof/spot/verifier/service.py::SamplingDesign"),
     "Layout": (),
     "Ledger": (),
-    "Link": (f"{CORE}Site.lean::Verity.Site.Link", f"{SITE_LEAN}::Core.Site.Link", f"{SITE_PY}::Link"),
+    "Link": (f"{CORE}HardwareDescription.lean::Verity.HardwareDescription.Link",
+             f"{HARDWARE_LEAN}::Core.HardwareDescription.Link", f"{HARDWARE_PY}::Link"),
     "Machine": (f"{CORE}Accel/Machine.lean::Verity.Accel.Machine",),
     "Merkle": (),  # nothing in scope declares it
     "PrivateCircuit": ("verity/circuits/private_circuits/universal.py::PrivateCircuit",
@@ -132,13 +135,12 @@ CANONICAL: dict[str, tuple[str, ...]] = {
     "Program": ("verity/circuits/program.py::Program",),
     "Protocol": (f"{PROTOCOL}::Core.Protocol",),
     "Record": (),
-    "Registration": (f"{CORE}Site.lean::Verity.Registration", f"{SITE_LEAN}::Core.Site.Registration",
-                     f"{SITE_PY}::Registration"),
+    "Registration": (f"{CORE}HardwareDescription.lean::Verity.Registration",
+                     f"{HARDWARE_LEAN}::Core.HardwareDescription.Registration", f"{HARDWARE_PY}::Registration"),
     "Registry": (),
     "Session": (f"{CORE}Period.lean::Verity.Play",),
     "Sheet": (),
     "Signature": ("verity/commitments/lms/lean/Lms/Verify.lean::Lms.Signature", "verity/commitments/crypto/lms.py::Signature"),
-    "Site": (f"{CORE}Site.lean::Verity.Site", f"{SITE_LEAN}::Core.Site", f"{SITE_PY}::Site"),
     "Statement": (),
     "Stmt": (f"{FLOCK}Statement.lean::Flock.Stmt",),
     "Store": (f"{CORE}Requirement.lean::ResourceAccounting.Requirement.Store", f"{REQ}::CircuitRequirement.Store",
@@ -204,10 +206,12 @@ MIRRORS: dict[str, tuple[str, str, str]] = {
                                            "the LMS port verifies the Python's signatures"),
     f"{REQ_PY}::Store": (f"{REQ}::CircuitRequirement.Store", "requirement-difftest", "the requirement's port"),
     f"{REQ_PY}::Placement": (f"{REQ}::CircuitRequirement.Placement", "requirement-difftest", "the requirement's port"),
-    f"{SITE_PY}::Site": (f"{SITE_LEAN}::Core.Site", "site-difftest", "the Site's port folds the Python's logs and reads its views"),
-    f"{SITE_PY}::Link": (f"{SITE_LEAN}::Core.Site.Link", "site-difftest", "the Site's port reads the Python's links"),
-    f"{SITE_PY}::Registration": (f"{SITE_LEAN}::Core.Site.Registration", "site-difftest",
-                                 "the Site's port checks the Python's logs, refusal for refusal"),
+    f"{HARDWARE_PY}::HardwareDescription": (f"{HARDWARE_LEAN}::Core.HardwareDescription", "hardware-difftest",
+                                            "the hardware description's port folds the Python's logs and reads its views"),
+    f"{HARDWARE_PY}::Link": (f"{HARDWARE_LEAN}::Core.HardwareDescription.Link", "hardware-difftest",
+                             "the hardware description's port reads the Python's links"),
+    f"{HARDWARE_PY}::Registration": (f"{HARDWARE_LEAN}::Core.HardwareDescription.Registration", "hardware-difftest",
+                                     "the hardware description's port checks the Python's logs, refusal for refusal"),
     f"{RA_PY}::Opening": (f"{RA}Window.lean::Poub.Opening", "poub-difftest", "PoUB's port"),
     f"{RA_PY}::Registration": (f"{RA}Window.lean::Poub.Registration", "poub-difftest", "PoUB's port"),
     f"{RA_PY}::Registry": (f"{RA}Registry.lean::Poub.Registry", "poub-difftest", "PoUB's port"),
@@ -489,7 +493,7 @@ KNOWN: dict[str, str] = {
     "security/Definitions/Poub/Bandwidth/Interactive.lean::Bandwidth.InteractiveDevice":
         "duplicate of the device model (`ResourceAccounting.Device`, not yet in Core): becomes its interactive case (deleted) (memory-accounting)",
     "security/Definitions/Poub/BoundReceipt.lean::ResourceAccounting.BoundReceipt.Node":
-        "duplicate of the Site (`Verity.Site`): becomes a reading of it (memory-accounting)",
+        "duplicate of the hardware description (`Verity.HardwareDescription`): becomes a reading of it (memory-accounting)",
     "security/Definitions/Poub/BoundSketch.lean::ResourceAccounting.BoundSketch.Protocol":
         "homonym, a two-party communication protocol (a tree of one-bit messages): rename (memory-accounting)",
     "security/Definitions/Registration/Device.lean::ResourceAccounting.Device":
@@ -497,7 +501,7 @@ KNOWN: dict[str, str] = {
     "security/Definitions/Registration/Device.lean::ResourceAccounting.Window":
         "duplicate of the period (`Verity.Period`, not yet in Core): becomes `Verity.Period`, moved into security/Definitions/Core/ (lean)",
     "security/Definitions/Registration/Physical.lean::ResourceAccounting.Hardware":
-        "duplicate of the Site (`Verity.Site`): becomes a reading of it: the Site plus the device model (lean)",
+        "duplicate of the hardware description (`Verity.HardwareDescription`): becomes a reading of it: the hardware description plus the device model (lean)",
     "security/Definitions/Pouw/PouwWork.lean::ResourceAccounting.PouwWork.Verdict":
         "duplicate of `Core.Verdict`: becomes a spec verdict over it, once the spec has one (compute-accounting)",
     "security/Definitions/Poub/RateAudit.lean::ResourceAccounting.Rate.Store":
@@ -505,15 +509,15 @@ KNOWN: dict[str, str] = {
     "security/Definitions/Poub/Remote/Held.lean::ResourceAccounting.Remote.Held.Trace":
         "homonym, a PoUB session's record of the registered blocks in node memory: rename (memory-accounting)",
     "security/Definitions/Poub/Remote/Node.lean::ResourceAccounting.Remote.Node":
-        "duplicate of the Site (`Verity.Site`): becomes a reading of it: a node's projection (memory-accounting)",
+        "duplicate of the hardware description (`Verity.HardwareDescription`): becomes a reading of it: a node's projection (memory-accounting)",
     "security/Definitions/Poub/Remote/Sketch.lean::ResourceAccounting.Remote.Sketch.Outcome":
         "homonym, a session's random outcome (coins): rename (memory-accounting)",
     "security/Definitions/ResourceAccounting/Requirement.lean::ResourceAccounting.Requirement.Store.Placement":
-        "duplicate of the Site (`Verity.Site`, not yet in Core): becomes a reading of it: values placed on the Site's memory leaves (memory-accounting)",
+        "duplicate of the hardware description (`Verity.HardwareDescription`, not yet in Core): becomes a reading of it: values placed on the hardware description's memory leaves (memory-accounting)",
     "security/Definitions/Pouw/TS/Machine.lean::ResourceAccounting.TS.Machine":
         "duplicate of the device model (`ResourceAccounting.Device`, not yet in Core): becomes a reading of it (compute-accounting)",
     "security/Definitions/Pouw/TS/Sheet.lean::ResourceAccounting.TS.Sheet":
-        "duplicate of the data sheet (`Verity.Site.Sheet`; `Verity.Accel.Card`): becomes a reading of the one data-sheet type in Core (compute-accounting)",
+        "duplicate of the data sheet (`Verity.HardwareDescription.Sheet`; `Verity.Accel.Card`): becomes a reading of the one data-sheet type in Core (compute-accounting)",
     "security/Definitions/Pous/Accounting/Wipe.lean::ResourceAccounting.Wipe.Strategy":
         "homonym, a device's play in the wipe (its fill, egress and spot-read answers): rename (lean)",
     "security/Definitions/Claims.lean::Claims.Flock.Stmt": "duplicate of `Flock.Stmt`: becomes its spec, in Core (lean)",
@@ -532,7 +536,7 @@ KNOWN: dict[str, str] = {
         "homonym, a run in parts (a first part, then sessions) that RecZK reads: rename (lean)",
     "security/Definitions/Core/Interaction.lean::Claims.Transcript":
         "homonym, a run's messages, oracle calls and decision, which the Glossary calls a transcript: rename, then the canonical transcript (proofs)",
-    "security/Definitions/Core/Site.lean::Verity.Site.Sheet":
+    "security/Definitions/Core/HardwareDescription.lean::Verity.HardwareDescription.Sheet":
         "duplicate of the data sheet (`Verity.Accel.Card`; `ResourceAccounting.TS.Sheet`): becomes the one data-sheet type, in Core, which the other two read (proofs)",
     "security/Definitions/Flock/Accounting/Bound.lean::FlockSoundness.Accounting.Stmt":
         "duplicate of `Flock.Stmt`: becomes a reading of its shape (lean)",
@@ -603,7 +607,7 @@ KNOWN: dict[str, str] = {
     "security/Properties/Pous/Period/Audits.lean::Pous.Period.Strategy":
         "homonym, a PoUS prover in the ring model (what survives setup, and each round's answer): rename (lean)",
     "security/Properties/Poub/Remote/Line/Record.lean::Properties.Poub.Line.Node":
-        "duplicate of the Site (`Verity.Site`): becomes what `ResourceAccounting.Remote.Node` becomes (lean)",
+        "duplicate of the hardware description (`Verity.HardwareDescription`): becomes what `ResourceAccounting.Remote.Node` becomes (lean)",
     "security/Properties/Poub/Remote/Line/Record.lean::Properties.Poub.Line.Record":
         "duplicate of the auditor's record chain (`Spot.Challenger.LedgerEntry`): becomes what Poub becomes (lean)",
     # benchmarks/
@@ -660,7 +664,7 @@ KNOWN: dict[str, str] = {
     "verity/protocols/accounting/compute/pouw/prover/serving/coins/window.py::Window":
         "duplicate of the execution block (no canonical yet): becomes a client of it (vllm)",
     "verity/protocols/accounting/memory/poub/prover/node_store/interface.py::Layout":
-        "duplicate of the Site (`Verity.Site`): becomes its memory leaves by tier (vllm)",
+        "duplicate of the hardware description (`Verity.HardwareDescription`): becomes its memory leaves by tier (vllm)",
     # tools/
     "tools/config/verity_config/settings.py::Registry":
         "homonym, one distribution's settings from the environment: rename (ci)",
@@ -674,10 +678,10 @@ KNOWN: dict[str, str] = {
         "duplicate of the live coins (`Verity.Coins`; `Spot.Challenger.LiveCommitment` in code): becomes a reading of it (memory-accounting)",
     "verity/protocols/accounting/network/verifier/lean_audit.py::Verdict":
         "duplicate of `Core.Verdict`: becomes a reading of it (network-accounting)",
-    "verity/site/device.py::Sheet":
-        "duplicate of the data sheet (`Verity.Site.Sheet`'s Python mirror; `Verity.Accel.Card`): becomes the one data-sheet type, in Core, which the other two read (proofs)",
-    "verity/site/lean/CoreSite.lean::Core.Site.Sheet":
-        "duplicate of the data sheet (`Verity.Site.Sheet`'s code mirror; `Verity.Accel.Card`): becomes the one data-sheet type, in Core, which the other two read (proofs)",
+    "verity/hardware/device.py::Sheet":
+        "duplicate of the data sheet (`Verity.HardwareDescription.Sheet`'s Python mirror; `Verity.Accel.Card`): becomes the one data-sheet type, in Core, which the other two read (proofs)",
+    "verity/hardware/lean/CoreHardware.lean::Core.HardwareDescription.Sheet":
+        "duplicate of the data sheet (`Verity.HardwareDescription.Sheet`'s code mirror; `Verity.Accel.Card`): becomes the one data-sheet type, in Core, which the other two read (proofs)",
     "verity/protocols/accounting/network/verifier/lean/NetworkVerifier/TransferBlocks.lean::NetworkVerifier.TransferBlocks.Verdict":
         "duplicate of `Core.Verdict`: becomes a reading of it (proofs)",
     "verity/protocols/accounting/memory/pous/attester/challenger_party.py::Challenger":
@@ -695,7 +699,7 @@ KNOWN: dict[str, str] = {
     "verity/protocols/accounting/compute/pouw/prover/circuit/compile.py::Site":
         "homonym, a node of the served function and a kind of dot: rename (compute-accounting)",
     "verity/protocols/accounting/compute/pouw/prover/circuit/h1device.py::Device":
-        "duplicate of the Site (`Verity.Site`): becomes a reading of it: the card by digest (compute-accounting)",
+        "duplicate of the hardware description (`Verity.HardwareDescription`): becomes a reading of it: the card by digest (compute-accounting)",
     "verity/protocols/accounting/compute/pouw/prover/circuit/h1tile.py::Layout": "homonym, a tile shape: rename (compute-accounting)",
     "verity/protocols/accounting/compute/pouw/verifier/coins.py::Challenger":
         "duplicate of `parties.Challenger`: becomes it (deleted) (compute-accounting)",
@@ -706,7 +710,7 @@ KNOWN: dict[str, str] = {
     "verity/protocols/accounting/compute/pouw/verifier/protocol.py::Certificate":
         "homonym, what a scheme's guarantee rests on: rename (compute-accounting)",
     "verity/protocols/accounting/compute/pouw/prover/schemes/pearl_c_device.py::Device":
-        "duplicate of the Site (`Verity.Site`): becomes a reading of it: the card by digest; prices stay the scheme's (compute-accounting)",
+        "duplicate of the hardware description (`Verity.HardwareDescription`): becomes a reading of it: the card by digest; prices stay the scheme's (compute-accounting)",
     "verity/protocols/accounting/compute/pouw/prover/schemes/pearl_kw.py::Device":
         "homonym, a code's parameters: rename (compute-accounting)",
     "verity/protocols/accounting/memory/poub/verifier/audit.py::Record":
@@ -722,7 +726,7 @@ KNOWN: dict[str, str] = {
     "verity/protocols/accounting/memory/poub/verifier/lean/Poub/Window.lean::Poub.Opening":
         "duplicate of `Hash.RowLeaf.Opening` (`merkle.Opening` in Python): becomes a reading of it (memory-accounting)",
     "verity/protocols/accounting/memory/poub/verifier/ledger.py::Node":
-        "duplicate of the Site (`Verity.Site`): becomes a reading of it: PoUB's projection (read and link rates) (memory-accounting)",
+        "duplicate of the hardware description (`Verity.HardwareDescription`): becomes a reading of it: PoUB's projection (read and link rates) (memory-accounting)",
     "verity/protocols/accounting/memory/poub/verifier/p2.py::Opening":
         "duplicate of `Hash.RowLeaf.Opening` (`merkle.Opening` in Python): becomes it (one opening type, parameterised by codec) (memory-accounting)",
     "verity/protocols/accounting/memory/poub/verifier/p2.py::Registration":

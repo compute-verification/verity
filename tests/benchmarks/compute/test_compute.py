@@ -631,11 +631,11 @@ def test_each_measurement_names_the_served_model_then_the_card_the_record_says_i
 
 def site_of(sku: str, devices: int):
     """A registered site of one host with `devices` cards of `sku`, each naming the sheet its card file gives."""
-    from verity.site import device as S
+    from verity.hardware import device as S
     sheet = S.Sheet.of_file(S.load_card(sku, directory=CARD_FILES))
     locs = [S.Loc("site", "site"), S.Loc("host", "host", "site")]
     locs += [S.Loc(f"gpu{i}", "device", "host", sheet=sheet.digest()) for i in range(devices)]
-    return S.Site((sheet,), tuple(locs))
+    return S.HardwareDescription((sheet,), tuple(locs))
 
 
 def h200_site(devices: int):
@@ -672,15 +672,15 @@ def test_a_card_whose_tensor_clock_is_no_ceiling_has_its_capacity_at_the_ceiling
 
 
 def test_capacity_refuses_hardware_it_cannot_read_a_peak_off(tmp_path):
-    from verity.site import device as S
+    from verity.hardware import device as S
     with pytest.raises(C.Unreadable, match="the registered hardware holds no device"):
-        C.capacity(S.Site(), Fraction(1))
+        C.capacity(S.HardwareDescription(), Fraction(1))
     one = h200_site(1)
-    unnamed = S.Site(one.sheets, (*one.locs[:2], S.Loc("gpu0", "device", "host", sheet="00" * 64)))
+    unnamed = S.HardwareDescription(one.sheets, (*one.locs[:2], S.Loc("gpu0", "device", "host", sheet="00" * 64)))
     with pytest.raises(C.Unreadable, match="the registered device gpu0 names no registered sheet"):
         C.capacity(unnamed, Fraction(1))
     other = S.Sheet(S.DeviceFigures("no-such-card", Fraction(1), Fraction(1)), 1, 1, 1)
-    unknown = S.Site((other,), (*one.locs[:2], S.Loc("gpu0", "device", "host", sheet=other.digest())))
+    unknown = S.HardwareDescription((other,), (*one.locs[:2], S.Loc("gpu0", "device", "host", sheet=other.digest())))
     with pytest.raises(C.Unreadable, match="the registered device gpu0's SKU has no card file"):
         C.capacity(unknown, Fraction(1))
 

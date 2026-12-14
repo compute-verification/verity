@@ -96,7 +96,7 @@
   "NetworkVerifier.Span": {
    "imports": ["NetworkVerifier.Period", "NetworkVerifier.Registered", "Identity.Domains"],
    "except": [],
-   "why": "the count over a span is code: the period's check with what it imports (its schedule, certificate and row registration decoders, v4's certificate and its one LMS check, the core interface), the read of the link and the key off the registered hardware (the core interface's Site) and the table of domain separators, no Mathlib and nothing of Security"
+   "why": "the count over a span is code: the period's check with what it imports (its schedule, certificate and row registration decoders, v4's certificate and its one LMS check, the core interface), the read of the link and the key off the registered hardware (the core interface's hardware description) and the table of domain separators, no Mathlib and nothing of Security"
   },
   "NetworkVerifier.RowsAudit": {
    "imports": ["NetworkVerifier.Period", "NetworkVerifier.Records", "NetworkAttester.Rows"],

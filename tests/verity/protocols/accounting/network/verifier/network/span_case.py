@@ -174,7 +174,7 @@ SITE_FORMS = {"site-link": 6, "site-key": 5, "site-alone": 2, "site-form": 23}
 
 def site(r: random.Random, link: str, key: str, elsewhere: str,
          joins: tuple[str, str] | None = ("node0", "cert0"), alone: bool = False) -> dict:
-    """The site of a registration log's view, as the Site's JSON writes it: the host `node0` behind the network
+    """The site of a registration log's view, as the hardware description's JSON writes it: the host `node0` behind the network
     attester `cert0`, which registers `key` and splits the host's uplink in the link `link` and its other half, to the
     outside; a second host behind a second attester, on the link `elsewhere`; a link between the two hosts and the
     second host's bare uplink. `joins`: what the link `link` joins in place of the host and its attester, or None for

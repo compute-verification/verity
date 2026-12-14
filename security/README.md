@@ -155,7 +155,7 @@ The numbers come from the slowdown calculator (`benchmarks/slowdown`), not from 
 - **Initial information**: the registered information θ, input gates whose values are committed before J (models, code,
   data). Nothing else is carried into J.
 - **Registration**, once and append-only, in the setup phase: the site, θ and the registered compiler B, a public
-  program: the log the Site is folded from (`Verity.Registration`, today with the site's entry only). Today's Lean
+  program: the log the hardware description is folded from (`Verity.Registration`, today with the site's entry only). Today's Lean
   models R = (θ, D, 𝓘), the registered circuit and its inference partition, as the committed record
   (`Verity.Committed`), which B's execution blocks extend.
 - **Execution.** For each advice a_j (a string of at most ℓ_a bits, private and committed, ℓ_a public), B
@@ -446,7 +446,7 @@ None of these is assumed silently; each would restate the conclusion:
 | Step | Lean | Status |
 |---|---|---|
 | The actual circuit | `ResourceAccounting.Placed`, `ResourceAccounting.Placed.region` | Defined |
-| Registered objects | `Verity.Circuit`, `Verity.Partition`, `Verity.Partition.IsCK`, `Verity.RegisteredCircuit`, `Verity.Committed`; the site and its registration log, `Verity.Site` and `Verity.Registration`; B, a_j and loc_j not yet in Lean | Partly defined |
+| Registered objects | `Verity.Circuit`, `Verity.Partition`, `Verity.Partition.IsCK`, `Verity.RegisteredCircuit`, `Verity.Committed`; the site and its registration log, `Verity.HardwareDescription` and `Verity.Registration`; B, a_j and loc_j not yet in Lean | Partly defined |
 | Coverage | not in Lean | Open |
 | Lemma 1 | `Verity.Guarantees.BlockDescription` | Proved |
 | Information premises | not in Lean | Open |

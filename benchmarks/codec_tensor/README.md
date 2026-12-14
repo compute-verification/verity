@@ -16,7 +16,7 @@ uv run tools/check/suites.py benchmarks/codec_tensor
 ~~~
 
 On the CPU, it checks `wide.py`, `sketch_receipt.py` and `sketching.py` against the audit's code and
-`tests/vectors.json`. It writes no result.
+`tests/benchmarks/codec_tensor/vectors.json`. It writes no result.
 
 On one GPU, as the command of a `research run`, `verity bench codec_tensor --lib PATH [--lib PATH ...] --out DIR`
 (`run.py`) gates `wt.cu`'s libraries (one per field) against `wide.py`, then times them. It writes `codec-tensor.json`

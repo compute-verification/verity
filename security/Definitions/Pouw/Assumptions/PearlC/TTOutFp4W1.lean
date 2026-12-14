@@ -29,7 +29,7 @@ instructions. These assumptions speak at `sha512Fp4Sem base salt rootA rootB`, t
 (`pearl-c-nvfp4-v0`, h0; `pearl_c4.py`'s lines op for op), which meets D-SK.
 
 `rootA salt u act` stands for h0's root of unit `u`'s rows, committed after the salt under the salt and the unit's
-index: a plain SHA-256 tree over TurboSHAKE128 digests (`verity/protocols/pouw/verifier/serving.py`,
+index: a plain SHA-256 tree over TurboSHAKE128 digests (`verity/protocols/accounting/compute/pouw/verifier/serving.py`,
 `audit.commit_rows` with `public`). The spec has neither hash, so it is a parameter, and `sha512Fp4Sem` is the registered
 scheme's noise only at that `rootA`. At a `rootA` that doesn't read `act`, `seed_A` is fixed before the rows are and
 Pearl-C's adaptive-A attack runs (measured on FP8, not run on FP4): these assumptions are not believed there, and the

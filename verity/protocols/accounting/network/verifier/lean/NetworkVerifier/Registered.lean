@@ -1,15 +1,15 @@
 module
 
-public import CoreSite
-meta import CoreSite
+public import CoreHardware
+meta import CoreHardware
 
 /-!
 # The network attester's link and key, read from the registered hardware
 
 A check of the network attester's certificates is handed a link's name and the certifier's key. `registered` reads both
-off the registered hardware (`Core.Site`, the site of an accepted registration log's view): the link is one that joins
+off the registered hardware (`Core.HardwareDescription`, the site of an accepted registration log's view): the link is one that joins
 a network attester and a host, the half of an uplink the certifier splits that is the host's boundary
-(`Core.Site.Boundary`, `Core.Site.Certified`), and the key is the one that certifier registered. It returns what the
+(`Core.HardwareDescription.Boundary`, `Core.HardwareDescription.Certified`), and the key is the one that certifier registered. It returns what the
 registration states of them (`Registered`): the link's id, its host end, the certifier's id and registered key, the
 link's capacity `β` in bits a second each way, and the head of the log the site was read at, which it carries and
 doesn't read.
@@ -23,13 +23,13 @@ It refuses, by name:
   (`keyRefusal`);
 * a network attester's link that states no capacity (`β` none): there is no line rate to read for it. The
   registration's check does not rule one out, since it asks of a link that states no capacity only that it carry
-  `unmediated` (`Core.Site.Entry.Kinds`), so the reading refuses it with or without one.
+  `unmediated` (`Core.HardwareDescription.Entry.Kinds`), so the reading refuses it with or without one.
 
-**The registered key.** The registered key of a network attester (`Core.Site.Loc.key`) is the string the checks' `key`
+**The registered key.** The registered key of a network attester (`Core.HardwareDescription.Loc.key`) is the string the checks' `key`
 parameter is: its LMS public key, I ‖ T[1], in lower-case hex. `keyRefusal` is the one function that reads it.
 
-`siteOf` reads the site as the log's view writes it (`Core.Site.toJson`: `{"links", "locs", "sheets"}`), each location
-and link by the Site's own readers. The sheets are not read, since the reading reads no figure, so the Site it returns
+`siteOf` reads the site as the log's view writes it (`Core.HardwareDescription.toJson`: `{"links", "locs", "sheets"}`), each location
+and link by the hardware description's own readers. The sheets are not read, since the reading reads no figure, so the hardware description it returns
 has none. Nothing here holds the site to an accepted log: its caller does.
 
 `registered.py` is the Python mirror, held to this on the same vectors by `tests/test_network_certifier_registered.py`.
@@ -55,25 +55,25 @@ structure Registered where
 
 namespace Registered
 
-/-- The site of a registration log's view, as `Core.Site.toJson` writes it: its locations and links. Its sheets are not
-read, and the Site has none. -/
-def siteOf (j : Json) : V Core.Site := do
-  Core.Site.exactly j ["links", "locs", "sheets"] "the site"
+/-- The site of a registration log's view, as `Core.HardwareDescription.toJson` writes it: its locations and links. Its sheets are not
+read, and the hardware description has none. -/
+def siteOf (j : Json) : V Core.HardwareDescription := do
+  Core.HardwareDescription.exactly j ["links", "locs", "sheets"] "the site"
   let _ ← Flock.J.arr j "sheets" "the site"
-  let locs ← (← Flock.J.arr j "locs" "the site").toList.mapM Core.Site.Loc.ofJson
-  let links ← (← Flock.J.arr j "links" "the site").toList.mapM Core.Site.Link.ofJson
+  let locs ← (← Flock.J.arr j "locs" "the site").toList.mapM Core.HardwareDescription.Loc.ofJson
+  let links ← (← Flock.J.arr j "links" "the site").toList.mapM Core.HardwareDescription.Link.ofJson
   pure ⟨[], locs, links⟩
 
-/-- The network attesters' links of `S`, by id, in the Site's order: those that join a network attester and a host. -/
-def certifierLinks (S : Core.Site) : List String := (S.links.filter fun k => S.Joins k .certifier .host).map (·.id)
+/-- The network attesters' links of `S`, by id, in the hardware description's order: those that join a network attester and a host. -/
+def certifierLinks (S : Core.HardwareDescription) : List String := (S.links.filter fun k => S.Joins k .certifier .host).map (·.id)
 
 /-- What a refusal of a link says a right one is: the network attesters' links of `S`. -/
-def rightLinks (S : Core.Site) : String :=
+def rightLinks (S : Core.HardwareDescription) : String :=
   s!"the network certifiers' links there are [{", ".intercalate (certifierLinks S)}]"
 
 /-- A link's end as a refusal names it: its kind and id, the outside, or an id nothing registers. -/
-def endName (S : Core.Site) (i : String) : String :=
-  if i = Core.Site.outside then "the outside" else
+def endName (S : Core.HardwareDescription) (i : String) : String :=
+  if i = Core.HardwareDescription.outside then "the outside" else
     match S.kind? i with
     | some k => s!"{k.name} {i}"
     | none => s!"{i}, which is not registered"
@@ -84,7 +84,7 @@ def lowerHex (s : String) : Bool :=
 
 /-- Why `key` is not the key of the network attester `c`, or `none` when it is: `c`'s registered key is its LMS public
 key in lower-case hex, and `key` is that string. The one reading of a certifier's registered key. -/
-def keyRefusal (c : Core.Site.Loc) (key : String) : Option String :=
+def keyRefusal (c : Core.HardwareDescription.Loc) (key : String) : Option String :=
   if !lowerHex c.key then
     some s!"network certifier {c.id} registers the key {c.key}, which is not lower-case hex; a network certifier \
       registers its LMS public key in lower-case hex"
@@ -98,7 +98,7 @@ and key and the link's `β`, with `head`, the head of the log `S` was read at, c
 `S`, one that doesn't join a network attester and a host, a key that is not the certifier's and a link that states no
 capacity are each refused, the first three naming the network attesters' links of `S` or the certifier's registered
 key. -/
-def registered (S : Core.Site) (head link key : String) : V Registered := do
+def registered (S : Core.HardwareDescription) (head link key : String) : V Registered := do
   let some k := S.links.find? (·.id == link)
     | throw s!"link {link}: no link of the registered hardware; {rightLinks S}"
   unless S.Joins k .certifier .host do
@@ -114,11 +114,11 @@ def registered (S : Core.Site) (head link key : String) : V Registered := do
 /-! ## The registration's example
 
 The locations and links of the registration's example (`Core.Registration.Example`), restated: this module reads the
-Site and not the registration. -/
+hardware description and not the registration. -/
 
 section Example
 
-open Core.Site (Loc Link outside)
+open Core.HardwareDescription (Loc Link outside)
 
 /-- A key in the registered form: 48 bytes in lower-case hex. -/
 private def key0 : String := String.ofList (List.replicate 96 'a')
@@ -143,7 +143,7 @@ private def exampleLinks : List Link :=
 
 /-- The example's site with its certifier's key in the registered form, and beside it a second host behind a second
 network attester, a link between the two hosts and the second host's bare uplink. -/
-private def site : Core.Site :=
+private def site : Core.HardwareDescription :=
   ⟨[],
    exampleLocs key0 ++
      [{ id := "node1", kind := .host, parent := some "site0" },
@@ -154,7 +154,7 @@ private def site : Core.Site :=
       { id := "hh0", ends := ("node0", "node1"), β := some 400, latency := 1 },
       { id := "up4", ends := ("node1", outside), β := some 10, latency := 1 }]⟩
 
-private def refusal (S : Core.Site) (link key : String) : Option String :=
+private def refusal (S : Core.HardwareDescription) (link key : String) : Option String :=
   match registered S "h" link key with
   | .ok _ => none
   | .error e => some e

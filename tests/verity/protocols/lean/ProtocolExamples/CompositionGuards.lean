@@ -3,12 +3,12 @@ module
 public import CoreComposition.Cases
 public import CoreComposition.List
 public import CoreComposition.Same
-public import CoreComposition.Stubs
+public import ProtocolExamples.Stubs
 public import CoreComposition.TiedSame
 meta import CoreComposition.Cases
 meta import CoreComposition.List
 meta import CoreComposition.Same
-meta import CoreComposition.Stubs
+meta import ProtocolExamples.Stubs
 meta import CoreComposition.TiedSame
 
 /-!

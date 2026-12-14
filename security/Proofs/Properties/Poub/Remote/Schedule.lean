@@ -649,7 +649,7 @@ theorem coinPasses_overCap : Schedule.check honest 8 199 (coinPasses true) #[(8,
 /-! ## Honest and nontrivial lemmas
 
 Each property's honest lemma (`_honest`) shows its premises hold at the deployed instance, the session of
-`benchmarks/remote_session/tests/fixtures/gate_run_7.json.gz`: a store of 130023424 blocks of 4096 bytes under
+`tests/benchmarks/poub_session/fixtures/gate_run_7.json.gz`: a store of 130023424 blocks of 4096 bytes under
 p1024/k3/masked with sketch-sha512 receipts, each window one pass over the whole store (`Plan.whole`), with no appends
 and no schedule cap committed. Its nontrivial lemma (`_nontrivial`) shows its conclusion fails where the code's
 check is dropped, for a verifier that accepts everything.

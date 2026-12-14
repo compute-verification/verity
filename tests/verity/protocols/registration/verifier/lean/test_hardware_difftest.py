@@ -1,5 +1,5 @@
-"""The Site in code (`Core.Site`, `verity/site/lean/CoreSite.lean`, and its check, `RegistrationLog/SiteCheck.lean`,
-served by `site-difftest`) held to its Python mirror, `verity.site.device` and the site log (`site_log`): an entry's refusal
+"""The hardware description in code (`Core.HardwareDescription`, `verity/hardware/lean/CoreHardware.lean`, and its check, `RegistrationLog/HardwareCheck.lean`,
+served by `hardware-difftest`) held to its Python mirror, `verity.hardware.device` and the site log (`site_log`): an entry's refusal
 against the log before it (`site_refusal`, `Registration.Entry.refusal`), a whole log's check and fold (`site_check`,
 `Registration.check`), and the views of a log's site, unchecked (`site_views`), its devices' models read against an
 auditor at the site's unit of time. Both sides take the digests that are deployed, so every head, digest and refusal is
@@ -23,12 +23,12 @@ import pytest
 from hypothesis import strategies as st
 
 import verity_difftest as D
-from verity.site.device import (COMPOSITES, KINDS, OPERAND_CLASSES, OUTSIDE, OWNERS, SCHEMES, TIERS, Auditor,
-                                  DeviceFigures, HostFigures, Link, Loc, Malformed, MemoryFigures, Sheet, Site)
+from verity.hardware.device import (COMPOSITES, KINDS, OPERAND_CLASSES, OUTSIDE, OWNERS, SCHEMES, TIERS, Auditor,
+                                  DeviceFigures, HostFigures, Link, Loc, Malformed, MemoryFigures, Sheet, HardwareDescription)
 from verity.protocols.registration.verifier.site_log import Entry, Refused, Registration, check, genesis, of_log, refusal
 
 PACKAGE = (Path(__file__).resolve().parents[6] / "verity" / "protocols" / "registration" / "verifier" / "lean")
-EXE = "site-difftest"
+EXE = "hardware-difftest"
 pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")
 
 
@@ -54,7 +54,7 @@ def ref_check(j):
     return {"head": log.head, "site": site.to_json()}
 
 
-def _view(s: Site, auditor: Auditor, i: str) -> dict:
+def _view(s: HardwareDescription, auditor: Auditor, i: str) -> dict:
     sheet, node = s.sheet(i), s.node(i)
     return {"boundary": [k.id for k in s.boundary(i)], "device": s.device(i, auditor), "host": s.host(i),
             "node": None if node is None else node.to_json(), "registered": s.registered(i),

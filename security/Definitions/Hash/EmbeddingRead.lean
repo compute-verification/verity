@@ -47,7 +47,7 @@ value), the registered root and domain, and the row, salt and path as witness (`
 The read's verifier (`verifier`) is the registered domain, the hm96 key and the format `seg`. The gates open at
 `tok mod 2^D` with `D = merkle_depth V`, which is `tok` whenever `tok < V`, and with the domain's count `V` the frame
 read's checks are `Tree.accepts`'s. Nothing ties this text to the gates yet: they are held to the Python reference by
-`verity/commitments/tests/test_boolean_embedding.py`, and the reference to this model by nothing but its reading.
+`tests/verity/commitments/test_boolean_embedding.py`, and the reference to this model by nothing but its reading.
 -/
 
 @[expose] public section

@@ -1,0 +1,19 @@
+# The hardware description (`Core.HardwareDescription`): the registered hardware, its sheets, locations and links folded from the registration log, and
+# the views the protocols read, with an example hardware description. Code: no Mathlib.
+name = "core_hardware"
+defaultTargets = ["CoreHardware", "CoreHardwareExample"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+backward.proofsInPublic = true
+
+[[require]]
+name = "core_base"
+path = "../../circuits/base"
+
+[[lean_lib]]
+name = "CoreHardware"
+
+[[lean_lib]]
+name = "CoreHardwareExample"

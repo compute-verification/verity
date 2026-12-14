@@ -57,7 +57,8 @@ python tools/verity/lean/check.py verity/circuits/evaluate   # the Lean check, f
 uv run tools/check/suites.py verity-core-evaluate           # the difftest against the Python
 ~~~
 
-`tests/test_difftest.py` holds it to the Python reference through `verity_difftest`, output for output and refusal for
+`tests/verity/circuits/evaluate/test_difftest.py` holds it to the Python reference through `verity_difftest`, output for
+output and refusal for
 refusal: seeded random Boolean composites over every node form, sampled by a Hypothesis strategy with their inputs and with
 mutations both sides refuse; each scalar primitive on the whole grid of its operands' edge words, on sampled words, and on
 words out of range; each FP32 and BF16 primitive the same way, its grid of FP edge words (signed zeros, subnormals, the

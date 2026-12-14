@@ -107,7 +107,7 @@ def _reader(p: Path, data: Path):
             return Fraction(t[key])
         if key in t:
             raise SystemExit(f"{p}: a table gives {key} = {t[key]} and reads the card file ({t['card']}); delete one")
-        from verity.site.device import number   # here: only a reader of the card needs verity
+        from verity.hardware.device import number   # here: only a reader of the card needs verity
 
         if not cards:
             cards.append(card(data))
@@ -364,7 +364,7 @@ def _doc(text: str) -> list[str]:
 def cited(s: Sheet) -> str:
     """How generated text names the sheet's file: as the committed Lean files do. A change of that text changes those
     Lean files with it."""
-    return f"`benchmarks/machine_model/data/devices/sm_{s.vector.split('-')[1]}/{SHEET}`"
+    return f"`calibration/machine_model/data/devices/sm_{s.vector.split('-')[1]}/{SHEET}`"
 
 
 def _simp(head: str, names: list[str]) -> list[str]:

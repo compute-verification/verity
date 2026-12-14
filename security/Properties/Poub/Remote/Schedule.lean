@@ -7,7 +7,7 @@ public import Properties.Poub.Remote
 /-!
 # The schedule check fixes each credited pass's plan (`Poub.Schedule`)
 
-`Poub.Schedule.check` (`verity/protocols/accounting/poub/verifier/lean/Poub/Schedule.lean`, which
+`Poub.Schedule.check` (`verity/protocols/accounting/memory/poub/verifier/lean/Poub/Schedule.lean`, which
 `schedule.py` is held to by the difftest, and without whose acceptance `audit.ledger` credits nothing after the seed)
 holds a session's passes and appends to the schedule the prover publishes, at the cap on the schedule's bits the
 prover committed before the session's first coin, and returns the schedule's bits.

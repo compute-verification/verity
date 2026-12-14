@@ -31,13 +31,11 @@ Verity itself knows nothing of vLLM.
 | command | does |
 | --- | --- |
 | `serve-openai` | the committing endpoint |
-| `row run\|stage\|chain` | a workload's Build, Match and Commit (`chain` also publishes its record) |
 | `build`, `match` | one stage of one workload |
 | `predict row\|compare\|emit` | the Build of record from the workload alone; held to a traced Build; a switched workload's Build |
 | `advice` | a served run's advice, from its step trace and Commit record |
 | `serving-rows` | a sealed Commit's serving rows and registration |
 | `records show\|programs\|fetch\|publish` | the circuit database |
-| `neutrality --tier fast\|heavy` | rebuilds the workloads of record's Programs and fails when a digest moved |
 | `block-counts` | a day's inference blocks, judged against its declared c, k and n |
 | `workload-file` | each workload made present and checked |
 
@@ -119,7 +117,7 @@ verity_vllm/
   target_family.py   the target-family preflight: a workload's device class, held against its Build and its pod's GPU
   gc_tuning.py       the cyclic collector's thresholds for the offline analysis processes
   engine/            the pinned engine: its build, profiles, served switches (served.py); hooks.py owns every runtime patch
-  pipeline/          stage drivers (Build, Match, Commit; tp/ for TP > 1), the endpoint (serve_*.py), cli.py, circuit_db.py
+  pipeline/          stage drivers (Build, Match), the endpoint (serve_*.py), cli.py, circuit_db.py
   program/           Programs: the torch frontend (frontend/) lowers the served model onto registered Definitions
     predict/         the Build of record from the workload alone, the registered compiler (steps.py), the window circuit
   query/             the query of record (required.py), which cuts each Call into proof blocks; the required-value manifest
@@ -128,7 +126,7 @@ verity_vllm/
   acquire/           value acquisition: the acquisition plan, and the hooks and native taps it installs
   commit/            the Commit: the GPU committer (committer/) and the rows-sha512 scheme (step_rows.py)
   check/             the checks: the Match (match/), replay, coverage, weights of record; a Commit's verdict (verdict.py)
-  protocols/         the subprotocols' adapters: SPOT, PoUS, PoUB's node store on the engine (poub/)
+  protocols/         the protocol options: SPOT's adapter (spot.py) and what every option implements (interface.py)
     linear/          the linear-layer executor's interface
   records/           typed stage records, one for each kind one stage writes and another reads
   ops/, pins/        pod scripts (pod_bootstrap.sh builds a GPU node's runtime at the pin, vllm_env.sh the environment
@@ -164,6 +162,6 @@ older spelling, since a header string inside a digested document changes its dig
   **required-value manifest** (`manifest.json`) lists them, and the **acquisition plan** says where to take each.
 - **Runtime occurrence**: one execution of a Call, keyed by `op_path`, `output_member`, invocation, step, request and
   rank. **Value acquisition** takes a required value's bytes there; **value observation** does the same for the Match.
-- **Workload**: what the code calls a row (`verity-vllm row`, `config.RowConfig`, a row id): its requests and sampling,
+- **Workload**: what the code calls a row (`config.RowConfig`, a row id): its requests and sampling,
   with the checkpoint, engine arguments and target that serve them.
 - **Family** and **kind** name circuit Definitions and query families, many of them serialized fields.

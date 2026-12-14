@@ -186,7 +186,7 @@ def paramsKeys : List String := ["key", "link", "lms", "schedule", "session"]
 def registeredKeys : List String := ["head", "key", "link", "lms", "schedule", "session", "site"]
 
 /-- Whether the parameters hold the registered hardware; neither list of keys is a refusal. -/
-def holdsSite (j : Json) : V Bool :=
+def holdsHardware (j : Json) : V Bool :=
   match j with
   | .obj kvs =>
     if kvs.keys == paramsKeys then pure false
@@ -196,7 +196,7 @@ def holdsSite (j : Json) : V Bool :=
   | _ => throw "the object: not an object"
 
 def paramsOf (j : Json) : V Params := do
-  let site ← holdsSite j
+  let site ← holdsHardware j
   let link ← Flock.J.str j "link" "the object"
   unless link.toUTF8.size < 2 ^ 16 do throw "link: a name is at most 65,535 UTF-8 bytes"
   let l ← Flock.J.get j "lms" "the object"
@@ -475,25 +475,25 @@ def guardMark (phase fill : UInt8) : ByteArray :=
 #guard (namedOf guardParams (guardMark 5 1)).isNone && (namedOf "{}" (guardMark 5 1 ++ guardMark 7 4)).isNone
 /-- The registered hardware of the `#guard`s: the link `eth0` joins the host `node0` and the network attester `cert0`,
 which registers `key`, and `out0` is the certifier's other half, to the outside. -/
-def guardSite (key : String) : Json :=
-  Core.Site.toJson ⟨[],
+def guardHardware (key : String) : Json :=
+  Core.HardwareDescription.toJson ⟨[],
     [{ id := "node0", kind := .host }, { id := "cert0", kind := .certifier, owner := .auditor, key }],
     [{ id := "eth0", ends := ("node0", "cert0"), β := some 100, latency := 1 },
-     { id := "out0", ends := ("cert0", Core.Site.outside), β := some 100, latency := 1 }]⟩
+     { id := "out0", ends := ("cert0", Core.HardwareDescription.outside), β := some 100, latency := 1 }]⟩
 
 /-- `guardParams`, read with more keys or other values. -/
 def guardParamsWith (more : List (String × Json)) : V Params := do
   paramsOf (more.foldl (fun j (k, v) => j.setObjVal! k v) (← Core.canonicalJson guardParams.toUTF8))
 
 -- the registered hardware in the parameters: the link and the key are read off the site, and the head is carried
-#guard ((guardParamsWith [("head", .str "h"), ("site", guardSite ("".pushn '0' 48))]).toOption.bind (·.registered)) ==
+#guard ((guardParamsWith [("head", .str "h"), ("site", guardHardware ("".pushn '0' 48))]).toOption.bind (·.registered)) ==
   some ⟨"h", "eth0", "node0", "cert0", "".pushn '0' 48, 100⟩
 -- without it the parameters hold none, and the site and the head come together
 #guard ((guardParamsWith []).toOption.map (·.registered)) == some none
-#guard !(guardParamsWith [("site", guardSite ("".pushn '0' 48))]).isOk && !(guardParamsWith [("head", .str "h")]).isOk
+#guard !(guardParamsWith [("site", guardHardware ("".pushn '0' 48))]).isOk && !(guardParamsWith [("head", .str "h")]).isOk
 -- refused with the parameters: a certifier that registers another key, the certifier's other half, no site
-#guard !(guardParamsWith [("head", .str "h"), ("site", guardSite ("".pushn 'a' 48))]).isOk
-#guard !(guardParamsWith [("head", .str "h"), ("link", .str "out0"), ("site", guardSite ("".pushn '0' 48))]).isOk
+#guard !(guardParamsWith [("head", .str "h"), ("site", guardHardware ("".pushn 'a' 48))]).isOk
+#guard !(guardParamsWith [("head", .str "h"), ("link", .str "out0"), ("site", guardHardware ("".pushn '0' 48))]).isOk
 #guard !(guardParamsWith [("head", .str "h"), ("site", .arr #[])]).isOk
 -- a certificate's bytes are read exactly: one byte more or one fewer in their length is refused
 #guard (Read.certificateOfBytes ((guardMark 5 1).extract 4 111)).isOk &&

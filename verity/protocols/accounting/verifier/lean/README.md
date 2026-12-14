@@ -10,16 +10,16 @@ Not yet: `rows` reads none of memory's further fields (`Amount.held`, `Amount.ti
 | piece | what it is | where |
 | --- | --- | --- |
 | the account | `Account`, its amounts (`Account.Amount`, `Part`, `Pool`) and `rows` | `CoreAccount.lean` |
-| its example | the example protocol's account and `#guard`s on `rows` at the example Site | `CoreAccountExample.lean` |
+| its example | the example protocol's account and `#guard`s on `rows` at the example hardware description | `tests/verity/protocols/lean/ProtocolExamples/Account.lean` |
 
 ## What varies
-Each protocol's account is written with that protocol; a row's capacity is the Site's (`Account.Part.capacity`).
+Each protocol's account is written with that protocol; a row's capacity is the hardware description's (`Account.Part.capacity`).
 
 ## Interfaces
-- From the interface: answers (`Core.Answer`); the base package: ratios (`Core.Ratio`); `core_site`: the Site (`Core.Site`).
+- From the interface: answers (`Core.Answer`); the base package: ratios (`Core.Ratio`); `core_hardware`: the hardware description (`Core.HardwareDescription`).
 - It gives: the accounting rows (`Account.Row`: `metric`, `capacity`, `verified`, `free` and `error`).
 
 ## Try it
 ~~~sh
-lake build CoreAccountExample   # here: elaborates the example's #guards, and fails on the first that doesn't hold
+lake build ProtocolExamples.Account   # in tests/verity/protocols/lean: elaborates the example's #guards, and fails on the first that doesn't hold
 ~~~

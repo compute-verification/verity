@@ -1,45 +1,45 @@
 module
 
-public import Definitions.Core.SiteSubtree
-public import Proofs.Core.Site
+public import Definitions.Core.HardwareSubtree
+public import Proofs.Core.HardwareDescription
 public import Mathlib.Data.Finset.Union
 
 /-!
-# A subtree of the Site: its places and its auditor's devices
+# A subtree of the hardware description: its places and its auditor's devices
 
-* `Site.mem_placesIn`, `Site.mem_under`: a place is among the places of a set of ids when its id is in the set, and
+* `HardwareDescription.mem_placesIn`, `HardwareDescription.mem_under`: a place is among the places of a set of ids when its id is in the set, and
   in a subtree when it is reached from the subtree's root.
-* `Site.mem_places`: the places are the ids the Site knows (`Site.Known`), as a finite set.
-* `Site.placesIn_under`: a subtree's places are its root, where that is a place, and its root's children's subtrees'
+* `HardwareDescription.mem_places`: the places are the ids the hardware description knows (`HardwareDescription.Known`), as a finite set.
+* `HardwareDescription.placesIn_under`: a subtree's places are its root, where that is a place, and its root's children's subtrees'
   places.
-* `Site.under_eq_of_closed`: a set of places that holds `i`, holds each location registered under one of its own and
-  is reached from `i` is the subtree at `i`, which reads a subtree off a Site given in full.
-* `Site.outside_notMem_under`, `Site.outside_mem_compl`: the outside is in no subtree but its own, and is outside a
+* `HardwareDescription.under_eq_of_closed`: a set of places that holds `i`, holds each location registered under one of its own and
+  is reached from `i` is the subtree at `i`, which reads a subtree off a hardware description given in full.
+* `HardwareDescription.outside_notMem_under`, `HardwareDescription.outside_mem_compl`: the outside is in no subtree but its own, and is outside a
   subtree's location and its auditor's devices.
-* `Site.crossing`, `Site.uncovered`: the registered links with exactly one end in a set of ids, and those of them with
+* `HardwareDescription.crossing`, `HardwareDescription.uncovered`: the registered links with exactly one end in a set of ids, and those of them with
   neither end in a covering set, as lists of links.
-* `Site.mem_far_iff`: where no link joins a place to itself, as on a valid log's Site, a far end of a place's links is
+* `HardwareDescription.mem_far_iff`: where no link joins a place to itself, as on a valid log's hardware description, a far end of a place's links is
   the other end of a registered link that ends at it.
-* `Site.challengers_sealed`: at a Site whose links join kinds a link may join, every link of a memory challenger linked
-  only into a subtree ends at one of the subtree's prover places (`Site.mem_far_of_link`, `Site.host_of_challenger`);
-  so such challengers, as sinks, add no uncovered link (`Site.uncovered_sealed`).
-* `Site.within_of_not_shared`, `Site.units_union_sinks`: a subtree's challenger that is not shared is linked only into
+* `HardwareDescription.challengers_sealed`: at a hardware description whose links join kinds a link may join, every link of a memory challenger linked
+  only into a subtree ends at one of the subtree's prover places (`HardwareDescription.mem_far_of_link`, `HardwareDescription.host_of_challenger`);
+  so such challengers, as sinks, add no uncovered link (`HardwareDescription.uncovered_sealed`).
+* `HardwareDescription.within_of_not_shared`, `HardwareDescription.units_union_sinks`: a subtree's challenger that is not shared is linked only into
   it, and the subtree's certifiers, a set of its challengers and its other challengers are its auditor's devices.
 -/
 
 @[expose] public section
 
-namespace Verity.Site
+namespace Verity.HardwareDescription
 
 open Finset
 
-variable (S : Site)
+variable (S : HardwareDescription)
 
 /-- A place is among the places of a set of ids exactly when its id is in the set. -/
 theorem mem_placesIn {X : Finset String} {p : S.Place} : p ∈ S.placesIn X ↔ p.1 ∈ X := by
   simp only [placesIn, mem_filter, mem_univ, true_and]
 
-/-- The places are the ids the Site knows. -/
+/-- The places are the ids the hardware description knows. -/
 theorem mem_places {i : String} : i ∈ S.places ↔ S.Known i := by
   unfold places Known
   rw [Finset.mem_insert, List.mem_toFinset]
@@ -83,9 +83,9 @@ theorem placesIn_under (i : String) :
     · obtain ⟨c, hc, hj⟩ := mem_biUnion.1 h
       exact Relation.ReflTransGen.head (mem_filter.1 hc).2 (S.mem_under.1 (S.mem_placesIn.1 hj)).2
 
-/-- **A subtree read off a Site given in full**: a set `T` of places that holds `i`, holds every location registered
+/-- **A subtree read off a hardware description given in full**: a set `T` of places that holds `i`, holds every location registered
 under one of its own, and each of whose places is reached from `i`, is the subtree at `i`. The first three are
-decided on a Site given in full. -/
+decided on a hardware description given in full. -/
 theorem under_eq_of_closed {i : String} {T : Finset String} (hT : ∀ j ∈ T, j ∈ S.places)
     (hc : ∀ x ∈ S.locs, ∀ j ∈ T, x.parent = some j → x.id ∈ T) (hi : i ∈ T)
     (hr : ∀ j ∈ T, Relation.ReflTransGen S.Child i j) : S.under i = T := by
@@ -158,8 +158,8 @@ theorem mem_far_of_link {k : Link} (hk : k ∈ S.links) :
     refine List.mem_flatMap.2 ⟨k, List.mem_filter.2 ⟨hk, by simp⟩, ?_⟩
     simp [h]
 
-/-- **Where no link joins a place to itself**, as on a valid log's Site (`Registration.Valid.ends_ne`), `y` is a far
-end of `x`'s links exactly when a registered link has its two ends at `x` and `y`. On any Site the far ends of `x`
+/-- **Where no link joins a place to itself**, as on a valid log's hardware description (`Registration.Valid.ends_ne`), `y` is a far
+end of `x`'s links exactly when a registered link has its two ends at `x` and `y`. On any hardware description the far ends of `x`
 leave `x` itself out, so a link from `x` to `x` gives it no far end. -/
 theorem mem_far_iff (hne : ∀ k ∈ S.links, k.ends.1 ≠ k.ends.2) {x y : String} :
     y ∈ S.far x ↔ ∃ k ∈ S.links, (k.ends.1 = x ∧ k.ends.2 = y) ∨ (k.ends.1 = y ∧ k.ends.2 = x) := by
@@ -180,7 +180,7 @@ theorem mem_far_iff (hne : ∀ k ∈ S.links, k.ends.1 ≠ k.ends.2) {x y : Stri
     · exact (S.mem_far_of_link hk).1 (hne k hk).symm
     · exact (S.mem_far_of_link hk).2 (hne k hk)
 
-/-- **The memory challengers linked only into a subtree are sealed by the registration**: at a Site whose links join
+/-- **The memory challengers linked only into a subtree are sealed by the registration**: at a hardware description whose links join
 kinds a link may join, every link with an end at a memory challenger of `sink`, each linked only into the subtree at
 `i`, has its other end at one of the subtree's prover places: a host at or under `i`. Nothing is assumed of the links
 but the entry check. -/
@@ -260,4 +260,4 @@ theorem units_union_sinks {pinned units : Finset String} {i : String} (hu : unit
       · exact Or.inl (Or.inr hy)
       · exact Or.inr ⟨h, hy⟩
 
-end Verity.Site
+end Verity.HardwareDescription
