@@ -117,3 +117,4 @@ def test_what_produced_a_value_is_what_the_fold_made_of_the_engines_call_it_ran_
     assert [u[0] for u in t["units"]] == ["Other_v1", "Other_v1", SPEC.id, SPEC.id] and t["units"][2][1] == "gemm"
     assert t["units"][2][2] == [[["n", 1, 0, K, []]], [["w", 0, N * K, []]]]     # node 0's place among the step's units
     assert (t["gaps"], t["calls"], t["unread"]) == ({"vllm.moe.default": 1}, 5, 1)
+    assert rec.gap_reasons(1) == {"vllm.moe.default": ["no pattern"]} and rec.gap_reasons(2) == {}

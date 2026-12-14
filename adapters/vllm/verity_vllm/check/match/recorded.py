@@ -126,6 +126,15 @@ class Recorded:
                 "calls": sum(1 for t, s in self._step.items() if s == step and self._top[t] == t),
                 "unread": sum(1 for t in self._failed if self._step.get(t) == step)}
 
+    def gap_reasons(self, step: int, most: int = 3) -> dict[str, list[str]]:
+        """Why each of step ``step``'s calls that no Definition states is a gap: by the call's name, the fold's
+        reasons, at most ``most`` of them, each without its numbers, which name calls and views."""
+        why: dict[str, set[str]] = {}
+        for t, reason in self._gaps.items():
+            if self._step.get(t) == step:
+                why.setdefault(self._op[t], set()).add(re.sub(r"\d+", "N", str(reason))[:160])
+        return {op: sorted(reasons)[:most] for op, reasons in sorted(why.items())}
+
     def io(self, call: Mapping[str, Any]) -> tuple[dict[int, np.ndarray], dict[int, np.ndarray]]:
         """The Call's operands by their place in its Definition's parameters, without the registered values, and its
         results by return component: each one the recording has a view of, read from the last snapshot before another
@@ -283,7 +292,8 @@ def name_calls(job: Mapping[str, Any]) -> dict[str, Any]:
             f.write(text)
     return {"units": units, "wanted": rec.wanted(calls, weights=bool(job.get("weights"))),
             "template": {"sha256": digest, "units": len(template["units"]), "gaps": template["gaps"],
-                         "calls": template["calls"], "unread": template["unread"], "bytes": len(text)},
+                         "calls": template["calls"], "unread": template["unread"], "bytes": len(text),
+                         "why": rec.gap_reasons(job["step"])},
             "fold_s": fold_s, "s": time.monotonic() - t}
 
 
