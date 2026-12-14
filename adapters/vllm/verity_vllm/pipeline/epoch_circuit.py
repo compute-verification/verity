@@ -12,8 +12,9 @@ A circuit record is one JSON object, of ``kind``:
 
 - ``header``: the `SCHEMA` and ``ranks``, the tensor-parallel world;
 - ``template``: template ``template`` (its number), named at its first unit: ``id``, the Definition every rank runs for
-  it, or ``ids``, rank r's where they differ (the embedding's shard); for calls no Definition states, ``gap`` (why) and
-  ``what`` (the call and its statics) in place of them, so a description says what of the epoch it does not state;
+  it, or ``ids``, rank r's where they differ (the embedding's shard); for calls no Definition states, ``gap`` (why),
+  ``route`` (the call) and ``what`` (its statics) in place of them, so a description says what of the epoch it does not
+  state;
 - ``step``: engine step ``step`` in stage-one block ``block``, and its ``units``, ``[template, n, at]`` each: every rank
   runs n more units of the template, units ``at`` up to ``at + n`` of the epoch's;
 - ``boundary``: boundary ``boundary`` falls before step ``before_step``. Stage-one block k is the steps from boundary k
@@ -59,11 +60,11 @@ class Compiler:
     sampler, its default."""
 
     def __init__(self, phi: Phi, *, flashinfer_sampler: bool = True) -> None:
-        self.needs = StepNeeds(phi)
+        self.needs = StepNeeds(phi, routes={})
         self.ranks = self.needs.W
         self.flashinfer_sampler = flashinfer_sampler
         self.block = -1
-        self.templates: dict[Need, int] = {}
+        self.templates: dict[Need | str, int] = {}
         self.units: list[int] = []
         self.sampling: dict[str, tuple[str, ...]] = {}
         self._finished: list[str] = []
@@ -71,20 +72,22 @@ class Compiler:
         V, H = int(self.needs.C["V"]), self.needs.H
         self._shard = self.needs.kind("embedding_shard", VS=V, H=H, START=self.needs.net.rank * V)
         doc = phi.to_json()
-        self._shards = [StepNeeds(Phi.from_json({**doc, "tp": {**doc["tp"], "rank": r}})).kind(
+        self._shards = [StepNeeds(Phi.from_json({**doc, "tp": {**doc["tp"], "rank": r}}), routes={}).kind(
             "embedding_shard", VS=V, H=H, START=r * V).id for r in range(self.ranks)]
         spec = (phi.engine or {}).get("speculative")
         self._draft = Need("mtp-draft", f"draft{{{','.join(f'{k}={v}' for k, v in sorted(spec.items()))}}}",
                            "speculative decoding's draft", "no") if spec else None
 
     def _template(self, need: Need, out: list[dict[str, Any]]) -> int:
-        t = self.templates.get(need)
+        # a Definition is one template, whichever of the decoder's calls runs it
+        key = need if need.gap else need.id
+        t = self.templates.get(key)
         if t is None:
-            t = self.templates[need] = len(self.units)
+            t = self.templates[key] = len(self.units)
             self.units.append(0)
-            named = ({"gap": need.gap, "what": need.id} if need.gap else
-                     {"ids": self._shards} if need == self._shard else {"id": need.id})
-            out.append({"kind": "template", "template": t, "route": need.route, **named})
+            named = ({"gap": need.gap, "route": need.route, "what": need.id} if need.gap else
+                     {"ids": self._shards} if need.id == self._shard.id else {"id": need.id})
+            out.append({"kind": "template", "template": t, **named})
         return t
 
     def feed(self, record: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -107,9 +110,12 @@ class Compiler:
                                    self.flashinfer_sampler)
             if self._draft is not None:
                 need[self._draft] += len(rows)
-            units = []
+            per: dict[int, int] = {}
             for nd, n in need.items():
                 t = self._template(nd, out)
+                per[t] = per.get(t, 0) + n
+            units = []
+            for t, n in per.items():
                 units.append([t, n, self.units[t]])
                 self.units[t] += n
             out.append({"kind": "step", "step": int(record["step"]), "block": self.block, "units": units})

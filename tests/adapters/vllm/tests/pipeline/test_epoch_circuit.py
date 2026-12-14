@@ -64,7 +64,10 @@ def test_a_steps_units_are_what_the_decoder_calls_for_it(phi):
             assert at == seen[t]
             seen[t] += n
             got[templates[t].get("id") or templates[t].get("what") or templates[t]["ids"][0]] = n
-        assert got == {nd.id: n for nd, n in need.items()}
+        called: Counter[str] = Counter()
+        for nd, n in need.items():
+            called[nd.id] += n
+        assert got == called
     assert all(("gap" in t) != ("id" in t or "ids" in t) for t in templates.values())
 
 
