@@ -79,7 +79,7 @@ def size_as_compiled(worker: Any, compilation: Mapping[str, Any]) -> dict[str, A
     from vllm.config import CompilationMode, CUDAGraphMode
 
     runner = worker.model_runner
-    made = copy.deepcopy(runner.compilation_config)
+    made = copy.copy(runner.compilation_config)   # its layers' contexts hold the caches: shared, never copied
     for name, value in compilation.items():
         setattr(made, name, {"mode": CompilationMode, "cudagraph_mode": CUDAGraphMode}[name][value]
                 if name in ("mode", "cudagraph_mode") else value)
