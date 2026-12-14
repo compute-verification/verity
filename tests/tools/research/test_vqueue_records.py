@@ -132,6 +132,31 @@ def test_a_records_run_that_failed_refuses_its_records_with_why(world, monkeypat
     assert len(h.launched) == 1
 
 
+@pytest.mark.parametrize("entries, codes, state", [
+    (["Spot.SecondStagePass"], ["sampled"], INFRA),        # a cached build of a module the candidate doesn't change
+    (["A"], ["sampled"], FAIL),                            # its own module (`pkg/A.lean`): the candidate answers for it
+    (["Spot.SecondStagePass", "Spot.X"], ["sampled", "axioms"], FAIL),  # beside a failure of another kind
+])
+def test_a_records_run_that_failed_only_a_sampled_recompile_of_a_module_no_member_changes_is_infra(world, monkeypatch,
+                                                                                                   entries, codes, state):
+    """The sample holds a module's restored build to what its source compiles to, and the run that finds them differ evicts
+    that cache entry: when that is all that failed it, and no member changes the module, it is infra, launched again once,
+    and ejects nobody. One that changes the module, or a run that failed anything else too, refuses as before."""
+    h, sha = _harness(world, monkeypatch)
+    rec = start(h.d, sha)
+    (rid,) = rec["ids"]
+    h.run_state[rid] = ("failed", 1, None)
+    h.evidence = [_steps_run(h.world.tmp, rid, {LEAN_STEP: "failed"})]
+    d, h.d.fetch, _ = _live_run(h.world.tmp, rid, sha, {})
+    _report(d, rid, {"security/Properties": {"failure_codes": codes, "failure_entries": entries, "settled": False},
+                     "security/Proofs": {"failure_codes": ["requires.sampled"], "failure_entries": ["../Properties"],
+                                         "settled": False}}, passed=False)
+    got = judge(h.d, rec)
+    assert got.state == state and rec["verdict"]["state"] == state, got
+    if state == INFRA:
+        assert got.why.startswith("it failed only the sampled recompile of Spot.SecondStagePass, which no member changes"), got
+
+
 def test_a_records_run_that_exited_0_without_passing_lean_audit_fails(world, monkeypatch):
     h, sha = _harness(world, monkeypatch)
     rec = start(h.d, sha)
