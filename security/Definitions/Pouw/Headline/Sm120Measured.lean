@@ -5,9 +5,9 @@ public import Definitions.Pouw.Headline.Sm120
 /-!
 # sm_120's measured headline instance: VF3s-16 and H1 + fx1 (trusted; generated)
 
-Written by `benchmarks/pouw/lean_headline.py` from the machine model's data (`benchmarks/machine_model/data`), and
-checked against it by `benchmarks/pouw/tests/test_lean_headline.py`: edit the data and rerun the exporter, never this
-file. `ResourceAccounting.Guarantees.TS.Sm120MeasuredHeadline` reads it.
+Written by `calibration/machine_model/verity_machine_model/lean_headline.py` from the machine model's data
+(`calibration/machine_model/data`), and checked against it by `tests/benchmarks/pouw/test_lean_headline.py`: edit the
+data and rerun the exporter, never this file. `ResourceAccounting.Guarantees.TS.Sm120MeasuredHeadline` reads it.
 
 * `rowNames`, `vf3s16`, `machine`: the measured vector VF3s-16 (the exporter's `VECTOR`, named there, not model.toml's
   `current`), 130 rows of SMSP-cycles a warp instruction at its epoch's census, each sparse over `Sm120.classes`;

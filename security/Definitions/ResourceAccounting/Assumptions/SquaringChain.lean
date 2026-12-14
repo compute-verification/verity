@@ -104,7 +104,7 @@ makes a squaring cheaper than `e` on average, and none is shared across words.
 renormalizations or its products across squarings, or a block sharing work across words. The falsification test
 (`test_chain_sum_known_chains`) prices the known chains: the byte-limb chain (each squaring a known construction,
 measured over chained squarings at p1024) and the bitwise codec, whose data products are measured at toy fields
-(`benchmarks/property_redteam/tests/test_bitwise_codec.py`). -/
+(`tests/benchmarks/property_redteam/test_bitwise_codec.py`). -/
 def ChainSum (F : Field) (k B e εnum εden : ℕ) : Prop :=
   εden ≤ 2 ^ 64 * εnum → 0 < k → 2 ^ 66 ≤ F.p → F.p % 4 = 3 →
     SquaringFloor F e εnum εden → EncodeBound F k B (k * F.squarings * e) εnum εden

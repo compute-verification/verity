@@ -41,7 +41,7 @@ import Mathlib.Topology.Sheaves.Init
 `PousCheck.Verdict` (`verity/protocols/accounting/pous/verifier/check/PousCheck/Verdict.lean`) is the verdict unit
 `PousVerdict_v1{K, M, LIMIT}` as executable code: its gates (`prog`), a run of a program (`Prog.eval`), and the
 verdicts and acceptance a run decides. The difftest
-`verity/protocols/accounting/pous/verifier/check/tests/test_verdict_difftest.py` runs `prog` against the Definition's
+`tests/verity/protocols/accounting/memory/pous/verifier/check/test_verdict_difftest.py` runs `prog` against the Definition's
 compiled circuit (`verdict_circuit.PousVerdict`). This file proves the code is `Continuous/Verdict.lean`'s, so the
 difftest holds the Definition to `verdictProg`.
 

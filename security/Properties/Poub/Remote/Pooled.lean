@@ -37,7 +37,7 @@ import Mathlib.Topology.Sheaves.Init
 /-!
 # The verifier's pooled bound covers the sample's (`Poub.Pooled`)
 
-`Poub.Pooled.pooled` (`verity/protocols/accounting/poub/verifier/lean/Poub/Pooled.lean`, which `pooled.py`
+`Poub.Pooled.pooled` (`verity/protocols/accounting/memory/poub/verifier/lean/Poub/Pooled.lean`, which `pooled.py`
 is held to by the difftest, and whose W the memory line reads: `Poub.Line.line`) computes a session's pooled
 bound from its windows' receipts `U_t` and samples `s_t` at `δ`, in exact rationals: the budget from above by a
 certified rational root, and W by the fractional knapsack's greedy. The sample's model reads the bound as a supremum
