@@ -64,6 +64,10 @@ RECORDED, REPLAY = "recorded", "replay.json"
 #: a stage-one block's replays, by what each keeps: every step's values hashed, the named steps' calls logged, and the
 #: views the named Calls read
 INTERIOR, LOGGED, KEPT = "interior", "logged", "kept"
+#: the fields of a step's record a replay is read against, beside its tokens (`engine.step_trace`): the requests it
+#: ran, each from which position and for how many tokens, those new, resumed, served from the cache and preempted in
+#: it, what each emitted, and those it finished
+STEP_FIELDS = ("rows", "new", "resumed", "cache_hit", "preempted", "emitted", "finished")
 #: in `Epoch.replays`, the unobserved run of a block before a second engine's first recorded replay of it
 WARM = "warm"
 #: the directory of an epoch's step templates (`check.match.recorded.Recorded.template`), each by its SHA-256
@@ -391,7 +395,8 @@ class Epoch:
             self._warm.add(k)
             got = self._second.window(window())
             differs = _differs(w, got)
-            self.replays.setdefault(k, {})[WARM] = {x: got[x] for x in ("load_s", "wall_s", "compare_s")} | {"differs": differs}
+            self.replays.setdefault(k, {})[WARM] = ({x: got[x] for x in ("load_s", "wall_s", "compare_s")}
+                                                    | {"differs": differs} | _first(w, got))
             if differs:
                 raise RuntimeError(f"the replay of the stage-one block boundary {k} opens is not the served one, in its "
                                    f"{', '.join(differs)}: its values are not the epoch's")
@@ -399,7 +404,7 @@ class Epoch:
         got = self._second.window(window(record=list(record), into=into, log=list(log), digest=digest, wanted=wanted))
         differs = _differs(w, got)
         took = {"steps": w["hi"] - w["lo"], "asked": asked, "load_s": got["load_s"], "wall_s": got["wall_s"],
-                "compare_s": got["compare_s"], "differs": differs,
+                "compare_s": got["compare_s"], "differs": differs, **_first(w, got),
                 "ranks": got["recorded"] and [{x: v for x, v in r.items() if x != "steps"} for r in got["recorded"]["ranks"]]}
         self.replays.setdefault(k, {})[name] = took
         into.mkdir(parents=True, exist_ok=True)
@@ -671,6 +676,19 @@ def _params(r: Mapping[str, Any]) -> Any:
     return SamplingParams(n=1, temperature=s.get("temperature", 0.0), top_p=s.get("top_p", 1.0), top_k=s.get("top_k", 0),
                           seed=s.get("seed"), max_tokens=s.get("max_tokens"), ignore_eos=bool(s.get("ignore_eos")),
                           detokenize=False)
+
+
+def _first(w: Mapping[str, Any], got: Mapping[str, Any]) -> dict[str, Any]:
+    """Where a replay first leaves the served block ``w`` (``first``), and nothing where its steps are the served
+    ones: the step, counted from the block's first, each field of its record that differs (`STEP_FIELDS`), served and
+    replayed, and whether the tokens it emitted do, which are named and never given."""
+    for s in sorted({*w["steps"], *got["steps"]}):
+        a, b = w["steps"].get(s, {}), got["steps"].get(s, {})
+        fields = {f: {"served": a.get(f), "replayed": b.get(f)} for f in STEP_FIELDS if a.get(f) != b.get(f)}
+        tokens = "tokens" in b and a.get("tokens") != b["tokens"]
+        if fields or tokens:
+            return {"first": {"step": s - w["lo"], "fields": fields, "tokens": tokens}}
+    return {}
 
 
 def _differs(w: Mapping[str, Any], got: Mapping[str, Any]) -> list[str]:

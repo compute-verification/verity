@@ -157,7 +157,8 @@ class Second:
 
     def window(self, w) -> dict:
         self.windows.append(w)
-        steps = {r["step"]: {"rows": r["rows"]} for r in ADVICE if r["kind"] == "step" and w.lo <= r["step"] < w.hi}
+        steps = {r["step"]: {k: v for k, v in r.items() if k != "tokens"} for r in ADVICE
+                 if r["kind"] == "step" and w.lo <= r["step"] < w.hi}
         tokens: dict[str, list[int]] = {}
         for r in ADVICE:
             if r["kind"] == "step" and w.lo <= r["step"] < w.hi:
@@ -351,6 +352,18 @@ def test_a_replay_that_is_not_the_served_block_and_a_value_the_interior_does_not
     with pytest.raises(RuntimeError, match="boundary 1 opens is not the served one, in its tokens"):
         epoch.rematerialize_io([A.StageTwo(0, 4, 0)])
     assert epoch.replays[1][A.LOGGED]["differs"] == ["tokens"]
+
+
+def test_a_replay_that_leaves_the_served_block_says_at_which_step_and_in_what_and_never_the_tokens() -> None:
+    row = {"rows": [["a", 0, 1]], "emitted": {"a": 1}, "finished": [], "tokens": {"a": [7]}}
+    w = {"lo": 10, "steps": {10: row, 11: row, 12: row}}
+    assert A._first(w, {"steps": {10: row, 11: row, 12: row}}) == {}
+    assert A._first(w, {"steps": {s: {"rows": row["rows"], "emitted": row["emitted"], "finished": []} for s in w["steps"]}}) == {}
+    assert A._first(w, {"steps": {10: row, 11: row | {"tokens": {"a": [8]}}, 12: row | {"rows": []}}}) == {
+        "first": {"step": 1, "fields": {}, "tokens": True}}
+    assert A._first(w, {"steps": {10: row, 11: row | {"emitted": {"a": 2}, "finished": ["a"]}}}) == {"first": {
+        "step": 1, "tokens": False, "fields": {"emitted": {"served": {"a": 1}, "replayed": {"a": 2}},
+                                               "finished": {"served": [], "replayed": ["a"]}}}}
 
 
 def test_an_epoch_is_closed_by_its_file_and_released_once_serving_has_stopped(tmp_path: Path, phi) -> None:
