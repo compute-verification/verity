@@ -2,7 +2,7 @@
 adapter's interface (`verity_vllm.adapter`), and what each step took.
 
     epoch.py --arm-dir OUT/prod-epoch [--checkpoint DIR] [--tp N] [--card SKU] [--stage-one N] [--stage-two N]
-             [--coin HEX] [--check] [--release] --private DIR --out DIR
+             [--interior-steps N] [--coin HEX] [--check] [--release] --private DIR --out DIR
 
 1. Registration: the adapter's (`Adapter.registration`), its compiler registered for φ (`phi_of`).
 2. Serving, which is over: the circuit description compiled from the advice (`Epoch.circuit`), timed against the
@@ -20,7 +20,9 @@ adapter's interface (`verity_vllm.adapter`), and what each step took.
    a circuit has no gate for), a ``gap`` (a call no Definition states) or ``unread`` (a call the fold failed on).
    With ``--check`` each drawn Call's Definition is evaluated on its recorded inputs and held to its recorded outputs
    (`check`). A drawn value passes where it is a wire, or a Call whose value the last replay hashed as the interior
-   has it and whose Definition agrees; any other fails the epoch (``failed``, by what it is).
+   has it and whose Definition agrees; any other fails the epoch (``failed``, by what it is). Under
+   ``--interior-steps`` the first coin also draws that many steps of each drawn block, and the interior committed
+   before the second coin is theirs alone: the replay observes no other step, and a step outside them is never checked.
 
 The interior's values are hashed on the host, from copies of the card's memory that are dropped once hashed. Its
 commitment lists a step's values in one row, so opening one shows the step's other digests. A Call's operands are read
@@ -192,7 +194,8 @@ def described(circuit: list[dict[str, Any]], advice: list[dict[str, Any]], compi
 
 def drawn_values(key: Any, interior: Mapping[int, tuple[Mapping[str, Any], Any]], first: int, n: int) -> list[Any]:
     """``n`` stage-two blocks drawn with ``key`` among the values of ``interior`` (`Epoch.interior`), whose block's
-    first step is ``first``: each a rank, then one of the values its steps produced, each as likely as another."""
+    first step is ``first``: each a rank, then one of the values the steps it holds produced, each as likely as
+    another."""
     from verity_vllm.adapter import StageTwo
 
     out = []
@@ -202,8 +205,8 @@ def drawn_values(key: Any, interior: Mapping[int, tuple[Mapping[str, Any], Any]]
         if not len(records):
             continue
         j = key.uniform(len(records), ("value", i))
-        step = bisect.bisect_right([s["at"] for s in index["steps"]], j) - 1
-        out.append(StageTwo(rank, first + step, j - index["steps"][step]["at"]))
+        step = index["steps"][bisect.bisect_right([s["at"] for s in index["steps"]], j) - 1]
+        out.append(StageTwo(rank, first + step["step"], j - step["at"]))
     return list(dict.fromkeys(out))
 
 
@@ -260,10 +263,11 @@ def check(epoch: Any, blocks: list[Any]) -> dict[str, Any]:
 
 
 def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[dict[str, Any]], None],
-            evaluate: bool = False) -> dict[str, Any]:
+            evaluate: bool = False, n_steps: int = 0) -> dict[str, Any]:
     """The epoch ``adapter`` records taken through the protocol's steps (the module's docstring) under ``coin``, drawing
     ``n_one`` stage-one blocks and ``n_two`` values in each one's interior, and with ``evaluate`` holding each drawn
-    Call to its Definition (`check`): what each step took and found, handed to ``write`` as it grows."""
+    Call to its Definition (`check`): what each step took and found, handed to ``write`` as it grows. Under
+    ``n_steps`` a drawn block's interior is that of ``n_steps`` of its steps, drawn with the first coin."""
     from verity.commitments import row_table as RT
     from verity.commitments.randomness import derive
     from verity_vllm.adapter import Epoch, StageOne
@@ -328,8 +332,10 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
         one: dict[str, Any] = {"block": k}
         out["stage_two"].append(one)
         t = time.monotonic()
+        length = first[boundaries[boundaries.index(k) + 1]] - first[k]
+        steps = [first[k] + i for i in key.subset(n_steps, length, ("steps", k))] if 0 < n_steps < length else None
         try:
-            interior = epoch.interior(k)
+            interior = epoch.interior(k, steps)
         except (RuntimeError, LookupError) as e:
             one |= {"refused": f"{type(e).__name__}: {e}", "replay": epoch.replays.get(k)}
             write(out)
@@ -337,20 +343,21 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
         names = [f"rank{r:03d}" for r in sorted(interior)]
         step, tables, c = commit(roots[k], 0, ({name: Interior(*interior[r]) for name, r in zip(names, sorted(interior))}, {}))
         one["interior"] = {
-            "s": time.monotonic() - t, "steps": len(interior[0][0]["steps"]), "values": sum(len(x) for _, x in interior.values()),
+            "s": time.monotonic() - t, "block_steps": length, "steps": len(interior[0][0]["steps"]),
+            "values": sum(len(x) for _, x in interior.values()),
             "hashed_bytes": sum(s["bytes"] for i, _ in interior.values() for s in i["steps"]),
             "unhashed": sum(s["unhashed"] for i, _ in interior.values() for s in i["steps"]),
             "signatures": len({s["signature"] for i, _ in interior.values() for s in i["steps"]}),
             "commit": c, "root": step.root.hex()}
         write(out)
-        key = derive(coin, STAGE_TWO, {"root": step.root})
-        mine = drawn_values(key, interior, first[k], n_two)
+        two = derive(coin, STAGE_TWO, {"root": step.root})
+        mine = drawn_values(two, interior, first[k], n_two)
         one["drawn"] = len(mine)
         # each drawn value's step, a row of its rank's table, opens against the interior's root
+        row = {x["step"]: i for i, x in enumerate(interior[0][0]["steps"])}
         one["opened"] = all(RT.verify_step(step.root, step.context, step.step, len(tables), len(tables[b.rank][0]),
-                                           step.open(b.rank, [b.step - first[k]]),
-                                           {b.step - first[k]: (*tables[b.rank][0][b.step - first[k]], tables[b.rank][1][b.step - first[k]])})
-                            for b in mine)
+                                           step.open(b.rank, [at]), {at: (*tables[b.rank][0][at], tables[b.rank][1][at])})
+                            for b in mine for at in [row[b.step - first[k]]])
         if not mine:
             continue
         t = time.monotonic()
@@ -381,6 +388,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--card", help="the data sheet of the card the epoch was served on (default: the card this runs on)")
     ap.add_argument("--stage-one", type=int, default=1, help="the stage-one blocks drawn")
     ap.add_argument("--stage-two", type=int, default=8, help="the values drawn in each drawn block's interior")
+    ap.add_argument("--interior-steps", type=int, default=0,
+                    help="the steps of a drawn block, drawn with the first coin, whose interior is committed (default: every step)")
     ap.add_argument("--workers", type=int, default=8, help="the processes that fold a replay's recordings")
     ap.add_argument("--coin", default="00" * 32, help="the verifier's coin, hex: a benchmark's stand-in for a live one")
     ap.add_argument("--check", action="store_true",
@@ -427,7 +436,7 @@ def main(argv: list[str] | None = None) -> int:
             {**top, **out, "engine_ready_s": ready[0] if ready else None, "finished": finished}, indent=1))
 
     out = through(Adapter(directory, made, checkpoint, second=second, evaluate=a.check, workers=a.workers),
-                  bytes.fromhex(a.coin), a.stage_one, a.stage_two, write, evaluate=a.check)
+                  bytes.fromhex(a.coin), a.stage_one, a.stage_two, write, evaluate=a.check, n_steps=a.interior_steps)
     epoch = out.pop("epoch")
     if a.release:
         epoch.release()

@@ -208,13 +208,31 @@ def test_an_epoch_goes_through_the_four_steps(adapter, tmp_path: Path) -> None:
 
 
 def test_values_are_drawn_among_all_a_blocks_ranks_produced_each_as_its_rank_step_and_place() -> None:
-    index = {"steps": [{"at": 0, "n": 2}, {"at": 2, "n": 0}, {"at": 2, "n": 3}]}
+    index = {"steps": [{"step": 0, "at": 0, "n": 2}, {"step": 1, "at": 2, "n": 0}, {"step": 2, "at": 2, "n": 3}]}
     interior = {r: (index, np.zeros(5, np.uint8)) for r in range(2)}
     drawn = E.drawn_values(derive(b"coin", E.STAGE_TWO, {"root": b"r"}), interior, 10, 64)
     assert {(b.rank, b.step, b.unit) for b in drawn} == {(r, s, u) for r in range(2) for s, u in ((10, 0), (10, 1), (12, 0), (12, 1), (12, 2))}
     few = E.drawn_values(derive(b"coin", E.STAGE_TWO, {"root": b"r"}), interior, 10, 3)     # a value drawn twice is one block
     assert len(drawn) == len(set(drawn)) and 0 < len(few) <= 3 and few == drawn[:len(few)]
     assert E.drawn_values(derive(b"c", E.STAGE_TWO, {"root": b"r"}), {0: ({"steps": []}, np.zeros(0))}, 0, 4) == []
+    # an interior of some of a block's steps: a value's step is the one its index names
+    some = {0: ({"steps": [{"step": 3, "at": 0, "n": 2}, {"step": 7, "at": 2, "n": 1}]}, np.zeros(3, np.uint8))}
+    drawn = E.drawn_values(derive(b"coin", E.STAGE_TWO, {"root": b"r"}), some, 10, 64)
+    assert {(b.rank, b.step, b.unit) for b in drawn} == {(0, 13, 0), (0, 13, 1), (0, 17, 0)}
+
+
+def test_under_interior_steps_the_first_coin_draws_the_steps_whose_interior_is_committed(adapter) -> None:
+    out = E.through(adapter, b"\1" * 32, 3, 64, lambda o: None, n_steps=1)
+    epoch = out["epoch"]
+    assert [t["block"] for t in out["stage_two"]] == [0, 1, 2]
+    for t in out["stage_two"]:
+        steps = {0: 2, 1: 2, 2: 1}[t["block"]]
+        assert (t["interior"]["block_steps"], t["interior"]["steps"], t["interior"]["values"]) == (steps, 1, VALUES)
+        assert t["interior"]["commit"]["rows"] == 1 and t["opened"] is True and t["drawn"] == VALUES
+        (step,) = {b.step for b in epoch.found if epoch.found[b]["block"] == t["block"]}
+        # the replay that hashes the interior observes that step alone, where the block has others
+        interior = next(w for w in adapter.second_engine.windows if w.into and w.into.name == A.INTERIOR and w.lo == 2 * t["block"])
+        assert interior.digest == ([step] if steps > 1 else True)
 
 
 def test_each_drawn_value_passes_as_a_wire_or_a_call_its_definition_gives_and_fails_the_epoch_otherwise(adapter) -> None:

@@ -230,6 +230,27 @@ def test_a_blocks_interior_is_every_value_its_steps_produced_by_digest_from_a_re
         later.interior(0)
 
 
+def test_an_interior_of_some_of_a_blocks_steps_observes_those_alone_and_holds_the_blocks_stage_two_blocks(replayed) -> None:
+    epoch = replayed.epoch
+    with pytest.raises(LookupError, match="steps 4 to 5 are not all of the stage-one block boundary 1 opens, steps 2 up to 5"):
+        epoch.interior(1, [5, 4])
+    interior = epoch.interior(1, [4, 3, 4])
+    w = replayed.second.windows[-1]
+    assert (w.into.name, list(w.record), list(w.log), w.digest) == (A.INTERIOR, [], [], [3, 4])
+    index, rows = interior[5]
+    assert [(x["step"], x["at"], x["n"]) for x in index["steps"]] == [(1, 0, 3), (2, 3, 3)]
+    assert rows[4]["digest"].tobytes() == hashlib.sha512(b"5/4/1/0").digest()
+    # the interior the epoch last made of the block is the one its stage-two blocks are in
+    assert epoch.interior(1) is interior and epoch.interior(1, [3, 4]) is interior and len(replayed.second.windows) == 2
+    block = A.StageTwo(5, 4, 0)
+    assert set(epoch.rematerialize_io([block])) == {block} and epoch.found[block]["committed"]
+    assert [x.into.name for x in replayed.second.windows[2:]] == [A.LOGGED, A.KEPT]
+    with pytest.raises(LookupError, match="the interior of the stage-one block boundary 1 opens does not hold step 2"):
+        epoch.rematerialize_io([A.StageTwo(5, 2, 0)])
+    # other steps asked for are another interior, from another replay
+    assert [x["step"] for x in epoch.interior(1, [2])[0][0]["steps"]] == [0] and replayed.second.windows[-1].digest == [2]
+
+
 def test_a_stage_two_blocks_values_are_those_of_the_call_that_produced_its_value_from_two_more_replays(replayed, tmp_path: Path) -> None:
     epoch = replayed.epoch
     blocks = [A.StageTwo(0, 3, 0), A.StageTwo(1, 3, 2), A.StageTwo(1, 4, 1), A.StageTwo(0, 1, 2), A.StageTwo(1, 3, 0)]

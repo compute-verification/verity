@@ -25,7 +25,7 @@ A stage-one block's interior (`Epoch.interior`) is what its steps computed on ea
 its calls produced, in the order they produced them, each by its SHA-512. It comes from a replay of the block on a
 second engine (`pipeline.window_rerun`), started once: the engine loads the K/V cache at the block's first boundary and
 runs its steps as the advice has them, its observer hashing each value on the way and keeping none
-(`observe.capture`'s digests). A replay whose tokens or whose K/V at the last boundary are not the served ones is
+(`observe.capture`'s digests); an interior of some of the block's steps observes those alone. A replay whose tokens or whose K/V at the last boundary are not the served ones is
 refused. Before the first replay of a block that a second engine records, it runs the block once unobserved: what an
 engine builds at first use is then built, and each replay starts where a run of the block left the engine.
 
@@ -215,7 +215,7 @@ class Epoch:
         self.found: dict[StageTwo, dict[str, Any]] = {}
         self._second: Any = None
         self._warm: set[int] = set()
-        self._interiors: dict[int, dict[int, tuple[dict[str, Any], Any]]] = {}
+        self._interiors: dict[int, tuple[tuple[int, ...] | None, dict[int, tuple[dict[str, Any], Any]]]] = {}
 
     def close(self) -> None:
         """Ask serving to stop appending: its engine core takes the epoch's last boundary at its next step."""
@@ -407,27 +407,35 @@ class Epoch:
                                f"{', '.join(differs)}: its values are not the epoch's")
         return into
 
-    def interior(self, boundary: int) -> dict[int, tuple[dict[str, Any], Any]]:
+    def interior(self, boundary: int, steps: Iterable[int] | None = None) -> dict[int, tuple[dict[str, Any], Any]]:
         """The interior of the stage-one block ``boundary`` opens (the module's docstring), by rank: the index of its
-        steps, the block's first step 0 (each one's ``at`` and ``n``, its values' place among the records, and its
-        ``signature``, which steps that ran the same calls on the same shapes share), and the records
+        steps, the block's first step 0 (each one's ``step``, its ``at`` and ``n``, its values' place among the
+        records, and its ``signature``, which steps that ran the same calls on the same shapes share), and the records
         (`observe.capture.DIGEST`: a value's call, its path there, its bytes and their SHA-512; a value too large or
-        not readable on the host is listed without one). It holds no value."""
-        if boundary not in self._interiors:
-            self._interiors[boundary] = self._interior(self.windows([boundary])[boundary])
-        return self._interiors[boundary]
+        not readable on the host is listed without one). It holds no value. Under ``steps``, engine steps of the
+        block, it is the interior of those steps alone, which the replay alone observes; the block's stage-two blocks
+        are then in them, and without ``steps`` it is the interior the epoch last made of the block, or the whole."""
+        if steps is not None:
+            steps = tuple(sorted(set(steps)))
+        if boundary not in self._interiors or steps not in (None, self._interiors[boundary][0]):
+            self._interiors[boundary] = (steps, self._interior(self.windows([boundary])[boundary], steps))
+        return self._interiors[boundary][1]
 
-    def _interior(self, w: Mapping[str, Any]) -> dict[int, tuple[dict[str, Any], Any]]:
+    def _interior(self, w: Mapping[str, Any], steps: tuple[int, ...] | None) -> dict[int, tuple[dict[str, Any], Any]]:
         from verity_vllm.observe.capture import read_digests
 
         if self.adapter is None:
             raise RuntimeError("a block's interior comes from a replay, and this epoch was given no adapter")
-        into = self._replay(w, INTERIOR, digest=True)
+        if steps is not None and not all(w["lo"] <= s < w["hi"] for s in steps):
+            raise LookupError(f"steps {steps[0]} to {steps[-1]} are not all of the stage-one block boundary "
+                              f"{w['boundary']} opens, steps {w['lo']} up to {w['hi']}")
+        into = self._replay(w, INTERIOR, digest=True if steps is None else list(steps))
+        asked = list(range(w["hi"] - w["lo"])) if steps is None else [s - w["lo"] for s in steps]
         out = {}
         for rank in range(int(self.adapter.phi.tp["world"])):
             index, rows = read_digests(into / f"rank{rank}")
-            if [x["step"] for x in index["steps"]] != list(range(w["hi"] - w["lo"])):
-                raise RuntimeError(f"rank {rank}'s observer hashed {len(index['steps'])} steps of the {w['hi'] - w['lo']} "
+            if [x["step"] for x in index["steps"]] != asked:
+                raise RuntimeError(f"rank {rank}'s observer hashed {len(index['steps'])} steps of the {len(asked)} asked "
                                    f"of the stage-one block boundary {w['boundary']} opens")
             out[rank] = (index, rows)
         return out
@@ -473,7 +481,9 @@ class Epoch:
             value = {}
             for b in mine:
                 index, rows = interior[b.rank]
-                at = index["steps"][b.step - lo]
+                at = next((x for x in index["steps"] if x["step"] == b.step - lo), None)
+                if at is None:
+                    raise LookupError(f"the interior of the stage-one block boundary {k} opens does not hold step {b.step}")
                 if not 0 <= b.unit < at["n"]:
                     raise LookupError(f"rank {b.rank}'s step {b.step} produced {at['n']} values, and value {b.unit} is asked for")
                 value[b] = _value(index, at, rows[at["at"] + b.unit])
@@ -564,7 +574,7 @@ def _unstable(interior: tuple[Mapping[str, Any], Any], again: tuple[Mapping[str,
     """How many of step ``step``'s values a second replay hashed otherwise than the interior has them (all of them,
     where it lists other calls)."""
     (index, rows), (index2, rows2) = interior, again
-    a = index["steps"][step]
+    a = _step(index, step)
     b = next((x for x in index2["steps"] if x["step"] == step), None)
     if b is None or a["n"] != b["n"] or a["signature"] != b["signature"]:
         return a["n"]
