@@ -148,11 +148,14 @@ class Adapter:
     """vLLM, attached to Verity's prover: ``directory`` is the one its serving engine core records its epoch in
     (``VERITY_EPOCH``'s ``dir``), ``phi`` the engine it serves with, ``checkpoint`` the directory of its weights, and
     ``second(header)`` builds the second engine for replays, a `pipeline.window_rerun.Rerun` over an engine built as
-    the served one (``header``: the advice's first record, the served engine's configuration) that executes eagerly."""
+    the served one (``header``: the advice's first record, the served engine's configuration) that executes eagerly.
+    With ``roots`` a replay's recording holds the second engine's weights and buffers beside the calls' values, which
+    evaluating a recorded call's Definition reads (`check.match.recorded.Recorded.evaluate`)."""
 
     def __init__(self, directory: Path, phi: Phi, checkpoint: Path, *,
-                 second: Callable[[dict[str, Any]], Any] | None = None) -> None:
+                 second: Callable[[dict[str, Any]], Any] | None = None, roots: bool = False) -> None:
         self.dir, self.phi, self.checkpoint, self.second = Path(directory), phi, Path(checkpoint), second
+        self.roots = roots
         self._epoch: Epoch | None = None
 
     @property
@@ -177,7 +180,8 @@ class Epoch:
     """One epoch's record in ``directory`` (the module's docstring). With ``compiler``, reading `circuit` compiles the
     advice appended since; without, it reads what another process compiled. ``adapter`` gives a replay its second
     engine and the model it folds a recording under. ``replays`` holds, for each stage-one block replayed, what its
-    replay took."""
+    replay took, and ``calls``, for each stage-two block rematerialized, its replay's recording as read back
+    (`check.match.recorded.Recorded`) with the call in it."""
 
     def __init__(self, directory: Path, compiler: Compiler | None = None, adapter: Adapter | None = None) -> None:
         self.dir, self.adapter = Path(directory), adapter
@@ -186,6 +190,7 @@ class Epoch:
         self.circuit: Log = _Compiled(self.dir / plugin.CIRCUIT, Log(self.dir / plugin.ADVICE) if compiler else None,
                                       compiler)
         self.replays: dict[int, dict[str, Any]] = {}
+        self.calls: dict[StageTwo, tuple[Any, dict[str, Any]]] = {}
         self._second: Any = None
 
     def close(self) -> None:
@@ -365,7 +370,7 @@ class Epoch:
             held={h["id"]: (h["prompt"], _params(h), h["tokens"]) for h in w["held"]},
             arrivals=[Arrival(a["id"], a["prompt"], _params(a), a["before_step"], a["after_empty"], a["reset_before"])
                       for a in w["arrivals"]],
-            closing=w["closing_dir"], record=steps, into=into))
+            closing=w["closing_dir"], record=steps, into=into, roots=adapter.roots))
         differs = _differs(w, got)
         self.replays[k] = {"steps": w["hi"] - w["lo"], "recorded": steps, "load_s": got["load_s"], "wall_s": got["wall_s"],
                            "compare_s": got["compare_s"], "differs": differs,
@@ -397,20 +402,19 @@ class Epoch:
             kv = w["header"]["config"].get("kv_cache_dtype", "auto")
             for rank in sorted({b.rank for b in mine}):
                 rec = fold_recording(into / f"rank{rank}", role=str(phi.model.get("role") or phi.model.get("repo")),
-                                     hf_config=phi.hf_config, world=int(phi.tp["world"]), kv_cache_dtype=kv,
-                                     repo=phi.model.get("repo"), revision=phi.model.get("revision"))
+                                     hf_config=phi.hf_config, world=int(phi.tp["world"]), rank=rank, kv_cache_dtype=kv,
+                                     repo=phi.model.get("repo"), revision=phi.model.get("revision"),
+                                     target=phi.target_profile().to_json(), requests=_before(w, steps[0]))
                 for b in mine:
                     if b.rank != rank:
                         continue
                     u = where[b]
                     name = u["template"]["ids"][rank] if "ids" in u["template"] else u["template"]["id"]
-                    calls = [c for c in rec.calls(u["step"] - steps[0]) if c["_spec"].id == name]
-                    if u["place"] >= len(calls):
-                        raise LookupError(f"step {u['step']} ran {len(calls)} calls of {name} on rank {rank}, and the "
-                                          f"description names its unit {u['place']}")
-                    operands, results = rec.io(calls[u["place"]])
-                    out[b] = ({f"operand{i}": x for i, x in enumerate(operands)},
-                              {f"result{i}": x for i, x in enumerate(results)})
+                    call = rec.call(u["step"] - steps[0], name, u["place"])
+                    operands, results = rec.io(call)
+                    self.calls[b] = (rec, call)
+                    out[b] = ({f"operand{i}": x for i, x in operands.items()},
+                              {f"result{i}": x for i, x in results.items()})
         return out
 
     def rematerialize_io(self, blocks: Iterable[Block]) -> dict[Block, tuple[Values, Values]]:
@@ -424,6 +428,18 @@ class Epoch:
         if two:
             out.update(self._stage_two(two))
         return out
+
+
+def _before(w: Mapping[str, Any], step: int) -> list[dict[str, Any]]:
+    """Each request of the stage-one block ``w`` with the token ids it had before step ``step``: its prompt and the
+    tokens it had emitted."""
+    had = {h["id"]: (h, [*h["prompt"], *h["tokens"]]) for h in (*w["held"], *w["arrivals"])}
+    for s in sorted(w["steps"]):
+        if s >= step:
+            break
+        for rid, ids in w["steps"][s]["tokens"].items():
+            had[rid][1].extend(ids)
+    return [{"request_id": rid, "prompt_token_ids": ids, "seed": r["sampling"].get("seed")} for rid, (r, ids) in had.items()]
 
 
 def _params(r: Mapping[str, Any]) -> Any:

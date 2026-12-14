@@ -5,9 +5,7 @@ for `check.match.recorded`."""
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
-from types import ModuleType
 from types import SimpleNamespace as NS
 
 import numpy as np
@@ -147,7 +145,8 @@ class Second:
 @pytest.fixture
 def replayed(tmp_path: Path, phi, monkeypatch: pytest.MonkeyPatch):
     """The epoch with a second engine, and a reader of its recordings in which every recorded step ran, on each rank,
-    three calls of every Definition, each call's operand its rank, its step and its place."""
+    every call asked of it, a call's second operand its rank, its step and its place and its first a registered value
+    the recording does not hold."""
     fake_vllm.install(monkeypatch).set("vllm:SamplingParams", lambda **kw: NS(**kw))
     served(tmp_path)
     folded = []
@@ -155,20 +154,11 @@ def replayed(tmp_path: Path, phi, monkeypatch: pytest.MonkeyPatch):
     def fold_recording(directory: Path, **kw):
         folded.append((directory, kw))
         rank = int(directory.name.removeprefix("rank"))
-
-        class Spec:
-            def __init__(self, step: int, place: int) -> None:
-                self.step, self.place = step, place
-
-            def __eq__(self, other) -> bool:
-                return True
-        calls = lambda step: [{"_spec": NS(id=Spec(step, i))} for i in range(3)]   # noqa: E731
-        io = lambda c: ([np.array([rank, c["_spec"].id.step, c["_spec"].id.place], np.uint64)],   # noqa: E731
-                        [np.array([1], np.uint64), np.array([2], np.uint64)])
-        return NS(calls=calls, io=io)
-    stub = ModuleType("verity_vllm.check.match.recorded")
-    stub.fold_recording = fold_recording
-    monkeypatch.setitem(sys.modules, "verity_vllm.check.match.recorded", stub)
+        call = lambda step, definition, place: {"step": step, "place": place}   # noqa: E731
+        io = lambda c: ({1: np.array([rank, c["step"], c["place"]], np.uint64)},   # noqa: E731
+                        {0: np.array([1], np.uint64), 1: np.array([2], np.uint64)})
+        return NS(call=call, io=io)
+    monkeypatch.setattr("verity_vllm.check.match.recorded.fold_recording", fold_recording)
     second = Second()
     adapter = A.Adapter(tmp_path, phi, tmp_path / "checkpoint", second=lambda header: second)
     return NS(epoch=adapter.open_epoch(), second=second, folded=folded, adapter=adapter)
@@ -193,11 +183,16 @@ def test_a_stage_two_blocks_values_are_recorded_in_a_replay_of_the_stage_one_blo
     assert (w1.held["b"][1].seed, w1.held["b"][1].top_p, w1.held["b"][1].max_tokens) == (3, 0.95, 4)
     assert [(a.id, a.before_step, a.reset_before) for a in w0.arrivals] == [("b", 1, True)]
     ins, outs = got[blocks[1]]
-    assert where[blocks[1]]["place"] == 1 and ins["operand0"].tolist() == [1, 0, 1] and sorted(outs) == ["result0", "result1"]
-    assert got[blocks[2]][0]["operand0"].tolist() == [1, 1, 0] and got[blocks[3]][0]["operand0"].tolist() == [0, 0, 0]
+    assert where[blocks[1]]["place"] == 1 and sorted(ins) == ["operand1"] and sorted(outs) == ["result0", "result1"]
+    assert ins["operand1"].tolist() == [1, 0, 1] and got[blocks[2]][0]["operand1"].tolist() == [1, 1, 0]
+    assert got[blocks[3]][0]["operand1"].tolist() == [0, 0, 0] and epoch.calls[blocks[2]][1] == {"step": 1, "place": 0}
     assert [d.relative_to(tmp_path).as_posix() for d, _ in replayed.folded] == [
         "recorded/block-0/rank0", "recorded/block-1/rank0", "recorded/block-1/rank1"]
     assert replayed.folded[0][1]["world"] == 8 and replayed.folded[0][1]["kv_cache_dtype"] == "fp8_ds_mla"
+    assert [k["rank"] for _, k in replayed.folded] == [0, 0, 1] and replayed.folded[0][1]["target"]["card"]
+    assert replayed.folded[1][1]["requests"] == [
+        {"request_id": "a", "prompt_token_ids": [*PROMPT_A, 7, 8, 9], "seed": None},
+        {"request_id": "b", "prompt_token_ids": [*PROMPT_B, 20, 21], "seed": 3}]
     assert epoch.replays[1]["differs"] == [] and epoch.replays[1]["recorded"] == [3, 4]
 
 
