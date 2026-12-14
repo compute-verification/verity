@@ -96,7 +96,7 @@ def uplink(path: Path, links: int) -> Uplink:
     """A machine's uplink as the registration log at ``path`` registers it
     (`verity.protocols.registration.verifier.registration`'s committed log): the site its site entries
     register (`site_log.of_log`) holds one host, and each of that host's boundary links is split by a network attester
-    (`Site.is_boundary`, `Site.certified`), ``links`` of them, the model's links a machine.
+    (`HardwareDescription.is_boundary`, `HardwareDescription.certified`), ``links`` of them, the model's links a machine.
     The log is read as given: its check is its verifier's."""
     from verity.protocols.registration.verifier import registration
     from verity.protocols.registration.verifier.site_log import Entry, of_log
@@ -116,7 +116,7 @@ def uplink(path: Path, links: int) -> Uplink:
     return Uplink(sum(k.beta for k in split),
                   f"registration {registration.head(composite, log)}, read as given: host {hosts[0]}'s certified "
                   f"boundary link(s) {', '.join(f'{k.id} at beta {k.beta}' for k in split)}, in bits a second each way "
-                  "(verity.site.device)")
+                  "(verity.hardware.device)")
 
 
 def stated(key: str, entry: dict) -> str:

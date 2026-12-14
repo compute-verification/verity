@@ -1,10 +1,10 @@
 module
 
-public import Definitions.ResourceAccounting.Guarantees.RegisteredSite
+public import Definitions.ResourceAccounting.Guarantees.RegisteredHardware
 public import Proofs.ResourceAccounting.Actual.Parts
 public import Proofs.ResourceAccounting.Actual.Physical
-public import Proofs.Core.Site
-public import Proofs.Core.SiteSubtree
+public import Proofs.Core.HardwareDescription
+public import Proofs.Core.HardwareSubtree
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -13,22 +13,22 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 # A subtree's limits, read off the registration
 
 * `Placed.egress_onto`: a set of leaves that a map of leaves respects has the same egress in the image.
-* `Site.egress_le_registered`: `egress_le` at the image under `Site.linkPlace`, the Site's links and a subtree that
+* `HardwareDescription.egress_le_registered`: `egress_le` at the image under `HardwareDescription.linkPlace`, the hardware description's links and a subtree that
   holds each host whole, carried back to the circuit as placed.
 * `EgressRegistered`: the guarantee.
 * `linkCapacity_union_le`, `linkCapacity_biUnion_le`: in the model, the capacity across the boundary of a union of
   locations is at most the locations' capacities summed, since a link across the union's boundary crosses one's.
 * `egressLimit_le_children`: a subtree's limit is at most its root's alone plus its root's children's subtrees'
-  (`Site.placesIn_under`).
-* `EgressRegistered_nonvacuous`: at the example's remote Site, a circuit with a gate at a device, read at the outside
+  (`HardwareDescription.placesIn_under`).
+* `EgressRegistered_nonvacuous`: at the example's remote hardware description, a circuit with a gate at a device, read at the outside
   across the host's uplink, meets the guarantee's two premises at the host's subtree, and its egress there is above
   0.
-* `Site.uncertified_sealed`: where every registered link ends at places and a sink is linked only into `X`, the
-  model's `β°` at the Site's links and any rates moves the sink from the location to the covering set.
-* `Site.leak_le_registered`: `leak_le_sum_K` at a subtree, its certifiers and a set of its memory challengers the
-  trusted devices and its other challengers sinks, which the registration seals (`Site.challengers_sealed`,
-  `Site.uncertified_sealed`).
-* `LeakPartsRegistered`: that at a valid log's Site (`Registration.Valid.linkKinds`, `Registration.Valid.ends_known`),
+* `HardwareDescription.uncertified_sealed`: where every registered link ends at places and a sink is linked only into `X`, the
+  model's `β°` at the hardware description's links and any rates moves the sink from the location to the covering set.
+* `HardwareDescription.leak_le_registered`: `leak_le_sum_K` at a subtree, its certifiers and a set of its memory challengers the
+  trusted devices and its other challengers sinks, which the registration seals (`HardwareDescription.challengers_sealed`,
+  `HardwareDescription.uncertified_sealed`).
+* `LeakPartsRegistered`: that at a valid log's hardware description (`Registration.Valid.linkKinds`, `Registration.Valid.ends_known`),
   the guarantee.
 -/
 
@@ -83,13 +83,13 @@ end Union
 
 end ResourceAccounting
 
-namespace Verity.Site
+namespace Verity.HardwareDescription
 
 open Finset
 
-variable (S : Site)
+variable (S : HardwareDescription)
 
-/-- **A subtree's egress is at most its registered limit**: for an actual circuit on the Site's places whose wires,
+/-- **A subtree's egress is at most its registered limit**: for an actual circuit on the hardware description's places whose wires,
 each taken between the places a link may end at, run on the registered links within their capacity, what leaves a
 subtree that holds each host whole over the ticks `[a, b)` is at most the capacity of the registered links with
 exactly one end in it, a tick. -/
@@ -103,8 +103,8 @@ theorem egress_le_registered (i : String) (A : ResourceAccounting.Placed S.Place
   rw [← ResourceAccounting.Placed.egress_onto A S.linkPlace _ _ hX]
   exact ResourceAccounting.SecurityProofs.Actual.egress_le (A.onto S.linkPlace) h _ a b
 
-/-- **A sealed sink moves from the location to the covering set**, at the Site's links and any rates `β`: where every
-registered link ends at places of the Site and every link at a sink has its other end in `X`, the model's `β°` of
+/-- **A sealed sink moves from the location to the covering set**, at the hardware description's links and any rates `β`: where every
+registered link ends at places of the hardware description and every link at a sink has its other end in `X`, the model's `β°` of
 `X ∪ sink` under `cert` is that of `X` under `cert ∪ sink`. The two sum `β` over the same links. -/
 theorem uncertified_sealed (β : Fin S.links.length → ℕ) (cert X sink : Finset String)
     (hends : ∀ k ∈ S.links, k.ends.1 ∈ S.places ∧ k.ends.2 ∈ S.places)
@@ -129,12 +129,12 @@ theorem uncertified_sealed (β : Fin S.links.length → ℕ) (cert X sink : Fins
     by_cases c1 : (S.links[e.1]).ends.1 ∈ cert <;> by_cases c2 : (S.links[e.1]).ends.2 ∈ cert <;>
     simp_all
 
-/-- **The leak limit at a subtree, each memory challenger a sealed sink or a trusted device.** At a Site whose links
+/-- **The leak limit at a subtree, each memory challenger a sealed sink or a trusted device.** At a hardware description whose links
 join kinds a link may join and end at places, for the subtree at `i` and a set `units` of its memory challengers that
 holds every shared one: the trusted devices are the subtree's certifiers with `units`, the location the subtree's
 prover places with the other challengers. With `B4`'s premises there and each trusted device's record within its `K`,
 what the outside does during `[a, b)` takes at most `2 ^ (∑ K + jitter · buckets · # + β° (b − a))` values, `β°` the
-model's at the Site's links, the subtree's auditor's devices covering its prover places. That a challenger outside
+model's at the hardware description's links, the subtree's auditor's devices covering its prover places. That a challenger outside
 `units` is sealed is concluded: it is not shared, so it is linked only into the subtree, and its links end at hosts. -/
 theorem leak_le_registered {Ω : Type*} (hkinds : S.LinkKinds)
     (hends : ∀ k ∈ S.links, k.ends.1 ∈ S.places ∧ k.ends.2 ∈ S.places) (pinned units : Finset String) (i : String)
@@ -167,7 +167,7 @@ theorem leak_le_registered {Ω : Type*} (hkinds : S.LinkKinds)
     S.units_union_sinks hu] at h
   exact h
 
-end Verity.Site
+end Verity.HardwareDescription
 
 namespace ResourceAccounting.SecurityProofs
 
@@ -180,20 +180,20 @@ theorem EgressRegistered : Guarantees.EgressRegistered := by
 /-- **Limits add over a subtree's root and its children's subtrees, at most**: a subtree's limit is at most the limit
 of its root alone plus the limits of the subtrees of the locations registered directly under the root. It is an
 inequality: a link between two of those is counted on the right and not on the left. -/
-theorem egressLimit_le_children (S : Site) (i : String) (β : Fin S.links.length → ℕ) :
+theorem egressLimit_le_children (S : HardwareDescription) (i : String) (β : Fin S.links.length → ℕ) :
     linkCapacity S.placeEnds β (S.placesIn (S.under i)) ≤
       linkCapacity S.placeEnds β (S.placesIn {i}) +
         ∑ c ∈ S.places.filter (S.Child i), linkCapacity S.placeEnds β (S.placesIn (S.under c)) := by
   rw [S.placesIn_under i]
   exact (linkCapacity_union_le _ _ _ _).trans (Nat.add_le_add_left (linkCapacity_biUnion_le _ _ _ _) _)
 
-namespace RegisteredSite
+namespace RegisteredHardware
 
-/-- The example's remote Site: one host with two devices, each with its memory, the host's own memory, and the
+/-- The example's remote hardware description: one host with two devices, each with its memory, the host's own memory, and the
 host's uplink to the outside. -/
-abbrev site : Site := Site.ofLog [Registration.Example.remote]
+abbrev site : HardwareDescription := HardwareDescription.ofLog [Registration.Example.remote]
 
-/-- The host's uplink, the Site's one link. -/
+/-- The host's uplink, the hardware description's one link. -/
 def uplink : Fin site.links.length := ⟨0, by decide +kernel⟩
 
 /-- Two gates of one bit at tick 0: a computed gate at the device `gpu0`, and a gate at the outside that reads it. -/
@@ -207,7 +207,7 @@ def wire : Placed site.Place where
   op := fun _ _ => 0
   op_congr := fun _ _ _ _ => rfl
   outputs := ∅
-  x := fun g => if g = 0 then site.place "gpu0" else site.place Site.outside
+  x := fun g => if g = 0 then site.place "gpu0" else site.place HardwareDescription.outside
   t := fun _ => 0
   cell := fun g => g.val
   cell_inj := fun g h e => by
@@ -239,7 +239,7 @@ theorem under_node0 : site.under "node0" = node0 := by
 /-- The host's subtree holds the host whole: each of its places is sent to the host, and the site and the outside
 to themselves. -/
 theorem hostsWhole_node0 : site.HostsWhole "node0" := by
-  unfold Site.HostsWhole
+  unfold HardwareDescription.HostsWhole
   rw [under_node0]
   decide +kernel
 
@@ -280,27 +280,27 @@ theorem egress_node0 : 0 < wire.egress (site.placesIn (site.under "node0")) (Set
   rw [Finset.filter_congr_decidable]
   exact mem_filter.2 ⟨mem_univ _, hin, (1 : Fin 2), hout, ⟨Nat.zero_le _, Nat.zero_lt_one⟩, hr⟩
 
-end RegisteredSite
+end RegisteredHardware
 
 /-- **The guarantee says something of a circuit placed at a device.** At the example's remote log, which is valid,
 and the subtree at its host `node0`: a circuit with a gate at the device `gpu0`, read by a gate at the outside,
-has its wire on the host's uplink within the uplink's registered rate (`Site.RatedOn`; `Placed.Links` of its image
-under `Site.linkPlace`),
-the subtree holds its host whole (`Site.HostsWhole`), and the circuit's egress from the subtree is above 0. So
-`EgressRegistered`'s premises hold together of a circuit placed at a device, at a registered Site, where the
+has its wire on the host's uplink within the uplink's registered rate (`HardwareDescription.RatedOn`; `Placed.Links` of its image
+under `HardwareDescription.linkPlace`),
+the subtree holds its host whole (`HardwareDescription.HostsWhole`), and the circuit's egress from the subtree is above 0. So
+`EgressRegistered`'s premises hold together of a circuit placed at a device, at a registered hardware description, where the
 bound is not `0 ≤ 0`. -/
 theorem EgressRegistered_nonvacuous :
     Registration.Valid Registration.Example.digests Registration.Example.auditor .remote
         [Registration.Example.remote] ∧
-      RegisteredSite.site.RatedOn (fun _ => 100000)
-        ↑(boundary RegisteredSite.site.placeEnds (RegisteredSite.site.placesIn (RegisteredSite.site.under "node0"))) ∧
-      (RegisteredSite.wire.onto RegisteredSite.site.linkPlace).Links RegisteredSite.site.placeEnds
-        (fun _ => 100000) (fun _ _ => RegisteredSite.uplink) ∧
-      RegisteredSite.site.HostsWhole "node0" ∧
-      0 < RegisteredSite.wire.egress (RegisteredSite.site.placesIn (RegisteredSite.site.under "node0"))
+      RegisteredHardware.site.RatedOn (fun _ => 100000)
+        ↑(boundary RegisteredHardware.site.placeEnds (RegisteredHardware.site.placesIn (RegisteredHardware.site.under "node0"))) ∧
+      (RegisteredHardware.wire.onto RegisteredHardware.site.linkPlace).Links RegisteredHardware.site.placeEnds
+        (fun _ => 100000) (fun _ _ => RegisteredHardware.uplink) ∧
+      RegisteredHardware.site.HostsWhole "node0" ∧
+      0 < RegisteredHardware.wire.egress (RegisteredHardware.site.placesIn (RegisteredHardware.site.under "node0"))
         (Set.Ico 0 1) :=
-  ⟨Registration.Example.remote_valid, fun e _ => RegisteredSite.linkβ_eq e, RegisteredSite.wire_links, RegisteredSite.hostsWhole_node0,
-    RegisteredSite.egress_node0⟩
+  ⟨Registration.Example.remote_valid, fun e _ => RegisteredHardware.linkβ_eq e, RegisteredHardware.wire_links, RegisteredHardware.hostsWhole_node0,
+    RegisteredHardware.egress_node0⟩
 
 theorem LeakPartsRegistered : Guarantees.LeakPartsRegistered := by
   intro D A c l S Ω pinned units i R ℓ link β 𝒱 spec record bucket jitter a b K hv _ hu hsh _ hcs hdl hT hsec hK

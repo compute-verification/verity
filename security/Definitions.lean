@@ -9,7 +9,7 @@ public import Definitions.Core.Assumptions.Transport
 public import Definitions.Core.Assumptions.DeviceFigures
 public import Definitions.Core.Blocks
 public import Definitions.Core.DeviceFigures
-public import Definitions.Core.Site
+public import Definitions.Core.HardwareDescription
 public import Definitions.Core.Period
 public import Definitions.Core.ProofSystem
 public import Definitions.Core.Structure

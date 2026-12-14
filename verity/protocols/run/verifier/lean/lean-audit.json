@@ -7,11 +7,6 @@
    "except": [],
    "why": "the program is code: the core interface and C-Flock's Lean, no Mathlib and nothing of Security"
   },
-  "CoreComposition.Stubs": {
-   "imports": ["CoreProtocol.Example"],
-   "except": [],
-   "why": "the program is code: the core interface and C-Flock's Lean, no Mathlib and nothing of Security"
-  },
   "CoreComposition.Blobs": {
    "imports": ["CoreComposition.Registered", "CoreProtocol.Blobs", "CoreComposition.Same"],
    "except": [],

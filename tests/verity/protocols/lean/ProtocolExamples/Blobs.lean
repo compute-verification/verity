@@ -1,9 +1,9 @@
 module
 
 public import CoreProtocol.Blobs
-public import CoreProtocol.Example
+public import ProtocolExamples.Example
 meta import CoreProtocol.Blobs
-meta import CoreProtocol.Example
+meta import ProtocolExamples.Example
 meta import CoreProtocol.ProtocolSpec
 
 /-!

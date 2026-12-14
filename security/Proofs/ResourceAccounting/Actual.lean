@@ -9,7 +9,7 @@ public import Proofs.ResourceAccounting.Actual.Device
 public import Proofs.ResourceAccounting.Actual.Confidence
 public import Proofs.ResourceAccounting.Actual.Bridges
 public import Proofs.ResourceAccounting.Actual.Parts
-public import Proofs.ResourceAccounting.Actual.RegisteredSite
+public import Proofs.ResourceAccounting.Actual.RegisteredHardware
 public import Proofs.ResourceAccounting.Actual.RegisteredWitness
 public import Proofs.ResourceAccounting.Actual.LinkEnds
 public import Proofs.ResourceAccounting.Actual.Transducer
@@ -52,19 +52,19 @@ The model of `security/Definitions/ResourceAccounting/Actual.lean`:
 * `Actual/Parts.lean`: `LeakParts`, `B4`'s limit as a sum over the trusted devices: with each device's record within
   its limit the joint record is within the limits' sum (`records_encard_le`), and a memory challenger is a sealed
   sink, which adds nothing (`leak_le_sum_K_sealed`), or a trusted device, which adds its limit and a jitter share.
-* `Actual/RegisteredSite.lean`: `EgressRegistered`, at the Site's places and links: the egress of a subtree that holds
+* `Actual/RegisteredHardware.lean`: `EgressRegistered`, at the hardware description's places and links: the egress of a subtree that holds
   each host whole is at most the capacity of the registered links with exactly one end in it, a tick, for a circuit
   whose wires, each taken between the places a link may end at, run on the registered links (`Placed.egress_onto`);
   a circuit with a gate at a device meets its premises with egress above 0 (`EgressRegistered_nonvacuous`); and a
   subtree's limit is at most its root's alone plus its root's children's subtrees' (`egressLimit_le_children`,
   from `linkCapacity_union_le`, `linkCapacity_biUnion_le`). `LeakPartsRegistered`: `LeakParts` at a subtree of a valid
-  registration's Site, the sinks' sealing concluded from the registration (`Site.leak_le_registered`).
-* `Actual/RegisteredWitness.lean`: `LeakPartsRegistered_honest`: the example onsite log is valid, and at its Site a
+  registration's hardware description, the sinks' sealing concluded from the registration (`HardwareDescription.leak_le_registered`).
+* `Actual/RegisteredWitness.lean`: `LeakPartsRegistered_honest`: the example onsite log is valid, and at its hardware description a
   one-gate strategy at the certifier's place is placed at the places a link may end at and has each trusted device's
-  record within one bit. `LeakPartsRegistered_nontrivial`: at the same Site a strategy whose one gate is at the
+  record within one bit. `LeakPartsRegistered_nontrivial`: at the same hardware description a strategy whose one gate is at the
   outside, wider than the links' whole capacity a tick, does more there than the limit.
 * `Actual/LinkEnds.lean`: `B4UnderId`: `B4` on a table whose every leaf is its own link end is `B4Under` there, and
-  `B4` gives `B4Via` at a Site whose every place is its own link end (`b4Via_of_ownLinkEnds`).
+  `B4` gives `B4Via` at a hardware description whose every place is its own link end (`b4Via_of_ownLinkEnds`).
 * `Actual/Transducer.lean`: a location is a transducer over what reaches it: under causality from every tick, what `X`
   does during `[t, t + n)` is a function of its content at `t` and of its links' signals at each tick (`transducer`,
   `crossing_of_signals`), with an `(M + 1)`-bit state (`transducer_bits`), so it takes at most `2^{M + 1 + β_X n}` values

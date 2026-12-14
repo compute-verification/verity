@@ -30,8 +30,8 @@ public import Definitions.Core.Formalism
 public import Definitions.Core.Expand
 public import Definitions.Core.Expand.Instances
 public import Definitions.Core.NaiveStrassen
-public import Definitions.Core.Site
-public import Definitions.Core.SiteSubtree
+public import Definitions.Core.HardwareDescription
+public import Definitions.Core.HardwareSubtree
 public import Definitions.Core.ValueSalts
 public import Definitions.Core.MemCheck
 public import Definitions.Core.InProofs
@@ -51,8 +51,8 @@ the ones here.
   a Boolean one), `Digest`.
 * Partitions: `Partition` (committed wires, a proof block's correctness), `Annotation`, `PrivatePartition`,
   `Formalism` (`(c, k)`-partitions and local description length).
-* What the developer commits: `RegisteredCircuit` (the registered circuit and `θ`), `Advice` (the advice root), `Site`
-  (the registered hardware and its registration), `SiteSubtree` (a subtree of the Site, its places and its links as
+* What the developer commits: `RegisteredCircuit` (the registered circuit and `θ`), `Advice` (the advice root), `HardwareDescription`
+  (the registered hardware and its registration), `HardwareSubtree` (a subtree of the hardware description, its places and its links as
   the hardware model's). What an accepted registration gives the theorems is registration's, an accounting protocol
   (`Definitions.Registration`).
 * Coins and soundness: `Game` (`Sound`, live-coin interactions), `Draw` (sampling designs), `Levels` (a sample drawn

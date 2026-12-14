@@ -13,8 +13,8 @@ from fractions import Fraction
 import pytest
 
 from verity.channel import canonical
-from verity.site.device import (OPERAND_CLASSES, OUTSIDE, SCHEMES, SHEET, Auditor, DeviceFigures, HostFigures, Link, Loc,
-                           Malformed, MemoryFigures, Sheet, Site, node_figures)
+from verity.hardware.device import (OPERAND_CLASSES, OUTSIDE, SCHEMES, SHEET, Auditor, DeviceFigures, HostFigures, Link, Loc,
+                           Malformed, MemoryFigures, Sheet, HardwareDescription, node_figures)
 from verity.protocols.registration.verifier.site_log import (CHECKS, GENESIS, NO_LINE_RATE, REFUSALS, SITE, STORAGE_PATH,
                                                              TIME_UNIT, Entry, Refused, Registration, check,
                                                              check_registration, genesis, incomplete, of_log, refusal)
@@ -197,7 +197,7 @@ def test_the_site_only_grows_along_the_log() -> None:
     log = grown()
     before, after = of_log(log.prefix(1)), of_log(log)
     assert after.locs[:len(before.locs)] == before.locs and after.links[:len(before.links)] == before.links
-    assert of_log(log.prefix(0)) == Site() and of_log(log.entries) == after
+    assert of_log(log.prefix(0)) == HardwareDescription() and of_log(log.entries) == after
     assert log.entries[1].previous == log.prefix(1).head != log.head
 
 
@@ -267,7 +267,7 @@ def test_the_device_model_reads_the_bounding_figures(rates: dict[str, Fraction],
     s = of_log(log)
     assert s.device("gpu9", AUDITOR["remote"], cuda=7, oracle=1, cap={"pcie": 9}) == {
         "bw": 3200, "cap": {"pcie": 9}, "chip": 1 << 25, "mem": 8 * (64 << 30), "rate": {"cuda": 7, "oracle": 1, "tc": tc}}
-    def at(u: Fraction | None) -> Site:
+    def at(u: Fraction | None) -> HardwareDescription:
         return replace(s, locs=tuple(replace(x, time_unit=u) if x.kind == "site" else x for x in s.locs))
 
     assert at(Fraction(1, 2 * GHZ)).device("gpu9", AUDITOR["remote"])["rate"]["tc"] == half
@@ -558,7 +558,7 @@ def test_the_encoding_round_trips_and_is_pinned() -> None:
     """A rational is the string `n` or `n/d` in lowest terms, so a sheet has one encoding and one digest."""
     log = grown()
     assert Registration.of_json(log.to_json()) == log and Auditor.of_json(AUDITOR["onsite"].to_json()) == AUDITOR["onsite"]
-    assert Site.of_json(of_log(log.entries).to_json()) == of_log(log.entries)
+    assert HardwareDescription.of_json(of_log(log.entries).to_json()) == of_log(log.entries)
     assert genesis("onsite") == GENESIS_ONSITE
     assert genesis("remote") != genesis("onsite") and log.head == log.entries[-1].digest()
     half = figures(SHEET_A, clock=Fraction(1, 2), zero=Fraction(64 * GHZ, 3))
@@ -692,9 +692,9 @@ def g_entry(*xs: Loc, links: tuple[Link, ...] = ()) -> Entry:
     return Entry("", locs=(G_ROOT, G_HOST, G_GPU, *xs), links=links)
 
 
-def holds(name: str, auditor: Auditor, e: Entry, s: Site | None = None, composite: str = "remote") -> bool:
-    """`Site.Entry.<name>` of entry `e` against site `s`, as `CHECKS` makes it."""
-    return CHECKS[name][1](composite, auditor, Site() if s is None else s, e) is None
+def holds(name: str, auditor: Auditor, e: Entry, s: HardwareDescription | None = None, composite: str = "remote") -> bool:
+    """`HardwareDescription.Entry.<name>` of entry `e` against site `s`, as `CHECKS` makes it."""
+    return CHECKS[name][1](composite, auditor, HardwareDescription() if s is None else s, e) is None
 
 
 def test_a_hosts_leaves_state_the_auditors_rates() -> None:
@@ -725,10 +725,10 @@ def test_a_site_states_the_sites_unit_of_time() -> None:
         assert not holds("Timed", G_AUDITOR, Entry("", locs=locs))
     us = Fraction(1, 10 ** 6)
     assert not holds("Timed", G_AUDITOR, Entry("", locs=(replace(G_ROOT, id="site1", time_unit=us),)),
-                     Site(locs=(G_ROOT,)))
-    assert Site(locs=(G_ROOT, G_HOST)).time_unit == NS and Site().time_unit is None
-    assert Site(locs=(G_ROOT,)).over(1310000, 1000000) == 1310
-    assert Site(locs=(G_ROOT,)).over(1310000, 1) == 1 and Site().over(1, 1) is None
+                     HardwareDescription(locs=(G_ROOT,)))
+    assert HardwareDescription(locs=(G_ROOT, G_HOST)).time_unit == NS and HardwareDescription().time_unit is None
+    assert HardwareDescription(locs=(G_ROOT,)).over(1310000, 1000000) == 1310
+    assert HardwareDescription(locs=(G_ROOT,)).over(1310000, 1) == 1 and HardwareDescription().over(1, 1) is None
 
 
 def test_a_link_says_why_no_attester_splits_it() -> None:
@@ -740,12 +740,12 @@ def test_a_link_says_why_no_attester_splits_it() -> None:
     assert not holds("Covered", G_AUDITOR, Entry("", locs=locs, links=(bare,)), composite="onsite")
     assert holds("Covered", G_AUDITOR, Entry("", locs=locs, links=(why,)), composite="onsite")
     assert holds("Covered", G_AUDITOR, Entry("", locs=locs, links=(bare,)))
-    assert not Site(locs=locs, links=(why,)).mediated and Site(locs=locs, links=(bare,)).mediated
+    assert not HardwareDescription(locs=locs, links=(why,)).mediated and HardwareDescription(locs=locs, links=(bare,)).mediated
     assert holds("Kinds", G_AUDITOR, Entry("", locs=locs, links=(bare,)))
     assert holds("Kinds", G_AUDITOR, Entry("", locs=locs, links=(unrated,)))
     assert not holds("Kinds", G_AUDITOR, Entry("", locs=locs, links=(replace(unrated, unmediated=None),)))
     assert not holds("Kinds", G_AUDITOR, Entry("", locs=locs, links=(replace(bare, beta=0),)))
-    assert not Site(locs=locs, links=(unrated,)).mediated
+    assert not HardwareDescription(locs=locs, links=(unrated,)).mediated
 
 
 def test_a_host_states_the_auditors_figures_for_it() -> None:
@@ -824,12 +824,12 @@ def test_an_auditors_host_is_the_auditors_own_at_the_site() -> None:
     assert not holds("Owners", VM_KEYED, Entry("", locs=(G_ROOT, replace(G_HOST, timebase="tb0"))))
     assert holds("Chips", G_AUDITOR, Entry("", locs=(G_ROOT, G_HOST, vm)))
     assert not holds("Chips", G_AUDITOR, Entry("", locs=(G_ROOT, G_HOST, replace(vm, chip=1))))
-    assert incomplete(Site((CARD,), (G_ROOT, G_HOST, g_dram(6554), g_disk(28), vm, G_IN_VM)), WITH_DISK) is None
+    assert incomplete(HardwareDescription((CARD,), (G_ROOT, G_HOST, g_dram(6554), g_disk(28), vm, G_IN_VM)), WITH_DISK) is None
     assert Loc.of_json(vm.to_json()) == vm
     assert (vm.to_json()["kind"], vm.to_json()["timebase"]) == ("auditor-host", "tb0")
-    site = Site(locs=(G_ROOT, G_HOST, G_GPU, vm, G_IN_VM), links=G_UPLINKS)
+    site = HardwareDescription(locs=(G_ROOT, G_HOST, G_GPU, vm, G_IN_VM), links=G_UPLINKS)
     assert (site.host("cert0"), site.host("vm0"), site.host("gpu0")) == (None, None, "node0")
-    challenged = Site(locs=(G_ROOT, G_HOST, vm, replace(G_IN_VM, id="chal0", kind="challenger")),
+    challenged = HardwareDescription(locs=(G_ROOT, G_HOST, vm, replace(G_IN_VM, id="chal0", kind="challenger")),
                       links=(Link("mc0", ("chal0", "node0"), 1, 0),))
     assert "node0" in challenged.reached()
 
@@ -837,7 +837,7 @@ def test_an_auditors_host_is_the_auditors_own_at_the_site() -> None:
 def test_a_clocks_drift_is_its_auditors_hosts() -> None:
     """`Owners`: an auditor's device states the auditor's figure for its clock, or none where the auditor has none;
     refused with another, at 1 or more, and on any other location, the auditor's device in the host among them. The
-    clock a device of the auditor's reads is its host's, with the host's drift (`Site.clock`, `Site.drift`); a device
+    clock a device of the auditor's reads is its host's, with the host's drift (`HardwareDescription.clock`, `HardwareDescription.drift`); a device
     at the site reads none, and neither does the host itself."""
     def drifts(*drift: tuple[str, Fraction]) -> Auditor:
         return replace(VM_KEYED, drift=drift)
@@ -852,17 +852,17 @@ def test_a_clocks_drift_is_its_auditors_hosts() -> None:
     assert not holds("Owners", drifts(("cert0", tenth)), Entry("", locs=(G_ROOT, vm, replace(G_IN_VM, drift=tenth))))
     assert not holds("Owners", drifts(), Entry("", locs=(G_ROOT, replace(G_HOST, drift=tenth))))
     assert Loc.of_json(slow.to_json()) == slow
-    timed = Site(locs=(G_ROOT, G_HOST, slow, G_IN_VM), links=G_UPLINKS)
+    timed = HardwareDescription(locs=(G_ROOT, G_HOST, slow, G_IN_VM), links=G_UPLINKS)
     assert (timed.clock("cert0"), timed.drift("cert0"), timed.clock("vm0")) == ("vm0", tenth, None)
-    assert Site(locs=(G_ROOT, G_HOST, vm, G_IN_VM), links=G_UPLINKS).drift("cert0") is None
-    assert Site(locs=(G_ROOT, G_HOST, G_CERT), links=G_UPLINKS).clock("cert0") is None
+    assert HardwareDescription(locs=(G_ROOT, G_HOST, vm, G_IN_VM), links=G_UPLINKS).drift("cert0") is None
+    assert HardwareDescription(locs=(G_ROOT, G_HOST, G_CERT), links=G_UPLINKS).clock("cert0") is None
 
 
 CARD = Sheet(DeviceFigures("k", 0, 0), 1, 1, 1 << 30)
 
 
-def g_node(*xs: Loc) -> Site:
-    return Site((CARD,), (G_ROOT, G_HOST, *xs))
+def g_node(*xs: Loc) -> HardwareDescription:
+    return HardwareDescription((CARD,), (G_ROOT, G_HOST, *xs))
 
 
 def g_gpus(n: int) -> tuple[Loc, ...]:
@@ -893,7 +893,7 @@ def test_a_log_is_held_to_the_inventory_at_its_end(composite: str) -> None:
         check(first(composite), AUDITOR[composite])
     assert (refused.value.name, refused.value.entry) == ("inventory", 1) and "nvme1" in refused.value.detail
     assert check(grown(composite), AUDITOR[composite]) == of_log(grown(composite))
-    assert check(Registration(composite), AUDITOR[composite]) == Site()
+    assert check(Registration(composite), AUDITOR[composite]) == HardwareDescription()
     figures = HOSTS["node0"]
     for other, what in ((replace(figures, ways=(("uplink0", 99_999),)), "uplink0"),
                         (replace(figures, cards=(("sim-int8-b", 3),)), "2 devices of sim-int8-b")):
@@ -906,7 +906,7 @@ def test_the_read_rate_counts_a_devices_sheet_once() -> None:
     """A host's leaf alone reads at its rate; with a device's leaf whose sheet is not registered there is no rate, and
     with one whose sheet is, the device's `bw` once, however many of its leaves are among them. An id that names
     nothing has no rate."""
-    s = Site(locs=g_entry(g_dram(6554), g_hbm(None)).locs)
+    s = HardwareDescription(locs=g_entry(g_dram(6554), g_hbm(None)).locs)
     assert s.read_rate(["dram0"]) == 6554 and s.read_rate(["dram0", "hbm0"]) is None
     grown_site = of_log(grown())
     assert grown_site.read_rate(["hbm0"]) == SHEET_A.bw

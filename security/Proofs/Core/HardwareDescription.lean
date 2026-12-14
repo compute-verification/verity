@@ -1,33 +1,33 @@
 module
 
 public import Mathlib.Data.List.Induction
-public import Definitions.Core.Site
+public import Definitions.Core.HardwareDescription
 import all Init.Data.Repr
 import all Init.Data.ToString.Basic
 
 /-!
-# The registration: its check, and the Site along it
+# The registration: its check, and the hardware description along it
 
 * `Registration.Entry.refusal_eq_none_iff`: an entry is refused exactly when it is invalid, so a refusal names a check
-  the entry fails, the first in `Entry.Valid`'s order (a site entry's: `Site.Entry.refusal_eq_none_iff`).
+  the entry fails, the first in `Entry.Valid`'s order (a site entry's: `HardwareDescription.Entry.refusal_eq_none_iff`).
 * `Registration.valid_append_singleton`: a log with one more entry is valid exactly when the log is and the entry is
   valid against it and registers no item and declares no day it registers or declares, so a log is checked one entry
   at a time (`Registration.valid_append_singleton_iff_refusal`, by the log's refusal); and every prefix of a valid log
   is valid (`Registration.Valid.of_prefix`).
 * `Registration.Valid.days_nodup`: a valid log declares each day at most once; and a day's declaration stays the day's as
   the log grows (`Registration.declared_prefix`).
-* `Site.ofLog_prefix`: the Site grows along the log, a prefix's sheets, locations and links being a prefix of every
-  extension's; and what an id names in a prefix's Site it names in every extension's (`Site.loc?_ofLog_prefix`,
-  `Site.kind?_ofLog_prefix`), so a later entry changes nothing already registered.
-* `Registration.Valid.ids_nodup` and `Registration.Valid.parents`: a valid log registers each id once, and its Site is a
+* `HardwareDescription.ofLog_prefix`: the hardware description grows along the log, a prefix's sheets, locations and links being a prefix of every
+  extension's; and what an id names in a prefix's hardware description it names in every extension's (`HardwareDescription.loc?_ofLog_prefix`,
+  `HardwareDescription.kind?_ofLog_prefix`), so a later entry changes nothing already registered.
+* `Registration.Valid.ids_nodup` and `Registration.Valid.parents`: a valid log registers each id once, and its hardware description is a
   tree, each location under a registered parent of a kind its own allows.
 * `Registration.Valid.linkKinds`, `Registration.Valid.ends_known` and `Registration.Valid.ends_ne`: a valid log's
-  links join kinds a link may join (`Site.LinkKinds`), end at something registered and each join two different ends;
-  so the other end of a memory challenger's link is a host (`Site.host_of_challenger`).
+  links join kinds a link may join (`HardwareDescription.LinkKinds`), end at something registered and each join two different ends;
+  so the other end of a memory challenger's link is a host (`HardwareDescription.host_of_challenger`).
 * A small onsite site and a later entry for each check, each refused by that check's name
   (`Registration.Example.onsite_refusals`), and the same entries on a remote site, which accepts the two that only an
   onsite site refuses (`Registration.Example.remote_refusals`); both sites complete against the auditor's figures, and
-  one short of a leaf not (`Registration.Example.complete`); a device's model read off the Site
+  one short of a leaf not (`Registration.Example.complete`); a device's model read off the hardware description
   (`Registration.Example.gpu0_device`); and the onsite site with day 0 declared, a second declaration of the day refused
   (`Registration.Example.declaration_refusals`).
 -/
@@ -38,7 +38,7 @@ namespace Verity
 
 open scoped NNRat
 
-namespace Site
+namespace HardwareDescription
 
 @[simp] theorem ofLog_nil : ofLog [] = ⟨[], [], []⟩ := rfl
 
@@ -50,23 +50,23 @@ theorem ofLog_append (l l' : Registration) :
 theorem ofLog_concat (l : Registration) (e : Registration.Entry) : ofLog (l ++ [e]) = (ofLog l).add e.added := by
   simp [ofLog, add]
 
-@[simp] theorem add_empty (S : Site) : S.add {} = S := by
+@[simp] theorem add_empty (S : HardwareDescription) : S.add {} = S := by
   cases S; simp [add]
 
-/-- **The Site grows along the log**: a prefix's sheets, locations and links are a prefix of every extension's. -/
+/-- **The hardware description grows along the log**: a prefix's sheets, locations and links are a prefix of every extension's. -/
 theorem ofLog_prefix {l₁ l₂ : Registration} (h : l₁ <+: l₂) :
     (ofLog l₁).sheets <+: (ofLog l₂).sheets ∧ (ofLog l₁).locs <+: (ofLog l₂).locs ∧
       (ofLog l₁).links <+: (ofLog l₂).links := by
   obtain ⟨t, rfl⟩ := h
   simp [ofLog_append, List.prefix_append]
 
-theorem loc?_of_prefix {S S' : Site} (h : S.locs <+: S'.locs) {i : String} {x : Loc} (hx : S.loc? i = some x) :
+theorem loc?_of_prefix {S S' : HardwareDescription} (h : S.locs <+: S'.locs) {i : String} {x : Loc} (hx : S.loc? i = some x) :
     S'.loc? i = some x := by
   obtain ⟨t, ht⟩ := h
   simp only [loc?] at hx ⊢
   simp [← ht, List.find?_append, hx]
 
-theorem kind?_of_prefix {S S' : Site} (h : S.locs <+: S'.locs) {i : String} {k : Kind}
+theorem kind?_of_prefix {S S' : HardwareDescription} (h : S.locs <+: S'.locs) {i : String} {k : Kind}
     (hk : S.kind? i = some k) : S'.kind? i = some k := by
   unfold kind? at *
   split_ifs at * with hi
@@ -75,12 +75,12 @@ theorem kind?_of_prefix {S S' : Site} (h : S.locs <+: S'.locs) {i : String} {k :
     | none => simp [hx] at hk
     | some x => simpa [loc?_of_prefix h hx, hx] using hk
 
-theorem known_of_prefix {S S' : Site} (h : S.locs <+: S'.locs) {i : String} (hi : S.Known i) : S'.Known i := by
+theorem known_of_prefix {S S' : HardwareDescription} (h : S.locs <+: S'.locs) {i : String} (hi : S.Known i) : S'.Known i := by
   rcases hi with hi | hi
   · exact Or.inl hi
   · exact Or.inr (List.Sublist.subset (h.sublist.map _) hi)
 
-theorem kind?_isSome_of_known {S : Site} {i : String} (hi : S.Known i) : (S.kind? i).isSome := by
+theorem kind?_isSome_of_known {S : HardwareDescription} {i : String} (hi : S.Known i) : (S.kind? i).isSome := by
   unfold kind?
   split_ifs with ho
   · rfl
@@ -89,7 +89,7 @@ theorem kind?_isSome_of_known {S : Site} {i : String} (hi : S.Known i) : (S.kind
     · obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hi
       simpa [loc?, List.find?_isSome] using ⟨x, hx, rfl⟩
 
-/-- What an id names in a prefix's Site, it names in every extension's. -/
+/-- What an id names in a prefix's hardware description, it names in every extension's. -/
 theorem loc?_ofLog_prefix {l₁ l₂ : Registration} (h : l₁ <+: l₂) {i : String} {x : Loc}
     (hx : (ofLog l₁).loc? i = some x) : (ofLog l₂).loc? i = some x :=
   loc?_of_prefix (ofLog_prefix h).2.1 hx
@@ -99,14 +99,14 @@ theorem kind?_ofLog_prefix {l₁ l₂ : Registration} (h : l₁ <+: l₂) {i : S
   kind?_of_prefix (ofLog_prefix h).2.1 hk
 
 /-- **Every registered link joins kinds a link may join**: what the entry check `kind` (`Entry.Kinds`) asks of each
-new link, at the whole Site. A valid log's Site has it (`Registration.Valid.linkKinds`). -/
-def LinkKinds (S : Site) : Prop := ∀ k ∈ S.links, ∃ p ∈ Kind.links, S.Joins k p.1 p.2
+new link, at the whole hardware description. A valid log's hardware description has it (`Registration.Valid.linkKinds`). -/
+def LinkKinds (S : HardwareDescription) : Prop := ∀ k ∈ S.links, ∃ p ∈ Kind.links, S.Joins k p.1 p.2
 
-instance instDecidableLinkKinds (S : Site) : Decidable S.LinkKinds := by unfold LinkKinds; infer_instance
+instance instDecidableLinkKinds (S : HardwareDescription) : Decidable S.LinkKinds := by unfold LinkKinds; infer_instance
 
-/-- **A memory challenger's links end at hosts**: at a Site whose links join kinds a link may join, the other end of
+/-- **A memory challenger's links end at hosts**: at a hardware description whose links join kinds a link may join, the other end of
 a link with a memory challenger at one end is a host. -/
-theorem host_of_challenger {S : Site} (hk : S.LinkKinds) {k : Link} (hmem : k ∈ S.links) :
+theorem host_of_challenger {S : HardwareDescription} (hk : S.LinkKinds) {k : Link} (hmem : k ∈ S.links) :
     (S.kind? k.ends.1 = some .challenger → S.kind? k.ends.2 = some .host) ∧
       (S.kind? k.ends.2 = some .challenger → S.kind? k.ends.1 = some .host) := by
   obtain ⟨p, hp, hj⟩ := hk k hmem
@@ -120,32 +120,32 @@ theorem host_of_challenger {S : Site} (hk : S.LinkKinds) {k : Link} (hmem : k �
   · intro h
     rcases hp' with rfl | rfl | rfl | rfl | rfl <;> simp_all
 
-end Site
+end HardwareDescription
 
-namespace Site.Entry
+namespace HardwareDescription.Entry
 
 open Registration (Digests Auditor Composite)
 
 variable {D : Digests} {A : Auditor} {c : Composite}
 
 /-- **A site entry's refusal decides its validity**: it is refused exactly when it is invalid. -/
-theorem refusal_eq_none_iff {S : Site} {e : Entry} : e.refusal D A c S = none ↔ e.Valid D A c S := by
+theorem refusal_eq_none_iff {S : HardwareDescription} {e : Entry} : e.refusal D A c S = none ↔ e.Valid D A c S := by
   unfold refusal Valid
   split_ifs <;> simp_all
 
-end Site.Entry
+end HardwareDescription.Entry
 
 namespace Registration
 
 variable {D : Digests} {A : Auditor} {c : Composite}
 
 /-- **The refusal decides validity**: an entry is refused exactly when it is invalid. -/
-theorem Entry.refusal_eq_none_iff {S : Site} {head : String} {e : Entry} :
+theorem Entry.refusal_eq_none_iff {S : HardwareDescription} {head : String} {e : Entry} :
     e.refusal D A c S head = none ↔ e.Valid D A c S head := by
   cases e with
   | site _ s =>
     unfold Entry.refusal Entry.Valid Entry.kindRefusal Entry.Checks
-    split_ifs <;> simp_all [Site.Entry.refusal_eq_none_iff]
+    split_ifs <;> simp_all [HardwareDescription.Entry.refusal_eq_none_iff]
   | information _ _ =>
     unfold Entry.refusal Entry.Valid Entry.kindRefusal Entry.Checks
     split_ifs <;> simp_all
@@ -156,7 +156,7 @@ theorem Entry.refusal_eq_none_iff {S : Site} {head : String} {e : Entry} :
 /-- **The log's refusal decides validity**: the log refuses its next entry exactly when the entry is invalid against it,
 registers an item twice or declares a day it declares. -/
 theorem refusal_eq_none_iff {l : Registration} {e : Entry} :
-    refusal D A c l e = none ↔ e.Valid D A c (Site.ofLog l) (head D c l) ∧ e.Once l := by
+    refusal D A c l e = none ↔ e.Valid D A c (HardwareDescription.ofLog l) (head D c l) ∧ e.Once l := by
   unfold refusal Entry.Once
   rw [Option.or_eq_none_iff, Entry.refusal_eq_none_iff]
   split_ifs <;> simp_all
@@ -178,7 +178,7 @@ theorem days_concat (l : Registration) (e : Entry) :
 /-- **A log is checked one entry at a time**: with one more entry it is valid exactly when it was, and the entry is
 valid against it and registers no item it registers. -/
 theorem valid_append_singleton {l : Registration} {e : Entry} :
-    Valid D A c (l ++ [e]) ↔ Valid D A c l ∧ e.Valid D A c (Site.ofLog l) (head D c l) ∧ e.Once l := by
+    Valid D A c (l ++ [e]) ↔ Valid D A c l ∧ e.Valid D A c (HardwareDescription.ofLog l) (head D c l) ∧ e.Once l := by
   unfold Valid
   constructor
   · intro h
@@ -236,97 +236,97 @@ theorem declared_prefix {l₁ l₂ : Registration} (h : l₁ <+: l₂) {j : ℕ}
   rfl
 
 /-- **A valid log registers each id once**, the outside's among them. -/
-theorem Valid.ids_nodup {l : Registration} (h : Valid D A c l) : (Site.ofLog l).ids.Nodup := by
+theorem Valid.ids_nodup {l : Registration} (h : Valid D A c l) : (HardwareDescription.ofLog l).ids.Nodup := by
   induction l using List.reverseRecOn with
-  | nil => simp [Site.ids]
+  | nil => simp [HardwareDescription.ids]
   | append_singleton l e ih =>
-    rw [Site.ofLog_concat]
+    rw [HardwareDescription.ofLog_concat]
     obtain ⟨hl, ⟨-, he⟩, -⟩ := valid_append_singleton.mp h
     cases e with
     | site _ s => exact he.1.1
     | information _ _ => simpa [Entry.added] using ih hl
     | declaration _ _ => simpa [Entry.added] using ih hl
 
-/-- **A valid log's Site is a tree**: each location's parent is registered, and of a kind the location's own allows. -/
+/-- **A valid log's hardware description is a tree**: each location's parent is registered, and of a kind the location's own allows. -/
 theorem Valid.parents {l : Registration} (h : Valid D A c l) :
-    ∀ x ∈ (Site.ofLog l).locs, (∀ p ∈ x.parent, (Site.ofLog l).Known p) ∧
-      x.parent.bind (Site.ofLog l).kind? ∈ x.kind.parents := by
+    ∀ x ∈ (HardwareDescription.ofLog l).locs, (∀ p ∈ x.parent, (HardwareDescription.ofLog l).Known p) ∧
+      x.parent.bind (HardwareDescription.ofLog l).kind? ∈ x.kind.parents := by
   induction l using List.reverseRecOn with
   | nil => simp
   | append_singleton l e ih =>
     obtain ⟨hl, ⟨-, he⟩, -⟩ := valid_append_singleton.mp h
     cases e with
-    | information _ _ => simpa [Site.ofLog_concat, Entry.added] using ih hl
-    | declaration _ _ => simpa [Site.ofLog_concat, Entry.added] using ih hl
+    | information _ _ => simpa [HardwareDescription.ofLog_concat, Entry.added] using ih hl
+    | declaration _ _ => simpa [HardwareDescription.ofLog_concat, Entry.added] using ih hl
     | site _ s => ?_
-    have hpre : (Site.ofLog l).locs <+: ((Site.ofLog l).add s).locs := by simp [Site.add, List.prefix_append]
-    rw [Site.ofLog_concat, Entry.added]
+    have hpre : (HardwareDescription.ofLog l).locs <+: ((HardwareDescription.ofLog l).add s).locs := by simp [HardwareDescription.add, List.prefix_append]
+    rw [HardwareDescription.ofLog_concat, Entry.added]
     intro x hx
     rcases List.mem_append.mp hx with hx | hx
     · obtain ⟨hk, hp⟩ := ih hl x hx
-      refine ⟨fun p hp' => Site.known_of_prefix hpre (hk p hp'), ?_⟩
+      refine ⟨fun p hp' => HardwareDescription.known_of_prefix hpre (hk p hp'), ?_⟩
       cases hpar : x.parent with
       | none => simpa [hpar] using hp
       | some p =>
-        obtain ⟨k, hk'⟩ := Option.isSome_iff_exists.mp (Site.kind?_isSome_of_known (hk p (by simp [hpar])))
-        simpa [hpar, hk', Site.kind?_of_prefix hpre hk'] using hp
+        obtain ⟨k, hk'⟩ := Option.isSome_iff_exists.mp (HardwareDescription.kind?_isSome_of_known (hk p (by simp [hpar])))
+        simpa [hpar, hk', HardwareDescription.kind?_of_prefix hpre hk'] using hp
     · exact ⟨he.2.1.1 x hx, (he.2.2.1.1 x hx).1⟩
 
-/-- **A valid log's links join kinds a link may join**: the entry check `kind` holds each new link to it at the Site
+/-- **A valid log's links join kinds a link may join**: the entry check `kind` holds each new link to it at the hardware description
 as the entry extends it, and a later entry changes no registered id's kind. -/
-theorem Valid.linkKinds {l : Registration} (h : Valid D A c l) : (Site.ofLog l).LinkKinds := by
-  unfold Site.LinkKinds
+theorem Valid.linkKinds {l : Registration} (h : Valid D A c l) : (HardwareDescription.ofLog l).LinkKinds := by
+  unfold HardwareDescription.LinkKinds
   induction l using List.reverseRecOn with
   | nil => simp
   | append_singleton l e ih =>
     obtain ⟨hl, ⟨-, he⟩, -⟩ := valid_append_singleton.mp h
     cases e with
-    | information _ _ => simpa [Site.ofLog_concat, Entry.added] using ih hl
-    | declaration _ _ => simpa [Site.ofLog_concat, Entry.added] using ih hl
+    | information _ _ => simpa [HardwareDescription.ofLog_concat, Entry.added] using ih hl
+    | declaration _ _ => simpa [HardwareDescription.ofLog_concat, Entry.added] using ih hl
     | site _ s => ?_
-    have hpre : (Site.ofLog l).locs <+: ((Site.ofLog l).add s).locs := by simp [Site.add, List.prefix_append]
-    rw [Site.ofLog_concat, Entry.added]
+    have hpre : (HardwareDescription.ofLog l).locs <+: ((HardwareDescription.ofLog l).add s).locs := by simp [HardwareDescription.add, List.prefix_append]
+    rw [HardwareDescription.ofLog_concat, Entry.added]
     intro k hk
     rcases List.mem_append.mp hk with hk | hk
     · obtain ⟨p, hp, hj⟩ := ih hl k hk
       refine ⟨p, hp, ?_⟩
-      simp only [Site.Joins, Prod.mk.injEq] at hj ⊢
+      simp only [HardwareDescription.Joins, Prod.mk.injEq] at hj ⊢
       rcases hj with ⟨h1, h2⟩ | ⟨h1, h2⟩
-      · exact Or.inl ⟨Site.kind?_of_prefix hpre h1, Site.kind?_of_prefix hpre h2⟩
-      · exact Or.inr ⟨Site.kind?_of_prefix hpre h1, Site.kind?_of_prefix hpre h2⟩
+      · exact Or.inl ⟨HardwareDescription.kind?_of_prefix hpre h1, HardwareDescription.kind?_of_prefix hpre h2⟩
+      · exact Or.inr ⟨HardwareDescription.kind?_of_prefix hpre h1, HardwareDescription.kind?_of_prefix hpre h2⟩
     · exact (he.2.2.1.2.1 k hk).2.1
 
 /-- **A valid log's links end at something registered**: the entry check `unknownRef` holds each new link's ends to
 registered ids, and a registered id stays registered. -/
 theorem Valid.ends_known {l : Registration} (h : Valid D A c l) :
-    ∀ k ∈ (Site.ofLog l).links, (Site.ofLog l).Known k.ends.1 ∧ (Site.ofLog l).Known k.ends.2 := by
+    ∀ k ∈ (HardwareDescription.ofLog l).links, (HardwareDescription.ofLog l).Known k.ends.1 ∧ (HardwareDescription.ofLog l).Known k.ends.2 := by
   induction l using List.reverseRecOn with
   | nil => simp
   | append_singleton l e ih =>
     obtain ⟨hl, ⟨-, he⟩, -⟩ := valid_append_singleton.mp h
     cases e with
-    | information _ _ => simpa [Site.ofLog_concat, Entry.added] using ih hl
-    | declaration _ _ => simpa [Site.ofLog_concat, Entry.added] using ih hl
+    | information _ _ => simpa [HardwareDescription.ofLog_concat, Entry.added] using ih hl
+    | declaration _ _ => simpa [HardwareDescription.ofLog_concat, Entry.added] using ih hl
     | site _ s => ?_
-    have hpre : (Site.ofLog l).locs <+: ((Site.ofLog l).add s).locs := by simp [Site.add, List.prefix_append]
-    rw [Site.ofLog_concat, Entry.added]
+    have hpre : (HardwareDescription.ofLog l).locs <+: ((HardwareDescription.ofLog l).add s).locs := by simp [HardwareDescription.add, List.prefix_append]
+    rw [HardwareDescription.ofLog_concat, Entry.added]
     intro k hk
     rcases List.mem_append.mp hk with hk | hk
-    · exact ⟨Site.known_of_prefix hpre (ih hl k hk).1, Site.known_of_prefix hpre (ih hl k hk).2⟩
+    · exact ⟨HardwareDescription.known_of_prefix hpre (ih hl k hk).1, HardwareDescription.known_of_prefix hpre (ih hl k hk).2⟩
     · exact he.2.1.2 k hk
 
 /-- **A valid log's links each join two different ends**: the entry check `kind` holds each new link to it. -/
 theorem Valid.ends_ne {l : Registration} (h : Valid D A c l) :
-    ∀ k ∈ (Site.ofLog l).links, k.ends.1 ≠ k.ends.2 := by
+    ∀ k ∈ (HardwareDescription.ofLog l).links, k.ends.1 ≠ k.ends.2 := by
   induction l using List.reverseRecOn with
   | nil => simp
   | append_singleton l e ih =>
     obtain ⟨hl, ⟨-, he⟩, -⟩ := valid_append_singleton.mp h
     cases e with
-    | information _ _ => simpa [Site.ofLog_concat, Entry.added] using ih hl
-    | declaration _ _ => simpa [Site.ofLog_concat, Entry.added] using ih hl
+    | information _ _ => simpa [HardwareDescription.ofLog_concat, Entry.added] using ih hl
+    | declaration _ _ => simpa [HardwareDescription.ofLog_concat, Entry.added] using ih hl
     | site _ s => ?_
-    rw [Site.ofLog_concat, Entry.added]
+    rw [HardwareDescription.ofLog_concat, Entry.added]
     intro k hk
     rcases List.mem_append.mp hk with hk | hk
     · exact ih hl k hk
@@ -334,7 +334,7 @@ theorem Valid.ends_ne {l : Registration} (h : Valid D A c l) :
 
 namespace Example
 
-open Site (Sheet Loc Link Tier outside)
+open HardwareDescription (Sheet Loc Link Tier outside)
 
 /-- Figures for an SKU: a tensor clock of `clock` Hz, and `rate` MACs a second at every operand class. -/
 def stated (sku : String) (clock rate : ℚ≥0) : DeviceFigures := ⟨sku, clock, fun _ => rate⟩
@@ -354,7 +354,7 @@ def lms : String := "lms-sha512/n64-w1-h20/v0"
 
 /-- The auditor's figures for the host `node0`: its on-chip state, its two cards, its DRAM's shared rate and its
 uplink. -/
-def node0Figures : Site.HostFigures :=
+def node0Figures : HardwareDescription.HostFigures :=
   { chip := 2 ^ 28
     cards := [("sim-int8-a", 1), ("sim-int8-b", 1)]
     shared := [(.dram, 2 ^ 38)]
@@ -393,7 +393,7 @@ def host (id : String) (chip : ℕ) (shared : List (Tier × ℕ) := []) : Loc :=
   { id, kind := .host, parent := some "site0", chip := some chip, shared }
 
 /-- One of the auditor's own under `parent`, with its key, of the scheme `lms`. -/
-def own (id : String) (kind : Site.Kind) (parent key : String) : Loc :=
+def own (id : String) (kind : HardwareDescription.Kind) (parent key : String) : Loc :=
   { id, kind, parent := some parent, owner := .auditor, key, scheme := lms }
 
 /-- One node at a site whose unit of time is a millisecond, with two devices, each with its HBM, and the node's DRAM
@@ -473,29 +473,29 @@ def short : Entry := .site "genesis"
 /-- Both sites are complete against the auditor's figures: `node0`'s two leaves, its two cards and its uplink are
 registered. Without its disk leaf the remote site is not. -/
 theorem complete :
-    Complete digests auditor (Site.ofLog [onsite]) ∧ Complete digests auditor (Site.ofLog [remote]) ∧
-      ¬Complete digests auditor (Site.ofLog [short]) := by
+    Complete digests auditor (HardwareDescription.ofLog [onsite]) ∧ Complete digests auditor (HardwareDescription.ofLog [remote]) ∧
+      ¬Complete digests auditor (HardwareDescription.ofLog [short]) := by
   decide +kernel
 
-/-- gpu0's device model, read off the onsite Site at its unit of time, a millisecond: its sheet's 64000 MACs a second
+/-- gpu0's device model, read off the onsite hardware description at its unit of time, a millisecond: its sheet's 64000 MACs a second
 are 64 a tick and its 3200 bits a second from device memory 4 a tick, each rounded up, and its memory figures are its
 sheet's, its device memory in bits. -/
 theorem gpu0_device :
-    ((Site.ofLog [onsite]).device digests.sheet auditor (device "gpu0" "node0" sheetA) 0 0
+    ((HardwareDescription.ofLog [onsite]).device digests.sheet auditor (device "gpu0" "node0" sheetA) 0 0
       (fun _ : Unit => 0)).map (fun d => (d.rate .tc, d.bw, d.chip, d.mem)) =
       some (64, 4, 2 ^ 25, 8 * (64 * 2 ^ 30)) := by
   decide +kernel
 
 /-- Each check refuses its case on the onsite site, by its name. -/
 theorem onsite_refusals :
-    later.map (fun x => x.1.refusal digests auditor .onsite (Site.ofLog [onsite]) (head digests .onsite [onsite])) =
+    later.map (fun x => x.1.refusal digests auditor .onsite (HardwareDescription.ofLog [onsite]) (head digests .onsite [onsite])) =
       later.map (·.2) := by
   decide +kernel
 
 /-- The remote site refuses each case as the onsite site does, but accepts a bare uplink and a host no challenger
 reaches. -/
 theorem remote_refusals :
-    later.map (fun x => x.1.refusal digests auditor .remote (Site.ofLog [remote]) (head digests .remote [remote])) =
+    later.map (fun x => x.1.refusal digests auditor .remote (HardwareDescription.ofLog [remote]) (head digests .remote [remote])) =
       later.map (fun x => if x.2 = some .uncertified ∨ x.2 = some .challengerReach then none else x.2) := by
   decide +kernel
 

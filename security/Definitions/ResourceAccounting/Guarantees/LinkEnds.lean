@@ -1,7 +1,7 @@
 module
 
 public import Definitions.Pouw.Guarantees.Bridges
-public import Definitions.ResourceAccounting.Guarantees.RegisteredSite
+public import Definitions.ResourceAccounting.Guarantees.RegisteredHardware
 
 /-!
 # The links premise at the places a link may end at (trusted)
@@ -10,8 +10,8 @@ Stated in the actual-circuit model; `B4Via` is not proved here.
 
 A strategy's gates sit at any leaf, a device or a memory leaf as much as a host, while a registered link ends only at
 a host, a certifier, a challenger or the outside. A map of leaves `f` sends each leaf to the leaf a link may end at for
-it. At a Site that map is the Site's own, `Site.linkPlace` (each device and memory leaf to its host, read through the
-Site's `host?`), and the registration fixes it, with the links' ends and capacities, before any coin: no run, and so
+it. At a hardware description that map is the hardware description's own, `HardwareDescription.linkPlace` (each device and memory leaf to its host, read through the
+hardware description's `host?`), and the registration fixes it, with the links' ends and capacities, before any coin: no run, and so
 no prover, chooses where its signals count.
 
 **A link's alphabet is counted once at the host, over every leaf `f` sends there.** What crosses a link toward a host
@@ -23,12 +23,12 @@ prover's, and nothing here trusts it: a location and the certifiers are asked to
 * `AlphabetVia`, `DeclaredLinksVia`: `Alphabet` and `DeclaredLinks` with each wire taken between its two ends' link
   ends under `f`.
 * `Guarantees.B4Under`: `B4` on a fixed table of leaves, links and link ends `f`, for every strategy on it.
-* `Guarantees.B4Via`: `B4Under` at every Site's own places, links and `Site.linkPlace`. It quantifies over no map of
-  leaves: `f` is the Site's.
+* `Guarantees.B4Via`: `B4Under` at every hardware description's own places, links and `HardwareDescription.linkPlace`. It quantifies over no map of
+  leaves: `f` is the hardware description's.
 * `Guarantees.B4UnderId`: `B4Under` at `f = id` over every table is `B4`.
 
 `LeakPartsRegistered` takes `AtLinkEnds` and `DeclaredLinks` today, so a run with a gate at a device is outside it; it
-would take `DeclaredLinksVia` at `Site.linkPlace` and no `AtLinkEnds` once `B4Via` is proved.
+would take `DeclaredLinksVia` at `HardwareDescription.linkPlace` and no `AtLinkEnds` once `B4Via` is proved.
 -/
 
 @[expose] public section
@@ -84,27 +84,27 @@ def B4Under {L : Type u} {E : Type v} [LinearOrder L] [Fintype L] [Fintype E] (f
         ((2 ^ (jitter * ((Finset.Ico a b).image bucket).card * cert.card +
           uncertifiedLinkCapacity ends β cert X * (b - a)) : ℕ) : ℕ∞)
 
-/-- **B4 at the places a link may end at, on a registered Site.** For every Site `T`, `B4Under` with the Site's places
-as the leaves, its registered links as the table (`Site.placeEnds`, and the rates `β`, which are the registered ones
-and exist at every link: `Site.RatedOn`, so a Site with a link that has no rate has no statement here) and its own link ends
-(`Site.linkPlace`, each device and memory leaf to its host through the Site's `host?`). It quantifies over no map of
-leaves: the link ends are a function of the Site, which the registration fixes before any coin, so a strategy, which
-is quantified after the Site, cannot choose where its signals count.
+/-- **B4 at the places a link may end at, on a registered hardware description.** For every hardware description `T`, `B4Under` with the hardware description's places
+as the leaves, its registered links as the table (`HardwareDescription.placeEnds`, and the rates `β`, which are the registered ones
+and exist at every link: `HardwareDescription.RatedOn`, so a hardware description with a link that has no rate has no statement here) and its own link ends
+(`HardwareDescription.linkPlace`, each device and memory leaf to its host through the hardware description's `host?`). It quantifies over no map of
+leaves: the link ends are a function of the hardware description, which the registration fixes before any coin, so a strategy, which
+is quantified after the hardware description, cannot choose where its signals count.
 
-A link's alphabet is counted once at the host, over every leaf `Site.linkPlace` sends there. What crosses a link toward
+A link's alphabet is counted once at the host, over every leaf `HardwareDescription.linkPlace` sends there. What crosses a link toward
 a host is charged whichever device inside reads it, and a signal between two leaves of one host crosses no link and is
 charged nothing, which is right only because the host is inside the prover's boundary: the certifiers and the location
-are asked to hold each leaf with its host, and the host's routing is never trusted. On a Site whose every place is its
-own link end it is `B4` at the Site's places and links (`B4UnderId`).
+are asked to hold each leaf with its host, and the host's routing is never trusted. On a hardware description whose every place is its
+own link end it is `B4` at the hardware description's places and links (`B4UnderId`).
 
 **What the rated hypothesis costs.** `B4Under` chooses the location and the certifiers inside, so `β` is asked to be
-the registered rate at every link, and of a registered Site with any unrated link this says nothing. The registration's
-check does not discharge it: it asks a rate only of a link with no `unmediated` (stated beside `Properties.Core.Site`,
+the registered rate at every link, and of a registered hardware description with any unrated link this says nothing. The registration's
+check does not discharge it: it asks a rate only of a link with no `unmediated` (stated beside `Properties.Core.HardwareDescription`,
 not proved), the network check's `registered` holds only the one certifier link it is named to a rate
 (`Properties.Certifier.Registered.RegisteredLinkRated`), and an unmediated link may be unrated, and then no limit is
 stated across it. -/
 def B4Via : Prop :=
-  ∀ (T : Verity.Site) (β : Fin T.links.length → ℕ), T.RatedOn β Set.univ →
+  ∀ (T : Verity.HardwareDescription) (β : Fin T.links.length → ℕ), T.RatedOn β Set.univ →
     B4Under.{0, 0, w} T.linkPlace T.placeEnds β
 
 /-- **`B4Under` at `f = id` is `B4`**: on every table, with each leaf its own link end, `B4Under`'s premises and

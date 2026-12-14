@@ -50,7 +50,7 @@ machines.
 * `OnsiteSecure`: `onsite` at PoUS at each window (`RegisteredHeldAudited`), the memory less the amount held
   compared with a threshold. `OnsiteWipeSecure` is it at the wipe (`WipeAtMachine`) in place of the bits held.
   `OnsiteLogSecure` and `OnsiteWipeLogSecure` are the two at the hardware description of a registration log
-  (`Site.ofLog`): the coverage's verdict is the verifier's check of the log, the frame's one server is the
+  (`HardwareDescription.ofLog`): the coverage's verdict is the verifier's check of the log, the frame's one server is the
   developer's leaves, and the auditor's devices are the log's (`CoverageEnters`), so they take nothing of the
   coverage.
 -/
@@ -226,27 +226,27 @@ def OnsiteWipeSecure : Prop :=
 /-- **The on-site configuration at a registration log: an accepted run is no training circuit.** `OnsiteSecure`
 with the coverage the verifier's check of the log. For all digests `D`, auditors `A` and logs, and every hardware
 `hw` whose links are the log's hardware description's and of which the developer's leaves are a location: the
-frame's one server is the developer's leaves (`Site.developer`), the auditor's devices' leaves are the log's
-network attesters and memory attesters (`Site.auditors`), and the coverage's verdict is the check of the log on
+frame's one server is the developer's leaves (`HardwareDescription.developer`), the auditor's devices' leaves are the log's
+network attesters and memory attesters (`HardwareDescription.auditors`), and the coverage's verdict is the check of the log on
 site with every boundary link mediated (`CoverageEnters`). PoUS and the network attester are as in `OnsiteSecure`,
 at each window `j`. -/
 def OnsiteLogSecure : Prop :=
   ∀ {α : Type} (D : Registration.Digests) (A : Registration.Auditor) (log : Registration) (t : ℕ)
     (cuts : ResourceAccounting.Cuts t)
-    (I : Interaction.{_, v} α (Computation String (Fin (Site.ofLog log).links.length)))
-    (hw : ResourceAccounting.Hardware String (Fin (Site.ofLog log).links.length)) (ω s y : ℕ) (q b o Y : ℝ)
+    (I : Interaction.{_, v} α (Computation String (Fin (HardwareDescription.ofLog log).links.length)))
+    (hw : ResourceAccounting.Hardware String (Fin (HardwareDescription.ofLog log).links.length)) (ω s y : ℕ) (q b o Y : ℝ)
     (memory network : Fin cuts.J → α → Prop) (held : Fin cuts.J → α → ℕ) (ε : Fin cuts.J → ℝ)
-    (att : NetworkAttester I (Frame.single (Site.ofLog log).developer t cuts) hw (Site.ofLog log).auditors),
-    hw.ends = (Site.ofLog log).linkEnds → (Site.ofLog log).developer ∈ hw.units →
+    (att : NetworkAttester I (Frame.single (HardwareDescription.ofLog log).developer t cuts) hw (HardwareDescription.ofLog log).auditors),
+    hw.ends = (HardwareDescription.ofLog log).linkEnds → (HardwareDescription.ofLog log).developer ∈ hw.units →
     0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound cuts.J (s + y) ω q b o 0 ≤ Y →
-    (∀ j, RegisteredHeldAudited I (Frame.single (Site.ofLog log).developer t cuts) 0 j (memory j) (held j)
+    (∀ j, RegisteredHeldAudited I (Frame.single (HardwareDescription.ofLog log).developer t cuts) 0 j (memory j) (held j)
       (ε j)) →
-    (onsite (Frame.single (Site.ofLog log).developer t cuts) hw (Site.ofLog log).auditors ω s y q b o Y
+    (onsite (Frame.single (HardwareDescription.ofLog log).developer t cuts) hw (HardwareDescription.ofLog log).auditors ω s y q b o Y
       (Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw)
-      (fun _ => Registration.Valid D A Registration.Composite.onsite log ∧ (Site.ofLog log).Mediated)
+      (fun _ => Registration.Valid D A Registration.Composite.onsite log ∧ (HardwareDescription.ofLog log).Mediated)
       (Layer.over fun w : Fin 1 × Fin cuts.J =>
-        (registeredHeld (Frame.single (Site.ofLog log).developer t cuts) w.1 w.2 (memory w.2) (held w.2)
-          (ENNReal.ofReal (ε w.2))).check fun a => hw.M (Site.ofLog log).developer - held w.2 a ≤ s)
+        (registeredHeld (Frame.single (HardwareDescription.ofLog log).developer t cuts) w.1 w.2 (memory w.2) (held w.2)
+          (ENNReal.ofReal (ε w.2))).check fun a => hw.M (HardwareDescription.ofLog log).developer - held w.2 a ≤ s)
       (fun _ => network) fun i j a => att.record a i j).Secure I
 
 open Pous in
@@ -256,20 +256,20 @@ server is the developer's leaves and the auditor's devices' leaves are the log's
 def OnsiteWipeLogSecure : Prop :=
   ∀ {α : Type} (D : Registration.Digests) (A : Registration.Auditor) (log : Registration) (t : ℕ)
     (cuts : ResourceAccounting.Cuts t)
-    (I : Interaction.{_, v} α (Computation String (Fin (Site.ofLog log).links.length)))
-    (hw : ResourceAccounting.Hardware String (Fin (Site.ofLog log).links.length)) (ω s y : ℕ) (q b o Y : ℝ)
+    (I : Interaction.{_, v} α (Computation String (Fin (HardwareDescription.ofLog log).links.length)))
+    (hw : ResourceAccounting.Hardware String (Fin (HardwareDescription.ofLog log).links.length)) (ω s y : ℕ) (q b o Y : ℝ)
     (memory network : Fin cuts.J → α → Prop) (N kc bl qp M Eg κ g : ℕ) [NeZero N]
     (prf : Bits κ → Fin N → Bits bl) (adv : ℝ≥0∞)
-    (att : NetworkAttester I (Frame.single (Site.ofLog log).developer t cuts) hw (Site.ofLog log).auditors),
-    hw.ends = (Site.ofLog log).linkEnds →
+    (att : NetworkAttester I (Frame.single (HardwareDescription.ofLog log).developer t cuts) hw (HardwareDescription.ofLog log).auditors),
+    hw.ends = (HardwareDescription.ofLog log).linkEnds →
     0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound cuts.J (s + y) ω q b o 0 ≤ Y →
-    (∀ j, WipeAtMachine I (Frame.single (Site.ofLog log).developer t cuts) 0 j (memory j) s (q := qp) (M := M)
+    (∀ j, WipeAtMachine I (Frame.single (HardwareDescription.ofLog log).developer t cuts) 0 j (memory j) s (q := qp) (M := M)
       (Eg := Eg) (k := kc) prf adv) →
-    (onsite (Frame.single (Site.ofLog log).developer t cuts) hw (Site.ofLog log).auditors ω s y q b o Y
+    (onsite (Frame.single (HardwareDescription.ofLog log).developer t cuts) hw (HardwareDescription.ofLog log).auditors ω s y q b o Y
       (Causal hw ∩ Boolean ∩ DeliveredWithin hw)
-      (fun _ => Registration.Valid D A Registration.Composite.onsite log ∧ (Site.ofLog log).Mediated)
+      (fun _ => Registration.Valid D A Registration.Composite.onsite log ∧ (HardwareDescription.ofLog log).Mediated)
       (Layer.over fun w : Fin 1 × Fin cuts.J =>
-        wipe (Frame.single (Site.ofLog log).developer t cuts) w.1 w.2 (memory w.2) s
+        wipe (Frame.single (HardwareDescription.ofLog log).developer t cuts) w.1 w.2 (memory w.2) s
           (StreamedWipe.bound N kc bl qp M Eg g + adv))
       (fun _ => network) fun i j a => att.record a i j).Secure I
 

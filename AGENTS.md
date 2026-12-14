@@ -66,7 +66,7 @@ the ties the listing names by file (`against`, which only shrinks). No file unde
 `prover/`. `verity`'s own Python is in places, each the directories and files its `place` entry names, and a place's
 Python imports only its own place and the places its `loads` lists: to allow an import, write it, run the generator
 and say why in the pull request. A place under a `verifier/`, an `attester/` or a `device/`, or one the listing marks `trusted` (the
-wire, the deployment layer, the Site, the record, the Lean of the verifiers' side with its tests), is
+wire, the deployment layer, the hardware description, the record, the Lean of the verifiers' side with its tests), is
 the verifiers' side, trusted code; the rest is the provers' side and the Python that mirrors the Lean for speed. Until
 its protocol's verifier is Lean, a trusted place loads and reaches only the places the listing froze for it, and from
 outside the trusted places only the files its `loaded_by` names import one, a test included; these lists only shrink,

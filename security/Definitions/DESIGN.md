@@ -141,7 +141,7 @@ PoUS              the server holds `x` bits of the registered inputs at    Regis
   or the wipe     it carries at most `s` bits outside them across the cut  WipeAtMachine, a premise; WipeCarried
 the attester      its record is what its own links delivered               NetworkAttester, a party;
                                                                            CountAttested
-  its coverage    the hardware description passes the check on site, so    SiteCovered;
+  its coverage    the hardware description passes the check on site, so    HardwareCovered;
                   every link into the developer's hardware has an          CoverageEnters
                   auditor's device at an end, and what enters, enters on
                   those links
@@ -188,7 +188,7 @@ guarantee is over a joint run of the audits, not a game of its own.
 | PoUS, the wipe | `CarriedAtMost F i j s` | `WipeCarried` | the wipe game's bound and the labels' PRF; `WipeAtMachine`, a premise: the run is the wipe's game against a prover within the advantage against the labels' PRF, and a server that carries more keeps the prior content |
 | PoUB | `RegisteredDeliveredAtLeast F i j x` at PoUB's certificate, `x = k b − S − c − G b − λ` | `PoubDeliveredRun` | PoUB's own guarantee in its game (`Remote.AuditRO`), proved; `PoubAudited`, a premise that holds no guarantee: the run is PoUB's game against a device of the game, within `S` bits of state on the chip, `c` on the side channels, `G` regenerations and `q` oracle queries, and the links deliver the window's server at least that device's ingress in registered inputs |
 | The network attester, its count | its record is what its links delivered (`countOn`) | `CountAttested`, with no error: the attester is a party of the run (`NetworkAttester`) and its record is in the transcript; with the coverage's set the record bounds what entered (`DeliveredAtMost`); with no attester `CountAtCapacity` | the attester's honesty (`trusted-device`), a field of the party, and no premise of the count's |
-| The network attester, its coverage | `EntersAttested F hw cert`: what is delivered to a server is delivered on a link with an end at an auditor's device, with no error | `CoverageEnters`, at the developer's hardware as one server; `SiteCovered` | the verifier's check of the hardware description on site (`Registration.Valid` of the log the Lean folds it from), proved; no boundary link unmediated (`Site.Mediated`), part of the verdict; the hardware's links are the description's, assumed |
+| The network attester, its coverage | `EntersAttested F hw cert`: what is delivered to a server is delivered on a link with an end at an auditor's device, with no error | `CoverageEnters`, at the developer's hardware as one server; `HardwareCovered` | the verifier's check of the hardware description on site (`Registration.Valid` of the log the Lean folds it from), proved; no boundary link unmediated (`HardwareDescription.Mediated`), part of the verdict; the hardware's links are the description's, assumed |
 | Registration | at each registration `θ` the check passes, the set the subprotocol at `θ` enforces | `RegisteredFirst`, at any family of subprotocols; `RemoteRegisteredSecure` at `remote`'s | the order alone: the registration is sent before any coin (`Interaction.registerFirst`); the check is any predicate of the registration |
 | `run` at `remote` | no training circuit of more than `Y` MACs | `RemoteSecure`, the one statement at `remote`; of the prover who registers the declared circuit, `RemoteRegisteredSecure`; at Flock's session, `RemoteFlockSecure`, and with each window's audit Pearl-C's, `RemoteFlockPearlCSecure`; behind a release, `RemoteReleaseSecure` | the proof layer, the policy and an audit of work at each window, PoUW's at Pearl-C; `WorkWithin`, `Priced` and `FanInAtMost`, assumed; behind a release, `ReleaseStands` |
 | `run` at `onsite` | the same | `OnsiteSecure`, the one statement at `onsite` at the bits held, and with each window's audit PoUS's period, `OnsitePousSecure`; over a period of PoUS's sessions, `OnsitePousPooledSecure`; `OnsiteWipeSecure` at the wipe; at a registration log, the developer's hardware as one server, `OnsiteLogSecure` and `OnsiteWipeLogSecure` | PoUS at each window and the network attester, a party, with the attesters' coverage of the wires, PoUS at a cut at tick 0 a premise; `Causal`, `Boolean` and `DeliveredWithin`, assumed, and `HeldWithin` and `Frame.On` at the bits held |
@@ -302,7 +302,7 @@ developer who runs both configurations is bounded by both.
   property per coin holds with no failure and says nothing of a program that skips work, and the gates' values are not
   the unit's products. No configuration's honest lemma is at Flock or Pearl-C, so no instance shows
   `CommittedComputed` at a deployed argument system, `RemoteFlockPearlCSecure` has no honest lemma of its own, and the
-  statements behind a release have no instance. `Exhausted`, `InferenceBounded`, `SiteCovered`, `RegisteredFirst` and
+  statements behind a release have no instance. `Exhausted`, `InferenceBounded`, `HardwareCovered`, `RegisteredFirst` and
   `VerdictEnforces` have their witnesses, `remote`'s subprotocols' premises hold together at the toy run
   (`remote_honest`) and the limits' leftovers at one run (`accounted_honest`); the other lemmas between have none. The
   configurations' witnesses state the checks of the verdict one by one, and not as `Parameters.protocol`'s verdict.
@@ -329,19 +329,19 @@ developer who runs both configurations is bounded by both.
   whole hardware's, and so are `OnsiteLogSecure` and `OnsiteWipeLogSecure`. `OnsiteSecure` at a frame of more
   servers takes the coverage's layer at that frame as a hypothesis, which no check of the description gives.
 - **Unmediated links.** The check admits a boundary link that says why no network attester splits it, and nothing
-  bounds what such a link delivers. `CoverageEnters` reads `Site.Mediated` in its verdict, so a description with
-  one is outside it: `SiteCovered_nontrivial` has a log the check accepts on site with one, which is not covered.
+  bounds what such a link delivers. `CoverageEnters` reads `HardwareDescription.Mediated` in its verdict, so a description with
+  one is outside it: `HardwareCovered_nontrivial` has a log the check accepts on site with one, which is not covered.
 - **The memory attester's links.** A memory attester's link to a host crosses the developer's boundary, so the
-  coverage's set is at the network attesters' and the memory attesters' leaves together (`Site.auditors`), and the
+  coverage's set is at the network attesters' and the memory attesters' leaves together (`HardwareDescription.auditors`), and the
   count on site is one record of what both devices' links deliver. No statement divides it between them.
 - **The hardware from the log.** The hardware is a public parameter, and the Lean folds its description
-  from the registration log (`Site.ofLog`). `CoverageEnters` takes a hardware whose links are the description's. No
+  from the registration log (`HardwareDescription.ofLog`). `CoverageEnters` takes a hardware whose links are the description's. No
   statement builds the rest of it (compute, memory, latencies, capacities, `Frame.On`) from the description, and
   that the machines have no link it lacks is assumed with `DeliveredWithin`.
 - **What registration's check gives.** `RegisteredFirst` takes the check as any predicate of the registration and
   the declared circuit as any function of it. That the tree's check of the log (`Registration.Valid`) makes the
   log's θ and its declared circuit the ones the statements read is `Verity.Guarantees.RegistrationSound`, that a
-  log the check accepts holds every registered fact of its view, which is not proved. `SiteCovered` proves the part
+  log the check accepts holds every registered fact of its view, which is not proved. `HardwareCovered` proves the part
   the coverage reads.
 - **The order at the compiled `run`.** `Interaction.registerFirst` sends θ before any coin by its definition, and
   `RegisteredFirst_nontrivial` has a run that sends it after one coin, where the bound fails. No statement takes

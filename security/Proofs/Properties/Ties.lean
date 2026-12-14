@@ -1,14 +1,14 @@
 module
 
 public import Properties.Ties
-public import Proofs.Core.Site
+public import Proofs.Core.HardwareDescription
 
 /-!
 # What a prefix registers, a longer prefix registers
 
 No registration entry retires anything: a site entry adds sheets, locations and links, an information entry adds items,
 and a declaration adds a day's circuit. So what the view of a prefix of the log holds, the view of every longer prefix
-holds too (`view_take_prefix`): its θ, its declarations and its Site's sheets, locations and links extend. A part of the
+holds too (`view_take_prefix`): its θ, its declarations and its hardware description's sheets, locations and links extend. A part of the
 registered hardware registered at a prefix is registered at every longer one (`parts_take_mono`), and each tie that
 holds at the view of a prefix holds at the view of every longer one (`declaredIn_take_mono`, `rootIn_take_mono`,
 `keyIn_take_mono`),
@@ -28,7 +28,7 @@ theorem NamesRegistered.mono {X Y : Type} {holds holds' : Set X} (h : holds ⊆ 
   obtain ⟨x, hx, rfl⟩ := hn
   exact ⟨x, h hx, rfl⟩
 
-/-- **A shorter prefix's view is a prefix of a longer one's**: its θ, its declarations and its Site's sheets,
+/-- **A shorter prefix's view is a prefix of a longer one's**: its θ, its declarations and its hardware description's sheets,
 locations and links. -/
 theorem view_take_prefix (D : Digests) (c : Composite) (log : Registration) {n m : ℕ} (h : n ≤ m) :
     (view D c (log.take n)).theta <+: (view D c (log.take m)).theta ∧
@@ -40,30 +40,30 @@ theorem view_take_prefix (D : Digests) (c : Composite) (log : Registration) {n m
     rw [show log.take n = (log.take m).take n by rw [List.take_take, Nat.min_eq_left h]]
     exact List.take_prefix n _
   obtain ⟨t, ht⟩ := hp
-  simp only [view, Registration.theta, Registration.items, Site.ofLog, ← ht, List.flatMap_append,
+  simp only [view, Registration.theta, Registration.items, HardwareDescription.ofLog, ← ht, List.flatMap_append,
     List.filterMap_append]
   exact ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩
 
-theorem loc?_mono {S S' : Site} (h : S.locs <+: S'.locs) {i : String} {x : Site.Loc} (hx : S.loc? i = some x) :
+theorem loc?_mono {S S' : HardwareDescription} (h : S.locs <+: S'.locs) {i : String} {x : HardwareDescription.Loc} (hx : S.loc? i = some x) :
     S'.loc? i = some x := by
   obtain ⟨t, ht⟩ := h
-  unfold Site.loc? at hx ⊢
+  unfold HardwareDescription.loc? at hx ⊢
   rw [← ht, List.find?_append, hx]
   rfl
 
-theorem kind?_mono {S S' : Site} (h : S.locs <+: S'.locs) {i : String} {k : Site.Kind} (hk : S.kind? i = some k) :
+theorem kind?_mono {S S' : HardwareDescription} (h : S.locs <+: S'.locs) {i : String} {k : HardwareDescription.Kind} (hk : S.kind? i = some k) :
     S'.kind? i = some k := by
-  unfold Site.kind? at hk ⊢
-  by_cases hi : i = Site.outside
+  unfold HardwareDescription.kind? at hk ⊢
+  by_cases hi : i = HardwareDescription.outside
   · simpa [hi] using hk
   · simp only [hi, ite_false] at hk ⊢
     obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hk
     rw [loc?_mono h hx]
     rfl
 
-theorem boundary_mono {S S' : Site} (h : S.locs <+: S'.locs) {k : Site.Link} (hb : S.Boundary k) :
+theorem boundary_mono {S S' : HardwareDescription} (h : S.locs <+: S'.locs) {k : HardwareDescription.Link} (hb : S.Boundary k) :
     S'.Boundary k := by
-  have hj : ∀ {a b : Site.Kind}, S.Joins k a b → S'.Joins k a b := by
+  have hj : ∀ {a b : HardwareDescription.Kind}, S.Joins k a b → S'.Joins k a b := by
     intro a b hj
     rcases hj with hj | hj <;> simp only [Prod.mk.injEq] at hj
     · exact Or.inl (by rw [kind?_mono h hj.1, kind?_mono h hj.2])
@@ -71,7 +71,7 @@ theorem boundary_mono {S S' : Site} (h : S.locs <+: S'.locs) {k : Site.Link} (hb
   exact hb.imp hj hj
 
 /-- **A part registered at a prefix is registered at every longer one**: no entry retires a location or a link, so
-each device's compute, each memory leaf's memory and each boundary link's egress stays a part of the Site. -/
+each device's compute, each memory leaf's memory and each boundary link's egress stays a part of the hardware description. -/
 theorem parts_take_mono (D : Digests) (c : Composite) (log : Registration) {n m : ℕ} (h : n ≤ m) :
     (view D c (log.take n)).site.parts ⊆ (view D c (log.take m)).site.parts := by
   obtain ⟨-, -, -, hl, hk⟩ := view_take_prefix D c log h

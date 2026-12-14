@@ -388,7 +388,7 @@ theorem OnsiteWipeSecure : Guarantees.OnsiteWipeSecure := by
 
 theorem OnsiteLogSecure : Guarantees.OnsiteLogSecure := by
   intro α D A log t cuts I hw ω s y q b o Y memory network held ε att hends hunit hω hq hb ho hY hmem
-  exact OnsiteSecure I (Frame.single (Site.ofLog log).developer t cuts) hw (Site.ofLog log).auditors ω s y q b o
+  exact OnsiteSecure I (Frame.single (HardwareDescription.ofLog log).developer t cuts) hw (HardwareDescription.ofLog log).auditors ω s y q b o
     Y _ (fun _ => memory) (fun _ => network) (fun _ => held) (fun _ => ε) att
     (fun _ => hunit) hω hq hb ho (by rwa [one_mul]) (CoverageEnters D A log t cuts I hw hends)
     (fun i j => by rw [Fin.eq_zero i]; exact hmem j)
@@ -396,7 +396,7 @@ theorem OnsiteLogSecure : Guarantees.OnsiteLogSecure := by
 theorem OnsiteWipeLogSecure : Guarantees.OnsiteWipeLogSecure := by
   intro α D A log t cuts I hw ω s y q b o Y memory network N kc bl qp M Eg κ g _ prf adv att hends hω hq hb ho hY
     hwipe
-  exact OnsiteWipeSecure I (Frame.single (Site.ofLog log).developer t cuts) hw (Site.ofLog log).auditors ω s y q
+  exact OnsiteWipeSecure I (Frame.single (HardwareDescription.ofLog log).developer t cuts) hw (HardwareDescription.ofLog log).auditors ω s y q
     b o Y _ (fun _ => memory) (fun _ => network) N kc bl qp M Eg κ g prf adv att hω hq hb
     ho (by rwa [one_mul]) (CoverageEnters D A log t cuts I hw hends)
     (fun i j => by rw [Fin.eq_zero i]; exact hwipe j)

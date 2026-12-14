@@ -88,10 +88,10 @@ FORBIDDEN_EXTERNAL = ("verity_sp1", "verity_vllm", "verity_numerical", "verity_f
 DEPENDENCIES = {"numpy"}
 #: Where ``verity``'s Python imports none of them either, only the standard library and ``verity``: every verifier's and
 #: device's directory (a protocol composes no third-party package into a verdict), and these: the scalar references,
-#: the hardware's cards, the Site's types, SPOT's planning beside its verifier, and a protocol's manifest with the
+#: the hardware's cards, the hardware description's types, SPOT's planning beside its verifier, and a protocol's manifest with the
 #: monitoring periods.  Within them, what may use numpy.
 STDLIB_ONLY = ("verity/circuits", "verity/circuits/silicon", "verity/commitments/randomness",
-               "verity/commitments/claim_ids.py", "verity/site/device.py", "verity/protocols/proof/spot",
+               "verity/commitments/claim_ids.py", "verity/hardware/device.py", "verity/protocols/proof/spot",
                "verity/protocol.py")
 NUMPY_USERS = ("verity/circuits/evaluation", "verity/circuits/boolean/forms.py")
 #: and the parts of the Definitions that use it, which are no scalar reference in `verity/circuits` either
@@ -1833,7 +1833,7 @@ def test_a_place_loads_only_the_places_the_listing_names() -> None:
     listed place no file names any more.
 
     A place is the verifiers' side, trusted, when its name is under a ``verifier/`` or a ``device/`` directory or the
-    listing marks it: the wire, the deployment layer, the Site and what else the verifiers and the devices stand on,
+    listing marks it: the wire, the deployment layer, the hardware description and what else the verifiers and the devices stand on,
     and the Lean of their side with its tests and scripts.  Until a protocol's Lean verifier decides its verdicts, its
     Python verifier does, and that Python and everything it loads is on the soundness path.  A trusted place's
     ``loads`` only shrinks, and it has two lists more that only shrink: ``reaches``, what the files it loads name in

@@ -1,15 +1,15 @@
 module
 
 public import Definitions.Core.Challenger
-public import Definitions.Core.Site
+public import Definitions.Core.HardwareDescription
 public import Mathlib.Basic.Real.Basic
 
 /-!
 # The clock's premise
 
 `ClockWithin S k real`, an assumption about one of the auditor's devices, beside `trusted-device`, and not a part of the
-model: the clock of the device registered under key `k` runs at the true rate within the drift the Site registers for
-it (`Site.Loc.drift`, on the auditor's host the device is in). For two of that device's entries
+model: the clock of the device registered under key `k` runs at the true rate within the drift the hardware description registers for
+it (`HardwareDescription.Loc.drift`, on the auditor's host the device is in). For two of that device's entries
 (`Challenger.Attested k`) that carry readings, `real` giving the real time in nanoseconds at which it made each, the
 readings' difference (`Challenger.Reading.elapsed`) is within that share of the real time between them. It is
 two-sided, and each consumer leans on one side:
@@ -42,11 +42,11 @@ def NotSlow (q : ℚ≥0) (d e : ℝ) : Prop := (1 - (q : ℝ)) * d ≤ e
 /-- **Not fast**: over `d` nanoseconds of real time, a clock within drift `q` counts `e`, at most `(1 + q) · d`. -/
 def NotFast (q : ℚ≥0) (d e : ℝ) : Prop := e ≤ (1 + (q : ℝ)) * d
 
-/-- **`clock-within-drift`**: the auditor's device registered under key `k` in the Site `S`, in a host that registers
+/-- **`clock-within-drift`**: the auditor's device registered under key `k` in the hardware description `S`, in a host that registers
 the drift `q`, has a clock that runs at the true rate within `q`: for two of its entries `a` and `b`, with readings
 `ra` and `rb`, at the real times `real a ≤ real b` in nanoseconds, `ra.elapsed rb` is not slow and not fast against
 `real b - real a`. It is trust in the auditor's device and its host (`trusted-device`). -/
-def ClockWithin (S : Site) (k : String) (real : Attested k → ℝ) : Prop :=
+def ClockWithin (S : HardwareDescription) (k : String) (real : Attested k → ℝ) : Prop :=
   ∀ x ∈ S.locs, x.kind.auditor = true → x.key = k → ∀ p ∈ x.parent, ∀ h ∈ S.loc? p, ∀ q ∈ h.drift,
     ∀ (a b : Attested k), ∀ ra ∈ a.reading, ∀ rb ∈ b.reading, real a ≤ real b →
       NotSlow q (real b - real a) (ra.elapsed rb) ∧ NotFast q (real b - real a) (ra.elapsed rb)

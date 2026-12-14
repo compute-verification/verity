@@ -2,7 +2,7 @@
 
 One theorem says what an accepted run of Verity guarantees, at each older composition's compiled verifier: the verifier accepts
 while one of its subprotocols' claims fails with probability at most the sum of their errors. An older composition is named by the list of
-its subprotocols' ids (`Verity.Registration.Composite`, `security/Definitions/Core/Site.lean`), so the theorem holds at
+its subprotocols' ids (`Verity.Registration.Composite`, `security/Definitions/Core/HardwareDescription.lean`), so the theorem holds at
 every list, and onsite, remote and remote's plain sibling are three of them (`Composite.onsite`, `Composite.remote`,
 `Composite.plain`). It is the union bound over
 the list's subprotocols in one game, from each subprotocol's **target**, which it takes as a hypothesis until that

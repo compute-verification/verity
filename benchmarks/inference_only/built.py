@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from verity.site.device import load_card
+from verity.hardware.device import load_card
 
 import policy as P
 

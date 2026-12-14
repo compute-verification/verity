@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from verity.site.device import load_card
+from verity.hardware.device import load_card
 from verity_config import Admission, ConfigError, dumps, gpus, load, sha256
 from verity_config.registry import REGISTRY
 

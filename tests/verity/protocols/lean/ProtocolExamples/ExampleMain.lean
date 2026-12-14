@@ -1,7 +1,7 @@
 module
 
 public import CoreProtocol.Cli
-public import CoreProtocol.Example
+public import ProtocolExamples.Example
 
 @[expose] public section
 

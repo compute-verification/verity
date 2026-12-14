@@ -50,7 +50,7 @@ machine learning; the bound on training that the amounts give is `Definitions.Mo
   * `Accounting.Network.Coverage`: the check of where the auditor's devices sit enforces, with no error, that what
     enters the developer's hardware enters on a link with an end at an auditor's device (`CoverageEnters`); a
     hardware description that passes the check on site has such a device on every link across the developer's
-    boundary (`SiteCovered`).
+    boundary (`HardwareCovered`).
   * `Accounting.Compute.Pouw`: work (`WorkAtLeast`) at Pearl-C's certificate, with Pearl-C's error
     (`PouwWorkRun`), from Pearl-C's guarantee in its own game and the premise that what Pearl-C charges the
     declared gates did (`PearlCAudited`).

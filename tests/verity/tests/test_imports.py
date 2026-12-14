@@ -1,4 +1,4 @@
-"""Importing the wire, which holds the record entry, or the Site reads no sheet; the release order's formats load the
+"""Importing the wire, which holds the record entry, or the hardware description reads no sheet; the release order's formats load the
 standard library alone."""
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ READS = """
 import os, sys
 seen = []
 sys.addaudithook(lambda event, args: seen.append(args[0]) if event in ("open", "os.scandir", "os.listdir") else None)
-import verity.channel, verity.site.device
+import verity.channel, verity.hardware.device
 sheets = set(sys.argv[1:])
 read = sorted({os.fspath(p) for p in seen if isinstance(p, (str, os.PathLike))
                and (os.fspath(p) in sheets or os.path.dirname(os.fspath(p)) in sheets)})
@@ -28,10 +28,10 @@ them, that the imports opened or listed, printed as the exit's message."""
 
 def test_the_record_and_the_site_read_no_sheet_on_import() -> None:
     """In an interpreter of its own, since this process's other tests read the sheets: importing the two opens no card
-    file or node file and lists neither directory, so the Site's readers of them run only when called."""
+    file or node file and lists neither directory, so the hardware description's readers of them run only when called."""
     done = subprocess.run([sys.executable, "-c", READS, str(CARD_FILES), str(NODE_FILES)], capture_output=True, text=True)
     assert done.returncode == 0 and not done.stderr, (
-        "importing verity.channel and verity.site.device read these sheets (or failed): read a card or a node file only "
+        "importing verity.channel and verity.hardware.device read these sheets (or failed): read a card or a node file only "
         f"where a reader is called, never at import\n{done.stderr}")
 
 

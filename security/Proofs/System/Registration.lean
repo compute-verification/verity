@@ -2,7 +2,7 @@ module
 
 public import Definitions.System.Registration
 public import Proofs.Model.Argument
-public import Proofs.Core.Site
+public import Proofs.Core.HardwareDescription
 
 /-!
 # Registration: the proofs

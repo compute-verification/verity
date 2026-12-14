@@ -346,8 +346,8 @@ ROOT = bytes(32)
 
 
 def example(id: str) -> loop.Hosted:
-    """A spec of the example protocols' (`CoreProtocol.Example`), which `core-protocol-example spec` hosts."""
-    return loop.Hosted.of((str(L.D.build(L.INTERFACE, "core-protocol-example")), "spec"), id, check=True)
+    """A spec of the example protocols' (`ProtocolExamples.Example`), which `core-protocol-example spec` hosts."""
+    return loop.Hosted.of((str(L.D.build(L.PROTOCOL_EXAMPLES, "core-protocol-example")), "spec"), id, check=True)
 
 
 def example_run(spec: loop.Hosted, params, prover):
