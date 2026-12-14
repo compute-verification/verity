@@ -369,7 +369,7 @@ def test_the_plain_block_fp8_scope_refuses_the_shared_op_and_the_shared_scope_le
 def test_the_run_facts_read_back_attests_the_cutedsl_gate_only_when_a_gate_is_eligible():
     from types import SimpleNamespace
 
-    from verity_vllm.engine.run_facts import moe_gate_ll_bf16_gemm_of
+    from verity_vllm.program.frontend.kernel_readback import moe_gate_ll_bf16_gemm_of
 
     def model(*flags):
         mods = [SimpleNamespace()] + [SimpleNamespace(allow_ll_bf16_gemm=f) for f in flags]

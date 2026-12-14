@@ -35,8 +35,18 @@ class Observer:
                                 "forward_s": 0.5} for k in range(3)]}
 
 
+class Model:
+    """A model whose MoE gates take their cuteDSL tier and whose fused-MoE layers carry one experts class."""
+
+    def modules(self):
+        return [NS(allow_ll_bf16_gemm=True), NS(quant_method=NS(experts_cls=type("TritonExperts", (), {}))), NS()]
+
+
+MODEL = Model()
+
+
 def worker(rank: int = 0, eager: bool = True):
-    runner = NS(model="the model")
+    runner = NS(model=MODEL)
     return NS(rank=rank, model_runner=runner, vllm_config=NS(model_config=NS(enforce_eager=eager)))
 
 
@@ -52,7 +62,9 @@ def test_a_rank_is_given_an_observer_that_records_and_keeps_the_named_steps_in_i
     (made,) = Observer.made
     d = tmp_path / "recorded" / "rank3"
     assert made.installed and made.header is None and made.log_path == d / "log.jsonl.gz" and d.is_dir()
-    assert (made.engine.runner, made.engine.model, made.engine.llm) == (w.model_runner, "the model", None)
+    assert (made.engine.runner, made.engine.model, made.engine.llm) == (w.model_runner, MODEL, None)
+    # what the layers attest of their kernels is kept beside the log, as a run header's backends
+    assert json.loads((d / "backends.json").read_text()) == {"moe_experts_class": "TritonExperts", "moe_gate_ll_bf16_gemm": True}
     cfg = made.cfg
     assert (cfg.mode, cfg.draft, cfg.snapshot_steps, cfg.snapshot_dir, cfg.write_log) == ("record", True, frozenset({0, 2}), d, True)
 

@@ -140,9 +140,12 @@ def observe(worker: Any, directory: str, steps: Sequence[int], roots: bool = Fal
     results of ``steps``' under ``directory``/rank<r>, with ``roots`` the rank's weights and buffers too. With ``log``
     it logs the kernels of those steps and of ``steps`` alone; with ``digest`` it hashes what the kernels of those
     steps (True: of every step) produce; ``wanted`` names, for this rank, the views it keeps of ``steps``. Returns the
-    rank. Refused on an engine that does not execute eagerly."""
+    rank. Refused on an engine that does not execute eagerly. The rank's directory also keeps what the model's layers
+    attest of the kernels they run (`kernel_readback.backends_of`), which the fold of the recording reads as a run
+    header's."""
     from verity_vllm.engine.build import Engine
     from verity_vllm.observe.capture import Capture, ObserverConfig
+    from verity_vllm.program.frontend import kernel_readback
 
     runner, rank = worker.model_runner, int(worker.rank)
     if not worker.vllm_config.model_config.enforce_eager:
@@ -150,6 +153,7 @@ def observe(worker: Any, directory: str, steps: Sequence[int], roots: bool = Fal
                            "engine that executes eagerly")
     d = Path(directory) / f"rank{rank}"
     d.mkdir(parents=True, exist_ok=True)
+    (d / kernel_readback.BACKENDS).write_text(json.dumps(kernel_readback.backends_of(runner.model)))
     # the observer reads an engine's runner and model, which at any tensor-parallel world are this rank's
     more: dict[str, Any] = {}
     if log is not None:

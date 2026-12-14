@@ -102,6 +102,7 @@ def profile_manifest(engine: Engine, *, adapter_revision: str, wheel_sha256: str
                 manifest["backends"]["int8_k_scales"] = int8_k_scales_of(engine.model)
         # the MoE gates' cuteDSL ll_bf16_gemm tier (M <= 16), which leaves no torch op behind: written only when a gate took it, so
         # every record without such a gate keeps its profile id
+        from verity_vllm.program.frontend.kernel_readback import moe_gate_ll_bf16_gemm_of
         if moe_gate_ll_bf16_gemm_of(engine.model):
             manifest["backends"]["moe_gate_ll_bf16_gemm"] = True
         kernel_config = engine.kwargs.get("kernel_config")
@@ -155,12 +156,6 @@ def profile_manifest(engine: Engine, *, adapter_revision: str, wheel_sha256: str
         pid = hashlib.sha256(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:12]
         notes["profile_id_method"] = f"FALLBACK sha256(engine kwargs + versions): build_manifest failed: {e!r}"[:400]
     return manifest, pid, notes
-
-
-def moe_gate_ll_bf16_gemm_of(model) -> bool:
-    """READ BACK whether any MoE gate (vLLM `GateLinear`) is eligible for its cuteDSL `ll_bf16_gemm` tier: its
-    `allow_ll_bf16_gemm`, set at load from the device, the weight and out dtypes and cuteDSL's availability."""
-    return any(getattr(m, "allow_ll_bf16_gemm", False) is True for m in model.modules())
 
 
 def model_config_subset(engine: Engine) -> dict:

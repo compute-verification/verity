@@ -88,6 +88,31 @@ def test_a_calls_values_are_its_snapshots_without_a_registered_operand_the_recor
     assert sorted(held.io(held.call(1, SPEC.id, 0))[0]) == [0]      # a registered value is no value of the Call's
 
 
+def test_a_recording_with_no_run_header_is_folded_under_what_its_model_attested_beside_the_log(tmp_path: Path, monkeypatch) -> None:
+    import gzip
+
+    from verity_vllm.observe.fold import fold as F
+    from verity_vllm.observe.fold.profiles import generic
+
+    headers = []
+
+    def fold(events, profile, **kw):
+        headers.append(events[0])
+        raise F.FoldError("no further")
+    monkeypatch.setattr(F, "fold", fold)
+    monkeypatch.setattr(generic, "build_profile", lambda *a, **kw: None)
+    with gzip.open(tmp_path / "log.jsonl.gz", "wt"):
+        pass
+    for attested in (None, {"moe_gate_ll_bf16_gemm": True}):
+        if attested:
+            (tmp_path / "backends.json").write_text(json.dumps(attested))
+        with pytest.raises(R.Unreadable, match="no further"):
+            R.fold_recording(tmp_path, role="r", hf_config={}, world=2, rank=1,
+                             requests=[{"request_id": "a", "prompt_token_ids": [1], "seed": 3}])
+    assert [h.profile.get("backends") for h in headers] == [None, {"moe_gate_ll_bf16_gemm": True}]
+    assert headers[1].notes == {"tp2": {"rank": 1, "world_size": 2}} and headers[1].profile["cache"] == {"kv_cache_dtype": "auto"}
+
+
 def test_a_call_is_held_to_its_definition_on_its_recorded_values(tmp_path: Path) -> None:
     rec, _, _ = _recording(tmp_path, weights=True, wrong=True)
     good, bad = rec.evaluate(rec.call(1, SPEC.id, 0)), rec.evaluate(rec.call(1, SPEC.id, 1))

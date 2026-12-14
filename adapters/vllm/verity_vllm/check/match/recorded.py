@@ -384,7 +384,8 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
     ``hf_config``: every step its log holds, or ``steps`` of them alone, the log's first step 0 (the steps whose
     values the recording kept; of another step the fold then reads its allocations only). Refused (`Unreadable`)
     where the fold reads no Call of it. ``values=False`` reads a recording that kept its log alone: its Calls, and
-    what each reads (`Recorded.wanted`)."""
+    what each reads (`Recorded.wanted`). A recording with no run header of its own is read under
+    one made of these arguments and of what the rank's model attested beside the log (`kernel_readback.BACKENDS`)."""
     from verity_vllm.check import fold_compare
     from verity_vllm.check.fold_compare import Values, _attach_specs
     from verity_vllm.observe.events import (
@@ -398,6 +399,7 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
     from verity_vllm.observe.fold.fold import FoldError, fold
     from verity_vllm.observe.fold.profiles.generic import build_profile
     from verity_vllm.observe.log import read_log, split_steps
+    from verity_vllm.program.frontend import kernel_readback
 
     for dt in ("float8_e4m3fn", "float8_e5m2", "float8_e8m0fnu"):
         fold_compare._NP.setdefault(dt, np.uint8)
@@ -411,7 +413,9 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
         workload = {"requests": [{"request_id": r["request_id"], "prompt_token_ids": list(r["prompt_token_ids"]),
                                   **({"seed": r["seed"]} if r.get("seed") is not None else {})} for r in requests],
                     "sampling": {"greedy": False}}
-        profile = {"cache": {"kv_cache_dtype": kv_cache_dtype}, **({"target": dict(target)} if target else {})}
+        attested = directory / kernel_readback.BACKENDS
+        profile = {"cache": {"kv_cache_dtype": kv_cache_dtype}, **({"target": dict(target)} if target else {}),
+                   **({"backends": json.loads(attested.read_text())} if attested.is_file() else {})}
         notes = {"tp2": {"rank": rank, "world_size": world}} if world > 1 else {}
         events.insert(0, RunHeader(SCHEMA, "", "", profile, {"repo": repo, "revision": revision}, workload, notes))
     made = build_profile(role, world, hf_config=dict(hf_config), repo=repo, revision=revision, kv_cache_dtype=kv_cache_dtype)
