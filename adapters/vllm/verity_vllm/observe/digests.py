@@ -6,7 +6,11 @@ copied as a snapshot is and hashed at the step's end, and nothing of it is kept 
 a record a value (`DIGEST`: the call's id, the tensor's path there, the bytes its view spans and their digest; a
 weight or buffer has none, and one over the limit or not readable on the host is listed without one), and
 ``digests.json`` each step's place in it, with the step's first call id and its signature: a hash of its calls' names
-and of the shapes of what they produced, which two steps that ran the same calls share."""
+and of the shapes of what they produced, which two steps that ran the same calls share.
+
+Memory an ``empty`` hands back in a step being hashed is zeroed there: a call that writes part of such a buffer leaves
+the rest as the allocator had it, which differs between two replays of one step, and the buffer's bytes are a value of
+every later call it is handed to."""
 
 from __future__ import annotations
 
@@ -99,12 +103,17 @@ class Digests:
         if self._signature is None:
             return
         self._signature.update(op.encode())
-        if op in IDENTITY_ALIAS_OPS or op.startswith(UNWRITTEN) or self._returns_view(op):
+        if op in IDENTITY_ALIAS_OPS or self._returns_view(op):
             return
         try:
             from torch.utils._python_dispatch import _disable_current_modes
 
             with _disable_current_modes():
+                if op.startswith(UNWRITTEN):
+                    for t in out if isinstance(out, (list, tuple)) else (out,):
+                        if isinstance(t, torch.Tensor):
+                            t.zero_()
+                    return
                 if bound is not None:
                     for k, v in bound.items():
                         if isinstance(v, torch.Tensor):

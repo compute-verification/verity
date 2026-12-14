@@ -461,6 +461,22 @@ def test_a_value_over_the_limit_is_listed_without_a_digest_and_a_custom_calls_ar
     assert index["steps"][0] | {"signature": ""} == {"step": 0, "at": 0, "n": 5, "first": 1, "next": 1, "signature": "", "unhashed": 1, "bytes": 16}
 
 
+def test_memory_an_empty_hands_back_is_zeroed_in_a_step_being_hashed_and_is_no_value_of_it(tmp_path, syncs):
+    capture, runner = S._capture(tmp_path, ObserverConfig(triton=False, digest_dir=tmp_path / "digests", arena_bytes=1 << 16), S.STEPS)
+    stale, later = torch.arange(1, 9, dtype=torch.uint8), torch.arange(1, 9, dtype=torch.uint8)
+    st = capture._begin_step(SimpleNamespace(num_scheduled_tokens={}))
+    capture._after_call(1000, "aten.empty.memory_format", ([8],), {}, stale)
+    capture._after_call(1001, "_C.a_custom_op.default", (stale,), {}, None)       # it wrote none of the buffer
+    capture._digests.end(st.step, capture.rec.next_id)
+    capture._cur = None
+    capture._after_call(1002, "aten.empty.memory_format", ([8],), {}, later)      # no step is being hashed
+    capture.close()
+    index, rows = _digests(tmp_path / "digests")
+    assert not stale.any() and later.tolist() == list(range(1, 9))
+    assert [(int(r["event"]), index["paths"][r["path"]], bytes(r["digest"])) for r in rows] == [
+        (1001, "args[0]", hashlib.sha512(bytes(8)).digest())]
+
+
 def test_outside_a_listed_step_no_call_and_no_launch_is_copied(tmp_path, syncs, monkeypatch):
     capture, runner = _capture(tmp_path, listed=(1,))
     t = torch.arange(4, dtype=torch.uint8)
