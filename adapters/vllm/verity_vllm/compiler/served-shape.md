@@ -44,7 +44,7 @@ the session, 20 steps, decisions `[0]*6 + [1] + [0]*6 + [1]`.
   `verity_vllm.compiler.served_rows.step_rows(S, served[u], ids)`.
 - `CompileSlice_v1` accepts it with the seal's rows in ``srv`` (0x3F; 27 bits from the session's carry), at 117,164
   ANDs; 8eb1 serves without prefix caching, so the slice makes no cache call and ``cache`` is 1. The circuit is its
-  reference on it and on its negatives ([compile-slice.md](compile-slice.md))
+  reference on it and on its negatives ([compile-slice.md](../../../../verity/protocols/accounting/network/verifier/protocol/compile-slice.md))
   (`tests/adapters/vllm/tests/compiler/test_network_attester_compile_slice_w212.py`).
 - `ReplayStep_v1` at AS = 1 is w212's served scheduler on all 22 of its async units, circuit and reference
   (`tests/benchmarks/network_e2e/encodings/test_served_window.py`).
@@ -52,7 +52,7 @@ the session, 20 steps, decisions `[0]*6 + [1] + [0]*6 + [1]`.
   --A 9 --Q 4 --D 32 --P 54 --K 4`), w212 is
   `tests/adapters/vllm/tests/compiler/fixtures/compile_slice_w212_class_async.json`: its 3 arrivals in 4 slots,
   each with its limit, its 14 decisions in 32, and 33 idle steps after its 21 proof blocks. Its proof in zero knowledge is
-  [compile-slice.md](compile-slice.md)'s.
+  [compile-slice.md](../../../../verity/protocols/accounting/network/verifier/protocol/compile-slice.md)'s.
 - At the sync class, the same sizes under a sync scheduler (`--AS 0`), w212 is
   `tests/adapters/vllm/tests/compiler/fixtures/compile_slice_w212_class.json`: 34 idle steps after its 20, whose
   served rows are zero. The slice takes it as it is: it accepts the execution phase with the seal's rows (0x3F), and each
@@ -60,7 +60,7 @@ the session, 20 steps, decisions `[0]*6 + [1] + [0]*6 + [1]`.
 - **The slice** charges by `ChargeLink_v1{32}` over the committed decisions, its carry committed once an execution phase
   (`charge_chain`). At the sync class it is 857,866 ANDs, 97,159 of them `ChargeLink_v1{32}` and 5,509 its copies of
   the words it carries from decision to decision. Its circuit is its reference on the execution phase and every negative
-  ([compile-slice.md](compile-slice.md)).
+  ([compile-slice.md](../../../../verity/protocols/accounting/network/verifier/protocol/compile-slice.md)).
 - The statics are public, so an execution phase proved at its own class shows its counts (3 requests, 20 steps). A session
   proves every execution phase at one class, padded with idle steps and empty slots, and that shows only the session's
   maximum: 8eb1's engine class in the table below.
@@ -118,7 +118,7 @@ async heavy execution phase is 651 step proof blocks of 739,906 ANDs, 4.8 × 10^
   by k at k step proof blocks a proof block.
 - **What the split adds to the slice:** no charge state crosses step proof blocks. The charge is the load proof block's,
   `ChargeLink_v1{D}` over execution-phase row 1's decisions, and its carry crosses execution phases in `charge_chain`'s rows
-  ([charge-chain.md](charge-chain.md)).
+  ([charge-chain.md](../../../../verity/protocols/accounting/network/verifier/protocol/charge-chain.md)).
 
 **For the 25 async execution phases.** Their sync replay isn't the served schedule, so `slice_inputs` refuses them at AS = 0.
 At AS = 1 the step also reads `run_fin R×1 | run_cap R×1 | wait_cap W×1` after `free` and `arr_cap A×1` after

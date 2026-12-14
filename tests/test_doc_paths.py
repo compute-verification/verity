@@ -69,6 +69,14 @@ NOT_PATHS = {
     ("security/Proofs/Flock/Claims/ZK/FrameOpenLive.lean", "d.h"): "a Lean name, the frame's pads",
     ("security/Proofs/Flock/Recursive/HPortTie.lean", "lc.h"): "a Lean name, a field of `holoRep_refines`' output",
     ("security/Proofs/Flock/Soundness/Discharge/Composed/Inner.lean", "l.c"): "a Lean name, `verifyInner`'s target",
+    ("AGENTS.md", "tests/X"): "X stands for any package's path",
+    (".agents/skills/testing/SKILL.md", "tests/X"): "X stands for any package's path",
+    ("benchmarks/README.md", "calibration/NAME/"): "NAME stands for any calibration's directory",
+    ("calibration/pouw/dc/README.md", "calibration/hardware/cards/SKU.toml"): "SKU stands for any card's",
+    ("calibration/pouw/opcode_probe/README.md", "calibration/hardware/cards/SKU.toml"): "SKU stands for any card's",
+    ("benchmarks/prod_repro/README.md", "benchmarks/serving-cost-priced"): "a metric's id (`benchmarks/serving_cost/metrics.toml`)",
+    ("benchmarks/dsa_topk/README.md", "canonical_topk.cuh"): "a file `selectors.patch` adds to vLLM's tree",
+    ("infra/control/README.md", "live.sh"): "a file on the control machine's `/data/vqueue`",
 }
 #: (document, token as written): a dead path left as `main` writes it because a demo branch rewrites those lines, and a
 #: file a demo branch edits isn't rewritten until it lands. Unlike `NOT_PATHS` it has no currency check, so the demo

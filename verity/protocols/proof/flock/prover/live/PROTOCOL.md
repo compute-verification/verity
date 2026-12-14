@@ -380,7 +380,8 @@ the dummy's with the dummy's randomness). Its input is the public statement, the
 The verifier (`verify_zk_with` on a coin tape) accepts every simulated proof. The simulator refuses the coins the prover
 refuses.
 
-**Statistics** (`zkstat --zk --n 64`, then `tests/zk_stats.py`). Real and simulated transcripts are compared per class:
+**Statistics** (`zkstat --zk --n 64`, then `tests/verity/protocols/proof/flock/prover/zk_stats.py`). Real and simulated
+transcripts are compared per class:
 exposed values, masked `s_hat_v`, the inner proof, level 0's exposed values, `T'` and `ybar`, level-0 rows, and levels 1+,
 and per session the two cross-rep relations of §7 (`rel_level0`, `rel_level1`). Each class gets byte-histogram,
 bit-balance and cross-run-XOR tests. Positions constant in every real and simulated transcript are public structure:
@@ -482,7 +483,8 @@ to `β = 0` at rep 0's β round (the prover refuses it before sending `Y`); and 
 one message hashes "good" (half the time) and otherwise with probability `ε = 1/16`: `cap-gated` on the witness cap,
 `late-gated` on rep 0's round with `T'` and `ybar`. A simulator that reused messages across rewinds
 fails against the gated ones. `zkrewind --zk --n N` prints N real and N simulated views per strategy, and
-`tests/zk_rewind_stats.py` compares how they end (a permutation test), their verdicts, rep 0's first 256 masked values,
+`tests/verity/protocols/proof/flock/prover/zk_rewind_stats.py` compares how they end (a permutation test), their
+verdicts, rep 0's first 256 masked values,
 every received proof's checked fields and the session relations of §7.
 
 **The rewinds are independent trials** (`zkgk --zk --attempts A --reuse-dummy`): for each gated V*, conditioned on an
@@ -583,7 +585,8 @@ every value `0` (`Skeleton.rounds`, on the table's level 0), in the opening the 
 The device round passes when it is that round byte for byte but for the values the algebraic phase masks
 (`Flock.ZkServer.Frame.check`): the same frames, labels, bytes, headers, padding, kinds, lengths and coin count in the
 algebraic phase, and every byte in the opening, level 0's values included (`live/src/pass_vectors.json`,
-`tests/test_zk_server_frame.py`). Rust keeps no schedule or round check of its own: it asks the loop each round's place and
+`tests/verity/protocols/proof/flock/prover/test_zk_server_frame.py`). Rust keeps no schedule or round check of its own:
+it asks the loop each round's place and
 sends the device's round there.
 
 **A refusal stops the session at its `Finish`, never before.** When a check fails mid-session (a round off the statement's
@@ -605,7 +608,8 @@ frame fails each of its rounds, releasing the statement's round in its place. Th
 without its proofs, and the auditor
 sees the stop there. What leaves before `Finish` has the form and the distribution of an honest session's, wherever the
 check failed: under pads `h + v` a stopped rep releases byte for byte what the honest rep with values `v` releases under `h`
-(`tests/test_zk_server_frame.py`). So a stop the outer prover makes reveals one bit a session (stop at `Finish` or not), and
+(`tests/verity/protocols/proof/flock/prover/test_zk_server_frame.py`). So a stop the outer prover makes reveals one bit
+a session (stop at `Finish` or not), and
 `log₂ Σ_{i≤b} C(m, i)` bits over `m` sessions with at most `b` stopped (the claims' `ZkServer.zk_deferred` and
 `stream_leak_deferred`). Where the release ends is the prover's choice, though: the Lean loop
 (`Flock.ZkServer.Session.relay`) ends it where the prover closes its connection or sends a frame the loop can't read, and
@@ -844,7 +848,8 @@ row digest).
 The rule is also a Lean program, `Flock.ZkServer.run` (`../verifier/Flock/ZkServer.lean`, the executable
 `flock-zk-server`): the pinned schedule, the worker's requests and the outer prover's salts in, the challenger's record out. Its
 message type is the contract: each message is the schedule's own value, a count it fixes, zeros, or commitments under the
-outer prover's salts, so nothing a worker sends reaches the challenger any other way. `tests/test_zk_server_agreement.py` holds
+outer prover's salts, so nothing a worker sends reaches the challenger any other way.
+`tests/verity/protocols/proof/flock/prover/test_zk_server_agreement.py` holds
 `rec_live`'s proxy to it byte for byte (the record without the coins it flipped), on an honest session and on every prefix,
 drop, duplicate, swap, forgery and seeded byte flip of one. One difference is deliberate: Lean's JSON keeps no number's
 spelling, so `flock-zk-server` refuses any `Hello` with a fraction or an exponent, where the proxy compares Python's canonical
@@ -1013,12 +1018,13 @@ deployed tables (`Loop.tables_dataE` and its siblings). Until those are proved, 
 zero-knowledge.
 
 The frame's protocol, which the loop steps on its own requests (`Frame.Req`) and `flock-zk-server frame` serves on its
-standard input (`tests/test_zk_server_frame.py`):
+standard input (`tests/verity/protocols/proof/flock/prover/test_zk_server_frame.py`):
 - **start**: one JSON line with the rep's layout (`n_mlv`, `n_lc`, `n_ood0`, `k0`) and the statement's mask slot (`w0`,
   `n`, `blocks`), nothing else. The frame samples the rep's randomness from the OS (`Draws`: `h`, `mu`, `pad_h`, `pad_mu`,
   `τ`'s salt, the pads tree's salts) and answers `ok 64` and the root of the pads tree it computed over them
   (`Frame.padsRoot`); the samples never leave the frame. `flock-frame-tape`, a test's executable, runs the same frame on
-  samples read from a file, so `tests/test_zk_server_frame.py` knows the pads a frame masks with.
+  samples read from a file, so `tests/verity/protocols/proof/flock/prover/test_zk_server_frame.py` knows the pads a
+  frame masks with.
 - **prior** (rep 1 only, before its first round): `prior N` and the table's rep 0's `N` algebraic-phase coins, whose claim
   points the rank check covers too.
 - **round**: each device round, its frames with their values unmasked, then the statement's round in its place (`round N LEN REFLEN`): the frame's pass decision (`check`, §10.1), answered `ok LEN' pass`
@@ -1295,7 +1301,8 @@ leave, and serve's verdict is its release or its stop. At each decision the loop
 `FIREWALL-TIMES {"session", "part", "ready_ms", "release_ms", "outcome"}`: when it decided, the release time it holds
 the proofs to (null on a stop) and `go` or `stop`, by which a run times its windows (pod 85's `RELEASE=1`,
 `rec_inner.py release-report`). `tests/verity/protocols/proof/recursion/verifier/zk_server` holds these stages to
-Python's record and to the cases frozen from the Rust release side the loop replaced (`tests/fixtures/`). Every stop the
+Python's record and to the cases frozen from the Rust release side the loop replaced
+(`tests/verity/protocols/proof/recursion/verifier/zk_server/fixtures/`). Every stop the
 loop makes, and a fault of its own, cuts the challenger's connection before `Finish`, and the worker gets the loop's own
 verdict; a prover killed while its session holds the slot is that session's stop, which the loop records, or, where the
 loop ended with it, the next session to take the slot, if its recursive session was opened. A session cut before its first request other than
@@ -1336,7 +1343,8 @@ session at K = 4096 (2 reps a session): the inner session's 286 messages (139 ro
 | ends its own session only (each V* statement against its own `serve`, no relay) | `Σ_p log₂(s_p + 2)`, `s_p = M_p` stops inner and `2 M_p` outer | 80.1 bits (72.1 = `Σ_p log₂(M_p + 1)` without the outer's `Finish` bit and the never-opened sessions) |
 
 The first row holds wherever the inner phase runs `rec_live --zk-server --parts --budget` and the outer phase runs through the
-outer prover (`flock-circuit prove --zk-server-state`, or the tests' relay; `tests/test_zk_server_release.py` and
+outer prover (`flock-circuit prove --zk-server-state`, or the tests' relay;
+`tests/verity/protocols/proof/flock/prover/test_zk_server_release.py` and
 `tests/verity/protocols/proof/recursion/verifier/zk_server`, a rule a test). The rules as `admit` and `Decision.after` run them are proved
 properties (`Properties.ZkServer`): only the next statement not yet released is admitted, and only before any stop; a
 statement asked out of its turn is the stop at the next one; the first stop ends the recursive session; proofs leave
