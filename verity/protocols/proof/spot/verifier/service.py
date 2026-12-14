@@ -959,6 +959,8 @@ class _Entry:
     certified: Mapping[str, Mapping[str, Any]] | None = None
     #: the window's partition object `register` held the record's digest to (None: the blockless one)
     partition: Mapping[str, Any] | None = None
+    #: the programs that registered its pinned values (`registration.check`'s `pinned_programs`)
+    pinned_programs: Mapping[str, str] | None = None
     read: bytes | None = None
     #: the challenger's family the sample's coins were read from (`coins.ChallengerCoins.label`), None when it read none
     family: str | None = None
@@ -1800,7 +1802,8 @@ class Stream:
                  outputs: Mapping[str, Mapping[str, str]] | None = None,
                  history: Mapping[str, Any] | None = None,
                  certified: Mapping[str, Mapping[str, Any]] | None = None,
-                 partition: Mapping[str, Any] | None = None) -> WindowCommitmentRecord:
+                 partition: Mapping[str, Any] | None = None,
+                 pinned_programs: Mapping[str, str] | None = None) -> WindowCommitmentRecord:
         """Receive a docket: the public-items rule (`check_public`), then one-stage's R1-R8 (`registration.check`),
         each by the verifier (`verifier.check_public`, `verifier.check`), against the challenger's own copies:
         the population program it builds from `unit` and the record's N (a window's: the mixed population of its
@@ -1811,7 +1814,8 @@ class Stream:
         partition object, its proof blocks included, which R2 holds the record's digest to; without it, the blockless
         default), and the per-registration
         copies given here (`ports`, `leaf_layer`, `anchors`, `registered`, `work_table`, `supplied`, `pinned`,
-        `schemas`, `window_root`, `held`, `outputs`, `history` and `certified`, as `registration.check` takes them), which
+        `pinned_programs`, `schemas`, `window_root`, `held`, `outputs`, `history` and `certified`, as
+        `registration.check` takes them), which
         the stream's run of record reads again at the outcome. Then the receipt. Under
         `Check.registration_deadline` the challenger first reads its clock (`received_at`): a docket received more
         than the deadline after the salt's release, or before any salt, is refused (`late-registration`, with both
@@ -1861,7 +1865,7 @@ class Stream:
                 v = V.check(record, program, self.query, sampling_design, SCHEME, ports, leaf_layer, anchors, earlier, partition,
                             table, registered, supplied, pinned, self.binding, schemas, window_root, held,
                             outputs=outputs, seed_salt=seed_salt, tied=self.spec.check.tied or None,
-                            history=history, certified=certified)
+                            history=history, certified=certified, pinned_programs=pinned_programs)
                 if v.ok and bernoulli(sampling_design):
                     v = _refuse("bernoulli", {"law": sampling_design, "reason": BERNOULLI}).verdict
                 if v.ok and self.n_rho is not None:
@@ -1895,7 +1899,8 @@ class Stream:
         self._entries.append(_Entry(reg, D.derive(program, self.query, sampling_design, got["table"]), program, work_table,
                                     (ports, leaf_layer, anchors, earlier, registered, supplied, pinned, schemas,
                                      window_root, held, outputs), seed_salt, history, certified,
-                                    None if partition is None else dict(partition)))
+                                    None if partition is None else dict(partition),
+                                    None if pinned_programs is None else dict(pinned_programs)))
         if deadline is not None:
             self._epoch_log.append({"event": "registration", "order": reg.order, "registration": reg.digest,
                                     "salted_at": reg.salted_at, "received_at": reg.received_at})
@@ -2186,7 +2191,7 @@ class Stream:
                       binding=self.binding, schemas=schemas, window_root=window_root, held=held, coins=coins,
                       value_outputs=given, seed_salt=e.seed_salt, tied=self.spec.check.tied or None,
                       history=e.history, family=e.family, key=self.key and self.key.to_json(), main=self.main,
-                      certified=e.certified, partition=e.partition)
+                      certified=e.certified, partition=e.partition, pinned_programs=e.pinned_programs)
             if not v.ok:
                 rec = _run_failed(rec, v)
         return rec, public

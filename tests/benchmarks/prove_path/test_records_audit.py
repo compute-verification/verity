@@ -763,6 +763,20 @@ def test_a_listed_records_registered_weight_reads_are_audited_and_counted_as_a_s
         assert json.loads(capsys.readouterr().out.splitlines()[-1]) == want
 
 
+def test_a_pinned_value_the_program_takes_is_registered_under_the_program_that_registered_it():
+    """`pinned_tie`: each pinned value the window's program takes as a parameter, and the tie names none of, is
+    registered at its entry's words and pinned at its root under the program that registered it (one-stage's
+    ``pinned_programs``); a pinned value the program doesn't take stays out, and with none the tie is as it was."""
+    prog = "ab" * 64
+    w, v = (RV.Registered.commit(prog, n, rows).entry() for n, rows in (("w", [[1, 2], [3, 4]]), ("v", [[5, 6]])))
+    program = SimpleNamespace(fn=SimpleNamespace(signature=lambda: ([("w", None), ("s", None)], None)))
+    tied = {"registered": {"s": 4}, "schemas": {"s": REG.SCHEMA_V2}}
+    assert RA.pinned_tie(tied, [{"program": prog, "values": {"w": w, "v": v}}], program) == {
+        **tied, "registered": {"s": 4, "w": 2}, "pinned": {"w": w["root"]}, "pinned_programs": {"w": prog}}
+    assert RA.pinned_tie(tied, None, program) == tied == RA.pinned_tie(tied, {"program": prog, "values": {"v": v}}, program)
+    assert RA.pinned_tie({"registered": {"w": 2}}, {"program": prog, "values": {"w": w}}, program) == {"registered": {"w": 2}}
+
+
 def test_a_tie_pins_the_circuits_values_at_the_earlier_registrations_tables():
     """`tie_of`: a circuit whose program takes values (a served window's H1 tables, by their Commit names) is tied to the
     earlier docket W that registered them first: one-stage's ``log`` is W, each value's ``registered`` words are W's
@@ -792,6 +806,20 @@ def test_a_tie_pins_the_circuits_values_at_the_earlier_registrations_tables():
             (named, w, "h1/", "is no Commit name")):
         with pytest.raises(ValueError, match=why):
             RA.tie_of(circuit, earlier, prefix)
+
+
+def test_a_pinned_value_needs_no_earlier_registration():
+    """`tie_of`: a value the verifier pins (a served window's weight, which its registration's program registered) is
+    tied by its pin (`pinned_tie`), not by W: with every value pinned there's no tie to W, and a value pinned beside
+    W's takes nothing of W."""
+    reg = {"params": {"w": 16, "v": 16}, "tables": [], "reads": [], "roots": [], "openings": [], "values": ["w"]}
+    assert RA.tie_of({"registered": reg}, None, None, None, {"w"}) == ({}, {})
+    with pytest.raises(ValueError, match="tie the audit to it"):
+        RA.tie_of({"registered": reg}, None, None)
+    v = RV.Registered.commit("w/program", "v", [[1, 2]]).entry()
+    tied, pins = RA.tie_of({"registered": {**reg, "values": ["w", "v"]}}, {"format": DM.REGISTRATION, "registered": [v]},
+                           None, None, {"w"})
+    assert set(tied["registered"]) == {"v"} and set(pins) == {"v"}
 
 
 @pytest.mark.parametrize("name, prefix, w_name", [("pearl-a/0/0", None, "pearl-a/0/0"),

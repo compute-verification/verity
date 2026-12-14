@@ -967,16 +967,17 @@ def _seeded(bits: int = 32) -> Program:
     return Program(bind(CompositeDefinition(f"RegisteredTestSeededProgram{bits}", 0, (), sig, body, register=False)))
 
 
-def _seeded_case(bits: int = 32, x_root: str = "ab" * 64, roots=None, **kw):
-    """A v2 record of `_seeded(bits)` registering W and `pouw.roots`, the latter as the verifier fills it from the record
-    (`supplied_value`) unless `roots` (a `Registered`) says otherwise, with R7's arguments."""
+def _seeded_case(bits: int = 32, x_root: str = "ab" * 64, roots=None, w_program: str | None = None, **kw):
+    """A v2 record of `_seeded(bits)` registering W (under `w_program`, its own program where None) and `pouw.roots`,
+    the latter as the verifier fills it from the record (`supplied_value`) unless `roots` (a `Registered`) says
+    otherwise, with R7's arguments."""
     prog = _seeded(bits)
     q = P.template_instance_query(bind(SEEDED, BITS=bits).id)
     part, n = P.partition(prog, q), P.units(prog, q)
     ports = {p: {"leaves": n, "domain": R.window_domain(part["program"], P.digest(part), p, s, n, "r-registered")}
              for p, s in (("x", "hm96-sha512/row/v1"), ("out", "u16"))}
     served = [{"port": p, "root": x_root if p == "x" else "cd" * 64, **ports[p]} for p in ports]
-    w = RV.Registered.commit(P.program_digest(prog), "W", TABLE)
+    w = RV.Registered.commit(w_program or P.program_digest(prog), "W", TABLE)
     base = DK.record(prog, q, SAMPLING_DESIGN, SCHEME, served, SERVED, registered=[w.entry()], **kw)
     sup = G.sources(SUPPLIED)["pouw.roots"]
     roots = roots or G.supplied_value(prog, "pouw.roots", sup, base, ["pouw.roots"])
@@ -1351,6 +1352,27 @@ def test_r7_holds_a_pinned_value_to_its_pin():
     v1 = {k: x for k, x in rec.items() if k != "registered"} | {"format": "verity/registration/v1"}
     with pytest.raises(ValueError):
         R.check(v1, **{**check, "registered": None, "supplied": None}, pinned={})
+
+
+def test_r7_holds_a_pinned_value_under_the_program_that_registered_it():
+    """A pinned value another program registered (the weights, once, under their registration's program) is held under
+    the domain that program makes (`pinned_programs`), and without its program under the record's, which is another;
+    a pin's program of a value not pinned, or not 128 lowercase hex characters, is refused before the record is read."""
+    other = "f0" * 64
+    rec, check, w, _ = _seeded_case(w_program=other)
+    pin = {"W": w.root.hex()}
+    assert G.registered_entries(check["program"], {"W": 2}, programs={"W": other})["W"]["domain"] == w.entry()["domain"]
+    assert R.check(rec, **check, pinned=pin, pinned_programs={"W": other}).ok
+    assert R.check(rec, **check, pinned=pin).codes == ("R7-domain",)
+    own, own_check, own_w, _ = _seeded_case()
+    assert R.check(own, **own_check, pinned={"W": own_w.root.hex()}, pinned_programs={"W": other}).codes == ("R7-domain",)
+    for bad in ({"pouw.roots": other}, {"V": other}, {"W": other.upper()}, {"W": "f0"}, {"W": 1}):
+        with pytest.raises(ValueError, match=R.PINNED_PROGRAM):
+            R.check(rec, **check, pinned=pin, pinned_programs=bad)
+    with pytest.raises(ValueError, match=R.PINNED_PROGRAM):
+        R.check(rec, **check, pinned_programs={"W": other})
+    with pytest.raises(ValueError, match="not an object"):
+        R.check(rec, **check, pinned=pin, pinned_programs=["W"])
 
 
 def test_r7_reuses_an_earlier_outputs_commitment():

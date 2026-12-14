@@ -97,7 +97,8 @@ def check(rec: Mapping[str, Any], program: Program, query: Mapping[str, Any], sa
           certified: Mapping[str, Mapping[str, Any]] | None = None,
           verdicts: Mapping[str, bool] | None = None,
           coins: Mapping[str, str] | None = None, released: Mapping[str, int] | None = None,
-          commitments: Mapping[str, str] | None = None, attester_keys: Sequence[str] = ()) -> Verdict:
+          commitments: Mapping[str, str] | None = None, attester_keys: Sequence[str] = (),
+          pinned_programs: Mapping[str, str] | None = None) -> Verdict:
     """The caller's codes for `rec` against `docket.check`'s arguments (`Caller.check`). The arguments it doesn't read
     are `docket.check`'s, so a caller hands both the same."""
     c = _Collect()
@@ -111,6 +112,7 @@ def check(rec: Mapping[str, Any], program: Program, query: Mapping[str, Any], sa
                                   [bytes.fromhex(k) for k in attester_keys])}
     v2 = bool(registered) or bool(R._certified(certified, registered or {}, sup))
     pins = R._pins(pinned, registered or {}, sup)
+    R._pin_programs(pinned_programs, pins)
     outs = R._outputs(outputs, registered or {}, sup, pins, log)
     formats = R._schemas(schemas, registered or {})
     bound = R._binding(binding)

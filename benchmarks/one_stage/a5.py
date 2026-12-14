@@ -296,11 +296,12 @@ def program_values(program: Program) -> tuple[tuple[str, int, int], ...]:
 
 def tied_values(a: argparse.Namespace, program: Program) -> tuple[tuple[str, int, int], ...]:
     """The values of the window's tie (`tie`'s ``registered``) that ``program`` takes as parameters bound at registration
-    (`wired_population_program`'s, the circuit record's ``values``), ``(name, leaves, width)`` each as `program_values`
-    gives a mixed population's; none without a tie."""
-    named = tie(a).get("registered") or {}
+    (`wired_population_program`'s, the circuit record's ``values``) or pinned under the program that registered them
+    (``pinned_programs``, whatever their binding: the docket registers those too), ``(name, leaves, width)`` each as
+    `program_values` gives a mixed population's; none without a tie."""
+    named, pinned = tie(a).get("registered") or {}, tie(a).get("pinned_programs") or {}
     return tuple((v, t.n, t.elem.w) for (v, t), b in zip(program.fn.signature()[0], program.bindings)
-                 if b == REGISTRATION and v in named)
+                 if (b == REGISTRATION or v in pinned) and v in named)
 
 
 def stream_of(a: argparse.Namespace, mine: CS.Binding, members: list[dict], want: dict, leaf_layer: str | None,
@@ -336,8 +337,9 @@ def stream_of(a: argparse.Namespace, mine: CS.Binding, members: list[dict], want
                     schemas.setdefault(e["value"], e.get(RV.SCHEMA_KEY, RV.SCHEMA))
     strata = [s["template"] for s in D.derive(mine.program, mine.query, mine.law, mine.work_table).get("strata") or ()]
     taken = program_values(mine.program)
-    # a wired program is given whole (`program`), so the stream takes no `values`; the Spec names its tied ones all the same
-    named = taken or tied_values(a, mine.program)
+    # the Spec names every value the docket registers: the stream's own (`taken`) and the tied ones, which a wired
+    # program, given whole (`program`), has alone and a window that reads pinned values has beside its own
+    named = (*taken, *(v for v in tied_values(a, mine.program) if v[0] not in {x[0] for x in taken}))
     public = [("population", "N, the window's proof units"), *((f"population:{t}", "a template's stratum") for t in strata),
               ("window", "the window's provenance"),
               *([("leaf_layer", "the leaf layer over the public bodies")] if leaf_layer is not None else []),
@@ -1000,10 +1002,10 @@ def member_form(mine: CS.Binding, rec: dict) -> tuple[list, dict[str, dict]] | s
     window ``mine`` and the docket ``rec``: the docket's strata and each member's slice of the record
     (`members.slices`, Lean's `OneStageZk.Member.slice`: its units, the roots the record names under its name, the
     scheme), or Lean's reason why there is none. A member's public file names a root for each of its ports, one that is
-    not its own tree (a wired port, a registered value's) at the tree it is bound under (`rows.Committed.frame_entry`): a
-    wired port's is its writer's output field's tree, which Lean derives from C (`OneStageZk.membersRootsOf`,
-    `derivedWiring`) and the slices here do not mirror; a member naming a root the slice holds none of
-    is refused by name (`members.unwired_why`). A window's row tables' root
+    not its own tree (a wired port, a registered value's) under its own port's domain (`rows.Committed.frame_entry`),
+    held by its registered reads at the tree holding it: a wired port's is its writer's output field's tree, which Lean
+    derives from C (`OneStageZk.membersRootsOf`, `derivedWiring`) and the slices here do not mirror; a member naming a
+    root the slice holds none of is refused by name (`members.unwired_why`). A window's row tables' root
     (`rows.TABLE_PORT`) is the window's and no member's: the per-member form refuses such a window, and this audit, its
     stand-in there, holds that root by `tables.check_row_tables` and reads the slices of the record's other roots."""
     record = {**rec, "roots": [r for r in rec["roots"] if r.get("port") != CS.TABLE_PORT]} if mine.row_tables else rec

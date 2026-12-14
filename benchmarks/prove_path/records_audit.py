@@ -194,7 +194,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -619,7 +619,8 @@ def window_pins(w: Mapping[str, Any], circuit: Mapping[str, Any], resolve: Calla
 
 
 def tie_of(circuit: Mapping[str, Any], w: Mapping[str, Any] | None, prefix: str | None,
-           own: Mapping[str, Mapping[str, Any]] | None = None) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+           own: Mapping[str, Mapping[str, Any]] | None = None,
+           pinned: Collection[str] = ()) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
     """The window's tie to ``w`` (``--tie``: W, the earlier docket that registered first the values the circuit's
     program takes, `interface.Registered.values`): a5's ``tie``, one-stage's ``log`` (W), ``registered`` (each value's
     words), ``outputs`` (each value W's entry of it) and ``schemas`` (each value's rows, `interface.value_format`), and the
@@ -629,13 +630,14 @@ def tie_of(circuit: Mapping[str, Any], w: Mapping[str, Any] | None, prefix: str 
     no prefix, by the value's own name (Pearl+'s window record, `pearl_c.window`: each call's A rows and y, FP32 words in
     ``row-seg/v1`` rows, beside each weight's B rows, which the circuit doesn't take). ``({}, {})`` for a circuit that
     takes no values with no W. A value of ``own`` (`phase_values`) that is the execution phase's own (`PHASE_OWN`) is
-    registered afresh, under the execution phase's open root: it is in ``registered`` and ``schemas`` and never W's. Refused
-    (ValueError) for values without W, W without values, W registering a value other than once, and W registering a
-    value the execution phase registers afresh."""
+    registered afresh, under the execution phase's open root: it is in ``registered`` and ``schemas`` and never W's. A
+    value of ``pinned`` (the verifier's pins, `pinned`) is tied to the registration that registered it by its pin
+    (`pinned_tie`), and is none of W's. Refused (ValueError) for values without W, W without values, W registering a value
+    other than once, and W registering a value the execution phase registers afresh."""
     reg = IF.declarations(circuit)[2]
     values = tuple(reg.values) if reg is not None else ()
     mine = {v: own[v] for v in values if v in (own or {}) and v in PHASE_OWN}
-    values = tuple(v for v in values if v not in mine)
+    values = tuple(v for v in values if v not in mine and v not in pinned)
     named = {e.get("value") for e in ((w or {}).get("registered") or ()) if isinstance(e, Mapping)}
     if both := sorted(v for v in mine if (v if prefix is None else Wd.window_table(v, prefix)) in named or v in named):
         raise ValueError(f"the execution phase registers {both} afresh, and the earlier registration registers them too")
@@ -661,6 +663,22 @@ def tie_of(circuit: Mapping[str, Any], w: Mapping[str, Any] | None, prefix: str 
         pins[v], outputs[v] = {**got[0], "value": v}, {"record": d, "value": name}
     return ({"log": [dict(w)], "registered": {**fresh["registered"], **{v: int(pins[v]["words"]) for v in values}},
              "outputs": outputs, "schemas": {**fresh["schemas"], **{v: IF.value_format(reg, v)[0] for v in values}}}, pins)
+
+
+def pinned_tie(tied: Mapping[str, Any], doc: Any, program: Any) -> dict[str, Any]:
+    """a5's ``tie`` (`tie_of`'s) with the pinned values (``--registered``'s ``doc``, `pinned`) that ``program`` takes as
+    parameters and the tie names none of: each registered at its entry's words and pinned at its root, under the program
+    that registered it (one-stage's ``pinned_programs``), so its domain is that program's whatever the window's.
+    ``tied`` as it is where there are none."""
+    groups = doc if isinstance(doc, list) else [doc] if doc is not None else []
+    params = {n for n, _t in program.fn.signature()[0]}
+    have = set(tied.get("registered") or ())
+    add = {v: (g["program"], e) for g in groups for v, e in pinned(g).items() if v in params and v not in have}
+    if not add:
+        return dict(tied)
+    return {**tied, "registered": {**(tied.get("registered") or {}), **{v: int(e["words"]) for v, (_p, e) in add.items()}},
+            "pinned": {v: e["root"] for v, (_p, e) in add.items()},
+            "pinned_programs": {v: p for v, (p, _e) in add.items()}}
 
 
 #: what holds the roots of Pearl+'s window record to the ones its passes credited, which an audit tied to it rests on
@@ -1127,7 +1145,9 @@ def audit(a: argparse.Namespace) -> int:
     try:
         mine, doc, sets = verifier_window(wdir, a.sampling_design, Path(a.template_sets) if a.template_sets else None)
         A5.progress("window", t0, members=len(mine.members))
-        pins = pinned(json.loads(Path(a.registered).read_text())) if a.registered else {}
+        registered = json.loads(Path(a.registered).read_text()) if a.registered else None
+        pins = pinned(registered) if registered is not None else {}
+        pinned_names = frozenset(pins)
         def resolve(t: str) -> Any:
             return sets[t][1] if t in sets else catalog_resolve(t)
         docket = json.loads((wdir / "registration.json").read_text())
@@ -1144,10 +1164,11 @@ def audit(a: argparse.Namespace) -> int:
         if a.after and w_tie is not None:
             raise ValueError("--after names a record none of whose values the circuit takes, and --tie one that "
                              "registered them first: give one")
-        tied, tie_pins = tie_of(doc, w_tie, a.tie_prefix, phase_values(docket, decl.values if decl else ()))
+        tied, tie_pins = tie_of(doc, w_tie, a.tie_prefix, phase_values(docket, decl.values if decl else ()), pinned_names)
         if a.after:
             w_tie = json.loads(Path(a.after).read_text())
             tied = chained(tied, w_tie, docket)
+        tied = pinned_tie(tied, registered, mine.program)
         if twice := sorted(set(tie_pins) & set(pins)):
             raise ValueError(f"values {twice} are both pinned and the earlier registration's")
         pins |= tie_pins

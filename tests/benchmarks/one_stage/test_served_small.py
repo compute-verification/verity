@@ -57,7 +57,7 @@ def test_each_form_holds_what_the_audits_arguments_name(adapter_tests, tmp_path)
         assert (ties, sorted(untied)) == ({}, [SS.SCAN_STATE])
         assert sorted(pins) == sorted(set(doc["registered"]["params"]) - {SS.SCAN_STATE})
         assert IF.registered_file(doc, mine, pins | untied, rec.get("roots") or ())
-        fresh, w_pins = RA.tie_of(doc, None, None, RA.phase_values(rec, IF.declarations(doc)[2].values))
+        fresh, w_pins = RA.tie_of(doc, None, None, RA.phase_values(rec, IF.declarations(doc)[2].values), frozenset(pins))
         tied = RA.chained(fresh, earlier, rec)
         assert tied["log"] == [earlier] and set(tied["registered"]) == {SS.SCAN_STATE} and w_pins == {}
         named[form] = {(r.reader.split("{")[0], r.port, r.param.split("/")[0]) for r in IF.run_inputs_of(doc)}

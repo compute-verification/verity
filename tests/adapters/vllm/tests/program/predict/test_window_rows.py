@@ -978,7 +978,8 @@ def test_a_windows_registration_registers_its_scan_state_under_the_domain_the_ve
     path to `Window.write` skips."""
     low, _f, values, _w, slots = window
     c, words = low.circuit, SS.words(CLASS.scan)
-    assert c.registered.values == (SS.SCAN_STATE,)
+    own = list(c.registered.values)
+    assert own[-1] == SS.SCAN_STATE
     program, digest = c.program()[0], IB.program_digest(c)
     assert dict(program.fn.signature()[0])[SS.SCAN_STATE].leaves == CLASS.buckets * words
     state = WR.state_value(digest, CLASS, SR.standin_rows(CLASS, [(r, m) for r, (_o, _lp, m, _ids) in zip(SLOTS, LANES)]),
@@ -992,7 +993,10 @@ def test_a_windows_registration_registers_its_scan_state_under_the_domain_the_ve
     kept = (tmp_path / CS.INDEX_SALT).read_bytes()
     assert len(kept) == CS.SALT_BYTES and kept not in {bytes(s) for s in state.salts}
     assert CS.index_leaf((tmp_path / "index.json").read_bytes(), kept).hex() == rec["window"]["index_leaf"]
-    (e,) = rec["registered"]
+    taken = dict(program.fn.signature()[0])
+    pinned = sorted(v for v, x in values.items() if v in taken and v not in own and x.program != digest)
+    assert rec["registered"] == [vals[v].entry() for v in [*own, *pinned]]
+    e = rec["registered"][len(own) - 1]
     scan = RV.Registered.commit(digest, SS.SCAN_STATE, list(state.rows), list(state.salts), schema=CR.SCHEMA_V2, window=RUN)
     want = CR.registered_entries(program, {SS.SCAN_STATE: words}, {SS.SCAN_STATE: CR.SCHEMA_V2}, RUN)[SS.SCAN_STATE]
     assert rec["format"] == DM.REGISTRATION and e == state.entry() == scan.entry()
@@ -1046,7 +1050,8 @@ def test_a_window_of_fewer_requests_than_slots_is_its_one_requests_rows():
 @pytest.mark.slow
 def test_a_window_of_fewer_requests_than_slots_commits(tmp_path):
     """The one-request window (`ONE`) closed and written as `prove_path`'s window commit writes it: its circuit of one
-    Program commits, its registration naming its scan state. What the quick test above can't reach: `Window.close` and
+    Program commits, its registration naming its program's values, the scan state last, and then each other weight its
+    program takes, which another program registered. What the quick test above can't reach: `Window.close` and
     `Window.write` on a window not of the class's shape. Slow (minutes) for the close."""
     low, values, rows = _rows(ONE)
     win = IF.Window(low.circuit, RUN, DESIGN, 64, registered=values, forms=WR.FORMS)
@@ -1054,7 +1059,11 @@ def test_a_window_of_fewer_requests_than_slots_commits(tmp_path):
     rows.record(win)
     win.write(win.close(), tmp_path, {}, registrar=DK)
     rec = json.loads((tmp_path / "registration.json").read_text())
-    assert [e["value"] for e in rec["registered"]] == [SS.SCAN_STATE]
+    params, digest = {n for n, _t in win.window.program.fn.signature()[0]}, win.window.program_digest
+    own = list(low.circuit.registered.values)
+    pinned = sorted(v for v, x in values.items() if v in params and v not in own and x.program != digest)
+    assert own[-1] == SS.SCAN_STATE and len(own) + len(pinned) > 1
+    assert [e["value"] for e in rec["registered"]] == [*own, *pinned]
 
 
 def _private(seed: int):

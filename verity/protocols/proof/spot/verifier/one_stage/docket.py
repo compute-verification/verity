@@ -48,8 +48,8 @@
   "domain"}, ...]` (with `"word_bits"` for a value whose leaves are not 16 bits), the program's weights, constants and
   tables committed once under hiding leaves (`registered`), and R7 holds them to the verifier's own list and to the roots
   the log's earlier records registered under the same domain, or to a root the verifier held before the record
-  (`pinned`: weights recorded before the salt). A record registers values exactly when it is v2; v1's bytes are
-  unchanged.
+  (`pinned`: weights recorded before the salt), whose domain binds the program that registered it (`pinned_programs`)
+  where that is not the record's. A record registers values exactly when it is v2; v1's bytes are unchanged.
 * **Per-window values** (`window_root`, `held`): a window-independent program registers its window's values under the
   same names every window. The verifier takes the window's open root R from the challenger's signed open of the
   window, never from the record, and every registered value's domain binds R but the ones it holds across windows
@@ -253,7 +253,8 @@ def check(rec: Mapping[str, Any], program: Program, query: Mapping[str, Any], sa
           certified: Mapping[str, Mapping[str, Any]] | None = None,
           verdicts: Mapping[str, bool] | None = None,
           coins: Mapping[str, str] | None = None, released: Mapping[str, int] | None = None,
-          commitments: Mapping[str, str] | None = None, attester_keys: Sequence[str] = ()) -> Verdict:
+          commitments: Mapping[str, str] | None = None, attester_keys: Sequence[str] = (),
+          pinned_programs: Mapping[str, str] | None = None) -> Verdict:
     """R1-R8 against the verifier's own copies: its program and query, its sampling design and scheme, the ports its layout derives
     (`{port: {"leaves", "domain"}}`), the digest of its copy of the leaf layer, its anchors, its log of this prover's
     earlier records, the parameters it expects registered (`registered`: `{parameter: words}`), of those the ones it
@@ -262,7 +263,9 @@ def check(rec: Mapping[str, Any], program: Program, query: Mapping[str, Any], sa
     commitment), `registered.marked_rows`, held to the order rule at `released`, its place of each coin,
     `registered.order`, the storage session's key read only when its SHA-512 is one of `attester_keys`, hex, the
     configuration's pins of the memory attester) and the roots it held before the
-    record for others (`pinned`: `{parameter: root}`, the weights' root recorded before the salt, say), and of the rest the
+    record for others (`pinned`: `{parameter: root}`, the weights' root recorded before the salt, say), each under the
+    domain of the program that registered it (`pinned_programs`: `{parameter: program}`, `_pin_programs`; `program`'s
+    where it names none), and of the rest the
     ones that are outputs of an earlier run or reuse an earlier record's registered value (`outputs`: `{parameter:
     {"record", "port" | "value"}}`, or `{parameter: {"port"}}`, that port of the log's last record); and
     those whose rows are not `row/v1` rows (`schemas`: `{parameter: schema}`, `registered_value.SCHEMAS`), whose rows R7 counts in
@@ -334,6 +337,7 @@ def check(rec: Mapping[str, Any], program: Program, query: Mapping[str, Any], sa
     cert = _certified(certified, registered or {}, sup)
     v2 = bool(registered) or bool(cert)
     pins = _pins(pinned, registered or {}, sup)
+    programs = _pin_programs(pinned_programs, pins)
     outs = _outputs(outputs, registered or {}, sup, pins, log)
     formats = _schemas(schemas, registered or {})
     bound = _binding(binding)
@@ -412,7 +416,7 @@ def check(rec: Mapping[str, Any], program: Program, query: Mapping[str, Any], sa
     # R7
     if v2:
         _check_registered(c, rec["registered"], program, registered or {}, pins, rec, sup, earlier, bound, outs, formats,
-                          window, fixed, cert)
+                          window, fixed, cert, programs)
         _certified_held(c, rec, cert)
     # R8
     if bad:
@@ -600,6 +604,24 @@ def _pins(pinned: Mapping[str, str] | None, registered: Mapping[str, int], suppl
         if v not in registered or v in supplied or not (isinstance(r, str) and len(r) == 128 and _HEX.fullmatch(r)):
             raise ValueError(f"pinned value {v!r}: not a registered value it doesn't fill, pinned to 64 bytes: {r!r}")
     return dict(pinned)
+
+
+#: why a pin's program is refused (`Docket.PINNED_PROGRAM`)
+PINNED_PROGRAM = "not a pinned value's, a program digest in lowercase hex of 64 bytes"
+
+
+def _pin_programs(programs: Mapping[str, str] | None, pinned: Mapping[str, str]) -> dict[str, str]:
+    """The programs that registered pinned values, `{value: program}`, each of a value in `pinned` and a program digest
+    in lowercase hex of 64 bytes; ValueError (`PINNED_PROGRAM`) otherwise, which the Lean verifier refuses too
+    (`Docket.pinnedProgram`)."""
+    if programs is None:
+        return {}
+    if not isinstance(programs, Mapping):
+        raise ValueError(f"pinned programs are not an object: {programs!r}")
+    for v, p in programs.items():
+        if v not in pinned or not (isinstance(p, str) and len(p) == 128 and _HEX.fullmatch(p)):
+            raise ValueError(f"pinned program of {v}: {PINNED_PROGRAM}")
+    return dict(programs)
 
 
 CERTIFIED_KEYS = ("root", "leaves", "words", "domain")
@@ -847,9 +869,10 @@ def _check_registered(c: _Collect, got: Any, program: Program, values: Mapping[s
                       binding: Mapping[str, str] | None = None,
                       outputs: Mapping[str, tuple[str, str, str]] | None = None,
                       schemas: Mapping[str, str] | None = None, window: str | None = None,
-                      fixed: Sequence[str] = (), certified: Mapping[str, Mapping[str, Any]] | None = None) -> None:
+                      fixed: Sequence[str] = (), certified: Mapping[str, Mapping[str, Any]] | None = None,
+                      programs: Mapping[str, str] | None = None) -> None:
     try:
-        mine = G.registered_entries(program, values, schemas, window, fixed)
+        mine = G.registered_entries(program, values, schemas, window, fixed, programs)
     except ValueError as e:
         c.fail("R7-registered", {"verifier": f"{dict(values)} does not apply: {e}"})
         return
@@ -991,7 +1014,7 @@ def matches_public(rec: Mapping[str, Any], scheme: str, roots: Mapping[str, str]
 
 registered_entries = G.registered_entries
 
-__all__ = ["NOT_ONE_MEMBER", "POOL_KEYS", "RECEIPT", "ROW_TABLES", "TABLE_PORT",
+__all__ = ["NOT_ONE_MEMBER", "PINNED_PROGRAM", "POOL_KEYS", "RECEIPT", "ROW_TABLES", "TABLE_PORT",
            "WINDOW_DOMAIN", "check", "held_roots", "matches_public", "pool_chains", "pool_open", "pool_refused",
            "pool_spent_before", "pool_values", "public_ports", "query_digest", "receipt",
            "refuse_unwindowed", "refused", "registered_entries", "unwindowed", "window_domain"]
