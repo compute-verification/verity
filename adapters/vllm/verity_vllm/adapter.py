@@ -364,7 +364,8 @@ class Epoch:
         into = self.dir / RECORDED / f"block-{k}"
         if (into / REPLAY).is_file():
             took = json.loads((into / REPLAY).read_text())
-            if set(steps) <= set(took["recorded"]) and took["roots"] >= (adapter is not None and adapter.roots):
+            if (not took["differs"] and set(steps) <= set(took["recorded"])
+                    and took["roots"] >= (adapter is not None and adapter.roots)):
                 self.replays[k] = took
                 return into, took["recorded"][0]
         if adapter is None or adapter.second is None:
@@ -382,11 +383,11 @@ class Epoch:
         self.replays[k] = {"steps": w["hi"] - w["lo"], "recorded": steps, "load_s": got["load_s"], "wall_s": got["wall_s"],
                            "compare_s": got["compare_s"], "differs": differs, "roots": adapter.roots,
                            "recorded_ranks": got["recorded"]["ranks"] if got["recorded"] else None}
+        into.mkdir(parents=True, exist_ok=True)
+        (into / REPLAY).write_text(json.dumps(self.replays[k]))
         if differs:
             raise RuntimeError(f"the replay of the stage-one block boundary {k} opens is not the served one, in its "
                                f"{', '.join(differs)}: its values are not the epoch's")
-        into.mkdir(parents=True, exist_ok=True)
-        (into / REPLAY).write_text(json.dumps(self.replays[k]))
         return into, steps[0]
 
     def _stage_two(self, blocks: list[StageTwo]) -> dict[Block, tuple[Values, Values]]:
