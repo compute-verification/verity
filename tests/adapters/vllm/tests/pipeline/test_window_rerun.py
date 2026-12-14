@@ -57,6 +57,16 @@ def test_a_rank_is_given_an_observer_that_records_and_keeps_the_named_steps_in_i
     assert (cfg.mode, cfg.draft, cfg.snapshot_steps, cfg.snapshot_dir, cfg.write_log) == ("record", True, frozenset({0, 2}), d, True)
 
 
+def test_a_window_observed_whole_logs_the_named_steps_hashes_and_keeps_the_views_named_for_the_rank(tmp_path: Path) -> None:
+    wanted = {3: {41: {"outs": [[0, [2], [1], "float32"]]}}, 0: {7: {}}}
+    WR.observe(worker(rank=3), str(tmp_path), [2], False, [1], True, wanted)
+    WR.observe(worker(rank=1), str(tmp_path), [], False, [], [0, 2], wanted)
+    whole, other = (o.cfg for o in Observer.made)
+    assert (whole.log_steps, whole.snapshot_steps, whole.digest_dir, whole.digest_steps) == (frozenset({1, 2}), frozenset({2}), tmp_path / "rank3", None)
+    assert whole.snapshot_wanted == wanted[3] and other.snapshot_wanted == {}
+    assert (other.log_steps, other.digest_dir, other.digest_steps) == (frozenset(), tmp_path / "rank1", frozenset({0, 2}))
+
+
 def test_an_engine_that_replays_cuda_graphs_is_refused_an_observer(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="replays CUDA graphs.*executes eagerly"):
         WR.observe(worker(eager=False), str(tmp_path), [0])

@@ -18,6 +18,11 @@ eagerly for it: a compiled engine replays CUDA graphs, whose kernels no observer
 to the size of the graph it replays, and a kernel's choice of route goes by its size, so an engine that executes eagerly
 reruns a compiled engine's window on that engine's sizes (`size_as_compiled`).
 
+A window observed whole (``Window.log``, a list) has the observer on from its first step, which a call's id then counts
+from: the observer logs the calls of the named steps alone, hashes what every step's calls produce
+(``Window.digest``) and keeps of a recorded step only the views named (``Window.wanted``), so two reruns of one
+window give a call one id, and a full-size model's window is observed at a few times its rerun's time.
+
 A window's requests are the caller's to give (their prompts, sampling parameters and, for a held one, its outputs so
 far): this module reads no served record.
 """
@@ -54,7 +59,10 @@ class Window:
     far); ``arrivals``; and ``closing``, the directory of the edge that closes it, where serving kept it beside
     ``opening``. A request that arrived while the served engine drained for the closing edge has ``before_step == hi``.
     ``record`` names the steps of it to record, and ``into`` the directory their records are kept in, which hold
-    request values; with ``roots`` they hold each rank's weights and buffers too, which a full-size model's do not fit."""
+    request values; with ``roots`` they hold each rank's weights and buffers too, which a full-size model's do not fit.
+    ``log``, a list, has the window observed whole (the module's docstring): the steps named and the recorded ones
+    are logged; ``digest`` names the steps whose produced values are hashed (True: every step), and ``wanted``, for
+    each rank, the views a recorded step keeps (`observe.capture`'s ``snapshot_wanted``)."""
 
     opening: Path
     lo: int
@@ -66,6 +74,9 @@ class Window:
     record: Sequence[int] = ()
     into: Path | None = None
     roots: bool = False
+    log: Sequence[int] | None = None
+    digest: Sequence[int] | bool = False
+    wanted: Mapping[int, Mapping[int, Mapping[str, Sequence]]] | None = None
 
 
 def size_as_compiled(worker: Any, compilation: Mapping[str, Any]) -> dict[str, Any]:
@@ -104,10 +115,13 @@ def size_as_compiled(worker: Any, compilation: Mapping[str, Any]) -> dict[str, A
             "drafter": dispatchers[1].cudagraph_mode.name if len(dispatchers) > 1 else None}
 
 
-def observe(worker: Any, directory: str, steps: Sequence[int], roots: bool = False) -> int:
+def observe(worker: Any, directory: str, steps: Sequence[int], roots: bool = False, log: Sequence[int] | None = None,
+            digest: Sequence[int] | bool = False, wanted: Mapping[int, Mapping] | None = None) -> int:
     """In a worker (the executor's ``collective_rpc``): put the observer on this rank's runner. It numbers the steps
     the runner executes from here on from 0, logs each one's kernels, the drafter's too, and keeps the operands and
-    results of ``steps``' under ``directory``/rank<r>, with ``roots`` the rank's weights and buffers too. Returns the
+    results of ``steps``' under ``directory``/rank<r>, with ``roots`` the rank's weights and buffers too. With ``log``
+    it logs the kernels of those steps and of ``steps`` alone; with ``digest`` it hashes what the kernels of those
+    steps (True: of every step) produce; ``wanted`` names, for this rank, the views it keeps of ``steps``. Returns the
     rank. Refused on an engine that does not execute eagerly."""
     from verity_vllm.engine.build import Engine
     from verity_vllm.observe.capture import Capture, ObserverConfig
@@ -119,9 +133,16 @@ def observe(worker: Any, directory: str, steps: Sequence[int], roots: bool = Fal
     d = Path(directory) / f"rank{rank}"
     d.mkdir(parents=True, exist_ok=True)
     # the observer reads an engine's runner and model, which at any tensor-parallel world are this rank's
+    more: dict[str, Any] = {}
+    if log is not None:
+        more["log_steps"] = frozenset(log) | frozenset(steps)
+    if digest is not False:
+        more |= {"digest_dir": d, "digest_steps": None if digest is True else frozenset(digest)}
+    if wanted is not None:
+        more["snapshot_wanted"] = wanted.get(rank, {})
     observer = Capture(Engine(None, runner, runner.model, {}, {}, {}, 0.0), header=None, log_path=d / "log.jsonl.gz",
                        config=ObserverConfig(mode="record", draft=True, snapshot_steps=frozenset(steps), snapshot_dir=d,
-                                             snapshot_roots=roots))
+                                             snapshot_roots=roots, **more))
     observer.install()
     worker._verity_window_observer = observer
     return rank
@@ -138,6 +159,7 @@ def observed(worker: Any) -> dict[str, Any]:
     Path(observer.cfg.snapshot_dir, "stats.json").write_text(json.dumps(stats, default=str))
     return {"rank": int(worker.rank), "observed": stats["steps"], "events": stats["events_written"],
             "snapshot_files": stats["snapshot_files"], "snapshot_bytes": stats["snapshot_bytes"],
+            **({"digests": stats["digests"], "digest_bytes": stats["digest_bytes"]} if stats.get("digests") else {}),
             "errors": [e.get("where") for e in stats["errors"]],
             "steps": [{k: s.get(k) for k in ("step", "num_reqs", "num_tokens", "events", "snapshots")}
                       for s in stats["step_times"] if s["step"] in observer.cfg.snapshot_steps]}
@@ -157,7 +179,7 @@ class Rerun:
         self.trace = StepTrace().install(engine)
         self.windows = 0
         self._pending: list[Arrival] = []
-        self._record: tuple[Path, int, int, list[int], bool] | None = None
+        self._record: tuple[Path, int, int, tuple] | None = None
         self._observing = False
         self._recorded: list[dict[str, Any]] | None = None
         self._hooks = Hooks(tag="window-rerun")
@@ -177,7 +199,7 @@ class Rerun:
 
         record = self._record
         if record is not None and self._recorded is None and not self._observing and self.trace.scheduled == record[1]:
-            handle.executor(self.engine).collective_rpc(observe, args=(str(record[0]), record[3], record[4]))
+            handle.executor(self.engine).collective_rpc(observe, args=(str(record[0]), *record[3]))
             self._observing = True
 
     def _observed_due(self) -> None:
@@ -221,11 +243,18 @@ class Rerun:
         eng, trace, clock = self.engine, self.trace, self.clock
         record = sorted(set(w.record))
         self._record = self._recorded = None
-        if record:
-            if w.into is None or record[0] < w.lo or record[-1] >= w.hi:
-                raise RuntimeError(f"steps {record[0]} to {record[-1]} are recorded into {w.into}: a window records "
-                                   f"steps of its own, {w.lo} up to {w.hi}, into a directory")
-            self._record = (w.into, record[0], record[-1], [s - record[0] for s in record], w.roots)
+        whole = w.log is not None
+        named = sorted({*record, *(w.log or ()), *(() if isinstance(w.digest, bool) else w.digest)})
+        if named or whole or w.digest is not False:
+            low, high = (named[0], named[-1]) if named else (w.lo, w.hi - 1)
+            if w.into is None or low < w.lo or high >= w.hi or (w.digest is not False and not whole):
+                raise RuntimeError(f"steps {low} to {high} are recorded into {w.into}: a window records steps of its "
+                                   f"own, {w.lo} up to {w.hi}, into a directory, and hashes them where it is observed whole")
+            first, last = (w.lo, w.hi - 1) if whole else (record[0], record[-1])
+            of = lambda steps: [s - first for s in steps]   # noqa: E731
+            self._record = (w.into, first, last, (
+                of(record), w.roots, of(w.log) if whole else None,
+                w.digest if isinstance(w.digest, bool) else of(w.digest), w.wanted))
         boundary = self.seam.named(handle.core(eng), "boundary")
         if self.windows:
             carried_pool.clear(eng, seam=self.seam)
@@ -266,7 +295,7 @@ class Rerun:
                 tokens[h["id"]] = tokens[h["id"]][:h["n"] - before.get(h["id"], 0)]
         steps = {r["step"]: r for r in trace.records[first:] if r["kind"] == "step" and w.lo <= r["step"] < w.hi}
         compare_s = closing["against"]["compare_s"] if closing["against"] else 0.0
-        recorded = {"steps": record, "ranks": self._recorded} if record else None
+        recorded = {"steps": record, "ranks": self._recorded} if self._record else None
         self._record = None
         return {"loaded": loaded, "load_s": t1 - t0, "wall_s": t2 - t1 - compare_s, "compare_s": compare_s, "steps": steps,
                 "tokens": tokens, "closing": closing, "closing_dir": boundary.dir / f"edge-{closing['edge']}",

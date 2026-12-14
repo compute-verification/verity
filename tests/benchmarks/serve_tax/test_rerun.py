@@ -358,7 +358,7 @@ def test_a_rerun_records_the_named_steps_under_an_observer_put_on_before_the_fir
     got = RR.rerun(second, w, [1, 2], into)
     # the window is steps 3 to 5: its steps 1 and 2 are 4 and 5, and the observer is off before the engine's next step,
     # which takes the closing edge and goes on into step 6
-    assert calls == [("observe", 4, (str(into), [0, 1], False)), ("observed", 6, ()), ("flush", 7, ())]
+    assert calls == [("observe", 4, (str(into), [0, 1], False, None, False, None)), ("observed", 6, ()), ("flush", 7, ())]
     assert got["recorded"]["steps"] == [4, 5] and RR.compare(w, got)["bit_exact"]
     out = RR.recorded(w, got, into)
     assert out["as_served"] and out["ranks"] == [
@@ -369,6 +369,27 @@ def test_a_rerun_records_the_named_steps_under_an_observer_put_on_before_the_fir
         {"rank": r, "num_reqs": 3, "num_tokens": 3, "events": 4, "snapshots": 2} for r in (0, 1)]}
     assert A not in json.dumps(out)
     assert RR.recorded(w, RR.rerun(second, w), into) is None and [c[0] for c in calls[3:]] == ["flush"]
+
+
+def test_a_window_observed_whole_has_its_observer_on_from_its_first_step_to_its_last(tmp_path: Path, engine):
+    """The window is steps 3 to 5: the observer counts from step 3, whichever steps it logs, hashes or keeps views of."""
+    import dataclasses
+
+    w = served_window(tmp_path)
+    eng = engine(w)
+    second, _ = RR.second_engine(w["header"], [], tmp_path)
+    into = tmp_path / "recorded"
+    calls = observers(eng, second, into, {0: (3, 3)}, {0: [(A, 3, 12), (B, 2, 21), (C, 0, 7)]})
+    window = second.window
+    second.window = lambda asked: window(dataclasses.replace(asked, record=[4], log=[4, 5], digest=True, wanted={0: {}}))
+    got = RR.rerun(second, w, [], into)
+    assert calls == [("observe", 3, (str(into), [1], False, [1, 2], True, {0: {}})), ("observed", 6, ()), ("flush", 7, ())]
+    assert got["recorded"]["steps"] == [4] and RR.compare(w, got)["bit_exact"]
+    second.window = lambda asked: window(dataclasses.replace(asked, log=[], digest=[3, 5]))
+    assert RR.rerun(second, w, [], into)["recorded"]["steps"] == [] and calls[3] == ("observe", 3, (str(into), [], False, [], [0, 2], None))
+    second.window = lambda asked: window(dataclasses.replace(asked, digest=True))
+    with pytest.raises(SystemExit, match="hashes them where it is observed whole"):
+        RR.rerun(second, w, [], into)
 
 
 def test_a_record_whose_log_has_another_token_than_the_server_sent_or_none_of_the_window_is_not_as_served(tmp_path: Path, engine):
