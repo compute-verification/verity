@@ -429,6 +429,13 @@ theorem fieldTreesOf_trees (ts : Std.HashSet String) (rec : Json) : FieldTrees r
     rw [Std.HashMap.getD_empty] at hfe
     simp at hfe
 
+theorem getD_e5j (d l r t : Json) (b : String) :
+    getD (Json.mkObj [("domain", d), ("leaves", l), ("port", .str b), ("root", r), ("tree", t)]) "port" = .str b ∧
+    getD (Json.mkObj [("domain", d), ("leaves", l), ("port", .str b), ("root", r), ("tree", t)]) "root" = r ∧
+    getD (Json.mkObj [("domain", d), ("leaves", l), ("port", .str b), ("root", r), ("tree", t)]) "domain" = d ∧
+    getD (Json.mkObj [("domain", d), ("leaves", l), ("port", .str b), ("root", r), ("tree", t)]) "leaves" = l := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> with_unfolding_all rfl
+
 /-- **`fieldRootIn`'s root is the record's root at `<template>/<field>`**, under the reader's port name. -/
 theorem fieldRootIn_carries {rec : Json} {ft : Std.HashMap String (Array (String × Json))} (hft : FieldTrees rec ft)
     {template field port : String} {r : Json} (h : OneStageZk.fieldRootIn ft template field port = some r) :
@@ -440,7 +447,7 @@ theorem fieldRootIn_carries {rec : Json} {ft : Std.HashMap String (Array (String
   subst hf
   try dsimp only
   obtain ⟨-, r0, hm, hp, hr, hd, hl⟩ := hft template (f, e) (Array.mem_of_find?_eq_some hfe)
-  obtain ⟨h1, h2, h3, h4⟩ := getD_e4 (getD e "domain") (getD e "leaves") (getD e "root") port
+  obtain ⟨h1, h2, h3, h4⟩ := getD_e5j (getD e "domain") (getD e "leaves") (getD e "root") (getD e "tree") port
   exact ⟨h1, r0, hm, hp, h2.trans hr, h3.trans hd, h4.trans hl⟩
 
 /-- **Each root `ownFieldsOf` returns is one of `roots`, or a tree `ft` files.** -/
@@ -469,7 +476,7 @@ def Good (p : OneStageZk.Params) (ms : Array OneStageZk.Member) (rec : Json) (n 
   (∃ b, getD x "port" = .str b ∧ Carries rec (n ++ "/" ++ b) x) ∨ (∃ q, getD x "tree" = .str q ∧ Carries rec q x) ∨
   ∃ P rs W, Program.parse p.own.program = .ok P ∧ Partition.evaluate P (getD p.own.partition "query") = .ok rs ∧
     OneStageZk.derivedWiring P.prog rs = .ok W ∧ ∃ w ∈ W.wires, (∃ m' ∈ ms, m'.name = n ∧ WireInto rs m' w) ∧
-      getD x "port" = .str w.port ∧ Carries rec (w.writer ++ "/" ++ w.out) x
+      (∃ row ∈ W.rowsOf w, getD x "port" = .str row) ∧ Carries rec (w.writer ++ "/" ++ w.out) x
 
 /-- Every root a map holds for every name is `Good`. -/
 def AllGood (p : OneStageZk.Params) (ms : Array OneStageZk.Member) (rec : Json)
@@ -504,11 +511,11 @@ theorem runInputRoots_good {p : OneStageZk.Params} {ms : Array OneStageZk.Member
   · obtain ⟨q, hq, hc⟩ := carries_of_runTree hx
     exact Or.inr (Or.inl ⟨q, hq, hc⟩)
 
-theorem of_or_not {a b : Bool} (h : ¬ (a || !b) = true) : b = true := by
-  cases a <;> cases b <;> simp_all
+theorem of_not_not {b : Bool} (h : ¬ (!b) = true) : b = true := by
+  cases b <;> simp_all
 
 /-- **Step 4: `fieldRoots`' roots**: each root it gives a member is one `roots` gave it, or the record's root at the
-writer's output field `<w.writer>/<w.out>` of a wire `w` of `W` into a member of that name, at `w`'s port. -/
+writer's output field `<w.writer>/<w.out>` of a wire `w` of `W` into a member of that name, at a row `w` fills. -/
 theorem fieldRoots_good {p : OneStageZk.Params} {ms : Array OneStageZk.Member} {rec : Json} {P : Spot.Program}
     {rs : Array Flock.TemplateQuery.TRange} {W : Spot.Wires.Wiring}
     (hP : Program.parse p.own.program = .ok P) (hrs : Partition.evaluate P (getD p.own.partition "query") = .ok rs)
@@ -539,15 +546,21 @@ theorem fieldRoots_good {p : OneStageZk.Params} {ms : Array OneStageZk.Member} {
     split
     · exact hgot
     · rename_i hc
-      have hin := of_or_not hc
+      have hin := of_not_not hc
+      refine foldl_inv (fun got => ∀ x ∈ got, Good p ms rec m.name x) _ (· ∈ W.rowsOf w) ?_ (W.rowsOf w) _
+        (fun _ h => h) hgot
+      intro got' row hrow hgot'
+      try dsimp only
       split
-      · rename_i r hr
-        intro x hx
-        rcases Array.mem_push.1 hx with hx | rfl
-        · exact hgot x hx
-        · obtain ⟨hp, hcar⟩ := fieldRootIn_carries hft hr
-          exact Or.inr (Or.inr ⟨P, rs, W, hP, hrs, hW, w, hw, ⟨m, hm, rfl, hin⟩, hp, hcar⟩)
-      · exact hgot
+      · exact hgot'
+      · split
+        · rename_i r hr
+          intro x hx
+          rcases Array.mem_push.1 hx with hx | rfl
+          · exact hgot' x hx
+          · obtain ⟨hp, hcar⟩ := fieldRootIn_carries hft hr
+            exact Or.inr (Or.inr ⟨P, rs, W, hP, hrs, hW, w, hw, ⟨m, hm, rfl, hin⟩, ⟨row, hrow, hp⟩, hcar⟩)
+        · exact hgot'
   · exact hacc n x hx
 
 /-! ## Step 6: the composition (`membersRootsWired`, `membersRootsOf`) and the main theorem -/

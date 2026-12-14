@@ -175,10 +175,11 @@ def own_root_why(member: str, port: str) -> str:
             "field's tree")
 
 
-def wired_tree_why(name: str, port: str) -> str:
-    """`OneStageZk.WIRED_TREE_WHY`: the refusal of member ``name``'s registered port whose value is a field tree's
-    name that is not its own output at its template's tree."""
-    return f"registered: member {name}'s port {port}: a wired port's tree is not derived from C yet"
+def no_template_why(name: str, port: str) -> str:
+    """`OneStageZk.NO_TEMPLATE_WHY`: the refusal of the registered port, valued a field tree's name, of a member
+    ``name`` that names no template."""
+    return (f"registered: member {name}'s port {port} opens a field tree, and only a window member's port does: its "
+            "own output's, or the one C wires it from")
 
 
 def _field_tree_name(v: str) -> bool:
@@ -550,8 +551,8 @@ def _own_fields(ft: Mapping[str, Sequence[tuple[str, Mapping[str, Any]]]], name:
 def _tree_ports_held(ms: Mapping[str, Any], record: Mapping[str, Any]) -> None:
     """`OneStageZk.treePortsHeld`: every port of a member's registered file that opens a committed tree, a value
     ``committed/<port>`` or a run input node's ``input/n<w>``, is the record's root of it, its root, domain and leaf
-    count (`OneStageZk.portTreeHeld`); a port whose value is a field tree's name is opened only as the member's own
-    output, ``<template>/<port>``, and any other refuses first (`wired_tree_why`)."""
+    count (`OneStageZk.portTreeHeld`), and so is a port whose value is a field tree's name, which a member that names
+    no template can't open (`no_template_why`)."""
     roots = record.get("roots")
     by_port = {r["port"]: r for r in (roots if isinstance(roots, list) else ())
                if isinstance(r, dict) and type(r.get("port")) is str}
@@ -561,8 +562,8 @@ def _tree_ports_held(ms: Mapping[str, Any], record: Mapping[str, Any]) -> None:
             e = reg["ports"][port]
             value = e["value"]
             field = not value.startswith(COMMITTED) and _field_tree_name(value)
-            if field and (tmpl is None or f"{tmpl[0]}/{port}" != value):
-                raise _Refused(wired_tree_why(name, port))
+            if field and tmpl is None:
+                raise _Refused(no_template_why(name, port))
             t = value[len(COMMITTED):] if value.startswith(COMMITTED) else value if G.is_fresh_value(value) or field \
                 else None
             if t is None:
@@ -769,32 +770,40 @@ def _wired_roots(desc: Mapping[str, Any], ranges: Sequence[Sequence[Any]], ms: M
                  roots: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
     """`OneStageZk.fieldRoots` at C's wiring under the partition's `ranges` (`derivedWiring`), where C's root has an
     edge (`hasEdge`): each member's roots with, for each wire whose reader units meet its own, its writer's output
-    field's tree under the reader's port, the first wire's of each port. A member's own root at a wired port refuses
-    (`own_root_why`); `Outside` where C's wiring is refused."""
+    field's tree under each reader row the wire fills (`Wiring.rowsOf`: the port, or its row ``<port>#<j>`` where C
+    cuts it), the first wire's of each row. A member's own root at a wired row refuses (`own_root_why`); `Outside`
+    where C's wiring is refused."""
     if not EG.has_edge(desc):
         return roots
     try:
-        got = EG.edges(desc, ranges, {"templates": {t: {} for _k, t, _a, _c in ranges}, "cuts": EG.io_cuts(desc, ranges)})
+        cuts = EG.io_cuts(desc, ranges)
+        got = EG.edges(desc, ranges, {"templates": {t: {} for _k, t, _a, _c in ranges}, "cuts": cuts})
     except ValueError as e:
         raise Outside(f"C's wiring: {e}") from None
     if "refusal" in got:
         raise Outside(f"C's wiring: {got['refusal']}")
     lbase = _local_bases(ranges)
     reach = _reaching(ranges, lbase, got["wires"])
+
+    def rows_of(w: Mapping[str, Any]) -> list[str]:
+        k = cuts.get(w["reader"], {}).get(w["port"], 1)
+        return [w["port"] if k <= 1 else f"{w['port']}#{w['cut'][0] + i}" for i in range(w["cut"][1])]
+
     out = {}
     for name, m in ms.items():
         first, n = m["units"][0][0], _count(m)
         own = roots.get(name, [])
         wires = reach(first, n) if n >= 1 else [w for w in got["wires"] if _wire_reaches(ranges, lbase, first, n, w)]
-        if (w := next((w for w in wires if any(r.get("port") == w["port"] for r in own)), None)):
-            raise _Refused(own_root_why(name, w["port"]))
+        if (p := next((p for w in wires for p in rows_of(w) if any(r.get("port") == p for r in own)), None)):
+            raise _Refused(own_root_why(name, p))
         mine = list(own)
         for w in wires:
-            if not any(r.get("port") == w["port"] for r in mine):
-                e = next((e for f, e in ft.get(w["writer"], ()) if f == w["out"]), None)
-                if e is not None:
-                    mine.append({"domain": e.get("domain"), "leaves": e.get("leaves"), "port": w["port"],
-                                 "root": e.get("root")})
+            for p in rows_of(w):
+                if not any(r.get("port") == p for r in mine):
+                    e = next((e for f, e in ft.get(w["writer"], ()) if f == w["out"]), None)
+                    if e is not None:
+                        mine.append({"domain": e.get("domain"), "leaves": e.get("leaves"), "port": p,
+                                     "root": e.get("root"), "tree": e.get("tree")})
         out[name] = mine
     return out
 
@@ -940,7 +949,8 @@ def unregistered_why(p: str, v: str) -> str:
 def _held_at(reads: Collection[tuple[str, str]], held: Mapping[str, Any], slice_: Mapping[str, Any],
              header: Any) -> tuple[Any, Any]:
     """`OneStageZk.headerHeldAt` before `headerHeld`: the slice and the header without each port the slice holds at a
-    template's field tree (its entry's ``tree``) that ``reads`` opens there, and each it holds no root of, that the
+    shared tree (its entry's ``tree``: its template's field's, its writer's field's or a run input node's) that
+    ``reads`` opens there, and each it holds no root of, that the
     header names and ``reads`` names at a value the verifier's registered file's ports ``held`` hold there as a
     registered value (`registered_at`); `_Refused` (`shared_unread`) for one ``reads`` doesn't open whose header root
     or domain is not the registration's, and (`unregistered_why`) for one read at any other value."""
@@ -1258,4 +1268,4 @@ __all__ = ["EXITS", "Form", "MEMBERS_LAID", "MEMBER_STRATA", "MEMBER_UNITS", "NO
            "TABLE_PORT", "UNREAD", "blobs_of", "case_check", "check", "files_why", "flock_form", "flock_verdict",
            "field_trees_why", "members_run", "population_why", "POPULATION_WHY", "registered_at", "registered_reads",
            "return_fields", "run_reason", "shared_unread", "unregistered_why", "unwired_why", "own_root_why",
-           "port_twice_why", "run_own_root_why", "slice_no_port_why", "wired_tree_why"]
+           "port_twice_why", "run_own_root_why", "slice_no_port_why", "no_template_why"]

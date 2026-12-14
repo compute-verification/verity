@@ -80,6 +80,13 @@ structure Wiring where
 /-- The number of rows template `tid`'s port `p` is cut into (absent: 1). -/
 def Wiring.cutsOf (c : Wiring) (tid p : String) : Nat := (((c.cuts.lookup tid).getD []).lookup p).getD 1
 
+/-- Row `j` of a port cut `k` ways, as a block circuit names it (`OneStageZk.cutRows`): the port itself where uncut. -/
+def rowName (port : String) (j k : Nat) : String := if k ≤ 1 then port else s!"{port}#{j}"
+
+/-- The reader rows the wire `w` fills, by name: its port's rows `cut0` to `cut0 + cuts - 1` among the port's cuts. -/
+def Wiring.rowsOf (c : Wiring) (w : Wire) : List String :=
+  (List.range w.cuts).map fun i => rowName w.port (w.cut0 + i) (c.cutsOf w.reader w.port)
+
 /-! ## Refusals -/
 
 inductive Code where

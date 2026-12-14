@@ -461,7 +461,8 @@ def fieldTreesOf (ts : Std.HashSet String) (rec : Json) : Std.HashMap String (Ar
 name `port`: its domain, leaves, root and `tree`; none where the record names no such tree. -/
 def fieldRootIn (ft : Std.HashMap String (Array (String × Json))) (template field port : String) : Option Json :=
   ((ft.getD template #[]).find? (·.1 == field)).map fun (_, e) =>
-    Json.mkObj [("domain", getD e "domain"), ("leaves", getD e "leaves"), ("port", .str port), ("root", getD e "root")]
+    Json.mkObj [("domain", getD e "domain"), ("leaves", getD e "leaves"), ("port", .str port), ("root", getD e "root"),
+      ("tree", getD e "tree")]
 
 /-- **The registration's tree of a writer template's output field**, under the reader's port name `port`: the record
 `rec`'s root at `<template>/<field>` (`fieldTreesOf`, `fieldRootIn`), the window's one tree of the template's field
@@ -545,16 +546,15 @@ def fieldTreeName (v : String) : Bool :=
 
 /-- The record's port of the tree a registered port `q` opens: `<port>` for a port read as `committed/<port>`
 (`COMMITTED`), `input/n<w>` for run input node `w`'s tree (`Flock.Registered.isFreshValue`), which the record holds
-once for the window, by node, and `<template>/o<j>` for a template's field tree (`fieldTreeName`), which `portTreeHeld`
-admits only as the member's own output; none for a registered value's port. -/
+once for the window, by node, and `<template>/o<j>` for a field tree (`fieldTreeName`); none for a registered value. -/
 def treePortOf (q : Flock.Registered.Port) : Option String :=
   if q.value.startsWith COMMITTED then some (q.value.drop COMMITTED.length).toString
   else if Flock.Registered.isFreshValue q.value || fieldTreeName q.value then some q.value else none
 
-/-- The refusal of a registered port `port` of `who` whose value is a field tree's name (`fieldTreeName`) that is not
-`who`'s own output at its template's tree: a wired input's writer tree is not opened here yet. -/
-def WIRED_TREE_WHY (who port : String) : String :=
-  s!"registered: {who}'s port {port}: a wired port's tree is not derived from C yet"
+/-- The refusal of a port `port` of `who`, no window member, at a field tree's name (`fieldTreeName`). -/
+def NO_TEMPLATE_WHY (who port : String) : String :=
+  s!"registered: {who}'s port {port} opens a field tree, and only a window member's port does: its own output's, " ++
+    "or the one C wires it from"
 
 /-- The refusal of a registered port `port` of `who` that opens a committed tree `tree` the record holds no root of
 (`registeredTreesHeld`). -/
@@ -571,12 +571,13 @@ def TREE_OTHER (who port tree what : String) : String :=
 /-- A registered port `q` of `who` that opens a committed tree (`treePortOf`) held to the record's root at that
 tree's port among `byPort` (`rootsByPort`): its root, domain and leaf count are the record's, refused by name
 (`TREE_UNHELD`, `TREE_OTHER`). The domain binds the window, so a tree of another window refuses. A port whose value
-is a field tree's name is opened only as the member's own output, `<tmpl>/<port>` for the member's template `tmpl`,
-whose rows `Flock.Registered.outReads` reads at the leaves C gives; any other refuses first (`WIRED_TREE_WHY`). -/
+is a field tree's name is a window member's alone (`NO_TEMPLATE_WHY` where `tmpl` is none), and holds its port only
+at the tree its slice holds the port at (`headerHeldAt`): its own output's (`Flock.Registered.outReads`) or the one C
+wires the row from (`Flock.Registered.treeReads`), read at the leaves C gives. -/
 def portTreeHeld (byPort : Std.HashMap String Json) (who : String) (tmpl : Option String) (q : Flock.Registered.Port) :
     V Unit :=
-  if !q.value.startsWith COMMITTED && fieldTreeName q.value && tmpl.all (s!"{·}/{q.name}" != q.value) then
-    throw (WIRED_TREE_WHY who q.name) else
+  if !q.value.startsWith COMMITTED && fieldTreeName q.value && tmpl.isNone then
+    throw (NO_TEMPLATE_WHY who q.name) else
   match treePortOf q with
   | none => pure ()
   | some t =>
@@ -1437,9 +1438,9 @@ def headerHeld (rec h : Json) : V Unit :=
 checks on the header as parsed, before it drops any port. -/
 def POPULATION_WHY : String := "public file: not the registration's: population"
 
-/-- The refusal of a member's public file whose port `p` is held in `tree`, its template's field tree that every member of
-the template shares or a run input node's `input/n<w>` that every unit reading the node shares, where the member's registered reads open no row of it at `tree` and the header's root there is not
-the registration's (`headerHeldAt`). -/
+/-- The refusal of a member's public file whose port `p` is held in a shared `tree` (its template's field's, its
+writer's field's or a run input node's `input/n<w>`), where the member's registered reads open no row of it at `tree`
+and the header's root there is not the registration's (`headerHeldAt`). -/
 def SHARED_UNREAD (p tree : String) : String :=
   s!"public file: port {p} is held in the shared tree {tree}, and the member's registered reads open no row of it " ++
     "there: a member's rows of a tree other members' rows share are held to the registration's root by opening it at " ++
@@ -1467,15 +1468,15 @@ def UNREGISTERED_WHY (p v : String) : String :=
     "port the registration holds no root of is held only at a registered value's root"
 
 /-- `headerHeld` at a member's registered reads `reads` (`(port, value)` each): a port the slice `rec` holds at a
-template's field tree (its entry's `tree`, `fieldTreesOf`) that `reads` opens at that tree is held by those reads
-(`Flock.Registered.checkPort` opens every row the header's root is over at the leaf C gives, under the registration's
-root, `portTreeHeld`), so the header's own root and domain there are not compared; one `reads` does not open there
-whose header root or domain is not the registration's refuses by name (`SHARED_UNREAD`). A port the slice holds no
-root of that `reads` names and the header names is held by those reads too where the verifier's registered file's
-ports `held` hold it at that value as a registered value (`registeredAt`): `checkPort` opens every row of it under
-that file's root at the position C gives, and `OneCircuit.pos` reads such a value only at an input port whose units
-read a registered or supplied input node (`regNode`), so it is not compared either; at any other value it refuses by
-name (`UNREGISTERED_WHY`). Every other port is `headerHeld`'s. -/
+shared tree (its entry's `tree`: its template's field's, `ownFieldsOf`, its writer's field's, `fieldRootIn`, or a run
+input node's, `runInputRootsAt`) that `reads` opens at that tree is held by those reads (`Flock.Registered.checkPort`
+opens every row the header's root is over at the leaf C gives, under the registration's root, `portTreeHeld`), so the
+header's own root and domain there are not compared; one `reads` does not open there whose header root or domain is not
+the registration's refuses by name (`SHARED_UNREAD`). A port the slice holds no root of that `reads` names and the
+header names is held by those reads too where the verifier's registered file's ports `held` hold it at that value as a
+registered value (`registeredAt`): `checkPort` opens every row of it under that file's root at the position C gives,
+and `OneCircuit.pos` reads such a value only at an input port whose units read a registered or supplied input node
+(`regNode`), so it is not compared; another value refuses by name (`UNREGISTERED_WHY`). The rest is `headerHeld`'s. -/
 def headerHeldAt (reads : Array (String × String)) (held : Array Flock.Registered.Port) (rec h : Json) : V Unit := do
   if !jeq (getD h "instances") (getD rec "population") then throw POPULATION_WHY
   let fv := getD h "frame_v3"

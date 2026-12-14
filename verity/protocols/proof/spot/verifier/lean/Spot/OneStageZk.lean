@@ -124,7 +124,10 @@ v1 audit (`OneStage`) with the verdicts computed here, from the statement's file
   (`membersRootsOf`, `fieldRoots`); a port of the public file with no root in the slice is refused by name
   (`UNWIRED_WHY`). Every committed tree a member's registered file opens, its own `committed/<port>`, is the record's
   root of it, its root, domain and leaf count (`treePortsHeld`): a genuine tree of another window or another member's
-  refuses; a port whose value is a writer's field tree's name refuses (`WIRED_TREE_WHY`). A member may read registered values, with its own
+  refuses. A member's registered read at a field tree's name holds its port where that is the tree its slice holds
+  the port at, its own output's or the one C wires the row from: its header's own root there is then not compared,
+  and its rows open the registration's root at the leaves C gives (`headerHeldAt`). A member may read
+  registered values, with its own
   registered file as the one statement's, and a value is one tree for every member (`classHeld`): two members' ports of
   one value that differ in its root, leaves, row width, domain or leaf schema refuse, whether or not either is sampled.
 
@@ -503,8 +506,9 @@ def classHeld (ms : Array Member) : V Unit :=
 
 /-- **Every member's registered file opens only its window's committed trees** (`registeredTreesHeld` at the record
 `rec`'s roots by port, `rootsByPort`, built once): a member's own committed port at another root, domain or leaf
-count than the record's (another window's tree, another member's) refuses by name, and so does a port whose value is a
-writer's field tree's name (`WIRED_TREE_WHY`).
+count than the record's (another window's tree, another member's) refuses by name. A member's port whose value is a
+field tree's name is held to the record's root of that tree here, and to the tree its slice holds the port at where
+its header is (`headerHeldAt`), where the read holds the port.
 One pass over the record's roots and the members' registered files. -/
 def treePortsHeld (ms : Array Member) (rec : Json) : V Unit :=
   let byPort := rootsByPort rec
@@ -657,35 +661,6 @@ def membersStructure (p : Params) (ms : Array Member) (c : OneStage.Commitment) 
   heldReadsFiled p.base.verifier ms
   classHeld ms
   treePortsHeld ms c.record
-
-/-- The refusal of a member's root of its own at a port C wires into it (`fieldRoots`): a crossing wire is committed
-once, in its writer's output field's tree, and the reader's row opens that tree by path. -/
-def OWN_ROOT_WHY (member port : String) : String :=
-  s!"member {member}: port {port} is a row of in(S) (C wires it from another block's outputs), and the registration " ++
-    "holds a root of its own for it: a crossing wire is committed once, in its writer's output field's tree"
-
-/-- **The members' roots with their wired ports'**: each member's roots (`roots`), then, for each wire of the wiring
-`W` whose reader units meet the member's (a wire's are its template's own count, so a range's are those of its
-template's earlier ranges on), its writer's output field's tree among the window's trees `ft` (`fieldTreesOf`,
-`fieldRootIn`), the first wire's of each port. A wired port the member holds a root of its own of is refused by name
-(`OWN_ROOT_WHY`). A reader's wired rows are references with paths into that tree; one whose writer's field the record
-names no tree of gets none, so its member's public file naming it is refused by name (`UNWIRED_WHY`). Its cost is the
-members' and the wires' numbers, each lookup among one template's fields. -/
-def fieldRoots (W : Spot.Wires.Wiring) (rs : Array (String × Nat × Nat)) (ms : Array Member)
-    (ft : Std.HashMap String (Array (String × Json))) (roots : Std.HashMap String (Array Json)) :
-    V (Std.HashMap String (Array Json)) :=
-  let lbase := localBases rs
-  ms.foldlM (fun acc m => do
-    let inRange := wireReaches rs lbase m
-    let own := roots.getD m.name #[]
-    if let some w := W.wires.find? fun w => inRange w && own.any (getD · "port" == Json.str w.port) then
-      throw (OWN_ROOT_WHY m.name w.port)
-    let mine := W.wires.foldl (fun (got : Array Json) w =>
-      if got.any (getD · "port" == Json.str w.port) || !inRange w then got
-      else match fieldRootIn ft w.writer w.out w.port with
-        | some r => got.push r
-        | none => got) own
-    pure (acc.insert m.name mine)) roots
 
 /-- **C's wiring under the partition**: the templates of the partition's ranges `rs`, read off C
 (`Spot.RecordText.tmplAt`), in(S)'s row cuts (`ioCuts`), and the wires C's root states (`Spot.Edges.edgesOf`). -/
@@ -1806,8 +1781,12 @@ private def treeRegT (c : Char) (leaves : Nat := 2) (value : String := "committe
 #guard refusal (treePortsHeld #[readerT "R/c0" (treeRegT 'a' (value := "committed/R/c0/z"))] treeRecT) ==
   TREE_OTHER "member R/c0" "x" "R/c0/z" "root"
 #guard refusal (treePortsHeld #[readerT "R/c0" (treeRegT 'c' (value := "w"))] treeRecT) == ""
--- a wired port, its value `W`'s field tree's name: refused whatever its root
-#guard refusal (treePortsHeld #[readerT "R/c0" (treeRegT 'a' (value := "W/o0"))] treeRecT) == WIRED_TREE_WHY "member R/c0" "x"
+-- a member's port at a field tree's name is held to the record's root of that tree; which tree, its header's check says
+#guard refusal (treePortsHeld #[readerT "R/c0" (treeRegT 'a' (value := "W/o0"))] treeRecT) ==
+  TREE_UNHELD "member R/c0" "x" "W/o0"
+-- the one statement's port opens no field tree
+#guard refusal (registeredTreesHeld (rootsByPort treeRecT) "the verifier" (some (treeRegT 'a' (value := "W/o0")))) ==
+  NO_TEMPLATE_WHY "the verifier" "x"
 #guard refusal (treePortsHeld #[readerT "R/c0" (treeRegT 'a' (value := "committed/W/o0"))] treeRecT) ==
   TREE_UNHELD "member R/c0" "x" "W/o0"
 #guard !fieldTreeName "o0" && !fieldTreeName "W/o" && !fieldTreeName "W/ox" && fieldTreeName "a/b/o12"
@@ -1828,10 +1807,27 @@ private def outRegT (port value : String) (c : Char) : Json :=
 -- its own output opened at another root than the registration's tree: refused
 #guard refusal (treePortsHeld #[readerT "W/c0" (outRegT "o0" "W/o0" 'c')] treeOutRecT) ==
   TREE_OTHER "member W/c0" "o0" "W/o0" "root"
--- another template's output tree named as its own output: refused as a wired read
-#guard refusal (treePortsHeld #[readerT "V/c0" (outRegT "o0" "W/o0" 'a')] treeOutRecT) == WIRED_TREE_WHY "member V/c0" "o0"
--- a wired input (port `x`) reading `W`'s tree: still refused
-#guard refusal (treePortsHeld #[readerT "W/c0" (outRegT "x" "W/o0" 'a')] treeOutRecT) == WIRED_TREE_WHY "member W/c0" "x"
+-- a wired input (port `x`) reading `W`'s tree: held to the registration's root, domain and leaves as its output is
+#guard refusal (treePortsHeld #[readerT "W/c0" (outRegT "x" "W/o0" 'a')] treeOutRecT) == ""
+#guard refusal (treePortsHeld #[readerT "W/c0" (outRegT "x" "W/o0" 'c')] treeOutRecT) ==
+  TREE_OTHER "member W/c0" "x" "W/o0" "root"
+
+/-- A slice of two units holding port `x` at `W`'s field tree `W/o0` (a wired row's, `fieldRootIn`) and `z` at a root
+of the member's own. -/
+private def treeSliceT : Json :=
+  Json.mkObj [("population", Lean.toJson (2 : Nat)), ("scheme", Json.str "s"), ("roots", Json.arr #[
+    (rootJ "x" "aa").setObjVal! "tree" (Json.str "W/o0"), rootJ "z" "bb"])]
+
+-- a wired row read at its writer's field tree: the header's own root there, over the rows the member reads, is not compared
+#guard refusal (headerHeldAt #[("x", "W/o0")] #[] treeSliceT (headerT 2 [("x", "cc"), ("z", "bb")])) == ""
+-- unread there, the header's own root is no commitment to the wire's rows
+#guard refusal (headerHeldAt #[] #[] treeSliceT (headerT 2 [("x", "cc"), ("z", "bb")])) == SHARED_UNREAD "x" "W/o0"
+-- a read at another field tree than the one C wires the row from holds nothing
+#guard refusal (headerHeldAt #[("x", "V/o0")] #[] treeSliceT (headerT 2 [("x", "cc"), ("z", "bb")])) ==
+  SHARED_UNREAD "x" "W/o0"
+-- nor does a read at a field tree of a port the slice holds a root of its own of: the header's root is held to that root
+#guard refusal (headerHeldAt #[("z", "W/o0")] #[] treeSliceT (headerT 2 [("x", "aa"), ("z", "cc")])) ==
+  "public file: not the registration's: roots, domains"
 
 /-- `treeRecT` with run input node 3's tree, `input/n3`, at the root of `f`s. -/
 private def treeFreshRecT : Json :=
@@ -1877,11 +1873,29 @@ private def wiredSliceT (W : Spot.Wires.Wiring) : Json :=
   | .error _ => Json.null
 
 #guard refusal (headerHeld (wiredSliceT (wiringT true)) (headerT 2 [("x", "aa"), ("z", "bb")])) == ""
+-- the wire's row keeps its writer's tree's name in the slice
+#guard (match getD (wiredSliceT (wiringT true)) "roots" with
+  | .arr rs => rs.filterMap fun r => if getD r "port" == Json.str "x" then some (getD r "tree") else none
+  | _ => #[]) == #[Json.str "W/y"]
 #guard refusal (headerHeld (wiredSliceT (wiringT true)) (headerT 2 [("x", "cc"), ("z", "bb")])) ==
   "public file: not the registration's: roots, domains"
 #guard refusal (headerHeld (wiredSliceT (wiringT false)) (headerT 2 [("x", "aa"), ("z", "bb")])) == UNWIRED_WHY "x"
 #guard refusal (headerHeld (wiredSliceT (wiringT true "V")) (headerT 2 [("x", "aa"), ("z", "bb")])) ==
   UNWIRED_WHY "x"
+
+/-- `wiringT` with `R`'s port `x` cut two ways, each row wired from `W`'s output `y`: its rows are `x#0` and `x#1`. -/
+private def cutWiringT : Spot.Wires.Wiring :=
+  let W := wiringT true
+  { W with cuts := [("R", [("x", 2)])], wires := W.wires ++ W.wires.map fun w => { w with cut0 := 1 } }
+
+-- a cut port's rows are held under the names the block circuit gives them (`cutRows`), never the bare port
+#guard (cutRows [("x", 2)] #[("x", 32)]).map (·.1) == #[Spot.Wires.rowName "x" 0 2, Spot.Wires.rowName "x" 1 2]
+#guard (cutRows [] #[("x", 32)]).map (·.1) == #[Spot.Wires.rowName "x" 0 1]
+#guard cutWiringT.wires.map cutWiringT.rowsOf == [["x#0"], ["x#1"]]
+#guard refusal (headerHeld (wiredSliceT cutWiringT) (headerT 2 [("x#0", "aa"), ("x#1", "aa"), ("z", "bb")])) == ""
+#guard refusal (headerHeld (wiredSliceT cutWiringT) (headerT 2 [("x", "aa"), ("z", "bb")])) == UNWIRED_WHY "x"
+#guard refusal (headerHeld (wiredSliceT cutWiringT) (headerT 2 [("x#0", "aa"), ("z", "bb")])) ==
+  "public file: not the registration's: roots, domains"
 
 /-- A row of 16 `v16` leaves, a `Gemm{K=16, N=16}` unit's `x` and its output. -/
 private def rowT : Flock.Program.Ty := .array 16 (.value 16)
