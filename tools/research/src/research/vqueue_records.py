@@ -176,7 +176,11 @@ def judge(driver: Landing, rec: dict | None) -> RecordsRun:
     if outcome == "unrun":
         return _keep(rec, RecordsRun(INFRA, f"it never ran or was stopped ({' '.join(ids)})"))
     if outcome == "failed":
-        if mods := _sampled_only(driver, rec, states):
+        try:
+            mods = _sampled_only(driver, rec, states)
+        except Exception:  # noqa: BLE001  (a report or tree it can't read leaves the failure the candidate's: never a dead tick)
+            mods = []
+        if mods:
             return _keep(rec, RecordsRun(INFRA, f"it failed only the sampled recompile of {', '.join(mods)}, which no member "
                                                 "changes: a cached build its run evicted, so it is launched again"))
         return _keep(rec, RecordsRun(FAIL, f"it failed: {why}"))
@@ -184,22 +188,26 @@ def judge(driver: Landing, rec: dict | None) -> RecordsRun:
 
 
 def _sampled_only(driver: Landing, rec: dict, states: dict) -> list[str]:
-    """The modules whose sampled recompile alone failed records run ``rec`` (every failing package's codes in `SAMPLED_CODES`),
-    when the candidate's change since its merge base with `main` holds none of their sources; else none, and the failure is the
-    candidate's.  A Lean report that can't be read is none."""
+    """The modules whose sampled recompile alone failed records run ``rec`` (every failing package's codes, in each of its runs
+    that ran and failed, in `SAMPLED_CODES`), when the candidate's change since its merge base with `main` holds none of their
+    sources; else none, and the failure is the candidate's.  A Lean report that isn't a document, and a `sampled` failure that
+    names no module (the sample couldn't run), are none; one or a tree that can't be read raises, which `judge` takes as none."""
     repo, tip = driver.repo, rec["tip"]
-    rid = next((r for r, (_st, rc, *_) in states.items() if rc not in (0, None)), None)
-    try:
-        report = lean_report(driver.q.store, rid, driver.fetch) if rid else None
-    except Exception:  # noqa: BLE001  (unread, the failure stands as the candidate's)
+    failed = [r for r, (_st, rc, *_) in states.items() if rc not in (0, None, NOT_STARTED, SIGTERM_RC)]
+    failing: list[dict] = []
+    for rid in failed:
+        if not isinstance(report := lean_report(driver.q.store, rid, driver.fetch), dict):
+            return []
+        failing += [p for p in (report.get("packages") or ()) if isinstance(p, dict) and p.get("failure_codes")]
+    if not failing or any(set(p["failure_codes"]) - SAMPLED_CODES
+                          or len(p.get("failure_entries") or ()) != len(p["failure_codes"]) for p in failing):
         return []
-    failing = [p for p in (report.get("packages") or ()) if isinstance(p, dict) and p.get("failure_codes")] \
-        if isinstance(report, dict) else []
-    if not failing or any(set(p["failure_codes"]) - SAMPLED_CODES for p in failing):
+    named = [e for p in failing for c, e in zip(p["failure_codes"], p["failure_entries"]) if c == "sampled"]
+    if not named or not all(isinstance(e, str) and e for e in named):
         return []
-    mods = sorted({e for p in failing for c, e in zip(p["failure_codes"], p.get("failure_entries") or ()) if c == "sampled"})
+    mods = sorted(set(named))
     base = _git(repo, "merge-base", "origin/main", tip, check=False).stdout.strip()
-    if not mods or not base:
+    if not base:
         return []
     files = changed(repo, base, tip)
     sources = {m: m.replace(".", "/") + ".lean" for m in mods}

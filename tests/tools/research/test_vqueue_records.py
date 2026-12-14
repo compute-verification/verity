@@ -136,6 +136,9 @@ def test_a_records_run_that_failed_refuses_its_records_with_why(world, monkeypat
     (["Spot.SecondStagePass"], ["sampled"], INFRA),        # a cached build of a module the candidate doesn't change
     (["A"], ["sampled"], FAIL),                            # its own module (`pkg/A.lean`): the candidate answers for it
     (["Spot.SecondStagePass", "Spot.X"], ["sampled", "axioms"], FAIL),  # beside a failure of another kind
+    ([None], ["sampled"], FAIL),                           # the sample couldn't run: check.py names no module
+    (["Spot.SecondStagePass", None], ["sampled", "sampled"], FAIL),
+    (["Spot.SecondStagePass"], ["sampled", "sampled"], FAIL),          # entries that don't pair with the codes
 ])
 def test_a_records_run_that_failed_only_a_sampled_recompile_of_a_module_no_member_changes_is_infra(world, monkeypatch,
                                                                                                    entries, codes, state):
@@ -155,6 +158,21 @@ def test_a_records_run_that_failed_only_a_sampled_recompile_of_a_module_no_membe
     assert got.state == state and rec["verdict"]["state"] == state, got
     if state == INFRA:
         assert got.why.startswith("it failed only the sampled recompile of Spot.SecondStagePass, which no member changes"), got
+
+
+def test_a_failed_records_run_whose_lean_report_cant_be_read_refuses_and_the_tick_goes_on(world, monkeypatch):
+    """Reading whether only the sample failed it never raises out of `judge`: a report that can't be read leaves the failure the
+    candidate's, as before, where a raise would end every pass of the loop on the same run."""
+    import research.vqueue_records as R
+
+    h, sha = _harness(world, monkeypatch)
+    rec = start(h.d, sha)
+    (rid,) = rec["ids"]
+    h.run_state[rid] = ("failed", 1, None)
+    h.evidence = [_steps_run(h.world.tmp, rid, {LEAN_STEP: "failed"})]
+    monkeypatch.setattr(R, "lean_report", lambda *a: (_ for _ in ()).throw(OSError("gone")))
+    got = judge(h.d, rec)
+    assert (got.state, got.why) == (FAIL, f"it failed: {rid} failed rc=1"), got
 
 
 def test_a_records_run_that_exited_0_without_passing_lean_audit_fails(world, monkeypatch):
