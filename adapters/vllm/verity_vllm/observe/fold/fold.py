@@ -1102,7 +1102,7 @@ class _Fold:
             return
         if token and (view.dtype, w) in _TOKEN_WIDTHS:
             return
-        if w == 1 and view.dtype == "bool" and view.alloc < 0:      # a bit a byte of fold-private storage (`resolver.scratch_bits`)
+        if w == 1 and view.dtype == "bool" and view.alloc < 0:      # a bit a byte of fold-private storage (`resolver.scratch_rows`)
             return
         raise FoldError(f"{what}: {w}-bit leaves vs a {view.dtype} view {view!r}")
 
