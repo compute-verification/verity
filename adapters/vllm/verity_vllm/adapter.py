@@ -415,12 +415,13 @@ class Epoch:
             kv = w["header"]["config"].get("kv_cache_dtype", "auto")
             for rank in sorted({b.rank for b in mine}):
                 t = time.monotonic()
+                # a rank's record is folded at the steps of its own units alone
+                asked = sorted({where[b]["step"] - first for b in mine if b.rank == rank})
                 try:
                     rec = fold_recording(into / f"rank{rank}", role=str(phi.model.get("role") or phi.model.get("repo")),
                                          hf_config=phi.hf_config, world=int(phi.tp["world"]), rank=rank, kv_cache_dtype=kv,
                                          repo=phi.model.get("repo"), revision=phi.model.get("revision"),
-                                         target=phi.target_profile().to_json(), requests=_before(w, first),
-                                         steps=[s - first for s in steps])
+                                         target=phi.target_profile().to_json(), requests=_before(w, first), steps=asked)
                 except Unreadable as e:
                     self.missed.update({b: str(e) for b in mine if b.rank == rank})
                     continue

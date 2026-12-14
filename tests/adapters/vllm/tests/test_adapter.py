@@ -190,7 +190,7 @@ def test_a_stage_two_blocks_values_are_recorded_in_a_replay_of_the_stage_one_blo
         "recorded/block-0/rank0", "recorded/block-1/rank0", "recorded/block-1/rank1"]
     assert replayed.folded[0][1]["world"] == 8 and replayed.folded[0][1]["kv_cache_dtype"] == "fp8_ds_mla"
     assert [k["rank"] for _, k in replayed.folded] == [0, 0, 1] and replayed.folded[0][1]["target"]["card"]
-    assert [k["steps"] for _, k in replayed.folded] == [[0], [0, 1], [0, 1]]   # the steps asked for, the recording's first 0
+    assert [k["steps"] for _, k in replayed.folded] == [[0], [0], [0, 1]]   # a rank's own units' steps, the recording's first 0
     assert replayed.folded[1][1]["requests"] == [
         {"request_id": "a", "prompt_token_ids": [*PROMPT_A, 7, 8, 9], "seed": None},
         {"request_id": "b", "prompt_token_ids": [*PROMPT_B, 20, 21], "seed": 3}]
