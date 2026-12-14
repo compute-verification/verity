@@ -51,7 +51,7 @@ def test_the_prod_arms_start_the_published_arms_server_and_are_costed_over_prod(
     prods = ("prod", "prod-again", "prod-record", "prod-seeded", "prod-trace", "prod-tick", "prod-all-on",
              "prod-routes", "prod-record-routes", "prod-record-routes-no-cache", "prod-record-routes-no-mtp-no-cache",
              "prod-record-bisect", "prod-steps", "prod-steps-kv-writes", "prod-steps-full-decode-only", "prod-steps-seeded",
-             "prod-pearl-plus")
+             "prod-pearl-plus", "prod-carried", "prod-topk", "prod-topk-again", "prod-epoch")
     assert {S.stock_of(a) for a in S.ARMS if a not in prods} == {"compiled"}
     assert S.stock_of("no such arm") == "compiled" and all(n in S.ARMS and not S.changes_of(n) for n in S.STOCK)
     # the recipe is one model's; its arms serve at the job's context limit, the same for the three
@@ -95,8 +95,9 @@ def test_what_prod_record_differs_from_prod_by_is_read_apart_by_two_arms(tmp_pat
     # sent is not, so its seconds are no reading of the noise between two of prod's starts
     assert S.same_engine("prod-again", "prod") and not S.same_engine("prod-seeded", "prod")
     assert not any(S.same_engine(a, b) for a in names for b in names if a < b)
-    # no other arm is sent seeds without keeping the record
-    assert [n for n, a in S.ARMS.items() if a.seeds] == ["prod-seeded", "prod-tick", "prod-steps-seeded"]
+    # no other arm is sent seeds without keeping the record, but prod-topk in its two lifetimes, which an epoch is costed over
+    assert [n for n, a in S.ARMS.items() if a.seeds] == ["prod-topk", "prod-topk-again", "prod-epoch", "prod-seeded",
+                                                         "prod-tick", "prod-steps-seeded"]
 
 
 def test_an_arms_meta_holds_the_value_settings_in_force_in_the_environment_its_server_is_started_with(
