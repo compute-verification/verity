@@ -385,7 +385,9 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
     values the recording kept; of another step the fold then reads its allocations only). Refused (`Unreadable`)
     where the fold reads no Call of it. ``values=False`` reads a recording that kept its log alone: its Calls, and
     what each reads (`Recorded.wanted`). A recording with no run header of its own is read under
-    one made of these arguments and of what the rank's model attested beside the log (`kernel_readback.BACKENDS`)."""
+    one made of these arguments (each of ``requests`` with its seed and how it samples, where it states them: greedy
+    when every one states a temperature of 0) and of what the rank's model attested beside the log
+    (`kernel_readback.BACKENDS`)."""
     from verity_vllm.check import fold_compare
     from verity_vllm.check.fold_compare import Values, _attach_specs
     from verity_vllm.observe.events import (
@@ -410,9 +412,10 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
         events = [e for pre, step in split_steps(events)
                   for e in (*pre, *(step if step and step[0].step in keep else (x for x in step if isinstance(x, between))))]
     if not any(isinstance(e, RunHeader) for e in events):
-        workload = {"requests": [{"request_id": r["request_id"], "prompt_token_ids": list(r["prompt_token_ids"]),
-                                  **({"seed": r["seed"]} if r.get("seed") is not None else {})} for r in requests],
-                    "sampling": {"greedy": False}}
+        asked = [{"request_id": r["request_id"], "prompt_token_ids": list(r["prompt_token_ids"]),
+                  **{k: r[k] for k in ("seed", "temperature", "top_p", "top_k") if r.get(k) is not None}} for r in requests]
+        # greedy is a fact of every request's own temperature; one that states none is not taken as greedy
+        workload = {"requests": asked, "sampling": {"greedy": bool(asked) and all(r.get("temperature") == 0.0 for r in asked)}}
         attested = directory / kernel_readback.BACKENDS
         profile = {"cache": {"kv_cache_dtype": kv_cache_dtype}, **({"target": dict(target)} if target else {}),
                    **({"backends": json.loads(attested.read_text())} if attested.is_file() else {})}

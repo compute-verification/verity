@@ -651,7 +651,8 @@ def _unstable(interior: tuple[Mapping[str, Any], Any], again: tuple[Mapping[str,
 
 def _before(w: Mapping[str, Any], step: int) -> list[dict[str, Any]]:
     """Each request of the stage-one block ``w`` with the token ids it had before step ``step``: its prompt and the
-    tokens it had emitted, under the id a recording names it by (`engine_driver.external_id`)."""
+    tokens it had emitted, under the id a recording names it by (`engine_driver.external_id`), with its seed and how
+    it samples (`_sampled`)."""
     from verity_vllm.engine.engine_driver import external_id
 
     had = {h["id"]: (h, [*h["prompt"], *h["tokens"]]) for h in (*w["held"], *w["arrivals"])}
@@ -660,8 +661,14 @@ def _before(w: Mapping[str, Any], step: int) -> list[dict[str, Any]]:
             break
         for rid, ids in w["steps"][s]["tokens"].items():
             had[rid][1].extend(ids)
-    return [{"request_id": external_id(rid), "prompt_token_ids": ids, "seed": r["sampling"].get("seed")}
+    return [{"request_id": external_id(rid), "prompt_token_ids": ids, "seed": r["sampling"].get("seed"), **_sampled(r["sampling"])}
             for rid, (r, ids) in had.items()]
+
+
+def _sampled(s: Mapping[str, Any]) -> dict[str, Any]:
+    """How a request of the advice samples, as a run header's request record states it: what `_params` gives the
+    replay's engine."""
+    return {"temperature": float(s.get("temperature", 0.0)), "top_p": float(s.get("top_p", 1.0)), "top_k": int(s.get("top_k", 0) or 0)}
 
 
 def _params(r: Mapping[str, Any]) -> Any:

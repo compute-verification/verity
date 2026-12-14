@@ -277,8 +277,8 @@ def test_a_stage_two_blocks_values_are_those_of_the_call_that_produced_its_value
     assert job["weights"] and job["evaluate"] and job["templates"] == str(tmp_path / A.TEMPLATES)
     assert (job["fold"]["world"], job["fold"]["rank"], job["fold"]["kv_cache_dtype"]) == (8, 1, "fp8_ds_mla") and job["fold"]["target"]["card"]
     assert job["fold"]["requests"] == [     # each request with the tokens it had before the job's step
-        {"request_id": "a", "prompt_token_ids": [*PROMPT_A, 7, 8, 9], "seed": None},
-        {"request_id": "b", "prompt_token_ids": [*PROMPT_B, 20, 21], "seed": 3}]
+        {"request_id": "a", "prompt_token_ids": [*PROMPT_A, 7, 8, 9], "seed": None, "temperature": 0.0, "top_p": 1.0, "top_k": 0},
+        {"request_id": "b", "prompt_token_ids": [*PROMPT_B, 20, 21], "seed": 3, "temperature": 0.7, "top_p": 0.95, "top_k": 0}]
     assert set(got) == set(blocks) - {blocks[2]}      # a gap is no Call: it gets no values
     ins, outs = got[blocks[1]]
     assert sorted(ins) == ["operand1"] and sorted(outs) == ["result0"] and ins["operand1"].tolist() == [1, 1, 0]
@@ -339,7 +339,8 @@ def test_a_recording_is_read_with_each_request_under_the_id_it_names_it_by() -> 
     served = "cmpl-x-0-90fe0fb8"   # the engine's own id of the server's request cmpl-x-0, which a recording drops the tail of
     w = {"held": [{"id": served, "prompt": [1, 2], "tokens": [3], "sampling": {"seed": 5}}], "arrivals": [],
          "steps": {4: {"tokens": {served: [9]}}, 5: {"tokens": {served: [8]}}}}
-    assert A._before(w, 5) == [{"request_id": "cmpl-x-0", "prompt_token_ids": [1, 2, 3, 9], "seed": 5}]
+    assert A._before(w, 5) == [{"request_id": "cmpl-x-0", "prompt_token_ids": [1, 2, 3, 9], "seed": 5, "temperature": 0.0, "top_p": 1.0,
+                                "top_k": 0}]
 
 
 def test_a_replay_that_is_not_the_served_block_and_a_value_the_interior_does_not_hold_are_refused(replayed) -> None:
