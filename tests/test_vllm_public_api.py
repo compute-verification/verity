@@ -195,6 +195,12 @@ PUBLIC = {
                                          "reads it from serving's record (Window, Arrival), the steps a window names "
                                          "recorded by the observer on every rank (observe, observed); "
                                          "benchmarks/serve_tax's rerun.py hands it an arm's windows",
+    "verity_vllm.pipeline.epoch_plugin": "I1: an epoch's record under vLLM's own OpenAI server: its general plugin "
+                                         "(register), configured by VERITY_EPOCH, and the names of an epoch's files; "
+                                         "benchmarks/serve_tax's prod-epoch arm serves under it",
+    "verity_vllm.adapter": "I1: the adapter's interface to Verity's prover: what it registers (Adapter.registration) and "
+                           "each epoch's advice, circuit description and values (Epoch, StageOne, StageTwo), which "
+                           "benchmarks/serve_tax's epoch.py takes through the protocol's steps",
     "verity_vllm.pipeline.scheme_plugin": "I1: schemes turned on by name inside vLLM's own OpenAI server: its general "
                                           "plugin (register) and ASGI middleware (Front), configured by VERITY_PROTOCOLS, "
                                           "which serve-tax's tick arms and the trace corpus serve under",
