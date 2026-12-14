@@ -1,6 +1,6 @@
 """A folded Call evaluated on its captured operands and held to the capture's output snapshots.
 
-A Call's operand is the snapshot of its view taken before the Call ran, else its provenance (`operands`); a producer's words
+A Call's operand is the snapshot of its view taken before the Call ran, else its provenance (`operand`); a producer's words
 are its output view's snapshot, the last before another Call writes its allocation (`producer_words`); a Call's returns
 are held to its output snapshots, a late write to the first later one that holds it (`call_twin`).
 """
@@ -18,8 +18,8 @@ from verity.circuits.types import Array
 from verity_vllm.check.fold_compare import _component_ranges, _in_place
 from verity_vllm.commit import challenge
 
-__all__ = ["call_twin", "constant_words", "embedding_operands", "gemm_rows", "gemm_rows_twin", "later_snapshots", "operands",
-           "producer_words", "write_events"]
+__all__ = ["call_twin", "constant_words", "embedding_operands", "gemm_rows", "gemm_rows_twin", "later_snapshots", "operand",
+           "operands", "producer_words", "write_events"]
 
 _CONSTANTS: dict[str, np.ndarray] = {}
 
@@ -67,35 +67,37 @@ def producer_words(m: dict | None, store: Any, lo: int, hi: int, idx: int,
     return w
 
 
-def operands(res: Any, store: Any, vals: Any, m: dict, first: str = "snapshot", upto: int | None = None) -> list[np.ndarray]:
-    """Each operand's words from one of two sources, ``first`` and the other as fallback: the operand view's snapshot the
+def operand(res: Any, store: Any, vals: Any, m: dict, k: int, first: str = "snapshot") -> np.ndarray:
+    """Operand ``k``'s words from one of two sources, ``first`` and the other as fallback: the operand view's snapshot the
     capture took at the Call (the latest before it, for an in-place Call), or provenance (weights, prompt, the producing Call's
     output snapshot). Neither is right everywhere: a producer's snapshot at its own event can predate its write (the router's
     logits, which the gate GEMM writes later), so only the reader's snapshot holds them; a view's latest snapshot can predate
-    its producer's write.  ``upto`` reads only the first operands."""
-    node = res.body.nodes[m["node"]]
-    out = []
-    for k, a in enumerate(node.args[:upto]):
-        view = m["operand_views"][k] if k < len(m["operand_views"]) else None
+    its producer's write."""
+    a = res.body.nodes[m["node"]].args[k]
+    view = m["operand_views"][k] if k < len(m["operand_views"]) else None
 
-        def snap(view=view, a=a, k=k):
-            if view is None or view.numel != a.refs.count:
-                raise LookupError(f"operand {k}: no snapshot view")
-            s = store.find(view, before=m["event"] if _in_place(m) else m["event"] + 1)
-            if s is None:
-                raise LookupError(f"operand {k}: no snapshot of {view!r} before event {m['event']}")
-            return store.extract(s, view)
+    def snap() -> np.ndarray:
+        if view is None or view.numel != a.refs.count:
+            raise LookupError(f"operand {k}: no snapshot view")
+        s = store.find(view, before=m["event"] if _in_place(m) else m["event"] + 1)
+        if s is None:
+            raise LookupError(f"operand {k}: no snapshot of {view!r} before event {m['event']}")
+        return store.extract(s, view)
 
-        def prov(a=a):
-            return vals.of_refs(a.refs)
+    def prov() -> np.ndarray:
+        return vals.of_refs(a.refs)
 
-        a_, b_ = (snap, prov) if first == "snapshot" else (prov, snap)
-        try:
-            w = a_()
-        except LookupError:
-            w = b_()
-        out.append(np.asarray(w).astype(np.uint64))
-    return out
+    a_, b_ = (snap, prov) if first == "snapshot" else (prov, snap)
+    try:
+        w = a_()
+    except LookupError:
+        w = b_()
+    return np.asarray(w).astype(np.uint64)
+
+
+def operands(res: Any, store: Any, vals: Any, m: dict, first: str = "snapshot", upto: int | None = None) -> list[np.ndarray]:
+    """Each operand's words (`operand`), of the first ``upto`` operands alone where it is given."""
+    return [operand(res, store, vals, m, k, first) for k in range(len(res.body.nodes[m["node"]].args[:upto]))]
 
 
 def embedding_operands(store: Any, m: dict, tok: np.ndarray) -> tuple[Any, list[np.ndarray]]:
@@ -126,10 +128,12 @@ def gemm_rows(spec: Any) -> bool:
     return isinstance(w.elem, Array) and w.elem == x and w.n == ret.n == spec.bindings["N"]
 
 
-def gemm_rows_twin(store: Any, m: dict, x: np.ndarray, sample: int, seed: int) -> dict:
-    """A `gemm_rows` Call evaluated on its captured output's argmax row and ``sample`` rows a generator seeded ``seed`` picks,
-    each output row from its own row of w's snapshot, and held to the captured output at those rows (``rows``)."""
-    from verity.circuits.evaluation import evaluate_batch
+def gemm_rows_twin(store: Any, m: dict, x: np.ndarray, sample: int, seed: int, evaluate: Any = None) -> dict:
+    """A `gemm_rows` Call evaluated on ``sample`` rows a generator seeded ``seed`` picks and, where the capture holds that
+    row of w, on its captured output's argmax row, each output row from its own row of w's snapshot, and held to the
+    captured output at those rows (``rows``). ``evaluate`` stands in for `evaluate_batch`."""
+    if evaluate is None:
+        from verity.circuits.evaluation import evaluate_batch as evaluate
     spec = m["_spec"]
     N = spec.bindings["N"]
     out, wv = m["output_views"][-1], m["operand_views"][1]
@@ -138,16 +142,19 @@ def gemm_rows_twin(store: Any, m: dict, x: np.ndarray, sample: int, seed: int) -
         return {"compared": 0, "agree": None, "why": "no output snapshot or no two-dimensional weight view"}
     want = store.extract(s, out).astype(np.uint64)
     top = int(np.argmax(_ordered(want, out.dtype)))
-    rows = sorted({top, *challenge.generator(seed).choice(N, min(sample, N), replace=False).tolist()})
-    ws = []
-    for n in rows:
+    sampled = set(challenge.generator(seed).choice(N, min(sample, N), replace=False).tolist())
+    rows, ws = [], []
+    for n in sorted({top, *sampled}):
         row = dataclasses.replace(wv, offset=wv.offset + n * wv.strides[0], shape=wv.shape[1:], strides=wv.strides[1:])
         rs = store.find(row, before=m["event"] + 1)
+        if rs is None and n not in sampled:
+            continue
         if rs is None:
             raise LookupError(f"no snapshot of the weight's row {n} before event {m['event']}")
+        rows.append(n)
         ws.append(store.extract(rs, row).astype(np.uint64))
     sub = bind(spec.defn, **{**spec.bindings, "N": len(rows)})
-    got = np.asarray(evaluate_batch(sub, x.reshape(1, -1), np.concatenate(ws).reshape(1, -1))).reshape(-1)
+    got = np.asarray(evaluate(sub, x.reshape(1, -1), np.concatenate(ws).reshape(1, -1))).reshape(-1)
     diff = [n for n, g in zip(rows, got) if int(g) != int(want[n])]
     return {"compared": len(rows), "of": N, "agree": not diff, "first_diff": diff[:4], "rows": rows, "argmax": top}
 

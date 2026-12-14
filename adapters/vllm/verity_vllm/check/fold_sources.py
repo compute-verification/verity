@@ -123,7 +123,11 @@ class SnapshotStore:
         # `_raw` raised IsADirectoryError the first time a boundary value lived in a skipped alloc — OLMoE B8-static's
         # 1300-token step 0); they are kept aside for the report.
         self.skipped: list[dict] = [e for e in entries if isinstance(e, dict) and e.get("skipped")]
-        self.entries: list[Snapshot] = [self._entry(e, default_layout) for e in entries if not (isinstance(e, dict) and e.get("skipped"))]
+        self._file([self._entry(e, default_layout) for e in entries if not (isinstance(e, dict) and e.get("skipped"))])
+
+    def _file(self, entries: list[Snapshot]) -> None:
+        """Hold ``entries``, by event and by allocation in event order."""
+        self.entries = entries
         self.by_event: dict[int, list[Snapshot]] = defaultdict(list)
         self.by_alloc: dict[int, list[Snapshot]] = defaultdict(list)
         for s in self.entries:
