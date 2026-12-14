@@ -394,7 +394,7 @@ class Epoch:
         return into, steps[0]
 
     def _stage_two(self, blocks: list[StageTwo]) -> dict[Block, tuple[Values, Values]]:
-        from verity_vllm.check.match.recorded import fold_recording
+        from verity_vllm.check.match.recorded import Unreadable, fold_recording
 
         adapter = self.adapter
         if adapter is None:
@@ -415,12 +415,17 @@ class Epoch:
             kv = w["header"]["config"].get("kv_cache_dtype", "auto")
             for rank in sorted({b.rank for b in mine}):
                 t = time.monotonic()
-                rec = fold_recording(into / f"rank{rank}", role=str(phi.model.get("role") or phi.model.get("repo")),
-                                     hf_config=phi.hf_config, world=int(phi.tp["world"]), rank=rank, kv_cache_dtype=kv,
-                                     repo=phi.model.get("repo"), revision=phi.model.get("revision"),
-                                     target=phi.target_profile().to_json(), requests=_before(w, first),
-                                     steps=[s - first for s in steps])
-                self.replays[k].setdefault("fold_s", {})[rank] = time.monotonic() - t
+                try:
+                    rec = fold_recording(into / f"rank{rank}", role=str(phi.model.get("role") or phi.model.get("repo")),
+                                         hf_config=phi.hf_config, world=int(phi.tp["world"]), rank=rank, kv_cache_dtype=kv,
+                                         repo=phi.model.get("repo"), revision=phi.model.get("revision"),
+                                         target=phi.target_profile().to_json(), requests=_before(w, first),
+                                         steps=[s - first for s in steps])
+                except Unreadable as e:
+                    self.missed.update({b: str(e) for b in mine if b.rank == rank})
+                    continue
+                finally:
+                    self.replays[k].setdefault("fold_s", {})[rank] = time.monotonic() - t
                 for b in mine:
                     if b.rank != rank:
                         continue
