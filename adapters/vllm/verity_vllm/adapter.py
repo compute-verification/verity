@@ -12,7 +12,7 @@ values. Only the prover's code calls it; the adapter commits, samples, proves an
 
 An epoch is a stored record, a directory another process reads too: the serving engine core writes its advice and the
 K/V cache at each boundary there (`pipeline.epoch_plugin`, under vLLM's own server), and `Epoch.circuit` compiles the
-advice into the description beside it (`pipeline.epoch_circuit`), in the caller's process and never on the engine's
+advice into the description beside it (`program.predict.epoch_circuit`), in the caller's process and never on the engine's
 thread. One engine core records one epoch.
 
 A stage-one block (`StageOne`) is the engine steps between two boundaries. Its values come from storage: in, the K/V
@@ -51,7 +51,7 @@ from pathlib import Path
 from typing import Any
 
 from verity_vllm.pipeline import epoch_plugin as plugin
-from verity_vllm.pipeline.epoch_circuit import Compiler
+from verity_vllm.program.predict.epoch_circuit import Compiler
 from verity_vllm.program.predict.phi import Phi
 
 __all__ = ["Adapter", "Block", "Epoch", "Log", "Registration", "StageOne", "StageTwo", "Values"]
@@ -162,7 +162,7 @@ class _Compiled(Log):
 
 def _compiler_files() -> list[Path]:
     package = Path(__file__).resolve().parent
-    return sorted([package / "pipeline" / "epoch_circuit.py", *(package / "program" / "predict").glob("*.py")])
+    return sorted((package / "program" / "predict").glob("*.py"))
 
 
 class Adapter:
@@ -413,7 +413,7 @@ class Epoch:
         """The interior of the stage-one block ``boundary`` opens (the module's docstring), by rank: the index of its
         steps, the block's first step 0 (each one's ``step``, its ``at`` and ``n``, its values' place among the
         records, and its ``signature``, which steps that ran the same calls on the same shapes share), and the records
-        (`observe.capture.DIGEST`: a value's call, its path there, its bytes and their SHA-512; a value too large or
+        (`observe.digests.DIGEST`: a value's call, its path there, its bytes and their SHA-512; a value too large or
         not readable on the host is listed without one). It holds no value. Under ``steps``, engine steps of the
         block, it is the interior of those steps alone, which the replay alone observes; the block's stage-two blocks
         are then in them, and without ``steps`` it is the interior the epoch last made of the block, or the whole."""
@@ -424,7 +424,7 @@ class Epoch:
         return self._interiors[boundary][1]
 
     def _interior(self, w: Mapping[str, Any], steps: tuple[int, ...] | None) -> dict[int, tuple[dict[str, Any], Any]]:
-        from verity_vllm.observe.capture import read_digests
+        from verity_vllm.observe.digests import read_digests
 
         if self.adapter is None:
             raise RuntimeError("a block's interior comes from a replay, and this epoch was given no adapter")
@@ -467,7 +467,7 @@ class Epoch:
 
     def _stage_two(self, blocks: list[StageTwo]) -> dict[Block, tuple[Values, Values]]:
         from verity_vllm.check.match import recorded as R
-        from verity_vllm.observe.capture import read_digests
+        from verity_vllm.observe.digests import read_digests
 
         adapter = self.adapter
         if adapter is None:
@@ -564,9 +564,11 @@ def _send(job: Callable[[dict[str, Any]], dict[str, Any]], arg: dict[str, Any], 
 
     try:
         to.send((True, job(arg)))
-    except Exception:  # noqa: BLE001 - raised again in the process that started this one
-        to.send((False, traceback.format_exc()))
-    to.close()
+    except Exception:
+        to.send((False, traceback.format_exc()))   # raised again in the process that started this one
+        raise
+    finally:
+        to.close()
 
 
 def _bounded(job: Callable[[dict[str, Any]], dict[str, Any]], jobs: list[dict[str, Any]], workers: int, limit_s: float,
@@ -624,7 +626,7 @@ def _step(index: Mapping[str, Any], step: int) -> Mapping[str, Any]:
 
 
 def _value(index: Mapping[str, Any], step: Mapping[str, Any], row: Any) -> tuple[int, str, int, int, bytes]:
-    """A record of step ``step`` of an interior (`observe.capture.DIGEST`) under its index: the call's place among
+    """A record of step ``step`` of an interior (`observe.digests.DIGEST`) under its index: the call's place among
     its step's calls, the path, the kind, the bytes and the digest."""
     return (int(row["event"]) - step["first"], index["paths"][int(row["path"])], int(row["kind"]), int(row["nbytes"]),
             row["digest"].tobytes())

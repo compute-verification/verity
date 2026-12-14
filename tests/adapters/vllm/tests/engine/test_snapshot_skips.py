@@ -41,7 +41,7 @@ def _capture():
     capture = C.Capture.__new__(C.Capture)
     capture.cfg = SimpleNamespace(snapshot_steps=frozenset({3}), snapshot_max_bytes=1 << 20, snapshot_max_bytes_op=None,
                                   snapshot_wanted=None)
-    capture._cur, capture._dig_sig = SimpleNamespace(step=3, n_snap=0), None
+    capture._cur, capture._digests = SimpleNamespace(step=3, n_snap=0), None
     capture.storage = SimpleNamespace(view_of=lambda t: _View())
     capture.root_allocs, capture._snap_index, capture._snap_pending, capture.errors = set(), [], [], []
     capture._arena, capture._kv_num_blocks = _Arena(), None

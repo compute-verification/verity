@@ -201,6 +201,9 @@ PUBLIC = {
     "verity_vllm.adapter": "I1: the adapter's interface to Verity's prover: what it registers (Adapter.registration) and "
                            "each epoch's advice, circuit description and values (Epoch, StageOne, StageTwo), which "
                            "benchmarks/serve_tax's epoch.py takes through the protocol's steps",
+    "verity_vllm.observe.digests": "I1: the digests an observer keeps of the values a replay's steps produce: their records "
+                                   "(DIGEST), as Epoch.interior returns them, and their files, which "
+                                   "benchmarks/serve_tax's tests write as an observer does",
     "verity_vllm.pipeline.scheme_plugin": "I1: schemes turned on by name inside vLLM's own OpenAI server: its general "
                                           "plugin (register) and ASGI middleware (Front), configured by VERITY_PROTOCOLS, "
                                           "which serve-tax's tick arms and the trace corpus serve under",

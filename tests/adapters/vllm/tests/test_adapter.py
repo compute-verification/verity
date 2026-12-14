@@ -21,7 +21,7 @@ from tests.pipeline.test_carried_pool import BLOCK_BYTES, edge_dir, rows_of, wor
 from verity_vllm import adapter as A
 from verity_vllm.pipeline import carried_pool as P
 from verity_vllm.pipeline import epoch_plugin as EP
-from verity_vllm.pipeline.epoch_circuit import Compiler
+from verity_vllm.program.predict.epoch_circuit import Compiler
 from verity_vllm.program.predict.step_needs import workload_phi
 
 CLASS_G_ROW = "glm53__fp8__h200__tp8__b8__i256__o32__mixed-arrivals__greedy__eager"
@@ -132,7 +132,7 @@ def digests(d: Path, rank: int, steps: list[int], lo: int, off: int = 0, base: i
     """A rank's digests in ``d`` as a capture writes them (`observe.capture`), of ``steps`` of a window whose first is
     ``lo``: `VALUES` values a step, value j of step s the call ``base`` + 100 s + j's, its digest of the rank, the
     step, j and ``off``."""
-    from verity_vllm.observe import capture as C
+    from verity_vllm.observe import digests as C
 
     d.mkdir(parents=True, exist_ok=True)
     rows = np.zeros(VALUES * len(steps), C.DIGEST)

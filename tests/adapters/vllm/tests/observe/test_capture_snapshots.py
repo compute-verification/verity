@@ -373,7 +373,7 @@ def test_with_views_wanted_a_listed_step_copies_those_alone_whatever_their_size_
 def _digests(d) -> tuple[dict, Any]:
     import numpy as np
 
-    from verity_vllm.observe.capture import DIGEST
+    from verity_vllm.observe.digests import DIGEST
 
     return json.loads((d / "digests.json").read_text()), np.fromfile(d / "digests.bin", dtype=DIGEST)
 
@@ -450,7 +450,7 @@ def test_a_value_over_the_limit_is_listed_without_a_digest_and_a_custom_calls_ar
     capture._after_call(1001, "_C.a_custom_op.default", (small,), {"x": small}, None)
     capture._after_launch(1002, "a kernel", {"w": capture.model.table, "x": small, "n": 3})
     capture._after_call(1003, "aten.view.default", (small,), {}, small)
-    capture._close_digests(st)
+    capture._digests.end(st.step, capture.rec.next_id)
     capture._cur = None
     capture.close()
     index, rows = _digests(tmp_path / "digests")

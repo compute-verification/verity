@@ -1,11 +1,17 @@
-"""`pipeline.epoch_circuit`: an epoch's circuit description compiled from its advice a record at a time."""
+"""`program.predict.epoch_circuit`: an epoch's circuit description compiled from its advice a record at a time."""
 from __future__ import annotations
 
 from collections import Counter
 
 import pytest
 
-from verity_vllm.pipeline.epoch_circuit import SCHEMA, Compiler, compile_records, sampling_kinds, unit_at
+from verity_vllm.program.predict.epoch_circuit import (
+    SCHEMA,
+    Compiler,
+    compile_records,
+    sampling_kinds,
+    unit_at,
+)
 from verity_vllm.program.predict.step_needs import StepNeeds, workload_phi
 
 CLASS_G_ROW = "glm53__fp8__h200__tp8__b8__i256__o32__mixed-arrivals__greedy__eager"

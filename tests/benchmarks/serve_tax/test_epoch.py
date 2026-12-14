@@ -42,7 +42,7 @@ ADVICE = [
 HELD = [[{"id": "a", "n": 0, "status": "WAITING", "preemptions": 0}], [{"id": "a", "n": 2, "status": "PREEMPTED", "preemptions": 1}],
         [{"id": "a", "n": 4, "status": "PREEMPTED", "preemptions": 2}], []]
 COPIED, WIDTH = [[], [1, 2], [3], [4]], 48
-#: the bytes of a record of an interior (`observe.capture.DIGEST`)
+#: the bytes of a record of an interior (`observe.digests.DIGEST`)
 E_DIGEST = 8 + 4 + 1 + 8 + 64
 FULL = json.loads((HF_CONFIG_DIR / "GLM53.config.json").read_text())
 STAND_IN = stand_in.cut(FULL, layers=7, experts=16, heads=8)
@@ -74,7 +74,7 @@ VALUES = 6
 def digests(d: Path, steps: list[int], lo: int, base: int = 0) -> None:
     """A rank's digests in ``d`` as a capture writes them, of ``steps`` of a window whose first is ``lo``: `VALUES`
     values a step, value j of step s the call ``base`` + 100 s + j's."""
-    from verity_vllm.observe import capture as C
+    from verity_vllm.observe import digests as C
 
     d.mkdir(parents=True, exist_ok=True)
     rows = np.zeros(VALUES * len(steps), C.DIGEST)
@@ -231,7 +231,7 @@ def test_under_interior_steps_the_first_coin_samples_the_steps_whose_interior_is
         assert t["interior"]["commit"]["rows"] == 1 and t["opened"] is True and t["sampled"] == VALUES
         (step,) = {b.step for b in epoch.found if epoch.found[b]["block"] == t["block"]}
         # the replay that hashes the interior observes that step alone, where the block has others
-        interior = next(w for w in adapter.second_engine.windows if w.into and w.into.name == A.INTERIOR and w.lo == 2 * t["block"])
+        interior = next(w for w in adapter.second_engine.windows if w.digest is not False and w.lo == 2 * t["block"])
         assert interior.digest == ([step] if steps > 1 else True)
 
 

@@ -36,14 +36,7 @@ nothing else of the step.  A step of a full-size model has more tensors than a c
 names are few.
 
 Digests (`digest_dir`): of every step, logged or not (or of `digest_steps` alone), the SHA-512 of each value its
-calls produce, in the order they produce them: the tensors an aten call returns, unless it returns a view of what it
-was given or memory it did not write (``empty``); every tensor another call (a custom op, a Python entry point, a
-Triton launch) is handed or returns, which it may have written. Each is
-copied as a snapshot is and hashed at the step's end, and nothing of it is kept but the digest: ``digests.bin`` holds
-a record a value (`DIGEST`: the call's id, the tensor's path there, the bytes its view spans and their digest; a
-weight or buffer has none, and one over `digest_max_bytes` or not readable on the host is listed without one), and
-``digests.json`` each step's place in it, with the step's first call id and its signature: a hash of its calls' names
-and of the shapes of what they produced, which two steps that ran the same calls share.
+calls produce, kept without the value (`observe.digests`).
 
 A step that is not logged (`log_steps`), hashed or listed for snapshots runs unobserved: its calls take no id, so a
 call's id counts the calls of the observed steps before it, and its place in its own step is what two captures that
@@ -52,11 +45,9 @@ observe other steps share.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import time
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -65,9 +56,9 @@ import torch
 
 from verity_vllm.engine import hooks
 from verity_vllm.engine.build import Engine
-from verity_vllm.observe import capture_draft, triton_adapter
-from verity_vllm.observe.capture_draft import DRAFTER_PREFIX
+from verity_vllm.observe import capture_draft, capture_roots, triton_adapter
 from verity_vllm.observe.capture_types import ObserverConfig, _Step
+from verity_vllm.observe.digests import Digests
 from verity_vllm.observe.events import (
     Event,
     Note,
@@ -101,7 +92,6 @@ from verity_vllm.observe.pinned import (
 )
 from verity_vllm.observe.runners import (
     SAMPLE_METHOD,
-    input_buffers,
     live_step,
     runner_kind,
     scheduled_block_rows,
@@ -109,22 +99,7 @@ from verity_vllm.observe.runners import (
 from verity_vllm.observe.storage import StorageAdapter
 from verity_vllm.records.schema_ids import CAPTURE_SNAPSHOTS_SCHEMA
 
-__all__ = ["DIGEST", "Capture", "ObserverConfig", "read_digests", "runner_kind"]
-
-#: a record of ``digests.bin``: the call's id, the tensor's path there (its number in ``digests.json``'s ``paths``),
-#: whether it was hashed (0; 1: over the limit, 2: not readable on the host), its bytes and their SHA-512
-DIGEST = np.dtype([("event", "<i8"), ("path", "<i4"), ("kind", "u1"), ("nbytes", "<i8"), ("digest", "u1", (64,))])
-DIGESTS, DIGEST_INDEX = "digests.bin", "digests.json"
-#: the calls that hand back memory they did not write, whose bytes are no value
-UNWRITTEN = ("aten.empty", "aten.new_empty")
-#: the threads a step's copies are hashed on
-HASH_THREADS = 8
-
-
-def read_digests(directory: Path) -> tuple[dict[str, Any], np.ndarray]:
-    """A capture's digests in ``directory`` (the module's docstring): the index and the records."""
-    directory = Path(directory)
-    return json.loads((directory / DIGEST_INDEX).read_text()), np.fromfile(directory / DIGESTS, dtype=DIGEST)
+__all__ = ["Capture", "ObserverConfig", "runner_kind"]
 
 
 class Capture:
@@ -170,17 +145,7 @@ class Capture:
         self._kv_num_blocks: int | None = None
         self._kv_blocks_in_step: list[int] = []
         self._root_ptrs: set[int] = set()
-        self._dig_arena: PinnedArena | None = None
-        self._dig_pending: list[tuple[int, int, int, Any]] = []     # the call, the path, the bytes, their host copy (None: not hashed, its kind)
-        self._dig_rows: list[tuple] = []
-        self._dig_paths: dict[str, int] = {}
-        self._dig_views: dict[str, bool] = {}
-        self._dig_pool: ThreadPoolExecutor | None = None
-        self._dig_steps: list[dict] = []
-        self._dig_written = 0
-        self._dig_sig: Any = None
-        self._dig_first = 0
-        self._dig_file: Any = None
+        self._digests: Digests | None = None
         self.installed = False
 
     # ------------------------------------------------------------------ sinks
@@ -220,8 +185,8 @@ class Capture:
                 self.rec.after_call = self._after_call
                 self.rec.after_launch = self._after_launch
             if cfg.digest_dir is not None:
-                Path(cfg.digest_dir).mkdir(parents=True, exist_ok=True)
-                self._dig_file = (Path(cfg.digest_dir) / DIGESTS).open("wb")
+                self._digests = Digests(cfg.digest_dir, max_bytes=cfg.digest_max_bytes, arena_bytes=cfg.arena_bytes,
+                                        roots=self._root_ptrs, timing=self.timing, errors=self.errors)
         self._wrap_runner()
         self.installed = True
 
@@ -256,101 +221,26 @@ class Capture:
             self.writer.close()
         if self.cfg.snapshot_dir is not None and self.cfg.snapshot_steps:
             self._write_snapshot_index()
-        if self._dig_pool is not None:
-            self._dig_pool.shutdown()
-            self._dig_pool = None
-        if self._dig_file is not None:
-            self._dig_file.close()
-            self._dig_file = None
-            (Path(self.cfg.digest_dir) / DIGEST_INDEX).write_text(json.dumps(
-                {"paths": sorted(self._dig_paths, key=self._dig_paths.__getitem__), "max_bytes": self.cfg.digest_max_bytes,
-                 "steps": self._dig_steps}, separators=(",", ":")))
+        if self._digests is not None:
+            self._digests.close()
         return stats
 
     def stats(self) -> dict:
+        hashed = self._digests.steps if self._digests is not None else []
         return {"steps": self.step_index, "events_written": self.events_written, "recorder": dict(self.rec.counts),
                 "encode_s": self.rec.encode_s, "storage": dict(self.storage.stats), "timing": dict(self.timing),
                 "snapshot_bytes": self._snap_bytes, "snapshot_files": len(self._snap_files), "errors": self.errors[:20],
-                "digests": self._dig_written, "digest_bytes": sum(s["bytes"] for s in self._dig_steps),
+                "digests": sum(s["n"] for s in hashed), "digest_bytes": sum(s["bytes"] for s in hashed),
                 "roots": len(self.roots), "step_times": self.step_times}
 
     def _install_roots(self) -> None:
-        """The model's parameters and buffers, then (`ObserverConfig.draft`) the drafter's, named under `DRAFTER_PREFIX`; a
-        tensor the drafter shares with the model stays the model's one root."""
-        seen: set[int] = set()
-        for module, prefix in ((self.model, ""), *(((self.drafter, DRAFTER_PREFIX),) if self.drafter is not None else ())):
-            for role, items, origin in (("weight", list(module.named_parameters()), "param"),
-                                        ("buffer", list(module.named_buffers()), "buffer")):
-                for name, t in items:
-                    if not isinstance(t, torch.Tensor) or id(t) in seen:
-                        continue
-                    seen.add(id(t))
-                    view = self.storage.view_of(t, origin=origin)
-                    self.root_allocs.add(view.alloc)
-                    self._root_ptrs.add(t.untyped_storage().data_ptr())
-                    for e in self.storage.events_pending():
-                        self._write(e)
-                    r = Root(view, role, prefix + name)
-                    self.roots.append(r)
-                    if role in ("weight", "buffer"):
-                        self._root_tensors.append((view, t))
-                    self._write(r)
+        capture_roots.install_roots(self)
 
     def _install_external_buffers(self) -> None:
-        named: dict[str, dict] = {}
-        for name, t in input_buffers(self.runner, self.runner_kind):
-            if isinstance(t, torch.Tensor) and t.numel():
-                v = self.storage.view_of(t, origin="external")
-                named[name] = {"alloc": v.alloc, "shape": list(v.shape), "dtype": v.dtype}
-        kvs = getattr(self.runner, "kv_caches", None) or []
-        layer_of_alloc: dict[int, list[str]] = {}
-        modules = list(self.model.named_modules())
-        if self.drafter is not None:
-            modules += [(DRAFTER_PREFIX + name, mod) for name, mod in self.drafter.named_modules()]
-        for name, mod in modules:
-            kc = getattr(mod, "kv_cache", None)
-            if isinstance(kc, torch.Tensor) and kc.numel():
-                v = self.storage.view_of(kc, origin="external")
-                layer_of_alloc.setdefault(v.alloc, []).append(name)
-                named[f"kv_cache[{name}]"] = {"alloc": v.alloc, "shape": list(v.shape), "dtype": v.dtype, "offset": v.offset,
-                                              "strides": list(v.strides)}
-        for i, kc in enumerate(kvs):
-            if isinstance(kc, torch.Tensor) and kc.numel():
-                v = self.storage.view_of(kc, origin="external")
-                named.setdefault(f"runner.kv_caches[{i}]", {"alloc": v.alloc, "shape": list(v.shape), "dtype": v.dtype})
-        try:
-            self._kv_num_blocks = int(self.runner.kv_cache_config.num_blocks)
-        except (AttributeError, TypeError, ValueError):
-            self._kv_num_blocks = None
-        for e in self.storage.events_pending():
-            self._write(e)
-        try:
-            block_size = int(self.runner.kv_cache_config.kv_cache_groups[0].kv_cache_spec.block_size)
-        except (AttributeError, LookupError, TypeError, ValueError):
-            block_size = None
-        try:  # hybrid KV cache: the KV-cache groups (layer names, block size, spec kind) for the record
-            groups_note = [{"layers": [str(x) for x in g.layer_names], "block_size": int(g.kv_cache_spec.block_size),
-                            "spec": type(g.kv_cache_spec).__name__} for g in self.runner.kv_cache_config.kv_cache_groups]
-        except (AttributeError, TypeError, ValueError):
-            groups_note = None
-        self._write(Note("external buffers (not roots): runner input buffers and KV caches",
-                         {"buffers": named, "kv_num_blocks": self._kv_num_blocks, "block_size": block_size,
-                          "kv_cache_groups": groups_note, "storage_weakref_frees": self.storage.use_weakrefs}))
+        capture_roots.install_external_buffers(self)
 
     def _install_root_phase_hooks(self) -> None:
-        rec = self.rec
-
-        def pre(mod, args):
-            if rec.active and rec.phase == "other":
-                rec.phase = "forward"
-                rec._root_forward = True
-
-        def post(mod, args, out):
-            if rec.active and getattr(rec, "_root_forward", False):
-                rec.phase = "other"
-                rec._root_forward = False
-
-        self._root_handles = [self.model.register_forward_pre_hook(pre), self.model.register_forward_hook(post)]
+        capture_roots.install_root_phase_hooks(self)
 
     def _wrap_runner(self) -> None:
         runner, cap = self.runner, self
@@ -427,7 +317,8 @@ class Capture:
             with EmptyMode():
                 return fn()
         st = self._cur
-        if st is not None and rec.unlogged and self._dig_sig is None and st.step not in cfg.snapshot_steps:
+        hashed = self._digests is not None and self._digests.open
+        if st is not None and rec.unlogged and not hashed and st.step not in cfg.snapshot_steps:
             return fn()       # nothing is kept of the step's calls: it runs unobserved, and its calls take no id
         rec.active = True
         rec.phase = ("other" if (phase == "forward" and self.namer is not None) else phase)
@@ -450,11 +341,8 @@ class Capture:
         self.rec.step = st.step
         self.rec.unlogged = self.cfg.log_steps is not None and st.step not in self.cfg.log_steps
         self._cur = st
-        if (self.cfg.digest_dir is not None and self.cfg.mode == "record"
-                and (self.cfg.digest_steps is None or st.step in self.cfg.digest_steps)):
-            if self._dig_arena is None:
-                self._dig_arena = PinnedArena(self.cfg.arena_bytes)
-            self._dig_sig, self._dig_first = hashlib.sha256(), self.rec.next_id
+        if self._digests is not None and (self.cfg.digest_steps is None or st.step in self.cfg.digest_steps):
+            self._digests.begin(self.rec.next_id)
         if st.step in self.cfg.snapshot_steps and self.cfg.mode == "record":
             if self._arena is None:
                 self._arena = PinnedArena(self.cfg.arena_bytes)
@@ -583,8 +471,8 @@ class Capture:
     def _close_step(self, st: _Step) -> None:
         st.awaiting_draft = False
         st.wall_s = time.perf_counter() - st.t_wall0
-        if self.cfg.digest_dir is not None and self.cfg.mode == "record":
-            self._close_digests(st)
+        if self._digests is not None:
+            self._digests.end(st.step, self.rec.next_id)
         if st.step in self.cfg.snapshot_steps and self.cfg.mode == "record":
             self._flush_snapshots(st)
         # the step is complete; it is written out at the next step start (or at close)
@@ -739,8 +627,8 @@ class Capture:
 
     def _after_call(self, eid: int, op: str, args: tuple, kwargs: dict, out: Any) -> None:
         st = self._cur
-        if st is not None and self._dig_sig is not None:
-            self._digest_call(st, eid, op, args, kwargs, out)
+        if st is not None and self._digests is not None:
+            self._digests.call(st.step, eid, op, args, kwargs, out)
         if st is None or st.step not in self.cfg.snapshot_steps:
             return
         if op in IDENTITY_ALIAS_OPS:      # no new value: its tensors are snapshotted where they are produced or read
@@ -761,8 +649,8 @@ class Capture:
 
     def _after_launch(self, eid: int, fn: str, bound: dict) -> None:
         st = self._cur
-        if st is not None and self._dig_sig is not None:
-            self._digest_call(st, eid, fn, (), {}, None, bound)
+        if st is not None and self._digests is not None:
+            self._digests.call(st.step, eid, fn, (), {}, None, bound)
         if st is None or st.step not in self.cfg.snapshot_steps:
             return
         if self.cfg.snapshot_wanted is not None and eid not in self.cfg.snapshot_wanted:
@@ -855,100 +743,6 @@ class Capture:
         self._snap_pending.append({"host": host, "entry": entry})
         if self._cur is not None:
             self._cur.n_snap += 1
-
-    # ------------------------------------------------------------------ digests
-
-    def _returns_view(self, op: str) -> bool:
-        """Whether ``op`` names an aten call that returns a view of what it was given: no new value."""
-        known = self._dig_views.get(op)
-        if known is None:
-            ns, name, overload = op.split(".", 2) if op.count(".") >= 2 else ("", "", "")
-            try:
-                known = ns == "aten" and bool(getattr(getattr(torch.ops.aten, name), overload).is_view)
-            except (AttributeError, RuntimeError):
-                known = False
-            self._dig_views[op] = known
-        return known
-
-    def _digest_call(self, st: _Step, eid: int, op: str, args: tuple, kwargs: dict, out: Any, bound: dict | None = None) -> None:
-        """Take the values call ``eid`` produced (the module's docstring) into the step's digests and its signature."""
-        self._dig_sig.update(op.encode())
-        if op in IDENTITY_ALIAS_OPS or op.startswith(UNWRITTEN) or self._returns_view(op):
-            return
-        try:
-            from torch.utils._python_dispatch import _disable_current_modes
-
-            with _disable_current_modes():
-                if bound is not None:
-                    for k, v in bound.items():
-                        if isinstance(v, torch.Tensor):
-                            self._digest_tensor(eid, f"args.{k}", v)
-                    return
-                if not op.startswith("aten."):
-                    self._digest_struct(eid, "args", args)
-                    for k, v in kwargs.items():
-                        self._digest_struct(eid, f"kwargs.{k}", v)
-                self._digest_struct(eid, "outs", out)
-        except Exception as e:  # noqa: BLE001
-            self.errors.append({"where": "digest", "step": st.step, "id": eid, "error": repr(e)[:300]})
-
-    def _digest_struct(self, eid: int, path: str, x: Any) -> None:
-        if isinstance(x, torch.Tensor):
-            self._digest_tensor(eid, path, x)
-        elif isinstance(x, (list, tuple)):
-            for i, v in enumerate(x):
-                if isinstance(v, (torch.Tensor, list, tuple)):
-                    self._digest_struct(eid, f"{path}[{i}]", v)
-
-    def _digest_tensor(self, eid: int, path: str, t: torch.Tensor) -> None:
-        if t.numel() == 0 or t.untyped_storage().data_ptr() in self._root_ptrs:
-            return
-        off, nbytes = spanned_bytes(t)
-        self._dig_sig.update(b"%s:%s:%s;" % (path.encode(), str(tuple(t.shape)).encode(), str(t.dtype).encode()))
-        at = self._dig_paths.setdefault(path, len(self._dig_paths))
-        kind = 2 if device_backed(t) else 1 if nbytes > self.cfg.digest_max_bytes else 0
-        if kind:
-            self._dig_pending.append((eid, at, nbytes, kind))
-            return
-        arena = self._dig_arena
-        assert arena is not None
-        if self._dig_pending and not arena.fits(nbytes):
-            self._hash_digests()
-        host = arena.take(nbytes)
-        host.copy_(storage_bytes_view(t, off, nbytes), non_blocking=True)
-        self._dig_pending.append((eid, at, nbytes, host))
-
-    def _hash_digests(self) -> None:
-        """Wait for the copies so far and hash them: at a step's end, and whenever they fill the pinned arena inside one."""
-        t0 = time.perf_counter()
-        if torch.cuda.is_available():
-            torch.cuda.synchronize()
-        self.timing["sync_s"] += (t1 := time.perf_counter()) - t0
-        none = bytes(64)
-        if self._dig_pool is None:
-            self._dig_pool = ThreadPoolExecutor(HASH_THREADS)
-        # hashlib hashes a buffer outside the interpreter's lock, so the copies are hashed on threads
-        digests = self._dig_pool.map(lambda x: none if isinstance(x[3], int) else hashlib.sha512(x[3].numpy()).digest(),
-                                     self._dig_pending)
-        for (eid, at, nbytes, host), digest in zip(self._dig_pending, digests):
-            self._dig_rows.append((eid, at, host if isinstance(host, int) else 0, nbytes, np.frombuffer(digest, np.uint8)))
-        self._dig_pending = []
-        assert self._dig_arena is not None
-        self._dig_arena.reset()
-        self.timing["digest_s"] = self.timing.get("digest_s", 0.0) + time.perf_counter() - t1
-
-    def _close_digests(self, st: _Step) -> None:
-        """Write the step's digests out and list the step: its place in the file, its call ids and its signature."""
-        if self._dig_sig is None:
-            return
-        self._hash_digests()
-        rows = np.array(self._dig_rows, dtype=DIGEST) if self._dig_rows else np.zeros(0, DIGEST)
-        self._dig_file.write(rows.tobytes())
-        self._dig_steps.append({"step": st.step, "at": self._dig_written, "n": len(rows), "first": self._dig_first,
-                                "next": self.rec.next_id, "signature": self._dig_sig.hexdigest()[:32],
-                                "unhashed": int((rows["kind"] != 0).sum()), "bytes": int(rows["nbytes"][rows["kind"] == 0].sum())})
-        self._dig_written += len(rows)
-        self._dig_rows, self._dig_sig = [], None
 
     def _blocks_in_use(self) -> list[int]:
         """The KV pages of every request scheduled in the current step (read once per snapshot step from the

@@ -33,10 +33,10 @@ from typing import Any
 
 from verity_vllm.program.predict.phi import Phi
 from verity_vllm.program.predict.step_needs import Need, StepNeeds
+from verity_vllm.records.schema_ids import EPOCH_CIRCUIT_SCHEMA as SCHEMA
 
 __all__ = ["SCHEMA", "Compiler", "compile_records", "sampling_kinds", "unit_at"]
 
-SCHEMA = "verity-vllm/epoch-circuit/v0"
 #: the sampling parameters that leave a request's outputs out of what its next token is selected from, by their default
 PENALTIES = (("presence_penalty", 0.0), ("frequency_penalty", 0.0), ("repetition_penalty", 1.0))
 
@@ -98,7 +98,7 @@ class Compiler:
             out.append({"kind": "header", "schema": SCHEMA, "ranks": self.ranks})
         kind = record["kind"]
         if kind == "arrive":
-            self.sampling[record["request"]] = sampling_kinds(record.get("sampling") or {})
+            self.sampling[record["request"]] = sampling_kinds(record["sampling"])
         elif kind == "boundary":
             self.block = int(record["boundary"])
             out.append({"kind": "boundary", "boundary": self.block, "before_step": int(record["before_step"])})
