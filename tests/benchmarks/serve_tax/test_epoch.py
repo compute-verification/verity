@@ -71,25 +71,26 @@ def served(d: Path) -> None:
 VALUES = 6
 
 
-def digests(d: Path, steps: list[int], lo: int, off: int = 0) -> None:
+def digests(d: Path, steps: list[int], lo: int, base: int = 0) -> None:
     """A rank's digests in ``d`` as a capture writes them, of ``steps`` of a window whose first is ``lo``: `VALUES`
-    values a step, value j of step s the call 100 s + j's."""
+    values a step, value j of step s the call ``base`` + 100 s + j's."""
     from verity_vllm.observe import capture as C
 
     d.mkdir(parents=True, exist_ok=True)
     rows = np.zeros(VALUES * len(steps), C.DIGEST)
     for i, s in enumerate(steps):
         for j in range(VALUES):
-            rows[VALUES * i + j] = (100 * s + j, 0, 0, 4, np.frombuffer(hashlib.sha512(f"{s}/{j}/{off}".encode()).digest(), np.uint8))
+            rows[VALUES * i + j] = (base + 100 * s + j, 0, 0, 4, np.frombuffer(hashlib.sha512(f"{s}/{j}".encode()).digest(), np.uint8))
     rows.tofile(d / C.DIGESTS)
     (d / C.DIGEST_INDEX).write_text(json.dumps({"paths": ["outs"], "steps": [
-        {"step": s - lo, "at": VALUES * i, "n": VALUES, "signature": f"{s % 2:032x}", "unhashed": 0, "bytes": 4 * VALUES}
+        {"step": s - lo, "at": VALUES * i, "n": VALUES, "first": base + 100 * s, "next": base + 100 * s + VALUES,
+         "signature": f"{s % 2:032x}", "unhashed": 0, "bytes": 4 * VALUES}
         for i, s in enumerate(steps)]}))
 
 
 class Second:
     """`window_rerun.Rerun` as an epoch drives it: a replay that is the served block but for ``tokens``, whose
-    observer writes the digests asked of it."""
+    observer writes the digests asked of it; one that logs steps has counted 1,000 calls more before each."""
 
     def __init__(self) -> None:
         self.windows, self.tokens = [], None
@@ -102,7 +103,8 @@ class Second:
             for rid, ids in r["tokens"].items():
                 tokens.setdefault(rid, []).extend(ids)
         if w.digest:
-            digests(w.into / "rank0", [r["step"] for r in mine] if w.digest is True else list(w.digest), w.lo)
+            digests(w.into / "rank0", [r["step"] for r in mine] if w.digest is True else list(w.digest), w.lo,
+                    0 if w.digest is True else 1000)
         return {"load_s": 1.0, "wall_s": 2.0, "compare_s": 0.5, "steps": {r["step"]: {"rows": r["rows"]} for r in mine},
                 "tokens": self.tokens or tokens, "closing": {"against": {"ranks": [{"rank": 0, "differing": 0}]}},
                 "closing_dir": w.closing, "recorded": {"steps": list(w.record), "ranks": [{"rank": 0}]}}
@@ -248,7 +250,7 @@ def test_a_replay_that_is_not_the_served_block_is_reported_and_not_committed(ada
     adapter.second_engine.tokens = {"a": [1, 2]}
     out = E.through(adapter, b"\1" * 32, 1, 3, lambda o: None)
     (t,) = out["stage_two"]
-    assert "is not the served one, in its tokens" in t["refused"] and t["replay"]["interior"]["differs"] == ["tokens"]
+    assert "is not the served one, in its tokens" in t["refused"] and t["replay"]["warm"]["differs"] == ["tokens"]
     assert "commit" not in t and "interior" not in t and out["passed"] is False
 
 

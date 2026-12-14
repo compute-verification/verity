@@ -123,33 +123,35 @@ def test_a_stage_one_blocks_values_are_read_from_storage(tmp_path: Path) -> None
         epoch.rematerialize_io([A.StageOne(2)])
 
 
-RANKS, VALUES = 8, 3
+RANKS, VALUES, BEFORE = 8, 3, 1000
 
 
-def digests(d: Path, rank: int, steps: list[int], lo: int, off: int = 0) -> None:
+def digests(d: Path, rank: int, steps: list[int], lo: int, off: int = 0, base: int = 0) -> None:
     """A rank's digests in ``d`` as a capture writes them (`observe.capture`), of ``steps`` of a window whose first is
-    ``lo``: `VALUES` values a step, value j of step s the call 100 s + j's, its digest of the rank, the call and
-    ``off``."""
+    ``lo``: `VALUES` values a step, value j of step s the call ``base`` + 100 s + j's, its digest of the rank, the
+    step, j and ``off``."""
     from verity_vllm.observe import capture as C
 
     d.mkdir(parents=True, exist_ok=True)
     rows = np.zeros(VALUES * len(steps), C.DIGEST)
     for i, s in enumerate(steps):
         for j in range(VALUES):
-            rows[VALUES * i + j] = (100 * s + j, 0, 0, 4, np.frombuffer(hashlib.sha512(f"{rank}/{s}/{j}/{off}".encode()).digest(), np.uint8))
+            rows[VALUES * i + j] = (base + 100 * s + j, 0, 0, 4, np.frombuffer(hashlib.sha512(f"{rank}/{s}/{j}/{off}".encode()).digest(), np.uint8))
     rows.tofile(d / C.DIGESTS)
     (d / C.DIGEST_INDEX).write_text(json.dumps({"paths": ["outs"], "steps": [
-        {"step": s - lo, "at": VALUES * i, "n": VALUES, "signature": f"{s % 2:032x}", "unhashed": 0, "bytes": 4 * VALUES}
+        {"step": s - lo, "at": VALUES * i, "n": VALUES, "first": base + 100 * s, "next": base + 100 * s + VALUES,
+         "signature": f"{s % 2:032x}", "unhashed": 0, "bytes": 4 * VALUES}
         for i, s in enumerate(steps)]}))
 
 
 class Second:
     """`window_rerun.Rerun` as an epoch drives it: each window it is handed, with the digests its observers write, and
     a replay that is the served block but for ``tokens``; ``off`` is what a replay that keeps values hashes them
-    with."""
+    with. A replay that logs steps has counted `BEFORE` calls more before each than the one that logs none, and one
+    that keeps values ``shift`` more."""
 
     def __init__(self, tokens: dict | None = None) -> None:
-        self.windows, self.tokens, self.off = [], tokens, 0
+        self.windows, self.tokens, self.off, self.shift = [], tokens, 0, 0
 
     def window(self, w) -> dict:
         self.windows.append(w)
@@ -162,7 +164,7 @@ class Second:
         if w.digest:
             for rank in range(RANKS):
                 digests(w.into / f"rank{rank}", rank, sorted(steps) if w.digest is True else list(w.digest), w.lo,
-                        0 if w.digest is True else self.off)
+                        self.off if w.record else 0, 0 if w.digest is True else BEFORE + (self.shift if w.record else 0))
         return {"load_s": 1.0, "wall_s": 2.0, "compare_s": 0.5, "steps": steps, "tokens": self.tokens or tokens,
                 "closing": {"against": {"ranks": [{"rank": 0, "differing": 0}, {"rank": 1, "differing": 0}]}},
                 "closing_dir": w.closing,
@@ -205,7 +207,8 @@ def replayed(tmp_path: Path, phi, monkeypatch: pytest.MonkeyPatch):
 def test_a_blocks_interior_is_every_value_its_steps_produced_by_digest_from_a_replay_that_keeps_none(replayed, tmp_path: Path) -> None:
     epoch = replayed.epoch
     interior = epoch.interior(1)
-    (w,) = replayed.second.windows
+    warm, w = replayed.second.windows       # the block is run once, unobserved, before its first recorded replay
+    assert (warm.lo, warm.hi, warm.into, warm.log, warm.digest, warm.held, warm.arrivals) == (2, 5, None, None, False, w.held, w.arrivals)
     assert (w.lo, w.hi, w.empty, list(w.record), list(w.log), w.digest, w.wanted) == (2, 5, 0, [], [], True, None)
     assert w.opening == tmp_path / EP.BOUNDARIES / "edge-1" and w.closing == tmp_path / EP.BOUNDARIES / "edge-2"
     assert w.into == tmp_path / A.RECORDED / "block-1" / A.INTERIOR and not w.arrivals
@@ -219,7 +222,8 @@ def test_a_blocks_interior_is_every_value_its_steps_produced_by_digest_from_a_re
     took = epoch.replays[1][A.INTERIOR]
     assert took["differs"] == [] and took["steps"] == 3 and took["ranks"][0] == {"rank": 0}
     # an interior the epoch holds is read again, by an epoch without a second engine too
-    assert epoch.interior(1) is interior and len(replayed.second.windows) == 1
+    assert epoch.interior(1) is interior and len(replayed.second.windows) == 2
+    assert epoch.replays[1][A.WARM] == {"load_s": 1.0, "wall_s": 2.0, "compare_s": 0.5, "differs": []}
     later = A.Epoch(tmp_path, None, A.Adapter(tmp_path, replayed.adapter.phi, tmp_path / "checkpoint"))
     assert later.interior(1)[5][1].tobytes() == rows.tobytes()
     with pytest.raises(RuntimeError, match="no second engine"):
@@ -230,20 +234,21 @@ def test_a_stage_two_blocks_values_are_those_of_the_call_that_produced_its_value
     epoch = replayed.epoch
     blocks = [A.StageTwo(0, 3, 0), A.StageTwo(1, 3, 2), A.StageTwo(1, 4, 1), A.StageTwo(0, 1, 2), A.StageTwo(1, 3, 0)]
     got = epoch.rematerialize_io(blocks)
-    assert [(w.lo, w.into.name, list(w.record), list(w.log), w.digest) for w in replayed.second.windows] == [
-        (0, A.INTERIOR, [], [], True), (0, A.LOGGED, [], [1], False), (0, A.KEPT, [1], [1], [1]),
-        (2, A.INTERIOR, [], [], True), (2, A.LOGGED, [], [3, 4], False), (2, A.KEPT, [3, 4], [3, 4], [3, 4])]
-    assert [(a.id, a.before_step, a.reset_before) for a in replayed.second.windows[1].arrivals] == [("b", 1, True)]
-    # the last replay keeps, on each rank, the views its Calls read
-    assert replayed.second.windows[5].wanted == {0: {300: {"outs": [[0, [1], [1], "uint8"]]}},
-                                                  1: {302: {"outs": [[0, [1], [1], "uint8"]]}, 300: {"outs": [[0, [1], [1], "uint8"]]}}}
+    assert [(w.lo, w.into and w.into.name, list(w.record), w.log, w.digest) for w in replayed.second.windows] == [
+        (0, None, [], None, False), (0, A.INTERIOR, [], [], True), (0, A.LOGGED, [], [1], [1]), (0, A.KEPT, [1], [1], [1]),
+        (2, None, [], None, False), (2, A.INTERIOR, [], [], True), (2, A.LOGGED, [], [3, 4], [3, 4]),
+        (2, A.KEPT, [3, 4], [3, 4], [3, 4])]
+    assert [(a.id, a.before_step, a.reset_before) for a in replayed.second.windows[2].arrivals] == [("b", 1, True)]
+    # the last replay keeps, on each rank, the views its Calls read; a call is named by its id in the replays that log it
+    assert replayed.second.windows[7].wanted == {0: {1300: {"outs": [[0, [1], [1], "uint8"]]}},
+                                                 1: {1302: {"outs": [[0, [1], [1], "uint8"]]}, 1300: {"outs": [[0, [1], [1], "uint8"]]}}}
     # a step of a rank is a job, read once of the replay that logged it and once of the one that kept its views
     assert [(kind, Path(j["directory"]).relative_to(tmp_path).as_posix(), j["step"], j["units"]) for kind, j in replayed.jobs] == [
-        ("name", "recorded/block-0/logged/rank0", 1, [(102, 2)]), ("read", "recorded/block-0/kept/rank0", 1, [(102, 2)]),
-        ("name", "recorded/block-1/logged/rank0", 1, [(300, 0)]), ("name", "recorded/block-1/logged/rank1", 1, [(302, 2), (300, 0)]),
-        ("name", "recorded/block-1/logged/rank1", 2, [(401, 1)]),
-        ("read", "recorded/block-1/kept/rank0", 1, [(300, 0)]), ("read", "recorded/block-1/kept/rank1", 1, [(302, 2), (300, 0)]),
-        ("read", "recorded/block-1/kept/rank1", 2, [(401, 1)])]
+        ("name", "recorded/block-0/logged/rank0", 1, [(1102, 2)]), ("read", "recorded/block-0/kept/rank0", 1, [(1102, 2)]),
+        ("name", "recorded/block-1/logged/rank0", 1, [(1300, 0)]), ("name", "recorded/block-1/logged/rank1", 1, [(1302, 2), (1300, 0)]),
+        ("name", "recorded/block-1/logged/rank1", 2, [(1401, 1)]),
+        ("read", "recorded/block-1/kept/rank0", 1, [(1300, 0)]), ("read", "recorded/block-1/kept/rank1", 1, [(1302, 2), (1300, 0)]),
+        ("read", "recorded/block-1/kept/rank1", 2, [(1401, 1)])]
     job = replayed.jobs[3][1]
     assert job["weights"] and job["evaluate"] and job["templates"] == str(tmp_path / A.TEMPLATES)
     assert (job["fold"]["world"], job["fold"]["rank"], job["fold"]["kv_cache_dtype"]) == (8, 1, "fp8_ds_mla") and job["fold"]["target"]["card"]
@@ -258,10 +263,12 @@ def test_a_stage_two_blocks_values_are_those_of_the_call_that_produced_its_value
                                       "committed": True, "twin": {"compared": 1, "agree": True}}
     assert epoch.found[blocks[2]] == {"block": 1, "kind": "gap", "op": "a.kernel", "why": "no Definition", "committed": True}
     took = epoch.replays[1]
-    assert sorted(took) == sorted([A.INTERIOR, A.LOGGED, A.KEPT, "name_s", "name_fold_s", "read_s", "read_fold_s", "templates", "unstable"])
-    assert took["templates"]["1/4"] == {"sha256": "t2", "units": 4} and took["unstable"] == {} and took["read_fold_s"] == [0.5] * 3
+    assert sorted(took) == sorted([A.WARM, A.INTERIOR, A.LOGGED, A.KEPT, "name_s", "name_fold_s", "read_s", "read_fold_s",
+                                   "templates", "unstable"])
+    assert took["templates"]["1/4"] == {"sha256": "t2", "units": 4} and took["read_fold_s"] == [0.5] * 3
+    assert took["unstable"] == {A.LOGGED: {}, A.KEPT: {}}
     # replays asked the same are read again, by an epoch without a second engine too; other steps are replayed
-    assert epoch.rematerialize_io(blocks)[blocks[1]][0]["operand1"].tolist() == [1, 1, 0] and len(replayed.second.windows) == 6
+    assert epoch.rematerialize_io(blocks)[blocks[1]][0]["operand1"].tolist() == [1, 1, 0] and len(replayed.second.windows) == 8
     later = A.Epoch(tmp_path, None, A.Adapter(tmp_path, replayed.adapter.phi, tmp_path / "checkpoint", evaluate=True))
     assert set(later.rematerialize_io(blocks)) == set(got)
     with pytest.raises(RuntimeError, match="no second engine"):
@@ -273,7 +280,14 @@ def test_a_value_the_last_replay_hashed_otherwise_than_the_interior_has_it_gets_
     block = A.StageTwo(2, 4, 0)
     assert replayed.epoch.rematerialize_io([block]) == {}
     assert replayed.epoch.found[block]["kind"] == "call" and not replayed.epoch.found[block]["committed"]
-    assert replayed.epoch.replays[1]["unstable"] == {"2/4": VALUES}
+    assert replayed.epoch.replays[1]["unstable"] == {A.LOGGED: {}, A.KEPT: {"2/4": VALUES}}
+
+
+def test_a_replay_that_numbers_a_steps_calls_otherwise_than_the_one_that_logged_them_is_refused(replayed) -> None:
+    replayed.second.shift = 1
+    with pytest.raises(RuntimeError, match="rank 2's calls of step 4 are 1400 up to 1403 in the replay that logged them and "
+                                           "1401 up to 1404 in the one that kept their views"):
+        replayed.epoch.rematerialize_io([A.StageTwo(2, 4, 0)])
 
 
 def test_a_recording_is_read_with_each_request_under_the_id_it_names_it_by() -> None:

@@ -26,12 +26,15 @@ its calls produced, in the order they produced them, each by its SHA-512. It com
 second engine (`pipeline.window_rerun`), started once: the engine loads the K/V cache at the block's first boundary and
 runs its steps as the advice has them, its observer hashing each value on the way and keeping none
 (`observe.capture`'s digests). A replay whose tokens or whose K/V at the last boundary are not the served ones is
-refused.
+refused. Before the first replay of a block that a second engine records, it runs the block once unobserved: what an
+engine builds at first use is then built, and each replay starts where a run of the block left the engine.
 
 A stage-two block (`StageTwo`) is one kernel call: on one rank, the Call that produced one value of one step of the
 interior. Its values, the Call's operands and results, come from two more replays of its stage-one block: one logs
 the calls of the steps that hold a named value, which `check.match.recorded` folds to Calls of Definitions
-(`name_calls`), and one keeps the views those Calls read (`read_calls`). `Epoch.found` says of each what the fold made
+(`name_calls`), and one keeps the views those Calls read (`read_calls`). A value's call is named across replays by
+its place among its step's calls, which a replay's own count of the calls before the step does not move; both
+replays hash the steps they log, and one that numbers a step's calls otherwise than the other is refused. `Epoch.found` says of each what the fold made
 of the engine's call that produced the value (a Call of a Definition, a gap, a wire, a call it failed on), whether the
 value the last replay hashed is the interior's, and, where the adapter evaluates, whether the Call's Definition gives
 its results on its operands. A block gets values only where it is a Call whose value is the interior's.
@@ -61,6 +64,8 @@ RECORDED, REPLAY = "recorded", "replay.json"
 #: a stage-one block's replays, by what each keeps: every step's values hashed, the named steps' calls logged, and the
 #: views the named Calls read
 INTERIOR, LOGGED, KEPT = "interior", "logged", "kept"
+#: in `Epoch.replays`, the unobserved run of a block before a second engine's first recorded replay of it
+WARM = "warm"
 #: the directory of an epoch's step templates (`check.match.recorded.Recorded.template`), each by its SHA-256
 TEMPLATES = "templates"
 #: the sampling fields of an arrival that a replay does not give its engine, each with the values at which vLLM's
@@ -209,6 +214,7 @@ class Epoch:
         self.replays: dict[int, dict[str, Any]] = {}
         self.found: dict[StageTwo, dict[str, Any]] = {}
         self._second: Any = None
+        self._warm: set[int] = set()
         self._interiors: dict[int, dict[int, tuple[dict[str, Any], Any]]] = {}
 
     def close(self) -> None:
@@ -357,6 +363,14 @@ class Epoch:
         the epoch already holds, asked the same, is not run again."""
         from verity_vllm.pipeline.window_rerun import Arrival, Window
 
+        def window(**recording: Any) -> Any:
+            return Window(
+                opening=w["dir"], lo=w["lo"], hi=w["hi"], empty=w["empty"],
+                held={h["id"]: (h["prompt"], _params(h), h["tokens"]) for h in w["held"]},
+                arrivals=[Arrival(a["id"], a["prompt"], _params(a), a["before_step"], a["after_empty"], a["reset_before"])
+                          for a in w["arrivals"]],
+                closing=w["closing_dir"], **recording)
+
         adapter = self.adapter
         k = w["boundary"]
         into = self.dir / RECORDED / f"block-{k}" / name
@@ -371,13 +385,16 @@ class Epoch:
             raise RuntimeError("a stage-two block's values come from a replay, and this epoch was given no second engine")
         if self._second is None:
             self._second = adapter.second(w["header"])
+        if k not in self._warm:
+            self._warm.add(k)
+            got = self._second.window(window())
+            differs = _differs(w, got)
+            self.replays.setdefault(k, {})[WARM] = {x: got[x] for x in ("load_s", "wall_s", "compare_s")} | {"differs": differs}
+            if differs:
+                raise RuntimeError(f"the replay of the stage-one block boundary {k} opens is not the served one, in its "
+                                   f"{', '.join(differs)}: its values are not the epoch's")
         shutil.rmtree(into, ignore_errors=True)
-        got = self._second.window(Window(
-            opening=w["dir"], lo=w["lo"], hi=w["hi"], empty=w["empty"],
-            held={h["id"]: (h["prompt"], _params(h), h["tokens"]) for h in w["held"]},
-            arrivals=[Arrival(a["id"], a["prompt"], _params(a), a["before_step"], a["after_empty"], a["reset_before"])
-                      for a in w["arrivals"]],
-            closing=w["closing_dir"], record=list(record), into=into, log=list(log), digest=digest, wanted=wanted))
+        got = self._second.window(window(record=list(record), into=into, log=list(log), digest=digest, wanted=wanted))
         differs = _differs(w, got)
         took = {"steps": w["hi"] - w["lo"], "asked": asked, "load_s": got["load_s"], "wall_s": got["wall_s"],
                 "compare_s": got["compare_s"], "differs": differs,
@@ -459,12 +476,16 @@ class Epoch:
                 at = index["steps"][b.step - lo]
                 if not 0 <= b.unit < at["n"]:
                     raise LookupError(f"rank {b.rank}'s step {b.step} produced {at['n']} values, and value {b.unit} is asked for")
-                value[b] = _value(index, rows[at["at"] + b.unit])
+                value[b] = _value(index, at, rows[at["at"] + b.unit])
             steps = sorted({b.step for b in mine})
             pairs = sorted({(b.rank, b.step) for b in mine})
-            logged = self._replay(w, LOGGED, log=steps)
+            ranks = sorted({rank for rank, _ in pairs})
+            logged = self._replay(w, LOGGED, log=steps, digest=steps)
+            first = {rank: read_digests(logged / f"rank{rank}") for rank in ranks}
+            # a call's id in the replays that log it: its step's first there, and its place in the step
+            event = {b: _step(first[b.rank][0], b.step - lo)["first"] + value[b][0] for b in mine}
             jobs = [{"directory": str(logged / f"rank{rank}"), "step": step - lo,
-                     "units": [(value[b][0], b.unit) for b in mine if (b.rank, b.step) == (rank, step)],
+                     "units": [(event[b], b.unit) for b in mine if (b.rank, b.step) == (rank, step)],
                      "weights": adapter.evaluate, "evaluate": adapter.evaluate, "templates": str(self.dir / TEMPLATES),
                      "fold": {"role": str(phi.model.get("role") or phi.model.get("repo")), "hf_config": phi.hf_config,
                               "world": int(phi.tp["world"]), "rank": rank, "kv_cache_dtype": kv,
@@ -483,22 +504,28 @@ class Epoch:
             read = dict(zip(pairs, self._jobs(R.read_calls, [{**j, "directory": str(kept / f"rank{j['fold']['rank']}")}
                                                               for j in jobs])))
             took["read_s"], took["read_fold_s"] = time.monotonic() - t, [x["fold_s"] for x in read.values()]
-            again = {rank: read_digests(kept / f"rank{rank}") for rank in sorted({rank for rank, _ in pairs})}
+            again = {rank: read_digests(kept / f"rank{rank}") for rank in ranks}
+            for rank, step in pairs:
+                a, b = _step(first[rank][0], step - lo), _step(again[rank][0], step - lo)
+                if (a["first"], a["next"]) != (b["first"], b["next"]):
+                    raise RuntimeError(f"rank {rank}'s calls of step {step} are {a['first']} up to {a['next']} in the replay "
+                                       f"that logged them and {b['first']} up to {b['next']} in the one that kept their "
+                                       f"views: the views kept are not those of the Calls named")
             took["templates"] = {f"{rank}/{step}": got.get("template") for (rank, step), got in named.items()}
-            took["unstable"] = {f"{rank}/{step}": n for rank, step in pairs
-                                if (n := _unstable(interior[rank], again[rank], step - lo))}
+            took["unstable"] = {name: {f"{rank}/{step}": n for rank, step in pairs
+                                       if (n := _unstable(interior[rank], other[rank], step - lo))}
+                                for name, other in ((LOGGED, first), (KEPT, again))}
             for b in mine:
-                first, second = named[b.rank, b.step], read[b.rank, b.step]
-                event = value[b][0]
+                name, second = named[b.rank, b.step], read[b.rank, b.step]
                 index, rows = again[b.rank]
-                at = next((x for x in index["steps"] if x["step"] == b.step - lo), None)
+                at = _step(index, b.step - lo)
                 one = self.found[b] = {
-                    "block": k, **(first["units"][event] if "units" in first else {"kind": "unread", "why": first["unread"]}),
+                    "block": k, **(name["units"][event[b]] if "units" in name else {"kind": "unread", "why": name["unread"]}),
                     # the value the last replay kept is the interior's: the same call's, at the same place, with its digest
-                    "committed": at is not None and b.unit < at["n"] and _value(index, rows[at["at"] + b.unit]) == value[b]}
+                    "committed": b.unit < at["n"] and _value(index, at, rows[at["at"] + b.unit]) == value[b]}
                 if one["kind"] != "call":
                     continue
-                got = second["units"].get(event, {}) if "units" in second else {"why": second["unread"]}
+                got = second["units"].get(event[b], {}) if "units" in second else {"why": second["unread"]}
                 one |= {x: got[x] for x in ("why", "twin") if x in got}
                 if "inputs" in got and one["committed"]:
                     out[b] = (got["inputs"], got["outputs"])
@@ -518,10 +545,19 @@ class Epoch:
         return out
 
 
-def _value(index: Mapping[str, Any], row: Any) -> tuple[int, str, int, int, bytes]:
-    """A record of an interior (`observe.capture.DIGEST`) under its index: the call, the path, the kind, the bytes and
-    the digest."""
-    return (int(row["event"]), index["paths"][int(row["path"])], int(row["kind"]), int(row["nbytes"]), row["digest"].tobytes())
+def _step(index: Mapping[str, Any], step: int) -> Mapping[str, Any]:
+    """Step ``step`` of a replay's digests, which hashed it."""
+    at = next((x for x in index["steps"] if x["step"] == step), None)
+    if at is None:
+        raise RuntimeError(f"a replay that was to hash step {step} of its block hashed {[x['step'] for x in index['steps']]}")
+    return at
+
+
+def _value(index: Mapping[str, Any], step: Mapping[str, Any], row: Any) -> tuple[int, str, int, int, bytes]:
+    """A record of step ``step`` of an interior (`observe.capture.DIGEST`) under its index: the call's place among
+    its step's calls, the path, the kind, the bytes and the digest."""
+    return (int(row["event"]) - step["first"], index["paths"][int(row["path"])], int(row["kind"]), int(row["nbytes"]),
+            row["digest"].tobytes())
 
 
 def _unstable(interior: tuple[Mapping[str, Any], Any], again: tuple[Mapping[str, Any], Any], step: int) -> int:
@@ -532,7 +568,7 @@ def _unstable(interior: tuple[Mapping[str, Any], Any], again: tuple[Mapping[str,
     b = next((x for x in index2["steps"] if x["step"] == step), None)
     if b is None or a["n"] != b["n"] or a["signature"] != b["signature"]:
         return a["n"]
-    return sum(_value(index, x) != _value(index2, y)
+    return sum(_value(index, a, x) != _value(index2, b, y)
                for x, y in zip(rows[a["at"]:a["at"] + a["n"]], rows2[b["at"]:b["at"] + b["n"]]))
 
 
