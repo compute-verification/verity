@@ -212,8 +212,8 @@ def shared_expert(node: TreeNode, ctx: StepContext, mms: tuple[TreeNode, TreeNod
 def scope_gate(node: TreeNode, ctx: StepContext, gate: TreeNode | None, before: TreeNode, router: str, scores: Any, beside: str | None,
                hidden: ViewDesc, hint: str, E: int, H: int, gate_spec: Callable | None, pattern: str) -> tuple[int, Compute] | Unsupported:
     """The router gate writing the f32 [M,E] `scores` the `router` reads: the in-scope `aten.mm.dtype` `gate` (cuBLAS), or, with no mm,
-    the cuteDSL kernel bound by the `aten.empty` it fills ahead of `before` (the shared expert's first GEMM), over `<gate>.weight` of the
-    module whose weight `beside` the router reads.  `gate_spec(K, N, M, tier)` overrides the Build's Definition (`served_gate_spec`)."""
+    the cuteDSL kernel bound by the `aten.empty` it fills ahead of `before` (the call that reads the scores: vLLM runs the gate on either
+    side of the shared expert), over `<gate>.weight` of the module whose weight `beside` the router reads.  `gate_spec(K, N, M, tier)` overrides the Build's Definition (`served_gate_spec`)."""
     M = hidden.shape[0]
     if not isinstance(scores, ViewDesc):
         return unsupported(node, f"{router}'s scores are not a view", scores=repr(scores))
@@ -238,8 +238,8 @@ def scope_gate(node: TreeNode, ctx: StepContext, gate: TreeNode | None, before: 
                                      f"M <= {CUTEDSL_MAX_TOKENS} (RunHeader.profile.backends.moe_gate_ll_bf16_gemm)", M=M)
         made = [n for n in node.walk() if n is not node and not n.is_triton and any(v.alloc == scores.alloc for v in n.output_views())]
         if len(made) != 1 or base_op(made[0].op) != "aten.empty" or not made[0].id < before.id:
-            return unsupported(node, f"the scores {router} reads are not one in-scope aten.empty ahead of the shared expert (the cuteDSL "
-                                     "gate's output)", writers=[(n.id, n.op) for n in made])
+            return unsupported(node, f"the scores {router} reads are not one in-scope aten.empty ahead of it (the cuteDSL gate's output)",
+                               writers=[(n.id, n.op) for n in made], reader=before.id)
         at = made[0]
         root = ctx.root_named(f"{beside.rsplit('.', 1)[0]}.weight") if beside else None
         w = root.view if root is not None else None
@@ -391,7 +391,7 @@ class MoEFusedSharedExpertsFp8(MoEFusedExpertsFp8):
         """The router gate: the in-scope `aten.mm.dtype` (cuBLAS), or, with no mm, the cuteDSL kernel bound by the empty it fills."""
         C, ra = self.config, bound_args(sc.router)
         bias: Any = ra.get("bias")   # None where the router binds none, which `_router` has refused
-        return scope_gate(node, ctx, sc.gate, sc.mms[0], K_ROUTER_OP, ra.get("scores"), _weight_root(ctx, bias), hidden, hint,
+        return scope_gate(node, ctx, sc.gate, sc.router, K_ROUTER_OP, ra.get("scores"), _weight_root(ctx, bias), hidden, hint,
                           C["NUM_EXPERTS"], C["H"], self.gate_spec, self.name)
 
     def _routed(self, node, ctx, sc: _Scope, hidden: ViewDesc, outs, hint) -> list[tuple[int, Any]] | Unsupported:

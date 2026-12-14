@@ -127,7 +127,7 @@ NAMES = {"gate_w": f"{PRE}.gate.weight", "bias": f"{PRE}.gate.e_score_correction
 
 
 def scope_events(M: int, *, gate: str = GATE_CUBLAS, tile=None, router_args=None, fused_silu_quant: bool = False,
-                 shared_input=None, quant_group: int = G, shared_group: int = G):
+                 shared_input=None, quant_group: int = G, shared_group: int = G, gate_at: str = "first"):
     """One `vllm.moe_forward_shared` of layer LAYER, then the combine `aten.add.Tensor(shared, routed)` outside it."""
     nid = [1000]
 
@@ -165,7 +165,7 @@ def scope_events(M: int, *, gate: str = GATE_CUBLAS, tile=None, router_args=None
     if gate == GATE_CUBLAS:
         op("aten.mm.dtype", "aten::mm.dtype(Tensor self, Tensor mat2, ScalarType out_dtype) -> Tensor",
            [hidden, view(A["gate_w"], (H, E), strides=(1, H)), "torch.float32"], scores)
-    else:
+    elif gate_at == "first":
         empty(scores)
     # the shared expert
     gu = view(323, (M, 2 * SI))
@@ -174,11 +174,15 @@ def scope_events(M: int, *, gate: str = GATE_CUBLAS, tile=None, router_args=None
     empty(h)
     op("_C.silu_and_mul.default", SILU, [h, gu])
     dyn_mm(shared_out, h, W["sd"], W["sd_s"])
+    if gate == GATE_CUTEDSL and gate_at == "after the shared expert":
+        empty(scores)
     # the router
     w_, ids = view(297, (M, TOPK), "float32"), view(298, (M, TOPK), "int32")
     ra = {"n_group": 1, "topk_group": 1, "topk": TOPK, "renormalize": True, "routed_scaling_factor": RSF, "scoring_func": 1, **(router_args or {})}
     op("_moe_C.grouped_topk.default", ROUTER, [scores, ra["n_group"], ra["topk_group"], ra["topk"], ra["renormalize"], ra["routed_scaling_factor"],
                                               W["bias"], ra["scoring_func"]], [w_, ids])
+    if gate == GATE_CUTEDSL and gate_at == "after the router":
+        empty(scores)
     # the routed experts
     P = M * TOPK
     xq, xs = view(310, (M, H), E4M3), view(311, (M, H // G), "float32")
@@ -314,6 +318,11 @@ def test_the_cutedsl_gate_binds_the_gate_weight_root_by_the_empty_it_fills():
     gc = next(p for p in res[0].parts if isinstance(p, Compute))
     empty = next(n for n in se.roots[0].children if n.op.startswith("aten.empty") and n.output_views()[0].alloc == 320)
     assert gc.consumed == (empty.id,) and gc.operands[1].view == weights()["gate_w"]
+    # vLLM runs the gate on either side of the shared expert: the empty is ahead of the router that reads it
+    res, se = _resolve(4, gate=GATE_CUTEDSL, gate_at="after the shared expert", ctx_kw={"ll_bf16": True})
+    gates = [p for p in res[0].parts if isinstance(p, Compute) and p.hint.endswith("/gate")]
+    empty = next(n for n in se.roots[0].children if n.op.startswith("aten.empty") and n.output_views()[0].alloc == 320)
+    assert [g.consumed for g in gates] == [(empty.id,)], _reasons(res)
 
 
 @pytest.mark.parametrize("M,tier,want", [
@@ -335,6 +344,7 @@ def test_without_a_gate_spec_the_gate_is_the_builds_on_the_tier_vllm_dispatches(
     (4, {"pattern": None}, {}, "no registered bf16 x bf16 -> f32 gate Definition for the cublas tier"),
     (4, {"gate": GATE_CUTEDSL}, {}, "does not attest the cuteDSL ll_bf16_gemm tier"),
     (32, {"gate": GATE_CUTEDSL}, {"ll_bf16": True}, "does not attest the cuteDSL ll_bf16_gemm tier at M <= 16"),
+    (4, {"gate": GATE_CUTEDSL, "gate_at": "after the router"}, {"ll_bf16": True}, "are not one in-scope aten.empty ahead of it"),
     (4, {}, {"experts": None}, f"does not attest {TRITON_EXPERTS}"),
     (4, {"shared_group": 64}, {}, "the shared expert's gate_up dynamic_flashinfer_deepgemm_blockscale_gemm did not resolve"),
     (4, {"tile": (64, 64, 16)}, {}, "k32 step"),
