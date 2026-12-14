@@ -4,7 +4,8 @@ the operands and results of the steps it kept) read back as the kernel calls the
 `fold_recording` folds the log under the launch's profile, as `call_match.check` folds a capture. A window's recording
 has no run header, which the fold reads its requests and its target from, so the caller states them: ``target`` (the
 launch's `TargetProfile`, as JSON) and ``requests`` (each request the recorded steps ran, with the token ids it had
-before the first of them). `Recorded.call` is one of a step's Calls, by its Definition and its place among the step's
+before the first of them). The steps began before the log: what they read of earlier ones (a token, the K/V rows of
+earlier positions) is carried in (`fold`'s ``carried``), and a Call's values are read from its snapshots. `Recorded.call` is one of a step's Calls, by its Definition and its place among the step's
 Calls of it, in the order the engine launched them; `Recorded.io` its operand and result words as the recording holds
 them; and `Recorded.evaluate` its Definition evaluated on its operands and held to its results (`call_eval.call_twin`).
 
@@ -118,13 +119,20 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
         events.insert(0, RunHeader(SCHEMA, "", "", profile, {"repo": repo, "revision": revision}, workload, notes))
     made = build_profile(role, world, hf_config=dict(hf_config), repo=repo, revision=revision, kv_cache_dtype=kv_cache_dtype)
     try:
-        res = fold(events, made, strict=False, with_program=False, check_widths=False)
+        res = fold(events, made, strict=False, with_program=False, check_widths=False, carried=True)
     except FoldError as e:
         raise Unreadable(f"the fold does not read {directory}: {e}") from e
     _attach_specs(res)
     store = SnapshotStore(directory)
     registered = frozenset(e.view.alloc for e in events if isinstance(e, Root) and e.role in ("weight", "buffer"))
-    recorded = Recorded(res, store, Values(res, store, None), registered)
+    carried = frozenset(i for i, (name, _) in enumerate(res.params) if name.startswith("carried_"))
+
+    class Held(Values):
+        def of_run(self, space: str, idx: int, lo: int, hi: int) -> np.ndarray:
+            if space == "p" and idx in carried:
+                raise LookupError("a value the recorded steps carried in, which no snapshot holds")
+            return super().of_run(space, idx, lo, hi)
+    recorded = Recorded(res, store, Held(res, store, None), registered)
     if not recorded.steps:
         errors = list(getattr(res, "errors", ()))
         raise Unreadable(f"the fold reads no Call of {directory}: {len(errors)} errors, the first "

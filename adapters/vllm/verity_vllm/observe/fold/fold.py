@@ -235,11 +235,14 @@ class FoldResult:
         return not self.errors and int(getattr(self.report, "unsupported", 0) or 0) == 0
 
 
-def fold(events: Iterable[Event], profile: Profile, *, strict: bool | None = None, with_program: bool = True, check_widths: bool = True) -> FoldResult:
+def fold(events: Iterable[Event], profile: Profile, *, strict: bool | None = None, with_program: bool = True, check_widths: bool = True,
+         carried: bool = False) -> FoldResult:
     """`strict` defaults to `profile.accepted`: raise on the first Unsupported / Unresolved instead of recording. Without a `Program`,
-    ``check_widths=False`` leaves out `Builder.finish`'s reinterpretation check, for a reader of the body's nodes alone (call-match)."""
+    ``check_widths=False`` leaves out `Builder.finish`'s reinterpretation check, for a reader of the body's nodes alone (call-match).
+    ``carried``: the log is of steps of a computation that began before it (a replayed window's recorded steps), so an element a step
+    reads that nothing in the log wrote is an input, a leaf of the `carried_<bits>` parameter of its width, rather than Unresolved."""
     strict = bool(profile.accepted) if strict is None else bool(strict)
-    f = _Fold(profile, strict, check_widths or with_program)
+    f = _Fold(profile, strict, check_widths or with_program, carried)
     return f.run(events, with_program)
 
 
@@ -297,15 +300,22 @@ def _width_of(t: Type) -> int:
     return w
 
 
+#: the element widths a `fold(carried=True)` takes carried elements of, a parameter each
+CARRIED_BITS = (8, 16, 32, 64)
+
 # ---------------------------------------------------------------------------------------------------------
 # the fold
 # ---------------------------------------------------------------------------------------------------------
 
 
 class _Fold:
-    def __init__(self, profile: Profile, strict: bool, check_widths: bool = True) -> None:
+    def __init__(self, profile: Profile, strict: bool, check_widths: bool = True, carried: bool = False) -> None:
         self.profile, self.strict, self.check_widths = profile, strict, check_widths
         self.mem = MemoryModel()
+        # `fold(carried=True)`: `carried_param[bits]` = the `carried_<bits>` parameter's index, `carried_leaves[bits]` = its leaves issued
+        self.carried = carried
+        self.carried_param: dict[int, int] = {}
+        self.carried_leaves: dict[int, int] = {}
         self.report = ResolutionReport()
         self.notes: list[str] = []
         self.errors: list[dict] = []
@@ -465,6 +475,11 @@ class _Fold:
         self.witness_inputs.declare(params, tuple(getattr(self.profile, "witnesses", ())), len(reqs))
         if getattr(self.profile, "registered_values", False):
             self.supplied_inputs.declare(params, len(reqs))
+        if self.carried:
+            for bits in CARRIED_BITS:
+                self.carried_param[bits], self.carried_leaves[bits] = len(params), 0
+                params.append((f"carried_{bits}", Array(0, Value(bits))))   # placeholder type: its length is set at _finish
+            self.mem.carried = self._carry
         params.append(("weights", self.weights_type))
         self.params = tuple(params)
         self.B = Builder(self.params, I32)  # ret type is set once the outputs are known
@@ -1108,6 +1123,14 @@ class _Fold:
             return
         raise FoldError(f"{what}: {w}-bit leaves vs a {view.dtype} view {view!r}")
 
+    def _carry(self, run: ViewDesc) -> Refs:
+        """Fresh leaves of the `carried` parameter of ``run``'s width, for elements the log holds no producer of."""
+        if run.bits not in self.carried_param:
+            raise FoldError(f"an element of {run.bits} bits read before the log wrote it: {run!r}")
+        base = self.carried_leaves[run.bits]
+        self.carried_leaves[run.bits] = base + run.numel
+        return Affine("p", self.carried_param[run.bits], base, run.numel)
+
     def _mem(self, what: str, fn, *args):
         try:
             return fn(*args)
@@ -1275,6 +1298,11 @@ class _Fold:
                 params[pidx] = (params[pidx][0], RecordType(*[(f["name"], f["type"]) for f in flds]))
             self.params = tuple(params)
             self.B.params = self.params
+        if self.carried:
+            params = list(self.params)
+            for bits, pidx in self.carried_param.items():
+                params[pidx] = (params[pidx][0], Array(self.carried_leaves[bits], Value(bits)))
+            self.params = self.B.params = tuple(params)
         self.params, empty = self.witness_inputs.finalise(self.params, self.requests)
         self.B.params = self.params
         for msg, detail in empty:

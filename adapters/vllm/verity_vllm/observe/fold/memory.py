@@ -23,6 +23,8 @@ API
     m.read(view) -> Refs                   row-major refs over view.shape; raises Unresolved(view, missing) when any
                                            element is unwritten, freed, or written with a different element width
     m.read_rows(view, indices) -> Refs     concat(read(row_view(view, i)) for i in indices)
+    m.carried = fn                         a read of elements nothing wrote gets `fn(run)`'s refs for each such run, written
+                                           there first, instead of raising: the log of a computation that began earlier
     m.coverage(view) -> float              fraction of elements resolvable (diagnostics)
     m.stats() -> dict                      allocations, live intervals, writes, reads
 
@@ -67,6 +69,7 @@ Implementation notes
 from __future__ import annotations
 
 from bisect import bisect_right
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from verity.circuits.refs import (
@@ -353,6 +356,7 @@ class _Alloc:
 class MemoryModel:
     def __init__(self, allow_same_width_reinterpret: bool = True) -> None:
         self.allow_same_width_reinterpret = allow_same_width_reinterpret
+        self.carried: Callable[[ViewDesc], Refs] | None = None
         self._allocs: dict[int, _Alloc] = {}
         self._n_allocs = 0
         self._n_writes = self._n_reads = self._n_moves = 0
@@ -504,6 +508,8 @@ class MemoryModel:
         if view.numel == 0:
             return Explicit(())
         a = self._allocs.get(view.alloc)
+        if a is None and self.carried is not None:
+            return self._carry(view, element_runs(view))
         if a is None or not a.live:
             self._n_unresolved += 1
             raise Unresolved(view, element_runs(view), "unknown" if a is None else "freed")
@@ -517,10 +523,20 @@ class MemoryModel:
         isz = view.itemsize
         for start, count in element_runs(view):
             self._collect(a, start * isz, (start + count) * isz, view, parts, missing, reasons)
+        if missing and self.carried is not None and reasons == {"unwritten"}:
+            return self._carry(view, _merge_runs(missing))
         if missing:
             self._n_unresolved += 1
             raise Unresolved(view, _merge_runs(missing), "+".join(sorted(reasons)))
         return compact_refs(parts)
+
+    def _carry(self, view: ViewDesc, missing: list[tuple[int, int]]) -> Refs:
+        """The read of ``view`` once each of its unwritten element runs holds `carried`'s refs for it."""
+        assert self.carried is not None
+        for start, count in sorted(set(missing)):
+            run = ViewDesc(view.alloc, start, (count,), (1,), view.dtype, view.device)
+            self.write(run, self.carried(run))
+        return self.read(view)
 
     def _one_interval_read(self, a: _Alloc, view: ViewDesc) -> Refs | None:
         """The read when one `Affine` interval covers the whole byte extent of `view` (else None)."""

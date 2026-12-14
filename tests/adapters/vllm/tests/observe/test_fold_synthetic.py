@@ -683,3 +683,28 @@ def test_structure_matches_serve_v4_up_to_final_norm_rows(memory):
     assert r.body.nodes[extra[0]["index"]].name == "t=0/norm"  # the final norm vLLM applies to every prefill row
     assert rep["weights_binding"]["embed"] == "embed" and rep["weights_binding"]["layers[0].qkv_w"] == "layers[0].qkv_w"
     assert rep["node_bijection"] == len(r.body.nodes) - 1
+
+
+def test_a_log_of_later_steps_alone_folds_with_what_they_read_of_earlier_ones_carried_in(memory):
+    """The decode step without the prefill before it: the token it embeds and the K/V rows its attention reads were
+    written before the log began. Without ``carried`` those reads are unresolved and the step's calls after them are
+    lost; with it they are leaves of the `carried_<bits>` parameters and every call of the step is folded."""
+    ids = Ids()
+    step_events(0, [0, 1], ids, 20, SAMPLED[0])
+    evs = preamble() + step_events(1, [2], ids, 40, SAMPLED[1])
+    whole = fold(toy_log(), toy_profile(), strict=False, with_program=False, check_widths=False)
+    lost = fold(evs, toy_profile(), strict=False, with_program=False, check_widths=False)
+    assert lost.unresolved >= 1 and len(instance_nodes(lost, step=1)) < len(instance_nodes(whole, step=1))
+    r = fold(evs, toy_profile(), strict=False, with_program=False, check_widths=False, carried=True)
+    assert [e for e in r.errors if e["class"] != "TokenWiring"] == [] and r.unresolved == 0
+    assert sorted(m["spec"] for m in r.instances) == sorted(m["spec"] for m in instance_nodes(whole, step=1))
+    names = [n for n, _ in r.params]
+    assert names == ["prompt", "carried_8", "carried_16", "carried_32", "carried_64", "weights"]
+    carried = dict(r.params)
+    # the decode row's token, and the two prefill rows' keys and values (KVH * D words a row each)
+    assert carried["carried_32"] == Array(1, Value(32)) and carried["carried_16"] == Array(2 * 2 * 8, Value(16))
+    att = instance_nodes(r, spec_prefix="Attention_v3")[0]
+    k_refs = list(r.body.nodes[att["node"]].args[1].refs)
+    assert [x[:2] for x in k_refs[:16]] == [("p", names.index("carried_16"))] * 16 and k_refs[16][0] == "n"
+    with pytest.raises(FoldError, match="StepLink to step 0 whose sampler output"):
+        fold(evs, toy_profile(), strict=True, with_program=False, carried=True)
