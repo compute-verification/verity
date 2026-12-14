@@ -178,7 +178,9 @@ def judge(driver: Landing, rec: dict | None) -> RecordsRun:
     if outcome == "failed":
         try:
             mods = _sampled_only(driver, rec, states)
-        except Exception:  # noqa: BLE001  (a report or tree it can't read leaves the failure the candidate's: never a dead tick)
+        except Exception as e:  # noqa: BLE001  (a report or tree it can't read leaves the failure the candidate's: never a dead tick)
+            driver.q.log(f"research queue vqueue: {what}: whether only its sampled recompile failed it can't be read "
+                         f"({type(e).__name__}: {e}), so the failure stands as the candidate's")
             mods = []
         if mods:
             return _keep(rec, RecordsRun(INFRA, f"it failed only the sampled recompile of {', '.join(mods)}, which no member "
