@@ -146,7 +146,8 @@
 # through the protocol's steps over the adapter's interface (epoch.py) into OUT/epoch-ARM, drawing EPOCH_STAGE_ONE
 # stage-one blocks and EPOCH_STAGE_TWO units in each; EPOCH_CHECK=1 evaluates each drawn unit's Definition, on a
 # model whose weights its replays' records fit; EPOCH_CARD names the card the epoch was served on where this job has
-# none (a job that only reads replays an earlier one recorded).
+# none (a job that only reads replays an earlier one recorded); EPOCH_INTERIOR_STEPS, EPOCH_WORKERS and EPOCH_FOLD_S
+# are epoch.py's --interior-steps, --workers and --fold-s.
 # RERUN_FROM=OUT_DIR with no ARMS reruns windows of an earlier job's arms alone, or takes their epochs through (EPOCH),
 # from OUT_DIR/ARM, whose PRIVATE and
 # CHECKPOINT are still on the node: no arm is served, so a rerun is its engine's start and its windows. Then OUT/table.{json,md}. MODEL_ID moonlight serves the replay-determinism benchmark's kept
@@ -466,7 +467,8 @@ if [ "${1:-}" = leased ]; then
     echo "== the epoch of $arm through the adapter's interface $(date -u +%FT%TZ)"
     "$PY" "$here/epoch.py" --arm-dir "${RERUN_FROM:-$OUT}/$arm" --checkpoint "$CK" --tp "$GPUS" \
       ${EPOCH_STAGE_ONE:+--stage-one "$EPOCH_STAGE_ONE"} ${EPOCH_STAGE_TWO:+--stage-two "$EPOCH_STAGE_TWO"} \
-      ${EPOCH_CHECK:+--check} ${EPOCH_CARD:+--card "$EPOCH_CARD"} \
+      ${EPOCH_CHECK:+--check} ${EPOCH_CARD:+--card "$EPOCH_CARD"} ${EPOCH_INTERIOR_STEPS:+--interior-steps "$EPOCH_INTERIOR_STEPS"} \
+      ${EPOCH_WORKERS:+--workers "$EPOCH_WORKERS"} ${EPOCH_FOLD_S:+--fold-s "$EPOCH_FOLD_S"} \
       --private "$PRIVATE/$dir" --out "$OUT/$dir" > "$OUT/$dir.log" 2>&1 \
       || { tail -n 40 "$OUT/$dir.log"; rc=1; }
     tail -n 1 "$OUT/$dir.log"

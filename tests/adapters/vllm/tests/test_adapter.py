@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import threading
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -309,6 +311,27 @@ def test_a_replay_that_numbers_a_steps_calls_otherwise_than_the_one_that_logged_
     with pytest.raises(RuntimeError, match="rank 2's calls of step 4 are 1400 up to 1403 in the replay that logged them and "
                                            "1401 up to 1404 in the one that kept their views"):
         replayed.epoch.rematerialize_io([A.StageTwo(2, 4, 0)])
+
+
+def _job(job: dict) -> dict:
+    if job["how"] == "stuck":
+        threading.Event().wait()
+    if job["how"] == "dies":
+        os._exit(7)
+    if job["how"] == "raises":
+        raise ValueError("no such view")
+    return {"units": {job["n"]: {"kind": "call"}}, "fold_s": 0.5}
+
+
+def test_a_fold_past_its_seconds_or_whose_process_ends_is_stopped_and_its_step_is_unread() -> None:
+    jobs = [{"how": "ok", "n": 1}, {"how": "dies"}, {"how": "ok", "n": 3}]
+    one, two, three = A._bounded(_job, jobs, 2, 3600.0, context="fork")
+    assert (one["units"], three["units"]) == ({1: {"kind": "call"}}, {3: {"kind": "call"}})
+    assert two["unread"] == "the fold's process ended with code 7 and no result"
+    (stopped,) = A._bounded(_job, [{"how": "stuck"}], 1, 0.0, context="fork")
+    assert stopped["unread"] == "the fold was stopped after 0 s"
+    with pytest.raises(RuntimeError, match="a fold raised:(?s:.*)ValueError: no such view"):
+        A._bounded(_job, [{"how": "raises"}], 1, 3600.0, context="fork")
 
 
 def test_a_recording_is_read_with_each_request_under_the_id_it_names_it_by() -> None:

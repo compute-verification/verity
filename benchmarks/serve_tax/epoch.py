@@ -2,7 +2,7 @@
 adapter's interface (`verity_vllm.adapter`), and what each step took.
 
     epoch.py --arm-dir OUT/prod-epoch [--checkpoint DIR] [--tp N] [--card SKU] [--stage-one N] [--stage-two N]
-             [--interior-steps N] [--coin HEX] [--check] [--release] --private DIR --out DIR
+             [--interior-steps N] [--workers N] [--fold-s S] [--coin HEX] [--check] [--release] --private DIR --out DIR
 
 1. Registration: the adapter's (`Adapter.registration`), its compiler registered for φ (`phi_of`).
 2. Serving, which is over: the circuit description compiled from the advice (`Epoch.circuit`), timed against the
@@ -391,6 +391,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--interior-steps", type=int, default=0,
                     help="the steps of a drawn block, drawn with the first coin, whose interior is committed (default: every step)")
     ap.add_argument("--workers", type=int, default=8, help="the processes that fold a replay's recordings")
+    ap.add_argument("--fold-s", type=float,
+                    help="the seconds a fold of one step of one rank may take: past them it is stopped and its values are unread")
     ap.add_argument("--coin", default="00" * 32, help="the verifier's coin, hex: a benchmark's stand-in for a live one")
     ap.add_argument("--check", action="store_true",
                     help="evaluate each drawn Call's Definition: the replay then keeps the weights it reads")
@@ -435,7 +437,7 @@ def main(argv: list[str] | None = None) -> int:
         (a.out / "epoch.json").write_text(json.dumps(
             {**top, **out, "engine_ready_s": ready[0] if ready else None, "finished": finished}, indent=1))
 
-    out = through(Adapter(directory, made, checkpoint, second=second, evaluate=a.check, workers=a.workers),
+    out = through(Adapter(directory, made, checkpoint, second=second, evaluate=a.check, workers=a.workers, fold_s=a.fold_s),
                   bytes.fromhex(a.coin), a.stage_one, a.stage_two, write, evaluate=a.check, n_steps=a.interior_steps)
     epoch = out.pop("epoch")
     if a.release:
