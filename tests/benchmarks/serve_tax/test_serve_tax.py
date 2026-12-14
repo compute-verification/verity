@@ -774,7 +774,7 @@ def test_the_published_arm_starts_the_server_as_the_models_recipe_does(tmp_path,
     for name, m in S.MODELS.items():
         assert bool(m.published) == (m.published_context is not None) == (set(m.published_tokenizer) == set(S.FRONT_ENDS)), name
     assert [n for n, a in S.ARMS.items() if a.published] == ["published", "prod", "prod-again", "prod-record", "prod-carried",
-                                                                 "prod-seeded", "prod-trace", "prod-tick", "prod-all-on", "prod-routes",
+                                                                 "prod-epoch", "prod-seeded", "prod-trace", "prod-tick", "prod-all-on", "prod-routes",
                                                              "prod-record-routes", "prod-record-routes-no-cache",
                                                              "prod-record-routes-no-mtp-no-cache", "prod-record-bisect",
                                                              "prod-steps", "prod-steps-kv-writes",

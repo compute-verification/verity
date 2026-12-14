@@ -327,6 +327,13 @@ CUT_EVERY, CUT_EVERY_ENV, CUT_EVERY_S_ENV, POOL_SHARD_ENV = 256, "CUT_EVERY_STEP
 CUT_DIR, POOL_DIR = "cut", "pool"
 CARRIED_ENV = {"VERITY_CUT": json.dumps({"every_steps": CUT_EVERY, "log": f"{PRIVATE}/{CUT_DIR}"}),
                "VERITY_CARRIED_POOL": json.dumps({"dir": f"{PRIVATE}/{POOL_DIR}"})}
+#: an epoch's record (`verity_vllm.pipeline.epoch_plugin`, which `verity_vllm.adapter` reads back): the advice and the
+#: K/V cache at each boundary, kept on the node under `EPOCH_DIR` of the arm's private directory, a boundary every
+#: `EPOCH_EVERY_S` seconds. A job's environment sets another spacing and has each rank copy its share as it does the
+#: cut's (`arm_env`)
+EPOCH = (("verity_epoch = verity_vllm.pipeline.epoch_plugin:register", "adapters/vllm"),)
+EPOCH_DIR, EPOCH_EVERY_S = "epoch", 600.0
+EPOCH_ENV = {"VERITY_EPOCH": json.dumps({"dir": f"{PRIVATE}/{EPOCH_DIR}", "every_s": EPOCH_EVERY_S})}
 #: CUDA graphs for uniform decodes only: every other step eager, the configuration's way to the KV writes
 FULL_DECODE_ONLY = ("--compilation-config", '{"cudagraph_mode": "FULL_DECODE_ONLY"}')
 #: the recipe's speculative decoding, as flags an arm leaves off (`Arm.drops`)
@@ -395,6 +402,11 @@ ARMS = {
                         "(cut_plugin) and the carried pool copied out, its index and each rank's K/V rows kept on the "
                         "node (carried_pool), which a rerun of a window starts from", plugin=("record", "ids"),
                         env={**TOPK_ENV, **CARRIED_ENV}, general=(*TOPK, *KV_WRITES, *CARRIED), published=True),
+    "prod-epoch": Arm("prod", "+ an epoch's record, which the adapter's interface reads back (verity_vllm.adapter): the "
+                      "advice written by a thread of its own, every running request cut at each boundary and what the "
+                      "steps since the last one wrote of the K/V cache copied out (epoch_plugin), with the canonical DSA "
+                      "top-k; a sampled pass's client sends each user's seed", env={**TOPK_ENV, **EPOCH_ENV},
+                      general=(*TOPK, *KV_WRITES, *EPOCH), published=True, seeds=True),
     "prod-seeded": Arm("prod", "that server, a sampled pass's client sending each user's seed as prod-record's does: "
                        "what a seed moves in vLLM's sampling, read apart", published=True, seeds=True),
     "prod-trace": Arm("prod", "+ the step trace and each request's ids, prod-record with the canonical top-k off: what "
@@ -470,6 +482,7 @@ CHANGES: dict[str, Callable[[Arm], bool]] = {
     "Pearl+ on every linear block": lambda a: "pearl-plus" in a.schemes,
     "the edge snapshot": lambda a: a.edges,
     "the cut and the carried pool": lambda a: CARRIED[1] in a.general,
+    "the epoch's record": lambda a: EPOCH[0] in a.general,
     "the network certifier in front": lambda a: a.attester,
 }
 
@@ -759,8 +772,8 @@ def check_plugins(env: dict[str, str], arm: Arm) -> None:
 
 def records(arm: Arm) -> bool:
     """Whether an arm's server records request values that a later stage reads (`servetax_plugin._kept`): its step
-    trace, its served ids, its edges' outputs."""
-    return bool({"record", "ids"} & set(arm.plugin)) or arm.edges
+    trace, its served ids, its edges' outputs, its epoch's record."""
+    return bool({"record", "ids"} & set(arm.plugin)) or arm.edges or EPOCH[0] in arm.general
 
 
 def keeps_private(arm: Arm) -> bool:
@@ -929,7 +942,7 @@ def arm_env(arm: Arm, job: Mapping[str, str]) -> dict[str, str]:
     canonical selectors' build (`TOPK_EXT_ENV`), an arm on the canonical pass runs them (``canonical-ext``); under one
     naming a period, an arm that cuts has its edges that many scheduler steps (`CUT_EVERY_ENV`) or that many seconds
     (`CUT_EVERY_S_ENV`, which wins) apart, and under `POOL_SHARD_ENV` 1 each of its ranks copies its share of what a
-    window wrote of the carried pool."""
+    window wrote of the carried pool; an arm that records an epoch has its boundaries so spaced and so copied."""
     env = dict(arm.env)
     if job.get(TOPK_EXT_ENV) and env.get("VERITY_DSA_TOPK") == "canonical":
         env.update({"VERITY_DSA_TOPK": "canonical-ext", TOPK_EXT_ENV: job[TOPK_EXT_ENV]})
@@ -940,6 +953,15 @@ def arm_env(arm: Arm, job: Mapping[str, str]) -> dict[str, str]:
         env["VERITY_CUT"] = json.dumps({**cut, "every_s": float(job[CUT_EVERY_S_ENV])})
     if "VERITY_CARRIED_POOL" in env and job.get(POOL_SHARD_ENV) == "1":
         env["VERITY_CARRIED_POOL"] = json.dumps({**json.loads(env["VERITY_CARRIED_POOL"]), "shard": True})
+    if "VERITY_EPOCH" in env:
+        epoch = json.loads(env["VERITY_EPOCH"])
+        if job.get(CUT_EVERY_S_ENV):
+            epoch["every_s"] = float(job[CUT_EVERY_S_ENV])
+        elif job.get(CUT_EVERY_ENV):
+            epoch = {k: v for k, v in epoch.items() if k != "every_s"} | {"every_steps": int(job[CUT_EVERY_ENV])}
+        if job.get(POOL_SHARD_ENV) == "1":
+            epoch["shard"] = True
+        env["VERITY_EPOCH"] = json.dumps(epoch)
     return env
 
 
@@ -1089,6 +1111,26 @@ def reset_prefix_cache(port: int, tries: int = 30) -> bool:
                 return True
         time.sleep(1.0)
     return False
+
+
+def close_epoch(port: int, served: str, d: Path, wait_s: float = 120.0) -> bool:
+    """Close the epoch the server records in ``d`` (`verity_vllm.adapter.Epoch.close`), and whether its advice then ends
+    with its close. The engine core takes the epoch's last boundary at a step, and an engine that holds no request takes
+    none, so one request is sent for it to step on: after the passes, where it moves no measurement."""
+    if str(ROOT / "adapters/vllm") not in sys.path:
+        sys.path.insert(0, str(ROOT / "adapters/vllm"))
+    from verity_vllm.adapter import Epoch
+
+    epoch = Epoch(d)
+    epoch.close()
+    body = {"model": served, "prompt": [1], "max_tokens": 256, "ignore_eos": True, "user": "close"}
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/completions", data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    end = time.monotonic() + wait_s
+    while not epoch.closed and time.monotonic() < end:
+        with urllib.request.urlopen(req, timeout=wait_s) as r:  # noqa: S310
+            r.read()
+    return epoch.closed
 
 
 #: a load's schedule, from the engine's counters on the server's Prometheus /metrics (summed over engines): its steps
@@ -2290,6 +2332,9 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
             print(f"[serve-tax] {name} rep {rep}: {m['requests']} requests {at}, wall {m['wall_s']} s, "
                   f"unfinished {m['unfinished']}, unserved {m['unserved']}", flush=True)
             finished += m["requests"] - m["unfinished"]
+        if EPOCH[0] in arm.general:
+            meta["epoch_closed"] = close_epoch(port, model.served, private / EPOCH_DIR)
+            print(f"[serve-tax] epoch closed: {meta['epoch_closed']}", flush=True)
         if "boundary_rows" in arm.plugin:
             meta["boundary_commits"] = await_commits(srv, finished, a.commit_wait_s)
             print(f"[serve-tax] boundary commits: {meta['boundary_commits']}", flush=True)
