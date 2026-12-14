@@ -37,8 +37,10 @@ class ObserverConfig:
     # None: every step's calls are logged. Else those of these steps alone: another step writes its own records (its
     # rows, its tokens) and none of its calls, each of which still takes its id
     log_steps: frozenset | None = None
-    # every step, logged or not: the SHA-512 of each value its calls produce, kept here (`capture`'s docstring)
+    # every step, logged or not, or with `digest_steps` those alone: the SHA-512 of each value its calls produce, kept
+    # here (`capture`'s docstring)
     digest_dir: Path | None = None
+    digest_steps: frozenset | None = None
     digest_max_bytes: int = 32 << 20
     draft: bool = False                  # "record" only: the speculator's `propose` as the step's phase "draft", its model's tensors as roots
 

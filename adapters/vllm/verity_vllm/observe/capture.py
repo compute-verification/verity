@@ -35,8 +35,9 @@ the call's (the `path` of its index entry) as a view of the tensor's storage: a 
 nothing else of the step.  A step of a full-size model has more tensors than a capture can keep; the calls a reader
 names are few.
 
-Digests (`digest_dir`): of every step, logged or not, the SHA-512 of each value its calls produce, in the order they
-produce them: the tensors an aten call returns, unless it returns a view of what it was given; every tensor another
+Digests (`digest_dir`): of every step, logged or not (or of `digest_steps` alone), the SHA-512 of each value its calls produce, in the order they
+produce them: the tensors an aten call returns, unless it returns a view of what it was given or memory it did not
+write (``empty``); every tensor another
 call (a custom op, a Python entry point, a Triton launch) is handed or returns, which it may have written. Each is
 copied as a snapshot is and hashed at the step's end, and nothing of it is kept but the digest: ``digests.bin`` holds
 a record a value (`DIGEST`: the call's id, the tensor's path there, the bytes its view spans and their digest; a
@@ -103,12 +104,20 @@ from verity_vllm.observe.runners import (
 from verity_vllm.observe.storage import StorageAdapter
 from verity_vllm.records.schema_ids import CAPTURE_SNAPSHOTS_SCHEMA
 
-__all__ = ["DIGEST", "Capture", "ObserverConfig", "runner_kind"]
+__all__ = ["DIGEST", "Capture", "ObserverConfig", "read_digests", "runner_kind"]
 
 #: a record of ``digests.bin``: the call's id, the tensor's path there (its number in ``digests.json``'s ``paths``),
 #: whether it was hashed (0; 1: over the limit, 2: not readable on the host), its bytes and their SHA-512
 DIGEST = np.dtype([("event", "<i8"), ("path", "<i4"), ("kind", "u1"), ("nbytes", "<i8"), ("digest", "u1", (64,))])
 DIGESTS, DIGEST_INDEX = "digests.bin", "digests.json"
+#: the calls that hand back memory they did not write, whose bytes are no value
+UNWRITTEN = ("aten.empty", "aten.new_empty")
+
+
+def read_digests(directory: Path) -> tuple[dict[str, Any], np.ndarray]:
+    """A capture's digests in ``directory`` (the module's docstring): the index and the records."""
+    directory = Path(directory)
+    return json.loads((directory / DIGEST_INDEX).read_text()), np.fromfile(directory / DIGESTS, dtype=DIGEST)
 
 
 class Capture:
@@ -251,6 +260,7 @@ class Capture:
         return {"steps": self.step_index, "events_written": self.events_written, "recorder": dict(self.rec.counts),
                 "encode_s": self.rec.encode_s, "storage": dict(self.storage.stats), "timing": dict(self.timing),
                 "snapshot_bytes": self._snap_bytes, "snapshot_files": len(self._snap_files), "errors": self.errors[:20],
+                "digests": self._dig_written, "digest_bytes": sum(s["bytes"] for s in self._dig_steps),
                 "roots": len(self.roots), "step_times": self.step_times}
 
     def _install_roots(self) -> None:
@@ -426,7 +436,8 @@ class Capture:
         self.rec.step = st.step
         self.rec.unlogged = self.cfg.log_steps is not None and st.step not in self.cfg.log_steps
         self._cur = st
-        if self.cfg.digest_dir is not None and self.cfg.mode == "record":
+        if (self.cfg.digest_dir is not None and self.cfg.mode == "record"
+                and (self.cfg.digest_steps is None or st.step in self.cfg.digest_steps)):
             if self._dig_arena is None:
                 self._dig_arena = PinnedArena(self.cfg.arena_bytes)
             self._dig_sig, self._dig_first = hashlib.sha256(), self.rec.next_id
@@ -848,7 +859,7 @@ class Capture:
     def _digest_call(self, st: _Step, eid: int, op: str, args: tuple, kwargs: dict, out: Any, bound: dict | None = None) -> None:
         """Take the values call ``eid`` produced (the module's docstring) into the step's digests and its signature."""
         self._dig_sig.update(op.encode())
-        if op in IDENTITY_ALIAS_OPS or self._returns_view(op):
+        if op in IDENTITY_ALIAS_OPS or op.startswith(UNWRITTEN) or self._returns_view(op):
             return
         try:
             from torch.utils._python_dispatch import _disable_current_modes
