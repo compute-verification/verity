@@ -8,6 +8,7 @@ process of its own, the processes meeting over loopback TCP, on real clocks and 
 `--by-machine`, the same bindings split by machine (`machine_bindings`) run as one `verity run --on MACHINE` for each
 machine, all on this host.
 
+    verity bench lists registration --out DIR
     verity bench lists remote|onsite [--out DIR] [--apart | --by-machine] [--config FILE | --from-division]
         [--served D [--audit REGISTERED RUN DESIGN [--tmpl-unit-bin FILE]] | --interleaved | --adapter FORM]
 """
@@ -65,8 +66,6 @@ SETUP_CONFIG, SETUP = ROOT / "benchmarks/runs/pous_setup.toml", "setup"
 #: the configuration of Pearl+'s run before the epoch is served, which `verity run` reads before a list's under
 #: `--apart`, and the directory of that run's files, from the epoch's directory (`before_run`)
 BEFORE_CONFIG, BEFORE = ROOT / "benchmarks/runs/pearl_plus_before.toml", "before"
-#: registration's configuration on the loop, which `verity run` reads before remote's list's under `--apart`, the
-#: directory of that run's files, and the kind of node whose site entry is the log it runs on (`registration_run`)
 REGISTRATION_CONFIG, REGISTRATION = ROOT / "benchmarks/runs/registration.toml", "registration"
 NODE, HARDWARE = "h200-sxm-141gb-x1", ROOT / "calibration/hardware"
 NETWORK, MEMORY = "network", "memory"
@@ -524,8 +523,6 @@ def node_log(composite: str, kind: str, host: str = "node0") -> tuple[dict, byte
 
 
 def registration_capabilities(role: str, device: str | None = None) -> dict:
-    """What `role`'s device gives it in registration's run by `verity run`: the prover is given the statement and the
-    log the file `device` names (`registration_run` writes it); the verifier's gives it nothing."""
     if role != "prover":
         return {}
     data = json.loads(Path(device).read_text())
@@ -533,9 +530,7 @@ def registration_capabilities(role: str, device: str | None = None) -> dict:
 
 
 def registration_run(out: Path, state: Path, kind: str = NODE) -> dict:
-    """One run of registration's spec by `verity run` (`run_before` of `REGISTRATION_CONFIG`) on the log of one node of
-    kind `kind` (`node_log`), under the auditor's figures for it, which the bindings give -> the statement the prover
-    says, the log's view as the check publishes it. No entry of a list reads that view."""
+    """Exercise the hosted site check using the same node files for the entry and the auditor figures."""
     from verity.protocols.registration.verifier import registration as G
 
     params = K.parse(REGISTRATION_CONFIG.read_text())["params"]
@@ -749,8 +744,11 @@ def accepted(r: RunResult) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("list", choices=sorted(NAMES))
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    commands = parser.add_subparsers(dest="list", required=True)
+    site = commands.add_parser(REGISTRATION, help="run the standalone site registration example")
+    site.add_argument("--out", type=Path, required=True, help="where to keep the site log, bindings and verdict")
+    ap = argparse.ArgumentParser(add_help=False)
     ap.add_argument("--out", type=Path, help="where the epoch's files are written (default: a temporary directory)")
     how = ap.add_mutually_exclusive_group()
     how.add_argument("--apart", action="store_true", help="each party in a process of its own, over loopback TCP")
@@ -777,27 +775,32 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--from-division", action="store_true", help="the policy's α and Γ are read off the window's own "
                     "division, and the run reads the list's configuration at them: a size of the run, no security "
                     "setting; not with --config")
-    a = ap.parse_args(argv)
+    for name in NAMES:
+        commands.add_parser(name, parents=[ap])
+    a = parser.parse_args(argv)
+    if a.list == REGISTRATION:
+        out = a.out.resolve()
+        view = registration_run(out / REGISTRATION, out / VERIFIER_STATE)
+        print(json.dumps({"registration": view["public"]["head"]}))
+        return 0
     if a.served and (a.interleaved or a.adapter):
-        ap.error("--served reads the window the serve directory holds: not with --interleaved or --adapter")
+        parser.error("--served reads the window the serve directory holds: not with --interleaved or --adapter")
     if a.from_division and a.config is not None:
-        ap.error("--from-division reads the policy's α and Γ off the window: not with --config, which states them")
+        parser.error("--from-division reads the policy's α and Γ off the window: not with --config, which states them")
     if a.from_division and not (a.served or a.adapter):
-        ap.error("--from-division is for a window the run doesn't size: give --served or --adapter")
+        parser.error("--from-division is for a window the run doesn't size: give --served or --adapter")
     if a.audit and not a.served:
-        ap.error("--audit audits the window a serve directory holds: give --served")
+        parser.error("--audit audits the window a serve directory holds: give --served")
     if a.tmpl_unit_bin and not a.audit:
-        ap.error("--tmpl-unit-bin is the audit's placement program: give --audit")
+        parser.error("--tmpl-unit-bin is the audit's placement program: give --audit")
     if a.served and not a.out:
-        ap.error("--served reads the verifier's state the run before serving left in OUT/verifier: give --out")
+        parser.error("--served reads the verifier's state the run before serving left in OUT/verifier: give --out")
     id, seconds, apart, codes = NAMES[a.list], {}, a.apart or a.by_machine, None
     with contextlib.ExitStack() as stack:
         out = a.out or Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="lists-")))
         out.mkdir(parents=True, exist_ok=True)
         t = clock()
         try:
-            if apart and id == REMOTE:
-                registration_run(out / REGISTRATION, out / VERIFIER_STATE)
             at_window = a.from_division or (a.adapter is not None and a.config is None)
             policy = None if at_window else auditor(id, a.config)[SC.INFERENCE_ONLY]
             if a.audit:
