@@ -530,7 +530,7 @@ def registration_capabilities(role: str, device: str | None = None) -> dict:
 
 
 def registration_run(out: Path, state: Path, kind: str = NODE) -> dict:
-    """Exercise the hosted site check with both the entry and the auditor figures drawn from the same node files."""
+    """Exercise the hosted site check using the same node files for the entry and the auditor figures."""
     from verity.protocols.registration.verifier import registration as G
 
     params = K.parse(REGISTRATION_CONFIG.read_text())["params"]
