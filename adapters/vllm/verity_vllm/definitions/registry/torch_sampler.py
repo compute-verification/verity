@@ -70,7 +70,7 @@ the generator's offset a multiple of 4, which torch keeps it (its two low bits a
 whose offsets are relative to a device-side base. Only SMS = 132, TPS = 2048 (an H100) was compared with a GPU's words; other
 SMS and TPS are read from the source.
 
-``probs.div_(q).argmax(dim=-1)``, vLLM's random sample from the probabilities and the exponential draws:
+``probs.div_(q).argmax(dim=-1)``, vLLM's random sample from the probabilities, q its exponential_() words:
 
     F32ArgmaxNanFirstLeaf_v1{G,FINAL}  (x: Array<G, F32>) -> candidate, or I32 when FINAL
     F32ArgmaxNanFirst_v1{V}            (x: Array<V, F32>) -> I32                         ``torch.argmax(x, -1)``
@@ -551,7 +551,7 @@ F32ArgmaxNanFirst = CompositeDefinition(
     refuse=_refuse("V", ranges=_ARGMAX_RANGES), conformance=_ARGMAX_CONF)
 F32DivArgmax = CompositeDefinition(
     "F32DivArgmax", 1, ("V",), lambda S: ((("p", _argmax_row(S)), ("q", _argmax_row(S))), I32), _div_argmax,
-    doc="vLLM's random_sample on one row of V: probs.div_(q).argmax(-1), q the row's exponential_() draws; F32Div_v4 on each "
+    doc="vLLM's random_sample on one row of V: probs.div_(q).argmax(-1), q the row's exponential_() words; F32Div_v4 on each "
         "element (div.rn.f32 of two CUDA tensors, subnormals kept, every NaN 0x7FFFFFFF), then F32ArgmaxNanFirst_v1{V}",
     refuse=_refuse("V", ranges=_ARGMAX_RANGES), conformance=_ARGMAX_CONF)
 
