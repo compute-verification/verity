@@ -415,7 +415,7 @@ def _tensors(events: Iterable[Any]) -> Iterable[tuple[int, str, ViewDesc]]:
 def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], world: int, rank: int = 0,
                    kv_cache_dtype: str = "auto", repo: str | None = None, revision: str | None = None,
                    target: Mapping[str, Any] | None = None, requests: Iterable[Mapping[str, Any]] = (),
-                   steps: Iterable[int] | None = None, values: bool = True) -> Recorded:
+                   steps: Iterable[int] | None = None, values: bool = True, speculative: int = 0) -> Recorded:
     """The recording in ``directory`` folded under the profile of rank ``rank`` of a ``world``-way engine of
     ``hf_config``: every step its log holds, or ``steps`` of them alone, the log's first step 0 (the steps whose
     values the recording kept; of another step the fold then reads its allocations only). Refused (`Unreadable`)
@@ -423,7 +423,7 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
     what each reads (`Recorded.wanted`). A recording with no run header of its own is read under
     one made of these arguments (each of ``requests`` with its seed and how it samples, where it states them: greedy
     when every one states a temperature of 0) and of what the rank's model attested beside the log
-    (`kernel_readback.BACKENDS`)."""
+    (`kernel_readback.BACKENDS`), and of ``speculative``, the tokens the engine drafts a step."""
     from verity_vllm.check import fold_compare
     from verity_vllm.check.fold_compare import _attach_specs
     from verity_vllm.observe.events import (
@@ -454,7 +454,8 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
         workload = {"requests": asked, "sampling": {"greedy": bool(asked) and all(r.get("temperature") == 0.0 for r in asked)}}
         attested = directory / kernel_readback.BACKENDS
         profile = {"cache": {"kv_cache_dtype": kv_cache_dtype}, **({"target": dict(target)} if target else {}),
-                   **({"backends": json.loads(attested.read_text())} if attested.is_file() else {})}
+                   **({"backends": json.loads(attested.read_text())} if attested.is_file() else {}),
+                   **({"speculative": {"num_speculative_tokens": int(speculative)}} if speculative else {})}
         notes = {"tp2": {"rank": rank, "world_size": world}} if world > 1 else {}
         events.insert(0, RunHeader(SCHEMA, "", "", profile, {"repo": repo, "revision": revision}, workload, notes))
     made = build_profile(role, world, hf_config=dict(hf_config), repo=repo, revision=revision, kv_cache_dtype=kv_cache_dtype)

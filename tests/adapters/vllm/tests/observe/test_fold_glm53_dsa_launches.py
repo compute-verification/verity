@@ -79,11 +79,12 @@ def view(alloc, shape, dtype="float32", offset=0, strides=None):
     return ViewDesc(alloc, offset, tuple(shape), tuple(strides), dtype, CUDA)
 
 
-def _ctx(requests, slots=None):
+def _ctx(requests, slots=None, drafted=0):
     """A step over `requests` = [(request, positions this step)] in row order, each request in its own run of 64-slot blocks; `slots`
-    are its rows' KV slots, slot 0 for each when not given."""
+    are its rows' KV slots, slot 0 for each when not given; of an engine that drafts `drafted` tokens a step."""
     rows = [(r, p) for r, ps in requests for p in ps]
-    hdr = RunHeader("verity-capture/log/v1", "2026-10-18T00:00:00Z", "pid", {}, {"repo": "zai-org/GLM-5.3", "config": {}}, {"requests": []})
+    hdr = RunHeader("verity-capture/log/v1", "2026-10-18T00:00:00Z", "pid", {"speculative": {"num_speculative_tokens": drafted}} if drafted else {},
+                    {"repo": "zai-org/GLM-5.3", "config": {}}, {"requests": []})
     seq = {r: ps[-1] + 1 for r, ps in requests}
     tables, nb = {}, 0
     for r, n in seq.items():
@@ -126,6 +127,18 @@ def test_the_step_s_launches_are_its_leading_one_row_requests_then_the_prefills(
         [[0, 1], [("c", list(range(2, 13))), ("d", [13])]]
     assert D._indexer_launches(_ctx([("a", [19]), ("b", [20])])) == [[0, 1], []]
     assert D._indexer_launches(_ctx([("c", range(11)), ("a", [19])])) == [[], [("c", list(range(11))), ("a", [11])]]
+
+
+def test_an_engine_that_drafts_launches_a_requests_rows_up_to_one_past_its_drafts_as_decodes():
+    """Five drafted tokens a step: a request's last token and its drafts are six rows, the indexer's decode threshold, and each is
+    a decode row with its own logits row from column 0; a request of more rows is a prefill, as is every request after it."""
+    step = [("a", range(19, 25)), ("b", range(40, 43)), ("c", range(7)), ("d", [3])]
+    assert D._indexer_launches(_ctx(step, drafted=5)) == [list(range(9)), [("c", list(range(9, 16))), ("d", [16])]]
+    assert D._indexer_launches(_ctx(step)) == [[], [("a", list(range(6))), ("b", [6, 7, 8]), ("c", list(range(9, 16))), ("d", [16])]]
+    ctx = _ctx([("a", range(19, 25)), ("b", range(40, 43))], drafted=5)
+    dec = _logits(D.DsaMqaAllocation().match(_empty(4, (9, 512), 31018), ctx))
+    assert dec == [(f"DsaMqaLogits_v3{{N={p + 1},H=32,D=128}}", (r, p), i * 512, (1, p + 1))
+                   for i, (r, p) in enumerate([("a", p) for p in range(19, 25)] + [("b", p) for p in range(40, 43)])]
 
 
 def test_a_mixed_step_folds_the_prefill_chunk_then_the_decodes():

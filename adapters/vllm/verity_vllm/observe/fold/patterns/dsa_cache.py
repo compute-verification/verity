@@ -95,8 +95,13 @@ SERVED_Q_SCALE = 1.0
 
 
 def _indexer_launches(ctx: StepContext) -> list:
-    """[decode rows, prefill requests] of the step as vLLM's indexer launches them (`split_decodes_and_prefills` at decode threshold 1
-    with uniform decodes): the leading requests of one row each are decodes, every request after them a prefill as (request, rows)."""
+    """[decode rows, prefill requests] of the step as vLLM's indexer launches them (`DeepseekV32IndexerMetadataBuilder.build`'s
+    `split_decodes_and_prefills` at its decode threshold, one more than the tokens the engine drafts a step -- the run header's
+    ``profile["speculative"]``, none where it states none -- over DeepGEMM's paged logits of rows of any length): the leading
+    requests of at most that many rows are decodes, every row of theirs a decode row, and every request after them a prefill as
+    (request, rows)."""
+    spec = (getattr(ctx.header, "profile", None) or {}).get("speculative") or {}
+    threshold = 1 + int(spec.get("num_speculative_tokens") or 0)
     reqs: list[tuple[str, list[int]]] = []
     for i, (req, _pos) in enumerate(ctx.start.rows):
         if reqs and reqs[-1][0] == req:
@@ -104,9 +109,9 @@ def _indexer_launches(ctx: StepContext) -> list:
         else:
             reqs.append((req, [i]))
     k = 0
-    while k < len(reqs) and len(reqs[k][1]) == 1:
+    while k < len(reqs) and len(reqs[k][1]) <= threshold:
         k += 1
-    return [[rows[0] for _req, rows in reqs[:k]], reqs[k:]]
+    return [[i for _req, rows in reqs[:k] for i in rows], reqs[k:]]
 
 
 __all__ = ["SERVED_Q_SCALE", "DsMlaCache", "record_sms"]

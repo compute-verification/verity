@@ -486,6 +486,7 @@ class Epoch:
         for k, mine in sorted(by_block.items()):
             w = windows[k]
             lo, kv = w["lo"], w["header"]["config"].get("kv_cache_dtype", "auto")
+            drafted = int((w["header"]["config"].get("speculative") or {}).get("num_speculative_tokens") or 0)
             interior = self.interior(k)
             value = {}
             for b in mine:
@@ -507,7 +508,7 @@ class Epoch:
                      "units": [(event[b], b.unit) for b in mine if (b.rank, b.step) == (rank, step)],
                      "weights": adapter.evaluate, "evaluate": adapter.evaluate, "templates": str(self.dir / TEMPLATES),
                      "fold": {"role": str(phi.model.get("role") or phi.model.get("repo")), "hf_config": phi.hf_config,
-                              "world": int(phi.tp["world"]), "rank": rank, "kv_cache_dtype": kv,
+                              "world": int(phi.tp["world"]), "rank": rank, "kv_cache_dtype": kv, "speculative": drafted,
                               "repo": phi.model.get("repo"), "revision": phi.model.get("revision"),
                               "target": phi.target_profile().to_json(), "requests": _before(w, step)}}
                     for rank, step in pairs]
