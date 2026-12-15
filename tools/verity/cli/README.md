@@ -73,6 +73,7 @@ the prover's transcript in STATE holding the salt coin it serves under:
 
 Registration is the third (`benchmarks/runs/registration.toml`, the log's check with its statement said first): its
 `[params]` name the list whose log it is, and its bindings give the auditor's figures for the site, which hold a
-figure TOML has no word for. The lists benchmark runs it first under `--apart` of remote's list:
+figure TOML has no word for. Run the site example on its own to produce the bindings.
 
+    verity bench lists registration --out OUT
     verity run benchmarks/runs/registration.toml --here --bindings OUT/registration/bindings.toml --state STATE

@@ -61,10 +61,10 @@ division is not known before it is committed.
   with a key it makes for the run, the processes meeting over loopback TCP, authenticated, on real clocks; the same
   bindings run the committed file by hand (`verity run benchmarks/runs/remote_list.toml --here --bindings
   OUT/bindings.toml`).
-- With `--apart`, remote's run opens with registration: `verity run` of `benchmarks/runs/registration.toml`
-  (`run.py`'s `registration_run`, its files in `OUT/registration/`) on the log of one node's site entry, read from the
-  node file and its cards (`node_log`), the auditor's figures for it the bindings'. No entry of the list reads the
-  view that run publishes, and onsite's log, which needs the attesters' entries, is not written.
+- `registration` runs the hosted check on one H200 site entry. The entry and auditor figures come from the same
+  node file and cards. Its final line gives the accepted head. The log, bindings and verdict are in
+  `OUT/registration/`. Neither list consumes this example. Remote still checks the workload records that tie
+  the policy, Pearl+ and SPOT together.
 - With `--apart`, Pearl+'s run before serving is `verity run` of `benchmarks/runs/pearl_plus_before.toml` (`run.py`'s
   `before_run`, its files in `OUT/before/`): the prover's device is given the fixed operands' root, its transcript in
   the run's state holds the commitment and the salt coin's opening it serves under, and the verifier's device keeps the
@@ -83,6 +83,7 @@ division is not known before it is committed.
 ## Try it
 
 ~~~sh
+verity bench lists registration --out DIR
 verity bench lists remote [--out DIR]
 verity bench lists onsite
 verity bench lists remote --apart
@@ -92,5 +93,5 @@ verity bench lists remote --apart --out DIR --served D
 research run --on NODE --cwd clone -- bash benchmarks/lists/served_remote.sh
 ~~~
 
-One JSON line: `list`, `outcomes` (the verifier's `{"bit": true, "reason": null}` where it accepts), with
+A list ends with one JSON line giving `list`, `outcomes` (the verifier's `{"bit": true, "reason": null}` where it accepts), with
 `--by-machine` `machines` (each machine's exit code), and `seconds`.

@@ -2,8 +2,8 @@
 # the prover says the log's view and sends the log, and the verifier's last round is the log's check under the
 # auditor's figures for the site. Those are its bindings' (`params.json`'s `auditor`, read from its data sheets): an
 # interface with no line rate states none, which TOML has no word for.
-# `verity run THIS --here --bindings FILE`, the bindings giving each party's device (`benchmarks/lists/run.py remote
-# --apart` writes them).
+# `verity run THIS --here --bindings FILE`, the bindings giving each party's device.
+# `verity bench lists registration --out DIR` writes them under DIR/registration/.
 format = "verity/config/v1"
 protocol = "adaptive(verity/registration/log/v1)"
 
