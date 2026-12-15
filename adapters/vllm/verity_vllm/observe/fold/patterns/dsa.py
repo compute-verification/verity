@@ -39,8 +39,10 @@ from verity_vllm.observe.fold.patterns.dsa_cache import (
     _root,
     _slots,
     _state,
+    mqa_rows,
     record_sms,
 )
+from verity_vllm.observe.fold.patterns.dsa_decode_quant import DsaDecodeConcatQuant
 from verity_vllm.observe.fold.patterns.dsa_dense import DsaDensePrefill
 from verity_vllm.observe.fold.patterns.dsa_flashmla import DsaConcatQ, DsaFlashMlaDecode
 from verity_vllm.observe.fold.patterns.dsa_trtllm import DsaQCuteDsl, DsaTrtllmSparseMla
@@ -677,10 +679,10 @@ class DsaIndexShare:
                                mismatches=bad)
         req, blocks, source, out, valid = (a.get(k) for k in
                                            ("req_id_ptr", "block_table_ptr", "token_indices_ptr", "out_ptr", "valid_count_ptr"))
-        M = len(ctx.start.rows)
         if not (isinstance(req, ViewDesc) and isinstance(blocks, ViewDesc) and isinstance(source, ViewDesc) and isinstance(out, ViewDesc)
                 and (isinstance(valid, ViewDesc) if counted else valid is None)):
             return unsupported(node, "IndexShare conversion pointers are not bound")
+        M = mqa_rows(ctx, req.numel) or len(ctx.start.rows)     # the step's rows, or its decode rows beside a dense prefill
         if req.shape != (M,) or req.dtype != "int32" or blocks.dtype != "int32" or blocks.rank != 2 \
                 or source.shape != out.shape or source.shape != (M, 2048) or source.dtype != out.dtype or source.dtype != "int32" \
                 or (counted and (valid.shape != (M,) or valid.dtype != "int32")) or not is_row_major(source) or not is_row_major(out):
@@ -771,7 +773,7 @@ def dsa_patterns() -> list:
     (`fp8.DynamicDeepGemmFp8Linear`), which GLM-5.3's attention and dense projections run, and its sm_100 pair (`fp8.PackedFp8GroupQuant`,
     `fp8.DeepGemmMxf8Gemm`)."""
     return [DsaDensePrefill(), DsaNormRope(), DsaQ(), DsaMqaGather(), DsaMqaAllocation(), DsaTopK(), DsaIndexShare(), DsaSparseMla(),
-            DsaQCuteDsl(), DsaTrtllmSparseMla(), DsaConcatQ(),
+            DsaQCuteDsl(), DsaTrtllmSparseMla(), DsaConcatQ(), DsaDecodeConcatQuant(),
             DsaFlashMlaDecode(), DynamicDeepGemmFp8Linear(), PackedFp8GroupQuant(), DeepGemmMxf8Gemm(), TpFusedAllReduceRmsNorm(world=8), CudaRmsNorm(), CudaFusedAddRmsNorm(),
             CublasLinear(), MlaAbsorbBmm(), FusedEmbedNorm(), FusedEmbedEhNorm(), FusedEhNorm()]
 

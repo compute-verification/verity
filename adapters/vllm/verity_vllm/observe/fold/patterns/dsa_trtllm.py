@@ -31,6 +31,7 @@ from verity_vllm.observe.fold.patterns.dsa_cache import (
     _module_state,
     _root,
     _state,
+    mqa_rows,
 )
 from verity_vllm.observe.fold.patterns.geometry import GeometryError, sub_rows
 from verity_vllm.observe.fold.patterns.kv_cache import kv_slot_rows
@@ -144,12 +145,12 @@ class DsaTrtllmSparseMla:
         q, kv, bt = a.get("query"), a.get("kv_cache"), a.get("block_tables")
         if not (isinstance(q, ViewDesc) and isinstance(kv, ViewDesc) and isinstance(bt, ViewDesc)) or len(outs) != 1:
             return unsupported(node, "trtllm-gen MLA query, cache, page table or output is not bound", outputs=len(outs))
-        out, rows = outs[0], ctx.start.rows
         B, fp8 = q.shape[0], q.dtype == "float8_e4m3fn"
+        out, rows = outs[0], ctx.start.rows[:mqa_rows(ctx, B) or 0]     # the step's rows, or its decode rows beside a dense prefill
         if q.shape != (B, 1, 8, 576) or len(rows) != B or out.shape != (B, 1, 8, 512) or out.dtype != "bfloat16" \
                 or q.dtype != kv.dtype or q.dtype not in ("float8_e4m3fn", "bfloat16") or q.strides[3] != 1 or out.strides[3] != 1:
             return unsupported(node, "trtllm-gen MLA views differ from one [B,1,8,576] query a step row into bf16 [B,1,8,512] over its "
-                               "cache's dtype", query=repr(q), kv_cache=repr(kv), out=repr(out), step_rows=len(rows))
+                               "cache's dtype", query=repr(q), kv_cache=repr(kv), out=repr(out), step_rows=len(ctx.start.rows))
         bad = {k: (a.get(k), v) for k, v in TRTLLM_PINS.items() if a.get(k) != v}
         width = bt.shape[-1] if bt.rank == 3 else None
         if bad or a.get("max_seq_len") != width or a.get("sparse_mla_top_k") != width:

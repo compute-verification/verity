@@ -8,11 +8,27 @@ import dataclasses
 
 from verity.circuits.refs import Affine
 
-from tests.observe.test_fold_glm53_b300_dsa import B300, K_SCALE, ROWS, _fp8_norm
-from tests.observe.test_fold_glm53_dsa_launches import CS, LAYER, _ctx, _node, view
+from tests.observe.test_fold_glm53_b300_dsa import (
+    B300,
+    K_SCALE,
+    ROWS,
+    _decode,
+    _fp8_norm,
+)
+from tests.observe.test_fold_glm53_dsa_launches import (
+    CS,
+    LAYER,
+    _ctx,
+    _node,
+    _share,
+    view,
+)
+from verity_vllm.definitions.registry.sparse_mla_trtllm import ctas_kv
 from verity_vllm.observe.fold.memory import MemoryModel
 from verity_vllm.observe.fold.patterns import dsa as D
+from verity_vllm.observe.fold.patterns import dsa_decode_quant as Q8
 from verity_vllm.observe.fold.patterns import dsa_dense as P
+from verity_vllm.observe.fold.patterns import dsa_trtllm as T
 from verity_vllm.observe.fold.patterns.draft import SCRATCH_DRAFT, Draft
 from verity_vllm.observe.fold.resolver import (
     Compute,
@@ -291,3 +307,58 @@ def test_a_draft_passs_launches_carry_no_module_but_the_rotations():
     node = _node(12, P.RAGGED_OP, "", [], outs=view(66, (2, 8, 256), "bfloat16"), kwargs=kw)
     node.enter = dataclasses.replace(node.enter, module=None)
     assert isinstance(D.DsaDensePrefill().match(node, ctx), Group)
+
+
+QUANT = "_C::static_scaled_fp8_quant(Tensor(a!) result, Tensor input, Tensor scale, int[]? group_shape) -> ()"
+
+
+def _decode_cat(rows=1, out=None):
+    """`_DecodeConcatQuantFP8`'s cat over the step's `rows` decode rows: the absorbed NoPE heads, a transposed [8, rows, 512], and
+    q's rotated half."""
+    node = _node(20, "aten.cat.default", "aten::cat(Tensor[] tensors, int dim=0) -> Tensor",
+                 [[view(84, (rows, 8, 512), "bfloat16", strides=(512, 512 * rows, 1)), _wide(61, rows, 64, offset=192)], -1],
+                 outs=view(85, (rows, 8, 576), "bfloat16") if out is None else out)
+    node.enter = dataclasses.replace(node.enter, module=LAYER + "._decode_concat_quant_fp8_op")
+    return node
+
+
+def _decode_quant(x, out=None):
+    return _node(21, "_C.static_scaled_fp8_quant.default", QUANT,
+                 [view(86, x.shape, "float8_e4m3fn") if out is None else out, x, K_SCALE, [-1, -1]])
+
+
+def test_the_decode_rows_beside_a_dense_prefill_are_concatenated_quantized_converted_and_decoded_alone():
+    """One decode row before a prefill of two: vLLM sends the prefill through forward_mha, then the decode row's query through the
+    cat and the CUDA quantisation, and its conversion and decode launch over that row alone."""
+    ctx = _two((7,), (0, 1))
+    cat = Q8.DsaDecodeConcatQuant().match(_decode_cat(), ctx)
+    assert isinstance(cat, Group) and cat.pattern == "dsa.decode_concat_quant" and [(m.effect, m.src, m.dst) for m in cat.parts] == [
+        ("move", PerRow(view(84, (1, 8, 512), "bfloat16", strides=(512, 512, 1))),
+         PerRow(view(85, (1, 8, 512), "bfloat16", strides=(4608, 576, 1)))),
+        ("move", PerRow(_wide(61, 1, 64, offset=192)), PerRow(view(85, (1, 8, 64), "bfloat16", offset=512, strides=(4608, 576, 1))))]
+    quant = Q8.DsaDecodeConcatQuant().match(_decode_quant(view(85, (1, 4608), "bfloat16")), ctx)
+    assert isinstance(quant, Compute) and spec_label(quant.spec) == "Fp8StaticQuantCudaRow_v1{N=4608}" and quant.rows == 1
+    assert quant.operands == (PerRow(view(85, (1, 4608), "bfloat16")), Shared(K_SCALE))
+    assert quant.outputs == (PerRow(view(86, (1, 4608), "float8_e4m3fn")),) and quant.attribution == (("a", 7),)
+    assert isinstance(D.DsaIndexShare().match(_share(rows=1), ctx), Transparent)
+    r = T.DsaTrtllmSparseMla().match(_decode(rows=1), ctx)
+    assert isinstance(r, Group) and [(spec_label(p.spec).split(",")[0], p.attribution) for p in r.parts] == [
+        ("SparseMlaE4m3Trtllm_v1{T=8", (("a", 7),))]
+    assert f"NS={ctas_kv(1)}," in spec_label(r.parts[0].spec)
+
+
+def test_a_cat_or_a_quantisation_that_is_not_the_decode_rows_query_is_left_or_refused():
+    ctx = _two((7,), (0, 1))
+    assert Q8.DsaDecodeConcatQuant().match(_decode_cat(rows=2), ctx) is None, "two rows where the step decodes one"
+    assert Q8.DsaDecodeConcatQuant().match(_cat(), ctx) is None, "the dense prefill's own cat"
+    assert isinstance(Q8.DsaDecodeConcatQuant().match(_decode_cat(rows=3), ctx), Group), "a launch over all the step's rows"
+    assert isinstance(Q8.DsaDecodeConcatQuant().match(_decode_cat(), ctx), Group)
+    for x, out in ((view(87, (1, 4608), "bfloat16"), None), (view(85, (1, 4608), "bfloat16"), view(86, (1, 4608), "bfloat16"))):
+        ctx = _two((7,), (0, 1))
+        Q8.DsaDecodeConcatQuant().match(_decode_cat(), ctx)
+        off = Q8.DsaDecodeConcatQuant().match(_decode_quant(x, out), ctx)
+        assert isinstance(off, Unsupported) and off.reason.startswith("static fp8 quantisation is not of the decode rows' concatenated")
+    for launch in (_share(rows=2), _decode(rows=2)):
+        pattern = D.DsaIndexShare() if launch.is_triton else T.DsaTrtllmSparseMla()
+        assert isinstance(pattern.match(launch, _two((7,), (0, 1))), Unsupported), "neither the step's rows nor its decode rows"
+

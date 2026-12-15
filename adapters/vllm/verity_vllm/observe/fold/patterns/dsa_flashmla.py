@@ -60,12 +60,17 @@ class DsaConcatQ:
                 or nope.strides[2] != 1 or pe.strides[2] != 1 or not is_row_major(out):
             return unsupported(node, "concat_mla_q views differ from bf16 [M,8,512] and [M,8,64] into a row-major [M,8,576]",
                                ql_nope=repr(nope), q_pe=repr(pe), q_out=repr(out), step_rows=M)
-        halves = [ViewDesc(out.alloc, out.offset + o, (M, 8, w), out.strides, out.dtype, out.device) for o, w in ((0, 512), (512, 64))]
-        mod = _module(node)
-        return Group((Transparent("move", (node.id,), src=PerRow(nope), dst=PerRow(halves[0]), rows=M, hint=f"{mod}/q_nope",
-                                  kernels=(CONCAT_Q_OP,), pattern=self.name),
-                      Transparent("move", (), src=PerRow(pe), dst=PerRow(halves[1]), rows=M, hint=f"{mod}/q_pe", pattern=self.name)),
-                     tuple(sorted(node.ids())), hint=mod, pattern=self.name)
+        return concat_q_moves(node, nope, pe, out, CONCAT_Q_OP, self.name)
+
+
+def concat_q_moves(node: TreeNode, nope: ViewDesc, pe: ViewDesc, out: ViewDesc, kernel: str, pattern: str) -> Group:
+    """[M,8,512] and [M,8,64] into the halves of a row-major [M,8,576]: two moves."""
+    M, mod = out.shape[0], _module(node)
+    halves = [ViewDesc(out.alloc, out.offset + o, (M, 8, w), out.strides, out.dtype, out.device) for o, w in ((0, 512), (512, 64))]
+    return Group((Transparent("move", (node.id,), src=PerRow(nope), dst=PerRow(halves[0]), rows=M, hint=f"{mod}/q_nope",
+                              kernels=(kernel,), pattern=pattern),
+                  Transparent("move", (), src=PerRow(pe), dst=PerRow(halves[1]), rows=M, hint=f"{mod}/q_pe", pattern=pattern)),
+                 tuple(sorted(node.ids())), hint=mod, pattern=pattern)
 
 
 @dataclass
@@ -142,4 +147,4 @@ class DsaFlashMlaDecode:
                        attribution=tuple(ctx.start.rows), pattern=self.name)
 
 
-__all__ = ["DsaConcatQ", "DsaFlashMlaDecode"]
+__all__ = ["DsaConcatQ", "DsaFlashMlaDecode", "concat_q_moves"]

@@ -118,4 +118,14 @@ def _indexer_launches(ctx: StepContext) -> list:
     return [[i for _req, rows in reqs[:k] for i in rows], reqs[k:]]
 
 
-__all__ = ["SERVED_Q_SCALE", "DsMlaCache", "record_sms"]
+def mqa_rows(ctx: StepContext, launch: int) -> int | None:
+    """The step rows a decode-attention launch of ``launch`` rows runs over, its leading ones: all of the step's, or its decode
+    rows where the step also holds a dense prefill, whose rows vLLM sends through ``forward_mha`` and whose decodes it then
+    concatenates, quantizes, converts and decodes alone (`MLAAttention.forward_impl`); None for any other count."""
+    M = len(ctx.start.rows)
+    if launch == M:
+        return M
+    return launch if 0 < launch == len(_indexer_launches(ctx)[0]) < M else None
+
+
+__all__ = ["SERVED_Q_SCALE", "DsMlaCache", "mqa_rows", "record_sms"]
