@@ -4,6 +4,7 @@ toy pattern set, folded into `Captured_v1{PROFILE, WORKLOAD}` and compared with 
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 from dataclasses import dataclass
 
@@ -609,6 +610,23 @@ def test_a_move_between_widths_is_refused(memory):
     pats: list[Pattern] = [Pat(p.name, p_wide_index) if p.name == "index" else p for p in PATTERNS]
     with pytest.raises(FoldError, match=r"move between widths bfloat16 -> float32 \(logits_indices\)"):
         fold(toy_log(), Profile("toy", pats, dict(C), weight_field, False), strict=True, with_program=False)
+
+
+def test_a_move_of_token_ids_crosses_integer_widths_and_no_other_move_does():
+    """`_Fold._move_reads`: an int64 buffer's ids move into an int32 one only where the move says they are token ids."""
+    class Reads:
+        def _read_operand(self, op, i):
+            return Affine("n", 7, i, 1)
+
+    def view(dtype):
+        return ViewDesc(3 if dtype == "int64" else 4, 0, (2,), (1,), dtype, "cuda:0")
+
+    move = Transparent("move", (), src=PerRow(view("int64")), dst=PerRow(view("int32")), rows=2, hint="bonus", token=True)
+    dst, refs = fold_mod._Fold._move_reads(Reads(), move)
+    assert dst == move.dst and [list(r) for r in refs] == [[("n", 7, 0)], [("n", 7, 1)]]
+    for off in (dataclasses.replace(move, token=False), dataclasses.replace(move, dst=PerRow(view("float32")))):
+        with pytest.raises(FoldError, match=r"move between widths int64 -> (int32|float32) \(bonus\)"):
+            fold_mod._Fold._move_reads(Reads(), off)
 
 
 def test_step_link_and_kv_provenance(memory):

@@ -272,7 +272,8 @@ class Compute:
 class Transparent:
     """`effect`:
         "alias"  the outputs are views of the inputs' storage: no memory-model change (view/reshape/slice/...);
-        "move"   bit-preserving copy: for each row, refs(dst row) := resolved refs(src row) *now*;
+        "move"   bit-preserving copy: for each row, refs(dst row) := resolved refs(src row) *now*; with `token`, of token ids between
+                 integer views of either width (an int64 buffer's 32-bit ids into an int32 one);
         "alloc"  a fresh allocation with undefined contents (empty/zeros before an overwrite);
         "noop"   no value effect (e.g. `aten._record_function_enter`, `aten.is_same_size`)."""
 
@@ -284,6 +285,7 @@ class Transparent:
     hint: str = ""
     kernels: tuple[str, ...] = ()
     pattern: str = ""
+    token: bool = False
 
 
 @dataclass(frozen=True)

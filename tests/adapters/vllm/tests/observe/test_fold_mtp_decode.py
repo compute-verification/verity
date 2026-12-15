@@ -266,7 +266,7 @@ def test_the_greedy_verify_is_one_accept_a_drafting_request_and_a_bonus_move_for
                                Pieces(((view(42, (5,), "int64"), view(44, (1,), "int64")),)))
     assert accept.outputs == (None, None, PerRow(view(40, (1, 6), "int32")))
     assert accept.attribution == (("a", 32),)
-    assert isinstance(move, Transparent) and move.effect == "move"
+    assert isinstance(move, Transparent) and move.effect == "move" and move.token, "the int64 source's id into the int32 output"
     assert (move.src, move.dst) == (PerRow(view(44, (1,), "int64", offset=1)), PerRow(view(40, (1,), "int32", offset=6)))
 
 

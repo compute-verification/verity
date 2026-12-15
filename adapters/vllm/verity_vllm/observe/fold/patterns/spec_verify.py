@@ -129,7 +129,7 @@ class RejectionGreedy:
             bonus_b = _at(src, b * bs, (1,), (1,))
             if n == 0:
                 parts.append(Transparent("move", (), src=PerRow(bonus_b), dst=PerRow(_at(out, b * K1, (1,), (1,))), rows=1,
-                                         hint=hint_of(node, "bonus"), kernels=(REJECTION_GREEDY_KERNEL,), pattern=self.name))
+                                         hint=hint_of(node, "bonus"), kernels=(REJECTION_GREEDY_KERNEL,), pattern=self.name, token=True))
                 continue
             cand = tuple(row_view(iv, row_of[(rid, pos + 1 + p)]) for p in range(n))
             target = _at(argmax, start * ams, (n,), (ams,))
