@@ -76,8 +76,9 @@ class DsaQCuteDsl:
         q, cs, nope, out = (a.get(k) for k in ("q_pe", "rope_cache", "ql_nope", "mqa_output"))
         if not (isinstance(q, ViewDesc) and isinstance(cs, ViewDesc) and isinstance(nope, ViewDesc) and isinstance(out, ViewDesc)):
             return unsupported(node, "CuTe DSL fused-q MQA arguments are not bound")
-        M = draft.live_rows(ctx, q.shape[0])
-        if q.shape[0] != M:     # a later draft pass's padded launch: its leading rows are the pass's
+        launch = q.shape[0]
+        M = draft.live_rows(ctx, launch)
+        if launch != M:     # a padded launch: its leading rows are the step's or the pass's
             q, nope, out = (sub_rows(v, 0, M) for v in (q, nope, out))
         pos = step_positions(node, ctx, a.get("positions"), M)
         if isinstance(pos, Unsupported):
@@ -100,6 +101,8 @@ class DsaQCuteDsl:
             iq, ics, iw, iqo, iwo = (a.get(k) for k in ("idx_q", "idx_rope_cache", "idx_weights", "idx_q_fp8", "idx_weights_out"))
             if not all(isinstance(v, ViewDesc) for v in (iq, ics, iw, iqo, iwo)):
                 return unsupported(node, "CuTe DSL fused-q indexer arguments are not bound")
+            if launch != M and all(v.shape[:1] == (launch,) for v in (iq, iw, iqo, iwo)):
+                iq, iw, iqo, iwo = (sub_rows(v, 0, M) for v in (iq, iw, iqo, iwo))
             if iq.shape != (M, 32, 128) or iw.shape != (M, 32) or iqo.shape != (M, 32, 128) or iwo.shape != (M, 32) \
                     or iq.dtype != "bfloat16" or iw.dtype != "bfloat16" or iqo.dtype != "float8_e4m3fn" or iwo.dtype != "float32":
                 return unsupported(node, "CuTe DSL index-Q views differ from bf16 [M,32,128] and [M,32] into e4m3 and f32", q=repr(iq),

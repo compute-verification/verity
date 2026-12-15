@@ -236,7 +236,7 @@ class DsaNormRope:
         if not (isinstance(q, ViewDesc) and isinstance(qo, ViewDesc) and isinstance(qw, ViewDesc) and isinstance(kv, ViewDesc) and isinstance(kvw, ViewDesc) and isinstance(kpe, ViewDesc) and isinstance(cs, ViewDesc) and isinstance(latent, ViewDesc)):
             return unsupported(node, "fused norm/RoPE pointer arguments are not bound", args={k: repr(v) for k, v in a.items() if k.endswith("_ptr")})
         M = draft.live_rows(ctx, q.shape[0])
-        if q.shape[0] != M:     # a later draft pass's padded launch: its leading rows are the pass's
+        if q.shape[0] != M:     # a padded launch: its leading rows are the step's or the pass's
             a = {**a, **{k: sub_rows(a[k], 0, M) for k in NORM_ROW_ARGS if isinstance(a.get(k), ViewDesc) and a[k].shape[:1] == q.shape[:1]}}
             q, qo, kv, kpe = (a.get(k) for k in ("q_c_ptr", "q_c_out_ptr", "kv_ptr", "kpe_ptr"))
         pos = step_positions(node, ctx, a.get("pos_ptr"), M)

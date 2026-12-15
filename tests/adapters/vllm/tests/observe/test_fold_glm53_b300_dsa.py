@@ -128,6 +128,21 @@ def test_the_cute_dsl_fused_q_is_the_mqa_query_and_the_index_query_a_token_and_n
     assert isinstance(share, Group) and len(share.parts) == 1
 
 
+def test_a_launch_at_a_graphs_size_states_the_steps_rows_of_the_norm_rope_and_of_both_queries():
+    ctx = _b300()
+    ctx.start = dataclasses.replace(ctx.start, num_tokens_padded=4)
+    norm = D.DsaNormRope().match(_fp8_norm(rows=4), ctx)
+    assert isinstance(norm, Group) and {p.rows for p in norm.parts if isinstance(p, Compute)} == {2}
+    r = T.DsaQCuteDsl().match(_cute_q(rows=4), ctx)
+    assert isinstance(r, Group) and [p.rows for p in r.parts] == [2, 2]
+    mqa, idx = r.parts
+    assert mqa.operands[2] == Gather(CS, (5, 9)) and mqa.outputs == (PerRow(view(64, (2, 8, 576), "float8_e4m3fn")),)
+    assert idx.outputs == (PerRow(view(67, (2, 32, 128), "float8_e4m3fn")), PerRow(view(68, (2, 32))))
+    assert D._state(ctx)["modules"][LAYER]["index_q"] == view(67, (2, 32, 128), "float8_e4m3fn")
+    off = T.DsaQCuteDsl().match(_cute_q(rows=3), ctx)
+    assert isinstance(off, Unsupported), "three rows are neither the step's two nor its graph's four"
+
+
 @pytest.mark.parametrize("kw,reason", [
     ({"mqa_output": view(64, (2, 8, 576), "bfloat16")}, "CuTe DSL fused-q views differ"),
     ({"index_rope_interleave": False}, "CuTe DSL fused-q views differ"),
