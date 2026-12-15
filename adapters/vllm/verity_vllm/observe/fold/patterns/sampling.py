@@ -29,8 +29,12 @@ from verity_vllm.observe.fold.patterns.resolutions import (
     hint_of,
     unsupported,
 )
+from verity_vllm.observe.fold.patterns.spec_verify import drafts_per_request
 from verity_vllm.observe.fold.patterns.target import target_of
-from verity_vllm.observe.fold.patterns.transparent import widened_source
+from verity_vllm.observe.fold.patterns.transparent import (
+    step_verifies_drafts,
+    widened_source,
+)
 from verity_vllm.observe.fold.resolver import (
     Compute,
     Const,
@@ -240,9 +244,9 @@ class TokenSelectArgmax:
             return unsupported(node, "argmax output is not an integer [R] view", out=repr(out))
         if node.phase == "draft":
             draft.token_ids(ctx, out)
+        rows = ctx.scratch.get(SCRATCH_VERIFY_ROWS, {}).get(logits.alloc, ctx.start.logits_rows)
         return Compute(bind(b1.TokenSelect, V=V), R, (PerRow(logits),), (PerRow(out),), (node.id,), hint=hint_of(node, "argmax"),
-                       kernels=("ArgMaxOps",), attribution=tuple(ctx.start.logits_rows) if len(ctx.start.logits_rows) == R else (),
-                       pattern=self.name)
+                       kernels=("ArgMaxOps",), attribution=tuple(rows) if len(rows) == R else (), pattern=self.name)
 
 
 SCRATCH_TOPP_SELECT = "topp_token_select"  # ctx.scratch key: the seeded temperature + top-p sampler chain (TokenSelectGumbelTopP)
@@ -600,11 +604,34 @@ class TokenSelectGumbelTopP:
                             kernels=primary.kernels, attribution=primary.attribution, pattern=self.name, also=tuple(parts[1:]))
 
 
+SCRATCH_VERIFY_SPLITS = "verify_logits_splits"   # ctx.scratch key: how many gathers of a verify step's logits the fold has met
+SCRATCH_VERIFY_ROWS = "verify_logits_rows"       # ctx.scratch key: such a gather's output alloc -> the (request, position) of its rows
+
+
+def _verify_split(ctx: StepContext, R: int) -> tuple[int, ...]:
+    """The logits rows a verify step's gather of `R` rows takes (vLLM d9105ea80's `_sample`): each request's last, which its
+    sampler reads for the token after its drafts (`bonus_logits_indices`), then the rows before it, one a draft, which its
+    accept reads (`target_logits_indices`); the first gather is the sampler's where the two number the same.  Empty for any
+    other count."""
+    bonus: list[int] = []
+    target: list[int] = []
+    at = 0
+    for _, _, n in drafts_per_request(ctx):
+        target += range(at, at + n)
+        bonus.append(at + n)
+        at += n + 1
+    met = ctx.scratch[SCRATCH_VERIFY_SPLITS] = ctx.scratch.get(SCRATCH_VERIFY_SPLITS, 0) + 1
+    if len(bonus) == R and (len(target) != R or met == 1):
+        return tuple(bonus)
+    return tuple(target) if len(target) == R else ()
+
+
 @dataclass
 class LogitsGather:
     """`aten.index.Tensor(hidden[M,H], [logits_indices])` / `aten.index_select(hidden, 0, logits_indices)` with the
-    step's public `logits_indices` → `Transparent(move, rows=R, src=Gather(hidden, logits_indices), dst=PerRow(out))`.
-    Integer sources are left to the integer-metadata rule."""
+    step's public `logits_indices` → `Transparent(move, rows=R, src=Gather(hidden, logits_indices), dst=PerRow(out))`; the first
+    draft pass's gather takes the rows its later passes continue from, and a verify step's gathers of its logits the rows of
+    `_verify_split`.  Integer sources are left to the integer-metadata rule."""
 
     name: str = "sample.logits_gather"
 
@@ -633,21 +660,27 @@ class LogitsGather:
             return unsupported(node, "gather index is not an integer [R] view", index=repr(idx))
         R = idx.shape[0]
         li = ctx.start.logits_indices
+        L, M = len(ctx.start.logits_rows), len(ctx.start.rows)
+        split = node.phase != "draft" and step_verifies_drafts(ctx) and len(li) != R and src.rank >= 1 and src.shape[0] == L
         if node.phase == "draft" and draft.passes(ctx) == 1:
             # the first draft pass's results are gathered at the row each request's later passes continue from
             li = draft.continued_rows(ctx)
             if isinstance(li, str):
                 return unsupported(node, f"gather in the draft phase: {li}")
+        elif split:
+            # a verify step's logits, one row a logits row, split into the rows its sampler reads and the rows its accept reads
+            li = _verify_split(ctx, R)
         if len(li) != R:
             return unsupported(node, "gather rows differ from the step's logits_indices", R=R, logits_indices=len(li))
         if src.rank < 1 or any(i < 0 or i >= src.shape[0] for i in li):
             return unsupported(node, "logits_indices outside the gathered source", src=repr(src), logits_indices=list(li)[:8])
-        M = len(ctx.start.rows)
-        if src.shape[0] not in (M, ctx.start.num_tokens_padded):
+        if not split and src.shape[0] not in (M, ctx.start.num_tokens_padded):
             return unsupported(node, "gathered source is not the step's [M, ...] token rows", src=repr(src), M=M)
         out = outs[0]
         if out.shape != (R,) + src.shape[1:]:
             return unsupported(node, "gather output shape does not match", out=repr(out), src=repr(src))
+        if split:
+            ctx.scratch.setdefault(SCRATCH_VERIFY_ROWS, {})[out.alloc] = tuple(ctx.start.logits_rows[i] for i in li)
         return Transparent("move", (node.id,), src=Gather(src, tuple(int(i) for i in li)), dst=PerRow(out), rows=R,
                            hint=hint_of(node, "hidden[logits_indices]"), kernels=("index_elementwise_kernel", "indexSelectLargeIndex", "indexSelectSmallIndex"),
                            pattern=self.name)

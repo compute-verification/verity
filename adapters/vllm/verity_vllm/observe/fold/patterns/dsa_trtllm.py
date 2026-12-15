@@ -77,7 +77,7 @@ class DsaQCuteDsl:
         if not (isinstance(q, ViewDesc) and isinstance(cs, ViewDesc) and isinstance(nope, ViewDesc) and isinstance(out, ViewDesc)):
             return unsupported(node, "CuTe DSL fused-q MQA arguments are not bound")
         M = draft.live_rows(ctx, q.shape[0])
-        if M != q.shape[0]:     # a later draft pass's padded launch: its leading rows are the pass's
+        if q.shape[0] != M:     # a later draft pass's padded launch: its leading rows are the pass's
             q, nope, out = (sub_rows(v, 0, M) for v in (q, nope, out))
         pos = step_positions(node, ctx, a.get("positions"), M)
         if isinstance(pos, Unsupported):

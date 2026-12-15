@@ -221,6 +221,27 @@ def test_a_copy_of_an_exact_widening_is_one_whose_consumers_read_the_bf16_source
     assert widened_source(clone, ctx) == bf16
 
 
+def test_a_verify_steps_logits_are_gathered_at_its_requests_last_rows_then_at_the_rows_before_them():
+    ctx = _verify_ctx()
+    logits, idx = view(50, (7, V), "bfloat16"), view(54, (2,), "int64")
+    bonus, target, hidden = view(51, (2, V), "bfloat16"), view(52, (5, V), "bfloat16"), view(53, (7, H), "bfloat16")
+    r = LogitsGather().match(_aten("aten.index.Tensor", [logits, [idx]], [bonus]), ctx)
+    assert isinstance(r, Transparent) and r.effect == "move" and r.src == Gather(logits, (5, 6)) and r.dst == PerRow(bonus)
+    r = LogitsGather().match(_aten("aten.index.Tensor", [logits, [view(55, (5,), "int64")]], [target]), ctx)
+    assert isinstance(r, Transparent) and r.src == Gather(logits, (0, 1, 2, 3, 4)) and r.dst == PerRow(target)
+    # each select over a part is of the part's own rows
+    ctx.header.workload["sampling"] = {"greedy": True, "temperature": 0.0}
+    for part, rows in ((bonus, [("a", 37), ("b", 10)]), (target, [("a", p) for p in range(32, 37)])):
+        out = view(56, (part.shape[0],), "int64")
+        c = TokenSelectArgmax().match(_aten("aten.argmax.default", [part, -1], [out]), ctx)
+        assert isinstance(c, Compute) and c.attribution == tuple(rows)
+    off = LogitsGather().match(_aten("aten.index.Tensor", [logits, [view(57, (3,), "int64")]], [view(58, (3, V), "bfloat16")]), ctx)
+    assert isinstance(off, Unsupported) and off.reason == "gather rows differ from the step's logits_indices"
+    # a gather of the step's own rows is not the split
+    r = LogitsGather().match(_aten("aten.index.Tensor", [hidden, [view(59, (7,), "int64")]], [view(60, (7, H), "bfloat16")]), ctx)
+    assert isinstance(r, Transparent) and r.src == Gather(hidden, tuple(range(7)))
+
+
 def test_only_the_proposers_integer_launches_are_metadata_in_the_draft_phase_and_only_the_slot_mapping_on_a_verify_step():
     ctx = _verify_ctx()
     ints = {"a_ptr": view(60, (7,), "int64"), "b_ptr": view(61, (7,), "int64")}
