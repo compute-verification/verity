@@ -13,27 +13,9 @@ ARCHITECTURE.md lays the tree out (its section 6), says what each part does (sec
 differs, with what is decided and not yet made (section 7). `tests/tree.toml` is the layout of record, and
 `tests/test_tree.py` holds the tree to it. Below is what they leave out.
 
-- `verity/`: the distribution `verity` (the root `pyproject.toml`; `verity/README.md` outlines it). Import from the
-  owning module (`from verity.circuits import Program`); `verity` re-exports nothing.
-  - `verity/protocols/`: `flock/` is the proof system: its Lean verifier and the outer prover (`flock/verifier/`,
-    `Flock.ZkServer`), its prover (`flock/prover/`: `verity_flock`, its own distribution) and the agreement with
-    upstream's verifier (`flock/prover/agreement/`). `spot/verifier/` is SPOT, with the integrity profile (`profile`).
-    `spot_flock/verifier/lean/` is SPOT[Flock], the argument SPOT builds over Flock: what stands on the two lists
-    for the proofs, with the recursive audit. The inference-only policy's verifier (`inference_only/verifier/lean/`),
-    `spot_flock/`, `remote/` and `onsite/` are Lean only; the policy's Python is its
-    `scheme.py` and its Lean's scripts. Code the move brought from `benchmarks/`, which the listing below
-    keeps apart from `verity`'s places (a distribution of its own each, `poub/verifier/poub_session/` a place of its
-    own): `pouw/prover/clear/`, `pouw/verifier/receipts/`, `poub/attester/live_verifier/`, `poub/verifier/poub_session/`
-    and `run/verifier/live_challenger/`.
-  - `verity/circuits/`: the circuit language (format in `circuits/PROTOCOL.md`). Three base Lean packages, which Flock's
-    verifier and the packages requiring it load, hold the shared Lean: `verity/circuits/base/` (bytes, hashes and
-    parsing), `verity/circuits/lean/` (the circuit format) and `verity/commitments/lean/` (frame-v3 and the
-    sampling of proof blocks). The circuits written in it are under `verity/circuits/` too: `ops` (the primitive circuits'
-    Definitions), `silicon` (the GPUs' exact semantics), `kernels`, `private_circuits` (the universal circuit), and the
-    evaluator and a circuit's requirement in Lean (`evaluate`, `requirement`).
-  - `verity/commitments/`: the commitment schemes, with `crypto`, `randomness` (the one challenge derivation), `lms`
-    and `identity` (Lean), `attest` (an auditor's device's signed period roots) and `periods` (what an adapter hands
-    the prover for each epoch).
+- [`verity/`](verity/README.md) is the distribution in the root `pyproject.toml`. Start with its
+  [local run](verity/README.md#run-two-parties-on-a-cpu) and [trace a remote verdict](verity/README.md#trace-a-remote-verdict).
+  Import from the owning module (`from verity.circuits import Program`). `verity` re-exports nothing.
 - `calibration/`: the cards, the probes and the measurements that choose parameters. `calibration/hardware/` is the
   data sheets, and data only: `cards/` (one TOML data sheet per GPU, host or server model, or time
   base) and `nodes/` (one per kind of node).

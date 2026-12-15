@@ -1,13 +1,58 @@
-# `verity`
+# Verity
 
-The distribution `verity`: the circuit language, commitments, the protocols, and the runtime that runs their parties.
-Import from the module that owns an object (`from verity.circuits import Program`); `verity` itself re-exports nothing.
+Verity represents computations as Boolean circuits. Its protocols check claims about those computations
+and account for compute, memory and network use. The runtime carries messages between the parties.
+
+## Run two parties on a CPU
+
+The [deadline example](../tests/verity/runtime/deploy_example.py) gives a responder five simulated milliseconds
+to return the SHA-512 of a challenger's nonce. Run this from the repository root with Python 3.12.
+It uses only the standard library and files in this checkout.
 
 ~~~sh
-uv run tools/check/suites.py verity/circuits     # one package's tests; each directory with a pyproject.toml is a suite
+state=$(mktemp -d)
+PYTHONPATH=tests/verity/runtime python3.12 -B - "$state" <<'PY'
+import sys
+from pathlib import Path
+import deploy_example as example
+from verity.runtime.runner import run
+
+parties = ["challenger", "responder"]
+result = run(example.config(), parties, "simulated", sys.argv[1], protocols=example.PROTOCOLS,
+             keys=example.keys(*parties), verify=example.verify, seed=b"example")
+print(result.status, result.outcomes["responder"]["outcome"]["ok"])
+assert (Path(sys.argv[1]) / "runs" / "1" / "record").read_bytes() == result.record()
+PY
+ls "$state/runs/1"
 ~~~
 
-Build a circuit, evaluate it, name it and query it:
+Expect `completed True`. The [runtime](runtime/README.md) finished and the responder received a positive verdict.
+Each party keeps its own `.transcript`. The assertion compares the saved `record` with the public entries
+from both transcripts. This example uses test keys and a simulated clock. It exercises no Lean verifier or GPU.
+
+## Trace a remote verdict
+
+1. [The list configuration](../benchmarks/runs/remote_list.toml) selects `verity/remote/v1` and sets the auditor's
+   parameters. Bindings supply the devices and remaining parameters. [`build`](build.py) constructs the parties
+   for the named spec. Even a dry run can trigger a Lean build if the host is missing.
+2. [`product spec`](protocols/onsite/verifier/lean/CoreComposites.lean) hosts
+   [`Core.Remote.V1.list`](protocols/remote/verifier/lean/CoreRemote.lean). It runs the inference-only policy,
+   Pearl+ and SPOT on a single statement. [`LoopParty`](runtime/loop.py) carries out the compiled Lean
+   [host's](runtime/lean/Runtime/Host.lean) moves, starting a host process for each role.
+3. On the verifier's machine, [`list_verdict`](../tools/verity/cli/verity_cli/run.py) reads the verifier's outcome
+   and the entry results in its transcript. Inspect `record/verdicts.jsonl` under the run's state directory
+   for the overall `verdict`, per-entry `components` and `reason`.
+4. [`Properties.Remote.Joined.RemoteHolds`](../security/Properties/Remote/Joined.lean) ties all three entries
+   to the same registration record. The policy record's `previous` digest must equal the window digest Pearl+ names.
+   The [proof](../security/Proofs/Properties/Remote/Joined.lean) assumes `Properties.Remote.CallerCheckSound`.
+   The [lock](../security/Properties/lean-audit.json) lists this claim as `unstated`. The deployed
+   `Verity.remote_soundness_of_subprotocols` concerns the older composition used by
+   [the served configuration](../benchmarks/runs/remote.toml).
+
+## Evaluate a circuit
+
+With NumPy installed, multiply a vector of 64 ones by eight rows of ones using the A100 BF16 semantics.
+The eight outputs encode 64.0. The digest identifies the Program and the query locates its output coordinates.
 
 ~~~python
 from verity.circuits import Program, query_ast
@@ -16,57 +61,22 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 from verity.circuits.ops.gemm import GEMM_AMPERE, Gemm
 
-gemm = bind(Gemm, K=64, N=8, **GEMM_AMPERE)       # x[64] @ W[8, 64]^T in BF16, as an A100's tensor cores compute it
-x, W = [0x3F80] * 64, [0x3F80] * (8 * 64)         # BF16 encodings of 1.0, W flattened row by row
-evaluate(gemm, x, W)                              # eight BF16 words 0x4280, that is 64.0
+gemm = bind(Gemm, K=64, N=8, **GEMM_AMPERE)
+assert evaluate(gemm, [0x3F80] * 64, [0x3F80] * (8 * 64)) == (0x4280,) * 8
 program = Program(gemm)
-program_digest(program)                           # the circuit's name: its SHA-512 digest
-query_ast.evaluate(program, "//GemmCoordinate")   # its 8 output coordinates, each a set of gates (`intervals()`)
+print(program_digest(program))
+assert len(query_ast.evaluate(program, "//GemmCoordinate")) == 8
 ~~~
 
-## What is here
+## Where to look
 
-| Path | What it holds |
+| Question | Start here |
 | --- | --- |
-| [`circuits/`](circuits/README.md) | The circuit language: Definitions, Programs, the descriptor codec, queries and partitions. Its format is [`circuits/PROTOCOL.md`](circuits/PROTOCOL.md). Beside it, the circuits written in it: `ops/` (the primitive operations), `silicon/` (the GPUs' exact arithmetic), `kernels/` (fast code, each checked against its Definition) and `private_circuits/` (the universal circuit); the evaluator (`evaluate/`) and a circuit's requirement in Lean (`requirement/`). The served workloads' circuits are the vLLM adapter's (`adapters/vllm/verity_vllm/definitions/`). |
-| `commitments/` | Hiding commitments ([frame-v3](commitments/frame_v3/PROTOCOL.md), [hm96](commitments/hm96/PROTOCOL.md)), shared hash code, hash-based signatures and transport (`crypto/`, with `lms.py`; its Lean in `lms/`), the one challenge derivation (`randomness/`), an attester's signed period roots (`attest/`), what an adapter hands Verity (`periods/`), the security claims' ids (`claim_ids.py`), content identities, the tagged SHA-512 of a canonical manifest (`identity.py`, its Lean in `identity/`), and the same commitments on a GPU (`cuda/`). |
-| `protocols/` | The protocols, each in up to three parts: `verifier/` (the auditor's verifier, and the challenger, its online half), `prover/` (the developer's side) and `attester/` (an attester, the auditor's own hardware at the site). The layers are below. |
-| `circuits/base/`, `circuits/lean/`, `commitments/lean/` | The three base Lean packages: bytes, hashes, parsing and exact ratios; the circuit format; frame-v3 and the sampling of proof blocks. Flock's verifier and every package that requires it load them, and they require nothing above them. |
-| [`runtime/`](runtime/README.md) | Runs a protocol's parties over channels and keeps each party's log of the run. It knows no protocol. |
-| `party.py`, `channel.py`, `protocol.py`, `errors.py` | An algorithm (a next-message machine, what a subparty runs), what its messages declare, what a protocol is (its parties and messages) with the placement check, and the shared exception classes. |
-| `hooks.py` | The events a served workload emits to the schemes, each holding handles, never bytes, and the requests a scheme files before the workload runs. |
-| `release.py` | The formats of a network attester's release of a request: its headers and its watermark. |
-| `ports.py` | A loopback port the OS has free now (`free_port`), for a local session or server. |
-| `lean_process.py` | How a compiled Lean verifier whose answer can become a verdict is started (`LEAN_ABORT_ON_PANIC` set) and read (a panic line on its error stream refuses the answer, whatever the exit status). |
-| [`hardware/`](hardware/lean/README.md) | The hardware description: the registered hardware, folded from the registration log, and the views the protocols read. In Lean, `lean/` (`core_hardware`). In Python, `device.py`, with the readers of the data sheets in [`calibration/hardware/`](../calibration/hardware/README.md). The site log it is folded from and the check each entry passes are registration's (`protocols/registration/verifier/site_log.py`). |
-| `build.py` | The configuration a run starts from (`verity run CONFIG`), and `build`, from it to the list of the subprotocols it enables, as one spec on the runtime's loop. |
+| How is a computation described? | [Circuits](circuits/README.md) and the [descriptor format](circuits/PROTOCOL.md) |
+| How are values committed? | [frame-v3](commitments/frame_v3/PROTOCOL.md) and [hm96](commitments/hm96/PROTOCOL.md) |
+| Who chooses the rounds? | Each [spec](protocols/Spec.lean) defines its order. The [runtime](runtime/lean/Runtime/Build.lean) builds each party's algorithm. |
+| What does an auditor check? | [Registration](protocols/registration/README.md), [hardware](hardware/lean/README.md), [remote](protocols/remote/README.md) and [onsite](protocols/onsite/README.md) |
+| Where are the proofs and policy? | [Flock](protocols/proof/flock/verifier/README.md), [SPOT](protocols/proof/spot/verifier/README.md) and [inference-only](protocols/policy/training_detection/inference_only/README.md) |
+| How is work accounted for? | [PoUW](protocols/accounting/compute/pouw/README.md), [PoUS](protocols/accounting/memory/pous/README.md), [PoUB](protocols/accounting/memory/poub/README.md) and [network](protocols/accounting/network/README.md) |
 
-Each file at the top but `build.py` is what several sides import, there so that those sides need not import one
-another: `party.py`, `channel.py` and `protocol.py` are the protocols' and the runtime's; `hooks.py` and `release.py`
-are a serving system's adapter's and the accounting protocols', whose packages the adapter does not import;
-`errors.py`, `lean_process.py` and `ports.py` load the standard library alone and are in no place of
-`tests/import_order.toml`, so every place may import them.
-
-The three layers, with registration, the two lists and what both lists read beside them; no protocol is on top:
-
-| Layer | Directory | Protocols |
-| --- | --- | --- |
-| Proof layer | `protocols/proof/` | [`flock/`](protocols/proof/flock/verifier/README.md) (the proof system: its Lean verifier and the outer prover in `verifier/`, its prover in `prover/`, the agreement with upstream's verifier in `prover/agreement/`), [`spot/`](protocols/proof/spot/verifier/README.md) (sampling, with the integrity profile and the challenger in `verifier/challenger/`), `recursion/` (the recursion layer), `spot_flock/` (SPOT[Flock]), `spot_flock_recursion/` (SPOT[Flock] with the recursion) |
-| Registration | `protocols/registration/` | [The registration log and its check](protocols/registration/README.md), run once, before any challenge |
-| Accounting layer | `protocols/accounting/` | [`compute/pouw/`](protocols/accounting/compute/pouw/verifier/README.md), [`memory/pous/`](protocols/accounting/memory/pous/README.md) and [`memory/poub/`](protocols/accounting/memory/poub/README.md), [`network/`](protocols/accounting/network/verifier/README.md) (the network attester) |
-| Policy layer | `protocols/policy/` | [`training_detection/inference_only/`](protocols/policy/training_detection/inference_only/README.md), whose verifier is Lean only (`verifier/lean/`) |
-| The two lists | `protocols/remote/`, `protocols/onsite/` | [`remote`](protocols/remote/verifier/lean/README.md) and `onsite`, each a list of subprotocols on one registration (`Core.Remote.V1.list`, `Core.Onsite.list`), whose last round is the list's bit |
-| No protocol | `protocols/run/` | The Lean both lists read to join their entries, beside the older composition (`verifier/lean/`); `period.py` still writes a served period's order; `verifier/live_challenger/` is the auditor host's challenger service |
-| Being tried | `protocols/experimental/` | `dither/`, [`pearl_c4/`](protocols/experimental/pearl_c4/README.md) |
-| Shared | `protocols/Spec.lean`, [`protocols/interface/`](protocols/interface/README.md) | The spec format (`Core.Spec`), one file, and the interface each protocol's check implements, in Lean; `build`, the one loop, is the runtime's Lean (`runtime/lean/`) |
-
-Nine directories here are distributions of their own, each with its own import root (`tests/import_order.toml`'s
-`[[distribution]]`), all under `protocols/`: `proof/flock/`, `run/verifier/live_challenger/`, and under
-`accounting/`, `memory/pous/verifier/check/`, `memory/pous/prover/p2/`, `memory/poub/prover/`,
-`memory/poub/attester/live_verifier/`, `compute/pouw/prover/clear/`, `compute/pouw/prover/lowering/` and
-`compute/pouw/verifier/receipts/`.
-
-## Read next
-
-- The root `AGENTS.md`: which folder may import which (`tests/import_order.toml`), and how to allow an import.
-- [`ARCHITECTURE.md`](../ARCHITECTURE.md) section 4: each part's interface. Each module's docstring says what it holds.
+Import from the owning module. See the [import rules](../AGENTS.md) and [package boundaries](../tests/import_order.toml).
