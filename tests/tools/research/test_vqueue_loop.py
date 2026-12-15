@@ -372,6 +372,24 @@ def test_a_retry_sets_its_infra_results_aside_so_the_check_is_pending_until_a_ne
     assert _acts(loop.tick()) == ["advance", "on_main"] and env.main() == sha
 
 
+def test_a_retry_after_a_launch_that_placed_nothing_says_so_and_leaves_its_candidate_s_tries_as_they_were(env):
+    env.put(1, {"a.txt": "1\n"})
+    tries: list[int] = []
+
+    def unplaced(s: Snapshot) -> list:
+        tries.extend(c.tries for c in s.candidates if c.verdict.state == INFRA)
+        return [Retry(c.sha, unplaced=True) for c in s.candidates if c.verdict.state == INFRA] or policy(s)
+
+    loop = env.loop(unplaced)
+    (built,) = loop.tick()
+    keys = env.listed(built["sha"], {"pytest:a": ["a.txt"]})
+    for _ in range(3):
+        env.result(keys["pytest:a"], "pytest:a", "error", infra=True)
+        (retry,) = loop.tick()
+        assert (retry["action"], retry["enqueued"], retry.get("unplaced")) == ("retry", True, True), retry
+    assert tries == [1, 1, 1] and len(env.graph2.enqueued()) == 4
+
+
 @pytest.mark.parametrize("said", [INFRA, PENDING, FAIL])
 def test_a_retry_reruns_its_infra_keys_itself_while_graph2_s_own_verdict_isnt_infra(env, said):
     """graph2's enqueue reruns a check's infra keys only while its own verdict is infra: with a task still pending, or one
@@ -2750,6 +2768,15 @@ def test_a_base_s_check_was_first_asked_for_by_its_build_or_as_a_base_and_last_e
     assert (past.base_enqueues("b"), past.base_enqueues("x"), past.base_enqueues("y")) == (
         (T0, T0 + 180), (T0 + 120, T0 + 120), (None, None))
     assert L.Past(lines=[{"action": "base", "sha": "b", "at": L.stamp(T0), "enqueued": False}]).base_enqueues("b") == (T0, None)
+
+
+def test_an_enqueue_after_a_launch_that_placed_nothing_counts_toward_no_tries_but_is_still_the_last_enqueue():
+    past = L.Past(lines=[{"action": "build", "sha": "b", "at": L.stamp(T0), "enqueued": True},
+                         *({"action": "retry", "sha": "b", "at": L.stamp(T0 + 60 * k), "enqueued": True, "unplaced": True}
+                           for k in (1, 2, 3)),
+                         {"action": "retry", "sha": "b", "at": L.stamp(T0 + 240), "enqueued": True}])
+    assert (past.tries("b"), past.enqueued("b"), past.base_enqueues("b")) == (2, T0, (T0, T0 + 240))
+    assert L.Past(lines=past.lines[:4]).base_enqueues("b") == (T0, T0 + 180)
 
 
 def test_a_failure_waits_while_its_task_s_key_at_the_base_waits_on_what_it_reads_there_unless_that_ended_in_infra(env):

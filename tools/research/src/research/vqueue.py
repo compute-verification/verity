@@ -36,7 +36,10 @@ to `queue/<sha12>` and checked by graph2 as `ready:<sha>`.  Its verdict decides 
              `rings` on, and no candidate is split for it, however often; a lone member is set aside for it only after
              `launch_tries` readings.  A candidate above the lowest whose check ended in such infra alone is enqueued
              again in that tick, once, so launches that never started rerun side by side rather than one candidate at a
-             time; what follows a second reading waits until it is the lowest
+             time; what follows a second reading waits until it is the lowest.  A launch that placed nothing for its
+             machines' state (`_unplaced`: each machine of the set skipped for its deadline, unreachable or marked
+             stopped) is no reading of the candidate's: its check, and each above it, is enqueued again each tick,
+             uncounted (`Retry.unplaced`), nobody is set aside or split, and infra is rung once
     pending  wait; a check still pending `pending_s` after its first enqueue is enqueued again, and rung at twice that
 
 A batch with a member that changes Lean, a lock or a spec (`Ready.lean`) has its lock records regenerated before its check, as
@@ -329,8 +332,10 @@ class Eject:
 @dataclass(frozen=True)
 class Retry:
     """Enqueue `ready:<sha>` again: graph2 reruns only what ended in infra errors, lists a check whose listing failed, or takes
-    up again a check that stayed pending."""
+    up again a check that stayed pending.  With ``unplaced``, after a launch that placed nothing (`_unplaced`), which counts
+    toward no `Candidate.tries`."""
     sha: str
+    unplaced: bool = False
 
 
 @dataclass(frozen=True)
@@ -530,8 +535,8 @@ def _decide(s: Snapshot, leaves: list[Leave] | None) -> list[Action]:
             acts += [Drop(d.sha, BASE_FAILED) for d in chain[k + 1:]]
             chain, rest = chain[:k], [*chain[k:], *rest]
         break
-    acts += [Retry(c.sha) for c in chain if c is not c1 and _reading(c.verdict) == INFRA and _unlaunched(c.verdict)
-             and c.tries < min(s.rings, 2)]
+    acts += [Retry(c.sha, unplaced=_unplaced(c.verdict)) for c in chain if c is not c1 and _reading(c.verdict) == INFRA
+             and (_unplaced(c.verdict) or _unlaunched(c.verdict) and c.tries < min(s.rings, 2))]
     kept, passed, moved = [], [], []
     dead = {a.sha for a in acts if isinstance(a, Drop) and a.why != ON_MAIN}
     for c in staged:
@@ -983,12 +988,21 @@ def _tree(v: Verdict) -> tuple[Failed, ...]:
 
 
 NEVER_RAN = "waited for a check slot until its --wait-max and never ran the tier"
+#: the tail of a train.sh whose check.py placed nothing for its machines' state (each skipped for its deadline, no ssh
+#: reaching it or the register's stopped mark: check.py's `UNPLACED_RC`, which `test_placement.py` holds this to)
+UNPLACED_RE = re.compile(r"\btrain: check\.py exited 75 before launching a run\b")
 
 
 def _unlaunched(v: Verdict) -> bool:
     """Whether ``v`` erred only in launches that started none of the candidate's steps (`Failed.launch`, or a quick tier's run
     that left its slot line unrun, `NEVER_RAN`, as verdicts recorded before that flag was set for it say)."""
     return bool(erred := _erred(v)) and all(f.launch or NEVER_RAN in f.task for f in erred)
+
+
+def _unplaced(v: Verdict) -> bool:
+    """Whether ``v`` erred only in launches that placed nothing for their machines' state (`UNPLACED_RE`): no machine of the
+    queue's set could take the check, which says nothing of the candidate."""
+    return bool(erred := _erred(v)) and all(f.launch and UNPLACED_RE.search(f.task) for f in erred)
 
 
 def _passed(c: Candidate) -> Outcome:
@@ -1193,6 +1207,11 @@ def _settle(s: Snapshot, c: Candidate, ready: dict[int, Ready], built: dict[int,
         if reading == FAIL:
             acts += _delete_rings(s, c, built)
         return _failed(c, ready, _outcomes(s, acts), acts, red=c.base == s.main, built=built)
+    elif reading == INFRA and _unplaced(c.verdict):
+        acts += [Retry(c.sha, unplaced=True),
+                 Ring(c.sha, f"{c.sha[:12]}'s check placed nothing: no machine of its set can take it now (each skipped for "
+                             "its deadline, no ssh reaching it or the register's stopped mark), so it is enqueued again each "
+                             "tick, uncounted, and ejects nobody")]
     elif reading == INFRA and (s.tree_ejects or c.tries < min(s.rings, 2)
                                or (_unlaunched(c.verdict) and (len(c.members) > 1 or c.tries < s.launch_tries))):
         acts.append(Retry(c.sha))

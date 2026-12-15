@@ -42,7 +42,7 @@ from .landing import (ACTIVE, CI, LEAN_STEP, NOT_STARTED, PROGRESS, SIGTERM_RC, 
                       step_records)
 from .merge import AUDIT, bookkeeping_warnings, lean_report
 from .queue import IDENTITY, QueueError, _git, _out, changed
-from .vqueue import FAIL, INFRA, PASS, PENDING, RecordsRun
+from .vqueue import FAIL, INFRA, PASS, PENDING, UNPLACED_RE, RecordsRun
 
 #: what is told of the bookkeeping a records run repaired, and to whom (`bookkeeping_told`)
 Told = tuple[str, tuple[str, ...]]
@@ -60,9 +60,6 @@ FAULT_RE = re.compile(r"No space left on device|\bENOSPC\b|\[Errno 28\]|Cannot a
                       r"|pool '[^']+' is closed on this machine")
 #: a Lake package's lock, which a lock run may regenerate (`merge.LOCK`)
 LOCK = "lean-audit.json"
-#: the tail of a train.sh whose check.py placed nothing for its machines' state (each skipped for its deadline, no ssh
-#: reaching it or the register's stopped mark: check.py's `UNPLACED_RC`, which `test_placement.py` holds this to)
-UNPLACED_RE = re.compile(r"\btrain: check\.py exited 75 before launching a run\b")
 #: a records run's failure codes when only its sampled recompile failed: a module's build, restored from the artifact cache,
 #: differs from what its source compiles to (`sampled`, which evicts that entry), and the packages that require that one by
 #: path (`requires.sampled`)
