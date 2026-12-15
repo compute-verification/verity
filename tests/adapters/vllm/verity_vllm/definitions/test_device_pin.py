@@ -145,6 +145,14 @@ def test_the_b300_reads_its_own_linear_routes_and_refuses_a_shape_its_pin_lacks(
     assert BC.default_cublas_route("linear", 129, 6144, 19360, B300) is None
     assert BC.default_cublas_route("linear", 4, 6144, 77440, B300) == ("splitk", {"SPLIT_K": 4})
     assert BC.default_cublas_route("linear", 24, 6144, 77440, B300) == ("non_split", {})
+    # the row counts of steps that prefill: a route a count probed, none between them
+    assert BC.default_cublas_route("linear", 13504, 6144, 160, B300) == ("non_split", {})
+    assert BC.default_cublas_route("linear", 448, 6144, 160, B300) == ("splitk", {"SPLIT_K": 3})
+    assert BC.default_cublas_route("linear", 16384, 12288, 6144, B300) == ("non_split", {})
+    assert BC.default_cublas_route("linear", 449, 6144, 160, B300) is None
+    assert BC.default_cublas_route("router", 640, 6144, 256, B300) == ("splitk", {"SPLIT_K": 3})
+    assert BC.default_cublas_route("router", 10305, 6144, 16, B300) == ("splitk", {"SPLIT_K": 5})
+    assert BC.default_cublas_route("router", 16384, 6144, 256, B300) == ("non_split", {})
     assert BC.default_cublas_route("router", 32, 6144, 256, B300) == ("splitk", {"SPLIT_K": 4})
     assert BC.default_cublas_route("router", 256, 6144, 256, B300) == ("splitk", {"SPLIT_K": 3})
     assert BC.default_cublas_route("router", 88, 6144, 256, B300) == ("splitk", {"SPLIT_K": 2})
