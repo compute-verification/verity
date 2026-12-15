@@ -676,8 +676,8 @@ def test_a_launch_on_one_machine_the_register_marks_stopped_refuses_with_the_unp
 
 
 def test_the_verified_queue_reads_a_train_whose_check_placed_nothing_by_its_exit():
-    """train.sh says check.py's exit on the last line of its output, where `vqueue_records.UNPLACED_RE` finds `UNPLACED_RC`."""
-    from research.vqueue_records import UNPLACED_RE
+    """train.sh says check.py's exit on the last line of its output, where `vqueue.UNPLACED_RE` finds `UNPLACED_RC`."""
+    from research.vqueue import UNPLACED_RE
 
     said = 'echo "train: check.py exited $rc before launching a run'
     assert said in (ROOT / "tools" / "check" / "train.sh").read_text()

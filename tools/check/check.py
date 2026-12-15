@@ -602,7 +602,7 @@ FULL_CHECK_S = 9000
 PART_S = 5400
 #: why `choose` places nothing when every machine was skipped for its state now (`MachineState`), and `--record`'s exit then:
 #: the launch registers no run through no fault of the commit's, and the verified queue launches it again
-#: (`research.vqueue_records.UNPLACED_RE`)
+#: (`research.vqueue.UNPLACED_RE`)
 UNPLACED, UNPLACED_RC = "no machine can take it now", 75
 #: a lane's own test run, which no landing needs (a PR lands on review, and drive's full check decides what reaches `main`)
 LANE_RUN = ('`research run --on auto --cwd source -- bash -lc "uv sync -q --all-packages --extra torch-cpu && '

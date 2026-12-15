@@ -2431,7 +2431,7 @@ def test_train_sh_waits_for_a_launcher_that_said_nothing_launched_and_says_its_e
     """check.py prints `...; nothing launched` as it returns, and the verified queue reads its exit in train.sh's output
     (`UNPLACED_RE`), so a launcher still exiting when train.sh reads that line is waited for. Stopped there, its launch read
     as one that registered no run, which the loop counts as infra and ejects at two, for nodes that were only stopped."""
-    from research.vqueue_records import UNPLACED_RE
+    from research.vqueue import UNPLACED_RE
 
     git, train, _argv = _train_repo(tmp_path)
     (tmp_path / "repo" / "a").write_text("b\n")

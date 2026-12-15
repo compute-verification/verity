@@ -599,7 +599,8 @@ class Past:
                      and (on is None or o["state"] != PASS or on(r.get("sha") or "")))
 
     def tries(self, sha: str) -> int:
-        return sum(1 for r in self._enqueues(sha))
+        """How often `ready:<sha>` was enqueued, but again after a launch that placed nothing (`vqueue.Retry.unplaced`)."""
+        return sum(1 for r in self._enqueues(sha) if not r.get("unplaced"))
 
     def enqueued(self, sha: str) -> float | None:
         """When `ready:<sha>` was first enqueued."""
@@ -3532,7 +3533,7 @@ class Loop:
         if isinstance(a, Drop):
             return [self._drop(a, c, t), *self._reached(a, c, t)]
         if isinstance(a, Retry):
-            return self._retry(c, t)
+            return self._retry(c, t, a.unplaced)
         if isinstance(a, Rerun):
             return self._rerun(a, c, t)
         if isinstance(a, Ring):
@@ -4240,13 +4241,14 @@ class Loop:
         handle = self.world.handle(number)
         return (f"@{handle}" if handle else CI,)
 
-    def _retry(self, c: Candidate, t: Tick) -> list[dict]:
+    def _retry(self, c: Candidate, t: Tick, unplaced: bool = False) -> list[dict]:
         """Enqueue ``c``'s check again: graph2 lists it again, reruns what ended in infra errors once its own verdict is
         infra, or leaves it running; while graph2's verdict is another (a task still runs, or one failed), the infra keys are
         rerun here (graph2's `rerun`).  The infra results so far are set aside (`Past.since`), so it is pending until graph2
         says something newer, and a run beside it that ended in infra, or failed only where its machine failed it
         (`vqueue._erred`), is started again on its machines but those its runs failed on (``erred_on``), carrying those runs
-        (`vqueue_slim.start`'s ``after``), so only what they didn't pass runs again."""
+        (`vqueue_slim.start`'s ``after``), so only what they didn't pass runs again.  With ``unplaced`` the line says so, and
+        `Past.tries` leaves it out."""
         j, line = t.judged[c.sha], dict(sha=c.sha, base=c.base, members=c.members, heads=c.heads)
         built = t.past.built(c.sha) or {}
         priority = built.get("priority") if isinstance(built.get("priority"), int) else 0
@@ -4255,7 +4257,7 @@ class Loop:
         said = self.world.rerun(c.sha, list(counts)) if counts and j.graph2 != INFRA else None
         rec = self.record(t, "retry", **line, priority=priority, why=f"{c.verdict.state}: {j.note or 'enqueued again'}",
                           failed=vqueue._erred(c.verdict), mark=j.mark, counts=counts, enqueued=True, done=True,
-                          **({"rerun": said} if said is not None else {}))
+                          **({"rerun": said} if said is not None else {}), **({"unplaced": True} if unplaced else {}))
         again = self._start(t, c.sha, c.base, line, "started again", avoid=(j.record or {}).get("erred_on") or (),
                             carry=(j.record or {}).get("ids") or ()) if (
             j.slim is not None and (j.slim.state == INFRA or vqueue._erred(j.slim))) else []

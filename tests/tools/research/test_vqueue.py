@@ -747,6 +747,32 @@ def test_infra_from_launches_that_started_no_step_is_retried_never_split_and_set
         assert kinds(acts) == [Ring, Ring, Drop, Build] and acts[2].outcome.state == INFRA, (c, acts)
 
 
+def test_a_check_whose_launch_placed_nothing_is_enqueued_again_uncounted_rings_infra_once_and_sets_nobody_aside():
+    """A launch that placed nothing for its machines' state (`UNPLACED_RE`: each machine skipped for its deadline, no ssh
+    reaching it or the register's stopped mark) is no reading of the candidate's: however often it was enqueued, the lowest
+    is enqueued again, uncounted, and infra is rung in words that don't change, so once; nobody is set aside or split, and
+    a candidate above it is enqueued again with it each tick, so both launch once a machine can take them.  Beside any
+    other infra it is read as launch infra is."""
+    said = ("check: --on m1,m2 refused: no machine can take it now: m1: it is marked stopped since 2026-12-15T02:02:05Z in "
+            "the register; nothing launched\ntrain: check.py exited 75 before launching a run; see /tmp/train.log")
+    err = (Failed(f"the run beside its check registered no run: shard 1/3: train: c1 on m1,m2 shard 1/3\n{said}",
+                  "c1:no run", frozenset(), launch=True),)
+    ring = Ring("c1", "c1's check placed nothing: no machine of its set can take it now (each skipped for its deadline, no "
+                      "ssh reaching it or the register's stopped mark), so it is enqueued again each tick, uncounted, and "
+                      "ejects nobody")
+    lone = Candidate("c1", MAIN, (3,), heads(3), Verdict(INFRA, (), err))
+    pair = Candidate("c1", MAIN, (1, 2), heads(1, 2), Verdict(INFRA, (), err))
+    for tries in (1, 2, 3, 10):
+        assert decide(snap(replace(lone, tries=tries), ready=prs(3, 4))) == [Retry("c1", unplaced=True), ring,
+                                                                             Build((4,), "c1", 1)]
+        above = Candidate("c2", "c1", (4,), heads(4), Verdict(INFRA, (), err), tries)
+        assert decide(snap(replace(pair, tries=tries), above, ready=prs(1, 2, 4))) == [
+            Retry("c1", unplaced=True), ring, Retry("c2", unplaced=True)]
+    killed = replace(err[0], task="the run beside its check (r1) was killed (failed rc=137)", launch=False)
+    acts = decide(snap(replace(lone, verdict=Verdict(INFRA, (), (*err, killed)), tries=2), ready=prs(3, 4)))
+    assert kinds(acts) == [Ring, Ring, Drop, Build] and acts[2].outcome.state == INFRA, acts
+
+
 @pytest.mark.parametrize("kind", ["timeout", "killed", "infra", "store-state"])
 def test_a_failure_its_records_say_the_machine_made_is_infra_never_a_red(kind):
     """A failed step whose records say a timeout, a kill, a full disk or no memory, or a shared state's fault
