@@ -59,7 +59,7 @@ from verity_vllm.observe.fold.patterns.geometry import (
     is_row_major,
     sub_rows,
 )
-from verity_vllm.observe.fold.patterns.kv_cache import kv_slots
+from verity_vllm.observe.fold.patterns.kv_cache import kv_slot_rows
 from verity_vllm.observe.fold.patterns.norms import CudaFusedAddRmsNorm, CudaRmsNorm
 from verity_vllm.observe.fold.patterns.ops import (
     as_float,
@@ -505,17 +505,18 @@ class DsaMqaAllocation:
             req, position = ctx.start.rows[i]
             n = int(position) + 1
             try:
-                slots = kv_slots(ctx, req, n, layer=_module(node))
+                slots = kv_slot_rows(ctx, req, n, layer=_module(node))
             except GeometryError as e:
                 return unsupported(node, str(e), request=req, T=n)
-            if cu + n > out.shape[1] or any(s >= ix.slots for s in slots):
+            if cu + n > out.shape[1] or slots.most() >= ix.slots:
                 return unsupported(node, "MQA row or cache does not cover its valid keys", T=n, first_key=cu, output_width=out.shape[1],
                                    cache_slots=ix.slots)
             ov = ViewDesc(out.alloc, out.offset + r * out.strides[0] + cu, (1, n), (out.strides[0], 1), out.dtype, out.device)
             ms.setdefault("mqa_rows", {})[i] = ov
             parts.append(Compute(_targets().mqa_logits_spec(tp, n, 32, 128), 1,
-                                 (PerRow(_one_row(q, i)), PerRow(_one_row(w, i)), GatherMany(ix.rows, (tuple(map(ix.row, slots)),)),
-                                  GatherMany(ix.scales, (tuple(map(ix.scale, slots)),))),
+                                 (PerRow(_one_row(q, i)), PerRow(_one_row(w, i)),
+                                  GatherMany(ix.rows, (slots.mapped(("index row", ix.R, ix.BS), ix.row),)),
+                                  GatherMany(ix.scales, (slots.mapped(("index scale", ix.SW, ix.BS), ix.scale),))),
                                  (PerRow(ov),), (node.id,) if not parts else (), hint=f"{_module(node)}/mqa[t={position}]",
                                  kernels=("fp8_mqa_logits", "fp8_paged_mqa_logits"), attribution=((req, int(position)),), pattern=self.name))
         if not any(ms["mqa_launches"]) and not ms.get("mqa_rest"):
@@ -750,10 +751,10 @@ class DsaSparseMla:
         parts: list[Compute] = []
         for i, ((req, position), n, ns) in enumerate(zip(ctx.start.rows, valid, splits)):
             try:
-                slots = kv_slots(ctx, req, n, layer=_module(node))
+                slots = kv_slot_rows(ctx, req, n, layer=_module(node))
             except GeometryError as e:
                 return unsupported(node, str(e), request=req, T=n)
-            if any(s >= latent.shape[0] for s in slots):
+            if slots.most() >= latent.shape[0]:
                 return unsupported(node, "a selected latent-cache slot is outside the cache", T=n, cache_slots=latent.shape[0])
             spec = bind(SparseMlaSplit, T=n, NS=ns, NH=NH, DR=DR, DV=DV, BN=SPARSE_MLA_GLM53["BN"],
                         DOT=SPARSE_MLA_GLM53["DOT"], INV=SPARSE_MLA_GLM53["INV"], SCALE=0.0625)

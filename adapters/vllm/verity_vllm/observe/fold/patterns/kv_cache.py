@@ -22,6 +22,7 @@ from verity_vllm.observe.fold.patterns.transparent import (
     find_descendants,
     scope_transparents,
 )
+from verity_vllm.observe.fold.prefix_rows import PrefixRows, RowTable
 from verity_vllm.observe.fold.resolver import (
     Gather,
     PerRow,
@@ -31,6 +32,8 @@ from verity_vllm.observe.fold.resolver import (
     Unsupported,
 )
 from verity_vllm.observe.fold.tree import TreeNode
+
+SCRATCH_SLOT_TABLES = "kv_slot_tables"  # ctx.scratch key: (request, KV-cache group) -> the `RowTable` of the request's slots
 
 
 def kv_group_of(ctx: StepContext, layer: str | None) -> dict | None:
@@ -71,11 +74,9 @@ def kv_layer_of(node: TreeNode) -> str | None:
     return None
 
 
-def kv_slots(ctx: StepContext, request_id: str, T: int, layer: str | None = None) -> tuple[int, ...]:
-    """KV slots of positions `0..T-1` of a request from the step's public block table (of `layer`'s KV-cache group when
-    the step has several groups; see `kv_group_of`)."""
+def _block_table(ctx: StepContext, request_id: str, layer: str | None) -> tuple[list[int], int, dict | None]:
+    """A request's block table and block size this step, of `layer`'s KV-cache group (the group, or None for the step's one)."""
     g = kv_group_of(ctx, layer)
-    bs = ctx.start.block_size if g is None else int(g["block_size"])
     if g is None:
         bt = ctx.start.block_tables.get(request_id)
     else:
@@ -83,9 +84,29 @@ def kv_slots(ctx: StepContext, request_id: str, T: int, layer: str | None = None
         bt = tables.get(request_id) if tables else None
     if bt is None:
         raise GeometryError(f"no block table for request {request_id!r}")
+    return bt, ctx.start.block_size if g is None else int(g["block_size"]), g
+
+
+def kv_slots(ctx: StepContext, request_id: str, T: int, layer: str | None = None) -> tuple[int, ...]:
+    """KV slots of positions `0..T-1` of a request from the step's public block table (of `layer`'s KV-cache group when
+    the step has several groups; see `kv_group_of`)."""
+    bt, bs, _ = _block_table(ctx, request_id, layer)
     if len(bt) * bs < T:
         raise GeometryError(f"block table of {request_id!r} covers {len(bt) * bs} positions < T={T}")
     return tuple(bt[t // bs] * bs + t % bs for t in range(T))
+
+
+def kv_slot_rows(ctx: StepContext, request_id: str, T: int, layer: str | None = None) -> PrefixRows:
+    """`kv_slots` as the first `T` rows of a table of the request's slots that the step's rows share: what a pattern takes where
+    each row of a request reads the slots before its own, which as tuples are a prefill's rows × keys slots."""
+    bt, bs, g = _block_table(ctx, request_id, layer)
+    if len(bt) * bs < T:
+        raise GeometryError(f"block table of {request_id!r} covers {len(bt) * bs} positions < T={T}")
+    tables = ctx.scratch.setdefault(SCRATCH_SLOT_TABLES, {})
+    key = (request_id, None if g is None else id(g))
+    if key not in tables:
+        tables[key] = RowTable(b * bs + o for b in bt for o in range(bs))
+    return PrefixRows(tables[key], T)
 
 
 def _kv_moves(rc: TreeNode, ctx: StepContext, pattern: str, consumed: tuple[int, ...],

@@ -33,7 +33,7 @@ from verity_vllm.observe.fold.patterns.dsa_cache import (
     _state,
 )
 from verity_vllm.observe.fold.patterns.geometry import GeometryError, sub_rows
-from verity_vllm.observe.fold.patterns.kv_cache import kv_slots
+from verity_vllm.observe.fold.patterns.kv_cache import kv_slot_rows
 from verity_vllm.observe.fold.patterns.ops import as_float, bound_args
 from verity_vllm.observe.fold.patterns.resolutions import unsupported
 from verity_vllm.observe.fold.patterns.rotary import step_positions
@@ -186,10 +186,10 @@ class DsaTrtllmSparseMla:
             src = draft.source_row(ctx, i)      # a later draft pass's row reads the keys the first selected for the row it continues
             n = int(position) + 1 if src is None else src[1]
             try:
-                slots = kv_slots(ctx, req, n, layer=_module(node))
+                slots = kv_slot_rows(ctx, req, n, layer=_module(node))
             except GeometryError as e:
                 return unsupported(node, str(e), request=req, T=n)
-            if any(s >= latent.shape[0] for s in slots):
+            if slots.most() >= latent.shape[0]:
                 return unsupported(node, "a selected latent-cache slot is outside the cache", T=n, cache_slots=latent.shape[0])
             kv: PerRow | GatherMany = GatherMany(latent, (slots,))
             if n > TOPK:

@@ -129,6 +129,7 @@ from verity_vllm.observe.fold.patterns.target import (
     _targets,
     target_of_header,
 )
+from verity_vllm.observe.fold.prefix_rows import PrefixRows
 from verity_vllm.observe.fold.resolver import (
     Collective,
     Compute,
@@ -1057,7 +1058,7 @@ class _Fold:
             self._journal("read", v, r, what=f"gather row {op.indices[i]}")
             return r
         if isinstance(op, GatherMany):
-            idx = list(op.indices[i])
+            idx = op.indices[i] if isinstance(op.indices[i], PrefixRows) else list(op.indices[i])
             r = self._mem("read_rows", self.mem.read_rows, op.view, idx)
             self._journal("read", op.view, r, rows=idx, what="gather-many")
             return r

@@ -36,6 +36,7 @@ from verity_vllm.observe.events import (
     StepStart,
     ViewDesc,
 )
+from verity_vllm.observe.fold.prefix_rows import PrefixRows
 from verity_vllm.observe.fold.tree import StepEvents, TreeNode
 from verity_vllm.observe.fold.views import row_view, rows_view
 
@@ -71,10 +72,11 @@ class Gather:
 
 @dataclass(frozen=True)
 class GatherMany:
-    """Row i consumes `stack(view[j] for j in indices[i])` (a request's KV slots for positions 0..T_i-1)."""
+    """Row i consumes `stack(view[j] for j in indices[i])` (a request's KV slots for positions 0..T_i-1; `PrefixRows` where a
+    step's rows read prefixes of one table)."""
 
     view: ViewDesc
-    indices: tuple[tuple[int, ...], ...]
+    indices: tuple[tuple[int, ...] | PrefixRows, ...]
 
 
 @dataclass(frozen=True)
@@ -222,8 +224,8 @@ def operand_view(op: Operand, i: int) -> ViewDesc | None:
     if isinstance(op, Gather):
         return row_view(op.view, op.indices[i])
     if isinstance(op, GatherMany):   # the gathered rows when they are one ascending run (KV slots of one block range), else the table
-        idxs = list(op.indices[i])
-        if idxs and all(idxs[j + 1] == idxs[j] + 1 for j in range(len(idxs) - 1)):
+        idxs = op.indices[i]
+        if len(idxs) and (idxs.one_run if isinstance(idxs, PrefixRows) else all(idxs[j + 1] == idxs[j] + 1 for j in range(len(idxs) - 1))):
             return rows_view(op.view, idxs[0], idxs[-1] + 1)
         return op.view
     raise TypeError(f"unknown operand {type(op).__name__}")

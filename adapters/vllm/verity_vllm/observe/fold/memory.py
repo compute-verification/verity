@@ -71,7 +71,7 @@ from __future__ import annotations
 
 import math
 from bisect import bisect_right
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from verity.circuits.refs import (
@@ -87,6 +87,7 @@ from verity.circuits.refs import (
 )
 
 from verity_vllm.observe.events import StorageAlloc, ViewDesc
+from verity_vllm.observe.fold.prefix_rows import PrefixRows
 from verity_vllm.observe.fold.views import (
     byte_extent,
     collapsed_dims,
@@ -339,8 +340,8 @@ _ROW_INVALIDATE_SCAN = 4096
 
 
 class _Alloc:
-    __slots__ = ("carried", "device", "generation", "id", "ivs", "live", "nbytes", "origin", "root_maps", "row_cache", "row_geoms",
-                 "starts")
+    __slots__ = ("carried", "device", "generation", "id", "ivs", "live", "nbytes", "origin", "prefixes", "root_maps", "row_cache",
+                 "row_geoms", "starts")
 
     def __init__(self, id: int, generation: int, nbytes: int, device: str, origin: str) -> None:
         self.id, self.generation, self.nbytes, self.device, self.origin = id, generation, nbytes, device, origin
@@ -357,6 +358,7 @@ class _Alloc:
         # every step (and every query row of a prefill), which made the fold's cost sum(context) x layers x steps.
         self.row_cache: dict[tuple, Refs] = {}
         self.row_geoms: dict[tuple, tuple[int, int, int]] = {}
+        self.prefixes: dict[tuple, tuple] = {}   # `PrefixRows.read`'s logs of the tables read here; any write empties it
         # the permuted weight roots written here (`write_root`): (address-ordered root view, space, idx, base, leaf stride per
         # axis, element runs), each an affine address -> leaf map that answers a read of any sub-box of its axes without slicing
         # intervals; dropped by an ordinary write over its byte extent or a root write over its elements
@@ -395,6 +397,7 @@ class MemoryModel:
             a.ivs.clear()
             a.carried = None
             a.row_cache.clear()
+            a.prefixes.clear()
             a.root_maps.clear()
             a.generation = ev.generation
         a.live = True
@@ -414,6 +417,7 @@ class MemoryModel:
         a.ivs.clear()
         a.carried = None
         a.row_cache.clear()
+        a.prefixes.clear()
         a.root_maps.clear()
         a.live = False
         self._n_frees += 1
@@ -498,6 +502,7 @@ class MemoryModel:
                 new.append(right)
         ivs[i0:j] = new
         a.starts[i0:j] = [x.lo for x in new]
+        a.prefixes.clear()
         if a.root_maps:
             a.root_maps = [m for m in a.root_maps if not (byte_extent(m[0])[0] < hi and lo < byte_extent(m[0])[1])]
         if a.row_cache:
@@ -655,7 +660,7 @@ class MemoryModel:
         if bad:
             missing.extend(_merge_runs([(p // w, -(-q // w) - p // w) for p, q in bad]))
 
-    def _carry_rows(self, view: ViewDesc, indices: list[int] | tuple[int, ...]) -> None:
+    def _carry_rows(self, view: ViewDesc, indices: Sequence[int]) -> None:
         """`_carry` for the rows a gathered read takes: rows that follow one another, of a view whose rows tile its
         storage, as one span, and any other row alone. The bytes between the rows read stay as they are, which another
         view of another width may read: a cache whose blocks hold their rows and then the rows' scales."""
@@ -670,7 +675,10 @@ class MemoryModel:
             self._carry(rows_view(view, indices[at], indices[end - 1] + 1))
             at = end
 
-    def read_rows(self, view: ViewDesc, indices: list[int] | tuple[int, ...]) -> Refs:
+    def read_rows(self, view: ViewDesc, indices: Sequence[int]) -> Refs:
+        a = self._allocs.get(view.alloc)
+        if isinstance(indices, PrefixRows) and a is not None and a.live:     # the rows past the longest read of their table
+            return indices.read(a.prefixes, (view.offset, view.shape, view.strides, view.dtype), lambda rows: self.read_rows(view, rows))
         if self.carried is not None and indices and view.numel and view.rank:
             self._carry_rows(view, indices)
         a = self._allocs.get(view.alloc)
