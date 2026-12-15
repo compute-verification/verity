@@ -15,7 +15,7 @@ import random
 from typing import Any
 
 import pytest
-from test_running_example import Add16, Mul16
+from running_example import Add16, Mul16
 
 from verity.circuits import codec as C
 from verity.circuits import partition_object as PO

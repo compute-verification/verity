@@ -112,6 +112,8 @@ inputs = ["adapters/vllm", "verity", "library/datasets", "adapters/vllm/verity_v
           "tools/research/src/research/withdraw.py",
           "tools/research/src/research/__main__.py", "tools/difftest",
           "tools/verity/cli/verity_cli",
+          # The codec and circuit database share a Program with the circuit suite. The suite's conftest registers the Boolean lookup.
+          "tests/verity/circuits/running_example.py", "tests/verity/circuits/stand_in.py",
           "tests/verity/protocols/accounting/network/verifier/scan_traffic.py"]
 parallel = true
 # verity/protocols/accounting/compute/pouw/prover/kernels/edited_gemm/fattn_ref.py is the int8 attention tests' oracle (tests/engine), beside benchmarks/ppl's linears;

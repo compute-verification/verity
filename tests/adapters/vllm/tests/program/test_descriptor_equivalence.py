@@ -27,7 +27,7 @@ from tests.program.descriptor_equivalence import (
     canonical_runs_by_leaf,
     compare,
 )
-from tests.program.test_running_example import Add16, Id16, Mul16
+from tests.verity.circuits.running_example import Add16, Id16, Mul16
 
 V16 = Value(16)
 
