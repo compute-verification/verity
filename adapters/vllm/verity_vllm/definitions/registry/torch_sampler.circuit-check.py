@@ -39,3 +39,16 @@ def _curand_roots() -> list[Any]:
         bind(TS.CurandCounters, K=2),
         *(bind(TS.CurandPhilox, W=w) for w in range(1, 5)),
     ]
+
+
+def _argmax_roots() -> list[Any]:
+    """torch's argmax and vLLM's p / q then argmax: one word (a lone final leaf), a final leaf of 64, three levels (4100: 64
+    full groups and a remainder, then 65 candidates in a full group and one alone, then the final merge of two), and the
+    division before it at 200 (three full groups and a remainder of 8, then a final merge of four); with the leaves they reach
+    (the merges are `sampling_boolean`'s)."""
+    from verity.circuits.defs import bind
+
+    from verity_vllm.definitions.registry import torch_sampler as TS
+
+    return ([bind(TS.F32ArgmaxNanFirst, V=V) for V in (1, 64, 4100)] + [bind(TS.F32DivArgmax, V=200)]
+            + [bind(TS.F32ArgmaxNanFirstLeaf, G=g, FINAL=f) for g, f in ((1, 1), (64, 1), (64, 0), (4, 0), (8, 0))])

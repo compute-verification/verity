@@ -162,12 +162,40 @@ def test_the_curand_rows_are_torchs(n: int, sms: int, tps: int) -> None:
         assert int(after[i]) == N.offset_after(o, n, sms, tps) % (1 << 64)
 
 
+def argmax_rows(rng, V: int) -> np.ndarray:
+    """`rows`, then rows of NaN, of ties of +inf and of bf16-rounded values (so maxima repeat), and two NaNs late in a row."""
+    x = np.concatenate([rows(rng, max(V, 78))[:, :V], np.zeros((4, V), np.uint32)])
+    x[7] = 0xFFC00001
+    x[8] = rng.choice(np.array([0x7F800000, 0xFF800000, 0x3F800000], np.uint32), V)
+    x[9] = TK.bf16(_f32(rng.normal(0, 1, V))).astype(np.uint32) << 16
+    x[10] = _f32(rng.normal(0, 3, V))
+    x[10, [V // 2, V - 1]] = [0xFFC00001, 0x7FC00000]
+    return x
+
+
+@pytest.mark.parametrize("V", [1, 7, 64, 200, 4100])
+def test_argmax_is_torchs(V: int) -> None:
+    rng = np.random.default_rng(V)
+    x = argmax_rows(rng, V)
+    _same(_ev(bind(TS.F32ArgmaxNanFirst, V=V), x).reshape(-1), N.argmax_rows(x))
+    p = _f32(rng.uniform(0, 1, x.shape))
+    p[0, 0], p[1, 0] = 0, 0x7FC00000
+    _same(_ev(bind(TS.F32DivArgmax, V=V), p, x).reshape(-1), N.argmax_rows(TK.div(p, x)))
+
+
+def test_the_argmax_twin_is_cpu_torchs() -> None:
+    torch = pytest.importorskip("torch")
+    x = argmax_rows(np.random.default_rng(0), 300)
+    _same(N.argmax_rows(x), torch.from_numpy(x.view(np.float32)).argmax(-1).numpy())
+
+
 @pytest.mark.parametrize("d,statics", [
     (TS.SoftmaxF32Row, {"V": 12252}), (TS.SoftmaxF32Row, {"V": 12258}), (TS.SoftmaxF32Rows, {"R": 0, "V": 12256}),
     (TS.SoftmaxF32Rows, {"R": 2, "V": 4096}), (TS.SoftmaxF32LaneMax, {"KL": 0, "T": 1}), (TS.SoftmaxF32LaneSum, {"KL": 2, "T": 5}),
     (TS.CurandRandRow, {"N": 0, "SMS": 1, "TPS": 256}), (TS.CurandExponentialRow, {"N": 1 << 31, "SMS": 1, "TPS": 256}),
     (TS.CurandRandRow, {"N": 8, "SMS": 1, "TPS": 128}), (TS.CurandOffsetAfter, {"N": 8, "SMS": 0, "TPS": 256}),
-    (TS.CurandPhilox, {"W": 5}), (TS.CurandCounters, {"K": 0}),
+    (TS.CurandPhilox, {"W": 5}), (TS.CurandCounters, {"K": 0}), (TS.F32ArgmaxNanFirst, {"V": 0}),
+    (TS.F32DivArgmax, {"V": (1 << 30) + 1}),
 ], ids=lambda a: getattr(a, "name", repr(a)))
 def test_bind_refuses_statics_outside_the_kernels_range(d, statics) -> None:
     with pytest.raises(ValueError, match="refuses this binding"):

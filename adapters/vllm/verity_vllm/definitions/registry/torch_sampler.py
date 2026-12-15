@@ -69,6 +69,20 @@ Valid for: lambda 1 alone and [0, 1) alone; 1 <= N < 2^31 (past that torch split
 the generator's offset a multiple of 4, which torch keeps it (its two low bits are not read); and outside CUDA-graph capture,
 whose offsets are relative to a device-side base. Only SMS = 132, TPS = 2048 (an H100) was compared with a GPU's words; other
 SMS and TPS are read from the source.
+
+``probs.div_(q).argmax(dim=-1)``, vLLM's random sample from the probabilities and the exponential draws:
+
+    F32ArgmaxNanFirstLeaf_v1{G,FINAL}  (x: Array<G, F32>) -> candidate, or I32 when FINAL
+    F32ArgmaxNanFirst_v1{V}            (x: Array<V, F32>) -> I32                         ``torch.argmax(x, -1)``
+    F32DivArgmax_v1{V}                 (p: Array<V, F32>, q: Array<V, F32>) -> I32       ``(p / q).argmax(-1)``
+
+The division of two CUDA f32 tensors is ``div.rn.f32``, subnormals kept, every NaN 0x7FFFFFFF: `F32Div_v4` on each element
+(dividing by a CPU scalar is a multiply by its reciprocal instead, which nothing here models). ``argmax``'s ``GreaterOrNan``
+takes a NaN over any number and, between equal values or two NaNs, the lower index, so its answer is one index whatever order
+the reduction runs in: the first NaN if the row holds one, else the first maximum, +0 and -0 equal, 0 for a row of -inf or of
+NaN. `F32ArgmaxNanFirst` computes it as `sampling_boolean`'s tree of groups of 64 (`F32ArgmaxMerge_v1` above the leaves), its
+leaves keying a NaN above every number (`F32ArgmaxNanFirstLeaf`). Valid for 1 <= V <= 2^30, the index an i32 word (torch's
+int64 has a zero high word); only V = 154,880 was compared with a GPU's indices.
 """
 from __future__ import annotations
 
@@ -79,18 +93,19 @@ from verity.circuits.boolean.trace import definition
 from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.refs import Coll, Explicit, concat, strided_view
 from verity.circuits.boolean.forms import NOT, ZERO, add, and_reduce, const_bits, mux
-from verity.circuits.ops.boolean.elementwise import specialized
-from verity.circuits.ops.boolean.scalar import gt_u
+from verity.circuits.ops.boolean.elementwise import F32DivV4, specialized
+from verity.circuits.ops.boolean.scalar import f32_key, gt_u
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
 from . import boolean_moe as BMOE
+from . import sampling_boolean as SB
 from .boolean_sparse_mla_split import mufu_lg2
 from .gumbel_boolean import philox_round, stream_keys
 from .torch_attention import nv_expf
 from .torch_loss import WarpReduceMax, WarpReduceSum
 
-__all__ = ["CurandCounters", "CurandExponential", "CurandExponentialRow", "CurandOffsetAfter", "CurandPhilox", "CurandPhiloxKeys",
+__all__ = ["F32ArgmaxNanFirst", "F32ArgmaxNanFirstLeaf", "F32DivArgmax", "CurandCounters", "CurandExponential", "CurandExponentialRow", "CurandOffsetAfter", "CurandPhilox", "CurandPhiloxKeys",
            "CurandRand", "CurandRandRow", "CurandUniform", "SoftmaxF32LaneMax", "SoftmaxF32LaneSum", "SoftmaxF32MaxStep",
            "SoftmaxF32Out", "SoftmaxF32Row", "SoftmaxF32Rows", "SoftmaxF32SumStep", "curand_groups", "curand_launch", "softmax_groups"]
 
@@ -157,15 +172,19 @@ _RANGES = {"KL": (1, 1 << 20, 1), "T": (0, ILP, 1), "V": (V_MIN, 1 << 30, ILP), 
            "N": (1, (1 << 31) - 1, 1), "W": (1, 4, 1), "SMS": (1, 1024, 1), "TPS": (256, 4096, 1)}
 
 
-def _refuse(*keys):
+#: the argmax's rows: its index an i32 of at most five levels of 64
+_ARGMAX_RANGES = {**_RANGES, "V": (1, 1 << 30, 1)}
+
+
+def _refuse(*keys, ranges: dict = _RANGES):
     def refuse(b: dict) -> str | None:
-        return next((r for k in keys if b.get(k) is not None and (r := _refusal(k, b[k], *_RANGES[k]))), None)
+        return next((r for k in keys if b.get(k) is not None and (r := _refusal(k, b[k], *ranges[k]))), None)
     return refuse
 
 
-def _statics(S: Any, *keys) -> Any:
+def _statics(S: Any, *keys, ranges: dict = _RANGES) -> Any:
     for k in keys:
-        if r := _refusal(k, getattr(S, k), *_RANGES[k]):
+        if r := _refusal(k, getattr(S, k), *ranges[k]):
             raise ValueError(r)
     return S
 
@@ -453,5 +472,97 @@ def curand_cut(t: Any) -> list[tuple[Any, int]]:
             + [(bind(CurandPhilox, W=w), n) for w, n in sorted(philox.items())] + [(elem, N)])
 
 
+# --- argmax ---------------------------------------------------------------------------------------------------------------------
+
+I32 = F32
+G, GB = SB.G, SB.GB
+_ARGMAX = "read from torch v2.15.0's ReduceArgMaxKernel.cu and SharedReduceOps.h (ArgMaxOps, GreaterOrNan)"
+_ARGMAX_CONF = (f"model-untested: {_ARGMAX}; its tests hold it to torch_sampler_twins.argmax_rows and that twin to CPU "
+                "torch.argmax on rows of NaN, ±inf, ±0, ties and all -inf, and comparing the twin with CUDA torch.argmax at each V "
+                "is the check that would establish the model")
+
+
+def _nan_first_leaf(C, S, *xs):
+    cands = []
+    for x in xs:
+        nan, key = f32_key(C, x)
+        cands.append(([C.AND(NOT(nan), k) for k in key] + [nan], []))
+    return SB._out(*SB._best(C, cands), S.FINAL)
+
+
+def _nan_first_leaf_sig(S):
+    if not 1 <= S.G <= G or S.FINAL not in (0, 1):
+        raise ValueError(f"a group has 1..{G} members and FINAL in (0, 1), not G={S.G}, FINAL={S.FINAL}")
+    return (("x", Array(S.G, F32)),), (I32 if S.FINAL else SB.candidate(GB, 32))
+
+
+F32ArgmaxNanFirstLeaf = specialized(
+    "F32ArgmaxNanFirstLeaf", 1, ("G", "FINAL"), lambda S: lambda C, *x: _nan_first_leaf(C, S, *x), _nan_first_leaf_sig,
+    doc="The best of G f32 words as an F32ArgmaxMerge_v1 candidate under torch's argmax order: its top bit the word's NaN bit, "
+        "its key `scalar.f32_key` (+0 and -0 one key) and 0 for a NaN, so a NaN is above every number and the first of equal "
+        "keys wins; FINAL its index as an i32", conformance=_inside("F32ArgmaxNanFirst_v1", _ARGMAX))
+
+
+def argmax_units(V: int) -> list[list[tuple[Any, int]]]:
+    """For each level of the tree over V words (`sampling_boolean.levels`), its groups' Definitions bound, each with how many:
+    the full groups of G, then the remainder."""
+    n = SB.levels(V)
+    out = []
+    for L in range(len(n) - 1):
+        final = int(L == len(n) - 2)
+        full, rem = divmod(n[L], G)
+
+        def member(g):
+            return bind(F32ArgmaxNanFirstLeaf, G=g, FINAL=final) if L == 0 else bind(SB.F32ArgmaxMerge, G=g, IW=GB * L, FINAL=final)
+        out.append([(member(G), full)] * bool(full) + [(member(rem), 1)] * bool(rem))
+    return out
+
+
+def _argmax(B, S, x):
+    n = SB.levels(_statics(S, "V", ranges=_ARGMAX_RANGES).V)
+    c = x
+    for L, units in enumerate(argmax_units(S.V)):
+        outs, at = [], 0
+        for d, k in units:
+            g = int(d.bindings["G"])
+            T = c.type.elem
+            if g == G:
+                outs.append(B.batch(d, Coll(Array(k, Array(G, T)), c[at:at + k * G].refs), axes=(0,)))
+            else:
+                outs.append(B.call(d, c[at:at + g]))
+            at += k * g
+        c = Coll(I32 if L == len(n) - 2 else Array(n[L + 1], SB.candidate(GB * (L + 1), 32)), concat([o.refs for o in outs]))
+    return c
+
+
+def _div_argmax(B, S, p, q):
+    return B.call(bind(F32ArgmaxNanFirst, V=S.V), B.batch(F32DivV4, p, q, axes=(0, 0)))
+
+
+def _argmax_row(S) -> Array:
+    return Array(_statics(S, "V", ranges=_ARGMAX_RANGES).V, F32)
+
+
+F32ArgmaxNanFirst = CompositeDefinition(
+    "F32ArgmaxNanFirst", 1, ("V",), lambda S: ((("x", _argmax_row(S)),), I32), _argmax,
+    doc="torch.argmax(x, -1) on an f32 row of V on CUDA, as an i32 word (torch's int64 below 2^31): the first index of a NaN "
+        "when the row holds one, else the first index of the maximum, +0 and -0 equal, 0 for a row of -inf or of NaN; a tree of "
+        "groups of 64 (F32ArgmaxNanFirstLeaf_v1, then F32ArgmaxMerge_v1), any order giving the same index",
+    refuse=_refuse("V", ranges=_ARGMAX_RANGES), conformance=_ARGMAX_CONF)
+F32DivArgmax = CompositeDefinition(
+    "F32DivArgmax", 1, ("V",), lambda S: ((("p", _argmax_row(S)), ("q", _argmax_row(S))), I32), _div_argmax,
+    doc="vLLM's random_sample on one row of V: probs.div_(q).argmax(-1), q the row's exponential_() draws; F32Div_v4 on each "
+        "element (div.rn.f32 of two CUDA tensors, subnormals kept, every NaN 0x7FFFFFFF), then F32ArgmaxNanFirst_v1{V}",
+    refuse=_refuse("V", ranges=_ARGMAX_RANGES), conformance=_ARGMAX_CONF)
+
+
+def argmax_cut(t: Any) -> list[tuple[Any, int]]:
+    """The calls of a `F32ArgmaxNanFirst_v1` or `F32DivArgmax_v1` binding's body, each Definition bound with how many."""
+    V = int(t.bindings["V"])
+    units = [u for level in argmax_units(V) for u in level]
+    return units + [(F32DivV4, V)] * (t.base_id == "F32DivArgmax_v1")
+
+
 #: the rows' units, by family: circuit-check holds each to the Flock block in the Call's place
-CUTS = {"SoftmaxF32Row_v1": cut, "SoftmaxF32Rows_v1": cut, "CurandRandRow_v1": curand_cut, "CurandExponentialRow_v1": curand_cut}
+CUTS = {"SoftmaxF32Row_v1": cut, "SoftmaxF32Rows_v1": cut, "CurandRandRow_v1": curand_cut, "CurandExponentialRow_v1": curand_cut,
+        "F32ArgmaxNanFirst_v1": argmax_cut, "F32DivArgmax_v1": argmax_cut}

@@ -52,6 +52,34 @@
    "and": 1043,
    "type": "4a47d58b3f909b33f90105d949ba6c72588f6f6aeebdbdbcd6db214fc25b70eeafb3b9e22c0f32a37c292bc0489edff2cc8ff17333e4e40df33de2e0ac2183a4"
   },
+  "F32ArgmaxNanFirstLeaf_v1{G=1,FINAL=1}": {
+   "and": 0,
+   "type": "f866fff786e6971e6c4cc8298e4628d38fdaf1c7f55bf166148bfbb0155a64daecf39720dc40ff1a3178fff98b08901eb3839ff40861dbbcf041195eded10ae2"
+  },
+  "F32ArgmaxNanFirstLeaf_v1{G=4,FINAL=0}": {
+   "and": 467,
+   "type": "e66c8f92da85dfa6f91de4ad64b097adf757762641a222f1e89b7ff9a6037ea434d98a3eb75f278511441538a1de605f58f3bce011c28bccebd98eeccee81c6c"
+  },
+  "F32ArgmaxNanFirstLeaf_v1{G=64,FINAL=0}": {
+   "and": 8503,
+   "type": "d7ef0536b1533e00830d474f2c122b16bf580f51f70e6006a8ae08f550f1109d49369c95dc4b19f51738ac0942547b3cb9270cfaa650cde3c4a620fb93459209"
+  },
+  "F32ArgmaxNanFirstLeaf_v1{G=64,FINAL=1}": {
+   "and": 8470,
+   "type": "a93600402c96e9d68a4711719d229892f55650ad15f882602ae3bd32d7ed15d3b8a24acc5aceda437747f9e85526c4ca3eca691d68d453ce6036b302a9d93942"
+  },
+  "F32ArgmaxNanFirstLeaf_v1{G=8,FINAL=0}": {
+   "and": 1002,
+   "type": "d580b245455d51db77f0aa52bdabb59afe85932f14583cbca20546d0782828d897eb2fedd5fc6a2473c54f1b6b21ec045605690a516e7ca821ec09e4cfe92f51"
+  },
+  "F32ArgmaxNanFirst_v1{V=1}": {
+   "and": 0,
+   "type": "f866fff786e6971e6c4cc8298e4628d38fdaf1c7f55bf166148bfbb0155a64daecf39720dc40ff1a3178fff98b08901eb3839ff40861dbbcf041195eded10ae2"
+  },
+  "F32ArgmaxNanFirst_v1{V=64}": {
+   "and": 8470,
+   "type": "a93600402c96e9d68a4711719d229892f55650ad15f882602ae3bd32d7ed15d3b8a24acc5aceda437747f9e85526c4ca3eca691d68d453ce6036b302a9d93942"
+  },
   "SoftmaxF32LaneMax_v1{KL=2,T=3}": {
    "and": 2594,
    "type": "6dbc3e0a06a8755e0a2bb622e62c736bee160f7589deab5c8e7574d7b2b6ae76a3fc68c1a8ed8564b88999ab869071f232eacb1365c4e419a9e2845cb5a09b87"
