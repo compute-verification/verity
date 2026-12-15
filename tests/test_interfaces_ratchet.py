@@ -28,8 +28,10 @@ ratchet's count, naming apart what a ruling keeps (``KEPT``). Tests (``tests/``,
 - ``second_descriptions``: ceilings on the number of Lean or Python files naming each copy of the one circuit handed to
   a verifier beside it (positions, links, wirings, a second circuit, partition or gate count, the adapter's hand wiring)
   and each open statement that ties such a copy to the circuit (``SECOND``); they go to zero on ``one-circuit``. A name
-  with namesakes is counted by its qualified form and its defining file. The second stack is counted by its name,
-  `Claims.Sampling`, and apart in the proofs tree (``PROOFS``), where it may stay as proof-only definitions."""
+  with namesakes is counted by its qualified form and its defining file. For the two period functions we count each
+  definition and each consumer in code. The period interface and the members it reexports form one consumer.
+  The second stack is counted by its name, `Claims.Sampling`, and apart in the proofs tree (``PROOFS``), where it
+  may stay as proof-only definitions."""
 
 from __future__ import annotations
 
@@ -168,6 +170,7 @@ def _claims_sampling_named(text: str) -> bool:
 
 
 _PERIODS = "verity/commitments/periods/interface.py"
+_PERIOD_FUNCTIONS = ("check_wires", "served_program")
 PROOFS = "security/Proofs/"
 #: {ceiling's name: (the files it counts in: a prefix, or ``!`` and a prefix they are not under, and a suffix; the files
 #: defining it under its bare name; a substring every match holds; the test of a file's text)}
@@ -190,10 +193,8 @@ SECOND = {
     "unitGates": ("", ".lean", ("verity/protocols/proof/flock/verifier/Flock/TemplateQuery.lean",), "unitGates",
                   re.compile(r"\bTemplateQuery\.unitGates\b").search),
     "cut_wires": ("", ".py", (), "cut_wires", re.compile(r"\bcut_wires\b").search),
-    "served_program": ("", ".py", (), "served_program", re.compile(r"(?<!h1\.)\bserved_program\b").search),
     "registered_reads": ("", ".py", (_PERIODS,), "registered_reads",
                          re.compile(r"\b(?:interface|IF|I)\.registered_reads\b").search),
-    "check_wires": ("", ".py", (), "check_wires", re.compile(r"\bcheck_wires\b").search),
     "check_order": ("", ".py", (_PERIODS,), "check_order", re.compile(r"\b(?:interface|IF|I)\.check_order\b").search),
     "def wire(": ("adapters/vllm/verity_vllm/pipeline/", ".py", (), "def wire(",
                   re.compile(r"^def wire\(", re.M).search),
@@ -400,9 +401,41 @@ class Scan:
             self.text[path] = text.splitlines()
 
 
+def _period_dependencies(files: dict[str, str]) -> dict[str, list[str]]:
+    """Count a reexported member's references under the interface, and every definition where it lives."""
+    exports: dict[str, set[str]] = {}
+    for node in ast.parse(files.get(_PERIODS, "")).body:
+        if isinstance(node, ast.ImportFrom) and node.level == 1 and node.module:
+            part = str(Path(_PERIODS).with_name(f"{node.module}.py"))
+            exports.setdefault(part, set()).update(a.name for a in node.names)
+    found: dict[str, set[str]] = {}
+    for path, text in files.items():
+        if not path.endswith(".py") or _excluded(path) or not any(name in text for name in _PERIOD_FUNCTIONS):
+            continue
+        for member in ast.parse(text, path).body:
+            shared = path in exports and (isinstance(member, ast.ImportFrom) or getattr(member, "name", None) in exports[path])
+            for n in ast.walk(member):
+                match n:
+                    case ast.FunctionDef(name=name) | ast.AsyncFunctionDef(name=name):
+                        site = f"{path}:{n.lineno}"
+                    case ast.Attribute(value=ast.Name(id="h1"), attr="served_program"):
+                        continue
+                    case (ast.Name(id=name) | ast.Attribute(attr=name) | ast.alias(name=name)
+                          | ast.Subscript(slice=ast.Constant(value=str() as name))
+                          | ast.Call(func=ast.Name(id="getattr" | "hasattr" | "setattr" | "delattr"),
+                                     args=[_, ast.Constant(value=str() as name), *_])):
+                        site = _PERIODS if shared else path
+                    case _:
+                        continue
+                if name in _PERIOD_FUNCTIONS:
+                    found.setdefault(name, set()).add(site)
+    return {name: sorted(sites) for name, sites in found.items()}
+
+
 def scan(files: dict[str, str]) -> Scan:
     """Every ratchet over ``files``, {tracked path: its text}."""
     s = Scan()
+    s.found["second_descriptions"].update(_period_dependencies(files))
     schemes = frozenset(_scheme_names(files[SCHEMES])) if SCHEMES in files else frozenset(OLD_SCHEMES + TO_DECLARE)
     cards = _card_names({p: t for p, t in files.items() if p.startswith(HARDWARE) and p.endswith(".toml")})
     scheme_pre = re.compile(rf"""["']({_quoted(schemes)})["']""")
@@ -511,7 +544,8 @@ def failure(ratchet: str, s: Scan, keys: list[str], held: dict[str, int]) -> str
             rows.append(f"  {HOOKS}:{s.where[k]}: class {k} is named in code only in "
                         f"{', '.join(got[1:]) or 'no area'} (areas: {', '.join(a for a, _ in AREAS)})")
         elif ratchet in CEILINGS:
-            rows.append(f"  {k}: {len(got)} files, ceiling {held.get(k, 0)}: {', '.join(got)}")
+            unit = "definitions and consumers" if k in _PERIOD_FUNCTIONS else "files"
+            rows.append(f"  {k}: {len(got)} {unit}, ceiling {held.get(k, 0)}: {', '.join(got)}")
         else:
             rows.append(f"  {k}: {len(got)} lines, listed {held.get(k, 0)}:")
             rows += [f"    {k}:{i}: {s.text[k][i - 1].strip()[:160]}" for i in got]
@@ -663,10 +697,10 @@ def main(argv: list[str]) -> int:
             kept = sorted(set(KEPT.get(r, {})) & set(now[r]))
             print(r, ", ".join(f"{k} {n}" for k, n in sorted(now[r].items())) if r in CEILINGS else len(now[r]),
                   f"(kept by ruling: {', '.join(kept)})" if kept else "")
-        print(f"second_descriptions: {sum(now['second_descriptions'].values())} file-mentions of "
+        print(f"second_descriptions: {sum(now['second_descriptions'].values())} references to "
               f"{len(now['second_descriptions'])} names")
         read = {k: n for k, n in now["second_descriptions"].items() if not k.endswith("(proofs)")}
-        print(f"second_descriptions (read by a guarantee or by code): {sum(read.values())} file-mentions of "
+        print(f"second_descriptions (read by a guarantee or by code): {sum(read.values())} references to "
               f"{len(read)} names")
         return 0
     if argv == ["--init"]:
