@@ -2,7 +2,7 @@
 drive's), derives a `vqueue.Snapshot` from what is outside it, asks the policy (``decide``, `vqueue.decide`) what to do and
 applies its actions in order, stopping the tick at the first that fails: the next tick derives everything again.  Between ticks
 it keeps only what a snapshot reads: the refs, the labels, graph2's results and the decision log (`--log`), from which come
-the candidates, `history`, each candidate's `tries`, `reruns` and first enqueue, the results a retry or a rerun set aside, the
+the candidates, `history`, each candidate's `tries`, `reruns` and enqueue (`Past.enqueued`), the results a retry or a rerun set aside, the
 record of the run beside each check and of each records run, a ring's, a red's and a flake's once-only and the owners already
 told.  `--state` is a report it rewrites each tick: each candidate's verdict beside graph2's, the run beside it's and its
 records run's, the jobs and kinds its graph lacks, and the `queue/*` branches it ignores.
@@ -4987,8 +4987,8 @@ def main(argv: list[str]) -> int:
                                                    "run the first free of them (--heavy-file); empty, the default, turns heavy "
                                                    "PRs off")
     ap.add_argument("--pending-hours", type=float, default=4.0,
-                    help="hours the lowest candidate's check may stay pending after its first enqueue before it is enqueued "
-                         "again; rung at twice that (default 4)")
+                    help="hours the lowest candidate's check may stay pending after its enqueue, or its last launch that "
+                         "placed nothing, before it is enqueued again; rung at twice that (default 4)")
     ap.add_argument("--tree-ejects", action="store_true",
                     help="bisect on infra errors graph2 marks `tree`, and eject a lone member for them, as for a fail; off "
                          "(the default), they are retried and rung like any infra error, while graph2 marks `tree` on any "

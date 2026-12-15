@@ -2061,7 +2061,7 @@ def test_the_snapshot_reads_the_clock_lean_and_pending_hours_and_a_check_pending
     assert loop.tick() == [] and len(env.graph2.enqueued()) == 2
     env.clock = T0 + 4 * 3600 + 1                                   # past twice that: rung, once
     (ring,) = loop.tick()
-    assert ring["action"] == "ring" and "still pending 4 h after its first enqueue" in ring["why"], ring
+    assert ring["action"] == "ring" and "still pending 4 h after its enqueue, or its last launch" in ring["why"], ring
     assert loop.tick() == [] and len(env.posts) == 1 and env.posts[0].startswith("@infra vqueue:")
     assert seen[-1].candidates[0].enqueued == T0 and seen[-1].candidates[0].tries == 2
 
