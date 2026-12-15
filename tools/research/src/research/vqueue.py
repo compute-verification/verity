@@ -40,8 +40,8 @@ to `queue/<sha12>` and checked by graph2 as `ready:<sha>`.  Its verdict decides 
              machines' state (`_unplaced`: each machine of the set skipped for its deadline, unreachable or marked
              stopped) is no reading of the candidate's: its check, and each above it, is enqueued again each tick,
              uncounted (`Retry.unplaced`), nobody is set aside or split, and infra is rung once
-    pending  wait; a check still pending `pending_s` after its enqueue, or its last launch that placed nothing
-             (`Candidate.enqueued`), is enqueued again, and rung at twice that
+    pending  wait; a check still pending `pending_s` after its first enqueue, or its last enqueue after a launch that
+             placed nothing (`Candidate.enqueued`), is enqueued again, and rung at twice that
 
 A batch with a member that changes Lean, a lock or a spec (`Ready.lean`) has its lock records regenerated before its check, as
 drive's lock run regenerated them once such a change landed (`Build.records`): it is staged off main's chain, its members
@@ -1244,8 +1244,9 @@ def _settle(s: Snapshot, c: Candidate, ready: dict[int, Ready], built: dict[int,
         if s.now - c.enqueued > s.pending_s and c.tries == 1:
             acts.append(Retry(c.sha))
         if s.now - c.enqueued > 2 * s.pending_s:
-            acts.append(Ring(c.sha, f"{c.sha[:12]}'s check is still pending {2 * s.pending_s / 3600:g} h after its enqueue, "
-                                    f"or its last launch that placed nothing, {c.tries} times enqueued"))
+            acts.append(Ring(c.sha, f"{c.sha[:12]}'s check is still pending {2 * s.pending_s / 3600:g} h after its first "
+                                    f"enqueue, or its last enqueue after a launch that placed nothing, {c.tries} times "
+                                    "enqueued"))
     return None
 
 

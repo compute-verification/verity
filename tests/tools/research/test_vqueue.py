@@ -890,8 +890,8 @@ def test_a_lowest_candidate_pending_past_the_bound_is_retried_once_and_rung_past
 
     assert at(1100) == [] and at(1100.5) == [Retry("c1")] and at(1150, tries=2) == []
     acts = at(1200.5, tries=2)
-    assert acts == [Ring("c1", "c1's check is still pending 0.0555556 h after its enqueue, or its last launch that placed "
-                               "nothing, 2 times enqueued")]
+    assert acts == [Ring("c1", "c1's check is still pending 0.0555556 h after its first enqueue, or its last enqueue after a "
+                               "launch that placed nothing, 2 times enqueued")]
     assert kinds(at(5000)) == [Retry, Ring] and kinds(at(5000, tries=0)) == kinds(at(5000, tries=3)) == [Ring]
     assert at(None) == at(5000, enqueued=None) == []
     waiting = cand("c1", MAIN, 1, state=FAIL, failed=(inherited("suite:r", "red/"),), ended=False, enqueued=1000.0)

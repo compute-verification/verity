@@ -2394,8 +2394,8 @@ def _running(j: Judged | None) -> dict:
 
 
 def _launching(rec: dict) -> bool:
-    """Whether a shard of the run ``rec`` records still launches: one with no run ids yet, which a verdict kept for the whole
-    run (a shard that registered none, `vqueue_slim.judge`) leaves launching."""
+    """Whether a shard of the run ``rec`` records still launches: one with no run ids yet, as a dropped candidate's record
+    (`beside_launching`) holds them until `Loop._launched` reads each."""
     return any("launch" in s for s in rec.get("shards") or ())
 
 
@@ -4175,8 +4175,8 @@ class Loop:
         """The run beside each dropped candidate's check, and its records run, that was still launching at its drop
         (`Past.launching`), judged each tick until its launch ends: cancelled once it printed its run ids while it runs, and
         settled (`dropped`) either way; one that registered no run or already ended has nothing to cancel.  Of the run beside
-        it, each shard still launching, whatever the others did (one that registered no run kept a verdict for the whole run),
-        is cancelled as it registers (`vqueue_slim.shards_registered`), logged with the shards left launching until none is."""
+        it, each shard still launching, whatever the others did, is cancelled as it registers (`vqueue_slim.shards_registered`;
+        one that registered none has nothing to cancel), logged with the shards left launching until none is."""
         out = []
         for run, key, action, prefix in ((self.slim, "beside_launching", "slim", "beside"),
                                          (self.records, "records_launching", "regenerate", "records")):
@@ -4987,8 +4987,8 @@ def main(argv: list[str]) -> int:
                                                    "run the first free of them (--heavy-file); empty, the default, turns heavy "
                                                    "PRs off")
     ap.add_argument("--pending-hours", type=float, default=4.0,
-                    help="hours the lowest candidate's check may stay pending after its enqueue, or its last launch that "
-                         "placed nothing, before it is enqueued again; rung at twice that (default 4)")
+                    help="hours the lowest candidate's check may stay pending after its first enqueue, or its last enqueue "
+                         "after a launch that placed nothing, before it is enqueued again; rung at twice that (default 4)")
     ap.add_argument("--tree-ejects", action="store_true",
                     help="bisect on infra errors graph2 marks `tree`, and eject a lone member for them, as for a fail; off "
                          "(the default), they are retried and rung like any infra error, while graph2 marks `tree` on any "
