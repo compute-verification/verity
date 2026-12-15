@@ -153,6 +153,12 @@ def test_the_b300_reads_its_own_linear_routes_and_refuses_a_shape_its_pin_lacks(
     assert BC.default_cublas_route("router", 640, 6144, 256, B300) == ("splitk", {"SPLIT_K": 3})
     assert BC.default_cublas_route("router", 10305, 6144, 16, B300) == ("splitk", {"SPLIT_K": 5})
     assert BC.default_cublas_route("router", 16384, 6144, 256, B300) == ("non_split", {})
+    # the sizes a step's launch is padded to, a graph's size and under drafting the multiple of six above it
+    assert BC.default_cublas_route("linear", 642, 6144, 160, B300) == ("non_split", {})
+    assert BC.default_cublas_route("linear", 468, 6144, 160, B300) == ("splitk", {"SPLIT_K": 2})
+    assert BC.default_cublas_route("linear", 1026, 12288, 6144, B300) == ("non_split", {})
+    assert BC.default_cublas_route("router", 642, 6144, 256, B300) == ("splitk", {"SPLIT_K": 3})
+    assert BC.default_cublas_route("router", 468, 6144, 16, B300) == ("splitk", {"SPLIT_K": 2})
     assert BC.default_cublas_route("router", 32, 6144, 256, B300) == ("splitk", {"SPLIT_K": 4})
     assert BC.default_cublas_route("router", 256, 6144, 256, B300) == ("splitk", {"SPLIT_K": 3})
     assert BC.default_cublas_route("router", 88, 6144, 256, B300) == ("splitk", {"SPLIT_K": 2})
