@@ -120,7 +120,8 @@ def _canon(r) -> object:
 
 
 #: sha256 of the bf16 launches' resolutions below and the layer state they leave, as the patterns formed them before the FP8 cache's
-BF16_DIGEST = "72169a2ef982ffe8fa2152c9548e93235afad8df0d9d2213831f2f43e25a8cf9"
+#: (a move states whether its words are token ids: none of these is)
+BF16_DIGEST = "6875a2e1ddb5917545d28199b1f52b6d470b9166f2b8254a94742aad06d32192"
 
 
 def test_the_bf16_cache_s_launches_fold_as_before():
