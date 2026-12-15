@@ -30,6 +30,7 @@ import math
 
 import pytest
 
+from verity_vllm.definitions.registry.dsa_topk_mask import butterfly_switches
 from verity_vllm.observe.events import (
     DispatchEnter,
     DispatchExit,
@@ -38,7 +39,6 @@ from verity_vllm.observe.events import (
     TritonLaunch,
     ViewDesc,
 )
-from verity_vllm.definitions.registry.dsa_topk_mask import butterfly_switches
 from verity_vllm.observe.fold.patterns import dsa as D
 from verity_vllm.observe.fold.patterns.geometry import GeometryError
 from verity_vllm.observe.fold.profiles import profile_for_case

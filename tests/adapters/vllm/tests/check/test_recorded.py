@@ -18,7 +18,12 @@ from verity_vllm.check.fold_compare import SnapshotStore, Values
 from verity_vllm.check.match import recorded as R
 from verity_vllm.definitions.registry import cublas_bf16 as CB
 from verity_vllm.definitions.registry import hopper
-from verity_vllm.observe.events import DispatchEnter, DispatchExit, TritonLaunch, ViewDesc
+from verity_vllm.observe.events import (
+    DispatchEnter,
+    DispatchExit,
+    TritonLaunch,
+    ViewDesc,
+)
 
 K, N = 64, 12
 SPEC = bind(CB.CublasSplitKGemmWord, K=K, N=N, SPLIT_K=4, DOT=hopper.HopperBF16WgmmaDot16)

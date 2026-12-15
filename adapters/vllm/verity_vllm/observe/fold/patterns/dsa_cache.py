@@ -100,8 +100,8 @@ def _indexer_launches(ctx: StepContext) -> list:
     ``profile["speculative"]``, none where it states none -- over DeepGEMM's paged logits of rows of any length): the leading
     requests of at most that many rows are decodes, every row of theirs a decode row, and every request after them a prefill as
     (request, rows)."""
-    spec = (getattr(ctx.header, "profile", None) or {}).get("speculative") or {}
-    threshold = 1 + int(spec.get("num_speculative_tokens") or 0)
+    spec = ctx.header.profile.get("speculative")
+    threshold = 1 + (int(spec["num_speculative_tokens"]) if spec else 0)
     reqs: list[tuple[str, list[int]]] = []
     for i, (req, _pos) in enumerate(ctx.start.rows):
         if reqs and reqs[-1][0] == req:

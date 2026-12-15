@@ -486,7 +486,8 @@ class Epoch:
         for k, mine in sorted(by_block.items()):
             w = windows[k]
             lo, kv = w["lo"], w["header"]["config"].get("kv_cache_dtype", "auto")
-            drafted = int((w["header"]["config"].get("speculative") or {}).get("num_speculative_tokens") or 0)
+            drafts = w["header"]["config"].get("speculative")
+            drafted = int(drafts["num_speculative_tokens"]) if drafts else 0
             interior = self.interior(k)
             value = {}
             for b in mine:

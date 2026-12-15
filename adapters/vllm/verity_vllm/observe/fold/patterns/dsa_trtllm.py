@@ -10,7 +10,10 @@ from dataclasses import dataclass
 from verity.circuits.defs import bind
 
 from verity_vllm.definitions.registry import dsa_e4m3
-from verity_vllm.definitions.registry.dsa_topk_mask import DsaButterflyRows, DsaButterflyRowsPad
+from verity_vllm.definitions.registry.dsa_topk_mask import (
+    DsaButterflyRows,
+    DsaButterflyRowsPad,
+)
 from verity_vllm.definitions.registry.sparse_mla_trtllm import (
     SPARSE_MLA_E4M3_TRTLLM_GLM53,
     SPARSE_MLA_TRTLLM_GLM53,
