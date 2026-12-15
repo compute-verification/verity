@@ -137,7 +137,10 @@ from verity_vllm.observe.fold.patterns.target import (
     _targets,
     target_of_header,
 )
-from verity_vllm.observe.fold.patterns.transparent import SCRATCH_F32_UPCASTS
+from verity_vllm.observe.fold.patterns.transparent import (
+    SCRATCH_F32_UPCASTS,
+    SCRATCH_INT_COPIES,
+)
 from verity_vllm.observe.fold.resolver import (
     Collective,
     Compute,
@@ -344,8 +347,9 @@ class _Fold:
         self.token_refs: dict[tuple[int, int], Refs] = {}
         self.weight_roots: dict[tuple, list[tuple[str, int]]] = {}
         self.n_alloc = self.n_free = 0
-        # this step's exact widenings, by the narrow source's allocation: the widened copies' allocations still live, whose
-        # readers read the source (`transparent.widened_source`), and of those sources the ones the device has freed
+        # this step's copies that carry no value of their own (an exact widening, an integer copy), by the source's
+        # allocation: the copies' allocations still live, whose readers read the source (`transparent.widened_source`,
+        # `SCRATCH_INT_COPIES`), and of those sources the ones the device has freed
         self.widened: dict[int, set[int]] = {}
         self.freed_sources: set[int] = set()
         self.cur_step: int = -1
@@ -482,23 +486,29 @@ class _Fold:
         self._journal("alloc", None, None, alloc=ev.alloc, what=f"nbytes={getattr(ev, 'nbytes', None)} gen={getattr(ev, 'generation', None)}")
 
     def _free(self, ev: StorageFree) -> None:
-        """The allocation holds nothing from here on. The source of an exact widening whose copy is still live stays as
-        it is until the copy is freed or the step ends: the copy holds its values, and its readers read them of the
-        source (a sampler's ``logits[rows].to(float32)``, whose gathered rows the device frees at once)."""
-        for narrow, wide in self.widened.items():
-            wide.discard(ev.alloc)
-            if not wide and narrow in self.freed_sources:
-                self.freed_sources.discard(narrow)
-                self.mem.free(narrow)
+        """The allocation holds nothing from here on. The source of an exact widening or of an integer copy whose copy
+        is still live stays as it is until the copy is freed or the step ends: the copy holds its values, and its
+        readers read them of the source (a sampler's ``logits[rows].to(float32)``, whose gathered rows the device frees
+        at once; a verify's bonus ids, the int32 copy of an argmax's int64 output)."""
         if self.widened.get(ev.alloc):
             self.freed_sources.add(ev.alloc)
         else:
-            try:
-                self.mem.free(ev.alloc)
-            except KeyError:
-                self.notes.append(f"StorageFree of unknown allocation {ev.alloc}")
+            self._release(ev.alloc)
         self.n_free += 1
         self._journal("free", None, None, alloc=ev.alloc, what="")
+
+    def _release(self, alloc: int) -> None:
+        """Free ``alloc``, and with it each freed source it was the last live copy of."""
+        try:
+            self.mem.free(alloc)
+        except KeyError:
+            self.notes.append(f"StorageFree of unknown allocation {alloc}")
+        for source, copies in self.widened.items():
+            if alloc in copies:
+                copies.discard(alloc)
+                if not copies and source in self.freed_sources:
+                    self.freed_sources.discard(source)
+                    self._release(source)
 
     def _journal(self, kind: str, view: ViewDesc | None, refs: Refs | None, *, alloc: int | None = None, rows: list | None = None,
                  what: str = "", event: int | None = None) -> None:
@@ -576,8 +586,10 @@ class _Fold:
         self._write_tokens(start, se.links)
         resolutions = resolve_step(se, ctx)
         self.widened = {}
-        for wide, (narrow, _) in ctx.scratch.get(SCRATCH_F32_UPCASTS, {}).items():
-            self.widened.setdefault(narrow.alloc, set()).add(wide)
+        for copies in (SCRATCH_F32_UPCASTS, SCRATCH_INT_COPIES):
+            for wide, (narrow, _) in ctx.scratch.get(copies, {}).items():
+                if wide != narrow.alloc:
+                    self.widened.setdefault(narrow.alloc, set()).add(wide)
         x01 = ctx.scratch.get(X01_SCRATCH_KEY)
         if x01:                                    # [X-01] record the target fact the resolver admitted (host SM count, not the profile pin)
             self.notes.append(f"step {start.step} target: {x01['launches']} persistent-GEMM launches pinned to NUM_SMS={x01['pinned']} "
