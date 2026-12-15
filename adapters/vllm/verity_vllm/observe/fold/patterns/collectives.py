@@ -118,7 +118,7 @@ class TpCollective:
         if out.alloc == x.alloc:
             return unsupported(node, f"{kind}: in-place collective (received storage is the partial's); the fold states a fresh received storage", partial=repr(x), received=repr(out))
         live = _rows(node, ctx, M)
-        attribution = attribution_for(ctx, live, node.phase)
+        attribution = attribution_for(ctx, live, node.phase) or (draft.gathered_rows(ctx, live) if node.phase == "draft" else ())
         routed = covered_route(ctx.header, self.world, M, N) if kind == "all_reduce" and self.world > 2 else None
         if routed is not None:
             return self._per_request(node, routed, x, out, site, attribution)

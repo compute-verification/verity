@@ -160,6 +160,10 @@ def test_a_sharded_draft_pass_begins_at_its_shards_lookup_and_each_padded_launch
     assert isinstance(norm, Compute) and spec_label(norm.spec) == "MtpEhNorm_v1{H=6144,BLOCK=8192,WARPS=4,EPS=1e-05}" and norm.rows == 7
     assert norm.operands[0] == Pieces(tuple((Const(64, p, "pos", shared=True),) for _, p in VERIFY_ROWS)) and norm.operands[1] == PerRow(bf(41, 7))
     assert isinstance(FusedEhNorm().match(eh(7, 10, src="0" * 64), ctx), Unsupported)
+    # the first pass's results are gathered at one row a request, which its LM head's all-gather runs over
+    head = TpCollective(world=2).match(_aten("vllm.all_gather.default", [bf(42, 2, V), -1, 2, "tp:0"], [bf(43, 2, 2 * V)], phase="draft", eid=16), ctx)
+    assert isinstance(head, Compute) and head.attribution == (("a", 34), ("b", 10))
+    assert head.operands == (Collective(bf(42, 2, V), "all_gather", f"{DRAFT_SITE}1"),)
 
     drafted = view(31, (2,), "int64")
     draft.token_ids(ctx, drafted)

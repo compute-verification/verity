@@ -23,7 +23,7 @@ from verity_vllm.observe.fold.patterns.resolutions import unsupported
 from verity_vllm.observe.fold.resolver import StepContext, Unsupported
 from verity_vllm.observe.fold.tree import TreeNode
 
-__all__ = ["begin_pass", "continued_rows", "live_rows", "padded", "passes", "source_row", "token_ids"]
+__all__ = ["begin_pass", "continued_rows", "gathered_rows", "live_rows", "padded", "passes", "source_row", "token_ids"]
 
 #: ctx.scratch key: the step's draft passes
 SCRATCH_DRAFT = "draft"
@@ -113,6 +113,18 @@ def begin_pass(node: TreeNode, ctx: StepContext, kernel_rows: int) -> int | Unsu
         slot_mapping=own, logits_rows=list(rows), logits_indices=list(range(len(rows))), num_tokens=len(rows),
         num_tokens_padded=kernel_rows, input_ids_view=None, positions_view=None, kv_groups=groups)
     return len(rows)
+
+
+def gathered_rows(ctx: StepContext, rows: int) -> tuple[tuple[str, int], ...]:
+    """(request, position) of each row of a launch of the step's first draft pass over one row a request, the rows its later
+    passes continue from, where the pass's results are gathered (`continued_rows`); () for any other launch."""
+    d = ctx.scratch.get(SCRATCH_DRAFT)
+    if d is None or d.passes != 1:
+        return ()
+    cont = continued_rows(ctx)
+    if isinstance(cont, str) or len(cont) != rows:
+        return ()
+    return tuple((str(d.step.rows[s][0]), int(d.step.rows[s][1])) for s in cont)
 
 
 def live_rows(ctx: StepContext, kernel_rows: int) -> int:
