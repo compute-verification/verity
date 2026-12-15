@@ -1,9 +1,4 @@
-"""Descriptor codec: nested-static dependency discovery, identity conflicts, and the reference normalisation of
-`concat`.
-
-Ported from veritor ``verity.ir/tests/test_codec.py`` (1-114, 131-224).  The tests over veritor's model registry (B1
-attention padding, KV-cache aliasing, the pinned v0 digests) stayed behind; the one `b1.Gemm` reference became a local
-composite."""
+"""The descriptor codec, identity checks and reference sequences."""
 
 from __future__ import annotations
 
@@ -12,15 +7,12 @@ import re
 
 import pytest
 
-from verity.circuits import Array, Program, Value, bind, composite, decode_program, encode_program, program_digest, REGISTRY
+from verity.circuits import Array, Program, bind, composite, decode_program, encode_program, program_digest, REGISTRY
 from verity.circuits import codec
 from verity.circuits.codec import IdentityConflict
 from verity.circuits.defs import CompositeDefinition, same_definition
 
-from test_running_example import Add16, Dot, Id16, Mul16, Relu16
-
-V16 = Value(16)
-A2 = Array(2, V16)
+from running_example import A2, V16, Add16, Dot, Id16, Mul16, Relu16
 
 
 # -- a function bundle: `ops` is a record-valued static holding function references ----------------------------
@@ -152,6 +144,58 @@ def test_two_bodies_for_one_fully_qualified_specialization_are_rejected():
                                    [B.call(da, x, w), B.call(da2, x, w)]), register=False)
     desc = encode_program(Program(bind(top3)))
     assert desc["definitions"]["DotConflict_v1"]["form"] == "composite"
+
+
+def test_duplicate_definition_objects_are_identity_checked_once_per_object(monkeypatch):
+    """Check each distinct decoded object once, even if many nodes call it."""
+    from verity.circuits.refs import array_of
+
+    repeats = 40
+    dot_id = "DotConflict_v1"
+    params = (("x", A2), ("w", A2))
+
+    def wrapped(body):
+        dot = _dot_like(body)
+        root = CompositeDefinition("WrapDot", 1, (), lambda S: (params, V16),
+                                   lambda B, S, x, w: B.call(dot, x, w), register=False)
+        return encode_program(Program(bind(root)))
+
+    def decoded_dot(desc):
+        root = decode_program(desc, REGISTRY).root
+        return next(n.fn for n in root.body.nodes if codec.descriptor_id(n.fn) == dot_id)
+
+    source = wrapped(_dot_body_a)
+    first, second = decoded_dot(source), decoded_dot(source)
+    assert first is not second and codec.descriptor_id(first) == codec.descriptor_id(second) == dot_id
+
+    def repeated(name, other):
+        def body(B, S, x, w):
+            return array_of([B.call(first, x, w)] + [B.call(other, x, w) for _ in range(repeats)])
+        return Program(bind(CompositeDefinition(name, 1, (), lambda S: (params, Array(repeats + 1, V16)),
+                                                body, register=False)))
+
+    program = repeated("TopManyDup", second)
+    original = codec._encode_definition
+    v0_checks = []
+
+    def counting(fn, *args, **kwargs):
+        if not args and not kwargs and codec.descriptor_id(fn) == dot_id:
+            v0_checks.append(fn)
+        return original(fn, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(codec, "_encode_definition", counting)
+        desc = encode_program(program)
+    assert len(v0_checks) == 2  # One comparison encodes both objects.
+    assert desc["definitions"][dot_id]["form"] == "composite"
+    nodes = decode_program(desc, REGISTRY).root.body.nodes
+    assert sum(n.form == "call" and codec.descriptor_id(n.fn) == dot_id for n in nodes) == repeats + 1
+    assert program_digest(desc) == program_digest(encode_program(program))
+
+    conflicting = decoded_dot(wrapped(_dot_body_b))
+    assert first is not conflicting and codec.descriptor_id(conflicting) == dot_id
+    with pytest.raises(IdentityConflict, match="DotConflict"):
+        encode_program(repeated("TopManyDupConflict", conflicting))
 
 
 def test_conflict_through_a_static_bundle_is_rejected_by_the_binding_cache():
@@ -311,6 +355,33 @@ def test_concat_normalises_repeated_references_to_one_value_into_a_zero_stride_s
     assert list(m) == [("n", 3, 0), ("n", 3, 0), ("n", 4, 0)]
     # contiguous references are still one affine run
     assert isinstance(concat([Affine("n", 3, 0, 1), Affine("n", 3, 1, 1)]), Affine)
+
+
+def test_v1_alias_writes_a_repeated_reference_sequence_as_a_pass_through_to_the_earlier_argument():
+    from types import SimpleNamespace
+
+    from verity.circuits.codec import SCHEMA_V0, SCHEMA_V1, _BodyEncoder, _decode_refs, _Tables
+    from verity.circuits.refs import Affine, Concat
+
+    a0, a1, a2, a3 = (Affine("n", i, 0, 4) for i in range(4))
+    A = Concat([a0, a1])
+    Bn = Concat([A, a2, a3])  # nested, as the builder produces it for the growing KV cache
+    enc = _BodyEncoder(SCHEMA_V1, _Tables())
+    jA = enc.refs(A, (5, 0))
+    assert jA == {"concat": [a0.to_json(), a1.to_json()]}
+    jB = enc.refs(Bn, (6, 1))
+    assert jB == {"concat": [{"alias": [5, 0]}, a2.to_json(), a3.to_json()]}  # flat: the nesting is not written
+    assert enc.refs(Concat([a0, a1]), (7, 0)) == {"alias": [5, 0]}  # the whole sequence again: just the alias
+    assert enc.refs(Concat([a0, a1, a2, a3]), None) == {"alias": [6, 1]}  # `ret` may alias; it is not a target
+    assert enc.refs(Concat([a1, a2]), (8, 0)) == {"concat": [a1.to_json(), a2.to_json()]}  # not a prefix: verbatim
+    assert _BodyEncoder(SCHEMA_V0).refs(Bn, (6, 1)) == Bn.to_json()  # v0 is untouched
+    # decoding splices the aliased sequence back in, flat, with the same ordered references
+    nodes = [SimpleNamespace(args=[SimpleNamespace(refs=None)])] * 5
+    nodes.append(SimpleNamespace(args=[SimpleNamespace(refs=_decode_refs(jA, nodes, SCHEMA_V1))]))
+    dB = _decode_refs(jB, nodes, SCHEMA_V1)
+    assert isinstance(dB, Concat) and len(dB.parts) == 4 and list(dB) == list(Bn)
+    with pytest.raises(ValueError):
+        _decode_refs({"alias": [9, 0]}, nodes, SCHEMA_V1)  # aliases point backwards only
 
 
 # -- the definition digest: one gate list, one digest (PROTOCOL.md §4.8) --------------------------------------------
