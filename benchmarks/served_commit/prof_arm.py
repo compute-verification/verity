@@ -46,6 +46,13 @@ def _ranged(obj: Any, name: str, label: Any) -> None:
     setattr(obj, name, run)
 
 
+def _range_steps(runner: Any) -> None:
+    _ranged(runner, "execute_model",
+            lambda a, k: f"exec:{getattr(a[0] if a else k.get('scheduler_output'), 'total_num_scheduled_tokens', -1)}")
+    if hasattr(runner, "sample"):
+        _ranged(runner, "sample", "sample")
+
+
 class ProfArm(ServedCommitArm):
     def ready(self, target: Any) -> None:
         super().ready(target)
@@ -54,16 +61,14 @@ class ProfArm(ServedCommitArm):
 
     def begin_run(self, target: Any) -> None:
         super().begin_run(target)
-        runner = self.committer.runner
-        _ranged(runner, "execute_model",
-                lambda a, k: f"exec:{getattr(a[0] if a else k.get('scheduler_output'), 'total_num_scheduled_tokens', -1)}")
-        if hasattr(runner, "sample"):
-            _ranged(runner, "sample", "sample")
+        _range_steps(self.committer.runner)
         torch.cuda.nvtx.range_push(f"run:{self.id}")
 
     def end_run(self, target: Any) -> None:
-        super().end_run(target)
-        torch.cuda.nvtx.range_pop()
+        try:
+            super().end_run(target)
+        finally:
+            torch.cuda.nvtx.range_pop()
 
 
 class RootsArm(ProfArm):
@@ -84,7 +89,8 @@ class RootsArm(ProfArm):
         from verity_vllm.commit import step_rows
 
         super().ready(target)
-        com, self.plan_log = self.committer, []
+        com = self.committer
+        self.plan_log: list[tuple[int, int, int]] = []
         com.run_id = "bench:roots"
         com.program_digest = step_rows.run_program_digest(com.run_id)
         if self.retain_levels is not None:
@@ -162,11 +168,7 @@ class StockProfArm:
     def ready(self, target: Any) -> None:
         from verity_vllm.engine import handle
 
-        runner = handle.model_runner(target.engine.vllm)
-        _ranged(runner, "execute_model",
-                lambda a, k: f"exec:{getattr(a[0] if a else k.get('scheduler_output'), 'total_num_scheduled_tokens', -1)}")
-        if hasattr(runner, "sample"):
-            _ranged(runner, "sample", "sample")
+        _range_steps(handle.model_runner(target.engine.vllm))
 
     def begin_run(self, target: Any) -> None:
         self._record()
