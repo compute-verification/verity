@@ -694,11 +694,11 @@ def judge(driver: Landing, rec: dict | None) -> Verdict:
     while it runs, fails once a shard has failed one of those steps (`_early`), and passes once each of them passed in every
     shard that holds it, whatever a step off the gate still does (`_passed_early`), its runs left to end.
     Infra when it registered no run (``rec`` None, its auto plan failed, or a detached launch that printed no run ids,
-    a shard's stopping the other shards), never ran or was stopped, or was lost or killed before it passed each of those
-    steps; infra's one `Failed` says which, and is launch-only (`Failed.launch`: no candidate is split for it) when none of
-    the candidate's steps ran: it registered no run, whatever ended its launcher; it never ran; or it ended without passing
-    them and no run of it that failed (not a twin that never took a slot) recorded a step, as check.py refusing its own
-    plan does.  Once its runs ended, ``rec`` keeps the machines those that failed ran on (``erred_on``), which a launch
+    a shard's stopping the other shards once their launches ended), never ran or was stopped, or was lost or killed before
+    it passed each of those steps; infra's one `Failed` says which, and is launch-only (`Failed.launch`: no candidate is
+    split for it) when none of the candidate's steps ran: it registered no run, whatever ended its launcher; it never ran; or
+    it ended without passing them and no run of it that failed (not a twin that never took a slot) recorded a step, as
+    check.py refusing its own plan does.  Once its runs ended, ``rec`` keeps the machines those that failed ran on (``erred_on``), which a launch
     again avoids (`start`'s ``avoid``).  The check that gates, ended, is pending while a suite step it is judged on failed
     with no suite record of it fetched after its run ended (`landing.unread_suites`), and read as below once that fetch
     brought its reports.  Once it ended, pass when it passed each of them (the check that gates: in
@@ -726,18 +726,22 @@ def judge(driver: Landing, rec: dict | None) -> Verdict:
     if "plan" in rec and "made" not in rec["plan"]:
         return _planned(driver, rec, what)
     shards = rec.get("shards") or ()
-    # every shard's launch is read in one call, since a launch read once is gone: the record never holds some read, some not
+    # every shard's launch is read in one call, since a launch read once is gone: the record never holds some read, some not;
+    # one that registered no run waits for the others' launches too, so each run they register is cancelled, not left running
     printed = [driver.launched(r["launch"])[0] for r in shards if "launch" in r]
-    if None in printed and [] not in printed and driver.now() - rec["at"] <= LAUNCH_LOST_S:
+    if None in printed and driver.now() - rec["at"] <= LAUNCH_LOST_S:
         return Verdict(PENDING)
+    unrun = []
     for k, shard in enumerate(shards, 1):
         shard.setdefault("at", rec["at"])
         if (tail := driver._resolve(shard, f"shard {k}/{len(shards)} of {what}")) is not None:
-            if got := [i for r in shards for i in r["ids"]]:
-                driver.cancel(driver.repo, got, f"vqueue: shard {k}/{len(shards)} of candidate {tip[:12]}'s check registered "
-                                                "no run")
-            _unplan(rec)
-            return _keep(rec, _down(rec, f"registered no run: shard {k}/{len(shards)}: {tail}"))
+            unrun.append((k, tail))
+    if unrun:
+        k, tail = unrun[0]
+        if got := [i for r in shards for i in r["ids"]]:
+            driver.cancel(driver.repo, got, f"vqueue: shard {k}/{len(shards)} of candidate {tip[:12]}'s check registered no run")
+        _unplan(rec)
+        return _keep(rec, _down(rec, f"registered no run: shard {k}/{len(shards)}: {tail}"))
     if any("launch" in r for r in shards):
         return Verdict(PENDING)
     if shards:

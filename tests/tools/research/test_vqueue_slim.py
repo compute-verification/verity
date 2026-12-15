@@ -633,6 +633,26 @@ def test_a_sharded_launch_is_read_once_every_shard_printed_and_a_shard_that_regi
         assert got.infra[0].launch and h.cancelled == ["r-1"] and judge(h.d, rec) == got
 
 
+def test_a_shard_that_registered_no_run_waits_for_the_others_launches_and_cancels_every_run_they_registered(
+        world, monkeypatch, tmp_path):
+    """A shard whose train.sh registered no run settles the check only once every other shard's launch has ended, and the
+    runs those registered, before it or after it in the record, are all cancelled: none runs on for a check that is infra,
+    whatever the loop does with it next (a drop, or an enqueue again that starts a new record)."""
+    h, base, sha, _ = _harness(world, monkeypatch)
+    h.d.on, printed = "m1,m2,m3", {}
+    launches = [{"dir": str(tmp_path / f"launch-{k}"), "pid": 1} for k in (1, 2, 3)]
+    h.d.launch_after_landing = lambda *a, **kw: launches[int(kw["shard"][0]) - 1]
+    h.d.launched = lambda got: (printed.get(got["dir"]), "train: check.py exited 75 before launching a run")
+    rec = start(h.d, sha, base, shards=3)
+    printed[launches[0]["dir"]], printed[launches[2]["dir"]] = [], ["r-3"]
+    assert judge(h.d, rec) == Verdict(PENDING) and h.cancelled == []
+    assert [r["launch"] for r in rec["shards"]] == launches
+    printed[launches[1]["dir"]] = ["r-2"]
+    got = judge(h.d, rec)
+    assert got.state == INFRA and "registered no run: shard 1/3: train: check.py exited 75" in got.infra[0].task
+    assert got.infra[0].launch and h.cancelled == ["r-2", "r-3"] and judge(h.d, rec) == got
+
+
 def test_a_shard_whose_train_sh_printed_no_run_at_once_stops_the_others_and_start_gives_no_record(world, monkeypatch):
     """A shard launched at once whose train.sh printed no run ids: the shards that registered a run are cancelled, and `start`
     logs that shard's tail and gives no record, which `judge` takes as infra."""
