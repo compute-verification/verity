@@ -160,6 +160,8 @@ class Peers:
             for e in events:
                 if isinstance(e, (DispatchEnter, TritonLaunch)):
                     order.setdefault(e.step, []).append(e)
+            if self.values and not (d / "snapshots.json").is_file():
+                raise LookupError(f"rank {q}'s recording beside {self.directory.name}'s kept no values, which a collective's parts are read of")
             self._ranks[q] = (order, SnapshotStore(d) if self.values else _Views(events))
         return self._ranks[q]
 
