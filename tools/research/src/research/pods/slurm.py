@@ -5,7 +5,7 @@ submits with infra/vcf's scripts, under the cluster's key only `via` holds.  Its
     via = "vy-control-verity"     # the registered machine that holds the cluster's key and submits the job
     partition = "main"
     nodelist = "h100-sxm-8-0"     # optional
-    reservation = "RES"           # optional
+    reservation = "RES"           # optional: `research run --reservation NAME` names another for one run
     gres = "gpu:1"                # optional: the job's --gres when the run gives no --gpus
     max_minutes = 30
     project = "verity"
@@ -104,6 +104,8 @@ def refusal(ns: argparse.Namespace, harness_opts: list[str], command: list[str],
         return "; ".join(f"{flag}: {why}" for flag, why in given)
     if (p := getattr(ns, "pend_min", None)) is not None and not 1 <= p <= PEND_MAX:
         return f"--pend-min {p}: a whole number of minutes from 1 to {PEND_MAX}"
+    if (r := getattr(ns, "reservation", None)) is not None and not PLAIN.fullmatch(r):
+        return f"--reservation {r!r}: a plain Slurm name ({PLAIN.pattern})"
     if any("gpu-lease" in a for a in command):
         return (f"the command asks gpu-lease for cards, and no card lease of ours runs on {name}: drop it and ask the cards with "
                 "--gpus N (Slurm hands the job those cards alone)")
@@ -136,7 +138,8 @@ def minutes(ns: argparse.Namespace, harness_opts: list[str], m: dict) -> int:
 
 
 def sbatch_args(ns: argparse.Namespace, m: dict) -> list[str]:
-    """--gpus N as --gres=gpu:N (none: the entry's gres; 0: none), --cpus, --mem-gb, and the entry's nodelist and reservation.
+    """--gpus N as --gres=gpu:N (none: the entry's gres; 0: none), --cpus, --mem-gb, the entry's nodelist, and --reservation's
+    reservation, else the entry's.
 
     With --gpus, --mem-gb goes as --mem-per-gpu: a partition's DefMemPerGPU otherwise stays on a --mem job, and the scheduler
     holds it until the larger of the two is free."""
@@ -145,7 +148,8 @@ def sbatch_args(ns: argparse.Namespace, m: dict) -> list[str]:
     out += [f"--cpus-per-task={ns.cpus}"] if ns.cpus else []
     if ns.mem_gb:
         out += [f"--mem-per-gpu={math.ceil(ns.mem_gb * 1024 / ns.gpus)}M" if ns.gpus else f"--mem={math.ceil(ns.mem_gb)}G"]
-    return out + [f"--{k}={m[k]}" for k in ("nodelist", "reservation") if m.get(k)]
+    got = {"nodelist": m.get("nodelist"), "reservation": getattr(ns, "reservation", None) or m.get("reservation")}
+    return out + [f"--{k}={v}" for k, v in got.items() if v]
 
 
 def _git(src: Path, *args: str) -> str:

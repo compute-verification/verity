@@ -104,6 +104,16 @@ def test_no_gpus_asked_takes_the_entrys_gres_and_zero_takes_none(site):
     assert (site["stubs"] / "args").read_text().split("\n")[2:5] == ["15", slurm.JOB_SCRIPT, "--nodelist=n-0"]
 
 
+def test_a_runs_reservation_takes_the_place_of_the_entrys(site):
+    assert _run(site, "--reservation", "daniel_b300_20261215", "--gpus", "0") == 0
+    assert (site["stubs"] / "args").read_text().split("\n")[4:6] == ["--nodelist=n-0", "--reservation=daniel_b300_20261215"]
+    (site["reg"] / "vcf-node.toml").write_text(NODE.replace('reservation = "r-1"\n', ""))
+    assert _run(site, "--reservation", "r-2", "--gpus", "0") == 0
+    assert (site["stubs"] / "args").read_text().split("\n")[4:6] == ["--nodelist=n-0", "--reservation=r-2"]
+    assert cli.main(["run", "--runs-dir", str(site["runs"]), "--on", "vy-via", "--project", "verity", "--reservation", "r-2",
+                     "--", "true"]) == 2
+
+
 def test_pend_min_is_how_long_the_launcher_keeps_the_job_pending(site, capsys):
     """Rule: --pend-min reaches vcf-job-run.sh as PEND_MIN, and without it the script's own stands; weakening: an 8-card
     job behind 1-card jobs that its launcher cancels at 20 minutes whatever was asked."""
@@ -123,6 +133,7 @@ def test_pend_min_is_how_long_the_launcher_keeps_the_job_pending(site, capsys):
     (("--wait",), None, r"--wait: its records reach the store only once `via` publishes them"),
     (("--env-host", "vy-via"), None, r"--env-host: it would send a machine's address to the cluster"),
     (("--pend-min", "241"), None, r"--pend-min 241: a whole number of minutes from 1 to 240"),
+    (("--reservation", "r 1;x"), None, r"--reservation 'r 1;x': a plain Slurm name"),
 ])
 def test_a_run_a_slurm_machine_cannot_take_is_refused_by_name_before_anything_is_sent(site, capsys, flags, command, said):
     assert _run(site, *flags, **({"command": command} if command else {})) == 2

@@ -299,6 +299,9 @@ def _cmd_run(argv: list[str], clones: list[Path]) -> int:
     ap.add_argument("--mem-wait", type=float, default=0.0, metavar="S",
                     help="with --mem-gb: wait up to S seconds for the memory instead of refusing, in line behind older waiters "
                          "(first come first served, research.mem)")
+    ap.add_argument("--reservation", default=None, metavar="NAME",
+                    help="with --on a Slurm machine: submit the job under this Slurm reservation, in place of its register "
+                         "entry's (a reservation is open to the job only inside its window)")
     ap.add_argument("--pend-min", type=int, default=None, metavar="M",
                     help="with --on a Slurm machine: cancel the job if it is still pending after M minutes, in place of "
                          "vcf-job-run.sh's 20; at most 240, so that a job behind others on the node keeps its place "
@@ -544,6 +547,9 @@ def _cmd_run(argv: list[str], clones: list[Path]) -> int:
     if ns.pend_min is not None:
         print("research run: --pend-min is how long a Slurm machine's job may stay pending: drop it for a machine of ours",
               file=sys.stderr)
+        return 2
+    if ns.reservation is not None:
+        print("research run: --reservation names a Slurm machine's reservation: drop it for a machine of ours", file=sys.stderr)
         return 2
     if ns.on not in (None, "auto") and not ns.queue and not ns.claimed and (why := _stopped_refusal(ns.on)):
         print(f"research run: refused: {why}", file=sys.stderr)
