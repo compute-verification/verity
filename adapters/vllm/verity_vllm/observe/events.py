@@ -35,7 +35,7 @@ from typing import Any
 
 from verity_vllm.records.schema_ids import CAPTURE_LOG_SCHEMA
 
-__all__ = ["IDENTITY_ALIAS_OPS", "REJECTED", "DispatchEnter", "DispatchExit", "Event", "Note", "Root", "RunEnd", "RunHeader",
+__all__ = ["IDENTITY_ALIAS_OPS", "REJECTED", "ROOTS_EVENT", "ROOT_PATH", "DispatchEnter", "DispatchExit", "Event", "Note", "Root", "RunEnd", "RunHeader",
            "SampleEnd", "StepEnd", "StepLink", "StepStart", "StorageAlloc", "StorageFree", "TritonLaunch", "ViewDesc", "views_in"]
 
 SCHEMA = CAPTURE_LOG_SCHEMA
@@ -44,6 +44,10 @@ SCHEMA = CAPTURE_LOG_SCHEMA
 #: takes none.  ``torch::from_blob`` dispatches ``aten.detach`` on the tensor C++ code just wrapped, whose device may not be
 #: its memory's.
 IDENTITY_ALIAS_OPS = frozenset({"aten.detach.default", "aten.alias.default", "aten.lift_fresh.default"})
+
+#: A snapshot of a root no call is handed (a weight a kernel reads inside another call) is listed under this event, which is
+#: before every call, and under this prefix and the root's name as its path.
+ROOTS_EVENT, ROOT_PATH = -1, "root:"
 
 # torch dtype name (without the "torch." prefix) -> bytes per element.  The pure side never imports torch.
 DTYPE_BYTES: dict[str, int] = {

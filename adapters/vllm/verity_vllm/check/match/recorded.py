@@ -21,6 +21,10 @@ value the step produced that is asked for (by the id of the call or launch that 
 what the fold makes of the engine's call it was produced under: Calls of Definitions, a gap (a call no Definition
 states), a wire (a copy, which a circuit has no gate for) or a call the fold failed on. `Recorded.template` is the
 step as a description states it: each of its Calls with its Definition and what each operand reads.
+
+A rank of a tensor-parallel engine holds its own part of a collective and none of the other ranks': those are values of
+the ranks' recordings beside this one (``rank<q>`` next to ``directory``), which `Peers` reads where a Call reads them,
+each rank's part of the same call of the step, by the call's place among the step's calls.
 """
 from __future__ import annotations
 
@@ -37,18 +41,22 @@ from typing import Any
 import numpy as np
 from verity.circuits.refs import Affine, Concat, Grid, Strided
 
-from verity_vllm.check.fold_compare import Values, _component_ranges
+from verity_vllm.check.fold_compare import Values, _component_ranges, _in_place
 from verity_vllm.check.fold_sources import _NP, Snapshot, SnapshotStore, _extent
 from verity_vllm.check.match import call_eval
 from verity_vllm.observe.events import (
     IDENTITY_ALIAS_OPS,
+    ROOT_PATH,
+    ROOTS_EVENT,
     DispatchEnter,
     DispatchExit,
+    Root,
     TritonLaunch,
     ViewDesc,
 )
+from verity_vllm.observe.fold.views import rows_view
 
-__all__ = ["Held", "Recorded", "Unreadable", "fold_recording", "name_calls", "private", "read_calls"]
+__all__ = ["Held", "Peers", "Recorded", "Unreadable", "fold_recording", "name_calls", "private", "read_calls"]
 
 #: a one-row GEMM of more output rows is evaluated on a sample of this many rows, beside its argmax row
 ROWS_OVER, ROWS = 16384, 256
@@ -69,13 +77,15 @@ class Held(Values):
     """A recording's values by provenance (`fold_compare.Values`, with no weight source): none of what the recorded steps
     carried in (``carried``, those parameters), and of a Call no device holds a result of (`private`), its Definition's."""
 
-    def __init__(self, res: Any, store: Any, carried: frozenset[int] = frozenset()) -> None:
+    def __init__(self, res: Any, store: Any, carried: frozenset[int] = frozenset(), peers: Peers | None = None) -> None:
         super().__init__(res, store, None)
-        self.carried, self.computed = carried, {}
+        self.carried, self.computed, self.peers = carried, {}, peers
 
     def of_run(self, space: str, idx: int, lo: int, hi: int) -> np.ndarray:
         if space == "p" and idx in self.carried:
             raise LookupError("a value the recorded steps carried in, which no snapshot holds")
+        if space == "p" and self.peers is not None and idx in self.peers.params:
+            return self.peers.words(idx, lo, hi)
         m = self.by_node.get(idx) if space == "n" else None
         if m is not None and private(m):
             return self.returns(m)[lo:hi]
@@ -92,6 +102,94 @@ class Held(Values):
                 np.zeros(_component_ranges(m)[-1][1], np.uint64) if isinstance(self.store, _Views) else
                 np.asarray(evaluate_batch(m["_spec"], *[w.reshape(1, -1) for w in args])).reshape(-1).astype(np.uint64))
         return self.computed[m["node"]]
+
+
+class Peers:
+    """The other ranks' parts of the collectives a rank's recording folds, which the rank's Calls read as leaves of
+    its requests' ``peers`` parameters: rank q's part of a call is the tensor rank q handed the same call, the one at
+    the same place among the step's calls and under the same path as this rank's own part, read from rank q's
+    recording beside this one as an operand is read (the last snapshot before the call where the call writes it).
+    Of recordings that kept their logs alone the parts read as zeros, and `wanted` names the views read of each
+    rank's."""
+
+    def __init__(self, res: Any, events: Iterable[Any], directory: Path, values: bool) -> None:
+        self.directory, self.values = Path(directory), values
+        calls = {(c["step"], c["k"]): c for c in res.collectives}
+        mine = [e for e in events if isinstance(e, (DispatchEnter, TritonLaunch))]
+        self._order: dict[int, list[int]] = {}
+        for e in mine:
+            self._order.setdefault(e.step, []).append(e.id)
+        own = {(e, v): path for e, path, v in _tensors(x for x in mine if isinstance(x, DispatchEnter))}
+        # a requests' parameter's leaves, each run one rank's rows of one call: (first leaf, past the last, the rank,
+        # the step, the call's place in it, the path of the part there, the part's first row, whether the call writes it)
+        self._runs: dict[int, list[tuple[int, int, int, int, int, str, int, bool]]] = {}
+        for m in res.instances:
+            c = m.get("collective")
+            if c is None:
+                continue
+            call = calls[c["step"], c["k"]]
+            whole, N = call["own_view"], int(c["N"])
+            part = next((v for v in m["operand_views"] if v is not None and v.alloc == whole.alloc and v.shape[-1] == N), None)
+            path = own.get((call["event"], whole))
+            if part is None or path is None:
+                continue     # a part the log names no tensor of: its leaves are read of no recording
+            rows, row = (part.shape[0] if part.rank == 2 else 1), (part.offset - whole.offset) // N
+            place = self._order[c["step"]].index(call["event"])
+            for f in call["fields"]:
+                if f["param"] == c["peer_param"]:
+                    lo = f["offset"] + c["row_in_request"] * N
+                    self._runs.setdefault(f["param"], []).append(
+                        (lo, lo + rows * N, f["peer_rank"], c["step"], place, path, row, _in_place(m)))
+        for runs in self._runs.values():
+            runs.sort()
+        self.params = frozenset(self._runs)
+        self._ranks: dict[int, tuple[dict[int, list[Any]], Any]] = {}
+
+    def _rank(self, q: int) -> tuple[dict[int, list[Any]], Any]:
+        """Rank ``q``'s calls of the steps this rank's collectives are of, in their order, and its snapshots."""
+        if q not in self._ranks:
+            from verity_vllm.observe.log import read_log, split_steps
+
+            d = self.directory.parent / f"rank{q}"
+            if not (d / "log.jsonl.gz").is_file():
+                raise LookupError(f"no recording of rank {q} beside {self.directory.name}'s, which a collective's parts are read of")
+            keep = {step for runs in self._runs.values() for _, _, _, step, *_ in runs}
+            events = [e for pre, step in split_steps(read_log(d / "log.jsonl.gz"))
+                      for e in (*pre, *(step if step and step[0].step in keep else ()))]
+            order: dict[int, list[Any]] = {}
+            for e in events:
+                if isinstance(e, (DispatchEnter, TritonLaunch)):
+                    order.setdefault(e.step, []).append(e)
+            self._ranks[q] = (order, SnapshotStore(d) if self.values else _Views(events))
+        return self._ranks[q]
+
+    def words(self, param: int, lo: int, hi: int) -> np.ndarray:
+        """Leaves [lo, hi) of the requests' parameter ``param``."""
+        out = []
+        for a, b, q, step, place, path, row, writes in self._runs[param]:
+            if b <= lo or a >= hi:
+                continue
+            order, store = self._rank(q)
+            e = order[step][place] if place < len(order.get(step, ())) else None
+            whole = next((v for x, at, v in _tensors([e]) if at == path), None) if isinstance(e, DispatchEnter) else None
+            N = whole.shape[-1] if whole is not None and whole.rank == 2 else 0
+            if not N or (b - a) % N or row + (b - a) // N > whole.shape[0]:
+                raise LookupError(f"rank {q}'s call {place} of step {step} hands no part of the collective under {path}")
+            part = rows_view(whole, row, row + (b - a) // N)
+            s = store.find(part, before=e.id if writes else e.id + 1)
+            if s is None:
+                raise LookupError(f"rank {q}'s recording holds no snapshot of its part of call {place} of step {step}")
+            out.append(np.asarray(store.extract(s, part)).astype(np.uint64)[max(lo, a) - a:min(hi, b) - a])
+        got = np.concatenate(out) if out else np.zeros(0, np.uint64)
+        if got.size != hi - lo:
+            raise LookupError(f"leaves [{lo}, {hi}) of a requests' parameter are not all parts of collectives the log folds")
+        return got
+
+    def wanted(self) -> dict[int, dict[int, dict[str, list[list]]]]:
+        """Of recordings that kept their logs alone: by rank, the views `words` read of it, as `Recorded.wanted`'s."""
+        return {q: {e: {path: [[v.offset, list(v.shape), list(v.strides), v.dtype] for v in views] for path, views in paths.items()}
+                    for e, paths in store.read.items()}
+                for q, (_, store) in self._ranks.items() if isinstance(store, _Views) and store.read}
 
 
 class Recorded:
@@ -229,6 +327,11 @@ class Recorded:
         return {e: {path: [[v.offset, list(v.shape), list(v.strides), v.dtype] for v in views] for path, views in paths.items()}
                 for e, paths in store.read.items()}
 
+    def wanted_of_peers(self) -> dict[int, dict[int, dict[str, list[list]]]]:
+        """After `wanted`: by rank, the views its Calls read of the other ranks' recordings (`Peers.wanted`)."""
+        peers = getattr(self.vals, "peers", None)
+        return peers.wanted() if peers is not None else {}
+
 
 #: a reference list of more parts is described by its first and last `PARTS // 10` parts
 PARTS = 20000
@@ -307,7 +410,8 @@ def name_calls(job: Mapping[str, Any]) -> dict[str, Any]:
     ``weights`` (`Recorded.wanted`'s); with ``templates``, a directory, the step's template is written there by its
     SHA-256. Returns what produced each (``units``, by the call's id: `Recorded.produced` without the Calls, with the
     picked one's ``definition``), the views a second recording keeps for them (``wanted``), the template's digest and
-    counts (``template``) and the seconds the fold took; ``unread`` where the fold reads no Call of the step."""
+    counts (``template``) and the seconds the fold took; ``unread`` where the fold reads no Call of the step. With
+    them ``peers``, by rank: the views the second recording of another rank keeps, parts of collectives the Calls read."""
     t = time.monotonic()
     try:
         rec = _fold(job, False)
@@ -326,7 +430,7 @@ def name_calls(job: Mapping[str, Any]) -> dict[str, Any]:
         Path(job["templates"]).mkdir(parents=True, exist_ok=True)
         with gzip.open(Path(job["templates"]) / f"{digest}.json.gz", "wb") as f:
             f.write(text)
-    return {"units": units, "wanted": rec.wanted(calls, weights=bool(job.get("weights"))),
+    return {"units": units, "wanted": rec.wanted(calls, weights=bool(job.get("weights"))), "peers": rec.wanted_of_peers(),
             "template": {"sha256": digest, "units": len(template["units"]), "gaps": template["gaps"],
                          "calls": template["calls"], "unread": template["unread"], "bytes": len(text),
                          "why": rec.gap_reasons(job["step"])},
@@ -369,14 +473,18 @@ def read_calls(job: Mapping[str, Any]) -> dict[str, Any]:
 
 class _Views(SnapshotStore):
     """The snapshots of a recording that kept its log alone: each tensor of each call and launch, by the event and the
-    path the capture's index would list it under, with no file. One reads as zeros, and ``read`` holds the views read
-    of each: {event: {path: [view]}}, and ``missed`` what a read asked for that the recording has no view of."""
+    path the capture's index would list it under, with no file, and before them each weight and buffer of the model
+    (`ROOTS_EVENT`), which a read no call's tensor covers finds: a weight a kernel reads inside another call. One
+    reads as zeros, and ``read`` holds the views read of each: {event: {path: [view]}}, and ``missed`` what a read
+    asked for that the recording has no view of."""
 
     def __init__(self, events: Iterable[Any]) -> None:
         self.root, self.meta, self.skipped = Path(), {}, []
         self.read: dict[int, dict[str, list[ViewDesc]]] = {}
         self.missed: list[str] = []
-        self._file([Snapshot(e, path, v, Path(), lo=_extent(v)[0]) for e, path, v in _tensors(events) if v.numel])
+        events = list(events)
+        roots = [(ROOTS_EVENT, ROOT_PATH + e.name, e.view) for e in events if isinstance(e, Root) and e.role in ("weight", "buffer")]
+        self._file([Snapshot(e, path, v, Path(), lo=_extent(v)[0]) for e, path, v in (*roots, *_tensors(events)) if v.numel])
 
     def extract(self, s: Snapshot, view: ViewDesc) -> np.ndarray:
         views = self.read.setdefault(s.event, {}).setdefault(s.arg, [])
@@ -429,7 +537,6 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
     from verity_vllm.observe.events import (
         SCHEMA,
         Note,
-        Root,
         RunHeader,
         StorageAlloc,
         StorageFree,
@@ -468,7 +575,8 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
     store = SnapshotStore(directory) if values else _Views(events)
     registered = frozenset(e.view.alloc for e in events if isinstance(e, Root) and e.role in ("weight", "buffer"))
     carried = frozenset(i for i, (name, _) in enumerate(res.params) if name.startswith("carried_"))
-    recorded = Recorded(res, store, Held(res, store, carried), registered, events)
+    peers = Peers(res, events, directory, values) if world > 1 and res.collectives else None
+    recorded = Recorded(res, store, Held(res, store, carried, peers), registered, events)
     if not recorded.steps:
         errors = list(getattr(res, "errors", ()))
         raise Unreadable(f"the fold reads no Call of {directory}: {len(errors)} errors, the first "

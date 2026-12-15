@@ -230,3 +230,85 @@ def test_a_call_that_reads_what_no_device_holds_is_held_to_the_calls_that_made_i
     wanted = named.wanted(named.produced(40)["calls"], weights=True)
     assert wanted[20] == {"args[0]": [[0, [1, n], [n, 1], "float32"]]}
     assert sorted(v[0] for v in wanted[40]["args[0]"]) == [0, 2 * WW, 5 * WW, 7 * WW, 9 * WW] and not alone.missed
+
+
+@pytest.mark.parametrize("in_place", [False, True])
+def test_a_collectives_other_parts_are_read_of_the_other_ranks_recordings(tmp_path: Path, in_place: bool) -> None:
+    """Rank 1 of three: an all-reduce of one row. Its own part is its recording's; the parts of ranks 0 and 2 are the
+    tensors those ranks handed the same call, the second of the step on each, whose ids differ from this rank's, read
+    from the recordings beside it: where the call writes its operand, from the last snapshot before the call, which
+    the call's own snapshot no longer holds. A recording that kept its log alone names those views by rank, and a
+    part that is off by a bit is a Call that does not agree."""
+    from verity.circuits.refs import concat
+
+    from verity_vllm.definitions.registry import b1_tp2
+    from verity_vllm.observe.events import StepEnd, StepStart
+    from verity_vllm.observe.log import LogWriter
+
+    n, g = 8, np.random.default_rng(5)
+    spec = b1_tp2.all_reduce(3, n)
+    parts = [_words(g, n) for _ in range(3)]
+    y = np.asarray(evaluate_batch(spec, np.concatenate(parts).astype(np.uint64).reshape(1, -1))).reshape(-1).astype(np.uint16)
+
+    def view(alloc: int) -> ViewDesc:
+        return ViewDesc(alloc, 0, (1, n), (n, 1), "bfloat16", "cuda:0")
+
+    def recording(under: Path, rank: int, first: int, part: np.ndarray) -> tuple[list, ViewDesc, ViewDesc]:
+        """Rank ``rank``'s recording: the call that makes its part, then the all-reduce, ids from ``first``."""
+        d, x = under / f"rank{rank}", view(10 + rank)
+        out = x if in_place else view(20 + rank)
+        events = [StepStart(0, [], [], [], {}, {}, {}, 16, [], [], [], 0, 0, 0),
+                  DispatchEnter(first, None, 0, "forward", "aten.linear.default", "", [], {}, 0), DispatchExit(first, x),
+                  DispatchEnter(first + 10, None, 0, "forward", "vllm.all_reduce.default", "", [x], {}, 0),
+                  DispatchExit(first + 10, out), StepEnd(0)]
+        with LogWriter(d / "log.jsonl.gz") as log:
+            for e in events:
+                log.write(e)
+        held = [(first, "outs", x, part), (first + 10, "outs", out, y), *([] if in_place else [(first + 10, "args[0]", x, part)])]
+        entries = []
+        for event, path, v, values in held:
+            name = f"values/{len(entries)}.bin"
+            (d / name).parent.mkdir(parents=True, exist_ok=True)
+            (d / name).write_bytes(values.tobytes())
+            entries.append({"event": event, "path": path, "view": v.to_json(), "dtype": v.dtype, "shape": list(v.shape),
+                            "strides": list(v.strides), "byte_offset": 0, "nbytes": values.nbytes,
+                            "layout": "spanned-storage-bytes", "sha256": hashlib.sha256(values.tobytes()).hexdigest(),
+                            "file": name, "step": 0})
+        (d / "snapshots.json").write_text(json.dumps({"entries": entries}))
+        return events, x, out
+
+    def read(flip: bool, values: bool) -> R.Recorded:
+        under = tmp_path / ("off" if flip else "on")
+        for q in (0, 2):
+            recording(under, q, 100 * (q + 1), parts[q] ^ 1 if flip and q == 2 else parts[q])
+        events, x, out = recording(under, 1, 10, parts[1])
+        made = bind(CB.CublasSplitKGemmWord, K=K, N=n, SPLIT_K=4, DOT=hopper.HopperBF16WgmmaDot16)
+        refs = concat([Affine("p", 1, 0, n), Affine("n", 0, 0, n), Affine("p", 1, n, n)])
+        instances = [{"spec": made.id, "_spec": made, "name": "linear", "step": 0, "event": 10, "node": 0, "operand_views": [],
+                      "output_views": [x]},
+                     {"spec": spec.id, "_spec": spec, "name": "all_reduce", "step": 0, "event": 20, "node": 1,
+                      "operand_views": [x], "output_views": [out],
+                      "collective": {"step": 0, "k": 0, "N": n, "peer_param": 1, "row_in_request": 0}}]
+        fields = [{"param": 1, "offset": at, "peer_rank": q} for q, at in ((0, 0), (2, n))]
+        res = NS(instances=instances, body=NS(nodes={0: NS(fn=made, args=[]), 1: NS(fn=spec, args=[NS(refs=refs)])}),
+                 params=[("prompt", None), ("peers", None), ("weights", None)], requests=[{"prompt_token_ids": []}],
+                 collectives=[{"step": 0, "k": 0, "event": 20, "own_view": x, "N": n, "fields": fields}])
+        d = under / "rank1"
+        store = SnapshotStore(d) if values else R._Views(events)
+        return R.Recorded(res, store, R.Held(res, store, frozenset(), R.Peers(res, events, d, values)), frozenset(), events)
+
+    rec = read(False, True)
+    call = rec.call(0, spec.id, 0)
+    operands, results = rec.io(call)
+    assert operands[0].tolist() == np.concatenate(parts).tolist() and results[0].tolist() == y.tolist()
+    assert rec.evaluate(call)["agree"] is True
+    off = read(True, True)
+    assert off.evaluate(off.call(0, spec.id, 0))["agree"] is False
+    named = read(False, False)
+    named.wanted([named.call(0, spec.id, 0)])
+    at, path = (0, "outs") if in_place else (10, "args[0]")
+    assert named.wanted_of_peers() == {q: {100 * (q + 1) + at: {path: [[0, [1, n], [n, 1], "bfloat16"]]}} for q in (0, 2)}
+    (tmp_path / "on" / "rank2" / "log.jsonl.gz").unlink()
+    with pytest.raises(LookupError, match="no recording of rank 2 beside rank1's"):
+        rec.vals.peers._ranks.clear()
+        rec.io(call)

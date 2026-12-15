@@ -370,6 +370,25 @@ def test_with_views_wanted_a_listed_step_copies_those_alone_whatever_their_size_
     assert store.find(E.ViewDesc(alloc, 0, (20, 10), (10, 1), "uint8", "cpu"), before=2000) is None
 
 
+def test_a_view_wanted_of_a_root_no_call_is_handed_is_copied_before_the_steps_calls(tmp_path, syncs):
+    """A weight a kernel reads inside another call is no tensor of any call: its wanted views are listed under the
+    event before every call and the root's name, where a reader that finds no call's snapshot of them finds them."""
+    wanted = {E.ROOTS_EVENT: {E.ROOT_PATH + "table": [(6, (2,), (1,), "float32"), (0, (2, 2), (2, 1), "float32")],
+                              E.ROOT_PATH + "no such root": [(0, (1,), (1,), "float32")]}}
+    capture, runner = _capture(tmp_path, snapshot_wanted=wanted)
+    S._step(runner, 0)
+    assert capture.close()["errors"] == []
+    table = capture.model.table.detach()
+    entries = _index(tmp_path)["entries"]
+    assert [(x["event"], x["path"], (tmp_path / "snap" / x["file"]).read_bytes()) for x in entries] == [
+        (-1, "root:table", table[3].numpy().tobytes()), (-1, "root:table", table[:2].numpy().tobytes())]
+    from verity_vllm.check.fold_sources import SnapshotStore
+
+    store = SnapshotStore(tmp_path / "snap")
+    row = E.ViewDesc(capture.storage.view_of(capture.model.table).alloc, 2, (2,), (1,), "float32", "cpu")
+    assert store.extract(store.find(row, before=40), row).tobytes() == table[1].numpy().tobytes()
+
+
 def _digests(d) -> tuple[dict, Any]:
     import numpy as np
 

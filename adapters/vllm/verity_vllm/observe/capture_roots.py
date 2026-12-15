@@ -36,6 +36,7 @@ def install_roots(capture: Any) -> None:
                 capture.roots.append(r)
                 if role in ("weight", "buffer"):
                     capture._root_tensors.append((view, t))
+                    capture._root_named[r.name] = t
                 capture._write(r)
 
 

@@ -522,9 +522,15 @@ class Epoch:
             named = dict(zip(pairs, self._jobs(R.name_calls, jobs)))
             took = self.replays[k]
             took["name_s"], took["name_fold_s"] = time.monotonic() - t, [x["fold_s"] for x in named.values()]
+            # the views the next replay keeps, by rank, call and path: a rank's own, and those a Call of another rank
+            # reads of it (its part of a collective)
             wanted: dict[int, dict[int, Any]] = {}
             for (rank, _), got in named.items():
-                wanted.setdefault(rank, {}).update(got.get("wanted", {}))
+                for of, calls in ((rank, got.get("wanted", {})), *got.get("peers", {}).items()):
+                    for call, paths in calls.items():
+                        for path, views in paths.items():
+                            held = wanted.setdefault(of, {}).setdefault(call, {}).setdefault(path, [])
+                            held += [v for v in views if v not in held]
             kept = self._replay(w, KEPT, record=steps, log=steps, digest=steps, wanted=wanted)
             t = time.monotonic()
             read = dict(zip(pairs, self._jobs(R.read_calls, [{**j, "directory": str(kept / f"rank{j['fold']['rank']}")}

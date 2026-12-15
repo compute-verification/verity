@@ -60,6 +60,8 @@ from verity_vllm.observe import capture_draft, capture_roots, triton_adapter
 from verity_vllm.observe.capture_types import ObserverConfig, _Step
 from verity_vllm.observe.digests import Digests
 from verity_vllm.observe.events import (
+    ROOT_PATH,
+    ROOTS_EVENT,
     Event,
     Note,
     Root,
@@ -124,6 +126,7 @@ class Capture:
         self.root_allocs: set[int] = set()
         self.roots: list[Root] = []
         self._root_tensors: list[tuple[ViewDesc, torch.Tensor]] = []
+        self._root_named: dict[str, torch.Tensor] = {}
         self.step_index = 0
         self._cur: _Step | None = None
         self._pending: _Step | None = None
@@ -351,6 +354,14 @@ class Capture:
             self._kv_blocks_in_step = []
             if self.cfg.snapshot_roots and self._root_tensors:
                 self._snapshot_weights(st)
+            if self.cfg.snapshot_wanted is not None:
+                # a root no call is handed (a weight a kernel reads inside another call): the views named of it, before every call
+                from torch.utils._python_dispatch import _disable_current_modes
+                with _disable_current_modes():
+                    for path, views in self.cfg.snapshot_wanted.get(ROOTS_EVENT, {}).items():
+                        t = self._root_named.get(path.removeprefix(ROOT_PATH))
+                        for wanted in views if t is not None else ():
+                            self._snap_view(ROOTS_EVENT, path, t, wanted)
         return st
 
     def _snapshot_weights(self, st: _Step) -> None:
