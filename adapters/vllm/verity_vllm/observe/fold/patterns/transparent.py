@@ -185,7 +185,8 @@ class TransparentTritonMetadata:
     must explain it).
 
     In a step that verifies draft tokens (`step_verifies_drafts`) no integer-only launch but V1's slot mapping (`VERIFY_METADATA`,
-    which reads only positions and the block table) is taken as metadata, and in the draft phase none is: each is refused by
+    which reads only positions and the block table) is taken as metadata, and in the draft phase none but the padded proposer's
+    (`DRAFT_METADATA`) is: each is refused by
     name, since there one may carry draft ids (`_combine_sampled_and_draft_tokens_kernel` writes them into the input ids), the
     next token (`eagle_prepare_next_token_padded_kernel` picks each request's last accepted slot) or accepted counts
     (`_get_num_sampled_and_rejected_kernel`, `eagle_prepare_inputs_padded_kernel`), values that no pattern folds yet."""
@@ -199,17 +200,22 @@ class TransparentTritonMetadata:
         if not views or not all(is_int(v) for v in views):
             return None
         name = triton_name(node)
-        if node.phase == "draft":
+        if node.phase == "draft" and node.enter.fn not in DRAFT_METADATA:
             return unsupported(node, f"{name}: an integer-only launch in the draft phase, where it may carry the next token or "
                                "accepted counts, which are values, and no pattern folds them yet", kernel=name)
-        if step_verifies_drafts(ctx) and node.enter.fn not in VERIFY_METADATA:
+        if node.phase != "draft" and step_verifies_drafts(ctx) and node.enter.fn not in VERIFY_METADATA:
             return unsupported(node, f"{name}: an integer-only launch in a step that verifies draft tokens, where it may carry "
                                "draft ids or accepted counts, which are values, and no pattern folds them yet", kernel=name,
                                logits_rows=len(ctx.start.logits_rows), requests=ctx.start.num_reqs)
         return Transparent("noop", (node.id,), hint=f"{name}: integer metadata kernel", kernels=(name,), pattern=self.name)
 
 
-#: the integer-only launches of a step verifying drafts that are its metadata: V1's slot mapping, from positions and block table
+#: the integer-only launches of the draft phase that are its metadata (vLLM d9105ea80 `v1/spec_decode/utils.py`): each request's
+#: valid count, the row its later passes continue from and each pass's positions and slots, which the step's sample and block
+#: tables state (`draft`); the next token `eagle_prepare_next_token_padded_kernel` picks is an id the draft layer reads from memory
+DRAFT_METADATA = frozenset(f"vllm.v1.spec_decode.utils.{k}" for k in (
+    "eagle_prepare_next_token_padded_kernel", "eagle_prepare_inputs_padded_kernel", "eagle_step_slot_mapping_metadata_kernel"))
+
 VERIFY_METADATA = frozenset({"vllm.v1.worker.block_table.ComputeSlotMappingKernel.kernel"})
 
 

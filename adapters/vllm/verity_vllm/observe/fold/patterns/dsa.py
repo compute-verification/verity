@@ -27,6 +27,7 @@ from verity_vllm.definitions.registry.sparse_mla_split import (
     launch_num_splits,
 )
 from verity_vllm.observe.events import TritonLaunch, ViewDesc
+from verity_vllm.observe.fold.patterns import draft
 from verity_vllm.observe.fold.patterns.collectives import TpFusedAllReduceRmsNorm
 from verity_vllm.observe.fold.patterns.cublas import CublasLinear, MlaAbsorbBmm
 from verity_vllm.observe.fold.patterns.dsa_cache import (
@@ -49,7 +50,11 @@ from verity_vllm.observe.fold.patterns.fp8 import (
     DynamicDeepGemmFp8Linear,
     PackedFp8GroupQuant,
 )
-from verity_vllm.observe.fold.patterns.geometry import GeometryError, is_row_major
+from verity_vllm.observe.fold.patterns.geometry import (
+    GeometryError,
+    is_row_major,
+    sub_rows,
+)
 from verity_vllm.observe.fold.patterns.kv_cache import kv_slots
 from verity_vllm.observe.fold.patterns.norms import CudaFusedAddRmsNorm, CudaRmsNorm
 from verity_vllm.observe.fold.patterns.ops import (
@@ -192,6 +197,10 @@ NORM_PINS["ds_mla"] = {**NORM_PINS["bf16"], "MLA_CACHE_DS_MLA": True, "MLA_NUM_T
 NORM_PINS["fp8"] = {**NORM_PINS["bf16"], "MLA_CACHE_FP8": True}
 
 
+#: `_fused_norm_rope_kernel`'s arguments that hold a row a token
+NORM_ROW_ARGS = ("q_c_ptr", "q_c_out_ptr", "kv_ptr", "kpe_ptr", "kv_out_ptr", "kpe_out_ptr", "index_k_ptr")
+
+
 @dataclass
 class DsaNormRope:
     """The recorded ``_fused_norm_rope_kernel`` as four per-token computations; under ``MLA_CACHE_DS_MLA`` its kv norm and k rotation
@@ -218,7 +227,10 @@ class DsaNormRope:
         latent = a.get("mla_cache_ptr")
         if not (isinstance(q, ViewDesc) and isinstance(qo, ViewDesc) and isinstance(qw, ViewDesc) and isinstance(kv, ViewDesc) and isinstance(kvw, ViewDesc) and isinstance(kpe, ViewDesc) and isinstance(cs, ViewDesc) and isinstance(latent, ViewDesc)):
             return unsupported(node, "fused norm/RoPE pointer arguments are not bound", args={k: repr(v) for k, v in a.items() if k.endswith("_ptr")})
-        M = q.shape[0]
+        M = draft.live_rows(ctx, q.shape[0])
+        if M != q.shape[0]:     # a later draft pass's padded launch: its leading rows are the pass's
+            a = {**a, **{k: sub_rows(a[k], 0, M) for k in NORM_ROW_ARGS if isinstance(a.get(k), ViewDesc) and a[k].shape[:1] == q.shape[:1]}}
+            q, qo, kv, kpe = (a.get(k) for k in ("q_c_ptr", "q_c_out_ptr", "kv_ptr", "kpe_ptr"))
         pos = step_positions(node, ctx, a.get("pos_ptr"), M)
         if isinstance(pos, Unsupported):
             return pos

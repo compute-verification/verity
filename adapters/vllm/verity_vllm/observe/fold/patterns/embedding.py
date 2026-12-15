@@ -11,6 +11,7 @@ from verity_vllm.definitions.registry import b1
 from verity_vllm.definitions.registry.dsa_norm import TritonBlockRMSNorm
 from verity_vllm.definitions.registry.mtp_draft import MtpEhNorm
 from verity_vllm.observe.events import TritonLaunch, ViewDesc
+from verity_vllm.observe.fold.patterns import draft
 from verity_vllm.observe.fold.patterns.geometry import is_int, is_row_major, sub_rows
 from verity_vllm.observe.fold.patterns.ops import (
     as_float,
@@ -34,6 +35,7 @@ from verity_vllm.observe.fold.resolver import (
     Resolution,
     Shared,
     StepContext,
+    Unsupported,
     scratch_view,
 )
 from verity_vllm.observe.fold.tree import TreeNode
@@ -149,8 +151,6 @@ class FusedEmbedNorm:
 EMBED_EH_NORM_KERNEL = "_fused_embed_eh_norm_kernel"
 #: sha256 of vLLM d9105ea80's `_fused_embed_eh_norm_kernel` source (`model_executor/layers/fused_embed_norm.py`)
 EMBED_EH_NORM_SRC_SHA = "f59867d9251debdb1b0c56b7fe5c8b3b4d3cd001ce484a15d44085d9b7274996"
-#: ctx.scratch key: how many of the step's MTP draft passes the fold has met
-SCRATCH_DRAFT_PASSES = "mtp_draft_passes"
 
 
 @dataclass
@@ -158,9 +158,9 @@ class FusedEmbedEhNorm:
     """`fused_embed_eh_norm`, the MTP draft layer's input when the whole table is on the rank (tensor parallel size 1): one program
     a token, `_fused_eh_norm_kernel`'s body with the embedding row loaded from ``table[ids]`` instead of a gathered buffer, so
     `Embedding_v1{V,H}` of the drafter's ids into a fold-private row, then `mtp_draft.MtpEhNorm_v1{H, BLOCK, WARPS, EPS}` of
-    (position, that row, the previous hidden row, enorm, hnorm) into ``out``.  The ids are read through memory (the drafter's own
-    buffer); the positions are the step's public ones on the step's first draft pass, which runs over the step's rows.  A later
-    pass's positions follow each request's accepted count, which no public fact states: refused by name."""
+    (position, that row, the previous hidden row, enorm, hnorm) into ``out``.  It is each draft pass's first launch (`draft.begin_pass`):
+    the first pass runs over the step's rows at the step's public positions, its ids read through memory (the drafter's own
+    buffer); a later pass over one row a request, at the positions the step's sample states, its ids the pass before it's."""
 
     name: str = "embedding.fused_embed_eh_norm"
 
@@ -182,17 +182,26 @@ class FusedEmbedEhNorm:
                 or any(x.shape != (H,) or x.dtype != "bfloat16" for x in (ew, hw)):
             return unsupported(node, "fused embed/eh-norm launch differs from its [M,2H] row of bf16 [M,H] inputs", H=c.get("H"),
                                BLOCK=BLOCK, eps=repr(a.get("eps")), table=repr(w), prev=repr(prev), out=repr(out))
-        passes = ctx.scratch[SCRATCH_DRAFT_PASSES] = ctx.scratch.get(SCRATCH_DRAFT_PASSES, 0) + 1
+        live = draft.begin_pass(node, ctx, M)
+        if isinstance(live, Unsupported):
+            return live
         positions = tuple(int(p) for p in ctx.start.positions or ())
-        if passes > 1 or len(positions) != M:
-            return unsupported(node, "a draft pass after the step's first, whose positions follow each request's accepted count, which "
-                               "no public fact states", draft_pass=passes, rows=M, step_rows=len(positions))
+        if len(positions) != live:
+            return unsupported(node, "a draft pass's rows differ from its positions", rows=live, positions=len(positions))
+        drafted = draft.token_ids(ctx) if draft.passes(ctx) > 1 else None
         try:
             spec = bind(MtpEhNorm, H=H, BLOCK=BLOCK, WARPS=node.enter.num_warps, EPS=eps)
         except ValueError as e:
             return unsupported(node, str(e))
-        tok = Embedding._token_view(ids, ctx)
-        tok = ids if isinstance(tok, str) else tok
+        if draft.passes(ctx) == 1:
+            tok = Embedding._token_view(ids, ctx)
+            tok = ids if isinstance(tok, str) else tok
+        else:
+            # a later pass's ids are the ids the pass before it selected, read where its token select wrote them
+            tok = sub_rows(ids, 0, live) if drafted is None or drafted.numel != live else \
+                ViewDesc(drafted.alloc, drafted.offset, (live,), (drafted.strides[0] if drafted.strides else 1,), drafted.dtype,
+                         drafted.device)
+        M = live
         e = ViewDesc(scratch_view(w, node.id, 0, 1).alloc, 0, (M, H), (H, 1), "bfloat16", w.device)
         roots = ctx.roots_of(w)
         hint = hint_of(node, roots[0].name if roots else "embedding")

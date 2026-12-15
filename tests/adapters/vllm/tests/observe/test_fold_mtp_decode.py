@@ -7,9 +7,10 @@ from __future__ import annotations
 import pytest
 
 from tests.observe.test_fold_glm53_dsa_launches import view
-from verity_vllm.observe.events import RunHeader, StepStart, TritonLaunch
-from verity_vllm.observe.fold.patterns import dsa_patterns
+from verity_vllm.observe.events import RunHeader, SampleEnd, StepStart, TritonLaunch
+from verity_vllm.observe.fold.patterns import draft, dsa_patterns
 from verity_vllm.observe.fold.patterns.embedding import EMBED_EH_NORM_SRC_SHA, FusedEmbedEhNorm
+from verity_vllm.observe.fold.patterns.sampling import LogitsGather, TokenSelectArgmax
 from verity_vllm.observe.fold.patterns.spec_verify import (
     REJECTION_GREEDY_SRC_SHA,
     RejectionGreedy,
@@ -27,6 +28,7 @@ from verity_vllm.observe.fold.profiles import profile_for_case
 from verity_vllm.observe.fold.resolver import (
     Compute,
     Const,
+    Gather,
     Group,
     PerRow,
     Pieces,
@@ -46,15 +48,16 @@ SLOTS = "vllm.v1.worker.block_table.ComputeSlotMappingKernel.kernel"
 INPUT_IDS = view(30, (7,), "int64")
 
 
-def _ctx(rows, logits_rows):
-    """A step over token `rows` = [(request, position)] whose sampled rows are `logits_rows`, its input ids at `INPUT_IDS`."""
+def _ctx(rows, logits_rows, sampled=None):
+    """A step over token `rows` = [(request, position)] whose sampled rows are `logits_rows`, its input ids at `INPUT_IDS`; with
+    `sampled`, the ids its sample left in each logits row."""
     reqs = list(dict.fromkeys(r for r, _ in rows))
     hdr = RunHeader("verity-capture/log/v1", "2026-10-18T00:00:00Z", "pid", {}, {"repo": "zai-org/GLM-5.3", "config": {}}, {"requests": []})
     start = StepStart(1, list(rows), [0] * len(rows), [p for _, p in rows], {r: 0 for r in reqs}, {r: 0 for r in reqs}, {r: [0] for r in reqs},
                       64, [0] * len(rows), list(logits_rows), list(range(len(logits_rows))), len(reqs), len(rows), len(rows),
                       input_ids_view=INPUT_IDS)
     p = profile_for_case("QWEN3_4B_FP8")
-    return StepContext(hdr, start, None, [], {}, p.config, p)
+    return StepContext(hdr, start, SampleEnd(1, None, list(sampled)) if sampled is not None else None, [], {}, p.config, p)
 
 
 VERIFY_ROWS = [("a", p) for p in range(32, 38)] + [("b", 10)]
@@ -85,10 +88,56 @@ def test_the_first_draft_pass_is_the_drafters_ids_gathered_then_one_eh_norm_a_to
         Pieces(tuple((Const(64, p),) for p in range(32, 38))), e, PerRow(view(22, (6, H), "bfloat16")),
         Shared(view(23, (H,), "bfloat16")), Shared(view(24, (H,), "bfloat16")))
     assert norm.outputs == (PerRow(view(25, (6, 2 * H), "bfloat16")),)
-    # the step's next draft pass runs over one row a request at positions the accepted count decides
+    # the step's next draft pass runs over one row a request, which a step that records no sample does not place
     later = FusedEmbedEhNorm().match(_eh_launch(1, eid=11), ctx)
     assert isinstance(later, Unsupported) and later.reason.startswith("a draft pass after the step's first")
     assert later.detail["draft_pass"] == 2
+
+
+def test_a_later_draft_pass_runs_one_row_a_request_from_its_last_valid_row_of_the_step():
+    # request a's sample kept its first two drafts and the token after them, so its passes continue from its third row; b drafted none
+    ctx = _ctx(VERIFY_ROWS, VERIFY_ROWS, sampled=[5, 7, 9, -1, -1, -1, 4])
+    step = ctx.start
+    assert isinstance(FusedEmbedEhNorm().match(_eh_launch(7), ctx), Group) and ctx.start is step
+    assert draft.continued_rows(ctx) == (2, 6) and draft.source_row(ctx, 0) is None and draft.live_rows(ctx, 7) == 7
+    drafted = view(31, (2,), "int64")
+    draft.token_ids(ctx, drafted)
+    r = FusedEmbedEhNorm().match(_eh_launch(7, eid=11), ctx)      # the launch is padded to the first pass's rows
+    assert isinstance(r, Group) and draft.passes(ctx) == 2
+    assert ctx.start.rows == [("a", 35), ("b", 11)] and ctx.start.slot_mapping == [35, 11] and ctx.start.logits_indices == [0, 1]
+    assert (draft.source_row(ctx, 0), draft.source_row(ctx, 1), draft.live_rows(ctx, 7), draft.live_rows(ctx, 2)) == ((2, 35), (6, 11), 2, 2)
+    gather, norm = r.parts
+    assert gather.rows == norm.rows == 2 and gather.operands[0] == PerRow(drafted)
+    assert norm.operands[0] == Pieces(((Const(64, 35),), (Const(64, 11),))) and norm.operands[2] == PerRow(view(22, (2, H), "bfloat16"))
+    assert norm.outputs == (PerRow(view(25, (2, 2 * H), "bfloat16")),) and norm.attribution == (("a", 35), ("b", 11))
+    FusedEmbedEhNorm().match(_eh_launch(7, eid=13), ctx)
+    assert ctx.start.rows == [("a", 36), ("b", 12)] and draft.source_row(ctx, 0) == (2, 35)
+
+
+def test_a_later_draft_pass_past_a_requests_block_table_is_refused():
+    rows = [("a", 62), ("a", 63)]
+    ctx = _ctx(rows, rows, sampled=[5, 7])
+    assert isinstance(FusedEmbedEhNorm().match(_eh_launch(2), ctx), Group)
+    off = FusedEmbedEhNorm().match(_eh_launch(2, eid=11), ctx)
+    assert isinstance(off, Unsupported) and off.reason == "a draft pass's row is past its request's block table"
+    assert off.detail["positions"] == [64]
+
+
+def test_a_draft_pass_selects_its_token_by_argmax_whatever_the_sampling():
+    ctx = _ctx(VERIFY_ROWS, VERIFY_ROWS)
+    logits, out = view(50, (2, V), "bfloat16"), view(51, (2,), "int64")
+    r = TokenSelectArgmax().match(_aten("aten.argmax.default", [logits, -1], [out], phase="draft"), ctx)
+    assert isinstance(r, Compute) and spec_label(r.spec) == f"TokenSelect_v1{{V={V}}}" and draft.token_ids(ctx) == out
+    served = TokenSelectArgmax().match(_aten("aten.argmax.default", [logits, -1], [out]), ctx)
+    assert isinstance(served, Unsupported) and "outside greedy sampling" in served.reason
+
+
+def test_the_first_draft_passs_results_are_gathered_at_the_rows_its_later_passes_continue_from():
+    ctx = _ctx(VERIFY_ROWS, VERIFY_ROWS, sampled=[5, 7, 9, -1, -1, -1, 4])
+    FusedEmbedEhNorm().match(_eh_launch(7), ctx)
+    hidden, out = view(52, (7, H), "bfloat16"), view(53, (2, H), "bfloat16")
+    r = LogitsGather().match(_aten("aten.index.Tensor", [hidden, [view(54, (2,), "int32")]], [out], phase="draft"), ctx)
+    assert isinstance(r, Transparent) and r.effect == "move" and r.src == Gather(hidden, (2, 6)) and r.dst == PerRow(out)
 
 
 @pytest.mark.parametrize("kw,reason", [
@@ -172,12 +221,14 @@ def test_a_copy_of_an_exact_widening_is_one_whose_consumers_read_the_bf16_source
     assert widened_source(clone, ctx) == bf16
 
 
-def test_an_integer_launch_is_refused_in_the_draft_phase_and_only_the_slot_mapping_is_metadata_on_a_verify_step():
+def test_only_the_proposers_integer_launches_are_metadata_in_the_draft_phase_and_only_the_slot_mapping_on_a_verify_step():
     ctx = _verify_ctx()
     ints = {"a_ptr": view(60, (7,), "int64"), "b_ptr": view(61, (7,), "int64")}
-    draft = TransparentTritonMetadata().match(_triton("vllm.v1.spec_decode.utils.eagle_prepare_next_token_padded_kernel", "", ints, {}, [2],
-                                                      phase="draft"), ctx)
-    assert isinstance(draft, Unsupported) and "in the draft phase" in draft.reason
+    for kernel in ("eagle_prepare_next_token_padded_kernel", "eagle_prepare_inputs_padded_kernel", "eagle_step_slot_mapping_metadata_kernel"):
+        own = TransparentTritonMetadata().match(_triton(f"vllm.v1.spec_decode.utils.{kernel}", "", ints, {}, [2], phase="draft"), ctx)
+        assert isinstance(own, Transparent) and own.effect == "noop"
+    off = TransparentTritonMetadata().match(_triton("vllm.x._combine_kernel", "", ints, {}, [2], phase="draft"), ctx)
+    assert isinstance(off, Unsupported) and "in the draft phase" in off.reason
     slots = TransparentTritonMetadata().match(_triton(SLOTS, "", ints, {}, [2], phase="other"), ctx)
     assert isinstance(slots, Transparent) and slots.effect == "noop"
     other = TransparentTritonMetadata().match(_triton("vllm.x._combine_kernel", "", ints, {}, [2], phase="other"), ctx)

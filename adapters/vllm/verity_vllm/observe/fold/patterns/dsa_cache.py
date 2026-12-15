@@ -12,10 +12,12 @@ from verity_vllm.config import CARD_FILES
 from verity_vllm.engine.profiles.devices import card_sku
 from verity_vllm.engine.profiles.engine_classes import devices
 from verity_vllm.observe.events import ViewDesc
+from verity_vllm.observe.fold.patterns import draft
 from verity_vllm.observe.fold.patterns.geometry import GeometryError
 from verity_vllm.observe.fold.patterns.resolutions import unsupported
 from verity_vllm.observe.fold.resolver import StepContext, Unsupported
 from verity_vllm.observe.fold.tree import TreeNode
+
 
 @cache
 def record_sms() -> tuple[int, ...]:
@@ -36,7 +38,9 @@ def _root(ctx: StepContext, v: ViewDesc) -> str | None:
 
 
 def _state(ctx: StepContext) -> dict:
-    return ctx.scratch.setdefault("glm53_dsa", {"modules": {}, "topk": None})
+    """The step's DSA state as its launches establish it: the served layers', and from the step's first draft pass on the draft
+    layer's own, whose top-k allocation, caches and selections are not the served layers'."""
+    return ctx.scratch.setdefault("glm53_dsa_draft" if draft.passes(ctx) else "glm53_dsa", {"modules": {}, "topk": None})
 
 
 def _module_state(ctx: StepContext, node: TreeNode) -> dict:

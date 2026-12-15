@@ -23,6 +23,7 @@ from verity_vllm.definitions.registry.sparse_mla_trtllm import (
 )
 from verity_vllm.engine.profiles.family_facts import PY_ENTRIES
 from verity_vllm.observe.events import ViewDesc
+from verity_vllm.observe.fold.patterns import draft
 from verity_vllm.observe.fold.patterns.dsa_cache import (
     SERVED_Q_SCALE,
     _indexer_launches,
@@ -31,7 +32,7 @@ from verity_vllm.observe.fold.patterns.dsa_cache import (
     _root,
     _state,
 )
-from verity_vllm.observe.fold.patterns.geometry import GeometryError
+from verity_vllm.observe.fold.patterns.geometry import GeometryError, sub_rows
 from verity_vllm.observe.fold.patterns.kv_cache import kv_slots
 from verity_vllm.observe.fold.patterns.ops import as_float, bound_args
 from verity_vllm.observe.fold.patterns.resolutions import unsupported
@@ -75,7 +76,9 @@ class DsaQCuteDsl:
         q, cs, nope, out = (a.get(k) for k in ("q_pe", "rope_cache", "ql_nope", "mqa_output"))
         if not (isinstance(q, ViewDesc) and isinstance(cs, ViewDesc) and isinstance(nope, ViewDesc) and isinstance(out, ViewDesc)):
             return unsupported(node, "CuTe DSL fused-q MQA arguments are not bound")
-        M = q.shape[0]
+        M = draft.live_rows(ctx, q.shape[0])
+        if M != q.shape[0]:     # a later draft pass's padded launch: its leading rows are the pass's
+            q, nope, out = (sub_rows(v, 0, M) for v in (q, nope, out))
         pos = step_positions(node, ctx, a.get("positions"), M)
         if isinstance(pos, Unsupported):
             return pos
@@ -126,7 +129,8 @@ class DsaTrtllmSparseMla:
     cache (`sparse_mla_fp8`), else `SparseMlaTrtllm_v1` (`sparse_mla`), over the row's selected latent rows in the selector's
     order, at the launch's CTA bound (`ctas_kv` of its rows) and its bmm1 and bmm2 scales.  Its page table is the conversion's output
     (`DsaIndexShare`), and a row of T <= 2048 keys selects its T keys in position order (`DsaTopKShortRow_v1`); a longer row's are
-    the TOPK rows the concentrator lists at the step's settings for it (`long_row_rows`)."""
+    the TOPK rows the concentrator lists at the step's settings for it (`long_row_rows`).  A draft pass after the step's first
+    selects no keys: its row reads the keys the first pass selected for the row it continues from (`draft.source_row`)."""
 
     name = "dsa.trtllm_sparse_mla"
 
@@ -176,7 +180,8 @@ class DsaTrtllmSparseMla:
             return unsupported(node, "trtllm-gen MLA on the bf16 cache with an output scale SparseMlaTrtllm_v1 does not take", bmm2=bmm2)
         parts: list[Compute] = []
         for i, (req, position) in enumerate(rows):
-            n = int(position) + 1
+            src = draft.source_row(ctx, i)      # a later draft pass's row reads the keys the first selected for the row it continues
+            n = int(position) + 1 if src is None else src[1]
             try:
                 slots = kv_slots(ctx, req, n, layer=_module(node))
             except GeometryError as e:
@@ -185,7 +190,7 @@ class DsaTrtllmSparseMla:
                 return unsupported(node, "a selected latent-cache slot is outside the cache", T=n, cache_slots=latent.shape[0])
             kv: PerRow | GatherMany = GatherMany(latent, (slots,))
             if n > TOPK:
-                kept = _state(ctx).get("long_rows", {}).get(i)
+                kept = _state(ctx).get("long_rows", {}).get(i if src is None else src[0])
                 if kept is None or kept[0] != long_row_keys(n, TOPK):
                     return unsupported(node, "trtllm-gen MLA row past TOPK keys has no canonical selection of its keys this step "
                                        "(`DsaTopK`'s settings)", position=position, keys=n, TOPK=TOPK)

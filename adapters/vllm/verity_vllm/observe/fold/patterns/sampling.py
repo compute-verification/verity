@@ -15,6 +15,7 @@ from verity_vllm.definitions.registry import b1
 from verity_vllm.definitions.registry import sampling as _sampling
 from verity_vllm.errors import Refused
 from verity_vllm.observe.events import ViewDesc
+from verity_vllm.observe.fold.patterns import draft
 from verity_vllm.observe.fold.patterns.geometry import is_int, sub_rows
 from verity_vllm.observe.fold.patterns.ops import (
     base_op,
@@ -189,8 +190,8 @@ class TokenSelectGumbelTwoStage:
 
 @dataclass
 class TokenSelectArgmax:
-    """`aten.argmax(logits[R,V], dim=-1)` (phase sample, greedy) → `Compute(TokenSelect_v1{V}, rows=R, (PerRow(logits),),
-    (PerRow(out),))`.  The registered `TokenSelect_v1` is the argmax over *bf16* logits; float32 logits are Unsupported
+    """`aten.argmax(logits[R,V], dim=-1)` (phase sample, greedy; a draft pass's, whatever the sampling) → `Compute(TokenSelect_v1{V},
+    rows=R, (PerRow(logits),), (PerRow(out),))`.  The registered `TokenSelect_v1` is the argmax over *bf16* logits; float32 logits are Unsupported
     (reported, not silently accepted).  An argmax over an integer tensor is not over logits: the integer rule's
     (`classify_transparent`), as vLLM's `split_decodes_and_prefills` finding a mixed step's first prefill request."""
 
@@ -221,7 +222,7 @@ class TokenSelectArgmax:
             return unsupported(node, "logits rows are not contiguous", view=repr(logits))
         if self.vocab is not None and self.vocab != V:
             return unsupported(node, "argmax width is not the vocabulary", V=V, vocab=self.vocab)
-        why = greedy_sampling(ctx)
+        why = greedy_sampling(ctx) if node.phase != "draft" else None      # a draft pass selects its token by argmax whatever the sampling
         if why is not None:
             return unsupported(node, f"argmax over the logits outside greedy sampling: {why}")
         if logits.dtype == "float32":
@@ -237,6 +238,8 @@ class TokenSelectArgmax:
         out = outs[0]
         if out.numel != R or not is_int(out):
             return unsupported(node, "argmax output is not an integer [R] view", out=repr(out))
+        if node.phase == "draft":
+            draft.token_ids(ctx, out)
         return Compute(bind(b1.TokenSelect, V=V), R, (PerRow(logits),), (PerRow(out),), (node.id,), hint=hint_of(node, "argmax"),
                        kernels=("ArgMaxOps",), attribution=tuple(ctx.start.logits_rows) if len(ctx.start.logits_rows) == R else (),
                        pattern=self.name)
@@ -630,6 +633,11 @@ class LogitsGather:
             return unsupported(node, "gather index is not an integer [R] view", index=repr(idx))
         R = idx.shape[0]
         li = ctx.start.logits_indices
+        if node.phase == "draft" and draft.passes(ctx) == 1:
+            # the first draft pass's results are gathered at the row each request's later passes continue from
+            li = draft.continued_rows(ctx)
+            if isinstance(li, str):
+                return unsupported(node, f"gather in the draft phase: {li}")
         if len(li) != R:
             return unsupported(node, "gather rows differ from the step's logits_indices", R=R, logits_indices=len(li))
         if src.rank < 1 or any(i < 0 or i >= src.shape[0] for i in li):
