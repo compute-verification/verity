@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
+from verity.channel import canonical
 from verity.runtime import loop
 from verity.runtime.framing import decode
 from verity.runtime.runner import run
@@ -25,7 +26,20 @@ SIZE = {"tile": (64, 64), "k": 1024, "k_min": 1024}
 PASS_INDEX = 0
 
 
-def _module(name: str, path: Path):
+def device(epoch: Path, w: dict, record: str | None = None) -> SD.Device:
+    return SD.Device.of(epoch, w, record, frame=loop.frame, canonical=canonical)
+
+
+def capabilities(role: str, data: str) -> dict:
+    """Give the subparty only Pearl+'s programs and, when supplied, the party's whole input."""
+    d = json.loads(Path(data).read_text())
+    given = {"given": bytes.fromhex(d["given"])} if "given" in d else {}
+    return {"programs": device(Path(d["epoch"]), d["w"], d["record"]).programs(), **given}
+
+
+def _fixture():
+    name = "test_pearl_c_vllm"
+    path = ROOT / "tests" / "benchmarks" / "pouw" / "test_pearl_c_vllm.py"
     if name not in sys.modules:
         spec = importlib.util.spec_from_file_location(name, path)
         sys.modules[name] = importlib.util.module_from_spec(spec)
@@ -33,7 +47,8 @@ def _module(name: str, path: Path):
     return sys.modules[name]
 
 
-T = _module("test_pearl_c_vllm", ROOT / "tests" / "benchmarks" / "pouw" / "test_pearl_c_vllm.py")
+def statement(device: SD.Device) -> dict:
+    return device.statement(_fixture().challenger_sample())
 
 
 class _Stop(Exception):
@@ -42,6 +57,7 @@ class _Stop(Exception):
 
 def fixed_root(tmp: Path) -> bytes:
     """The fixed operands' root of `proved_pass`'s weights, which it commits before it asks for its salt coin."""
+    T = _fixture()
     seen, real = {}, T.weights_root
 
     def root(roots):
@@ -94,16 +110,17 @@ def after(exe: str, device: SD.Device, seed: bytes, kept: dict | None = None, st
     config = {"protocol": spec.id, "params": {"params": SD.AFTER},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     verifier = {} if kept is None else {"kept": kept}
-    statement = device.statement(T.challenger_sample())
+    said = statement(device)
     return run(config, spec.parties, "simulated", state, protocols={spec.id: loop.protocol(spec)}, seed=seed,
                authenticate=False, capabilities={"prover": {"programs": device.programs(),
-                                                            "given": loop.adaptive(statement, b"")},
+                                                            "given": loop.adaptive(said, b"")},
                                                  "verifier": verifier})
 
 
 def serve(device: SD.Device, coins: dict, opening: dict) -> dict:
     """The pass under the salt coin `opening` opens, served and retained in `device`'s directory -> the window record W
     over it."""
+    T = _fixture()
     live = T.Ch.LiveCommitment.from_json(coins), T.Ch.LiveOpening.from_json(opening)
     with patch.object(T, "live_coin", lambda after, entropy=7: live):
         path = T.proved_pass(device.tmp / "pass-00000", H100, live=PASS_INDEX, **SIZE)[0]

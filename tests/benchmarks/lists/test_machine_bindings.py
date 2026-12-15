@@ -33,7 +33,7 @@ def _module(name: str, path: Path):
 L = _module("lists_run", ROOT / "benchmarks" / "lists" / "run.py")
 
 REMOTE_HERE = """params = "params.json"
-path = ["lists"]
+path = ["lists", "pouw/pearl_c_vllm"]
 
 [party.verifier]
 device = "run:capabilities"
@@ -47,7 +47,7 @@ data = "device-prover.json"
 [party.prover.subparties.prover-work]
 address = "127.0.0.1:0"
 runs = [[1, 1]]
-device = "verity_cli.pearl_plus:capabilities"
+device = "run_spec_device:capabilities"
 data = "pearl_device.json"
 
 [party.prover.subparties.prover-spot]
@@ -56,7 +56,7 @@ runs = [[1, 2]]
 """
 
 ONSITE_HERE = """params = "params.json"
-path = ["lists"]
+path = ["lists", "pouw/pearl_c_vllm"]
 
 [party.verifier]
 device = "run:capabilities"
@@ -70,7 +70,7 @@ data = "device-prover.json"
 [party.prover.subparties.prover-work]
 address = "127.0.0.1:0"
 runs = [[2, 3]]
-device = "verity_cli.pearl_plus:capabilities"
+device = "run_spec_device:capabilities"
 data = "pearl_device.json"
 
 [party.prover.subparties.prover-space]

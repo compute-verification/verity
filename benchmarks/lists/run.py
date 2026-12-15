@@ -40,19 +40,19 @@ from verity.runtime import deployment as deploy
 from verity.runtime import loop
 from verity.runtime.runner import RunResult, run
 from verity.runtime.transcript import PartyLog
-from verity_cli import pearl_plus as PP
 from verity_cli import run as R
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 ONE_STAGE = ROOT / "benchmarks" / "one_stage"
-sys.path[:0] = [str(ONE_STAGE), str(ROOT / "benchmarks" / "prove_path"),
-                str(ROOT / "verity/protocols/accounting/compute/pouw/prover/clear")]
+PEARL_DIR = ROOT / "benchmarks/pouw/pearl_c_vllm"
+sys.path[:0] = [str(ONE_STAGE), str(ROOT / "benchmarks" / "prove_path"), str(PEARL_DIR)]
+import run_spec_device as RS  # noqa: E402
 import served_cases as SC  # noqa: E402
 import served_small as SM  # noqa: E402
-import spec_device as SD  # noqa: E402
 import two_members as TM  # noqa: E402
 
+SD = RS.SD
 PEARL_PLUS_PACKAGE = ROOT / "verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus"
 ONSITE_PACKAGE = ROOT / "verity/protocols/onsite/verifier/lean"
 LISTS = ROOT / "tests/verity/protocols/run/verifier/lean"
@@ -97,8 +97,8 @@ DIVISION = "division"
 #: the network attester's monitoring period: `period_case`'s smallest accepted one
 PERIOD_CASE = ("rows-honest", 0)
 ACCEPT = {"outcome": {"bit": True, "reason": None}, "refused": None}
-#: Pearl+'s entry's prover role, whose device is Pearl+'s prover's (`verity_cli.pearl_plus`), with its data file
-PEARL_ROLE, PEARL_BINDING, PEARL_DEVICE = "prover-work", "verity_cli.pearl_plus:capabilities", "pearl_device.json"
+#: Pearl+'s entry's prover role, whose device is Pearl+'s prover's (`run_spec_device`), with its data file
+PEARL_ROLE, PEARL_BINDING, PEARL_DEVICE = "prover-work", "run_spec_device:capabilities", "pearl_device.json"
 #: every role's address in a run by `verity run`, which binds a port for each
 LOOPBACK = "127.0.0.1:0"
 #: under `--apart`, onsite's memory entries' devices, from the epoch's directory (`test_memory_list.on_devices`)
@@ -118,9 +118,6 @@ def _module(name: str, path: Path):
         sys.modules[name] = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(sys.modules[name])
     return sys.modules[name]
-
-
-RS = _module("pearl_c_vllm_run_spec_device", ROOT / "benchmarks/pouw/pearl_c_vllm/run_spec_device.py")
 
 
 def _need(ok: bool, said: object) -> None:
@@ -245,7 +242,7 @@ def served(d: Path, kept: dict, policy: dict | str | None = None) -> tuple:
         ["--alpha", "/".join(map(str, policy["alpha"])), "--gamma", str(policy["gamma"])]
     epochs = sorted(d.glob(f"{PEARL}/w*"))
     _need(len(epochs) == 1, f"{d} holds {len(epochs)} of Pearl+'s retained epochs ({PEARL}/w*), not one")
-    device = PP.device(epochs[0], json.loads((d / W_RECORDS / epochs[0].name / "registration.json").read_text()))
+    device = RS.device(epochs[0], json.loads((d / W_RECORDS / epochs[0].name / "registration.json").read_text()))
     w = device.w
 
     cases = d / "private" / "cases"
@@ -321,7 +318,7 @@ def remote(id: str, phase: tuple) -> tuple[list, dict, dict, dict, list[bytes]]:
     statement; and each one's input."""
     device, _, (policy, policy_answer, policy_given), (sampled, sampled_answer, sampled_given) = phase
     work = SD.AFTER
-    outputs = {SC.INFERENCE_ONLY: loop.outputs(policy_answer), SD.PROTOCOL: device.statement(RS.T.challenger_sample()),
+    outputs = {SC.INFERENCE_ONLY: loop.outputs(policy_answer), SD.PROTOCOL: RS.statement(device),
                SC.SAMPLED: loop.outputs(sampled_answer)}
     params, said = taken(id, [SC.INFERENCE_ONLY, SD.PROTOCOL, SC.SAMPLED], [policy["params"], work, sampled["params"]])
     return (params, outputs, {"record": device.record, "window": DD.digest(device.w)}, said,
@@ -411,11 +408,11 @@ def built(id: str) -> ProtocolDef:
 
 def capabilities(role: str, device: str) -> dict:
     """What `role`'s device gives it, in a process of its own, from the file `device` that `deployment` writes for its
-    party. The prover's device is rebuilt from its epoch's directory (`pearl_plus.device`), with its input; every other
+    party. The prover's device is rebuilt from its epoch's directory (`run_spec_device.device`), with its input; every other
     party's programs (`programs`), the verifier's the auditor's device's over the challenger's record its file holds."""
     d = json.loads(Path(device).read_text())
     party = roles(d["list"])[role]
-    prover = PP.device(Path(d["device"]["epoch"]), d["device"]["w"], d["device"]["record"]) if "device" in d else None
+    prover = RS.device(Path(d["device"]["epoch"]), d["device"]["w"], d["device"]["record"]) if "device" in d else None
     given = {"given": bytes.fromhex(d["given"])} if "given" in d else {}
     return {"programs": programs(d["list"], prover, d.get("coins"), d["devices"]).get(party, {}), **given}
 
@@ -608,7 +605,7 @@ def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path, config
     for p in cfg["party"]:
         p["address"] = LOOPBACK
     (config := out / path.name).write_text(K.render(cfg))
-    lines = ['params = "params.json"', f"path = [{json.dumps(str(HERE))}]"]
+    lines = ['params = "params.json"', f"path = {json.dumps([str(HERE), str(PEARL_DIR)])}"]
     on = json.loads((devices / "bindings.json").read_text()) if devices is not None else {}
 
     def binding(role: str) -> list[str]:

@@ -15,10 +15,8 @@ only here do their rounds meet the runtime, the prover's device and the last rou
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import shutil
-import sys
 from collections import Counter
 from pathlib import Path
 
@@ -26,6 +24,7 @@ import pytest
 
 pytest.importorskip("torch")
 
+import run_spec_device as RS
 import verity_difftest as D
 
 from verity.channel import canonical
@@ -36,18 +35,7 @@ PACKAGE = ROOT / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "v
 #: the place of the run of forEach(matmul) in the order of the run on the statement
 MATMULS = 6
 pytestmark = [pytest.mark.slow, pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")]
-
-
-def _module(name: str, path: Path):
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, path)
-        sys.modules[name] = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(sys.modules[name])
-    return sys.modules[name]
-
-
-RS = _module("pearl_c_vllm_run_spec_device", ROOT / "benchmarks" / "pouw" / "pearl_c_vllm" / "run_spec_device.py")
-SD = _module("spec_device", ROOT / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "prover" / "clear" / "spec_device.py")
+SD = RS.SD
 PROTOCOL = SD.PROTOCOL
 Device, salted, fixed_root = SD.Device, RS.salted, RS.fixed_root
 
