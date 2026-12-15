@@ -9,6 +9,10 @@ step, the row `eagle_prepare_inputs_padded_kernel` names: its last row less the 
 first pass selected for the row it continues from.  Such a pass launches its row-wise kernels at the first pass's row count:
 the rows past the requests are padding, whose slots are -1 and whose results nothing reads.
 
+A step whose tokens fit a CUDA graph the served engine captured launches its row-wise kernels at that graph's size
+(`StepStart.num_tokens_padded`), in its own forward and in its first draft pass alike: the leading rows are the step's, and
+the rows past them padding too.
+
 A pass after the first puts its rows in the context's `start`, so a row-wise pattern folds it as it folds the step's own rows.
 """
 
@@ -79,10 +83,10 @@ def begin_pass(node: TreeNode, ctx: StepContext, kernel_rows: int) -> int | Unsu
     d.passes += 1
     step = d.step
     if d.passes == 1:
-        if len(step.rows) != kernel_rows:
+        if kernel_rows not in (len(step.rows), step.num_tokens_padded) or kernel_rows < len(step.rows):
             return unsupported(node, "the step's first draft pass does not run over the step's rows", rows=kernel_rows,
-                               step_rows=len(step.rows))
-        return kernel_rows
+                               step_rows=len(step.rows), padded=step.num_tokens_padded)
+        return len(step.rows)
     cont = continued_rows(ctx)
     if isinstance(cont, str):
         return unsupported(node, f"a draft pass after the step's first, whose rows follow each request's rejected drafts: {cont}",
@@ -128,18 +132,18 @@ def gathered_rows(ctx: StepContext, rows: int) -> tuple[tuple[str, int], ...]:
 
 
 def live_rows(ctx: StepContext, kernel_rows: int) -> int:
-    """The rows of a row-wise launch of ``kernel_rows`` rows that are its pass's: all of them, but a draft pass after the first's
-    padded launch, whose leading rows are the pass's."""
+    """The rows of a row-wise launch of ``kernel_rows`` rows that are its step's or its pass's: all of them, but a padded launch's
+    (the step's at its graph's size, a draft pass after the first's), whose leading rows are."""
     d = ctx.scratch.get(SCRATCH_DRAFT)
     live = len(ctx.start.rows)
-    return live if d is not None and d.passes > 1 and kernel_rows > live else kernel_rows
+    later = d is not None and d.passes > 1
+    return live if kernel_rows > live and (later or kernel_rows == ctx.start.num_tokens_padded) else kernel_rows
 
 
 def padded(ctx: StepContext, kernel_rows: int) -> bool:
-    """Whether a launch over `kernel_rows` rows is a later draft pass's at the first pass's row count, its rows past the pass's own
-    padding."""
-    d = ctx.scratch.get(SCRATCH_DRAFT)
-    return d is not None and d.passes > 1 and len(ctx.start.rows) <= kernel_rows == ctx.start.num_tokens_padded
+    """Whether a launch over `kernel_rows` rows is at the padded row count of its step (its graph's size) or of its draft pass (the
+    first pass's row count), its rows past the step's or the pass's own padding."""
+    return len(ctx.start.rows) <= kernel_rows == ctx.start.num_tokens_padded
 
 
 def source_row(ctx: StepContext, row: int) -> tuple[int, int] | None:

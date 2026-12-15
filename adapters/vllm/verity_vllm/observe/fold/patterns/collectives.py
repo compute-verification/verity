@@ -60,10 +60,10 @@ def site_of(node: TreeNode, ctx: StepContext) -> str | None:
     return f"{DRAFT_SITE}{draft.passes(ctx)}" if node.phase == "draft" and draft.passes(ctx) else None
 
 
-def _rows(node: TreeNode, ctx: StepContext, M: int) -> int:
-    """The rows of a launch of ``M`` that a Call states: all of them, but a later draft pass's padded launch's, whose leading
-    rows are the pass's (`draft.live_rows`)."""
-    return draft.live_rows(ctx, M) if node.phase == "draft" else M
+def _rows(ctx: StepContext, M: int) -> int:
+    """The rows of a launch of ``M`` that a Call states: all of them, but a padded launch's, whose leading rows are the step's
+    or the draft pass's (`draft.live_rows`)."""
+    return draft.live_rows(ctx, M)
 
 
 class TpCollective:
@@ -117,7 +117,7 @@ class TpCollective:
             spec = b1_tp2.all_reduce(self.world, N)      # AllReduce2_v1{N} at world 2, AllReduce_v2{WORLD,N} beyond
         if out.alloc == x.alloc:
             return unsupported(node, f"{kind}: in-place collective (received storage is the partial's); the fold states a fresh received storage", partial=repr(x), received=repr(out))
-        live = _rows(node, ctx, M)
+        live = _rows(ctx, M)
         attribution = attribution_for(ctx, live, node.phase) or (draft.gathered_rows(ctx, live) if node.phase == "draft" else ())
         routed = covered_route(ctx.header, self.world, M, N) if kind == "all_reduce" and self.world > 2 else None
         if routed is not None:
@@ -253,7 +253,7 @@ class TpFusedAllReduceRmsNorm:
                                M=M, device=device, bindings=sorted(repr(b) for b in bound))
         defn, statics = bound.pop()
         spec = bind(defn, **dict(statics))
-        live = _rows(node, ctx, M)
+        live = _rows(ctx, M)
         own, xs = (Collective(x, FUSED_KIND, site), x) if live == M else (Collective(sub_rows(x, 0, live), FUSED_KIND, site, call=x),
                                                                         sub_rows(x, 0, live))
         return Compute(spec, live, (own, PerRow(sub_rows(res, 0, live)), Shared(w)), (PerRow(sub_rows(out, 0, live)), PerRow(xs)),

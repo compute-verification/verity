@@ -4,6 +4,8 @@ the bonus id's int64 source, and a move of the bonus id for a request with no dr
 slots; and the transparent rules a verify step and the draft phase change."""
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
 from tests.observe.test_fold_glm53_dsa_launches import view
@@ -96,6 +98,22 @@ def test_the_first_draft_pass_is_the_drafters_ids_gathered_then_one_eh_norm_a_to
     later = FusedEmbedEhNorm().match(_eh_launch(1, eid=11), ctx)
     assert isinstance(later, Unsupported) and later.reason.startswith("a draft pass after the step's first")
     assert later.detail["draft_pass"] == 2
+
+
+def test_a_step_at_a_graphs_size_launches_its_rows_then_padding_in_its_forward_and_its_first_draft_pass():
+    ctx = _ctx(VERIFY_ROWS[:6], VERIFY_ROWS[:6])
+    ctx.start = dataclasses.replace(ctx.start, num_tokens_padded=8)
+    assert (draft.live_rows(ctx, 8), draft.live_rows(ctx, 7), draft.live_rows(ctx, 6), draft.live_rows(ctx, 1)) == (6, 7, 6, 1)
+    assert draft.padded(ctx, 8) and not draft.padded(ctx, 7) and not draft.padded(ctx, 6)
+    off = FusedEmbedEhNorm().match(_eh_launch(7), ctx)
+    assert isinstance(off, Unsupported) and off.reason == "the step's first draft pass does not run over the step's rows"
+    ctx.scratch.clear()
+    r = FusedEmbedEhNorm().match(_eh_launch(8), ctx)
+    assert isinstance(r, Group) and draft.passes(ctx) == 1 and draft.live_rows(ctx, 8) == 6
+    gather, norm = r.parts
+    assert gather.rows == norm.rows == 6 and gather.operands[0] == PerRow(view(21, (6,), "int32"))
+    assert norm.operands[2] == PerRow(view(22, (6, H), "bfloat16")) and norm.outputs == (PerRow(view(25, (6, 2 * H), "bfloat16")),)
+    assert norm.attribution == tuple(VERIFY_ROWS[:6])
 
 
 def test_a_later_draft_pass_runs_one_row_a_request_from_its_last_valid_row_of_the_step():

@@ -366,20 +366,25 @@ def test_the_shared_scope_refuses_by_name(M, kw, ctx_kw, needle):
     assert bad and needle in bad[0], bad
 
 
-def test_the_scope_folds_a_later_draft_passs_launch_at_the_first_passs_rows_and_refuses_any_other_padding():
+def test_the_scope_folds_a_launch_at_the_padded_rows_of_its_step_or_draft_pass_and_refuses_any_other_row_count():
     start = StepStart(0, [("r0", p) for p in range(4)], list(range(4)), list(range(4)), {"r0": 4}, {"r0": 0}, {"r0": [0, 1, 2, 3]}, 16,
                       list(range(4)), [("r0", 3)], [3], 1, 4, 4, None, None, "decode")
     se = step_events([start, *scope_events(4)])
     ctx = _ctx(start)
     one = dataclasses.replace(start, rows=[("r0", 4)], positions=[4], slot_mapping=[4], logits_rows=[("r0", 4)], logits_indices=[0],
                               num_tokens=1, num_tokens_padded=4)
-    ctx.start = one
+    for padded_start in (one, dataclasses.replace(start, rows=start.rows[:3], positions=[0, 1, 2], num_tokens=3)):
+        for scratch in ({}, {SCRATCH_DRAFT: Draft(start, passes=2)}):
+            ctx = _ctx(start)
+            ctx.start = padded_start
+            ctx.scratch.update(scratch)
+            res = resolve_step(se, ctx)
+            assert isinstance(res[0], Group) and not _reasons(res), _reasons(res)
+            assert {p.rows for p in res[0].parts if isinstance(p, Compute)} == {4, 4 * C["TOPK"]}
+    ctx = _ctx(start)
+    ctx.start = dataclasses.replace(one, num_tokens_padded=8)
     bad = _reasons(resolve_step(se, ctx))
-    assert bad and "padding rows would reach the router" in bad[0], bad
-    ctx.scratch[SCRATCH_DRAFT] = Draft(start, passes=2)
-    res = resolve_step(se, ctx)
-    assert isinstance(res[0], Group) and not _reasons(res), _reasons(res)
-    assert {p.rows for p in res[0].parts if isinstance(p, Compute)} == {4, 4 * C["TOPK"]}
+    assert bad and "neither the step's token rows nor its padded launch's" in bad[0], bad
 
 
 def test_the_plain_block_fp8_scope_refuses_the_shared_op_and_the_shared_scope_leaves_moe_forward_alone():

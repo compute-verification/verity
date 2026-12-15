@@ -157,9 +157,9 @@ def scope_group(node: TreeNode, ctx: StepContext, kernels: list[TreeNode], parts
 
 def scope_hidden(node: TreeNode, ctx: StepContext, H: int) -> tuple[ViewDesc, list[ViewDesc]] | Unsupported:
     """`moe_forward_shared`'s hidden states, which are also its router logits and shared-expert input (the runner holds the gate): a
-    row-major bf16 [M,H] view over exactly the step's token rows, or over a later draft pass's launch at the first pass's row count
-    (`draft.padded`: each row is still a function of its own inputs, and nothing reads a padding row's); and its (shared, routed)
-    outputs."""
+    row-major bf16 [M,H] view over exactly the step's token rows, or over a launch at the padded row count of the step or of a
+    later draft pass (`draft.padded`: each row is still a function of its own inputs, and nothing reads a padding row's); and its
+    (shared, routed) outputs."""
     sa = bound_args(node)
     hidden, logits, sx = sa.get("hidden_states"), sa.get("router_logits"), sa.get("shared_experts_input")
     if not (isinstance(hidden, ViewDesc) and isinstance(logits, ViewDesc) and isinstance(sx, ViewDesc)) or not (_same(logits, hidden) and _same(sx, hidden)):
@@ -168,8 +168,8 @@ def scope_hidden(node: TreeNode, ctx: StepContext, H: int) -> tuple[ViewDesc, li
     M = hidden.shape[0]
     if hidden.rank != 2 or hidden.shape[1] != H or hidden.dtype != "bfloat16" or not is_row_major(hidden):
         return unsupported(node, "moe_forward_shared hidden_states is not a row-major bf16 [M,H] view", hidden=repr(hidden), H=H)
-    if (len(ctx.start.rows) != M or ctx.start.num_tokens != ctx.start.num_tokens_padded) and not draft.padded(ctx, M):
-        return unsupported(node, "MoE rows are not exactly the step's token rows (padding rows would reach the router)",
+    if not draft.padded(ctx, M):
+        return unsupported(node, "MoE rows are neither the step's token rows nor its padded launch's",
                            M=M, rows=len(ctx.start.rows), num_tokens=ctx.start.num_tokens, num_tokens_padded=ctx.start.num_tokens_padded)
     outs = node.output_views()
     if len(outs) != 2:
@@ -494,7 +494,9 @@ def served_gate_spec(tp, K: int, N: int, M: int, tier: str) -> tuple[Any, tuple[
     when vLLM dispatches another tier there, the cuBLAS shape and M have no captured route, or the target registers no served
     `GateLinear` (`targets.router_gemm_tier`) or is batch-invariant."""
     from verity_vllm.definitions.registry import bf16_gemm_check
-    from verity_vllm.program.frontend.rules.vllm_bindings.observations import active_device_name
+    from verity_vllm.program.frontend.rules.vllm_bindings.observations import (
+        active_device_name,
+    )
 
     if tp.batch_invariant or T.kernel_refusal(tp, "router_gemm") is not None:
         return None

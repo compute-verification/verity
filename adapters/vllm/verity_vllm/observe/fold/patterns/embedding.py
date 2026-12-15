@@ -212,7 +212,7 @@ def draft_ids(ids: ViewDesc, ctx: StepContext, live: int) -> ViewDesc:
     ids the pass before it selected, read where its token select wrote them."""
     if draft.passes(ctx) == 1:
         tok = Embedding._token_view(ids, ctx)
-        return ids if isinstance(tok, str) else tok
+        return sub_rows(ids if isinstance(tok, str) else tok, 0, live)
     drafted = draft.token_ids(ctx)
     if drafted is None or drafted.numel != live:
         return sub_rows(ids, 0, live)
