@@ -129,7 +129,9 @@ B300 = "NVIDIA B300 SXM6 AC"
 def test_the_b300_reads_its_own_linear_routes_and_refuses_a_shape_its_pin_lacks():
     assert BC.default_cublas_route("linear", 1, 6144, 160, B300) == ("splitk", {"SPLIT_K": 5})
     assert BC.default_cublas_route("linear", 64, 6144, 154880, B300) == ("non_split", {})
-    assert BC.default_cublas_route("linear", 65, 6144, 160, B300) is None
+    assert BC.default_cublas_route("linear", 65, 6144, 160, B300) == ("splitk", {"SPLIT_K": 2})
+    assert BC.default_cublas_route("linear", 96, 6144, 160, B300) == ("splitk", {"SPLIT_K": 3})
+    assert BC.default_cublas_route("linear", 129, 6144, 160, B300) is None
     assert BC.default_cublas_route("linear", 256, 6144, 160, B300) == ("splitk", {"SPLIT_K": 3})
     assert BC.default_cublas_route("linear", 88, 6144, 160, B300) == ("splitk", {"SPLIT_K": 2})
     assert BC.default_cublas_route("linear", 176, 6144, 160, B300) == ("splitk", {"SPLIT_K": 2})
@@ -146,7 +148,14 @@ def test_the_b300_reads_its_own_linear_routes_and_refuses_a_shape_its_pin_lacks(
     assert BC.default_cublas_route("router", 88, 6144, 256, B300) == ("splitk", {"SPLIT_K": 2})
     assert BC.default_cublas_route("router", 176, 6144, 256, B300) == ("splitk", {"SPLIT_K": 3})
     assert BC.default_cublas_route("router", 512, 6144, 256, B300) == ("splitk", {"SPLIT_K": 2})
-    assert BC.default_cublas_route("router", 128, 6144, 256, B300) is None
+    # a step of drafts runs six rows a request through the router gate
+    assert BC.default_cublas_route("router", 96, 6144, 256, B300) == ("splitk", {"SPLIT_K": 3})
+    assert BC.default_cublas_route("router", 127, 6144, 256, B300) == ("splitk", {"SPLIT_K": 2})
+    assert BC.default_cublas_route("router", 2048, 6144, 256, B300) == ("non_split", {})
+    assert BC.default_cublas_route("router", 129, 6144, 256, B300) is None
+    # the gate of a model of sixteen experts, above the sixteen rows its other tier takes
+    assert BC.default_cublas_route("router", 24, 6144, 16, B300) == ("splitk", {"SPLIT_K": 5})
+    assert BC.default_cublas_route("router", 16, 6144, 16, B300) is None
 
 
 def test_an_f32_output_launch_reads_the_named_devices_f32_table_only(h100_pin):
