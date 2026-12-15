@@ -73,6 +73,15 @@ def private(call: Mapping[str, Any]) -> bool:
     return bool(views) and all(v is not None and v.alloc < 0 for v in views)
 
 
+def _kept_to_itself(call: Mapping[str, Any], lo: int, hi: int) -> bool:
+    """Whether returns [lo, hi) of ``call`` reach into a result in fold-private storage, of a Call a device holds
+    another result of (a cache row's bf16 words beside the e4m3 row the cache keeps)."""
+    comps, views = _component_ranges(dict(call)), call["output_views"]
+    first = len(comps) - len(views)
+    return any(clo < hi and chi > lo and k >= first and views[k - first] is not None and views[k - first].alloc < 0
+               for k, (clo, chi) in enumerate(comps))
+
+
 class Held(Values):
     """A recording's values by provenance (`fold_compare.Values`, with no weight source): none of what the recorded steps
     carried in (``carried``, those parameters), and of a Call no device holds a result of (`private`), its Definition's."""
@@ -87,7 +96,7 @@ class Held(Values):
         if space == "p" and self.peers is not None and idx in self.peers.params:
             return self.peers.words(idx, lo, hi)
         m = self.by_node.get(idx) if space == "n" else None
-        if m is not None and private(m):
+        if m is not None and (private(m) or _kept_to_itself(m, lo, hi)):
             return self.returns(m)[lo:hi]
         return super().of_run(space, idx, lo, hi)
 
@@ -276,8 +285,8 @@ class Recorded:
 
     def io(self, call: Mapping[str, Any]) -> tuple[dict[int, np.ndarray], dict[int, np.ndarray]]:
         """The Call's operands by their place in its Definition's parameters, without the registered values, and its
-        results by return component: each one the recording has a view of, read from the last snapshot before another
-        Call writes its allocation. An operand no device holds (`private`: the result of a Call the fold keeps to
+        results by return component: each one the recording has a view of on a device, read from the last snapshot
+        before another Call writes its allocation. An operand no device holds (`private`: the result of a Call the fold keeps to
         itself) is that Call's Definition on its own operands, read the same way."""
         m = dict(call)
         held = [v is not None and v.alloc in self.registered for v in m["operand_views"]]
@@ -286,7 +295,7 @@ class Recorded:
         comps, views = _component_ranges(m), m["output_views"]
         first = len(comps) - len(views)
         results = {k: call_eval.producer_words(m, self.store, lo, hi, m["node"], self._writes).astype(np.uint64)
-                   for k, (lo, hi) in enumerate(comps) if k >= first and views[k - first] is not None}
+                   for k, (lo, hi) in enumerate(comps) if k >= first and views[k - first] is not None and views[k - first].alloc >= 0}
         return operands, results
 
     def evaluate(self, call: Mapping[str, Any]) -> dict[str, Any]:

@@ -232,6 +232,43 @@ def test_a_call_that_reads_what_no_device_holds_is_held_to_the_calls_that_made_i
     assert sorted(v[0] for v in wanted[40]["args[0]"]) == [0, 2 * WW, 5 * WW, 7 * WW, 9 * WW] and not alone.missed
 
 
+def test_a_result_a_call_keeps_to_itself_beside_one_a_device_holds_is_its_definitions(tmp_path: Path) -> None:
+    """A Call with a result in fold-private storage and others on a device (a cache row's bf16 words beside the row
+    the cache keeps): the recording's results of it are the device's, the Call is held to those, and what reads the
+    private one reads the Definition's."""
+    from verity_vllm.definitions.registry.spec import Accept
+
+    spec = bind(Accept, K=1)
+    CAND, BOTH, KEPT, COUNT, OUT = (ViewDesc(alloc, 0, (n,), (1,), "int32", "cuda:0") for alloc, n in ((30, 1), (31, 2), (-5, 1), (32, 1), (33, 2)))
+    values = {CAND: [7], BOTH: [7, 9], COUNT: [1], OUT: [7, 9]}
+    entries = []
+    for path, v in (("args[0]", CAND), ("args[1]", BOTH), ("outs[0]", COUNT), ("outs[1]", OUT)):
+        raw = np.array(values[v], np.int32).tobytes()
+        name = f"values/{len(entries)}.bin"
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes(raw)
+        entries.append({"event": 10, "path": path, "view": v.to_json(), "dtype": v.dtype, "shape": list(v.shape),
+                        "strides": list(v.strides), "byte_offset": 0, "nbytes": len(raw), "layout": "spanned-storage-bytes",
+                        "sha256": hashlib.sha256(raw).hexdigest(), "file": name, "step": 0})
+    (tmp_path / "snapshots.json").write_text(json.dumps({"entries": entries}))
+    call = {"spec": spec.id, "_spec": spec, "name": "accept", "step": 0, "event": 10, "node": 0, "operand_views": [CAND, BOTH],
+            "output_views": [KEPT, COUNT, OUT]}
+    res = NS(instances=[call], body=NS(nodes={0: NS(fn=spec, args=[NS(refs=Affine("p", 0, 0, 1)), NS(refs=Affine("p", 0, 1, 2))])}),
+             params=[("prompt", None), ("weights", None)], requests=[{"prompt_token_ids": []}])
+    events = (DispatchEnter(10, None, 0, "sample", "a kernel", "", [CAND, BOTH], {}, 0),)
+    store = SnapshotStore(tmp_path)
+    held = R.Held(res, store, frozenset())
+    rec = R.Recorded(res, store, held, frozenset(), events)
+    assert not R.private(call) and [c["_spec"].id for c in rec.produced(10)["calls"]] == ["Accept_v1{K=1}"]
+    operands, results = rec.io(call)
+    assert {k: v.tolist() for k, v in operands.items()} == {0: [7], 1: [7, 9]}
+    assert {k: v.tolist() for k, v in results.items()} == {1: [1], 2: [7, 9]}
+    twin = rec.evaluate(call)
+    assert (twin["agree"], twin["components"], twin["of_components"]) == (True, [1, 2], 3)
+    # the draft's verdict, which no device holds: the Definition's on the recorded operands
+    assert held.of_run("n", 0, 0, 1).tolist() == [1] and held.of_run("n", 0, 1, 2).tolist() == [1]
+
+
 @pytest.mark.parametrize("in_place", [False, True])
 def test_a_collectives_other_parts_are_read_of_the_other_ranks_recordings(tmp_path: Path, in_place: bool) -> None:
     """Rank 1 of three: an all-reduce of one row. Its own part is its recording's; the parts of ranks 0 and 2 are the
