@@ -44,7 +44,11 @@ from verity_vllm.observe.fold.patterns.dsa_cache import (
 from verity_vllm.observe.fold.patterns.dsa_dense import DsaDensePrefill
 from verity_vllm.observe.fold.patterns.dsa_flashmla import DsaConcatQ, DsaFlashMlaDecode
 from verity_vllm.observe.fold.patterns.dsa_trtllm import DsaQCuteDsl, DsaTrtllmSparseMla
-from verity_vllm.observe.fold.patterns.embedding import FusedEmbedEhNorm, FusedEmbedNorm
+from verity_vllm.observe.fold.patterns.embedding import (
+    FusedEhNorm,
+    FusedEmbedEhNorm,
+    FusedEmbedNorm,
+)
 from verity_vllm.observe.fold.patterns.fp8 import (
     DeepGemmMxf8Gemm,
     DynamicDeepGemmFp8Linear,
@@ -753,7 +757,7 @@ def dsa_patterns() -> list:
     return [DsaDensePrefill(), DsaNormRope(), DsaQ(), DsaMqaGather(), DsaMqaAllocation(), DsaTopK(), DsaIndexShare(), DsaSparseMla(),
             DsaQCuteDsl(), DsaTrtllmSparseMla(), DsaConcatQ(),
             DsaFlashMlaDecode(), DynamicDeepGemmFp8Linear(), PackedFp8GroupQuant(), DeepGemmMxf8Gemm(), TpFusedAllReduceRmsNorm(world=8), CudaRmsNorm(), CudaFusedAddRmsNorm(),
-            CublasLinear(), MlaAbsorbBmm(), FusedEmbedNorm(), FusedEmbedEhNorm()]
+            CublasLinear(), MlaAbsorbBmm(), FusedEmbedNorm(), FusedEmbedEhNorm(), FusedEhNorm()]
 
 
 __all__ = [

@@ -21,8 +21,9 @@ from verity_vllm.definitions.registry import b1_tp2
 from verity_vllm.definitions.registry import tp_allreduce as T
 from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
 from verity_vllm.observe.events import ViewDesc
-from verity_vllm.observe.fold.patterns.embedding import Embedding
-from verity_vllm.observe.fold.patterns.geometry import is_int, is_row_major
+from verity_vllm.observe.fold.patterns import draft
+from verity_vllm.observe.fold.patterns.embedding import Embedding, draft_ids
+from verity_vllm.observe.fold.patterns.geometry import is_int, is_row_major, sub_rows
 from verity_vllm.observe.fold.patterns.ops import base_op, bound_args
 from verity_vllm.observe.fold.patterns.resolutions import (
     attribution_for,
@@ -37,6 +38,7 @@ from verity_vllm.observe.fold.resolver import (
     Resolution,
     Shared,
     StepContext,
+    Unsupported,
 )
 from verity_vllm.observe.fold.tree import TreeNode
 
@@ -45,6 +47,23 @@ __all__ = ["allreduce_settings"]
 ALL_REDUCE_OP = "vllm.all_reduce"
 ALL_GATHER_OP = "vllm.all_gather"
 KINDS = {ALL_REDUCE_OP: "all_reduce", ALL_GATHER_OP: "all_gather"}
+#: the site of a draft pass's collective whose module the capture names none for (the drafter's own), before the pass's number
+DRAFT_SITE = "drafter.pass"
+
+
+def site_of(node: TreeNode, ctx: StepContext) -> str | None:
+    """Where a collective is issued, which the cross-rank check locates its peers by with the step and the collective's place in
+    it: the issuing module, else for a draft pass's launch the pass (the capture names the served model's modules, and of the
+    drafter's only those it shares with it); None for any other launch without one."""
+    if node.enter.module:
+        return node.enter.module
+    return f"{DRAFT_SITE}{draft.passes(ctx)}" if node.phase == "draft" and draft.passes(ctx) else None
+
+
+def _rows(node: TreeNode, ctx: StepContext, M: int) -> int:
+    """The rows of a launch of ``M`` that a Call states: all of them, but a later draft pass's padded launch's, whose leading
+    rows are the pass's (`draft.live_rows`)."""
+    return draft.live_rows(ctx, M) if node.phase == "draft" else M
 
 
 class TpCollective:
@@ -75,7 +94,7 @@ class TpCollective:
         if len(outs) != 1:
             return unsupported(node, f"{kind}: expected one result view, got {len(outs)}", outs=[repr(o) for o in outs])
         out = outs[0]
-        site = node.enter.module
+        site = site_of(node, ctx)
         if not site:
             return unsupported(node, f"{kind}: no issuing module recorded on the collective (site unknown; fail closed)")
         if x.rank != 2 or x.dtype != "bfloat16" or not is_row_major(x):
@@ -98,11 +117,13 @@ class TpCollective:
             spec = b1_tp2.all_reduce(self.world, N)      # AllReduce2_v1{N} at world 2, AllReduce_v2{WORLD,N} beyond
         if out.alloc == x.alloc:
             return unsupported(node, f"{kind}: in-place collective (received storage is the partial's); the fold states a fresh received storage", partial=repr(x), received=repr(out))
-        attribution = attribution_for(ctx, M, node.phase)
+        live = _rows(node, ctx, M)
+        attribution = attribution_for(ctx, live, node.phase)
         routed = covered_route(ctx.header, self.world, M, N) if kind == "all_reduce" and self.world > 2 else None
         if routed is not None:
             return self._per_request(node, routed, x, out, site, attribution)
-        return Compute(spec, M, (Collective(x, kind, site),), (PerRow(out),), tuple(sorted(node.ids())),
+        own = Collective(x, kind, site) if live == M else Collective(sub_rows(x, 0, live), kind, site, call=x)
+        return Compute(spec, live, (own,), (PerRow(sub_rows(out, 0, live)),), tuple(sorted(node.ids())),
                        hint=hint_of(node, kind), kernels=(), attribution=attribution, pattern=self.name)
 
     def _per_request(self, node: TreeNode, routed: T.Captured, x: ViewDesc, out: ViewDesc, site: str, attribution) -> Resolution:
@@ -215,7 +236,7 @@ class TpFusedAllReduceRmsNorm:
                 or a.get("scale_out") is not None or float(a.get("weight_bias", 0.0) or 0.0) != 0.0 or not isinstance(eps, float):
             return unsupported(node, "only kARResidualRMSNorm with fp32 accumulation, no quantisation and weight bias 0 at the profile's world",
                                world_size=world, fp32_acc=fp32, pattern_code=code)
-        site = node.enter.module
+        site = site_of(node, ctx)
         if not site:
             return unsupported(node, f"{FUSED_KIND}: no issuing module recorded (site unknown; fail closed)")
         M, N = x.shape if x.rank == 2 else (0, 0)
@@ -232,9 +253,13 @@ class TpFusedAllReduceRmsNorm:
                                M=M, device=device, bindings=sorted(repr(b) for b in bound))
         defn, statics = bound.pop()
         spec = bind(defn, **dict(statics))
-        return Compute(spec, M, (Collective(x, FUSED_KIND, site), PerRow(res), Shared(w)), (PerRow(out), PerRow(x)), tuple(sorted(node.ids())),
+        live = _rows(node, ctx, M)
+        own, xs = (Collective(x, FUSED_KIND, site), x) if live == M else (Collective(sub_rows(x, 0, live), FUSED_KIND, site, call=x),
+                                                                        sub_rows(x, 0, live))
+        return Compute(spec, live, (own, PerRow(sub_rows(res, 0, live)), Shared(w)), (PerRow(sub_rows(out, 0, live)), PerRow(xs)),
+                       tuple(sorted(node.ids())),
                        hint=hint_of(node, FUSED_KIND), kernels=("allreduce_fusion", "oneshot", "twoshot", "rmsNormLamport"),
-                       attribution=attribution_for(ctx, M, node.phase), pattern=self.name,
+                       attribution=attribution_for(ctx, live, node.phase), pattern=self.name,
                        roots=(None, None, next((r.name for r in ctx.roots_of(w)), None)))
 
 
@@ -271,10 +296,17 @@ class EmbeddingShardCuda:
         M = idx.shape[0]
         if out.shape != (M, H) or not is_row_major(out) or out.dtype != "bfloat16":
             return unsupported(node, "embedding output is not a row-major bf16 [M,H] view", out=repr(out))
-        tok = Embedding._token_view(idx, ctx)
-        if isinstance(tok, str):
-            return unsupported(node, tok, indices=repr(idx))
+        if node.phase == "draft":
+            # the draft layer's lookup is its pass's first launch
+            live = draft.begin_pass(node, ctx, M)
+            if isinstance(live, Unsupported):
+                return live
+            tok, M = draft_ids(idx, ctx, live), live
+        else:
+            tok = Embedding._token_view(idx, ctx)
+            if isinstance(tok, str):
+                return unsupported(node, tok, indices=repr(idx))
         roots = ctx.roots_of(w)
-        return Compute(bind(b1_tp2.EmbeddingShard, VS=VS, H=H, START=start), M, (PerRow(tok), Shared(w)), (PerRow(out),), (node.id,),
-                       hint=hint_of(node, roots[0].name if roots else "embed_tokens"), kernels=("vocab_parallel_embedding_kernel",),
-                       attribution=attribution_for(ctx, M, node.phase), pattern=self.name)
+        return Compute(bind(b1_tp2.EmbeddingShard, VS=VS, H=H, START=start), M, (PerRow(tok), Shared(w)), (PerRow(sub_rows(out, 0, M)),),
+                       (node.id,), hint=hint_of(node, roots[0].name if roots else "embed_tokens"),
+                       kernels=("vocab_parallel_embedding_kernel",), attribution=attribution_for(ctx, M, node.phase), pattern=self.name)

@@ -123,6 +123,72 @@ def test_a_later_draft_pass_past_a_requests_block_table_is_refused():
     assert off.detail["positions"] == [64]
 
 
+def test_a_sharded_draft_pass_begins_at_its_shards_lookup_and_each_padded_launch_states_the_passs_rows():
+    """With the vocabulary sharded the draft layer's input is the shard's lookup, its all-reduce and the eh-norm of the sum: the
+    lookup begins the pass, a later pass's launches are padded past its one row a request, and a collective of the drafter, whose
+    module the capture names none for, is placed by its pass."""
+    from verity_vllm.observe.fold.patterns.collectives import (
+        DRAFT_SITE,
+        EmbeddingShardCuda,
+        TpCollective,
+        TpFusedAllReduceRmsNorm,
+    )
+    from verity_vllm.observe.fold.patterns.embedding import EH_NORM_SRC_SHA, FusedEhNorm
+    from verity_vllm.observe.fold.resolver import Collective
+
+    def bf(alloc, rows, width=H):
+        return view(alloc, (rows, width), "bfloat16")
+
+    def lookup(rows, eid):
+        return _aten("_C.vocab_parallel_embedding.default", [bf(40, rows), view(21, (rows,), "int32"), bf(2, V), 0, V, 0, 2 * V, 2 * V], [],
+                     phase="draft", eid=eid)
+
+    def eh(rows, eid, src=EH_NORM_SRC_SHA):
+        bound = {"pos_ptr": view(20, (rows,), "int64"), "embeds_ptr": bf(41, rows), "embeds_stride": H, "prev_ptr": bf(22, rows),
+                 "prev_stride": H, "enorm_w_ptr": view(23, (H,), "bfloat16"), "hnorm_w_ptr": view(24, (H,), "bfloat16"), "eps": 1e-5,
+                 "out_ptr": bf(25, rows, 2 * H), "out_stride": 2 * H}
+        return _triton("vllm.models.deepseek_v32.common.kernels._fused_eh_norm_kernel", src, bound, {"H": H, "BLOCK": 8192}, [rows],
+                       phase="draft", eid=eid)
+
+    ctx = _ctx(VERIFY_ROWS, VERIFY_ROWS, sampled=[5, 7, 9, -1, -1, -1, 4])
+    refused = FusedEhNorm().match(eh(7, 8), ctx)
+    assert isinstance(refused, Unsupported) and refused.reason == "fused eh-norm outside a draft pass its embedding began"
+    first = EmbeddingShardCuda().match(lookup(7, 9), ctx)
+    assert isinstance(first, Compute) and first.rows == 7 and draft.passes(ctx) == 1
+    assert first.operands[0] == PerRow(view(21, (7,), "int32")) and first.outputs == (PerRow(bf(40, 7)),)
+    norm = FusedEhNorm().match(eh(7, 10), ctx)
+    assert isinstance(norm, Compute) and spec_label(norm.spec) == "MtpEhNorm_v1{H=6144,BLOCK=8192,WARPS=4,EPS=1e-05}" and norm.rows == 7
+    assert norm.operands[0] == Pieces(tuple((Const(64, p, "pos", shared=True),) for _, p in VERIFY_ROWS)) and norm.operands[1] == PerRow(bf(41, 7))
+    assert isinstance(FusedEhNorm().match(eh(7, 10, src="0" * 64), ctx), Unsupported)
+
+    drafted = view(31, (2,), "int64")
+    draft.token_ids(ctx, drafted)
+    later = EmbeddingShardCuda().match(lookup(4, 11), ctx)        # two requests' rows in a launch of four
+    assert isinstance(later, Compute) and later.rows == 2 and draft.passes(ctx) == 2 and ctx.start.rows == [("a", 35), ("b", 11)]
+    assert later.operands[0] == PerRow(drafted) and later.outputs == (PerRow(bf(40, 2)),) and later.attribution == (("a", 35), ("b", 11))
+    reduce = TpCollective(world=2).match(_aten("vllm.all_reduce.default", [bf(40, 4), "tp:0"], [bf(41, 4)], phase="draft", eid=12), ctx)
+    assert isinstance(reduce, Compute) and reduce.rows == 2 and reduce.attribution == (("a", 35), ("b", 11))
+    assert reduce.operands == (Collective(bf(40, 2), "all_reduce", f"{DRAFT_SITE}2", call=bf(40, 4)),) and reduce.outputs == (PerRow(bf(41, 2)),)
+    norm = FusedEhNorm().match(eh(4, 13), ctx)
+    assert isinstance(norm, Compute) and norm.rows == 2 and norm.attribution == (("a", 35), ("b", 11))
+    assert norm.operands[:3] == (Pieces(((Const(64, 35, "pos", shared=True),), (Const(64, 11, "pos", shared=True),))), PerRow(bf(41, 2)),
+                                 PerRow(bf(22, 2)))
+    assert norm.outputs == (PerRow(bf(25, 2, 2 * H)),)
+    # the layer's fused all-reduce and norm over the padded launch: the pass's rows of each view, a part of the launch's call
+    from tests.observe.test_fold_glm53_defaults import FAR_SCHEMA
+    from verity_vllm.observe.events import DispatchEnter, DispatchExit
+    args = [bf(60, 4), bf(61, 4), view(23, (H,), "bfloat16"), 1e-05, 8, True, True, 42, 1, bf(62, 4)]
+    far = build_trees([DispatchEnter(14, None, 1, "draft", "vllm.flashinfer_trtllm_fused_allreduce_norm.default", FAR_SCHEMA, args, {}, 7, None),
+                       DispatchExit(14, None)])[0][0]
+    fused = TpFusedAllReduceRmsNorm(world=8).match(far, ctx)
+    assert isinstance(fused, Compute) and fused.rows == 2, fused
+    assert fused.operands[:2] == (Collective(bf(60, 2), "fused_allreduce_rms_norm", f"{DRAFT_SITE}2", call=bf(60, 4)), PerRow(bf(61, 2)))
+    assert fused.outputs == (PerRow(bf(62, 2)), PerRow(bf(60, 2)))
+    # the served model's collective keeps its module, and one no module or pass places is refused
+    served = _aten("vllm.all_reduce.default", [bf(40, 7), "tp:0"], [bf(41, 7)], phase="forward", eid=15)
+    assert isinstance(TpCollective(world=2).match(served, ctx), Unsupported)
+
+
 def test_a_draft_pass_selects_its_token_by_argmax_whatever_the_sampling():
     ctx = _ctx(VERIFY_ROWS, VERIFY_ROWS)
     logits, out = view(50, (2, V), "bfloat16"), view(51, (2,), "int64")

@@ -188,19 +188,11 @@ class FusedEmbedEhNorm:
         positions = tuple(int(p) for p in ctx.start.positions or ())
         if len(positions) != live:
             return unsupported(node, "a draft pass's rows differ from its positions", rows=live, positions=len(positions))
-        drafted = draft.token_ids(ctx) if draft.passes(ctx) > 1 else None
         try:
             spec = bind(MtpEhNorm, H=H, BLOCK=BLOCK, WARPS=node.enter.num_warps, EPS=eps)
         except ValueError as e:
             return unsupported(node, str(e))
-        if draft.passes(ctx) == 1:
-            tok = Embedding._token_view(ids, ctx)
-            tok = ids if isinstance(tok, str) else tok
-        else:
-            # a later pass's ids are the ids the pass before it selected, read where its token select wrote them
-            tok = sub_rows(ids, 0, live) if drafted is None or drafted.numel != live else \
-                ViewDesc(drafted.alloc, drafted.offset, (live,), (drafted.strides[0] if drafted.strides else 1,), drafted.dtype,
-                         drafted.device)
+        tok = draft_ids(ids, ctx, live)
         M = live
         e = ViewDesc(scratch_view(w, node.id, 0, 1).alloc, 0, (M, H), (H, 1), "bfloat16", w.device)
         roots = ctx.roots_of(w)
@@ -208,8 +200,76 @@ class FusedEmbedEhNorm:
         rows = attribution_for(ctx, M, node.phase)
         gather = Compute(bind(b1.Embedding, V=V, H=H), M, (PerRow(tok), Shared(w)), (PerRow(e),), (), hint=hint,
                          kernels=(EMBED_EH_NORM_KERNEL,), attribution=rows, pattern=self.name)
-        norm = Compute(spec, M, (Pieces(tuple((Const(64, p & (1 << 64) - 1, "pos", shared=True),) for p in positions)), PerRow(e),
-                                 PerRow(sub_rows(prev, 0, M)), Shared(ew), Shared(hw)),
+        norm = Compute(spec, M, (_positions(positions), PerRow(e), PerRow(sub_rows(prev, 0, M)), Shared(ew), Shared(hw)),
                        (PerRow(sub_rows(out, 0, M)),), (), hint=f"{hint}/eh_norm", kernels=(EMBED_EH_NORM_KERNEL,),
                        attribution=rows, pattern=self.name)
         return Group((gather, norm), (node.id,), hint=hint, pattern=self.name)
+
+
+def draft_ids(ids: ViewDesc, ctx: StepContext, live: int) -> ViewDesc:
+    """The ids the embedding of a draft pass just begun (`draft.begin_pass`) reads for its ``live`` rows: the first pass's are the
+    step's, read through memory (the drafter's own buffer) where they are no view of the step's input ids; a later pass's are the
+    ids the pass before it selected, read where its token select wrote them."""
+    if draft.passes(ctx) == 1:
+        tok = Embedding._token_view(ids, ctx)
+        return ids if isinstance(tok, str) else tok
+    drafted = draft.token_ids(ctx)
+    if drafted is None or drafted.numel != live:
+        return sub_rows(ids, 0, live)
+    return ViewDesc(drafted.alloc, drafted.offset, (live,), (drafted.strides[0] if drafted.strides else 1,), drafted.dtype,
+                    drafted.device)
+
+
+def _positions(positions: tuple[int, ...]) -> Pieces:
+    """Each row's public position as the int64 word the eh-norm selects on, a constant the fold shares."""
+    return Pieces(tuple((Const(64, p & (1 << 64) - 1, "pos", shared=True),) for p in positions))
+
+
+EH_NORM_KERNEL = "_fused_eh_norm_kernel"
+#: sha256 of vLLM d9105ea80's `_fused_eh_norm_kernel` source (`models/deepseek_v32/common/kernels.py`)
+EH_NORM_SRC_SHA = "c40f0a8fd3e9c965c29741d5b75de12d2d79057fa0af321f7a69d5489fa9a47d"
+
+
+@dataclass
+class FusedEhNorm:
+    """`fused_eh_norm`, the MTP draft layer's input when the vocabulary is sharded (tensor parallel size above 1): the embedding is
+    the shard's lookup and its all-reduce, whose first launch begins the pass (`collectives.EmbeddingShardCuda`), and this launch
+    is `mtp_draft.MtpEhNorm_v1{H, BLOCK, WARPS, EPS}` of (position, the reduced embedding row, the previous hidden row, enorm,
+    hnorm) into ``out``, over the pass's rows at the positions the pass states."""
+
+    name: str = "embedding.fused_eh_norm"
+
+    def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
+        if not isinstance(node.enter, TritonLaunch) or triton_name(node) != EH_NORM_KERNEL:
+            return None
+        if node.enter.src_sha != EH_NORM_SRC_SHA:
+            return unsupported(node, "fused eh-norm source differs from vLLM d9105ea80's", src_sha=node.enter.src_sha)
+        a, c = bound_args(node), node.enter.constexprs
+        e, prev, ew, hw, out = (a.get(k) for k in ("embeds_ptr", "prev_ptr", "enorm_w_ptr", "hnorm_w_ptr", "out_ptr"))
+        if not all(isinstance(v, ViewDesc) for v in (e, prev, ew, hw, out)):
+            return unsupported(node, "fused eh-norm embedding, previous hidden, weights or output is not bound")
+        H, BLOCK, eps = c.get("H"), c.get("BLOCK"), as_float(a.get("eps"))
+        M = e.shape[0] if e.rank == 2 else 0
+        if not isinstance(H, int) or 1 << (H - 1).bit_length() != BLOCK or eps is None or a.get("out_stride") != 2 * H \
+                or any(a.get(k) != H for k in ("embeds_stride", "prev_stride")) \
+                or any(v.shape != (M, H) or v.dtype != "bfloat16" or not is_row_major(v) for v in (e, prev)) \
+                or out.shape != (M, 2 * H) or out.dtype != "bfloat16" or not is_row_major(out) \
+                or any(x.shape != (H,) or x.dtype != "bfloat16" for x in (ew, hw)):
+            return unsupported(node, "fused eh-norm launch differs from its [M,2H] row of bf16 [M,H] inputs", H=H, BLOCK=BLOCK,
+                               eps=repr(a.get("eps")), embeds=repr(e), prev=repr(prev), out=repr(out))
+        if node.phase != "draft" or not draft.passes(ctx):
+            return unsupported(node, "fused eh-norm outside a draft pass its embedding began")
+        live = draft.live_rows(ctx, M)
+        positions = tuple(int(p) for p in ctx.start.positions or ())
+        if len(positions) != live:
+            return unsupported(node, "a draft pass's rows differ from its positions", rows=live, positions=len(positions))
+        try:
+            spec = bind(MtpEhNorm, H=H, BLOCK=BLOCK, WARPS=node.enter.num_warps, EPS=eps)
+        except ValueError as err:
+            return unsupported(node, str(err))
+        roots = ctx.roots_of(ew)
+        return Compute(spec, live, (_positions(positions), PerRow(sub_rows(e, 0, live)), PerRow(sub_rows(prev, 0, live)), Shared(ew),
+                                    Shared(hw)),
+                       (PerRow(sub_rows(out, 0, live)),), (node.id,), hint=hint_of(node, roots[0].name if roots else "", "eh_norm"),
+                       kernels=(EH_NORM_KERNEL,),
+                       attribution=attribution_for(ctx, live, node.phase), pattern=self.name)
