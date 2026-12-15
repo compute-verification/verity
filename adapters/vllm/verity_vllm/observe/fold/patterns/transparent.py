@@ -184,9 +184,9 @@ class TransparentTritonMetadata:
     integer aten ops → `Transparent(noop)`.  A launch with any floating-point pointer is not covered (a compute pattern
     must explain it).
 
-    In a step that verifies draft tokens (`step_verifies_drafts`) no integer-only launch but V1's slot mapping (`VERIFY_METADATA`,
-    which reads only positions and the block table) is taken as metadata, and in the draft phase none but the padded proposer's
-    (`DRAFT_METADATA`) is: each is refused by
+    In a step that verifies draft tokens (`step_verifies_drafts`) no integer-only launch but V1's slot mapping and the indexer's
+    prefill chunks (`VERIFY_METADATA`, which read only positions, lengths and the block table) is taken as metadata, and in the
+    draft phase none but the padded proposer's and the prefill chunks (`DRAFT_METADATA`) is: each other is refused by
     name, since there one may carry draft ids (`_combine_sampled_and_draft_tokens_kernel` writes them into the input ids), the
     next token (`eagle_prepare_next_token_padded_kernel` picks each request's last accepted slot) or accepted counts
     (`_get_num_sampled_and_rejected_kernel`, `eagle_prepare_inputs_padded_kernel`), values that no pattern folds yet."""
@@ -213,10 +213,14 @@ class TransparentTritonMetadata:
 #: the integer-only launches of the draft phase that are its metadata (vLLM d9105ea80 `v1/spec_decode/utils.py`): each request's
 #: valid count, the row its later passes continue from and each pass's positions and slots, which the step's sample and block
 #: tables state (`draft`); the next token `eagle_prepare_next_token_padded_kernel` picks is an id the draft layer reads from memory
-DRAFT_METADATA = frozenset(f"vllm.v1.spec_decode.utils.{k}" for k in (
-    "eagle_prepare_next_token_padded_kernel", "eagle_prepare_inputs_padded_kernel", "eagle_step_slot_mapping_metadata_kernel"))
+#: the indexer's prefill chunk metadata (`v1/attention/backends/mla/indexer.py`): of each request's query start and sequence
+#: lengths, the request each row belongs to and the first and last key it attends to; it reads no id and no count of accepted tokens
+PREFILL_CHUNKS = "vllm.v1.attention.backends.mla.indexer.BuildPrefillChunkMetadataKernel.kernel"
 
-VERIFY_METADATA = frozenset({"vllm.v1.worker.block_table.ComputeSlotMappingKernel.kernel"})
+DRAFT_METADATA = frozenset({PREFILL_CHUNKS, *(f"vllm.v1.spec_decode.utils.{k}" for k in (
+    "eagle_prepare_next_token_padded_kernel", "eagle_prepare_inputs_padded_kernel", "eagle_step_slot_mapping_metadata_kernel"))})
+
+VERIFY_METADATA = frozenset({"vllm.v1.worker.block_table.ComputeSlotMappingKernel.kernel", PREFILL_CHUNKS})
 
 
 def step_verifies_drafts(ctx: StepContext) -> bool:

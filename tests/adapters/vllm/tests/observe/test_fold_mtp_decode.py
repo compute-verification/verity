@@ -9,7 +9,10 @@ import pytest
 from tests.observe.test_fold_glm53_dsa_launches import view
 from verity_vllm.observe.events import RunHeader, SampleEnd, StepStart, TritonLaunch
 from verity_vllm.observe.fold.patterns import draft, dsa_patterns
-from verity_vllm.observe.fold.patterns.embedding import EMBED_EH_NORM_SRC_SHA, FusedEmbedEhNorm
+from verity_vllm.observe.fold.patterns.embedding import (
+    EMBED_EH_NORM_SRC_SHA,
+    FusedEmbedEhNorm,
+)
 from verity_vllm.observe.fold.patterns.sampling import LogitsGather, TokenSelectArgmax
 from verity_vllm.observe.fold.patterns.spec_verify import (
     REJECTION_GREEDY_SRC_SHA,
@@ -18,6 +21,7 @@ from verity_vllm.observe.fold.patterns.spec_verify import (
     sampled_element,
 )
 from verity_vllm.observe.fold.patterns.transparent import (
+    PREFILL_CHUNKS,
     SCRATCH_F32_UPCASTS,
     SCRATCH_INT_COPIES,
     TransparentAten,
@@ -322,6 +326,10 @@ def test_only_the_proposers_integer_launches_are_metadata_in_the_draft_phase_and
     assert isinstance(off, Unsupported) and "in the draft phase" in off.reason
     slots = TransparentTritonMetadata().match(_triton(SLOTS, "", ints, {}, [2], phase="other"), ctx)
     assert isinstance(slots, Transparent) and slots.effect == "noop"
+    # the indexer's prefill chunks read row geometry alone: metadata in either phase of a step that prefills under drafting
+    for phase in ("draft", "other"):
+        chunks = TransparentTritonMetadata().match(_triton(PREFILL_CHUNKS, "", ints, {}, [2], phase=phase), ctx)
+        assert isinstance(chunks, Transparent) and chunks.effect == "noop"
     other = TransparentTritonMetadata().match(_triton("vllm.x._combine_kernel", "", ints, {}, [2], phase="other"), ctx)
     assert isinstance(other, Unsupported) and "verifies draft tokens" in other.reason
 
