@@ -91,16 +91,7 @@ from typing import Any
 from verity.circuits.codec import encode_program, program_digest
 from verity.circuits.defs import Body, Builder, CompositeDefinition, bind
 from verity.circuits.program import Program
-from verity.circuits.refs import (
-    Affine,
-    Coll,
-    Refs,
-    array_of,
-    broadcast,
-    concat,
-    runs,
-    tuple_of,
-)
+from verity.circuits.refs import Affine, Coll, Refs, array_of, concat, runs, tuple_of
 from verity.circuits.types import Array, RecordType, Type, Value
 from verity.circuits.types import Tuple as TupleT
 
@@ -124,6 +115,7 @@ from verity_vllm.observe.events import (
     ViewDesc,
 )
 from verity_vllm.observe.fold.carried import CarriedInputs
+from verity_vllm.observe.fold.copies import CopySources, repeated
 from verity_vllm.observe.fold.memory import MemoryModel, Unresolved, compact_refs
 from verity_vllm.observe.fold.patterns import spec_verify as SV
 from verity_vllm.observe.fold.patterns.collectives import (
@@ -136,10 +128,6 @@ from verity_vllm.observe.fold.patterns.target import (
     WeightOnlyCalls,
     _targets,
     target_of_header,
-)
-from verity_vllm.observe.fold.patterns.transparent import (
-    SCRATCH_F32_UPCASTS,
-    SCRATCH_INT_COPIES,
 )
 from verity_vllm.observe.fold.resolver import (
     Collective,
@@ -169,6 +157,7 @@ from verity_vllm.observe.fold.resolver import (
     resolve_step,
     spec_label,
     tail_of,
+    unstated_reads,
     whole_view,
 )
 from verity_vllm.observe.fold.summary import REFERENCE_INTEGRITY_RULE, summarize  # noqa: F401  (re-exported: fold_compare, tests)
@@ -347,11 +336,7 @@ class _Fold:
         self.token_refs: dict[tuple[int, int], Refs] = {}
         self.weight_roots: dict[tuple, list[tuple[str, int]]] = {}
         self.n_alloc = self.n_free = 0
-        # this step's copies that carry no value of their own (an exact widening, an integer copy), by the source's
-        # allocation: the copies' allocations still live, whose readers read the source (`transparent.widened_source`,
-        # `SCRATCH_INT_COPIES`), and of those sources the ones the device has freed
-        self.widened: dict[int, set[int]] = {}
-        self.freed_sources: set[int] = set()
+        self.copies = CopySources(self.mem.free, self.notes)
         self.cur_step: int = -1
         self.cur_start: StepStart | None = None
         self.cur_resolution: int = -1
@@ -486,29 +471,9 @@ class _Fold:
         self._journal("alloc", None, None, alloc=ev.alloc, what=f"nbytes={getattr(ev, 'nbytes', None)} gen={getattr(ev, 'generation', None)}")
 
     def _free(self, ev: StorageFree) -> None:
-        """The allocation holds nothing from here on. The source of an exact widening or of an integer copy whose copy
-        is still live stays as it is until the copy is freed or the step ends: the copy holds its values, and its
-        readers read them of the source (a sampler's ``logits[rows].to(float32)``, whose gathered rows the device frees
-        at once; a verify's bonus ids, the int32 copy of an argmax's int64 output)."""
-        if self.widened.get(ev.alloc):
-            self.freed_sources.add(ev.alloc)
-        else:
-            self._release(ev.alloc)
+        self.copies.free(ev.alloc)       # but the source of a live copy, kept until its copy is freed or the step ends
         self.n_free += 1
         self._journal("free", None, None, alloc=ev.alloc, what="")
-
-    def _release(self, alloc: int) -> None:
-        """Free ``alloc``, and with it each freed source it was the last live copy of."""
-        try:
-            self.mem.free(alloc)
-        except KeyError:
-            self.notes.append(f"StorageFree of unknown allocation {alloc}")
-        for source, copies in self.widened.items():
-            if alloc in copies:
-                copies.discard(alloc)
-                if not copies and source in self.freed_sources:
-                    self.freed_sources.discard(source)
-                    self._release(source)
 
     def _journal(self, kind: str, view: ViewDesc | None, refs: Refs | None, *, alloc: int | None = None, rows: list | None = None,
                  what: str = "", event: int | None = None) -> None:
@@ -585,11 +550,7 @@ class _Fold:
         ctx = StepContext(self.header, start, se.sample, se.links, self.roots_by_alloc, self.config, self.profile, buffers=self.buffers)
         self._write_tokens(start, se.links)
         resolutions = resolve_step(se, ctx)
-        self.widened = {}
-        for copies in (SCRATCH_F32_UPCASTS, SCRATCH_INT_COPIES):
-            for wide, (narrow, _) in ctx.scratch.get(copies, {}).items():
-                if wide != narrow.alloc:
-                    self.widened.setdefault(narrow.alloc, set()).add(wide)
+        self.copies.begin(ctx.scratch)
         x01 = ctx.scratch.get(X01_SCRATCH_KEY)
         if x01:                                    # [X-01] record the target fact the resolver admitted (host SM count, not the profile pin)
             self.notes.append(f"step {start.step} target: {x01['launches']} persistent-GEMM launches pinned to NUM_SMS={x01['pinned']} "
@@ -627,9 +588,7 @@ class _Fold:
             self._execute(r, root)
             nxt += 1
         self._sample_end(se)
-        for alloc in sorted(self.freed_sources):
-            self.mem.free(alloc)
-        self.widened, self.freed_sources = {}, set()
+        self.copies.end()
         by_spec = {k: v - by_spec_before.get(k, 0) for k, v in self.report.by_spec.items() if v - by_spec_before.get(k, 0)}
         self.steps.append({"step": start.step, "rows": len(start.rows), "roots": len(se.roots),
                            "computes": self.report.computes - computes_before, "nodes": len(self.B.nodes) - node_lo,
@@ -844,8 +803,7 @@ class _Fold:
             if isinstance(piece, Const):
                 if int(piece.width) != w or not piece.shared:
                     raise FoldError(f"{what}: a piece's Const{piece.width} is not a shared constant of the parameter's {w}-bit leaves")
-                one, k = self._const(piece, Value(w), c, pname).refs, int(piece.count)
-                parts += [broadcast(one.space, one.idx, one.base, k)] if isinstance(one, Affine) and one.count == 1 else [one] * k
+                parts += repeated(self._const(piece, Value(w), c, pname).refs, int(piece.count))
             else:
                 self._check_width(ptype, piece, what, token=(w == I32.w))
                 if piece not in read:
@@ -1038,12 +996,7 @@ class _Fold:
                     "output_views": []}
             if getattr(c, "roots", ()):
                 meta["operand_roots"] = list(c.roots)     # per-operand weight names (multi-weight Computes)
-            # what an operand reads that its one view does not say: a row's pieces, and the rows gathered off one ascending run
-            for j, op in enumerate(c.operands):
-                if isinstance(op, Pieces):
-                    meta.setdefault("operand_pieces", {})[j] = op.rows[i]
-                elif isinstance(op, GatherMany) and meta["operand_views"][j] is op.view:
-                    meta.setdefault("gathered_rows", {})[j] = op.indices[i]
+            meta.update(unstated_reads(c.operands, meta["operand_views"], i))
             held = self._coll_prep.get(id(c))
             prep = held[1] if held is not None and held[0] is c else None
             if prep is not None:                          # the row's collective identity + the peers field it reads

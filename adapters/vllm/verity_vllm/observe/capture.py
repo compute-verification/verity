@@ -53,6 +53,7 @@ from typing import Any
 
 import numpy as np
 import torch
+from torch.utils._python_dispatch import _disable_current_modes
 
 from verity_vllm.engine import hooks
 from verity_vllm.engine.build import Engine
@@ -356,7 +357,6 @@ class Capture:
                 self._snapshot_weights(st)
             if self.cfg.snapshot_wanted is not None:
                 # a root no call is handed (a weight a kernel reads inside another call): the views named of it, before every call
-                from torch.utils._python_dispatch import _disable_current_modes
                 with _disable_current_modes():
                     for path, views in self.cfg.snapshot_wanted.get(ROOTS_EVENT, {}).items():
                         t = self._root_named.get(path.removeprefix(ROOT_PATH))
@@ -368,7 +368,6 @@ class Capture:
         """Every weight and buffer root's spanned bytes, written synchronously as event -1 (before every call), once."""
         assert self.cfg.snapshot_dir is not None
         t0 = time.perf_counter()
-        from torch.utils._python_dispatch import _disable_current_modes
         with _disable_current_modes():
             for view, t in self._root_tensors:
                 if t.numel():
@@ -647,8 +646,6 @@ class Capture:
         if self.cfg.snapshot_wanted is not None and eid not in self.cfg.snapshot_wanted:
             return
         try:
-            from torch.utils._python_dispatch import _disable_current_modes
-
             cap = self.cfg.snapshot_max_bytes if self.cfg.snapshot_max_bytes_op is None else self.cfg.snapshot_max_bytes_op
             with _disable_current_modes():
                 self._snap_struct(eid, "args", args, cap)
@@ -667,8 +664,6 @@ class Capture:
         if self.cfg.snapshot_wanted is not None and eid not in self.cfg.snapshot_wanted:
             return
         try:
-            from torch.utils._python_dispatch import _disable_current_modes
-
             with _disable_current_modes():
                 for k, v in bound.items():
                     if isinstance(v, torch.Tensor):

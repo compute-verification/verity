@@ -229,6 +229,18 @@ def operand_view(op: Operand, i: int) -> ViewDesc | None:
     raise TypeError(f"unknown operand {type(op).__name__}")
 
 
+def unstated_reads(operands: tuple, views: list, i: int) -> dict[str, dict[int, Any]]:
+    """What row i's operands read that their one view (``views``, by operand) does not say, by operand: a row's pieces
+    (``operand_pieces``) and the rows gathered off the table, where they are no one ascending run (``gathered_rows``)."""
+    out: dict[str, dict[int, Any]] = {}
+    for j, op in enumerate(operands):
+        if isinstance(op, Pieces):
+            out.setdefault("operand_pieces", {})[j] = op.rows[i]
+        elif isinstance(op, GatherMany) and views[j] is op.view:
+            out.setdefault("gathered_rows", {})[j] = op.indices[i]
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------------
 # resolutions
 # ---------------------------------------------------------------------------------------------------------
