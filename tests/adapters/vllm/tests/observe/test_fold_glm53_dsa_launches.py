@@ -815,6 +815,8 @@ def test_a_canonical_selectors_row_past_topk_is_the_top_set_of_its_mqa_logits_ro
                   [view(41, (1, 2304)), view(3, (1, 1), "int32"), view(TOPK_ALLOC, (1, 2048), "int32"), view(4, (1048576,), "uint8"), 2048, 2304])
     off = D.DsaTopK().match(other, ctx)
     assert isinstance(off, Unsupported) and off.reason == "canonical top-k row's logits are not its MQA logits row"
+    # the refused call wrote the row's indices all the same: the settings of the call before are no longer the row's
+    assert D._state(ctx).get("long_rows", {}) == {}
 
 
 ROTARY = ("_C::rotary_embedding(Tensor positions, Tensor($0! -> ) query, Tensor($1! -> )? key, int head_size, Tensor cos_sin_cache, "

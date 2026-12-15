@@ -556,6 +556,7 @@ class DsaTopK:
         if node.is_triton or name not in (TOPK_PREFILL, TOPK_DECODE, TOPK_PERSISTENT):
             return None
         a = bound_args(node)
+        long = _state(ctx).pop("long_rows", {})     # the rows this call writes lose their settings, and all do where it names none
         if name == TOPK_PERSISTENT:
             pos = node.enter.args
             out, topk = (pos[2], pos[4]) if len(pos) >= 5 else (None, None)
@@ -569,6 +570,7 @@ class DsaTopK:
         if isinstance(rows, Unsupported):
             return rows
         parts: list[Compute] = []
+        long = {r: kept for r, kept in long.items() if not rows.start <= r < rows.stop}
         kernel = {TOPK_PREFILL: "topKPerRowPrefill", TOPK_DECODE: "cooperative_topk", TOPK_PERSISTENT: "persistent_topk"}[name]
         logits = a.get("logits", node.enter.args[0] if node.enter.args else None)
         mqa = _module_state(ctx, node).get("mqa_rows", {})
@@ -598,11 +600,12 @@ class DsaTopK:
                         Compute(bind(dsa_topk_mask.DsaButterflySettings, N=N, K=2048), 1, (PerRow(mask),), (PerRow(sw),), (),
                                 hint=f"{_module(node)}/topk_settings[t={position}]", kernels=(kernel,),
                                 attribution=((req, int(position)),), pattern=self.name)]
-                _state(ctx).setdefault("long_rows", {})[rows.start + i] = (N, sw)
+                long[rows.start + i] = (N, sw)
             parts.append(Compute(spec, 1, ins, (PerRow(_one_row(out, i)),), (node.id,) if not parts else (),
                                  hint=f"{_module(node)}/topk[t={position}]", kernels=(kernel,),
                                  attribution=((req, int(position)),), pattern=self.name))
             parts += more
+        _state(ctx)["long_rows"] = long
         return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
 
 
