@@ -88,7 +88,11 @@ from verity_vllm.observe.fold.resolver import (
     scratch_view,
 )
 from verity_vllm.observe.fold.tree import TreeNode
-from verity_vllm.program.frontend.rules.vllm_dsa import PAD_SCORE, long_row_keys
+from verity_vllm.program.frontend.rules.vllm_dsa import (
+    MAX_LOGITS,
+    PAD_SCORE,
+    long_row_keys,
+)
 from verity_vllm.program.frontend.rules.vllm_dsa_fp8 import DS_MLA_TILE
 
 NORM_KERNEL = "_fused_norm_rope_kernel"
@@ -471,7 +475,9 @@ class DsaMqaAllocation:
     """The f32 allocation DeepGEMM fills without an observer dispatch event: one per launch of the layer's indexer, in vLLM's order --
     each prefill chunk's ``fp8_mqa_logits`` ``[align(rows, 4), width]``, its row of request j at position p holding p + 1 logits from
     column ``cu_j`` (the request's first key among the chunk's gathered keys, `DsaMqaGather`), then the decodes' ``fp8_paged_mqa_logits``
-    ``[decode rows, width]`` from column 0."""
+    ``[decode rows, width]`` from column 0.  A request whose rows × keys pass vLLM's logits budget alone (`vllm_dsa.MAX_LOGITS`) is
+    launched in runs of ``MAX_LOGITS // keys`` rows (`split_indexer_prefill_chunks`), each an allocation over the keys its one
+    gather staged."""
 
     name = "dsa.mqa_logits.invisible_deepgemm"
 
@@ -485,7 +491,7 @@ class DsaMqaAllocation:
         if len(outs) != 1 or outs[0].dtype != "float32" or outs[0].rank != 2:
             return None
         out = outs[0]
-        if ms.get("mqa_keys") is None and not ms["mqa_launches"][0]:
+        if ms.get("mqa_keys") is None and not ms.get("mqa_rest") and not ms["mqa_launches"][0]:
             return None
         q, w, ix = (ms.get(k) for k in ("index_q", "index_weights", "index_cache"))
         if not (isinstance(q, ViewDesc) and isinstance(w, ViewDesc) and isinstance(ix, IndexCache)):
@@ -512,26 +518,35 @@ class DsaMqaAllocation:
                                   GatherMany(ix.scales, (tuple(map(ix.scale, slots)),))),
                                  (PerRow(ov),), (node.id,) if not parts else (), hint=f"{_module(node)}/mqa[t={position}]",
                                  kernels=("fp8_mqa_logits", "fp8_paged_mqa_logits"), attribution=((req, int(position)),), pattern=self.name))
-        if not any(ms["mqa_launches"]):
+        if not any(ms["mqa_launches"]) and not ms.get("mqa_rest"):
             ms.pop("mqa_after", None)
         return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
 
     @staticmethod
     def _launch(node: TreeNode, ctx: StepContext, ms: dict, out: ViewDesc) -> list[tuple[int, int]] | Unsupported:
         """(step row, first key column) of each logits row the allocation holds: the next prefill chunk when a gather staged its keys,
-        else the decodes."""
+        the next run of rows of a request launched in several (``mqa_rest``: its rows left, a launch's rows and its keys), else the decodes."""
         decode, prefill = ms["mqa_launches"]
-        keys = ms.pop("mqa_keys", None)
+        keys, rest = ms.pop("mqa_keys", None), ms.pop("mqa_rest", None)
+        more: list[tuple[int, int]] = []
         if keys is not None:
             rows, total = [], 0
             while prefill and total < keys:
                 req, rws = prefill.pop(0)
                 rows += [(i, total) for i in rws]
                 total += int(ctx.start.seq_lens.get(req, 0))
+            run = max(1, MAX_LOGITS // total) if total else len(rows)
+        elif rest:
+            rows, run, total = rest
+            keys = total
+        if keys is not None:
+            rows, more = rows[:run], rows[run:]
             height = -(-len(rows) // 4) * 4
         else:
             rows, total, height = [(i, 0) for i in decode], 0, len(decode)
             decode.clear()
+        if more:
+            ms["mqa_rest"] = (more, run, total)
         if not rows or total != (keys or 0) or out.shape[0] != height or not is_row_major(out):
             return unsupported(node, "MQA logits allocation is not the next indexer launch's: a prefill chunk of whole requests over the keys "
                                "its gather staged ([align(rows, 4), width]), else the decodes ([rows, width])", allocation=repr(out),

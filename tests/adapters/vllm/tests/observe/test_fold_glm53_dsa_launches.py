@@ -168,6 +168,27 @@ def test_each_prefill_chunk_is_its_own_gather_and_allocation():
         [(("b", p), p * 512) for p in range(3)]
 
 
+def test_a_request_past_the_logits_budget_is_launched_in_runs_of_rows_over_one_gathers_keys(monkeypatch):
+    """vLLM holds a launch's rows × keys to its logits budget: a request of 11 rows at 11 keys under a budget of 44 words is
+    launched in runs of 4 rows, each an allocation of its own over the keys the one gather staged, then the decodes."""
+    monkeypatch.setattr(D, "MAX_LOGITS", 44)
+    ctx = _ctx([("a", [19]), ("b", range(11))])
+    D.DsaMqaGather().match(_gather(2, 11), ctx)
+    got = [_logits(D.DsaMqaAllocation().match(_empty(3 + i, (4, 512), 40 + i), ctx)) for i in range(3)]
+    assert [[(a, off) for _s, a, off, _sh in run] for run in got] == [
+        [(("b", p), (p - lo) * 512) for p in range(lo, min(lo + 4, 11))] for lo in (0, 4, 8)]
+    assert got[2][-1] == ("DsaMqaLogits_v3{N=11,H=32,D=128}", ("b", 10), 2 * 512, (1, 11))
+    ms = D._state(ctx)["modules"][LAYER]
+    assert "mqa_rest" not in ms and ms["mqa_rows"][11].alloc == 42 and ms["mqa_rows"][1].alloc == 40
+    assert _logits(D.DsaMqaAllocation().match(_empty(7, (1, 512), 50), ctx)) == [("DsaMqaLogits_v3{N=20,H=32,D=128}", ("a", 19), 0, (1, 20))]
+    # a run of other than the budget's rows is refused, naming the keys its gather staged
+    ctx = _ctx([("b", range(11))])
+    D.DsaMqaGather().match(_gather(2, 11), ctx)
+    assert isinstance(D.DsaMqaAllocation().match(_empty(3, (4, 512), 40), ctx), Group)
+    off = D.DsaMqaAllocation().match(_empty(4, (8, 512), 41), ctx)
+    assert isinstance(off, Unsupported) and off.reason == NOT_NEXT and (off.detail["gathered_keys"], off.detail["rows"]) == (11, 4)
+
+
 def test_a_single_prefill_of_256_rows_folds_as_before():
     """B1's prefill: [256, 512], row t at column 0."""
     ctx = _ctx([("a", range(256))])
