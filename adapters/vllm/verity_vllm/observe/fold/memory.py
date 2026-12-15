@@ -69,6 +69,7 @@ Implementation notes
 
 from __future__ import annotations
 
+import math
 from bisect import bisect_right
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -82,6 +83,7 @@ from verity.circuits.refs import (
     broadcast,
     concat,
     runs,
+    spell,
 )
 
 from verity_vllm.observe.events import StorageAlloc, ViewDesc
@@ -90,6 +92,7 @@ from verity_vllm.observe.fold.views import (
     collapsed_dims,
     element_runs,
     row_view,
+    rows_view,
 )
 
 
@@ -133,11 +136,16 @@ def flat_parts(r: Refs) -> list[Refs]:
     return out
 
 
+#: a view of more leading-axis parts than this is read as the one `Grid` that spells it, not as a `Concat` of them
+_MAX_GEOMETRY_PARTS = 4096
+
+
 def geometry_refs(space: str, idx: int, base: int, shape: tuple[int, ...], strides: tuple[int, ...]) -> Refs:
     """Refs of a view with collapsed geometry `(shape, strides)` over one producer whose leaf for storage
     element `e` is `base + (e - e_0)` (`base` is the leaf of the view's first element).  Normal form as in
     `strided_views._strided_refs`: `Affine` (one contiguous axis), `Strided` (one strided axis or two axes),
-    `Concat` over the leading axis beyond that."""
+    `Concat` over the leading axis beyond that; where that would hold more than `_MAX_GEOMETRY_PARTS` two-axis
+    parts (a permuted view of an expert layer's whole weight), the `Grid` that spells the same sequence."""
     if not shape:
         return Affine(space, idx, base, 1)
     if len(shape) == 1:
@@ -150,6 +158,10 @@ def geometry_refs(space: str, idx: int, base: int, shape: tuple[int, ...], strid
     if len(shape) == 2:
         (n0, n1), (s0, s1) = shape, strides
         return Strided(space, idx, base, n1, s0, s1, n0 * n1)
+    if math.prod(shape[:-2]) > _MAX_GEOMETRY_PARTS:
+        # one lane of `shape[-1]` leaves a period, the other axes its levels from the innermost out: O(rank), where the
+        # Concat holds a part for every index of the leading axes
+        return spell(shape[-1], [(space, idx, base, strides[-1], tuple(zip(shape[-2::-1], strides[-2::-1])))])
     n0, s0 = shape[0], strides[0]
     return Concat([geometry_refs(space, idx, base + i * s0, shape[1:], strides[1:]) for i in range(n0)])
 
@@ -318,6 +330,8 @@ class _Interval:
         return f"[{self.lo},{self.hi}) {self.dtype} {self.refs!r}"
 
 
+#: a gathered read takes this many consecutive rows, or more, as one view
+_MIN_ROW_RUN = 4
 #: distinct gathered-row geometries memoised per allocation; beyond this a geometry's rows are read uncached
 _MAX_ROW_GEOMS = 256
 #: a write overlapping more cached rows than this clears the allocation's row cache instead of popping row by row
@@ -657,7 +671,23 @@ class MemoryModel:
             a.row_geoms[gk] = (lo0, stride, hi0 - lo0)
         cache = a.row_cache
         parts: list[Refs] = []
-        for i in indices:
+        tiled = view.rank >= 2 and a.row_geoms[gk][1] == a.row_geoms[gk][2]
+        at, n = 0, len(indices)
+        while at < n:
+            i = indices[at]
+            end = at + 1
+            while tiled and end < n and indices[end] == indices[end - 1] + 1:
+                end += 1
+            if end - at >= _MIN_ROW_RUN:
+                # consecutive rows that tile the storage are one view: one read, of the sequence the rows' reads make
+                try:
+                    parts.append(self.read(rows_view(view, i, indices[end - 1] + 1)))
+                    self._n_reads += end - at - 1
+                    at = end
+                    continue
+                except Unresolved:
+                    self._n_unresolved -= 1     # read again a row at a time, which raises what a row's read raises
+            at += 1
             key = (gk, i)
             r = cache.get(key)
             if r is None:
