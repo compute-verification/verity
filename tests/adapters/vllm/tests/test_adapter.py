@@ -329,6 +329,8 @@ def test_a_fold_past_its_seconds_or_whose_process_ends_is_stopped_and_its_step_i
     one, two, three = A._bounded(_job, jobs, 2, 3600.0, context="fork")
     assert (one["units"], three["units"]) == ({1: {"kind": "call"}}, {3: {"kind": "call"}})
     assert two["unread"] == "the fold's process ended with code 7 and no result"
+    # with no limit of seconds, a process that ends is still seen
+    assert [got.get("unread") for got in A._bounded(_job, jobs, 2, None, context="fork")] == [None, two["unread"], None]
     (stopped,) = A._bounded(_job, [{"how": "stuck"}], 1, 0.0, context="fork")
     assert stopped["unread"] == "the fold was stopped after 0 s"
     with pytest.raises(RuntimeError, match="a fold raised:(?s:.*)ValueError: no such view"):

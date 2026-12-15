@@ -181,8 +181,9 @@ class Adapter:
     the served one (``header``: the advice's first record, the served engine's configuration) that executes eagerly.
     With ``evaluate`` a replay keeps, beside a named Call's values, the weights its Definition reads, and the Call's
     Definition is evaluated on them (`check.match.recorded.Recorded.evaluate`). ``workers`` is how many processes
-    fold a replay's recordings, a step of a rank each (0: this one); under ``fold_s`` each fold is a process of its
-    own, and one that takes more seconds or ends without a result is stopped: its step's values are then unread."""
+    fold a replay's recordings, a step of a rank each (0: this one), each fold a process of its own: of one that ends
+    without a result (killed for its memory, say), or under ``fold_s`` takes more seconds and is stopped, the step's
+    values are unread."""
 
     def __init__(self, directory: Path, phi: Phi, checkpoint: Path, *,
                  second: Callable[[dict[str, Any]], Any] | None = None, evaluate: bool = False, workers: int = 0,
@@ -466,13 +467,8 @@ class Epoch:
 
     def _jobs(self, job: Callable[[dict[str, Any]], dict[str, Any]], jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         workers = min(self.adapter.workers if self.adapter else 0, len(jobs))
-        if workers and self.adapter.fold_s is not None:
+        if workers > 1 or workers and self.adapter.fold_s is not None:
             return _bounded(job, jobs, workers, self.adapter.fold_s)
-        if workers > 1:
-            import multiprocessing
-
-            with multiprocessing.get_context("spawn").Pool(workers) as pool:
-                return pool.map(job, jobs, chunksize=1)
         return [job(j) for j in jobs]
 
     def _stage_two(self, blocks: list[StageTwo]) -> dict[Block, tuple[Values, Values]]:
@@ -589,11 +585,11 @@ def _send(job: Callable[[dict[str, Any]], dict[str, Any]], arg: dict[str, Any], 
         to.close()
 
 
-def _bounded(job: Callable[[dict[str, Any]], dict[str, Any]], jobs: list[dict[str, Any]], workers: int, limit_s: float,
-             context: str = "spawn") -> list[dict[str, Any]]:
+def _bounded(job: Callable[[dict[str, Any]], dict[str, Any]], jobs: list[dict[str, Any]], workers: int,
+             limit_s: float | None, context: str = "spawn") -> list[dict[str, Any]]:
     """``job`` on each of ``jobs``, a process each and ``workers`` at a time, in the jobs' order: a job's result, or,
-    of one that took over ``limit_s`` seconds or whose process ended without one (killed for its memory, say),
-    ``unread`` with why. A job that raises is raised here."""
+    of one that took over ``limit_s`` seconds (None: no limit) or whose process ended without one (killed for its
+    memory, say), ``unread`` with why. A job that raises is raised here."""
     import multiprocessing
     from multiprocessing.connection import wait
 
@@ -609,7 +605,8 @@ def _bounded(job: Callable[[dict[str, Any]], dict[str, Any]], jobs: list[dict[st
             there.close()
             running[here] = (i, process, time.monotonic())
         now = time.monotonic()
-        for conn in wait(list(running), timeout=max(0.0, min(t + limit_s - now for _, _, t in running.values()))):
+        left = None if limit_s is None else max(0.0, min(t + limit_s - now for _, _, t in running.values()))
+        for conn in wait(list(running), timeout=left):
             i, process, t = running.pop(conn)
             try:
                 ok, got = conn.recv()
@@ -626,7 +623,7 @@ def _bounded(job: Callable[[dict[str, Any]], dict[str, Any]], jobs: list[dict[st
             out[i] = got
         now = time.monotonic()
         for conn, (i, process, t) in list(running.items()):
-            if now - t >= limit_s:
+            if limit_s is not None and now - t >= limit_s:
                 process.kill()
                 process.join()
                 conn.close()

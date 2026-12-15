@@ -33,7 +33,7 @@ import hashlib
 import json
 import re
 import time
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -259,18 +259,26 @@ class Recorded:
         return {"kind": "wire", "op": op}
 
     def template(self, step: int) -> dict[str, Any]:
-        """Step ``step`` as a description states it: ``units``, each of its Calls in the order the fold made them, with
-        its Definition's id, its site and, for each operand, what it reads (`_sources`): a result of a Call of the
-        step by that Call's place among ``units``, a registered value by its place among the weights, an input by its
-        name's class, and what an earlier step left as one mark; and ``gaps``, the engine's calls no Definition states,
-        counted by name. It holds no value."""
+        """Step ``step`` as a description states it: ``units``, its Calls in the order the fold made them, adjacent
+        equal ones once with how many they are (the rows of one launch, mostly): each with its Definition's id, its
+        site and, for each operand, what it reads (`_sources`): a result of a Call of the step by how many Calls
+        before this one that Call is, a registered value by its place among the weights, an input by its name's
+        class, and what an earlier step left as one mark; ``count``, how many Calls they are; and ``gaps``, the
+        engine's calls no Definition states, counted by name. It holds no value, and its size is the step's distinct
+        Calls', not its rows'."""
         nodes = sorted((m for m in self.res.instances if m["step"] == step), key=lambda m: m["node"])
         place = {m["node"]: i for i, m in enumerate(nodes)}
         names = [name for name, _ in self.res.params]
-        units = [[m["_spec"].id if "_spec" in m else str(m.get("spec")), re.sub(r"t=\d+", "t=N", str(m.get("name"))),
-                  [_sources(arg.refs, place, names) for arg in self.res.body.nodes[m["node"]].args]] for m in nodes]
+        units: list[list] = []
+        for at, m in enumerate(nodes):
+            unit = [m["_spec"].id if "_spec" in m else str(m.get("spec")), re.sub(r"t=\d+", "t=N", str(m.get("name"))),
+                    [_sources(arg.refs, place, names, at) for arg in self.res.body.nodes[m["node"]].args]]
+            if units and units[-1][:3] == unit:
+                units[-1][3] += 1
+            else:
+                units.append([*unit, 1])
         gaps = Counter(self._op[t] for t in self._gaps if self._step.get(t) == step)
-        return {"units": units, "gaps": dict(sorted(gaps.items())),
+        return {"units": units, "count": len(nodes), "gaps": dict(sorted(gaps.items())),
                 "calls": sum(1 for t, s in self._step.items() if s == step and self._top[t] == t),
                 "unread": sum(1 for t in self._failed if self._step.get(t) == step)}
 
@@ -378,26 +386,39 @@ def _parts(refs: Any) -> Iterable[tuple[str, int, int, int, tuple]]:
             yield (*run, ())
 
 
-def _sources(refs: Any, place: Mapping[int, int], names: list[str]) -> list[list]:
-    """What an operand reads (`Recorded.template`), a source a part of its references, adjacent equal ones once:
-    ``["n", unit, base, count, shape]`` a result of the step's unit ``unit``; ``["w", base, count, shape]`` the
-    registered values; ``["p", class, count, shape]`` an input, by its name without its numbers; ``["h"]`` what an
-    earlier step left (a result of one, or a value carried in); ``["cut", parts, count]`` parts left out."""
+#: an operand of more sources is described by its first and last `SOURCES // 2` and how many it leaves out
+SOURCES = 32
+
+
+def _sources(refs: Any, place: Mapping[int, int], names: list[str], at: int) -> list[list]:
+    """What an operand of the step's unit ``at`` reads (`Recorded.template`), a source a part of its references,
+    adjacent equal ones once: ``["n", back, base, count, shape]`` a result of the unit ``back`` units before this
+    one; ``["w", base, count, shape]`` the registered values; ``["p", class, count, shape]`` an input, by its name
+    without its numbers; ``["h"]`` what an earlier step left (a result of one, or a value carried in); ``["cut",
+    parts, count]`` parts left out; of more than `SOURCES`, the first and the last, with ``["more", sources]``
+    between them for those left out."""
     out: list[list] = []
+    last: deque[list] = deque(maxlen=SOURCES // 2)
+    more = 0
     for space, idx, base, count, shape in _parts(refs):
         if space == "cut":
             src = ["cut", idx, count]
         elif space == "n":
-            src = ["n", place[idx], base, count, list(shape)] if idx in place else ["h"]
+            src = ["n", at - place[idx], base, count, list(shape)] if idx in place else ["h"]
         elif names[idx].startswith("carried_"):
             src = ["h"]
         elif names[idx] == "weights":
             src = ["w", base, count, list(shape)]
         else:
             src = ["p", re.sub(r"\d+", "N", names[idx]), count, list(shape)]
-        if not (src == ["h"] and out and out[-1] == src):
+        if src == ["h"] and (last[-1] if last else out[-1] if out else None) == src:
+            continue
+        if len(out) < SOURCES // 2:
             out.append(src)
-    return out
+        else:
+            more += len(last) == last.maxlen
+            last.append(src)
+    return [*out, *([["more", more]] if more else []), *last]
 
 
 def _fold(job: Mapping[str, Any], values: bool) -> Recorded:
@@ -442,7 +463,7 @@ def name_calls(job: Mapping[str, Any]) -> dict[str, Any]:
         with gzip.open(Path(job["templates"]) / f"{digest}.json.gz", "wb") as f:
             f.write(text)
     return {"units": units, "wanted": rec.wanted(calls, weights=bool(job.get("weights"))), "peers": rec.wanted_of_peers(),
-            "template": {"sha256": digest, "units": len(template["units"]), "gaps": template["gaps"],
+            "template": {"sha256": digest, "units": template["count"], "gaps": template["gaps"],
                          "calls": template["calls"], "unread": template["unread"], "bytes": len(text),
                          "why": rec.gap_reasons(job["step"])},
             "fold_s": fold_s, "s": time.monotonic() - t}

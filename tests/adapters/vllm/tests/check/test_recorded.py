@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate_batch
-from verity.circuits.refs import Affine
+from verity.circuits.refs import Affine, Concat
 
 from verity_vllm.check.fold_compare import SnapshotStore, Values
 from verity_vllm.check.match import recorded as R
@@ -155,7 +155,8 @@ def test_what_produced_a_value_is_what_the_fold_made_of_the_engines_call_it_ran_
     # the step as a description states it: each Call's Definition and what its operands read, and no value
     t = rec.template(1)
     assert [u[0] for u in t["units"]] == ["Other_v1", "Other_v1", SPEC.id, SPEC.id] and t["units"][2][1] == "gemm"
-    assert t["units"][2][2] == [[["n", 1, 0, K, []]], [["w", 0, N * K, []]]]     # node 0's place among the step's units
+    assert t["units"][2] == [SPEC.id, "gemm", [[["n", 1, 0, K, []]], [["w", 0, N * K, []]]], 1]   # the unit one before it
+    assert t["count"] == 4
     assert (t["gaps"], t["calls"], t["unread"]) == ({"vllm.moe.default": 1}, 5, 1)
     assert rec.gap_reasons(1) == {"vllm.moe.default": ["no pattern"]} and rec.gap_reasons(2) == {}
 
@@ -349,3 +350,25 @@ def test_a_collectives_other_parts_are_read_of_the_other_ranks_recordings(tmp_pa
     with pytest.raises(LookupError, match="no recording of rank 2 beside rank1's"):
         rec.vals.peers._ranks.clear()
         rec.io(call)
+
+
+def test_a_steps_template_states_a_launchs_rows_once_and_an_operand_of_many_sources_by_its_ends(tmp_path: Path) -> None:
+    """Three rows of one launch, three of a second that each read the row three Calls before, and a Call that reads
+    forty parts of them: the template is a unit a launch and the last Call's, whose operand is its first and last
+    sixteen sources."""
+    (tmp_path / "snapshots.json").write_text(json.dumps({"entries": []}))
+    call = {"spec": SPEC.id, "_spec": SPEC, "operand_views": [X], "output_views": [Y], "step": 1}
+    first = [{**call, "name": f"t={i}/first", "event": 10 + i, "node": i} for i in range(3)]
+    second = [{**call, "name": f"t={i}/second", "event": 20 + i, "node": 3 + i} for i in range(3)]
+    wide = {**call, "name": "wide", "event": 30, "node": 6}
+    nodes = {i: NS(args=[NS(refs=Affine("p", 0, 0, K))]) for i in range(3)}
+    nodes.update({3 + i: NS(args=[NS(refs=Affine("n", i, 0, K))]) for i in range(3)})
+    nodes[6] = NS(args=[NS(refs=Concat([Affine("n", j % 6, 2 * j, 1) for j in range(40)]))])
+    res = NS(instances=[wide, *second, *first], body=NS(nodes=nodes), params=[("prompt", None)], requests=[{"prompt_token_ids": []}])
+    store = SnapshotStore(tmp_path)
+    t = R.Recorded(res, store, Values(res, store, None)).template(1)
+    assert t["count"] == 7 and [u[1:] for u in t["units"][:2]] == [
+        ["t=N/first", [[["p", "prompt", K, []]]], 3], ["t=N/second", [[["n", 3, 0, K, []]]], 3]]
+    (operand,) = t["units"][2][2]
+    assert len(operand) == R.SOURCES + 1 and operand[R.SOURCES // 2] == ["more", 40 - R.SOURCES]
+    assert operand[0] == ["n", 6, 0, 1, []] and operand[-1] == ["n", 6 - 39 % 6, 78, 1, []]
