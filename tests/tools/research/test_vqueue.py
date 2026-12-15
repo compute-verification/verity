@@ -773,6 +773,19 @@ def test_a_check_whose_launch_placed_nothing_is_enqueued_again_uncounted_rings_i
     assert kinds(acts) == [Ring, Ring, Drop, Build] and acts[2].outcome.state == INFRA, acts
 
 
+def test_a_launch_s_log_is_no_part_of_a_ring_s_words_so_a_retry_that_names_another_log_rings_nobody_again():
+    """Each launch names its own log (`Landing._resolve`'s "(log DIR/log)"), so a ring's words leave it out: the same failure
+    read again after an enqueue again rings infra and the owner in the same words, which the loop rings once each."""
+    def rings(log: str, tries: int) -> list[Ring]:
+        err = (Failed(f"the run beside its check registered no run: research run: refused: m1 is marked stopped (log {log})",
+                      "c1:no run", frozenset(), launch=True),)
+        return [a for a in decide(snap(Candidate("c1", MAIN, (3,), heads(3), Verdict(INFRA, (), err), tries), ready=prs(3)))
+                if isinstance(a, Ring)]
+    for tries in (2, 3):
+        a, b = rings("/q/train-o69m9ud1/log", tries), rings("/q/train-osc54ju7/log", tries)
+        assert a and a == b and not any("(log " in r.why for r in a), (tries, a, b)
+
+
 @pytest.mark.parametrize("kind", ["timeout", "killed", "infra", "store-state"])
 def test_a_failure_its_records_say_the_machine_made_is_infra_never_a_red(kind):
     """A failed step whose records say a timeout, a kill, a full disk or no memory, or a shared state's fault

@@ -46,6 +46,7 @@ class Quick:
         self.runs, self.launches = runs, []
         d = loop.world.slim_driver()
         d.launch_quick = self.launch
+        d.place_quick = lambda machines: (None, "")         # no machine's slots are read here: its sha picks one
         d.fetch = lambda rid, names: (runs.tmp / rid, {}) if (runs.tmp / rid / "result.json").is_file() else None
 
     def launch(self, repo, commit: str, base: str, machine: str):

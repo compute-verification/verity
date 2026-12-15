@@ -993,6 +993,8 @@ NEVER_RAN = "waited for a check slot until its --wait-max and never ran the tier
 #: the tail of a train.sh whose check.py placed nothing for its machines' state (each skipped for its deadline, no ssh
 #: reaching it or the register's stopped mark: check.py's `UNPLACED_RC`, which `test_placement.py` holds this to)
 UNPLACED_RE = re.compile(r"\btrain: check\.py exited 75 before launching a run\b")
+#: the log of a launch, which each launch names afresh: no part of what a ring's words dedupe on (`_ring_why`)
+LAUNCH_LOG_RE = re.compile(r" \(log \S+\)")
 
 
 def _unlaunched(v: Verdict) -> bool:
@@ -1317,16 +1319,17 @@ def _restack(s: Snapshot, ready: dict[int, Ready], chain: list[Candidate], rest:
 
 
 def _ring_why(c: Candidate) -> str:
-    """Words that change with the tasks ``c``'s check erred on, not with its enqueues: the loop rings each why once."""
+    """Words that change with the tasks ``c``'s check erred on, not with its enqueues or the logs their launches named: the
+    loop rings each why once."""
     if c.verdict.state == LIST_FAILED:
         return f"{c.sha[:12]}'s check failed to list"
-    tasks = ", ".join(sorted({f.task for f in _erred(c.verdict)}))
+    tasks = ", ".join(sorted({LAUNCH_LOG_RE.sub("", f.task) for f in _erred(c.verdict)}))
     return f"{c.sha[:12]}'s check ended in infra errors" + (f": {tasks}" if tasks else "")
 
 
 def _owner_why(c: Candidate) -> str:
     erred = "failed to list" if c.verdict.state == LIST_FAILED else "ended in infra errors: " + ", ".join(
-        sorted({f.task for f in _erred(c.verdict)}))
+        sorted({LAUNCH_LOG_RE.sub("", f.task) for f in _erred(c.verdict)}))
     return (f"#{c.members[0]}'s check, with only it merged on {c.base[:12]}, {erred}, again after it was enqueued again.  "
             "Nobody is ejected for it: it waits behind the other PRs, enqueued again, until its check passes or a push "
             "changes it (a hang, an out-of-memory kill and an undeclared read are a change's to fix)")
