@@ -170,8 +170,8 @@ def opened(over: Any, at: int, step: Any, tables: list, key: Any) -> bool:
 def described(circuit: list[dict[str, Any]], advice: list[dict[str, Any]], compile_s: float, sizes: tuple[int, int]) -> dict[str, Any]:
     """What the description holds and what compiling it took: its records and bytes over the advice's, its templates
     and units, those of them that name no Definition (``gap_units_by_call``: by the call that has none), and the
-    compiler's seconds a step beside the engine's own (the median seconds between two steps' outputs by the advice's
-    clock)."""
+    compiler's seconds a step (``compile_s``: its step function's, over the advice) beside the engine's own (the
+    median seconds between two steps' outputs by the advice's clock, and ``engine_s_per_step_mean``, their mean)."""
     templates = {r["template"]: r for r in circuit if r["kind"] == "template"}
     units: Counter[int] = Counter()
     for r in circuit:
@@ -189,7 +189,8 @@ def described(circuit: list[dict[str, Any]], advice: list[dict[str, Any]], compi
             "templates": len(templates), "units": sum(units.values()), "gap_templates": len(gaps),
             "gap_units": sum(units[t] for t in gaps), "gap_units_by_call": dict(calls.most_common()),
             "compile_s": compile_s, "compile_s_per_step": compile_s / len(steps) if steps else None,
-            "engine_s_per_step": statistics.median(between) if between else None}
+            "engine_s_per_step": statistics.median(between) if between else None,
+            "engine_s_per_step_mean": statistics.mean(between) if between else None}
 
 
 def sampled_values(key: Any, interior: Mapping[int, tuple[Mapping[str, Any], Any]], first: int, n: int) -> list[Any]:
@@ -281,8 +282,9 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
     try:
         epoch = adapter.open_epoch()
         circuit, advice = list(epoch.circuit), list(epoch.advice)
-        out["circuit"] = described(circuit, advice, time.monotonic() - t,
+        out["circuit"] = described(circuit, advice, epoch.circuit.compile_s,
                                    (epoch.advice.path.stat().st_size, epoch.circuit.path.stat().st_size))
+        out["circuit"]["describe_s"] = time.monotonic() - t
     except Unexpressible as e:
         epoch, circuit = Epoch(adapter.dir, None, adapter), []
         advice, out["circuit"] = list(epoch.advice), {"refused": str(e)}

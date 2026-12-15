@@ -137,11 +137,13 @@ class Log:
 
 class _Compiled(Log):
     """An epoch's circuit description: `more` first compiles the advice appended since, where the epoch has the
-    compiler."""
+    compiler. ``compile_s`` is the seconds the compiler's step function has taken, the reading and the writing of the
+    two logs left out."""
 
     def __init__(self, path: Path, advice: Log | None, compiler: Compiler | None) -> None:
         super().__init__(path)
         self._advice, self._compiler = advice, compiler
+        self.compile_s = 0.0
         if compiler is not None:
             path.write_bytes(b"")
 
@@ -152,7 +154,10 @@ class _Compiled(Log):
         if records:
             with self.path.open("a") as f:
                 for r in records:
-                    for out in self._compiler.feed(r):
+                    t = time.perf_counter()
+                    made = self._compiler.feed(r)
+                    self.compile_s += time.perf_counter() - t
+                    for out in made:
                         f.write(json.dumps(out, separators=(",", ":")) + "\n")
 
     def more(self) -> list[dict[str, Any]]:

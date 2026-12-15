@@ -176,7 +176,8 @@ def test_an_epoch_goes_through_the_four_steps(adapter, tmp_path: Path) -> None:
     c = out["circuit"]
     assert c["steps"] == 5 and c["advice_records"] == len(ADVICE) and c["units"] > c["gap_units"] > 0
     assert c["bytes"] == (tmp_path / EP.CIRCUIT).stat().st_size and c["engine_s_per_step"] == 1.5
-    assert sum(c["gap_units_by_call"].values()) == c["gap_units"] and c["compile_s_per_step"] > 0
+    assert sum(c["gap_units_by_call"].values()) == c["gap_units"] and 0 < c["compile_s_per_step"] * c["steps"] < c["describe_s"]
+    assert c["engine_s_per_step_mean"] == 1.5
     s = out["serving"]
     assert s["closed"] and s["boundaries"] == 4 and [e["edge"] for e in s["edges"]] == [1, 2, 3]
     assert s["edges"][0]["cost_s"] == 2.0 and s["edges"][2]["cost_s"] == pytest.approx(0.03) and s["edges"][2]["cut"] is None
