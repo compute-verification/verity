@@ -104,7 +104,7 @@ def begin_pass(node: TreeNode, ctx: StepContext, kernel_rows: int) -> int | Unsu
     own = slots(step.block_tables, int(step.block_size))
     groups = step.kv_groups
     if groups and len(groups) > 1:
-        groups = [{**g, "slot_mapping": slots(g.get("block_tables") or {}, int(g["block_size"]))} for g in groups]
+        groups = [{**g, "slot_mapping": slots(g["block_tables"], int(g["block_size"]))} for g in groups]
     if own is None or (groups and len(groups) > 1 and any(g["slot_mapping"] is None for g in groups)):
         return unsupported(node, "a draft pass's row is past its request's block table", draft_pass=d.passes,
                            positions=[p for _, p in rows][:8])
