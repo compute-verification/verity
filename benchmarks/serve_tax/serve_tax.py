@@ -698,6 +698,10 @@ MODELS = {
 MODELS["glm53-standin-tp2"] = replace(
     MODELS["glm53-standin"], args=("--tensor-parallel-size", "2", "--load-format", "dummy"),
     stand_in={"layers": 7, "experts": 16, "heads": 16})
+# the stand-in on eight cards: glm53's own heads and world, so its collectives take the routes glm53's do
+MODELS["glm53-standin-tp8"] = replace(
+    MODELS["glm53-standin"], args=("--tensor-parallel-size", "8", "--load-format", "dummy"),
+    stand_in={"layers": 7, "experts": 16, "heads": 64})
 
 
 def standin(model: Model, tokenizer_from: Path, out: Path) -> int:

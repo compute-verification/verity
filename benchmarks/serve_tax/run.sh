@@ -154,7 +154,7 @@
 # CHECKPOINT are still on the node: no arm is served, so a rerun is its engine's start and its windows. Then OUT/table.{json,md}. MODEL_ID moonlight serves the replay-determinism benchmark's kept
 # checkpoint on one GPU; glm53 GLM-5.3's on eight; glm53-standin
 # its stand-in on one, a directory under /tmp of the cut config and that checkpoint's tokenizer, and glm53-standin-tp2
-# the stand-in on two; llama8b,
+# the stand-in on two and glm53-standin-tp8 on eight; llama8b,
 # qwen3-30b and llama32-1b their pinned snapshots under HF_HOME on one. GPU_LEASE_ON and GPU_LEASE_CORES are the
 # lease's --on and --cores. VENV's vLLM must be SERVE_VLLM: d9105ea80, the integration's
 # pin, unless set. On a machine that is not ours (a Slurm node, under research run --local-only) there is no gpu-lease:
@@ -255,16 +255,16 @@ case $MODEL_ID in
     REV=aca966e4e02791568aa6a4ced368624b3d897f42
     if [ -e "/workspace/cp/glm53-ckpt/$REV/.verified" ]; then CK=/workspace/cp/glm53-ckpt/$REV; else CK=/workspace/fs/glm53/$REV; fi
     CK=${CHECKPOINT:-$CK}; GPUS=8 ;;
-  glm53-standin|glm53-standin-tp2)
+  glm53-standin|glm53-standin-tp2|glm53-standin-tp8)
     REV=aca966e4e02791568aa6a4ced368624b3d897f42
     if [ -n "${TOKENIZER_FROM:-}" ]; then real=$TOKENIZER_FROM
     elif [ -e "/workspace/cp/glm53-ckpt/$REV/.verified" ]; then real=/workspace/cp/glm53-ckpt/$REV; else real=/workspace/fs/glm53/$REV; fi
     CK=${CHECKPOINT:-/tmp/serve-tax-standin.${D##*/}}
     [ -n "${CHECKPOINT:-}" ] || "$PY" "$here/serve_tax.py" standin --model-id "$MODEL_ID" --tokenizer-from "$real" --out "$CK" \
       || exit 2
-    case $MODEL_ID in *-tp2) GPUS=2 ;; *) GPUS=1 ;; esac ;;
+    case $MODEL_ID in *-tp2) GPUS=2 ;; *-tp8) GPUS=8 ;; *) GPUS=1 ;; esac ;;
   llama8b|qwen3-30b|llama32-1b) CK=${CHECKPOINT:-$("$PY" "$here/serve_tax.py" checkpoint --model-id "$MODEL_ID")}; GPUS=1 ;;
-  *) echo "serve-tax: MODEL_ID is moonlight, glm53, glm53-standin, glm53-standin-tp2, llama8b, qwen3-30b or llama32-1b, not $MODEL_ID"; exit 2 ;;
+  *) echo "serve-tax: MODEL_ID is moonlight, glm53, glm53-standin, glm53-standin-tp2, glm53-standin-tp8, llama8b, qwen3-30b or llama32-1b, not $MODEL_ID"; exit 2 ;;
 esac
 # CUDA_HOME: the toolkit of torch's own CUDA, which FlashInfer's JIT (vLLM's default sampler) builds with (a newer
 # toolkit can lack its headers, cuRAND), and whose nvcc the kv and boundary arms build the row-table kernels with; with

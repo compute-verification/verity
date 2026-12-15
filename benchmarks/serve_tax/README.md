@@ -181,7 +181,8 @@ with GLM-5.3's tokenizer, at the recipe's flags and context limit. `run.sh` writ
 `/tmp` (`serve_tax.py standin`), its tokenizer files copied from `TOKENIZER_FROM`, a directory holding them (by
 default the node's GLM-5.3 checkpoint), and `GPU_LEASE_ON` and `GPU_LEASE_CORES` pick its card and cores.
 `--model glm53-standin-tp2` is the stand-in on two cards at tensor parallel 2, with 16 heads, for what only several
-ranks show: a call to every rank, and whether the ranks' K/V is equal. It is for
+ranks show: a call to every rank, and whether the ranks' K/V is equal. `--model glm53-standin-tp8` is the stand-in on
+eight cards with GLM-5.3's 64 heads, so its collectives take the routes GLM-5.3's do. It is for
 optimizing the parts, not for a figure of GLM-5.3's serving cost: its runs write no measurement into `result.json`, and
 its report keeps each arm's steps and seconds a pass, the replay's verdict and, with `PRIVATE` set, the top-k's counter
 files in OUT, with its cost over stock only as a reading that every part runs on one card. What transfers from it to GLM-5.3 is per call and per step: the seconds a call of the canonical top-k's pass, of the step
