@@ -1,4 +1,4 @@
-"""Descriptor dependencies and padding for the adapter's registered circuits."""
+"""Descriptor dependencies and padding for circuits the adapter declares."""
 
 from __future__ import annotations
 
