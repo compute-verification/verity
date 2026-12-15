@@ -2,18 +2,11 @@
 matches receipts/receipt_folds.py byte for byte."""
 from __future__ import annotations
 
-import json
-import subprocess
-import sys
-from pathlib import Path
-
 import fold_opt as F
 import pytest
+from theory_case import run_theory
 
 from verity.protocols.accounting.compute.pouw.verifier.receipts import receipt_folds as R
-
-THEORY = Path(__file__).resolve().parents[3] / "calibration" / "pouw" / "theory"
-SCRIPT = THEORY / "fold_opt.py"
 
 
 def test_fold_step_matches_receipts():
@@ -34,11 +27,4 @@ def test_fold_opt(tmp_path):
     sm_120 integer instruction (XOR-then-multiply does not fuse; the width-4 search is exhaustive over all 256 LUTs), so
     the word needs >= 3 instructions; the chain is serial and admits no SWAR or homomorphism. Only running it checks the
     claims, and the mutations confirm the search catches a cheaper fold."""
-    verdict = tmp_path / "verdict.json"
-    proc = subprocess.run([sys.executable, "-B", str(SCRIPT), "--mutations", "--verdict", str(verdict)],
-                          capture_output=True, text=True, cwd=tmp_path)
-    assert proc.returncode == 0, proc.stdout[-4000:] + proc.stderr[-4000:]
-    doc = json.loads(verdict.read_text(encoding="utf-8"))
-    assert doc["ok"]
-    assert doc["counts"]["mutations"] == doc["counts"]["mutations_caught"] >= 3
-    assert doc["counts"]["checks"] == doc["counts"]["checks_ok"] >= 15
+    assert run_theory(tmp_path, "fold_opt.py", min_checks=15) >= 3

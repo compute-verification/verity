@@ -6,6 +6,10 @@ solved by pysat. It holds no theory: a referee and the author it checks may both
 other's argument. Its distribution, `verity-exact-kit`, is a workspace member, so a script anywhere in the workspace
 imports it with no `sys.path` entry.
 
+The verdict's `script.sha256` covers the entry file alone. A change to an imported helper can leave the verdict
+unchanged. Compare runs using the recorded source tree, lockfiles and inputs in the evidence store. The store
+requires a known clean tree and a declared tool for reuse.
+
 ## Try it
 
 From the repository root, take the rank of three rows over GF(2):
