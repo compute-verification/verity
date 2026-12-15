@@ -10,9 +10,10 @@ from verity.circuits.refs import Affine
 
 from tests.observe.test_fold_glm53_b300_dsa import B300, K_SCALE, ROWS, _fp8_norm
 from tests.observe.test_fold_glm53_dsa_launches import CS, LAYER, _ctx, _node, view
-from verity_vllm.observe.fold.patterns import dsa as D
 from verity_vllm.observe.fold.memory import MemoryModel
+from verity_vllm.observe.fold.patterns import dsa as D
 from verity_vllm.observe.fold.patterns import dsa_dense as P
+from verity_vllm.observe.fold.patterns.draft import SCRATCH_DRAFT, Draft
 from verity_vllm.observe.fold.resolver import (
     Compute,
     Gather,
@@ -232,3 +233,61 @@ def test_the_merge_reads_the_context_s_k_and_v_after_vllm_frees_them():
         for op, src in zip(part.operands[1:3], (ck, cv)):
             off = op.view.offset // 2048
             assert list(m.read(op.view)) == [("k" if src is ck else "v", 0, off * 2048 + i) for i in range(op.view.numel)]
+
+
+def _wide(alloc, rows, last, **kw):
+    return view(alloc, (rows, 8, last), "bfloat16", strides=(2048, 256, 1), **kw)
+
+
+def _launches(ctx, launch, module=LAYER):
+    """The rotation and the concatenation of a launch of `launch` rows, resolved: the rotation's parts and the concatenated q; the
+    concatenation's node under `module`."""
+    rot = D.DsaDensePrefill().match(_node(10, "_C.rotary_embedding.default", ROTARY,
+                                          [view(63, (launch,), "int64"), _wide(61, launch, 64, offset=192), None, 64, CS, False]), ctx)
+    q = view(62, (launch, 8, 256), "bfloat16")
+    cat = _node(11, "aten.cat.default", "aten::cat(Tensor[] tensors, int dim=0) -> Tensor",
+                [[_wide(61, launch, 192), _wide(61, launch, 64, offset=192)], -1], outs=q)
+    cat.enter = dataclasses.replace(cat.enter, module=module)
+    assert isinstance(D.DsaDensePrefill().match(cat, ctx), Group)
+    return rot, q
+
+
+def test_a_launch_at_a_graphs_size_rotates_the_steps_rows_and_its_ragged_call_reads_them():
+    ctx = _b300((0, 1))
+    ctx.start = dataclasses.replace(ctx.start, num_tokens_padded=4)
+    rot, q = _launches(ctx, 4)
+    assert isinstance(rot, Group) and {p.rows for p in rot.parts} == {2} and rot.parts[0].attribution == (("a", 0), ("a", 1))
+    assert rot.parts[1].operands[0] == PerRow(view(61, (2, 64), "bfloat16", offset=192 + 256, strides=(2048, 1)))
+    kw = {"query": view(62, (2, 8, 256), "bfloat16"), "key": NEW_K, "value": NEW_V, "is_causal": True, "return_lse": False, **DEFAULTS}
+    r = D.DsaDensePrefill().match(_node(12, P.RAGGED_OP, "", [], outs=view(66, (2, 8, 256), "bfloat16"), kwargs=kw), ctx)
+    assert isinstance(r, Group) and [spec_label(p.spec) for p in r.parts] == [
+        f"RaggedMhaTrtllm_v1{{T={t},{STATICS},LSE=False}}" for t in (1, 2)]
+    off = D.DsaDensePrefill().match(_node(10, "_C.rotary_embedding.default", ROTARY,
+                                          [view(63, (3,), "int64"), _wide(61, 3, 64, offset=192), None, 64, CS, False]), ctx)
+    assert isinstance(off, Unsupported) and off.reason == "dense prefill rotary does not run over the step's rows"
+
+
+def test_the_ragged_call_of_a_step_with_decode_rows_reads_the_steps_last_rows():
+    ctx = _two((7,), (0, 1))
+    rot, q = _launches(ctx, 3)
+    assert {p.rows for p in rot.parts} == {3}
+    kw = {"key": NEW_K, "value": NEW_V, "is_causal": True, "return_lse": False, **DEFAULTS}
+    off = D.DsaDensePrefill().match(_node(12, P.RAGGED_OP, "", [], outs=view(66, (2, 8, 256), "bfloat16"),
+                                          kwargs={**kw, "query": view(62, (2, 8, 256), "bfloat16")}), ctx)
+    assert isinstance(off, Unsupported) and off.reason == "ragged MHA does not read the step's last rows of the concatenated q"
+    r = D.DsaDensePrefill().match(_node(12, P.RAGGED_OP, "", [], outs=view(66, (2, 8, 256), "bfloat16"),
+                                        kwargs={**kw, "query": view(62, (2, 8, 256), "bfloat16", offset=2048)}), ctx)
+    assert isinstance(r, Group) and [p.attribution for p in r.parts] == [(("b", 0),), (("b", 1),)]
+    assert r.parts[1].operands[0] == Shared(view(62, (8, 256), "bfloat16", offset=2 * 2048, strides=(256, 1)))
+    assert D.DsaDensePrefill().match(_cat(), ctx) is None, "the path ends at the call that writes its output"
+
+
+def test_a_draft_passs_launches_carry_no_module_but_the_rotations():
+    ctx = _b300((0, 1))
+    ctx.scratch[SCRATCH_DRAFT] = Draft(ctx.start, passes=1)
+    rot, q = _launches(ctx, 2, module=None)
+    assert isinstance(rot, Group)
+    kw = {"query": q, "key": NEW_K, "value": NEW_V, "is_causal": True, "return_lse": False, **DEFAULTS}
+    node = _node(12, P.RAGGED_OP, "", [], outs=view(66, (2, 8, 256), "bfloat16"), kwargs=kw)
+    node.enter = dataclasses.replace(node.enter, module=None)
+    assert isinstance(D.DsaDensePrefill().match(node, ctx), Group)
