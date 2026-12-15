@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import importlib.util
 import json
 import os
 import sys
@@ -23,26 +22,14 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
+import run_spec_device as RS
 from verity_vllm.pipeline.commit_coins import COINS_PIPE, ROOT_PIPE
 
 from verity.runtime import loop
-from verity_cli import pearl_plus as PP
 
-HERE = Path(__file__).resolve().parent
+SD = RS.SD
 #: what a later ask is answered with: the salt pipe's reader refuses a line without the three fields
 ONE_EPOCH = "the job's run before serving opens one epoch: the verifier's device keeps one salt commitment"
-
-
-def _module(name: str, path: Path):
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, path)
-        sys.modules[name] = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(sys.modules[name])
-    return sys.modules[name]
-
-
-RS = _module("pearl_c_vllm_run_spec_device", HERE / "run_spec_device.py")
-SD = RS.SD
 
 
 def pipes(directory: Path) -> None:
@@ -144,7 +131,7 @@ def split(device) -> Iterator[dict]:
 
 def after(args: argparse.Namespace) -> int:
     t = time.perf_counter()
-    device = PP.device(Path(args.epoch), json.loads(Path(args.w).read_text()))
+    device = RS.device(Path(args.epoch), json.loads(Path(args.w).read_text()))
     with split(device) as seconds:
         r = RS.after(args.exe, device, os.urandom(64), state=Path(args.state))
     s = time.perf_counter() - t

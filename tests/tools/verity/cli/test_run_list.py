@@ -205,7 +205,7 @@ def bindings(tmp_path: Path, text: str) -> Path:
 
 
 FULL = """params = "params.json"
-path = ["lists"]
+path = ["lists", "pouw/pearl_c_vllm"]
 
 [party.verifier]
 device = "run:capabilities"
@@ -277,11 +277,11 @@ def test_a_partys_state_binding_is_the_state_directory_of_the_role_named_after_i
 
 
 def test_a_subpartys_own_device_is_the_one_its_role_reads_and_the_others_read_their_partys(tmp_path):
-    f = bindings(tmp_path, FULL + 'device = "verity_cli.pearl_plus:capabilities"\ndata = "work.json"\n')
+    f = bindings(tmp_path, FULL + 'device = "run_spec_device:capabilities"\ndata = "work.json"\n')
     bound = deploy.bindings(f, R.load(REMOTE, REG))
     assert deploy.device(bound, "prover-work", "prover") == {
         "address": "127.0.0.1:7403", "runs": [[1, 1]], "data": str(tmp_path / "work.json"),
-        "device": "verity_cli.pearl_plus:capabilities"}
+        "device": "run_spec_device:capabilities"}
     assert deploy.device(bound, "prover", "prover")["device"] == "run:capabilities"
     assert deploy.device(deploy.bindings(bindings(tmp_path, FULL), R.load(REMOTE, REG)), "prover-work", "prover")[
         "data"] == str(tmp_path / "device.json")

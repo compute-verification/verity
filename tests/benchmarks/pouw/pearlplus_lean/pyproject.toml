@@ -3,6 +3,7 @@
 # passes where `POUW_PEARLPLUS_RECORDED` names them. Not a package: the tests run here as a suite.
 [tool.pytest.ini_options]
 testpaths = ["."]
+pythonpath = ["../../../../benchmarks/pouw/pearl_c_vllm"]
 markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 
 [tool.verity.tests]
@@ -19,6 +20,7 @@ inputs = ["verity", "adapters/torch/verity_torch/__init__.py", "adapters/torch/v
           "adapters/torch/verity_torch/pouw/pearl_c", "verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus/lakefile.toml",
           "tools/config/verity_config", "verity/protocols/accounting/compute/pouw/prover/clear", "verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c", "benchmarks/pouw/pearl_c_sm120",
           "benchmarks/pouw/pearl_c_sm90", "benchmarks/pouw/pearl_c_vllm", "tests/benchmarks/pouw/test_pearl_c_vllm.py",
+          "tests/verity/protocols/accounting/compute/pouw/verifier/pearl_c_vectors.py",
           "tests/benchmarks/pouw/test_pearl_c_hash_decode.py", "tests/benchmarks/pouw/test_pearl_c_sm90_prefill.py",
           "benchmarks/pouw/run_result.py", "benchmarks/pouw/settings.py",
           # the check package's live salt cases, which build a signed salt session for `--salt-live`
@@ -29,6 +31,4 @@ inputs = ["verity", "adapters/torch/verity_torch/__init__.py", "adapters/torch/v
           # the engine's end of the salt pipes, which test_served_spec answers, and what its module loads
           "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/config.py",
           "adapters/vllm/verity_vllm/settings.py", "adapters/vllm/verity_vllm/records",
-          "adapters/vllm/verity_vllm/pipeline/__init__.py", "adapters/vllm/verity_vllm/pipeline/commit_coins.py",
-          # the device's builder, which served_spec calls
-          "tools/verity/cli/verity_cli/__init__.py", "tools/verity/cli/verity_cli/pearl_plus.py"]
+          "adapters/vllm/verity_vllm/pipeline/__init__.py", "adapters/vllm/verity_vllm/pipeline/commit_coins.py"]
