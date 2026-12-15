@@ -23,7 +23,11 @@ configuration states: the list it names, a spec on the loop (`loop`).
 
 What code outside this directory may use. Everything else here is internal.
 
-The names, in four groups. A protocol's parties are written against `verity.party`: `Party`, `Params`, `Identity` and
+`deployment` resolves a spec's bindings and placement. Use `placed` and `select` for parties, `bindings` and `roles` for
+the processes they need, and `unbound` for missing inputs. `device`, `key` and `state_dir` resolve a role's local
+resources. `unmet` reports which auditor parties share a host with the developer.
+
+A protocol's parties are written against `verity.party`: `Party`, `Params`, `Identity` and
 `Received`, and the actions (`Action`) `Send`, `Timer`, `LogEntry` and `Finish`. What a protocol declares is
 `verity.protocol`'s `Manifest`, `Role`, `Channel` and `ProtocolDef` and
 `verity.build`'s `Component` and `Workload`, with `verity.protocol`'s `place` and `site_of` for a placement

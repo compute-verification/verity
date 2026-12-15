@@ -16,6 +16,7 @@ import pytest
 pytest.importorskip("torch")
 
 from verity import build as K
+from verity.runtime import deployment as deploy
 from verity_cli import run as R
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -121,8 +122,8 @@ def test_each_machine_binds_its_own_parties_alone_and_every_machine_states_one_c
                                                                                              capsys):
     (tmp_path / "params.json").write_text(json.dumps({"params": [{}] * len(ENTRIES[id])}))
     (f := tmp_path / "bindings.toml").write_text(here)
-    at = R.placed(K.parse(L.CONFIGS[id].read_text()))
-    owner = {g: at[p] for g, p in files(R.list_bindings(f, K.parse(L.CONFIGS[id].read_text()))).items()}
+    at = deploy.placed(K.parse(L.CONFIGS[id].read_text()))
+    owner = {g: at[p] for g, p in files(deploy.bindings(f, K.parse(L.CONFIGS[id].read_text()))).items()}
     each = L.machine_bindings(L.CONFIGS[id], f, tmp_path / "machines")
     assert sorted(each) == sorted(set(at.values()))
     stated = {}
@@ -132,10 +133,10 @@ def test_each_machine_binds_its_own_parties_alone_and_every_machine_states_one_c
         dry = [json.loads(x[4:]) for x in capsys.readouterr().out.splitlines() if x.startswith("DRY ")]
         assert [d["unbound"] for d in dry] == [[]]
         cfg = K.parse(config.read_text())
-        bound = R.list_bindings(bindings, cfg)
-        roles = R.list_roles(cfg, bound)
-        keys = {r: R.list_key(bound, r, x["party"]) for r, x in roles.items()}
-        stated[m] = R.list_config(cfg, bound, keys)
+        bound = deploy.bindings(bindings, cfg)
+        roles = deploy.roles(cfg, bound)
+        keys = {r: deploy.key(bound, r, x["party"]) for r, x in roles.items()}
+        stated[m] = R.list_config(cfg, bound, roles, keys)
         assert all(owner[g] == m for g in files(bound))
         for p, t in bound["party"].items():
             if at[p] != m:
