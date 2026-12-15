@@ -36,13 +36,16 @@ split end writes a NaN lse, since a NaN or infinite max makes its sum NaN and it
 
 MUFU.LG2 (`MufuLg2Ftz_v1`, `lg2.approx.ftz.f32`).  The fraction v(m) of log2(1.m) in units of 2^-36 is the special-function unit's
 quadratic interpolator, `verity.circuits.ops.boolean.mufu.Fit` over `mufu_lg2.json` (64 segments of 2^17 mantissas, the square
-from column 19, square_shift 1, shift 2), and v(0) = 0.  With E the exponent field and t = (E + 1) mod 128, M is the 43-bit
-`t << 36 | v` for E >= 127 and its complement below (|log2 x| 2^36 less one), and the word is M truncated to 24 significant bits:
-exponent bit_length(M) + 90, sign E < 127, +0 at M = 0.  A zero or subnormal gives -inf, a negative word or a NaN the MUFU NaN
-0x7FFFFFFF, +inf +inf.  The coefficients reproduce every mantissa at [1, 2) and 2^20 random words measured on
-sm_120; the measurements leave C0 a range in 39 segments, which moves v in three and no word at any exponent (the
-tests scan them), so `mufu_lg2_undetermined` names only the 126 powers of two below 1, where v(0) = 0 is unmeasured.  FA3 takes the
-log of a split's sum, in [1 - 2^-24, 2^12).  sm_90 is unmeasured: `tests/properties/glm53_fa3_split_capture_gpu.py` measures it.
+from column 19, square_shift 1, shift 2), at m = 0 too, but for v(0) = 0 at E >= 127 (lg2(1) is +0).  With E the exponent
+field and t = (E + 1) mod 128, M is the 43-bit `t << 36 | v` for E >= 127 and its complement below (|log2 x| 2^36 less one), and
+the word is M truncated to 24 significant bits: exponent bit_length(M) + 90, sign E < 127, +0 at M = 0.  A zero or subnormal
+gives -inf, a negative word or a NaN the MUFU NaN 0x7FFFFFFF, +inf +inf.  v(0) = C0[0] >> 2 < 2^13 shows only at 0.5 (0xBF7FFFFE
+where v(0) = 0 would give 0xBF7FFFFF): above 1 and below 0.5 the truncation drops at least 13 bits.  The coefficients reproduce
+every mantissa at [1, 2) and 2^20 random words measured on sm_120; the measurements leave C0 a range in 39 segments, which moves
+v in three and no word at any exponent (the tests scan them), so `mufu_lg2_undetermined` names only the 126 powers of two
+below 1, whose v(0) sm_120 has not been measured at.  On sm_90, ``lg2.approx.f32`` was compared with this model on every f32 of
+[2^-34, 1], the powers of two among them.  FA3 takes the log of a split's sum, in [1 - 2^-24, 2^12); sm_90's ftz instruction
+on the rest of the line is unmeasured: `tests/properties/glm53_fa3_split_capture_gpu.py` measures it.
 
 Registered functions (all `Name_v1`):
   MufuLg2Ftz                                    (x: f32) -> f32
@@ -131,9 +134,7 @@ def _square() -> tuple[int, ...]:
 
 
 def lg2_fraction(m: int, c0: str = "C0") -> int:
-    """v(m): the fraction of log2(1.m) in units of 2^-36, 0 at m = 0."""
-    if m == 0:
-        return 0
+    """v(m): the interpolator's fraction of log2(1.m) in units of 2^-36."""
     f = lg2_fit(c0)
     g, u = m >> f.nb, m & ((1 << f.nb) - 1)
     return (f.C0[g] + f.C1[g] * u + ((f.C2[g] * _square()[u]) << f.square_shift)) >> f.shift
@@ -150,7 +151,8 @@ def mufu_lg2_bits(x: int, c0: str = "C0") -> int:
     if E == 255:
         return INF
     neg = E < 127
-    M = (((E + 1) & 0x7F) << 36 | lg2_fraction(m, c0)) ^ (((1 << 43) - 1) if neg else 0)
+    v = lg2_fraction(m, c0) if m or neg else 0
+    M = (((E + 1) & 0x7F) << 36 | v) ^ (((1 << 43) - 1) if neg else 0)
     if M == 0:
         return 0
     n = M.bit_length()
@@ -160,7 +162,7 @@ def mufu_lg2_bits(x: int, c0: str = "C0") -> int:
 
 def mufu_lg2_undetermined(x: int) -> bool:
     """Whether the measurements leave the word of ``x`` open: a positive normal x whose word the two ends of C0's range give
-    differently (none), or a power of two below 1 (v(0) = 0 is measured at E = 127 only)."""
+    differently (none), or a power of two below 1 (sm_120's v(0) is measured at E = 127 only)."""
     x &= 0xFFFFFFFF
     E, m = (x >> 23) & 0xFF, x & 0x7FFFFF
     if x >> 31 or E in (0, 255):
