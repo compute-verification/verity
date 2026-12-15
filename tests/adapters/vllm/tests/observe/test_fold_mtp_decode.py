@@ -85,7 +85,7 @@ def test_the_first_draft_pass_is_the_drafters_ids_gathered_then_one_eh_norm_a_to
     (e,) = gather.outputs
     assert isinstance(e, PerRow) and e.view.alloc < 0 and (e.view.shape, e.view.dtype) == ((6, H), "bfloat16")
     assert isinstance(norm, Compute) and norm.operands == (
-        Pieces(tuple((Const(64, p),) for p in range(32, 38))), e, PerRow(view(22, (6, H), "bfloat16")),
+        Pieces(tuple((Const(64, p, "pos", shared=True),) for p in range(32, 38))), e, PerRow(view(22, (6, H), "bfloat16")),
         Shared(view(23, (H,), "bfloat16")), Shared(view(24, (H,), "bfloat16")))
     assert norm.outputs == (PerRow(view(25, (6, 2 * H), "bfloat16")),)
     # the step's next draft pass runs over one row a request, which a step that records no sample does not place
@@ -108,7 +108,7 @@ def test_a_later_draft_pass_runs_one_row_a_request_from_its_last_valid_row_of_th
     assert (draft.source_row(ctx, 0), draft.source_row(ctx, 1), draft.live_rows(ctx, 7), draft.live_rows(ctx, 2)) == ((2, 35), (6, 11), 2, 2)
     gather, norm = r.parts
     assert gather.rows == norm.rows == 2 and gather.operands[0] == PerRow(drafted)
-    assert norm.operands[0] == Pieces(((Const(64, 35),), (Const(64, 11),))) and norm.operands[2] == PerRow(view(22, (2, H), "bfloat16"))
+    assert norm.operands[0] == Pieces(((Const(64, 35, "pos", shared=True),), (Const(64, 11, "pos", shared=True),))) and norm.operands[2] == PerRow(view(22, (2, H), "bfloat16"))
     assert norm.outputs == (PerRow(view(25, (2, 2 * H), "bfloat16")),) and norm.attribution == (("a", 35), ("b", 11))
     FusedEmbedEhNorm().match(_eh_launch(7, eid=13), ctx)
     assert ctx.start.rows == [("a", 36), ("b", 12)] and draft.source_row(ctx, 0) == (2, 35)

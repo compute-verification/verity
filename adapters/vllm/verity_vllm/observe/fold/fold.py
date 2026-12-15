@@ -804,7 +804,7 @@ class _Fold:
                 one, k = self._const(piece, Value(w), c, pname).refs, int(piece.count)
                 parts += [broadcast(one.space, one.idx, one.base, k)] if isinstance(one, Affine) and one.count == 1 else [one] * k
             else:
-                self._check_width(ptype, piece, what)
+                self._check_width(ptype, piece, what, token=(w == I32.w))
                 if piece not in read:
                     read[piece] = self._mem("read", self.mem.read, piece)
                     self._journal("read", piece, read[piece], what=f"piece of row {i}")

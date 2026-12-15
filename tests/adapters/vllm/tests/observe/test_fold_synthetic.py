@@ -38,6 +38,7 @@ from verity_vllm.observe.fold.resolver import (
     Group,
     Pattern,
     PerRow,
+    Pieces,
     Profile,
     Shared,
     Supplied,
@@ -640,6 +641,22 @@ def test_int64_token_buffers_are_admitted(memory):
     ts0 = instance_nodes(r, spec_prefix="TokenSelect_v1", step=0)[0]["node"]
     emb1 = instance_nodes(r, spec_prefix="Embedding_v1", step=1)[0]["node"]
     assert list(r.body.nodes[emb1].args[0].refs) == [("n", ts0, 0)]
+
+
+def test_an_int64_token_read_as_a_piece_is_admitted_as_one_read_as_a_row_is(memory):
+    """A token operand put together of pieces (a verify's argmaxes then its bonus id) reads vLLM's int64 buffers as
+    the row operand does: the piece's words are 32-bit ids."""
+    def pieces(node, ctx):
+        if node.op != "aten.embedding.default":
+            return None
+        w, idx = node.args
+        rows = tuple((ViewDesc(idx.alloc, idx.offset + i * idx.strides[0], (1,), (1,), idx.dtype, idx.device),) for i in range(idx.shape[0]))
+        return Compute(bind(b1.Embedding, V=C["V"], H=C["H"]), idx.shape[0], (Pieces(rows), Shared(w)), (PerRow(node.outs),), (node.id,), "")
+
+    profile = Profile("toy", [Pat("embedding", pieces), *PATTERNS[1:]], dict(C), weight_field, False)
+    r, whole = fold(toy_log(ids_dtype=I64D), profile, strict=True), fold(toy_log(ids_dtype=I64D), toy_profile(), strict=True)
+    assert not r.errors and r.report.unsupported == 0
+    assert [repr(n.args) for n in r.body.nodes] == [repr(n.args) for n in whole.body.nodes]
 
 
 def test_a_served_id_with_a_nonzero_high_word_is_refused(memory):

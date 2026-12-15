@@ -208,7 +208,7 @@ class FusedEmbedEhNorm:
         rows = attribution_for(ctx, M, node.phase)
         gather = Compute(bind(b1.Embedding, V=V, H=H), M, (PerRow(tok), Shared(w)), (PerRow(e),), (), hint=hint,
                          kernels=(EMBED_EH_NORM_KERNEL,), attribution=rows, pattern=self.name)
-        norm = Compute(spec, M, (Pieces(tuple((Const(64, p & (1 << 64) - 1),) for p in positions)), PerRow(e),
+        norm = Compute(spec, M, (Pieces(tuple((Const(64, p & (1 << 64) - 1, "pos", shared=True),) for p in positions)), PerRow(e),
                                  PerRow(sub_rows(prev, 0, M)), Shared(ew), Shared(hw)),
                        (PerRow(sub_rows(out, 0, M)),), (), hint=f"{hint}/eh_norm", kernels=(EMBED_EH_NORM_KERNEL,),
                        attribution=rows, pattern=self.name)
