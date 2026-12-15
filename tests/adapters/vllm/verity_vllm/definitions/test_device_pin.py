@@ -135,6 +135,12 @@ def test_the_b300_reads_its_own_linear_routes_and_refuses_a_shape_its_pin_lacks(
     assert BC.default_cublas_route("linear", 176, 6144, 160, B300) == ("splitk", {"SPLIT_K": 2})
     assert BC.default_cublas_route("linear", 512, 6144, 160, B300) == ("splitk", {"SPLIT_K": 3})
     assert BC.default_cublas_route("linear", 1, 4096, 2048, B300) is None
+    # the draft layer's eh_proj and a rank of eight's shard of the LM head
+    assert BC.default_cublas_route("linear", 6, 12288, 6144, B300) == ("splitk", {"SPLIT_K": 3})
+    assert BC.default_cublas_route("linear", 113, 12288, 6144, B300) == ("non_split", {})
+    assert BC.default_cublas_route("linear", 2, 6144, 19360, B300) == ("splitk", {"SPLIT_K": 6})
+    assert BC.default_cublas_route("linear", 17, 6144, 19360, B300) == ("non_split", {})
+    assert BC.default_cublas_route("linear", 129, 6144, 19360, B300) is None
     assert BC.default_cublas_route("router", 32, 6144, 256, B300) == ("splitk", {"SPLIT_K": 4})
     assert BC.default_cublas_route("router", 256, 6144, 256, B300) == ("splitk", {"SPLIT_K": 3})
     assert BC.default_cublas_route("router", 88, 6144, 256, B300) == ("splitk", {"SPLIT_K": 2})
