@@ -90,8 +90,12 @@ class Hosted:
     @staticmethod
     def of(command: tuple[str, ...], id: str, **kw: Any) -> Hosted:
         """The spec `id` of `command`, with the parties and the entries the executable says it has."""
-        return Hosted(tuple(command), id, tuple(ask(command, {"ask": "parties", "spec": id})), **kw,
-                      entries=tuple(ask(command, {"ask": "entries", "spec": id})))
+        requests = "".join(_line({"ask": field, "spec": id}) + "\n" for field in ("parties", "entries"))
+        replies = lean_process.run([*command, "serve"], input=requests).stdout.removesuffix("\n").split("\n")
+        if len(replies) != 2:
+            raise NoAnswer(f"{id}: expected two replies to parties and entries, got {len(replies)}")
+        parties, entries = map(_answer, replies)
+        return Hosted(tuple(command), id, tuple(parties), entries=tuple(entries), **kw)
 
     def ask(self, what: str, **request: Any) -> Any:
         return ask(self.command, {"ask": what, "spec": self.id, **request})

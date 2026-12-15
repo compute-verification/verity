@@ -313,36 +313,29 @@ def _format(cfg: Any, want: str) -> str:
     return want
 
 
-def check_list(cfg: Mapping[str, Any], parties: Callable[[str], Mapping[str, str]],
-               entries: Callable[[str], Sequence[str]] | None = None) -> dict[str, Any]:
-    """The list's configuration ``cfg`` (module docstring) checked, or `Refused` by name. ``parties(id)`` gives the
-    parties of the list ``id``, each with its principal, as its spec has them (`build`'s `ProtocolDef`), and refuses
-    an id that is no list's (``unknown-protocol``); ``entries(id)`` its entries' ids in its order, asked only where
-    ``cfg`` states parameters."""
+def check_list(cfg: Mapping[str, Any], describe: Callable[[str], loop.Hosted]) -> tuple[dict[str, Any], loop.Hosted]:
+    """Check a configuration against one hosted spec. Keep that spec for binding parameters and reading the verdict."""
     fmt = _format(cfg, LIST_FORMAT)
     _keys("the configuration", cfg, LIST_TOP, LIST_REQUIRED)
     _plain("the configuration", cfg)
     id = _str("protocol", cfg["protocol"])
-    got = _parties(cfg["party"], {p: Role(p, principal) for p, principal in parties(id).items()},
-                   f"the spec of {id} has no such party", least=0)
-    params = list_params(cfg.get("params", {}), (lambda: entries(id)) if entries else lambda: ())
-    return {"format": fmt, "protocol": id, **({"params": params} if params else {}), "party": list(got.values())}
+    spec = describe(id)
+    if spec.id != id:
+        raise Refused("unknown-protocol", f"expected {id}, got {spec.id}")
+    roles = {r.name: r for r in loop.manifest(spec).parties}
+    got = _parties(cfg["party"], roles, f"the spec of {id} has no such party", least=0)
+    params = list_params(cfg.get("params", {}), spec.entries)
+    return {"format": fmt, "protocol": id, **({"params": params} if params else {}), "party": list(got.values())}, spec
 
 
-def list_params(tables: Any, entries: Callable[[], Sequence[str]]) -> dict[str, dict[str, Any]]:
-    """A list's ``[params."ENTRY-ID"]`` tables checked against its entries (``entries()``), in the list's order, an
-    empty one left out; refused by name (``type``, ``unknown-entry``). Where the spec has no entry, ``[params]`` is
-    its own parameters' table, as stated."""
+def list_params(tables: Any, entries: Sequence[str]) -> dict[str, dict[str, Any]]:
+    """Check and order entry tables. A spec without entries takes its own parameter table."""
     tables = _table("[params]", tables)
-    if not tables:
-        return {}
-    ids = list(entries())
-    if not ids:
+    if not entries:
         return tables
-    if unknown := sorted(set(tables) - set(ids)):
-        raise Refused("unknown-entry", f"{', '.join(unknown)}: no entry of the list (its entries: "
-                                       f"{', '.join(ids) or 'none'})")
-    return {e: t for e in ids if e in tables and (t := _table(f'[params."{e}"]', tables[e]))}
+    if unknown := sorted(set(tables) - set(entries)):
+        raise Refused("unknown-entry", f"{', '.join(unknown)}: no entry of the list (its entries: {', '.join(entries)})")
+    return {e: t for e in entries if e in tables and (t := _table(f'[params."{e}"]', tables[e]))}
 
 
 def composite(names: Sequence[str], components: Mapping[str, Component]) -> str:
@@ -502,12 +495,11 @@ def new(workload: str, protocols: Sequence[str], components: Mapping[str, Compon
     return cfg
 
 
-def new_list(id: str, parties: Callable[[str], Mapping[str, str]], machine: str = LOCAL) -> dict[str, Any]:
-    """The configuration of the list ``id``, every party of its spec (``parties``, as for `check_list`) on
-    ``machine``. Refused by name like `check_list`, which it passes."""
-    return check_list({"format": LIST_FORMAT, "protocol": id,
-                       "party": [{"name": p, "machine": machine, "principal": principal}
-                                 for p, principal in parties(id).items()]}, parties)
+def new_list(spec: loop.Hosted, machine: str = LOCAL) -> dict[str, Any]:
+    """Place every party of the hosted spec on one machine and check the resulting configuration."""
+    parties = [{"name": r.name, "machine": machine, "principal": r.principal} for r in loop.manifest(spec).parties]
+    cfg, _ = check_list({"format": LIST_FORMAT, "protocol": spec.id, "party": parties}, lambda _: spec)
+    return cfg
 
 
 def _runs_under(sampling_design: str, listed: Sequence[Component]) -> bool:

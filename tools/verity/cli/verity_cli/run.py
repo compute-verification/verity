@@ -107,7 +107,7 @@ program the running tree's commit; with ``--list ID``, a list's.
 
 A list's configuration (`verity/config/v1`, `verity.build.check_list`) runs the list's spec on the loop instead, the
 path picked by the format alone; so does one that names a spec `product spec` hosts that is no list (registration,
-PoUS's setup and Pearl+'s run before an epoch is served). Its parties are the spec's (`list_parties`, asked of `product spec`, `LIST_HOST`,
+PoUS's setup and Pearl+'s run before an epoch is served). Its parties are the spec's (`list_spec`, asked of `product spec`, `LIST_HOST`,
 built where it isn't), and ``--bindings FILE`` is TOML of these, each path from the file's directory:
 
     params = "PATH"                              the run's parameters: {"params": [each entry's]}, each entry's with
@@ -260,13 +260,16 @@ def registry(table: tuple[Path, str] | None = None) -> Registry:
 
 
 def load(path: Path, reg: Registry | None = None) -> dict[str, Any]:
-    """The configuration at ``path``, checked (`Refused` by name): a list's (`verity/config/v1`) against its spec's
-    parties (`list_parties`), any other against the declarations of the table ``reg``, else `registry`'s."""
+    """The checked configuration at ``path``."""
+    return _load(path, reg)[0]
+
+
+def _load(path: Path, reg: Registry | None) -> tuple[dict[str, Any], loop.Hosted | None]:
     cfg = K.parse(path.read_text())
     if K.format_of(cfg) == K.LIST_FORMAT:
-        return K.check_list(cfg, list_parties, list_entries)
+        return K.check_list(cfg, list_spec)
     reg = reg or registry()
-    return K.check(cfg, reg.components, reg.workloads)
+    return K.check(cfg, reg.components, reg.workloads), None
 
 
 # --- placement ---------------------------------------------------------------------------------------------------------
@@ -747,12 +750,12 @@ def run_main(argv: Sequence[str], reg: Registry | None = None, in_process: bool 
         ap.error(f"--periods is at least 1, not {a.periods}")
     try:
         config = Path(a.config)
-        cfg = load(config, reg)
+        cfg, spec = _load(config, reg)
         everywhere = a.here or a.dry_run and not a.machines
         machines = list(dict.fromkeys(a.machines or (deployment.placed(cfg).values() if everywhere else [K.LOCAL])))
         path = Path(a.bindings) if a.bindings else None
-        if cfg["format"] == K.LIST_FORMAT:
-            return list_main(a, cfg, machines, deployment.bindings(path, cfg))
+        if spec is not None:
+            return list_main(a, cfg, spec.entries, machines, deployment.bindings(path, cfg))
         reg = reg or registry()
         bound = bindings(path, cfg, reg)
         if a.dry_run:
@@ -808,25 +811,14 @@ def list_protocol(config: Mapping[str, Any]) -> Any:
     return K.build(config, list_host(), subparties=config.get("subparties", {}))
 
 
-def list_parties(id: str) -> dict[str, str]:
-    """The parties of the list ``id``, each with its principal, as its spec has them; an id the host has no spec
-    under is refused (``unknown-protocol``)."""
+def list_spec(id: str) -> loop.Hosted:
     try:
-        return {r.name: r.principal for r in list_protocol({"protocol": id}).manifest.parties}
+        return loop.Hosted.of(list_host(), id)
     except loop.NoAnswer as e:
         raise Refused("unknown-protocol", f"{id}: {e}") from None
 
 
-def list_entries(id: str) -> tuple[str, ...]:
-    """The ids of the list ``id``'s entries, in its order, as its spec has them (`loop.Hosted`'s ``entries``); none
-    where the spec is no list."""
-    try:
-        return loop.Hosted.of(list_host(), id).entries
-    except loop.NoAnswer as e:
-        raise Refused("unknown-protocol", f"{id}: {e}") from None
-
-
-def list_params(cfg: Mapping[str, Any], path: str) -> dict[str, Any]:
+def list_params(cfg: Mapping[str, Any], ids: Sequence[str], path: str) -> dict[str, Any]:
     """The run's parameters: the bindings' file at ``path`` (module docstring), each entry's parameters with its table's
     in the configuration (``[params."ENTRY-ID"]``) added; where the spec is no list, its own with the configuration's
     ``[params]`` added. Refused by name where the file's ``params`` is no list of one for each entry (``entries``),
@@ -837,7 +829,7 @@ def list_params(cfg: Mapping[str, Any], path: str) -> dict[str, Any]:
     if isinstance(got, Mapping) and "statement" in got:
         raise Refused("statement", f"{path} states a statement: the list's statement is the prover's first message in "
                                    "the run, from its input, and no parameter")
-    ids, tables = list_entries(cfg["protocol"]), cfg.get("params", {})
+    tables = cfg.get("params", {})
     each = got.get("params") if isinstance(got, Mapping) else None
     if not ids:
         if not isinstance(each, Mapping):
@@ -910,15 +902,15 @@ def list_listen(roles: Mapping[str, Mapping[str, Any]], here: Sequence[str]) -> 
     return {r: socket.create_server(split_address(roles[r]["address"])) for r in here}
 
 
-def list_config(cfg: Mapping[str, Any], bound: Mapping[str, Any], roles: Mapping[str, Mapping[str, Any]],
-                keys: Mapping[str, str],
+def list_config(cfg: Mapping[str, Any], entries: Sequence[str], bound: Mapping[str, Any],
+                roles: Mapping[str, Mapping[str, Any]], keys: Mapping[str, str],
                 listening: Mapping[str, socket.socket] | None = None) -> dict[str, Any]:
     """The run's configuration as the runtime reads it: the list's id, the run's parameters, the deployment's
     subparties, and each role with its machine, address (where it is ``listening``, the address bound) and the public
     half of its key (``keys``: its key's file)."""
     at = {r: "{}:{}".format(*s.getsockname()[:2]) for r, s in (listening or {}).items()}
     return {"protocol": cfg["protocol"],
-            "params": list_params(cfg, bound["params"]),
+            "params": list_params(cfg, entries, bound["params"]),
             "subparties": {p: {sub: s["runs"] for sub, s in t["subparties"].items()}
                            for p, t in bound["party"].items() if t.get("subparties")},
             "party": [{"name": r, "machine": x["machine"], "address": at.get(r, x["address"]),
@@ -956,8 +948,8 @@ def list_verdict(cfg: Mapping[str, Any], run: Mapping[str, Any], summary: Mappin
             "verdict": verdict}
 
 
-def list_run(cfg: Mapping[str, Any], bound: Mapping[str, Any], roles: Mapping[str, Mapping[str, Any]],
-             state: Path, chosen: Sequence[str], machines: Sequence[str]) -> int:
+def list_run(cfg: Mapping[str, Any], entries: Sequence[str], bound: Mapping[str, Any],
+             roles: Mapping[str, Mapping[str, Any]], state: Path, chosen: Sequence[str], machines: Sequence[str]) -> int:
     """The list's run (module docstring): every role of ``chosen``'s parties in a process of its own
     (`verity.runtime.process`), started at once and waited on; then the verdict where the verifier runs here."""
     here = [r for r, x in roles.items() if x["party"] in chosen]
@@ -965,7 +957,7 @@ def list_run(cfg: Mapping[str, Any], bound: Mapping[str, Any], roles: Mapping[st
     run_keys(state, [r for r in here if supplied[r] is None])
     keys = {r: k or str(state / "parties" / r / "key.json") for r, k in supplied.items()}
     listening = list_listen(roles, here)
-    config = list_config(cfg, bound, roles, keys, listening)
+    config = list_config(cfg, entries, bound, roles, keys, listening)
     ran = head()
     run = begin(cfg, state, 1, machines, (), bound, ran)
     say("RUN", {"state": str(state), "parties": list(chosen), "roles": here, "configuration": run["configuration"],
@@ -999,7 +991,7 @@ def list_run(cfg: Mapping[str, Any], bound: Mapping[str, Any], roles: Mapping[st
     failed = any(s is None or s["status"] != "completed" for s in summaries.values())
     if VERIFIER not in here:
         return 2 if failed else 0
-    line = list_verdict(cfg, run, summaries[VERIFIER], state, deployment.unmet(cfg, machines), list_entries(cfg["protocol"]),
+    line = list_verdict(cfg, run, summaries[VERIFIER], state, deployment.unmet(cfg, machines), entries,
                         deployment.state_dir(state, bound, VERIFIER, VERIFIER))
     say("VERDICT", line)
     (state / "record").mkdir(parents=True, exist_ok=True)
@@ -1007,7 +999,8 @@ def list_run(cfg: Mapping[str, Any], bound: Mapping[str, Any], roles: Mapping[st
     return 1 if line["verdict"] == "reject" else 0 if line["verdict"] == "accept" and not failed else 2
 
 
-def list_main(a: argparse.Namespace, cfg: Mapping[str, Any], machines: Sequence[str], bound: Mapping[str, Any]) -> int:
+def list_main(a: argparse.Namespace, cfg: Mapping[str, Any], entries: Sequence[str],
+              machines: Sequence[str], bound: Mapping[str, Any]) -> int:
     chosen = deployment.select(cfg, machines, a.party)
     roles = deployment.roles(cfg, bound)
     unbound = deployment.unbound(roles, bound, chosen)
@@ -1021,7 +1014,7 @@ def list_main(a: argparse.Namespace, cfg: Mapping[str, Any], machines: Sequence[
     if a.periods != 1:
         raise Refused("periods", f"a list's run is one run, not {a.periods} periods")
     state = Path(a.state or tempfile.mkdtemp(prefix="verity-run-")).resolve()
-    return list_run(cfg, bound, roles, state, chosen, machines)
+    return list_run(cfg, entries, bound, roles, state, chosen, machines)
 
 
 # --- verity config -----------------------------------------------------------------------------------------------------
@@ -1054,7 +1047,7 @@ def config_main(argv: Sequence[str], reg: Registry | None = None) -> int:
             if (a.list is None) == (a.workload is None or a.protocols is None) or (a.list and (a.workload or a.protocols)):
                 ap.error("new takes --list ID, or --workload W and --protocols P,...")
             if a.list is not None:
-                cfg, header, said = K.new_list(a.list, list_parties, a.machine), LIST_HEADER, a.list
+                cfg, header, said = K.new_list(list_spec(a.list), a.machine), LIST_HEADER, a.list
             else:
                 reg = reg or registry()
                 protocols = [x for x in a.protocols.split(",") if x]

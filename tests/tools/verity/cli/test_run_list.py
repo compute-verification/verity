@@ -37,16 +37,23 @@ def remote() -> dict:
     return K.parse(REMOTE.read_text())
 
 
+def checked(cfg):
+    return K.check_list(cfg, R.list_spec)[0]
+
+
 def refused(cfg) -> str:
     with pytest.raises(Refused) as e:
-        K.check_list(cfg, R.list_parties, R.list_entries)
+        checked(cfg)
     return e.value.name
 
 
 def test_the_lists_parties_are_their_specs():
-    assert R.list_parties("verity/remote/v1") == {"verifier": "auditor", "prover": "developer"}
-    assert R.list_parties("verity/onsite/v1") == {"verifier": "auditor", "prover": "developer", "network": "auditor",
-                                                  "memory": "auditor"}
+    def parties(id):
+        return {p["name"]: p["principal"] for p in K.new_list(R.list_spec(id))["party"]}
+
+    assert parties("verity/remote/v1") == {"verifier": "auditor", "prover": "developer"}
+    assert parties("verity/onsite/v1") == {"verifier": "auditor", "prover": "developer", "network": "auditor",
+                                          "memory": "auditor"}
 
 
 @pytest.mark.parametrize("path", [REMOTE, ONSITE, SETUP, BEFORE, REGISTRATION])
@@ -87,27 +94,28 @@ def test_a_lists_configuration_is_refused_by_name(name):
 
 def test_a_lists_parameters_are_checked_in_its_order_and_hashed(tmp_path):
     cfg = remote()
-    bare = K.digest(K.check_list(cfg, R.list_parties, R.list_entries))
+    bare = K.digest(checked(cfg))
     cfg["params"] = {"verity/sampled-proofs/v1": {"delta": 3}, "verity/inference-only/v0": {"gamma": 7},
                      "verity/pouw/pearl-plus/v1": {}}
-    got = K.check_list(cfg, R.list_parties, R.list_entries)
+    got = checked(cfg)
     assert list(got["params"]) == ["verity/inference-only/v0", "verity/sampled-proofs/v1"]
     assert K.digest(got) != bare
     (f := tmp_path / "params.toml").write_text(K.render(got))
-    assert K.check_list(K.parse(f.read_text()), R.list_parties, R.list_entries) == got
+    assert checked(K.parse(f.read_text())) == got
     cfg["params"]["verity/inference-only/v0"] = {"gamma": 8}
-    assert K.digest(K.check_list(cfg, R.list_parties, R.list_entries)) != K.digest(got)
+    assert K.digest(checked(cfg)) != K.digest(got)
 
 
-def run_params(tmp_path: Path, each: object, **more: object) -> str:
+def run_params(tmp_path: Path, cfg: dict, each: object, **more: object) -> dict:
     (f := tmp_path / "params.json").write_text(json.dumps({"params": each, **more}))
-    return str(f)
+    config, spec = K.check_list(cfg, R.list_spec)
+    return R.list_params(config, spec.entries, str(f))
 
 
 def test_the_runs_parameters_are_the_configurations_and_the_bindings_for_each_entry(tmp_path):
     cfg = {**remote(), "params": {"verity/inference-only/v0": {"alpha": "1/2", "gamma": 7},
                                   "verity/sampled-proofs/v1": {"delta": 3}}}
-    got = R.list_params(cfg, run_params(tmp_path, [{"log": []}, {"coins": "c"}, {"setup": "s"}]))
+    got = run_params(tmp_path, cfg, [{"log": []}, {"coins": "c"}, {"setup": "s"}])
     assert got == {"params": [{"alpha": "1/2", "gamma": 7, "log": []}, {"coins": "c"}, {"delta": 3, "setup": "s"}]}
 
 
@@ -119,42 +127,42 @@ def test_the_runs_parameters_are_the_configurations_and_the_bindings_for_each_en
 def test_the_runs_parameters_are_refused_by_name(each, name, tmp_path):
     cfg = {**remote(), "params": {"verity/inference-only/v0": {"gamma": 7}}}
     with pytest.raises(Refused) as e:
-        R.list_params(cfg, run_params(tmp_path, each))
+        run_params(tmp_path, cfg, each)
     assert e.value.name == name
 
 
 def test_a_spec_that_is_no_list_states_its_own_parameters_inside_its_hash(tmp_path):
     cfg = K.parse(SETUP.read_text())
-    got = K.check_list(cfg, R.list_parties, R.list_entries)
+    got = checked(cfg)
     assert got["params"] == cfg["params"] and got["params"]["segments"] == 3
     (f := tmp_path / "setup.toml").write_text(K.render(got))
-    assert K.check_list(K.parse(f.read_text()), R.list_parties, R.list_entries) == got
+    assert checked(K.parse(f.read_text())) == got
     cfg["params"]["segments"] = 4
-    assert K.digest(K.check_list(cfg, R.list_parties, R.list_entries)) != K.digest(got)
+    assert K.digest(checked(cfg)) != K.digest(got)
 
 
 def test_the_run_of_a_spec_that_is_no_list_takes_the_configurations_parameters_and_the_bindings(tmp_path):
-    before = K.check_list(K.parse(BEFORE.read_text()), R.list_parties, R.list_entries)
-    assert R.list_params(before, run_params(tmp_path, {})) == {"params": {"before": {"epoch": 0, "pass_index": 0}}}
-    registration = K.check_list(K.parse(REGISTRATION.read_text()), R.list_parties, R.list_entries)
-    assert R.list_params(registration, run_params(tmp_path, {"auditor": {"keys": []}})) == \
+    before = K.parse(BEFORE.read_text())
+    assert run_params(tmp_path, before, {}) == {"params": {"before": {"epoch": 0, "pass_index": 0}}}
+    registration = K.parse(REGISTRATION.read_text())
+    assert run_params(tmp_path, registration, {"auditor": {"keys": []}}) == \
         {"params": {"auditor": {"keys": []}, "composite": "remote"}}
     cfg = K.parse(SETUP.read_text())
-    assert R.list_params(cfg, run_params(tmp_path, {})) == {"params": cfg["params"]}
+    assert run_params(tmp_path, cfg, {}) == {"params": cfg["params"]}
     cfg["params"].pop("segments")
-    assert R.list_params(cfg, run_params(tmp_path, {"segments": 3})) == {"params": {**cfg["params"], "segments": 3}}
+    assert run_params(tmp_path, cfg, {"segments": 3}) == {"params": {**cfg["params"], "segments": 3}}
 
 
 @pytest.mark.parametrize(("own", "name"), [([{}], "binding"), (None, "binding"), ({"segments": 3}, "restated")])
 def test_the_parameters_of_a_spec_that_is_no_list_are_refused_by_name(own, name, tmp_path):
     with pytest.raises(Refused) as e:
-        R.list_params(K.parse(SETUP.read_text()), run_params(tmp_path, own))
+        run_params(tmp_path, K.parse(SETUP.read_text()), own)
     assert e.value.name == name
 
 
 def test_a_bindings_file_stating_a_statement_is_refused_by_name(tmp_path):
     with pytest.raises(Refused) as e:
-        R.list_params(remote(), run_params(tmp_path, [{}, {}, {}], statement=None))
+        run_params(tmp_path, remote(), [{}, {}, {}], statement=None)
     assert e.value.name == "statement"
 
 
@@ -163,7 +171,7 @@ def test_each_check_refuses_the_others_format():
         K.check(remote(), REG.components, REG.workloads)
     assert e.value.name == "unknown-version"
     with pytest.raises(Refused) as e:
-        K.check_list(K.parse(V0.read_text()), R.list_parties)
+        checked(K.parse(V0.read_text()))
     assert e.value.name == "unknown-version"
 
 
@@ -312,7 +320,7 @@ def test_the_verdicts_components_are_each_entrys_by_its_id(tmp_path):
         log.append("record", "", "output", json.dumps({"run": run, "bit": bit, "reason": None}).encode())
     log.close()
     summary = {"outcomes": {"verifier": {"outcome": {"bit": True}, "refused": None}}, "run": 1}
-    entries = R.list_entries("verity/remote/v1")
+    entries = R.list_spec("verity/remote/v1").entries
     line = R.list_verdict(R.load(REMOTE, REG), {"configuration": "c", "run": "local"}, summary, tmp_path, [], entries)
     assert line["components"] == {"verity/inference-only/v0": "accept", "verity/pouw/pearl-plus/v1": "accept",
                                   "verity/sampled-proofs/v1": "reject"}
@@ -325,7 +333,7 @@ def test_a_rejected_lists_reason_is_the_first_rejected_runs_after_its_entrys_id(
         log.append("record", "", "output", json.dumps({"run": run, "bit": bit, "reason": reason}).encode())
     log.close()
     summary = {"outcomes": {"verifier": {"outcome": {"bit": False, "reason": "adaptive"}, "refused": "rejected"}}, "run": 1}
-    entries = R.list_entries("verity/remote/v1")
+    entries = R.list_spec("verity/remote/v1").entries
     line = R.list_verdict(R.load(REMOTE, REG), {"configuration": "c", "run": "local"}, summary, tmp_path, [], entries)
     assert (line["verdict"], line["reason"]) == ("reject", "verity/sampled-proofs/v1: inside")
 
@@ -351,7 +359,8 @@ def test_each_role_here_is_handed_a_socket_bound_at_its_address_and_port_0_only_
     roles = deploy.roles(cfg, bound)
     R.run_keys(tmp_path, list(roles))
     listening = R.list_listen(roles, list(roles))
-    config = R.list_config(cfg, bound, roles, {r: str(tmp_path / "parties" / r / "key.json") for r in roles}, listening)
+    keys = {r: str(tmp_path / "parties" / r / "key.json") for r in roles}
+    config = R.list_config(cfg, R.list_spec(cfg["protocol"]).entries, bound, roles, keys, listening)
     at = {r: "{}:{}".format(*s.getsockname()[:2]) for r, s in listening.items()}
     assert {p["name"]: p["address"] for p in config["party"]} == at and len(set(at.values())) == 2
     for s in listening.values():
