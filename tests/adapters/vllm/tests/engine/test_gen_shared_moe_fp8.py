@@ -33,6 +33,7 @@ from verity_vllm.observe.events import (
     TritonLaunch,
     ViewDesc,
 )
+from verity_vllm.observe.fold.patterns.draft import SCRATCH_DRAFT, Draft
 from verity_vllm.observe.fold.profiles.gen_ln_patterns import ResidualAddPattern
 from verity_vllm.observe.fold.profiles.gen_ov_moe_patterns import (
     TRITON_EXPERTS,
@@ -363,6 +364,22 @@ def test_the_shared_scope_refuses_by_name(M, kw, ctx_kw, needle):
     res, _ = _resolve(M, ctx_kw=ctx_kw, **kw)
     bad = _reasons(res)
     assert bad and needle in bad[0], bad
+
+
+def test_the_scope_folds_a_later_draft_passs_launch_at_the_first_passs_rows_and_refuses_any_other_padding():
+    start = StepStart(0, [("r0", p) for p in range(4)], list(range(4)), list(range(4)), {"r0": 4}, {"r0": 0}, {"r0": [0, 1, 2, 3]}, 16,
+                      list(range(4)), [("r0", 3)], [3], 1, 4, 4, None, None, "decode")
+    se = step_events([start, *scope_events(4)])
+    ctx = _ctx(start)
+    one = dataclasses.replace(start, rows=[("r0", 4)], positions=[4], slot_mapping=[4], logits_rows=[("r0", 4)], logits_indices=[0],
+                              num_tokens=1, num_tokens_padded=4)
+    ctx.start = one
+    bad = _reasons(resolve_step(se, ctx))
+    assert bad and "padding rows would reach the router" in bad[0], bad
+    ctx.scratch[SCRATCH_DRAFT] = Draft(start, passes=2)
+    res = resolve_step(se, ctx)
+    assert isinstance(res[0], Group) and not _reasons(res), _reasons(res)
+    assert {p.rows for p in res[0].parts if isinstance(p, Compute)} == {4, 4 * C["TOPK"]}
 
 
 def test_the_plain_block_fp8_scope_refuses_the_shared_op_and_the_shared_scope_leaves_moe_forward_alone():

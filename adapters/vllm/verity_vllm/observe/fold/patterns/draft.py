@@ -23,7 +23,7 @@ from verity_vllm.observe.fold.patterns.resolutions import unsupported
 from verity_vllm.observe.fold.resolver import StepContext, Unsupported
 from verity_vllm.observe.fold.tree import TreeNode
 
-__all__ = ["begin_pass", "continued_rows", "live_rows", "passes", "source_row", "token_ids"]
+__all__ = ["begin_pass", "continued_rows", "live_rows", "padded", "passes", "source_row", "token_ids"]
 
 #: ctx.scratch key: the step's draft passes
 SCRATCH_DRAFT = "draft"
@@ -121,6 +121,13 @@ def live_rows(ctx: StepContext, kernel_rows: int) -> int:
     d = ctx.scratch.get(SCRATCH_DRAFT)
     live = len(ctx.start.rows)
     return live if d is not None and d.passes > 1 and kernel_rows > live else kernel_rows
+
+
+def padded(ctx: StepContext, kernel_rows: int) -> bool:
+    """Whether a launch over `kernel_rows` rows is a later draft pass's at the first pass's row count, its rows past the pass's own
+    padding."""
+    d = ctx.scratch.get(SCRATCH_DRAFT)
+    return d is not None and d.passes > 1 and len(ctx.start.rows) <= kernel_rows == ctx.start.num_tokens_padded
 
 
 def source_row(ctx: StepContext, row: int) -> tuple[int, int] | None:

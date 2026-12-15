@@ -56,6 +56,7 @@ from verity_vllm.observe.fold.patterns import (
     base_op,
     bound_args,
     classify_transparent,
+    draft,
     find_descendants,
     is_row_major,
     op_name,
@@ -156,7 +157,9 @@ def scope_group(node: TreeNode, ctx: StepContext, kernels: list[TreeNode], parts
 
 def scope_hidden(node: TreeNode, ctx: StepContext, H: int) -> tuple[ViewDesc, list[ViewDesc]] | Unsupported:
     """`moe_forward_shared`'s hidden states, which are also its router logits and shared-expert input (the runner holds the gate): a
-    row-major bf16 [M,H] view over exactly the step's token rows; and its (shared, routed) outputs."""
+    row-major bf16 [M,H] view over exactly the step's token rows, or over a later draft pass's launch at the first pass's row count
+    (`draft.padded`: each row is still a function of its own inputs, and nothing reads a padding row's); and its (shared, routed)
+    outputs."""
     sa = bound_args(node)
     hidden, logits, sx = sa.get("hidden_states"), sa.get("router_logits"), sa.get("shared_experts_input")
     if not (isinstance(hidden, ViewDesc) and isinstance(logits, ViewDesc) and isinstance(sx, ViewDesc)) or not (_same(logits, hidden) and _same(sx, hidden)):
@@ -165,7 +168,7 @@ def scope_hidden(node: TreeNode, ctx: StepContext, H: int) -> tuple[ViewDesc, li
     M = hidden.shape[0]
     if hidden.rank != 2 or hidden.shape[1] != H or hidden.dtype != "bfloat16" or not is_row_major(hidden):
         return unsupported(node, "moe_forward_shared hidden_states is not a row-major bf16 [M,H] view", hidden=repr(hidden), H=H)
-    if len(ctx.start.rows) != M or ctx.start.num_tokens != ctx.start.num_tokens_padded:
+    if (len(ctx.start.rows) != M or ctx.start.num_tokens != ctx.start.num_tokens_padded) and not draft.padded(ctx, M):
         return unsupported(node, "MoE rows are not exactly the step's token rows (padding rows would reach the router)",
                            M=M, rows=len(ctx.start.rows), num_tokens=ctx.start.num_tokens, num_tokens_padded=ctx.start.num_tokens_padded)
     outs = node.output_views()
@@ -185,7 +188,7 @@ def shared_expert(node: TreeNode, ctx: StepContext, mms: tuple[TreeNode, TreeNod
     for mm, K, N, what in ((mms[0], H, 2 * SI, "gate_up"), (mms[1], SI, H, "down")):
         if what == "down":
             sr, aop = act_pattern.match(act, ctx), op_name(act.op)
-            if not isinstance(sr, Compute) or sr.rows != len(ctx.start.rows) or any(sr.spec.bindings.get(k) != v for k, v in want.items()):
+            if not isinstance(sr, Compute) or sr.rows != hidden.shape[0] or any(sr.spec.bindings.get(k) != v for k, v in want.items()):
                 return unsupported(node, f"the shared expert's {aop} did not resolve as {act_pattern.kind}{want} on the token rows",
                                    child_id=act.id, child_reason=getattr(sr, "reason", None), want=want)
             if not _same(whole_view(sr.operands[0]), prev):
