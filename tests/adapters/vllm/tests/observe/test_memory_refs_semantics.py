@@ -274,25 +274,32 @@ def test_generation_bump_and_free_in_random_program():
     assert st.allocations == 1 and st.live_allocations == 1 and st.intervals == len(m.intervals(1))
 
 
-def test_a_cache_read_a_row_at_a_time_is_carried_as_one_run():
-    """A gathered read carries the whole view's unwritten span at once, a run a gap: rows read later are of that run,
-    and a row a step wrote in between stays that step's."""
+def test_a_gathered_read_carries_the_rows_it_reads_and_no_byte_between_them():
+    """A gathered read carries what its rows read that nothing wrote: rows that follow one another as one run, a row a
+    step wrote among them staying that step's. The bytes between the rows read are left, so a view of another width
+    reads them as its own: a cache whose blocks hold their rows and then the rows' scales."""
     m = MemoryModel()
     issued = []
 
     def carried(run):
-        issued.append((run.offset, run.numel))
+        issued.append((run.offset, run.numel, run.bits))
         return Affine("p", 7, 100 * len(issued), run.numel)
 
     m.carried = carried
     cache = ViewDesc(1, 0, (8, 4), (4, 1), "bfloat16", DEV)
     m.write(row_view(cache, 2), Affine("n", 3, 0, 4))
-    assert list(m.read_rows(cache, [0, 2, 5])) == [("p", 7, 100 + i) for i in range(4)] + [("n", 3, i) for i in range(4)] + [
-        ("p", 7, 200 + 8 + i) for i in range(4)]
-    assert issued == [(0, 8), (12, 20)]
-    m.write(row_view(cache, 6), Affine("n", 4, 0, 4))
-    assert list(m.read_rows(cache, [6, 7])) == [("n", 4, i) for i in range(4)] + [("p", 7, 200 + 16 + i) for i in range(4)]
-    assert list(m.read(row_view(cache, 1))) == [("p", 7, 104 + i) for i in range(4)] and len(issued) == 2
+    assert list(m.read_rows(cache, [0, 1, 2, 3, 6])) == [("p", 7, 100 + i) for i in range(8)] + [("n", 3, i) for i in range(4)] + [
+        ("p", 7, 200 + i) for i in range(4)] + [("p", 7, 300 + i) for i in range(4)]
+    assert issued == [(0, 8, 16), (12, 4, 16), (24, 4, 16)]
+    # rows 4 and 5 were not read: their bytes are four f32 words, which a view of them reads and carries at its width
+    scales = ViewDesc(1, 8, (4,), (1,), "float32", DEV)
+    assert list(m.read_rows(scales, [0, 1, 3])) == [("p", 7, 400), ("p", 7, 401), ("p", 7, 500)]
+    assert issued[3:] == [(8, 2, 32), (11, 1, 32)]
+    m.write(row_view(cache, 7), Affine("n", 4, 0, 4))
+    assert list(m.read_rows(cache, [6, 7])) == [("p", 7, 300 + i) for i in range(4)] + [("n", 4, i) for i in range(4)]
+    assert list(m.read(row_view(cache, 1))) == [("p", 7, 104 + i) for i in range(4)] and len(issued) == 5
+    with pytest.raises(Unresolved, match="width"):
+        m.read(row_view(cache, 4))
     m.free(1)
     with pytest.raises(Unresolved):
         m.read(row_view(cache, 1))

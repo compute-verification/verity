@@ -24,7 +24,7 @@ API
                                            element is unwritten, freed, or written with a different element width
     m.read_rows(view, indices) -> Refs     concat(read(row_view(view, i)) for i in indices)
     m.carried = fn                         a read of elements nothing wrote gets `fn(run)`'s refs for each unwritten run of
-                                           the view's byte extent (a gathered read's: the whole view's), written there
+                                           the view's byte extent (a gathered read's: of each run of its rows), written there
                                            first, instead of raising: the log of a computation that began earlier
     m.coverage(view) -> float              fraction of elements resolvable (diagnostics)
     m.stats() -> dict                      allocations, live intervals, writes, reads
@@ -552,7 +552,7 @@ class MemoryModel:
 
     def _carry(self, view: ViewDesc) -> bool:
         """Give each whole-element run of ``view``'s byte extent that nothing wrote `carried`'s refs for it, a run a gap
-        between two written spans, so a cache read a row at a time is carried once. Whether any was."""
+        between two written spans. Whether any was."""
         assert self.carried is not None
         a = self._alloc_for_write(view.alloc)
         lo, hi = byte_extent(view)
@@ -655,9 +655,24 @@ class MemoryModel:
         if bad:
             missing.extend(_merge_runs([(p // w, -(-q // w) - p // w) for p, q in bad]))
 
+    def _carry_rows(self, view: ViewDesc, indices: list[int] | tuple[int, ...]) -> None:
+        """`_carry` for the rows a gathered read takes: rows that follow one another, of a view whose rows tile its
+        storage, as one span, and any other row alone. The bytes between the rows read stay as they are, which another
+        view of another width may read: a cache whose blocks hold their rows and then the rows' scales."""
+        isz = view.itemsize
+        lo0, hi0 = byte_extent(row_view(view, 0))
+        tiled = view.strides[0] * isz == hi0 - lo0
+        at, n = 0, len(indices)
+        while at < n:
+            end = at + 1
+            while tiled and end < n and indices[end] == indices[end - 1] + 1:
+                end += 1
+            self._carry(rows_view(view, indices[at], indices[end - 1] + 1))
+            at = end
+
     def read_rows(self, view: ViewDesc, indices: list[int] | tuple[int, ...]) -> Refs:
-        if self.carried is not None and indices and view.numel:
-            self._carry(view)
+        if self.carried is not None and indices and view.numel and view.rank:
+            self._carry_rows(view, indices)
         a = self._allocs.get(view.alloc)
         if a is None or not a.live or not indices or view.rank == 0 or view.shape[0] == 0:
             return compact_refs([self.read(row_view(view, i)) for i in indices])
