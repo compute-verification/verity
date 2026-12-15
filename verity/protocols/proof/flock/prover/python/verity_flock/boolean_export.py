@@ -41,6 +41,7 @@ from verity.circuits.ops.boolean import softmax as SM
 from . import fp, gf2, ir_lower as IL, tail_pieces as TP, unit as U
 from . import circuit_types as CT
 from . import type_trace as TT
+from . import topp_word as TW
 from .gf2 import Circuit, const_bits
 
 SCHEMA = "verity-boolean-circuit/v1"
@@ -120,7 +121,6 @@ def _patch():
     if _PATCHED:
         return
     originals = {}
-    TW = IL.compositions()[IL.TOPP_WORD]
     for mod in (gf2, fp, SM, SC, U, TP, TW):
         for name in DISPLAY:
             f = getattr(mod, name, None)
@@ -135,8 +135,6 @@ def _patch():
     for k, f in list(IL.PIECES.items()):
         IL.PIECES[k] = _wrap(k, f)
     IL.PIECES.wrap = _wrap
-    for k, (f, ins, out) in list(TW.OPS.items()):
-        TW.OPS[k] = (wrapped.get(id(f), f), ins, out)
     _PATCHED = True
 
 
@@ -497,8 +495,8 @@ class Walker:
             return {"not_yet_lowered": pid, "reason": "primitive not in the registries this export reads"}
         widths = [w for _, t in p.params for w in t.leaf_widths()]
         consts = consts if len(consts) == len(widths) else (None,) * len(widths)
-        if (m := re.fullmatch(r"TopPMaskWordx(\d+)_v1", pid)):
-            return {"def": self.composed(pid, int(m.group(1)), consts[-2], consts[-1])}
+        if re.fullmatch(IL.TOPP_WORD, pid):
+            return {"def": self.composed(pid, TW.bind(p), consts[-2], consts[-1])}
         free = [w for c, w in zip(consts, widths) if c is None]
         if pid in IL.PIECES and free:
             ck = ("prim", pid, consts, tuple(widths))
@@ -562,30 +560,33 @@ class Walker:
                 self.cache[ck] = {"def": rid}
         return self.cache[ck]
 
-    def piece(self, name: str, key: tuple) -> str:
+    def piece(self, gates, name: str, key: tuple) -> str:
         """The subcircuit of ``topp_word`` piece ``name`` with constant operands ``key``."""
-        ck = ("tw", name, key)
+        ck = ("tw", gates, name, key)
         if ck not in self.cache:
             consts = ", ".join(f"operand {j} = 0x{c:x}" for j, c in enumerate(key) if c is not None)
-            TW = IL.compositions()[IL.TOPP_WORD]
-            self.cache[ck] = self.reg.type_of(lambda: TW.build(name, key), TW.NAMES[name] + (f" ({consts})" if consts else ""), "piece")
+            label = TW.NAMES[name] + (f" ({consts})" if consts else "")
+            self.cache[ck] = self.reg.type_of(lambda: TW.build(gates, name, key), label, "piece")
             gc.collect()
         return self.cache[ck]
 
-    def composed(self, pid: str, V: int, p, splits) -> str:
+    def composed(self, pid: str, word: TW.Word, p, splits) -> str:
         """A primitive too large to hold as one circuit (``TopPMaskWordx{V}_v1``: about 10^11 ANDs at V = 128256), as a tree of
         its stages (``topp_word``'s paths) whose leaves are its pieces with instance counts."""
         ck = ("composed", pid, p, splits)
         if ck in self.cache:
-            return self.cache[ck]
-        counts = IL.compositions()[IL.TOPP_WORD].count(V, p, splits)
+            previous, ref = self.cache[ck]
+            if previous != word:
+                raise ValueError(f"{pid}: conflicting top-p word pipelines for one Definition")
+            return ref
+        counts = TW.count(word, p, splits)
         tree: dict = {}
         for (path, name, key), n in counts.items():
             node = tree
             for label in path:
                 node = node.setdefault(label, {})
             leaf = node.setdefault(None, {})
-            ref = self.piece(name, key)
+            ref = self.piece(word.gates, name, key)
             leaf[ref] = leaf.get(ref, 0) + n
         tag = f"{pid} p={p} splits={splits}"
 
@@ -601,10 +602,10 @@ class Walker:
             return rid
 
         top = make(pid, tree, "")
-        self.defs[top].update(in_bits=V * 32 + 64, out_bits=V, composed=(
+        self.defs[top].update(in_bits=word.width * 32 + 64, out_bits=word.width, composed=(
             "topp_word: the split top-p pipeline per split count (stages, then pieces with instance counts), too large to hold "
             "as one circuit; checked against sampling.topp_keep by evaluating every piece instance on test rows"))
-        self.cache[ck] = top
+        self.cache[ck] = (word, top)
         return top
 
     def walk(self, did: str, counters: frozenset = frozenset()) -> str:

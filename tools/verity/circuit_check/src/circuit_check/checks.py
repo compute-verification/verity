@@ -906,7 +906,7 @@ def _topp_word(t: Any, arrays: Sequence[np.ndarray], ref: list, F: Findings) -> 
         return {"lowered": True, "via": "c-flock:topp_word", "compared": 0}
     fin = flat(arrays)[rows]
     V = fin.shape[1] - 2
-    keep, _E = TW.evaluate(fin[:, :V], fin[:, V], fin[:, V + 1])
+    keep, _E = TW.evaluate(TW.bind(t), fin[:, :V], fin[:, V], fin[:, V + 1])
     got = [int.from_bytes(np.packbits(k, bitorder="little").tobytes(), "little") for k in keep]
     bad = [(i, g, ref[i][0]) for i, g in zip(rows, got) if g != ref[i][0]]
     if bad:

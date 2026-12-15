@@ -118,7 +118,6 @@ loader = "verity/protocols/proof/flock"
 loaded = "adapters"
 files = [
     "verity/protocols/proof/flock/prover/python/verity_flock/subcircuit_templates.py",
-    "verity/protocols/proof/flock/prover/python/verity_flock/topp_word.py",
 ]
 
 [[against]]

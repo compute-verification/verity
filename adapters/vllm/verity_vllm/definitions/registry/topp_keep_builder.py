@@ -107,8 +107,9 @@ class Engine:
     arrays (the known elements; with T > 0, the instances): here on ints by its word gate, in `verity_flock.topp_word` by its
     circuit."""
 
-    def __init__(self, T: int = 0):
+    def __init__(self, T: int = 0, *, evaluate=None):
         self.T = T
+        self._evaluate = evaluate
         self.counts: Counter = Counter()
         self.path: tuple = ()
 
@@ -138,6 +139,8 @@ class Engine:
 
     def _run(self, name, key, ins):
         """The operation's results on ``ins`` (per free operand a (T', m) array), constant operands from ``key``."""
+        if self._evaluate is not None:
+            return self._evaluate(name, key, ins)
         f = numeric(name)
         kinds = SIG[name][0]
         out_w = WIDTH[SIG[name][1]]

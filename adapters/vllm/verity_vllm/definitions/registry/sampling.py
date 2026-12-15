@@ -463,6 +463,25 @@ def topp_keep(x_f32, p: float, splits: int):
     return np.asarray(_TS.topp_keep_row(x_f32, p, S), dtype=bool).reshape(-1)
 
 
+class _TopPMaskWord:
+    def __init__(self, vocab: int):
+        self.vocab = vocab
+
+    def __call__(self, *ops) -> int:
+        import numpy as np
+
+        x = np.array(ops[:self.vocab], dtype=np.uint32).view(np.float32)
+        keep = topp_keep(x, _f(ops[self.vocab]), ops[self.vocab + 1])
+        return int.from_bytes(np.packbits(keep, bitorder="little").tobytes(), "little")
+
+    @property
+    def word_pipeline(self):
+        """The builder and its word gates for composing this primitive one operation at a time."""
+        from verity_vllm.definitions.registry import topp_keep_builder, topp_word_gates
+
+        return topp_keep_builder, topp_word_gates
+
+
 def topp_mask_word(vocab: int) -> PrimitiveDefinition:
     """`TopPMaskWordx{V}`: (logits: Array<V, f32>, top_p: f32, splits: i32) -> Value<V>; bit v = the split top-p pipeline's `keep` for
     lane v under S = splits (all ones when the pipeline leaves the row untouched: p >= 1, (nearly) uniform / empty row, `nomask` search
@@ -474,15 +493,8 @@ def topp_mask_word(vocab: int) -> PrimitiveDefinition:
     key = int(vocab)
     prim = _TOPP_WORDS.get(key)
     if prim is None:
-        import numpy as np
-
-        def ev(*ops, _V=int(vocab)) -> int:
-            x = np.array(ops[:_V], dtype=np.uint32).view(np.float32)
-            keep = topp_keep(x, _f(ops[_V]), ops[_V + 1])
-            return int.from_bytes(np.packbits(keep, bitorder="little").tobytes(), "little")
-
-        prim = PrimitiveDefinition(f"TopPMaskWordx{vocab}", 1, (("logits", Array(int(vocab), F32)), ("top_p", F32), ("splits", I32)),
-                                   Value(int(vocab)), ev, doc=topp_mask_word.__doc__ or "", conformance=_TOPP_CONF)
+        prim = PrimitiveDefinition(f"TopPMaskWordx{vocab}", 1, (("logits", Array(key, F32)), ("top_p", F32), ("splits", I32)),
+                                   Value(key), _TopPMaskWord(key), doc=topp_mask_word.__doc__ or "", conformance=_TOPP_CONF)
         _TOPP_WORDS[key] = prim
     return prim
 
