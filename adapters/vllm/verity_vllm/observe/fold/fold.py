@@ -91,7 +91,16 @@ from typing import Any
 from verity.circuits.codec import encode_program, program_digest
 from verity.circuits.defs import Body, Builder, CompositeDefinition, bind
 from verity.circuits.program import Program
-from verity.circuits.refs import Affine, Coll, Refs, array_of, broadcast, concat, runs, tuple_of
+from verity.circuits.refs import (
+    Affine,
+    Coll,
+    Refs,
+    array_of,
+    broadcast,
+    concat,
+    runs,
+    tuple_of,
+)
 from verity.circuits.types import Array, RecordType, Type, Value
 from verity.circuits.types import Tuple as TupleT
 
@@ -116,11 +125,11 @@ from verity_vllm.observe.events import (
 )
 from verity_vllm.observe.fold.carried import CarriedInputs
 from verity_vllm.observe.fold.memory import MemoryModel, Unresolved, compact_refs
+from verity_vllm.observe.fold.patterns import spec_verify as SV
 from verity_vllm.observe.fold.patterns.collectives import (
     FUSED_KIND as FUSED_COLLECTIVE_KIND,
 )
 from verity_vllm.observe.fold.patterns.collectives import KINDS as COLLECTIVE_KINDS
-from verity_vllm.observe.fold.patterns import spec_verify as SV
 from verity_vllm.observe.fold.patterns.target import (
     GEMM_TARGET_SCRATCH_KEY,
     X01_SCRATCH_KEY,
@@ -128,6 +137,7 @@ from verity_vllm.observe.fold.patterns.target import (
     _targets,
     target_of_header,
 )
+from verity_vllm.observe.fold.patterns.transparent import SCRATCH_F32_UPCASTS
 from verity_vllm.observe.fold.resolver import (
     Collective,
     Compute,
@@ -334,6 +344,10 @@ class _Fold:
         self.token_refs: dict[tuple[int, int], Refs] = {}
         self.weight_roots: dict[tuple, list[tuple[str, int]]] = {}
         self.n_alloc = self.n_free = 0
+        # this step's exact widenings, by the narrow source's allocation: the widened copies' allocations still live, whose
+        # readers read the source (`transparent.widened_source`), and of those sources the ones the device has freed
+        self.widened: dict[int, set[int]] = {}
+        self.freed_sources: set[int] = set()
         self.cur_step: int = -1
         self.cur_start: StepStart | None = None
         self.cur_resolution: int = -1
@@ -468,10 +482,21 @@ class _Fold:
         self._journal("alloc", None, None, alloc=ev.alloc, what=f"nbytes={getattr(ev, 'nbytes', None)} gen={getattr(ev, 'generation', None)}")
 
     def _free(self, ev: StorageFree) -> None:
-        try:
-            self.mem.free(ev.alloc)
-        except KeyError:
-            self.notes.append(f"StorageFree of unknown allocation {ev.alloc}")
+        """The allocation holds nothing from here on. The source of an exact widening whose copy is still live stays as
+        it is until the copy is freed or the step ends: the copy holds its values, and its readers read them of the
+        source (a sampler's ``logits[rows].to(float32)``, whose gathered rows the device frees at once)."""
+        for narrow, wide in self.widened.items():
+            wide.discard(ev.alloc)
+            if not wide and narrow in self.freed_sources:
+                self.freed_sources.discard(narrow)
+                self.mem.free(narrow)
+        if self.widened.get(ev.alloc):
+            self.freed_sources.add(ev.alloc)
+        else:
+            try:
+                self.mem.free(ev.alloc)
+            except KeyError:
+                self.notes.append(f"StorageFree of unknown allocation {ev.alloc}")
         self.n_free += 1
         self._journal("free", None, None, alloc=ev.alloc, what="")
 
@@ -550,6 +575,9 @@ class _Fold:
         ctx = StepContext(self.header, start, se.sample, se.links, self.roots_by_alloc, self.config, self.profile, buffers=self.buffers)
         self._write_tokens(start, se.links)
         resolutions = resolve_step(se, ctx)
+        self.widened = {}
+        for wide, (narrow, _) in ctx.scratch.get(SCRATCH_F32_UPCASTS, {}).items():
+            self.widened.setdefault(narrow.alloc, set()).add(wide)
         x01 = ctx.scratch.get(X01_SCRATCH_KEY)
         if x01:                                    # [X-01] record the target fact the resolver admitted (host SM count, not the profile pin)
             self.notes.append(f"step {start.step} target: {x01['launches']} persistent-GEMM launches pinned to NUM_SMS={x01['pinned']} "
@@ -587,6 +615,9 @@ class _Fold:
             self._execute(r, root)
             nxt += 1
         self._sample_end(se)
+        for alloc in sorted(self.freed_sources):
+            self.mem.free(alloc)
+        self.widened, self.freed_sources = {}, set()
         by_spec = {k: v - by_spec_before.get(k, 0) for k, v in self.report.by_spec.items() if v - by_spec_before.get(k, 0)}
         self.steps.append({"step": start.step, "rows": len(start.rows), "roots": len(se.roots),
                            "computes": self.report.computes - computes_before, "nodes": len(self.B.nodes) - node_lo,

@@ -24,6 +24,7 @@ from verity_vllm.observe.events import (
     StepLink,
     StepStart,
     StorageAlloc,
+    StorageFree,
     TritonLaunch,
     ViewDesc,
 )
@@ -31,6 +32,7 @@ from verity_vllm.observe.fold import fold as fold_mod
 from verity_vllm.observe.fold.fold import FoldError, fold
 from verity_vllm.observe.fold.memory import Unresolved
 from verity_vllm.observe.fold.patterns.norms import eps_input
+from verity_vllm.observe.fold.patterns.transparent import classify_transparent, widened_source
 from verity_vllm.observe.fold.resolver import (
     Compute,
     Gather,
@@ -134,8 +136,9 @@ class Ids:
 
 
 def step_events(step: int, positions: list[int], ids: Ids, base_alloc: int, sampled: int, ids_dtype: str = I32D,
-                extra_unknown_op: bool = False, skip_norm0: bool = False):
-    """One engine step over `positions` (contiguous, one request): the b1 kernel sequence as raw events."""
+                extra_unknown_op: bool = False, skip_norm0: bool = False, widened: bool = False):
+    """One engine step over `positions` (contiguous, one request): the b1 kernel sequence as raw events. ``widened``: the
+    sampler selects of the logits' float32 copy, and the device frees the logits once they are copied."""
     M = len(positions)
     R = 1
     p0 = positions[0]
@@ -205,17 +208,23 @@ def step_events(step: int, positions: list[int], ids: Ids, base_alloc: int, samp
     dispatch("_C.fused_add_rms_norm.default", [down, hidden, W_NORM, 1e-5], {}, None, "model.norm")
     dispatch("aten.index.default", [down, [ViewDesc(A_POS, 0, (R,), (1,), I64D, "cuda:0")]], {}, gathered, "model")
     mm(gathered, A_EMBED, 16, 16, logits, "lm_head")
-    dispatch("aten.argmax.default", [logits], {"dim": -1}, sampled_v, None, phase="sample")
+    selected = logits
+    if widened:
+        selected = V(next(a), (R, 16), dtype="float32")
+        evs.append(StorageAlloc(selected.alloc, 0x10000 + selected.alloc * 0x100, selected.numel * selected.itemsize, "cuda:0", 0, "op"))
+        dispatch("aten.to.dtype", [logits, "float32"], {}, selected, None, phase="sample")
+        evs.append(StorageFree(logits.alloc))
+    dispatch("aten.argmax.default", [selected], {"dim": -1}, sampled_v, None, phase="sample")
     evs.append(SampleEnd(step, logits, [sampled], sampled_v))
     evs.append(StepEnd(step))
     return evs
 
 
-def toy_log(ids_dtype: str = I32D, extra_unknown_op: bool = False, skip_norm0: bool = False):
+def toy_log(ids_dtype: str = I32D, extra_unknown_op: bool = False, skip_norm0: bool = False, widened: bool = False):
     ids = Ids()
     evs = preamble()
-    evs += step_events(0, [0, 1], ids, 20, SAMPLED[0], ids_dtype, extra_unknown_op, skip_norm0)
-    evs += step_events(1, [2], ids, 40, SAMPLED[1], ids_dtype)
+    evs += step_events(0, [0, 1], ids, 20, SAMPLED[0], ids_dtype, extra_unknown_op, skip_norm0, widened)
+    evs += step_events(1, [2], ids, 40, SAMPLED[1], ids_dtype, widened=widened)
     return evs
 
 
@@ -657,6 +666,24 @@ def test_an_int64_token_read_as_a_piece_is_admitted_as_one_read_as_a_row_is(memo
     r, whole = fold(toy_log(ids_dtype=I64D), profile, strict=True), fold(toy_log(ids_dtype=I64D), toy_profile(), strict=True)
     assert not r.errors and r.report.unsupported == 0
     assert [repr(n.args) for n in r.body.nodes] == [repr(n.args) for n in whole.body.nodes]
+
+
+def test_the_source_of_an_exact_widening_is_read_after_the_device_frees_it(memory):
+    """A sampler selects of ``logits[rows].to(float32)``: the Definition reads the bf16 rows, which the device frees
+    once they are copied, so the fold holds them until their copy is freed or the step ends."""
+    def widen(node, ctx):
+        return classify_transparent(node, ctx) if node.op == "aten.to.dtype" else None
+
+    def argmax(node, ctx):
+        if node.op != "aten.argmax.default":
+            return None
+        logits = widened_source(node.args[0], ctx)
+        return Compute(bind(b1.TokenSelect, V=C["V"]), logits.shape[0], (PerRow(logits),), (PerRow(node.outs),), (node.id,), "sampler")
+
+    profile = Profile("toy", [*PATTERNS[:-1], Pat("widen", widen), Pat("argmax", argmax)], dict(C), weight_field, False)
+    r, plain = fold(toy_log(widened=True), profile, strict=True), fold(toy_log(), toy_profile(), strict=True)
+    assert not r.errors and r.report.unsupported == 0
+    assert [repr(n.args) for n in r.body.nodes] == [repr(n.args) for n in plain.body.nodes]
 
 
 def test_a_served_id_with_a_nonzero_high_word_is_refused(memory):
