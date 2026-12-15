@@ -431,6 +431,20 @@ def test_a_quick_tier_on_auto_goes_where_a_check_slot_is_free_whatever_its_lean_
     assert got is None and why == f"no machine can take it: {N1}: exit 255: no route to host; {N2}: exit 255: no route to host"
 
 
+def test_a_quick_tier_with_priority_takes_a_slot_only_train_checks_take_and_a_lane_check_does_not():
+    """The loop's quick tier runs with priority (`landing.quick_launch`), so a machine whose slots are all only=trains is free for
+    it; placed as a lane check it is refused there, and placed by sha instead it went to a stopped machine as often as not."""
+    from research import queue as Q
+
+    trains = machine([{**slot("d"), "trains": True}, {**slot("e", HOLDER), "trains": True}])
+    stopped = CHECK.Unreachable("it is marked stopped since 2026-12-15T14:32:45Z in the register")
+    docs = {N1: trains, N2: stopped}
+    got, why, *_ = Q.place(f"{N2},{N1}", ROOT, read=lambda names: docs)
+    assert got is None and "only=trains" in why and "marked stopped" in why
+    got, why, twins, _ = Q.place(f"{N2},{N1}", ROOT, read=lambda names: docs, priority=True)
+    assert got == N1 and why.startswith("a check slot and a Lean check slot are free") and N2 not in twins
+
+
 def test_read_slots_runs_the_payload_on_each_machine_and_names_why_one_can_t_be_read():
     from research.remote import Refused
 
