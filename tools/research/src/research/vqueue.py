@@ -213,7 +213,8 @@ class Candidate:
     verdict: Verdict = Verdict()
     tries: int = 1                 # how many times `ready:<sha>` was enqueued
     reruns: int = 0                # how many times its failed keys were rerun (`Rerun`)
-    enqueued: float | None = None  # when `ready:<sha>` was first enqueued, in seconds since the epoch; None when unknown
+    enqueued: float | None = None  # when `ready:<sha>` was first enqueued, or last enqueued again after a launch that placed
+                                   # nothing (`Retry.unplaced`), in seconds since the epoch; None when unknown
     reran: tuple[Failed, ...] = ()  # the failures its rerun covered, once that rerun passed (`Rerun`): a candidate of several
                                    # whose files meet none of them rings their owners (`_passed_rings`)
     records: RecordsRun | None = None   # its records run, None while none was launched
@@ -252,7 +253,7 @@ class Snapshot:
     rings: int = 2                 # infra verdicts on one candidate before infra is rung; 2 at most
     lean: int = 1                  # the most members of a Lean batch (`_next`); 0: only a pinned Lean PR opens one
     now: float | None = None       # when the snapshot was taken, in seconds since the epoch; None: nothing times out
-    pending_s: float = 4 * 3600    # how long the lowest candidate is pending after its first enqueue before it is retried
+    pending_s: float = 4 * 3600    # how long the lowest candidate is pending after its enqueue (`Candidate.enqueued`) before it is retried
     tree_ejects: bool = False      # infra errors marked `tree` are bisected and eject; off while graph2 marks `tree` on any
                                    # error that ran out of attempts on two or more nodes, as an outage's do
     launch_tries: int = 3          # readings of launch-only infra (`Failed.launch`) on a lone member before it is set aside

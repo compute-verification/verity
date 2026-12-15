@@ -603,8 +603,13 @@ class Past:
         return sum(1 for r in self._enqueues(sha) if not r.get("unplaced"))
 
     def enqueued(self, sha: str) -> float | None:
-        """When `ready:<sha>` was first enqueued."""
-        return next((unstamp(r.get("at")) for r in self._enqueues(sha)), None)
+        """When `ready:<sha>` was first enqueued, or, after launches that placed nothing (`vqueue.Retry.unplaced`), last enqueued
+        again for one: its pending clock (`vqueue.Snapshot.pending_s`) starts when a machine could first take its check."""
+        at = None
+        for r in self._enqueues(sha):
+            if at is None or r.get("unplaced"):
+                at = unstamp(r.get("at"))
+        return at
 
     def _enqueues(self, sha: str) -> Iterable[dict]:
         return (r for r in self.lines if r.get("sha") == sha and r.get("action") in ("build", "retry") and r.get("enqueued"))

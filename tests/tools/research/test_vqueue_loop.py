@@ -2770,13 +2770,15 @@ def test_a_base_s_check_was_first_asked_for_by_its_build_or_as_a_base_and_last_e
     assert L.Past(lines=[{"action": "base", "sha": "b", "at": L.stamp(T0), "enqueued": False}]).base_enqueues("b") == (T0, None)
 
 
-def test_an_enqueue_after_a_launch_that_placed_nothing_counts_toward_no_tries_but_is_still_the_last_enqueue():
+def test_an_enqueue_after_a_launch_that_placed_nothing_counts_toward_no_tries_and_starts_the_pending_clock_again():
+    """Hours of launches that placed nothing (no machine up overnight) neither spend the candidate's tries nor run down its
+    pending clock (`vqueue.Snapshot.pending_s`), which starts again at the last of them, when a machine could take it."""
     past = L.Past(lines=[{"action": "build", "sha": "b", "at": L.stamp(T0), "enqueued": True},
-                         *({"action": "retry", "sha": "b", "at": L.stamp(T0 + 60 * k), "enqueued": True, "unplaced": True}
+                         *({"action": "retry", "sha": "b", "at": L.stamp(T0 + 3600 * k), "enqueued": True, "unplaced": True}
                            for k in (1, 2, 3)),
-                         {"action": "retry", "sha": "b", "at": L.stamp(T0 + 240), "enqueued": True}])
-    assert (past.tries("b"), past.enqueued("b"), past.base_enqueues("b")) == (2, T0, (T0, T0 + 240))
-    assert L.Past(lines=past.lines[:4]).base_enqueues("b") == (T0, T0 + 180)
+                         {"action": "retry", "sha": "b", "at": L.stamp(T0 + 4 * 3600), "enqueued": True}])
+    assert (past.tries("b"), past.enqueued("b"), past.base_enqueues("b")) == (2, T0 + 3 * 3600, (T0, T0 + 4 * 3600))
+    assert L.Past(lines=past.lines[:1]).enqueued("b") == T0 and L.Past(lines=past.lines[:3]).enqueued("b") == T0 + 2 * 3600
 
 
 def test_a_failure_waits_while_its_task_s_key_at_the_base_waits_on_what_it_reads_there_unless_that_ended_in_infra(env):
