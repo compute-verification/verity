@@ -484,14 +484,15 @@ def _quick(driver: Landing, rec: dict) -> Verdict:
     failed, one `Failed` of step `QUICK_STEP` as the check's (`read_suite` of each, what it declares at the candidate,
     `suite_reads`), so `vqueue.decide` reads it as it reads the check's; infra when it registered no run, was lost, never ran
     or ended without its facts (`queue.tier_report`), or failed on what no suite says (a Lean build, a checkout not at it);
-    infra of a run that was lost or ended keeps its machine as ``erred_on``, which a start again avoids (`start_quick`)."""
+    infra of a launch that registered no run (a stopped machine refuses a run sent at it by name), or of a run that was lost
+    or ended, keeps its machine as ``erred_on``, which a start again avoids (`start_quick`)."""
     tip, base = rec["tip"], rec["base"]
     if (tail := driver._resolve(rec, f"the quick tier of candidate {tip[:12]}")) is not None:
-        return _keep(rec, _down(rec, f"registered no run: {tail}"))
+        return _keep(_erred(rec), _down(rec, f"registered no run: {tail}"))
     if "launch" in rec:
         return Verdict(PENDING)
     if not (ids := rec["ids"]):
-        return _keep(rec, _down(rec, "registered no run"))
+        return _keep(_erred(rec), _down(rec, "registered no run"))
     states = driver.states(driver.repo, ids)
     if driver._lost(rec, states):
         return _keep(_erred(rec), _down(rec, "was lost"))
