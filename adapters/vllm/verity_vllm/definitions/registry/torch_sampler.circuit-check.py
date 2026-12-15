@@ -20,3 +20,22 @@ def _boolean_roots() -> list[Any]:
         bind(TS.SoftmaxF32Row, V=13312),
         bind(TS.SoftmaxF32Rows, R=2, V=13312),
     ]
+
+
+def _curand_roots() -> list[Any]:
+    """torch's curand rows on one multiprocessor of 256 threads: N = 600 (the grid capped at one block, threads below 88 with
+    three elements and the rest two) and N = 1100 (a second call of curand_uniform4, by threads below 76); and N = 300 on four
+    of 512 (the grid at ceil(N / 256) = 2 blocks, one element a thread); with the counters, the offset and the four
+    Philox widths they reach."""
+    from verity.circuits.defs import bind
+
+    from verity_vllm.definitions.registry import torch_sampler as TS
+
+    shapes = ((600, 1, 256), (1100, 1, 256), (300, 4, 512))
+    return [
+        *(bind(d, N=n, SMS=s, TPS=t) for d in (TS.CurandRandRow, TS.CurandExponentialRow, TS.CurandOffsetAfter)
+          for n, s, t in shapes),
+        bind(TS.CurandCounters, K=1),
+        bind(TS.CurandCounters, K=2),
+        *(bind(TS.CurandPhilox, W=w) for w in range(1, 5)),
+    ]

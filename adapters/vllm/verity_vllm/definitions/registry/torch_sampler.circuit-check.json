@@ -1,5 +1,57 @@
 {
  "definitions": {
+  "CurandCounters_v1{K=1}": {
+   "and": 0,
+   "type": "622fc6693937f80c75e429fec4cbb8e94cea7fc108170e5cb0a470f61e783a7e836a70a74618bac9a8d39af72024bd9bd5984e5518b368587c6073e36794a3ff"
+  },
+  "CurandCounters_v1{K=2}": {
+   "and": 61,
+   "type": "cdc99549d90e985bf8c34d8ace35a370f7165ef5891934b98b059afb5d99b1ac2cfa302332aeade37f765404b4232d2fb77158937488e86b04192e0bd07ef187"
+  },
+  "CurandExponential_v1": {
+   "and": 3656,
+   "type": "08f225bc4a1f053bbfd7308b545dc69a0a658eeb3cde9c5a6bcc447ab0b63ea3acdb33597dc7c25a73dd3f78478c9b31935eba2427369d4aeebb1e5c96c4f3c3"
+  },
+  "CurandOffsetAfter_v1{N=1100,SMS=1,TPS=256}": {
+   "and": 59,
+   "type": "3c7ba405e8bf0eefc999049740de38589d09fa718f5f0a9265d02f24819e5bdd58e928a0532e54c491a6d864334fa3f1de87a566fcca0be429e3ca3e78e15b2f"
+  },
+  "CurandOffsetAfter_v1{N=300,SMS=4,TPS=512}": {
+   "and": 60,
+   "type": "4b5a717275c7bcbe0c3e7d290c10d380d8c966bf38bdb63f44e82ece3775f2bfbfe6ea83515458915574c00f26a7e60f6279b46aef3a9af439ee542553ce45b6"
+  },
+  "CurandOffsetAfter_v1{N=600,SMS=1,TPS=256}": {
+   "and": 60,
+   "type": "4b5a717275c7bcbe0c3e7d290c10d380d8c966bf38bdb63f44e82ece3775f2bfbfe6ea83515458915574c00f26a7e60f6279b46aef3a9af439ee542553ce45b6"
+  },
+  "CurandPhiloxKeys_v1": {
+   "and": 518,
+   "type": "fcb23295a915e9bf1528e682ffd1a653d7bcd74e5c281fcfcc4f812a23968e6574e21a5b8f80a685d0235ac500ed5f29f67119e8d84e1edda21b0c19d907d351"
+  },
+  "CurandPhilox_v1{W=1}": {
+   "and": 9320,
+   "type": "4e7d095ed256317a5a70055e7bf6d6ac3ed87d3fb0650fa3ab32633bb340066ba99ddca5c0ac17cae1a7a20eafd56d69eb32ae7ea8925d5c72e345049aa68a93"
+  },
+  "CurandPhilox_v1{W=2}": {
+   "and": 9320,
+   "type": "4cad41e54b1c486bb8bc70f4e852715325ab2f5c0d0a2b676e8477e71f1c3eb06ea1371e9a88063f7b6fe1f3ae0a1d59e56cb3a7dc2adcd003b4209402a419f2"
+  },
+  "CurandPhilox_v1{W=3}": {
+   "and": 10070,
+   "type": "0086cc44f92350c7137d438dc68a99e2291276ad71be28a1bcfd0138aefbfdab72bcb4e2867a4cbbdb8f4a0ff363af0f24ed3963221751dbbc903184ac20869a"
+  },
+  "CurandPhilox_v1{W=4}": {
+   "and": 10070,
+   "type": "73b23dfe1631ef49a5d182e86e67544b013efa294cf134b0130af8fd5a0630ae02ac5cc6993522d5b3ab788d048e1878ff90541df8885a96e101c8d7c8c7e16b"
+  },
+  "CurandRand_v1": {
+   "and": 1104,
+   "type": "7c1463b4a214a1747e1d7a5ae8057ec32a6cd83a64a93b9e89a9147a3dd70acaf55bb502e1e5c33c64983cddd59489cfc26d9eb91b8e80705877a2667cea2a8c"
+  },
+  "CurandUniform_v1": {
+   "and": 1043,
+   "type": "4a47d58b3f909b33f90105d949ba6c72588f6f6aeebdbdbcd6db214fc25b70eeafb3b9e22c0f32a37c292bc0489edff2cc8ff17333e4e40df33de2e0ac2183a4"
+  },
   "SoftmaxF32LaneMax_v1{KL=2,T=3}": {
    "and": 2594,
    "type": "6dbc3e0a06a8755e0a2bb622e62c736bee160f7589deab5c8e7574d7b2b6ae76a3fc68c1a8ed8564b88999ab869071f232eacb1365c4e419a9e2845cb5a09b87"

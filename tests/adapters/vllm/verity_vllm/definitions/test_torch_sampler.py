@@ -90,9 +90,84 @@ def test_a_row_is_torch_softmax(V: int) -> None:
     _same(_ev(bind(TS.SoftmaxF32Row, V=V), x).reshape(x.shape), N.softmax_rows(x))
 
 
+#: Random123's known answers for Philox4x32-10: (counter, key, output)
+PHILOX_KAT = [((0, 0, 0, 0), (0, 0), (0x6627E8D5, 0xE169C58D, 0xBC57AC4C, 0x9B00DBD8)),
+              ((0xFFFFFFFF,) * 4, (0xFFFFFFFF,) * 2, (0x408F276D, 0x41C83B0E, 0xA20BC7C6, 0x6D5451FD)),
+              ((0x243F6A88, 0x85A308D3, 0x13198A2E, 0x03707344), (0xA4093822, 0x299F31D0),
+               (0xD16CFE09, 0x94FDCCEB, 0x5001E420, 0x24126EA1))]
+#: curand words at the edges of the distributions: 0 (u = 2^-33), the largest (u = 1), those whose u is 1 - 2^-24 or crosses
+#: it, 0.5 (lg2's one word where v(0) shows) and its neighbours
+CURAND_EDGES = np.array([0, 1, 2, 0x7FFFFFFF, 0x80000000, 0x7FFFFF80, 0x40000000, 0xFFFFFE7F, 0xFFFFFE80, 0xFFFFFF7F, 0xFFFFFF80,
+                         0xFFFFFFFE, 0xFFFFFFFF], np.uint64)
+
+
+def test_philox_is_random123s() -> None:
+    for c, k, want in PHILOX_KAT:
+        assert tuple(int(w) for w in N.philox4x32_10(*c, *k)) == want
+    seed = np.array([k[0] | k[1] << 32 for _, k, _ in PHILOX_KAT], np.uint64)
+    keys = _ev(TS.CurandPhiloxKeys, seed).reshape(len(seed), -1)
+    for row, (c, _, want) in zip(keys, PHILOX_KAT):
+        ctr, idx = np.array([c[0] | c[1] << 32], np.uint64), np.array([c[2]], np.uint64)
+        if c[3] == 0:
+            assert tuple(int(w) for w in _ev(bind(TS.CurandPhilox, W=4), ctr, idx, row[None]).reshape(-1)) == want
+
+
+@pytest.mark.slow
+def test_a_philox_call_is_the_twins() -> None:
+    """Every width on random counters, indices and seeds, about 15 s of tracing: the rows reach only the widths their shapes
+    have."""
+    rng = np.random.default_rng(5)
+    seed, ctr = (rng.integers(0, 1 << 63, 16, dtype=np.uint64) * np.uint64(2) + np.uint64(1) for _ in range(2))
+    idx = rng.integers(0, 1 << 32, 16, dtype=np.uint64)
+    keys = _ev(TS.CurandPhiloxKeys, seed).reshape(16, -1)
+    want = np.array([N.philox4x32_10(c & 0xFFFFFFFF, c >> 32, i, 0, s & 0xFFFFFFFF, s >> 32)
+                     for c, i, s in zip(ctr.tolist(), idx.tolist(), seed.tolist())], np.uint64)
+    for w in range(1, 5):
+        _same(_ev(bind(TS.CurandPhilox, W=w), ctr, idx, keys).reshape(16, w), want[:, :w])
+
+
+def test_a_curand_words_uniform_rand_and_exponential() -> None:
+    w = np.concatenate([np.random.default_rng(6).integers(0, 1 << 32, 2000, dtype=np.uint64), CURAND_EDGES])
+    u = N.curand_uniform(w)
+    assert {0x2F000000, 0x3F000000, 0x3F7FFFFF, 0x3F800000} <= set(u.tolist())
+    _same(_ev(TS.CurandUniform, w).reshape(-1), u)
+    _same(_ev(TS.CurandRand, w).reshape(-1), N.rand_words(w))
+    _same(_ev(TS.CurandExponential, w).reshape(-1), N.exponential_words(w))
+
+
+def test_each_element_has_one_curand_word() -> None:
+    for n, sms, tps in ((600, 1, 256), (1100, 1, 256), (300, 4, 512), (154880, 132, 2048), (5000, 3, 1536)):
+        T, step = TS.curand_launch(n, sms, tps)
+        groups = TS.curand_groups(n, sms, tps)
+        assert len(groups) == step // 4 and all(sum(c for c, _ in call) <= T for call in groups)
+        assert sum(c * w for call in groups for c, w in call) == n
+
+
+#: (N, SMS, TPS): one block of 256 threads with 3 elements below thread 88 and 2 above, a second call of curand_uniform4, and
+#: the grid at ceil(N / 256) blocks
+CURAND_SHAPES = [(600, 1, 256), (1100, 1, 256), (300, 4, 512)]
+#: (seed, offset): small, a counter that carries into its high word at the second call, and the largest
+CURAND_STATES = [(42, 8), ((1 << 40) + 5, 4 * 0xFFFFFFFF), ((1 << 64) - 1, (1 << 64) - 4)]
+
+
+@pytest.mark.parametrize("n,sms,tps", CURAND_SHAPES)
+def test_the_curand_rows_are_torchs(n: int, sms: int, tps: int) -> None:
+    seed, offset = (np.array([s[i] for s in CURAND_STATES], np.uint64) for i in (0, 1))
+    rand = _ev(bind(TS.CurandRandRow, N=n, SMS=sms, TPS=tps), seed, offset).reshape(len(seed), n)
+    exp = _ev(bind(TS.CurandExponentialRow, N=n, SMS=sms, TPS=tps), seed, offset).reshape(len(seed), n)
+    after = _ev(bind(TS.CurandOffsetAfter, N=n, SMS=sms, TPS=tps), offset).reshape(-1)
+    for i, (s, o) in enumerate(CURAND_STATES):
+        _same(rand[i], N.uniform_rows(s, o, n, sms, tps))
+        _same(exp[i], N.exponential_rows(s, o, n, sms, tps))
+        assert int(after[i]) == N.offset_after(o, n, sms, tps) % (1 << 64)
+
+
 @pytest.mark.parametrize("d,statics", [
     (TS.SoftmaxF32Row, {"V": 12252}), (TS.SoftmaxF32Row, {"V": 12258}), (TS.SoftmaxF32Rows, {"R": 0, "V": 12256}),
     (TS.SoftmaxF32Rows, {"R": 2, "V": 4096}), (TS.SoftmaxF32LaneMax, {"KL": 0, "T": 1}), (TS.SoftmaxF32LaneSum, {"KL": 2, "T": 5}),
+    (TS.CurandRandRow, {"N": 0, "SMS": 1, "TPS": 256}), (TS.CurandExponentialRow, {"N": 1 << 31, "SMS": 1, "TPS": 256}),
+    (TS.CurandRandRow, {"N": 8, "SMS": 1, "TPS": 128}), (TS.CurandOffsetAfter, {"N": 8, "SMS": 0, "TPS": 256}),
+    (TS.CurandPhilox, {"W": 5}), (TS.CurandCounters, {"K": 0}),
 ], ids=lambda a: getattr(a, "name", repr(a)))
 def test_bind_refuses_statics_outside_the_kernels_range(d, statics) -> None:
     with pytest.raises(ValueError, match="refuses this binding"):

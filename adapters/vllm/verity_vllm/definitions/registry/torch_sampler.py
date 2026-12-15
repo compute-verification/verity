@@ -38,6 +38,37 @@ At V = 154,880 that is 37 vectors, then 4 tail elements for t < 256 and 3 for th
 
 `SoftmaxF32Row{V}` is a row: the lanes' maxes in their two groups of threads (one when 1024 divides last), the trees, the
 lanes' sums, the trees, then V outputs. `SoftmaxF32Rows{R,V}` batches it over R rows.
+
+``torch.rand(N)`` / ``t.uniform_()`` and ``t.exponential_()`` on N f32 elements from a CUDA generator's state (seed, offset),
+both circuit inputs (torch's Distributions.cu and DistributionTemplates.h, curand's curand_kernel.h and curand_philox4x32_x.h):
+
+    CurandPhiloxKeys_v1                (seed: U64) -> Array<20, U32>                    the ten round keys (lo, hi)
+    CurandCounters_v1{K}               (offset: U64) -> Array<K, U64>                    offset / 4 + k, k < K
+    CurandPhilox_v1{W}                 (ctr: U64, idx: U32, keys: Array<20, U32>) -> Array<W, U32>     its first W words
+    CurandUniform_v1                   (w: U32) -> F32                                   ``_curand_uniform``
+    CurandRand_v1                      (w: U32) -> F32                                   `uniform_` on [0, 1)
+    CurandExponential_v1               (w: U32) -> F32                                   `exponential_` at lambda 1
+    CurandRandRow_v1{N,SMS,TPS}        (seed: U64, offset: U64) -> Array<N, F32>
+    CurandExponentialRow_v1{N,SMS,TPS} (seed: U64, offset: U64) -> Array<N, F32>
+    CurandOffsetAfter_v1{N,SMS,TPS}    (offset: U64) -> U64                              the generator's offset after the call
+
+**The launch.** ``distribution_nullary_kernel`` runs grid = min(SMS (TPS div 256), ceil(N / 256)) blocks of 256 threads, T =
+256 grid, SMS the device's multiprocessor count and TPS its threads per multiprocessor (public parameters), and takes
+``philox_cuda_state(counter_offset)`` with counter_offset = 4 ceil(N / 4T): the call reads the generator's offset and moves it
+on by counter_offset (`CurandOffsetAfter`). Thread idx runs ``curand_init(seed, idx, offset)``: counter (offset / 4 as two
+words, idx, 0), key (seed lo, seed hi). Its call k of ``curand_uniform4`` is Philox4x32-10 at counter word 0 offset / 4 + k
+(`CurandCounters`, 64 bits, `CurandPhilox`), and component ii of it is element idx + (4k + ii) T when that is below N.
+- ``_curand_uniform(w)`` = ``w * 2^-32 + 2^-33`` after ``cvt.rn.f32.u32``: the product is exact, so the FMA is one FADD,
+  in (0, 1] (`CurandUniform`).
+- `uniform_` at [0, 1): u, and +0 at u = 1 (``rand == to ? from : rand``; times 1 plus 0 is exact) (`CurandRand`).
+- `exponential_` at lambda 1: -log, log = -2^-24 where u >= 1 - 2^-24, else ``__logf(u)`` = ``RN(lg2.approx.f32(u) LN2)``,
+  ``(-1 / lambda) * log`` a sign flip (`CurandExponential`). ``lg2.approx.f32`` is `boolean_sparse_mla_split.mufu_lg2`'s
+  gates (`MufuLg2Ftz_v2`): u is normal, at least 2^-33, where the ftz and plain instructions agree.
+
+Valid for: lambda 1 alone and [0, 1) alone; 1 <= N < 2^31 (past that torch splits the launch, each part with its own offset);
+the generator's offset a multiple of 4, which torch keeps it (its two low bits are not read); and outside CUDA-graph capture,
+whose offsets are relative to a device-side base. Only SMS = 132, TPS = 2048 (an H100) was compared with a GPU's words; other
+SMS and TPS are read from the source.
 """
 from __future__ import annotations
 
@@ -47,15 +78,21 @@ from verity.circuits import boolean as BL
 from verity.circuits.boolean.trace import definition
 from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.refs import Coll, Explicit, concat, strided_view
+from verity.circuits.boolean.forms import NOT, ZERO, add, and_reduce, const_bits, mux
+from verity.circuits.ops.boolean.elementwise import specialized
+from verity.circuits.ops.boolean.scalar import gt_u
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
 from . import boolean_moe as BMOE
+from .boolean_sparse_mla_split import mufu_lg2
+from .gumbel_boolean import philox_round, stream_keys
 from .torch_attention import nv_expf
 from .torch_loss import WarpReduceMax, WarpReduceSum
 
-__all__ = ["SoftmaxF32LaneMax", "SoftmaxF32LaneSum", "SoftmaxF32MaxStep", "SoftmaxF32Out", "SoftmaxF32Row", "SoftmaxF32Rows",
-           "SoftmaxF32SumStep", "softmax_groups"]
+__all__ = ["CurandCounters", "CurandExponential", "CurandExponentialRow", "CurandOffsetAfter", "CurandPhilox", "CurandPhiloxKeys",
+           "CurandRand", "CurandRandRow", "CurandUniform", "SoftmaxF32LaneMax", "SoftmaxF32LaneSum", "SoftmaxF32MaxStep",
+           "SoftmaxF32Out", "SoftmaxF32Row", "SoftmaxF32Rows", "SoftmaxF32SumStep", "curand_groups", "curand_launch", "softmax_groups"]
 
 BIT = BL.BIT
 F32 = Array(32, BIT)
@@ -74,8 +111,8 @@ _CONF = (f"model-untested: {_SOURCE}; its tests hold it word for word to torch_s
          "would establish the model")
 
 
-def _inside(name: str) -> str:
-    return f"model-untested: inside {name}; {_SOURCE}"
+def _inside(name: str, source: str = _SOURCE) -> str:
+    return f"model-untested: inside {name}; {source}"
 
 
 def _add(C, a, b):
@@ -98,9 +135,7 @@ def _out(C, x, mx, s):
 
 def _word(B, value: int) -> Coll:
     """The f32 word ``value`` as constant bits."""
-    bits = [(value >> j) & 1 for j in range(32)]
-    bit = {b: B.call(BL.constant(b)).refs[0] for b in set(bits)}
-    return Coll(F32, Explicit(tuple(bit[b] for b in bits)))
+    return _const_words(B, [value])[0]
 
 
 def softmax_groups(V: int) -> list[tuple[int, int, int]]:
@@ -118,7 +153,8 @@ def _refusal(k: str, v: Any, lo: int, hi: int, step: int = 1) -> str | None:
     return None
 
 
-_RANGES = {"KL": (1, 1 << 20, 1), "T": (0, ILP, 1), "V": (V_MIN, 1 << 30, ILP), "R": (1, 1 << 20, 1)}
+_RANGES = {"KL": (1, 1 << 20, 1), "T": (0, ILP, 1), "V": (V_MIN, 1 << 30, ILP), "R": (1, 1 << 20, 1), "K": (1, 1 << 29, 1),
+           "N": (1, (1 << 31) - 1, 1), "W": (1, 4, 1), "SMS": (1, 1024, 1), "TPS": (256, 4096, 1)}
 
 
 def _refuse(*keys):
@@ -245,5 +281,177 @@ def cut(t: Any) -> list[tuple[Any, int]]:
     return [(u, n * int(b.get("R", 1))) for u, n in row_cut(int(b["V"]))]
 
 
+# --- curand ---------------------------------------------------------------------------------------------------------------------
+
+U32 = F32
+U64 = Array(64, BIT)
+#: Philox's rounds, its key as (lo, hi) words a round
+ROUNDS = 10
+KEYS = Array(2 * ROUNDS, U32)
+#: ``block_size_bound`` and ``curand4_engine_calls``
+BLOCK, UNROLL = 256, 4
+ONE, ONE_MINUS_HALF_EPS, HALF_EPS, TWO_POW_M33, LN2 = 0x3F800000, 0x3F7FFFFF, 0x33800000, 0x2F000000, 0x3F317218
+_CURAND = ("read from torch v2.15.0's Distributions.cu, DistributionTemplates.h and TransformationHelper.h and curand's "
+           "curand_kernel.h")
+_CURAND_CONF = (f"model-untested: {_CURAND}; its tests hold it word for word to torch_sampler_twins' curand rows, and "
+                "comparing that twin's words with the GPU's at each SMS, TPS and N is the check that would establish the model")
+
+
+def curand_launch(N: int, SMS: int, TPS: int) -> tuple[int, int]:
+    """``calc_execution_policy``: (T, counter_offset), T = 256 min(SMS (TPS div 256), ceil(N / 256)) threads and
+    counter_offset = 4 ceil(N / 4T)."""
+    T = BLOCK * min(SMS * (TPS // BLOCK), -(-N // BLOCK))
+    return T, UNROLL * -(-N // (UNROLL * T))
+
+
+def _keys(C, seed):
+    return [w for k in stream_keys(C, seed) for w in k]
+
+
+def _philox(S):
+    def build(C, ctr, idx, *keys):
+        c = [list(ctr[:32]), list(ctr[32:]), list(idx), [ZERO] * 32]
+        for r in range(ROUNDS - 1):
+            c = philox_round(C, c, keys[2 * r], keys[2 * r + 1])
+        # words 2 and 3 of the last round are its product A c0's, which no call reads below W = 3
+        pa = None if S.W > 2 else [ZERO] * 64
+        return philox_round(C, c, keys[-2], keys[-1], pa=pa)[:S.W]
+    return build
+
+
+def _uniform(C, w):
+    # cvt.rn.f32.u32 times 2^-32 is one rounding of w at exponent 126 (w = 0 gives +0); the FMA's product is exact
+    fw = fp.round_f32(C, ZERO, const_bits(126, 9), 0, list(w), ZERO, underflow=False)
+    return fp.f32_add(C, fw, const_bits(TWO_POW_M33, 32), nan_word=_NAN)
+
+
+def _rand(C, w):
+    u = _uniform(C, w)
+    one = and_reduce(C, [b if (ONE >> j) & 1 else NOT(b) for j, b in enumerate(u)])
+    return [C.AND(NOT(one), b) for b in u]
+
+
+def _exponential(C, w):
+    u = _uniform(C, w)
+    near_one = gt_u(C, u[:31], const_bits(ONE_MINUS_HALF_EPS - 1, 31))
+    log = fp.f32_mul(C, mufu_lg2(C, u), const_bits(LN2, 32), nan_word=_NAN)
+    return mux(C, near_one, const_bits(HALF_EPS, 32), fp.f32_neg(log))
+
+
+def _counters(S):
+    def build(C, offset):
+        ctr = list(offset[2:]) + [ZERO, ZERO]
+        return [add(C, ctr, const_bits(k, 64), width=64) for k in range(S.K)]
+    return build
+
+
+def _offset_after(S):
+    def build(C, offset):
+        return add(C, list(offset), const_bits(curand_launch(S.N, S.SMS, S.TPS)[1], 64), width=64)
+    return build
+
+
+CurandPhiloxKeys = definition(
+    "CurandPhiloxKeys", 1, lambda C, seed: _keys(C, seed), (("seed", U64),), KEYS,
+    doc="Philox4x32-10's round keys from curand_init's key (seed lo, seed hi): round r's (lo + r 0x9E3779B9, hi + r 0xBB67AE85) "
+        "as words 2r, 2r + 1", conformance=_inside("CurandRandRow_v1 and CurandExponentialRow_v1", _CURAND))
+CurandCounters = specialized(
+    "CurandCounters", 1, ("K",), _counters, lambda S: ((("offset", U64),), Array(_statics(S, "K").K, U64)),
+    doc="each thread's Philox counter words 0-1 at its calls k < K of curand_uniform4: offset / 4 + k (64 bits); the offset's "
+        "two low bits are not read", refuse=_refuse("K"),
+    conformance=_inside("CurandRandRow_v1 and CurandExponentialRow_v1", _CURAND))
+CurandPhilox = specialized(
+    "CurandPhilox", 1, ("W",), _philox,
+    lambda S: ((("ctr", U64), ("idx", U32), ("keys", KEYS)), Array(_statics(S, "W").W, U32)),
+    doc="the first W words of curand_Philox4x32_10 on the counter (ctr lo, ctr hi, idx, 0) under the round keys: ten rounds of "
+        "(hi(B c2) ^ c1 ^ k0, B c2, hi(A c0) ^ c3 ^ k1, A c0), A = 0xD2511F53, B = 0xCD9E8D57", refuse=_refuse("W"),
+    conformance=_inside("CurandRandRow_v1 and CurandExponentialRow_v1", _CURAND))
+CurandUniform = definition(
+    "CurandUniform", 1, _uniform, (("w", U32),), F32,
+    doc="_curand_uniform: RN(f32(w) 2^-32 + 2^-33), f32(w) cvt.rn.f32.u32, in (0, 1]",
+    conformance=_inside("CurandRand_v1 and CurandExponential_v1", _CURAND))
+CurandRand = definition(
+    "CurandRand", 1, _rand, (("w", U32),), F32,
+    doc="uniform_ at [0, 1) from one curand word: CurandUniform_v1, +0 where it is 1", conformance=_CURAND_CONF)
+CurandExponential = definition(
+    "CurandExponential", 1, _exponential, (("w", U32),), F32,
+    doc="exponential_ at lambda 1 from one curand word: u = CurandUniform_v1; 2^-24 where u >= 1 - 2^-24, else "
+        "-RN(lg2.approx(u) LN2) (MufuLg2Ftz_v2's gates, mul.rn)", conformance=_CURAND_CONF)
+CurandOffsetAfter = specialized(
+    "CurandOffsetAfter", 1, ("N", "SMS", "TPS"), _offset_after,
+    lambda S: ((("offset", U64),), U64),
+    doc="a CUDA generator's Philox offset after one distribution_nullary_kernel call on N elements: offset + 4 ceil(N / 4T), "
+        "T = 256 min(SMS (TPS div 256), ceil(N / 256))", refuse=_refuse("N", "SMS", "TPS"), conformance=_CURAND_CONF)
+
+
+def curand_groups(N: int, SMS: int, TPS: int) -> list[list[tuple[int, int]]]:
+    """For each call k of curand_uniform4 that writes an element, its threads by how many of its words they write, in thread
+    order: [(threads, words), ...]. Thread idx writes component ii while idx + (4k + ii) T < N."""
+    T, steps = curand_launch(N, SMS, TPS)
+    out = []
+    for k in range(steps // UNROLL):
+        left = N - UNROLL * k * T
+        edges = [min(T, max(0, left - ii * T)) for ii in range(UNROLL)]
+        out.append([(edges[w - 1] - (edges[w] if w < UNROLL else 0), w) for w in range(UNROLL, 0, -1)
+                    if edges[w - 1] > (edges[w] if w < UNROLL else 0)])
+    return out
+
+
+def _curand_row(elem):
+    def body(B, S, seed, offset):
+        _statics(S, "N", "SMS", "TPS")
+        groups = curand_groups(S.N, S.SMS, S.TPS)
+        keys = B.call(CurandPhiloxKeys, seed)
+        ctrs = B.call(bind(CurandCounters, K=len(groups)), offset)
+        words = []
+        for k, call in enumerate(groups):
+            outs, t0 = [], 0
+            for n, w in call:
+                idx = _const_words(B, range(t0, t0 + n))
+                outs.append((B.batch(bind(CurandPhilox, W=w), ctrs[k], idx, keys, axes=(None, 0, None)), n, w))
+                t0 += n
+            for ii in range(UNROLL):
+                words += [strided_view(out, _L * ii, _L, _L * w, 1, _L * n) for out, n, w in outs if w > ii]
+        return B.batch(elem, Coll(Array(S.N, U32), concat(words)), axes=(0,))
+    return body
+
+
+def _const_words(B, values) -> Coll:
+    """The u32 words ``values`` as constant bits."""
+    bits = [(v >> j) & 1 for v in values for j in range(32)]
+    bit = {b: B.call(BL.constant(b)).refs[0] for b in set(bits)}
+    return Coll(Array(len(bits) // 32, U32), Explicit(tuple(bit[b] for b in bits)))
+
+
+def _row_sig(S):
+    return (("seed", U64), ("offset", U64)), Array(_statics(S, "N", "SMS", "TPS").N, F32)
+
+
+CurandRandRow = CompositeDefinition(
+    "CurandRandRow", 1, ("N", "SMS", "TPS"), _row_sig, _curand_row(CurandRand),
+    doc="torch.rand(N) / uniform_() on N f32 elements from a CUDA generator's (seed, offset), on SMS multiprocessors of TPS "
+        "threads: CurandPhilox_v1 at each thread's calls that write an element, CurandRand_v1 on element idx + (4k + ii) T's word",
+    refuse=_refuse("N", "SMS", "TPS"), conformance=_CURAND_CONF)
+CurandExponentialRow = CompositeDefinition(
+    "CurandExponentialRow", 1, ("N", "SMS", "TPS"), _row_sig, _curand_row(CurandExponential),
+    doc="exponential_() at lambda 1 on N f32 elements from a CUDA generator's (seed, offset), on SMS multiprocessors of TPS "
+        "threads: as CurandRandRow_v1 with CurandExponential_v1", refuse=_refuse("N", "SMS", "TPS"), conformance=_CURAND_CONF)
+
+
+def curand_cut(t: Any) -> list[tuple[Any, int]]:
+    """The calls of a `CurandRandRow_v1` or `CurandExponentialRow_v1` binding's body, each Definition bound with how many."""
+    from collections import Counter
+
+    b = t.bindings
+    N, groups = int(b["N"]), curand_groups(int(b["N"]), int(b["SMS"]), int(b["TPS"]))
+    philox: Counter = Counter()
+    for call in groups:
+        for n, w in call:
+            philox[w] += n
+    elem = CurandRand if t.base_id == "CurandRandRow_v1" else CurandExponential
+    return ([(CurandPhiloxKeys, 1), (bind(CurandCounters, K=len(groups)), 1)]
+            + [(bind(CurandPhilox, W=w), n) for w, n in sorted(philox.items())] + [(elem, N)])
+
+
 #: the rows' units, by family: circuit-check holds each to the Flock block in the Call's place
-CUTS = {"SoftmaxF32Row_v1": cut, "SoftmaxF32Rows_v1": cut}
+CUTS = {"SoftmaxF32Row_v1": cut, "SoftmaxF32Rows_v1": cut, "CurandRandRow_v1": curand_cut, "CurandExponentialRow_v1": curand_cut}
