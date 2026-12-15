@@ -22,7 +22,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Benchmark** (benchmarks): one command that measures and records its numbers (`verity bench NAME`, a directory's runner under `benchmarks/`).
 - **Benchmark result** (benchmarks): what one run of a benchmark recorded in one configuration. Code: `verity_numerical.bench.cell`.
 - **Binding unit** (circuit-check): one root function, `_model_roots` entry or `TEMPLATE_PARAMS` entry of a binding file. Code: `circuit_check.cache`.
-- **Bindings**: the file `verity run` reads beside a list's configuration (`--bindings`): the run's parameters, and for each party and subparty its device, key, state and, for a subparty, its address and runs. Code: `verity_cli.run.list_bindings`.
+- **Bindings**: the file `verity run` reads beside a list's configuration (`--bindings`): the run's parameters, and for each party and subparty its device, key, state and, for a subparty, its address and runs. Code: `verity.runtime.deployment.bindings`.
 - **Block**: a subcircuit, a set of a circuit's gates, with its ticks where it has a span; its name says its kind (proof, inference, server, free, replay, outer, inner, execution, multiplication, check, Flock's); outside APIs keep their names.
 - **Boolean circuit**: a circuit over {0,1} in which every gate has at most two predecessors.
 - **Build**: `build`, from a spec at its public parameters to each party's algorithm, the loop over the spec's order. Code: `Core.build`, `verity.build.build`.

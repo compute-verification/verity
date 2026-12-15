@@ -13,6 +13,7 @@ import pytest
 
 from verity import build as K
 from verity.channel import Refused
+from verity.runtime import deployment as deploy
 from verity.runtime.transcript import PartyLog
 from verity_cli import run as R
 
@@ -255,26 +256,26 @@ BAD_BINDINGS = {
 @pytest.mark.parametrize("why", sorted(BAD_BINDINGS))
 def test_bindings_are_refused_by_name(why, tmp_path):
     with pytest.raises(Refused) as e:
-        R.list_bindings(bindings(tmp_path, BAD_BINDINGS[why]), R.load(REMOTE, REG))
+        deploy.bindings(bindings(tmp_path, BAD_BINDINGS[why]), R.load(REMOTE, REG))
     assert e.value.name == "binding"
 
 
 def test_a_partys_state_binding_is_the_state_directory_of_the_role_named_after_it(tmp_path):
     f = bindings(tmp_path, FULL.replace('data = "device.json"\n', 'data = "device.json"\nstate = "kept"\n', 1))
-    bound, state = R.list_bindings(f, R.load(REMOTE, REG)), tmp_path / "s"
-    assert R.list_state(state, bound, "verifier", "verifier") == tmp_path / "kept"
-    assert R.list_state(state, bound, "prover", "prover") == state / "roles" / "prover"
-    assert R.list_state(state, bound, "prover-work", "prover") == state / "roles" / "prover-work"
+    bound, state = deploy.bindings(f, R.load(REMOTE, REG)), tmp_path / "s"
+    assert deploy.state_dir(state, bound, "verifier", "verifier") == tmp_path / "kept"
+    assert deploy.state_dir(state, bound, "prover", "prover") == state / "roles" / "prover"
+    assert deploy.state_dir(state, bound, "prover-work", "prover") == state / "roles" / "prover-work"
 
 
 def test_a_subpartys_own_device_is_the_one_its_role_reads_and_the_others_read_their_partys(tmp_path):
     f = bindings(tmp_path, FULL + 'device = "verity_cli.pearl_plus:capabilities"\ndata = "work.json"\n')
-    bound = R.list_bindings(f, R.load(REMOTE, REG))
-    assert R.list_device(bound, "prover-work", "prover") == {
+    bound = deploy.bindings(f, R.load(REMOTE, REG))
+    assert deploy.device(bound, "prover-work", "prover") == {
         "address": "127.0.0.1:7403", "runs": [[1, 1]], "data": str(tmp_path / "work.json"),
         "device": "verity_cli.pearl_plus:capabilities"}
-    assert R.list_device(bound, "prover", "prover")["device"] == "run:capabilities"
-    assert R.list_device(R.list_bindings(bindings(tmp_path, FULL), R.load(REMOTE, REG)), "prover-work", "prover")[
+    assert deploy.device(bound, "prover", "prover")["device"] == "run:capabilities"
+    assert deploy.device(deploy.bindings(bindings(tmp_path, FULL), R.load(REMOTE, REG)), "prover-work", "prover")[
         "data"] == str(tmp_path / "device.json")
 
 
@@ -347,10 +348,10 @@ def test_each_role_here_is_handed_a_socket_bound_at_its_address_and_port_0_only_
         p["address"] = "127.0.0.1:0"
     (tmp_path / "params.json").write_text('{"params": [{}, {}, {}]}')
     bound = {"params": str(tmp_path / "params.json"), "party": {}, "path": []}
-    roles = R.list_roles(cfg, bound)
+    roles = deploy.roles(cfg, bound)
     R.run_keys(tmp_path, list(roles))
     listening = R.list_listen(roles, list(roles))
-    config = R.list_config(cfg, bound, {r: str(tmp_path / "parties" / r / "key.json") for r in roles}, listening)
+    config = R.list_config(cfg, bound, roles, {r: str(tmp_path / "parties" / r / "key.json") for r in roles}, listening)
     at = {r: "{}:{}".format(*s.getsockname()[:2]) for r, s in listening.items()}
     assert {p["name"]: p["address"] for p in config["party"]} == at and len(set(at.values())) == 2
     for s in listening.values():

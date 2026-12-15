@@ -164,7 +164,7 @@ from typing import Any
 from verity import build as K
 from verity.channel import Refused
 from verity.commitments.crypto import lms
-from verity.runtime import loop
+from verity.runtime import deployment, loop
 from verity.runtime.channels import split_address
 from verity.runtime.transcript import PartyLog
 
@@ -271,14 +271,10 @@ def load(path: Path, reg: Registry | None = None) -> dict[str, Any]:
 
 # --- placement ---------------------------------------------------------------------------------------------------------
 
-def placed(cfg: Mapping[str, Any]) -> dict[str, str]:
-    return {p["name"]: p["machine"] for p in cfg["party"]}
-
-
 def plan(cfg: Mapping[str, Any], reg: Registry, machines: Sequence[str], wanted: Sequence[str] = ()) -> list[str]:
     """The parties this run runs, the entries first in the table's order: ``wanted``, each placed on one of
     ``machines``, else every party the configuration places on them; each with its entries (`Registry.entries`)."""
-    at, chosen = placed(cfg), list_plan(cfg, machines, wanted)
+    at, chosen = deployment.placed(cfg), deployment.select(cfg, machines, wanted)
     for p in chosen:
         reg.entries(cfg, p)
     rank = {p: i for i, p in enumerate(reg.order)}
@@ -320,7 +316,7 @@ def describe(cfg: Mapping[str, Any], component: str, entry: Entry | str, bound: 
 def dry(cfg: Mapping[str, Any], reg: Registry, chosen: Sequence[str], bound: Mapping[str, Any]) -> list[str]:
     """The dry run (module docstring): every party of ``chosen`` resolved with its entries, every channel; the
     bindings still unbound. Refused by name (``no-piece``) where an entry's script is missing."""
-    at, principal = placed(cfg), {p["name"]: p["principal"] for p in cfg["party"]}
+    at, principal = deployment.placed(cfg), {p["name"]: p["principal"] for p in cfg["party"]}
     plans = [{"party": p, "machine": at[p], "principal": principal[p],
               "entries": [describe(cfg, c, e, bound) for c, e in reg.entries(cfg, p)],
               **({"writes": {c: list(k) for c, k in reg.starts[p].writes.items()}} if p in reg.starts else {})}
@@ -385,7 +381,7 @@ def archive(state: Path, commit: str, root: Path = ROOT) -> str:
 def sharing(cfg: Mapping[str, Any], reg: Registry, machines: Sequence[str]) -> dict[str, list[str]]:
     listed = [reg.components[c] for c in cfg["protocols"]]
     parties, channels = K.declared(listed, reg.workloads[cfg["workload"]["name"]])
-    at, out = placed(cfg), {}
+    at, out = deployment.placed(cfg), {}
     for p in sorted({ch.sender for ch in channels.values() if ch.carries_coins}):
         host = set(machines) if at[p] in machines else {at[p]}
         if shared := sorted(q for q, m in at.items() if m in host and parties[q].principal == "developer"):
@@ -397,7 +393,7 @@ def unmet(cfg: Mapping[str, Any], reg: Registry, head: str | None, machines: Seq
     """The premises the run's placement leaves unmet (module docstring): each party that sends coins on a developer's
     party's host (its machine, or ``machines``, the ones this host stands for), and a configured program commit other
     than the running tree's ``head``."""
-    at, host = placed(cfg), f"this host ({', '.join(machines)})"
+    at, host = deployment.placed(cfg), f"this host ({', '.join(machines)})"
     out = [f"{p} shares {at[p] if {at[q] for q in shared} == {at[p]} else host} with the developer's "
            f"{', '.join(shared)}: Faithful and Secret unmet" for p, shared in sharing(cfg, reg, machines).items()]
     if head != cfg["program"]["commit"]:
@@ -406,7 +402,7 @@ def unmet(cfg: Mapping[str, Any], reg: Registry, head: str | None, machines: Seq
 
 
 def coins_on(cfg: Mapping[str, Any], reg: Registry, machines: Sequence[str]) -> dict[str, str]:
-    at = placed(cfg)
+    at = deployment.placed(cfg)
     work = at[reg.workloads[cfg["workload"]["name"]].parties[0].name]
     return {c: work if at[ch.sender] in machines and work in machines else at[ch.sender]
             for c in cfg["protocols"] for ch in reg.components[c].channels if ch.carries_coins}
@@ -452,8 +448,8 @@ def transcribe(state: Path, party: str, written: Iterable[str]) -> None:
     for d, keep in ((state / "transcripts", lines), (state / "record" / "transcripts",
                                                      [x for x in lines if x["kind"] == "public"])):
         d.mkdir(parents=True, exist_ok=True)
-        with open(d / f"{party}.jsonl", "a") as f:
-            f.writelines(json.dumps(x, sort_keys=True) + "\n" for x in keep)
+        with open(d / f"{party}.jsonl", "a") as log:
+            log.writelines(json.dumps(x, sort_keys=True) + "\n" for x in keep)
 
 
 def changed(before: Mapping[str, tuple[int, int]], after: Mapping[str, tuple[int, int]]) -> list[str]:
@@ -499,7 +495,7 @@ def begin(cfg: Mapping[str, Any], state: Path, periods: int, machines: Sequence[
                                    f"{run['periods']} periods, not {digest[:16]}… at {periods}")
         return run
     run = {"run": settings.run_id(), "periods": periods, "configuration": digest,
-           "hooks": sorted(hooks), "parties": placed(cfg), "machines": list(machines), "program": program,
+           "hooks": sorted(hooks), "parties": deployment.placed(cfg), "machines": list(machines), "program": program,
            "tree": archive(state, program) if tree and program else None}
     state.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(run, indent=1, sort_keys=True))
@@ -752,17 +748,16 @@ def run_main(argv: Sequence[str], reg: Registry | None = None, in_process: bool 
     try:
         config = Path(a.config)
         cfg = load(config, reg)
+        everywhere = a.here or a.dry_run and not a.machines
+        machines = list(dict.fromkeys(a.machines or (deployment.placed(cfg).values() if everywhere else [K.LOCAL])))
+        path = Path(a.bindings) if a.bindings else None
         if cfg["format"] == K.LIST_FORMAT:
-            return list_main(a, cfg)
+            return list_main(a, cfg, machines, deployment.bindings(path, cfg))
         reg = reg or registry()
-        bound = bindings(Path(a.bindings) if a.bindings else None, cfg, reg)
-        machines = list(dict.fromkeys(a.machines or (placed(cfg).values() if a.here else [K.LOCAL])))
+        bound = bindings(path, cfg, reg)
         if a.dry_run:
-            at = placed(cfg)
-            if not a.machines and (unknown := [p for p in a.party if p not in at]):
-                raise Refused("unknown-party", f"{', '.join(unknown)} (the configuration's: {', '.join(at)})")
-            unbound = dry(cfg, reg, plan(cfg, reg, machines, a.party) if a.machines else
-                          list(dict.fromkeys(a.party)) or list(at), bound)
+            selected = plan(cfg, reg, machines, a.party) if a.machines else deployment.select(cfg, machines, a.party)
+            unbound = dry(cfg, reg, selected, bound)
             if a.bindings and unbound:
                 raise Refused("unbound", f"{a.bindings} doesn't bind {', '.join(unbound)}")
             return 0
@@ -777,7 +772,7 @@ def run_main(argv: Sequence[str], reg: Registry | None = None, in_process: bool 
         print(f"verity run: refused {e.name}: {e.detail}", file=sys.stderr)
         return 2
     say("RUN", {"state": str(state), "parties": chosen, "configuration": K.digest(cfg), "periods": a.periods})
-    runner = (InProcess(cfg, reg, state, set(placed(cfg).values()) <= set(machines)) if in_process else
+    runner = (InProcess(cfg, reg, state, set(deployment.placed(cfg).values()) <= set(machines)) if in_process else
               Processes(config, state, machines))
     program = {**cfg, "program": {**cfg["program"], "commit": ran}} if a.here and ran else cfg
     return execute(cfg, reg, state, chosen, runner, unmet(program, reg, ran, machines), machines, starts)
@@ -788,19 +783,13 @@ def party_main(argv: Sequence[str]) -> int:
     config, state, party, *machines = argv
     reg = registry()
     cfg = load(Path(config), reg)
-    return run_party(cfg, reg, Path(state), party, set(placed(cfg).values()) <= set(machines))
+    return run_party(cfg, reg, Path(state), party, set(deployment.placed(cfg).values()) <= set(machines))
 
 
 # --- a list on the loop (verity/config/v1) -----------------------------------------------------------------------------
 
 #: the Lake package whose executable hosts the specs a configuration names (`product spec`), and the executable
 LIST_HOST = ("verity/protocols/onsite/verifier/lean", "product")
-#: the bindings of a list's run: the top level's keys, a party's, and a subparty's
-LIST_BINDINGS = ("params", "party", "path")
-LIST_PARTY = ("data", "device", "key", "state", "subparties")
-LIST_SUBPARTY = ("address", "data", "device", "key", "runs")
-
-
 def list_host(root: Path = ROOT, run: Callable[..., Any] = subprocess.run) -> tuple[str, str]:
     """The command that hosts the lists' specs, `lake build` first where the executable isn't built."""
     package, exe = root / LIST_HOST[0], LIST_HOST[1]
@@ -901,112 +890,14 @@ def verify_key(public: bytes, message: bytes, signature: bytes) -> bool:
     return lms.verify(RUN_KEY, public, message, lms.Signature.decode(RUN_KEY, signature))
 
 
-def list_bindings(path: Path | None, cfg: Mapping[str, Any]) -> dict[str, Any]:
-    """A list's bindings at ``path`` (module docstring), checked against ``cfg``, each path in it made absolute from the
-    file's directory; refused by name (``toml``, ``binding``)."""
-    if path is None:
-        return {"party": {}, "path": []}
-    got, where = K.parse(path.read_text()), path.resolve().parent
-    parties = [p["name"] for p in cfg["party"]]
-
-    def keys(at: str, t: Any, allowed: Sequence[str]) -> dict[str, Any]:
-        if not isinstance(t, Mapping):
-            raise Refused("binding", f"{path}: {at} is a table")
-        if extra := sorted(set(t) - set(allowed)):
-            raise Refused("binding", f"{path}: {at} binds {', '.join(extra)} (known: {', '.join(allowed)})")
-        return dict(t)
-
-    def file(at: str, v: Any) -> str:
-        if not isinstance(v, str) or not v:
-            raise Refused("binding", f"{path}: {at} is a path, not {v!r}")
-        return str(where / v)
-
-    def device(at: str, t: Mapping[str, Any]) -> dict[str, str]:
-        if "device" not in t:
-            return {}
-        if not isinstance(t["device"], str) or ":" not in t["device"]:
-            raise Refused("binding", f"{path}: {at}.device is module:attr, not {t['device']!r}")
-        return {"device": t["device"]}
-
-    got = keys("the file", got, LIST_BINDINGS)
-    out: dict[str, Any] = {"path": [file(f"path[{i}]", d) for i, d in enumerate(got.get("path", []))], "party": {}}
-    if "params" in got:
-        out["params"] = file("params", got["params"])
-    for party, t in keys("[party]", got.get("party", {}), parties).items():
-        t = keys(f"[party.{party}]", t, LIST_PARTY)
-        mine: dict[str, Any] = {k: file(f"party.{party}.{k}", t[k]) for k in ("data", "key", "state") if k in t}
-        mine |= device(f"party.{party}", t)
-        subs = {}
-        for sub, s in keys(f"[party.{party}.subparties]", t.get("subparties", {}),
-                           [n for n in t.get("subparties", {}) if n not in parties]).items():
-            s = keys(f"[party.{party}.subparties.{sub}]", s, LIST_SUBPARTY)
-            if not K._address(s.get("address"), 0):
-                raise Refused("binding", f"{path}: {party}'s subparty {sub} listens at an address, HOST:PORT")
-            runs = s.get("runs")
-            if not isinstance(runs, list) or not all(isinstance(r, list) and all(type(x) is int for x in r)
-                                                     for r in runs):
-                raise Refused("binding", f"{path}: {party}'s subparty {sub}'s runs are lists of places, not {runs!r}")
-            subs[sub] = {"address": s["address"], "runs": runs,
-                         **{k: file(f"{sub}.{k}", s[k]) for k in ("data", "key") if k in s},
-                         **device(f"party.{party}.subparties.{sub}", s)}
-        if subs:
-            mine["subparties"] = subs
-        out["party"][party] = mine
-    return out
-
-
-def list_roles(cfg: Mapping[str, Any], bound: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """Each role of the run, a party then its subparties, with its party, machine and address."""
-    out = {}
-    for p in cfg["party"]:
-        out[p["name"]] = {"party": p["name"], "machine": p["machine"], "address": p.get("address")}
-        for sub, s in bound["party"].get(p["name"], {}).get("subparties", {}).items():
-            out[sub] = {"party": p["name"], "machine": p["machine"], "address": s["address"]}
-    return out
-
-
-def list_state(state: Path, bound: Mapping[str, Any], role: str, party: str) -> Path:
-    """The role's state directory: the party's ``state`` binding for the role named after its party, so that runs of
-    other configurations share what its device keeps, else ``STATE/roles/<role>``."""
-    mine = bound["party"].get(party, {})
-    return Path(mine["state"]) if role == party and "state" in mine else state / "roles" / role
-
-
-def list_key(bound: Mapping[str, Any], role: str, party: str) -> str | None:
-    mine = bound["party"].get(party, {})
-    return (mine.get("subparties", {}).get(role, mine) if role != party else mine).get("key")
-
-
-def list_device(bound: Mapping[str, Any], role: str, party: str) -> Mapping[str, Any]:
-    """The binding the role's device is read from: its own where the role is a subparty with a ``device``, with its
-    ``data``, else its party's."""
-    mine = bound["party"].get(party, {})
-    own = mine.get("subparties", {}).get(role, {}) if role != party else {}
-    return own if "device" in own else mine
-
-
-def list_unbound(cfg: Mapping[str, Any], bound: Mapping[str, Any], chosen: Sequence[str]) -> list[str]:
-    """What the run of ``chosen`` lacks: the run's parameters, each chosen party's device, each role's address, and
-    each role's key where some role runs elsewhere, so that every machine states the same configuration."""
-    roles = list_roles(cfg, bound)
-    out = [] if "params" in bound else ["params"]
-    out += [f"{p}.device" for p in chosen if "device" not in bound["party"].get(p, {})]
-    out += [f"{r}.address" for r, x in roles.items() if x["address"] is None]
-    if any(x["party"] not in chosen for x in roles.values()):
-        out += [f"{r}.key" for r, x in roles.items() if list_key(bound, r, x["party"]) is None]
-    return out
-
-
-def list_dry(cfg: Mapping[str, Any], bound: Mapping[str, Any], chosen: Sequence[str]) -> list[str]:
-    roles = list_roles(cfg, bound)
+def list_dry(cfg: Mapping[str, Any], bound: Mapping[str, Any], roles: Mapping[str, Mapping[str, Any]],
+             chosen: Sequence[str], unbound: Sequence[str]) -> None:
     for p in chosen:
         mine = bound["party"].get(p, {})
-        say("PLAN", {"party": p, "machine": placed(cfg)[p], "address": roles[p]["address"],
+        say("PLAN", {"party": p, "machine": roles[p]["machine"], "address": roles[p]["address"],
                      "device": {k: mine[k] for k in ("device", "data") if k in mine} or None,
                      "subparties": {r: x["address"] for r, x in roles.items() if x["party"] == p and r != p}})
-    unbound = list_unbound(cfg, bound, chosen)
     say("DRY", {"configuration": K.digest(cfg), "parties": len(chosen), "unbound": unbound})
-    return unbound
 
 
 def list_listen(roles: Mapping[str, Mapping[str, Any]], here: Sequence[str]) -> dict[str, socket.socket]:
@@ -1019,7 +910,8 @@ def list_listen(roles: Mapping[str, Mapping[str, Any]], here: Sequence[str]) -> 
     return {r: socket.create_server(split_address(roles[r]["address"])) for r in here}
 
 
-def list_config(cfg: Mapping[str, Any], bound: Mapping[str, Any], keys: Mapping[str, str],
+def list_config(cfg: Mapping[str, Any], bound: Mapping[str, Any], roles: Mapping[str, Mapping[str, Any]],
+                keys: Mapping[str, str],
                 listening: Mapping[str, socket.socket] | None = None) -> dict[str, Any]:
     """The run's configuration as the runtime reads it: the list's id, the run's parameters, the deployment's
     subparties, and each role with its machine, address (where it is ``listening``, the address bound) and the public
@@ -1030,7 +922,7 @@ def list_config(cfg: Mapping[str, Any], bound: Mapping[str, Any], keys: Mapping[
             "subparties": {p: {sub: s["runs"] for sub, s in t["subparties"].items()}
                            for p, t in bound["party"].items() if t.get("subparties")},
             "party": [{"name": r, "machine": x["machine"], "address": at.get(r, x["address"]),
-                       "key": RunKey(Path(keys[r])).public_key.hex()} for r, x in list_roles(cfg, bound).items()]}
+                       "key": RunKey(Path(keys[r])).public_key.hex()} for r, x in roles.items()]}
 
 
 def list_verdict(cfg: Mapping[str, Any], run: Mapping[str, Any], summary: Mapping[str, Any] | None,
@@ -1057,54 +949,35 @@ def list_verdict(cfg: Mapping[str, Any], run: Mapping[str, Any], summary: Mappin
                           and len(b.get("run", ())) >= 2 and b["run"][1] < len(entries)), None)
             if verdict == "reject" and first is not None:
                 reason = f"{entries[first['run'][1]]}: {first['reason']}"
-    at = placed(cfg)
-    auditor = {p["name"]: at[p["name"]] for p in cfg["party"] if p["principal"] == K.AUDITOR}
+    auditor = {p["name"]: p["machine"] for p in cfg["party"] if p["principal"] == K.AUDITOR}
     return {"block": None, "coins": "simulated" if premises else "development", "coins_on": auditor,
             "components": components, "configuration": run["configuration"], "product": cfg["protocol"],
             "program": run.get("program"), "reason": reason, "registration": None, "run": run["run"], "simulated": list(premises),
             "verdict": verdict}
 
 
-def list_unmet(cfg: Mapping[str, Any], machines: Sequence[str]) -> list[str]:
-    """Each auditor's party that flips coins on a developer's party's host: `Faithful` and `Secret` unmet."""
-    at = placed(cfg)
-    host = set(machines)
-    developer = [p["name"] for p in cfg["party"] if p["principal"] == "developer"]
-    out = []
-    for p in (p["name"] for p in cfg["party"] if p["principal"] == K.AUDITOR):
-        mine = host if at[p] in host else {at[p]}
-        if shared := [q for q in developer if at[q] in mine]:
-            out.append(f"{p} shares {at[p] if len(mine) == 1 else 'this host'} with the developer's "
-                       f"{', '.join(shared)}: Faithful and Secret unmet")
-    return out
-
-
-def list_run(cfg: Mapping[str, Any], bound: Mapping[str, Any], state: Path, chosen: Sequence[str],
-             machines: Sequence[str], periods: int = 1) -> int:
+def list_run(cfg: Mapping[str, Any], bound: Mapping[str, Any], roles: Mapping[str, Mapping[str, Any]],
+             state: Path, chosen: Sequence[str], machines: Sequence[str]) -> int:
     """The list's run (module docstring): every role of ``chosen``'s parties in a process of its own
     (`verity.runtime.process`), started at once and waited on; then the verdict where the verifier runs here."""
-    if unbound := list_unbound(cfg, bound, chosen):
-        raise Refused("unbound", f"the bindings don't bind {', '.join(unbound)}")
-    if periods != 1:
-        raise Refused("periods", f"a list's run is one run, not {periods} periods")
-    roles = list_roles(cfg, bound)
     here = [r for r, x in roles.items() if x["party"] in chosen]
-    keys = {r: list_key(bound, r, x["party"]) for r, x in roles.items()}
-    run_keys(state, [r for r in here if keys[r] is None])
-    keys = {r: k or str(state / "parties" / r / "key.json") for r, k in keys.items()}
+    supplied = {r: deployment.key(bound, r, x["party"]) for r, x in roles.items()}
+    run_keys(state, [r for r in here if supplied[r] is None])
+    keys = {r: k or str(state / "parties" / r / "key.json") for r, k in supplied.items()}
     listening = list_listen(roles, here)
-    config = list_config(cfg, bound, keys, listening)
+    config = list_config(cfg, bound, roles, keys, listening)
     ran = head()
-    run = begin(cfg, state, periods, machines, (), bound, ran)
+    run = begin(cfg, state, 1, machines, (), bound, ran)
     say("RUN", {"state": str(state), "parties": list(chosen), "roles": here, "configuration": run["configuration"],
-                "periods": periods})
+                "periods": 1})
     (state / "processes").mkdir(parents=True, exist_ok=True)
     (state / "logs").mkdir(parents=True, exist_ok=True)
     children = {}
     for r in here:
-        mine = list_device(bound, r, roles[r]["party"])
+        party = roles[r]["party"]
+        mine = deployment.device(bound, r, party)
         (spec := state / "processes" / f"{r}.json").write_text(json.dumps({
-            "config": config, "parties_here": [r], "mode": "live", "state_dir": str(list_state(state, bound, r, roles[r]["party"])),
+            "config": config, "parties_here": [r], "mode": "live", "state_dir": str(deployment.state_dir(state, bound, r, party)),
             "protocol": "verity_cli.run:list_protocol", "keys": "verity_cli.run:party_key", "key": keys[r],
             "verify": "verity_cli.run:verify_key", "capabilities": mine["device"],
             "listen_fd": {r: listening[r].fileno()},
@@ -1126,42 +999,29 @@ def list_run(cfg: Mapping[str, Any], bound: Mapping[str, Any], state: Path, chos
     failed = any(s is None or s["status"] != "completed" for s in summaries.values())
     if VERIFIER not in here:
         return 2 if failed else 0
-    line = list_verdict(cfg, run, summaries[VERIFIER], state, list_unmet(cfg, machines), list_entries(cfg["protocol"]),
-                        list_state(state, bound, VERIFIER, VERIFIER))
+    line = list_verdict(cfg, run, summaries[VERIFIER], state, deployment.unmet(cfg, machines), list_entries(cfg["protocol"]),
+                        deployment.state_dir(state, bound, VERIFIER, VERIFIER))
     say("VERDICT", line)
     (state / "record").mkdir(parents=True, exist_ok=True)
     (state / "record" / "verdicts.jsonl").write_text(json.dumps(line, sort_keys=True) + "\n")
     return 1 if line["verdict"] == "reject" else 0 if line["verdict"] == "accept" and not failed else 2
 
 
-def list_main(a: argparse.Namespace, cfg: Mapping[str, Any]) -> int:
-    """`verity run` of a list's configuration (module docstring)."""
-    bound = list_bindings(Path(a.bindings) if a.bindings else None, cfg)
-    machines = list(dict.fromkeys(a.machines or (placed(cfg).values() if a.here else [K.LOCAL])))
-    at = placed(cfg)
+def list_main(a: argparse.Namespace, cfg: Mapping[str, Any], machines: Sequence[str], bound: Mapping[str, Any]) -> int:
+    chosen = deployment.select(cfg, machines, a.party)
+    roles = deployment.roles(cfg, bound)
+    unbound = deployment.unbound(roles, bound, chosen)
     if a.dry_run:
-        if not a.machines and (unknown := [p for p in a.party if p not in at]):
-            raise Refused("unknown-party", f"{', '.join(unknown)} (the configuration's: {', '.join(at)})")
-        chosen = list_plan(cfg, machines, a.party) if a.machines else list(dict.fromkeys(a.party)) or list(at)
-        if (unbound := list_dry(cfg, bound, chosen)) and a.bindings:
+        list_dry(cfg, bound, roles, chosen, unbound)
+        if unbound and a.bindings:
             raise Refused("unbound", f"{a.bindings} doesn't bind {', '.join(unbound)}")
         return 0
+    if unbound:
+        raise Refused("unbound", f"the bindings don't bind {', '.join(unbound)}")
+    if a.periods != 1:
+        raise Refused("periods", f"a list's run is one run, not {a.periods} periods")
     state = Path(a.state or tempfile.mkdtemp(prefix="verity-run-")).resolve()
-    return list_run(cfg, bound, state, list_plan(cfg, machines, a.party), machines, a.periods)
-
-
-def list_plan(cfg: Mapping[str, Any], machines: Sequence[str], wanted: Sequence[str] = ()) -> list[str]:
-    """The parties this run runs: ``wanted``, each placed on one of ``machines``, else every party placed on them."""
-    at, here = placed(cfg), ", ".join(machines)
-    if unknown := [p for p in wanted if p not in at]:
-        raise Refused("unknown-party", f"{', '.join(unknown)} (the configuration's: {', '.join(at)})")
-    if elsewhere := [p for p in wanted if at[p] not in machines]:
-        raise Refused("machine", ", ".join(f"{p} runs on {at[p]}, not {here} (--on)" for p in elsewhere))
-    chosen = list(dict.fromkeys(wanted)) or [p for p, m in at.items() if m in machines]
-    if not chosen:
-        raise Refused("machine", f"the configuration places no party on {here} (its machines: "
-                                 f"{', '.join(sorted(set(at.values())))})")
-    return chosen
+    return list_run(cfg, bound, roles, state, chosen, machines)
 
 
 # --- verity config -----------------------------------------------------------------------------------------------------

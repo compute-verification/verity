@@ -35,6 +35,7 @@ from verity.channel import canonical
 from verity.commitments import docket_digest as DD
 from verity.commitments import domains as DM
 from verity.protocol import ProtocolDef
+from verity.runtime import deployment as deploy
 from verity.runtime import loop
 from verity.runtime.runner import RunResult, run
 from verity.runtime.transcript import PartyLog
@@ -672,13 +673,13 @@ def machine_bindings(config: Path, bindings: Path, out: Path) -> dict[str, tuple
     and has a key made here, bound on its machine by the key and elsewhere by its public half; a machine's bindings
     name no file bound for a party elsewhere. A file `bindings` binds for parties on two machines is refused."""
     cfg = K.parse(config.read_text())
-    bound, at = R.list_bindings(bindings, cfg), R.placed(cfg)
+    bound, at = deploy.bindings(bindings, cfg), deploy.placed(cfg)
     owner: dict[str, str] = {}
     for p, t in bound["party"].items():
         for f in [t[k] for k in ("data", "state") if k in t] + [s["data"] for s in t.get("subparties", {}).values()
                                                                  if "data" in s]:
             _need(owner.setdefault(f, at[p]) == at[p], f"{bindings} binds {f} for parties on {owner[f]} and {at[p]}")
-    roles = R.list_roles(cfg, bound)
+    roles = deploy.roles(cfg, bound)
     address = {r: f"127.0.0.1:{port}" for r, port in zip(roles, free_ports(len(roles)), strict=True)}
     for p in cfg["party"]:
         p["address"] = address[p["name"]]
