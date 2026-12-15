@@ -139,9 +139,11 @@ def authed(auth: tuple[str, ...]):
                 os.environ[k] = v
 
 
-#: the train.sh the loop's detached launches run: its own, deployed with its pin, so neither a candidate's tree nor the tree the
-#: queue's clone has checked out decides how a launch starts or is waited for
-OWN_TRAIN = Path(__file__).resolve().parents[3] / "check" / "train.sh"
+#: the tree this code runs from, the loop's own, deployed with its pin: its train.sh starts the loop's detached launches and its
+#: check.py places a candidate's quick tier, so neither a candidate's tree nor the tree the queue's clone has checked out (which
+#: nothing moves) decides how a launch starts, where it goes or how it is waited for
+OWN_TREE = Path(__file__).resolve().parents[4]
+OWN_TRAIN = OWN_TREE / "tools" / "check" / "train.sh"
 #: the files beside train.sh that it reads by its own path, which a detached launch copies beside its copy of it (`detach`)
 TRAIN_COMPANIONS = ("settings.py",)
 
@@ -250,12 +252,12 @@ def quick_launch(repo: Path, commit: str, base: str, machine: str, auth: tuple[s
 
 def place_quick(repo: Path, machines: str) -> tuple[str | None, str]:
     """Of ``machines`` (`M1,M2`), the one a quick tier takes now, as `research queue ready --on M1,M2` places one (`queue.place`:
-    the first with a free check slot, else the shortest line, read from each machine's slots), and why; (None, why) when no
-    machine's slots could be read."""
+    the first with a free check slot, else the shortest line, read from each machine's slots), with priority as `quick_launch`
+    runs it, so a slot only train checks take counts; and why; (None, why) when no machine's slots could be read."""
     from .queue import place
 
     try:
-        got, why, _, _ = place(machines, repo)
+        got, why, _, _ = place(machines, repo, priority=True)
     except Exception as e:  # noqa: BLE001  (check.py unreadable in the clone, or a read that broke: the caller picks by sha)
         return None, f"its slots couldn't be read: {type(e).__name__}: {e}"[:300]
     return (got, why) if got in machines.split(",") else (None, why)
@@ -1093,10 +1095,11 @@ class Landing:
         #: a candidate's quick tier (`vqueue_slim.start_quick`): `quick_launch`, detached
         self.launch_quick: Callable[[Path, str, str, str], tuple[list[str], str] | dict] = (
             lambda repo, commit, base, machine: quick_launch(repo, commit, base, machine, auth=q.auth))
-        #: of machines `M1,M2`, the one a candidate's quick tier takes (`vqueue_slim.start_quick`): `place_quick`'s, with a free
-        #: check slot now where one has, and why; (None, why) when none could be read, and no reading where launches are injected
+        #: of machines `M1,M2`, the one a candidate's quick tier takes (`vqueue_slim.start_quick`): `place_quick`'s, by
+        #: `OWN_TREE`'s check.py, with a free check slot now where one has, and why; (None, why) when none could be read, and no
+        #: reading where launches are injected
         self.place_quick: Callable[[str], tuple[str | None, str]] = (
-            (lambda machines: place_quick(q.workdir, machines)) if launch is train_launch else (lambda machines: (None, "")))
+            (lambda machines: place_quick(OWN_TREE, machines)) if launch is train_launch else (lambda machines: (None, "")))
         #: what a detached launch has printed so far (`launched`, `_resolve`)
         self.launched: Callable[[dict], tuple[list[str] | None, str]] = launched
         if launch is train_launch:

@@ -46,6 +46,7 @@ class Quick:
         self.runs, self.launches = runs, []
         d = loop.world.slim_driver()
         d.launch_quick = self.launch
+        d.place_quick = lambda machines: (None, "")         # no machine's slots are read here: its sha picks one
         d.fetch = lambda rid, names: (runs.tmp / rid, {}) if (runs.tmp / rid / "result.json").is_file() else None
 
     def launch(self, repo, commit: str, base: str, machine: str):
@@ -479,18 +480,34 @@ def test_under_gate_verdict_a_quick_tier_goes_to_the_machine_with_a_free_check_s
 
 def test_place_quick_takes_queue_place_s_pick_among_the_machines_given_and_none_when_it_can_t_read_or_picks_elsewhere(
         monkeypatch, tmp_path):
-    """`landing.place_quick` is `queue.place` over the machines given: its pick and why; (None, why) when that pick is none of
-    them (a research pool), it picked none, or reading broke."""
+    """`landing.place_quick` is `queue.place` over the machines given, with priority as the quick tier runs: its pick and why;
+    (None, why) when that pick is none of them (a research pool), it picked none, or reading broke."""
     import research.queue as Q
     from research.landing import place_quick
 
-    picks = [("m2", "m2 has a free check slot", [], 0), ("m1:research", "spilled", [], 0), (None, "none read", [], 0)]
-    monkeypatch.setattr(Q, "place", lambda spec, repo: picks.pop(0))
+    picks, asked = [("m2", "m2 has a free check slot", [], 0), ("m1:research", "spilled", [], 0), (None, "none read", [], 0)], []
+    monkeypatch.setattr(Q, "place", lambda spec, repo, priority=False: asked.append(priority) or picks.pop(0))
     assert place_quick(tmp_path, "m1,m2") == ("m2", "m2 has a free check slot")
     assert place_quick(tmp_path, "m1,m2") == (None, "spilled")
     assert place_quick(tmp_path, "m1,m2") == (None, "none read")
-    monkeypatch.setattr(Q, "place", lambda spec, repo: 1 / 0)
+    assert asked == [True, True, True]
+    monkeypatch.setattr(Q, "place", lambda spec, repo, priority=False: 1 / 0)
     assert place_quick(tmp_path, "m1,m2") == (None, "its slots couldn't be read: ZeroDivisionError: division by zero")
+
+
+def test_the_loops_quick_tier_is_placed_by_the_check_py_of_the_tree_it_runs_from_not_its_clones_checkout(monkeypatch, tmp_path):
+    """The queue's clone keeps whatever it last checked out, which nothing moves: a check.py there can be weeks old and read no
+    machine's slots, so every quick tier went by its sha, onto a stopped machine as often as not.  The loop places by its own
+    tree's (`OWN_TREE`, whose train.sh it launches by)."""
+    import types
+
+    import research.landing as L
+
+    got = []
+    monkeypatch.setattr(L, "place_quick", lambda repo, machines: got.append((repo, machines)) or ("m1", "free"))
+    d = L.Landing(types.SimpleNamespace(auth=(), workdir=tmp_path), on="m1,m2")
+    assert d.place_quick("m1,m2") == ("m1", "free") and got == [(L.OWN_TREE, "m1,m2")]
+    assert (L.OWN_TREE / "tools" / "check" / "check.py").is_file() and L.OWN_TRAIN.is_file()
 
 
 def test_under_gate_verdict_a_plain_candidate_falls_back_to_the_whole_check_once_a_member_has_no_land_verdict(env, monkeypatch):

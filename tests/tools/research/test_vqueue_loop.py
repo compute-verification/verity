@@ -2061,7 +2061,7 @@ def test_the_snapshot_reads_the_clock_lean_and_pending_hours_and_a_check_pending
     assert loop.tick() == [] and len(env.graph2.enqueued()) == 2
     env.clock = T0 + 4 * 3600 + 1                                   # past twice that: rung, once
     (ring,) = loop.tick()
-    assert ring["action"] == "ring" and "still pending 4 h after its enqueue, or its last launch" in ring["why"], ring
+    assert ring["action"] == "ring" and "still pending 4 h after its first enqueue, or its last enqueue after" in ring["why"], ring
     assert loop.tick() == [] and len(env.posts) == 1 and env.posts[0].startswith("@infra vqueue:")
     assert seen[-1].candidates[0].enqueued == T0 and seen[-1].candidates[0].tries == 2
 
@@ -3102,7 +3102,8 @@ class Slim:
     ``erred_on`` names for its run kept in its record.  Each record judged is kept in ``judged``, and each start's ``avoid`` in
     ``avoided``.  With ``launching``, a candidate's start is a detached launch, pending until ``registered`` names the run ids it printed
     for its sha (none: it registered no run); with ``shards`` too, one launch a shard, each named by its directory in
-    ``registered``, and one that registered no run keeps infra for the whole run while the others still launch."""
+    ``registered``, pending while any still launches, as `judge` waits for them, and infra for the whole run once none does
+    and one registered no run."""
 
     def __init__(self):
         self.started: list[tuple] = []
@@ -3144,10 +3145,10 @@ class Slim:
             return Verdict(INFRA, (), (vqueue.Failed("the run beside its check registered no run", ":no run", frozenset()),))
         if "shards" in rec:
             if "verdict" not in rec:
-                if not (dead := [s for s in rec["shards"] if "launch" in s and self.registered.get(s["launch"]["dir"]) == []]):
+                got = [self.registered.get(s["launch"]["dir"]) for s in rec["shards"] if "launch" in s]
+                if None in got or [] not in got:
                     return Verdict(PENDING)
-                for s in dead:
-                    del s["launch"]
+                self.shards_registered(driver, rec)
                 rec["verdict"] = INFRA
             return Verdict(INFRA, (), (vqueue.Failed("registered no run: a shard", f"{rec['tip']}:no run", frozenset()),))
         if "launch" in rec:
@@ -3510,9 +3511,10 @@ def test_a_run_beside_still_launching_when_its_candidate_is_dropped_is_cancelled
 
 
 def test_a_drop_while_shards_of_the_run_beside_still_launch_cancels_each_shard_s_run_once_it_registers(env):
-    """A shard that registered no run keeps infra for the whole run beside the check while its other shards still launch; a
-    drop then keeps their launches (`beside_launching`), and each shard's run is cancelled once it registers, logged with the
-    shards left launching until none is: no run outlives its candidate, and nothing is read off the gate as if its runs ended."""
+    """A candidate dropped while the shards of the run beside its check still launch keeps their launches
+    (`beside_launching`), and each shard's run is cancelled once it registers, one that registered none settling with nothing
+    to cancel, logged with the shards left launching until none is: no run outlives its candidate, and nothing is read off
+    the gate as if its runs ended."""
     env.put(1, {"a.txt": "1\n"})
     slim = Slim()
     slim.launching, slim.shards = True, 3
@@ -3520,12 +3522,16 @@ def test_a_drop_while_shards_of_the_run_beside_still_launch_cancels_each_shard_s
     loop.world.slim_driver = lambda: "drive"
     _, built, started = loop.tick()
     sha, dirs = built["sha"], [s["launch"]["dir"] for s in started["record"]["shards"]]
-    slim.registered[dirs[0]] = []                                   # shard 1 registered no run
+    slim.registered[dirs[0]] = []                                   # shard 1 registered no run: pending while the others launch
     env.labels.held.add(1)                                          # and its candidate is dropped in the same tick
     drop = next(r for r in loop.tick() if r["action"] == "drop")
-    assert [s.get("launch", {}).get("dir") for s in drop["beside_launching"]["shards"]] == [None, *dirs[1:]], drop
-    assert "off_gate_running" not in drop and env.cancelled == [] and loop.tick() == []      # still launching
+    assert [s.get("launch", {}).get("dir") for s in drop["beside_launching"]["shards"]] == dirs, drop
+    assert "off_gate_running" not in drop and env.cancelled == []
     why = f"vqueue: candidate {sha[:12]} was dropped: {drop['why']}"
+    (none,) = loop.tick()                                           # shard 1 read: no run to cancel, the others launch
+    assert (none["dropped"], "beside_cancelled" in none, env.cancelled) == (False, False, [])
+    assert none["why"] == "its candidate was dropped while it launched: a shard registered no run, others still launch"
+    assert loop.tick() == []
     slim.registered[dirs[1]] = ["run-a"]
     (one,) = loop.tick()
     assert (one["action"], one["sha"], one["dropped"], one["beside_cancelled"], env.cancelled) == (

@@ -3897,9 +3897,11 @@ class StillGoing(str):
 
 
 def place(spec: str, repo: Path, read: Callable[[list[str]], dict] | None = None,
-          spill: Callable[[Path], tuple[tuple[str, str] | None, str]] | None = None) -> tuple[str | None, str, list[str], float]:
+          spill: Callable[[Path], tuple[tuple[str, str] | None, str]] | None = None,
+          priority: bool = False) -> tuple[str | None, str, list[str], float]:
     """`--on auto` (check.py's AUTO) or `--on M1,M2`: the machine `check.py --on` would take for a lane check now (`choose` over
-    each machine's `read_slots`, from the caller's checkout), with the Lean audit slots left out, since the quick tier takes none.
+    each machine's `read_slots`, from ``repo``'s check.py), with the Lean audit slots left out, since the quick tier takes none;
+    with ``priority``, for one that runs with priority (the loop's quick tier), which a slot only train checks take counts for.
     With `--on auto` and none of AUTO readable (node 2 stopped), a CPU node's research pool as `research run --on auto` spills to
     (``spill``, research.auto), as `MACHINE:POOL`. None when nothing could be placed. And why, with each machine skipped; and
     the machines to launch twins of the tier on with the seconds those off the pick wait first, as `check.py --on` launches a
@@ -3913,7 +3915,7 @@ def place(spec: str, repo: Path, read: Callable[[list[str]], dict] | None = None
     s.loader.exec_module(check)
     names = list(check.AUTO) if spec == "auto" else [n for n in spec.split(",") if n]
     docs = {n: ({**d, "lean": {"pools": None}} if isinstance(d, dict) else d) for n, d in (read or check.read_slots)(names).items()}
-    got, why, skipped = check.choose(names, docs)
+    got, why, skipped = check.choose(names, docs, priority)
     why += "".join(f"; skipped {s}" for s in skipped) if got is not None else ""
     if got is None and spec == "auto":
         target, how = (spill or _spill)(repo)
@@ -3921,7 +3923,7 @@ def place(spec: str, repo: Path, read: Callable[[list[str]], dict] | None = None
             return f"{target[0]}:{target[1]}", f"{how}, as none of {', '.join(names)} could be read ({why})", [], 0
         why += f"; no research pool either: {how}"
     twins = getattr(check, "twins", None)
-    return got, why, *(twins(names, docs, got) if got is not None and twins else ([], 0))
+    return got, why, *(twins(names, docs, got, priority) if got is not None and twins else ([], 0))
 
 
 def _spill(repo: Path) -> tuple[tuple[str, str] | None, str]:
