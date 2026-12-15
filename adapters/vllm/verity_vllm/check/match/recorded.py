@@ -30,10 +30,11 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import itertools
 import json
 import re
 import time
-from collections import Counter, deque
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -356,28 +357,39 @@ class Recorded:
 PARTS = 20000
 
 
-def _parts(refs: Any) -> Iterable[tuple[str, int, int, int, tuple]]:
+def _parts(refs: Any, back: bool = False) -> Iterable[tuple[str, int, int, int, tuple]]:
     """``refs`` (a `verity.circuits` reference list) as its one-level parts: (space, index, base, count, shape) each,
-    shape () for a plain run."""
+    shape () for a plain run; with ``back`` from its last part to its first."""
     if isinstance(refs, Affine):
         yield (refs.space, refs.idx, refs.base, refs.count, ())
     elif isinstance(refs, Strided):
         yield (refs.space, refs.idx, refs.base, refs.count, (refs.inner, refs.outer_stride, refs.inner_stride))
     elif isinstance(refs, Grid):
-        for space, i, base, e, lv in refs.lanes:
+        for space, i, base, e, lv in (reversed(refs.lanes) if back else refs.lanes):
             yield (space, i, base, refs.run * refs.periods, ("grid", refs.run, e, tuple(lv)))
     elif isinstance(refs, Concat):
-        ps = refs.parts
-        cut = len(ps) > PARTS
-        for q in (ps if not cut else [*ps[:PARTS // 10], *ps[-PARTS // 10:]]):
-            yield from _parts(q)
+        ps, edge = refs.parts, PARTS // 10
+        n = len(ps)
+        cut = n > PARTS
+        if not back:
+            for q in (ps if not cut else ps[:edge]):
+                yield from _parts(q)
+        else:
+            for j in range(n - 1, (n - edge if cut else 0) - 1, -1):    # by index: a shared prefix reverses in its whole length
+                yield from _parts(ps[j], True)
         if cut:
-            yield ("cut", len(ps), 0, refs.count, ())
+            yield ("cut", n, 0, refs.count, ())
+            if not back:
+                for q in ps[-edge:]:
+                    yield from _parts(q)
+            else:
+                for j in range(edge - 1, -1, -1):
+                    yield from _parts(ps[j], True)
     else:   # Explicit: its items as runs
         run: list | None = None
-        for space, i, leaf in refs.items:
-            if run and run[0] == space and run[1] == i and run[2] + run[3] == leaf:
-                run[3] += 1
+        for space, i, leaf in (reversed(refs.items) if back else refs.items):
+            if run and run[0] == space and run[1] == i and leaf == (run[2] - 1 if back else run[2] + run[3]):
+                run[2], run[3] = min(run[2], leaf), run[3] + 1
             else:
                 if run:
                     yield (*run, ())
@@ -386,7 +398,7 @@ def _parts(refs: Any) -> Iterable[tuple[str, int, int, int, tuple]]:
             yield (*run, ())
 
 
-#: an operand of more sources is described by its first and last `SOURCES // 2` and how many it leaves out
+#: an operand of more sources is described by its first and last `SOURCES // 2`
 SOURCES = 32
 
 
@@ -395,30 +407,29 @@ def _sources(refs: Any, place: Mapping[int, int], names: list[str], at: int) -> 
     adjacent equal ones once: ``["n", back, base, count, shape]`` a result of the unit ``back`` units before this
     one; ``["w", base, count, shape]`` the registered values; ``["p", class, count, shape]`` an input, by its name
     without its numbers; ``["h"]`` what an earlier step left (a result of one, or a value carried in); ``["cut",
-    parts, count]`` parts left out; of more than `SOURCES`, the first and the last, with ``["more", sources]``
-    between them for those left out."""
-    out: list[list] = []
-    last: deque[list] = deque(maxlen=SOURCES // 2)
-    more = 0
-    for space, idx, base, count, shape in _parts(refs):
-        if space == "cut":
-            src = ["cut", idx, count]
-        elif space == "n":
-            src = ["n", at - place[idx], base, count, list(shape)] if idx in place else ["h"]
-        elif names[idx].startswith("carried_"):
-            src = ["h"]
-        elif names[idx] == "weights":
-            src = ["w", base, count, list(shape)]
-        else:
-            src = ["p", re.sub(r"\d+", "N", names[idx]), count, list(shape)]
-        if src == ["h"] and (last[-1] if last else out[-1] if out else None) == src:
-            continue
-        if len(out) < SOURCES // 2:
-            out.append(src)
-        else:
-            more += len(last) == last.maxlen
-            last.append(src)
-    return [*out, *([["more", more]] if more else []), *last]
+    parts, count]`` parts left out; of more than `SOURCES`, the first and the last with ``["more"]`` between them,
+    read from either end, so an operand costs no more than those."""
+    def read(back: bool) -> Iterable[list]:
+        last = None
+        for space, idx, base, count, shape in _parts(refs, back):
+            if space == "cut":
+                src = ["cut", idx, count]
+            elif space == "n":
+                src = ["n", at - place[idx], base, count, list(shape)] if idx in place else ["h"]
+            elif names[idx].startswith("carried_"):
+                src = ["h"]
+            elif names[idx] == "weights":
+                src = ["w", base, count, list(shape)]
+            else:
+                src = ["p", re.sub(r"\d+", "N", names[idx]), count, list(shape)]
+            if not (src == ["h"] and last == src):
+                yield src
+            last = src
+
+    out = list(itertools.islice(read(False), SOURCES + 1))
+    if len(out) <= SOURCES:
+        return out
+    return [*out[:SOURCES // 2], ["more"], *list(itertools.islice(read(True), SOURCES // 2))[::-1]]
 
 
 def _fold(job: Mapping[str, Any], values: bool) -> Recorded:

@@ -370,5 +370,17 @@ def test_a_steps_template_states_a_launchs_rows_once_and_an_operand_of_many_sour
     assert t["count"] == 7 and [u[1:] for u in t["units"][:2]] == [
         ["t=N/first", [[["p", "prompt", K, []]]], 3], ["t=N/second", [[["n", 3, 0, K, []]]], 3]]
     (operand,) = t["units"][2][2]
-    assert len(operand) == R.SOURCES + 1 and operand[R.SOURCES // 2] == ["more", 40 - R.SOURCES]
-    assert operand[0] == ["n", 6, 0, 1, []] and operand[-1] == ["n", 6 - 39 % 6, 78, 1, []]
+    assert len(operand) == R.SOURCES + 1 and operand[R.SOURCES // 2] == ["more"]
+    assert operand[0] == ["n", 6, 0, 1, []] and operand[-2:] == [["n", 6 - 38 % 6, 76, 1, []], ["n", 6 - 39 % 6, 78, 1, []]]
+
+
+def test_a_reference_lists_parts_are_the_same_read_from_either_end() -> None:
+    from verity.circuits.refs import Explicit, Grid, Strided
+
+    runs = Explicit((("n", 1, 4), ("n", 1, 5), ("n", 1, 6), ("p", 0, 2), ("n", 1, 9), ("n", 1, 8)))
+    assert list(R._parts(runs)) == [("n", 1, 4, 3, ()), ("p", 0, 2, 1, ()), ("n", 1, 9, 1, ()), ("n", 1, 8, 1, ())]
+    refs = Concat([Affine("n", 3, 0, 4), runs, Concat([Strided("n", 2, 0, 2, 8, 1, 6), Affine("p", 0, 7, 1)]),
+                   Grid(2, (("n", 5, 0, 1, ()), ("n", 6, 0, 1, ())))])
+    assert list(R._parts(refs, True)) == list(R._parts(refs))[::-1]
+    many = Concat([Affine("n", j, 0, 1) for j in range(R.PARTS + 5)])
+    assert list(R._parts(many, True)) == list(R._parts(many))[::-1] and len(list(R._parts(many))) == 2 * (R.PARTS // 10) + 1
