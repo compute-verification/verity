@@ -42,8 +42,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from verity_vllm.engine.env import apply_target
-
 #: the row Commit's staging (`config.CommitConfig`): 256 MiB windows, 8 slots; learning bounded, nothing raw retained
 ENV = {"VERITY_WINDOW_MB": "256", "VERITY_WINDOW_SLOTS": "8", "VERITY_STAGING_BOUNDED": "1", "VERITY_RETAIN": "none"}
 #: the deployed commitment scheme (`step_rows.NAME`), which an arm refuses to run without
@@ -108,18 +106,26 @@ class CommitArm:
     def engine(self, target: Any) -> Any:
         return committer_engine(target.engine)
 
-    def ready(self, target: Any) -> None:
+    def _collector(self, engine: Any, **options: Any) -> Any:
         from verity_vllm.commit.committer.native_collect import NativeCollectCommitter
+
+        return NativeCollectCommitter(engine, run_id=f"bench:{self.id}", arena_bytes=None, wrap=True, gather=True,
+                                      native_hooks=True, auto_blocks=True, native_worker=True, **options)
+
+    def ready(self, target: Any) -> None:
+        from verity_vllm.engine.env import apply_target
 
         apply_target(ENV)
         engine = self.engine(target)
-        com = NativeCollectCommitter(engine, run_id=f"bench:{self.id}", arena_bytes=None, wrap=True, gather=True,
-                                     native_hooks=True, auto_blocks=True, native_worker=True)
+        com = self._collector(engine)
         if not (com.windowed and com.bounded and com.retain == "none"):
             raise RuntimeError(f"{self.id} arm: the committer did not take the row Commit's staging {ENV}")
         if com.commit_scheme != SCHEME:
             raise RuntimeError(f"{self.id} arm: the committer commits {com.commit_scheme!r}, not the deployed {SCHEME!r}")
         self.attach(com, engine)
+        self._enable_windows(com, engine)
+
+    def _enable_windows(self, com: Any, engine: Any) -> None:
         vc = engine.llm.llm_engine.vllm_config
         tokens = int(vc.scheduler_config.max_num_batched_tokens)
         sizing = com.size_arena({"batch": int(vc.scheduler_config.max_num_seqs), "max_prompt": tokens, "max_new": 1,
@@ -162,12 +168,16 @@ class CommitArm:
             errors.append(f"{committed} of {expected} expected tensors committed")
         return errors
 
-    def end_run(self, target: Any) -> None:
+    def _finalize(self) -> Any:
         com = self.committer
         try:
-            rc = com.finalize()
+            return com.finalize()
         finally:
             com.uninstall()
+
+    def end_run(self, target: Any) -> None:
+        com = self.committer
+        rc = self._finalize()
         extra = rc.extra or {}
         bounded = extra.get("bounded_staging") or {}
         learned = len(bounded.get("learned_only_steps") or ())
@@ -209,7 +219,8 @@ class CompiledCommitArm(CommitArm):
     """The Commit on vLLM's compiled serving: `ServedCompiledSource` acquires every compiled piece's values for the committer."""
 
     control = "stock-fp8@compiled"
-    execution = "compiled"
+    execution: str | None = "compiled"
+    batch_copies = True
 
     def __init__(self, id: str) -> None:
         super().__init__(id)
@@ -218,7 +229,7 @@ class CompiledCommitArm(CommitArm):
     def install(self, target: Any) -> CompiledCommitArm:
         from verity_vllm.acquire.sources.served_compiled_source import ServedCompiledSource
 
-        self.source = ServedCompiledSource(into=target.hooks)
+        self.source = ServedCompiledSource(into=target.hooks, batch_copies=self.batch_copies)
         self.source.install_hooks()
         return self
 
