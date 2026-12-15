@@ -14,6 +14,8 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
     return [
         ("Fp8StaticQuantRow_v1:glm53", lambda: bind(F.Fp8StaticQuantRow, N=F.GLM53_QUERY_N)),
         ("Fp8StaticQuantRow_v1:8", lambda: bind(F.Fp8StaticQuantRow, N=8)),
+        ("Fp8StaticQuantCudaRow_v1:glm53", lambda: bind(F.Fp8StaticQuantCudaRow, N=F.GLM53_QUERY_N)),
+        ("Fp8StaticQuantCudaRow_v1:8", lambda: bind(F.Fp8StaticQuantCudaRow, N=8)),
         ("Fp8KvDequantRow_v1:glm53", lambda: bind(F.Fp8KvDequantRow, N=F.GLM53_CACHE_N)),
         ("Fp8KvDequantRow_v1:8", lambda: bind(F.Fp8KvDequantRow, N=8)),
     ]

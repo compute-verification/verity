@@ -50,7 +50,32 @@ def test_quant_definition_on_specials() -> None:
         assert list(evaluate(F, x, s)) == M.quant_rows(np.array(x, np.uint16), s)[0].tolist(), hex(s)
 
 
+def test_the_cuda_forward_on_every_bf16_word() -> None:
+    """Every bf16 word at each scale, through the numpy kernel, against `F32ToE4m3Sat` of the clamped f32 product with the IEEE
+    reciprocal; a NaN word is 0x7E, where the compiled forward's is 0x7F, and at the served scale no other word differs."""
+    x: np.ndarray = np.arange(1 << 16, dtype=np.uint16)
+    xf = (x.astype(np.uint32) << 16).view(np.float32)
+    nan = (x & 0x7FFF) > 0x7F80
+    for s in SCALES:
+        got, _ = M.quant_cuda_rows(x, s)
+        with np.errstate(all="ignore"):
+            y = (xf * (np.float32(1.0) / np.array([s], np.uint32).view(np.float32))).astype(np.float32)
+        sample = np.random.default_rng(s).choice(np.flatnonzero(~np.isnan(y)), 4096, replace=False)
+        assert all(int(got[i]) == f32_to_e4m3_sat_word(int(np.clip(y[i], -448.0, 448.0).view(np.uint32))) for i in sample), hex(s)
+        assert set(got[np.isnan(y)].tolist()) == {0x7E}, hex(s)
+    served, _ = M.quant_cuda_rows(x, SCALES[0])
+    assert np.array_equal(served[~nan], M.quant_rows(x, SCALES[0])[0][~nan]) and nan.any()
+
+
+def test_the_cuda_forward_definition_on_specials() -> None:
+    F = bind(M.Fp8StaticQuantCudaRow, N=8)
+    x = [0x0000, 0x8000, 0x3F80, 0xC3E0, 0x43E8, 0x7F80, 0xFFC1, 0x0001]
+    for s in SCALES:
+        assert list(evaluate(F, x, s)) == M.quant_cuda_rows(np.array(x, np.uint16), s)[0].tolist(), hex(s)
+
+
 @pytest.mark.parametrize("definition, n", [(M.Fp8StaticQuantRow, 16), (M.Fp8StaticQuantRow, M.GLM53_QUERY_N),
+                                           (M.Fp8StaticQuantCudaRow, 16), (M.Fp8StaticQuantCudaRow, M.GLM53_QUERY_N),
                                            (M.Fp8KvDequantRow, 16), (M.Fp8KvDequantRow, M.GLM53_CACHE_N)])
 def test_numpy_kernel_is_the_definition(definition, n) -> None:
     assert self_check(bind(definition, N=n), n=24).ok
