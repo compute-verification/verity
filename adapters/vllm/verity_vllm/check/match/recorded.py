@@ -451,7 +451,8 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
         asked = [{"request_id": r["request_id"], "prompt_token_ids": list(r["prompt_token_ids"]),
                   **{k: r[k] for k in ("seed", "temperature", "top_p", "top_k") if r.get(k) is not None}} for r in requests]
         # greedy is a fact of every request's own temperature; one that states none is not taken as greedy
-        workload = {"requests": asked, "sampling": {"greedy": bool(asked) and all(r.get("temperature") == 0.0 for r in asked)}}
+        greedy = bool(asked) and all(r.get("temperature") == 0.0 for r in asked)
+        workload = {"requests": asked, "sampling": {"greedy": greedy, **({"temperature": 0.0} if greedy else {})}}
         attested = directory / kernel_readback.BACKENDS
         profile = {"cache": {"kv_cache_dtype": kv_cache_dtype}, **({"target": dict(target)} if target else {}),
                    **({"backends": json.loads(attested.read_text())} if attested.is_file() else {}),

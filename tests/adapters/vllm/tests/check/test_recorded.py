@@ -122,7 +122,7 @@ def test_a_recording_with_no_run_header_is_folded_under_what_its_model_attested_
             R.fold_recording(tmp_path, role="r", hf_config={}, world=1, requests=[
                 {"request_id": "a", "prompt_token_ids": [1], "seed": None, "temperature": 0.0, "top_p": 1.0, "top_k": 0},
                 {"request_id": "b", "prompt_token_ids": [2], "seed": 5, "temperature": temperature, "top_p": 0.95, "top_k": 0}])
-        assert headers[-1].workload["sampling"] == {"greedy": greedy}
+        assert headers[-1].workload["sampling"] == ({"greedy": True, "temperature": 0.0} if greedy else {"greedy": False})
         assert headers[-1].workload["requests"][1] == {"request_id": "b", "prompt_token_ids": [2], "seed": 5, "temperature": temperature,
                                                       "top_p": 0.95, "top_k": 0}
     assert headers[1].notes == {"tp2": {"rank": 1, "world_size": 2}} and headers[1].profile["cache"] == {"kv_cache_dtype": "auto"}
