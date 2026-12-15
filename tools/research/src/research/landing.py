@@ -258,7 +258,7 @@ def place_quick(repo: Path, machines: str) -> tuple[str | None, str]:
 
     try:
         got, why, _, _ = place(machines, repo, priority=True)
-    except Exception as e:  # noqa: BLE001  (check.py unreadable in the clone, or a read that broke: the caller picks by sha)
+    except Exception as e:  # noqa: BLE001  (check.py unreadable in ``repo``, or a read that broke: the caller picks by sha)
         return None, f"its slots couldn't be read: {type(e).__name__}: {e}"[:300]
     return (got, why) if got in machines.split(",") else (None, why)
 

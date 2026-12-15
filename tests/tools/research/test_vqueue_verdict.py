@@ -478,6 +478,26 @@ def test_under_gate_verdict_a_quick_tier_goes_to_the_machine_with_a_free_check_s
     assert asked[-1] == "m1,m2" and again["on"] == ["m1", "m2"][int(sha[:8], 16) % 2], (asked, again)
 
 
+def test_under_gate_verdict_a_quick_tier_its_machine_refused_is_started_again_on_the_other_machines(
+        env, monkeypatch, tmp_path):
+    """A quick tier whose launch its machine refused (a stopped machine refuses a run sent at it by name, so it registers
+    none) keeps that machine as ``erred_on``, as a tier that ran and ended without its facts does: started again, it goes
+    elsewhere, so a candidate whose sha picks a stopped machine doesn't go back to it at every retry."""
+    env.main()
+    env.put(1, {"a.txt": "1\n"})
+    loop, _runs, _quick = _verdict(env, monkeypatch)
+    d, asked, launches, read = loop.world.slim_driver(), [], [], loop.world.slim_driver().launched
+    d.place_quick = lambda machines: asked.append(machines) or (None, "")
+    d.launch_quick = lambda repo, commit, base, machine: launches.append(machine) or {
+        "dir": str(tmp_path / f"quick-{len(launches)}"), "pid": 1, "quick": True}
+    d.launched = lambda got: ([], "research run: refused: it is marked stopped (the register)") if got.get("quick") else read(got)
+    _, _built, started = loop.tick()
+    first = started["record"]["on"]
+    loop.tick()
+    others = [m for m in ("m1", "m2", "m3") if m != first]
+    assert asked == ["m1,m2,m3", ",".join(others)] and launches[0] == first and launches[1] in others, (asked, launches)
+
+
 def test_place_quick_takes_queue_place_s_pick_among_the_machines_given_and_none_when_it_can_t_read_or_picks_elsewhere(
         monkeypatch, tmp_path):
     """`landing.place_quick` is `queue.place` over the machines given, with priority as the quick tier runs: its pick and why;
