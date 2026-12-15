@@ -19,6 +19,7 @@ worker_gb = 6
 # machine; and `verity run` (`verity_cli`), which `--apart` and `--by-machine` call.
 inputs = ["benchmarks/lists",
           "tools/verity/cli/verity_cli",
+          "tests/tools/verity/cli/list_host.py",
           "tests/verity/protocols/run/verifier/lean",
           "tests/verity/protocols/accounting/network/verifier/network",
           "tests/verity/protocols/accounting/memory/poub/verifier/lean",

@@ -31,12 +31,6 @@ def _module(name: str, path: Path):
 
 
 L = _module("lists_run", ROOT / "benchmarks" / "lists" / "run.py")
-PARTIES = {L.REMOTE: {"verifier": "auditor", "prover": "developer"},
-           L.ONSITE: {"verifier": "auditor", "prover": "developer", "network": "auditor", "memory": "auditor"}}
-ENTRIES = {L.REMOTE: ["verity/inference-only/v0", "verity/pouw/pearl-plus/v1", "verity/sampled-proofs/v1"],
-           L.ONSITE: ["verity/certifier/v0", "verity/inference-only/v0", "verity/pous/p2/v4/run",
-                      "verity/pouw/pearl-plus/v1", "verity/remote-bandwidth/p2/v0", "verity/sampled-proofs/v1",
-                      "verity/wipe/v0"]}
 
 REMOTE_HERE = """params = "params.json"
 path = ["lists"]
@@ -103,8 +97,8 @@ data = "memory/memory-space/device.toml"
 
 @pytest.fixture(autouse=True)
 def stand_in_spec(monkeypatch):
-    monkeypatch.setattr(R, "list_parties", lambda id: PARTIES[id])
-    monkeypatch.setattr(R, "list_entries", lambda id: ENTRIES[id])
+    host = ROOT / "tests/tools/verity/cli/list_host.py"
+    monkeypatch.setattr(R, "list_host", lambda: (sys.executable, str(host)))
 
 
 def files(bound: dict) -> dict[Path, str]:
@@ -120,7 +114,8 @@ def files(bound: dict) -> dict[Path, str]:
 @pytest.mark.parametrize(("id", "here"), [(L.REMOTE, REMOTE_HERE), (L.ONSITE, ONSITE_HERE)])
 def test_each_machine_binds_its_own_parties_alone_and_every_machine_states_one_configuration(id, here, tmp_path,
                                                                                              capsys):
-    (tmp_path / "params.json").write_text(json.dumps({"params": [{}] * len(ENTRIES[id])}))
+    entries = R.list_spec(id).entries
+    (tmp_path / "params.json").write_text(json.dumps({"params": [{}] * len(entries)}))
     (f := tmp_path / "bindings.toml").write_text(here)
     at = deploy.placed(K.parse(L.CONFIGS[id].read_text()))
     owner = {g: at[p] for g, p in files(deploy.bindings(f, K.parse(L.CONFIGS[id].read_text()))).items()}
@@ -136,7 +131,7 @@ def test_each_machine_binds_its_own_parties_alone_and_every_machine_states_one_c
         bound = deploy.bindings(bindings, cfg)
         roles = deploy.roles(cfg, bound)
         keys = {r: deploy.key(bound, r, x["party"]) for r, x in roles.items()}
-        stated[m] = R.list_config(cfg, bound, roles, keys)
+        stated[m] = R.list_config(cfg, entries, bound, roles, keys)
         assert all(owner[g] == m for g in files(bound))
         for p, t in bound["party"].items():
             if at[p] != m:
