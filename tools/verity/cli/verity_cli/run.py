@@ -208,20 +208,20 @@ class Registry:
     live: Callable[[Mapping[str, Any], Path, Sequence[str]], Any]
     starts: Mapping[str, Start] = field(default_factory=dict)
 
-    def entries(self, cfg: Mapping[str, Any], party: str) -> list[tuple[str, Entry | str]]:
-        """``party``'s entries under ``cfg``: the workload's when it is the workload's party, then each listed
-        subprotocol's that declares it, a subprotocol's after those it requires; refused by name where a subprotocol has
-        none yet."""
+    def members(self, cfg: Mapping[str, Any], party: str) -> tuple[str | None, list[str]]:
+        """The workload and protocols declaring this party, in the dependency order checked by `verity.build.check`."""
         w = cfg["workload"]["name"]
-        out: list[tuple[str, Entry | str]] = []
-        if any(r.name == party for r in self.workloads[w].parties):
-            out.append((w, self.workers[w]))
-        for c in _required_first(cfg["protocols"], self.components):
-            if any(r.name == party for r in self.components[c].parties):
-                if party not in self.parties.get(c, {}):
-                    raise Refused("no-party", f"{c} has no step-0 {party} yet: verity run runs "
-                                              f"{', '.join(sorted(self.parties))}")
-                out.append((c, self.parties[c][party]))
+        worker = w if any(r.name == party for r in self.workloads[w].parties) else None
+        return worker, [c for c in cfg["protocols"] if any(r.name == party for r in self.components[c].parties)]
+
+    def entries(self, cfg: Mapping[str, Any], party: str) -> list[tuple[str, Entry | str]]:
+        worker, protocols = self.members(cfg, party)
+        out = [(worker, self.workers[worker])] if worker is not None else []
+        for c in protocols:
+            if party not in self.parties.get(c, {}):
+                raise Refused("no-party", f"{c} has no step-0 {party} yet: verity run runs "
+                                          f"{', '.join(sorted(self.parties))}")
+            out.append((c, self.parties[c][party]))
         return out
 
     def functions(self, cfg: Mapping[str, Any], party: str) -> list[Entry]:
@@ -230,19 +230,6 @@ class Registry:
 
     def is_live(self, cfg: Mapping[str, Any], party: str) -> bool:
         return any(not callable(e) for _, e in self.entries(cfg, party))
-
-
-def _required_first(names: Sequence[str], components: Mapping[str, K.Component]) -> list[str]:
-    out: list[str] = []
-
-    def visit(n: str) -> None:
-        if n not in out:
-            for r in components[n].requires:
-                visit(r)
-            out.append(n)
-    for n in names:
-        visit(n)
-    return out
 
 
 def registry(table: tuple[Path, str] | None = None) -> Registry:
@@ -264,12 +251,12 @@ def load(path: Path, reg: Registry | None = None) -> dict[str, Any]:
     return _load(path, reg)[0]
 
 
-def _load(path: Path, reg: Registry | None) -> tuple[dict[str, Any], loop.Hosted | None]:
+def _load(path: Path, reg: Registry | None) -> tuple[dict[str, Any], loop.Hosted | Registry]:
     cfg = K.parse(path.read_text())
     if K.format_of(cfg) == K.LIST_FORMAT:
         return K.check_list(cfg, list_spec)
     reg = reg or registry()
-    return K.check(cfg, reg.components, reg.workloads), None
+    return K.check(cfg, reg.components, reg.workloads), reg
 
 
 # --- placement ---------------------------------------------------------------------------------------------------------
@@ -295,9 +282,8 @@ def bindings(path: Path | None, cfg: Mapping[str, Any], reg: Registry) -> dict[s
         if party not in parties:
             raise Refused("binding", f"{path} binds {party}, which the configuration has no party of (its parties: "
                                      f"{', '.join(sorted(parties))})")
-        w = cfg["workload"]["name"]
-        mine = [w] * any(r.name == party for r in reg.workloads[w].parties) + \
-            [c for c in cfg["protocols"] if any(r.name == party for r in reg.components[c].parties)]
+        worker, protocols = reg.members(cfg, party)
+        mine = [worker, *protocols] if worker is not None else protocols
         if not isinstance(tables, Mapping) or not all(isinstance(t, Mapping) for t in tables.values()):
             raise Refused("binding", f"{path}: [{party}] holds a table per component ([{party}.COMPONENT])")
         if extra := sorted(set(tables) - set(mine)):
@@ -754,9 +740,9 @@ def run_main(argv: Sequence[str], reg: Registry | None = None, in_process: bool 
         everywhere = a.here or a.dry_run and not a.machines
         machines = list(dict.fromkeys(a.machines or (deployment.placed(cfg).values() if everywhere else [K.LOCAL])))
         path = Path(a.bindings) if a.bindings else None
-        if spec is not None:
+        if isinstance(spec, loop.Hosted):
             return list_main(a, cfg, spec.entries, machines, deployment.bindings(path, cfg))
-        reg = reg or registry()
+        reg = spec
         bound = bindings(path, cfg, reg)
         if a.dry_run:
             selected = plan(cfg, reg, machines, a.party) if a.machines else deployment.select(cfg, machines, a.party)
@@ -847,7 +833,7 @@ def list_params(cfg: Mapping[str, Any], ids: Sequence[str], path: str) -> dict[s
         table = tables.get(e, {})
         if table and not isinstance(mine, Mapping):
             raise Refused("binding", f"{path}: {e}'s parameters are no object, and the configuration states keys of them")
-        if both := sorted(set(table) & set(mine or {})):
+        if table and (both := sorted(table.keys() & mine.keys())):
             raise Refused("restated", f"{path} states {e}'s {', '.join(both)}, which the configuration states: the "
                                       "auditor's parameter is not the bindings' to restate")
         out.append({**mine, **table} if table else mine)
