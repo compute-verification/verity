@@ -22,7 +22,8 @@
 # settings (prod, prod-again, prod-record) for a model whose recipe the benchmark holds, else stock compiled vLLM,
 # stock again and the step record (prod_repro.py arms), which keeps each request's ids (record-ids) for a model with
 # ids and no recipe (llama32-1b), each a server lifetime of its own; --again none serves stock
-# once, and the cost then has no noise floor; --stock none serves ours alone, and there is then no cost. --arms names
+# once, and the cost then has no noise floor; --stock none serves ours alone, and there is then no cost unless its
+# lifetimes were switched (--switch-after), whose cost is then ours on then off. --arms names
 # every arm the job serves, in the order it serves them: ours and, unless --stock none, stock are among them; stock
 # again is served only where it is among them; any other is served beside them, an arm that differs from stock or
 # from ours in one thing (the benchmark's prod-seeded and prod-trace), and is in no line of the three: the report
@@ -102,7 +103,7 @@ case $STAGE in ''|capture|minify) ;; *) echo "prod_repro: --stage capture or min
 VENV=${VENV:-$venv}
 [ -x "$VENV/bin/python" ] && PY=$VENV/bin/python || PY=python3
 arms=($("$PY" "$here/prod_repro.py" arms --model "${MODEL_ID:-moonlight}" ${REPORT:+--out "$REPORT"} ${SERVE:+--among $SERVE})) || exit 2
-# --stock none serves ours alone: a first start of it and its replay, with no stock arm, so no cost
+# --stock none serves ours alone: a first start of it and its replay, with no stock arm, so no cost but a switched one
 alone=0; [ "${STOCK-}" != none ] || { alone=1; AGAIN=none; }
 [ "${AGAIN-}" != none ] || AGAIN=
 if [ $alone = 1 ]; then STOCK=; else STOCK=${STOCK:-${arms[0]}}; fi

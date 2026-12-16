@@ -698,6 +698,26 @@ def test_a_job_switched_inside_its_lifetimes_has_the_cost_read_inside_them(tmp_p
     assert "the epoch's own record of its passes on: +0.45% [" in txt
 
 
+def test_a_job_of_ours_alone_switched_inside_its_lifetimes_has_its_cost_on_then_off(tmp_path: Path):
+    """No stock arm served: the cost is ours's passes with the epoch on over off, a lifetime's drift assumed nil."""
+    out = tmp_path / "out"
+    for k in (1, 2):
+        bench_arm(out, f"record.{k}", {"chat@16": [300.0] * 4},
+                  meta={"arm": "record", "lifetime": k, "reps": 4, "left_out": 0, "switched": {"after": 2, "epoch": "closed"}})
+        for i, n in enumerate((1000.0, 1010.0, 990.0, 1005.0), 1):
+            rep = out / f"record.{k}" / "chat@16" / f"rep-{i}"
+            seconds = 100.0 * (1.02 if i <= 2 else 1.0) * (1.0 + 0.01 * k) * (1.0 + 0.001 * (i % 2))
+            (rep / "result.json").write_text(json.dumps(result(300.0) | {"duration": seconds}))
+            m = json.loads((rep / "meta.json").read_text())
+            (rep / "meta.json").write_text(json.dumps(m | {"switched": i > 2, "schedule": dict.fromkeys(S.SCHEDULE, 0.0) | {"steps": n}}))
+    assert P.main(["report", str(out), "--load", "chat", "--stock", "", "--again", "", "--ours", "record"]) == 0
+    c = json.loads((out / "prod_repro.json").read_text())["cost"]
+    assert c["measured"] and c["switched"]["design"] == "on then off" and c["value"] == pytest.approx(0.02, abs=1e-3)
+    txt = (out / "prod_repro.txt").read_text()
+    assert "cost: record over no stock +2.00% of serving time, its whole effect" in txt
+    assert "none, no stock arm was served, so a lifetime's drift is assumed nil" in txt
+
+
 def sessions_arm(name: str, rates: list[float]) -> dict:
     """An arm's metrics with the agentic load served by four users, a rep each rate in thousands of output tokens a
     second, every request served and 94% of each rep's prompt tokens from the prefix cache."""

@@ -299,7 +299,8 @@ def text(c: dict, stock: str, ours: str) -> list[str]:
     floor = e["noise_floor"]
     lines.append("  noise floor, taken off by the difference in differences: " + (
         f"{stock}'s side after its switch over before it {_pct(floor['value'])}{_ci(floor)}" if floor else
-        f"none, no lifetime of {stock} was split, so a lifetime's drift is assumed nil"))
+        f"none, no lifetime of {stock} was split, so a lifetime's drift is assumed nil" if lives["stock"] else
+        "none, no stock arm was served, so a lifetime's drift is assumed nil"))
     co = e["carry_over"]
     lines.append(f"  carry-over, {ours} after its switch over {stock}: " + (
         f"{_pct(co['value'])}{_ci(co)} over lifetimes" if co else "not measured, too few lifetimes"))

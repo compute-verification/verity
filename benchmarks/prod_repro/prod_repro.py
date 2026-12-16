@@ -1079,9 +1079,9 @@ def report(out: Path, stock: str | None, ours: str, again: str | None, load: str
             else:
                 sets[a] = s
     meta = read(f"{ours}'s record", lambda: json.loads((dirs[ours][0] / "meta.json").read_text())) if ours in dirs else {}
-    line = read("the cost", lambda: W.cost(by[stock], by[ours], load, target)
-                if stock in by and ours in by and W.switched(by[ours], load)
-                else cost(out, by, stock, ours, again, load, target)) if stock else not_measured(
+    inside = ours in by and W.switched(by[ours], load)
+    line = read("the cost", lambda: W.cost(by.get(stock) or {"arm": stock, "loads": {}}, by[ours], load, target)
+                if inside else cost(out, by, stock, ours, again, load, target)) if stock or inside else not_measured(
         f"no stock arm was served: the job serves {ours} alone")
     if len(sets) == 2 and (differ := settings_differ(sets[stock], sets[ours])):
         line["settings_differ"] = differ
@@ -1701,7 +1701,7 @@ def text(r: dict) -> str:
     if not c["measured"]:
         lines.append(f"cost: not measured: {c['why']}")
     elif c.get("switched"):
-        lines += W.text(c, stock, ours)
+        lines += W.text(c, stock or "no stock", ours)
     else:
         how, noise, life = c["how"], c["noise_floor"], c["lifetimes"]
         bench = how["client"] == S.BENCH
