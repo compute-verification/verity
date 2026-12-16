@@ -34,9 +34,11 @@ from verity_vllm.observe.fold.patterns.kv_cache import kv_slots
 from verity_vllm.observe.fold.patterns.ops import as_float, bound_args, op_name
 from verity_vllm.observe.fold.patterns.resolutions import unsupported
 from verity_vllm.observe.fold.patterns.target import _targets, target_of
+from verity_vllm.observe.fold.prefix_rows import PrefixRows, RowTable
 from verity_vllm.observe.fold.resolver import (
     Compute,
     Gather,
+    GatherMany,
     Group,
     PerRow,
     Resolution,
@@ -192,10 +194,11 @@ class DsaDensePrefill:
             statics = {**RAGGED_MHA_TRTLLM_GLM53, "SCALE": scale}
             parts = []
             for req, r0, n in st["reqs"]:
+                table = RowTable(range(n))
                 for j in range(n):
                     parts.append(Compute(bind(RaggedMhaTrtllm, T=j + 1, LSE=False, **statics), 1,
-                                         (Shared(_row(q, r0 + j, (NH, DN + DR))), Shared(_first(_row_block(k, r0), j + 1)),
-                                          Shared(_first(_row_block(v, r0), j + 1))),
+                                         (Shared(_row(q, r0 + j, (NH, DN + DR))), _keys(_row_block(k, r0), j + 1, table),
+                                          _keys(_row_block(v, r0), j + 1, table)),
                                          (Shared(_row(out, r0 + j, (NH, DV))),), (node.id,) if not parts else (),
                                          hint=f"{_module(node)}/dense_mha[T={j + 1}]", kernels=("fmhaSm103a",),
                                          attribution=((req, int(ctx.start.rows[len(ctx.start.rows) - M + r0 + j][1])),),
@@ -272,10 +275,11 @@ class DsaDensePrefill:
         parts: list[Compute] = []
         c0 = 0
         for (req, r0, n), C in zip(st["reqs"], Cs):
-            ck, cv = (_first(_row_block(ctx_[x], c0), C) for x in ("k", "v"))
+            ck, cv = (_keys(_row_block(ctx_[x], c0), C, RowTable(range(C))) for x in ("k", "v"))
+            table = RowTable(range(n))
             parts += [Compute(bind(RaggedMhaContextTrtllm, C=C, T=j + 1, **statics), 1,
-                              (Shared(_row(q, r0 + j, (NH, DN + DR))), Shared(ck), Shared(cv),
-                               Shared(_first(_row_block(new["k"], r0), j + 1)), Shared(_first(_row_block(new["v"], r0), j + 1))),
+                              (Shared(_row(q, r0 + j, (NH, DN + DR))), ck, cv,
+                               _keys(_row_block(new["k"], r0), j + 1, table), _keys(_row_block(new["v"], r0), j + 1, table)),
                               (Shared(_row(out, r0 + j, (NH, DV))),), (node.id,) if not parts else (),
                               hint=f"{_module(node)}/dense_mha_context[C={C},T={j + 1}]",
                               kernels=("fmhaSm103a", "merge_attn_states_kernel"), attribution=((req, C + j),), pattern=self.name)
@@ -283,6 +287,11 @@ class DsaDensePrefill:
             c0 += C
         st["done"] = True
         return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
+
+
+def _keys(v: ViewDesc, n: int, table: RowTable) -> GatherMany:
+    """The first ``n`` rows of ``v``, a prefix of ``table``: a request's rows read prefixes of one table, which costs its keys once."""
+    return GatherMany(v, (PrefixRows(table, n),))
 
 
 def _private(v: ViewDesc, event: int, k: int) -> ViewDesc:

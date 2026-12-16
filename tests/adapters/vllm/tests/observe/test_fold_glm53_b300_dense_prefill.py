@@ -33,6 +33,7 @@ from verity_vllm.observe.fold.patterns.draft import SCRATCH_DRAFT, Draft
 from verity_vllm.observe.fold.resolver import (
     Compute,
     Gather,
+    GatherMany,
     Group,
     PerRow,
     Shared,
@@ -114,7 +115,8 @@ def test_a_chunk_without_context_is_one_ragged_mha_a_row_over_its_first_t_new_ro
     assert [spec_label(p.spec) for p in r.parts] == [f"RaggedMhaTrtllm_v1{{T={t},{STATICS},LSE=False}}" for t in (1, 2)]
     second = r.parts[1]
     assert second.operands == (Shared(view(62, (8, 256), "bfloat16", offset=2048, strides=(256, 1))),
-                               Shared(NEW_K), Shared(NEW_V)) and second.attribution == (("a", 1),)
+                               GatherMany(NEW_K, ((0, 1),)), GatherMany(NEW_V, ((0, 1),))) and second.attribution == (("a", 1),)
+    assert second.operands[1].indices[0].table is r.parts[0].operands[1].indices[0].table, "a request's rows read prefixes of one table"
     assert second.outputs == (Shared(view(66, (8, 256), "bfloat16", offset=2048, strides=(256, 1))),)
 
 
@@ -142,9 +144,9 @@ def test_a_chunk_with_context_reads_its_context_from_the_e4m3_cache_and_is_one_r
     assert isinstance(merged, Group)
     assert [spec_label(p.spec) for p in merged.parts] == [
         f"RaggedMhaContextTrtllm_v1{{C=3,T={t},{STATICS}}}" for t in (1, 2)]
-    assert merged.parts[0].operands == (Shared(view(62, (8, 256), "bfloat16", strides=(256, 1))), Shared(pk), Shared(pv),
-                                        Shared(view(64, (1, 8, 256), "bfloat16")),
-                                        Shared(view(65, (1, 8, 256), "bfloat16", strides=(3584, 448, 1))))
+    assert merged.parts[0].operands == (Shared(view(62, (8, 256), "bfloat16", strides=(256, 1))),
+                                        GatherMany(pk, ((0, 1, 2),)), GatherMany(pv, ((0, 1, 2),)),
+                                        GatherMany(NEW_K, ((0,),)), GatherMany(NEW_V, ((0,),)))
     assert merged.parts[1].outputs == (Shared(view(75, (8, 256), "bfloat16", offset=2048, strides=(256, 1))),)
     assert merged.parts[1].attribution == (("a", 4),)
 
@@ -207,9 +209,9 @@ def test_a_chunk_of_two_requests_with_context_reads_each_request_s_context_in_or
     assert isinstance(merged, Group)
     assert [spec_label(p.spec) for p in merged.parts] == [f"RaggedMhaContextTrtllm_v1{{C={c},T=1,{STATICS}}}" for c in (3, 2)]
     second = merged.parts[1]
-    assert second.operands[1:3] == (Shared(view(pk.alloc, (2, 8, 256), "bfloat16", offset=3 * 2048)),
-                                    Shared(view(pv.alloc, (2, 8, 256), "bfloat16", offset=3 * 2048)))
-    assert second.operands[3] == Shared(view(64, (1, 8, 256), "bfloat16", offset=2048))
+    assert second.operands[1:3] == (GatherMany(view(pk.alloc, (2, 8, 256), "bfloat16", offset=3 * 2048), ((0, 1),)),
+                                    GatherMany(view(pv.alloc, (2, 8, 256), "bfloat16", offset=3 * 2048), ((0, 1),)))
+    assert second.operands[3] == GatherMany(view(64, (1, 8, 256), "bfloat16", offset=2048), ((0,),))
     assert second.attribution == (("b", 2),) and second.outputs == (Shared(view(75, (8, 256), "bfloat16", offset=2048, strides=(256, 1))),)
 
 

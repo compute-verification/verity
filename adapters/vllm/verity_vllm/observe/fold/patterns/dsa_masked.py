@@ -34,6 +34,7 @@ from verity_vllm.observe.fold.patterns.dsa_dense import (
     DV,
     NH,
     _prefill,
+    _keys,
     _private,
     _row,
     _row_block,
@@ -41,11 +42,10 @@ from verity_vllm.observe.fold.patterns.dsa_dense import (
 from verity_vllm.observe.fold.patterns.ops import as_float, bound_args, op_name
 from verity_vllm.observe.fold.patterns.resolutions import unsupported
 from verity_vllm.observe.fold.patterns.target import _targets, target_of
-from verity_vllm.observe.fold.prefix_rows import PrefixRows, RowTable
+from verity_vllm.observe.fold.prefix_rows import RowTable
 from verity_vllm.observe.fold.resolver import (
     Compute,
     Const,
-    GatherMany,
     Group,
     Pieces,
     Resolution,
@@ -61,11 +61,6 @@ MASKED_OP = PY_ENTRIES["masked_mha_prefill"]["op"]
 TOPK_MASK_OP = PY_ENTRIES["topk_mask"]["op"]
 TOPK = 2048
 KERNEL = "sm100_hd256_2cta_fmha_forward"
-
-
-def _keys(v: ViewDesc, n: int, table: RowTable) -> GatherMany:
-    """The first ``n`` rows of ``v``, a request's keys in position order, as a prefix of the request's ``table``."""
-    return GatherMany(v, (PrefixRows(table, n),))
 
 
 @dataclass
