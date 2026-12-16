@@ -16,8 +16,9 @@ serving, so nothing declared before the run predicts them.  `StepTrace` records 
   (``model_runner_output.req_ids``: the order the step's tokens are laid out in, Model Runner V2's ``sort_batch_req_ids``), each
   row's first position (``num_computed_tokens`` before the step) and length (``num_scheduled_tokens``), the requests first scheduled
   or resumed this step and the prefix-cache tokens a new request starts from, the requests preempted, the tokens each request
-  emitted, the tokens the step's sample kept for a request where they are not the tokens it emitted (``kept``: a request
-  that finishes inside the tokens the step verified, and one whose rows ran after it finished), and the requests that
+  emitted, the tokens the step's sample kept for a request that finishes at the step or emitted other than them (``kept``:
+  a request that finishes inside the tokens the step verified, and one whose rows ran after it finished; counted before
+  vLLM's update, which cuts a finishing request's tokens at its finish in the runner's own list), and the requests that
   finished with their reason;
 - ``scheduler.finish_requests``: a finish from outside the scheduler (an abort, a stop string the frontend matched).
 
@@ -36,14 +37,15 @@ import atexit
 import json
 import queue
 import threading
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Sequence
 from pathlib import Path
 from typing import IO, Any
 
 from verity_vllm.engine import handle, scheduler_step
 from verity_vllm.engine.runner_step import Rank
 
-__all__ = ["SCHEMA", "SERVED", "StepTrace", "load", "parse", "record_line", "scheduler_config", "step_geometry", "steps"]
+__all__ = ["SCHEMA", "SERVED", "StepTrace", "load", "parse", "record_line", "sampled_counts", "scheduler_config", "step_geometry",
+           "steps"]
 
 #: `records.schema_ids.STEP_TRACE_SCHEMA`'s string, written here: suites outside the adapter list the files this module
 #: imports one by one (`benchmarks/network_traces` and `benchmarks/serve_tax`, their `[tool.verity.tests] inputs`)
@@ -110,6 +112,12 @@ def scheduler_config(sched: Any) -> dict[str, Any]:
     if spec is not None:
         out["speculative"] = {n: v for n, v in pick(spec, SPECULATIVE).items() if v is not None}
     return out
+
+
+def sampled_counts(mro: Any) -> list[int]:
+    """How many tokens a step's sample kept for each of the model runner's requests, in the runner's order.  Read before
+    vLLM's ``update_from_output``: it cuts a finishing request's tokens at its finish in this very list."""
+    return [len(tokens) for tokens in getattr(mro, "sampled_token_ids", None) or ()]
 
 
 def step_geometry(so: Any, preempted: Collection[str] = ()) -> tuple[dict[str, int], list[str], list[str], dict[str, int]]:
@@ -269,7 +277,7 @@ class StepTrace:
         self._removals.append(scheduler_step.add(sched, _Observes(self, sched)))
         return self
 
-    def _record_step(self, step: int, so: Any, mro: Any, outs: Any) -> None:
+    def _record_step(self, step: int, so: Any, mro: Any, outs: Any, sampled: Sequence[int]) -> None:
         nst = dict(getattr(so, "num_scheduled_tokens", None) or {})
         start, new, resumed, hits = step_geometry(so, self._preempted)
         preempted = set(getattr(so, "preempted_req_ids", None) or ())
@@ -290,10 +298,10 @@ class StepTrace:
                 if o.finish_reason is not None:
                     finished[rid] = {"reason": FINISH.get(int(o.finish_reason), str(o.finish_reason)), "stop_reason": _plain(o.stop_reason)}
         ext = self.request_id
-        sampled = getattr(mro, "sampled_token_ids", None) or ()
         index = getattr(mro, "req_id_to_index", None) or {r: i for i, r in enumerate(getattr(mro, "req_ids", None) or ())}
-        kept = {ext(r): len(sampled[i]) for r, n in nst.items()
-                if n and (i := index.get(r)) is not None and i < len(sampled) and len(sampled[i]) != emitted.get(ext(r), 0)}
+        kept = {ext(r): sampled[i] for r, n in nst.items()
+                if n and (i := index.get(r)) is not None and i < len(sampled)
+                and (sampled[i] != emitted.get(ext(r), 0) or ext(r) in finished)}
         self._emit({"kind": "step", "step": step, "T": int(so.total_num_scheduled_tokens), "order": order,
                     "rows": [[ext(r), start.get(r), int(nst[r])] for r in ids],
                     "new": [ext(r) for r in new], "resumed": [ext(r) for r in resumed], "cache_hit": {ext(r): k for r, k in hits.items()},
@@ -355,10 +363,13 @@ class _Observes(scheduler_step.Part):
     def around_update_from_output(self, call: Callable[..., Any], scheduler_output: Any, model_runner_output: Any,
                                   *a: Any, **kw: Any) -> Any:
         me = self.trace
+        sampled: list[int] = []
+        if id(scheduler_output) in me._pending:
+            me._timed(lambda: sampled.extend(sampled_counts(model_runner_output)))
         outs = call(scheduler_output, model_runner_output, *a, **kw)
         step = me._pending.pop(id(scheduler_output), None)
         if step is not None:
-            me._timed(lambda: me._record_step(step, scheduler_output, model_runner_output, outs))
+            me._timed(lambda: me._record_step(step, scheduler_output, model_runner_output, outs, sampled))
         return outs
 
     def around_finish_requests(self, call: Callable[..., Any], request_ids: Any, finished_status: Any, *a: Any, **kw: Any) -> Any:

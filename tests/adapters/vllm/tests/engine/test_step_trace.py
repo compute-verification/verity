@@ -371,31 +371,58 @@ def test_a_trace_with_ids_holds_each_prompt_and_each_steps_tokens_and_one_withou
     assert stripped == plain.records and not any("prompt" in r or "tokens" in r for r in plain.records)
 
 
-def test_a_step_states_the_tokens_its_sample_kept_where_a_request_emitted_other_than_them():
+def test_a_step_states_the_tokens_its_sample_kept_where_a_request_finishes_or_emitted_other_than_them():
     """A step that verifies drafts keeps the tokens its sample accepts.  A request that finishes inside them emits only up to
     its finish, and one that finished at the step before emits none of the rows async scheduling still ran: the record states
-    what the sample kept for each, and for no request that emitted them all."""
+    what the sample kept for each and for a request that finishes on the last of them, and for no other that emitted them
+    all."""
     trace = ST.StepTrace(None)
-    so = SimpleNamespace(num_scheduled_tokens={"a": 6, "b": 6, "c": 6}, total_num_scheduled_tokens=18,
-                         scheduled_cached_reqs=SimpleNamespace(req_ids=["a", "b", "c"], num_computed_tokens=[40, 50, 60]))
-    mro = SimpleNamespace(req_ids=["a", "b", "c"], sampled_token_ids=[[1, 2, 3], [4, 5, 6, 7, 8, 9], [1, 2]])
+    so = SimpleNamespace(num_scheduled_tokens={"a": 6, "b": 6, "c": 6, "d": 6}, total_num_scheduled_tokens=24,
+                         scheduled_cached_reqs=SimpleNamespace(req_ids=["a", "b", "c", "d"], num_computed_tokens=[40, 50, 60, 70]))
+    mro = SimpleNamespace(req_ids=["a", "b", "c", "d"], sampled_token_ids=[[1, 2, 3], [4, 5, 6, 7, 8, 9], [1, 2], [7, 8]])
     outs = {0: SimpleNamespace(outputs=[
         SimpleNamespace(request_id="a", new_token_ids=[1, 2, 3], finish_reason=None, stop_reason=None),
-        SimpleNamespace(request_id="b", new_token_ids=[4, 5], finish_reason=0, stop_reason=None)])}
-    trace._record_step(0, so, mro, outs)
+        SimpleNamespace(request_id="b", new_token_ids=[4, 5], finish_reason=0, stop_reason=None),
+        SimpleNamespace(request_id="d", new_token_ids=[7, 8], finish_reason=1, stop_reason=None)])}
+    trace._record_step(0, so, mro, outs, ST.sampled_counts(mro))
     step = trace.records[-1]
-    assert step["emitted"] == {"a": 3, "b": 2} and step["kept"] == {"b": 6, "c": 2} and list(step["finished"]) == ["b"]
+    assert step["emitted"] == {"a": 3, "b": 2, "d": 2} and step["kept"] == {"b": 6, "c": 2, "d": 2}
+    assert list(step["finished"]) == ["b", "d"]
     outs = {0: SimpleNamespace(outputs=[SimpleNamespace(request_id="a", new_token_ids=[1], finish_reason=None, stop_reason=None)])}
     trace._record_step(1, SimpleNamespace(num_scheduled_tokens={"a": 6}, total_num_scheduled_tokens=6),
-                       SimpleNamespace(req_ids=["a"], sampled_token_ids=[[1]]), outs)
+                       SimpleNamespace(req_ids=["a"]), outs, [1])
     assert "kept" not in trace.records[-1]
     # the runner's own index of its requests is read where it gives one, and a runner that sampled nothing states nothing
     trace._record_step(2, SimpleNamespace(num_scheduled_tokens={"a": 6, "b": 6}, total_num_scheduled_tokens=12),
-                       SimpleNamespace(req_ids=["a", "b"], req_id_to_index={"a": 1, "b": 0}, sampled_token_ids=[[1, 2, 3], [1]]), outs)
+                       SimpleNamespace(req_ids=["a", "b"], req_id_to_index={"a": 1, "b": 0}), outs, [3, 1])
     assert trace.records[-1]["kept"] == {"b": 3}
     trace._record_step(3, SimpleNamespace(num_scheduled_tokens={"a": 6}, total_num_scheduled_tokens=6),
-                       SimpleNamespace(req_ids=["a"], sampled_token_ids=[]), {})
+                       SimpleNamespace(req_ids=["a"]), {}, ST.sampled_counts(SimpleNamespace(sampled_token_ids=[])))
     assert "kept" not in trace.records[-1]
+
+
+def test_a_finishing_requests_kept_tokens_are_counted_before_the_update_cuts_them_at_its_finish():
+    """vLLM's update cuts a finishing request's tokens at its finish in the runner's own list, so a count taken after it is
+    the tokens emitted: the trace counts before it, and states what the sample kept."""
+    so = SimpleNamespace(num_scheduled_tokens={"a": 6, "b": 6}, total_num_scheduled_tokens=12,
+                         scheduled_cached_reqs=SimpleNamespace(req_ids=["a", "b"], num_computed_tokens=[40, 50]))
+
+    class Cuts(FakeScheduler):
+        def schedule(self):
+            return so
+
+        def update_from_output(self, scheduler_output, mro):
+            del mro.sampled_token_ids[1][2:]
+            return {0: SimpleNamespace(outputs=[
+                SimpleNamespace(request_id=rid, new_token_ids=tokens, finish_reason=1 if rid == "b" else None, stop_reason=None)
+                for rid, tokens in zip(mro.req_ids, mro.sampled_token_ids)])}
+
+    sched = Cuts()
+    trace = ST.StepTrace(None).install(sched)
+    sched.update_from_output(sched.schedule(), SimpleNamespace(req_ids=["a", "b"], sampled_token_ids=[[1, 2, 3], [4, 5, 6, 7]]))
+    trace.uninstall()
+    step = trace.records[-1]
+    assert step["emitted"] == {"a": 3, "b": 2} and step["kept"] == {"b": 4} and list(step["finished"]) == ["b"]
 
 
 def test_a_boundary_a_reset_and_the_close_are_records_at_the_step_they_fall_before_and_nothing_follows_the_close(tmp_path):
@@ -427,5 +454,6 @@ def test_a_timed_trace_adds_up_the_seconds_its_arrive_and_step_records_took_and_
         sched.update_from_output(so, sched.execute(so))
     trace.close()
     trace.uninstall()
-    assert trace.spent == 3 and ST.load(tmp_path / "t.jsonl")[-1] == {"kind": "close", "before_step": 2, "recorded_s": 3}
+    # the arrive, and of each step the count of its sample's tokens before the update and its record after it
+    assert trace.spent == 5 and ST.load(tmp_path / "t.jsonl")[-1] == {"kind": "close", "before_step": 2, "recorded_s": 5}
 
