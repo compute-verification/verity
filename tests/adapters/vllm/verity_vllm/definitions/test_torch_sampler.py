@@ -1,4 +1,4 @@
-"""`registry.torch_sampler`: each Boolean Definition computes, word for word, its numpy twin (`numerics.torch_sampler_twins`)
+"""`registry.torch_sampler`, `rejection_sampler` and `torch_sampler_words`: each Definition computes, word for word, its numpy twin (`numerics.torch_sampler_twins`)
 on random words and on the special ones (NaN, ±inf, ±0, a row of -inf); the twins themselves are held to torch's CUDA
 kernels only on a GPU, which no test here runs."""
 from __future__ import annotations
@@ -10,7 +10,9 @@ from verity.circuits.evaluation.bits import evaluate_lowered, evaluate_words
 
 from verity_vllm.definitions.numerics import torch_kernels as TK
 from verity_vllm.definitions.numerics import torch_sampler_twins as N
+from verity_vllm.definitions.registry import rejection_sampler as RS
 from verity_vllm.definitions.registry import torch_sampler as TS
+from verity_vllm.definitions.registry import torch_sampler_words as TW
 
 F32_SPECIALS = np.array([0, 0x80000000, 1, 0x80000001, 0x007FFFFF, 0x7F7FFFFF, 0xFF7FFFFF, 0x7F800000, 0xFF800000, 0x7FC00000,
                          0xFFC00001, 0x3F800000, 0xBF800000], np.uint32)
@@ -209,7 +211,7 @@ def test_a_recovered_token_is_the_kernels(V: int) -> None:
     rng = np.random.default_rng(V)
     p, iq, d = rejection_rows(rng, 6, V)
     p[3] = 0
-    _same(_ev(bind(TS.RecoveredToken, V=V), p, iq, d.astype(np.uint32)).reshape(-1), N.recovered_tokens(p, iq, d))
+    _same(_ev(bind(RS.RecoveredToken, V=V), p, iq, d.astype(np.uint32)).reshape(-1), N.recovered_tokens(p, iq, d))
 
 
 @pytest.mark.parametrize("V", [7, 64, 200])
@@ -218,7 +220,7 @@ def test_a_word_at_an_index_is_the_rows(V: int) -> None:
     x = _f32(rng.normal(0, 1, (5, V)))
     d = np.array([0, V - 1, V // 2, -1, V])
     want = np.where((d >= 0) & (d < V), x[np.arange(5), np.clip(d, 0, V - 1)], 0)
-    _same(_ev(bind(TS.F32AtIndex, V=V), x, d.astype(np.uint32)).reshape(-1), want)
+    _same(_ev(bind(RS.F32AtIndex, V=V), x, d.astype(np.uint32)).reshape(-1), want)
 
 
 def test_a_requests_drafts_are_accepted_as_the_kernel_does() -> None:
@@ -244,7 +246,7 @@ def test_a_requests_drafts_are_accepted_as_the_kernel_does() -> None:
             u[:] = 0.0
         cases.append((p, u.view(np.uint64), d, rng.integers(0, V, K), int(rng.integers(0, V))))
     x, u, d, rec, bonus = (np.stack([c[i] for c in cases]) for i in range(5))
-    got = _ev(bind(TS.RejectionRandomSample, K=K, V=V), x, u, d.astype(np.uint32), rec.astype(np.uint32), bonus.astype(np.uint32))
+    got = _ev(bind(RS.RejectionRandomSample, K=K, V=V), x, u, d.astype(np.uint32), rec.astype(np.uint32), bonus.astype(np.uint32))
     want = np.stack([N.accept_random(*c) for c in cases]).astype(np.int32).view(np.uint32)
     _same(got.reshape(len(cases), K + 1), want)
     assert {int((w != 0xFFFFFFFF).sum()) for w in want} >= {1, K + 1}
@@ -276,41 +278,41 @@ def test_the_word_definitions_are_their_twins() -> None:
     and the three row divisions, F32Div_v2 on each element."""
     n, sms, tps = CURAND_SHAPES[1]
     seed, offset = (np.array([s[i] for s in CURAND_STATES], np.uint64) for i in (0, 1))
-    exp = _ew(bind(TS.CurandExponentialRowWords, N=n, SMS=sms, TPS=tps), seed, offset).reshape(len(seed), n)
-    after = _ew(bind(TS.CurandOffsetAfterWords, N=n, SMS=sms, TPS=tps), offset).reshape(-1)
+    exp = _ew(bind(TW.CurandExponentialRowWords, N=n, SMS=sms, TPS=tps), seed, offset).reshape(len(seed), n)
+    after = _ew(bind(TW.CurandOffsetAfterWords, N=n, SMS=sms, TPS=tps), offset).reshape(-1)
     for i, (s, o) in enumerate(CURAND_STATES):
         _same(exp[i], N.exponential_rows(s, o, n, sms, tps))
         assert int(after[i]) == N.offset_after(o, n, sms, tps) % (1 << 64)
     V = 200
     rng = np.random.default_rng(V)
     x = argmax_rows(rng, V)
-    _same(_ew(bind(TS.F32ArgmaxNanFirstWords, V=V), x).reshape(-1), N.argmax_rows(x))
+    _same(_ew(bind(TW.F32ArgmaxNanFirstWords, V=V), x).reshape(-1), N.argmax_rows(x))
     p = _f32(rng.uniform(0, 1, x.shape))
     p[0, 0], p[1, 0] = 0, 0x7FC00000
     t = rng.choice(np.concatenate([_f32(rng.uniform(0.1, 2, 8)), F32_SPECIALS]), len(x))
-    _same(_ew(bind(TS.F32RowDiv, V=V), p, x).reshape(x.shape), TK.div(p, x))
-    _same(_ew(bind(TS.F32RowDivBy, V=V), x, t).reshape(x.shape), TK.div(x, t[:, None]))
-    _same(_ew(bind(TS.F32RowReciprocal, V=V), x).reshape(x.shape), TK.div(np.full_like(x, 0x3F800000), x))
+    _same(_ew(bind(TW.F32RowDiv, V=V), p, x).reshape(x.shape), TK.div(p, x))
+    _same(_ew(bind(TW.F32RowDivBy, V=V), x, t).reshape(x.shape), TK.div(x, t[:, None]))
+    _same(_ew(bind(TW.F32RowReciprocal, V=V), x).reshape(x.shape), TK.div(np.full_like(x, 0x3F800000), x))
 
 
 def test_the_rejection_word_definitions_are_their_twins() -> None:
     """The word views of the float64 uniform row and its offset at one launch, a recovered token and a request's acceptance."""
     n, sms, tps = CURAND_SHAPES[1]
     seed, offset = (np.array([s[i] for s in CURAND_STATES], np.uint64) for i in (0, 1))
-    got = _ew(bind(TS.CurandUniformDoubleRowWords, N=n, SMS=sms, TPS=tps), seed, offset).reshape(len(seed), n)
-    after = _ew(bind(TS.CurandOffsetAfterDoubleWords, N=n, SMS=sms, TPS=tps), offset).reshape(-1)
+    got = _ew(bind(TW.CurandUniformDoubleRowWords, N=n, SMS=sms, TPS=tps), seed, offset).reshape(len(seed), n)
+    after = _ew(bind(TW.CurandOffsetAfterDoubleWords, N=n, SMS=sms, TPS=tps), offset).reshape(-1)
     for i, (s, o) in enumerate(CURAND_STATES):
         _same(got[i], N.uniform_double_rows(s, o, n, sms, tps))
         assert int(after[i]) == N.offset_after_double(o, n, sms, tps) % (1 << 64)
     V, K = 200, 2
     rng = np.random.default_rng(12)
     p, iq, d = rejection_rows(rng, 4, V)
-    _same(_ew(bind(TS.RecoveredTokenWords, V=V), p, iq, d.astype(np.uint32)).reshape(-1), N.recovered_tokens(p, iq, d))
+    _same(_ew(bind(TW.RecoveredTokenWords, V=V), p, iq, d.astype(np.uint32)).reshape(-1), N.recovered_tokens(p, iq, d))
     x, dd = p[:K][None], np.array([[3, 5]])
     u = np.array([[0.0, 1.0]]).view(np.uint64)
     rec, bonus = np.array([[7, 9]]), np.array([11])
     want = N.accept_random(x[0], u[0], dd[0], rec[0], 11).astype(np.int32).view(np.uint32)
-    _same(_ew(bind(TS.RejectionRandomSampleWords, K=K, V=V), x, u, dd.astype(np.uint32), rec.astype(np.uint32),
+    _same(_ew(bind(TW.RejectionRandomSampleWords, K=K, V=V), x, u, dd.astype(np.uint32), rec.astype(np.uint32),
               bonus.astype(np.uint32)).reshape(-1), want)
 
 
@@ -318,7 +320,7 @@ def test_the_rejection_word_definitions_are_their_twins() -> None:
 def test_a_word_row_is_torch_softmax() -> None:
     """The softmax's word view at the least V, about 15 s: the wiring of V words both ways around the row."""
     x = rows(np.random.default_rng(3), TS.V_MIN)[:2]
-    _same(_ew(bind(TS.SoftmaxF32RowWords, V=TS.V_MIN), x).reshape(x.shape), N.softmax_rows(x))
+    _same(_ew(bind(TW.SoftmaxF32RowWords, V=TS.V_MIN), x).reshape(x.shape), N.softmax_rows(x))
 
 
 def test_the_argmax_twin_is_cpu_torchs() -> None:
@@ -333,11 +335,11 @@ def test_the_argmax_twin_is_cpu_torchs() -> None:
     (TS.CurandRandRow, {"N": 0, "SMS": 1, "TPS": 256}), (TS.CurandExponentialRow, {"N": 1 << 31, "SMS": 1, "TPS": 256}),
     (TS.CurandRandRow, {"N": 8, "SMS": 1, "TPS": 128}), (TS.CurandOffsetAfter, {"N": 8, "SMS": 0, "TPS": 256}),
     (TS.CurandPhilox, {"W": 5}), (TS.CurandCounters, {"K": 0}), (TS.F32ArgmaxNanFirst, {"V": 0}),
-    (TS.F32DivArgmax, {"V": (1 << 30) + 1}), (TS.SoftmaxF32RowWords, {"V": 12258}), (TS.F32RowDiv, {"V": 0}),
-    (TS.CurandExponentialRowWords, {"N": 0, "SMS": 1, "TPS": 256}), (TS.F32ArgmaxNanFirstWords, {"V": 0}),
+    (TS.F32DivArgmax, {"V": (1 << 30) + 1}), (TW.SoftmaxF32RowWords, {"V": 12258}), (TW.F32RowDiv, {"V": 0}),
+    (TW.CurandExponentialRowWords, {"N": 0, "SMS": 1, "TPS": 256}), (TW.F32ArgmaxNanFirstWords, {"V": 0}),
     (TS.CurandUniformDoubleRow, {"N": 0, "SMS": 1, "TPS": 256}), (TS.CurandOffsetAfterDouble, {"N": 8, "SMS": 1, "TPS": 128}),
-    (TS.RecoveredToken, {"V": 0}), (TS.F32AtIndex, {"V": (1 << 30) + 1}), (TS.RejectionRandomSample, {"K": 0, "V": 8}),
-    (TS.RejectionRandomLoop, {"K": 0}), (TS.XorWords, {"N": 0}),
+    (RS.RecoveredToken, {"V": 0}), (RS.F32AtIndex, {"V": (1 << 30) + 1}), (RS.RejectionRandomSample, {"K": 0, "V": 8}),
+    (RS.RejectionRandomLoop, {"K": 0}), (RS.XorWords, {"N": 0}),
 ], ids=lambda a: getattr(a, "name", repr(a)))
 def test_bind_refuses_statics_outside_the_kernels_range(d, statics) -> None:
     with pytest.raises(ValueError, match="refuses this binding"):

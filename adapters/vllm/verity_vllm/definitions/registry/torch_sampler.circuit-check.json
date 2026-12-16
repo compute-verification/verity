@@ -96,34 +96,6 @@
    "and": 8470,
    "type": "a93600402c96e9d68a4711719d229892f55650ad15f882602ae3bd32d7ed15d3b8a24acc5aceda437747f9e85526c4ca3eca691d68d453ce6036b302a9d93942"
   },
-  "F32AtIndex_v1{V=200}": {
-   "and": 7070,
-   "type": "b25fbb0472160907439904039af99cb11113b8cad63fbc6585501c08839ad49548d755fe6f59c62716dc8ccd0b2cdd8b36e8ef7ca554ee00f1cc5a37e0400b9f"
-  },
-  "F32PickLeaf_v1{G=64}": {
-   "and": 2260,
-   "type": "7300c917034b14a44355306a70ab87b614f6810ad9754919e6568622c2ebe099467164651928366e8b44f0e571a77022e93286b1049349a1284227baecc25596"
-  },
-  "F32PickLeaf_v1{G=8}": {
-   "and": 343,
-   "type": "0c8cd95ba4a6a603babb6ca87c69625063122c00de3242505a05622246bb0fbe37d10b8df8850530e09032cbd02b5617493a2715a84a1d07bf81b670007bc412"
-  },
-  "RecoveredScoreLeaf_v1{G=8}": {
-   "and": 19527,
-   "type": "51bafb252db0ebe2918c77f6df5896aa9b093dccd1967108d92f1a0066e1922bc531dca956ed42a0df9cd44f8190463cb64a31a21a038e4a90bd4d6b6770a00c"
-  },
-  "RejectionRandomLoop_v1{K=1}": {
-   "and": 607,
-   "type": "326ec06e3e3d7afc8542fd71b56dfe03e3cf79ffcb1af74b73425b8ec0e88d0336e846845d4779fbd13cf3ff7415f1cac1c1d9a7f24b8950d66b8a5e1e328bac"
-  },
-  "RejectionRandomLoop_v1{K=3}": {
-   "and": 1825,
-   "type": "d7e08cbd0591b2b54158612220577c9bb7bf04ebc0bb321afe0214753394267d731873de4a5dabb89bacf3f14a783b4dfbcb39bed923cb382a13d8715c9bda91"
-  },
-  "RejectionRandomSample_v1{K=3,V=200}": {
-   "and": 23035,
-   "type": "a4d27bfc7cb46c9ced4e40dfcbf40e388c26312780e8c786403608ddc75fd14cbbe7492ef65d96c6216001c55ed58a483c6b8d67febad7a65a342e21c845167c"
-  },
   "SoftmaxF32LaneMax_v1{KL=2,T=3}": {
    "and": 2594,
    "type": "6dbc3e0a06a8755e0a2bb622e62c736bee160f7589deab5c8e7574d7b2b6ae76a3fc68c1a8ed8564b88999ab869071f232eacb1365c4e419a9e2845cb5a09b87"
@@ -147,10 +119,6 @@
   "SoftmaxF32SumStep_v1": {
    "and": 12933,
    "type": "a9ad462b910eb2c11f972a1c0b31dd3c16b469dbcd2ea3dc690d96a8f1f88b5c43f268a7a751c60ef2dc99c20ef69b3af9c9f9e263a7930f1e8b29e103270b40"
-  },
-  "XorWords_v1{N=4}": {
-   "and": 0,
-   "type": "b5723c645aa85fdc7f173176ad917290dde6b2c8277efd5d1f29c1c9d0269f950a87b0805dbec7dd91beaf06fe6be269dc76e550143cd65173aa32dd689f2699"
   }
  }
 }

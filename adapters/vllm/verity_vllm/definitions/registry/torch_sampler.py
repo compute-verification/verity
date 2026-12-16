@@ -92,36 +92,8 @@ NaN. `F32ArgmaxNanFirst` computes it as `sampling_boolean`'s tree of groups of 6
 leaves keying a NaN above every number (`F32ArgmaxNanFirstLeaf`). Valid for 1 <= V <= 2^30, the index an i32 word (torch's
 int64 has a zero high word); only V = 154,880 was compared with a GPU's indices.
 
-vLLM V1's rejection sampler without draft probabilities (`v1/sample/rejection_sampler.py` at d9105ea80, NO_DRAFT_PROBS, f32 q):
-
-    RecoveredScoreLeaf_v1{G}           (p: Array<G, F32>, inv_q: Array<G, F32>, d: I32, base: I32) -> Array<G, F32>
-    RecoveredToken_v1{V}               (p: Array<V, F32>, inv_q: Array<V, F32>, d: I32) -> I32   sample_recovered_tokens_kernel
-    F32PickLeaf_v1{G}                  (x: Array<G, F32>, d: I32, base: I32) -> F32
-    XorWords_v1{N}                     (x: Array<N, F32>) -> F32
-    F32AtIndex_v1{V}                   (x: Array<V, F32>, d: I32) -> F32                 x[d]
-    RejectionRandomLoop_v1{K}          (p: Array<K, F32>, u: Array<K, F64>, d: Array<K, I32>, recovered: Array<K, I32>,
-                                        bonus: I32) -> Array<K + 1, I32>
-    RejectionRandomSample_v1{K,V}      (x: Array<K, Array<V, F32>>, u, d, recovered, bonus) -> Array<K + 1, I32>
-                                                                                          rejection_random_sample_kernel
-
-A draft's recovered token is the index of the largest ``p inv_q`` (mul.rn.f32) with p +0 at the draft's own token: the kernel
-keeps each tile of 8192's first maximum and a later tile's only when larger, the first maximum of the row when it holds no
-NaN; `RecoveredToken` is `F32ArgmaxNanFirst` of the scores, so a row with a NaN, where the kernel's reduction order decides,
-need not agree. A draft is taken while ``target_prob / 1 >= u`` (the f32 promoted to f64, any NaN false; ``x / 1`` is x);
-the drafts' target probabilities are read at the draft (`F32AtIndex`, a one-hot of d over each group of 64).
-
-The same functions on words, for a circuit whose values are words (a fold's): each the Boolean Definition between `WordBits`
-and `BitsWord`, which only wire, and the division as `F32Div_v2` on each element:
-
-    SoftmaxF32RowWords_v1{V}           (x: Array<V, W32>) -> Array<V, W32>
-    CurandExponentialRowWords_v1{N,SMS,TPS} (seed: W64, offset: W64) -> Array<N, W32>
-    CurandOffsetAfterWords_v1{N,SMS,TPS}    (offset: W64) -> W64
-    F32ArgmaxNanFirstWords_v1{V}       (x: Array<V, W32>) -> W32
-    F32RowDiv_v1{V}                    (a: Array<V, W32>, b: Array<V, W32>) -> Array<V, W32>      ``a / b``
-    F32RowDivBy_v1{V}                  (a: Array<V, W32>, t: W32) -> Array<V, W32>                ``a / t``, t a CUDA tensor's word
-    F32RowReciprocal_v1{V}             (a: Array<V, W32>) -> Array<V, W32>                        ``a.reciprocal()`` = 1 / a
-    CurandUniformDoubleRowWords_v1{N,SMS,TPS}, CurandOffsetAfterDoubleWords_v1{N,SMS,TPS}, RecoveredTokenWords_v1{V},
-    RejectionRandomSampleWords_v1{K,V}     the Definitions above on words
+vLLM V1's rejection sampler over these is `rejection_sampler`, and the same functions on words, for a circuit whose values
+are words (a fold's), `torch_sampler_words`.
 """
 from __future__ import annotations
 
@@ -131,15 +103,12 @@ from verity.circuits import boolean as BL
 from verity.circuits.boolean.trace import definition
 from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.refs import Coll, Explicit, concat, strided_view
-from verity.circuits.boolean.forms import NOT, OR, ZERO, add, and_reduce, const_bits, mux, or_reduce, sub
+from verity.circuits.boolean.forms import NOT, ZERO, add, and_reduce, const_bits, mux
 from verity.circuits.boolean.forms import ONE as ONE_BIT
 from verity.circuits.ops.boolean.elementwise import F32DivV4, specialized
 from verity.circuits.ops.boolean.scalar import f32_key, gt_u
-from verity.circuits.ops.fp32 import F32DivV2
-from verity.circuits.ops.prims import const
-from verity.circuits.population import BitsWord, WordBits
 from verity.circuits.silicon import fp
-from verity.circuits.types import Array, Tuple, Value
+from verity.circuits.types import Array, Tuple
 
 from . import boolean_moe as BMOE
 from . import sampling_boolean as SB
@@ -148,14 +117,11 @@ from .gumbel_boolean import philox_round, stream_keys
 from .torch_attention import nv_expf
 from .torch_loss import WarpReduceMax, WarpReduceSum
 
-__all__ = ["F32ArgmaxNanFirst", "F32ArgmaxNanFirstLeaf", "F32ArgmaxNanFirstWords", "F32DivArgmax", "F32RowDiv", "F32RowDivBy",
-           "F32RowReciprocal", "CurandCounters", "CurandExponential", "CurandExponentialRow", "CurandExponentialRowWords",
-           "CurandOffsetAfter", "CurandOffsetAfterWords", "CurandPhilox", "CurandPhiloxKeys", "SoftmaxF32RowWords", "words",
-           "CurandRand", "CurandRandRow", "CurandUniform", "SoftmaxF32LaneMax", "SoftmaxF32LaneSum", "SoftmaxF32MaxStep",
-           "SoftmaxF32Out", "SoftmaxF32Row", "SoftmaxF32Rows", "SoftmaxF32SumStep", "curand_groups", "curand_launch", "softmax_groups",
-           "CurandOffsetAfterDouble", "CurandOffsetAfterDoubleWords", "CurandUniformDouble", "CurandUniformDoubleRow",
-           "CurandUniformDoubleRowWords", "F32AtIndex", "F32PickLeaf", "RecoveredScoreLeaf", "RecoveredToken", "RecoveredTokenWords",
-           "RejectionRandomSample", "RejectionRandomSampleWords", "RejectionRandomLoop", "XorWords"]
+__all__ = ["CurandCounters", "CurandExponential", "CurandExponentialRow", "CurandOffsetAfter", "CurandOffsetAfterDouble",
+           "CurandPhilox", "CurandPhiloxKeys", "CurandRand", "CurandRandRow", "CurandUniform", "CurandUniformDouble",
+           "CurandUniformDoubleRow", "F32ArgmaxNanFirst", "F32ArgmaxNanFirstLeaf", "F32DivArgmax", "SoftmaxF32LaneMax",
+           "SoftmaxF32LaneSum", "SoftmaxF32MaxStep", "SoftmaxF32Out", "SoftmaxF32Row", "SoftmaxF32Rows", "SoftmaxF32SumStep",
+           "curand_groups", "curand_launch", "softmax_groups"]
 
 BIT = BL.BIT
 F32 = Array(32, BIT)
@@ -683,293 +649,6 @@ def argmax_cut(t: Any) -> list[tuple[Any, int]]:
     return units + [(F32DivV4, V)] * (t.base_id == "F32DivArgmax_v1")
 
 
-# --- vLLM V1's rejection sampler, NO_DRAFT_PROBS --------------------------------------------------------------------------------
-
-_REJECTION = "read from vLLM d9105ea80's v1/sample/rejection_sampler.py (sample_recovered_tokens_kernel, rejection_random_sample_kernel)"
-_REJECTION_CONF = (f"model-untested: {_REJECTION}; its tests hold it to torch_sampler_twins.recovered_tokens and accept_random, "
-                   "and comparing those twins with the Triton kernels' outputs is the check that would establish the model")
-#: the index bits one group of G = 64 decodes
-_GROUP_BITS = (G - 1).bit_length()
-
-
-def _match(C, g: int, d, base) -> list:
-    """For i < g, whether d == base + i, as i32 words: d - base has no bit at or above the group's and its low bits are i."""
-    t, _ = sub(C, list(d), list(base), 32)
-    lo = t[:_GROUP_BITS]
-    inside = NOT(or_reduce(C, t[_GROUP_BITS:]))
-    return [C.AND(inside, and_reduce(C, [b if (i >> j) & 1 else NOT(b) for j, b in enumerate(lo)])) for i in range(g)]
-
-
-def _group_sig(S, *rows: str, ret: Any = None) -> tuple:
-    if not 1 <= S.G <= G:
-        raise ValueError(f"a group has 1..{G} members, not G={S.G}")
-    return tuple((r, Array(S.G, F32)) for r in rows) + (("d", I32), ("base", I32)), (Array(S.G, F32) if ret is None else ret)
-
-
-def _score_leaf(S):
-    def build(C, *xs):
-        p, iq, (d, base) = xs[:S.G], xs[S.G:2 * S.G], xs[2 * S.G:]
-        return [fp.f32_mul(C, [C.AND(NOT(m), b) for b in pi], qi, nan_word=_NAN)
-                for m, pi, qi in zip(_match(C, S.G, d, base), p, iq)]
-    return build
-
-
-def _pick_leaf(S):
-    def build(C, *xs):
-        x, (d, base) = xs[:S.G], xs[S.G:]
-        out = [ZERO] * 32
-        for m, xi in zip(_match(C, S.G, d, base), x):
-            out = [o ^ C.AND(m, b) for o, b in zip(out, xi)]
-        return out
-    return build
-
-
-def _xor_words(S):
-    def build(C, *xs):
-        out = [ZERO] * 32
-        for x in xs:
-            out = [o ^ b for o, b in zip(out, x)]
-        return out
-    return build
-
-
-def _f64_of_f32(C, x):
-    """The float64 word of an f32 word, exactly: a finite one through `fp.round_fp` (a subnormal normalized), ±inf and NaN with
-    the exponent all ones and the mantissa moved up."""
-    m, e, s = list(x[:23]), list(x[23:31]), x[31]
-    e_any, special = or_reduce(C, e), and_reduce(C, e)
-    e_eff = [e[0] ^ NOT(e_any)] + e[1:]
-    finite = fp.round_fp(C, s, add(C, e_eff, const_bits(896, 12), width=12), 0, m + [e_any], s, 11, 52, underflow=False)
-    return mux(C, special, [ZERO] * 29 + m + [ONE_BIT] * 11 + [s], finite)
-
-
-def _f64_key(C, x):
-    """`scalar.f32_key` of a float64 word: (nan, a 64-bit key whose unsigned order is the values' order, +0 and -0 one key)."""
-    m, e, s = x[:52], x[52:63], x[63]
-    e_any, m_any = or_reduce(C, e), or_reduce(C, m)
-    nan = C.AND(and_reduce(C, e), m_any)
-    neg = C.AND(s, OR(C, e_any, m_any))
-    return nan, [b ^ neg for b in x[:63]] + [NOT(neg)]
-
-
-def _accept(S):
-    def build(C, *xs):
-        K = S.K
-        p, u, d, rec, bonus = xs[:K], xs[K:2 * K], xs[2 * K:3 * K], xs[3 * K:4 * K], xs[4 * K]
-        rejected, out = ZERO, []
-        for j in range(K):
-            nan_p, kp = _f64_key(C, _f64_of_f32(C, p[j]))
-            nan_u, ku = _f64_key(C, u[j])
-            taken = C.AND(C.AND(NOT(d[j][31]), NOT(OR(C, nan_p, nan_u))), NOT(gt_u(C, ku, kp)))
-            live = NOT(rejected)
-            out.append(mux(C, live, mux(C, taken, d[j], rec[j]), const_bits(0xFFFFFFFF, 32)))
-            rejected = OR(C, rejected, C.AND(live, NOT(taken)))
-        return out + [mux(C, rejected, const_bits(0xFFFFFFFF, 32), bonus)]
-    return build
-
-
-def _accept_sig(S):
-    K = _statics(S, "K").K
-    return (("p", Array(K, F32)), ("u", Array(K, F64)), ("d", Array(K, I32)), ("recovered", Array(K, I32)), ("bonus", I32)), \
-        Array(K + 1, I32)
-
-
-RecoveredScoreLeaf = specialized(
-    "RecoveredScoreLeaf", 1, ("G",), _score_leaf, lambda S: _group_sig(S, "p", "inv_q"),
-    doc="one group of sample_recovered_tokens_kernel's scores: RN(p_i inv_q_i) (mul.rn.f32, every NaN 0x7FFFFFFF), p_i +0 where "
-        "base + i is the draft d", conformance=_inside("RecoveredToken_v1", _REJECTION))
-F32PickLeaf = specialized(
-    "F32PickLeaf", 1, ("G",), _pick_leaf, lambda S: _group_sig(S, "x", ret=F32),
-    doc="x_i where base + i == d, else +0 (the xor of the members a one-hot of d keeps)", conformance=_inside("F32AtIndex_v1", _REJECTION))
-XorWords = specialized(
-    "XorWords", 1, ("N",), _xor_words, lambda S: ((("x", Array(_statics(S, "N").N, F32)),), F32),
-    doc="the xor of N 32-bit words (no AND)", refuse=_refuse("N"), conformance=_inside("F32AtIndex_v1", _REJECTION))
-RejectionRandomLoop = specialized(
-    "RejectionRandomLoop", 1, ("K",), _accept, _accept_sig, refuse=_refuse("K"),
-    doc="rejection_random_sample_kernel's loop for one request of K drafts, NO_DRAFT_PROBS: draft j is taken while every "
-        "earlier one was, d_j >= 0 and float64(p_j) >= u_j (no NaN); the first one not taken gives recovered_j and ends the "
-        "row; with none rejected slot K holds the bonus; every other slot -1", conformance=_REJECTION_CONF)
-
-
-def _groups(V: int) -> list[tuple[int, int]]:
-    """(members, groups) of a row of V in groups of G: the full ones, then the remainder."""
-    full, rem = divmod(V, G)
-    return [(G, full)] * bool(full) + [(rem, 1)] * bool(rem)
-
-
-def _grouped(B, leaf, V: int, rows: list[Coll], d: Coll) -> list[Coll]:
-    outs, at = [], 0
-    for g, k in _groups(V):
-        bases = _const_words(B, range(at, at + k * g, g))
-        if k > 1:
-            outs.append(B.batch(bind(leaf, G=g), *(Coll(Array(k, Array(g, F32)), r[at:at + k * g].refs) for r in rows), d, bases,
-                                axes=(0,) * len(rows) + (None, 0)))
-        else:
-            outs.append(B.call(bind(leaf, G=g), *(r[at:at + g] for r in rows), d, bases[0]))
-        at += k * g
-    return outs
-
-
-def _recovered(B, S, p, iq, d):
-    V = _statics(S, "V", ranges=_ARGMAX_RANGES).V
-    scores = _grouped(B, RecoveredScoreLeaf, V, [p, iq], d)
-    return B.call(bind(F32ArgmaxNanFirst, V=V), Coll(Array(V, F32), concat([s.refs for s in scores])))
-
-
-def _at_index(B, S, x, d):
-    V = _statics(S, "V", ranges=_ARGMAX_RANGES).V
-    picks = _grouped(B, F32PickLeaf, V, [x], d)
-    if len(picks) == 1 and _groups(V)[0][1] == 1:
-        return picks[0]
-    n = sum(k for _, k in _groups(V))
-    return B.call(bind(XorWords, N=n), Coll(Array(n, F32), concat([q.refs for q in picks])))
-
-
-def _random(B, S, x, u, d, rec, bonus):
-    _statics(S, "K")
-    p = B.batch(bind(F32AtIndex, V=S.V), x, d, axes=(0, 0))
-    return B.call(bind(RejectionRandomLoop, K=S.K), p, u, d, rec, bonus)
-
-
-RecoveredToken = CompositeDefinition(
-    "RecoveredToken", 1, ("V",), lambda S: ((("p", _argmax_row(S)), ("inv_q", _argmax_row(S)), ("d", I32)), I32), _recovered,
-    doc="sample_recovered_tokens_kernel for one draft, NO_DRAFT_PROBS: the index of the maximum of p inv_q over a row of V, p "
-        "+0 at the draft d (RecoveredScoreLeaf_v1 in groups of 64), as F32ArgmaxNanFirst_v1{V}. On a row with no NaN that is "
-        "the kernel's answer (the first maximum within each tile of 8192 and the first tile holding it); on a row with a NaN "
-        "the kernel's tl.max decides by its own reduction order, which this need not match",
-    refuse=_refuse("V", ranges=_ARGMAX_RANGES), conformance=_REJECTION_CONF)
-F32AtIndex = CompositeDefinition(
-    "F32AtIndex", 1, ("V",), lambda S: ((("x", _argmax_row(S)), ("d", I32)), F32), _at_index,
-    doc="x[d] of an f32 row of V, +0 for d outside 0..V-1: F32PickLeaf_v1 in groups of 64, then XorWords_v1 over the groups",
-    refuse=_refuse("V", ranges=_ARGMAX_RANGES), conformance=_inside("RejectionRandomSample_v1", _REJECTION))
-RejectionRandomSample = CompositeDefinition(
-    "RejectionRandomSample", 1, ("K", "V"),
-    lambda S: ((("x", Array(_statics(S, "K").K, _argmax_row(S))), ("u", Array(S.K, F64)), ("d", Array(S.K, I32)),
-                ("recovered", Array(S.K, I32)), ("bonus", I32)), Array(S.K + 1, I32)), _random,
-    doc="rejection_random_sample_kernel for one sampled request of K drafts, NO_DRAFT_PROBS, against its K target rows x of V: "
-        "p_j = x_j[d_j] (F32AtIndex_v1; a draft at or past V reads past its row in the kernel, outside this), then "
-        "RejectionRandomLoop_v1{K}", refuse=_refuse("K", "V", ranges=_ARGMAX_RANGES), conformance=_REJECTION_CONF)
-
-
-def _pick_units(V: int) -> list[tuple[Any, int]]:
-    units = [(bind(F32PickLeaf, G=g), k) for g, k in _groups(V)]
-    n = sum(k for _, k in _groups(V))
-    return units + [(bind(XorWords, N=n), 1)] * (n > 1)
-
-
-def rejection_cut(t: Any) -> list[tuple[Any, int]]:
-    """The calls of a `RecoveredToken_v1`, `F32AtIndex_v1` or `RejectionRandomSample_v1` binding's body, each Definition bound with
-    how many."""
-    V = int(t.bindings["V"])
-    if t.base_id == "RecoveredToken_v1":
-        return [(bind(RecoveredScoreLeaf, G=g), k) for g, k in _groups(V)] + argmax_cut(bind(F32ArgmaxNanFirst, V=V))
-    if t.base_id == "F32AtIndex_v1":
-        return _pick_units(V)
-    K = int(t.bindings["K"])
-    return [(d, n * K) for d, n in _pick_units(V)] + [(bind(RejectionRandomLoop, K=K), 1)]
-
-
-# --- on words -------------------------------------------------------------------------------------------------------------------
-
-
-def _leaf_width(t: Any) -> int:
-    while not isinstance(t, Value):
-        t = t.elem if isinstance(t, Array) else t.fields[0]
-    return t.w
-
-
-def _bits(B, x: Coll, t: Any) -> Coll:
-    """The words ``x`` as the Boolean type ``t`` holds them, each word's bits least significant first."""
-    w = _leaf_width(BL.word_type(t))
-    out = B.batch(bind(WordBits, W=w), Coll(Array(t.leaves // w, Value(w)), x.refs), axes=(0,))
-    return Coll(t, out.refs)
-
-
-def _words(B, y: Coll, t: Any) -> Coll:
-    """The bits ``y`` of Boolean type ``t`` as its words."""
-    wt = BL.word_type(t)
-    w = _leaf_width(wt)
-    out = B.batch(bind(BitsWord, W=w), Coll(Array(t.leaves // w, Array(w, BIT)), y.refs), axes=(0,))
-    return Coll(wt, out.refs)
-
-
-def words(defn: CompositeDefinition) -> CompositeDefinition:
-    """``defn``'s function on words: each operand's words as bits (`WordBits`), ``defn``, each result word (`BitsWord`)."""
-    def at(S):
-        return bind(defn, **{k: getattr(S, k) for k in defn.statics})
-
-    def signature(S):
-        params, ret = at(S).signature()
-        return tuple((k, BL.word_type(t)) for k, t in params), BL.word_type(ret)
-
-    def body(B, S, *xs):
-        d = at(S)
-        params, ret = d.signature()
-        return _words(B, B.call(d, *(_bits(B, x, t) for x, (_, t) in zip(xs, params))), ret)
-    return CompositeDefinition(f"{defn.name}Words", 1, defn.statics, signature, body,
-                               doc=f"{defn.id} on words: its operands' bits (WordBits), {defn.id}, its result's words (BitsWord)",
-                               refuse=defn.refuse, conformance=defn.conformance)
-
-
-SoftmaxF32RowWords = words(SoftmaxF32Row)
-CurandExponentialRowWords = words(CurandExponentialRow)
-CurandOffsetAfterWords = words(CurandOffsetAfter)
-F32ArgmaxNanFirstWords = words(F32ArgmaxNanFirst)
-CurandUniformDoubleRowWords = words(CurandUniformDoubleRow)
-CurandOffsetAfterDoubleWords = words(CurandOffsetAfterDouble)
-RecoveredTokenWords = words(RecoveredToken)
-RejectionRandomSampleWords = words(RejectionRandomSample)
-
-W32 = Value(32)
-_ONE = 0x3F800000
-_DIV = "read from torch v2.15.0's BinaryDivTrueKernel.cu and UnaryFractionKernels.cu (div_true_kernel_cuda, reciprocal_kernel_cuda)"
-_DIV_CONF = f"model-untested: {_DIV}; its tests hold it to F32Div_v2 on each element"
-
-
-def _word_row(S) -> Array:
-    return Array(_statics(S, "V", ranges=_ARGMAX_RANGES).V, W32)
-
-
-F32RowDiv = CompositeDefinition(
-    "F32RowDiv", 1, ("V",), lambda S: ((("a", _word_row(S)), ("b", _word_row(S))), _word_row(S)),
-    lambda B, S, a, b: B.batch(F32DivV2, a, b, axes=(0, 0)),
-    doc="a / b of two f32 CUDA tensors of V elements: F32Div_v2 (div.rn.f32, subnormals kept, every NaN 0x7FFFFFFF) on each",
-    refuse=_refuse("V", ranges=_ARGMAX_RANGES), conformance=_DIV_CONF)
-F32RowDivBy = CompositeDefinition(
-    "F32RowDivBy", 1, ("V",), lambda S: ((("a", _word_row(S)), ("t", W32)), _word_row(S)),
-    lambda B, S, a, t: B.batch(F32DivV2, a, t, axes=(0, None)),
-    doc="a / t of an f32 CUDA tensor of V elements by an f32 CUDA tensor's one element broadcast: F32Div_v2 on each (a CPU "
-        "scalar t is a multiply by its reciprocal instead, which this is not)",
-    refuse=_refuse("V", ranges=_ARGMAX_RANGES), conformance=_DIV_CONF)
-F32RowReciprocal = CompositeDefinition(
-    "F32RowReciprocal", 1, ("V",), lambda S: ((("a", _word_row(S)),), _word_row(S)),
-    lambda B, S, a: B.batch(F32DivV2, B.call(const(32, _ONE)), a, axes=(None, 0)),
-    doc="a.reciprocal() of an f32 CUDA tensor of V elements: 1 / a, F32Div_v2 on each",
-    refuse=_refuse("V", ranges=_ARGMAX_RANGES), conformance=_DIV_CONF)
-
-
-def _words_cut(cut_of):
-    def cut_words(t: Any) -> list[tuple[Any, int]]:
-        """The calls of the Boolean Definition's body a words binding wraps (its wiring has no gates)."""
-        return cut_of(bind(_INNER[t.base_id], **t.bindings))
-    return cut_words
-
-
-_INNER = {"SoftmaxF32RowWords_v1": SoftmaxF32Row, "CurandExponentialRowWords_v1": CurandExponentialRow,
-          "F32ArgmaxNanFirstWords_v1": F32ArgmaxNanFirst, "CurandUniformDoubleRowWords_v1": CurandUniformDoubleRow,
-          "RecoveredTokenWords_v1": RecoveredToken, "RejectionRandomSampleWords_v1": RejectionRandomSample}
-
-
-def div_cut(t: Any) -> list[tuple[Any, int]]:
-    """The calls of a row division's body: F32Div_v2 on each element."""
-    return [(F32DivV2, int(t.bindings["V"]))]
-
-
 #: the rows' units, by family: circuit-check holds each to the Flock block in the Call's place
 CUTS = {"SoftmaxF32Row_v1": cut, "SoftmaxF32Rows_v1": cut, "CurandRandRow_v1": curand_cut, "CurandExponentialRow_v1": curand_cut,
-        "F32ArgmaxNanFirst_v1": argmax_cut, "F32DivArgmax_v1": argmax_cut, "SoftmaxF32RowWords_v1": _words_cut(cut),
-        "CurandExponentialRowWords_v1": _words_cut(curand_cut), "F32ArgmaxNanFirstWords_v1": _words_cut(argmax_cut),
-        "F32RowDiv_v1": div_cut, "F32RowDivBy_v1": div_cut, "F32RowReciprocal_v1": div_cut, "CurandUniformDoubleRow_v1": double_cut,
-        "RecoveredToken_v1": rejection_cut, "F32AtIndex_v1": rejection_cut, "RejectionRandomSample_v1": rejection_cut,
-        "CurandUniformDoubleRowWords_v1": _words_cut(double_cut), "RecoveredTokenWords_v1": _words_cut(rejection_cut),
-        "RejectionRandomSampleWords_v1": _words_cut(rejection_cut)}
+        "F32ArgmaxNanFirst_v1": argmax_cut, "F32DivArgmax_v1": argmax_cut, "CurandUniformDoubleRow_v1": double_cut}

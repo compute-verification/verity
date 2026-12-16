@@ -1,5 +1,5 @@
 """vLLM V1's sampler (d9105ea80 `v1/sample/sampler.py` and, under drafting, `v1/sample/rejection_sampler.py`) on a step whose
-requests all sample at a temperature with their own seed, bound to `registry.torch_sampler`'s and `topp_words`' Definitions.  The
+requests all sample at a temperature with their own seed, bound to `registry.torch_sampler_words`' and `topp_words`' Definitions.  The
 chain, on the float32 widening of each sampled row of the logits (the bonus rows: each request's last; under drafting, the target
 rows before them too, the rejection sampler's copy of them):
 
@@ -39,6 +39,7 @@ from typing import Any
 from verity.circuits.defs import bind
 
 from verity_vllm.definitions.registry import torch_sampler as TS
+from verity_vllm.definitions.registry import torch_sampler_words as TW
 from verity_vllm.definitions.registry.topp_words import TopPMaskV2
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.patterns.geometry import is_int, sub_rows
@@ -229,7 +230,7 @@ class SeededSampler:
             if sorted(q["rows"]) != list(range(R)):
                 return unsupported(node, "probs.div_(q) with rows of q no seeded call wrote", written=sorted(q["rows"]), R=R)
             self._put(ctx, x, rec, "quotient")
-            return Compute(bind(TS.F32RowDiv, V=V), R, (PerRow(x), PerRow(d)), (PerRow(x),), tuple(sorted(node.ids())),
+            return Compute(bind(TW.F32RowDiv, V=V), R, (PerRow(x), PerRow(d)), (PerRow(x),), tuple(sorted(node.ids())),
                            hint=hint_of(node, "probs / q"), kernels=("div_true_kernel_cuda",), attribution=rec["rows"], pattern=self.name)
         if rec["stage"] != "logits":
             return unsupported(node, "a division of the sampler's rows out of the chain's order", stage=rec["stage"])
@@ -245,7 +246,7 @@ class SeededSampler:
         if isinstance(reqs, Unsupported):
             return reqs
         self._put(ctx, x, rec, "scaled")
-        spec = bind(TS.F32RowDivBy, V=V)
+        spec = bind(TW.F32RowDivBy, V=V)
         parts = [Compute(spec, 1, (PerRow(_row(x, i)), self._value(ctx, rid, "temperature", reqs[rid]["temperature"])),
                          (PerRow(_row(x, i)),), tuple(sorted(node.ids())) if i == 0 else (),
                          hint=hint_of(node, f"logits / temperature row {i}"), kernels=("div_true_kernel_cuda",) if i == 0 else (),
@@ -356,7 +357,7 @@ class SeededSampler:
         nxt = self._put(ctx, out, rec, "probs")
         if rec["role"] == "target":
             self._state(ctx)["target_probs"] = nxt
-        return Compute(bind(TS.SoftmaxF32RowWords, V=V), R, (PerRow(x),), (PerRow(out),), tuple(sorted(node.ids())),
+        return Compute(bind(TW.SoftmaxF32RowWords, V=V), R, (PerRow(x),), (PerRow(out),), tuple(sorted(node.ids())),
                        hint=hint_of(node, "softmax(-1, float32)"), kernels=("cunn_SoftMaxForward",), attribution=rec["rows"],
                        pattern=self.name)
 
@@ -412,12 +413,12 @@ class SeededSampler:
         out = ViewDesc(q.alloc, q.offset, (1, V), (V, 1), q.dtype, q.device)
         state = PerRow(generator_state(ctx.header.workload or {}, rid))
         keys = (rid,)
-        numbers = Compute(bind(TS.CurandExponentialRowWords, N=V, SMS=SMS, TPS=TPS), 1, (Param("seed", keys), Param("generator", keys)),
+        numbers = Compute(bind(TW.CurandExponentialRowWords, N=V, SMS=SMS, TPS=TPS), 1, (Param("seed", keys), Param("generator", keys)),
                        (PerRow(out),), tuple(sorted(node.ids())), hint=hint_of(node, f"q[{i}].exponential_(generator)"),
                        kernels=("distribution_nullary_kernel",), attribution=((rid, pos),), pattern=self.name)
         if discarded:
             return numbers
-        move = Compute(bind(TS.CurandOffsetAfterWords, N=V, SMS=SMS, TPS=TPS), 1, (Param("generator", keys),), (state,), (),
+        move = Compute(bind(TW.CurandOffsetAfterWords, N=V, SMS=SMS, TPS=TPS), 1, (Param("generator", keys),), (state,), (),
                        hint=hint_of(node, "the generator's offset after the call"), attribution=((rid, pos),), pattern=self.name)
         return _group([numbers, move], self.name)
 
@@ -435,7 +436,7 @@ class SeededSampler:
             return unsupported(node, "argmax of the quotient not along its rows into int [R]", out=repr(out), dim=dim)
         if out.rank == 1:
             out = ViewDesc(out.alloc, out.offset, (R, 1), (out.strides[0], 1), out.dtype, out.device)
-        return Compute(bind(TS.F32ArgmaxNanFirstWords, V=V), R, (PerRow(x),), (PerRow(out),), tuple(sorted(node.ids())),
+        return Compute(bind(TW.F32ArgmaxNanFirstWords, V=V), R, (PerRow(x),), (PerRow(out),), tuple(sorted(node.ids())),
                        hint=hint_of(node, "argmax(probs / q)"), kernels=("ArgMaxOps",), attribution=rec["rows"], pattern=self.name)
 
     def _reciprocal(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
@@ -455,7 +456,7 @@ class SeededSampler:
         if sorted(qs["rows"]) != drafted:
             return unsupported(node, "reciprocal of q with a drafted request's row no seeded call wrote", written=sorted(qs["rows"]))
         st["inv_q"] = out.alloc
-        spec = bind(TS.F32RowReciprocal, V=V)
+        spec = bind(TW.F32RowReciprocal, V=V)
         parts = [Compute(spec, 1, (PerRow(_row(q, i)),), (PerRow(_row(out, i)),), tuple(sorted(node.ids())) if j == 0 else (),
                          hint=hint_of(node, f"1 / q row {i}"), kernels=("reciprocal_kernel_cuda",) if j == 0 else (),
                          attribution=((rows[i][0], rows[i][1]),), pattern=self.name) for j, i in enumerate(drafted)]
@@ -510,10 +511,10 @@ class SeededSampler:
         SMS, TPS = launch
         keys = (rid,)
         out = ViewDesc(u.alloc, u.offset, (1, n), (n, 1), u.dtype, u.device)
-        numbers = Compute(bind(TS.CurandUniformDoubleRowWords, N=n, SMS=SMS, TPS=TPS), 1, (Param("seed", keys), Param("generator", keys)),
+        numbers = Compute(bind(TW.CurandUniformDoubleRowWords, N=n, SMS=SMS, TPS=TPS), 1, (Param("seed", keys), Param("generator", keys)),
                           (PerRow(out),), tuple(sorted(node.ids())), hint=hint_of(node, "uniform_probs[drafts].uniform_(generator)"),
                           kernels=("distribution_nullary_kernel",), attribution=((rid, pos),), pattern=self.name)
-        move = Compute(bind(TS.CurandOffsetAfterDoubleWords, N=n, SMS=SMS, TPS=TPS), 1, (Param("generator", keys),),
+        move = Compute(bind(TW.CurandOffsetAfterDoubleWords, N=n, SMS=SMS, TPS=TPS), 1, (Param("generator", keys),),
                        (PerRow(generator_state(ctx.header.workload or {}, rid)),), (),
                        hint=hint_of(node, "the generator's offset after the call"), attribution=((rid, pos),), pattern=self.name)
         return _group([numbers, move], self.name)
@@ -560,7 +561,7 @@ class SeededSampler:
                 or inv_q.shape != (len(reqs), V):
             return unsupported(node, "recovered tokens' arguments differ from the step's drafts", out=repr(out), target_probs=repr(probs),
                                inv_q=repr(inv_q), vocab_size=V, drafts=total)
-        spec, parts, j = bind(TS.RecoveredTokenWords, V=V), [], 0
+        spec, parts, j = bind(TW.RecoveredTokenWords, V=V), [], 0
         for b, (rid, pos, n) in enumerate(reqs):
             for p in range(n):
                 parts.append(Compute(spec, 1, (PerRow(_row(tp, j)), PerRow(_row(inv_q, b)), Pieces(((cand[(rid, p)],),))),
@@ -605,7 +606,7 @@ class SeededSampler:
             rows = ViewDesc(tp.alloc, tp.offset + start * V, (1, n * V), (n * V, 1), tp.dtype, tp.device)
             us = ViewDesc(u.alloc, u.offset + start, (1, n), (n, 1), u.dtype, u.device)
             recs = ViewDesc(rec.alloc, rec.offset + start * rec.strides[0], (1, n), (n, 1), rec.dtype, rec.device)
-            parts.append(Compute(bind(TS.RejectionRandomSampleWords, K=n, V=V), 1,
+            parts.append(Compute(bind(TW.RejectionRandomSampleWords, K=n, V=V), 1,
                                  (PerRow(rows), PerRow(us), Pieces((tuple(cand[(rid, p)] for p in range(n)),)), PerRow(recs),
                                   Pieces(((bonus_b,),))), (PerRow(slots),), (), hint=hint_of(node, "accept"), kernels=(RANDOM_KERNEL,),
                                  attribution=((rid, pos),), pattern=self.name))

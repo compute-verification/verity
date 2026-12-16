@@ -15,6 +15,7 @@ from tests.observe.test_patterns_synthetic import PROF, Builder, by_spec
 from verity_vllm.check.match import recorded as R
 from verity_vllm.definitions.registry import b1
 from verity_vllm.definitions.registry import torch_sampler as TS
+from verity_vllm.definitions.registry import torch_sampler_words as TW
 from verity_vllm.observe.events import RunHeader, SampleEnd, StepEnd, StepStart, ViewDesc
 from verity_vllm.observe.fold.fold import fold
 from verity_vllm.observe.fold.patterns import seeded_sampler as SS
@@ -238,7 +239,7 @@ def test_a_greedy_header_leaves_the_sampler_to_the_greedy_patterns():
 def test_the_generator_offset_starts_fresh_and_carries_from_step_to_step():
     """Each step's sampled row moves request `r0`'s generator offset on: the first read, in a log from its arrival, a fresh
     generator's 0; the next step's, the first step's result; and in a log whose steps began before it, an input."""
-    after = bind(TS.CurandOffsetAfterWords, N=8, SMS=1, TPS=256)
+    after = bind(TW.CurandOffsetAfterWords, N=8, SMS=1, TPS=256)
 
     def offset(node, ctx):
         if node.op != "aten.argmax.default" or node.phase != "sample":

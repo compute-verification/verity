@@ -1,4 +1,4 @@
-"""numpy models of the torch 2.13 CUDA kernels behind vLLM's random sampling (`registry.torch_sampler`), on f32 words (uint32):
+"""numpy models of the torch 2.13 CUDA kernels behind vLLM's random sampling (`registry.torch_sampler`, `registry.rejection_sampler`), on f32 words (uint32):
 
 * ``softmax_rows``: ``logits.softmax(dim=-1, dtype=torch.float32)`` on f32 rows longer than 2048 (`cunn_SoftMaxForward`).
 * ``exponential_rows``: ``t.exponential_()`` on f32, from a CUDA generator's (seed, offset).
