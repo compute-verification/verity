@@ -187,8 +187,8 @@ def test_at_one_rank_a_drafting_engine_compiles_to_what_it_serves(phi):
 def test_a_decoding_steps_wires_are_its_units_in_the_folds_order(phi):
     """A served engine's decoding step is described with wires (`served_wires`): at each rank its calls by Definition, the
     constants the fold makes aside, are the step's units and the fold's Calls (`fixtures/served_needs_decode.json`); two
-    steps of as many requests share one wiring, named once with its segments, and differ in their parameters alone; a step of
-    a prompt's rows says why it has none."""
+    steps of as many requests share one wiring, named once with its segments, and differ in their parameters alone; a prompt's
+    chunk of dense prefill has a wiring of its own, whose calls are the step's units."""
     from verity_vllm.program.predict.wiring import expand
     fixture = json.loads((Path(__file__).parent / "fixtures" / "served_needs_decode.json").read_text())
     folds = {f["rank"]: f for f in fixture["folds"] if f["step"] == 707}
@@ -209,21 +209,26 @@ def test_a_decoding_steps_wires_are_its_units_in_the_folds_order(phi):
     segments = {r["segment"]: r["units"] for r in made if r["kind"] == "segment"}
     wirings = {r["wiring"]: r["items"] for r in made if r["kind"] == "wiring"}
     steps = {r["step"]: r for r in made if r["kind"] == "step"}
-    assert len(wirings) == 1 and len(segments) == sum(r["kind"] == "segment" for r in made) < len(next(iter(wirings.values())))
-    assert steps[0]["wires"]["wiring"] == steps[1]["wires"]["wiring"] and steps[0]["wires"]["params"] != steps[1]["wires"]["params"]
-    assert "wires" not in steps[2] and "prompt" in steps[2]["unwired"]
-    wires = steps[1]["wires"]
-    for rank, fold in folds.items():
-        units = expand(wirings[wires["wiring"]], segments, wires["params"], rank)
+    assert len(wirings) == 2 and len(segments) == sum(r["kind"] == "segment" for r in made)
+    assert steps[0]["wires"]["wiring"] == steps[1]["wires"]["wiring"] != steps[2]["wires"]["wiring"]
+    assert steps[0]["wires"]["params"] != steps[1]["wires"]["params"]
+
+    def calls(step: dict, rank: int) -> tuple[list, Counter[str], Counter[str]]:
+        units = expand(wirings[step["wires"]["wiring"]], segments, step["wires"]["params"], rank)
         called: Counter[str] = Counter()
         for definition, _, _, n in units:
             if not definition.startswith("Const"):
                 called[definition] += n
         counted: Counter[str] = Counter()
-        for t, n, _ in steps[1]["units"]:
+        for t, n, _ in step["units"]:
             counted[templates[t]["id"] if "id" in templates[t] else templates[t]["ids"][rank]] += n
+        return units, called, counted
+    for rank, fold in folds.items():
+        units, called, counted = calls(steps[1], rank)
         assert called == counted == Counter(fold["units"])
         assert units[0][0] == templates[next(t for t in templates if "ids" in templates[t])]["ids"][rank]
+        _, called, counted = calls(steps[2], rank)
+        assert called == counted and any(d.startswith("RaggedMhaTrtllm") for d in called)
 
 
 def test_a_finishing_requests_step_is_wired_where_the_advice_states_its_kept_rows(phi):

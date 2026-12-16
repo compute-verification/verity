@@ -7,7 +7,9 @@ verified token and k drafts, or a prompt's rows), and which kinds of row it hold
 kept rows are its parameters (`ServedWires.params`), so a step's wires do not grow with its rows.  A request's rows are one
 or two runs, those of at most TOPK keys and those past it, each stated once as a loop over its rows (``each``); a row past
 TOPK selects its keys at its class, its keys rounded up to a multiple of TOPK, and a row of at most TOPK keys takes them
-all.  A segment is one section of the step, a decoder layer of the target, the target's embedding or
+all; a prompt's first chunk alone in its step with no row past TOPK is a dense prefill, each row's ragged MHA over the
+chunk's rows so far.  A launch past the fused all-reduce norm's reduces its pass's rows and adds and normalizes its
+launch's apart.  A segment is one section of the step, a decoder layer of the target, the target's embedding or
 head, a draft pass: the layers of one kind are one segment, their weights and what they read of the layers before them its
 arguments.
 
@@ -41,7 +43,7 @@ __all__ = ["ServedWires", "registered_weight_fields", "weight_fields"]
 H_ = ["h"]
 #: the draft layer's calls whose fold hint carries their layer
 DRAFT_LAYERED = frozenset({"eh_proj", "input_layernorm", "fused_qkv_a_proj", "wk_weights_proj", "q_b_proj", "W_UK_T", "wq_b",
-                           "W_UV", "o_proj"})
+                           "W_UV", "o_proj", "kv_b_proj", "post_attention_layernorm", "norm"})
 #: the calls whose pattern attributes each of their rows to its position (the others are named with it where their rows
 #: are the step's or its logits rows')
 ATTRIBUTED = frozenset({"q_a_layernorm", "mqa_q", "indexer_q", "indexer_k", "mqa", "topk", "topk_mask", "topk_settings",
@@ -199,6 +201,14 @@ class _Rows:
         self.first, self.parts, self.base, self.count = first, parts, base, count
 
 
+class _Rep:
+    """``sources`` (reads over a row ``j``) for each of ``n`` rows ``j``."""
+    __slots__ = ("n", "sources")
+
+    def __init__(self, n: Lin, sources: Sequence[Any]) -> None:
+        self.n, self.sources = n, sources
+
+
 class _Emit:
     """The step's calls as segments: each section's units, the numbers before the section and weights its args, the rows of a
     request's run a loop."""
@@ -233,8 +243,9 @@ class _Emit:
         argument for the calls from ``at`` to the section's first, row terms aside, and the calls since."""
         if at.sec == self.sec:
             return self.n - at.pos
-        rest, row = (self.start - at.pos).without("i")
-        return f"{self.arg('back', rest)}+({(self.n - self.start + row).text()})"
+        rest, i = (self.start - at.pos).without("i")
+        rest, j = rest.without("j")
+        return f"{self.arg('back', rest)}+({(self.n - self.start + i + j).text()})"
 
     @staticmethod
     def num(e: Lin | str | int) -> int | str:
@@ -245,6 +256,8 @@ class _Emit:
             return ["n", self.num(self.back(s.at)), s.base, self.num(s.count), list(s.shape)]
         if isinstance(s, _Rows):
             return ["rows", self.num(self.back(s.first)), self.num(s.parts), s.base, s.count]
+        if isinstance(s, _Rep):
+            return ["each", "j", self.num(s.n), [self.read(x) for x in s.sources]]
         if isinstance(s, tuple) and s[0] == "w":
             _, base, count, shape, more = s
             a = self.arg("w", base)
@@ -337,12 +350,14 @@ def _looped(places: Mapping[_Run, Callable[[Lin], _At]]) -> Place:
 
 @dataclass(frozen=True)
 class Shape:
-    """What fixes a step's wiring (`ServedWires.shape`): its launch and its later passes', each request's `_Request`
-    flags, and whether the launch, the later launch and the request count are the step's rows or its logits rows."""
+    """What fixes a step's wiring (`ServedWires.shape`): its launch and its later passes', each request's flags, whether the
+    launch, the later launch and the request count are the step's rows or its logits rows, and whether its attention is a
+    dense prefill's."""
     launch: int
     later: int
     requests: tuple[tuple[bool, bool, bool, bool, bool, bool], ...]
     named: tuple[bool, bool, bool]
+    dense: bool
 
 
 class ServedWires:
@@ -368,13 +383,17 @@ class ServedWires:
             return "a request that does not sample greedily"
         if any((r.start + r.rows) // TOPK * TOPK >= max(r.start + 1, TOPK + 1) for r in requests):
             return f"a row whose keys fill its class (a multiple of {TOPK}), whose rows the concentrator reads unpadded"
-        prefills = [r for r in requests if r.rows > s.k + 1]
-        if prefills and max(r.start + r.rows for r in prefills) <= TOPK:
-            return f"a prompt's chunk of dense prefill (every row at most {TOPK} keys), whose wires are not stated"
+        if self.dense(requests) and (len(requests) > 1 or requests[0].start):
+            return "a dense prefill beside other requests or after its prompt's first chunk, whose wires are not stated"
         device = (s.tp.compute_capability, s.tp.num_sms)
-        if max(launch, s.launch(len(requests))) > AR.fused_max_tokens(s.H, s.world, device):
-            return "a launch past the fused all-reduce norm's, its all-reduce and add and norm apart"
+        if s.launch(len(requests)) > AR.fused_max_tokens(s.H, s.world, device):
+            return "a later draft pass's launch past the fused all-reduce norm's, whose wires are not stated"
         return None
+
+    def dense(self, requests: Sequence[Request]) -> bool:
+        """Whether a step's attention is a dense prefill's: it holds a prompt's chunk and no row past TOPK keys."""
+        prefills = [r for r in requests if r.rows > self.s.k + 1]
+        return bool(prefills) and max(r.start + r.rows for r in prefills) <= TOPK
 
     def shape(self, requests: Sequence[Request], launch: int) -> Shape:
         """A step's shape: its launches; each request whether it drafts, has keys before its rows, has rows of at most
@@ -387,7 +406,8 @@ class ServedWires:
         for r in requests:
             cont = r.start + (r.kept if r.drafts else r.rows)
             reqs.append((bool(r.drafts), r.start > 0, r.start + 1 <= TOPK, r.start + r.rows > TOPK, r.rows == 1, cont > TOPK))
-        return Shape(int(launch), later, tuple(reqs), (launch in (R, logits), later in (R, logits), q in (R, logits)))
+        return Shape(int(launch), later, tuple(reqs), (launch in (R, logits), later in (R, logits), q in (R, logits)),
+                     self.dense(requests))
 
     def params(self, requests: Sequence[Request], launch: int) -> list[int]:
         """A step's parameters: its launch, its later passes' launch, the sparse MLA's CTAs a row of its first passes and of
@@ -428,6 +448,9 @@ class _Step:
         self.f, self.e, self.shape = wires.f, e, shape
         self.q = len(shape.requests)
         self.M, self.Mq = Lin.of("p0"), Lin.of("p1")
+        from verity_vllm.definitions.registry import tp_allreduce as AR
+        self.fused_max = AR.fused_max_tokens(s.H, s.world, (s.tp.compute_capability, s.tp.num_sms))
+        self.unfused = shape.launch > self.fused_max
         self.cos = self.f["cos_sin"][0]
         self.eq = {"M": shape.named[0], "Mq": shape.named[1], "q": shape.named[2], "n": True}
         self.runs: list[_Run] = []
@@ -536,12 +559,15 @@ class _Step:
     # Definitions
     def ids(self) -> None:
         from verity_vllm.definitions.registry import b1, b1_tp2, dsa, dsa_ds_mla, dsa_e4m3, dsa_topk_mask, mtp_draft, spec, trtllm_moe_routed
+        from verity_vllm.definitions.registry import cuda_rmsnorm as C
         from verity_vllm.definitions.registry import deepgemm as DG
+        from verity_vllm.definitions.registry.boolean_rope import RoPEHeadGptJV2
         from verity_vllm.definitions.registry.dsa_norm import DsaRMSNorm
+        from verity_vllm.definitions.registry.ragged_mha_trtllm import RAGGED_MHA_TRTLLM_GLM53, RaggedMhaTrtllm
         from verity_vllm.definitions.registry.sparse_mla_trtllm import SPARSE_MLA_E4M3_TRTLLM_GLM53, SparseMlaE4m3Trtllm
         s, b = self.s, self.s._bind
         H, W = s.H, s.KVL + s.R
-        self.quant = {K: _pid(b(DG.Fp8GroupQuantUe8m0Byte, K=K)) for K in (H, s.QL, s.NH * s.VH, s.I, s.SI)}
+        self.quant = {K: _pid(b(DG.Fp8GroupQuantUe8m0Byte, K=K)) for K in (H, s.QL, s.KVL, s.NH * s.VH, s.I, s.SI)}
         self.mm: Callable[[int, int], str] = lambda K, N: _pid(b(DG.ScaledMmMxf8Rows, K=K, N=N))
         self.shard = _pid(s.shard(), **({"START": f"{s.VS}*r"} if "START=" in s.shard().id else {}))
         ar = b1_tp2.all_reduce(s.world, H)
@@ -550,6 +576,9 @@ class _Step:
         self.gather = _pid(Need(g.name, g.id))
         self.rms = lambda M: _pid(s._rmsnorm(M))
         self.arn = lambda M: _pid(s._all_reduce_norm(M))
+        self.add_norm = lambda M: _pid(b(C.RMSNormFusedCudaVector8, N=H, EPS=s.EPS, BLOCK=C.launch_block(M, H, fused=True)))
+        self.rope_head = _pid(b(RoPEHeadGptJV2, D=s.R))
+        self.ragged = lambda T: _pid(b(RaggedMhaTrtllm, T=1, LSE=False, **RAGGED_MHA_TRTLLM_GLM53), T=T)
         self.cublas = lambda M, K, N: _pid(s._cublas(M, K, N))
         self.router = lambda M: _pid(s._router(M))
         self.dsa_rms = _pid(b(DsaRMSNorm, N=s.QL, EPS=s.EPS))
@@ -599,7 +628,7 @@ class _Step:
         assert first is not None
         e.call(self.shard, "embed_tokens", [H_], [self.w("embed")], count=M - R)
         ar = self.reduce(_wide(first), H, lambda r: "t=N/all_reduce", self.rows, lambda r: self.flag(r, "one"))
-        out, resid, sel = ar, (ar, 0), None
+        out, resid, sel = ar, (ar, 0, False), None
         indexers = sorted(s.indexer_layers)
         for L in range(s.NL):
             e.section()
@@ -618,18 +647,18 @@ class _Step:
                 x = self.padded(self.rms(shape.launch), lambda pad: site("input_layernorm"), R, M,
                                 lambda pad: [[H_] if pad else [_N(ar(self.row0()), 0, H)], [wf("ln1")]])
                 real: Lin = M
-                resid = (ar, 0)
+                resid = (ar, 0, False)
             else:
-                x = self.reduce_norm(out, resid, wf("ln1"), lambda: site("fused_allreduce_rms_norm", "n"))
-                real = R
-                resid = (x, H)
+                x = self.reduce_norm(out, resid, wf("ln1"), site, "input_layernorm")
+                real = M if self.unfused else R
+                resid = (x, H, True)
             got = self.attention(x, real, site, wf, iwf if ix else None, sel)
             sel = got["sel"]
-            post = self.reduce_norm(got["o"], resid, wf("ln2"), lambda: site("fused_allreduce_rms_norm", "n"))
+            post = self.reduce_norm(got["o"], resid, wf("ln2"), site, "post_attention_layernorm")
             out = self.moe_ffn(post, R, M, shape.launch, site, wf) if L >= s.dense else self.mlp(post, site, wf)
-            resid = (post, H)
+            resid = (post, H, True)
         e.section()
-        fin = self.reduce_norm(out, resid, self.w("norm"), lambda: "t=N/fused_allreduce_rms_norm")
+        fin = self.reduce_norm(out, resid, self.w("norm"), lambda op, rows="M", real=True: f"{self.tee(op, rows, real)}{op}", "norm")
         lm = []
         for r in range(self.q):
             last = self.first[r] + (0 if self.flag(r, "drafts") else self.rows(r) - 1)
@@ -661,24 +690,35 @@ class _Step:
         assert start is not None
         return _wide(start)
 
-    def reduce_norm(self, src: Place, resid: tuple[Place, int], weight: tuple, site: Callable[[], str],
+    def reduce_norm(self, src: Place, resid: tuple[Place, int, bool], weight: tuple, site: Callable[..., str], name: str,
                     later: bool = False) -> Place:
-        """The fused all-reduce norm of each row of the pass (``later``: one a request)."""
-        H, start = self.s.H, None
+        """The residual norm ``name`` of each row of the pass (``later``: one a request) over the all-reduce of ``src`` and
+        the residual ``resid`` (its place, first leaf, and whether it has its launch's padding rows): fused where the launch
+        is at most the fused call's, else the all-reduce of the pass's rows and the add and norm of the launch's."""
+        H, z = self.s.H, self.row0()
         launch = self.shape.later if later else self.shape.launch
+        if not later and self.unfused:
+            ar = self.reduce(src, H, lambda r: site("all_reduce", "n"), self.rows, lambda r: self.flag(r, "one"))
+            place, base, full = resid
+            return self.padded(self.add_norm(launch), lambda pad: site(name, "M"), self.R, self.M,
+                               lambda pad: [[H_] if pad else [_N(ar(z), 0, H)], [H_] if pad and not full else [_N(place(z), base, H)],
+                                            [weight]])
+        start = None
         for r in range(self.q):
             g = Lin(None, r) if later else self.first[r]
-            at = self.e.call(self.arn(launch), site(), [self.ring(src(self.row0()) + g, H, later or self.flag(r, "one"))],
-                             [_N(resid[0](self.row0()) + g, resid[1], H)], [weight], count=1 if later else self.rows(r))
+            at = self.e.call(self.arn(launch), site("fused_allreduce_rms_norm", "n"),
+                             [self.ring(src(z) + g, H, later or self.flag(r, "one"))], [_N(resid[0](z) + g, resid[1], H)], [weight],
+                             count=1 if later else self.rows(r))
             start = start or at
         assert start is not None
         return _wide(start)
 
     def attention(self, x: Place, real: Lin, site: Callable[..., str], wf: Callable[[str], Any], iwf: Callable[[str], Any] | None,
-                  sel: Any) -> dict[str, Any]:
+                  sel: Any, draft: bool = False) -> dict[str, Any]:
         """A layer's attention over a pass at the step's launch (the target's, the first draft pass's), its first ``real``
         rows of ``x`` the pass's calls', each row selecting its keys (``iwf``: its indexer's weights) or reading the
-        selection ``sel`` its indexer layer made."""
+        selection ``sel`` its indexer layer made; in a dense prefill the target's layers select none and every row attends
+        to all its keys (`dense_rows`)."""
         s, e, M, R, launch = self.s, self.e, self.M, self.R, self.shape.launch
         H, QL, KVL, RD, NOPE, NH, IH, ID = s.H, s.QL, s.KVL, s.R, s.NOPE, s.NH, s.IH, s.ID
         W = KVL + RD
@@ -716,11 +756,35 @@ class _Step:
                 T = self.keys(row)
                 return [e.call(self.logits_of(T), site("mqa[t=N]", "n"), [_N(iq(row), 0, IH * ID)], [_N(iq(row), IH * ID, IH)],
                                [*hist, _Rows(head, row.j + 1, 0, ID)], [*hist, _Rows(head, row.j + 1, ID, 1)])]
-            lg = self.looped(runs, logits)[0]
-            sel = self.select_keys(lg, site)
-        sp = self.sparse_rows(mq, lat, sel, site)
-        o = self.out_proj(sp, runs, R, M, site, wf)
+            if draft or not self.shape.dense:
+                lg = self.looped(runs, logits)[0]
+                sel = self.select_keys(lg, site)
+        if self.shape.dense:
+            o = self.out_proj(self.dense_rows(qb, lat, site, wf, draft), runs, R, M, site, wf, absorbed=False)
+        else:
+            o = self.out_proj(self.sparse_rows(mq, lat, sel, site), runs, R, M, site, wf)
         return {"o": o, "sel": sel, "lat": lat}
+
+    def dense_rows(self, qb: Place, lat: Place, site: Callable[..., str], wf: Callable[[str], Any], draft: bool) -> Place:
+        """A dense prefill's attention: each row's rotated query heads, the prompt's keys and values (kv_b_proj of its latent
+        rows), and each row's ragged MHA over its rows so far, oldest first."""
+        s, e, z = self.s, self.e, self.row0()
+        KVL, RD, NOPE, NH, VH = s.KVL, s.R, s.NOPE, s.NH, s.VH
+        pe = [self.looped(self.runs, lambda row, h=h: [
+            e.call(self.rope_head, f"t=N/layers.0/q_pe[h={h}]" if draft else site(f"q_pe[h={h}]", "n"),
+                   [_N(qb(row), h * (NOPE + RD) + NOPE, RD)], [self.rope(self.keys(row) - 1)])])[0] for h in range(NH)]
+        kq = self.wide(self.quant[KVL], site("fp8_quant", "n"), [_N(lat(z), 0, KVL)], count=self.R)
+        kv = self.wide(self.mm(KVL, NH * (NOPE + VH)), site("kv_b_proj", "n"), [_N(kq(z), 0, KVL)], [_N(kq(z), KVL, KVL // 128)],
+                       [wf("kv_b_w")], [wf("kv_b_ws")], count=self.R)
+
+        def one(row: _Row) -> list[_At]:
+            key = self.row(row.run.r, Lin.of("j"))
+            q = [x for h in range(NH) for x in (_N(qb(row), h * (NOPE + RD), NOPE), _N(pe[h](row), 0, RD))]
+            k = [x for h in range(NH) for x in (_N(kv(key), h * (NOPE + VH), NOPE), _N(lat(key), KVL, RD))]
+            v = [_N(kv(key), NOPE, NH * VH, (VH, NOPE + VH, 1))]
+            T = self.keys(row)
+            return [e.call(self.ragged(T), site(f"dense_mha[T=$({T.text()})]", "n"), q, [_Rep(row.j + 1, k)], [_Rep(row.j + 1, v)])]
+        return self.looped(self.runs, one)[0]
 
     def select_keys(self, lg: Place, site: Callable[..., str]) -> Place:
         """Each row's top-k of its logits: a row of at most TOPK keys its length's shortcut, a row past it its mask over its
@@ -785,12 +849,13 @@ class _Step:
         return [("w", w[1], K * N, (K, 1, N), h * K * N) for h in range(self.s.NH)]
 
     def out_proj(self, sp: Place, runs: Sequence[_Run], n: Lin | int, M: Lin, site: Callable[..., str],
-                 wf: Callable[[str], Any], uv_rows: str = "n") -> Place:
-        """The absorbed values of a pass's n rows, and o_proj at its launch M (its padding rows' quant reads carried values)."""
+                 wf: Callable[[str], Any], uv_rows: str = "n", absorbed: bool = True) -> Place:
+        """The values of a pass's n rows (``absorbed``: the attention's latent output through W_UV), and o_proj at its launch
+        M (its padding rows' quant reads carried values)."""
         s, e = self.s, self.e
         HV = s.NH * s.VH
         uv = self.looped(runs, lambda row: [e.call(self.uv, site("W_UV", uv_rows), [_N(sp(row), 0, s.NH * s.KVL)],
-                                                   self.heads_of(wf, "w_uv", s.KVL, s.VH))])[0]
+                                                   self.heads_of(wf, "w_uv", s.KVL, s.VH))])[0] if absorbed else sp
         z = _Row(runs[0], Lin())
         oq = self.padded(self.quant[HV], lambda pad: site("fp8_quant", "Mq" if M is self.Mq else "M"), n, M,
                          lambda pad: [[H_] if pad else [_N(uv(z), 0, HV)]])
@@ -799,7 +864,8 @@ class _Step:
 
     def mlp(self, post: Place, site: Callable[..., str], wf: Callable[[str], Any]) -> Place:
         s, H, I, M, z = self.s, self.s.H, self.s.I, self.M, self.row0()
-        q8 = self.padded(self.quant[H], lambda pad: site("fp8_quant"), self.R, M, lambda pad: [[H_] if pad else [_N(post(z), 0, H)]])
+        q8 = self.padded(self.quant[H], lambda pad: site("fp8_quant"), self.R, M,
+                         lambda pad: [[H_] if pad and not self.unfused else [_N(post(z), 0, H)]])
         gu = self.wide(self.mm(H, 2 * I), site("gate_up_proj"), [_N(q8(z), 0, H)], [_N(q8(z), H, H // 128)], [wf("gate_up_w")],
                        [wf("gate_up_ws")], count=M)
         si = self.wide(self.silu[I], site("silu_and_mul"), [_N(gu(z), 0, 2 * I)], count=M)
@@ -809,12 +875,18 @@ class _Step:
 
     def moe_ffn(self, post: Place, n: Lin | int, M: Lin, launch: int, site: Callable[..., str], wf: Callable[[str], Any]) -> Place:
         """The shared and routed experts of a pass's n rows at its launch M (``launch`` its value): the calls of the launch
-        whose input is a call of the pass's rows read carried values in its padding rows."""
+        whose input is a call of the pass's rows read carried values in its padding rows (a launch past the fused norm's
+        normalizes its padding rows too, and routes them before the shared experts)."""
         H, SI, E, z = self.s.H, self.s.SI, self.s.E, self.row0()
         rows = "Mq" if M is self.Mq else "M"
+        full = self.unfused and M is not self.Mq
 
         def first(pad: bool) -> list:
-            return [H_] if pad else [_N(post(z), 0, H)]
+            return [H_] if pad and not full else [_N(post(z), 0, H)]
+
+        def gate() -> Place:
+            return self.padded(self.router(launch), lambda pad: site("gate", rows, not pad), n, M, lambda pad: [first(pad), [wf("gate_w")]])
+        g = gate() if full else None
         pq = self.padded(self.quant[H], lambda pad: site("per_token_group_fp8_quant_packed", rows), n, M, lambda pad: [first(pad)])
         sgu = self.wide(self.mm(H, 2 * SI), site("fp8_gemm_nt_op", rows), [_N(pq(z), 0, H)], [_N(pq(z), H, H // 128)],
                         [wf("sh_gate_up_w")], [wf("sh_gate_up_ws")], count=M)
@@ -822,7 +894,7 @@ class _Step:
         sq = self.wide(self.quant[SI], site("per_token_group_fp8_quant_packed", rows), [_N(si(z), 0, SI)], count=M)
         sd = self.wide(self.mm(SI, H), site("fp8_gemm_nt_op", rows), [_N(sq(z), 0, SI)], [_N(sq(z), SI, SI // 128)],
                        [wf("sh_down_w")], [wf("sh_down_ws")], count=M)
-        g = self.padded(self.router(launch), lambda pad: site("gate", rows, not pad), n, M, lambda pad: [first(pad), [wf("gate_w")]])
+        g = g or gate()
         rq = self.padded(self.routed_quant, lambda pad: site("routed_input_quant", rows), n, M, lambda pad: [first(pad)])
         experts = [wf("w13_ws"), wf("w2_ws")]
         w13, w2 = self.grid(wf("w13")[1], 2 * SI, H), self.grid(wf("w2")[1], H, SI)
@@ -877,11 +949,11 @@ class _Step:
             o = self.later_attention(x, site, wf, prev, p)
             got: dict[str, Any] = {}
         else:
-            got = self.attention(x, M, site, wf, iwf, None)
+            got = self.attention(x, M, site, wf, iwf, None, draft=True)
             o = got["o"]
-        post = self.reduce_norm(o, (ep, 0), wf("ln2"), lambda: site("fused_allreduce_rms_norm", "n"), later)
+        post = self.reduce_norm(o, (ep, 0, True), wf("ln2"), site, "post_attention_layernorm", later)
         out = self.moe_ffn(post, n, M, launch, site, wf)
-        fin = self.reduce_norm(out, (post, H), self.w("draft.shared_head_norm"), lambda: site("fused_allreduce_rms_norm", "n"), later)
+        fin = self.reduce_norm(out, (post, H, True), self.w("draft.shared_head_norm"), site, "norm", later)
         lm = []
         for r in range(self.q):
             row = Lin(None, r) if later else self.first[r] + self.cont(r)
