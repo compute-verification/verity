@@ -44,6 +44,7 @@ from verity_vllm.observe.fold.patterns.dsa_cache import (
 )
 from verity_vllm.observe.fold.patterns.dsa_decode_quant import DsaDecodeConcatQuant
 from verity_vllm.observe.fold.patterns.dsa_dense import DsaDensePrefill
+from verity_vllm.observe.fold.patterns.dsa_masked import DsaMaskedPrefill
 from verity_vllm.observe.fold.patterns.dsa_flashmla import DsaConcatQ, DsaFlashMlaDecode
 from verity_vllm.observe.fold.patterns.dsa_trtllm import DsaQCuteDsl, DsaTrtllmSparseMla
 from verity_vllm.observe.fold.patterns.embedding import (
@@ -591,6 +592,7 @@ class DsaTopK:
             return None
         a = bound_args(node)
         long = _state(ctx).pop("long_rows", {})     # the rows this call writes lose their settings, and all do where it names none
+        masks = _state(ctx).pop("long_masks", {})   # and their masks, which the masked MHA prefill reads (`dsa_masked`)
         if name == TOPK_PERSISTENT:
             pos = node.enter.args
             out, topk = (pos[2], pos[4]) if len(pos) >= 5 else (None, None)
@@ -605,6 +607,7 @@ class DsaTopK:
             return rows
         parts: list[Compute] = []
         long = {r: kept for r, kept in long.items() if not rows.start <= r < rows.stop}
+        masks = {r: kept for r, kept in masks.items() if not rows.start <= r < rows.stop}
         kernel = {TOPK_PREFILL: "topKPerRowPrefill", TOPK_DECODE: "cooperative_topk", TOPK_PERSISTENT: "persistent_topk"}[name]
         logits = a.get("logits", node.enter.args[0] if node.enter.args else None)
         mqa = _module_state(ctx, node).get("mqa_rows", {})
@@ -635,11 +638,13 @@ class DsaTopK:
                                 hint=f"{_module(node)}/topk_settings[t={position}]", kernels=(kernel,),
                                 attribution=((req, int(position)),), pattern=self.name)]
                 long[rows.start + i] = (N, sw)
+                masks[rows.start + i] = (N, mask)
             parts.append(Compute(spec, 1, ins, (PerRow(_one_row(out, i)),), (node.id,) if not parts else (),
                                  hint=f"{_module(node)}/topk[t={position}]", kernels=(kernel,),
                                  attribution=((req, int(position)),), pattern=self.name))
             parts += more
         _state(ctx)["long_rows"] = long
+        _state(ctx)["long_masks"] = masks
         return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
 
 
@@ -772,7 +777,7 @@ def dsa_patterns() -> list:
     """Patterns in dependency order, before generic transparent handlers; with them vLLM's default Hopper block-FP8 linear op
     (`fp8.DynamicDeepGemmFp8Linear`), which GLM-5.3's attention and dense projections run, and its sm_100 pair (`fp8.PackedFp8GroupQuant`,
     `fp8.DeepGemmMxf8Gemm`)."""
-    return [DsaDensePrefill(), DsaNormRope(), DsaQ(), DsaMqaGather(), DsaMqaAllocation(), DsaTopK(), DsaIndexShare(), DsaSparseMla(),
+    return [DsaMaskedPrefill(), DsaDensePrefill(), DsaNormRope(), DsaQ(), DsaMqaGather(), DsaMqaAllocation(), DsaTopK(), DsaIndexShare(), DsaSparseMla(),
             DsaQCuteDsl(), DsaTrtllmSparseMla(), DsaConcatQ(), DsaDecodeConcatQuant(),
             DsaFlashMlaDecode(), DynamicDeepGemmFp8Linear(), PackedFp8GroupQuant(), DeepGemmMxf8Gemm(), TpFusedAllReduceRmsNorm(world=8), CudaRmsNorm(), CudaFusedAddRmsNorm(),
             CublasLinear(), MlaAbsorbBmm(), FusedEmbedNorm(), FusedEmbedEhNorm(), FusedEhNorm()]
@@ -780,6 +785,7 @@ def dsa_patterns() -> list:
 
 __all__ = [
     "DsaDensePrefill",
+    "DsaMaskedPrefill",
     "DsaMqaAllocation",
     "DsaMqaGather",
     "DsaNormRope",

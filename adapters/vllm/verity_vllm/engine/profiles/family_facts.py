@@ -315,6 +315,13 @@ FAMILY_FACTS: dict[str, dict[str, Any]] = {
                                   "site": ("flashinfer.prefill", "trtllm_ragged_attention_deepseek"),
                                   "provenance": "the MLA TRTLLM_RAGGED prefill backend calls FlashInfer's ragged MHA for this family's "
                                                 "dense prefill (forward_mha)"},
+            "masked_mha_prefill": {"op": "py.flash_attn_varlen_func.default", "site": ("vllm.vllm_flash_attn", "flash_attn_varlen_func"),
+                                   "provenance": "vllm/model_executor/layers/attention/sparse_mla_attention.py _run_masked_mha imports "
+                                                 "flash_attn_varlen_func at each call and runs FA4's masked forward through it"},
+            "topk_mask": {"op": "py.build_topk_mask.default",
+                          "site": ("vllm.model_executor.layers.attention.sparse_mla_attention", "_build_topk_mask"),
+                          "provenance": "the same module's _run_masked_mha and _try_build_global_mask call _build_topk_mask by module "
+                                        "attribute: the scatter of a chunk's top-k indices into the bit-packed words FA4's mask_mod reads"},
         },
         # (module, class) of the attention whose breakable capture drops its KV writes and of the MTP drafter whose gathered top-k rows
         # its replayed passes lose: what `engine.captured_kv_writes` wraps
