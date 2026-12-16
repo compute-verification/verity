@@ -153,16 +153,24 @@ def default_cublas_route(phase: str, M: int, K: int, N: int, device: str | None 
     """The captured default cuBLAS route, else the device pin's (a linear's `pinned_routes`, an f32-output launch's ``cublas_f32out``
     on a device other than the scan's), distinguishing a known non-split launch
     from a shape/M with no record.  The captured routes are the scan's device's (`ROUTE_CONDITIONS`): another named device reads its
-    own pin only, and one with no pin is refused (KeyError naming the file), whatever the phase."""
+    own pin only, and one with no pin is refused (KeyError naming the file), whatever the phase.  Where a named device's pin holds
+    no route at M itself, the route is its run's (``cublas_runs``, "<linear|f32out> K N" -> [M_lo, M_hi, SPLIT_K or null], the
+    scan's form): a range of row counts its probe sampled and found one route at, so a row count in it that takes another
+    route is a step whose fold is not its description's."""
     pinned = pinned_routes(device)
     run = _route_run(phase, M, K, N) if device in (None, ROUTE_CONDITIONS["device"]) else None
     if run is not None:
         return ("splitk", {"SPLIT_K": run[2]}) if run[2] is not None else ("non_split", {})
-    f32out = device_pin(device).get("cublas_f32out", {}) if device not in (None, ROUTE_CONDITIONS["device"]) else {}
+    named = device_pin(device) if device not in (None, ROUTE_CONDITIONS["device"]) else {}
+    f32out = named.get("cublas_f32out", {})
     r = {"linear": pinned, "router": f32out, "f32out": f32out}.get(phase, {}).get(f"{M},{K},{N}")
-    if r is None:
+    if r is not None:
+        return ("splitk", {"SPLIT_K": r["SPLIT_K"]}) if r["kernel"] == "splitk" else ("non_split", {})
+    runs = named.get("cublas_runs", {}).get(f"{'linear' if phase == 'linear' else 'f32out'} {K} {N}", ())
+    run = next((r for r in runs if r[0] <= M <= r[1]), None) if phase in ("linear", "router", "f32out") else None
+    if run is None:
         return None
-    return ("splitk", {"SPLIT_K": r["SPLIT_K"]}) if r["kernel"] == "splitk" else ("non_split", {})
+    return ("splitk", {"SPLIT_K": run[2]}) if run[2] is not None else ("non_split", {})
 
 
 SPLITK_CANDIDATES = range(2, 17)
