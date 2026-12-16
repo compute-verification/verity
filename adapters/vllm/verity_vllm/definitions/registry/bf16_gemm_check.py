@@ -166,8 +166,8 @@ def default_cublas_route(phase: str, M: int, K: int, N: int, device: str | None 
     r = {"linear": pinned, "router": f32out, "f32out": f32out}.get(phase, {}).get(f"{M},{K},{N}")
     if r is not None:
         return ("splitk", {"SPLIT_K": r["SPLIT_K"]}) if r["kernel"] == "splitk" else ("non_split", {})
-    runs = named.get("cublas_runs", {}).get(f"{'linear' if phase == 'linear' else 'f32out'} {K} {N}", ())
-    run = next((r for r in runs if r[0] <= M <= r[1]), None) if phase in ("linear", "router", "f32out") else None
+    table = {"linear": "linear", "router": "f32out", "f32out": "f32out"}.get(phase)
+    run = next((r for r in named.get("cublas_runs", {}).get(f"{table} {K} {N}", ()) if r[0] <= M <= r[1]), None)
     if run is None:
         return None
     return ("splitk", {"SPLIT_K": run[2]}) if run[2] is not None else ("non_split", {})
