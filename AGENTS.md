@@ -9,8 +9,9 @@ be older than `main`: `git show origin/main:AGENTS.md` wins.
 
 ## Map and commands
 
-ARCHITECTURE.md lays the tree out (its section 6), says what each part does (section 4) and lists where `main`
-differs, with what is decided and not yet made (section 7). `tests/tree.toml` is the layout of record, and
+ARCHITECTURE.md says what each part does (its sections 3 to 8) and lays the tree out (section 9);
+`tests/DISCREPANCIES.md` lists where `main` differs, with what is decided and not yet made. `tests/tree.toml` is the
+layout of record, and
 `tests/test_tree.py` holds the tree to it. Below is what they leave out.
 
 - [`verity/`](verity/README.md) is the distribution in the root `pyproject.toml`. Start with its
@@ -65,8 +66,8 @@ A Lean package requires Flock's verifier only while `REQUIRES_FLOCK_VERIFIER` li
 require nothing above them (`BASE_LEAN`).
 `benchmarks/` is measurement only: nothing outside it imports its code, by package name or by a path put on `sys.path`
 or loaded by file (`BENCHMARKS_IMPORTERS` names today's importers); a number a protocol uses reaches it through a card
-file citing an `art:` id. Target, not yet enforced: the layout's own rules, which
-ARCHITECTURE.md's section 6 numbers; no protocol imports a configuration.
+file citing an `art:` id. Target, not yet enforced: the layout's own rules
+(ARCHITECTURE.md's section 9); no protocol imports a configuration.
 
 `verity` is the one command: `verity check [tests|lean|circuits]`, `verity bench NAME`, `verity run CONFIG`, `verity verify proof ARGS`,
 `verity --help`.
@@ -92,7 +93,7 @@ The rules in force, each stated as itself; the friction skill has the standing r
   into subparties and changes no message. The runtime (`verity/runtime`) runs any spec: it carries the messages, reads
   each party's clock, flips its coins and stores what its device keeps. The placement is its input, no part of a
   spec or the hardware description. The accounting layer gives the policy layer verified properties of blocks, and
-  nothing else. Where `main` differs: ARCHITECTURE.md's section 7.
+  nothing else. Where `main` differs: `tests/DISCREPANCIES.md`.
 - **The workload is the developer's private input:** a compiler (a function from advice to a circuit and its
   partitions), the advice and the trace (the compiled circuit's values). Requests are advice: the advice's length is
   the number, in log space, of choices the prover made after registration about what its registered circuit is. A
@@ -113,12 +114,12 @@ The rules in force, each stated as itself; the friction skill has the standing r
   stand on the same C and commitment: PoUW credits blocks of C, the exfiltration, infiltration and inference-only limits
   are corollaries of SPOT's guarantee computed from C's description, the memory and network audits tie C's registered
   inputs and external gates to the machine, and the one verdict reads every subprotocol's. Where `main` differs:
-  ARCHITECTURE.md's section 7.
+  `tests/DISCREPANCIES.md`.
 - **Circuits and values.** A circuit holds only gates. Everything a program or a request brings, every intermediate and
   every output, is a value, touched only inside a zero-knowledge proof. Only the values on wires that cross a block
   boundary are committed, each under a hiding leaf; the values inside a block never are. Each such wire is to have one
   commitment that every block reading or writing it shares, so there is no wire check to switch on (where `main`
-  differs: ARCHITECTURE.md's section 7).
+  differs: `tests/DISCREPANCIES.md`).
   A hiding leaf's salt is fresh operating-system bytes, or the randomness module's keyed SHA-512 stream under a key
   made fresh for the one step, pass or registration it salts. No other derivation salts a leaf, and no verifier
   chooses or learns a key (`verity/commitments/hm96/PROTOCOL.md`, section 3; `tests/test_no_keyed_salts.py` enforces it).
@@ -326,7 +327,7 @@ that holds it. Nobody is asked first, and a superseded PR is not left open as a 
   instance of a layer theorem, not a proof of its own, and a proof that redoes a
   layer is refactored onto the shared one. The ZK, sampling and recursion layers are each to be one generic compiler,
   generic in the argument system and the circuit type; Flock over Boolean circuits is one instance
-  (where `main` differs: ARCHITECTURE.md's section 7).
+  (where `main` differs: `tests/DISCREPANCIES.md`).
 - **One vocabulary.** A concept more than one guarantee reads (the circuit, commitments and hashes, coins and samples,
   probability, partitions, levels and proof blocks, devices and signatures) has one definition, in `Core` or `Hash`,
   which every area and protocol reads; an area defines only its own, and no new Lean or Python adds a second definition
