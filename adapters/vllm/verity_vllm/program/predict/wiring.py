@@ -14,6 +14,7 @@ segment states units step-generically:
 - a source ``["ring", own, n, world, merged]`` is a collective's operand at rank r: ``own`` (one source) at place r of the
   world's, every other rank's part ``["p", "peers_N", n, []]``, adjacent ones one part where ``merged``;
 - a source ``["rows", back, parts, base, count]`` is ``parts`` results of consecutive calls, the first ``back`` calls back;
+- a source ``["each", name, n, sources]`` is ``sources`` (each one source) n times, ``name`` 0 to n - 1;
 - an operand of more than `SOURCES` sources is its first and its last `SOURCES` // 2 with ``["more"]`` between them, as the
   fold describes it;
 - in place of a unit, ``["each", name, n, units]`` is ``units`` n times, ``name`` 0 to n - 1, and ``["if", e, units,
@@ -127,6 +128,21 @@ class _Run:
         return ["n", self.back - i, self.base, self.count, []]
 
 
+class _Each:
+    """``body``'s sources (each one source) ``times`` times, ``name`` 0 to ``times`` - 1, stated only where read."""
+    __slots__ = ("body", "name", "n", "scope")
+
+    def __init__(self, body: Sequence[list], name: str, times: int, scope: Mapping[str, int]) -> None:
+        self.body, self.name, self.n, self.scope = body, name, times * len(body), scope
+
+    def at(self, i: int) -> list:
+        j, k = divmod(i, len(self.body))
+        got = _source(self.body[k], {**self.scope, self.name: j})
+        if len(got) != 1 or not isinstance(got[0], list):
+            raise ValueError(f"a source repeated by each is one source: {self.body[k]!r}")
+        return got[0]
+
+
 def _source(s: list, scope: Mapping[str, int]) -> list[Any]:
     head = s[0]
     if head == "ring":
@@ -143,6 +159,10 @@ def _source(s: list, scope: Mapping[str, int]) -> list[Any]:
     if head == "rows":
         _, back, parts, base, count = (_number(x, scope) for x in s)
         return [_Run(back, parts, base, count)] if parts and count else []
+    if head == "each":
+        _, name, n, body = s
+        times = int(_number(n, scope))
+        return [_Each(body, name, times, scope)] if times and body else []
     got = [_number(x, scope) if not isinstance(x, list) else x for x in s]
     if head == "n" and got[3] == 0 or head == "w" and got[2] == 0:
         return []
@@ -154,19 +174,19 @@ def _operand(op: Sequence[list], scope: Mapping[str, int]) -> list[list]:
     size = 0
     for s in op:
         for p in _source(s, scope):
-            if isinstance(p, _Run):
+            if isinstance(p, (_Run, _Each)):
                 parts.append(p)
                 size += p.n
             elif not (p == ["h"] and parts and parts[-1] == ["h"]):
                 parts.append(p)
                 size += 1
     if size <= SOURCES:
-        return [x for p in parts for x in ((p.at(i) for i in range(p.n)) if isinstance(p, _Run) else (p,))]
+        return [x for p in parts for x in ((p.at(i) for i in range(p.n)) if isinstance(p, (_Run, _Each)) else (p,))]
 
     def ends(items: Sequence[Any], want: int, last: bool) -> list[list]:
         out: list[list] = []
         for p in (reversed(items) if last else items):
-            if isinstance(p, _Run):
+            if isinstance(p, (_Run, _Each)):
                 idx = range(p.n - 1, max(-1, p.n - 1 - (want - len(out))), -1) if last else range(min(p.n, want - len(out)))
                 out += [p.at(i) for i in idx]
             else:

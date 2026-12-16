@@ -30,6 +30,19 @@ def test_a_segment_expands_at_a_rank_under_its_args_and_the_steps_parameters():
         ["Embed_v1{START=0}", "t=N/embed", [[["h"]], [["w", 100, 40, []]]], 4]]
 
 
+def test_an_operands_repeated_sources_are_abbreviated_as_the_fold_abbreviates_them():
+    """``each`` in an operand repeats its sources under its name; past `SOURCES` sources the operand is its first and last
+    halves around ``["more"]``, whether they come from one repetition or several."""
+    seg = [["Mha_v1{T=$(p0)}", "t=N/mha", [[["each", "j", "$(p0)", [["n", "$(10+j)", 0, 4, []], ["n", 3, "$(8*j)", 8, []]]]]], 1]]
+    name = named(seg)
+    two = expand([[name, []]], {name: seg}, [2], 0)[0][2][0]
+    assert two == [["n", 10, 0, 4, []], ["n", 3, 0, 8, []], ["n", 11, 0, 4, []], ["n", 3, 8, 8, []]]
+    many = expand([[name, []]], {name: seg}, [40], 0)[0][2][0]
+    assert len(many) == 33 and many[16] == ["more"]
+    assert many[:2] == [["n", 10, 0, 4, []], ["n", 3, 0, 8, []]] and many[15] == ["n", 3, 56, 8, []]
+    assert many[17] == ["n", 42, 0, 4, []] and many[-1] == ["n", 3, 312, 8, []]
+
+
 def test_the_first_difference_names_the_call_and_what_differs():
     seg = named(SEGMENT)
     units = expand([[seg, [100, 3, 7]]], {seg: SEGMENT}, [5, 2], 0)
