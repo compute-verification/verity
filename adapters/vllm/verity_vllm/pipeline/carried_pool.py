@@ -326,7 +326,7 @@ def copy_out(worker: Any, directory: str, ids: Sequence[int], resumed: Sequence[
     out.write(Path(directory) / f"rows-{rank}", {"rank": rank, "blocks": mine, "parts": widths}, host, card)
     return {"rank": rank, "blocks": len(mine), "bytes": len(mine) * sum(widths), "parts": len(parts),
             "locked": locked, "staged": card is not None, "wait_s": t1 - t0, "copy_s": t2 - t1,
-            "sample": digest.hexdigest(), "generators": generators}
+            "rest_s": time.monotonic() - t2, "sample": digest.hexdigest(), "generators": generators}
 
 
 def flush(worker: Any) -> int:
