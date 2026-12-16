@@ -6,7 +6,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from verity.circuits.defs import bind
-from verity.circuits.evaluation.bits import evaluate_words
+from verity.circuits.evaluation.bits import evaluate_lowered, evaluate_words
 
 from verity_vllm.definitions.numerics import torch_kernels as TK
 from verity_vllm.definitions.numerics import torch_sampler_twins as N
@@ -27,6 +27,10 @@ def _same(got, want) -> None:
 
 def _ev(d, *args) -> np.ndarray:
     return np.asarray(evaluate_words(d, *args))
+
+
+def _ew(d, *args) -> np.ndarray:
+    return np.asarray(evaluate_lowered(d, *args))
 
 
 def rows(rng, V: int) -> np.ndarray:
@@ -183,6 +187,35 @@ def test_argmax_is_torchs(V: int) -> None:
     _same(_ev(bind(TS.F32DivArgmax, V=V), p, x).reshape(-1), N.argmax_rows(TK.div(p, x)))
 
 
+def test_the_word_definitions_are_their_twins() -> None:
+    """The word views compute what their Boolean Definitions' twins do: the curand rows and offset at one launch, the argmax,
+    and the three row divisions, F32Div_v2 on each element."""
+    n, sms, tps = CURAND_SHAPES[1]
+    seed, offset = (np.array([s[i] for s in CURAND_STATES], np.uint64) for i in (0, 1))
+    exp = _ew(bind(TS.CurandExponentialRowWords, N=n, SMS=sms, TPS=tps), seed, offset).reshape(len(seed), n)
+    after = _ew(bind(TS.CurandOffsetAfterWords, N=n, SMS=sms, TPS=tps), offset).reshape(-1)
+    for i, (s, o) in enumerate(CURAND_STATES):
+        _same(exp[i], N.exponential_rows(s, o, n, sms, tps))
+        assert int(after[i]) == N.offset_after(o, n, sms, tps) % (1 << 64)
+    V = 200
+    rng = np.random.default_rng(V)
+    x = argmax_rows(rng, V)
+    _same(_ew(bind(TS.F32ArgmaxNanFirstWords, V=V), x).reshape(-1), N.argmax_rows(x))
+    p = _f32(rng.uniform(0, 1, x.shape))
+    p[0, 0], p[1, 0] = 0, 0x7FC00000
+    t = rng.choice(np.concatenate([_f32(rng.uniform(0.1, 2, 8)), F32_SPECIALS]), len(x))
+    _same(_ew(bind(TS.F32RowDiv, V=V), p, x).reshape(x.shape), TK.div(p, x))
+    _same(_ew(bind(TS.F32RowDivBy, V=V), x, t).reshape(x.shape), TK.div(x, t[:, None]))
+    _same(_ew(bind(TS.F32RowReciprocal, V=V), x).reshape(x.shape), TK.div(np.full_like(x, 0x3F800000), x))
+
+
+@pytest.mark.slow
+def test_a_word_row_is_torch_softmax() -> None:
+    """The softmax's word view at the least V, about 15 s: the wiring of V words both ways around the row."""
+    x = rows(np.random.default_rng(3), TS.V_MIN)[:2]
+    _same(_ew(bind(TS.SoftmaxF32RowWords, V=TS.V_MIN), x).reshape(x.shape), N.softmax_rows(x))
+
+
 def test_the_argmax_twin_is_cpu_torchs() -> None:
     torch = pytest.importorskip("torch")
     x = argmax_rows(np.random.default_rng(0), 300)
@@ -195,7 +228,8 @@ def test_the_argmax_twin_is_cpu_torchs() -> None:
     (TS.CurandRandRow, {"N": 0, "SMS": 1, "TPS": 256}), (TS.CurandExponentialRow, {"N": 1 << 31, "SMS": 1, "TPS": 256}),
     (TS.CurandRandRow, {"N": 8, "SMS": 1, "TPS": 128}), (TS.CurandOffsetAfter, {"N": 8, "SMS": 0, "TPS": 256}),
     (TS.CurandPhilox, {"W": 5}), (TS.CurandCounters, {"K": 0}), (TS.F32ArgmaxNanFirst, {"V": 0}),
-    (TS.F32DivArgmax, {"V": (1 << 30) + 1}),
+    (TS.F32DivArgmax, {"V": (1 << 30) + 1}), (TS.SoftmaxF32RowWords, {"V": 12258}), (TS.F32RowDiv, {"V": 0}),
+    (TS.CurandExponentialRowWords, {"N": 0, "SMS": 1, "TPS": 256}), (TS.F32ArgmaxNanFirstWords, {"V": 0}),
 ], ids=lambda a: getattr(a, "name", repr(a)))
 def test_bind_refuses_statics_outside_the_kernels_range(d, statics) -> None:
     with pytest.raises(ValueError, match="refuses this binding"):

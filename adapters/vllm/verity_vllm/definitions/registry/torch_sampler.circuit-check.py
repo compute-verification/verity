@@ -52,3 +52,15 @@ def _argmax_roots() -> list[Any]:
 
     return ([bind(TS.F32ArgmaxNanFirst, V=V) for V in (1, 64, 4100)] + [bind(TS.F32DivArgmax, V=200)]
             + [bind(TS.F32ArgmaxNanFirstLeaf, G=g, FINAL=f) for g, f in ((1, 1), (64, 1), (64, 0), (4, 0), (8, 0))])
+
+
+def _word_roots() -> list[Any]:
+    """The word views at the bindings above: a softmax row at the least V, the exponential row and the offset at N = 1100 on
+    one multiprocessor of 256, the argmax at 200; and the three row divisions at 200."""
+    from verity.circuits.defs import bind
+
+    from verity_vllm.definitions.registry import torch_sampler as TS
+
+    return [bind(TS.SoftmaxF32RowWords, V=12256), bind(TS.CurandExponentialRowWords, N=1100, SMS=1, TPS=256),
+            bind(TS.CurandOffsetAfterWords, N=1100, SMS=1, TPS=256), bind(TS.F32ArgmaxNanFirstWords, V=200),
+            *(bind(d, V=200) for d in (TS.F32RowDiv, TS.F32RowDivBy, TS.F32RowReciprocal))]
