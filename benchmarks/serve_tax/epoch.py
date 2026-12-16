@@ -315,18 +315,24 @@ def held_to_fold(circuit: list[dict[str, Any]], folded: Mapping[str, Any], direc
 def check(epoch: Any, blocks: list[Any]) -> dict[str, Any]:
     """Of ``blocks``, the stage-two blocks ``epoch`` rematerialized, how many Calls the adapter evaluated on their
     recorded inputs and found to give their recorded outputs (`Epoch.found`'s ``twin``), each that differs, and why
-    the rest were not evaluated."""
+    the rest were not evaluated, and those three counts by the Calls' Definition (``by_definition``)."""
     agree, differ, missed = 0, [], Counter()
+    by: dict[str, Counter] = {}
     for b in blocks:
         twin = epoch.found[b].get("twin")
         if twin is None or twin["agree"] is None:
             missed[short((twin or {}).get("why", "nothing compared"))] += 1
+            outcome = "not_evaluated"
         elif twin["agree"]:
             agree += 1
+            outcome = "agree"
         else:
             differ.append({"rank": b.rank, "step": b.step, "unit": b.unit, "definition": epoch.found[b]["definition"],
                            "first_diff": twin.get("first_diff")})
-    return {"evaluated": agree + len(differ), "agree": agree, "differ": differ, "not_evaluated": dict(missed)}
+            outcome = "differ"
+        by.setdefault(str(epoch.found[b].get("definition")), Counter())[outcome] += 1
+    return {"evaluated": agree + len(differ), "agree": agree, "differ": differ, "not_evaluated": dict(missed),
+            "by_definition": {d: dict(c) for d, c in sorted(by.items())}}
 
 
 def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[dict[str, Any]], None],
