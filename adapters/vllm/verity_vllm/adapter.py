@@ -574,8 +574,10 @@ class Epoch:
 
 
 def _send(job: Callable[[dict[str, Any]], dict[str, Any]], arg: dict[str, Any], to: Any) -> None:
+    import faulthandler
     import traceback
 
+    faulthandler.enable()   # a process that a signal ends says where it was: files, lines and names, no value
     try:
         to.send((True, job(arg)))
     except Exception:

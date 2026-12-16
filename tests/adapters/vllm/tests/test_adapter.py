@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import signal
 import threading
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -319,6 +320,8 @@ def _job(job: dict) -> dict:
         threading.Event().wait()
     if job["how"] == "dies":
         os._exit(7)
+    if job["how"] == "faults":
+        os.kill(os.getpid(), signal.SIGSEGV)
     if job["how"] == "raises":
         raise ValueError("no such view")
     return {"units": {job["n"]: {"kind": "call"}}, "fold_s": 0.5}
@@ -335,6 +338,13 @@ def test_a_fold_past_its_seconds_or_whose_process_ends_is_stopped_and_its_step_i
     assert stopped["unread"] == "the fold was stopped after 0 s"
     with pytest.raises(RuntimeError, match="a fold raised:(?s:.*)ValueError: no such view"):
         A._bounded(_job, [{"how": "raises"}], 1, 3600.0, context="fork")
+
+
+def test_a_fold_that_a_signal_ends_says_where_it_was(capfd: pytest.CaptureFixture) -> None:
+    (got,) = A._bounded(_job, [{"how": "faults"}], 1, 3600.0, context="fork")
+    assert got["unread"] == f"the fold's process ended with code {-signal.SIGSEGV} and no result"
+    said = capfd.readouterr().err
+    assert "Segmentation fault" in said and "in _job" in said
 
 
 def test_a_recording_is_read_with_each_request_under_the_id_it_names_it_by() -> None:
