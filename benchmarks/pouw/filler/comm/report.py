@@ -28,13 +28,22 @@ from __future__ import annotations
 
 import argparse
 import glob
-import importlib.util
 import json
 import os
 import statistics
+import sys
 from collections import defaultdict
 from collections.abc import Iterator
 from pathlib import Path
+
+if not __package__:
+    if (parent := str(Path(__file__).resolve().parents[1])) not in sys.path:
+        sys.path.insert(0, parent)
+    from filler_checkout import use_checkout
+
+    use_checkout()
+
+from benchmarks.pouw.filler import scoring as S
 
 #: what the tests read
 __all__ = ["fold_label", "gates", "main", "proved_fraction", "rows"]
@@ -66,10 +75,6 @@ def fold_label(nc: int | None, xin: bool) -> str | None:
     if nc == 4 and xin:
         return "xin13/li(prov)"
     return "ram"
-
-_spec = importlib.util.spec_from_file_location("filler_scoring", Path(__file__).resolve().parents[1] / "scoring.py")
-S = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(S)
 
 
 def _records(path: str) -> list[str]:

@@ -6,7 +6,7 @@ share of tensor peak the guarantee leaves to undeclared MMAs (`hidden`)."""
 from __future__ import annotations
 
 import pytest
-import share as S
+from benchmarks.pouw.filler import share as S
 
 SPLIT = "dfree-split-w8-nc4-t8"
 

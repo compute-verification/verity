@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pfill_ref
 import pytest
-import scoring
+from score import S as scoring
 
 from verity.protocols.accounting.compute.pouw.prover.circuit import segment
 from verity.protocols.accounting.compute.pouw.verifier.receipts import receipt_conform as C

@@ -9,9 +9,8 @@ import json
 import sys
 
 import pytest
-from conftest import load
 
-R = load("comm/report.py")
+from benchmarks.pouw.filler.comm import report as R
 
 MHZ = 2000.0
 PEAK = 1024 * 188 * MHZ * 1e6

@@ -47,6 +47,11 @@ import math
 import pathlib
 from collections.abc import Iterable, Mapping, Sequence
 
+if not __package__:
+    from filler_checkout import use_checkout
+
+    use_checkout()
+
 from verity.hardware.device import load_card, number
 from verity_bench import kit
 

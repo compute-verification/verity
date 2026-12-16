@@ -10,7 +10,7 @@ import json
 import sys
 
 import pytest
-import share as S
+from benchmarks.pouw.filler import share as S
 
 MHZ = 2000
 PEAK = 1024 * 188 * MHZ * 1e6  # the int8 peak at the read clock, MACs a second
