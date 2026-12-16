@@ -1017,9 +1017,10 @@ class _Fold:
         for i, (out, meta) in enumerate(outs):
             for k, op in ((k, op) for k, op in enumerate(c.outputs) if op is not None):   # None: kept in registers, never written
                 part = out[k] if isinstance(ret, TupleT) else out
+                view = None if isinstance(op, GatherMany) else operand_view(op, i)
                 self._write_operand(op, i, part.refs, part.type, f"{spec_label(c.spec)} output {k} row {i}",
-                                    token=(part.type == I32))
-                meta["output_views"].append(operand_view(op, i))
+                                    token=(part.type == I32), view=view)
+                meta["output_views"].append(operand_view(op, i) if view is None else view)
 
     # Transparent move ----------------------------------------------------------------------------
 
@@ -1064,7 +1065,8 @@ class _Fold:
             return r
         raise FoldError(f"unknown operand {type(op).__name__}")
 
-    def _write_operand(self, op: Operand, i: int, refs: Refs, t: Type | None, what: str, token: bool = False) -> None:
+    def _write_operand(self, op: Operand, i: int, refs: Refs, t: Type | None, what: str, token: bool = False,
+                       view: ViewDesc | None = None) -> None:
         if isinstance(op, GatherMany):
             idxs = op.indices[i]
             rows = [row_view(op.view, j) for j in idxs]
@@ -1078,7 +1080,7 @@ class _Fold:
                 self._mem("write", self.mem.write, v, part)
                 self._journal("write", v, part, what=what)
             return
-        view = operand_view(op, i)
+        view = operand_view(op, i) if view is None else view
         if view is None:
             raise FoldError(f"{what}: a {type(op).__name__} operand is no output")
         if refs.count != view.numel:
