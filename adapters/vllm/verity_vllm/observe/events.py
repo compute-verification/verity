@@ -74,8 +74,8 @@ class ViewDesc:
     device: str
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "shape", tuple(int(s) for s in self.shape))
-        object.__setattr__(self, "strides", tuple(int(s) for s in self.strides))
+        object.__setattr__(self, "shape", tuple(map(int, self.shape)))
+        object.__setattr__(self, "strides", tuple(map(int, self.strides)))
         if len(self.shape) != len(self.strides):
             raise ValueError(f"shape/strides rank mismatch: {self.shape} vs {self.strides}")
         if self.dtype not in DTYPE_BYTES:
