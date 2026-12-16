@@ -22,12 +22,14 @@ READ = "EmbeddingRead_v2"
 #: the executable a caller names (a test's stand-in, a job's own build); None: `BUILT`, else the path's
 EXE: str | None = None
 #: where ``lake build flock-read-tmpl`` puts the executable in this tree's Flock package
-BUILT = Path(__file__).resolve().parents[7] / "verity/protocols/proof/flock/verifier/.lake/build/bin/flock-read-tmpl"
+_here = Path(__file__).resolve()
+BUILT = (_here.parents[7] / "verity/protocols/proof/flock/verifier/.lake/build/bin/flock-read-tmpl"
+         if _here.parent.match("verity/protocols/proof/flock/prover/python/verity_flock") else None)
 
 
 def executable() -> str:
     """The verifier's ``flock-read-tmpl``: `EXE`, else `BUILT` where it is built, else the one on the path."""
-    exe = EXE or (str(BUILT) if BUILT.is_file() else shutil.which("flock-read-tmpl"))
+    exe = EXE or (str(BUILT) if BUILT is not None and BUILT.is_file() else shutil.which("flock-read-tmpl"))
     if not exe or not Path(exe).is_file():
         raise FileNotFoundError(f"{exe or 'flock-read-tmpl'}: no such executable: build it with `lake build flock-read-tmpl` in "
                                 "verity/protocols/proof/flock/verifier")
