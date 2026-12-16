@@ -7,15 +7,21 @@ A unit is ``[definition, site, sources, count]``: ``count`` adjacent calls of th
 segment states units step-generically:
 
 - a unit's count or a number in a source, or a part of a Definition's id or of a site, may be ``$(e)`` (in decimal) or ``$h<w>(e)`` (in w hex digits): e
-  an integer expression of ``+``, ``-``, ``*``, ``//``, integers and names, ``r`` the rank, ``p<i>`` the step's parameter
-  i and ``a<i>`` the segment's argument i;
+  an integer expression of ``+``, ``-``, ``*``, ``//``, ``%``, one comparison (1 where it holds, else 0), integers, names
+  and the functions `FUNCTIONS`, ``r`` the rank, ``p<i>`` the step's parameter i, ``a<i>`` the segment's argument i and
+  each enclosing ``each``'s name;
+- a unit of count 0 is none, and a source of no leaves (a call's result or the registered values) is none;
 - a source ``["ring", own, n, world, merged]`` is a collective's operand at rank r: ``own`` (one source) at place r of the
   world's, every other rank's part ``["p", "peers_N", n, []]``, adjacent ones one part where ``merged``;
-- a source ``["rows", back, parts, base, count]`` is ``parts`` results of consecutive calls, the first ``back`` calls back.
+- a source ``["rows", back, parts, base, count]`` is ``parts`` results of consecutive calls, the first ``back`` calls back;
+- an operand of more than `SOURCES` sources is its first and its last `SOURCES` // 2 with ``["more"]`` between them, as the
+  fold describes it;
+- in place of a unit, ``["each", name, n, units]`` is ``units`` n times, ``name`` 0 to n - 1, and ``["if", e, units,
+  others]`` is ``units`` where e is not 0 and ``others`` where it is.
 
-A wiring is a step's units as ``[segment, args]`` items: the segment's units with a<i> its args, each evaluated where the
-item stands.  `expand` gives a step's units at a rank, adjacent equal units merged as the fold's template merges them,
-and `digest` is what a step's units are held to by.
+A wiring is a step's units as ``[segment, args]`` items: the segment's units with a<i> its args (each a number or an
+expression of the step's parameters), each evaluated where the item stands.  `expand` gives a step's units at a rank,
+adjacent equal units merged as the fold's template merges them, and `digest` is what a step's units are held to by.
 """
 from __future__ import annotations
 
@@ -24,14 +30,28 @@ import hashlib
 import json
 import operator
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import cache
 from typing import Any
 
-__all__ = ["digest", "expand", "first_difference", "named"]
+__all__ = ["FUNCTIONS", "SOURCES", "digest", "expand", "first_difference", "named"]
 
-_TOKEN = re.compile(r"\$(h\d+)?\(([^()]*(?:\([^()]*\)[^()]*)*)\)")
-_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.FloorDiv: operator.floordiv}
+#: an operand of more sources is described by its first and last SOURCES // 2 (`check.match.recorded.SOURCES`)
+SOURCES = 32
+_TOKEN = re.compile(r"\$(h\d+)?\(([^()]*(?:\([^()]*(?:\([^()]*\)[^()]*)*\)[^()]*)*)\)")
+_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.FloorDiv: operator.floordiv,
+        ast.Mod: operator.mod}
+_COMPARE = {ast.Lt: operator.lt, ast.LtE: operator.le, ast.Gt: operator.gt, ast.GtE: operator.ge, ast.Eq: operator.eq,
+            ast.NotEq: operator.ne}
+
+
+def _switches(N: int, K: int) -> int:
+    from verity_vllm.definitions.registry.dsa_topk_mask import butterfly_switches
+    return int(butterfly_switches(N, K))
+
+
+#: the functions an expression may call: ``sw(N, K)`` is the concentrator's settings bits over N keys for K (`dsa_topk_mask`)
+FUNCTIONS: dict[str, Callable[..., int]] = {"min": min, "max": max, "sw": cache(_switches)}
 
 
 def named(body: Any) -> str:
@@ -54,8 +74,14 @@ def _parsed(text: str) -> ast.expr:
             check(n.right)
         elif isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.USub):
             check(n.operand)
+        elif isinstance(n, ast.Compare) and len(n.ops) == 1 and type(n.ops[0]) in _COMPARE:
+            check(n.left)
+            check(n.comparators[0])
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in FUNCTIONS and not n.keywords:
+            for a in n.args:
+                check(a)
         elif not (isinstance(n, ast.Name) or isinstance(n, ast.Constant) and type(n.value) is int):
-            raise ValueError(f"a wiring's expression holds integers, names and + - * // only: {text!r}")
+            raise ValueError(f"a wiring's expression holds integers, names, + - * // %, one comparison and {sorted(FUNCTIONS)} only: {text!r}")
     check(tree)
     return tree
 
@@ -65,12 +91,19 @@ def _value(n: ast.expr, scope: Mapping[str, int]) -> int:
         return _OPS[type(n.op)](_value(n.left, scope), _value(n.right, scope))
     if isinstance(n, ast.UnaryOp):
         return -_value(n.operand, scope)
+    if isinstance(n, ast.Compare):
+        return int(_COMPARE[type(n.ops[0])](_value(n.left, scope), _value(n.comparators[0], scope)))
+    if isinstance(n, ast.Call):
+        return FUNCTIONS[n.func.id](*(_value(a, scope) for a in n.args))  # type: ignore[attr-defined]
     if isinstance(n, ast.Name):
         return scope[n.id]
     return int(n.value)  # type: ignore[attr-defined]
 
 
 def _text(s: str, scope: Mapping[str, int]) -> str:
+    if "$" not in s:
+        return s
+
     def one(m: re.Match) -> str:
         v = _value(_parsed(m.group(2)), scope)
         return f"{v:0{int(m.group(1)[1:])}x}" if m.group(1) else str(v)
@@ -83,37 +116,94 @@ def _number(x: Any, scope: Mapping[str, int]) -> Any:
     return x
 
 
-def _source(s: list, scope: Mapping[str, int]) -> list[list]:
+class _Run:
+    """``n`` results of consecutive calls, the first ``back`` calls back, ``count`` leaves from ``base`` each."""
+    __slots__ = ("back", "n", "base", "count")
+
+    def __init__(self, back: int, n: int, base: int, count: int) -> None:
+        self.back, self.n, self.base, self.count = back, n, base, count
+
+    def at(self, i: int) -> list:
+        return ["n", self.back - i, self.base, self.count, []]
+
+
+def _source(s: list, scope: Mapping[str, int]) -> list[Any]:
     head = s[0]
     if head == "ring":
         _, own, n, world, merged = s
-        out: list[list] = []
+        out: list[Any] = []
         for place in range(int(world)):
             if place == scope["r"]:
                 out += _source(own, scope)
-            elif merged and out and out[-1][0] == "p":
+            elif merged and out and isinstance(out[-1], list) and out[-1][0] == "p":
                 out[-1] = ["p", "peers_N", out[-1][2] + n, []]
             else:
                 out.append(["p", "peers_N", n, []])
         return out
     if head == "rows":
         _, back, parts, base, count = (_number(x, scope) for x in s)
-        return [["n", back - i, base, count, []] for i in range(parts)]
-    return [[_number(x, scope) if not isinstance(x, list) else x for x in s]]
+        return [_Run(back, parts, base, count)] if parts and count else []
+    got = [_number(x, scope) if not isinstance(x, list) else x for x in s]
+    if head == "n" and got[3] == 0 or head == "w" and got[2] == 0:
+        return []
+    return [got]
 
 
-def _unit(u: list, scope: Mapping[str, int]) -> list:
-    did, site, sources, count = u
-    ops = []
-    for op in sources:
-        parts: list[list] = []
-        for s in op:
-            for p in _source(s, scope):
-                if p == ["h"] and parts and parts[-1] == ["h"]:
-                    continue
+def _operand(op: Sequence[list], scope: Mapping[str, int]) -> list[list]:
+    parts: list[Any] = []
+    size = 0
+    for s in op:
+        for p in _source(s, scope):
+            if isinstance(p, _Run):
                 parts.append(p)
-        ops.append(parts)
-    return [_text(did, scope), _text(site, scope), ops, _number(count, scope)]
+                size += p.n
+            elif not (p == ["h"] and parts and parts[-1] == ["h"]):
+                parts.append(p)
+                size += 1
+    if size <= SOURCES:
+        return [x for p in parts for x in ((p.at(i) for i in range(p.n)) if isinstance(p, _Run) else (p,))]
+
+    def ends(items: Sequence[Any], want: int, last: bool) -> list[list]:
+        out: list[list] = []
+        for p in (reversed(items) if last else items):
+            if isinstance(p, _Run):
+                idx = range(p.n - 1, max(-1, p.n - 1 - (want - len(out))), -1) if last else range(min(p.n, want - len(out)))
+                out += [p.at(i) for i in idx]
+            else:
+                out.append(p)
+            if len(out) >= want:
+                break
+        return out[::-1] if last else out
+    half = SOURCES // 2
+    return [*ends(parts, half, False), ["more"], *ends(parts, half, True)]
+
+
+def _unit(u: list, scope: Mapping[str, int]) -> list | None:
+    did, site, sources, count = u
+    n = _number(count, scope)
+    if not n:
+        return None
+    return [_text(did, scope), _text(site, scope), [_operand(op, scope) for op in sources], n]
+
+
+def _units(units: Sequence[list], scope: dict[str, int], out: list[list]) -> None:
+    for u in units:
+        if u[0] == "each":
+            _, name, n, body = u
+            for i in range(int(_number(n, scope))):
+                _units(body, {**scope, name: i}, out)
+            continue
+        if u[0] == "if":
+            _, cond, then, other = u
+            _units(then if _number(cond, scope) else other, scope, out)
+            continue
+        x = _unit(u, scope)
+        if x is None:
+            continue
+        if out and out[-1][:3] == x[:3]:
+            out[-1][3] += x[3]
+        else:
+            out.append(x)
 
 
 def expand(wiring: Sequence[Sequence[Any]], segments: Mapping[str, Sequence[list]], params: Sequence[int],
@@ -123,13 +213,7 @@ def expand(wiring: Sequence[Sequence[Any]], segments: Mapping[str, Sequence[list
     base = {f"p{i}": int(v) for i, v in enumerate(params)} | {"r": int(rank)}
     out: list[list] = []
     for name, args in wiring:
-        scope = base | {f"a{i}": int(_number(a, base)) for i, a in enumerate(args)}
-        for u in segments[name]:
-            x = _unit(u, scope)
-            if out and out[-1][:3] == x[:3]:
-                out[-1][3] += x[3]
-            else:
-                out.append(x)
+        _units(segments[name], base | {f"a{i}": int(_number(a, base)) for i, a in enumerate(args)}, out)
     return out
 
 
