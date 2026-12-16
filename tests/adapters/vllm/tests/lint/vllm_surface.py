@@ -44,6 +44,8 @@ SURFACE = {
                                    "pipeline.window_rerun has a rerun's eager runner size its batches under",
     "vllm.config:CUDAGraphMode": "the CUDA graph modes, by name: the served engine's, whose graph sizes "
                                  "pipeline.window_rerun has a rerun's eager runner pad its batches to",
+    "vllm.usage.usage_lib:UsageContext": "OPENAI_API_SERVER, the context vLLM's server makes its engine configuration "
+                                         "under, which pipeline.window_rerun reads a served line's compilation from",
     "vllm.platforms:current_platform": "the platform, whose device capability the frontend's profile pins and facts record",
     "vllm.platforms.interface:DeviceCapability": "a compute capability, to ask vLLM's tuned GEMM arch family for a device",
     "vllm.utils:deep_gemm": "vLLM's DeepGEMM: its verdict, which the build inventory records",
