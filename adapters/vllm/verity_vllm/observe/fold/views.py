@@ -70,13 +70,27 @@ def collapsed_dims(v: ViewDesc) -> tuple[tuple[int, ...], tuple[int, ...]]:
     return tuple(shape), tuple(strides)
 
 
+def _derived(v: ViewDesc, offset: int, shape: tuple[int, ...], strides: tuple[int, ...]) -> ViewDesc:
+    """`v`'s allocation, dtype and device at `offset`, `shape` and `strides`, which must be int tuples of one length
+    (as slices of a `ViewDesc`'s are): `ViewDesc.__post_init__` would leave them as they are."""
+    w = object.__new__(ViewDesc)
+    put = object.__setattr__
+    put(w, "alloc", v.alloc)
+    put(w, "offset", offset)
+    put(w, "shape", shape)
+    put(w, "strides", strides)
+    put(w, "dtype", v.dtype)
+    put(w, "device", v.device)
+    return w
+
+
 def row_view(v: ViewDesc, i: int) -> ViewDesc:
     _check(v)
     if v.rank == 0:
         raise ValueError(f"row_view of a rank-0 view {v!r}")
     if not (0 <= i < v.shape[0]):
         raise ValueError(f"row {i} out of range for {v!r}")
-    return ViewDesc(v.alloc, v.offset + i * v.strides[0], v.shape[1:], v.strides[1:], v.dtype, v.device)
+    return _derived(v, v.offset + i * v.strides[0], v.shape[1:], v.strides[1:])
 
 
 def rows_view(v: ViewDesc, lo: int, hi: int) -> ViewDesc:
