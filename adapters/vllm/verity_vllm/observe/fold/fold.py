@@ -847,9 +847,19 @@ class _Fold:
                                "const": {"width": int(op.width), "bits": f"0x{int(op.bits):0{int(op.width) // 4}x}"}})
         return out
 
+    def _written(self, view: ViewDesc) -> Refs:
+        """``view`` as a Call of the log wrote it, never carried in: Unresolved where nothing did."""
+        carried, self.mem.carried = self.mem.carried, None
+        try:
+            return self.mem.read(view)
+        finally:
+            self.mem.carried = carried
+
     def _param(self, op: Param, i: int, ptype: Type, c: Compute, pname: str) -> Coll:
         """Row i's declared runtime parameter (the request's `seed`): the parameter's leaves, no memory read; or its generator
-        offset (`Param`'s ``"generator"``)."""
+        offset (`Param`'s ``"generator"``): what a Call of the log wrote, else 0 for a request whose header record states it
+        had emitted no token (every sample before was a prompt chunk's, which vLLM rewinds), else in a carried fold an input
+        carried in. A request that had emitted tokens is never given 0."""
         if op.kind not in ("seed", "generator"):
             raise FoldError(f"{spec_label(c.spec)}.{pname}: unknown Param kind {op.kind!r}")
         rid = op.keys[i]
@@ -857,9 +867,13 @@ class _Fold:
             raise FoldError(f"{spec_label(c.spec)}.{pname}[row {i}]: request {rid!r} is not in the run header")
         if op.kind == "generator":
             view = generator_state(self.header.workload or {}, rid)
+            own = self.requests[self.req_index[rid]]
+            emitted = own.get("emitted") if own.get("request_id") == rid else None
             try:
-                refs = self._mem("read", self.mem.read, view)
+                refs = self._mem("read", self._written if emitted == 0 else self.mem.read, view)
             except Unresolved:
+                if emitted not in (None, 0):
+                    raise
                 return self._const(Const(64, 0, "generator_offset"), ptype, c, pname)
             self._journal("read", view, refs, what=f"generator of row {i}")
             return self._wrap(ptype, refs, view, f"{spec_label(c.spec)}.{pname}[row {i}]")

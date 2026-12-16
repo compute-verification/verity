@@ -592,8 +592,8 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
     values the recording kept; of another step the fold then reads its allocations only). Refused (`Unreadable`)
     where the fold reads no Call of it. ``values=False`` reads a recording that kept its log alone: its Calls, and
     what each reads (`Recorded.wanted`). A recording with no run header of its own is read under
-    one made of these arguments (each of ``requests`` with its seed and how it samples, where it states them: greedy
-    when every one states a temperature of 0) and of what the rank's model attested beside the log
+    one made of these arguments (each of ``requests`` with its seed, how it samples and how many tokens it had emitted,
+    where it states them: greedy when every one states a temperature of 0) and of what the rank's model attested beside the log
     (`kernel_readback.BACKENDS`), and of ``speculative``, the tokens the engine drafts a step."""
     from verity_vllm.check import fold_compare
     from verity_vllm.check.fold_compare import _attach_specs
@@ -619,7 +619,7 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
                   for e in (*pre, *(step if step and step[0].step in keep else (x for x in step if isinstance(x, between))))]
     if not any(isinstance(e, RunHeader) for e in events):
         asked = [{"request_id": r["request_id"], "prompt_token_ids": list(r["prompt_token_ids"]),
-                  **{k: r[k] for k in ("seed", "temperature", "top_p", "top_k") if r.get(k) is not None}} for r in requests]
+                  **{k: r[k] for k in ("seed", "temperature", "top_p", "top_k", "emitted") if r.get(k) is not None}} for r in requests]
         # greedy is a fact of every request's own temperature; one that states none is not taken as greedy
         greedy = bool(asked) and all(r.get("temperature") == 0.0 for r in asked)
         workload = {"requests": asked, "sampling": {"greedy": greedy, **({"temperature": 0.0} if greedy else {})}}

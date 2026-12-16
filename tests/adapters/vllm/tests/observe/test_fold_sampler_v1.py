@@ -4,6 +4,8 @@ generator offset a seeded call reads and moves on, folded over two steps."""
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 from verity.circuits.defs import bind
 
@@ -227,10 +229,26 @@ def test_the_generator_offset_starts_fresh_and_carries_from_step_to_step():
     assert [m for m in carried.instances if m.get("const") and m["name"].endswith("generator_offset")] == []
     assert dict(carried.params)["carried_64"].leaves == 1
 
+    def stating(emitted: int) -> list:
+        events = toy_log()
+        i, h = next((i, e) for i, e in enumerate(events) if isinstance(e, RunHeader))
+        reqs = [{**r, "emitted": emitted} if r["request_id"] == REQ else r for r in h.workload["requests"]]
+        events[i] = dataclasses.replace(h, workload={**h.workload, "requests": reqs})
+        return events
+
+    arrived = fold(stating(0), profile, strict=True, carried=True)
+    consts = [m for m in arrived.instances if m.get("const") and m["name"].endswith("generator_offset")]
+    assert [m["step"] for m in consts] == [0] and dict(arrived.params)["carried_64"].leaves == 0
+    held = fold(stating(3), profile, strict=True, carried=True)
+    assert dict(held.params)["carried_64"].leaves == 1
+    assert not [m for m in held.instances if m.get("const") and m["name"].endswith("generator_offset")]
+    with pytest.raises(Exception, match="generator|Unresolved|unresolved"):
+        r = fold(stating(3), profile, strict=True)
+        if r.errors or r.report.unsupported:
+            raise RuntimeError(f"unresolved: {r.errors[:1]}")
+
 
 def test_the_supplied_values_are_the_requests_under_registered_values():
-    import dataclasses
-
     se, _, _ = sample_step()
     prof = dataclasses.replace(PROF.PROFILE, registered_values=True)
     sampling = {"greedy": False, "temperature": SAMPLED["temperature"], "top_p": SAMPLED["top_p"]}

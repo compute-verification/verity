@@ -669,8 +669,8 @@ def _unstable(interior: tuple[Mapping[str, Any], Any], again: tuple[Mapping[str,
 
 def _before(w: Mapping[str, Any], step: int) -> list[dict[str, Any]]:
     """Each request of the stage-one block ``w`` with the token ids it had before step ``step``: its prompt and the
-    tokens it had emitted, under the id a recording names it by (`engine_driver.external_id`), with its seed and how
-    it samples (`_sampled`)."""
+    tokens it had emitted, under the id a recording names it by (`engine_driver.external_id`), with its seed, how
+    it samples (`_sampled`) and how many tokens it had emitted (`emitted`)."""
     from verity_vllm.engine.engine_driver import external_id
 
     had = {h["id"]: (h, [*h["prompt"], *h["tokens"]]) for h in (*w["held"], *w["arrivals"])}
@@ -679,8 +679,8 @@ def _before(w: Mapping[str, Any], step: int) -> list[dict[str, Any]]:
             break
         for rid, ids in w["steps"][s]["tokens"].items():
             had[rid][1].extend(ids)
-    return [{"request_id": external_id(rid), "prompt_token_ids": ids, "seed": r["sampling"].get("seed"), **_sampled(r["sampling"])}
-            for rid, (r, ids) in had.items()]
+    return [{"request_id": external_id(rid), "prompt_token_ids": ids, "seed": r["sampling"].get("seed"), **_sampled(r["sampling"]),
+             "emitted": len(ids) - len(r["prompt"])} for rid, (r, ids) in had.items()]
 
 
 def _sampled(s: Mapping[str, Any]) -> dict[str, Any]:

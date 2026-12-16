@@ -352,7 +352,9 @@ def test_a_recording_is_read_with_each_request_under_the_id_it_names_it_by() -> 
     w = {"held": [{"id": served, "prompt": [1, 2], "tokens": [3], "sampling": {"seed": 5}}], "arrivals": [],
          "steps": {4: {"tokens": {served: [9]}}, 5: {"tokens": {served: [8]}}}}
     assert A._before(w, 5) == [{"request_id": "cmpl-x-0", "prompt_token_ids": [1, 2, 3, 9], "seed": 5, "temperature": 0.0, "top_p": 1.0,
-                                "top_k": 0}]
+                                "top_k": 0, "emitted": 2}]
+    w["arrivals"] = [{"id": "cmpl-y-0-11", "prompt": [4], "tokens": [], "sampling": {}}]
+    assert [r["emitted"] for r in A._before(w, 4)] == [1, 0]
 
 
 def test_a_replay_that_is_not_the_served_block_and_a_value_the_interior_does_not_hold_are_refused(replayed) -> None:

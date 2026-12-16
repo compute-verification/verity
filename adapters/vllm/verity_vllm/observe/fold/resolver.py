@@ -110,8 +110,8 @@ class Param:
     parameter `Array<1,Value<64>>`); `keys[i]` is row i's request id.  No device view: the fold wires the parameter's leaves, exactly as
     the derived Program takes `seed` as an input (never a Const -- a wrong seed is a wrong INPUT, caught by the value check, not a
     different Program).  `"generator"` -> the request's generator offset (`generator_state`): what its last sample left, else
-    what the steps before the log left (a carried fold's input), else, in a log that holds the request from its arrival, a
-    fresh generator's 0."""
+    a fresh generator's 0 where its header record states it had emitted no token, else what the steps before the log left
+    (a carried fold's input)."""
 
     kind: str
     keys: tuple[str, ...]
