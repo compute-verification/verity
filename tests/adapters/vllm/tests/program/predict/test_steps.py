@@ -24,7 +24,6 @@ from verity.circuits.refs import runs
 from verity_torch.prune import dead_free_versions
 
 from verity_vllm.config import WORKLOADS, RowEngine, workload_file
-from verity_vllm.definitions.registry import bf16_gemm_check as BC
 from verity_vllm.definitions.registry import io_shell as IO
 from verity_vllm.definitions.registry import stop_check as SC
 from verity_vllm.definitions.registry.topp_geometry import registered_splits
@@ -1191,19 +1190,14 @@ def _definitions(program) -> set[str]:
 
 
 @pytest.mark.slow
-def test_a_b300_window_compiles_on_its_targets_kernels(tmp_path, monkeypatch):
+def test_a_b300_window_compiles_on_its_targets_kernels(tmp_path):
     """A class-G window on the B300 (GLM-5.3's first four layers, rank 0 at TP8) compiles from its registered target's kernels
     (`dsa.Net.route`): TRT-LLM-gen's sparse MLA, DeepGEMM's sm_100 FP8 linear (and MQA logits, which a row this short leaves
-    dead), and vLLM's default fused-MoE tile, none of the H200's.  The B300's cuBLAS pin holds no route for the lm_head shard at TP8, which is refused by its shape; with a
-    non-split route standing in for that one shape, the window compiles.  What no cheaper test can: that a second card's
+    dead), and vLLM's default fused-MoE tile, none of the H200's, with the lm_head shard at TP8 on the route the B300's
+    cuBLAS pin holds for its shape.  What no cheaper test can: that a second card's
     registered target, and no change in the compiler, gives a window's whole Program."""
     reg = _class_g(tmp_path, layers=4, target={"card": "b300-sxm-270gb", "compute_capability": [10, 3], "num_sms": 148})
     window = _session([(8, 3, {**GREEDY, "max_tokens": 3})], [[(0, 0, 8)], [(0, 8, 1)], [(0, 9, 1)]])
-    with pytest.raises(Unexpressible, match=re.escape("a bf16 linear GEMM of M=1, K=6144, N=19360 (no captured vLLM-default cuBLAS route)")):
-        compile_steps(reg, *window)
-    real = BC.default_cublas_route
-    monkeypatch.setattr(BC, "default_cublas_route", lambda phase, M, K, N, device=None: real(phase, M, K, N, device) or (
-        ("non_split", {}) if (phase, K, N) == ("linear", 6144, 19360) else None))
     c = compile_steps(reg, *window)
     assert not c.refused and len(c.programs) == 1
     names = _definitions(next(iter(c.programs.values())))
