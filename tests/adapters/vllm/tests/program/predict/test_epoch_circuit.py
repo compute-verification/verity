@@ -182,3 +182,45 @@ def test_at_one_rank_a_drafting_engine_compiles_to_what_it_serves(phi):
     assert not any("gap" in templates[t] for t, _, _ in steps[0]["units"])
     assert any(i.startswith("Embedding_") for i in ids) and not any(i.startswith(("EmbeddingShard", "AllReduce", "AllGather"))
                                                                     for i in ids)
+
+
+def test_a_decoding_steps_wires_are_its_units_in_the_folds_order(phi):
+    """A served engine's decoding step is described with wires (`served_wires`): at each rank its calls by Definition, the
+    constants the fold makes aside, are the step's units and the fold's Calls (`fixtures/served_needs_decode.json`); two
+    steps of as many requests share one wiring, named once with its segments, and differ in their parameters alone; a step of
+    a prompt's rows says why it has none."""
+    from verity_vllm.program.predict.wiring import expand
+    fixture = json.loads((Path(__file__).parent / "fixtures" / "served_needs_decode.json").read_text())
+    folds = {f["rank"]: f for f in fixture["folds"] if f["step"] == 707}
+    a, b = folds[0]["requests"]
+    advice = [{"kind": "header", "schema": "verity-vllm/step-trace/v1", "config": SERVED},
+              {"kind": "arrive", "request": "a", "before_step": 0, "prompt_len": 64, "sampling": GREEDY},
+              {"kind": "arrive", "request": "b", "before_step": 0, "prompt_len": 64, "sampling": GREEDY},
+              {"kind": "arrive", "request": "c", "before_step": 0, "prompt_len": 8, "sampling": GREEDY},
+              {"kind": "step", "step": 0, "rows": [["a", a["start"] - 6, 6], ["b", b["start"] - 4, 6]],
+               "emitted": {"a": 6, "b": 4}, "finished": {}},
+              {"kind": "step", "step": 1, "rows": [["a", a["start"], 6], ["b", b["start"] + 2, 6]],
+               "emitted": {"a": a["kept"], "b": b["kept"]}, "finished": {}},
+              {"kind": "step", "step": 2, "rows": [["c", 0, 8]], "new": ["c"], "emitted": {"c": 1}, "finished": {}}]
+    doc = phi.to_json()
+    target = {k: v for k, v in doc["target"].items() if k not in ("compute_capability", "num_sms")} | {"card": "b300-sxm-270gb"}
+    made = list(compile_records(Phi.from_json({**doc, "target": target}), advice))
+    templates = {r["template"]: r for r in made if r["kind"] == "template"}
+    segments = {r["segment"]: r["units"] for r in made if r["kind"] == "segment"}
+    wirings = {r["wiring"]: r["items"] for r in made if r["kind"] == "wiring"}
+    steps = {r["step"]: r for r in made if r["kind"] == "step"}
+    assert len(wirings) == 1 and len(segments) == sum(r["kind"] == "segment" for r in made) < len(next(iter(wirings.values())))
+    assert steps[0]["wires"]["wiring"] == steps[1]["wires"]["wiring"] and steps[0]["wires"]["params"] != steps[1]["wires"]["params"]
+    assert "wires" not in steps[2] and "prompt" in steps[2]["unwired"]
+    wires = steps[1]["wires"]
+    for rank, fold in folds.items():
+        units = expand(wirings[wires["wiring"]], segments, wires["params"], rank)
+        called: Counter[str] = Counter()
+        for definition, _, _, n in units:
+            if not definition.startswith("Const"):
+                called[definition] += n
+        counted: Counter[str] = Counter()
+        for t, n, _ in steps[1]["units"]:
+            counted[templates[t]["id"] if "id" in templates[t] else templates[t]["ids"][rank]] += n
+        assert called == counted == Counter(fold["units"])
+        assert units[0][0] == templates[next(t for t in templates if "ids" in templates[t])]["ids"][rank]

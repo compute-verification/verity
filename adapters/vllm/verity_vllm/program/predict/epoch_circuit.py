@@ -5,7 +5,8 @@ The compiler is a step function. `Compiler.feed` takes one advice record, a reco
 records it appends; it reads no value and nothing but the advice and φ, the launch it was registered for
 (`program.predict.phi.Phi`). What it keeps from record to record is bounded by the launch: each open request's prompt
 length and sampling (kept one step past its finish: under async scheduling the step after a request's last still
-holds its row), each template named so far with its unit count, and the stage-one block the next step is in.
+holds its row), each template, segment and wiring named so far, with each template's unit count, and the stage-one block
+the next step is in.
 `compile_records` scans it over a whole advice.
 
 A circuit record is one JSON object, of ``kind``:
@@ -15,8 +16,12 @@ A circuit record is one JSON object, of ``kind``:
   it, or ``ids``, rank r's where they differ (the embedding's shard); for calls no Definition states, ``gap`` (why),
   ``route`` (the call) and ``what`` (its statics) in place of them, so a description says what of the epoch it does not
   state;
-- ``step``: engine step ``step`` in stage-one block ``block``, and its ``units``, ``[template, n, at]`` each: every rank
-  runs n more units of the template, units ``at`` up to ``at + n`` of the epoch's;
+- ``segment`` and ``wiring``: segment or wiring ``segment``/``wiring`` (its name, `wiring.named` of its body), named at the
+  first step it wires, with its ``units`` or its ``items`` (`program.predict.wiring`);
+- ``step``: engine step ``step`` in stage-one block ``block``, its ``units``, ``[template, n, at]`` each: every rank
+  runs n more units of the template, units ``at`` up to ``at + n`` of the epoch's; and its ``wires``, ``{"wiring",
+  "params"}``: its calls in the fold's order, each with its site and its operands' sources (`wiring.expand` at a rank),
+  or in their place ``unwired``, why the description states none;
 - ``boundary``: boundary ``boundary`` falls before step ``before_step``. Stage-one block k is the steps from boundary k
   up to boundary k + 1.
 
@@ -25,7 +30,8 @@ the engine launches them. Each kernel is the one the registered launch runs eage
 (`program.predict.step_needs.StepNeeds`, which counts what `predict.dsa` writes), or, where the advice's header states
 an engine drafting with its MTP layer over an fp8 cache, the one that served engine runs at the stated rank
 (`program.predict.served_needs.ServedNeeds`: its captured graphs' launches, its prompts' chunks and its draft passes, a
-step it does not count refused in place). The description states no wire yet: which unit reads which.
+step it does not count refused in place). The wires are stated for that served engine's decoding steps
+(`program.predict.served_wires.ServedWires`, which says of the others why not).
 """
 from __future__ import annotations
 
@@ -35,7 +41,9 @@ from typing import Any
 
 from verity_vllm.program.predict import served_needs
 from verity_vllm.program.predict.phi import Phi
+from verity_vllm.program.predict.served_wires import ServedWires, registered_weight_fields
 from verity_vllm.program.predict.step_needs import Need, StepNeeds
+from verity_vllm.program.predict.wiring import named
 from verity_vllm.records.schema_ids import EPOCH_CIRCUIT_SCHEMA as SCHEMA
 
 __all__ = ["SCHEMA", "Compiler", "compile_records", "sampling_kinds", "unit_at"]
@@ -65,6 +73,8 @@ class Compiler:
     def __init__(self, phi: Phi, *, flashinfer_sampler: bool = True) -> None:
         self.phi, self.needs = phi, StepNeeds(phi, routes={})
         self.served: served_needs.ServedNeeds | None = None
+        self.wires: ServedWires | None = None
+        self.named: set[str] = set()
         self.prompts: dict[str, int] = {}
         self._previous: Mapping[str, Any] | None = None
         self.ranks = self.needs.W
@@ -108,12 +118,27 @@ class Compiler:
                  for r in range(self.ranks)]
         self.served, self._draft = ranks[int(self.phi.tp["rank"])], None
         self._shard, self._shards = self.served.shard(), [s.shard().id for s in ranks]
+        self.wires = ServedWires(self.served, registered_weight_fields(self.phi, str(config["kv_cache_dtype"])))
 
-    def _served_step(self, record: Mapping[str, Any]) -> Counter[Need]:
-        assert self.served is not None
+    def _served_step(self, record: Mapping[str, Any], out: list[dict[str, Any]]) -> tuple[Counter[Need], dict[str, Any]]:
+        assert self.served is not None and self.wires is not None
         greedy = {rid: kinds[0] == "greedy" for rid, kinds in self.sampling.items()}
         asked = served_needs.step_requests(record, self._previous, self.prompts, greedy)
-        return self.served.step(asked, self.served.launch(sum(r.rows for r in asked)))
+        launch = self.served.launch(sum(r.rows for r in asked))
+        need = self.served.step(asked, launch)
+        why = self.wires.refusal(asked, launch)
+        if why:
+            return need, {"unwired": why}
+        items, segments = self.wires.wiring(len(asked))
+        for name, _ in items:
+            if name not in self.named:
+                self.named.add(name)
+                out.append({"kind": "segment", "segment": name, "units": segments[name]})
+        wiring = named(items)
+        if wiring not in self.named:
+            self.named.add(wiring)
+            out.append({"kind": "wiring", "wiring": wiring, "items": items})
+        return need, {"wires": {"wiring": wiring, "params": self.wires.params(asked)}}
 
     def feed(self, record: Mapping[str, Any]) -> list[dict[str, Any]]:
         """The circuit records one advice record appends."""
@@ -134,9 +159,12 @@ class Compiler:
             rows = [(rid, int(start or 0), int(n)) for rid, start, n in record["rows"]]
             tokens = sum(n for _, _, n in rows)
             kinds = Counter(k for rid, _, _ in rows for k in self.sampling[rid])
-            need = (self._served_step(record) if self.served is not None else
-                    self.needs.step(tokens, tokens, [(n, start) for _, start, n in rows], [], len(rows), kinds,
-                                    self.flashinfer_sampler))
+            if self.served is not None:
+                need, wires = self._served_step(record, out)
+            else:
+                need = self.needs.step(tokens, tokens, [(n, start) for _, start, n in rows], [], len(rows), kinds,
+                                       self.flashinfer_sampler)
+                wires = {"unwired": "the eager launch, whose wires are not stated"}
             self._previous = record
             if self._draft is not None:
                 need[self._draft] += len(rows)
@@ -148,7 +176,7 @@ class Compiler:
             for t, n in per.items():
                 units.append([t, n, self.units[t]])
                 self.units[t] += n
-            out.append({"kind": "step", "step": int(record["step"]), "block": self.block, "units": units})
+            out.append({"kind": "step", "step": int(record["step"]), "block": self.block, "units": units, **wires})
             for rid in self._finished:
                 self.sampling.pop(rid, None)
                 self.prompts.pop(rid, None)
