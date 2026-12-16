@@ -54,7 +54,7 @@ from verity_vllm.pipeline import epoch_plugin as plugin
 from verity_vllm.program.predict.epoch_circuit import Compiler
 from verity_vllm.program.predict.phi import Phi
 
-__all__ = ["Adapter", "Block", "Epoch", "Log", "Registration", "StageOne", "StageTwo", "Values"]
+__all__ = ["TEMPLATES", "Adapter", "Block", "Epoch", "Log", "Registration", "StageOne", "StageTwo", "Values"]
 
 #: a block's input or output values by name: an array of words (K/V rows, a call's operand or result) or, for what the
 #: engine holds as a record (the requests, the cache's index), a JSON value
