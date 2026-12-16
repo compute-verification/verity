@@ -23,9 +23,12 @@ has the rows an earlier edge copied. `CarriedPool.take` writes the edge as one d
   writes the file, and ``rows-R.json`` appears once it is whole (`flush` waits for it) with the seconds the rows took
   to leave the card (``left_s``). Otherwise the engine stops for the copy to host memory, and the thread writes the
   file. The host memory is page-locked where the K/V is on a card, so the card copies into it with no second copy on
-  the host, and a rank's part of the copy's record says whether it was (``locked``). Locking pages costs about what a
-  copy into fresh ones does, so a rank's first copy locks `RESERVE` bytes whatever it copies: the first edge, which
-  an engine takes before it serves, pays for the pages the edges after it copy into.
+  the host, and a rank's part of the copy's record says whether CUDA reads it as locked (``locked``). Locking pages
+  costs about what a copy into fresh ones does, so a rank's first copy locks `RESERVE` bytes whatever it copies: the
+  first edge, which an engine takes before it serves, pays for the pages the edges after it copy into. A card in
+  confidential-computing mode encrypts every copy to the host through the driver's own buffers, at a few GB a second
+  whatever the host memory, and ``locked`` reads false there: on such a card only the gather on the card keeps the
+  copy out of the stop.
 
 Every rank copies every block the edge copies unless ``shard`` is set: then rank r copies the r-th of their equal
 shares, so the stop is the copy of one pool's new bytes spread over every card, which holds where the ranks hold equal
