@@ -248,7 +248,7 @@ class _Out:
             self.card = None
             try:
                 self.card = torch.empty(need + need // 4, dtype=torch.uint8, device=device)
-            except torch.OutOfMemoryError:
+            except torch.cuda.OutOfMemoryError:
                 return None
         return self.card[:need]
 

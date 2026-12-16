@@ -336,7 +336,7 @@ def test_a_card_with_no_room_and_a_host_have_no_buffer_for_the_gather(monkeypatc
     def empty(n, *, dtype, device):
         asked.append(n)
         if n > 16:
-            raise torch.OutOfMemoryError("CUDA out of memory")
+            raise torch.cuda.OutOfMemoryError("CUDA out of memory")
         return torch.zeros(n, dtype=dtype)
 
     monkeypatch.setattr(torch, "empty", empty)
