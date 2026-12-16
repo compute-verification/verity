@@ -983,15 +983,16 @@ class _Fold:
         # stamped with that op, so `SnapshotStore.find(view, at=event)` (`fold_compare.Values`) reaches its snapshot.
         event = min(c.consumed) if c.consumed else root.id
         outs: list[tuple[Coll, dict]] = []
+        site = self._site(c)
         for i, colls in enumerate(rows):
-            name = self._name(c, i)
             req_pos = self._attribution(c, i)
+            name = f"t={req_pos[1]}/{site}" if req_pos else site
             out = self.B.call(c.spec, *colls, name=name)
             k = len(self.B.nodes) - 1
             meta = {"step": self.cur_step, "event": event, "resolution": self.cur_resolution, "node": k,
                     "spec": spec_label(c.spec), "row": i, "rows": c.rows, "name": name, "hint": c.hint,
                     # the row's request (and position) when the Compute identifies its rows -- the same rule as
-                    # `_name`'s `t=<pos>`; None when the row count identifies nothing (the comparator then attributes by data flow)
+                    # the name's `t=<pos>`; None when the row count identifies nothing (the comparator then attributes by data flow)
                     "request": req_pos[0] if req_pos else None, "position": req_pos[1] if req_pos else None,
                     "pattern": c.pattern, "operand_views": [operand_view(op, i) for op in c.operands],
                     "output_views": []}
@@ -1127,18 +1128,11 @@ class _Fold:
             return (str(start.logits_rows[i][0]), int(start.logits_rows[i][1]))
         return None
 
-    def _name(self, c: Compute, i: int) -> str:
-        rp = self._attribution(c, i)
-        pos = rp[1] if rp else None
+    def _site(self, c: Compute) -> str:
+        """An instance's name after its row's `t=<position>`: the hint's layer and op label."""
         layer = layer_of(c.hint)
         tail = tail_of(c.hint) or c.spec.base_id
-        parts = []
-        if pos is not None:
-            parts.append(f"t={pos}")
-        if layer is not None:
-            parts.append(f"layers.{layer}")
-        parts.append(tail)
-        return "/".join(parts)
+        return tail if layer is None else f"layers.{layer}/{tail}"
 
     # SampleEnd -----------------------------------------------------------------------------------------
 
