@@ -138,6 +138,15 @@ def step_geometry(so: Any, preempted: Collection[str] = ()) -> tuple[dict[str, i
     from preemption, and the prefix-cache tokens each new request starts from (`num_computed_tokens` of a new request > 0).
     A vLLM whose scheduler sends a resumed request again in full names it among the new requests and nowhere as resumed
     (0.34): it is resumed where ``preempted``, the requests preempted and not scheduled since, holds it."""
+    start, new, resumed, hits, (ids, computed) = _geometry(so, preempted)
+    start.update(zip(ids, map(int, computed)))
+    return start, new, resumed, hits
+
+
+def _geometry(so: Any, preempted: Collection[str]) -> tuple[dict[str, int], list[str], list[str], dict[str, int],
+                                                             tuple[tuple[str, ...], tuple[Any, ...]]]:
+    """`step_geometry`, with the first positions of the requests it schedules again left out of the first and copied in
+    the last: their ids and their computed counts, as the scheduler output holds them."""
     start: dict[str, int] = {}
     new: list[str] = []
     resumed: list[str] = []
@@ -151,19 +160,20 @@ def step_geometry(so: Any, preempted: Collection[str] = ()) -> tuple[dict[str, i
         if int(r.num_computed_tokens):
             hits[r.req_id] = int(r.num_computed_tokens)
     cached = getattr(so, "scheduled_cached_reqs", None)
-    if cached is not None:
-        ids, computed = cached.req_ids, cached.num_computed_tokens
-        if len(computed) < len(ids):
-            raise IndexError(f"the scheduler output's cached requests hold {len(ids)} ids and {len(computed)} computed counts")
-        start.update(zip(ids, map(int, computed)))
-        resumed += getattr(cached, "resumed_req_ids", None) or ()
-    return start, new, sorted(resumed), hits
+    if cached is None:
+        return start, new, sorted(resumed), hits, ((), ())
+    ids, computed = cached.req_ids, cached.num_computed_tokens
+    if len(computed) < len(ids):
+        raise IndexError(f"the scheduler output's cached requests hold {len(ids)} ids and {len(computed)} computed counts")
+    resumed += getattr(cached, "resumed_req_ids", None) or ()
+    return start, new, sorted(resumed), hits, (tuple(ids), tuple(computed))
 
 
 def _step_record(seen: tuple[Any, ...], t: Any) -> dict[str, Any]:
     """The ``step`` record of what `StepTrace._record_step` copied of a step, and ``t``, its clock reading."""
-    (step, total, nst, rids, index, start, sampled, name, new, resumed, hits, preempted, emitted, finished, keep_ids, flat,
-     tokens) = seen
+    (step, total, nst, rids, index, start, (again, computed), sampled, name, new, resumed, hits, preempted, emitted, finished,
+     keep_ids, flat, tokens) = seen
+    start.update(zip(again, map(int, computed)))
     runner = [r for r in rids if nst.get(r)]
     order = "runner" if len(runner) == len(nst) and len(set(runner)) == len(runner) else "scheduler"
     ids = runner if order == "runner" else list(nst)
@@ -379,7 +389,7 @@ class StepTrace:
         """Copies what the step's record reads of what vLLM goes on to change (the scheduler output's and the runner output's
         lists and dicts, each output's token ids), keeps the trace's own state, and hands the copies to `_emit_step`."""
         nst = getattr(so, "num_scheduled_tokens", None) or {}
-        start, new, resumed, hits = step_geometry(so, self._preempted)
+        start, new, resumed, hits, again = _geometry(so, self._preempted)
         preempted = getattr(so, "preempted_req_ids", None)
         if resumed or preempted:
             self._preempted = (self._preempted - set(resumed)) | set(preempted or ())
@@ -411,7 +421,7 @@ class StepTrace:
                         tokens[ext(o.request_id)] = list(map(int, o.new_token_ids))
         index = getattr(mro, "req_id_to_index", None)
         self._emit_step((step, int(so.total_num_scheduled_tokens), dict(nst), tuple(getattr(mro, "req_ids", None) or ()),
-                         dict(index) if index else None, start, sampled, name, [ext(r) for r in new], [ext(r) for r in resumed],
+                         dict(index) if index else None, start, again, sampled, name, [ext(r) for r in new], [ext(r) for r in resumed],
                          {ext(r): k for r, k in hits.items()}, sorted(ext(r) for r in set(preempted)) if preempted else [],
                          emitted, finished, keep_ids, flat, tokens))
         self.executed += 1
