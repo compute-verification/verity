@@ -364,7 +364,8 @@ def _parts(refs: Any, back: bool = False) -> Iterable[tuple[str, int, int, int, 
     if isinstance(refs, Affine):
         yield (refs.space, refs.idx, refs.base, refs.count, ())
     elif isinstance(refs, Strided):
-        yield (refs.space, refs.idx, refs.base, refs.count, (refs.inner, refs.outer_stride, refs.inner_stride))
+        plain = refs.inner_stride == 1 and (refs.outer_stride == refs.inner or refs.count <= refs.inner)
+        yield (refs.space, refs.idx, refs.base, refs.count, () if plain else (refs.inner, refs.outer_stride, refs.inner_stride))
     elif isinstance(refs, Grid):
         for space, i, base, e, lv in (reversed(refs.lanes) if back else refs.lanes):
             yield (space, i, base, refs.run * refs.periods, ("grid", refs.run, e, tuple(lv)))
@@ -399,12 +400,28 @@ def _parts(refs: Any, back: bool = False) -> Iterable[tuple[str, int, int, int, 
             yield (*run, ())
 
 
+def _runs(refs: Any, back: bool = False) -> Iterable[tuple[str, int, int, int, tuple]]:
+    """`_parts`, each run of leaves that goes on where the one before it ends, of the same node or parameter, one run: a
+    read of a whole range is one source however the fold assembled its references."""
+    run = None
+    for part in _parts(refs, back):
+        if run and not part[4] and not run[4] and part[0] == run[0] != "cut" and part[1] == run[1] and (
+                part[2] + part[3] == run[2] if back else run[2] + run[3] == part[2]):
+            run = (run[0], run[1], min(run[2], part[2]), run[3] + part[3], ())
+            continue
+        if run:
+            yield run
+        run = part
+    if run:
+        yield run
+
+
 #: an operand of more sources is described by its first and last `SOURCES // 2`
 SOURCES = 32
 
 
 def _sources(refs: Any, place: Mapping[int, int], names: list[str], at: int) -> list[list]:
-    """What an operand of the step's unit ``at`` reads (`Recorded.template`), a source a part of its references,
+    """What an operand of the step's unit ``at`` reads (`Recorded.template`), a source a run of its references (`_runs`),
     adjacent equal ones once: ``["n", back, base, count, shape]`` a result of the unit ``back`` units before this
     one; ``["w", base, count, shape]`` the registered values; ``["p", class, count, shape]`` an input, by its name
     without its numbers; ``["h"]`` what an earlier step left (a result of one, or a value carried in); ``["cut",
@@ -412,7 +429,7 @@ def _sources(refs: Any, place: Mapping[int, int], names: list[str], at: int) -> 
     read from either end, so an operand costs no more than those."""
     def read(back: bool) -> Iterable[list]:
         last = None
-        for space, idx, base, count, shape in _parts(refs, back):
+        for space, idx, base, count, shape in _runs(refs, back):
             if space == "cut":
                 src = ["cut", idx, count]
             elif space == "n":

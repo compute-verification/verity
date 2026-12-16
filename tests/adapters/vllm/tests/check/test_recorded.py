@@ -384,3 +384,17 @@ def test_a_reference_lists_parts_are_the_same_read_from_either_end() -> None:
     assert list(R._parts(refs, True)) == list(R._parts(refs))[::-1]
     many = Concat([Affine("n", j, 0, 1) for j in range(R.PARTS + 5)])
     assert list(R._parts(many, True)) == list(R._parts(many))[::-1] and len(list(R._parts(many))) == 2 * (R.PARTS // 10) + 1
+
+
+def test_a_read_of_a_whole_range_is_one_source_however_its_references_were_assembled() -> None:
+    """Words' bytes read as strided parts that each go on where the one before ends, an Affine after them and a run of
+    another node: one source of the first node and one of the second, from either end, and a part that skips leaves
+    or reads one leaf twice stays its own."""
+    from verity.circuits.refs import Strided
+
+    words = Concat([*(Strided("p", 1, 48 * j, 4, 4, 1, 48) for j in range(40)), Affine("p", 1, 1920, 8), Affine("n", 2, 0, 5)])
+    assert list(R._runs(words)) == [("p", 1, 0, 1928, ()), ("n", 2, 0, 5, ())]
+    assert list(R._runs(words, True)) == list(R._runs(words))[::-1]
+    assert R._sources(words, {2: 0}, ["prompt", "weights"], 3) == [["w", 0, 1928, []], ["n", 3, 0, 5, []]]
+    gaps = Concat([Strided("p", 1, 0, 4, 8, 1, 8), Affine("p", 1, 12, 4), Strided("p", 1, 16, 1, 0, 0, 3)])
+    assert list(R._runs(gaps)) == [("p", 1, 0, 8, (4, 8, 1)), ("p", 1, 12, 4, ()), ("p", 1, 16, 3, (1, 0, 0))]
