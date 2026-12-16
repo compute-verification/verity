@@ -278,8 +278,10 @@ def test_a_stage_two_blocks_values_are_those_of_the_call_that_produced_its_value
     assert job["weights"] and job["evaluate"] and job["templates"] == str(tmp_path / A.TEMPLATES)
     assert (job["fold"]["world"], job["fold"]["rank"], job["fold"]["kv_cache_dtype"]) == (8, 1, "fp8_ds_mla") and job["fold"]["target"]["card"]
     assert job["fold"]["requests"] == [     # each request with the tokens it had before the job's step
-        {"request_id": "a", "prompt_token_ids": [*PROMPT_A, 7, 8, 9], "seed": None, "temperature": 0.0, "top_p": 1.0, "top_k": 0},
-        {"request_id": "b", "prompt_token_ids": [*PROMPT_B, 20, 21], "seed": 3, "temperature": 0.7, "top_p": 0.95, "top_k": 0}]
+        {"request_id": "a", "prompt_token_ids": [*PROMPT_A, 7, 8, 9], "seed": None, "temperature": 0.0, "top_p": 1.0, "top_k": 0,
+         "emitted": 3},
+        {"request_id": "b", "prompt_token_ids": [*PROMPT_B, 20, 21], "seed": 3, "temperature": 0.7, "top_p": 0.95, "top_k": 0,
+         "emitted": 2}]
     assert set(got) == set(blocks) - {blocks[2]}      # a gap is no Call: it gets no values
     ins, outs = got[blocks[1]]
     assert sorted(ins) == ["operand1"] and sorted(outs) == ["result0"] and ins["operand1"].tolist() == [1, 1, 0]
