@@ -301,6 +301,7 @@ def copy_out(worker: Any, directory: str, ids: Sequence[int], resumed: Sequence[
     ranks = int(worker.vllm_config.parallel_config.tensor_parallel_size)
     mine = list(_share(ids, rank, ranks, shard))
     host = out.buffer(len(mine) * sum(widths), lock=parts[0].is_cuda)
+    locked = bool(host.is_pinned())                     # asked before the writer's copy: CUDA answers it after one in flight
     card = out.staging(len(mine) * sum(widths), parts[0].device)
     into = host if card is None else card
     t1 = time.monotonic()
@@ -324,7 +325,7 @@ def copy_out(worker: Any, directory: str, ids: Sequence[int], resumed: Sequence[
                   if rid in held and (g := held[rid].generator) is not None}
     out.write(Path(directory) / f"rows-{rank}", {"rank": rank, "blocks": mine, "parts": widths}, host, card)
     return {"rank": rank, "blocks": len(mine), "bytes": len(mine) * sum(widths), "parts": len(parts),
-            "locked": bool(host.is_pinned()), "staged": card is not None, "wait_s": t1 - t0, "copy_s": t2 - t1,
+            "locked": locked, "staged": card is not None, "wait_s": t1 - t0, "copy_s": t2 - t1,
             "sample": digest.hexdigest(), "generators": generators}
 
 
