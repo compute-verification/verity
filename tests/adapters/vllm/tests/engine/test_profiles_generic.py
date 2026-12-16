@@ -280,6 +280,34 @@ def test_the_fp8_kv_cache_registers_each_mla_layers_k_scale_and_only_then():
         G.build_profile("GLM53", 8, hf_config=cfg, kv_cache_dtype="fp8_e5m2")
 
 
+def test_the_mtp_draft_layers_parameters_are_registered_weights_after_every_other_field():
+    """A checkpoint with one MTP layer registers the draft model's parameters (vLLM's `drafter.model.layers.NL.*`, its decoder
+    layer under `mtp_block`) as the weights' last field, so the target's fields keep their leaves; a checkpoint without one
+    has no such field."""
+    from pathlib import Path
+
+    cfg = json.loads((Path(__file__).parents[1] / "check" / "fixtures" / "glm_moe_dsa" / "config.json").read_text())
+    p = G.build_profile("GLM53", 8, hf_config={**cfg, "num_nextn_predict_layers": 1}, kv_cache_dtype="fp8")
+    none = G.build_profile("GLM53", 8, hf_config={**cfg, "num_nextn_predict_layers": 0}, kv_cache_dtype="fp8")
+    NL = int(cfg["num_hidden_layers"])
+    d = f"drafter.model.layers.{NL}."
+    assert p.weight_field(d + "enorm.weight") == ("draft", "enorm") and p.weight_field(d + "eh_proj.weight") == ("draft", "eh_proj")
+    assert p.weight_field(d + "shared_head.norm.weight") == ("draft", "shared_head_norm")
+    assert p.weight_field(d + "mtp_block.mlp.experts.routed_experts.w13_weight") == ("draft", "layer", "w13")
+    assert p.weight_field(d + "mtp_block.self_attn.indexer.wk_weights_proj.weight") == ("draft", "indexer", "wk_w")
+    assert p.weight_field(d + "mtp_block.self_attn._k_scale") == ("draft", "layer", "k_scale")
+    assert p.weight_field(d + "mtp_block.self_attn.W_UK_T") == ("draft", "layer", "w_uk_t")
+    assert p.weight_field(d + "mtp_block.self_attn._v_scale") is None and none.weight_field(d + "enorm.weight") is None
+    assert G.make_root_class(cfg, p.weight_field)(d + "mtp_block.self_attn._v_scale") == "ignored"
+    with_draft, without = analytic.weights_type(p.config), analytic.weights_type(none.config)
+    assert with_draft.fields[:-1] == without.fields and with_draft.fields[-1][0] == "draft"
+    for path in (("draft", "layer", "w13"), ("draft", "indexer", "wk_w")):
+        t = with_draft
+        for k in path:
+            t = dict(t.fields)[k]
+        assert t.leaves > 0
+
+
 def test_a_retired_family_is_refused_by_name():
     """DeepSeek-V4 is not served: `facts_for` and the structural refusal both say so in one sentence, not as an unknown model_type."""
     cfg = {"model_type": "deepseek_v4"}

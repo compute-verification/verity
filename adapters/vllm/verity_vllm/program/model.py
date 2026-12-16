@@ -429,9 +429,22 @@ def mla_indexer_weights_type(C: dict[str, Any]) -> RecordType:
     )
 
 
+def mla_draft_weights_type(C: dict[str, Any]) -> RecordType:
+    """The MTP draft layer's own parameters (vLLM's `enorm`, `hnorm`, the bf16 `eh_proj [H][2H]` and `shared_head.norm`), then its
+    decoder layer (`mla_layer_weights_type`, a MoE layer) and, under DSA, its indexer."""
+    H = int(C["H"])
+    fields: list[tuple[str, Any]] = [("enorm", Array(H, BF16)), ("hnorm", Array(H, BF16)), ("eh_proj", Array(H, Array(2 * H, BF16))),
+                                     ("shared_head_norm", Array(H, BF16)), ("layer", mla_layer_weights_type(C, dense=False))]
+    if C.get("INDEXER_LAYERS"):
+        fields.append(("indexer", mla_indexer_weights_type(C)))
+    return RecordType(*fields)
+
+
 def mla_weights_type(C: dict[str, Any]) -> RecordType:
     """The weights RecordType of an MLA-MoE configuration: layers below `FIRST_DENSE` as `dense_layers`, MoE layers as `layers`
-    (index = layer - FIRST_DENSE), DSA's parameter-owning full indexers as `indexers`, the untied `lm_head`, and the rotary table."""
+    (index = layer - FIRST_DENSE), DSA's parameter-owning full indexers as `indexers`, the untied `lm_head`, and the rotary table;
+    under `DRAFT_LAYER` (a checkpoint with one MTP layer) the draft layer's last (`draft`, `mla_draft_weights_type`), so every
+    other field keeps its leaves."""
     H, V, NL, FD = int(C["H"]), int(C["V"]), int(C["NL"]), int(C["FIRST_DENSE"])
     fields: list[tuple[str, Any]] = [
         ("embed", Array(V, Array(H, BF16))),
@@ -443,6 +456,8 @@ def mla_weights_type(C: dict[str, Any]) -> RecordType:
         fields.append(("indexers", Array(len(indexers), mla_indexer_weights_type(C))))
     fields += [("norm", Array(H, BF16)), ("cos_sin", Array(int(C["MAX_POS"]), Array(int(C["QK_ROPE"]), BF16))),
                ("lm_head", Array(V, Array(H, BF16)))]
+    if C.get("DRAFT_LAYER"):
+        fields.append(("draft", mla_draft_weights_type(C)))
     return RecordType(*fields)
 
 

@@ -271,6 +271,9 @@ def derive_config(cfg: dict[str, Any], *, repo: str | None, revision: str | None
 #: the Record carries as `w_uk_t` / `w_uv` (`_mla_weight_field`); and its kv/q scale placeholders (`kv_cache_dtype=auto`: never read)
 MLA_KV_B_VIEWS = re.compile(r"^model\.layers\.(\d+)\.self_attn\.(?:mla_attn\.mla_attn\.)?(W_UK_T|W_UV)$")
 _MLA_SCALES = re.compile(rf"^model\.layers\.\d+\.self_attn\.(?:mla_attn\.mla_attn\.)?{_ATTN_SCALES}$")
+#: the MTP draft model's parameters as vLLM names them: its own (`DRAFT_OWN`) beside its decoder layer, `mtp_block`
+DRAFTER = re.compile(r"^drafter\.model\.layers\.(\d+)\.(?:(mtp_block)\.)?(.+)$")
+DRAFT_OWN = {"enorm.weight": "enorm", "hnorm.weight": "hnorm", "eh_proj.weight": "eh_proj", "shared_head.norm.weight": "shared_head_norm"}
 
 
 def _mla_weight_field(cfg: dict[str, Any], C: dict[str, Any]) -> Callable[[str], tuple[str | int, ...] | None]:
@@ -280,7 +283,23 @@ def _mla_weight_field(cfg: dict[str, Any], C: dict[str, Any]) -> Callable[[str],
     FD, NL = int(C["FIRST_DENSE"]), int(C["NL"])
     indexers = {layer: i for i, layer in enumerate(C.get("INDEXER_LAYERS") or ())}
 
+    def draft_field(layer: int, block: bool, rest: str) -> tuple[str | int, ...] | None:
+        if layer != NL:
+            return None
+        if not block:
+            return ("draft", DRAFT_OWN[rest]) if rest in DRAFT_OWN else None
+        if rest in params["indexer"]:
+            return ("draft", "indexer", params["indexer"][rest]) if indexers else None
+        if rest == "self_attn._k_scale":
+            return ("draft", "layer", "k_scale") if C.get("KV_CACHE_FP8") else None
+        if rest in ("self_attn.W_UK_T", "self_attn.W_UV"):
+            return ("draft", "layer", "w_uk_t" if rest.endswith("UK_T") else "w_uv") if C.get("FP8_BLOCK") else None
+        f = params["layer"].get(rest) or params["moe"].get(rest)
+        return None if f is None else ("draft", "layer", f)
+
     def weight_field(name: str) -> tuple[str | int, ...] | None:
+        if C.get("DRAFT_LAYER") and (d := DRAFTER.match(name)) is not None:
+            return draft_field(int(d.group(1)), d.group(2) is not None, d.group(3))
         if name == "model.embed_tokens.weight":
             return ("embed",)
         if name == "lm_head.weight":
@@ -383,7 +402,7 @@ def make_root_class(cfg: dict[str, Any], weight_field: Callable[[str], Any]) -> 
                 return "alias-of-cos_sin"
             if MLA_KV_B_VIEWS.match(name):
                 return "alias-of-kv_b"
-            if _MLA_SCALES.match(name):
+            if _MLA_SCALES.match(name) or re.match(rf"^drafter\.model\.layers\.\d+\.mtp_block\.self_attn\.{_ATTN_SCALES}$", name):
                 return "ignored"
             return "unknown"
         return mla_root_class
@@ -554,6 +573,8 @@ def build_profile(role: str, world: int = 1, *, moe_construction: str | None = N
         if kv_cache_dtype not in ("fp8", "fp8_ds_mla") or arch != "dsa-moe":
             raise ValueError(f"kv_cache_dtype={kv_cache_dtype!r} on a {arch} family: only fp8 on an MLA family has a weights field")
         C["KV_CACHE_FP8"], prov["KV_CACHE_FP8"] = True, "hand"
+    if arch == "dsa-moe" and int(cfg.get("num_nextn_predict_layers") or 0) == 1:
+        C["DRAFT_LAYER"], prov["DRAFT_LAYER"] = True, "config.json num_nextn_predict_layers"
     facts = fam["facts"]
     hand_note = ", ".join(f"{k}={C[k]!r}" for k in facts if k in C)
     note = (f"{repo or role} @ {(revision or '')[:8] or '?'} ({fam['vllm_class']}; profiles.generic over config.json + FAMILY_FACTS[{FF.family_of(cfg)!r}])"
