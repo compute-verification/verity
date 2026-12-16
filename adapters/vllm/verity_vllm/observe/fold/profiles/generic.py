@@ -538,7 +538,7 @@ def build_profile(role: str, world: int = 1, *, moe_construction: str | None = N
     of `gen_ov_moe_patterns.FUSED_MOE_PINS` (a κ fact of the capture; never loosened, only re-pinned from a rank log).  `hf_config`: the
     document to derive from (default: `load_hf_config(role)`; tests pass a synthetic one).  `ov_sampling`: the experimental sampled-row
     variant (`TokenSampleGumbel` first, id `+ov-sampling`; greedy headers resolve exactly as without it).  `kv_cache_dtype`: the served
-    `--kv-cache-dtype`; ``fp8`` (MLA families only) registers each layer's `_k_scale` as a weights field."""
+    `--kv-cache-dtype`; ``fp8`` (MLA families only, or ``fp8_ds_mla``, the name an engine on Hopper states it by) registers each layer's `_k_scale` as a weights field."""
     if hf_config is None:
         cfg, src = load_hf_config(role)
         repo, revision = repo or src["repo"], revision or src["revision"]
@@ -549,7 +549,7 @@ def build_profile(role: str, world: int = 1, *, moe_construction: str | None = N
     fam = FF.facts_for(cfg)
     arch = fam["arch"]
     if kv_cache_dtype != "auto":
-        if kv_cache_dtype != "fp8" or arch != "dsa-moe":
+        if kv_cache_dtype not in ("fp8", "fp8_ds_mla") or arch != "dsa-moe":
             raise ValueError(f"kv_cache_dtype={kv_cache_dtype!r} on a {arch} family: only fp8 on an MLA family has a weights field")
         C["KV_CACHE_FP8"], prov["KV_CACHE_FP8"] = True, "hand"
     facts = fam["facts"]

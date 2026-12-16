@@ -274,6 +274,8 @@ def test_the_fp8_kv_cache_registers_each_mla_layers_k_scale_and_only_then():
     def layer(p):
         return dict(dict(analytic.weights_type(p.config).fields)["layers"].elem.fields)
     assert layer(fp8)["k_scale"] == F32 and "k_scale" not in layer(auto)
+    hopper = G.build_profile("GLM53", 8, hf_config=cfg, repo="zai-org/GLM-5.3-FP8", revision="aca966e4", kv_cache_dtype="fp8_ds_mla")
+    assert hopper.id == fp8.id and hopper.config == fp8.config
     with pytest.raises(ValueError, match="only fp8 on an MLA family"):
         G.build_profile("GLM53", 8, hf_config=cfg, kv_cache_dtype="fp8_e5m2")
 
