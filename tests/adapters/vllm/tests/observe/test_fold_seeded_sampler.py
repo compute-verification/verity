@@ -115,11 +115,11 @@ def sample_step(drafts: int = 0, unseeded: bool = False, greedy_beside: bool = F
             b.triton("vllm.v1.sample.rejection_sampler.expand_kernel", {"output_ptr": out, "input_ptr": src, "cu_num_tokens_ptr": cu,
                                                                         "replace_from": 0, "replace_to": to, "MAX_NUM_TOKENS": 128},
                      {"MAX_NUM_TOKENS": 128}, [1], 4, 3, phase="sample")
-        t_probs = _chain(b, drafts, target, ViewDesc(440, 0, (drafts, 1), (1, 1), "float32", CUDA), f32(441, (drafts,)), 450, 16, True)
         b.leaf("aten.eq.Scalar", EQ, [temp, 0], outs=f32(460, (1,), dtype="bool"), phase="sample")
         u = f32(461, (drafts,), dtype="float64")
         b.leaf("aten.rand.default", RAND, [[drafts]], {"dtype": "torch.float64"}, outs=u, phase="sample")
         b.leaf("aten.uniform_.default", UNIFORM_, [u], GEN, outs=u, phase="sample")
+        t_probs = _chain(b, drafts, target, ViewDesc(440, 0, (drafts, 1), (1, 1), "float32", CUDA), f32(441, (drafts,)), 450, 16, True)
         rq = f32(470, (1, V))
         b.leaf("aten.exponential_.default", EXPONENTIAL_, [rq], outs=rq, phase="sample")
         b.leaf("aten.exponential_.default", EXPONENTIAL_, [f32(470, (V,))], GEN, outs=f32(470, (V,)), phase="sample")

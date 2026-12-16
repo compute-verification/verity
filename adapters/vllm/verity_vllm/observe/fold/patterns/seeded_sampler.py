@@ -474,7 +474,7 @@ class SeededSampler:
         st = self._state(ctx)
         outs = node.output_views()
         _, target = self._split(ctx)
-        if "target_probs" not in st or not outs or outs[0].numel != len(target) or outs[0].dtype != "float64":
+        if not outs or outs[0].numel != len(target) or outs[0].dtype != "float64":
             return None
         reqs = self._requests(ctx, node, [rid for rid, _, n in drafts_per_request(ctx) if n])
         if isinstance(reqs, Unsupported):
