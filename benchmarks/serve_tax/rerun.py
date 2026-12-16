@@ -147,18 +147,12 @@ def size_as_served(eng: Any, server_argv: list[str], checkpoint: Path, header: d
     """An engine that executes eagerly sizes each batch from here on as the served engine's CUDA graphs were
     (`window_rerun.size_as_compiled`, on every rank, under the compilation configuration vLLM makes of the served
     line): what each rank resolved, None where the served engine executed eagerly too."""
-    from verity_vllm.pipeline.window_rerun import size_as_compiled
-    from vllm.usage.usage_lib import UsageContext
+    from verity_vllm.pipeline.window_rerun import compilation_of, size_as_compiled
 
     served = R.engine_args(server_argv, checkpoint, header, False, tp)
     if served.enforce_eager:
         return None
-    cc = served.create_engine_config(UsageContext.OPENAI_API_SERVER).compilation_config
-    return eng.collective_rpc(size_as_compiled, args=({
-        "mode": cc.mode.name, "cudagraph_mode": cc.cudagraph_mode.name,
-        "cudagraph_capture_sizes": list(cc.cudagraph_capture_sizes or []),
-        "max_cudagraph_capture_size": cc.max_cudagraph_capture_size, "splitting_ops": cc.splitting_ops,
-        "use_inductor_graph_partition": cc.use_inductor_graph_partition},))
+    return eng.collective_rpc(size_as_compiled, args=(compilation_of(served),))
 
 
 def rerun(second: Any, w: dict, record: Sequence[int] = (), into: Path | None = None) -> dict:

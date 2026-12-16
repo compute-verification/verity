@@ -38,7 +38,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-__all__ = ["WINDOW_SEED", "Arrival", "Rerun", "Window", "observe", "observed", "restart_generators", "size_as_compiled"]
+__all__ = ["WINDOW_SEED", "Arrival", "Rerun", "Window", "compilation_of", "observe", "observed", "restart_generators",
+           "size_as_compiled"]
 
 #: the seed a rank's own generators restart from at a window's opening edge
 WINDOW_SEED = 0
@@ -83,6 +84,18 @@ class Window:
     log: Sequence[int] | None = None
     digest: Sequence[int] | bool = False
     wanted: Mapping[int, Mapping[int, Mapping[str, Sequence]]] | None = None
+
+
+def compilation_of(args: Any) -> dict[str, Any]:
+    """The compilation configuration vLLM's OpenAI server makes of the engine arguments ``args``, by the fields
+    `size_as_compiled` takes."""
+    from vllm.usage.usage_lib import UsageContext
+
+    cc = args.create_engine_config(UsageContext.OPENAI_API_SERVER).compilation_config
+    return {"mode": cc.mode.name, "cudagraph_mode": cc.cudagraph_mode.name,
+            "cudagraph_capture_sizes": list(cc.cudagraph_capture_sizes or []),
+            "max_cudagraph_capture_size": cc.max_cudagraph_capture_size, "splitting_ops": cc.splitting_ops,
+            "use_inductor_graph_partition": cc.use_inductor_graph_partition}
 
 
 def size_as_compiled(worker: Any, compilation: Mapping[str, Any]) -> dict[str, Any]:

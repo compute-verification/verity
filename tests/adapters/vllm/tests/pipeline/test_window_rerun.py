@@ -106,6 +106,23 @@ def test_a_rank_says_what_its_observer_kept_by_number_and_keeps_what_it_failed_w
     assert json.loads((tmp_path / "rank1" / "stats.json").read_text())["errors"][0]["error"] == "ValueError('a value of a request')"
 
 
+def test_a_served_line_s_compilation_is_what_vllm_s_server_makes_of_its_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fields `size_as_compiled` takes, read off the configuration vLLM makes for its OpenAI server."""
+    import sys
+
+    monkeypatch.setitem(sys.modules, "vllm", NS())
+    monkeypatch.setitem(sys.modules, "vllm.usage", NS())
+    monkeypatch.setitem(sys.modules, "vllm.usage.usage_lib", NS(UsageContext=NS(OPENAI_API_SERVER="server")))
+    made = NS(mode=NS(name="VLLM_COMPILE"), cudagraph_mode=NS(name="FULL_AND_PIECEWISE"), cudagraph_capture_sizes=(1, 8),
+              max_cudagraph_capture_size=8, splitting_ops=["attention"], use_inductor_graph_partition=False)
+    asked = []
+    args = NS(create_engine_config=lambda context: asked.append(context) or NS(compilation_config=made))
+    assert WR.compilation_of(args) == {
+        "mode": "VLLM_COMPILE", "cudagraph_mode": "FULL_AND_PIECEWISE", "cudagraph_capture_sizes": [1, 8],
+        "max_cudagraph_capture_size": 8, "splitting_ops": ["attention"], "use_inductor_graph_partition": False}
+    assert asked == ["server"]
+
+
 def test_an_eager_rank_sizes_each_batch_as_a_compiled_engine_does_and_still_executes_eagerly(monkeypatch: pytest.MonkeyPatch) -> None:
     """The runner's and the drafter's dispatchers resolve the compiled engine's mode and sizes through the runner's own
     rule, read under that engine's compilation configuration; the runner's own stays the eager one, under which vLLM
