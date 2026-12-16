@@ -82,9 +82,9 @@ else:
 
 use_checkout()
 
-from benchmarks.pouw.filler import scoring as S
-import arms as A
-from verity_bench import kit
+from benchmarks.pouw.filler import scoring as S  # noqa: E402 (after use_checkout sets the import roots)
+import arms as A  # noqa: E402 (after use_checkout sets the import roots)
+from verity_bench import kit  # noqa: E402 (after use_checkout sets the import roots)
 
 #: what the arms' runners read
 __all__ = [
