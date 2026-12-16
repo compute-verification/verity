@@ -31,7 +31,7 @@ from verity_vllm.program.frontend.target_profile import TargetProfile
 from .common import Unexpressible, kind
 from .step_needs import Need, _id
 
-__all__ = ["Request", "ServedNeeds"]
+__all__ = ["Request", "ServedNeeds", "capture_sizes", "step_requests"]
 
 #: the TRT-LLM-gen sparse MLA's keys a row (vLLM's sparse_mla_top_k): the indexer's top-k
 TOPK = 2048
@@ -57,6 +57,54 @@ class Request:
     drafts: int
     kept: int | None
     greedy: bool = True
+
+
+def capture_sizes(k: int, max_num_seqs: int, max_num_batched_tokens: int, largest: int = 1024) -> tuple[int, ...]:
+    """The token counts vLLM d9105ea80 captures its CUDA graphs at for an engine drafting ``k`` tokens (its
+    ``_set_cudagraph_sizes`` and ``adjust_cudagraph_sizes_for_spec_decode``): its default sizes up to ``largest`` and each
+    uniform decode's, every one rounded up to a multiple of a decoding request's k + 1 rows."""
+    q = k + 1
+    cap = min(max_num_seqs * q * 2, largest)
+    most = min(max_num_seqs, largest)
+    counts = {n for n in (1, 2, 4) if n <= most} | set(range(8, min(most + 1, 256), 8)) | set(range(256, most + 1, 16)) | {most}
+    uniform = {n * q for n in counts if n * q <= cap}
+    cap = min(max_num_batched_tokens, cap)
+    sizes = {s for s in (1, 2, 4, *range(8, 256, 8), *range(256, cap + 1, 16), *uniform) if s <= cap}
+    return tuple(sorted({-(-s // q) * q for s in sizes if -(-s // q) * q <= cap}))
+
+
+def step_requests(record: Mapping[str, Any], previous: Mapping[str, Any] | None, prompts: Mapping[str, int],
+                  greedy: Mapping[str, bool]) -> list[Request]:
+    """An advice step ``record``'s requests, read with the step before it (``previous``, None of the first) and each
+    request's prompt length and whether it samples greedily (its ``arrive`` record's).  A request's rows are a prompt's where
+    the step admits or resumes it or they start inside its prompt, and else one verified token and its drafts.  The scheduler
+    states a decoding request's start before it knows what the step before rejected of its drafts (async scheduling), so its
+    first row's true position is the stated start less those rows.  The rows a step's sample kept are the tokens it emitted, or the
+    record's ``kept`` where they differ; a record that states neither for a request that finishes short of its rows
+    (a trace older than ``kept``) leaves them unstated."""
+    def kept_of(rec: Mapping[str, Any], rid: str) -> int | None:
+        n = (rec.get("kept") or {}).get(rid, rec["emitted"].get(rid))
+        return None if n is None else int(n)
+
+    def prompt_rows(rec: Mapping[str, Any], rid: str, start: int) -> bool:
+        return rid in (rec.get("new") or ()) or rid in (rec.get("resumed") or ()) or start < int(prompts.get(rid, 0))
+
+    before = {rid: (int(start or 0), int(n)) for rid, start, n in previous["rows"]} if previous else {}
+    out = []
+    for rid, start, n in record["rows"]:
+        start, n = int(start or 0), int(n)
+        prompt = prompt_rows(record, rid, start)
+        if previous and rid in before and not prompt and not prompt_rows(previous, rid, before[rid][0]):
+            last = kept_of(previous, rid)
+            if last is not None:
+                start -= before[rid][1] - last
+        drafts = 0 if prompt else n - 1
+        kept = kept_of(record, rid)
+        short = rid not in (record.get("kept") or {}) and rid in (record.get("finished") or {})
+        if kept is not None and (not 1 <= kept <= drafts + 1 or short and kept < drafts + 1):
+            kept = None
+        out.append(Request(start, n, drafts, kept, bool(greedy.get(rid, True))))
+    return out
 
 
 class ServedNeeds:
@@ -132,16 +180,17 @@ class ServedNeeds:
             raise ValueError(f"kept rows {[r.kept for r in requests]} outside 1 to drafts + 1 ({[r.drafts for r in requests]})")
         later = [r.start + r.kept if r.kept is not None else range(r.start + 1, r.start + r.drafts + 2) for r in requests]
 
-        add([(self._shard(), M), (self._all_reduce(), R), (self._rmsnorm(M), M)])
-        for L in range(self.NL):
-            add(self._layer(M, R, keys, moe=L >= self.dense, indexer=L in self.indexer_layers))
+        add([(self.shard(), M), (self._all_reduce(), R), (self._rmsnorm(M), M)])
+        layers = Counter((L >= self.dense, L in self.indexer_layers) for L in range(self.NL))
+        for (moe, indexer), times in layers.items():
+            add([(nd, n * times) for nd, n in self._layer(M, R, keys, moe=moe, indexer=indexer)])
         add(self._draft_pass(M, R, keys, indexer=True))
         for _ in range(self.k - 1):
             add(self._draft_pass(M2, q, later, indexer=False))
         add(self._head(requests))
         return need
 
-    def _shard(self) -> Need:
+    def shard(self) -> Need:
         from verity_vllm.definitions.registry import b1_tp2
         return self._bind(b1_tp2.EmbeddingShard, VS=self.VS, H=self.H, START=self.rank * self.VS)
 
@@ -159,7 +208,7 @@ class ServedNeeds:
         the input norm at its launch, and its decoder layer."""
         from verity_vllm.definitions.registry import mtp_draft
         block = 1 << (self.H - 1).bit_length()
-        return [(self._shard(), n), (self._all_reduce(), n),
+        return [(self.shard(), n), (self._all_reduce(), n),
                 (self._bind(mtp_draft.MtpEhNorm, H=self.H, BLOCK=block, WARPS=EH_NORM_WARPS, EPS=self.EPS), n),
                 (self._cublas(M, 2 * self.H, self.H), M), (self._rmsnorm(M), M),
                 *self._layer(M, n, keys, moe=True, indexer=indexer)]

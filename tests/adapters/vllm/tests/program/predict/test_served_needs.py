@@ -11,7 +11,12 @@ import pytest
 
 from verity_vllm.engine.profiles.dense_generic import HF_CONFIG_DIR
 from verity_vllm.program.frontend.target_profile import TargetProfile
-from verity_vllm.program.predict.served_needs import Request, ServedNeeds
+from verity_vllm.program.predict.served_needs import (
+    Request,
+    ServedNeeds,
+    capture_sizes,
+    step_requests,
+)
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "served_needs_decode.json").read_text())
 FOLDS = FIXTURE["folds"]
@@ -72,3 +77,29 @@ def test_a_request_past_the_drafting_width_refuses_the_step(needs):
     got = S.step([Request(44890, 6, 5, 3), Request(76480, 66, 0, 1)], S.launch(72))
     assert {(n.route, n.id, n.exists): c for n, c in got.items()} == {("served-prefill", "rows{ROWS=66,KEYS=76546}", "no"): 1}
     assert all(n.gap for n in got)
+
+
+def test_the_capture_sizes_are_vllms_for_the_engines_limits():
+    """vLLM's sizes for an engine of 1,024 requests and 16,384 batched tokens drafting k tokens: the fold's launches."""
+    assert list(capture_sizes(FIXTURE["k"], 1024, 16384)) == FIXTURE["capture_sizes"]
+    assert capture_sizes(0, 4, 64) == (1, 2, 4, 8)
+
+
+def test_an_advice_steps_requests_are_read_with_the_step_before_it():
+    """A decoding request's stated start is corrected by the rows the step before it rejected; a request the step admits, or
+    whose rows start inside its prompt, runs a prompt's rows with no draft; a finishing request's kept rows are the record's
+    ``kept``, and unstated without it; a request whose rows ran after it finished has the kept rows the record states."""
+    prompts = {"a": 40, "b": 40, "c": 9, "d": 40, "e": 40}
+    before = {"kind": "step", "step": 6, "rows": [["a", 100, 6], ["b", 200, 6], ["e", 300, 6]], "emitted": {"a": 6, "b": 2, "e": 1},
+              "kept": {"e": 4}, "finished": {"e": {"reason": "stop"}}}
+    step = {"kind": "step", "step": 7, "rows": [["a", 106, 6], ["b", 206, 6], ["c", 8, 1], ["d", 0, 40], ["e", 306, 6]], "new": ["d"],
+            "emitted": {"a": 3, "b": 2, "c": 1}, "finished": {"b": {"reason": "stop"}}}
+    greedy = {"a": True, "b": True, "c": False, "d": True, "e": True}
+    assert step_requests(step, before, prompts, greedy) == [
+        Request(106, 6, 5, 3), Request(202, 6, 5, None), Request(8, 1, 0, 1, False), Request(0, 40, 0, None),
+        Request(304, 6, 5, None)]
+    stated = {**step, "kept": {"b": 6, "e": 5}}
+    assert [r.kept for r in step_requests(stated, before, prompts, greedy)] == [3, 6, 1, None, 5]
+    assert step_requests({**step, "rows": step["rows"][:1]}, None, prompts, greedy) == [Request(106, 6, 5, 3)]
+    after = {"kind": "step", "step": 8, "rows": [["d", 40, 6]], "emitted": {"d": 6}, "finished": {}}
+    assert step_requests(after, {**step, "emitted": {**step["emitted"], "d": 1}}, prompts, greedy) == [Request(40, 6, 5, 6)]
