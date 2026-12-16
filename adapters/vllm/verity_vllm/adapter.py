@@ -160,7 +160,7 @@ class Log:
 class _Compiled(Log):
     """An epoch's circuit description: `more` first compiles the advice appended since, where the epoch has the
     compiler. ``compile_s`` is the seconds the compiler's step function has taken, the reading and the writing of the
-    two logs left out."""
+    two logs left out; `read_bits`, the advice's length so far."""
 
     def __init__(self, path: Path, advice: Log | None, compiler: Compiler | None) -> None:
         super().__init__(path)
@@ -168,6 +168,11 @@ class _Compiled(Log):
         self.compile_s = 0.0
         if compiler is not None:
             path.write_bytes(b"")
+
+    @property
+    def read_bits(self) -> int | None:
+        """The bits of advice compiled so far, as the compiler counts them against its limit (None: no compiler)."""
+        return None if self._compiler is None else self._compiler.read_bits
 
     def compile(self) -> None:
         if self._compiler is None or self._advice is None:

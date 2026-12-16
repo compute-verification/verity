@@ -147,6 +147,9 @@ def test_an_epoch_recorded_as_advice_and_values_apart_reads_and_compiles_as_one_
                                    if r["kind"] == "step" else r for r in ADVICE]
     assert not any({"prompt", "tokens", "sampling"} & set(r) for r in two.advice)
     assert list(two.circuit) == list(one.circuit)
+    # the advice's length is the advice apart from its values, however the epoch was recorded
+    assert one.circuit.read_bits == two.circuit.read_bits == 8 * two.advice.path.stat().st_size
+    assert one.advice.path.stat().st_size > two.advice.path.stat().st_size
     blocks = [A.StageOne(0), A.StageOne(1)]
     got, want = two.rematerialize_io(blocks), one.rematerialize_io(blocks)
     for b in blocks:

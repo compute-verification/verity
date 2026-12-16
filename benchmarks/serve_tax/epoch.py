@@ -378,7 +378,7 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
         epoch = adapter.open_epoch()
         circuit, advice = list(epoch.circuit), list(epoch.advice)
         out["circuit"] = described(circuit, advice, epoch.circuit.compile_s,
-                                   (epoch.advice.path.stat().st_size, epoch.circuit.path.stat().st_size))
+                                   (epoch.circuit.read_bits // 8, epoch.circuit.path.stat().st_size))
         out["circuit"]["describe_s"] = time.monotonic() - t
     except Unexpressible as e:
         epoch, circuit = Epoch(adapter.dir, None, adapter), []

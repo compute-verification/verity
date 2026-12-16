@@ -8,8 +8,9 @@ length and sampling (kept one step past its finish: under async scheduling the s
 holds its row), each template, segment and wiring named so far, with each template's unit count, and the stage-one block
 the next step is in.
 `compile_records` scans it over a whole advice. An advice is at most the length its compiler was registered with
-(``advice_bits``, the public advice length limit), the bits of its records' lines as the step trace writes them, and
-the compiler refuses a record past it.
+(``advice_bits``, the public advice length limit), the bits of its records' lines as the step trace writes them apart
+from their request values (`step_trace.split`: of an advice recorded as one file, its records without them), and the
+compiler refuses a record past it.
 
 A circuit record is one JSON object, of ``kind``:
 
@@ -41,7 +42,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
 from typing import Any
 
-from verity_vllm.engine.step_trace import record_line, sampling_kinds
+from verity_vllm.engine.step_trace import ADVICE_SCHEMA, record_line, sampling_kinds, split
 from verity_vllm.program.predict import served_needs
 from verity_vllm.program.predict.phi import Phi
 from verity_vllm.program.predict.served_wires import ServedWires, registered_weight_fields
@@ -59,6 +60,7 @@ class Compiler:
     def __init__(self, phi: Phi, *, flashinfer_sampler: bool = True, advice_bits: int | None = None) -> None:
         self.phi, self.needs = phi, StepNeeds(phi, routes={})
         self.advice_bits, self.read_bits = advice_bits, 0
+        self._split = True
         self.served: served_needs.ServedNeeds | None = None
         self.wires: ServedWires | None = None
         self.named: set[str] = set()
@@ -129,7 +131,10 @@ class Compiler:
 
     def feed(self, record: Mapping[str, Any]) -> list[dict[str, Any]]:
         """The circuit records one advice record appends; refused where it takes the advice past ``advice_bits``."""
-        self.read_bits += 8 * len(record_line(dict(record)).encode())
+        if record["kind"] == "header":
+            self._split = record.get("advice") == ADVICE_SCHEMA
+        advice = dict(record) if self._split else split(dict(record))[0]
+        self.read_bits += 8 * len(record_line(advice).encode())
         if self.advice_bits is not None and self.read_bits > self.advice_bits:
             raise ValueError(f"the advice is past the {self.advice_bits} bits its compiler is registered for: its "
                              f"{record['kind']} record takes it to {self.read_bits}")
