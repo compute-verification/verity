@@ -20,6 +20,7 @@ pytest.importorskip("torch")
 from tests import fake_vllm
 from tests.pipeline.test_carried_pool import BLOCK_BYTES, edge_dir, rows_of, worker
 from verity_vllm import adapter as A
+from verity_vllm.engine import step_trace as ST
 from verity_vllm.pipeline import carried_pool as P
 from verity_vllm.pipeline import epoch_plugin as EP
 from verity_vllm.program.predict.epoch_circuit import Compiler
@@ -58,10 +59,20 @@ def phi():
     return workload_phi(CLASS_G_ROW, "GLM53")
 
 
-def served(d: Path, upto: int = len(ADVICE)) -> list[NS]:
-    """The epoch's record in ``d``, its advice as far as record ``upto``, and the two ranks whose K/V its pages are of."""
+def served(d: Path, upto: int = len(ADVICE), split: bool = False) -> list[NS]:
+    """The epoch's record in ``d``, its advice as far as record ``upto``, and the two ranks whose K/V its pages are of.
+    ``split``: recorded as the plugin records it, the advice and the request values apart (`step_trace.split`); else
+    as one log, as an epoch recorded before them was."""
     d.mkdir(parents=True, exist_ok=True)
-    (d / EP.ADVICE).write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in ADVICE[:upto]))
+
+    def line(r: dict) -> str:
+        return json.dumps(r, separators=(",", ":")) + "\n"
+    if split:
+        parts = [ST.split(r) for r in ADVICE[:upto]]
+        (d / EP.ADVICE).write_text("".join(line(a) for a, _ in parts))
+        (d / EP.VALUES).write_text("".join(line(v) for _, v in parts if v is not None))
+    else:
+        (d / EP.ADVICE).write_text("".join(line(r) for r in ADVICE[:upto]))
     ws = [worker(r, 2) for r in range(2)]
     steps = [r["before_step"] for r in ADVICE if r["kind"] == "boundary"]
     for k in range(3):
@@ -124,6 +135,24 @@ def test_a_stage_one_blocks_values_are_read_from_storage(tmp_path: Path) -> None
     assert outs["kv/rank1/blocks"].tolist() == [3] and outs["kv/from"] == {"1": [1], "2": [3]}
     with pytest.raises(LookupError, match="the epoch holds no boundary 3"):
         epoch.rematerialize_io([A.StageOne(2)])
+
+
+def test_an_epoch_recorded_as_advice_and_values_apart_reads_and_compiles_as_one_recorded_as_one_log(tmp_path: Path, phi) -> None:
+    """The advice holds no request value, and the adapter joins the values back where a block's ports need them."""
+    served(tmp_path / "one")
+    served(tmp_path / "two", split=True)
+    one, two = A.Epoch(tmp_path / "one", Compiler(phi)), A.Epoch(tmp_path / "two", Compiler(phi))
+    assert list(two.records()) == [{**r, "advice": ST.ADVICE_SCHEMA} if r["kind"] == "header" else
+                                   {**r, "finished": {k: {**f, "stop_reason": None} for k, f in r["finished"].items()}}
+                                   if r["kind"] == "step" else r for r in ADVICE]
+    assert not any({"prompt", "tokens", "sampling"} & set(r) for r in two.advice)
+    assert list(two.circuit) == list(one.circuit)
+    blocks = [A.StageOne(0), A.StageOne(1)]
+    got, want = two.rematerialize_io(blocks), one.rematerialize_io(blocks)
+    for b in blocks:
+        assert got[b][0] == want[b][0] and got[b][1]["tokens"] == want[b][1]["tokens"]
+    two.release()
+    assert not two.values.path.exists() and not two.advice.path.exists()
 
 
 RANKS, VALUES, BEFORE = 8, 3, 1000

@@ -2,6 +2,7 @@
 it found it."""
 from __future__ import annotations
 
+import json
 import threading
 from types import SimpleNamespace
 
@@ -52,9 +53,12 @@ class _HeldPath:
 
 def _served(path, **kw) -> tuple[FakeScheduler, ST.StepTrace]:
     held = isinstance(path, _HeldPath)
-    trace = ST.StepTrace(path.path if held else path, **kw)
+    values = kw.pop("values", None)
+    trace = ST.StepTrace(path.path if held else path, values=values.path if isinstance(values, _HeldPath) else values, **kw)
     if held:
         trace.path = path
+    if isinstance(values, _HeldPath):
+        trace.values = values
     sched = FakeScheduler(budget=8, max_seqs=4)
     return sched, trace.install(sched)
 
@@ -450,6 +454,84 @@ def test_a_trace_with_ids_holds_each_prompt_and_each_steps_tokens_and_one_withou
     assert emitted == {"a": [5, 6, 2], "b": [7, 7, 7]}
     stripped = [{k: v for k, v in r.items() if k not in ("prompt", "tokens")} for r in recs]
     assert stripped == plain.records and not any("prompt" in r or "tokens" in r for r in plain.records)
+
+
+def _sampled_plan() -> dict[int, list[FakeRequest]]:
+    seeded = FakeRequest("c", list(range(30, 35)), [8, 9, 9, 9], 4,
+                         sampling_params=SimpleNamespace(temperature=0.7, top_p=0.9, seed=3, max_tokens=4), stop_reason=9)
+    return {**_plan(), 1: [seeded]}
+
+
+VALUE_FIELDS = ("prompt", "tokens", "sampling", "eos_token_id", "stop_reason")
+
+
+def _fields(rec) -> set[str]:
+    out = set(rec)
+    for v in rec.values():
+        if isinstance(v, dict):
+            for x in v.values():
+                if isinstance(x, dict):
+                    out |= set(x)
+    return out
+
+
+def test_a_trace_written_as_two_files_holds_the_request_values_apart_from_the_advice_and_joins_to_the_one_file(tmp_path):
+    """The epoch's advice is charged at its length and its request values enter through ports: the advice file holds no
+    value (an arrival's sampling as the kinds the compiler reads), and the two files join to the trace written as one."""
+    sched, one = _served(tmp_path / "one.jsonl", ids=True)
+    drive(sched, _sampled_plan(), abort_at={3: "b"})
+    one.uninstall()
+    sched, two = _served(tmp_path / "advice.jsonl", ids=True, values=tmp_path / "values.jsonl")
+    drive(sched, _sampled_plan(), abort_at={3: "b"})
+    two.uninstall()
+    whole, advice = ST.load(tmp_path / "one.jsonl"), ST.load(tmp_path / "advice.jsonl")
+    values = [json.loads(line) for line in (tmp_path / "values.jsonl").read_text().splitlines()]
+    assert {r["kind"] for r in whole} >= {"arrive", "step", "finish"} and two.records == one.records
+    assert not any(_fields(r) & set(VALUE_FIELDS) for r in advice)
+    assert advice[0]["advice"] == ST.ADVICE_SCHEMA and values[0] == {"kind": "header", "schema": ST.VALUES_SCHEMA}
+    assert {r["request"]: r["kinds"] for r in advice if r["kind"] == "arrive"} == {
+        "a": ["greedy"], "b": ["greedy"], "c": ["seeded", "top_p"]}
+    assert any(r["stop_reason"] == {"c": 9} for r in values if r["kind"] == "step")
+    joined = list(ST.joined(advice, values))
+    assert [{k: v for k, v in r.items() if k != "advice"} for r in joined] == whole
+    with pytest.raises(LookupError, match="not written yet"):
+        list(ST.joined(advice, values[:-1]))
+    with pytest.raises(LookupError, match="they are absent"):
+        list(ST.joined(advice, None))
+    with pytest.raises(ValueError, match="not one trace's"):
+        list(ST.joined(advice, [values[0], *values[2:]]))
+
+
+def test_a_trace_written_as_two_files_by_a_writer_holds_the_same_bytes_and_the_engine_never_writes_either(tmp_path):
+    sched, plain = _served(tmp_path / "plain.jsonl", ids=True, values=tmp_path / "plain-values.jsonl")
+    drive(sched, _sampled_plan())
+    plain.window(0, "close")
+    plain.uninstall()
+    gate = threading.Event()
+    sched, trace = _served(_HeldPath(tmp_path / "written.jsonl", gate), writer=True, keep=False, ids=True,
+                           values=_HeldPath(tmp_path / "values.jsonl", gate))
+    drive(sched, _sampled_plan())
+    trace.window(0, "close")
+    assert (tmp_path / "written.jsonl").read_bytes() == b"" == (tmp_path / "values.jsonl").read_bytes()
+    gate.set()
+    trace.drain()
+    trace.uninstall()
+    assert (tmp_path / "written.jsonl").read_bytes() == (tmp_path / "plain.jsonl").read_bytes()
+    assert (tmp_path / "values.jsonl").read_bytes() == (tmp_path / "plain-values.jsonl").read_bytes()
+
+
+def test_a_record_split_and_joined_is_the_record():
+    for rec in ({"kind": "arrive", "request": "a", "before_step": 3, "after_empty": 1, "prompt_len": 2, "eos_token_id": [2, 3],
+                 "sampling": {"temperature": 1.0, "top_k": 5, "repetition_penalty": 1.1}, "prompt": [4, 5], "t": 1.5},
+                {"kind": "step", "step": 4, "rows": [["a", 0, 2]], "emitted": {"a": 1}, "tokens": {"a": [6]},
+                 "finished": {"a": {"reason": "stop", "stop_reason": "</s>"}}},
+                {"kind": "finish", "request": "a", "after_step": 4, "reason": "abort", "stop_reason": None, "outside": True}):
+        advice, values = ST.split(rec)
+        assert ST.join(advice, values) == rec and not _fields(advice) & set(VALUE_FIELDS)
+    assert ST.split({"kind": "arrive", "request": "a", "sampling": {"temperature": 1.0, "top_k": 5, "repetition_penalty": 1.1}})[
+        0]["kinds"] == ["random", "top_k", "penalties"]
+    for rec in ({"kind": "boundary", "boundary": 1, "before_step": 4}, {"kind": "reset", "before_step": 4}):
+        assert ST.split(rec) == (rec, None)
 
 
 def test_a_step_states_the_tokens_its_sample_kept_where_a_request_finishes_or_emitted_other_than_them():

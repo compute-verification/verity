@@ -10,10 +10,17 @@ values. Only the prover's code calls it; the adapter commits, samples, proves an
     epoch.rematerialize_io(blocks)       # {block: (inputs, outputs)}
     epoch.release()                      # deletes what the adapter kept of the epoch's values
 
-An epoch is a stored record, a directory another process reads too: the serving engine core writes its advice and the
-K/V cache at each boundary there (`pipeline.epoch_plugin`, under vLLM's own server), and `Epoch.circuit` compiles the
-advice into the description beside it (`program.predict.epoch_circuit`), in the caller's process and never on the engine's
-thread. One engine core records one epoch.
+An epoch is a stored record, a directory another process reads too: the serving engine core writes its advice, the
+request values beside it and the K/V cache at each boundary there (`pipeline.epoch_plugin`, under vLLM's own server),
+and `Epoch.circuit` compiles the advice into the description beside it (`program.predict.epoch_circuit`), in the
+caller's process and never on the engine's thread. One engine core records one epoch.
+
+Of the two logs, `pipeline.epoch_plugin.ADVICE` is the advice, charged at its length: the scheduler's choices, and
+of each request only what the compiler reads (its prompt's length, the kinds of its sampling, when it finished).
+`pipeline.epoch_plugin.VALUES` is values, which enter a block through its ports and are never advice: each request's
+prompt ids, sampling parameters and end token, by request, and the ids each step emitted and the stop each request
+finished at, by step (`engine.step_trace.split`). The adapter joins the two (`engine.step_trace.joined`); an epoch
+recorded as one log, without `VALUES`, holds the values in the advice's records.
 
 A stage-one block (`StageOne`) is the engine steps between two boundaries. Its values come from storage: in, the K/V
 cache at its first boundary (the cache's index, and for each cached block the boundary whose pages hold its rows: the
@@ -177,7 +184,7 @@ class _Compiled(Log):
 
 def _compiler_files() -> list[Path]:
     package = Path(__file__).resolve().parent
-    return sorted((package / "program" / "predict").glob("*.py"))
+    return sorted([*(package / "program" / "predict").glob("*.py"), package / "engine" / "step_trace.py"])
 
 
 class Adapter:
@@ -227,6 +234,7 @@ class Epoch:
         self.dir, self.adapter = Path(directory), adapter
         self.dir.mkdir(parents=True, exist_ok=True)
         self.advice = Log(self.dir / plugin.ADVICE)
+        self.values = Log(self.dir / plugin.VALUES)
         self.circuit: Log = _Compiled(self.dir / plugin.CIRCUIT, Log(self.dir / plugin.ADVICE) if compiler else None,
                                       compiler)
         self.replays: dict[int, dict[str, Any]] = {}
@@ -252,13 +260,21 @@ class Epoch:
         return last.startswith(b"{") and json.loads(last).get("kind") == "close"
 
     def release(self) -> None:
-        """Delete what the adapter kept of the epoch's values: the K/V at each boundary, the advice, which holds every
-        token, and the replays' records. The description, which holds none, stays."""
+        """Delete what the adapter kept of the epoch's values: the K/V at each boundary, the request values, the advice
+        (which an epoch recorded as one log holds them in) and the replays' records. The description, which holds none,
+        stays."""
         if not self.closed:
             raise RuntimeError("the epoch is open: its engine core still appends to it")
         for name in (plugin.BOUNDARIES, RECORDED, plugin.CUT):
             shutil.rmtree(self.dir / name, ignore_errors=True)
+        self.values.path.unlink(missing_ok=True)
         self.advice.path.unlink(missing_ok=True)
+
+    def records(self) -> Iterator[dict[str, Any]]:
+        """The advice's records, each with its request values (the module's docstring)."""
+        from verity_vllm.engine.step_trace import joined
+
+        return joined(self.advice, self.values if self.values.path.is_file() else None)
 
     # ------------------------------------------------------------------------------------------------- stage one
 
@@ -286,7 +302,7 @@ class Epoch:
         last = max(w["hi"] for w in out.values())
         opens: dict[str, dict[str, Any]] = {}
         reset = False
-        for r in self.advice:
+        for r in self.records():
             kind = r["kind"]
             if kind == "header":
                 for w in out.values():

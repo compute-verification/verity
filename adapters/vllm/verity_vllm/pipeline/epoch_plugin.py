@@ -3,9 +3,13 @@
 With ``VERITY_EPOCH`` set, a JSON object (`epoch_config`), the engine core keeps under its ``dir`` what
 `verity_vllm.adapter` reads back as an epoch:
 
-- `ADVICE`: the scheduler's step trace (`verity_vllm.engine.step_trace.StepTrace`) with each request's prompt ids and
-  the ids each step emitted, written as it happens by a thread of its own: every arrival, step, boundary and reset of
-  the prefix cache, then the epoch's ``close``, which holds the seconds the records took on the engine's thread;
+- `ADVICE`: the advice, the scheduler's step trace (`verity_vllm.engine.step_trace.StepTrace`) without the request
+  values, written as it happens by a thread of its own: every arrival (its sampling as the kinds the sampler routes it
+  by), step, boundary and reset of the prefix cache, then the epoch's ``close``, which holds the seconds the records
+  took on the engine's thread;
+- `VALUES`: the request values beside it, written by the same thread (`step_trace.split`): each arrival's prompt ids,
+  sampling parameters and end token by request, and the ids each step emitted and the stop each request finished at
+  by step;
 - `BOUNDARIES`: the K/V cache at each boundary (`verity_vllm.pipeline.carried_pool`): boundary 0 before the engine's
   first step, then one at each cut (`verity_vllm.pipeline.cut_plugin`, `CUT` its log), ``every_s`` seconds or
   ``every_steps`` scheduler steps apart; at each, every request is stopped and what the steps since the last one wrote
@@ -30,14 +34,15 @@ from typing import Any
 from verity_vllm import settings
 from verity_vllm.pipeline.carried_pool import CarriedPool, trace_of
 
-__all__ = ["ADVICE", "BOUNDARIES", "CIRCUIT", "CLOSE", "CUT", "EPOCH_ENV", "LOOK_S", "Boundary", "epoch_config", "make",
-           "record", "register"]
+__all__ = ["ADVICE", "BOUNDARIES", "CIRCUIT", "CLOSE", "CUT", "EPOCH_ENV", "LOOK_S", "VALUES", "Boundary", "epoch_config",
+           "make", "record", "register"]
 
 #: `register`'s configuration, a JSON object (`epoch_config`)
 EPOCH_ENV = "VERITY_EPOCH"
-#: an epoch's files under its directory: the advice, the circuit description compiled from it, each boundary's K/V
-#: cache, the cut's log, and the file whose presence closes the epoch at its next boundary
-ADVICE, CIRCUIT, BOUNDARIES, CUT, CLOSE = "advice.jsonl", "circuit.jsonl", "boundaries", "cut", "close"
+#: an epoch's files under its directory: the advice, the request values beside it, the circuit description compiled
+#: from the advice, each boundary's K/V cache, the cut's log, and the file whose presence closes the epoch at its next
+#: boundary
+ADVICE, VALUES, CIRCUIT, BOUNDARIES, CUT, CLOSE = "advice.jsonl", "values.jsonl", "circuit.jsonl", "boundaries", "cut", "close"
 #: the seconds between two looks for `CLOSE`, on the engine core's thread
 LOOK_S = 1.0
 
@@ -112,16 +117,19 @@ def make(cfg: Mapping[str, Any]) -> Callable[[Any], Boundary]:
 
 
 def record(sched: Any, directory: Path) -> Any:
-    """Put the epoch's advice recorder on the scheduler ``sched``: its step trace with ids, written to
-    ``directory``/`ADVICE` by a thread of its own, each reset of the prefix cache a record of it. Refused where the
-    directory already holds an advice: an epoch is one engine's."""
+    """Put the epoch's advice recorder on the scheduler ``sched``: its step trace with ids, written by a thread of its
+    own as two files, the advice to ``directory``/`ADVICE` and the request values to ``directory``/`VALUES`, each
+    reset of the prefix cache a record of it. Refused where the directory already holds either: an epoch is one
+    engine's."""
     from verity_vllm.engine.hooks import Hooks
     from verity_vllm.engine.step_trace import StepTrace
 
-    path = Path(directory) / ADVICE
-    if path.exists():
-        raise RuntimeError(f"{path} exists: an epoch's directory holds one engine's record, so give this engine its own")
-    trace = StepTrace(path, clock=time.time, writer=True, keep=False, ids=True, timer=time.perf_counter).install(sched)
+    path, values = Path(directory) / ADVICE, Path(directory) / VALUES
+    for p in (path, values):
+        if p.exists():
+            raise RuntimeError(f"{p} exists: an epoch's directory holds one engine's record, so give this engine its own")
+    trace = StepTrace(path, clock=time.time, writer=True, keep=False, ids=True, timer=time.perf_counter,
+                      values=values).install(sched)
 
     def noted(reset: Callable[..., bool]) -> Callable[..., bool]:
         def reset_prefix_cache(*a: Any, **kw: Any) -> bool:

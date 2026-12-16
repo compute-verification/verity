@@ -29,7 +29,8 @@ The trace is one JSON document per line (`SCHEMA`): a ``header`` (the scheduler'
 ``finish`` records in the order they happened, and on a server whose Commit runs in windows, each window's ``open`` and ``close``
 (`StepTrace.window`), and on one that takes boundaries between its steps, each ``boundary`` (`StepTrace.boundary`), each
 ``reset`` of its prefix cache (`StepTrace.reset`) and, where the trace ends before the engine does, its ``close``
-(`StepTrace.close`).  `load` reads it back.  `verity_vllm.pipeline.advice` turns a trace and the run's Commit record into the compiler's advice.
+(`StepTrace.close`).  An epoch's trace is written as two files (`split`): the advice, which holds no request value, and
+the request values beside it, keyed by request and by step; `joined` reads the two as one.  `load` reads it back.  `verity_vllm.pipeline.advice` turns a trace and the run's Commit record into the compiler's advice.
 """
 from __future__ import annotations
 
@@ -37,15 +38,15 @@ import atexit
 import json
 import threading
 from collections import deque
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import IO, Any
 
 from verity_vllm.engine import handle, scheduler_step
 from verity_vllm.engine.runner_step import Rank
 
-__all__ = ["SCHEMA", "SERVED", "StepTrace", "load", "parse", "record_line", "sampled_counts", "scheduler_config", "step_geometry",
-           "step_record", "steps"]
+__all__ = ["ADVICE_SCHEMA", "SCHEMA", "SERVED", "VALUES_SCHEMA", "StepTrace", "join", "joined", "load", "parse", "record_line",
+           "sampled_counts", "sampling_kinds", "scheduler_config", "split", "step_geometry", "step_record", "steps"]
 
 #: `records.schema_ids.STEP_TRACE_SCHEMA`'s string, written here: suites outside the adapter list the files this module
 #: imports one by one (`benchmarks/network_traces` and `benchmarks/serve_tax`, their `[tool.verity.tests] inputs`)
@@ -66,6 +67,13 @@ SPECULATIVE = ("method", "num_speculative_tokens", "num_speculative_tokens_per_b
                "disable_padded_drafter_batch", "disable_eagle_block_drop", "use_local_argmax_reduction",
                "enable_adaptive_verification", "disable_lookahead_block_hashes", "draft_lm_head_quantization",
                "fly_window_size", "fly_entropy_threshold", "fly_entropy_top_k")
+#: the formats of a trace written as two files (`StepTrace`'s ``values``, `split`): the advice's header names its
+#: format, and the request values' header theirs
+ADVICE_SCHEMA, VALUES_SCHEMA = "verity-vllm/epoch-advice/v1", "verity-vllm/epoch-values/v1"
+#: an ``arrive`` record's fields that are request values: its prompt ids, its sampling parameters and its end token
+ARRIVE_VALUES = ("prompt", "sampling", "eos_token_id")
+#: the sampling parameters that leave a request's outputs out of what its next token is selected from, by their default
+PENALTIES = (("presence_penalty", 0.0), ("frequency_penalty", 0.0), ("repetition_penalty", 1.0))
 #: how often a trace's writer thread writes the records handed it when no `drain` asks sooner: the engine thread hands
 #: it a record without waking it
 WRITE_EVERY_S = 0.05
@@ -80,6 +88,91 @@ _ENCODE = json.JSONEncoder(separators=(",", ":"), check_circular=False).encode
 def record_line(rec: dict[str, Any]) -> str:
     """``rec`` as the trace's file holds it: one compact JSON document and its newline."""
     return _ENCODE(rec) + "\n"
+
+
+def sampling_kinds(sampling: dict[str, Any]) -> tuple[str, ...]:
+    """A request's sampling parameters (an ``arrive`` record's) as the sampler routes them: ``greedy``, ``seeded`` or
+    ``random``, then each filter and extra it applies (``top_k``, ``top_p``, ``min_p``, ``penalties``)."""
+    kinds = ["greedy" if float(sampling.get("temperature") or 0.0) < 1e-5 else
+             "seeded" if sampling.get("seed") is not None else "random"]
+    if kinds[0] != "greedy":
+        kinds += [k for k, on in (("top_k", int(sampling.get("top_k") or 0) > 0),
+                                  ("top_p", float(sampling.get("top_p") or 1.0) < 1.0),
+                                  ("min_p", float(sampling.get("min_p") or 0.0) > 0.0)) if on]
+    if any(float(sampling.get(name) or default) != default for name, default in PENALTIES):
+        kinds.append("penalties")
+    return tuple(kinds)
+
+
+def split(rec: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """``rec`` as a trace written as two files holds it: its advice record, and its record of request values, None
+    where it holds none. An ``arrive``'s values are its `ARRIVE_VALUES`, and its advice states its sampling as the
+    kinds the sampler routes it by (``kinds``, `sampling_kinds`); a ``step``'s are the ids each request emitted
+    (``tokens``) and the stop string or token each finished at (``stop_reason``), as an outside ``finish``'s is. A
+    record of values is keyed as its advice record is: by request, or by step. `join` makes ``rec`` again."""
+    kind = rec["kind"]
+    if kind == "header":
+        return {**rec, "advice": ADVICE_SCHEMA}, {"kind": "header", "schema": VALUES_SCHEMA}
+    if kind == "arrive":
+        advice = {k: v for k, v in rec.items() if k not in ARRIVE_VALUES}
+        advice["kinds"] = list(sampling_kinds(rec.get("sampling") or {}))
+        return advice, {"kind": kind, "request": rec["request"], **{k: rec[k] for k in ARRIVE_VALUES if k in rec}}
+    if kind == "step":
+        finished = rec["finished"]
+        advice = {k: v for k, v in rec.items() if k != "tokens"}
+        advice["finished"] = {rid: {k: v for k, v in f.items() if k != "stop_reason"} for rid, f in finished.items()}
+        values = {"kind": kind, "step": rec["step"], "stop_reason": {rid: f.get("stop_reason") for rid, f in finished.items()}}
+        if "tokens" in rec:
+            values["tokens"] = rec["tokens"]
+        return advice, values
+    if kind == "finish":
+        return ({k: v for k, v in rec.items() if k != "stop_reason"},
+                {"kind": kind, "request": rec["request"], "stop_reason": rec.get("stop_reason")})
+    return rec, None
+
+
+def join(advice: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
+    """The record `split` made ``advice`` and ``values`` of, refused where they are not one record's."""
+    kind = advice["kind"]
+    key = "step" if kind == "step" else "request"
+    if values.get("kind") != kind or values.get(key) != advice.get(key):
+        raise ValueError(f"the request values' record {values.get('kind')} {values.get(key)!r} is not the advice's "
+                         f"{kind} {advice.get(key)!r}'s: the two files are not one trace's")
+    if kind == "arrive":
+        out = {k: v for k, v in advice.items() if k != "kinds"}
+        out.update({k: values[k] for k in ARRIVE_VALUES if k in values})
+        return out
+    if kind == "step":
+        stops = values["stop_reason"]
+        out = {**advice, "finished": {rid: {**f, "stop_reason": stops.get(rid)} for rid, f in advice["finished"].items()}}
+        if "tokens" in values:
+            out["tokens"] = values["tokens"]
+        return out
+    return {**advice, "stop_reason": values["stop_reason"]}
+
+
+def joined(advice: Iterable[dict[str, Any]], values: Iterable[dict[str, Any]] | None) -> Iterator[dict[str, Any]]:
+    """The records of a trace written as two files (`split`), each advice record with its request values: those of
+    ``values``, in the same order; where ``values`` is None, a trace written as one file, whose records hold their
+    values. Refused where an advice record's values are not (yet) in ``values``."""
+    if values is None:
+        for rec in advice:
+            if rec["kind"] == "header" and rec.get("advice") == ADVICE_SCHEMA:
+                raise LookupError("the advice is written apart from its request values, and they are absent")
+            yield rec
+        return
+    them = iter(values)
+    for rec in advice:
+        if rec["kind"] == "header":
+            if (v := next(them, None)) is None or v.get("schema") != VALUES_SCHEMA:
+                raise LookupError(f"the request values do not open with a {VALUES_SCHEMA} header")
+            yield rec
+        elif rec["kind"] in ("arrive", "step", "finish"):
+            if (v := next(them, None)) is None:
+                raise LookupError(f"the request values of the advice's {rec['kind']} record are not written yet")
+            yield join(rec, v)
+        else:
+            yield rec
 
 
 def _same(rid: str) -> str:
@@ -215,14 +308,17 @@ class StepTrace:
     until a reader of the file sees every record so far, and a failed write, or a record the writer cannot encode, is raised
     on the engine thread at its next record.  ``ids``: each ``arrive`` also holds the request's prompt
     ids (``prompt``) and each ``step`` the ids each request emitted in it (``tokens``), which are request values.
+    ``values``: the trace is written as two files (`split`), the advice at ``path`` and the request values at
+    ``values``, by the writer thread where there is one; `records` keeps each record whole.
     ``timer``: `spent` adds up the seconds, by it, that making the arrive and step records took on the engine's thread,
     and the trace's ``close`` holds them (``recorded_s``)."""
 
     def __init__(self, path: str | Path | None = None, *, request_id: Callable[[str], str] | None = None,
                  clock: Callable[[], float] | None = None, writer: bool = False, keep: bool = True, ids: bool = False,
-                 timer: Callable[[], float] | None = None) -> None:
+                 timer: Callable[[], float] | None = None, values: str | Path | None = None) -> None:
         self.timer, self.spent = timer, 0.0
         self.path = Path(path) if path is not None else None
+        self.values = Path(values) if values is not None else None
         self.ids = ids
         self.request_id = request_id or _same
         self.clock = clock                      # when given, each arrive and step record carries its reading `t`
@@ -235,6 +331,7 @@ class StepTrace:
         self._pending: dict[int, int] = {}      # id(SchedulerOutput) -> its step
         self._preempted: set[str] = set()       # the requests preempted and not scheduled since
         self._fh: IO[str] | None = None
+        self._vfh: IO[str] | None = None
         self.sched: Any = None
         self.writer = writer
         self._lines: deque | None = None        # the writer thread's: (record, flush), a drain's Event, None to stop
@@ -269,26 +366,55 @@ class StepTrace:
         if self._fh is None:
             return
         if (lines := self._lines) is None:
-            self._fh.write(record_line(rec))
+            if self._vfh is None:
+                self._fh.write(record_line(rec))
+            else:
+                advice: list[str] = []
+                values: list[str] = []
+                self._lines_of(rec, advice, values)
+                self._write_split(advice, values, self._fh, self._vfh)
             if flush:
-                self._fh.flush()
+                self._flush()
             return
         if self._failed is not None:
             raise self._failed
         lines.append((rec, flush))
+
+    def _flush(self) -> None:
+        if self._vfh is not None:
+            self._vfh.flush()
+        if self._fh is not None:
+            self._fh.flush()
+
+    @staticmethod
+    def _lines_of(rec: dict[str, Any], advice: list[str], values: list[str]) -> None:
+        """``rec``'s lines in a trace written as two files (`split`), appended to the two files' lists."""
+        a, v = split(rec)
+        line = record_line(a)
+        if v is not None:
+            values.append(record_line(v))
+        advice.append(line)
+
+    @staticmethod
+    def _write_split(advice: list[str], values: list[str], fh: IO[str], vfh: IO[str]) -> None:
+        """The two files' lines, the values' first: a reader that sees an advice record finds its values once both
+        are flushed."""
+        vfh.write("".join(values))
+        fh.write("".join(advice))
 
     def _write(self) -> None:
         """The writer thread: every `WRITE_EVERY_S`, or at once when a drain or `uninstall` wakes it, the lines of the records
         handed it so far as `_emit` would write them, in one write, flushed where one of them would be, and then each drain's
         event among them set. After a failed write, or a record it cannot encode, it writes nothing more, but still sets
         every drain's event."""
-        lines, fh, wake = self._lines, self._fh, self._wake
+        lines, fh, vfh, wake = self._lines, self._fh, self._vfh, self._wake
         assert lines is not None and fh is not None     # `install` sets both before it starts this thread, and
         stop = False                                    # `uninstall` joins it before it clears them
         while not stop:
             wake.wait(WRITE_EVERY_S)
             wake.clear()
             out: list[str] = []
+            vout: list[str] = []
             flush = False
             done: list[threading.Event] = []
             unencoded: TypeError | ValueError | None = None
@@ -305,14 +431,22 @@ class StepTrace:
                 flush = flush or f
                 if self._failed is None and unencoded is None:
                     try:
-                        out.append(rec if isinstance(rec, str) else
-                                   record_line(step_record(*rec)) if isinstance(rec, tuple) else record_line(rec))
+                        made = step_record(*rec) if isinstance(rec, tuple) else rec
+                        if vfh is None:
+                            out.append(made if isinstance(made, str) else record_line(made))
+                        else:
+                            self._lines_of(made, out, vout)
                     except (TypeError, ValueError) as e:
                         unencoded = e
             if self._failed is None and (out or flush):
                 try:
-                    fh.write("".join(out))
+                    if vfh is None:
+                        fh.write("".join(out))
+                    else:
+                        self._write_split(out, vout, fh, vfh)
                     if flush:
+                        if vfh is not None:
+                            vfh.flush()
                         fh.flush()
                 except (OSError, ValueError) as e:
                     self._failed = e
@@ -324,8 +458,7 @@ class StepTrace:
     def drain(self) -> None:
         """Every record so far in the file and flushed, for a reader of it (the writer's lines written first)."""
         if self._lines is None:
-            if self._fh is not None:
-                self._fh.flush()
+            self._flush()
             return
         done = threading.Event()
         self._lines.append(done)
@@ -375,6 +508,8 @@ class StepTrace:
         if self.path is not None:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self._fh = self.path.open("a")
+            if self.values is not None:
+                self._vfh = self.values.open("a")
             if self.writer:
                 self._lines = deque()
                 self._wake.clear()
@@ -440,6 +575,9 @@ class StepTrace:
         if self._fh is not None:
             self._fh.close()
             self._fh = None
+        if self._vfh is not None:
+            self._vfh.close()
+            self._vfh = None
 
 
 class _Observes(scheduler_step.Part):

@@ -122,17 +122,22 @@ def test_the_setting_is_a_directory_a_spacing_and_a_shard_switch() -> None:
             EP.epoch_config({EP.EPOCH_ENV: bad})
 
 
-def test_the_advice_holds_ids_and_each_reset_and_a_second_engine_is_refused_the_directory(tmp_path: Path) -> None:
+def test_the_advice_holds_each_reset_its_values_are_beside_it_and_a_second_engine_is_refused_the_directory(tmp_path: Path) -> None:
     sched = FakeScheduler(budget=8, max_seqs=4)
     sched.reset_prefix_cache = lambda: True
     trace = EP.record(sched, tmp_path)
     drive(sched, {0: [FakeRequest("a", [10, 11, 12], [5, 6, 2], 8, sampling_params=NS(temperature=0.0, max_tokens=8))]})
     assert sched.reset_prefix_cache() is True
     trace.close()
-    recs = ST.load(tmp_path / EP.ADVICE)
-    assert [r["kind"] for r in recs] == ["header", "arrive", "step", "step", "step", "reset", "close"]
+    advice = ST.load(tmp_path / EP.ADVICE)
+    assert [r["kind"] for r in advice] == ["header", "arrive", "step", "step", "step", "reset", "close"]
+    assert advice[1]["kinds"] == ["greedy"] and not any({"prompt", "tokens", "sampling"} & set(r) for r in advice)
+    recs = list(ST.joined(advice, map(json.loads, (tmp_path / EP.VALUES).read_text().splitlines())))
     assert recs[1]["prompt"] == [10, 11, 12] and [t for r in recs[2:5] for t in r["tokens"].get("a", [])] == [5, 6, 2]
     with pytest.raises(RuntimeError, match="an epoch's directory holds one engine's record"):
+        EP.record(FakeScheduler(), tmp_path)
+    (tmp_path / EP.ADVICE).unlink()
+    with pytest.raises(RuntimeError, match="values.jsonl exists"):
         EP.record(FakeScheduler(), tmp_path)
 
 

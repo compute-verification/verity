@@ -39,6 +39,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
 from typing import Any
 
+from verity_vllm.engine.step_trace import sampling_kinds
 from verity_vllm.program.predict import served_needs
 from verity_vllm.program.predict.phi import Phi
 from verity_vllm.program.predict.served_wires import ServedWires, registered_weight_fields
@@ -47,24 +48,6 @@ from verity_vllm.program.predict.wiring import named
 from verity_vllm.records.schema_ids import EPOCH_CIRCUIT_SCHEMA as SCHEMA
 
 __all__ = ["SCHEMA", "Compiler", "compile_records", "sampling_kinds", "unit_at"]
-
-#: the sampling parameters that leave a request's outputs out of what its next token is selected from, by their default
-PENALTIES = (("presence_penalty", 0.0), ("frequency_penalty", 0.0), ("repetition_penalty", 1.0))
-
-
-def sampling_kinds(sampling: Mapping[str, Any]) -> tuple[str, ...]:
-    """A request's sampling parameters (an ``arrive`` record's) as the sampler routes them: ``greedy``, ``seeded`` or
-    ``random``, then each filter and extra it applies (``top_k``, ``top_p``, ``min_p``, ``penalties``)."""
-    kinds = ["greedy" if float(sampling.get("temperature") or 0.0) < 1e-5 else
-             "seeded" if sampling.get("seed") is not None else "random"]
-    if kinds[0] != "greedy":
-        kinds += [k for k, on in (("top_k", int(sampling.get("top_k") or 0) > 0),
-                                  ("top_p", float(sampling.get("top_p") or 1.0) < 1.0),
-                                  ("min_p", float(sampling.get("min_p") or 0.0) > 0.0)) if on]
-    if any(float(sampling.get(name) or default) != default for name, default in PENALTIES):
-        kinds.append("penalties")
-    return tuple(kinds)
-
 
 class Compiler:
     """The step function for φ (module docstring). ``flashinfer_sampler``: whether the launch runs vLLM's FlashInfer
@@ -150,7 +133,8 @@ class Compiler:
         if kind == "header":
             self._serve(record["config"])
         elif kind == "arrive":
-            self.sampling[record["request"]] = sampling_kinds(record["sampling"])
+            # an advice recorded as one file with its request values states the sampling itself
+            self.sampling[record["request"]] = tuple(record["kinds"]) if "kinds" in record else sampling_kinds(record["sampling"])
             self.prompts[record["request"]] = int(record.get("prompt_len") or 0)
         elif kind == "boundary":
             self.block = int(record["boundary"])
