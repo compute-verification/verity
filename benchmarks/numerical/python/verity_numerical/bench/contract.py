@@ -64,7 +64,7 @@ construction (:func:`rate_measurements`); :func:`validate` recomputes each of th
 ``vu.count``, ``K`` and ``profile`` and rejects a mismatch, so an overhead divided by another target's peak fails.
 
 Other measurements: ``vu.count`` (count), ``vu.seconds_per_vu`` (s), ``vu.per_second`` (1/s), ``mem.peak_host_bytes``,
-``mem.peak_device_bytes``, ``bytes.moved``, ``transcript.bytes`` (B; the total communication), ``verifier.seconds``,
+``mem.peak_device_bytes``, ``bytes.moved``, ``proof_bytes`` (B), ``transcript.bytes`` (B for total communication), ``verifier.seconds``,
 ``fixed.setup_seconds`` (s).  The verifier's derived numbers (:func:`verifier_rates`, which :func:`validate` recomputes):
 ``verifier.cpu_seconds_per_vu`` = verify.cpu_s / vu.count (s) and ``verifier.cores_per_gpu`` = verify.cpu_s / t.total
 (ratio), the verifier cores that keep pace with one prover.  Latency (a first-class axis): ``rounds.protocol`` (count of protocol rounds) and
@@ -264,6 +264,7 @@ UNITS: dict[str, str] = {
     "mem.peak_host_bytes": "B",
     "mem.peak_device_bytes": "B",
     "bytes.moved": "B",
+    "proof_bytes": "B",
     "transcript.bytes": "B",
     "rounds.protocol": "count",
     "rounds.sequential_depth": "count",

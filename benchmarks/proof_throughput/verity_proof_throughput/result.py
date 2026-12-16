@@ -97,7 +97,7 @@ def prover_measurements(w: Workload, B: int, rec: Mapping[str, Any], gpu_peak_mi
         ms += [m("transcript.bytes", sent + recv), m("net.bytes_out", sent), m("net.bytes_in", recv)]
     pb = lv.get("proof_bytes")
     if pb:
-        ms.append(m("proof_bytes", sum(pb) if isinstance(pb, list) else pb, "B"))
+        ms.append(m("proof_bytes", sum(pb) if isinstance(pb, list) else pb))
     if lv.get("verify_s") is not None:
         ms.append(m("verify.live_s", lv["verify_s"], "s"))
     if rec.get("stage_setup_s") is not None:
