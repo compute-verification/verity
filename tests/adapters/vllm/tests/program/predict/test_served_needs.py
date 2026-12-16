@@ -1,8 +1,9 @@
 """`predict.served_needs`: the served engine's step under MTP drafting, counted from the advice, against the fold of the engine's
 logged calls: `fixtures/served_needs_decode.json` (steps of two and three decoding requests and of one request's first row, at
-ranks 0 and 5 of eight) and `fixtures/served_needs_prefill.json` (at one rank, of a smaller checkpoint, its config's departures
-from GLM-5.3's: a prompt's first chunk, a chunk past TOPK keys, and a chunk beside two decoding requests), each step with its
-advice-level rows and the fold's Calls of each Definition, a run of ids alike but in their first static as one entry)."""
+ranks 0 and 5 of eight), `fixtures/served_needs_prefill.json` (at one rank, of a smaller checkpoint, its config's departures
+from GLM-5.3's: a prompt's first chunk, a chunk past TOPK keys, and a chunk beside two decoding requests) and
+`fixtures/served_needs_prefill_tp8.json` (a prompt's first chunk at rank 0 of eight), each step with its advice-level rows and
+the fold's Calls of each Definition, a run of ids alike but in their first static as one entry."""
 from __future__ import annotations
 
 import json
@@ -23,6 +24,7 @@ from verity_vllm.program.predict.served_needs import (
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "served_needs_decode.json").read_text())
 FOLDS = FIXTURE["folds"]
 PREFILL = json.loads((Path(__file__).parent / "fixtures" / "served_needs_prefill.json").read_text())
+PREFILL8 = json.loads((Path(__file__).parent / "fixtures" / "served_needs_prefill_tp8.json").read_text())
 
 
 @pytest.fixture(scope="module")
@@ -85,6 +87,20 @@ def test_a_folded_prefill_step_at_one_rank_needs_what_the_fold_states(prefill_ne
     assert differ == []
 
 
+@pytest.mark.parametrize("fold", PREFILL8["folds"], ids=[f"step{f['step']}-rank{f['rank']}" for f in PREFILL8["folds"]])
+def test_a_folded_prefill_step_at_eight_ranks_needs_what_the_fold_states(needs, fold):
+    """A prompt's chunk at a tensor-parallel rank launches past the rows FlashInfer's fused all-reduce norm takes, so each
+    residual norm is the all-reduce of the chunk's rows and the fused add and norm of the launch's; its later draft passes, one
+    row each, keep the fused call.  Each Definition's Calls at the step's launch equal the fold's."""
+    S = needs[fold["rank"]]
+    assert S.launch(sum(r["rows"] for r in fold["requests"])) == fold["launch"]
+    got = S.step(_requests(fold, fold_kept=False), fold["launch"])
+    assert [n for n in got if n.gap] == []
+    want, mine = _units(fold), _ids(got)
+    differ = sorted((k, mine.get(k, 0), want.get(k, 0)) for k in mine.keys() | want.keys() if mine.get(k) != want.get(k))
+    assert differ == []
+
+
 def test_a_finishing_requests_unstated_kept_rows_are_refused_in_place(needs):
     """A request finishing at a step emits fewer tokens than its draft passes continued from: from the advice alone, each later
     draft pass's selected rows of it are one refusal, and every other Call is the fold's."""
@@ -103,18 +119,28 @@ def test_a_finishing_requests_unstated_kept_rows_are_refused_in_place(needs):
 
 
 def test_a_prefill_this_does_not_count_refuses_the_step(needs):
-    """A prompt's chunk past TOPK keys that vLLM's masked-MHA thresholds may admit, or dense prefills of which some have context
-    and some none, are refused, one gap a prefill; the step's launch-wide counts read their rows, so it needs nothing else.  A
-    chunk the thresholds keep from masked MHA is counted as sparse MLA."""
+    """Dense prefills of which some have context and some none are refused, one gap a prefill; the step's launch-wide counts
+    read their rows, so it needs nothing else.  A prompt's chunk with a row past TOPK keys is counted, every row of the step
+    as sparse MLA: over the fp8 cache vLLM has no masked MHA."""
     S = needs[0]
     decode = Request(44890, 6, 5, 3)
-    got = S.step([decode, Request(0, 4000, 0, 1)], S.launch(4006))
-    assert {(n.route, n.id, n.exists): c for n, c in got.items()} == {("masked-mha-prefill", "prefill{ROWS=4000,KEYS=4000}", "no"): 1}
     got = S.step([Request(0, 100, 0, 1), Request(500, 100, 0, 1)], S.launch(200))
     assert {(n.route, n.id): c for n, c in got.items()} == {
         ("dsa-dense-prefill", "prefill{ROWS=100,KEYS=100}"): 1, ("dsa-dense-prefill", "prefill{ROWS=100,KEYS=600}"): 1}
     got = S.step([decode, Request(76480, 12, 0, 1)], S.launch(18))
     assert got and not any(n.gap for n in got)
+    got = S.step([decode, Request(0, 16378, 0, 1)], S.launch(16384))
+    assert not any(n.gap for n in got) and not any(n.id.startswith("RaggedMha") for n in got)
+    assert sum(c for n, c in got.items() if n.id.startswith("SparseMlaE4m3Trtllm_v1{")) == 16384 * (S.NL + 1) + 2 * (S.k - 1)
+
+
+def test_a_launch_the_fused_call_takes_past_its_captured_rows_is_refused_its_norm(needs):
+    """FlashInfer's fused all-reduce norm takes a launch of up to `tp_allreduce.fused_max_tokens` rows on the target's device;
+    one past the rows the captured fused entries cover is refused that norm in place, and one past the fused call's rows is the
+    plain all-reduce and the fused add and norm."""
+    S = needs[0]
+    routes = lambda rows: {n.route for n in S.step([Request(0, rows, 0, 1)], S.launch(rows)) if n.gap}  # noqa: E731
+    assert "fused-allreduce-rmsnorm" in routes(150) and "fused-allreduce-rmsnorm" not in routes(640)
 
 
 def test_the_capture_sizes_are_vllms_for_the_engines_limits():

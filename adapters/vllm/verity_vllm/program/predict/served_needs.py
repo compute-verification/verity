@@ -4,8 +4,10 @@ chunks alike, counted from the advice alone: each Definition by id with its call
 
 The engine is stock vLLM's recipe at one rank or a tensor-parallel rank: the fp8 latent cache read by the TRT-LLM-gen sparse MLA,
 TRT-LLM-gen's ragged MHA for prompts' chunks whose rows all have at most TOPK keys, DeepGEMM's block-FP8 linears, FlashInfer's
-TRT-LLM MoE and, past one rank, its fused all-reduce norm, cuBLAS's bf16 GEMMs at the device pin's routes, CUDA graphs, and MTP
-drafting of ``k`` tokens (vLLM's padded proposer, `observe.fold.patterns.draft`).  A step runs three kinds of forward pass:
+TRT-LLM MoE and, past one rank, its fused all-reduce norm at the launches FlashInfer takes, cuBLAS's bf16 GEMMs at the device
+pin's routes, CUDA graphs, and MTP drafting of ``k`` tokens (vLLM's padded proposer, `observe.fold.patterns.draft`).  Over a
+quantized cache vLLM has no masked MHA (its ``_is_masked_mha_available``), so a prompt's chunk with a row past TOPK keys runs the
+sparse MLA.  A step runs three kinds of forward pass:
 
 - the target model over the step's rows, its row-wise kernels at the step's launch;
 - the draft layer's first pass over the same rows at the same launch, with its own indexer;
@@ -48,11 +50,6 @@ INDEXER_K_EPS = 1e-6
 EH_NORM_WARPS = 4
 #: num_warps of vLLM's fused embedding and input-norm Triton launch at one rank, by its block (the hidden size's power of two)
 EMBED_NORM_WARPS = {8192: 16}
-#: vLLM's masked-MHA thresholds for GLM-5.3's heads on FlashInfer's sparse MLA (`_MASKED_MHA_THRESHOLDS[(256, 256)]
-#: ["FLASHINFER_MLA_SPARSE"][8]`, `registry.masked_mha_fa4`): the most keys of a step of prefills without context, and with
-#: context each (most keys, least query rows) in turn, the first whose keys cover the step's deciding
-MASKED_MHA_PURE = 64 * 1024
-MASKED_MHA_CONTEXT = tuple((L * 1024, q * 1024) for L, q in ((20, 4), (24, 8), (32, 16), (48, 32), (56, 40), (64, 48), (72, 56)))
 
 
 @dataclass(frozen=True)
@@ -226,20 +223,16 @@ class ServedNeeds:
         return r.start + r.rows - r.drafts - 1 + r.kept if r.kept is not None else range(r.start + 1, r.start + r.drafts + 2)
 
     def _refusal(self, prefills: Sequence[Request]) -> Counter[Need]:
-        """The prefills of a step this does not count, one gap each: past TOPK keys where vLLM's thresholds may admit masked MHA
-        (`MASKED_MHA_PURE`, `MASKED_MHA_CONTEXT`, ignoring the mask workspace, which only sends more to the sparse MLA); of dense MHA, where some prefills have
-        context and some have none (`patterns.dsa_dense` binds neither mix), or where the target or the model's heads are not the
-        ragged MHA's."""
+        """The prefills of a step this does not count, one gap each: of dense MHA, where some prefills have context and some
+        have none (`patterns.dsa_dense` binds neither mix), or where the target or the model's heads are not the ragged MHA's."""
         from verity_vllm.definitions.registry.ragged_mha_trtllm import RAGGED_MHA_TRTLLM_GLM53 as G
         from verity_vllm.program.frontend import targets as TG
         if not prefills:
             return Counter()
-        q, L, ctx = max(r.rows for r in prefills), max(r.start + r.rows for r in prefills), any(r.start for r in prefills)
-        why = None
-        if L > TOPK:
-            if not ctx and L <= MASKED_MHA_PURE or ctx and q >= next((q0 for L0, q0 in MASKED_MHA_CONTEXT if L <= L0), q + 1):
-                route, why = "masked-mha-prefill", f"a prefill past TOPK ({TOPK}) keys that vLLM's masked-MHA thresholds may admit"
-        elif ctx and not all(r.start for r in prefills):
+        ctx, why = any(r.start for r in prefills), None
+        if max(r.start + r.rows for r in prefills) > TOPK:
+            return Counter()
+        if ctx and not all(r.start for r in prefills):
             route, why = "dsa-dense-prefill", "dense prefills of which some have context and some none"
         elif (self.NH, self.NOPE, self.R, self.VH) != (G["NH"], G["DN"], G["DR"], G["DV"]):
             route, why = "dsa-dense-prefill", f"dense MHA at {self.NH} heads of {self.NOPE} + {self.R}, v {self.VH}, not the ragged MHA's"
@@ -294,9 +287,7 @@ class ServedNeeds:
         """A decoder layer over pass ``p``'s rows but each row's own calls (`_scores`, `_sparse`, `_ragged`); ``indexer`` is
         whether it computes its indexer (a later draft pass reuses its first pass's selection, an IndexShare layer its indexer
         layer's)."""
-        out = self._attention(p, indexer)
-        out.append(self._fused_norm(p.M, p.n))
-        return out + (self._moe(p.M) if moe else self._mlp(p.M))
+        return self._attention(p, indexer) + self._fused_norm(p.M, p.n) + (self._moe(p.M) if moe else self._mlp(p.M))
 
     def _fp8_linear(self, M: int, K: int, N: int) -> list[tuple[Need, int]]:
         from verity_vllm.definitions.registry import deepgemm as DG
@@ -449,15 +440,23 @@ class ServedNeeds:
             memo[M] = self._kind("ll_bf16_splitk", N=N, K=K, DOT=self.dot, **st)
         return memo[M]
 
-    def _fused_norm(self, M: int, n: int) -> tuple[Need, int]:
-        """A layer's two residual norms at a launch of M over n rows -> the Need and its calls.  Past one rank each is the fused
-        all-reduce norm of the n rows: the binding of the captured fused entries covering M at the collectives' device
-        (`patterns.collectives.TpFusedAllReduceRmsNorm`), refused unless they name one.  At one rank each is the fused add and
-        norm of the launch's rows (`patterns.norms.CudaFusedAddRmsNorm`)."""
+    def _fused_norm(self, M: int, n: int) -> list[tuple[Need, int]]:
+        """A layer's two residual norms at a launch of M over n rows.  At one rank each is the fused add and norm of the launch's
+        rows (`patterns.norms.CudaFusedAddRmsNorm`).  Past one rank, a launch FlashInfer's fused call takes (at most
+        `tp_allreduce.fused_max_tokens` rows on the target's device) is the fused all-reduce norm of the n rows: the binding of
+        the captured fused entries covering M at the collectives' device (`patterns.collectives.TpFusedAllReduceRmsNorm`),
+        refused unless they name one.  A larger launch is the all-reduce of the n rows, then the fused add and norm of the
+        launch's."""
+        from verity_vllm.definitions.registry import b1_tp2
         from verity_vllm.definitions.registry import cuda_rmsnorm as C
+        from verity_vllm.definitions.registry import tp_allreduce as AR
+        add_norm = self._bind(C.RMSNormFusedCudaVector8, N=self.H, EPS=self.EPS, BLOCK=C.launch_block(M, self.H, fused=True))
         if self.world == 1:
-            return self._bind(C.RMSNormFusedCudaVector8, N=self.H, EPS=self.EPS, BLOCK=C.launch_block(M, self.H, fused=True)), 2 * M
-        return self._all_reduce_norm(M), 2 * n
+            return [(add_norm, 2 * M)]
+        if M <= AR.fused_max_tokens(self.H, self.world, (self.tp.compute_capability, self.tp.num_sms)):
+            return [(self._all_reduce_norm(M), 2 * n)]
+        f = b1_tp2.all_reduce(self.world, self.H)
+        return [(Need(f.name, f.id), 2 * n), (add_norm, 2 * M)]
 
     def _all_reduce_norm(self, M: int) -> Need:
         from verity_vllm.definitions.registry import tp_allreduce as AR

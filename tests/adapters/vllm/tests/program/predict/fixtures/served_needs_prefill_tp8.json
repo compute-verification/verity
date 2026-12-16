@@ -1,0 +1,80 @@
+{
+ "card": "b300-sxm-270gb",
+ "folds": [
+  {
+   "launch": 642,
+   "rank": 0,
+   "requests": [
+    {
+     "drafts": 0,
+     "kept": 1,
+     "rows": 640,
+     "start": 0
+    }
+   ],
+   "runs": [
+    [
+     "DsaMqaLogitsBlackwell_v1{N=#,H=32,D=128}",
+     1,
+     640,
+     1
+    ],
+    [
+     "RaggedMhaTrtllm_v1{T=#,NH=8,DN=192,DR=64,DV=256,BN=128,DOT=HopperBF16WgmmaDot16_v1,SCALE=0.0625,LSE=False}",
+     1,
+     640,
+     79
+    ]
+   ],
+   "step": 0,
+   "units": {
+    "AllGather_v1{WORLD=8,N=19360}": 6,
+    "AllReduceRmsNormMnnvl_v1{WORLD=8,N=6144,SHOT=1,CLUSTER=8,EPS=1e-05,FMA=True}": 8,
+    "AllReduce_v2{WORLD=8,N=6144}": 102404,
+    "BatchedGemm_v1{B=8,K=192,N=512,DOT=HopperBF16WgmmaDot16_v1}": 50742,
+    "BatchedGemm_v1{B=8,K=512,N=256,DOT=HopperBF16WgmmaDot16_v1}": 4,
+    "CublasSplitKGemmF32Out_v1{K=6144,N=256,SPLIT_K=3,DOT=HopperBF16WgmmaDot16_v1}": 48792,
+    "CublasSplitKGemm_v1{K=12288,N=6144,SPLIT_K=3,DOT=HopperBF16WgmmaDot16_v1}": 24,
+    "CublasSplitKGemm_v1{K=6144,N=19360,SPLIT_K=6,DOT=HopperBF16WgmmaDot16_v1}": 6,
+    "DsaIndexerKRow_v1{D=128,ROPE=64,EPS=1e-06}": 14080,
+    "DsaIndexerQCuteDsl_v1{H=32,D=128,ROPE=64}": 14080,
+    "DsaLatentRowFp8_v1{KVL=512,R=64,EPS=1e-05}": 50564,
+    "DsaMqaQCuteDsl_v1{NH=8,NOPE=512,R=64,SCALE=1.0}": 50564,
+    "DsaRMSNorm_v1{N=2048,EPS=1e-05}": 50564,
+    "DsaTopKShortRow_v1{TOPK=2048}": 640,
+    "EmbeddingShard_v1{VS=19360,H=6144,START=0}": 1286,
+    "Fp8GroupQuantUe8m0Byte_v1{K=1536}": 1926,
+    "Fp8GroupQuantUe8m0Byte_v1{K=2048}": 115608,
+    "Fp8GroupQuantUe8m0Byte_v1{K=256}": 48816,
+    "Fp8GroupQuantUe8m0Byte_v1{K=512}": 50560,
+    "Fp8GroupQuantUe8m0Byte_v1{K=6144}": 101484,
+    "Fp8GroupQuantUe8m0_v1{K=6144,G=128}": 48816,
+    "Gemm_v2{K=12288,N=6144,DOT=HopperBF16WgmmaDot16_v1}": 642,
+    "Gemm_v2{K=6144,N=160,DOT=HopperBF16WgmmaDot16_v1}": 14124,
+    "LlBf16SplitKGemm_v1{N=256,K=6144,SPLIT_K=6,TILE_K=256,WARPS=4,DOT=HopperBF16WgmmaDot16_v1}": 24,
+    "MoeFfnTrtllm_v1{E=256,TOPK=8,SCALE=2.5,H=6144,I=256}": 48816,
+    "MtpEhNorm_v1{H=6144,BLOCK=8192,WARPS=4,EPS=1e-05}": 644,
+    "RMSNormCudaVector8_v1{N=6144,EPS=1e-05,BLOCK=256}": 1284,
+    "RMSNormCudaVector8_v1{N=6144,EPS=1e-05,BLOCK=768}": 24,
+    "RMSNormFusedCudaVector8_v3{N=6144,EPS=1e-05,BLOCK=256}": 101436,
+    "ResidualAdd_v1{N=6144}": 48816,
+    "RoPEHeadGptJ_v2{D=64}": 404480,
+    "ScaledMmMxf8Rows_v1{K=1536,N=6144}": 1926,
+    "ScaledMmMxf8Rows_v1{K=2048,N=2048}": 50742,
+    "ScaledMmMxf8Rows_v1{K=2048,N=4096}": 14124,
+    "ScaledMmMxf8Rows_v1{K=2048,N=6144}": 50742,
+    "ScaledMmMxf8Rows_v1{K=256,N=6144}": 48816,
+    "ScaledMmMxf8Rows_v1{K=512,N=3584}": 50560,
+    "ScaledMmMxf8Rows_v1{K=6144,N=2624}": 50742,
+    "ScaledMmMxf8Rows_v1{K=6144,N=3072}": 1926,
+    "ScaledMmMxf8Rows_v1{K=6144,N=512}": 48816,
+    "SiluMul_v2{I=1536}": 1926,
+    "SiluMul_v2{I=256}": 48816,
+    "SparseMlaE4m3Trtllm_v1{T=640,NS=8,NH=8,DR=64,DV=512,BN=128,DOT=BlackwellE4m3QmmaDot32_v1,SCALE=0.0625,OSCALE=1.0}": 4,
+    "TokenSelect_v1{V=154880}": 6
+   }
+  }
+ ],
+ "k": 5,
+ "world": 8
+}

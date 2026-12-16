@@ -143,18 +143,19 @@ def test_an_engine_drafting_over_an_fp8_cache_compiles_to_what_it_serves(phi):
         assert got == Counter(fold["units"])
 
 
-def test_a_prompt_masked_mha_may_take_is_refused_in_place_and_a_finish_reads_what_the_step_kept(phi):
-    """A step holding a prompt past TOPK keys that vLLM's masked-MHA thresholds may admit compiles to that prompt's refusal
-    alone; a request finishing inside its verified tokens compiles with no gap where the record states what the step's
-    sample kept, and to a gap of its later draft passes' rows where it does not."""
-    step = {"kind": "step", "step": 1, "rows": [["a", 4000, 6]], "emitted": {"a": 2}, "finished": {"a": {"reason": "stop"}}}
+def test_a_prompts_chunk_past_topk_keys_compiles_with_no_gap_and_a_finish_reads_what_the_step_kept(phi):
+    """A step holding a prompt's chunk past TOPK keys compiles with no gap, each of its rows a sparse MLA call a layer; a
+    request finishing inside its verified tokens compiles with no gap where the record states what the step's sample kept, and
+    to a gap of its later draft passes' rows where it does not."""
+    step = {"kind": "step", "step": 1, "rows": [["a", 16384, 6]], "emitted": {"a": 2}, "finished": {"a": {"reason": "stop"}}}
     advice = [{"kind": "header", "schema": "verity-vllm/step-trace/v1", "config": SERVED},
-              {"kind": "arrive", "request": "a", "before_step": 0, "prompt_len": 4000, "sampling": GREEDY},
-              {"kind": "step", "step": 0, "rows": [["a", 0, 4000]], "new": ["a"], "emitted": {"a": 1}, "finished": {}}]
+              {"kind": "arrive", "request": "a", "before_step": 0, "prompt_len": 16384, "sampling": GREEDY},
+              {"kind": "step", "step": 0, "rows": [["a", 0, 16384]], "new": ["a"], "emitted": {"a": 1}, "finished": {}}]
     templates, steps = _served(phi, [*advice, step])
     gaps = [[templates[t]["route"] for t, _, _ in steps[s]["units"] if "gap" in templates[t]] for s in (0, 1)]
-    assert gaps[0] == ["masked-mha-prefill"] and len(steps[0]["units"]) == 1 and gaps[1] and set(gaps[1]) <= {
-        "dsa-sparse-mla-rows", "sparse-mla"}
+    assert gaps[0] == [] and gaps[1] and set(gaps[1]) <= {"dsa-sparse-mla-rows", "sparse-mla"}
+    ids = [i for t, _, _ in steps[0]["units"] for i in ([templates[t]["id"]] if "id" in templates[t] else templates[t]["ids"])]
+    assert any(i.startswith("SparseMlaE4m3Trtllm_v1{") for i in ids) and not any(i.startswith("RaggedMha") for i in ids)
     templates, steps = _served(phi, [*advice, {**step, "kept": {"a": 6}}])
     assert not any("gap" in templates[t] for t, _, _ in steps[1]["units"])
 
