@@ -70,13 +70,19 @@ def test_a_finishing_requests_unstated_kept_rows_are_refused_in_place(needs):
     assert differ == []
 
 
-def test_a_request_past_the_drafting_width_refuses_the_step(needs):
-    """A prompt's chunk or a resume runs more rows than a drafting request; the step's launch-wide counts read them, so it needs
-    nothing but the refusal of each such request."""
+def test_a_prefill_this_does_not_count_refuses_the_step(needs):
+    """A prompt's chunk past TOPK keys that vLLM's masked-MHA thresholds may admit, or dense prefills of which some have context
+    and some none, are refused, one gap a prefill; the step's launch-wide counts read their rows, so it needs nothing else.  A
+    chunk the thresholds keep from masked MHA is counted as sparse MLA."""
     S = needs[0]
-    got = S.step([Request(44890, 6, 5, 3), Request(76480, 66, 0, 1)], S.launch(72))
-    assert {(n.route, n.id, n.exists): c for n, c in got.items()} == {("served-prefill", "rows{ROWS=66,KEYS=76546}", "no"): 1}
-    assert all(n.gap for n in got)
+    decode = Request(44890, 6, 5, 3)
+    got = S.step([decode, Request(0, 4000, 0, 1)], S.launch(4006))
+    assert {(n.route, n.id, n.exists): c for n, c in got.items()} == {("masked-mha-prefill", "prefill{ROWS=4000,KEYS=4000}", "no"): 1}
+    got = S.step([Request(0, 100, 0, 1), Request(500, 100, 0, 1)], S.launch(200))
+    assert {(n.route, n.id): c for n, c in got.items()} == {
+        ("dsa-dense-prefill", "prefill{ROWS=100,KEYS=100}"): 1, ("dsa-dense-prefill", "prefill{ROWS=100,KEYS=600}"): 1}
+    got = S.step([decode, Request(76480, 12, 0, 1)], S.launch(18))
+    assert got and not any(n.gap for n in got)
 
 
 def test_the_capture_sizes_are_vllms_for_the_engines_limits():
