@@ -109,6 +109,23 @@ def test_another_fused_allreduce_norm_configuration_is_refused(kw):
     assert isinstance(TpFusedAllReduceRmsNorm(world=8).match(_far(**kw), _ctx(1)), Unsupported)
 
 
+@pytest.mark.parametrize("world", [2, 4])
+def test_the_fused_allreduce_norm_binds_at_the_profiles_world_where_a_capture_ran_there_and_is_refused_where_none_did(world, monkeypatch):
+    """The route's shot and cluster are trtllm's dispatch at the world, so an entry captured at eight ranks binds no call at two or four."""
+    from verity_vllm.definitions.registry import tp_allreduce as T
+    from verity_vllm.observe.fold.profiles.generic import _tp_rank_patterns
+
+    (pattern,) = [p for p in _tp_rank_patterns([TpFusedAllReduceRmsNorm()], {"vocab_size": 8}, world) if isinstance(p, TpFusedAllReduceRmsNorm)]
+    assert pattern.world == world
+    r = pattern.match(_far(world=world), _ctx(1))
+    assert isinstance(r, Unsupported) and "a world needs a capture of its own" in r.reason
+    eight = [c for c in T.CAPTURED if c.route == "fused" and c.world == 8]
+    monkeypatch.setattr(T, "CAPTURED", tuple(c._replace(world=world) for c in eight), raising=False)
+    r = pattern.match(_far(world=world), _ctx(1))
+    assert isinstance(r, Compute) and spec_label(r.spec).startswith(f"AllReduceRmsNormMnnvl_v1{{WORLD={world},N=6144,SHOT=")
+    assert isinstance(TpFusedAllReduceRmsNorm(world=8).match(_far(), _ctx(1)), Unsupported)
+
+
 def test_the_cuda_rms_norms_fold_to_the_vector8_definitions():
     rn = _node("_C.rms_norm.default", "_C::rms_norm(Tensor($0! -> ) result, Tensor input, Tensor? weight, float epsilon) -> ()",
                [view(2285, (256, H)), view(2284, (256, H)), view(22, (H,)), 1e-05], module="model.layers.0.input_layernorm")

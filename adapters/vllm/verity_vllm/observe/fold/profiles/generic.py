@@ -43,7 +43,7 @@ from verity_vllm.observe.events import RunHeader
 from verity_vllm.observe.fold.patterns import (TokenSelectArgmax, TokenSelectGumbelTopP, TokenSelectGumbelTwoStage,
                                                dsa_patterns)
 from verity_vllm.observe.fold.resolver import Profile
-from verity_vllm.observe.fold.patterns.collectives import EmbeddingShardCuda, TpCollective
+from verity_vllm.observe.fold.patterns.collectives import EmbeddingShardCuda, TpCollective, TpFusedAllReduceRmsNorm
 from verity_vllm.engine.profiles import dense_generic as _dg
 from verity_vllm.engine.profiles import family_facts as FF
 from verity_vllm.observe.fold.profiles import vllm_d9105ea80_sm89_eager as base
@@ -515,14 +515,16 @@ def _dsa_patterns(C: dict[str, Any], patterns: list) -> list:
 
 
 def _tp_rank_patterns(patterns: list, cfg: dict[str, Any], world: int) -> list:
-    """One rank of a `world`-way engine: the vocabulary shard's embedding and the collectives first; the sampler sees the all-gathered
-    logits, the full vocabulary."""
+    """One rank of a `world`-way engine: the vocabulary shard's embedding and the collectives first, the fused all-reduce norm at
+    `world`; the sampler sees the all-gathered logits, the full vocabulary."""
     if world == 1:
         return patterns
     out = [EmbeddingShardCuda(), TpCollective(world=world)] + patterns
     for pt in out:
         if isinstance(pt, (TokenSelectGumbelTopP, TokenSelectGumbelTwoStage, TokenSelectArgmax)):
             pt.vocab = int(cfg["vocab_size"])
+        elif isinstance(pt, TpFusedAllReduceRmsNorm):
+            pt.world = world
     return out
 
 

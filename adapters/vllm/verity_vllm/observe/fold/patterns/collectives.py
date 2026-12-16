@@ -220,8 +220,9 @@ class TpFusedAllReduceRmsNorm:
     layer) -> `Compute(AllReduceRmsNorm{Mnnvl,Trtllm}_v1{WORLD,N,SHOT,CLUSTER,EPS,FMA}, rows=M, (Collective(allreduce_in, kind, site),
     PerRow(residual), Shared(rms_gamma)), (PerRow(norm_out), PerRow(allreduce_in)))`: the Build's `FusedAllReduceRmsNormRule`, row for
     row.  The kernel writes the new residual into ``allreduce_in`` (read first, as every Compute reads before it writes); the
-    Definition and statics are `tp_allreduce_trtllm.fused_binding`'s of the captured entries at the capture's device (refused unless
-    they agree)."""
+    Definition and statics are `tp_allreduce_trtllm.fused_binding`'s of the captured entries at the capture's device and at the
+    profile's ``world`` (refused unless they agree): the route's shot and cluster are trtllm's dispatch at that world, and a world
+    no capture ran at is refused."""
 
     name: str = "tp.fused_allreduce_rms_norm"
 
@@ -251,7 +252,10 @@ class TpFusedAllReduceRmsNorm:
         device = capture_device(ctx.header) or T.CAPTURE_DEVICE
         bound = {(d, tuple(sorted(st.items()))) for d, st in (TT.fused_binding(c, self.world, M, N, eps, device[1]) for c in T.CAPTURED
                                                                if c.route == "fused" and c.N == N and c.lo <= M <= c.hi
-                                                               and c.device in (None, device))}
+                                                               and c.device in (None, device) and c.world == self.world)}
+        if not bound:
+            return unsupported(node, "no captured fused entry at the profile's world for this call: a world needs a capture of its own",
+                               N=N, M=M, device=device, world=self.world)
         if len(bound) != 1:
             return unsupported(node, "the captured fused entries at the capture's device do not name one binding for this call", N=N,
                                M=M, device=device, bindings=sorted(repr(b) for b in bound))
