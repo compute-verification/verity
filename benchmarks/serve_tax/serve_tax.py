@@ -1231,7 +1231,7 @@ def record_of(d: Path, passes: Sequence[tuple[float, float, float]]) -> dict:
 
 def record_share(costs: Sequence[float | None], recorder: float | None, serving: float) -> dict:
     """The epoch's record over serving seconds: its boundaries' ``costs`` and its recorder's seconds over ``serving``,
-    with Student's t 95% interval over the boundaries (each boundary's cost a draw, their sum ``n`` times their mean);
+    with Student's t 95% interval over the boundaries (the boundaries' costs independent, their sum ``n`` times their mean);
     nothing where a cost or the recorder's seconds are unknown."""
     if not costs or None in costs or recorder is None or not serving:
         return {"cost_s": None, "share": None, "ci95": None}
