@@ -22,8 +22,10 @@ A circuit record is one JSON object, of ``kind``:
 
 A unit is one call of its template's Definition and a stage-two block; a step's units of one template are in the order
 the engine launches them. Each kernel is the one the registered launch runs eagerly at the step's tokens
-(`program.predict.step_needs.StepNeeds`, which counts what `predict.dsa` writes). The description states no wire yet:
-which unit reads which.
+(`program.predict.step_needs.StepNeeds`, which counts what `predict.dsa` writes), or, where the advice's header states
+an engine drafting with its MTP layer over an fp8 cache, the one that served engine runs
+(`program.predict.served_needs.ServedNeeds`: its captured graphs' launches and its draft passes, a step with a
+prompt's rows refused in place). The description states no wire yet: which unit reads which.
 """
 from __future__ import annotations
 
@@ -31,6 +33,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
 from typing import Any
 
+from verity_vllm.program.predict import served_needs
 from verity_vllm.program.predict.phi import Phi
 from verity_vllm.program.predict.step_needs import Need, StepNeeds
 from verity_vllm.records.schema_ids import EPOCH_CIRCUIT_SCHEMA as SCHEMA
@@ -60,7 +63,10 @@ class Compiler:
     sampler, its default."""
 
     def __init__(self, phi: Phi, *, flashinfer_sampler: bool = True) -> None:
-        self.needs = StepNeeds(phi, routes={})
+        self.phi, self.needs = phi, StepNeeds(phi, routes={})
+        self.served: served_needs.ServedNeeds | None = None
+        self.prompts: dict[str, int] = {}
+        self._previous: Mapping[str, Any] | None = None
         self.ranks = self.needs.W
         self.flashinfer_sampler = flashinfer_sampler
         self.block = -1
@@ -90,6 +96,25 @@ class Compiler:
             out.append({"kind": "template", "template": t, **named})
         return t
 
+    def _serve(self, config: Mapping[str, Any]) -> None:
+        """Take the served engine's needs where the advice's header states the engine they count: MTP drafting over an
+        fp8 cache, its CUDA graphs at vLLM's sizes for the stated limits."""
+        spec = config.get("speculative")
+        if not isinstance(spec, Mapping) or spec.get("method") != "mtp" or config.get("kv_cache_dtype") != "fp8":
+            return
+        k, tp = int(spec["num_speculative_tokens"]), self.phi.target_profile()
+        sizes = served_needs.capture_sizes(k, int(config["max_num_seqs"]), int(config["max_num_batched_tokens"]))
+        ranks = [served_needs.ServedNeeds(self.phi.hf_config, world=self.ranks, rank=r, target=tp, capture_sizes=sizes, k=k)
+                 for r in range(self.ranks)]
+        self.served, self._draft = ranks[int(self.phi.tp["rank"])], None
+        self._shard, self._shards = self.served.shard(), [s.shard().id for s in ranks]
+
+    def _served_step(self, record: Mapping[str, Any]) -> Counter[Need]:
+        assert self.served is not None
+        greedy = {rid: kinds[0] == "greedy" for rid, kinds in self.sampling.items()}
+        asked = served_needs.step_requests(record, self._previous, self.prompts, greedy)
+        return self.served.step(asked, self.served.launch(sum(r.rows for r in asked)))
+
     def feed(self, record: Mapping[str, Any]) -> list[dict[str, Any]]:
         """The circuit records one advice record appends."""
         out: list[dict[str, Any]] = []
@@ -97,8 +122,11 @@ class Compiler:
             self._opened = True
             out.append({"kind": "header", "schema": SCHEMA, "ranks": self.ranks})
         kind = record["kind"]
-        if kind == "arrive":
+        if kind == "header":
+            self._serve(record.get("config") or {})
+        elif kind == "arrive":
             self.sampling[record["request"]] = sampling_kinds(record["sampling"])
+            self.prompts[record["request"]] = int(record.get("prompt_len") or 0)
         elif kind == "boundary":
             self.block = int(record["boundary"])
             out.append({"kind": "boundary", "boundary": self.block, "before_step": int(record["before_step"])})
@@ -106,8 +134,10 @@ class Compiler:
             rows = [(rid, int(start or 0), int(n)) for rid, start, n in record["rows"]]
             tokens = sum(n for _, _, n in rows)
             kinds = Counter(k for rid, _, _ in rows for k in self.sampling[rid])
-            need = self.needs.step(tokens, tokens, [(n, start) for _, start, n in rows], [], len(rows), kinds,
-                                   self.flashinfer_sampler)
+            need = (self._served_step(record) if self.served is not None else
+                    self.needs.step(tokens, tokens, [(n, start) for _, start, n in rows], [], len(rows), kinds,
+                                    self.flashinfer_sampler))
+            self._previous = record
             if self._draft is not None:
                 need[self._draft] += len(rows)
             per: dict[int, int] = {}
@@ -121,6 +151,7 @@ class Compiler:
             out.append({"kind": "step", "step": int(record["step"]), "block": self.block, "units": units})
             for rid in self._finished:
                 self.sampling.pop(rid, None)
+                self.prompts.pop(rid, None)
             self._finished = list(record.get("finished") or ())
         elif kind == "finish":
             self._finished.append(record["request"])

@@ -1,7 +1,9 @@
 """`program.predict.epoch_circuit`: an epoch's circuit description compiled from its advice a record at a time."""
 from __future__ import annotations
 
+import json
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
@@ -12,6 +14,7 @@ from verity_vllm.program.predict.epoch_circuit import (
     sampling_kinds,
     unit_at,
 )
+from verity_vllm.program.predict.phi import Phi
 from verity_vllm.program.predict.step_needs import StepNeeds, workload_phi
 
 CLASS_G_ROW = "glm53__fp8__h200__tp8__b8__i256__o32__mixed-arrivals__greedy__eager"
@@ -104,3 +107,53 @@ def test_the_state_kept_is_the_open_requests(phi):
     for s in range(5, 9):
         c.feed({"kind": "step", "step": s, "rows": [["c", s - 5, 1]], "emitted": {"c": 1}, "finished": {}})
     assert set(c.sampling) == {"c"} and len(c.templates) - templates <= 2
+
+
+SERVED = {"scheduler": "AsyncScheduler", "max_num_seqs": 1024, "max_num_batched_tokens": 16384, "kv_cache_dtype": "fp8",
+          "speculative": {"method": "mtp", "num_speculative_tokens": 5}}
+
+
+def _served(phi: Phi, advice: list[dict]) -> tuple[dict[int, dict], dict[int, dict]]:
+    doc = phi.to_json()
+    target = {k: v for k, v in doc["target"].items() if k not in ("compute_capability", "num_sms")} | {"card": "b300-sxm-270gb"}
+    made = list(compile_records(Phi.from_json({**doc, "target": target}), advice))
+    return ({r["template"]: r for r in made if r["kind"] == "template"}, {r["step"]: r for r in made if r["kind"] == "step"})
+
+
+def test_an_engine_drafting_over_an_fp8_cache_compiles_to_what_it_serves(phi):
+    """Where the advice's header states MTP drafting over an fp8 cache, a decode step's units are the served engine's
+    (`served_needs`): for a step the fold of the engine's log covers (`fixtures/served_needs_decode.json`), each rank's
+    Definitions with the fold's Calls and no gap, its second request's start read less the rows the step before it rejected."""
+    fixture = json.loads((Path(__file__).parent / "fixtures" / "served_needs_decode.json").read_text())
+    folds = {f["rank"]: f for f in fixture["folds"] if f["step"] == 707}
+    a, b = folds[0]["requests"]
+    advice = [{"kind": "header", "schema": "verity-vllm/step-trace/v1", "config": SERVED},
+              {"kind": "arrive", "request": "a", "before_step": 0, "prompt_len": 64, "sampling": GREEDY},
+              {"kind": "arrive", "request": "b", "before_step": 0, "prompt_len": 64, "sampling": GREEDY},
+              {"kind": "step", "step": 0, "rows": [["a", a["start"] - 6, 6], ["b", b["start"] - 4, 6]],
+               "emitted": {"a": 6, "b": 4}, "finished": {}},
+              {"kind": "step", "step": 1, "rows": [["a", a["start"], 6], ["b", b["start"] + 2, 6]],
+               "emitted": {"a": a["kept"], "b": b["kept"]}, "finished": {}}]
+    templates, steps = _served(phi, advice)
+    assert not any("gap" in t for t in templates.values())
+    for rank, fold in folds.items():
+        got: Counter[str] = Counter()
+        for t, n, _ in steps[1]["units"]:
+            got[templates[t]["id"] if "id" in templates[t] else templates[t]["ids"][rank]] += n
+        assert got == Counter(fold["units"])
+
+
+def test_a_served_step_with_a_prompts_rows_is_refused_in_place_and_a_finish_reads_what_the_step_kept(phi):
+    """A step holding a prompt's rows compiles to that request's refusal alone; a request finishing inside its verified
+    tokens compiles with no gap where the record states what the step's sample kept, and to a gap of its later draft
+    passes' rows where it does not."""
+    step = {"kind": "step", "step": 1, "rows": [["a", 4000, 6]], "emitted": {"a": 2}, "finished": {"a": {"reason": "stop"}}}
+    advice = [{"kind": "header", "schema": "verity-vllm/step-trace/v1", "config": SERVED},
+              {"kind": "arrive", "request": "a", "before_step": 0, "prompt_len": 4000, "sampling": GREEDY},
+              {"kind": "step", "step": 0, "rows": [["a", 0, 4000]], "new": ["a"], "emitted": {"a": 1}, "finished": {}}]
+    templates, steps = _served(phi, [*advice, step])
+    gaps = [[templates[t]["route"] for t, _, _ in steps[s]["units"] if "gap" in templates[t]] for s in (0, 1)]
+    assert gaps[0] == ["served-prefill"] and len(steps[0]["units"]) == 1 and gaps[1] and set(gaps[1]) <= {
+        "dsa-sparse-mla-rows", "sparse-mla"}
+    templates, steps = _served(phi, [*advice, {**step, "kept": {"a": 6}}])
+    assert not any("gap" in templates[t] for t, _, _ in steps[1]["units"])
