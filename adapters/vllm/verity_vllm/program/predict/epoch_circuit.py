@@ -23,9 +23,9 @@ A circuit record is one JSON object, of ``kind``:
 A unit is one call of its template's Definition and a stage-two block; a step's units of one template are in the order
 the engine launches them. Each kernel is the one the registered launch runs eagerly at the step's tokens
 (`program.predict.step_needs.StepNeeds`, which counts what `predict.dsa` writes), or, where the advice's header states
-an engine drafting with its MTP layer over an fp8 cache at two ranks or more, the one that served engine runs
-(`program.predict.served_needs.ServedNeeds`: its captured graphs' launches and its draft passes, a step with a
-prompt's rows refused in place). The description states no wire yet: which unit reads which.
+an engine drafting with its MTP layer over an fp8 cache, the one that served engine runs at the stated rank
+(`program.predict.served_needs.ServedNeeds`: its captured graphs' launches, its prompts' chunks and its draft passes, a
+step it does not count refused in place). The description states no wire yet: which unit reads which.
 """
 from __future__ import annotations
 
@@ -98,11 +98,9 @@ class Compiler:
 
     def _serve(self, config: Mapping[str, Any]) -> None:
         """Take the served engine's needs where the advice's header states the engine they count: MTP drafting over an
-        fp8 cache at two ranks or more (they count its collectives), its CUDA graphs at vLLM's sizes for the stated
-        limits."""
+        fp8 cache at any number of ranks, its CUDA graphs at vLLM's sizes for the stated limits."""
         spec = config.get("speculative")
-        if (self.ranks < 2 or not isinstance(spec, Mapping) or spec.get("method") != "mtp"
-                or config.get("kv_cache_dtype") != "fp8"):
+        if not isinstance(spec, Mapping) or spec.get("method") != "mtp" or config.get("kv_cache_dtype") != "fp8":
             return
         k, tp = int(spec["num_speculative_tokens"]), self.phi.target_profile()
         sizes = served_needs.capture_sizes(k, int(config["max_num_seqs"]), int(config["max_num_batched_tokens"]))

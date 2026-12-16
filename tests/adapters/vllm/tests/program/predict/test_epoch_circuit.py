@@ -143,30 +143,41 @@ def test_an_engine_drafting_over_an_fp8_cache_compiles_to_what_it_serves(phi):
         assert got == Counter(fold["units"])
 
 
-def test_a_served_step_with_a_prompts_rows_is_refused_in_place_and_a_finish_reads_what_the_step_kept(phi):
-    """A step holding a prompt's rows compiles to that request's refusal alone; a request finishing inside its verified
-    tokens compiles with no gap where the record states what the step's sample kept, and to a gap of its later draft
-    passes' rows where it does not."""
+def test_a_prompt_masked_mha_may_take_is_refused_in_place_and_a_finish_reads_what_the_step_kept(phi):
+    """A step holding a prompt past TOPK keys that vLLM's masked-MHA thresholds may admit compiles to that prompt's refusal
+    alone; a request finishing inside its verified tokens compiles with no gap where the record states what the step's
+    sample kept, and to a gap of its later draft passes' rows where it does not."""
     step = {"kind": "step", "step": 1, "rows": [["a", 4000, 6]], "emitted": {"a": 2}, "finished": {"a": {"reason": "stop"}}}
     advice = [{"kind": "header", "schema": "verity-vllm/step-trace/v1", "config": SERVED},
               {"kind": "arrive", "request": "a", "before_step": 0, "prompt_len": 4000, "sampling": GREEDY},
               {"kind": "step", "step": 0, "rows": [["a", 0, 4000]], "new": ["a"], "emitted": {"a": 1}, "finished": {}}]
     templates, steps = _served(phi, [*advice, step])
     gaps = [[templates[t]["route"] for t, _, _ in steps[s]["units"] if "gap" in templates[t]] for s in (0, 1)]
-    assert gaps[0] == ["served-prefill"] and len(steps[0]["units"]) == 1 and gaps[1] and set(gaps[1]) <= {
+    assert gaps[0] == ["masked-mha-prefill"] and len(steps[0]["units"]) == 1 and gaps[1] and set(gaps[1]) <= {
         "dsa-sparse-mla-rows", "sparse-mla"}
     templates, steps = _served(phi, [*advice, {**step, "kept": {"a": 6}}])
     assert not any("gap" in templates[t] for t, _, _ in steps[1]["units"])
 
 
-def test_at_one_rank_a_drafting_engine_keeps_the_eager_launchs_description(phi):
-    """The served engine's needs count its collectives: at one rank the compiler keeps the eager launch's units."""
+def test_at_one_rank_a_drafting_engine_compiles_to_what_it_serves(phi):
+    """At one rank the compiler takes the served engine's needs too: for the checkpoint of `fixtures/served_needs_prefill.json`,
+    a prompt's chunk of dense prefill compiles to the whole embedding table, no collective and no gap."""
+    prefill = json.loads((Path(__file__).parent / "fixtures" / "served_needs_prefill.json").read_text())
     doc = phi.to_json()
-    one = Phi.from_json({**doc, "tp": {"world": 1, "rank": 0}, "engine": {**doc["engine"], "tensor_parallel_size": 1}})
+    target = {k: v for k, v in doc["target"].items() if k not in ("compute_capability", "num_sms")} | {"card": prefill["card"]}
+    model = {**doc["model"], "hf_config": {**doc["model"]["hf_config"], **prefill["hf_config"]}}
+    one = Phi.from_json({**doc, "model": model, "target": target, "tp": {"world": 1, "rank": 0},
+                         "engine": {**doc["engine"], "tensor_parallel_size": 1}})
     compiler = Compiler(one)
     made = [r for rec in [{"kind": "header", "schema": "verity-vllm/step-trace/v1", "config": SERVED},
                           {"kind": "arrive", "request": "a", "before_step": 0, "prompt_len": 8, "sampling": GREEDY},
                           {"kind": "step", "step": 0, "rows": [["a", 0, 8]], "emitted": {"a": 1}, "finished": {}}]
             for r in compiler.feed(rec)]
-    assert compiler.served is None and made[0]["ranks"] == 1
-    assert [r["step"] for r in made if r["kind"] == "step" and r["units"]] == [0]
+    assert compiler.served is not None and compiler.served.world == 1 and made[0]["ranks"] == 1
+    templates = {r["template"]: r for r in made if r["kind"] == "template"}
+    steps = [r for r in made if r["kind"] == "step" and r["units"]]
+    assert [r["step"] for r in steps] == [0]
+    ids = [templates[t].get("id") or templates[t]["ids"][0] for t, _, _ in steps[0]["units"] if "gap" not in templates[t]]
+    assert not any("gap" in templates[t] for t, _, _ in steps[0]["units"])
+    assert any(i.startswith("Embedding_") for i in ids) and not any(i.startswith(("EmbeddingShard", "AllReduce", "AllGather"))
+                                                                    for i in ids)
