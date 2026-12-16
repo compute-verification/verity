@@ -31,8 +31,8 @@ adapter's interface (`verity_vllm.adapter`), and what each step took.
    interior committed before the second coin is theirs alone: the replay observes no other step, and a step outside
    them is never checked.
    Each step the replays folded is held to the description compiled before the coin (``described``, `held_to_fold`:
-   its wires, by digest, to the fold's template of the step): reported, and no part of ``passed`` while the description
-   states no wires for some steps.
+   its wires, by digest, to the fold's template of the step): reported, and part of ``passed`` once the description
+   states wires for every folded step (no part of it while some folded step has none).
 
 The interior's values are hashed on the host, from copies of the card's memory that are dropped once hashed. Its
 commitment lists a step's values in one row, so opening one shows the step's other digests. A Call's operands are read
@@ -492,6 +492,9 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
         write(out)
     out["passed"] = bool(out["stage_two"]) and out["stage_one"]["opened"] and all(
         one.get("opened") and "refused" not in one and not one.get("failed") for one in out["stage_two"])
+    held = [one["described"] for one in out["stage_two"] if "described" in one]
+    if held and not any("unwired" in d for x in held for d in x["differ"]):
+        out["passed"] = out["passed"] and not any(x["differ"] for x in held)
     out["epoch"] = epoch
     return out
 

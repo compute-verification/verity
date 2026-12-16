@@ -359,6 +359,24 @@ def test_a_sampled_constant_or_metadata_passes_where_it_is_its_bytes_and_every_o
     assert out["passed"] is False
 
 
+@pytest.mark.parametrize("differ,passed", [([], True), (["differs"], False), (["differs", "unwired"], True)])
+def test_the_folded_steps_wires_are_part_of_passed_once_every_folded_step_is_wired(adapter, monkeypatch, differ, passed) -> None:
+    """While some folded step has no wires, the description's hold is reported and no part of ``passed``; once every folded
+    step is wired, a step whose wires differ from its fold fails the epoch."""
+    monkeypatch.setattr(sys.modules[__name__], "KINDS", ["call", "wire"] * 3)
+    twin = {"compared": 2, "agree": True}
+    monkeypatch.setattr("verity_vllm.check.match.recorded.read_calls", lambda job: {"fold_s": 0.5, "units": {
+        e: {"kind": "call", "op": "aten.mm", "definition": "Gemm_v1{N=2}", "of": 1, "inputs": {"operand0": np.arange(4, dtype=np.uint64)},
+            "outputs": {"result0": np.arange(2, dtype=np.uint64)}, "twin": twin} if e % 2 == 0 else {"kind": "wire", "op": "aten.copy_"}
+        for e, _ in job["units"]}})
+    kinds = {"differs": {"rank": 0, "step": 3, "first": "call 2: ...", "fold_gaps": 0},
+             "unwired": {"rank": 0, "step": 4, "unwired": "a prompt's rows", "definitions": 0, "described_gaps": 0, "fold_gaps": 0}}
+    held = {"steps": 2, "agree": 2 - len(differ), "differ": [kinds[d] for d in differ]}
+    monkeypatch.setattr(E, "held_to_fold", lambda *a: held)
+    out = E.through(adapter, b"\1" * 32, 1, 12, lambda o: None, evaluate=True)
+    assert out["stage_two"][0]["described"] == held and out["passed"] is passed
+
+
 def test_the_boundary_the_close_took_costs_its_copy_where_it_cut_a_request_too(adapter, tmp_path: Path) -> None:
     last = tmp_path / EP.BOUNDARIES / "edge-3" / "index.json"
     last.write_text(json.dumps(json.loads(last.read_text()) | {"held": [{"id": "a", "n": 5, "status": "PREEMPTED", "preemptions": 3}]}))
