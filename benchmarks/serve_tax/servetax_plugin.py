@@ -308,7 +308,7 @@ class RecordModes:
         def emit_step_full(seen: tuple) -> None:
             if self.mode != "full":
                 return emit_step(seen)
-            return emit_full(ST._step_record(seen, ST._UNTIMED))
+            return emit_full(ST.step_record(seen))
 
         trace._record_step, trace._emit, trace._emit_step = (self._timed("record_s", record_step), self._timed("emit_s", emit_full),
                                                              self._timed("emit_s", emit_step_full))

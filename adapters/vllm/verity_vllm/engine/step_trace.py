@@ -45,7 +45,7 @@ from verity_vllm.engine import handle, scheduler_step
 from verity_vllm.engine.runner_step import Rank
 
 __all__ = ["SCHEMA", "SERVED", "StepTrace", "load", "parse", "record_line", "sampled_counts", "scheduler_config", "step_geometry",
-           "steps"]
+           "step_record", "steps"]
 
 #: `records.schema_ids.STEP_TRACE_SCHEMA`'s string, written here: suites outside the adapter list the files this module
 #: imports one by one (`benchmarks/network_traces` and `benchmarks/serve_tax`, their `[tool.verity.tests] inputs`)
@@ -169,8 +169,8 @@ def _geometry(so: Any, preempted: Collection[str]) -> tuple[dict[str, int], list
     return start, new, sorted(resumed), hits, (tuple(ids), tuple(computed))
 
 
-def _step_record(seen: tuple[Any, ...], t: Any) -> dict[str, Any]:
-    """The ``step`` record of what `StepTrace._record_step` copied of a step, and ``t``, its clock reading."""
+def step_record(seen: tuple[Any, ...], t: Any = _UNTIMED) -> dict[str, Any]:
+    """The ``step`` record of what `StepTrace._record_step` copied of a step, and ``t``, its clock reading, where given."""
     (step, total, nst, rids, index, start, (again, computed), sampled, name, new, resumed, hits, preempted, emitted, finished,
      keep_ids, flat, tokens) = seen
     start.update(zip(again, map(int, computed)))
@@ -251,13 +251,13 @@ class StepTrace:
         self._out(rec, rec["kind"] in ("step", "header", "window", "boundary", "close"))
 
     def _emit_step(self, seen: tuple[Any, ...]) -> None:
-        """A step's record from what `_record_step` copied of it (`_step_record`): made here where the trace keeps its records
+        """A step's record from what `_record_step` copied of it (`step_record`): made here where the trace keeps its records
         or writes its own file, and on the writer thread otherwise."""
         if self.closed:
             return
         t = self.clock() if self.clock is not None else _UNTIMED
         if self.keep or self._lines is None:
-            self._out(_step_record(seen, t), True)
+            self._out(step_record(seen, t), True)
             return
         if self._failed is not None:
             raise self._failed
@@ -306,7 +306,7 @@ class StepTrace:
                 if self._failed is None and unencoded is None:
                     try:
                         out.append(rec if isinstance(rec, str) else
-                                   record_line(_step_record(*rec)) if isinstance(rec, tuple) else record_line(rec))
+                                   record_line(step_record(*rec)) if isinstance(rec, tuple) else record_line(rec))
                     except (TypeError, ValueError) as e:
                         unencoded = e
             if self._failed is None and (out or flush):
