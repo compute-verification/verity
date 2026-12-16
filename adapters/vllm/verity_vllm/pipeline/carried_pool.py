@@ -19,6 +19,8 @@ has the rows an earlier edge copied. `CarriedPool.take` writes the edge as one d
   has it; the file holds each run's bytes of every copied block in ascending block id, run after run, and
   ``rows-R.json`` each run's bytes a block (``parts``). The engine stops for the copy from the card to host memory
   only; a thread of the worker writes the file, and ``rows-R.json`` appears once it is whole (`flush` waits for it).
+  The host memory is page-locked where the K/V is on a card, so the card copies into it with no second copy on the
+  host, and a rank's part of the copy's record says whether it was (``locked``).
 
 Every rank copies every block the edge copies unless ``shard`` is set: then rank r copies the r-th of their equal
 shares, so the stop is the copy of one pool's new bytes spread over every card, which holds where the ranks hold equal
@@ -193,7 +195,8 @@ def _share(ids: Sequence[int], rank: int, ranks: int, shard: bool) -> Sequence[i
 
 class _Out:
     """A worker's side of the copy, kept from edge to edge: the host buffer the rows are copied into, which is reused
-    because fresh host pages cost about what the copy does, and the thread writing the last edge's file from it."""
+    because fresh host pages cost about what the copy does (locking them costs as much, once), and the thread writing
+    the last edge's file from it."""
 
     def __init__(self) -> None:
         self.host: Any = None
@@ -207,12 +210,19 @@ class _Out:
         if self.failed is not None:
             raise RuntimeError(f"the last edge's rows were not written: {self.failed!r}")
 
-    def buffer(self, need: int) -> Any:
+    def buffer(self, need: int, lock: bool = False) -> Any:
+        """``need`` bytes of host memory, page-locked under ``lock`` where this process can lock pages: the buffer it
+        holds where that is large enough, else a new one a quarter larger."""
         import torch
 
         if self.host is None or self.host.numel() < need:
             self.host = None
-            self.host = torch.empty(need + need // 4, dtype=torch.uint8)
+            try:
+                self.host = torch.empty(need + need // 4, dtype=torch.uint8, pin_memory=lock)
+            except RuntimeError:
+                if not lock:
+                    raise
+                self.host = torch.empty(need + need // 4, dtype=torch.uint8)
         return self.host[:need]
 
     def write(self, stem: Path, meta: dict[str, Any], rows: Any) -> None:
@@ -247,7 +257,7 @@ def copy_out(worker: Any, directory: str, ids: Sequence[int], resumed: Sequence[
     widths = [int(p.shape[1]) for p in parts]
     ranks = int(worker.vllm_config.parallel_config.tensor_parallel_size)
     mine = list(_share(ids, rank, ranks, shard))
-    host = out.buffer(len(mine) * sum(widths))
+    host = out.buffer(len(mine) * sum(widths), lock=parts[0].is_cuda)
     t1 = time.monotonic()
     pick = torch.as_tensor(mine, dtype=torch.long, device=parts[0].device)
     at = 0
@@ -267,7 +277,8 @@ def copy_out(worker: Any, directory: str, ids: Sequence[int], resumed: Sequence[
                   if rid in held and (g := held[rid].generator) is not None}
     out.write(Path(directory) / f"rows-{rank}", {"rank": rank, "blocks": mine, "parts": widths}, host)
     return {"rank": rank, "blocks": len(mine), "bytes": len(mine) * sum(widths), "parts": len(parts),
-            "wait_s": t1 - t0, "copy_s": t2 - t1, "sample": digest.hexdigest(), "generators": generators}
+            "locked": bool(host.is_pinned()), "wait_s": t1 - t0, "copy_s": t2 - t1, "sample": digest.hexdigest(),
+            "generators": generators}
 
 
 def flush(worker: Any) -> int:

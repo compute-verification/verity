@@ -204,7 +204,7 @@ def test_a_ranks_rows_are_copied_out_and_put_back_at_the_same_blocks(tmp_path: P
     out = P.copy_out(w, edge_dir(tmp_path), ids, ["a", "b", "gone"], False)
     P.flush(w)
     assert out["rank"] == 0 and out["blocks"] == 4 and out["bytes"] == 4 * BLOCK_BYTES and out["parts"] == 1
-    assert out["generators"] == {"a": [7, 12]}
+    assert out["generators"] == {"a": [7, 12]} and out["locked"] is False       # host K/V: nothing copies from a card
     assert json.loads((tmp_path / "edge-0" / "rows-0.json").read_text()) == {"rank": 0, "blocks": ids, "parts": [BLOCK_BYTES]}
     assert (tmp_path / "edge-0" / "rows-0.bin").read_bytes() == rows_of(w)[ids].numpy().tobytes()
     assert not (tmp_path / "edge-0" / "rows-0.bin.tmp").exists()
@@ -275,6 +275,26 @@ def test_a_layer_major_buffers_rows_are_copied_part_by_part(tmp_path: Path, monk
     assert torch.equal(rows_of(fresh)[[2, 3, 6, 7]], rows_of(w)[[2, 3, 6, 7]]) and not rows_of(fresh)[[0, 1, 4, 5]].any()
     with pytest.raises(RuntimeError, match=r"parts of \[8, 4\] bytes a block, and this engine's K/V is in parts of \[12\]"):
         P.copy_in(worker(fill=False), str(tmp_path), [(0, ids)], False)
+
+
+def test_the_host_buffer_is_page_locked_when_asked_and_pageable_where_no_page_can_be_locked(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = []
+
+    def empty(n, *, dtype, pin_memory=False):
+        asked.append((n, pin_memory))
+        if pin_memory:
+            raise RuntimeError("no pinned memory allocator is available on this system")
+        return torch.zeros(n, dtype=dtype)
+
+    monkeypatch.setattr(torch, "empty", empty)
+    out = P._Out()
+    assert out.buffer(8, lock=True).numel() == 8 and asked == [(10, True), (10, False)]
+    assert out.buffer(10, lock=True).numel() == 10 and len(asked) == 2          # held and large enough: no new one
+    assert out.buffer(16).numel() == 16 and asked[2:] == [(20, False)]
+    monkeypatch.setattr(torch, "empty", lambda n, *, dtype, pin_memory=False: (_ for _ in ()).throw(RuntimeError("no memory")))
+    with pytest.raises(RuntimeError, match="no memory"):
+        out.buffer(64)
 
 
 def test_a_second_edge_reuses_the_host_buffer_once_the_first_is_written(tmp_path: Path) -> None:
