@@ -340,6 +340,34 @@ FAMILY_FACTS: dict[str, dict[str, Any]] = {
 #: the (module, attribute) it patches
 PY_ENTRIES: dict[str, dict[str, Any]] = {role: e for F in FAMILY_FACTS.values() for role, e in F.get("py_entries", {}).items()}
 
+#: what a kernel leaves in the bytes it is handed or returns that is no value, by the op name the observer records its call
+#: under, as `observe.digests` reads it: of the tensor at ``path``, ``unwritten``, the bytes ``from`` up to ``to`` of
+#: each ``row``-byte row, which it stores an indeterminate value in and nothing reads (zeroed); ``scratch``, a buffer it
+#: keeps its own state in for the call alone (not hashed); ``ordered``, a schedule whose order within each run of blocks
+#: of one ``blocks`` id the hardware's atomics decide, ``count`` entries of it in blocks of ``block_size`` over
+#: ``pairs``'s entries (put in ascending order within each run, and the entries past ``count`` set to the pad id
+#: ``pairs`` has as many entries as, as the kernel's own fill does)
+KERNEL_FACTS: dict[str, dict[str, Any]] = {
+    "_flashmla_C.sparse_decode_fwd.default": {
+        "path": "outs[2]", "unwritten": {"row": 32, "from": 28, "to": 32},
+        "provenance": "FlashMLA csrc params.h DecodingSchedMeta (32 bytes: seven ints and int _pad[1]); "
+                      "get_decoding_sched_meta.cu stores each row as a whole local struct whose _pad no line sets, and no kernel "
+                      "reads it",
+    },
+    "verity_dsa_topk.persistent_topk.default": {
+        "path": "args[3]", "scratch": True,
+        "provenance": "benchmarks/dsa_topk selectors.patch, csrc/libtorch_stable/persistent_topk.cuh: the workspace holds the "
+                      "groups' RadixRowState (histograms, arrival and output counters) the CTAs of one row share within the call",
+    },
+    "_moe_C.moe_align_block_size.default": {
+        "path": "args[3]", "ordered": {"pairs": "args[0]", "block_size": "args[2]", "blocks": "args[4]", "count": "args[5]"},
+        "provenance": "vllm/model_executor/layers/fused_moe/moe_align_block_size.py hands (topk_ids, num_experts, block_size, "
+                      "sorted_ids, expert_ids, num_tokens_post_pad); csrc/moe/moe_align_sum_kernels.cu past 1024 pairs or 64 "
+                      "experts places each pair at atomicAdd(&cumsum_buffer[expert], 1), and fused_moe_kernel reads no entry "
+                      "past num_tokens_post_pad and computes each pair's row alone",
+    },
+}
+
 #: `model_type`s whose vLLM d9105ea80 implementation this table describes; anything else refuses (no silently mis-fitted profile).
 FAMILIES: tuple[str, ...] = tuple(FAMILY_FACTS)
 
@@ -423,4 +451,4 @@ def table() -> list[dict[str, Any]]:
     return rows
 
 
-__all__ = ["FAMILY_FACTS", "FAMILIES", "PY_ENTRIES", "RETIRED", "family_of", "facts_for", "resolve_facts", "header_checks", "table", "math"]
+__all__ = ["FAMILY_FACTS", "FAMILIES", "KERNEL_FACTS", "PY_ENTRIES", "RETIRED", "family_of", "facts_for", "resolve_facts", "header_checks", "table", "math"]

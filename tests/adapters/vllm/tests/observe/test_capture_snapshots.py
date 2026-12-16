@@ -496,6 +496,68 @@ def test_memory_an_empty_hands_back_is_zeroed_in_a_step_being_hashed_and_is_no_v
         (1001, "args[0]", hashlib.sha512(bytes(8)).digest())]
 
 
+def _hashed(tmp_path, calls) -> list[tuple]:
+    """Each value one hashed step of ``calls`` (each a call's id, op, arguments, keyword arguments and returns) leaves:
+    its call's id, path, kind and digest."""
+    capture, runner = S._capture(tmp_path, ObserverConfig(triton=False, digest_dir=tmp_path / "digests", arena_bytes=1 << 16), S.STEPS)
+    st = capture._begin_step(SimpleNamespace(num_scheduled_tokens={}))
+    for call in calls:
+        capture._after_call(*call)
+    capture._digests.end(st.step, capture.rec.next_id)
+    capture._cur = None
+    capture.close()
+    index, rows = _digests(tmp_path / "digests")
+    return [(int(r["event"]), index["paths"][r["path"]], int(r["kind"]), bytes(r["digest"])) for r in rows]
+
+
+def test_a_kernels_padding_column_is_zeroed_where_it_returns_it_and_hashes_alike_wherever_it_is_handed_on(tmp_path, syncs):
+    """FlashMLA's sparse decode stores its plan's rows whole, with a padding word no line sets: two replays leave other
+    bytes there, which nothing reads."""
+    op = "_flashmla_C.sparse_decode_fwd.default"
+    got = []
+    for i, junk in enumerate((7, 9)):
+        plan = torch.arange(24, dtype=torch.int32).reshape(3, 8)
+        plan[:, 7] = junk
+        q, o = torch.ones(4), torch.zeros(4)
+        got.append(_hashed(tmp_path / str(i), [(1000, op, (q, q, q, None, None, None), {}, (o, o, plan, None)),
+                                               (1001, op, (q, q, q, None, None, plan), {}, (o, o, plan, None))]))
+        assert plan[:, 7].tolist() == [0, 0, 0] and plan[:, :7].reshape(-1).tolist() == [x for x in range(24) if x % 8 != 7]
+    assert got[0] == got[1]
+    clean = torch.arange(24, dtype=torch.int32).reshape(3, 8)
+    clean[:, 7] = 0
+    digest = hashlib.sha512(clean.numpy().tobytes()).digest()
+    assert {(e, p): d for e, p, _, d in got[0]}[1000, "outs[2]"] == digest == {(e, p): d for e, p, _, d in got[0]}[1001, "args[5]"]
+
+
+def test_a_buffer_a_kernel_keeps_its_own_state_in_is_not_hashed(tmp_path, syncs):
+    logits, lengths, out, workspace = torch.ones(8), torch.ones(1, dtype=torch.int32), torch.zeros(2, dtype=torch.int32), torch.arange(4)
+    got = _hashed(tmp_path, [(1000, "verity_dsa_topk.persistent_topk.default", (logits, lengths, out, workspace, 2, 8), {}, None)])
+    assert [(e, p) for e, p, _, _ in got] == [(1000, "args[0]"), (1000, "args[1]"), (1000, "args[2]")]
+
+
+def test_a_schedule_whose_order_atomics_decide_is_put_in_order_and_hashes_alike_in_every_order(tmp_path, syncs):
+    """`moe_align_block_size` past 1024 pairs places each pair by an atomic add on its expert's cursor: the order within
+    an expert's run of blocks is the hardware's, and nothing past the count is read."""
+    op = "_moe_C.moe_align_block_size.default"
+    pairs = torch.zeros(6, dtype=torch.int32)            # 6 pairs: 6 is the pad id
+    blocks = torch.tensor([0, 0, 2, 5], dtype=torch.int32)
+    count = torch.tensor([12], dtype=torch.int32)        # three blocks of 4: expert 0's two, expert 2's one
+    got = []
+    for i, ids in enumerate(([4, 1, 6, 0, 3, 6, 6, 6, 5, 2, 6, 6, 9, 9, 9, 9], [0, 3, 1, 6, 6, 4, 6, 6, 2, 6, 5, 6, 1, 2, 3, 4])):
+        ids = torch.tensor(ids, dtype=torch.int32)
+        got.append(_hashed(tmp_path / str(i), [(1000, op, (pairs, 8, 4, ids, blocks, count, None), {}, None)]))
+        assert ids.tolist() == [0, 1, 3, 4, 6, 6, 6, 6, 2, 5, 6, 6, 6, 6, 6, 6]
+    assert got[0] == got[1]
+
+
+def test_numbers_drawn_from_the_ranks_own_generator_are_listed_without_a_digest_and_a_seeded_draws_are_hashed(tmp_path, syncs):
+    unseeded, seeded = torch.ones(4), torch.ones(4)
+    got = _hashed(tmp_path, [(1000, "aten.exponential_.default", (unseeded,), {}, unseeded),
+                             (1001, "aten.exponential_.default", (seeded,), {"generator": torch.Generator().manual_seed(3)}, seeded)])
+    assert [(e, p, k) for e, p, k, _ in got] == [(1000, "outs", 3), (1001, "outs", 0)]
+    assert got[0][3] == bytes(64) and got[1][3] == hashlib.sha512(seeded.numpy().tobytes()).digest()
+
+
 def test_outside_a_listed_step_no_call_and_no_launch_is_copied(tmp_path, syncs, monkeypatch):
     capture, runner = _capture(tmp_path, listed=(1,))
     t = torch.arange(4, dtype=torch.uint8)
