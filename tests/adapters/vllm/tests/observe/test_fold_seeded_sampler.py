@@ -16,11 +16,13 @@ from verity_vllm.definitions.registry import b1
 from verity_vllm.definitions.registry import torch_sampler as TS
 from verity_vllm.observe.events import RunHeader, SampleEnd, StepEnd, StepStart, ViewDesc
 from verity_vllm.observe.fold.fold import fold
+from verity_vllm.observe.fold.patterns import seeded_sampler as SS
 from verity_vllm.observe.fold.patterns import ComputeGroup, members
 from verity_vllm.observe.fold.resolver import (
     Compute,
     Param,
     PerRow,
+    Pieces,
     Profile,
     StepContext,
     Supplied,
@@ -88,8 +90,9 @@ def sample_step(drafts: int = 0, unseeded: bool = False, greedy_beside: bool = F
     the rejection sampler on the rows before it."""
     n = drafts + 1
     rows = [("r0", 32 + j) for j in range(n)]
+    input_ids = ViewDesc(300, 0, (n,), (1,), "int32", CUDA) if drafts else None
     start = StepStart(1, rows, [7] * n, [32 + j for j in range(n)], {"r0": 32 + n}, {"r0": 32}, {"r0": [0, 1, 2]}, 16,
-                      [32 + j for j in range(n)], rows, list(range(n)), 1, n, n, None, None, "decode")
+                      [32 + j for j in range(n)], rows, list(range(n)), 1, n, n, input_ids, None, "decode")
     b = Builder(1)
     logits = ViewDesc(310, 0, (n, V), (V, 1), "bfloat16", CUDA)
     temp, top_p = f32(403, (1,)), f32(404, (1,))
@@ -122,14 +125,20 @@ def sample_step(drafts: int = 0, unseeded: bool = False, greedy_beside: bool = F
         b.leaf("aten.exponential_.default", EXPONENTIAL_, [f32(470, (V,))], GEN, outs=f32(470, (V,)), phase="sample")
         inv_q = f32(471, (1, V))
         b.leaf("aten.reciprocal.default", RECIPROCAL, [rq], outs=inv_q, phase="sample")
-        recovered = f32(472, (drafts,), dtype="int32")
+        recovered, draft_ids = f32(472, (drafts,), dtype="int32"), f32(474, (drafts,), dtype="int32")
+        drafted = {"cu_num_draft_tokens_ptr": cu, "draft_token_ids_ptr": draft_ids, "draft_probs_ptr": None, "target_probs_ptr": t_probs,
+                   "vocab_size": V}
         b.triton("vllm.v1.sample.rejection_sampler.sample_recovered_tokens_kernel",
-                 {"output_token_ids_ptr": recovered, "target_probs_ptr": t_probs, "inv_q_ptr": inv_q, "BLOCK_SIZE": 8192},
+                 {"output_token_ids_ptr": recovered, **drafted, "inv_q_ptr": inv_q, "BLOCK_SIZE": 8192},
                  {"BLOCK_SIZE": 8192, "NO_DRAFT_PROBS": True, "USE_FP64_GUMBEL": False}, [1, drafts], 4, 3, phase="sample")
+        b.events[-1] = dataclasses.replace(b.events[-1], src_sha=SS.RECOVERED_SRC_SHA)
         out = ViewDesc(473, 0, (1, n), (n, 1), "int32", CUDA)
         b.triton("vllm.v1.sample.rejection_sampler.rejection_random_sample_kernel",
-                 {"output_token_ids_ptr": out, "target_probs_ptr": t_probs, "recovered_token_ids_ptr": recovered, "uniform_probs_ptr": u},
+                 {"output_token_ids_ptr": out, **drafted, "bonus_token_ids_ptr": sampled, "recovered_token_ids_ptr": recovered,
+                  "uniform_probs_ptr": u, "is_greedy_ptr": f32(460, (1,), dtype="bool"), "max_spec_len": drafts,
+                  "synthetic_conditional_rates_ptr": None},
                  {"NO_DRAFT_PROBS": True, "SYNTHETIC_MODE": False}, [1], 4, 3, phase="sample")
+        b.events[-1] = dataclasses.replace(b.events[-1], src_sha=SS.RANDOM_SRC_SHA)
     sampling = {"greedy": False, "temperature": SAMPLED["temperature"], "top_p": SAMPLED["top_p"]}
     request = {**SAMPLED, **({"seed": None} if unseeded else {}), **({"temperature": 0.0} if greedy_beside else {})}
     events = [start, *b.events, SampleEnd(1, logits, [5] * n, sampled), StepEnd(1)]
@@ -165,21 +174,32 @@ def test_a_seeded_sample_binds_the_chain_with_the_seed_and_the_generator_offset_
     assert sorted(consumed) == sorted(i for root in se.roots for i in root.ids())
 
 
-def test_a_verify_step_folds_but_for_the_named_gaps_of_the_rejection_sampler():
-    _, _, res = sample_step(drafts=2)
-    assert _gaps(res) == [
-        "uniform_ on float64 (curand_uniform2_double: two curand words a double, two doubles a call) has no Definition: "
-        "CurandRandRow_v1 is the float32 kernel",
-        "sample_recovered_tokens_kernel (each draft's recovered token: the argmax of target_probs / q with the draft's own token's "
-        "probability zeroed, NO_DRAFT_PROBS) has no Definition",
-        "rejection_random_sample_kernel (accept draft j while target_probs[j, draft] >= u_j, else the recovered token, then the bonus) "
-        "has no Definition; sampled_accept.SampledAccept_v1 states the other runner's kernels"]
+def test_a_verify_step_folds_the_rejection_sampler_with_no_gap():
+    _, ctx, res = sample_step(drafts=2)
+    assert _gaps(res) == []
     specs = by_spec(res)
     counts: dict[str, int] = {}
     for k, v in specs.items():
         counts[k.split("{")[0]] = counts.get(k.split("{")[0], 0) + len(v)
     assert counts == {"F32RowDivBy_v1": 3, "TopPMask_v2": 3, "SoftmaxF32RowWords_v1": 2, "CurandExponentialRowWords_v1": 2,
-                      "CurandOffsetAfterWords_v1": 2, "F32RowDiv_v1": 1, "F32ArgmaxNanFirstWords_v1": 1, "F32RowReciprocal_v1": 1}
+                      "CurandOffsetAfterWords_v1": 2, "F32RowDiv_v1": 1, "F32ArgmaxNanFirstWords_v1": 1, "F32RowReciprocal_v1": 1,
+                      "CurandUniformDoubleRowWords_v1": 1, "CurandOffsetAfterDoubleWords_v1": 1, "RecoveredTokenWords_v1": 2,
+                      "RejectionRandomSampleWords_v1": 1}
+    numbers, = specs["CurandUniformDoubleRowWords_v1{N=2,SMS=148,TPS=2048}"]
+    move, = specs["CurandOffsetAfterDoubleWords_v1{N=2,SMS=148,TPS=2048}"]
+    assert numbers.operands == (Param("seed", ("r0",)), Param("generator", ("r0",)))
+    assert numbers.outputs == (PerRow(ViewDesc(461, 0, (1, 2), (2, 1), "float64", CUDA)),)
+    assert move.outputs == (PerRow(generator_state(ctx.header.workload, "r0")),)
+    first, second = specs[f"RecoveredTokenWords_v1{{V={V}}}"]
+    assert [c.operands[0].view.offset for c in (first, second)] == [0, V] and first.operands[1].view.offset == 0
+    assert [c.operands[2] for c in (first, second)] == [Pieces(((ViewDesc(300, p, (), (), "int32", CUDA),),)) for p in (1, 2)]
+    assert [c.outputs[0].view.offset for c in (first, second)] == [0, 1]
+    accept, = specs[f"RejectionRandomSampleWords_v1{{K=2,V={V}}}"]
+    rows, us, drafts, recs, bonus = accept.operands
+    assert rows.view.shape == (1, 2 * V) and us.view == ViewDesc(461, 0, (1, 2), (2, 1), "float64", CUDA)
+    assert recs.view == ViewDesc(472, 0, (1, 2), (2, 1), "int32", CUDA) and bonus == Pieces(((ViewDesc(421, 0, (1,), (1,), "int64", CUDA),),))
+    assert drafts == Pieces(((ViewDesc(300, 1, (), (), "int32", CUDA), ViewDesc(300, 2, (), (), "int32", CUDA)),))
+    assert accept.outputs == (PerRow(ViewDesc(473, 0, (1, 3), (3, 1), "int32", CUDA)),)
     assert [c.attribution for c in specs[f"F32RowDivBy_v1{{V={V}}}"]] == [(("r0", 34),), (("r0", 32),), (("r0", 33),)]
     assert f"TopPMask_v2{{V={V},S=16}}" in specs
     noops = [r for r in res if isinstance(r, Transparent) and r.pattern == "sample.seeded" and r.effect == "noop"]

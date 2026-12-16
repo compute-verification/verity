@@ -10,13 +10,19 @@ rows before them too, the rejection sampler's copy of them):
                                                               CurandOffsetAfterWords_v1{V,SMS,TPS}(offset) into the offset
     probs.div_(q).argmax(-1)                                  F32RowDiv_v1{V}, F32ArgmaxNanFirstWords_v1{V}
     inv_q = q.reciprocal()                                    F32RowReciprocal_v1{V}, the rows of requests with drafts
+    uniform_probs[drafts].uniform_(generator=g)               CurandUniformDoubleRowWords_v1{n,SMS,TPS}(seed, offset), then
+                                                              CurandOffsetAfterDoubleWords_v1{n,SMS,TPS}(offset) into the offset
+    sample_recovered_tokens_kernel                            RecoveredTokenWords_v1{V} a draft: its target row, its request's
+                                                              inv_q row and the draft
+    rejection_random_sample_kernel                            RejectionRandomSampleWords_v1{K=n,V} a request with n drafts into
+                                                              out[b, :n+1]; with none the bonus moved into slot 0
 
 The seed is the request's `seed` parameter and the offset its generator's (`Param("generator")`): what its last seeded call left.
 `expand_kernel` (the temperature and top_p per draft), ``temperature == 0`` (`is_greedy`), and a call that samples the rank's
 own generator but whose every element read later a seeded call overwrites (`exponential_()` of the recovered tokens' q,
-``torch.rand`` of the uniform numbers) claim nothing.  What has no Definition is a named gap: ``uniform_`` on float64 (two curand
-words a double), `sample_recovered_tokens_kernel` and `rejection_random_sample_kernel` (`sampled_accept.SampledAccept_v1` is the
-other runner's kernels), a greedy request beside sampled ones, top-k and an unseeded request.
+``torch.rand`` of the uniform numbers) claim nothing.  A draft is read where the greedy verify reads it (`spec_verify`): the
+step's input row after its logits row; the bonus id is the int64 argmax output its int32 copy was made from.  What has no
+Definition is a named gap: a greedy request beside sampled ones, top-k, an unseeded request and draft probabilities.
 
 A prompt chunk's sample (its request's tokens in the KV cache after the step fewer than it holds) is discarded, and the runner
 takes `REWIND` off its generator's offset on the host, where no recorded call shows it: its numbers are still computed (the
@@ -47,14 +53,16 @@ from verity_vllm.observe.fold.patterns.sampling import (
     header_sampling,
     request_sampling,
 )
-from verity_vllm.observe.fold.patterns.spec_verify import drafts_per_request
+from verity_vllm.observe.fold.patterns.spec_verify import _int_source, drafts_per_request
 from verity_vllm.observe.fold.patterns.target import record_device, target_of
 from verity_vllm.observe.fold.patterns.transparent import widened_source
 from verity_vllm.observe.fold.resolver import (
     Compute,
     Const,
+    Group,
     Param,
     PerRow,
+    Pieces,
     Resolution,
     StepContext,
     Supplied,
@@ -63,12 +71,17 @@ from verity_vllm.observe.fold.resolver import (
     generator_state,
 )
 from verity_vllm.observe.fold.tree import TreeNode
+from verity_vllm.observe.fold.views import row_view
 
 __all__ = ["SeededSampler"]
 
 SCRATCH_SEEDED_SAMPLER = "seeded_sampler"   # ctx.scratch key: the chain's tensors by allocation
 #: what d9105ea80's runner takes off a discarded sample's generator offset (`gpu_model_runner`'s ``set_offset(get_offset() - 4)``)
 REWIND = 4
+RECOVERED_KERNEL, RANDOM_KERNEL = "sample_recovered_tokens_kernel", "rejection_random_sample_kernel"
+#: sha256 of vLLM d9105ea80's `sample_recovered_tokens_kernel` and `rejection_random_sample_kernel` sources
+RECOVERED_SRC_SHA = "03057e4e1a0ff17cf4eefe60974f7237e17103571f7f05a04588cd7a74a7685a"
+RANDOM_SRC_SHA = "9f4ce5cdc31ac116a2c7b20e66a3ec42fdf6b10ac619f7ba1afad044ac3ea954"
 _TOPP = ("_topp_sb_stats_kernel", "_topp_sb_step_kernel", "_topp_sb_mask_kernel")
 
 
@@ -93,14 +106,10 @@ class SeededSampler:
                 return self._topp(node, ctx, k)
             if k == "expand_kernel":
                 return self._expand(node, ctx)
-            if k == "sample_recovered_tokens_kernel":
-                return self._tracked_kernel(node, ctx, "inv_q", "sample_recovered_tokens_kernel (each draft's recovered token: "
-                                            "the argmax of target_probs / q with the draft's own token's probability zeroed, NO_DRAFT_PROBS) "
-                                            "has no Definition")
-            if k == "rejection_random_sample_kernel":
-                return self._tracked_kernel(node, ctx, "target_probs", "rejection_random_sample_kernel (accept draft j while "
-                                            "target_probs[j, draft] >= u_j, else the recovered token, then the bonus) has no Definition; "
-                                            "sampled_accept.SampledAccept_v1 states the other runner's kernels")
+            if k == RECOVERED_KERNEL:
+                return self._recovered(node, ctx)
+            if k == RANDOM_KERNEL:
+                return self._random(node, ctx)
             return None
         b = base_op(node.op)
         handler = {"aten.clone": self._clone, "aten.div_": self._div, "aten.softmax": self._softmax,
@@ -479,13 +488,129 @@ class SeededSampler:
         u = first(a.get("self"), a.get("arg0"))
         if not isinstance(u, ViewDesc) or self._state(ctx).get("uniform") != u.alloc:
             return None
-        return unsupported(node, "uniform_ on float64 (curand_uniform2_double: two curand words a double, two doubles a call) has "
-                                 "no Definition: CurandRandRow_v1 is the float32 kernel", dtype=u.dtype, numel=u.numel)
+        lo, hi = first(a.get("from"), a.get("arg1")), first(a.get("to"), a.get("arg2"))
+        if a.get("generator") is None or lo not in (None, 0, 0.0) or hi not in (None, 1, 1.0):
+            return unsupported(node, "uniform_ of the drafts' numbers not seeded on [0, 1)", seeded=a.get("generator") is not None,
+                               lo=lo, hi=hi)
+        starts, at = {}, 0
+        for rid, pos, n in drafts_per_request(ctx):
+            if n:
+                starts[at] = (rid, pos, n)
+            at += n
+        got = starts.get(u.offset)
+        if u.dtype != "float64" or u.rank != 1 or u.strides != (1,) or got is None or got[2] != u.shape[0]:
+            return unsupported(node, "a seeded uniform_ not on one request's drafts' numbers", u=repr(u))
+        rid, pos, n = got
+        reqs = self._requests(ctx, node, [rid])
+        if isinstance(reqs, Unsupported):
+            return reqs
+        launch = self._launch(ctx)
+        if isinstance(launch, str):
+            return unsupported(node, f"uniform_'s launch: {launch}")
+        SMS, TPS = launch
+        keys = (rid,)
+        out = ViewDesc(u.alloc, u.offset, (1, n), (n, 1), u.dtype, u.device)
+        numbers = Compute(bind(TS.CurandUniformDoubleRowWords, N=n, SMS=SMS, TPS=TPS), 1, (Param("seed", keys), Param("generator", keys)),
+                          (PerRow(out),), tuple(sorted(node.ids())), hint=hint_of(node, "uniform_probs[drafts].uniform_(generator)"),
+                          kernels=("distribution_nullary_kernel",), attribution=((rid, pos),), pattern=self.name)
+        move = Compute(bind(TS.CurandOffsetAfterDoubleWords, N=n, SMS=SMS, TPS=TPS), 1, (Param("generator", keys),),
+                       (PerRow(generator_state(ctx.header.workload or {}, rid)),), (),
+                       hint=hint_of(node, "the generator's offset after the call"), attribution=((rid, pos),), pattern=self.name)
+        return _group([numbers, move], self.name)
 
-    def _tracked_kernel(self, node: TreeNode, ctx: StepContext, key: str, reason: str) -> Resolution | None:
-        if key not in self._state(ctx):
+    def _kernel_args(self, node: TreeNode, ctx: StepContext, sha: str, flags: dict) -> dict | Unsupported:
+        """A rejection kernel's arguments, its source vLLM d9105ea80's and its constexprs ``flags``, with no draft probabilities."""
+        if node.enter.src_sha != sha or any(node.enter.constexprs.get(k) is not v for k, v in flags.items()):
+            return unsupported(node, f"{triton_name(node)}'s source or constexprs differ from vLLM d9105ea80's NO_DRAFT_PROBS path",
+                               src_sha=node.enter.src_sha, constexprs={k: node.enter.constexprs.get(k) for k in flags})
+        a = bound_args(node)
+        if a.get("draft_probs_ptr") is not None:
+            return unsupported(node, "rejection with draft probabilities")
+        return a
+
+    def _drafts(self, node: TreeNode, ctx: StepContext) -> tuple | Unsupported:
+        """(requests with their drafts, each draft's input row view, the target probabilities' view) of the step."""
+        st = self._state(ctx)
+        reqs = drafts_per_request(ctx)
+        sampled = self._requests(ctx, node, [rid for rid, _, _ in reqs])
+        if isinstance(sampled, Unsupported):
+            return sampled
+        iv, row_of = ctx.start.input_ids_view, {rp: i for i, rp in enumerate(ctx.start.rows)}
+        missing = [(rid, pos + 1 + p) for rid, pos, n in reqs for p in range(n) if (rid, pos + 1 + p) not in row_of]
+        if iv is None or missing:
+            return unsupported(node, "a draft is not one of the step's input rows", input_ids_view=repr(iv), missing=missing[:8])
+        cand = {(rid, p): row_view(iv, row_of[(rid, pos + 1 + p)]) for rid, pos, n in reqs for p in range(n)}
+        return reqs, cand, st["target_probs"]["view"]
+
+    def _recovered(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
+        st = self._state(ctx)
+        if "inv_q" not in st or "target_probs" not in st:
             return None
-        return unsupported(node, reason)
+        a = self._kernel_args(node, ctx, RECOVERED_SRC_SHA, {"NO_DRAFT_PROBS": True, "USE_FP64_GUMBEL": False})
+        if isinstance(a, Unsupported):
+            return a
+        got = self._drafts(node, ctx)
+        if isinstance(got, Unsupported):
+            return got
+        reqs, cand, tp = got
+        out, probs, inv_q, V = a.get("output_token_ids_ptr"), a.get("target_probs_ptr"), a.get("inv_q_ptr"), a.get("vocab_size")
+        total = sum(n for _, _, n in reqs)
+        if not isinstance(out, ViewDesc) or not is_int(out) or out.shape != (total,) or getattr(probs, "alloc", None) != tp.alloc \
+                or probs.offset != tp.offset or tp.shape != (total, V) or getattr(inv_q, "alloc", None) != st["inv_q"] \
+                or inv_q.shape != (len(reqs), V):
+            return unsupported(node, "recovered tokens' arguments differ from the step's drafts", out=repr(out), target_probs=repr(probs),
+                               inv_q=repr(inv_q), vocab_size=V, drafts=total)
+        spec, parts, j = bind(TS.RecoveredTokenWords, V=V), [], 0
+        for b, (rid, pos, n) in enumerate(reqs):
+            for p in range(n):
+                parts.append(Compute(spec, 1, (PerRow(_row(tp, j)), PerRow(_row(inv_q, b)), Pieces(((cand[(rid, p)],),))),
+                                     (PerRow(ViewDesc(out.alloc, out.offset + j * out.strides[0], (1, 1), (1, 1), out.dtype, out.device)),),
+                                     (), hint=hint_of(node, f"recovered token of draft {p}"), kernels=(RECOVERED_KERNEL,),
+                                     attribution=((rid, pos + p),), pattern=self.name))
+                j += 1
+        st["recovered_ids"] = out.alloc
+        return Group(tuple(parts), (node.id,), hint=hint_of(node, "sample_recovered_tokens"), pattern=self.name)
+
+    def _random(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
+        st = self._state(ctx)
+        if "recovered_ids" not in st:
+            return None
+        a = self._kernel_args(node, ctx, RANDOM_SRC_SHA, {"NO_DRAFT_PROBS": True, "SYNTHETIC_MODE": False})
+        if isinstance(a, Unsupported):
+            return a
+        got = self._drafts(node, ctx)
+        if isinstance(got, Unsupported):
+            return got
+        reqs, cand, tp = got
+        out, rec, u, bonus = (a.get(k) for k in ("output_token_ids_ptr", "recovered_token_ids_ptr", "uniform_probs_ptr",
+                                                 "bonus_token_ids_ptr"))
+        V, K1, total = a.get("vocab_size"), int(a.get("max_spec_len", -1)) + 1, sum(n for _, _, n in reqs)
+        if not all(isinstance(v, ViewDesc) for v in (out, rec, u, bonus)) or out.shape != (len(reqs), K1) or out.strides != (K1, 1) \
+                or rec.alloc != st["recovered_ids"] or rec.strides != (1,) or u.alloc != st.get("uniform") or u.shape != (total,) or tp.shape != (total, V) \
+                or getattr(a.get("target_probs_ptr"), "alloc", None) != tp.alloc or any(n >= K1 for _, _, n in reqs):
+            return unsupported(node, "random rejection's arguments differ from the step's drafts", out=repr(out), recovered=repr(rec),
+                               uniform=repr(u), bonus=repr(bonus), vocab_size=V, max_spec_len=K1 - 1, drafts=total)
+        src = _int_source(bonus, ctx)
+        if src.numel != len(reqs):
+            return unsupported(node, "the bonus ids are not one a request", bonus=repr(bonus), source=repr(src))
+        parts: list[Compute | Transparent] = []
+        start = 0
+        for b, (rid, pos, n) in enumerate(reqs):
+            bonus_b = ViewDesc(src.alloc, src.offset + b * src.strides[0], (1,), (1,), src.dtype, src.device)
+            slots = ViewDesc(out.alloc, out.offset + b * K1, (1, n + 1), (K1, 1), out.dtype, out.device)
+            if n == 0:
+                parts.append(Transparent("move", (), src=PerRow(bonus_b), dst=PerRow(slots), rows=1, hint=hint_of(node, "bonus"),
+                                         kernels=(RANDOM_KERNEL,), pattern=self.name, token=True))
+                continue
+            rows = ViewDesc(tp.alloc, tp.offset + start * V, (1, n * V), (n * V, 1), tp.dtype, tp.device)
+            us = ViewDesc(u.alloc, u.offset + start, (1, n), (n, 1), u.dtype, u.device)
+            recs = ViewDesc(rec.alloc, rec.offset + start * rec.strides[0], (1, n), (n, 1), rec.dtype, rec.device)
+            parts.append(Compute(bind(TS.RejectionRandomSampleWords, K=n, V=V), 1,
+                                 (PerRow(rows), PerRow(us), Pieces((tuple(cand[(rid, p)] for p in range(n)),)), PerRow(recs),
+                                  Pieces(((bonus_b,),))), (PerRow(slots),), (), hint=hint_of(node, "accept"), kernels=(RANDOM_KERNEL,),
+                                 attribution=((rid, pos),), pattern=self.name))
+            start += n
+        return Group(tuple(parts), (node.id,), hint=hint_of(node, "rejection_random_sample"), pattern=self.name)
 
 
 def _group(parts: list, name: str) -> Resolution:
