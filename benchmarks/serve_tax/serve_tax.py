@@ -1162,6 +1162,29 @@ def close_epoch(port: int, served: str, d: Path, wait_s: float = 120.0) -> bool:
     return epoch.closed
 
 
+def switch(arm: Arm, port: int, served: str, private: Path | None) -> dict:
+    """``--switch-after``'s switch, between two passes: an arm that records an epoch closes it (`close_epoch`), and
+    serves on with no boundary and no record, so its passes after it are its parent's on the same engine; any other
+    arm switches nothing, and its passes after it are the same server's later passes, which a cost reads as that
+    lifetime's drift. Refused where the epoch did not close: the passes after it would not be off."""
+    if EPOCH[0] not in arm.general:
+        return {"epoch": None}
+    if private is None:
+        raise RuntimeError("--switch-after closes the epoch, which an arm keeps in its private directory: --private")
+    if not close_epoch(port, served, private / EPOCH_DIR):
+        raise RuntimeError("--switch-after: the epoch did not close, so the passes after the switch would not be off")
+    return {"epoch": "closed"}
+
+
+def switch_point(n: int | None, reps: int, leave_out: int) -> int | None:
+    """``--switch-after N``, refused unless both sides of the switch have a counted pass: the first N passes are
+    served as the arm is, the rest after its switch (`switch`), and the lifetime's warm-up passes are among the first."""
+    if n is not None and not leave_out < n < reps:
+        raise SystemExit(f"--switch-after {n}: after a pass that leaves a counted pass on each side of the switch, more "
+                         f"than --leave-out {leave_out} and fewer than --reps {reps}")
+    return n
+
+
 #: a load's schedule, from the engine's counters on the server's Prometheus /metrics (summed over engines): its steps
 #: (each step with outputs observes ``iteration_tokens_total`` once), the tokens they scheduled and sampled, the prompt
 #: tokens the prefix cache served, preemptions, and under speculative decoding its drafts, the tokens they proposed
@@ -1183,9 +1206,32 @@ def counters(text: str) -> dict[str, float]:
     return {k: tot[v] for k, v in SCHEDULE.items()}
 
 
+#: the histogram whose buckets give a load's steps by size: ``steps_upto_N``, the steps that scheduled at most N tokens
+#: (cumulative, as Prometheus keeps them; ``steps_upto_inf`` is every step)
+STEP_SIZES = "vllm:iteration_tokens_total_bucket"
+
+
+def step_sizes(text: str) -> dict[str, float]:
+    """The engine's steps by the tokens each scheduled (`STEP_SIZES`), each bucket summed over its label sets."""
+    tot: dict[str, float] = {}
+    for line in text.splitlines():
+        if line.split("{", 1)[0] != STEP_SIZES or 'le="' not in line:
+            continue
+        le = line.split('le="', 1)[1].split('"', 1)[0]
+        bound = "inf" if le == "+Inf" else f"{float(le):g}"
+        tot[f"steps_upto_{bound}"] = tot.get(f"steps_upto_{bound}", 0.0) + float(line.rsplit(" ", 1)[1])
+    return tot
+
+
 def scrape(port: int) -> dict[str, float]:
     with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=30) as r:
-        return counters(r.read().decode())
+        text = r.read().decode()
+    return counters(text) | step_sizes(text)
+
+
+def schedule_of(before: dict[str, float], after: dict[str, float]) -> dict[str, float]:
+    """A load's schedule: each counter's increase over it, a bucket the first reading lacked counted from 0."""
+    return {k: after[k] - before.get(k, 0.0) for k in after}
 
 
 # `research cancel` and `--timeout` SIGKILL the job 20 s after its SIGTERM, and the server runs in a session of its own:
@@ -2194,6 +2240,7 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
     signal.signal(signal.SIGTERM, on_term)
     nofile = open_files()
     stop_at = parse_stop_at(a.stop_at)
+    switch_after = switch_point(getattr(a, "switch_after", None), a.reps, a.leave_out)
     arm, model = ARMS[a.arm], MODELS[a.model_id]
     checkpoint = Path(a.checkpoint) if a.checkpoint else model.checkpoint()
     out = Path(a.out)
@@ -2335,6 +2382,10 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
                 print(f"[serve-tax] {a.arm}: stopped before {name} rep {rep}: the pass and the server's stop need "
                       f"{need:.0f} s, more than is left to --stop-at {a.stop_at}", flush=True)
                 break
+            if switch_after is not None and rep == switch_after + 1 and "switched" not in meta:
+                meta["switched"] = {"after": switch_after, **switch(arm, port, model.served, private)}
+                (out / "meta.json").write_text(json.dumps(meta, indent=1))
+                print(f"[serve-tax] {a.arm}: switched after pass {switch_after}: {meta['switched']}", flush=True)
             ok = None if front is not None else reset_prefix_cache(port)
             mode = modes[(rep - 1) % len(modes)] if modes else None
             if mode is not None:
@@ -2349,13 +2400,14 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
                 resets = tail_records(srv, RESETS, resets_at)
                 ok = bool(resets) and all(r["reset"] for r in resets)
             m |= {"load": name, "rep": rep, "prefix_cache_reset": ok, **({"record_mode": mode} if mode else {}),
-                  "schedule": {k: after[k] - before[k] for k in after},
+                  **({"switched": rep > switch_after} if switch_after is not None else {}),
+                  "schedule": schedule_of(before, after),
                   "counts": {**({"tick": tick_counts(tail_records(srv, "tick.*.jsonl", tick_at))} if arm.tick else {}),
                              **({"topk_calls": {p: n - calls.get(p, 0) for p, n in topk_calls(topk_log).items()}}
                                 if topk_log else {})}}
             (d / "meta.json").write_text(json.dumps(m, indent=1))
             meta["loads"].append({k: m[k] for k in ("load", "rep", "rate", "requests", "unfinished", "wall_s", "t0_unix",
-                                                    "record_mode") if k in m})
+                                                    "record_mode", "switched") if k in m})
             (out / "meta.json").write_text(json.dumps(meta, indent=1))
             at = at_rung(m["concurrency"]) if bench else f"at {m['rate']:g}/s"
             print(f"[serve-tax] {name} rep {rep}: {m['requests']} requests {at}, wall {m['wall_s']} s, "
@@ -2841,7 +2893,7 @@ def certified_client(a: argparse.Namespace, run: Callable[..., subprocess.Comple
                                 pass_prompts(LOADS[n], c, None, a.warm_s if warm else None, sizes.get(n)),
                                 run=run, clock=clock, now=now)
                 after = scrape(a.front)
-                return m | {"schedule": {k: after[k] - before[k] for k in after}}
+                return m | {"schedule": schedule_of(before, after)}
 
             if a.warm_s > 0:
                 w = send(next(iter(passes)), "warm", out / "warm", warm=True)
@@ -3280,6 +3332,7 @@ def arm_metrics(d: Path, slo: tuple[float, float] | None = None) -> dict:
             loads.setdefault(name, []).append({"rep": int(rep.name.split("-")[1]), "rate": m["rate"],
                                                "concurrency": m.get("concurrency"),
                                                "unfinished": m.get("unfinished"), **lm,
+                                               **({"switched": m["switched"]} if "switched" in m else {}),
                                                **({"topk": topk[m["tag"]]} if m.get("tag") in topk else {}),
                                                **schedule_metrics(m.get("schedule")),
                                                **gpu_metrics(m, lm.get("output_tokens")), **load_edges(edges, m),
@@ -5208,6 +5261,10 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--leave-out", type=int, default=0, metavar="N",
                    help="the first N reps of each load are the lifetime's warm-up: served and recorded like the "
                         "rest, and left out of every figure (lifetimes)")
+    r.add_argument("--switch-after", type=int, metavar="N",
+                   help="after the first N reps, between two passes, an arm that records an epoch closes it and serves "
+                        "on with no record; any other arm switches nothing; each pass's record says which side it is "
+                        "on (switch, prod_repro's switched.py)")
     r.add_argument("--stop-at", metavar="TIME",
                    help="the time the arm stops by, with its zone (2030-01-01T00:00:00Z): it starts no pass that it "
                         "can't expect to finish by then, and keeps the passes it served (stop_before)")

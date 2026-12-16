@@ -603,6 +603,42 @@ def test_counters_sum_each_over_its_label_sets_and_the_schedule_reads_them():
     assert S.schedule_metrics(drafting)["draft_accepted_share"] == 0.35
 
 
+def test_a_scrape_reads_the_steps_by_size_and_a_schedule_counts_a_new_bucket_from_zero():
+    text = METRICS + ('vllm:iteration_tokens_total_bucket{engine="0",le="8.0",model_name="m"} 30.0\n'
+                      'vllm:iteration_tokens_total_bucket{engine="1",le="8.0",model_name="m"} 5.0\n'
+                      'vllm:iteration_tokens_total_bucket{engine="0",le="+Inf",model_name="m"} 40.0\n')
+    assert S.step_sizes(text) == {"steps_upto_1": 3.0, "steps_upto_8": 35.0, "steps_upto_inf": 40.0}
+    # the counters the schedule has always read are read as they were, the buckets beside them
+    assert S.counters(text) == S.counters(METRICS)
+    assert S.schedule_of({"steps": 10.0}, {"steps": 25.0, "steps_upto_8": 7.0}) == {"steps": 15.0, "steps_upto_8": 7.0}
+
+
+def test_a_switch_leaves_a_counted_pass_on_each_side_and_closes_only_an_epoch(monkeypatch: pytest.MonkeyPatch,
+                                                                             tmp_path: Path):
+    assert S.switch_point(None, 3, 0) is None
+    assert S.switch_point(2, 4, 1) == 2
+    for n, reps, leave_out in ((0, 4, 0), (4, 4, 0), (1, 4, 1)):
+        with pytest.raises(SystemExit, match="--switch-after"):
+            S.switch_point(n, reps, leave_out)
+    closed: list[Path] = []
+
+    def close(port: int, served: str, d: Path) -> bool:
+        closed.append(d)
+        return ok
+
+    monkeypatch.setattr(S, "close_epoch", close)
+    ok = True
+    assert S.switch(S.ARMS["prod-topk-kv-writes"], 1, "m", tmp_path) == {"epoch": None}
+    assert closed == []
+    assert S.switch(S.ARMS["prod-epoch"], 1, "m", tmp_path) == {"epoch": "closed"}
+    assert closed == [tmp_path / S.EPOCH_DIR]
+    ok = False
+    with pytest.raises(RuntimeError, match="did not close"):
+        S.switch(S.ARMS["prod-epoch"], 1, "m", tmp_path)
+    with pytest.raises(RuntimeError, match="--private"):
+        S.switch(S.ARMS["prod-epoch"], 1, "m", None)
+
+
 def test_the_table_carries_each_loads_schedule():
     a = arm("compiled", None, [1000, 1000])
     for r, steps in zip(a["loads"]["saturated"], (500.0, 520.0)):

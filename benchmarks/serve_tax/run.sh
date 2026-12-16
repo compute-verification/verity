@@ -75,7 +75,10 @@
 # pass LEAVE_OUT leaves out warms the server as it does. A replay names the lifetime it replays
 # (REPLAY_FROM=OUT/<arm>.K). STARTUP_S is the seconds an arm's server has to come up (1800). RECORD_MODES=off,full,lean,...
 # switches a recording arm's record pass by pass on one engine (serve_tax.py run --record-modes), and MTP_PROBE=1 reads
-# the speculative decoder's acceptance greedy and sampled before the passes (--mtp-probe).
+# the speculative decoder's acceptance greedy and sampled before the passes (--mtp-probe). SWITCH_AFTER=N switches
+# each lifetime after its first N passes (serve_tax.py run --switch-after): an arm that records an epoch closes it and
+# serves the rest with it off, any other arm switches nothing; the job then has none of the cost below, which reads
+# every pass of an arm as one side, and prod_repro's report reads the passes by side (benchmarks/prod_repro/switched.py).
 # The number is not given without the row on a repeated prefix under it, which is load prefix's, served in a job of its
 # own (--loads prefix --arms "compiled no-prefix-cache two-stage": its cost is the row alone) and joined with WITH.
 # An arm behind the network attester (tick-certifier) is served by two commands, and this script is the node's:
@@ -224,6 +227,8 @@ export CLIENT ${MODEL_ID:+MODEL_ID} ${REPS:+REPS} ${DATASETS:+DATASETS}
 [[ "${LIFETIMES:-1}" =~ ^[1-9][0-9]*$ ]] || { echo "serve-tax: LIFETIMES=$LIFETIMES: how many times the arms are served, 1 or more"; exit 2; }
 { [[ "${LEAVE_OUT:-0}" =~ ^[0-9]+$ ]] && [ "${LEAVE_OUT:-0}" -lt "${REPS:-3}" ]; } \
   || { echo "serve-tax: LEAVE_OUT=$LEAVE_OUT: the passes each lifetime leaves out, fewer than its REPS=${REPS:-3}"; exit 2; }
+[ -z "${SWITCH_AFTER:-}" ] || { [[ "$SWITCH_AFTER" =~ ^[1-9][0-9]*$ ]] && [ "$SWITCH_AFTER" -gt "${LEAVE_OUT:-0}" ] && [ "$SWITCH_AFTER" -lt "${REPS:-3}" ]; } \
+  || { echo "serve-tax: SWITCH_AFTER=$SWITCH_AFTER: the passes before each lifetime's switch, more than LEAVE_OUT=${LEAVE_OUT:-0} and fewer than REPS=${REPS:-3}"; exit 2; }
 [[ "${TURNED:-0}" =~ ^[01]$ ]] || { echo "serve-tax: TURNED=$TURNED: 1 begins with the arms' order turned round, 0 with the order named"; exit 2; }
 [[ "${WARM_S:-0}" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "serve-tax: WARM_S=$WARM_S: the warm-up's seconds, 0 for none"; exit 2; }
 [[ "${DRAIN_S:-600}" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "serve-tax: DRAIN_S=$DRAIN_S: the seconds the corpus client waits for answers after a load's last arrival"; exit 2; }
@@ -403,7 +408,7 @@ if [ "${1:-}" = leased ]; then
     [ -n "${PROFILE:-}" ] && [ "$arm" != "$STOCK" ] && [ -n "${OURS:-}" ] && profile+=(--ours "$OURS")
     "$PY" "$here/serve_tax.py" run --arm "$arm" "${common[@]}" "${load[@]}" "${profile[@]}" --reps "$reps" ${STOP_AT:+--stop-at "$STOP_AT"} \
       --window-s "$WINDOW_S" "${tick[@]}" "${count[@]}" "${life[@]}" \
-      ${LEAVE_OUT:+--leave-out "$LEAVE_OUT"} ${STARTUP_S:+--startup-s "$STARTUP_S"} ${SIDE:+--side "$SIDE"} ${FRONT:+--front "$FRONT"} ${CELLS:+--cells "$CELLS"} \
+      ${LEAVE_OUT:+--leave-out "$LEAVE_OUT"} ${SWITCH_AFTER:+--switch-after "$SWITCH_AFTER"} ${STARTUP_S:+--startup-s "$STARTUP_S"} ${SIDE:+--side "$SIDE"} ${FRONT:+--front "$FRONT"} ${CELLS:+--cells "$CELLS"} \
       ${BOUNDARY_ROWS:+--boundary-rows "$BOUNDARY_ROWS"} ${PRIVATE:+--private "$PRIVATE/$dir"} --out "$OUT/$dir" || rc=1
     echo "after $dir: $(fi_cache)" >> "$OUT/engine_env.txt"
     echo "== $dir done $(date -u +%FT%TZ): $reps reps, $((($(date +%s) - t_leased) / 60)) min since the GPUs were held" | tee -a "$OUT/arms.txt"
@@ -549,6 +554,8 @@ if [ -n "${PROFILE:-}" ]; then
   # whose run refuses it
   "$PY" "$here/serve_tax.py" profile result "${dirs[@]}" --profile "$PROFILE" --model-id "$MODEL_ID" \
     ${FEATURE:+--feature "${FEATURE[@]}"} ${FIND_LOAD:+--find-load} --out "$OUT" || rc=1
+elif [ -n "${SWITCH_AFTER:-}" ]; then
+  echo "serve-tax: no cost here: SWITCH_AFTER=$SWITCH_AFTER switched each lifetime, and this cost reads every pass of an arm as one side"
 elif [ "$CLIENT" = vllm-bench ] && [ ${#dirs[@]} -gt 0 ] && [ "${ARMS##* }" != compiled ] && [ "${ARMS##* }" != published ] \
     && [ "${ARMS##* }" != prod ] && [ "${SIDE:-}" != server ]; then
   for o in ${WITH:-}; do for d in "$o"/*/; do [ -f "$d/meta.json" ] && dirs+=("$d"); done; done
