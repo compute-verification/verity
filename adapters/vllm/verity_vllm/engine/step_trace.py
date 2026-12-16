@@ -16,7 +16,9 @@ serving, so nothing declared before the run predicts them.  `StepTrace` records 
   (``model_runner_output.req_ids``: the order the step's tokens are laid out in, Model Runner V2's ``sort_batch_req_ids``), each
   row's first position (``num_computed_tokens`` before the step) and length (``num_scheduled_tokens``), the requests first scheduled
   or resumed this step and the prefix-cache tokens a new request starts from, the requests preempted, the tokens each request
-  emitted, and the requests that finished with their reason;
+  emitted, the tokens the step's sample kept for a request where they are not the tokens it emitted (``kept``: a request
+  that finishes inside the tokens the step verified, and one whose rows ran after it finished), and the requests that
+  finished with their reason;
 - ``scheduler.finish_requests``: a finish from outside the scheduler (an abort, a stop string the frontend matched).
 
 Under async scheduling the scheduler schedules step s+1 before step s's output is processed; a step's record is still keyed by
@@ -288,11 +290,14 @@ class StepTrace:
                 if o.finish_reason is not None:
                     finished[rid] = {"reason": FINISH.get(int(o.finish_reason), str(o.finish_reason)), "stop_reason": _plain(o.stop_reason)}
         ext = self.request_id
+        kept = {ext(r): len(t) for r, t in zip(getattr(mro, "req_ids", None) or (), getattr(mro, "sampled_token_ids", None) or ())
+                if nst.get(r) and len(t) != emitted.get(ext(r), 0)}
         self._emit({"kind": "step", "step": step, "T": int(so.total_num_scheduled_tokens), "order": order,
                     "rows": [[ext(r), start.get(r), int(nst[r])] for r in ids],
                     "new": [ext(r) for r in new], "resumed": [ext(r) for r in resumed], "cache_hit": {ext(r): k for r, k in hits.items()},
                     "preempted": sorted(ext(r) for r in preempted),
-                    "emitted": emitted, "finished": finished, **({"tokens": tokens} if self.ids else {})})
+                    "emitted": emitted, **({"kept": kept} if kept else {}), "finished": finished,
+                    **({"tokens": tokens} if self.ids else {})})
         self.executed += 1
 
     def uninstall(self) -> None:

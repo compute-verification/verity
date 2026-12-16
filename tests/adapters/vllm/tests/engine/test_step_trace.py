@@ -371,6 +371,26 @@ def test_a_trace_with_ids_holds_each_prompt_and_each_steps_tokens_and_one_withou
     assert stripped == plain.records and not any("prompt" in r or "tokens" in r for r in plain.records)
 
 
+def test_a_step_states_the_tokens_its_sample_kept_where_a_request_emitted_other_than_them():
+    """A step that verifies drafts keeps the tokens its sample accepts.  A request that finishes inside them emits only up to
+    its finish, and one that finished at the step before emits none of the rows async scheduling still ran: the record states
+    what the sample kept for each, and for no request that emitted them all."""
+    trace = ST.StepTrace(None)
+    so = SimpleNamespace(num_scheduled_tokens={"a": 6, "b": 6, "c": 6}, total_num_scheduled_tokens=18,
+                         scheduled_cached_reqs=SimpleNamespace(req_ids=["a", "b", "c"], num_computed_tokens=[40, 50, 60]))
+    mro = SimpleNamespace(req_ids=["a", "b", "c"], sampled_token_ids=[[1, 2, 3], [4, 5, 6, 7, 8, 9], [1, 2]])
+    outs = {0: SimpleNamespace(outputs=[
+        SimpleNamespace(request_id="a", new_token_ids=[1, 2, 3], finish_reason=None, stop_reason=None),
+        SimpleNamespace(request_id="b", new_token_ids=[4, 5], finish_reason=0, stop_reason=None)])}
+    trace._record_step(0, so, mro, outs)
+    step = trace.records[-1]
+    assert step["emitted"] == {"a": 3, "b": 2} and step["kept"] == {"b": 6, "c": 2} and list(step["finished"]) == ["b"]
+    outs = {0: SimpleNamespace(outputs=[SimpleNamespace(request_id="a", new_token_ids=[1], finish_reason=None, stop_reason=None)])}
+    trace._record_step(1, SimpleNamespace(num_scheduled_tokens={"a": 6}, total_num_scheduled_tokens=6),
+                       SimpleNamespace(req_ids=["a"], sampled_token_ids=[[1]]), outs)
+    assert "kept" not in trace.records[-1]
+
+
 def test_a_boundary_a_reset_and_the_close_are_records_at_the_step_they_fall_before_and_nothing_follows_the_close(tmp_path):
     sched, trace = _served(tmp_path / "t.jsonl", writer=True, keep=False)
     trace.boundary(0)
