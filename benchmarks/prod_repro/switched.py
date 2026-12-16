@@ -1,0 +1,272 @@
+"""The cost of ours over stock from server lifetimes switched inside (the serving cost benchmark's ``--switch-after``):
+ours serves its first passes with its epoch on and the rest with it closed, on the same engine, so the cost is read
+inside a lifetime and the spread between lifetimes and their startups leave it.
+
+**The estimate.** A pass's seconds (from its users' first send to the last one's last answer, as the benchmark's cost
+counts them) on a log scale are fitted, over every counted pass of both arms, by least squares on: a level for each
+server lifetime; the epoch on (a pass of ours before its switch), whose coefficient d is the cost, exp(d) - 1 of
+serving time; with a lifetime of stock switched alike, the side after the switch (``after``), common to both arms, so
+that a lifetime's drift between its two sides is stock's and d is the difference in differences; and the log of the
+pass's engine steps, read off vLLM's own counters for both arms (`serve_tax.SCHEDULE`), since the steps the same
+requests take vary from pass to pass with the drafts the model accepts. The interval is Student's t at the fit's
+residual degrees of freedom. A design is named by what it serves: ``on then off`` (ours's lifetimes alone switched)
+or ``on then off, stock split alike``.
+
+**What it rests on**, each beside the estimate where the passes can test it:
+
+- *no carry-over*: what the epoch did while on changes nothing after it is closed, so ours's passes after the switch
+  are its parent's. ``carry_over`` is ours's side after the switch over stock's, each lifetime's mean of its seconds
+  at the fitted steps, with its t interval over lifetimes (stock's side after the switch where its lifetimes were
+  switched, else all of them); ``preemptions`` counts the requests ours preempted on each side (the epoch's cuts
+  preempt the requests running at a boundary, so the side after the switch has none where the epoch is off).
+- *no drift* (``on then off`` alone): a lifetime's later passes serve as fast as its earlier ones. With stock split
+  alike it is not assumed: ``noise_floor`` is stock's side after the switch over its side before it, at the fitted
+  steps, which the difference in differences takes off.
+- *steps not moved by the epoch*: the estimate is the cost at equal engine steps. ``steps`` is the epoch's effect on
+  a pass's engine steps under the same fit, and ``unadjusted`` the cost fitted without them; where the steps'
+  interval leaves out 0, the epoch moved them and the two differ by more than chance.
+
+The verdict is the benchmark's: under the target where the interval's upper end is at or under it, over where its
+lower end is over it, else not shown; ``resolved`` says whether the interval's half-width is at most half the target,
+the width at which a cost at half the target shows under it.
+"""
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+
+ON_OFF, SPLIT = "on then off", "on then off, stock split alike"
+UNDER, OVER, NOT_SHOWN = "under", "over", "not shown"
+#: Student's t at 0.975 for 1 to 9 degrees of freedom; past them the Cornish-Fisher series (`t95`)
+T95_SMALL = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262)
+Z975 = 1.959963984540054
+
+
+def t95(df: int) -> float:
+    """Student's t quantile at 0.975 for ``df`` degrees of freedom, to three decimals."""
+    if df < 1:
+        raise ValueError("no degrees of freedom")
+    if df <= len(T95_SMALL):
+        return T95_SMALL[df - 1]
+    z, n = Z975, float(df)
+    return (z + (z**3 + z) / (4 * n) + (5 * z**5 + 16 * z**3 + 3 * z) / (96 * n**2)
+            + (3 * z**7 + 19 * z**5 + 17 * z**3 - 15 * z) / (384 * n**3)
+            + (79 * z**9 + 776 * z**7 + 1482 * z**5 - 1920 * z**3 - 945 * z) / (92160 * n**4))
+
+
+def solve(a: list[list[float]]) -> list[list[float]] | None:
+    """The inverse of the square matrix ``a`` by Gauss-Jordan elimination; None where it is singular."""
+    n = len(a)
+    m = [row[:] + [float(i == j) for j in range(n)] for i, row in enumerate(a)]
+    scale = max((abs(x) for row in a for x in row), default=1.0) or 1.0
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(m[r][c]))
+        if abs(m[p][c]) <= 1e-12 * scale:
+            return None
+        m[c], m[p] = m[p], m[c]
+        piv = m[c][c]
+        m[c] = [x / piv for x in m[c]]
+        for r in range(n):
+            if r != c and m[r][c]:
+                f = m[r][c]
+                m[r] = [x - f * y for x, y in zip(m[r], m[c])]
+    return [row[n:] for row in m]
+
+
+def ols(x: Sequence[Sequence[float]], y: Sequence[float]) -> dict | None:
+    """Least squares of ``y`` on the columns of ``x`` (a row a pass): the coefficients, their standard errors, the
+    residuals' standard deviation and degrees of freedom. None where the columns are not independent or no degree of
+    freedom is left."""
+    k, n = len(x[0]), len(y)
+    xtx = [[sum(r[i] * r[j] for r in x) for j in range(k)] for i in range(k)]
+    inv = solve(xtx)
+    if inv is None or n <= k:
+        return None
+    xty = [sum(r[i] * v for r, v in zip(x, y)) for i in range(k)]
+    b = [sum(inv[i][j] * xty[j] for j in range(k)) for i in range(k)]
+    res = [v - sum(bi * ri for bi, ri in zip(b, r)) for r, v in zip(x, y)]
+    df = n - k
+    s2 = sum(e * e for e in res) / df
+    return {"b": b, "se": [math.sqrt(max(s2 * inv[i][i], 0.0)) for i in range(k)], "sd": math.sqrt(s2), "df": df}
+
+
+def interval(d: float, se: float, df: int) -> list[float]:
+    """A log-scale coefficient's 95% interval as fractions of the reference: exp(d -+ t se) - 1."""
+    h = t95(df) * se
+    return [math.expm1(d - h), math.expm1(d + h)]
+
+
+def reps_of(arm: dict, load: str) -> list[tuple[str, dict]]:
+    """An arm's counted passes of ``load``, by either client's name for them (vLLM's names a pass by its load and
+    rung), each with its pass's name."""
+    return [(name, r) for name, reps in arm["loads"].items() if load in (name, name.rpartition("@")[0]) for r in reps]
+
+
+def passes(stock: dict, ours: dict, load: str) -> list[dict]:
+    """Each counted pass of ``load`` of either arm (`serve_tax.lifetimes`'s reps, the warm-up left out), with its arm's
+    side, lifetime, whether it was served after its lifetime's switch, its seconds, engine steps and preemptions."""
+    out = []
+    for side, arm in (("stock", stock), ("ours", ours)):
+        for name, r in reps_of(arm, load):
+            out.append({"side": side, "name": name, "lifetime": f"{side}.{r.get('lifetime') or 1}",
+                        "pass": r.get("pass", r["rep"]),
+                        "switched": r.get("switched"), "seconds": r.get("span_s"), "steps": r.get("steps"),
+                        "preemptions": r.get("preemptions"), "sent": r.get("sent"), "ok": r.get("ok"),
+                        "output_tokens": r.get("output_tokens")})
+    return out
+
+
+def switched(arm: dict, load: str) -> bool:
+    """Whether any counted pass of ``arm`` on ``load`` was served under ``--switch-after``."""
+    return any(r.get("switched") is not None for _, r in reps_of(arm, load))
+
+
+def fit(rows: list[dict], split: bool, steps: bool, y: str = "seconds") -> dict | None:
+    """The fit of the module's docstring over ``rows``: the coefficients of the epoch on (``on``), the side after the
+    switch where ``split`` (``after``), and log steps where ``steps`` (``slope``)."""
+    lives = sorted({r["lifetime"] for r in rows})
+    x = []
+    for r in rows:
+        on = float(r["side"] == "ours" and not r["switched"])
+        x.append([float(r["lifetime"] == life) for life in lives] + [on] + ([float(bool(r["switched"]))] if split else [])
+                 + ([math.log(r["steps"])] if steps else []))
+    f = ols(x, [math.log(r[y]) for r in rows])
+    if f is None:
+        return None
+    k = len(lives)
+    names = ["on"] + (["after"] if split else []) + (["slope"] if steps else [])
+    return {"df": f["df"], "sd": f["sd"], **{n: (f["b"][k + i], f["se"][k + i]) for i, n in enumerate(names)}}
+
+
+def verdict(ci: list[float] | None, target: float) -> str:
+    """The benchmark's words for an interval of fractions against ``target`` percent."""
+    if ci is None:
+        return NOT_SHOWN
+    return UNDER if ci[1] <= target / 100 else OVER if ci[0] > target / 100 else NOT_SHOWN
+
+
+def carry_over(rows: list[dict], slope: float, split: bool) -> dict | None:
+    """Ours's side after the switch over stock's (stock's side after the switch where ``split``, else all of its
+    passes), each lifetime's mean log seconds at the fitted ``slope`` of log steps, with a t interval over lifetimes.
+    None where the lifetimes leave no degree of freedom."""
+    means: dict[str, list[float]] = {}
+    for r in rows:
+        if (r["side"] == "ours" and r["switched"]) or (r["side"] == "stock" and (r["switched"] or not split)):
+            means.setdefault(r["lifetime"], []).append(math.log(r["seconds"]) - slope * math.log(r["steps"]))
+    o = [sum(v) / len(v) for k, v in means.items() if k.startswith("ours.")]
+    s = [sum(v) / len(v) for k, v in means.items() if k.startswith("stock.")]
+    df = len(o) + len(s) - 2
+    if not o or not s or df < 1:
+        return None
+    mo, ms = sum(o) / len(o), sum(s) / len(s)
+    sp = math.sqrt((sum((v - mo) ** 2 for v in o) + sum((v - ms) ** 2 for v in s)) / df)
+    se = sp * math.sqrt(1 / len(o) + 1 / len(s))
+    return {"value": math.expm1(mo - ms), "ci95": interval(mo - ms, se, df), "lifetimes": {"ours": len(o), "stock": len(s)}}
+
+
+def estimate(rows: list[dict], target: float) -> dict:
+    """The cost of ours over stock from switched lifetimes' passes (`passes`), as the module's docstring says, against
+    ``target`` percent; ``measured`` False with ``why`` where the passes can't give it."""
+    rows = [r for r in rows if r["seconds"]]
+    split_of = {}
+    for r in rows:
+        split_of.setdefault(r["lifetime"], set()).add(bool(r["switched"]))
+    both = {k for k, v in split_of.items() if v == {False, True}}
+    ours_split = sorted(k for k in both if k.startswith("ours."))
+    stock_split = sorted(k for k in both if k.startswith("stock."))
+    if not ours_split:
+        return {"measured": False, "why": "no lifetime of ours served counted passes on both sides of its switch"}
+    if any(r["side"] == "ours" and r["switched"] is None for r in rows):
+        return {"measured": False, "why": "a lifetime of ours was served with no switch, and one switched beside it"}
+    if len({r["name"] for r in rows}) > 1:
+        return {"measured": False, "why": f"the passes of load {sorted({r['name'] for r in rows})} are at more than one "
+                                          "rung: a cost is of one"}
+    if any(r["ok"] != r["sent"] for r in rows) or len({r["output_tokens"] for r in rows}) > 1:
+        return {"measured": False, "why": "the passes did not do the same work (a request unserved, or another count of "
+                                          "output tokens)"}
+    split = bool(stock_split)
+    rows = [r for r in rows if r["side"] == "stock" or r["lifetime"] in ours_split]
+    steps = all(r["steps"] for r in rows)
+    f = fit(rows, split, steps)
+    if f is None:
+        return {"measured": False, "why": "the passes leave the fit no degree of freedom"}
+    d, se = f["on"]
+    ci = interval(d, se, f["df"])
+    half = (ci[1] - ci[0]) / 2
+    raw = fit(rows, split, False)
+    moved = None
+    if steps:
+        s = fit([r | {"seconds": r["steps"]} for r in rows], split, False)
+        moved = s and {"value": math.expm1(s["on"][0]), "ci95": interval(*s["on"], s["df"])}
+        if moved:
+            moved["moved"] = not moved["ci95"][0] <= 0 <= moved["ci95"][1]
+    slope = f["slope"][0] if steps else 0.0
+    floor = None
+    if split:
+        a, ase = f["after"]
+        floor = {"arm": "stock", "over": "a lifetime's side after its switch over its side before it",
+                 "value": math.expm1(a), "ci95": interval(a, ase, f["df"]), "lifetimes": len(stock_split)}
+        floor["leaves_out_zero"] = not floor["ci95"][0] <= 0 <= floor["ci95"][1]
+    ours = [r for r in rows if r["side"] == "ours"]
+    counts = {k: sum(r["preemptions"] or 0 for r in ours if bool(r["switched"]) == after)
+              for k, after in (("on", False), ("off", True))}
+    return {"measured": True, "design": SPLIT if split else ON_OFF, "value": math.expm1(d), "ci95": ci,
+            "half_width": half, "resolved": half <= target / 200, "verdict": verdict(ci, target), "target": target,
+            "noise_floor": floor, "adjusted": "log engine steps" if steps else None,
+            "slope": f["slope"] if steps else None, "residual_sd": f["sd"], "df": f["df"],
+            "unadjusted": raw and {"value": math.expm1(raw["on"][0]), "ci95": interval(*raw["on"], raw["df"])},
+            "steps": moved, "carry_over": carry_over(rows, slope, split), "preemptions": counts,
+            "passes": {"ours_on": sum(not r["switched"] for r in ours), "ours_off": sum(bool(r["switched"]) for r in ours),
+                       "stock": len(rows) - len(ours)},
+            "lifetimes": {"ours": len(ours_split), "stock": len({r["lifetime"] for r in rows if r["side"] == "stock"}),
+                          "stock_split": len(stock_split)}}
+
+
+def cost(stock: dict, ours: dict, load: str, target: float) -> dict:
+    """The cost line of a job whose lifetimes were switched (prod_repro's ``cost``'s form, its ``switched`` the
+    estimate): no metric's point, since no metric is measured this way."""
+    e = estimate(passes(stock, ours, load), target)
+    if not e["measured"]:
+        return e
+    return {"measured": True, "value": e["value"], "verdict": e["verdict"], "target": target,
+            "noise_floor": e["noise_floor"], "same_work": True, "stands": False, "metric": None,
+            "how": {"by": f"switched lifetimes, {e['design']}: the epoch's coefficient on log seconds (switched.py)"},
+            "switched": e}
+
+
+def _pct(x: float) -> str:
+    return f"{100 * x:+.2f}%"
+
+
+def _ci(c: dict | None) -> str:
+    return "" if not c or not c.get("ci95") else f" [{_pct(c['ci95'][0])}, {_pct(c['ci95'][1])}]"
+
+
+def text(c: dict, stock: str, ours: str) -> list[str]:
+    """The cost line of a switched job, in words."""
+    e = c["switched"]
+    lives, n = e["lifetimes"], e["passes"]
+    said = {UNDER: "yes", OVER: "NO, the lower end of the interval is over it", NOT_SHOWN: "not shown"}[c["verdict"]]
+    lines = [f"cost: {ours} over {stock} {_pct(e['value'])} of serving time, 95% interval{_ci(e)}, half-width "
+             f"{100 * e['half_width']:.2f} points; under {e['target']:g}%: {said}; "
+             f"{'resolved' if e['resolved'] else 'NOT resolved'} (half-width at most {e['target'] / 2:g} points)",
+             f"  {e['design']}: {lives['ours']} lifetime{'s' * (lives['ours'] != 1)} of {ours}, {n['ours_on']} passes on "
+             f"and {n['ours_off']} off; {lives['stock']} of {stock} ({lives['stock_split']} split), {n['stock']} passes; "
+             f"{e['df']} degrees of freedom, residual {100 * e['residual_sd']:.2f}% a pass"
+             + (f", at the fitted {e['slope'][0]:.2f} of log steps" if e["slope"] else ", not adjusted for steps")]
+    if e["unadjusted"]:
+        lines.append(f"  not adjusted for steps, in no verdict: {_pct(e['unadjusted']['value'])}{_ci(e['unadjusted'])}")
+    if e["steps"]:
+        lines.append(f"  the epoch's effect on a pass's engine steps: {_pct(e['steps']['value'])}{_ci(e['steps'])}"
+                     + (" -- it MOVED them, so the cost at equal steps is not its whole effect" if e["steps"]["moved"]
+                        else ""))
+    floor = e["noise_floor"]
+    lines.append("  noise floor, taken off by the difference in differences: " + (
+        f"{stock}'s side after its switch over before it {_pct(floor['value'])}{_ci(floor)}" if floor else
+        f"none, no lifetime of {stock} was split, so a lifetime's drift is assumed nil"))
+    co = e["carry_over"]
+    lines.append(f"  carry-over, {ours} after its switch over {stock}: " + (
+        f"{_pct(co['value'])}{_ci(co)} over lifetimes" if co else "not measured, too few lifetimes"))
+    p = e["preemptions"]
+    lines.append(f"  {ours}'s preemptions: {p['on']:g} with the epoch on, {p['off']:g} off")
+    return lines

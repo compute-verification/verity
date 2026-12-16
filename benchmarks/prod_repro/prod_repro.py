@@ -92,6 +92,8 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+import switched as W
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "benchmarks/serve_tax"))
@@ -460,6 +462,7 @@ def passes(out: Path, dirs: dict[str, list[Path]], per: dict[str, list[dict]], l
                     c = began.get("schedule") or {}
                     rows.append({"dir": d.name, "arm": a, "pass": name, "rep": r["rep"], "left_out": r["rep"] <= m["left_out"],
                                  **{k: c.get(k) for k in ("steps", "drafts", "draft_tokens", "accepted_tokens")},
+                                 **({"switched": r["switched"]} if "switched" in r else {}),
                                  "output_tokens": r.get("output_tokens"), "seconds": r.get("span_s"),
                                  "t0_unix": began.get("t0_unix")})
     if all(x["t0_unix"] is not None for x in rows):
@@ -1076,7 +1079,9 @@ def report(out: Path, stock: str | None, ours: str, again: str | None, load: str
             else:
                 sets[a] = s
     meta = read(f"{ours}'s record", lambda: json.loads((dirs[ours][0] / "meta.json").read_text())) if ours in dirs else {}
-    line = read("the cost", lambda: cost(out, by, stock, ours, again, load, target)) if stock else not_measured(
+    line = read("the cost", lambda: W.cost(by[stock], by[ours], load, target)
+                if stock in by and ours in by and W.switched(by[ours], load)
+                else cost(out, by, stock, ours, again, load, target)) if stock else not_measured(
         f"no stock arm was served: the job serves {ours} alone")
     if len(sets) == 2 and (differ := settings_differ(sets[stock], sets[ours])):
         line["settings_differ"] = differ
@@ -1695,6 +1700,8 @@ def text(r: dict) -> str:
             f"{t['window']['chosen']}"]
     if not c["measured"]:
         lines.append(f"cost: not measured: {c['why']}")
+    elif c.get("switched"):
+        lines += W.text(c, stock, ours)
     else:
         how, noise, life = c["how"], c["noise_floor"], c["lifetimes"]
         bench = how["client"] == S.BENCH
