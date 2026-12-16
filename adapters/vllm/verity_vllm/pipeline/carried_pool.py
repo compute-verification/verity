@@ -81,6 +81,8 @@ CHUNK = 1 << 28
 FIRST = 16
 #: the host memory a rank's first copy locks where it locks pages, which an edge that copies more outgrows
 RESERVE = 1 << 32
+#: the most bytes that leave the card's buffer in one copy, so a copy of the engine's own waits behind this many
+PIECE = 1 << 24
 
 
 def pool_config(environ: Mapping[str, str] | None = None) -> dict[str, Any] | None:
@@ -265,7 +267,8 @@ class _Out:
                         if self.stream is None:
                             self.stream = torch.cuda.Stream()
                         with torch.cuda.stream(self.stream):     # the engine's own stream does not wait for this copy
-                            rows.copy_(card)
+                            for lo in range(0, card.numel(), PIECE):
+                                rows[lo:lo + PIECE].copy_(card[lo:lo + PIECE])
                     meta["left_s"] = time.monotonic() - t
                 tmp = stem.with_suffix(".bin.tmp")
                 with open(tmp, "wb") as f:
