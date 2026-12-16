@@ -3,7 +3,7 @@ ours serves its first passes with its epoch on and the rest with it closed, on t
 inside a lifetime and the spread between lifetimes and their startups leave it.
 
 **The estimate.** A pass's seconds (from its users' first send to the last one's last answer, as the benchmark's cost
-counts them) on a log scale are fitted, over every counted pass of both arms, by least squares on: a level for each
+counts them; sent at fixed offsets, which fix that span, its requests' latencies summed) on a log scale are fitted, over every counted pass of both arms, by least squares on: a level for each
 server lifetime; the epoch on (a pass of ours before its switch), whose coefficient d is the cost, exp(d) - 1 of
 serving time; and with a lifetime of stock switched alike, the side after the switch (``after``), common to both arms,
 so that a lifetime's drift between its two sides is stock's and d is the difference in differences. The interval is
@@ -116,7 +116,7 @@ def passes(stock: dict, ours: dict, load: str) -> list[dict]:
         for name, r in reps_of(arm, load):
             out.append({"side": side, "name": name, "lifetime": f"{side}.{r.get('lifetime') or 1}",
                         "pass": r.get("pass", r["rep"]),
-                        "switched": r.get("switched"), "seconds": r.get("span_s"), "steps": r.get("steps"),
+                        "switched": r.get("switched"), "seconds": r.get("requests_s") or r.get("span_s"), "steps": r.get("steps"),
                         "preemptions": r.get("preemptions"), "sent": r.get("sent"), "ok": r.get("ok"),
                         "output_tokens": r.get("output_tokens")})
     return out

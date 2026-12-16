@@ -2001,7 +2001,7 @@ def bench_argv(model: Model, checkpoint: Path, port: int, load: Load, rung: int,
 UNKEPT = frozenset({"generated_texts", "itls"})
 
 
-def merged(results: Sequence[dict], serial: bool = False) -> dict:
+def merged(results: Sequence[dict], serial: bool = False, offsets: bool = False) -> dict:
     """The results vLLM's clients saved for one pass of a sessions load, a client a user, as one in the client's keys
     (`bench_metrics`): requests and tokens summed, and each rate over the pass's seconds (``duration``), from its
     users' first send to the last one's last answer: the time the engine took to serve the pass's requests, with the
@@ -2015,7 +2015,9 @@ def merged(results: Sequence[dict], serial: bool = False) -> dict:
     tokens, as the client has it) are over every user's requests, under the client's names: their medians, P90s and
     P99s, in milliseconds. It has no other median or percentile, which the users' own don't give. Under ``serial``
     (`drive_bench`'s users one at a time) the pass's seconds are each user's own, summed, so the gaps between one
-    user's client and the next's are in none."""
+    user's client and the next's are in none. Under ``offsets`` (`drive_bench`'s users at fixed offsets) the offsets
+    fix the pass's span, which sees the engine's speed only in its last answer, so its requests' latencies summed are
+    kept beside (``requests_s``): the seconds the requests waited on the engine, the pass's serving time."""
     def total(key: str) -> float:
         return sum(r[key] for r in results)
 
@@ -2036,6 +2038,8 @@ def merged(results: Sequence[dict], serial: bool = False) -> dict:
            "request_throughput": total("completed") / seconds,
            "request_goodput": None if met is None else met / seconds, "met": met,
            "users_output_throughput": total("output_throughput"), "users_duration": total("duration")}
+    if offsets and all(isinstance(r.get("latencies"), list) for r in results):
+        out["requests_s"] = sum(x for r in results for x in r["latencies"])
     if all(isinstance(r.get(k), list) for r in results for k in ("ttfts", "latencies", "output_lens")):
         first = [1e3 * x for r in results for x in r["ttfts"]]
         after = [1e3 * (whole - x) / (n - 1) for r in results
@@ -2104,7 +2108,7 @@ def drive_bench(port: int, model: Model, checkpoint: Path, load: Load, rung: int
         r = merged(results, serial)
         (d / RESULT).write_text(json.dumps(r))
     elif load.sessions:
-        r = merged(results)
+        r = merged(results, offsets=True)
         (d / RESULT).write_text(json.dumps(r))
     failed = int(r.get("failed") or 0)
     meta = {"tag": tag, "client": BENCH, "concurrency": rung, "rate": None, "requests": r["completed"] + failed,
@@ -2147,7 +2151,8 @@ def bench_metrics(r: dict) -> dict:
     """One pass's metrics from the result vLLM's client saved, under `load_metrics`'s names: the client's own figures
     (its goodput, throughputs, token counts, medians and P99s), none recomputed here; the prompt tokens a second are
     its total throughput less its output throughput. A sessions load's result is its users' as one (`merged`), and
-    has beside its rates the sum of its users' own (``users_output_tok_per_s``) and their seconds summed (``users_s``)."""
+    has beside its rates the sum of its users' own (``users_output_tok_per_s``) and their seconds summed (``users_s``),
+    and sent at fixed offsets its requests' latencies summed (``requests_s``)."""
     sent = r["completed"] + int(r.get("failed") or 0)
     good = r.get("request_goodput")
     met = r["met"] if "met" in r else round(good * r["duration"]) if good is not None else None
@@ -2165,7 +2170,8 @@ def bench_metrics(r: dict) -> dict:
             "itl_p99_s": s("p99_itl_ms"), "tpot_p50_s": s("median_tpot_ms"), "tpot_p99_s": s("p99_tpot_ms"),
             **({"tpot_p90_s": s("p90_tpot_ms")} if "p90_tpot_ms" in r else {}),
             **({"users_output_tok_per_s": r["users_output_throughput"], "users_s": r["users_duration"]}
-               if "users_duration" in r else {})}
+               if "users_duration" in r else {}),
+            **({"requests_s": r["requests_s"]} if "requests_s" in r else {})}
 
 
 def await_commits(d: Path, n: int, wait_s: float, clock: Callable[[], float] = time.monotonic,
@@ -3445,8 +3451,9 @@ def arm_metrics(d: Path, slo: tuple[float, float] | None = None) -> dict:
                 # a sessions load's pass is read from its users' own results, so that a directory served under
                 # another reading of the pass's rate has this one
                 users = sorted(rep.glob(f"user-*/{RESULT}"))
-                lm = bench_metrics(merged([json.loads(u.read_text()) for u in users]) if users else
-                                   json.loads((rep / RESULT).read_text()))
+                sent = json.loads((rep / "meta.json").read_text()).get("users_sent") if (rep / "meta.json").exists() else None
+                lm = bench_metrics(merged([json.loads(u.read_text()) for u in users], sent == "one at a time") if users
+                                   else json.loads((rep / RESULT).read_text()))
             elif (rep / "client.jsonl").exists():
                 lm = load_metrics([json.loads(x) for x in (rep / "client.jsonl").read_text().splitlines() if x.strip()],
                                   slo)

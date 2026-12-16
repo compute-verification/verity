@@ -489,7 +489,8 @@ A sessions load's four closed-loop users batch differently from pass to pass (ea
 it is answered), so the same requests take a different number of engine steps each time. Two loads repeat their
 schedule instead, every arm and pass alike and neither the load of record: `ARRIVALS_FROM=PASS_DIR` sends every user's
 turns from one client, each at its offset after the pass began in an earlier pass (`arrivals_from`, that pass's
-`user-<j>/result.json`), whatever the answers before it; `ONE_USER_AT_A_TIME=1` sends the users one after another, so
+`user-<j>/result.json`), whatever the answers before it, and since the offsets fix the pass's span its serving time is
+its requests' latencies summed (`requests_s`, which the switched cost reads); `ONE_USER_AT_A_TIME=1` sends the users one after another, so
 no two users' requests batch, and a pass's seconds are each user's own, summed.
 
 ## Everything on at the recipe's line

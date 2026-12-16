@@ -171,3 +171,10 @@ def test_the_cost_line_is_the_estimate_with_no_metric_and_its_text_says_each_ass
                  "verdict", "preemptions"):
         assert said in words
     assert "whole effect" in c["how"]["by"]
+
+
+def test_a_pass_sent_at_fixed_offsets_is_read_by_its_requests_latencies_summed():
+    """The offsets fix a pass's span, so its serving time is its requests' latencies summed (``requests_s``)."""
+    arm = {"loads": {"agentic@4": [{"rep": 2, "span_s": 13.5, "requests_s": 40.0, "switched": False},
+                                   {"rep": 3, "span_s": 13.5, "switched": True}]}}
+    assert [r["seconds"] for r in W.passes({"loads": {}}, arm, "agentic")] == [40.0, 13.5]

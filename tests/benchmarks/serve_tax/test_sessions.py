@@ -359,7 +359,10 @@ def test_a_sessions_pass_at_fixed_offsets_is_one_client_sending_each_turn_at_its
             {k: v for k, v in json.loads(x).items() if k != "timestamp"}
             for x in Path(S.user_files(whole, 2)[j]).read_text().splitlines()]
     assert m["users_sent"] == "at fixed offsets" and m["requests"] == 6
-    assert json.loads((d / S.RESULT).read_text())["duration"] == 70.0
+    # the offsets fix the span, so the pass's serving time is its requests' latencies summed
+    r = json.loads((d / S.RESULT).read_text())
+    assert r["duration"] == 70.0 and r["requests_s"] == 420.0 and S.bench_metrics(r)["requests_s"] == 420.0
+    assert "requests_s" not in S.merged([result(3, 30.0, 100.0, 3.0) | {"latencies": [5.0] * 3}])
     with pytest.raises(SystemExit, match="hold 2 users of 3 turns at least, and the pass sends 2 users 4 turns"):
         S.arrival_file(whole, 2, 4, arrivals)
     with pytest.raises(SystemExit, match="--arrivals-from"):

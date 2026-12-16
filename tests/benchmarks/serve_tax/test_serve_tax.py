@@ -1607,6 +1607,21 @@ def bench_arm(d: Path, name: str, passes: dict[str, list[dict]], model_id: str =
     return d
 
 
+def test_a_sessions_pass_is_read_again_from_its_users_as_it_was_sent(tmp_path: Path):
+    """A pass's users' own results are merged again when the arm is read: one sent a user at a time keeps its users'
+    seconds summed, as `drive_bench` summed them."""
+    d = bench_arm(tmp_path, "compiled", {"agentic@2": [result(duration=50.0), result(duration=50.0)]})
+    for rep, sent in ((1, "one at a time"), (2, None)):
+        r = d / "agentic@2" / f"rep-{rep}"
+        for j, took in enumerate((30.0, 40.0)):
+            (r / f"user-{j}").mkdir()
+            (r / f"user-{j}" / "result.json").write_text(json.dumps(result(completed=3, duration=took, good=None)))
+        m = json.loads((r / "meta.json").read_text())
+        (r / "meta.json").write_text(json.dumps(m | ({"users_sent": sent} if sent else {})))
+    reps = S.arm_metrics(d)["loads"]["agentic@2"]
+    assert [x["span_s"] for x in reps] == [70.0, 40.0]
+
+
 def test_an_arm_served_by_vllms_client_reads_each_pass_result(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     d = bench_arm(tmp_path, "compiled", {"chat@8": [result(good=150.0), result(good=160.0)], "chat@16": [result(good=40.0)]})
     m = S.arm_metrics(d)
