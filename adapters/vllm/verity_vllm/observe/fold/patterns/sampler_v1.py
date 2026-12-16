@@ -12,9 +12,9 @@ rows before them too, the rejection sampler's copy of them):
     inv_q = q.reciprocal()                                    F32RowReciprocal_v1{V}, the rows of requests with drafts
 
 The seed is the request's `seed` parameter and the offset its generator's (`Param("generator")`): what its last seeded call left.
-`expand_kernel` (the temperature and top_p per draft), ``temperature == 0`` (`is_greedy`), and a call that draws from the rank's
+`expand_kernel` (the temperature and top_p per draft), ``temperature == 0`` (`is_greedy`), and a call that samples the rank's
 own generator but whose every element read later a seeded call overwrites (`exponential_()` of the recovered tokens' q,
-``torch.rand`` of the uniform draws) claim nothing.  What has no Definition is a named gap: ``uniform_`` on float64 (two curand
+``torch.rand`` of the uniform numbers) claim nothing.  What has no Definition is a named gap: ``uniform_`` on float64 (two curand
 words a double), `sample_recovered_tokens_kernel` and `rejection_random_sample_kernel` (`sampled_accept.SampledAccept_v1` is the
 other runner's kernels), a greedy request beside sampled ones, top-k, an unseeded request, and a prompt chunk whose sample is
 discarded (vLLM rewinds its generator on the host)."""
@@ -396,12 +396,12 @@ class SamplerV1:
         out = ViewDesc(q.alloc, q.offset, (1, V), (V, 1), q.dtype, q.device)
         state = PerRow(generator_state(ctx.header.workload or {}, rid))
         keys = (rid,)
-        draw = Compute(bind(TS.CurandExponentialRowWords, N=V, SMS=SMS, TPS=TPS), 1, (Param("seed", keys), Param("generator", keys)),
+        numbers = Compute(bind(TS.CurandExponentialRowWords, N=V, SMS=SMS, TPS=TPS), 1, (Param("seed", keys), Param("generator", keys)),
                        (PerRow(out),), tuple(sorted(node.ids())), hint=hint_of(node, f"q[{i}].exponential_(generator)"),
                        kernels=("distribution_nullary_kernel",), attribution=((rid, pos),), pattern=self.name)
         move = Compute(bind(TS.CurandOffsetAfterWords, N=V, SMS=SMS, TPS=TPS), 1, (Param("generator", keys),), (state,), (),
                        hint=hint_of(node, "the generator's offset after the call"), attribution=((rid, pos),), pattern=self.name)
-        return _group([draw, move], self.name)
+        return _group([numbers, move], self.name)
 
     def _argmax(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
         a = bound_args(node)
@@ -462,7 +462,7 @@ class SamplerV1:
         if isinstance(reqs, Unsupported):
             return reqs
         st["uniform"] = outs[0].alloc
-        return Transparent("noop", tuple(sorted(node.ids())), hint=hint_of(node, "the rank's own uniform draws: every element a "
+        return Transparent("noop", tuple(sorted(node.ids())), hint=hint_of(node, "the rank's own uniform numbers: every element a "
                                                                                  "seeded uniform_ overwrites"), pattern=self.name)
 
     def _uniform(self, node: TreeNode, ctx: StepContext) -> Resolution | None:

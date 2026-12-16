@@ -148,11 +148,11 @@ def test_a_seeded_sample_binds_the_chain_with_the_seed_and_the_generator_offset_
         f"F32RowDivBy_v1{{V={V}}}": 1, f"TopPMask_v2{{V={V},S=32}}": 1, f"SoftmaxF32RowWords_v1{{V={V}}}": 1,
         f"CurandExponentialRowWords_v1{{N={V},SMS=148,TPS=2048}}": 1, f"CurandOffsetAfterWords_v1{{N={V},SMS=148,TPS=2048}}": 1,
         f"F32RowDiv_v1{{V={V}}}": 1, f"F32ArgmaxNanFirstWords_v1{{V={V}}}": 1}
-    draw, = specs[f"CurandExponentialRowWords_v1{{N={V},SMS=148,TPS=2048}}"]
+    numbers, = specs[f"CurandExponentialRowWords_v1{{N={V},SMS=148,TPS=2048}}"]
     move, = specs[f"CurandOffsetAfterWords_v1{{N={V},SMS=148,TPS=2048}}"]
     state = generator_state(ctx.header.workload, "r0")
-    assert draw.operands == (Param("seed", ("r0",)), Param("generator", ("r0",)))
-    assert draw.outputs == (PerRow(ViewDesc(420, 0, (1, V), (V, 1), "float32", CUDA)),)
+    assert numbers.operands == (Param("seed", ("r0",)), Param("generator", ("r0",)))
+    assert numbers.outputs == (PerRow(ViewDesc(420, 0, (1, V), (V, 1), "float32", CUDA)),)
     assert move.operands == (Param("generator", ("r0",)),) and move.outputs == (PerRow(state),)
     div, = specs[f"F32RowDivBy_v1{{V={V}}}"]
     mask, = specs[f"TopPMask_v2{{V={V},S=32}}"]
@@ -181,7 +181,7 @@ def test_a_verify_step_folds_but_for_the_named_gaps_of_the_rejection_sampler():
     assert [c.attribution for c in specs[f"F32RowDivBy_v1{{V={V}}}"]] == [(("r0", 34),), (("r0", 32),), (("r0", 33),)]
     assert f"TopPMask_v2{{V={V},S=16}}" in specs
     noops = [r for r in res if isinstance(r, Transparent) and r.pattern == "sample.v1_sampler" and r.effect == "noop"]
-    assert len(noops) == 2 * 6 + 2 + 3       # the split kernels before each mask, expand_kernel twice, is_greedy, rand, the global draw
+    assert len(noops) == 2 * 6 + 2 + 3       # the split kernels before each mask, expand_kernel twice, is_greedy, rand, the global exponential_
 
 
 @pytest.mark.parametrize("unseeded,greedy_beside,reason", [
