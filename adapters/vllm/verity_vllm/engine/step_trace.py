@@ -207,13 +207,13 @@ def _step_record(seen: tuple[Any, ...], t: Any) -> dict[str, Any]:
 
 class StepTrace:
     """The step trace of one in-process engine, installed with `install` and written as it happens to `path` (one line a record,
-    flushed at every step unless a writer writes it) and, unless ``keep`` is false, kept in `records`: a server's trace keeps none, or its garbage
-    collector walks every record of its lifetime.  `uninstall` puts the scheduler back.  ``writer``: the file is encoded and
-    written by a thread of its own, in the same order and bytes, so the engine thread never waits on its disk (a sealer's writes
-    can hold an append there for hundreds of ms); the engine thread copies what a step's record reads and the writer makes
-    the record from the copies, and writes and flushes what it holds every `WRITE_EVERY_S`; `drain` waits until a reader of
-    the file sees every record so far, and a failed write, or a record the writer cannot encode, is raised on the engine
-    thread at its next record.  ``ids``: each ``arrive`` also holds the request's prompt
+    flushed at every step unless a writer writes it) and, unless ``keep`` is false, kept in `records`: a server's trace keeps
+    none, or its garbage collector walks every record of its lifetime.  `uninstall` puts the scheduler back.  ``writer``: the
+    file is encoded and written by a thread of its own, in the same order and bytes, so the engine thread never waits on its
+    disk (a sealer's writes can hold an append there for hundreds of ms); the engine thread copies what a step's record reads,
+    and the writer makes the record from the copies and writes and flushes what it holds every `WRITE_EVERY_S`; `drain` waits
+    until a reader of the file sees every record so far, and a failed write, or a record the writer cannot encode, is raised
+    on the engine thread at its next record.  ``ids``: each ``arrive`` also holds the request's prompt
     ids (``prompt``) and each ``step`` the ids each request emitted in it (``tokens``), which are request values.
     ``timer``: `spent` adds up the seconds, by it, that making the arrive and step records took on the engine's thread,
     and the trace's ``close`` holds them (``recorded_s``)."""
