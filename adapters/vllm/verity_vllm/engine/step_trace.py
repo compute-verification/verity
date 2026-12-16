@@ -68,9 +68,13 @@ SPECULATIVE = ("method", "num_speculative_tokens", "num_speculative_tokens_per_b
                "fly_window_size", "fly_entropy_threshold", "fly_entropy_top_k")
 
 
+#: ``json.dumps(rec, separators=(",", ":"))`` without its check for cycles: a record is a tree made for it
+_ENCODE = json.JSONEncoder(separators=(",", ":"), check_circular=False).encode
+
+
 def record_line(rec: dict[str, Any]) -> str:
     """``rec`` as the trace's file holds it: one compact JSON document and its newline."""
-    return json.dumps(rec, separators=(",", ":")) + "\n"
+    return _ENCODE(rec) + "\n"
 
 
 def _plain(v: Any) -> Any:
