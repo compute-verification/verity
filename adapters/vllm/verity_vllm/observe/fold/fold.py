@@ -151,6 +151,7 @@ from verity_vllm.observe.fold.resolver import (
     WeightField,
     WitnessParam,
     external_buffers,
+    generator_state,
     layer_of,
     operand_rows,
     operand_view,
@@ -847,12 +848,21 @@ class _Fold:
         return out
 
     def _param(self, op: Param, i: int, ptype: Type, c: Compute, pname: str) -> Coll:
-        """Row i's declared runtime parameter (the request's `seed`): the parameter's leaves, no memory read."""
-        if op.kind != "seed":
+        """Row i's declared runtime parameter (the request's `seed`): the parameter's leaves, no memory read; or its generator
+        offset (`Param`'s ``"generator"``)."""
+        if op.kind not in ("seed", "generator"):
             raise FoldError(f"{spec_label(c.spec)}.{pname}: unknown Param kind {op.kind!r}")
         rid = op.keys[i]
         if rid not in self.req_index:
             raise FoldError(f"{spec_label(c.spec)}.{pname}[row {i}]: request {rid!r} is not in the run header")
+        if op.kind == "generator":
+            view = generator_state(self.header.workload or {}, rid)
+            try:
+                refs = self._mem("read", self.mem.read, view)
+            except Unresolved:
+                return self._const(Const(64, 0, "generator_offset"), ptype, c, pname)
+            self._journal("read", view, refs, what=f"generator of row {i}")
+            return self._wrap(ptype, refs, view, f"{spec_label(c.spec)}.{pname}[row {i}]")
         coll = self.seed_colls.get(self.req_index[rid])
         if coll is None:
             raise FoldError(f"{spec_label(c.spec)}.{pname}[row {i}]: request {rid!r} has no seed parameter (unseeded request record)")

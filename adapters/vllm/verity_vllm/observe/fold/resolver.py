@@ -109,7 +109,9 @@ class Param:
     """Row i consumes the whole of a declared runtime PARAMETER of the Program (`kind`: `"seed"` -> the request's seed
     parameter `Array<1,Value<64>>`); `keys[i]` is row i's request id.  No device view: the fold wires the parameter's leaves, exactly as
     the derived Program takes `seed` as an input (never a Const -- a wrong seed is a wrong INPUT, caught by the value check, not a
-    different Program)."""
+    different Program).  `"generator"` -> the request's generator offset (`generator_state`): what its last sample left, else
+    what the steps before the log left (a carried fold's input), else, in a log that holds the request from its arrival, a
+    fresh generator's 0."""
 
     kind: str
     keys: tuple[str, ...]
@@ -180,6 +182,17 @@ def scratch_view(near: ViewDesc, event: int, k: int, n: int) -> ViewDesc:
     if not 0 <= k < 8:
         raise ValueError(f"scratch view {k} of event {event}: at most 8 per event")
     return ViewDesc(-(8 * event + k) - 1, 0, (n,), (1,), "int32", near.device)
+
+
+#: `generator_state`'s event, past any event a log numbers
+GENERATOR_EVENT = 1 << 40
+
+
+def generator_state(workload: dict, request: str) -> ViewDesc:
+    """Request ``request``'s CUDA generator offset in fold-private storage, an int64 [1, 1], one for each request and child of
+    the run header's ``workload``: the sampler's seeded calls read it and `CurandOffsetAfter` moves it on."""
+    ids = [r["request_id"] for r in workload.get("requests") or ()] + [c["request_id"] for c in workload.get("children") or ()]
+    return ViewDesc(-(8 * (GENERATOR_EVENT + ids.index(request))) - 1, 0, (1, 1), (1, 1), "int64", "")
 
 
 def scratch_rows(near: ViewDesc, event: int, k: int, at: int, rows: int, n: int, dtype: str = "bool") -> ViewDesc:
