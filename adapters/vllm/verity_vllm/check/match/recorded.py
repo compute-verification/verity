@@ -53,6 +53,7 @@ from verity_vllm.observe.events import (
     DispatchEnter,
     DispatchExit,
     Root,
+    StepStart,
     TritonLaunch,
     ViewDesc,
 )
@@ -86,21 +87,43 @@ def _kept_to_itself(call: Mapping[str, Any], lo: int, hi: int) -> bool:
 
 class Held(Values):
     """A recording's values by provenance (`fold_compare.Values`, with no weight source): none of what the recorded steps
-    carried in (``carried``, those parameters), and of a Call no device holds a result of (`private`), its Definition's."""
+    carried in (``carried``, those parameters) but a seeded generator's offset, which the step's record states
+    (``offsets``: {(parameter, leaf): offset}), and of a Call no device holds a result of (`private`), its Definition's."""
 
-    def __init__(self, res: Any, store: Any, carried: frozenset[int] = frozenset(), peers: Peers | None = None) -> None:
+    def __init__(self, res: Any, store: Any, carried: frozenset[int] = frozenset(), peers: Peers | None = None,
+                 offsets: Mapping[tuple[int, int], int] | None = None) -> None:
         super().__init__(res, store, None)
-        self.carried, self.computed, self.peers = carried, {}, peers
+        self.carried, self.computed, self.peers, self.offsets = carried, {}, peers, dict(offsets or {})
 
     def of_run(self, space: str, idx: int, lo: int, hi: int) -> np.ndarray:
+        if space == "p" and idx in self.carried and all((idx, j) in self.offsets for j in range(lo, hi)):
+            return np.array([self.offsets[idx, j] % (1 << 64) for j in range(lo, hi)], np.uint64)
         if space == "p" and idx in self.carried:
             raise LookupError("a value the recorded steps carried in, which no snapshot holds")
         if space == "p" and self.peers is not None and idx in self.peers.params:
             return self.peers.words(idx, lo, hi)
+        if space == "p" and len(self.r.requests) <= idx < self.W:
+            return self.run_input(idx)[lo:hi]
         m = self.by_node.get(idx) if space == "n" else None
         if m is not None and (private(m) or _kept_to_itself(m, lo, hi)):
             return self.returns(m)[lo:hi]
         return super().of_run(space, idx, lo, hi)
+
+    def run_input(self, idx: int) -> np.ndarray:
+        """Parameter ``idx`` past the prompts: a request's seed (``seed``, ``seed_<i>``), the run header's, as the
+        generator takes it, modulo 2^64; or a run's or the registration's supplied values (`supplied.SuppliedInputs`),
+        a leaf a field; no other the recording holds."""
+        name = self.r.params[idx][0]
+        supplied = getattr(self.r, "supplied", None) or {}
+        for one in (supplied.get("registration"), *supplied.get("run", ())):
+            if one and one.get("param") == idx:
+                return np.array([int(f["bits"], 16) for f in sorted(one["fields"], key=lambda f: f["offset"])], np.uint64)
+        if name != "seed" and not re.fullmatch(r"seed_\d+", name):
+            raise LookupError(f"parameter {name!r}, which the recording holds no view of")
+        seed = self.r.requests[0 if name == "seed" else int(name[5:])].get("seed")
+        if seed is None:
+            raise LookupError(f"parameter {name!r} of a request with no seed")
+        return np.array([int(seed) % (1 << 64)], np.uint64)
 
     def returns(self, m: dict) -> np.ndarray:
         """The returns of a Call no device holds a result of: its Definition on its operands, each read as a Call's
@@ -639,7 +662,10 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
     registered = frozenset(e.view.alloc for e in events if isinstance(e, Root) and e.role in ("weight", "buffer"))
     carried = frozenset(i for i, (name, _) in enumerate(res.params) if name.startswith("carried_"))
     peers = Peers(res, events, directory, values) if world > 1 and res.collectives else None
-    recorded = Recorded(res, store, Held(res, store, carried, peers), registered, events)
+    stated = {e.step: e.generators or {} for e in events if isinstance(e, StepStart)}
+    offsets = {(g["param"], g["leaf"]): stated[g["step"]][g["request"]] for g in res.generators
+               if g["request"] in stated.get(g["step"], {})}
+    recorded = Recorded(res, store, Held(res, store, carried, peers, offsets), registered, events)
     if not recorded.steps:
         errors = list(getattr(res, "errors", ()))
         raise Unreadable(f"the fold reads no Call of {directory}: {len(errors)} errors, the first "

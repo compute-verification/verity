@@ -95,6 +95,7 @@ from verity_vllm.observe.pinned import (
 )
 from verity_vllm.observe.runners import (
     SAMPLE_METHOD,
+    generator_offsets,
     live_step,
     runner_kind,
     scheduled_block_rows,
@@ -271,6 +272,8 @@ class Capture:
             st = cap._cur
             if st is None:
                 return orig_sample(*a, **kw)
+            if cap.cfg.mode == "record":
+                st.generators = generator_offsets(runner)
             t0 = time.perf_counter()
             try:
                 res = cap._run_observed(lambda: orig_sample(*a, **kw), phase="sample")
@@ -579,7 +582,7 @@ class Capture:
                 kv_groups.append(entry)
         start = StepStart(st.step, rows, [int(t) for t in ids], positions, seq_lens, num_computed, block_tables, f["block_size"],
                           [int(s) for s in slot_mapping], logits_rows, logits_indices, n, num_tokens, f["num_padded"],
-                          st.input_ids_view, st.positions_view, phase_hint, kv_groups)
+                          st.input_ids_view, st.positions_view, phase_hint, kv_groups, st.generators)
         # roots (prompt rows) and links (decode rows)
         roots: list[Root] = []
         links: list[StepLink] = []

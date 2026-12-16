@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import torch
 
-__all__ = ["PROPOSE", "SAMPLE_METHOD", "SPECULATOR", "LiveStep", "input_buffers", "live_step", "propose_site", "runner_kind",
+__all__ = ["PROPOSE", "SAMPLE_METHOD", "SPECULATOR", "LiveStep", "generator_offsets", "input_buffers", "live_step", "propose_site", "runner_kind",
            "scheduled_block_rows"]
 
 #: the method that samples a step's tokens from its logits, which the capture wraps, on each of vLLM's GPU model runners
@@ -103,6 +103,14 @@ def _step_from_persistent_batch(runner: Any) -> LiveStep:
         ngroups=len(tables), input_ids=runner.input_ids.gpu, positions=runner.positions, logits_indices=li, slot_mappings=sm,
         nblocks=lambda g: [int(tables[g].num_blocks_per_row[i]) for i in range(n)],
         table=lambda g: tables[g].block_table.gpu, block_size=lambda g: int(tables[g].block_size))
+
+
+def generator_offsets(runner: Any) -> dict[str, int]:
+    """Each seeded request the runner holds (its `requests`, by external id) with its generator's offset now."""
+    from verity_vllm.engine.engine_driver import external_id
+
+    held = getattr(runner, "requests", None) or {}
+    return {external_id(rid): int(g.get_offset()) for rid, r in held.items() if (g := getattr(r, "generator", None)) is not None}
 
 
 def scheduled_block_rows(runner: Any, kind: str, req_ids: list[str]) -> list[tuple[torch.Tensor, int]]:

@@ -973,6 +973,24 @@ def test_the_v1_runner_is_captured_through_its_own_sample_with_its_logits_in_the
     assert sorted(note["buffers"]) == ["kv_cache[attn]", "runner.input_ids", "runner.kv_caches[0]", "runner.positions"]
 
 
+def test_a_step_states_each_seeded_requests_generator_offset_as_its_sampling_finds_it(tmp_path, device):
+    model = _Model()
+    runner = _V1Runner(model, STEPS)
+    generator = SimpleNamespace(offset=0)
+    generator.get_offset = lambda: generator.offset
+    runner.requests = {A: SimpleNamespace(generator=generator), B: SimpleNamespace(generator=None)}
+    capture = Capture(SimpleNamespace(runner=runner, model=model), header=None, log_path=tmp_path / "log.jsonl",
+                      config=ObserverConfig(triton=False))
+    capture.install()
+    for step in (0, 1):
+        runner.execute_model(_scheduled(step))
+        generator.offset += 1
+        runner._sample(runner.logits, None)
+        generator.offset += 3
+    _, starts = _logged(tmp_path, capture)
+    assert capture.errors == [] and [s.generators for s in starts] == [{"a": 1}, {"a": 5}]
+
+
 class _V1DraftingRunner(_V1Runner):
     """The V1 runner with an MTP drafter: `propose_draft_token_ids` picks each request's next token from the sampled ids
     (`prepare_next_token_ids_padded`) before it calls `drafter.propose`."""

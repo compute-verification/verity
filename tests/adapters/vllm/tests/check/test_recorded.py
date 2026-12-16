@@ -398,3 +398,15 @@ def test_a_read_of_a_whole_range_is_one_source_however_its_references_were_assem
     assert R._sources(words, {2: 0}, ["prompt", "weights"], 3) == [["w", 0, 1928, []], ["n", 3, 0, 5, []]]
     gaps = Concat([Strided("p", 1, 0, 4, 8, 1, 8), Affine("p", 1, 12, 4), Strided("p", 1, 16, 1, 0, 0, 3)])
     assert list(R._runs(gaps)) == [("p", 1, 0, 8, (4, 8, 1)), ("p", 1, 12, 4, ()), ("p", 1, 16, 3, (1, 0, 0))]
+
+
+def test_a_seed_and_a_runs_supplied_values_are_the_run_headers() -> None:
+    params = (("prompt_0", None), ("prompt_1", None), ("seed_0", None), ("seed_1", None), ("run_1", None), ("witness", None),
+              ("weights", None))
+    res = NS(instances=[], params=params, requests=[{"request_id": "a", "seed": -1}, {"request_id": "b", "seed": 7}],
+             supplied={"run": [{"param": 4, "fields": [{"offset": 1, "bits": "0x3f800000"}, {"offset": 0, "bits": "0x0"}]}]})
+    held = R.Held(res, None)
+    assert held.of_run("p", 2, 0, 1).tolist() == [(1 << 64) - 1] and held.of_run("p", 3, 0, 1).tolist() == [7]
+    assert held.of_run("p", 4, 0, 2).tolist() == [0, 0x3F800000]
+    with pytest.raises(LookupError, match="witness"):
+        held.of_run("p", 5, 0, 1)

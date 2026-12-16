@@ -63,6 +63,7 @@ class _Step:
     sampled_shape: tuple[int, int] = (0, 0)
     event: Any = None
     n_snap: int = 0
+    generators: dict[str, int] | None = None
 
 
 def make_header(engine: Engine, workload: dict, *, adapter_revision: str, wheel_sha256: str | None = None,

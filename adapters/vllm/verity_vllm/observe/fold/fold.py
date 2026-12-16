@@ -226,6 +226,9 @@ class FoldResult:
     #: a `registered_values` profile's supplied inputs (`_Fold.supplied`): the registered `values` and each request's `run_<i>`,
     #: every field's name, width, bits and leaf offset; empty otherwise
     supplied: dict = field(default_factory=dict)
+    #: of a carried fold, each generator offset a step read before the log wrote it: its `carried_64` leaf (``param``,
+    #: ``leaf``), the request and the step, whose `StepStart.generators` states it
+    generators: list[dict] = field(default_factory=list)
     #: the Program's descriptor (`verity.circuits.codec.encode_program`) as built for the digest: `persist_program`
     #: writes THIS instead of encoding the same Program a second time (36 s + a second digest at B8 1024/128; the descriptor is the
     #: digest's input, so program.json's `program` and `digest` come from one encoding by construction)
@@ -332,6 +335,7 @@ class _Fold:
         #: (request, position) -> step whose SERVED sample produced the token at `position` (= logits row position + 1)
         self.sample_pos: dict[tuple[str, int], int] = {}
         self.refed: list[dict] = []
+        self.generators: list[dict] = []
         self.per_request: dict[str, list[tuple[int, Refs]]] = {}
         self.sampled_by_request: dict[str, list[tuple[int, int]]] = {}
         self.discarded_by_request: dict[str, list[tuple[int, int, int]]] = {}
@@ -876,6 +880,8 @@ class _Fold:
                     raise
                 return self._const(Const(64, 0, "generator_offset"), ptype, c, pname)
             self._journal("read", view, refs, what=f"generator of row {i}")
+            if self.carried is not None and isinstance(refs, Affine) and refs.space == "p" and refs.idx == self.carried.param.get(64):
+                self.generators.append({"param": refs.idx, "leaf": refs.base, "request": rid, "step": self.cur_step})
             return self._wrap(ptype, refs, view, f"{spec_label(c.spec)}.{pname}[row {i}]")
         coll = self.seed_colls.get(self.req_index[rid])
         if coll is None:
@@ -1336,7 +1342,8 @@ class _Fold:
         discarded = {rid: list(v) for rid, v in self.discarded_by_request.items()}
         return FoldResult(program=program, spec=spec, report=self.report, digest=digest, outputs=outputs, instances=self.instances,
                           memory=mem, notes=self.notes, body=body, steps=self.steps, errors=self.errors, timings=self.timings,
-                          sampled=sampled, discarded=discarded, refed=list(self.refed), weights_type=self.weights_type, params=self.params,
+                          sampled=sampled, discarded=discarded, refed=list(self.refed), generators=list(self.generators),
+                          weights_type=self.weights_type, params=self.params,
                           requests=list(self.requests), accesses=self.accesses, tp=dict(self.tp) if self.tp else None,
                           collectives=list(self.collectives), peers_layout=self._peers_layout(),
                           witness_layout=self.witness_inputs.layout(self.params, self.requests),

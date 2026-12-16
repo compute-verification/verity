@@ -199,6 +199,8 @@ class StepStart:
     #   {"layers": [layer names], "block_size": int, "block_tables": {request -> page ids}, "slot_mapping": [per token row]}
     # None (old logs) or a single entry: one group, the legacy fields are complete.
     kv_groups: list[dict] | None = None
+    #: request -> its seeded generator's offset as the step's sampling finds it (None: old logs)
+    generators: dict[str, int] | None = None
 
 
 #: the id vLLM's rejection sampler leaves in each slot past a request's first rejected draft (`PLACEHOLDER_TOKEN_ID`)

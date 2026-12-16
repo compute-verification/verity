@@ -12,6 +12,7 @@ from verity.circuits.defs import bind
 from tests.observe.test_fold_synthetic import C as TOY_C
 from tests.observe.test_fold_synthetic import PATTERNS, REQ, Pat, toy_log, weight_field
 from tests.observe.test_patterns_synthetic import PROF, Builder, by_spec
+from verity_vllm.check.match import recorded as R
 from verity_vllm.definitions.registry import b1
 from verity_vllm.definitions.registry import torch_sampler as TS
 from verity_vllm.observe.events import RunHeader, SampleEnd, StepEnd, StepStart, ViewDesc
@@ -273,6 +274,16 @@ def test_the_generator_offset_starts_fresh_and_carries_from_step_to_step():
     held = fold(stating(3), profile, strict=True, carried=True)
     assert dict(held.params)["carried_64"].leaves == 1
     assert not [m for m in held.instances if m.get("const") and m["name"].endswith("generator_offset")]
+    names = [name for name, _ in held.params]
+    c64 = names.index("carried_64")
+    assert held.generators == [{"param": c64, "leaf": 0, "request": REQ, "step": held.steps[0]["step"]}]
+    stated = R.Held(held, None, frozenset({c64}), offsets={(c64, 0): 12})
+    assert stated.of_run("p", c64, 0, 1).tolist() == [12]
+    with pytest.raises(LookupError, match="carried"):
+        R.Held(held, None, frozenset({c64})).of_run("p", c64, 0, 1)
+    if "seed" in names:
+        seed = next(r["seed"] for r in held.requests if r["request_id"] == REQ)
+        assert stated.of_run("p", names.index("seed"), 0, 1).tolist() == [seed % (1 << 64)]
     with pytest.raises(Exception, match="generator|Unresolved|unresolved"):
         r = fold(stating(3), profile, strict=True)
         if r.errors or r.report.unsupported:
