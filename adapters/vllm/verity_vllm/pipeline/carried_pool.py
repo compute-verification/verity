@@ -27,8 +27,8 @@ has the rows an earlier edge copied. `CarriedPool.take` writes the edge as one d
   costs about what a copy into fresh ones does, so a rank's first copy locks `RESERVE` bytes whatever it copies: the
   first edge, which an engine takes before it serves, pays for the pages the edges after it copy into. A card in
   confidential-computing mode encrypts every copy to the host through the driver's own buffers, at a few GB a second
-  whatever the host memory, and ``locked`` reads false there: on such a card only the gather on the card keeps the
-  copy out of the stop.
+  whatever the host memory, and ``locked`` reads false there. A worker's other CUDA calls wait there while its copy to
+  the host is in flight, so the engine's next step waits for the rows where its stop does not.
 
 Every rank copies every block the edge copies unless ``shard`` is set: then rank r copies the r-th of their equal
 shares, so the stop is the copy of one pool's new bytes spread over every card, which holds where the ranks hold equal
@@ -301,7 +301,7 @@ def copy_out(worker: Any, directory: str, ids: Sequence[int], resumed: Sequence[
     ranks = int(worker.vllm_config.parallel_config.tensor_parallel_size)
     mine = list(_share(ids, rank, ranks, shard))
     host = out.buffer(len(mine) * sum(widths), lock=parts[0].is_cuda)
-    locked = bool(host.is_pinned())                     # asked before the writer's copy: CUDA answers it after one in flight
+    locked = bool(host.is_pinned())                     # asked before the writer starts: a CUDA call can wait for its copy
     card = out.staging(len(mine) * sum(widths), parts[0].device)
     into = host if card is None else card
     t1 = time.monotonic()
