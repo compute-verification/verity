@@ -21,7 +21,8 @@ def serve(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *flags: str) -> list[
                        "scrape": lambda port: dict.fromkeys(S.SCHEDULE, 0.0), "versions": lambda: {},
                        "stop": lambda server, grace_s: "exited", "end_of_text_ids": lambda ck: [1],
                        "reset_prefix_cache": lambda port: True,
-                       "switch": lambda arm, port, served, private: events.append("switch") or {"epoch": None},
+                       "switch": lambda arm, port, served, private, passes: events.append(
+                           "switch after " + "+".join(f"{x:g}" for *_, x in passes)) or {"epoch": None},
                        "parse_datasets": lambda given, loads, fetch_missing=False: {"chat": "/data"}}.items():
         monkeypatch.setattr(S, name, stub)
     monkeypatch.setattr(ports, "free_port", lambda: 8000)
@@ -46,7 +47,7 @@ def serve(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *flags: str) -> list[
 def test_the_switch_falls_once_between_its_passes_and_each_pass_says_its_side(tmp_path: Path,
                                                                               monkeypatch: pytest.MonkeyPatch):
     assert serve(tmp_path, monkeypatch, "--reps", "4", "--switch-after", "2") == [
-        "chat@8-r1-", "chat@8-r2-", "switch", "chat@8-r3-", "chat@8-r4-"]
+        "chat@8-r1-", "chat@8-r2-", "switch after 2+2", "chat@8-r3-", "chat@8-r4-"]
     out = tmp_path / "out"
     meta = json.loads((out / "meta.json").read_text())
     assert meta["switched"] == {"after": 2, "epoch": None}
@@ -54,10 +55,16 @@ def test_the_switch_falls_once_between_its_passes_and_each_pass_says_its_side(tm
     assert [json.loads((out / "chat@8" / f"rep-{r}" / "meta.json").read_text())["switched"] for r in (1, 2, 3, 4)] == [
         False, False, True, True]
     assert [r["switched"] for r in S.arm_metrics(out)["loads"]["chat@8"]] == [False, False, True, True]
+    assert S.arm_metrics(out)["switch"] == {"after": 2, "epoch": None}
+
+
+def test_the_switch_is_handed_the_counted_passes_before_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Each with its client's seconds, for the epoch's own record of them; a pass left out is not one."""
+    assert serve(tmp_path, monkeypatch, "--reps", "4", "--leave-out", "1", "--switch-after", "2")[2] == "switch after 2"
 
 
 def test_without_a_switch_no_pass_names_a_side(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    assert "switch" not in serve(tmp_path, monkeypatch, "--reps", "2")
+    assert not any(e.startswith("switch") for e in serve(tmp_path, monkeypatch, "--reps", "2"))
     meta = json.loads((tmp_path / "out" / "meta.json").read_text())
     assert "switched" not in meta and all("switched" not in x for x in meta["loads"])
 

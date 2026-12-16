@@ -16,6 +16,11 @@ counters, `serve_tax.SCHEDULE`) added, which is the cost at equal engine steps a
 epoch moves no step; and ``steps``, the epoch's effect on a pass's engine steps under the same fit. A boundary stops
 and resumes every running request, so the steps the same requests take are the epoch's to move.
 
+And ``record`` (`cost`'s): the epoch's own record of its passes on, each lifetime's as the benchmark kept it at the
+switch (`serve_tax.record_of`): its boundaries' costs and its records' seconds on the engine's thread over those
+passes' serving seconds, with an interval over boundaries. Beside the whole effect it says how much of it the record
+accounts for; the rest is what the record does not see.
+
 **What it rests on**, each beside the estimate where the passes can test it:
 
 - *no carry-over*: what the epoch did while on changes nothing after it is closed, so ours's passes after the switch
@@ -223,12 +228,40 @@ def estimate(rows: list[dict], target: float) -> dict:
                           "stock_split": len(stock_split)}}
 
 
+def record(arm: dict) -> dict | None:
+    """The epoch's own record of its passes before the switch, over the arm's lifetimes (`serve_tax.record_of`, each
+    lifetime's): its boundaries' costs and its recorder's seconds on the engine's thread over those passes' serving
+    seconds, with Student's t 95% interval over every boundary. None where no lifetime kept one."""
+    switches = arm.get("switches") or ({"1": arm["switch"]} if arm.get("switch") else {})
+    kept = [x["record"] for x in switches.values() if x and x.get("record")]
+    if not kept:
+        return None
+    if refused := [r["refused"] for r in kept if "refused" in r]:
+        return {"refused": refused[0]}
+    costs = [c for r in kept for c in r["costs_s"]]
+    recorder = None if any(r["recorder_s"] is None for r in kept) else sum(r["recorder_s"] for r in kept)
+    serving = sum(r["serving_s"] for r in kept)
+    out = {"lifetimes": len(kept), "boundaries": len(costs), "cost_s": None, "recorder_s": recorder,
+           "serving_s": serving, "share": None, "ci95": None}
+    if not costs or None in costs or recorder is None or not serving:
+        return out
+    total = sum(costs)
+    out |= {"cost_s": total, "share": (total + recorder) / serving}
+    if len(costs) > 1:
+        mean = total / len(costs)
+        sd = math.sqrt(sum((c - mean) ** 2 for c in costs) / (len(costs) - 1))
+        half = t95(len(costs) - 1) * sd * math.sqrt(len(costs))
+        out["ci95"] = [(total - half + recorder) / serving, (total + half + recorder) / serving]
+    return out
+
+
 def cost(stock: dict, ours: dict, load: str, target: float) -> dict:
     """The cost line of a job whose lifetimes were switched (prod_repro's ``cost``'s form, its ``switched`` the
     estimate): no metric's point, since no metric is measured this way."""
     e = estimate(passes(stock, ours, load), target)
     if not e["measured"]:
         return e
+    e["record"] = record(ours)
     return {"measured": True, "value": e["value"], "verdict": e["verdict"], "target": target,
             "noise_floor": e["noise_floor"], "same_work": True, "stands": False, "metric": None,
             "how": {"by": f"switched lifetimes, {e['design']}: the epoch's coefficient on log seconds, its whole effect "
@@ -272,4 +305,12 @@ def text(c: dict, stock: str, ours: str) -> list[str]:
         f"{_pct(co['value'])}{_ci(co)} over lifetimes" if co else "not measured, too few lifetimes"))
     p = e["preemptions"]
     lines.append(f"  {ours}'s preemptions: {p['on']:g} with the epoch on, {p['off']:g} off")
+    r = e.get("record")
+    if r and r.get("share") is not None:
+        lines.append(f"  the epoch's own record of its passes on: {_pct(r['share'])}{_ci(r)} of their serving seconds, "
+                     f"{r['boundaries']} boundaries ({r['cost_s']:.2f} s) and its records on the engine's thread "
+                     f"({r['recorder_s']:.2f} s); the whole effect less it, which the record does not see: "
+                     f"{_pct(e['value'] - r['share'])}")
+    elif r:
+        lines.append(f"  the epoch's own record of its passes on: not read ({r.get('refused') or 'a cost unknown'})")
     return lines

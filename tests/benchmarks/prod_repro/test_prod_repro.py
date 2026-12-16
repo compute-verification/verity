@@ -670,8 +670,10 @@ def test_a_job_switched_inside_its_lifetimes_has_the_cost_read_inside_them(tmp_p
     steps = {"compiled": [1000.0, 1040.0, 980.0, 1010.0], "record": [990.0 * 1.02, 1030.0 * 1.02, 1020.0, 970.0]}
     for arm, k in (("compiled", 1), ("record", 1), ("record", 2), ("compiled", 2)):
         d = f"{arm}.{k}"
+        kept = {"epoch": "closed", "record": {"boundaries": 2, "steps": 900, "costs_s": [0.2, 0.4], "recorder_s": 0.3,
+                                              "serving_s": 200.0}} if arm == "record" else {"epoch": None}
         bench_arm(out, d, {"chat@16": [300.0] * 4},
-                  meta={"arm": arm, "lifetime": k, "reps": 4, "left_out": 0, "switched": {"after": 2, "epoch": None}})
+                  meta={"arm": arm, "lifetime": k, "reps": 4, "left_out": 0, "switched": {"after": 2, **kept}})
         for i, n in enumerate(steps[arm], 1):
             rep = out / d / "chat@16" / f"rep-{i}"
             seconds = 100.0 * (n / 1000.0) ** 0.8 * (1.006 if arm == "record" and i <= 2 else 1.0) * (1.0 + 0.01 * k)
@@ -691,6 +693,9 @@ def test_a_job_switched_inside_its_lifetimes_has_the_cost_read_inside_them(tmp_p
     assert "at equal engine steps, in no verdict (the whole effect only where the epoch moves no step): +0.60% " \
            "[+0.60%, +0.60%]" in txt
     assert [x["switched"] for x in r["ran"]["passes"]["passes"] if x["dir"] == "record.1"] == [False, False, True, True]
+    # the epoch's own record of its passes on, both lifetimes' boundaries and recorders over their serving seconds
+    assert e["record"]["lifetimes"] == 2 and e["record"]["share"] == pytest.approx((1.2 + 0.6) / 400.0)
+    assert "the epoch's own record of its passes on: +0.45% [" in txt
 
 
 def sessions_arm(name: str, rates: list[float]) -> dict:

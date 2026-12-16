@@ -141,6 +141,26 @@ def test_it_refuses_passes_it_cannot_read():
     assert W.switched(ours, LOAD)
 
 
+def test_the_epochs_own_record_pools_its_lifetimes_boundaries_and_says_what_it_does_not_see():
+    life = {"boundaries": 2, "steps": 900, "costs_s": [0.1, 0.3], "recorder_s": 0.5, "serving_s": 100.0}
+    ours = {"switches": {"1": {"epoch": "closed", "record": life},
+                         "2": {"epoch": "closed", "record": life | {"costs_s": [0.2, 0.2]}}}}
+    r = W.record(ours)
+    assert (r["lifetimes"], r["boundaries"], r["cost_s"], r["recorder_s"]) == (2, 4, pytest.approx(0.8), 1.0)
+    assert r["share"] == pytest.approx(1.8 / 200.0)
+    half = W.t95(3) * math.sqrt(sum((c - 0.2) ** 2 for c in (0.1, 0.3, 0.2, 0.2)) / 3) * 2
+    assert r["ci95"] == pytest.approx([(0.8 - half + 1.0) / 200.0, (0.8 + half + 1.0) / 200.0])
+    # one lifetime's arm keeps its switch as it is
+    assert W.record({"switch": {"epoch": "closed", "record": life}})["share"] == pytest.approx(0.9 / 100.0)
+    assert W.record({"switch": {"epoch": "closed", "record": {"refused": "OSError: gone"}}}) == {"refused": "OSError: gone"}
+    assert W.record({"switch": {"epoch": None}}) is None
+    stock, mine = arms(random.Random(8), 0.004, 2, 2, 6, **QUIET)
+    c = W.cost(stock, mine | ours, LOAD, 1.0)
+    words = "\n".join(W.text(c, "prod-topk-kv-writes", "prod-epoch"))
+    assert f"the epoch's own record of its passes on: +0.90% [{100 * r['ci95'][0]:+.2f}%" in words
+    assert f"which the record does not see: {100 * (c['value'] - 0.009):+.2f}%" in words
+
+
 def test_the_cost_line_is_the_estimate_with_no_metric_and_its_text_says_each_assumption():
     stock, ours = arms(random.Random(8), 0.004, 2, 2, 6, **QUIET)
     c = W.cost(stock, ours, LOAD, 1.0)

@@ -1162,18 +1162,85 @@ def close_epoch(port: int, served: str, d: Path, wait_s: float = 120.0) -> bool:
     return epoch.closed
 
 
-def switch(arm: Arm, port: int, served: str, private: Path | None) -> dict:
+def switch(arm: Arm, port: int, served: str, private: Path | None,
+           passes: Sequence[tuple[float, float, float]] = ()) -> dict:
     """``--switch-after``'s switch, between two passes: an arm that records an epoch closes it (`close_epoch`), and
     serves on with no boundary and no record, so its passes after it are its parent's on the same engine; any other
     arm switches nothing, and its passes after it are the same server's later passes, which a cost reads as that
-    lifetime's drift. Refused where the epoch did not close: the passes after it would not be off."""
+    lifetime's drift. With the epoch's counted ``passes`` before it, the epoch's own record of them (`record_of`).
+    Refused where the epoch did not close: the passes after it would not be off."""
     if EPOCH[0] not in arm.general:
         return {"epoch": None}
     if private is None:
         raise RuntimeError("--switch-after closes the epoch, which an arm keeps in its private directory: --private")
     if not close_epoch(port, served, private / EPOCH_DIR):
         raise RuntimeError("--switch-after: the epoch did not close, so the passes after the switch would not be off")
-    return {"epoch": "closed"}
+    if not passes:
+        return {"epoch": "closed"}
+    try:
+        record = record_of(private / EPOCH_DIR, passes)
+    except (OSError, ValueError, KeyError) as e:
+        record = {"refused": f"{type(e).__name__}: {e}"}
+    return {"epoch": "closed", "record": record}
+
+
+def pass_seconds(d: Path, m: Mapping[str, Any]) -> float:
+    """A pass's serving seconds: its client's (the result's ``duration``, `merged`'s for a sessions load) where it
+    saved one, else its wall seconds."""
+    f = d / RESULT
+    return float(json.loads(f.read_text()).get("duration") or m["wall_s"]) if f.is_file() else float(m["wall_s"])
+
+
+def record_of(d: Path, passes: Sequence[tuple[float, float, float]]) -> dict:
+    """What the epoch recorded in ``d`` says it took on the engine's thread over the counted passes it was on for, each
+    ``(start, end, seconds)``: its span by the epoch's trace clock (the host's time) and its serving seconds. The
+    boundaries whose step falls in a pass, each at its cost (`rerun.edges_in`: from the output of the step before it
+    to that of the step after it, or its stop, as `epoch.py` reads them), and the advice's records made on the engine's
+    thread (the close's ``recorded_s``), at the share of the epoch's steps the passes hold; over the passes' serving
+    seconds, with Student's t 95% interval over the boundaries (`record_share`). Reads the steps' clocks alone of the
+    advice, whose other fields are request values."""
+    import rerun as RR
+
+    if str(ROOT / "adapters/vllm") not in sys.path:
+        sys.path.insert(0, str(ROOT / "adapters/vllm"))
+    from verity_vllm.pipeline import epoch_plugin as EP
+
+    recs, recorded = [], None
+    with open(d / EP.ADVICE) as f:
+        for line in f:
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            if r.get("kind") == "close":
+                recorded = r.get("recorded_s")
+            elif r.get("kind") == "step":
+                recs.append({"kind": "step", "step": r["step"], "t": r.get("t")})
+
+    def inside(t: float | None) -> bool:
+        return t is not None and any(a <= t <= b for a, b, _ in passes)
+
+    at = {r["step"]: r["t"] for r in recs}
+    found = [e for e in RR.edges_in(d / EP.BOUNDARIES, d / EP.CUT, recs)[1:] if inside(at.get(e["step"]))]
+    costs = [e["cost_s"] for e in found]
+    serving = sum(x for *_, x in passes)
+    held = sum(inside(r["t"]) for r in recs)
+    recorder = None if recorded is None or not recs else recorded * held / len(recs)
+    return {"boundaries": len(found), "steps": held, "costs_s": costs, "recorder_s": recorder, "serving_s": serving,
+            **record_share(costs, recorder, serving)}
+
+
+def record_share(costs: Sequence[float | None], recorder: float | None, serving: float) -> dict:
+    """The epoch's record over serving seconds: its boundaries' ``costs`` and its recorder's seconds over ``serving``,
+    with Student's t 95% interval over the boundaries (each boundary's cost a draw, their sum ``n`` times their mean);
+    nothing where a cost or the recorder's seconds are unknown."""
+    if not costs or None in costs or recorder is None or not serving:
+        return {"cost_s": None, "share": None, "ci95": None}
+    total = sum(costs)
+    out = {"cost_s": total, "share": (total + recorder) / serving, "ci95": None}
+    if len(costs) > 1:
+        half = T95[max(k for k in T95 if k <= len(costs) - 1)] * statistics.stdev(costs) * math.sqrt(len(costs))
+        out["ci95"] = [(total - half + recorder) / serving, (total + half + recorder) / serving]
+    return out
 
 
 def switch_point(n: int | None, reps: int, leave_out: int) -> int | None:
@@ -2383,7 +2450,9 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
                       f"{need:.0f} s, more than is left to --stop-at {a.stop_at}", flush=True)
                 break
             if switch_after is not None and rep == switch_after + 1 and "switched" not in meta:
-                meta["switched"] = {"after": switch_after, **switch(arm, port, model.served, private)}
+                on = [(x["t0_unix"], x["t0_unix"] + x["wall_s"], pass_seconds(out / x["load"] / f"rep-{x['rep']}", x))
+                      for x in meta["loads"] if a.leave_out < x["rep"] <= switch_after]
+                meta["switched"] = {"after": switch_after, **switch(arm, port, model.served, private, on)}
                 (out / "meta.json").write_text(json.dumps(meta, indent=1))
                 print(f"[serve-tax] {a.arm}: switched after pass {switch_after}: {meta['switched']}", flush=True)
             ok = None if front is not None else reset_prefix_cache(port)
@@ -3345,6 +3414,7 @@ def arm_metrics(d: Path, slo: tuple[float, float] | None = None) -> dict:
             "startup_s": meta.get("startup_s"), "error": meta.get("error"), "tick": meta.get("tick"), "loads": loads,
             "certifier": meta.get("certifier"),
             "lifetime": meta.get("lifetime"), "left_out": meta.get("left_out") or 0, "reps": meta.get("reps"),
+            **({"switch": meta["switched"]} if "switched" in meta else {}),
             # a sampled arm served before the arms differed in it was sent a seed
             "seeded": meta.get("seeded", bool(meta.get("sampled"))),
             "edges": edge_summary(edges), "boundary_rows": meta.get("boundary_rows"),
@@ -3679,6 +3749,8 @@ def lifetimes(arms: list[dict]) -> list[dict]:
                 b["boundary_commits"] = {key: x.get(key, 0) + y.get(key, 0) for key in ("spans", "finished", "failed", "tables")}
             b["error"] = b.get("error") or a.get("error")
         b["lifetimes"].append(k)
+        if "switch" in a:
+            b.setdefault("switches", {})[str(k or 1)] = a["switch"]
         for name, reps in a["loads"].items():
             for r in reps:
                 rep = {**r, "lifetime": k or 1, "pass": r["rep"], "rep": ((k or 1) - 1) * stride + r["rep"]}

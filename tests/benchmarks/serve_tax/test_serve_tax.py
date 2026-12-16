@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
+import statistics
 import subprocess
 from dataclasses import replace
 from pathlib import Path
@@ -637,6 +639,52 @@ def test_a_switch_leaves_a_counted_pass_on_each_side_and_closes_only_an_epoch(mo
         S.switch(S.ARMS["prod-epoch"], 1, "m", tmp_path)
     with pytest.raises(RuntimeError, match="--private"):
         S.switch(S.ARMS["prod-epoch"], 1, "m", None)
+
+
+def epoch_kept(d: Path, boundaries: dict[int, float], steps: int = 101, recorded_s: float = 2.02) -> None:
+    """An epoch's record as the adapter keeps it, of no request value: its advice's steps a tenth of a second apart from
+    t = 1000 (each holding a value the record reader must not need), its close, and a boundary before each step of
+    ``boundaries``, which stopped the engine the seconds given (its cut's log, no request preempted)."""
+    from verity_vllm.pipeline import epoch_plugin as EP
+
+    (d / EP.BOUNDARIES).mkdir(parents=True)
+    (d / EP.CUT).mkdir()
+    lines = [{"kind": "step", "step": k, "t": 1000.0 + 0.1 * k, "tokens": {"r": [7]}} for k in range(steps)]
+    (d / EP.ADVICE).write_text("".join(json.dumps(x) + "\n" for x in lines + [{"kind": "close", "recorded_s": recorded_s}]))
+    cut = []
+    for n, (step, stop) in enumerate(sorted(boundaries.items())):
+        (d / EP.BOUNDARIES / f"edge-{n}").mkdir()
+        (d / EP.BOUNDARIES / f"edge-{n}" / "index.json").write_text(json.dumps({
+            "edge": n, "step": step, "at": {"before_step": step}, "held": [],
+            "rows": {"index_s": 0.0, "copy_s": stop / 2, "ranks": [{"sample": "x"}]}}))
+        cut.append({"edge": n, "drain_s": stop / 2, "wait_s": 0.0, "cut_s": 0.0})
+    (d / EP.CUT / "cut.1.jsonl").write_text("".join(json.dumps(x) + "\n" for x in cut))
+
+
+def test_the_epochs_own_record_of_its_passes_is_its_boundaries_and_recorder_over_their_serving(tmp_path: Path):
+    epoch_kept(tmp_path, {0: 0.5, 20: 0.10, 50: 0.20, 90: 0.40})
+    # the passes span steps 10 to 60: the boundaries at 20 and 50 are theirs, and 51 of the 101 steps
+    r = S.record_of(tmp_path, [(1001.0, 1003.0, 2.0), (1003.0, 1006.0, 3.0)])
+    assert (r["boundaries"], r["steps"], r["costs_s"]) == (2, 51, pytest.approx([0.10, 0.20]))
+    assert r["recorder_s"] == pytest.approx(2.02 * 51 / 101) and r["serving_s"] == 5.0
+    assert r["share"] == pytest.approx((0.30 + 1.02) / 5.0)
+    half = 12.706 * statistics.stdev([0.10, 0.20]) * math.sqrt(2)
+    assert r["ci95"] == pytest.approx([(0.30 - half + 1.02) / 5.0, (0.30 + half + 1.02) / 5.0])
+    assert "tokens" not in json.dumps(r)
+    # one boundary leaves no interval, and none leaves no share
+    assert S.record_of(tmp_path, [(1001.0, 1003.0, 2.0)])["ci95"] is None
+    assert S.record_of(tmp_path, [(1003.0, 1004.0, 1.0)])["share"] is None
+
+
+def test_a_switch_of_an_epoch_with_its_passes_keeps_the_epochs_own_record(monkeypatch: pytest.MonkeyPatch,
+                                                                         tmp_path: Path):
+    monkeypatch.setattr(S, "close_epoch", lambda port, served, d: True)
+    epoch_kept(tmp_path / S.EPOCH_DIR, {0: 0.5, 20: 0.1, 50: 0.2})
+    s = S.switch(S.ARMS["prod-epoch"], 1, "m", tmp_path, [(1001.0, 1006.0, 5.0)])
+    assert s["epoch"] == "closed" and s["record"]["boundaries"] == 2
+    # a record it can't read is said so, and the switch stands
+    s = S.switch(S.ARMS["prod-epoch"], 1, "m", tmp_path / "nothing", [(1001.0, 1006.0, 5.0)])
+    assert s["epoch"] == "closed" and s["record"]["refused"].startswith("FileNotFoundError")
 
 
 def test_the_table_carries_each_loads_schedule():

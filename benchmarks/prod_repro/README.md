@@ -73,7 +73,9 @@ served in lifetimes too, after-the-switch is the noise floor: stock's own drift 
 which the cost leaves out. With no stock lifetime the cost assumes no drift inside a lifetime. Either way it assumes
 that nothing the epoch did while on changes serving once it is off (carry-over, printed as ours' off passes over
 stock's after-the-switch ones). Beside it, in no verdict: the cost at equal engine steps (the same fit with the pass's
-log engine steps), which is the whole effect only where the epoch moves no step, and the epoch's effect on the steps.
+log engine steps), which is the whole effect only where the epoch moves no step, the epoch's effect on the steps, and
+the epoch's own record of its passes on (its boundaries and its records on the engine's thread over those passes'
+serving seconds), whose difference from the whole effect is what the record does not see.
 Resolved means the interval's half-width is at most half the target. The job:
 
 ~~~text
