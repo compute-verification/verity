@@ -10,7 +10,7 @@ import arms as A
 import pfill_arm as P
 import pytest
 import score
-import scoring as S
+from benchmarks.pouw.filler import scoring as S
 
 share = S.share
 PFILL = "benchmarks/pouw/filler/pfill_arm.py:PFillRam"

@@ -7,8 +7,12 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import scoring as S
+if not __package__:
+    from filler_checkout import use_checkout
+
+    use_checkout()
+
+from benchmarks.pouw.filler import scoring as S
 
 
 def main(dirs: list[str]) -> None:

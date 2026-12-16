@@ -13,7 +13,7 @@ import ledger
 import pfill_arm as P
 import pfill_proved as PR
 import pytest
-import scoring as S
+from benchmarks.pouw.filler import scoring as S
 
 ARMS = (("PFillRam", 4, "", 1), ("PFillDuo", 2, "", 1), ("PFillE2m1Ram", 4, "-DPFILL_E2M1", 2))
 

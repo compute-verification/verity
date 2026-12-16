@@ -75,10 +75,16 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
-import arms as A
-import scoring as S
+if __package__:
+    from .filler_checkout import use_checkout
+else:
+    from filler_checkout import use_checkout
+
+use_checkout()
+
+from benchmarks.pouw.filler import scoring as S  # noqa: E402 (after use_checkout sets the import roots)
+import arms as A  # noqa: E402 (after use_checkout sets the import roots)
+from verity_bench import kit  # noqa: E402 (after use_checkout sets the import roots)
 
 #: what the arms' runners read
 __all__ = [
@@ -102,7 +108,6 @@ def sh(cmd: list[str], out: Path | None = None, err: Path | None = None, env: di
 
 
 def arm_doc(arm: Any) -> dict:
-    sys.path.insert(0, str(HERE.parent / "harness"))
     import ledger
 
     fl = {k: v for k, v in dataclasses.asdict(arm.filler).items() if v is not None} if arm.filler else None
@@ -120,9 +125,6 @@ def nvcc() -> str:
     so cuobjdump and ncu are the ones beside it, as dfill.sh's."""
     got = os.environ.get("NVCC")
     if not got:
-        sys.path[:0] = [str(REPO / "benchmarks" / "harness"), str(REPO / "tools" / "config")]
-        from verity_bench import kit
-
         got = str(Path(kit.toolkit("13.0")) / "bin" / "nvcc")
     os.environ["PATH"] = f"{Path(got).parent}:{os.environ.get('PATH', '')}"
     return got
@@ -132,9 +134,6 @@ def nvcc() -> str:
 def nvflags() -> list[str]:
     """nvcc's flags for the scorer's builds, ``-gencode`` the target of the run's machine's card
     (`verity_bench.kit.machine_arch`)."""
-    sys.path[:0] = [str(REPO / "benchmarks" / "harness"), str(REPO / "tools" / "config")]
-    from verity_bench import kit
-
     return ["-O3", "-std=c++17", "-gencode", kit.arch_gencode(kit.machine_arch()), "-Xptxas", "-v"]
 
 

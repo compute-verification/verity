@@ -44,8 +44,15 @@ import argparse
 import json
 from pathlib import Path
 
-import scoring as S
-from pfill_arm import fold_share, fold_status, products_per_slot, theorem_k_setting
+if __package__:
+    from .filler_checkout import use_checkout
+else:
+    from filler_checkout import use_checkout
+
+use_checkout()
+
+from benchmarks.pouw.filler import scoring as S  # noqa: E402 (after use_checkout sets the import roots)
+from pfill_arm import fold_share, fold_status, products_per_slot, theorem_k_setting  # noqa: E402 (after use_checkout sets the import roots)
 
 #: what the tests read
 __all__ = ["readings", "stats_of"]

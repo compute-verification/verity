@@ -4,7 +4,7 @@ pump on a split's other SMs also through the non-GEMM time, and the pick keeps o
 from __future__ import annotations
 
 import pytest
-import share as S
+from benchmarks.pouw.filler import share as S
 
 
 class _M:
