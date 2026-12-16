@@ -1,4 +1,4 @@
-"""vLLM V1's sampler on a seeded request sampled at a temperature (`patterns.sampler_v1`): synthetic sample-phase events, the
+"""vLLM V1's sampler on a seeded request sampled at a temperature (`patterns.seeded_sampler`): synthetic sample-phase events, the
 draft-free sample and a verify step's bonus sample and rejection sampler, resolved against the pinned profile; and the
 generator offset a seeded call reads and moves on, folded over two steps."""
 
@@ -182,7 +182,7 @@ def test_a_verify_step_folds_but_for_the_named_gaps_of_the_rejection_sampler():
                       "CurandOffsetAfterWords_v1": 2, "F32RowDiv_v1": 1, "F32ArgmaxNanFirstWords_v1": 1, "F32RowReciprocal_v1": 1}
     assert [c.attribution for c in specs[f"F32RowDivBy_v1{{V={V}}}"]] == [(("r0", 34),), (("r0", 32),), (("r0", 33),)]
     assert f"TopPMask_v2{{V={V},S=16}}" in specs
-    noops = [r for r in res if isinstance(r, Transparent) and r.pattern == "sample.v1_sampler" and r.effect == "noop"]
+    noops = [r for r in res if isinstance(r, Transparent) and r.pattern == "sample.seeded" and r.effect == "noop"]
     assert len(noops) == 2 * 6 + 2 + 3       # the split kernels before each mask, expand_kernel twice, is_greedy, rand, the global exponential_
 
 
@@ -207,11 +207,11 @@ def test_what_no_input_states_is_refused(unseeded, greedy_beside, reason):
 
 
 def test_a_greedy_header_leaves_the_sampler_to_the_greedy_patterns():
-    from verity_vllm.observe.fold.patterns.sampler_v1 import SamplerV1
+    from verity_vllm.observe.fold.patterns.seeded_sampler import SeededSampler
 
     se, _, _ = sample_step()
     ctx = StepContext(header({"greedy": True, "temperature": 0.0}, {}), se.start, se.sample, [], {}, PROF.C, PROF.PROFILE)
-    assert all(SamplerV1().match(root, ctx) is None for root in se.roots)
+    assert all(SeededSampler().match(root, ctx) is None for root in se.roots)
 
 
 def test_the_generator_offset_starts_fresh_and_carries_from_step_to_step():

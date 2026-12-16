@@ -64,9 +64,9 @@ from verity_vllm.observe.fold.resolver import (
 )
 from verity_vllm.observe.fold.tree import TreeNode
 
-__all__ = ["SamplerV1"]
+__all__ = ["SeededSampler"]
 
-SCRATCH_SAMPLER_V1 = "sampler_v1"   # ctx.scratch key: the chain's tensors by allocation
+SCRATCH_SEEDED_SAMPLER = "seeded_sampler"   # ctx.scratch key: the chain's tensors by allocation
 #: what d9105ea80's runner takes off a discarded sample's generator offset (`gpu_model_runner`'s ``set_offset(get_offset() - 4)``)
 REWIND = 4
 _TOPP = ("_topp_sb_stats_kernel", "_topp_sb_step_kernel", "_topp_sb_mask_kernel")
@@ -81,8 +81,8 @@ def _row(v: ViewDesc, i: int) -> ViewDesc:
 
 
 @dataclass
-class SamplerV1:
-    name: str = "sample.v1_sampler"
+class SeededSampler:
+    name: str = "sample.seeded"
 
     def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
         if node.phase != "sample" or header_sampling(ctx).get("greedy") is True:
@@ -111,7 +111,7 @@ class SamplerV1:
     # -- state ---------------------------------------------------------------------------------------------------------------
 
     def _state(self, ctx: StepContext) -> dict:
-        return ctx.scratch.setdefault(SCRATCH_SAMPLER_V1, {"t": {}, "expanded": {}, "q": {}, "temperature": None, "top_p": None,
+        return ctx.scratch.setdefault(SCRATCH_SEEDED_SAMPLER, {"t": {}, "expanded": {}, "q": {}, "temperature": None, "top_p": None,
                                                            "greedy": set(), "recovered": False})
 
     def _split(self, ctx: StepContext) -> tuple[tuple, tuple]:
