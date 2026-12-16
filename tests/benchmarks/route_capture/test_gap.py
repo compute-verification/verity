@@ -67,7 +67,7 @@ def test_serving_steps_name_each_gap(tmp_path, launches):
     g = gap.gap(_capture(tmp_path, [CLASS_G_STEP, DECODE_PADDED, MIXED_8192]), _check({n.id for n in need}), phi=launches.phi)
     rows = {(r["definition"], r["status"]): r for r in g["gaps"]}
     radix = rows[("radix-topk", "radix top-k")]
-    assert radix["owner"] == "circuits + kernels" and radix["exists"] == "no" and radix["statics"] == "TOPK=2048, KEYS=2100..30150 (188 values)"
+    assert radix["owner"] == "circuits + kernels" and radix["exists"] == "under the canonical row" and radix["statics"] == "TOPK=2048, KEYS=2100..30150 (188 values)"
     assert rows[("DsaMqaLogits_v3", "unregistered")]["owner"] == "circuits"
     assert rows[("prefill-call", "dense-MHA prefill")]["statics"] == "ROWS=2000, KEYS=2000"
     assert rows[("prefill-call", "sparse-MQA prefill")]["statics"].startswith("ROWS=2096..4066")
