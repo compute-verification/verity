@@ -2,18 +2,22 @@
 order the fold names them (`observe.fold`), its site, and where each of its operands is read from, stated as a
 `program.predict.wiring` wiring of segments and the step's parameters.
 
-A step of q decoding requests is one wiring, whatever its requests' positions and kept rows: those are its parameters,
-four a request (its start, its kept rows, and the class and settings size of the row its later draft passes continue
-from) and two a row (its class and its settings size).  A segment is one section of the step, a decoder layer of the
-target, the target's embedding or head, a draft pass: the layers of one kind are one segment, their weights and what they
-read of the layers before them its arguments.
+A step's wiring is fixed by its shape (`ServedWires.shape`): its launches, each request's kind (a decoding request's one
+verified token and k drafts, or a prompt's rows), and which kinds of row it holds; its requests' positions, row counts and
+kept rows are its parameters (`ServedWires.params`), so a step's wires do not grow with its rows.  A request's rows are one
+or two runs, those of at most TOPK keys and those past it, each stated once as a loop over its rows (``each``); a row past
+TOPK selects its keys at its class, its keys rounded up to a multiple of TOPK, and a row of at most TOPK keys takes them
+all.  A segment is one section of the step, a decoder layer of the target, the target's embedding or
+head, a draft pass: the layers of one kind are one segment, their weights and what they read of the layers before them its
+arguments.
 
 Every weight a call reads, the draft layer's included, is a registered field (`registered_weight_fields`).  A carried value
-(``["h"]``) is read only where no call of the step wrote what it reads: the requests' tokens the embedding looks up and the
-drafts the acceptance verifies (the step before sampled them), the cache's rows of the keys before the step's (the steps
-before wrote them), and a pass's launch padding rows where the calls before them ran on the pass's rows alone (what the
-buffers held).  The wires follow the fold's naming of the served engine's logged calls, accidents included: the draft
-layer's sites lose their layer, and their position where the fold attributes none, as the fold names them.  A step this
+(``["h"]``) is read only where no call of the step wrote what it reads: the decoding requests' tokens the embedding looks up
+and the tokens the draft layer's first pass embeds (the step before sampled them, or the engine's buffers hold them), the
+drafts the acceptance verifies, the cache's rows of the keys before a request's first row of the step (the steps before
+wrote them), and a launch's padding rows where the calls before them ran on the pass's rows alone (what the buffers held).
+A call is named as the fold names it: with its row's position where its pattern attributes its rows or its rows are the
+step's or its logits rows', and the draft layer's calls with their layer where the fold's hint carries it.  A step this
 states no wires for has its reason (`ServedWires.refusal`).
 """
 from __future__ import annotations
@@ -21,6 +25,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from verity.circuits.ops.prims import const
@@ -34,14 +39,14 @@ __all__ = ["ServedWires", "registered_weight_fields", "weight_fields"]
 
 #: a carried value: what no call of the step wrote (the module's docstring says which)
 H_ = ["h"]
-_T, _t, _L = "t=N/layers.{L}/", "t=N/", "layers.{L}/"
-#: where the fold names the first draft pass's calls: its position and layer, its position alone, or its layer alone
-FIRST_DRAFT = {"eh_proj": _T, "input_layernorm": _T, "fused_qkv_a_proj": _T, "wk_weights_proj": _T, "q_b_proj": _T, "W_UK_T": _T,
-               "wq_b": _T, "W_UV": _T, "o_proj": _T}
-#: where the fold names a later draft pass's calls (none: neither), and the padding rows of its gate and routed experts
-LATER_DRAFT = {"eh_proj": _L, "input_layernorm": _L, "fused_qkv_a_proj": _L, "q_b_proj": _L, "W_UK_T": _L, "o_proj": _L, "W_UV": _T,
-               "q_a_layernorm": _t, "mqa_q": _t, "fused_allreduce_rms_norm": _t, "gate": _t, "routed": _t, "lm_head": _t,
-               "all_gather": _t, "argmax": _t}
+#: the draft layer's calls whose fold hint carries their layer
+DRAFT_LAYERED = frozenset({"eh_proj", "input_layernorm", "fused_qkv_a_proj", "wk_weights_proj", "q_b_proj", "W_UK_T", "wq_b",
+                           "W_UV", "o_proj"})
+#: the calls whose pattern attributes each of their rows to its position (the others are named with it where their rows
+#: are the step's or its logits rows')
+ATTRIBUTED = frozenset({"q_a_layernorm", "mqa_q", "indexer_q", "indexer_k", "mqa", "topk", "topk_mask", "topk_settings",
+                        "sparse_mla_rows", "sparse_mla", "W_UV", "fused_allreduce_rms_norm", "gate", "routed", "all_reduce", "accept",
+                        "all_gather"})
 _TOKEN_KEYS = re.compile(r"(?<=[{,])(\w+)=[^,{}]*")
 
 
@@ -82,80 +87,262 @@ def registered_weight_fields(phi: Any, kv_cache_dtype: str) -> dict[str, tuple[i
     return weight_fields(F.weights_type_of(profile, config))
 
 
-def _x(e: int | str) -> int | str:
-    return e if isinstance(e, int) else f"$({e})"
+class Lin:
+    """An integer linear form over names: the step's parameters ``p<i>``, a loop's row ``i``."""
+    __slots__ = ("terms", "const")
+
+    def __init__(self, terms: Mapping[str, int] | None = None, const: int = 0) -> None:
+        self.terms = {k: v for k, v in (terms or {}).items() if v}
+        self.const = int(const)
+
+    @staticmethod
+    def of(x: Lin | int | str) -> Lin:
+        if isinstance(x, Lin):
+            return x
+        return Lin({x: 1}) if isinstance(x, str) else Lin(None, x)
+
+    def __add__(self, o: Lin | int | str) -> Lin:
+        o = Lin.of(o)
+        terms = dict(self.terms)
+        for k, v in o.terms.items():
+            terms[k] = terms.get(k, 0) + v
+        return Lin(terms, self.const + o.const)
+
+    __radd__ = __add__
+
+    def __neg__(self) -> Lin:
+        return Lin({k: -v for k, v in self.terms.items()}, -self.const)
+
+    def __sub__(self, o: Lin | int | str) -> Lin:
+        return self + -Lin.of(o)
+
+    def __rsub__(self, o: Lin | int | str) -> Lin:
+        return Lin.of(o) - self
+
+    def __mul__(self, k: int) -> Lin:
+        return Lin({n: v * k for n, v in self.terms.items()}, self.const * k)
+
+    __rmul__ = __mul__
+
+    def __eq__(self, o: object) -> bool:
+        return isinstance(o, (Lin, int)) and self.key() == Lin.of(o).key()  # type: ignore[arg-type]
+
+    def __hash__(self) -> int:
+        return hash(self.key())
+
+    def key(self) -> tuple:
+        return (tuple(sorted(self.terms.items())), self.const)
+
+    def sub(self, name: str, value: Lin | int) -> Lin:
+        """This with ``name`` the form ``value``."""
+        k = self.terms.get(name, 0)
+        if not k:
+            return self
+        rest = Lin({n: v for n, v in self.terms.items() if n != name}, self.const)
+        return rest + Lin.of(value) * k
+
+    def without(self, name: str) -> tuple[Lin, Lin]:
+        """(this but its ``name`` term, that term)."""
+        k = self.terms.get(name, 0)
+        return Lin({n: v for n, v in self.terms.items() if n != name}, self.const), Lin({name: k})
+
+    def text(self) -> str:
+        out = ""
+        for n, v in sorted(self.terms.items()):
+            mag = n if abs(v) == 1 else f"{abs(v)}*{n}"
+            out += ("-" if v < 0 else "+" if out else "") + mag
+        if self.const or not out:
+            out += f"{self.const:+d}" if out else str(self.const)
+        return out
+
+    def value(self) -> int | str:
+        """As a wiring writes a number: an integer, or ``$(e)``."""
+        return self.const if not self.terms else f"$({self.text()})"
+
+    def __repr__(self) -> str:
+        return f"Lin({self.text()})"
 
 
-def _pid(need: Need, **exprs: str) -> str:
+def _pid(need: Need, **exprs: Lin | int | str) -> str:
     """``need``'s id with each named static the expression in its place."""
     if need.gap:
         raise Unwired(f"a call no Definition states: {need.route} {need.id} ({need.gap})")
-    return _TOKEN_KEYS.sub(lambda m: f"{m.group(1)}=$({exprs[m.group(1)]})" if m.group(1) in exprs else m.group(0), need.id)
+
+    def hole(e: Lin | int | str) -> str:
+        return f"$({e.text() if isinstance(e, Lin) else e})"
+    return _TOKEN_KEYS.sub(lambda m: f"{m.group(1)}={hole(exprs[m.group(1)])}" if m.group(1) in exprs else m.group(0), need.id)
+
+
+@dataclass(frozen=True)
+class _At:
+    """A call's place: its section and its position in the step (a form over the parameters and a loop's row)."""
+    sec: int
+    pos: Lin
+
+    def __add__(self, k: Lin | int) -> _At:
+        return _At(self.sec, self.pos + k)
 
 
 class _N:
-    """A read of call ``node``'s result from ``base``, ``count`` leaves (``shape``: `check.match.recorded`'s), the call
-    ``less`` (an expression) after ``node``."""
-    __slots__ = ("node", "base", "count", "shape", "less")
+    """A read of the result of the call at ``at`` from ``base``, ``count`` leaves (``shape``: `check.match.recorded`'s)."""
+    __slots__ = ("at", "base", "count", "shape")
 
-    def __init__(self, node: int, base: int, count: int | str, shape: tuple = (), less: str = "") -> None:
-        self.node, self.base, self.count, self.shape, self.less = node, base, count, shape, less
+    def __init__(self, at: _At, base: int, count: Lin | int, shape: tuple = ()) -> None:
+        self.at, self.base, self.count, self.shape = at, base, count, shape
+
+
+class _Rows:
+    """``parts`` results of consecutive calls from the call at ``first``, ``count`` leaves from ``base`` each."""
+    __slots__ = ("first", "parts", "base", "count")
+
+    def __init__(self, first: _At, parts: Lin, base: int, count: int) -> None:
+        self.first, self.parts, self.base, self.count = first, parts, base, count
 
 
 class _Emit:
-    """The step's calls as segments: each section's units, numbers before the section's first call and weights its args."""
+    """The step's calls as segments: each section's units, the numbers before the section and weights its args, the rows of a
+    request's run a loop."""
 
     def __init__(self, world: int) -> None:
-        self.world, self.n, self.start = world, 0, 0
+        self.world = world
+        self.n = Lin()
+        self.sec = -1
+        self.start = Lin()
         self.sections: list[tuple[list, list]] = []
         self.units: list[list] = []
-        self.args: list[int] = []
-        self.keys: dict[tuple[str, int], int] = {}
+        self.args: list[int | str] = []
+        self.keys: dict[tuple[str, Any], int] = {}
+        self.measuring = 0
+        self.counted = 0
 
     def section(self) -> None:
         if self.units:
             self.sections.append((self.units, self.args))
-        self.units, self.args, self.keys, self.start = [], [], {}, self.n
+        self.units, self.args, self.keys, self.start, self.sec = [], [], {}, self.n, self.sec + 1
 
-    def arg(self, kind: str, value: int) -> str:
-        i = self.keys.get((kind, value))
+    def arg(self, kind: str, value: Lin | int) -> str:
+        v = Lin.of(value)
+        i = self.keys.get((kind, v.key()))
         if i is None:
-            i = self.keys[(kind, value)] = len(self.args)
-            self.args.append(value)
+            i = self.keys[(kind, v.key())] = len(self.args)
+            self.args.append(v.value())
         return f"a{i}"
 
-    def back(self, node: int, less: str = "") -> int | str:
-        if node >= self.start:
-            e: int | str = self.n - node
-        else:
-            e = f"{self.arg('back', self.start - node)}+{self.n - self.start}"
-        if less:
-            e = f"{e}-({less})"
-        return _x(e)
+    def back(self, at: _At) -> Lin | str:
+        """The calls back from the call being stated to the call at ``at``: within the section a form, else the section's
+        argument for the calls from ``at`` to the section's first, row terms aside, and the calls since."""
+        if at.sec == self.sec:
+            return self.n - at.pos
+        rest, row = (self.start - at.pos).without("i")
+        return f"{self.arg('back', rest)}+({(self.n - self.start + row).text()})"
 
-    def read(self, s: Any) -> list:
+    @staticmethod
+    def num(e: Lin | str | int) -> int | str:
+        return f"$({e})" if isinstance(e, str) else Lin.of(e).value()
+
+    def read(self, s: Any) -> Any:
         if isinstance(s, _N):
-            return ["n", self.back(s.node, s.less), s.base, _x(s.count), list(s.shape)]
+            return ["n", self.num(self.back(s.at)), s.base, self.num(s.count), list(s.shape)]
+        if isinstance(s, _Rows):
+            return ["rows", self.num(self.back(s.first)), self.num(s.parts), s.base, s.count]
         if isinstance(s, tuple) and s[0] == "w":
             _, base, count, shape, more = s
             a = self.arg("w", base)
-            return ["w", _x(f"{a}+{more}" if more else a), count, json.loads(json.dumps(shape))]
+            return ["w", f"$({a}+{more})" if more else f"$({a})", count, json.loads(json.dumps(shape))]
+        if isinstance(s, tuple) and s[0] == "wx":
+            return ["w", self.num(s[1]), s[2], []]
         if isinstance(s, tuple) and s[0] == "ring":
             _, own, n, merged = s
             return ["ring", self.read(own), n, self.world, merged]
-        if isinstance(s, tuple) and s[0] == "rows":
-            _, first, parts, base, count = s
-            return ["rows", self.back(first.node), _x(parts), base, count]
         return s
 
-    def call(self, did: str, site: str, *ops: Sequence[Any]) -> int:
-        u = [did, site, [[self.read(s) for s in op] for op in ops], 1]
-        if self.units and self.units[-1][:3] == u[:3]:
-            self.units[-1][3] += 1
-        else:
-            self.units.append(u)
-        self.n += 1
-        return self.n - 1
+    def call(self, did: str, site: str, *ops: Sequence[Any], count: Lin | int = 1) -> _At:
+        at = _At(self.sec, self.n)
+        count = Lin.of(count)
+        if self.measuring:
+            if count.terms:
+                raise ValueError("a loop's body holds calls of fixed counts")
+            self.counted += count.const
+        elif count != 0:
+            self.units.append([did, site, [[self.read(s) for s in op] for op in ops], self.num(count)])
+        self.n = self.n + count
+        return at
+
+    def measure(self, body: Callable[[], None]) -> int:
+        """The calls ``body`` states, stating none."""
+        n, counted = self.n, self.counted
+        self.measuring += 1
+        self.counted = 0
+        try:
+            body()
+            return self.counted
+        finally:
+            self.measuring -= 1
+            self.n, self.counted = n, counted
+
+    def each(self, count: Lin, body: Callable[[], None]) -> Lin:
+        """``body``, the calls of row ``i``, for ``count`` rows; the place of the first row's first call."""
+        B = self.measure(body)
+        start = self.n
+        units, self.units = self.units, []
+        self.n = start + Lin({"i": B})
+        body()
+        if self.n != start + Lin({"i": B}) + B:
+            raise ValueError("a loop's body states the calls it measured")
+        inner, self.units = self.units, units
+        if count != 0:
+            self.units.append(["each", "i", self.num(count), inner])
+        self.n = start + count * B
+        return start
+
+
+@dataclass(frozen=True)
+class _Run:
+    """A request's rows of one kind: the request ``r``, its first row's index in the request ``first`` and in the pass
+    ``prefix``, ``count`` rows, ``long`` past TOPK keys."""
+    r: int
+    first: Lin
+    prefix: Lin
+    count: Lin
+    long: bool
+
+
+@dataclass(frozen=True)
+class _Row:
+    """Row ``i`` of ``run``."""
+    run: _Run
+    i: Lin
+
+    @property
+    def g(self) -> Lin:
+        return self.run.prefix + self.i
+
+    @property
+    def j(self) -> Lin:
+        return self.run.first + self.i
+
+
+Place = Callable[[_Row], _At]
+
+
+def _wide(at: _At) -> Place:
+    """Calls one a row of the pass from ``at``."""
+    return lambda row: at + row.g
+
+
+def _looped(places: Mapping[_Run, Callable[[Lin], _At]]) -> Place:
+    """A call of a loop's body: row i of a run where its run's loop places it."""
+    return lambda row: places[row.run](row.i)
+
+
+@dataclass(frozen=True)
+class Shape:
+    """What fixes a step's wiring (`ServedWires.shape`): its launch and its later passes', each request's `_Request`
+    flags, and whether the launch, the later launch and the request count are the step's rows or its logits rows."""
+    launch: int
+    later: int
+    requests: tuple[tuple[bool, bool, bool, bool, bool, bool], ...]
+    named: tuple[bool, bool, bool]
 
 
 class ServedWires:
@@ -163,8 +350,7 @@ class ServedWires:
 
     def __init__(self, served: ServedNeeds, fields: Mapping[str, tuple[int, int]]) -> None:
         self.s, self.f = served, fields
-        self._wirings: dict[int, tuple[list, dict[str, list]]] = {}
-        self._settings: dict[int, int] = {}
+        self._wirings: dict[Shape, tuple[list, dict[str, list]]] = {}
 
     def refusal(self, requests: Sequence[Request], launch: int) -> str | None:
         """Why a step of ``requests`` at ``launch`` has no wires stated, or None."""
@@ -172,50 +358,57 @@ class ServedWires:
         s = self.s
         if s.world == 1:
             return "one rank: the embedding fused with layer 0's norm and the fused add and norm, whose wires are not stated"
-        if not requests or any(r.drafts != s.k or r.rows != s.k + 1 for r in requests):
-            return "a request that is not one verified token and its k drafts (a prompt's rows)"
-        if any(r.kept is None for r in requests):
+        if not requests:
+            return "a step of no request"
+        if any(r.drafts not in (0, s.k) or r.drafts and r.rows != s.k + 1 for r in requests):
+            return "a request that is neither one verified token and its k drafts nor a prompt's rows"
+        if any(r.drafts and r.kept is None for r in requests):
             return "a request whose kept rows the advice does not state (a finishing request's)"
         if any(not r.greedy for r in requests):
             return "a request that does not sample greedily"
-        if any(r.start + 1 <= TOPK for r in requests):
-            return f"a row of at most {TOPK} keys, which selects no keys"
-        if any((r.start + i + 1) % TOPK == 0 for r in requests for i in range(r.rows)):
+        if any((r.start + r.rows) // TOPK * TOPK >= max(r.start + 1, TOPK + 1) for r in requests):
             return f"a row whose keys fill its class (a multiple of {TOPK}), whose rows the concentrator reads unpadded"
-        if launch != sum(r.rows for r in requests):
-            return "a target launch past the step's rows (its padding rows' wires are not stated)"
+        prefills = [r for r in requests if r.rows > s.k + 1]
+        if prefills and max(r.start + r.rows for r in prefills) <= TOPK:
+            return f"a prompt's chunk of dense prefill (every row at most {TOPK} keys), whose wires are not stated"
         device = (s.tp.compute_capability, s.tp.num_sms)
         if max(launch, s.launch(len(requests))) > AR.fused_max_tokens(s.H, s.world, device):
             return "a launch past the fused all-reduce norm's, its all-reduce and add and norm apart"
         return None
 
-    def settings(self, N: int) -> int:
-        """The leaves of the concentrator's settings over a class of N keys, the bits `DsaButterflySettings` declares."""
-        from verity_vllm.definitions.registry.dsa_topk_mask import butterfly_switches
-        if N not in self._settings:
-            self._settings[N] = int(butterfly_switches(N, TOPK))
-        return self._settings[N]
+    def shape(self, requests: Sequence[Request], launch: int) -> Shape:
+        """A step's shape: its launches; each request whether it drafts, has keys before its rows, has rows of at most
+        TOPK keys and rows past it, is one row, and the row its later draft passes continue from is past TOPK; and which of its launch, later launch and request count are its rows' or its logits
+        rows' count (the fold names calls of that many rows with their positions)."""
+        q, R = len(requests), sum(r.rows for r in requests)
+        logits = sum(r.drafts + 1 for r in requests)
+        later = self.s.launch(q)
+        reqs = []
+        for r in requests:
+            cont = r.start + (r.kept if r.drafts else r.rows)
+            reqs.append((bool(r.drafts), r.start > 0, r.start + 1 <= TOPK, r.start + r.rows > TOPK, r.rows == 1, cont > TOPK))
+        return Shape(int(launch), later, tuple(reqs), (launch in (R, logits), later in (R, logits), q in (R, logits)))
 
-    def params(self, requests: Sequence[Request]) -> list[int]:
-        """A step's parameters: each request's start, kept rows, and the class and settings size of the row its later draft
-        passes continue from, then each row's class and settings size."""
-        from verity_vllm.program.frontend.rules.vllm_dsa import long_row_keys
-        out: list[int] = []
+    def params(self, requests: Sequence[Request], launch: int) -> list[int]:
+        """A step's parameters: its launch, its later passes' launch, the sparse MLA's CTAs a row of its first passes and of
+        its later ones, then each request's start, rows and the rows its later passes continue past (its kept rows, a
+        prompt's chunk its rows)."""
+        from verity_vllm.definitions.registry.sparse_mla_trtllm import ctas_kv
+        sms = int(self.s.tp.num_sms)
+        out = [int(launch), self.s.launch(len(requests)),
+               ctas_kv(sum(r.rows for r in requests), sms=sms, max_seq_len=TOPK, top_k=TOPK),
+               ctas_kv(len(requests), sms=sms, max_seq_len=TOPK, top_k=TOPK)]
         for r in requests:
-            assert r.kept is not None
-            N = long_row_keys(r.start + r.kept, TOPK)
-            out += [r.start, r.kept, N, self.settings(N)]
-        for r in requests:
-            for i in range(r.rows):
-                N = long_row_keys(r.start + i + 1, TOPK)
-                out += [N, self.settings(N)]
+            assert r.kept is not None or not r.drafts
+            out += [r.start, r.rows, int(r.kept) if r.drafts and r.kept is not None else r.rows]
         return out
 
-    def wiring(self, q: int) -> tuple[list, dict[str, list]]:
-        """The wiring of a step of q decoding requests, ``[segment, args]`` items, and its segments by name."""
-        if q not in self._wirings:
+    def wiring(self, requests: Sequence[Request], launch: int) -> tuple[list, dict[str, list]]:
+        """The wiring of a step of ``requests`` at ``launch``, ``[segment, args]`` items, and its segments by name."""
+        shape = self.shape(requests, launch)
+        if shape not in self._wirings:
             e = _Emit(self.s.world)
-            _Step(self, e, q).build()
+            _Step(self, e, shape).build()
             e.section()
             segments: dict[str, list] = {}
             items = []
@@ -223,70 +416,129 @@ class ServedWires:
                 name = named(units)
                 segments.setdefault(name, units)
                 items.append([name, args])
-            self._wirings[q] = (items, segments)
-        return self._wirings[q]
+            self._wirings[shape] = (items, segments)
+        return self._wirings[shape]
 
 
 class _Step:
-    """The calls of a step of q decoding requests, emitted in the fold's order."""
+    """The calls of a step of one shape, emitted in the fold's order."""
 
-    def __init__(self, wires: ServedWires, e: _Emit, q: int) -> None:
+    def __init__(self, wires: ServedWires, e: _Emit, shape: Shape) -> None:
         s = self.s = wires.s
-        self.f, self.e, self.q = wires.f, e, q
-        self.Q = s.k + 1
-        self.R = q * self.Q
+        self.f, self.e, self.shape = wires.f, e, shape
+        self.q = len(shape.requests)
+        self.M, self.Mq = Lin.of("p0"), Lin.of("p1")
         self.cos = self.f["cos_sin"][0]
+        self.eq = {"M": shape.named[0], "Mq": shape.named[1], "q": shape.named[2], "n": True}
+        self.runs: list[_Run] = []
+        self.first: list[Lin] = []
+        prefix = Lin()
+        for r, (_, _, short, long, *_) in enumerate(shape.requests):
+            start, rows = self.start(r), self.rows(r)
+            self.first.append(prefix)
+            cut = Lin(None, TOPK) - start
+            if short:
+                n = cut if long else rows
+                self.runs.append(_Run(r, Lin(), prefix, n, False))
+                prefix = prefix + n
+            if long:
+                first = cut if short else Lin()
+                self.runs.append(_Run(r, first, prefix, rows - first, True))
+                prefix = prefix + rows - first
+        self.R = prefix
+        self.logits = sum(s.k + 1 if d else 1 for d, *_ in shape.requests)
 
     # the step's parameters (`ServedWires.params`)
-    def ps(self, r: int) -> str:
-        return f"p{4 * r}"
+    def start(self, r: int) -> Lin:
+        return Lin.of(f"p{4 + 3 * r}")
 
-    def pk(self, r: int) -> str:
-        return f"p{4 * r + 1}"
+    def rows(self, r: int) -> Lin:
+        return Lin.of(f"p{5 + 3 * r}")
 
-    def pNk(self, r: int) -> str:
-        return f"p{4 * r + 2}"
+    def cont(self, r: int) -> Lin:
+        """The index in its request of the row request r's later draft passes continue from."""
+        return Lin.of(f"p{6 + 3 * r}") - 1
 
-    def pSk(self, r: int) -> str:
-        return f"p{4 * r + 3}"
+    def keys(self, row: _Row) -> Lin:
+        return self.start(row.run.r) + row.j + 1
 
-    def pN(self, i: int) -> str:
-        return f"p{4 * self.q + 2 * i}"
+    def flag(self, r: int, name: str) -> bool:
+        return self.shape.requests[r][("drafts", "hist", "short", "long", "one", "cont_long").index(name)]
 
-    def pS(self, i: int) -> str:
-        return f"p{4 * self.q + 2 * i + 1}"
+    def row(self, r: int, j: Lin) -> _Row:
+        """Row j of request r, in the run that holds it (j a row's index in its request, with its kind known)."""
+        runs = [x for x in self.runs if x.r == r]
+        if len(runs) == 1:
+            return _Row(runs[0], j - runs[0].first)
+        long = self.flag(r, "cont_long")
+        run = next(x for x in runs if x.long == long)
+        return _Row(run, j - run.first)
 
-    def rope(self, pos: str) -> tuple:
-        R = self.s.R
-        return ("wx", f"{self.cos}+{R}*({pos})", R)
+    def rope(self, pos: Lin) -> tuple:
+        return ("wx", self.cos + pos * self.s.R, self.s.R)
 
-    def w(self, path: str, more: int = 0, count: int | None = None, shape: tuple = ()) -> tuple:
+    def w(self, path: str, more: int = 0) -> tuple:
         base, leaves = self.f[path]
-        return ("w", base, leaves if count is None else count, shape, more)
+        return ("w", base, leaves, (), more)
 
     def grid(self, base: int, N: int, K: int) -> tuple:
         """TRT-LLM's shuffled BlockMajorK expert stack [E, N, K] at ``base`` as the routed experts read it."""
         E = self.s.E
         return ("w", base, E * N * K, ("grid", 128, 1, ((K // 128, 128 * N), (2, 1024), (8, 128), (N // 16, 2048), (E, N * K))), 0)
 
-    def call(self, did: str, site: str, *ops: Sequence[Any]) -> int:
-        return self.e.call(did, site, *[[self._wx(s) for s in op] for op in ops])
+    def ring(self, at: _At, n: int, merged: bool) -> tuple:
+        return ("ring", _N(at, 0, n), n, merged)
 
-    @staticmethod
-    def _wx(s: Any) -> Any:
-        if isinstance(s, tuple) and s[0] == "wx":
-            return ["w", f"$({s[1]})", s[2], []]
-        return s
+    def tee(self, op: str, rows: str, real: bool = True) -> str:
+        """``t=N/`` where the fold names a call with its row's position: its pattern attributes its rows (``real``: a row of
+        the pass, not its launch's padding), or its row count (``rows``: the launch M, the later launch Mq, one a request q,
+        the pass's n) is the step's rows' or its logits rows'."""
+        return "t=N/" if (real and op.split("[")[0] in ATTRIBUTED) or self.eq[rows] else ""
 
-    def ring(self, node: int, n: int, merged: bool) -> tuple:
-        return ("ring", _N(node, 0, n), n, merged)
+    # calls over a pass's rows
+    def wide(self, did: str, site: str, *ops: Sequence[Any], count: Lin | int) -> Place:
+        return _wide(self.e.call(did, site, *ops, count=count))
+
+    def padded(self, did: str, site: Callable[[bool], str], real: Lin | int, count: Lin | int,
+               ops: Callable[[bool], Sequence[Sequence[Any]]]) -> Place:
+        """``count`` calls, the first ``real`` the pass's rows and the rest its launch's padding rows, with their sites and
+        operands (``site(pad)``, ``ops(pad)``, each read of a call of the pass's rows read at the call's row 0)."""
+        at = self.e.call(did, site(False), *ops(False), count=real)
+        pad = [[_N(x.at + real, x.base, x.count, x.shape) if isinstance(x, _N) else x for x in op] for op in ops(True)]
+        self.e.call(did, site(True), *pad, count=Lin.of(count) - real)
+        return _wide(at)
+
+    def looped(self, runs: Sequence[_Run], body: Callable[[_Row], list[_At]], peel: bool = False) -> list[Place]:
+        """The calls ``body`` states of a row, for each row of ``runs``, a loop a run (``peel``: the first run's first row
+        stated apart, its calls after its first where the loop's would be): the place of each call ``body`` returns."""
+        places: list[dict[_Run, Callable[[Lin], _At]]] = []
+
+        def loop(run: _Run, shift: int) -> None:
+            got: list[_At] = []
+
+            def one() -> None:
+                ats = body(_Row(run, Lin.of("i") + shift))
+                if not self.e.measuring:
+                    got[:] = ats
+            self.e.each(run.count - shift, one)
+            while len(places) < len(got):
+                places.append({})
+            for k, at in enumerate(got):
+                places[k][run] = lambda i, at=at: _At(at.sec, at.pos.sub("i", i - shift))
+        for n, run in enumerate(runs):
+            if peel and n == 0:
+                body(_Row(run, Lin()))
+                loop(run, 1)
+            else:
+                loop(run, 0)
+        return [_looped(p) for p in places]
 
     # Definitions
     def ids(self) -> None:
         from verity_vllm.definitions.registry import b1, b1_tp2, dsa, dsa_ds_mla, dsa_e4m3, dsa_topk_mask, mtp_draft, spec, trtllm_moe_routed
         from verity_vllm.definitions.registry import deepgemm as DG
         from verity_vllm.definitions.registry.dsa_norm import DsaRMSNorm
-        from verity_vllm.definitions.registry.sparse_mla_trtllm import SPARSE_MLA_E4M3_TRTLLM_GLM53, SparseMlaE4m3Trtllm, ctas_kv
+        from verity_vllm.definitions.registry.sparse_mla_trtllm import SPARSE_MLA_E4M3_TRTLLM_GLM53, SparseMlaE4m3Trtllm
         s, b = self.s, self.s._bind
         H, W = s.H, s.KVL + s.R
         self.quant = {K: _pid(b(DG.Fp8GroupQuantUe8m0Byte, K=K)) for K in (H, s.QL, s.NH * s.VH, s.I, s.SI)}
@@ -308,13 +560,14 @@ class _Step:
         self.uk = _pid(s._kind("batched_gemm", B=s.NH, K=s.NOPE, N=s.KVL, DOT=s.dot))
         self.uv = _pid(s._kind("batched_gemm", B=s.NH, K=s.KVL, N=s.VH, DOT=s.dot))
         long_ = TOPK + 1
-        self.logits = lambda T: _pid(b(dsa.DsaMqaLogitsBlackwell, N=long_, H=s.IH, D=s.ID), N=T)
+        self.logits_of = lambda T: _pid(b(dsa.DsaMqaLogitsBlackwell, N=long_, H=s.IH, D=s.ID), N=T)
         self.topk = lambda T: _pid(b(dsa_topk_mask.DsaTopKRow, N=long_, TOPK=TOPK), N=T)
+        self.short = _pid(b(dsa.DsaTopKShortRow, TOPK=TOPK))
         self.mask = lambda N: _pid(b(dsa_topk_mask.DsaTopKMask, N=2 * TOPK, TOPK=TOPK), N=N)
         self.settings = lambda N: _pid(b(dsa_topk_mask.DsaButterflySettings, N=2 * TOPK, K=TOPK), N=N)
         self.rows_pad = lambda T, N: _pid(b(dsa_topk_mask.DsaButterflyRowsPad, T=long_, N=2 * TOPK, K=TOPK, W=W, E=CACHE_BITS), T=T, N=N)
-        self.ns = {n: ctas_kv(n, sms=int(s.tp.num_sms), max_seq_len=TOPK, top_k=TOPK) for n in (self.R, self.q)}
-        self.sparse = {n: _pid(b(SparseMlaE4m3Trtllm, T=TOPK, NS=NS, **SPARSE_MLA_E4M3_TRTLLM_GLM53)) for n, NS in self.ns.items()}
+        self.rows_full = lambda N: _pid(b(dsa_topk_mask.DsaButterflyRows, N=2 * TOPK, K=TOPK, W=W, E=CACHE_BITS), N=N)
+        self.sparse = lambda T, NS: _pid(b(SparseMlaE4m3Trtllm, T=TOPK, NS=1, **SPARSE_MLA_E4M3_TRTLLM_GLM53), T=T, NS=NS)
         self.silu = {I: _pid(s._kind("silu_mul", I=I)) for I in (s.I, s.SI)}
         self.routed_quant = _pid(b(DG.Fp8GroupQuantUe8m0, K=H, G=128))
         self.moe = _pid(b(trtllm_moe_routed.MoeFfnTrtllm, E=s.E, TOPK=s.TOPK_E, SCALE=s.RSF, H=H, I=s.SI))
@@ -325,16 +578,27 @@ class _Step:
         self.eh_norm = _pid(b(mtp_draft.MtpEhNorm, H=H, BLOCK=block, WARPS=EH_NORM_WARPS, EPS=s.EPS))
         self.pad32 = const(32, 0xFFFFFFFF).id
         self.pad8 = const(8, 0).id
-        self.pos = lambda e: const(64, 0).id.replace("0" * 16, f"$h16({e})")
+        self.len32 = lambda e: const(32, 0).id.replace("0" * 8, f"$h8({e.text()})")
+        self.pos = lambda e: const(64, 0).id.replace("0" * 16, f"$h16({e.text()})")
+
+    @staticmethod
+    def cls(T: Lin) -> str:
+        """The class of a row of T keys past TOPK: T rounded up to a multiple of TOPK."""
+        return f"-(-({T.text()})//{TOPK})*{TOPK}"
 
     def build(self) -> None:
-        s, e, q, Q, R = self.s, self.e, self.q, self.Q, self.R
+        s, e, shape, M, R = self.s, self.e, self.shape, self.M, self.R
         self.ids()
         H = s.H
         e.section()
-        emb = [self.call(self.shard, "t=N/embed_tokens", [H_], [self.w("embed")]) for _ in range(R)]
-        ar = [self.call(self.all_reduce, "t=N/all_reduce", [self.ring(emb[i], H, Q == 1)]) for i in range(R)]
-        rows = [(r, j) for r in range(q) for j in range(Q)]
+        first: _At | None = None
+        for r in range(self.q):
+            at = e.call(self.shard, f"{self.tee('embed_tokens', 'M')}embed_tokens",
+                        [H_] if self.flag(r, "drafts") else [["p", "prompt_N", 1, []]], [self.w("embed")], count=self.rows(r))
+            first = first or at
+        assert first is not None
+        e.call(self.shard, "embed_tokens", [H_], [self.w("embed")], count=M - R)
+        ar = self.reduce(_wide(first), H, lambda r: "t=N/all_reduce", self.rows, lambda r: self.flag(r, "one"))
         out, resid, sel = ar, (ar, 0), None
         indexers = sorted(s.indexer_layers)
         for L in range(s.NL):
@@ -342,8 +606,8 @@ class _Step:
             path = f"dense_layers.{L}" if L < s.dense else f"layers.{L - s.dense}"
             ix = f"indexers.{indexers.index(L)}" if L in s.indexer_layers else None
 
-            def site(op: str, L: int = L) -> str:
-                return f"t=N/layers.$({e.arg('layer', L)})/{op}"
+            def site(op: str, rows: str = "M", real: bool = True, L: int = L) -> str:
+                return f"{self.tee(op, rows, real)}layers.$({e.arg('layer', L)})/{op}"
 
             def wf(name: str, path: str = path) -> tuple:
                 return self.w(f"{path}.{name}")
@@ -351,235 +615,348 @@ class _Step:
             def iwf(name: str, ix: str | None = ix) -> tuple:
                 return self.w(f"{ix}.{name}")
             if L == 0:
-                x = [self.call(self.rms(R), site("input_layernorm"), [_N(ar[i], 0, H)], [wf("ln1")]) for i in range(R)]
+                x = self.padded(self.rms(shape.launch), lambda pad: site("input_layernorm"), R, M,
+                                lambda pad: [[H_] if pad else [_N(ar(self.row0()), 0, H)], [wf("ln1")]])
+                real: Lin = M
                 resid = (ar, 0)
             else:
-                x = [self.call(self.arn(R), site("fused_allreduce_rms_norm"), [self.ring(out[i], H, False)],
-                               [_N(resid[0][i], resid[1], H)], [wf("ln1")]) for i in range(R)]
+                x = self.reduce_norm(out, resid, wf("ln1"), lambda: site("fused_allreduce_rms_norm", "n"))
+                real = R
                 resid = (x, H)
-            got = self.attention(x, rows, site, wf, iwf if ix else None, sel, lambda r, j: f"{self.ps(r)}+{j}")
+            got = self.attention(x, real, site, wf, iwf if ix else None, sel)
             sel = got["sel"]
-            post = [self.call(self.arn(R), site("fused_allreduce_rms_norm"), [self.ring(got["o"][i], H, False)],
-                              [_N(resid[0][i], resid[1], H)], [wf("ln2")]) for i in range(R)]
-            out = self.moe_ffn(post, R, R, site, wf) if L >= s.dense else self.mlp(post, R, site, wf)
+            post = self.reduce_norm(got["o"], resid, wf("ln2"), lambda: site("fused_allreduce_rms_norm", "n"))
+            out = self.moe_ffn(post, R, M, shape.launch, site, wf) if L >= s.dense else self.mlp(post, site, wf)
             resid = (post, H)
         e.section()
-        fin = [self.call(self.arn(R), "t=N/fused_allreduce_rms_norm", [self.ring(out[i], H, False)], [_N(post[i], H, H)],
-                         [self.w("norm")]) for i in range(R)]
-        lm = [self.call(self.cublas(R, H, s.VS), "t=N/lm_head", [_N(fin[i], 0, H)], [self.w("lm_head")]) for i in range(R)]
-        ag = [self.call(self.gather, "t=N/all_gather", [self.ring(lm[i], s.VS, Q == 1)]) for i in range(R)]
-        bonus = [self.call(self.select, "t=N/argmax", [_N(ag[r * Q + s.k], 0, s.V)]) for r in range(q)]
-        drafts = [[self.call(self.select, "t=N/argmax", [_N(ag[r * Q + j], 0, s.V)]) for j in range(s.k)] for r in range(q)]
-        for r in range(q):
-            self.call(self.accept, "t=N/accept", [H_], [*(_N(d, 0, 1) for d in drafts[r]), _N(bonus[r], 0, 1)])
+        fin = self.reduce_norm(out, resid, self.w("norm"), lambda: "t=N/fused_allreduce_rms_norm")
+        lm = []
+        for r in range(self.q):
+            last = self.first[r] + (0 if self.flag(r, "drafts") else self.rows(r) - 1)
+            lm.append(e.call(self.cublas(self.logits, H, s.VS), "t=N/lm_head", [_N(fin(self.row0()) + last, 0, H)],
+                             [self.w("lm_head")], count=s.k + 1 if self.flag(r, "drafts") else 1))
+        ag = [e.call(self.gather, "t=N/all_gather", [self.ring(lm[r], s.VS, not self.flag(r, "drafts"))],
+                     count=s.k + 1 if self.flag(r, "drafts") else 1) for r in range(self.q)]
+        bonus = [e.call(self.select, "t=N/argmax", [_N(ag[r] + (s.k if self.flag(r, "drafts") else 0), 0, s.V)]) for r in range(self.q)]
+        drafts = {r: e.call(self.select, "t=N/argmax", [_N(ag[r], 0, s.V)], count=s.k) for r in range(self.q) if self.flag(r, "drafts")}
+        for r, at in drafts.items():
+            e.call(self.accept, "t=N/accept", [H_], [*(_N(at + j, 0, 1) for j in range(s.k)), _N(bonus[r], 0, 1)])
         prev = self.first_draft(fin)
         for p in range(2, s.k + 1):
             prev = self.later_draft(p, prev)
 
-    def attention(self, x: list[int], rows: list[tuple[int, int]], site: Callable[[str], str], wf: Callable[[str], Any],
-                  iwf: Callable[[str], Any] | None, sel: list[int] | None, pos: Callable[[int, int], str]) -> dict[str, Any]:
-        """A layer's attention over a pass whose launch is its rows (the target's, the first draft pass's), each row
-        selecting its keys (``iwf``: its indexer's weights) or reading the selection ``sel`` its indexer layer made."""
-        s = self.s
-        H, QL, KVL, RD, NOPE, NH, IH, ID, M = s.H, s.QL, s.KVL, s.R, s.NOPE, s.NH, s.IH, s.ID, len(rows)
+    def row0(self) -> _Row:
+        """The pass's first row, from which a call of the pass's rows a row reads its row's input."""
+        return _Row(self.runs[0], Lin())
+
+    def reduce(self, src: Place, n: int, site: Callable[[int], str], rows: Callable[[int], Lin | int],
+               one: Callable[[int], bool], first: Callable[[int], Lin] | None = None) -> Place:
+        """The all-reduce of each row of ``src`` (``rows(r)`` a request, from row ``first(r)`` of the pass), a request's peers'
+        parts one where it has one row."""
+        start = None
+        for r in range(self.q):
+            g = self.first[r] if first is None else first(r)
+            at = self.e.call(self.all_reduce, site(r), [self.ring(src(self.row0()) + g, n, one(r))], count=rows(r))
+            start = start or at
+        assert start is not None
+        return _wide(start)
+
+    def reduce_norm(self, src: Place, resid: tuple[Place, int], weight: tuple, site: Callable[[], str],
+                    later: bool = False) -> Place:
+        """The fused all-reduce norm of each row of the pass (``later``: one a request)."""
+        H, start = self.s.H, None
+        launch = self.shape.later if later else self.shape.launch
+        for r in range(self.q):
+            g = Lin(None, r) if later else self.first[r]
+            at = self.e.call(self.arn(launch), site(), [self.ring(src(self.row0()) + g, H, later or self.flag(r, "one"))],
+                             [_N(resid[0](self.row0()) + g, resid[1], H)], [weight], count=1 if later else self.rows(r))
+            start = start or at
+        assert start is not None
+        return _wide(start)
+
+    def attention(self, x: Place, real: Lin, site: Callable[..., str], wf: Callable[[str], Any], iwf: Callable[[str], Any] | None,
+                  sel: Any) -> dict[str, Any]:
+        """A layer's attention over a pass at the step's launch (the target's, the first draft pass's), its first ``real``
+        rows of ``x`` the pass's calls', each row selecting its keys (``iwf``: its indexer's weights) or reading the
+        selection ``sel`` its indexer layer made."""
+        s, e, M, R, launch = self.s, self.e, self.M, self.R, self.shape.launch
+        H, QL, KVL, RD, NOPE, NH, IH, ID = s.H, s.QL, s.KVL, s.R, s.NOPE, s.NH, s.IH, s.ID
         W = KVL + RD
-        q8 = [self.call(self.quant[H], site("fp8_quant"), [_N(x[i], 0, H)]) for i in range(M)]
-        qkv = [self.call(self.mm(H, QL + W), site("fused_qkv_a_proj"), [_N(q8[i], 0, H)], [_N(q8[i], H, H // 128)],
-                         [wf("qkv_a_w")], [wf("qkv_a_ws")]) for i in range(M)]
+        runs, z = self.runs, self.row0()
+        q8 = self.padded(self.quant[H], lambda pad: site("fp8_quant"), real, M, lambda pad: [[H_] if pad else [_N(x(z), 0, H)]])
+        qkv = self.wide(self.mm(H, QL + W), site("fused_qkv_a_proj"), [_N(q8(z), 0, H)], [_N(q8(z), H, H // 128)],
+                        [wf("qkv_a_w")], [wf("qkv_a_ws")], count=M)
         if iwf:
-            wk = [self.call(self.cublas(M, H, ID + IH), site("wk_weights_proj"), [_N(x[i], 0, H)], [iwf("wk_w")]) for i in range(M)]
-        qa = [self.call(self.dsa_rms, site("q_a_layernorm"), [_N(qkv[i], 0, QL)], [wf("q_a_ln")]) for i in range(M)]
-        lat = [self.call(self.latent, site("kv_a_layernorm"), [_N(qkv[i], QL, W)], [wf("kv_a_ln")], [self.rope(pos(*rows[i]))],
-                         [wf("k_scale")]) for i in range(M)]
+            wk = self.padded(self.cublas(launch, H, ID + IH), lambda pad: site("wk_weights_proj"), real, M,
+                             lambda pad: [[H_] if pad else [_N(x(z), 0, H)], [iwf("wk_w")]])
+        qa = self.wide(self.dsa_rms, site("q_a_layernorm", "n"), [_N(qkv(z), 0, QL)], [wf("q_a_ln")], count=R)
+        lat = self.looped(runs, lambda row: [e.call(self.latent, site("kv_a_layernorm", "n"), [_N(qkv(row), QL, W)], [wf("kv_a_ln")],
+                                                    [self.rope(self.keys(row) - 1)], [wf("k_scale")])])[0]
         if iwf:
-            ik = [self.call(self.k_row, site("indexer_k"), [_N(wk[i], 0, ID)], [iwf("k_norm_w")], [iwf("k_norm_b")],
-                            [self.rope(pos(*rows[i]))]) for i in range(M)]
-        qq = [self.call(self.quant[QL], site("fp8_quant"), [_N(qa[i], 0, QL)]) for i in range(M)]
-        qb = [self.call(self.mm(QL, NH * (NOPE + RD)), site("q_b_proj"), [_N(qq[i], 0, QL)], [_N(qq[i], QL, QL // 128)],
-                        [wf("q_b_w")], [wf("q_b_ws")]) for i in range(M)]
-        uk = [self.call(self.uk, site("W_UK_T"), [_N(qb[i], 0, NH * NOPE, (NOPE, NOPE + RD, 1))], self.heads_of(wf, "w_uk_t", NOPE, KVL))
-              for i in range(M)]
+            ik = self.looped(runs, lambda row: [e.call(self.k_row, site("indexer_k", "n"), [_N(wk(row), 0, ID)], [iwf("k_norm_w")],
+                                                       [iwf("k_norm_b")], [self.rope(self.keys(row) - 1)])])[0]
+        qq = self.padded(self.quant[QL], lambda pad: site("fp8_quant"), R, M, lambda pad: [[H_] if pad else [_N(qa(z), 0, QL)]])
+        qb = self.wide(self.mm(QL, NH * (NOPE + RD)), site("q_b_proj"), [_N(qq(z), 0, QL)], [_N(qq(z), QL, QL // 128)],
+                       [wf("q_b_w")], [wf("q_b_ws")], count=M)
+        uk = self.wide(self.uk, site("W_UK_T"), [_N(qb(z), 0, NH * NOPE, (NOPE, NOPE + RD, 1))],
+                       self.heads_of(wf, "w_uk_t", NOPE, KVL), count=M)
         if iwf:
-            iq8 = [self.call(self.quant[QL], site("fp8_quant"), [_N(qa[i], 0, QL)]) for i in range(M)]
-            iqb = [self.call(self.mm(QL, IH * ID), site("wq_b"), [_N(iq8[i], 0, QL)], [_N(iq8[i], QL, QL // 128)],
-                             [iwf("wq_b_w")], [iwf("wq_b_ws")]) for i in range(M)]
-        mq = [self.call(self.mqa_q, site("mqa_q"), [_N(uk[i], 0, NH * KVL)], [_N(qb[i], NOPE, NH * RD, (RD, NOPE + RD, 1))],
-                        [self.rope(pos(*rows[i]))]) for i in range(M)]
+            iq8 = self.padded(self.quant[QL], lambda pad: site("fp8_quant"), R, M, lambda pad: [[H_] if pad else [_N(qa(z), 0, QL)]])
+            iqb = self.wide(self.mm(QL, IH * ID), site("wq_b"), [_N(iq8(z), 0, QL)], [_N(iq8(z), QL, QL // 128)],
+                            [iwf("wq_b_w")], [iwf("wq_b_ws")], count=M)
+        mq = self.looped(runs, lambda row: [e.call(self.mqa_q, site("mqa_q", "n"), [_N(uk(row), 0, NH * KVL)],
+                                                   [_N(qb(row), NOPE, NH * RD, (RD, NOPE + RD, 1))], [self.rope(self.keys(row) - 1)])])[0]
         if iwf:
-            iq = [self.call(self.index_q, site("indexer_q"), [_N(iqb[i], 0, IH * ID)], [self.rope(pos(*rows[i]))],
-                            [_N(wk[i], ID, IH)]) for i in range(M)]
-            lg = []
-            for i, (r, j) in enumerate(rows):
-                mine = range(i - j, i + 1)
-                lg.append(self.call(self.logits(f"{pos(r, j)}+1"), site("mqa[t=N]"), [_N(iq[i], 0, IH * ID)], [_N(iq[i], IH * ID, IH)],
-                                    [H_, *(_N(ik[m], 0, ID) for m in mine)], [H_, *(_N(ik[m], ID, 1) for m in mine)]))
-            sel, pad = [], None
-            for i, (r, j) in enumerate(rows):
-                T, N = f"{pos(r, j)}+1", self.pN(i)
-                self.call(self.topk(T), site("topk[t=N]"), [_N(lg[i], 0, T)])
-                if pad is None:
-                    pad = self.call(self.pad32, "t=N/topk_mask[t=N]/pad")
-                mk = self.call(self.mask(N), site("topk_mask[t=N]"), [_N(lg[i], 0, T), _N(pad, 0, f"{N}-({T})", (1, 0, 0))])
-                sel.append(self.call(self.settings(N), site("topk_settings[t=N]"), [_N(mk, 0, N)]))
-        assert sel is not None
-        pad = self.call(self.pad8, "t=N/sparse_mla_rows[t=N]/pad")
-        sp = []
-        for i, (r, j) in enumerate(rows):
-            T, N = f"{pos(r, j)}+1", self.pN(i)
-            rp = self.call(self.rows_pad(T, N), site("sparse_mla_rows[t=N]"), [_N(sel[i], 0, self.pS(i))],
-                           [H_, *(_N(lat[m], W, W) for m in range(i - j, i + 1))], [_N(pad, 0, f"({N}-({T}))*{W}", (1, 0, 0))])
-            sp.append(self.call(self.sparse[M], site(f"sparse_mla[t=N,ctas={self.ns[M]}]"), [_N(mq[i], 0, NH * KVL, (KVL, W, 1))],
-                                [_N(mq[i], KVL, NH * RD, (RD, W, 1))], [_N(rp, 0, TOPK * W)]))
-        o = self.out_proj(sp, M, M, site, wf)
+            iq = self.looped(runs, lambda row: [e.call(self.index_q, site("indexer_q", "n"), [_N(iqb(row), 0, IH * ID)],
+                                                       [self.rope(self.keys(row) - 1)], [_N(wk(row), ID, IH)])])[0]
+
+            def logits(row: _Row) -> list[_At]:
+                hist = [H_] if self.flag(row.run.r, "hist") else []
+                head = ik(_Row(row.run, row.i - row.j))
+                T = self.keys(row)
+                return [e.call(self.logits_of(T), site("mqa[t=N]", "n"), [_N(iq(row), 0, IH * ID)], [_N(iq(row), IH * ID, IH)],
+                               [*hist, _Rows(head, row.j + 1, 0, ID)], [*hist, _Rows(head, row.j + 1, ID, 1)])]
+            lg = self.looped(runs, logits)[0]
+            sel = self.select_keys(lg, site)
+        sp = self.sparse_rows(mq, lat, sel, site)
+        o = self.out_proj(sp, runs, R, M, site, wf)
         return {"o": o, "sel": sel, "lat": lat}
+
+    def select_keys(self, lg: Place, site: Callable[..., str]) -> Place:
+        """Each row's top-k of its logits: a row of at most TOPK keys its length's shortcut, a row past it its mask over its
+        class (its keys past its own the pad, stated at the pass's first such row) and the concentrator's settings for it;
+        the settings' place by row."""
+        e = self.e
+        pad: list[_At] = []
+
+        def long_(row: _Row) -> list[_At]:
+            T = self.keys(row)
+            N = self.cls(T)
+            e.call(self.topk(T), site("topk[t=N]", "n"), [_N(lg(row), 0, T)])
+            if not pad:
+                pad.append(e.call(self.pad32, "t=N/topk_mask[t=N]/pad"))
+            mk = e.call(self.mask(N), site("topk_mask[t=N]", "n"), [_N(lg(row), 0, T), _N(pad[0], 0, f"{N}-({T.text()})", (1, 0, 0))])
+            return [e.call(self.settings(N), site("topk_settings[t=N]", "n"), [_N(mk, 0, N)])]
+
+        def short(row: _Row) -> list[_At]:
+            n = e.call(self.len32(self.keys(row)), "t=N/topk[t=N]/len")
+            e.call(self.short, site("topk[t=N]", "n"), [_N(n, 0, 1)])
+            return []
+        places: dict[_Run, Place] = {}
+        for run in self.runs:
+            if run.long:
+                places[run] = self.looped([run], long_, peel=not pad)[0]
+            else:
+                self.looped([run], short)
+        return lambda row: places[row.run](row)
+
+    def sparse_rows(self, mq: Place, lat: Place, sel: Any, site: Callable[..., str]) -> Place:
+        """Each row's sparse MLA over its keys: a row of at most TOPK keys over its rows of the cache, a row past it over the
+        TOPK rows the concentrator routes from its class at the settings ``sel`` (padded past its keys)."""
+        e, s = self.e, self.s
+        KVL, RD, NH = s.KVL, s.R, s.NH
+        W = KVL + RD
+        NS = Lin.of("p2")
+        pad: list[_At] = []
+
+        def one(row: _Row) -> list[_At]:
+            T = self.keys(row)
+            hist = [H_] if self.flag(row.run.r, "hist") else []
+            mine = _Rows(lat(_Row(row.run, row.i - row.j)), row.j + 1, W, W)
+            if row.run.long:
+                N = self.cls(T)
+                rp = e.call(self.rows_pad(T, N), site("sparse_mla_rows[t=N]", "n"), [_N(sel(row), 0, f"sw({N},{TOPK})")],
+                            [*hist, mine], [_N(pad[0], 0, f"({N}-({T.text()}))*{W}", (1, 0, 0))])
+                read: list[Any] = [_N(rp, 0, TOPK * W)]
+                Tn: Lin | int = TOPK
+            else:
+                read, Tn = [*hist, mine], T
+            return [e.call(self.sparse(Tn, NS), site(f"sparse_mla[t=N,ctas=$({NS.text()})]", "n"),
+                           [_N(mq(row), 0, NH * KVL, (KVL, W, 1))], [_N(mq(row), KVL, NH * RD, (RD, W, 1))], read)]
+        places: dict[_Run, Place] = {}
+        for run in self.runs:
+            if run.long and not pad:
+                pad.append(e.call(self.pad8, "t=N/sparse_mla_rows[t=N]/pad"))
+            places[run] = self.looped([run], one)[0]
+        return lambda row: places[row.run](row)
 
     def heads_of(self, wf: Callable[[str], Any], name: str, K: int, N: int) -> list:
         w = wf(name)
         return [("w", w[1], K * N, (K, 1, N), h * K * N) for h in range(self.s.NH)]
 
-    def out_proj(self, sp: list[int], n: int, M: int, site: Callable[[str], str], wf: Callable[[str], Any]) -> list[int]:
+    def out_proj(self, sp: Place, runs: Sequence[_Run], n: Lin | int, M: Lin, site: Callable[..., str],
+                 wf: Callable[[str], Any], uv_rows: str = "n") -> Place:
         """The absorbed values of a pass's n rows, and o_proj at its launch M (its padding rows' quant reads carried values)."""
-        s = self.s
+        s, e = self.s, self.e
         HV = s.NH * s.VH
-        uv = [self.call(self.uv, site("W_UV"), [_N(sp[i], 0, s.NH * s.KVL)], self.heads_of(wf, "w_uv", s.KVL, s.VH)) for i in range(n)]
-        oq = [self.call(self.quant[HV], site("fp8_quant"), [_N(uv[i], 0, HV)] if i < n else [H_]) for i in range(M)]
-        return [self.call(self.mm(HV, s.H), site("o_proj"), [_N(oq[i], 0, HV)], [_N(oq[i], HV, HV // 128)], [wf("o_w")], [wf("o_ws")])
-                for i in range(M)]
+        uv = self.looped(runs, lambda row: [e.call(self.uv, site("W_UV", uv_rows), [_N(sp(row), 0, s.NH * s.KVL)],
+                                                   self.heads_of(wf, "w_uv", s.KVL, s.VH))])[0]
+        z = _Row(runs[0], Lin())
+        oq = self.padded(self.quant[HV], lambda pad: site("fp8_quant", "Mq" if M is self.Mq else "M"), n, M,
+                         lambda pad: [[H_] if pad else [_N(uv(z), 0, HV)]])
+        return self.wide(self.mm(HV, s.H), site("o_proj", "Mq" if M is self.Mq else "M"), [_N(oq(z), 0, HV)], [_N(oq(z), HV, HV // 128)],
+                         [wf("o_w")], [wf("o_ws")], count=M)
 
-    def mlp(self, post: list[int], M: int, site: Callable[[str], str], wf: Callable[[str], Any]) -> list[int]:
-        s, H, I = self.s, self.s.H, self.s.I
-        q8 = [self.call(self.quant[H], site("fp8_quant"), [_N(post[i], 0, H)]) for i in range(M)]
-        gu = [self.call(self.mm(H, 2 * I), site("gate_up_proj"), [_N(q8[i], 0, H)], [_N(q8[i], H, H // 128)], [wf("gate_up_w")],
-                        [wf("gate_up_ws")]) for i in range(M)]
-        si = [self.call(self.silu[I], site("silu_and_mul"), [_N(gu[i], 0, 2 * I)]) for i in range(M)]
-        sq = [self.call(self.quant[I], site("fp8_quant"), [_N(si[i], 0, I)]) for i in range(M)]
-        return [self.call(self.mm(I, s.H), site("down_proj"), [_N(sq[i], 0, I)], [_N(sq[i], I, I // 128)], [wf("down_w")],
-                          [wf("down_ws")]) for i in range(M)]
+    def mlp(self, post: Place, site: Callable[..., str], wf: Callable[[str], Any]) -> Place:
+        s, H, I, M, z = self.s, self.s.H, self.s.I, self.M, self.row0()
+        q8 = self.padded(self.quant[H], lambda pad: site("fp8_quant"), self.R, M, lambda pad: [[H_] if pad else [_N(post(z), 0, H)]])
+        gu = self.wide(self.mm(H, 2 * I), site("gate_up_proj"), [_N(q8(z), 0, H)], [_N(q8(z), H, H // 128)], [wf("gate_up_w")],
+                       [wf("gate_up_ws")], count=M)
+        si = self.wide(self.silu[I], site("silu_and_mul"), [_N(gu(z), 0, 2 * I)], count=M)
+        sq = self.wide(self.quant[I], site("fp8_quant"), [_N(si(z), 0, I)], count=M)
+        return self.wide(self.mm(I, s.H), site("down_proj"), [_N(sq(z), 0, I)], [_N(sq(z), I, I // 128)], [wf("down_w")],
+                         [wf("down_ws")], count=M)
 
-    def moe_ffn(self, post: list[int], n: int, M: int, site: Callable[[str], str], wf: Callable[[str], Any],
-                pad_site: Callable[[str], str] | None = None) -> list[int]:
-        """The shared and routed experts of a pass's n rows at its launch M: the calls at the launch whose input is a call of
-        the pass's rows read carried values in its padding rows, at ``pad_site``."""
-        H, SI, E = self.s.H, self.s.SI, self.s.E
-        ps = pad_site or site
+    def moe_ffn(self, post: Place, n: Lin | int, M: Lin, launch: int, site: Callable[..., str], wf: Callable[[str], Any]) -> Place:
+        """The shared and routed experts of a pass's n rows at its launch M (``launch`` its value): the calls of the launch
+        whose input is a call of the pass's rows read carried values in its padding rows."""
+        H, SI, E, z = self.s.H, self.s.SI, self.s.E, self.row0()
+        rows = "Mq" if M is self.Mq else "M"
 
-        def first(i: int, node: list[int]) -> list:
-            return [_N(node[i], 0, H)] if i < n else [H_]
-        pq = [self.call(self.quant[H], site("per_token_group_fp8_quant_packed"), first(i, post)) for i in range(M)]
-        sgu = [self.call(self.mm(H, 2 * SI), site("fp8_gemm_nt_op"), [_N(pq[i], 0, H)], [_N(pq[i], H, H // 128)],
-                         [wf("sh_gate_up_w")], [wf("sh_gate_up_ws")]) for i in range(M)]
-        si = [self.call(self.silu[SI], site("silu_and_mul"), [_N(sgu[i], 0, 2 * SI)]) for i in range(M)]
-        sq = [self.call(self.quant[SI], site("per_token_group_fp8_quant_packed"), [_N(si[i], 0, SI)]) for i in range(M)]
-        sd = [self.call(self.mm(SI, H), site("fp8_gemm_nt_op"), [_N(sq[i], 0, SI)], [_N(sq[i], SI, SI // 128)],
-                        [wf("sh_down_w")], [wf("sh_down_ws")]) for i in range(M)]
-        g = [self.call(self.router(M), (site if i < n else ps)("gate"), first(i, post), [wf("gate_w")]) for i in range(M)]
-        rq = [self.call(self.routed_quant, site("routed_input_quant"), first(i, post)) for i in range(M)]
+        def first(pad: bool) -> list:
+            return [H_] if pad else [_N(post(z), 0, H)]
+        pq = self.padded(self.quant[H], lambda pad: site("per_token_group_fp8_quant_packed", rows), n, M, lambda pad: [first(pad)])
+        sgu = self.wide(self.mm(H, 2 * SI), site("fp8_gemm_nt_op", rows), [_N(pq(z), 0, H)], [_N(pq(z), H, H // 128)],
+                        [wf("sh_gate_up_w")], [wf("sh_gate_up_ws")], count=M)
+        si = self.wide(self.silu[SI], site("silu_and_mul", rows), [_N(sgu(z), 0, 2 * SI)], count=M)
+        sq = self.wide(self.quant[SI], site("per_token_group_fp8_quant_packed", rows), [_N(si(z), 0, SI)], count=M)
+        sd = self.wide(self.mm(SI, H), site("fp8_gemm_nt_op", rows), [_N(sq(z), 0, SI)], [_N(sq(z), SI, SI // 128)],
+                       [wf("sh_down_w")], [wf("sh_down_ws")], count=M)
+        g = self.padded(self.router(launch), lambda pad: site("gate", rows, not pad), n, M, lambda pad: [first(pad), [wf("gate_w")]])
+        rq = self.padded(self.routed_quant, lambda pad: site("routed_input_quant", rows), n, M, lambda pad: [first(pad)])
         experts = [wf("w13_ws"), wf("w2_ws")]
         w13, w2 = self.grid(wf("w13")[1], 2 * SI, H), self.grid(wf("w2")[1], H, SI)
-        mo = [self.call(self.moe, (site if i < n else ps)("routed"), [_N(g[i], 0, E)], [wf("gate_bias")], [_N(rq[i], 0, H)],
-                        [_N(rq[i], H, H // 128)], [w13], [experts[0]], [w2], [experts[1]]) for i in range(M)]
-        return [self.call(self.res_add, site("residual"), [_N(sd[i], 0, H)], [_N(mo[i], 0, H)]) for i in range(M)]
+        mo = self.padded(self.moe, lambda pad: site("routed", rows, not pad), n, M,
+                         lambda pad: [[_N(g(z), 0, E)], [wf("gate_bias")], [_N(rq(z), 0, H)], [_N(rq(z), H, H // 128)], [w13],
+                                      [experts[0]], [w2], [experts[1]]])
+        return self.wide(self.res_add, site("residual", rows), [_N(sd(z), 0, H)], [_N(mo(z), 0, H)], count=M)
 
-    def draft_site(self, table: Mapping[str, str], default: str) -> Callable[[str], str]:
-        L = self.s.NL
+    # the draft layer
+    def draft_site(self, op: str, rows: str, real: bool = True) -> str:
+        return f"{self.tee(op, rows, real)}{f'layers.{self.s.NL}/' if op in DRAFT_LAYERED else ''}{op}"
 
-        def site(op: str) -> str:
-            key = op.split("[")[0]
-            return (table.get(key, default)).format(L=L) + op
-        return site
-
-    def first_draft(self, fin: list[int]) -> dict[str, Any]:
+    def first_draft(self, fin: Place) -> dict[str, Any]:
         """The draft layer's first pass over the target's rows at its launch, with its own indexer, and the one token a
-        request it drafts from the row its sample kept last."""
-        s, q, Q, R, H = self.s, self.q, self.Q, self.R, self.s.H
-        self.e.section()
-        rows = [(r, j) for r in range(q) for j in range(Q)]
-        emb = [self.call(self.shard, "t=N/embed_tokens", [H_], [self.w("embed")]) for _ in range(R)]
-        ar = [self.call(self.all_reduce, "t=N/all_reduce", [self.ring(emb[i], H, Q == 1)]) for i in range(R)]
-        c = [self.call(self.pos(f"{self.ps(r)}+{j}"), "t=N/eh_norm/pos") for r, j in rows]
-        eh = [self.call(self.eh_norm, f"t=N/layers.{s.NL}/eh_norm", [_N(c[i], 0, 1)], [_N(ar[i], 0, H)], [_N(fin[i], 0, H)],
-                        [self.w("draft.enorm")], [self.w("draft.hnorm")]) for i in range(R)]
-        return self.draft_layer(eh, rows, None, FIRST_DRAFT, _t, R, 1)
+        request it drafts from the row its later passes continue from."""
+        s, e, H, z = self.s, self.e, self.s.H, self.row0()
+        e.section()
+        start = None
+        for r in range(self.q):
+            at = e.call(self.shard, "t=N/embed_tokens", [H_], [self.w("embed")], count=self.rows(r))
+            start = start or at
+        assert start is not None
+        ar = self.reduce(_wide(start), H, lambda r: "t=N/all_reduce", self.rows, lambda r: self.flag(r, "one"))
+        c = self.looped(self.runs, lambda row: [e.call(self.pos(self.keys(row) - 1), "t=N/eh_norm/pos")])[0]
+        eh = self.wide(self.eh_norm, f"t=N/layers.{s.NL}/eh_norm", [_N(c(z), 0, 1)], [_N(ar(z), 0, H)], [_N(fin(z), 0, H)],
+                       [self.w("draft.enorm")], [self.w("draft.hnorm")], count=self.R)
+        return self.draft_layer(eh, None)
 
-    def draft_layer(self, eh: list[int], rows: list[tuple[int, int]], prev: dict[str, Any] | None, table: Mapping[str, str],
-                    default: str, M: int, p: int) -> dict[str, Any]:
-        """Draft pass ``p``'s decoder layer and head after its eh-norms ``eh``, at its launch M: the first pass (``prev``
-        None) selects each row's keys, a later one reads the first pass's selection and rows (``prev``)."""
-        s, H, n, q, Q = self.s, self.s.H, len(eh), self.q, self.Q
-        site = self.draft_site(table, default)
+    def draft_layer(self, eh: Place, prev: dict[str, Any] | None, p: int = 1) -> dict[str, Any]:
+        """Draft pass ``p``'s decoder layer and head after its eh-norms ``eh``: the first pass (``prev`` None) over the
+        target's rows at its launch, selecting each row's keys; a later one over a row a request at the later launch, reading
+        the first pass's selection and rows (``prev``)."""
+        s, e, H, z = self.s, self.e, self.s.H, self.row0()
+        later = prev is not None
+        M, n, launch = (self.Mq, Lin(None, self.q), self.shape.later) if later else (self.M, self.R, self.shape.launch)
+        rows = "Mq" if later else "M"
+
+        def site(op: str, kind: str = rows, real: bool = True) -> str:
+            if kind == "n" and later:
+                kind = "q"
+            return self.draft_site(op, kind, real)
 
         def wf(name: str) -> tuple:
             return self.w(f"draft.layer.{name}")
 
         def iwf(name: str) -> tuple:
             return self.w(f"draft.indexer.{name}")
-        ep = [self.call(self.cublas(M, 2 * H, H), site("eh_proj"), [_N(eh[i], 0, 2 * H)] if i < n else [H_], [self.w("draft.eh_proj")])
-              for i in range(M)]
-        x = [self.call(self.rms(M), site("input_layernorm"), [_N(ep[i], 0, H)], [wf("ln1")]) for i in range(M)]
-        if prev is None:
-            got = self.attention(x, rows, site, wf, iwf, None, lambda r, j: f"{self.ps(r)}+{j}")
-            o = got["o"]
+        ep = self.padded(self.cublas(launch, 2 * H, H), lambda pad: site("eh_proj"), n, M,
+                         lambda pad: [[H_] if pad else [_N(eh(z), 0, 2 * H)], [self.w("draft.eh_proj")]])
+        x = self.wide(self.rms(launch), site("input_layernorm"), [_N(ep(z), 0, H)], [wf("ln1")], count=M)
+        if later:
+            o = self.later_attention(x, site, wf, prev, p)
+            got: dict[str, Any] = {}
         else:
-            o = self.later_attention(x, M, site, wf, prev, p)
-            got = {"o": o}
-        post = [self.call(self.arn(M), site("fused_allreduce_rms_norm"), [self.ring(o[i], H, prev is not None)], [_N(ep[i], 0, H)],
-                          [wf("ln2")]) for i in range(n)]
-        pad_site = self.draft_site({}, "") if prev is not None else None
-        out = self.moe_ffn(post, n, M, site, wf, pad_site)
-        fin = [self.call(self.arn(M), site("fused_allreduce_rms_norm"), [self.ring(out[i], H, prev is not None)], [_N(post[i], H, H)],
-                         [self.w("draft.shared_head_norm")]) for i in range(n)]
-        if prev is None:
-            lm = [self.call(self.cublas(q, H, s.VS), "lm_head", [_N(fin[r * Q], 0, H, less=f"{self.pk(r)}-1")], [self.w("lm_head")])
-                  for r in range(q)]
-            ag = [self.call(self.gather, "t=N/all_gather", [self.ring(lm[r], s.VS, True)]) for r in range(q)]
-            sel = [self.call(self.select, "argmax", [_N(ag[r], 0, s.V)]) for r in range(q)]
-            return {"fin": fin, "sel": sel, "settings": got["sel"], "lat": got["lat"], "first": True}
-        lm = [self.call(self.cublas(q, H, s.VS), site("lm_head"), [_N(fin[r], 0, H)], [self.w("lm_head")]) for r in range(q)]
-        ag = [self.call(self.gather, site("all_gather"), [self.ring(lm[r], s.VS, True)]) for r in range(q)]
-        sel = [self.call(self.select, site("argmax"), [_N(ag[r], 0, s.V)]) for r in range(q)]
-        return {"fin": fin, "sel": sel, "settings": prev["settings"], "lat": prev["lat"], "first": False}
+            got = self.attention(x, M, site, wf, iwf, None)
+            o = got["o"]
+        post = self.reduce_norm(o, (ep, 0), wf("ln2"), lambda: site("fused_allreduce_rms_norm", "n"), later)
+        out = self.moe_ffn(post, n, M, launch, site, wf)
+        fin = self.reduce_norm(out, (post, H), self.w("draft.shared_head_norm"), lambda: site("fused_allreduce_rms_norm", "n"), later)
+        lm = []
+        for r in range(self.q):
+            row = Lin(None, r) if later else self.first[r] + self.cont(r)
+            lm.append(e.call(self.cublas(self.q, H, s.VS), "t=N/lm_head" if later else f"{self.tee('lm_head', 'q')}lm_head",
+                             [_N(fin(z) + row, 0, H)], [self.w("lm_head")]))
+        ag = [e.call(self.gather, "t=N/all_gather", [self.ring(lm[r], s.VS, True)]) for r in range(self.q)]
+        pick = "t=N/argmax" if later else f"{self.tee('argmax', 'q')}argmax"
+        sel = [e.call(self.select, pick, [_N(ag[r], 0, s.V)]) for r in range(self.q)]
+        if later:
+            assert prev is not None
+            return {"fin": fin, "sel": sel, "settings": prev["settings"], "lat": prev["lat"], "first": False}
+        return {"fin": fin, "sel": sel, "settings": got["sel"], "lat": got["lat"], "first": True}
 
     def later_draft(self, p: int, prev: dict[str, Any]) -> dict[str, Any]:
-        """Draft pass p (2 to k) over one row a request at the capture size covering them, continuing from the row its
-        sample kept last and reading the selection the first pass made for that row."""
-        s, q, Q, H = self.s, self.q, self.Q, self.s.H
-        self.e.section()
-        M = s.launch(q)
-        emb = [self.call(self.shard, "t=N/embed_tokens", [_N(prev["sel"][r], 0, 1)], [self.w("embed")]) for r in range(q)]
-        ar = [self.call(self.all_reduce, "t=N/all_reduce", [self.ring(emb[r], H, True)]) for r in range(q)]
-        c = [self.call(self.pos(f"{self.ps(r)}+{self.pk(r)}+{p - 2}"), "t=N/eh_norm/pos") for r in range(q)]
-        hidden = [_N(prev["fin"][r * Q], 0, H, less=f"{self.pk(r)}-1") if prev["first"] else _N(prev["fin"][r], 0, H) for r in range(q)]
-        eh = [self.call(self.eh_norm, f"t=N/layers.{s.NL}/eh_norm", [_N(c[r], 0, 1)], [_N(ar[r], 0, H)], [hidden[r]],
-                        [self.w("draft.enorm")], [self.w("draft.hnorm")]) for r in range(q)]
-        return self.draft_layer(eh, [(r, 0) for r in range(q)], prev, LATER_DRAFT, "", M, p)
+        """Draft pass p (2 to k) over one row a request at the later launch, continuing from the row its later passes continue
+        from and reading the selection the first pass made for that row."""
+        s, e, H, z = self.s, self.e, self.s.H, self.row0()
+        e.section()
+        emb = self.wide(self.shard, "t=N/embed_tokens", [_N(prev["sel"][0], 0, 1)], [self.w("embed")], count=self.q)
+        ar = self.reduce(emb, H, lambda r: "t=N/all_reduce", lambda r: 1, lambda r: True, lambda r: Lin(None, r))
+        c = [e.call(self.pos(self.start(r) + self.cont(r) + p - 1), "t=N/eh_norm/pos") for r in range(self.q)]
+        eh = []
+        for r in range(self.q):
+            hidden = _N(prev["fin"](z) + self.first[r] + self.cont(r), 0, H) if prev["first"] else _N(prev["fin"](z) + r, 0, H)
+            eh.append(e.call(self.eh_norm, f"t=N/layers.{s.NL}/eh_norm", [_N(c[r], 0, 1)], [_N(ar(z) + r, 0, H)], [hidden],
+                             [self.w("draft.enorm")], [self.w("draft.hnorm")]))
+        return self.draft_layer(_wide(eh[0]), prev, p)
 
-    def later_attention(self, x: list[int], M: int, site: Callable[[str], str], wf: Callable[[str], Any], prev: dict[str, Any],
-                        p: int) -> list[int]:
-        """A later draft pass's attention over its one row a request at its launch M, each row reading the first pass's
+    def later_attention(self, x: Place, site: Callable[..., str], wf: Callable[[str], Any], prev: dict[str, Any], p: int) -> Place:
+        """A later draft pass's attention over its one row a request at the later launch, each reading the first pass's
         selection and latent rows for the row its request continues from."""
-        s, q, Q = self.s, self.q, self.Q
+        s, e, q, Mq, z = self.s, self.e, self.q, self.Mq, self.row0()
         H, QL, KVL, RD, NOPE, NH = s.H, s.QL, s.KVL, s.R, s.NOPE, s.NH
         W = KVL + RD
-        q8 = [self.call(self.quant[H], site("fp8_quant"), [_N(x[i], 0, H)]) for i in range(M)]
-        qkv = [self.call(self.mm(H, QL + W), site("fused_qkv_a_proj"), [_N(q8[i], 0, H)], [_N(q8[i], H, H // 128)], [wf("qkv_a_w")],
-                         [wf("qkv_a_ws")]) for i in range(M)]
-        qa = [self.call(self.dsa_rms, site("q_a_layernorm"), [_N(qkv[r], 0, QL)], [wf("q_a_ln")]) for r in range(q)]
-        pos = [f"{self.ps(r)}+{self.pk(r)}+{p - 2}" for r in range(q)]
+        q8 = self.wide(self.quant[H], site("fp8_quant"), [_N(x(z), 0, H)], count=Mq)
+        qkv = self.wide(self.mm(H, QL + W), site("fused_qkv_a_proj"), [_N(q8(z), 0, H)], [_N(q8(z), H, H // 128)], [wf("qkv_a_w")],
+                        [wf("qkv_a_ws")], count=Mq)
+        qa = self.wide(self.dsa_rms, site("q_a_layernorm", "q"), [_N(qkv(z), 0, QL)], [wf("q_a_ln")], count=q)
+        pos = [self.start(r) + self.cont(r) + p - 1 for r in range(q)]
         for r in range(q):
-            self.call(self.latent, site("kv_a_layernorm"), [_N(qkv[r], QL, W)], [wf("kv_a_ln")], [self.rope(pos[r])], [wf("k_scale")])
-        qq = [self.call(self.quant[QL], site("fp8_quant"), [_N(qa[i], 0, QL)] if i < q else [H_]) for i in range(M)]
-        qb = [self.call(self.mm(QL, NH * (NOPE + RD)), site("q_b_proj"), [_N(qq[i], 0, QL)], [_N(qq[i], QL, QL // 128)], [wf("q_b_w")],
-                        [wf("q_b_ws")]) for i in range(M)]
-        uk = [self.call(self.uk, site("W_UK_T"), [_N(qb[i], 0, NH * NOPE, (NOPE, NOPE + RD, 1))], self.heads_of(wf, "w_uk_t", NOPE, KVL))
-              for i in range(M)]
-        mq = [self.call(self.mqa_q, site("mqa_q"), [_N(uk[r], 0, NH * KVL)], [_N(qb[r], NOPE, NH * RD, (RD, NOPE + RD, 1))],
-                        [self.rope(pos[r])]) for r in range(q)]
-        pad = self.call(self.pad8, "t=N/sparse_mla_rows[t=N]/pad")
+            e.call(self.latent, site("kv_a_layernorm", "q"), [_N(qkv(z) + r, QL, W)], [wf("kv_a_ln")], [self.rope(pos[r])], [wf("k_scale")])
+        qq = self.padded(self.quant[QL], lambda pad: site("fp8_quant"), q, Mq, lambda pad: [[H_] if pad else [_N(qa(z), 0, QL)]])
+        qb = self.wide(self.mm(QL, NH * (NOPE + RD)), site("q_b_proj"), [_N(qq(z), 0, QL)], [_N(qq(z), QL, QL // 128)], [wf("q_b_w")],
+                       [wf("q_b_ws")], count=Mq)
+        uk = self.wide(self.uk, site("W_UK_T"), [_N(qb(z), 0, NH * NOPE, (NOPE, NOPE + RD, 1))], self.heads_of(wf, "w_uk_t", NOPE, KVL),
+                       count=Mq)
+        mq = [e.call(self.mqa_q, site("mqa_q", "q"), [_N(uk(z) + r, 0, NH * KVL)], [_N(qb(z) + r, NOPE, NH * RD, (RD, NOPE + RD, 1))],
+                     [self.rope(pos[r])]) for r in range(q)]
+        NS = Lin.of("p3")
+        pad: list[_At] = []
         sp = []
         for r in range(q):
-            T, N, k = f"{self.ps(r)}+{self.pk(r)}", self.pNk(r), self.pk(r)
-            rp = self.call(self.rows_pad(T, N), "t=N/sparse_mla_rows[t=N]", [_N(prev["settings"][r * Q], 0, self.pSk(r), less=f"3*({k}-1)")],
-                           [H_, ("rows", _N(prev["lat"][r * Q], 0, 0), k, W, W)], [_N(pad, 0, f"({N}-({T}))*{W}", (1, 0, 0))])
-            sp.append(self.call(self.sparse[q], f"t=N/sparse_mla[t=N,ctas={self.ns[q]}]", [_N(mq[r], 0, NH * KVL, (KVL, W, 1))],
-                                [_N(mq[r], KVL, NH * RD, (RD, W, 1))], [_N(rp, 0, TOPK * W)]))
-        return self.out_proj(sp, q, M, site, wf)
+            T = self.start(r) + self.cont(r) + 1
+            hist = [H_] if self.flag(r, "hist") else []
+            mine = _Rows(prev["lat"](self.row(r, Lin())), self.cont(r) + 1, W, W)
+            if self.flag(r, "cont_long"):
+                if not pad:
+                    pad.append(e.call(self.pad8, "t=N/sparse_mla_rows[t=N]/pad"))
+                N = self.cls(T)
+                rp = e.call(self.rows_pad(T, N), site("sparse_mla_rows[t=N]", "q"), [_N(prev["settings"](self.row(r, self.cont(r))), 0,
+                                                                                       f"sw({N},{TOPK})")],
+                            [*hist, mine], [_N(pad[0], 0, f"({N}-({T.text()}))*{W}", (1, 0, 0))])
+                read: list[Any] = [_N(rp, 0, TOPK * W)]
+                Tn: Lin | int = TOPK
+            else:
+                read, Tn = [*hist, mine], T
+            sp.append(e.call(self.sparse(Tn, NS), site(f"sparse_mla[t=N,ctas=$({NS.text()})]", "q"),
+                             [_N(mq[r], 0, NH * KVL, (KVL, W, 1))], [_N(mq[r], KVL, NH * RD, (RD, W, 1))], read))
+        return self.later_out(sp, site, wf)
+
+    def later_out(self, sp: list[_At], site: Callable[..., str], wf: Callable[[str], Any]) -> Place:
+        s, e, q, Mq = self.s, self.e, self.q, self.Mq
+        HV = s.NH * s.VH
+        uv = [e.call(self.uv, site("W_UV", "q"), [_N(sp[r], 0, s.NH * s.KVL)], self.heads_of(wf, "w_uv", s.KVL, s.VH)) for r in range(q)]
+        oq = self.padded(self.quant[HV], lambda pad: site("fp8_quant"), q, Mq, lambda pad: [[H_] if pad else [_N(uv[0], 0, HV)]])
+        z = self.row0()
+        return self.wide(self.mm(HV, s.H), site("o_proj"), [_N(oq(z), 0, HV)], [_N(oq(z), HV, HV // 128)], [wf("o_w")], [wf("o_ws")],
+                         count=Mq)

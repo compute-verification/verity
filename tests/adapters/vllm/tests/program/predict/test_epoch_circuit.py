@@ -237,6 +237,6 @@ def test_a_finishing_requests_step_is_wired_where_the_advice_states_its_kept_row
                 {"kind": "step", "step": 0, "rows": [["a", 3000, 6], ["b", 5000, 6]], "emitted": {"a": 6, "b": 6}, "finished": {}},
                 {"kind": "step", "step": 1, "rows": [["a", 3006, 6], ["b", 5006, 6]], "finished": {"a": {"reason": "length"}}, **last}]
     _, wired = _served(phi, steps({"emitted": {"a": 2, "b": 3}, "kept": {"a": 4}}))
-    assert "wires" in wired[1] and wired[1]["wires"]["params"][:4] == [3006, 4, 4096, wired[1]["wires"]["params"][3]]
+    assert "wires" in wired[1] and wired[1]["wires"]["params"][4:7] == [3006, 6, 4]
     _, old = _served(phi, steps({"emitted": {"a": 2, "b": 3}}))
     assert "wires" not in old[1] and "kept rows the advice does not state" in old[1]["unwired"]

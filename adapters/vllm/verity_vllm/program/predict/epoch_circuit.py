@@ -119,7 +119,7 @@ class Compiler:
         why = self.wires.refusal(asked, launch)
         if why:
             return need, {"unwired": why}
-        items, segments = self.wires.wiring(len(asked))
+        items, segments = self.wires.wiring(asked, launch)
         for name, _ in items:
             if name not in self.named:
                 self.named.add(name)
@@ -128,7 +128,7 @@ class Compiler:
         if wiring not in self.named:
             self.named.add(wiring)
             out.append({"kind": "wiring", "wiring": wiring, "items": items})
-        return need, {"wires": {"wiring": wiring, "params": self.wires.params(asked)}}
+        return need, {"wires": {"wiring": wiring, "params": self.wires.params(asked, launch)}}
 
     def feed(self, record: Mapping[str, Any]) -> list[dict[str, Any]]:
         """The circuit records one advice record appends; refused where it takes the advice past ``advice_bits``."""
