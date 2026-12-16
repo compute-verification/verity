@@ -23,9 +23,10 @@ from types import ModuleType
 
 from verity_flock import subcircuit_templates as TM
 
-REPO = Path(__file__).resolve().parents[7]
+_here = Path(__file__).resolve()
+REPO = _here.parents[7] if _here.parent.match("verity/protocols/proof/flock/prover/python/verity_flock") else None
 DIRECTORIES = {
-    "C-Flock": Path(__file__).resolve().parent / "templates",
+    "C-Flock": _here.parent / "templates",
 }
 
 
@@ -64,7 +65,7 @@ class Registry:
     def supports(self, sub: TM.Subcircuit, scheme: str) -> str | None:
         mod = self.module(sub.template.id)
         if mod is None:
-            where = self.directory.relative_to(REPO) if self.directory.is_relative_to(REPO) else self.directory
+            where = self.directory.relative_to(REPO) if REPO is not None and self.directory.is_relative_to(REPO) else self.directory
             return f"{self.family}: no lowering module {where}/{module_name(sub.template.id)}.py"
         return mod.supports(sub, scheme)
 
