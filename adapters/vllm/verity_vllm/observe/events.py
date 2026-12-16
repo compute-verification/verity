@@ -316,10 +316,17 @@ def _dec(x: Any) -> Any:
     return x
 
 
+#: fields a log holds only where its capture stated them, so an older log's event encodes to the bytes it was read from
+_ABSENT_WHEN_NONE = {("StepStart", "generators")}
+
+
 def to_json(ev: Event) -> dict:
-    d = {"$e": type(ev).__name__}
+    tag = type(ev).__name__
+    d = {"$e": tag}
     for f in dataclasses.fields(ev):
-        d[f.name] = _enc(getattr(ev, f.name))
+        v = getattr(ev, f.name)
+        if v is not None or (tag, f.name) not in _ABSENT_WHEN_NONE:
+            d[f.name] = _enc(v)
     return d
 
 
