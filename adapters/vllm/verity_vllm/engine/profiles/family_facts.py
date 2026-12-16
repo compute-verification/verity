@@ -316,6 +316,7 @@ FAMILY_FACTS: dict[str, dict[str, Any]] = {
                                   "provenance": "the MLA TRTLLM_RAGGED prefill backend calls FlashInfer's ragged MHA for this family's "
                                                 "dense prefill (forward_mha)"},
             "masked_mha_prefill": {"op": "py.flash_attn_varlen_func.default", "site": ("vllm.vllm_flash_attn", "flash_attn_varlen_func"),
+                                   "kernel": "sm100_hd256_2cta_fmha_forward",
                                    "provenance": "vllm/model_executor/layers/attention/sparse_mla_attention.py _run_masked_mha imports "
                                                  "flash_attn_varlen_func at each call and runs FA4's masked forward through it"},
             "topk_mask": {"op": "py.build_topk_mask.default",

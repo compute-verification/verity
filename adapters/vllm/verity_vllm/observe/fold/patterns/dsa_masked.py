@@ -60,7 +60,7 @@ from verity_vllm.program.frontend.rules.vllm_dsa import long_row_keys
 MASKED_OP = PY_ENTRIES["masked_mha_prefill"]["op"]
 TOPK_MASK_OP = PY_ENTRIES["topk_mask"]["op"]
 TOPK = 2048
-KERNEL = "sm100_hd256_2cta_fmha_forward"
+KERNEL = PY_ENTRIES["masked_mha_prefill"]["kernel"]
 
 
 @dataclass
