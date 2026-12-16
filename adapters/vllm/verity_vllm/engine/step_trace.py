@@ -35,8 +35,8 @@ from __future__ import annotations
 
 import atexit
 import json
-import queue
 import threading
+from collections import deque
 from collections.abc import Callable, Collection, Iterable, Sequence
 from pathlib import Path
 from typing import IO, Any
@@ -66,6 +66,11 @@ SPECULATIVE = ("method", "num_speculative_tokens", "num_speculative_tokens_per_b
                "disable_padded_drafter_batch", "disable_eagle_block_drop", "use_local_argmax_reduction",
                "enable_adaptive_verification", "disable_lookahead_block_hashes", "draft_lm_head_quantization",
                "fly_window_size", "fly_entropy_threshold", "fly_entropy_top_k")
+#: how often a trace's writer thread writes the records handed it when no `drain` asks sooner: the engine thread hands
+#: it a record without waking it
+WRITE_EVERY_S = 0.05
+#: a step's clock reading where the trace has no clock
+_UNTIMED = object()
 
 
 #: ``json.dumps(rec, separators=(",", ":"))`` without its check for cycles: a record is a tree made for it
@@ -75,6 +80,10 @@ _ENCODE = json.JSONEncoder(separators=(",", ":"), check_circular=False).encode
 def record_line(rec: dict[str, Any]) -> str:
     """``rec`` as the trace's file holds it: one compact JSON document and its newline."""
     return _ENCODE(rec) + "\n"
+
+
+def _same(rid: str) -> str:
+    return rid
 
 
 def _plain(v: Any) -> Any:
@@ -121,7 +130,7 @@ def scheduler_config(sched: Any) -> dict[str, Any]:
 def sampled_counts(mro: Any) -> list[int]:
     """How many tokens a step's sample kept for each of the model runner's requests, in the runner's order.  Read before
     vLLM's ``update_from_output``: it cuts a finishing request's tokens at its finish in this very list."""
-    return [len(tokens) for tokens in getattr(mro, "sampled_token_ids", None) or ()]
+    return list(map(len, getattr(mro, "sampled_token_ids", None) or ()))
 
 
 def step_geometry(so: Any, preempted: Collection[str] = ()) -> tuple[dict[str, int], list[str], list[str], dict[str, int]]:
@@ -143,19 +152,58 @@ def step_geometry(so: Any, preempted: Collection[str] = ()) -> tuple[dict[str, i
             hits[r.req_id] = int(r.num_computed_tokens)
     cached = getattr(so, "scheduled_cached_reqs", None)
     if cached is not None:
-        for i, rid in enumerate(cached.req_ids):
-            start[rid] = int(cached.num_computed_tokens[i])
+        ids, computed = cached.req_ids, cached.num_computed_tokens
+        if len(computed) < len(ids):
+            raise IndexError(f"the scheduler output's cached requests hold {len(ids)} ids and {len(computed)} computed counts")
+        start.update(zip(ids, map(int, computed)))
         resumed += getattr(cached, "resumed_req_ids", None) or ()
     return start, new, sorted(resumed), hits
 
 
+def _step_record(seen: tuple[Any, ...], t: Any) -> dict[str, Any]:
+    """The ``step`` record of what `StepTrace._record_step` copied of a step, and ``t``, its clock reading."""
+    (step, total, nst, rids, index, start, sampled, name, new, resumed, hits, preempted, emitted, finished, keep_ids, flat,
+     tokens) = seen
+    runner = [r for r in rids if nst.get(r)]
+    order = "runner" if len(runner) == len(nst) and len(set(runner)) == len(runner) else "scheduler"
+    ids = runner if order == "runner" else list(nst)
+    kept: dict[str, int] = {}
+    if sampled:
+        if index is None:
+            index = {r: i for i, r in enumerate(rids)}
+        most = len(sampled)
+        for r, n in nst.items():
+            if n and (i := index.get(r)) is not None and i < most:
+                e = r if name is None else name[r]
+                if (k := sampled[i]) != emitted.get(e, 0) or e in finished:
+                    kept[e] = k
+    rec = {"kind": "step", "step": step, "T": total, "order": order,
+           "rows": [[r if name is None else name[r], start.get(r), int(nst[r])] for r in ids],
+           "new": new, "resumed": resumed, "cache_hit": hits, "preempted": preempted, "emitted": emitted}
+    if kept:
+        rec["kept"] = kept
+    rec["finished"] = finished
+    if keep_ids:
+        if tokens is None:
+            tokens, at = {}, 0
+            for rid, n in emitted.items():
+                tokens[rid] = list(map(int, flat[at:at + n]))
+                at += n
+        rec["tokens"] = tokens
+    if t is not _UNTIMED:
+        rec["t"] = t
+    return rec
+
+
 class StepTrace:
     """The step trace of one in-process engine, installed with `install` and written as it happens to `path` (one line a record,
-    flushed at every step) and, unless ``keep`` is false, kept in `records`: a server's trace keeps none, or its garbage
+    flushed at every step unless a writer writes it) and, unless ``keep`` is false, kept in `records`: a server's trace keeps none, or its garbage
     collector walks every record of its lifetime.  `uninstall` puts the scheduler back.  ``writer``: the file is encoded and
     written by a thread of its own, in the same order and bytes, so the engine thread never waits on its disk (a sealer's writes
-    can hold an append there for hundreds of ms); `drain` waits until a reader of the file sees every record so far, and a
-    failed write is raised on the engine thread at its next record.  ``ids``: each ``arrive`` also holds the request's prompt
+    can hold an append there for hundreds of ms); the engine thread copies what a step's record reads and the writer makes
+    the record from the copies, and writes and flushes what it holds every `WRITE_EVERY_S`; `drain` waits until a reader of
+    the file sees every record so far, and a failed write, or a record the writer cannot encode, is raised on the engine
+    thread at its next record.  ``ids``: each ``arrive`` also holds the request's prompt
     ids (``prompt``) and each ``step`` the ids each request emitted in it (``tokens``), which are request values.
     ``timer``: `spent` adds up the seconds, by it, that making the arrive and step records took on the engine's thread,
     and the trace's ``close`` holds them (``recorded_s``)."""
@@ -166,7 +214,7 @@ class StepTrace:
         self.timer, self.spent = timer, 0.0
         self.path = Path(path) if path is not None else None
         self.ids = ids
-        self.request_id = request_id or (lambda rid: rid)
+        self.request_id = request_id or _same
         self.clock = clock                      # when given, each arrive and step record carries its reading `t`
         self.keep = keep
         self.records: list[dict[str, Any]] = []
@@ -179,9 +227,10 @@ class StepTrace:
         self._fh: IO[str] | None = None
         self.sched: Any = None
         self.writer = writer
-        self._lines: queue.SimpleQueue | None = None        # the writer thread's: (line, flush), a drain's Event, None to stop
+        self._lines: deque | None = None        # the writer thread's: (record, flush), a drain's Event, None to stop
+        self._wake = threading.Event()          # set by a drain and by `uninstall`: the writer writes at once
         self._thread: threading.Thread | None = None
-        self._failed: OSError | ValueError | None = None
+        self._failed: OSError | TypeError | ValueError | None = None
         self.closed = False
 
     def _emit(self, rec: dict[str, Any]) -> None:
@@ -189,11 +238,26 @@ class StepTrace:
             return
         if self.clock is not None and rec["kind"] in ("arrive", "step"):
             rec["t"] = self.clock()
+        self._out(rec, rec["kind"] in ("step", "header", "window", "boundary", "close"))
+
+    def _emit_step(self, seen: tuple[Any, ...]) -> None:
+        """A step's record from what `_record_step` copied of it (`_step_record`): made here where the trace keeps its records
+        or writes its own file, and on the writer thread otherwise."""
+        if self.closed:
+            return
+        t = self.clock() if self.clock is not None else _UNTIMED
+        if self.keep or self._lines is None:
+            self._out(_step_record(seen, t), True)
+            return
+        if self._failed is not None:
+            raise self._failed
+        self._lines.append(((seen, t), True))
+
+    def _out(self, rec: dict[str, Any], flush: bool) -> None:
         if self.keep:
             self.records.append(rec)
         if self._fh is None:
             return
-        flush = rec["kind"] in ("step", "header", "window", "boundary", "close")
         if (lines := self._lines) is None:
             self._fh.write(record_line(rec))
             if flush:
@@ -201,24 +265,51 @@ class StepTrace:
             return
         if self._failed is not None:
             raise self._failed
-        lines.put((rec, flush))
+        lines.append((rec, flush))
 
     def _write(self) -> None:
-        """The writer thread: each record's line as `_emit` would write it, and a drain's event set once the lines before it
-        are flushed. After a failed write it writes nothing more, but still sets every drain's event."""
-        lines, fh = self._lines, self._fh
+        """The writer thread: every `WRITE_EVERY_S`, or at once when a drain or `uninstall` wakes it, the lines of the records
+        handed it so far as `_emit` would write them, in one write, flushed where one of them would be, and then each drain's
+        event among them set. After a failed write, or a record it cannot encode, it writes nothing more, but still sets
+        every drain's event."""
+        lines, fh, wake = self._lines, self._fh, self._wake
         assert lines is not None and fh is not None     # `install` sets both before it starts this thread, and
-        while (item := lines.get()) is not None:        # `uninstall` joins it before it clears them
-            rec, flush = item if isinstance(item, tuple) else ("", True)
-            if self._failed is None:
+        stop = False                                    # `uninstall` joins it before it clears them
+        while not stop:
+            wake.wait(WRITE_EVERY_S)
+            wake.clear()
+            out: list[str] = []
+            flush = False
+            done: list[threading.Event] = []
+            unencoded: TypeError | ValueError | None = None
+            while lines:
+                item = lines.popleft()
+                if item is None:
+                    stop = True
+                    break
+                if isinstance(item, threading.Event):
+                    done.append(item)
+                    flush = True
+                    continue
+                rec, f = item
+                flush = flush or f
+                if self._failed is None and unencoded is None:
+                    try:
+                        out.append(rec if isinstance(rec, str) else
+                                   record_line(_step_record(*rec)) if isinstance(rec, tuple) else record_line(rec))
+                    except (TypeError, ValueError) as e:
+                        unencoded = e
+            if self._failed is None and (out or flush):
                 try:
-                    fh.write(rec if isinstance(rec, str) else record_line(rec))
+                    fh.write("".join(out))
                     if flush:
                         fh.flush()
                 except (OSError, ValueError) as e:
                     self._failed = e
-            if isinstance(item, threading.Event):
-                item.set()
+            if self._failed is None and unencoded is not None:
+                self._failed = unencoded
+            for event in done:
+                event.set()
 
     def drain(self) -> None:
         """Every record so far in the file and flushed, for a reader of it (the writer's lines written first)."""
@@ -227,7 +318,8 @@ class StepTrace:
                 self._fh.flush()
             return
         done = threading.Event()
-        self._lines.put(done)
+        self._lines.append(done)
+        self._wake.set()
         done.wait()
 
     def window(self, window: int, event: str) -> None:
@@ -252,12 +344,13 @@ class StepTrace:
         self.drain()
         self.closed = True
 
-    def _timed(self, record: Callable[[], None]) -> None:
-        if self.timer is None:
-            return record()
-        t = self.timer()
-        record()
-        self.spent += self.timer() - t
+    def _timed(self, record: Callable[..., Any], *a: Any) -> Any:
+        if (timer := self.timer) is None:
+            return record(*a)
+        t = timer()
+        out = record(*a)
+        self.spent += timer() - t
+        return out
 
     def place(self, step: int, empty: int = 0, preempted: Collection[str] = ()) -> None:
         """Put the trace where another engine's was, for an engine started from that one's state: the next step that
@@ -273,7 +366,8 @@ class StepTrace:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self._fh = self.path.open("a")
             if self.writer:
-                self._lines = queue.SimpleQueue()
+                self._lines = deque()
+                self._wake.clear()
                 self._thread = threading.Thread(target=self._write, name="step-trace-writer", daemon=True)
                 self._thread.start()
                 atexit.register(self.drain)             # a server that exits without `uninstall`: its file still whole
@@ -282,43 +376,52 @@ class StepTrace:
         return self
 
     def _record_step(self, step: int, so: Any, mro: Any, outs: Any, sampled: Sequence[int]) -> None:
-        nst = dict(getattr(so, "num_scheduled_tokens", None) or {})
+        """Copies what the step's record reads of what vLLM goes on to change (the scheduler output's and the runner output's
+        lists and dicts, each output's token ids), keeps the trace's own state, and hands the copies to `_emit_step`."""
+        nst = getattr(so, "num_scheduled_tokens", None) or {}
         start, new, resumed, hits = step_geometry(so, self._preempted)
-        preempted = set(getattr(so, "preempted_req_ids", None) or ())
-        self._preempted = (self._preempted - set(resumed)) | preempted
-        runner = [r for r in (getattr(mro, "req_ids", None) or ()) if nst.get(r)]
-        order = "runner" if sorted(runner) == sorted(nst) else "scheduler"
-        ids = runner if order == "runner" else list(nst)
+        preempted = getattr(so, "preempted_req_ids", None)
+        if resumed or preempted:
+            self._preempted = (self._preempted - set(resumed)) | set(preempted or ())
+        ext = self.request_id
+        name = None if ext is _same else {r: ext(r) for r in nst}      # a request's external id, looked up once a step
         emitted: dict[str, int] = {}
-        tokens: dict[str, list[int]] = {}
         finished: dict[str, dict[str, Any]] = {}
+        flat: list[Any] = []                    # the token ids of the outputs that emitted any, in their order
+        with_ids = 0
+        keep_ids = self.ids
         for eco in (outs or {}).values():
             for o in getattr(eco, "outputs", None) or ():
-                rid = self.request_id(o.request_id)
-                if o.new_token_ids:
-                    emitted[rid] = len(o.new_token_ids)
-                    if self.ids:
-                        tokens[rid] = [int(t) for t in o.new_token_ids]
+                rid = o.request_id
+                if name is not None:
+                    rid = name[rid] if rid in name else ext(rid)
+                if new_ids := o.new_token_ids:
+                    emitted[rid] = len(new_ids)
+                    if keep_ids:
+                        flat += new_ids
+                        with_ids += 1
                 if o.finish_reason is not None:
                     finished[rid] = {"reason": FINISH.get(int(o.finish_reason), str(o.finish_reason)), "stop_reason": _plain(o.stop_reason)}
-        ext = self.request_id
-        index = getattr(mro, "req_id_to_index", None) or {r: i for i, r in enumerate(getattr(mro, "req_ids", None) or ())}
-        kept = {ext(r): sampled[i] for r, n in nst.items()
-                if n and (i := index.get(r)) is not None and i < len(sampled)
-                and (sampled[i] != emitted.get(ext(r), 0) or ext(r) in finished)}
-        self._emit({"kind": "step", "step": step, "T": int(so.total_num_scheduled_tokens), "order": order,
-                    "rows": [[ext(r), start.get(r), int(nst[r])] for r in ids],
-                    "new": [ext(r) for r in new], "resumed": [ext(r) for r in resumed], "cache_hit": {ext(r): k for r, k in hits.items()},
-                    "preempted": sorted(ext(r) for r in preempted),
-                    "emitted": emitted, **({"kept": kept} if kept else {}), "finished": finished,
-                    **({"tokens": tokens} if self.ids else {})})
+        tokens: dict[str, list[int]] | None = None
+        if keep_ids and with_ids != len(emitted):           # a request two outputs name: `flat` does not say which ids are whose
+            tokens = {}
+            for eco in (outs or {}).values():
+                for o in getattr(eco, "outputs", None) or ():
+                    if o.new_token_ids:
+                        tokens[ext(o.request_id)] = list(map(int, o.new_token_ids))
+        index = getattr(mro, "req_id_to_index", None)
+        self._emit_step((step, int(so.total_num_scheduled_tokens), dict(nst), tuple(getattr(mro, "req_ids", None) or ()),
+                         dict(index) if index else None, start, sampled, name, [ext(r) for r in new], [ext(r) for r in resumed],
+                         {ext(r): k for r, k in hits.items()}, sorted(ext(r) for r in set(preempted)) if preempted else [],
+                         emitted, finished, keep_ids, flat, tokens))
         self.executed += 1
 
     def uninstall(self) -> None:
         scheduler_step.remove(*self._removals)  # refused with the trace still on, wherever it is on
         self._removals.clear()
         if self._lines is not None:
-            self._lines.put(None)
+            self._lines.append(None)
+            self._wake.set()
             thread = self._thread
             assert thread is not None                       # `install` sets it with `_lines`
             thread.join()
@@ -350,7 +453,7 @@ class _Observes(scheduler_step.Part):
                 "prompt_len": int(getattr(request, "num_prompt_tokens", 0) or len(request.prompt_token_ids or ())),
                 "eos_token_id": _plain(getattr(request, "eos_token_id", None)),
                 "sampling": {n: _plain(getattr(sp, n)) for n in SAMPLING if sp is not None and hasattr(sp, n)},
-                **({"prompt": [int(t) for t in request.prompt_token_ids or ()]} if me.ids else {})}))
+                **({"prompt": list(map(int, request.prompt_token_ids or ()))} if me.ids else {})}))
         return out
 
     def around_schedule(self, call: Callable[..., Any], *a: Any, **kw: Any) -> Any:
@@ -367,13 +470,11 @@ class _Observes(scheduler_step.Part):
     def around_update_from_output(self, call: Callable[..., Any], scheduler_output: Any, model_runner_output: Any,
                                   *a: Any, **kw: Any) -> Any:
         me = self.trace
-        sampled: list[int] = []
-        if id(scheduler_output) in me._pending:
-            me._timed(lambda: sampled.extend(sampled_counts(model_runner_output)))
+        sampled = me._timed(sampled_counts, model_runner_output) if id(scheduler_output) in me._pending else []
         outs = call(scheduler_output, model_runner_output, *a, **kw)
         step = me._pending.pop(id(scheduler_output), None)
         if step is not None:
-            me._timed(lambda: me._record_step(step, scheduler_output, model_runner_output, outs, sampled))
+            me._timed(me._record_step, step, scheduler_output, model_runner_output, outs, sampled)
         return outs
 
     def around_finish_requests(self, call: Callable[..., Any], request_ids: Any, finished_status: Any, *a: Any, **kw: Any) -> Any:

@@ -94,6 +94,87 @@ def test_a_trace_that_keeps_nothing_writes_the_same_bytes(tmp_path):
     assert (tmp_path / "lean.jsonl").read_bytes() == (tmp_path / "kept.jsonl").read_bytes()
 
 
+def _scribble(so, mro, outs) -> None:
+    """What vLLM may do to what a step's update was handed once the update has returned: reuse and refill every list and
+    dict of it."""
+    so.num_scheduled_tokens.clear()
+    so.scheduled_new_reqs.clear()
+    so.scheduled_cached_reqs.req_ids.clear()
+    so.scheduled_cached_reqs.num_computed_tokens.clear()
+    getattr(so.scheduled_cached_reqs, "resumed_req_ids", set()).clear()
+    so.preempted_req_ids.clear()
+    mro.req_ids.reverse()
+    for tokens in mro.sampled_token_ids:
+        tokens.append(99)
+    for o in outs[0].outputs:
+        o.new_token_ids.append(99)
+        o.request_id = "z"
+    outs[0].outputs.clear()
+
+
+def _scribbled(sched: FakeScheduler) -> None:
+    for r in (_req("a", 9, [5, 6, 7, 8], 4), _req("b", 4, [5, 6, 7, 2], 4)):
+        sched.add_request(r)
+    while sched.has_requests():
+        if sched.step == 1:
+            sched.add_request(_req("c", 9, [5] * 9, 9))
+        so = sched.schedule()
+        mro = sched.execute(so)
+        _scribble(so, mro, sched.update_from_output(so, mro))
+
+
+def test_a_step_record_holds_what_the_engine_handed_it_at_the_call_though_the_engine_changes_it_after(tmp_path):
+    """A server's trace (a writer, ``keep=False``) makes a step's record on its writer thread, after the update has returned;
+    what it reads of the scheduler output, the runner output and the outputs is copied at the call. The writer here encodes
+    every step after the engine has scribbled over it, and the file holds what a trace that made each record at the call
+    wrote."""
+    ticks = iter(range(1000))
+    plain = ST.StepTrace(tmp_path / "plain.jsonl", ids=True, clock=lambda: 1.5 + next(ticks)).install(
+        sched := FakeScheduler(budget=16, max_seqs=4, preempt_at={2: "a"}, prefix_block=4))
+    _scribbled(sched)
+    plain.uninstall()
+    gate, ticks = threading.Event(), iter(range(1000))
+    sched = FakeScheduler(budget=16, max_seqs=4, preempt_at={2: "a"}, prefix_block=4)
+    trace = ST.StepTrace(tmp_path / "held.jsonl", ids=True, writer=True, keep=False, clock=lambda: 1.5 + next(ticks))
+    trace.path = _HeldPath(tmp_path / "held.jsonl", gate)
+    trace.install(sched)
+    _scribbled(sched)
+    gate.set()
+    trace.drain()
+    trace.uninstall()
+    steps = ST.steps(plain.records)
+    assert any(s["resumed"] for s in steps) and any(s["cache_hit"] for s in steps) and any(s["preempted"] for s in steps)
+    assert (tmp_path / "held.jsonl").read_bytes() == (tmp_path / "plain.jsonl").read_bytes()
+
+
+def test_a_request_two_outputs_name_is_recorded_as_a_trace_that_makes_its_record_at_the_call_records_it():
+    """Each output's emitted count and ids, the last output's for a request two name, at the first one's place."""
+    so = SimpleNamespace(num_scheduled_tokens={"a": 2, "b": 2}, total_num_scheduled_tokens=4,
+                         scheduled_cached_reqs=SimpleNamespace(req_ids=["a", "b"], num_computed_tokens=[4, 6]))
+    mro = SimpleNamespace(req_ids=["a", "b"], sampled_token_ids=[[1, 2], [3]])
+
+    def out(rid: str, ids: list[int]) -> SimpleNamespace:
+        return SimpleNamespace(request_id=rid, new_token_ids=ids, finish_reason=None, stop_reason=None)
+
+    outs = {0: SimpleNamespace(outputs=[out("a", [1]), out("b", [3])]), 1: SimpleNamespace(outputs=[out("a", [1, 2])])}
+    made = ST.StepTrace(None, ids=True)
+    made._record_step(0, so, mro, outs, [2, 1])
+    assert made.records[-1]["emitted"] == {"a": 2, "b": 1} and made.records[-1]["tokens"] == {"a": [1, 2], "b": [3]}
+    assert "kept" not in made.records[-1]
+
+
+def test_a_step_record_the_writer_cannot_encode_is_raised_on_the_engine_thread_at_its_next_record(tmp_path):
+    """As a failed write is: the writer goes on setting each drain's event, so a drain still returns."""
+    sched, trace = _served(tmp_path / "t.jsonl", writer=True, keep=False, ids=True)
+    so = SimpleNamespace(num_scheduled_tokens={"a": 1}, total_num_scheduled_tokens=1)
+    outs = {0: SimpleNamespace(outputs=[SimpleNamespace(request_id="a", new_token_ids=[None], finish_reason=None, stop_reason=None)])}
+    trace._record_step(0, so, SimpleNamespace(req_ids=["a"]), outs, [1])
+    trace.drain()
+    with pytest.raises(TypeError):
+        trace.window(0, "open")
+    trace.uninstall()
+
+
 def test_a_failed_trace_write_is_raised_on_the_engine_thread_at_its_next_record(tmp_path):
     gate = threading.Event()
     gate.set()
