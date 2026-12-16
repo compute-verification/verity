@@ -205,6 +205,7 @@ def test_a_ranks_rows_are_copied_out_and_put_back_at_the_same_blocks(tmp_path: P
     P.flush(w)
     assert out["rank"] == 0 and out["blocks"] == 4 and out["bytes"] == 4 * BLOCK_BYTES and out["parts"] == 1
     assert out["generators"] == {"a": [7, 12]} and out["locked"] is False       # host K/V: nothing copies from a card
+    assert out["staged"] is False
     assert json.loads((tmp_path / "edge-0" / "rows-0.json").read_text()) == {"rank": 0, "blocks": ids, "parts": [BLOCK_BYTES]}
     assert (tmp_path / "edge-0" / "rows-0.bin").read_bytes() == rows_of(w)[ids].numpy().tobytes()
     assert not (tmp_path / "edge-0" / "rows-0.bin.tmp").exists()
@@ -301,6 +302,60 @@ def test_the_host_buffer_is_page_locked_when_asked_and_pageable_where_no_page_ca
     monkeypatch.setattr(torch, "empty", lambda n, *, dtype, pin_memory=False: (_ for _ in ()).throw(RuntimeError("no memory")))
     with pytest.raises(RuntimeError, match="no memory"):
         out.buffer(64)
+
+
+def test_where_the_card_has_a_buffer_the_rows_are_gathered_there_and_leave_it_in_the_writers_thread(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import contextlib
+
+    cards, entered = [], []
+    monkeypatch.setattr(P._Out, "staging", lambda self, need, device: cards.append(torch.zeros(need, dtype=torch.uint8)) or cards[-1])
+    monkeypatch.setattr(torch.cuda, "device", lambda device: contextlib.nullcontext())
+    monkeypatch.setattr(torch.cuda, "Stream", lambda: "a stream of its own")
+    monkeypatch.setattr(torch.cuda, "stream", lambda s: entered.append(s) or contextlib.nullcontext())
+    monkeypatch.setattr(torch.cuda, "synchronize", lambda device: entered.append("gathered"))
+    w = worker()
+    ids = [1, 2, 3, 6]
+    served = rows_of(w)[ids].numpy().tobytes()
+    out = P.copy_out(w, edge_dir(tmp_path), ids, [], False)
+    assert out["staged"] is True and entered[0] == "gathered"
+    assert cards[0].numpy().tobytes() == served                 # in the card's buffer at the stop's end
+    rows_of(w).zero_()                                          # what the engine writes next is not the edge's
+    P.flush(w)
+    assert entered == ["gathered", "a stream of its own"]
+    assert (tmp_path / "edge-0" / "rows-0.bin").read_bytes() == served
+    meta = json.loads((tmp_path / "edge-0" / "rows-0.json").read_text())
+    assert meta.pop("left_s") >= 0 and meta == {"rank": 0, "blocks": ids, "parts": [BLOCK_BYTES]}
+
+
+def test_a_card_with_no_room_and_a_host_have_no_buffer_for_the_gather(monkeypatch: pytest.MonkeyPatch) -> None:
+    out = P._Out()
+    assert out.staging(8, torch.device("cpu")) is None
+    asked = []
+
+    def empty(n, *, dtype, device):
+        asked.append(n)
+        if n > 16:
+            raise torch.OutOfMemoryError("CUDA out of memory")
+        return torch.zeros(n, dtype=dtype)
+
+    monkeypatch.setattr(torch, "empty", empty)
+    card = NS(type="cuda")
+    assert out.staging(8, card).numel() == 8 and asked == [10]
+    assert out.staging(10, card).numel() == 10 and asked == [10]                  # held and large enough: no new one
+    assert out.staging(64, card) is None and asked == [10, 80]
+    assert out.staging(8, card).numel() == 8 and asked == [10, 80, 10]
+
+
+def test_a_copy_off_the_card_that_fails_is_reported_at_the_next_edge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(P._Out, "staging", lambda self, need, device: torch.zeros(need, dtype=torch.uint8))
+    monkeypatch.setattr(torch.cuda, "synchronize", lambda device: None)
+    monkeypatch.setattr(torch.cuda, "device", lambda device: (_ for _ in ()).throw(RuntimeError("CUDA error: the card is gone")))
+    w = worker()
+    P.copy_out(w, edge_dir(tmp_path), [1, 2], [], False)
+    with pytest.raises(RuntimeError, match="the last edge's rows were not written.*the card is gone"):
+        P.flush(w)
+    assert not (tmp_path / "edge-0" / "rows-0.json").exists()
 
 
 def test_a_second_edge_reuses_the_host_buffer_once_the_first_is_written(tmp_path: Path) -> None:

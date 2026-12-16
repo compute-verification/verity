@@ -17,10 +17,13 @@ has the rows an earlier edge copied. `CarriedPool.take` writes the edge as one d
 - ``rows-R.bin`` and ``rows-R.json``: rank R's K/V bytes of the blocks this edge copied (`copy_out`), and the ids. vLLM
   keeps every layer's K/V in one buffer, a block's bytes in one run of it or in one run a layer, as the model's layout
   has it; the file holds each run's bytes of every copied block in ascending block id, run after run, and
-  ``rows-R.json`` each run's bytes a block (``parts``). The engine stops for the copy from the card to host memory
-  only; a thread of the worker writes the file, and ``rows-R.json`` appears once it is whole (`flush` waits for it).
-  The host memory is page-locked where the K/V is on a card, so the card copies into it with no second copy on the
-  host, and a rank's part of the copy's record says whether it was (``locked``). Locking pages costs about what a
+  ``rows-R.json`` each run's bytes a block (``parts``). Where the K/V is on a card that has room for them, the engine
+  stops only while the rows are gathered into a buffer on the card (``staged`` in a rank's part of the copy's record):
+  a thread of the worker then copies them to host memory on a CUDA stream of its own, while the engine serves, and
+  writes the file, and ``rows-R.json`` appears once it is whole (`flush` waits for it) with the seconds the rows took
+  to leave the card (``left_s``). Otherwise the engine stops for the copy to host memory, and the thread writes the
+  file. The host memory is page-locked where the K/V is on a card, so the card copies into it with no second copy on
+  the host, and a rank's part of the copy's record says whether it was (``locked``). Locking pages costs about what a
   copy into fresh ones does, so a rank's first copy locks `RESERVE` bytes whatever it copies: the first edge, which
   an engine takes before it serves, pays for the pages the edges after it copy into.
 
@@ -199,11 +202,14 @@ def _share(ids: Sequence[int], rank: int, ranks: int, shard: bool) -> Sequence[i
 
 class _Out:
     """A worker's side of the copy, kept from edge to edge: the host buffer the rows are copied into, which is reused
-    because fresh host pages cost about what the copy does (locking them costs as much, once), and the thread writing
-    the last edge's file from it."""
+    because fresh host pages cost about what the copy does (locking them costs as much, once), the card's buffer the
+    rows are gathered into where the K/V is on a card, with the stream they leave it on, and the thread that copies
+    the last edge's rows off the card and writes its file."""
 
     def __init__(self) -> None:
         self.host: Any = None
+        self.card: Any = None
+        self.stream: Any = None
         self.writer: threading.Thread | None = None
         self.failed: BaseException | None = None
 
@@ -231,15 +237,42 @@ class _Out:
                 self.host = torch.empty(need + need // 4, dtype=torch.uint8)
         return self.host[:need]
 
-    def write(self, stem: Path, meta: dict[str, Any], rows: Any) -> None:
+    def staging(self, need: int, device: Any) -> Any:
+        """``need`` bytes of the card ``device``'s memory, and nothing where ``device`` is no card or has no room for
+        them: the buffer it holds where that is large enough, else a new one a quarter larger."""
+        import torch
+
+        if device.type != "cuda":
+            return None
+        if self.card is None or self.card.numel() < need:
+            self.card = None
+            try:
+                self.card = torch.empty(need + need // 4, dtype=torch.uint8, device=device)
+            except torch.OutOfMemoryError:
+                return None
+        return self.card[:need]
+
+    def write(self, stem: Path, meta: dict[str, Any], rows: Any, card: Any = None) -> None:
+        """Start the thread that writes ``rows`` (host memory) and ``meta`` under ``stem``, first copying ``card``'s
+        bytes into ``rows`` where the rows are still on the card."""
         def run() -> None:
             try:
+                if card is not None:
+                    import torch
+
+                    t = time.monotonic()
+                    with torch.cuda.device(card.device):
+                        if self.stream is None:
+                            self.stream = torch.cuda.Stream()
+                        with torch.cuda.stream(self.stream):     # the engine's own stream does not wait for this copy
+                            rows.copy_(card)
+                    meta["left_s"] = time.monotonic() - t
                 tmp = stem.with_suffix(".bin.tmp")
                 with open(tmp, "wb") as f:
                     rows.numpy().tofile(f)
                 os.replace(tmp, stem.with_suffix(".bin"))
                 stem.with_suffix(".json").write_text(json.dumps(meta, separators=(",", ":")))
-            except OSError as e:             # reported by the next edge's wait
+            except (OSError, RuntimeError) as e:             # reported by the next edge's wait
                 self.failed = e
         self.writer = threading.Thread(target=run, name="carried-pool-writer")
         self.writer.start()
@@ -247,10 +280,11 @@ class _Out:
 
 def copy_out(worker: Any, directory: str, ids: Sequence[int], resumed: Sequence[str], shard: bool) -> dict[str, Any]:
     """In a worker (the executor's ``collective_rpc``): copy this rank's rows of the blocks ``ids`` (ascending), or
-    under ``shard`` its share of them, to host memory, part by part (`_parts`), each part's rows gathered on the card
-    and copied as one run, and start writing ``directory``/rows-RANK. Returns the rank, what it copied and how long it
-    took, a SHA-512 over `SAMPLE` of the blocks, the same on every rank, and each of ``resumed``'s sampling generator
-    (its seed and offset) where the runner keeps one."""
+    under ``shard`` its share of them, part by part (`_parts`), each part's rows gathered on the card and copied as
+    one run, into the card's buffer where it has one (`_Out.staging`) and else to host memory, and start the thread
+    that writes ``directory``/rows-RANK. Returns the rank, what it copied and how long it took, a SHA-512 over
+    `SAMPLE` of the blocks, the same on every rank, and each of ``resumed``'s sampling generator (its seed and offset)
+    where the runner keeps one."""
     import torch
 
     runner, rank = worker.model_runner, int(worker.rank)
@@ -264,6 +298,8 @@ def copy_out(worker: Any, directory: str, ids: Sequence[int], resumed: Sequence[
     ranks = int(worker.vllm_config.parallel_config.tensor_parallel_size)
     mine = list(_share(ids, rank, ranks, shard))
     host = out.buffer(len(mine) * sum(widths), lock=parts[0].is_cuda)
+    card = out.staging(len(mine) * sum(widths), parts[0].device)
+    into = host if card is None else card
     t1 = time.monotonic()
     pick = torch.as_tensor(mine, dtype=torch.long, device=parts[0].device)
     at = 0
@@ -271,8 +307,10 @@ def copy_out(worker: Any, directory: str, ids: Sequence[int], resumed: Sequence[
         step = max(1, CHUNK // width)
         for lo in range(0, len(mine), step):
             got = part.index_select(0, pick[lo:lo + step])
-            host[at:at + got.numel()].view(got.shape).copy_(got)
+            into[at:at + got.numel()].view(got.shape).copy_(got)
             at += got.numel()
+    if card is not None:
+        torch.cuda.synchronize(card.device)             # the rows are in the card's buffer before the engine's next step
     t2 = time.monotonic()
     digest = hashlib.sha512()
     sample = torch.as_tensor(ids[::max(1, len(ids) // SAMPLE)][:SAMPLE], dtype=torch.long, device=parts[0].device)
@@ -281,10 +319,10 @@ def copy_out(worker: Any, directory: str, ids: Sequence[int], resumed: Sequence[
     held = getattr(runner, "requests", None) or {}
     generators = {rid: [int(g.initial_seed()), int(g.get_offset())] for rid in resumed
                   if rid in held and (g := held[rid].generator) is not None}
-    out.write(Path(directory) / f"rows-{rank}", {"rank": rank, "blocks": mine, "parts": widths}, host)
+    out.write(Path(directory) / f"rows-{rank}", {"rank": rank, "blocks": mine, "parts": widths}, host, card)
     return {"rank": rank, "blocks": len(mine), "bytes": len(mine) * sum(widths), "parts": len(parts),
-            "locked": bool(host.is_pinned()), "wait_s": t1 - t0, "copy_s": t2 - t1, "sample": digest.hexdigest(),
-            "generators": generators}
+            "locked": bool(host.is_pinned()), "staged": card is not None, "wait_s": t1 - t0, "copy_s": t2 - t1,
+            "sample": digest.hexdigest(), "generators": generators}
 
 
 def flush(worker: Any) -> int:
