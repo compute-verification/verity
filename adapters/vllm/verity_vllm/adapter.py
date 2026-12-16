@@ -695,9 +695,21 @@ def _held_wire(source: Mapping[str, Any] | None, value: tuple[int, str, int, int
                interior: tuple[Mapping[str, Any], Any], first: int, step: int) -> dict[str, Any]:
     """A wire's value (``value``, `_value`'s of the interior) held to its source (`check.match.recorded.Recorded.source`,
     whose call ids are those of the replay whose step ``step`` begins at call ``first``): ``of`` what it is, and
-    for a value of the step ``same``, whether the interior hashed the two alike, or ``why`` it is not held."""
+    for a value of the step ``same``, whether the interior hashed the two alike, or ``why`` it is not held. Of a
+    source that is one of several, the value is held where the interior hashed it as one of them and differs where it
+    hashed every one of them otherwise; where none is a value of the step, it is as the first is; else it is not held."""
     if source is None:
         return {"of": None, "why": "the fold named no source"}
+    if source["of"] == "one of":
+        held = [_held_wire(one, value, interior, first, step) for one in source["sources"]]
+        if any(h.get("same") for h in held):
+            return {"of": "step", "same": True}
+        if all(h.get("same") is False for h in held):
+            return {"of": "step", "same": False}
+        if all(h["of"] in ("weight", "before") for h in held):
+            return held[0]
+        return next((h for h in held if h["of"] is None or "why" in h),
+                    {"of": None, "why": "a value unlike its sources of the step, whose other source is outside it"})
     if source["of"] != "step":
         return dict(source)
     index, rows = interior

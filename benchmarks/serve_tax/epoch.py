@@ -20,8 +20,8 @@ adapter's interface (`verity_vllm.adapter`), and what each step took.
    a circuit has no gate for), a ``gap`` (a call no Definition states) or ``unread`` (a call the fold failed on).
    With ``--check`` each sampled Call's Definition is evaluated on its recorded inputs and held to its recorded outputs
    (`check`). A sampled value passes where it is a wire whose value the interior hashed as it hashed its source's (a
-   value of the step), or whose source is outside the step's values (a weight, or bytes the step did not produce
-   before the wire: carried in or left by an earlier step), or where it is a Call whose value the last replay hashed
+   value of the step; of several possible sources, one of them), or whose every possible source is outside the step's
+   values (a weight, or bytes the step did not produce before the wire: carried in or left by an earlier step), or where it is a Call whose value the last replay hashed
    as the interior has it and whose Definition agrees; any other fails the epoch (``failed``, by what it is). Under
    ``--interior-steps`` the first coin also samples that many steps of each sampled block, and the interior committed
    before the second coin is theirs alone: the replay observes no other step, and a step outside them is never checked.

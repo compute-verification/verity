@@ -423,9 +423,10 @@ def test_a_float64_snapshot_reads_as_its_words(tmp_path: Path) -> None:
     assert store.extract(store.find(view, at=9), view).tolist() == words.tolist()
 
 
-def test_a_wires_source_is_the_one_tensor_it_copies_named_among_its_steps_values() -> None:
-    """A wire computes nothing, so the value it produces is one tensor's bytes, which the step's digests hold the
-    wire's to where that tensor is a value of the step."""
+def test_a_wires_source_is_a_tensor_of_the_call_as_it_was_named_among_its_steps_values() -> None:
+    """A wire computes nothing, so the value it produces is the bytes one of the call's tensors held before it, which
+    the step's digests hold the wire's to where that tensor is a value of the step: a handed tensor's own (read) or
+    another's (written), one of the two."""
     def view(alloc: int, offset: int = 0, n: int = 4) -> ViewDesc:
         return ViewDesc(alloc, offset, (n,), (1,), "float32", "cuda:0")
 
@@ -440,17 +441,21 @@ def test_a_wires_source_is_the_one_tensor_it_copies_named_among_its_steps_values
               *call(16, "aten.clone.default", [view(10, 0, 2)], view(16, 0, 2)),
               TritonLaunch(17, None, 1, "forward", "a.kernel", "", {"x": a}, {}, [], None, None, 0),
               *call(18, "aten.mm.default", [], view(10, 2, 2)), *call(19, "aten.clone.default", [a], view(19)),
-              *call(20, "aten.new_zeros.default", [b], view(20)))
+              *call(20, "aten.new_zeros.default", [b], view(20)),
+              TritonLaunch(21, None, 1, "forward", "a.copy", "", {"src": b, "dst": view(14)}, {}, [], None, None, 0))
     records = [(10, "outs"), (11, "outs"), (12, "outs"), (13, "outs"), (14, "outs"), (15, "outs"), (16, "outs"),
-               (17, "args.x"), (18, "outs"), (19, "outs"), (20, "outs")]
+               (17, "args.x"), (18, "outs"), (19, "outs"), (20, "outs"), (21, "args.dst")]
     res = NS(instances=[], body=NS(nodes={}), params=[])
     rec = R.Recorded(res, None, None, frozenset({W.alloc}), events)
     assert rec.source(11, "outs", records) == {"of": "step", "event": 10, "path": "outs"}    # a copy, of its source
     assert rec.source(12, "outs", records) == {"of": "step", "event": 10, "path": "outs"}    # in place, of itself
     assert rec.source(17, "args.x", records) == {"of": "step", "event": 12, "path": "outs"}  # handed: as it was
     assert rec.source(13, "outs", records) == {"of": "weight"} and rec.source(14, "outs", records) == {"of": "before"}
-    assert rec.source(15, "outs", records) == {"of": None, "why": "a result of a call of 2 other tensors"}
+    assert rec.source(15, "outs", records) == {"of": "one of", "sources": [{"of": "step", "event": 12, "path": "outs"},
+                                                                         {"of": "step", "event": 11, "path": "outs"}]}
+    assert rec.source(21, "args.dst", records) == {"of": "one of", "sources": [{"of": "step", "event": 14, "path": "outs"},
+                                                                             {"of": "step", "event": 11, "path": "outs"}]}
     assert rec.source(16, "outs", records) == {"of": None, "why": "bytes a value of the step covers in part"}
     assert rec.source(19, "outs", records) == {"of": None, "why": "bytes a value of the step covers in part"}
     assert rec.source(20, "outs", records) == {"of": "step", "event": 11, "path": "outs"}    # held, and differs
-    assert rec.source(21, "outs", records)["of"] is None
+    assert rec.source(22, "outs", records)["of"] is None

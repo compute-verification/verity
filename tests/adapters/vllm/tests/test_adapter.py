@@ -285,28 +285,39 @@ def test_an_interior_of_some_of_a_blocks_steps_observes_those_alone_and_holds_th
 
 
 def test_a_wires_value_is_held_to_its_sources_by_the_interiors_digests(replayed, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A wire computes nothing: its value is its source's, which the interior hashed too where it is a value of the step."""
+    """A wire computes nothing: its value is its source's, which the interior hashed too where it is a value of the step;
+    of a source that is one of several, the value is held where it is one of them."""
     jobs = []
 
     def name_calls(job: dict) -> dict:
         jobs.append(job)
         first = job["records"][0][0]
-        sources = {0: {"of": "weight"}, 1: {"of": None, "why": "a result of a call of 2 other tensors"},
-                   2: {"of": "step", "event": first, "path": "outs"}}
+
+        def step(at: int) -> dict:
+            return {"of": "step", "event": first + at, "path": "outs"}
+        sources = {(1, 1, 0): {"of": "weight"}, (1, 1, 1): {"of": None, "why": "a result of a call of no other tensor"},
+                   (1, 1, 2): step(0), (1, 2, 2): step(0),
+                   (1, 2, 0): {"of": "one of", "sources": [{"of": "before"}, step(2)]},
+                   (1, 2, 1): {"of": "one of", "sources": [step(0), step(1)]},
+                   (0, 1, 0): {"of": "one of", "sources": [{"of": "weight"}, {"of": "before"}]}}
+        rank = job["fold"]["rank"]
         return {"units": {e: {"kind": "wire", "op": "aten.copy_.default"} for e, _ in job["units"]},
-                "sources": {f"{e}:{p}": sources[e - first] for e, p in job["values"]}, "wanted": {},
+                "sources": {f"{e}:{p}": sources[rank, job["step"], e - first] for e, p in job["values"]}, "wanted": {},
                 "template": {"sha256": f"t{job['step']}", "units": 4}, "fold_s": 0.25}
     monkeypatch.setattr("verity_vllm.check.match.recorded.name_calls", name_calls)
     epoch = replayed.epoch
     rows = epoch.interior(1)[1][1]
     rows[5]["digest"] = rows[3]["digest"]      # rank 1, step 3: its value 2 hashed as its value 0
-    blocks = [A.StageTwo(1, 3, 2), A.StageTwo(1, 4, 2), A.StageTwo(1, 3, 0), A.StageTwo(1, 3, 1)]
+    blocks = [A.StageTwo(1, 3, 2), A.StageTwo(1, 4, 2), A.StageTwo(1, 3, 0), A.StageTwo(1, 3, 1), A.StageTwo(1, 4, 0),
+              A.StageTwo(1, 4, 1), A.StageTwo(0, 3, 0)]
     assert epoch.rematerialize_io(blocks) == {}
     assert [epoch.found[b]["source"] for b in blocks] == [
         {"of": "step", "same": True}, {"of": "step", "same": False}, {"of": "weight"},
-        {"of": None, "why": "a result of a call of 2 other tensors"}]
-    assert jobs[0]["records"] == [(1300, "outs"), (1301, "outs"), (1302, "outs")]
-    assert sorted(jobs[0]["values"]) == [(1300, "outs"), (1301, "outs"), (1302, "outs")]
+        {"of": None, "why": "a result of a call of no other tensor"},
+        {"of": None, "why": "a value unlike its sources of the step, whose other source is outside it"},
+        {"of": "step", "same": True}, {"of": "weight"}]
+    assert jobs[1]["records"] == [(1300, "outs"), (1301, "outs"), (1302, "outs")]
+    assert sorted(jobs[1]["values"]) == [(1300, "outs"), (1301, "outs"), (1302, "outs")]
 
 
 def test_a_stage_two_blocks_values_are_those_of_the_call_that_produced_its_value_from_two_more_replays(replayed, tmp_path: Path) -> None:

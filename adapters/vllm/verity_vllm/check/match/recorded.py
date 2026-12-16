@@ -291,36 +291,36 @@ class Recorded:
     def source(self, event: int, path: str, records: Iterable[tuple[int, str]]) -> dict[str, Any]:
         """Where the value a wire produced (``event``'s tensor at ``path``, `produced`'s ``wire``) comes from, among
         the values of its step, ``records`` (each the id of the call that produced it and its path there, in their
-        order: the step's digests). A wire computes nothing, so its value is one tensor's bytes: of a tensor it
-        returns, the one other tensor of the call outside the result's storage (none: the result as it was before the
-        call, a call that writes in place what it was handed); of a tensor it is handed, that tensor as it was before
-        the call. That source is, by ``of``: ``step``, the last value of the step before the call that spans the same
-        bytes (its ``event`` and ``path``), whose digest the wire's is held to; ``weight``, a registered value;
-        ``before``, bytes no value of the step before the call touched (carried in, or left by an earlier step); or
-        None with ``why``: a call of several other tensors or of none, or bytes a value of the step covers only in
-        part."""
+        order: the step's digests). A wire computes nothing, so its value is the bytes one of the call's tensors held
+        before it: of a tensor it returns, another tensor of the call outside the result's storage (none: the result
+        as it was, of a call that hands back in place what it was handed); of a tensor it is handed, that tensor as it
+        was (it read it) or another tensor of the call (it wrote it). Each such bytes are, by ``of``: ``step``, the last value
+        of the step before the call that spans the same bytes (its ``event`` and ``path``), whose digest the wire's is
+        held to; ``weight``, a registered value; ``before``, bytes no value of the step before the call touched
+        (carried in, or left by an earlier step); or None with ``why``: bytes a value of the step covers only in part.
+        Of several, the source is ``one of`` them (``sources``); of none, it is None with ``why``."""
         view = self._views.get((event, path))
         if view is None:
             return {"of": None, "why": "the log names no tensor of the call at the value's path"}
+        mine = [v for (e, p), v in self._views.items() if e == event and p != path and not p.startswith("outs")]
+        others = [_span(v) for v in mine if v.alloc != view.alloc]
         if path.startswith("outs"):
-            mine = [v for (e, p), v in self._views.items() if e == event and p != path and not p.startswith("outs")]
-            others = list(dict.fromkeys(_span(v) for v in mine if v.alloc != view.alloc))
-            if len(others) > 1:
-                return {"of": None, "why": f"a result of a call of {len(others)} other tensors"}
-            if not others and not any(v.alloc == view.alloc for v in mine):
-                return {"of": None, "why": "a result of a call of no other tensor"}
-            want = others[0] if others else _span(view)
+            wants = others or ([_span(view)] if any(v.alloc == view.alloc for v in mine) else [])
         else:
-            want = _span(view)
+            wants = [_span(view), *others]
+        wants = list(dict.fromkeys(wants))
+        if not wants:
+            return {"of": None, "why": "a result of a call of no other tensor"}
+        records = [(e, p, _span(v)) for e, p in records if e < event and (v := self._views.get((e, p))) is not None]
+        found = [self._bytes(want, records) for want in wants]
+        return found[0] if len(found) == 1 else {"of": "one of", "sources": found}
+
+    def _bytes(self, want: tuple[int, int, int], records: list[tuple[int, str, tuple[int, int, int]]]) -> dict[str, Any]:
+        """What the bytes ``want`` spans (an allocation, its first byte and how many) are before a call, of the step's
+        values before it, ``records`` (`source`'s ``of``)."""
         touched = False
         found = None
-        for e, p in records:
-            if e >= event:
-                break
-            v = self._views.get((e, p))
-            if v is None:
-                continue
-            got = _span(v)
+        for e, p, got in records:
             if got == want:
                 found = (e, p)
             elif got[0] == want[0] and got[1] < want[1] + want[2] and want[1] < got[1] + got[2]:
