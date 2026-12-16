@@ -23,12 +23,14 @@ adapter's interface (`verity_vllm.adapter`), and what each step took.
    has it and whose Definition agrees; any other fails the epoch (``failed``, by what it is). Under
    ``--interior-steps`` the first coin also samples that many steps of each sampled block, and the interior committed
    before the second coin is theirs alone: the replay observes no other step, and a step outside them is never checked.
-   Each step the replays folded is held to the description compiled before the coin (``described``, `held_to_fold`):
-   reported, and no part of ``passed`` while the description refuses a step with a prompt's rows.
+   Each step the replays folded is held to the description compiled before the coin (``described``, `held_to_fold`:
+   its wires, by digest, to the fold's template of the step): reported, and no part of ``passed`` while the description
+   states no wires for some steps.
 
 The interior's values are hashed on the host, from copies of the card's memory that are dropped once hashed. Its
 commitment lists a step's values in one row, so opening one shows the step's other digests. A Call's operands are read
-where the engine's call read them: that each is the result the description wires to it is not checked here.
+where the engine's call read them: that each is the result the description wires to it is held only as far as
+`held_to_fold` holds the folded steps' wires.
 
 epoch.json has what each step took and found, and holds no request value: the replays' records stay in the epoch's
 directory, which ``--release`` deletes at the end (`Epoch.release`). The second engine's own edges go under
@@ -180,7 +182,8 @@ def opened(over: Any, at: int, step: Any, tables: list, key: Any) -> bool:
 
 def described(circuit: list[dict[str, Any]], advice: list[dict[str, Any]], compile_s: float, sizes: tuple[int, int]) -> dict[str, Any]:
     """What the description holds and what compiling it took: its records and bytes over the advice's, its templates
-    and units, those of them that name no Definition (``gap_units_by_call``: by the call that has none), and the
+    and units, those of them that name no Definition (``gap_units_by_call``: by the call that has none), the steps it
+    wires and why it states no wires for the others (``unwired``, by reason), and the
     compiler's seconds a step (``compile_s``: its step function's, over the advice) beside the engine's own (the
     median seconds between two steps' outputs by the advice's clock, and ``engine_s_per_step_mean``, their mean)."""
     templates = {r["template"]: r for r in circuit if r["kind"] == "template"}
@@ -199,6 +202,8 @@ def described(circuit: list[dict[str, Any]], advice: list[dict[str, Any]], compi
             "bytes_per_advice_byte": sizes[1] / sizes[0] if sizes[0] else None, "steps": len(steps),
             "templates": len(templates), "units": sum(units.values()), "gap_templates": len(gaps),
             "gap_units": sum(units[t] for t in gaps), "gap_units_by_call": dict(calls.most_common()),
+            "wired_steps": sum(1 for r in circuit if r["kind"] == "step" and r.get("wires")),
+            "unwired": dict(Counter(r["unwired"] for r in circuit if r["kind"] == "step" and "unwired" in r).most_common()),
             "compile_s": compile_s, "compile_s_per_step": compile_s / len(steps) if steps else None,
             "engine_s_per_step": statistics.median(between) if between else None,
             "engine_s_per_step_mean": statistics.mean(between) if between else None}
@@ -260,11 +265,16 @@ def tally(epoch: Any, blocks: list[Any], values: Mapping[Any, Any], evaluated: b
 def held_to_fold(circuit: list[dict[str, Any]], folded: Mapping[str, Any], directory: Path) -> dict[str, Any]:
     """The description ``circuit`` held to the fold of the steps a replay logged (``folded``: `Epoch.replays`'
     ``templates``, by ``rank/step``, each with the digest its step's template is filed under in ``directory``): a step
-    agrees where the fold's Calls, counted by Definition, are the description's units of the step at that rank, a
-    constant aside (the description states no unit of one), and neither holds a gap. ``differ`` has each step that
-    does not: the Definitions whose counts differ, the description's units that are gaps, and the engine's calls the
-    fold has no Definition for or did not read."""
+    agrees where the description wires it and its wires at that rank (`wiring.expand`) are the template's units, by
+    digest, and the fold holds no gap and read every call. ``differ`` has each step that does not: where its wires first
+    part from the fold's (`wiring.first_difference`: the call, and its Definition, its site or which operand's source),
+    or why the description states none (``unwired``) with the Definitions whose counts differ, a constant aside (the
+    description counts no unit of one), and the description's units that are gaps; and the engine's calls the fold has
+    no Definition for or did not read."""
+    from verity_vllm.program.predict.wiring import digest, expand, first_difference
     templates = {r["template"]: r for r in circuit if r["kind"] == "template"}
+    segments = {r["segment"]: r["units"] for r in circuit if r["kind"] == "segment"}
+    wirings = {r["wiring"]: r["items"] for r in circuit if r["kind"] == "wiring"}
     steps = {r["step"]: r for r in circuit if r["kind"] == "step"}
     agree, differ = 0, []
     for where, summary in folded.items():
@@ -274,24 +284,31 @@ def held_to_fold(circuit: list[dict[str, Any]], folded: Mapping[str, Any], direc
             continue
         with gzip.open(Path(directory) / f"{summary['sha256']}.json.gz", "rb") as f:
             fold = json.load(f)
+        fold_gaps = sum(fold["gaps"].values()) + fold["unread"]
+        mine = steps.get(step) or {"unwired": "the description holds no such step"}
+        wires = mine.get("wires")
+        if wires:
+            units = expand(wirings[wires["wiring"]], segments, wires["params"], rank)
+            if digest(units) == digest(fold["units"]) and not fold_gaps:
+                agree += 1
+            else:
+                differ.append({"rank": rank, "step": step, "first": first_difference(units, fold["units"]), "fold_gaps": fold_gaps})
+            continue
         want: Counter[str] = Counter()
         for definition, _, _, n in fold["units"]:
             if not definition.startswith("Const"):
                 want[definition] += n
-        mine: Counter[str] = Counter()
+        counted: Counter[str] = Counter()
         gaps = 0
-        for t, n, _ in steps[step]["units"] if step in steps else ():
+        for t, n, _ in mine.get("units", ()):
             one = templates[t]
             if "gap" in one:
                 gaps += n
             else:
-                mine[one["id"] if "id" in one else one["ids"][rank]] += n
-        definitions = sum(1 for i in mine.keys() | want.keys() if mine.get(i, 0) != want.get(i, 0))
-        fold_gaps = sum(fold["gaps"].values()) + fold["unread"]
-        if definitions or gaps or fold_gaps:
-            differ.append({"rank": rank, "step": step, "definitions": definitions, "described_gaps": gaps, "fold_gaps": fold_gaps})
-        else:
-            agree += 1
+                counted[one["id"] if "id" in one else one["ids"][rank]] += n
+        definitions = sum(1 for i in counted.keys() | want.keys() if counted.get(i, 0) != want.get(i, 0))
+        differ.append({"rank": rank, "step": step, "unwired": mine.get("unwired", "the step states no wires"),
+                       "definitions": definitions, "described_gaps": gaps, "fold_gaps": fold_gaps})
     return {"steps": len(folded), "agree": agree, "differ": differ}
 
 

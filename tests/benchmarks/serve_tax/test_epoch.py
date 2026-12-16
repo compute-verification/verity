@@ -279,20 +279,26 @@ def test_the_boundary_the_close_took_costs_its_copy_where_it_cut_a_request_too(a
 
 
 def test_a_folded_step_is_held_to_the_description_compiled_before_the_coin(tmp_path: Path) -> None:
-    """A step agrees where, at its rank, the fold's Calls by Definition are the description's units (a rank's own id of
-    a template that has one a rank, a constant left out) and neither holds a gap; each other step says how it differs."""
+    """A step agrees where its wires at the rank are the fold's units by digest and the fold holds no gap; a step whose
+    wires differ names the first call that does, and a step without wires says why, with its Definition counts."""
+    from verity_vllm.program.predict.wiring import named
+    seg = [["A_v1{N=1}", "s", [], "$(p0)"], ["S_v1{START=$(4*r)}", "s", [], 2], ["A_v1{N=1}", "t", [], 3]]
+    wiring = [[named(seg), []]]
     circuit = [{"kind": "template", "template": 0, "id": "A_v1{N=1}"},
                {"kind": "template", "template": 1, "ids": ["S_v1{START=0}", "S_v1{START=4}"]},
                {"kind": "template", "template": 2, "gap": "no Definition", "route": "r", "what": "w"},
-               {"kind": "step", "step": 3, "block": 0, "units": [[0, 5, 0], [1, 2, 0]]},
-               {"kind": "step", "step": 4, "block": 0, "units": [[0, 5, 5], [2, 1, 0]]}]
+               {"kind": "segment", "segment": named(seg), "units": seg},
+               {"kind": "wiring", "wiring": named(wiring), "items": wiring},
+               {"kind": "step", "step": 3, "block": 0, "units": [[0, 5, 0], [1, 2, 0]], "wires": {"wiring": named(wiring), "params": [2]}},
+               {"kind": "step", "step": 4, "block": 0, "units": [[0, 5, 5], [2, 1, 0]], "unwired": "a prompt's rows"}]
     with gzip.open(tmp_path / "x.json.gz", "wt") as f:
-        json.dump({"units": [["A_v1{N=1}", "s", [], 2], ["S_v1{START=4}", "s", [], 2], ["A_v1{N=1}", "t", [], 3],
-                             ["Const8[0x00]_v1", "c", [], 7]], "count": 14, "gaps": {}, "calls": 9, "unread": 0}, f)
+        json.dump({"units": [["A_v1{N=1}", "s", [], 2], ["S_v1{START=4}", "s", [], 2], ["A_v1{N=1}", "t", [], 3]],
+                   "count": 7, "gaps": {}, "calls": 9, "unread": 0}, f)
     folded = {"1/3": {"sha256": "x"}, "0/3": {"sha256": "x"}, "1/4": {"sha256": "x"}, "0/5": None}
     assert E.held_to_fold(circuit, folded, tmp_path) == {"steps": 4, "agree": 1, "differ": [
-        {"rank": 0, "step": 3, "definitions": 2, "described_gaps": 0, "fold_gaps": 0},
-        {"rank": 1, "step": 4, "definitions": 1, "described_gaps": 1, "fold_gaps": 0},
+        {"rank": 0, "step": 3, "first": "call 2: the Definition S_v1{START=0} where the fold has S_v1{START=4} (at s)",
+         "fold_gaps": 0},
+        {"rank": 1, "step": 4, "unwired": "a prompt's rows", "definitions": 1, "described_gaps": 1, "fold_gaps": 0},
         {"rank": 0, "step": 5, "unread": True}]}
 
 

@@ -142,6 +142,9 @@ PUBLIC = {
                                                 "block's fresh bits), which benchmarks/inference_only prices",
     "verity_vllm.program.predict.window_weights": "I7: the window circuit's weights, the committer's registration and the "
                                                   "verifier's pins of it",
+    "verity_vllm.program.predict.wiring": "I7: a step's wires as the epoch's description states them and their expansion "
+                                          "to the fold's units (expand, digest, first_difference), which "
+                                          "benchmarks/serve_tax holds to the fold",
     "verity_vllm.pipeline.expert_tables": "I7: the per-expert cut's tables, their layout and record, the committer's "
                                           "registration of a TP rank's and the verifier's pin of it (tp-register-tables)",
     "verity_vllm.commit.history_tables": "I7: the committer's history tables of DSA's long rows by table reads, one a "
