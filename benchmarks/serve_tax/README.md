@@ -149,7 +149,9 @@ steps of each sampled block, and the interior committed before the second coin i
 other step). `EPOCH_FOLD_S` bounds each fold, a step of a rank, in seconds: one stopped leaves its step's values
 unread, which fails the epoch; `EPOCH_WORKERS` is how many folds run at once, and `EPOCH_MAX_S` bounds the whole step.
 epoch.json has what each step took, what the boundaries cost of the serving, each sampled block's values by what
-produced them, and what of the served launch φ leaves out.
+produced them, each folded step held to the description compiled before the coin (`described`: the steps whose Calls,
+by Definition, are the description's units, and how each other step differs; no part of `passed`), and what of the
+served launch φ leaves out.
 
 The workload is the trace corpus's (`benchmarks/network_e2e/traces`: C4 prompts of 16 to 1,024 tokens, about 60% behind
 one of eight shared prefixes, max_tokens of 64 or 256) under Poisson arrivals, every request decoding to its max_tokens

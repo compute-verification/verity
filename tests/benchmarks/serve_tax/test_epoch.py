@@ -3,6 +3,7 @@ written by hand as the engine core's plugin writes one, with a stand-in for the 
 its recordings."""
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import shutil
@@ -136,6 +137,9 @@ def adapter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
                         "twin": [{"compared": 2, "agree": True}, {"compared": 2, "agree": False, "first_diff": [1]},
                                  {"compared": 0, "agree": None, "why": "LookupError: no weight source"}][e % 100]}
         return {"units": got, "fold_s": 0.5}
+    (tmp_path / A.TEMPLATES).mkdir()
+    with gzip.open(tmp_path / A.TEMPLATES / "t.json.gz", "wt") as f:
+        json.dump({"units": [["Gemm_v1{N=2}", "site", [], 3]], "count": 3, "gaps": {"op.gap": 1}, "calls": 6, "unread": 1}, f)
     monkeypatch.setattr("verity_vllm.check.match.recorded.name_calls", lambda job: {
         "units": units(job), "wanted": {}, "template": {"sha256": "t", "units": 3}, "fold_s": 0.25})
     monkeypatch.setattr("verity_vllm.check.match.recorded.read_calls", read_calls)
@@ -263,6 +267,31 @@ def test_an_epoch_whose_sampled_values_are_wires_and_calls_that_agree_passes(ada
     out = E.through(adapter, b"\1" * 32, 1, 12, lambda o: None, evaluate=True)
     (t,) = out["stage_two"]
     assert t["failed"] == {} and out["passed"] is True and t["check"]["agree"] == t["kinds"]["call"] > 0
+
+
+def test_a_folded_step_is_held_to_the_description_compiled_before_the_coin(tmp_path: Path) -> None:
+    """A step agrees where, at its rank, the fold's Calls by Definition are the description's units (a rank's own id of
+    a template that has one a rank, a constant left out) and neither holds a gap; each other step says how it differs."""
+    circuit = [{"kind": "template", "template": 0, "id": "A_v1{N=1}"},
+               {"kind": "template", "template": 1, "ids": ["S_v1{START=0}", "S_v1{START=4}"]},
+               {"kind": "template", "template": 2, "gap": "no Definition", "route": "r", "what": "w"},
+               {"kind": "step", "step": 3, "block": 0, "units": [[0, 5, 0], [1, 2, 0]]},
+               {"kind": "step", "step": 4, "block": 0, "units": [[0, 5, 5], [2, 1, 0]]}]
+    with gzip.open(tmp_path / "x.json.gz", "wt") as f:
+        json.dump({"units": [["A_v1{N=1}", "s", [], 2], ["S_v1{START=4}", "s", [], 2], ["A_v1{N=1}", "t", [], 3],
+                             ["Const8[0x00]_v1", "c", [], 7]], "count": 14, "gaps": {}, "calls": 9, "unread": 0}, f)
+    folded = {"1/3": {"sha256": "x"}, "0/3": {"sha256": "x"}, "1/4": {"sha256": "x"}, "0/5": None}
+    assert E.held_to_fold(circuit, folded, tmp_path) == {"steps": 4, "agree": 1, "differ": [
+        {"rank": 0, "step": 3, "definitions": 2, "described_gaps": 0, "fold_gaps": 0},
+        {"rank": 1, "step": 4, "definitions": 1, "described_gaps": 1, "fold_gaps": 0},
+        {"rank": 0, "step": 5, "unread": True}]}
+
+
+def test_an_epochs_folded_steps_are_reported_against_its_description(adapter) -> None:
+    out = E.through(adapter, b"\1" * 32, 1, 3, lambda o: None)
+    (t,) = out["stage_two"]
+    assert t["described"]["steps"] == len(t["replay"]["templates"]) == len(t["described"]["differ"]) > 0
+    assert all(d["fold_gaps"] == 2 and d["definitions"] > 0 for d in t["described"]["differ"]) and t["described"]["agree"] == 0
 
 
 def test_a_replay_that_is_not_the_served_block_is_reported_and_not_committed(adapter) -> None:

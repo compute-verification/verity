@@ -23,6 +23,8 @@ adapter's interface (`verity_vllm.adapter`), and what each step took.
    has it and whose Definition agrees; any other fails the epoch (``failed``, by what it is). Under
    ``--interior-steps`` the first coin also samples that many steps of each sampled block, and the interior committed
    before the second coin is theirs alone: the replay observes no other step, and a step outside them is never checked.
+   Each step the replays folded is held to the description compiled before the coin (``described``, `held_to_fold`):
+   reported, and no part of ``passed`` while the description refuses a step with a prompt's rows.
 
 The interior's values are hashed on the host, from copies of the card's memory that are dropped once hashed. Its
 commitment lists a step's values in one row, so opening one shows the step's other digests. A Call's operands are read
@@ -36,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import gzip
 import json
 import re
 import statistics
@@ -61,7 +64,9 @@ ROW, CASE = "glm53__fp8__h200__tp8__b8__i256__o32__mixed-arrivals__greedy__eager
 #: the arm a replay of an epoch arm's block runs under: the served plugins and environment, with the cut and the carried
 #: pool in place of the epoch's record, which the second engine does not keep
 SECOND = "prod-carried"
-#: what of a served launch (its step trace's header) φ leaves out, for want of a φ that states it on this card
+#: what of a served launch (its step trace's header) φ leaves out, for want of a φ that states it on this card. The
+#: compiler reads the first two from the advice's header: an engine drafting with its MTP layer over an fp8 cache
+#: compiles to what it serves (`program.predict.served_needs`)
 LEFT_OUT = ("kv_cache_dtype", "speculative", "max_model_len")
 STAGE_ONE, STAGE_TWO = "verity/serve-tax/stage-one/v1", "verity/serve-tax/stage-two/v2"
 #: the tag of the domain of an epoch's tree over its stage-one blocks' roots
@@ -252,6 +257,44 @@ def tally(epoch: Any, blocks: list[Any], values: Mapping[Any, Any], evaluated: b
     return {"kinds": dict(kinds), **{k: dict(v.most_common()) for k, v in by.items()}, "not_committed": not_committed}
 
 
+def held_to_fold(circuit: list[dict[str, Any]], folded: Mapping[str, Any], directory: Path) -> dict[str, Any]:
+    """The description ``circuit`` held to the fold of the steps a replay logged (``folded``: `Epoch.replays`'
+    ``templates``, by ``rank/step``, each with the digest its step's template is filed under in ``directory``): a step
+    agrees where the fold's Calls, counted by Definition, are the description's units of the step at that rank, a
+    constant aside (the description states no unit of one), and neither holds a gap. ``differ`` has each step that
+    does not: the Definitions whose counts differ, the description's units that are gaps, and the engine's calls the
+    fold has no Definition for or did not read."""
+    templates = {r["template"]: r for r in circuit if r["kind"] == "template"}
+    steps = {r["step"]: r for r in circuit if r["kind"] == "step"}
+    agree, differ = 0, []
+    for where, summary in folded.items():
+        rank, step = (int(x) for x in where.split("/"))
+        if not summary:
+            differ.append({"rank": rank, "step": step, "unread": True})
+            continue
+        with gzip.open(Path(directory) / f"{summary['sha256']}.json.gz", "rb") as f:
+            fold = json.load(f)
+        want: Counter[str] = Counter()
+        for definition, _, _, n in fold["units"]:
+            if not definition.startswith("Const"):
+                want[definition] += n
+        mine: Counter[str] = Counter()
+        gaps = 0
+        for t, n, _ in steps[step]["units"] if step in steps else ():
+            one = templates[t]
+            if "gap" in one:
+                gaps += n
+            else:
+                mine[one["id"] if "id" in one else one["ids"][rank]] += n
+        definitions = sum(1 for i in mine.keys() | want.keys() if mine.get(i, 0) != want.get(i, 0))
+        fold_gaps = sum(fold["gaps"].values()) + fold["unread"]
+        if definitions or gaps or fold_gaps:
+            differ.append({"rank": rank, "step": step, "definitions": definitions, "described_gaps": gaps, "fold_gaps": fold_gaps})
+        else:
+            agree += 1
+    return {"steps": len(folded), "agree": agree, "differ": differ}
+
+
 def check(epoch: Any, blocks: list[Any]) -> dict[str, Any]:
     """Of ``blocks``, the stage-two blocks ``epoch`` rematerialized, how many Calls the adapter evaluated on their
     recorded inputs and found to give their recorded outputs (`Epoch.found`'s ``twin``), each that differs, and why
@@ -277,7 +320,7 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
     ``n_steps`` a sampled block's interior is that of ``n_steps`` of its steps, sampled with the first coin."""
     from verity.commitments import row_table as RT
     from verity.commitments.randomness import derive
-    from verity_vllm.adapter import Epoch, StageOne
+    from verity_vllm.adapter import TEMPLATES, Epoch, StageOne
     from verity_vllm.pipeline import epoch_plugin as EP
     from verity_vllm.program.predict.common import Unexpressible
 
@@ -377,6 +420,8 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
             continue
         one |= {"rematerialize_s": time.monotonic() - t, "replay": epoch.replays[k], "rematerialized": len(values),
                 **tally(epoch, mine, values, evaluate)}
+        if circuit:
+            one["described"] = held_to_fold(circuit, epoch.replays[k].get("templates") or {}, epoch.dir / TEMPLATES)
         committed = [commit(step.root, 1 + i, values[b])[2] for i, b in enumerate(mine) if b in values]
         one["commit"] = {"bytes": sum(c["bytes"] for c in committed), "s": sum(c["s"] for c in committed)}
         if evaluate:
