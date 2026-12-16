@@ -5,30 +5,31 @@ inside a lifetime and the spread between lifetimes and their startups leave it.
 **The estimate.** A pass's seconds (from its users' first send to the last one's last answer, as the benchmark's cost
 counts them) on a log scale are fitted, over every counted pass of both arms, by least squares on: a level for each
 server lifetime; the epoch on (a pass of ours before its switch), whose coefficient d is the cost, exp(d) - 1 of
-serving time; with a lifetime of stock switched alike, the side after the switch (``after``), common to both arms, so
-that a lifetime's drift between its two sides is stock's and d is the difference in differences; and the log of the
-pass's engine steps, read off vLLM's own counters for both arms (`serve_tax.SCHEDULE`), since the steps the same
-requests take vary from pass to pass with the drafts the model accepts. The interval is Student's t at the fit's
-residual degrees of freedom. A design is named by what it serves: ``on then off`` (ours's lifetimes alone switched)
-or ``on then off, stock split alike``.
+serving time; and with a lifetime of stock switched alike, the side after the switch (``after``), common to both arms,
+so that a lifetime's drift between its two sides is stock's and d is the difference in differences. The interval is
+Student's t at the fit's residual degrees of freedom. This is the whole effect: the same requests' serving time with
+the epoch on over off, whatever the epoch does on the way, the batches its boundaries reshape included. A design is
+named by what it serves: ``on then off`` (ours's lifetimes alone switched) or ``on then off, stock split alike``.
+
+Beside it, in no verdict: ``at_equal_steps``, the same fit with the log of the pass's engine steps (vLLM's own
+counters, `serve_tax.SCHEDULE`) added, which is the cost at equal engine steps and the whole effect only where the
+epoch moves no step; and ``steps``, the epoch's effect on a pass's engine steps under the same fit. A boundary stops
+and resumes every running request, so the steps the same requests take are the epoch's to move.
 
 **What it rests on**, each beside the estimate where the passes can test it:
 
 - *no carry-over*: what the epoch did while on changes nothing after it is closed, so ours's passes after the switch
-  are its parent's. ``carry_over`` is ours's side after the switch over stock's, each lifetime's mean of its seconds
-  at the fitted steps, with its t interval over lifetimes (stock's side after the switch where its lifetimes were
-  switched, else all of them); ``preemptions`` counts the requests ours preempted on each side (the epoch's cuts
-  preempt the requests running at a boundary, so the side after the switch has none where the epoch is off).
+  are its parent's. ``carry_over`` is ours's side after the switch over stock's, each lifetime's mean of its log
+  seconds, with its t interval over lifetimes (stock's side after the switch where its lifetimes were switched, else
+  all of them); ``preemptions`` counts the requests ours preempted on each side (the epoch's cuts preempt the requests
+  running at a boundary, so the side after the switch has none where the epoch is off).
 - *no drift* (``on then off`` alone): a lifetime's later passes serve as fast as its earlier ones. With stock split
-  alike it is not assumed: ``noise_floor`` is stock's side after the switch over its side before it, at the fitted
-  steps, which the difference in differences takes off.
-- *steps not moved by the epoch*: the estimate is the cost at equal engine steps. ``steps`` is the epoch's effect on
-  a pass's engine steps under the same fit, and ``unadjusted`` the cost fitted without them; where the steps'
-  interval leaves out 0, the epoch moved them and the two differ by more than chance.
+  alike it is not assumed: ``noise_floor`` is stock's side after the switch over its side before it, which the
+  difference in differences takes off.
 
-The verdict is the benchmark's: under the target where the interval's upper end is at or under it, over where its
-lower end is over it, else not shown; ``resolved`` says whether the interval's half-width is at most half the target,
-the width at which a cost at half the target shows under it.
+The verdict is the benchmark's, on the whole effect: under the target where the interval's upper end is at or under
+it, over where its lower end is over it, else not shown; ``resolved`` says whether the interval's half-width is at
+most half the target, the width at which a cost at half the target shows under it.
 """
 from __future__ import annotations
 
@@ -145,14 +146,14 @@ def verdict(ci: list[float] | None, target: float) -> str:
     return UNDER if ci[1] <= target / 100 else OVER if ci[0] > target / 100 else NOT_SHOWN
 
 
-def carry_over(rows: list[dict], slope: float, split: bool) -> dict | None:
+def carry_over(rows: list[dict], split: bool) -> dict | None:
     """Ours's side after the switch over stock's (stock's side after the switch where ``split``, else all of its
-    passes), each lifetime's mean log seconds at the fitted ``slope`` of log steps, with a t interval over lifetimes.
+    passes), each lifetime's mean log seconds, with a t interval over lifetimes.
     None where the lifetimes leave no degree of freedom."""
     means: dict[str, list[float]] = {}
     for r in rows:
         if (r["side"] == "ours" and r["switched"]) or (r["side"] == "stock" and (r["switched"] or not split)):
-            means.setdefault(r["lifetime"], []).append(math.log(r["seconds"]) - slope * math.log(r["steps"]))
+            means.setdefault(r["lifetime"], []).append(math.log(r["seconds"]))
     o = [sum(v) / len(v) for k, v in means.items() if k.startswith("ours.")]
     s = [sum(v) / len(v) for k, v in means.items() if k.startswith("stock.")]
     df = len(o) + len(s) - 2
@@ -186,21 +187,23 @@ def estimate(rows: list[dict], target: float) -> dict:
                                           "output tokens)"}
     split = bool(stock_split)
     rows = [r for r in rows if r["side"] == "stock" or r["lifetime"] in ours_split]
-    steps = all(r["steps"] for r in rows)
-    f = fit(rows, split, steps)
+    f = fit(rows, split, False)
     if f is None:
         return {"measured": False, "why": "the passes leave the fit no degree of freedom"}
     d, se = f["on"]
     ci = interval(d, se, f["df"])
     half = (ci[1] - ci[0]) / 2
-    raw = fit(rows, split, False)
-    moved = None
-    if steps:
+    held = moved = None
+    if all(r["steps"] for r in rows):
+        h = fit(rows, split, True)
+        if h:
+            hci = interval(*h["on"], h["df"])
+            held = {"value": math.expm1(h["on"][0]), "ci95": hci, "half_width": (hci[1] - hci[0]) / 2,
+                    "slope": h["slope"], "residual_sd": h["sd"], "df": h["df"]}
         s = fit([r | {"seconds": r["steps"]} for r in rows], split, False)
-        moved = s and {"value": math.expm1(s["on"][0]), "ci95": interval(*s["on"], s["df"])}
-        if moved:
+        if s:
+            moved = {"value": math.expm1(s["on"][0]), "ci95": interval(*s["on"], s["df"])}
             moved["moved"] = not moved["ci95"][0] <= 0 <= moved["ci95"][1]
-    slope = f["slope"][0] if steps else 0.0
     floor = None
     if split:
         a, ase = f["after"]
@@ -212,10 +215,8 @@ def estimate(rows: list[dict], target: float) -> dict:
               for k, after in (("on", False), ("off", True))}
     return {"measured": True, "design": SPLIT if split else ON_OFF, "value": math.expm1(d), "ci95": ci,
             "half_width": half, "resolved": half <= target / 200, "verdict": verdict(ci, target), "target": target,
-            "noise_floor": floor, "adjusted": "log engine steps" if steps else None,
-            "slope": f["slope"] if steps else None, "residual_sd": f["sd"], "df": f["df"],
-            "unadjusted": raw and {"value": math.expm1(raw["on"][0]), "ci95": interval(*raw["on"], raw["df"])},
-            "steps": moved, "carry_over": carry_over(rows, slope, split), "preemptions": counts,
+            "noise_floor": floor, "residual_sd": f["sd"], "df": f["df"], "at_equal_steps": held, "steps": moved,
+            "carry_over": carry_over(rows, split), "preemptions": counts,
             "passes": {"ours_on": sum(not r["switched"] for r in ours), "ours_off": sum(bool(r["switched"]) for r in ours),
                        "stock": len(rows) - len(ours)},
             "lifetimes": {"ours": len(ours_split), "stock": len({r["lifetime"] for r in rows if r["side"] == "stock"}),
@@ -230,7 +231,8 @@ def cost(stock: dict, ours: dict, load: str, target: float) -> dict:
         return e
     return {"measured": True, "value": e["value"], "verdict": e["verdict"], "target": target,
             "noise_floor": e["noise_floor"], "same_work": True, "stands": False, "metric": None,
-            "how": {"by": f"switched lifetimes, {e['design']}: the epoch's coefficient on log seconds (switched.py)"},
+            "how": {"by": f"switched lifetimes, {e['design']}: the epoch's coefficient on log seconds, its whole effect "
+                          "(switched.py); the cost at equal engine steps beside it, in no verdict"},
             "switched": e}
 
 
@@ -247,19 +249,20 @@ def text(c: dict, stock: str, ours: str) -> list[str]:
     e = c["switched"]
     lives, n = e["lifetimes"], e["passes"]
     said = {UNDER: "yes", OVER: "NO, the lower end of the interval is over it", NOT_SHOWN: "not shown"}[c["verdict"]]
-    lines = [f"cost: {ours} over {stock} {_pct(e['value'])} of serving time, 95% interval{_ci(e)}, half-width "
-             f"{100 * e['half_width']:.2f} points; under {e['target']:g}%: {said}; "
+    lines = [f"cost: {ours} over {stock} {_pct(e['value'])} of serving time, its whole effect, 95% interval{_ci(e)}, "
+             f"half-width {100 * e['half_width']:.2f} points; under {e['target']:g}%: {said}; "
              f"{'resolved' if e['resolved'] else 'NOT resolved'} (half-width at most {e['target'] / 2:g} points)",
              f"  {e['design']}: {lives['ours']} lifetime{'s' * (lives['ours'] != 1)} of {ours}, {n['ours_on']} passes on "
              f"and {n['ours_off']} off; {lives['stock']} of {stock} ({lives['stock_split']} split), {n['stock']} passes; "
-             f"{e['df']} degrees of freedom, residual {100 * e['residual_sd']:.2f}% a pass"
-             + (f", at the fitted {e['slope'][0]:.2f} of log steps" if e["slope"] else ", not adjusted for steps")]
-    if e["unadjusted"]:
-        lines.append(f"  not adjusted for steps, in no verdict: {_pct(e['unadjusted']['value'])}{_ci(e['unadjusted'])}")
+             f"{e['df']} degrees of freedom, residual {100 * e['residual_sd']:.2f}% a pass"]
+    held = e["at_equal_steps"]
+    if held:
+        lines.append(f"  at equal engine steps, in no verdict (the whole effect only where the epoch moves no step): "
+                     f"{_pct(held['value'])}{_ci(held)}, at the fitted {held['slope'][0]:.2f} of log steps, residual "
+                     f"{100 * held['residual_sd']:.2f}% a pass")
     if e["steps"]:
         lines.append(f"  the epoch's effect on a pass's engine steps: {_pct(e['steps']['value'])}{_ci(e['steps'])}"
-                     + (" -- it MOVED them, so the cost at equal steps is not its whole effect" if e["steps"]["moved"]
-                        else ""))
+                     + (" -- it MOVED them" if e["steps"]["moved"] else ""))
     floor = e["noise_floor"]
     lines.append("  noise floor, taken off by the difference in differences: " + (
         f"{stock}'s side after its switch over before it {_pct(floor['value'])}{_ci(floor)}" if floor else

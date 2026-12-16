@@ -11,7 +11,8 @@ import switched as W
 
 LOAD = "agentic@4"
 #: the spreads measured on the full model's passes, on a log scale: between a lifetime's passes once steps are fitted,
-#: between lifetimes, and of a pass's engine steps; and the fitted slope of log seconds on log steps
+#: between lifetimes, and of a pass's engine steps; and the fitted slope of log seconds on log steps. A pass's whole
+#: spread, with its steps' share, is about what the full model's passes hold without steps fitted
 SIGMA, BETWEEN, STEPS_SD, SLOPE = 0.0174, 0.0081, 0.05, 0.82
 
 
@@ -51,12 +52,15 @@ def test_t95_is_students_t():
         W.t95(0)
 
 
+QUIET = {"sigma": 0.002, "steps_sd": 0.002}
+
+
 def test_it_recovers_a_planted_cost_and_says_it_is_under_the_target():
-    e = estimate(*arms(random.Random(1), 0.004, 2, 2, 6, sigma=0.002, between=0.02))
+    e = estimate(*arms(random.Random(1), 0.004, 2, 2, 6, between=0.02, **QUIET))
     assert e["measured"] and e["design"] == W.SPLIT
     assert e["value"] == pytest.approx(0.004, abs=0.001)
     assert e["ci95"][0] < 0.004 < e["ci95"][1]
-    assert e["slope"][0] == pytest.approx(SLOPE, abs=0.05)
+    assert e["at_equal_steps"]["value"] == pytest.approx(0.004, abs=0.001)
     assert (e["verdict"], e["resolved"]) == (W.UNDER, True)
     assert e["passes"] == {"ours_on": 12, "ours_off": 12, "stock": 24}
     assert e["lifetimes"] == {"ours": 2, "stock": 2, "stock_split": 2}
@@ -64,49 +68,62 @@ def test_it_recovers_a_planted_cost_and_says_it_is_under_the_target():
     # the noise floor is stock's own side after the switch over before it, with nothing planted there
     assert e["noise_floor"]["value"] == pytest.approx(0.0, abs=0.002) and not e["noise_floor"]["leaves_out_zero"]
     # a cost planted over the target, with as tight an interval, is over it
-    over = estimate(*arms(random.Random(2), 0.03, 2, 2, 6, sigma=0.002))
+    over = estimate(*arms(random.Random(2), 0.03, 2, 2, 6, **QUIET))
     assert over["verdict"] == W.OVER and over["ci95"][0] > 0.01
 
 
 @pytest.mark.parametrize(("ours", "stock", "split"), [(2, 2, True), (1, 0, False), (2, 1, False)])
 def test_its_interval_covers_the_planted_cost_at_the_stated_rate(ours: int, stock: int, split: bool):
     """At the spreads measured on the full model, 400 simulated jobs of each design: the 95% interval holds the
-    planted cost in 92% to 98% of them (two and a half binomial standard deviations about 95%)."""
-    rng, cost, hits = random.Random(7), 0.005, 0
+    planted cost in 92% to 98% of them (two and a half binomial standard deviations about 95%), the verdict's whole
+    effect with its steps' spread in it, and the cost at equal steps beside it."""
+    rng, cost, hits, held = random.Random(7), 0.005, 0, 0
     for _ in range(400):
         e = estimate(*arms(rng, cost, ours, stock, 4, split_stock=split))
         hits += e["ci95"][0] <= cost <= e["ci95"][1]
-    assert 0.92 <= hits / 400 <= 0.98
+        held += e["at_equal_steps"]["ci95"][0] <= cost <= e["at_equal_steps"]["ci95"][1]
+    assert 0.92 <= hits / 400 <= 0.98 and 0.92 <= held / 400 <= 0.98
 
 
 def test_an_interval_wider_than_the_target_allows_is_not_resolved():
-    e = estimate(*arms(random.Random(3), 0.0, 1, 1, 3))
+    e = estimate(*arms(random.Random(4), 0.005, 1, 1, 3))
     assert e["half_width"] > 0.005
     assert (e["resolved"], e["verdict"]) == (False, W.NOT_SHOWN)
     # the same interval resolves a target it is narrow against
-    assert W.estimate(W.passes(*arms(random.Random(3), 0.0, 1, 1, 3), LOAD), 100 * 2 * e["half_width"])["resolved"]
+    assert W.estimate(W.passes(*arms(random.Random(4), 0.005, 1, 1, 3), LOAD), 100 * 2 * e["half_width"])["resolved"]
 
 
 def test_stock_split_alike_takes_off_a_lifetimes_drift_that_on_then_off_alone_counts():
     rng = random.Random(4)
-    stock, ours = arms(rng, 0.0, 2, 2, 6, sigma=0.002, drift=-0.02)
+    stock, ours = arms(rng, 0.0, 2, 2, 6, drift=-0.02, **QUIET)
     assert estimate(stock, ours)["value"] == pytest.approx(0.0, abs=0.002)
     alone = estimate({"arm": "stock", "loads": {LOAD: []}}, ours)
     assert alone["design"] == W.ON_OFF and alone["noise_floor"] is None
     assert alone["value"] == pytest.approx(math.expm1(0.02), abs=0.002)
 
 
-def test_it_says_where_the_epoch_moved_the_steps_and_carried_over():
-    planted = {"sigma": 0.002, "between": 0.001, "steps_sd": 0.01}
-    e = estimate(*arms(random.Random(5), 0.0, 3, 3, 6, moves_steps=-0.04, carry=0.01, **planted))
-    assert e["steps"]["moved"] and e["steps"]["value"] == pytest.approx(math.expm1(-0.04), abs=0.01)
-    # at equal steps the passes after the switch are slower by what carried over, which the estimate takes for a
-    # negative cost; without the steps the passes with the epoch on also look faster by the steps it saved
+@pytest.mark.parametrize("moves", [-0.04, 0.03])
+def test_a_cost_through_the_steps_is_the_verdicts_and_not_the_cost_at_equal_steps(moves: float):
+    """The epoch costs nothing at equal steps but removes (or adds) engine steps: the whole effect is what those
+    steps cost, and the verdict says so; the cost at equal steps, beside it, misses it."""
+    e = estimate(*arms(random.Random(5), 0.0, 3, 3, 6, moves_steps=moves, between=0.001, sigma=0.0005, steps_sd=0.005))
+    whole = math.expm1(SLOPE * moves)
+    assert e["ci95"][0] <= whole <= e["ci95"][1] and e["half_width"] < abs(whole) / 3
+    assert e["verdict"] == (W.UNDER if moves < 0 else W.OVER)
+    held = e["at_equal_steps"]
+    assert held["value"] == pytest.approx(0.0, abs=0.003) and not held["ci95"][0] <= whole <= held["ci95"][1]
+    assert held["slope"][0] == pytest.approx(SLOPE, abs=0.05)
+    assert e["steps"]["moved"] and e["steps"]["ci95"][0] <= math.expm1(moves) <= e["steps"]["ci95"][1]
+    # the omitted steps account for the difference exactly: the slope times the epoch's effect on them
+    assert math.log1p(e["value"]) == pytest.approx(
+        math.log1p(held["value"]) + held["slope"][0] * math.log1p(e["steps"]["value"]), abs=1e-9)
+
+
+def test_it_says_where_the_epoch_carried_over():
+    planted = {"between": 0.001, **QUIET}
+    e = estimate(*arms(random.Random(5), 0.0, 3, 3, 6, carry=0.01, **planted))
+    # the passes after the switch are slower by what carried over, which the estimate takes for a negative cost
     assert e["value"] == pytest.approx(math.expm1(-0.01), abs=0.003)
-    assert e["unadjusted"]["value"] == pytest.approx(math.expm1(SLOPE * -0.04 - 0.01), abs=0.01)
-    # on one design the omitted steps account for the difference exactly: the slope times the epoch's effect on them
-    assert math.log1p(e["unadjusted"]["value"]) == pytest.approx(
-        math.log1p(e["value"]) + e["slope"][0] * math.log1p(e["steps"]["value"]), abs=1e-9)
     assert e["carry_over"]["value"] == pytest.approx(0.01, abs=0.004) and e["carry_over"]["ci95"][0] > 0
     assert e["carry_over"]["lifetimes"] == {"ours": 3, "stock": 3}
     still = estimate(*arms(random.Random(5), 0.0, 3, 3, 6, **planted))
@@ -125,10 +142,12 @@ def test_it_refuses_passes_it_cannot_read():
 
 
 def test_the_cost_line_is_the_estimate_with_no_metric_and_its_text_says_each_assumption():
-    stock, ours = arms(random.Random(8), 0.004, 2, 2, 6, sigma=0.002)
+    stock, ours = arms(random.Random(8), 0.004, 2, 2, 6, **QUIET)
     c = W.cost(stock, ours, LOAD, 1.0)
     assert (c["measured"], c["metric"], c["stands"], c["verdict"]) == (True, None, False, W.UNDER)
     assert c["value"] == c["switched"]["value"]
     words = "\n".join(W.text(c, "prod-topk-kv-writes", "prod-epoch"))
-    for said in ("95% interval", "resolved", "noise floor", "carry-over", "engine steps", "preemptions"):
+    for said in ("whole effect, 95% interval", "resolved", "noise floor", "carry-over", "at equal engine steps, in no "
+                 "verdict", "preemptions"):
         assert said in words
+    assert "whole effect" in c["how"]["by"]

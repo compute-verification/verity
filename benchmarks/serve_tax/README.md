@@ -480,7 +480,7 @@ LIFETIMES=6 LEAVE_OUT=1 WARM_S=0 bash benchmarks/serve_tax/run.sh --model glm53 
 the lifetime's later passes are served with it off; an arm with no epoch only marks those passes, unchanged. Each pass
 and each lifetime's `meta.json` say which side of the switch it is (`switched`). The benchmark's own cost reads every
 pass of an arm as one side, so a switched job prints none: its cost is `prod_repro`'s (its README, "A cost read inside
-each lifetime"). Each pass's `schedule` also counts the engine's steps by how many tokens each took
+each lifetime"), whose verdict is the epoch's whole effect on serving time, not its cost at equal engine steps. Each pass's `schedule` also counts the engine's steps by how many tokens each took
 (`steps_upto_N`, vLLM's `iteration_tokens_total` buckets).
 
 ## Everything on at the recipe's line

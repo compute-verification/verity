@@ -664,9 +664,10 @@ def test_by_vllms_client_the_cost_is_the_benchmarks_paired_cost_and_nothing_is_r
 
 def test_a_job_switched_inside_its_lifetimes_has_the_cost_read_inside_them(tmp_path: Path):
     """Each lifetime served under --switch-after 2: the cost line is the switched estimate (switched.py), ours's
-    passes with the epoch on over its passes after the switch, less stock's own change across its switch."""
+    passes with the epoch on over its passes after the switch, less stock's own change across its switch. The epoch
+    planted here costs 0.6% at equal steps and takes 2% more steps: the verdict is on the whole effect."""
     out = tmp_path / "out"
-    steps = {"compiled": [1000.0, 1040.0, 980.0, 1010.0], "record": [990.0, 1030.0, 1020.0, 970.0]}
+    steps = {"compiled": [1000.0, 1040.0, 980.0, 1010.0], "record": [990.0 * 1.02, 1030.0 * 1.02, 1020.0, 970.0]}
     for arm, k in (("compiled", 1), ("record", 1), ("record", 2), ("compiled", 2)):
         d = f"{arm}.{k}"
         bench_arm(out, d, {"chat@16": [300.0] * 4},
@@ -680,10 +681,15 @@ def test_a_job_switched_inside_its_lifetimes_has_the_cost_read_inside_them(tmp_p
     rc = P.main(["report", str(out), "--load", "chat", "--stock", "compiled", "--ours", "record"])
     r, txt = json.loads((out / "prod_repro.json").read_text()), (out / "prod_repro.txt").read_text()
     c = r["cost"]
-    assert rc == 0 and c["measured"] and c["metric"] is None and c["switched"]["design"] == "on then off, stock split alike"
-    assert c["value"] == pytest.approx(0.006, abs=1e-9) and c["verdict"] == "under" and c["switched"]["resolved"]
-    assert c["switched"]["passes"] == {"ours_on": 4, "ours_off": 4, "stock": 8}
-    assert "cost: record over compiled +0.60% of serving time, 95% interval [+0.60%, +0.60%]" in txt
+    e = c["switched"]
+    assert rc == 0 and c["measured"] and c["metric"] is None and e["design"] == "on then off, stock split alike"
+    assert e["at_equal_steps"]["value"] == pytest.approx(0.006, abs=1e-9)
+    assert c["value"] == e["value"] and e["ci95"][0] <= 1.006 * 1.02**0.8 - 1 <= e["ci95"][1]
+    assert c["verdict"] == "not shown" and not e["resolved"]
+    assert e["passes"] == {"ours_on": 4, "ours_off": 4, "stock": 8}
+    assert f"cost: record over compiled {100 * c['value']:+.2f}% of serving time, its whole effect" in txt
+    assert "at equal engine steps, in no verdict (the whole effect only where the epoch moves no step): +0.60% " \
+           "[+0.60%, +0.60%]" in txt
     assert [x["switched"] for x in r["ran"]["passes"]["passes"] if x["dir"] == "record.1"] == [False, False, True, True]
 
 

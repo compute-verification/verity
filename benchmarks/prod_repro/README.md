@@ -66,14 +66,15 @@ and never subtracted.
 **A cost read inside each lifetime** (`--switch-after N`, `switched.py`). Each lifetime of ours serves its first N
 counted passes with its epoch on, closes the epoch (the adapter's off switch, which leaves its hooks dormant) and serves
 the rest with it off; a stock lifetime marks the same passes as after the switch and serves them unchanged. The cost is
-d of a least-squares fit of each pass's log seconds on a constant per lifetime, ours-on, after-the-switch and the
-pass's log engine steps; exp(d) − 1 with its Student's t 95% interval at the fit's residual degrees of freedom. With
-stock served in lifetimes too, after-the-switch is the noise floor: stock's own drift from its first passes to its
-last, which the cost leaves out. With no stock lifetime the cost assumes no drift inside a lifetime. Either way it
-assumes that nothing the epoch did while on changes serving once it is off (carry-over, printed as ours' off passes
-over stock's after-the-switch ones) and that the epoch doesn't move the engine's steps (printed as the steps' own
-on-against-off difference): where it does, the step-adjusted cost leaves out what the moved steps cost, and the
-unadjusted cost is printed beside it. Resolved means the interval's half-width is at most half the target. The job:
+d of a least-squares fit of each pass's log seconds on a constant per lifetime, ours-on and after-the-switch; exp(d) − 1
+with its Student's t 95% interval at the fit's residual degrees of freedom. It is the whole effect, and the verdict's:
+the same requests' serving time with the epoch on over off, the batches its boundaries reshape included. With stock
+served in lifetimes too, after-the-switch is the noise floor: stock's own drift from its first passes to its last,
+which the cost leaves out. With no stock lifetime the cost assumes no drift inside a lifetime. Either way it assumes
+that nothing the epoch did while on changes serving once it is off (carry-over, printed as ours' off passes over
+stock's after-the-switch ones). Beside it, in no verdict: the cost at equal engine steps (the same fit with the pass's
+log engine steps), which is the whole effect only where the epoch moves no step, and the epoch's effect on the steps.
+Resolved means the interval's half-width is at most half the target. The job:
 
 ~~~text
 research run --on NODE --source . --cwd source -- bash benchmarks/prod_repro/run.sh --client vllm-bench --model glm53 \
