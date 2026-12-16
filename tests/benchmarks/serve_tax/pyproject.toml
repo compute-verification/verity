@@ -150,4 +150,12 @@ inputs = ["verity/lean_process.py", "benchmarks/serve_tax", "benchmarks/producti
     "verity/protocols/accounting/memory/pous/attester",
     "verity/protocols/accounting/memory/pous/scheme.py",
     "verity/protocols/accounting/memory/pous/verifier",
+    # an epoch's two stages on a stand-in (tests/test_epoch.py) and a rerun's sizing (tests/test_rerun.py) go through the
+    # adapter itself (`verity_vllm.adapter`, the epoch's compiler and the fold), which loads the torch adapter, the
+    # workload it names and the card's architecture
+    "adapters/vllm/verity_vllm",
+    "adapters/torch/verity_torch",
+    "adapters/vllm/workloads/SHA256SUMS",
+    "adapters/vllm/workloads/glm53__fp8__h200__tp8__b8__i256__o32__mixed-arrivals__greedy__eager.json",
+    "calibration/hardware/architectures",
 ]
