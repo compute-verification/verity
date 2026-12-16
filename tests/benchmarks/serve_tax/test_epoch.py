@@ -113,6 +113,9 @@ class Second:
 
 #: what the stand-in for the recordings' readers makes of a value, by its place among its step's
 KINDS = ["call", "call", "call", "wire", "gap", "unread"]
+#: where a wire's value comes from (`Recorded.source`), by the value's place among its step's: given the step's first
+#: call and the value's own call and path
+SOURCES = [lambda first, e, p: {"of": "before"}] * 6
 
 
 @pytest.fixture
@@ -120,7 +123,8 @@ def adapter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """The adapter over the record of the stand-in on one card, with a second engine, and readers of its recordings
     under which a step's values are, by place (`KINDS`): three of Calls of one operand of four words and one result of
     two (the first's Definition agrees, the second's is off, the third reads a weight the recording does not hold), one
-    of a copy, one of a call no Definition states and one of a call the fold failed on."""
+    of a copy (whose source is bytes the step did not produce: `SOURCES`), one of a call no Definition states and one
+    of a call the fold failed on."""
     served(tmp_path)
     monkeypatch.setitem(sys.modules, "vllm", NS(SamplingParams=lambda **kw: NS(**kw)))
 
@@ -141,7 +145,8 @@ def adapter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     with gzip.open(tmp_path / A.TEMPLATES / "t.json.gz", "wt") as f:
         json.dump({"units": [["Gemm_v1{N=2}", "site", [], 3]], "count": 3, "gaps": {"op.gap": 1}, "calls": 6, "unread": 1}, f)
     monkeypatch.setattr("verity_vllm.check.match.recorded.name_calls", lambda job: {
-        "units": units(job), "wanted": {}, "template": {"sha256": "t", "units": 3}, "fold_s": 0.25})
+        "units": units(job), "wanted": {}, "template": {"sha256": "t", "units": 3}, "fold_s": 0.25,
+        "sources": {f"{e}:{p}": SOURCES[e % 100](job["records"][0][0], e, p) for e, p in job["values"]}})
     monkeypatch.setattr("verity_vllm.check.match.recorded.read_calls", read_calls)
     phi, _ = E.phi_of(STAND_IN, 1, "b300-sxm-270gb", ADVICE[0])
     second = Second()
@@ -267,6 +272,26 @@ def test_an_epoch_whose_sampled_values_are_wires_and_calls_that_agree_passes(ada
     out = E.through(adapter, b"\1" * 32, 1, 12, lambda o: None, evaluate=True)
     (t,) = out["stage_two"]
     assert t["failed"] == {} and out["passed"] is True and t["check"]["agree"] == t["kinds"]["call"] > 0
+
+
+def test_a_sampled_wire_passes_where_its_value_is_its_sources_and_fails_where_it_differs_or_has_none(adapter, monkeypatch) -> None:
+    """A wire computes nothing: its value is held to its source's by the interior's digests where the source is a value
+    of the step, and named where it is outside the step's values."""
+    monkeypatch.setattr(sys.modules[__name__], "KINDS", ["wire"] * 6)
+    monkeypatch.setattr(sys.modules[__name__], "SOURCES", [
+        lambda first, e, p: {"of": "step", "event": e, "path": p}, lambda first, e, p: {"of": "step", "event": first, "path": p},
+        lambda first, e, p: {"of": "weight"}, lambda first, e, p: {"of": "before"},
+        lambda first, e, p: {"of": None, "why": "a result of a call of 2 other tensors"},
+        lambda first, e, p: {"of": "step", "event": e, "path": p}])
+    out = E.through(adapter, b"\1" * 32, 1, 64, lambda o: None)
+    (t,), epoch = out["stage_two"], out["epoch"]
+    places = [b.unit for b in epoch.found]
+    assert set(places) == set(range(VALUES)) and t["kinds"] == {"wire": len(places)}
+    assert t["wires"] == {"checked": places.count(0) + places.count(5), "differ": places.count(1),
+                          "outside": {"weight": places.count(2), "before": places.count(3)},
+                          "unheld": {"a result of a call of N other tensors": places.count(4)}}
+    assert t["failed"] == {"a wire whose value is not its source's": places.count(1), "a wire not held to a source": places.count(4)}
+    assert out["passed"] is False
 
 
 def test_the_boundary_the_close_took_costs_its_copy_where_it_cut_a_request_too(adapter, tmp_path: Path) -> None:

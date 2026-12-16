@@ -284,6 +284,31 @@ def test_an_interior_of_some_of_a_blocks_steps_observes_those_alone_and_holds_th
     assert [x["step"] for x in epoch.interior(1, [2])[0][0]["steps"]] == [0] and replayed.second.windows[-1].digest == [2]
 
 
+def test_a_wires_value_is_held_to_its_sources_by_the_interiors_digests(replayed, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A wire computes nothing: its value is its source's, which the interior hashed too where it is a value of the step."""
+    jobs = []
+
+    def name_calls(job: dict) -> dict:
+        jobs.append(job)
+        first = job["records"][0][0]
+        sources = {0: {"of": "weight"}, 1: {"of": None, "why": "a result of a call of 2 other tensors"},
+                   2: {"of": "step", "event": first, "path": "outs"}}
+        return {"units": {e: {"kind": "wire", "op": "aten.copy_.default"} for e, _ in job["units"]},
+                "sources": {f"{e}:{p}": sources[e - first] for e, p in job["values"]}, "wanted": {},
+                "template": {"sha256": f"t{job['step']}", "units": 4}, "fold_s": 0.25}
+    monkeypatch.setattr("verity_vllm.check.match.recorded.name_calls", name_calls)
+    epoch = replayed.epoch
+    rows = epoch.interior(1)[1][1]
+    rows[5]["digest"] = rows[3]["digest"]      # rank 1, step 3: its value 2 hashed as its value 0
+    blocks = [A.StageTwo(1, 3, 2), A.StageTwo(1, 4, 2), A.StageTwo(1, 3, 0), A.StageTwo(1, 3, 1)]
+    assert epoch.rematerialize_io(blocks) == {}
+    assert [epoch.found[b]["source"] for b in blocks] == [
+        {"of": "step", "same": True}, {"of": "step", "same": False}, {"of": "weight"},
+        {"of": None, "why": "a result of a call of 2 other tensors"}]
+    assert jobs[0]["records"] == [(1300, "outs"), (1301, "outs"), (1302, "outs")]
+    assert sorted(jobs[0]["values"]) == [(1300, "outs"), (1301, "outs"), (1302, "outs")]
+
+
 def test_a_stage_two_blocks_values_are_those_of_the_call_that_produced_its_value_from_two_more_replays(replayed, tmp_path: Path) -> None:
     epoch = replayed.epoch
     blocks = [A.StageTwo(0, 3, 0), A.StageTwo(1, 3, 2), A.StageTwo(1, 4, 1), A.StageTwo(0, 1, 2), A.StageTwo(1, 3, 0)]

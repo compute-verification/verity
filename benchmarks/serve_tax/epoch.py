@@ -19,8 +19,10 @@ adapter's interface (`verity_vllm.adapter`), and what each step took.
    a ``call`` (the engine's call that produced it folds to Calls of Definitions), a ``wire`` (a copy or a view, which
    a circuit has no gate for), a ``gap`` (a call no Definition states) or ``unread`` (a call the fold failed on).
    With ``--check`` each sampled Call's Definition is evaluated on its recorded inputs and held to its recorded outputs
-   (`check`). A sampled value passes where it is a wire, or a Call whose value the last replay hashed as the interior
-   has it and whose Definition agrees; any other fails the epoch (``failed``, by what it is). Under
+   (`check`). A sampled value passes where it is a wire whose value the interior hashed as it hashed its source's (a
+   value of the step), or whose source is outside the step's values (a weight, or bytes the step did not produce
+   before the wire: carried in or left by an earlier step), or where it is a Call whose value the last replay hashed
+   as the interior has it and whose Definition agrees; any other fails the epoch (``failed``, by what it is). Under
    ``--interior-steps`` the first coin also samples that many steps of each sampled block, and the interior committed
    before the second coin is theirs alone: the replay observes no other step, and a step outside them is never checked.
    Each step the replays folded is held to the description compiled before the coin (``described``, `held_to_fold`:
@@ -235,10 +237,13 @@ def short(text: Any) -> str:
 def tally(epoch: Any, blocks: list[Any], values: Mapping[Any, Any], evaluated: bool) -> dict[str, Any]:
     """What the adapter found of the sampled ``blocks`` (`Epoch.found`), counted: by ``kinds``; the gaps and the wires by
     the engine's call, the unread by reason, the Calls by Definition; the Calls whose value the last replay did not
-    hash as the interior has it (``not_committed``) and those it kept no values of (``not_kept``, by reason); and
-    ``failed``, the sampled values that do not pass (the module's docstring), by what each is."""
+    hash as the interior has it (``not_committed``) and those it kept no values of (``not_kept``, by reason); the
+    wires held to their sources (``wires``: ``checked``, those the interior hashed as their source, a value of the
+    step; ``outside``, by what the source is; ``differ``; ``unheld``, by why); and ``failed``, the sampled values that
+    do not pass (the module's docstring), by what each is."""
     kinds: Counter[str] = Counter()
     by: dict[str, Counter[str]] = {k: Counter() for k in ("gap", "wire", "unread", "call", "not_kept", "failed")}
+    wires: dict[str, Any] = {"checked": 0, "outside": Counter(), "differ": 0, "unheld": Counter()}
     not_committed = 0
     for b in blocks:
         f = epoch.found[b]
@@ -246,6 +251,17 @@ def tally(epoch: Any, blocks: list[Any], values: Mapping[Any, Any], evaluated: b
         kinds[kind] += 1
         by[kind][short(f["why"]) if kind == "unread" else re.sub(r"\{.*", "", f["definition"]) if kind == "call" else str(f["op"])] += 1
         if kind == "wire":
+            source = f.get("source") or {"of": None, "why": "no source named"}
+            if source.get("same"):
+                wires["checked"] += 1
+            elif source.get("same") is False:
+                wires["differ"] += 1
+                by["failed"]["a wire whose value is not its source's"] += 1
+            elif source["of"] in ("weight", "before"):
+                wires["outside"][source["of"]] += 1
+            else:
+                wires["unheld"][short(source.get("why"))] += 1
+                by["failed"]["a wire not held to a source"] += 1
             continue
         if kind != "call":
             by["failed"][kind] += 1
@@ -259,7 +275,8 @@ def tally(epoch: Any, blocks: list[Any], values: Mapping[Any, Any], evaluated: b
             by["failed"]["a call whose values the replay did not keep"] += 1
         elif evaluated and not (twin and twin["agree"]):
             by["failed"]["a call its Definition does not give" if twin and twin["agree"] is False else "a call not evaluated"] += 1
-    return {"kinds": dict(kinds), **{k: dict(v.most_common()) for k, v in by.items()}, "not_committed": not_committed}
+    return {"kinds": dict(kinds), **{k: dict(v.most_common()) for k, v in by.items()}, "not_committed": not_committed,
+            "wires": {k: dict(v.most_common()) if isinstance(v, Counter) else v for k, v in wires.items()}}
 
 
 def held_to_fold(circuit: list[dict[str, Any]], folded: Mapping[str, Any], directory: Path) -> dict[str, Any]:

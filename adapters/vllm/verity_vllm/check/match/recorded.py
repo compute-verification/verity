@@ -47,6 +47,7 @@ from verity_vllm.check.fold_sources import _NP, Snapshot, SnapshotStore, _extent
 from verity_vllm.check.match import call_eval
 from verity_vllm.gc_tuning import RESIDENT, tuned
 from verity_vllm.observe.events import (
+    DTYPE_BYTES,
     IDENTITY_ALIAS_OPS,
     ROOT_PATH,
     ROOTS_EVENT,
@@ -245,6 +246,10 @@ class Recorded:
             if isinstance(e, (DispatchEnter, TritonLaunch)):
                 self._top[e.id] = e.id if e.parent is None else self._top.get(e.parent, e.parent)
                 self._op[e.id], self._step[e.id] = e.op if isinstance(e, DispatchEnter) else e.fn, e.step
+        # each tensor a call or launch is handed or returns, by its id and its path there, as the digests name them
+        self._views: dict[tuple[int, str], ViewDesc] = {}
+        for eid, path, view in _tensors(events):
+            self._views[eid, path] = view
         self._under: dict[int, list[dict]] = {}
         for m in sorted((m for m in res.instances if "const" not in m), key=lambda m: m["event"]):
             self._by_step.setdefault(m["step"], {}).setdefault(m["_spec"].id, []).append(m)
@@ -282,6 +287,49 @@ class Recorded:
         if calls := self._under.get(top):
             return {"kind": "call", "op": op, "calls": calls}
         return {"kind": "wire", "op": op}
+
+    def source(self, event: int, path: str, records: Iterable[tuple[int, str]]) -> dict[str, Any]:
+        """Where the value a wire produced (``event``'s tensor at ``path``, `produced`'s ``wire``) comes from, among
+        the values of its step, ``records`` (each the id of the call that produced it and its path there, in their
+        order: the step's digests). A wire computes nothing, so its value is one tensor's bytes: of a tensor it
+        returns, the one other tensor of the call outside the result's storage (none: the result as it was before the
+        call, a call that writes in place what it was handed); of a tensor it is handed, that tensor as it was before
+        the call. That source is, by ``of``: ``step``, the last value of the step before the call that spans the same
+        bytes (its ``event`` and ``path``), whose digest the wire's is held to; ``weight``, a registered value;
+        ``before``, bytes no value of the step before the call touched (carried in, or left by an earlier step); or
+        None with ``why``: a call of several other tensors or of none, or bytes a value of the step covers only in
+        part."""
+        view = self._views.get((event, path))
+        if view is None:
+            return {"of": None, "why": "the log names no tensor of the call at the value's path"}
+        if path.startswith("outs"):
+            mine = [v for (e, p), v in self._views.items() if e == event and p != path and not p.startswith("outs")]
+            others = list(dict.fromkeys(_span(v) for v in mine if v.alloc != view.alloc))
+            if len(others) > 1:
+                return {"of": None, "why": f"a result of a call of {len(others)} other tensors"}
+            if not others and not any(v.alloc == view.alloc for v in mine):
+                return {"of": None, "why": "a result of a call of no other tensor"}
+            want = others[0] if others else _span(view)
+        else:
+            want = _span(view)
+        touched = False
+        found = None
+        for e, p in records:
+            if e >= event:
+                break
+            v = self._views.get((e, p))
+            if v is None:
+                continue
+            got = _span(v)
+            if got == want:
+                found = (e, p)
+            elif got[0] == want[0] and got[1] < want[1] + want[2] and want[1] < got[1] + got[2]:
+                touched, found = True, None
+        if found is not None:
+            return {"of": "step", "event": found[0], "path": found[1]}
+        if touched:
+            return {"of": None, "why": "bytes a value of the step covers in part"}
+        return {"of": "weight"} if want[0] in self.registered else {"of": "before"}
 
     def template(self, step: int) -> dict[str, Any]:
         """Step ``step`` as a description states it: ``units``, its Calls in the order the fold made them, adjacent
@@ -473,6 +521,13 @@ def _sources(refs: Any, place: Mapping[int, int], names: list[str], at: int) -> 
     return [*out[:SOURCES // 2], ["more"], *list(itertools.islice(read(True), SOURCES // 2))[::-1]]
 
 
+def _span(v: ViewDesc) -> tuple[int, int, int]:
+    """The bytes a view spans, as the digests hash them: its allocation, its first byte and how many."""
+    size = DTYPE_BYTES[v.dtype]
+    lo, hi = _extent(v)
+    return v.alloc, lo * size, (hi - lo) * size if v.numel else 0
+
+
 def _fold(job: Mapping[str, Any], values: bool) -> Recorded:
     return fold_recording(Path(job["directory"]), **job["fold"], steps=[job["step"]], values=values)
 
@@ -496,7 +551,10 @@ def name_calls(job: Mapping[str, Any]) -> dict[str, Any]:
     SHA-256. Returns what produced each (``units``, by the call's id: `Recorded.produced` without the Calls, with the
     picked one's ``definition``), the views a second recording keeps for them (``wanted``), the template's digest and
     counts (``template``) and the seconds the fold took; ``unread`` where the fold reads no Call of the step. With
-    them ``peers``, by rank: the views the second recording of another rank keeps, parts of collectives the Calls read."""
+    them ``peers``, by rank: the views the second recording of another rank keeps, parts of collectives the Calls read.
+    Of each of ``values`` (the call's id and the path of a value asked for) that a wire produced, ``sources`` has where
+    it comes from (`Recorded.source`, among ``records``: the step's digests, each a call's id and a path), by
+    ``"id:path"``."""
     t = time.monotonic()
     try:
         rec = _fold(job, False)
@@ -508,6 +566,9 @@ def name_calls(job: Mapping[str, Any]) -> dict[str, Any]:
         units[event], call = _pick(rec, event, pick)
         if call is not None:
             calls.append(call)
+    records = [(int(e), str(p)) for e, p in job.get("records", ())]
+    sources = {f"{e}:{p}": rec.source(e, p, records) for e, p in job.get("values", ())
+               if units.get(e, {}).get("kind") == "wire"}
     template = rec.template(job["step"])
     text = json.dumps(template, separators=(",", ":")).encode()
     digest = hashlib.sha256(text).hexdigest()
@@ -515,7 +576,8 @@ def name_calls(job: Mapping[str, Any]) -> dict[str, Any]:
         Path(job["templates"]).mkdir(parents=True, exist_ok=True)
         with gzip.open(Path(job["templates"]) / f"{digest}.json.gz", "wb") as f:
             f.write(text)
-    return {"units": units, "wanted": rec.wanted(calls, weights=bool(job.get("weights"))), "peers": rec.wanted_of_peers(),
+    return {"units": units, "sources": sources,
+            "wanted": rec.wanted(calls, weights=bool(job.get("weights"))), "peers": rec.wanted_of_peers(),
             "template": {"sha256": digest, "units": template["count"], "gaps": template["gaps"],
                          "calls": template["calls"], "unread": template["unread"], "bytes": len(text),
                          "why": rec.gap_reasons(job["step"])},

@@ -42,9 +42,10 @@ the calls of the steps that hold a named value, which `check.match.recorded` fol
 (`name_calls`), and one keeps the views those Calls read (`read_calls`). A value's call is named across replays by
 its place among its step's calls, which a replay's own count of the calls before the step does not move; both
 replays hash the steps they log, and one that numbers a step's calls otherwise than the other is refused. `Epoch.found` says of each what the fold made
-of the engine's call that produced the value (a Call of a Definition, a gap, a wire, a call it failed on), whether the
-value the last replay hashed is the interior's, and, where the adapter evaluates, whether the Call's Definition gives
-its results on its operands. A block gets values only where it is a Call whose value is the interior's.
+of the engine's call that produced the value (a Call of a Definition, a gap, a wire, a call it failed on), of a wire
+where its value comes from and whether the interior hashed it as its source (`check.match.recorded.Recorded.source`:
+a wire computes nothing, so its value is its source's), whether the value the last replay hashed is the interior's,
+and, where the adapter evaluates, whether the Call's Definition gives its results on its operands. A block gets values only where it is a Call whose value is the interior's.
 
 A step the description wires states its units by a wiring over segments (`program.predict.wiring`): `expand` gives its
 units at a rank, in the form a logged step's template holds them (``TEMPLATES``), `digest` is what the two are held to
@@ -530,6 +531,8 @@ class Epoch:
             event = {b: _step(first[b.rank][0], b.step - lo)["first"] + value[b][0] for b in mine}
             jobs = [{"directory": str(logged / f"rank{rank}"), "step": step - lo,
                      "units": [(event[b], b.unit) for b in mine if (b.rank, b.step) == (rank, step)],
+                     "values": [(event[b], value[b][1]) for b in mine if (b.rank, b.step) == (rank, step)],
+                     "records": _records(*first[rank], step - lo),
                      "weights": adapter.evaluate, "evaluate": adapter.evaluate, "templates": str(self.dir / TEMPLATES),
                      "fold": {"role": str(phi.model.get("role") or phi.model.get("repo")), "hf_config": phi.hf_config,
                               "world": int(phi.tp["world"]), "rank": rank, "kv_cache_dtype": kv, "speculative": drafted,
@@ -573,6 +576,9 @@ class Epoch:
                     "block": k, **(name["units"][event[b]] if "units" in name else {"kind": "unread", "why": name["unread"]}),
                     # the value the last replay kept is the interior's: the same call's, at the same place, with its digest
                     "committed": b.unit < at["n"] and _value(index, at, rows[at["at"] + b.unit]) == value[b]}
+                if one["kind"] == "wire":
+                    one["source"] = _held_wire(name.get("sources", {}).get(f"{event[b]}:{value[b][1]}"), value[b],
+                                               interior[b.rank], _step(first[b.rank][0], b.step - lo)["first"], b.step - lo)
                 if one["kind"] != "call":
                     continue
                 got = second["units"].get(event[b], {}) if "units" in second else {"why": second["unread"]}
@@ -669,6 +675,33 @@ def _value(index: Mapping[str, Any], step: Mapping[str, Any], row: Any) -> tuple
     its step's calls, the path, the kind, the bytes and the digest."""
     return (int(row["event"]) - step["first"], index["paths"][int(row["path"])], int(row["kind"]), int(row["nbytes"]),
             row["digest"].tobytes())
+
+
+def _records(index: Mapping[str, Any], rows: Any, step: int) -> list[tuple[int, str]]:
+    """Step ``step``'s records of a replay's digests, each the id of the call that produced the value and its path."""
+    at = _step(index, step)
+    return [(int(r["event"]), index["paths"][int(r["path"])]) for r in rows[at["at"]:at["at"] + at["n"]]]
+
+
+def _held_wire(source: Mapping[str, Any] | None, value: tuple[int, str, int, int, bytes],
+               interior: tuple[Mapping[str, Any], Any], first: int, step: int) -> dict[str, Any]:
+    """A wire's value (``value``, `_value`'s of the interior) held to its source (`check.match.recorded.Recorded.source`,
+    whose call ids are those of the replay whose step ``step`` begins at call ``first``): ``of`` what it is, and
+    for a value of the step ``same``, whether the interior hashed the two alike, or ``why`` it is not held."""
+    if source is None:
+        return {"of": None, "why": "the fold named no source"}
+    if source["of"] != "step":
+        return dict(source)
+    index, rows = interior
+    at = _step(index, step)
+    place = int(source["event"]) - first
+    got = next((_value(index, at, r) for r in rows[at["at"]:at["at"] + at["n"]]
+                if int(r["event"]) - at["first"] == place and index["paths"][int(r["path"])] == source["path"]), None)
+    if got is None:
+        return {"of": None, "why": "the interior holds no value at the source's place"}
+    if value[2] or got[2]:
+        return {"of": "step", "why": "a value without its digest" if value[2] else "a source without its digest"}
+    return {"of": "step", "same": got[4] == value[4]}
 
 
 def _unstable(interior: tuple[Mapping[str, Any], Any], again: tuple[Mapping[str, Any], Any], step: int) -> int:
