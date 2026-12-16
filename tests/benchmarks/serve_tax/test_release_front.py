@@ -153,7 +153,7 @@ def test_prod_all_on_is_sent_through_its_release_front_and_records_what_a_price_
         (topk / "dsa_topk.11.json").write_text(json.dumps({"calls": {"a": 5, "b": 0}, "rows": {}}))
         return NS(returncode=None, poll=lambda: None)
 
-    def drive(sends_to, model, checkpoint, load, c, tag, d, *_args):
+    def drive(sends_to, model, checkpoint, load, c, tag, d, *_args, **_how):
         k[0] += 1
         d.mkdir(parents=True)
         topk = Path(envs[0]["VERITY_DSA_TOPK_LOG"]) / "dsa_topk.11.json"
