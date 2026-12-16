@@ -168,6 +168,10 @@ def test_the_all_reduce_settings_and_device_a_capture_recorded():
         assert capture_device(header(profile)) is None, profile
     assert capture_device(header({"gpu": {"compute_capability": [9, 0], "multi_processor_count": 132}})) == tp_allreduce.device_of([9, 0], 132)
     assert capture_device(header({"gpu": {"cc": [9, 0], "sms": 132}})) == tp_allreduce.device_of([9, 0], 132)
+    # a header made of a recording's arguments carries no device document: the declared target's card names the device
+    declared = {"target": {"batch_invariant": False, "card": "b300-sxm-270gb"}}
+    assert capture_device(header(declared)) == tp_allreduce.device_of([10, 3], 148)
+    assert capture_device(header({**declared, "gpu": {"cc": [9, 0], "sms": 132}})) == tp_allreduce.device_of([9, 0], 132)
 
 
 @pytest.mark.parametrize("part", NO_MAPPING)

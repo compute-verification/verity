@@ -2,8 +2,9 @@
 logged calls: `fixtures/served_needs_decode.json` (steps of two and three decoding requests and of one request's first row, at
 ranks 0 and 5 of eight), `fixtures/served_needs_prefill.json` (at one rank, of a smaller checkpoint, its config's departures
 from GLM-5.3's: a prompt's first chunk, a chunk past TOPK keys, and a chunk beside two decoding requests) and
-`fixtures/served_needs_prefill_tp8.json` (a prompt's first chunk at rank 0 of eight), each step with its advice-level rows and
-the fold's Calls of each Definition, a run of ids alike but in their first static as one entry."""
+`fixtures/served_needs_prefill_tp8.json` (a prompt's first chunk at rank 0 of eight, and two prompts' short last chunks at ranks
+0 and 5), each step with its advice-level rows and the fold's Calls of each Definition, a run of ids alike but in their first
+static as one entry."""
 from __future__ import annotations
 
 import json
@@ -91,7 +92,8 @@ def test_a_folded_prefill_step_at_one_rank_needs_what_the_fold_states(prefill_ne
 def test_a_folded_prefill_step_at_eight_ranks_needs_what_the_fold_states(needs, fold):
     """A prompt's chunk at a tensor-parallel rank launches past the rows FlashInfer's fused all-reduce norm takes, so each
     residual norm is the all-reduce of the chunk's rows and the fused add and norm of the launch's; its later draft passes, one
-    row each, keep the fused call.  Each Definition's Calls at the step's launch equal the fold's."""
+    row each, keep the fused call, as does a launch of short chunks within those rows, at the statics the target's device
+    captured for its rows.  Each Definition's Calls at the step's launch equal the fold's."""
     S = needs[fold["rank"]]
     assert S.launch(sum(r["rows"] for r in fold["requests"])) == fold["launch"]
     got = S.step(_requests(fold, fold_kept=False), fold["launch"])
@@ -134,13 +136,22 @@ def test_a_prefill_this_does_not_count_refuses_the_step(needs):
     assert sum(c for n, c in got.items() if n.id.startswith("SparseMlaE4m3Trtllm_v1{")) == 16384 * (S.NL + 1) + 2 * (S.k - 1)
 
 
-def test_a_launch_the_fused_call_takes_past_its_captured_rows_is_refused_its_norm(needs):
-    """FlashInfer's fused all-reduce norm takes a launch of up to `tp_allreduce.fused_max_tokens` rows on the target's device;
-    one past the rows the captured fused entries cover is refused that norm in place, and one past the fused call's rows is the
-    plain all-reduce and the fused add and norm."""
+def test_a_launch_the_fused_call_takes_binds_the_target_devices_captured_entry(needs):
+    """FlashInfer's fused all-reduce norm takes a launch of up to `tp_allreduce.fused_max_tokens` rows on the target's device:
+    the norm is the binding of the fused entry that device captured over the launch's rows, and a launch past the fused call's
+    rows is the plain all-reduce and the fused add and norm.  The same rows on another target bind that device's entry."""
     S = needs[0]
-    routes = {rows: {n.route for n in S.step([Request(0, rows, 0, 1)], S.launch(rows)) if n.gap} for rows in (150, 640)}
-    assert "fused-allreduce-rmsnorm" in routes[150] and "fused-allreduce-rmsnorm" not in routes[640]
+    got = {rows: S.step([Request(0, rows, 0, 1)], S.launch(rows)) for rows in (150, 640)}
+    assert not any(n.gap for need in got.values() for n in need)
+    fused = {rows: sorted(n.id for n in need if n.id.startswith("AllReduceRmsNorm")) for rows, need in got.items()}
+    # the one-row draft passes keep the fused call at any launch of the target pass
+    one_row = "AllReduceRmsNormTrtllm_v1{WORLD=8,N=6144,SHOT=1,CLUSTER=4,EPS=1e-05,FMA=True}"
+    assert fused == {150: ["AllReduceRmsNormTrtllm_v1{WORLD=8,N=6144,SHOT=1,CLUSTER=1,EPS=1e-05,FMA=True}", one_row], 640: [one_row]}
+    config = json.loads((HF_CONFIG_DIR / "GLM53.config.json").read_text())
+    other = ServedNeeds(config, world=FIXTURE["world"], rank=0, target=TargetProfile(card="h200-sxm-141gb", batch_invariant=False),
+                        capture_sizes=FIXTURE["capture_sizes"], k=FIXTURE["k"])
+    ids = {n.id for n in other.step([Request(0, 6, 0, 1)], other.launch(6)) if n.id.startswith("AllReduceRmsNorm")}
+    assert ids == {"AllReduceRmsNormMnnvl_v1{WORLD=8,N=6144,SHOT=1,CLUSTER=8,EPS=1e-05,FMA=True}"}
 
 
 def test_the_capture_sizes_are_vllms_for_the_engines_limits():

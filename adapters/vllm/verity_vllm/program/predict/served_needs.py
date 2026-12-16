@@ -126,18 +126,17 @@ def step_requests(record: Mapping[str, Any], previous: Mapping[str, Any] | None,
 
 class ServedNeeds:
     """The served engine's needs at one rank (``rank`` of ``world``) for checkpoint ``hf_config`` on ``target``, its CUDA graphs
-    captured at ``capture_sizes`` and drafting ``k`` tokens.  ``collectives_device`` is the device whose captured all-reduce
-    routes bind the fused all-reduce norm (`tp_allreduce.device_of`); None reads `tp_allreduce.CAPTURE_DEVICE`, as the fold does
-    for a record whose header names no GPU.  Past one rank the embedding's all-reduce is the plain `AllReduce_v2`, as the fold
+    captured at ``capture_sizes`` and drafting ``k`` tokens.  The fused all-reduce norm binds the captured all-reduce routes of
+    the target's device, as the fold does for a record whose header declares the target and carries no device document
+    (`patterns.collectives.capture_device`).  Past one rank the embedding's all-reduce is the plain `AllReduce_v2`, as the fold
     binds it for a record that states no all-reduce settings (`patterns.collectives.allreduce_settings`)."""
 
     def __init__(self, hf_config: Mapping[str, Any], *, world: int, rank: int, target: TargetProfile, capture_sizes: Sequence[int],
-                 k: int, collectives_device: tuple[str, int] | None = None) -> None:
+                 k: int) -> None:
         from verity_vllm.program.frontend import targets as TG
         c = hf_config
         self.world, self.rank, self.k, self.tp = int(world), int(rank), int(k), target
         self.capture_sizes = tuple(sorted(int(s) for s in capture_sizes))
-        self.collectives_device = collectives_device
         self.H, self.V, self.EPS = int(c["hidden_size"]), int(c["vocab_size"]), float(c["rms_norm_eps"])
         self.NL, self.dense = int(c["num_hidden_layers"]), int(c["first_k_dense_replace"])
         self.indexer_layers = frozenset(L for L, t in enumerate(c["indexer_types"][:self.NL]) if t == "full")
@@ -444,7 +443,7 @@ class ServedNeeds:
         """A layer's two residual norms at a launch of M over n rows.  At one rank each is the fused add and norm of the launch's
         rows (`patterns.norms.CudaFusedAddRmsNorm`).  Past one rank, a launch FlashInfer's fused call takes (at most
         `tp_allreduce.fused_max_tokens` rows on the target's device) is the fused all-reduce norm of the n rows: the binding of
-        the captured fused entries covering M at the collectives' device (`patterns.collectives.TpFusedAllReduceRmsNorm`),
+        the captured fused entries covering M at the target's device (`patterns.collectives.TpFusedAllReduceRmsNorm`),
         refused unless they name one.  A larger launch is the all-reduce of the n rows, then the fused add and norm of the
         launch's."""
         from verity_vllm.definitions.registry import b1_tp2
@@ -461,7 +460,7 @@ class ServedNeeds:
     def _all_reduce_norm(self, M: int) -> Need:
         from verity_vllm.definitions.registry import tp_allreduce as AR
         from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
-        device = self.collectives_device or AR.CAPTURE_DEVICE
+        device = AR.device_of(self.tp.compute_capability, self.tp.num_sms)
         bound = {(d, tuple(sorted(st.items()))) for d, st in (TT.fused_binding(c, self.world, M, self.H, self.EPS, device[1])
                                                                for c in AR.CAPTURED if c.route == "fused" and c.N == self.H
                                                                and c.lo <= M <= c.hi and c.device in (None, device))}

@@ -113,8 +113,7 @@
    "units": {
     "Accept_v1{K=5}": 3,
     "AllGather_v1{WORLD=8,N=19360}": 33,
-    "AllReduceRmsNormMnnvl_v1{WORLD=8,N=6144,SHOT=1,CLUSTER=8,EPS=1e-05,FMA=True}": 24,
-    "AllReduceRmsNormMnnvl_v1{WORLD=8,N=6144,SHOT=2,CLUSTER=4,EPS=1e-05,FMA=True}": 2844,
+    "AllReduceRmsNormTrtllm_v1{WORLD=8,N=6144,SHOT=1,CLUSTER=4,EPS=1e-05,FMA=True}": 2868,
     "AllReduce_v2{WORLD=8,N=6144}": 48,
     "BatchedGemm_v1{B=8,K=192,N=512,DOT=HopperBF16WgmmaDot16_v1}": 1446,
     "BatchedGemm_v1{B=8,K=512,N=256,DOT=HopperBF16WgmmaDot16_v1}": 1434,
@@ -244,8 +243,7 @@
    "units": {
     "Accept_v1{K=5}": 3,
     "AllGather_v1{WORLD=8,N=19360}": 33,
-    "AllReduceRmsNormMnnvl_v1{WORLD=8,N=6144,SHOT=1,CLUSTER=8,EPS=1e-05,FMA=True}": 24,
-    "AllReduceRmsNormMnnvl_v1{WORLD=8,N=6144,SHOT=2,CLUSTER=4,EPS=1e-05,FMA=True}": 2844,
+    "AllReduceRmsNormTrtllm_v1{WORLD=8,N=6144,SHOT=1,CLUSTER=4,EPS=1e-05,FMA=True}": 2868,
     "AllReduce_v2{WORLD=8,N=6144}": 48,
     "BatchedGemm_v1{B=8,K=192,N=512,DOT=HopperBF16WgmmaDot16_v1}": 1446,
     "BatchedGemm_v1{B=8,K=512,N=256,DOT=HopperBF16WgmmaDot16_v1}": 1434,
@@ -367,8 +365,7 @@
    "units": {
     "Accept_v1{K=5}": 2,
     "AllGather_v1{WORLD=8,N=19360}": 22,
-    "AllReduceRmsNormMnnvl_v1{WORLD=8,N=6144,SHOT=1,CLUSTER=8,EPS=1e-05,FMA=True}": 16,
-    "AllReduceRmsNormMnnvl_v1{WORLD=8,N=6144,SHOT=2,CLUSTER=8,EPS=1e-05,FMA=True}": 1896,
+    "AllReduceRmsNormTrtllm_v1{WORLD=8,N=6144,SHOT=1,CLUSTER=4,EPS=1e-05,FMA=True}": 1912,
     "AllReduce_v2{WORLD=8,N=6144}": 32,
     "BatchedGemm_v1{B=8,K=192,N=512,DOT=HopperBF16WgmmaDot16_v1}": 972,
     "BatchedGemm_v1{B=8,K=512,N=256,DOT=HopperBF16WgmmaDot16_v1}": 956,
@@ -470,8 +467,7 @@
    "units": {
     "Accept_v1{K=5}": 2,
     "AllGather_v1{WORLD=8,N=19360}": 22,
-    "AllReduceRmsNormMnnvl_v1{WORLD=8,N=6144,SHOT=1,CLUSTER=8,EPS=1e-05,FMA=True}": 16,
-    "AllReduceRmsNormMnnvl_v1{WORLD=8,N=6144,SHOT=2,CLUSTER=8,EPS=1e-05,FMA=True}": 1896,
+    "AllReduceRmsNormTrtllm_v1{WORLD=8,N=6144,SHOT=1,CLUSTER=4,EPS=1e-05,FMA=True}": 1912,
     "AllReduce_v2{WORLD=8,N=6144}": 32,
     "BatchedGemm_v1{B=8,K=192,N=512,DOT=HopperBF16WgmmaDot16_v1}": 972,
     "BatchedGemm_v1{B=8,K=512,N=256,DOT=HopperBF16WgmmaDot16_v1}": 956,
@@ -565,7 +561,7 @@
    "step": 896,
    "units": {
     "AllGather_v1{WORLD=8,N=19360}": 6,
-    "AllReduceRmsNormMnnvl_v1{WORLD=8,N=6144,SHOT=1,CLUSTER=8,EPS=1e-05,FMA=True}": 166,
+    "AllReduceRmsNormTrtllm_v1{WORLD=8,N=6144,SHOT=1,CLUSTER=4,EPS=1e-05,FMA=True}": 166,
     "AllReduce_v2{WORLD=8,N=6144}": 6,
     "BatchedGemm_v1{B=8,K=192,N=512,DOT=HopperBF16WgmmaDot16_v1}": 498,
     "BatchedGemm_v1{B=8,K=512,N=256,DOT=HopperBF16WgmmaDot16_v1}": 83,
@@ -619,7 +615,7 @@
    "step": 896,
    "units": {
     "AllGather_v1{WORLD=8,N=19360}": 6,
-    "AllReduceRmsNormMnnvl_v1{WORLD=8,N=6144,SHOT=1,CLUSTER=8,EPS=1e-05,FMA=True}": 166,
+    "AllReduceRmsNormTrtllm_v1{WORLD=8,N=6144,SHOT=1,CLUSTER=4,EPS=1e-05,FMA=True}": 166,
     "AllReduce_v2{WORLD=8,N=6144}": 6,
     "BatchedGemm_v1{B=8,K=192,N=512,DOT=HopperBF16WgmmaDot16_v1}": 498,
     "BatchedGemm_v1{B=8,K=512,N=256,DOT=HopperBF16WgmmaDot16_v1}": 83,

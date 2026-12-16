@@ -30,6 +30,7 @@ from verity_vllm.observe.fold.patterns.resolutions import (
     hint_of,
     unsupported,
 )
+from verity_vllm.observe.fold.patterns.target import target_of_header
 from verity_vllm.observe.fold.resolver import (
     Collective,
     Compute,
@@ -181,10 +182,13 @@ def allreduce_settings(header) -> dict | None:
 
 
 def capture_device(header) -> tuple[str, int] | None:
-    """The capture's GPU as `tp_allreduce.device_of` names it (``RunHeader.profile["gpu"]``), or None when it recorded none."""
+    """The capture's GPU as `tp_allreduce.device_of` names it: its device document's (``RunHeader.profile["gpu"]``), else the
+    declared target's (``profile["target"]``, `target.target_of_header`: a recording read under a header made of its
+    arguments names its GPU there alone), or None when it recorded neither."""
     gpu = (getattr(header, "profile", None) or {}).get("gpu")
     if not gpu:
-        return None
+        declared, recorded = target_of_header(header)
+        return T.device_of(declared.compute_capability, declared.num_sms) if recorded else None
     cc, sms = gpu.get("compute_capability", gpu.get("cc")), gpu.get("multi_processor_count", gpu.get("sms"))
     return None if cc is None or sms is None else T.device_of(cc, sms)
 
