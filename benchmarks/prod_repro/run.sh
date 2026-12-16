@@ -7,7 +7,7 @@
 #     [--rate 1000] [--requests 800 | --span-s S] [--reps 3] [--replay PASS|none] [--max-model-len N] [--target 1]
 #   verity bench prod_repro --client vllm-bench --load NAME[=RUNG+RUNG...] [--reps 6] [--replay NAME@RUNG]
 #     [--pass-prompts NAME=N] [--sampled] [--stop-at TIME] [--lifetimes L] [--leave-out N] [--arms "ARM ARM ..."]
-#     [--switch-after N] [--model ...] [--stock ...] ...
+#     [--switch-after N] [--arrivals-from PASS_DIR | --one-user-at-a-time] [--model ...] [--stock ...] ...
 #   verity bench prod_repro --report OUT --load NAME [--replay PASS] [--stock ARM] [--again ARM|none] [--ours ARM]
 #     [--arms "ARM ARM ..."] [--target 1]
 #   verity bench prod_repro --replay-of OUT --load NAME --replay PASS [--model ...] [--ours ARM]
@@ -46,6 +46,9 @@
 # after a switch, which closes an arm's epoch and changes nothing in any other arm; the cost line is then read inside
 # the lifetimes (switched.py: ours with its epoch on over off, less stock's own drift between its two sides where stock
 # was switched alike), and the README says what it rests on.
+# --arrivals-from PASS_DIR and --one-user-at-a-time are the benchmark's ARRIVALS_FROM and ONE_USER_AT_A_TIME: every arm's
+# sessions load sent so that its schedule repeats from pass to pass, each user's turn at its offset in an earlier pass
+# (one client, whatever the answers before it), or the users one after another; neither is the load of record.
 # The replay runs under the arms' lease, after them. An arm of ours that serves on the canonical DSA top-k (prod-record)
 # is replayed on it, and keeps files on the node: PRIVATE names a directory for them outside every run's (the corpus
 # client needs it for such an arm), from which the report reads the top-k's counters and keeps them in
@@ -70,6 +73,7 @@ CLIENT=corpus; REPORT=; REPLAYED=; REPLAY_OF=
 while [ $# -gt 0 ]; do
   flag=$1; shift
   [ "$flag" != --sampled ] || { SAMPLED=1; continue; }
+  [ "$flag" != --one-user-at-a-time ] || { ONE_USER_AT_A_TIME=1; continue; }
   [ $# -gt 0 ] || { echo "prod_repro: $flag takes a value"; exit 2; }
   case $flag in
     --model) MODEL_ID=$1 ;; --stock) STOCK=$1 ;; --again) AGAIN=$1 ;; --ours) OURS=$1 ;; --load) LOAD=$1 ;;
@@ -77,10 +81,11 @@ while [ $# -gt 0 ]; do
     --max-model-len) MAX_MODEL_LEN=$1 ;; --target) TARGET=$1 ;; --client) CLIENT=$1 ;; --report) REPORT=$1 ;;
     --replay) REPLAYED=$1 ;; --pass-prompts) PASS_PROMPTS=$1 ;; --stop-at) STOP_AT=$1 ;; --replay-of) REPLAY_OF=$1 ;;
     --lifetimes) LIFETIMES=$1 ;; --leave-out) LEAVE_OUT=$1 ;; --arms) SERVE=$1 ;; --switch-after) SWITCH_AFTER=$1 ;;
+    --arrivals-from) ARRIVALS_FROM=$1 ;;
     --stage) STAGE=$1 ;; --minify) MINIFY_RUN=$1 ;; --exact) EXACT_RUN=$1 ;;
     *) echo "prod_repro: unknown flag $flag (--model, --stock, --again, --ours, --arms, --load, --rate, --requests, --span-s," \
             "--reps, --replay PASS|none, --pass-prompts NAME=N, --sampled, --stop-at TIME, --lifetimes L, --leave-out N," \
-            "--switch-after N," \
+            "--switch-after N, --arrivals-from PASS_DIR, --one-user-at-a-time," \
             "--max-model-len, --target, --client corpus|vllm-bench, --report OUT, --replay-of OUT," \
             "--stage capture|minify, --minify RUN, --exact RUN)"; exit 2 ;;
   esac
@@ -135,7 +140,8 @@ fi
 D=${RESEARCH_RUN_DIR:?run this under research run (or read an earlier job: --report OUT --load NAME)}; OUT=$D/out
 MODEL_ID=${MODEL_ID:-moonlight}
 export MODEL_ID CLIENT ${MAX_MODEL_LEN:+MAX_MODEL_LEN} ${PASS_PROMPTS:+PASS_PROMPTS} ${STOP_AT:+STOP_AT} ${SAMPLED:+SAMPLED} \
-  ${LIFETIMES:+LIFETIMES} ${LEAVE_OUT:+LEAVE_OUT} ${SWITCH_AFTER:+SWITCH_AFTER}
+  ${LIFETIMES:+LIFETIMES} ${LEAVE_OUT:+LEAVE_OUT} ${SWITCH_AFTER:+SWITCH_AFTER} ${ARRIVALS_FROM:+ARRIVALS_FROM} \
+  ${ONE_USER_AT_A_TIME:+ONE_USER_AT_A_TIME}
 [[ "${LIFETIMES:-1}" =~ ^[1-9][0-9]*$ ]] || { echo "prod_repro: --lifetimes $LIFETIMES: how many times the arms are served, 1 or more"; exit 2; }
 [ -z "$REPLAY_OF" ] || [ "${LIFETIMES:-1}" = 1 ] || { echo "prod_repro: --replay-of serves nothing: --lifetimes is of a job that serves its arms"; exit 2; }
 # ours's directory the replay reads: its first lifetime's where the arms are served in lifetimes

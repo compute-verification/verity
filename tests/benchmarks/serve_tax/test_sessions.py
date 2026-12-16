@@ -322,6 +322,78 @@ def test_a_pass_of_a_sessions_load_is_one_client_a_user_and_its_rates_are_over_t
                       run=lambda argv, stdout, stderr, env: NS(returncode=1), clock=lambda: 0.0, now=lambda: 0.0)
 
 
+def test_a_sessions_pass_at_fixed_offsets_is_one_client_sending_each_turn_at_its_recorded_time(tmp_path: Path,
+                                                                                                    monkeypatch):
+    """The schedule that repeats: the offsets taken once from a recorded pass's users (their requests' starts less the
+    pass's first), every user's turns in one file in the order they arrive, sent by one client as they arrive."""
+    (tmp_path / "tmp").mkdir()
+    monkeypatch.setattr(S.tempfile, "tempdir", str(tmp_path / "tmp"))
+    whole = S.write_trace(tmp_path / "agentic.trace.jsonl", S.session_lines(corpus(tmp_path), 2, 3, 400))
+    recorded = tmp_path / "earlier" / "agentic@2" / "rep-2"
+    for j, starts in enumerate(([1000.5, 1020.0, 1040.0], [1000.0, 1030.0, 1050.0])):
+        (recorded / f"user-{j}").mkdir(parents=True)
+        (recorded / f"user-{j}" / S.RESULT).write_text(json.dumps(result(3, 60.0, 100.0, 3.0) | {"start_times": starts}))
+    arrivals = S.arrivals_from(recorded)
+    assert arrivals == [[0.5, 20.0, 40.0], [0.0, 30.0, 50.0]]
+    calls = []
+
+    def run(argv, stdout, stderr, env):
+        calls.append(argv)
+        d = Path(argv[argv.index("--result-dir") + 1])
+        (d / S.RESULT).write_text(json.dumps(result(6, 70.0, 100.0, 6.0) | {"start_times": [0.0] * 6, "latencies": [70.0] * 6}))
+        return NS(returncode=0)
+
+    d = tmp_path / "run" / "agentic@2" / "rep-1"
+    m = S.drive_bench(8000, GLM, Path("/ck"), S.LOADS[S.AGENTIC], 2, "agentic@2-r1", d, dataset=whole, prompts=3, run=run,
+                      clock=iter([0.0, 90.0]).__next__, now=lambda: 1700.0, arrivals=arrivals)
+    f = tmp_path / "agentic.trace.arrivals-2x3.jsonl"
+    assert len(calls) == 1 and calls[0] == S.bench_argv(GLM, Path("/ck"), 8000, S.LOADS[S.AGENTIC], S.ARRIVING,
+                                                        Path(calls[0][calls[0].index("--result-dir") + 1]),
+                                                        "agentic@2-r1", str(f), 6)
+    assert "--no-self-timed" not in calls[0] and "--max-concurrency" not in calls[0]
+    sent = [json.loads(x) for x in f.read_text().splitlines()]
+    by_user = {j: [x for x in sent if x["user"] == j] for j in (0, 1)}
+    assert [x["timestamp"] for x in sent] == [0.0, 0.5, 20.0, 30.0, 40.0, 50.0]
+    for j, mine in by_user.items():
+        assert [{k: v for k, v in x.items() if k != "timestamp"} for x in mine] == [
+            {k: v for k, v in json.loads(x).items() if k != "timestamp"}
+            for x in Path(S.user_files(whole, 2)[j]).read_text().splitlines()]
+    assert m["users_sent"] == "at fixed offsets" and m["requests"] == 6
+    assert json.loads((d / S.RESULT).read_text())["duration"] == 70.0
+    with pytest.raises(SystemExit, match="hold 2 users of 3 turns at least, and the pass sends 2 users 4 turns"):
+        S.arrival_file(whole, 2, 4, arrivals)
+    with pytest.raises(SystemExit, match="--arrivals-from"):
+        S.arrivals_from(tmp_path / "nothing")
+
+
+def test_a_sessions_pass_one_user_at_a_time_sends_the_users_in_turn_and_sums_their_own_seconds(tmp_path: Path,
+                                                                                               monkeypatch):
+    (tmp_path / "tmp").mkdir()
+    monkeypatch.setattr(S.tempfile, "tempdir", str(tmp_path / "tmp"))
+    whole = S.write_trace(tmp_path / "agentic.trace.jsonl", S.session_lines(corpus(tmp_path), 2, 3, 400))
+    order, running = [], []
+
+    def run(argv, stdout, stderr, env):
+        user = argv[argv.index("--request-id-prefix") + 1].split("-")[-2]
+        running.append(user)
+        assert len(running) == 1
+        order.append(user)
+        d = Path(argv[argv.index("--result-dir") + 1])
+        at = 100.0 * len(order)
+        (d / S.RESULT).write_text(json.dumps(result(3, 30.0, 100.0, 3.0) | {
+            "start_times": [at, at + 10.0, at + 20.0], "latencies": [5.0, 5.0, 8.0]}))
+        running.pop()
+        return NS(returncode=0)
+
+    d = tmp_path / "run" / "agentic@2" / "rep-1"
+    m = S.drive_bench(8000, GLM, Path("/ck"), S.LOADS[S.AGENTIC], 2, "agentic@2-r1", d, dataset=whole, prompts=3, run=run,
+                      clock=iter([0.0, 300.0]).__next__, now=lambda: 1700.0, serial=True)
+    assert order == ["u0", "u1"] and m["users_sent"] == "one at a time"
+    # each user's own 28 s, summed: the gap between one user's client and the next's is in no pass second
+    assert json.loads((d / S.RESULT).read_text())["duration"] == pytest.approx(56.0)
+    assert S.merged([result(3, 30.0, 100.0, 3.0), result(3, 40.0, 100.0, 3.0)], serial=True)["duration"] == 70.0
+
+
 def test_a_sampled_pass_sends_the_recipes_sampling_and_each_users_name_and_ours_its_seed(tmp_path: Path, monkeypatch):
     load, user = S.LOADS[S.AGENTIC], "agentic@4-r1-u0"
     greedy = S.bench_argv(GLM, Path("/ck"), 1, load, 1, tmp_path, user, dataset="/u0.jsonl", prompts=24)

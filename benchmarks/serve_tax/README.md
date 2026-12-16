@@ -485,6 +485,13 @@ pass of an arm as one side, so a switched job prints none: its cost is `prod_rep
 each lifetime"), whose verdict is the epoch's whole effect on serving time, not its cost at equal engine steps. Each pass's `schedule` also counts the engine's steps by how many tokens each took
 (`steps_upto_N`, vLLM's `iteration_tokens_total` buckets).
 
+A sessions load's four closed-loop users batch differently from pass to pass (each turn leaves when the turn before
+it is answered), so the same requests take a different number of engine steps each time. Two loads repeat their
+schedule instead, every arm and pass alike and neither the load of record: `ARRIVALS_FROM=PASS_DIR` sends every user's
+turns from one client, each at its offset after the pass began in an earlier pass (`arrivals_from`, that pass's
+`user-<j>/result.json`), whatever the answers before it; `ONE_USER_AT_A_TIME=1` sends the users one after another, so
+no two users' requests batch, and a pass's seconds are each user's own, summed.
+
 ## Everything on at the recipe's line
 
 `prod-all-on` is `prod-record` with admission on the certified tick and the edge snapshot on, in one server that

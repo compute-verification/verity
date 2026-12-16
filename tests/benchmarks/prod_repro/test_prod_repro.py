@@ -1613,7 +1613,7 @@ def test_glm53s_stand_in_serves_the_published_arms_and_writes_no_point():
 #: one process's counters where a replay on the canonical top-k keeps them, or ends the job's time (SIGTERM)
 STAND_IN = """#!/usr/bin/env bash
 { echo "argv=$*"; for k in ARMS RATES REPS REQUESTS SPAN_S REPLAY REPLAY_FROM REPLAY_MODES MODEL_ID CLIENT MAX_MODEL_LEN \\
-    PASS_PROMPTS STOP_AT SAMPLED PRIVATE LIFETIMES LEAVE_OUT SWITCH_AFTER; do echo "$k=${!k-unset}"; done; } > "$RESEARCH_RUN_DIR/started"
+    PASS_PROMPTS STOP_AT SAMPLED PRIVATE LIFETIMES LEAVE_OUT SWITCH_AFTER ARRIVALS_FROM ONE_USER_AT_A_TIME; do echo "$k=${!k-unset}"; done; } > "$RESEARCH_RUN_DIR/started"
 if [ -n "${STAND_IN_TOPK:-}" ]; then
   mkdir -p "$PRIVATE/replay-compiled/topk-log"
   echo '{"pid": 1, "calls": {"persistent_topk": 7}, "launches": {"persistent_topk": 3}, "rows": {"cuda:0": {"rows_long": 5, "rows_tied": 2}}}' \\
@@ -1646,7 +1646,8 @@ def bash(script: Path, *argv: str, run_dir: Path | None = None, **env: str) -> s
     base = {k: v for k, v in os.environ.items() if k not in (
         "RESEARCH_RUN_DIR", "LOAD", "REPS", "REQUESTS", "MODEL_ID", "STOCK", "AGAIN", "OURS", "RATE", "SPAN_S", "TARGET",
         "MAX_MODEL_LEN", "REPLAY", "REPLAY_FROM", "REPLAY_MODES", "PASS_PROMPTS", "STOP_AT",
-        "SAMPLED", "PRIVATE", "ARMS", "LIFETIMES", "LEAVE_OUT", "SWITCH_AFTER")}
+        "SAMPLED", "PRIVATE", "ARMS", "LIFETIMES", "LEAVE_OUT", "SWITCH_AFTER",
+        "ARRIVALS_FROM", "ONE_USER_AT_A_TIME")}
     if run_dir:
         (run_dir / "started").unlink(missing_ok=True)
     return subprocess.run(["bash", str(script), *argv], capture_output=True, text=True, check=False, env={
@@ -1681,7 +1682,7 @@ def test_the_runner_serves_the_three_arms_a_burst_and_replays_ours_then_reports(
         "SPAN_S": "unset", "REPLAY": "burst", "REPLAY_FROM": str(run_dir / "out/record"), "REPLAY_MODES": "compiled",
         "MODEL_ID": "moonlight", "CLIENT": "corpus", "MAX_MODEL_LEN": "8192", "PASS_PROMPTS": "unset", "STOP_AT": "unset",
         "SAMPLED": "unset", "PRIVATE": str(tmp_path / "private"), "LIFETIMES": "unset", "LEAVE_OUT": "unset",
-        "SWITCH_AFTER": "unset"}
+        "SWITCH_AFTER": "unset", "ARRIVALS_FROM": "unset", "ONE_USER_AT_A_TIME": "unset"}
     assert "the replay's engine: vLLM's own (record serves with no other vLLM plugin of ours" in p.stdout
     assert "tokens: reproduced: 2 requests replayed" in p.stdout and p.stdout.endswith("prod_repro: 2 of 3 lines measured\n")
     assert (run_dir / "out/prod_repro.txt").read_text() in p.stdout
@@ -1788,6 +1789,11 @@ def test_the_runner_serves_the_arms_in_lifetimes_and_replays_ours_first(tmp_path
     s = started(run_dir)
     assert (s["LIFETIMES"], s["SWITCH_AFTER"], s["REPS"]) == ("2", "2", "unset")
     assert s["argv"].endswith("--reps 4")
+    # a load whose schedule repeats is the benchmark's ARRIVALS_FROM or ONE_USER_AT_A_TIME
+    bash(script, *argv, "--arrivals-from", "/earlier/agentic@4/rep-2", run_dir=run_dir)
+    assert started(run_dir)["ARRIVALS_FROM"] == "/earlier/agentic@4/rep-2"
+    bash(script, *argv, "--one-user-at-a-time", run_dir=run_dir)
+    assert (started(run_dir)["ONE_USER_AT_A_TIME"], started(run_dir)["ARRIVALS_FROM"]) == ("1", "unset")
 
 
 def test_the_runner_replays_a_named_pass_of_vllms_client_at_the_recipes_arms(tmp_path: Path):

@@ -38,7 +38,7 @@ def serve(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *flags: str) -> list[
         return subprocess.CompletedProcess(argv, 0)
 
     real = S.drive_bench
-    monkeypatch.setattr(S, "drive_bench", lambda *args: real(*args, run=client))
+    monkeypatch.setattr(S, "drive_bench", lambda *args, **how: real(*args, run=client, **how))
     assert S.main(["run", "--checkpoint", "/ckpt", "--client", "vllm-bench", "--warm-s", "0", "--arm", "compiled",
                    "--model-id", "llama32-1b", "--loads", "chat=8", "--out", str(tmp_path / "out"), *flags]) == 0
     return events
@@ -72,3 +72,10 @@ def test_without_a_switch_no_pass_names_a_side(tmp_path: Path, monkeypatch: pyte
 def test_a_switch_with_no_counted_pass_on_a_side_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     with pytest.raises(SystemExit, match="--switch-after 1: .* more than --leave-out 1"):
         serve(tmp_path, monkeypatch, "--reps", "3", "--leave-out", "1", "--switch-after", "1")
+
+
+def test_a_load_that_repeats_its_schedule_is_of_sessions_and_sent_one_way(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    with pytest.raises(SystemExit, match="send a sessions load: every load given is one"):
+        serve(tmp_path, monkeypatch, "--reps", "2", "--one-user-at-a-time")
+    with pytest.raises(SystemExit, match="give one"):
+        serve(tmp_path, monkeypatch, "--reps", "2", "--one-user-at-a-time", "--arrivals-from", str(tmp_path))

@@ -79,6 +79,9 @@
 # each lifetime after its first N passes (serve_tax.py run --switch-after): an arm that records an epoch closes it and
 # serves the rest with it off, any other arm switches nothing; the job then has none of the cost below, which reads
 # every pass of an arm as one side, and prod_repro's report reads the passes by side (benchmarks/prod_repro/switched.py).
+# ARRIVALS_FROM=PASS_DIR sends each arm's sessions load from one client, each user's turn at its offset in that earlier
+# pass, and ONE_USER_AT_A_TIME=1 sends its users one after another (serve_tax.py run --arrivals-from,
+# --one-user-at-a-time): loads whose schedule repeats from pass to pass, neither the load of record.
 # The number is not given without the row on a repeated prefix under it, which is load prefix's, served in a job of its
 # own (--loads prefix --arms "compiled no-prefix-cache two-stage": its cost is the row alone) and joined with WITH.
 # An arm behind the network attester (tick-certifier) is served by two commands, and this script is the node's:
@@ -408,7 +411,8 @@ if [ "${1:-}" = leased ]; then
     [ -n "${PROFILE:-}" ] && [ "$arm" != "$STOCK" ] && [ -n "${OURS:-}" ] && profile+=(--ours "$OURS")
     "$PY" "$here/serve_tax.py" run --arm "$arm" "${common[@]}" "${load[@]}" "${profile[@]}" --reps "$reps" ${STOP_AT:+--stop-at "$STOP_AT"} \
       --window-s "$WINDOW_S" "${tick[@]}" "${count[@]}" "${life[@]}" \
-      ${LEAVE_OUT:+--leave-out "$LEAVE_OUT"} ${SWITCH_AFTER:+--switch-after "$SWITCH_AFTER"} ${STARTUP_S:+--startup-s "$STARTUP_S"} ${SIDE:+--side "$SIDE"} ${FRONT:+--front "$FRONT"} ${CELLS:+--cells "$CELLS"} \
+      ${LEAVE_OUT:+--leave-out "$LEAVE_OUT"} ${SWITCH_AFTER:+--switch-after "$SWITCH_AFTER"} \
+      ${ARRIVALS_FROM:+--arrivals-from "$ARRIVALS_FROM"} ${ONE_USER_AT_A_TIME:+--one-user-at-a-time} ${STARTUP_S:+--startup-s "$STARTUP_S"} ${SIDE:+--side "$SIDE"} ${FRONT:+--front "$FRONT"} ${CELLS:+--cells "$CELLS"} \
       ${BOUNDARY_ROWS:+--boundary-rows "$BOUNDARY_ROWS"} ${PRIVATE:+--private "$PRIVATE/$dir"} --out "$OUT/$dir" || rc=1
     echo "after $dir: $(fi_cache)" >> "$OUT/engine_env.txt"
     echo "== $dir done $(date -u +%FT%TZ): $reps reps, $((($(date +%s) - t_leased) / 60)) min since the GPUs were held" | tee -a "$OUT/arms.txt"

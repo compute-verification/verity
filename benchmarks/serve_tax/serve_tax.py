@@ -2001,7 +2001,7 @@ def bench_argv(model: Model, checkpoint: Path, port: int, load: Load, rung: int,
 UNKEPT = frozenset({"generated_texts", "itls"})
 
 
-def merged(results: Sequence[dict]) -> dict:
+def merged(results: Sequence[dict], serial: bool = False) -> dict:
     """The results vLLM's clients saved for one pass of a sessions load, a client a user, as one in the client's keys
     (`bench_metrics`): requests and tokens summed, and each rate over the pass's seconds (``duration``), from its
     users' first send to the last one's last answer: the time the engine took to serve the pass's requests, with the
@@ -2013,15 +2013,21 @@ def merged(results: Sequence[dict]) -> dict:
     (``users_duration``). ``met`` is the requests within the SLO. Where each result is the client's detailed one, the
     time to the first token and the time a token after it (a request's latency past its first token over its other
     tokens, as the client has it) are over every user's requests, under the client's names: their medians, P90s and
-    P99s, in milliseconds. It has no other median or percentile, which the users' own don't give."""
+    P99s, in milliseconds. It has no other median or percentile, which the users' own don't give. Under ``serial``
+    (`drive_bench`'s users one at a time) the pass's seconds are each user's own, summed, so the gaps between one
+    user's client and the next's are in none."""
     def total(key: str) -> float:
         return sum(r[key] for r in results)
 
     good = [r.get("request_goodput") for r in results]
     seconds = max(r["duration"] for r in results)
+    if serial:
+        seconds = sum(r["duration"] for r in results)
     if all(r.get("start_times") and len(r.get("latencies") or ()) == len(r["start_times"]) for r in results):
-        sent = [(at, at + took) for r in results for at, took in zip(r["start_times"], r["latencies"])]
-        seconds = max(end for _, end in sent) - min(at for at, _ in sent)
+        spans = [[(at, at + took) for at, took in zip(r["start_times"], r["latencies"])] for r in results]
+        each = [x for one in spans for x in one]
+        seconds = (sum(max(e for _, e in one) - min(a for a, _ in one) for one in spans) if serial else
+                   max(end for _, end in each) - min(at for at, _ in each))
     met = None if None in good else sum(round(g * r["duration"]) for g, r in zip(good, results))
     out = {"users": len(results), "completed": total("completed"), "failed": sum(int(r.get("failed") or 0) for r in results),
            "total_output_tokens": total("total_output_tokens"), "total_input_tokens": total("total_input_tokens"),
@@ -2043,27 +2049,34 @@ def drive_bench(port: int, model: Model, checkpoint: Path, load: Load, rung: int
                 dataset: str | None = None, seed: int = 0, lib: object | None = None, prompts: int | None = None,
                 sampled: bool = False, seeded: bool = False, lifetime: int | None = None, defaults: bool = False,
                 run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
-                clock: Callable[[], float] = time.monotonic, now: Callable[[], float] = time.time) -> dict:
+                clock: Callable[[], float] = time.monotonic, now: Callable[[], float] = time.time,
+                arrivals: Sequence[Sequence[float]] | None = None, serial: bool = False) -> dict:
     """One pass sent by vLLM's client (`bench_argv`): its output in d/bench.log, the result it saved in d/result.json,
     and d/meta.json in `drive_load`'s form (a request the client counted failed is unfinished and unserved). The
     result is the client's detailed one, each request's lengths, start, first-token time and latency in the order
     sent, less what no run keeps (`UNKEPT`): the client saves it in a directory outside the run's, removed when the
     pass ends, so that the generated texts never lie under ``d`` whatever stops the pass. A pass of a sessions load
     is sent by ``rung`` clients at once, a client a user (`user_files`), each with one request in flight and
-    ``prompts`` turns to send, its log and result in d/user-<j>/: d/result.json is theirs as one (`merged`)."""
+    ``prompts`` turns to send, its log and result in d/user-<j>/: d/result.json is theirs as one (`merged`). Two
+    variants of a sessions pass, whose schedule repeats from pass to pass: with ``arrivals`` (`arrivals_from`), one
+    client sends every user's turns, each at its fixed offset after the pass starts whatever the answers before it
+    (`arrival_file`); under ``serial``, the users' clients run one after another, so no two users' requests batch."""
     d.mkdir(parents=True, exist_ok=True)
-    if load.sessions:
-        jobs = [(d / f"user-{j}", f"{tag}-u{j}", 1, f) for j, f in enumerate(user_files(dataset, rung))]
+    if load.sessions and arrivals is not None:
+        turns = prompts or load.prompts
+        jobs = [(d, tag, ARRIVING, arrival_file(dataset, rung, turns, arrivals), rung * turns)]
+    elif load.sessions:
+        jobs = [(d / f"user-{j}", f"{tag}-u{j}", 1, f, prompts) for j, f in enumerate(user_files(dataset, rung))]
     else:
-        jobs = [(d, tag, rung, dataset)]
+        jobs = [(d, tag, rung, dataset, prompts)]
     with tempfile.TemporaryDirectory(prefix="serve-tax-result.") as tmp:
         saved, held = Path(tmp).resolve(), SHARED.RESEARCH_RUN_DIR
         if any(saved.is_relative_to(p) for p in (d.resolve(), *([Path(held).resolve()] if held else []))):
             raise RuntimeError(f"the client's result would be saved in {saved}, inside the run's directory, which leaves "
                                "the node with each request's generated text: TMPDIR, outside every run's directory")
         to = [saved / u.name if load.sessions else saved for u, *_ in jobs]
-        argvs = [bench_argv(model, checkpoint, port, load, c, to[k], name, f, prompts, seed, sampled, seeded, lifetime,
-                            defaults) for k, (_, name, c, f) in enumerate(jobs)]
+        argvs = [bench_argv(model, checkpoint, port, load, c, to[k], name, f, n, seed, sampled, seeded, lifetime,
+                            defaults) for k, (_, name, c, f, n) in enumerate(jobs)]
 
         def client(k: int) -> int:
             jobs[k][0].mkdir(parents=True, exist_ok=True)
@@ -2073,8 +2086,8 @@ def drive_bench(port: int, model: Model, checkpoint: Path, load: Load, rung: int
 
         t, t0 = clock(), now()
         with GpuBusy(lib, SHARED.CUDA_VISIBLE_DEVICES) as busy:
-            if len(jobs) == 1:
-                rcs = [client(0)]
+            if len(jobs) == 1 or serial:
+                rcs = [client(k) for k in range(len(jobs))]
             else:
                 with ThreadPoolExecutor(len(jobs)) as pool:
                     rcs = list(pool.map(client, range(len(jobs))))
@@ -2087,15 +2100,47 @@ def drive_bench(port: int, model: Model, checkpoint: Path, load: Load, rung: int
     for (u, *_), r in zip(jobs, results):
         (u / RESULT).write_text(json.dumps(r))
     r = results[0]
-    if load.sessions:
+    if load.sessions and arrivals is None:
+        r = merged(results, serial)
+        (d / RESULT).write_text(json.dumps(r))
+    elif load.sessions:
         r = merged(results)
         (d / RESULT).write_text(json.dumps(r))
     failed = int(r.get("failed") or 0)
     meta = {"tag": tag, "client": BENCH, "concurrency": rung, "rate": None, "requests": r["completed"] + failed,
             "unfinished": failed, "unserved": failed, "wall_s": round(wall, 3), "t0_unix": t0, "argv": argvs[0][1:],
-            "gpu": busy.result()}
+            "gpu": busy.result(),
+            **({"users_sent": "at fixed offsets"} if load.sessions and arrivals is not None else
+               {"users_sent": "one at a time"} if load.sessions and serial else {})}
     (d / "meta.json").write_text(json.dumps(meta, indent=1))
     return meta
+
+
+def arrivals_from(d: Path) -> list[list[float]]:
+    """Each user's turns' offsets after the pass began, from a pass of a sessions load an earlier job recorded (``d``,
+    its users' detailed results, d/user-<j>/result.json): each request's start, less the pass's first. Refused where
+    ``d`` holds no user's start times."""
+    found = sorted(d.glob("user-*/result.json"), key=lambda f: int(f.parent.name.split("-")[1]))
+    starts = [json.loads(f.read_text()).get("start_times") or [] for f in found]
+    if not starts or not all(starts):
+        raise SystemExit(f"--arrivals-from {d}: a pass of a sessions load whose users' results hold their requests' "
+                         "start times (user-<j>/result.json)")
+    first = min(min(x) for x in starts)
+    return [[t - first for t in x] for x in starts]
+
+
+def arrival_file(dataset: str, users: int, turns: int, arrivals: Sequence[Sequence[float]]) -> str:
+    """A sessions load's first ``users`` users' first ``turns`` turns (`user_files`) as one file for one client, each
+    turn at its offset in ``arrivals`` (`arrivals_from`), in the order they arrive; written beside the load's file.
+    Refused where ``arrivals`` has fewer users or turns."""
+    if len(arrivals) < users or any(len(x) < turns for x in arrivals[:users]):
+        raise SystemExit(f"the arrivals given hold {len(arrivals)} users of {min(map(len, arrivals), default=0)} turns "
+                         f"at least, and the pass sends {users} users {turns} turns each")
+    lines = [{**x, "timestamp": round(arrivals[j][i], 6)}
+             for j, f in enumerate(user_files(dataset, users))
+             for i, x in enumerate(map(json.loads, filter(str.strip, Path(f).read_text().splitlines()))) if i < turns]
+    f = Path(dataset).with_name(f"{Path(dataset).name.removesuffix('.jsonl')}.arrivals-{users}x{turns}.jsonl")
+    return write_trace(f, sorted(lines, key=lambda x: x["timestamp"]))
 
 
 def bench_metrics(r: dict) -> dict:
@@ -2308,6 +2353,10 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
     nofile = open_files()
     stop_at = parse_stop_at(a.stop_at)
     switch_after = switch_point(getattr(a, "switch_after", None), a.reps, a.leave_out)
+    serial = bool(getattr(a, "one_user_at_a_time", False))
+    if serial and getattr(a, "arrivals_from", None):
+        raise SystemExit("--arrivals-from and --one-user-at-a-time are two ways to send a sessions load: give one")
+    arrivals = arrivals_from(a.arrivals_from) if getattr(a, "arrivals_from", None) else None
     arm, model = ARMS[a.arm], MODELS[a.model_id]
     checkpoint = Path(a.checkpoint) if a.checkpoint else model.checkpoint()
     out = Path(a.out)
@@ -2329,6 +2378,9 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
         context = context_of(loads, given)
         passes = {pass_name(n, c): (n, c) for n, rungs in loads.items() for c in rungs}
         rates, plan = {}, []
+        if (arrivals is not None or serial) and not all(LOADS[n].sessions for n in loads):
+            raise SystemExit("--arrivals-from and --one-user-at-a-time send a sessions load: every load given is one "
+                             f"({', '.join(n for n in LOADS if LOADS[n].sessions)})")
     else:
         if not a.rates or not a.c4:
             raise SystemExit(f"--client {CORPUS} serves --rates NAME=REQ_PER_S,... of the --c4 shard's plan")
@@ -2372,6 +2424,8 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
             "model": model.ref, "checkpoint": str(checkpoint), "server_argv": argv[1:],
             "front_end": front, "autotune_dir": env[AUTOTUNE_ENV],
             "plugin": list(arm.plugin), "env": arm_env(arm, env), "settings": value_settings(env), "tick": tick, "window_s": a.window_s, "rates": rates, "reps": a.reps, "plan": a.plan,
+            **({"users_sent": "at fixed offsets", "arrivals_from": str(a.arrivals_from)} if arrivals is not None else
+               {"users_sent": "one at a time"} if serial else {}),
             "lifetime": a.lifetime, "left_out": a.leave_out, "private": str(private) if records(arm) or not bench else None,
             "general": entry_points(arm),
             "boundary_rows": ({"window_s": a.window_s, "check": model.check, **(a.boundary_rows or arm.rows)}
@@ -2429,7 +2483,8 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
                                    False, held["seeded"], a.lifetime, True)
             return drive_bench(sends_to, model, checkpoint, LOADS[n], c, tag, d, sent.get(n), a.seed, busy,
                                pass_prompts(LOADS[n], c, lines.get(n), a.warm_s if warm else None, sizes.get(n)),
-                               a.sampled, a.sampled and sends_seed(arm), a.lifetime)
+                               a.sampled, a.sampled and sends_seed(arm), a.lifetime,
+                               arrivals=None if warm else arrivals, serial=serial and not warm)
 
         if a.warm_s > 0:
             w = send(next(iter(passes or rates)), "warm", out / "warm", None, warm=True)
@@ -5337,6 +5392,13 @@ def main(argv: list[str] | None = None) -> int:
                    help="after the first N reps, between two passes, an arm that records an epoch closes it and serves "
                         "on with no record; any other arm switches nothing; each pass's record says which side it is "
                         "on (switch, prod_repro's switched.py)")
+    r.add_argument("--arrivals-from", type=Path, metavar="PASS_DIR",
+                   help="a sessions load sent by one client, each user's turn at its offset in an earlier pass "
+                        "(PASS_DIR: its user-<j>/result.json), whatever the answers before it, so the schedule repeats "
+                        "from pass to pass (drive_bench); off by default, every pass of every arm alike")
+    r.add_argument("--one-user-at-a-time", action="store_true",
+                   help="a sessions load's users sent one after another, so no two users' requests batch, the pass's "
+                        "seconds each user's own summed (drive_bench); off by default")
     r.add_argument("--stop-at", metavar="TIME",
                    help="the time the arm stops by, with its zone (2030-01-01T00:00:00Z): it starts no pass that it "
                         "can't expect to finish by then, and keeps the passes it served (stop_before)")
