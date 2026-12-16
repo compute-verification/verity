@@ -51,6 +51,7 @@ from verity_vllm.observe.fold.patterns.int8 import (
     Int8RowQuant,
     Int8ScaledMm,
 )
+from verity_vllm.observe.fold.patterns.sampler_v1 import SamplerV1
 from verity_vllm.observe.fold.patterns.spec_verify import RejectionGreedy
 from verity_vllm.observe.fold.resolver import Profile
 from verity_vllm.program.frontend.target_profile import DEFAULT_TARGET
@@ -272,8 +273,9 @@ def make_patterns(C: dict[str, Any]) -> list:
         AttentionScope(bn=C["BN"], num_splits=ATTN_NUM_SPLITS),
         SiluAndMul(),
         Embedding(),
-        # the seeded temperature + top-p chain (returns None under a greedy header; first in line so the greedy
-        # recognizer's `outside greedy sampling` refusal is not what a stochastic row sees)
+        # the seeded temperature + top-p chains, V1's sampler's then V2's (each returns None under a greedy header; first in
+        # line so the greedy recognizer's `outside greedy sampling` refusal is not what a stochastic row sees)
+        SamplerV1(),
         TokenSelectGumbelTopP(vocab=C["V"], block_size=SAMPLER_BLOCK_SIZE),
         TokenSelectGumbelTwoStage(vocab=C["V"], block_size=SAMPLER_BLOCK_SIZE),
         TokenSelectArgmax(vocab=C["V"]),
