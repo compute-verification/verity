@@ -9,7 +9,8 @@ or two runs, those of at most TOPK keys and those past it, each stated once as a
 TOPK selects its keys at its class, its keys rounded up to a multiple of TOPK, and a row of at most TOPK keys takes them
 all; a prompt's first chunk alone in its step with no row past TOPK is a dense prefill, each row's ragged MHA over the
 chunk's rows so far.  A launch past the fused all-reduce norm's reduces its pass's rows and adds and normalizes its
-launch's apart.  A segment is one section of the step, a decoder layer of the target, the target's embedding or
+launch's apart; at one rank there is no collective, layer 0's input norm is fused into the embedding and each residual
+norm adds and normalizes its launch's rows.  A segment is one section of the step, a decoder layer of the target, the target's embedding or
 head, a draft pass: the layers of one kind are one segment, their weights and what they read of the layers before them its
 arguments.
 
@@ -49,6 +50,9 @@ DRAFT_LAYERED = frozenset({"eh_proj", "input_layernorm", "fused_qkv_a_proj", "wk
 ATTRIBUTED = frozenset({"q_a_layernorm", "mqa_q", "indexer_q", "indexer_k", "mqa", "topk", "topk_mask", "topk_settings",
                         "sparse_mla_rows", "sparse_mla", "W_UV", "fused_allreduce_rms_norm", "gate", "routed", "all_reduce", "accept",
                         "all_gather"})
+#: vLLM's VLLM_SHARED_EXPERTS_STREAM_TOKEN_THRESHOLD: a launch of at most this many rows runs its shared experts on the aux
+#: stream, ahead of the routed experts' gate in the log; a larger one routes first
+SHARED_STREAM_ROWS = 256
 _TOKEN_KEYS = re.compile(r"(?<=[{,])(\w+)=[^,{}]*")
 
 
@@ -371,8 +375,6 @@ class ServedWires:
         """Why a step of ``requests`` at ``launch`` has no wires stated, or None."""
         from verity_vllm.definitions.registry import tp_allreduce as AR
         s = self.s
-        if s.world == 1:
-            return "one rank: the embedding fused with layer 0's norm and the fused add and norm, whose wires are not stated"
         if not requests:
             return "a step of no request"
         if any(r.drafts not in (0, s.k) or r.drafts and r.rows != s.k + 1 for r in requests):
@@ -450,7 +452,7 @@ class _Step:
         self.M, self.Mq = Lin.of("p0"), Lin.of("p1")
         from verity_vllm.definitions.registry import tp_allreduce as AR
         self.fused_max = AR.fused_max_tokens(s.H, s.world, (s.tp.compute_capability, s.tp.num_sms))
-        self.unfused = shape.launch > self.fused_max
+        self.unfused = s.world > 1 and shape.launch > self.fused_max
         self.cos = self.f["cos_sin"][0]
         self.eq = {"M": shape.named[0], "Mq": shape.named[1], "q": shape.named[2], "n": True}
         self.runs: list[_Run] = []
@@ -570,11 +572,13 @@ class _Step:
         self.quant = {K: _pid(b(DG.Fp8GroupQuantUe8m0Byte, K=K)) for K in (H, s.QL, s.KVL, s.NH * s.VH, s.I, s.SI)}
         self.mm: Callable[[int, int], str] = lambda K, N: _pid(b(DG.ScaledMmMxf8Rows, K=K, N=N))
         self.shard = _pid(s.shard(), **({"START": f"{s.VS}*r"} if "START=" in s.shard().id else {}))
-        ar = b1_tp2.all_reduce(s.world, H)
-        self.all_reduce = _pid(Need(ar.name, ar.id))
-        g = b1_tp2.all_gather(s.world, s.VS)
-        self.gather = _pid(Need(g.name, g.id))
+        if s.world > 1:
+            ar = b1_tp2.all_reduce(s.world, H)
+            self.all_reduce = _pid(Need(ar.name, ar.id))
+            g = b1_tp2.all_gather(s.world, s.VS)
+            self.gather = _pid(Need(g.name, g.id))
         self.rms = lambda M: _pid(s._rmsnorm(M))
+        self.first_norm = lambda M: _pid(s._first_norm(M))
         self.arn = lambda M: _pid(s._all_reduce_norm(M))
         self.add_norm = lambda M: _pid(b(C.RMSNormFusedCudaVector8, N=H, EPS=s.EPS, BLOCK=C.launch_block(M, H, fused=True)))
         self.rope_head = _pid(b(RoPEHeadGptJV2, D=s.R))
@@ -605,6 +609,7 @@ class _Step:
         self.accept = _pid(b(spec.Accept, K=s.k))
         block = 1 << (H - 1).bit_length()
         self.eh_norm = _pid(b(mtp_draft.MtpEhNorm, H=H, BLOCK=block, WARPS=EH_NORM_WARPS, EPS=s.EPS))
+        self.eh_site = f"t=N/layers.{s.NL}/eh_norm" if s.world > 1 else "t=N/eh_norm"
         self.pad32 = const(32, 0xFFFFFFFF).id
         self.pad8 = const(8, 0).id
         self.len32 = lambda e: const(32, 0).id.replace("0" * 8, f"$h8({e.text()})")
@@ -628,7 +633,7 @@ class _Step:
         assert first is not None
         e.call(self.shard, "embed_tokens", [H_], [self.w("embed")], count=M - R)
         ar = self.reduce(_wide(first), H, lambda r: "t=N/all_reduce", self.rows, lambda r: self.flag(r, "one"))
-        out, resid, sel = ar, (ar, 0, False), None
+        out, resid, sel = ar, (ar, 0, s.world == 1), None
         indexers = sorted(s.indexer_layers)
         for L in range(s.NL):
             e.section()
@@ -643,14 +648,17 @@ class _Step:
 
             def iwf(name: str, ix: str | None = ix) -> tuple:
                 return self.w(f"{ix}.{name}")
-            if L == 0:
+            if L == 0 and s.world == 1:
+                x = self.wide(self.first_norm(shape.launch), f"{self.tee('input_layernorm', 'M')}input_layernorm",
+                              [_N(ar(self.row0()), 0, H)], [wf("ln1")], count=M)
+                real: Lin = M
+            elif L == 0:
                 x = self.padded(self.rms(shape.launch), lambda pad: site("input_layernorm"), R, M,
                                 lambda pad: [[H_] if pad else [_N(ar(self.row0()), 0, H)], [wf("ln1")]])
-                real: Lin = M
-                resid = (ar, 0, False)
+                real = M
             else:
                 x = self.reduce_norm(out, resid, wf("ln1"), site, "input_layernorm")
-                real = M if self.unfused else R
+                real = M if self.unfused or s.world == 1 else R
                 resid = (x, H, True)
             got = self.attention(x, real, site, wf, iwf if ix else None, sel)
             sel = got["sel"]
@@ -665,7 +673,7 @@ class _Step:
             lm.append(e.call(self.cublas(self.logits, H, s.VS), "t=N/lm_head", [_N(fin(self.row0()) + last, 0, H)],
                              [self.w("lm_head")], count=s.k + 1 if self.flag(r, "drafts") else 1))
         ag = [e.call(self.gather, "t=N/all_gather", [self.ring(lm[r], s.VS, not self.flag(r, "drafts"))],
-                     count=s.k + 1 if self.flag(r, "drafts") else 1) for r in range(self.q)]
+                     count=s.k + 1 if self.flag(r, "drafts") else 1) if s.world > 1 else lm[r] for r in range(self.q)]
         bonus = [e.call(self.select, "t=N/argmax", [_N(ag[r] + (s.k if self.flag(r, "drafts") else 0), 0, s.V)]) for r in range(self.q)]
         drafts = {r: e.call(self.select, "t=N/argmax", [_N(ag[r], 0, s.V)], count=s.k) for r in range(self.q) if self.flag(r, "drafts")}
         for r, at in drafts.items():
@@ -681,7 +689,9 @@ class _Step:
     def reduce(self, src: Place, n: int, site: Callable[[int], str], rows: Callable[[int], Lin | int],
                one: Callable[[int], bool], first: Callable[[int], Lin] | None = None) -> Place:
         """The all-reduce of each row of ``src`` (``rows(r)`` a request, from row ``first(r)`` of the pass), a request's peers'
-        parts one where it has one row."""
+        parts one where it has one row; at one rank ``src`` itself."""
+        if self.s.world == 1:
+            return src
         start = None
         for r in range(self.q):
             g = self.first[r] if first is None else first(r)
@@ -697,6 +707,10 @@ class _Step:
         is at most the fused call's, else the all-reduce of the pass's rows and the add and norm of the launch's."""
         H, z = self.s.H, self.row0()
         launch = self.shape.later if later else self.shape.launch
+        if self.s.world == 1:
+            place, base, _ = resid
+            return self.wide(self.add_norm(launch), site(name, "Mq" if later else "M"), [_N(src(z), 0, H)], [_N(place(z), base, H)],
+                             [weight], count=self.Mq if later else self.M)
         if not later and self.unfused:
             ar = self.reduce(src, H, lambda r: site("all_reduce", "n"), self.rows, lambda r: self.flag(r, "one"))
             place, base, full = resid
@@ -865,7 +879,7 @@ class _Step:
     def mlp(self, post: Place, site: Callable[..., str], wf: Callable[[str], Any]) -> Place:
         s, H, I, M, z = self.s, self.s.H, self.s.I, self.M, self.row0()
         q8 = self.padded(self.quant[H], lambda pad: site("fp8_quant"), self.R, M,
-                         lambda pad: [[H_] if pad and not self.unfused else [_N(post(z), 0, H)]])
+                         lambda pad: [[H_] if pad and not (self.unfused or s.world == 1) else [_N(post(z), 0, H)]])
         gu = self.wide(self.mm(H, 2 * I), site("gate_up_proj"), [_N(q8(z), 0, H)], [_N(q8(z), H, H // 128)], [wf("gate_up_w")],
                        [wf("gate_up_ws")], count=M)
         si = self.wide(self.silu[I], site("silu_and_mul"), [_N(gu(z), 0, 2 * I)], count=M)
@@ -876,17 +890,18 @@ class _Step:
     def moe_ffn(self, post: Place, n: Lin | int, M: Lin, launch: int, site: Callable[..., str], wf: Callable[[str], Any]) -> Place:
         """The shared and routed experts of a pass's n rows at its launch M (``launch`` its value): the calls of the launch
         whose input is a call of the pass's rows read carried values in its padding rows (a launch past the fused norm's
-        normalizes its padding rows too, and routes them before the shared experts)."""
+        normalizes its padding rows too, as one rank does every launch's); a launch past `SHARED_STREAM_ROWS` routes its rows
+        before its shared experts."""
         H, SI, E, z = self.s.H, self.s.SI, self.s.E, self.row0()
         rows = "Mq" if M is self.Mq else "M"
-        full = self.unfused and M is not self.Mq
+        full = self.s.world == 1 or self.unfused and M is not self.Mq
 
         def first(pad: bool) -> list:
             return [H_] if pad and not full else [_N(post(z), 0, H)]
 
         def gate() -> Place:
             return self.padded(self.router(launch), lambda pad: site("gate", rows, not pad), n, M, lambda pad: [first(pad), [wf("gate_w")]])
-        g = gate() if full else None
+        g = gate() if launch > SHARED_STREAM_ROWS else None
         pq = self.padded(self.quant[H], lambda pad: site("per_token_group_fp8_quant_packed", rows), n, M, lambda pad: [first(pad)])
         sgu = self.wide(self.mm(H, 2 * SI), site("fp8_gemm_nt_op", rows), [_N(pq(z), 0, H)], [_N(pq(z), H, H // 128)],
                         [wf("sh_gate_up_w")], [wf("sh_gate_up_ws")], count=M)
@@ -910,7 +925,7 @@ class _Step:
     def first_draft(self, fin: Place) -> dict[str, Any]:
         """The draft layer's first pass over the target's rows at its launch, with its own indexer, and the one token a
         request it drafts from the row its later passes continue from."""
-        s, e, H, z = self.s, self.e, self.s.H, self.row0()
+        e, H, z = self.e, self.s.H, self.row0()
         e.section()
         start = None
         for r in range(self.q):
@@ -919,7 +934,7 @@ class _Step:
         assert start is not None
         ar = self.reduce(_wide(start), H, lambda r: "t=N/all_reduce", self.rows, lambda r: self.flag(r, "one"))
         c = self.looped(self.runs, lambda row: [e.call(self.pos(self.keys(row) - 1), "t=N/eh_norm/pos")])[0]
-        eh = self.wide(self.eh_norm, f"t=N/layers.{s.NL}/eh_norm", [_N(c(z), 0, 1)], [_N(ar(z), 0, H)], [_N(fin(z), 0, H)],
+        eh = self.wide(self.eh_norm, self.eh_site, [_N(c(z), 0, 1)], [_N(ar(z), 0, H)], [_N(fin(z), 0, H)],
                        [self.w("draft.enorm")], [self.w("draft.hnorm")], count=self.R)
         return self.draft_layer(eh, None)
 
@@ -959,7 +974,7 @@ class _Step:
             row = Lin(None, r) if later else self.first[r] + self.cont(r)
             lm.append(e.call(self.cublas(self.q, H, s.VS), "t=N/lm_head" if later else f"{self.tee('lm_head', 'q')}lm_head",
                              [_N(fin(z) + row, 0, H)], [self.w("lm_head")]))
-        ag = [e.call(self.gather, "t=N/all_gather", [self.ring(lm[r], s.VS, True)]) for r in range(self.q)]
+        ag = [e.call(self.gather, "t=N/all_gather", [self.ring(lm[r], s.VS, True)]) if s.world > 1 else lm[r] for r in range(self.q)]
         pick = "t=N/argmax" if later else f"{self.tee('argmax', 'q')}argmax"
         sel = [e.call(self.select, pick, [_N(ag[r], 0, s.V)]) for r in range(self.q)]
         if later:
@@ -970,7 +985,7 @@ class _Step:
     def later_draft(self, p: int, prev: dict[str, Any]) -> dict[str, Any]:
         """Draft pass p (2 to k) over one row a request at the later launch, continuing from the row its later passes continue
         from and reading the selection the first pass made for that row."""
-        s, e, H, z = self.s, self.e, self.s.H, self.row0()
+        e, H, z = self.e, self.s.H, self.row0()
         e.section()
         emb = self.wide(self.shard, "t=N/embed_tokens", [_N(prev["sel"][0], 0, 1)], [self.w("embed")], count=self.q)
         ar = self.reduce(emb, H, lambda r: "t=N/all_reduce", lambda r: 1, lambda r: True, lambda r: Lin(None, r))
@@ -978,7 +993,7 @@ class _Step:
         eh = []
         for r in range(self.q):
             hidden = _N(prev["fin"](z) + self.first[r] + self.cont(r), 0, H) if prev["first"] else _N(prev["fin"](z) + r, 0, H)
-            eh.append(e.call(self.eh_norm, f"t=N/layers.{s.NL}/eh_norm", [_N(c[r], 0, 1)], [_N(ar(z) + r, 0, H)], [hidden],
+            eh.append(e.call(self.eh_norm, self.eh_site, [_N(c[r], 0, 1)], [_N(ar(z) + r, 0, H)], [hidden],
                              [self.w("draft.enorm")], [self.w("draft.hnorm")]))
         return self.draft_layer(_wide(eh[0]), prev, p)
 

@@ -162,7 +162,8 @@ def test_a_prompts_chunk_past_topk_keys_compiles_with_no_gap_and_a_finish_reads_
 
 def test_at_one_rank_a_drafting_engine_compiles_to_what_it_serves(phi):
     """At one rank the compiler takes the served engine's needs too: for the checkpoint of `fixtures/served_needs_prefill.json`,
-    a prompt's chunk of dense prefill compiles to the whole embedding table, no collective and no gap."""
+    a prompt's chunk of dense prefill compiles to the whole embedding table, no collective and no gap, with wires whose
+    calls are its units."""
     prefill = json.loads((Path(__file__).parent / "fixtures" / "served_needs_prefill.json").read_text())
     doc = phi.to_json()
     target = {k: v for k, v in doc["target"].items() if k not in ("compute_capability", "num_sms")} | {"card": prefill["card"]}
@@ -182,6 +183,14 @@ def test_at_one_rank_a_drafting_engine_compiles_to_what_it_serves(phi):
     assert not any("gap" in templates[t] for t, _, _ in steps[0]["units"])
     assert any(i.startswith("Embedding_") for i in ids) and not any(i.startswith(("EmbeddingShard", "AllReduce", "AllGather"))
                                                                     for i in ids)
+    from verity_vllm.program.predict.wiring import expand
+    segments = {r["segment"]: r["units"] for r in made if r["kind"] == "segment"}
+    wiring = next(r["items"] for r in made if r["kind"] == "wiring")
+    called: Counter[str] = Counter()
+    for definition, _, _, n in expand(wiring, segments, steps[0]["wires"]["params"], 0):
+        if not definition.startswith("Const"):
+            called[definition] += n
+    assert called == Counter({templates[t].get("id") or templates[t]["ids"][0]: n for t, n, _ in steps[0]["units"]})
 
 
 def test_a_decoding_steps_wires_are_its_units_in_the_folds_order(phi):
