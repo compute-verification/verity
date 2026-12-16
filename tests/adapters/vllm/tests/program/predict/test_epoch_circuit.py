@@ -224,3 +224,19 @@ def test_a_decoding_steps_wires_are_its_units_in_the_folds_order(phi):
             counted[templates[t]["id"] if "id" in templates[t] else templates[t]["ids"][rank]] += n
         assert called == counted == Counter(fold["units"])
         assert units[0][0] == templates[next(t for t in templates if "ids" in templates[t])]["ids"][rank]
+
+
+def test_a_finishing_requests_step_is_wired_where_the_advice_states_its_kept_rows(phi):
+    """A request's last step emits fewer tokens than its sample kept (it stops at its finish while the draft passes run on):
+    where the step's record states the rows kept (``kept``), the step is wired with them as the request's parameter; a record
+    of a trace older than ``kept`` leaves the step unwired, saying so."""
+    def steps(last: dict) -> list[dict]:
+        return [{"kind": "header", "schema": "verity-vllm/step-trace/v1", "config": SERVED},
+                {"kind": "arrive", "request": "a", "before_step": 0, "prompt_len": 64, "sampling": GREEDY},
+                {"kind": "arrive", "request": "b", "before_step": 0, "prompt_len": 64, "sampling": GREEDY},
+                {"kind": "step", "step": 0, "rows": [["a", 3000, 6], ["b", 5000, 6]], "emitted": {"a": 6, "b": 6}, "finished": {}},
+                {"kind": "step", "step": 1, "rows": [["a", 3006, 6], ["b", 5006, 6]], "finished": {"a": {"reason": "length"}}, **last}]
+    _, wired = _served(phi, steps({"emitted": {"a": 2, "b": 3}, "kept": {"a": 4}}))
+    assert "wires" in wired[1] and wired[1]["wires"]["params"][:4] == [3006, 4, 4096, wired[1]["wires"]["params"][3]]
+    _, old = _served(phi, steps({"emitted": {"a": 2, "b": 3}}))
+    assert "wires" not in old[1] and "kept rows the advice does not state" in old[1]["unwired"]
