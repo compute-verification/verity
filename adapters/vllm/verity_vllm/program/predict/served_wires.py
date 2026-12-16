@@ -187,11 +187,10 @@ class ServedWires:
         return None
 
     def settings(self, N: int) -> int:
-        """The leaves of the concentrator's settings over a class of N keys."""
-        from verity.circuits.defs import bind
-        from verity_vllm.definitions.registry import dsa_topk_mask
+        """The leaves of the concentrator's settings over a class of N keys, the bits `DsaButterflySettings` declares."""
+        from verity_vllm.definitions.registry.dsa_topk_mask import butterfly_switches
         if N not in self._settings:
-            self._settings[N] = int(bind(dsa_topk_mask.DsaButterflySettings, N=N, K=TOPK).out_leaves)
+            self._settings[N] = int(butterfly_switches(N, TOPK))
         return self._settings[N]
 
     def params(self, requests: Sequence[Request]) -> list[int]:
