@@ -272,8 +272,7 @@ class Capture:
             st = cap._cur
             if st is None:
                 return orig_sample(*a, **kw)
-            if cap.cfg.mode == "record":
-                st.generators = generator_offsets(runner)
+            st.generators = generator_offsets(runner)
             t0 = time.perf_counter()
             try:
                 res = cap._run_observed(lambda: orig_sample(*a, **kw), phase="sample")
