@@ -38,6 +38,10 @@ replays hash the steps they log, and one that numbers a step's calls otherwise t
 of the engine's call that produced the value (a Call of a Definition, a gap, a wire, a call it failed on), whether the
 value the last replay hashed is the interior's, and, where the adapter evaluates, whether the Call's Definition gives
 its results on its operands. A block gets values only where it is a Call whose value is the interior's.
+
+A step the description wires states its units by a wiring over segments (`program.predict.wiring`): `expand` gives its
+units at a rank, in the form a logged step's template holds them (``TEMPLATES``), `digest` is what the two are held to
+by, and `first_difference` says where they part.
 """
 from __future__ import annotations
 
@@ -53,8 +57,10 @@ from typing import Any
 from verity_vllm.pipeline import epoch_plugin as plugin
 from verity_vllm.program.predict.epoch_circuit import Compiler
 from verity_vllm.program.predict.phi import Phi
+from verity_vllm.program.predict.wiring import digest, expand, first_difference
 
-__all__ = ["TEMPLATES", "Adapter", "Block", "Epoch", "Log", "Registration", "StageOne", "StageTwo", "Values"]
+__all__ = ["TEMPLATES", "Adapter", "Block", "Epoch", "Log", "Registration", "StageOne", "StageTwo", "Values", "digest",
+           "expand", "first_difference"]
 
 #: a block's input or output values by name: an array of words (K/V rows, a call's operand or result) or, for what the
 #: engine holds as a record (the requests, the cache's index), a JSON value

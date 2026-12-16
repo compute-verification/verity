@@ -265,13 +265,13 @@ def tally(epoch: Any, blocks: list[Any], values: Mapping[Any, Any], evaluated: b
 def held_to_fold(circuit: list[dict[str, Any]], folded: Mapping[str, Any], directory: Path) -> dict[str, Any]:
     """The description ``circuit`` held to the fold of the steps a replay logged (``folded``: `Epoch.replays`'
     ``templates``, by ``rank/step``, each with the digest its step's template is filed under in ``directory``): a step
-    agrees where the description wires it and its wires at that rank (`wiring.expand`) are the template's units, by
+    agrees where the description wires it and its wires at that rank (the adapter's `expand`) are the template's units, by
     digest, and the fold holds no gap and read every call. ``differ`` has each step that does not: where its wires first
-    part from the fold's (`wiring.first_difference`: the call, and its Definition, its site or which operand's source),
+    part from the fold's (`first_difference`: the call, and its Definition, its site or which operand's source),
     or why the description states none (``unwired``) with the Definitions whose counts differ, a constant aside (the
     description counts no unit of one), and the description's units that are gaps; and the engine's calls the fold has
     no Definition for or did not read."""
-    from verity_vllm.program.predict.wiring import digest, expand, first_difference
+    from verity_vllm.adapter import digest, expand, first_difference
     templates = {r["template"]: r for r in circuit if r["kind"] == "template"}
     segments = {r["segment"]: r["units"] for r in circuit if r["kind"] == "segment"}
     wirings = {r["wiring"]: r["items"] for r in circuit if r["kind"] == "wiring"}

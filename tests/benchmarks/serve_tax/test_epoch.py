@@ -281,15 +281,14 @@ def test_the_boundary_the_close_took_costs_its_copy_where_it_cut_a_request_too(a
 def test_a_folded_step_is_held_to_the_description_compiled_before_the_coin(tmp_path: Path) -> None:
     """A step agrees where its wires at the rank are the fold's units by digest and the fold holds no gap; a step whose
     wires differ names the first call that does, and a step without wires says why, with its Definition counts."""
-    from verity_vllm.program.predict.wiring import named
     seg = [["A_v1{N=1}", "s", [], "$(p0)"], ["S_v1{START=$(4*r)}", "s", [], 2], ["A_v1{N=1}", "t", [], 3]]
-    wiring = [[named(seg), []]]
+    wiring = [["a segment", []]]
     circuit = [{"kind": "template", "template": 0, "id": "A_v1{N=1}"},
                {"kind": "template", "template": 1, "ids": ["S_v1{START=0}", "S_v1{START=4}"]},
                {"kind": "template", "template": 2, "gap": "no Definition", "route": "r", "what": "w"},
-               {"kind": "segment", "segment": named(seg), "units": seg},
-               {"kind": "wiring", "wiring": named(wiring), "items": wiring},
-               {"kind": "step", "step": 3, "block": 0, "units": [[0, 5, 0], [1, 2, 0]], "wires": {"wiring": named(wiring), "params": [2]}},
+               {"kind": "segment", "segment": "a segment", "units": seg},
+               {"kind": "wiring", "wiring": "a wiring", "items": wiring},
+               {"kind": "step", "step": 3, "block": 0, "units": [[0, 5, 0], [1, 2, 0]], "wires": {"wiring": "a wiring", "params": [2]}},
                {"kind": "step", "step": 4, "block": 0, "units": [[0, 5, 5], [2, 1, 0]], "unwired": "a prompt's rows"}]
     with gzip.open(tmp_path / "x.json.gz", "wt") as f:
         json.dump({"units": [["A_v1{N=1}", "s", [], 2], ["S_v1{START=4}", "s", [], 2], ["A_v1{N=1}", "t", [], 3]],
