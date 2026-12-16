@@ -8,10 +8,13 @@ from) and two a row (its class and its settings size).  A segment is one section
 target, the target's embedding or head, a draft pass: the layers of one kind are one segment, their weights and what they
 read of the layers before them its arguments.
 
-The wires follow the fold's naming of the served engine's logged calls, accidents included: the draft layer reads its
-weights as carried values (the registered weights hold no MTP layer); its sites lose their layer, and their position
-where the fold attributes none, as the fold names them; a pass's launch padding rows read carried values where the calls
-before them ran on the pass's rows alone.  A step this states no wires for has its reason (`ServedWires.refusal`).
+Every weight a call reads, the draft layer's included, is a registered field (`registered_weight_fields`).  A carried value
+(``["h"]``) is read only where no call of the step wrote what it reads: the requests' tokens the embedding looks up and the
+drafts the acceptance verifies (the step before sampled them), the cache's rows of the keys before the step's (the steps
+before wrote them), and a pass's launch padding rows where the calls before them ran on the pass's rows alone (what the
+buffers held).  The wires follow the fold's naming of the served engine's logged calls, accidents included: the draft
+layer's sites lose their layer, and their position where the fold attributes none, as the fold names them.  A step this
+states no wires for has its reason (`ServedWires.refusal`).
 """
 from __future__ import annotations
 
@@ -29,7 +32,7 @@ from .wiring import named
 
 __all__ = ["ServedWires", "registered_weight_fields", "weight_fields"]
 
-#: the carried value, read where no call of the step wrote it
+#: a carried value: what no call of the step wrote (the module's docstring says which)
 H_ = ["h"]
 _T, _t, _L = "t=N/layers.{L}/", "t=N/", "layers.{L}/"
 #: where the fold names the first draft pass's calls: its position and layer, its position alone, or its layer alone
@@ -432,8 +435,6 @@ class _Step:
 
     def heads_of(self, wf: Callable[[str], Any], name: str, K: int, N: int) -> list:
         w = wf(name)
-        if w is H_:
-            return [H_]
         return [("w", w[1], K * N, (K, 1, N), h * K * N) for h in range(self.s.NH)]
 
     def out_proj(self, sp: list[int], n: int, M: int, site: Callable[[str], str], wf: Callable[[str], Any]) -> list[int]:
@@ -474,10 +475,7 @@ class _Step:
         g = [self.call(self.router(M), (site if i < n else ps)("gate"), first(i, post), [wf("gate_w")]) for i in range(M)]
         rq = [self.call(self.routed_quant, site("routed_input_quant"), first(i, post)) for i in range(M)]
         experts = [wf("w13_ws"), wf("w2_ws")]
-        if wf("w13") is H_:
-            w13 = w2 = H_
-        else:
-            w13, w2 = self.grid(wf("w13")[1], 2 * SI, H), self.grid(wf("w2")[1], H, SI)
+        w13, w2 = self.grid(wf("w13")[1], 2 * SI, H), self.grid(wf("w2")[1], H, SI)
         mo = [self.call(self.moe, (site if i < n else ps)("routed"), [_N(g[i], 0, E)], [wf("gate_bias")], [_N(rq[i], 0, H)],
                         [_N(rq[i], H, H // 128)], [w13], [experts[0]], [w2], [experts[1]]) for i in range(M)]
         return [self.call(self.res_add, site("residual"), [_N(sd[i], 0, H)], [_N(mo[i], 0, H)]) for i in range(M)]
@@ -499,8 +497,8 @@ class _Step:
         emb = [self.call(self.shard, "t=N/embed_tokens", [H_], [self.w("embed")]) for _ in range(R)]
         ar = [self.call(self.all_reduce, "t=N/all_reduce", [self.ring(emb[i], H, Q == 1)]) for i in range(R)]
         c = [self.call(self.pos(f"{self.ps(r)}+{j}"), "t=N/eh_norm/pos") for r, j in rows]
-        eh = [self.call(self.eh_norm, f"t=N/layers.{s.NL}/eh_norm", [_N(c[i], 0, 1)], [_N(ar[i], 0, H)], [_N(fin[i], 0, H)], [H_], [H_])
-              for i in range(R)]
+        eh = [self.call(self.eh_norm, f"t=N/layers.{s.NL}/eh_norm", [_N(c[i], 0, 1)], [_N(ar[i], 0, H)], [_N(fin[i], 0, H)],
+                        [self.w("draft.enorm")], [self.w("draft.hnorm")]) for i in range(R)]
         return self.draft_layer(eh, rows, None, FIRST_DRAFT, _t, R, 1)
 
     def draft_layer(self, eh: list[int], rows: list[tuple[int, int]], prev: dict[str, Any] | None, table: Mapping[str, str],
@@ -510,22 +508,26 @@ class _Step:
         s, H, n, q, Q = self.s, self.s.H, len(eh), self.q, self.Q
         site = self.draft_site(table, default)
 
-        def wf(name: str) -> Any:
-            return H_
-        ep = [self.call(self.cublas(M, 2 * H, H), site("eh_proj"), [_N(eh[i], 0, 2 * H)] if i < n else [H_], [H_]) for i in range(M)]
-        x = [self.call(self.rms(M), site("input_layernorm"), [_N(ep[i], 0, H)], [H_]) for i in range(M)]
+        def wf(name: str) -> tuple:
+            return self.w(f"draft.layer.{name}")
+
+        def iwf(name: str) -> tuple:
+            return self.w(f"draft.indexer.{name}")
+        ep = [self.call(self.cublas(M, 2 * H, H), site("eh_proj"), [_N(eh[i], 0, 2 * H)] if i < n else [H_], [self.w("draft.eh_proj")])
+              for i in range(M)]
+        x = [self.call(self.rms(M), site("input_layernorm"), [_N(ep[i], 0, H)], [wf("ln1")]) for i in range(M)]
         if prev is None:
-            got = self.attention(x, rows, site, wf, wf, None, lambda r, j: f"{self.ps(r)}+{j}")
+            got = self.attention(x, rows, site, wf, iwf, None, lambda r, j: f"{self.ps(r)}+{j}")
             o = got["o"]
         else:
-            o = self.later_attention(x, M, site, prev, p)
+            o = self.later_attention(x, M, site, wf, prev, p)
             got = {"o": o}
-        post = [self.call(self.arn(M), site("fused_allreduce_rms_norm"), [self.ring(o[i], H, prev is not None)], [_N(ep[i], 0, H)], [H_])
-                for i in range(n)]
+        post = [self.call(self.arn(M), site("fused_allreduce_rms_norm"), [self.ring(o[i], H, prev is not None)], [_N(ep[i], 0, H)],
+                          [wf("ln2")]) for i in range(n)]
         pad_site = self.draft_site({}, "") if prev is not None else None
         out = self.moe_ffn(post, n, M, site, wf, pad_site)
-        fin = [self.call(self.arn(M), site("fused_allreduce_rms_norm"), [self.ring(out[i], H, prev is not None)], [_N(post[i], H, H)], [H_])
-               for i in range(n)]
+        fin = [self.call(self.arn(M), site("fused_allreduce_rms_norm"), [self.ring(out[i], H, prev is not None)], [_N(post[i], H, H)],
+                         [self.w("draft.shared_head_norm")]) for i in range(n)]
         if prev is None:
             lm = [self.call(self.cublas(q, H, s.VS), "lm_head", [_N(fin[r * Q], 0, H, less=f"{self.pk(r)}-1")], [self.w("lm_head")])
                   for r in range(q)]
@@ -547,27 +549,29 @@ class _Step:
         ar = [self.call(self.all_reduce, "t=N/all_reduce", [self.ring(emb[r], H, True)]) for r in range(q)]
         c = [self.call(self.pos(f"{self.ps(r)}+{self.pk(r)}+{p - 2}"), "t=N/eh_norm/pos") for r in range(q)]
         hidden = [_N(prev["fin"][r * Q], 0, H, less=f"{self.pk(r)}-1") if prev["first"] else _N(prev["fin"][r], 0, H) for r in range(q)]
-        eh = [self.call(self.eh_norm, f"t=N/layers.{s.NL}/eh_norm", [_N(c[r], 0, 1)], [_N(ar[r], 0, H)], [hidden[r]], [H_], [H_])
-              for r in range(q)]
+        eh = [self.call(self.eh_norm, f"t=N/layers.{s.NL}/eh_norm", [_N(c[r], 0, 1)], [_N(ar[r], 0, H)], [hidden[r]],
+                        [self.w("draft.enorm")], [self.w("draft.hnorm")]) for r in range(q)]
         return self.draft_layer(eh, [(r, 0) for r in range(q)], prev, LATER_DRAFT, "", M, p)
 
-    def later_attention(self, x: list[int], M: int, site: Callable[[str], str], prev: dict[str, Any], p: int) -> list[int]:
+    def later_attention(self, x: list[int], M: int, site: Callable[[str], str], wf: Callable[[str], Any], prev: dict[str, Any],
+                        p: int) -> list[int]:
         """A later draft pass's attention over its one row a request at its launch M, each row reading the first pass's
         selection and latent rows for the row its request continues from."""
         s, q, Q = self.s, self.q, self.Q
         H, QL, KVL, RD, NOPE, NH = s.H, s.QL, s.KVL, s.R, s.NOPE, s.NH
         W = KVL + RD
         q8 = [self.call(self.quant[H], site("fp8_quant"), [_N(x[i], 0, H)]) for i in range(M)]
-        qkv = [self.call(self.mm(H, QL + W), site("fused_qkv_a_proj"), [_N(q8[i], 0, H)], [_N(q8[i], H, H // 128)], [H_], [H_])
-               for i in range(M)]
-        qa = [self.call(self.dsa_rms, site("q_a_layernorm"), [_N(qkv[r], 0, QL)], [H_]) for r in range(q)]
+        qkv = [self.call(self.mm(H, QL + W), site("fused_qkv_a_proj"), [_N(q8[i], 0, H)], [_N(q8[i], H, H // 128)], [wf("qkv_a_w")],
+                         [wf("qkv_a_ws")]) for i in range(M)]
+        qa = [self.call(self.dsa_rms, site("q_a_layernorm"), [_N(qkv[r], 0, QL)], [wf("q_a_ln")]) for r in range(q)]
         pos = [f"{self.ps(r)}+{self.pk(r)}+{p - 2}" for r in range(q)]
         for r in range(q):
-            self.call(self.latent, site("kv_a_layernorm"), [_N(qkv[r], QL, W)], [H_], [self.rope(pos[r])], [H_])
+            self.call(self.latent, site("kv_a_layernorm"), [_N(qkv[r], QL, W)], [wf("kv_a_ln")], [self.rope(pos[r])], [wf("k_scale")])
         qq = [self.call(self.quant[QL], site("fp8_quant"), [_N(qa[i], 0, QL)] if i < q else [H_]) for i in range(M)]
-        qb = [self.call(self.mm(QL, NH * (NOPE + RD)), site("q_b_proj"), [_N(qq[i], 0, QL)], [_N(qq[i], QL, QL // 128)], [H_], [H_])
+        qb = [self.call(self.mm(QL, NH * (NOPE + RD)), site("q_b_proj"), [_N(qq[i], 0, QL)], [_N(qq[i], QL, QL // 128)], [wf("q_b_w")],
+                        [wf("q_b_ws")]) for i in range(M)]
+        uk = [self.call(self.uk, site("W_UK_T"), [_N(qb[i], 0, NH * NOPE, (NOPE, NOPE + RD, 1))], self.heads_of(wf, "w_uk_t", NOPE, KVL))
               for i in range(M)]
-        uk = [self.call(self.uk, site("W_UK_T"), [_N(qb[i], 0, NH * NOPE, (NOPE, NOPE + RD, 1))], [H_]) for i in range(M)]
         mq = [self.call(self.mqa_q, site("mqa_q"), [_N(uk[r], 0, NH * KVL)], [_N(qb[r], NOPE, NH * RD, (RD, NOPE + RD, 1))],
                         [self.rope(pos[r])]) for r in range(q)]
         pad = self.call(self.pad8, "t=N/sparse_mla_rows[t=N]/pad")
@@ -578,7 +582,4 @@ class _Step:
                            [H_, ("rows", _N(prev["lat"][r * Q], 0, 0), k, W, W)], [_N(pad, 0, f"({N}-({T}))*{W}", (1, 0, 0))])
             sp.append(self.call(self.sparse[q], f"t=N/sparse_mla[t=N,ctas={self.ns[q]}]", [_N(mq[r], 0, NH * KVL, (KVL, W, 1))],
                                 [_N(mq[r], KVL, NH * RD, (RD, W, 1))], [_N(rp, 0, TOPK * W)]))
-
-        def wf(name: str) -> Any:
-            return H_
         return self.out_proj(sp, q, M, site, wf)
