@@ -550,7 +550,7 @@ def test_a_schedule_whose_order_atomics_decide_is_put_in_order_and_hashes_alike_
     assert got[0] == got[1]
 
 
-def test_numbers_drawn_from_the_ranks_own_generator_are_listed_without_a_digest_and_a_seeded_draws_are_hashed(tmp_path, syncs):
+def test_numbers_the_ranks_own_generator_generates_are_listed_without_a_digest_and_a_seeded_generators_are_hashed(tmp_path, syncs):
     unseeded, seeded = torch.ones(4), torch.ones(4)
     got = _hashed(tmp_path, [(1000, "aten.exponential_.default", (unseeded,), {}, unseeded),
                              (1001, "aten.exponential_.default", (seeded,), {"generator": torch.Generator().manual_seed(3)}, seeded)])
