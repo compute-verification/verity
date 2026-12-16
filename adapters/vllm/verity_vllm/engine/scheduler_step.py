@@ -94,18 +94,27 @@ class _Wraps:
         around = f"around_{name}"
 
         def make(vllm: Callable[..., Any]) -> Callable[..., Any]:
+            def link(on: tuple[Part, ...], part: Part, inner: Callable[..., Any]) -> Callable[..., Any]:
+                """``part``'s ``around_`` with ``inner`` as its ``call``, passed over once ``part`` is no longer on."""
+                enter = getattr(part, around)
+
+                def entered(*a: Any, **kw: Any) -> Any:
+                    if self.on is not on and not any(part is p for p in self.on):
+                        return inner(*a, **kw)
+                    return enter(inner, *a, **kw)
+
+                return entered
+
+            built: list[tuple[tuple[Part, ...] | None, Callable[..., Any]]] = [(None, vllm)]   # the parts on, and their chain
+
             def method(*a: Any, **kw: Any) -> Any:
                 on, acting = self.acting
-                began = acting[name]
-
-                def run(i: int, *a: Any, **kw: Any) -> Any:
-                    while i < len(began) and self.on is not on and not any(began[i] is p for p in self.on):
-                        i += 1
-                    if i == len(began):
-                        return vllm(*a, **kw)
-                    return getattr(began[i], around)(lambda *a, **kw: run(i + 1, *a, **kw), *a, **kw)
-
-                return run(0, *a, **kw)
+                if (chain := built[0])[0] is not on:
+                    call = vllm
+                    for part in reversed(acting[name]):
+                        call = link(on, part, call)
+                    chain = built[0] = (on, call)
+                return chain[1](*a, **kw)
 
             return method
 
