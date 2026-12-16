@@ -148,6 +148,12 @@ def test_tuned_holds_the_thresholds_for_its_block_and_gives_the_callers_back(mon
         gc.set_threshold(*gc_tuning.TUNED)
         with gc_tuning.tuned():
             assert gc.get_threshold() == (50000, 20, 100)
+        with gc_tuning.tuned(default=gc_tuning.RESIDENT):
+            assert gc.get_threshold() == (50000, 20, 100)
+        assert gc.get_threshold() == gc_tuning.TUNED
+        monkeypatch.setenv(gc_tuning.ENV, "")
+        with gc_tuning.tuned(default=gc_tuning.RESIDENT) as th:
+            assert th == gc_tuning.RESIDENT and gc.get_threshold() == gc_tuning.RESIDENT
         assert gc.get_threshold() == gc_tuning.TUNED
     finally:
         gc.set_threshold(*saved)
