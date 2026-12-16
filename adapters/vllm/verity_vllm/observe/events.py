@@ -61,7 +61,7 @@ DTYPE_BITS: dict[str, int] = {k: 8 * v for k, v in DTYPE_BYTES.items()}
 DTYPE_BITS["bool"] = 8
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ViewDesc:
     """A physical tensor view.  `offset` is the storage offset in *elements of `dtype`* (torch `storage_offset()`).
     Logical element `(i_0, ..., i_{r-1})` lives at storage element `offset + sum(i_k * strides[k])`."""
