@@ -19,7 +19,7 @@
 # in place of one serve, on the job's staged checkpoint and selectors, under the job's environment and the part's
 # K=V, into NAME/out/ (BESIDE_ARMS separated by commas there). STOCK_ARM names the arm ARM's serving cost is over, served
 # before it in the same job, and AGAIN_ARM that arm's second lifetime, the cost's noise floor (prod_repro's --stock and
-# --again); without STOCK_ARM the job serves ARM alone and measures no cost.
+# --again); without STOCK_ARM the job serves ARM alone and measures no cost unless its lifetimes were switched.
 set -uo pipefail
 for v in VENV CUDA_HOME LOAD REPS; do
   [ -n "${!v:-}" ] || { echo "serve.sh: no $v: start it with \`adapters/vllm/tools/served_run/run.sh serve\`"; exit 2; }
