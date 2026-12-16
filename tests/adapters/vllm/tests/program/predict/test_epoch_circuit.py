@@ -157,3 +157,16 @@ def test_a_served_step_with_a_prompts_rows_is_refused_in_place_and_a_finish_read
         "dsa-sparse-mla-rows", "sparse-mla"}
     templates, steps = _served(phi, [*advice, {**step, "kept": {"a": 6}}])
     assert not any("gap" in templates[t] for t, _, _ in steps[1]["units"])
+
+
+def test_at_one_rank_a_drafting_engine_keeps_the_eager_launchs_description(phi):
+    """The served engine's needs count its collectives: at one rank the compiler keeps the eager launch's units."""
+    doc = phi.to_json()
+    one = Phi.from_json({**doc, "tp": {"world": 1, "rank": 0}, "engine": {**doc["engine"], "tensor_parallel_size": 1}})
+    compiler = Compiler(one)
+    made = [r for rec in [{"kind": "header", "schema": "verity-vllm/step-trace/v1", "config": SERVED},
+                          {"kind": "arrive", "request": "a", "before_step": 0, "prompt_len": 8, "sampling": GREEDY},
+                          {"kind": "step", "step": 0, "rows": [["a", 0, 8]], "emitted": {"a": 1}, "finished": {}}]
+            for r in compiler.feed(rec)]
+    assert compiler.served is None and made[0]["ranks"] == 1
+    assert [r["step"] for r in made if r["kind"] == "step" and r["units"]] == [0]
