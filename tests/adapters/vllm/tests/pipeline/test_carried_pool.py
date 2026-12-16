@@ -279,19 +279,25 @@ def test_a_layer_major_buffers_rows_are_copied_part_by_part(tmp_path: Path, monk
 
 def test_the_host_buffer_is_page_locked_when_asked_and_pageable_where_no_page_can_be_locked(
         monkeypatch: pytest.MonkeyPatch) -> None:
-    asked = []
+    asked, lockable = [], [True]
 
     def empty(n, *, dtype, pin_memory=False):
         asked.append((n, pin_memory))
-        if pin_memory:
+        if pin_memory and not lockable[0]:
             raise RuntimeError("no pinned memory allocator is available on this system")
         return torch.zeros(n, dtype=dtype)
 
     monkeypatch.setattr(torch, "empty", empty)
+    monkeypatch.setattr(P, "RESERVE", 32)
     out = P._Out()
-    assert out.buffer(8, lock=True).numel() == 8 and asked == [(10, True), (10, False)]
-    assert out.buffer(10, lock=True).numel() == 10 and len(asked) == 2          # held and large enough: no new one
-    assert out.buffer(16).numel() == 16 and asked[2:] == [(20, False)]
+    assert out.buffer(0, lock=True).numel() == 0 and asked == [(32, True)]      # the first copy locks the reserve
+    assert out.buffer(24, lock=True).numel() == 24 and len(asked) == 1          # which the edges after it copy into
+    assert out.buffer(40, lock=True).numel() == 40 and asked[1:] == [(50, True)]
+    lockable[0] = False
+    out = P._Out()
+    assert out.buffer(8, lock=True).numel() == 8 and asked[2:] == [(32, True), (10, False)]
+    assert out.buffer(10, lock=True).numel() == 10 and len(asked) == 4          # held and large enough: no new one
+    assert out.buffer(16).numel() == 16 and asked[4:] == [(20, False)]
     monkeypatch.setattr(torch, "empty", lambda n, *, dtype, pin_memory=False: (_ for _ in ()).throw(RuntimeError("no memory")))
     with pytest.raises(RuntimeError, match="no memory"):
         out.buffer(64)

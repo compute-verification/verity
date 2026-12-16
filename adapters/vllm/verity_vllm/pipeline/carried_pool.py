@@ -20,7 +20,9 @@ has the rows an earlier edge copied. `CarriedPool.take` writes the edge as one d
   ``rows-R.json`` each run's bytes a block (``parts``). The engine stops for the copy from the card to host memory
   only; a thread of the worker writes the file, and ``rows-R.json`` appears once it is whole (`flush` waits for it).
   The host memory is page-locked where the K/V is on a card, so the card copies into it with no second copy on the
-  host, and a rank's part of the copy's record says whether it was (``locked``).
+  host, and a rank's part of the copy's record says whether it was (``locked``). Locking pages costs about what a
+  copy into fresh ones does, so a rank's first copy locks `RESERVE` bytes whatever it copies: the first edge, which
+  an engine takes before it serves, pays for the pages the edges after it copy into.
 
 Every rank copies every block the edge copies unless ``shard`` is set: then rank r copies the r-th of their equal
 shares, so the stop is the copy of one pool's new bytes spread over every card, which holds where the ranks hold equal
@@ -74,6 +76,8 @@ SAMPLE = 8
 CHUNK = 1 << 28
 #: the differing blocks `differing` names for a rank
 FIRST = 16
+#: the host memory a rank's first copy locks where it locks pages, which an edge that copies more outgrows
+RESERVE = 1 << 32
 
 
 def pool_config(environ: Mapping[str, str] | None = None) -> dict[str, Any] | None:
@@ -212,13 +216,15 @@ class _Out:
 
     def buffer(self, need: int, lock: bool = False) -> Any:
         """``need`` bytes of host memory, page-locked under ``lock`` where this process can lock pages: the buffer it
-        holds where that is large enough, else a new one a quarter larger."""
+        holds where that is large enough, else a new one a quarter larger, and of `RESERVE` bytes at least where
+        its pages are locked."""
         import torch
 
         if self.host is None or self.host.numel() < need:
             self.host = None
             try:
-                self.host = torch.empty(need + need // 4, dtype=torch.uint8, pin_memory=lock)
+                self.host = torch.empty(max(need + need // 4, RESERVE if lock else 0), dtype=torch.uint8,
+                                        pin_memory=lock)
             except RuntimeError:
                 if not lock:
                     raise
