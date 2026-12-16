@@ -21,10 +21,12 @@ adapter's interface (`verity_vllm.adapter`), and what each step took.
    With ``--check`` each sampled Call's Definition is evaluated on its recorded inputs and held to its recorded outputs
    (`check`). A sampled value passes where it is a wire whose value the interior hashed as it hashed its source's (a
    value of the step; of several possible sources, one of them), or whose every possible source is outside the step's
-   values (a weight, or bytes the step did not produce before the wire: carried in or left by an earlier step), or where it is a Call whose value the last replay hashed
-   as the interior has it and whose Definition agrees; any other fails the epoch (``failed``, by what it is). Under
-   ``--interior-steps`` the first coin also samples that many steps of each sampled block, and the interior committed
-   before the second coin is theirs alone: the replay observes no other step, and a step outside them is never checked.
+   values (a weight, or bytes the step did not produce before the wire: carried in or left by an earlier step), or
+   where it is a Call whose value the last replay hashed as the interior has it and whose Definition agrees; any other
+   fails the epoch (``failed``, by what it is), a value the interior holds no digest of (`observe.digests.UNHASHED`)
+   among them. Under ``--interior-steps`` the first coin also samples that many steps of each sampled block, and the
+   interior committed before the second coin is theirs alone: the replay observes no other step, and a step outside
+   them is never checked.
    Each step the replays folded is held to the description compiled before the coin (``described``, `held_to_fold`:
    its wires, by digest, to the fold's template of the step): reported, and no part of ``passed`` while the description
    states no wires for some steps.
@@ -240,7 +242,7 @@ def tally(epoch: Any, blocks: list[Any], values: Mapping[Any, Any], evaluated: b
     hash as the interior has it (``not_committed``) and those it kept no values of (``not_kept``, by reason); the
     wires held to their sources (``wires``: ``checked``, those the interior hashed as their source, a value of the
     step; ``outside``, by what the source is; ``differ``; ``unheld``, by why); and ``failed``, the sampled values that
-    do not pass (the module's docstring), by what each is."""
+    do not pass (the module's docstring), by what each is: a value the interior holds no digest of among them."""
     kinds: Counter[str] = Counter()
     by: dict[str, Counter[str]] = {k: Counter() for k in ("gap", "wire", "unread", "call", "not_kept", "failed")}
     wires: dict[str, Any] = {"checked": 0, "outside": Counter(), "differ": 0, "unheld": Counter()}
@@ -250,6 +252,9 @@ def tally(epoch: Any, blocks: list[Any], values: Mapping[Any, Any], evaluated: b
         kind = f["kind"]
         kinds[kind] += 1
         by[kind][short(f["why"]) if kind == "unread" else re.sub(r"\{.*", "", f["definition"]) if kind == "call" else str(f["op"])] += 1
+        if f.get("unhashed"):
+            by["failed"][f"a value without its digest: {f['unhashed']}"] += 1
+            continue
         if kind == "wire":
             source = f.get("source") or {"of": None, "why": "no source named"}
             if source.get("same"):

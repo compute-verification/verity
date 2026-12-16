@@ -46,7 +46,9 @@ replays hash the steps they log, and one that numbers a step's calls otherwise t
 of the engine's call that produced the value (a Call of a Definition, a gap, a wire, a call it failed on), of a wire
 where its value comes from and whether the interior hashed it as its source (`check.match.recorded.Recorded.source`:
 a wire computes nothing, so its value is its source's), whether the value the last replay hashed is the interior's,
-and, where the adapter evaluates, whether the Call's Definition gives its results on its operands. A block gets values only where it is a Call whose value is the interior's.
+why the interior holds no digest of it where it holds none (``unhashed``, `observe.digests.UNHASHED`: two replays
+can't be held to agree on it), and, where the adapter evaluates, whether the Call's Definition gives its results on
+its operands. A block gets values only where it is a Call whose value is the interior's.
 
 A step the description wires states its units by a wiring over segments (`program.predict.wiring`): `expand` gives its
 units at a rank, in the form a logged step's template holds them (``TEMPLATES``), `digest` is what the two are held to
@@ -504,7 +506,7 @@ class Epoch:
 
     def _stage_two(self, blocks: list[StageTwo]) -> dict[Block, tuple[Values, Values]]:
         from verity_vllm.check.match import recorded as R
-        from verity_vllm.observe.digests import read_digests
+        from verity_vllm.observe.digests import UNHASHED, read_digests
 
         adapter = self.adapter
         if adapter is None:
@@ -584,6 +586,8 @@ class Epoch:
                     "block": k, **(name["units"][event[b]] if "units" in name else {"kind": "unread", "why": name["unread"]}),
                     # the value the last replay kept is the interior's: the same call's, at the same place, with its digest
                     "committed": b.unit < at["n"] and _value(index, at, rows[at["at"] + b.unit]) == value[b]}
+                if value[b][2]:
+                    one["unhashed"] = UNHASHED.get(value[b][2], f"kind {value[b][2]}")
                 if one["kind"] == "wire":
                     one["source"] = _held_wire(name.get("sources", {}).get(f"{event[b]}:{value[b][1]}"), value[b],
                                                interior[b.rank], _step(first[b.rank][0], b.step - lo)["first"], b.step - lo)

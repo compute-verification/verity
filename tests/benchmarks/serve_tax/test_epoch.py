@@ -70,18 +70,22 @@ def served(d: Path) -> None:
 
 
 VALUES = 6
+#: the values a capture lists without a digest, by their place among their step's: their kind (`observe.digests.UNHASHED`)
+UNHASHED: dict[int, int] = {}
 
 
 def digests(d: Path, steps: list[int], lo: int, base: int = 0) -> None:
     """A rank's digests in ``d`` as a capture writes them, of ``steps`` of a window whose first is ``lo``: `VALUES`
-    values a step, value j of step s the call ``base`` + 100 s + j's."""
+    values a step, value j of step s the call ``base`` + 100 s + j's (listed without a digest: `UNHASHED`)."""
     from verity_vllm.observe import digests as C
 
     d.mkdir(parents=True, exist_ok=True)
     rows = np.zeros(VALUES * len(steps), C.DIGEST)
     for i, s in enumerate(steps):
         for j in range(VALUES):
-            rows[VALUES * i + j] = (base + 100 * s + j, 0, 0, 4, np.frombuffer(hashlib.sha512(f"{s}/{j}".encode()).digest(), np.uint8))
+            kind = UNHASHED.get(j, 0)
+            digest = bytes(64) if kind else hashlib.sha512(f"{s}/{j}".encode()).digest()
+            rows[VALUES * i + j] = (base + 100 * s + j, 0, kind, 4, np.frombuffer(digest, np.uint8))
     rows.tofile(d / C.DIGESTS)
     (d / C.DIGEST_INDEX).write_text(json.dumps({"paths": ["outs"], "steps": [
         {"step": s - lo, "at": VALUES * i, "n": VALUES, "first": base + 100 * s, "next": base + 100 * s + VALUES,
@@ -272,6 +276,24 @@ def test_an_epoch_whose_sampled_values_are_wires_and_calls_that_agree_passes(ada
     out = E.through(adapter, b"\1" * 32, 1, 12, lambda o: None, evaluate=True)
     (t,) = out["stage_two"]
     assert t["failed"] == {} and out["passed"] is True and t["check"]["agree"] == t["kinds"]["call"] > 0
+
+
+def test_a_sampled_value_the_interior_holds_no_digest_of_fails_the_epoch(adapter, monkeypatch) -> None:
+    """Two replays can't be held to agree on a value neither hashed: over the limit, or numbers the rank's own generator
+    drew, which a replay can't draw again."""
+    monkeypatch.setattr(sys.modules[__name__], "KINDS", ["call", "wire"] * 3)
+    monkeypatch.setattr(sys.modules[__name__], "UNHASHED", {0: 1, 1: 3})
+    monkeypatch.setattr("verity_vllm.check.match.recorded.read_calls", lambda job: {"fold_s": 0.5, "units": {
+        e: {"kind": "call", "op": "aten.mm", "definition": "Gemm_v1{N=2}", "of": 1, "inputs": {"operand0": np.arange(4, dtype=np.uint64)},
+            "outputs": {"result0": np.arange(2, dtype=np.uint64)}, "twin": {"compared": 2, "agree": True}} if e % 2 == 0 else
+        {"kind": "wire", "op": "aten.copy_"} for e, _ in job["units"]}})
+    out = E.through(adapter, b"\1" * 32, 1, 64, lambda o: None, evaluate=True)
+    (t,), epoch = out["stage_two"], out["epoch"]
+    places = [b.unit for b in epoch.found]
+    assert {0, 1} <= set(places) and all(epoch.found[b]["committed"] for b in epoch.found)
+    assert t["failed"] == {"a value without its digest: over the limit": places.count(0),
+                           "a value without its digest: drawn from the rank's own generator": places.count(1)}
+    assert out["passed"] is False
 
 
 def test_a_sampled_wire_passes_where_its_value_is_its_sources_and_fails_where_it_differs_or_has_none(adapter, monkeypatch) -> None:
