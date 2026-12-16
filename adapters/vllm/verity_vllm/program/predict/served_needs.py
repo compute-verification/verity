@@ -100,7 +100,7 @@ def step_requests(record: Mapping[str, Any], previous: Mapping[str, Any] | None,
     record's ``kept`` where they differ; a record that states neither for a request that finishes short of its rows
     (a trace older than ``kept``) leaves them unstated."""
     def kept_of(rec: Mapping[str, Any], rid: str) -> int | None:
-        n = (rec.get("kept") or {}).get(rid, rec["emitted"].get(rid))
+        n = rec.get("kept", {}).get(rid, rec["emitted"].get(rid))
         return None if n is None else int(n)
 
     def prompt_rows(rec: Mapping[str, Any], rid: str, start: int) -> bool:
@@ -117,7 +117,7 @@ def step_requests(record: Mapping[str, Any], previous: Mapping[str, Any] | None,
                 start -= before[rid][1] - last
         drafts = 0 if prompt else n - 1
         kept = kept_of(record, rid)
-        short = rid not in (record.get("kept") or {}) and rid in (record.get("finished") or {})
+        short = rid not in record.get("kept", {}) and rid in record["finished"]
         if kept is not None and (not 1 <= kept <= drafts + 1 or short and kept < drafts + 1):
             kept = None
         out.append(Request(start, n, drafts, kept, bool(greedy.get(rid, True))))

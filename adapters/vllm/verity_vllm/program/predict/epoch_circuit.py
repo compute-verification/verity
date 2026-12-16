@@ -148,7 +148,7 @@ class Compiler:
             out.append({"kind": "header", "schema": SCHEMA, "ranks": self.ranks})
         kind = record["kind"]
         if kind == "header":
-            self._serve(record.get("config") or {})
+            self._serve(record["config"])
         elif kind == "arrive":
             self.sampling[record["request"]] = sampling_kinds(record["sampling"])
             self.prompts[record["request"]] = int(record.get("prompt_len") or 0)
