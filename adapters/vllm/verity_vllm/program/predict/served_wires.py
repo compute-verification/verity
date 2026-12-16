@@ -6,8 +6,8 @@ A step's wiring is fixed by its shape (`ServedWires.shape`): its launches, each 
 verified token and k drafts, or a prompt's rows), and which kinds of row it holds; its requests' positions, row counts and
 kept rows are its parameters (`ServedWires.params`), so a step's wires do not grow with its rows.  A request's rows are one
 or two runs, those of at most TOPK keys and those past it, each stated once as a loop over its rows (``each``); a row past
-TOPK selects its keys at its class, its keys rounded up to a multiple of TOPK, and a row of at most TOPK keys takes them
-all; a prompt's first chunk alone in its step with no row past TOPK is a dense prefill, each row's ragged MHA over the
+TOPK selects its keys at its class, its keys rounded up to a multiple of TOPK, its rows padded to the class unless they
+fill it (``if``), and a row of at most TOPK keys takes them all; a prompt's first chunk alone in its step with no row past TOPK is a dense prefill, each row's ragged MHA over the
 chunk's rows so far.  A launch past the fused all-reduce norm's reduces its pass's rows and adds and normalizes its
 launch's apart; at one rank there is no collective, layer 0's input norm is fused into the embedding and each residual
 norm adds and normalizes its launch's rows.  A segment is one section of the step, a decoder layer of the target, the target's embedding or
@@ -297,6 +297,24 @@ class _Emit:
             self.measuring -= 1
             self.n, self.counted = n, counted
 
+    def cond(self, cond: str, then: Callable[[], None], other: Callable[[], None]) -> None:
+        """``then``'s calls where the expression ``cond`` is not 0, else ``other``'s (as many)."""
+        B = self.measure(then)
+        if self.measure(other) != B:
+            raise ValueError("a condition's branches state as many calls")
+        if self.measuring:
+            self.counted += B
+            self.n = self.n + B
+            return
+        start, units = self.n, self.units
+        self.units = []
+        then()
+        a, self.units, self.n = self.units, [], start
+        other()
+        b, self.units = self.units, units
+        self.units.append(["if", f"$({cond})", a, b])
+        self.n = start + B
+
     def each(self, count: Lin, body: Callable[[], None]) -> Lin:
         """``body``, the calls of row ``i``, for ``count`` rows; the place of the first row's first call."""
         B = self.measure(body)
@@ -383,8 +401,11 @@ class ServedWires:
             return "a request whose kept rows the advice does not state (a finishing request's)"
         if any(not r.greedy for r in requests):
             return "a request that does not sample greedily"
-        if any((r.start + r.rows) // TOPK * TOPK >= max(r.start + 1, TOPK + 1) for r in requests):
-            return f"a row whose keys fill its class (a multiple of {TOPK}), whose rows the concentrator reads unpadded"
+        first = [max(r.start + 1, TOPK + 1) for r in requests if r.start + r.rows > TOPK][:1]
+        later = [T for r in requests if (T := r.start + (r.kept if r.drafts and r.kept is not None else r.rows)) > TOPK][:1]
+        if any(T % TOPK == 0 for T in first + later):
+            return (f"a pass whose first row past {TOPK} keys fills its class, before which the fold states the concentrator's "
+                    "padding row")
         if self.dense(requests) and (len(requests) > 1 or requests[0].start):
             return "a dense prefill beside other requests or after its prompt's first chunk, whose wires are not stated"
         device = (s.tp.compute_capability, s.tp.num_sms)
@@ -842,9 +863,7 @@ class _Step:
             hist = [H_] if self.flag(row.run.r, "hist") else []
             mine = _Rows(lat(_Row(row.run, row.i - row.j)), row.j + 1, W, W)
             if row.run.long:
-                N = self.cls(T)
-                rp = e.call(self.rows_pad(T, N), site("sparse_mla_rows[t=N]", "n"), [_N(sel(row), 0, f"sw({N},{TOPK})")],
-                            [*hist, mine], [_N(pad[0], 0, f"({N}-({T.text()}))*{W}", (1, 0, 0))])
+                rp = self.concentrate(T, sel(row), [*hist, mine], pad[0], lambda: site("sparse_mla_rows[t=N]", "n"))
                 read: list[Any] = [_N(rp, 0, TOPK * W)]
                 Tn: Lin | int = TOPK
             else:
@@ -857,6 +876,18 @@ class _Step:
                 pad.append(e.call(self.pad8, "t=N/sparse_mla_rows[t=N]/pad"))
             places[run] = self.looped([run], one)[0]
         return lambda row: places[row.run](row)
+
+    def concentrate(self, T: Lin, settings: _At, rows: list, pad: _At, site: Callable[[], str]) -> _At:
+        """The TOPK rows the concentrator routes at ``settings`` from a row of T keys' class: its ``rows`` padded to the class
+        with ``pad``'s, or unpadded where T fills it."""
+        e, W = self.e, self.s.KVL + self.s.R
+        N = self.cls(T)
+        sw = _N(settings, 0, f"sw({N},{TOPK})")
+        at = _At(e.sec, e.n)
+        e.cond(f"({T.text()})%{TOPK}",
+               lambda: e.call(self.rows_pad(T, N), site(), [sw], rows, [_N(pad, 0, f"({N}-({T.text()}))*{W}", (1, 0, 0))]),
+               lambda: e.call(self.rows_full(N), site(), [sw], rows))
+        return at
 
     def heads_of(self, wf: Callable[[str], Any], name: str, K: int, N: int) -> list:
         w = wf(name)
@@ -1027,10 +1058,8 @@ class _Step:
             if self.flag(r, "cont_long"):
                 if not pad:
                     pad.append(e.call(self.pad8, "t=N/sparse_mla_rows[t=N]/pad"))
-                N = self.cls(T)
-                rp = e.call(self.rows_pad(T, N), site("sparse_mla_rows[t=N]", "q"), [_N(prev["settings"](self.row(r, self.cont(r))), 0,
-                                                                                       f"sw({N},{TOPK})")],
-                            [*hist, mine], [_N(pad[0], 0, f"({N}-({T.text()}))*{W}", (1, 0, 0))])
+                rp = self.concentrate(T, prev["settings"](self.row(r, self.cont(r))), [*hist, mine], pad[0],
+                                      lambda: site("sparse_mla_rows[t=N]", "q"))
                 read: list[Any] = [_N(rp, 0, TOPK * W)]
                 Tn: Lin | int = TOPK
             else:

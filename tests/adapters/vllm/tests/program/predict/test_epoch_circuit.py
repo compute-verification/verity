@@ -254,3 +254,36 @@ def test_a_finishing_requests_step_is_wired_where_the_advice_states_its_kept_row
     assert "wires" in wired[1] and wired[1]["wires"]["params"][4:7] == [3006, 6, 4]
     _, old = _served(phi, steps({"emitted": {"a": 2, "b": 3}}))
     assert "wires" not in old[1] and "kept rows the advice does not state" in old[1]["unwired"]
+
+
+def test_a_row_whose_keys_fill_its_class_reads_its_rows_unpadded(phi):
+    """A row of an exact multiple of TOPK keys selects at a class it fills, so the concentrator reads its rows unpadded
+    (`DsaButterflyRows`): a step whose rows cross such a row is wired with its calls the step's units at every rank; a pass
+    whose first row past TOPK fills its class, before which the fold states the padding row, stays unwired, saying so."""
+    from verity_vllm.program.predict.wiring import expand
+
+    def compiled(a: int, b: int) -> tuple[dict, dict, list, dict]:
+        advice = [{"kind": "header", "schema": "verity-vllm/step-trace/v1", "config": SERVED},
+                  {"kind": "arrive", "request": "a", "before_step": 0, "prompt_len": 64, "sampling": GREEDY},
+                  {"kind": "arrive", "request": "b", "before_step": 0, "prompt_len": 64, "sampling": GREEDY},
+                  {"kind": "step", "step": 0, "rows": [["a", a, 6], ["b", b, 6]], "emitted": {"a": 6, "b": 6}, "finished": {}}]
+        doc = phi.to_json()
+        target = {k: v for k, v in doc["target"].items() if k not in ("compute_capability", "num_sms")} | {"card": "b300-sxm-270gb"}
+        made = list(compile_records(Phi.from_json({**doc, "target": target}), advice))
+        return ({r["template"]: r for r in made if r["kind"] == "template"},
+                {r["segment"]: r["units"] for r in made if r["kind"] == "segment"},
+                next((r["items"] for r in made if r["kind"] == "wiring"), []),
+                next(r for r in made if r["kind"] == "step" and r["step"] == 0))
+    templates, segments, wiring, step = compiled(3000, 4093)
+    for rank in (0, 5):
+        called: Counter[str] = Counter()
+        for definition, _, _, n in expand(wiring, segments, step["wires"]["params"], rank):
+            if not definition.startswith("Const"):
+                called[definition] += n
+        counted: Counter[str] = Counter()
+        for t, n, _ in step["units"]:
+            counted[templates[t]["id"] if "id" in templates[t] else templates[t]["ids"][rank]] += n
+        assert called == counted
+        assert any(d.startswith("DsaButterflyRows") and not d.startswith("DsaButterflyRowsPad") for d in called)
+    refused = compiled(4095, 5000)[3]
+    assert "wires" not in refused and "fills its class" in refused["unwired"]
