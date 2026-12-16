@@ -9,6 +9,7 @@ import pytest
 from verity_vllm.commit import capture_map as CM
 from verity_vllm.config import row_file
 from verity_vllm.definitions.registry import bf16_gemm_check as BC
+from verity_vllm.engine.profiles.engine_classes import DSA_TOPK_ENV
 from verity_vllm.program.predict import step_needs
 from verity_vllm.program.predict.common import Unexpressible
 from verity_vllm.program.predict.phi import Phi
@@ -81,9 +82,9 @@ def test_a_cublas_gemm_reads_the_pin_of_the_device_phi_names(S, monkeypatch):
 
 def test_sizes_past_class_g_refuse_by_name(S):
     """Past class G's limits each refusal `dsa` would raise is its own Need, and the step's other calls are still counted: a row
-    past INDEX_TOPK keys refuses its top-k (the radix selection) but keeps its logits, a 2,000-row prefill takes the dense-MHA
-    backend and one past INDEX_TOPK keys the sparse-MQA one, and the unseeded and top-k requests have no select (a seeded
-    request in the batch keeps FlashInfer's sampler off)."""
+    past INDEX_TOPK keys under an engine that states no canonical top-k refuses its top-k (the kernels' own order) but keeps
+    its logits, a 2,000-row prefill takes the dense-MHA backend and one past INDEX_TOPK keys the sparse-MQA one, and the
+    unseeded and top-k requests have no select (a seeded request in the batch keeps FlashInfer's sampler off)."""
     need = S.step(8192, 8192, [(2000, 0), (4000, 16000)], [5000] + [100] * 191, 194,
                   {"greedy": 180, "seeded": 4, "random": 10, "top_k": 2}, True)
     assert _gaps(need) == {
@@ -91,8 +92,29 @@ def test_sizes_past_class_g_refuse_by_name(S):
         ("token-select", "select-random", "unseeded sampling"), ("token-select", "select-top_k", "top-k sampling")}
     ids = Counter({n.id: c for n, c in need.items()})
     assert ids["DsaMqaLogits_v3{N=5000,H=32,D=128}"] == 21 and ids["radix-topk{TOPK=2048,KEYS=5000}"] == 21
+    assert not any("Butterfly" in i or "DsaTopKMask" in i for i in ids)
     assert ids["prefill-call{ROWS=2000,KEYS=2000}"] == 78 * 2000
     assert ids["MoeRouterSigmoidBias_v1{E=256,TOPK=8,SCALE=2.5,KERNEL='warp'}"] == 75 * 8192
+
+
+def test_a_row_past_index_topk_under_the_canonical_row_needs_its_selection(S):
+    """Under an engine whose environment states the canonical top-k (`engine_classes.DSA_TOPK_ENV`), a decode row past
+    INDEX_TOPK keys needs what `dsa` writes for it alone, with no refusal: at each indexer layer its mask and the
+    concentrator's settings at the row's class, and at every layer the rows the concentrator lists (padded below the class,
+    whole at it) under the sparse MLA over INDEX_TOPK rows."""
+    doc = S.phi.to_json()
+    canonical = StepNeeds(Phi.from_json({**doc, "engine": {**doc["engine"], "env": {**doc["engine"]["env"], **DSA_TOPK_ENV}}}))
+    assert canonical.net.long_rows is None and S.net.long_rows
+    need = canonical.step(8, 8, [], [5000, 4096, 2049] + [100] * 5, 8, {"greedy": 8}, True)
+    assert not _gaps(need)
+    ids = Counter({n.id: c for n, c in need.items()})
+    assert ids["DsaTopKMask_v1{N=6144,TOPK=2048}"] == ids["DsaButterflySettings_v1{N=6144,K=2048}"] == 21
+    assert ids["DsaTopKMask_v1{N=4096,TOPK=2048}"] == ids["DsaButterflySettings_v1{N=4096,K=2048}"] == 2 * 21
+    assert ids["DsaButterflyRowsPad_v1{T=5000,N=6144,K=2048,W=576,E=16}"] == 78
+    assert ids["DsaButterflyRowsPad_v1{T=2049,N=4096,K=2048,W=576,E=16}"] == ids["DsaButterflyRows_v1{N=4096,K=2048,W=576,E=16}"] == 78
+    assert ids["DsaTopKShortRow_v1{TOPK=2048}"] == 5 * 21 and not any(i.startswith("radix-topk") for i in ids)
+    short = Counter({n.id: c for n, c in canonical.step(8, 8, [], [100] * 8, 8, {"greedy": 8}, True).items()})
+    assert short == Counter({n.id: c for n, c in S.step(8, 8, [], [100] * 8, 8, {"greedy": 8}, True).items()})
 
 
 def test_flashinfer_samples_only_unseeded_filtered_steps(S):

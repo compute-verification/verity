@@ -281,3 +281,7 @@ def test_phi_is_class_gs_at_the_served_config_width_and_card_and_states_what_it_
     assert left == {"kv_cache_dtype": "fp8", "speculative": {"method": "mtp"}}
     one, _ = E.phi_of(STAND_IN, 1, "b300-sxm-270gb", header)
     assert one.to_json()["tp"]["world"] == 1 and one.to_json()["engine"]["tensor_parallel_size"] == 1
+    assert "VERITY_DSA_TOPK" not in doc["engine"]["env"]
+    for served in ("canonical", "canonical-ext"):
+        env = E.phi_of(FULL, 8, "b300-sxm-270gb", header, served)[0].to_json()["engine"]["env"]
+        assert env == {**doc["engine"]["env"], "VERITY_DSA_TOPK": "canonical"}

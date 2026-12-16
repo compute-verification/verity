@@ -7,7 +7,9 @@ covers it, the captured cuBLAS route of φ's device, the LL bf16 tier, the group
 runs (`dsa.Net.route`) and the sparse MLA's split or CTA count over the launch's key counts) and the vocabulary's kind at the statics `dsa` passes (`common.kind`). Every token-count-dependent
 selection reads the step's launch: the tokens the CUDA-graph dispatch pads it to. A request's query rows past the decode threshold
 are one refusal per row and layer (the dense-MHA prefill backend while its sequence fits INDEX_TOPK keys, the sparse-MQA prefill past
-it), and a row past INDEX_TOPK keys refuses only its top-k (the radix selection); its other Definitions are counted. Consts are not
+it). A row past INDEX_TOPK keys selects in the circuit at its class, as `dsa` writes it alone (its mask, the concentrator's settings
+and, at each layer, the rows the concentrator lists); under an engine that serves the kernels' own order past INDEX_TOPK
+(`dsa.Net.long_rows`) it refuses only its top-k, and its other Definitions are counted. Consts are not
 counted. Where `dsa` writes a request's calls in their own launch, this counts the step's: the grouped top-k kernel reads the
 launch's tokens, as the served kernel does. `tests/program/predict/test_step_needs.py` holds the counts to `dsa`'s own Program for
 an engine step it writes.
@@ -307,6 +309,7 @@ class StepNeeds:
                 *self._fp8_linear(M, (L, "down_w"), n)]
 
     def _attention(self, M: int, keys: Counter[int], mla: Any, L: int, indexer: bool) -> list[tuple[Need, int]]:
+        from verity_vllm.program.frontend.rules.vllm_dsa import long_row_keys
         C = self.C
         QL, KVL, R, NOPE, VH, NH = (int(C[k]) for k in ("Q_LORA", "KV_LORA", "QK_ROPE", "QK_NOPE", "V_HEAD", "NH"))
         IH, ID = int(C["INDEX_HEADS"]), int(C["INDEX_HEAD_DIM"])
@@ -319,13 +322,21 @@ class StepNeeds:
         if indexer:
             out += [(self._cublas(M, (L, "wk_w")), n), (self.kind("dsa_indexer_k_row", D=ID, ROPE=R, EPS=float(C["INDEX_K_EPS"])), n),
                     *self._fp8_linear(M, (L, "wq_b_w"), n), (self.kind("dsa_indexer_q", H=IH, D=ID, ROPE=R), n)]
+        TOPK, refused = self.index_topk, self.net.long_rows
         for k, c in keys.items():
-            T = min(k, self.index_topk)
+            N = long_row_keys(k, TOPK) if k > TOPK else 0
             if indexer:
                 out.append((self._mqa_logits(k, IH, ID), c))
-                out.append((self.kind("dsa_topk_short_row", TOPK=self.index_topk), c) if k <= self.index_topk else
-                           (Need("dsa-topk", _id("radix-topk", TOPK=self.index_topk, KEYS=k), "radix top-k", "no"), c))
-            out.append((mla(T), c))
+                if not N:
+                    out.append((self.kind("dsa_topk_short_row", TOPK=TOPK), c))
+                elif refused:
+                    out.append((Need("dsa-topk", _id("radix-topk", TOPK=TOPK, KEYS=k), f"radix top-k: {refused}", "under the canonical row"), c))
+                else:
+                    out += [(self.kind("dsa_topk_mask", N=N, TOPK=TOPK), c), (self.kind("dsa_butterfly_settings", N=N, TOPK=TOPK), c)]
+            if N and not refused:
+                out.append((self.kind("dsa_butterfly_rows_pad", T=k, N=N, TOPK=TOPK, W=KVL + R) if k < N else
+                            self.kind("dsa_butterfly_rows", N=N, TOPK=TOPK, W=KVL + R), c))
+            out.append((mla(min(k, TOPK)), c))
         return out
 
     def _sample(self, n_seq: int, sampling: Mapping[str, int], flashinfer_sampler: bool) -> list[tuple[Need, int]]:

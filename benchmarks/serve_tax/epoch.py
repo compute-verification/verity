@@ -68,17 +68,23 @@ STAGE_ONE, STAGE_TWO = "verity/serve-tax/stage-one/v1", "verity/serve-tax/stage-
 BLOCKS = "verity/serve-tax/epoch-blocks/v1"
 
 
-def phi_of(hf_config: Mapping[str, Any], tp: int, card: str, header: Mapping[str, Any]) -> tuple[Any, dict[str, Any]]:
+def phi_of(hf_config: Mapping[str, Any], tp: int, card: str, header: Mapping[str, Any],
+           topk: str | None = None) -> tuple[Any, dict[str, Any]]:
     """φ the driver registers the compiler for: class G's (`step_needs.workload_phi`) at the served checkpoint's
     config ``hf_config``, the served tensor-parallel width and the target the card ``card`` (its data sheet's name) is;
-    and what of the served launch it leaves out (`LEFT_OUT`, each as the advice's header states it)."""
+    and what of the served launch it leaves out (`LEFT_OUT`, each as the advice's header states it). ``topk`` is the
+    DSA top-k plugin's pass the engines ran under (`VERITY_DSA_TOPK`): under any of its canonical passes, each of which
+    serves the canonical row, φ's environment states the class's (`engine_classes.DSA_TOPK_ENV`), so a row past
+    INDEX_TOPK keys compiles to its selection; under none it states none, and such a row's top-k is a gap."""
+    from verity_vllm.engine.profiles.engine_classes import DSA_TOPK_ENV
     from verity_vllm.program.predict.phi import Phi
     from verity_vllm.program.predict.step_needs import workload_phi
 
     doc = workload_phi(ROW, CASE).to_json()
     target = {k: v for k, v in doc["target"].items() if k not in ("compute_capability", "num_sms")} | {"card": card}
+    env = {**(doc["engine"].get("env") or {}), **(DSA_TOPK_ENV if (topk or "").startswith("canonical") else {})}
     made = Phi.from_json({**doc, "model": {**doc["model"], "hf_config": dict(hf_config)}, "target": target,
-                          "tp": {"world": tp, "rank": 0}, "engine": {**doc["engine"], "tensor_parallel_size": tp}})
+                          "tp": {"world": tp, "rank": 0}, "engine": {**doc["engine"], "tensor_parallel_size": tp, "env": env}})
     return made, {k: header["config"][k] for k in LEFT_OUT if header["config"].get(k) is not None}
 
 
@@ -422,7 +428,8 @@ def main(argv: list[str] | None = None) -> int:
     from verity_vllm.adapter import Adapter, Epoch
 
     header = next(iter(Epoch(directory).advice))
-    made, left = phi_of(json.loads((checkpoint / "config.json").read_text()), a.tp, a.card or kit.run_card_sku(), header)
+    made, left = phi_of(json.loads((checkpoint / "config.json").read_text()), a.tp, a.card or kit.run_card_sku(), header,
+                        S.value_settings()["values"].get("VERITY_DSA_TOPK"))
     ready: list[float] = []
 
     def second(header: dict[str, Any]) -> Any:
