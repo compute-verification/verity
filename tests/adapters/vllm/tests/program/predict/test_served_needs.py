@@ -139,8 +139,8 @@ def test_a_launch_the_fused_call_takes_past_its_captured_rows_is_refused_its_nor
     one past the rows the captured fused entries cover is refused that norm in place, and one past the fused call's rows is the
     plain all-reduce and the fused add and norm."""
     S = needs[0]
-    routes = lambda rows: {n.route for n in S.step([Request(0, rows, 0, 1)], S.launch(rows)) if n.gap}  # noqa: E731
-    assert "fused-allreduce-rmsnorm" in routes(150) and "fused-allreduce-rmsnorm" not in routes(640)
+    routes = {rows: {n.route for n in S.step([Request(0, rows, 0, 1)], S.launch(rows)) if n.gap} for rows in (150, 640)}
+    assert "fused-allreduce-rmsnorm" in routes[150] and "fused-allreduce-rmsnorm" not in routes[640]
 
 
 def test_the_capture_sizes_are_vllms_for_the_engines_limits():
