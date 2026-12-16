@@ -1,5 +1,5 @@
-"""Each protocol's and subsystem's README is its architecture on one screen, in `README.template.md`'s form; held to
-``allowlists/readme_pattern.json``.
+"""Each protocol's and subsystem's README is its architecture on one screen, in `README.template.md`'s form (the
+file beside this one); held to ``allowlists/readme_pattern.json``.
 
 The data file's ``directories`` is the one list of the protocols' and subsystems' directories. Each holds a README whose
 first heading is its title and whose level-2 headings are ``PARTS``, in order and no other, within ``MAX_LINES`` lines
@@ -24,8 +24,8 @@ ME = "python3 tests/lint/test_readme_pattern.py"
 SCOPE = ("verity/*/", "adapters/", "library/")
 PARTS = ("Pieces", "What varies", "Interfaces", "Try it")
 MAX_LINES, MAX_BYTES, SUB_LINES = 70, 6000, 25
-FIX = (f"write it from `README.template.md` (a sub-directory's: at most {SUB_LINES} lines, what it is and one thing to "
-       "try, or delete it)")
+FIX = (f"write it from `tests/lint/README.template.md` (a sub-directory's: at most {SUB_LINES} lines, what it is and "
+       "one thing to try, or delete it)")
 FENCE = re.compile(r"^\s*(```|~~~)")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 
@@ -91,7 +91,7 @@ def test_a_readme_is_read_by_its_form() -> None:
 
 
 def test_the_template_is_in_the_form() -> None:
-    assert problem((ROOT / "README.template.md").read_text(encoding="utf-8"), True) is None
+    assert problem((Path(__file__).resolve().parent / "README.template.md").read_text(encoding="utf-8"), True) is None
 
 
 def test_every_listed_directory_exists() -> None:
