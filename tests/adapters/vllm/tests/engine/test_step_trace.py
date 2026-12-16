@@ -389,6 +389,13 @@ def test_a_step_states_the_tokens_its_sample_kept_where_a_request_emitted_other_
     trace._record_step(1, SimpleNamespace(num_scheduled_tokens={"a": 6}, total_num_scheduled_tokens=6),
                        SimpleNamespace(req_ids=["a"], sampled_token_ids=[[1]]), outs)
     assert "kept" not in trace.records[-1]
+    # the runner's own index of its requests is read where it gives one, and a runner that sampled nothing states nothing
+    trace._record_step(2, SimpleNamespace(num_scheduled_tokens={"a": 6, "b": 6}, total_num_scheduled_tokens=12),
+                       SimpleNamespace(req_ids=["a", "b"], req_id_to_index={"a": 1, "b": 0}, sampled_token_ids=[[1, 2, 3], [1]]), outs)
+    assert trace.records[-1]["kept"] == {"b": 3}
+    trace._record_step(3, SimpleNamespace(num_scheduled_tokens={"a": 6}, total_num_scheduled_tokens=6),
+                       SimpleNamespace(req_ids=["a"], sampled_token_ids=[]), {})
+    assert "kept" not in trace.records[-1]
 
 
 def test_a_boundary_a_reset_and_the_close_are_records_at_the_step_they_fall_before_and_nothing_follows_the_close(tmp_path):
