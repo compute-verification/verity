@@ -314,7 +314,6 @@ def test_where_the_card_has_a_buffer_the_rows_are_gathered_there_and_leave_it_in
     monkeypatch.setattr(torch.cuda, "Stream", lambda: "a stream of its own")
     monkeypatch.setattr(torch.cuda, "stream", lambda s: entered.append(s) or contextlib.nullcontext())
     monkeypatch.setattr(torch.cuda, "synchronize", lambda device: entered.append("gathered"))
-    monkeypatch.setattr(P, "PIECE", 5)                          # the rows leave the card in pieces, the last a short one
     w = worker()
     ids = [1, 2, 3, 6]
     served = rows_of(w)[ids].numpy().tobytes()
