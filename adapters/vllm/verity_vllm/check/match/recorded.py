@@ -45,6 +45,7 @@ from verity.circuits.refs import Affine, Concat, Grid, Strided
 from verity_vllm.check.fold_compare import Values, _component_ranges, _in_place
 from verity_vllm.check.fold_sources import _NP, Snapshot, SnapshotStore, _extent
 from verity_vllm.check.match import call_eval
+from verity_vllm.gc_tuning import tuned
 from verity_vllm.observe.events import (
     IDENTITY_ALIAS_OPS,
     ROOT_PATH,
@@ -446,6 +447,7 @@ def _pick(rec: Recorded, event: int, pick: int) -> tuple[dict[str, Any], dict | 
     return {**got, "definition": call["_spec"].id, "of": len(calls)}, call
 
 
+@tuned()
 def name_calls(job: Mapping[str, Any]) -> dict[str, Any]:
     """One step of one rank's recording that kept its log alone, read for the values asked of it. ``job``: the
     recording's ``directory``, `fold_recording`'s arguments (``fold``), the ``step`` (the log's first 0), ``units``
@@ -480,6 +482,7 @@ def name_calls(job: Mapping[str, Any]) -> dict[str, Any]:
             "fold_s": fold_s, "s": time.monotonic() - t}
 
 
+@tuned()
 def read_calls(job: Mapping[str, Any]) -> dict[str, Any]:
     """The same step (`name_calls`' ``job``) of a recording that kept the views named for it: of each of ``units`` a
     Call was picked for, its operands and results (``inputs``, ``outputs``: `Recorded.io`) or why the recording does
