@@ -57,8 +57,8 @@ def f32(alloc, shape, offset=0, dtype="float32"):
     return ViewDesc(alloc, offset, tuple(shape), strides, dtype, CUDA)
 
 
-def header(sampling: dict, request: dict) -> RunHeader:
-    workload = {"requests": [{"request_id": "r0", "prompt_token_ids": list(range(32)), "max_tokens": 16, **request}],
+def header(sampling: dict, request: dict, known: int = 32) -> RunHeader:
+    workload = {"requests": [{"request_id": "r0", "prompt_token_ids": list(range(known)), "max_tokens": 16, **request}],
                 "sampling": sampling}
     return RunHeader("verity-capture/log/v1", "2026-09-16T00:00:00Z", "88e1b098d719", {"vllm": "d9105ea80", "gpu": B300},
                      {"repo": "HuggingFaceTB/SmolLM2-135M", "config": {}}, workload)
@@ -83,7 +83,7 @@ def _chain(b: Builder, rows: int, logits: ViewDesc, temp: ViewDesc, top_p: ViewD
     return probs
 
 
-def sample_step(drafts: int = 0, unseeded: bool = False, greedy_beside: bool = False):
+def sample_step(drafts: int = 0, unseeded: bool = False, greedy_beside: bool = False, known: int = 32):
     """One step of request `r0` at position 32 with ``drafts`` drafts: the bonus sample of its last logits row, then under drafting
     the rejection sampler on the rows before it."""
     n = drafts + 1
@@ -134,7 +134,7 @@ def sample_step(drafts: int = 0, unseeded: bool = False, greedy_beside: bool = F
     request = {**SAMPLED, **({"seed": None} if unseeded else {}), **({"temperature": 0.0} if greedy_beside else {})}
     events = [start, *b.events, SampleEnd(1, logits, [5] * n, sampled), StepEnd(1)]
     se = step_events(events)
-    ctx = StepContext(header(sampling, request), start, se.sample, [], {}, PROF.C, PROF.PROFILE)
+    ctx = StepContext(header(sampling, request, known), start, se.sample, [], {}, PROF.C, PROF.PROFILE)
     return se, ctx, resolve_step(se, ctx)
 
 
@@ -184,6 +184,17 @@ def test_a_verify_step_folds_but_for_the_named_gaps_of_the_rejection_sampler():
     assert f"TopPMask_v2{{V={V},S=16}}" in specs
     noops = [r for r in res if isinstance(r, Transparent) and r.pattern == "sample.v1_sampler" and r.effect == "noop"]
     assert len(noops) == 2 * 6 + 2 + 3       # the split kernels before each mask, expand_kernel twice, is_greedy, rand, the global exponential_
+
+
+def test_a_prompt_chunks_discarded_sample_computes_its_numbers_and_leaves_the_generator_where_it_was():
+    """The request holds 64 tokens and the step leaves 33 in the cache: vLLM discards the sample and rewinds the generator by
+    the call's advance, so the numbers are computed from the offset and nothing writes it."""
+    _, _, res = sample_step(known=64)
+    assert _gaps(res) == []
+    specs = by_spec(res)
+    assert f"CurandExponentialRowWords_v1{{N={V},SMS=148,TPS=2048}}" in specs
+    assert not [k for k in specs if k.startswith("CurandOffsetAfter")]
+    assert TS.curand_launch(V, 148, 2048)[1] == 4
 
 
 @pytest.mark.parametrize("unseeded,greedy_beside,reason", [

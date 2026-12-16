@@ -16,8 +16,12 @@ The seed is the request's `seed` parameter and the offset its generator's (`Para
 own generator but whose every element read later a seeded call overwrites (`exponential_()` of the recovered tokens' q,
 ``torch.rand`` of the uniform numbers) claim nothing.  What has no Definition is a named gap: ``uniform_`` on float64 (two curand
 words a double), `sample_recovered_tokens_kernel` and `rejection_random_sample_kernel` (`sampled_accept.SampledAccept_v1` is the
-other runner's kernels), a greedy request beside sampled ones, top-k, an unseeded request, and a prompt chunk whose sample is
-discarded (vLLM rewinds its generator on the host)."""
+other runner's kernels), a greedy request beside sampled ones, top-k and an unseeded request.
+
+A prompt chunk's sample (its request's tokens in the KV cache after the step fewer than it holds) is discarded, and the runner
+takes `REWIND` off its generator's offset on the host, where no recorded call shows it: its numbers are still computed (the
+quotient's argmax reads every row of q) but nothing moves the offset, which holds only where the call's own advance
+(`torch_sampler.curand_launch`, from V and the launch) is that rewind."""
 
 from __future__ import annotations
 
@@ -63,6 +67,8 @@ from verity_vllm.observe.fold.tree import TreeNode
 __all__ = ["SamplerV1"]
 
 SCRATCH_SAMPLER_V1 = "sampler_v1"   # ctx.scratch key: the chain's tensors by allocation
+#: what d9105ea80's runner takes off a discarded sample's generator offset (`gpu_model_runner`'s ``set_offset(get_offset() - 4)``)
+REWIND = 4
 _TOPP = ("_topp_sb_stats_kernel", "_topp_sb_step_kernel", "_topp_sb_mask_kernel")
 
 
@@ -383,14 +389,15 @@ class SamplerV1:
         reqs = self._requests(ctx, node, [rid])
         if isinstance(reqs, Unsupported):
             return reqs
-        prompt = next((len(r["prompt_token_ids"]) for r in (ctx.header.workload or {}).get("requests") or () if r["request_id"] == rid), None)
-        if prompt is not None and ctx.start.seq_lens.get(rid, prompt) < prompt:
-            return unsupported(node, "a prompt chunk's sample, which vLLM discards and whose generator it rewinds on the host",
-                               request=rid)
         launch = self._launch(ctx)
         if isinstance(launch, str):
             return unsupported(node, f"exponential_'s launch: {launch}")
         SMS, TPS = launch
+        known = next((len(r["prompt_token_ids"]) for r in (ctx.header.workload or {}).get("requests") or () if r["request_id"] == rid), None)
+        discarded = known is not None and ctx.start.seq_lens.get(rid, known) < known
+        if discarded and (recovered or TS.curand_launch(V, SMS, TPS)[1] != REWIND):
+            return unsupported(node, "a prompt chunk's sample whose call moves the generator other than vLLM's rewind",
+                               request=rid, advance=TS.curand_launch(V, SMS, TPS)[1], rewind=REWIND)
         qs = st["q"].setdefault(q.alloc, {"rows": set(), "recovered": recovered})
         qs["rows"].add(i)
         out = ViewDesc(q.alloc, q.offset, (1, V), (V, 1), q.dtype, q.device)
@@ -399,6 +406,8 @@ class SamplerV1:
         numbers = Compute(bind(TS.CurandExponentialRowWords, N=V, SMS=SMS, TPS=TPS), 1, (Param("seed", keys), Param("generator", keys)),
                        (PerRow(out),), tuple(sorted(node.ids())), hint=hint_of(node, f"q[{i}].exponential_(generator)"),
                        kernels=("distribution_nullary_kernel",), attribution=((rid, pos),), pattern=self.name)
+        if discarded:
+            return numbers
         move = Compute(bind(TS.CurandOffsetAfterWords, N=V, SMS=SMS, TPS=TPS), 1, (Param("generator", keys),), (state,), (),
                        hint=hint_of(node, "the generator's offset after the call"), attribution=((rid, pos),), pattern=self.name)
         return _group([numbers, move], self.name)
