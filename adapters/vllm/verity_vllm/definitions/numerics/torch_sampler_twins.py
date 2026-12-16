@@ -4,6 +4,8 @@
 * ``exponential_rows``: ``t.exponential_()`` on f32, from a CUDA generator's (seed, offset).
 * ``uniform_rows``: ``torch.rand(n)`` / ``t.uniform_()`` on f32, likewise.
 * ``offset_after``: a CUDA generator's Philox offset after one of those two distribution calls.
+* ``uniform_double_rows``, ``offset_after_double``: ``t.uniform_()`` on float64 and the offset after it.
+* ``recovered_tokens``, ``accept_random``: vLLM V1's `sample_recovered_tokens_kernel` and `rejection_random_sample_kernel`.
 * ``argmax_rows``: ``torch.argmax(dim=-1)`` on f32 rows (the first index of the maximum, a NaN the maximum).
 
 They are written from the kernels' source, independently of the gates. Every NaN they return is the GPU's 0x7FFFFFFF. The
@@ -164,6 +166,68 @@ def uniform_rows(seed: int, offset: int, numel: int, sms: int, threads_per_sm: i
 def exponential_rows(seed: int, offset: int, numel: int, sms: int, threads_per_sm: int) -> np.ndarray:
     """``t.exponential_()`` on numel f32 elements from generator state (seed, offset)."""
     return exponential_words(curand_words(seed, offset, numel, sms, threads_per_sm))
+
+
+DOUBLE_UNROLL = 2     # curand4_engine_calls / 2: ``curand_uniform2_double`` gives two doubles a call
+
+
+def offset_after_double(offset: int, numel: int, sms: int, threads_per_sm: int) -> int:
+    """The generator's offset after `uniform_` on numel float64 elements: counter_offset = 4 ceil(numel / (256 grid 2))."""
+    grid = launch(numel, sms, threads_per_sm)[0]
+    return offset if numel == 0 else offset + ((numel - 1) // (BLOCK * grid * DOUBLE_UNROLL) + 1) * UNROLL
+
+
+def uniform_double_words(x, y) -> np.ndarray:
+    """``_curand_uniform_double_hq(x, y)`` then `uniform_`'s ``value == to ? from : value``, as f64 words (uint64): z = x ^ (y <<
+    21), 53 bits, RN(z 2^-53 + 2^-54), and +0 where that is 1."""
+    z = np.asarray(x, U64) ^ (np.asarray(y, U64) << U64(21))
+    u = z.astype(np.float64) * 2.0 ** -53 + 2.0 ** -54
+    return np.where(u == 1.0, 0.0, u).view(U64)
+
+
+def uniform_double_rows(seed: int, offset: int, numel: int, sms: int, threads_per_sm: int) -> np.ndarray:
+    """`uniform_` on numel float64 elements from generator state (seed, offset): element li of thread idx = li mod T, j = li div
+    T, is component j mod 2 of its call j div 2 of ``curand_uniform2_double``, Philox words (0, 1) or (2, 3) of that call."""
+    if offset % 4:
+        raise ValueError("torch keeps the Philox offset a multiple of 4")
+    T = BLOCK * launch(numel, sms, threads_per_sm)[0]
+    li = np.arange(numel, dtype=np.int64)
+    idx, j = li % T, li // T
+    ctr = U64(offset // 4) + (j // DOUBLE_UNROLL).astype(U64)
+    out = np.stack(philox4x32_10(ctr & U64(0xFFFFFFFF), ctr >> U64(32), idx.astype(U64), U64(0), seed & 0xFFFFFFFF,
+                                 (seed >> 32) & 0xFFFFFFFF), 0)
+    ii = (j % DOUBLE_UNROLL) * 2
+    return uniform_double_words(out[ii, li], out[ii + 1, li])
+
+
+# --- vLLM V1's rejection sampler ------------------------------------------------------------------------------------------------
+
+def recovered_tokens(p, inv_q, d) -> np.ndarray:
+    """`sample_recovered_tokens_kernel` (NO_DRAFT_PROBS) on rows of target probabilities p and their request's 1 / q, f32 words
+    [R, V], with each row's draft d: the first index of the maximum of p inv_q, p zeroed at d (mul.rn); a NaN first, as
+    `argmax_rows`, which is where the kernel's own reduction order would decide instead."""
+    p, inv_q = np.atleast_2d(np.asarray(p, U32)), np.atleast_2d(np.asarray(inv_q, U32))
+    hit = np.arange(p.shape[1])[None, :] == np.asarray(d, np.int64).reshape(-1, 1)
+    return argmax_rows(TK.mul(np.where(hit, U32(0), p), inv_q))
+
+
+def accept_random(p, u, d, recovered, bonus: int) -> np.ndarray:
+    """`rejection_random_sample_kernel` (NO_DRAFT_PROBS) on one request of K drafts: p its f32 rows [K, V], u its f64 words, d
+    its drafts and ``recovered`` their recovered tokens. Draft j is taken while every earlier one was and ``d_j >= 0`` and
+    ``float64(p[j, d_j]) >= u_j``; the first one not taken gives its recovered token and ends the row; with none rejected slot K
+    holds the bonus; the rest -1."""
+    p = np.atleast_2d(np.asarray(p, U32))
+    uf = np.asarray(u, U64).view(np.float64)
+    out = np.full(len(d) + 1, -1, np.int64)
+    for j, dj in enumerate(int(x) for x in d):
+        target = float(TK.as_f32(p[j, [dj]])[0]) if 0 <= dj < p.shape[1] else 0.0
+        if dj >= 0 and target >= uf[j]:
+            out[j] = dj
+            continue
+        out[j] = int(recovered[j])
+        return out
+    out[len(d)] = bonus
+    return out
 
 
 # --- argmax --------------------------------------------------------------------------------------------------------------------

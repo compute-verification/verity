@@ -166,6 +166,90 @@ def test_the_curand_rows_are_torchs(n: int, sms: int, tps: int) -> None:
         assert int(after[i]) == N.offset_after(o, n, sms, tps) % (1 << 64)
 
 
+def test_a_double_is_curands_from_its_two_words() -> None:
+    rng = np.random.default_rng(7)
+    edge = np.array([0, 1, 0x1FFFFF, 0x200000, 0xFFFFFFFF, 0x80000000], np.uint64)
+    x = np.concatenate([rng.integers(0, 1 << 32, 500, dtype=np.uint64), np.repeat(edge, len(edge))])
+    y = np.concatenate([rng.integers(0, 1 << 32, 500, dtype=np.uint64), np.tile(edge, len(edge))])
+    want = N.uniform_double_words(x, y)
+    assert 0 in set(want.tolist()) and (want.view(np.float64) < 1).all()
+    _same(_ev(TS.CurandUniformDouble, x, y).reshape(-1), want)
+
+
+def test_each_double_has_one_call_component() -> None:
+    for n, sms, tps in ((600, 1, 256), (1100, 1, 256), (300, 4, 512), (154880, 132, 2048)):
+        T, step = TS.curand_launch(n, sms, tps, TS.DOUBLE)
+        groups = TS.curand_groups(n, sms, tps, TS.DOUBLE)
+        assert len(groups) == step // 4 and sum(c * w for call in groups for c, w in call) == n
+        assert N.offset_after_double(0, n, sms, tps) == step
+
+
+@pytest.mark.parametrize("n,sms,tps", CURAND_SHAPES)
+def test_the_double_rows_are_torchs(n: int, sms: int, tps: int) -> None:
+    seed, offset = (np.array([s[i] for s in CURAND_STATES], np.uint64) for i in (0, 1))
+    got = _ev(bind(TS.CurandUniformDoubleRow, N=n, SMS=sms, TPS=tps), seed, offset).reshape(len(seed), n)
+    after = _ev(bind(TS.CurandOffsetAfterDouble, N=n, SMS=sms, TPS=tps), offset).reshape(-1)
+    for i, (s, o) in enumerate(CURAND_STATES):
+        _same(got[i], N.uniform_double_rows(s, o, n, sms, tps))
+        assert int(after[i]) == N.offset_after_double(o, n, sms, tps) % (1 << 64)
+
+
+def rejection_rows(rng, R: int, V: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """R rows of probabilities with zeros and repeated values, a NaN-free 1 / q for each, and drafts in and out of 0..V-1."""
+    p = TK.bf16(_f32(rng.dirichlet(np.ones(V), R))).astype(np.uint32) << 16
+    p[rng.random(p.shape) < 0.2] = 0
+    iq = _f32(1 / rng.exponential(1, (R, V)))
+    d = rng.integers(0, V, R)
+    d[: 3] = [-1, V, V - 1][: R]
+    return p, iq, d
+
+
+@pytest.mark.parametrize("V", [7, 64, 200])
+def test_a_recovered_token_is_the_kernels(V: int) -> None:
+    rng = np.random.default_rng(V)
+    p, iq, d = rejection_rows(rng, 6, V)
+    p[3] = 0
+    _same(_ev(bind(TS.RecoveredToken, V=V), p, iq, d.astype(np.uint32)).reshape(-1), N.recovered_tokens(p, iq, d))
+
+
+@pytest.mark.parametrize("V", [7, 64, 200])
+def test_a_word_at_an_index_is_the_rows(V: int) -> None:
+    rng = np.random.default_rng(V + 1)
+    x = _f32(rng.normal(0, 1, (5, V)))
+    d = np.array([0, V - 1, V // 2, -1, V])
+    want = np.where((d >= 0) & (d < V), x[np.arange(5), np.clip(d, 0, V - 1)], 0)
+    _same(_ev(bind(TS.F32AtIndex, V=V), x, d.astype(np.uint32)).reshape(-1), want)
+
+
+def test_a_requests_drafts_are_accepted_as_the_kernel_does() -> None:
+    """K = 3 drafts over rows of 200: all taken, each one the first rejected, a padded draft, a NaN probability, u at the
+    probability itself and just above it, and u = +0."""
+    K, V = 3, 200
+    rng = np.random.default_rng(11)
+    cases = []
+    for c in range(12):
+        p, _, _ = rejection_rows(rng, K, V)
+        d = rng.integers(0, V, K)
+        pd = TK.as_f32(p[np.arange(K), d]).astype(np.float64)
+        u = rng.uniform(0, 1, K) * pd if c % 3 == 0 else rng.uniform(0, 1, K)
+        if c == 1:
+            u = pd.copy()
+        if c == 2:
+            u = np.nextafter(pd, 2.0)
+        if c == 4:
+            d[1] = -1
+        if c == 5:
+            p[0, d[0]] = 0x7FC00000
+        if c == 6:
+            u[:] = 0.0
+        cases.append((p, u.view(np.uint64), d, rng.integers(0, V, K), int(rng.integers(0, V))))
+    x, u, d, rec, bonus = (np.stack([c[i] for c in cases]) for i in range(5))
+    got = _ev(bind(TS.RejectionRandomSample, K=K, V=V), x, u, d.astype(np.uint32), rec.astype(np.uint32), bonus.astype(np.uint32))
+    want = np.stack([N.accept_random(*c) for c in cases]).astype(np.int32).view(np.uint32)
+    _same(got.reshape(len(cases), K + 1), want)
+    assert {int((w != 0xFFFFFFFF).sum()) for w in want} >= {1, K + 1}
+
+
 def argmax_rows(rng, V: int) -> np.ndarray:
     """`rows`, then rows of NaN, of ties of +inf and of bf16-rounded values (so maxima repeat), and two NaNs late in a row."""
     x = np.concatenate([rows(rng, max(V, 78))[:, :V], np.zeros((4, V), np.uint32)])
@@ -209,6 +293,27 @@ def test_the_word_definitions_are_their_twins() -> None:
     _same(_ew(bind(TS.F32RowReciprocal, V=V), x).reshape(x.shape), TK.div(np.full_like(x, 0x3F800000), x))
 
 
+def test_the_rejection_word_definitions_are_their_twins() -> None:
+    """The word views of the float64 uniform row and its offset at one launch, a recovered token and a request's acceptance."""
+    n, sms, tps = CURAND_SHAPES[1]
+    seed, offset = (np.array([s[i] for s in CURAND_STATES], np.uint64) for i in (0, 1))
+    got = _ew(bind(TS.CurandUniformDoubleRowWords, N=n, SMS=sms, TPS=tps), seed, offset).reshape(len(seed), n)
+    after = _ew(bind(TS.CurandOffsetAfterDoubleWords, N=n, SMS=sms, TPS=tps), offset).reshape(-1)
+    for i, (s, o) in enumerate(CURAND_STATES):
+        _same(got[i], N.uniform_double_rows(s, o, n, sms, tps))
+        assert int(after[i]) == N.offset_after_double(o, n, sms, tps) % (1 << 64)
+    V, K = 200, 2
+    rng = np.random.default_rng(12)
+    p, iq, d = rejection_rows(rng, 4, V)
+    _same(_ew(bind(TS.RecoveredTokenWords, V=V), p, iq, d.astype(np.uint32)).reshape(-1), N.recovered_tokens(p, iq, d))
+    x, dd = p[:K][None], np.array([[3, 5]])
+    u = np.array([[0.0, 1.0]]).view(np.uint64)
+    rec, bonus = np.array([[7, 9]]), np.array([11])
+    want = N.accept_random(x[0], u[0], dd[0], rec[0], 11).astype(np.int32).view(np.uint32)
+    _same(_ew(bind(TS.RejectionRandomSampleWords, K=K, V=V), x, u, dd.astype(np.uint32), rec.astype(np.uint32),
+              bonus.astype(np.uint32)).reshape(-1), want)
+
+
 @pytest.mark.slow
 def test_a_word_row_is_torch_softmax() -> None:
     """The softmax's word view at the least V, about 15 s: the wiring of V words both ways around the row."""
@@ -230,6 +335,9 @@ def test_the_argmax_twin_is_cpu_torchs() -> None:
     (TS.CurandPhilox, {"W": 5}), (TS.CurandCounters, {"K": 0}), (TS.F32ArgmaxNanFirst, {"V": 0}),
     (TS.F32DivArgmax, {"V": (1 << 30) + 1}), (TS.SoftmaxF32RowWords, {"V": 12258}), (TS.F32RowDiv, {"V": 0}),
     (TS.CurandExponentialRowWords, {"N": 0, "SMS": 1, "TPS": 256}), (TS.F32ArgmaxNanFirstWords, {"V": 0}),
+    (TS.CurandUniformDoubleRow, {"N": 0, "SMS": 1, "TPS": 256}), (TS.CurandOffsetAfterDouble, {"N": 8, "SMS": 1, "TPS": 128}),
+    (TS.RecoveredToken, {"V": 0}), (TS.F32AtIndex, {"V": (1 << 30) + 1}), (TS.RejectionRandomSample, {"K": 0, "V": 8}),
+    (TS.RejectionRandomLoop, {"K": 0}), (TS.XorWords, {"N": 0}),
 ], ids=lambda a: getattr(a, "name", repr(a)))
 def test_bind_refuses_statics_outside_the_kernels_range(d, statics) -> None:
     with pytest.raises(ValueError, match="refuses this binding"):
