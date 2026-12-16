@@ -43,7 +43,7 @@ def hf_safetensors_glob(repo: str | None) -> str:
     return str(home / "hub" / f"models--{repo.replace('/', '--')}" / "snapshots" / "*" / "model*.safetensors")
 
 _NP = {"bfloat16": np.uint16, "float16": np.uint16, "float32": np.uint32, "int32": np.uint32, "uint32": np.uint32,
-       "int64": np.uint64, "uint64": np.uint64, "int8": np.uint8, "uint8": np.uint8, "bool": np.uint8, "int16": np.uint16}
+       "int64": np.uint64, "uint64": np.uint64, "float64": np.uint64, "int8": np.uint8, "uint8": np.uint8, "bool": np.uint8, "int16": np.uint16}
 
 
 # --- loaders ----------------------------------------------------------------------------------------------

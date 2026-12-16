@@ -410,3 +410,14 @@ def test_a_seed_and_a_runs_supplied_values_are_the_run_headers() -> None:
     assert held.of_run("p", 4, 0, 2).tolist() == [0, 0x3F800000]
     with pytest.raises(LookupError, match="witness"):
         held.of_run("p", 5, 0, 1)
+
+
+def test_a_float64_snapshot_reads_as_its_words(tmp_path: Path) -> None:
+    view = ViewDesc(5, 0, (3,), (1,), "float64", "cuda:0")
+    words = np.array([0.25, 0.5, 0.75]).view(np.uint64)
+    (tmp_path / "values").mkdir()
+    words.tofile(tmp_path / "values" / "u.bin")
+    (tmp_path / "snapshots.json").write_text(json.dumps({"layout": "logical-row-major", "entries": [
+        {"event": 9, "arg": "out0", "view": view.to_json(), "file": "values/u.bin", "step": 0}]}))
+    store = SnapshotStore(tmp_path)
+    assert store.extract(store.find(view, at=9), view).tolist() == words.tolist()
