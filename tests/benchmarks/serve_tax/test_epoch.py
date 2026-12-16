@@ -269,6 +269,15 @@ def test_an_epoch_whose_sampled_values_are_wires_and_calls_that_agree_passes(ada
     assert t["failed"] == {} and out["passed"] is True and t["check"]["agree"] == t["kinds"]["call"] > 0
 
 
+def test_the_boundary_the_close_took_costs_its_copy_where_it_cut_a_request_too(adapter, tmp_path: Path) -> None:
+    last = tmp_path / EP.BOUNDARIES / "edge-3" / "index.json"
+    last.write_text(json.dumps(json.loads(last.read_text()) | {"held": [{"id": "a", "n": 5, "status": "PREEMPTED", "preemptions": 3}]}))
+    found = E.RR.edges_in(tmp_path / EP.BOUNDARIES, tmp_path / EP.CUT, ADVICE)
+    assert found[-1]["resumed"] == 1 and found[-1]["cost_s"] is None            # no step of the epoch follows it
+    s = E.through(adapter, b"\1" * 32, 2, 5, lambda o: None)["serving"]
+    assert s["edges"][2]["cost_s"] == pytest.approx(0.03) and s["share"] == pytest.approx(4.1 / 7.0)
+
+
 def test_a_folded_step_is_held_to_the_description_compiled_before_the_coin(tmp_path: Path) -> None:
     """A step agrees where, at its rank, the fold's Calls by Definition are the description's units (a rank's own id of
     a template that has one a rank, a constant left out) and neither holds a gap; each other step says how it differs."""
