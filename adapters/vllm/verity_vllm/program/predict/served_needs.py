@@ -64,13 +64,13 @@ def capture_sizes(k: int, max_num_seqs: int, max_num_batched_tokens: int, larges
     ``_set_cudagraph_sizes`` and ``adjust_cudagraph_sizes_for_spec_decode``): its default sizes up to ``largest`` and each
     uniform decode's, every one rounded up to a multiple of a decoding request's k + 1 rows."""
     q = k + 1
-    cap = min(max_num_seqs * q * 2, largest)
+    top = min(max_num_seqs * q * 2, largest)
     most = min(max_num_seqs, largest)
     counts = {n for n in (1, 2, 4) if n <= most} | set(range(8, min(most + 1, 256), 8)) | set(range(256, most + 1, 16)) | {most}
-    uniform = {n * q for n in counts if n * q <= cap}
-    cap = min(max_num_batched_tokens, cap)
-    sizes = {s for s in (1, 2, 4, *range(8, 256, 8), *range(256, cap + 1, 16), *uniform) if s <= cap}
-    return tuple(sorted({-(-s // q) * q for s in sizes if -(-s // q) * q <= cap}))
+    uniform = {n * q for n in counts if n * q <= top}
+    top = min(max_num_batched_tokens, top)
+    sizes = {s for s in (1, 2, 4, *range(8, 256, 8), *range(256, top + 1, 16), *uniform) if s <= top}
+    return tuple(sorted({-(-s // q) * q for s in sizes if -(-s // q) * q <= top}))
 
 
 def step_requests(record: Mapping[str, Any], previous: Mapping[str, Any] | None, prompts: Mapping[str, int],
