@@ -1,8 +1,9 @@
 """The vLLM adapter's interface to Verity's prover: what it registers, and each epoch's advice, circuit description and
 values. Only the prover's code calls it; the adapter commits, samples, proves and decides nothing.
 
-    adapter = Adapter(directory, phi, checkpoint, second=...)
-    adapter.registration                 # the compiler, by digest; the registered values and the ranks holding each
+    adapter = Adapter(directory, phi, checkpoint, second=..., advice_bits=...)
+    adapter.registration                 # the compiler, by digest, its advice's format and length limit; the
+                                         # registered values and the ranks holding each
     epoch = adapter.open_epoch()
     epoch.advice.more()                  # the advice appended since the last call: everything the compiler reads
     epoch.circuit.more()                 # the circuit description appended since: compiler(advice)
@@ -62,6 +63,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from verity_vllm.engine.step_trace import ADVICE_SCHEMA
 from verity_vllm.pipeline import epoch_plugin as plugin
 from verity_vllm.program.predict.epoch_circuit import Compiler
 from verity_vllm.program.predict.phi import Phi
@@ -116,11 +118,15 @@ Block = StageOne | StageTwo
 @dataclass(frozen=True)
 class Registration:
     """What is registered before an epoch: the compiler by ``compiler``, the SHA-512 of the engine it compiles for
-    (`Phi`) and of its code's files, and the registered values, each file of the checkpoint's weights with the ranks
-    whose cards hold a share of it."""
+    (`Phi`) and of its code's files, with the name of the advice's format it reads (``advice``, the schema the advice
+    log's header states) and the public advice length limit (``advice_bits``, the most bits of advice it compiles; None:
+    none), and the registered values, each file of the checkpoint's weights with the ranks whose cards hold a share of
+    it."""
 
     compiler: str
     values: Mapping[str, tuple[Path, tuple[int, ...]]]
+    advice: str = ADVICE_SCHEMA
+    advice_bits: int | None = None
 
 
 class Log:
@@ -197,13 +203,14 @@ class Adapter:
     Definition is evaluated on them (`check.match.recorded.Recorded.evaluate`). ``workers`` is how many processes
     fold a replay's recordings, a step of a rank each (0: this one), each fold a process of its own: of one that ends
     without a result (killed for its memory, say), or under ``fold_s`` takes more seconds and is stopped, the step's
-    values are unread."""
+    values are unread. ``advice_bits`` is the public advice length limit the compiler is registered with and refuses
+    an advice past (None: none)."""
 
     def __init__(self, directory: Path, phi: Phi, checkpoint: Path, *,
                  second: Callable[[dict[str, Any]], Any] | None = None, evaluate: bool = False, workers: int = 0,
-                 fold_s: float | None = None) -> None:
+                 fold_s: float | None = None, advice_bits: int | None = None) -> None:
         self.dir, self.phi, self.checkpoint, self.second = Path(directory), phi, Path(checkpoint), second
-        self.evaluate, self.workers, self.fold_s = evaluate, workers, fold_s
+        self.evaluate, self.workers, self.fold_s, self.advice_bits = evaluate, workers, fold_s, advice_bits
         self._epoch: Epoch | None = None
 
     @property
@@ -213,14 +220,15 @@ class Adapter:
         for p in _compiler_files():
             h.update(str(p.relative_to(package)).encode() + b"\0" + p.read_bytes())
         ranks = tuple(range(int(self.phi.tp["world"])))
-        return Registration(h.hexdigest(), {p.name: (p, ranks) for p in sorted(self.checkpoint.glob("*.safetensors"))})
+        return Registration(h.hexdigest(), {p.name: (p, ranks) for p in sorted(self.checkpoint.glob("*.safetensors"))},
+                            ADVICE_SCHEMA, self.advice_bits)
 
     def open_epoch(self) -> Epoch:
         """The epoch the serving engine core records. An engine core records one."""
         if self._epoch is not None:
             raise RuntimeError("the serving engine core records one epoch, and it is open: a second epoch needs an "
                                "engine core of its own")
-        self._epoch = Epoch(self.dir, Compiler(self.phi), self)
+        self._epoch = Epoch(self.dir, Compiler(self.phi, advice_bits=self.advice_bits), self)
         return self._epoch
 
 

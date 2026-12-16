@@ -366,7 +366,8 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
 
     registration = adapter.registration
     context = bytes.fromhex(registration.compiler)
-    out: dict[str, Any] = {"registration": {"compiler": registration.compiler, "values": len(registration.values)}}
+    out: dict[str, Any] = {"registration": {"compiler": registration.compiler, "values": len(registration.values),
+                                            "advice": registration.advice, "advice_bits": registration.advice_bits}}
     t = time.monotonic()
     try:
         epoch = adapter.open_epoch()

@@ -7,7 +7,9 @@ records it appends; it reads no value and nothing but the advice and φ, the lau
 length and sampling (kept one step past its finish: under async scheduling the step after a request's last still
 holds its row), each template, segment and wiring named so far, with each template's unit count, and the stage-one block
 the next step is in.
-`compile_records` scans it over a whole advice.
+`compile_records` scans it over a whole advice. An advice is at most the length its compiler was registered with
+(``advice_bits``, the public advice length limit), the bits of its records' lines as the step trace writes them, and
+the compiler refuses a record past it.
 
 A circuit record is one JSON object, of ``kind``:
 
@@ -39,7 +41,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
 from typing import Any
 
-from verity_vllm.engine.step_trace import sampling_kinds
+from verity_vllm.engine.step_trace import record_line, sampling_kinds
 from verity_vllm.program.predict import served_needs
 from verity_vllm.program.predict.phi import Phi
 from verity_vllm.program.predict.served_wires import ServedWires, registered_weight_fields
@@ -51,10 +53,12 @@ __all__ = ["SCHEMA", "Compiler", "compile_records", "sampling_kinds", "unit_at"]
 
 class Compiler:
     """The step function for φ (module docstring). ``flashinfer_sampler``: whether the launch runs vLLM's FlashInfer
-    sampler, its default."""
+    sampler, its default; ``advice_bits``: the most bits of advice it compiles (None: no limit). ``read_bits`` is how
+    many it has read."""
 
-    def __init__(self, phi: Phi, *, flashinfer_sampler: bool = True) -> None:
+    def __init__(self, phi: Phi, *, flashinfer_sampler: bool = True, advice_bits: int | None = None) -> None:
         self.phi, self.needs = phi, StepNeeds(phi, routes={})
+        self.advice_bits, self.read_bits = advice_bits, 0
         self.served: served_needs.ServedNeeds | None = None
         self.wires: ServedWires | None = None
         self.named: set[str] = set()
@@ -124,7 +128,11 @@ class Compiler:
         return need, {"wires": {"wiring": wiring, "params": self.wires.params(asked)}}
 
     def feed(self, record: Mapping[str, Any]) -> list[dict[str, Any]]:
-        """The circuit records one advice record appends."""
+        """The circuit records one advice record appends; refused where it takes the advice past ``advice_bits``."""
+        self.read_bits += 8 * len(record_line(dict(record)).encode())
+        if self.advice_bits is not None and self.read_bits > self.advice_bits:
+            raise ValueError(f"the advice is past the {self.advice_bits} bits its compiler is registered for: its "
+                             f"{record['kind']} record takes it to {self.read_bits}")
         out: list[dict[str, Any]] = []
         if not self._opened:
             self._opened = True

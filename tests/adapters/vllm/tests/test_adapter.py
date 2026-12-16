@@ -464,3 +464,18 @@ def test_the_registration_is_the_compilers_digest_and_the_weights_files_with_the
     assert reg.values["model-00001.safetensors"] == (tmp_path / "checkpoint" / "model-00001.safetensors", tuple(range(8)))
     other = type(phi).from_json({**phi.to_json(), "execution": "bi-eager"})
     assert A.Adapter(tmp_path, other, tmp_path / "checkpoint").registration.compiler != reg.compiler
+
+
+def test_the_registration_names_the_advices_format_and_its_length_limit_which_the_compiler_refuses_an_advice_past(
+        tmp_path: Path, phi) -> None:
+    served(tmp_path / "epoch", split=True)
+    bits = 8 * (tmp_path / "epoch" / EP.ADVICE).stat().st_size
+    (tmp_path / "checkpoint").mkdir()
+    reg = A.Adapter(tmp_path / "epoch", phi, tmp_path / "checkpoint", advice_bits=bits).registration
+    assert (reg.advice, reg.advice_bits) == (ST.ADVICE_SCHEMA, bits)
+    assert next(iter(A.Epoch(tmp_path / "epoch").advice))["advice"] == reg.advice
+    whole = A.Adapter(tmp_path / "epoch", phi, tmp_path / "checkpoint", advice_bits=bits).open_epoch()
+    assert list(whole.circuit) and whole.circuit._compiler.read_bits == bits
+    short = A.Adapter(tmp_path / "epoch", phi, tmp_path / "checkpoint", advice_bits=bits - 8).open_epoch()
+    with pytest.raises(ValueError, match=f"past the {bits - 8} bits its compiler is registered for"):
+        list(short.circuit)
