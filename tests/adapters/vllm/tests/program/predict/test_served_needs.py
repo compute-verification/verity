@@ -1,6 +1,8 @@
-"""`predict.served_needs`: the served engine's decode step under MTP drafting, counted from the advice, against the fold of the
-engine's logged calls (`fixtures/served_needs_decode.json`: steps of two and three decoding requests and of one request's first
-row, at ranks 0 and 5, each with its advice-level rows and the fold's Calls of each Definition)."""
+"""`predict.served_needs`: the served engine's step under MTP drafting, counted from the advice, against the fold of the engine's
+logged calls: `fixtures/served_needs_decode.json` (steps of two and three decoding requests and of one request's first row, at
+ranks 0 and 5 of eight) and `fixtures/served_needs_prefill.json` (at one rank, of a smaller checkpoint, its config's departures
+from GLM-5.3's: a prompt's first chunk, a chunk past TOPK keys, and a chunk beside two decoding requests), each step with its
+advice-level rows and the fold's Calls of each Definition, a run of ids alike but in their first static as one entry)."""
 from __future__ import annotations
 
 import json
@@ -20,6 +22,7 @@ from verity_vllm.program.predict.served_needs import (
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "served_needs_decode.json").read_text())
 FOLDS = FIXTURE["folds"]
+PREFILL = json.loads((Path(__file__).parent / "fixtures" / "served_needs_prefill.json").read_text())
 
 
 @pytest.fixture(scope="module")
@@ -28,6 +31,21 @@ def needs():
     target = TargetProfile(card="b300-sxm-270gb", batch_invariant=False)
     return {rank: ServedNeeds(config, world=FIXTURE["world"], rank=rank, target=target, capture_sizes=FIXTURE["capture_sizes"],
                               k=FIXTURE["k"]) for rank in sorted({f["rank"] for f in FOLDS})}
+
+
+@pytest.fixture(scope="module")
+def prefill_needs():
+    config = json.loads((HF_CONFIG_DIR / "GLM53.config.json").read_text()) | PREFILL["hf_config"]
+    target = TargetProfile(card=PREFILL["card"], batch_invariant=False)
+    return ServedNeeds(config, world=PREFILL["world"], rank=0, target=target, capture_sizes=capture_sizes(PREFILL["k"], 1024, 16384),
+                       k=PREFILL["k"])
+
+
+def _units(fold: dict) -> Counter:
+    want = Counter(fold["units"])
+    for template, lo, hi, calls in fold["runs"]:
+        want.update({template.replace("#", str(v), 1): calls for v in range(lo, hi + 1)})
+    return want
 
 
 def _requests(fold: dict, *, fold_kept: bool) -> list[Request]:
@@ -49,6 +67,20 @@ def test_a_folded_step_needs_what_the_fold_states(needs, fold):
     assert [n for n in got if n.gap] == []
     want = Counter(fold["units"])
     mine = _ids(got)
+    differ = sorted((k, mine.get(k, 0), want.get(k, 0)) for k in mine.keys() | want.keys() if mine.get(k) != want.get(k))
+    assert differ == []
+
+
+@pytest.mark.parametrize("fold", PREFILL["folds"], ids=[f"step{f['step']}" for f in PREFILL["folds"]])
+def test_a_folded_prefill_step_at_one_rank_needs_what_the_fold_states(prefill_needs, fold):
+    """A prompt's chunk runs dense MHA where its rows have at most TOPK keys and sparse MLA past them, beside decoding requests'
+    sparse MLA; at one rank the embedding is the whole table and nothing is reduced or gathered.  Each Definition's Calls at the
+    step's launch equal the fold's."""
+    S = prefill_needs
+    assert S.launch(sum(r["rows"] for r in fold["requests"])) == fold["launch"]
+    got = S.step(_requests(fold, fold_kept=False), fold["launch"])
+    assert [n for n in got if n.gap] == []
+    want, mine = _units(fold), _ids(got)
     differ = sorted((k, mine.get(k, 0), want.get(k, 0)) for k in mine.keys() | want.keys() if mine.get(k) != want.get(k))
     assert differ == []
 
