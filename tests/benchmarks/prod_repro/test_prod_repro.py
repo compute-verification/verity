@@ -740,7 +740,8 @@ def test_a_switched_job_sent_at_fixed_offsets_has_its_boundaries_cost_read_on_th
     assert P.main(["report", str(out), "--load", "chat", "--stock", "", "--again", "", "--ours", "record"]) == 0
     c = json.loads((out / "prod_repro.json").read_text())["cost"]
     e = c["switched"]["stopped"]
-    assert c["value"] == pytest.approx(1.8 / 96.0) and e["passes"] == {"on": 2, "elsewhere": 2} and e["unread"] == 0
+    assert c["value"] == pytest.approx(1.8 / 96.0) and e["passes"] == {"on": 2, "elsewhere": 2}
+    assert e["unread"] == {"passes": 0, "requests": 0}
     assert e["boundaries"] == {"boundaries": 2, "cost_s": pytest.approx(1.8), "value": pytest.approx(1.8 / 96.0),
                                "ci95": [pytest.approx(1.8 / 96.0)] * 2, "stopped": 2, "stop_s": 1.0}
     # the passes with the epoch off, read at the same offsets, hold nothing, and no request went slower between
@@ -750,7 +751,7 @@ def test_a_switched_job_sent_at_fixed_offsets_has_its_boundaries_cost_read_on_th
     assert ("\n  at its boundaries, read on the requests they stopped: +1.88% [+1.88%, +1.88%] of the requests' seconds "
             "with the epoch on; 2 boundaries, one stopping 1.0 requests and costing them 0.90 s, 0.50 s of it the stop "
             "its record holds; the same where no boundary fell, 2 times: ") in txt
-    assert "\n  between its boundaries, the passes' levels with the epoch on over off: " in txt
+    assert "\n  between its boundaries, a pass's seconds less what they added, with the epoch on over off: " in txt
 
 
 def sessions_arm(name: str, rates: list[float]) -> dict:

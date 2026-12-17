@@ -4,13 +4,15 @@ requests at the same offsets, so a request has a latency in every pass of its li
 what the requests it stopped took over what they take where none stopped them.
 
 **The estimate.** A boundary *stops* a request in flight during its stop: from the boundary's time for its cost, both
-the epoch's own record's (`serve_tax.record_of`). Over a lifetime's cells (a pass's request) that no boundary stopped,
-log latency is fitted as a level for each request plus a level for each pass. A stopped cell's excess is its latency
-less what the fit expects of it, and a boundary's cost is the excess of the requests it stopped, a request several
-boundaries stopped shared between them. The cost is the boundaries' sum over what the fit expects of the passes with
-the epoch on, with Student's t 95% interval over boundaries. A pass's level takes with it whatever moved the whole
-pass (the host, a lifetime's drift), which a pass's own seconds can't tell from the epoch (`switched.py`'s whole
-effect).
+the epoch's own record's (`serve_tax.record_of`). Over the cells (a pass's request) of one side of a lifetime's switch
+that no boundary stopped, latency is fitted as a level for each request times a level for each pass, each the ratio of
+its cells' seconds to what the other levels expect of them, so a request weighs by its seconds as it does in a pass's.
+A stopped cell's excess is its latency less what the fit expects of it, and a boundary's cost is the excess of the
+requests it stopped, a request several boundaries stopped shared between them. The cost is the boundaries' sum over
+what the fit expects of the passes with the epoch on, with Student's t 95% interval over boundaries. Nothing of the
+other side of the switch enters it, so neither a lifetime's drift nor a level that steps at its switch does, and a
+pass's level takes with it whatever moved the whole pass (the host): what a pass's own seconds can't tell from the
+epoch (`switched.py`'s whole effect).
 
 **Its noise floor** is the same estimate where no boundary fell: each pass with the epoch off, and each of stock's, is
 given the boundaries of a pass with it on at their offsets from the pass's first request, and the requests in flight
@@ -18,9 +20,13 @@ there are kept out of the fit as the stopped ones are. A request is in flight by
 the likelier counted at either: the noise floor holds what that adds.
 
 **What it leaves out** is what the epoch costs a request no boundary stopped. ``between`` is that as these passes
-give it: the passes' levels with the epoch on over off (`switched.fit` on the levels, with the side after the switch
-taken off where stock was split alike), exposed to a lifetime's drift as the whole effect is, and holding what a late
-answer moves in the requests after it. The epoch's own record of it is its recorder's seconds (`switched.record`).
+give it: what the fit expects of a pass, its seconds with its boundaries' excess taken off, with the epoch on over off
+(`switched.fit` on it, with the side after the switch taken off where stock was split alike), over the requests both
+sides fitted. It is exposed to a lifetime's drift as the whole effect is, and holds what a late answer moves in the
+requests after it. The epoch's own record of it is its recorder's seconds (`switched.record`).
+
+A request a boundary stopped in every pass of its side has no level there, and what it took over is not read
+(``unread``, with the passes whose every request one stopped).
 """
 from __future__ import annotations
 
@@ -69,15 +75,16 @@ def in_flight(p: dict, marks: list[Mark]) -> list[list[int]]:
 
 
 def levels(y: list[list[float]], clear: list[list[bool]]) -> tuple[list[float | None], list[float | None]]:
-    """Least squares of ``y[p][i]`` over its clear cells on a level for each request ``i`` and one for each pass ``p``,
-    by alternating means; None for a request or a pass with no clear cell."""
+    """The fit of ``y[p][i]`` over its clear cells as a level for each request ``i`` times one for each pass ``p``,
+    each the ratio of its clear cells' sum to what the other levels expect of them, taken in turn until they settle;
+    None for a request or a pass with no clear cell."""
     n, m = len(y), len(y[0])
     rows = [[i for i in range(m) if clear[p][i]] for p in range(n)]
     cols = [[p for p in range(n) if clear[p][i]] for i in range(m)]
-    a, b = [0.0] * m, [0.0] * n
+    a, b = [1.0] * m, [1.0] * n
     for _ in range(ROUNDS):
-        na = [sum(y[p][i] - b[p] for p in cols[i]) / len(cols[i]) if cols[i] else 0.0 for i in range(m)]
-        nb = [sum(y[p][i] - na[i] for i in rows[p]) / len(rows[p]) if rows[p] else 0.0 for p in range(n)]
+        na = [sum(y[p][i] for p in cols[i]) / sum(b[p] for p in cols[i]) if cols[i] else 1.0 for i in range(m)]
+        nb = [sum(y[p][i] for i in rows[p]) / sum(na[i] for i in rows[p]) if rows[p] else 1.0 for p in range(n)]
         moved = max(abs(u - v) for u, v in zip(na + nb, a + b))
         a, b = na, nb
         if moved < SETTLED:
@@ -97,32 +104,27 @@ def share(costs: list[float], over: float) -> dict:
     return out
 
 
-def read(passes: list[dict], marks: list[list[Mark]]) -> dict | None:
-    """One lifetime's passes, each with the marks given it: each mark's cost and the requests in flight at it, what the
-    fit expects of each pass, and each pass's level. None where the passes are not one schedule."""
-    q0 = passes[0]["requests"]
-    offsets = [s - first(passes[0]) for s in q0["start"]]
-    for p in passes:
-        mine = [s - first(p) for s in p["requests"]["start"]]
-        if len(mine) != len(offsets) or max(abs(u - v) for u, v in zip(mine, offsets)) > SAME_OFFSET_S:
-            return None
+def read(passes: list[dict], marks: list[list[Mark]]) -> dict:
+    """One side of a lifetime's passes, each with the marks given it: the requests' levels, and for each pass its
+    level and each mark's cost with the requests in flight at it (None for a pass whose every request a mark stopped);
+    and the stopped cells of a request with no level, which are not read."""
     hit = [in_flight(p, m) for p, m in zip(passes, marks)]
-    y = [[math.log(x) for x in p["requests"]["latency"]] for p in passes]
-    a, b = levels(y, [[not ks for ks in row] for row in hit])
-    out = []
+    a, b = levels([p["requests"]["latency"] for p in passes], [[not ks for ks in row] for row in hit])
+    out, unread = [], 0
     for p, m, row, level in zip(passes, marks, hit, b):
         if level is None:
-            out.append({"level": None, "expected_s": None, "marks": None})
+            out.append(None)
             continue
         costs, n = [0.0] * len(m), [0] * len(m)
         for i, ks in enumerate(row):
+            unread += bool(ks) and a[i] is None
             if ks and a[i] is not None:
                 for k in ks:
-                    costs[k] += (p["requests"]["latency"][i] - math.exp(a[i] + level)) / len(ks)
+                    costs[k] += (p["requests"]["latency"][i] - a[i] * level) / len(ks)
                     n[k] += 1
-        out.append({"level": level, "expected_s": sum(math.exp(x + level) for x in a if x is not None),
-                    "marks": [{"cost_s": c, "stopped": k, "stop_s": stop} for c, k, (_, stop) in zip(costs, n, m)]})
-    return {"passes": out}
+        out.append({"level": level, "marks": [{"cost_s": c, "stopped": k, "stop_s": stop}
+                                              for c, k, (_, stop) in zip(costs, n, m)]})
+    return {"requests": a, "passes": out, "unread": unread}
 
 
 def pooled(units: list[dict]) -> dict:
@@ -130,6 +132,16 @@ def pooled(units: list[dict]) -> dict:
     marks = [x for u in units for x in u["marks"]]
     out = share([x["cost_s"] for x in marks], sum(u["expected_s"] for u in units))
     return out | {"stopped": sum(x["stopped"] for x in marks), "stop_s": sum(x["stop_s"] * x["stopped"] for x in marks)}
+
+
+def one_schedule(passes: list[dict]) -> bool:
+    """Whether the passes send the same requests at the same offsets from their first."""
+    offsets = [s - first(passes[0]) for s in passes[0]["requests"]["start"]]
+    for p in passes:
+        mine = [s - first(p) for s in p["requests"]["start"]]
+        if len(mine) != len(offsets) or max(abs(u - v) for u, v in zip(mine, offsets)) > SAME_OFFSET_S:
+            return False
+    return True
 
 
 def estimate(stock: dict, ours: dict, load: str) -> dict | None:
@@ -148,28 +160,34 @@ def estimate(stock: dict, ours: dict, load: str) -> dict | None:
                 on_of[life, p["rep"]] = [(t, c) for t, c in marks[life] if first(p) - 1.0 <= t <= end]
     pool = [[(t - first(p), c) for t, c in on_of[life, p["rep"]]] for life in held for p in mine[life]
             if on_of.get((life, p["rep"]))]
-    sides = [("ours", life, mine[life]) for life in held] + [("stock", life, ps) for life, ps in lives(stock, load).items()]
+    lifetimes = [("ours", life, mine[life]) for life in held] + [("stock", life, ps) for life, ps in lives(stock, load).items()]
     j = 0
-    for side, life, passes in sides:
+    for side, life, passes in lifetimes:
         for p in passes:
             if side == "ours" and not p.get("switched"):
                 given[side, life, p["rep"]] = on_of[life, p["rep"]]
             else:
                 given[side, life, p["rep"]] = [(first(p) + o, c) for o, c in pool[j % len(pool)]] if pool else []
                 j += 1
-    real, placebo, rows, unread = [], [], [], 0
-    for side, life, passes in sides:
-        got = read(passes, [given[side, life, p["rep"]] for p in passes])
-        if got is None:
+    real, placebo, rows, unread = [], [], [], {"passes": 0, "requests": 0}
+    for side, life, passes in lifetimes:
+        if not one_schedule(passes):
             return {"refused": f"the passes of {side}'s lifetime {life} do not send their requests at the same offsets"}
-        for p, u in zip(passes, got["passes"]):
-            on = side == "ours" and not p.get("switched")
-            if u["level"] is None:
-                unread += 1
-                continue
-            (real if on else placebo).append(u)
-            rows.append({"lifetime": f"{side}.{life}", "side": side, "switched": p.get("switched"),
-                         "level": math.exp(u["level"])})
+        halves = [[p for p in passes if p.get("switched") == after] for after in (False, True, None)]
+        got = [(half, read(half, [given[side, life, p["rep"]] for p in half])) for half in halves if half]
+        both = [i for i in range(len(passes[0]["requests"]["start"])) if all(g["requests"][i] is not None for _, g in got)]
+        for half, g in got:
+            on = side == "ours" and not half[0].get("switched")
+            unread["requests"] += g["unread"] if on else 0
+            for p, u in zip(half, g["passes"]):
+                if u is None:
+                    unread["passes"] += 1
+                    continue
+                u["expected_s"] = u["level"] * sum(x for x in g["requests"] if x is not None)
+                (real if on else placebo).append(u)
+                if both:
+                    rows.append({"lifetime": f"{side}.{life}", "side": side, "switched": p.get("switched"),
+                                 "level": u["level"] * sum(g["requests"][i] for i in both)})
     split = any({bool(r["switched"]) for r in rows if r["lifetime"] == life} == {False, True}
                 for life in {r["lifetime"] for r in rows if r["side"] == "stock"})
     rows = [r for r in rows if r["side"] == "ours" or split]
@@ -204,10 +222,13 @@ def text(e: dict | None, ours: str) -> list[str]:
     m = e["between"]
     if m:
         floor = m["noise_floor"]
-        lines.append(f"  between its boundaries, the passes' levels with the epoch on over off: {W.pct(m['value'])}"
-                     f"{W.ends(m)}, residual {100 * m['residual_sd']:.2f}% a pass; "
+        lines.append(f"  between its boundaries, a pass's seconds less what they added, with the epoch on over off: "
+                     f"{W.pct(m['value'])}{W.ends(m)}, residual {100 * m['residual_sd']:.2f}% a pass; "
                      + (f"stock's side after its switch over before it, taken off: {W.pct(floor['value'])}{W.ends(floor)}"
                         if floor else "a lifetime's drift assumed nil"))
-    if e["unread"]:
-        lines.append(f"  {e['unread']} passes left out: a boundary stopped every request of theirs")
+    if e["unread"]["passes"]:
+        lines.append(f"  {e['unread']['passes']} passes left out: a boundary stopped every request of theirs")
+    if e["unread"]["requests"]:
+        lines.append(f"  NOT READ: {e['unread']['requests']} stopped requests, each stopped in every pass with the epoch "
+                     "on, so what they took over is in neither line above")
     return lines

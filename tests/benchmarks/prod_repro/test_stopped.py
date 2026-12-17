@@ -60,7 +60,8 @@ def test_the_boundaries_cost_is_the_excess_of_the_requests_they_stopped_with_its
     assert b["cost_s"] == pytest.approx(added, rel=0.05)
     # where no boundary fell the same reading finds nothing, as tightly; and the requests none stopped cost nothing
     assert placebo["ci95"][0] < 0 < placebo["ci95"][1] and abs(placebo["value"]) < 0.1 * b["value"]
-    assert placebo["boundaries"] > b["boundaries"] and e["passes"] == {"on": 12, "elsewhere": 36} and e["unread"] == 0
+    assert placebo["boundaries"] > b["boundaries"] and e["passes"] == {"on": 12, "elsewhere": 36}
+    assert e["unread"] == {"passes": 0, "requests": 0}
     assert between["ci95"][0] < 0 < between["ci95"][1] and between["noise_floor"]["ci95"][0] < 0 < between["noise_floor"]["ci95"][1]
 
 
@@ -88,17 +89,20 @@ def test_what_moves_a_whole_pass_leaves_the_boundaries_cost_and_is_read_between_
     assert both["ci95"][0] < 0 < both["ci95"][1]
 
 
-def test_levels_fit_each_request_and_each_pass_over_the_clear_cells():
-    a, b = [1.0, 2.0, 4.0], [0.0, 0.5, -0.25, 3.0]
-    y = [[u + v for u in a] for v in b]
+def test_levels_fit_each_request_times_each_pass_over_the_clear_cells():
+    a, b = [1.0, 2.0, 4.0], [1.0, 1.5, 0.75, 3.0]
+    y = [[u * v for u in a] for v in b]
     y[1][2] += 9.0                                                                   # a stopped cell, left out
     clear = [[True] * 3, [True, True, False], [True] * 3, [False] * 3]
     fa, fb = B.levels(y, clear)
     assert fb[3] is None and None not in fa
     for p in range(3):
         for i in range(3):
-            assert fa[i] + fb[p] == pytest.approx(a[i] + b[p], abs=1e-9)
+            assert fa[i] * fb[p] == pytest.approx(a[i] * b[p], abs=1e-9)
     assert B.levels(y, [[True, True, False]] * 4)[0][2] is None
+    # a request weighs by its seconds: a short one that doubles moves its pass's level by its share of the pass
+    y = [[1.0, 99.0], [1.0, 99.0], [2.0, 99.0]]
+    assert B.levels(y, [[True] * 2] * 3)[1][2] / B.levels(y, [[True] * 2] * 3)[1][0] == pytest.approx(1.01, abs=1e-3)
 
 
 def test_an_estimate_is_of_passes_that_kept_their_requests_at_one_schedule_and_of_a_switch_that_kept_its_times():
@@ -129,14 +133,19 @@ def test_passes_no_boundary_fell_in_and_a_pass_whose_every_request_one_stopped_a
     assert e["boundaries"]["boundaries"] == 0 and e["placebo"] is None and e["between"] is not None
     words = B.text(e, "prod-epoch")
     assert words[0] == "  at its boundaries, read on the requests they stopped: no boundary in the passes of prod-epoch read"
-    assert words[1].startswith("  between its boundaries, the passes' levels with the epoch on over off: ")
+    assert words[1].startswith("  between its boundaries, a pass's seconds less what they added, with the epoch on over off: ")
     assert words[1].endswith("a lifetime's drift assumed nil")
     dense, _, _ = arm(rng, "ours", 1, 4, on=True, spacing=2.0)
     e = B.estimate(none, dense, LOAD)
-    # all but the lifetime's first pass, whose first requests end before its first boundary; the passes with the epoch
-    # off are given the same boundaries, for the noise floor, and are left out with them
-    assert e["unread"] == 6 and e["passes"] == {"on": 1, "elsewhere": 1} and e["between"] is None
-    assert B.text(e, "prod-epoch")[-1] == "  6 passes left out: a boundary stopped every request of theirs"
+    # all but the lifetime's first pass, whose first request ends before its first boundary; the passes with the epoch
+    # off are given the same boundaries, for the noise floor, and are left out with them. The requests stopped in the
+    # one pass read have no other pass to take their level from
+    assert e["unread"] == {"passes": 6, "requests": REQUESTS - 1} and e["passes"] == {"on": 1, "elsewhere": 1}
+    assert e["between"] is None
+    assert B.text(e, "prod-epoch")[-2:] == [
+        "  6 passes left out: a boundary stopped every request of theirs",
+        f"  NOT READ: {REQUESTS - 1} stopped requests, each stopped in every pass with the epoch on, so what they took "
+        "over is in neither line above"]
 
 
 def test_the_estimate_is_said_under_the_switched_costs_lines_with_its_noise_floor():
