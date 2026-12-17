@@ -129,7 +129,6 @@ from verity_vllm.observe.fold.patterns.target import (
     target_of_header,
 )
 from verity_vllm.observe.fold.prefix_rows import PrefixRows
-from verity_vllm.observe.fold.result import FoldResult
 from verity_vllm.observe.fold.resolver import (
     Collective,
     Compute,
@@ -162,6 +161,7 @@ from verity_vllm.observe.fold.resolver import (
     unstated_reads,
     whole_view,
 )
+from verity_vllm.observe.fold.result import FoldResult
 from verity_vllm.observe.fold.summary import REFERENCE_INTEGRITY_RULE, summarize  # noqa: F401  (re-exported: fold_compare, tests)
 from verity_vllm.observe.fold.supplied import SuppliedInputs
 from verity_vllm.observe.fold.token_select import token_select_output

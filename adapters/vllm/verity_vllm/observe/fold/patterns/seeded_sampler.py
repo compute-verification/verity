@@ -43,8 +43,18 @@ from verity_vllm.definitions.registry import torch_sampler_words as TW
 from verity_vllm.definitions.registry.topp_words import TopPMaskV2
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.patterns.geometry import is_int, sub_rows
-from verity_vllm.observe.fold.patterns.ops import base_op, bound_args, first, triton_name
-from verity_vllm.observe.fold.patterns.resolutions import ComputeGroup, _fmt, hint_of, unsupported
+from verity_vllm.observe.fold.patterns.ops import (
+    base_op,
+    bound_args,
+    first,
+    triton_name,
+)
+from verity_vllm.observe.fold.patterns.resolutions import (
+    ComputeGroup,
+    _fmt,
+    hint_of,
+    unsupported,
+)
 from verity_vllm.observe.fold.patterns.sampling import (
     SCRATCH_VERIFY_ROWS,
     TOPP_FANOUT,
@@ -54,7 +64,10 @@ from verity_vllm.observe.fold.patterns.sampling import (
     header_sampling,
     request_sampling,
 )
-from verity_vllm.observe.fold.patterns.spec_verify import _int_source, drafts_per_request
+from verity_vllm.observe.fold.patterns.spec_verify import (
+    _int_source,
+    drafts_per_request,
+)
 from verity_vllm.observe.fold.patterns.target import record_device, target_of
 from verity_vllm.observe.fold.patterns.transparent import widened_source
 from verity_vllm.observe.fold.resolver import (
