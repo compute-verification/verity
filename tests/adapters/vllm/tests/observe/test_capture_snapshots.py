@@ -461,6 +461,27 @@ def test_every_steps_produced_values_are_hashed_whether_its_calls_are_logged_or_
     assert [e.step for e in events2 if isinstance(e, E.StepStart)] == list(range(len(S.STEPS)))
 
 
+def test_a_steps_log_and_template_are_the_same_whether_the_step_was_hashed_or_not(tmp_path, syncs, clock):
+    from verity_vllm.check.match import recorded as R
+
+    def run(d, digests: bool) -> list:
+        capture, runner = S._capture(d, ObserverConfig(triton=False, digest_dir=d / "digests" if digests else None, arena_bytes=1 << 16), S.STEPS)
+        for k in range(len(S.STEPS)):
+            S._step(runner, k)
+        assert capture.close()["errors"] == []
+        return list(read_log(d / "log.jsonl"))
+
+    hashed, plain = run(tmp_path / "hashed", True), run(tmp_path / "plain", False)
+    assert (tmp_path / "hashed" / "digests" / "digests.json").is_file() and not (tmp_path / "plain" / "digests").exists()
+    # a run's header, its pointers, its timings and its tallies are its own whether hashed or not
+    own = (E.RunHeader, E.StorageAlloc, E.StorageFree, E.StepEnd, E.RunEnd)
+    assert [e for e in hashed if not isinstance(e, own)] == [e for e in plain if not isinstance(e, own)]
+    for step in range(len(S.STEPS)):
+        templates = [R.Recorded(SimpleNamespace(instances=[], body=SimpleNamespace(nodes={}), params=[], resolved={}), None, None, frozenset(), log).template(step)
+                     for log in (hashed, plain)]
+        assert templates[0] == templates[1] and templates[0]["calls"] > 0
+
+
 def test_a_value_over_the_limit_is_listed_without_a_digest_and_a_custom_calls_arguments_are_hashed(tmp_path, syncs):
     capture, runner = S._capture(tmp_path, ObserverConfig(triton=False, digest_dir=tmp_path / "digests", digest_max_bytes=8, arena_bytes=1 << 16), S.STEPS)
     small, big = torch.arange(4, dtype=torch.uint8), torch.arange(200, dtype=torch.uint8)
