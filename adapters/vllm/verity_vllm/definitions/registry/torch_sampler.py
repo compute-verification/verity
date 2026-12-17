@@ -100,13 +100,13 @@ from __future__ import annotations
 from typing import Any
 
 from verity.circuits import boolean as BL
-from verity.circuits.boolean.trace import definition
-from verity.circuits.defs import CompositeDefinition, bind
-from verity.circuits.refs import Coll, Explicit, concat, strided_view
 from verity.circuits.boolean.forms import NOT, ZERO, add, and_reduce, const_bits, mux
 from verity.circuits.boolean.forms import ONE as ONE_BIT
+from verity.circuits.boolean.trace import definition
+from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.ops.boolean.elementwise import F32DivV4, specialized
 from verity.circuits.ops.boolean.scalar import f32_key, gt_u
+from verity.circuits.refs import Coll, Explicit, concat, strided_view
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
@@ -595,10 +595,10 @@ def argmax_units(V: int) -> list[list[tuple[Any, int]]]:
     n = SB.levels(V)
     out = []
     for L in range(len(n) - 1):
-        final = int(L == len(n) - 2)
+        final = int(len(n) - 2 == L)
         full, rem = divmod(n[L], G)
 
-        def member(g):
+        def member(g, L=L, final=final):
             return bind(F32ArgmaxNanFirstLeaf, G=g, FINAL=final) if L == 0 else bind(SB.F32ArgmaxMerge, G=g, IW=GB * L, FINAL=final)
         out.append([(member(G), full)] * bool(full) + [(member(rem), 1)] * bool(rem))
     return out
@@ -617,7 +617,7 @@ def _argmax(B, S, x):
             else:
                 outs.append(B.call(d, c[at:at + g]))
             at += k * g
-        c = Coll(I32 if L == len(n) - 2 else Array(n[L + 1], SB.candidate(GB * (L + 1), 32)), concat([o.refs for o in outs]))
+        c = Coll(I32 if len(n) - 2 == L else Array(n[L + 1], SB.candidate(GB * (L + 1), 32)), concat([o.refs for o in outs]))
     return c
 
 

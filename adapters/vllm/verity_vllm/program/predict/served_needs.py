@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from verity.circuits.defs import bind
+
 from verity_vllm.program.frontend.target_profile import TargetProfile
 
 from .common import Unexpressible, kind
@@ -201,7 +202,7 @@ class ServedNeeds:
         later = _Pass(self.launch(q), q, tuple(self._continued(r) for r in requests), ())
 
         add([*self._embed(M, R), (self._first_norm(M), M)])
-        for (moe, indexer), times in Counter((L >= self.dense, L in self.indexer_layers) for L in range(self.NL)).items():
+        for (moe, indexer), times in Counter((self.dense <= L, L in self.indexer_layers) for L in range(self.NL)).items():
             add(self._layer(first, moe=moe, indexer=indexer), times)
         add(self._draft_pass(first, indexer=True))
         add(self._draft_pass(later, indexer=False), self.k - 1)
@@ -224,7 +225,9 @@ class ServedNeeds:
     def _refusal(self, prefills: Sequence[Request]) -> Counter[Need]:
         """The prefills of a step this does not count, one gap each: of dense MHA, where some prefills have context and some
         have none (`patterns.dsa_dense` binds neither mix), or where the target or the model's heads are not the ragged MHA's."""
-        from verity_vllm.definitions.registry.ragged_mha_trtllm import RAGGED_MHA_TRTLLM_GLM53 as G
+        from verity_vllm.definitions.registry.ragged_mha_trtllm import (
+            RAGGED_MHA_TRTLLM_GLM53 as G,
+        )
         from verity_vllm.program.frontend import targets as TG
         if not prefills:
             return Counter()
@@ -233,7 +236,7 @@ class ServedNeeds:
             return Counter()
         if ctx and not all(r.start for r in prefills):
             route, why = "dsa-dense-prefill", "dense prefills of which some have context and some none"
-        elif (self.NH, self.NOPE, self.R, self.VH) != (G["NH"], G["DN"], G["DR"], G["DV"]):
+        elif (G["NH"], G["DN"], G["DR"], G["DV"]) != (self.NH, self.NOPE, self.R, self.VH):
             route, why = "dsa-dense-prefill", f"dense MHA at {self.NH} heads of {self.NOPE} + {self.R}, v {self.VH}, not the ragged MHA's"
         else:
             refusal = TG.kernel_refusal(self.tp, "dense_mha_prefill", "trtllm_ragged")
@@ -361,7 +364,10 @@ class ServedNeeds:
         context its rows read back from the fp8 cache; beside them the other rows' absorbed query and its quantization
         (`patterns.dsa_decode_quant.DsaDecodeConcatQuant`)."""
         from verity_vllm.definitions.registry.boolean_rope import RoPEHeadGptJV2
-        from verity_vllm.definitions.registry.fp8_static import Fp8KvDequantRow, Fp8StaticQuantCudaRow
+        from verity_vllm.definitions.registry.fp8_static import (
+            Fp8KvDequantRow,
+            Fp8StaticQuantCudaRow,
+        )
         NH, KVL, R, S = self.NH, self.KVL, self.R, len(p.sparse)
         out = [(self._bind(RoPEHeadGptJV2, D=R), NH * p.n), *self._fp8_linear(sum(rows for _, rows in p.dense), KVL, NH * (self.NOPE + self.VH)),
                (self._bind(Fp8KvDequantRow, N=KVL + R), sum(C for C, _ in p.dense))]
@@ -407,7 +413,9 @@ class ServedNeeds:
 
     def _cublas(self, M: int, K: int, N: int, phase: str = "linear") -> Need:
         """cuBLAS's bf16 GEMM of M rows at the route the device pin names (`patterns.cublas`); refused where it names none."""
-        from verity_vllm.definitions.registry.bf16_gemm_check import default_cublas_route
+        from verity_vllm.definitions.registry.bf16_gemm_check import (
+            default_cublas_route,
+        )
         try:
             route = default_cublas_route(phase, M, K, N, self.tp.device_name)
         except KeyError as e:
@@ -425,7 +433,9 @@ class ServedNeeds:
         """The MoE gate at a launch of M: the tier vLLM's `GateLinear` dispatches (`targets.router_gemm_tier`)."""
         from verity_vllm.definitions.registry.bf16_gemm_check import DEFAULT_LL_BF16_FMA
         from verity_vllm.program.frontend import targets as TG
-        from verity_vllm.program.frontend.rules.vllm_bindings.bf16_gemm import _f32out_phase
+        from verity_vllm.program.frontend.rules.vllm_bindings.bf16_gemm import (
+            _f32out_phase,
+        )
         memo = self._rows.setdefault("router", {})
         if M in memo:
             return memo[M]
@@ -452,7 +462,7 @@ class ServedNeeds:
         add_norm = self._bind(C.RMSNormFusedCudaVector8, N=self.H, EPS=self.EPS, BLOCK=C.launch_block(M, self.H, fused=True))
         if self.world == 1:
             return [(add_norm, 2 * M)]
-        if M <= AR.fused_max_tokens(self.H, self.world, (self.tp.compute_capability, self.tp.num_sms)):
+        if AR.fused_max_tokens(self.H, self.world, (self.tp.compute_capability, self.tp.num_sms)) >= M:
             return [(self._all_reduce_norm(M), 2 * n)]
         f = b1_tp2.all_reduce(self.world, self.H)
         return [(Need(f.name, f.id), 2 * n), (add_norm, 2 * M)]

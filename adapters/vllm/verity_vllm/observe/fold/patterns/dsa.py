@@ -44,8 +44,8 @@ from verity_vllm.observe.fold.patterns.dsa_cache import (
 )
 from verity_vllm.observe.fold.patterns.dsa_decode_quant import DsaDecodeConcatQuant
 from verity_vllm.observe.fold.patterns.dsa_dense import DsaDensePrefill
-from verity_vllm.observe.fold.patterns.dsa_masked import DsaMaskedPrefill
 from verity_vllm.observe.fold.patterns.dsa_flashmla import DsaConcatQ, DsaFlashMlaDecode
+from verity_vllm.observe.fold.patterns.dsa_masked import DsaMaskedPrefill
 from verity_vllm.observe.fold.patterns.dsa_trtllm import DsaQCuteDsl, DsaTrtllmSparseMla
 from verity_vllm.observe.fold.patterns.embedding import (
     FusedEhNorm,
