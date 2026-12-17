@@ -38,7 +38,7 @@ STEP_DEFINITION = re.compile(r"Train")
 ALLOWED = {
     "adapters/vllm/verity_vllm/definitions/registry/torch_step.py":
         "`TrainStep_v1`, a decoder's training step built by hand from the training Definitions (with its numerics model, "
-        "`numerics/torch_step.py`), stays until the PyTorch adapter derives that step",
+        "`tests/adapters/vllm/verity_vllm/definitions/torch_step.py`), stays until the PyTorch adapter derives that step",
 }
 
 

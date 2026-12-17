@@ -18,8 +18,8 @@ from verity.circuits.ops import mufu as MU
 from verity_vllm.definitions.registry import bf16_gemm_check as GC
 from verity_vllm.definitions.registry import torch_train as TT
 
-from . import torch_blocks as TB
-from . import torch_kernels as TK
+from verity_vllm.definitions.numerics import torch_blocks as TB
+from verity_vllm.definitions.numerics import torch_kernels as TK
 
 __all__ = ["MODELS", "STEP_MODELS", "adamw", "linear", "rms_backward", "rms_forward", "row_sum", "silu", "silu_backward",
            "weight_grad"]
@@ -120,7 +120,7 @@ def weight_grad(dy: np.ndarray, hb: np.ndarray, M: int, H: int) -> np.ndarray:
 def _silu_tables() -> dict[str, np.ndarray]:
     """Per bf16 word x: s = RN(1 / RN(1 + expf(-x))), RN(1 - s), and silu's bf16 word; expf CUDA's ``__nv_expf`` on sm_120's
     MUFU.EX2 (`moe_twins.nv_expf_bits`)."""
-    from .moe_twins import nv_expf_bits
+    from verity_vllm.definitions.numerics.moe_twins import nv_expf_bits
 
     x = np.arange(1 << 16, dtype=U32)
     e = np.array([nv_expf_bits(int(v) << 16 ^ 0x80000000) for v in x], U32)

@@ -10,7 +10,7 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation.reference import evaluate
 
 from verity_vllm.definitions.numerics import derived_rows as DR
-from verity_vllm.definitions.numerics.merge_attn_states_model import kernel_merge, kernel_sums, kernel_twin, widen
+from tests.adapters.vllm.tests.program.merge_attn_states_model import kernel_merge, kernel_sums, kernel_twin, widen
 from verity_vllm.definitions.registry import merge_attn_states as M
 
 U32 = np.uint32
