@@ -30,7 +30,7 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import torch
@@ -255,7 +255,7 @@ def _written(fact: dict[str, Any] | None, path: str) -> bool:
     return writes is None or path.startswith("outs") or any(path == w or path.startswith(w + "[") for w in writes)
 
 
-def _rows(fact: dict[str, Any] | None, path: str, bound: dict) -> torch.Tensor | None | bool:
+def _rows(fact: dict[str, Any] | None, path: str, bound: dict) -> torch.Tensor | None | Literal[False]:
     """The rows of what a launch is handed at ``path`` that it writes, by its kernel's fact (`KERNEL_FACTS`'s ``rows``):
     of a buffer it writes at an index (``index``, a bound argument, each row ``per`` of them, another), the rows the
     index's entries name, a negative one none; of one it writes from its first row (``count``, the bound argument whose

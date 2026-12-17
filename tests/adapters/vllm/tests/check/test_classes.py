@@ -9,7 +9,13 @@ import numpy as np
 
 from verity_vllm.check.match import recorded as R
 from verity_vllm.check.match.classes import constant_bytes, metadata_gaps, value_class
-from verity_vllm.observe.events import DispatchEnter, DispatchExit, StepStart, TritonLaunch, ViewDesc
+from verity_vllm.observe.events import (
+    DispatchEnter,
+    DispatchExit,
+    StepStart,
+    TritonLaunch,
+    ViewDesc,
+)
 
 
 def view(alloc: int, n: int = 4, dtype: str = "float32", offset: int = 0, stride: int = 1) -> ViewDesc:
