@@ -154,7 +154,7 @@ class Digests:
                 if not op.startswith("aten."):
                     self._struct(eid, "args", args, skip, fact=fact)
                     for k, v in kwargs.items():
-                        self._struct(eid, f"kwargs.{k}", v, fact=fact)
+                        self._struct(eid, f"kwargs.{k}", v, skip, fact=fact)
                     self._struct(eid, "outs", out)
                     return
                 gen = self._generator(op)
@@ -284,11 +284,11 @@ def _tidied(fact: dict[str, Any], args: tuple, out: Any) -> str | None:
     zeroed, a schedule put in order. Returns the path not to hash: a buffer of the kernel's own state."""
     if "path" not in fact:
         return None
+    if fact.get("scratch"):
+        return fact["path"]
     t = _at(fact["path"], args, out)
     if not isinstance(t, torch.Tensor) or t.numel() == 0:
         return None
-    if fact.get("scratch"):
-        return fact["path"]
     if (pad := fact.get("unwritten")) is not None:
         off, nbytes = spanned_bytes(t)
         if not t.is_contiguous() or nbytes % pad["row"]:

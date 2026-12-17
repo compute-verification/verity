@@ -604,6 +604,19 @@ def test_a_buffer_a_kernel_keeps_its_own_state_in_is_not_hashed(tmp_path, syncs)
     assert [(e, p) for e, p, _, _ in got] == [(1000, "args[0]"), (1000, "args[1]"), (1000, "args[2]")]
 
 
+def test_a_call_handed_by_keyword_hashes_what_it_returns_and_neither_what_it_reads_nor_its_own_state(tmp_path, syncs):
+    """FlashInfer's TRT-LLM sparse decode reads the query, the whole K/V pool and the page table, and keeps its
+    kernels' semaphores in the workspace; the two gathers each write only what their schema marks."""
+    q, pool, workspace, table = torch.ones(2, 4), torch.arange(64, dtype=torch.uint8), torch.arange(8, dtype=torch.int8), torch.arange(4)
+    out, keys, scales, top = torch.zeros(2, 4), torch.zeros(3), torch.ones(3), torch.zeros(2, dtype=torch.int32)
+    got = _hashed(tmp_path, [
+        (1000, "py.trtllm_batch_decode_with_kv_cache_mla.default", (),
+         {"query": q, "kv_cache": pool, "workspace_buffer": workspace, "block_tables": table, "seq_lens": table}, out),
+        (1001, "_C_cache_ops.cp_gather_indexer_k_quant_cache.default", (pool, keys, scales, table, table), {}, None),
+        (1002, "verity_dsa_topk.top_k_per_row_prefill.default", (q, table, table, top, 2, 4, 1, 1), {}, None)])
+    assert [(e, p) for e, p, _, _ in got] == [(1000, "outs"), (1001, "args[1]"), (1001, "args[2]"), (1002, "args[3]")]
+
+
 def test_a_schedule_whose_order_atomics_decide_is_put_in_order_and_hashes_alike_in_every_order(tmp_path, syncs):
     """`moe_align_block_size` past 1024 pairs places each pair by an atomic add on its expert's cursor: the order within
     an expert's run of blocks is the hardware's, and nothing past the count is read."""

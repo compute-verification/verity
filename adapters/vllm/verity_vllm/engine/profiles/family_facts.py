@@ -445,6 +445,23 @@ KERNEL_FACTS: dict[str, dict[str, Any]] = {
         "writes": ["args.output_token_ids_ptr"],
         "provenance": "vLLM d9105ea80 v1/sample/rejection_sampler.py: its only store is to output_token_ids",
     },
+    "py.trtllm_batch_decode_with_kv_cache_mla.default": {
+        "path": "kwargs.workspace_buffer", "scratch": True, "writes": [],
+        "provenance": "FlashInfer 0.6.18 flashinfer/mla/_core.py trtllm_batch_decode_with_kv_cache_mla: the workspace holds "
+                      "its kernels' semaphores and partial results for the launch, and it loads query, kv_cache, block_tables "
+                      "and seq_lens; vLLM d9105ea80 v1/attention/backends/mla/flashinfer_mla_sparse.py hands it by keyword "
+                      "with no out and no lse, so its results are new tensors it returns",
+    },
+    "_C_cache_ops.cp_gather_indexer_k_quant_cache.default": {
+        "writes": ["args[1]", "args[2]"],
+        "provenance": "vLLM d9105ea80 csrc/libtorch_stable/torch_bindings.cpp: the schema marks dst_k and dst_scale alone as "
+                      "written (Tensor!), and cache_kernels.cu's kernel loads kv_cache, block_table and cu_seq_lens",
+    },
+    "verity_dsa_topk.top_k_per_row_prefill.default": {
+        "writes": ["args[3]"],
+        "provenance": "benchmarks/dsa_topk selectors.patch: the schema marks indices alone as written (Tensor!); the kernel "
+                      "loads logits, rowStarts and rowEnds",
+    },
     "verity_dsa_topk.persistent_topk.default": {
         "path": "args[3]", "scratch": True,
         "provenance": "benchmarks/dsa_topk selectors.patch, csrc/libtorch_stable/persistent_topk.cuh: the workspace holds the "
