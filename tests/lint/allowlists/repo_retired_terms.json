@@ -14,7 +14,6 @@
     {"file": "adapters/vllm/verity_vllm/acquire/fa2_plane_classes.py", "count": 1},
     {"file": "adapters/vllm/verity_vllm/acquire/served_device.py", "count": 1},
     {"file": "adapters/vllm/verity_vllm/acquire/sources/hidden_source.py", "count": 6},
-    {"file": "adapters/vllm/verity_vllm/check/commit_rules.py", "count": 3},
     {"file": "adapters/vllm/verity_vllm/check/match/attribution.py", "count": 5},
     {"file": "adapters/vllm/verity_vllm/check/match/batch_decomp.py", "count": 22},
     {"file": "adapters/vllm/verity_vllm/check/match/chronology.py", "count": 38},

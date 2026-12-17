@@ -14,7 +14,10 @@ from verity_vllm.acquire.sources.hidden_source import (
     require_hidden_on_every_rank,
     with_hidden_class,
 )
-from verity_vllm.check.commit_rules import REQUIRED_CLASSES_DEFAULT
+
+#: a FlashAttention 2 model's required classes, the hidden class last
+REQUIRED_CLASSES_DEFAULT = ("input_token_ids", "instance_outputs_native", "sampled_token_ids", "weights", "fa2_hidden_m1_stream")
+
 
 class FlashAttnMLASparseImpl:
     """vLLM's sparse MLA impl as GLM-5.3 instantiates it on H200: no `vllm_flash_attn_version`."""
