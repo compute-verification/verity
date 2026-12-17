@@ -51,7 +51,10 @@ from verity_vllm.observe.fold.patterns.int8 import (
     Int8RowQuant,
     Int8ScaledMm,
 )
-from verity_vllm.observe.fold.patterns.seeded_sampler import SeededSampler, greedy_requests
+from verity_vllm.observe.fold.patterns.seeded_sampler import (
+    SeededSampler,
+    greedy_requests,
+)
 from verity_vllm.observe.fold.patterns.spec_verify import RejectionGreedy
 from verity_vllm.observe.fold.resolver import Profile
 from verity_vllm.program.frontend.target_profile import DEFAULT_TARGET

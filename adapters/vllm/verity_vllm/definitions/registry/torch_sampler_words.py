@@ -27,7 +27,6 @@ from verity.circuits.refs import Coll
 from verity.circuits.types import Array, Value
 
 from .rejection_sampler import RecoveredToken, RejectionRandomSample, rejection_cut
-from .torch_words import SelectI64
 from .torch_sampler import (
     _ARGMAX_RANGES,
     BIT,
@@ -44,6 +43,7 @@ from .torch_sampler import (
     cut,
     double_cut,
 )
+from .torch_words import SelectI64
 
 __all__ = ["CurandExponentialRowWords", "CurandOffsetAfterDoubleWords", "CurandOffsetAfterWords", "CurandUniformDoubleRowWords",
            "F32ArgmaxNanFirstWords", "F32RowDiv", "F32RowDivBy", "F32RowReciprocal", "RecoveredTokenWords",
