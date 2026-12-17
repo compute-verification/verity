@@ -91,8 +91,10 @@ def rejected_slot(logits_rows: list[tuple[str, int]], j: int, sampled: int) -> b
 @dataclass
 class RejectionGreedy:
     """The greedy rejection kernel → per request with n > 0 drafts `Compute(Accept_v1{K=n}, 1, (Pieces(d), Pieces(a ‖ bonus)),
-    (None, None, PerRow(out[b, :n+1])))`, and with none the bonus token moved into slot 0.  Refused: another source, the random or
-    synthetic path (`is_greedy_ptr`, `SYNTHETIC_MODE`), or arguments off the step's logits rows."""
+    (None, None, PerRow(out[b, :n+1])))`, and with none the bonus token moved into slot 0.  With `is_greedy_ptr`, a batch that
+    samples some requests, only the requests the run header records greedy (`seeded_sampler.greedy_requests`): the kernel
+    leaves the others' slots to the random one.  Refused: another source, the synthetic path (`SYNTHETIC_MODE`), or arguments
+    off the step's logits rows."""
 
     name: str = "sample.rejection_greedy"
 
@@ -101,9 +103,12 @@ class RejectionGreedy:
             return None
         if node.enter.src_sha != REJECTION_GREEDY_SRC_SHA:
             return unsupported(node, "greedy rejection source differs from vLLM d9105ea80's", src_sha=node.enter.src_sha)
+        from verity_vllm.observe.fold.patterns.seeded_sampler import greedy_requests
+
         a = bound_args(node)
-        if node.enter.constexprs.get("SYNTHETIC_MODE") is not False or a.get("is_greedy_ptr") is not None:
-            return unsupported(node, "greedy rejection of a batch that is not all greedy, or in synthetic mode",
+        greedy = greedy_requests(ctx) if a.get("is_greedy_ptr") is not None else None
+        if node.enter.constexprs.get("SYNTHETIC_MODE") is not False or greedy is not None and not greedy:
+            return unsupported(node, "greedy rejection in synthetic mode, or of a batch the run header records no greedy request in",
                                synthetic=node.enter.constexprs.get("SYNTHETIC_MODE"), is_greedy=repr(a.get("is_greedy_ptr")))
         out, drafts, argmax, bonus = (a.get(k) for k in ("output_token_ids_ptr", "draft_token_ids_ptr", "target_argmax_ptr",
                                                           "bonus_token_ids_ptr"))
@@ -126,6 +131,9 @@ class RejectionGreedy:
         parts: list[Compute | Transparent] = []
         start = 0
         for b, (rid, pos, n) in enumerate(reqs):
+            if greedy is not None and rid not in greedy:
+                start += n
+                continue
             bonus_b = _at(src, b * bs, (1,), (1,))
             if n == 0:
                 parts.append(Transparent("move", (), src=PerRow(bonus_b), dst=PerRow(_at(out, b * K1, (1,), (1,))), rows=1,

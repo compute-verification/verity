@@ -93,7 +93,7 @@ def _chain(b: Builder, rows: int, logits: ViewDesc, temp: ViewDesc, top_p: ViewD
     return probs
 
 
-def sample_step(drafts: int = 0, unseeded: bool = False, greedy_beside: bool = False, known: int = 32):
+def sample_step(drafts: int = 0, unseeded: bool = False, temperature: float | None = None, known: int = 32):
     """One step of request `r0` at position 32 with ``drafts`` drafts: the bonus sample of its last logits row, then under drafting
     the rejection sampler on the rows before it."""
     n = drafts + 1
@@ -148,7 +148,7 @@ def sample_step(drafts: int = 0, unseeded: bool = False, greedy_beside: bool = F
                  {"NO_DRAFT_PROBS": True, "SYNTHETIC_MODE": False}, [1], 4, 3, phase="sample")
         b.events[-1] = dataclasses.replace(b.events[-1], src_sha=SS.RANDOM_SRC_SHA)
     sampling = {"greedy": False, "temperature": SAMPLED["temperature"], "top_p": SAMPLED["top_p"]}
-    request = {**SAMPLED, **({"seed": None} if unseeded else {}), **({"temperature": 0.0} if greedy_beside else {})}
+    request = {**SAMPLED, **({"seed": None} if unseeded else {}), **({} if temperature is None else {"temperature": temperature})}
     events = [start, *b.events, SampleEnd(1, logits, [5] * n, sampled), StepEnd(1)]
     se = step_events(events)
     ctx = StepContext(header(sampling, request, known), start, se.sample, [], {}, PROF.C, PROF.PROFILE)
@@ -225,12 +225,12 @@ def test_a_prompt_chunks_discarded_sample_computes_its_numbers_and_leaves_the_ge
     assert TS.curand_launch(V, 148, 2048)[1] == 4
 
 
-@pytest.mark.parametrize("unseeded,greedy_beside,reason", [
-    (True, False, "exponential_ from the rank's own generator: an unseeded request's numbers, which no input states"),
-    (False, True, "a greedy request beside sampled ones: the sampler's where(temperature < eps, 1, T) and its greedy argmax are not bound"),
+@pytest.mark.parametrize("unseeded,temperature,reason", [
+    (True, None, "exponential_ from the rank's own generator: an unseeded request's numbers, which no input states"),
+    (False, 1e-6, "a temperature below vLLM's eps but not 0: the sampler's where and expand_kernel's replace of 0 disagree on it"),
 ])
-def test_what_no_input_states_is_refused(unseeded, greedy_beside, reason):
-    _, _, res = sample_step(unseeded=unseeded, greedy_beside=greedy_beside)
+def test_what_no_input_states_is_refused(unseeded, temperature, reason):
+    _, _, res = sample_step(unseeded=unseeded, temperature=temperature)
     assert reason in _gaps(res)
 
 
