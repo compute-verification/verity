@@ -31,7 +31,7 @@ an earlier job's pass alone. A job of the corpus client also needs the C4 shard 
 verity bench prod_repro [--model moonlight] [--stock ARM] [--again ARM|none] [--ours ARM] [--load burst] [--rate 1000]
                         [--requests 800 | --span-s S] [--reps 3] [--replay PASS|none] [--max-model-len N] [--target 1]
 verity bench prod_repro --client vllm-bench --load NAME[=RUNG+RUNG...] [--reps 6] [--replay NAME@RUNG]
-                        [--pass-prompts NAME=N] [--sampled] [--stop-at TIME] [--lifetimes L] [--leave-out N]
+                        [--pass-prompts NAME=N] [--sampled [--sampled-users N]] [--stop-at TIME] [--lifetimes L] [--leave-out N]
                         [--arms "ARM ARM ..."] ...
 verity bench prod_repro --report OUT --load NAME [--replay PASS] [--stock ARM] [--again ARM|none] [--ours ARM]
                         [--arms "ARM ARM ..."]

@@ -426,6 +426,33 @@ def test_a_sampled_pass_sends_the_recipes_sampling_and_each_users_name_and_ours_
     assert sorted(bodies, key=lambda b: b["user"]) == [{"user": u} for u in ("agentic@2-r1-u0", "agentic@2-r1-u1")]
 
 
+def test_sampled_users_samples_the_first_users_and_sends_the_others_greedy(tmp_path: Path, monkeypatch):
+    (tmp_path / "tmp").mkdir()
+    monkeypatch.setattr(S.tempfile, "tempdir", str(tmp_path / "tmp"))
+    whole = S.write_trace(tmp_path / "agentic.trace.jsonl", S.session_lines(corpus(tmp_path), 2, 3, 400))
+    load, sent = S.LOADS[S.AGENTIC], {}
+
+    def run(argv, stdout, stderr, env):
+        user = argv[argv.index("--request-id-prefix") + 1][:-1]
+        at = argv.index("--temperature")
+        sent[user] = (argv[at + 1], json.loads(argv[at + 5]) if "--extra-body" in argv else None)
+        (Path(argv[argv.index("--result-dir") + 1]) / S.RESULT).write_text(json.dumps(result(3, 60.0, 100.0, 3.0)))
+        return NS(returncode=0)
+
+    S.drive_bench(8000, GLM, Path("/ck"), load, 2, "agentic@2-r1", tmp_path / "rep-1", dataset=whole, prompts=3,
+                  sampled=True, seeded=True, run=run, clock=lambda: 0.0, now=lambda: 0.0, sampled_users=1)
+    users = [f"agentic@2-r1-u{j}" for j in range(2)]
+    assert sent == {users[0]: ("1.0", {"user": users[0], "seed": S.user_seed(users[0])}), users[1]: ("0", None)}
+    # off by default: every user samples
+    sent.clear()
+    S.drive_bench(8000, GLM, Path("/ck"), load, 2, "agentic@2-r1", tmp_path / "rep-2", dataset=whole, prompts=3,
+                  sampled=True, run=run, clock=lambda: 0.0, now=lambda: 0.0)
+    assert {u: t for u, (t, _) in sent.items()} == dict.fromkeys(users, "1.0")
+    with pytest.raises(ValueError, match="greedy"):
+        S.drive_bench(8000, GLM, Path("/ck"), load, 2, "x", tmp_path / "rep-3", dataset=whole, prompts=3, run=run,
+                      clock=lambda: 0.0, now=lambda: 0.0, sampled_users=1)
+
+
 #: what a job's arms planned for load agentic: four users of 24 turns each
 PLAN = {"requests": 96, "prompt_tokens": 8000000, "repeated_tokens": 7600000, "span_s": 0.0, "sha256": "a" * 64, "users": 4}
 

@@ -2073,7 +2073,7 @@ def drive_bench(port: int, model: Model, checkpoint: Path, load: Load, rung: int
                 sampled: bool = False, seeded: bool = False, lifetime: int | None = None, defaults: bool = False,
                 run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
                 clock: Callable[[], float] = time.monotonic, now: Callable[[], float] = time.time,
-                arrivals: Sequence[Sequence[float]] | None = None) -> dict:
+                arrivals: Sequence[Sequence[float]] | None = None, sampled_users: int | None = None) -> dict:
     """One pass sent by vLLM's client (`bench_argv`): its output in d/bench.log, the result it saved in d/result.json,
     and d/meta.json in `drive_load`'s form (a request the client counted failed is unfinished and unserved). The
     result is the client's detailed one, each request's lengths, start, first-token time and latency in the order
@@ -2083,7 +2083,11 @@ def drive_bench(port: int, model: Model, checkpoint: Path, load: Load, rung: int
     ``prompts`` turns to send, its log and result in d/user-<j>/: d/result.json is theirs as one (`merged`). With
     ``arrivals`` (`arrivals_from`), a sessions pass whose schedule repeats from pass to pass: one client sends every
     user's turns, each at its fixed offset after the pass starts whatever the answers before it (`arrival_file`), its
-    log and detailed result in d/`SENT`/."""
+    log and detailed result in d/`SENT`/. Under ``sampled_users`` only a sessions pass's first that many users sample
+    (``sampled``, ``seeded``), and the others are greedy; one client sending every user's turns cannot."""
+    if sampled_users is not None and not (sampled and load.sessions and arrivals is None):
+        raise ValueError("sampled_users picks the users of a sampled pass of a sessions load that sample: this pass is "
+                         + ("greedy" if not sampled else "one client"))
     d.mkdir(parents=True, exist_ok=True)
     if load.sessions and arrivals is not None:
         turns = prompts or load.prompts
@@ -2098,8 +2102,9 @@ def drive_bench(port: int, model: Model, checkpoint: Path, load: Load, rung: int
             raise RuntimeError(f"the client's result would be saved in {saved}, inside the run's directory, which leaves "
                                "the node with each request's generated text: TMPDIR, outside every run's directory")
         to = [saved / u.name if load.sessions else saved for u, *_ in jobs]
-        argvs = [bench_argv(model, checkpoint, port, load, c, to[k], name, f, n, seed, sampled, seeded, lifetime,
-                            defaults) for k, (_, name, c, f, n) in enumerate(jobs)]
+        samples = [sampled and (sampled_users is None or k < sampled_users) for k in range(len(jobs))]
+        argvs = [bench_argv(model, checkpoint, port, load, c, to[k], name, f, n, seed, samples[k], seeded and samples[k],
+                            lifetime, defaults) for k, (_, name, c, f, n) in enumerate(jobs)]
 
         def client(k: int) -> int:
             jobs[k][0].mkdir(parents=True, exist_ok=True)
@@ -2377,6 +2382,10 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
     stop_at = parse_stop_at(a.stop_at)
     switch_after = switch_point(getattr(a, "switch_after", None), a.reps, a.leave_out)
     arrivals = arrivals_from(a.arrivals_from) if getattr(a, "arrivals_from", None) else None
+    sampled_users = getattr(a, "sampled_users", None)
+    if sampled_users is not None and (arrivals is not None or not a.sampled):
+        raise SystemExit("--sampled-users picks which users of a sampled pass sample, each from a client of its own: not "
+                         "without --sampled, and not with --arrivals-from, whose one client sends every user's turns")
     arm, model = ARMS[a.arm], MODELS[a.model_id]
     checkpoint = Path(a.checkpoint) if a.checkpoint else model.checkpoint()
     out = Path(a.out)
@@ -2462,6 +2471,7 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
             "commit": source_commit(),
             "plan_sha256": file_digest(Path(a.plan)) if a.plan and Path(a.plan).is_file() else None,
             "span_s": a.span_s, "c4": a.c4, "seed": a.seed, "sampled": SAMPLED if a.sampled else None,
+            "sampled_users": sampled_users,
             "seeded": a.sampled and sends_seed(arm), "end_of_text_ids": end_of_text_ids(checkpoint),
             "sampling": arm.sampling, "logprobs": arm.logprobs, "edges": edges, "parts": parts_of(a.arm, edges),
             "gpu_busy": lib is not None, "no_gpu_busy": no_nvml, "versions": versions(), "host": os.uname().nodename,
@@ -2503,7 +2513,7 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
             return drive_bench(sends_to, model, checkpoint, LOADS[n], c, tag, d, sent.get(n), a.seed, busy,
                                pass_prompts(LOADS[n], c, lines.get(n), a.warm_s if warm else None, sizes.get(n)),
                                a.sampled, a.sampled and sends_seed(arm), a.lifetime,
-                               arrivals=None if warm else arrivals)
+                               arrivals=None if warm else arrivals, sampled_users=sampled_users)
 
         if a.warm_s > 0:
             w = send(next(iter(passes or rates)), "warm", out / "warm", None, warm=True)
@@ -5394,6 +5404,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="vLLM's client: each request sampled at the recipe's temperature and top-p (SAMPLED) in place "
                         "of greedy, naming its user; an arm that keeps the record is sent that user's seed too "
                         "(user_seed, sends_seed), another in each server lifetime (--lifetime), and a stock arm none")
+    r.add_argument("--sampled-users", type=int, metavar="N",
+                   help="under --sampled, a sessions load's first N users sampled and the others greedy, in every arm "
+                        "(default: every user sampled)")
     r.add_argument("--reps", type=int, default=3)
     r.add_argument("--record-modes", metavar="MODE,...",
                    help="a recording arm's record for each pass in turn, the list repeated over the reps "
