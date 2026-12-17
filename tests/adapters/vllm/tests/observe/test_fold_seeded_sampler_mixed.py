@@ -8,6 +8,26 @@ from __future__ import annotations
 import dataclasses
 
 import pytest
+from verity_vllm.observe.events import (
+    RunHeader,
+    SampleEnd,
+    StepEnd,
+    StepStart,
+    ViewDesc,
+)
+from verity_vllm.observe.fold.patterns import seeded_sampler as SS
+from verity_vllm.observe.fold.patterns.spec_verify import REJECTION_GREEDY_SRC_SHA
+from verity_vllm.observe.fold.resolver import (
+    Const,
+    PerRow,
+    StepContext,
+    Supplied,
+    Transparent,
+    Unsupported,
+    parts_of,
+    resolve_step,
+)
+from verity_vllm.observe.fold.tree import step_events
 
 from tests.observe.test_fold_seeded_sampler import (
     ARGMAX,
@@ -30,11 +50,6 @@ from tests.observe.test_fold_seeded_sampler import (
     f32,
 )
 from tests.observe.test_patterns_synthetic import PROF, Builder, by_spec
-from verity_vllm.observe.events import RunHeader, SampleEnd, StepEnd, StepStart, ViewDesc
-from verity_vllm.observe.fold.patterns import seeded_sampler as SS
-from verity_vllm.observe.fold.patterns.spec_verify import REJECTION_GREEDY_SRC_SHA
-from verity_vllm.observe.fold.resolver import Const, PerRow, StepContext, Supplied, Transparent, Unsupported, parts_of, resolve_step
-from verity_vllm.observe.fold.tree import step_events
 
 LT = "aten::lt.Scalar(Tensor self, Scalar other) -> Tensor"
 WHERE_ONE = "aten::where.ScalarSelf(Tensor condition, Scalar self, Tensor other) -> Tensor"
