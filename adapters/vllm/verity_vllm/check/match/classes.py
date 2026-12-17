@@ -26,6 +26,7 @@ handed."""
 from __future__ import annotations
 
 import hashlib
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from typing import Any
@@ -62,6 +63,30 @@ def span(v: ViewDesc) -> tuple[int, int, int]:
 
 def _overlaps(a: tuple[int, int, int], b: tuple[int, int, int]) -> bool:
     return a[0] == b[0] and a[1] < b[1] + b[2] and b[1] < a[1] + a[2]
+
+
+class _Spans:
+    """A union of byte spans, by allocation: a step writes millions, and a call is asked whether it reads any of them."""
+
+    def __init__(self) -> None:
+        self.by: dict[int, tuple[list[int], list[int]]] = {}
+
+    def add(self, s: tuple[int, int, int]) -> None:
+        alloc, lo, n = s
+        if n <= 0:
+            return
+        hi = lo + n
+        los, his = self.by.setdefault(alloc, ([], []))
+        i, j = bisect_left(his, lo), bisect_right(los, hi)
+        if i < j:
+            lo, hi = min(lo, los[i]), max(hi, his[j - 1])
+        los[i:j], his[i:j] = [lo], [hi]
+
+    def overlaps(self, s: tuple[int, int, int]) -> bool:
+        alloc, lo, n = s
+        los, his = self.by.get(alloc, ((), ()))
+        i = bisect_right(his, lo)
+        return i < len(los) and los[i] < lo + n
 
 
 def constant_bytes(value: Any, dtype: str) -> bytes | None:
@@ -130,21 +155,22 @@ class _Flow:
         by_event: dict[int, list[tuple[str, tuple[int, int, int]]]] = {}
         for e, p, s in self.order:
             by_event.setdefault(e, []).append((p, s))
-        produced: list[tuple[int, int, int]] = []
+        produced = _Spans()
         self.from_values: set[int] = set()
         at = 0
         for e in sorted(by_event):
             while at < len(written) and written[at][0] < e:
-                produced.append(written[at][1])
+                produced.add(written[at][1])
                 at += 1
             part = getattr(rec.res, "resolved", {}).get(e, {})
             if part.get("as") == "compute" or "allocation" in str(part.get("hint") or ""):
                 continue
             views = by_event[e]
-            if any(_overlaps(s, t) for p, s in views if not p.startswith("outs") for t in produced):
+            if any(produced.overlaps(s) for p, s in views if not p.startswith("outs")):
                 self.from_values.add(e)
-                produced += [s for p, s in views if p.startswith("outs") or not isinstance(rec.calls.get(e), DispatchEnter)
-                             or _base(rec._op.get(e, "")).endswith("_")]
+                for p, s in views:
+                    if p.startswith("outs") or not isinstance(rec.calls.get(e), DispatchEnter) or _base(rec._op.get(e, "")).endswith("_"):
+                        produced.add(s)
 
     def read_later(self, event: int, where: tuple[int, int, int], which: Any = None) -> int | None:
         """The first later call of the step (of those ``which`` admits) handed bytes of ``where``, None where none is."""

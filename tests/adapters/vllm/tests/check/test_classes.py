@@ -8,7 +8,13 @@ from types import SimpleNamespace as NS
 import numpy as np
 
 from verity_vllm.check.match import recorded as R
-from verity_vllm.check.match.classes import constant_bytes, metadata_gaps, value_class
+from verity_vllm.check.match.classes import (
+    _overlaps,
+    _Spans,
+    constant_bytes,
+    metadata_gaps,
+    value_class,
+)
 from verity_vllm.observe.events import (
     DispatchEnter,
     DispatchExit,
@@ -120,3 +126,17 @@ def test_a_value_staged_for_a_later_call_is_that_calls_and_a_compute_answers_its
     assert value_class(rec, 21, "args.x") == {"kind": "staged", "as": "noop",
                                               "why": "staged for a Call, and no later Call of the step is handed it"}
     assert [m["event"] for m in rec.produced(10)["calls"]] == [10]
+
+
+def test_the_spans_a_step_wrote_overlap_a_span_exactly_where_one_of_them_does() -> None:
+    """The union by allocation answers as every written span asked in turn would, a span of no bytes aside."""
+    rng = np.random.default_rng(0)
+
+    def spans(n: int, least: int) -> list[tuple[int, int, int]]:
+        return [(int(a), int(lo), int(k)) for a, lo, k in zip(rng.integers(0, 3, n), rng.integers(0, 400, n), rng.integers(least, 9, n))]
+
+    union, written = _Spans(), spans(200, 0)
+    for i, w in enumerate(written):
+        union.add(w)
+        for s in spans(20, 1):
+            assert union.overlaps(s) == any(_overlaps(s, t) for t in written[:i + 1] if t[2])
