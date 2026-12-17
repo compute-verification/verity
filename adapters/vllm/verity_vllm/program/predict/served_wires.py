@@ -107,8 +107,18 @@ class Lin:
             return x
         return Lin({x: 1}) if isinstance(x, str) else Lin(None, x)
 
+    @staticmethod
+    def _made(terms: dict[str, int], const: int) -> Lin:
+        out = Lin.__new__(Lin)
+        out.terms, out.const = terms, const
+        return out
+
     def __add__(self, o: Lin | int | str) -> Lin:
+        if isinstance(o, int):
+            return self if not o else Lin._made(self.terms, self.const + o)
         o = Lin.of(o)
+        if not o.terms:
+            return Lin._made(self.terms, self.const + o.const)
         terms = dict(self.terms)
         for k, v in o.terms.items():
             terms[k] = terms.get(k, 0) + v
@@ -117,9 +127,11 @@ class Lin:
     __radd__ = __add__
 
     def __neg__(self) -> Lin:
-        return Lin({k: -v for k, v in self.terms.items()}, -self.const)
+        return Lin._made({k: -v for k, v in self.terms.items()}, -self.const)
 
     def __sub__(self, o: Lin | int | str) -> Lin:
+        if isinstance(o, int):
+            return self + -o
         return self + -Lin.of(o)
 
     def __rsub__(self, o: Lin | int | str) -> Lin:
@@ -131,7 +143,9 @@ class Lin:
     __rmul__ = __mul__
 
     def __eq__(self, o: object) -> bool:
-        return isinstance(o, (Lin, int)) and self.key() == Lin.of(o).key()  # type: ignore[arg-type]
+        if isinstance(o, int):
+            return not self.terms and self.const == o
+        return isinstance(o, Lin) and self.key() == Lin.of(o).key()  # type: ignore[arg-type]
 
     def __hash__(self) -> int:
         return hash(self.key())
