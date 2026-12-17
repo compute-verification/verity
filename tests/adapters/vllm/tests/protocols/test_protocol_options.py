@@ -20,11 +20,6 @@ from verity_vllm import config, errors
 from verity_vllm import llm as L
 from verity_vllm import protocols as PO
 from verity_vllm.engine import hooks
-from verity_vllm.program.frontend.artifact import (
-    ApplicabilityError,
-    ArtifactIdentity,
-    check_reuse,
-)
 from verity_vllm.program.frontend.target_profile import (
     TargetProfile,
 )
@@ -66,15 +61,6 @@ def test_an_undeclared_set_keeps_every_digest():
     p = TargetProfile.default()
     assert p.protocols is None and "protocols" not in p.to_json() and p.digest() == DEFAULT_DIGEST
     assert TargetProfile.from_json(p.to_json()).digest() == DEFAULT_DIGEST
-
-
-def test_a_declared_set_is_in_the_profile_and_its_digest():
-    p = TargetProfile.default().with_overrides(protocols=ALL[1:])
-    assert p.to_json()["protocols"] == list(ALL[1:]) and p.digest() != DEFAULT_DIGEST
-    assert TargetProfile.from_json(p.to_json()) == p
-    art = ArtifactIdentity.build({"v": 1}, TargetProfile.default(), {}, "ab" * 32)
-    with pytest.raises(ApplicabilityError, match="target_profile.protocols"):
-        check_reuse(art, p, {})
 
 
 @pytest.mark.parametrize("protocols,match", [(ALL[:2], "lacks sampled-proofs"), (ALL[2:], "is the default"),

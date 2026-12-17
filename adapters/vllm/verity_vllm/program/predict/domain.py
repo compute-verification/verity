@@ -29,7 +29,7 @@ def check_splits(sampling: dict, num_sms: int | None) -> int:
     return S
 
 #: the engine environment a Program reads only as `tp_allreduce.settings_of` (above two ranks; two ranks' AllReduce2 is route-free)
-#: or not at all (the transport: `pipeline.build` records NCCL_P2P_DISABLE, never consults it; the DSA top-k's canonical row
+#: or not at all (the transport: NCCL_P2P_DISABLE, which no Program consults; the DSA top-k's canonical row
 #: `engine_classes.DSA_TOPK_ENV`, which `dsa.Net` requires of a row past INDEX_TOPK); the target's own are `TargetProfile.env()`
 _ENV_MODELLED = ("VLLM_ALLREDUCE_USE_SYMM_MEM", "VLLM_ALLREDUCE_USE_FLASHINFER", "NCCL_P2P_DISABLE", "VERITY_DSA_TOPK")
 #: the engine args a component Program does not read but through `settings_of` (the scheduler's: a component is one request's)

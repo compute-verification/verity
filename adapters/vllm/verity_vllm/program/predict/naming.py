@@ -1,6 +1,6 @@
 """What a request Program's Build says about it beyond its digest, written down from φ: the audit's names without a trace.
 
-A Build dir (`pipeline.build`) holds, beside the Program, what no Program digest covers and the audit reads
+A Build dir holds, beside the Program, what no Program digest covers and the audit reads
 (`check.replay.index.ProgramIndex`, `correspondence.reader_for_query`): each Call's name (`<module>/<fx node>[/<member>][<row>]`,
 the instances' rows and the descriptor's `node_hints`), the parameters' names and types (the weights record's fields under the
 request wrapper's `model.`), the runtime correspondence (`correspondence.runtime`) and the cached prefix's layout

@@ -453,25 +453,6 @@ def test_a_family_that_states_no_rules_facts_or_constructor_is_read_as_one_with_
         build_program(_phi(cfg), "step")
 
 
-def test_no_module_outside_the_predictor_imports_or_runs_it():
-    """No module outside `verity_vllm.program.predict` imports it or runs `predict`, but the adapter's API (`verity_vllm.adapter`),
-    which holds an epoch's compiler and which nothing of the package imports; and the trace that checks a Build lists the
-    package as a forbidden input."""
-    from verity_vllm.program.frontend import inputs_trace
-    here, name = Path(S.__file__).resolve().parent, S.__name__.rpartition(".")[0]
-    pkg = here.parents[name.count(".") - 1]
-    inside = here.relative_to(pkg).parts
-    pat = re.compile(rf"^\s*(from|import)\s+({re.escape(name)}|\.+{here.name})\b|import_module\([^)]*{here.name}", re.M)
-    outside = [p for p in pkg.rglob("*.py") if p.relative_to(pkg).parts[:len(inside)] != inside]
-    hits = [str(p.relative_to(pkg)) for p in outside if pat.search(p.read_text())]
-    assert hits == ["adapter.py"]
-    assert [str(p.relative_to(pkg)) for p in pkg.rglob("*.py") if re.search(r"^\s*(from|import)\s+verity_vllm(\.|\s+import\s+)adapter\b",
-                                                                          p.read_text(), re.M)] == []
-    runs = [str(p.relative_to(pkg)) for p in outside if re.search(r"""cli\(\s*["']predict["']""", p.read_text())]
-    assert runs == []
-    assert any(m in str(Path(S.__file__).resolve()) for m in inputs_trace._FORBIDDEN_MARKERS)
-
-
 def _portions(monkeypatch, tmp_path, files: tuple[str, ...]):
     """`verity` as a namespace over portions in a git checkout at tmp_path/repo holding `files`, tracked; returns a function of
     the portions' names giving the code version over them, in that order.  Git looks for no checkout above tmp_path."""

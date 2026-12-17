@@ -69,14 +69,6 @@ ADMISSION_BOUND_SCHEMA = "verity-sweep/admission/f-da-15/v1"
 GPU_LEASE_SCHEMA = "verity-vllm/gpu-lease/v1"
 
 # --- the Build (`verity_vllm.pipeline`)
-#: the Build's result, a derive dir's `result.json`, which `pipeline.build.run` makes
-DERIVE_STEP_SCHEMA = "cb-a/derive_step/v3"
-#: `construction_manifest.json`, what the construction read and which rules fired, which `pipeline.build._write_manifest`
-#: writes
-CONSTRUCTION_MANIFEST_SCHEMA = "cb-a/construction_manifest/v3"
-#: the construction's version (its rules and the hash of its sources), which `pipeline.build.construction_version`
-#: returns and the Build's result holds
-CONSTRUCTION_VERSION_SCHEMA = "cb-a/aot-artifact/v1"
 #: the head of a derive dir's instance sequence, `instances.json.gz`, which `pipeline.build_instances.write_instances`
 #: writes
 INSTANCE_SEQUENCE_SCHEMA = "cb-a/instance-sequence/v2"

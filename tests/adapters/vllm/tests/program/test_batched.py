@@ -107,8 +107,7 @@ def test_a_call_that_reads_the_run_ends_it():
 
 def test_a_collective_stays_a_call():
     """A collective reads its peer Inputs in one operand of one Call: the form keeps it, by the reader's
-    own prefix. An attention's Calls batch like any other: `commit.memory_map` reads each member's KV
-    (tests/commit/test_memory_map.py)."""
+    own prefix. An attention's Calls batch like any other."""
     assert P.batched_form(_toy())[1][2:] == [1, 1]
 
 
