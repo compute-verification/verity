@@ -85,14 +85,6 @@ PROGRAM_CACHE_ENTRY_SCHEMA = "verity-vllm/program-cache-entry/v1"
 #: a generated workload's plan (`pipeline.workload.SWEEP_SCHEMA`), which `plan` returns; not a row's workload file,
 #: whose id `records.workload.SCHEMA` owns
 GENERATED_WORKLOAD_SCHEMA = "verity-sweep/workload/v1"
-# --- the realized Program (`verity_vllm.pipeline.match_fold`)
-#: the realized Program's `program.json` (`pipeline.match_fold.PROGRAM_SCHEMA`), which `persist_program` writes
-REALIZED_PROGRAM_SCHEMA = "verity-gen/program/v1"
-#: the head of the realized Program's `instances.jsonl` in its record form (`pipeline.match_fold.INSTANCES_SCHEMA`), which
-#: `persist_program` writes
-REALIZED_INSTANCES_SCHEMA = "verity-gen/instances/v1"
-#: the same head in the compact form, operand references as progressions (`pipeline.match_fold.INSTANCES_SCHEMA_V2`)
-REALIZED_INSTANCES_PROGRESSIONS_SCHEMA = "verity-gen/instances/v2"
 
 # --- the row driver (`verity_vllm.pipeline`)
 #: a row's `config_record.json` (`pipeline.config_record.SCHEMA`), which `record` writes

@@ -152,7 +152,7 @@ def test_unknown_role_and_bad_module_names():
 
 
 def test_fresh_process_import_by_name(tmp_path: Path):
-    """What resolve_log / compare / gates do: `importlib.import_module("verity_vllm.observe.fold.profiles." + name)` in a new interpreter."""
+    """What compare and the fold do: `importlib.import_module("verity_vllm.observe.fold.profiles." + name)` in a new interpreter."""
     code = ("import importlib, json; m = importlib.import_module('verity_vllm.observe.fold.profiles.dense_MISTRAL7B'); "
             "print(json.dumps([m.PROFILE.id, m.PROFILE.config['NL'], m.PROFILE.config['BN'], m.CASE]))")
     out = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True, cwd=str(ROOT)).stdout
