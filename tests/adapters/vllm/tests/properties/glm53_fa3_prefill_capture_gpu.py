@@ -54,7 +54,7 @@ from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
 from tests.properties.capture_run import error as _error
 from verity_vllm.definitions.numerics import derived_rows as DR
-from verity_vllm.definitions.numerics import fa3_split_twins as TW
+from tests.program import fa3_split_twins as TW
 from verity_vllm.definitions.registry import attention_vocab, hopper
 from verity_vllm.definitions.registry import fa3_check_inf as F3
 from verity_vllm.definitions.registry import fa3_split as FS
