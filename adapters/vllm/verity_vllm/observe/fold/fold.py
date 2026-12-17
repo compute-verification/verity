@@ -653,9 +653,9 @@ class _Fold:
         for e in root.ids():
             self.resolved[e] = top
         for p in parts_of(r):
-            if p is not r:
-                for e in getattr(p, "consumed", ()) or ():
-                    self.resolved[e] = one(p)
+            consumed = getattr(p, "consumed", ()) or ()
+            if p is not r and consumed:
+                self.resolved.update(dict.fromkeys(consumed, one(p)))
 
     def _execute(self, r, root: TreeNode) -> None:
         self._resolved(r, root)
