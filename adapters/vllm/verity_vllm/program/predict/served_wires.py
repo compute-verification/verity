@@ -35,7 +35,15 @@ from typing import Any
 from verity.circuits.ops.prims import const
 from verity.circuits.types import Array, RecordType, Type
 
-from .served_needs import CACHE_BITS, EH_NORM_WARPS, INDEXER_K_EPS, Q_SCALE, TOPK, Request, ServedNeeds
+from .served_needs import (
+    CACHE_BITS,
+    EH_NORM_WARPS,
+    INDEXER_K_EPS,
+    Q_SCALE,
+    TOPK,
+    Request,
+    ServedNeeds,
+)
 from .step_needs import Need
 from .wiring import named
 
@@ -629,13 +637,29 @@ class _Step:
 
     # Definitions
     def ids(self) -> None:
-        from verity_vllm.definitions.registry import b1, b1_tp2, dsa, dsa_ds_mla, dsa_e4m3, dsa_topk_mask, mtp_draft, spec, trtllm_moe_routed
+        from verity_vllm.definitions.registry import (
+            b1,
+            b1_tp2,
+            dsa,
+            dsa_ds_mla,
+            dsa_e4m3,
+            dsa_topk_mask,
+            mtp_draft,
+            spec,
+            trtllm_moe_routed,
+        )
         from verity_vllm.definitions.registry import cuda_rmsnorm as C
         from verity_vllm.definitions.registry import deepgemm as DG
         from verity_vllm.definitions.registry.boolean_rope import RoPEHeadGptJV2
         from verity_vllm.definitions.registry.dsa_norm import DsaRMSNorm
-        from verity_vllm.definitions.registry.ragged_mha_trtllm import RAGGED_MHA_TRTLLM_GLM53, RaggedMhaTrtllm
-        from verity_vllm.definitions.registry.sparse_mla_trtllm import SPARSE_MLA_E4M3_TRTLLM_GLM53, SparseMlaE4m3Trtllm
+        from verity_vllm.definitions.registry.ragged_mha_trtllm import (
+            RAGGED_MHA_TRTLLM_GLM53,
+            RaggedMhaTrtllm,
+        )
+        from verity_vllm.definitions.registry.sparse_mla_trtllm import (
+            SPARSE_MLA_E4M3_TRTLLM_GLM53,
+            SparseMlaE4m3Trtllm,
+        )
         s, b = self.s, self.s._bind
         H, W = s.H, s.KVL + s.R
         self.quant = {K: _pid(b(DG.Fp8GroupQuantUe8m0Byte, K=K)) for K in (H, s.QL, s.KVL, s.NH * s.VH, s.I, s.SI)}
@@ -670,7 +694,7 @@ class _Step:
         self.rows_pad = lambda T, N: _pid(b(dsa_topk_mask.DsaButterflyRowsPad, T=long_, N=2 * TOPK, K=TOPK, W=W, E=CACHE_BITS), T=T, N=N)
         self.rows_full = lambda N: _pid(b(dsa_topk_mask.DsaButterflyRows, N=2 * TOPK, K=TOPK, W=W, E=CACHE_BITS), N=N)
         self.sparse = lambda T, NS: _pid(b(SparseMlaE4m3Trtllm, T=TOPK, NS=1, **SPARSE_MLA_E4M3_TRTLLM_GLM53), T=T, NS=NS)
-        self.silu = {I: _pid(s._kind("silu_mul", I=I)) for I in (s.I, s.SI)}
+        self.silu = {width: _pid(s._kind("silu_mul", I=width)) for width in (s.I, s.SI)}
         self.routed_quant = _pid(b(DG.Fp8GroupQuantUe8m0, K=H, G=128))
         self.moe = _pid(b(trtllm_moe_routed.MoeFfnTrtllm, E=s.E, TOPK=s.TOPK_E, SCALE=s.RSF, H=H, I=s.SI))
         self.res_add = _pid(b(b1.ResidualAdd, N=H))
@@ -706,7 +730,7 @@ class _Step:
         indexers = sorted(s.indexer_layers)
         for L in range(s.NL):
             e.section()
-            path = f"dense_layers.{L}" if L < s.dense else f"layers.{L - s.dense}"
+            path = f"dense_layers.{L}" if s.dense > L else f"layers.{L - s.dense}"
             ix = f"indexers.{indexers.index(L)}" if L in s.indexer_layers else None
 
             def site(op: str, rows: str = "M", real: bool = True, L: int = L) -> str:
@@ -732,7 +756,7 @@ class _Step:
             got = self.attention(x, real, site, wf, iwf if ix else None, sel)
             sel = got["sel"]
             post = self.reduce_norm(got["o"], resid, wf("ln2"), site, "post_attention_layernorm")
-            out = self.moe_ffn(post, R, M, shape.launch, site, wf) if L >= s.dense else self.mlp(post, site, wf)
+            out = self.moe_ffn(post, R, M, shape.launch, site, wf) if s.dense <= L else self.mlp(post, site, wf)
             resid = (post, H, True)
         e.section()
         fin = self.reduce_norm(out, resid, self.w("norm"), lambda op, rows="M", real=True: f"{self.tee(op, rows, real)}{op}", "norm")
@@ -958,14 +982,14 @@ class _Step:
                          [wf("o_w")], [wf("o_ws")], count=M)
 
     def mlp(self, post: Place, site: Callable[..., str], wf: Callable[[str], Any]) -> Place:
-        s, H, I, M, z = self.s, self.s.H, self.s.I, self.M, self.row0()
+        s, H, mid, M, z = self.s, self.s.H, self.s.I, self.M, self.row0()
         q8 = self.padded(self.quant[H], lambda pad: site("fp8_quant"), self.R, M,
                          lambda pad: [[H_] if pad and not (self.unfused or s.world == 1) else [_N(post(z), 0, H)]])
-        gu = self.wide(self.mm(H, 2 * I), site("gate_up_proj"), [_N(q8(z), 0, H)], [_N(q8(z), H, H // 128)], [wf("gate_up_w")],
+        gu = self.wide(self.mm(H, 2 * mid), site("gate_up_proj"), [_N(q8(z), 0, H)], [_N(q8(z), H, H // 128)], [wf("gate_up_w")],
                        [wf("gate_up_ws")], count=M)
-        si = self.wide(self.silu[I], site("silu_and_mul"), [_N(gu(z), 0, 2 * I)], count=M)
-        sq = self.wide(self.quant[I], site("fp8_quant"), [_N(si(z), 0, I)], count=M)
-        return self.wide(self.mm(I, s.H), site("down_proj"), [_N(sq(z), 0, I)], [_N(sq(z), I, I // 128)], [wf("down_w")],
+        si = self.wide(self.silu[mid], site("silu_and_mul"), [_N(gu(z), 0, 2 * mid)], count=M)
+        sq = self.wide(self.quant[mid], site("fp8_quant"), [_N(si(z), 0, mid)], count=M)
+        return self.wide(self.mm(mid, s.H), site("down_proj"), [_N(sq(z), 0, mid)], [_N(sq(z), mid, mid // 128)], [wf("down_w")],
                          [wf("down_ws")], count=M)
 
     def moe_ffn(self, post: Place, n: Lin | int, M: Lin, launch: int, site: Callable[..., str], wf: Callable[[str], Any]) -> Place:
