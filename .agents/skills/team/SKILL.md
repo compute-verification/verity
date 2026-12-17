@@ -46,17 +46,17 @@ ci's verified queue (`research queue vqueue`: `research.vqueue_loop`'s docstring
 drive.toml the settings) merges the PRs ready to land onto `main` as a candidate, checks it, and
 fast-forwards `main` to one with no new failure:
 
-- The worker that made a branch opens its PR, `research queue open --head BRANCH --sha SHA --title T --body-file F
-  --issue KEY --by LANE` with `Lane LANE` in the body; `--issue` is required, its Linear issue (written as `Refs KEY`; a failed
-  link prints its retry), or `none:REASON`. The issue carries the label of the goal it serves (its id on the Goals
-  page), which `open` writes as `Goal <id>`. It marks it ready at its head, `research queue ready N --mark --by LANE`. A
-  body naming neither a live goal (`Goal <id>`) nor `Issue: none: REASON` only warns (fix: `research queue edit N
-  --body-file F`). A new head needs a new mark and a new review unless its own diff, whitespace too, is unchanged (`git
-  patch-id --verbatim`), as after merging `main`. `research queue status` says what each PR waits for and lists those
-  naming no issue. The mark's preflight refuses a head that conflicts or that drive.toml's `landing_gates` refuse (and the
-  candidate's check, on its whole change); a
-  Markdown file over its cap, the vLLM ratchet gate and a marked PR the head doesn't merge with only
-  warn. A `hold` label keeps a PR out.
+- The worker or its launcher owns opening, marking and landing the PR. If Cursor leaves a PR pending a click, reuse
+  the branch's open GitHub PR, or hand its branch, exact SHA, issue and test results to the launcher or an authorized
+  queue operator. Daniel has no routine PR step.
+- Open with `research queue open --head BRANCH --sha SHA --title T --body-file F --issue KEY --by LANE` and
+  `Lane LANE` in the body. Use a Linear issue or `none:REASON`. The command writes `Refs KEY` and each live
+  `Goal <id>` from the issue's labels. A failed link prints its retry. Fix a missing goal or reason with
+  `research queue edit N --body-file F`. Mark the head with `research queue ready N --mark --sha SHA --by LANE`.
+  A new head needs a new mark and review unless its diff, including whitespace, is identical
+  (`git patch-id --verbatim`). `research queue status` lists blockers and missing issues. Conflicts and failures of
+  drive.toml's `landing_gates` block the mark. They run on the whole candidate too. Markdown size, the vLLM ratchet and
+  conflicts with marked PRs warn. A `hold` label keeps a PR out.
 - Before marking, run the suites your change touches (the testing skill's pre-mark run), plus a suite's slow tier when
   you changed its core; no Lean records run of your own. Prefer small PRs.
 - Reviewers ci staffs, never the owner, record a verdict at the head (`research queue review N --land|--hold REASON --by
