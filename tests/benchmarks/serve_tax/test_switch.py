@@ -74,8 +74,8 @@ def test_a_switch_with_no_counted_pass_on_a_side_is_refused(tmp_path: Path, monk
         serve(tmp_path, monkeypatch, "--reps", "3", "--leave-out", "1", "--switch-after", "1")
 
 
-def test_a_load_that_repeats_its_schedule_is_of_sessions_and_sent_one_way(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    with pytest.raises(SystemExit, match="send a sessions load: every load given is one"):
-        serve(tmp_path, monkeypatch, "--reps", "2", "--one-user-at-a-time")
-    with pytest.raises(SystemExit, match="give one"):
-        serve(tmp_path, monkeypatch, "--reps", "2", "--one-user-at-a-time", "--arrivals-from", str(tmp_path))
+def test_a_load_that_repeats_its_schedule_is_of_sessions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    (tmp_path / "earlier" / "user-0").mkdir(parents=True)
+    (tmp_path / "earlier" / "user-0" / "result.json").write_text(json.dumps({"start_times": [0.0, 1.0]}))
+    with pytest.raises(SystemExit, match="sends a sessions load: every load given is one"):
+        serve(tmp_path, monkeypatch, "--reps", "2", "--arrivals-from", str(tmp_path / "earlier"))

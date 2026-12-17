@@ -2037,7 +2037,7 @@ def bench_argv(model: Model, checkpoint: Path, port: int, load: Load, rung: int,
 UNKEPT = frozenset({"generated_texts", "itls"})
 
 
-def merged(results: Sequence[dict], serial: bool = False, offsets: bool = False) -> dict:
+def merged(results: Sequence[dict], offsets: bool = False) -> dict:
     """The results vLLM's clients saved for one pass of a sessions load, a client a user, as one in the client's keys
     (`bench_metrics`): requests and tokens summed, and each rate over the pass's seconds (``duration``), from its
     users' first send to the last one's last answer: the time the engine took to serve the pass's requests, with the
@@ -2049,9 +2049,7 @@ def merged(results: Sequence[dict], serial: bool = False, offsets: bool = False)
     (``users_duration``). ``met`` is the requests within the SLO. Where each result is the client's detailed one, the
     time to the first token and the time a token after it (a request's latency past its first token over its other
     tokens, as the client has it) are over every user's requests, under the client's names: their medians, P90s and
-    P99s, in milliseconds. It has no other median or percentile, which the users' own don't give. Under ``serial``
-    (`drive_bench`'s users one at a time) the pass's seconds are each user's own, summed, so the gaps between one
-    user's client and the next's are in none. Under ``offsets`` (`drive_bench`'s users at fixed offsets) the offsets
+    P99s, in milliseconds. It has no other median or percentile, which the users' own don't give. Under ``offsets`` (`drive_bench`'s users at fixed offsets) the offsets
     fix the pass's span, which sees the engine's speed only in its last answer, so its requests' latencies summed are
     kept beside (``requests_s``): the seconds the requests waited on the engine, the pass's serving time."""
     def total(key: str) -> float:
@@ -2059,13 +2057,10 @@ def merged(results: Sequence[dict], serial: bool = False, offsets: bool = False)
 
     good = [r.get("request_goodput") for r in results]
     seconds = max(r["duration"] for r in results)
-    if serial:
-        seconds = sum(r["duration"] for r in results)
     if all(r.get("start_times") and len(r.get("latencies") or ()) == len(r["start_times"]) for r in results):
         spans = [[(at, at + took) for at, took in zip(r["start_times"], r["latencies"])] for r in results]
         each = [x for one in spans for x in one]
-        seconds = (sum(max(e for _, e in one) - min(a for a, _ in one) for one in spans) if serial else
-                   max(end for _, end in each) - min(at for at, _ in each))
+        seconds = max(end for _, end in each) - min(at for at, _ in each)
     met = None if None in good else sum(round(g * r["duration"]) for g, r in zip(good, results))
     out = {"users": len(results), "completed": total("completed"), "failed": sum(int(r.get("failed") or 0) for r in results),
            "total_output_tokens": total("total_output_tokens"), "total_input_tokens": total("total_input_tokens"),
@@ -2090,18 +2085,17 @@ def drive_bench(port: int, model: Model, checkpoint: Path, load: Load, rung: int
                 sampled: bool = False, seeded: bool = False, lifetime: int | None = None, defaults: bool = False,
                 run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
                 clock: Callable[[], float] = time.monotonic, now: Callable[[], float] = time.time,
-                arrivals: Sequence[Sequence[float]] | None = None, serial: bool = False) -> dict:
+                arrivals: Sequence[Sequence[float]] | None = None) -> dict:
     """One pass sent by vLLM's client (`bench_argv`): its output in d/bench.log, the result it saved in d/result.json,
     and d/meta.json in `drive_load`'s form (a request the client counted failed is unfinished and unserved). The
     result is the client's detailed one, each request's lengths, start, first-token time and latency in the order
     sent, less what no run keeps (`UNKEPT`): the client saves it in a directory outside the run's, removed when the
     pass ends, so that the generated texts never lie under ``d`` whatever stops the pass. A pass of a sessions load
     is sent by ``rung`` clients at once, a client a user (`user_files`), each with one request in flight and
-    ``prompts`` turns to send, its log and result in d/user-<j>/: d/result.json is theirs as one (`merged`). Two
-    variants of a sessions pass, whose schedule repeats from pass to pass: with ``arrivals`` (`arrivals_from`), one
-    client sends every user's turns, each at its fixed offset after the pass starts whatever the answers before it
-    (`arrival_file`), its log and detailed result in d/`SENT`/; under ``serial``, the users' clients run one after
-    another, so no two users' requests batch."""
+    ``prompts`` turns to send, its log and result in d/user-<j>/: d/result.json is theirs as one (`merged`). With
+    ``arrivals`` (`arrivals_from`), a sessions pass whose schedule repeats from pass to pass: one client sends every
+    user's turns, each at its fixed offset after the pass starts whatever the answers before it (`arrival_file`), its
+    log and detailed result in d/`SENT`/."""
     d.mkdir(parents=True, exist_ok=True)
     if load.sessions and arrivals is not None:
         turns = prompts or load.prompts
@@ -2127,7 +2121,7 @@ def drive_bench(port: int, model: Model, checkpoint: Path, load: Load, rung: int
 
         t, t0 = clock(), now()
         with GpuBusy(lib, SHARED.CUDA_VISIBLE_DEVICES) as busy:
-            if len(jobs) == 1 or serial:
+            if len(jobs) == 1:
                 rcs = [client(k) for k in range(len(jobs))]
             else:
                 with ThreadPoolExecutor(len(jobs)) as pool:
@@ -2142,7 +2136,7 @@ def drive_bench(port: int, model: Model, checkpoint: Path, load: Load, rung: int
         (u / RESULT).write_text(json.dumps(r))
     r = results[0]
     if load.sessions and arrivals is None:
-        r = merged(results, serial)
+        r = merged(results)
         (d / RESULT).write_text(json.dumps(r))
     elif load.sessions:
         r = merged(results, offsets=True)
@@ -2150,9 +2144,7 @@ def drive_bench(port: int, model: Model, checkpoint: Path, load: Load, rung: int
     failed = int(r.get("failed") or 0)
     meta = {"tag": tag, "client": BENCH, "concurrency": rung, "rate": None, "requests": r["completed"] + failed,
             "unfinished": failed, "unserved": failed, "wall_s": round(wall, 3), "t0_unix": t0, "argv": argvs[0][1:],
-            "gpu": busy.result(),
-            **({"users_sent": "at fixed offsets"} if load.sessions and arrivals is not None else
-               {"users_sent": "one at a time"} if load.sessions and serial else {})}
+            "gpu": busy.result()}
     (d / "meta.json").write_text(json.dumps(meta, indent=1))
     return meta
 
@@ -2396,9 +2388,6 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
     nofile = open_files()
     stop_at = parse_stop_at(a.stop_at)
     switch_after = switch_point(getattr(a, "switch_after", None), a.reps, a.leave_out)
-    serial = bool(getattr(a, "one_user_at_a_time", False))
-    if serial and getattr(a, "arrivals_from", None):
-        raise SystemExit("--arrivals-from and --one-user-at-a-time are two ways to send a sessions load: give one")
     arrivals = arrivals_from(a.arrivals_from) if getattr(a, "arrivals_from", None) else None
     arm, model = ARMS[a.arm], MODELS[a.model_id]
     checkpoint = Path(a.checkpoint) if a.checkpoint else model.checkpoint()
@@ -2421,8 +2410,8 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
         context = context_of(loads, given)
         passes = {pass_name(n, c): (n, c) for n, rungs in loads.items() for c in rungs}
         rates, plan = {}, []
-        if (arrivals is not None or serial) and not all(LOADS[n].sessions for n in loads):
-            raise SystemExit("--arrivals-from and --one-user-at-a-time send a sessions load: every load given is one "
+        if arrivals is not None and not all(LOADS[n].sessions for n in loads):
+            raise SystemExit("--arrivals-from sends a sessions load: every load given is one "
                              f"({', '.join(n for n in LOADS if LOADS[n].sessions)})")
     else:
         if not a.rates or not a.c4:
@@ -2467,8 +2456,7 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
             "model": model.ref, "checkpoint": str(checkpoint), "server_argv": argv[1:],
             "front_end": front, "autotune_dir": env[AUTOTUNE_ENV],
             "plugin": list(arm.plugin), "env": arm_env(arm, env), "settings": value_settings(env), "tick": tick, "window_s": a.window_s, "rates": rates, "reps": a.reps, "plan": a.plan,
-            **({"users_sent": "at fixed offsets", "arrivals_from": str(a.arrivals_from)} if arrivals is not None else
-               {"users_sent": "one at a time"} if serial else {}),
+            **({"arrivals_from": str(a.arrivals_from)} if arrivals is not None else {}),
             "lifetime": a.lifetime, "left_out": a.leave_out, "private": str(private) if records(arm) or not bench else None,
             "general": entry_points(arm),
             "boundary_rows": ({"window_s": a.window_s, "check": model.check, **(a.boundary_rows or arm.rows)}
@@ -2527,7 +2515,7 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
             return drive_bench(sends_to, model, checkpoint, LOADS[n], c, tag, d, sent.get(n), a.seed, busy,
                                pass_prompts(LOADS[n], c, lines.get(n), a.warm_s if warm else None, sizes.get(n)),
                                a.sampled, a.sampled and sends_seed(arm), a.lifetime,
-                               arrivals=None if warm else arrivals, serial=serial and not warm)
+                               arrivals=None if warm else arrivals)
 
         if a.warm_s > 0:
             w = send(next(iter(passes or rates)), "warm", out / "warm", None, warm=True)
@@ -3488,8 +3476,7 @@ def arm_metrics(d: Path, slo: tuple[float, float] | None = None) -> dict:
                 # a sessions load's pass is read from its users' own results, so that a directory served under
                 # another reading of the pass's rate has this one
                 users = sorted(rep.glob(f"user-*/{RESULT}"))
-                sent = json.loads((rep / "meta.json").read_text()).get("users_sent") if (rep / "meta.json").exists() else None
-                lm = bench_metrics(merged([json.loads(u.read_text()) for u in users], sent == "one at a time") if users
+                lm = bench_metrics(merged([json.loads(u.read_text()) for u in users]) if users
                                    else json.loads((rep / RESULT).read_text()))
             elif (rep / "client.jsonl").exists():
                 lm = load_metrics([json.loads(x) for x in (rep / "client.jsonl").read_text().splitlines() if x.strip()],
@@ -5440,9 +5427,6 @@ def main(argv: list[str] | None = None) -> int:
                    help="a sessions load sent by one client, each user's turn at its offset in an earlier pass "
                         "(PASS_DIR: its user-<j>/result.json), whatever the answers before it, so the schedule repeats "
                         "from pass to pass (drive_bench); off by default, every pass of every arm alike")
-    r.add_argument("--one-user-at-a-time", action="store_true",
-                   help="a sessions load's users sent one after another, so no two users' requests batch, the pass's "
-                        "seconds each user's own summed (drive_bench); off by default")
     r.add_argument("--stop-at", metavar="TIME",
                    help="the time the arm stops by, with its zone (2030-01-01T00:00:00Z): it starts no pass that it "
                         "can't expect to finish by then, and keeps the passes it served (stop_before)")
