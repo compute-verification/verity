@@ -245,6 +245,7 @@ class _Fold:
         self.buffers: dict[str, ViewDesc] = {}
         self.instances: list[dict] = []
         self.accesses: list[dict] = []
+        self.resolved: dict[int, dict] = {}
         self.steps: list[dict] = []
         self.timings: dict = {}
         self.header: RunHeader | None = None
@@ -637,7 +638,27 @@ class _Fold:
 
     # -- resolutions -----------------------------------------------------------------------------
 
+    def _resolved(self, r, root: TreeNode) -> None:
+        """Each event of ``root``'s subtree with the part of its resolution it was consumed by (`FoldResult.resolved`):
+        the primary's for the whole subtree, then each part's for the events it names."""
+        def one(p) -> dict:
+            pattern = getattr(p, "pattern", "") or getattr(r, "pattern", "")
+            if isinstance(p, Compute):
+                return {"as": "compute", "pattern": pattern, "anchor": min(p.consumed) if p.consumed else None}
+            if isinstance(p, Transparent):
+                return {"as": p.effect, "hint": p.hint, "pattern": pattern, "token": p.token}
+            return {"as": "group" if isinstance(p, Group) else "unsupported", "pattern": pattern}
+
+        top = one(r)
+        for e in root.ids():
+            self.resolved[e] = top
+        for p in parts_of(r):
+            if p is not r:
+                for e in getattr(p, "consumed", ()) or ():
+                    self.resolved[e] = one(p)
+
     def _execute(self, r, root: TreeNode) -> None:
+        self._resolved(r, root)
         self.report.add(r)
         if isinstance(r, Unsupported):
             if self.strict:
@@ -1283,7 +1304,8 @@ class _Fold:
                           memory=mem, notes=self.notes, body=body, steps=self.steps, errors=self.errors, timings=self.timings,
                           sampled=sampled, discarded=discarded, refed=list(self.refed), generators=list(self.generators),
                           weights_type=self.weights_type, params=self.params,
-                          requests=list(self.requests), accesses=self.accesses, tp=dict(self.tp) if self.tp else None,
+                          requests=list(self.requests), accesses=self.accesses, resolved=self.resolved,
+                          tp=dict(self.tp) if self.tp else None,
                           collectives=list(self.collectives), peers_layout=self._peers_layout(),
                           witness_layout=self.witness_inputs.layout(self.params, self.requests),
                           descriptor=descriptor, supplied=self.supplied_inputs.layout(self.params, self.requests, program))

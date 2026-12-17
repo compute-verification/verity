@@ -10,6 +10,7 @@ pre-existing pattern still stamps `root.id` — checked here on the toy profile 
 
 from __future__ import annotations
 
+import pytest
 from verity.circuits.defs import bind
 
 from tests.observe import test_fold_synthetic as T
@@ -91,3 +92,15 @@ def test_attribution_does_not_change_the_program_digest(memory):
     a = fold(T.toy_log(), T.toy_profile(), strict=True)
     b = fold(T.toy_log(), _profile(_attention_parts_claiming_the_launch), strict=True)
     assert a.digest == b.digest
+
+
+@pytest.mark.usefixtures("memory")
+def test_each_event_is_resolved_as_the_part_that_consumed_it():
+    """`FoldResult.resolved`: a Group's part claims the events it consumes, its other events stay the Group's, and a
+    Compute's events name the event its Calls are attributed to."""
+    r = fold(T.toy_log(), _profile(_attention_parts_claiming_the_launch), strict=True, with_program=False)
+    for root, launch in _launch_and_root(T.toy_log()):
+        assert r.resolved[root] == {"as": "group", "pattern": "attention"}
+        assert r.resolved[launch] == {"as": "compute", "pattern": "attention", "anchor": launch}
+    mm = [m for m in r.instances if m["spec"].startswith("Gemm_v1")]
+    assert mm and all(r.resolved[m["event"]] == {"as": "compute", "pattern": "mm", "anchor": m["event"]} for m in mm)

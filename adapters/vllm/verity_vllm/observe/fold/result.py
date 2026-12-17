@@ -41,6 +41,9 @@ class FoldResult:
     #: "rows": [row indices]|None (GatherMany), "refs": [(space, idx, lo, hi), ...] (reads: what the memory model
     #: answered; writes: what was stored), "what": str}.
     accesses: list[dict] = field(default_factory=list)
+    #: each event the fold resolved, by its id: the part of its root's resolution that consumed it, ``as`` ``compute``,
+    #: ``unsupported`` or a Transparent's effect (with its ``hint``, ``pattern`` and ``token``)
+    resolved: dict[int, dict] = field(default_factory=dict)
     #: tensor-parallel rank log: {"rank", "world"} (None on a TP1 log); one record per collective the fold executed
     #: ({step, k, kind, site, rows, N, rank, world, event, own_view, fields:[{request, param, field, ordinal, rows, offset}]}); and the
     #: `peers_<i>` parameter layout (`_Fold._peers_layout`) -- what program.json states about the collective_received roots
