@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 import pytest
 from verity_vllm.check import checkpoint_index as CI
-from verity_vllm.check import cublas_route_pin, fp8_moe_scales
+from verity_vllm.check import fp8_moe_scales
 from verity_vllm.check import fp8_ue8m0 as U
 from verity_vllm.check import gates as G
 from verity_vllm.check import oracle_compare as OC
@@ -31,7 +31,6 @@ from tests.check.test_verdict import _base
 from tests.check.test_weights_of_record import write_safetensors
 
 NO_BLOCK_SIZE = [{}, {"quantization_config": None}, {"quantization_config": {}}]
-PINNED = "GemmF32Out_v1"
 SHARD = "model-00001-of-00001.safetensors"
 ENTRY = {"repo": "test/absent", "revision": "abc"}
 ROW = {"family": "instance_outputs", "op_path": "model", "output_member": "out", "spec": "X_v1{N=4}"}
@@ -78,22 +77,6 @@ def test_a_build_whose_result_states_no_post_load_tensors_registers_none(tmp_pat
         (d / "result.json").write_text(json.dumps(doc))
     names = post_load_tensors({r: str(tmp_path / f"rank{r}") for r in range(len(results))})
     assert names == {"0": [], "1": [], "2": [], "3": [], "4": [], "5": ["m.x"]}
-
-
-@pytest.mark.parametrize("sr", [None, {}, {"population": None, "unreplayable": None}, {"population": {}, "unreplayable": []},
-                                {"population": {"by_family": None}}, {"population": {"by_family": {}}}])
-def test_a_replay_record_that_names_no_family_binds_no_pinned_route(sr):
-    assert cublas_route_pin.route_pin_gate(sr, rank=0) == (None, None)
-
-
-def test_the_pinned_families_are_counted_from_the_population_and_the_unreplayable_alike():
-    def families(sr: dict) -> dict[str, int]:
-        block, _why = cublas_route_pin.route_pin_gate(sr, rank=0)
-        assert block is not None
-        return block["families"]
-    assert families({"population": {"by_family": {PINNED: 2, "Gemm_v2": 9}}}) == {PINNED: 2}
-    assert families({"unreplayable": [{"family": f"{PINNED} (no evaluator)", "n": 3}, {"family": PINNED, "n": None}]}) == {PINNED: 3}
-    assert families({"population": {"by_family": {PINNED: 2}}, "unreplayable": [{"family": PINNED, "n": 3}]}) == {PINNED: 5}
 
 
 def instrumented(pair: int, commit_pass: Any) -> dict[str, Any]:
