@@ -7,8 +7,8 @@
 - ``constant``: an allocation or a fill whose bytes are a function of the call's own scalar arguments (``zeros``,
   ``full``, ``fill_`` with a number the log holds): held to the digest of those bytes, computed here (``digest``), where
   its view spans them alone;
-- ``metadata``: an integer value the transparent integer rule admits, by ``of``: ``the record``, bytes the step's
-  record gives (held to the record's bytes, ``digest``, where the value is a view the record names whole; else not
+- ``metadata``: an integer value the transparent integer rule admits, by ``of``: ``the record``, bytes computed from
+  the step's record alone (held to the record's fields, ``digests``, where the value is one of them whole; else not
   held), or ``read by none``, bytes no later call of the step is handed; one computed from request values (token ids,
   sampled ids, a Call's results) is a ``gap``, which no Definition states;
 - ``call``, ``as`` ``staged``: a value a compute pattern stages for a later Call that computes it itself (the top-p
@@ -21,7 +21,8 @@
 
 A value is computed from request values where its call is handed bytes the fold wrote in the step (the token rows,
 a Call's results, a move's copy of either) or bytes such a call produced before it: the step's integer calls, in the
-log's order, carry it from what they are handed to what they produce."""
+log's order, carry it from what they are handed to what they produce; an allocation reads no bytes of what it is
+handed."""
 from __future__ import annotations
 
 import hashlib
@@ -136,7 +137,8 @@ class _Flow:
             while at < len(written) and written[at][0] < e:
                 produced.append(written[at][1])
                 at += 1
-            if getattr(rec.res, "resolved", {}).get(e, {}).get("as") == "compute":
+            part = getattr(rec.res, "resolved", {}).get(e, {})
+            if part.get("as") == "compute" or "allocation" in str(part.get("hint") or ""):
                 continue
             views = by_event[e]
             if any(_overlaps(s, t) for p, s in views if not p.startswith("outs") for t in produced):
@@ -157,15 +159,15 @@ def _flow(rec: Any, step: int) -> _Flow:
     return flows[step]
 
 
-def _record_bytes(rec: Any, view: ViewDesc, step: int) -> str | None:
-    """The digest of the bytes the step's record gives for ``view``, where it is a view the record names whole."""
+def _record_bytes(rec: Any, view: ViewDesc, step: int) -> list[str]:
+    """The digests of the bytes of the step's record's fields that ``view`` could hold whole: its positions, its slot
+    mapping and its logits rows' token rows, each as ``view``'s integers where it has as many of them."""
     start = rec.starts.get(step)
-    if start is None or view.dtype not in _INT:
-        return None
-    for named, values in ((start.positions_view, start.positions),):
-        if named is not None and span(named) == span(view) and view.numel == len(values) and _whole(view):
-            return hashlib.sha512(np.asarray(values, _INT[view.dtype]).tobytes()).hexdigest()
-    return None
+    if start is None or view.dtype not in _INT or not _whole(view):
+        return []
+    fields = (start.positions, start.slot_mapping, start.logits_indices)
+    return list(dict.fromkeys(hashlib.sha512(np.asarray(values, _INT[view.dtype]).tobytes()).hexdigest()
+                              for values in fields if len(values) == view.numel))
 
 
 def _integer(resolved: Mapping[str, Any], op: str) -> bool:
@@ -225,6 +227,6 @@ def value_class(rec: Any, event: int, path: str, records: Iterable[tuple[int, st
     if flow.read_later(event, at) is None:
         return {"kind": "metadata", "of": "read by none", "why": "integer metadata no later call of the step is handed"}
     held = _record_bytes(rec, view, step)
-    if held is not None:
-        return {"kind": "metadata", "of": "the record", "digest": held}
-    return {"kind": "metadata", "of": "the record", "why": "integer metadata the step's record gives, which no hold names"}
+    if held:
+        return {"kind": "metadata", "of": "the record", "digests": held}
+    return {"kind": "metadata", "of": "the record", "why": "integer metadata of the step's record that is none of its fields"}

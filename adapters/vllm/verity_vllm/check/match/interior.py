@@ -67,15 +67,16 @@ def held_wire(source: Mapping[str, Any] | None, value: tuple[int, str, int, int,
 def held_value(found: Mapping[str, Any] | None, value: tuple[int, str, int, int, bytes],
                interior: tuple[Mapping[str, Any], Any], first: int, step: int) -> dict[str, Any]:
     """A value a wire produced (`check.match.classes.value_class`'s ``found`` of it, ``value`` as `held_wire` has it)
-    held to what its class holds it by: ``kind`` and ``as``; a wire's ``source`` (`held_wire`); a constant's or
-    record's bytes as ``held``'s ``same``, whether the interior hashed the value as them; else ``why`` it is not held."""
+    held to what its class holds it by: ``kind`` and ``as``; a wire's ``source`` (`held_wire`); a constant's bytes, or
+    one of the record's fields, as ``held``'s ``same``, whether the interior hashed the value as them; else ``why`` it is
+    not held."""
     if found is None:
         return {"kind": "unread", "why": "no class named for the value"}
     out = {k: found[k] for k in ("kind", "as", "of", "why") if k in found}
     if found["kind"] == "wire":
         out["source"] = held_wire(found.get("source"), value, interior, first, step)
-    elif "digest" in found:
-        out["held"] = {"same": bytes.fromhex(found["digest"]) == value[4]}
+    elif "digest" in found or "digests" in found:
+        out["held"] = {"same": value[4] in {bytes.fromhex(d) for d in found.get("digests", [found.get("digest")])}}
     return out
 
 

@@ -38,8 +38,8 @@ EVENTS = (StepStart(1, [("a", 5), ("a", 6), ("a", 7)], [1, 2, 3], [5, 6, 7], {"a
           *call(16, "aten.add.Tensor", [TOKENS, 1], view(16, 3, "int64")),
           *call(17, "aten.add.Tensor", [POSITIONS, 0], view(17, 3, "int64")),
           *call(18, "aten.copy_.default", [POSITIONS, view(17, 3, "int64")], POSITIONS),
-          *call(19, "aten.add.Tensor", [view(18, 3, "int64"), 1], view(19, 3, "int64")),
-          *call(20, "aten.arange.default", [3], view(20, 3, "int64")),
+          *call(19, "aten.add.Tensor", [view(18, 3, "int64"), 1], view(19, 2, "int64")),
+          *call(20, "aten.empty_like.default", [TOKENS], view(20, 3, "int64")),
           TritonLaunch(21, None, 1, "forward", "stats", "", {"x": LOGITS, "out": view(21, 2)}, {}, [], None, None, 0),
           *call(22, "aten.mm.default", [view(21, 2), POSITIONS, view(19, 3, "int64"), view(16, 3, "int64")], view(22)),
           *call(23, "aten._to_copy.default", [view(42, 4, "bfloat16")], view(23, 4, "float32")))
@@ -75,7 +75,7 @@ def test_a_constant_is_held_to_the_bytes_its_calls_scalar_arguments_give() -> No
     rec = recorded()
     assert value_class(rec, 12, "outs") == {"kind": "constant", "as": "alloc", "digest": hashlib.sha512(bytes(16)).hexdigest()}
     assert value_class(rec, 13, "outs") == {"kind": "constant", "as": "alloc", "digest": hashlib.sha512(b"\x20\x40" * 4).hexdigest()}
-    assert value_class(rec, 20, "outs")["kind"] == "metadata"        # an arange is no constant of one element
+    assert value_class(rec, 20, "outs")["kind"] == "metadata"        # an empty_like is no constant
     assert value_class(rec, 14, "outs") == {"kind": "constant", "as": "noop",
                                             "why": "a fill of a view whose bytes are not its elements alone"}
     assert constant_bytes(float("-inf"), "bfloat16") == b"\x80\xff" and constant_bytes(1.5, "int32") is None
@@ -84,7 +84,8 @@ def test_a_constant_is_held_to_the_bytes_its_calls_scalar_arguments_give() -> No
 
 def test_integer_metadata_is_the_records_or_read_by_none_and_from_request_values_a_gap() -> None:
     """The integer rule's values split three ways: an integer computed from request values (here token ids) is a gap the
-    template counts; one no later call is handed fails as read by none; one the step's record gives is held to it."""
+    template counts (an allocation handed token ids reads none of them); one no later call is handed fails as read by
+    none; one computed from the step's record is held to the record's field it is, and fails where it is none."""
     rec = recorded()
     assert value_class(rec, 16, "outs") == {"kind": "gap", "as": "metadata",
                                             "why": "an integer computed from request values, which no Definition states"}
@@ -92,15 +93,14 @@ def test_integer_metadata_is_the_records_or_read_by_none_and_from_request_values
     assert value_class(rec, 20, "outs") == {"kind": "metadata", "of": "read by none",
                                             "why": "integer metadata no later call of the step is handed"}
     positions = hashlib.sha512(np.array([5, 6, 7], "<i8").tobytes()).hexdigest()
-    assert value_class(rec, 17, "outs") == {"kind": "metadata", "of": "the record",
-                                            "why": "integer metadata the step's record gives, which no hold names"}
+    assert value_class(rec, 17, "outs") == {"kind": "metadata", "of": "the record", "digests": [positions]}
     assert R._staged(rec, {"values": [(16, "outs")]})[0]["16:outs"]["kind"] == "gap"
     assert value_class(rec, 19, "outs") == {"kind": "metadata", "of": "the record",
-                                            "why": "integer metadata the step's record gives, which no hold names"}
+                                            "why": "integer metadata of the step's record that is none of its fields"}
     held = R.Recorded(rec.res, None, None, frozenset(), [*EVENTS, *call(24, "aten.add.Tensor", [view(17, 3, "int64"), 0], POSITIONS),
                                                           *call(25, "aten.mm.default", [POSITIONS], view(25))])
     held.res.resolved = {**RESOLVED, 24: aten("noop", "integer metadata op")}
-    assert value_class(held, 24, "outs") == {"kind": "metadata", "of": "the record", "digest": positions}
+    assert value_class(held, 24, "outs") == {"kind": "metadata", "of": "the record", "digests": [positions]}
 
 
 def test_a_value_staged_for_a_later_call_is_that_calls_and_a_compute_answers_its_own_events() -> None:

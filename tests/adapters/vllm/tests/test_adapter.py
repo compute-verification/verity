@@ -306,7 +306,7 @@ def test_a_wires_value_is_held_to_its_sources_by_the_interiors_digests(replayed,
                    (1, 2, 1): {"of": "one of", "sources": [step(0), step(1)]},
                    (0, 1, 0): {"of": "one of", "sources": [{"of": "weight"}, {"of": "before"}]}}
         classes = {(0, 1, 1): {"kind": "constant", "as": "alloc", "digest": hashlib.sha512(b"0/3/1/0").hexdigest()},
-                   (0, 1, 2): {"kind": "metadata", "as": "noop", "of": "the record", "digest": hashlib.sha512(b"0").hexdigest()},
+                   (0, 1, 2): {"kind": "metadata", "as": "noop", "of": "the record", "digests": [hashlib.sha512(b"0").hexdigest()]},
                    (0, 2, 0): {"kind": "moved", "as": "move", "why": "a move across widths or dtypes, which no digest holds"}}
         rank = job["fold"]["rank"]
         return {"units": {e: {"kind": "wire", "op": "aten.copy_.default"} for e, _ in job["units"]},

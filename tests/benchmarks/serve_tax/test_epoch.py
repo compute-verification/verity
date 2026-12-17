@@ -327,7 +327,7 @@ def test_a_sampled_constant_or_metadata_passes_where_it_is_its_bytes_and_every_o
     monkeypatch.setattr(sys.modules[__name__], "KINDS", ["wire"] * 6)
     good = hashlib.sha512(b"").hexdigest()
     classes = [lambda d: {"kind": "constant", "as": "alloc", "digest": d}, lambda d: {"kind": "constant", "as": "alloc", "digest": good},
-               lambda d: {"kind": "metadata", "as": "noop", "of": "the record", "digest": d},
+               lambda d: {"kind": "metadata", "as": "noop", "of": "the record", "digests": [good, d]},
                lambda d: {"kind": "metadata", "as": "noop", "of": "read by none", "why": "integer metadata no later call of the step is handed"},
                lambda d: {"kind": "moved", "as": "move", "why": "a move across widths or dtypes, which no digest holds"},
                lambda d: {"kind": "gap", "as": "metadata", "why": "an integer computed from request values"}]
