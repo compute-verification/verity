@@ -1329,32 +1329,9 @@ def counters(text: str) -> dict[str, float]:
     return {k: tot[v] for k, v in SCHEDULE.items()}
 
 
-#: the histogram whose buckets give a load's steps by size: ``steps_upto_N``, the steps that scheduled at most N tokens
-#: (cumulative, as Prometheus keeps them; ``steps_upto_inf`` is every step)
-STEP_SIZES = "vllm:iteration_tokens_total_bucket"
-
-
-def step_sizes(text: str) -> dict[str, float]:
-    """The engine's steps by the tokens each scheduled (`STEP_SIZES`), each bucket summed over its label sets."""
-    tot: dict[str, float] = {}
-    for line in text.splitlines():
-        if line.split("{", 1)[0] != STEP_SIZES or 'le="' not in line:
-            continue
-        le = line.split('le="', 1)[1].split('"', 1)[0]
-        bound = "inf" if le == "+Inf" else f"{float(le):g}"
-        tot[f"steps_upto_{bound}"] = tot.get(f"steps_upto_{bound}", 0.0) + float(line.rsplit(" ", 1)[1])
-    return tot
-
-
 def scrape(port: int) -> dict[str, float]:
     with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=30) as r:
-        text = r.read().decode()
-    return counters(text) | step_sizes(text)
-
-
-def schedule_of(before: dict[str, float], after: dict[str, float]) -> dict[str, float]:
-    """A load's schedule: each counter's increase over it, a bucket the first reading lacked counted from 0."""
-    return {k: after[k] - before.get(k, 0.0) for k in after}
+        return counters(r.read().decode())
 
 
 # `research cancel` and `--timeout` SIGKILL the job 20 s after its SIGTERM, and the server runs in a session of its own:
@@ -2591,7 +2568,7 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
                 ok = bool(resets) and all(r["reset"] for r in resets)
             m |= {"load": name, "rep": rep, "prefix_cache_reset": ok, **({"record_mode": mode} if mode else {}),
                   **({"switched": rep > switch_after} if switch_after is not None else {}),
-                  "schedule": schedule_of(before, after),
+                  "schedule": {k: after[k] - before[k] for k in after},
                   "counts": {**({"tick": tick_counts(tail_records(srv, "tick.*.jsonl", tick_at))} if arm.tick else {}),
                              **({"topk_calls": {p: n - calls.get(p, 0) for p, n in topk_calls(topk_log).items()}}
                                 if topk_log else {})}}
@@ -3083,7 +3060,7 @@ def certified_client(a: argparse.Namespace, run: Callable[..., subprocess.Comple
                                 pass_prompts(LOADS[n], c, None, a.warm_s if warm else None, sizes.get(n)),
                                 run=run, clock=clock, now=now)
                 after = scrape(a.front)
-                return m | {"schedule": schedule_of(before, after)}
+                return m | {"schedule": {k: after[k] - before[k] for k in after}}
 
             if a.warm_s > 0:
                 w = send(next(iter(passes)), "warm", out / "warm", warm=True)

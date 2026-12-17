@@ -603,16 +603,6 @@ def test_counters_sum_each_over_its_label_sets_and_the_schedule_reads_them():
     assert S.schedule_metrics(drafting)["draft_accepted_share"] == 0.35
 
 
-def test_a_scrape_reads_the_steps_by_size_and_a_schedule_counts_a_new_bucket_from_zero():
-    text = METRICS + ('vllm:iteration_tokens_total_bucket{engine="0",le="8.0",model_name="m"} 30.0\n'
-                      'vllm:iteration_tokens_total_bucket{engine="1",le="8.0",model_name="m"} 5.0\n'
-                      'vllm:iteration_tokens_total_bucket{engine="0",le="+Inf",model_name="m"} 40.0\n')
-    assert S.step_sizes(text) == {"steps_upto_1": 3.0, "steps_upto_8": 35.0, "steps_upto_inf": 40.0}
-    # the counters the schedule has always read are read as they were, the buckets beside them
-    assert S.counters(text) == S.counters(METRICS)
-    assert S.schedule_of({"steps": 10.0}, {"steps": 25.0, "steps_upto_8": 7.0}) == {"steps": 15.0, "steps_upto_8": 7.0}
-
-
 def test_a_switch_leaves_a_counted_pass_on_each_side_and_closes_only_an_epoch(monkeypatch: pytest.MonkeyPatch,
                                                                              tmp_path: Path):
     assert S.switch_point(None, 3, 0) is None
