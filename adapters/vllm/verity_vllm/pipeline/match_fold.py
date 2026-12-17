@@ -1,117 +1,21 @@
-"""One fold of an observation log, for the Match driver's fold worker (`verity-vllm match --worker fold`).
-`fold_summary_result` folds the log under a profile and gives the `gates.FOLD_SUMMARY_SCHEMA` summary with the live fold
-result.  `persist_program` writes that result into a run directory: the Program (`program.json`), its instance sequence
-(`instances.jsonl`, its operand references in the form `instances_form` reads) and the access journal
-(`accesses.jsonl.gz`).  `run_input_bindings` binds each request's `run` Inputs of a workload root to the committed
-`run_values` identities of the required-value manifest."""
+"""A fold's realized Program written into a run directory (`persist_program`): the Program (`program.json`), its instance
+sequence (`instances.jsonl`, its operand references in the form `instances_form` reads) and the access journal
+(`accesses.jsonl.gz`), the record `check.match.global_match` and `check.match.batch_decomp` read."""
 
 from __future__ import annotations
 
-import importlib
 import json
-import sys
-import time
-from collections import Counter, defaultdict
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from verity_vllm import settings
-from verity_vllm.check import gates as G
-from verity_vllm.query.manifest.format import RUN_FAMILY, RUN_PARAM, canonical_identity
 from verity_vllm.records.schema_ids import (
     REALIZED_INSTANCES_PROGRESSIONS_SCHEMA,
     REALIZED_INSTANCES_SCHEMA,
     REALIZED_PROGRAM_SCHEMA,
 )
 
-__all__ = ["INSTANCES_FORM_ENV", "INSTANCES_SCHEMA", "INSTANCES_SCHEMA_V2", "PROGRAM_SCHEMA", "fold_summary_result",
-           "instances_form", "persist_program", "run_input_bindings"]
-
-
-def _max_rss_gb() -> float:
-    import resource
-    ru = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return ru / (1024 ** 3) if sys.platform == "darwin" else ru / (1024 ** 2)
-
-
-def fold_summary_result(log_path: str | Path, profile_name: str, *, with_program: bool = True, moe_construction: str | None = None, sampler_construction: str | None = None, registered_values: bool = False) -> tuple[dict, Any]:
-    """Fold one log: the `gates.FOLD_SUMMARY_SCHEMA` document and the live `FoldResult` (for `persist_program`).  `moe_construction`: the workload's
-    DECLARED construction, which a profile without a `with_moe_construction` hook cannot fold (FAILS by name); `sampler_construction` and `registered_values`: the Programs' (`--program-dir`)."""
-    from verity_vllm.check.fold_compare import load_profile
-    from verity_vllm.observe.events import Root, RunHeader
-    from verity_vllm.observe.fold.fold import fold, summarize
-    from verity_vllm.observe.fold.patterns.sampling import with_sampler_construction
-    from verity_vllm.observe.fold.profiles.gen_ov_moe_patterns import MoEFusedExperts
-    from verity_vllm.observe.log import read_log
-    from verity_vllm.program.frontend.target_profile import TargetProfile
-
-    t0 = time.time()
-    profile = load_profile(profile_name)
-    prof_mod = importlib.import_module(f"verity_vllm.observe.fold.profiles.{profile_name}")
-    if moe_construction not in (None, TargetProfile.DEFAULT_MOE_CONSTRUCTION):
-        hook = getattr(prof_mod, "with_moe_construction", None)
-        if hook is None:
-            raise SystemExit(f"workload declares moe_construction={moe_construction!r} but profile {profile_name} has no with_moe_construction hook: it cannot fold that construction (refused by name; the MOE-01 fold is NOT a substitute)")
-        profile = hook(profile, moe_construction)
-    profile = replace(with_sampler_construction(profile, sampler_construction), registered_values=registered_values)
-    events = list(read_log(log_path))
-    header = next((e for e in events if isinstance(e, RunHeader)), None)
-    result = fold(events, profile, strict=None, with_program=with_program)
-    summ = summarize(result)
-    scope_pattern = next((type(pt).__name__ for pt in profile.patterns if isinstance(pt, MoEFusedExperts)), None)
-    # roots, classified as resolve_log does (the profile's `root_class`, else `weight_field`)
-    classify = getattr(prof_mod, "root_class", None)
-    classes: Counter = Counter()
-    unknown: list[str] = []
-    seen: set[str] = set()
-    for ev in events:
-        if isinstance(ev, Root) and ev.name not in seen:
-            seen.add(ev.name)
-            if ev.role in ("weight", "buffer"):
-                cls = classify(ev.name) if classify else ("weight" if profile.weight_field(ev.name) else "unknown")
-                classes[cls] += 1
-                if cls == "unknown":
-                    unknown.append(ev.name)
-            else:
-                classes[ev.role] += 1
-    unbound = sorted({n.split("Root ")[1].split(" (")[0].strip("'") for n in result.notes if n.startswith("unbound root:")})
-    # per step
-    by_step: dict[int, Counter] = {}
-    for inst in result.instances:
-        by_step.setdefault(int(inst["step"]), Counter())[inst["spec"]] += 1
-    step_meta = {int(s["step"]): s for s in result.steps}
-    steps_sorted = sorted(set(by_step) | set(step_meta))
-    first = steps_sorted[0] if steps_sorted else 0
-    per_step = []
-    for s in steps_sorted:
-        m = step_meta.get(s, {})
-        per_step.append({"step": s, "phase": "prefill" if s == first else "decode", "rows": m.get("rows"),
-                         "n_instances": sum(by_step.get(s, Counter()).values()), "computes": m.get("computes"),
-                         "spec_histogram": dict(sorted(by_step.get(s, Counter()).items())), "unsupported": m.get("unsupported"),
-                         "errors": m.get("errors"), "seconds": m.get("seconds")})
-    tokens = {str(r): [int(t) for _, t in v] for r, v in result.sampled.items()}
-    sampled_steps = {str(r): [int(s) for s, _ in v] for r, v in result.sampled.items()}
-    requests = []
-    hdr_reqs = list(getattr(result, "requests", None) or ((header.workload or {}).get("requests") if header else None) or [])
-    for r in hdr_reqs:
-        rid = getattr(r, "request_id", None) if not isinstance(r, dict) else r.get("request_id")
-        ptl = getattr(r, "prompt_token_ids", None) if not isinstance(r, dict) else r.get("prompt_token_ids")
-        mt = getattr(r, "max_tokens", None) if not isinstance(r, dict) else r.get("max_tokens")
-        requests.append({"request_id": rid, "prompt_len": len(ptl or []), "max_tokens": mt, "n_tokens": len(tokens.get(str(rid), []))})
-    opaque = sum(1 for e in result.errors if str(e.get("class", "")).lower() in ("opaque", "prescribed"))
-    return {
-        "schema": G.FOLD_SUMMARY_SCHEMA, "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "log": str(log_path),
-        "profile": profile_name, "profile_id": profile.id, "with_program": with_program, "digest": result.digest, "spec": summ.get("spec"),
-        # the DECLARED construction the scope folded under (None = undeclared = indexed-read) and the pattern that did
-        "moe_construction": moe_construction, "moe_scope_pattern": scope_pattern, "sampler_construction": sampler_construction, "registered_values": registered_values,
-        "n_instances": len(result.instances), "n_steps": len(per_step), "unsupported": result.report.unsupported,
-        "unresolved": result.unresolved, "opaque_fallbacks": opaque, "errors": len(result.errors), "error_classes": summ.get("error_classes"),
-        "error_examples": summ.get("error_examples"), "unknown_roots": unknown, "root_classes": dict(classes), "unbound_roots": unbound,
-        "per_step": per_step, "tokens": tokens, "sampled_steps": sampled_steps, "requests": requests, "params": summ.get("params"),
-        "ret_type": summ.get("ret_type"), "memory": result.memory, "timings": result.timings, "seconds": round(time.time() - t0, 3),
-        "max_rss_gb": round(_max_rss_gb(), 3), "fold": summ,
-    }, result
+__all__ = ["INSTANCES_FORM_ENV", "INSTANCES_SCHEMA", "INSTANCES_SCHEMA_V2", "PROGRAM_SCHEMA", "instances_form", "persist_program"]
 
 
 PROGRAM_SCHEMA = REALIZED_PROGRAM_SCHEMA
@@ -254,53 +158,6 @@ def persist_program(result: Any, run_dir: Path, *, profile_name: str, log_path: 
                 f.write(_dumps(r2, separators=(",", ":")) + "\n")
         written["accesses"] = {"path": str(p), "bytes": p.stat().st_size, "n": len(acc)}
     return written
-
-
-# ---------------------------------------------------------------------------------------------------------
-# the root's `run` Inputs
-# ---------------------------------------------------------------------------------------------------------
-
-def run_input_bindings(address_map: dict, identities: list[dict], *, rank: int = 0) -> dict:
-    """Each request's `run` Input batches of the workload root, bound to the committed `run_values` identities of the required
-    manifest (`identities`, `RUN_FAMILY`, rank `rank`).  `run` (`RUN_PARAM`) is a Record of one `Array<leaves, Value<1>>` per field, so
-    the root holds it as one Input batch per field in field order (`workload.request_component`), `request[<id>].run[<k>]` (`run`
-    alone for one field), whose gates `WorkloadProgram.address_map` gives; field k is the request's row whose `leaves` are the k-th
-    of its `run`, and its batch has one gate a leaf.  A request whose rows don't tile its `run` batch by batch, or whose rows the map
-    has no `run` for, is refused by name and binds nothing.
-    -> {"bindings": [{request_id, input, field, gates, identity, engine_step}], "refused": [str]}"""
-    batches: dict[str, list[tuple[int, str, int, int]]] = defaultdict(list)
-    for r in address_map["requests"]:
-        for i in r["inputs"]:
-            name = str(i["name"])
-            if name == RUN_PARAM or (name.startswith(RUN_PARAM + "[") and name.endswith("]") and name[len(RUN_PARAM) + 1:-1].isdecimal()):
-                k = int(name[len(RUN_PARAM) + 1:-1]) if name != RUN_PARAM else 0
-                batches[f"r{int(r['index'])}"].append((k, str(i["global"]), int(i["gates"][0]), int(i["gates"][1])))
-    fields: dict[str, list[dict]] = defaultdict(list)
-    for row in identities:
-        if row.get("family") == RUN_FAMILY and int(row.get("rank", 0)) == rank:
-            fields[str(row["request_id"])].append(row)
-    bindings: list[dict] = []
-    refused: list[str] = []
-    for rid in sorted(set(batches) | set(fields), key=lambda q: (len(q), q)):
-        rows = sorted(fields.get(rid, ()), key=lambda x: int(x["leaves"][0]))
-        held = sorted(batches.get(rid, ()))
-        if not held:
-            refused.append(f"{rid}: {len(rows)} run values and no `{RUN_PARAM}` Input in the address map")
-            continue
-        spans = [(int(x["leaves"][0]), int(x["leaves"][1])) for x in rows]
-        sizes = [(k, b - a) for k, _p, a, b in held]
-        tiled = len(spans) == len(held) and [k for k, _ in sizes] == list(range(len(held)))
-        lo = 0
-        for (a, b), (_k, n) in zip(spans, sizes):
-            tiled = tiled and a == lo and b - a == n
-            lo = b
-        if not tiled:
-            refused.append(f"{rid}: its run values' leaves {spans} don't tile its `{RUN_PARAM}` Input batches {sizes} (field k, one gate a leaf)")
-            continue
-        for row, (k, param, a, b) in zip(rows, held):
-            bindings.append({"request_id": rid, "input": param, "field": f"{row['op_path']}/{row['output_member']}", "gates": [a, b],
-                             "identity": canonical_identity(row), "engine_step": row.get("engine_step")})
-    return {"bindings": bindings, "refused": refused}
 
 
 _JSON_PRIMS = frozenset((str, int, float, bool, type(None)))

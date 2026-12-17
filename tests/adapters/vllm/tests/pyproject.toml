@@ -140,7 +140,6 @@ parts = 3
 tests = [
     "check/test_g4_addressed_instances.py",
     "check/test_verdict.py",
-    "observe/test_gen_batch_engine_arg.py",
     "pipeline/test_workload_fetch.py",
     "pipeline/test_workload_file.py",
 ]
@@ -148,7 +147,6 @@ paths = ["adapters/vllm/verity_vllm/pipeline"]
 
 [[tool.verity.tests.reads]]
 tests = [
-    "check/test_gates_fixtures.py",
     "engine/test_env.py",
     "observe/test_fold_build_versions.py",
     "program/predict/test_predict.py",

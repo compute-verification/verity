@@ -32,7 +32,7 @@ Verity itself knows nothing of vLLM.
 | --- | --- |
 | `serve-openai` | the committing endpoint |
 | `row run\|stage\|chain` | a workload's Build, Match and Commit (`chain` also publishes its record) |
-| `build`, `match` | one stage of one workload |
+| `build` | one stage of one workload |
 | `predict row\|compare\|emit` | the Build of record from the workload alone; held to a traced Build; a switched workload's Build |
 | `advice` | a served run's advice, from its step trace and Commit record |
 | `serving-rows` | a sealed Commit's serving rows and registration |
@@ -127,7 +127,7 @@ verity_vllm/
   observe/           the observer's capture of an engine run, folded back into a Program (fold/) for the Match
   acquire/           value acquisition: the acquisition plan, and the hooks and native taps it installs
   commit/            the Commit: the GPU committer (committer/) and the rows-sha512 scheme (step_rows.py)
-  check/             the checks: the Match (match/), replay, coverage, weights of record; a Commit's verdict (verdict.py)
+  check/             the checks: the Match (match/), replay, coverage, weights of record
   protocols/         the subprotocols' adapters: SPOT, PoUS, PoUB's node store on the engine (poub/)
     linear/          the linear-layer executor's interface
   records/           typed stage records, one for each kind one stage writes and another reads

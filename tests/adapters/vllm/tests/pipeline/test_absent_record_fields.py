@@ -1,7 +1,5 @@
 """What these readers make of a record that leaves an optional field out: the field absent, null and empty read alike.
 
-* `verity_vllm.pipeline.match`: the realized shape of a run counts a request's tokens only where its record states no count, reads
-  the engine's steps at the record's top, else under its `timing`, and the steps kept under either of two names.
 * `verity_vllm.pipeline.match_fold`: the Program writer's request table and instance rows list nothing for a request with no
   prompt ids or samples and an instance with no views.
 * `verity_vllm.pipeline.global_program`: a component states its applicability at its record's top, else under `artifact`; a
@@ -24,7 +22,6 @@ from verity_vllm import gc_tuning
 from verity_vllm.pipeline import build as B
 from verity_vllm.pipeline import cli
 from verity_vllm.pipeline import global_program as GP
-from verity_vllm.pipeline import match as RC
 from verity_vllm.pipeline import match_fold as MF
 from verity_vllm.program.frontend.target_profile import TargetProfile
 
@@ -48,98 +45,6 @@ def _the_collector_as_pytest_has_it(monkeypatch):
 
 class _Engine:
     cp = {"repo": "tiny/model", "revision": "abc"}
-
-
-def _plan(tmp_path, monkeypatch) -> RC.Plan:
-    """A run directory's plan, with nothing captured yet."""
-    monkeypatch.setattr(RC, "profile_config", lambda name: None)
-    run = tmp_path / "run"
-    run.mkdir()
-    (tmp_path / "wl.json").write_text(json.dumps({"requests": []}))
-    (run / RC.G.ARTIFACTS.get("run", "run.json")).write_text(json.dumps(
-        {"case": "B0", "workload_path": str(tmp_path / "wl.json"), "profile": "p", "config_id": "x", "snapshot_steps": [0, 1],
-         "snapshot_max_bytes": 777}))
-    a = cli.parse("match", ["--run-dir", str(run), "--phase", "cpu"], {})
-    RC._defaults_from_run_dir(a)
-    plan = RC.Plan(a)
-    plan.capture_dir.mkdir()
-    return plan
-
-
-@pytest.mark.parametrize("stated, lens", [
-    ({}, (0, 0)),
-    ({"prompt_token_ids": None, "generated_token_ids": []}, (0, 0)),
-    ({"prompt_token_ids": [1, 2, 3], "generated_token_ids": [7, 8]}, (3, 2)),
-    ({"prompt_len": 5, "n_generated": 4, "prompt_token_ids": [1], "generated_token_ids": []}, (5, 4)),
-    ({"prompt_len": None, "n_generated": 0, "prompt_token_ids": [1, 2], "generated_token_ids": [7]}, (None, 0)),
-])
-def test_the_realized_shape_counts_a_request_s_tokens_only_where_its_record_states_no_count(tmp_path, monkeypatch, stated, lens):
-    plan = _plan(tmp_path, monkeypatch)
-    (plan.capture_dir / "tokens.json").write_text(json.dumps({"requests": [{"request_id": "r0", "first_step": 0, "finish_step": 1, **stated}]}))
-    real = RC.write_realized(plan)
-    assert real is not None and (real["prompt_lens"], real["n_generated"]) == ([lens[0]], [lens[1]])
-    assert real["max_concurrent_requests"] == 1 and json.loads(plan.p("run").read_text())["realized"] == real
-
-
-@pytest.mark.parametrize("tokens, steps", [
-    ({}, None), ({"timing": None}, None), ({"timing": {}}, None), ({"engine_steps": None, "timing": {"other": 1}}, None),
-    ({"timing": {"engine_steps": 9}}, 9), ({"engine_steps": 0, "timing": {"engine_steps": 9}}, 9),
-    ({"engine_steps": 4}, 4), ({"engine_steps": 4, "timing": {"engine_steps": 9}}, 4), ({"engine_steps": 4, "timing": None}, 4),
-])
-def test_the_realized_engine_steps_are_the_record_s_own_else_its_timing_s_else_none(tmp_path, monkeypatch, tokens, steps):
-    plan = _plan(tmp_path, monkeypatch)
-    (plan.capture_dir / "tokens.json").write_text(json.dumps({"requests": [], **tokens}))
-    real = RC.write_realized(plan)
-    assert real is not None and (real["engine_steps_capture"], real["engine_steps_control"]) == (steps, None)
-    plan.control_tokens_path().parent.mkdir()
-    plan.control_tokens_path().write_text(json.dumps({"requests": [], **tokens}))
-    real = RC.write_realized(plan)
-    assert real is not None and (real["engine_steps_capture"], real["engine_steps_control"]) == (steps, steps)
-    (plan.capture_dir / "tokens.json").unlink()
-    real = RC.write_realized(plan)
-    assert real is not None and (real["engine_steps_capture"], real["engine_steps_control"]) == (None, steps)
-
-
-def test_a_run_with_no_tokens_record_has_no_realized_shape(tmp_path, monkeypatch):
-    plan = _plan(tmp_path, monkeypatch)
-    assert RC.write_realized(plan) is None and "realized" not in json.loads(plan.p("run").read_text())
-
-
-@pytest.mark.parametrize("control", [None, "null", "not json"])
-@pytest.mark.parametrize("empty", ["{}", "[]", "0", '""', "false", "0.0"])
-def test_an_empty_capture_document_beside_no_control_s_raises_and_leaves_no_realized_shape(tmp_path, monkeypatch, empty, control):
-    plan = _plan(tmp_path, monkeypatch)
-    (plan.capture_dir / "tokens.json").write_text(empty)
-    if control is not None:
-        plan.control_tokens_path().parent.mkdir()
-        plan.control_tokens_path().write_text(control)
-    with pytest.raises(AttributeError, match="'NoneType' object has no attribute 'get'"):
-        RC.write_realized(plan)
-    assert "realized" not in json.loads(plan.p("run").read_text())
-
-
-def test_an_empty_capture_document_gives_way_to_the_control_s(tmp_path, monkeypatch):
-    plan = _plan(tmp_path, monkeypatch)
-    (plan.capture_dir / "tokens.json").write_text("{}")
-    plan.control_tokens_path().parent.mkdir()
-    plan.control_tokens_path().write_text(json.dumps({"requests": [{"request_id": "r0", "first_step": 0, "finish_step": 1}]}))
-    real = RC.write_realized(plan)
-    assert real is not None and [r["request_id"] for r in real["requests"]] == ["r0"]
-
-
-@pytest.mark.parametrize("kept, steps", [
-    ('{"steps": [3, 1, 1]}', [1, 3]), ('{"snapshot_steps": ["2", 0]}', [0, 2]), ('{"steps": [4], "snapshot_steps": [5]}', [4]),
-    ('{"steps": [], "snapshot_steps": [5]}', [5]), ('{"steps": null, "snapshot_steps": [5, 6]}', [5, 6]),
-    ("{}", None), ('{"steps": null, "snapshot_steps": null}', None), ('{"steps": [], "snapshot_steps": []}', None),
-    ("[1, 2]", None), ('{"steps": ["x"]}', None), ("not json", None), (None, None),
-])
-def test_the_realized_snapshot_steps_are_the_ones_the_capture_kept_under_either_name(tmp_path, monkeypatch, kept, steps):
-    plan = _plan(tmp_path, monkeypatch)
-    (plan.capture_dir / "tokens.json").write_text(json.dumps({"requests": []}))
-    if kept is not None:
-        (plan.snapshots / "snapshots.json").write_text(kept)
-    real = RC.write_realized(plan)
-    assert real is not None and real["snapshot_steps_realized"] == steps
 
 
 def _fold(**stated) -> SimpleNamespace:

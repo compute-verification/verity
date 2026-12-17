@@ -1,5 +1,5 @@
 """The Match's fold binds the top-p select under the sampler construction the Build's Programs declare (`sampling_event.
-program_sampler_construction`, passed as `pipeline.match --program-dir`), never under the capture target's default alone.
+program_sampler_construction`), never under the capture target's default alone.
 
 A request Program's select is specialised on the registered split count (`GumbelTopPTokenSelect_v2{V,S}`, `registry.topp_words`),
 which has no shared-greedy form: it compares as the plain `GumbelTopPTokenSelect_v1{V}` (`split_selects.as_fold_selects`), so its fold
@@ -135,17 +135,3 @@ def test_a_declared_target_construction_still_holds_without_program_dirs():
     assert _fold_select(V, TokenSelectGumbelTopP(), tp) == bind(SM.GumbelTopPTokenSelect, V=V).id
     with pytest.raises(Refused, match="not one of"):
         with_sampler_construction(_profile(TokenSelectGumbelTopP()), "plain")
-
-
-def test_the_match_driver_passes_the_programs_construction_to_every_fold(tmp_path):
-    from verity_vllm.pipeline import cli
-    from verity_vllm.pipeline.match import Plan
-    d, _select = _program_dir(tmp_path, 64, 4)
-    wl = tmp_path / "workload.json"
-    wl.write_text(json.dumps({"requests": [{"request_id": "r-0", "prompt_token_ids": [1, 2, 3], "max_tokens": 2}]}))
-    base = ["--case", "LLAMA32_1B", "--profile", "generic", "--workload", str(wl), "--out", str(tmp_path / "match")]
-    plan = Plan(cli.parse("match", [*base, "--program-dir", str(d)], {}))
-    for stage in ("fold", "fold_2"):
-        cmd = plan.cmd(stage)
-        assert cmd[cmd.index("--sampler-construction") + 1] == PLAIN, stage
-    assert "--sampler-construction" not in Plan(cli.parse("match", base, {})).cmd("fold")

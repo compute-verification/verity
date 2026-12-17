@@ -81,7 +81,7 @@ from verity_vllm.observe.fold.resolver import (
     WitnessParam,
 )
 from verity_vllm.observe.log import dumps as log_dumps
-from verity_vllm.pipeline.match import persist_program
+from verity_vllm.pipeline.match_fold import persist_program
 
 BS = 4
 A_IDS, A_POS, A_KC, A_VC = 10, 11, 12, 13

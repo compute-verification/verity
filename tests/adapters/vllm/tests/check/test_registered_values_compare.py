@@ -15,7 +15,6 @@ from verity_vllm.check.match import supplied_inputs as SI
 from verity_vllm.errors import Refused
 from verity_vllm.observe.fold.fold import fold
 from verity_vllm.observe.fold.supplied import program_registered_values
-from verity_vllm.pipeline.match import Plan
 from verity_vllm.pipeline.match_fold import persist_program
 
 
@@ -73,19 +72,10 @@ def _build_dir(tmp_path, name, registered):
     return str(d)
 
 
-def test_the_match_folds_under_registered_values_when_the_builds_programs_register_them(tmp_path):
-    """The Match's folds bind the value-input Definitions exactly when the Build's Programs register their values (`result.json`
-    `program.supplied`), so a `registered_values` row compares like with like; Programs that disagree are refused by name."""
-    from verity_vllm.pipeline import cli
+def test_the_programs_register_values_when_every_build_s_program_registers_them(tmp_path):
+    """The Build's Programs register their values (`result.json` `program.supplied`) together or not at all: Programs that
+    disagree are refused by name."""
     reg, const = _build_dir(tmp_path, "reg", True), _build_dir(tmp_path, "const", False)
     assert program_registered_values([reg]) and not program_registered_values([const]) and not program_registered_values([])
     with pytest.raises(Refused, match="some Programs register"):
         program_registered_values([reg, const])
-    wl = tmp_path / "workload.json"
-    wl.write_text(json.dumps({"requests": [{"request_id": "r-0", "prompt_token_ids": [1, 2, 3], "max_tokens": 2}]}))
-    base = ["--case", "LLAMA32_1B", "--profile", "generic", "--workload", str(wl), "--out", str(tmp_path / "match")]
-    for dirs, want in (([reg], True), ([const], False)):
-        plan = Plan(cli.parse("match", [*base, *(a for d in dirs for a in ("--program-dir", d))], {}))
-        assert all(("--registered-values" in plan.cmd(s)) == want for s in ("fold", "fold_2"))
-    a = cli.parse("match", ["--worker", "fold", "--log", "l", "--profile", "generic", "--out", "o", "--registered-values"], {})
-    assert a.registered_values is True

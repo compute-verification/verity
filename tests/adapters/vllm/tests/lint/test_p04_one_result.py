@@ -2,11 +2,10 @@
 
 Checked today, against ``allowlists/p04_one_result.json``:
 
-* ``verdict-import``: the rule's import contract, "``check.verdict`` imports only ``check.result`` and the property
-  record", the verdict codes ``check.codes`` they carry (core's until the layout move), and the typed stage records the
-  rules read (``records``, which holds the property record as ``records.property_record`` and imports nothing else in
-  ``verity_vllm``) (``VERDICT_ALLOWED``).  Any other integration import made by the modules ``check/verdict.py``
-  absorbs (``_imports.VERDICT_MODULES``) is a violation.
+* ``verdict-import``: the import contract of the modules the verdict decides from (``_imports.VERDICT_MODULES``): they
+  import only ``check.result``, the verdict codes ``check.codes`` it carries, and the typed stage records the rules read
+  (``records``, which holds the property record as ``records.property_record`` and imports nothing else in
+  ``verity_vllm``) (``VERDICT_ALLOWED``).  Any other integration import they make is a violation.
   One entry per (importer, imported) module pair.
 * ``g-identifier``: a ``G1`` to ``G8`` token in an identifier (names, attributes, defs, classes, arguments, keywords).
 * ``g-literal``: a string literal in code (docstrings excepted) that starts with a ``G1`` to ``G8`` token, as in a

@@ -1,7 +1,7 @@
 """The workload's execution label decides enforce_eager -- never a harness literal.
 
-Torch-free part (run_config's laptop mirror) always runs; the adapter part (execution_of_workload / build_engine refusal) needs torch and
-runs on a pod (`/workspace/venv-cu129/bin/python -m pytest tests/engine/test_execution_label.py`).  The build_engine
+The adapter (execution_of_workload / build_engine refusal) needs torch and runs on a pod
+(`/workspace/venv-cu129/bin/python -m pytest tests/engine/test_execution_label.py`).  The build_engine
 refusal is exercised WITHOUT a GPU: the mismatch is raised before LLM() (monkeypatched to fail loudly if reached).
 """
 from __future__ import annotations
@@ -12,9 +12,7 @@ import pytest
 
 from tests import fake_vllm
 
-pytest.importorskip("verity_vllm.pipeline.match")
-from verity_vllm.pipeline import match as rc
-from verity_vllm.pipeline import match_workload
+from verity_vllm.engine.served import ENFORCE_EAGER
 
 EAGER_ROW = "llama32-1b__bf16__l40s__tp1__b1__i256__o32__mixed__greedy__bi-eager"
 COMPILED_ROW = "llama32-1b__bf16__l40s__tp1__b8__i1024__o128__mixed__greedy__bi-compiled"
@@ -31,27 +29,8 @@ def _wl(tmp_path, row_id: str | None, execution: str | None = None) -> str:
     return str(p)
 
 
-def test_run_config_mirror_reads_row_suffix(tmp_path):
-    assert rc._workload_execution(_wl(tmp_path, EAGER_ROW)) == "bi-eager"
-    assert rc._workload_enforce_eager(_wl(tmp_path, EAGER_ROW)) is True
-    assert rc._workload_execution(_wl(tmp_path, COMPILED_ROW)) == "bi-compiled"
-    assert rc._workload_enforce_eager(_wl(tmp_path, COMPILED_ROW)) is False
-
-
-def test_run_config_mirror_explicit_field_wins_and_undeclared_defaults_eager(tmp_path):
-    assert rc._workload_execution(_wl(tmp_path, EAGER_ROW, execution="bi-compiled")) == "bi-compiled"
-    assert rc._workload_execution(_wl(tmp_path, None)) is None
-    assert rc._workload_enforce_eager(_wl(tmp_path, None)) is True
-
-
-def test_run_config_mirror_refuses_unknown_label(tmp_path):
-    with pytest.raises(SystemExit):
-        rc._workload_enforce_eager(_wl(tmp_path, "x__bi-quantum"))
-
-
-# --------------------------------------------------------------------------------------------------------------- adapter (torch)
 def _va():
-    return pytest.importorskip("verity_vllm.engine.vllm_adapter")   # per test: the laptop (no torch) still runs the mirror tests above
+    return pytest.importorskip("verity_vllm.engine.vllm_adapter")   # per test: where torch is absent, each skips
 
 
 def test_adapter_execution_of_workload_and_labels():
@@ -69,7 +48,7 @@ def test_adapter_execution_of_workload_and_labels():
     assert va.execution_label_of(True) == "bi-eager" and va.execution_label_of(False) == "bi-compiled" and va.execution_label_of(None) is None
     assert va.execution_label_of(True, False) == "eager" and va.execution_label_of(False, False) == "compiled"
     assert va.execution_label_of(False, None) is None
-    assert va.EXECUTION_ENFORCE_EAGER is match_workload.ENFORCE_EAGER          # the laptop's table is the pod's
+    assert va.EXECUTION_ENFORCE_EAGER is ENFORCE_EAGER
 
 
 def test_load_workload_carries_row_id_and_execution(tmp_path):
