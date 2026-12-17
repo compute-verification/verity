@@ -173,7 +173,7 @@ class Recorder:
         self._root_forward = False                    # a root module's forward opened the "forward" phase (`capture`'s phase hooks)
         self.module_stack: list[str] = []
         self.after_call: Callable[[int, str, tuple, dict, Any], None] | None = None
-        self.after_launch: Callable[[int, str, dict], None] | None = None
+        self.after_launch: Callable[[int, str, dict, list[int]], None] | None = None
         self.counts = {"dispatch": 0, "triton": 0, "notes": 0, "reentered": 0}
         self.encode_s = 0.0
         self._cuda = torch.cuda.is_available()

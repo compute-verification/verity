@@ -348,8 +348,9 @@ PY_ENTRIES: dict[str, dict[str, Any]] = {role: e for F in FAMILY_FACTS.values() 
 #: ``pairs``'s entries (put in ascending order within each run, and the entries past ``count`` set to the pad id
 #: ``pairs`` has as many entries as, as the kernel's own fill does). And of the tensors it is handed, ``writes``, those it
 #: writes (any other it only reads: no value of it, not hashed), and ``rows``, by a buffer's path, the rows of its first
-#: dimension it writes (only those hashed): an ``index`` argument's entries divided by the ``per`` argument, or the
-#: first as many as the ``count`` argument has elements. Each fact cites the code it is read from (``provenance``).
+#: dimension it writes (only those hashed): an ``index`` argument's entries divided by the ``per`` argument, the
+#: first as many as the ``count`` argument has elements, or the first as many as the launch's ``grid`` has programs
+#: along that axis. Each fact cites the code it is read from (``provenance``).
 KERNEL_FACTS: dict[str, dict[str, Any]] = {
     "_flashmla_C.sparse_decode_fwd.default": {
         "path": "outs[2]", "unwritten": {"row": 32, "from": 28, "to": 32}, "writes": ["args[12]"],
@@ -374,6 +375,14 @@ KERNEL_FACTS: dict[str, dict[str, Any]] = {
                       "buffer) and the indexer cache (values and scales) only in the block slot_mapping's entry names, slot // "
                       "block size (MLA_CACHE_BLOCK_SIZE, indexer_cache_block_size: each cache's shape[1]), a negative slot none, "
                       "and nothing without a slot mapping; it loads every other pointer",
+    },
+    "vllm.v1.attention.backends.mla.indexer.PrepareUniformDecodeKernel.kernel": {
+        "writes": ["args.decode_seq_lens_ptr", "args.expanded_block_table_ptr", "args.decode_lens_ptr"],
+        "rows": {f"args.{c}": {"grid": 0} for c in ("decode_seq_lens_ptr", "expanded_block_table_ptr", "decode_lens_ptr")},
+        "provenance": "vLLM d9105ea80 v1/attention/backends/mla/indexer.py PrepareUniformDecodeKernel.kernel: program idx "
+                      "(program_id(0)) stores decode_seq_lens[idx], row idx of expanded_block_table (expanded_bt_stride "
+                      "entries, its block table row's copy) and decode_lens[idx]; it loads seq_lens and block_table. Its launcher's grid is "
+                      "(num_decode_tokens,), and each buffer is the builder's whole one (max_num_batched_tokens rows)",
     },
     "verity_dsa_topk.persistent_topk.default": {
         "path": "args[3]", "scratch": True,

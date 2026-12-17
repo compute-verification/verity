@@ -657,10 +657,10 @@ class Capture:
         except Exception as e:  # noqa: BLE001
             self.errors.append({"where": "snapshot", "step": st.step, "id": eid, "error": repr(e)[:300]})
 
-    def _after_launch(self, eid: int, fn: str, bound: dict) -> None:
+    def _after_launch(self, eid: int, fn: str, bound: dict, grid: list[int] | tuple[int, ...] = ()) -> None:
         st = self._cur
         if st is not None and self._digests is not None:
-            self._digests.call(st.step, eid, fn, (), {}, None, bound)
+            self._digests.call(st.step, eid, fn, (), {}, None, bound, grid)
         if st is None or st.step not in self.cfg.snapshot_steps:
             return
         if self.cfg.snapshot_wanted is not None and eid not in self.cfg.snapshot_wanted:

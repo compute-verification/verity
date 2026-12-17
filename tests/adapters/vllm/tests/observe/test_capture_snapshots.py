@@ -540,8 +540,8 @@ def test_a_tensor_a_kernel_only_reads_is_no_value_of_it_and_of_a_buffer_it_write
     q, out, pos = torch.ones(2, 4), torch.zeros(2, 4), torch.tensor([7, 8])
     st = capture._begin_step(SimpleNamespace(num_scheduled_tokens={}))
     capture._after_launch(1000, fn, {"pos_ptr": pos, "q_c_ptr": q, "q_c_out_ptr": out, "topk_indices_ptr": topk,
-                                     "slot_mapping_ptr": torch.tensor([5, -1]), "mla_cache_ptr": cache, "MLA_CACHE_BLOCK_SIZE": 2})
-    capture._after_launch(1001, fn, {"pos_ptr": pos, "slot_mapping_ptr": None, "mla_cache_ptr": cache, "MLA_CACHE_BLOCK_SIZE": 2})
+                                     "slot_mapping_ptr": torch.tensor([5, -1]), "mla_cache_ptr": cache, "MLA_CACHE_BLOCK_SIZE": 2}, [2])
+    capture._after_launch(1001, fn, {"pos_ptr": pos, "slot_mapping_ptr": None, "mla_cache_ptr": cache, "MLA_CACHE_BLOCK_SIZE": 2}, [2])
     capture._digests.end(st.step, capture.rec.next_id)
     capture._cur = None
     capture.close()
@@ -550,6 +550,31 @@ def test_a_tensor_a_kernel_only_reads_is_no_value_of_it_and_of_a_buffer_it_write
         (1000, "args.q_c_out_ptr", 32, hashlib.sha512(out.numpy().tobytes()).digest()),
         (1000, "args.topk_indices_ptr", 16, hashlib.sha512(topk[:2].numpy().tobytes()).digest()),
         (1000, "args.mla_cache_ptr", 6, hashlib.sha512(cache[2].numpy().tobytes()).digest())]
+
+
+def test_of_a_buffer_a_kernel_writes_a_row_of_for_each_program_only_the_launchs_rows_are_hashed(tmp_path, syncs):
+    """The indexer's `PrepareUniformDecodeKernel` writes row ``idx`` of each of its three buffers for each program
+    ``idx`` of its grid, and reads the lengths and the block table; a launch that states no grid hashes each whole."""
+    capture, runner = S._capture(tmp_path, ObserverConfig(triton=False, digest_dir=tmp_path / "digests", arena_bytes=1 << 16), S.STEPS)
+    fn = "vllm.v1.attention.backends.mla.indexer.PrepareUniformDecodeKernel.kernel"
+    lens, table = torch.tensor([3, 4], dtype=torch.int32), torch.arange(6, dtype=torch.int32).reshape(2, 3)
+    expanded, per, ones = torch.arange(5 * 3, dtype=torch.int32).reshape(5, 3), torch.arange(5, dtype=torch.int32), torch.ones(5, dtype=torch.int32)
+    bound = {"seq_lens_ptr": lens, "decode_seq_lens_ptr": per, "block_table_ptr": table, "expanded_block_table_ptr": expanded,
+             "decode_lens_ptr": ones, "max_decode_len": 2}
+    st = capture._begin_step(SimpleNamespace(num_scheduled_tokens={}))
+    capture._after_launch(1000, fn, bound, [4])
+    capture._after_launch(1001, fn, bound, [])
+    capture._digests.end(st.step, capture.rec.next_id)
+    capture._cur = None
+    capture.close()
+    index, rows = _digests(tmp_path / "digests")
+    assert [(int(r["event"]), index["paths"][r["path"]], int(r["nbytes"]), bytes(r["digest"])) for r in rows] == [
+        (1000, "args.decode_seq_lens_ptr", 16, hashlib.sha512(per[:4].numpy().tobytes()).digest()),
+        (1000, "args.expanded_block_table_ptr", 48, hashlib.sha512(expanded[:4].numpy().tobytes()).digest()),
+        (1000, "args.decode_lens_ptr", 16, hashlib.sha512(ones[:4].numpy().tobytes()).digest()),
+        (1001, "args.decode_seq_lens_ptr", 20, hashlib.sha512(per.numpy().tobytes()).digest()),
+        (1001, "args.expanded_block_table_ptr", 60, hashlib.sha512(expanded.numpy().tobytes()).digest()),
+        (1001, "args.decode_lens_ptr", 20, hashlib.sha512(ones.numpy().tobytes()).digest())]
 
 
 def test_a_buffer_a_kernel_keeps_its_own_state_in_is_not_hashed(tmp_path, syncs):

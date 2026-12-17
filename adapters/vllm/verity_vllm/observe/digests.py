@@ -124,9 +124,10 @@ class Digests:
                                    None) if schema is not None else None
         return self._generators[op]
 
-    def call(self, step: int, eid: int, op: str, args: tuple, kwargs: dict, out: Any, bound: dict | None = None) -> None:
+    def call(self, step: int, eid: int, op: str, args: tuple, kwargs: dict, out: Any, bound: dict | None = None,
+             grid: list[int] | tuple[int, ...] = ()) -> None:
         """Take the values call ``eid`` of the step being hashed produced (the module's docstring) into its digests and
-        its signature: a dispatcher call's by ``args``, ``kwargs`` and ``out``, a launch's by ``bound``."""
+        its signature: a dispatcher call's by ``args``, ``kwargs`` and ``out``, a launch's by ``bound`` and its ``grid``."""
         if self._signature is None:
             return
         self._signature.update(op.encode())
@@ -145,7 +146,7 @@ class Digests:
                 if bound is not None:
                     for k, v in bound.items():
                         if isinstance(v, torch.Tensor) and _written(fact, f"args.{k}"):
-                            rows = _rows(fact, f"args.{k}", bound)
+                            rows = _rows(fact, f"args.{k}", bound, grid)
                             if rows is not False:
                                 self._tensor(eid, f"args.{k}", v, rows=rows)
                     return
@@ -255,16 +256,22 @@ def _written(fact: dict[str, Any] | None, path: str) -> bool:
     return writes is None or path.startswith("outs") or any(path == w or path.startswith(w + "[") for w in writes)
 
 
-def _rows(fact: dict[str, Any] | None, path: str, bound: dict) -> torch.Tensor | None | Literal[False]:
+def _rows(fact: dict[str, Any] | None, path: str, bound: dict,
+          grid: list[int] | tuple[int, ...] = ()) -> torch.Tensor | None | Literal[False]:
     """The rows of what a launch is handed at ``path`` that it writes, by its kernel's fact (`KERNEL_FACTS`'s ``rows``):
     of a buffer it writes at an index (``index``, a bound argument, each row ``per`` of them, another), the rows the
     index's entries name, a negative one none; of one it writes from its first row (``count``, the bound argument whose
-    elements are as many), those. None: the whole tensor; False: no row, where the index is not handed."""
+    elements are as many, or ``grid``, the launch's programs along that axis), those. None: the whole tensor, also where
+    the launch states no grid; False: no row, where the index is not handed."""
     spec = (fact or {}).get("rows", {}).get(path)
     if spec is None:
         return None
     if "count" in spec:
         return torch.arange(bound[spec["count"]].numel())
+    if "grid" in spec:
+        if len(grid) <= spec["grid"]:
+            return None
+        return torch.arange(min(int(grid[spec["grid"]]), int(bound[path.removeprefix("args.")].shape[0])))
     index = bound.get(spec["index"])
     if not isinstance(index, torch.Tensor):
         return False
