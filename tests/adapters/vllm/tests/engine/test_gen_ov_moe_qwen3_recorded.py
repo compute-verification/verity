@@ -4,7 +4,7 @@
 from rank 0 of the Qwen3-30B-A3B BF16 TP2 B1 i256 o32 capture (RTX PRO 6000, vLLM d9105ea80, batch-invariant eager; its `moe_scope_cut`
 Note names the source log and its sha256): the RunHeader, layer 24's weight Roots (`mlp.gate`, `w13`, `w2`), and for the prefill step
 (256 rows) and the first decode step (1 row) every event of the scope plus the block's all-reduce, which this serve issues right after
-the scope.  Folded with `resolve_log` and the rank profile, as `verity-vllm resolve-log` folds a whole log:
+the scope.  Folded with `resolve_log` and the rank profile:
   * the router's gate GEMM (`mlp.gate`'s `matmul_kernel_persistent`) launches inside the scope and resolves, ahead of the router, as the
     profile's GEMM for the record's target (cc 12.0, `blackwell_consumer`: `Gemm_v2{K=H,N=E,DOT=HopperBF16WgmmaDot16_v1}`; the
     synthetic header records no GPU, hence its `Gemm_v1`), writing the logits the router reads;

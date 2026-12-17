@@ -5,5 +5,4 @@ calls. The fold resolves each call against a pinned profile, which says what the
 compute, and folds the calls into a record Program, in the same form as the Program the Build derived. The Match then
 compares the two.
 
-It needs no torch. `verity-vllm resolve-log --profile PROFILE LOG` resolves one log against a profile and prints what
-each event resolved to; its `--help` gives the options. `fold.py`'s docstring has the fold's contract.
+It needs no torch. `fold.py`'s docstring has the fold's contract.
