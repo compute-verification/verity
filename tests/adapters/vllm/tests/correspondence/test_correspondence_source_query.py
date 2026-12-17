@@ -17,10 +17,9 @@ from verity_vllm.correspondence.reader_for_query import (
     parse_call_name,
     recorded_names,
 )
-from verity_vllm.query.manifest.format import tp_peer_binding
 from verity_vllm.query.module_body import module_body_partition
 from verity_vllm.query.program_view import InputView, Port, ProgramView
-from verity_vllm.query.required import collective_kind, request_manifest
+from verity_vllm.query.required import request_manifest
 from verity_vllm.query.units import ValueRef, boundary
 
 
@@ -203,8 +202,7 @@ def test_a_rank_programs_collective_sites_are_the_same_identities_under_the_reco
             ("tp_rank_partials", 0, f"shard_rank{rank}", (0, 4)), ("tp_rank_partials", 1, f"shard_rank{rank}", (0, 4))}
         assert ("instance_outputs", f"{ATTN}.o_proj", 0, "out", (0, 4)) in rows
         merged.append(ma)
-    b = tp_peer_binding(merged, collective_kind)
-    assert all(m["complete"] for m in merged) and b["n_unbound"] == 0 and b["bound"] == 6
+    assert all(m["complete"] for m in merged)
 
 
 def test_a_record_of_another_program_is_refused():

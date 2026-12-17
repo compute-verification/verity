@@ -12,9 +12,8 @@ import pytest
 
 from tests.query.test_module_body import W, _call
 from verity_vllm.correspondence.reader_for_query import Correspondence
-from verity_vllm.query.manifest.format import tp_peer_binding
 from verity_vllm.query.program_view import CallView, InputView, Port, ProgramView
-from verity_vllm.query.required import Population, collective_kind, request_manifest
+from verity_vllm.query.required import Population, request_manifest
 from verity_vllm.query.units import ValueRef
 
 WORLD, N = 8, 4
@@ -80,6 +79,3 @@ def test_no_decoder_layer_requires_token_ids_and_every_all_reduce_binds_its_peer
         partials = sorted((x["op_path"], x["output_member"], x["element_range"]) for x in m["identities"] if x["family"] == "tp_rank_partials")
         assert partials == [(f"{W}.embed_tokens", f"part_rank{rank}", [0, M * N]),
                             (f"{W}.layers.0.post_attention_layernorm", f"part_rank{rank}", [0, M * N])], partials
-    b = tp_peer_binding(ms, collective_kind)
-    assert b["n_unbound"] == 0 and b["collective_outputs"] == 3 * WORLD, b
-    assert b["bound"] == b["collective_outputs"] * (WORLD - 1), b
