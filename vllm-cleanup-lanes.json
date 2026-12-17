@@ -1,0 +1,2191 @@
+{
+ "stage1": {
+  "match": {
+   "retire_commands": [
+    "match",
+    "m1-capture",
+    "resolve-log"
+   ],
+   "modules": [
+    "verity_vllm/check/codes.py",
+    "verity_vllm/check/gate_base.py",
+    "verity_vllm/check/gate_rules.py",
+    "verity_vllm/check/gates.py",
+    "verity_vllm/check/result.py",
+    "verity_vllm/check/verdict.py",
+    "verity_vllm/observe/fold/resolve_log.py",
+    "verity_vllm/pipeline/match.py",
+    "verity_vllm/pipeline/match_fold.py",
+    "verity_vllm/pipeline/match_stage.py",
+    "verity_vllm/pipeline/match_workload.py",
+    "verity_vllm/pipeline/report.py"
+   ],
+   "lines": 3995
+  },
+  "build": {
+   "retire_commands": [
+    "build",
+    "gemm-correspondence"
+   ],
+   "modules": [
+    "verity_vllm/commit/memory_map.py",
+    "verity_vllm/pipeline/build.py",
+    "verity_vllm/pipeline/memory_map.py",
+    "verity_vllm/program/frontend/artifact.py",
+    "verity_vllm/program/frontend/inputs_trace.py",
+    "verity_vllm/program/frontend/loader_parity.py",
+    "verity_vllm/program/frontend/relabel.py",
+    "verity_vllm/program/gemm_target_correspondence.py"
+   ],
+   "lines": 1908
+  },
+  "probes": {
+   "retire_commands": [
+    "topp-split-probe",
+    "device-pin",
+    "served-pin",
+    "weights-tie",
+    "workload"
+   ],
+   "modules": [
+    "verity_vllm/pipeline/device_pin.py",
+    "verity_vllm/pipeline/topp_split_probe.py",
+    "verity_vllm/pipeline/workload.py",
+    "verity_vllm/program/predict/weights_tie.py"
+   ],
+   "lines": 1669
+  },
+  "keep-list": {
+   "modules": [
+    "verity_vllm/acquire/sources/router_softmax_source.py",
+    "verity_vllm/acquire/sources/vocab_range_source.py",
+    "verity_vllm/check/commit_rules.py",
+    "verity_vllm/check/cublas_route_pin.py",
+    "verity_vllm/compiler/advice_check.py",
+    "verity_vllm/definitions/numerics/deepgemm_schedule.py",
+    "verity_vllm/definitions/numerics/fa3_split_twins.py",
+    "verity_vllm/definitions/numerics/greedy_accept_twin.py",
+    "verity_vllm/definitions/numerics/merge_attn_states_model.py",
+    "verity_vllm/definitions/numerics/nvfp4_twins.py",
+    "verity_vllm/definitions/numerics/program_walk.py",
+    "verity_vllm/definitions/numerics/ref_prims_twins.py",
+    "verity_vllm/definitions/numerics/torch_blocks.py",
+    "verity_vllm/definitions/numerics/torch_sampler_twins.py",
+    "verity_vllm/definitions/numerics/torch_step.py",
+    "verity_vllm/observe/runtime_tree.py",
+    "verity_vllm/program/predict/mtp.py",
+    "verity_vllm/program/quarantine/__init__.py",
+    "verity_vllm/program/quarantine/collective/__init__.py",
+    "verity_vllm/program/quarantine/collective/allreduce.py",
+    "verity_vllm/query/compose.py",
+    "verity_vllm/query/router_softmax.py",
+    "verity_vllm/query/vocab_range.py",
+    "verity_vllm/records/commit_run.py"
+   ],
+   "lines": 4266
+  }
+ },
+ "stage1_tests_go": [
+  "tests/check/test_commit_rules.py",
+  "tests/ops/test_pod_bootstrap.py",
+  "tests/pipeline/test_card_blocks.py",
+  "tests/pipeline/test_derive_step_identity.py",
+  "tests/pipeline/test_match_workload.py",
+  "tests/pipeline/test_run_config_load_stages.py",
+  "tests/pipeline/test_seeded_draws.py",
+  "tests/pipeline/test_workload_case.py",
+  "tests/program/test_deepgemm_schedule.py"
+ ],
+ "stage1_tests_edit": {
+  "tests/acquire/test_glm53_sources.py": [
+   "verity_vllm.query.router_softmax"
+  ],
+  "tests/acquire/test_mla_attention_hidden.py": [
+   "verity_vllm.check.commit_rules"
+  ],
+  "tests/acquire/test_router_tap_src.py": [
+   "verity_vllm.query.router_softmax"
+  ],
+  "tests/acquire/test_source_installs.py": [
+   "verity_vllm.acquire.sources.router_softmax_source",
+   "verity_vllm.acquire.sources.vocab_range_source",
+   "verity_vllm.query.router_softmax",
+   "verity_vllm.query.vocab_range"
+  ],
+  "tests/acquire/test_vocab_range_source.py": [
+   "verity_vllm.acquire.sources.vocab_range_source",
+   "verity_vllm.query.compose",
+   "verity_vllm.query.vocab_range"
+  ],
+  "tests/check/test_absent_commit_fields.py": [
+   "verity_vllm.check.commit_rules",
+   "verity_vllm.check.cublas_route_pin"
+  ],
+  "tests/check/test_absent_fields.py": [
+   "verity_vllm.check.cublas_route_pin",
+   "verity_vllm.check.gates",
+   "verity_vllm.pipeline.report",
+   "verity_vllm.program.quarantine"
+  ],
+  "tests/check/test_absent_fold_fields.py": [
+   "verity_vllm.check.commit_rules",
+   "verity_vllm.check.cublas_route_pin"
+  ],
+  "tests/check/test_absent_oracle_fields.py": [
+   "verity_vllm.check.commit_rules",
+   "verity_vllm.check.cublas_route_pin"
+  ],
+  "tests/check/test_absent_weights_fields.py": [
+   "verity_vllm.check.commit_rules",
+   "verity_vllm.check.cublas_route_pin"
+  ],
+  "tests/check/test_batch_decomp_e2e.py": [
+   "verity_vllm.pipeline.match"
+  ],
+  "tests/check/test_batch_decomp_named_paths.py": [
+   "verity_vllm.pipeline.match"
+  ],
+  "tests/check/test_build_relocation.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/check/test_compiler_form.py": [
+   "verity_vllm.pipeline.build"
+  ],
+  "tests/check/test_engine_step_order.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/check/test_fold_sampler_construction.py": [
+   "verity_vllm.pipeline.build",
+   "verity_vllm.pipeline.match"
+  ],
+  "tests/check/test_fold_sampler_construction_of_record.py": [
+   "verity_vllm.pipeline.build",
+   "verity_vllm.pipeline.match"
+  ],
+  "tests/check/test_g4_addressed_instances.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/check/test_gate_ids.py": [
+   "verity_vllm.check.gates"
+  ],
+  "tests/check/test_gates_fixtures.py": [
+   "verity_vllm.check.gates",
+   "verity_vllm.pipeline.report",
+   "verity_vllm.program.quarantine"
+  ],
+  "tests/check/test_gen_adversarial.py": [
+   "verity_vllm.check.gates"
+  ],
+  "tests/check/test_glm53_rank_rehearsal.py": [
+   "verity_vllm.pipeline.match_fold"
+  ],
+  "tests/check/test_global_match.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/check/test_global_match_inputs.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/check/test_global_match_multi_weight_nodes.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/check/test_match_attribution.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/check/test_match_chronology_named.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/check/test_match_commands_log.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/check/test_match_layout_refusals.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/check/test_match_shared_state.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/check/test_match_unreadable_sources.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/check/test_per_request_named_failures.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/check/test_prefix_reads.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/check/test_program_compare_main.py": [
+   "verity_vllm.pipeline.build",
+   "verity_vllm.pipeline.match_fold"
+  ],
+  "tests/check/test_program_index_reuse.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/check/test_registered_values_compare.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold"
+  ],
+  "tests/check/test_replay_absent_fields.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/check/test_replay_definitions.py": [
+   "verity_vllm.program.frontend.inputs_trace"
+  ],
+  "tests/check/test_replay_operands.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/check/test_sampled_replay.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/check/test_sampled_replay_v2_addresses.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/check/test_tp2_d90_fixture.py": [
+   "verity_vllm.pipeline.build",
+   "verity_vllm.pipeline.match_fold"
+  ],
+  "tests/check/test_verdict.py": [
+   "verity_vllm.check.cublas_route_pin"
+  ],
+  "tests/commit/test_census_and_memory_map.py": [
+   "verity_vllm.commit.memory_map"
+  ],
+  "tests/commit/test_memory_map.py": [
+   "verity_vllm.commit.memory_map",
+   "verity_vllm.program.frontend.inputs_trace"
+  ],
+  "tests/commit/test_partition_of_record.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/compiler/test_network_attester_advice_check.py": [
+   "verity_vllm.compiler.advice_check"
+  ],
+  "tests/conftest.py": [
+   "verity_vllm.check.commit_rules",
+   "verity_vllm.check.gate_base",
+   "verity_vllm.check.gate_rules",
+   "verity_vllm.check.gates",
+   "verity_vllm.check.verdict"
+  ],
+  "tests/correspondence/test_correspondence_source_query.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/engine/collectives/collective_link.py": [
+   "verity_vllm.program.quarantine.collective.allreduce"
+  ],
+  "tests/engine/collectives/test_tp_collective.py": [
+   "verity_vllm.program.quarantine",
+   "verity_vllm.program.quarantine.collective",
+   "verity_vllm.program.quarantine.collective.allreduce"
+  ],
+  "tests/engine/int8_attention_capture_gpu.py": [
+   "verity_vllm.observe.fold.resolve_log"
+  ],
+  "tests/engine/int8_attention_cut.py": [
+   "verity_vllm.observe.fold.resolve_log"
+  ],
+  "tests/engine/test_execution_label.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_workload"
+  ],
+  "tests/engine/test_gen_llama.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.report"
+  ],
+  "tests/engine/test_gen_ov_easy.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.report"
+  ],
+  "tests/engine/test_gen_ov_moe_padded.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_workload"
+  ],
+  "tests/engine/test_gen_ov_moe_qwen3_recorded.py": [
+   "verity_vllm.observe.fold.resolve_log"
+  ],
+  "tests/engine/test_gen_ov_moe_qwen3_tp8_recorded.py": [
+   "verity_vllm.observe.fold.resolve_log"
+  ],
+  "tests/engine/test_gen_shared_moe_fp8_recorded.py": [
+   "verity_vllm.observe.fold.resolve_log"
+  ],
+  "tests/engine/test_int8_attention_recorded.py": [
+   "verity_vllm.observe.fold.resolve_log"
+  ],
+  "tests/lint/_imports.py": [
+   "verity_vllm.check.commit_rules",
+   "verity_vllm.check.gate_base",
+   "verity_vllm.check.gate_rules",
+   "verity_vllm.check.gates",
+   "verity_vllm.check.verdict"
+  ],
+  "tests/lint/test_core_modules.py": [
+   "verity_vllm.check.commit_rules",
+   "verity_vllm.check.gate_base",
+   "verity_vllm.check.gate_rules",
+   "verity_vllm.check.gates",
+   "verity_vllm.check.verdict"
+  ],
+  "tests/lint/test_p01_core_abstractions.py": [
+   "verity_vllm.check.commit_rules",
+   "verity_vllm.check.gate_base",
+   "verity_vllm.check.gate_rules",
+   "verity_vllm.check.gates",
+   "verity_vllm.check.verdict"
+  ],
+  "tests/lint/test_p02_value_checks.py": [
+   "verity_vllm.check.commit_rules",
+   "verity_vllm.check.gate_base",
+   "verity_vllm.check.gate_rules",
+   "verity_vllm.check.gates",
+   "verity_vllm.check.verdict"
+  ],
+  "tests/lint/test_p04_one_result.py": [
+   "verity_vllm.check.codes",
+   "verity_vllm.check.commit_rules",
+   "verity_vllm.check.gate_base",
+   "verity_vllm.check.gate_rules",
+   "verity_vllm.check.gates",
+   "verity_vllm.check.result",
+   "verity_vllm.check.verdict"
+  ],
+  "tests/lint/test_p09_layering.py": [
+   "verity_vllm.check.commit_rules",
+   "verity_vllm.check.gate_base",
+   "verity_vllm.check.gate_rules",
+   "verity_vllm.check.gates",
+   "verity_vllm.check.verdict"
+  ],
+  "tests/lint/test_p16_cli_callers.py": [
+   "verity_vllm.pipeline.build"
+  ],
+  "tests/observe/test_chunked_attribution.py": [
+   "verity_vllm.check.gates"
+  ],
+  "tests/observe/test_fold_dsa_index_cache.py": [
+   "verity_vllm.pipeline.match_fold"
+  ],
+  "tests/observe/test_fold_glm53_fp8_ds_mla_recorded.py": [
+   "verity_vllm.observe.fold.resolve_log"
+  ],
+  "tests/observe/test_gen_batch_engine_arg.py": [
+   "verity_vllm.observe.fold.resolve_log",
+   "verity_vllm.pipeline.match"
+  ],
+  "tests/observe/test_ref_integrity.py": [
+   "verity_vllm.check.gates",
+   "verity_vllm.pipeline.report",
+   "verity_vllm.program.quarantine"
+  ],
+  "tests/observe/test_resolve_log_command.py": [
+   "verity_vllm.observe.fold.resolve_log"
+  ],
+  "tests/observe/test_resolve_log_group_label.py": [
+   "verity_vllm.observe.fold.resolve_log"
+  ],
+  "tests/pipeline/served_experts.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/pipeline/served_rope.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/pipeline/test_absent_record_fields.py": [
+   "verity_vllm.pipeline.build",
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/pipeline/test_build_engine_args.py": [
+   "verity_vllm.pipeline.build"
+  ],
+  "tests/pipeline/test_circuit_db.py": [
+   "verity_vllm.pipeline.build",
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/pipeline/test_command_lines.py": [
+   "verity_vllm.pipeline.build",
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.topp_split_probe",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/pipeline/test_coverage_workloads.py": [
+   "verity_vllm.check.gates"
+  ],
+  "tests/pipeline/test_device_pin_probe.py": [
+   "verity_vllm.pipeline.device_pin"
+  ],
+  "tests/pipeline/test_done_source.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/pipeline/test_fallback_reads.py": [
+   "verity_vllm.pipeline.build",
+   "verity_vllm.pipeline.match"
+  ],
+  "tests/pipeline/test_global_program_refusals.py": [
+   "verity_vllm.pipeline.build",
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/pipeline/test_global_program_regress.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/pipeline/test_gpu_lease.py": [
+   "verity_vllm.pipeline.match"
+  ],
+  "tests/pipeline/test_match_fold_summary.py": [
+   "verity_vllm.check.gates",
+   "verity_vllm.pipeline.match_fold"
+  ],
+  "tests/pipeline/test_match_fold_worker.py": [
+   "verity_vllm.pipeline.match"
+  ],
+  "tests/pipeline/test_match_manifest_spec.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.report",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/pipeline/test_match_plan.py": [
+   "verity_vllm.observe.fold.resolve_log",
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.report"
+  ],
+  "tests/pipeline/test_match_run_dir.py": [
+   "verity_vllm.pipeline.match"
+  ],
+  "tests/pipeline/test_match_stage.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_stage"
+  ],
+  "tests/pipeline/test_memory_map.py": [
+   "verity_vllm.commit.memory_map",
+   "verity_vllm.pipeline.memory_map",
+   "verity_vllm.program.frontend.inputs_trace"
+  ],
+  "tests/pipeline/test_redteam_pinned_cublas_route.py": [
+   "verity_vllm.check.cublas_route_pin"
+  ],
+  "tests/pipeline/test_replay_import_loads.py": [
+   "verity_vllm.check.cublas_route_pin"
+  ],
+  "tests/pipeline/test_run_config_dry_run.py": [
+   "verity_vllm.observe.fold.resolve_log",
+   "verity_vllm.pipeline.match"
+  ],
+  "tests/pipeline/test_run_input_bindings.py": [
+   "verity_vllm.pipeline.match_fold"
+  ],
+  "tests/pipeline/test_serve_builder.py": [
+   "verity_vllm.pipeline.build"
+  ],
+  "tests/pipeline/test_serve_day.py": [
+   "verity_vllm.pipeline.build"
+  ],
+  "tests/pipeline/test_serve_release.py": [
+   "verity_vllm.records.commit_run"
+  ],
+  "tests/pipeline/test_serve_seal.py": [
+   "verity_vllm.records.commit_run"
+  ],
+  "tests/pipeline/test_served_inputs.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/pipeline/test_serving_rows_boolean.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/pipeline/test_serving_rows_bundle.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/pipeline/test_serving_rows_served_experts.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/pipeline/test_snapshot_cap.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/pipeline/test_topp_split_probe_check.py": [
+   "verity_vllm.pipeline.topp_split_probe"
+  ],
+  "tests/pipeline/test_topp_split_probe_produce.py": [
+   "verity_vllm.pipeline.topp_split_probe"
+  ],
+  "tests/pipeline/test_workload.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_aot.py": [
+   "verity_vllm.program.frontend.inputs_trace"
+  ],
+  "tests/program/predict/test_aot_row.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_batch.py": [
+   "verity_vllm.pipeline.topp_split_probe"
+  ],
+  "tests/program/predict/test_block_counts.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_census.py": [
+   "verity_vllm.program.frontend.inputs_trace"
+  ],
+  "tests/program/predict/test_class_of_record_plans.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_close_record.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_common.py": [
+   "verity_vllm.program.frontend.inputs_trace"
+  ],
+  "tests/program/predict/test_dsa_dense_prefill.py": [
+   "verity_vllm.pipeline.workload",
+   "verity_vllm.program.frontend.inputs_trace"
+  ],
+  "tests/program/predict/test_dsa_fp8_cache.py": [
+   "verity_vllm.pipeline.workload",
+   "verity_vllm.program.frontend.inputs_trace"
+  ],
+  "tests/program/predict/test_dsa_long_rows.py": [
+   "verity_vllm.pipeline.workload",
+   "verity_vllm.program.frontend.inputs_trace"
+  ],
+  "tests/program/predict/test_dsa_refusals.py": [
+   "verity_vllm.program.frontend.inputs_trace"
+  ],
+  "tests/program/predict/test_dsa_step_history.py": [
+   "verity_vllm.pipeline.workload",
+   "verity_vllm.program.frontend.inputs_trace"
+  ],
+  "tests/program/predict/test_inference_blocks.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_naming.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_node.py": [
+   "verity_vllm.program.frontend.inputs_trace"
+  ],
+  "tests/program/predict/test_predict.py": [
+   "verity_vllm.program.frontend.inputs_trace"
+  ],
+  "tests/program/predict/test_reads.py": [
+   "verity_vllm.pipeline.workload",
+   "verity_vllm.program.frontend.inputs_trace"
+  ],
+  "tests/program/predict/test_row_floor_door.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_steps.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_steps_advice_code.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_weights_tie.py": [
+   "verity_vllm.pipeline.workload",
+   "verity_vllm.program.predict.weights_tie"
+  ],
+  "tests/program/predict/test_window_circuit.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_window_circuit_fa3.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_window_circuit_int8.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_window_circuit_pearl.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_window_circuit_tables.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_window_lowering.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_window_rows.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_window_served_check.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_window_steps.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/test_window_strings.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/predict/weights_tie_fixture.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/test_applicability.py": [
+   "verity_vllm.pipeline.build",
+   "verity_vllm.program.frontend.artifact"
+  ],
+  "tests/program/test_attention_boundaries.py": [
+   "verity_vllm.check.commit_rules",
+   "verity_vllm.check.gate_base",
+   "verity_vllm.check.gate_rules",
+   "verity_vllm.check.gates",
+   "verity_vllm.check.verdict"
+  ],
+  "tests/program/test_compact.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/test_dense_family_boundary.py": [
+   "verity_vllm.check.commit_rules",
+   "verity_vllm.check.gate_base",
+   "verity_vllm.check.gate_rules",
+   "verity_vllm.check.gates",
+   "verity_vllm.check.verdict"
+  ],
+  "tests/program/test_fa3_split.py": [
+   "verity_vllm.definitions.numerics.fa3_split_twins"
+  ],
+  "tests/program/test_gemm_target_correspondence.py": [
+   "verity_vllm.program.gemm_target_correspondence"
+  ],
+  "tests/program/test_greedy_accept.py": [
+   "verity_vllm.definitions.numerics.greedy_accept_twin"
+  ],
+  "tests/program/test_harden_guards.py": [
+   "verity_vllm.pipeline.build",
+   "verity_vllm.program.frontend.artifact"
+  ],
+  "tests/program/test_int8_exact_profile.py": [
+   "verity_vllm.program.frontend.artifact"
+  ],
+  "tests/program/test_launch_batch.py": [
+   "verity_vllm.pipeline.build"
+  ],
+  "tests/program/test_masked_mha_fa4.py": [
+   "verity_vllm.definitions.numerics.merge_attn_states_model"
+  ],
+  "tests/program/test_moe_fp8_definition_imports.py": [
+   "verity_vllm.check.commit_rules",
+   "verity_vllm.check.gate_base",
+   "verity_vllm.check.gate_rules",
+   "verity_vllm.check.gates",
+   "verity_vllm.check.verdict"
+  ],
+  "tests/program/test_nvfp4.py": [
+   "verity_vllm.definitions.numerics.nvfp4_twins"
+  ],
+  "tests/program/test_predict_mtp.py": [
+   "verity_vllm.program.frontend.inputs_trace",
+   "verity_vllm.program.predict.mtp"
+  ],
+  "tests/program/test_prims_serve_boundaries.py": [
+   "verity_vllm.check.commit_rules",
+   "verity_vllm.check.gate_base",
+   "verity_vllm.check.gate_rules",
+   "verity_vllm.check.gates",
+   "verity_vllm.check.verdict"
+  ],
+  "tests/program/test_ragged_mha_trtllm.py": [
+   "verity_vllm.definitions.numerics.merge_attn_states_model"
+  ],
+  "tests/program/test_ref_prims.py": [
+   "verity_vllm.definitions.numerics.ref_prims_twins"
+  ],
+  "tests/program/test_sampling_policy.py": [
+   "verity_vllm.pipeline.build",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/program/test_target_profile.py": [
+   "verity_vllm.program.frontend.artifact"
+  ],
+  "tests/program/test_topp_split_geometry.py": [
+   "verity_vllm.pipeline.topp_split_probe"
+  ],
+  "tests/program/test_topp_split_geometry_of_record.py": [
+   "verity_vllm.pipeline.topp_split_probe"
+  ],
+  "tests/properties/deepgemm_capture_gpu.py": [
+   "verity_vllm.definitions.numerics.deepgemm_schedule"
+  ],
+  "tests/properties/glm53_b300_prefill_capture_gpu.py": [
+   "verity_vllm.definitions.numerics.merge_attn_states_model"
+  ],
+  "tests/properties/glm53_fa3_prefill_capture_gpu.py": [
+   "verity_vllm.definitions.numerics.fa3_split_twins"
+  ],
+  "tests/properties/quarantine_lint.py": [
+   "verity_vllm.program.quarantine"
+  ],
+  "tests/properties/router_tap_exactness.py": [
+   "verity_vllm.query.router_softmax"
+  ],
+  "tests/properties/router_tap_exactness_gpu.py": [
+   "verity_vllm.acquire.sources.router_softmax_source",
+   "verity_vllm.query.router_softmax"
+  ],
+  "tests/properties/test_deepgemm_capture.py": [
+   "verity_vllm.definitions.numerics.deepgemm_schedule"
+  ],
+  "tests/properties/test_glm53_fa3_prefill_capture.py": [
+   "verity_vllm.definitions.numerics.fa3_split_twins"
+  ],
+  "tests/properties/test_quarantine_lint.py": [
+   "verity_vllm.program.quarantine"
+  ],
+  "tests/properties/test_record.py": [
+   "verity_vllm.program.quarantine"
+  ],
+  "tests/properties/test_router_tap_exactness.py": [
+   "verity_vllm.acquire.sources.router_softmax_source",
+   "verity_vllm.query.router_softmax"
+  ],
+  "tests/properties/test_vocab_range_exactness.py": [
+   "verity_vllm.query.vocab_range"
+  ],
+  "tests/properties/vocab_range_exactness.py": [
+   "verity_vllm.query.vocab_range"
+  ],
+  "tests/properties/vocab_range_exactness_gpu.py": [
+   "verity_vllm.acquire.sources.vocab_range_source",
+   "verity_vllm.query.vocab_range"
+  ],
+  "tests/protocols/test_protocol_options.py": [
+   "verity_vllm.program.frontend.artifact"
+  ],
+  "tests/protocols/test_protocol_options_engine.py": [
+   "verity_vllm.program.frontend.artifact"
+  ],
+  "tests/query/test_boolean_manifest.py": [
+   "verity_vllm.pipeline.build"
+  ],
+  "tests/query/test_call_partition.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/query/test_compose_engine_steps.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/query/test_cross_call.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/query/test_glm53_manifest_names.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/query/test_import_load.py": [
+   "verity_vllm.query.router_softmax",
+   "verity_vllm.query.vocab_range"
+  ],
+  "tests/query/test_interior_value_policies.py": [
+   "verity_vllm.query.router_softmax",
+   "verity_vllm.query.vocab_range"
+  ],
+  "tests/query/test_manifest_format.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/query/test_module_body.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/query/test_narrowed_producers.py": [
+   "verity_vllm.pipeline.build"
+  ],
+  "tests/query/test_required_refusals.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/query/test_router_softmax.py": [
+   "verity_vllm.acquire.sources.router_softmax_source",
+   "verity_vllm.query.router_softmax"
+  ],
+  "tests/query/test_scale_products.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/query/test_schedule_witness.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/query/test_tp_captured_allreduce.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/query/test_tp_moe_members.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/query/test_vocab_range.py": [
+   "verity_vllm.query.compose",
+   "verity_vllm.query.vocab_range"
+  ],
+  "tests/query/test_word.py": [
+   "verity_vllm.query.compose"
+  ],
+  "tests/records/test_commit_run.py": [
+   "verity_vllm.records.commit_run"
+  ],
+  "tests/records/test_declared_stop.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/records/test_runtime_tree.py": [
+   "verity_vllm.observe.runtime_tree"
+  ],
+  "tests/records/test_served_tokens.py": [
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.match_fold",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/records/test_workload.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/regression/checks/manifest_digest.py": [
+   "verity_vllm.pipeline.build",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/regression/test_candidate_mode.py": [
+   "verity_vllm.pipeline.build",
+   "verity_vllm.pipeline.match",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/regression/test_harness_rules.py": [
+   "verity_vllm.pipeline.build",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/regression/test_regression.py": [
+   "verity_vllm.pipeline.build",
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/test_log.py": [
+   "verity_vllm.check.verdict"
+  ],
+  "tests/test_settings.py": [
+   "verity_vllm.pipeline.workload"
+  ],
+  "tests/tools/test_ratchet_gate.py": [
+   "verity_vllm.check.gates",
+   "verity_vllm.pipeline.build"
+  ]
+ },
+ "stage2_modules": [
+  "verity_vllm/check/batch.py",
+  "verity_vllm/check/match/call_match.py",
+  "verity_vllm/check/match_oracle.py",
+  "verity_vllm/check/oracle_compare.py",
+  "verity_vllm/check/producers.py",
+  "verity_vllm/check/replay/definitions.py",
+  "verity_vllm/check/replay/linkage.py",
+  "verity_vllm/check/replay/opening.py",
+  "verity_vllm/commit/index.py",
+  "verity_vllm/commit/partition.py",
+  "verity_vllm/compiler/__init__.py",
+  "verity_vllm/compiler/cache_step.py",
+  "verity_vllm/compiler/compile_slice.py",
+  "verity_vllm/compiler/compile_slice_v7.py",
+  "verity_vllm/compiler/replay_chain.py",
+  "verity_vllm/compiler/replay_step.py",
+  "verity_vllm/compiler/served_rows.py",
+  "verity_vllm/compiler/served_statics.py",
+  "verity_vllm/compiler/served_tie.py",
+  "verity_vllm/compiler/tick_step.py",
+  "verity_vllm/definitions/numerics/blackwell_mha_model.py",
+  "verity_vllm/definitions/numerics/token_select_rows.py",
+  "verity_vllm/definitions/numerics/topp_stage_twins.py",
+  "verity_vllm/definitions/numerics/twins.py",
+  "verity_vllm/engine/meta_inventory.py",
+  "verity_vllm/engine/stock.py",
+  "verity_vllm/inputs/sender.py",
+  "verity_vllm/observe/kernel_trace.py",
+  "verity_vllm/pipeline/advice_code/arith.py",
+  "verity_vllm/pipeline/advice_code/by_class.py",
+  "verity_vllm/pipeline/advice_code/codec.py",
+  "verity_vllm/pipeline/advice_code/derived.py",
+  "verity_vllm/pipeline/advice_code/kept.py",
+  "verity_vllm/pipeline/advice_code/lengths.py",
+  "verity_vllm/pipeline/advice_code/pool.py",
+  "verity_vllm/pipeline/advice_code/replay.py",
+  "verity_vllm/pipeline/advice_code/schedule.py",
+  "verity_vllm/pipeline/advice_code/schedule_code.py",
+  "verity_vllm/pipeline/advice_code/tick_step.py",
+  "verity_vllm/pipeline/advice_code/window_code.py",
+  "verity_vllm/pipeline/build_instances.py",
+  "verity_vllm/pipeline/c2_replay.py",
+  "verity_vllm/pipeline/chain_rows.py",
+  "verity_vllm/pipeline/chunk_rows.py",
+  "verity_vllm/pipeline/commit_plan.py",
+  "verity_vllm/pipeline/cpu_replay.py",
+  "verity_vllm/pipeline/deferred_rows.py",
+  "verity_vllm/pipeline/edge.py",
+  "verity_vllm/pipeline/expert_rows.py",
+  "verity_vllm/pipeline/expert_tables.py",
+  "verity_vllm/pipeline/gemm_rows.py",
+  "verity_vllm/pipeline/history_rows.py",
+  "verity_vllm/pipeline/ids_protocol.py",
+  "verity_vllm/pipeline/ingress_rows.py",
+  "verity_vllm/pipeline/kchunk_rows.py",
+  "verity_vllm/pipeline/part_rows.py",
+  "verity_vllm/pipeline/poub_session.py",
+  "verity_vllm/pipeline/s8_rows.py",
+  "verity_vllm/pipeline/seal_process.py",
+  "verity_vllm/pipeline/seal_stages.py",
+  "verity_vllm/pipeline/serve_admit.py",
+  "verity_vllm/pipeline/serve_commit.py",
+  "verity_vllm/pipeline/serve_learn.py",
+  "verity_vllm/pipeline/serve_loop.py",
+  "verity_vllm/pipeline/serve_openai.py",
+  "verity_vllm/pipeline/serve_poub.py",
+  "verity_vllm/pipeline/serve_protocol.py",
+  "verity_vllm/pipeline/serving_rows.py",
+  "verity_vllm/pipeline/slice_rows.py",
+  "verity_vllm/pipeline/stage_rows.py",
+  "verity_vllm/pipeline/weight_rows.py",
+  "verity_vllm/pipeline/window_sampling_design.py",
+  "verity_vllm/pipeline/workload_file.py",
+  "verity_vllm/program/frontend/derive_examples.py",
+  "verity_vllm/program/frontend/dsa_leaves.py",
+  "verity_vllm/program/frontend/export_compat.py",
+  "verity_vllm/program/frontend/triton_capture.py",
+  "verity_vllm/program/frontend/vllm_derive.py",
+  "verity_vllm/program/frontend/vllm_meta.py",
+  "verity_vllm/program/moe_difftest.py",
+  "verity_vllm/program/predict/aot.py",
+  "verity_vllm/program/predict/batch.py",
+  "verity_vllm/program/predict/block_counts.py",
+  "verity_vllm/program/predict/by_body.py",
+  "verity_vllm/program/predict/cli.py",
+  "verity_vllm/program/predict/close_plan.py",
+  "verity_vllm/program/predict/close_record.py",
+  "verity_vllm/program/predict/compiled.py",
+  "verity_vllm/program/predict/hits.py",
+  "verity_vllm/program/predict/inference_blocks.py",
+  "verity_vllm/program/predict/ingress_policy.py",
+  "verity_vllm/program/predict/naming.py",
+  "verity_vllm/program/predict/node.py",
+  "verity_vllm/program/predict/reads.py",
+  "verity_vllm/program/predict/scan_state.py",
+  "verity_vllm/program/predict/segment.py",
+  "verity_vllm/program/predict/serve.py",
+  "verity_vllm/program/predict/steps.py",
+  "verity_vllm/program/predict/traced.py",
+  "verity_vllm/program/predict/window_builder.py",
+  "verity_vllm/program/predict/window_circuit.py",
+  "verity_vllm/program/predict/window_class.py",
+  "verity_vllm/program/predict/window_cut.py",
+  "verity_vllm/program/predict/window_lowering.py",
+  "verity_vllm/program/predict/window_plan.py",
+  "verity_vllm/program/predict/window_record.py",
+  "verity_vllm/program/predict/window_rows.py",
+  "verity_vllm/program/predict/window_strings.py",
+  "verity_vllm/program/predict/window_weights.py",
+  "verity_vllm/records/block_counts.py",
+  "verity_vllm/records/expert_tables.py",
+  "verity_vllm/records/inference_blocks.py"
+ ],
+ "stage2_tests_go": [
+  "tests/check/test_batch.py",
+  "tests/check/test_committed_store_aliases.py",
+  "tests/check/test_sampled_replay_port_members.py",
+  "tests/compiler/test_network_attester_cache_step.py",
+  "tests/compiler/test_network_attester_cache_step_free_hit.py",
+  "tests/compiler/test_network_attester_compile_slice.py",
+  "tests/compiler/test_network_attester_compile_slice_phase14.py",
+  "tests/compiler/test_network_attester_compile_slice_v7.py",
+  "tests/compiler/test_network_attester_compile_slice_w1.py",
+  "tests/compiler/test_network_attester_compile_slice_w212.py",
+  "tests/compiler/test_network_attester_replay_chain.py",
+  "tests/compiler/test_network_attester_replay_step.py",
+  "tests/compiler/test_network_attester_replay_step_engine.py",
+  "tests/compiler/test_network_attester_served_rows.py",
+  "tests/compiler/test_network_attester_served_statics.py",
+  "tests/compiler/test_network_attester_served_tie.py",
+  "tests/compiler/test_network_attester_tick_chain.py",
+  "tests/compiler/test_network_attester_tick_step.py",
+  "tests/engine/test_stock.py",
+  "tests/lint/test_vllm_surface.py",
+  "tests/observe/test_ensure_distributed_port_race.py",
+  "tests/observe/test_kernel_trace.py",
+  "tests/ops/test_vllm_env.py",
+  "tests/pipeline/test_advice_kept.py",
+  "tests/pipeline/test_build_instances_word.py",
+  "tests/pipeline/test_seal_stages.py",
+  "tests/pipeline/test_serve_poub_built.py",
+  "tests/pipeline/test_served_unit_rows.py",
+  "tests/pipeline/test_serving_rows_outs.py",
+  "tests/pipeline/test_serving_rows_packed.py",
+  "tests/pipeline/test_serving_rows_s8.py",
+  "tests/pipeline/test_tick_step.py",
+  "tests/program/test_kernel_difftests.py",
+  "tests/protocols/test_pouw_pearl_c_window.py"
+ ],
+ "stage2_held_by": {
+  "verity_vllm/check/batch.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/compile_cost",
+   "benchmarks/inference_only",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.steps",
+   "root program.predict.window_circuit",
+   "root program.predict.window_rows",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/check/match/call_match.py": [
+   "adapters/vllm/tools/call_match",
+   "benchmarks/fold_widths",
+   "command call-match"
+  ],
+  "verity_vllm/check/match_oracle.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/check/oracle_compare.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/check/producers.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/check/replay/definitions.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/check/replay/linkage.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/check/replay/opening.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/commit/index.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/commit/partition.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/compiler/__init__.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai",
+   "root pipeline.advice_code.tick_step"
+  ],
+  "verity_vllm/compiler/cache_step.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai"
+  ],
+  "verity_vllm/compiler/compile_slice.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai"
+  ],
+  "verity_vllm/compiler/compile_slice_v7.py": [
+   "benchmarks/network_e2e"
+  ],
+  "verity_vllm/compiler/replay_chain.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai"
+  ],
+  "verity_vllm/compiler/replay_step.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai",
+   "root pipeline.advice_code.tick_step"
+  ],
+  "verity_vllm/compiler/served_rows.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai"
+  ],
+  "verity_vllm/compiler/served_statics.py": [
+   "benchmarks/prove_path"
+  ],
+  "verity_vllm/compiler/served_tie.py": [
+   "benchmarks/prove_path"
+  ],
+  "verity_vllm/compiler/tick_step.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai"
+  ],
+  "verity_vllm/definitions/numerics/blackwell_mha_model.py": [
+   "root definitions.numerics.twins"
+  ],
+  "verity_vllm/definitions/numerics/token_select_rows.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "root program.predict.window_rows"
+  ],
+  "verity_vllm/definitions/numerics/topp_stage_twins.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/definitions/numerics/twins.py": [
+   "root definitions.numerics.twins"
+  ],
+  "verity_vllm/engine/meta_inventory.py": [
+   "benchmarks/route_capture",
+   "command meta-inventory"
+  ],
+  "verity_vllm/engine/stock.py": [
+   "benchmarks/ppl",
+   "root engine.stock"
+  ],
+  "verity_vllm/inputs/sender.py": [
+   "adapters/vllm/tools/served_run",
+   "root inputs.sender"
+  ],
+  "verity_vllm/observe/kernel_trace.py": [
+   "benchmarks/route_capture",
+   "root observe.kernel_trace"
+  ],
+  "verity_vllm/pipeline/advice_code/arith.py": [
+   "benchmarks/network_e2e",
+   "root pipeline.advice_code.arith",
+   "root pipeline.advice_code.by_class",
+   "root pipeline.advice_code.codec",
+   "root pipeline.advice_code.lengths",
+   "root pipeline.advice_code.schedule_code",
+   "root pipeline.advice_code.window_code"
+  ],
+  "verity_vllm/pipeline/advice_code/by_class.py": [
+   "benchmarks/network_e2e",
+   "root pipeline.advice_code.by_class"
+  ],
+  "verity_vllm/pipeline/advice_code/codec.py": [
+   "benchmarks/network_e2e",
+   "root pipeline.advice_code.by_class",
+   "root pipeline.advice_code.codec",
+   "root pipeline.advice_code.schedule_code"
+  ],
+  "verity_vllm/pipeline/advice_code/derived.py": [
+   "benchmarks/network_e2e",
+   "root pipeline.advice_code.by_class",
+   "root pipeline.advice_code.codec",
+   "root pipeline.advice_code.derived",
+   "root pipeline.advice_code.lengths",
+   "root pipeline.advice_code.schedule_code"
+  ],
+  "verity_vllm/pipeline/advice_code/kept.py": [
+   "benchmarks/network_e2e",
+   "root pipeline.advice_code.by_class",
+   "root pipeline.advice_code.codec",
+   "root pipeline.advice_code.kept",
+   "root pipeline.advice_code.schedule_code"
+  ],
+  "verity_vllm/pipeline/advice_code/lengths.py": [
+   "benchmarks/network_e2e",
+   "root pipeline.advice_code.by_class",
+   "root pipeline.advice_code.codec",
+   "root pipeline.advice_code.lengths",
+   "root pipeline.advice_code.schedule_code"
+  ],
+  "verity_vllm/pipeline/advice_code/pool.py": [
+   "benchmarks/network_e2e",
+   "root pipeline.advice_code.by_class",
+   "root pipeline.advice_code.codec",
+   "root pipeline.advice_code.kept",
+   "root pipeline.advice_code.pool",
+   "root pipeline.advice_code.replay",
+   "root pipeline.advice_code.schedule_code"
+  ],
+  "verity_vllm/pipeline/advice_code/replay.py": [
+   "benchmarks/network_e2e",
+   "root pipeline.advice_code.by_class",
+   "root pipeline.advice_code.codec",
+   "root pipeline.advice_code.kept",
+   "root pipeline.advice_code.replay",
+   "root pipeline.advice_code.schedule_code"
+  ],
+  "verity_vllm/pipeline/advice_code/schedule.py": [
+   "benchmarks/mempool",
+   "benchmarks/network_e2e",
+   "root pipeline.advice_code.by_class",
+   "root pipeline.advice_code.codec",
+   "root pipeline.advice_code.kept",
+   "root pipeline.advice_code.pool",
+   "root pipeline.advice_code.replay",
+   "root pipeline.advice_code.schedule",
+   "root pipeline.advice_code.schedule_code",
+   "root pipeline.advice_code.tick_step"
+  ],
+  "verity_vllm/pipeline/advice_code/schedule_code.py": [
+   "benchmarks/network_e2e",
+   "root pipeline.advice_code.schedule_code"
+  ],
+  "verity_vllm/pipeline/advice_code/tick_step.py": [
+   "root pipeline.advice_code.tick_step"
+  ],
+  "verity_vllm/pipeline/advice_code/window_code.py": [
+   "benchmarks/network_e2e",
+   "root pipeline.advice_code.by_class",
+   "root pipeline.advice_code.codec",
+   "root pipeline.advice_code.schedule_code",
+   "root pipeline.advice_code.window_code"
+  ],
+  "verity_vllm/pipeline/build_instances.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/compile_cost",
+   "benchmarks/inference_only",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/pouw",
+   "benchmarks/prove_path",
+   "benchmarks/verifier_cost",
+   "command build",
+   "command close-record",
+   "command predict",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.steps",
+   "root program.predict.window_circuit",
+   "root program.predict.window_rows",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/pipeline/c2_replay.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/pipeline/chain_rows.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows",
+   "command tp-register-tables"
+  ],
+  "verity_vllm/pipeline/chunk_rows.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/pipeline/commit_plan.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/pipeline/cpu_replay.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/pipeline/deferred_rows.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/pipeline/edge.py": [
+   "benchmarks/prove_path",
+   "root pipeline.edge"
+  ],
+  "verity_vllm/pipeline/expert_rows.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows",
+   "command tp-register-tables"
+  ],
+  "verity_vllm/pipeline/expert_tables.py": [
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command tp-register-tables"
+  ],
+  "verity_vllm/pipeline/gemm_rows.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/pipeline/history_rows.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/pipeline/ids_protocol.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai"
+  ],
+  "verity_vllm/pipeline/ingress_rows.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/pipeline/kchunk_rows.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/pipeline/part_rows.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/pipeline/poub_session.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai"
+  ],
+  "verity_vllm/pipeline/s8_rows.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/pipeline/seal_process.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai"
+  ],
+  "verity_vllm/pipeline/seal_stages.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai"
+  ],
+  "verity_vllm/pipeline/serve_admit.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai"
+  ],
+  "verity_vllm/pipeline/serve_commit.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai"
+  ],
+  "verity_vllm/pipeline/serve_learn.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai"
+  ],
+  "verity_vllm/pipeline/serve_loop.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai"
+  ],
+  "verity_vllm/pipeline/serve_openai.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai"
+  ],
+  "verity_vllm/pipeline/serve_poub.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai"
+  ],
+  "verity_vllm/pipeline/serve_protocol.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai"
+  ],
+  "verity_vllm/pipeline/serving_rows.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/pipeline/slice_rows.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows",
+   "command tp-register-tables"
+  ],
+  "verity_vllm/pipeline/stage_rows.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/pipeline/weight_rows.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows",
+   "command tp-register-tables"
+  ],
+  "verity_vllm/pipeline/window_sampling_design.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows"
+  ],
+  "verity_vllm/pipeline/workload_file.py": [
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command workload-file"
+  ],
+  "verity_vllm/program/frontend/derive_examples.py": [
+   "benchmarks/network_sim"
+  ],
+  "verity_vllm/program/frontend/dsa_leaves.py": [
+   "benchmarks/route_capture",
+   "command build",
+   "command meta-inventory"
+  ],
+  "verity_vllm/program/frontend/export_compat.py": [
+   "benchmarks/route_capture",
+   "command build",
+   "command meta-inventory"
+  ],
+  "verity_vllm/program/frontend/triton_capture.py": [
+   "benchmarks/route_capture",
+   "command build",
+   "command meta-inventory"
+  ],
+  "verity_vllm/program/frontend/vllm_derive.py": [
+   "benchmarks/network_sim",
+   "command build"
+  ],
+  "verity_vllm/program/frontend/vllm_meta.py": [
+   "benchmarks/route_capture",
+   "command build",
+   "command meta-inventory"
+  ],
+  "verity_vllm/program/moe_difftest.py": [
+   "root program.moe_difftest"
+  ],
+  "verity_vllm/program/predict/aot.py": [
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/pouw",
+   "benchmarks/verifier_cost",
+   "command predict"
+  ],
+  "verity_vllm/program/predict/batch.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/compile_cost",
+   "benchmarks/inference_only",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.steps",
+   "root program.predict.window_circuit",
+   "root program.predict.window_rows",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/program/predict/block_counts.py": [
+   "benchmarks/inference_only",
+   "benchmarks/one_stage",
+   "command block-counts"
+  ],
+  "verity_vllm/program/predict/by_body.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/compile_cost",
+   "benchmarks/inference_only",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.steps",
+   "root program.predict.window_circuit",
+   "root program.predict.window_rows",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/program/predict/cli.py": [
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/pouw",
+   "benchmarks/verifier_cost",
+   "command predict"
+  ],
+  "verity_vllm/program/predict/close_plan.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai"
+  ],
+  "verity_vllm/program/predict/close_record.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai"
+  ],
+  "verity_vllm/program/predict/compiled.py": [
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/pouw",
+   "benchmarks/verifier_cost",
+   "command predict"
+  ],
+  "verity_vllm/program/predict/hits.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/compile_cost",
+   "benchmarks/inference_only",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.steps",
+   "root program.predict.window_circuit",
+   "root program.predict.window_rows",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/program/predict/inference_blocks.py": [
+   "root program.predict.inference_blocks"
+  ],
+  "verity_vllm/program/predict/ingress_policy.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/compile_cost",
+   "benchmarks/inference_only",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.steps",
+   "root program.predict.window_circuit",
+   "root program.predict.window_rows",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/program/predict/naming.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/compile_cost",
+   "benchmarks/inference_only",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/pouw",
+   "benchmarks/prove_path",
+   "benchmarks/verifier_cost",
+   "command close-record",
+   "command predict",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.steps",
+   "root program.predict.window_circuit",
+   "root program.predict.window_rows",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/program/predict/node.py": [
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/pouw",
+   "benchmarks/verifier_cost",
+   "command predict"
+  ],
+  "verity_vllm/program/predict/reads.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/compile_cost",
+   "benchmarks/inference_only",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.steps",
+   "root program.predict.window_circuit",
+   "root program.predict.window_rows",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/program/predict/scan_state.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/compile_cost",
+   "benchmarks/inference_only",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.window_circuit",
+   "root program.predict.window_rows",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/program/predict/segment.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/compile_cost",
+   "benchmarks/inference_only",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.steps",
+   "root program.predict.window_circuit",
+   "root program.predict.window_rows",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/program/predict/serve.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command serve-openai"
+  ],
+  "verity_vllm/program/predict/steps.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/compile_cost",
+   "benchmarks/inference_only",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.steps",
+   "root program.predict.window_circuit",
+   "root program.predict.window_rows",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/program/predict/traced.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/compile_cost",
+   "benchmarks/inference_only",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.steps",
+   "root program.predict.window_circuit",
+   "root program.predict.window_rows",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/program/predict/window_builder.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/compile_cost",
+   "benchmarks/inference_only",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.inference_blocks",
+   "root program.predict.window_circuit",
+   "root program.predict.window_rows",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/program/predict/window_circuit.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/compile_cost",
+   "benchmarks/inference_only",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.window_circuit",
+   "root program.predict.window_rows",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/program/predict/window_class.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/compile_cost",
+   "benchmarks/inference_only",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.window_circuit",
+   "root program.predict.window_rows",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/program/predict/window_cut.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/compile_cost",
+   "benchmarks/inference_only",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.window_circuit",
+   "root program.predict.window_rows",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/program/predict/window_lowering.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/compile_cost",
+   "benchmarks/inference_only",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.window_circuit",
+   "root program.predict.window_rows",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/program/predict/window_plan.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai"
+  ],
+  "verity_vllm/program/predict/window_record.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai"
+  ],
+  "verity_vllm/program/predict/window_rows.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "root program.predict.window_rows"
+  ],
+  "verity_vllm/program/predict/window_strings.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai"
+  ],
+  "verity_vllm/program/predict/window_weights.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "command close-record",
+   "command serve-openai",
+   "command weights-tie",
+   "root program.predict.window_weights"
+  ],
+  "verity_vllm/records/block_counts.py": [
+   "benchmarks/inference_only",
+   "benchmarks/one_stage",
+   "command block-counts"
+  ],
+  "verity_vllm/records/expert_tables.py": [
+   "adapters/vllm/tools/served_run",
+   "benchmarks/network_e2e",
+   "benchmarks/network_traces",
+   "benchmarks/one_stage",
+   "benchmarks/prove_path",
+   "benchmarks/served_units",
+   "benchmarks/spot_proved",
+   "command close-record",
+   "command serve-openai",
+   "command serving-rows",
+   "command tp-register-tables"
+  ],
+  "verity_vllm/records/inference_blocks.py": [
+   "root program.predict.inference_blocks"
+  ]
+ },
+ "kept_roots": [
+  "verity_vllm.acquire.fa2_tap_src.apply_fa2_tap",
+  "verity_vllm.acquire.fa2_tap_src.build_ext",
+  "verity_vllm.acquire.fa3_tap_src.apply_fa3_tap",
+  "verity_vllm.acquire.fa3_tap_src.build_fa3_ext",
+  "verity_vllm.acquire.router_tap_src.build_ext",
+  "verity_vllm.adapter",
+  "verity_vllm.check.match.recorded",
+  "verity_vllm.commit.row_tables",
+  "verity_vllm.commit.row_tables_device",
+  "verity_vllm.commit.step_rows",
+  "verity_vllm.config",
+  "verity_vllm.definitions",
+  "verity_vllm.definitions.numerics.kernel_registry",
+  "verity_vllm.definitions.numerics.rows",
+  "verity_vllm.definitions.numerics.serve3_reference",
+  "verity_vllm.definitions.numerics.torch_kernels",
+  "verity_vllm.definitions.registry",
+  "verity_vllm.definitions.registry.act",
+  "verity_vllm.definitions.registry.attention_vocab",
+  "verity_vllm.definitions.registry.b1",
+  "verity_vllm.definitions.registry.b1_tp2",
+  "verity_vllm.definitions.registry.bf16_gemm_check",
+  "verity_vllm.definitions.registry.boolean_dsa",
+  "verity_vllm.definitions.registry.boolean_dsa_topk",
+  "verity_vllm.definitions.registry.boolean_gather",
+  "verity_vllm.definitions.registry.boolean_stop_rule",
+  "verity_vllm.definitions.registry.boolean_tf32_wgmma",
+  "verity_vllm.definitions.registry.catalog",
+  "verity_vllm.definitions.registry.cublas_bf16",
+  "verity_vllm.definitions.registry.cuda_rmsnorm",
+  "verity_vllm.definitions.registry.dead_free",
+  "verity_vllm.definitions.registry.dense",
+  "verity_vllm.definitions.registry.dsa",
+  "verity_vllm.definitions.registry.dsa_topk_mask",
+  "verity_vllm.definitions.registry.dsa_topk_mask_cut",
+  "verity_vllm.definitions.registry.dsa_topk_reads",
+  "verity_vllm.definitions.registry.fa2_train",
+  "verity_vllm.definitions.registry.fa2_train_bwd",
+  "verity_vllm.definitions.registry.fp8",
+  "verity_vllm.definitions.registry.fp8_moe_experts",
+  "verity_vllm.definitions.registry.hopper",
+  "verity_vllm.definitions.registry.int8_exact",
+  "verity_vllm.definitions.registry.io_shell",
+  "verity_vllm.definitions.registry.layer_norm",
+  "verity_vllm.definitions.registry.moe",
+  "verity_vllm.definitions.registry.pouw_rows",
+  "verity_vllm.definitions.registry.prims",
+  "verity_vllm.definitions.registry.ref_prims",
+  "verity_vllm.definitions.registry.sampling",
+  "verity_vllm.definitions.registry.sparse_mla",
+  "verity_vllm.definitions.registry.sparse_mla_split",
+  "verity_vllm.definitions.registry.stop_rule",
+  "verity_vllm.definitions.registry.tables",
+  "verity_vllm.definitions.registry.topp_keep_builder",
+  "verity_vllm.definitions.registry.topp_word_gates",
+  "verity_vllm.definitions.registry.torch_embedding_f32",
+  "verity_vllm.definitions.registry.torch_words",
+  "verity_vllm.definitions.registry.tp_allreduce",
+  "verity_vllm.definitions.registry.value_inputs",
+  "verity_vllm.definitions.replay",
+  "verity_vllm.engine",
+  "verity_vllm.engine.captured_kv_writes",
+  "verity_vllm.engine.fp8_checkpoint",
+  "verity_vllm.engine.handle",
+  "verity_vllm.engine.hooks",
+  "verity_vllm.engine.int8_checkpoint",
+  "verity_vllm.engine.profiles.dense_generic",
+  "verity_vllm.engine.profiles.engine_classes",
+  "verity_vllm.engine.profiles.stand_in",
+  "verity_vllm.engine.sampler_capture",
+  "verity_vllm.engine.step_trace",
+  "verity_vllm.inputs.serves",
+  "verity_vllm.observe.digests",
+  "verity_vllm.pipeline",
+  "verity_vllm.pipeline.boundary_logits",
+  "verity_vllm.pipeline.boundary_tables",
+  "verity_vllm.pipeline.boundary_windows",
+  "verity_vllm.pipeline.carried_pool",
+  "verity_vllm.pipeline.cli",
+  "verity_vllm.pipeline.cut_plugin",
+  "verity_vllm.pipeline.epoch_plugin",
+  "verity_vllm.pipeline.research_outputs",
+  "verity_vllm.pipeline.scheme_plugin",
+  "verity_vllm.pipeline.serve_mirror",
+  "verity_vllm.pipeline.served_match",
+  "verity_vllm.pipeline.serving_templates",
+  "verity_vllm.pipeline.window_rerun",
+  "verity_vllm.program.model",
+  "verity_vllm.program.predict.common",
+  "verity_vllm.program.predict.phi",
+  "verity_vllm.program.predict.step_needs",
+  "verity_vllm.protocols",
+  "verity_vllm.protocols.interface",
+  "verity_vllm.protocols.spot",
+  "verity_vllm.settings"
+ ],
+ "kept_commands": [
+  "epoch",
+  "fa2-tap-apply",
+  "fa2-tap-build",
+  "fa3-tap-apply",
+  "fa3-tap-build",
+  "records",
+  "router-tap-build",
+  "served-match"
+ ]
+}
