@@ -65,11 +65,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.engine.step_trace import ADVICE_SCHEMA
 from verity_vllm.pipeline import epoch_plugin as plugin
 from verity_vllm.program.predict.epoch_circuit import Compiler
 from verity_vllm.program.predict.phi import Phi
 from verity_vllm.program.predict.wiring import digest, expand, first_difference
+from verity_vllm.records.schema_ids import EPOCH_ADVICE_SCHEMA as ADVICE_SCHEMA
 
 __all__ = ["TEMPLATES", "Adapter", "Block", "Epoch", "Log", "Registration", "StageOne", "StageTwo", "Values", "digest",
            "expand", "first_difference"]

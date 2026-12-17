@@ -45,8 +45,8 @@ from typing import IO, Any
 from verity_vllm.engine import handle, scheduler_step
 from verity_vllm.engine.runner_step import Rank
 
-__all__ = ["ADVICE_SCHEMA", "SCHEMA", "SERVED", "VALUES_SCHEMA", "StepTrace", "join", "joined", "load", "parse", "record_line",
-           "sampled_counts", "sampling_kinds", "scheduler_config", "split", "step_geometry", "step_record", "steps"]
+__all__ = ["SCHEMA", "SERVED", "StepTrace", "join", "joined", "load", "parse", "record_line", "sampled_counts",
+           "sampling_kinds", "scheduler_config", "split", "step_geometry", "step_record", "steps"]
 
 #: `records.schema_ids.STEP_TRACE_SCHEMA`'s string, written here: suites outside the adapter list the files this module
 #: imports one by one (`benchmarks/network_traces` and `benchmarks/serve_tax`, their `[tool.verity.tests] inputs`)
@@ -67,9 +67,6 @@ SPECULATIVE = ("method", "num_speculative_tokens", "num_speculative_tokens_per_b
                "disable_padded_drafter_batch", "disable_eagle_block_drop", "use_local_argmax_reduction",
                "enable_adaptive_verification", "disable_lookahead_block_hashes", "draft_lm_head_quantization",
                "fly_window_size", "fly_entropy_threshold", "fly_entropy_top_k")
-#: the formats of a trace written as two files (`StepTrace`'s ``values``, `split`): the advice's header names its
-#: format, and the request values' header theirs
-ADVICE_SCHEMA, VALUES_SCHEMA = "verity-vllm/epoch-advice/v1", "verity-vllm/epoch-values/v1"
 #: an ``arrive`` record's fields that are request values: its prompt ids, its sampling parameters and its end token
 ARRIVE_VALUES = ("prompt", "sampling", "eos_token_id")
 #: the sampling parameters that leave a request's outputs out of what its next token is selected from, by their default
@@ -104,6 +101,15 @@ def sampling_kinds(sampling: dict[str, Any]) -> tuple[str, ...]:
     return tuple(kinds)
 
 
+def _two_files() -> tuple[str, str]:
+    """The formats of a trace written as two files (`StepTrace`'s ``values``, `split`): the one its advice's header
+    names as ``advice``, and the one the request values' header carries. Read where a trace is split or joined, so a
+    suite that reads this module for a one-file trace reads no more files for them."""
+    from verity_vllm.records.schema_ids import EPOCH_ADVICE_SCHEMA, EPOCH_VALUES_SCHEMA
+
+    return EPOCH_ADVICE_SCHEMA, EPOCH_VALUES_SCHEMA
+
+
 def split(rec: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """``rec`` as a trace written as two files holds it: its advice record, and its record of request values, None
     where it holds none. An ``arrive``'s values are its `ARRIVE_VALUES`, and its advice states its sampling as the
@@ -112,10 +118,11 @@ def split(rec: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
     record of values is keyed as its advice record is: by request, or by step. `join` makes ``rec`` again."""
     kind = rec["kind"]
     if kind == "header":
-        return {**rec, "advice": ADVICE_SCHEMA}, {"kind": "header", "schema": VALUES_SCHEMA}
+        advice_schema, values_schema = _two_files()
+        return {**rec, "advice": advice_schema}, {"kind": "header", "schema": values_schema}
     if kind == "arrive":
         advice = {k: v for k, v in rec.items() if k not in ARRIVE_VALUES}
-        advice["kinds"] = list(sampling_kinds(rec.get("sampling") or {}))
+        advice["kinds"] = list(sampling_kinds(rec["sampling"]))
         return advice, {"kind": kind, "request": rec["request"], **{k: rec[k] for k in ARRIVE_VALUES if k in rec}}
     if kind == "step":
         finished = rec["finished"]
@@ -155,17 +162,18 @@ def joined(advice: Iterable[dict[str, Any]], values: Iterable[dict[str, Any]] | 
     """The records of a trace written as two files (`split`), each advice record with its request values: those of
     ``values``, in the same order; where ``values`` is None, a trace written as one file, whose records hold their
     values. Refused where an advice record's values are not (yet) in ``values``."""
+    advice_schema, values_schema = _two_files()
     if values is None:
         for rec in advice:
-            if rec["kind"] == "header" and rec.get("advice") == ADVICE_SCHEMA:
+            if rec["kind"] == "header" and rec.get("advice") == advice_schema:
                 raise LookupError("the advice is written apart from its request values, and they are absent")
             yield rec
         return
     them = iter(values)
     for rec in advice:
         if rec["kind"] == "header":
-            if (v := next(them, None)) is None or v.get("schema") != VALUES_SCHEMA:
-                raise LookupError(f"the request values do not open with a {VALUES_SCHEMA} header")
+            if (v := next(them, None)) is None or v.get("schema") != values_schema:
+                raise LookupError(f"the request values do not open with a {values_schema} header")
             yield rec
         elif rec["kind"] in ("arrive", "step", "finish"):
             if (v := next(them, None)) is None:

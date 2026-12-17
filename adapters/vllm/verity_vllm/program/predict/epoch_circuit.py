@@ -42,12 +42,13 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
 from typing import Any
 
-from verity_vllm.engine.step_trace import ADVICE_SCHEMA, record_line, sampling_kinds, split
+from verity_vllm.engine.step_trace import record_line, sampling_kinds, split
 from verity_vllm.program.predict import served_needs
 from verity_vllm.program.predict.phi import Phi
 from verity_vllm.program.predict.served_wires import ServedWires, registered_weight_fields
 from verity_vllm.program.predict.step_needs import Need, StepNeeds
 from verity_vllm.program.predict.wiring import named
+from verity_vllm.records.schema_ids import EPOCH_ADVICE_SCHEMA as ADVICE_SCHEMA
 from verity_vllm.records.schema_ids import EPOCH_CIRCUIT_SCHEMA as SCHEMA
 
 __all__ = ["SCHEMA", "Compiler", "compile_records", "sampling_kinds", "unit_at"]

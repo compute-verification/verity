@@ -11,6 +11,7 @@ import pytest
 from tests.engine.fake_scheduler import FakeRequest, FakeScheduler, drive
 from verity_vllm.compiler import replay_step as RS
 from verity_vllm.engine import step_trace as ST
+from verity_vllm.records import schema_ids as IDS
 
 
 def _req(rid: str, prompt: int, outputs: list[int], max_tokens: int, **kw) -> FakeRequest:
@@ -488,7 +489,7 @@ def test_a_trace_written_as_two_files_holds_the_request_values_apart_from_the_ad
     values = [json.loads(line) for line in (tmp_path / "values.jsonl").read_text().splitlines()]
     assert {r["kind"] for r in whole} >= {"arrive", "step", "finish"} and two.records == one.records
     assert not any(_fields(r) & set(VALUE_FIELDS) for r in advice)
-    assert advice[0]["advice"] == ST.ADVICE_SCHEMA and values[0] == {"kind": "header", "schema": ST.VALUES_SCHEMA}
+    assert advice[0]["advice"] == IDS.EPOCH_ADVICE_SCHEMA and values[0] == {"kind": "header", "schema": IDS.EPOCH_VALUES_SCHEMA}
     assert {r["request"]: r["kinds"] for r in advice if r["kind"] == "arrive"} == {
         "a": ["greedy"], "b": ["greedy"], "c": ["seeded", "top_p"]}
     assert any(r["stop_reason"] == {"c": 9} for r in values if r["kind"] == "step")

@@ -25,6 +25,7 @@ from verity_vllm.pipeline import carried_pool as P
 from verity_vllm.pipeline import epoch_plugin as EP
 from verity_vllm.program.predict.epoch_circuit import Compiler
 from verity_vllm.program.predict.step_needs import workload_phi
+from verity_vllm.records import schema_ids as IDS
 
 CLASS_G_ROW = "glm53__fp8__h200__tp8__b8__i256__o32__mixed-arrivals__greedy__eager"
 GREEDY = {"temperature": 0.0, "max_tokens": 3}
@@ -142,7 +143,7 @@ def test_an_epoch_recorded_as_advice_and_values_apart_reads_and_compiles_as_one_
     served(tmp_path / "one")
     served(tmp_path / "two", split=True)
     one, two = A.Epoch(tmp_path / "one", Compiler(phi)), A.Epoch(tmp_path / "two", Compiler(phi))
-    assert list(two.records()) == [{**r, "advice": ST.ADVICE_SCHEMA} if r["kind"] == "header" else
+    assert list(two.records()) == [{**r, "advice": IDS.EPOCH_ADVICE_SCHEMA} if r["kind"] == "header" else
                                    {**r, "finished": {k: {**f, "stop_reason": None} for k, f in r["finished"].items()}}
                                    if r["kind"] == "step" else r for r in ADVICE]
     assert not any({"prompt", "tokens", "sampling"} & set(r) for r in two.advice)
@@ -486,7 +487,7 @@ def test_the_registration_names_the_advices_format_and_its_length_limit_which_th
     bits = 8 * (tmp_path / "epoch" / EP.ADVICE).stat().st_size
     (tmp_path / "checkpoint").mkdir()
     reg = A.Adapter(tmp_path / "epoch", phi, tmp_path / "checkpoint", advice_bits=bits).registration
-    assert (reg.advice, reg.advice_bits) == (ST.ADVICE_SCHEMA, bits)
+    assert (reg.advice, reg.advice_bits) == (IDS.EPOCH_ADVICE_SCHEMA, bits)
     assert next(iter(A.Epoch(tmp_path / "epoch").advice))["advice"] == reg.advice
     whole = A.Adapter(tmp_path / "epoch", phi, tmp_path / "checkpoint", advice_bits=bits).open_epoch()
     assert list(whole.circuit) and whole.circuit._compiler.read_bits == bits
