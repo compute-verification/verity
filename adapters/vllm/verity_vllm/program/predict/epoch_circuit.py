@@ -33,8 +33,8 @@ the engine launches them. Each kernel is the one the registered launch runs eage
 (`program.predict.step_needs.StepNeeds`, which counts what `predict.dsa` writes), or, where the advice's header states
 an engine drafting with its MTP layer over an fp8 cache, the one that served engine runs at the stated rank
 (`program.predict.served_needs.ServedNeeds`: its captured graphs' launches, its prompts' chunks and its draft passes, a
-step it does not count refused in place). The wires are stated for that served engine's decoding steps
-(`program.predict.served_wires.ServedWires`, which says of the others why not).
+step it does not count refused in place). The wires are stated for that served engine's steps
+(`program.predict.served_wires.ServedWires`, which says of a step it states none for why not).
 """
 from __future__ import annotations
 
