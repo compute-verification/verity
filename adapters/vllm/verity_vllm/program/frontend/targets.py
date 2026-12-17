@@ -23,7 +23,7 @@ their Program digests do not move).  Every other combination binds the statics-l
 statics).  Three consumers read this module for "which registered function does
 this launch compute on the declared target": the Bet A builder (`verity_vllm.program.frontend.rules.vllm_bindings`), the eager Match resolver
 (`verity_vllm.observe.fold.patterns`) and, through the run header's recorded target, the collector.  The per-target correspondence (the workload's Match
-replay on the captured operands; the `gemm_target_correspondence` driver) is checked bit for bit, never a tolerance.
+replay on the captured operands) is checked bit for bit, never a tolerance.
 """
 from __future__ import annotations
 

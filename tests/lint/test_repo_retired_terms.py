@@ -396,8 +396,7 @@ OWN_NAMES = {
          tuple(_vllm(p) for p in (
              "tests/pipeline/test_circuit_db.py", "tests/pipeline/test_done_source.py", "tests/program/test_compact.py",
              "verity_vllm/config.py", "verity_vllm/pipeline/circuit_db.py", "verity_vllm/pipeline/config_record.py",
-             "verity_vllm/pipeline/workload.py",
-             "verity_vllm/program/gemm_target_correspondence.py"))),
+             "verity_vllm/pipeline/workload.py"))),
     ),
 }
 OWN_NAME = {term: tuple((re.compile(pattern), files) for pattern, _, files in names)
