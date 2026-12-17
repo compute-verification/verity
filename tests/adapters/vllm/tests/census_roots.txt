@@ -48,6 +48,9 @@ verity_vllm.pipeline.edge      # a replay block's edge values and `follows`: a l
 verity_vllm.commit.row_tables_device      # a step's row tables hashed on the GPU: a library entry point (`step_roots`, `host_step`), read by benchmarks/commitments/step_root_gpu.py
 verity_vllm.engine.profiles.stand_in      # GLM-5.3's one-card stand-in: a library entry point (`stand_in`), read by benchmarks/serve_tax's standin
 verity_vllm.definitions.numerics.twins      # the twins register their kernels with core on import: a library entry point, imported by circuit-check's targets and check's prebuild
+verity_vllm.program.frontend.derive_examples      # the derivation's example models: a library entry point (`GreedyServe`), read by benchmarks/network_sim/workload/served.py
+verity_vllm.compiler.served_statics      # the served statics' tie: a library entry point (`statics`, `size`, `rows`), read by benchmarks/prove_path (served_statics_zk.py, served_tie_window.py)
+verity_vllm.compiler.served_tie      # the served rows' tie: a library entry point (`ids`, `positions`, `verdict`), read by benchmarks/prove_path/served_tie_window.py
 # the engine core's seam and the stock engine: library entry points (tests/test_vllm_public_api.py's PUBLIC), which general plugins
 # and code outside the package call
 verity_vllm.engine.core_gate      # the engine core's seam between steps: general plugins add their gates and edges to its SEAM
