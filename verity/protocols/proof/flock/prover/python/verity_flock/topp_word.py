@@ -1,12 +1,7 @@
 """``TopPMaskWordx{V}_v1``, the top-p keep word, as a circuit: bit for bit ``sampling.topp_keep``.
 
-The word runs vLLM's split top-p pipeline (``topp_split``: the stats kernel, five step / combine rounds of F = 8 pivots, the
-mask kernel) for every served split count S in {1, 2, 4, 8, 16, 32} and keeps the pipeline the ``splits`` operand names (word 0
-at any other value). At V = 128256 that is about 10^11 ANDs, more than one ``gf2`` circuit can hold, so the circuit is a
-composition: :func:`keep_word` is written once over vectors of words (:class:`Vec`) with word-level pieces (:data:`OPS`, each a
-``gf2`` circuit built once per constant-operand variant by :func:`build`), and an :class:`Engine` either counts every variant's
-instances (``T = 0``: the export's composed record) or evaluates every instance on T test vectors (the check against
-``topp_keep``). Both run the same builder, so the circuit counted is the circuit checked.
+The primitive supplies the split pipeline and its word gates. Flock builds one ``gf2`` circuit per constant-operand
+variant, counting or evaluating every instance with that same circuit.
 
 The circuit computes the reference's function, not each of its operations. Where they differ, the difference cannot reach the
 keep bits:
@@ -25,13 +20,14 @@ stopped half is kept and left out of the tie count.
 """
 from __future__ import annotations
 
-import sys
 from collections import Counter
+from functools import cache
+from types import ModuleType
+from typing import NamedTuple
 
 import numpy as np
 
 from . import fp, gf2
-from . import ir_lower as IL
 from . import tail_pieces as TP
 from .gf2 import (
     NOT,
@@ -47,11 +43,19 @@ from .gf2 import (
     sub,
 )
 
-# the pipeline, its word gates and their constants are written once, in the registry (`topp_keep_builder`, `topp_word_gates`);
-# F, R, CW, WIDTH and SPLIT_COUNTS are re-exported
-from verity_vllm.definitions.registry.topp_keep_builder import F, R, SPLIT_COUNTS, keep_word  # noqa: E402, F401
-from verity_vllm.definitions.registry.topp_keep_builder import Engine as _Engine  # noqa: E402
-from verity_vllm.definitions.registry.topp_word_gates import CW, EPS9, HALF, LOG2E, M126, QNAN, WIDTH  # noqa: E402, F401
+
+class Word(NamedTuple):
+    width: int
+    builder: ModuleType
+    gates: ModuleType
+
+
+def bind(prim) -> Word:
+    """The evaluator's word_pipeline supplies (builder, gates). Both belong to the count's cache key."""
+    pipeline = getattr(prim.evaluate, "word_pipeline", None)
+    if pipeline is None:
+        raise ValueError(f"{prim.id}: the selected evaluator supplies no top-p word pipeline")
+    return Word(prim.ret.w, *pipeline)
 
 
 def _c(v: int):
@@ -60,11 +64,11 @@ def _c(v: int):
 
 # --- the pieces ------------------------------------------------------------------------------------------------------------
 
-def tl_exp(C, x):
+def tl_exp(C, x, gates):
     """``topp_split.tl_exp``: MUFU.EX2(x * log2e), with ptxas' non-ftz path (t < -126: EX2(t / 2) squared)."""
-    t = fp.f32_mul(C, x, _c(LOG2E), ir_nan=True)
-    small = TP.f32_gt(C, _c(M126), t)[0]
-    e = TP.mufu_ex2(C, mux(C, small, fp.f32_mul(C, t, _c(HALF), ir_nan=True), t))
+    t = fp.f32_mul(C, x, _c(gates.LOG2E), ir_nan=True)
+    small = TP.f32_gt(C, _c(gates.M126), t)[0]
+    e = TP.mufu_ex2(C, mux(C, small, fp.f32_mul(C, t, _c(gates.HALF), ir_nan=True), t))
     return mux(C, small, fp.f32_mul(C, e, e, ir_nan=True), e)
 
 
@@ -77,10 +81,10 @@ def f32_ge(C, a, b):
     return [OR(C, TP.f32_gt(C, a, b)[0], TP.f32_eq(C, a, b)[0])]
 
 
-def f32_near(C, a, b):
+def f32_near(C, a, b, gates):
     """``|a - b| < 1e-9`` in f32."""
     d = TP.f32_sub(C, a, b)
-    return TP.f32_gt(C, _c(EPS9), d[:31] + [ZERO])
+    return TP.f32_gt(C, _c(gates.EPS9), d[:31] + [ZERO])
 
 
 def py_max(C, a, b):
@@ -93,15 +97,15 @@ def py_min(C, a, b):
     return mux(C, TP.f32_gt(C, a, b)[0], b, a)
 
 
-def nan_max(C, a, b):
+def nan_max(C, a, b, gates):
     """numpy's ``maximum``: NaN when either is a NaN."""
     nan = OR(C, TP._is_nan(C, a), TP._is_nan(C, b))
-    return mux(C, nan, _c(QNAN), py_max(C, a, b))
+    return mux(C, nan, _c(gates.QNAN), py_max(C, a, b))
 
 
-def nan_min(C, a, b):
+def nan_min(C, a, b, gates):
     nan = OR(C, TP._is_nan(C, a), TP._is_nan(C, b))
-    return mux(C, nan, _c(QNAN), py_min(C, a, b))
+    return mux(C, nan, _c(gates.QNAN), py_min(C, a, b))
 
 
 def int_to_f32(C, a):
@@ -112,6 +116,7 @@ def int_to_f32(C, a):
 def numkeep(C, nd, q):
     """``combine``'s ``numkeep = min(max(numdup - qi, 1), numdup)``, qi the u32 truncation of q (0 unless q is finite and > 0),
     saturated at 2^CW - 1 (numdup < 2^CW, so the result is the same)."""
+    CW = len(nd)
     s, e, m = q[31], list(q[23:31]), list(q[:23])
     pos = C.AND(NOT(s), NOT(and_reduce(C, e)))
     ge1 = NOT(TP._ult_const(C, e, 127))
@@ -128,43 +133,45 @@ def word_eq(C, a, b):
     return [and_reduce(C, [NOT(x ^ y) for x, y in zip(a, b)])]
 
 
-#: name -> (piece(C, *operands) -> bits, operand kinds, result kind)
-OPS = {
-    "sub": (TP.f32_sub, "ff", "f"),
-    "add": (lambda C, a, b: fp.f32_add(C, a, b, ir_nan=True), "ff", "f"),
-    "mul": (lambda C, a, b: fp.f32_mul(C, a, b, ir_nan=True), "ff", "f"),
-    "fma": (fp.f32_fma, "fff", "f"),
-    "exp": (tl_exp, "f", "f"),
-    "rcp": (TP.div_full_rcp, "f", "f"),
-    "div": (tl_div, "fff", "f"),
-    "log": (TP.nv_logf, "f", "f"),
-    "gt": (TP.f32_gt, "ff", "b"),
-    "ge": (f32_ge, "ff", "b"),
-    "eq": (TP.f32_eq, "ff", "b"),
-    "near": (f32_near, "ff", "b"),
-    "max": (py_max, "ff", "f"),
-    "min": (py_min, "ff", "f"),
-    "nanmax": (nan_max, "ff", "f"),
-    "nanmin": (nan_min, "ff", "f"),
-    "sel": (lambda C, c, a, b: mux(C, c[0], a, b), "bff", "f"),
-    "seli": (lambda C, c, a, b: mux(C, c[0], a, b), "bii", "i"),
-    "selb": (lambda C, c, a, b: mux(C, c[0], a, b), "bbb", "b"),
-    "gate": (lambda C, c, a: [C.AND(c[0], x) for x in a], "bf", "f"),
-    "gatei": (lambda C, c, a: [C.AND(c[0], x) for x in a], "bi", "i"),
-    "and": (lambda C, a, b: [C.AND(a[0], b[0])], "bb", "b"),
-    "or": (lambda C, a, b: [OR(C, a[0], b[0])], "bb", "b"),
-    "xor": (lambda C, a, b: [a[0] ^ b[0]], "bb", "b"),
-    "xorf": (lambda C, a, b: [x ^ y for x, y in zip(a, b)], "ff", "f"),
-    "xori": (lambda C, a, b: [x ^ y for x, y in zip(a, b)], "ii", "i"),
-    "not": (lambda C, a: [NOT(a[0])], "b", "b"),
-    "iadd": (lambda C, a, b: add(C, a, b, width=CW), "ii", "i"),
-    "ile": (lambda C, a, b: [NOT(sub(C, b, a, CW)[1])], "ii", "b"),
-    "ilt": (lambda C, a, b: [sub(C, a, b, CW)[1]], "ii", "b"),
-    "i2f": (int_to_f32, "i", "f"),
-    "b2i": (lambda C, a: [a[0]] + [ZERO] * (CW - 1), "b", "i"),
-    "numkeep": (numkeep, "if", "i"),
-    "weq": (word_eq, "ff", "b"),
-}
+def _pieces(gates):
+    return {
+        "sub": TP.f32_sub,
+        "add": lambda C, a, b: fp.f32_add(C, a, b, ir_nan=True),
+        "mul": lambda C, a, b: fp.f32_mul(C, a, b, ir_nan=True),
+        "fma": fp.f32_fma,
+        "exp": lambda C, x: tl_exp(C, x, gates),
+        "rcp": TP.div_full_rcp,
+        "div": tl_div,
+        "log": TP.nv_logf,
+        "gt": TP.f32_gt,
+        "ge": f32_ge,
+        "eq": TP.f32_eq,
+        "near": lambda C, a, b: f32_near(C, a, b, gates),
+        "max": py_max,
+        "min": py_min,
+        "nanmax": lambda C, a, b: nan_max(C, a, b, gates),
+        "nanmin": lambda C, a, b: nan_min(C, a, b, gates),
+        "sel": lambda C, c, a, b: mux(C, c[0], a, b),
+        "seli": lambda C, c, a, b: mux(C, c[0], a, b),
+        "selb": lambda C, c, a, b: mux(C, c[0], a, b),
+        "gate": lambda C, c, a: [C.AND(c[0], x) for x in a],
+        "gatei": lambda C, c, a: [C.AND(c[0], x) for x in a],
+        "and": lambda C, a, b: [C.AND(a[0], b[0])],
+        "or": lambda C, a, b: [OR(C, a[0], b[0])],
+        "xor": lambda C, a, b: [a[0] ^ b[0]],
+        "xorf": lambda C, a, b: [x ^ y for x, y in zip(a, b)],
+        "xori": lambda C, a, b: [x ^ y for x, y in zip(a, b)],
+        "not": lambda C, a: [NOT(a[0])],
+        "iadd": lambda C, a, b: add(C, a, b, width=gates.CW),
+        "ile": lambda C, a, b: [NOT(sub(C, b, a, gates.CW)[1])],
+        "ilt": lambda C, a, b: [sub(C, a, b, gates.CW)[1]],
+        "i2f": int_to_f32,
+        "b2i": lambda C, a: [a[0]] + [ZERO] * (gates.CW - 1),
+        "numkeep": numkeep,
+        "weq": word_eq,
+    }
+
+
 #: display names of the pieces (the export's subcircuit names)
 NAMES = {
     "sub": "f32 subtract", "add": "f32 add", "mul": "f32 multiply", "fma": "f32 fused multiply-add", "exp": "tl.exp (MUFU.EX2)",
@@ -178,40 +185,31 @@ NAMES = {
 }
 
 
-def build(name: str, key: tuple) -> Circuit:
-    """Piece ``name`` with operand j the constant ``key[j]`` (None: the input ``in{j}``); its result is the output ``out``."""
-    fn, ins, _out = OPS[name]
+def build(gates, name: str, key: tuple) -> Circuit:
+    """Piece ``name`` with operand j the constant ``key[j]`` (None for a free input)."""
     C = Circuit(cse=True)
-    ops = [const_bits(c, WIDTH[k]) if c is not None else C.input(f"in{j}", WIDTH[k]) for j, (c, k) in enumerate(zip(key, ins))]
-    C.output("out", fn(C, *ops))
+    widths = (gates.WIDTH[k] for k in gates.SIG[name][0])
+    ops = [const_bits(c, w) if c is not None else C.input(f"in{j}", w) for j, (c, w) in enumerate(zip(key, widths))]
+    C.output("out", _pieces(gates)[name](C, *ops))
     return C
 
 
-# --- the engine: the registry's builder, the pieces' circuits ---------------------------------------------------------------
+def engine(builder, gates, T: int):
+    """Count (T = 0) or evaluate the supplied word pipeline with one circuit per variant."""
+    @cache
+    def circuit(name, key):
+        return build(gates, name, key)
 
-class Engine(_Engine):
-    """`topp_keep_builder.Engine` with each operation computed by its piece's ``gf2`` circuit (:func:`build`, once per constant-operand
-    variant): counting its instances (``T = 0``) or evaluating them on T test vectors."""
+    def evaluate(name, key, ins):
+        rows, m = ins[0].shape
+        n = rows * m
+        free = (j for j, c in enumerate(key) if c is None)
+        kinds = gates.SIG[name][0]
+        iv = {f"in{j}": _pack(x.reshape(-1), gates.WIDTH[kinds[j]]) for j, x in zip(free, ins)}
+        outs, _ = circuit(name, key).evaluate(iv, n)
+        return _unpack(outs["out"], n).reshape(rows, m)
 
-    def __init__(self, T: int = 0):
-        super().__init__(T)
-        self._circ: dict = {}
-
-    def _circuit(self, name, key):
-        if (name, key) not in self._circ:
-            self._circ[(name, key)] = build(name, key)
-        return self._circ[(name, key)]
-
-    def _run(self, name, key, ins):
-        """The piece's results on ``ins`` (per free operand a (T', m) array)."""
-        C = self._circuit(name, key)
-        Tp, m = ins[0].shape
-        N = Tp * m
-        free = [j for j, c in enumerate(key) if c is None]
-        kinds = OPS[name][1]
-        iv = {f"in{j}": _pack(x.reshape(-1), WIDTH[kinds[j]]) for j, x in zip(free, ins)}
-        outs, _ = C.evaluate(iv, N)
-        return _unpack(outs["out"], N).reshape(Tp, m)
+    return builder.Engine(T, evaluate=evaluate)
 
 
 def _pack(x, w: int) -> list[int]:
@@ -228,38 +226,33 @@ def _unpack(bits, N: int):
     return out
 
 
-def evaluate(x_words, p_words, splits_words, parts_of=None):
+def evaluate(word: Word, x_words, p_words, splits_words, parts_of=None):
     """The circuit's keep bits (T, V) on T rows (uint32 logit words (T, V), p and splits words (T,))."""
     x_words = np.asarray(x_words, dtype=np.uint64)
     T, V = x_words.shape
-    E = Engine(T)
-    out = keep_word(E, E.free(V, 32, x_words), E.free(1, 32, np.asarray(p_words, np.uint64).reshape(T, 1)),
-                    E.free(1, 32, np.asarray(splits_words, np.uint64).reshape(T, 1)), parts_of)
+    if V != word.width:
+        raise ValueError(f"top-p word expects {word.width} logits, got {V}")
+    E = engine(word.builder, word.gates, T)
+    p = E.free(1, 32, np.asarray(p_words, np.uint64).reshape(T, 1))
+    splits = E.free(1, 32, np.asarray(splits_words, np.uint64).reshape(T, 1))
+    out = word.builder.keep_word(E, E.free(V, 32, x_words), p, splits, parts_of)
     return out.d.astype(bool), E
 
 
-def count(V: int, p: int | None = None, splits: int | None = None) -> Counter:
+def count(word: Word, p: int | None = None, splits: int | None = None) -> Counter:
     """The circuit's piece instances (stage path, piece, constant operands) -> count, with p / splits free or constant."""
-    E = Engine(0)
+    E = engine(word.builder, word.gates, 0)
     pv = E.free(1) if p is None else E.const([p])
     sv = E.free(1) if splits is None else E.const([splits])
-    keep_word(E, E.free(V), pv, sv)
+    word.builder.keep_word(E, E.free(word.width), pv, sv)
     return E.counts
 
 
-_ANDS: dict[int, int] = {}
+@cache
+def ands(word: Word) -> int:
+    """ANDs with p and splits free, weighted by each variant's instance count."""
+    @cache
+    def cost(name, key):
+        return build(word.gates, name, key).counts()["ands"]
 
-
-def ands(V: int) -> int:
-    """The circuit's ANDs at ``V`` lanes, p and splits free: every piece instance :func:`count` counts times its variant's ANDs.
-    Seconds at V = 16, about a minute at a served vocabulary."""
-    if V not in _ANDS:
-        built: dict = {}
-        for (_path, name, key) in (c := count(V)):
-            if (name, key) not in built:
-                built[(name, key)] = build(name, key).counts()["ands"]
-        _ANDS[V] = sum(n * built[(name, key)] for (_path, name, key), n in c.items())
-    return _ANDS[V]
-
-
-IL.COMPOSED[IL.TOPP_WORD] = sys.modules[__name__]
+    return sum(n * cost(name, key) for (_path, name, key), n in count(word).items())

@@ -15,6 +15,7 @@ from __future__ import annotations
 import bisect
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 from functools import cached_property, lru_cache, partial, reduce
 from itertools import chain
@@ -162,8 +163,6 @@ class _Pieces(dict):
     wrap = None
 
     def _resolve(self, key):
-        import re
-
         for pat, fn in (*tail_pieces.FAMILIES.items(), *GATE_FAMILIES.items()):
             if isinstance(key, str) and re.fullmatch(pat, key):
                 self[key] = self.wrap(key, fn) if self.wrap else fn
@@ -201,32 +200,10 @@ class NoPiece(NotImplementedError):
 
 #: the top-p keep word over every split count (``sampling.topp_mask_word``), which no one circuit holds (`topp_word`)
 TOPP_WORD = r"TopPMaskWordx(\d+)_v1"
-#: a primitive too large for one circuit, by id pattern (its one group the lane count): the module writing its composition
-#: (``ands``, ``count``, ``build``, ``NAMES``, ``OPS``), which registers itself here
-COMPOSED: dict[str, Any] = {}
-
-
-def compositions() -> dict[str, Any]:
-    """`COMPOSED`, with `topp_word`'s registered."""
-    from . import topp_word  # noqa: F401  (registers itself)
-
-    return COMPOSED
-
-
-def composition(pid: str):
-    """``(module, V)``: the composition `COMPOSED` holds for primitive ``pid``, or None."""
-    import re
-
-    for pat, mod in compositions().items():
-        if (m := re.fullmatch(pat, pid)) is not None:
-            return mod, int(m[1])
-    return None
 
 
 def no_piece(pids: Collection[str]) -> str:
     """Why a unit holding the primitives ``pids`` can't be lowered, with the fix where there is one."""
-    import re
-
     why = "Flock has no piece for " + ", ".join(pids)
     if any(re.fullmatch(TOPP_WORD, p) for p in pids):
         why += (": the top-p keep word over every split count is `topp_word`'s composition, about 10^11 ANDs at a served "
@@ -496,7 +473,7 @@ def _piece_ands(prim) -> int:
     """The ANDs of ``prim``'s piece on free operands (none for a primitive Flock has no piece for, which no unit holding it
     lowers past), each primitive id lowered once. A piece that lowers only on a constant operand (a rotation by a constant
     count, which is wiring) can't be lowered on free ones, and states its ANDs as its ``ands`` attribute instead. The top-p
-    keep word (`TOPP_WORD`) has no piece but counts its composition's (`composition`), so that a unit holding it is sized,
+    keep word (`TOPP_WORD`) counts the ANDs of its composition, so a unit holding it is sized
     and refused past the range (`circuit.refuse_past_range`), before anything lowers it."""
     if prim.id not in _PIECE_ANDS:
         import inspect
@@ -512,8 +489,10 @@ def _piece_ands(prim) -> int:
             outs = lower(C, prim, [C.input(f"in{j}", w) for j, w in enumerate(w for pt in params for w in pt.leaf_widths())])
             C.output("out", [b for w in outs for b in w])
             ands = C.counts()["ands"]
-        elif (c := composition(prim.id)) is not None:
-            ands = c[0].ands(c[1])
+        elif re.fullmatch(TOPP_WORD, prim.id):
+            from . import topp_word
+
+            return topp_word.ands(topp_word.bind(prim))
         _PIECE_ANDS[prim.id] = ands
     return _PIECE_ANDS[prim.id]
 
@@ -524,8 +503,6 @@ def definition_ands(target) -> int:
     ``Circuit.andSize``), an Xor, a Not, a constant and an input none, any other primitive its piece's ANDs on free operands.
     `lower` builds about this many: fewer where an AND folds to a constant or nothing reads it, more by a Boolean builder's
     commits. Seconds where `lower` takes the unrolled unit (a 32 × 32 H1 tile at K = 2048: 613M And gates)."""
-    import re
-
     from verity.circuits.defs import PrimitiveDefinition
     from verity.circuits.evaluation.reference import resolve
 

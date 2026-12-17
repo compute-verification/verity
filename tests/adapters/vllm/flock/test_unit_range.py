@@ -81,8 +81,9 @@ def test_a_unit_holding_the_top_p_keep_word_is_sized_by_its_composition():
     from verity_vllm.definitions.registry import sampling as SM
     from verity_flock import topp_word as TW
 
-    w = FC.unit_witness(SM.topp_mask_word(16))
-    assert w["ands"] == TW.ands(16) and w["k"] <= FC.K_MAX
+    prim = SM.topp_mask_word(16)
+    w = FC.unit_witness(prim)
+    assert w["ands"] == TW.ands(TW.bind(prim)) and w["k"] <= FC.K_MAX
     with pytest.raises(ValueError, match=r"^unit/topp: the unit needs a slot of 2\^29 witness bits \(372,127,590 ANDs"):
         FC.refuse_past_range(SM.topp_mask_word(256), "unit/topp")
 

@@ -2,6 +2,9 @@
 import numpy as np
 import pytest
 from verity_flock import topp_word as TW
+from verity_vllm.definitions.registry import sampling as SM
+from verity_vllm.definitions.registry import topp_keep_builder as builder
+from verity_vllm.definitions.registry import topp_word_gates as gates
 
 f32 = np.float32
 SPECIALS = [0, 0x80000000, 1, 0x807FFFFF, 0x00800000, 0x3F800000, 0xBF800000, 0x7F7FFFFF, 0xFF7FFFFF, 0x7F800000, 0xFF800000,
@@ -16,13 +19,12 @@ def _words(rng, n):
 
 
 def _piece(name, *ops):
-    E = TW.Engine(1)
-    args = [E.free(len(o), TW.WIDTH[k], np.asarray(o, np.uint64)[None, :]) for o, k in zip(ops, TW.OPS[name][1])]
+    E = TW.engine(builder, gates, 1)
+    args = [E.free(len(o), gates.WIDTH[k], np.asarray(o, np.uint64)[None, :]) for o, k in zip(ops, gates.SIG[name][0])]
     return E.op(name, *args).d[0]
 
 
 def test_pieces_match_the_pipelines_operations():
-    from verity_vllm.definitions.registry import sampling as SM
     from verity_vllm.definitions.registry import topp_split as TS
 
     rng = np.random.default_rng(7)
@@ -77,13 +79,12 @@ def _rows(V, T, rng):
             x = rng.integers(0, 2 ** 32, V, dtype=np.uint64).astype(np.uint32).view(f32)
         xs.append(x)
         ps.append(rng.choice([0.9, 0.5, 0.95, 0.3, 0.999999, 1e-8]) if i % 9 else rng.choice([1.0, np.nan, 0.0]))
-        ss.append(TW.SPLIT_COUNTS[i % 6] if i % 11 else rng.choice([0, 3, 64, 0xFFFFFFFF]))
+        ss.append(builder.SPLIT_COUNTS[i % 6] if i % 11 else rng.choice([0, 3, 64, 0xFFFFFFFF]))
     return np.array(xs), np.array(ps, f32), np.array(ss, np.uint64)
 
 
 def test_lowering_the_keep_word_names_the_word_gate_keep_word():
     """No one circuit holds the keep word, so Flock has no piece for it, and lowering it names what to bind instead."""
-    from verity_vllm.definitions.registry import sampling as SM
     from verity_flock import gf2
     from verity_flock import ir_lower as IL
 
@@ -99,11 +100,12 @@ def test_lowering_the_keep_word_names_the_word_gate_keep_word():
 def test_the_keep_word_counts_every_split_counts_pipeline():
     """The keep word counts its composition's ANDs (`topp_word.ands`), every split count's pipeline among them, so a unit
     holding it is sized before anything lowers it (`test_unit_range`)."""
-    from verity_vllm.definitions.registry import sampling as SM
     from verity_flock import ir_lower as IL
 
-    assert {f"pipeline S = {S}" for S in TW.SPLIT_COUNTS} <= {k[0][0] for k in TW.count(16)}
-    assert IL._piece_ands(SM.topp_mask_word(16)) == TW.ands(16) > 0
+    prim = SM.topp_mask_word(16)
+    word = TW.bind(prim)
+    assert {f"pipeline S = {S}" for S in builder.SPLIT_COUNTS} <= {k[0][0] for k in TW.count(word)}
+    assert IL._piece_ands(prim) == TW.ands(word) > 0
 
 
 def _primitives(d) -> dict:
@@ -126,7 +128,7 @@ def _primitives(d) -> dict:
     return prims
 
 
-@pytest.mark.parametrize("S", TW.SPLIT_COUNTS)
+@pytest.mark.parametrize("S", builder.SPLIT_COUNTS)
 def test_the_word_gate_keep_word_has_a_piece_for_every_gate(S):
     """What a served top-p select is proved through: at each split count the word-gate keep word (`TopPKeepWord_v2{V,S}`)
     holds only gates Flock has a piece for, so a partition cuts it into proof blocks of word gates."""
@@ -154,11 +156,9 @@ def test_the_word_gate_keep_words_descriptor_grows_with_its_blocks_not_its_lanes
 @pytest.mark.parametrize("V", [160, 200])
 @pytest.mark.slow
 def test_the_keep_word_is_topp_keep(V):
-    from verity_vllm.definitions.registry import sampling as SM
-
     rng = np.random.default_rng(V)
     x, p, s = _rows(V, 33, rng)
-    keep, _E = TW.evaluate(x.view(np.uint32), p.view(np.uint32), s)
+    keep, _E = TW.evaluate(TW.bind(SM.topp_mask_word(V)), x.view(np.uint32), p.view(np.uint32), s)
     for i in range(len(x)):
         assert (keep[i] == SM.topp_keep(x[i], float(p[i]), int(s[i]))).all(), i
 
@@ -167,11 +167,12 @@ def test_the_keep_word_is_topp_keep(V):
 def test_the_count_is_the_evaluated_circuit():
     rng = np.random.default_rng(1)
     x, p, s = _rows(160, 2, rng)
-    _keep, E = TW.evaluate(x.view(np.uint32), p.view(np.uint32), s)
-    assert E.counts == TW.count(160)
-    one = TW.count(160, splits=8)
+    word = TW.bind(SM.topp_mask_word(160))
+    _keep, E = TW.evaluate(word, x.view(np.uint32), p.view(np.uint32), s)
+    assert E.counts == TW.count(word)
+    one = TW.count(word, splits=8)
     assert all(k[0][0] != "pipeline S = 16" for k in one) and any(k[0][0] == "pipeline S = 8" for k in one)
-    assert not TW.count(160, splits=3) or all(k[0][0] in ("p >= 1", "split count") for k in TW.count(160, splits=3))
+    assert all(k[0][0] in ("p >= 1", "split count") for k in TW.count(word, splits=3))
 
 
 @pytest.mark.slow
@@ -179,14 +180,13 @@ def test_each_lane_follows_its_own_half_where_the_halves_disagree(monkeypatch):
     """``topp_split``'s own divergent rows (``test_topp_split_halves``): ordinary logits, the step kernels'
     partials constructed so that each half's own scalars decide ``nomask``, in both orders. The circuit, given the same partials
     for its step kernels, is ``sampling.topp_keep`` bit for bit."""
-    from verity_vllm.definitions.registry import sampling as SM
     from verity_vllm.definitions.registry import topp_split as TS
 
     V, S, P = 3000, 16, f32(0.5)
     rows = {35: [False, True], 50: [False, True], 17: [True, False], 47: [True, False]}
 
     def narrowing():
-        parts = np.zeros((TW.R, S, TW.F, 3), f32)
+        parts = np.zeros((builder.R, S, builder.F, 3), f32)
         parts[..., 0], parts[..., 1], parts[..., 2] = f32(1.0 / S), f32(1e-12), f32(1.0)
         return parts
 
@@ -194,12 +194,13 @@ def test_each_lane_follows_its_own_half_where_the_halves_disagree(monkeypatch):
         parts[...] = narrowing()
 
     def parts_of(E, r, S_):
-        n = TW.F * S_
-        return [E.const([int(f32(1.0 / S_).view(np.uint32))] * n), E.const([int(f32(1e-12).view(np.uint32))] * n), E.const([1] * n, TW.CW)]
+        n = builder.F * S_
+        return [E.const([int(f32(1.0 / S_).view(np.uint32))] * n), E.const([int(f32(1e-12).view(np.uint32))] * n), E.const([1] * n, gates.CW)]
 
     x = np.array([(-np.random.default_rng(seed).random(V) * f32(2.5e-5)).astype(f32) for seed in rows])
     monkeypatch.setattr(TS, "step_kernel", step)
-    keep, _E = TW.evaluate(x.view(np.uint32), np.full(len(x), P).view(np.uint32), np.full(len(x), S, np.uint64), parts_of)
+    keep, _E = TW.evaluate(TW.bind(SM.topp_mask_word(V)), x.view(np.uint32), np.full(len(x), P).view(np.uint32),
+                           np.full(len(x), S, np.uint64), parts_of)
     for i, stopped in enumerate(rows.values()):
         assert TS.topp_split_row(x[i], float(P), S)[3]["stopped"] == stopped
         ref = SM.topp_keep(x[i], float(P), S)
