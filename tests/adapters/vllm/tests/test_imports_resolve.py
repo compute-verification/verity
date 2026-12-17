@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pytest
 
-ROOT = (Path(__file__).resolve().parents[4] / "adapters" / "vllm")
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[3] / "adapters" / "vllm"
 FIRST_PARTY = ("verity_vllm", "verity_capture", "verity_vllm_adapter", "verity_vllm_numerics")
 
 
@@ -24,8 +25,8 @@ def _resolves(mod: str) -> bool:
 @pytest.mark.slow
 def test_first_party_imports_resolve_to_modules_of_the_tree():
     unresolved = []
-    for top in ("verity_vllm", "tests"):
-        for f in sorted((ROOT / top).rglob("*.py")):
+    for top in (ROOT / "verity_vllm", HERE):
+        for f in sorted(top.rglob("*.py")):
             for node in ast.walk(ast.parse(f.read_text())):
                 if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                     mods = [node.module]
@@ -33,6 +34,6 @@ def test_first_party_imports_resolve_to_modules_of_the_tree():
                     mods = [a.name for a in node.names]
                 else:
                     continue
-                unresolved += [f"{f.relative_to(ROOT)}:{node.lineno}: {m}" for m in mods
+                unresolved += [f"{f.relative_to(top.parent)}:{node.lineno}: {m}" for m in mods
                                if m.split(".")[0] in FIRST_PARTY and not _resolves(m)]
     assert unresolved == [], "first-party imports that name no module of the tree:\n" + "\n".join(unresolved)
