@@ -269,7 +269,9 @@ def derive_config(cfg: dict[str, Any], *, repo: str | None, revision: str | None
 #: `MLAAttention`'s absorbed up-projections: in a bf16 checkpoint views of `kv_b_proj.weight`'s own storage (W_UK_T = the k_nope rows
 #: transposed, W_UV the v rows), so no Record field; in a block-FP8 one vLLM dequantises kv_b into a bf16 storage of their own, which
 #: the Record carries as `w_uk_t` / `w_uv` (`_mla_weight_field`); and its kv/q scale placeholders (`kv_cache_dtype=auto`: never read)
-MLA_KV_B_VIEWS = re.compile(r"^model\.layers\.(\d+)\.self_attn\.(?:mla_attn\.mla_attn\.)?(W_UK_T|W_UV)$")
+_KV_B = r"self_attn\.(?:mla_attn\.mla_attn\.)?(W_UK_T|W_UV)"
+_KV_B_FIELD = {"W_UK_T": "w_uk_t", "W_UV": "w_uv"}
+MLA_KV_B_VIEWS = re.compile(rf"^model\.layers\.(\d+)\.{_KV_B}$")
 _MLA_SCALES = re.compile(rf"^model\.layers\.\d+\.self_attn\.(?:mla_attn\.mla_attn\.)?{_ATTN_SCALES}$")
 #: the MTP draft model's parameters as vLLM names them: its own (`DRAFT_OWN`) beside its decoder layer, `mtp_block`
 DRAFTER = re.compile(r"^drafter\.model\.layers\.(\d+)\.(?:(mtp_block)\.)?(.+)$")
@@ -292,8 +294,8 @@ def _mla_weight_field(cfg: dict[str, Any], C: dict[str, Any]) -> Callable[[str],
             return ("draft", "indexer", params["indexer"][rest]) if indexers else None
         if rest == "self_attn._k_scale":
             return ("draft", "layer", "k_scale") if C.get("KV_CACHE_FP8") else None
-        if rest in ("self_attn.W_UK_T", "self_attn.W_UV"):
-            return ("draft", "layer", "w_uk_t" if rest.endswith("UK_T") else "w_uv") if C.get("FP8_BLOCK") else None
+        if (v := re.match(rf"^{_KV_B}$", rest)) is not None:
+            return ("draft", "layer", _KV_B_FIELD[v.group(1)]) if C.get("FP8_BLOCK") else None
         f = params["layer"].get(rest) or params["moe"].get(rest)
         return None if f is None else ("draft", "layer", f)
 
@@ -319,7 +321,7 @@ def _mla_weight_field(cfg: dict[str, Any], C: dict[str, Any]) -> Callable[[str],
         if rest == "self_attn._k_scale" and C.get("KV_CACHE_FP8"):
             return ("dense_layers", layer, "k_scale") if layer < FD else ("layers", layer - FD, "k_scale")
         if (v := MLA_KV_B_VIEWS.match(name)) is not None:
-            return (("dense_layers", layer) if layer < FD else ("layers", layer - FD)) + ({"W_UK_T": "w_uk_t", "W_UV": "w_uv"}[v.group(2)],) \
+            return (("dense_layers", layer) if layer < FD else ("layers", layer - FD)) + (_KV_B_FIELD[v.group(2)],) \
                 if C.get("FP8_BLOCK") else None
         f = params["layer"].get(rest) or params["dense" if layer < FD else "moe"].get(rest)
         if f is None:
