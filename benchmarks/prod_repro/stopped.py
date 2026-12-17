@@ -218,7 +218,7 @@ def text(e: dict | None, ours: str) -> list[str]:
                  f"{W.ends(placebo)}" if placebo and placebo["boundaries"] else "no pass without one to read the same on")
         lines.append(f"{head}{W.pct(b['value'])}{W.ends(b)} of the requests' seconds with the epoch on; {n} boundaries, "
                      f"one stopping {b['stopped'] / n:.1f} requests and costing them {b['cost_s'] / n:.2f} s, "
-                     f"{b['stop_s'] / n:.2f} s of it the stop its record holds; {floor}")
+                     f"its stop by its record {b['stop_s'] / n:.2f} s; {floor}")
     m = e["between"]
     if m:
         floor = m["noise_floor"]

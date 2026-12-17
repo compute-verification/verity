@@ -1197,9 +1197,10 @@ def record_of(d: Path, passes: Sequence[tuple[float, float, float]]) -> dict:
     boundaries whose step falls in a pass, each at its cost (`rerun.edges_in`: from the output of the step before it
     to that of the step after it, or its stop, as `epoch.py` reads them), and the advice's records made on the engine's
     thread (the close's ``recorded_s``), at the share of the epoch's steps the passes hold; over the passes' serving
-    seconds, with Student's t 95% interval over the boundaries (`record_share`). With them each boundary's time by that
-    clock (``at``) and the requests it stopped that ran on (``resumed``), which place it among a pass's requests. Reads
-    the steps' clocks alone of the advice."""
+    seconds, with Student's t 95% interval over the boundaries (`record_share`). With them the time each boundary's
+    stop began by that clock (``at``: its cost before the output of the step the trace has it fall before, the edge's
+    own ``step`` being the scheduler's count, which is not the trace's) and the requests it stopped that ran on
+    (``resumed``), which place it among a pass's requests. Reads the steps' clocks alone of the advice."""
     import rerun as RR
 
     if str(ROOT / "adapters/vllm") not in sys.path:
@@ -1220,13 +1221,20 @@ def record_of(d: Path, passes: Sequence[tuple[float, float, float]]) -> dict:
     def inside(t: float | None) -> bool:
         return t is not None and any(a <= t <= b for a, b, _ in passes)
 
-    at = {r["step"]: r["t"] for r in recs}
-    found = [e for e in RR.edges_in(d / EP.BOUNDARIES, d / EP.CUT, recs)[1:] if inside(at.get(e["step"]))]
+    t = {r["step"]: r["t"] for r in recs}
+
+    def began(e: dict) -> float | None:
+        b = e["at"] and e["at"]["before_step"]
+        if not b or e["cost_s"] is None or t.get(b) is None:
+            return None
+        return t[b] - e["cost_s"]
+
+    found = [e for e in RR.edges_in(d / EP.BOUNDARIES, d / EP.CUT, recs)[1:] if inside(began(e))]
     costs = [e["cost_s"] for e in found]
     serving = sum(x for *_, x in passes)
     held = sum(inside(r["t"]) for r in recs)
     recorder = None if recorded is None or not recs else recorded * held / len(recs)
-    return {"boundaries": len(found), "steps": held, "costs_s": costs, "at": [at[e["step"]] for e in found],
+    return {"boundaries": len(found), "steps": held, "costs_s": costs, "at": [began(e) for e in found],
             "resumed": [e["resumed"] for e in found], "recorder_s": recorder, "serving_s": serving,
             **record_share(costs, recorder, serving)}
 

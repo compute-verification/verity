@@ -158,7 +158,7 @@ def test_the_estimate_is_said_under_the_switched_costs_lines_with_its_noise_floo
     n = b["boundaries"]
     assert first == (f"  at its boundaries, read on the requests they stopped: {W.pct(b['value'])}{W.ends(b)} of the "
                      f"requests' seconds with the epoch on; {n} boundaries, one stopping {b['stopped'] / n:.1f} requests "
-                     f"and costing them {b['cost_s'] / n:.2f} s, {b['stop_s'] / n:.2f} s of it the stop its record "
-                     f"holds; the same where no boundary fell, {placebo['boundaries']} times: {W.pct(placebo['value'])}"
+                     f"and costing them {b['cost_s'] / n:.2f} s, its stop by its record {b['stop_s'] / n:.2f} s; "
+                     f"the same where no boundary fell, {placebo['boundaries']} times: {W.pct(placebo['value'])}"
                      f"{W.ends(placebo)}")
     assert "stock's side after its switch over before it, taken off: " in second

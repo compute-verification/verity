@@ -644,7 +644,8 @@ def test_a_switch_leaves_a_counted_pass_on_each_side_and_closes_only_an_epoch(mo
 def epoch_kept(d: Path, boundaries: dict[int, float], steps: int = 101, recorded_s: float = 2.02) -> None:
     """An epoch's record as the adapter keeps it, of no request value: its advice's steps a tenth of a second apart from
     t = 1000 (each holding a value the record reader must not need), its close, and a boundary before each step of
-    ``boundaries``, which stopped the engine the seconds given (its cut's log, no request preempted)."""
+    ``boundaries``, which stopped the engine the seconds given (its cut's log, no request preempted); an edge's own
+    ``step``, the scheduler's count, is not the trace's."""
     from verity_vllm.pipeline import epoch_plugin as EP
 
     (d / EP.BOUNDARIES).mkdir(parents=True)
@@ -655,7 +656,7 @@ def epoch_kept(d: Path, boundaries: dict[int, float], steps: int = 101, recorded
     for n, (step, stop) in enumerate(sorted(boundaries.items())):
         (d / EP.BOUNDARIES / f"edge-{n}").mkdir()
         (d / EP.BOUNDARIES / f"edge-{n}" / "index.json").write_text(json.dumps({
-            "edge": n, "step": step, "at": {"before_step": step}, "held": [],
+            "edge": n, "step": step + 7, "at": {"before_step": step}, "held": [],
             "rows": {"index_s": 0.0, "copy_s": stop / 2, "ranks": [{"sample": "x"}]}}))
         cut.append({"edge": n, "drain_s": stop / 2, "wait_s": 0.0, "cut_s": 0.0})
     (d / EP.CUT / "cut.1.jsonl").write_text("".join(json.dumps(x) + "\n" for x in cut))
@@ -671,8 +672,9 @@ def test_the_epochs_own_record_of_its_passes_is_its_boundaries_and_recorder_over
     half = 12.706 * statistics.stdev([0.10, 0.20]) * math.sqrt(2)
     assert r["ci95"] == pytest.approx([(0.30 - half + 1.02) / 5.0, (0.30 + half + 1.02) / 5.0])
     assert "tokens" not in json.dumps(r)
-    # each boundary's time by the steps' clock and the requests it stopped that ran on, to place it among requests
-    assert r["at"] == pytest.approx([1002.0, 1005.0]) and r["resumed"] == [0, 0]
+    # when each boundary's stop began by the steps' clock, at the trace's step and not the scheduler's count, and the
+    # requests it stopped that ran on, to place it among requests
+    assert r["at"] == pytest.approx([1001.9, 1004.8]) and r["resumed"] == [0, 0]
     # one boundary leaves no interval, and none leaves the recorder's seconds alone
     assert S.record_of(tmp_path, [(1001.0, 1003.0, 2.0)])["ci95"] is None
     none = S.record_of(tmp_path, [(1003.0, 1004.0, 1.0)])

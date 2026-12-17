@@ -749,8 +749,8 @@ def test_a_switched_job_sent_at_fixed_offsets_has_its_boundaries_cost_read_on_th
     assert e["between"]["value"] == pytest.approx(0.0, abs=1e-9)
     txt = (out / "prod_repro.txt").read_text()
     assert ("\n  at its boundaries, read on the requests they stopped: +1.88% [+1.88%, +1.88%] of the requests' seconds "
-            "with the epoch on; 2 boundaries, one stopping 1.0 requests and costing them 0.90 s, 0.50 s of it the stop "
-            "its record holds; the same where no boundary fell, 2 times: ") in txt
+            "with the epoch on; 2 boundaries, one stopping 1.0 requests and costing them 0.90 s, its stop by its record "
+            "0.50 s; the same where no boundary fell, 2 times: ") in txt
     assert "\n  between its boundaries, a pass's seconds less what they added, with the epoch on over off: " in txt
 
 
