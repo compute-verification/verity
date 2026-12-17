@@ -103,6 +103,11 @@ The arms, each one engine configuration; each adds its change to the arm it name
   accepted among them: ``prod-seeded`` against ``prod`` is the seed, ``prod-record`` against ``prod-trace`` the
   canonical top-k, and ``prod-trace`` against ``prod-seeded`` the record and its ids. Neither is an arm a replay is
   promised for.
+- ``prod-topk-kv-writes``: ``prod`` with the canonical DSA top-k, without which a B300 serves no row of more than
+  2,048 keys, and the DSA attention's KV writes kept in its captured graphs (`KV_WRITES`), its sampled client sending
+  each user's seed: ``prod-epoch`` less the record, so ``prod-epoch``'s cost over it (prod_repro's ``--stock
+  prod-topk-kv-writes``) is the record's alone. Without the KV writes a replay of a captured graph writes no KV
+  (`verity_vllm.engine.captured_kv_writes`), and its steps would not be the steps ``prod-epoch`` computes.
 - ``prod-all-on``: ``prod-record`` with admission on the certified tick and the edge snapshot, in one server, sent by
   vLLM's client: what the serving cost's target counts for the tick, the canonical top-k, the snapshot and the step
   record, on together. A stand-in release front on the node stands in for the network attester's release side
@@ -315,6 +320,25 @@ ROUTES = (("verity_route_capture = route_capture_plugin:register", "benchmarks/r
 #: the DSA attention's KV writes kept in its captured graphs (`verity_vllm.engine.captured_kv_writes`): under the V1
 #: runner, every arm that records a pass for replay serves it
 KV_WRITES = (("verity_captured_kv_writes = verity_vllm.engine.captured_kv_writes:register", "adapters/vllm"),)
+#: the cut at each window edge (`verity_vllm.pipeline.cut_plugin`) and what each window wrote of the carried pool
+#: copied out at each (`verity_vllm.pipeline.carried_pool`): the two plugins, and their settings, an edge every
+#: `CUT_EVERY` scheduler steps with the cut's log and each edge's rows kept on the node. A job's environment sets another
+#: period, in scheduler steps (`CUT_EVERY_ENV`) or in seconds (`CUT_EVERY_S_ENV`), and with `POOL_SHARD_ENV` 1 has each
+#: rank copy its share of the rows (`arm_env`)
+CARRIED = (("verity_cut = verity_vllm.pipeline.cut_plugin:register", "adapters/vllm"),
+           ("verity_carried_pool = verity_vllm.pipeline.carried_pool:register", "adapters/vllm"))
+CUT_EVERY, CUT_EVERY_ENV, CUT_EVERY_S_ENV, POOL_SHARD_ENV = 256, "CUT_EVERY_STEPS", "CUT_EVERY_S", "POOL_SHARD"
+#: under an arm's private directory, its cut's log and its kept edges
+CUT_DIR, POOL_DIR = "cut", "pool"
+CARRIED_ENV = {"VERITY_CUT": json.dumps({"every_steps": CUT_EVERY, "log": f"{PRIVATE}/{CUT_DIR}"}),
+               "VERITY_CARRIED_POOL": json.dumps({"dir": f"{PRIVATE}/{POOL_DIR}"})}
+#: an epoch's record (`verity_vllm.pipeline.epoch_plugin`, which `verity_vllm.adapter` reads back): the advice and the
+#: K/V cache at each boundary, kept on the node under `EPOCH_DIR` of the arm's private directory, a boundary every
+#: `EPOCH_EVERY_S` seconds. A job's environment sets another spacing and has each rank copy its share as it does the
+#: cut's (`arm_env`)
+EPOCH = (("verity_epoch = verity_vllm.pipeline.epoch_plugin:register", "adapters/vllm"),)
+EPOCH_DIR, EPOCH_EVERY_S = "epoch", 600.0
+EPOCH_ENV = {"VERITY_EPOCH": json.dumps({"dir": f"{PRIVATE}/{EPOCH_DIR}", "every_s": EPOCH_EVERY_S})}
 #: CUDA graphs for uniform decodes only: every other step eager, the configuration's way to the KV writes
 FULL_DECODE_ONLY = ("--compilation-config", '{"cudagraph_mode": "FULL_DECODE_ONLY"}')
 #: the recipe's speculative decoding, as flags an arm leaves off (`Arm.drops`)
@@ -379,6 +403,23 @@ ARMS = {
     "prod-record": Arm("prod", "+ the scheduler's step trace (StepTrace), each request's prompt ids and served ids, and "
                        "the canonical DSA top-k", plugin=("record", "ids"), env=TOPK_ENV, general=(*TOPK, *KV_WRITES),
                        published=True),
+    "prod-carried": Arm("prod-record", "+ a window edge every so many scheduler steps: every running request cut "
+                        "(cut_plugin) and the carried pool copied out, its index and each rank's K/V rows kept on the "
+                        "node (carried_pool), which a rerun of a window starts from", plugin=("record", "ids"),
+                        env={**TOPK_ENV, **CARRIED_ENV}, general=(*TOPK, *KV_WRITES, *CARRIED), published=True),
+    "prod-topk-kv-writes": Arm("prod", "+ the canonical DSA top-k, without which a B300 serves no long row, and the "
+                               "DSA attention's KV writes kept in its captured graphs (`KV_WRITES`), which prod-epoch "
+                               "serves too; a sampled pass's client sends each user's seed: the server whose steps are "
+                               "prod-epoch's less the record, so the record alone is costed over it", env=TOPK_ENV,
+                               general=(*TOPK, *KV_WRITES), published=True, seeds=True),
+    "prod-epoch": Arm("prod-topk-kv-writes", "+ an epoch's record, which the adapter's interface reads back (verity_vllm.adapter): "
+                      "the advice written by a thread of its own, every running request cut at each boundary and what "
+                      "the steps since the last one wrote of the K/V cache copied out (epoch_plugin)",
+                      env={**TOPK_ENV, **EPOCH_ENV}, general=(*TOPK, *KV_WRITES, *EPOCH), published=True, seeds=True),
+    "prod-epoch-no-mtp": Arm("prod-epoch", "prod-epoch with the recipe's speculative decoding off: an epoch whose steps "
+                             "run no draft pass and no rejection sampler",
+                             env={**TOPK_ENV, **EPOCH_ENV}, general=(*TOPK, *KV_WRITES, *EPOCH), published=True, seeds=True,
+                             drops=SPECULATIVE),
     "prod-seeded": Arm("prod", "that server, a sampled pass's client sending each user's seed as prod-record's does: "
                        "what a seed moves in vLLM's sampling, read apart", published=True, seeds=True),
     "prod-trace": Arm("prod", "+ the step trace and each request's ids, prod-record with the canonical top-k off: what "
@@ -453,6 +494,8 @@ CHANGES: dict[str, Callable[[Arm], bool]] = {
     "admission on the certified tick": lambda a: a.tick,
     "Pearl+ on every linear block": lambda a: "pearl-plus" in a.schemes,
     "the edge snapshot": lambda a: a.edges,
+    "the cut and the carried pool": lambda a: CARRIED[1] in a.general,
+    "the epoch's record": lambda a: EPOCH[0] in a.general,
     "the network certifier in front": lambda a: a.attester,
 }
 
@@ -651,6 +694,15 @@ MODELS = {
                            published_context=262144, published_tokenizer={PYTHON: "auto", RUST: "glm5_next"},
                            stand_in={"layers": 7, "experts": 16, "heads": 8}),
 }
+# the stand-in on two cards, for what only several ranks show (a call to every rank, whether the ranks' K/V is equal):
+# twice the heads, so a rank holds as many as one of glm53's does
+MODELS["glm53-standin-tp2"] = replace(
+    MODELS["glm53-standin"], args=("--tensor-parallel-size", "2", "--load-format", "dummy"),
+    stand_in={"layers": 7, "experts": 16, "heads": 16})
+# the stand-in on eight cards: glm53's own heads and world, so its collectives take the routes glm53's do
+MODELS["glm53-standin-tp8"] = replace(
+    MODELS["glm53-standin"], args=("--tensor-parallel-size", "8", "--load-format", "dummy"),
+    stand_in={"layers": 7, "experts": 16, "heads": 64})
 
 
 def standin(model: Model, tokenizer_from: Path, out: Path) -> int:
@@ -737,8 +789,8 @@ def check_plugins(env: dict[str, str], arm: Arm) -> None:
 
 def records(arm: Arm) -> bool:
     """Whether an arm's server records request values that a later stage reads (`servetax_plugin._kept`): its step
-    trace, its served ids, its edges' outputs."""
-    return bool({"record", "ids"} & set(arm.plugin)) or arm.edges
+    trace, its served ids, its edges' outputs, its epoch's record."""
+    return bool({"record", "ids"} & set(arm.plugin)) or arm.edges or EPOCH[0] in arm.general
 
 
 def keeps_private(arm: Arm) -> bool:
@@ -904,11 +956,30 @@ def keep_autotune(srv: Path) -> dict | None:
 
 def arm_env(arm: Arm, job: Mapping[str, str]) -> dict[str, str]:
     """The arm's environment (`Arm.env`) as its server and its replay run it: under a job environment naming the
-    canonical selectors' build (`TOPK_EXT_ENV`), an arm on the canonical pass runs them (``canonical-ext``)."""
-    ext = job.get(TOPK_EXT_ENV)
-    if not ext or arm.env.get("VERITY_DSA_TOPK") != "canonical":
-        return dict(arm.env)
-    return {**arm.env, "VERITY_DSA_TOPK": "canonical-ext", TOPK_EXT_ENV: ext}
+    canonical selectors' build (`TOPK_EXT_ENV`), an arm on the canonical pass runs them (``canonical-ext``); under one
+    naming a period, an arm that cuts has its edges that many scheduler steps (`CUT_EVERY_ENV`) or that many seconds
+    (`CUT_EVERY_S_ENV`, which wins) apart, and under `POOL_SHARD_ENV` 1 each of its ranks copies its share of what a
+    window wrote of the carried pool; an arm that records an epoch has its boundaries so spaced and so copied."""
+    env = dict(arm.env)
+    if job.get(TOPK_EXT_ENV) and env.get("VERITY_DSA_TOPK") == "canonical":
+        env.update({"VERITY_DSA_TOPK": "canonical-ext", TOPK_EXT_ENV: job[TOPK_EXT_ENV]})
+    if "VERITY_CUT" in env and job.get(CUT_EVERY_ENV):
+        env["VERITY_CUT"] = json.dumps({**json.loads(env["VERITY_CUT"]), "every_steps": int(job[CUT_EVERY_ENV])})
+    if "VERITY_CUT" in env and job.get(CUT_EVERY_S_ENV):
+        cut = {k: v for k, v in json.loads(env["VERITY_CUT"]).items() if k != "every_steps"}
+        env["VERITY_CUT"] = json.dumps({**cut, "every_s": float(job[CUT_EVERY_S_ENV])})
+    if "VERITY_CARRIED_POOL" in env and job.get(POOL_SHARD_ENV) == "1":
+        env["VERITY_CARRIED_POOL"] = json.dumps({**json.loads(env["VERITY_CARRIED_POOL"]), "shard": True})
+    if "VERITY_EPOCH" in env:
+        epoch = json.loads(env["VERITY_EPOCH"])
+        if job.get(CUT_EVERY_S_ENV):
+            epoch["every_s"] = float(job[CUT_EVERY_S_ENV])
+        elif job.get(CUT_EVERY_ENV):
+            epoch = {k: v for k, v in epoch.items() if k != "every_s"} | {"every_steps": int(job[CUT_EVERY_ENV])}
+        if job.get(POOL_SHARD_ENV) == "1":
+            epoch["shard"] = True
+        env["VERITY_EPOCH"] = json.dumps(epoch)
+    return env
 
 
 def server_env(arm: Arm, d: Path, site: Path, tick: dict | None, window_s: float,
@@ -1057,6 +1128,172 @@ def reset_prefix_cache(port: int, tries: int = 30) -> bool:
                 return True
         time.sleep(1.0)
     return False
+
+
+def close_epoch(port: int, served: str, d: Path, wait_s: float = 120.0) -> bool:
+    """Close the epoch the server records in ``d`` (`verity_vllm.adapter.Epoch.close`), and whether its advice then ends
+    with its close. The engine core takes the epoch's last boundary at a step, and an engine that holds no request takes
+    none, so one request is sent for it to step on: after the passes, where it moves no measurement."""
+    if str(ROOT / "adapters/vllm") not in sys.path:
+        sys.path.insert(0, str(ROOT / "adapters/vllm"))
+    from verity_vllm.adapter import Epoch
+
+    epoch = Epoch(d)
+    epoch.close()
+    body = {"model": served, "prompt": [1], "max_tokens": 256, "temperature": 0, "ignore_eos": True, "user": "close"}
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/completions", data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    end = time.monotonic() + wait_s
+    while not epoch.closed and time.monotonic() < end:
+        with urllib.request.urlopen(req, timeout=wait_s) as r:  # noqa: S310
+            r.read()
+    return epoch.closed
+
+
+def switch(arm: Arm, port: int, served: str, private: Path | None,
+           passes: Sequence[tuple[float, float, float]] = ()) -> dict:
+    """``--switch-after``'s switch, between two passes: an arm that records an epoch closes it (`close_epoch`), and
+    serves on with no boundary and no record, so its passes after it are its parent's on the same engine; any other
+    arm switches nothing, and its passes after it are the same server's later passes, which a cost reads as that
+    lifetime's drift. With the epoch's counted ``passes`` before it, the epoch's own record of them (`record_of`).
+    Refused where the epoch did not close: the passes after it would not be off."""
+    if EPOCH[0] not in arm.general:
+        return {"epoch": None}
+    if private is None:
+        raise RuntimeError("--switch-after closes the epoch, which an arm keeps in its private directory: --private")
+    if not close_epoch(port, served, private / EPOCH_DIR):
+        raise RuntimeError("--switch-after: the epoch did not close, so the passes after the switch would not be off")
+    if not passes:
+        return {"epoch": "closed"}
+    try:
+        record = record_of(private / EPOCH_DIR, passes)
+    except (OSError, ValueError, KeyError) as e:
+        record = {"refused": f"{type(e).__name__}: {e}"}
+    return {"epoch": "closed", "record": record}
+
+
+def pass_seconds(d: Path, m: Mapping[str, Any]) -> float:
+    """A pass's serving seconds: its client's (the result's ``duration``, `merged`'s for a sessions load) where it
+    saved one, else its wall seconds."""
+    f = d / RESULT
+    return float(json.loads(f.read_text()).get("duration") or m["wall_s"]) if f.is_file() else float(m["wall_s"])
+
+
+#: what the cut's log says a boundary took, in seconds: the engine draining the steps in flight, the wait for the open
+#: requests' outputs to be released, and the cut itself
+CUT_SECONDS = ("drain_s", "wait_s", "cut_s")
+
+
+def copied(rows: dict[str, Any]) -> dict[str, Any]:
+    """A boundary's copy (`carried_pool`'s ``rows``: the blocks, the bytes, the seconds, each rank's) without the ranks'
+    hashes of K/V bytes, which are of request values."""
+    return {**rows, "ranks": [{x: v for x, v in r.items() if x != "sample"} for r in rows["ranks"]]}
+
+
+def edges_in(pool: Path, log: Path, recs: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What each boundary kept in ``pool`` cost and carried, in order, with the cut's log in ``log`` and the step trace's
+    records ``recs``: its number, its scheduler step, the requests it held, its copy (`copied`), what the cut's log says
+    the cut took before it (``cut``: `CUT_SECONDS`), the engine's stop at it (``stop_s``: those, the pool's index and
+    the copy), None where the cut kept no log of it, and what it cost the requests it held (``cost_s``): the seconds
+    from the output of the last step before it to the output of the first step after it by the step trace's clock,
+    which hold the stop and the step that computes each cut request's unfinished block again, and are an upper bound,
+    that step advancing its requests too. A boundary that cut no request (it held none, or only requests that had not
+    run), or that no step followed, cost its stop: the engine may have held nothing since the step before it."""
+    found = sorted(pool.glob("edge-*/index.json"), key=lambda p: int(p.parent.name.split("-")[1]))
+    cuts = {c["edge"]: {k: c[k] for k in CUT_SECONDS} for f in sorted(log.glob("cut.*.jsonl"))
+            for c in map(json.loads, f.read_text().splitlines())}
+    t = {r["step"]: r.get("t") for r in recs if r["kind"] == "step"}
+    out = []
+    for p in found:
+        e = json.loads(p.read_text())
+        cut = cuts.get(e["edge"])
+        stop = cut and sum(cut.values()) + e["rows"]["index_s"] + e["rows"]["copy_s"]
+        b = e["at"] and e["at"]["before_step"]
+        resumed = sum(h["status"] == "PREEMPTED" for h in e["held"])
+        gap = t[b] - t[b - 1] if resumed and b and t.get(b) is not None and t.get(b - 1) is not None else None
+        out.append({"edge": e["edge"], "step": e["step"], "at": e["at"], "held": len(e["held"]), "resumed": resumed,
+                    "rows": copied(e["rows"]), "cut": cut, "stop_s": stop, "cost_s": stop if gap is None else gap})
+    return out
+
+
+def serving_seconds(recs: Sequence[dict[str, Any]]) -> float:
+    """The seconds a step trace's engine held a request, by the trace's clock: from each arrival that found it holding
+    none to the step whose output finished the last it held."""
+    held: set[str] = set()
+    since, last, total = None, None, 0.0
+    for r in recs:
+        if r["kind"] == "arrive":
+            if not held:
+                since = r["t"]
+            held.add(r["request"])
+        elif r["kind"] in ("step", "finish"):
+            last = r.get("t", last)
+            held -= set(r["finished"]) if r["kind"] == "step" else {r["request"]}
+            if not held and since is not None and last is not None:
+                total, since = total + last - since, None
+    return total + (last - since if held and since is not None and last is not None else 0.0)
+
+
+def cost_of(found: list[dict[str, Any]], recs: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """What the boundaries ``found`` (`edges_in`) cost of the serving the step trace's records ``recs`` hold: their costs'
+    sum over the seconds its engine held a request (`serving_seconds`); None where a cost or the trace's clock is
+    unknown."""
+    costs = [e["cost_s"] for e in found]
+    if not costs or None in costs or any("t" not in r for r in recs if r["kind"] in ("arrive", "step")):
+        return {"edges": len(found), "cost_s": None, "serving_s": None, "share": None}
+    serving = serving_seconds(recs)
+    return {"edges": len(found), "cost_s": sum(costs), "serving_s": serving, "share": sum(costs) / serving if serving else None}
+
+
+def record_of(d: Path, passes: Sequence[tuple[float, float, float]]) -> dict:
+    """What the epoch recorded in ``d`` says it took on the engine's thread over the counted passes it was on for, each
+    ``(start, end, seconds)``: its span by the epoch's trace clock (the host's time) and its serving seconds. The
+    boundaries whose step falls in a pass, each at its cost (`edges_in`: from the output of the step before it
+    to that of the step after it, or its stop, as `epoch.py` reads them), and the advice's records made on the engine's
+    thread (the close's ``recorded_s``), at the share of the epoch's steps the passes hold. A boundary falls in a pass by the time
+    its stop began: its cost before the output of the step the trace has it fall before, the edge's own ``step`` being
+    the scheduler's count, which is not the trace's. Reads the steps' clocks alone of the advice."""
+    if str(ROOT / "adapters/vllm") not in sys.path:
+        sys.path.insert(0, str(ROOT / "adapters/vllm"))
+    from verity_vllm.pipeline import epoch_plugin as EP
+
+    recs, recorded = [], None
+    with open(d / EP.ADVICE) as f:
+        for line in f:
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            if r.get("kind") == "close":
+                recorded = r.get("recorded_s")
+            elif r.get("kind") == "step":
+                recs.append({"kind": "step", "step": r["step"], "t": r.get("t")})
+
+    def inside(t: float | None) -> bool:
+        return t is not None and any(a <= t <= b for a, b, _ in passes)
+
+    t = {r["step"]: r["t"] for r in recs}
+
+    def began(e: dict) -> float | None:
+        b = e["at"] and e["at"]["before_step"]
+        if not b or e["cost_s"] is None or t.get(b) is None:
+            return None
+        return t[b] - e["cost_s"]
+
+    found = [e for e in edges_in(d / EP.BOUNDARIES, d / EP.CUT, recs)[1:] if inside(began(e))]
+    costs = [e["cost_s"] for e in found]
+    serving = sum(x for *_, x in passes)
+    held = sum(inside(r["t"]) for r in recs)
+    recorder = None if recorded is None or not recs else recorded * held / len(recs)
+    return {"boundaries": len(found), "steps": held, "costs_s": costs, "recorder_s": recorder, "serving_s": serving}
+
+
+def switch_point(n: int | None, reps: int, leave_out: int) -> int | None:
+    """``--switch-after N``, refused unless both sides of the switch have a counted pass: the first N passes are
+    served as the arm is, the rest after its switch (`switch`), and the lifetime's warm-up passes are among the first."""
+    if n is not None and not leave_out < n < reps:
+        raise SystemExit(f"--switch-after {n}: after a pass that leaves a counted pass on each side of the switch, more "
+                         f"than --leave-out {leave_out} and fewer than --reps {reps}")
+    return n
 
 
 #: a load's schedule, from the engine's counters on the server's Prometheus /metrics (summed over engines): its steps
@@ -1271,6 +1508,9 @@ RESULT = "result.json"
 PREFIX = "prefix"
 #: in a rung's place, a pass whose requests leave at their planned arrival times, however many are then in flight
 ARRIVING = 0
+#: under a pass's directory, the one client's own directory where it sends a sessions load at fixed offsets
+#: (`drive_bench`): its log and its detailed result
+SENT = "sent"
 
 
 @dataclass(frozen=True)
@@ -1785,7 +2025,7 @@ def bench_argv(model: Model, checkpoint: Path, port: int, load: Load, rung: int,
 UNKEPT = frozenset({"generated_texts", "itls"})
 
 
-def merged(results: Sequence[dict]) -> dict:
+def merged(results: Sequence[dict], offsets: bool = False) -> dict:
     """The results vLLM's clients saved for one pass of a sessions load, a client a user, as one in the client's keys
     (`bench_metrics`): requests and tokens summed, and each rate over the pass's seconds (``duration``), from its
     users' first send to the last one's last answer: the time the engine took to serve the pass's requests, with the
@@ -1797,15 +2037,18 @@ def merged(results: Sequence[dict]) -> dict:
     (``users_duration``). ``met`` is the requests within the SLO. Where each result is the client's detailed one, the
     time to the first token and the time a token after it (a request's latency past its first token over its other
     tokens, as the client has it) are over every user's requests, under the client's names: their medians, P90s and
-    P99s, in milliseconds. It has no other median or percentile, which the users' own don't give."""
+    P99s, in milliseconds. It has no other median or percentile, which the users' own don't give. Under ``offsets`` (`drive_bench`'s users at fixed offsets) the offsets
+    fix the pass's span, which sees the engine's speed only in its last answer, so its requests' latencies summed are
+    kept beside (``requests_s``): the seconds the requests waited on the engine, the pass's serving time."""
     def total(key: str) -> float:
         return sum(r[key] for r in results)
 
     good = [r.get("request_goodput") for r in results]
     seconds = max(r["duration"] for r in results)
     if all(r.get("start_times") and len(r.get("latencies") or ()) == len(r["start_times"]) for r in results):
-        sent = [(at, at + took) for r in results for at, took in zip(r["start_times"], r["latencies"])]
-        seconds = max(end for _, end in sent) - min(at for at, _ in sent)
+        spans = [[(at, at + took) for at, took in zip(r["start_times"], r["latencies"])] for r in results]
+        each = [x for one in spans for x in one]
+        seconds = max(end for _, end in each) - min(at for at, _ in each)
     met = None if None in good else sum(round(g * r["duration"]) for g, r in zip(good, results))
     out = {"users": len(results), "completed": total("completed"), "failed": sum(int(r.get("failed") or 0) for r in results),
            "total_output_tokens": total("total_output_tokens"), "total_input_tokens": total("total_input_tokens"),
@@ -1814,6 +2057,8 @@ def merged(results: Sequence[dict]) -> dict:
            "request_throughput": total("completed") / seconds,
            "request_goodput": None if met is None else met / seconds, "met": met,
            "users_output_throughput": total("output_throughput"), "users_duration": total("duration")}
+    if offsets and all(isinstance(r.get("latencies"), list) for r in results):
+        out["requests_s"] = sum(x for r in results for x in r["latencies"])
     if all(isinstance(r.get(k), list) for r in results for k in ("ttfts", "latencies", "output_lens")):
         first = [1e3 * x for r in results for x in r["ttfts"]]
         after = [1e3 * (whole - x) / (n - 1) for r in results
@@ -1827,27 +2072,39 @@ def drive_bench(port: int, model: Model, checkpoint: Path, load: Load, rung: int
                 dataset: str | None = None, seed: int = 0, lib: object | None = None, prompts: int | None = None,
                 sampled: bool = False, seeded: bool = False, lifetime: int | None = None, defaults: bool = False,
                 run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
-                clock: Callable[[], float] = time.monotonic, now: Callable[[], float] = time.time) -> dict:
+                clock: Callable[[], float] = time.monotonic, now: Callable[[], float] = time.time,
+                arrivals: Sequence[Sequence[float]] | None = None, sampled_users: int | None = None) -> dict:
     """One pass sent by vLLM's client (`bench_argv`): its output in d/bench.log, the result it saved in d/result.json,
     and d/meta.json in `drive_load`'s form (a request the client counted failed is unfinished and unserved). The
     result is the client's detailed one, each request's lengths, start, first-token time and latency in the order
     sent, less what no run keeps (`UNKEPT`): the client saves it in a directory outside the run's, removed when the
     pass ends, so that the generated texts never lie under ``d`` whatever stops the pass. A pass of a sessions load
     is sent by ``rung`` clients at once, a client a user (`user_files`), each with one request in flight and
-    ``prompts`` turns to send, its log and result in d/user-<j>/: d/result.json is theirs as one (`merged`)."""
+    ``prompts`` turns to send, its log and result in d/user-<j>/: d/result.json is theirs as one (`merged`). With
+    ``arrivals`` (`arrivals_from`), a sessions pass whose schedule repeats from pass to pass: one client sends every
+    user's turns, each at its fixed offset after the pass starts whatever the answers before it (`arrival_file`), its
+    log and detailed result in d/`SENT`/. Under ``sampled_users`` only a sessions pass's first that many users sample
+    (``sampled``, ``seeded``), and the others are greedy; one client sending every user's turns cannot."""
+    if sampled_users is not None and not (sampled and load.sessions and arrivals is None):
+        raise ValueError("sampled_users picks the users of a sampled pass of a sessions load that sample: this pass is "
+                         + ("greedy" if not sampled else "one client"))
     d.mkdir(parents=True, exist_ok=True)
-    if load.sessions:
-        jobs = [(d / f"user-{j}", f"{tag}-u{j}", 1, f) for j, f in enumerate(user_files(dataset, rung))]
+    if load.sessions and arrivals is not None:
+        turns = prompts or load.prompts
+        jobs = [(d / SENT, tag, ARRIVING, arrival_file(dataset, rung, turns, arrivals), rung * turns)]
+    elif load.sessions:
+        jobs = [(d / f"user-{j}", f"{tag}-u{j}", 1, f, prompts) for j, f in enumerate(user_files(dataset, rung))]
     else:
-        jobs = [(d, tag, rung, dataset)]
+        jobs = [(d, tag, rung, dataset, prompts)]
     with tempfile.TemporaryDirectory(prefix="serve-tax-result.") as tmp:
         saved, held = Path(tmp).resolve(), SHARED.RESEARCH_RUN_DIR
         if any(saved.is_relative_to(p) for p in (d.resolve(), *([Path(held).resolve()] if held else []))):
             raise RuntimeError(f"the client's result would be saved in {saved}, inside the run's directory, which leaves "
                                "the node with each request's generated text: TMPDIR, outside every run's directory")
         to = [saved / u.name if load.sessions else saved for u, *_ in jobs]
-        argvs = [bench_argv(model, checkpoint, port, load, c, to[k], name, f, prompts, seed, sampled, seeded, lifetime,
-                            defaults) for k, (_, name, c, f) in enumerate(jobs)]
+        samples = [sampled and (sampled_users is None or k < sampled_users) for k in range(len(jobs))]
+        argvs = [bench_argv(model, checkpoint, port, load, c, to[k], name, f, n, seed, samples[k], seeded and samples[k],
+                            lifetime, defaults) for k, (_, name, c, f, n) in enumerate(jobs)]
 
         def client(k: int) -> int:
             jobs[k][0].mkdir(parents=True, exist_ok=True)
@@ -1858,7 +2115,7 @@ def drive_bench(port: int, model: Model, checkpoint: Path, load: Load, rung: int
         t, t0 = clock(), now()
         with GpuBusy(lib, SHARED.CUDA_VISIBLE_DEVICES) as busy:
             if len(jobs) == 1:
-                rcs = [client(0)]
+                rcs = [client(k) for k in range(len(jobs))]
             else:
                 with ThreadPoolExecutor(len(jobs)) as pool:
                     rcs = list(pool.map(client, range(len(jobs))))
@@ -1871,8 +2128,11 @@ def drive_bench(port: int, model: Model, checkpoint: Path, load: Load, rung: int
     for (u, *_), r in zip(jobs, results):
         (u / RESULT).write_text(json.dumps(r))
     r = results[0]
-    if load.sessions:
+    if load.sessions and arrivals is None:
         r = merged(results)
+        (d / RESULT).write_text(json.dumps(r))
+    elif load.sessions:
+        r = merged(results, offsets=True)
         (d / RESULT).write_text(json.dumps(r))
     failed = int(r.get("failed") or 0)
     meta = {"tag": tag, "client": BENCH, "concurrency": rung, "rate": None, "requests": r["completed"] + failed,
@@ -1882,11 +2142,39 @@ def drive_bench(port: int, model: Model, checkpoint: Path, load: Load, rung: int
     return meta
 
 
+def arrivals_from(d: Path) -> list[list[float]]:
+    """Each user's turns' offsets after the pass began, from a pass of a sessions load an earlier job recorded (``d``,
+    its users' detailed results, d/user-<j>/result.json): each request's start, less the pass's first. Refused where
+    ``d`` holds no user's start times."""
+    found = sorted(d.glob("user-*/result.json"), key=lambda f: int(f.parent.name.split("-")[1]))
+    starts = [json.loads(f.read_text()).get("start_times") or [] for f in found]
+    if not starts or not all(starts):
+        raise SystemExit(f"--arrivals-from {d}: a pass of a sessions load whose users' results hold their requests' "
+                         "start times (user-<j>/result.json)")
+    first = min(min(x) for x in starts)
+    return [[t - first for t in x] for x in starts]
+
+
+def arrival_file(dataset: str, users: int, turns: int, arrivals: Sequence[Sequence[float]]) -> str:
+    """A sessions load's first ``users`` users' first ``turns`` turns (`user_files`) as one file for one client, each
+    turn at its offset in ``arrivals`` (`arrivals_from`), in the order they arrive; written beside the load's file.
+    Refused where ``arrivals`` has fewer users or turns."""
+    if len(arrivals) < users or any(len(x) < turns for x in arrivals[:users]):
+        raise SystemExit(f"the arrivals given hold {len(arrivals)} users of {min(map(len, arrivals), default=0)} turns "
+                         f"at least, and the pass sends {users} users {turns} turns each")
+    lines = [{**x, "timestamp": round(arrivals[j][i], 6)}
+             for j, f in enumerate(user_files(dataset, users))
+             for i, x in enumerate(map(json.loads, filter(str.strip, Path(f).read_text().splitlines()))) if i < turns]
+    f = Path(dataset).with_name(f"{Path(dataset).name.removesuffix('.jsonl')}.arrivals-{users}x{turns}.jsonl")
+    return write_trace(f, sorted(lines, key=lambda x: x["timestamp"]))
+
+
 def bench_metrics(r: dict) -> dict:
     """One pass's metrics from the result vLLM's client saved, under `load_metrics`'s names: the client's own figures
     (its goodput, throughputs, token counts, medians and P99s), none recomputed here; the prompt tokens a second are
     its total throughput less its output throughput. A sessions load's result is its users' as one (`merged`), and
-    has beside its rates the sum of its users' own (``users_output_tok_per_s``) and their seconds summed (``users_s``)."""
+    has beside its rates the sum of its users' own (``users_output_tok_per_s``) and their seconds summed (``users_s``),
+    and sent at fixed offsets its requests' latencies summed (``requests_s``)."""
     sent = r["completed"] + int(r.get("failed") or 0)
     good = r.get("request_goodput")
     met = r["met"] if "met" in r else round(good * r["duration"]) if good is not None else None
@@ -1904,7 +2192,8 @@ def bench_metrics(r: dict) -> dict:
             "itl_p99_s": s("p99_itl_ms"), "tpot_p50_s": s("median_tpot_ms"), "tpot_p99_s": s("p99_tpot_ms"),
             **({"tpot_p90_s": s("p90_tpot_ms")} if "p90_tpot_ms" in r else {}),
             **({"users_output_tok_per_s": r["users_output_throughput"], "users_s": r["users_duration"]}
-               if "users_duration" in r else {})}
+               if "users_duration" in r else {}),
+            **({"requests_s": r["requests_s"]} if "requests_s" in r else {})}
 
 
 def await_commits(d: Path, n: int, wait_s: float, clock: Callable[[], float] = time.monotonic,
@@ -2091,6 +2380,13 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
     signal.signal(signal.SIGTERM, on_term)
     nofile = open_files()
     stop_at = parse_stop_at(a.stop_at)
+    switch_after = switch_point(getattr(a, "switch_after", None), a.reps, a.leave_out)
+    arrivals = arrivals_from(a.arrivals_from) if getattr(a, "arrivals_from", None) else None
+    sampled_users = getattr(a, "sampled_users", None)
+    if sampled_users is not None and (arrivals is not None or not a.sampled):
+        raise SystemExit("--sampled-users picks which users of a sampled pass sample, each from a client of its own: not "
+                         "without --sampled, and not with --arrivals-from, whose one client sends every user's turns")
+    sampled_as = {**SAMPLED, **({"users": sampled_users} if sampled_users is not None else {})} if a.sampled else None
     arm, model = ARMS[a.arm], MODELS[a.model_id]
     checkpoint = Path(a.checkpoint) if a.checkpoint else model.checkpoint()
     out = Path(a.out)
@@ -2112,6 +2408,9 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
         context = context_of(loads, given)
         passes = {pass_name(n, c): (n, c) for n, rungs in loads.items() for c in rungs}
         rates, plan = {}, []
+        if arrivals is not None and not all(LOADS[n].sessions for n in loads):
+            raise SystemExit("--arrivals-from sends a sessions load: every load given is one "
+                             f"({', '.join(n for n in LOADS if LOADS[n].sessions)})")
     else:
         if not a.rates or not a.c4:
             raise SystemExit(f"--client {CORPUS} serves --rates NAME=REQ_PER_S,... of the --c4 shard's plan")
@@ -2155,6 +2454,7 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
             "model": model.ref, "checkpoint": str(checkpoint), "server_argv": argv[1:],
             "front_end": front, "autotune_dir": env[AUTOTUNE_ENV],
             "plugin": list(arm.plugin), "env": arm_env(arm, env), "settings": value_settings(env), "tick": tick, "window_s": a.window_s, "rates": rates, "reps": a.reps, "plan": a.plan,
+            **({"arrivals_from": str(a.arrivals_from)} if arrivals is not None else {}),
             "lifetime": a.lifetime, "left_out": a.leave_out, "private": str(private) if records(arm) or not bench else None,
             "general": entry_points(arm),
             "boundary_rows": ({"window_s": a.window_s, "check": model.check, **(a.boundary_rows or arm.rows)}
@@ -2166,12 +2466,12 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
                          for n, f in (datasets if bench else {}).items() if LOADS[n].file},
             "planned": {n: {**planned(lines[n]), "sha256": file_digest(Path(f)),
                             **({"users": max(loads[n])} if LOADS[n].sessions else {}),
-                            **({"sampled": SAMPLED} if a.sampled else {}),
+                            **({"sampled": sampled_as} if a.sampled else {}),
                             **({"table_sha256": file_digest(Path(datasets[n]))} if n in datasets and LOADS[n].plan else {})}
                         for n, f in traces.items()},
             "commit": source_commit(),
             "plan_sha256": file_digest(Path(a.plan)) if a.plan and Path(a.plan).is_file() else None,
-            "span_s": a.span_s, "c4": a.c4, "seed": a.seed, "sampled": SAMPLED if a.sampled else None,
+            "span_s": a.span_s, "c4": a.c4, "seed": a.seed, "sampled": sampled_as,
             "seeded": a.sampled and sends_seed(arm), "end_of_text_ids": end_of_text_ids(checkpoint),
             "sampling": arm.sampling, "logprobs": arm.logprobs, "edges": edges, "parts": parts_of(a.arm, edges),
             "gpu_busy": lib is not None, "no_gpu_busy": no_nvml, "versions": versions(), "host": os.uname().nodename,
@@ -2212,7 +2512,8 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
                                    False, held["seeded"], a.lifetime, True)
             return drive_bench(sends_to, model, checkpoint, LOADS[n], c, tag, d, sent.get(n), a.seed, busy,
                                pass_prompts(LOADS[n], c, lines.get(n), a.warm_s if warm else None, sizes.get(n)),
-                               a.sampled, a.sampled and sends_seed(arm), a.lifetime)
+                               a.sampled, a.sampled and sends_seed(arm), a.lifetime,
+                               arrivals=None if warm else arrivals, sampled_users=sampled_users)
 
         if a.warm_s > 0:
             w = send(next(iter(passes or rates)), "warm", out / "warm", None, warm=True)
@@ -2232,6 +2533,12 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
                 print(f"[serve-tax] {a.arm}: stopped before {name} rep {rep}: the pass and the server's stop need "
                       f"{need:.0f} s, more than is left to --stop-at {a.stop_at}", flush=True)
                 break
+            if switch_after is not None and rep == switch_after + 1 and "switched" not in meta:
+                on = [(x["t0_unix"], x["t0_unix"] + x["wall_s"], pass_seconds(out / x["load"] / f"rep-{x['rep']}", x))
+                      for x in meta["loads"] if a.leave_out < x["rep"] <= switch_after]
+                meta["switched"] = {"after": switch_after, **switch(arm, port, model.served, private, on)}
+                (out / "meta.json").write_text(json.dumps(meta, indent=1))
+                print(f"[serve-tax] {a.arm}: switched after pass {switch_after}: {meta['switched']}", flush=True)
             ok = None if front is not None else reset_prefix_cache(port)
             mode = modes[(rep - 1) % len(modes)] if modes else None
             if mode is not None:
@@ -2246,18 +2553,22 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
                 resets = tail_records(srv, RESETS, resets_at)
                 ok = bool(resets) and all(r["reset"] for r in resets)
             m |= {"load": name, "rep": rep, "prefix_cache_reset": ok, **({"record_mode": mode} if mode else {}),
+                  **({"switched": rep > switch_after} if switch_after is not None else {}),
                   "schedule": {k: after[k] - before[k] for k in after},
                   "counts": {**({"tick": tick_counts(tail_records(srv, "tick.*.jsonl", tick_at))} if arm.tick else {}),
                              **({"topk_calls": {p: n - calls.get(p, 0) for p, n in topk_calls(topk_log).items()}}
                                 if topk_log else {})}}
             (d / "meta.json").write_text(json.dumps(m, indent=1))
             meta["loads"].append({k: m[k] for k in ("load", "rep", "rate", "requests", "unfinished", "wall_s", "t0_unix",
-                                                    "record_mode") if k in m})
+                                                    "record_mode", "switched") if k in m})
             (out / "meta.json").write_text(json.dumps(meta, indent=1))
             at = at_rung(m["concurrency"]) if bench else f"at {m['rate']:g}/s"
             print(f"[serve-tax] {name} rep {rep}: {m['requests']} requests {at}, wall {m['wall_s']} s, "
                   f"unfinished {m['unfinished']}, unserved {m['unserved']}", flush=True)
             finished += m["requests"] - m["unfinished"]
+        if EPOCH[0] in arm.general:
+            meta["epoch_closed"] = close_epoch(port, model.served, private / EPOCH_DIR)
+            print(f"[serve-tax] epoch closed: {meta['epoch_closed']}", flush=True)
         if "boundary_rows" in arm.plugin:
             meta["boundary_commits"] = await_commits(srv, finished, a.commit_wait_s)
             print(f"[serve-tax] boundary commits: {meta['boundary_commits']}", flush=True)
@@ -3163,8 +3474,8 @@ def arm_metrics(d: Path, slo: tuple[float, float] | None = None) -> dict:
                 # a sessions load's pass is read from its users' own results, so that a directory served under
                 # another reading of the pass's rate has this one
                 users = sorted(rep.glob(f"user-*/{RESULT}"))
-                lm = bench_metrics(merged([json.loads(u.read_text()) for u in users]) if users else
-                                   json.loads((rep / RESULT).read_text()))
+                lm = bench_metrics(merged([json.loads(u.read_text()) for u in users]) if users
+                                   else json.loads((rep / RESULT).read_text()))
             elif (rep / "client.jsonl").exists():
                 lm = load_metrics([json.loads(x) for x in (rep / "client.jsonl").read_text().splitlines() if x.strip()],
                                   slo)
@@ -3174,6 +3485,7 @@ def arm_metrics(d: Path, slo: tuple[float, float] | None = None) -> dict:
             loads.setdefault(name, []).append({"rep": int(rep.name.split("-")[1]), "rate": m["rate"],
                                                "concurrency": m.get("concurrency"),
                                                "unfinished": m.get("unfinished"), **lm,
+                                               **({"switched": m["switched"]} if "switched" in m else {}),
                                                **({"topk": topk[m["tag"]]} if m.get("tag") in topk else {}),
                                                **schedule_metrics(m.get("schedule")),
                                                **gpu_metrics(m, lm.get("output_tokens")), **load_edges(edges, m),
@@ -3186,6 +3498,7 @@ def arm_metrics(d: Path, slo: tuple[float, float] | None = None) -> dict:
             "startup_s": meta.get("startup_s"), "error": meta.get("error"), "tick": meta.get("tick"), "loads": loads,
             "certifier": meta.get("certifier"),
             "lifetime": meta.get("lifetime"), "left_out": meta.get("left_out") or 0, "reps": meta.get("reps"),
+            **({"switch": meta["switched"]} if "switched" in meta else {}),
             # a sampled arm served before the arms differed in it was sent a seed
             "seeded": meta.get("seeded", bool(meta.get("sampled"))),
             "edges": edge_summary(edges), "boundary_rows": meta.get("boundary_rows"),
@@ -3520,6 +3833,8 @@ def lifetimes(arms: list[dict]) -> list[dict]:
                 b["boundary_commits"] = {key: x.get(key, 0) + y.get(key, 0) for key in ("spans", "finished", "failed", "tables")}
             b["error"] = b.get("error") or a.get("error")
         b["lifetimes"].append(k)
+        if "switch" in a:
+            b.setdefault("switches", {})[str(k or 1)] = a["switch"]
         for name, reps in a["loads"].items():
             for r in reps:
                 rep = {**r, "lifetime": k or 1, "pass": r["rep"], "rep": ((k or 1) - 1) * stride + r["rep"]}
@@ -3919,8 +4234,8 @@ def session_text(r: dict) -> str:
         f"{_lifetimes(r['lifetimes'])} an arm, {r['users']} users; target {r['target']:g}%: {r['verdict']}",
         f"  the load: {r['what']}; {plan['requests']:,} requests of {plan['prompt_tokens']:,} prompt tokens, "
         f"{plan['repeated_share']:.2f}% of them planned to repeat"
-        + (f"; each sampled at temperature {plan['sampled']['temperature']:g} and top-p {plan['sampled']['top_p']:g}"
-           + _seeds(r) if plan.get("sampled") else "; each greedy")
+        + (f"; {_sampled_users(plan['sampled'])} sampled at temperature {plan['sampled']['temperature']:g} and top-p "
+           f"{plan['sampled']['top_p']:g}" + _seeds(r) if plan.get("sampled") else "; each greedy")
         + f"; {TO_LENGTH}",
         *past_end_text(r),
         f"  the cost is the mean of the lifetimes' costs, a lifetime's being {r['arm']}'s seconds for the passes both arms "
@@ -4072,6 +4387,11 @@ def _c(c: dict | None) -> str:
 
 def _reps(n: int) -> str:
     return f"{n} rep{'s' if n != 1 else ''}"
+
+
+def _sampled_users(sampled: dict) -> str:
+    """Whose requests a sampled pass samples (--sampled-users), in words."""
+    return "each" if sampled.get("users") is None else f"its first {sampled['users']} users' (the others' greedy), each"
 
 
 def _seeds(r: dict) -> str:
@@ -5089,6 +5409,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="vLLM's client: each request sampled at the recipe's temperature and top-p (SAMPLED) in place "
                         "of greedy, naming its user; an arm that keeps the record is sent that user's seed too "
                         "(user_seed, sends_seed), another in each server lifetime (--lifetime), and a stock arm none")
+    r.add_argument("--sampled-users", type=int, metavar="N",
+                   help="under --sampled, a sessions load's first N users sampled and the others greedy, in every arm "
+                        "(default: every user sampled)")
     r.add_argument("--reps", type=int, default=3)
     r.add_argument("--record-modes", metavar="MODE,...",
                    help="a recording arm's record for each pass in turn, the list repeated over the reps "
@@ -5102,6 +5425,14 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--leave-out", type=int, default=0, metavar="N",
                    help="the first N reps of each load are the lifetime's warm-up: served and recorded like the "
                         "rest, and left out of every figure (lifetimes)")
+    r.add_argument("--switch-after", type=int, metavar="N",
+                   help="after the first N reps, between two passes, an arm that records an epoch closes it and serves "
+                        "on with no record; any other arm switches nothing; each pass's record says which side it is "
+                        "on (switch, prod_repro's switched.py)")
+    r.add_argument("--arrivals-from", type=Path, metavar="PASS_DIR",
+                   help="a sessions load sent by one client, each user's turn at its offset in an earlier pass "
+                        "(PASS_DIR: its user-<j>/result.json), whatever the answers before it, so the schedule repeats "
+                        "from pass to pass (drive_bench); off by default, every pass of every arm alike")
     r.add_argument("--stop-at", metavar="TIME",
                    help="the time the arm stops by, with its zone (2030-01-01T00:00:00Z): it starts no pass that it "
                         "can't expect to finish by then, and keeps the passes it served (stop_before)")

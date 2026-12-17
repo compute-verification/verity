@@ -22,20 +22,23 @@ from verity_vllm.definitions.registry.ragged_mha_trtllm import (
 )
 from verity_vllm.engine.profiles.family_facts import PY_ENTRIES
 from verity_vllm.observe.events import ViewDesc
+from verity_vllm.observe.fold.patterns import draft
 from verity_vllm.observe.fold.patterns.dsa_cache import (
     _module,
     _module_state,
     _root,
     _state,
 )
-from verity_vllm.observe.fold.patterns.geometry import GeometryError
+from verity_vllm.observe.fold.patterns.geometry import GeometryError, sub_rows
 from verity_vllm.observe.fold.patterns.kv_cache import kv_slots
 from verity_vllm.observe.fold.patterns.ops import as_float, bound_args, op_name
 from verity_vllm.observe.fold.patterns.resolutions import unsupported
 from verity_vllm.observe.fold.patterns.target import _targets, target_of
+from verity_vllm.observe.fold.prefix_rows import PrefixRows, RowTable
 from verity_vllm.observe.fold.resolver import (
     Compute,
     Gather,
+    GatherMany,
     Group,
     PerRow,
     Resolution,
@@ -66,8 +69,8 @@ def _first(v: ViewDesc, n: int) -> ViewDesc:
 def _prefill(node: TreeNode, ctx: StepContext, M: int) -> list[tuple[str, int, int]] | Unsupported:
     """The step's last M rows as prefill requests: (request, first q row, rows), each request's rows consecutive positions."""
     rows = ctx.start.rows
-    if len(rows) < M:
-        return unsupported(node, "dense prefill rows exceed the step's rows", rows=M, step_rows=len(rows))
+    if not 0 < M <= len(rows):
+        return unsupported(node, "dense prefill rows are not rows of the step", rows=M, step_rows=len(rows))
     out: list[tuple[str, int, int]] = []
     for i, (req, pos) in enumerate(rows[len(rows) - M:]):
         if out and out[-1][0] == req:
@@ -83,18 +86,21 @@ def _prefill(node: TreeNode, ctx: StepContext, M: int) -> list[tuple[str, int, i
 class DsaDensePrefill:
     """The dense MHA prefill of the module whose ``rotary_embedding`` (GPT-J) the step ran, the MLA attention's q_pe (the indexer's
     rotations run inside its fused kernels, so no other DSA launch is a GPT-J ``rotary_embedding``): bound where the target's
-    ``dense_mha_prefill`` is ``trtllm_ragged``, else each of its launches refused by this name with the target's reason."""
+    ``dense_mha_prefill`` is ``trtllm_ragged``, else each of its launches refused by this name with the target's reason.  The
+    rotation and the concatenation run over the launch's rows, the step's and at a graph's size its padding (`draft.live_rows`);
+    the ragged calls over the step's last rows, the prefill's.  The draft layer's launches carry no module but its rotation's, so a
+    draft pass's are one module's, from its rotation to the call that writes its output."""
 
     name = "dsa.dense_prefill"
 
     def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
         if node.is_triton:
             return None
-        name, attn = op_name(node.op), _module(node).removesuffix(".rotary_emb")
+        name, attn = op_name(node.op), "" if draft.passes(ctx) else _module(node).removesuffix(".rotary_emb")
         dense = _state(ctx).setdefault("dense_prefill", {})
         if name == "rotary_embedding" and bound_args(node).get("is_neox") is False:
             dense[attn] = {}
-        elif (node.op != RAGGED_OP and name not in DENSE_PREFILL_OPS) or attn not in dense:
+        elif (node.op != RAGGED_OP and name not in DENSE_PREFILL_OPS) or attn not in dense or dense[attn].get("done"):
             return None
         why = _targets().kernel_refusal(target_of(ctx)[0], "dense_mha_prefill", "trtllm_ragged")
         if why is not None:
@@ -118,22 +124,21 @@ class DsaDensePrefill:
         q, cs, k = a.get("query", a.get("arg1")), a.get("cos_sin_cache", a.get("arg4")), a.get("key", a.get("arg2"))
         if not isinstance(q, ViewDesc) or not isinstance(cs, ViewDesc) or k is not None or a.get("head_size", a.get("arg3")) != DR:
             return unsupported(node, "dense prefill rotary is not q_pe alone at head size 64", q=repr(q), key=repr(k), cs=repr(cs))
-        M = q.shape[0]
-        if q.shape != (M, NH, DR) or q.dtype != "bfloat16" or q.strides[2] != 1 or cs.rank != 2 or cs.shape[1] != DR:
+        if q.rank != 3 or q.shape[1:] != (NH, DR) or q.dtype != "bfloat16" or q.strides[2] != 1 or cs.rank != 2 or cs.shape[1] != DR:
             return unsupported(node, "dense prefill q_pe is not bf16 [M,8,64] over a [P,64] table", q=repr(q), cs=repr(cs))
-        reqs = _prefill(node, ctx, M)
-        if isinstance(reqs, Unsupported):
-            return reqs
-        pos = tuple(int(p) for _r, p in ctx.start.rows[len(ctx.start.rows) - M:])
+        M = draft.live_rows(ctx, q.shape[0])
+        if len(ctx.start.rows) != M:
+            return unsupported(node, "dense prefill rotary does not run over the step's rows", rows=q.shape[0], step_rows=len(ctx.start.rows))
+        q = sub_rows(q, 0, M)
+        pos = tuple(int(p) for _r, p in ctx.start.rows)
         if any(p >= cs.shape[0] for p in pos):
             return unsupported(node, "a position is outside the GPT-J rotary table", table_rows=cs.shape[0])
-        st.update(reqs=reqs, M=M)
+        st.update(rows=M)
         fn = bind(RoPEHeadGptJV2, D=DR)
         parts = tuple(Compute(fn, M, (PerRow(v := ViewDesc(q.alloc, q.offset + h * q.strides[1], (M, DR), (q.strides[0], 1), q.dtype,
                                                             q.device)), Gather(cs, pos)), (PerRow(v),), (node.id,) if h == 0 else (),
                               hint=f"{_module(node)}/q_pe[h={h}]", kernels=("rotary_embedding_kernel",),
-                              attribution=tuple(ctx.start.rows[len(ctx.start.rows) - M:]), pattern=self.name,
-                              roots=(None, _root(ctx, cs)))
+                              attribution=tuple(ctx.start.rows), pattern=self.name, roots=(None, _root(ctx, cs)))
                       for h in range(NH))
         return Group(parts, tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
 
@@ -160,7 +165,7 @@ class DsaDensePrefill:
         step with context) and the context's call, the operands are staged for the merge."""
         a, outs = bound_args(node), node.output_views()
         q, k, v = a.get("query"), a.get("key"), a.get("value")
-        if not all(isinstance(x, ViewDesc) for x in (q, k, v)) or not outs or "reqs" not in st:
+        if not all(isinstance(x, ViewDesc) for x in (q, k, v)) or not outs or "rows" not in st:
             return unsupported(node, "ragged MHA query, key, value or output is not bound, or no rotary staged its rows")
         scale = as_float(a.get("bmm1_scale"))
         pins = {"bmm2_scale": 1.0, "o_sf_scale": 1.0, "window_left": -1, "attention_sinks": None, "lse": None,
@@ -169,25 +174,36 @@ class DsaDensePrefill:
         bad = {n: (a.get(n), want) for n, want in pins.items() if a.get(n) != want}
         if bad or scale is None or not math.isclose(scale, RAGGED_MHA_TRTLLM_GLM53["SCALE"], rel_tol=1e-12):
             return unsupported(node, "ragged MHA arguments differ from GLM-5.3's dense prefill", mismatches=bad, bmm1_scale=scale)
-        M, causal, lse = st["M"], a.get("is_causal"), a.get("return_lse")
+        M, causal, lse = q.shape[0], a.get("is_causal"), a.get("return_lse")
         if q.shape != (M, NH, DN + DR) or v.shape[1:] != (NH, DV) or k.shape[1:] != (NH, DN + DR) or q.dtype != "bfloat16":
             return unsupported(node, "ragged MHA views differ from bf16 q [M,8,256], k [N,8,256] and v [N,8,256]", q=repr(q), k=repr(k),
                                v=repr(v))
-        if q.alloc != st.get("q", q).alloc:
-            return unsupported(node, "ragged MHA does not read the concatenated q", q=repr(q), staged=repr(st.get("q")))
+        cat = st.get("q")
+        if cat is None or (q.alloc, q.strides) != (cat.alloc, cat.strides) or q.offset != cat.offset + (st["rows"] - M) * cat.strides[0]:
+            return unsupported(node, "ragged MHA does not read the step's last rows of the concatenated q", q=repr(q), staged=repr(cat),
+                               step_rows=st["rows"])
+        if "reqs" not in st:
+            reqs = _prefill(node, ctx, M)
+            if isinstance(reqs, Unsupported):
+                return reqs
+            st.update(reqs=reqs, M=M, mha_q=q)
+        elif st["M"] != M:
+            return unsupported(node, "the dense prefill's ragged calls differ in their rows", rows=M, staged=st["M"])
         if causal is True and lse is False:
             out = outs[0]
             statics = {**RAGGED_MHA_TRTLLM_GLM53, "SCALE": scale}
             parts = []
             for req, r0, n in st["reqs"]:
+                table = RowTable(range(n))
                 for j in range(n):
                     parts.append(Compute(bind(RaggedMhaTrtllm, T=j + 1, LSE=False, **statics), 1,
-                                         (Shared(_row(q, r0 + j, (NH, DN + DR))), Shared(_first(_row_block(k, r0), j + 1)),
-                                          Shared(_first(_row_block(v, r0), j + 1))),
+                                         (Shared(_row(q, r0 + j, (NH, DN + DR))), _keys(_row_block(k, r0), j + 1, table),
+                                          _keys(_row_block(v, r0), j + 1, table)),
                                          (Shared(_row(out, r0 + j, (NH, DV))),), (node.id,) if not parts else (),
                                          hint=f"{_module(node)}/dense_mha[T={j + 1}]", kernels=("fmhaSm103a",),
                                          attribution=((req, int(ctx.start.rows[len(ctx.start.rows) - M + r0 + j][1])),),
                                          pattern=self.name))
+            st["done"] = True
             return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
         if lse is not True or len(outs) != 2:
             return unsupported(node, "ragged MHA with context returns no lse", is_causal=causal, return_lse=lse)
@@ -252,23 +268,30 @@ class DsaDensePrefill:
         if a.get("output_lse", a.get("arg1")) is not None or "lse_ln" not in ctx_ or "lse_ln" not in new \
                 or (po.alloc, so.alloc, pl.alloc, sl.alloc) != (ctx_["out"].alloc, new["out"].alloc, ctx_["lse_ln"].alloc, new["lse_ln"].alloc):
             return unsupported(node, "merge_attn_states does not read the staged partials and their ln lse", prefix=repr(po), suffix=repr(so))
-        M, Cs, q = st["M"], st["C"], st["q"]
+        M, Cs, q = st["M"], st["C"], st["mha_q"]
         if out.shape != (M, NH, DV) or out.dtype != "bfloat16" or ctx_["k"].shape[0] != sum(Cs) or ctx_["v"].shape[0] != sum(Cs):
             return unsupported(node, "merge output or context k / v rows differ from the chunk and its context", out=repr(out), C=Cs)
         statics = {n_: RAGGED_MHA_TRTLLM_GLM53[n_] for n_ in ("NH", "DN", "DR", "DV", "BN", "DOT", "SCALE")}
         parts: list[Compute] = []
         c0 = 0
         for (req, r0, n), C in zip(st["reqs"], Cs):
-            ck, cv = (_first(_row_block(ctx_[x], c0), C) for x in ("k", "v"))
+            ck, cv = (_keys(_row_block(ctx_[x], c0), C, RowTable(range(C))) for x in ("k", "v"))
+            table = RowTable(range(n))
             parts += [Compute(bind(RaggedMhaContextTrtllm, C=C, T=j + 1, **statics), 1,
-                              (Shared(_row(q, r0 + j, (NH, DN + DR))), Shared(ck), Shared(cv),
-                               Shared(_first(_row_block(new["k"], r0), j + 1)), Shared(_first(_row_block(new["v"], r0), j + 1))),
+                              (Shared(_row(q, r0 + j, (NH, DN + DR))), ck, cv,
+                               _keys(_row_block(new["k"], r0), j + 1, table), _keys(_row_block(new["v"], r0), j + 1, table)),
                               (Shared(_row(out, r0 + j, (NH, DV))),), (node.id,) if not parts else (),
                               hint=f"{_module(node)}/dense_mha_context[C={C},T={j + 1}]",
                               kernels=("fmhaSm103a", "merge_attn_states_kernel"), attribution=((req, C + j),), pattern=self.name)
                       for j in range(n)]
             c0 += C
+        st["done"] = True
         return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
+
+
+def _keys(v: ViewDesc, n: int, table: RowTable) -> GatherMany:
+    """The first ``n`` rows of ``v``, a prefix of ``table``: a request's rows read prefixes of one table, which costs its keys once."""
+    return GatherMany(v, (PrefixRows(table, n),))
 
 
 def _private(v: ViewDesc, event: int, k: int) -> ViewDesc:

@@ -12,9 +12,10 @@ import itertools
 import random
 
 import pytest
-from verity.circuits.refs import Affine, Explicit, Refs, Strided
+from verity.circuits.refs import Affine, Explicit, Grid, Refs, Strided, refs_from_json
 
 from verity_vllm.observe.events import DTYPE_BYTES, StorageAlloc, ViewDesc
+from verity_vllm.observe.fold import memory
 from verity_vllm.observe.fold.memory import MemoryModel, Unresolved
 from verity_vllm.observe.fold.views import row_view
 
@@ -271,3 +272,99 @@ def test_generation_bump_and_free_in_random_program():
             check_read(m, v, [storage.get(e) for e in logical_elems(v)])
     st = m.stats()
     assert st.allocations == 1 and st.live_allocations == 1 and st.intervals == len(m.intervals(1))
+
+
+def test_a_gathered_read_carries_the_rows_it_reads_and_no_byte_between_them():
+    """A gathered read carries what its rows read that nothing wrote: rows that follow one another as one run, a row a
+    step wrote among them staying that step's. The bytes between the rows read are left, so a view of another width
+    reads them as its own: a cache whose blocks hold their rows and then the rows' scales."""
+    m = MemoryModel()
+    issued = []
+
+    def carried(run):
+        issued.append((run.offset, run.numel, run.bits))
+        return Affine("p", 7, 100 * len(issued), run.numel)
+
+    m.carried = carried
+    cache = ViewDesc(1, 0, (8, 4), (4, 1), "bfloat16", DEV)
+    m.write(row_view(cache, 2), Affine("n", 3, 0, 4))
+    assert list(m.read_rows(cache, [0, 1, 2, 3, 6])) == [("p", 7, 100 + i) for i in range(8)] + [("n", 3, i) for i in range(4)] + [
+        ("p", 7, 200 + i) for i in range(4)] + [("p", 7, 300 + i) for i in range(4)]
+    assert issued == [(0, 8, 16), (12, 4, 16), (24, 4, 16)]
+    # rows 4 and 5 were not read: their bytes are four f32 words, which a view of them reads and carries at its width
+    scales = ViewDesc(1, 8, (4,), (1,), "float32", DEV)
+    assert list(m.read_rows(scales, [0, 1, 3])) == [("p", 7, 400), ("p", 7, 401), ("p", 7, 500)]
+    assert issued[3:] == [(8, 2, 32), (11, 1, 32)]
+    m.write(row_view(cache, 7), Affine("n", 4, 0, 4))
+    assert list(m.read_rows(cache, [6, 7])) == [("p", 7, 300 + i) for i in range(4)] + [("n", 4, i) for i in range(4)]
+    assert list(m.read(row_view(cache, 1))) == [("p", 7, 104 + i) for i in range(4)] and len(issued) == 5
+    with pytest.raises(Unresolved, match="width"):
+        m.read(row_view(cache, 4))
+    m.free(1)
+    with pytest.raises(Unresolved):
+        m.read(row_view(cache, 1))
+
+
+def test_a_view_of_many_leading_parts_reads_as_one_grid_of_the_same_sequence(monkeypatch):
+    """A permuted view over one producer with more leading-axis parts than the bound is one `Grid`: every leaf the
+    Concat of its parts held, in the same order, at a size its rank bounds."""
+    rng = random.Random(31)
+    monkeypatch.setattr(memory, "_MAX_GEOMETRY_PARTS", 3)
+    grids = 0
+    for _ in range(300):
+        rank = rng.randrange(3, 7)
+        shape = tuple(rng.randrange(2, 5) for _ in range(rank))
+        strides = tuple(rng.choice([0, 1, 2, 3, 5, 8, 13, 40]) for _ in shape)
+        got = memory.geometry_refs("n", 4, 9, shape, strides)
+        want = [("n", 4, 9 + sum(i * s for i, s in zip(idx, strides))) for idx in itertools.product(*map(range, shape))]
+        assert got.count == len(want) and list(got) == want
+        assert [got[j] for j in (0, len(want) // 2, len(want) - 1)] == [want[0], want[len(want) // 2], want[-1]]
+        lo, hi = sorted((rng.randrange(len(want) + 1), rng.randrange(len(want) + 1)))
+        assert list(got.slice(lo, hi)) == want[lo:hi]
+        grids += isinstance(got, Grid)
+        assert refs_from_json(got.to_json()).to_json() == got.to_json()
+    assert grids > 100
+    whole = memory.geometry_refs("p", 0, 0, (256, 384, 8, 2, 2, 128), (1572864, 2048, 128, 1024, 786432, 1))
+    assert isinstance(whole, Grid) and whole.count == 256 * 1572864 and len(whole.lanes) == 1
+    assert whole[128 + 1] == ("p", 0, 786432 + 1) and whole[2 * 128] == ("p", 0, 1024)
+
+
+def test_a_gathered_read_of_consecutive_rows_is_the_rows_reads_in_order(monkeypatch):
+    """Rows that tile the storage and follow one another are read as one view: the sequence their own reads make, whatever
+    wrote them, and what a row's read raises where one is unwritten."""
+    rng = random.Random(77)
+    R, W = 40, 6
+    for trial in range(60):
+        m = MemoryModel()
+        m.alloc(StorageAlloc(1, 0x1000, R * W * 2, DEV, 0, "op"))
+        table = ViewDesc(1, 0, (R, W), (W, 1), "bfloat16", DEV)
+        storage: dict[int, tuple] = {}
+        for k in range(rng.randrange(1, 9)):
+            lo = rng.randrange(R)
+            hi = rng.randrange(lo + 1, R + 1)
+            v = ViewDesc(1, lo * W, (hi - lo, W), (W, 1), "bfloat16", DEV) if rng.random() < 0.7 else \
+                ViewDesc(1, lo * W + 1, (hi - lo, 2), (W, 2), "bfloat16", DEV)
+            refs = Affine("n", k, 0, v.numel)
+            m.write(v, refs)
+            for j, e in enumerate(logical_elems(v)):
+                storage[e] = refs[j]
+        idx = []
+        for _ in range(rng.randrange(1, 5)):
+            lo = rng.randrange(R)
+            idx += range(lo, rng.randrange(lo + 1, min(R, lo + 12) + 1))
+        exp = [storage.get(e) for i in idx for e in logical_elems(row_view(table, i))]
+        for _ in range(2):   # the second read meets what the first one memoised
+            if any(r is None for r in exp):
+                with pytest.raises(Unresolved) as ei:
+                    m.read_rows(table, idx)
+                assert ei.value.view.shape == (W,)
+            else:
+                assert list(m.read_rows(table, idx)) == exp
+    m = MemoryModel()
+    m.alloc(StorageAlloc(1, 0x1000, R * W * 2, DEV, 0, "op"))
+    m.write(table, Affine("p", 3, 0, R * W))
+    reads = []
+    monkeypatch.setattr(m, "read", lambda v, read=m.read: (reads.append(v.shape), read(v))[1])
+    got = m.read_rows(table, [*range(8, 24), 30, *range(0, 3)])
+    assert reads == [(16, W), (W,), (W,), (W,), (W,)] and got.count == 20 * W
+    assert got.slice(0, 16 * W).to_json() == Affine("p", 3, 8 * W, 16 * W).to_json()

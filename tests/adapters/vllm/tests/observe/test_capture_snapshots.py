@@ -333,6 +333,313 @@ def test_copies_that_fill_the_arena_are_written_before_it_is_used_again_and_one_
     assert [(x["event"], (tmp_path / "snap" / x["file"]).read_bytes()) for x in entries] == [(1000 + k, t.numpy().tobytes()) for k, t in enumerate(tensors)]
 
 
+def test_with_views_wanted_a_listed_step_copies_those_alone_whatever_their_size_and_a_roots_too(tmp_path, syncs):
+    big = torch.arange(200, dtype=torch.uint8).reshape(20, 10)
+    wanted = {1000: {"args[0]": [(20, (2, 3), (10, 1), "uint8")], "outs[1]": [(0, (4,), (1,), "uint8"), (190, (2,), (5,), "uint8")]},
+              1001: {"args.w": [(6, (2,), (1,), "float32")]},
+              1002: {"args[0]": [(195, (10,), (1,), "uint8")], "kwargs.x": [(0, (2,), (1,), "no dtype")]}}
+
+    def calls(capture: Capture, runner: S._Runner) -> None:
+        capture._after_call(999, "aten.mul.Tensor", (big,), {}, big)
+        capture._after_call(1000, "aten.mul.Tensor", (big, big), {"x": big}, (big, big))
+        capture._after_launch(1001, "a kernel", {"w": capture.model.table, "x": big})
+        capture._after_call(1002, "aten.mul.Tensor", (big,), {"x": big}, None)
+        capture._after_launch(1003, "a kernel", {"x": big})
+
+    capture, taken, listed = _before_the_forward(tmp_path, calls, snapshot_max_bytes=8, snapshot_wanted=wanted)
+    row = capture.model.table.detach()[3].numpy().tobytes()
+    assert taken == [(1000, "args[0]", None, bytes(range(20, 33))), (1000, "outs[1]", None, bytes(range(4))),
+                     (1000, "outs[1]", None, bytes(range(190, 196))), (1001, "args.w", None, row)]
+    assert [(x["event"], x["path"], x["skipped"]) for x in listed] == [(1002, "args[0]", "the view spans bytes 195 to 205 of a storage of 200")]
+    assert capture.errors == [{"where": "snapshot", "step": 0, "id": 1002, "error": "ValueError(\"unknown dtype 'no dtype'\")"}]
+    # the forward's own calls are none of them wanted: the index holds the wanted views alone, each as a reader finds it
+    runner = capture.runner
+    runner.sample("hidden", runner.execute_model_state.input_batch, 0)
+    capture.close()
+    index = _index(tmp_path)
+    assert [(x["event"], x["path"]) for x in index["entries"] if "skipped" not in x] == [(t[0], t[1]) for t in taken]
+    alloc = capture.storage.view_of(big).alloc
+    first = index["entries"][1]
+    assert first["view"] == E.ViewDesc(alloc, 20, (2, 3), (10, 1), "uint8", "cpu").to_json()
+    assert (first["byte_offset"], first["nbytes"], first["shape"], first["strides"]) == (20, 13, [2, 3], [10, 1])
+    from verity_vllm.check.fold_sources import SnapshotStore
+
+    store = SnapshotStore(tmp_path / "snap")
+    part = E.ViewDesc(alloc, 30, (3,), (1,), "uint8", "cpu")
+    assert store.extract(store.find(part, at=1000), part).tolist() == [30, 31, 32] and store.find(part, at=999) is None
+    assert store.find(E.ViewDesc(alloc, 0, (20, 10), (10, 1), "uint8", "cpu"), before=2000) is None
+
+
+def test_a_view_wanted_of_a_root_no_call_is_handed_is_copied_before_the_steps_calls(tmp_path, syncs):
+    """A weight a kernel reads inside another call is no tensor of any call: its wanted views are listed under the
+    event before every call and the root's name, where a reader that finds no call's snapshot of them finds them."""
+    wanted = {E.ROOTS_EVENT: {E.ROOT_PATH + "table": [(6, (2,), (1,), "float32"), (0, (2, 2), (2, 1), "float32")],
+                              E.ROOT_PATH + "no such root": [(0, (1,), (1,), "float32")]}}
+    capture, runner = _capture(tmp_path, snapshot_wanted=wanted)
+    S._step(runner, 0)
+    assert capture.close()["errors"] == []
+    table = capture.model.table.detach()
+    entries = _index(tmp_path)["entries"]
+    assert [(x["event"], x["path"], (tmp_path / "snap" / x["file"]).read_bytes()) for x in entries] == [
+        (-1, "root:table", table[3].numpy().tobytes()), (-1, "root:table", table[:2].numpy().tobytes())]
+    from verity_vllm.check.fold_sources import SnapshotStore
+
+    store = SnapshotStore(tmp_path / "snap")
+    row = E.ViewDesc(capture.storage.view_of(capture.model.table).alloc, 2, (2,), (1,), "float32", "cpu")
+    assert store.extract(store.find(row, before=40), row).tobytes() == table[1].numpy().tobytes()
+
+
+def _digests(d) -> tuple[dict, Any]:
+    import numpy as np
+
+    from verity_vllm.observe.digests import DIGEST
+
+    return json.loads((d / "digests.json").read_text()), np.fromfile(d / "digests.bin", dtype=DIGEST)
+
+
+def _spanned(view: E.ViewDesc) -> int:
+    return (sum((n - 1) * s for n, s in zip(view.shape, view.strides)) + 1) * view.itemsize
+
+
+def test_every_steps_produced_values_are_hashed_whether_its_calls_are_logged_or_not(tmp_path, syncs):
+    def run(d, log_steps) -> tuple[dict, Any, list]:
+        capture, runner = S._capture(d, ObserverConfig(triton=False, digest_dir=d / "digests", log_steps=log_steps, arena_bytes=1 << 16), S.STEPS)
+        for k in range(len(S.STEPS)):
+            S._step(runner, k)
+        assert capture.close()["errors"] == []
+        return (*_digests(d / "digests"), list(read_log(d / "log.jsonl")))
+
+    index, rows, events = run(tmp_path / "all", None)
+    enters = {e.id: e for e in events if isinstance(e, E.DispatchEnter)}
+    exits = {e.id: e.outs for e in events if isinstance(e, E.DispatchExit)}
+    assert [s["step"] for s in index["steps"]] == list(range(len(S.STEPS))) and sum(s["n"] for s in index["steps"]) == len(rows) > 4
+    assert set(index["paths"]) == {"outs"} and not rows["kind"].any()
+    # a step's digests are of its own calls, in their order: no view, no root, and each is the bytes its view spans
+    for s in index["steps"]:
+        mine = rows[s["at"]:s["at"] + s["n"]]
+        assert all(s["first"] <= e < s["next"] and enters[e].step == s["step"] for e in mine["event"].tolist())
+        assert mine["event"].tolist() == sorted(mine["event"].tolist()) and s["bytes"] == int(mine["nbytes"].sum())
+    hashed = set(rows["event"].tolist())
+    assert not any(enters[e].op in IDENTITY_ALIAS_OPS or enters[e].op.startswith(("aten.view", "aten.reshape", "aten.select")) for e in hashed)
+    assert {enters[e].op for e in hashed} >= {"aten.mul.Tensor"} and all(_spanned(exits[e]) == n for e, n in zip(rows["event"].tolist(), rows["nbytes"].tolist()))
+    (mul,) = [i for i, e in enters.items() if e.step == 0 and e.op == "aten.mul.Tensor"]
+    (row,) = rows[rows["event"] == mul]
+    capture, _ = S._capture(tmp_path / "model", ObserverConfig(triton=False), S.STEPS)
+    product = capture.model.table.detach()[[3, 5, 7]].numpy().tobytes()
+    assert bytes(row["digest"]) == hashlib.sha512(product).digest() and row["nbytes"] == len(product)
+    # steps that ran the same calls on the same shapes share a signature
+    by_shape = {}
+    for s, facts in zip(index["steps"], S.STEPS):
+        by_shape.setdefault(sum(len(ids) for ids in facts["ids"].values()), set()).add(s["signature"])
+    assert all(len(v) == 1 for v in by_shape.values()) and len({x for v in by_shape.values() for x in v}) == len(by_shape)
+    # with one step logged, the others write their own records and none of their calls, and every digest is the same
+    index1, rows1, events1 = run(tmp_path / "one", frozenset({1}))
+    assert index1 == index and rows1.tobytes() == rows.tobytes()
+    assert {e.step for e in events1 if isinstance(e, E.DispatchEnter)} == {1}
+    # a call has one id either way; an allocation is numbered where a logged call first reads it
+    assert ([(e.id, e.op, e.parent) for e in events1 if isinstance(e, E.DispatchEnter)]
+            == [(e.id, e.op, e.parent) for e in events if isinstance(e, E.DispatchEnter) and e.step == 1])
+    assert [e.step for e in events1 if isinstance(e, E.StepStart)] == list(range(len(S.STEPS)))
+    # a step nothing is kept of runs unobserved: with step 1 alone logged and hashed, its calls are the capture's first,
+    # each at its place in the step, and its digests are the same but for the calls' ids
+    capture, runner = S._capture(tmp_path / "alone", ObserverConfig(
+        triton=False, digest_dir=tmp_path / "alone" / "digests", log_steps=frozenset({1}), digest_steps=frozenset({1}),
+        arena_bytes=1 << 16), S.STEPS)
+    for k in range(len(S.STEPS)):
+        S._step(runner, k)
+    assert capture.close()["errors"] == []
+    index2, rows2 = _digests(tmp_path / "alone" / "digests")
+    (at,), (was,) = index2["steps"], [x for x in index["steps"] if x["step"] == 1]
+    assert (at["step"], at["first"], at["n"], at["signature"]) == (1, 1, was["n"], was["signature"]) and was["first"] > 1
+    assert at["next"] - at["first"] == was["next"] - was["first"]
+    mine = rows[was["at"]:was["at"] + was["n"]]
+    assert (rows2["event"] - at["first"]).tolist() == (mine["event"] - was["first"]).tolist()
+    assert rows2["digest"].tobytes() == mine["digest"].tobytes()
+    events2 = list(read_log(tmp_path / "alone" / "log.jsonl"))
+    assert ([(e.id - at["first"], e.op) for e in events2 if isinstance(e, E.DispatchEnter)]
+            == [(e.id - was["first"], e.op) for e in events if isinstance(e, E.DispatchEnter) and e.step == 1])
+    assert [e.step for e in events2 if isinstance(e, E.StepStart)] == list(range(len(S.STEPS)))
+
+
+def test_a_steps_log_and_template_are_the_same_whether_the_step_was_hashed_or_not(tmp_path, syncs, clock):
+    from verity_vllm.check.match import recorded as R
+
+    def run(d, digests: bool) -> list:
+        capture, runner = S._capture(d, ObserverConfig(triton=False, digest_dir=d / "digests" if digests else None, arena_bytes=1 << 16), S.STEPS)
+        for k in range(len(S.STEPS)):
+            S._step(runner, k)
+        assert capture.close()["errors"] == []
+        return list(read_log(d / "log.jsonl"))
+
+    hashed, plain = run(tmp_path / "hashed", True), run(tmp_path / "plain", False)
+    assert (tmp_path / "hashed" / "digests" / "digests.json").is_file() and not (tmp_path / "plain" / "digests").exists()
+    # a run's header, its pointers, its timings and its tallies are its own whether hashed or not
+    own = (E.RunHeader, E.StorageAlloc, E.StorageFree, E.StepEnd, E.RunEnd)
+    assert [e for e in hashed if not isinstance(e, own)] == [e for e in plain if not isinstance(e, own)]
+    for step in range(len(S.STEPS)):
+        templates = [R.Recorded(SimpleNamespace(instances=[], body=SimpleNamespace(nodes={}), params=[], resolved={}), None, None, frozenset(), log).template(step)
+                     for log in (hashed, plain)]
+        assert templates[0] == templates[1] and templates[0]["calls"] > 0
+
+
+def test_a_value_over_the_limit_is_listed_without_a_digest_and_a_custom_calls_arguments_are_hashed(tmp_path, syncs):
+    capture, runner = S._capture(tmp_path, ObserverConfig(triton=False, digest_dir=tmp_path / "digests", digest_max_bytes=8, arena_bytes=1 << 16), S.STEPS)
+    small, big = torch.arange(4, dtype=torch.uint8), torch.arange(200, dtype=torch.uint8)
+    st = capture._begin_step(SimpleNamespace(num_scheduled_tokens={}))
+    capture._after_call(1000, "aten.add.Tensor", (small, big), {}, (small, big))
+    capture._after_call(1001, "_C.a_custom_op.default", (small,), {"x": small}, None)
+    capture._after_launch(1002, "a kernel", {"w": capture.model.table, "x": small, "n": 3})
+    capture._after_call(1003, "aten.view.default", (small,), {}, small)
+    capture._digests.end(st.step, capture.rec.next_id)
+    capture._cur = None
+    capture.close()
+    index, rows = _digests(tmp_path / "digests")
+    digest = hashlib.sha512(bytes(range(4))).digest()
+    assert [(int(r["event"]), index["paths"][r["path"]], int(r["kind"]), int(r["nbytes"]), bytes(r["digest"])) for r in rows] == [
+        (1000, "outs[0]", 0, 4, digest), (1000, "outs[1]", 1, 200, bytes(64)), (1001, "args[0]", 0, 4, digest),
+        (1001, "kwargs.x", 0, 4, digest), (1002, "args.x", 0, 4, digest)]
+    assert index["steps"][0] | {"signature": ""} == {"step": 0, "at": 0, "n": 5, "first": 1, "next": 1, "signature": "", "unhashed": 1, "bytes": 16}
+
+
+def test_memory_an_empty_hands_back_is_zeroed_in_a_step_being_hashed_and_is_no_value_of_it(tmp_path, syncs):
+    capture, runner = S._capture(tmp_path, ObserverConfig(triton=False, digest_dir=tmp_path / "digests", arena_bytes=1 << 16), S.STEPS)
+    stale, later = torch.arange(1, 9, dtype=torch.uint8), torch.arange(1, 9, dtype=torch.uint8)
+    st = capture._begin_step(SimpleNamespace(num_scheduled_tokens={}))
+    capture._after_call(1000, "aten.empty.memory_format", ([8],), {}, stale)
+    capture._after_call(1001, "_C.a_custom_op.default", (stale,), {}, None)       # it wrote none of the buffer
+    capture._digests.end(st.step, capture.rec.next_id)
+    capture._cur = None
+    capture._after_call(1002, "aten.empty.memory_format", ([8],), {}, later)      # no step is being hashed
+    capture.close()
+    index, rows = _digests(tmp_path / "digests")
+    assert not stale.any() and later.tolist() == list(range(1, 9))
+    assert [(int(r["event"]), index["paths"][r["path"]], bytes(r["digest"])) for r in rows] == [
+        (1001, "args[0]", hashlib.sha512(bytes(8)).digest())]
+
+
+def _hashed(tmp_path, calls) -> list[tuple]:
+    """Each value one hashed step of ``calls`` (each a call's id, op, arguments, keyword arguments and returns) leaves:
+    its call's id, path, kind and digest."""
+    capture, runner = S._capture(tmp_path, ObserverConfig(triton=False, digest_dir=tmp_path / "digests", arena_bytes=1 << 16), S.STEPS)
+    st = capture._begin_step(SimpleNamespace(num_scheduled_tokens={}))
+    for call in calls:
+        capture._after_call(*call)
+    capture._digests.end(st.step, capture.rec.next_id)
+    capture._cur = None
+    capture.close()
+    index, rows = _digests(tmp_path / "digests")
+    return [(int(r["event"]), index["paths"][r["path"]], int(r["kind"]), bytes(r["digest"])) for r in rows]
+
+
+def test_a_kernels_padding_column_is_zeroed_where_it_returns_it_and_hashes_alike_wherever_it_is_handed_on(tmp_path, syncs):
+    """FlashMLA's sparse decode stores its plan's rows whole, with a padding word no line sets: two replays leave other
+    bytes there, which nothing reads."""
+    op = "_flashmla_C.sparse_decode_fwd.default"
+    got = []
+    for i, junk in enumerate((7, 9)):
+        plan = torch.arange(24, dtype=torch.int32).reshape(3, 8)
+        plan[:, 7] = junk
+        q, o = torch.ones(4), torch.zeros(4)
+        got.append(_hashed(tmp_path / str(i), [(1000, op, (q, q, q, None, None, None), {}, (o, o, plan, None)),
+                                               (1001, op, (q, q, q, None, None, plan), {}, (o, o, plan, None))]))
+        assert plan[:, 7].tolist() == [0, 0, 0] and plan[:, :7].reshape(-1).tolist() == [x for x in range(24) if x % 8 != 7]
+    assert got[0] == got[1]
+    clean = torch.arange(24, dtype=torch.int32).reshape(3, 8)
+    clean[:, 7] = 0
+    digest = hashlib.sha512(clean.numpy().tobytes()).digest()
+    assert {(e, p): d for e, p, _, d in got[0]}[1000, "outs[2]"] == digest
+    assert [(e, p) for e, p, _, _ in got[0] if p.startswith("args")] == []      # it only reads what it is handed
+
+
+def test_a_tensor_a_kernel_only_reads_is_no_value_of_it_and_of_a_buffer_it_writes_rows_of_only_those_are_hashed(tmp_path, syncs):
+    """vLLM's `_fused_norm_rope_kernel` writes its outputs, the top-k row of each token, and its caches only in the
+    blocks the slot mapping names; it reads the rest, and a cache it is handed with no slot mapping it does not write."""
+    capture, runner = S._capture(tmp_path, ObserverConfig(triton=False, digest_dir=tmp_path / "digests", arena_bytes=1 << 16), S.STEPS)
+    fn = "vllm.models.deepseek_v32.common.kernels._fused_norm_rope_kernel"
+    cache = torch.arange(4 * 2 * 3, dtype=torch.uint8).reshape(4, 2, 3)
+    topk = torch.arange(5 * 2, dtype=torch.int32).reshape(5, 2)
+    q, out, pos = torch.ones(2, 4), torch.zeros(2, 4), torch.tensor([7, 8])
+    st = capture._begin_step(SimpleNamespace(num_scheduled_tokens={}))
+    capture._after_launch(1000, fn, {"pos_ptr": pos, "q_c_ptr": q, "q_c_out_ptr": out, "topk_indices_ptr": topk,
+                                     "slot_mapping_ptr": torch.tensor([5, -1]), "mla_cache_ptr": cache, "MLA_CACHE_BLOCK_SIZE": 2}, [2])
+    capture._after_launch(1001, fn, {"pos_ptr": pos, "slot_mapping_ptr": None, "mla_cache_ptr": cache, "MLA_CACHE_BLOCK_SIZE": 2}, [2])
+    capture._digests.end(st.step, capture.rec.next_id)
+    capture._cur = None
+    capture.close()
+    index, rows = _digests(tmp_path / "digests")
+    assert [(int(r["event"]), index["paths"][r["path"]], int(r["nbytes"]), bytes(r["digest"])) for r in rows] == [
+        (1000, "args.q_c_out_ptr", 32, hashlib.sha512(out.numpy().tobytes()).digest()),
+        (1000, "args.topk_indices_ptr", 16, hashlib.sha512(topk[:2].numpy().tobytes()).digest()),
+        (1000, "args.mla_cache_ptr", 6, hashlib.sha512(cache[2].numpy().tobytes()).digest())]
+
+
+def test_of_a_buffer_a_kernel_writes_a_row_of_for_each_program_only_the_launchs_rows_are_hashed(tmp_path, syncs):
+    """The indexer's `PrepareUniformDecodeKernel` writes row ``idx`` of each of its three buffers for each program
+    ``idx`` of its grid, and reads the lengths and the block table; a launch that states no grid hashes each whole."""
+    capture, runner = S._capture(tmp_path, ObserverConfig(triton=False, digest_dir=tmp_path / "digests", arena_bytes=1 << 16), S.STEPS)
+    fn = "vllm.v1.attention.backends.mla.indexer.PrepareUniformDecodeKernel.kernel"
+    lens, table = torch.tensor([3, 4], dtype=torch.int32), torch.arange(6, dtype=torch.int32).reshape(2, 3)
+    expanded, per, ones = torch.arange(5 * 3, dtype=torch.int32).reshape(5, 3), torch.arange(5, dtype=torch.int32), torch.ones(5, dtype=torch.int32)
+    bound = {"seq_lens_ptr": lens, "decode_seq_lens_ptr": per, "block_table_ptr": table, "expanded_block_table_ptr": expanded,
+             "decode_lens_ptr": ones, "max_decode_len": 2}
+    st = capture._begin_step(SimpleNamespace(num_scheduled_tokens={}))
+    capture._after_launch(1000, fn, bound, [4])
+    capture._after_launch(1001, fn, bound, [])
+    capture._digests.end(st.step, capture.rec.next_id)
+    capture._cur = None
+    capture.close()
+    index, rows = _digests(tmp_path / "digests")
+    assert [(int(r["event"]), index["paths"][r["path"]], int(r["nbytes"]), bytes(r["digest"])) for r in rows] == [
+        (1000, "args.decode_seq_lens_ptr", 16, hashlib.sha512(per[:4].numpy().tobytes()).digest()),
+        (1000, "args.expanded_block_table_ptr", 48, hashlib.sha512(expanded[:4].numpy().tobytes()).digest()),
+        (1000, "args.decode_lens_ptr", 16, hashlib.sha512(ones[:4].numpy().tobytes()).digest()),
+        (1001, "args.decode_seq_lens_ptr", 20, hashlib.sha512(per.numpy().tobytes()).digest()),
+        (1001, "args.expanded_block_table_ptr", 60, hashlib.sha512(expanded.numpy().tobytes()).digest()),
+        (1001, "args.decode_lens_ptr", 20, hashlib.sha512(ones.numpy().tobytes()).digest())]
+
+
+def test_a_buffer_a_kernel_keeps_its_own_state_in_is_not_hashed(tmp_path, syncs):
+    logits, lengths, out, workspace = torch.ones(8), torch.ones(1, dtype=torch.int32), torch.zeros(2, dtype=torch.int32), torch.arange(4)
+    got = _hashed(tmp_path, [(1000, "verity_dsa_topk.persistent_topk.default", (logits, lengths, out, workspace, 2, 8), {}, None)])
+    assert [(e, p) for e, p, _, _ in got] == [(1000, "args[0]"), (1000, "args[1]"), (1000, "args[2]")]
+
+
+def test_a_call_handed_by_keyword_hashes_what_it_returns_and_neither_what_it_reads_nor_its_own_state(tmp_path, syncs):
+    """FlashInfer's TRT-LLM sparse decode reads the query, the whole K/V pool and the page table, and keeps its
+    kernels' semaphores in the workspace; the two gathers each write only what their schema marks."""
+    q, pool, workspace, table = torch.ones(2, 4), torch.arange(64, dtype=torch.uint8), torch.arange(8, dtype=torch.int8), torch.arange(4)
+    out, keys, scales, top = torch.zeros(2, 4), torch.zeros(3), torch.ones(3), torch.zeros(2, dtype=torch.int32)
+    got = _hashed(tmp_path, [
+        (1000, "py.trtllm_batch_decode_with_kv_cache_mla.default", (),
+         {"query": q, "kv_cache": pool, "workspace_buffer": workspace, "block_tables": table, "seq_lens": table}, out),
+        (1001, "_C_cache_ops.cp_gather_indexer_k_quant_cache.default", (pool, keys, scales, table, table), {}, None),
+        (1002, "verity_dsa_topk.top_k_per_row_prefill.default", (q, table, table, top, 2, 4, 1, 1), {}, None)])
+    assert [(e, p) for e, p, _, _ in got] == [(1000, "outs"), (1001, "args[1]"), (1001, "args[2]"), (1002, "args[3]")]
+
+
+def test_a_schedule_whose_order_atomics_decide_is_put_in_order_and_hashes_alike_in_every_order(tmp_path, syncs):
+    """`moe_align_block_size` past 1024 pairs places each pair by an atomic add on its expert's cursor: the order within
+    an expert's run of blocks is the hardware's, and nothing past the count is read."""
+    op = "_moe_C.moe_align_block_size.default"
+    pairs = torch.zeros(6, dtype=torch.int32)            # 6 pairs: 6 is the pad id
+    blocks = torch.tensor([0, 0, 2, 5], dtype=torch.int32)
+    count = torch.tensor([12], dtype=torch.int32)        # three blocks of 4: expert 0's two, expert 2's one
+    got = []
+    for i, ids in enumerate(([4, 1, 6, 0, 3, 6, 6, 6, 5, 2, 6, 6, 9, 9, 9, 9], [0, 3, 1, 6, 6, 4, 6, 6, 2, 6, 5, 6, 1, 2, 3, 4])):
+        ids = torch.tensor(ids, dtype=torch.int32)
+        got.append(_hashed(tmp_path / str(i), [(1000, op, (pairs, 8, 4, ids, blocks, count, None), {}, None)]))
+        assert ids.tolist() == [0, 1, 3, 4, 6, 6, 6, 6, 2, 5, 6, 6, 6, 6, 6, 6]
+    assert got[0] == got[1]
+
+
+def test_numbers_the_ranks_own_generator_generates_are_listed_without_a_digest_and_a_seeded_generators_are_hashed(tmp_path, syncs):
+    unseeded, seeded = torch.ones(4), torch.ones(4)
+    got = _hashed(tmp_path, [(1000, "aten.exponential_.default", (unseeded,), {}, unseeded),
+                             (1001, "aten.exponential_.default", (seeded,), {"generator": torch.Generator().manual_seed(3)}, seeded)])
+    assert [(e, p, k) for e, p, k, _ in got] == [(1000, "outs", 3), (1001, "outs", 0)]
+    assert got[0][3] == bytes(64) and got[1][3] == hashlib.sha512(seeded.numpy().tobytes()).digest()
+
+
 def test_outside_a_listed_step_no_call_and_no_launch_is_copied(tmp_path, syncs, monkeypatch):
     capture, runner = _capture(tmp_path, listed=(1,))
     t = torch.arange(4, dtype=torch.uint8)

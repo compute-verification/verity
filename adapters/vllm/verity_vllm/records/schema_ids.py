@@ -48,6 +48,12 @@ COMMIT_PLAN_SCHEMA = "verity-vllm/commit-plan/v1"
 #: a replay bundle's `context.json` and its manifest (`pipeline.replay_bundle.SCHEMA`), which `seal` writes;
 #: `open_bundle` refuses a manifest with any other
 REPLAY_BUNDLE_SCHEMA = "verity-vllm/replay-bundle/v1"
+#: an epoch's circuit description, whose header record carries it (`program.predict.epoch_circuit.SCHEMA`)
+EPOCH_CIRCUIT_SCHEMA = "verity-vllm/epoch-circuit/v1"
+#: an epoch's advice written apart from its request values, which its header record names as ``advice``, and the
+#: request values beside it, whose header record carries theirs (`engine.step_trace.split` writes both)
+EPOCH_ADVICE_SCHEMA = "verity-vllm/epoch-advice/v1"
+EPOCH_VALUES_SCHEMA = "verity-vllm/epoch-values/v1"
 #: a capture's `spec_tokens.json`, the workload as known before any engine step, which `pipeline.match_capture`'s `main`
 #: writes
 SPEC_TOKENS_SCHEMA = "verity-gen/spec-tokens/v1"

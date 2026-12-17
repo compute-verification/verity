@@ -61,7 +61,7 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
     the index read); the settings at small statics shaped as GLM-5.3's (an odd N,
     K = N - 1; reaching `DsaButterflyTagBits_v1` and `DsaButterflyCtl_v1`) and with picks (N 33, K 8); the rows' read likewise
     (N 9, K 8; N 7, K 3) and at GLM-5.3's row width (576 bf16) over 5 rows; and 6 rows padded to 9, and 9 padded to 16, a long
-    row's shape (T >= K, N = 2K)."""
+    row's shape (T >= K, N = 2K), that one over rows of bytes too (an FP8 cache's)."""
     from verity.circuits.defs import bind
 
     from verity_vllm.definitions.registry import boolean_dsa_topk_mask as BM
@@ -77,6 +77,7 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
         ("DsaButterflyRows_v2-glm", lambda: bind(BM.DsaButterflyRowsV2, N=5, K=4, W=576, E=16)),
         ("DsaButterflyRowsPad_v2", lambda: bind(BM.DsaButterflyRowsPadV2, T=6, N=9, K=8, W=3, E=16)),
         ("DsaButterflyRowsPad_v2-long", lambda: bind(BM.DsaButterflyRowsPadV2, T=9, N=16, K=8, W=3, E=16)),
+        ("DsaButterflyRowsPad_v2-e4m3", lambda: bind(BM.DsaButterflyRowsPadV2, T=9, N=16, K=8, W=4, E=8)),
     ]
 
 

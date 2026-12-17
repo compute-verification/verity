@@ -151,8 +151,8 @@ def test_a_launch_is_an_event_of_every_parameter_by_name_under_the_innermost_ope
     rec.step, rec.phase, rec.open, rec.module_stack, rec.next_id = 4, "forward", [9, 11], ["layers.0", "layers.0.attn"], 12
     monkeypatch.setattr(rec, "stream", lambda: 81)      # no device here has a stream: the recorder's reading of one
 
-    def after_launch(eid: int, fn: str, bound: dict) -> None:
-        told.append((eid, fn, bound))
+    def after_launch(eid: int, fn: str, bound: dict, grid: list) -> None:
+        told.append((eid, fn, bound, grid))
 
     def grid(bound: dict) -> tuple:
         return (bound["n"], 2)
@@ -164,8 +164,8 @@ def test_a_launch_is_an_event_of_every_parameter_by_name_under_the_innermost_ope
     assert args["x"].shape == (2, 3) and list(_launches(events)[0].args) == list(PARAMS)
     assert _launches(events) == [TritonLaunch(12, 11, 4, "forward", NAME, SRC_DIGEST, args, {"BLOCK": 16}, [6, 2], 8, None, 81, "layers.0.attn")]
     assert _notes(events) == [] and rec.counts["triton"] == 1 and rec.next_id == 13
-    [(eid, fn, bound)] = told
-    assert (eid, fn) == (12, NAME) and type(bound) is dict and list(bound) == list(PARAMS) and bound["x"] is x
+    [(eid, fn, bound, launched)] = told
+    assert (eid, fn, launched) == (12, NAME, [6, 2]) and type(bound) is dict and list(bound) == list(PARAMS) and bound["x"] is x
 
 
 def test_a_launch_outside_any_call_and_any_module_has_no_parent_and_no_module(recording) -> None:
@@ -245,8 +245,8 @@ def test_a_launch_whose_binder_fails_is_noted_and_recorded_by_position(recording
         jit.device_caches = {DEVICE + 1: jit.device_caches[DEVICE]}
     patch.kernel = SimpleNamespace(metadata=SimpleNamespace(num_warps=4, num_stages=3))
 
-    def after_launch(eid: int, fn: str, bound: dict) -> None:
-        told.append((eid, fn, bound))
+    def after_launch(eid: int, fn: str, bound: dict, grid: list) -> None:
+        told.append((eid, fn, bound, grid))
 
     rec.after_launch = after_launch
     assert T._run(jit, x, 6, BLOCK=16, grid=grid, warmup=False, num_warps=8) is patch.kernel
@@ -262,8 +262,8 @@ def test_a_launch_whose_binder_fails_is_noted_and_recorded_by_position(recording
     args = {"arg0": rec.storage.view_of(x), "arg1": 6}
     assert _launches(events) == [TritonLaunch(1, None, -1, "other", NAME, SRC_DIGEST, args, {}, recorded, 4, 3, rec.stream(), None)]
     assert events.index(note) < events.index(_launches(events)[0]) and rec.counts["triton"] == 1
-    [(eid, fn, bound)] = told
-    assert (eid, fn) == (1, NAME) and list(bound) == ["arg0", "arg1"] and bound["arg0"] is x and bound["arg1"] == 6
+    [(eid, fn, bound, launched)] = told
+    assert (eid, fn, launched) == (1, NAME, recorded) and list(bound) == ["arg0", "arg1"] and bound["arg0"] is x and bound["arg1"] == 6
 
 
 def test_a_launch_that_cannot_be_recorded_is_noted_and_still_returns_its_kernel(recording) -> None:

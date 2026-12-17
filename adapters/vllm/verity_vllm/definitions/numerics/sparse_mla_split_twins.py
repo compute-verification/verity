@@ -26,8 +26,8 @@ def mufu_lg2_words(x, c0: str = "C0") -> np.ndarray:
     E, m = ((x >> 23) & 0xFF).astype(np.int64), (x & 0x7FFFFF).astype(np.int64)
     g, u = m >> f.nb, m & ((1 << f.nb) - 1)
     c0w, c1, c2 = (np.asarray(c, np.int64)[g] for c in (f.C0, f.C1, f.C2))
-    v = np.where(m == 0, 0, (c0w + c1 * u + ((c2 * f.square(u)) << f.square_shift)) >> f.shift)
     neg = E < 127
+    v = np.where((m == 0) & ~neg, 0, (c0w + c1 * u + ((c2 * f.square(u)) << f.square_shift)) >> f.shift)
     Mw = ((((E + 1) & 0x7F) << 36) | v) ^ np.where(neg, (1 << 43) - 1, 0)
     n = np.frexp(Mw.astype(np.float64))[1].astype(np.int64)        # bit_length, exact below 2^53
     mant = np.where(n >= 24, Mw >> np.maximum(n - 24, 0), Mw << np.maximum(24 - n, 0)) & 0x7FFFFF

@@ -12,10 +12,12 @@ from verity_vllm.config import CARD_FILES
 from verity_vllm.engine.profiles.devices import card_sku
 from verity_vllm.engine.profiles.engine_classes import devices
 from verity_vllm.observe.events import ViewDesc
+from verity_vllm.observe.fold.patterns import draft
 from verity_vllm.observe.fold.patterns.geometry import GeometryError
 from verity_vllm.observe.fold.patterns.resolutions import unsupported
 from verity_vllm.observe.fold.resolver import StepContext, Unsupported
 from verity_vllm.observe.fold.tree import TreeNode
+
 
 @cache
 def record_sms() -> tuple[int, ...]:
@@ -36,7 +38,9 @@ def _root(ctx: StepContext, v: ViewDesc) -> str | None:
 
 
 def _state(ctx: StepContext) -> dict:
-    return ctx.scratch.setdefault("glm53_dsa", {"modules": {}, "topk": None})
+    """The step's DSA state as its launches establish it: the served layers', and from the step's first draft pass on the draft
+    layer's own, whose top-k allocation, caches and selections are not the served layers'."""
+    return ctx.scratch.setdefault("glm53_dsa_draft" if draft.passes(ctx) else "glm53_dsa", {"modules": {}, "topk": None})
 
 
 def _module_state(ctx: StepContext, node: TreeNode) -> dict:
@@ -95,8 +99,13 @@ SERVED_Q_SCALE = 1.0
 
 
 def _indexer_launches(ctx: StepContext) -> list:
-    """[decode rows, prefill requests] of the step as vLLM's indexer launches them (`split_decodes_and_prefills` at decode threshold 1
-    with uniform decodes): the leading requests of one row each are decodes, every request after them a prefill as (request, rows)."""
+    """[decode rows, prefill requests] of the step as vLLM's indexer launches them (`DeepseekV32IndexerMetadataBuilder.build`'s
+    `split_decodes_and_prefills` at its decode threshold, one more than the tokens the engine drafts a step -- the run header's
+    ``profile["speculative"]``, none where it states none -- over DeepGEMM's paged logits of rows of any length): the leading
+    requests of at most that many rows are decodes, every row of theirs a decode row, and every request after them a prefill as
+    (request, rows)."""
+    spec = ctx.header.profile.get("speculative")
+    threshold = 1 + (int(spec["num_speculative_tokens"]) if spec else 0)
     reqs: list[tuple[str, list[int]]] = []
     for i, (req, _pos) in enumerate(ctx.start.rows):
         if reqs and reqs[-1][0] == req:
@@ -104,9 +113,19 @@ def _indexer_launches(ctx: StepContext) -> list:
         else:
             reqs.append((req, [i]))
     k = 0
-    while k < len(reqs) and len(reqs[k][1]) == 1:
+    while k < len(reqs) and len(reqs[k][1]) <= threshold:
         k += 1
-    return [[rows[0] for _req, rows in reqs[:k]], reqs[k:]]
+    return [[i for _req, rows in reqs[:k] for i in rows], reqs[k:]]
 
 
-__all__ = ["SERVED_Q_SCALE", "DsMlaCache", "record_sms"]
+def mqa_rows(ctx: StepContext, launch: int) -> int | None:
+    """The step rows a decode-attention launch of ``launch`` rows runs over, its leading ones: all of the step's, or its decode
+    rows where the step also holds a dense prefill, whose rows vLLM sends through ``forward_mha`` and whose decodes it then
+    concatenates, quantizes, converts and decodes alone (`MLAAttention.forward_impl`); None for any other count."""
+    M = len(ctx.start.rows)
+    if launch == M:
+        return M
+    return launch if 0 < launch == len(_indexer_launches(ctx)[0]) < M else None
+
+
+__all__ = ["SERVED_Q_SCALE", "DsMlaCache", "mqa_rows", "record_sms"]

@@ -2,6 +2,7 @@
 it found it."""
 from __future__ import annotations
 
+import json
 import threading
 from types import SimpleNamespace
 
@@ -10,6 +11,7 @@ import pytest
 from tests.engine.fake_scheduler import FakeRequest, FakeScheduler, drive
 from verity_vllm.compiler import replay_step as RS
 from verity_vllm.engine import step_trace as ST
+from verity_vllm.records import schema_ids as IDS
 
 
 def _req(rid: str, prompt: int, outputs: list[int], max_tokens: int, **kw) -> FakeRequest:
@@ -52,9 +54,12 @@ class _HeldPath:
 
 def _served(path, **kw) -> tuple[FakeScheduler, ST.StepTrace]:
     held = isinstance(path, _HeldPath)
-    trace = ST.StepTrace(path.path if held else path, **kw)
+    values = kw.pop("values", None)
+    trace = ST.StepTrace(path.path if held else path, values=values.path if isinstance(values, _HeldPath) else values, **kw)
     if held:
         trace.path = path
+    if isinstance(values, _HeldPath):
+        trace.values = values
     sched = FakeScheduler(budget=8, max_seqs=4)
     return sched, trace.install(sched)
 
@@ -92,6 +97,87 @@ def test_a_trace_that_keeps_nothing_writes_the_same_bytes(tmp_path):
     lean.uninstall()
     assert kept.records and lean.records == []
     assert (tmp_path / "lean.jsonl").read_bytes() == (tmp_path / "kept.jsonl").read_bytes()
+
+
+def _scribble(so, mro, outs) -> None:
+    """What vLLM may do to what a step's update was handed once the update has returned: reuse and refill every list and
+    dict of it."""
+    so.num_scheduled_tokens.clear()
+    so.scheduled_new_reqs.clear()
+    so.scheduled_cached_reqs.req_ids.clear()
+    so.scheduled_cached_reqs.num_computed_tokens.clear()
+    getattr(so.scheduled_cached_reqs, "resumed_req_ids", set()).clear()
+    so.preempted_req_ids.clear()
+    mro.req_ids.reverse()
+    for tokens in mro.sampled_token_ids:
+        tokens.append(99)
+    for o in outs[0].outputs:
+        o.new_token_ids.append(99)
+        o.request_id = "z"
+    outs[0].outputs.clear()
+
+
+def _scribbled(sched: FakeScheduler) -> None:
+    for r in (_req("a", 9, [5, 6, 7, 8], 4), _req("b", 4, [5, 6, 7, 2], 4)):
+        sched.add_request(r)
+    while sched.has_requests():
+        if sched.step == 1:
+            sched.add_request(_req("c", 9, [5] * 9, 9))
+        so = sched.schedule()
+        mro = sched.execute(so)
+        _scribble(so, mro, sched.update_from_output(so, mro))
+
+
+def test_a_step_record_holds_what_the_engine_handed_it_at_the_call_though_the_engine_changes_it_after(tmp_path):
+    """A server's trace (a writer, ``keep=False``) makes a step's record on its writer thread, after the update has returned;
+    what it reads of the scheduler output, the runner output and the outputs is copied at the call. The writer here encodes
+    every step after the engine has scribbled over it, and the file holds what a trace that made each record at the call
+    wrote."""
+    ticks = iter(range(1000))
+    plain = ST.StepTrace(tmp_path / "plain.jsonl", ids=True, clock=lambda: 1.5 + next(ticks)).install(
+        sched := FakeScheduler(budget=16, max_seqs=4, preempt_at={2: "a"}, prefix_block=4))
+    _scribbled(sched)
+    plain.uninstall()
+    gate, ticks = threading.Event(), iter(range(1000))
+    sched = FakeScheduler(budget=16, max_seqs=4, preempt_at={2: "a"}, prefix_block=4)
+    trace = ST.StepTrace(tmp_path / "held.jsonl", ids=True, writer=True, keep=False, clock=lambda: 1.5 + next(ticks))
+    trace.path = _HeldPath(tmp_path / "held.jsonl", gate)
+    trace.install(sched)
+    _scribbled(sched)
+    gate.set()
+    trace.drain()
+    trace.uninstall()
+    steps = ST.steps(plain.records)
+    assert any(s["resumed"] for s in steps) and any(s["cache_hit"] for s in steps) and any(s["preempted"] for s in steps)
+    assert (tmp_path / "held.jsonl").read_bytes() == (tmp_path / "plain.jsonl").read_bytes()
+
+
+def test_a_request_two_outputs_name_is_recorded_as_a_trace_that_makes_its_record_at_the_call_records_it():
+    """Each output's emitted count and ids, the last output's for a request two name, at the first one's place."""
+    so = SimpleNamespace(num_scheduled_tokens={"a": 2, "b": 2}, total_num_scheduled_tokens=4,
+                         scheduled_cached_reqs=SimpleNamespace(req_ids=["a", "b"], num_computed_tokens=[4, 6]))
+    mro = SimpleNamespace(req_ids=["a", "b"], sampled_token_ids=[[1, 2], [3]])
+
+    def out(rid: str, ids: list[int]) -> SimpleNamespace:
+        return SimpleNamespace(request_id=rid, new_token_ids=ids, finish_reason=None, stop_reason=None)
+
+    outs = {0: SimpleNamespace(outputs=[out("a", [1]), out("b", [3])]), 1: SimpleNamespace(outputs=[out("a", [1, 2])])}
+    made = ST.StepTrace(None, ids=True)
+    made._record_step(0, so, mro, outs, [2, 1])
+    assert made.records[-1]["emitted"] == {"a": 2, "b": 1} and made.records[-1]["tokens"] == {"a": [1, 2], "b": [3]}
+    assert "kept" not in made.records[-1]
+
+
+def test_a_step_record_the_writer_cannot_encode_is_raised_on_the_engine_thread_at_its_next_record(tmp_path):
+    """As a failed write is: the writer goes on setting each drain's event, so a drain still returns."""
+    sched, trace = _served(tmp_path / "t.jsonl", writer=True, keep=False, ids=True)
+    so = SimpleNamespace(num_scheduled_tokens={"a": 1}, total_num_scheduled_tokens=1)
+    outs = {0: SimpleNamespace(outputs=[SimpleNamespace(request_id="a", new_token_ids=[None], finish_reason=None, stop_reason=None)])}
+    trace._record_step(0, so, SimpleNamespace(req_ids=["a"]), outs, [1])
+    trace.drain()
+    with pytest.raises(TypeError):
+        trace.window(0, "open")
+    trace.uninstall()
 
 
 def test_a_failed_trace_write_is_raised_on_the_engine_thread_at_its_next_record(tmp_path):
@@ -166,6 +252,19 @@ def test_a_resumed_request_sent_again_in_full_is_no_cache_hit_of_a_new_one_and_a
     assert ST.steps(trace.records)[1]["preempted"] == ["a"] and trace._preempted == {"a"}
     sched.finish_requests("a", "aborted")
     assert trace._preempted == set()
+
+
+def test_a_trace_placed_where_another_engines_was_numbers_its_steps_from_there():
+    """An engine started from another's state: its trace numbers the next step as the other's would have, and names a
+    request the other had preempted as resumed where its scheduler sends it again among the new ones."""
+    sched = FakeScheduler(budget=16, max_seqs=4)
+    trace = ST.StepTrace().install(sched)
+    trace.place(40, 2, preempted={"a"})
+    assert (trace.scheduled, trace.empty, trace._preempted) == (40, 2, {"a"})
+    drive(sched, {0: [_req("a", 4, [5, 6], 2)]})
+    assert [r["step"] for r in trace.records if r["kind"] == "step"] == [40, 41] and trace.scheduled == 42
+    assert ST.step_geometry(SimpleNamespace(scheduled_new_reqs=[SimpleNamespace(req_id="a", num_computed_tokens=0)]),
+                            preempted={"a"})[2] == ["a"]
 
 
 def test_an_abort_from_outside_the_scheduler_is_recorded_as_a_finish(tmp_path):
@@ -335,3 +434,190 @@ def test_the_header_holds_the_cache_format_and_speculative_settings_an_engine_wa
         "method": "mtp", "num_speculative_tokens": 3, "num_speculative_tokens_per_batch_size": [[1, 8, 3]],
         "draft_sample_method": "greedy", "rejection_sample_method": "synthetic", "synthetic_acceptance_rates": [0.8, 0.6, 0.4],
         "disable_eagle_block_drop": False}
+
+
+def test_a_trace_with_ids_holds_each_prompt_and_each_steps_tokens_and_one_without_holds_neither(tmp_path):
+    sched, plain = _served(tmp_path / "plain.jsonl")
+    drive(sched, _plan())
+    plain.uninstall()
+    sched, trace = _served(tmp_path / "ids.jsonl", ids=True)
+    drive(sched, _plan())
+    trace.uninstall()
+    recs = ST.load(tmp_path / "ids.jsonl")
+    assert {r["request"]: r["prompt"] for r in recs if r["kind"] == "arrive"} == {
+        "a": list(range(10, 13)), "b": list(range(10, 22))}
+    emitted: dict[str, list[int]] = {}
+    for r in recs:
+        if r["kind"] == "step":
+            assert {rid: len(t) for rid, t in r["tokens"].items()} == r["emitted"]
+            for rid, t in r["tokens"].items():
+                emitted.setdefault(rid, []).extend(t)
+    assert emitted == {"a": [5, 6, 2], "b": [7, 7, 7]}
+    stripped = [{k: v for k, v in r.items() if k not in ("prompt", "tokens")} for r in recs]
+    assert stripped == plain.records and not any("prompt" in r or "tokens" in r for r in plain.records)
+
+
+def _sampled_plan() -> dict[int, list[FakeRequest]]:
+    seeded = FakeRequest("c", list(range(30, 35)), [8, 9, 9, 9], 4,
+                         sampling_params=SimpleNamespace(temperature=0.7, top_p=0.9, seed=3, max_tokens=4), stop_reason=9)
+    return {**_plan(), 1: [seeded]}
+
+
+VALUE_FIELDS = ("prompt", "tokens", "sampling", "eos_token_id", "stop_reason")
+
+
+def _fields(rec) -> set[str]:
+    out = set(rec)
+    for v in rec.values():
+        if isinstance(v, dict):
+            for x in v.values():
+                if isinstance(x, dict):
+                    out |= set(x)
+    return out
+
+
+def test_a_trace_written_as_two_files_holds_the_request_values_apart_from_the_advice_and_joins_to_the_one_file(tmp_path):
+    """The epoch's advice is charged at its length and its request values enter through ports: the advice file holds no
+    value (an arrival's sampling as the kinds the compiler reads), and the two files join to the trace written as one."""
+    sched, one = _served(tmp_path / "one.jsonl", ids=True)
+    drive(sched, _sampled_plan(), abort_at={3: "b"})
+    one.uninstall()
+    sched, two = _served(tmp_path / "advice.jsonl", ids=True, values=tmp_path / "values.jsonl")
+    drive(sched, _sampled_plan(), abort_at={3: "b"})
+    two.uninstall()
+    whole, advice = ST.load(tmp_path / "one.jsonl"), ST.load(tmp_path / "advice.jsonl")
+    values = [json.loads(line) for line in (tmp_path / "values.jsonl").read_text().splitlines()]
+    assert {r["kind"] for r in whole} >= {"arrive", "step", "finish"} and two.records == one.records
+    assert not any(_fields(r) & set(VALUE_FIELDS) for r in advice)
+    assert advice[0]["advice"] == IDS.EPOCH_ADVICE_SCHEMA and values[0] == {"kind": "header", "schema": IDS.EPOCH_VALUES_SCHEMA}
+    assert {r["request"]: r["kinds"] for r in advice if r["kind"] == "arrive"} == {
+        "a": ["greedy"], "b": ["greedy"], "c": ["seeded", "top_p"]}
+    assert any(r["stop_reason"] == {"c": 9} for r in values if r["kind"] == "step")
+    joined = list(ST.joined(advice, values))
+    assert [{k: v for k, v in r.items() if k != "advice"} for r in joined] == whole
+    with pytest.raises(LookupError, match="not written yet"):
+        list(ST.joined(advice, values[:-1]))
+    with pytest.raises(LookupError, match="they are absent"):
+        list(ST.joined(advice, None))
+    with pytest.raises(ValueError, match="not one trace's"):
+        list(ST.joined(advice, [values[0], *values[2:]]))
+
+
+def test_a_trace_written_as_two_files_by_a_writer_holds_the_same_bytes_and_the_engine_never_writes_either(tmp_path):
+    sched, plain = _served(tmp_path / "plain.jsonl", ids=True, values=tmp_path / "plain-values.jsonl")
+    drive(sched, _sampled_plan())
+    plain.window(0, "close")
+    plain.uninstall()
+    gate = threading.Event()
+    sched, trace = _served(_HeldPath(tmp_path / "written.jsonl", gate), writer=True, keep=False, ids=True,
+                           values=_HeldPath(tmp_path / "values.jsonl", gate))
+    drive(sched, _sampled_plan())
+    trace.window(0, "close")
+    assert (tmp_path / "written.jsonl").read_bytes() == b"" == (tmp_path / "values.jsonl").read_bytes()
+    gate.set()
+    trace.drain()
+    trace.uninstall()
+    assert (tmp_path / "written.jsonl").read_bytes() == (tmp_path / "plain.jsonl").read_bytes()
+    assert (tmp_path / "values.jsonl").read_bytes() == (tmp_path / "plain-values.jsonl").read_bytes()
+
+
+def test_a_record_split_and_joined_is_the_record():
+    for rec in ({"kind": "arrive", "request": "a", "before_step": 3, "after_empty": 1, "prompt_len": 2, "eos_token_id": [2, 3],
+                 "sampling": {"temperature": 1.0, "top_k": 5, "repetition_penalty": 1.1}, "prompt": [4, 5], "t": 1.5},
+                {"kind": "step", "step": 4, "rows": [["a", 0, 2]], "emitted": {"a": 1}, "tokens": {"a": [6]},
+                 "finished": {"a": {"reason": "stop", "stop_reason": "</s>"}}},
+                {"kind": "finish", "request": "a", "after_step": 4, "reason": "abort", "stop_reason": None, "outside": True}):
+        advice, values = ST.split(rec)
+        assert ST.join(advice, values) == rec and not _fields(advice) & set(VALUE_FIELDS)
+    assert ST.split({"kind": "arrive", "request": "a", "sampling": {"temperature": 1.0, "top_k": 5, "repetition_penalty": 1.1}})[
+        0]["kinds"] == ["random", "top_k", "penalties"]
+    for rec in ({"kind": "boundary", "boundary": 1, "before_step": 4}, {"kind": "reset", "before_step": 4}):
+        assert ST.split(rec) == (rec, None)
+
+
+def test_a_step_states_the_tokens_its_sample_kept_where_a_request_finishes_or_emitted_other_than_them():
+    """A step that verifies drafts keeps the tokens its sample accepts.  A request that finishes inside them emits only up to
+    its finish, and one that finished at the step before emits none of the rows async scheduling still ran: the record states
+    what the sample kept for each and for a request that finishes on the last of them, and for no other that emitted them
+    all."""
+    trace = ST.StepTrace(None)
+    so = SimpleNamespace(num_scheduled_tokens={"a": 6, "b": 6, "c": 6, "d": 6}, total_num_scheduled_tokens=24,
+                         scheduled_cached_reqs=SimpleNamespace(req_ids=["a", "b", "c", "d"], num_computed_tokens=[40, 50, 60, 70]))
+    mro = SimpleNamespace(req_ids=["a", "b", "c", "d"], sampled_token_ids=[[1, 2, 3], [4, 5, 6, 7, 8, 9], [1, 2], [7, 8]])
+    outs = {0: SimpleNamespace(outputs=[
+        SimpleNamespace(request_id="a", new_token_ids=[1, 2, 3], finish_reason=None, stop_reason=None),
+        SimpleNamespace(request_id="b", new_token_ids=[4, 5], finish_reason=0, stop_reason=None),
+        SimpleNamespace(request_id="d", new_token_ids=[7, 8], finish_reason=1, stop_reason=None)])}
+    trace._record_step(0, so, mro, outs, ST.sampled_counts(mro))
+    step = trace.records[-1]
+    assert step["emitted"] == {"a": 3, "b": 2, "d": 2} and step["kept"] == {"b": 6, "c": 2, "d": 2}
+    assert list(step["finished"]) == ["b", "d"]
+    outs = {0: SimpleNamespace(outputs=[SimpleNamespace(request_id="a", new_token_ids=[1], finish_reason=None, stop_reason=None)])}
+    trace._record_step(1, SimpleNamespace(num_scheduled_tokens={"a": 6}, total_num_scheduled_tokens=6),
+                       SimpleNamespace(req_ids=["a"]), outs, [1])
+    assert "kept" not in trace.records[-1]
+    # the runner's own index of its requests is read where it gives one, and a runner that sampled nothing states nothing
+    trace._record_step(2, SimpleNamespace(num_scheduled_tokens={"a": 6, "b": 6}, total_num_scheduled_tokens=12),
+                       SimpleNamespace(req_ids=["a", "b"], req_id_to_index={"a": 1, "b": 0}), outs, [3, 1])
+    assert trace.records[-1]["kept"] == {"b": 3}
+    trace._record_step(3, SimpleNamespace(num_scheduled_tokens={"a": 6}, total_num_scheduled_tokens=6),
+                       SimpleNamespace(req_ids=["a"]), {}, ST.sampled_counts(SimpleNamespace(sampled_token_ids=[])))
+    assert "kept" not in trace.records[-1]
+
+
+def test_a_finishing_requests_kept_tokens_are_counted_before_the_update_cuts_them_at_its_finish():
+    """vLLM's update cuts a finishing request's tokens at its finish in the runner's own list, so a count taken after it is
+    the tokens emitted: the trace counts before it, and states what the sample kept."""
+    so = SimpleNamespace(num_scheduled_tokens={"a": 6, "b": 6}, total_num_scheduled_tokens=12,
+                         scheduled_cached_reqs=SimpleNamespace(req_ids=["a", "b"], num_computed_tokens=[40, 50]))
+
+    class Cuts(FakeScheduler):
+        def schedule(self):
+            return so
+
+        def update_from_output(self, scheduler_output, mro):
+            del mro.sampled_token_ids[1][2:]
+            return {0: SimpleNamespace(outputs=[
+                SimpleNamespace(request_id=rid, new_token_ids=tokens, finish_reason=1 if rid == "b" else None, stop_reason=None)
+                for rid, tokens in zip(mro.req_ids, mro.sampled_token_ids)])}
+
+    sched = Cuts()
+    trace = ST.StepTrace(None).install(sched)
+    sched.update_from_output(sched.schedule(), SimpleNamespace(req_ids=["a", "b"], sampled_token_ids=[[1, 2, 3], [4, 5, 6, 7]]))
+    trace.uninstall()
+    step = trace.records[-1]
+    assert step["emitted"] == {"a": 3, "b": 2} and step["kept"] == {"b": 4} and list(step["finished"]) == ["b"]
+
+
+def test_a_boundary_a_reset_and_the_close_are_records_at_the_step_they_fall_before_and_nothing_follows_the_close(tmp_path):
+    sched, trace = _served(tmp_path / "t.jsonl", writer=True, keep=False)
+    trace.boundary(0)
+    sched.add_request(_req("a", 3, [5, 6, 2], 8))
+    for _ in range(2):
+        so = sched.schedule()
+        sched.update_from_output(so, sched.execute(so))
+    trace.reset()
+    trace.boundary(1)
+    trace.close()
+    so = sched.schedule()
+    sched.update_from_output(so, sched.execute(so))
+    trace.boundary(2)
+    trace.uninstall()
+    recs = ST.load(tmp_path / "t.jsonl")
+    assert [(r["kind"], r.get("boundary"), r.get("before_step")) for r in recs if r["kind"] != "step"][1:] == [
+        ("boundary", 0, 0), ("arrive", None, 0), ("reset", None, 2), ("boundary", 1, 2), ("close", None, 2)]
+    assert [r["step"] for r in recs if r["kind"] == "step"] == [0, 1] and recs[-1]["kind"] == "close"
+
+
+def test_a_timed_trace_adds_up_the_seconds_its_arrive_and_step_records_took_and_its_close_holds_them(tmp_path):
+    ticks = iter(range(100))
+    sched, trace = _served(tmp_path / "t.jsonl", timer=lambda: next(ticks))
+    sched.add_request(_req("a", 3, [5, 6, 2], 8))
+    for _ in range(2):
+        so = sched.schedule()
+        sched.update_from_output(so, sched.execute(so))
+    trace.close()
+    trace.uninstall()
+    # the arrive, and of each step the count of its sample's tokens before the update and its record after it
+    assert trace.spent == 5 and ST.load(tmp_path / "t.jsonl")[-1] == {"kind": "close", "before_step": 2, "recorded_s": 5}
+

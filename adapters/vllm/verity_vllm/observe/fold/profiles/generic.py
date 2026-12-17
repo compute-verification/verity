@@ -43,7 +43,7 @@ from verity_vllm.observe.events import RunHeader
 from verity_vllm.observe.fold.patterns import (TokenSelectArgmax, TokenSelectGumbelTopP, TokenSelectGumbelTwoStage,
                                                dsa_patterns)
 from verity_vllm.observe.fold.resolver import Profile
-from verity_vllm.observe.fold.patterns.collectives import EmbeddingShardCuda, TpCollective
+from verity_vllm.observe.fold.patterns.collectives import EmbeddingShardCuda, TpCollective, TpFusedAllReduceRmsNorm
 from verity_vllm.engine.profiles import dense_generic as _dg
 from verity_vllm.engine.profiles import family_facts as FF
 from verity_vllm.observe.fold.profiles import vllm_d9105ea80_sm89_eager as base
@@ -269,8 +269,13 @@ def derive_config(cfg: dict[str, Any], *, repo: str | None, revision: str | None
 #: `MLAAttention`'s absorbed up-projections: in a bf16 checkpoint views of `kv_b_proj.weight`'s own storage (W_UK_T = the k_nope rows
 #: transposed, W_UV the v rows), so no Record field; in a block-FP8 one vLLM dequantises kv_b into a bf16 storage of their own, which
 #: the Record carries as `w_uk_t` / `w_uv` (`_mla_weight_field`); and its kv/q scale placeholders (`kv_cache_dtype=auto`: never read)
-MLA_KV_B_VIEWS = re.compile(r"^model\.layers\.(\d+)\.self_attn\.(?:mla_attn\.mla_attn\.)?(W_UK_T|W_UV)$")
+_KV_B = r"self_attn\.(?:mla_attn\.mla_attn\.)?(W_UK_T|W_UV)"
+_KV_B_FIELD = {"W_UK_T": "w_uk_t", "W_UV": "w_uv"}
+MLA_KV_B_VIEWS = re.compile(rf"^model\.layers\.(\d+)\.{_KV_B}$")
 _MLA_SCALES = re.compile(rf"^model\.layers\.\d+\.self_attn\.(?:mla_attn\.mla_attn\.)?{_ATTN_SCALES}$")
+#: the MTP draft model's parameters as vLLM names them: its own (`DRAFT_OWN`) beside its decoder layer, `mtp_block`
+DRAFTER = re.compile(r"^drafter\.model\.layers\.(\d+)\.(?:(mtp_block)\.)?(.+)$")
+DRAFT_OWN = {"enorm.weight": "enorm", "hnorm.weight": "hnorm", "eh_proj.weight": "eh_proj", "shared_head.norm.weight": "shared_head_norm"}
 
 
 def _mla_weight_field(cfg: dict[str, Any], C: dict[str, Any]) -> Callable[[str], tuple[str | int, ...] | None]:
@@ -280,7 +285,23 @@ def _mla_weight_field(cfg: dict[str, Any], C: dict[str, Any]) -> Callable[[str],
     FD, NL = int(C["FIRST_DENSE"]), int(C["NL"])
     indexers = {layer: i for i, layer in enumerate(C.get("INDEXER_LAYERS") or ())}
 
+    def draft_field(layer: int, block: bool, rest: str) -> tuple[str | int, ...] | None:
+        if layer != NL:
+            return None
+        if not block:
+            return ("draft", DRAFT_OWN[rest]) if rest in DRAFT_OWN else None
+        if rest in params["indexer"]:
+            return ("draft", "indexer", params["indexer"][rest]) if indexers else None
+        if rest == "self_attn._k_scale":
+            return ("draft", "layer", "k_scale") if C.get("KV_CACHE_FP8") else None
+        if (v := re.match(rf"^{_KV_B}$", rest)) is not None:
+            return ("draft", "layer", _KV_B_FIELD[v.group(1)]) if C.get("FP8_BLOCK") else None
+        f = params["layer"].get(rest) or params["moe"].get(rest)
+        return None if f is None else ("draft", "layer", f)
+
     def weight_field(name: str) -> tuple[str | int, ...] | None:
+        if C.get("DRAFT_LAYER") and (d := DRAFTER.match(name)) is not None:
+            return draft_field(int(d.group(1)), d.group(2) is not None, d.group(3))
         if name == "model.embed_tokens.weight":
             return ("embed",)
         if name == "lm_head.weight":
@@ -300,7 +321,7 @@ def _mla_weight_field(cfg: dict[str, Any], C: dict[str, Any]) -> Callable[[str],
         if rest == "self_attn._k_scale" and C.get("KV_CACHE_FP8"):
             return ("dense_layers", layer, "k_scale") if layer < FD else ("layers", layer - FD, "k_scale")
         if (v := MLA_KV_B_VIEWS.match(name)) is not None:
-            return (("dense_layers", layer) if layer < FD else ("layers", layer - FD)) + ({"W_UK_T": "w_uk_t", "W_UV": "w_uv"}[v.group(2)],) \
+            return (("dense_layers", layer) if layer < FD else ("layers", layer - FD)) + (_KV_B_FIELD[v.group(2)],) \
                 if C.get("FP8_BLOCK") else None
         f = params["layer"].get(rest) or params["dense" if layer < FD else "moe"].get(rest)
         if f is None:
@@ -383,7 +404,7 @@ def make_root_class(cfg: dict[str, Any], weight_field: Callable[[str], Any]) -> 
                 return "alias-of-cos_sin"
             if MLA_KV_B_VIEWS.match(name):
                 return "alias-of-kv_b"
-            if _MLA_SCALES.match(name):
+            if _MLA_SCALES.match(name) or re.match(rf"^drafter\.model\.layers\.\d+\.mtp_block\.self_attn\.{_ATTN_SCALES}$", name):
                 return "ignored"
             return "unknown"
         return mla_root_class
@@ -515,14 +536,16 @@ def _dsa_patterns(C: dict[str, Any], patterns: list) -> list:
 
 
 def _tp_rank_patterns(patterns: list, cfg: dict[str, Any], world: int) -> list:
-    """One rank of a `world`-way engine: the vocabulary shard's embedding and the collectives first; the sampler sees the all-gathered
-    logits, the full vocabulary."""
+    """One rank of a `world`-way engine: the vocabulary shard's embedding and the collectives first, the fused all-reduce norm at
+    `world`; the sampler sees the all-gathered logits, the full vocabulary."""
     if world == 1:
         return patterns
     out = [EmbeddingShardCuda(), TpCollective(world=world)] + patterns
     for pt in out:
         if isinstance(pt, (TokenSelectGumbelTopP, TokenSelectGumbelTwoStage, TokenSelectArgmax)):
             pt.vocab = int(cfg["vocab_size"])
+        elif isinstance(pt, TpFusedAllReduceRmsNorm):
+            pt.world = world
     return out
 
 
@@ -538,7 +561,7 @@ def build_profile(role: str, world: int = 1, *, moe_construction: str | None = N
     of `gen_ov_moe_patterns.FUSED_MOE_PINS` (a κ fact of the capture; never loosened, only re-pinned from a rank log).  `hf_config`: the
     document to derive from (default: `load_hf_config(role)`; tests pass a synthetic one).  `ov_sampling`: the experimental sampled-row
     variant (`TokenSampleGumbel` first, id `+ov-sampling`; greedy headers resolve exactly as without it).  `kv_cache_dtype`: the served
-    `--kv-cache-dtype`; ``fp8`` (MLA families only) registers each layer's `_k_scale` as a weights field."""
+    `--kv-cache-dtype`; ``fp8`` (MLA families only, or ``fp8_ds_mla``, the name an engine on Hopper states it by) registers each layer's `_k_scale` as a weights field."""
     if hf_config is None:
         cfg, src = load_hf_config(role)
         repo, revision = repo or src["repo"], revision or src["revision"]
@@ -549,9 +572,11 @@ def build_profile(role: str, world: int = 1, *, moe_construction: str | None = N
     fam = FF.facts_for(cfg)
     arch = fam["arch"]
     if kv_cache_dtype != "auto":
-        if kv_cache_dtype != "fp8" or arch != "dsa-moe":
+        if kv_cache_dtype not in ("fp8", "fp8_ds_mla") or arch != "dsa-moe":
             raise ValueError(f"kv_cache_dtype={kv_cache_dtype!r} on a {arch} family: only fp8 on an MLA family has a weights field")
         C["KV_CACHE_FP8"], prov["KV_CACHE_FP8"] = True, "hand"
+    if arch == "dsa-moe" and int(cfg.get("num_nextn_predict_layers") or 0) == 1:
+        C["DRAFT_LAYER"], prov["DRAFT_LAYER"] = True, "config.json num_nextn_predict_layers"
     facts = fam["facts"]
     hand_note = ", ".join(f"{k}={C[k]!r}" for k in facts if k in C)
     note = (f"{repo or role} @ {(revision or '')[:8] or '?'} ({fam['vllm_class']}; profiles.generic over config.json + FAMILY_FACTS[{FF.family_of(cfg)!r}])"

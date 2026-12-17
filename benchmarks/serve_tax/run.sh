@@ -55,7 +55,8 @@
 # the recipe's temperature and top-p in place of greedy, each naming its user; an arm that keeps the record is sent
 # that user's seed too (serve_tax.user_seed, sends_seed), under which its replay samples the request again, and a
 # stock arm none, as a served request carries none; under LIFETIMES the seed is another in each lifetime, so that no
-# two lifetimes of the arm serve one sample of text. After the table it prints the cost of
+# two lifetimes of the arm serve one sample of text; SAMPLED_USERS=N samples a sessions load's first N users alone and
+# sends the others greedy. After the table it prints the cost of
 # ARMS's last arm over the stock arm it is made from, compiled or, for the arms at vLLM's recipe's settings, prod
 # (serve_tax.py cost, serve_tax.stock_of; --arms "prod prod-record prod-again" --loads agentic is that cost on an
 # agent's sessions, where a rung is the users and PASS_PROMPTS the turns each sends) and writes
@@ -75,7 +76,12 @@
 # pass LEAVE_OUT leaves out warms the server as it does. A replay names the lifetime it replays
 # (REPLAY_FROM=OUT/<arm>.K). STARTUP_S is the seconds an arm's server has to come up (1800). RECORD_MODES=off,full,lean,...
 # switches a recording arm's record pass by pass on one engine (serve_tax.py run --record-modes), and MTP_PROBE=1 reads
-# the speculative decoder's acceptance greedy and sampled before the passes (--mtp-probe).
+# the speculative decoder's acceptance greedy and sampled before the passes (--mtp-probe). SWITCH_AFTER=N switches
+# each lifetime after its first N passes (serve_tax.py run --switch-after): an arm that records an epoch closes it and
+# serves the rest with it off, any other arm switches nothing; the job then has none of the cost below, which reads
+# every pass of an arm as one side, and prod_repro's report reads the passes by side (benchmarks/prod_repro/switched.py).
+# ARRIVALS_FROM=PASS_DIR sends each arm's sessions load from one client, each user's turn at its offset in that earlier
+# pass (serve_tax.py run --arrivals-from): a load whose schedule repeats from pass to pass, not the load of record.
 # The number is not given without the row on a repeated prefix under it, which is load prefix's, served in a job of its
 # own (--loads prefix --arms "compiled no-prefix-cache two-stage": its cost is the row alone) and joined with WITH.
 # An arm behind the network attester (tick-certifier) is served by two commands, and this script is the node's:
@@ -135,9 +141,20 @@
 # each ARM=PASS once compiled into OUT/replay-ARM-PASS, or ARM=PASS=fresh on FlashInfer tactics the replay times
 # itself in place of the served engine's (replay.py --fresh-tactics) into OUT/replay-ARM-PASS-fresh, or ARM=PASS=from-start
 # after every pass the arm's engine ran before it, on one engine (replay.py --from-start) into
-# OUT/replay-ARM-PASS-from-start; each compared with OUT/replay-compiled's tokens where it was made. Then OUT/table.{json,md}. MODEL_ID moonlight serves the replay-determinism benchmark's kept
+# OUT/replay-ARM-PASS-from-start; each compared with OUT/replay-compiled's tokens where it was made.
+# EPOCH then takes the epoch each of its arms recorded (prod-epoch; CUT_EVERY_STEPS or CUT_EVERY_S and POOL_SHARD set
+# its boundaries, serve_tax.arm_env)
+# through the protocol's steps over the adapter's interface (epoch.py) into OUT/epoch-ARM, sampling EPOCH_STAGE_ONE
+# stage-one blocks and EPOCH_STAGE_TWO values in each; EPOCH_CHECK=1 evaluates each sampled Call's Definition, on a
+# model whose weights its replays' records fit; EPOCH_CARD names the card the epoch was served on where this job has
+# none (a job that only reads replays an earlier one recorded); EPOCH_INTERIOR_STEPS, EPOCH_WORKERS and EPOCH_FOLD_S
+# are epoch.py's --interior-steps, --workers and --fold-s, and EPOCH_MAX_S the seconds it may take, past which it is
+# stopped with what epoch.json then holds.
+# EPOCH_FROM=OUT_DIR with no ARMS takes the epochs of an earlier job's arms through alone, from OUT_DIR/ARM, whose
+# PRIVATE and CHECKPOINT are still on the node: no arm is served. Then OUT/table.{json,md}. MODEL_ID moonlight serves the replay-determinism benchmark's kept
 # checkpoint on one GPU; glm53 GLM-5.3's on eight; glm53-standin
-# its stand-in on one, a directory under /tmp of the cut config and that checkpoint's tokenizer; llama8b,
+# its stand-in on one, a directory under /tmp of the cut config and that checkpoint's tokenizer, and glm53-standin-tp2
+# the stand-in on two and glm53-standin-tp8 on eight; llama8b,
 # qwen3-30b and llama32-1b their pinned snapshots under HF_HOME on one. GPU_LEASE_ON and GPU_LEASE_CORES are the
 # lease's --on and --cores. VENV's vLLM must be SERVE_VLLM: d9105ea80, the integration's
 # pin, unless set. On a machine that is not ours (a Slurm node, under research run --local-only) there is no gpu-lease:
@@ -207,6 +224,8 @@ export CLIENT ${MODEL_ID:+MODEL_ID} ${REPS:+REPS} ${DATASETS:+DATASETS}
 [[ "${LIFETIMES:-1}" =~ ^[1-9][0-9]*$ ]] || { echo "serve-tax: LIFETIMES=$LIFETIMES: how many times the arms are served, 1 or more"; exit 2; }
 { [[ "${LEAVE_OUT:-0}" =~ ^[0-9]+$ ]] && [ "${LEAVE_OUT:-0}" -lt "${REPS:-3}" ]; } \
   || { echo "serve-tax: LEAVE_OUT=$LEAVE_OUT: the passes each lifetime leaves out, fewer than its REPS=${REPS:-3}"; exit 2; }
+[ -z "${SWITCH_AFTER:-}" ] || { [[ "$SWITCH_AFTER" =~ ^[1-9][0-9]*$ ]] && [ "$SWITCH_AFTER" -gt "${LEAVE_OUT:-0}" ] && [ "$SWITCH_AFTER" -lt "${REPS:-3}" ]; } \
+  || { echo "serve-tax: SWITCH_AFTER=$SWITCH_AFTER: the passes before each lifetime's switch, more than LEAVE_OUT=${LEAVE_OUT:-0} and fewer than REPS=${REPS:-3}"; exit 2; }
 [[ "${TURNED:-0}" =~ ^[01]$ ]] || { echo "serve-tax: TURNED=$TURNED: 1 begins with the arms' order turned round, 0 with the order named"; exit 2; }
 [[ "${WARM_S:-0}" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "serve-tax: WARM_S=$WARM_S: the warm-up's seconds, 0 for none"; exit 2; }
 [[ "${DRAIN_S:-600}" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "serve-tax: DRAIN_S=$DRAIN_S: the seconds the corpus client waits for answers after a load's last arrival"; exit 2; }
@@ -238,16 +257,16 @@ case $MODEL_ID in
     REV=aca966e4e02791568aa6a4ced368624b3d897f42
     if [ -e "/workspace/cp/glm53-ckpt/$REV/.verified" ]; then CK=/workspace/cp/glm53-ckpt/$REV; else CK=/workspace/fs/glm53/$REV; fi
     CK=${CHECKPOINT:-$CK}; GPUS=8 ;;
-  glm53-standin)
+  glm53-standin|glm53-standin-tp2|glm53-standin-tp8)
     REV=aca966e4e02791568aa6a4ced368624b3d897f42
     if [ -n "${TOKENIZER_FROM:-}" ]; then real=$TOKENIZER_FROM
     elif [ -e "/workspace/cp/glm53-ckpt/$REV/.verified" ]; then real=/workspace/cp/glm53-ckpt/$REV; else real=/workspace/fs/glm53/$REV; fi
     CK=${CHECKPOINT:-/tmp/serve-tax-standin.${D##*/}}
     [ -n "${CHECKPOINT:-}" ] || "$PY" "$here/serve_tax.py" standin --model-id "$MODEL_ID" --tokenizer-from "$real" --out "$CK" \
       || exit 2
-    GPUS=1 ;;
+    case $MODEL_ID in *-tp2) GPUS=2 ;; *-tp8) GPUS=8 ;; *) GPUS=1 ;; esac ;;
   llama8b|qwen3-30b|llama32-1b) CK=${CHECKPOINT:-$("$PY" "$here/serve_tax.py" checkpoint --model-id "$MODEL_ID")}; GPUS=1 ;;
-  *) echo "serve-tax: MODEL_ID is moonlight, glm53, glm53-standin, llama8b, qwen3-30b or llama32-1b, not $MODEL_ID"; exit 2 ;;
+  *) echo "serve-tax: MODEL_ID is moonlight, glm53, glm53-standin, glm53-standin-tp2, glm53-standin-tp8, llama8b, qwen3-30b or llama32-1b, not $MODEL_ID"; exit 2 ;;
 esac
 # CUDA_HOME: the toolkit of torch's own CUDA, which FlashInfer's JIT (vLLM's default sampler) builds with (a newer
 # toolkit can lack its headers, cuRAND), and whose nvcc the kv and boundary arms build the row-table kernels with; with
@@ -269,7 +288,7 @@ PLAN_FILE=${PLAN_FILE:-$(ls "$D"/inputs/plan.jsonl 2>/dev/null)}
 unset NCCL_P2P_DISABLE VLLM_USE_DEEP_GEMM
 # Inductor's runtime R0_BLOCK choice (each process times a halved candidate) changes the reduction order: pin it
 export TORCHINDUCTOR_DYNAMIC_SCALE_RBLOCK=0
-replay_only=0; [ -z "${ARMS:-}" ] && [ "${CAPACITY:-0}" != 1 ] && [ -n "${REPLAY_FROM:-}${RESTORE_FROM:-}" ] && replay_only=1
+replay_only=0; [ -z "${ARMS:-}" ] && [ "${CAPACITY:-0}" != 1 ] && [ -n "${REPLAY_FROM:-}${RESTORE_FROM:-}${EPOCH_FROM:-}" ] && replay_only=1
 [ -f "$C4" ] || [ $replay_only = 1 ] || [ -n "$PLAN_FILE" ] || [ "$CLIENT" = vllm-bench ] || { echo "serve-tax: no C4 shard (--send it, or C4=PATH)"; exit 2; }
 [ -d "$CK" ] || { echo "serve-tax: no checkpoint at $CK"; exit 2; }
 v=$("$PY" -c 'from vllm._version import __commit_id__ as c; print(c.removeprefix("g"))') || exit 2
@@ -326,6 +345,7 @@ if [ "${1:-}" = leased ]; then
   if [ "$CLIENT" = vllm-bench ]; then
     load=(--client vllm-bench --loads "$LOADS" ${PASS_PROMPTS:+--pass-prompts "$PASS_PROMPTS"})
     [ "${SAMPLED:-0}" = 1 ] && load+=(--sampled)
+    [ -z "${SAMPLED_USERS:-}" ] || load+=(--sampled-users "$SAMPLED_USERS")
     for f in ${DATASETS:-}; do load+=(--dataset "$f"); done
   else
     common+=(--c4 "$C4")
@@ -386,7 +406,8 @@ if [ "${1:-}" = leased ]; then
     [ -n "${PROFILE:-}" ] && [ "$arm" != "$STOCK" ] && [ -n "${OURS:-}" ] && profile+=(--ours "$OURS")
     "$PY" "$here/serve_tax.py" run --arm "$arm" "${common[@]}" "${load[@]}" "${profile[@]}" --reps "$reps" ${STOP_AT:+--stop-at "$STOP_AT"} \
       --window-s "$WINDOW_S" "${tick[@]}" "${count[@]}" "${life[@]}" \
-      ${LEAVE_OUT:+--leave-out "$LEAVE_OUT"} ${STARTUP_S:+--startup-s "$STARTUP_S"} ${SIDE:+--side "$SIDE"} ${FRONT:+--front "$FRONT"} ${CELLS:+--cells "$CELLS"} \
+      ${LEAVE_OUT:+--leave-out "$LEAVE_OUT"} ${SWITCH_AFTER:+--switch-after "$SWITCH_AFTER"} \
+      ${ARRIVALS_FROM:+--arrivals-from "$ARRIVALS_FROM"} ${STARTUP_S:+--startup-s "$STARTUP_S"} ${SIDE:+--side "$SIDE"} ${FRONT:+--front "$FRONT"} ${CELLS:+--cells "$CELLS"} \
       ${BOUNDARY_ROWS:+--boundary-rows "$BOUNDARY_ROWS"} ${PRIVATE:+--private "$PRIVATE/$dir"} --out "$OUT/$dir" || rc=1
     echo "after $dir: $(fi_cache)" >> "$OUT/engine_env.txt"
     echo "== $dir done $(date -u +%FT%TZ): $reps reps, $((($(date +%s) - t_leased) / 60)) min since the GPUs were held" | tee -a "$OUT/arms.txt"
@@ -432,6 +453,17 @@ if [ "${1:-}" = leased ]; then
       || { tail -n 40 "$OUT/$dir.log"; rc=1; }
     tail -n 1 "$OUT/$dir.log"
   done
+  for arm in ${EPOCH:-}; do
+    dir=epoch-$arm
+    echo "== the epoch of $arm through the adapter's interface $(date -u +%FT%TZ)"
+    ${EPOCH_MAX_S:+timeout -k 60 "$EPOCH_MAX_S"} "$PY" "$here/epoch.py" --arm-dir "${EPOCH_FROM:-$OUT}/$arm" --checkpoint "$CK" --tp "$GPUS" \
+      ${EPOCH_STAGE_ONE:+--stage-one "$EPOCH_STAGE_ONE"} ${EPOCH_STAGE_TWO:+--stage-two "$EPOCH_STAGE_TWO"} \
+      ${EPOCH_CHECK:+--check} ${EPOCH_CARD:+--card "$EPOCH_CARD"} ${EPOCH_INTERIOR_STEPS:+--interior-steps "$EPOCH_INTERIOR_STEPS"} \
+      ${EPOCH_WORKERS:+--workers "$EPOCH_WORKERS"} ${EPOCH_FOLD_S:+--fold-s "$EPOCH_FOLD_S"} \
+      --private "$PRIVATE/$dir" --out "$OUT/$dir" > "$OUT/$dir.log" 2>&1 \
+      || { tail -n 40 "$OUT/$dir.log"; rc=1; }
+    tail -n 1 "$OUT/$dir.log"
+  done
   exit $rc
 fi
 
@@ -443,7 +475,8 @@ print(" ".join(a for a in sys.argv[2:] if S.records(S.ARMS[a])))' "$here" ${ARMS
   [ "$CLIENT" = vllm-bench ] || { echo "serve-tax: the corpus client keeps each request's served ids, and the plan its prompts, on the node: PRIVATE, a directory outside every run's (or CLIENT=vllm-bench)"; exit 2; }
 fi
 if [ "${CAPACITY:-0}" != 1 ] && [ -z "${ARMS:-}" ]; then
-  [ $replay_only = 1 ] || { echo "serve-tax: ARMS: the arms to serve, in order (or only REPLAY with REPLAY_FROM, or RESTORE with RESTORE_FROM)"; exit 2; }
+  [ $replay_only = 1 ] || { echo "serve-tax: ARMS: the arms to serve, in order (or only REPLAY with REPLAY_FROM, RESTORE with RESTORE_FROM, or EPOCH with EPOCH_FROM)"; exit 2; }
+  [ -z "${EPOCH_FROM:-}" ] || [ -n "${EPOCH:-}" ] || { echo "serve-tax: EPOCH_FROM=$EPOCH_FROM names an earlier job's arms: EPOCH names those whose epoch to take through"; exit 2; }
   [ -z "${RESTORE_FROM:-}" ] || [ -n "${KV_DIR:-}" ] || { echo "serve-tax: RESTORE_FROM reads the edges' KV bytes in KV_DIR/<arm>: set KV_DIR"; exit 2; }
 elif [ "$CLIENT" = vllm-bench ]; then
   # before the GPUs are held: the arms and the passes each serves checked, each load's pinned dataset file downloaded
@@ -506,6 +539,8 @@ if [ -n "${PROFILE:-}" ]; then
   # whose run refuses it
   "$PY" "$here/serve_tax.py" profile result "${dirs[@]}" --profile "$PROFILE" --model-id "$MODEL_ID" \
     ${FEATURE:+--feature "${FEATURE[@]}"} ${FIND_LOAD:+--find-load} --out "$OUT" || rc=1
+elif [ -n "${SWITCH_AFTER:-}" ]; then
+  echo "serve-tax: no cost here: SWITCH_AFTER=$SWITCH_AFTER switched each lifetime, and this cost reads every pass of an arm as one side"
 elif [ "$CLIENT" = vllm-bench ] && [ ${#dirs[@]} -gt 0 ] && [ "${ARMS##* }" != compiled ] && [ "${ARMS##* }" != published ] \
     && [ "${ARMS##* }" != prod ] && [ "${SIDE:-}" != server ]; then
   for o in ${WITH:-}; do for d in "$o"/*/; do [ -f "$d/meta.json" ] && dirs+=("$d"); done; done

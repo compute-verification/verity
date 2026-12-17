@@ -30,6 +30,7 @@ import math
 
 import pytest
 
+from verity_vllm.definitions.registry.dsa_topk_mask import butterfly_switches
 from verity_vllm.observe.events import (
     DispatchEnter,
     DispatchExit,
@@ -48,6 +49,7 @@ from verity_vllm.observe.fold.resolver import (
     GatherMany,
     Group,
     PerRow,
+    Pieces,
     Shared,
     StepContext,
     Transparent,
@@ -55,6 +57,7 @@ from verity_vllm.observe.fold.resolver import (
     spec_label,
 )
 from verity_vllm.observe.fold.tree import build_trees
+from verity_vllm.program.frontend.rules.vllm_dsa import PAD_SCORE
 
 CUDA, LAYER = "cuda:0", "model.layers.0.self_attn"
 GATHER = ("_C_cache_ops::cp_gather_indexer_k_quant_cache(Tensor kv_cache, Tensor($0! -> ) dst_k, Tensor($1! -> ) dst_scale, "
@@ -76,11 +79,12 @@ def view(alloc, shape, dtype="float32", offset=0, strides=None):
     return ViewDesc(alloc, offset, tuple(shape), tuple(strides), dtype, CUDA)
 
 
-def _ctx(requests, slots=None):
+def _ctx(requests, slots=None, drafted=0):
     """A step over `requests` = [(request, positions this step)] in row order, each request in its own run of 64-slot blocks; `slots`
-    are its rows' KV slots, slot 0 for each when not given."""
+    are its rows' KV slots, slot 0 for each when not given; of an engine that drafts `drafted` tokens a step."""
     rows = [(r, p) for r, ps in requests for p in ps]
-    hdr = RunHeader("verity-capture/log/v1", "2026-10-18T00:00:00Z", "pid", {}, {"repo": "zai-org/GLM-5.3", "config": {}}, {"requests": []})
+    hdr = RunHeader("verity-capture/log/v1", "2026-10-18T00:00:00Z", "pid", {"speculative": {"num_speculative_tokens": drafted}} if drafted else {},
+                    {"repo": "zai-org/GLM-5.3", "config": {}}, {"requests": []})
     seq = {r: ps[-1] + 1 for r, ps in requests}
     tables, nb = {}, 0
     for r, n in seq.items():
@@ -125,6 +129,18 @@ def test_the_step_s_launches_are_its_leading_one_row_requests_then_the_prefills(
     assert D._indexer_launches(_ctx([("c", range(11)), ("a", [19])])) == [[], [("c", list(range(11))), ("a", [11])]]
 
 
+def test_an_engine_that_drafts_launches_a_requests_rows_up_to_one_past_its_drafts_as_decodes():
+    """Five drafted tokens a step: a request's last token and its drafts are six rows, the indexer's decode threshold, and each is
+    a decode row with its own logits row from column 0; a request of more rows is a prefill, as is every request after it."""
+    step = [("a", range(19, 25)), ("b", range(40, 43)), ("c", range(7)), ("d", [3])]
+    assert D._indexer_launches(_ctx(step, drafted=5)) == [list(range(9)), [("c", list(range(9, 16))), ("d", [16])]]
+    assert D._indexer_launches(_ctx(step)) == [[], [("a", list(range(6))), ("b", [6, 7, 8]), ("c", list(range(9, 16))), ("d", [16])]]
+    ctx = _ctx([("a", range(19, 25)), ("b", range(40, 43))], drafted=5)
+    dec = _logits(D.DsaMqaAllocation().match(_empty(4, (9, 512), 31018), ctx))
+    assert dec == [(f"DsaMqaLogits_v3{{N={p + 1},H=32,D=128}}", (r, p), i * 512, (1, p + 1))
+                   for i, (r, p) in enumerate([("a", p) for p in range(19, 25)] + [("b", p) for p in range(40, 43)])]
+
+
 def test_a_mixed_step_folds_the_prefill_chunk_then_the_decodes():
     """Greedy B8 step 9 on rank 0: a's decode row first, b's 11-row prefill after it; DeepGEMM's prefill logits are [12, 512]."""
     ctx = _ctx([("a", [19]), ("b", range(11))])
@@ -150,6 +166,27 @@ def test_each_prefill_chunk_is_its_own_gather_and_allocation():
     D.DsaMqaGather().match(_gather(4, 3), ctx)
     assert [(a, off) for _s, a, off, _sh in _logits(D.DsaMqaAllocation().match(_empty(5, (4, 512), 41), ctx))] == \
         [(("b", p), p * 512) for p in range(3)]
+
+
+def test_a_request_past_the_logits_budget_is_launched_in_runs_of_rows_over_one_gathers_keys(monkeypatch):
+    """vLLM holds a launch's rows × keys to its logits budget: a request of 11 rows at 11 keys under a budget of 44 words is
+    launched in runs of 4 rows, each an allocation of its own over the keys the one gather staged, then the decodes."""
+    monkeypatch.setattr(D, "MAX_LOGITS", 44)
+    ctx = _ctx([("a", [19]), ("b", range(11))])
+    D.DsaMqaGather().match(_gather(2, 11), ctx)
+    got = [_logits(D.DsaMqaAllocation().match(_empty(3 + i, (4, 512), 40 + i), ctx)) for i in range(3)]
+    assert [[(a, off) for _s, a, off, _sh in run] for run in got] == [
+        [(("b", p), (p - lo) * 512) for p in range(lo, min(lo + 4, 11))] for lo in (0, 4, 8)]
+    assert got[2][-1] == ("DsaMqaLogits_v3{N=11,H=32,D=128}", ("b", 10), 2 * 512, (1, 11))
+    ms = D._state(ctx)["modules"][LAYER]
+    assert "mqa_rest" not in ms and ms["mqa_rows"][11].alloc == 42 and ms["mqa_rows"][1].alloc == 40
+    assert _logits(D.DsaMqaAllocation().match(_empty(7, (1, 512), 50), ctx)) == [("DsaMqaLogits_v3{N=20,H=32,D=128}", ("a", 19), 0, (1, 20))]
+    # a run of other than the budget's rows is refused, naming the keys its gather staged
+    ctx = _ctx([("b", range(11))])
+    D.DsaMqaGather().match(_gather(2, 11), ctx)
+    assert isinstance(D.DsaMqaAllocation().match(_empty(3, (4, 512), 40), ctx), Group)
+    off = D.DsaMqaAllocation().match(_empty(4, (8, 512), 41), ctx)
+    assert isinstance(off, Unsupported) and off.reason == NOT_NEXT and (off.detail["gathered_keys"], off.detail["rows"]) == (11, 4)
 
 
 def test_a_single_prefill_of_256_rows_folds_as_before():
@@ -795,15 +832,25 @@ def test_a_canonical_selectors_row_past_topk_is_the_top_set_of_its_mqa_logits_ro
     node = _node(7, "verity_dsa_topk.cooperative_topk.default", DECODE_TOPK.replace("_C::", "verity_dsa_topk::"),
                  [view(40, (1, 2304)), view(3, (1, 1), "int32"), view(TOPK_ALLOC, (1, 2048), "int32"), view(4, (1048576,), "uint8"), 2048, 2304])
     r = D.DsaTopK().match(node, ctx)
-    assert isinstance(r, Group) and len(r.parts) == 1
-    (row,) = r.parts
+    assert isinstance(r, Group) and len(r.parts) == 3
+    row, mask, settings = r.parts
     assert (spec_label(row.spec), row.attribution) == ("DsaTopKRow_v1{N=2101,TOPK=2048}", (("a", 2100),))
     assert row.operands == (PerRow(view(40, (1, 2101), strides=(2304, 1))),)
     assert row.outputs == (PerRow(view(TOPK_ALLOC, (1, 2048), "int32")),)
+    # the row's mask at its size class, 4,096 keys, and the concentrator's settings for it, in fold-private bits the step keeps
+    switches = butterfly_switches(4096, 2048)
+    bits, sw = view(-(8 * 7) - 1, (1, 4096), "bool"), view(-(8 * 7 + 1) - 1, (1, switches), "bool")
+    assert [(spec_label(p.spec), p.attribution, p.consumed) for p in (mask, settings)] == [
+        ("DsaTopKMask_v1{N=4096,TOPK=2048}", (("a", 2100),), ()), ("DsaButterflySettings_v1{N=4096,K=2048}", (("a", 2100),), ())]
+    assert mask.operands == (Pieces(((view(40, (1, 2101), strides=(2304, 1)), Const(32, PAD_SCORE, "pad", shared=True, count=1995)),)),)
+    assert (mask.outputs, settings.operands, settings.outputs) == ((PerRow(bits),), (PerRow(bits),), (PerRow(sw),))
+    assert D._state(ctx)["long_rows"] == {0: (4096, sw)}
     other = _node(7, "verity_dsa_topk.cooperative_topk.default", DECODE_TOPK.replace("_C::", "verity_dsa_topk::"),
                   [view(41, (1, 2304)), view(3, (1, 1), "int32"), view(TOPK_ALLOC, (1, 2048), "int32"), view(4, (1048576,), "uint8"), 2048, 2304])
     off = D.DsaTopK().match(other, ctx)
     assert isinstance(off, Unsupported) and off.reason == "canonical top-k row's logits are not its MQA logits row"
+    # the refused call wrote the row's indices all the same: the settings of the call before are no longer the row's
+    assert D._state(ctx).get("long_rows", {}) == {}
 
 
 ROTARY = ("_C::rotary_embedding(Tensor positions, Tensor($0! -> ) query, Tensor($1! -> )? key, int head_size, Tensor cos_sin_cache, "

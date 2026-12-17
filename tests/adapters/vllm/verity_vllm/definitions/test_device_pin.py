@@ -129,18 +129,60 @@ B300 = "NVIDIA B300 SXM6 AC"
 def test_the_b300_reads_its_own_linear_routes_and_refuses_a_shape_its_pin_lacks():
     assert BC.default_cublas_route("linear", 1, 6144, 160, B300) == ("splitk", {"SPLIT_K": 5})
     assert BC.default_cublas_route("linear", 64, 6144, 154880, B300) == ("non_split", {})
-    assert BC.default_cublas_route("linear", 65, 6144, 160, B300) is None
+    assert BC.default_cublas_route("linear", 65, 6144, 160, B300) == ("splitk", {"SPLIT_K": 2})
+    assert BC.default_cublas_route("linear", 96, 6144, 160, B300) == ("splitk", {"SPLIT_K": 3})
+    assert BC.default_cublas_route("linear", 129, 6144, 160, B300) == ("splitk", {"SPLIT_K": 2})
+    assert BC.default_cublas_route("linear", 141, 6144, 160, B300) is None
     assert BC.default_cublas_route("linear", 256, 6144, 160, B300) == ("splitk", {"SPLIT_K": 3})
     assert BC.default_cublas_route("linear", 88, 6144, 160, B300) == ("splitk", {"SPLIT_K": 2})
     assert BC.default_cublas_route("linear", 176, 6144, 160, B300) == ("splitk", {"SPLIT_K": 2})
     assert BC.default_cublas_route("linear", 512, 6144, 160, B300) == ("splitk", {"SPLIT_K": 3})
     assert BC.default_cublas_route("linear", 1, 4096, 2048, B300) is None
+    # the draft layer's eh_proj and a rank of eight's shard of the LM head
+    assert BC.default_cublas_route("linear", 6, 12288, 6144, B300) == ("splitk", {"SPLIT_K": 3})
+    assert BC.default_cublas_route("linear", 113, 12288, 6144, B300) == ("non_split", {})
+    assert BC.default_cublas_route("linear", 2, 6144, 19360, B300) == ("splitk", {"SPLIT_K": 6})
+    assert BC.default_cublas_route("linear", 17, 6144, 19360, B300) == ("non_split", {})
+    assert BC.default_cublas_route("linear", 129, 6144, 19360, B300) is None
+    assert BC.default_cublas_route("linear", 4, 6144, 77440, B300) == ("splitk", {"SPLIT_K": 4})
+    assert BC.default_cublas_route("linear", 24, 6144, 77440, B300) == ("non_split", {})
+    # the row counts of steps that prefill: a route a count probed, and from 1474 rows its run's
+    assert BC.default_cublas_route("linear", 13504, 6144, 160, B300) == ("non_split", {})
+    assert BC.default_cublas_route("linear", 448, 6144, 160, B300) == ("splitk", {"SPLIT_K": 3})
+    assert BC.default_cublas_route("linear", 16384, 12288, 6144, B300) == ("non_split", {})
+    assert BC.default_cublas_route("linear", 449, 6144, 160, B300) == ("splitk", {"SPLIT_K": 2})
+    assert BC.default_cublas_route("linear", 1300, 6144, 160, B300) == ("splitk", {"SPLIT_K": 3})
+    assert BC.default_cublas_route("linear", 1475, 6144, 160, B300) == ("non_split", {})
+    assert BC.default_cublas_route("linear", 16383, 12288, 6144, B300) == ("non_split", {})
+    assert BC.default_cublas_route("linear", 16385, 6144, 160, B300) is None
+    assert BC.default_cublas_route("linear", 2049, 6144, 19360, B300) is None        # a shape with no run
+    assert BC.default_cublas_route("router", 640, 6144, 256, B300) == ("splitk", {"SPLIT_K": 3})
+    assert BC.default_cublas_route("router", 10305, 6144, 16, B300) == ("splitk", {"SPLIT_K": 5})
+    assert BC.default_cublas_route("router", 16384, 6144, 256, B300) == ("non_split", {})
+    # the sizes a step's launch is padded to, a graph's size and under drafting the multiple of six above it
+    assert BC.default_cublas_route("linear", 642, 6144, 160, B300) == ("non_split", {})
+    assert BC.default_cublas_route("linear", 468, 6144, 160, B300) == ("splitk", {"SPLIT_K": 2})
+    assert BC.default_cublas_route("linear", 1026, 12288, 6144, B300) == ("non_split", {})
+    assert BC.default_cublas_route("router", 642, 6144, 256, B300) == ("splitk", {"SPLIT_K": 3})
+    assert BC.default_cublas_route("router", 468, 6144, 16, B300) == ("splitk", {"SPLIT_K": 2})
     assert BC.default_cublas_route("router", 32, 6144, 256, B300) == ("splitk", {"SPLIT_K": 4})
     assert BC.default_cublas_route("router", 256, 6144, 256, B300) == ("splitk", {"SPLIT_K": 3})
     assert BC.default_cublas_route("router", 88, 6144, 256, B300) == ("splitk", {"SPLIT_K": 2})
     assert BC.default_cublas_route("router", 176, 6144, 256, B300) == ("splitk", {"SPLIT_K": 3})
     assert BC.default_cublas_route("router", 512, 6144, 256, B300) == ("splitk", {"SPLIT_K": 2})
-    assert BC.default_cublas_route("router", 128, 6144, 256, B300) is None
+    # a step of drafts runs six rows a request through the router gate
+    assert BC.default_cublas_route("router", 96, 6144, 256, B300) == ("splitk", {"SPLIT_K": 3})
+    assert BC.default_cublas_route("router", 127, 6144, 256, B300) == ("splitk", {"SPLIT_K": 2})
+    assert BC.default_cublas_route("router", 2048, 6144, 256, B300) == ("non_split", {})
+    # every row count below 1474 has its route, and from there the run's
+    assert BC.default_cublas_route("router", 129, 6144, 256, B300) == ("splitk", {"SPLIT_K": 2})
+    assert BC.default_cublas_route("router", 1473, 6144, 256, B300) == ("non_split", {})
+    assert BC.default_cublas_route("router", 1475, 6144, 256, B300) == ("non_split", {})
+    assert BC.default_cublas_route("router", 16385, 6144, 256, B300) is None
+    assert BC.default_cublas_route("router", 1475, 6144, 16, B300) is None
+    # the gate of a model of sixteen experts, above the sixteen rows its other tier takes
+    assert BC.default_cublas_route("router", 24, 6144, 16, B300) == ("splitk", {"SPLIT_K": 5})
+    assert BC.default_cublas_route("router", 16, 6144, 16, B300) is None
 
 
 def test_an_f32_output_launch_reads_the_named_devices_f32_table_only(h100_pin):

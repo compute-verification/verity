@@ -54,17 +54,34 @@ def collapsed_dims(v: ViewDesc) -> tuple[tuple[int, ...], tuple[int, ...]]:
     includes two zero-stride axes).  The result has rank 0 for one element, and never contains a size-1 axis.
     Requires `v.numel > 0` (a size-0 view has no geometry to speak of; callers handle it first)."""
     _check(v)
-    dims: list[tuple[int, int]] = []
+    shape: list[int] = []
+    strides: list[int] = []
     for n, st in zip(v.shape, v.strides):
         if n == 1:
             continue
         if n == 0:
             raise ValueError(f"collapsed_dims of an empty view {v!r}")
-        if dims and dims[-1][1] == n * st:
-            dims[-1] = (dims[-1][0] * n, st)
+        if strides and strides[-1] == n * st:
+            shape[-1] *= n
+            strides[-1] = st
         else:
-            dims.append((n, st))
-    return tuple(n for n, _ in dims), tuple(st for _, st in dims)
+            shape.append(n)
+            strides.append(st)
+    return tuple(shape), tuple(strides)
+
+
+def _derived(v: ViewDesc, offset: int, shape: tuple[int, ...], strides: tuple[int, ...]) -> ViewDesc:
+    """`v`'s allocation, dtype and device at `offset`, `shape` and `strides`, which must be int tuples of one length
+    (as slices of a `ViewDesc`'s are): `ViewDesc.__post_init__` would leave them as they are."""
+    w = object.__new__(ViewDesc)
+    put = object.__setattr__
+    put(w, "alloc", v.alloc)
+    put(w, "offset", offset)
+    put(w, "shape", shape)
+    put(w, "strides", strides)
+    put(w, "dtype", v.dtype)
+    put(w, "device", v.device)
+    return w
 
 
 def row_view(v: ViewDesc, i: int) -> ViewDesc:
@@ -73,7 +90,7 @@ def row_view(v: ViewDesc, i: int) -> ViewDesc:
         raise ValueError(f"row_view of a rank-0 view {v!r}")
     if not (0 <= i < v.shape[0]):
         raise ValueError(f"row {i} out of range for {v!r}")
-    return ViewDesc(v.alloc, v.offset + i * v.strides[0], v.shape[1:], v.strides[1:], v.dtype, v.device)
+    return _derived(v, v.offset + i * v.strides[0], v.shape[1:], v.strides[1:])
 
 
 def rows_view(v: ViewDesc, lo: int, hi: int) -> ViewDesc:
@@ -133,7 +150,9 @@ def byte_extent(v: ViewDesc) -> tuple[int, int]:
     lo = v.byte_offset
     if v.numel == 0:
         return lo, lo
-    last = v.offset + sum((n - 1) * st for n, st in zip(v.shape, v.strides))
+    last = v.offset
+    for n, st in zip(v.shape, v.strides):
+        last += (n - 1) * st
     return lo, (last + 1) * v.itemsize
 
 

@@ -112,20 +112,26 @@ def _run(self, *args, grid, warmup, **kwargs):
     return kernel
 
 
+def _grid(grid: Any, bound: dict | None) -> list[int]:
+    """The launch's grid as numbers, as far as the launch states it."""
+    g = (grid(bound) if bound is not None else None) if callable(grid) else grid
+    if g is None:
+        return []
+    return [int(v) for v in g] if isinstance(g, (list, tuple)) else [int(g)]
+
+
 def _record(jit_fn: Any, rec: Recorder, kernel: Any, bound: dict | None, options: dict, args: tuple, grid: Any) -> None:
     eid = rec.new_id()
+    grid_list = _grid(grid, bound)
+    if rec.unlogged:
+        rec.counts["triton"] += 1
+        if rec.after_launch is not None:
+            rec.after_launch(eid, fn_name(jit_fn), bound if bound is not None else {f"arg{i}": a for i, a in enumerate(args)}, grid_list)
+        return
     if bound is not None:
         args_enc = {k: encode_arg(v, rec.storage) for k, v in bound.items()}
-        g = grid(bound) if callable(grid) else grid
     else:
         args_enc = {f"arg{i}": encode_arg(a, rec.storage) for i, a in enumerate(args)}
-        g = grid if not callable(grid) else None
-    if g is None:
-        grid_list: list[int] = []
-    elif isinstance(g, (list, tuple)):
-        grid_list = [int(v) for v in g]
-    else:
-        grid_list = [int(g)]
     cnames = constexpr_names(jit_fn)
     constexprs = {k: v for k, v in args_enc.items() if k in cnames}
     md = getattr(kernel, "metadata", None)
@@ -136,4 +142,4 @@ def _record(jit_fn: Any, rec: Recorder, kernel: Any, bound: dict | None, options
                           grid_list, None if num_warps is None else int(num_warps),
                           None if num_stages is None else int(num_stages), rec.stream(), rec.module_hint()))
     if rec.after_launch is not None:
-        rec.after_launch(eid, fn_name(jit_fn), bound if bound is not None else {f"arg{i}": a for i, a in enumerate(args)})
+        rec.after_launch(eid, fn_name(jit_fn), bound if bound is not None else {f"arg{i}": a for i, a in enumerate(args)}, grid_list)

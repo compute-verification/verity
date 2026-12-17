@@ -6,7 +6,8 @@ other bindings as context.  Such a sample without its coin is refused by name:
 
 * opening positions (`challenge_positions`): `verity/vllm-commit/opening-positions/v1`.
 
-The only generator constructors (`stream`, `generator`) are here too: changing one moves every sample taken from it.
+The only generator constructors are here too. Changing `stream` or `generator` moves every sample taken from it;
+`sampling_generator` is no sample's: it is a served request's own, where a rerun resumes the request.
 """
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from typing import Any
 import numpy as np
 from verity.commitments.randomness import derive
 
-__all__ = ["challenge_positions", "generator", "run_root_of", "stream"]
+__all__ = ["challenge_positions", "generator", "run_root_of", "sampling_generator", "stream"]
 
 POSITIONS_DOMAIN = "verity/vllm-commit/opening-positions/v1"
 
@@ -77,3 +78,14 @@ def stream(seed: Any) -> random.Random:
 def generator(seed: Any) -> np.random.Generator:
     """A numpy ``Generator`` over ``seed``, as given."""
     return np.random.default_rng(seed)
+
+
+def sampling_generator(seed: int, offset: int, device: Any) -> Any:
+    """A seeded request's sampling generator as vLLM's model runner holds it part-way through the request: a
+    ``torch.Generator`` on ``device`` seeded ``seed``, at Philox offset ``offset``."""
+    import torch
+
+    g = torch.Generator(device=device)
+    g.manual_seed(seed)
+    g.set_offset(offset)
+    return g

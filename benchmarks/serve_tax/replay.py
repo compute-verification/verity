@@ -20,7 +20,9 @@ plugins (the canonical DSA top-k: ``canonical-topk``, ``two-stage``, ``prod-reco
 too, under the arm's environment (`served_under`), and ``--private`` is where they keep what the arm keeps on the node
 (the top-k's counters). Where the arm's server kept the FlashInfer autotune results it ran (`serve_tax.keep_autotune`),
 every process of the replay runs them, whatever its config hash, instead of timing its own (`served_under`), unless
-``--fresh-tactics``: a tactic is a kernel's own order of sums, so tactics timed afresh change the replay's numbers. A
+``--fresh-tactics``: a tactic is a kernel's own order of sums, so tactics timed afresh change the replay's numbers. An
+arm that cuts at window edges (``prod-carried``) is not replayed: its cut's period counts every schedule of its engine,
+those that scheduled nothing too, so a second engine cuts at other steps. A
 replay whose file is not the one the serve recorded, or whose engine holds other tactics once up, is refused
 (`refuse_tactics`). Its own step trace (`StepTrace`) is
 then compared with the served one, step by step: the rows (request, first position, tokens) that differ and the first step
@@ -641,6 +643,9 @@ def main(argv: list[str] | None = None) -> int:
     under = served_under(meta.get("arm"), a.out / ".site", a.private, tactics)
     served = S.ARMS.get(meta.get("arm") or "")
     served = served if served is not None and served.general else None
+    if served is not None and "VERITY_CUT" in served.env:
+        raise SystemExit(f"{meta['arm']} cuts at window edges, which fall by every schedule its engine made, those that "
+                         "scheduled nothing too: a second engine cuts at other steps")
     use_env(under, a.out / ".site")
     settings = S.value_settings()       # the environment the engine and every process it starts are given
     w = (from_start if a.from_start else window)(a.arm_dir, a.load, a.rep)

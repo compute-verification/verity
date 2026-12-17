@@ -79,25 +79,42 @@ class _Wraps:
     def __init__(self, scheduler: Any) -> None:
         self.scheduler = scheduler
         self.added: list[tuple[Rank, int, Part]] = []
-        self.on: tuple[Part, ...] = ()
         self.patches: dict[str, hooks.Hooks] = {}
+        self.put_on(())
+
+    def put_on(self, on: tuple[Part, ...]) -> None:
+        """The parts on, in the order they run, and with them, in one assignment a call reads at once, those that act at
+        each method."""
+        self.on = on
+        self.acting: tuple[tuple[Part, ...], dict[str, tuple[Part, ...]]] = (
+            on, {name: tuple(p for p in on if _acts_at(p, name)) for name in METHODS})
 
     def wrap(self, name: str) -> None:
         """Patch the scheduler's ``name``: the parts that act at it, then vLLM's method."""
         around = f"around_{name}"
 
         def make(vllm: Callable[..., Any]) -> Callable[..., Any]:
+            def link(on: tuple[Part, ...], part: Part, inner: Callable[..., Any]) -> Callable[..., Any]:
+                """``part``'s ``around_`` with ``inner`` as its ``call``, passed over once ``part`` is no longer on."""
+                enter = getattr(part, around)
+
+                def entered(*a: Any, **kw: Any) -> Any:
+                    if self.on is not on and not any(part is p for p in self.on):
+                        return inner(*a, **kw)
+                    return enter(inner, *a, **kw)
+
+                return entered
+
+            built: list[tuple[tuple[Part, ...] | None, Callable[..., Any]]] = [(None, vllm)]   # the parts on, and their chain
+
             def method(*a: Any, **kw: Any) -> Any:
-                began = tuple(p for p in self.on if _acts_at(p, name))
-
-                def run(i: int, *a: Any, **kw: Any) -> Any:
-                    while i < len(began) and not any(began[i] is p for p in self.on):
-                        i += 1
-                    if i == len(began):
-                        return vllm(*a, **kw)
-                    return getattr(began[i], around)(lambda *a, **kw: run(i + 1, *a, **kw), *a, **kw)
-
-                return run(0, *a, **kw)
+                on, acting = self.acting
+                if (chain := built[0])[0] is not on:
+                    call = vllm
+                    for part in reversed(acting[name]):
+                        call = link(on, part, call)
+                    chain = built[0] = (on, call)
+                return chain[1](*a, **kw)
 
             return method
 
@@ -151,7 +168,7 @@ def add(scheduler: Any, part: Part) -> Removal:
             raise
         _WRAPS[id(scheduler)] = wraps
         wraps.added.append(entry)
-        wraps.on = tuple(p for _, _, p in sorted(wraps.added, key=lambda e: e[:2]))
+        wraps.put_on(tuple(p for _, _, p in sorted(wraps.added, key=lambda e: e[:2])))
     return Removal(wraps, entry)
 
 
@@ -173,7 +190,7 @@ def remove(*removals: Removal) -> None:
             for name in off:
                 wraps.patches.pop(name).uninstall()
             wraps.added = left
-            wraps.on = tuple(p for _, _, p in sorted(left, key=lambda e: e[:2]))
+            wraps.put_on(tuple(p for _, _, p in sorted(left, key=lambda e: e[:2])))
             if not left:
                 del _WRAPS[id(wraps.scheduler)]
 

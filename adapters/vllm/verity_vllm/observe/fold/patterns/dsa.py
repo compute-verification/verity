@@ -27,6 +27,7 @@ from verity_vllm.definitions.registry.sparse_mla_split import (
     launch_num_splits,
 )
 from verity_vllm.observe.events import TritonLaunch, ViewDesc
+from verity_vllm.observe.fold.patterns import draft
 from verity_vllm.observe.fold.patterns.collectives import TpFusedAllReduceRmsNorm
 from verity_vllm.observe.fold.patterns.cublas import CublasLinear, MlaAbsorbBmm
 from verity_vllm.observe.fold.patterns.dsa_cache import (
@@ -38,19 +39,30 @@ from verity_vllm.observe.fold.patterns.dsa_cache import (
     _root,
     _slots,
     _state,
+    mqa_rows,
     record_sms,
 )
+from verity_vllm.observe.fold.patterns.dsa_decode_quant import DsaDecodeConcatQuant
 from verity_vllm.observe.fold.patterns.dsa_dense import DsaDensePrefill
 from verity_vllm.observe.fold.patterns.dsa_flashmla import DsaConcatQ, DsaFlashMlaDecode
+from verity_vllm.observe.fold.patterns.dsa_masked import DsaMaskedPrefill
 from verity_vllm.observe.fold.patterns.dsa_trtllm import DsaQCuteDsl, DsaTrtllmSparseMla
-from verity_vllm.observe.fold.patterns.embedding import FusedEmbedEhNorm, FusedEmbedNorm
+from verity_vllm.observe.fold.patterns.embedding import (
+    FusedEhNorm,
+    FusedEmbedEhNorm,
+    FusedEmbedNorm,
+)
 from verity_vllm.observe.fold.patterns.fp8 import (
     DeepGemmMxf8Gemm,
     DynamicDeepGemmFp8Linear,
     PackedFp8GroupQuant,
 )
-from verity_vllm.observe.fold.patterns.geometry import GeometryError, is_row_major
-from verity_vllm.observe.fold.patterns.kv_cache import kv_slots
+from verity_vllm.observe.fold.patterns.geometry import (
+    GeometryError,
+    is_row_major,
+    sub_rows,
+)
+from verity_vllm.observe.fold.patterns.kv_cache import kv_slot_rows
 from verity_vllm.observe.fold.patterns.norms import CudaFusedAddRmsNorm, CudaRmsNorm
 from verity_vllm.observe.fold.patterns.ops import (
     as_float,
@@ -69,14 +81,21 @@ from verity_vllm.observe.fold.resolver import (
     GatherMany,
     Group,
     PerRow,
+    Pieces,
     Resolution,
     Shared,
     StepContext,
     Transparent,
     Unsupported,
+    scratch_rows,
     scratch_view,
 )
 from verity_vllm.observe.fold.tree import TreeNode
+from verity_vllm.program.frontend.rules.vllm_dsa import (
+    MAX_LOGITS,
+    PAD_SCORE,
+    long_row_keys,
+)
 from verity_vllm.program.frontend.rules.vllm_dsa_fp8 import DS_MLA_TILE
 
 NORM_KERNEL = "_fused_norm_rope_kernel"
@@ -189,6 +208,10 @@ NORM_PINS["ds_mla"] = {**NORM_PINS["bf16"], "MLA_CACHE_DS_MLA": True, "MLA_NUM_T
 NORM_PINS["fp8"] = {**NORM_PINS["bf16"], "MLA_CACHE_FP8": True}
 
 
+#: `_fused_norm_rope_kernel`'s arguments that hold a row a token
+NORM_ROW_ARGS = ("q_c_ptr", "q_c_out_ptr", "kv_ptr", "kpe_ptr", "kv_out_ptr", "kpe_out_ptr", "index_k_ptr")
+
+
 @dataclass
 class DsaNormRope:
     """The recorded ``_fused_norm_rope_kernel`` as four per-token computations; under ``MLA_CACHE_DS_MLA`` its kv norm and k rotation
@@ -215,7 +238,10 @@ class DsaNormRope:
         latent = a.get("mla_cache_ptr")
         if not (isinstance(q, ViewDesc) and isinstance(qo, ViewDesc) and isinstance(qw, ViewDesc) and isinstance(kv, ViewDesc) and isinstance(kvw, ViewDesc) and isinstance(kpe, ViewDesc) and isinstance(cs, ViewDesc) and isinstance(latent, ViewDesc)):
             return unsupported(node, "fused norm/RoPE pointer arguments are not bound", args={k: repr(v) for k, v in a.items() if k.endswith("_ptr")})
-        M = q.shape[0]
+        M = draft.live_rows(ctx, q.shape[0])
+        if q.shape[0] != M:     # a padded launch: its leading rows are the step's or the pass's
+            a = {**a, **{k: sub_rows(a[k], 0, M) for k in NORM_ROW_ARGS if isinstance(a.get(k), ViewDesc) and a[k].shape[:1] == q.shape[:1]}}
+            q, qo, kv, kpe = (a.get(k) for k in ("q_c_ptr", "q_c_out_ptr", "kv_ptr", "kpe_ptr"))
         pos = step_positions(node, ctx, a.get("pos_ptr"), M)
         if isinstance(pos, Unsupported):
             return pos
@@ -452,7 +478,9 @@ class DsaMqaAllocation:
     """The f32 allocation DeepGEMM fills without an observer dispatch event: one per launch of the layer's indexer, in vLLM's order --
     each prefill chunk's ``fp8_mqa_logits`` ``[align(rows, 4), width]``, its row of request j at position p holding p + 1 logits from
     column ``cu_j`` (the request's first key among the chunk's gathered keys, `DsaMqaGather`), then the decodes' ``fp8_paged_mqa_logits``
-    ``[decode rows, width]`` from column 0."""
+    ``[decode rows, width]`` from column 0.  A request whose rows × keys pass vLLM's logits budget alone (`vllm_dsa.MAX_LOGITS`) is
+    launched in runs of ``MAX_LOGITS // keys`` rows (`split_indexer_prefill_chunks`), each an allocation over the keys its one
+    gather staged."""
 
     name = "dsa.mqa_logits.invisible_deepgemm"
 
@@ -466,7 +494,7 @@ class DsaMqaAllocation:
         if len(outs) != 1 or outs[0].dtype != "float32" or outs[0].rank != 2:
             return None
         out = outs[0]
-        if ms.get("mqa_keys") is None and not ms["mqa_launches"][0]:
+        if ms.get("mqa_keys") is None and not ms.get("mqa_rest") and not ms["mqa_launches"][0]:
             return None
         q, w, ix = (ms.get(k) for k in ("index_q", "index_weights", "index_cache"))
         if not (isinstance(q, ViewDesc) and isinstance(w, ViewDesc) and isinstance(ix, IndexCache)):
@@ -480,39 +508,49 @@ class DsaMqaAllocation:
             req, position = ctx.start.rows[i]
             n = int(position) + 1
             try:
-                slots = kv_slots(ctx, req, n, layer=_module(node))
+                slots = kv_slot_rows(ctx, req, n, layer=_module(node))
             except GeometryError as e:
                 return unsupported(node, str(e), request=req, T=n)
-            if cu + n > out.shape[1] or any(s >= ix.slots for s in slots):
+            if cu + n > out.shape[1] or slots.most() >= ix.slots:
                 return unsupported(node, "MQA row or cache does not cover its valid keys", T=n, first_key=cu, output_width=out.shape[1],
                                    cache_slots=ix.slots)
             ov = ViewDesc(out.alloc, out.offset + r * out.strides[0] + cu, (1, n), (out.strides[0], 1), out.dtype, out.device)
             ms.setdefault("mqa_rows", {})[i] = ov
             parts.append(Compute(_targets().mqa_logits_spec(tp, n, 32, 128), 1,
-                                 (PerRow(_one_row(q, i)), PerRow(_one_row(w, i)), GatherMany(ix.rows, (tuple(map(ix.row, slots)),)),
-                                  GatherMany(ix.scales, (tuple(map(ix.scale, slots)),))),
+                                 (PerRow(_one_row(q, i)), PerRow(_one_row(w, i)),
+                                  GatherMany(ix.rows, (slots.mapped(("index row", ix.R, ix.BS), ix.row),)),
+                                  GatherMany(ix.scales, (slots.mapped(("index scale", ix.SW, ix.BS), ix.scale),))),
                                  (PerRow(ov),), (node.id,) if not parts else (), hint=f"{_module(node)}/mqa[t={position}]",
                                  kernels=("fp8_mqa_logits", "fp8_paged_mqa_logits"), attribution=((req, int(position)),), pattern=self.name))
-        if not any(ms["mqa_launches"]):
+        if not any(ms["mqa_launches"]) and not ms.get("mqa_rest"):
             ms.pop("mqa_after", None)
         return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
 
     @staticmethod
     def _launch(node: TreeNode, ctx: StepContext, ms: dict, out: ViewDesc) -> list[tuple[int, int]] | Unsupported:
         """(step row, first key column) of each logits row the allocation holds: the next prefill chunk when a gather staged its keys,
-        else the decodes."""
+        the next run of rows of a request launched in several (``mqa_rest``: its rows left, a launch's rows and its keys), else the decodes."""
         decode, prefill = ms["mqa_launches"]
-        keys = ms.pop("mqa_keys", None)
+        keys, rest = ms.pop("mqa_keys", None), ms.pop("mqa_rest", None)
+        more: list[tuple[int, int]] = []
         if keys is not None:
             rows, total = [], 0
             while prefill and total < keys:
                 req, rws = prefill.pop(0)
                 rows += [(i, total) for i in rws]
                 total += int(ctx.start.seq_lens.get(req, 0))
+            run = max(1, MAX_LOGITS // total) if total else len(rows)
+        elif rest:
+            rows, run, total = rest
+            keys = total
+        if keys is not None:
+            rows, more = rows[:run], rows[run:]
             height = -(-len(rows) // 4) * 4
         else:
             rows, total, height = [(i, 0) for i in decode], 0, len(decode)
             decode.clear()
+        if more:
+            ms["mqa_rest"] = (more, run, total)
         if not rows or total != (keys or 0) or out.shape[0] != height or not is_row_major(out):
             return unsupported(node, "MQA logits allocation is not the next indexer launch's: a prefill chunk of whole requests over the keys "
                                "its gather staged ([align(rows, 4), width]), else the decodes ([rows, width])", allocation=repr(out),
@@ -541,7 +579,10 @@ class DsaMqaGather:
 @dataclass
 class DsaTopK:
     """The top-k dispatches (prefill, and cc 9.0's and cc 10.x's decode): a row of at most TOPK keys as ``DsaTopKShortRow_v1``, and
-    a longer one, from the canonical selectors only, as ``DsaTopKRow_v1{N}`` of its MQA logits row (`DsaMqaAllocation`)."""
+    a longer one, from the canonical selectors only, as ``DsaTopKRow_v1{N}`` of its MQA logits row (`DsaMqaAllocation`).  A longer
+    row's sparse MLA reads its selected rows through the concentrator (`dsa_trtllm.long_row_rows`), so beside its indices the row keeps, in
+    fold-private bits, its mask at its size class (``DsaTopKMask_v1`` of its logits and the class's pad scores) and the
+    concentrator's settings for it (``DsaButterflySettings_v1``): the step's `long_rows`, which the layers sharing the indices read."""
 
     name = "dsa.topk_short_row"
 
@@ -550,6 +591,8 @@ class DsaTopK:
         if node.is_triton or name not in (TOPK_PREFILL, TOPK_DECODE, TOPK_PERSISTENT):
             return None
         a = bound_args(node)
+        long = _state(ctx).pop("long_rows", {})     # the rows this call writes lose their settings, and all do where it names none
+        masks = _state(ctx).pop("long_masks", {})   # and their masks, which the masked MHA prefill reads (`dsa_masked`)
         if name == TOPK_PERSISTENT:
             pos = node.enter.args
             out, topk = (pos[2], pos[4]) if len(pos) >= 5 else (None, None)
@@ -563,11 +606,15 @@ class DsaTopK:
         if isinstance(rows, Unsupported):
             return rows
         parts: list[Compute] = []
+        long = {r: kept for r, kept in long.items() if not rows.start <= r < rows.stop}
+        masks = {r: kept for r, kept in masks.items() if not rows.start <= r < rows.stop}
         kernel = {TOPK_PREFILL: "topKPerRowPrefill", TOPK_DECODE: "cooperative_topk", TOPK_PERSISTENT: "persistent_topk"}[name]
         logits = a.get("logits", node.enter.args[0] if node.enter.args else None)
         mqa = _module_state(ctx, node).get("mqa_rows", {})
+        at = [0, 0]
         for i, (req, position) in enumerate(ctx.start.rows[rows]):
             n = int(position) + 1
+            more: list[Compute] = []
             if n <= 2048:
                 spec, ins = bind(dsa.DsaTopKShortRow, TOPK=2048), (Const(32, n, "len"),)
             elif op_parts(node.op)[0] != CANONICAL_TOPK_NS:
@@ -579,9 +626,25 @@ class DsaTopK:
                     return unsupported(node, "canonical top-k row's logits are not its MQA logits row", position=position, keys=n,
                                        logits=repr(logits), mqa_row=repr(ov))
                 spec, ins = bind(dsa_topk_mask.DsaTopKRow, N=n, TOPK=2048), (PerRow(ov),)
+                N = long_row_keys(n, 2048)
+                S = dsa_topk_mask.butterfly_switches(N, 2048)
+                mask, sw = scratch_rows(out, node.id, 0, at[0], 1, N), scratch_rows(out, node.id, 1, at[1], 1, S)
+                at = [at[0] + N, at[1] + S]
+                scores = Pieces(((ov, Const(32, PAD_SCORE, "pad", shared=True, count=N - n)),)) if n < N else PerRow(ov)
+                more = [Compute(bind(dsa_topk_mask.DsaTopKMask, N=N, TOPK=2048), 1, (scores,), (PerRow(mask),), (),
+                                hint=f"{_module(node)}/topk_mask[t={position}]", kernels=(kernel,),
+                                attribution=((req, int(position)),), pattern=self.name),
+                        Compute(bind(dsa_topk_mask.DsaButterflySettings, N=N, K=2048), 1, (PerRow(mask),), (PerRow(sw),), (),
+                                hint=f"{_module(node)}/topk_settings[t={position}]", kernels=(kernel,),
+                                attribution=((req, int(position)),), pattern=self.name)]
+                long[rows.start + i] = (N, sw)
+                masks[rows.start + i] = (N, mask)
             parts.append(Compute(spec, 1, ins, (PerRow(_one_row(out, i)),), (node.id,) if not parts else (),
                                  hint=f"{_module(node)}/topk[t={position}]", kernels=(kernel,),
                                  attribution=((req, int(position)),), pattern=self.name))
+            parts += more
+        _state(ctx)["long_rows"] = long
+        _state(ctx)["long_masks"] = masks
         return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
 
 
@@ -621,10 +684,10 @@ class DsaIndexShare:
                                mismatches=bad)
         req, blocks, source, out, valid = (a.get(k) for k in
                                            ("req_id_ptr", "block_table_ptr", "token_indices_ptr", "out_ptr", "valid_count_ptr"))
-        M = len(ctx.start.rows)
         if not (isinstance(req, ViewDesc) and isinstance(blocks, ViewDesc) and isinstance(source, ViewDesc) and isinstance(out, ViewDesc)
                 and (isinstance(valid, ViewDesc) if counted else valid is None)):
             return unsupported(node, "IndexShare conversion pointers are not bound")
+        M = mqa_rows(ctx, req.numel) or len(ctx.start.rows)     # the step's rows, or its decode rows beside a dense prefill
         if req.shape != (M,) or req.dtype != "int32" or blocks.dtype != "int32" or blocks.rank != 2 \
                 or source.shape != out.shape or source.shape != (M, 2048) or source.dtype != out.dtype or source.dtype != "int32" \
                 or (counted and (valid.shape != (M,) or valid.dtype != "int32")) or not is_row_major(source) or not is_row_major(out):
@@ -695,10 +758,10 @@ class DsaSparseMla:
         parts: list[Compute] = []
         for i, ((req, position), n, ns) in enumerate(zip(ctx.start.rows, valid, splits)):
             try:
-                slots = kv_slots(ctx, req, n, layer=_module(node))
+                slots = kv_slot_rows(ctx, req, n, layer=_module(node))
             except GeometryError as e:
                 return unsupported(node, str(e), request=req, T=n)
-            if any(s >= latent.shape[0] for s in slots):
+            if slots.most() >= latent.shape[0]:
                 return unsupported(node, "a selected latent-cache slot is outside the cache", T=n, cache_slots=latent.shape[0])
             spec = bind(SparseMlaSplit, T=n, NS=ns, NH=NH, DR=DR, DV=DV, BN=SPARSE_MLA_GLM53["BN"],
                         DOT=SPARSE_MLA_GLM53["DOT"], INV=SPARSE_MLA_GLM53["INV"], SCALE=0.0625)
@@ -714,14 +777,15 @@ def dsa_patterns() -> list:
     """Patterns in dependency order, before generic transparent handlers; with them vLLM's default Hopper block-FP8 linear op
     (`fp8.DynamicDeepGemmFp8Linear`), which GLM-5.3's attention and dense projections run, and its sm_100 pair (`fp8.PackedFp8GroupQuant`,
     `fp8.DeepGemmMxf8Gemm`)."""
-    return [DsaDensePrefill(), DsaNormRope(), DsaQ(), DsaMqaGather(), DsaMqaAllocation(), DsaTopK(), DsaIndexShare(), DsaSparseMla(),
-            DsaQCuteDsl(), DsaTrtllmSparseMla(), DsaConcatQ(),
+    return [DsaMaskedPrefill(), DsaDensePrefill(), DsaNormRope(), DsaQ(), DsaMqaGather(), DsaMqaAllocation(), DsaTopK(), DsaIndexShare(), DsaSparseMla(),
+            DsaQCuteDsl(), DsaTrtllmSparseMla(), DsaConcatQ(), DsaDecodeConcatQuant(),
             DsaFlashMlaDecode(), DynamicDeepGemmFp8Linear(), PackedFp8GroupQuant(), DeepGemmMxf8Gemm(), TpFusedAllReduceRmsNorm(world=8), CudaRmsNorm(), CudaFusedAddRmsNorm(),
-            CublasLinear(), MlaAbsorbBmm(), FusedEmbedNorm(), FusedEmbedEhNorm()]
+            CublasLinear(), MlaAbsorbBmm(), FusedEmbedNorm(), FusedEmbedEhNorm(), FusedEhNorm()]
 
 
 __all__ = [
     "DsaDensePrefill",
+    "DsaMaskedPrefill",
     "DsaMqaAllocation",
     "DsaMqaGather",
     "DsaNormRope",

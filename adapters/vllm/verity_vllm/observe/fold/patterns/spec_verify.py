@@ -11,6 +11,7 @@ the step's input row at the request's position after its p-th logits row (the V1
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import groupby
 
@@ -91,10 +92,13 @@ def rejected_slot(logits_rows: list[tuple[str, int]], j: int, sampled: int) -> b
 @dataclass
 class RejectionGreedy:
     """The greedy rejection kernel → per request with n > 0 drafts `Compute(Accept_v1{K=n}, 1, (Pieces(d), Pieces(a ‖ bonus)),
-    (None, None, PerRow(out[b, :n+1])))`, and with none the bonus token moved into slot 0.  Refused: another source, the random or
-    synthetic path (`is_greedy_ptr`, `SYNTHETIC_MODE`), or arguments off the step's logits rows."""
+    (None, None, PerRow(out[b, :n+1])))`, and with none the bonus token moved into slot 0.  With `is_greedy_ptr`, a batch that
+    samples some requests, only the requests ``greedy`` gives (the profile's `seeded_sampler.greedy_requests`, those the run
+    header records greedy): the kernel leaves the others' slots to the random one.  Refused: another source, the synthetic
+    path (`SYNTHETIC_MODE`), `is_greedy_ptr` with no ``greedy``, or arguments off the step's logits rows."""
 
     name: str = "sample.rejection_greedy"
+    greedy: Callable[[StepContext], frozenset[str]] | None = None
 
     def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
         if not isinstance(node.enter, TritonLaunch) or triton_name(node) != REJECTION_GREEDY_KERNEL:
@@ -102,7 +106,9 @@ class RejectionGreedy:
         if node.enter.src_sha != REJECTION_GREEDY_SRC_SHA:
             return unsupported(node, "greedy rejection source differs from vLLM d9105ea80's", src_sha=node.enter.src_sha)
         a = bound_args(node)
-        if node.enter.constexprs.get("SYNTHETIC_MODE") is not False or a.get("is_greedy_ptr") is not None:
+        mixed = a.get("is_greedy_ptr") is not None
+        greedy = self.greedy(ctx) if mixed and self.greedy is not None else None
+        if node.enter.constexprs.get("SYNTHETIC_MODE") is not False or mixed and not greedy:
             return unsupported(node, "greedy rejection of a batch that is not all greedy, or in synthetic mode",
                                synthetic=node.enter.constexprs.get("SYNTHETIC_MODE"), is_greedy=repr(a.get("is_greedy_ptr")))
         out, drafts, argmax, bonus = (a.get(k) for k in ("output_token_ids_ptr", "draft_token_ids_ptr", "target_argmax_ptr",
@@ -126,10 +132,13 @@ class RejectionGreedy:
         parts: list[Compute | Transparent] = []
         start = 0
         for b, (rid, pos, n) in enumerate(reqs):
+            if greedy is not None and rid not in greedy:
+                start += n
+                continue
             bonus_b = _at(src, b * bs, (1,), (1,))
             if n == 0:
                 parts.append(Transparent("move", (), src=PerRow(bonus_b), dst=PerRow(_at(out, b * K1, (1,), (1,))), rows=1,
-                                         hint=hint_of(node, "bonus"), kernels=(REJECTION_GREEDY_KERNEL,), pattern=self.name))
+                                         hint=hint_of(node, "bonus"), kernels=(REJECTION_GREEDY_KERNEL,), pattern=self.name, token=True))
                 continue
             cand = tuple(row_view(iv, row_of[(rid, pos + 1 + p)]) for p in range(n))
             target = _at(argmax, start * ams, (n,), (ams,))

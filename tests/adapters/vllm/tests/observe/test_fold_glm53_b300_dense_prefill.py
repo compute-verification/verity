@@ -8,14 +8,32 @@ import dataclasses
 
 from verity.circuits.refs import Affine
 
-from tests.observe.test_fold_glm53_b300_dsa import B300, K_SCALE, ROWS, _fp8_norm
-from tests.observe.test_fold_glm53_dsa_launches import CS, LAYER, _ctx, _node, view
-from verity_vllm.observe.fold.patterns import dsa as D
+from tests.observe.test_fold_glm53_b300_dsa import (
+    B300,
+    K_SCALE,
+    ROWS,
+    _decode,
+    _fp8_norm,
+)
+from tests.observe.test_fold_glm53_dsa_launches import (
+    CS,
+    LAYER,
+    _ctx,
+    _node,
+    _share,
+    view,
+)
+from verity_vllm.definitions.registry.sparse_mla_trtllm import ctas_kv
 from verity_vllm.observe.fold.memory import MemoryModel
+from verity_vllm.observe.fold.patterns import dsa as D
+from verity_vllm.observe.fold.patterns import dsa_decode_quant as Q8
 from verity_vllm.observe.fold.patterns import dsa_dense as P
+from verity_vllm.observe.fold.patterns import dsa_trtllm as T
+from verity_vllm.observe.fold.patterns.draft import SCRATCH_DRAFT, Draft
 from verity_vllm.observe.fold.resolver import (
     Compute,
     Gather,
+    GatherMany,
     Group,
     PerRow,
     Shared,
@@ -97,7 +115,8 @@ def test_a_chunk_without_context_is_one_ragged_mha_a_row_over_its_first_t_new_ro
     assert [spec_label(p.spec) for p in r.parts] == [f"RaggedMhaTrtllm_v1{{T={t},{STATICS},LSE=False}}" for t in (1, 2)]
     second = r.parts[1]
     assert second.operands == (Shared(view(62, (8, 256), "bfloat16", offset=2048, strides=(256, 1))),
-                               Shared(NEW_K), Shared(NEW_V)) and second.attribution == (("a", 1),)
+                               GatherMany(NEW_K, ((0, 1),)), GatherMany(NEW_V, ((0, 1),))) and second.attribution == (("a", 1),)
+    assert second.operands[1].indices[0].table is r.parts[0].operands[1].indices[0].table, "a request's rows read prefixes of one table"
     assert second.outputs == (Shared(view(66, (8, 256), "bfloat16", offset=2048, strides=(256, 1))),)
 
 
@@ -125,9 +144,9 @@ def test_a_chunk_with_context_reads_its_context_from_the_e4m3_cache_and_is_one_r
     assert isinstance(merged, Group)
     assert [spec_label(p.spec) for p in merged.parts] == [
         f"RaggedMhaContextTrtllm_v1{{C=3,T={t},{STATICS}}}" for t in (1, 2)]
-    assert merged.parts[0].operands == (Shared(view(62, (8, 256), "bfloat16", strides=(256, 1))), Shared(pk), Shared(pv),
-                                        Shared(view(64, (1, 8, 256), "bfloat16")),
-                                        Shared(view(65, (1, 8, 256), "bfloat16", strides=(3584, 448, 1))))
+    assert merged.parts[0].operands == (Shared(view(62, (8, 256), "bfloat16", strides=(256, 1))),
+                                        GatherMany(pk, ((0, 1, 2),)), GatherMany(pv, ((0, 1, 2),)),
+                                        GatherMany(NEW_K, ((0,),)), GatherMany(NEW_V, ((0,),)))
     assert merged.parts[1].outputs == (Shared(view(75, (8, 256), "bfloat16", offset=2048, strides=(256, 1))),)
     assert merged.parts[1].attribution == (("a", 4),)
 
@@ -190,9 +209,9 @@ def test_a_chunk_of_two_requests_with_context_reads_each_request_s_context_in_or
     assert isinstance(merged, Group)
     assert [spec_label(p.spec) for p in merged.parts] == [f"RaggedMhaContextTrtllm_v1{{C={c},T=1,{STATICS}}}" for c in (3, 2)]
     second = merged.parts[1]
-    assert second.operands[1:3] == (Shared(view(pk.alloc, (2, 8, 256), "bfloat16", offset=3 * 2048)),
-                                    Shared(view(pv.alloc, (2, 8, 256), "bfloat16", offset=3 * 2048)))
-    assert second.operands[3] == Shared(view(64, (1, 8, 256), "bfloat16", offset=2048))
+    assert second.operands[1:3] == (GatherMany(view(pk.alloc, (2, 8, 256), "bfloat16", offset=3 * 2048), ((0, 1),)),
+                                    GatherMany(view(pv.alloc, (2, 8, 256), "bfloat16", offset=3 * 2048), ((0, 1),)))
+    assert second.operands[3] == GatherMany(view(64, (1, 8, 256), "bfloat16", offset=2048), ((0,),))
     assert second.attribution == (("b", 2),) and second.outputs == (Shared(view(75, (8, 256), "bfloat16", offset=2048, strides=(256, 1))),)
 
 
@@ -232,3 +251,116 @@ def test_the_merge_reads_the_context_s_k_and_v_after_vllm_frees_them():
         for op, src in zip(part.operands[1:3], (ck, cv)):
             off = op.view.offset // 2048
             assert list(m.read(op.view)) == [("k" if src is ck else "v", 0, off * 2048 + i) for i in range(op.view.numel)]
+
+
+def _wide(alloc, rows, last, **kw):
+    return view(alloc, (rows, 8, last), "bfloat16", strides=(2048, 256, 1), **kw)
+
+
+def _launches(ctx, launch, module=LAYER):
+    """The rotation and the concatenation of a launch of `launch` rows, resolved: the rotation's parts and the concatenated q; the
+    concatenation's node under `module`."""
+    rot = D.DsaDensePrefill().match(_node(10, "_C.rotary_embedding.default", ROTARY,
+                                          [view(63, (launch,), "int64"), _wide(61, launch, 64, offset=192), None, 64, CS, False]), ctx)
+    q = view(62, (launch, 8, 256), "bfloat16")
+    cat = _node(11, "aten.cat.default", "aten::cat(Tensor[] tensors, int dim=0) -> Tensor",
+                [[_wide(61, launch, 192), _wide(61, launch, 64, offset=192)], -1], outs=q)
+    cat.enter = dataclasses.replace(cat.enter, module=module)
+    assert isinstance(D.DsaDensePrefill().match(cat, ctx), Group)
+    return rot, q
+
+
+def test_a_launch_at_a_graphs_size_rotates_the_steps_rows_and_its_ragged_call_reads_them():
+    ctx = _b300((0, 1))
+    ctx.start = dataclasses.replace(ctx.start, num_tokens_padded=4)
+    rot, q = _launches(ctx, 4)
+    assert isinstance(rot, Group) and {p.rows for p in rot.parts} == {2} and rot.parts[0].attribution == (("a", 0), ("a", 1))
+    assert rot.parts[1].operands[0] == PerRow(view(61, (2, 64), "bfloat16", offset=192 + 256, strides=(2048, 1)))
+    kw = {"query": view(62, (2, 8, 256), "bfloat16"), "key": NEW_K, "value": NEW_V, "is_causal": True, "return_lse": False, **DEFAULTS}
+    r = D.DsaDensePrefill().match(_node(12, P.RAGGED_OP, "", [], outs=view(66, (2, 8, 256), "bfloat16"), kwargs=kw), ctx)
+    assert isinstance(r, Group) and [spec_label(p.spec) for p in r.parts] == [
+        f"RaggedMhaTrtllm_v1{{T={t},{STATICS},LSE=False}}" for t in (1, 2)]
+    off = D.DsaDensePrefill().match(_node(10, "_C.rotary_embedding.default", ROTARY,
+                                          [view(63, (3,), "int64"), _wide(61, 3, 64, offset=192), None, 64, CS, False]), ctx)
+    assert isinstance(off, Unsupported) and off.reason == "dense prefill rotary does not run over the step's rows"
+
+
+def test_the_ragged_call_of_a_step_with_decode_rows_reads_the_steps_last_rows():
+    ctx = _two((7,), (0, 1))
+    rot, q = _launches(ctx, 3)
+    assert {p.rows for p in rot.parts} == {3}
+    kw = {"key": NEW_K, "value": NEW_V, "is_causal": True, "return_lse": False, **DEFAULTS}
+    off = D.DsaDensePrefill().match(_node(12, P.RAGGED_OP, "", [], outs=view(66, (2, 8, 256), "bfloat16"),
+                                          kwargs={**kw, "query": view(62, (2, 8, 256), "bfloat16")}), ctx)
+    assert isinstance(off, Unsupported) and off.reason == "ragged MHA does not read the step's last rows of the concatenated q"
+    r = D.DsaDensePrefill().match(_node(12, P.RAGGED_OP, "", [], outs=view(66, (2, 8, 256), "bfloat16"),
+                                        kwargs={**kw, "query": view(62, (2, 8, 256), "bfloat16", offset=2048)}), ctx)
+    assert isinstance(r, Group) and [p.attribution for p in r.parts] == [(("b", 0),), (("b", 1),)]
+    assert r.parts[1].operands[0] == Shared(view(62, (8, 256), "bfloat16", offset=2 * 2048, strides=(256, 1)))
+    assert D.DsaDensePrefill().match(_cat(), ctx) is None, "the path ends at the call that writes its output"
+
+
+def test_a_draft_passs_launches_carry_no_module_but_the_rotations():
+    ctx = _b300((0, 1))
+    ctx.scratch[SCRATCH_DRAFT] = Draft(ctx.start, passes=1)
+    rot, q = _launches(ctx, 2, module=None)
+    assert isinstance(rot, Group)
+    kw = {"query": q, "key": NEW_K, "value": NEW_V, "is_causal": True, "return_lse": False, **DEFAULTS}
+    node = _node(12, P.RAGGED_OP, "", [], outs=view(66, (2, 8, 256), "bfloat16"), kwargs=kw)
+    node.enter = dataclasses.replace(node.enter, module=None)
+    assert isinstance(D.DsaDensePrefill().match(node, ctx), Group)
+
+
+QUANT = "_C::static_scaled_fp8_quant(Tensor(a!) result, Tensor input, Tensor scale, int[]? group_shape) -> ()"
+
+
+def _decode_cat(rows=1, out=None):
+    """`_DecodeConcatQuantFP8`'s cat over the step's `rows` decode rows: the absorbed NoPE heads, a transposed [8, rows, 512], and
+    q's rotated half."""
+    node = _node(20, "aten.cat.default", "aten::cat(Tensor[] tensors, int dim=0) -> Tensor",
+                 [[view(84, (rows, 8, 512), "bfloat16", strides=(512, 512 * rows, 1)), _wide(61, rows, 64, offset=192)], -1],
+                 outs=view(85, (rows, 8, 576), "bfloat16") if out is None else out)
+    node.enter = dataclasses.replace(node.enter, module=LAYER + "._decode_concat_quant_fp8_op")
+    return node
+
+
+def _decode_quant(x, out=None):
+    return _node(21, "_C.static_scaled_fp8_quant.default", QUANT,
+                 [view(86, x.shape, "float8_e4m3fn") if out is None else out, x, K_SCALE, [-1, -1]])
+
+
+def test_the_decode_rows_beside_a_dense_prefill_are_concatenated_quantized_converted_and_decoded_alone():
+    """One decode row before a prefill of two: vLLM sends the prefill through forward_mha, then the decode row's query through the
+    cat and the CUDA quantisation, and its conversion and decode launch over that row alone."""
+    ctx = _two((7,), (0, 1))
+    cat = Q8.DsaDecodeConcatQuant().match(_decode_cat(), ctx)
+    assert isinstance(cat, Group) and cat.pattern == "dsa.decode_concat_quant" and [(m.effect, m.src, m.dst) for m in cat.parts] == [
+        ("move", PerRow(view(84, (1, 8, 512), "bfloat16", strides=(512, 512, 1))),
+         PerRow(view(85, (1, 8, 512), "bfloat16", strides=(4608, 576, 1)))),
+        ("move", PerRow(_wide(61, 1, 64, offset=192)), PerRow(view(85, (1, 8, 64), "bfloat16", offset=512, strides=(4608, 576, 1))))]
+    quant = Q8.DsaDecodeConcatQuant().match(_decode_quant(view(85, (1, 4608), "bfloat16")), ctx)
+    assert isinstance(quant, Compute) and spec_label(quant.spec) == "Fp8StaticQuantCudaRow_v1{N=4608}" and quant.rows == 1
+    assert quant.operands == (PerRow(view(85, (1, 4608), "bfloat16")), Shared(K_SCALE))
+    assert quant.outputs == (PerRow(view(86, (1, 4608), "float8_e4m3fn")),) and quant.attribution == (("a", 7),)
+    assert isinstance(D.DsaIndexShare().match(_share(rows=1), ctx), Transparent)
+    r = T.DsaTrtllmSparseMla().match(_decode(rows=1), ctx)
+    assert isinstance(r, Group) and [(spec_label(p.spec).split(",")[0], p.attribution) for p in r.parts] == [
+        ("SparseMlaE4m3Trtllm_v1{T=8", (("a", 7),))]
+    assert f"NS={ctas_kv(1)}," in spec_label(r.parts[0].spec)
+
+
+def test_a_cat_or_a_quantisation_that_is_not_the_decode_rows_query_is_left_or_refused():
+    ctx = _two((7,), (0, 1))
+    assert Q8.DsaDecodeConcatQuant().match(_decode_cat(rows=2), ctx) is None, "two rows where the step decodes one"
+    assert Q8.DsaDecodeConcatQuant().match(_cat(), ctx) is None, "the dense prefill's own cat"
+    assert isinstance(Q8.DsaDecodeConcatQuant().match(_decode_cat(rows=3), ctx), Group), "a launch over all the step's rows"
+    assert isinstance(Q8.DsaDecodeConcatQuant().match(_decode_cat(), ctx), Group)
+    for x, out in ((view(87, (1, 4608), "bfloat16"), None), (view(85, (1, 4608), "bfloat16"), view(86, (1, 4608), "bfloat16"))):
+        ctx = _two((7,), (0, 1))
+        Q8.DsaDecodeConcatQuant().match(_decode_cat(), ctx)
+        off = Q8.DsaDecodeConcatQuant().match(_decode_quant(x, out), ctx)
+        assert isinstance(off, Unsupported) and off.reason.startswith("static fp8 quantisation is not of the decode rows' concatenated")
+    for launch in (_share(rows=2), _decode(rows=2)):
+        pattern = D.DsaIndexShare() if launch.is_triton else T.DsaTrtllmSparseMla()
+        assert isinstance(pattern.match(launch, _two((7,), (0, 1))), Unsupported), "neither the step's rows nor its decode rows"
+

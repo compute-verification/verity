@@ -178,7 +178,7 @@ class MoEFusedSharedExpertsTrtllm:
             return routed
         parts += routed
         a = bound_args(call)
-        gate = scope_gate(node, ctx, gates[0] if gates else None, mms[0], "trtllm_fp8_block_scale_moe", a.get("routing_logits"),
+        gate = scope_gate(node, ctx, gates[0] if gates else None, call, "trtllm_fp8_block_scale_moe", a.get("routing_logits"),
                           _root(ctx, a.get("routing_bias")), hidden, hint, C["NUM_EXPERTS"], C["H"], served_router_gate(ctx), self.name)
         if isinstance(gate, Unsupported):
             return gate

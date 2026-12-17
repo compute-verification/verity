@@ -61,6 +61,8 @@ def test_lg2_reproduces_the_sm120_measurement(c0: str) -> None:
     (0x3F800000, 0x00000000),            # lg2(1) = +0
     (0x40000000, 0x3F800000),            # lg2(2) = 1
     (0x40800000, 0x40000000),            # lg2(4) = 2
+    (0x3F000000, 0xBF7FFFFE),            # lg2(0.5): v(0) is the interpolant's below 1, one ulp above -1
+    (0x3E800000, 0xBFFFFFFF),            # lg2(0.25), as with v(0) = 0: the truncation hides v(0)
     (0x00000000, W.NEG_INF), (0x80000000, W.NEG_INF), (0x00000001, W.NEG_INF), (0x807FFFFF, W.NEG_INF),  # zeros, subnormals
     (0xBF800000, W.QNAN), (0xFF800000, W.QNAN), (0x7FC00000, W.QNAN), (0x7F800001, W.QNAN), (0xFFC00000, W.QNAN),
     (0x7F800000, W.INF),
@@ -138,8 +140,8 @@ def _sensitive_mantissas() -> np.ndarray:
 @pytest.mark.slow
 def test_c0s_range_changes_no_word() -> None:
     """About 45 s (10^8 words): C0's range moves v at the mantissas of three segments, and at no exponent does that change a word,
-    so the measurement determines lg2 on every encoding but the 126 powers of two below 1 (v(0) = 0 is measured at E = 127
-    only).  The fast tests sample exponents; this one is the claim the docstring and `mufu_lg2_undetermined` make."""
+    so the measurement determines lg2 on every encoding but the 126 powers of two below 1 (sm_120's v(0) is measured at
+    E = 127 only).  The fast tests sample exponents; this one is the claim the docstring and `mufu_lg2_undetermined` make."""
     d = _sensitive_mantissas()
     assert sorted(set((d >> 17).tolist())) == [23, 26, 54] and d.size
     for e in range(1, 255):

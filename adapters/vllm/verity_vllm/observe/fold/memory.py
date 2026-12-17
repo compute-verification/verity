@@ -23,6 +23,9 @@ API
     m.read(view) -> Refs                   row-major refs over view.shape; raises Unresolved(view, missing) when any
                                            element is unwritten, freed, or written with a different element width
     m.read_rows(view, indices) -> Refs     concat(read(row_view(view, i)) for i in indices)
+    m.carried = fn                         a read of elements nothing wrote gets `fn(run)`'s refs for each unwritten run of
+                                           the view's byte extent (a gathered read's: of each run of its rows), written there
+                                           first, instead of raising: the log of a computation that began earlier
     m.coverage(view) -> float              fraction of elements resolvable (diagnostics)
     m.stats() -> dict                      allocations, live intervals, writes, reads
 
@@ -66,7 +69,9 @@ Implementation notes
 
 from __future__ import annotations
 
+import math
 from bisect import bisect_right
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from verity.circuits.refs import (
@@ -78,14 +83,17 @@ from verity.circuits.refs import (
     broadcast,
     concat,
     runs,
+    spell,
 )
 
 from verity_vllm.observe.events import StorageAlloc, ViewDesc
+from verity_vllm.observe.fold.prefix_rows import PrefixRows
 from verity_vllm.observe.fold.views import (
     byte_extent,
     collapsed_dims,
     element_runs,
     row_view,
+    rows_view,
 )
 
 
@@ -129,11 +137,16 @@ def flat_parts(r: Refs) -> list[Refs]:
     return out
 
 
+#: a view of more leading-axis parts than this is read as the one `Grid` that spells it, not as a `Concat` of them
+_MAX_GEOMETRY_PARTS = 4096
+
+
 def geometry_refs(space: str, idx: int, base: int, shape: tuple[int, ...], strides: tuple[int, ...]) -> Refs:
     """Refs of a view with collapsed geometry `(shape, strides)` over one producer whose leaf for storage
     element `e` is `base + (e - e_0)` (`base` is the leaf of the view's first element).  Normal form as in
     `strided_views._strided_refs`: `Affine` (one contiguous axis), `Strided` (one strided axis or two axes),
-    `Concat` over the leading axis beyond that."""
+    `Concat` over the leading axis beyond that; where that would hold more than `_MAX_GEOMETRY_PARTS` two-axis
+    parts (a permuted view of an expert layer's whole weight), the `Grid` that spells the same sequence."""
     if not shape:
         return Affine(space, idx, base, 1)
     if len(shape) == 1:
@@ -146,6 +159,10 @@ def geometry_refs(space: str, idx: int, base: int, shape: tuple[int, ...], strid
     if len(shape) == 2:
         (n0, n1), (s0, s1) = shape, strides
         return Strided(space, idx, base, n1, s0, s1, n0 * n1)
+    if math.prod(shape[:-2]) > _MAX_GEOMETRY_PARTS:
+        # one lane of `shape[-1]` leaves a period, the other axes its levels from the innermost out: O(rank), where the
+        # Concat holds a part for every index of the leading axes
+        return spell(shape[-1], [(space, idx, base, strides[-1], tuple(zip(shape[-2::-1], strides[-2::-1])))])
     n0, s0 = shape[0], strides[0]
     return Concat([geometry_refs(space, idx, base + i * s0, shape[1:], strides[1:]) for i in range(n0)])
 
@@ -314,6 +331,8 @@ class _Interval:
         return f"[{self.lo},{self.hi}) {self.dtype} {self.refs!r}"
 
 
+#: a gathered read takes this many consecutive rows, or more, as one view
+_MIN_ROW_RUN = 4
 #: distinct gathered-row geometries memoised per allocation; beyond this a geometry's rows are read uncached
 _MAX_ROW_GEOMS = 256
 #: a write overlapping more cached rows than this clears the allocation's row cache instead of popping row by row
@@ -321,11 +340,13 @@ _ROW_INVALIDATE_SCAN = 4096
 
 
 class _Alloc:
-    __slots__ = ("device", "generation", "id", "ivs", "live", "nbytes", "origin", "root_maps", "row_cache", "row_geoms", "starts")
+    __slots__ = ("carried", "device", "generation", "id", "ivs", "live", "nbytes", "origin", "prefixes", "root_maps", "row_cache",
+                 "row_geoms", "starts")
 
     def __init__(self, id: int, generation: int, nbytes: int, device: str, origin: str) -> None:
         self.id, self.generation, self.nbytes, self.device, self.origin = id, generation, nbytes, device, origin
         self.live = True
+        self.carried: tuple[int, int] | None = None   # the byte span `MemoryModel._carry` left no gap in
         self.starts: list[int] = []          # ivs[k].lo, for bisect
         self.ivs: list[_Interval] = []
         # memo of `read(row_view(view, i))` for gathered rows (`read_rows`): `(geometry, i) -> Refs`, where geometry =
@@ -337,6 +358,7 @@ class _Alloc:
         # every step (and every query row of a prefill), which made the fold's cost sum(context) x layers x steps.
         self.row_cache: dict[tuple, Refs] = {}
         self.row_geoms: dict[tuple, tuple[int, int, int]] = {}
+        self.prefixes: dict[tuple, tuple] = {}   # `PrefixRows.read`'s logs of the tables read here; any write empties it
         # the permuted weight roots written here (`write_root`): (address-ordered root view, space, idx, base, leaf stride per
         # axis, element runs), each an affine address -> leaf map that answers a read of any sub-box of its axes without slicing
         # intervals; dropped by an ordinary write over its byte extent or a root write over its elements
@@ -353,6 +375,7 @@ class _Alloc:
 class MemoryModel:
     def __init__(self, allow_same_width_reinterpret: bool = True) -> None:
         self.allow_same_width_reinterpret = allow_same_width_reinterpret
+        self.carried: Callable[[ViewDesc], Refs] | None = None
         self._allocs: dict[int, _Alloc] = {}
         self._n_allocs = 0
         self._n_writes = self._n_reads = self._n_moves = 0
@@ -372,7 +395,9 @@ class MemoryModel:
                 self._n_generation_drops += 1
             a.starts.clear()
             a.ivs.clear()
+            a.carried = None
             a.row_cache.clear()
+            a.prefixes.clear()
             a.root_maps.clear()
             a.generation = ev.generation
         a.live = True
@@ -390,7 +415,9 @@ class MemoryModel:
             self._n_allocs += 1
         a.starts.clear()
         a.ivs.clear()
+        a.carried = None
         a.row_cache.clear()
+        a.prefixes.clear()
         a.root_maps.clear()
         a.live = False
         self._n_frees += 1
@@ -475,6 +502,7 @@ class MemoryModel:
                 new.append(right)
         ivs[i0:j] = new
         a.starts[i0:j] = [x.lo for x in new]
+        a.prefixes.clear()
         if a.root_maps:
             a.root_maps = [m for m in a.root_maps if not (byte_extent(m[0])[0] < hi and lo < byte_extent(m[0])[1])]
         if a.row_cache:
@@ -504,6 +532,9 @@ class MemoryModel:
         if view.numel == 0:
             return Explicit(())
         a = self._allocs.get(view.alloc)
+        if a is None and self.carried is not None:
+            self._carry(view)
+            a = self._allocs[view.alloc]
         if a is None or not a.live:
             self._n_unresolved += 1
             raise Unresolved(view, element_runs(view), "unknown" if a is None else "freed")
@@ -517,10 +548,38 @@ class MemoryModel:
         isz = view.itemsize
         for start, count in element_runs(view):
             self._collect(a, start * isz, (start + count) * isz, view, parts, missing, reasons)
+        if missing and self.carried is not None and reasons == {"unwritten"} and self._carry(view):
+            return self.read(view)
         if missing:
             self._n_unresolved += 1
             raise Unresolved(view, _merge_runs(missing), "+".join(sorted(reasons)))
         return compact_refs(parts)
+
+    def _carry(self, view: ViewDesc) -> bool:
+        """Give each whole-element run of ``view``'s byte extent that nothing wrote `carried`'s refs for it, a run a gap
+        between two written spans. Whether any was."""
+        assert self.carried is not None
+        a = self._alloc_for_write(view.alloc)
+        lo, hi = byte_extent(view)
+        if a.carried is not None and a.carried[0] <= lo and hi <= a.carried[1]:
+            return False
+        w, pos, i, gaps = view.itemsize, lo, a.first_overlapping(lo), []
+        while pos < hi:
+            x = a.ivs[i] if i < len(a.ivs) else None
+            if x is None or x.lo >= hi:
+                gaps.append((pos, hi))
+                break
+            if x.lo > pos:
+                gaps.append((pos, x.lo))
+            pos, i = max(pos, x.hi), i + 1
+        runs = [(-(-g_lo // w), g_hi // w) for g_lo, g_hi in gaps]
+        for e_lo, e_hi in runs:
+            if e_hi > e_lo:
+                run = ViewDesc(view.alloc, e_lo, (e_hi - e_lo,), (1,), view.dtype, view.device)
+                self.write(run, self.carried(run))
+        had = a.carried
+        a.carried = (lo, hi) if had is None or had[1] < lo or hi < had[0] else (min(lo, had[0]), max(hi, had[1]))
+        return any(e_hi > e_lo for e_lo, e_hi in runs)
 
     def _one_interval_read(self, a: _Alloc, view: ViewDesc) -> Refs | None:
         """The read when one `Affine` interval covers the whole byte extent of `view` (else None)."""
@@ -601,7 +660,27 @@ class MemoryModel:
         if bad:
             missing.extend(_merge_runs([(p // w, -(-q // w) - p // w) for p, q in bad]))
 
-    def read_rows(self, view: ViewDesc, indices: list[int] | tuple[int, ...]) -> Refs:
+    def _carry_rows(self, view: ViewDesc, indices: Sequence[int]) -> None:
+        """`_carry` for the rows a gathered read takes: rows that follow one another, of a view whose rows tile its
+        storage, as one span, and any other row alone. The bytes between the rows read stay as they are, which another
+        view of another width may read: a cache whose blocks hold their rows and then the rows' scales."""
+        isz = view.itemsize
+        lo0, hi0 = byte_extent(row_view(view, 0))
+        tiled = view.strides[0] * isz == hi0 - lo0
+        at, n = 0, len(indices)
+        while at < n:
+            end = at + 1
+            while tiled and end < n and indices[end] == indices[end - 1] + 1:
+                end += 1
+            self._carry(rows_view(view, indices[at], indices[end - 1] + 1))
+            at = end
+
+    def read_rows(self, view: ViewDesc, indices: Sequence[int]) -> Refs:
+        a = self._allocs.get(view.alloc)
+        if isinstance(indices, PrefixRows) and a is not None and a.live:     # the rows past the longest read of their table
+            return indices.read(a.prefixes, (view.offset, view.shape, view.strides, view.dtype), lambda rows: self.read_rows(view, rows))
+        if self.carried is not None and indices and view.numel and view.rank:
+            self._carry_rows(view, indices)
         a = self._allocs.get(view.alloc)
         if a is None or not a.live or not indices or view.rank == 0 or view.shape[0] == 0:
             return compact_refs([self.read(row_view(view, i)) for i in indices])
@@ -615,7 +694,23 @@ class MemoryModel:
             a.row_geoms[gk] = (lo0, stride, hi0 - lo0)
         cache = a.row_cache
         parts: list[Refs] = []
-        for i in indices:
+        tiled = view.rank >= 2 and a.row_geoms[gk][1] == a.row_geoms[gk][2]
+        at, n = 0, len(indices)
+        while at < n:
+            i = indices[at]
+            end = at + 1
+            while tiled and end < n and indices[end] == indices[end - 1] + 1:
+                end += 1
+            if end - at >= _MIN_ROW_RUN:
+                # consecutive rows that tile the storage are one view: one read, of the sequence the rows' reads make
+                try:
+                    parts.append(self.read(rows_view(view, i, indices[end - 1] + 1)))
+                    self._n_reads += end - at - 1
+                    at = end
+                    continue
+                except Unresolved:
+                    self._n_unresolved -= 1     # read again a row at a time, which raises what a row's read raises
+            at += 1
             key = (gk, i)
             r = cache.get(key)
             if r is None:

@@ -109,6 +109,23 @@ def test_another_fused_allreduce_norm_configuration_is_refused(kw):
     assert isinstance(TpFusedAllReduceRmsNorm(world=8).match(_far(**kw), _ctx(1)), Unsupported)
 
 
+@pytest.mark.parametrize("world", [2, 4])
+def test_the_fused_allreduce_norm_binds_at_the_profiles_world_where_a_capture_ran_there_and_is_refused_where_none_did(world, monkeypatch):
+    """The route's shot and cluster are trtllm's dispatch at the world, so an entry captured at eight ranks binds no call at two or four."""
+    from verity_vllm.definitions.registry import tp_allreduce as T
+    from verity_vllm.observe.fold.profiles.generic import _tp_rank_patterns
+
+    (pattern,) = [p for p in _tp_rank_patterns([TpFusedAllReduceRmsNorm()], {"vocab_size": 8}, world) if isinstance(p, TpFusedAllReduceRmsNorm)]
+    assert pattern.world == world
+    r = pattern.match(_far(world=world), _ctx(1))
+    assert isinstance(r, Unsupported) and "a world needs a capture of its own" in r.reason
+    eight = [c for c in T.CAPTURED if c.route == "fused" and c.world == 8]
+    monkeypatch.setattr(T, "CAPTURED", tuple(c._replace(world=world) for c in eight), raising=False)
+    r = pattern.match(_far(world=world), _ctx(1))
+    assert isinstance(r, Compute) and spec_label(r.spec).startswith(f"AllReduceRmsNormMnnvl_v1{{WORLD={world},N=6144,SHOT=")
+    assert isinstance(TpFusedAllReduceRmsNorm(world=8).match(_far(), _ctx(1)), Unsupported)
+
+
 def test_the_cuda_rms_norms_fold_to_the_vector8_definitions():
     rn = _node("_C.rms_norm.default", "_C::rms_norm(Tensor($0! -> ) result, Tensor input, Tensor? weight, float epsilon) -> ()",
                [view(2285, (256, H)), view(2284, (256, H)), view(22, (H,)), 1e-05], module="model.layers.0.input_layernorm")
@@ -149,6 +166,24 @@ def test_a_linear_on_a_record_device_with_no_route_pin_is_refused_naming_the_pin
     ctx.header = dataclasses.replace(ctx.header, profile={**ctx.header.profile, "gpu": {**ctx.header.profile["gpu"], "name": "NVIDIA H100"}})
     off = CublasLinear().match(node, ctx)
     assert isinstance(off, Unsupported) and off.reason.startswith("no cuBLAS route pin of the record's device") and "NVIDIA_H100" in off.reason
+
+
+def test_a_linear_under_a_header_with_no_device_document_reads_the_pin_of_its_declared_cards_device():
+    """A replayed block's recording is folded under a header that declares the target's card and holds no device document: the
+    route is the pin of the device that card reports, whatever card the fold itself runs on."""
+    from verity_vllm.observe.fold.patterns.target import record_device
+
+    V = 154880
+    head = Root(view(11, (V, H)), "weight", "lm_head.weight")
+    node = _node("aten.linear.default", LIN_SCHEMA, [view(2285, (6, H)), head.view], outs=view(2288, (6, V)), module="lm_head")
+    ctx = _ctx(6, [head])
+    b300 = dataclasses.replace(H200, card="b300-sxm-270gb", compute_capability=None, num_sms=None)
+    ctx.header = dataclasses.replace(ctx.header, profile={"backends": {}, "target": b300.to_json()})
+    assert record_device(ctx) == "NVIDIA B300 SXM6 AC"
+    r = CublasLinear().match(node, ctx)
+    assert isinstance(r, Compute) and f"K={H},N={V}" in spec_label(r.spec)
+    ctx.header = dataclasses.replace(ctx.header, profile={"backends": {}})
+    assert record_device(ctx) is None
 
 
 BMM_SCHEMA = "aten::bmm(Tensor self, Tensor mat2) -> Tensor"

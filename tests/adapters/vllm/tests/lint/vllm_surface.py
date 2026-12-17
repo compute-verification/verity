@@ -32,12 +32,20 @@ SURFACE = {
     "vllm.v1.core.kv_cache_manager:KVCacheManager": "the KV cache manager, whose allocate_slots names the request "
                                                     "engine.kv_blocks' allocations are for",
     "vllm.v1.worker.gpu.model_runner:GPUModelRunner": "Model Runner V2, which engine.env.ENGINE selects, engine.handle returns and engine.kv_blocks patches",
+    "vllm.v1.worker.gpu_input_batch:CachedRequestState": "the first model runner's state of a request, which "
+                                                         "pipeline.carried_pool gives a rerun's runner for each request it resumes",
     "vllm.v1.executor.multiproc_executor:WorkerProc": "the tensor-parallel worker process, which the TP lease hooks",
     # configuration and the platform
     "vllm.envs": "vLLM's environment switches, which engine.build, the inventory and the served facts read back",
     "vllm:envs": "vLLM's environment switches, which the MoE and RMSNorm sources read",
     "vllm.config:get_current_vllm_config": "the model config, which the int8 attention backend reads",
     "vllm.config:set_current_vllm_config": "the config the meta-device frontend builds its model under",
+    "vllm.config:CompilationMode": "the compilation modes, by name: the mode of the served engine, which "
+                                   "pipeline.window_rerun has a rerun's eager runner size its batches under",
+    "vllm.config:CUDAGraphMode": "the CUDA graph modes, by name: the served engine's, whose graph sizes "
+                                 "pipeline.window_rerun has a rerun's eager runner pad its batches to",
+    "vllm.usage.usage_lib:UsageContext": "OPENAI_API_SERVER, the context vLLM's server makes its engine configuration "
+                                         "under, which pipeline.window_rerun reads a served line's compilation from",
     "vllm.platforms:current_platform": "the platform, whose device capability the frontend's profile pins and facts record",
     "vllm.platforms.interface:DeviceCapability": "a compute capability, to ask vLLM's tuned GEMM arch family for a device",
     "vllm.utils:deep_gemm": "vLLM's DeepGEMM: its verdict, which the build inventory records",

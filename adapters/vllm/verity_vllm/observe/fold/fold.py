@@ -85,7 +85,6 @@ import json
 import re
 import time
 from collections.abc import Iterable
-from dataclasses import dataclass, field
 from typing import Any
 
 from verity.circuits.codec import encode_program, program_digest
@@ -114,12 +113,14 @@ from verity_vllm.observe.events import (
     TritonLaunch,
     ViewDesc,
 )
+from verity_vllm.observe.fold.carried import CarriedInputs
+from verity_vllm.observe.fold.copies import CopySources, repeated
 from verity_vllm.observe.fold.memory import MemoryModel, Unresolved, compact_refs
+from verity_vllm.observe.fold.patterns import spec_verify as SV
 from verity_vllm.observe.fold.patterns.collectives import (
     FUSED_KIND as FUSED_COLLECTIVE_KIND,
 )
 from verity_vllm.observe.fold.patterns.collectives import KINDS as COLLECTIVE_KINDS
-from verity_vllm.observe.fold.patterns import spec_verify as SV
 from verity_vllm.observe.fold.patterns.target import (
     GEMM_TARGET_SCRATCH_KEY,
     X01_SCRATCH_KEY,
@@ -127,6 +128,7 @@ from verity_vllm.observe.fold.patterns.target import (
     _targets,
     target_of_header,
 )
+from verity_vllm.observe.fold.prefix_rows import PrefixRows
 from verity_vllm.observe.fold.resolver import (
     Collective,
     Compute,
@@ -148,13 +150,18 @@ from verity_vllm.observe.fold.resolver import (
     WeightField,
     WitnessParam,
     external_buffers,
+    generator_state,
+    layer_of,
     operand_rows,
     operand_view,
     parts_of,
     resolve_step,
     spec_label,
+    tail_of,
+    unstated_reads,
     whole_view,
 )
+from verity_vllm.observe.fold.result import FoldResult
 from verity_vllm.observe.fold.summary import REFERENCE_INTEGRITY_RULE, summarize  # noqa: F401  (re-exported: fold_compare, tests)
 from verity_vllm.observe.fold.supplied import SuppliedInputs
 from verity_vllm.observe.fold.token_select import token_select_output
@@ -177,69 +184,14 @@ class FoldError(Exception):
     """A fold-level contract violation (pattern/operand shape, width, StepLink wiring, unknown allocation)."""
 
 
-@dataclass
-class FoldResult:
-    program: Any
-    spec: Any
-    report: ResolutionReport
-    digest: str
-    outputs: dict[str, list]
-    instances: list[dict] = field(default_factory=list)
-    memory: dict = field(default_factory=dict)
-    notes: list[str] = field(default_factory=list)
-    body: Any = None                      # the flat verity.circuits.defs.Body (nodes = instances in log order)
-    steps: list[dict] = field(default_factory=list)      # per-step summaries
-    errors: list[dict] = field(default_factory=list)     # Unresolved / fold errors recorded in development mode
-    timings: dict = field(default_factory=dict)
-    sampled: dict = field(default_factory=dict)          # request -> [(step, token id)] from SampleEnd, SERVED samples only
-    #: request -> [(step, token id, logits position)] sampled at a partial-prefill / partial-recompute step and dropped by the
-    #: engine (`StepStart.seq_lens[r] < prompt_len_r + served so far`): computed (TokenSelect instance in the Program), never
-    #: served, never fed back
-    discarded: dict = field(default_factory=dict)
-    #: token rows past the prompt WITHOUT a StepLink that were wired to the served sample producing their
-    #: position (post-preemption recompute): `{step, row, request, position, src_step, token}` — the audit evidence that the
-    #: recompute wiring path was exercised (empty on a run without preemption)
-    refed: list[dict] = field(default_factory=list)
-    weights_type: Any = None
-    params: tuple = ()
-    requests: list = field(default_factory=list)         # the RunHeader's requests (request_id, prompt_token_ids, ...)
-    #: the memory-access journal (exhaustive provenance).  Every read and write the fold made, in order, as plain
-    #: dicts: {"seq", "event", "step", "kind": "alloc"|"free"|"root"|"read"|"write", "view": ViewDesc|None, "alloc": int,
-    #: "rows": [row indices]|None (GatherMany), "refs": [(space, idx, lo, hi), ...] (reads: what the memory model
-    #: answered; writes: what was stored), "what": str}.
-    accesses: list[dict] = field(default_factory=list)
-    #: tensor-parallel rank log: {"rank", "world"} (None on a TP1 log); one record per collective the fold executed
-    #: ({step, k, kind, site, rows, N, rank, world, event, own_view, fields:[{request, param, field, ordinal, rows, offset}]}); and the
-    #: `peers_<i>` parameter layout (`_Fold._peers_layout`) -- what program.json states about the collective_received roots
-    tp: dict | None = None
-    collectives: list[dict] = field(default_factory=list)
-    peers_layout: list[dict] = field(default_factory=list)
-    #: the witness parameters (`WitnessInputs.layout`): parameter index, request, witness name and the leaf range each read took
-    witness_layout: list[dict] = field(default_factory=list)
-    #: a `registered_values` profile's supplied inputs (`_Fold.supplied`): the registered `values` and each request's `run_<i>`,
-    #: every field's name, width, bits and leaf offset; empty otherwise
-    supplied: dict = field(default_factory=dict)
-    #: the Program's descriptor (`verity.circuits.codec.encode_program`) as built for the digest: `persist_program`
-    #: writes THIS instead of encoding the same Program a second time (36 s + a second digest at B8 1024/128; the descriptor is the
-    #: digest's input, so program.json's `program` and `digest` come from one encoding by construction)
-    descriptor: Any = None
-
-    @property
-    def unresolved(self) -> int:
-        return sum(1 for e in self.errors if e.get("class") == "Unresolved")
-
-    @property
-    def reference_eligible(self) -> bool:
-        """A fold with ANY recorded error / Unsupported resolution is NOT eligible as an
-        accepted reference Program (`gates.fold_integrity` applies the same rule to the persisted `fold_summary.json`)."""
-        return not self.errors and int(getattr(self.report, "unsupported", 0) or 0) == 0
-
-
-def fold(events: Iterable[Event], profile: Profile, *, strict: bool | None = None, with_program: bool = True, check_widths: bool = True) -> FoldResult:
+def fold(events: Iterable[Event], profile: Profile, *, strict: bool | None = None, with_program: bool = True, check_widths: bool = True,
+         carried: bool = False) -> FoldResult:
     """`strict` defaults to `profile.accepted`: raise on the first Unsupported / Unresolved instead of recording. Without a `Program`,
-    ``check_widths=False`` leaves out `Builder.finish`'s reinterpretation check, for a reader of the body's nodes alone (call-match)."""
+    ``check_widths=False`` leaves out `Builder.finish`'s reinterpretation check, for a reader of the body's nodes alone (call-match).
+    ``carried``: the log's steps began before it, so an element one reads that nothing in the log wrote is an input (`carried`),
+    rather than Unresolved."""
     strict = bool(profile.accepted) if strict is None else bool(strict)
-    f = _Fold(profile, strict, check_widths or with_program)
+    f = _Fold(profile, strict, check_widths or with_program, carried)
     return f.run(events, with_program)
 
 
@@ -269,27 +221,6 @@ def weights_type_of(profile: Any, config: dict) -> RecordType:
     return own if own is not None else analytic.weights_type(config_for_weights(config))
 
 
-_LAYER_RE = re.compile(r"layers\.(\d+)")
-
-
-def _layer_of(hint: str) -> int | None:
-    m = _LAYER_RE.search(hint or "")
-    return int(m.group(1)) if m else None
-
-
-def _tail_of(hint: str) -> str | None:
-    """The op label of a hint: `model.layers.0.self_attn.qkv_proj/model.layers.0.self_attn.qkv_proj.weight` → `qkv_proj`,
-    `model.norm/model.norm.weight` → `norm`, `.../rope.q` → `q`, `.../attn` → `attn`."""
-    if not hint:
-        return None
-    h = hint.split()[0]
-    h = h.split("/")[-1]
-    parts = h.split(".")
-    while len(parts) > 1 and parts[-1] in ("weight", "bias"):   # a weight root name: label by its module
-        parts.pop()
-    return parts[-1] or None
-
-
 def _width_of(t: Type) -> int:
     w = t.homogeneous_width()
     if w is None:
@@ -303,9 +234,10 @@ def _width_of(t: Type) -> int:
 
 
 class _Fold:
-    def __init__(self, profile: Profile, strict: bool, check_widths: bool = True) -> None:
+    def __init__(self, profile: Profile, strict: bool, check_widths: bool = True, carried: bool = False) -> None:
         self.profile, self.strict, self.check_widths = profile, strict, check_widths
         self.mem = MemoryModel()
+        self.carried = CarriedInputs(FoldError) if carried else None
         self.report = ResolutionReport()
         self.notes: list[str] = []
         self.errors: list[dict] = []
@@ -313,6 +245,7 @@ class _Fold:
         self.buffers: dict[str, ViewDesc] = {}
         self.instances: list[dict] = []
         self.accesses: list[dict] = []
+        self.resolved: dict[int, dict] = {}
         self.steps: list[dict] = []
         self.timings: dict = {}
         self.header: RunHeader | None = None
@@ -342,12 +275,14 @@ class _Fold:
         #: (request, position) -> step whose SERVED sample produced the token at `position` (= logits row position + 1)
         self.sample_pos: dict[tuple[str, int], int] = {}
         self.refed: list[dict] = []
+        self.generators: list[dict] = []
         self.per_request: dict[str, list[tuple[int, Refs]]] = {}
         self.sampled_by_request: dict[str, list[tuple[int, int]]] = {}
         self.discarded_by_request: dict[str, list[tuple[int, int, int]]] = {}
         self.token_refs: dict[tuple[int, int], Refs] = {}
         self.weight_roots: dict[tuple, list[tuple[str, int]]] = {}
         self.n_alloc = self.n_free = 0
+        self.copies = CopySources(self.mem.free, self.notes)
         self.cur_step: int = -1
         self.cur_start: StepStart | None = None
         self.cur_resolution: int = -1
@@ -465,6 +400,9 @@ class _Fold:
         self.witness_inputs.declare(params, tuple(getattr(self.profile, "witnesses", ())), len(reqs))
         if getattr(self.profile, "registered_values", False):
             self.supplied_inputs.declare(params, len(reqs))
+        if self.carried is not None:
+            self.carried.declare(params)
+            self.mem.carried = self.carried.leaves
         params.append(("weights", self.weights_type))
         self.params = tuple(params)
         self.B = Builder(self.params, I32)  # ret type is set once the outputs are known
@@ -479,10 +417,7 @@ class _Fold:
         self._journal("alloc", None, None, alloc=ev.alloc, what=f"nbytes={getattr(ev, 'nbytes', None)} gen={getattr(ev, 'generation', None)}")
 
     def _free(self, ev: StorageFree) -> None:
-        try:
-            self.mem.free(ev.alloc)
-        except KeyError:
-            self.notes.append(f"StorageFree of unknown allocation {ev.alloc}")
+        self.copies.free(ev.alloc)       # but the source of a live copy, kept until its copy is freed or the step ends
         self.n_free += 1
         self._journal("free", None, None, alloc=ev.alloc, what="")
 
@@ -561,6 +496,7 @@ class _Fold:
         ctx = StepContext(self.header, start, se.sample, se.links, self.roots_by_alloc, self.config, self.profile, buffers=self.buffers)
         self._write_tokens(start, se.links)
         resolutions = resolve_step(se, ctx)
+        self.copies.begin(ctx.scratch)
         x01 = ctx.scratch.get(X01_SCRATCH_KEY)
         if x01:                                    # [X-01] record the target fact the resolver admitted (host SM count, not the profile pin)
             self.notes.append(f"step {start.step} target: {x01['launches']} persistent-GEMM launches pinned to NUM_SMS={x01['pinned']} "
@@ -598,6 +534,7 @@ class _Fold:
             self._execute(r, root)
             nxt += 1
         self._sample_end(se)
+        self.copies.end()
         by_spec = {k: v - by_spec_before.get(k, 0) for k, v in self.report.by_spec.items() if v - by_spec_before.get(k, 0)}
         self.steps.append({"step": start.step, "rows": len(start.rows), "roots": len(se.roots),
                            "computes": self.report.computes - computes_before, "nodes": len(self.B.nodes) - node_lo,
@@ -701,7 +638,27 @@ class _Fold:
 
     # -- resolutions -----------------------------------------------------------------------------
 
+    def _resolved(self, r, root: TreeNode) -> None:
+        """Each event of ``root``'s subtree with the part of its resolution it was consumed by (`FoldResult.resolved`):
+        the primary's for the whole subtree, then each part's for the events it names."""
+        def one(p) -> dict:
+            pattern = getattr(p, "pattern", "") or getattr(r, "pattern", "")
+            if isinstance(p, Compute):
+                return {"as": "compute", "pattern": pattern, "anchor": min(p.consumed) if p.consumed else None}
+            if isinstance(p, Transparent):
+                return {"as": p.effect, "hint": p.hint, "pattern": pattern, "token": p.token}
+            return {"as": "group" if isinstance(p, Group) else "unsupported", "pattern": pattern}
+
+        top = one(r)
+        for e in root.ids():
+            self.resolved[e] = top
+        for p in parts_of(r):
+            consumed = getattr(p, "consumed", ()) or ()
+            if p is not r and consumed:
+                self.resolved.update(dict.fromkeys(consumed, one(p)))
+
     def _execute(self, r, root: TreeNode) -> None:
+        self._resolved(r, root)
         self.report.add(r)
         if isinstance(r, Unsupported):
             if self.strict:
@@ -812,9 +769,9 @@ class _Fold:
             if isinstance(piece, Const):
                 if int(piece.width) != w or not piece.shared:
                     raise FoldError(f"{what}: a piece's Const{piece.width} is not a shared constant of the parameter's {w}-bit leaves")
-                parts += [self._const(piece, Value(w), c, pname).refs] * int(piece.count)
+                parts += repeated(self._const(piece, Value(w), c, pname).refs, int(piece.count))
             else:
-                self._check_width(ptype, piece, what)
+                self._check_width(ptype, piece, what, token=(w == I32.w))
                 if piece not in read:
                     read[piece] = self._mem("read", self.mem.read, piece)
                     self._journal("read", piece, read[piece], what=f"piece of row {i}")
@@ -844,7 +801,7 @@ class _Fold:
         prim = b1.const(int(op.width), int(op.bits))
         tail = op.name or pname
         rp = self._attribution(c, 0)
-        name = "/".join(([f"t={rp[1]}"] if rp else []) + [f"{_tail_of(c.hint) or c.spec.base_id}/{tail}"])
+        name = "/".join(([f"t={rp[1]}"] if rp else []) + [f"{tail_of(c.hint) or c.spec.base_id}/{tail}"])
         out = self.B.call(prim, name=name)
         k = len(self.B.nodes) - 1
         event = min(c.consumed) if c.consumed else self.cur_event
@@ -854,13 +811,38 @@ class _Fold:
                                "const": {"width": int(op.width), "bits": f"0x{int(op.bits):0{int(op.width) // 4}x}"}})
         return out
 
+    def _written(self, view: ViewDesc) -> Refs:
+        """``view`` as a Call of the log wrote it, never carried in: Unresolved where nothing did."""
+        carried, self.mem.carried = self.mem.carried, None
+        try:
+            return self.mem.read(view)
+        finally:
+            self.mem.carried = carried
+
     def _param(self, op: Param, i: int, ptype: Type, c: Compute, pname: str) -> Coll:
-        """Row i's declared runtime parameter (the request's `seed`): the parameter's leaves, no memory read."""
-        if op.kind != "seed":
+        """Row i's declared runtime parameter (the request's `seed`): the parameter's leaves, no memory read; or its generator
+        offset (`Param`'s ``"generator"``): what a Call of the log wrote, else 0 for a request whose header record states it
+        had emitted no token (every sample before was a prompt chunk's, which vLLM rewinds), else in a carried fold an input
+        carried in. A request that had emitted tokens is never given 0."""
+        if op.kind not in ("seed", "generator"):
             raise FoldError(f"{spec_label(c.spec)}.{pname}: unknown Param kind {op.kind!r}")
         rid = op.keys[i]
         if rid not in self.req_index:
             raise FoldError(f"{spec_label(c.spec)}.{pname}[row {i}]: request {rid!r} is not in the run header")
+        if op.kind == "generator":
+            view = generator_state(self.header.workload or {}, rid)
+            own = self.requests[self.req_index[rid]]
+            emitted = own.get("emitted") if own.get("request_id") == rid else None
+            try:
+                refs = self._mem("read", self._written if emitted == 0 else self.mem.read, view)
+            except Unresolved:
+                if emitted not in (None, 0):
+                    raise
+                return self._const(Const(64, 0, "generator_offset"), ptype, c, pname)
+            self._journal("read", view, refs, what=f"generator of row {i}")
+            if self.carried is not None and isinstance(refs, Affine) and refs.space == "p" and refs.idx == self.carried.param.get(64):
+                self.generators.append({"param": refs.idx, "leaf": refs.base, "request": rid, "step": self.cur_step})
+            return self._wrap(ptype, refs, view, f"{spec_label(c.spec)}.{pname}[row {i}]")
         coll = self.seed_colls.get(self.req_index[rid])
         if coll is None:
             raise FoldError(f"{spec_label(c.spec)}.{pname}[row {i}]: request {rid!r} has no seed parameter (unseeded request record)")
@@ -991,20 +973,22 @@ class _Fold:
         # stamped with that op, so `SnapshotStore.find(view, at=event)` (`fold_compare.Values`) reaches its snapshot.
         event = min(c.consumed) if c.consumed else root.id
         outs: list[tuple[Coll, dict]] = []
+        site = self._site(c)
         for i, colls in enumerate(rows):
-            name = self._name(c, i)
             req_pos = self._attribution(c, i)
+            name = f"t={req_pos[1]}/{site}" if req_pos else site
             out = self.B.call(c.spec, *colls, name=name)
             k = len(self.B.nodes) - 1
             meta = {"step": self.cur_step, "event": event, "resolution": self.cur_resolution, "node": k,
                     "spec": spec_label(c.spec), "row": i, "rows": c.rows, "name": name, "hint": c.hint,
                     # the row's request (and position) when the Compute identifies its rows -- the same rule as
-                    # `_name`'s `t=<pos>`; None when the row count identifies nothing (the comparator then attributes by data flow)
+                    # the name's `t=<pos>`; None when the row count identifies nothing (the comparator then attributes by data flow)
                     "request": req_pos[0] if req_pos else None, "position": req_pos[1] if req_pos else None,
                     "pattern": c.pattern, "operand_views": [operand_view(op, i) for op in c.operands],
                     "output_views": []}
             if getattr(c, "roots", ()):
                 meta["operand_roots"] = list(c.roots)     # per-operand weight names (multi-weight Computes)
+            meta.update(unstated_reads(c.operands, meta["operand_views"], i))
             held = self._coll_prep.get(id(c))
             prep = held[1] if held is not None and held[0] is c else None
             if prep is not None:                          # the row's collective identity + the peers field it reads
@@ -1024,9 +1008,10 @@ class _Fold:
         for i, (out, meta) in enumerate(outs):
             for k, op in ((k, op) for k, op in enumerate(c.outputs) if op is not None):   # None: kept in registers, never written
                 part = out[k] if isinstance(ret, TupleT) else out
+                view = None if isinstance(op, GatherMany) else operand_view(op, i)
                 self._write_operand(op, i, part.refs, part.type, f"{spec_label(c.spec)} output {k} row {i}",
-                                    token=(part.type == I32))
-                meta["output_views"].append(operand_view(op, i))
+                                    token=(part.type == I32), view=view)
+                meta["output_views"].append(operand_view(op, i) if view is None else view)
 
     # Transparent move ----------------------------------------------------------------------------
 
@@ -1037,8 +1022,9 @@ class _Fold:
             n = operand_rows(op)
             if n is not None and n < t.rows:
                 raise FoldError(f"move: {type(op).__name__} covers {n} rows, the move has {t.rows}")
-        if whole_view(t.src).bits != whole_view(t.dst).bits:
-            raise FoldError(f"move between widths {whole_view(t.src).dtype} -> {whole_view(t.dst).dtype} ({t.hint})")
+        s, d = whole_view(t.src), whole_view(t.dst)
+        if s.bits != d.bits and not (t.token and (s.dtype, 32) in _TOKEN_WIDTHS and (d.dtype, 32) in _TOKEN_WIDTHS):
+            raise FoldError(f"move between widths {s.dtype} -> {d.dtype} ({t.hint})")
         return t.dst, [self._read_operand(t.src, i) for i in range(t.rows)]
 
     def _move_writes(self, t: Transparent, read: tuple[Operand, list[Refs]]) -> None:
@@ -1064,13 +1050,14 @@ class _Fold:
             self._journal("read", v, r, what=f"gather row {op.indices[i]}")
             return r
         if isinstance(op, GatherMany):
-            idx = list(op.indices[i])
+            idx = op.indices[i] if isinstance(op.indices[i], PrefixRows) else list(op.indices[i])
             r = self._mem("read_rows", self.mem.read_rows, op.view, idx)
             self._journal("read", op.view, r, rows=idx, what="gather-many")
             return r
         raise FoldError(f"unknown operand {type(op).__name__}")
 
-    def _write_operand(self, op: Operand, i: int, refs: Refs, t: Type | None, what: str, token: bool = False) -> None:
+    def _write_operand(self, op: Operand, i: int, refs: Refs, t: Type | None, what: str, token: bool = False,
+                       view: ViewDesc | None = None) -> None:
         if isinstance(op, GatherMany):
             idxs = op.indices[i]
             rows = [row_view(op.view, j) for j in idxs]
@@ -1084,7 +1071,7 @@ class _Fold:
                 self._mem("write", self.mem.write, v, part)
                 self._journal("write", v, part, what=what)
             return
-        view = operand_view(op, i)
+        view = operand_view(op, i) if view is None else view
         if view is None:
             raise FoldError(f"{what}: a {type(op).__name__} operand is no output")
         if refs.count != view.numel:
@@ -1105,6 +1092,8 @@ class _Fold:
         if w == view.bits:
             return
         if token and (view.dtype, w) in _TOKEN_WIDTHS:
+            return
+        if w == 1 and view.dtype == "bool" and view.alloc < 0:      # a bit a byte of fold-private storage (`resolver.scratch_rows`)
             return
         raise FoldError(f"{what}: {w}-bit leaves vs a {view.dtype} view {view!r}")
 
@@ -1129,18 +1118,11 @@ class _Fold:
             return (str(start.logits_rows[i][0]), int(start.logits_rows[i][1]))
         return None
 
-    def _name(self, c: Compute, i: int) -> str:
-        rp = self._attribution(c, i)
-        pos = rp[1] if rp else None
-        layer = _layer_of(c.hint)
-        tail = _tail_of(c.hint) or c.spec.base_id
-        parts = []
-        if pos is not None:
-            parts.append(f"t={pos}")
-        if layer is not None:
-            parts.append(f"layers.{layer}")
-        parts.append(tail)
-        return "/".join(parts)
+    def _site(self, c: Compute) -> str:
+        """An instance's name after its row's `t=<position>`: the hint's layer and op label."""
+        layer = layer_of(c.hint)
+        tail = tail_of(c.hint) or c.spec.base_id
+        return tail if layer is None else f"layers.{layer}/{tail}"
 
     # SampleEnd -----------------------------------------------------------------------------------------
 
@@ -1275,6 +1257,8 @@ class _Fold:
                 params[pidx] = (params[pidx][0], RecordType(*[(f["name"], f["type"]) for f in flds]))
             self.params = tuple(params)
             self.B.params = self.params
+        if self.carried is not None:
+            self.params = self.B.params = self.carried.finalise(self.params)
         self.params, empty = self.witness_inputs.finalise(self.params, self.requests)
         self.B.params = self.params
         for msg, detail in empty:
@@ -1318,8 +1302,10 @@ class _Fold:
         discarded = {rid: list(v) for rid, v in self.discarded_by_request.items()}
         return FoldResult(program=program, spec=spec, report=self.report, digest=digest, outputs=outputs, instances=self.instances,
                           memory=mem, notes=self.notes, body=body, steps=self.steps, errors=self.errors, timings=self.timings,
-                          sampled=sampled, discarded=discarded, refed=list(self.refed), weights_type=self.weights_type, params=self.params,
-                          requests=list(self.requests), accesses=self.accesses, tp=dict(self.tp) if self.tp else None,
+                          sampled=sampled, discarded=discarded, refed=list(self.refed), generators=list(self.generators),
+                          weights_type=self.weights_type, params=self.params,
+                          requests=list(self.requests), accesses=self.accesses, resolved=self.resolved,
+                          tp=dict(self.tp) if self.tp else None,
                           collectives=list(self.collectives), peers_layout=self._peers_layout(),
                           witness_layout=self.witness_inputs.layout(self.params, self.requests),
                           descriptor=descriptor, supplied=self.supplied_inputs.layout(self.params, self.requests, program))

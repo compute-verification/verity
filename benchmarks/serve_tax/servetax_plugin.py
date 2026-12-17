@@ -290,7 +290,7 @@ class RecordModes:
     def trace(self, trace: Any) -> None:
         from verity_vllm.engine import step_trace as ST
 
-        record, emit = trace._record_step, trace._emit
+        record, emit, emit_step = trace._record_step, trace._emit, trace._emit_step
 
         def record_step(*a: Any) -> None:
             self.tally["steps"] += 1
@@ -302,10 +302,16 @@ class RecordModes:
             if trace.clock is not None and rec["kind"] in ("arrive", "step"):
                 rec["t"] = trace.clock()
             trace.records.append(rec)
-            trace._lines.put((ST.record_line(rec), rec["kind"] in ("step", "header", "window")))
+            trace._lines.append((ST.record_line(rec), rec["kind"] in ("step", "header", "window")))
             return None
 
-        trace._record_step, trace._emit = self._timed("record_s", record_step), self._timed("emit_s", emit_full)
+        def emit_step_full(seen: tuple) -> None:
+            if self.mode != "full":
+                return emit_step(seen)
+            return emit_full(ST.step_record(seen))
+
+        trace._record_step, trace._emit, trace._emit_step = (self._timed("record_s", record_step), self._timed("emit_s", emit_full),
+                                                             self._timed("emit_s", emit_step_full))
         self.files.append(trace.path)
 
     def ids(self, ids: ServedIds, path: Path) -> None:

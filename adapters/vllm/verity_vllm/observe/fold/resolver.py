@@ -22,6 +22,7 @@ resolution's `consumed` set (no silent, unaccounted children) and that no id is 
 from __future__ import annotations
 
 import dataclasses
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
@@ -35,6 +36,7 @@ from verity_vllm.observe.events import (
     StepStart,
     ViewDesc,
 )
+from verity_vllm.observe.fold.prefix_rows import PrefixRows
 from verity_vllm.observe.fold.tree import StepEvents, TreeNode
 from verity_vllm.observe.fold.views import row_view, rows_view
 
@@ -70,10 +72,11 @@ class Gather:
 
 @dataclass(frozen=True)
 class GatherMany:
-    """Row i consumes `stack(view[j] for j in indices[i])` (a request's KV slots for positions 0..T_i-1)."""
+    """Row i consumes `stack(view[j] for j in indices[i])` (a request's KV slots for positions 0..T_i-1; `PrefixRows` where a
+    step's rows read prefixes of one table)."""
 
     view: ViewDesc
-    indices: tuple[tuple[int, ...], ...]
+    indices: tuple[tuple[int, ...] | PrefixRows, ...]
 
 
 @dataclass(frozen=True)
@@ -106,7 +109,9 @@ class Param:
     """Row i consumes the whole of a declared runtime PARAMETER of the Program (`kind`: `"seed"` -> the request's seed
     parameter `Array<1,Value<64>>`); `keys[i]` is row i's request id.  No device view: the fold wires the parameter's leaves, exactly as
     the derived Program takes `seed` as an input (never a Const -- a wrong seed is a wrong INPUT, caught by the value check, not a
-    different Program)."""
+    different Program).  `"generator"` -> the request's generator offset (`generator_state`): what its last sample left, else
+    a fresh generator's 0 where its header record states it had emitted no token, else what the steps before the log left
+    (a carried fold's input)."""
 
     kind: str
     keys: tuple[str, ...]
@@ -179,6 +184,23 @@ def scratch_view(near: ViewDesc, event: int, k: int, n: int) -> ViewDesc:
     return ViewDesc(-(8 * event + k) - 1, 0, (n,), (1,), "int32", near.device)
 
 
+#: `generator_state`'s event, past any event a log numbers
+GENERATOR_EVENT = 1 << 40
+
+
+def generator_state(workload: dict, request: str) -> ViewDesc:
+    """Request ``request``'s CUDA generator offset in fold-private storage, an int64 [1, 1], one for each request and child of
+    the run header's ``workload``: the sampler's seeded calls read it and `CurandOffsetAfter` moves it on."""
+    ids = [r["request_id"] for r in workload.get("requests") or ()] + [c["request_id"] for c in workload.get("children") or ()]
+    return ViewDesc(-(8 * (GENERATOR_EVENT + ids.index(request))) - 1, 0, (1, 1), (1, 1), "int64", "")
+
+
+def scratch_rows(near: ViewDesc, event: int, k: int, at: int, rows: int, n: int, dtype: str = "bool") -> ViewDesc:
+    """A row-major `dtype` [rows, n] view at element ``at`` of event `event`'s `k`-th fold-private storage (`scratch_view`'s).  A
+    "bool" one holds a bit an element (a Definition's `Value<1>` leaves, which no device dtype states)."""
+    return ViewDesc(scratch_view(near, event, k, 1).alloc, at, (rows, n), (n, 1), dtype, near.device)
+
+
 def operand_rows(op: Operand) -> int | None:
     """How many rows an operand can serve (None for one every row shares)."""
     if isinstance(op, (Param, WitnessParam)):
@@ -215,11 +237,23 @@ def operand_view(op: Operand, i: int) -> ViewDesc | None:
     if isinstance(op, Gather):
         return row_view(op.view, op.indices[i])
     if isinstance(op, GatherMany):   # the gathered rows when they are one ascending run (KV slots of one block range), else the table
-        idxs = list(op.indices[i])
-        if idxs and all(idxs[j + 1] == idxs[j] + 1 for j in range(len(idxs) - 1)):
+        idxs = op.indices[i]
+        if len(idxs) and (idxs.one_run if isinstance(idxs, PrefixRows) else all(idxs[j + 1] == idxs[j] + 1 for j in range(len(idxs) - 1))):
             return rows_view(op.view, idxs[0], idxs[-1] + 1)
         return op.view
     raise TypeError(f"unknown operand {type(op).__name__}")
+
+
+def unstated_reads(operands: tuple, views: list, i: int) -> dict[str, dict[int, Any]]:
+    """What row i's operands read that their one view (``views``, by operand) does not say, by operand: a row's pieces
+    (``operand_pieces``) and the rows gathered off the table, where they are no one ascending run (``gathered_rows``)."""
+    out: dict[str, dict[int, Any]] = {}
+    for j, op in enumerate(operands):
+        if isinstance(op, Pieces):
+            out.setdefault("operand_pieces", {})[j] = op.rows[i]
+        elif isinstance(op, GatherMany) and views[j] is op.view:
+            out.setdefault("gathered_rows", {})[j] = op.indices[i]
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -253,7 +287,8 @@ class Compute:
 class Transparent:
     """`effect`:
         "alias"  the outputs are views of the inputs' storage: no memory-model change (view/reshape/slice/...);
-        "move"   bit-preserving copy: for each row, refs(dst row) := resolved refs(src row) *now*;
+        "move"   bit-preserving copy: for each row, refs(dst row) := resolved refs(src row) *now*; with `token`, of token ids between
+                 integer views of either width (an int64 buffer's 32-bit ids into an int32 one);
         "alloc"  a fresh allocation with undefined contents (empty/zeros before an overwrite);
         "noop"   no value effect (e.g. `aten._record_function_enter`, `aten.is_same_size`)."""
 
@@ -265,6 +300,7 @@ class Transparent:
     hint: str = ""
     kernels: tuple[str, ...] = ()
     pattern: str = ""
+    token: bool = False
 
 
 @dataclass(frozen=True)
@@ -486,3 +522,25 @@ def spec_label(spec: Any) -> str:
         return spec.id
     except AttributeError:
         return repr(spec)
+
+
+_LAYER_RE = re.compile(r"layers\.(\d+)")
+
+
+def layer_of(hint: str) -> int | None:
+    """The layer a hint (`Compute.hint`) names, if any."""
+    m = _LAYER_RE.search(hint or "")
+    return int(m.group(1)) if m else None
+
+
+def tail_of(hint: str) -> str | None:
+    """The op label of a hint: `model.layers.0.self_attn.qkv_proj/model.layers.0.self_attn.qkv_proj.weight` → `qkv_proj`,
+    `model.norm/model.norm.weight` → `norm`, `.../rope.q` → `q`, `.../attn` → `attn`."""
+    if not hint:
+        return None
+    h = hint.split()[0]
+    h = h.split("/")[-1]
+    parts = h.split(".")
+    while len(parts) > 1 and parts[-1] in ("weight", "bias"):   # a weight root name: label by its module
+        parts.pop()
+    return parts[-1] or None

@@ -10,12 +10,10 @@ from typing import Any
 
 import torch
 
+from verity_vllm.observe.events import IDENTITY_ALIAS_OPS as IDENTITY_ALIAS_OPS
+
 _CUDA_MEMORY_TYPE_DEVICE = 2     # cudaMemoryTypeDevice
 
-#: Ops whose output is their input, the same storage and view: a snapshot of their call holds no new value, and the capture
-#: takes none.  ``torch::from_blob`` dispatches ``aten.detach`` on the tensor C++ code just wrapped, whose device may not be
-#: its memory's.
-IDENTITY_ALIAS_OPS = frozenset({"aten.detach.default", "aten.alias.default", "aten.lift_fresh.default"})
 #: The snapshot index's reason for a `device_backed` tensor.
 DEVICE_BACKED = "a CPU tensor whose storage is device memory (torch::from_blob without its device): not readable on the host"
 

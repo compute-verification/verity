@@ -183,9 +183,29 @@ PUBLIC = {
                                             "(SamplerHook), the builder and its channel to the boundary commitment "
                                             "(Builder, Channel), and the rows and salts kept on the node, which "
                                             "benchmarks/serve_tax's plugin installs",
+    "verity_vllm.pipeline.carried_pool": "I1: the carried pool at each of the cut's window edges under vLLM's own OpenAI server: its "
+                                         "general plugin (register, the boundary edge of the engine core's seam), which copies the pool's "
+                                         "index and rows out, configured by VERITY_CARRIED_POOL, and load, which starts a rerun's engine "
+                                         "from an edge; benchmarks/serve_tax serves and reruns under it",
     "verity_vllm.pipeline.cut_plugin": "I1: the carried pool's cut at each window edge under vLLM's own OpenAI server: its "
                                        "general plugin (register, an edge of the engine core's seam) and ASGI middleware "
                                        "(SentFeed), configured by VERITY_CUT, which the trace corpus's cut traces serve under",
+    "verity_vllm.pipeline.window_rerun": "I1: a served window rerun on a second engine from the carried pool it opened: the "
+                                         "engine started once and handed window after window (Rerun), each as the caller "
+                                         "reads it from serving's record (Window, Arrival), the steps a window names "
+                                         "recorded by the observer on every rank (observe, observed); "
+                                         "benchmarks/serve_tax's epoch.py builds the engine an epoch's blocks are "
+                                         "replayed on",
+    "verity_vllm.pipeline.epoch_plugin": "I1: an epoch's record under vLLM's own OpenAI server: its general plugin "
+                                         "(register), configured by VERITY_EPOCH, and the names of an epoch's files; "
+                                         "benchmarks/serve_tax's prod-epoch arm serves under it",
+    "verity_vllm.adapter": "I1: the adapter's interface to Verity's prover: what it registers (Adapter.registration) and "
+                           "each epoch's advice, circuit description and values (Epoch, StageOne, StageTwo), with a "
+                           "described step's units at a rank (expand, digest, first_difference), which "
+                           "benchmarks/serve_tax's epoch.py takes through the protocol's steps and holds to the fold",
+    "verity_vllm.observe.digests": "I1: the digests an observer keeps of the values a replay's steps produce: their records "
+                                   "(DIGEST), as Epoch.interior returns them, and their files, which "
+                                   "benchmarks/serve_tax's tests write as an observer does",
     "verity_vllm.pipeline.scheme_plugin": "I1: schemes turned on by name inside vLLM's own OpenAI server: its general "
                                           "plugin (register) and ASGI middleware (Front), configured by VERITY_PROTOCOLS, "
                                           "which serve-tax's tick arms and the trace corpus serve under",

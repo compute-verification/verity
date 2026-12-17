@@ -28,10 +28,15 @@ def target_of(ctx: StepContext) -> tuple[TargetProfile, bool]:
 
 
 def record_device(ctx: StepContext) -> str | None:
-    """The capture host's device name (`RunHeader.profile["gpu"]["name"]`), None where the header carries none."""
-    gpu = (getattr(getattr(ctx, "header", None), "profile", None) or {}).get("gpu")
+    """The capture host's device name (`RunHeader.profile["gpu"]["name"]`); where the header carries no device document, the
+    name the declared target's card reports (`TargetProfile.device_name`); None where it declares no card either."""
+    header = getattr(ctx, "header", None)
+    gpu = (getattr(header, "profile", None) or {}).get("gpu")
     name = gpu.get("name") if isinstance(gpu, dict) else None
-    return name if isinstance(name, str) and name else None
+    if isinstance(name, str) and name:
+        return name
+    tp, recorded = target_of_header(header)
+    return tp.device_name if recorded else None
 
 
 def vocab_kind(ctx: StepContext, role: str, **statics):

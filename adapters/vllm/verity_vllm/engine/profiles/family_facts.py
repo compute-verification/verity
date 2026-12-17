@@ -315,6 +315,14 @@ FAMILY_FACTS: dict[str, dict[str, Any]] = {
                                   "site": ("flashinfer.prefill", "trtllm_ragged_attention_deepseek"),
                                   "provenance": "the MLA TRTLLM_RAGGED prefill backend calls FlashInfer's ragged MHA for this family's "
                                                 "dense prefill (forward_mha)"},
+            "masked_mha_prefill": {"op": "py.flash_attn_varlen_func.default", "site": ("vllm.vllm_flash_attn", "flash_attn_varlen_func"),
+                                   "kernel": "sm100_hd256_2cta_fmha_forward",
+                                   "provenance": "vllm/model_executor/layers/attention/sparse_mla_attention.py _run_masked_mha imports "
+                                                 "flash_attn_varlen_func at each call and runs FA4's masked forward through it"},
+            "topk_mask": {"op": "py.build_topk_mask.default",
+                          "site": ("vllm.model_executor.layers.attention.sparse_mla_attention", "_build_topk_mask"),
+                          "provenance": "the same module's _run_masked_mha and _try_build_global_mask call _build_topk_mask by module "
+                                        "attribute: the scatter of a chunk's top-k indices into the bit-packed words FA4's mask_mod reads"},
         },
         # (module, class) of the attention whose breakable capture drops its KV writes and of the MTP drafter whose gathered top-k rows
         # its replayed passes lose: what `engine.captured_kv_writes` wraps
@@ -331,6 +339,142 @@ FAMILY_FACTS: dict[str, dict[str, Any]] = {
 #: every family's Python entry points by role (`FAMILY_FACTS[...]["py_entries"]`): the op name the observer records a call under and
 #: the (module, attribute) it patches
 PY_ENTRIES: dict[str, dict[str, Any]] = {role: e for F in FAMILY_FACTS.values() for role, e in F.get("py_entries", {}).items()}
+
+#: what a kernel leaves in the bytes it is handed or returns that is no value, by the op name the observer records its call
+#: under, as `observe.digests` reads it: of the tensor at ``path``, ``unwritten``, the bytes ``from`` up to ``to`` of
+#: each ``row``-byte row, which it stores an indeterminate value in and nothing reads (zeroed); ``scratch``, a buffer it
+#: keeps its own state in for the call alone (not hashed); ``ordered``, a schedule whose order within each run of blocks
+#: of one ``blocks`` id the hardware's atomics decide, ``count`` entries of it in blocks of ``block_size`` over
+#: ``pairs``'s entries (put in ascending order within each run, and the entries past ``count`` set to the pad id
+#: ``pairs`` has as many entries as, as the kernel's own fill does). And of the tensors it is handed, ``writes``, those it
+#: writes (any other it only reads: no value of it, not hashed), and ``rows``, by a buffer's path, the rows of its first
+#: dimension it writes (only those hashed): an ``index`` argument's entries divided by the ``per`` argument, the
+#: first as many as the ``count`` argument has elements, or the first as many as the launch's ``grid`` has programs
+#: along that axis. Each fact cites the code it is read from (``provenance``).
+KERNEL_FACTS: dict[str, dict[str, Any]] = {
+    "_flashmla_C.sparse_decode_fwd.default": {
+        "path": "outs[2]", "unwritten": {"row": 32, "from": 28, "to": 32}, "writes": ["args[12]"],
+        "provenance": "FlashMLA csrc params.h DecodingSchedMeta (32 bytes: seven ints and int _pad[1]); "
+                      "get_decoding_sched_meta.cu stores each row as a whole local struct whose _pad no line sets, and no kernel "
+                      "reads it. csrc/api/api.cpp's schema marks out_ (args[12]) alone as written (Tensor(c!)?); "
+                      "csrc/api/sparse_decode.h writes tile_scheduler_metadata and num_splits only where they are not handed, "
+                      "into new tensors it returns, and flash_mla_interface.py hands the thirteen arguments by place",
+    },
+    "vllm.models.deepseek_v32.common.kernels._fused_norm_rope_kernel": {
+        "writes": ["args.q_c_out_ptr", "args.kv_out_ptr", "args.kpe_out_ptr", "args.index_k_out_ptr", "args.topk_indices_ptr",
+                   "args.indexer_cache_ptr", "args.indexer_cache_scale_ptr", "args.mla_cache_ptr", "args.mla_cache_ds_scale_ptr",
+                   "args.mla_cache_ds_rope_ptr"],
+        "rows": {"args.topk_indices_ptr": {"count": "pos_ptr"},
+                 **{f"args.{c}": {"index": "slot_mapping_ptr", "per": "MLA_CACHE_BLOCK_SIZE"}
+                    for c in ("mla_cache_ptr", "mla_cache_ds_scale_ptr", "mla_cache_ds_rope_ptr")},
+                 **{f"args.{c}": {"index": "slot_mapping_ptr", "per": "indexer_cache_block_size"}
+                    for c in ("indexer_cache_ptr", "indexer_cache_scale_ptr")}},
+        "provenance": "vLLM d9105ea80 models/deepseek_v32/common/kernels.py: the kernel stores to q_c_out, kv_out, kpe_out and "
+                      "index_k_out at the token's row, fills topk_indices' row of each token (program_id(0), as many as "
+                      "positions: fused_norm_rope's grid) with -1 where HAS_INDEXER, and writes the MLA cache (its fp8, fp32 and bf16 views of one "
+                      "buffer) and the indexer cache (values and scales) only in the block slot_mapping's entry names, slot // "
+                      "block size (MLA_CACHE_BLOCK_SIZE, indexer_cache_block_size: each cache's shape[1]), a negative slot none, "
+                      "and nothing without a slot mapping; it loads every other pointer",
+    },
+    "vllm.v1.attention.backends.mla.indexer.PrepareUniformDecodeKernel.kernel": {
+        "writes": ["args.decode_seq_lens_ptr", "args.expanded_block_table_ptr", "args.decode_lens_ptr"],
+        "rows": {f"args.{c}": {"grid": 0} for c in ("decode_seq_lens_ptr", "expanded_block_table_ptr", "decode_lens_ptr")},
+        "provenance": "vLLM d9105ea80 v1/attention/backends/mla/indexer.py PrepareUniformDecodeKernel.kernel: program idx "
+                      "(program_id(0)) stores decode_seq_lens[idx], row idx of expanded_block_table (expanded_bt_stride "
+                      "entries, its block table row's copy) and decode_lens[idx]; it loads seq_lens and block_table. Its launcher's grid is "
+                      "(num_decode_tokens,), and each buffer is the builder's whole one (max_num_batched_tokens rows)",
+    },
+    "vllm.v1.attention.backends.mla.sparse_utils.ConvertReqIndexToGlobalIndexKernel.kernel": {
+        "writes": ["args.out_ptr", "args.valid_count_ptr"],
+        "provenance": "vLLM d9105ea80 v1/attention/backends/mla/sparse_utils.py ConvertReqIndexToGlobalIndexKernel.kernel: it "
+                      "stores to out_ptr and valid_count_ptr (a store or an atomic add) and loads every other pointer",
+    },
+    "vllm.v1.attention.backends.mla.indexer.BuildPrefillChunkMetadataKernel.kernel": {
+        "writes": ["args.token_to_seq_ptr", "args.cu_compressed_seq_len_ks_ptr", "args.cu_compressed_seq_len_ke_ptr"],
+        "provenance": "vLLM d9105ea80 v1/attention/backends/mla/indexer.py BuildPrefillChunkMetadataKernel.kernel: it stores to "
+                      "cu_compressed_seq_len_ks, cu_compressed_seq_len_ke and token_to_seq and loads every other pointer",
+    },
+    "vllm.v1.worker.block_table.ComputeSlotMappingKernel.kernel": {
+        "writes": ["args.slot_mapping_ptr"],
+        "provenance": "vLLM d9105ea80 v1/worker/block_table.py ComputeSlotMappingKernel.kernel: its only stores are to "
+                      "slot_mapping (each request's slots, and the pad id past the step's tokens); it loads query_start_loc, "
+                      "positions and block_table",
+    },
+    "vllm.v1.spec_decode.utils.eagle_step_slot_mapping_metadata_kernel": {
+        "writes": ["args.seq_lens_ptr", "args.out_clamped_positions_ptr", "args.out_slot_mapping_ptr"],
+        "provenance": "vLLM d9105ea80 v1/spec_decode/utils.py: it stores to out_clamped_positions, out_slot_mapping and "
+                      "seq_lens (in place) and loads positions and block_table",
+    },
+    "vllm.v1.spec_decode.utils.eagle_prepare_inputs_padded_kernel": {
+        "writes": ["args.token_indices_to_sample_ptr", "args.num_rejected_tokens_gpu_ptr"],
+        "provenance": "vLLM d9105ea80 v1/spec_decode/utils.py: it stores to token_indices_to_sample and num_rejected_tokens_gpu "
+                      "and loads cu_num_draft_tokens, valid_sampled_tokens_count and query_start_loc_gpu",
+    },
+    "vllm.v1.spec_decode.utils.eagle_prepare_next_token_padded_kernel": {
+        "writes": ["args.next_token_ids_ptr", "args.valid_sampled_tokens_count_ptr"],
+        "provenance": "vLLM d9105ea80 v1/spec_decode/utils.py: it stores to next_token_ids and valid_sampled_tokens_count and "
+                      "loads sampled_token_ids, discard_request_mask and backup_next_token_ids",
+    },
+    "vllm.model_executor.layers.fused_embed_norm._fused_embed_norm_kernel": {
+        "writes": ["args.out_ptr", "args.normed_ptr"],
+        "provenance": "vLLM d9105ea80 model_executor/layers/fused_embed_norm.py: it stores to out and, under HAS_NORM, normed",
+    },
+    "vllm.model_executor.layers.fused_embed_norm._fused_embed_eh_norm_kernel": {
+        "writes": ["args.out_ptr"],
+        "provenance": "vLLM d9105ea80 model_executor/layers/fused_embed_norm.py: its only stores are to out",
+    },
+    "vllm.models.deepseek_v32.common.kernels._fused_q_kernel": {
+        "writes": ["args.mqa_q_fp8_ptr", "args.q_pe_out_ptr", "args.index_q_fp8_ptr", "args.index_weights_out_ptr"],
+        "provenance": "vLLM d9105ea80 models/deepseek_v32/common/kernels.py: it stores to mqa_q_fp8, q_pe_out, index_q_fp8 and "
+                      "index_weights_out, and loads positions, the caches of cos and sin, q_pe, index_q, ql_nope, q_scale and "
+                      "index_weights",
+    },
+    "vllm.v1.sample.rejection_sampler.rejection_greedy_sample_kernel": {
+        "writes": ["args.output_token_ids_ptr"],
+        "provenance": "vLLM d9105ea80 v1/sample/rejection_sampler.py: its only stores are to output_token_ids",
+    },
+    "vllm.v1.sample.rejection_sampler.rejection_random_sample_kernel": {
+        "writes": ["args.output_token_ids_ptr"],
+        "provenance": "vLLM d9105ea80 v1/sample/rejection_sampler.py: its only stores are to output_token_ids",
+    },
+    "vllm.v1.sample.rejection_sampler.expand_kernel": {
+        "writes": ["args.output_ptr"],
+        "provenance": "vLLM d9105ea80 v1/sample/rejection_sampler.py: its only store is to output",
+    },
+    "vllm.v1.sample.rejection_sampler.sample_recovered_tokens_kernel": {
+        "writes": ["args.output_token_ids_ptr"],
+        "provenance": "vLLM d9105ea80 v1/sample/rejection_sampler.py: its only store is to output_token_ids",
+    },
+    "py.trtllm_batch_decode_with_kv_cache_mla.default": {
+        "path": "kwargs.workspace_buffer", "scratch": True, "writes": [],
+        "provenance": "FlashInfer 0.6.18 flashinfer/mla/_core.py trtllm_batch_decode_with_kv_cache_mla: the workspace holds "
+                      "its kernels' semaphores and partial results for the launch, and it loads query, kv_cache, block_tables "
+                      "and seq_lens; vLLM d9105ea80 v1/attention/backends/mla/flashinfer_mla_sparse.py hands it by keyword "
+                      "with no out and no lse, so its results are new tensors it returns",
+    },
+    "_C_cache_ops.cp_gather_indexer_k_quant_cache.default": {
+        "writes": ["args[1]", "args[2]"],
+        "provenance": "vLLM d9105ea80 csrc/libtorch_stable/torch_bindings.cpp: the schema marks dst_k and dst_scale alone as "
+                      "written (Tensor!), and cache_kernels.cu's kernel loads kv_cache, block_table and cu_seq_lens",
+    },
+    "verity_dsa_topk.top_k_per_row_prefill.default": {
+        "writes": ["args[3]"],
+        "provenance": "benchmarks/dsa_topk selectors.patch: the schema marks indices alone as written (Tensor!); the kernel "
+                      "loads logits, rowStarts and rowEnds",
+    },
+    "verity_dsa_topk.persistent_topk.default": {
+        "path": "args[3]", "scratch": True,
+        "provenance": "benchmarks/dsa_topk selectors.patch, csrc/libtorch_stable/persistent_topk.cuh: the workspace holds the "
+                      "groups' RadixRowState (histograms, arrival and output counters) the CTAs of one row share within the call",
+    },
+    "_moe_C.moe_align_block_size.default": {
+        "path": "args[3]", "ordered": {"pairs": "args[0]", "block_size": "args[2]", "blocks": "args[4]", "count": "args[5]"},
+        "provenance": "vllm/model_executor/layers/fused_moe/moe_align_block_size.py hands (topk_ids, num_experts, block_size, "
+                      "sorted_ids, expert_ids, num_tokens_post_pad); csrc/moe/moe_align_sum_kernels.cu past 1024 pairs or 64 "
+                      "experts places each pair at atomicAdd(&cumsum_buffer[expert], 1), and fused_moe_kernel reads no entry "
+                      "past num_tokens_post_pad and computes each pair's row alone",
+    },
+}
 
 #: `model_type`s whose vLLM d9105ea80 implementation this table describes; anything else refuses (no silently mis-fitted profile).
 FAMILIES: tuple[str, ...] = tuple(FAMILY_FACTS)
@@ -415,4 +559,4 @@ def table() -> list[dict[str, Any]]:
     return rows
 
 
-__all__ = ["FAMILY_FACTS", "FAMILIES", "PY_ENTRIES", "RETIRED", "family_of", "facts_for", "resolve_facts", "header_checks", "table", "math"]
+__all__ = ["FAMILY_FACTS", "FAMILIES", "KERNEL_FACTS", "PY_ENTRIES", "RETIRED", "family_of", "facts_for", "resolve_facts", "header_checks", "table", "math"]

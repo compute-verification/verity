@@ -147,5 +147,5 @@
 "SparseMlaHeadValues_v2{NVIS=64,FIRST=true,BN=64,DOT={\"fn\":\"HopperBF16WgmmaDot16_v2\"},G=64,C=5}": {"bytes": 1051077, "gb": 0.1, "largest": ["HopperBF16WgmmaDot16_v2", 545648], "run": "r20261119-161305-ec73", "seconds": 1.2},
 "SparseMlaHeadValues_v2{NVIS=64,FIRST=true,BN=64,DOT={\"fn\":\"HopperBF16WgmmaDot16_v2\"},G=64,C=6}": {"bytes": 1051077, "gb": 0.1, "largest": ["HopperBF16WgmmaDot16_v2", 545648], "run": "r20261119-161305-ec73", "seconds": 1.2},
 "SparseMlaHeadValues_v2{NVIS=64,FIRST=true,BN=64,DOT={\"fn\":\"HopperBF16WgmmaDot16_v2\"},G=64,C=7}": {"bytes": 1051077, "gb": 0.1, "largest": ["HopperBF16WgmmaDot16_v2", 545648], "run": "r20261119-161305-ec73", "seconds": 1.2},
-"SparseMlaSplitEnd_v1{DV=64,INV={\"fn\":\"Fa3InvSum_v1\"},SCALE={\"f64\":\"0x1.0000000000000p-4\"}}": {"bytes": 1023620, "gb": 0.79, "largest": ["F32FmaFtz_v3", 365666], "run": "r20261119-161305-ec73", "seconds": 3.3}
+"SparseMlaSplitEnd_v1{DV=64,INV={\"fn\":\"Fa3InvSum_v1\"},SCALE={\"f64\":\"0x1.0000000000000p-4\"}}": {"bytes": 1023796, "gb": 0.77, "largest": ["F32FmaFtz_v3", 365666], "run": "r20261216-204001-26a9", "seconds": 6.1}
 }}

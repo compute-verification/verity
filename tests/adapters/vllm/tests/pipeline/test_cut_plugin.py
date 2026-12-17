@@ -42,7 +42,7 @@ class Req:
     def __init__(self, i: int, prompt: int = 6, max_tokens: int = 9, **params):
         self.request_id, self.num_prompt_tokens, self.max_tokens = f"req-{i}", prompt, max_tokens
         self.num_output_tokens = self.num_computed_tokens = self.num_in_flight_tokens = 0
-        self.num_output_placeholders = 0
+        self.num_output_placeholders = self.num_preemptions = 0
         self.status, self.sampling_params = "WAITING", NS(**params)
         self.preempted: list[bool] = []
 
@@ -77,6 +77,7 @@ class Sched:
         assert r.status == "RUNNING" and r.num_in_flight_tokens == 0
         self.held.pop(r.request_id, None)
         r.status, r.num_computed_tokens = "PREEMPTED", 0
+        r.num_preemptions += 1
         r.preempted.append(drop_stale_output)
         self.waiting.prepend_request(r)
         self.reset_preempted_req_ids.add(r.request_id)

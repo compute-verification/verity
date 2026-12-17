@@ -56,6 +56,7 @@ from verity_vllm.observe.fold.patterns import (
     base_op,
     bound_args,
     classify_transparent,
+    draft,
     find_descendants,
     is_row_major,
     op_name,
@@ -156,7 +157,9 @@ def scope_group(node: TreeNode, ctx: StepContext, kernels: list[TreeNode], parts
 
 def scope_hidden(node: TreeNode, ctx: StepContext, H: int) -> tuple[ViewDesc, list[ViewDesc]] | Unsupported:
     """`moe_forward_shared`'s hidden states, which are also its router logits and shared-expert input (the runner holds the gate): a
-    row-major bf16 [M,H] view over exactly the step's token rows; and its (shared, routed) outputs."""
+    row-major bf16 [M,H] view over exactly the step's token rows, or over a launch at the padded row count of the step or of a
+    later draft pass (`draft.padded`: each row is still a function of its own inputs, and nothing reads a padding row's); and its
+    (shared, routed) outputs."""
     sa = bound_args(node)
     hidden, logits, sx = sa.get("hidden_states"), sa.get("router_logits"), sa.get("shared_experts_input")
     if not (isinstance(hidden, ViewDesc) and isinstance(logits, ViewDesc) and isinstance(sx, ViewDesc)) or not (_same(logits, hidden) and _same(sx, hidden)):
@@ -165,8 +168,8 @@ def scope_hidden(node: TreeNode, ctx: StepContext, H: int) -> tuple[ViewDesc, li
     M = hidden.shape[0]
     if hidden.rank != 2 or hidden.shape[1] != H or hidden.dtype != "bfloat16" or not is_row_major(hidden):
         return unsupported(node, "moe_forward_shared hidden_states is not a row-major bf16 [M,H] view", hidden=repr(hidden), H=H)
-    if len(ctx.start.rows) != M or ctx.start.num_tokens != ctx.start.num_tokens_padded:
-        return unsupported(node, "MoE rows are not exactly the step's token rows (padding rows would reach the router)",
+    if not draft.padded(ctx, M):
+        return unsupported(node, "MoE rows are neither the step's token rows nor its padded launch's",
                            M=M, rows=len(ctx.start.rows), num_tokens=ctx.start.num_tokens, num_tokens_padded=ctx.start.num_tokens_padded)
     outs = node.output_views()
     if len(outs) != 2:
@@ -185,7 +188,7 @@ def shared_expert(node: TreeNode, ctx: StepContext, mms: tuple[TreeNode, TreeNod
     for mm, K, N, what in ((mms[0], H, 2 * SI, "gate_up"), (mms[1], SI, H, "down")):
         if what == "down":
             sr, aop = act_pattern.match(act, ctx), op_name(act.op)
-            if not isinstance(sr, Compute) or sr.rows != len(ctx.start.rows) or any(sr.spec.bindings.get(k) != v for k, v in want.items()):
+            if not isinstance(sr, Compute) or sr.rows != hidden.shape[0] or any(sr.spec.bindings.get(k) != v for k, v in want.items()):
                 return unsupported(node, f"the shared expert's {aop} did not resolve as {act_pattern.kind}{want} on the token rows",
                                    child_id=act.id, child_reason=getattr(sr, "reason", None), want=want)
             if not _same(whole_view(sr.operands[0]), prev):
@@ -212,8 +215,8 @@ def shared_expert(node: TreeNode, ctx: StepContext, mms: tuple[TreeNode, TreeNod
 def scope_gate(node: TreeNode, ctx: StepContext, gate: TreeNode | None, before: TreeNode, router: str, scores: Any, beside: str | None,
                hidden: ViewDesc, hint: str, E: int, H: int, gate_spec: Callable | None, pattern: str) -> tuple[int, Compute] | Unsupported:
     """The router gate writing the f32 [M,E] `scores` the `router` reads: the in-scope `aten.mm.dtype` `gate` (cuBLAS), or, with no mm,
-    the cuteDSL kernel bound by the `aten.empty` it fills ahead of `before` (the shared expert's first GEMM), over `<gate>.weight` of the
-    module whose weight `beside` the router reads.  `gate_spec(K, N, M, tier)` overrides the Build's Definition (`served_gate_spec`)."""
+    the cuteDSL kernel bound by the `aten.empty` it fills ahead of `before` (the call that reads the scores: vLLM runs the gate on either
+    side of the shared expert), over `<gate>.weight` of the module whose weight `beside` the router reads.  `gate_spec(K, N, M, tier)` overrides the Build's Definition (`served_gate_spec`)."""
     M = hidden.shape[0]
     if not isinstance(scores, ViewDesc):
         return unsupported(node, f"{router}'s scores are not a view", scores=repr(scores))
@@ -238,8 +241,8 @@ def scope_gate(node: TreeNode, ctx: StepContext, gate: TreeNode | None, before: 
                                      f"M <= {CUTEDSL_MAX_TOKENS} (RunHeader.profile.backends.moe_gate_ll_bf16_gemm)", M=M)
         made = [n for n in node.walk() if n is not node and not n.is_triton and any(v.alloc == scores.alloc for v in n.output_views())]
         if len(made) != 1 or base_op(made[0].op) != "aten.empty" or not made[0].id < before.id:
-            return unsupported(node, f"the scores {router} reads are not one in-scope aten.empty ahead of the shared expert (the cuteDSL "
-                                     "gate's output)", writers=[(n.id, n.op) for n in made])
+            return unsupported(node, f"the scores {router} reads are not one in-scope aten.empty ahead of it (the cuteDSL gate's output)",
+                               writers=[(n.id, n.op) for n in made], reader=before.id)
         at = made[0]
         root = ctx.root_named(f"{beside.rsplit('.', 1)[0]}.weight") if beside else None
         w = root.view if root is not None else None
@@ -391,7 +394,7 @@ class MoEFusedSharedExpertsFp8(MoEFusedExpertsFp8):
         """The router gate: the in-scope `aten.mm.dtype` (cuBLAS), or, with no mm, the cuteDSL kernel bound by the empty it fills."""
         C, ra = self.config, bound_args(sc.router)
         bias: Any = ra.get("bias")   # None where the router binds none, which `_router` has refused
-        return scope_gate(node, ctx, sc.gate, sc.mms[0], K_ROUTER_OP, ra.get("scores"), _weight_root(ctx, bias), hidden, hint,
+        return scope_gate(node, ctx, sc.gate, sc.router, K_ROUTER_OP, ra.get("scores"), _weight_root(ctx, bias), hidden, hint,
                           C["NUM_EXPERTS"], C["H"], self.gate_spec, self.name)
 
     def _routed(self, node, ctx, sc: _Scope, hidden: ViewDesc, outs, hint) -> list[tuple[int, Any]] | Unsupported:
@@ -491,7 +494,9 @@ def served_gate_spec(tp, K: int, N: int, M: int, tier: str) -> tuple[Any, tuple[
     when vLLM dispatches another tier there, the cuBLAS shape and M have no captured route, or the target registers no served
     `GateLinear` (`targets.router_gemm_tier`) or is batch-invariant."""
     from verity_vllm.definitions.registry import bf16_gemm_check
-    from verity_vllm.program.frontend.rules.vllm_bindings.observations import active_device_name
+    from verity_vllm.program.frontend.rules.vllm_bindings.observations import (
+        active_device_name,
+    )
 
     if tp.batch_invariant or T.kernel_refusal(tp, "router_gemm") is not None:
         return None

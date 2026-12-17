@@ -4,6 +4,7 @@ toy pattern set, folded into `Captured_v1{PROFILE, WORKLOAD}` and compared with 
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 from dataclasses import dataclass
 
@@ -24,6 +25,7 @@ from verity_vllm.observe.events import (
     StepLink,
     StepStart,
     StorageAlloc,
+    StorageFree,
     TritonLaunch,
     ViewDesc,
 )
@@ -31,6 +33,10 @@ from verity_vllm.observe.fold import fold as fold_mod
 from verity_vllm.observe.fold.fold import FoldError, fold
 from verity_vllm.observe.fold.memory import Unresolved
 from verity_vllm.observe.fold.patterns.norms import eps_input
+from verity_vllm.observe.fold.patterns.transparent import (
+    classify_transparent,
+    widened_source,
+)
 from verity_vllm.observe.fold.resolver import (
     Compute,
     Gather,
@@ -38,6 +44,7 @@ from verity_vllm.observe.fold.resolver import (
     Group,
     Pattern,
     PerRow,
+    Pieces,
     Profile,
     Shared,
     Supplied,
@@ -133,8 +140,9 @@ class Ids:
 
 
 def step_events(step: int, positions: list[int], ids: Ids, base_alloc: int, sampled: int, ids_dtype: str = I32D,
-                extra_unknown_op: bool = False, skip_norm0: bool = False):
-    """One engine step over `positions` (contiguous, one request): the b1 kernel sequence as raw events."""
+                extra_unknown_op: bool = False, skip_norm0: bool = False, widened: bool = False):
+    """One engine step over `positions` (contiguous, one request): the b1 kernel sequence as raw events. ``widened``: the
+    sampler selects of the logits' float32 copy, and the device frees the logits once they are copied."""
     M = len(positions)
     R = 1
     p0 = positions[0]
@@ -204,17 +212,23 @@ def step_events(step: int, positions: list[int], ids: Ids, base_alloc: int, samp
     dispatch("_C.fused_add_rms_norm.default", [down, hidden, W_NORM, 1e-5], {}, None, "model.norm")
     dispatch("aten.index.default", [down, [ViewDesc(A_POS, 0, (R,), (1,), I64D, "cuda:0")]], {}, gathered, "model")
     mm(gathered, A_EMBED, 16, 16, logits, "lm_head")
-    dispatch("aten.argmax.default", [logits], {"dim": -1}, sampled_v, None, phase="sample")
+    selected = logits
+    if widened:
+        selected = V(next(a), (R, 16), dtype="float32")
+        evs.append(StorageAlloc(selected.alloc, 0x10000 + selected.alloc * 0x100, selected.numel * selected.itemsize, "cuda:0", 0, "op"))
+        dispatch("aten.to.dtype", [logits, "float32"], {}, selected, None, phase="sample")
+        evs.append(StorageFree(logits.alloc))
+    dispatch("aten.argmax.default", [selected], {"dim": -1}, sampled_v, None, phase="sample")
     evs.append(SampleEnd(step, logits, [sampled], sampled_v))
     evs.append(StepEnd(step))
     return evs
 
 
-def toy_log(ids_dtype: str = I32D, extra_unknown_op: bool = False, skip_norm0: bool = False):
+def toy_log(ids_dtype: str = I32D, extra_unknown_op: bool = False, skip_norm0: bool = False, widened: bool = False):
     ids = Ids()
     evs = preamble()
-    evs += step_events(0, [0, 1], ids, 20, SAMPLED[0], ids_dtype, extra_unknown_op, skip_norm0)
-    evs += step_events(1, [2], ids, 40, SAMPLED[1], ids_dtype)
+    evs += step_events(0, [0, 1], ids, 20, SAMPLED[0], ids_dtype, extra_unknown_op, skip_norm0, widened)
+    evs += step_events(1, [2], ids, 40, SAMPLED[1], ids_dtype, widened=widened)
     return evs
 
 
@@ -598,6 +612,23 @@ def test_a_move_between_widths_is_refused(memory):
         fold(toy_log(), Profile("toy", pats, dict(C), weight_field, False), strict=True, with_program=False)
 
 
+def test_a_move_of_token_ids_crosses_integer_widths_and_no_other_move_does():
+    """`_Fold._move_reads`: an int64 buffer's ids move into an int32 one only where the move says they are token ids."""
+    class Reads:
+        def _read_operand(self, op, i):
+            return Affine("n", 7, i, 1)
+
+    def view(dtype):
+        return ViewDesc(3 if dtype == "int64" else 4, 0, (2,), (1,), dtype, "cuda:0")
+
+    move = Transparent("move", (), src=PerRow(view("int64")), dst=PerRow(view("int32")), rows=2, hint="bonus", token=True)
+    dst, refs = fold_mod._Fold._move_reads(Reads(), move)
+    assert dst == move.dst and [list(r) for r in refs] == [[("n", 7, 0)], [("n", 7, 1)]]
+    for off in (dataclasses.replace(move, token=False), dataclasses.replace(move, dst=PerRow(view("float32")))):
+        with pytest.raises(FoldError, match=r"move between widths int64 -> (int32|float32) \(bonus\)"):
+            fold_mod._Fold._move_reads(Reads(), off)
+
+
 def test_step_link_and_kv_provenance(memory):
     r = fold(toy_log(), toy_profile(), strict=True)
     nodes = r.body.nodes
@@ -642,6 +673,40 @@ def test_int64_token_buffers_are_admitted(memory):
     assert list(r.body.nodes[emb1].args[0].refs) == [("n", ts0, 0)]
 
 
+def test_an_int64_token_read_as_a_piece_is_admitted_as_one_read_as_a_row_is(memory):
+    """A token operand put together of pieces (a verify's argmaxes then its bonus id) reads vLLM's int64 buffers as
+    the row operand does: the piece's words are 32-bit ids."""
+    def pieces(node, ctx):
+        if node.op != "aten.embedding.default":
+            return None
+        w, idx = node.args
+        rows = tuple((ViewDesc(idx.alloc, idx.offset + i * idx.strides[0], (1,), (1,), idx.dtype, idx.device),) for i in range(idx.shape[0]))
+        return Compute(bind(b1.Embedding, V=C["V"], H=C["H"]), idx.shape[0], (Pieces(rows), Shared(w)), (PerRow(node.outs),), (node.id,), "")
+
+    profile = Profile("toy", [Pat("embedding", pieces), *PATTERNS[1:]], dict(C), weight_field, False)
+    r, whole = fold(toy_log(ids_dtype=I64D), profile, strict=True), fold(toy_log(ids_dtype=I64D), toy_profile(), strict=True)
+    assert not r.errors and r.report.unsupported == 0
+    assert [repr(n.args) for n in r.body.nodes] == [repr(n.args) for n in whole.body.nodes]
+
+
+def test_the_source_of_an_exact_widening_is_read_after_the_device_frees_it(memory):
+    """A sampler selects of ``logits[rows].to(float32)``: the Definition reads the bf16 rows, which the device frees
+    once they are copied, so the fold holds them until their copy is freed or the step ends."""
+    def widen(node, ctx):
+        return classify_transparent(node, ctx) if node.op == "aten.to.dtype" else None
+
+    def argmax(node, ctx):
+        if node.op != "aten.argmax.default":
+            return None
+        logits = widened_source(node.args[0], ctx)
+        return Compute(bind(b1.TokenSelect, V=C["V"]), logits.shape[0], (PerRow(logits),), (PerRow(node.outs),), (node.id,), "sampler")
+
+    profile = Profile("toy", [*PATTERNS[:-1], Pat("widen", widen), Pat("argmax", argmax)], dict(C), weight_field, False)
+    r, plain = fold(toy_log(widened=True), profile, strict=True), fold(toy_log(), toy_profile(), strict=True)
+    assert not r.errors and r.report.unsupported == 0
+    assert [repr(n.args) for n in r.body.nodes] == [repr(n.args) for n in plain.body.nodes]
+
+
 def test_a_served_id_with_a_nonzero_high_word_is_refused(memory):
     """vLLM serves int64 ids and the circuit's id is a 32-bit word, which each served id must be zero-extended
     (`sampling_event.circuit_token_id`): the Match's fold refuses the sample, not only the hook."""
@@ -683,3 +748,28 @@ def test_structure_matches_serve_v4_up_to_final_norm_rows(memory):
     assert r.body.nodes[extra[0]["index"]].name == "t=0/norm"  # the final norm vLLM applies to every prefill row
     assert rep["weights_binding"]["embed"] == "embed" and rep["weights_binding"]["layers[0].qkv_w"] == "layers[0].qkv_w"
     assert rep["node_bijection"] == len(r.body.nodes) - 1
+
+
+def test_a_log_of_later_steps_alone_folds_with_what_they_read_of_earlier_ones_carried_in(memory):
+    """The decode step without the prefill before it: the token it embeds and the K/V rows its attention reads were
+    written before the log began. Without ``carried`` those reads are unresolved and the step's calls after them are
+    lost; with it they are leaves of the `carried_<bits>` parameters and every call of the step is folded."""
+    ids = Ids()
+    step_events(0, [0, 1], ids, 20, SAMPLED[0])
+    evs = preamble() + step_events(1, [2], ids, 40, SAMPLED[1])
+    whole = fold(toy_log(), toy_profile(), strict=False, with_program=False, check_widths=False)
+    lost = fold(evs, toy_profile(), strict=False, with_program=False, check_widths=False)
+    assert lost.unresolved >= 1 and len(instance_nodes(lost, step=1)) < len(instance_nodes(whole, step=1))
+    r = fold(evs, toy_profile(), strict=False, with_program=False, check_widths=False, carried=True)
+    assert [e for e in r.errors if e["class"] != "TokenWiring"] == [] and r.unresolved == 0
+    assert sorted(m["spec"] for m in r.instances) == sorted(m["spec"] for m in instance_nodes(whole, step=1))
+    names = [n for n, _ in r.params]
+    assert names == ["prompt", "carried_8", "carried_16", "carried_32", "carried_64", "weights"]
+    carried = dict(r.params)
+    # the decode row's token, and of each cache the two rows the step reads and did not write: a gathered read carries its rows
+    assert carried["carried_32"] == Array(1, Value(32)) and carried["carried_16"] == Array(2 * 2 * 8, Value(16))
+    att = instance_nodes(r, spec_prefix="Attention_v3")[0]
+    k_refs = list(r.body.nodes[att["node"]].args[1].refs)
+    assert [x[:2] for x in k_refs[:16]] == [("p", names.index("carried_16"))] * 16 and k_refs[16][0] == "n"
+    with pytest.raises(FoldError, match="StepLink to step 0 whose sampler output"):
+        fold(evs, toy_profile(), strict=True, with_program=False, carried=True)

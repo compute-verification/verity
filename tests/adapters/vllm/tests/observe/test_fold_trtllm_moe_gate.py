@@ -23,5 +23,5 @@ def test_the_b300_gate_binds_the_cc10_ll_bf16_table_and_the_pins_cublas_route(mo
     assert spec_label(spec(6144, 256, 2, GATE_CUTEDSL)[0]) == "LlBf16DotprodGemm_v1{N=256,K=6144,BS=128,VEC=8,FMA=1}"
     assert spec_label(spec(6144, 256, 12, GATE_CUTEDSL)[0]) == ("LlBf16SplitKGemm_v1{N=256,K=6144,SPLIT_K=8,TILE_K=256,WARPS=4,"
                                                                 "DOT=HopperBF16WgmmaDot16_v1}")
-    assert spec(6144, 256, 17, GATE_CUTEDSL) is None and spec(6144, 256, 128, GATE_CUBLAS) is None
+    assert spec(6144, 256, 17, GATE_CUTEDSL) is None and spec(6144, 256, 16385, GATE_CUBLAS) is None, "a row count the pin does not hold"
     assert spec_label(spec(6144, 256, 32, GATE_CUBLAS)[0]).startswith("CublasSplitKGemmF32Out")

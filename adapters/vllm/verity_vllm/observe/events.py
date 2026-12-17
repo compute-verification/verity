@@ -35,10 +35,19 @@ from typing import Any
 
 from verity_vllm.records.schema_ids import CAPTURE_LOG_SCHEMA
 
-__all__ = ["REJECTED", "DispatchEnter", "DispatchExit", "Event", "Note", "Root", "RunEnd", "RunHeader", "SampleEnd", "StepEnd",
-           "StepLink", "StepStart", "StorageAlloc", "StorageFree", "TritonLaunch", "ViewDesc", "views_in"]
+__all__ = ["IDENTITY_ALIAS_OPS", "REJECTED", "ROOTS_EVENT", "ROOT_PATH", "DispatchEnter", "DispatchExit", "Event", "Note", "Root", "RunEnd", "RunHeader",
+           "SampleEnd", "StepEnd", "StepLink", "StepStart", "StorageAlloc", "StorageFree", "TritonLaunch", "ViewDesc", "views_in"]
 
 SCHEMA = CAPTURE_LOG_SCHEMA
+
+#: Ops whose output is their input, the same storage and view: a snapshot of their call holds no new value, and the capture
+#: takes none.  ``torch::from_blob`` dispatches ``aten.detach`` on the tensor C++ code just wrapped, whose device may not be
+#: its memory's.
+IDENTITY_ALIAS_OPS = frozenset({"aten.detach.default", "aten.alias.default", "aten.lift_fresh.default"})
+
+#: A snapshot of a root no call is handed (a weight a kernel reads inside another call) is listed under this event, which is
+#: before every call, and under this prefix and the root's name as its path.
+ROOTS_EVENT, ROOT_PATH = -1, "root:"
 
 # torch dtype name (without the "torch." prefix) -> bytes per element.  The pure side never imports torch.
 DTYPE_BYTES: dict[str, int] = {
@@ -52,7 +61,7 @@ DTYPE_BITS: dict[str, int] = {k: 8 * v for k, v in DTYPE_BYTES.items()}
 DTYPE_BITS["bool"] = 8
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ViewDesc:
     """A physical tensor view.  `offset` is the storage offset in *elements of `dtype`* (torch `storage_offset()`).
     Logical element `(i_0, ..., i_{r-1})` lives at storage element `offset + sum(i_k * strides[k])`."""
@@ -65,8 +74,8 @@ class ViewDesc:
     device: str
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "shape", tuple(int(s) for s in self.shape))
-        object.__setattr__(self, "strides", tuple(int(s) for s in self.strides))
+        object.__setattr__(self, "shape", tuple(map(int, self.shape)))
+        object.__setattr__(self, "strides", tuple(map(int, self.strides)))
         if len(self.shape) != len(self.strides):
             raise ValueError(f"shape/strides rank mismatch: {self.shape} vs {self.strides}")
         if self.dtype not in DTYPE_BYTES:
@@ -190,6 +199,8 @@ class StepStart:
     #   {"layers": [layer names], "block_size": int, "block_tables": {request -> page ids}, "slot_mapping": [per token row]}
     # None (old logs) or a single entry: one group, the legacy fields are complete.
     kv_groups: list[dict] | None = None
+    #: request -> its seeded generator's offset as the step's sampling finds it (None: old logs)
+    generators: dict[str, int] | None = None
 
 
 #: the id vLLM's rejection sampler leaves in each slot past a request's first rejected draft (`PLACEHOLDER_TOKEN_ID`)
@@ -305,10 +316,17 @@ def _dec(x: Any) -> Any:
     return x
 
 
+#: fields a log holds only where its capture stated them, so an older log's event encodes to the bytes it was read from
+_ABSENT_WHEN_NONE = {("StepStart", "generators")}
+
+
 def to_json(ev: Event) -> dict:
-    d = {"$e": type(ev).__name__}
+    tag = type(ev).__name__
+    d = {"$e": tag}
     for f in dataclasses.fields(ev):
-        d[f.name] = _enc(getattr(ev, f.name))
+        v = getattr(ev, f.name)
+        if v is not None or (tag, f.name) not in _ABSENT_WHEN_NONE:
+            d[f.name] = _enc(v)
     return d
 
 

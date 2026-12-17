@@ -51,7 +51,7 @@ def test_the_prod_arms_start_the_published_arms_server_and_are_costed_over_prod(
     prods = ("prod", "prod-again", "prod-record", "prod-seeded", "prod-trace", "prod-tick", "prod-all-on",
              "prod-routes", "prod-record-routes", "prod-record-routes-no-cache", "prod-record-routes-no-mtp-no-cache",
              "prod-record-bisect", "prod-steps", "prod-steps-kv-writes", "prod-steps-full-decode-only", "prod-steps-seeded",
-             "prod-pearl-plus")
+             "prod-pearl-plus", "prod-carried", "prod-topk-kv-writes", "prod-epoch", "prod-epoch-no-mtp")
     assert {S.stock_of(a) for a in S.ARMS if a not in prods} == {"compiled"}
     assert S.stock_of("no such arm") == "compiled" and all(n in S.ARMS and not S.changes_of(n) for n in S.STOCK)
     # the recipe is one model's; its arms serve at the job's context limit, the same for the three
@@ -95,8 +95,9 @@ def test_what_prod_record_differs_from_prod_by_is_read_apart_by_two_arms(tmp_pat
     # sent is not, so its seconds are no reading of the noise between two of prod's starts
     assert S.same_engine("prod-again", "prod") and not S.same_engine("prod-seeded", "prod")
     assert not any(S.same_engine(a, b) for a in names for b in names if a < b)
-    # no other arm is sent seeds without keeping the record
-    assert [n for n, a in S.ARMS.items() if a.seeds] == ["prod-seeded", "prod-tick", "prod-steps-seeded"]
+    # no other arm is sent seeds without keeping the record, but prod-topk-kv-writes, which an epoch is costed over
+    assert [n for n, a in S.ARMS.items() if a.seeds] == ["prod-topk-kv-writes", "prod-epoch", "prod-epoch-no-mtp", "prod-seeded",
+                                                         "prod-tick", "prod-steps-seeded"]
 
 
 def test_an_arms_meta_holds_the_value_settings_in_force_in_the_environment_its_server_is_started_with(
@@ -319,6 +320,54 @@ def test_a_pass_of_a_sessions_load_is_one_client_a_user_and_its_rates_are_over_t
                       run=lambda argv, stdout, stderr, env: NS(returncode=1), clock=lambda: 0.0, now=lambda: 0.0)
 
 
+def test_a_sessions_pass_at_fixed_offsets_is_one_client_sending_each_turn_at_its_recorded_time(tmp_path: Path,
+                                                                                                    monkeypatch):
+    """The schedule that repeats: the offsets taken once from a recorded pass's users (their requests' starts less the
+    pass's first), every user's turns in one file in the order they arrive, sent by one client as they arrive."""
+    (tmp_path / "tmp").mkdir()
+    monkeypatch.setattr(S.tempfile, "tempdir", str(tmp_path / "tmp"))
+    whole = S.write_trace(tmp_path / "agentic.trace.jsonl", S.session_lines(corpus(tmp_path), 2, 3, 400))
+    recorded = tmp_path / "earlier" / "agentic@2" / "rep-2"
+    for j, starts in enumerate(([1000.5, 1020.0, 1040.0], [1000.0, 1030.0, 1050.0])):
+        (recorded / f"user-{j}").mkdir(parents=True)
+        (recorded / f"user-{j}" / S.RESULT).write_text(json.dumps(result(3, 60.0, 100.0, 3.0) | {"start_times": starts}))
+    arrivals = S.arrivals_from(recorded)
+    assert arrivals == [[0.5, 20.0, 40.0], [0.0, 30.0, 50.0]]
+    calls = []
+
+    def run(argv, stdout, stderr, env):
+        calls.append(argv)
+        d = Path(argv[argv.index("--result-dir") + 1])
+        (d / S.RESULT).write_text(json.dumps(result(6, 70.0, 100.0, 6.0) | {"start_times": [0.0] * 6, "latencies": [70.0] * 6}))
+        return NS(returncode=0)
+
+    d = tmp_path / "run" / "agentic@2" / "rep-1"
+    m = S.drive_bench(8000, GLM, Path("/ck"), S.LOADS[S.AGENTIC], 2, "agentic@2-r1", d, dataset=whole, prompts=3, run=run,
+                      clock=iter([0.0, 90.0]).__next__, now=lambda: 1700.0, arrivals=arrivals)
+    f = tmp_path / "agentic.trace.arrivals-2x3.jsonl"
+    assert len(calls) == 1 and calls[0] == S.bench_argv(GLM, Path("/ck"), 8000, S.LOADS[S.AGENTIC], S.ARRIVING,
+                                                        Path(calls[0][calls[0].index("--result-dir") + 1]),
+                                                        "agentic@2-r1", str(f), 6)
+    assert "--no-self-timed" not in calls[0] and "--max-concurrency" not in calls[0]
+    sent = [json.loads(x) for x in f.read_text().splitlines()]
+    by_user = {j: [x for x in sent if x["user"] == j] for j in (0, 1)}
+    assert [x["timestamp"] for x in sent] == [0.0, 0.5, 20.0, 30.0, 40.0, 50.0]
+    for j, mine in by_user.items():
+        assert [{k: v for k, v in x.items() if k != "timestamp"} for x in mine] == [
+            {k: v for k, v in json.loads(x).items() if k != "timestamp"}
+            for x in Path(S.user_files(whole, 2)[j]).read_text().splitlines()]
+    assert m["requests"] == 6
+    # the offsets fix the span, so the pass's serving time is its requests' latencies summed
+    r = json.loads((d / S.RESULT).read_text())
+    assert r["duration"] == 70.0 and r["requests_s"] == 420.0 and S.bench_metrics(r)["requests_s"] == 420.0
+    assert (d / S.SENT / S.RESULT).exists() and (d / S.SENT / "bench.log").exists()
+    assert "requests_s" not in S.merged([result(3, 30.0, 100.0, 3.0) | {"latencies": [5.0] * 3}])
+    with pytest.raises(SystemExit, match="hold 2 users of 3 turns at least, and the pass sends 2 users 4 turns"):
+        S.arrival_file(whole, 2, 4, arrivals)
+    with pytest.raises(SystemExit, match="--arrivals-from"):
+        S.arrivals_from(tmp_path / "nothing")
+
+
 def test_a_sampled_pass_sends_the_recipes_sampling_and_each_users_name_and_ours_its_seed(tmp_path: Path, monkeypatch):
     load, user = S.LOADS[S.AGENTIC], "agentic@4-r1-u0"
     greedy = S.bench_argv(GLM, Path("/ck"), 1, load, 1, tmp_path, user, dataset="/u0.jsonl", prompts=24)
@@ -375,6 +424,36 @@ def test_a_sampled_pass_sends_the_recipes_sampling_and_each_users_name_and_ours_
     S.drive_bench(8000, GLM, Path("/ck"), load, 2, "agentic@2-r1", tmp_path / "rep-1-stock", dataset=whole, prompts=3,
                   sampled=True, run=run, clock=lambda: 0.0, now=lambda: 0.0)
     assert sorted(bodies, key=lambda b: b["user"]) == [{"user": u} for u in ("agentic@2-r1-u0", "agentic@2-r1-u1")]
+
+
+def test_sampled_users_samples_the_first_users_and_sends_the_others_greedy(tmp_path: Path, monkeypatch):
+    (tmp_path / "tmp").mkdir()
+    monkeypatch.setattr(S.tempfile, "tempdir", str(tmp_path / "tmp"))
+    whole = S.write_trace(tmp_path / "agentic.trace.jsonl", S.session_lines(corpus(tmp_path), 2, 3, 400))
+    load, sent = S.LOADS[S.AGENTIC], {}
+
+    def run(argv, stdout, stderr, env):
+        user = argv[argv.index("--request-id-prefix") + 1][:-1]
+        at = argv.index("--temperature")
+        sent[user] = (argv[at + 1], json.loads(argv[at + 5]) if "--extra-body" in argv else None)
+        (Path(argv[argv.index("--result-dir") + 1]) / S.RESULT).write_text(json.dumps(result(3, 60.0, 100.0, 3.0)))
+        return NS(returncode=0)
+
+    S.drive_bench(8000, GLM, Path("/ck"), load, 2, "agentic@2-r1", tmp_path / "rep-1", dataset=whole, prompts=3,
+                  sampled=True, seeded=True, run=run, clock=lambda: 0.0, now=lambda: 0.0, sampled_users=1)
+    users = [f"agentic@2-r1-u{j}" for j in range(2)]
+    assert sent == {users[0]: ("1.0", {"user": users[0], "seed": S.user_seed(users[0])}), users[1]: ("0", None)}
+    # off by default: every user samples
+    sent.clear()
+    S.drive_bench(8000, GLM, Path("/ck"), load, 2, "agentic@2-r1", tmp_path / "rep-2", dataset=whole, prompts=3,
+                  sampled=True, run=run, clock=lambda: 0.0, now=lambda: 0.0)
+    assert {u: t for u, (t, _) in sent.items()} == dict.fromkeys(users, "1.0")
+    with pytest.raises(ValueError, match="greedy"):
+        S.drive_bench(8000, GLM, Path("/ck"), load, 2, "x", tmp_path / "rep-3", dataset=whole, prompts=3, run=run,
+                      clock=lambda: 0.0, now=lambda: 0.0, sampled_users=1)
+    # the report says whose requests sampled
+    assert S._sampled_users(S.SAMPLED) == "each"
+    assert S._sampled_users({**S.SAMPLED, "users": 1}) == "its first 1 users' (the others' greedy), each"
 
 
 #: what a job's arms planned for load agentic: four users of 24 turns each

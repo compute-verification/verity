@@ -31,7 +31,7 @@ an earlier job's pass alone. A job of the corpus client also needs the C4 shard 
 verity bench prod_repro [--model moonlight] [--stock ARM] [--again ARM|none] [--ours ARM] [--load burst] [--rate 1000]
                         [--requests 800 | --span-s S] [--reps 3] [--replay PASS|none] [--max-model-len N] [--target 1]
 verity bench prod_repro --client vllm-bench --load NAME[=RUNG+RUNG...] [--reps 6] [--replay NAME@RUNG]
-                        [--pass-prompts NAME=N] [--sampled] [--stop-at TIME] [--lifetimes L] [--leave-out N]
+                        [--pass-prompts NAME=N] [--sampled [--sampled-users N]] [--stop-at TIME] [--lifetimes L] [--leave-out N]
                         [--arms "ARM ARM ..."] ...
 verity bench prod_repro --report OUT --load NAME [--replay PASS] [--stock ARM] [--again ARM|none] [--ours ARM]
                         [--arms "ARM ARM ..."]
@@ -62,6 +62,29 @@ no figure counts (the benchmark's `WARM_S`) and then two counted passes (`--reps
 The cost is the mean of the nine lifetime pairs' costs with its Student's t 95% interval over them, t at the pairs
 less one, and stock against stock, `prod-again` over `prod` taken the same way, is the noise floor printed beside it
 and never subtracted.
+
+**A cost read inside each lifetime** (`--switch-after N`, `switched.py`). Each lifetime of ours serves its first N
+counted passes with its epoch on, closes the epoch (the adapter's off switch, which leaves its hooks dormant) and serves
+the rest with it off; a stock lifetime marks the same passes as after the switch and serves them unchanged. The cost is
+d of a least-squares fit of each pass's log seconds on a constant per lifetime, ours-on and after-the-switch; exp(d) − 1
+with its Student's t 95% interval at the fit's residual degrees of freedom. It is the whole effect, and the verdict's:
+the same requests' serving time with the epoch on over off, the batches its boundaries reshape included. With stock
+served in lifetimes too, after-the-switch is the noise floor: stock's own drift from its first passes to its last,
+which the cost leaves out. With no stock lifetime (`--stock none`) the cost assumes no drift inside a lifetime. Either way it assumes
+that nothing the epoch did while on changes serving once it is off (carry-over, printed as ours' off passes over
+stock's after-the-switch ones). Beside it, in no verdict: the cost at equal engine steps (the same fit with the pass's
+log engine steps), which is the whole effect only where the epoch moves no step, the epoch's effect on the steps, and
+the epoch's own record of its passes on (its boundaries and its records on the engine's thread over those passes'
+serving seconds), whose difference from the whole effect is what the record does not see.
+Resolved means the interval's half-width is at most half the target.
+
+Sent at fixed offsets (the benchmark's `ARRIVALS_FROM`), every pass sends the same requests at the same times. The job:
+
+~~~text
+research run --on NODE --source . --cwd source -- bash benchmarks/prod_repro/run.sh --client vllm-bench --model glm53 \
+  --stock prod-topk-kv-writes --ours prod-epoch --arms "prod-topk-kv-writes prod-epoch" --again none \
+  --load agentic=4 --pass-prompts agentic=12 --lifetimes 2 --reps 12 --switch-after 6 --replay none
+~~~
 
 ## The cost priced from counts
 

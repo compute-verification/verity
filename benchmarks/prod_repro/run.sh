@@ -6,8 +6,8 @@
 #   verity bench prod_repro [--model moonlight] [--stock ARM] [--again ARM|none] [--ours ARM] [--load burst]
 #     [--rate 1000] [--requests 800 | --span-s S] [--reps 3] [--replay PASS|none] [--max-model-len N] [--target 1]
 #   verity bench prod_repro --client vllm-bench --load NAME[=RUNG+RUNG...] [--reps 6] [--replay NAME@RUNG]
-#     [--pass-prompts NAME=N] [--sampled] [--stop-at TIME] [--lifetimes L] [--leave-out N] [--arms "ARM ARM ..."]
-#     [--model ...] [--stock ...] ...
+#     [--pass-prompts NAME=N] [--sampled [--sampled-users N]] [--stop-at TIME] [--lifetimes L] [--leave-out N]
+#     [--arms "ARM ARM ..."] [--switch-after N] [--arrivals-from PASS_DIR] [--model ...] [--stock ...] ...
 #   verity bench prod_repro --report OUT --load NAME [--replay PASS] [--stock ARM] [--again ARM|none] [--ours ARM]
 #     [--arms "ARM ARM ..."] [--target 1]
 #   verity bench prod_repro --replay-of OUT --load NAME --replay PASS [--model ...] [--ours ARM]
@@ -22,7 +22,8 @@
 # settings (prod, prod-again, prod-record) for a model whose recipe the benchmark holds, else stock compiled vLLM,
 # stock again and the step record (prod_repro.py arms), which keeps each request's ids (record-ids) for a model with
 # ids and no recipe (llama32-1b), each a server lifetime of its own; --again none serves stock
-# once, and the cost then has no noise floor; --stock none serves ours alone, and there is then no cost. --arms names
+# once, and the cost then has no noise floor; --stock none serves ours alone, and there is then no cost unless its
+# lifetimes were switched (--switch-after), whose cost is then ours on then off. --arms names
 # every arm the job serves, in the order it serves them: ours and, unless --stock none, stock are among them; stock
 # again is served only where it is among them; any other is served beside them, an arm that differs from stock or
 # from ours in one thing (the benchmark's prod-seeded and prod-trace), and is in no line of the three: the report
@@ -36,12 +37,19 @@
 # gives the benchmark's paired cost; it replays nothing unless --replay names the pass of ours to re-run, as the
 # benchmark names it (NAME@RUNG), which needs an arm of ours that keeps each request's prompt ids and served ids.
 # --pass-prompts, --sampled and --stop-at are the benchmark's PASS_PROMPTS (the prompts a pass sends), SAMPLED (each
-# request sampled at the recipe's temperature and top-p) and STOP_AT (an arm starts no pass it can't finish by then;
+# request sampled at the recipe's temperature and top-p; --sampled-users N, SAMPLED_USERS, its first N users alone) and STOP_AT (an arm starts no pass it can't finish by then;
 # the replay runs after the arms whatever the time, and the job's end is its lease's, MAX_MIN).
 # --lifetimes and --leave-out are the benchmark's LIFETIMES and LEAVE_OUT: the arms are served L times, each time a
 # server of its own, lifetime K of an arm in OUT/<arm>.K, and each lifetime's first N passes, its warm-up, are left
 # out of every figure. A sessions load's cost has its interval over the lifetimes and so its verdict only with two
 # at least; the replay re-runs the named pass of ours's first lifetime.
+# --switch-after N is the benchmark's SWITCH_AFTER: each lifetime serves its first N passes as its arm is and the rest
+# after a switch, which closes an arm's epoch and changes nothing in any other arm; the cost line is then read inside
+# the lifetimes (switched.py: ours with its epoch on over off, less stock's own drift between its two sides where stock
+# was switched alike), and the README says what it rests on.
+# --arrivals-from PASS_DIR is the benchmark's ARRIVALS_FROM: every arm's sessions load sent so that its schedule repeats
+# from pass to pass, each user's turn at its offset in an earlier pass (one client, whatever the answers before it);
+# it is not the load of record.
 # The replay runs under the arms' lease, after them. An arm of ours that serves on the canonical DSA top-k (prod-record)
 # is replayed on it, and keeps files on the node: PRIVATE names a directory for them outside every run's (the corpus
 # client needs it for such an arm), from which the report reads the top-k's counters and keeps them in
@@ -72,10 +80,12 @@ while [ $# -gt 0 ]; do
     --rate) RATE=$1 ;; --requests) REQUESTS=$1 ;; --span-s) SPAN_S=$1 ;; --reps) REPS=$1 ;;
     --max-model-len) MAX_MODEL_LEN=$1 ;; --target) TARGET=$1 ;; --client) CLIENT=$1 ;; --report) REPORT=$1 ;;
     --replay) REPLAYED=$1 ;; --pass-prompts) PASS_PROMPTS=$1 ;; --stop-at) STOP_AT=$1 ;; --replay-of) REPLAY_OF=$1 ;;
-    --lifetimes) LIFETIMES=$1 ;; --leave-out) LEAVE_OUT=$1 ;; --arms) SERVE=$1 ;;
+    --lifetimes) LIFETIMES=$1 ;; --leave-out) LEAVE_OUT=$1 ;; --arms) SERVE=$1 ;; --switch-after) SWITCH_AFTER=$1 ;;
+    --arrivals-from) ARRIVALS_FROM=$1 ;; --sampled-users) SAMPLED_USERS=$1 ;;
     --stage) STAGE=$1 ;; --minify) MINIFY_RUN=$1 ;; --exact) EXACT_RUN=$1 ;;
     *) echo "prod_repro: unknown flag $flag (--model, --stock, --again, --ours, --arms, --load, --rate, --requests, --span-s," \
-            "--reps, --replay PASS|none, --pass-prompts NAME=N, --sampled, --stop-at TIME, --lifetimes L, --leave-out N," \
+            "--reps, --replay PASS|none, --pass-prompts NAME=N, --sampled, --sampled-users N, --stop-at TIME, --lifetimes L," \
+            "--leave-out N, --switch-after N, --arrivals-from PASS_DIR," \
             "--max-model-len, --target, --client corpus|vllm-bench, --report OUT, --replay-of OUT," \
             "--stage capture|minify, --minify RUN, --exact RUN)"; exit 2 ;;
   esac
@@ -92,7 +102,7 @@ case $STAGE in ''|capture|minify) ;; *) echo "prod_repro: --stage capture or min
 VENV=${VENV:-$venv}
 [ -x "$VENV/bin/python" ] && PY=$VENV/bin/python || PY=python3
 arms=($("$PY" "$here/prod_repro.py" arms --model "${MODEL_ID:-moonlight}" ${REPORT:+--out "$REPORT"} ${SERVE:+--among $SERVE})) || exit 2
-# --stock none serves ours alone: a first start of it and its replay, with no stock arm, so no cost
+# --stock none serves ours alone: a first start of it and its replay, with no stock arm, so no cost but a switched one
 alone=0; [ "${STOCK-}" != none ] || { alone=1; AGAIN=none; }
 [ "${AGAIN-}" != none ] || AGAIN=
 if [ $alone = 1 ]; then STOCK=; else STOCK=${STOCK:-${arms[0]}}; fi
@@ -130,7 +140,8 @@ fi
 D=${RESEARCH_RUN_DIR:?run this under research run (or read an earlier job: --report OUT --load NAME)}; OUT=$D/out
 MODEL_ID=${MODEL_ID:-moonlight}
 export MODEL_ID CLIENT ${MAX_MODEL_LEN:+MAX_MODEL_LEN} ${PASS_PROMPTS:+PASS_PROMPTS} ${STOP_AT:+STOP_AT} ${SAMPLED:+SAMPLED} \
-  ${LIFETIMES:+LIFETIMES} ${LEAVE_OUT:+LEAVE_OUT}
+  ${SAMPLED_USERS:+SAMPLED_USERS} ${LIFETIMES:+LIFETIMES} ${LEAVE_OUT:+LEAVE_OUT} ${SWITCH_AFTER:+SWITCH_AFTER} \
+  ${ARRIVALS_FROM:+ARRIVALS_FROM}
 [[ "${LIFETIMES:-1}" =~ ^[1-9][0-9]*$ ]] || { echo "prod_repro: --lifetimes $LIFETIMES: how many times the arms are served, 1 or more"; exit 2; }
 [ -z "$REPLAY_OF" ] || [ "${LIFETIMES:-1}" = 1 ] || { echo "prod_repro: --replay-of serves nothing: --lifetimes is of a job that serves its arms"; exit 2; }
 # ours's directory the replay reads: its first lifetime's where the arms are served in lifetimes

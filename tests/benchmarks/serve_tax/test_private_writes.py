@@ -100,6 +100,9 @@ WRITES = {
         ("main", "a.out / 'replay.json'"): "public",
         ("served_under", "Path(under[S.AUTOTUNE_ENV]) / TACTICS"): "public",
     },
+    "benchmarks/serve_tax/epoch.py": {
+        ("write", "a.out / 'epoch.json'"): "public",
+    },
     "benchmarks/serve_tax/restore.py": {
         ("main", "a.out / 'restore.json'"): "public",
     },
@@ -114,6 +117,7 @@ WRITES = {
         ("drive_load", "d / 'meta.json'"): "public",
         ("keep_autotune", "srv / AUTOTUNE_FILE"): "public",
         ("user_files", "f"): "apart",
+        ("arrival_file", "f"): "apart",
         ("fetch", "tmp"): "apart",
         ("client", "jobs[k][0] / 'bench.log'"): "public",
         ("drive_bench", "u / RESULT"): "public",

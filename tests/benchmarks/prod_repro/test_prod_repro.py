@@ -662,6 +662,62 @@ def test_by_vllms_client_the_cost_is_the_benchmarks_paired_cost_and_nothing_is_r
     assert "tokens: not measured: no replay ran: none was asked for (--replay PASS names the pass of vLLM's client" in txt
 
 
+def test_a_job_switched_inside_its_lifetimes_has_the_cost_read_inside_them(tmp_path: Path):
+    """Each lifetime served under --switch-after 2: the cost line is the switched estimate (switched.py), ours's
+    passes with the epoch on over its passes after the switch, less stock's own change across its switch. The epoch
+    planted here costs 0.6% at equal steps and takes 2% more steps: the verdict is on the whole effect."""
+    out = tmp_path / "out"
+    steps = {"compiled": [1000.0, 1040.0, 980.0, 1010.0], "record": [990.0 * 1.02, 1030.0 * 1.02, 1020.0, 970.0]}
+    for arm, k in (("compiled", 1), ("record", 1), ("record", 2), ("compiled", 2)):
+        d = f"{arm}.{k}"
+        kept = {"epoch": "closed", "record": {"boundaries": 2, "steps": 900, "costs_s": [0.2, 0.4], "recorder_s": 0.3,
+                                              "serving_s": 200.0}} if arm == "record" else {"epoch": None}
+        bench_arm(out, d, {"chat@16": [300.0] * 4},
+                  meta={"arm": arm, "lifetime": k, "reps": 4, "left_out": 0, "switched": {"after": 2, **kept}})
+        for i, n in enumerate(steps[arm], 1):
+            rep = out / d / "chat@16" / f"rep-{i}"
+            seconds = 100.0 * (n / 1000.0) ** 0.8 * (1.006 if arm == "record" and i <= 2 else 1.0) * (1.0 + 0.01 * k)
+            (rep / "result.json").write_text(json.dumps(result(300.0) | {"duration": seconds}))
+            m = json.loads((rep / "meta.json").read_text())
+            (rep / "meta.json").write_text(json.dumps(m | {"switched": i > 2, "schedule": dict.fromkeys(S.SCHEDULE, 0.0) | {"steps": n}}))
+    rc = P.main(["report", str(out), "--load", "chat", "--stock", "compiled", "--ours", "record"])
+    r, txt = json.loads((out / "prod_repro.json").read_text()), (out / "prod_repro.txt").read_text()
+    c = r["cost"]
+    e = c["switched"]
+    assert rc == 0 and c["measured"] and c["metric"] is None and e["design"] == "on then off, stock split alike"
+    assert e["at_equal_steps"]["value"] == pytest.approx(0.006, abs=1e-9)
+    assert c["value"] == e["value"] and e["ci95"][0] <= 1.006 * 1.02**0.8 - 1 <= e["ci95"][1]
+    assert c["verdict"] == "not shown" and not e["resolved"]
+    assert e["passes"] == {"ours_on": 4, "ours_off": 4, "stock": 8}
+    assert f"cost: record over compiled {100 * c['value']:+.2f}% of serving time, its whole effect" in txt
+    assert "at equal engine steps, in no verdict (the whole effect only where the epoch moves no step): +0.60% " \
+           "[+0.60%, +0.60%]" in txt
+    assert [x["switched"] for x in r["ran"]["passes"]["passes"] if x["dir"] == "record.1"] == [False, False, True, True]
+    # the epoch's own record of its passes on, both lifetimes' boundaries and recorders over their serving seconds
+    assert e["record"]["lifetimes"] == 2 and e["record"]["share"] == pytest.approx((1.2 + 0.6) / 400.0)
+    assert "the epoch's own record of its passes on: +0.45% [" in txt
+
+
+def test_a_job_of_ours_alone_switched_inside_its_lifetimes_has_its_cost_on_then_off(tmp_path: Path):
+    """No stock arm served: the cost is ours's passes with the epoch on over off, a lifetime's drift assumed nil."""
+    out = tmp_path / "out"
+    for k in (1, 2):
+        bench_arm(out, f"record.{k}", {"chat@16": [300.0] * 4},
+                  meta={"arm": "record", "lifetime": k, "reps": 4, "left_out": 0, "switched": {"after": 2, "epoch": "closed"}})
+        for i, n in enumerate((1000.0, 1010.0, 990.0, 1005.0), 1):
+            rep = out / f"record.{k}" / "chat@16" / f"rep-{i}"
+            seconds = 100.0 * (1.02 if i <= 2 else 1.0) * (1.0 + 0.01 * k) * (1.0 + 0.001 * (i % 2))
+            (rep / "result.json").write_text(json.dumps(result(300.0) | {"duration": seconds}))
+            m = json.loads((rep / "meta.json").read_text())
+            (rep / "meta.json").write_text(json.dumps(m | {"switched": i > 2, "schedule": dict.fromkeys(S.SCHEDULE, 0.0) | {"steps": n}}))
+    assert P.main(["report", str(out), "--load", "chat", "--stock", "", "--again", "", "--ours", "record"]) == 0
+    c = json.loads((out / "prod_repro.json").read_text())["cost"]
+    assert c["measured"] and c["switched"]["design"] == "on then off" and c["value"] == pytest.approx(0.02, abs=1e-3)
+    txt = (out / "prod_repro.txt").read_text()
+    assert "cost: record over itself after its switch +2.00% of serving time, its whole effect" in txt
+    assert "none, no stock arm was served, so a lifetime's drift is assumed nil" in txt
+
+
 def sessions_arm(name: str, rates: list[float]) -> dict:
     """An arm's metrics with the agentic load served by four users, a rep each rate in thousands of output tokens a
     second, every request served and 94% of each rep's prompt tokens from the prefix cache."""
@@ -1577,7 +1633,7 @@ def test_glm53s_stand_in_serves_the_published_arms_and_writes_no_point():
 #: one process's counters where a replay on the canonical top-k keeps them, or ends the job's time (SIGTERM)
 STAND_IN = """#!/usr/bin/env bash
 { echo "argv=$*"; for k in ARMS RATES REPS REQUESTS SPAN_S REPLAY REPLAY_FROM REPLAY_MODES MODEL_ID CLIENT MAX_MODEL_LEN \\
-    PASS_PROMPTS STOP_AT SAMPLED PRIVATE LIFETIMES LEAVE_OUT; do echo "$k=${!k-unset}"; done; } > "$RESEARCH_RUN_DIR/started"
+    PASS_PROMPTS STOP_AT SAMPLED PRIVATE LIFETIMES LEAVE_OUT SWITCH_AFTER ARRIVALS_FROM; do echo "$k=${!k-unset}"; done; } > "$RESEARCH_RUN_DIR/started"
 if [ -n "${STAND_IN_TOPK:-}" ]; then
   mkdir -p "$PRIVATE/replay-compiled/topk-log"
   echo '{"pid": 1, "calls": {"persistent_topk": 7}, "launches": {"persistent_topk": 3}, "rows": {"cuda:0": {"rows_long": 5, "rows_tied": 2}}}' \\
@@ -1598,7 +1654,7 @@ def runner(tmp_path: Path) -> Path:
     (tmp_path / "tree" / P.ENCODINGS.relative_to(P.ROOT)).symlink_to(P.ENCODINGS)
     (tmp_path / "tree/adapters").mkdir()
     (tmp_path / "tree/adapters/vllm").symlink_to(P.ROOT / "adapters/vllm")
-    for f in ("run.sh", "prod_repro.py", "limits.json"):
+    for f in ("run.sh", "prod_repro.py", "switched.py", "limits.json"):
         shutil.copy(Path(P.__file__).parent / f, here / f)
     for f in ("serve_tax.py", "replay.py"):
         (tax / f).symlink_to(Path(S.__file__).parent / f)
@@ -1610,7 +1666,8 @@ def bash(script: Path, *argv: str, run_dir: Path | None = None, **env: str) -> s
     base = {k: v for k, v in os.environ.items() if k not in (
         "RESEARCH_RUN_DIR", "LOAD", "REPS", "REQUESTS", "MODEL_ID", "STOCK", "AGAIN", "OURS", "RATE", "SPAN_S", "TARGET",
         "MAX_MODEL_LEN", "REPLAY", "REPLAY_FROM", "REPLAY_MODES", "PASS_PROMPTS", "STOP_AT",
-        "SAMPLED", "PRIVATE", "ARMS", "LIFETIMES", "LEAVE_OUT")}
+        "SAMPLED", "PRIVATE", "ARMS", "LIFETIMES", "LEAVE_OUT", "SWITCH_AFTER",
+        "ARRIVALS_FROM")}
     if run_dir:
         (run_dir / "started").unlink(missing_ok=True)
     return subprocess.run(["bash", str(script), *argv], capture_output=True, text=True, check=False, env={
@@ -1644,7 +1701,8 @@ def test_the_runner_serves_the_three_arms_a_burst_and_replays_ours_then_reports(
         "argv": "", "ARMS": "compiled compiled-again record", "RATES": "burst=1000", "REPS": "3", "REQUESTS": "800",
         "SPAN_S": "unset", "REPLAY": "burst", "REPLAY_FROM": str(run_dir / "out/record"), "REPLAY_MODES": "compiled",
         "MODEL_ID": "moonlight", "CLIENT": "corpus", "MAX_MODEL_LEN": "8192", "PASS_PROMPTS": "unset", "STOP_AT": "unset",
-        "SAMPLED": "unset", "PRIVATE": str(tmp_path / "private"), "LIFETIMES": "unset", "LEAVE_OUT": "unset"}
+        "SAMPLED": "unset", "PRIVATE": str(tmp_path / "private"), "LIFETIMES": "unset", "LEAVE_OUT": "unset",
+        "SWITCH_AFTER": "unset", "ARRIVALS_FROM": "unset"}
     assert "the replay's engine: vLLM's own (record serves with no other vLLM plugin of ours" in p.stdout
     assert "tokens: reproduced: 2 requests replayed" in p.stdout and p.stdout.endswith("prod_repro: 2 of 3 lines measured\n")
     assert (run_dir / "out/prod_repro.txt").read_text() in p.stdout
@@ -1746,6 +1804,14 @@ def test_the_runner_serves_the_arms_in_lifetimes_and_replays_ours_first(tmp_path
     assert p.returncode == 2 and "--lifetimes 0: how many times the arms are served, 1 or more" in p.stdout
     p = bash(script, *argv, "--replay-of", str(tmp_path), "--lifetimes", "2", run_dir=run_dir)
     assert p.returncode == 2 and "--replay-of serves nothing: --lifetimes is of a job that serves its arms" in p.stdout
+    # --switch-after is the benchmark's SWITCH_AFTER, which switches each lifetime after its first passes
+    bash(script, *argv, "--lifetimes", "2", "--reps", "4", "--switch-after", "2", run_dir=run_dir)
+    s = started(run_dir)
+    assert (s["LIFETIMES"], s["SWITCH_AFTER"], s["REPS"]) == ("2", "2", "unset")
+    assert s["argv"].endswith("--reps 4")
+    # a load whose schedule repeats is the benchmark's ARRIVALS_FROM
+    bash(script, *argv, "--arrivals-from", "/earlier/agentic@4/rep-2", run_dir=run_dir)
+    assert started(run_dir)["ARRIVALS_FROM"] == "/earlier/agentic@4/rep-2"
 
 
 def test_the_runner_replays_a_named_pass_of_vllms_client_at_the_recipes_arms(tmp_path: Path):

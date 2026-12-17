@@ -92,6 +92,8 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+import switched as W
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "benchmarks/serve_tax"))
@@ -452,7 +454,9 @@ def passes(out: Path, dirs: dict[str, list[Path]], per: dict[str, list[dict]], l
     for a, ms in per.items():
         for d, m in zip(dirs[a], ms):
             rec = json.loads((d / "meta.json").read_text())
-            sampling[a] = {"sampled": bool(rec.get("sampled")), "seeded": bool(rec.get("sampled")) and bool(m["seeded"])}
+            users = (rec.get("sampled") or {}).get("users")
+            sampling[a] = {"sampled": bool(rec.get("sampled")), "seeded": bool(rec.get("sampled")) and bool(m["seeded"]),
+                           **({"users": users} if users is not None else {})}
             on[d.name] = bool((rec.get("env") or {}).get(TOPK))
             for name, reps in m["loads"].items():
                 for r in reps if of_load(name, load) else ():
@@ -460,6 +464,7 @@ def passes(out: Path, dirs: dict[str, list[Path]], per: dict[str, list[dict]], l
                     c = began.get("schedule") or {}
                     rows.append({"dir": d.name, "arm": a, "pass": name, "rep": r["rep"], "left_out": r["rep"] <= m["left_out"],
                                  **{k: c.get(k) for k in ("steps", "drafts", "draft_tokens", "accepted_tokens")},
+                                 **({"switched": r["switched"]} if "switched" in r else {}),
                                  "output_tokens": r.get("output_tokens"), "seconds": r.get("span_s"),
                                  "t0_unix": began.get("t0_unix")})
     if all(x["t0_unix"] is not None for x in rows):
@@ -1076,7 +1081,9 @@ def report(out: Path, stock: str | None, ours: str, again: str | None, load: str
             else:
                 sets[a] = s
     meta = read(f"{ours}'s record", lambda: json.loads((dirs[ours][0] / "meta.json").read_text())) if ours in dirs else {}
-    line = read("the cost", lambda: cost(out, by, stock, ours, again, load, target)) if stock else not_measured(
+    inside = ours in by and W.switched(by[ours], load)
+    line = read("the cost", lambda: W.cost(by.get(stock) or {"arm": stock, "loads": {}}, by[ours], load, target)
+                if inside else cost(out, by, stock, ours, again, load, target)) if stock or inside else not_measured(
         f"no stock arm was served: the job serves {ours} alone")
     if len(sets) == 2 and (differ := settings_differ(sets[stock], sets[ours])):
         line["settings_differ"] = differ
@@ -1518,7 +1525,9 @@ def _passes(v: dict) -> list[str]:
     how = {"greedy": [a for a, x in v["sampling"].items() if not x["sampled"]],
            "sampled with no seed sent": [a for a, x in v["sampling"].items() if x["sampled"] and not x["seeded"]],
            "sampled, each under a seed its client sent": [a for a, x in v["sampling"].items() if x["seeded"]]}
-    lines.append("  the requests: " + "; ".join(f"{what} ({_names(arms)})" for what, arms in how.items() if arms))
+    some = sorted({x["users"] for x in v["sampling"].values() if "users" in x})
+    lines.append("  the requests: " + "; ".join(f"{what} ({_names(arms)})" for what, arms in how.items() if arms)
+                 + "".join(f"; a sampled pass samples its first {n} users alone, the others greedy" for n in some))
     t = v["topk"]
     off = [d for d, on in t["on"].items() if not on]
 
@@ -1695,6 +1704,8 @@ def text(r: dict) -> str:
             f"{t['window']['chosen']}"]
     if not c["measured"]:
         lines.append(f"cost: not measured: {c['why']}")
+    elif c.get("switched"):
+        lines += W.text(c, stock or "no stock", ours)
     else:
         how, noise, life = c["how"], c["noise_floor"], c["lifetimes"]
         bench = how["client"] == S.BENCH

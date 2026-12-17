@@ -24,6 +24,25 @@ def moe_experts_class_of(model: Any) -> str | None:
     return _one_name({getattr(c, "__name__", repr(c)) for c in _quant_attrs(model, "experts_cls")})
 
 
+def moe_gate_ll_bf16_gemm_of(model: Any) -> bool:
+    """Whether any MoE gate (vLLM `GateLinear`) is eligible for its cuteDSL `ll_bf16_gemm` tier: its `allow_ll_bf16_gemm`, set at
+    load from the device, the weight and out dtypes and cuteDSL's availability."""
+    return any(getattr(m, "allow_ll_bf16_gemm", False) is True for m in model.modules())
+
+
+#: the file a rank's recording keeps `backends_of` its model in, beside its log
+BACKENDS = "backends.json"
+
+
+def backends_of(model: Any) -> dict[str, Any]:
+    """What a recording of the model's kernels attests of the layers that ran them, which no call of it names: the block-scaled FP8
+    linear kernel, the fused-MoE experts class and that an MoE gate takes its cuteDSL tier, each under the key a run header's
+    ``profile["backends"]`` has it at and only where the layers have one."""
+    read = {"fp8_block_gemm_kernel": fp8_block_gemm_kernel_of(model), "moe_experts_class": moe_experts_class_of(model),
+            "moe_gate_ll_bf16_gemm": moe_gate_ll_bf16_gemm_of(model) or None}
+    return {k: v for k, v in read.items() if v is not None}
+
+
 def int8_exact_of(model: Any) -> str | None:
     """The int8 scope the layers run (`TargetProfile.INT8_EXACT_SCOPES`): which of the linears (`quant_method.int8_arm` of every
     module whose quant_method is a vLLM linear method or fused-MoE method, a class named `LinearMethodBase` or
@@ -126,5 +145,5 @@ def _one_name(names: set[str]) -> str | None:
     return None if not names else names.pop() if len(names) == 1 else "<mixed>"
 
 
-__all__ = ["INT8_ARM", "fp8_block_gemm_kernel_of", "moe_experts_class_of", "int8_exact_of", "int8_k_scales_of",
-           "is_attention_impl", "applied_kernels", "routers", "kept"]
+__all__ = ["BACKENDS", "INT8_ARM", "backends_of", "fp8_block_gemm_kernel_of", "moe_experts_class_of", "moe_gate_ll_bf16_gemm_of",
+           "int8_exact_of", "int8_k_scales_of", "is_attention_impl", "applied_kernels", "routers", "kept"]

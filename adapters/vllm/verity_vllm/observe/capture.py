@@ -30,25 +30,39 @@ equals the KV cache's page count are snapshotted per (leading index, page-in-use
 tensors are listed as skipped, with the limit that applied.  `snapshot_max_bytes_op` (optional, lower) applies at
 dispatcher-call events only, so a large buffer a Triton launch produces is copied once, at the launch, and not at
 every aten view or custom-op call that touches it: one step's pinned copies are the capture's peak host memory.
+With `snapshot_wanted` a listed step copies only the views it names, each by the call's id and the tensor's place among
+the call's (the `path` of its index entry) as a view of the tensor's storage: a root's too, whatever its size, and
+nothing else of the step.  A step of a full-size model has more tensors than a capture can keep; the calls a reader
+names are few.
+
+Digests (`digest_dir`): of every step, logged or not (or of `digest_steps` alone), the SHA-512 of each value its
+calls produce, kept without the value (`observe.digests`).
+
+A step that is not logged (`log_steps`), hashed or listed for snapshots runs unobserved: its calls take no id, so a
+call's id counts the calls of the observed steps before it, and its place in its own step is what two captures that
+observe other steps share.
 """
 
 from __future__ import annotations
 
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import torch
+from torch.utils._python_dispatch import _disable_current_modes
 
 from verity_vllm.engine import hooks
 from verity_vllm.engine.build import Engine
-from verity_vllm.observe import capture_draft, triton_adapter
-from verity_vllm.observe.capture_draft import DRAFTER_PREFIX
+from verity_vllm.observe import capture_draft, capture_roots, triton_adapter
 from verity_vllm.observe.capture_types import ObserverConfig, _Step
+from verity_vllm.observe.digests import Digests
 from verity_vllm.observe.events import (
+    ROOT_PATH,
+    ROOTS_EVENT,
     Event,
     Note,
     Root,
@@ -81,7 +95,7 @@ from verity_vllm.observe.pinned import (
 )
 from verity_vllm.observe.runners import (
     SAMPLE_METHOD,
-    input_buffers,
+    generator_offsets,
     live_step,
     runner_kind,
     scheduled_block_rows,
@@ -114,6 +128,7 @@ class Capture:
         self.root_allocs: set[int] = set()
         self.roots: list[Root] = []
         self._root_tensors: list[tuple[ViewDesc, torch.Tensor]] = []
+        self._root_named: dict[str, torch.Tensor] = {}
         self.step_index = 0
         self._cur: _Step | None = None
         self._pending: _Step | None = None
@@ -134,6 +149,8 @@ class Capture:
         self._snap_files: dict[str, str] = {}      # sha256 -> the file that holds these bytes (content-addressed across steps)
         self._kv_num_blocks: int | None = None
         self._kv_blocks_in_step: list[int] = []
+        self._root_ptrs: set[int] = set()
+        self._digests: Digests | None = None
         self.installed = False
 
     # ------------------------------------------------------------------ sinks
@@ -169,9 +186,12 @@ class Capture:
             if cfg.triton:
                 triton_adapter.install(self.rec)
             self._install_py_entries()
-            if cfg.snapshot_steps:
+            if cfg.snapshot_steps or cfg.digest_dir is not None:
                 self.rec.after_call = self._after_call
                 self.rec.after_launch = self._after_launch
+            if cfg.digest_dir is not None:
+                self._digests = Digests(cfg.digest_dir, max_bytes=cfg.digest_max_bytes, arena_bytes=cfg.arena_bytes,
+                                        roots=self._root_ptrs, timing=self.timing, errors=self.errors)
         self._wrap_runner()
         self.installed = True
 
@@ -206,90 +226,26 @@ class Capture:
             self.writer.close()
         if self.cfg.snapshot_dir is not None and self.cfg.snapshot_steps:
             self._write_snapshot_index()
+        if self._digests is not None:
+            self._digests.close()
         return stats
 
     def stats(self) -> dict:
+        hashed = self._digests.steps if self._digests is not None else []
         return {"steps": self.step_index, "events_written": self.events_written, "recorder": dict(self.rec.counts),
                 "encode_s": self.rec.encode_s, "storage": dict(self.storage.stats), "timing": dict(self.timing),
                 "snapshot_bytes": self._snap_bytes, "snapshot_files": len(self._snap_files), "errors": self.errors[:20],
+                "digests": sum(s["n"] for s in hashed), "digest_bytes": sum(s["bytes"] for s in hashed),
                 "roots": len(self.roots), "step_times": self.step_times}
 
     def _install_roots(self) -> None:
-        """The model's parameters and buffers, then (`ObserverConfig.draft`) the drafter's, named under `DRAFTER_PREFIX`; a
-        tensor the drafter shares with the model stays the model's one root."""
-        seen: set[int] = set()
-        for module, prefix in ((self.model, ""), *(((self.drafter, DRAFTER_PREFIX),) if self.drafter is not None else ())):
-            for role, items, origin in (("weight", list(module.named_parameters()), "param"),
-                                        ("buffer", list(module.named_buffers()), "buffer")):
-                for name, t in items:
-                    if not isinstance(t, torch.Tensor) or id(t) in seen:
-                        continue
-                    seen.add(id(t))
-                    view = self.storage.view_of(t, origin=origin)
-                    self.root_allocs.add(view.alloc)
-                    for e in self.storage.events_pending():
-                        self._write(e)
-                    r = Root(view, role, prefix + name)
-                    self.roots.append(r)
-                    if role in ("weight", "buffer"):
-                        self._root_tensors.append((view, t))
-                    self._write(r)
+        capture_roots.install_roots(self)
 
     def _install_external_buffers(self) -> None:
-        named: dict[str, dict] = {}
-        for name, t in input_buffers(self.runner, self.runner_kind):
-            if isinstance(t, torch.Tensor) and t.numel():
-                v = self.storage.view_of(t, origin="external")
-                named[name] = {"alloc": v.alloc, "shape": list(v.shape), "dtype": v.dtype}
-        kvs = getattr(self.runner, "kv_caches", None) or []
-        layer_of_alloc: dict[int, list[str]] = {}
-        modules = list(self.model.named_modules())
-        if self.drafter is not None:
-            modules += [(DRAFTER_PREFIX + name, mod) for name, mod in self.drafter.named_modules()]
-        for name, mod in modules:
-            kc = getattr(mod, "kv_cache", None)
-            if isinstance(kc, torch.Tensor) and kc.numel():
-                v = self.storage.view_of(kc, origin="external")
-                layer_of_alloc.setdefault(v.alloc, []).append(name)
-                named[f"kv_cache[{name}]"] = {"alloc": v.alloc, "shape": list(v.shape), "dtype": v.dtype, "offset": v.offset,
-                                              "strides": list(v.strides)}
-        for i, kc in enumerate(kvs):
-            if isinstance(kc, torch.Tensor) and kc.numel():
-                v = self.storage.view_of(kc, origin="external")
-                named.setdefault(f"runner.kv_caches[{i}]", {"alloc": v.alloc, "shape": list(v.shape), "dtype": v.dtype})
-        try:
-            self._kv_num_blocks = int(self.runner.kv_cache_config.num_blocks)
-        except (AttributeError, TypeError, ValueError):
-            self._kv_num_blocks = None
-        for e in self.storage.events_pending():
-            self._write(e)
-        try:
-            block_size = int(self.runner.kv_cache_config.kv_cache_groups[0].kv_cache_spec.block_size)
-        except (AttributeError, LookupError, TypeError, ValueError):
-            block_size = None
-        try:  # hybrid KV cache: the KV-cache groups (layer names, block size, spec kind) for the record
-            groups_note = [{"layers": [str(x) for x in g.layer_names], "block_size": int(g.kv_cache_spec.block_size),
-                            "spec": type(g.kv_cache_spec).__name__} for g in self.runner.kv_cache_config.kv_cache_groups]
-        except (AttributeError, TypeError, ValueError):
-            groups_note = None
-        self._write(Note("external buffers (not roots): runner input buffers and KV caches",
-                         {"buffers": named, "kv_num_blocks": self._kv_num_blocks, "block_size": block_size,
-                          "kv_cache_groups": groups_note, "storage_weakref_frees": self.storage.use_weakrefs}))
+        capture_roots.install_external_buffers(self)
 
     def _install_root_phase_hooks(self) -> None:
-        rec = self.rec
-
-        def pre(mod, args):
-            if rec.active and rec.phase == "other":
-                rec.phase = "forward"
-                rec._root_forward = True
-
-        def post(mod, args, out):
-            if rec.active and getattr(rec, "_root_forward", False):
-                rec.phase = "other"
-                rec._root_forward = False
-
-        self._root_handles = [self.model.register_forward_pre_hook(pre), self.model.register_forward_hook(post)]
+        capture_roots.install_root_phase_hooks(self)
 
     def _wrap_runner(self) -> None:
         runner, cap = self.runner, self
@@ -316,6 +272,7 @@ class Capture:
             st = cap._cur
             if st is None:
                 return orig_sample(*a, **kw)
+            st.generators = generator_offsets(runner)
             t0 = time.perf_counter()
             try:
                 res = cap._run_observed(lambda: orig_sample(*a, **kw), phase="sample")
@@ -365,6 +322,10 @@ class Capture:
         if cfg.mode == "empty":
             with EmptyMode():
                 return fn()
+        st = self._cur
+        hashed = self._digests is not None and self._digests.open
+        if st is not None and rec.unlogged and not hashed and st.step not in cfg.snapshot_steps:
+            return fn()       # nothing is kept of the step's calls: it runs unobserved, and its calls take no id
         rec.active = True
         rec.phase = ("other" if (phase == "forward" and self.namer is not None) else phase)
         rec._root_forward = False
@@ -384,7 +345,10 @@ class Capture:
         st.t_wall0 = time.perf_counter()
         st.facts["sched_req_ids"] = list(getattr(scheduler_output, "num_scheduled_tokens", {}).keys())
         self.rec.step = st.step
+        self.rec.unlogged = self.cfg.log_steps is not None and st.step not in self.cfg.log_steps
         self._cur = st
+        if self._digests is not None and (self.cfg.digest_steps is None or st.step in self.cfg.digest_steps):
+            self._digests.begin(self.rec.next_id)
         if st.step in self.cfg.snapshot_steps and self.cfg.mode == "record":
             if self._arena is None:
                 self._arena = PinnedArena(self.cfg.arena_bytes)
@@ -393,13 +357,19 @@ class Capture:
             self._kv_blocks_in_step = []
             if self.cfg.snapshot_roots and self._root_tensors:
                 self._snapshot_weights(st)
+            if self.cfg.snapshot_wanted is not None:
+                # a root no call is handed (a weight a kernel reads inside another call): the views named of it, before every call
+                with _disable_current_modes():
+                    for path, views in self.cfg.snapshot_wanted.get(ROOTS_EVENT, {}).items():
+                        t = self._root_named.get(path.removeprefix(ROOT_PATH))
+                        for wanted in views if t is not None else ():
+                            self._snap_view(ROOTS_EVENT, path, t, wanted)
         return st
 
     def _snapshot_weights(self, st: _Step) -> None:
         """Every weight and buffer root's spanned bytes, written synchronously as event -1 (before every call), once."""
         assert self.cfg.snapshot_dir is not None
         t0 = time.perf_counter()
-        from torch.utils._python_dispatch import _disable_current_modes
         with _disable_current_modes():
             for view, t in self._root_tensors:
                 if t.numel():
@@ -513,6 +483,8 @@ class Capture:
     def _close_step(self, st: _Step) -> None:
         st.awaiting_draft = False
         st.wall_s = time.perf_counter() - st.t_wall0
+        if self._digests is not None:
+            self._digests.end(st.step, self.rec.next_id)
         if st.step in self.cfg.snapshot_steps and self.cfg.mode == "record":
             self._flush_snapshots(st)
         # the step is complete; it is written out at the next step start (or at close)
@@ -609,7 +581,7 @@ class Capture:
                 kv_groups.append(entry)
         start = StepStart(st.step, rows, [int(t) for t in ids], positions, seq_lens, num_computed, block_tables, f["block_size"],
                           [int(s) for s in slot_mapping], logits_rows, logits_indices, n, num_tokens, f["num_padded"],
-                          st.input_ids_view, st.positions_view, phase_hint, kv_groups)
+                          st.input_ids_view, st.positions_view, phase_hint, kv_groups, st.generators)
         # roots (prompt rows) and links (decode rows)
         roots: list[Root] = []
         links: list[StepLink] = []
@@ -667,13 +639,15 @@ class Capture:
 
     def _after_call(self, eid: int, op: str, args: tuple, kwargs: dict, out: Any) -> None:
         st = self._cur
+        if st is not None and self._digests is not None:
+            self._digests.call(st.step, eid, op, args, kwargs, out)
         if st is None or st.step not in self.cfg.snapshot_steps:
             return
         if op in IDENTITY_ALIAS_OPS:      # no new value: its tensors are snapshotted where they are produced or read
             return
+        if self.cfg.snapshot_wanted is not None and eid not in self.cfg.snapshot_wanted:
+            return
         try:
-            from torch.utils._python_dispatch import _disable_current_modes
-
             cap = self.cfg.snapshot_max_bytes if self.cfg.snapshot_max_bytes_op is None else self.cfg.snapshot_max_bytes_op
             with _disable_current_modes():
                 self._snap_struct(eid, "args", args, cap)
@@ -683,13 +657,15 @@ class Capture:
         except Exception as e:  # noqa: BLE001
             self.errors.append({"where": "snapshot", "step": st.step, "id": eid, "error": repr(e)[:300]})
 
-    def _after_launch(self, eid: int, fn: str, bound: dict) -> None:
+    def _after_launch(self, eid: int, fn: str, bound: dict, grid: list[int] | tuple[int, ...] = ()) -> None:
         st = self._cur
+        if st is not None and self._digests is not None:
+            self._digests.call(st.step, eid, fn, (), {}, None, bound, grid)
         if st is None or st.step not in self.cfg.snapshot_steps:
             return
+        if self.cfg.snapshot_wanted is not None and eid not in self.cfg.snapshot_wanted:
+            return
         try:
-            from torch.utils._python_dispatch import _disable_current_modes
-
             with _disable_current_modes():
                 for k, v in bound.items():
                     if isinstance(v, torch.Tensor):
@@ -706,6 +682,10 @@ class Capture:
                     self._snap_struct(eid, f"{path}[{i}]", v, cap)
 
     def _snap_tensor(self, eid: int, path: str, t: torch.Tensor, sub: dict | None = None, cap: int | None = None) -> None:
+        if self.cfg.snapshot_wanted is not None:
+            for wanted in self.cfg.snapshot_wanted.get(eid, {}).get(path, ()):
+                self._snap_view(eid, path, t, wanted)
+            return
         if t.numel() == 0:
             return
         view = self.storage.view_of(t)
@@ -737,6 +717,26 @@ class Capture:
             self._snap_index.append({"event": eid, "path": path, "view": view.to_json(), "dtype": view.dtype, "shape": list(view.shape),
                                      "skipped": why})
             return
+        self._copy(eid, path, t, view, off, nbytes, sub)
+
+    def _snap_view(self, eid: int, path: str, t: torch.Tensor, wanted: Sequence) -> None:
+        """Copy the bytes that one view of ``t``'s storage spans, ``wanted`` (`ObserverConfig.snapshot_wanted`): listed as
+        that view, or as skipped where the storage does not hold it or the host cannot read it."""
+        offset, shape, strides, dtype = wanted
+        view = ViewDesc(self.storage.view_of(t).alloc, int(offset), tuple(shape), tuple(strides), str(dtype), str(t.device))
+        off = view.offset * view.itemsize
+        nbytes = (sum((n - 1) * s for n, s in zip(view.shape, view.strides)) + 1) * view.itemsize if view.numel else 0
+        held = int(t.untyped_storage().nbytes())
+        why = (DEVICE_BACKED if device_backed(t) else
+               f"the view spans bytes {off} to {off + nbytes} of a storage of {held}" if not nbytes or off + nbytes > held else None)
+        if why is not None:
+            self._snap_index.append({"event": eid, "path": path, "view": view.to_json(), "dtype": view.dtype, "shape": list(view.shape),
+                                     "skipped": why})
+            return
+        self._copy(eid, path, t, view, off, nbytes, None)
+
+    def _copy(self, eid: int, path: str, t: torch.Tensor, view: ViewDesc, off: int, nbytes: int, sub: dict | None) -> None:
+        """Copy bytes ``off`` to ``off + nbytes`` of ``t``'s storage to the host, to be written and listed as ``view``."""
         src = storage_bytes_view(t, off, nbytes)
         assert self._arena is not None
         if self._snap_pending and not self._arena.fits(nbytes):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 
 import pytest
 
@@ -63,6 +64,15 @@ def _sample_events():
 def test_json_roundtrip_every_event():
     for ev in _sample_events():
         assert from_json(to_json(ev)) == ev
+
+
+def test_a_step_that_states_no_generators_encodes_as_an_older_logs():
+    """`StepStart.generators` is in a log only where its capture stated it, so a log from before the field encodes to the bytes
+    it was read from (a recorded fixture is a fixed point of its cutter); one that states it reads back."""
+    start = next(ev for ev in _sample_events() if isinstance(ev, StepStart))
+    assert "generators" not in to_json(start) and "kv_groups" in to_json(start)
+    stated = dataclasses.replace(start, generators={"r0": 8})
+    assert to_json(stated)["generators"] == {"r0": 8} and from_json(to_json(stated)) == stated
 
 
 def test_viewdesc_helpers():

@@ -50,7 +50,8 @@ Registered functions (`_v1`; their Boolean versions in `boolean_dsa_topk` are th
 equal to them):
   DsaTopKLongRow{N,TOPK}      (scores: N f32, order: TOPK i32) -> bit: order is `topk_set`(scores, TOPK) in ascending order
   DsaTopKLongRowCheck{N}x{K}  the same function as one primitive (`long_row_check`), DsaTopKLongRow's body
-  Xor3x16, Xor3x32            (a, b, c: 16 or 32 bits) -> a ^ b ^ c
+  Xor3x8, Xor3x16, Xor3x32    (a, b, c: 8, 16 or 32 bits) -> a ^ b ^ c
+  SelectE4m3                  (c: bit, a, b: 8 bits) -> c ? a : b, the switch's select over rows of bytes (an FP8 cache's)
   DsaWaksmanSwap{W,E}         (s: bit, a, b: W x E bits) -> 2 x W x E bits: (a, b) when s is 0, (b, a) when 1
   DsaWaksmanPick{W,E}         (s: bit, a, b: W x E bits) -> W x E bits: a when s is 0, b when 1
   DsaWaksmanRows{N,K,W,E}     (sw: waksman_switches(N, K) bits, rows: N x W x E bits) -> K x W x E bits: the network at sw;
@@ -77,6 +78,8 @@ from verity_vllm.definitions.registry.prims import (
 )
 
 M32 = 0xFFFFFFFF
+#: a byte of an FP8 cache's row
+E4M3 = Value(8)
 
 _CANONICAL = ("model-untested: the served row under VERITY_DSA_TOPK=canonical, which rewrites each top-k row past TOPK keys as "
               "`topk_set` in ascending index order, its tie rule read from vLLM d9105ea80 topk_histogram_4096.cuh:69-84, 380-548 "
@@ -257,12 +260,22 @@ def Xor3x32(a: int, b: int, c: int) -> int:
     return (a ^ b ^ c) & M32
 
 
-_SELECT, _XOR3 = {16: SelectBf16, 32: SelectI32}, {16: Xor3x16, 32: Xor3x32}
+@primitive("Xor3x8", 1, [("a", E4M3), ("b", E4M3), ("c", E4M3)], E4M3, conformance="exact-model-tested")
+def Xor3x8(a: int, b: int, c: int) -> int:
+    return (a ^ b ^ c) & 0xFF
+
+
+@primitive("SelectE4m3", 1, [("c", BIT), ("a", E4M3), ("b", E4M3)], E4M3, conformance="exact-model-tested")
+def SelectE4m3(c: int, a: int, b: int) -> int:
+    return a if c & 1 else b
+
+
+_SELECT, _XOR3 = {8: SelectE4m3, 16: SelectBf16, 32: SelectI32}, {8: Xor3x8, 16: Xor3x16, 32: Xor3x32}
 
 
 def _refuse_row(b: dict) -> str | None:
-    if b.get("E") is not None and b["E"] not in (16, 32):
-        return f"rows of 16- or 32-bit words (E={b['E']})"
+    if b.get("E") is not None and b["E"] not in _SELECT:
+        return f"rows of 8-, 16- or 32-bit words (E={b['E']})"
     if b.get("W") is not None and b["W"] < 1:
         return f"rows of W >= 1 words (W={b['W']})"
     return None

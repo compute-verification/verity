@@ -253,6 +253,30 @@ def test_no_server_writes_a_requests_or_a_responses_text_to_its_log(tmp_path: Pa
             assert not set(S.LOGS_TEXT_ARGS) & set(S.server_argv(arm, model, tmp_path, 8000))
 
 
+def test_the_carried_arm_cuts_and_keeps_each_edges_pool_on_the_node_at_the_jobs_period(tmp_path: Path):
+    """``prod-carried`` is ``prod-record`` under the adapter's cut and carried pool: both plugins after the arm's others,
+    their settings as the adapter reads them, what they keep under the private directory, and the period and the
+    sharing of the copy from the job's environment."""
+    from verity_vllm.pipeline import carried_pool, cut_plugin
+
+    arm, private = S.ARMS["prod-carried"], tmp_path / "private"
+    assert (arm.parent, S.stock_of("prod-carried"), arm.published) == ("prod-record", "prod", True)
+    assert S.changes_of("prod-carried") == [*S.changes_of("prod-record"), "the cut and the carried pool"]
+    assert S.keeps_private(arm) and S.records(arm)
+    assert S.entry_points(arm) == [*S.entry_points(S.ARMS["prod-record"]), *(entry for entry, _ in S.CARRIED)]
+    env = S.server_env(arm, tmp_path, tmp_path / "site", None, 600.0, private=private)
+    assert cut_plugin.cut_config(env) == {"every_s": None, "every_steps": S.CUT_EVERY, "hold_s": 30.0,
+                                          "log": str(private / S.CUT_DIR), "feed": None}
+    assert carried_pool.pool_config(env) == {"dir": str(private / S.POOL_DIR), "shard": False}
+    job = S.arm_env(arm, {S.CUT_EVERY_ENV: "4000", S.POOL_SHARD_ENV: "1"})
+    assert cut_plugin.cut_config(job)["every_steps"] == 4000 and carried_pool.pool_config(job)["shard"] is True
+    timed = cut_plugin.cut_config(S.arm_env(arm, {S.CUT_EVERY_ENV: "4000", S.CUT_EVERY_S_ENV: "60"}))
+    assert (timed["every_s"], timed["every_steps"], timed["log"]) == (60.0, None, cut_plugin.cut_config(arm.env)["log"])
+    assert S.arm_env(S.ARMS["prod-record"], {S.CUT_EVERY_ENV: "4000", S.POOL_SHARD_ENV: "1"}) == S.ARMS["prod-record"].env
+    with pytest.raises(SystemExit, match="--private DIR"):
+        S.server_env(arm, tmp_path, tmp_path / "site", None, 600.0)
+
+
 def test_an_arms_plugins_are_loaded_once_before_its_server_starts(tmp_path: Path):
     """vLLM serves on without a plugin whose import fails; `check_plugins` refuses before the server starts."""
     site = tmp_path / "site"
@@ -579,6 +603,76 @@ def test_counters_sum_each_over_its_label_sets_and_the_schedule_reads_them():
     assert S.schedule_metrics(drafting)["draft_accepted_share"] == 0.35
 
 
+def test_a_switch_leaves_a_counted_pass_on_each_side_and_closes_only_an_epoch(monkeypatch: pytest.MonkeyPatch,
+                                                                             tmp_path: Path):
+    assert S.switch_point(None, 3, 0) is None
+    assert S.switch_point(2, 4, 1) == 2
+    for n, reps, leave_out in ((0, 4, 0), (4, 4, 0), (1, 4, 1)):
+        with pytest.raises(SystemExit, match="--switch-after"):
+            S.switch_point(n, reps, leave_out)
+    closed: list[Path] = []
+
+    def close(port: int, served: str, d: Path) -> bool:
+        closed.append(d)
+        return ok
+
+    monkeypatch.setattr(S, "close_epoch", close)
+    ok = True
+    assert S.switch(S.ARMS["prod-topk-kv-writes"], 1, "m", tmp_path) == {"epoch": None}
+    assert closed == []
+    assert S.switch(S.ARMS["prod-epoch"], 1, "m", tmp_path) == {"epoch": "closed"}
+    assert closed == [tmp_path / S.EPOCH_DIR]
+    ok = False
+    with pytest.raises(RuntimeError, match="did not close"):
+        S.switch(S.ARMS["prod-epoch"], 1, "m", tmp_path)
+    with pytest.raises(RuntimeError, match="--private"):
+        S.switch(S.ARMS["prod-epoch"], 1, "m", None)
+
+
+def epoch_kept(d: Path, boundaries: dict[int, float], steps: int = 101, recorded_s: float = 2.02) -> None:
+    """An epoch's record as the adapter keeps it, of no request value: its advice's steps a tenth of a second apart from
+    t = 1000 (each holding a value the record reader must not need), its close, and a boundary before each step of
+    ``boundaries``, which stopped the engine the seconds given (its cut's log, no request preempted); an edge's own
+    ``step``, the scheduler's count, is not the trace's."""
+    from verity_vllm.pipeline import epoch_plugin as EP
+
+    (d / EP.BOUNDARIES).mkdir(parents=True)
+    (d / EP.CUT).mkdir()
+    lines = [{"kind": "step", "step": k, "t": 1000.0 + 0.1 * k, "tokens": {"r": [7]}} for k in range(steps)]
+    (d / EP.ADVICE).write_text("".join(json.dumps(x) + "\n" for x in lines + [{"kind": "close", "recorded_s": recorded_s}]))
+    cut = []
+    for n, (step, stop) in enumerate(sorted(boundaries.items())):
+        (d / EP.BOUNDARIES / f"edge-{n}").mkdir()
+        (d / EP.BOUNDARIES / f"edge-{n}" / "index.json").write_text(json.dumps({
+            "edge": n, "step": step + 7, "at": {"before_step": step}, "held": [],
+            "rows": {"index_s": 0.0, "copy_s": stop / 2, "ranks": [{"sample": "x"}]}}))
+        cut.append({"edge": n, "drain_s": stop / 2, "wait_s": 0.0, "cut_s": 0.0})
+    (d / EP.CUT / "cut.1.jsonl").write_text("".join(json.dumps(x) + "\n" for x in cut))
+
+
+def test_the_epochs_own_record_of_its_passes_is_its_boundaries_and_recorder_over_their_serving(tmp_path: Path):
+    epoch_kept(tmp_path, {0: 0.5, 20: 0.10, 50: 0.20, 90: 0.40})
+    # the passes span steps 10 to 60: the boundaries at 20 and 50 are theirs, and 51 of the 101 steps
+    r = S.record_of(tmp_path, [(1001.0, 1003.0, 2.0), (1003.0, 1006.0, 3.0)])
+    assert (r["boundaries"], r["steps"], r["costs_s"]) == (2, 51, pytest.approx([0.10, 0.20]))
+    assert r["recorder_s"] == pytest.approx(2.02 * 51 / 101) and r["serving_s"] == 5.0
+    assert "tokens" not in json.dumps(r)
+    none = S.record_of(tmp_path, [(1003.0, 1004.0, 1.0)])
+    assert (none["boundaries"], none["costs_s"]) == (0, [])
+    assert none["recorder_s"] == pytest.approx(2.02 * 11 / 101)
+
+
+def test_a_switch_of_an_epoch_with_its_passes_keeps_the_epochs_own_record(monkeypatch: pytest.MonkeyPatch,
+                                                                         tmp_path: Path):
+    monkeypatch.setattr(S, "close_epoch", lambda port, served, d: True)
+    epoch_kept(tmp_path / S.EPOCH_DIR, {0: 0.5, 20: 0.1, 50: 0.2})
+    s = S.switch(S.ARMS["prod-epoch"], 1, "m", tmp_path, [(1001.0, 1006.0, 5.0)])
+    assert s["epoch"] == "closed" and s["record"]["boundaries"] == 2
+    # a record it can't read is said so, and the switch stands
+    s = S.switch(S.ARMS["prod-epoch"], 1, "m", tmp_path / "nothing", [(1001.0, 1006.0, 5.0)])
+    assert s["epoch"] == "closed" and s["record"]["refused"].startswith("FileNotFoundError")
+
+
 def test_the_table_carries_each_loads_schedule():
     a = arm("compiled", None, [1000, 1000])
     for r, steps in zip(a["loads"]["saturated"], (500.0, 520.0)):
@@ -726,7 +820,7 @@ def test_the_published_arm_starts_the_server_as_the_models_recipe_does(tmp_path,
     with pytest.raises(SystemExit, match="need a context of 16384"):
         S.context_of({"long": (1,)}, 4096)
     for model_id, why in (("moonlight", "no recipe for moonlight"), (None, "no recipe for no model")):
-        with pytest.raises(SystemExit, match=why + r" \(Model.published; it holds glm53, glm53-standin's\)"):
+        with pytest.raises(SystemExit, match=why + r" \(Model.published; it holds glm53, glm53-standin, glm53-standin-tp2, glm53-standin-tp8's\)"):
             S.published_context("published", model_id, None)
     # the line of a model with no recipe, which a job never starts, adds nothing to stock's
     plain = S.server_argv(S.ARMS["compiled"], S.MODELS["moonlight"], Path("/ck"), 8000)
@@ -749,8 +843,8 @@ def test_the_published_arm_starts_the_server_as_the_models_recipe_does(tmp_path,
     # alone is started by it
     for name, m in S.MODELS.items():
         assert bool(m.published) == (m.published_context is not None) == (set(m.published_tokenizer) == set(S.FRONT_ENDS)), name
-    assert [n for n, a in S.ARMS.items() if a.published] == ["published", "prod", "prod-again", "prod-record", "prod-seeded",
-                                                             "prod-trace", "prod-tick", "prod-all-on", "prod-routes",
+    assert [n for n, a in S.ARMS.items() if a.published] == ["published", "prod", "prod-again", "prod-record", "prod-carried",
+                                                                 "prod-topk-kv-writes", "prod-epoch", "prod-epoch-no-mtp", "prod-seeded", "prod-trace", "prod-tick", "prod-all-on", "prod-routes",
                                                              "prod-record-routes", "prod-record-routes-no-cache",
                                                              "prod-record-routes-no-mtp-no-cache", "prod-record-bisect",
                                                              "prod-steps", "prod-steps-kv-writes",
@@ -1497,6 +1591,16 @@ def bench_arm(d: Path, name: str, passes: dict[str, list[dict]], model_id: str =
                 {"rate": None, "concurrency": int(p.rpartition("@")[2]), "unfinished": r["failed"], "t0_unix": 1000.0,
                  "wall_s": r["duration"] + 5, "gpu": {"busy_gpu_s": 8 * r["duration"]}}))
     return d
+
+
+def test_a_sessions_pass_is_read_again_from_its_users(tmp_path: Path):
+    """A pass's users' own results are merged again when the arm is read, as `drive_bench` merged them."""
+    d = bench_arm(tmp_path, "compiled", {"agentic@2": [result(duration=50.0)]})
+    r = d / "agentic@2" / "rep-1"
+    for j, took in enumerate((30.0, 40.0)):
+        (r / f"user-{j}").mkdir()
+        (r / f"user-{j}" / "result.json").write_text(json.dumps(result(completed=3, duration=took, good=None)))
+    assert [x["span_s"] for x in S.arm_metrics(d)["loads"]["agentic@2"]] == [40.0]
 
 
 def test_an_arm_served_by_vllms_client_reads_each_pass_result(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

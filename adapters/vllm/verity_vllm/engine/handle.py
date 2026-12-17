@@ -5,7 +5,8 @@ Each accessor takes a :class:`verity_vllm.LLM`, a ``vllm.LLM`` or its ``LLMEngin
 the multiprocess engine core when the object lives in another process (build with ``VLLM_ENABLE_V1_MULTIPROCESSING=0``,
 `engine.env.ENGINE`); `scheduler_or_none` and `executor_or_none` return None there instead, `core_or_none` returns the
 client the engine holds, `core_in_process` says whether that client holds the core in this process, and
-`structural_output_lag` says only which of vLLM's two architectures the engine is.
+`structural_output_lag` says only which of vLLM's two architectures the engine is. `core` is the engine core itself, and
+`core_executor` takes one: a gate or an edge of the engine core's seam (`engine.core_gate`) is handed the core.
 Attribute reads only; nothing is patched.
 """
 from __future__ import annotations
@@ -26,8 +27,8 @@ if TYPE_CHECKING:
 
     type Engine = Wrapper | vllm.LLM | LLMEngine
 
-__all__ = ["Lease", "Steps", "core_in_process", "core_or_none", "engine_of", "executor", "executor_or_none",
-           "model_runner", "scheduler", "scheduler_or_none", "structural_output_lag"]
+__all__ = ["Lease", "Steps", "core", "core_executor", "core_in_process", "core_or_none", "engine_of", "executor",
+           "executor_or_none", "model_runner", "scheduler", "scheduler_or_none", "structural_output_lag"]
 
 
 class Lease(Protocol):
@@ -80,6 +81,20 @@ def core_in_process(llm: Engine) -> bool:
     client: one with no core at all (vLLM V0, whose executor is the engine's own; `structural_output_lag` tells it
     apart) and one that holds a core with no client around it, whose parts the other accessors still give."""
     return getattr(core_or_none(llm), "engine_core", None) is not None
+
+
+def core(llm: Engine) -> Any:
+    """The engine's engine core, where it runs in this process (`core_in_process`): what the engine core's seam makes
+    its gates and edges for."""
+    if not core_in_process(llm):
+        raise RuntimeError(f"{type(llm).__name__}: no in-process engine core ({type(core_or_none(llm)).__name__}); "
+                           "build with VLLM_ENABLE_V1_MULTIPROCESSING=0 (engine.env.ENGINE)")
+    return _engine_core(llm)
+
+
+def core_executor(core: Any) -> Any:
+    """An engine core's executor, whose ``collective_rpc`` reaches every worker."""
+    return core.model_executor
 
 
 def structural_output_lag(llm: Engine) -> int | None:

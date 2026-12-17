@@ -71,11 +71,11 @@ def _lg2_sums() -> np.ndarray:
 def _lg2_plan() -> tuple[tuple[int, int, int], tuple[tuple[int, int], ...], tuple[tuple[int, ...], ...]]:
     """((K1, K2, W), pairs, sums): the digit counts of C1 and C2, the bits W of 2S, and the segment functions (C1's digit signs,
     C2's, C0's W folded bits) as `_shared_sums` of their algebraic normal forms over the segment bits.  The sum is checked
-    nonnegative at every mantissa but 0 and v below 2^36, so the circuit's ``t << 36 | v`` is the model's."""
+    nonnegative at every mantissa and v below 2^36, so the circuit's ``t << 36 | v`` is the model's."""
     f = W.lg2_fit()
-    S = _lg2_sums().reshape(-1)[1:]
+    S = _lg2_sums().reshape(-1)
     if S.min() < 0 or S.max() >> f.shift >= 1 << FRACTION_BITS:
-        raise ValueError(f"{W.LG2_TABLE}: v leaves [0, 2^{FRACTION_BITS}) at a nonzero mantissa")
+        raise ValueError(f"{W.LG2_TABLE}: v leaves [0, 2^{FRACTION_BITS}) at a mantissa")
     Wd = int(2 * S.max()).bit_length()
     c0, rows, Ks = [2 * c for c in f.C0], [], []
     for n, cs, at in ((f.nb, f.C1, 0), (2 * f.nb - f.p, f.C2, f.square_shift)):
@@ -92,8 +92,8 @@ def _lg2_plan() -> tuple[tuple[int, int, int], tuple[tuple[int, int], ...], tupl
     return (Ks[0], Ks[1], Wd), pairs, sums
 
 
-def lg2_fraction(C, m, m_nz):
-    """v(m) on bits (`FRACTION_BITS`, LSB first), 0 where ``m_nz`` (m != 0) is not."""
+def lg2_fraction(C, m, keep):
+    """v(m) on bits (`FRACTION_BITS`, LSB first), 0 where ``keep`` is not."""
     f = W.lg2_fit()
     (K1, K2, Wd), pairs, sums = _lg2_plan()
     u = list(m[:f.nb])
@@ -114,7 +114,7 @@ def lg2_fraction(C, m, m_nz):
     for j, b in enumerate(fns[K1 + K2:]):
         cols[j].append(b)
     v = compress_columns(C, cols)[f.shift + 1:Wd]
-    return [C.AND(m_nz, b) for b in v] + [ZERO] * (FRACTION_BITS - len(v))
+    return [C.AND(keep, b) for b in v] + [ZERO] * (FRACTION_BITS - len(v))
 
 
 def mufu_lg2(C, x):
@@ -126,7 +126,7 @@ def mufu_lg2(C, x):
     e_zero = NOT(or_reduce(C, E))
     m_nz = or_reduce(C, m)
     t = add(C, E[:7], [], ONE, width=7)                           # (E + 1) mod 128
-    L = [ZERO] * (64 - FRACTION_BITS - 7) + [b ^ neg for b in lg2_fraction(C, m, m_nz) + t]
+    L = [ZERO] * (64 - FRACTION_BITS - 7) + [b ^ neg for b in lg2_fraction(C, m, OR(C, m_nz, neg)) + t]
     az, lz = lzc(C, L)
     body = shl_window(C, L, lz, 40, 63) + sub(C, const_bits(133, 8), lz + [ZERO] * (8 - len(lz)), 8)[0] + [neg]
     return BM._word(C, [(e_zero, const_bits(W.NEG_INF, 32)), (s, const_bits(W.QNAN, 32)),

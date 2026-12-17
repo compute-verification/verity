@@ -217,6 +217,7 @@ def test_the_sparse_attention_family_builds_its_h200_dsa_and_shared_moe_profile(
         Q_SRC_SHA,
         DsaDensePrefill,
         DsaIndexShare,
+        DsaMaskedPrefill,
         DsaMqaAllocation,
         DsaMqaGather,
         DsaNormRope,
@@ -233,8 +234,8 @@ def test_the_sparse_attention_family_builds_its_h200_dsa_and_shared_moe_profile(
     assert G.structural_refusal(cfg) is None
     profile = G.build_profile("GLM53", 8, hf_config=cfg, repo="zai-org/GLM-5.3-FP8", revision="aca966e4")
     assert profile.config["MOE_I_FULL"] == 2048 and profile.config["I"] == 256 and profile.config["ROUTER_VPT"] == 8
-    assert [type(p) for p in profile.patterns[2:10]] == [
-        DsaDensePrefill, DsaNormRope, DsaQ, DsaMqaGather, DsaMqaAllocation, DsaTopK, DsaIndexShare, DsaSparseMla]
+    assert [type(p) for p in profile.patterns[2:11]] == [
+        DsaMaskedPrefill, DsaDensePrefill, DsaNormRope, DsaQ, DsaMqaGather, DsaMqaAllocation, DsaTopK, DsaIndexShare, DsaSparseMla]
     assert (NORM_SRC_SHA, Q_SRC_SHA, INDEX_SHARE_SRC_SHA) == (
         "2dcf56892eb2b61c0f0249965013fc1f63968c00e473b3df35cb186d42c650de",
         "7380a1385db787ceded52869fe395160e859d22710ca46f20d1d0fdef2f41043",
@@ -273,8 +274,38 @@ def test_the_fp8_kv_cache_registers_each_mla_layers_k_scale_and_only_then():
     def layer(p):
         return dict(dict(analytic.weights_type(p.config).fields)["layers"].elem.fields)
     assert layer(fp8)["k_scale"] == F32 and "k_scale" not in layer(auto)
+    hopper = G.build_profile("GLM53", 8, hf_config=cfg, repo="zai-org/GLM-5.3-FP8", revision="aca966e4", kv_cache_dtype="fp8_ds_mla")
+    assert hopper.id == fp8.id and hopper.config == fp8.config
     with pytest.raises(ValueError, match="only fp8 on an MLA family"):
         G.build_profile("GLM53", 8, hf_config=cfg, kv_cache_dtype="fp8_e5m2")
+
+
+def test_the_mtp_draft_layers_parameters_are_registered_weights_after_every_other_field():
+    """A checkpoint with one MTP layer registers the draft model's parameters (vLLM's `drafter.model.layers.NL.*`, its decoder
+    layer under `mtp_block`) as the weights' last field, so the target's fields keep their leaves; a checkpoint without one
+    has no such field."""
+    from pathlib import Path
+
+    cfg = json.loads((Path(__file__).parents[1] / "check" / "fixtures" / "glm_moe_dsa" / "config.json").read_text())
+    p = G.build_profile("GLM53", 8, hf_config={**cfg, "num_nextn_predict_layers": 1}, kv_cache_dtype="fp8")
+    none = G.build_profile("GLM53", 8, hf_config={**cfg, "num_nextn_predict_layers": 0}, kv_cache_dtype="fp8")
+    NL = int(cfg["num_hidden_layers"])
+    d = f"drafter.model.layers.{NL}."
+    assert p.weight_field(d + "enorm.weight") == ("draft", "enorm") and p.weight_field(d + "eh_proj.weight") == ("draft", "eh_proj")
+    assert p.weight_field(d + "shared_head.norm.weight") == ("draft", "shared_head_norm")
+    assert p.weight_field(d + "mtp_block.mlp.experts.routed_experts.w13_weight") == ("draft", "layer", "w13")
+    assert p.weight_field(d + "mtp_block.self_attn.indexer.wk_weights_proj.weight") == ("draft", "indexer", "wk_w")
+    assert p.weight_field(d + "mtp_block.self_attn._k_scale") == ("draft", "layer", "k_scale")
+    assert p.weight_field(d + "mtp_block.self_attn.W_UK_T") == ("draft", "layer", "w_uk_t")
+    assert p.weight_field(d + "mtp_block.self_attn._v_scale") is None and none.weight_field(d + "enorm.weight") is None
+    assert G.make_root_class(cfg, p.weight_field)(d + "mtp_block.self_attn._v_scale") == "ignored"
+    with_draft, without = analytic.weights_type(p.config), analytic.weights_type(none.config)
+    assert with_draft.fields[:-1] == without.fields and with_draft.fields[-1][0] == "draft"
+    for path in (("draft", "layer", "w13"), ("draft", "indexer", "wk_w")):
+        t = with_draft
+        for k in path:
+            t = dict(t.fields)[k]
+        assert t.leaves > 0
 
 
 def test_a_retired_family_is_refused_by_name():
