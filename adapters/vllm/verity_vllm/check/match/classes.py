@@ -8,10 +8,10 @@
   ``full``, ``fill_`` with a number the log holds): held to the digest of those bytes, computed here (``digest``), where
   its view spans them alone;
 - ``metadata``: an integer value the transparent integer rule admits, by ``of``: ``the record``, bytes computed from
-  the step's record alone, or ``read by none``, bytes no later call of the step is handed; each held to the bytes the
-  host computes from the record (``digests``: `evaluated.evaluated`), or else, of the record, where the value is one of
-  its fields whole; one computed from request values the record does not state (`evaluated.Flow`) is a ``gap``, which
-  no Definition states, and one that gathers rows of them is ``moved``, ``as`` ``gather``;
+  the step's record alone (held to the record's fields, ``digests``, where the value is one of them whole; else not
+  held), or ``read by none``, bytes no later call of the step is handed; one computed from request values the record
+  does not state (`flow.Flow`) is a ``gap``, which no Definition states, and one that gathers rows of them is ``moved``,
+  ``as`` ``gather``;
 - ``call``, ``as`` ``staged``: a value a compute pattern stages for a later Call that computes it itself (the top-p
   split's statistics, an index conversion), answered by the first later Call of the step that is handed its bytes
   (``calls``); with none, ``staged`` alone, not held;
@@ -28,7 +28,7 @@ from typing import Any
 
 import numpy as np
 
-from verity_vllm.check.match.evaluated import evaluated, flow, span
+from verity_vllm.check.match.flow import flow, span
 from verity_vllm.observe.events import DTYPE_BYTES, DispatchEnter, ViewDesc
 
 __all__ = ["CONSTANT_OPS", "constant_bytes", "metadata_gaps", "span", "value_class"]
@@ -172,11 +172,9 @@ def value_class(rec: Any, event: int, path: str, records: Iterable[tuple[int, st
             return {"kind": "moved", "as": "gather", "why": "rows of request values at rows the record states, which no digest holds"}
         if read:
             return {"kind": "gap", "as": "metadata", "why": "an integer computed from request values, which no Definition states"}
-    ran = evaluated(rec, step).get((event, path))
     if not read:
-        return {"kind": "metadata", "of": "read by none", **({"digests": [ran]} if ran else
-                                                            {"why": "integer metadata no later call of the step is handed"})}
-    held = [ran] if ran else _record_bytes(rec, view, step)
+        return {"kind": "metadata", "of": "read by none", "why": "integer metadata no later call of the step is handed"}
+    held = _record_bytes(rec, view, step)
     if held:
         return {"kind": "metadata", "of": "the record", "digests": held}
     return {"kind": "metadata", "of": "the record", "why": "integer metadata of the step's record that is none of its fields"}

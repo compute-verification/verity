@@ -89,17 +89,16 @@ def test_a_constant_is_held_to_the_bytes_its_calls_scalar_arguments_give() -> No
 
 
 def test_integer_metadata_is_the_records_or_read_by_none_and_from_request_values_a_gap() -> None:
-    """The integer rule's values split four ways: one the host computes from the step's record (here from its token
-    ids and positions) is held to those bytes, and one that is none of them fails; one no later call is handed fails as
-    read by none; one computed from a Call's results is a gap the template counts, and one that gathers rows of them is
-    moved."""
+    """The integer rule's values split four ways: one computed from the step's record (here from its token ids and
+    positions) is held to the record's fields it could be whole, and fails where it could be none; one no later call is
+    handed fails as read by none; one computed from a Call's results is a gap the template counts, and one that gathers
+    rows of them is moved."""
     rec = recorded()
-    plus_one = hashlib.sha512(np.array([2, 3, 4], "<i8").tobytes()).hexdigest()
-    assert value_class(rec, 16, "outs") == {"kind": "metadata", "of": "the record", "digests": [plus_one]}
+    positions = hashlib.sha512(np.array([5, 6, 7], "<i8").tobytes()).hexdigest()
+    assert value_class(rec, 16, "outs") == {"kind": "metadata", "of": "the record", "digests": [positions]}
     assert metadata_gaps(rec, 1) == {}
     assert value_class(rec, 20, "outs") == {"kind": "metadata", "of": "read by none",
                                             "why": "integer metadata no later call of the step is handed"}
-    positions = hashlib.sha512(np.array([5, 6, 7], "<i8").tobytes()).hexdigest()
     assert value_class(rec, 17, "outs") == {"kind": "metadata", "of": "the record", "digests": [positions]}
     assert value_class(rec, 19, "outs") == {"kind": "metadata", "of": "the record",
                                             "why": "integer metadata of the step's record that is none of its fields"}
