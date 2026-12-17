@@ -103,16 +103,11 @@ The arms, each one engine configuration; each adds its change to the arm it name
   accepted among them: ``prod-seeded`` against ``prod`` is the seed, ``prod-record`` against ``prod-trace`` the
   canonical top-k, and ``prod-trace`` against ``prod-seeded`` the record and its ids. Neither is an arm a replay is
   promised for.
-- ``prod-topk`` and ``prod-topk-again``: ``prod`` with the canonical DSA top-k alone, its sampled client sending each
-  user's seed, and that server in a second lifetime. On a card where ``prod`` serves no row of more than 2,048 keys
-  (a B300), ``prod-epoch``'s cost is read over ``prod-topk`` (prod_repro's ``--stock prod-topk --again
-  prod-topk-again``), which records nothing.
-- ``prod-topk-kv-writes`` and ``prod-topk-kv-writes-again``: ``prod-topk`` with the DSA attention's KV writes kept in
-  its captured graphs (`KV_WRITES`), as ``prod-epoch`` serves them, and that server in a second lifetime. On
-  ``prod-topk`` a replay of a captured graph writes no KV (`verity_vllm.engine.captured_kv_writes`), so its steps are
-  not the steps ``prod-epoch`` computes, and a pass of the two can differ in its engine steps and the drafts it
-  accepts: over ``prod-topk`` a cost counts that difference with the record, and over ``prod-topk-kv-writes`` it is
-  the record's alone (``--stock prod-topk-kv-writes --again prod-topk-kv-writes-again``).
+- ``prod-topk-kv-writes``: ``prod`` with the canonical DSA top-k, without which a B300 serves no row of more than
+  2,048 keys, and the DSA attention's KV writes kept in its captured graphs (`KV_WRITES`), its sampled client sending
+  each user's seed: ``prod-epoch`` less the record, so ``prod-epoch``'s cost over it (prod_repro's ``--stock
+  prod-topk-kv-writes``) is the record's alone. Without the KV writes a replay of a captured graph writes no KV
+  (`verity_vllm.engine.captured_kv_writes`), and its steps would not be the steps ``prod-epoch`` computes.
 - ``prod-all-on``: ``prod-record`` with admission on the certified tick and the edge snapshot, in one server, sent by
   vLLM's client: what the serving cost's target counts for the tick, the canonical top-k, the snapshot and the step
   record, on together. A stand-in release front on the node stands in for the network attester's release side
@@ -412,18 +407,11 @@ ARMS = {
                         "(cut_plugin) and the carried pool copied out, its index and each rank's K/V rows kept on the "
                         "node (carried_pool), which a rerun of a window starts from", plugin=("record", "ids"),
                         env={**TOPK_ENV, **CARRIED_ENV}, general=(*TOPK, *KV_WRITES, *CARRIED), published=True),
-    "prod-topk": Arm("prod", "+ the canonical DSA top-k, without which a B300 serves no long row; a sampled pass's "
-                     "client sends each user's seed: the server prod-epoch's cost is read over where prod serves no "
-                     "such row", env=TOPK_ENV, general=TOPK, published=True, seeds=True),
-    "prod-topk-again": Arm("prod-topk", "that server in a second lifetime: what two starts of its engine differ by",
-                           env=TOPK_ENV, general=TOPK, published=True, seeds=True),
-    "prod-topk-kv-writes": Arm("prod-topk", "+ the DSA attention's KV writes kept in its captured graphs (`KV_WRITES`), "
-                               "which prod-epoch serves too: the server whose steps are prod-epoch's less the record, "
-                               "so the record alone is costed over it", env=TOPK_ENV, general=(*TOPK, *KV_WRITES),
-                               published=True, seeds=True),
-    "prod-topk-kv-writes-again": Arm("prod-topk-kv-writes", "that server in a second lifetime: what two starts of its "
-                                     "engine differ by", env=TOPK_ENV, general=(*TOPK, *KV_WRITES), published=True,
-                                     seeds=True),
+    "prod-topk-kv-writes": Arm("prod", "+ the canonical DSA top-k, without which a B300 serves no long row, and the "
+                               "DSA attention's KV writes kept in its captured graphs (`KV_WRITES`), which prod-epoch "
+                               "serves too; a sampled pass's client sends each user's seed: the server whose steps are "
+                               "prod-epoch's less the record, so the record alone is costed over it", env=TOPK_ENV,
+                               general=(*TOPK, *KV_WRITES), published=True, seeds=True),
     "prod-epoch": Arm("prod-topk-kv-writes", "+ an epoch's record, which the adapter's interface reads back (verity_vllm.adapter): "
                       "the advice written by a thread of its own, every running request cut at each boundary and what "
                       "the steps since the last one wrote of the K/V cache copied out (epoch_plugin)",
