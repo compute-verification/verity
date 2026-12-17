@@ -11,6 +11,7 @@ segment states units step-generically:
   and the functions `FUNCTIONS`, ``r`` the rank, ``p<i>`` the step's parameter i, ``a<i>`` the segment's argument i and
   each enclosing ``each``'s name;
 - a unit of count 0 is none, and a source of no leaves (a call's result or the registered values) is none;
+- a call's result read as one leaf has no shape, as the fold reads one leaf;
 - a source ``["ring", own, n, world, merged]`` is a collective's operand at rank r: ``own`` (one source) at place r of the
   world's, every other rank's part ``["p", "peers_N", n, []]``, adjacent ones one part where ``merged``;
 - a source ``["rows", back, parts, base, count]`` is ``parts`` results of consecutive calls, the first ``back`` calls back;
@@ -166,6 +167,8 @@ def _source(s: list, scope: Mapping[str, int]) -> list[Any]:
     got = [_number(x, scope) if not isinstance(x, list) else x for x in s]
     if head == "n" and got[3] == 0 or head == "w" and got[2] == 0:
         return []
+    if head == "n" and got[3] == 1 and len(got[4]) == 3 and got[4][0] == 1:
+        got[4] = []
     return [got]
 
 
