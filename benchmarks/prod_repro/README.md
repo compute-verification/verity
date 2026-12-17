@@ -78,13 +78,7 @@ the epoch's own record of its passes on (its boundaries and its records on the e
 serving seconds), whose difference from the whole effect is what the record does not see.
 Resolved means the interval's half-width is at most half the target.
 
-Sent at fixed offsets (the benchmark's `ARRIVALS_FROM`), every pass sends the same requests at the same times, and the
-boundaries' cost is also read on the requests they stopped (`stopped.py`), in no verdict: a request's latency in the
-passes where a boundary's stop found it in flight, less what its own level and its pass's level expect of it, summed
-over the boundaries with a Student's t 95% interval over them. A pass's level takes with it whatever moved the whole
-pass, a lifetime's drift included, which the passes' own seconds can't tell from the epoch. Its noise floor is the same
-reading at the same offsets in the passes with the epoch off, and what the epoch costs a request no boundary stopped is
-printed apart, as the passes' levels with the epoch on over off. The job:
+Sent at fixed offsets (the benchmark's `ARRIVALS_FROM`), every pass sends the same requests at the same times. The job:
 
 ~~~text
 research run --on NODE --source . --cwd source -- bash benchmarks/prod_repro/run.sh --client vllm-bench --model glm53 \

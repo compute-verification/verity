@@ -92,7 +92,6 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-import stopped as B
 import switched as W
 
 HERE = Path(__file__).resolve().parent
@@ -825,15 +824,6 @@ def _frac(x: float | None) -> float | None:
     return None if x is None else x / 100
 
 
-def switched_cost(stock: dict, ours: dict, load: str, target: float) -> dict:
-    """The cost line of a job whose lifetimes were switched (`switched.cost`), with the boundaries' cost read on the
-    requests they stopped where the passes kept them (`stopped.estimate`), in no verdict."""
-    c = W.cost(stock, ours, load, target)
-    if c["measured"]:
-        c["switched"]["stopped"] = B.estimate(stock, ours, load)
-    return c
-
-
 def cost(out: Path, by: dict[str, dict], stock: str, ours: str, again: str | None, load: str, target: float) -> dict:
     """The cost line: ``ours`` over ``stock`` on ``load``, a fraction of stock's serving time, and whether it is under
     ``target`` percent. On a sessions load every figure is the benchmark's own cost's (`serve_tax.session_cost`): the
@@ -1090,7 +1080,7 @@ def report(out: Path, stock: str | None, ours: str, again: str | None, load: str
                 sets[a] = s
     meta = read(f"{ours}'s record", lambda: json.loads((dirs[ours][0] / "meta.json").read_text())) if ours in dirs else {}
     inside = ours in by and W.switched(by[ours], load)
-    line = read("the cost", lambda: switched_cost(by.get(stock) or {"arm": stock, "loads": {}}, by[ours], load, target)
+    line = read("the cost", lambda: W.cost(by.get(stock) or {"arm": stock, "loads": {}}, by[ours], load, target)
                 if inside else cost(out, by, stock, ours, again, load, target)) if stock or inside else not_measured(
         f"no stock arm was served: the job serves {ours} alone")
     if len(sets) == 2 and (differ := settings_differ(sets[stock], sets[ours])):
@@ -1711,7 +1701,7 @@ def text(r: dict) -> str:
     if not c["measured"]:
         lines.append(f"cost: not measured: {c['why']}")
     elif c.get("switched"):
-        lines += W.text(c, stock or "no stock", ours) + B.text(c["switched"].get("stopped"), ours)
+        lines += W.text(c, stock or "no stock", ours)
     else:
         how, noise, life = c["how"], c["noise_floor"], c["lifetimes"]
         bench = how["client"] == S.BENCH

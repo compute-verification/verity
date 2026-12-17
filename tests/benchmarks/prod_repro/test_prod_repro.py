@@ -718,42 +718,6 @@ def test_a_job_of_ours_alone_switched_inside_its_lifetimes_has_its_cost_on_then_
     assert "none, no stock arm was served, so a lifetime's drift is assumed nil" in txt
 
 
-def test_a_switched_job_sent_at_fixed_offsets_has_its_boundaries_cost_read_on_the_requests_they_stopped(tmp_path: Path):
-    """Each pass sends six requests at the same offsets and kept their starts and latencies; with the epoch on a
-    boundary falls in each pass, in flight of another request each time, and that request takes 0.9 s longer."""
-    out = tmp_path / "out"
-    record = {"boundaries": 2, "steps": 900, "costs_s": [0.5, 0.5], "at": [1012.0, 1232.0], "resumed": [1, 1],
-              "recorder_s": 0.1, "serving_s": 96.0}
-    bench_arm(out, "record.1", {"chat@16": [300.0] * 4},
-              meta={"arm": "record", "lifetime": 1, "reps": 4, "left_out": 0,
-                    "switched": {"after": 2, "epoch": "closed", "record": record}})
-    for i in range(1, 5):
-        rep = out / "record.1" / "chat@16" / f"rep-{i}"
-        latencies = [8.0 + 0.9 * ((i, j) in ((1, 1), (2, 3))) for j in range(6)]
-        (rep / "result.json").write_text(json.dumps(result(300.0) | {"requests_s": sum(latencies)}))
-        (rep / "sent").mkdir()
-        (rep / "sent" / "result.json").write_text(json.dumps(
-            result(300.0) | {"start_times": [50.0 + 200.0 * (i - 1) + 10.0 * j for j in range(6)], "latencies": latencies}))
-        m = json.loads((rep / "meta.json").read_text())
-        (rep / "meta.json").write_text(json.dumps(m | {"switched": i > 2, "t0_clock": 50.0 + 200.0 * (i - 1),
-                                                       "schedule": dict.fromkeys(S.SCHEDULE, 0.0) | {"steps": 1000.0}}))
-    assert P.main(["report", str(out), "--load", "chat", "--stock", "", "--again", "", "--ours", "record"]) == 0
-    c = json.loads((out / "prod_repro.json").read_text())["cost"]
-    e = c["switched"]["stopped"]
-    assert c["value"] == pytest.approx(1.8 / 96.0) and e["passes"] == {"on": 2, "elsewhere": 2}
-    assert e["unread"] == {"passes": 0, "requests": 0}
-    assert e["boundaries"] == {"boundaries": 2, "cost_s": pytest.approx(1.8), "value": pytest.approx(1.8 / 96.0),
-                               "ci95": [pytest.approx(1.8 / 96.0)] * 2, "stopped": 2, "stop_s": 1.0}
-    # the passes with the epoch off, read at the same offsets, hold nothing, and no request went slower between
-    assert e["placebo"]["boundaries"] == 2 and e["placebo"]["cost_s"] == pytest.approx(0.0, abs=1e-9)
-    assert e["between"]["value"] == pytest.approx(0.0, abs=1e-9)
-    txt = (out / "prod_repro.txt").read_text()
-    assert ("\n  at its boundaries, read on the requests they stopped: +1.88% [+1.88%, +1.88%] of the requests' seconds "
-            "with the epoch on; 2 boundaries, one stopping 1.0 requests and costing them 0.90 s, its stop by its record "
-            "0.50 s; the same where no boundary fell, 2 times: ") in txt
-    assert "\n  between its boundaries, a pass's seconds less what they added, with the epoch on over off: " in txt
-
-
 def sessions_arm(name: str, rates: list[float]) -> dict:
     """An arm's metrics with the agentic load served by four users, a rep each rate in thousands of output tokens a
     second, every request served and 94% of each rep's prompt tokens from the prefix cache."""
@@ -1690,7 +1654,7 @@ def runner(tmp_path: Path) -> Path:
     (tmp_path / "tree" / P.ENCODINGS.relative_to(P.ROOT)).symlink_to(P.ENCODINGS)
     (tmp_path / "tree/adapters").mkdir()
     (tmp_path / "tree/adapters/vllm").symlink_to(P.ROOT / "adapters/vllm")
-    for f in ("run.sh", "prod_repro.py", "switched.py", "stopped.py", "limits.json"):
+    for f in ("run.sh", "prod_repro.py", "switched.py", "limits.json"):
         shutil.copy(Path(P.__file__).parent / f, here / f)
     for f in ("serve_tax.py", "replay.py"):
         (tax / f).symlink_to(Path(S.__file__).parent / f)

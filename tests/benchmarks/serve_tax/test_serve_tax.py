@@ -3,9 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import re
-import statistics
 import subprocess
 from dataclasses import replace
 from pathlib import Path
@@ -668,18 +666,10 @@ def test_the_epochs_own_record_of_its_passes_is_its_boundaries_and_recorder_over
     r = S.record_of(tmp_path, [(1001.0, 1003.0, 2.0), (1003.0, 1006.0, 3.0)])
     assert (r["boundaries"], r["steps"], r["costs_s"]) == (2, 51, pytest.approx([0.10, 0.20]))
     assert r["recorder_s"] == pytest.approx(2.02 * 51 / 101) and r["serving_s"] == 5.0
-    assert r["share"] == pytest.approx((0.30 + 1.02) / 5.0)
-    half = 12.706 * statistics.stdev([0.10, 0.20]) * math.sqrt(2)
-    assert r["ci95"] == pytest.approx([(0.30 - half + 1.02) / 5.0, (0.30 + half + 1.02) / 5.0])
     assert "tokens" not in json.dumps(r)
-    # when each boundary's stop began by the steps' clock, at the trace's step and not the scheduler's count, and the
-    # requests it stopped that ran on, to place it among requests
-    assert r["at"] == pytest.approx([1001.9, 1004.8]) and r["resumed"] == [0, 0]
-    # one boundary leaves no interval, and none leaves the recorder's seconds alone
-    assert S.record_of(tmp_path, [(1001.0, 1003.0, 2.0)])["ci95"] is None
     none = S.record_of(tmp_path, [(1003.0, 1004.0, 1.0)])
-    assert (none["boundaries"], none["cost_s"], none["ci95"]) == (0, 0, None)
-    assert none["share"] == pytest.approx(2.02 * 11 / 101 / 1.0)
+    assert (none["boundaries"], none["costs_s"]) == (0, [])
+    assert none["recorder_s"] == pytest.approx(2.02 * 11 / 101)
 
 
 def test_a_switch_of_an_epoch_with_its_passes_keeps_the_epochs_own_record(monkeypatch: pytest.MonkeyPatch,

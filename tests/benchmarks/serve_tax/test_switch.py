@@ -63,17 +63,6 @@ def test_the_switch_is_handed_the_counted_passes_before_it(tmp_path: Path, monke
     assert serve(tmp_path, monkeypatch, "--reps", "4", "--leave-out", "1", "--switch-after", "2")[2] == "switch after 2"
 
 
-def test_the_epochs_record_over_serving_seconds_is_its_boundaries_and_its_recorder():
-    """Its interval is over the boundaries; with no boundary in the passes it is the recorder's alone; an unknown cost
-    or recorder gives none."""
-    r = S.record_share([0.1, 0.3], 0.2, 100.0)
-    assert r["cost_s"] == pytest.approx(0.4) and r["share"] == pytest.approx(0.006)
-    assert r["ci95"][0] < r["share"] < r["ci95"][1]
-    assert S.record_share([], 0.2, 100.0) == {"cost_s": 0, "share": pytest.approx(0.002), "ci95": None}
-    for costs, recorder in (([0.1, None], 0.2), ([0.1], None)):
-        assert S.record_share(costs, recorder, 100.0) == {"cost_s": None, "share": None, "ci95": None}
-
-
 def test_without_a_switch_no_pass_names_a_side(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     assert not any(e.startswith("switch") for e in serve(tmp_path, monkeypatch, "--reps", "2"))
     meta = json.loads((tmp_path / "out" / "meta.json").read_text())
