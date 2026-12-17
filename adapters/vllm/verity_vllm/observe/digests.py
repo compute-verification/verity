@@ -14,7 +14,8 @@ the rest as the allocator had it, which differs between two replays of one step,
 every later call it is handed to. So is what a kernel leaves in the bytes it is handed or returns that is no value
 (`engine.profiles.family_facts.KERNEL_FACTS`): a padding column it stores an indeterminate value in is zeroed, a buffer
 it keeps its own state in for the call is not hashed, and a schedule whose order its atomics decide is put in order, in
-each step being hashed, before the call's values are taken. A call that generates numbers with the rank's own generator
+each step being hashed, before the call's values are taken. By its fact too, a tensor a kernel only reads is no value of
+it and is not hashed, and of a buffer it writes rows of at an index only those rows are. A call that generates numbers with the rank's own generator
 (a ``Generator?`` argument it is handed as None) produces values a replay can't generate again: they are listed without a
 digest.
 
@@ -140,17 +141,19 @@ class Digests:
                         if isinstance(t, torch.Tensor):
                             t.zero_()
                     return
+                fact = KERNEL_FACTS.get(op)
                 if bound is not None:
                     for k, v in bound.items():
-                        if isinstance(v, torch.Tensor):
-                            self._tensor(eid, f"args.{k}", v)
+                        if isinstance(v, torch.Tensor) and _written(fact, f"args.{k}"):
+                            rows = _rows(fact, f"args.{k}", bound)
+                            if rows is not False:
+                                self._tensor(eid, f"args.{k}", v, rows=rows)
                     return
-                fact = KERNEL_FACTS.get(op)
                 skip = _tidied(fact, args, out) if fact else None
                 if not op.startswith("aten."):
-                    self._struct(eid, "args", args, skip)
+                    self._struct(eid, "args", args, skip, fact=fact)
                     for k, v in kwargs.items():
-                        self._struct(eid, f"kwargs.{k}", v)
+                        self._struct(eid, f"kwargs.{k}", v, fact=fact)
                     self._struct(eid, "outs", out)
                     return
                 gen = self._generator(op)
@@ -159,21 +162,26 @@ class Digests:
         except (RuntimeError, TypeError, ValueError) as e:
             self.errors.append({"where": "digest", "step": step, "id": eid, "error": repr(e)[:300]})
 
-    def _struct(self, eid: int, path: str, x: Any, skip: str | None = None, kind: int = 0) -> None:
+    def _struct(self, eid: int, path: str, x: Any, skip: str | None = None, kind: int = 0, fact: dict | None = None) -> None:
         if path == skip:
             return
         if isinstance(x, torch.Tensor):
-            self._tensor(eid, path, x, kind)
+            if _written(fact, path):
+                self._tensor(eid, path, x, kind)
         elif isinstance(x, (list, tuple)):
             for i, v in enumerate(x):
                 if isinstance(v, (torch.Tensor, list, tuple)):
-                    self._struct(eid, f"{path}[{i}]", v, skip, kind)
+                    self._struct(eid, f"{path}[{i}]", v, skip, kind, fact)
 
-    def _tensor(self, eid: int, path: str, t: torch.Tensor, kind: int = 0) -> None:
+    def _tensor(self, eid: int, path: str, t: torch.Tensor, kind: int = 0, rows: torch.Tensor | None = None) -> None:
         if t.numel() == 0 or t.untyped_storage().data_ptr() in self.roots:
             return
-        off, nbytes = spanned_bytes(t)
         self._signature.update(b"%s:%s:%s;" % (path.encode(), str(tuple(t.shape)).encode(), str(t.dtype).encode()))
+        if rows is not None:
+            t = t.index_select(0, rows.to(t.device))
+            if t.numel() == 0:
+                return
+        off, nbytes = spanned_bytes(t)
         at = self._paths.setdefault(path, len(self._paths))
         kind = kind or (2 if device_backed(t) else 1 if nbytes > self.max_bytes else 0)
         if kind:
@@ -240,9 +248,35 @@ def _at(path: str, args: tuple, out: Any) -> Any:
     return of[int(i)] if int(i) < len(of) else None
 
 
+def _written(fact: dict[str, Any] | None, path: str) -> bool:
+    """Whether a call writes what it is handed at ``path``, by its kernel's fact (`KERNEL_FACTS`'s ``writes``): every
+    tensor of a call with none; of one with them, those named, and anything a call returns."""
+    writes = fact.get("writes") if fact else None
+    return writes is None or path.startswith("outs") or any(path == w or path.startswith(w + "[") for w in writes)
+
+
+def _rows(fact: dict[str, Any] | None, path: str, bound: dict) -> torch.Tensor | None | bool:
+    """The rows of what a launch is handed at ``path`` that it writes, by its kernel's fact (`KERNEL_FACTS`'s ``rows``):
+    of a buffer it writes at an index (``index``, a bound argument, each row ``per`` of them, another), the rows the
+    index's entries name, a negative one none; of one it writes from its first row (``count``, the bound argument whose
+    elements are as many), those. None: the whole tensor; False: no row, where the index is not handed."""
+    spec = (fact or {}).get("rows", {}).get(path)
+    if spec is None:
+        return None
+    if "count" in spec:
+        return torch.arange(bound[spec["count"]].numel())
+    index = bound.get(spec["index"])
+    if not isinstance(index, torch.Tensor):
+        return False
+    index = index.reshape(-1).to(torch.int64)
+    return torch.unique(index[index >= 0] // int(bound[spec["per"]]))
+
+
 def _tidied(fact: dict[str, Any], args: tuple, out: Any) -> str | None:
     """The bytes a call left that are no value, by its kernel's fact (`KERNEL_FACTS`), made a value's: a padding column
     zeroed, a schedule put in order. Returns the path not to hash: a buffer of the kernel's own state."""
+    if "path" not in fact:
+        return None
     t = _at(fact["path"], args, out)
     if not isinstance(t, torch.Tensor) or t.numel() == 0:
         return None

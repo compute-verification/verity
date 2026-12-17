@@ -526,7 +526,30 @@ def test_a_kernels_padding_column_is_zeroed_where_it_returns_it_and_hashes_alike
     clean = torch.arange(24, dtype=torch.int32).reshape(3, 8)
     clean[:, 7] = 0
     digest = hashlib.sha512(clean.numpy().tobytes()).digest()
-    assert {(e, p): d for e, p, _, d in got[0]}[1000, "outs[2]"] == digest == {(e, p): d for e, p, _, d in got[0]}[1001, "args[5]"]
+    assert {(e, p): d for e, p, _, d in got[0]}[1000, "outs[2]"] == digest
+    assert [(e, p) for e, p, _, _ in got[0] if p.startswith("args")] == []      # it only reads what it is handed
+
+
+def test_a_tensor_a_kernel_only_reads_is_no_value_of_it_and_of_a_buffer_it_writes_rows_of_only_those_are_hashed(tmp_path, syncs):
+    """vLLM's `_fused_norm_rope_kernel` writes its outputs, the top-k row of each token, and its caches only in the
+    blocks the slot mapping names; it reads the rest, and a cache it is handed with no slot mapping it does not write."""
+    capture, runner = S._capture(tmp_path, ObserverConfig(triton=False, digest_dir=tmp_path / "digests", arena_bytes=1 << 16), S.STEPS)
+    fn = "vllm.models.deepseek_v32.common.kernels._fused_norm_rope_kernel"
+    cache = torch.arange(4 * 2 * 3, dtype=torch.uint8).reshape(4, 2, 3)
+    topk = torch.arange(5 * 2, dtype=torch.int32).reshape(5, 2)
+    q, out, pos = torch.ones(2, 4), torch.zeros(2, 4), torch.tensor([7, 8])
+    st = capture._begin_step(SimpleNamespace(num_scheduled_tokens={}))
+    capture._after_launch(1000, fn, {"pos_ptr": pos, "q_c_ptr": q, "q_c_out_ptr": out, "topk_indices_ptr": topk,
+                                     "slot_mapping_ptr": torch.tensor([5, -1]), "mla_cache_ptr": cache, "MLA_CACHE_BLOCK_SIZE": 2})
+    capture._after_launch(1001, fn, {"pos_ptr": pos, "slot_mapping_ptr": None, "mla_cache_ptr": cache, "MLA_CACHE_BLOCK_SIZE": 2})
+    capture._digests.end(st.step, capture.rec.next_id)
+    capture._cur = None
+    capture.close()
+    index, rows = _digests(tmp_path / "digests")
+    assert [(int(r["event"]), index["paths"][r["path"]], int(r["nbytes"]), bytes(r["digest"])) for r in rows] == [
+        (1000, "args.q_c_out_ptr", 32, hashlib.sha512(out.numpy().tobytes()).digest()),
+        (1000, "args.topk_indices_ptr", 16, hashlib.sha512(topk[:2].numpy().tobytes()).digest()),
+        (1000, "args.mla_cache_ptr", 6, hashlib.sha512(cache[2].numpy().tobytes()).digest())]
 
 
 def test_a_buffer_a_kernel_keeps_its_own_state_in_is_not_hashed(tmp_path, syncs):

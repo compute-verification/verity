@@ -346,13 +346,34 @@ PY_ENTRIES: dict[str, dict[str, Any]] = {role: e for F in FAMILY_FACTS.values() 
 #: keeps its own state in for the call alone (not hashed); ``ordered``, a schedule whose order within each run of blocks
 #: of one ``blocks`` id the hardware's atomics decide, ``count`` entries of it in blocks of ``block_size`` over
 #: ``pairs``'s entries (put in ascending order within each run, and the entries past ``count`` set to the pad id
-#: ``pairs`` has as many entries as, as the kernel's own fill does)
+#: ``pairs`` has as many entries as, as the kernel's own fill does). And of the tensors it is handed, ``writes``, those it
+#: writes (any other it only reads: no value of it, not hashed), and ``rows``, by a buffer's path, the rows of its first
+#: dimension it writes (only those hashed): an ``index`` argument's entries divided by the ``per`` argument, or the
+#: first as many as the ``count`` argument has elements. Each fact cites the code it is read from (``provenance``).
 KERNEL_FACTS: dict[str, dict[str, Any]] = {
     "_flashmla_C.sparse_decode_fwd.default": {
-        "path": "outs[2]", "unwritten": {"row": 32, "from": 28, "to": 32},
+        "path": "outs[2]", "unwritten": {"row": 32, "from": 28, "to": 32}, "writes": ["args[12]"],
         "provenance": "FlashMLA csrc params.h DecodingSchedMeta (32 bytes: seven ints and int _pad[1]); "
                       "get_decoding_sched_meta.cu stores each row as a whole local struct whose _pad no line sets, and no kernel "
-                      "reads it",
+                      "reads it. csrc/api/api.cpp's schema marks out_ (args[12]) alone as written (Tensor(c!)?); "
+                      "csrc/api/sparse_decode.h writes tile_scheduler_metadata and num_splits only where they are not handed, "
+                      "into new tensors it returns, and flash_mla_interface.py hands the thirteen arguments by place",
+    },
+    "vllm.models.deepseek_v32.common.kernels._fused_norm_rope_kernel": {
+        "writes": ["args.q_c_out_ptr", "args.kv_out_ptr", "args.kpe_out_ptr", "args.index_k_out_ptr", "args.topk_indices_ptr",
+                   "args.indexer_cache_ptr", "args.indexer_cache_scale_ptr", "args.mla_cache_ptr", "args.mla_cache_ds_scale_ptr",
+                   "args.mla_cache_ds_rope_ptr"],
+        "rows": {"args.topk_indices_ptr": {"count": "pos_ptr"},
+                 **{f"args.{c}": {"index": "slot_mapping_ptr", "per": "MLA_CACHE_BLOCK_SIZE"}
+                    for c in ("mla_cache_ptr", "mla_cache_ds_scale_ptr", "mla_cache_ds_rope_ptr")},
+                 **{f"args.{c}": {"index": "slot_mapping_ptr", "per": "indexer_cache_block_size"}
+                    for c in ("indexer_cache_ptr", "indexer_cache_scale_ptr")}},
+        "provenance": "vLLM d9105ea80 models/deepseek_v32/common/kernels.py: the kernel stores to q_c_out, kv_out, kpe_out and "
+                      "index_k_out at the token's row, fills topk_indices' row of each token (program_id(0), as many as "
+                      "positions: fused_norm_rope's grid) with -1 where HAS_INDEXER, and writes the MLA cache (its fp8, fp32 and bf16 views of one "
+                      "buffer) and the indexer cache (values and scales) only in the block slot_mapping's entry names, slot // "
+                      "block size (MLA_CACHE_BLOCK_SIZE, indexer_cache_block_size: each cache's shape[1]), a negative slot none, "
+                      "and nothing without a slot mapping; it loads every other pointer",
     },
     "verity_dsa_topk.persistent_topk.default": {
         "path": "args[3]", "scratch": True,
