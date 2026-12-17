@@ -574,7 +574,7 @@ class RowEngine:
         """The ``engine`` block of a row file (or any workload doc); refuses the flat v1 keys and another vLLM."""
         stale = sorted(k for k in _V1_KEYS if k in doc)
         if stale:
-            raise ValueError(f"workload keys {', '.join(stale)} are the v1 layout: regenerate the file (`verity-vllm workload`) or move "
+            raise ValueError(f"workload keys {', '.join(stale)} are the v1 layout: regenerate the file (`pipeline.workload`) or move "
                              f"them into its `engine` block ({', '.join(f'{k} -> engine.{_V1_KEYS[k]}' for k in stale)})")
         engine = doc.get("engine")
         e = engine if engine else {}
