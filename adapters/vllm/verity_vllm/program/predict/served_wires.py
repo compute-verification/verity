@@ -53,6 +53,9 @@ ATTRIBUTED = frozenset({"q_a_layernorm", "mqa_q", "indexer_q", "indexer_k", "mqa
 #: vLLM's VLLM_SHARED_EXPERTS_STREAM_TOKEN_THRESHOLD: a launch of at most this many rows runs its shared experts on the aux
 #: stream, ahead of the routed experts' gate in the log; a larger one routes first
 SHARED_STREAM_ROWS = 256
+#: vLLM's VLLM_SPARSE_INDEXER_MAX_LOGITS_MB (512) in fp32 logits: a prompt's chunk of T keys scores at most this many over T of
+#: its rows at a time, each such group's logits ahead of its rows' top-k
+LOGITS_ELEMS = 512 * 2**20 // 4
 _TOKEN_KEYS = re.compile(r"(?<=[{,])(\w+)=[^,{}]*")
 
 
@@ -379,6 +382,11 @@ def _wide(at: _At) -> Place:
     return lambda row: at + row.g
 
 
+def _by_run(places: Mapping[_Run, Place]) -> Place:
+    """A row where its run's place has it."""
+    return lambda row: places[row.run](row)
+
+
 def _looped(places: Mapping[_Run, Callable[[Lin], _At]]) -> Place:
     """A call of a loop's body: row i of a run where its run's loop places it."""
     return lambda row: places[row.run](row.i)
@@ -387,13 +395,14 @@ def _looped(places: Mapping[_Run, Callable[[Lin], _At]]) -> Place:
 @dataclass(frozen=True)
 class Shape:
     """What fixes a step's wiring (`ServedWires.shape`): its launch and its later passes', each request's flags, whether the
-    launch, the later launch and the request count are the step's rows or its logits rows, and whether its attention is a
-    dense prefill's."""
+    launch, the later launch and the request count are the step's rows or its logits rows, whether its attention is a
+    dense prefill's, and how many groups of rows its indexer scores one after another (`ServedWires.groups`)."""
     launch: int
     later: int
     requests: tuple[tuple[bool, bool, bool, bool, bool, bool], ...]
     named: tuple[bool, bool, bool]
     dense: bool
+    groups: int
 
 
 class ServedWires:
@@ -416,10 +425,15 @@ class ServedWires:
         if any(not r.greedy for r in requests):
             return "a request that does not sample greedily"
         first = [max(r.start + 1, TOPK + 1) for r in requests if r.start + r.rows > TOPK][:1]
+        if self.groups(requests) > 1:
+            first = [requests[0].start + 1 + g * self.group_rows(requests[0]) for g in range(self.groups(requests))]
         later = [T for r in requests if (T := r.start + (r.kept if r.drafts and r.kept is not None else r.rows)) > TOPK][:1]
         if any(T % TOPK == 0 for T in first + later):
-            return (f"a pass whose first row past {TOPK} keys fills its class, before which the fold states the concentrator's "
-                    "padding row")
+            return (f"a pass (or a group of rows its indexer scores at once) whose first row past {TOPK} keys fills its class, "
+                    "before which the fold states the top-k's or the concentrator's padding row")
+        if any(self.groups([r]) > 1 for r in requests) and (len(requests) > 1 or requests[0].start + 1 <= TOPK):
+            return ("a prompt's chunk whose indexer scores its rows in groups, beside other requests or with rows of at most "
+                    f"{TOPK} keys, whose wires are not stated")
         if self.dense(requests) and (len(requests) > 1 or requests[0].start):
             return "a dense prefill beside other requests or after its prompt's first chunk, whose wires are not stated"
         device = (s.tp.compute_capability, s.tp.num_sms)
@@ -431,6 +445,17 @@ class ServedWires:
         """Whether a step's attention is a dense prefill's: it holds a prompt's chunk and no row past TOPK keys."""
         prefills = [r for r in requests if r.rows > self.s.k + 1]
         return bool(prefills) and max(r.start + r.rows for r in prefills) <= TOPK
+
+    def group_rows(self, r: Request) -> int:
+        """The rows of a prompt's chunk its indexer scores at a time: as many as fit `LOGITS_ELEMS` over its keys."""
+        return LOGITS_ELEMS // (r.start + r.rows)
+
+    def groups(self, requests: Sequence[Request]) -> int:
+        """How many groups of rows a step's one prompt chunk's indexer scores one after another (1 for any other step)."""
+        prefills = [r for r in requests if r.rows > self.s.k + 1]
+        if len(prefills) != 1 or self.dense(requests):
+            return 1
+        return -(-prefills[0].rows // self.group_rows(prefills[0]))
 
     def shape(self, requests: Sequence[Request], launch: int) -> Shape:
         """A step's shape: its launches; each request whether it drafts, has keys before its rows, has rows of at most
@@ -444,12 +469,12 @@ class ServedWires:
             cont = r.start + (r.kept if r.drafts else r.rows)
             reqs.append((bool(r.drafts), r.start > 0, r.start + 1 <= TOPK, r.start + r.rows > TOPK, r.rows == 1, cont > TOPK))
         return Shape(int(launch), later, tuple(reqs), (launch in (R, logits), later in (R, logits), q in (R, logits)),
-                     self.dense(requests))
+                     self.dense(requests), self.groups(requests))
 
     def params(self, requests: Sequence[Request], launch: int) -> list[int]:
         """A step's parameters: its launch, its later passes' launch, the sparse MLA's CTAs a row of its first passes and of
         its later ones, then each request's start, rows and the rows its later passes continue past (its kept rows, a
-        prompt's chunk its rows)."""
+        prompt's chunk its rows), and where its indexer scores its rows in groups, a group's rows (`group_rows`)."""
         from verity_vllm.definitions.registry.sparse_mla_trtllm import ctas_kv
         sms = int(self.s.tp.num_sms)
         out = [int(launch), self.s.launch(len(requests)),
@@ -458,6 +483,8 @@ class ServedWires:
         for r in requests:
             assert r.kept is not None or not r.drafts
             out += [r.start, r.rows, int(r.kept) if r.drafts and r.kept is not None else r.rows]
+        if self.groups(requests) > 1:
+            out.append(self.group_rows(requests[0]))
         return out
 
     def wiring(self, requests: Sequence[Request], launch: int) -> tuple[list, dict[str, list]]:
@@ -501,7 +528,12 @@ class _Step:
                 n = cut if long else rows
                 self.runs.append(_Run(r, Lin(), prefix, n, False))
                 prefix = prefix + n
-            if long:
+            if long and shape.groups > 1:
+                G = Lin.of(f"p{4 + 3 * self.q}")
+                for g in range(shape.groups):
+                    self.runs.append(_Run(r, G * g, prefix + G * g, G if g + 1 < shape.groups else rows - G * g, True))
+                prefix = prefix + rows
+            elif long:
                 first = cut if short else Lin()
                 self.runs.append(_Run(r, first, prefix, rows - first, True))
                 prefix = prefix + rows - first
@@ -531,7 +563,8 @@ class _Step:
         if len(runs) == 1:
             return _Row(runs[0], j - runs[0].first)
         long = self.flag(r, "cont_long")
-        run = next(x for x in runs if x.long == long)
+        kind = [x for x in runs if x.long == long]
+        run = kind[0] if j == 0 else kind[-1]
         return _Row(run, j - run.first)
 
     def rope(self, pos: Lin) -> tuple:
@@ -806,8 +839,10 @@ class _Step:
                 return [e.call(self.logits_of(T), site("mqa[t=N]", "n"), [_N(iq(row), 0, IH * ID)], [_N(iq(row), IH * ID, IH)],
                                [*hist, _Rows(head, row.j + 1, 0, ID)], [*hist, _Rows(head, row.j + 1, ID, 1)])]
             if draft or not self.shape.dense:
-                lg = self.looped(runs, logits)[0]
-                sel = self.select_keys(lg, site)
+                chosen: dict[_Run, Place] = {}
+                for group in [[x] for x in runs] if self.shape.groups > 1 else [runs]:
+                    chosen.update(self.select_keys(self.looped(group, logits)[0], site, group))
+                sel = _by_run(chosen)
         if self.shape.dense:
             o = self.out_proj(self.dense_rows(qb, lat, site, wf, draft), runs, R, M, site, wf, absorbed=False)
         else:
@@ -835,10 +870,10 @@ class _Step:
             return [e.call(self.ragged(T), site(f"dense_mha[T=$({T.text()})]", "n"), q, [_Rep(row.j + 1, k)], [_Rep(row.j + 1, v)])]
         return self.looped(self.runs, one)[0]
 
-    def select_keys(self, lg: Place, site: Callable[..., str]) -> Place:
-        """Each row's top-k of its logits: a row of at most TOPK keys its length's shortcut, a row past it its mask over its
-        class (its keys past its own the pad, stated at the pass's first such row) and the concentrator's settings for it;
-        the settings' place by row."""
+    def select_keys(self, lg: Place, site: Callable[..., str], runs: Sequence[_Run]) -> dict[_Run, Place]:
+        """Each row of ``runs`` (rows the indexer scores at once)' top-k of its logits: a row of at most TOPK keys its length's
+        shortcut, a row past it its mask over its class (its keys past its own the pad, stated at the first such row) and
+        the concentrator's settings for it; the settings' place by run."""
         e = self.e
         pad: list[_At] = []
 
@@ -856,12 +891,12 @@ class _Step:
             e.call(self.short, site("topk[t=N]", "n"), [_N(n, 0, 1)])
             return []
         places: dict[_Run, Place] = {}
-        for run in self.runs:
+        for run in runs:
             if run.long:
                 places[run] = self.looped([run], long_, peel=not pad)[0]
             else:
                 self.looped([run], short)
-        return lambda row: places[row.run](row)
+        return places
 
     def sparse_rows(self, mq: Place, lat: Place, sel: Any, site: Callable[..., str]) -> Place:
         """Each row's sparse MLA over its keys: a row of at most TOPK keys over its rows of the cache, a row past it over the
@@ -889,7 +924,7 @@ class _Step:
             if run.long and not pad:
                 pad.append(e.call(self.pad8, "t=N/sparse_mla_rows[t=N]/pad"))
             places[run] = self.looped([run], one)[0]
-        return lambda row: places[row.run](row)
+        return _by_run(places)
 
     def concentrate(self, T: Lin, settings: _At, rows: list, pad: _At, site: Callable[[], str]) -> _At:
         """The TOPK rows the concentrator routes at ``settings`` from a row of T keys' class: its ``rows`` padded to the class

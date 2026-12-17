@@ -287,3 +287,21 @@ def test_a_row_whose_keys_fill_its_class_reads_its_rows_unpadded(phi):
         assert any(d.startswith("DsaButterflyRows") and not d.startswith("DsaButterflyRowsPad") for d in called)
     refused = compiled(4095, 5000)[3]
     assert "wires" not in refused and "fills its class" in refused["unwired"]
+
+
+def test_a_prompts_chunk_its_indexer_scores_in_groups_is_wired_with_its_groups_rows(phi):
+    """A prompt's chunk whose logits do not fit the indexer's buffer (`served_wires.LOGITS_ELEMS` over its keys) is scored
+    a group of rows at a time: alone in its step it is wired, its group's rows the last parameter; beside another request
+    it stays unwired, saying so."""
+    from verity_vllm.program.predict.served_wires import LOGITS_ELEMS
+
+    def steps(rows: list) -> dict[int, dict]:
+        advice = [{"kind": "header", "schema": "verity-vllm/step-trace/v1", "config": SERVED},
+                  {"kind": "arrive", "request": "a", "before_step": 0, "prompt_len": 50000, "sampling": GREEDY},
+                  {"kind": "arrive", "request": "b", "before_step": 0, "prompt_len": 64, "sampling": GREEDY},
+                  {"kind": "step", "step": 0, "rows": rows, "emitted": {"a": 1, "b": 6}, "finished": {}}]
+        return _served(phi, advice)[1]
+    alone = steps([["a", 28480, 13504]])[0]
+    assert alone["wires"]["params"][-1] == LOGITS_ELEMS // (28480 + 13504)
+    beside = steps([["b", 3000, 6], ["a", 28480, 13504]])[0]
+    assert "wires" not in beside and "scores its rows in groups" in beside["unwired"]
