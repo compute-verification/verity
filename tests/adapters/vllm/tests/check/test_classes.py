@@ -8,13 +8,7 @@ from types import SimpleNamespace as NS
 import numpy as np
 
 from verity_vllm.check.match import recorded as R
-from verity_vllm.check.match.classes import (
-    _overlaps,
-    _Spans,
-    constant_bytes,
-    metadata_gaps,
-    value_class,
-)
+from verity_vllm.check.match.classes import constant_bytes, metadata_gaps, value_class
 from verity_vllm.observe.events import (
     DispatchEnter,
     DispatchExit,
@@ -95,24 +89,40 @@ def test_a_constant_is_held_to_the_bytes_its_calls_scalar_arguments_give() -> No
 
 
 def test_integer_metadata_is_the_records_or_read_by_none_and_from_request_values_a_gap() -> None:
-    """The integer rule's values split three ways: an integer computed from request values (here token ids) is a gap the
-    template counts (an allocation handed token ids reads none of them); one no later call is handed fails as read by
-    none; one computed from the step's record is held to the record's field it is, and fails where it is none."""
+    """The integer rule's values split four ways: one the host computes from the step's record (here from its token
+    ids and positions) is held to those bytes, and one that is none of them fails; one no later call is handed fails as
+    read by none; one computed from a Call's results is a gap the template counts, and one that gathers rows of them is
+    moved."""
     rec = recorded()
-    assert value_class(rec, 16, "outs") == {"kind": "gap", "as": "metadata",
-                                            "why": "an integer computed from request values, which no Definition states"}
-    assert metadata_gaps(rec, 1) == {"aten.add.Tensor": 1}
+    plus_one = hashlib.sha512(np.array([2, 3, 4], "<i8").tobytes()).hexdigest()
+    assert value_class(rec, 16, "outs") == {"kind": "metadata", "of": "the record", "digests": [plus_one]}
+    assert metadata_gaps(rec, 1) == {}
     assert value_class(rec, 20, "outs") == {"kind": "metadata", "of": "read by none",
                                             "why": "integer metadata no later call of the step is handed"}
     positions = hashlib.sha512(np.array([5, 6, 7], "<i8").tobytes()).hexdigest()
     assert value_class(rec, 17, "outs") == {"kind": "metadata", "of": "the record", "digests": [positions]}
-    assert R._staged(rec, {"values": [(16, "outs")]})[0]["16:outs"]["kind"] == "gap"
     assert value_class(rec, 19, "outs") == {"kind": "metadata", "of": "the record",
                                             "why": "integer metadata of the step's record that is none of its fields"}
     held = R.Recorded(rec.res, None, None, frozenset(), [*EVENTS, *call(24, "aten.add.Tensor", [view(17, 3, "int64"), 0], POSITIONS),
                                                           *call(25, "aten.mm.default", [POSITIONS], view(25))])
     held.res.resolved = {**RESOLVED, 24: aten("noop", "integer metadata op")}
     assert value_class(held, 24, "outs") == {"kind": "metadata", "of": "the record", "digests": [positions]}
+    ids = view(30, 3, "int64")
+    valued = R.Recorded(NS(**{**vars(rec.res), "accesses": [*rec.res.accesses, {"kind": "write", "step": 1, "event": 30, "view": ids}],
+                              "resolved": {**RESOLVED, 30: {"as": "compute", "pattern": "rows", "anchor": 30},
+                                           **{e: aten("noop", "integer metadata op") for e in (31, 32, 33)},
+                                           34: {"as": "compute", "pattern": "gemm", "anchor": 34}}}),
+                        None, None, frozenset(),
+                        [*EVENTS, TritonLaunch(30, None, 1, "forward", "rows", "", {"out": ids}, {}, [], None, None, 0),
+                         *call(31, "aten.add.Tensor", [ids, 1], view(31, 3, "int64")),
+                         *call(32, "aten.index.Tensor", [ids, [view(17, 3, "int64")]], view(32, 3, "int64")),
+                         *call(33, "aten.add.Tensor", [ids, 2], view(33, 3, "int64")),
+                         *call(34, "aten.mm.default", [view(31, 3, "int64"), view(32, 3, "int64")], view(34))])
+    assert value_class(valued, 31, "outs") == {"kind": "gap", "as": "metadata",
+                                               "why": "an integer computed from request values, which no Definition states"}
+    assert R._staged(valued, {"values": [(31, "outs")]})[0]["31:outs"]["kind"] == "gap"
+    assert value_class(valued, 32, "outs")["as"] == "gather"
+    assert value_class(valued, 33, "outs")["of"] == "read by none" and metadata_gaps(valued, 1) == {"aten.add.Tensor": 1}
 
 
 def test_a_value_staged_for_a_later_call_is_that_calls_and_a_compute_answers_its_own_events() -> None:
@@ -126,17 +136,3 @@ def test_a_value_staged_for_a_later_call_is_that_calls_and_a_compute_answers_its
     assert value_class(rec, 21, "args.x") == {"kind": "staged", "as": "noop",
                                               "why": "staged for a Call, and no later Call of the step is handed it"}
     assert [m["event"] for m in rec.produced(10)["calls"]] == [10]
-
-
-def test_the_spans_a_step_wrote_overlap_a_span_exactly_where_one_of_them_does() -> None:
-    """The union by allocation answers as every written span asked in turn would, a span of no bytes aside."""
-    rng = np.random.default_rng(0)
-
-    def spans(n: int, least: int) -> list[tuple[int, int, int]]:
-        return [(int(a), int(lo), int(k)) for a, lo, k in zip(rng.integers(0, 3, n), rng.integers(0, 400, n), rng.integers(least, 9, n))]
-
-    union, written = _Spans(), spans(200, 0)
-    for i, w in enumerate(written):
-        union.add(w)
-        for s in spans(20, 1):
-            assert union.overlaps(s) == any(_overlaps(s, t) for t in written[:i + 1] if t[2])

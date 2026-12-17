@@ -384,6 +384,67 @@ KERNEL_FACTS: dict[str, dict[str, Any]] = {
                       "entries, its block table row's copy) and decode_lens[idx]; it loads seq_lens and block_table. Its launcher's grid is "
                       "(num_decode_tokens,), and each buffer is the builder's whole one (max_num_batched_tokens rows)",
     },
+    "vllm.v1.attention.backends.mla.sparse_utils.ConvertReqIndexToGlobalIndexKernel.kernel": {
+        "writes": ["args.out_ptr", "args.valid_count_ptr"],
+        "provenance": "vLLM d9105ea80 v1/attention/backends/mla/sparse_utils.py ConvertReqIndexToGlobalIndexKernel.kernel: it "
+                      "stores to out_ptr and valid_count_ptr (a store or an atomic add) and loads every other pointer",
+    },
+    "vllm.v1.attention.backends.mla.indexer.BuildPrefillChunkMetadataKernel.kernel": {
+        "writes": ["args.token_to_seq_ptr", "args.cu_compressed_seq_len_ks_ptr", "args.cu_compressed_seq_len_ke_ptr"],
+        "provenance": "vLLM d9105ea80 v1/attention/backends/mla/indexer.py BuildPrefillChunkMetadataKernel.kernel: it stores to "
+                      "cu_compressed_seq_len_ks, cu_compressed_seq_len_ke and token_to_seq and loads every other pointer",
+    },
+    "vllm.v1.worker.block_table.ComputeSlotMappingKernel.kernel": {
+        "writes": ["args.slot_mapping_ptr"],
+        "provenance": "vLLM d9105ea80 v1/worker/block_table.py ComputeSlotMappingKernel.kernel: its only stores are to "
+                      "slot_mapping (each request's slots, and the pad id past the step's tokens); it loads query_start_loc, "
+                      "positions and block_table",
+    },
+    "vllm.v1.spec_decode.utils.eagle_step_slot_mapping_metadata_kernel": {
+        "writes": ["args.seq_lens_ptr", "args.out_clamped_positions_ptr", "args.out_slot_mapping_ptr"],
+        "provenance": "vLLM d9105ea80 v1/spec_decode/utils.py: it stores to out_clamped_positions, out_slot_mapping and "
+                      "seq_lens (in place) and loads positions and block_table",
+    },
+    "vllm.v1.spec_decode.utils.eagle_prepare_inputs_padded_kernel": {
+        "writes": ["args.token_indices_to_sample_ptr", "args.num_rejected_tokens_gpu_ptr"],
+        "provenance": "vLLM d9105ea80 v1/spec_decode/utils.py: it stores to token_indices_to_sample and num_rejected_tokens_gpu "
+                      "and loads cu_num_draft_tokens, valid_sampled_tokens_count and query_start_loc_gpu",
+    },
+    "vllm.v1.spec_decode.utils.eagle_prepare_next_token_padded_kernel": {
+        "writes": ["args.next_token_ids_ptr", "args.valid_sampled_tokens_count_ptr"],
+        "provenance": "vLLM d9105ea80 v1/spec_decode/utils.py: it stores to next_token_ids and valid_sampled_tokens_count and "
+                      "loads sampled_token_ids, discard_request_mask and backup_next_token_ids",
+    },
+    "vllm.model_executor.layers.fused_embed_norm._fused_embed_norm_kernel": {
+        "writes": ["args.out_ptr", "args.normed_ptr"],
+        "provenance": "vLLM d9105ea80 model_executor/layers/fused_embed_norm.py: it stores to out and, under HAS_NORM, normed",
+    },
+    "vllm.model_executor.layers.fused_embed_norm._fused_embed_eh_norm_kernel": {
+        "writes": ["args.out_ptr"],
+        "provenance": "vLLM d9105ea80 model_executor/layers/fused_embed_norm.py: its only stores are to out",
+    },
+    "vllm.models.deepseek_v32.common.kernels._fused_q_kernel": {
+        "writes": ["args.mqa_q_fp8_ptr", "args.q_pe_out_ptr", "args.index_q_fp8_ptr", "args.index_weights_out_ptr"],
+        "provenance": "vLLM d9105ea80 models/deepseek_v32/common/kernels.py: it stores to mqa_q_fp8, q_pe_out, index_q_fp8 and "
+                      "index_weights_out, and loads positions, the caches of cos and sin, q_pe, index_q, ql_nope, q_scale and "
+                      "index_weights",
+    },
+    "vllm.v1.sample.rejection_sampler.rejection_greedy_sample_kernel": {
+        "writes": ["args.output_token_ids_ptr"],
+        "provenance": "vLLM d9105ea80 v1/sample/rejection_sampler.py: its only stores are to output_token_ids",
+    },
+    "vllm.v1.sample.rejection_sampler.rejection_random_sample_kernel": {
+        "writes": ["args.output_token_ids_ptr"],
+        "provenance": "vLLM d9105ea80 v1/sample/rejection_sampler.py: its only stores are to output_token_ids",
+    },
+    "vllm.v1.sample.rejection_sampler.expand_kernel": {
+        "writes": ["args.output_ptr"],
+        "provenance": "vLLM d9105ea80 v1/sample/rejection_sampler.py: its only store is to output",
+    },
+    "vllm.v1.sample.rejection_sampler.sample_recovered_tokens_kernel": {
+        "writes": ["args.output_token_ids_ptr"],
+        "provenance": "vLLM d9105ea80 v1/sample/rejection_sampler.py: its only store is to output_token_ids",
+    },
     "verity_dsa_topk.persistent_topk.default": {
         "path": "args[3]", "scratch": True,
         "provenance": "benchmarks/dsa_topk selectors.patch, csrc/libtorch_stable/persistent_topk.cuh: the workspace holds the "
