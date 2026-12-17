@@ -14,8 +14,6 @@
   "verity_vllm.definitions.numerics.greedy_accept_twin": "numpy twin of the greedy rejection kernels' tiled argmax and accept at the vLLM pin, held to registry.spec's GreedyAccept_v1 by tests/program/test_greedy_accept.py (LIVE registry.spec); live once a drafted request's Program binds it",
   "verity_vllm.query.router_softmax": "the ordered router's softmax per token row, the IR side of the router-tap exactness property (tests.properties.router_tap_exactness, a registered property that moe_source's router declaration cites as its evidence)",
   "verity_vllm.acquire.sources.router_softmax_source": "the router-softmax tap's source, which the router-tap exactness property's GPU check attaches (tests/properties/router_tap_exactness_gpu.py)",
-  "verity_vllm.query.vocab_range": "a TP rank's vocabulary-range values per token row, the IR side of the vocabulary-range exactness property (tests.properties.vocab_range_exactness, registered in records.property_record)",
-  "verity_vllm.acquire.sources.vocab_range_source": "the vocabulary-range source, which the vocabulary-range exactness property's GPU check attaches (tests/properties/vocab_range_exactness_gpu.py)",
   "verity_vllm.observe.runtime_tree": "the meta-device module tree (`meta_runtime_tree`, pod only) that records.runtime_tree's record is taken from, checked by tests/records/test_runtime_tree.py",
   "verity_vllm.definitions.numerics.serve3_reference": "the reference evaluator of registry.serve3, held to it by tests/program/test_serve3.py (LIVE registry.serve3), and the evaluator (materialize) by which the frontends' derivation tests (tests/program/test_derive.py and 20 more, adapters/torch's frontend tests, tests/calibration/training/test_value_reading.py) compute their Programs' values"
  }

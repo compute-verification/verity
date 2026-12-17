@@ -203,9 +203,6 @@ REGISTRY: dict[str, Property] = {p.name: p for p in (
              "with the context length max(L - 5 + j, 0) and the request's block-table row, and DeepGEMM's "
              "fp8_fp4_paged_mqa_logits, at next_n 1 over those rows, writes DsaMqaLogit_v3{H=32, D=128} at every compared (row, "
              "key) entry, bit for bit."),
-    Property("vocab_range_exactness", "verity-vllm/vocab-range-exactness/v1",
-             "The vocabulary-range values a TP rank commits equal the circuit's EmbeddingShard_v1 values on every token, and the fused "
-             "embedding kernel's output agrees with them (zero rows exactly where the rank does not own the token, else the shard row)."),
     Property("noninterference", "verity-vllm/noninterference/v2",
              "At the record's tensor-parallel world, the observed engine generated the bare engine's tokens for every request (and, "
              "where boundary hashes were taken, every compared boundary value is bit-identical)."),

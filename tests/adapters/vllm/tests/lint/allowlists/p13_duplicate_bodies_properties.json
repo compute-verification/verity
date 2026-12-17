@@ -42,13 +42,8 @@
     {"file": "tests/properties/glm53_tp8_allreduce_capture_gpu.py", "kind": "duplicate-body", "symbol": "_tensor", "detail": "tests/properties"},
     {"file": "tests/properties/glm53_trtllm_moe_capture_gpu.py", "kind": "duplicate-body", "symbol": "_sha", "detail": "verity_vllm"},
     {"file": "tests/properties/router_tap_exactness.py", "kind": "duplicate-body", "symbol": "seal", "detail": "tests/properties"},
-    {"file": "tests/properties/router_tap_exactness_gpu.py", "kind": "duplicate-body", "symbol": "_Recorder.__init__", "detail": "tests/properties"},
-    {"file": "tests/properties/router_tap_exactness_gpu.py", "kind": "duplicate-body", "symbol": "_Recorder._acquire", "detail": "tests/properties"},
     {"file": "tests/properties/router_tap_exactness_gpu.py", "kind": "duplicate-body", "symbol": "_guarded", "detail": "tests/properties"},
     {"file": "tests/properties/specdec_replay_gpu.py", "kind": "duplicate-body", "symbol": "params", "detail": "tests/properties"},
-    {"file": "tests/properties/specdec_replay_gpu.py", "kind": "duplicate-body", "symbol": "plan.ids", "detail": "tests/properties"},
-    {"file": "tests/properties/vocab_range_exactness.py", "kind": "duplicate-body", "symbol": "seal", "detail": "tests/properties"},
-    {"file": "tests/properties/vocab_range_exactness_gpu.py", "kind": "duplicate-body", "symbol": "_w_install.Recorder.__init__", "detail": "tests/properties"},
-    {"file": "tests/properties/vocab_range_exactness_gpu.py", "kind": "duplicate-body", "symbol": "_w_install.Recorder._acquire", "detail": "tests/properties"}
+    {"file": "tests/properties/specdec_replay_gpu.py", "kind": "duplicate-body", "symbol": "plan.ids", "detail": "tests/properties"}
   ]
 }
