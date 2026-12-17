@@ -11,7 +11,6 @@ from types import SimpleNamespace as NS
 import pytest
 import replay as R
 import servetax_plugin as P
-from verity_vllm import adapter as A
 
 
 def rid(tag: str, i: int) -> str:
@@ -169,17 +168,17 @@ def test_window_refuses_a_request_served_with_a_sampling_field_the_replay_does_n
     own = {"temperature": 1.0, "top_p": 0.95, "top_k": 0, "min_p": 0.0, "seed": 7, "max_tokens": 2, "min_tokens": 0,
            "presence_penalty": 0.0, "frequency_penalty": 0.0, "repetition_penalty": 1.0, "stop_token_ids": [], "stop": [],
            "ignore_eos": True, "logit_bias": None, "n": 1}
-    assert A.unapplied(own) == {} == A.unapplied({"max_tokens": 2}) and A.unapplied({}) == {}
+    assert R.unapplied(own) == {} == R.unapplied({"max_tokens": 2}) and R.unapplied({}) == {}
     # every field a served arrival holds (``own``'s, a step trace's) is either given to the replay's engine or refused
     # at another value than vLLM's own
     given = {"temperature", "top_p", "top_k", "seed", "max_tokens", "ignore_eos"}
-    assert given | set(A.UNAPPLIED) == set(own) and not given & set(A.UNAPPLIED)
+    assert given | set(R.UNAPPLIED) == set(own) and not given & set(R.UNAPPLIED)
     for field, value in (("min_p", 0.05), ("presence_penalty", 0.5), ("frequency_penalty", 0.5), ("repetition_penalty", 1.05),
                          ("min_tokens", 4), ("logit_bias", {"7": -100.0}), ("n", 2), ("stop", ["\n"]), ("stop_token_ids", [9])):
-        assert A.unapplied({**own, field: value}) == {field: value}, field
+        assert R.unapplied({**own, field: value}) == {field: value}, field
     # a request that stops at its end of text has the checkpoint's other end-of-text ids there, put by vLLM itself in
     # the replay's engine as in the served one
-    assert A.unapplied({**own, "ignore_eos": False, "stop_token_ids": [9, 11]}) == {}
+    assert R.unapplied({**own, "ignore_eos": False, "stop_token_ids": [9, 11]}) == {}
 
     def served(d: Path, sampling: dict) -> Path:
         a = arm(d)

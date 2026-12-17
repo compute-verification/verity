@@ -71,8 +71,8 @@ from verity_vllm.program.predict.phi import Phi
 from verity_vllm.program.predict.wiring import digest, expand, first_difference
 from verity_vllm.records.schema_ids import EPOCH_ADVICE_SCHEMA as ADVICE_SCHEMA
 
-__all__ = ["TEMPLATES", "UNAPPLIED", "Adapter", "Block", "Epoch", "Log", "Registration", "StageOne", "StageTwo", "Values",
-           "digest", "expand", "first_difference", "unapplied"]
+__all__ = ["TEMPLATES", "Adapter", "Block", "Epoch", "Log", "Registration", "StageOne", "StageTwo", "Values", "digest",
+           "expand", "first_difference"]
 
 #: a block's input or output values by name: an array of words (K/V rows, a call's operand or result) or, for what the
 #: engine holds as a record (the requests, the cache's index), a JSON value
@@ -90,10 +90,8 @@ STEP_FIELDS = ("rows", "new", "resumed", "cache_hit", "preempted", "emitted", "f
 WARM = "warm"
 #: the directory of an epoch's step templates (`check.match.recorded.Recorded.template`), each by its SHA-256
 TEMPLATES = "templates"
-#: the sampling fields of an arrival (`verity_vllm.engine.step_trace.SAMPLING`) that a replay does not give its engine,
-#: each with the values at which vLLM's sampler does nothing for it (vLLM's own defaults): a request served at another
-#: is refused (`unapplied`). The server puts a field there from the request or, where the request leaves it out, from
-#: the checkpoint's generation config, so a window can hold one no client sent.
+#: the sampling fields of an arrival that a replay does not give its engine, each with the values at which vLLM's
+#: sampler does nothing for it: a request served at another is refused
 UNAPPLIED = {"min_p": (0, 0.0), "presence_penalty": (0, 0.0), "frequency_penalty": (0, 0.0), "repetition_penalty": (1, 1.0),
              "min_tokens": (0,), "logit_bias": ({},), "n": (1,), "stop": ([], ""), "stop_token_ids": ([],)}
 
@@ -710,22 +708,14 @@ def _sampled(s: Mapping[str, Any]) -> dict[str, Any]:
     return {"temperature": float(s.get("temperature", 0.0)), "top_p": float(s.get("top_p", 1.0)), "top_k": int(s.get("top_k", 0) or 0)}
 
 
-def unapplied(sampling: Mapping[str, Any]) -> dict[str, Any]:
-    """The fields of a served request's ``sampling`` that a replay would sample it without (`UNAPPLIED`), each with its
-    served value. ``stop_token_ids`` counts only for a request that decodes past its end of text (``ignore_eos``): for
-    one that stops there vLLM itself adds the checkpoint's other end-of-text ids to the field, in the replay's engine
-    as in the served one."""
-    return {k: sampling[k] for k, neutral in UNAPPLIED.items()
-            if sampling.get(k) is not None and sampling[k] not in neutral
-            and (k != "stop_token_ids" or sampling.get("ignore_eos"))}
-
-
 def _params(r: Mapping[str, Any]) -> Any:
     """vLLM's sampling parameters of a request of the advice, as a replay gives them to its engine."""
     from vllm import SamplingParams
 
     s = r["sampling"]
-    if off := unapplied(s):
+    off = {k: s[k] for k, neutral in UNAPPLIED.items() if s.get(k) is not None and s[k] not in neutral
+           and (k != "stop_token_ids" or s.get("ignore_eos"))}
+    if off:
         raise RuntimeError(f"{r['id']} was served with {off}, which a replay does not give its engine")
     return SamplingParams(n=1, temperature=s.get("temperature", 0.0), top_p=s.get("top_p", 1.0), top_k=s.get("top_k", 0),
                           seed=s.get("seed"), max_tokens=s.get("max_tokens"), ignore_eos=bool(s.get("ignore_eos")),
