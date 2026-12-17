@@ -714,7 +714,7 @@ def test_a_job_of_ours_alone_switched_inside_its_lifetimes_has_its_cost_on_then_
     c = json.loads((out / "prod_repro.json").read_text())["cost"]
     assert c["measured"] and c["switched"]["design"] == "on then off" and c["value"] == pytest.approx(0.02, abs=1e-3)
     txt = (out / "prod_repro.txt").read_text()
-    assert "cost: record over no stock +2.00% of serving time, its whole effect" in txt
+    assert "cost: record over itself after its switch +2.00% of serving time, its whole effect" in txt
     assert "none, no stock arm was served, so a lifetime's drift is assumed nil" in txt
 
 

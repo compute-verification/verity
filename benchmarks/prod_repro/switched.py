@@ -3,13 +3,15 @@ ours serves its first passes with its epoch on and the rest with it closed, on t
 inside a lifetime and the spread between lifetimes and their startups leave it.
 
 **The estimate.** A pass's seconds (from its users' first send to the last one's last answer, as the benchmark's cost
-counts them; sent at fixed offsets, which fix that span, its requests' latencies summed) on a log scale are fitted, over every counted pass of both arms, by least squares on: a level for each
-server lifetime; the epoch on (a pass of ours before its switch), whose coefficient d is the cost, exp(d) - 1 of
-serving time; and with a lifetime of stock switched alike, the side after the switch (``after``), common to both arms,
-so that a lifetime's drift between its two sides is stock's and d is the difference in differences. The interval is
-Student's t at the fit's residual degrees of freedom. This is the whole effect: the same requests' serving time with
-the epoch on over off, whatever the epoch does on the way, the batches its boundaries reshape included. A design is
-named by what it serves: ``on then off`` (ours's lifetimes alone switched) or ``on then off, stock split alike``.
+counts them; sent at fixed offsets, which fix that span, its requests' latencies summed) on a log scale are fitted,
+over every counted pass of both arms, by least squares on: a level for each server lifetime; the epoch on (a pass of
+ours before its switch), whose coefficient d is the cost, exp(d) - 1 of serving time; and with a lifetime of stock
+switched alike, the side after the switch (``after``), common to both arms, so that a lifetime's drift between its two
+sides is stock's and d is the difference in differences. The interval is Student's t at the fit's residual degrees of
+freedom. This is the whole effect: the same requests' serving time with the epoch on over off, whatever the epoch does
+on the way, the batches its boundaries reshape included. A design is named by what it serves: ``on then off`` (ours's
+lifetimes alone switched, whose cost is over ours after its switch and against stock only where nothing carries over)
+or ``on then off, stock split alike``.
 
 Beside it, in no verdict: ``at_equal_steps``, the same fit with the log of the pass's engine steps (vLLM's own
 counters, `serve_tax.SCHEDULE`) added, which is the cost at equal engine steps and the whole effect only where the
@@ -116,7 +118,8 @@ def passes(stock: dict, ours: dict, load: str) -> list[dict]:
         for name, r in reps_of(arm, load):
             out.append({"side": side, "name": name, "lifetime": f"{side}.{r.get('lifetime') or 1}",
                         "pass": r.get("pass", r["rep"]),
-                        "switched": r.get("switched"), "seconds": r.get("requests_s") or r.get("span_s"), "steps": r.get("steps"),
+                        "switched": r.get("switched"), "seconds": r.get("requests_s") or r.get("span_s"),
+                        "steps": r.get("steps"),
                         "preemptions": r.get("preemptions"), "sent": r.get("sent"), "ok": r.get("ok"),
                         "output_tokens": r.get("output_tokens")})
     return out
@@ -282,7 +285,8 @@ def text(c: dict, stock: str, ours: str) -> list[str]:
     e = c["switched"]
     lives, n = e["lifetimes"], e["passes"]
     said = {UNDER: "yes", OVER: "NO, the lower end of the interval is over it", NOT_SHOWN: "not shown"}[c["verdict"]]
-    lines = [f"cost: {ours} over {stock} {_pct(e['value'])} of serving time, its whole effect, 95% interval{_ci(e)}, "
+    over = stock if lives["stock"] else "itself after its switch"
+    lines = [f"cost: {ours} over {over} {_pct(e['value'])} of serving time, its whole effect, 95% interval{_ci(e)}, "
              f"half-width {100 * e['half_width']:.2f} points; under {e['target']:g}%: {said}; "
              f"{'resolved' if e['resolved'] else 'NOT resolved'} (half-width at most {e['target'] / 2:g} points)",
              f"  {e['design']}: {lives['ours']} lifetime{'s' * (lives['ours'] != 1)} of {ours}, {n['ours_on']} passes on "
