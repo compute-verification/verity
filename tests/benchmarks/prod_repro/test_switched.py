@@ -154,6 +154,9 @@ def test_the_epochs_own_record_pools_its_lifetimes_boundaries_and_says_what_it_d
     assert W.record({"switch": {"epoch": "closed", "record": life}})["share"] == pytest.approx(0.9 / 100.0)
     assert W.record({"switch": {"epoch": "closed", "record": {"refused": "OSError: gone"}}}) == {"refused": "OSError: gone"}
     assert W.record({"switch": {"epoch": None}}) is None
+    # passes that hold no boundary: the recorder's seconds alone
+    none = W.record({"switch": {"epoch": "closed", "record": life | {"boundaries": 0, "costs_s": []}}})
+    assert (none["cost_s"], none["share"], none["ci95"]) == (0, pytest.approx(0.5 / 100.0), None)
     stock, mine = arms(random.Random(8), 0.004, 2, 2, 6, **QUIET)
     c = W.cost(stock, mine | ours, LOAD, 1.0)
     words = "\n".join(W.text(c, "prod-topk-kv-writes", "prod-epoch"))

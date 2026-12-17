@@ -234,7 +234,8 @@ def estimate(rows: list[dict], target: float) -> dict:
 def record(arm: dict) -> dict | None:
     """The epoch's own record of its passes before the switch, over the arm's lifetimes (`serve_tax.record_of`, each
     lifetime's): its boundaries' costs and its recorder's seconds on the engine's thread over those passes' serving
-    seconds, with Student's t 95% interval over every boundary. None where no lifetime kept one."""
+    seconds, with Student's t 95% interval over every boundary (with no boundary in the passes, the recorder's alone).
+    None where no lifetime kept one."""
     switches = arm.get("switches") or ({"1": arm["switch"]} if arm.get("switch") else {})
     kept = [x["record"] for x in switches.values() if x and x.get("record")]
     if not kept:
@@ -246,7 +247,7 @@ def record(arm: dict) -> dict | None:
     serving = sum(r["serving_s"] for r in kept)
     out = {"lifetimes": len(kept), "boundaries": len(costs), "cost_s": None, "recorder_s": recorder,
            "serving_s": serving, "share": None, "ci95": None}
-    if not costs or None in costs or recorder is None or not serving:
+    if None in costs or recorder is None or not serving:
         return out
     total = sum(costs)
     out |= {"cost_s": total, "share": (total + recorder) / serving}
@@ -272,12 +273,14 @@ def cost(stock: dict, ours: dict, load: str, target: float) -> dict:
             "switched": e}
 
 
-def _pct(x: float) -> str:
+def pct(x: float) -> str:
+    """A fraction as a signed percentage."""
     return f"{100 * x:+.2f}%"
 
 
-def _ci(c: dict | None) -> str:
-    return "" if not c or not c.get("ci95") else f" [{_pct(c['ci95'][0])}, {_pct(c['ci95'][1])}]"
+def ends(c: dict | None) -> str:
+    """An estimate's 95% interval in brackets, after a space; nothing where it has none."""
+    return "" if not c or not c.get("ci95") else f" [{pct(c['ci95'][0])}, {pct(c['ci95'][1])}]"
 
 
 def text(c: dict, stock: str, ours: str) -> list[str]:
@@ -286,7 +289,7 @@ def text(c: dict, stock: str, ours: str) -> list[str]:
     lives, n = e["lifetimes"], e["passes"]
     said = {UNDER: "yes", OVER: "NO, the lower end of the interval is over it", NOT_SHOWN: "not shown"}[c["verdict"]]
     over = stock if lives["stock"] else "itself after its switch"
-    lines = [f"cost: {ours} over {over} {_pct(e['value'])} of serving time, its whole effect, 95% interval{_ci(e)}, "
+    lines = [f"cost: {ours} over {over} {pct(e['value'])} of serving time, its whole effect, 95% interval{ends(e)}, "
              f"half-width {100 * e['half_width']:.2f} points; under {e['target']:g}%: {said}; "
              f"{'resolved' if e['resolved'] else 'NOT resolved'} (half-width at most {e['target'] / 2:g} points)",
              f"  {e['design']}: {lives['ours']} lifetime{'s' * (lives['ours'] != 1)} of {ours}, {n['ours_on']} passes on "
@@ -295,27 +298,27 @@ def text(c: dict, stock: str, ours: str) -> list[str]:
     held = e["at_equal_steps"]
     if held:
         lines.append(f"  at equal engine steps, in no verdict (the whole effect only where the epoch moves no step): "
-                     f"{_pct(held['value'])}{_ci(held)}, at the fitted {held['slope'][0]:.2f} of log steps, residual "
+                     f"{pct(held['value'])}{ends(held)}, at the fitted {held['slope'][0]:.2f} of log steps, residual "
                      f"{100 * held['residual_sd']:.2f}% a pass")
     if e["steps"]:
-        lines.append(f"  the epoch's effect on a pass's engine steps: {_pct(e['steps']['value'])}{_ci(e['steps'])}"
+        lines.append(f"  the epoch's effect on a pass's engine steps: {pct(e['steps']['value'])}{ends(e['steps'])}"
                      + (" -- it MOVED them" if e["steps"]["moved"] else ""))
     floor = e["noise_floor"]
     lines.append("  noise floor, taken off by the difference in differences: " + (
-        f"{stock}'s side after its switch over before it {_pct(floor['value'])}{_ci(floor)}" if floor else
+        f"{stock}'s side after its switch over before it {pct(floor['value'])}{ends(floor)}" if floor else
         f"none, no lifetime of {stock} was split, so a lifetime's drift is assumed nil" if lives["stock"] else
         "none, no stock arm was served, so a lifetime's drift is assumed nil"))
     co = e["carry_over"]
     lines.append(f"  carry-over, {ours} after its switch over {stock}: " + (
-        f"{_pct(co['value'])}{_ci(co)} over lifetimes" if co else "not measured, too few lifetimes"))
+        f"{pct(co['value'])}{ends(co)} over lifetimes" if co else "not measured, too few lifetimes"))
     p = e["preemptions"]
     lines.append(f"  {ours}'s preemptions: {p['on']:g} with the epoch on, {p['off']:g} off")
     r = e.get("record")
     if r and r.get("share") is not None:
-        lines.append(f"  the epoch's own record of its passes on: {_pct(r['share'])}{_ci(r)} of their serving seconds, "
+        lines.append(f"  the epoch's own record of its passes on: {pct(r['share'])}{ends(r)} of their serving seconds, "
                      f"{r['boundaries']} boundaries ({r['cost_s']:.2f} s) and its records on the engine's thread "
                      f"({r['recorder_s']:.2f} s); the whole effect less it, which the record does not see: "
-                     f"{_pct(e['value'] - r['share'])}")
+                     f"{pct(e['value'] - r['share'])}")
     elif r:
         lines.append(f"  the epoch's own record of its passes on: not read ({r.get('refused') or 'a cost unknown'})")
     return lines
