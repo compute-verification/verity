@@ -268,7 +268,7 @@ before the step it arrived before), compiled or eager, and counts the step rows 
 ids come from the plan and its served ids from the corpus client's `client.jsonl`, or, for a pass vLLM's client sent
 (`REPLAY=agentic@4`), from an arm whose server kept them (`REPLAY_FROM=OUT/prod-record`, `server/ids.PID.jsonl`). An
 arm on the canonical top-k is replayed on it (`replay.served_under`). A request served with a sampling field the
-replay does not give its engine is refused (`verity_vllm.adapter.unapplied`), and so is an arm that cuts at window
+replay does not give its engine is refused (`replay.unapplied`), and so is an arm that cuts at window
 edges (`prod-carried`): its cut counts every schedule of its engine, so a second engine cuts at other steps.
 `REPLAY_MODES` lists the modes, one listed twice comparing its tokens with the first's; `REPLAY_LOGPROBS=1` compares
 logprobs bit for bit; `REPLAY_CAPTURE=ID,...` takes those requests' logits rows at every rank's sampler
