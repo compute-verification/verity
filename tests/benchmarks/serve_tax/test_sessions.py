@@ -362,6 +362,12 @@ def test_a_sessions_pass_at_fixed_offsets_is_one_client_sending_each_turn_at_its
     # the offsets fix the span, so the pass's serving time is its requests' latencies summed
     r = json.loads((d / S.RESULT).read_text())
     assert r["duration"] == 70.0 and r["requests_s"] == 420.0 and S.bench_metrics(r)["requests_s"] == 420.0
+    # each request's start and latency stay beside it, with the pass's start on the clock the client reads them by
+    own = json.loads((d / S.SENT / S.RESULT).read_text())
+    assert own["latencies"] == [70.0] * 6 and len(own["start_times"]) == 6 and (d / S.SENT / "bench.log").exists()
+    assert (m["t0_clock"], m["t0_unix"]) == (0.0, 1700.0)
+    assert S.sent_requests(d, m) == {"requests": {"start": [1700.0] * 6, "latency": [70.0] * 6}}
+    assert S.sent_requests(d, m | {"t0_clock": None}) == {} and S.sent_requests(tmp_path, m) == {}
     assert "requests_s" not in S.merged([result(3, 30.0, 100.0, 3.0) | {"latencies": [5.0] * 3}])
     with pytest.raises(SystemExit, match="hold 2 users of 3 turns at least, and the pass sends 2 users 4 turns"):
         S.arrival_file(whole, 2, 4, arrivals)

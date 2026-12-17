@@ -1197,8 +1197,9 @@ def record_of(d: Path, passes: Sequence[tuple[float, float, float]]) -> dict:
     boundaries whose step falls in a pass, each at its cost (`rerun.edges_in`: from the output of the step before it
     to that of the step after it, or its stop, as `epoch.py` reads them), and the advice's records made on the engine's
     thread (the close's ``recorded_s``), at the share of the epoch's steps the passes hold; over the passes' serving
-    seconds, with Student's t 95% interval over the boundaries (`record_share`). Reads the steps' clocks alone of the
-    advice, whose other fields are request values."""
+    seconds, with Student's t 95% interval over the boundaries (`record_share`). With them each boundary's time by that
+    clock (``at``) and the requests it stopped that ran on (``resumed``), which place it among a pass's requests. Reads
+    the steps' clocks alone of the advice."""
     import rerun as RR
 
     if str(ROOT / "adapters/vllm") not in sys.path:
@@ -1225,15 +1226,16 @@ def record_of(d: Path, passes: Sequence[tuple[float, float, float]]) -> dict:
     serving = sum(x for *_, x in passes)
     held = sum(inside(r["t"]) for r in recs)
     recorder = None if recorded is None or not recs else recorded * held / len(recs)
-    return {"boundaries": len(found), "steps": held, "costs_s": costs, "recorder_s": recorder, "serving_s": serving,
+    return {"boundaries": len(found), "steps": held, "costs_s": costs, "at": [at[e["step"]] for e in found],
+            "resumed": [e["resumed"] for e in found], "recorder_s": recorder, "serving_s": serving,
             **record_share(costs, recorder, serving)}
 
 
 def record_share(costs: Sequence[float | None], recorder: float | None, serving: float) -> dict:
     """The epoch's record over serving seconds: its boundaries' ``costs`` and its recorder's seconds over ``serving``,
-    with Student's t 95% interval over the boundaries (the boundaries' costs independent, their sum ``n`` times their mean);
-    nothing where a cost or the recorder's seconds are unknown."""
-    if not costs or None in costs or recorder is None or not serving:
+    with Student's t 95% interval over the boundaries (the boundaries' costs independent, their sum ``n`` times their
+    mean); with no boundary the recorder's alone; nothing where a cost or the recorder's seconds are unknown."""
+    if None in costs or recorder is None or not serving:
         return {"cost_s": None, "share": None, "ci95": None}
     total = sum(costs)
     out = {"cost_s": total, "share": (total + recorder) / serving, "ci95": None}
@@ -1487,6 +1489,9 @@ RESULT = "result.json"
 PREFIX = "prefix"
 #: in a rung's place, a pass whose requests leave at their planned arrival times, however many are then in flight
 ARRIVING = 0
+#: under a pass's directory, the one client's own directory where it sends a sessions load at fixed offsets
+#: (`drive_bench`): its log and its detailed result, each request's start and latency in the order sent
+SENT = "sent"
 
 
 @dataclass(frozen=True)
@@ -2064,11 +2069,13 @@ def drive_bench(port: int, model: Model, checkpoint: Path, load: Load, rung: int
     ``prompts`` turns to send, its log and result in d/user-<j>/: d/result.json is theirs as one (`merged`). Two
     variants of a sessions pass, whose schedule repeats from pass to pass: with ``arrivals`` (`arrivals_from`), one
     client sends every user's turns, each at its fixed offset after the pass starts whatever the answers before it
-    (`arrival_file`); under ``serial``, the users' clients run one after another, so no two users' requests batch."""
+    (`arrival_file`), its log and detailed result in d/`SENT`/; under ``serial``, the users' clients run one after
+    another, so no two users' requests batch. d/meta.json holds the pass's start by ``now`` (``t0_unix``) and by
+    ``clock`` (``t0_clock``), so a request's start, which the client reads on that clock, has its time of day."""
     d.mkdir(parents=True, exist_ok=True)
     if load.sessions and arrivals is not None:
         turns = prompts or load.prompts
-        jobs = [(d, tag, ARRIVING, arrival_file(dataset, rung, turns, arrivals), rung * turns)]
+        jobs = [(d / SENT, tag, ARRIVING, arrival_file(dataset, rung, turns, arrivals), rung * turns)]
     elif load.sessions:
         jobs = [(d / f"user-{j}", f"{tag}-u{j}", 1, f, prompts) for j, f in enumerate(user_files(dataset, rung))]
     else:
@@ -2112,7 +2119,8 @@ def drive_bench(port: int, model: Model, checkpoint: Path, load: Load, rung: int
         (d / RESULT).write_text(json.dumps(r))
     failed = int(r.get("failed") or 0)
     meta = {"tag": tag, "client": BENCH, "concurrency": rung, "rate": None, "requests": r["completed"] + failed,
-            "unfinished": failed, "unserved": failed, "wall_s": round(wall, 3), "t0_unix": t0, "argv": argvs[0][1:],
+            "unfinished": failed, "unserved": failed, "wall_s": round(wall, 3), "t0_unix": t0, "t0_clock": t,
+            "argv": argvs[0][1:],
             "gpu": busy.result(),
             **({"users_sent": "at fixed offsets"} if load.sessions and arrivals is not None else
                {"users_sent": "one at a time"} if load.sessions and serial else {})}
@@ -3428,9 +3436,24 @@ def topk_counts(traces: Sequence[Path], counts: dict[int, dict], tags: Sequence[
     return out
 
 
+def sent_requests(rep: Path, m: Mapping[str, Any]) -> dict:
+    """A pass sent at fixed offsets (`drive_bench`'s ``arrivals``): each of its requests' start by the host's time and
+    its latency, in the order sent, which is every such pass's; nothing of a pass sent another way or that kept
+    neither."""
+    f = rep / SENT / RESULT
+    if not f.is_file() or m.get("t0_clock") is None:
+        return {}
+    r = json.loads(f.read_text())
+    starts, latencies = r.get("start_times") or [], r.get("latencies") or []
+    if not starts or len(starts) != len(latencies):
+        return {}
+    return {"requests": {"start": [m["t0_unix"] + s - m["t0_clock"] for s in starts], "latency": list(latencies)}}
+
+
 def arm_metrics(d: Path, slo: tuple[float, float] | None = None) -> dict:
     """An arm's run dir: its meta and each load's metrics by rep, with the GPUs' busy time and the edges that fell in
-    it, and its edges' summary (`edge_summary`). Where the arm's server kept the served ids and its meta names the
+    it, and its edges' summary (`edge_summary`). A pass sent at fixed offsets has its requests' starts and latencies
+    (`sent_requests`). Where the arm's server kept the served ids and its meta names the
     checkpoint's end-of-text ids, a rep also has how many of its requests served one before their end and the
     output tokens after it (`past_end`). Where the arm served on the canonical top-k, a rep has its counters by card
     (`topk_counts`)."""
@@ -3464,6 +3487,7 @@ def arm_metrics(d: Path, slo: tuple[float, float] | None = None) -> dict:
                                                "concurrency": m.get("concurrency"),
                                                "unfinished": m.get("unfinished"), **lm,
                                                **({"switched": m["switched"]} if "switched" in m else {}),
+                                               **sent_requests(rep, m),
                                                **({"topk": topk[m["tag"]]} if m.get("tag") in topk else {}),
                                                **schedule_metrics(m.get("schedule")),
                                                **gpu_metrics(m, lm.get("output_tokens")), **load_edges(edges, m),
