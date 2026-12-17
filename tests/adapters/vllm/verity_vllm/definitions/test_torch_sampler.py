@@ -344,16 +344,3 @@ def test_the_argmax_twin_is_cpu_torchs() -> None:
 def test_bind_refuses_statics_outside_the_kernels_range(d, statics) -> None:
     with pytest.raises(ValueError, match="refuses this binding"):
         bind(d, **statics)
-
-
-def test_the_mixed_steps_selects_are_torchs_where() -> None:
-    """`torch.where(temperature < eps, 1, T)` and `torch.where(temperature < eps, greedy, random)` of a step that samples some
-    requests, the greedy bit each row's: on every special temperature and on token ids across the int64 range."""
-    t = np.concatenate([F32_SPECIALS, _f32([0.7, 1e-5, 2.0])]).astype(np.uint64)
-    for c in (0, 1):
-        got = _ew(bind(TW.TemperatureOrOne), np.full_like(t, c), t).reshape(-1)
-        _same(got, np.full_like(t, 0x3F800000) if c else t)
-    a = np.array([0, 5, (1 << 63) - 1, 1 << 63, (1 << 64) - 1], np.uint64)
-    b = a[::-1].copy()
-    for c in (0, 1):
-        _same(_ew(bind(TW.TokenWhere), np.full_like(a, c), a, b).reshape(-1), a if c else b)

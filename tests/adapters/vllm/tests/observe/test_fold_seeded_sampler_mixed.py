@@ -1,6 +1,7 @@
 """vLLM V1's sampler on a step that samples request `r0` (seeded, at a temperature) beside the greedy request `r1`
-(`patterns.seeded_sampler`, `patterns.spec_verify`): the greedy argmax, where(temperature < eps, 1, T), the final where over
-token ids and, under drafting, the greedy rows of the rejection sampler, resolved against the pinned profile with no gap."""
+(`patterns.seeded_sampler`, `patterns.spec_verify`): the greedy argmax, the division by where(temperature < eps, 1, T), the
+final where over token ids and, under drafting, the greedy rows of the rejection sampler, resolved against the pinned profile
+with no gap."""
 
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ from tests.observe.test_patterns_synthetic import PROF, Builder, by_spec
 from verity_vllm.observe.events import RunHeader, SampleEnd, StepEnd, StepStart, ViewDesc
 from verity_vllm.observe.fold.patterns import seeded_sampler as SS
 from verity_vllm.observe.fold.patterns.spec_verify import REJECTION_GREEDY_SRC_SHA
-from verity_vllm.observe.fold.resolver import Const, PerRow, StepContext, Unsupported, resolve_step
+from verity_vllm.observe.fold.resolver import Const, PerRow, StepContext, Supplied, Transparent, Unsupported, parts_of, resolve_step
 from verity_vllm.observe.fold.tree import step_events
 
 LT = "aten::lt.Scalar(Tensor self, Scalar other) -> Tensor"
@@ -144,6 +145,14 @@ def mixed_step(drafts: int = 0):
     return se, ctx, resolve_step(se, ctx)
 
 
+ONE = Const(32, 0x3F800000, "one")
+
+
+def _moves(res) -> list[tuple[PerRow, PerRow]]:
+    return [(p.src, p.dst) for r in res for p in parts_of(r) if isinstance(p, Transparent) and p.effect == "move"
+            and "where(greedy" in p.hint]
+
+
 def _counts(res) -> dict[str, int]:
     out: dict[str, int] = {}
     for k, v in by_spec(res).items():
@@ -154,21 +163,16 @@ def _counts(res) -> dict[str, int]:
 def test_a_greedy_request_beside_a_sampled_one_folds_with_no_gap():
     se, _, res = mixed_step()
     assert [r.reason for r in res if isinstance(r, Unsupported)] == []
-    assert _counts(res) == {"TokenSelect_v1": 1, "TemperatureOrOne_v1": 2, "F32RowDivBy_v1": 2, "TopPMask_v2": 2, "SoftmaxF32RowWords_v1": 1,
+    assert _counts(res) == {"TokenSelect_v1": 1, "F32RowDivBy_v1": 2, "TopPMask_v2": 2, "SoftmaxF32RowWords_v1": 1,
                             "CurandExponentialRowWords_v1": 1, "CurandOffsetAfterWords_v1": 1, "F32RowDiv_v1": 1,
-                            "F32ArgmaxNanFirstWords_v1": 1, "TokenWhere_v1": 1}
+                            "F32ArgmaxNanFirstWords_v1": 1}
     specs = by_spec(res)
     select, = specs[f"TokenSelect_v1{{V={V}}}"]
     assert select.rows == 2 and select.operands[0].view.dtype == "bfloat16"
-    ones = sorted(next(v for k, v in specs.items() if k.startswith("TemperatureOrOne_v1")), key=lambda c: c.attribution)
-    assert [c.operands[0] for c in ones] == [Const(1, 0, "greedy"), Const(1, 1, "greedy")]
-    assert [c.outputs[0].view.offset for c in ones] == [0, 1]
-    divs = specs[f"F32RowDivBy_v1{{V={V}}}"]
-    assert [c.operands[1] for c in divs] == [PerRow(ViewDesc(406, i, (1, 1), (1, 1), "float32", CUDA)) for i in (0, 1)]
-    where, = next(v for k, v in specs.items() if k.startswith("TokenWhere_v1"))
-    assert where.operands[0] == Const(1, 0, "greedy") and where.attribution == (("r0", 32),)
-    assert where.operands[2] == PerRow(ViewDesc(421, 0, (1, 1), (1, 1), "int64", CUDA))
-    assert where.outputs == (PerRow(ViewDesc(425, 0, (1, 1), (1, 1), "int64", CUDA)),)
+    sampled, greedy = sorted(specs[f"F32RowDivBy_v1{{V={V}}}"], key=lambda c: c.attribution)
+    assert isinstance(sampled.operands[1], (Supplied, Const)) and sampled.operands[1].name == "temperature"
+    assert greedy.operands[1] == ONE and greedy.attribution == (("r1", 40),)
+    assert _moves(res) == [(PerRow(ViewDesc(421, 0, (1, 1), (1, 1), "int64", CUDA)), PerRow(ViewDesc(425, 0, (1, 1), (1, 1), "int64", CUDA)))]
     quotient, = specs[f"F32RowDiv_v1{{V={V}}}"]
     assert quotient.rows == 1 and quotient.attribution == (("r0", 32),)
     consumed = [i for r in res for i in r.consumed]
@@ -178,9 +182,9 @@ def test_a_greedy_request_beside_a_sampled_one_folds_with_no_gap():
 def test_a_mixed_verify_step_takes_the_greedy_rows_to_the_greedy_verify_with_no_gap():
     se, _, res = mixed_step(drafts=2)
     assert [r.reason for r in res if isinstance(r, Unsupported)] == []
-    assert _counts(res) == {"TokenSelect_v1": 1, "TemperatureOrOne_v1": 6, "F32RowDivBy_v1": 6, "TopPMask_v2": 6, "SoftmaxF32RowWords_v1": 2,
+    assert _counts(res) == {"TokenSelect_v1": 1, "F32RowDivBy_v1": 6, "TopPMask_v2": 6, "SoftmaxF32RowWords_v1": 2,
                             "CurandExponentialRowWords_v1": 2, "CurandOffsetAfterWords_v1": 2, "F32RowDiv_v1": 1,
-                            "F32ArgmaxNanFirstWords_v1": 2, "TokenWhere_v1": 1, "F32RowReciprocal_v1": 1,
+                            "F32ArgmaxNanFirstWords_v1": 2, "F32RowReciprocal_v1": 1,
                             "CurandUniformDoubleRowWords_v1": 1, "CurandOffsetAfterDoubleWords_v1": 1, "RecoveredTokenWords_v1": 2,
                             "RejectionRandomSampleWords_v1": 1, "Accept_v1": 1}
     specs = by_spec(res)
@@ -192,8 +196,8 @@ def test_a_mixed_verify_step_takes_the_greedy_rows_to_the_greedy_verify_with_no_
     assert [c.attribution for c in specs[f"RecoveredTokenWords_v1{{V={V}}}"]] == [(("r0", 32),), (("r0", 33),)]
     target_argmax = [c for c in specs[f"F32ArgmaxNanFirstWords_v1{{V={V}}}"] if c.rows == 4]
     assert len(target_argmax) == 1 and target_argmax[0].outputs == (PerRow(ViewDesc(455, 0, (4, 1), (1, 1), "int64", CUDA)),)
-    expanded = [c for c in next(v for k, v in specs.items() if k.startswith("TemperatureOrOne_v1")) if c.outputs[0].view.alloc == 440]
-    assert [c.operands[0].bits for c in expanded] == [0, 0, 1, 1]
+    target = [c for c in specs[f"F32RowDivBy_v1{{V={V}}}"] if c.outputs[0].view.alloc == 451]
+    assert [c.operands[1] == ONE for c in target] == [False, False, True, True]
     consumed = [i for r in res for i in r.consumed]
     assert sorted(consumed) == sorted(i for root in se.roots for i in root.ids())
 
@@ -204,4 +208,5 @@ def test_an_all_sampled_step_keeps_its_calls(drafts):
     from tests.observe.test_fold_seeded_sampler import sample_step
 
     _, _, res = sample_step(drafts=drafts)
-    assert not {"TokenSelect_v1", "TemperatureOrOne_v1", "TokenWhere_v1", "Accept_v1"} & set(_counts(res))
+    assert not {"TokenSelect_v1", "Accept_v1"} & set(_counts(res)) and not _moves(res)
+    assert all(d.operands[1] != ONE for k, v in by_spec(res).items() if k.startswith("F32RowDivBy_v1") for d in v)

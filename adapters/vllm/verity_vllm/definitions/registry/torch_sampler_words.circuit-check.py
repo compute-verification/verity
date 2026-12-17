@@ -7,15 +7,14 @@ from typing import Any
 
 def _word_roots() -> list[Any]:
     """The word views at the bindings above: a softmax row at the least V, the exponential row and the offset at N = 1100 on
-    one multiprocessor of 256, the argmax at 200; the three row divisions at 200; and the two selects of a mixed step."""
+    one multiprocessor of 256, the argmax at 200; and the three row divisions at 200."""
     from verity.circuits.defs import bind
 
     from verity_vllm.definitions.registry import torch_sampler_words as TW
 
     return [bind(TW.SoftmaxF32RowWords, V=12256), bind(TW.CurandExponentialRowWords, N=1100, SMS=1, TPS=256),
             bind(TW.CurandOffsetAfterWords, N=1100, SMS=1, TPS=256), bind(TW.F32ArgmaxNanFirstWords, V=200),
-            *(bind(d, V=200) for d in (TW.F32RowDiv, TW.F32RowDivBy, TW.F32RowReciprocal)), bind(TW.TemperatureOrOne),
-            bind(TW.TokenWhere)]
+            *(bind(d, V=200) for d in (TW.F32RowDiv, TW.F32RowDivBy, TW.F32RowReciprocal))]
 
 
 def _rejection_word_roots() -> list[Any]:

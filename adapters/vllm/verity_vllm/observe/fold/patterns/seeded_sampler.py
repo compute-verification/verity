@@ -26,10 +26,10 @@ Definition is a named gap: top-k, an unseeded request and draft probabilities.
 
 A greedy request (temperature 0) beside them changes the chain where its row is read (`greedy_requests`):
 
-    temperature < eps; where(., 1, temperature)               TemperatureOrOne_v1 a row, its request's temperature an input
     logits32.argmax(-1) (before the temperature)              TokenSelect_v1{V} on every row's bf16 logits
-    where(temperature < eps, greedy, random, out=greedy)      TokenWhere_v1 a sampled row: its random sample into the output
-    expand_kernel of the temperature (0 -> 1)                 TemperatureOrOne_v1 a draft
+    logits32.div_(where(temperature < eps, 1, temperature))   F32RowDivBy_v1{V}, a greedy row's divisor the constant 1 (the target
+                                                              rows' too, where expand_kernel replaces 0 by 1)
+    where(temperature < eps, greedy, random, out=greedy)      a sampled row's random sample moved into the output
     target_logits.argmax(-1) (after top-p)                    F32ArgmaxNanFirstWords_v1{V}, the greedy verify's argmax
 
 A greedy row's numbers (``q``, the uniform numbers, its recovered tokens) are the rank's own generator's, which nothing
@@ -217,6 +217,11 @@ class SeededSampler:
             return Supplied("run", name, 32, _f32_bits(x), rid)
         return Const(32, _f32_bits(x), name)
 
+    def _divisor(self, ctx: StepContext, rid: str, t: float) -> Supplied | Const:
+        """A row's divisor: its request's temperature, or the constant 1 of a greedy request (vLLM's where(temperature < eps, 1, T)
+        on the bonus rows and expand_kernel's replace of 0 by 1 on the target rows)."""
+        return Const(32, _f32_bits(1.0), "one") if rid in greedy_requests(ctx) else self._value(ctx, rid, "temperature", t)
+
     def _requests(self, ctx: StepContext, node: TreeNode, rids, seeded: bool = True) -> dict | Unsupported:
         """The rows' requests' sampling records, each greedy (at a temperature of 0) or sampled at a temperature (with its own
         seed where ``seeded``), top-k off."""
@@ -295,13 +300,7 @@ class SeededSampler:
             return unsupported(node, "the target rows' divisor is not expand_kernel's copy of the temperature", divisor=repr(d))
         self._put(ctx, x, rec, "scaled")
         spec = bind(TW.F32RowDivBy, V=V)
-        if greedy:
-            parts = [Compute(spec, 1, (PerRow(_row(x, i)), PerRow(_row(d, i))), (PerRow(_row(x, i)),),
-                             tuple(sorted(node.ids())) if i == 0 else (), hint=hint_of(node, f"logits / temperature row {i}"),
-                             kernels=("div_true_kernel_cuda",) if i == 0 else (), attribution=((rid, pos),), pattern=self.name)
-                     for i, (rid, pos) in enumerate(rec["rows"])]
-            return _group(parts, self.name)
-        parts = [Compute(spec, 1, (PerRow(_row(x, i)), self._value(ctx, rid, "temperature", reqs[rid]["temperature"])),
+        parts = [Compute(spec, 1, (PerRow(_row(x, i)), self._divisor(ctx, rid, reqs[rid]["temperature"])),
                          (PerRow(_row(x, i)),), tuple(sorted(node.ids())) if i == 0 else (),
                          hint=hint_of(node, f"logits / temperature row {i}"), kernels=("div_true_kernel_cuda",) if i == 0 else (),
                          attribution=((rid, pos),), pattern=self.name) for i, (rid, pos) in enumerate(rec["rows"])]
@@ -324,8 +323,6 @@ class SeededSampler:
         if kind == "temperature" and tuple(map(float, replace)) != (0.0, 1.0) or kind == "top_p" and replace[0] != replace[1]:
             return unsupported(node, "expand_kernel replaces a value the bound chain does not", kind=kind, replace=list(replace))
         st["expanded"][out.alloc] = kind
-        if kind == "temperature" and greedy_requests(ctx):
-            return self._or_one(node, ctx, out, target, "each draft's temperature, 1 where 0", ("expand_kernel",))
         return Transparent("noop", (node.id,), hint=hint_of(node, f"each draft's {kind}: its request's, an input of its run"),
                            kernels=("expand_kernel",), pattern=self.name)
 
@@ -593,7 +590,8 @@ class SeededSampler:
             if y.alloc != st["temperature"].alloc or out.dtype != "float32" or out.numel != R or out.rank != 1:
                 return unsupported(node, "where(temperature < eps, 1, T) not over the step's temperature into f32 [R]", out=repr(out))
             st["or_one"] = out.alloc
-            return self._or_one(node, ctx, out, bonus, "where(temperature < eps, 1, T)")
+            return Transparent("noop", tuple(sorted(node.ids())), hint=hint_of(node, "where(temperature < eps, 1, T): each "
+                               "request's divisor, a fact of the run header"), pattern=self.name)
         ids, rand = st.get("greedy_ids"), st.get("random_ids")
         if not all(isinstance(v, ViewDesc) for v in (x, y, ids, rand)) or x.alloc != ids.alloc or y.alloc != rand.alloc \
                 or not is_int(out) or out.numel != R:
@@ -603,32 +601,14 @@ class SeededSampler:
         if isinstance(reqs, Unsupported):
             return reqs
         out = ViewDesc(out.alloc, out.offset, (R, 1), (out.strides[0], 1), out.dtype, out.device)
-        parts = []
-        for i, (rid, pos) in enumerate(bonus):
-            g, o = _row(ids, i), _row(out, i)
-            if rid in greedy and g == o:
-                continue
-            src = g if rid in greedy else _row(rand, i)
-            parts.append(Compute(bind(TW.TokenWhere), 1, (Const(1, int(rid in greedy), "greedy"), PerRow(g), PerRow(src)), (PerRow(o),),
-                                 (), hint=hint_of(node, f"where(greedy, argmax, sample) row {i}"), attribution=((rid, pos),),
-                                 pattern=self.name))
+        # the condition is the run header's fact of each request, so a row's where is a move of the id it picks
+        moves = [(i, _row(ids if rid in greedy else rand, i), _row(out, i)) for i, (rid, _) in enumerate(bonus)]
+        parts = [Transparent("move", (), src=PerRow(src), dst=PerRow(o), rows=1, hint=hint_of(node, f"where(greedy, argmax, sample) row {i}"),
+                             pattern=self.name) for i, src, o in moves if src != o]
         if not parts:
             return Transparent("noop", tuple(sorted(node.ids())), hint=hint_of(node, "where(greedy, argmax, sample): every row greedy, "
                                                                                      "in place"), pattern=self.name)
         return Group(tuple(parts), tuple(sorted(node.ids())), hint=hint_of(node, "where(greedy, argmax, sample)"), pattern=self.name)
-
-    def _or_one(self, node: TreeNode, ctx: StepContext, out: ViewDesc, rows, what: str, kernels: tuple = ()) -> Resolution:
-        """Each of ``rows``' temperature, or 1 for a greedy request, into its element of ``out``."""
-        reqs = self._requests(ctx, node, list(dict.fromkeys(rid for rid, _ in rows)), seeded=False)
-        if isinstance(reqs, Unsupported):
-            return reqs
-        greedy, stride = greedy_requests(ctx), out.strides[0]
-        parts = [Compute(bind(TW.TemperatureOrOne), 1, (Const(1, int(rid in greedy), "greedy"),
-                                                         self._value(ctx, rid, "temperature", reqs[rid]["temperature"])),
-                         (PerRow(ViewDesc(out.alloc, out.offset + i * stride, (1, 1), (1, 1), out.dtype, out.device)),),
-                         tuple(sorted(node.ids())) if i == 0 else (), hint=hint_of(node, f"{what} row {i}"),
-                         kernels=kernels if i == 0 else (), attribution=((rid, pos),), pattern=self.name) for i, (rid, pos) in enumerate(rows)]
-        return _group(parts, self.name)
 
     def _rand(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
         st = self._state(ctx)

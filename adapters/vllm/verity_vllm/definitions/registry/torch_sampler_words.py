@@ -8,8 +8,6 @@ Boolean Definition between `WordBits` and `BitsWord`, which only wire, and the d
     F32RowDiv_v1{V}                    (a: Array<V, W32>, b: Array<V, W32>) -> Array<V, W32>      ``a / b``
     F32RowDivBy_v1{V}                  (a: Array<V, W32>, t: W32) -> Array<V, W32>                ``a / t``, t a CUDA tensor's word
     F32RowReciprocal_v1{V}             (a: Array<V, W32>) -> Array<V, W32>                        ``a.reciprocal()`` = 1 / a
-    TemperatureOrOne_v1                (greedy: BIT, t: W32) -> W32                               ``where(greedy, 1, t)``
-    TokenWhere_v1                      (greedy: BIT, argmax: W64, sample: W64) -> W64            ``where(greedy, argmax, sample)``
     CurandUniformDoubleRowWords_v1{N,SMS,TPS}, CurandOffsetAfterDoubleWords_v1{N,SMS,TPS}, RecoveredTokenWords_v1{V},
     RejectionRandomSampleWords_v1{K,V}     the Definitions above on words
 """
@@ -21,7 +19,6 @@ from verity.circuits import boolean as BL
 from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.ops.fp32 import F32DivV2
 from verity.circuits.ops.prims import const
-from verity.circuits.ops.scalar import SelectF32
 from verity.circuits.population import BitsWord, WordBits
 from verity.circuits.refs import Coll
 from verity.circuits.types import Array, Value
@@ -43,11 +40,10 @@ from .torch_sampler import (
     cut,
     double_cut,
 )
-from .torch_words import SelectI64
 
 __all__ = ["CurandExponentialRowWords", "CurandOffsetAfterDoubleWords", "CurandOffsetAfterWords", "CurandUniformDoubleRowWords",
            "F32ArgmaxNanFirstWords", "F32RowDiv", "F32RowDivBy", "F32RowReciprocal", "RecoveredTokenWords",
-           "RejectionRandomSampleWords", "SoftmaxF32RowWords", "TemperatureOrOne", "TokenWhere", "words"]
+           "RejectionRandomSampleWords", "SoftmaxF32RowWords", "words"]
 
 
 
@@ -126,21 +122,6 @@ F32RowReciprocal = CompositeDefinition(
     lambda B, S, a: B.batch(F32DivV2, B.call(const(32, _ONE)), a, axes=(None, 0)),
     doc="a.reciprocal() of an f32 CUDA tensor of V elements: 1 / a, F32Div_v2 on each",
     refuse=_refuse("V", ranges=_ARGMAX_RANGES), conformance=_DIV_CONF)
-
-_WHERE = ("model-untested: read from vLLM d9105ea80's `apply_temperature` and `sample` (torch.where on "
-          "temperature < _SAMPLING_EPS); a mixed step's recorded values hold it")
-TemperatureOrOne = CompositeDefinition(
-    "TemperatureOrOne", 1, (), lambda S: ((("greedy", BIT), ("t", W32)), W32),
-    lambda B, S, c, t: B.call(SelectF32, c, B.call(const(32, _ONE)), t),
-    doc="a request's divisor in a step that samples some requests: 1 for a greedy request, else its temperature t (vLLM's "
-        "where(temperature < eps, 1, T), and expand_kernel's replace of 0 by 1 at a temperature of 0)",
-    conformance=_WHERE)
-TokenWhere = CompositeDefinition(
-    "TokenWhere", 1, (), lambda S: ((("greedy", BIT), ("argmax", Value(64)), ("sample", Value(64))), Value(64)),
-    lambda B, S, c, a, b: B.call(SelectI64, c, a, b),
-    doc="a row's token id in a step that samples some requests: its argmax for a greedy request, else its sample (vLLM's "
-        "where(temperature < eps, greedy, random))",
-    conformance=_WHERE)
 
 
 def _words_cut(cut_of, inner: CompositeDefinition):
