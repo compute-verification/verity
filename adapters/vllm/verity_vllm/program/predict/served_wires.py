@@ -8,7 +8,8 @@ kept rows are its parameters (`ServedWires.params`), so a step's wires do not gr
 or two runs, those of at most TOPK keys and those past it, each stated once as a loop over its rows (``each``); a row past
 TOPK selects its keys at its class, its keys rounded up to a multiple of TOPK, its rows padded to the class unless they
 fill it (``if``), and a row of at most TOPK keys takes them all; a prompt's first chunk alone in its step with no row past TOPK is a dense prefill, each row's ragged MHA over the
-chunk's rows so far.  A launch past the fused all-reduce norm's reduces its pass's rows and adds and normalizes its
+chunk's rows so far; a prompt's chunk whose logits exceed the indexer's buffer (`LOGITS_ELEMS`) is scored a group of rows
+at a time, each group's logits ahead of its rows' top-k.  A launch past the fused all-reduce norm's reduces its pass's rows and adds and normalizes its
 launch's apart; at one rank there is no collective, layer 0's input norm is fused into the embedding and each residual
 norm adds and normalizes its launch's rows.  A segment is one section of the step, a decoder layer of the target, the target's embedding or
 head, a draft pass: the layers of one kind are one segment, their weights and what they read of the layers before them its
