@@ -1,7 +1,6 @@
 """The sampling policy the Build constructs a row's Program under: the token-select kinds this builder binds
 (`SAMPLERS_BOUND`), the row's declared policy as a structural input of the construction (`sampling_policy`), and the
-pinned stochastic sampler's launch geometry, or its refusal (`sampler_geometry`).  `pipeline.build` reads the three
-and hands `sampler_geometry` and `sampling_policy` on under its own name."""
+pinned stochastic sampler's launch geometry, or its refusal (`sampler_geometry`)."""
 from __future__ import annotations
 
 import json

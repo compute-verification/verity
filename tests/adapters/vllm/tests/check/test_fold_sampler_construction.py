@@ -13,12 +13,10 @@ import json
 from pathlib import Path
 
 import pytest
-import torch
 from verity.circuits.defs import bind
-from verity_torch.frontend.rules.base import RuleSet
 
 from verity_vllm.check.match import split_selects
-from verity_vllm.definitions.registry import b1, dead_free, sampling_vocab, topp_words
+from verity_vllm.definitions.registry import dead_free, sampling_vocab, topp_words
 from verity_vllm.definitions.registry import sampling as SM
 from verity_vllm.errors import Refused
 from verity_vllm.observe.events import DispatchEnter, DispatchExit, RunHeader, ViewDesc
@@ -66,30 +64,6 @@ def test_a_programs_selects_declare_one_construction(tmp_path):
         SE.program_sampler_construction([str(tmp_path)])
 
 
-def _program_dir(tmp_path: Path, V: int, S: int) -> tuple[Path, str]:
-    """A stand-in request Program (`StochasticServe` through the vLLM sampler rule) at the split count `S`; its dir holds the
-    `result.json` spec histogram the Build writes.  -> (dir, select)."""
-    from verity_vllm.pipeline.build import _spec_histogram
-    from verity_vllm.program.frontend import derive_examples as ex
-    from verity_vllm.program.frontend.rules import DEFAULT_RULES
-    from verity_vllm.program.frontend.rules.vllm_sampling import VLLM_SAMPLING_RULES
-    from verity_vllm.program.frontend.vllm_derive import derive_report
-    LP, STEPS = 3, 1
-    C = dict(b1.B0_CONFIG, NL=1, V=V, MAX_POS=64)
-    rules = RuleSet("default+stoch", list(DEFAULT_RULES.rules) + list(VLLM_SAMPLING_RULES), list(DEFAULT_RULES.families))
-    with torch.device("meta"):
-        m = ex.StochasticServe(C, STEPS, S=S, temperature=0.8, top_p=0.95)
-    inputs = (torch.empty(LP, dtype=torch.int32, device="meta"), torch.empty(1, dtype=torch.int64, device="meta"))
-    rep = derive_report(m, inputs, mode="profile", profile="b1-eager-v3", config=C, rules=rules, name="StochServe")
-    assert rep.ok, rep.unsupported
-    hist = _spec_histogram(rep.program)
-    d = tmp_path / "request"
-    d.mkdir()
-    (d / "result.json").write_text(json.dumps({"spec_histogram": hist}))
-    select = next(k for k in hist if SE.family_of(k) in SE.CONSTRUCTION_OF)
-    return d, select
-
-
 def _fold_select(V: int, pattern: TokenSelectGumbelTopP, target: TargetProfile | None = None) -> str:
     """The spec the fold's top-p select binds at its gather (`TokenSelectGumbelTopP._stage3`) under a capture header declaring `target`
     (None: a header with no declared target, as workload 101's capture folds under the default)."""
@@ -113,21 +87,6 @@ def _profile(*patterns) -> Profile:
     return Profile("stand-in", list(patterns), {}, None)
 
 
-def test_the_fold_binds_the_construction_the_program_declares(tmp_path):
-    """The Program's v2 select declares the plain construction and the fold binds `GumbelTopPTokenSelect_v1{V}`, the spec the compare
-    reads the v2 select as; without the Program's construction the fold binds S4's shared-greedy default, workload 101's failure."""
-    V = 64
-    d, select = _program_dir(tmp_path, V, 4)
-    assert SE.family_of(select) == "GumbelTopPTokenSelect_v2"
-    assert SE.program_sampler_construction([str(d)]) == PLAIN
-    profile = with_sampler_construction(_profile(TokenSelectGumbelTopP(), object()), PLAIN)
-    pattern = next(p for p in profile.patterns if isinstance(p, TokenSelectGumbelTopP))
-    fold = _fold_select(V, pattern)
-    assert fold == bind(SM.GumbelTopPTokenSelect, V=V).id == _as_compared(select)
-    default = _fold_select(V, TokenSelectGumbelTopP())
-    assert default == bind(SM.GumbelTopPTokenSelectSharedGreedy, V=V).id != fold, "the default is S4's shared-greedy: a Program never folds under it"
-
-
 def test_a_declared_target_construction_still_holds_without_program_dirs():
     V = 64
     tp = DEFAULT_TARGET.with_overrides(sampler_construction=PLAIN)
@@ -137,15 +96,3 @@ def test_a_declared_target_construction_still_holds_without_program_dirs():
         with_sampler_construction(_profile(TokenSelectGumbelTopP()), "plain")
 
 
-def test_the_match_driver_passes_the_programs_construction_to_every_fold(tmp_path):
-    from verity_vllm.pipeline import cli
-    from verity_vllm.pipeline.match import Plan
-    d, _select = _program_dir(tmp_path, 64, 4)
-    wl = tmp_path / "workload.json"
-    wl.write_text(json.dumps({"requests": [{"request_id": "r-0", "prompt_token_ids": [1, 2, 3], "max_tokens": 2}]}))
-    base = ["--case", "LLAMA32_1B", "--profile", "generic", "--workload", str(wl), "--out", str(tmp_path / "match")]
-    plan = Plan(cli.parse("match", [*base, "--program-dir", str(d)], {}))
-    for stage in ("fold", "fold_2"):
-        cmd = plan.cmd(stage)
-        assert cmd[cmd.index("--sampler-construction") + 1] == PLAIN, stage
-    assert "--sampler-construction" not in Plan(cli.parse("match", base, {})).cmd("fold")

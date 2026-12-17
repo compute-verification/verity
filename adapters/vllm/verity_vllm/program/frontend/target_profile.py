@@ -582,8 +582,7 @@ class TargetProfile:
     def from_device(cls, device: int = 0) -> TargetProfile:
         """[X-01] The target = THIS host's GPU, queried ONCE through `torch.cuda.get_device_properties(device)`: `multi_processor_count`
         is `num_sms` (vLLM's `num_compute_units()`, the persistent-GEMM grid) and `(major, minor)` the compute capability.  The one
-        source of the SM count for a construction on a GPU host: the builder applies it (shim), pins it (GEMM rule), and the artifact
-        identity carries it (`ArtifactIdentity.target_profile.num_sms`).  Torch is imported lazily: this module stays torch-free."""
+        source of the SM count for a construction on a GPU host: the builder applies it (shim) and pins it (GEMM rule).  Torch is imported lazily: this module stays torch-free."""
         import torch  # lazy: the module is torch-free on CPU hosts
         p = torch.cuda.get_device_properties(device)
         return cls(compute_capability=(int(p.major), int(p.minor)), num_sms=int(p.multi_processor_count))

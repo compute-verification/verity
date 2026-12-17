@@ -32,7 +32,7 @@ Verity itself knows nothing of vLLM.
 | --- | --- |
 | `serve-openai` | the committing endpoint |
 | `row run\|stage\|chain` | a workload's Build, Match and Commit (`chain` also publishes its record) |
-| `build`, `match` | one stage of one workload |
+| `match` | one stage of one workload |
 | `predict row\|compare\|emit` | the Build of record from the workload alone; held to a traced Build; a switched workload's Build |
 | `advice` | a served run's advice, from its step trace and Commit record |
 | `serving-rows` | a sealed Commit's serving rows and registration |

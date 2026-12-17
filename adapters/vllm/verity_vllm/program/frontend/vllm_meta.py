@@ -5,7 +5,7 @@ Everything here is model-agnostic structural scaffolding (counted in the REPORT)
 family flags. The architecture comes from whatever `vllm_config.model_config.architectures` resolves to.
 
 Environment knobs of the pinned vLLM that the construction sets (declared, not hidden; `engine.env.EXPORT`; batch invariance
-is not among them: `pipeline/build.derive_step` applies the target's `VLLM_BATCH_INVARIANT`, the row's execution label's, before
+is not among them: the caller applies the target's `VLLM_BATCH_INVARIANT`, the row's execution label's, before
 this module is imported):
   VLLM_USE_LAYERNAME=0       layer names as plain `str` op arguments (torch>=2.11 default wraps them in an opaque `LayerName`
                              object, which export would lift as a custom object); the vLLM source documents this switch.

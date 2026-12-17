@@ -36,7 +36,6 @@ PROG = "verity-vllm"
 COMMANDS: dict[str, tuple[str, str]] = {
     "advice": ("verity_vllm.pipeline.advice", "a served run's advice (I1) for the precommitted compiler, from its step trace and Commit record"),
     "block-counts": ("verity_vllm.program.predict.block_counts", "a day's (c, k)-inference blocks from its served windows' circuit records, judged against its declared n: the judgment public, the counts private"),
-    "build": ("verity_vllm.pipeline.build", "derive one request wrapper's Program (Build step)"),
     "call-match": ("verity_vllm.check.match.call_match", "every Call of a stand-in capture evaluated on its operands and held to the capture (capture, check, merge)"),
     "close-record": ("verity_vllm.program.predict.close_plan", "a served window's record after the card is released, from the handoff its close left"),
     "epoch": ("verity_vllm.pipeline.epoch", "the re-baseline epoch's row job (job, resolve, row-state, word-check, digests, ...)"),
@@ -81,6 +80,8 @@ DELETED: dict[str, str] = {
     "gate": "the row's acquisition gate is deleted with the row",
     "manifest-verify": "the row manifest is deleted; the serve commits the window's circuit",
     "norm-tap-build": "the norm-scale tap is deleted with the row's Build",
+    "build": "the traced Build is deleted; a workload's circuit is `predict row`'s",
+    "gemm-correspondence": "the GEMM correspondence driver is deleted; a target's evidence stays as it was measured",
     **dict.fromkeys(("compiled", "batch-decomp", "global-match", "weights-of-record", "runtime-tree", "commit-plan", "compiled-merge",
                      "commit-replay", "global-program", "launch-context", "release-json", "research-outputs", "research-result",
                      "source-identity", "timeline", "verdict", "target-family"),

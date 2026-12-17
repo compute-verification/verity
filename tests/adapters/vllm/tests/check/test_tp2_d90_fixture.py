@@ -12,24 +12,16 @@ all_reduce on `model.layers.0.self_attn.o_proj` (the Gemm partial), k=2 all_gath
 kernels that read the RECEIVED storages (RMSNorm x2, argmax).  `test_exact_unsupported_case_without_the_fold_rule` reproduces the failure
 (the profile without `TpCollective`); the rest is the D90 fold rule: the received value is the OUTPUT of an `AllReduce2_v1{N}` /
 `AllGather2_v1{N}` instance over (own partial, peer partial) in rank order, the peer partial the fold's `peers` ROOT PARAMETER
-(collective_received), never a free prescribed input; the rank Program (Build side, built here with the same Definitions the derive
-binds) compares instance by instance through `cb_a.compare` with the PEER canonical source.
-
-NEGATIVES (must FAIL BY NAME): wrong peer, swapped rank, off-by-one step, wrong segmentation/count, reordered collectives,
-equal-result-but-wrong-producer -- as mutations of the RECORD (the rank's log or the Program's link table), never of the checker.
+(collective_received), never a free prescribed input.
 """
 
 from __future__ import annotations
 
-import gzip
 import itertools
 import json
 from dataclasses import dataclass
 
-import pytest
-from verity.circuits import codec
 from verity.circuits.defs import CompositeDefinition, SpecializedDefinition, bind
-from verity.circuits.program import Program
 from verity.circuits.refs import Coll, array_of, concat, runs
 from verity.circuits.types import Array, RecordType, Value
 
@@ -57,7 +49,6 @@ from verity_vllm.observe.fold.resolver import (
     Shared,
     Transparent,
 )
-from verity_vllm.observe.log import dumps as dump_events
 
 BF16, I32 = Value(16), Value(32)
 BF, I32D, I64D = "bfloat16", "int32", "int64"
@@ -373,47 +364,9 @@ def rank_program(rank: int, *, swap_parts: bool = False, peer_of: dict[int, int]
     return bind(defn)
 
 
-def write_derived(d, spec: SpecializedDefinition, rank: int, *, links_mut: dict | None = None, spec_histogram: dict | None = None):
-    """descriptor.json.gz + derive-report.json + tp_links.json + result.json as derive_step writes them (the fields cb_a.compare and the
-    fold's construction read)."""
-    from verity_vllm.pipeline.build import _spec_histogram
-    prog = Program(spec)
-    desc = codec.encode_program(prog)
-    with gzip.open(d / "descriptor.json.gz", "wt") as f:
-        json.dump(desc, f)
-    (d / "result.json").write_text(json.dumps({"spec_histogram": _spec_histogram(prog) if spec_histogram is None else spec_histogram}))
-    weights = ["model.embed_tokens.weight", "model.layers.0.input_layernorm.weight", "model.layers.0.self_attn.o_proj.weight", "model.norm.weight"]
-    user_inputs = ["prompt"] + [f"peers_{k}" for k in range(len(PEER_SHAPES))]
-    (d / "derive-report.json").write_text(json.dumps({"provenance": {"source": {"example_inputs": [[0]] * len(user_inputs)},
-                                                                     "weights": [{"field": j, "name": n} for j, n in enumerate(weights)]}}))
-    links = []
-    for k, (r, n) in enumerate(PEER_SHAPES):
-        ln = {"k": k, "kind": KINDS[k % 3], "shape": [r, n], "dtype": "bfloat16", "peer_input": f"peers_{k}", "peer_rank": 1 - rank,
-              "peer_collective_k": k, "module_path": f"inner.model.{SITES[k % 3]} ({SITE_CLASSES[k % 3]})"}
-        ln.update((links_mut or {}).get(k, {}))
-        links.append(ln)
-    (d / "tp_links.json").write_text(json.dumps({"schema": "cb-a/tp_links/v1", "world": WORLD, "rank": rank, "user_inputs": user_inputs,
-                                                 "prompt_inputs": ["prompt"], "peer_inputs": user_inputs[1:], "links": links}))
-    return desc
-
-
 def persist_fold(result, d, rank: int):
     from verity_vllm.pipeline.match_fold import persist_program
     persist_program(result, d, profile_name="toy-tp2-rank", log_path=f"log.rank{rank}.jsonl.gz")
-
-
-def compare_rank(tmp_path, rank: int, result, spec: SpecializedDefinition, *, links_mut: dict | None = None, compact: bool = False):
-    from verity_vllm.check.match import program_compare as CMP
-    fd, dd = tmp_path / f"fold_r{rank}", tmp_path / f"build_r{rank}"
-    fd.mkdir(exist_ok=True)
-    dd.mkdir(exist_ok=True)
-    persist_fold(result, fd, rank)
-    write_derived(dd, spec, rank, links_mut=links_mut)
-    A, B = CMP.load_oracle(str(fd), "oracle", compact=compact), CMP.load_derived(str(dd), "derived", compact=compact)
-    res = CMP.compare_steps(A, B)
-    # the record's verdict rule (`pipeline.row_records.match_summary`, B=1): canonical instance sequences equal, same step count, no differing operand
-    res["ok"] = bool(res["canonical_sha256"]["equal"]) and res["a"]["steps"] == res["b"]["steps"] and int(res["totals"].get("operands_different", 0)) == 0
-    return res, A, B
 
 
 # ---------------------------------------------------------------------------------------------------------- tests: the exact case
@@ -495,19 +448,6 @@ def test_persisted_record_states_the_layout(tmp_path):
 # ---------------------------------------------------------------------------------------------------------- tests: Build vs fold (compare)
 
 
-def test_compare_fold_against_rank_program_passes_both_ranks(tmp_path):
-    for rank in (0, 1):
-        res, A, B = compare_rank(tmp_path, rank, fold_rank(rank), rank_program(rank))
-        assert res["ok"], json.dumps(res, default=str)[:2000]
-        assert A.peer_fields == {1: [(0, 0), (2 * H, 1), (4 * H, 2), (4 * H + VS, 3), (5 * H + VS, 4), (6 * H + VS, 5)]}
-        assert B.peer_fields == {k + 1: [(0, k)] for k in range(6)}
-        # the PEER canonical source agrees instance by instance (k = the request's k-th collective, offsets field-relative)
-        ar = next(i for i, r in enumerate(A.inst) if r["spec"].startswith("AllReduce2_v1"))
-        br = next(i for i, r in enumerate(B.inst) if r["spec"].startswith("AllReduce2_v1"))
-        assert A.canon(ar) == B.canon(br)
-        assert any(t[0] == "PEER" for t in A.canon(ar)[0])
-
-
 def _first_fail(res) -> str:
     for s in res.get("steps", []):
         if not s.get("ok", True):
@@ -515,32 +455,10 @@ def _first_fail(res) -> str:
     return json.dumps(res, default=str)
 
 
-@pytest.mark.parametrize("name, fold_kw, prog_kw", [
-    ("swapped_rank", {}, {"swap_parts": True}),                       # parts in the wrong rank order: wiring differs
-    ("wrong_peer", {}, {"peer_of": {1: 0}}),                          # step 0's o_proj collective fed the embedding collective's peer (same shape)
-    ("off_by_one_step", {}, {"peer_of": {2: 5, 5: 2}}),               # the logits all-gather peers bound to the OTHER step's collective
-    ("wrong_op", {}, {"wrong_op_k": 0}),                              # AllGather2 where the log issued an all_reduce
-    ("equal_result_wrong_producer", {"mut": {"wrong_producer": True}}, {}),   # the log's k=1 reduces the embedding partial, not the Gemm's
-    ("wrong_count", {"mut": {"drop_collective": 0}}, {}),             # the log never reduced the embedding partial
-    ("reordered_lanes", {"mut": {"reorder": True}}, {}),              # k=1 issued after k=2 on this rank
-])
-def test_negatives_fail_the_compare_by_name(tmp_path, name, fold_kw, prog_kw):
-    r = fold_rank(0, **fold_kw)
-    res, _A, _B = compare_rank(tmp_path, 0, r, rank_program(0, **prog_kw))
-    assert not res["ok"], f"{name}: the compare must FAIL: {_first_fail(res)[:600]}"
-
-
 # ---------------------------------------------------------------------------------------------------------- tests: the cross-rank check
 
 
 REC_SHA = {0: "0" * 64, 1: "1" * 64}      # the recorder files' digests as the unit tests' cross-rank check loads them (no files here)
-
-
-def test_swapped_rank_header_fails_the_compare(tmp_path):
-    """The log claims rank 1 (RunHeader.notes.tp2) but the record is compared against rank 0's Program: parts order differs -> FAIL."""
-    r = fold_rank(1)
-    res, _A, _B = compare_rank(tmp_path, 1, r, rank_program(0))
-    assert not res["ok"]
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------
@@ -559,21 +477,6 @@ def _segments(r):
     return {pl["request"]: [(f["name"], f["rows"]) for f in pl["fields"]] for pl in r.peers_layout}
 
 
-def _decompose_b2(tmp_path, rank: int, r, *, tag: str):
-    from verity_vllm.check.match import batch_decomp as BD
-    od, dd = tmp_path / f"oracle_{tag}_r{rank}", tmp_path / f"derived_{tag}_r{rank}"
-    (od / "capture").mkdir(parents=True)
-    dd.mkdir()
-    persist_fold(r, od, rank)
-    with gzip.open(od / "capture" / "log.jsonl.gz", "wt") as f:
-        f.write(dump_events(rank_log_b2(rank, shift=(tag == "shift"))))
-    write_derived(dd, rank_program(rank), rank)
-    rep = json.loads((dd / "derive-report.json").read_text())
-    rep["structural_inputs"] = {"LP": 2, "T": 1}                     # the request Program's shape (LP 2, one served decode step)
-    (dd / "derive-report.json").write_text(json.dumps(rep))
-    return BD.decompose(str(od), [str(dd)], within_step="dag")
-
-
 def test_b2_fold_states_per_request_peer_segments_from_the_step_rows():
     for rank in (0, 1):
         r = fold_rank_b2(rank)
@@ -588,13 +491,5 @@ def test_b2_fold_states_per_request_peer_segments_from_the_step_rows():
         pidx = {pl["request"]: pl["param"] for pl in r.peers_layout}
         assert [m["collective"]["peer_param"] for m in ar] == [pidx["r0"], pidx["r0"], pidx["r1"], pidx["r1"]]
         assert [(m["collective"]["peer_field"], m["collective"]["row_in_request"]) for m in ar] == [("s0_k0", 0), ("s0_k0", 1), ("s0_k0", 0), ("s0_k0", 1)]
-
-
-def test_b2_every_request_projection_equals_its_program_both_ranks(tmp_path):
-    for rank in (0, 1):
-        res = _decompose_b2(tmp_path, rank, fold_rank_b2(rank), tag="ok")
-        assert res["verdict"] == "PASS", json.dumps({k: res.get(k) for k in ("verdict", "reasons", "missing_derived")}, default=str)
-        assert [(e["request_id"], e["LP"], e["T"], e["canonical_equal"]) for e in res["requests"]] == [("r0", 2, 1, True), ("r1", 2, 1, True)]
-        assert res["xreq_total"] == 0                                 # no request reads another request's peer rows
 
 
