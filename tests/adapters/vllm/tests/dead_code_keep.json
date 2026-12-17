@@ -26,7 +26,6 @@
   "verity_vllm.query.vocab_range": "a TP rank's vocabulary-range values per token row, the IR side of the vocabulary-range exactness property (tests.properties.vocab_range_exactness, registered in records.property_record)",
   "verity_vllm.acquire.sources.vocab_range_source": "the vocabulary-range source, which the vocabulary-range exactness property's GPU check attaches (tests/properties/vocab_range_exactness_gpu.py)",
   "verity_vllm.observe.runtime_tree": "the completeness tests' meta-device module tree (observe/), kept with the capture, fold and Match road",
-  "verity_vllm.query.compose": "read by tests only once the sampled replay's CPU road is deleted; cut with its tests in the next deletion (merge_ranks, compose_global: eight query, correspondence and commit tests)",
   "verity_vllm.definitions.numerics.serve3_reference": "read by tests only once the sampled replay's CPU road is deleted; cut with its tests in the next deletion (adapters/torch's frontend tests import materialize)"
  }
 }

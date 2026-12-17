@@ -17,9 +17,9 @@ from verity_vllm.correspondence.reader_for_query import (
     held_module_paths,
     parse_call_name,
 )
-from verity_vllm.query.compose import merge_ranks
+from verity_vllm.query.manifest.format import tp_peer_binding
 from verity_vllm.query.program_view import CallView, InputView, Port, ProgramView
-from verity_vllm.query.required import Population, request_manifest
+from verity_vllm.query.required import Population, collective_kind, request_manifest
 from verity_vllm.query.units import ValueRef as R
 
 WORLD, N, K = 8, 4, 4
@@ -161,10 +161,9 @@ def _named(m: dict) -> set[tuple[int, str, str]]:
 
 
 
-def test_the_ranks_merge_with_every_peer_bound(manifests):
-    g = merge_ranks(manifests)
-    b = g["tp_peer_binding"]
-    assert g["complete"] and b["n_unbound"] == 0 and b["bound"] == b["collective_outputs"] * (WORLD - 1), b
+def test_every_peer_binds_across_the_ranks(manifests):
+    b = tp_peer_binding(manifests, collective_kind)
+    assert all(m["complete"] for m in manifests) and b["n_unbound"] == 0 and b["bound"] == b["collective_outputs"] * (WORLD - 1), b
 
 
 def test_each_norms_collective_is_spelt_under_the_norm_on_both_paths(manifests):
@@ -266,7 +265,7 @@ def test_a_short_prefill_on_the_fused_route_is_the_rows_of_the_norms_identities(
     pre = {r["output_member"]: r for r in ms[rank]["identities"] if r["step"] == 0 and r["op_path"] == "model.layers.3.input_layernorm"}
     assert {k: (r["spec"], r["rows"], r["element_range"]) for k, r in pre.items()} == \
         dict.fromkeys(("0", "1", f"part_rank{rank}"), ("AllReduceRmsNormMnnvl_v1", 2, [0, 2 * N]))
-    b = merge_ranks(ms)["tp_peer_binding"]
+    b = tp_peer_binding(ms, collective_kind)
     assert b["n_unbound"] == 0 and b["bound"] == b["collective_outputs"] * (WORLD - 1), b
 
 

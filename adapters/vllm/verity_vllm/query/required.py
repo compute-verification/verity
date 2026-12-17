@@ -30,8 +30,8 @@ The POLICY (`Policy`, explicit, listed in the header as `query.policy`):
   return: the DSA indexer's MQA logits and top-k while every key is selected.  Switch (b)+(c) off (`return_slots=False`) to see the
   pure-dataflow population;
 * the rank policy, a RANK Program only (result.json `tp.world` >= 2): every collective's output and its rank-local partial, with every other port
-  of the partial's producer (`Population`); the row's rank manifests merge by `compose.merge_ranks` (rows keep their rank's digest,
-  `tp_peer_binding` binds every output to each peer's partial).
+  of the partial's producer (`Population`); `manifest.format.tp_peer_binding` binds every output of the rank manifests to each peer's
+  partial.
 
 UNRETURNED: a Call whose Values no Call reads, the Program does not return and the policy does not require (a sparse-attention
 indexer's projections on its short path) computes nothing anything depends on.  It is not required, the word check skips it like a literal, and

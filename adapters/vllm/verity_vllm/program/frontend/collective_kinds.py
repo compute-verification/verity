@@ -1,5 +1,5 @@
 """The collective kind of a Definition family or id (`registry.b1_tp2`, and the captured routes of `registry.tp_allreduce`), and
-the cross-rank families of a world: what the Commit's cross-rank pass and the query compose read instead of spelling a family prefix."""
+the cross-rank families of a world: what the Commit's cross-rank pass reads instead of spelling a family prefix."""
 
 from __future__ import annotations
 

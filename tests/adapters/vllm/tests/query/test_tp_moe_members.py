@@ -10,9 +10,9 @@ import pytest
 
 from tests.query.test_module_body import W, _call
 from verity_vllm.correspondence.reader_for_query import Correspondence
-from verity_vllm.query.compose import merge_ranks
+from verity_vllm.query.manifest.format import tp_peer_binding
 from verity_vllm.query.program_view import InputView, Port, ProgramView
-from verity_vllm.query.required import QUERIES, request_manifest
+from verity_vllm.query.required import QUERIES, collective_kind, request_manifest
 from verity_vllm.query.units import ValueRef
 
 EMBED_W, W13, W2, LM_W = f"{W}.embed.weight", f"{W}.layers.0.mlp.experts.w13_weight", f"{W}.layers.0.mlp.experts.w2_weight", f"{W}.lm_head.weight"
@@ -48,7 +48,7 @@ def _manifest(rank: int, query: str) -> dict:
 
 
 @pytest.mark.parametrize("query", QUERIES)
-def test_a_rank_programs_moe_block_names_its_all_reduce_and_its_partial_and_the_merge_binds_every_peer(query):
+def test_a_rank_programs_moe_block_names_its_all_reduce_and_its_partial_and_every_peer_binds(query):
     ms = [_manifest(rank, query) for rank in (0, 1)]
     for rank, m in enumerate(ms):
         assert m["complete"] and not any("two producers" in k for k in m["unmodelled"]), m["unmodelled"]
@@ -56,7 +56,7 @@ def test_a_rank_programs_moe_block_names_its_all_reduce_and_its_partial_and_the_
         assert set(rows) == {("instance_outputs", "out"), ("tp_rank_partials", f"part_rank{rank}")}, sorted(rows)
         assert rows[("instance_outputs", "out")]["spec"] == "AllReduce2_v1" and rows[("tp_rank_partials", f"part_rank{rank}")]["spec"] == "MoeSum_v1"
         assert not [x for x in m["identities"] if x["family"] == "call_boundaries"], "the block's rows are committed as its planes"
-    g = merge_ranks(ms)
-    assert g["complete"] and g["tp_peer_binding"]["n_unbound"] == 0 and g["tp_peer_binding"]["bound"] == 2, g["tp_peer_binding"]
+    b = tp_peer_binding(ms, collective_kind)
+    assert b["n_unbound"] == 0 and b["bound"] == 2, b
 
 

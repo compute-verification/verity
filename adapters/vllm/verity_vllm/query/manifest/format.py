@@ -393,13 +393,13 @@ def hidden_stream_geometry(name: str) -> tuple[int, int, int, int, int] | None:
 
 def batch_launch_shortfall(geometry: Any, active_rows: list[int], members: Iterable[tuple[str, int]]) -> str | None:
     """What the M1 stream committed for one batch-level hidden row (one attention layer's launch at one engine step) lacks, named; None
-    when it is whole.  `geometry`: the row's launch geometry (HB, M, NB, BN, D, n_seq[, ms]; `compose.compose_global`); `active_rows`: the
+    when it is whole.  `geometry`: the row's launch geometry (HB, M, NB, BN, D, n_seq[, ms]); `active_rows`: the
     token rows of each sequence executing at the step (the declared composition over the executed prefix); `members`: (member, words) of
     every tensor committed under the row's op at the step, a ⊥ padding plane (`.../bot`) aside.
     The tap stages the launch whole, `g<n*h>x<M>x<NB>[x<BN>x<D>]`, or as one rectangle per executing sequence and class,
     `s<i>/g<h>x<rows_i>x<NB>[x<BN>x<D>]/<class>` (h = HB / n_seq slabs a sequence); NB is the declared one while every declared sequence
     executes, at most it once one has stopped.  A whole launch stages at least the declared M rows a slab: a manifest composed before
-    `compose_global` read FA3's packing declares an FA3 launch's M as its query rows, without the KV group's heads.  Every tensor holds at
+    the composition read FA3's packing declares an FA3 launch's M as its query rows, without the KV group's heads.  Every tensor holds at
     least the words its name's geometry declares (`mat_total_words`, `hidden_stream_widths`)."""
     if not isinstance(geometry, dict) or any(k not in geometry for k in ("HB", "M", "NB", "BN", "D", "n_seq")):
         return "the batch-level row carries no launch geometry"
