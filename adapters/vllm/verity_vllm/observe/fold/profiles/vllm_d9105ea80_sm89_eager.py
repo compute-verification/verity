@@ -51,7 +51,7 @@ from verity_vllm.observe.fold.patterns.int8 import (
     Int8RowQuant,
     Int8ScaledMm,
 )
-from verity_vllm.observe.fold.patterns.seeded_sampler import SeededSampler
+from verity_vllm.observe.fold.patterns.seeded_sampler import SeededSampler, greedy_requests
 from verity_vllm.observe.fold.patterns.spec_verify import RejectionGreedy
 from verity_vllm.observe.fold.resolver import Profile
 from verity_vllm.program.frontend.target_profile import DEFAULT_TARGET
@@ -279,7 +279,7 @@ def make_patterns(C: dict[str, Any]) -> list:
         TokenSelectGumbelTopP(vocab=C["V"], block_size=SAMPLER_BLOCK_SIZE),
         TokenSelectGumbelTwoStage(vocab=C["V"], block_size=SAMPLER_BLOCK_SIZE),
         TokenSelectArgmax(vocab=C["V"]),
-        RejectionGreedy(),
+        RejectionGreedy(greedy=greedy_requests),
         LogitsGather(),
         BiasAdd(),
         TransparentAten(),

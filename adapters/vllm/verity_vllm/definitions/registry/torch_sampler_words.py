@@ -127,7 +127,7 @@ F32RowReciprocal = CompositeDefinition(
     doc="a.reciprocal() of an f32 CUDA tensor of V elements: 1 / a, F32Div_v2 on each",
     refuse=_refuse("V", ranges=_ARGMAX_RANGES), conformance=_DIV_CONF)
 
-_WHERE = ("model-untested: read from vLLM d9105ea80's `Sampler` (`apply_temperature`, `sample`: torch.where on "
+_WHERE = ("model-untested: read from vLLM d9105ea80's `apply_temperature` and `sample` (torch.where on "
           "temperature < _SAMPLING_EPS); a mixed step's recorded values hold it")
 TemperatureOrOne = CompositeDefinition(
     "TemperatureOrOne", 1, (), lambda S: ((("greedy", BIT), ("t", W32)), W32),
