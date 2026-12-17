@@ -4,6 +4,7 @@
  "modules": {
   "verity_vllm.definitions.numerics.ref_prims_twins": "numpy twins of registry.ref_prims, checked against the registered bodies by tests/program/test_ref_prims.py (LIVE registry.ref_prims)",
   "verity_vllm.program.frontend.derive_examples": "source modules of the derivation tests (LIVE frontend.derive)",
+  "verity_vllm.pipeline.workload": "the only generator of the stored workload files adapters/vllm/workloads/SHA256SUMS names; tests/pipeline/test_workload.py holds the stored rows generation.toml lists to what it writes",
   "verity_vllm.definitions.numerics.fa3_split_twins": "numpy twins of registry.fa3_split's Definitions, checked word for word against them by tests/program/test_fa3_split.py (LIVE registry.fa3_split) and run by the H200 capture tests/properties/glm53_fa3_prefill_capture_gpu.py; live once a replay row binds AttentionSplit_v1",
   "verity_vllm.definitions.numerics.merge_attn_states_model": "numpy model of merge_attn_states' SASS, which tests/adapters/vllm/verity_vllm/definitions/test_merge_attn_states.py holds MergeAttnStates_v1 to (LIVE registry.merge_attn_states) and the B300 prefill capture runs on every merged word; live once a replay row binds MergeAttnStates_v1",
   "verity_vllm.definitions.numerics.deepgemm_schedule": "DeepGEMM's cc 9.0 launch-configuration model (the chosen layout, its boundaries over M, the sweep and the JIT template arguments), pinned by tests/program/test_deepgemm_schedule.py and read by the capture tests/properties/deepgemm_capture_gpu.py; live once a Program carries a schedule claim",

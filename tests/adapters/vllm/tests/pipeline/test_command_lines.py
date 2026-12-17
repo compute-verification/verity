@@ -1,4 +1,4 @@
-"""The command lines of the commands that write a workload, Build it and Match it, as `verity-vllm` reads them (`cli.parse`):
+"""The command lines of the commands that fetch a workload, Build it and Match it, as `verity-vllm` reads them (`cli.parse`):
 the field each flag is read into and its type, what a field is when its flag is left out, the flags a line may not leave out,
 and each flag's whole name.  Each row of `LINES` is one flag: its field, the flag on a line, what the field then holds, and
 what it holds without the flag (`NEEDED`: the line is refused without it)."""
@@ -123,25 +123,6 @@ LINES: dict[tuple[str, ...], list[tuple[str, list[str], Any, Any]]] = {
     ("topp-split-probe", "manifest"): [
         ("record", ["--record"], True, False),
     ],
-    ("workload",): [                         # a row workloads/generation.toml lists needs no other flag (`workload.resolve`)
-        ("row", ["a-row"], "a-row", None),
-        ("row_id", ["--row-id", "a-row"], "a-row", None),
-        ("hf_repo", ["--hf-repo", "org/model"], "org/model", None),
-        ("revision", ["--revision", "abc"], "abc", None),
-        ("batch", ["--batch", "8"], 8, None),
-        ("max_input", ["--max-input", "256"], 256, None),
-        ("max_output", ["--max-output", "32"], 32, None),
-        ("sampling", ["--sampling", "stoch-t0.8-p1"], "stoch-t0.8-p1", None),
-        ("arrivals", ["--arrivals", "staggered"], "staggered", None),
-        ("case", ["--case", "B0"], "B0", None),
-        ("tokenizer", ["--tokenizer", "tok"], "tok", None),
-        ("lengths_only", ["--lengths-only"], True, False),
-        ("check", ["--check"], True, False),
-        ("shared_prefix", ["--shared-prefix", "64"], 64, None),
-        ("out", ["--out", "w.json"], "w.json", None),
-        ("target", ["--target", "{}"], "{}", None),
-        ("reason", ["--reason", "a=b", "--reason", "c=d"], ["a=b", "c=d"], []),
-    ],
     ("workload-file",): [
         ("workloads", ["a-row", "w.json"], ["a-row", "w.json"], NEEDED),
     ],
@@ -234,8 +215,6 @@ def test_a_number_s_flag_refuses_a_value_that_is_not_of_its_type(command, field,
     (("build",), "wrapper", "stepwise", "step, request, padded"),
     (("match",), "worker", "census", "fold"),
     (("match",), "phase", "both", "gpu, cpu, all"),
-    (("workload",), "sampling", "stoch", "greedy, stoch-t0.8-p0.95, stoch-t0.8-p1"),
-    (("workload",), "arrivals", "late", "none, staggered"),
 ], ids=_id)
 def test_a_flag_with_a_closed_list_of_values_refuses_another_and_says_the_list(command, field, value, values, capsys):
     flag, _, _ = _row(command, field)

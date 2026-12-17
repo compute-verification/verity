@@ -1,4 +1,4 @@
-# The inputs `verity-vllm workload ROW` reads that a row id doesn't give, for each stored row the generator reproduces byte for
+# The inputs `pipeline.workload` reads that a row id doesn't give, for each stored row the generator reproduces byte for
 # byte (`SHA256SUMS`).  [checkpoint."<model>__<dtype>"]: the row id's first two fields' repository, revision, case and the
 # sha256 of the tokenizer.json its prompts are tokenized with, or tokenizer_of: the checkpoint whose tokenizer.json, the
 # same file, can be read without a key.  [row."<row id>"]: what the row adds, each key optional:

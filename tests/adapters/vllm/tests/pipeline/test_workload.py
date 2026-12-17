@@ -655,7 +655,7 @@ def test_generation_toml_lists_only_stored_rows_each_with_its_checkpoint():
 
 
 def test_every_row_generation_toml_lists_regenerates_from_its_id_alone_but_for_its_prompts_tokens(tmp_path, monkeypatch):
-    """`verity-vllm workload ROW` with nothing but the row id: each row the table lists comes out as its stored file, its note,
+    """The generator with nothing but the row id: each row the table lists comes out as its stored file, its note,
     engine, target, reasons and sweep block included, all but the ids its tokenizer gives (an id a character here, under the
     tokenizer's recorded digest; the byte-for-byte test below reads the real one)."""
     for row in GENERATED:
