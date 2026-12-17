@@ -2386,6 +2386,7 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
     if sampled_users is not None and (arrivals is not None or not a.sampled):
         raise SystemExit("--sampled-users picks which users of a sampled pass sample, each from a client of its own: not "
                          "without --sampled, and not with --arrivals-from, whose one client sends every user's turns")
+    sampled_as = {**SAMPLED, **({"users": sampled_users} if sampled_users is not None else {})} if a.sampled else None
     arm, model = ARMS[a.arm], MODELS[a.model_id]
     checkpoint = Path(a.checkpoint) if a.checkpoint else model.checkpoint()
     out = Path(a.out)
@@ -2465,13 +2466,12 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
                          for n, f in (datasets if bench else {}).items() if LOADS[n].file},
             "planned": {n: {**planned(lines[n]), "sha256": file_digest(Path(f)),
                             **({"users": max(loads[n])} if LOADS[n].sessions else {}),
-                            **({"sampled": SAMPLED} if a.sampled else {}),
+                            **({"sampled": sampled_as} if a.sampled else {}),
                             **({"table_sha256": file_digest(Path(datasets[n]))} if n in datasets and LOADS[n].plan else {})}
                         for n, f in traces.items()},
             "commit": source_commit(),
             "plan_sha256": file_digest(Path(a.plan)) if a.plan and Path(a.plan).is_file() else None,
-            "span_s": a.span_s, "c4": a.c4, "seed": a.seed, "sampled": SAMPLED if a.sampled else None,
-            "sampled_users": sampled_users,
+            "span_s": a.span_s, "c4": a.c4, "seed": a.seed, "sampled": sampled_as,
             "seeded": a.sampled and sends_seed(arm), "end_of_text_ids": end_of_text_ids(checkpoint),
             "sampling": arm.sampling, "logprobs": arm.logprobs, "edges": edges, "parts": parts_of(a.arm, edges),
             "gpu_busy": lib is not None, "no_gpu_busy": no_nvml, "versions": versions(), "host": os.uname().nodename,
@@ -4234,8 +4234,8 @@ def session_text(r: dict) -> str:
         f"{_lifetimes(r['lifetimes'])} an arm, {r['users']} users; target {r['target']:g}%: {r['verdict']}",
         f"  the load: {r['what']}; {plan['requests']:,} requests of {plan['prompt_tokens']:,} prompt tokens, "
         f"{plan['repeated_share']:.2f}% of them planned to repeat"
-        + (f"; each sampled at temperature {plan['sampled']['temperature']:g} and top-p {plan['sampled']['top_p']:g}"
-           + _seeds(r) if plan.get("sampled") else "; each greedy")
+        + (f"; {_sampled_users(plan['sampled'])} sampled at temperature {plan['sampled']['temperature']:g} and top-p "
+           f"{plan['sampled']['top_p']:g}" + _seeds(r) if plan.get("sampled") else "; each greedy")
         + f"; {TO_LENGTH}",
         *past_end_text(r),
         f"  the cost is the mean of the lifetimes' costs, a lifetime's being {r['arm']}'s seconds for the passes both arms "
@@ -4387,6 +4387,11 @@ def _c(c: dict | None) -> str:
 
 def _reps(n: int) -> str:
     return f"{n} rep{'s' if n != 1 else ''}"
+
+
+def _sampled_users(sampled: dict) -> str:
+    """Whose requests a sampled pass samples (--sampled-users), in words."""
+    return "each" if sampled.get("users") is None else f"its first {sampled['users']} users' (the others' greedy), each"
 
 
 def _seeds(r: dict) -> str:

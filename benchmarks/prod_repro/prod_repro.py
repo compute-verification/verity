@@ -454,7 +454,9 @@ def passes(out: Path, dirs: dict[str, list[Path]], per: dict[str, list[dict]], l
     for a, ms in per.items():
         for d, m in zip(dirs[a], ms):
             rec = json.loads((d / "meta.json").read_text())
-            sampling[a] = {"sampled": bool(rec.get("sampled")), "seeded": bool(rec.get("sampled")) and bool(m["seeded"])}
+            users = (rec.get("sampled") or {}).get("users")
+            sampling[a] = {"sampled": bool(rec.get("sampled")), "seeded": bool(rec.get("sampled")) and bool(m["seeded"]),
+                           **({"users": users} if users is not None else {})}
             on[d.name] = bool((rec.get("env") or {}).get(TOPK))
             for name, reps in m["loads"].items():
                 for r in reps if of_load(name, load) else ():
@@ -1523,7 +1525,9 @@ def _passes(v: dict) -> list[str]:
     how = {"greedy": [a for a, x in v["sampling"].items() if not x["sampled"]],
            "sampled with no seed sent": [a for a, x in v["sampling"].items() if x["sampled"] and not x["seeded"]],
            "sampled, each under a seed its client sent": [a for a, x in v["sampling"].items() if x["seeded"]]}
-    lines.append("  the requests: " + "; ".join(f"{what} ({_names(arms)})" for what, arms in how.items() if arms))
+    some = sorted({x["users"] for x in v["sampling"].values() if "users" in x})
+    lines.append("  the requests: " + "; ".join(f"{what} ({_names(arms)})" for what, arms in how.items() if arms)
+                 + "".join(f"; a sampled pass samples its first {n} users alone, the others greedy" for n in some))
     t = v["topk"]
     off = [d for d, on in t["on"].items() if not on]
 

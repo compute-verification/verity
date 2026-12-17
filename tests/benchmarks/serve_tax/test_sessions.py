@@ -451,6 +451,9 @@ def test_sampled_users_samples_the_first_users_and_sends_the_others_greedy(tmp_p
     with pytest.raises(ValueError, match="greedy"):
         S.drive_bench(8000, GLM, Path("/ck"), load, 2, "x", tmp_path / "rep-3", dataset=whole, prompts=3, run=run,
                       clock=lambda: 0.0, now=lambda: 0.0, sampled_users=1)
+    # the report says whose requests sampled
+    assert S._sampled_users(S.SAMPLED) == "each"
+    assert S._sampled_users({**S.SAMPLED, "users": 1}) == "its first 1 users' (the others' greedy), each"
 
 
 #: what a job's arms planned for load agentic: four users of 24 turns each
