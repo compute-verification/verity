@@ -28,7 +28,7 @@ its change to the arm it names as its parent (`serve_tax.ARMS`):
 | `prod` | nothing: `published`'s server, as the stock arm the arms made from it are costed over | `published` |
 | `prod-again` | nothing: `prod` in a second server lifetime, the noise floor of a cost over `prod` | `prod` |
 | `prod-record` | the scheduler's step trace on that server, as `record` is on `compiled`; each request's prompt ids and served ids, which a replay of a pass sent by vLLM's client is given and compared with; and the canonical DSA top-k, as `two-stage` has it (its counters kept on the node), which that replay runs under too | `prod` |
-| `prod-carried` | a window edge every `CUT_EVERY_STEPS` scheduler steps (256 unless the job sets it) or every `CUT_EVERY_S` seconds: the cut (`verity_vllm.pipeline.cut_plugin`) preempts every running request, and what the window wrote of the carried pool is copied out at the same stop (`pipeline.carried_pool`): the pool's index and each rank's K/V rows of the cached blocks handed out since the last edge, kept on the node, each rank's share of them under `POOL_SHARD=1`; a rerun of a window starts from an edge and the edges before it (`rerun.py`), which also says what the edges cost of the serving (`edge_cost`) | `prod-record` |
+| `prod-carried` | a window edge every `CUT_EVERY_STEPS` scheduler steps (256 unless the job sets it) or every `CUT_EVERY_S` seconds: the cut (`verity_vllm.pipeline.cut_plugin`) preempts every running request, and what the window wrote of the carried pool is copied out at the same stop (`pipeline.carried_pool`): the pool's index and each rank's K/V rows of the cached blocks handed out since the last edge, kept on the node, each rank's share of them under `POOL_SHARD=1`; the plugins and environment the replays of an epoch's blocks run under (`epoch.SECOND`) | `prod-record` |
 | `prod-topk` | the canonical DSA top-k alone (its counters kept on the node), a sampled pass's client sending each user's seed: the server `prod-epoch`'s cost is read over on a card where `prod` serves no row of more than 2,048 keys | `prod` |
 | `prod-topk-again` | nothing: `prod-topk` in a second server lifetime, the noise floor of a cost over `prod-topk` | `prod-topk` |
 | `prod-topk-kv-writes` | the DSA attention's KV writes kept in its captured graphs (`verity_vllm.engine.captured_kv_writes`), as `prod-epoch` serves them: the server whose steps are `prod-epoch`'s less the record. On `prod-topk` a replay of a captured graph writes no KV, so a pass of it and one of `prod-epoch` can differ in their engine steps and the drafts they accept, and a cost over `prod-topk` counts that with the record | `prod-topk` |
@@ -116,21 +116,8 @@ over its computed tokens as a SHA-512 root at both edges (``--tail`` sets what a
 With `--at-step S --mirror-out DIR`, then `--from-mirror DIR`, it starts at an arbitrary step inside the replay block
 instead, from per-step copies of the slots each step wrote (its docstring says how).
 
-`rerun.py` starts from a window edge of an arm that cuts there (`prod-carried`), where the engine holds no request
-mid-step: it loads the carried pool the edge kept into a fresh engine (the pool's index and each rank's rows at the same
-block ids, each held request with its outputs so far: `verity_vllm.pipeline.carried_pool.load`), reruns to the next
-edge, which its own cut takes once the last step the served trace has before it is scheduled, and compares the schedule
-step by step, each request's tokens sampled between the two edges, and the closing edge: the requests it holds, their
-generators, the pool's index and every rank's rows byte for byte (`RERUN="prod-carried=K"`, into
-`OUT/rerun-prod-carried-K`, or `prod-carried=K,K,...` for several windows in turn on one engine, emptied between two;
-rerun.json also has what each kept edge's copy took and the engine's whole stop at it). `prod-carried=K=eager` reruns
-on an engine that executes eagerly, and `prod-carried=K=record:I,I,...` on such an engine under the adapter's observer
-(`verity_vllm.pipeline.window_rerun.observe`), which keeps the kernels of the window's steps `I`, its first step 0,
-with their operands and results on the node, a directory a rank; rerun.json then says what each rank kept, whether
-those steps had the served steps' requests and tokens, and whether the ids each rank's log has them sample are the
-tokens the server sent. `replay.py` refuses the arm: its
-cut's period counts every schedule of its engine, those that scheduled nothing too, so a second engine cuts at other
-steps.
+`replay.py` refuses an arm that cuts at window edges (`prod-carried`): its cut's period counts every schedule of its
+engine, those that scheduled nothing too, so a second engine cuts at other steps.
 
 `epoch.py` takes the epoch an arm recorded (`prod-epoch`) through the protocol's steps over the adapter's interface
 (`EPOCH="prod-epoch"`, into `OUT/epoch-prod-epoch`): it registers the compiler for φ, compiles the circuit description

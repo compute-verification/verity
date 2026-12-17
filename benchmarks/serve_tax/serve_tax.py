@@ -1191,18 +1191,82 @@ def pass_seconds(d: Path, m: Mapping[str, Any]) -> float:
     return float(json.loads(f.read_text()).get("duration") or m["wall_s"]) if f.is_file() else float(m["wall_s"])
 
 
+#: what the cut's log says a boundary took, in seconds: the engine draining the steps in flight, the wait for the open
+#: requests' outputs to be released, and the cut itself
+CUT_SECONDS = ("drain_s", "wait_s", "cut_s")
+
+
+def copied(rows: dict[str, Any]) -> dict[str, Any]:
+    """A boundary's copy (`carried_pool`'s ``rows``: the blocks, the bytes, the seconds, each rank's) without the ranks'
+    hashes of K/V bytes, which are of request values."""
+    return {**rows, "ranks": [{x: v for x, v in r.items() if x != "sample"} for r in rows["ranks"]]}
+
+
+def edges_in(pool: Path, log: Path, recs: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What each boundary kept in ``pool`` cost and carried, in order, with the cut's log in ``log`` and the step trace's
+    records ``recs``: its number, its scheduler step, the requests it held, its copy (`copied`), what the cut's log says
+    the cut took before it (``cut``: `CUT_SECONDS`), the engine's stop at it (``stop_s``: those, the pool's index and
+    the copy), None where the cut kept no log of it, and what it cost the requests it held (``cost_s``): the seconds
+    from the output of the last step before it to the output of the first step after it by the step trace's clock,
+    which hold the stop and the step that computes each cut request's unfinished block again, and are an upper bound,
+    that step advancing its requests too. A boundary that cut no request (it held none, or only requests that had not
+    run), or that no step followed, cost its stop: the engine may have held nothing since the step before it."""
+    found = sorted(pool.glob("edge-*/index.json"), key=lambda p: int(p.parent.name.split("-")[1]))
+    cuts = {c["edge"]: {k: c[k] for k in CUT_SECONDS} for f in sorted(log.glob("cut.*.jsonl"))
+            for c in map(json.loads, f.read_text().splitlines())}
+    t = {r["step"]: r.get("t") for r in recs if r["kind"] == "step"}
+    out = []
+    for p in found:
+        e = json.loads(p.read_text())
+        cut = cuts.get(e["edge"])
+        stop = cut and sum(cut.values()) + e["rows"]["index_s"] + e["rows"]["copy_s"]
+        b = e["at"] and e["at"]["before_step"]
+        resumed = sum(h["status"] == "PREEMPTED" for h in e["held"])
+        gap = t[b] - t[b - 1] if resumed and b and t.get(b) is not None and t.get(b - 1) is not None else None
+        out.append({"edge": e["edge"], "step": e["step"], "at": e["at"], "held": len(e["held"]), "resumed": resumed,
+                    "rows": copied(e["rows"]), "cut": cut, "stop_s": stop, "cost_s": stop if gap is None else gap})
+    return out
+
+
+def serving_seconds(recs: Sequence[dict[str, Any]]) -> float:
+    """The seconds a step trace's engine held a request, by the trace's clock: from each arrival that found it holding
+    none to the step whose output finished the last it held."""
+    held: set[str] = set()
+    since, last, total = None, None, 0.0
+    for r in recs:
+        if r["kind"] == "arrive":
+            if not held:
+                since = r["t"]
+            held.add(r["request"])
+        elif r["kind"] in ("step", "finish"):
+            last = r.get("t", last)
+            held -= set(r["finished"]) if r["kind"] == "step" else {r["request"]}
+            if not held and since is not None and last is not None:
+                total, since = total + last - since, None
+    return total + (last - since if held and since is not None and last is not None else 0.0)
+
+
+def cost_of(found: list[dict[str, Any]], recs: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """What the boundaries ``found`` (`edges_in`) cost of the serving the step trace's records ``recs`` hold: their costs'
+    sum over the seconds its engine held a request (`serving_seconds`); None where a cost or the trace's clock is
+    unknown."""
+    costs = [e["cost_s"] for e in found]
+    if not costs or None in costs or any("t" not in r for r in recs if r["kind"] in ("arrive", "step")):
+        return {"edges": len(found), "cost_s": None, "serving_s": None, "share": None}
+    serving = serving_seconds(recs)
+    return {"edges": len(found), "cost_s": sum(costs), "serving_s": serving, "share": sum(costs) / serving if serving else None}
+
+
 def record_of(d: Path, passes: Sequence[tuple[float, float, float]]) -> dict:
     """What the epoch recorded in ``d`` says it took on the engine's thread over the counted passes it was on for, each
     ``(start, end, seconds)``: its span by the epoch's trace clock (the host's time) and its serving seconds. The
-    boundaries whose step falls in a pass, each at its cost (`rerun.edges_in`: from the output of the step before it
+    boundaries whose step falls in a pass, each at its cost (`edges_in`: from the output of the step before it
     to that of the step after it, or its stop, as `epoch.py` reads them), and the advice's records made on the engine's
     thread (the close's ``recorded_s``), at the share of the epoch's steps the passes hold; over the passes' serving
     seconds, with Student's t 95% interval over the boundaries (`record_share`). With them the time each boundary's
     stop began by that clock (``at``: its cost before the output of the step the trace has it fall before, the edge's
     own ``step`` being the scheduler's count, which is not the trace's) and the requests it stopped that ran on
     (``resumed``), which place it among a pass's requests. Reads the steps' clocks alone of the advice."""
-    import rerun as RR
-
     if str(ROOT / "adapters/vllm") not in sys.path:
         sys.path.insert(0, str(ROOT / "adapters/vllm"))
     from verity_vllm.pipeline import epoch_plugin as EP
@@ -1229,7 +1293,7 @@ def record_of(d: Path, passes: Sequence[tuple[float, float, float]]) -> dict:
             return None
         return t[b] - e["cost_s"]
 
-    found = [e for e in RR.edges_in(d / EP.BOUNDARIES, d / EP.CUT, recs)[1:] if inside(began(e))]
+    found = [e for e in edges_in(d / EP.BOUNDARIES, d / EP.CUT, recs)[1:] if inside(began(e))]
     costs = [e["cost_s"] for e in found]
     serving = sum(x for *_, x in passes)
     held = sum(inside(r["t"]) for r in recs)

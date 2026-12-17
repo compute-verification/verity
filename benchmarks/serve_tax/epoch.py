@@ -13,7 +13,7 @@ adapter's interface (`verity_vllm.adapter`), and what each step took.
    against the epoch's root.
 4. Stage two: each sampled block's interior (`Epoch.interior`: every value every step's calls produced on every rank,
    each by its SHA-512, from a replay of the block on a second engine built as the served one, eager
-   (`rerun.second_engine`), which the adapter refuses unless the replay's tokens and K/V are the served ones) is
+   (`second_engine`), which the adapter refuses unless the replay's tokens and K/V are the served ones) is
    committed, a rank a table and a step a row, before its coin; ``--stage-two`` values are sampled among them, and the
    adapter rematerializes the Call that produced each (two more replays), whose values are committed. A sampled value is
    a ``call`` (the engine's call that produced it folds to Calls of Definitions, or a later Call it was staged for),
@@ -64,7 +64,6 @@ sys.path.insert(0, str(ROOT / "tools" / "config"))
 sys.path.append(str(ROOT))
 from verity_config.settings import SHARED  # noqa: E402 (from the tree's tools/config, put on sys.path above)
 import replay as R  # noqa: E402 (beside this file)
-import rerun as RR  # noqa: E402
 import serve_tax as S  # noqa: E402
 
 SCHEMA = "verity-bench/serve-tax/epoch/v0"
@@ -100,6 +99,30 @@ def phi_of(hf_config: Mapping[str, Any], tp: int, card: str, header: Mapping[str
     made = Phi.from_json({**doc, "model": {**doc["model"], "hf_config": dict(hf_config)}, "target": target,
                           "tp": {"world": tp, "rank": 0}, "engine": {**doc["engine"], "tensor_parallel_size": tp, "env": env}})
     return made, {k: header["config"][k] for k in LEFT_OUT if header["config"].get(k) is not None}
+
+
+def second_engine(header: dict, server_argv: list[str], checkpoint: Path, tp: int,
+                  up: Callable[[], None]) -> tuple[Any, float]:
+    """The served engine built again (`replay.engine`), eager, for the replays of the epoch's blocks
+    (`window_rerun.Rerun`), and the seconds it took to be up; ``header`` is the advice's, and ``up`` is called once the
+    engine is up (`replay.refuse_tactics`). Where the served engine ran compiled, each batch is sized as its CUDA graphs
+    were (`window_rerun.size_as_compiled`; what each rank resolved is the engine's ``sized``)."""
+    sys.path.insert(0, str(ROOT / "adapters/vllm"))
+    from verity_vllm.pipeline.window_rerun import Rerun, compilation_of, size_as_compiled
+
+    t0 = time.monotonic()
+    eng = R.engine(server_argv, checkpoint, header, True, tp)
+    served = R.engine_args(server_argv, checkpoint, header, False, tp)
+    sized = None if served.enforce_eager else eng.collective_rpc(size_as_compiled, args=(compilation_of(served),))
+    up()
+    ready = time.monotonic() - t0
+    second = Rerun(eng)
+    second.sized = sized
+    limit, served_limit = second.trace.records[0]["config"].get("max_model_len"), header["config"].get("max_model_len")
+    if limit != served_limit:
+        raise SystemExit(f"the replays' engine has a context limit of {limit}, the served engine's was {served_limit}: "
+                         "not the engine that served this epoch")
+    return second, ready
 
 
 class Rows:
@@ -401,12 +424,12 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
         advice, out["circuit"] = list(epoch.advice), {"refused": str(e)}
     boundaries = sorted(r["boundary"] for r in advice if r["kind"] == "boundary")
     # boundary 0 falls before the engine's first step, where it holds no request: it costs the serving nothing
-    found = RR.edges_in(epoch.dir / EP.BOUNDARIES, epoch.dir / EP.CUT, advice)[1:]
+    found = S.edges_in(epoch.dir / EP.BOUNDARIES, epoch.dir / EP.CUT, advice)[1:]
     if epoch.closed and found and found[-1]["cut"] is None and found[-1]["cost_s"] is None:
         # the cut's log does not hold the boundary the close took, and no step of the epoch follows it: its cost is its
         # copy, and what a request it cut computes again falls after the epoch's last step, as that request's serving does
         found[-1]["cost_s"] = found[-1]["rows"]["index_s"] + found[-1]["rows"]["copy_s"]
-    cost = RR.cost_of(found, advice)
+    cost = S.cost_of(found, advice)
     recorder = next((r.get("recorded_s") for r in reversed(advice) if r["kind"] == "close"), None)
     # what the epoch's record cost the serving: its boundaries and the advice's records made on the engine's thread
     out["serving"] = {"closed": epoch.closed, "boundaries": len(boundaries), "edges": found, "edge_cost": cost, "recorder_s": recorder,
@@ -544,8 +567,8 @@ def main(argv: list[str] | None = None) -> int:
     ready: list[float] = []
 
     def second(header: dict[str, Any]) -> Any:
-        engine, s = RR.second_engine(header, meta["server_argv"], checkpoint, a.tp,
-                                     lambda: R.refuse_tactics(tactics, under, meta.get("autotune")), eager=True)
+        engine, s = second_engine(header, meta["server_argv"], checkpoint, a.tp,
+                                  lambda: R.refuse_tactics(tactics, under, meta.get("autotune")))
         ready.append(s)
         return engine
 

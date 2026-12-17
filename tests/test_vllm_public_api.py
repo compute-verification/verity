@@ -194,7 +194,8 @@ PUBLIC = {
                                          "engine started once and handed window after window (Rerun), each as the caller "
                                          "reads it from serving's record (Window, Arrival), the steps a window names "
                                          "recorded by the observer on every rank (observe, observed); "
-                                         "benchmarks/serve_tax's rerun.py hands it an arm's windows",
+                                         "benchmarks/serve_tax's epoch.py builds the engine an epoch's blocks are "
+                                         "replayed on",
     "verity_vllm.pipeline.epoch_plugin": "I1: an epoch's record under vLLM's own OpenAI server: its general plugin "
                                          "(register), configured by VERITY_EPOCH, and the names of an epoch's files; "
                                          "benchmarks/serve_tax's prod-epoch arm serves under it",

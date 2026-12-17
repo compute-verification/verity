@@ -103,9 +103,6 @@ WRITES = {
     "benchmarks/serve_tax/epoch.py": {
         ("write", "a.out / 'epoch.json'"): "public",
     },
-    "benchmarks/serve_tax/rerun.py": {
-        ("main", "a.out / 'rerun.json'"): "public",
-    },
     "benchmarks/serve_tax/restore.py": {
         ("main", "a.out / 'restore.json'"): "public",
     },

@@ -380,7 +380,7 @@ def test_the_folded_steps_wires_are_part_of_passed_once_every_folded_step_is_wir
 def test_the_boundary_the_close_took_costs_its_copy_where_it_cut_a_request_too(adapter, tmp_path: Path) -> None:
     last = tmp_path / EP.BOUNDARIES / "edge-3" / "index.json"
     last.write_text(json.dumps(json.loads(last.read_text()) | {"held": [{"id": "a", "n": 5, "status": "PREEMPTED", "preemptions": 3}]}))
-    found = E.RR.edges_in(tmp_path / EP.BOUNDARIES, tmp_path / EP.CUT, ADVICE)
+    found = E.S.edges_in(tmp_path / EP.BOUNDARIES, tmp_path / EP.CUT, ADVICE)
     assert found[-1]["resumed"] == 1 and found[-1]["cost_s"] is None            # no step of the epoch follows it
     s = E.through(adapter, b"\1" * 32, 2, 5, lambda o: None)["serving"]
     assert s["edges"][2]["cost_s"] == pytest.approx(0.03) and s["share"] == pytest.approx(4.1 / 7.0)
