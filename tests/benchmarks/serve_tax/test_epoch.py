@@ -119,7 +119,7 @@ class Second:
 KINDS = ["call", "call", "call", "wire", "gap", "unread"]
 #: where a wire's value comes from (`Recorded.source`), by the value's place among its step's: given the step's first
 #: call and the value's own call and path
-SOURCES = [lambda first, e, p: {"of": "before"}] * 6
+SOURCES = [lambda first, e, p: {"of": "step", "event": e, "path": p}] * 6
 
 
 @pytest.fixture
@@ -127,7 +127,7 @@ def adapter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """The adapter over the record of the stand-in on one card, with a second engine, and readers of its recordings
     under which a step's values are, by place (`KINDS`): three of Calls of one operand of four words and one result of
     two (the first's Definition agrees, the second's is off, the third reads a weight the recording does not hold), one
-    of a copy (whose source is bytes the step did not produce: `SOURCES`), one of a call no Definition states and one
+    of a copy (whose source is its own value: `SOURCES`), one of a call no Definition states and one
     of a call the fold failed on."""
     served(tmp_path)
     monkeypatch.setitem(sys.modules, "vllm", NS(SamplingParams=lambda **kw: NS(**kw)))
@@ -150,7 +150,8 @@ def adapter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         json.dump({"units": [["Gemm_v1{N=2}", "site", [], 3]], "count": 3, "gaps": {"op.gap": 1}, "calls": 6, "unread": 1}, f)
     monkeypatch.setattr("verity_vllm.check.match.recorded.name_calls", lambda job: {
         "units": units(job), "wanted": {}, "template": {"sha256": "t", "units": 3}, "fold_s": 0.25,
-        "sources": {f"{e}:{p}": SOURCES[e % 100](job["records"][0][0], e, p) for e, p in job["values"]}})
+        "values": {f"{e}:{p}": {"kind": "wire", "as": "move", "source": SOURCES[e % 100](job["records"][0][0], e, p)}
+                   for e, p in job["values"]}})
     monkeypatch.setattr("verity_vllm.check.match.recorded.read_calls", read_calls)
     phi, _ = E.phi_of(STAND_IN, 1, "b300-sxm-270gb", ADVICE[0])
     second = Second()
@@ -298,7 +299,8 @@ def test_a_sampled_value_the_interior_holds_no_digest_of_fails_the_epoch(adapter
 
 def test_a_sampled_wire_passes_where_its_value_is_its_sources_and_fails_where_it_differs_or_has_none(adapter, monkeypatch) -> None:
     """A wire computes nothing: its value is held to its source's by the interior's digests where the source is a value
-    of the step, and named where it is outside the step's values."""
+    of the step, and fails, named, where it is outside the step's values: no digest of the step holds a weight or bytes
+    carried in."""
     monkeypatch.setattr(sys.modules[__name__], "KINDS", ["wire"] * 6)
     monkeypatch.setattr(sys.modules[__name__], "SOURCES", [
         lambda first, e, p: {"of": "step", "event": e, "path": p}, lambda first, e, p: {"of": "step", "event": first, "path": p},
@@ -312,7 +314,48 @@ def test_a_sampled_wire_passes_where_its_value_is_its_sources_and_fails_where_it
     assert t["wires"] == {"checked": places.count(0) + places.count(5), "differ": places.count(1),
                           "outside": {"weight": places.count(2), "before": places.count(3)},
                           "unheld": {"a result of a call of N other tensors": places.count(4)}}
-    assert t["failed"] == {"a wire whose value is not its source's": places.count(1), "a wire not held to a source": places.count(4)}
+    assert t["failed"] == {"a wire whose value is not its source's": places.count(1), "a wire not held to a source": places.count(4),
+                           "a wire whose source is outside the step: weight": places.count(2),
+                           "a wire whose source is outside the step: before": places.count(3)}
+    assert out["passed"] is False
+
+
+def test_a_sampled_constant_or_metadata_passes_where_it_is_its_bytes_and_every_other_class_fails_by_name(adapter, monkeypatch) -> None:
+    """A value a call computes nothing for passes only where something holds it: a constant or the record's integers
+    by the bytes they are; a copy across widths, integers no later call reads, a value staged for no Call, and integers
+    computed from request values (a gap) each fail, named."""
+    monkeypatch.setattr(sys.modules[__name__], "KINDS", ["wire"] * 6)
+    good = hashlib.sha512(b"").hexdigest()
+    classes = [lambda d: {"kind": "constant", "as": "alloc", "digest": d}, lambda d: {"kind": "constant", "as": "alloc", "digest": good},
+               lambda d: {"kind": "metadata", "as": "noop", "of": "the record", "digest": d},
+               lambda d: {"kind": "metadata", "as": "noop", "of": "read by none", "why": "integer metadata no later call of the step is handed"},
+               lambda d: {"kind": "moved", "as": "move", "why": "a move across widths or dtypes, which no digest holds"},
+               lambda d: {"kind": "gap", "as": "metadata", "why": "an integer computed from request values"}]
+    interior = {}
+    real = A.Epoch.interior
+
+    def held(self, boundary, steps=None):
+        interior[boundary] = got = real(self, boundary, steps)
+        return got
+
+    def name_calls(job: dict) -> dict:
+        index, rows = interior[next(iter(interior))][job["fold"]["rank"]]
+        at = next(x for x in index["steps"] if x["step"] == job["step"])
+        digest = {int(r["event"]) - at["first"]: r["digest"].tobytes().hex() for r in rows[at["at"]:at["at"] + at["n"]]}
+        first = job["records"][0][0]
+        return {"units": {e: {"kind": "wire", "op": "op.wire"} for e, _ in job["units"]}, "wanted": {}, "fold_s": 0.25,
+                "template": {"sha256": "t", "units": 3},
+                "values": {f"{e}:{p}": classes[e % 100](digest[e - first]) for e, p in job["values"]}}
+    monkeypatch.setattr(A.Epoch, "interior", held)
+    monkeypatch.setattr("verity_vllm.check.match.recorded.name_calls", name_calls)
+    out = E.through(adapter, b"\1" * 32, 1, 64, lambda o: None)
+    (t,), epoch = out["stage_two"], out["epoch"]
+    places = [b.unit for b in epoch.found]
+    assert set(places) == set(range(VALUES))
+    assert t["held"] == {"constant": places.count(0), "metadata": places.count(2)}
+    assert t["failed"] == {"a constant whose value is not its bytes": places.count(1),
+                           "a metadata of read by none: integer metadata no later call of the step is handed": places.count(3),
+                           "moved: a move across widths or dtypes, which no digest holds": places.count(4), "gap": places.count(5)}
     assert out["passed"] is False
 
 

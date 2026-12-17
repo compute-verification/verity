@@ -290,7 +290,8 @@ def test_an_interior_of_some_of_a_blocks_steps_observes_those_alone_and_holds_th
 
 def test_a_wires_value_is_held_to_its_sources_by_the_interiors_digests(replayed, monkeypatch: pytest.MonkeyPatch) -> None:
     """A wire computes nothing: its value is its source's, which the interior hashed too where it is a value of the step;
-    of a source that is one of several, the value is held where it is one of them."""
+    of a source that is one of several, the value is held where it is one of them. A constant is held to the bytes of
+    its call's arguments, and a value of no hold says why."""
     jobs = []
 
     def name_calls(job: dict) -> dict:
@@ -304,9 +305,14 @@ def test_a_wires_value_is_held_to_its_sources_by_the_interiors_digests(replayed,
                    (1, 2, 0): {"of": "one of", "sources": [{"of": "before"}, step(2)]},
                    (1, 2, 1): {"of": "one of", "sources": [step(0), step(1)]},
                    (0, 1, 0): {"of": "one of", "sources": [{"of": "weight"}, {"of": "before"}]}}
+        classes = {(0, 1, 1): {"kind": "constant", "as": "alloc", "digest": hashlib.sha512(b"0/3/1/0").hexdigest()},
+                   (0, 1, 2): {"kind": "metadata", "as": "noop", "of": "the record", "digest": hashlib.sha512(b"0").hexdigest()},
+                   (0, 2, 0): {"kind": "moved", "as": "move", "why": "a move across widths or dtypes, which no digest holds"}}
         rank = job["fold"]["rank"]
         return {"units": {e: {"kind": "wire", "op": "aten.copy_.default"} for e, _ in job["units"]},
-                "sources": {f"{e}:{p}": sources[rank, job["step"], e - first] for e, p in job["values"]}, "wanted": {},
+                "values": {f"{e}:{p}": classes.get((rank, job["step"], e - first))
+                           or {"kind": "wire", "as": "move", "source": sources[rank, job["step"], e - first]}
+                           for e, p in job["values"]}, "wanted": {},
                 "template": {"sha256": f"t{job['step']}", "units": 4}, "fold_s": 0.25}
     monkeypatch.setattr("verity_vllm.check.match.recorded.name_calls", name_calls)
     epoch = replayed.epoch
@@ -320,6 +326,11 @@ def test_a_wires_value_is_held_to_its_sources_by_the_interiors_digests(replayed,
         {"of": None, "why": "a result of a call of no other tensor"},
         {"of": None, "why": "a value unlike its sources of the step, whose other source is outside it"},
         {"of": "step", "same": True}, {"of": "weight"}]
+    more = [A.StageTwo(0, 3, 1), A.StageTwo(0, 3, 2), A.StageTwo(0, 4, 0)]
+    epoch.rematerialize_io(more)
+    assert [{k: epoch.found[b][k] for k in ("kind", "held", "why") if k in epoch.found[b]} for b in more] == [
+        {"kind": "constant", "held": {"same": True}}, {"kind": "metadata", "held": {"same": False}},
+        {"kind": "moved", "why": "a move across widths or dtypes, which no digest holds"}]
     assert jobs[1]["records"] == [(1300, "outs"), (1301, "outs"), (1302, "outs")]
     assert sorted(jobs[1]["values"]) == [(1300, "outs"), (1301, "outs"), (1302, "outs")]
 

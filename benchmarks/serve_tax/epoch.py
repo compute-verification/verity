@@ -16,15 +16,18 @@ adapter's interface (`verity_vllm.adapter`), and what each step took.
    (`rerun.second_engine`), which the adapter refuses unless the replay's tokens and K/V are the served ones) is
    committed, a rank a table and a step a row, before its coin; ``--stage-two`` values are sampled among them, and the
    adapter rematerializes the Call that produced each (two more replays), whose values are committed. A sampled value is
-   a ``call`` (the engine's call that produced it folds to Calls of Definitions), a ``wire`` (a copy or a view, which
-   a circuit has no gate for), a ``gap`` (a call no Definition states) or ``unread`` (a call the fold failed on).
-   With ``--check`` each sampled Call's Definition is evaluated on its recorded inputs and held to its recorded outputs
-   (`check`). A sampled value passes where it is a wire whose value the interior hashed as it hashed its source's (a
-   value of the step; of several possible sources, one of them), or whose every possible source is outside the step's
-   values (a weight, or bytes the step did not produce before the wire: carried in or left by an earlier step), or
-   where it is a Call whose value the last replay hashed as the interior has it and whose Definition agrees; any other
-   fails the epoch (``failed``, by what it is), a value the interior holds no digest of (`observe.digests.UNHASHED`)
-   among them. Under ``--interior-steps`` the first coin also samples that many steps of each sampled block, and the
+   a ``call`` (the engine's call that produced it folds to Calls of Definitions, or a later Call it was staged for),
+   a ``gap`` (a call no Definition states, an integer computed from request values among them), ``unread`` (a call
+   the fold failed on), or what the fold makes of a call that computes nothing (`check.match.classes`): a ``wire`` (a
+   view, or a copy of equal width), a ``constant`` (bytes of the call's own scalar arguments), ``metadata`` (integers
+   the transparent rule admits: of the step's record, or read by no later call), ``moved`` (a copy across widths),
+   ``alloc`` or ``staged`` (staged for a Call no later call of the step is). With ``--check`` each sampled Call's
+   Definition is evaluated on its recorded inputs and held to its recorded outputs (`check`). A sampled value passes
+   where it is a wire whose value the interior hashed as it hashed its source's (a value of the step; of several
+   possible sources, one of them), a constant or record metadata the interior hashed as its bytes, or a Call whose
+   value the last replay hashed as the interior has it and whose Definition agrees; any other fails the epoch
+   (``failed``, by what it is), a wire whose source is outside the step (a weight, or bytes carried in) and a value the
+   interior holds no digest of (`observe.digests.UNHASHED`) among them. Under ``--interior-steps`` the first coin also samples that many steps of each sampled block, and the
    interior committed before the second coin is theirs alone: the replay observes no other step, and a step outside
    them is never checked.
    Each step the replays folded is held to the description compiled before the coin (``described``, `held_to_fold`:
@@ -241,17 +244,20 @@ def tally(epoch: Any, blocks: list[Any], values: Mapping[Any, Any], evaluated: b
     the engine's call, the unread by reason, the Calls by Definition; the Calls whose value the last replay did not
     hash as the interior has it (``not_committed``) and those it kept no values of (``not_kept``, by reason); the
     wires held to their sources (``wires``: ``checked``, those the interior hashed as their source, a value of the
-    step; ``outside``, by what the source is; ``differ``; ``unheld``, by why); and ``failed``, the sampled values that
-    do not pass (the module's docstring), by what each is: a value the interior holds no digest of among them."""
+    step; ``outside``, by what the source is; ``differ``; ``unheld``, by why); the constants and integer metadata
+    held to their bytes (``held``, by kind); and ``failed``, the sampled values that do not pass (the module's
+    docstring), by what each is: a value the interior holds no digest of among them."""
     kinds: Counter[str] = Counter()
     by: dict[str, Counter[str]] = {k: Counter() for k in ("gap", "wire", "unread", "call", "not_kept", "failed")}
     wires: dict[str, Any] = {"checked": 0, "outside": Counter(), "differ": 0, "unheld": Counter()}
+    held: Counter[str] = Counter()
     not_committed = 0
     for b in blocks:
         f = epoch.found[b]
         kind = f["kind"]
         kinds[kind] += 1
-        by[kind][short(f["why"]) if kind == "unread" else re.sub(r"\{.*", "", f["definition"]) if kind == "call" else str(f["op"])] += 1
+        by.setdefault(kind, Counter())[
+            short(f["why"]) if kind == "unread" else re.sub(r"\{.*", "", f["definition"]) if kind == "call" else str(f["op"])] += 1
         if f.get("unhashed"):
             by["failed"][f"a value without its digest: {f['unhashed']}"] += 1
             continue
@@ -264,12 +270,21 @@ def tally(epoch: Any, blocks: list[Any], values: Mapping[Any, Any], evaluated: b
                 by["failed"]["a wire whose value is not its source's"] += 1
             elif source["of"] in ("weight", "before"):
                 wires["outside"][source["of"]] += 1
+                by["failed"][f"a wire whose source is outside the step: {source['of']}"] += 1
             else:
                 wires["unheld"][short(source.get("why"))] += 1
                 by["failed"]["a wire not held to a source"] += 1
             continue
+        if kind in ("constant", "metadata"):
+            same = f.get("held", {}).get("same")
+            if same:
+                held[kind] += 1
+            else:
+                what = f"{kind} of {f['of']}" if f.get("of") else kind
+                by["failed"][f"a {what} whose value is not its bytes" if same is False else f"a {what}: {short(f.get('why'))}"] += 1
+            continue
         if kind != "call":
-            by["failed"][kind] += 1
+            by["failed"][f"{kind}: {short(f['why'])}" if f.get("why") and kind not in ("gap", "unread") else kind] += 1
             continue
         twin = f.get("twin")
         if not f["committed"]:
@@ -281,6 +296,7 @@ def tally(epoch: Any, blocks: list[Any], values: Mapping[Any, Any], evaluated: b
         elif evaluated and not (twin and twin["agree"]):
             by["failed"]["a call its Definition does not give" if twin and twin["agree"] is False else "a call not evaluated"] += 1
     return {"kinds": dict(kinds), **{k: dict(v.most_common()) for k, v in by.items()}, "not_committed": not_committed,
+            "held": dict(held),
             "wires": {k: dict(v.most_common()) if isinstance(v, Counter) else v for k, v in wires.items()}}
 
 

@@ -512,7 +512,7 @@ class Epoch:
     def _stage_two(self, blocks: list[StageTwo]) -> dict[Block, tuple[Values, Values]]:
         from verity_vllm.check.match import recorded as R
         from verity_vllm.check.match.interior import (
-            held_wire,
+            held_value,
             records_of,
             step_of,
             unstable,
@@ -601,8 +601,8 @@ class Epoch:
                 if value[b][2]:
                     one["unhashed"] = UNHASHED.get(value[b][2], f"kind {value[b][2]}")
                 if one["kind"] == "wire":
-                    one["source"] = held_wire(name.get("sources", {}).get(f"{event[b]}:{value[b][1]}"), value[b],
-                                              interior[b.rank], step_of(first[b.rank][0], b.step - lo)["first"], b.step - lo)
+                    one |= held_value(name.get("values", {}).get(f"{event[b]}:{value[b][1]}"), value[b],
+                                      interior[b.rank], step_of(first[b.rank][0], b.step - lo)["first"], b.step - lo)
                 if one["kind"] != "call":
                     continue
                 got = second["units"].get(event[b], {}) if "units" in second else {"why": second["unread"]}

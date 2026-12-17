@@ -45,15 +45,16 @@ from verity.circuits.refs import Affine, Concat, Grid, Strided
 from verity_vllm.check.fold_compare import Values, _component_ranges, _in_place
 from verity_vllm.check.fold_sources import _NP, Snapshot, SnapshotStore, _extent
 from verity_vllm.check.match import call_eval
+from verity_vllm.check.match.classes import metadata_gaps, span, value_class
 from verity_vllm.gc_tuning import RESIDENT, tuned
 from verity_vllm.observe.events import (
-    DTYPE_BYTES,
     IDENTITY_ALIAS_OPS,
     ROOT_PATH,
     ROOTS_EVENT,
     DispatchEnter,
     DispatchExit,
     Root,
+    SampleEnd,
     StepStart,
     TritonLaunch,
     ViewDesc,
@@ -242,14 +243,25 @@ class Recorded:
         self._top: dict[int, int] = {}
         self._op: dict[int, str] = {}
         self._step: dict[int, int] = {}
+        # each call as the log has it, and each step's start and sample (`check.match.classes` reads them)
+        self.calls: dict[int, DispatchEnter | TritonLaunch] = {}
+        self.starts: dict[int, StepStart] = {}
+        self.samples: dict[int, SampleEnd] = {}
         for e in events:
             if isinstance(e, (DispatchEnter, TritonLaunch)):
                 self._top[e.id] = e.id if e.parent is None else self._top.get(e.parent, e.parent)
                 self._op[e.id], self._step[e.id] = e.op if isinstance(e, DispatchEnter) else e.fn, e.step
+                self.calls[e.id] = e
+            elif isinstance(e, StepStart):
+                self.starts[e.step] = e
+            elif isinstance(e, SampleEnd):
+                self.samples[e.step] = e
         # each tensor a call or launch is handed or returns, by its id and its path there, as the digests name them
         self._views: dict[tuple[int, str], ViewDesc] = {}
+        self.views_of: dict[int, dict[str, ViewDesc]] = {}
         for eid, path, view in _tensors(events):
             self._views[eid, path] = view
+            self.views_of.setdefault(eid, {})[path] = view
         self._under: dict[int, list[dict]] = {}
         for m in sorted((m for m in res.instances if "const" not in m), key=lambda m: m["event"]):
             self._by_step.setdefault(m["step"], {}).setdefault(m["_spec"].id, []).append(m)
@@ -273,9 +285,11 @@ class Recorded:
 
     def produced(self, event: int) -> dict[str, Any]:
         """What the fold makes of the engine's call that call or launch ``event`` ran under (``op``, its name), by
-        ``kind``: ``call``, with the Calls it folds to (``calls``, in the order the engine launched them); ``gap``, a
-        call no Definition states (``why``); ``wire``, a call that computes nothing, a copy or a view; ``unread``, a
-        call the fold failed on or the log does not hold (``why``)."""
+        ``kind``: ``call``, with the Calls it folds to (``calls``, in the order the engine launched them: those of the
+        Compute that consumed ``event`` where it is one with a device result, else all the call's); ``gap``, a call no
+        Definition states (``why``); ``wire``, a call, or a part of one, that a Compute did not consume (what it is and
+        what holds it: `check.match.classes.value_class`); ``unread``, a call the fold failed on or the log does not
+        hold (``why``)."""
         top = self._top.get(event)
         if top is None:
             return {"kind": "unread", "op": None, "why": "the log holds no such call"}
@@ -284,8 +298,9 @@ class Recorded:
             return {"kind": "gap", "op": op, "why": self._gaps[top]}
         if top in self._failed:
             return {"kind": "unread", "op": op, "why": self._failed[top]}
-        if calls := self._under.get(top):
-            return {"kind": "call", "op": op, "calls": calls}
+        part = getattr(self.res, "resolved", {}).get(event, {})
+        if (calls := self._under.get(top)) and part.get("as") in (None, "compute", "group"):
+            return {"kind": "call", "op": op, "calls": [m for m in calls if m["event"] == part.get("anchor")] or calls}
         return {"kind": "wire", "op": op}
 
     def source(self, event: int, path: str, records: Iterable[tuple[int, str]]) -> dict[str, Any]:
@@ -302,16 +317,16 @@ class Recorded:
         view = self._views.get((event, path))
         if view is None:
             return {"of": None, "why": "the log names no tensor of the call at the value's path"}
-        mine = [v for (e, p), v in self._views.items() if e == event and p != path and not p.startswith("outs")]
-        others = [_span(v) for v in mine if v.alloc != view.alloc]
+        mine = [v for p, v in self.views_of.get(event, {}).items() if p != path and not p.startswith("outs")]
+        others = [span(v) for v in mine if v.alloc != view.alloc]
         if path.startswith("outs"):
-            wants = others or ([_span(view)] if any(v.alloc == view.alloc for v in mine) else [])
+            wants = others or ([span(view)] if any(v.alloc == view.alloc for v in mine) else [])
         else:
-            wants = [_span(view), *others]
+            wants = [span(view), *others]
         wants = list(dict.fromkeys(wants))
         if not wants:
             return {"of": None, "why": "a result of a call of no other tensor"}
-        records = [(e, p, _span(v)) for e, p in records if e < event and (v := self._views.get((e, p))) is not None]
+        records = [(e, p, span(v)) for e, p in records if e < event and (v := self._views.get((e, p))) is not None]
         found = [self._bytes(want, records) for want in wants]
         return found[0] if len(found) == 1 else {"of": "one of", "sources": found}
 
@@ -350,7 +365,7 @@ class Recorded:
                 units[-1][3] += 1
             else:
                 units.append([*unit, 1])
-        gaps = Counter(self._op[t] for t in self._gaps if self._step.get(t) == step)
+        gaps = Counter(self._op[t] for t in self._gaps if self._step.get(t) == step) + metadata_gaps(self, step)
         return {"units": units, "count": len(nodes), "gaps": dict(sorted(gaps.items())),
                 "calls": sum(1 for t, s in self._step.items() if s == step and self._top[t] == t),
                 "unread": sum(1 for t in self._failed if self._step.get(t) == step)}
@@ -521,25 +536,34 @@ def _sources(refs: Any, place: Mapping[int, int], names: list[str], at: int) -> 
     return [*out[:SOURCES // 2], ["more"], *list(itertools.islice(read(True), SOURCES // 2))[::-1]]
 
 
-def _span(v: ViewDesc) -> tuple[int, int, int]:
-    """The bytes a view spans, as the digests hash them: its allocation, its first byte and how many."""
-    size = DTYPE_BYTES[v.dtype]
-    lo, hi = _extent(v)
-    return v.alloc, lo * size, (hi - lo) * size if v.numel else 0
-
-
 def _fold(job: Mapping[str, Any], values: bool) -> Recorded:
     return fold_recording(Path(job["directory"]), **job["fold"], steps=[job["step"]], values=values)
 
 
-def _pick(rec: Recorded, event: int, pick: int) -> tuple[dict[str, Any], dict | None]:
-    """What produced ``event``'s value, without its Calls, and of those the one ``pick`` names."""
+def _pick(rec: Recorded, event: int, pick: int, staged: Mapping[int, list[dict]] | None = None) -> tuple[dict[str, Any], dict | None]:
+    """What produced ``event``'s value, without its Calls, and of those the one ``pick`` names; of a value staged for
+    a later Call (``staged``, `_staged`'s), those Calls."""
     got = rec.produced(event)
+    if staged and event in staged:
+        got = {**got, "kind": "call", "as": "staged", "calls": staged[event]}
     calls = got.pop("calls", None)
     if not calls:
         return got, None
     call = calls[pick % len(calls)]
     return {**got, "definition": call["_spec"].id, "of": len(calls)}, call
+
+
+def _staged(rec: Recorded, job: Mapping[str, Any]) -> tuple[dict[str, dict[str, Any]], dict[int, list[dict]]]:
+    """Of each of ``job``'s ``values`` that a wire produced, what it is and what holds it (`classes.value_class`), by
+    ``"id:path"``, and the Calls each call's value staged for a later Call is answered by, by the call's id."""
+    records = [(int(e), str(p)) for e, p in job.get("records", ())]
+    values = {f"{e}:{p}": value_class(rec, int(e), str(p), records) for e, p in job.get("values", ())
+              if rec.produced(int(e))["kind"] == "wire"}
+    staged: dict[int, list[dict]] = {}
+    for key, one in values.items():
+        if one.get("as") == "staged" and one["kind"] == "call":
+            staged.setdefault(int(key.split(":", 1)[0]), one.pop("calls"))
+    return values, staged
 
 
 @tuned(default=RESIDENT)
@@ -552,23 +576,21 @@ def name_calls(job: Mapping[str, Any]) -> dict[str, Any]:
     picked one's ``definition``), the views a second recording keeps for them (``wanted``), the template's digest and
     counts (``template``) and the seconds the fold took; ``unread`` where the fold reads no Call of the step. With
     them ``peers``, by rank: the views the second recording of another rank keeps, parts of collectives the Calls read.
-    Of each of ``values`` (the call's id and the path of a value asked for) that a wire produced, ``sources`` has where
-    it comes from (`Recorded.source`, among ``records``: the step's digests, each a call's id and a path), by
-    ``"id:path"``."""
+    Of each of ``values`` (the call's id and the path of a value asked for) that a wire produced, ``values`` has what
+    it is and what holds it (`classes.value_class`, a wire's source among ``records``: the step's digests, each a
+    call's id and a path), by ``"id:path"``; a value staged for a later Call is that Call's unit."""
     t = time.monotonic()
     try:
         rec = _fold(job, False)
     except Unreadable as e:
         return {"unread": str(e), "fold_s": time.monotonic() - t}
     fold_s = time.monotonic() - t
+    values, staged = _staged(rec, job)
     units, calls = {}, []
     for event, pick in job["units"]:
-        units[event], call = _pick(rec, event, pick)
+        units[event], call = _pick(rec, event, pick, staged)
         if call is not None:
             calls.append(call)
-    records = [(int(e), str(p)) for e, p in job.get("records", ())]
-    sources = {f"{e}:{p}": rec.source(e, p, records) for e, p in job.get("values", ())
-               if units.get(e, {}).get("kind") == "wire"}
     template = rec.template(job["step"])
     text = json.dumps(template, separators=(",", ":")).encode()
     digest = hashlib.sha256(text).hexdigest()
@@ -576,7 +598,7 @@ def name_calls(job: Mapping[str, Any]) -> dict[str, Any]:
         Path(job["templates"]).mkdir(parents=True, exist_ok=True)
         with gzip.open(Path(job["templates"]) / f"{digest}.json.gz", "wb") as f:
             f.write(text)
-    return {"units": units, "sources": sources,
+    return {"units": units, "values": values,
             "wanted": rec.wanted(calls, weights=bool(job.get("weights"))), "peers": rec.wanted_of_peers(),
             "template": {"sha256": digest, "units": template["count"], "gaps": template["gaps"],
                          "calls": template["calls"], "unread": template["unread"], "bytes": len(text),
@@ -595,9 +617,10 @@ def read_calls(job: Mapping[str, Any]) -> dict[str, Any]:
     except Unreadable as e:
         return {"unread": str(e), "fold_s": time.monotonic() - t}
     fold_s = time.monotonic() - t
+    _, staged = _staged(rec, job)
     units: dict[int, dict[str, Any]] = {}
     for event, pick in job["units"]:
-        one, call = _pick(rec, event, pick)
+        one, call = _pick(rec, event, pick, staged)
         units[event] = one
         if call is None:
             continue
