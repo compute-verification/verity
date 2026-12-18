@@ -22,7 +22,6 @@ import re
 import tempfile
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -34,22 +33,9 @@ from verity_vllm.engine.profiles.devices import fused_moe_tile
 from . import dsa
 from .common import Unexpressible, _arr_shape, kind
 from .phi import Phi
+from .served_needs import Need, _id
 
 __all__ = ["Need", "StepNeeds", "workload_phi"]
-
-
-@dataclass(frozen=True)
-class Need:
-    """One (route, statics) pair a step needs: a Definition's id, or what refused it (`gap`, with `id` naming the statics the refusal
-    read as NAME{K=V,...}); `exists` says whether a Definition exists at other statics."""
-    route: str
-    id: str
-    gap: str | None = None
-    exists: str = "yes"
-
-
-def _id(name: str, **statics: object) -> str:
-    return f"{name}{{{','.join(f'{k}={v}' for k, v in statics.items())}}}"
 
 
 def workload_phi(row: str, case: str) -> Phi:

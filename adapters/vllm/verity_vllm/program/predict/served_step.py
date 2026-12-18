@@ -14,9 +14,9 @@ from .served_needs import (
     INDEXER_K_EPS,
     Q_SCALE,
     TOPK,
+    Need,
     ServedNeeds,
 )
-from .step_needs import Need
 from .wiring_emit import (
     At,
     Emit,
