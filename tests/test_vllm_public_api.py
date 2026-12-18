@@ -200,8 +200,8 @@ PUBLIC = {
                                          "(register), configured by VERITY_EPOCH, and the names of an epoch's files; "
                                          "benchmarks/serve_tax's prod-epoch arm serves under it",
     "verity_vllm.adapter": "I1: the adapter's interface to Verity's prover: what it registers (Adapter.registration_inputs) and "
-                           "each epoch's advice, circuit description and values (Epoch, StageOne, StageTwo), with a "
-                           "described step's units at a rank (expand, digest, first_difference), which "
+                           "each epoch's advice, circuit description and values (Epoch, StageOne, StageTwo, Unsupplied), with "
+                           "a block's calls as the description states them (calls) and a described step's units at a rank (expand, digest, first_difference), which "
                            "benchmarks/serve_tax's epoch.py takes through the protocol's steps and holds to the fold",
     "verity_vllm.observe.digests": "I1: the digests an observer keeps of the values a replay's steps produce: their records "
                                    "(DIGEST), as Epoch.interior returns them, and their files, which "

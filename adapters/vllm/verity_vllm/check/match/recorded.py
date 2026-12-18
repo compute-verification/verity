@@ -16,9 +16,9 @@ settings, the rows it selects) produced no value to ask for: it is evaluated whe
 A step of a full-size model has more tensors than a recording can keep. Such a step is recorded twice: first its log
 alone, read here with ``values=False``, where `Recorded.wanted` names what the Calls asked for read of a recording;
 then with those views alone kept (`observe.capture`'s ``snapshot_wanted``), read as any recording. `name_calls` and
-`read_calls` are those two readings of one step of one rank's recording, each a job another process can run: of each
-value the step produced that is asked for (by the id of the call or launch that produced it), `Recorded.produced` says
-what the fold makes of the engine's call it was produced under: Calls of Definitions, a gap (a call no Definition
+`read_calls` are those two readings of one step of one rank's recording, each a job another process can run, for the
+Calls asked of it, each by its Definition and its place among the step's Calls of it. `Recorded.produced` says what
+the fold makes of the engine's call a value was produced under: Calls of Definitions, a gap (a call no Definition
 states), a wire (a copy, which a circuit has no gate for) or a call the fold failed on. `Recorded.template` is the
 step as a description states it: each of its Calls with its Definition and what each operand reads.
 
@@ -45,7 +45,7 @@ from verity.circuits.refs import Affine, Concat, Grid, Strided
 from verity_vllm.check.fold_compare import Values, _component_ranges, _in_place
 from verity_vllm.check.fold_sources import _NP, Snapshot, SnapshotStore, _extent
 from verity_vllm.check.match import call_eval
-from verity_vllm.check.match.classes import metadata_gaps, span, value_class
+from verity_vllm.check.match.classes import metadata_gaps, span
 from verity_vllm.gc_tuning import RESIDENT, tuned
 from verity_vllm.observe.events import (
     IDENTITY_ALIAS_OPS,
@@ -540,57 +540,38 @@ def _fold(job: Mapping[str, Any], values: bool) -> Recorded:
     return fold_recording(Path(job["directory"]), **job["fold"], steps=[job["step"]], values=values)
 
 
-def _pick(rec: Recorded, event: int, pick: int, staged: Mapping[int, list[dict]] | None = None) -> tuple[dict[str, Any], dict | None]:
-    """What produced ``event``'s value, without its Calls, and of those the one ``pick`` names; of a value staged for
-    a later Call (``staged``, `_staged`'s), those Calls."""
-    got = rec.produced(event)
-    if staged and event in staged:
-        got = {**got, "kind": "call", "as": "staged", "calls": staged[event]}
-    calls = got.pop("calls", None)
-    if not calls:
-        return got, None
-    call = calls[pick % len(calls)]
-    return {**got, "definition": call["_spec"].id, "of": len(calls)}, call
-
-
-def _staged(rec: Recorded, job: Mapping[str, Any]) -> tuple[dict[str, dict[str, Any]], dict[int, list[dict]]]:
-    """Of each of ``job``'s ``values`` that a wire produced, what it is and what holds it (`classes.value_class`), by
-    ``"id:path"``, and the Calls each call's value staged for a later Call is answered by, by the call's id."""
-    records = [(int(e), str(p)) for e, p in job.get("records", ())]
-    values = {f"{e}:{p}": value_class(rec, int(e), str(p), records) for e, p in job.get("values", ())
-              if rec.produced(int(e))["kind"] == "wire"}
-    staged: dict[int, list[dict]] = {}
-    for key, one in values.items():
-        if one.get("as") == "staged" and one["kind"] == "call":
-            staged.setdefault(int(key.split(":", 1)[0]), one.pop("calls"))
-    return values, staged
+def _call(rec: Recorded, step: int, unit: tuple[str, int, int]) -> dict:
+    """Of ``step``, the Call ``unit`` names: a Definition's id, the Call's place among the step's Calls of it and how
+    many a description states there are; refused where the fold made another count of them."""
+    definition, place, of = unit
+    made = len(rec._by_step.get(step, {}).get(definition, ()))
+    if made != of:
+        raise LookupError(f"the fold made {made} Calls of {definition} where the description states {of}")
+    return rec.call(step, definition, place)
 
 
 @tuned(default=RESIDENT)
 def name_calls(job: Mapping[str, Any]) -> dict[str, Any]:
-    """One step of one rank's recording that kept its log alone, read for the values asked of it. ``job``: the
+    """One step of one rank's recording that kept its log alone, read for the Calls asked of it. ``job``: the
     recording's ``directory``, `fold_recording`'s arguments (``fold``), the ``step`` (the log's first 0), ``units``
-    (each the id of the call that produced a value, with a number that picks one of the Calls it folds to) and
-    ``weights`` (`Recorded.wanted`'s); with ``templates``, a directory, the step's template is written there by its
-    SHA-256. Returns what produced each (``units``, by the call's id: `Recorded.produced` without the Calls, with the
-    picked one's ``definition``), the views a second recording keeps for them (``wanted``), the template's digest and
-    counts (``template``) and the seconds the fold took; ``unread`` where the fold reads no Call of the step. With
-    them ``peers``, by rank: the views the second recording of another rank keeps, parts of collectives the Calls read.
-    Of each of ``values`` (the call's id and the path of a value asked for) that a wire produced, ``values`` has what
-    it is and what holds it (`classes.value_class`, a wire's source among ``records``: the step's digests, each a
-    call's id and a path), by ``"id:path"``; a value staged for a later Call is that Call's unit."""
+    (each a Call as `_call` names it) and ``weights`` (`Recorded.wanted`'s); with ``templates``, a directory, the step's
+    template is written there by its SHA-256. Returns, in the order of ``units``, of each one the fold has no such
+    Call of ``why`` (``units``), the views a second recording keeps for those it has (``wanted``), the template's digest
+    and counts (``template``) and the seconds the fold took; ``unread`` where the fold reads no Call of the step. With
+    them ``peers``, by rank: the views the second recording of another rank keeps, parts of collectives the Calls read."""
     t = time.monotonic()
     try:
         rec = _fold(job, False)
     except Unreadable as e:
         return {"unread": str(e), "fold_s": time.monotonic() - t}
     fold_s = time.monotonic() - t
-    values, staged = _staged(rec, job)
-    units, calls = {}, []
-    for event, pick in job["units"]:
-        units[event], call = _pick(rec, event, pick, staged)
-        if call is not None:
-            calls.append(call)
+    units, calls = [], []
+    for unit in job["units"]:
+        try:
+            calls.append(_call(rec, job["step"], unit))
+            units.append({})
+        except LookupError as e:
+            units.append({"why": str(e)})
     template = rec.template(job["step"])
     text = json.dumps(template, separators=(",", ":")).encode()
     digest = hashlib.sha256(text).hexdigest()
@@ -598,7 +579,7 @@ def name_calls(job: Mapping[str, Any]) -> dict[str, Any]:
         Path(job["templates"]).mkdir(parents=True, exist_ok=True)
         with gzip.open(Path(job["templates"]) / f"{digest}.json.gz", "wb") as f:
             f.write(text)
-    return {"units": units, "values": values,
+    return {"units": units,
             "wanted": rec.wanted(calls, weights=bool(job.get("weights"))), "peers": rec.wanted_of_peers(),
             "template": {"sha256": digest, "units": template["count"], "gaps": template["gaps"],
                          "calls": template["calls"], "unread": template["unread"], "bytes": len(text),
@@ -608,26 +589,25 @@ def name_calls(job: Mapping[str, Any]) -> dict[str, Any]:
 
 @tuned(default=RESIDENT)
 def read_calls(job: Mapping[str, Any]) -> dict[str, Any]:
-    """The same step (`name_calls`' ``job``) of a recording that kept the views named for it: of each of ``units`` a
-    Call was picked for, its operands and results (``inputs``, ``outputs``: `Recorded.io`) or why the recording does
-    not hold them (``why``), and with ``evaluate`` its Definition held to them (``twin``: `Recorded.evaluate`)."""
+    """The same step (`name_calls`' ``job``) of a recording that kept the views named for it: in the order of
+    ``units``, of each its operands and every one of its results (``inputs``, ``outputs``: `Recorded.io`) or why the
+    recording does not hold them (``why``), and with ``evaluate`` its Definition held to them (``twin``:
+    `Recorded.evaluate`)."""
     t = time.monotonic()
     try:
         rec = _fold(job, True)
     except Unreadable as e:
         return {"unread": str(e), "fold_s": time.monotonic() - t}
     fold_s = time.monotonic() - t
-    _, staged = _staged(rec, job)
-    units: dict[int, dict[str, Any]] = {}
-    for event, pick in job["units"]:
-        one, call = _pick(rec, event, pick, staged)
-        units[event] = one
-        if call is None:
-            continue
+    units: list[dict[str, Any]] = []
+    for unit in job["units"]:
+        one: dict[str, Any] = {}
+        units.append(one)
         try:
+            call = _call(rec, job["step"], unit)
             operands, results = rec.io(call)
-            if not results:
-                raise LookupError("the recording has no view of a result of the call")
+            if sorted(results) != list(range(n := len(_component_ranges(dict(call))))):
+                raise LookupError(f"the recording has a view of results {sorted(results)} of the Call's {n}")
             one["inputs"] = {f"operand{i}": x for i, x in operands.items()}
             one["outputs"] = {f"result{i}": x for i, x in results.items()}
         except LookupError as e:

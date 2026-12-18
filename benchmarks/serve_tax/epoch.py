@@ -14,30 +14,23 @@ adapter's interface (`verity_vllm.adapter`), and what each step took.
 4. Stage two: each sampled block's interior (`Epoch.interior`: every value every step's calls produced on every rank,
    each by its SHA-512, from a replay of the block on a second engine built as the served one, eager
    (`second_engine`), which the adapter refuses unless the replay's tokens and K/V are the served ones) is
-   committed, a rank a table and a step a row, before its coin; ``--stage-two`` values are sampled among them, and the
-   adapter rematerializes the Call that produced each (two more replays), whose values are committed. A sampled value is
-   a ``call`` (the engine's call that produced it folds to Calls of Definitions, or a later Call it was staged for),
-   a ``gap`` (a call no Definition states, an integer computed from request values among them), ``unread`` (a call
-   the fold failed on), or what the fold makes of a call that computes nothing (`check.match.classes`): a ``wire`` (a
-   view, or a copy of equal width), a ``constant`` (bytes of the call's own scalar arguments), ``metadata`` (integers
-   the transparent rule admits: of the step's record, or read by no later call), ``moved`` (a copy across widths),
-   ``alloc`` or ``staged`` (staged for a Call no later call of the step is). With ``--check`` each sampled Call's
-   Definition is evaluated on its recorded inputs and held to its recorded outputs (`check`). A sampled value passes
-   where it is a wire whose value the interior hashed as it hashed its source's (a value of the step; of several
-   possible sources, one of them), a constant or record metadata the interior hashed as its bytes, or a Call whose
-   value the last replay hashed as the interior has it and whose Definition agrees; any other fails the epoch
-   (``failed``, by what it is), a wire whose source is outside the step (a weight, or bytes carried in) and a value the
-   interior holds no digest of (`observe.digests.UNHASHED`) among them. Under ``--interior-steps`` the first coin also samples that many steps of each sampled block, and the
-   interior committed before the second coin is theirs alone: the replay observes no other step, and a step outside
-   them is never checked.
+   committed, a rank a table and a step a row, before its coin; ``--stage-two`` calls are sampled among the block's
+   calls as the description compiled before the coin states them (`sampled_calls`: a rank, then one unit of a
+   template, each call as likely as another), and the adapter rematerializes each (two more replays): its operands and
+   results, which are committed. A sampled call the description does not state (a template of no Definition, a step
+   it states no wires for) and one the adapter cannot supply (`verity_vllm.adapter.Unsupplied`) each fail the epoch
+   (``failed``, by why). With ``--check`` each supplied Call's Definition is evaluated on its recorded inputs and held
+   to its recorded outputs (`check`), and one it does not give, or that was not evaluated, fails the epoch too. Under
+   ``--interior-steps`` the first coin also samples that many steps of each sampled block, and the interior committed
+   before the second coin is theirs alone: the replay observes no other step, and a call outside them is never
+   sampled.
    Each step the replays folded is held to the description compiled before the coin (``described``, `held_to_fold`:
    its wires, by digest, to the fold's template of the step): reported, and part of ``passed`` once the description
    states wires for every folded step (no part of it while some folded step has none).
 
 The interior's values are hashed on the host, from copies of the card's memory that are dropped once hashed. Its
-commitment lists a step's values in one row, so opening one shows the step's other digests. A Call's operands are read
-where the engine's call read them: that each is the result the description wires to it is held only as far as
-`held_to_fold` holds the folded steps' wires.
+commitment lists a step's values in one row, so opening one shows the step's other digests; no sampled call's values
+are read from it.
 
 epoch.json has what each step took and found, and holds no request value: the replays' records stay in the epoch's
 directory, which ``--release`` deletes at the end (`Epoch.release_values`). The second engine's own edges go under
@@ -239,22 +232,28 @@ def described(circuit: list[dict[str, Any]], advice: list[dict[str, Any]], compi
             "engine_s_per_step_mean": statistics.mean(between) if between else None}
 
 
-def sampled_values(key: Any, interior: Mapping[int, tuple[Mapping[str, Any], Any]], first: int, n: int) -> list[Any]:
-    """``n`` stage-two blocks sampled with ``key`` among the values of ``interior`` (`Epoch.interior`), whose block's
-    first step is ``first``: each a rank, then one of the values the steps it holds produced, each as likely as
-    another."""
-    from verity_vllm.adapter import StageTwo
+def sampled_calls(key: Any, circuit: list[dict[str, Any]], boundary: int, ranks: int, n: int,
+                  steps: set[int] | None = None) -> dict[Any, tuple[int, str | None]]:
+    """``n`` stage-two blocks sampled with ``key`` among the calls the description ``circuit`` holds in the stage-one
+    block ``boundary`` opens (of ``steps`` of it alone, where given): each a rank of ``ranks``, then one call of the
+    block's, each as likely as another, those the description does not state among them. Each with its step and why
+    the description does not state it (`verity_vllm.adapter.calls`; None: it does); a call sampled twice is one block."""
+    from verity_vllm.adapter import StageTwo, calls
 
-    out = []
+    runs = [r for r in calls(circuit, boundary) if steps is None or r[0] in steps]
+    starts = [0]
+    for r in runs:
+        starts.append(starts[-1] + r[3])
+    out: dict[Any, tuple[int, str | None]] = {}
+    if not starts[-1]:
+        return out
     for i in range(n):
-        rank = key.uniform(len(interior), ("rank", i))
-        index, records = interior[rank]
-        if not len(records):
-            continue
-        j = key.uniform(len(records), ("value", i))
-        step = index["steps"][bisect.bisect_right([s["at"] for s in index["steps"]], j) - 1]
-        out.append(StageTwo(rank, first + step["step"], j - step["at"]))
-    return list(dict.fromkeys(out))
+        rank = key.uniform(ranks, ("rank", i))
+        j = key.uniform(starts[-1], ("call", i))
+        at = bisect.bisect_right(starts, j) - 1
+        step, template, first, _, why = runs[at]
+        out[StageTwo(rank, template, first + j - starts[at])] = (step, why)
+    return out
 
 
 def short(text: Any) -> str:
@@ -262,65 +261,10 @@ def short(text: Any) -> str:
     return re.sub(r"\d+", "N", str(text))[:200]
 
 
-def tally(epoch: Any, blocks: list[Any], values: Mapping[Any, Any], evaluated: bool) -> dict[str, Any]:
-    """What the adapter found of the sampled ``blocks`` (`Epoch.found`), counted: by ``kinds``; the gaps and the wires by
-    the engine's call, the unread by reason, the Calls by Definition; the Calls whose value the last replay did not
-    hash as the interior has it (``not_committed``) and those it kept no values of (``not_kept``, by reason); the
-    wires held to their sources (``wires``: ``checked``, those the interior hashed as their source, a value of the
-    step; ``outside``, by what the source is; ``differ``; ``unheld``, by why); the constants and integer metadata
-    held to their bytes (``held``, by kind); and ``failed``, the sampled values that do not pass (the module's
-    docstring), by what each is: a value the interior holds no digest of among them."""
-    kinds: Counter[str] = Counter()
-    by: dict[str, Counter[str]] = {k: Counter() for k in ("gap", "wire", "unread", "call", "not_kept", "failed")}
-    wires: dict[str, Any] = {"checked": 0, "outside": Counter(), "differ": 0, "unheld": Counter()}
-    held: Counter[str] = Counter()
-    not_committed = 0
-    for b in blocks:
-        f = epoch.found[b]
-        kind = f["kind"]
-        kinds[kind] += 1
-        by.setdefault(kind, Counter())[
-            short(f["why"]) if kind == "unread" else re.sub(r"\{.*", "", f["definition"]) if kind == "call" else str(f["op"])] += 1
-        if f.get("unhashed"):
-            by["failed"][f"a value without its digest: {f['unhashed']}"] += 1
-            continue
-        if kind == "wire":
-            source = f.get("source") or {"of": None, "why": "no source named"}
-            if source.get("same"):
-                wires["checked"] += 1
-            elif source.get("same") is False:
-                wires["differ"] += 1
-                by["failed"]["a wire whose value is not its source's"] += 1
-            elif source["of"] in ("weight", "before"):
-                wires["outside"][source["of"]] += 1
-                by["failed"][f"a wire whose source is outside the step: {source['of']}"] += 1
-            else:
-                wires["unheld"][short(source.get("why"))] += 1
-                by["failed"]["a wire not held to a source"] += 1
-            continue
-        if kind in ("constant", "metadata"):
-            same = f.get("held", {}).get("same")
-            if same:
-                held[kind] += 1
-            else:
-                what = f"{kind} of {f['of']}" if f.get("of") else kind
-                by["failed"][f"a {what} whose value is not its bytes" if same is False else f"a {what}: {short(f.get('why'))}"] += 1
-            continue
-        if kind != "call":
-            by["failed"][f"{kind}: {short(f['why'])}" if f.get("why") and kind not in ("gap", "unread") else kind] += 1
-            continue
-        twin = f.get("twin")
-        if not f["committed"]:
-            not_committed += 1
-            by["failed"]["a value the replays hashed differently"] += 1
-        elif b not in values:
-            by["not_kept"][short(f.get("why"))] += 1
-            by["failed"]["a call whose values the replay did not keep"] += 1
-        elif evaluated and not (twin and twin["agree"]):
-            by["failed"]["a call its Definition does not give" if twin and twin["agree"] is False else "a call not evaluated"] += 1
-    return {"kinds": dict(kinds), **{k: dict(v.most_common()) for k, v in by.items()}, "not_committed": not_committed,
-            "held": dict(held),
-            "wires": {k: dict(v.most_common()) if isinstance(v, Counter) else v for k, v in wires.items()}}
+def definition(circuit: list[dict[str, Any]], block: Any) -> str:
+    """The Definition the stage-two block ``block`` is a call of, at its rank, as the description names it."""
+    t = next(r for r in circuit if r["kind"] == "template" and r["template"] == block.template)
+    return t["id"] if "id" in t else t["ids"][block.rank]
 
 
 def held_to_fold(circuit: list[dict[str, Any]], folded: Mapping[str, Any], directory: Path) -> dict[str, Any]:
@@ -373,14 +317,15 @@ def held_to_fold(circuit: list[dict[str, Any]], folded: Mapping[str, Any], direc
     return {"steps": len(folded), "agree": agree, "differ": differ}
 
 
-def check(epoch: Any, blocks: list[Any]) -> dict[str, Any]:
-    """Of ``blocks``, the stage-two blocks ``epoch`` rematerialized, how many Calls the adapter evaluated on their
-    recorded inputs and found to give their recorded outputs (`Epoch.found`'s ``twin``), each that differs, and why
-    the rest were not evaluated, and those three counts by the Calls' Definition (``by_definition``)."""
+def check(epoch: Any, circuit: list[dict[str, Any]], blocks: list[Any]) -> dict[str, Any]:
+    """Of ``blocks``, the stage-two blocks ``epoch`` supplied, how many Calls the adapter evaluated on their recorded
+    inputs and found to give their recorded outputs (`Epoch.evaluated`), each that differs, and why the rest were not
+    evaluated, and those three counts by the Calls' Definition (``by_definition``)."""
     agree, differ, missed = 0, [], Counter()
     by: dict[str, Counter] = {}
+    evaluated = epoch.evaluated()
     for b in blocks:
-        twin = epoch.found[b].get("twin")
+        twin, named = evaluated.get(b), definition(circuit, b)
         if twin is None or twin["agree"] is None:
             missed[short((twin or {}).get("why", "nothing compared"))] += 1
             outcome = "not_evaluated"
@@ -388,10 +333,10 @@ def check(epoch: Any, blocks: list[Any]) -> dict[str, Any]:
             agree += 1
             outcome = "agree"
         else:
-            differ.append({"rank": b.rank, "step": b.step, "unit": b.unit, "definition": epoch.found[b]["definition"],
+            differ.append({"rank": b.rank, "template": b.template, "unit": b.unit, "definition": named,
                            "first_diff": twin.get("first_diff")})
             outcome = "differ"
-        by.setdefault(str(epoch.found[b].get("definition")), Counter())[outcome] += 1
+        by.setdefault(named, Counter())[outcome] += 1
     return {"evaluated": agree + len(differ), "agree": agree, "differ": differ, "not_evaluated": dict(missed),
             "by_definition": {d: dict(c) for d, c in sorted(by.items())}}
 
@@ -399,12 +344,12 @@ def check(epoch: Any, blocks: list[Any]) -> dict[str, Any]:
 def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[dict[str, Any]], None],
             evaluate: bool = False, n_steps: int = 0) -> dict[str, Any]:
     """The epoch ``adapter`` records taken through the protocol's steps (the module's docstring) under ``coin``, sampling
-    ``n_one`` stage-one blocks and ``n_two`` values in each one's interior, and with ``evaluate`` holding each sampled
-    Call to its Definition (`check`): what each step took and found, handed to ``write`` as it grows. Under
+    ``n_one`` stage-one blocks and ``n_two`` calls in each, and with ``evaluate`` holding each supplied Call to its
+    Definition (`check`): what each step took and found, handed to ``write`` as it grows. Under
     ``n_steps`` a sampled block's interior is that of ``n_steps`` of its steps, sampled with the first coin."""
     from verity.commitments import row_table as RT
     from verity.commitments.randomness import derive
-    from verity_vllm.adapter import TEMPLATES, Epoch, StageOne
+    from verity_vllm.adapter import TEMPLATES, Epoch, StageOne, Unsupplied
     from verity_vllm.pipeline import epoch_plugin as EP
     from verity_vllm.program.predict.common import Unexpressible
 
@@ -489,30 +434,44 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
             "commit": c, "root": step.root.hex()}
         write(out)
         two = derive(coin, STAGE_TWO, {"root": step.root})
-        mine = sampled_values(two, interior, first[k], n_two)
+        mine = sampled_calls(two, circuit, k, len(interior), n_two, {first[k] + x["step"] for x in interior[0][0]["steps"]})
         one["sampled"] = len(mine)
-        # each sampled value's step, a row of its rank's table, opens against the interior's root
+        # each sampled call's step, a row of its rank's table, opens against the interior's root
         row = {x["step"]: i for i, x in enumerate(interior[0][0]["steps"])}
         one["opened"] = all(RT.verify_step(step.root, step.context, step.step, len(tables), len(tables[b.rank][0]),
                                            step.open(b.rank, [at]), {at: (*tables[b.rank][0][at], tables[b.rank][1][at])})
-                            for b in mine for at in [row[b.step - first[k]]])
-        if not mine:
+                            for b, (s, _) in mine.items() for at in [row[s - first[k]]])
+        stated = [b for b, (_, why) in mine.items() if why is None]
+        failed = Counter(short(why) for _, why in mine.values() if why is not None)
+        one["stated"] = len(stated)
+        one["failed"] = dict(failed)
+        if not stated:
+            write(out)
             continue
         t = time.monotonic()
+        unsupplied: dict[Any, str] = {}
         try:
-            values = epoch.materialize_io(mine)
+            try:
+                values = epoch.materialize_io(stated)
+            except Unsupplied as e:
+                unsupplied = e.why
+                rest = [b for b in stated if b not in unsupplied]
+                values = epoch.materialize_io(rest) if rest else {}
         except (RuntimeError, LookupError) as e:
             one |= {"refused": f"{type(e).__name__}: {e}", "replay": epoch.replays.get(k)}
             write(out)
             continue
-        one |= {"rematerialize_s": time.monotonic() - t, "replay": epoch.replays[k], "rematerialized": len(values),
-                **tally(epoch, mine, values, evaluate)}
-        if circuit:
-            one["described"] = held_to_fold(circuit, epoch.replays[k].get("templates") or {}, epoch.dir / TEMPLATES)
+        failed.update(f"unsupplied: {short(why)}" for why in unsupplied.values())
+        one |= {"rematerialize_s": time.monotonic() - t, "replay": epoch.replays.get(k), "rematerialized": len(values),
+                "by_definition": dict(Counter(re.sub(r"\{.*", "", definition(circuit, b)) for b in values))}
+        one["described"] = held_to_fold(circuit, (epoch.replays.get(k) or {}).get("templates") or {}, epoch.dir / TEMPLATES)
         committed = [commit(step.root, 1 + i, values[b])[2] for i, b in enumerate(mine) if b in values]
         one["commit"] = {"bytes": sum(c["bytes"] for c in committed), "s": sum(c["s"] for c in committed)}
         if evaluate:
-            one["check"] = check(epoch, [b for b in mine if epoch.found[b]["kind"] == "call"])
+            one["check"] = c = check(epoch, circuit, [b for b in stated if b in values])
+            failed["a call its Definition does not give"] += len(c["differ"])
+            failed["a call not evaluated"] += sum(c["not_evaluated"].values())
+        one["failed"] = {why: n for why, n in failed.items() if n}
         write(out)
     out["passed"] = bool(out["stage_two"]) and out["stage_one"]["opened"] and all(
         one.get("opened") and "refused" not in one and not one.get("failed") for one in out["stage_two"])
@@ -530,7 +489,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tp", type=int, default=1, help="the tensor-parallel width the epoch was served at")
     ap.add_argument("--card", help="the data sheet of the card the epoch was served on (default: the card this runs on)")
     ap.add_argument("--stage-one", type=int, default=1, help="the stage-one blocks sampled")
-    ap.add_argument("--stage-two", type=int, default=8, help="the values sampled in each sampled block's interior")
+    ap.add_argument("--stage-two", type=int, default=8, help="the calls sampled in each sampled block")
     ap.add_argument("--interior-steps", type=int, default=0,
                     help="the steps of a sampled block, sampled with the first coin, whose interior is committed (default: every step)")
     ap.add_argument("--workers", type=int, default=8, help="the processes that fold a replay's recordings")

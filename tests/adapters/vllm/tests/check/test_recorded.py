@@ -77,6 +77,10 @@ def test_a_steps_calls_of_a_definition_are_in_the_order_the_engine_launched_them
         rec.call(1, SPEC.id, 2)
     with pytest.raises(LookupError, match="recorded step 2 ran 0 calls"):
         rec.call(2, SPEC.id, 0)
+    # a described unit is the Call of its place where the fold made the count of them the description states
+    assert R._call(rec, 1, (SPEC.id, 1, 2))["event"] == 30
+    with pytest.raises(LookupError, match=f"the fold made 2 Calls of {SPEC.id} where the description states 3"):
+        R._call(rec, 1, (SPEC.id, 1, 3))
 
 
 def test_a_calls_values_are_its_snapshots_without_a_registered_operand_the_recording_does_not_hold(tmp_path: Path) -> None:
