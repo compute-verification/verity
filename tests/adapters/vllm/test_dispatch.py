@@ -87,6 +87,8 @@ def test_refusals_name_the_operation() -> None:
     with pytest.raises(Refused) as e:
         DEFAULT.resolve(c, data).kernel(("sample", "seeded"))
     assert e.value.reason == "no-kernel" and "seeded" in e.value.detail
+    with pytest.raises(Refused, match="no-kernel: sample beam on sm_103a in mode default: no choice"):
+        DEFAULT.resolve(c, data).kernel(("sample", "beam"))
     assert all(c.why and ";" not in c.why for c in (x.kernel for x in CHOICES) if isinstance(c, NoKernel))
 
 

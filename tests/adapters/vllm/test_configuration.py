@@ -167,6 +167,25 @@ def test_a_card_is_read_from_its_data_sheet(tmp_path: Path) -> None:
     assert "arch" in refused("configuration-malformed", C.card, sku, tmp_path).detail
 
 
+@pytest.mark.parametrize(("edit", "named"), [
+    (lambda sheet: sheet.update(driver="B300"), "driver"),
+    (lambda sheet: sheet.update(driver=[{"source": "a data sheet"}]), "driver"),
+    (lambda sheet: sheet.update(sm=148), "sm"),
+    (lambda sheet: sheet["sm"].update(count=148), "sm.count"),
+])
+def test_a_malformed_data_sheet_is_refused_by_name(tmp_path: Path, edit: Any, named: str) -> None:
+    sku = SUPPORTED[NAME]["card"]
+    sheet = tomllib.loads((C.CARDS / f"{sku}.toml").read_text())
+    edit(sheet)
+    (tmp_path / f"{sku}.toml").write_text(dump(sheet))
+    assert f"card {sku}.{named}" in refused("configuration-malformed", C.card, sku, tmp_path).detail
+
+
+def test_a_data_sheet_that_is_not_toml_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "toy.toml").write_text("kind = gpu\n")
+    assert "toy.toml" in refused("configuration-malformed", C.card, "toy", tmp_path).detail
+
+
 def test_a_data_sheet_of_another_card_is_refused(tmp_path: Path) -> None:
     sku = SUPPORTED[NAME]["card"]
     other = next(p for p in sorted(C.CARDS.glob("*.toml")) if p.stem != sku and "kind = \"gpu\"" in p.read_text())

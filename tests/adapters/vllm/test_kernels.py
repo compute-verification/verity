@@ -14,10 +14,13 @@ import pytest
 from verity.circuits.defs import bind
 from verity_vllm import advice as A
 from verity_vllm.compiler.plan import EMPTY, Carry, Constant, plan_step
-from verity_vllm.configuration import load
+from verity_vllm.configuration import Checkpoint, Configuration, load
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT
 from verity_vllm import pins
+from verity_vllm.kernels.kernel import Shape
+from verity_vllm.model.architectures import ARCHITECTURES
+from verity_vllm.model.describe import Model, describe
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 OLD = set(json.loads((FIXTURES / "kernels.json").read_text()))
@@ -93,3 +96,66 @@ def test_a_route_kind_no_kernel_lifts_is_refused(monkeypatch: pytest.MonkeyPatch
 def test_an_indexer_budget_the_configuration_changes_is_refused() -> None:
     with pytest.raises(Refused, match="no-kernel: layer 0: VLLM_SPARSE_INDEXER_MAX_LOGITS_MB is set"):
         plan(layers=1, environment={"VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "1024"})
+
+
+def test_a_card_with_no_recorded_route_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    from verity_vllm.kernels import single
+
+    def unrecorded(*a: object) -> None:
+        raise KeyError(a)
+    monkeypatch.setattr(single.bf16_gemm_check, "default_cublas_route", unrecorded)
+    with pytest.raises(Refused, match="no-kernel: cuBLAS linear 1x1x1: no recorded route on b300"):
+        single.cublas_route("linear", NS(launch_tokens=1), load("glm53-fp8-b300-tp8-mtp5"), 1, 1)  # type: ignore[arg-type]
+
+
+MODEL, C8 = DISPATCH.models[0], DISPATCH.configuration
+
+
+def shape(*spans: tuple[int, int]) -> Shape:
+    """Layer 0's attention at the requests' spans, each (start, length)."""
+    s = tuple(A.Span(request=r, start=start, length=n) for r, (start, n) in enumerate(spans))
+    return Shape(layer=0, spans=s, launch_tokens=sum(n for _, n in spans), module="model.layers.0.self_attn",
+                 features=(MODEL.hidden, MODEL.hidden), operands=frozenset())
+
+
+def llama(**rope: object) -> Model:
+    data = (FIXTURES / "configs" / "LLAMA32_1B.config.json").read_bytes()
+    m = describe(data, Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(data).hexdigest()), 1, 0,
+                 ARCHITECTURES)
+    return dataclasses.replace(m, rope=dataclasses.replace(m.rope, **rope))
+
+
+def topk(n: int) -> Model:
+    a = MODEL.layers[0].attention
+    a = dataclasses.replace(a, indexer=dataclasses.replace(a.indexer, topk=n))  # type: ignore[union-attr]
+    return dataclasses.replace(MODEL, layers=(dataclasses.replace(MODEL.layers[0], attention=a), *MODEL.layers[1:]))
+
+
+@pytest.mark.parametrize(("kernel", "at", "model", "c", "match"), [
+    pytest.param(("sparse_mla", "fp8"), shape((100, 1), (0, 64)), MODEL, C8,
+                 "decodes beside a dense prefill quantize the query at a static scale", id="decode-beside-prefill"),
+    pytest.param(("sparse_mla", "fp8"), shape((0, 64), (100, 1)), MODEL, C8,
+                 "a prefill before a decode in the batch's order", id="prefill-before-decode"),
+    pytest.param(("sparse_mla", "fp8"), shape((100, 1)), MODEL, dataclasses.replace(C8, kv_cache_dtype="bf16"),
+                 "sparse MLA over a bf16 latent cache", id="bf16-cache"),
+    pytest.param(("indexer", "fp8"), shape((0, 16384)), topk(16384), C8,
+                 "prefill logits past one launch's budget", id="logits-budget"),
+    pytest.param(("all_reduce_rmsnorm", "bfloat16"), shape((0, 1)), MODEL,
+                 dataclasses.replace(C8, card=dataclasses.replace(C8.card, sms=1)), "no capture on b300",
+                 id="no-capture"),
+])
+def test_a_launch_the_kernel_does_not_lift_is_refused(kernel: tuple[str, str], at: Shape, model: Model,
+                                                      c: Configuration, match: str) -> None:
+    with pytest.raises(Refused, match=f"no-kernel: .*{match}"):
+        DISPATCH.kernel(kernel).launches(at, model, c)
+
+
+def test_a_rotation_or_a_sum_the_kernel_does_not_compute_is_refused() -> None:
+    from verity_vllm.kernels.attention import Rotary
+    from verity_vllm.kernels.collectives import AllReduce
+
+    one = dataclasses.replace(shape((0, 1)), module="model.layers.0.self_attn.rotary_emb")
+    with pytest.raises(Refused, match="a rotation of 64 of 64 dimensions pairing adjacent ones"):
+        Rotary().launches(one, llama(interleaved=True), C8)
+    with pytest.raises(Refused, match="no-kernel: an all-reduce at one rank"):
+        AllReduce().launches(one, llama(), C8)

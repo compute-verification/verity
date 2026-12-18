@@ -99,10 +99,13 @@ def test_outside_a_phase_nothing_is_observed_and_sites_are_restored(fixture: typ
     assert fixture.forward is original
 
 
-def test_a_missing_site_is_refused_before_anything_is_wrapped(fixture: types.ModuleType) -> None:
+@pytest.mark.parametrize("sites, detail", [((*SITES, site("gone", "gone", "entry")), "gone"),
+                                           (SITES[1:], "names no phase")])
+def test_a_missing_site_is_refused_before_anything_is_wrapped(fixture: types.ModuleType, sites: Any,
+                                                              detail: str) -> None:
     original = fixture.forward
-    with pytest.raises(Refused, match="hook-site-missing"):
-        observer(sites=(*SITES, site("gone", "gone", "entry"))).__enter__()
+    with pytest.raises(Refused, match=f"hook-site-missing: .*{detail}"):
+        observer(sites=sites).__enter__()
     assert fixture.forward is original
 
 
