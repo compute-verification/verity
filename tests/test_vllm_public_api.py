@@ -199,7 +199,7 @@ PUBLIC = {
     "verity_vllm.pipeline.epoch_plugin": "I1: an epoch's record under vLLM's own OpenAI server: its general plugin "
                                          "(register), configured by VERITY_EPOCH, and the names of an epoch's files; "
                                          "benchmarks/serve_tax's prod-epoch arm serves under it",
-    "verity_vllm.adapter": "I1: the adapter's interface to Verity's prover: what it registers (Adapter.registration) and "
+    "verity_vllm.adapter": "I1: the adapter's interface to Verity's prover: what it registers (Adapter.registration_inputs) and "
                            "each epoch's advice, circuit description and values (Epoch, StageOne, StageTwo), with a "
                            "described step's units at a rank (expand, digest, first_difference), which "
                            "benchmarks/serve_tax's epoch.py takes through the protocol's steps and holds to the fold",

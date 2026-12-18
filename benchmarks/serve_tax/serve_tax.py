@@ -1131,7 +1131,7 @@ def reset_prefix_cache(port: int, tries: int = 30) -> bool:
 
 
 def close_epoch(port: int, served: str, d: Path, wait_s: float = 120.0) -> bool:
-    """Close the epoch the server records in ``d`` (`verity_vllm.adapter.Epoch.close`), and whether its advice then ends
+    """Close the epoch the server records in ``d`` (`verity_vllm.adapter.Epoch.end_epoch`), and whether its advice then ends
     with its close. The engine core takes the epoch's last boundary at a step, and an engine that holds no request takes
     none, so one request is sent for it to step on: after the passes, where it moves no measurement."""
     if str(ROOT / "adapters/vllm") not in sys.path:
@@ -1139,7 +1139,7 @@ def close_epoch(port: int, served: str, d: Path, wait_s: float = 120.0) -> bool:
     from verity_vllm.adapter import Epoch
 
     epoch = Epoch(d)
-    epoch.close()
+    epoch.end_epoch()
     body = {"model": served, "prompt": [1], "max_tokens": 256, "temperature": 0, "ignore_eos": True, "user": "close"}
     req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/completions", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})

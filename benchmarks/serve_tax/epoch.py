@@ -4,10 +4,10 @@ adapter's interface (`verity_vllm.adapter`), and what each step took.
     epoch.py --arm-dir OUT/prod-epoch [--checkpoint DIR] [--tp N] [--card SKU] [--stage-one N] [--stage-two N]
              [--interior-steps N] [--workers N] [--fold-s S] [--coin HEX] [--check] [--release] --private DIR --out DIR
 
-1. Registration: the adapter's (`Adapter.registration`), its compiler registered for φ (`phi_of`).
+1. Registration: the adapter's (`Adapter.registration_inputs`), its compiler registered for φ (`phi_of`).
 2. Serving, which is over: the circuit description compiled from the advice (`Epoch.circuit`), timed against the
    engine's own steps; every stage-one block's input and output values read back from storage
-   (`Epoch.rematerialize_io`) and committed, a block one step of row tables (`commit`: a hiding leaf a row, on the CPU),
+   (`Epoch.materialize_io`) and committed, a block one step of row tables (`commit`: a hiding leaf a row, on the CPU),
    under one root over the blocks' (`verity.commitments.row_table`).
 3. Stage one: ``--stage-one`` blocks sampled with the coin (`verity.commitments.randomness`), one row of each opened
    against the epoch's root.
@@ -40,7 +40,7 @@ where the engine's call read them: that each is the result the description wires
 `held_to_fold` holds the folded steps' wires.
 
 epoch.json has what each step took and found, and holds no request value: the replays' records stay in the epoch's
-directory, which ``--release`` deletes at the end (`Epoch.release`). The second engine's own edges go under
+directory, which ``--release`` deletes at the end (`Epoch.release_values`). The second engine's own edges go under
 ``--private``.
 """
 from __future__ import annotations
@@ -408,13 +408,13 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
     from verity_vllm.pipeline import epoch_plugin as EP
     from verity_vllm.program.predict.common import Unexpressible
 
-    registration = adapter.registration
+    registration = adapter.registration_inputs
     context = bytes.fromhex(registration.compiler)
     out: dict[str, Any] = {"registration": {"compiler": registration.compiler, "values": len(registration.values),
                                             "advice": registration.advice, "advice_bits": registration.advice_bits}}
     t = time.monotonic()
     try:
-        epoch = adapter.open_epoch()
+        epoch = adapter.begin_epoch()
         circuit, advice = list(epoch.circuit), list(epoch.advice)
         out["circuit"] = described(circuit, advice, epoch.circuit.compile_s,
                                    (epoch.circuit.read_bits // 8, epoch.circuit.path.stat().st_size))
@@ -443,7 +443,7 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
     roots, salts, took = {}, {}, []
     for k in blocks:
         t = time.monotonic()
-        values = epoch.rematerialize_io([StageOne(k)])[StageOne(k)]
+        values = epoch.materialize_io([StageOne(k)])[StageOne(k)]
         read = time.monotonic() - t
         step, tables, c = commit(context, k, values)
         roots[k], salts[k] = step.root, [y for _, y in tables]
@@ -458,7 +458,7 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
     sampled = [blocks[i] for i in key.subset(min(n_one, len(blocks)), len(blocks), "blocks")]
 
     def opens(k: int) -> bool:
-        step, tables, _ = commit(context, k, epoch.rematerialize_io([StageOne(k)])[StageOne(k)], salts[k])
+        step, tables, _ = commit(context, k, epoch.materialize_io([StageOne(k)])[StageOne(k)], salts[k])
         return step.root == roots[k] and opened(over, blocks.index(k), step, tables, key)
 
     out["stage_one"] = {"sampled": sampled, "opened": all(opens(k) for k in sampled)}
@@ -499,7 +499,7 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
             continue
         t = time.monotonic()
         try:
-            values = epoch.rematerialize_io(mine)
+            values = epoch.materialize_io(mine)
         except (RuntimeError, LookupError) as e:
             one |= {"refused": f"{type(e).__name__}: {e}", "replay": epoch.replays.get(k)}
             write(out)
@@ -538,7 +538,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--coin", default="00" * 32, help="the verifier's coin, hex: a benchmark's stand-in for a live one")
     ap.add_argument("--check", action="store_true",
                     help="evaluate each sampled Call's Definition: the replay then keeps the weights it reads")
-    ap.add_argument("--release", action="store_true", help="delete the epoch's values at the end (Epoch.release)")
+    ap.add_argument("--release", action="store_true", help="delete the epoch's values at the end (Epoch.release_values)")
     ap.add_argument("--private", type=Path, required=True,
                     help="a directory outside every run's, for the edges the second engine keeps")
     ap.add_argument("--out", type=Path, required=True)
@@ -584,7 +584,7 @@ def main(argv: list[str] | None = None) -> int:
                   bytes.fromhex(a.coin), a.stage_one, a.stage_two, write, evaluate=a.check, n_steps=a.interior_steps)
     epoch = out.pop("epoch")
     if a.release:
-        epoch.release()
+        epoch.release_values()
         out["released"] = True
     write(out, finished=True)
     print(json.dumps({"circuit": {k: out["circuit"].get(k) for k in ("refused", "units", "gap_units", "compile_s_per_step",
