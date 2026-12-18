@@ -2,7 +2,7 @@
 
 An adapter is one module of this package (`spot`) that defines:
 
-* ``NAME``: its protocol, one of `config.PROTOCOLS`;
+* ``NAME``: its protocol, one of `protocol_set.PROTOCOLS`;
 * ``schemes() -> tuple[str, ...]``: the scheme names its protocol package registers;
 * ``refusals(scheme, ctx) -> tuple[str, ...]``: why this run cannot enable it (empty: it can), decided from the `Context`
   alone, before the engine is built;
@@ -51,7 +51,7 @@ BUILD_BOUND = H.RequireProperty("kernels", "profile", "its served computation is
 
 @dataclass(frozen=True)
 class Context:
-    """What an adapter's refusals read.  ``enabled`` is the whole set in its one spelling (`config.parse_protocols`), so
+    """What an adapter's refusals read.  ``enabled`` is the whole set in its one spelling (`protocol_set.parse_protocols`), so
     an adapter sees what it is composed with; ``settings`` holds each protocol's own keys of the protocols config
     (``{name: {...}}``), which are never hashed.  ``filled`` names, per protocol, the settings the built engine will
     supply (`protocol_options.engine_fills`): set only for `verity_vllm.LLM`'s check before its engine exists.

@@ -78,6 +78,7 @@ PACKAGE_OF = {
     "verity_vllm.engine.spec": "pipeline",
     "verity_vllm.llm": "pipeline",
     "verity_vllm.check.workloads": "workloads",
+    "verity_vllm.engine.profiles.cards": "cards",
 }
 
 

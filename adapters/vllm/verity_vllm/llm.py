@@ -12,7 +12,8 @@ from collections.abc import Mapping
 from typing import Any
 
 from verity import hooks as H
-from verity_vllm import config, messages
+from verity_vllm import messages
+from verity_vllm.program.frontend import protocol_set
 from verity_vllm.engine.profiles import engine_pin
 from verity_vllm import protocols as PO
 from verity_vllm.engine.profiles.engine_pin import EnginePin
@@ -142,7 +143,7 @@ def option_settings(entry: str, doc: Mapping[str, Any]) -> dict[str, Any]:
 
 def listed_by_name(value: Any) -> tuple[list[str], list[str]]:
     """``protocols``' entries that are a declared scheme's name, in their order, and the rest, which the selector's
-    grammar reads (`config.parse_protocols`), refusing a declared scheme's option (`protocols.refusals`).
+    grammar reads (`protocol_set.parse_protocols`), refusing a declared scheme's option (`protocols.refusals`).
     ``ValueError`` where an entry names the protocol a declared scheme's option names."""
     if value is None or (isinstance(value, str) and value.strip() in ("", "none")):
         return [], []
@@ -162,7 +163,7 @@ def protocol_context(opts: dict[str, Any], explicit: dict[str, Any] | None = Non
     """The protocol options' serving context for resolved options, None when none is enabled; ``ValueError`` names every
     refusal, before any engine exists.  The settings an adapter takes from the built engine (`protocol_options.engine_fills`)
     are named in its ``filled`` and read as set until `LLM` fills them."""
-    enabled = config.parse_protocols(opts["protocols"])
+    enabled = protocol_set.parse_protocols(opts["protocols"])
     if not enabled:
         if opts["protocols_config"]:
             raise ValueError("verity_vllm.LLM: protocols_config without protocols")
@@ -249,7 +250,7 @@ class LLM:
     * ``seed`` (int, default 0): the engine seed.
     * ``protocols`` (str or mapping): protocol options installed on the engine once it is built
       (:mod:`verity_vllm.protocols`), ``"name:<scheme>"`` or ``{"name": "<scheme>"}``; default none; a retired protocol is
-      refused by name (`config.RETIRED`).
+      refused by name (`protocol_set.RETIRED`).
       A set the options refuse raises ``ValueError`` before the engine is built.  SPOT runs in the Commit stage
       of a row, not here.  Settings an option takes from the engine are filled from this one after the build
       (`protocol_options.from_engine`), and one it can't fill there is refused by name.
@@ -277,7 +278,7 @@ class LLM:
         if opts["engine_class"] is not None:
             EC.check_model(opts["engine_class"], self.pin.model, self.pin.revision)
         by_name, selected = listed_by_name(opts["protocols"])
-        enabled = config.parse_protocols(selected)
+        enabled = protocol_set.parse_protocols(selected)
         named = {e: messages.declarations.load()[e] for e in by_name}
         doc = PO.load_settings(opts["protocols_config"])
         listed = [(s, option_settings(e, doc)) for e, s in named.items()]
@@ -329,7 +330,7 @@ class LLM:
         taken from the engine are filled again, with fresh in-process coins of the next epoch.
         ``ValueError`` without ``protocols``, or naming every refusal of the new settings."""
         opts = {**self._served, **({} if protocols_config is None else {"protocols_config": protocols_config})}
-        if not config.parse_protocols(opts["protocols"]):
+        if not protocol_set.parse_protocols(opts["protocols"]):
             raise ValueError("verity_vllm.LLM.reinstall: this LLM was built without protocols")
         ctx = protocol_context(opts, self._explicit)
         with messages.using(self._engine.exchange):

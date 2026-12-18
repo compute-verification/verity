@@ -203,7 +203,7 @@ def weight_elements(words: dict[str, Any]) -> Any:
 def arch() -> str:
     """This host's card's arch as the salt stream's device library is built for it (``90a``)."""
     from verity_vllm import settings
-    from verity_vllm.config import card_arch
+    from verity_vllm.engine.profiles.cards import card_arch
 
     return card_arch(settings.card_sku()).removeprefix("sm_")
 

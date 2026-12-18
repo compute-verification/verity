@@ -9,7 +9,7 @@ from functools import cache
 from verity.site.device import load_card, number
 
 from verity_vllm.check.workloads import stored_workloads
-from verity_vllm.config import CARD_FILES
+from verity_vllm.engine.profiles.cards import CARD_FILES
 from verity_vllm.engine.profiles.devices import card_sku
 from verity_vllm.engine.profiles.engine_classes import devices
 from verity_vllm.observe.events import ViewDesc

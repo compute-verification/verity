@@ -220,7 +220,7 @@ EOF
 import os
 from verity_vllm import settings
 from verity_vllm.commit.committer import native_ext, native_jit
-from verity_vllm.config import cuda_arch
+from verity_vllm.engine.profiles.cards import cuda_arch
 sku, home = settings.card_sku(), settings.cuda_home()
 ext = native_ext.ext()
 assert not native_jit.missing_bindings(ext, os.path.join(native_ext.HERE, "native_collect.cpp"))

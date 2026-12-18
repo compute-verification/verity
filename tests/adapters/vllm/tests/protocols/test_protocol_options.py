@@ -16,7 +16,8 @@ from typing import Any
 
 import pytest
 
-from verity_vllm import config, errors
+from verity_vllm import errors
+from verity_vllm.program.frontend import protocol_set
 from verity_vllm.engine.profiles import engine_pin
 from verity_vllm import llm as L
 from verity_vllm import protocols as PO
@@ -32,20 +33,20 @@ ALL = ("exec:ncp-v1", "hold:band-chain/d12/v1", "sampled-proofs:rows-sha512")
 
 @pytest.fixture(autouse=True)
 def _hold_between(monkeypatch):
-    """``hold``, the stand-in option that wraps a site from outside, installs between ``exec`` and SPOT: `config.PROTOCOLS`
+    """``hold``, the stand-in option that wraps a site from outside, installs between ``exec`` and SPOT: `protocol_set.PROTOCOLS`
     with it in its place, which `_fake_adapter` points at its module."""
-    monkeypatch.setattr(config, "PROTOCOLS", {"exec": "fake_exec", "hold": "not_landed_here",
-                                              "sampled-proofs": config.PROTOCOLS["sampled-proofs"]})
+    monkeypatch.setattr(protocol_set, "PROTOCOLS", {"exec": "fake_exec", "hold": "not_landed_here",
+                                              "sampled-proofs": protocol_set.PROTOCOLS["sampled-proofs"]})
 
 
 # --- the set's one spelling ---------------------------------------------------------------------------------------------
 
 def test_a_set_is_spelled_one_way_in_install_order():
-    assert config.parse_protocols(None) == config.parse_protocols("") == config.parse_protocols("none") == ()
-    assert config.parse_protocols("sampled-proofs:rows-sha512, hold:band-chain/d12/v1,exec:ncp-v1") == ALL
-    assert config.parse_protocols({"hold": "band-chain/d12/v1", "exec": "ncp-v1"}) == ALL[:2]
-    assert config.parse_protocols(list(reversed(ALL))) == ALL
-    assert tuple(e.partition(":")[0] for e in ALL) == tuple(config.PROTOCOLS)
+    assert protocol_set.parse_protocols(None) == protocol_set.parse_protocols("") == protocol_set.parse_protocols("none") == ()
+    assert protocol_set.parse_protocols("sampled-proofs:rows-sha512, hold:band-chain/d12/v1,exec:ncp-v1") == ALL
+    assert protocol_set.parse_protocols({"hold": "band-chain/d12/v1", "exec": "ncp-v1"}) == ALL[:2]
+    assert protocol_set.parse_protocols(list(reversed(ALL))) == ALL
+    assert tuple(e.partition(":")[0] for e in ALL) == tuple(protocol_set.PROTOCOLS)
 
 
 @pytest.mark.parametrize("value,match", [("zk:v1", "unknown protocol"), ("hold", "expected hold:<scheme>"), ("hold:", "expected"),
@@ -53,7 +54,7 @@ def test_a_set_is_spelled_one_way_in_install_order():
                                          ("pouw:eps1-sm120-h1fx1", "pouw:eps1-sm120-h1fx1'?: the first stage is deleted; useful work is Pearl\\+'s")])
 def test_a_malformed_set_is_refused(value, match):
     with pytest.raises(ValueError, match=match):
-        config.parse_protocols(value)
+        protocol_set.parse_protocols(value)
 
 
 # --- the TargetProfile field --------------------------------------------------------------------------------------------
@@ -110,7 +111,7 @@ def _fake_adapter(monkeypatch, name, install, *, refuse=(), schemes=("s1",)):
     mod.refusals = lambda scheme, ctx: tuple(refuse)
     mod.install = install
     monkeypatch.setitem(sys.modules, mod.__name__, mod)
-    monkeypatch.setitem(config.PROTOCOLS, name, mod.__name__.rpartition(".")[2])
+    monkeypatch.setitem(protocol_set.PROTOCOLS, name, mod.__name__.rpartition(".")[2])
     return mod
 
 
@@ -141,7 +142,7 @@ def _hold(log):
 
 
 def _serve(*enabled, **kw):
-    return PO.Context(stage="serve", enabled=config.parse_protocols(enabled), **kw)
+    return PO.Context(stage="serve", enabled=protocol_set.parse_protocols(enabled), **kw)
 
 
 def test_the_composition_installs_innermost_first_and_unwinds_to_the_model_as_it_was(monkeypatch):
@@ -205,7 +206,7 @@ def test_an_install_that_raises_leaves_nothing_installed(monkeypatch):
 
 def test_refusals_name_every_reason_before_anything_is_installed(monkeypatch):
     _fake_adapter(monkeypatch, "exec", _exec([]), refuse=("compiled execution",), schemes=("ncp-v1",))
-    monkeypatch.setitem(config.PROTOCOLS, "hold", "not_landed_here")
+    monkeypatch.setitem(protocol_set.PROTOCOLS, "hold", "not_landed_here")
     ctx = _serve("exec:ncp-v1", "hold:band-chain/d12/v1", "sampled-proofs:rows-sha512", world=2, settings={"exec": {}, "zk": {}})
     got = PO.refusals(ctx)
     assert any("TP 2" in r for r in got) and any("['zk']" in r for r in got)
@@ -219,7 +220,7 @@ def test_refusals_name_every_reason_before_anything_is_installed(monkeypatch):
 
 
 def test_an_unknown_protocol_has_no_adapter():
-    reason = f"unknown protocol 'zk' (known: {', '.join(config.PROTOCOLS)})"
+    reason = f"unknown protocol 'zk' (known: {', '.join(protocol_set.PROTOCOLS)})"
     with pytest.raises(PO.Refused) as e:
         PO.adapter("zk")
     assert e.value.reasons == (reason,) and str(e.value) == f"protocol options refused: {reason}"
@@ -300,7 +301,7 @@ def test_a_protocols_config_holds_one_object_a_protocol(tmp_path):
 
 def test_an_adapter_this_tree_does_not_hold_fills_nothing_from_the_engine(monkeypatch):
     """`engine_fills` and `from_engine` pass over an entry whose adapter cannot be imported: `refusals` names it."""
-    monkeypatch.setitem(config.PROTOCOLS, "hold", "not_landed_here")
+    monkeypatch.setitem(protocol_set.PROTOCOLS, "hold", "not_landed_here")
     ctx = _serve("hold:s1", filled={"hold": ("runner",)})
     assert PO.engine_fills(ctx) == {}
     got = PO.from_engine(ctx, object())
@@ -489,7 +490,7 @@ def _refused_beside_spot(scheme):
 
 
 def _commit(*enabled):
-    return PO.Context(stage="commit", enabled=config.parse_protocols(enabled))
+    return PO.Context(stage="commit", enabled=protocol_set.parse_protocols(enabled))
 
 
 

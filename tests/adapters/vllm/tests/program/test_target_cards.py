@@ -1,4 +1,4 @@
-"""A row's target is its card file (`config.target_card`): every target resolves through the card reader, a token with no card file
+"""A row's target is its card file (`cards.target_card`): every target resolves through the card reader, a token with no card file
 is refused by name, the device pin of every served pin at a carded class's compute capability records its card's SM count, and the
 adapter's library holds no table of its own keyed by card names."""
 from __future__ import annotations
@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from verity_vllm.config import target_card, target_cc, target_num_sms, target_tokens
+from verity_vllm.engine.profiles.cards import target_card, target_cc, target_num_sms, target_tokens
 from verity_vllm.engine.profiles.engine_pin import ROOT
 from verity_vllm.options import UsageError
 from verity_vllm.definitions.registry import bf16_gemm_check as BC
@@ -48,7 +48,7 @@ def test_every_served_pin_s_device_pin_records_its_row_class_s_card_sm_count():
 
 def test_the_adapter_holds_no_table_keyed_by_card_names():
     """No dict in `verity_vllm` is keyed by a card's name (its target token, `short` or SKU), and no tuple, list or set lists two:
-    a fact of a card is read from its card file (`config.target_card`)."""
+    a fact of a card is read from its card file (`cards.target_card`)."""
     names, found = _card_names(), []
     for path in sorted((ROOT / "verity_vllm").rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(), str(path))):
@@ -56,4 +56,4 @@ def test_the_adapter_holds_no_table_keyed_by_card_names():
             hit = {k.value for k in keys if isinstance(k, ast.Constant) and k.value in names}
             if hit and (isinstance(node, ast.Dict) or len(hit) > 1):
                 found.append(f"{path.relative_to(ROOT)}:{node.lineno} {sorted(hit)}")
-    assert not found, f"tables keyed by card names, which config.target_card reads from the card files: {found}"
+    assert not found, f"tables keyed by card names, which cards.target_card reads from the card files: {found}"

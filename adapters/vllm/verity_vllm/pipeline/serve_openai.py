@@ -99,7 +99,7 @@ finish, and ``summary.json`` counts the requests and checks, the seals, and the 
 it is written before the pending seals too, and its ``final`` is true only once every window's records are written.
 
 ``--protocols`` listing declared schemes, each by its name (``pearl-plus``, ``--precision bfloat16``; its option
-``pouw:pearl-c-h100-v1-h3`` is refused, naming it, and a retired protocol by name: `config.RETIRED`), attaches each by name on the engine's build in the list's order, the earlier outer
+``pouw:pearl-c-h100-v1-h3`` is refused, naming it, and a retired protocol by name: `protocol_set.RETIRED`), attaches each by name on the engine's build in the list's order, the earlier outer
 (`listed`, `messages.attach_listed`), and releases each at shutdown before its report (`write_reports`): Pearl+ one epoch a Commit window,
 its passes, ``coins.json`` and ``served.json`` under ``pearl/w<k>/``, its report under ``schemes/pearl-plus/``. With
 ``--challenger-gate``, ``--challenger-peer`` and ``--challenger-lane`` each epoch's salt comes from a session of its own
@@ -134,7 +134,7 @@ from typing import Any
 from verity import hooks as H
 from verity_vllm import messages as M
 from verity_vllm import settings
-from verity_vllm.config import retired
+from verity_vllm.program.frontend.protocol_set import retired
 from verity_vllm.options import UsageError, group, option
 from verity_vllm.engine.served_seed import DEFAULT_SEED, UNSEEDED, rule_of
 from verity_vllm.llm import option_settings
@@ -586,7 +586,7 @@ def listed(opts: Any, out: Path) -> list[tuple[Any, dict[str, Any]]]:
     ``out/pearl``, its salt a session an epoch reserved under ``--challenger-lane`` as ``--challenger-peer`` (the
     challenger at this node's 127.0.0.1, at the port the gate's open answers), else in-process.  Empty without
     ``--protocols``; `UsageError` naming each entry that names no declared scheme (a retired protocol by name, with why:
-    `config.RETIRED`), or that is a declared scheme's option (`messages.option`), naming the scheme's name."""
+    `protocol_set.RETIRED`), or that is a declared scheme's option (`messages.option`), naming the scheme's name."""
     entries = [e for e in (x.strip() for x in (opts.protocols or "").split(",")) if e]
     if spelled := [f"{e} is {s.name}'s option: list it as --protocols {s.name}" for e in entries if (s := M.option(e))]:
         raise UsageError(f"--protocols {opts.protocols}: {'; '.join(spelled)}, its settings under {s.name!r}")

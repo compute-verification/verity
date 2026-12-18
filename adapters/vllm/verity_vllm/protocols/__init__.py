@@ -1,15 +1,15 @@
 """The protocol options of a vLLM run: SPOT, and any option a run enables beside it.
 
-A run enables a set of ``name:scheme`` entries (`config.parse_protocols`), off by default.  `verity_vllm.LLM` takes it as
+A run enables a set of ``name:scheme`` entries (`protocol_set.parse_protocols`), off by default.  `verity_vllm.LLM` takes it as
 ``protocols=`` and fills the settings an adapter takes from the built engine (`engine_fills`, `from_engine`); a row takes it from ``PROTOCOLS`` (``verity-vllm row --protocols``) or its workload target, and every stage
 reads it as the target's ``protocols`` (`TargetProfile.protocols`), so the Build, the Commit and the Check read one copy.
 A row refuses a set it cannot run before any stage starts, and the Commit before its engine exists, both by
-`commit_context`.  Each protocol has one adapter module here (`config.PROTOCOLS`, `interface`), imported only when it is enabled; PoUB, which
+`commit_context`.  Each protocol has one adapter module here (`protocol_set.PROTOCOLS`, `interface`), imported only when it is enabled; PoUB, which
 serving drives by flag rather than as an option, is a process its scheme registers (`pipeline.poub_session`), and PoUS
 attaches by its scheme's name on the build's exchange (`verity.protocols.run.schemes`, `verity_vllm.messages`), not here.  The
 protocol logic is its package's (`verity.protocols.proof.spot.verifier`), never this package's.
 
-**Order.**  Adapters install in `config.PROTOCOLS` order, innermost first, and uninstall in reverse; ``sampled-proofs``
+**Order.**  Adapters install in `protocol_set.PROTOCOLS` order, innermost first, and uninstall in reverse; ``sampled-proofs``
 is outermost: the Commit's committer and taps commit the values the model produced.
 
 **Phases.**  First every enabled option commits to the plaintext weights of record (``commit_weights``), with the model
@@ -43,7 +43,8 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
 from verity import hooks as H
-from verity_vllm import config, messages
+from verity_vllm import messages
+from verity_vllm.program.frontend import protocol_set
 from verity_vllm.engine import hooks
 from verity_vllm.protocols.interface import Context, Installed, Option, Target
 from verity_vllm.records.schema_ids import PROTOCOL_COMPOSITION_SCHEMA
@@ -59,7 +60,7 @@ __all__ = ["RECORD_SCHEMA", "Composition", "Context", "Installed", "Option", "Ta
 
 RECORD_SCHEMA = PROTOCOL_COMPOSITION_SCHEMA
 
-parse = config.parse_protocols
+parse = protocol_set.parse_protocols
 
 
 def _refused() -> type[Refused]:
@@ -92,9 +93,9 @@ def _imported(name: str, module: str, what: str) -> ModuleType:
 def adapter(name: str) -> ModuleType:
     """The adapter module of protocol ``name``; `Refused` when the protocol is unknown or its adapter cannot be imported
     on this tree (not landed yet, or its protocol package missing)."""
-    if name not in config.PROTOCOLS:
-        raise refused([f"unknown protocol {name!r} (known: {', '.join(config.PROTOCOLS)})"])
-    return _imported(name, f"{__name__}.{config.PROTOCOLS[name]}", "adapter")
+    if name not in protocol_set.PROTOCOLS:
+        raise refused([f"unknown protocol {name!r} (known: {', '.join(protocol_set.PROTOCOLS)})"])
+    return _imported(name, f"{__name__}.{protocol_set.PROTOCOLS[name]}", "adapter")
 
 
 def load_settings(value: str | Path | Mapping[str, Any] | None) -> dict[str, dict[str, Any]]:
@@ -365,7 +366,7 @@ def register_weights(comp: Composition | None, com: Any, replay: bool = False) -
 
 def undeclared(enabled: tuple[str, ...] = ()) -> tuple[str, ...]:
     """The tags of live hook entries that name a protocol option outside ``enabled``: an option some other path installed."""
-    return tuple(sorted({e.tag for e in hooks.live() if e.tag and e.tag.partition(":")[0] in config.PROTOCOLS and e.tag not in enabled}))
+    return tuple(sorted({e.tag for e in hooks.live() if e.tag and e.tag.partition(":")[0] in protocol_set.PROTOCOLS and e.tag not in enabled}))
 
 
 def commit_context(profile: Any, *, world: int = 1, settings: Any = None, commit_scheme: str | None = None) -> Context | None:

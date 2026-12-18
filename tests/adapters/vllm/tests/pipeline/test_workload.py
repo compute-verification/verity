@@ -12,15 +12,8 @@ from pathlib import Path
 import pytest
 
 from tests.pipeline import tokenizers_stand_in
-from verity_vllm.config import (
-    DONE_SOURCES,
-    WORKLOAD_SCHEMA,
-    RowConfig,
-    RowEngine,
-    done_source,
-    target_tokens,
-    rows_of_record,
-)
+from verity_vllm.config import DONE_SOURCES, WORKLOAD_SCHEMA, RowConfig, RowEngine, done_source, rows_of_record
+from verity_vllm.engine.profiles.cards import target_tokens
 from verity_vllm.engine.profiles.row_ids import RowId, row_target, row_world
 from verity_vllm.check.workloads import WORKLOADS, row_file, row_path, stored_workloads, workload_files
 from verity_vllm.engine.profiles.vllm_build import VLLM

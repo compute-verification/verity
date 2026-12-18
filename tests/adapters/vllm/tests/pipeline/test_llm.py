@@ -27,7 +27,8 @@ import verity_vllm
 from tests import fake_vllm
 from verity import hooks as H
 from verity.protocols.accounting.scheme import Lacks
-from verity_vllm import config, messages
+from verity_vllm import messages
+from verity_vllm.program.frontend import protocol_set
 from verity_vllm.engine.profiles import engine_pin
 from verity_vllm import llm as L
 from verity_vllm.engine.profiles.engine_pin import EnginePin
@@ -219,7 +220,7 @@ def test_a_refused_set_raises_before_the_engine_is_built(built):
 
 
 def test_storage_attaches_by_its_name_though_the_selector_has_no_such_protocol(built, monkeypatch):
-    """``pous`` is no protocol of the selector (`config.PROTOCOLS`) but PoUS's declared scheme's name, which is attached
+    """``pous`` is no protocol of the selector (`protocol_set.PROTOCOLS`) but PoUS's declared scheme's name, which is attached
     by name: what refuses it here is PoUS's own attach (`served.launcher_refusals`: the in-process LLM hands it no salt
     source), not the selector."""
     attached: list[str] = []
@@ -287,7 +288,7 @@ def test_protocols_install_on_the_built_model_and_close_uninstalls_them(built, m
 
     fake = SimpleNamespace(NAME="pous", schemes=lambda: ("band-chain/d12/v1",), refusals=lambda scheme, ctx: (), install=install)
     monkeypatch.setitem(sys.modules, "verity_vllm.protocols.fake_pous", fake)
-    monkeypatch.setitem(config.PROTOCOLS, "pous", "fake_pous")
+    monkeypatch.setitem(protocol_set.PROTOCOLS, "pous", "fake_pous")
     real = va.build_engine
     monkeypatch.setattr(va, "build_engine", lambda *a, **kw: SimpleNamespace(**vars(real(*a, **kw)), model=model))
     llm = L.LLM(LLAMA[0], revision=LLAMA[1], protocols="pous:band-chain/d12/v1", protocols_config={"pous": {"cpu": 3}})
@@ -308,7 +309,7 @@ def test_each_llm_files_on_its_own_builds_exchange_and_generates_in_it(built, mo
                            requests=lambda scheme, ctx: asks,
                            install=lambda scheme, target: PO.Option(name=f"pous:{scheme}", hooks=target.hooks(f"pous:{scheme}")))
     monkeypatch.setitem(sys.modules, "verity_vllm.protocols.fake_pous", fake)
-    monkeypatch.setitem(config.PROTOCOLS, "pous", "fake_pous")
+    monkeypatch.setitem(protocol_set.PROTOCOLS, "pous", "fake_pous")
     from verity_vllm.engine import vllm_adapter as va
     stand_in = va.build_engine
     monkeypatch.setattr(va, "build_engine", lambda *a, **kw: SimpleNamespace(**vars(stand_in(*a, **kw)), model=model))

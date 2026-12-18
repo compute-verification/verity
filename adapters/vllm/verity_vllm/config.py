@@ -19,7 +19,6 @@
 """
 from __future__ import annotations
 
-import functools
 import json
 import re
 from collections.abc import Mapping
@@ -29,126 +28,26 @@ from typing import Any
 
 from verity_vllm.check.workloads import row_file, workload_file
 from verity_vllm.engine.profiles.row_ids import row_world
-from verity_vllm.engine.profiles.engine_pin import CHECKPOINTS, MANIFESTS, ROOT, EnginePin
+from verity_vllm.engine.profiles.engine_pin import CHECKPOINTS, MANIFESTS, EnginePin
 from verity_vllm.engine.profiles.vllm_build import VLLM
-from verity_vllm.options import UsageError
 from verity_vllm.records import workload as workload_record
 
 #: The names the library's other modules read here.
 __all__ = [
-    "CARD_FILES", "DEFAULT_ROW_PROTOCOLS", "DTYPES", "RECORDS",
-    "WORKLOAD_SCHEMA", "card_arch", "cuda_arch", "RowConfig", "RowEngine",
+    "DTYPES", "RECORDS",
+    "WORKLOAD_SCHEMA", "RowConfig", "RowEngine",
     "done_source_refusal",
-    "RETIRED", "parse_protocols", "retired",
-    "rows_of_record", "target_card", "target_cc", "target_num_sms", "target_tokens",
+    "rows_of_record",
 ]
 
 #: The circuit database's index (`pipeline.config_record`, `verity-vllm records`); the rows it lists are the rows of record.
 RECORDS = MANIFESTS / "records.json"
-CARD_FILES = ROOT.parents[1] / "calibration/hardware/cards"
-
-
-def card_arch(sku: str) -> str:
-    """Card `sku`'s `arch` (sm_90a), refused unless it is a GPU card's sm_<major><minor>[a|f]."""
-    from verity.site.device import compute_capability, load_card
-
-    card = load_card(sku, directory=CARD_FILES)
-    compute_capability(card)
-    return card["arch"]
-
-
-def cuda_arch(sku: str) -> str:
-    """The `TORCH_CUDA_ARCH_LIST` entry of card `sku`'s `arch` (sm_90a -> 9.0a), which an extension built for it compiles to."""
-    m = re.fullmatch(r"sm_(\d+)(\d)([af]?)", card_arch(sku))
-    return f"{m[1]}.{m[2]}{m[3]}"
 
 
 # ---------------------------------------------------------------------------------------------------------------- what runs
 
 #: Row-id dtype token -> the checkpoint weight format the row serves.
 DTYPES: dict[str, str] = {"bf16": "bfloat16", "fp8": "float8_e4m3fn", "int8": "int8"}
-
-@functools.cache
-def _gpu_cards() -> tuple[dict, ...]:
-    from verity.site.device import load_card, skus
-
-    return tuple(load_card(sku, directory=CARD_FILES) for sku in skus("gpu", directory=CARD_FILES))
-
-
-def _token(card: dict) -> str:
-    return str(card.get("short", "")).replace("-", "")
-
-
-def target_tokens() -> list[str]:
-    """The row-id target tokens: each GPU card file's `short` without its hyphens (rtx-pro-6000 is ``rtxpro6000``)."""
-    return sorted(_token(c) for c in _gpu_cards())
-
-
-def target_card(token: str) -> dict:
-    """The GPU card file a row id's target token names (`target_tokens`); a token no card file names is refused by name: its
-    rows wait for a card file in ``CARD_FILES``. A row's whole Build target (capability and SM count) is its card's, so its Build
-    derives on any host, a GPU-free one included."""
-    found = [c for c in _gpu_cards() if _token(c) == token]
-    if len(found) != 1:
-        raise UsageError(f"row target {token!r}: no GPU card file names it (the targets are {target_tokens()}, each a card's `short` "
-                         f"without hyphens); its rows wait for a card file under {CARD_FILES}")
-    return found[0]
-
-
-def target_cc(token: str) -> tuple[int, int]:
-    from verity.site.device import compute_capability
-
-    return compute_capability(target_card(token))
-
-
-def target_num_sms(token: str) -> int:
-    return int(target_card(token)["sm"]["count"]["value"])
-
-#: The protocols a run can enable, each with its adapter module in `verity_vllm.protocols`, in install order, innermost
-#: first: SPOT commits what the model computed.
-PROTOCOLS = {"sampled-proofs": "spot"}
-#: The protocols a run once enabled, each (name, why), refused by name (`retired`).
-RETIRED = (("pouw", "the first stage is deleted; useful work is Pearl+'s, attached by its declared name"),)
-
-
-def retired(name: str) -> str | None:
-    """Why the protocol ``name`` is refused by name (`RETIRED`), or None."""
-    return dict(RETIRED).get(name)
-#: The set a row runs when its target declares none: SPOT alone, the Commit under its committer's scheme
-#: (rows-sha512 by default, `pipeline.commit --commit-scheme`).
-DEFAULT_ROW_PROTOCOLS = ("sampled-proofs:rows-sha512",)
-_SCHEME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/+-]*")
-
-
-def parse_protocols(value: str | Mapping[str, str] | Any | None) -> tuple[str, ...]:
-    """A protocol set in its one spelling: ``name:scheme`` entries, one per protocol, in `PROTOCOLS` order.
-
-    ``value`` is None, ``""`` or ``"none"`` (the empty set), a comma-separated string, an iterable of entries, or a mapping
-    ``{name: scheme}``.  Refuses (ValueError) a retired protocol by name (`RETIRED`), an unknown protocol, an entry without a scheme, a malformed scheme and two
-    entries of one protocol.  Whether a scheme is registered is the protocol package's to say
-    (`verity_vllm.protocols.refusals`)."""
-    if value is None or (isinstance(value, str) and value.strip() in ("", "none")):
-        return ()
-    if isinstance(value, Mapping):
-        items = [f"{k}:{v}" for k, v in value.items()]
-    elif isinstance(value, str):
-        items = [x.strip() for x in value.split(",")]
-    else:
-        items = [str(x).strip() for x in value]
-    got: dict[str, str] = {}
-    for item in items:
-        name, sep, scheme = item.partition(":")
-        if why := retired(name):
-            raise ValueError(f"protocol entry {item!r}: {why}")
-        if name not in PROTOCOLS:
-            raise ValueError(f"protocol entry {item!r}: unknown protocol {name!r} (known: {', '.join(PROTOCOLS)})")
-        if not sep or not _SCHEME.fullmatch(scheme):
-            raise ValueError(f"protocol entry {item!r}: expected {name}:<scheme>, the scheme a name its protocol registers")
-        if name in got:
-            raise ValueError(f"protocol {name!r} is enabled twice ({got[name]!r} and {scheme!r}); a run enables one scheme per protocol")
-        got[name] = scheme
-    return tuple(f"{n}:{got[n]}" for n in PROTOCOLS if n in got)
-
 
 #: A row file (``workloads/<row>.json``): the workload and its pinned ``engine`` block (:class:`RowConfig`), the typed record
 #: ``records.workload.Workload``.

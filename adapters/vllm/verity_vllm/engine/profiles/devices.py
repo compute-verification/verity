@@ -5,13 +5,13 @@ vLLM keys its tuned kernel configs by that name (`get_device_name_as_file_name`:
 so a GPU-free Build answers its target's (`export_compat.select_cuda_platform`: a traced request Build's `--device-name`, else its
 row's) and reads the config file that GPU does.  On a class not listed the platform answers nothing, and a construction that reads
 the name fails there by name.  `FUSED_MOE_CONFIGS` holds
-the files a prediction reads without vLLM (`predict`).  Both names come from the GPU card records (`config.CARD_FILES`): a class
+the files a prediction reads without vLLM (`predict`).  Both names come from the GPU card records (`CARD_FILES`): a class
 is the record whose `short` is its token and reports that record's `driver` name, and a reported name is registered on the record
 whose `driver` holds it (`card_sku`, through `verity.site.device`'s reader)."""
 from __future__ import annotations
 
 from verity.site.device import gpu_card_reporting
-from verity_vllm.config import CARD_FILES, _gpu_cards
+from verity_vllm.engine.profiles.cards import CARD_FILES, _gpu_cards
 from verity_vllm.engine.profiles.row_ids import device_token_of_row
 
 __all__ = ["card_sku", "class_device_name", "device_name_of_row", "fused_moe_config", "fused_moe_tile"]

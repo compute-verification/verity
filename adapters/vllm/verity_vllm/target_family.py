@@ -32,7 +32,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from verity_vllm import settings
-from verity_vllm.config import RowEngine, target_cc, target_num_sms, target_tokens
+from verity_vllm.config import RowEngine
+from verity_vllm.engine.profiles.cards import target_cc, target_num_sms, target_tokens
 from verity_vllm.engine.profiles.row_ids import device_token_of_row
 from verity_vllm.check.workloads import workload_arg
 from verity_vllm.options import UsageError, option
@@ -70,7 +71,7 @@ def _cc(v: Any) -> tuple[int, int] | None:
 
 
 def declared_profile(row_id: str | None, workload: dict) -> dict:
-    """The Build's declared TargetProfile block: the workload's `engine.target`, laid over the row's card (`config.target_card`: its
+    """The Build's declared TargetProfile block: the workload's `engine.target`, laid over the row's card (`cards.target_card`: its
     capability and SM count) when the workload names no capability; {} when neither declares one."""
     t = dict(RowEngine.of(workload).target or {})
     tok, fam = row_family(row_id) if row_id else (None, None)
@@ -146,7 +147,7 @@ def check(row_id: str, workload: dict | None, stages: list[str], *, want_device:
     if want_device and build_on_device and devices == "":
         rec["mismatches"].append({"fact": "device", "value": None, "why": "the Build's target is this host's GPU, which CUDA_VISIBLE_DEVICES "
                                   "hides from it (a leased row): declare engine.target's compute_capability and num_sms, or a row "
-                                  "target with a card file (config.target_card)"})
+                                  "target with a card file (cards.target_card)"})
         build_on_device = False
     if want_device and (gpu_stage or build_on_device):
         dc, src = device_cc()

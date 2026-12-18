@@ -16,7 +16,7 @@ from tests.protocols.test_protocol_options import (
     Model,
     _fake_adapter,
     _hold,
-    _hold_between,  # noqa: F401  (autouse: `hold` in its place in config.PROTOCOLS)
+    _hold_between,  # noqa: F401  (autouse: `hold` in its place in protocol_set.PROTOCOLS)
     _exec,
     _serve,
 )
@@ -30,7 +30,7 @@ EXEC, HOLD, SPOT = ALL
 
 
 def _captured() -> TargetProfile:
-    """Built in the test, where `_hold_between` has put ``exec`` in `config.PROTOCOLS`."""
+    """Built in the test, where `_hold_between` has put ``exec`` in `protocol_set.PROTOCOLS`."""
     return TargetProfile.default().with_overrides(protocols=(EXEC, SPOT), compilation="piecewise")
 
 

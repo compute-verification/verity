@@ -32,7 +32,7 @@ from verity.site.device import compute_capability, load_card
 
 from verity_vllm.acquire import inductor_templates as T
 from verity_vllm.acquire.inductor_templates import Unmodelled, bound
-from verity_vllm.config import CARD_FILES
+from verity_vllm.engine.profiles.cards import CARD_FILES
 from verity_vllm.definitions.numerics import derived_rows as DR
 from verity_vllm.definitions.numerics import fa3_model as FA3
 from verity_vllm.definitions.registry import attention_vocab
