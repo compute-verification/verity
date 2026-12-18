@@ -1,4 +1,0 @@
-{
-  "rule": "P1 (use core's abstractions; never copy or patch them)",
-  "entries": []
-}

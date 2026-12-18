@@ -1,7 +1,0 @@
-{
- "schema": "vllm-dead-code-keep/v1",
- "dynamic_record": "art:a265fc569719ee1a410f0863416416af91c66d02b1ed8703a9f60fd19e614f2f",
- "modules": {
-  "verity_vllm.replay.capture_log": "the new layout's replay piece keeps it; its entry point is not wired yet, so no declared root reaches it"
- }
-}

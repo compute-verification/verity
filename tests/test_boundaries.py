@@ -148,8 +148,6 @@ BENCHMARKS_IMPORTERS = {
         "verity/protocols/proof/flock/prover/pod/read_gadget.py",
         "verity/protocols/proof/flock/prover/python/verity_flock/circuit_bench.py",
         "verity/protocols/proof/flock/prover/python/verity_flock/register.py",
-        "tests/adapters/vllm/flock/test_class_statement.py",
-        "tests/adapters/vllm/flock/test_ir_lowering_bench.py",
     ), "proofs: `verity_numerical.bench` (`benchmarks/numerical`)'s contract, cell, generator suites and frozen instances"),
     # research's registry of measuring tools
     **dict.fromkeys(("tools/research/src/research/store/tools_registry.py", "tests/tools/research/test_store_prov.py"),

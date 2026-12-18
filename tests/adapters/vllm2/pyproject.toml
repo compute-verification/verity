@@ -1,4 +1,14 @@
-# The suite of the vLLM adapter's package `verity_vllm2` (adapters/vllm/verity_vllm2).
+# The suite of the distribution `verity-vllm`: a virtual member that depends on it, so the suite keys on what the
+# distribution's dependents read, and `tools/check/suites.py` names it as the distribution.
+[project]
+name = "verity-vllm-tests"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = ["verity-vllm", "op-circuits"]
+
+[tool.uv]
+package = false
+
 [tool.pytest.ini_options]
 testpaths = ["."]
 addopts = "-q -p no:cacheprovider"

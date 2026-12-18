@@ -1,6 +1,0 @@
-{
-  "rule": "P14 (one way to build and reach the vLLM engine, to refuse, to encode canonical JSON and to draw ChaCha20)",
-  "entries": [
-    {"file": "verity_vllm/dispatch/target_profile.py", "kind": "canonical-json", "symbol": "canonical_bytes", "detail": "verity.circuits.codec.canonical_json"}
-  ]
-}

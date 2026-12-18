@@ -1,7 +1,0 @@
-{
-  "rule": "P7 (results depend only on declared inputs)",
-  "entries": [
-    {"file": "verity_vllm/dispatch/target_profile.py", "kind": "broad-except", "symbol": "parse_target_arg", "detail": "except Exception"},
-    {"file": "verity_vllm/dispatch/gemm_targets.py", "kind": "broad-except", "symbol": "vllm_tuned_gemm_arch_family", "detail": "except Exception"}
-  ]
-}

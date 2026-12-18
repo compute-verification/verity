@@ -1,6 +1,0 @@
-{
-  "rule": "P10 (size ratchet)",
-  "entries": [
-    {"file": "verity_vllm/replay/fold/fold.py", "kind": "module", "symbol": "<module>", "detail": "lines", "count": 1273}
-  ]
-}

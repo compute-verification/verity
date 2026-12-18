@@ -1,8 +1,0 @@
-{
-  "rule": "P3 (one evaluator interface, no challenge randomness in the adapter)",
-  "entries": [
-    {"file": "verity_vllm/replay/call_eval.py", "kind": "rng", "symbol": "gemm_rows_twin", "detail": "numpy.random.default_rng"},
-    {"file": "verity_vllm/dispatch/cublas_routes.py", "kind": "rng", "symbol": "probe_routes", "detail": "numpy.random.default_rng"},
-    {"file": "verity_vllm/recorder/carried_pool.py", "kind": "rng", "symbol": "carry_requests", "detail": "torch.Generator"}
-  ]
-}

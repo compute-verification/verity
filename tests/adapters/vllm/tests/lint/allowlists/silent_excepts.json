@@ -1,4 +1,0 @@
-{
-  "rule": "Recorded outcomes (in check/, a caught exception is recorded, never dropped)",
-  "entries": []
-}
