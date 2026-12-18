@@ -19,7 +19,7 @@ def _family_of(entry: dict) -> str:
         return "weights"
     name = str(entry.get("name") or ident.get("op_path") or "")
     if name.startswith(NO_ORACLE_FAMILY_PREFIXES) or str(ident.get("op_path", "")).startswith(NO_ORACLE_FAMILY_PREFIXES) or (m := ident.get("output_member")) == "norm_scale" or m == "router_softmax" or m == "scale_products":
-        return "hidden_stream"                                     # ... and a tap's Call-interior value (query.norm_scales / router_softmax / scale_products MEMBER): no Match value
+        return "hidden_stream"                                     # ... and a tap's Call-interior value (query.router_softmax / scale_products MEMBER): no Match value
     if ident.get("output_member") == "sampled_token_ids":
         return "sampled_token_ids"
     if ident.get("output_member") == "in":
