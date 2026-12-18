@@ -96,7 +96,7 @@ def fields(table: dict[str, Any], prefix: str) -> list[str]:
     out = []
     for k, v in table.items():
         out.append(f"{prefix}.{k}")
-        if isinstance(v, dict) and k not in ("engine", "environment", "libraries"):
+        if isinstance(v, dict) and k not in ("engine", "environment", "libraries", "extensions"):
             out += fields(v, f"{prefix}.{k}")
     return out
 
@@ -132,7 +132,7 @@ def test_an_unknown_field_is_refused_by_name(tmp_path: Path, table: str) -> None
     ("evidence", "a"), ("drafting", None), ("drafting", {"method": "", "tokens": 3}),
     ("drafting", {"method": "mtp", "tokens": 0}), ("checkpoint.revision", "aca966e4"),
     ("checkpoint.config_sha512", "D7" * 64), ("build.vllm", "d9105ea80"), ("build.libraries", {"torch": 2}),
-    ("build.selectors", "2A" * 64),
+    ("build.extensions", {"canonical-dsa-topk": "2A" * 64}),
     ("engine", {"max_num_seqs": 1.5}), ("environment", {"VLLM_USE_V2_MODEL_RUNNER": 1}),
 ])
 def test_a_mistyped_field_is_refused_by_name(tmp_path: Path, field: str, value: Any) -> None:
@@ -187,8 +187,8 @@ def test_every_configuration_names_the_selector_build_of_the_trees_sources(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     b = build_ext()
     digest = b.digest()
-    named = {n: C.load(n).build.selectors for n in SUPPORTED}
-    assert set(named.values()) == {digest}, f"set each configuration's build.selectors to {digest}"
+    named = {n: C.load(n).build.extensions["canonical-dsa-topk"] for n in SUPPORTED}
+    assert set(named.values()) == {digest}, f"set each configuration's build.extensions canonical-dsa-topk to {digest}"
     patch = tmp_path / "selectors.patch"
     patch.write_bytes(b.PATCH.read_bytes() + b"\n")
     monkeypatch.setattr(b, "PATCH", patch)

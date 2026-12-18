@@ -18,7 +18,7 @@ VERITY_VLLM_SELECTORS=DIR VERITY_VLLM_RECORD=... vllm serve ...
 | `dsa_topk.py` | wraps vLLM's four top-k ops with the extension; `reference` is the definition in Python |
 | `dsa_topk_kernels.py` | the Triton pass that rewrites decode rows past `k` keys |
 
-A configuration names its build by that digest (`build.selectors` in `supported.toml`). The pin `canonical-dsa-topk`
+A configuration names its build by that digest (`build.extensions`, under the pin's name, in `supported.toml`). The pin `canonical-dsa-topk`
 installs the wrappers and refuses a missing build (`pin-missing`) or another digest (`build-mismatch`).
 
 Not yet: the extension has never been built or run on a GPU from this location.

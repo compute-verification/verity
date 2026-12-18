@@ -21,7 +21,9 @@ config_sha512 = "d7e78b360f9c7fac5b079d76bfa89e7ff4d8db1e8267852090b2d7c4dddc2fd
 
 [glm53-fp8-b300-tp8-mtp5.build]
 vllm = "d9105ea8001e0a6d77a96327d17515bb5791fb36"
-selectors = "2a67e2a623abf78ad506f6cd8354a82409f43cb095b10f82b1d8d5881e255bdc6e09152e957f49dffc0226b41af46b3813ab39f3653844bfeb724d2d7bcdfbf0"
+
+[glm53-fp8-b300-tp8-mtp5.build.extensions]
+canonical-dsa-topk = "2a67e2a623abf78ad506f6cd8354a82409f43cb095b10f82b1d8d5881e255bdc6e09152e957f49dffc0226b41af46b3813ab39f3653844bfeb724d2d7bcdfbf0"
 
 [glm53-fp8-b300-tp8-mtp5.build.libraries]
 torch = "2.13.0+cu129"

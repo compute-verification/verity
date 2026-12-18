@@ -384,7 +384,7 @@ def topk(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[NS, list[tupl
     library.write_bytes(b"the canonical selectors")
     (tmp_path / "manifest.json").write_text(json.dumps({"builds": {f"cc{major}.{minor}": {
         "library": f"cc{major}.{minor}/verity_dsa_topk.so", "sha256": hashlib.sha256(library.read_bytes()).hexdigest(),
-        "digest": CONFIGURATION.build.selectors}}}))
+        "digest": CONFIGURATION.build.extensions["canonical-dsa-topk"]}}}))
     monkeypatch.setenv(P.SELECTORS, str(tmp_path))
     built = NS(**{name: (lambda name: lambda *args: calls.append(("built", name, args[-2:])))(name)
                   for name in ("top_k_per_row_prefill", "persistent_topk")})

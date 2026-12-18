@@ -241,7 +241,7 @@ def configuration(tmp_path: Path, world: int) -> tuple[Configuration, Path]:
         f'capture_sizes = []\nevidence = []\nengine = {{ {engine} }}\nenvironment = {{}}\n'
         f'[toy.checkpoint]\nrepo = "toy/llama"\nrevision = "{BUILD}"\n'
         f'config_sha512 = "{hashlib.sha512(config_json(world)).hexdigest()}"\n'
-        f'[toy.build]\nvllm = "{BUILD}"\nlibraries = {{}}\nselectors = "{"5" * 128}"\n')
+        f'[toy.build]\nvllm = "{BUILD}"\nlibraries = {{}}\nextensions = {{}}\n')
     return read("toy", tmp_path / "supported.toml", cards), checkpoint
 
 

@@ -19,7 +19,7 @@ from typing import Any
 
 from ..errors import Refused
 from ..configuration import Configuration
-from ..pins import Pin
+from ..pins import CANONICAL_DSA_TOPK, Pin
 from . import hooks
 from .api import VllmApi, of
 from .hooks import HookSite
@@ -224,7 +224,10 @@ def canonical_dsa_topk(configuration: Configuration) -> Mapping[str, Callable[[A
     ``top_k_per_row_prefill``, ``persistent_topk`` and ``cooperative_topk`` by the selectors of the build `SELECTORS`
     names for ``capability``, checked to be of the sources ``digest``; ``top_k_per_row_decode`` by vLLM's kernel and
     the canonical pass after it. A call on a device the build has no library for is refused ``pin-missing``."""
-    digest, capability = configuration.build.selectors, configuration.card.capability
+    digest, capability = configuration.build.extensions.get(CANONICAL_DSA_TOPK.name), configuration.card.capability
+    if digest is None:
+        raise Refused("pin-missing", f"{CANONICAL_DSA_TOPK.name}: the configuration's build.extensions names no "
+                                     "sources of it")
     directory = os.environ.get(SELECTORS)
     if not directory:
         raise Refused("pin-missing", f"canonical-dsa-topk: {SELECTORS} names no selector build "

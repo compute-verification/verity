@@ -49,12 +49,12 @@ class Checkpoint:
 @dataclass(frozen=True, kw_only=True)
 class Build:
     """``vllm`` is the full commit of the vLLM that serves; ``libraries`` the version of each kernel library it loads;
-    ``selectors`` the digest of the sources of the canonical top-k selectors it serves with
-    (``serving_kernels/dsa_topk/build_ext.py``'s ``digest``)."""
+    ``extensions`` the digest of the sources of each extension built for it, by the name of the pin that arms it
+    (canonical-dsa-topk's: ``serving_kernels/dsa_topk/build_ext.py``'s ``digest``)."""
 
     vllm: str
     libraries: Mapping[str, str]
-    selectors: str
+    extensions: Mapping[str, str]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -102,7 +102,8 @@ def read(name: str, supported: Path, cards: Path) -> Configuration:
     checkpoint = _table(entry, "checkpoint", name)
     _keys(checkpoint, f"{name}.checkpoint", ("repo", "revision", "config_sha512"))
     build = _table(entry, "build", name)
-    _keys(build, f"{name}.build", ("vllm", "libraries", "selectors"))
+    built = _table(build, "extensions", f"{name}.build")
+    _keys(build, f"{name}.build", ("vllm", "libraries", "extensions"))
     return Configuration(
         name=name,
         checkpoint=Checkpoint(repo=_str(checkpoint, "repo", f"{name}.checkpoint"),
@@ -111,7 +112,7 @@ def read(name: str, supported: Path, cards: Path) -> Configuration:
         card=card(_str(entry, "card", name), cards),
         build=Build(vllm=_hex(build, "vllm", 40, f"{name}.build"),
                     libraries=_strings(_table(build, "libraries", f"{name}.build"), f"{name}.build.libraries"),
-                    selectors=_hex(build, "selectors", 128, f"{name}.build")),
+                    extensions={k: _hex(built, k, 128, f"{name}.build.extensions") for k in built}),
         mode=_mode(entry, name),
         world=_positive(entry, "world", name),
         kv_cache_dtype=_kv(entry, name),
