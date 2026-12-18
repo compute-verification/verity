@@ -317,7 +317,7 @@ class Machine:
                 value = words[at:at + rows * width].reshape(rows, width)
                 at += rows * width
                 if isinstance(place.rows, tuple):
-                    s = args[place.argument] = self.cache(rank, planned.layer)
+                    s = args[place.argument] = self.cache(rank, planned.layer, width)
                     w = place.rows[0]
                     self.view(s)[w.start[0]:w.start[0] + rows] = value
                 else:
@@ -343,9 +343,10 @@ class Machine:
             return np.concatenate([self.view(s)[w.start[0]:w.start[0] + w.size[0]] for w in place.rows])
         return self.view(s)
 
-    def cache(self, rank: int, at: int | None) -> Storage:
+    def cache(self, rank: int, at: int | None, width: int) -> Storage:
+        """The layer's cache: a row a position."""
         if (rank, at) not in self.caches:
-            self.caches[rank, at] = self.tensor(np.zeros((8, 64), np.uint16)).allocation
+            self.caches[rank, at] = self.tensor(np.zeros((8, width), np.uint16)).allocation
         k = self.caches[rank, at]
         return Storage(allocation=k, offset=0, shape=self.memory[k].shape, strides=(self.memory[k].shape[1], 1),
                        dtype="uint16")
@@ -358,7 +359,7 @@ class Machine:
             (piece,) = pieces
             return self.tensor(self.regions[piece.region].reshape(dims))
         if isinstance(place.rows, tuple):
-            return self.cache(rank, at)
+            return self.cache(rank, at, dims[1])
         local = [p for p in pieces if isinstance(p, Output) and (p.call.step, p.call.rank) == (plan.step, rank)]
         if len(pieces) == 1 and local and local[0].rows is None and local[0].columns is None:
             return self.outputs[local[0].call][local[0].port][0]
@@ -574,6 +575,7 @@ class Second:
         self.c, self.models = c, models
         self.vllm: Vllm | None = None
         self.closed = False
+        self.steps: list[int] = []
 
     def restore(self, layout: Layout, boundary: Boundary, waiting: Sequence[Arrive]) -> None:
         state = B.read_boundary(layout, boundary.boundary)
@@ -609,6 +611,7 @@ class Second:
         if own.spans != step.spans:
             raise Refused("launch-diverged", f"step {step.step}: scheduled {own.spans}, the advice {step.spans}")
         v._outputs(out, v._model(out))
+        self.steps.append(step.step)
         return tuple(tuple(o) for o in v.machine.observed)
 
     def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
@@ -690,10 +693,36 @@ def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, toy: A
             if f"emitted/{r}" in outs:
                 want = served[r][(served[r][:, 0] >= b.steps.start) & (served[r][:, 0] < b.steps.stop), 1]
                 assert outs[f"emitted/{r}"].tolist() == want.tolist()
-    assert second and len(served[0]) == 2
+    assert second[0].steps == [0, 1, 2, 3] and len(served[0]) == 2
     epoch.release_values()
     assert not any(p.exists() for p in epoch.layout.values) and second[0].closed
     with pytest.raises(Refused, match="released"):
         epoch.materialize_io(blocks[:1])
     del vllm
 
+
+
+def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_name(tmp_path: Path, toy: Any) -> None:
+    """The toy as vLLM would run it: two ranks summing across each other, the rope and attention reading column cuts of
+    qkv, a prompt and a decode token in one step, and both requests carried across a boundary. Serving and the advice pass; the circuit is
+    refused before any coin, naming each form."""
+    toy(statable=False)
+    c, checkpoint = configuration(tmp_path, world=2)
+    adapter = M.Adapter(c, tmp_path / "store", checkpoint, lambda h, conf: Second(h, conf, adapter._models),
+                        advice_bits=1 << 20)
+    epoch = adapter.begin_epoch()
+    recorder = plugin._Recorder(c, tmp_path / "store", 2, {})
+    vllm = Vllm(c, adapter._models, recorder)
+    vllm.add("a", [5, 6], 4)
+    vllm.step()
+    vllm.add("b", [9], 4)
+    for _ in range(3):
+        vllm.step()
+    with pytest.raises(Refused, match="epoch-open"):
+        epoch.end_epoch()
+    vllm.step()
+    with pytest.raises(Refused) as e:
+        epoch.end_epoch()
+    assert e.value.reason == "unstatable-wiring"
+    counts = dict(part.split(", first")[0].split(": ") for part in e.value.detail.split("; "))
+    assert set(counts) == {"carried", "mixed", "peer", "partial"}, e.value.detail
