@@ -87,10 +87,10 @@ class Net:
         from op_circuits.registry.tp_allreduce import settings_of
         from verity_vllm.engine.profiles import family_facts as FF
         from verity_vllm.engine.profiles.engine_classes import DSA_TOPK_ENV
-        from verity_vllm.observe.fold.profiles.generic import (
-            _MLA_SCALES,
-            _mla_weight_field,
+        from verity_vllm.engine.profiles.derive import (
+            MLA_SCALES,
             derive_config,
+            mla_weight_field,
         )
         from verity_vllm.program import model as analytic
         from verity_vllm.program.frontend import targets as TG
@@ -156,14 +156,14 @@ class Net:
         ff = FF.facts_for(hf)
         self.model_class, self.NL = served_class(ff["vllm_class"]), int(C["NL"])
         self.nodes_per_row_layer = 26 + int(C["NH"]) + 4 * int(C["TOPK"])
-        T, field = analytic.mla_weights_type(C), _mla_weight_field(hf, C)
+        T, field = analytic.mla_weights_type(C), mla_weight_field(hf, C)
         self._leaves: list[tuple[str, Type, object]] = []
 
         def add(name: str, layer: int | None = None) -> None:
             path = field(name)
             if path is not None:
                 self._leaves.append((name, _at(T, path), path[-1] if layer is None else (layer, path[-1])))
-            elif _MLA_SCALES.match(name):
+            elif MLA_SCALES.match(name):
                 self._leaves.append((name, Value(32), None))
 
         add("model.embed_tokens.weight")

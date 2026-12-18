@@ -23,6 +23,7 @@ from collections.abc import Callable
 from typing import Any
 
 from op_circuits.registry import b1
+from verity_vllm.engine.profiles.derive import COS_SIN_BUFFER, LAYER_RE, with_geometry
 from verity_vllm.observe.events import RunHeader
 from verity_vllm.observe.fold.patterns import (
     AttentionScope,
@@ -64,14 +65,6 @@ PROFILE_ID = "vllm-d9105ea80-sm89-eager-bf16"
 # ---------------------------------------------------------------------------------------------------------
 # static configuration C (b1.B0_CONFIG; b1.py is not edited)
 # ---------------------------------------------------------------------------------------------------------
-
-
-def with_geometry(config: dict[str, Any]) -> dict[str, Any]:
-    """`C` plus the derived FA2 static: `BN = b1.fa2_kblock_n(D)` (128 at head dim 64 — SmolLM2; 64 at head dim 128 —
-    Qwen2.5-1.5B)."""
-    C = dict(config)
-    C["BN"] = b1.fa2_kblock_n(C["D"])
-    return C
 
 
 C: dict[str, Any] = with_geometry(b1.B0_CONFIG)
@@ -125,7 +118,6 @@ SAMPLER_BLOCK_SIZE = 1024
 # weights (DESIGN §7): vLLM parameter / buffer names -> b1.weights_type(C) Record paths
 # ---------------------------------------------------------------------------------------------------------
 
-_LAYER_RE = re.compile(r"^model\.layers\.(\d+)\.(.+)$")
 _LAYER_FIELDS = {
     "input_layernorm.weight": "ln1",
     "self_attn.qkv_proj.weight": "qkv_w",
@@ -135,7 +127,6 @@ _LAYER_FIELDS = {
     "mlp.gate_up_proj.weight": "gate_up_w",
     "mlp.down_proj.weight": "down_w",
 }
-COS_SIN_BUFFER = "self_attn.rotary_emb.cos_sin_cache"
 #: `get_rope` caches one `RotaryEmbedding` module for all layers; `named_buffers()` names its `cos_sin_cache` after the
 #: first layer (deduplicated) — or after every layer when duplicates are kept, all aliasing one allocation.  Layer 0's
 #: name is the Record field `cos_sin`; the others are aliases (`root_class` → "alias-of-cos_sin").
@@ -179,7 +170,7 @@ def make_weight_field(C: dict[str, Any]) -> Callable[[str], tuple[str | int, ...
             return ("lm_head_ws",)
         if name == "model.norm.weight":
             return ("norm",)
-        m = _LAYER_RE.match(name)
+        m = LAYER_RE.match(name)
         if m:
             layer, rest = int(m.group(1)), m.group(2)
             if rest == COS_SIN_BUFFER:
