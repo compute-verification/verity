@@ -8,9 +8,7 @@ the value's salts, every other input row is
 declared registered, ingress or free and counted from the description, the verifier's period (and its registered
 reads) is rebuilt from the circuit record alone, its members stated by cap, wires, cuts and reads, and a history table's
 writer commits each row as the table's leaf, whose root the verifier pins from the public bodies, and a commit into a
-period directory is the whole commit, made a run of rows at a time. A period written under
-core's registration, and `of_records` against it, are the records audit's tests
-(`tests/benchmarks/prove_path/test_records_audit.py`), since these may not import core."""
+period directory is the whole commit, made a run of rows at a time."""
 from __future__ import annotations
 
 import copy

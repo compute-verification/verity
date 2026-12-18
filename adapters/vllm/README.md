@@ -17,13 +17,6 @@ Verity itself knows nothing of vLLM.
   `--protocols pearl-plus` attaches Pearl+ by its declared name, and
   `--remote-verifier` proves the engine's store to PoUB's verifier as it serves. Its module docstring documents every
   flag and record.
-- **The served run** (`bash adapters/vllm/tools/served_run/run.sh`) starts the served-verdicts launcher,
-  `benchmarks/one_stage/served_verdicts.sh`, on the node `adapters/vllm/tools/served_run/placement.toml` names. It runs
-  the Build of record, then the endpoint with `--seal` under a GPU lease, and a load. Then comes SPOT on one sealed window:
-  its circuit from the registered compiler (`benchmarks/prove_path/prove_path.py window-commit`), Flock `--zk` behind the Lean outer prover, and the
-  Lean verifier's verdict. PoUW, PoUS, the bandwidth audit and the network attester follow where each has its piece,
-  and it ends with one record of every verdict. The launcher's header gives each step, and
-  `adapters/vllm/tools/served_run/README.md` says what the run establishes.
 - **`verity-vllm COMMAND`** (`verity_vllm/pipeline/cli.py`, or `python -m verity_vllm.pipeline.cli`): every tool here is a
   subcommand of this one command line. `verity-vllm --help` lists them all. `COMMANDS` maps each to its module, whose
   docstring documents it. The commands to start from:

@@ -71,7 +71,7 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
   API over definitions.
 - `benchmarks/`: the measuring side: reproducible workloads and measurements, among them `runs/`, which holds the
   configurations `verity run` reads (`remote.toml`, `onsite_full.toml`, `*_list.toml`; its README tables them) and
-  runs remote or onsite at them, `one_stage/`, the one-stage audit end to end, GPU probes, and `calibration/census/`,
+  runs remote or onsite at them, `one_stage/`, the served launcher (`served_verdicts.sh`) and the audit drivers it runs, GPU probes, and `calibration/census/`,
   data that `verity` only takes as parameters.
 - `tools/verity/`: the `verity` command (`cli/`), `circuit_check/`, `graph/` (the check as a graph of tasks) and `lean/`
   (the Lean check); `tools/check/`: the one check.

@@ -23,7 +23,6 @@
   "adapters/torch/README.md": "no README yet",
   "adapters/torch/verity_torch/frontend/README.md": "not yet in the pattern",
   "adapters/vllm/README.md": "not yet in the pattern",
-  "adapters/vllm/tools/served_run/README.md": "not yet in the pattern",
   "adapters/vllm/verity_vllm/definitions/README.md": "not yet in the pattern",
   "adapters/vllm/verity_vllm/program/frontend/README.md": "not yet in the pattern",
   "adapters/vllm/verity_vllm/program/predict/README.md": "not yet in the pattern",

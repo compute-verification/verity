@@ -716,29 +716,6 @@ def test_replay_tokens_round_trip(tmp_path: Path):
     assert R.read_tokens(tmp_path) == tokens
 
 
-def test_long_rows_reads_the_replays_tokens_and_steps_from_the_private_directory_its_replay_json_names(tmp_path: Path, capsys):
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("spot_long_rows", R.S.ROOT / "benchmarks" / "spot_proved" / "long_rows.py")
-    lr = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(lr)
-    d, w = arm(tmp_path), R.window(arm(tmp_path / "w"), "sat", 1)
-    rp, out = tmp_path / "replay.private", tmp_path / "out" / "replay-compiled"
-    out.mkdir(parents=True)
-    rp.mkdir()
-    (out / "replay.json").write_text(json.dumps({"private": str(rp)}))
-    (rp / "replay_steps.jsonl").write_text("".join(json.dumps(s) + "\n" for s in w["steps"]))
-    R.write_tokens(rp, {r["engine_id"]: r["served"][:1] + [9] for r in w["requests"]})
-    argv = ["--tree", str(R.S.ROOT), "--arm-dir", str(d), "--load", "sat", "--replay", str(out), "--keys", "1"]
-    assert lr.main(argv) == 0
-    res = json.loads(capsys.readouterr().out)
-    assert res["long"]["tokens_differing"] == 2 and res["long"]["steps_differing"] == 0
-    assert not list(out.glob("*tokens*")) and not list(out.glob("*steps*"))
-    (out / "replay.json").write_text(json.dumps({}))
-    with pytest.raises(SystemExit, match="names no private directory"):
-        lr.main(argv)
-
-
 def test_glm53s_two_stage_launch_settings_say_what_the_arm_and_the_model_say(tmp_path):
     """The two-stage serve's launch settings for GLM-5.3, the boundary object as ``BOUNDARY_ROWS`` (the greedy select in
     units as its check, ``ids``, the logits they were selected from, the arm's tables) and the capture's template as

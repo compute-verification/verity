@@ -52,7 +52,7 @@ untraced = [
 # package imports (`research.store.tool`, `research.telemetry.source_identity`) and the store CLI that `store_io` starts for a
 # fetch and `records.data` starts as `python -m research` (its `__main__`), and the run fixture
 # tests/regression/test_attempt_resolution.py resolves. Test-only: tests/pipeline checks the fixtures
-# this package registers and the demo's stored workload (adapters/vllm/tools/served_run/workloads/SHA256SUMS); tests/program/test_fp8_moe.py replays the Hopper e4m3 k32 step's pinned vectors (under `verity`);
+# this package registers; tests/program/test_fp8_moe.py replays the Hopper e4m3 k32 step's pinned vectors (under `verity`);
 # tests/engine's int8 tests run benchmarks/ppl's int8 steps as their oracle;
 # tests/store/test_poub_session.py runs the remote session's prover and verifier (`store.remote`), and the verifier
 # imports lean_verifier.py, challengers.py and store_layout.py; the in-process gate (tests/protocol_options/challenger_host.py)
@@ -68,7 +68,6 @@ untraced = [
 # verity_vllm/definitions is a suite of its own, which this suite's directory leaves out; the package imports it throughout.
 # The package imports the PyTorch adapter (adapters/torch/verity_torch) throughout, and tests/program/test_inputs.py reads its
 # rules' sources.
-# tests/tools/test_served_run.py reads `run.sh bindings`' output for the configurations in benchmarks/runs/ with `verity run`'s reader.
 # tests/protocols/test_pous_served.py runs the memory attester, which reads the configuration hashes the verity command
 # commits (tools/verity/cli/verity_cli/configurations.toml).
 # tests/program/predict/test_window_rows.py serves through network accounting's tests' driver (its scan_traffic.py).
@@ -77,7 +76,7 @@ untraced = [
 inputs_only = true
 inputs = ["adapters/vllm", "verity", "library/datasets", "adapters/vllm/verity_vllm/definitions", "adapters/torch/verity_torch", "calibration/hardware/cards",
           "calibration/hardware/architectures", "verity/README.md",
-          "tools/config/verity_config", "artifacts.json", "adapters/vllm/tools/served_run/workloads/SHA256SUMS",
+          "tools/config/verity_config", "artifacts.json",
           "benchmarks/runs/remote.toml", "benchmarks/runs/onsite_full.toml",
           "benchmarks/one_stage/served_verdicts.sh", "benchmarks/pous/onsite_pieces.sh",
           ".gitignore",

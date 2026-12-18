@@ -45,7 +45,6 @@ ALLOWED = {
     "benchmarks/pous/p2_v1/scale.py": "memory-accounting: P2's store held beside a stock vllm.LLM serving",
     **dict.fromkeys(("benchmarks/poub_session/engine.py", "benchmarks/poub_session/serve.py"),
                     "memory-accounting: an in-process LLMEngine under PoUB's binder"),
-    "benchmarks/network_traces/record.py": "network-accounting: per-token timing of served requests (SamplingParams)",
     # the stock kernels a benchmark times or gates against
     **dict.fromkeys(("benchmarks/kernels/exactlin/kbench.py", "benchmarks/kernels/exactlin/kgate.py",
                      "benchmarks/kernels/exactlin/ksweep.py"),
@@ -63,8 +62,6 @@ ALLOWED = {
     **dict.fromkeys(("benchmarks/network_e2e/traces/vllm_trace_plugin.py",
                      "benchmarks/network_e2e/traces/vllm_adversarial_plugin.py"),
                     "network-accounting: general plugins that record the V1 scheduler's steps, or make it hostile"),
-    **dict.fromkeys(("benchmarks/network_e2e/encodings/sched_trace.py", "benchmarks/network_e2e/encodings/vllm_trace.py"),
-                    "network-accounting: vLLM V1's own scheduler driven on CPU over a fake executor, for its step traces"),
     **dict.fromkeys(("benchmarks/dsa_topk/dsa_topk.py", "benchmarks/dsa_topk/stress.py"),
                     "proofs: a general plugin making the DSA indexer's top-k (_custom_ops) a function of its inputs, and "
                     "its stress"),
@@ -74,10 +71,6 @@ ALLOWED = {
                      "benchmarks/serve_tax/tp_restore.py", "benchmarks/serve_tax/tp_state.py"),
                     "proofs: the two-stage replay's serve tax: an engine core's drained edges, its per-rank boundary "
                     "state and the replay from it (EngineCore, GPUModelRunner, collective_rpc)"),
-    "benchmarks/spot_proved/capture.py": "proofs: the recorder, a general plugin recording a replayed step's interior per TP "
-                                         "rank under CUDA graphs",
-    "benchmarks/spot_proved/tree_allreduce.py": "proofs: the TP all-reduce summed in software over vLLM's CUDA "
-                                                "communicator, as the serving node's multimem tree reduced it",
     "benchmarks/route_capture/route_capture_plugin.py": "proofs: a general plugin recording each served step's launch-shape "
                                                         "class and kernels",
     "tests/benchmarks/route_capture/test_plugin.py": "proofs: the route capture's plugin on stand-ins for vLLM's model "
