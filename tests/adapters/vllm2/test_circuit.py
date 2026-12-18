@@ -1,0 +1,113 @@
+"""`compiler.circuit` on hand-built plans: two ranks, each step two GEMMs of a prompt's tokens, their outputs
+normed together, and a GEMM of the norm's output that emits the step's token."""
+
+from __future__ import annotations
+
+import pytest
+
+from verity.circuits import partition_object as PO
+from verity.circuits.ops import gemm as G
+from verity.commitments.periods import interface as I
+from op_circuits.registry import tp_allreduce as AR
+
+from verity_vllm2.advice import Boundary
+from verity_vllm2.compiler import circuit as C
+from verity_vllm2.compiler.plan import (Advised, CallId, Carried, Output, Planned, Slice, StepPlan, Tokens, Weights)
+from verity_vllm2.errors import Refused
+from verity_vllm2.kernels.kernel import Call, Entry, GridRule, Launch, Operation, Signature
+from verity_vllm2.model.weights import Region
+
+GEMM16 = (G.Gemm, {"K": 16, "N": 256, **G.GEMM_AMPERE})
+NORM = (AR.AllReduceRmsNormMnnvl, {"WORLD": 2, "N": 256, "SHOT": 1, "CLUSTER": 1, "EPS": 1e-5, "FMA": True})
+GEMM8 = (G.Gemm, {"K": 256, "N": 8, **G.GEMM_AMPERE})
+SIG = Signature(symbol="k", entry=Entry.DISPATCHER, constants={}, warps=None, grid=GridRule.TOKENS, writes=(), scratch=(),
+                hardware_order=None)
+
+
+def planned(op: Operation, defn: tuple, *sources: dict) -> Planned:
+    call = Call(definition=defn[0], statics=defn[1], inputs={}, outputs={})
+    return Planned(launch=Launch(signature=SIG, calls=(call,) * len(sources)), operation=op, layer=0, sources=sources)
+
+
+def rank_plan(step: int, rank: int, **edit: dict) -> tuple[Planned, ...]:
+    def out(launch: int, call: int = 0, port: str = "o0") -> Output:
+        return Output(call=CallId(step=step, rank=rank, launch=launch, call=call), port=port, rows=None)
+
+    gemm = {"x": (Tokens(request=0, rows=Slice(start=0, stop=1)),), "w": (Weights(region=f"r{rank}/up"),)}
+    norm = {"parts": (out(0, 0), out(0, 1)), "res": (out(0, 1),), "w": (Weights(region=f"r{rank}/norm"),)}
+    down = {"x": (out(1),), "w": (Weights(region=f"r{rank}/down"),)}
+    return (planned(Operation.LINEAR, GEMM16, gemm, gemm), planned(Operation.ALL_REDUCE_RMSNORM, NORM, {**norm, **edit}),
+            planned(Operation.LINEAR, GEMM8, down))
+
+
+def plans(steps: int, **edit: dict) -> list[StepPlan]:
+    return [StepPlan(step=s, replay_block=s, launches=tuple(rank_plan(s, r, **edit) for r in range(2)),
+                     emits={0: Output(call=CallId(step=s, rank=0, launch=2, call=0), port="o0", rows=None)})
+            for s in range(steps)]
+
+
+REGIONS = tuple(Region(name=f"r{r}/{p}", rank=r, parameter=p, leaf_bits=16, leaves=n)
+                for r in range(2) for p, n in (("up", 4096), ("norm", 256), ("down", 2048)))
+
+
+def emit(steps: int, **edit: dict) -> C.Emitted:
+    return C.circuit("epoch", plans(steps, **edit), [Boundary(boundary=b, before_step=b) for b in range(steps)], REGIONS)
+
+
+def test_cores_checks_accept_the_circuit_and_its_two_levels_cover_every_call() -> None:
+    """Core's checks accept the circuit (wires, order, inputs, ranks, proof blocks), and its partition, a replay block
+    a coarse block and a call a fine one, verifies and covers every call of the plans once."""
+    e = emit(2)
+    c = e.circuit
+    I.check_wires(c.layouts, c.wires, c.cuts, c.order)
+    I.check_inputs(c.layouts, c.cuts, c.wires, c.registered, c.ingress, (), c.free, c.ranks)
+    for tid in c.ids:
+        I.check_proof_block(c.template(tid), c.cuts.get(tid))
+    calls = {(i.step, i.rank, i.launch, i.call) for i in e.instances}
+    assert len(e.instances) == len(calls) == 2 * 2 * 4 == sum(c.units.values())
+    assert [r.units for r in c.ranks.of] == [{tid: n // 2 for tid, n in c.units.items()}] * 2
+    assert {r.param for r in c.reads} == {g.name for g in REGIONS}
+    assert [(b.boundary, b.steps) for b in e.replay_blocks] == [(0, range(0, 1)), (1, range(1, 2))]
+    root = {(t, u): k for k, (t, u) in enumerate((t, u) for t, at, n in c.ranges for u in range(at, at + n))}
+    at = [sorted(root[i.template, i.unit] for i in e.instances if i.replay_block == b) for b in range(2)]
+    assert all(ks == list(range(ks[0], ks[-1] + 1)) for ks in at)
+    program, query = c.program()
+    part = PO.build(program, query, [[(ks[0], ks[-1] + 1) for ks in at], [(k, k + 1) for k in range(len(root))]])
+    assert PO.verify(part, program).ok
+
+
+def test_the_description_does_not_grow_with_its_members() -> None:
+    """Wires and registered reads are stated per template and pattern: four steps state as many as two. (Core's
+    ingress names one step, so it is stated once a step.)"""
+    two, four = emit(2).circuit, emit(4).circuit
+    assert sum(four.units.values()) == 2 * sum(two.units.values())
+    for k in ("wires", "reads"):
+        assert len(getattr(four, k)) == len(getattr(two, k)), k
+
+
+@pytest.mark.parametrize(("edit", "kind"), [
+    ({"res": (Carried(cache="kv", rank=0, layer=0, request=0, rows=Slice(start=0, stop=1)),)}, "carried"),
+    ({"res": (Output(call=CallId(step=0, rank=1, launch=0, call=0), port="o0", rows=None),)}, "peer"),
+    ({"res": (Output(call=CallId(step=0, rank=0, launch=0, call=0), port="o0", rows=Slice(start=0, stop=1)),)}, "partial"),
+    ({"res": (Advised(bits=16),)}, "width"),
+    ({"res": (Advised(bits=16 * 256), Tokens(request=0, rows=Slice(start=0, stop=1)))}, "mixed"),
+    ({"w": (Weights(region="r0/down"),)}, "registered-width"),
+    ({"parts": (Output(call=CallId(step=0, rank=0, launch=0, call=0), port="o0", rows=None),)}, "partial"),
+])
+def test_each_unstatable_form_is_refused_by_name_with_its_count(edit: dict, kind: str) -> None:
+    """A form Core cannot state is refused before any circuit is built, naming the kind and how many port reads."""
+    with pytest.raises(Refused) as e:
+        C.circuit("epoch", plans(1, **edit),
+                  [Boundary(boundary=0, before_step=0)], REGIONS)
+    assert e.value.reason == "unstatable-wiring" and f"{kind}: " in e.value.detail
+    assert kind in C.UNSTATABLE
+
+
+def test_advice_rows_are_named_free_and_a_step_outside_its_replay_block_is_refused() -> None:
+    """A value the hardware decides is a free row of kind advice; a plan in a replay block that does not hold its
+    step is refused ``advice-malformed``."""
+    c = emit(1, res=(Advised(bits=16 * 256),)).circuit
+    assert {(f.port, f.kind) for f in c.free} == {("res", "advice")}
+    with pytest.raises(Refused) as e:
+        C.circuit("epoch", plans(2), [Boundary(boundary=0, before_step=0)], REGIONS)
+    assert e.value.reason == "advice-malformed"
