@@ -50,7 +50,6 @@ from verity_vllm.replay.patterns import (SiluAndMul, bound_args, find_descendant
                         triton_name, unsupported)
 from verity_vllm.replay.fold.resolver import Compute, Gather, Group, PerRow, Resolution, Shared, StepContext, Transparent, Unsupported
 from verity_vllm.replay.fold.tree import TreeNode
-from verity_vllm.replay.profiles.gen_llama_patterns import GemmLaunchTuned
 from verity_vllm.dispatch.target_profile import TargetProfile
 
 #: The op name prefix of the MoE custom op(s) (`vllm.moe_forward.default`, `vllm.moe_forward_shared.default`).
@@ -123,8 +122,6 @@ FUSED_MOE_NUMERIC_PINS: dict[str, Any] = {"compute_type": "bf16", "use_fp8_w8a8"
 FUSED_MOE_PINS: dict[str, Any] = {"BLOCK_SIZE_M": 64, "BLOCK_SIZE_N": 64, "BLOCK_SIZE_K": 32, "GROUP_SIZE_M": 8}
 FUSED_MOE_NUM_WARPS = 4
 FUSED_MOE_NUM_STAGES = 3
-
-
 
 
 def _root_name(ctx, view, fallback: str) -> str:
@@ -711,15 +708,3 @@ class MoEFusedExpertsFp8Ordered(MoEFusedExpertsFp8):
 MOE_FP8_CONSTRUCTION_PATTERNS = {"indexed-read": MoEFusedExpertsFp8, "indexed-read-ordered": MoEFusedExpertsFp8Ordered}
 
 
-def ov_moe_patterns(config: dict[str, Any], *, gemm_constexprs: dict[str, Any] | None = None, gemm_num_sms: int | None = None,
-                    moe_construction: str | None = None) -> list:
-    """The MoE architecture's patterns, placed BEFORE the base list (the tuned-GEMM specialization must see `o_proj` first; the MoE
-    scope pattern matches the custom op no base pattern knows).  `moe_construction` (None = `TargetProfile.DEFAULT_MOE_CONSTRUCTION`)
-    selects the scope pattern: the workload's DECLARED construction, never inferred.  The tuned GEMM is the
-    target-agnostic `gen_llama_patterns.GemmLaunchTuned` (the record target's table; `gemm_constexprs` is accepted and unused: the
-    delegate `GemmLaunch` pins the target's tiling)."""
-    key = moe_construction or TargetProfile.DEFAULT_MOE_CONSTRUCTION
-    if key not in MOE_CONSTRUCTION_PATTERNS:
-        raise ValueError(f"moe_construction {moe_construction!r} is not one of {sorted(MOE_CONSTRUCTION_PATTERNS)}")
-    tuned = GemmLaunchTuned() if gemm_num_sms is None else GemmLaunchTuned(num_sms=gemm_num_sms)
-    return [tuned, MOE_CONSTRUCTION_PATTERNS[key](config)]

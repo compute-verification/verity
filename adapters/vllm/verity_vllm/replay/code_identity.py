@@ -334,46 +334,6 @@ def loaded_code_objects() -> dict[str, Any]:
         return {"error": repr(e)[:200]}
 
 
-def _kernels_of(snapshot: dict[str, Any]) -> dict[str, Any]:
-    """A snapshot's kernels by name; none where it leaves `per_kernel` out or holds none."""
-    held = snapshot.get("per_kernel")
-    return held if held else {}
-
-
-def _listed(kernel: dict[str, Any], key: str) -> list[Any]:
-    """The list a kernel's record holds under `key`; an empty one where it leaves the key out or holds none."""
-    held = kernel.get(key)
-    return held if held else []
-
-
-def loaded_code_objects_delta(start: dict[str, Any], end: dict[str, Any]) -> dict[str, Any]:
-    """Compare two loaded_code_objects() snapshots of ONE process (after engine build = compile + Inductor autotune + CUDA-graph capture,
-    and after the last measured run), so that repeated graph replay is covered and not only compilation/warm-up: the graphs replay
-    exactly the launchers that existed at capture, so an equal executed set + no new modules/kernels/binaries means the artifact identity
-    recorded at build is the identity of every replayed step; anything new (a recompile, a re-tune, a new specialization) is named."""
-    if not isinstance(start, dict) or not isinstance(end, dict) or start.get("error") or end.get("error"):
-        return {"ok": None, "why": f"snapshot unavailable: start {str((start or {}).get('error'))[:80]} end {str((end or {}).get('error'))[:80]}"}
-    ps, pe = _kernels_of(start), _kernels_of(end)
-    new_k = sorted(set(pe) - set(ps))
-    gone_k = sorted(set(ps) - set(pe))
-    changed_exec = sorted(k for k in set(ps) & set(pe)
-                          if json.dumps([(e.get("id"), e.get("config")) for e in _listed(ps[k], "executed")], sort_keys=True)
-                          != json.dumps([(e.get("id"), e.get("config")) for e in _listed(pe[k], "executed")], sort_keys=True))
-    changed_bins = sorted(k for k in set(ps) & set(pe) if sorted(_listed(ps[k], "binaries")) != sorted(_listed(pe[k], "binaries")))
-    changed_src = sorted(k for k in set(ps) & set(pe) if ps[k].get("src_sha256") != pe[k].get("src_sha256"))
-    out = {"modules_start": start.get("modules"), "modules_end": end.get("modules"), "new_modules": (end.get("modules") or 0) - (start.get("modules") or 0),
-           "kernels_start": start.get("kernels"), "kernels_end": end.get("kernels"), "new_kernels": new_k[:40], "kernels_gone": gone_k[:40],
-           "executed_changed": changed_exec[:40], "binaries_changed": changed_bins[:40], "sources_changed": changed_src[:40],
-           "kernel_set_equal": start.get("kernel_set_sha256") == end.get("kernel_set_sha256"),
-           "executed_set_equal": start.get("executed_set_sha256") == end.get("executed_set_sha256"),
-           "executed_set_sha256": {"start": start.get("executed_set_sha256"), "end": end.get("executed_set_sha256")}}
-    out["ok"] = bool(out["kernel_set_equal"] and out["executed_set_equal"] and not new_k and not changed_exec and not changed_bins and not changed_src
-                     and out["new_modules"] == 0)
-    out["why"] = None if out["ok"] else ("the code objects / executed specialization changed between build and end of run: " +
-                                          ", ".join(f"{k}={v}" for k, v in out.items() if k in ("new_modules", "new_kernels", "executed_changed", "binaries_changed", "sources_changed") and v))
-    return out
-
-
 def generated_kernels_of_this_process(inductor_dir: str | None = None) -> dict[str, Any]:
     """Digest of the Inductor output code this process compiled (W1c's kernel identity: kernel_set_sha256 = sha256 of the sorted
     {(kernel name, source sha256)}; call_set_sha256 over the pieces' launch programs), plus where it was read from.  Shared by the record

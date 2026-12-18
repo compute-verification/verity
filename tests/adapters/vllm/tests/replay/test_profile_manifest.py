@@ -17,6 +17,7 @@ import pytest
 import torch
 
 from tests import fake_vllm
+from verity_vllm.models.cases import ACCEPTED
 from verity_vllm.replay import build, engine_profile, run_facts
 
 REAL_BUILD_MANIFEST = engine_profile.build_manifest
@@ -79,7 +80,7 @@ def test_an_eager_engine_with_no_target_gives_the_built_manifest_with_the_harnes
     assert json.dumps(manifest) == json.dumps(want)
     assert pid == "a439413f8a5a" and pid == engine_profile.profile_id_of(want)
     assert _sha256(notes.pop("profile_id_method")) == METHOD_SHA256
-    assert notes == {"case": "B0", "accepted_profile_id": run_facts.ACCEPTED_PROFILE_ID, "accepted_record": run_facts.ACCEPTED_RECORD}
+    assert notes == {"case": "B0", "accepted_profile_id": ACCEPTED["B0"]["profile_id"], "accepted_record": ACCEPTED["B0"]["record"]}
     assert _sha256(built[0].pop("interception")) == INTERCEPTION_SHA256
     assert built == [{"case": "B0", "cp": CP, "llm": engine.llm, "wheel_sha256": "wheel", "vllm_commit": "commit",
                       "adapter_revision": "rev", "sampling": GREEDY, "env_flags": FLAGS, "enforce_eager": False,
@@ -203,7 +204,7 @@ def test_where_the_profile_cannot_be_built_the_fallback_document_is_the_manifest
         "model": {"repo": "org/model", "revision": "0" * 40, "weights_sha256": {"model.safetensors": "ab" * 32}},
         "sampling": {**GREEDY, "seeds": [3]}})
     assert pid == "0b7f5044b16d"
-    assert notes == {"case": "B0", "accepted_profile_id": run_facts.ACCEPTED_PROFILE_ID, "accepted_record": run_facts.ACCEPTED_RECORD,
+    assert notes == {"case": "B0", "accepted_profile_id": ACCEPTED["B0"]["profile_id"], "accepted_record": ACCEPTED["B0"]["record"],
                      "profile_id_method": "FALLBACK sha256(engine kwargs + versions): build_manifest failed: RuntimeError('no device')"}
     assert manifest["engine_flags"] is not engine.env_flags and manifest["model"]["weights_sha256"] is not CP["safetensors_sha256"]
 

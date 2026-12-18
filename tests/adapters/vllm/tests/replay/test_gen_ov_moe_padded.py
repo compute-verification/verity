@@ -15,7 +15,6 @@ from verity.circuits.defs import bind
 from tests.replay.test_gen_ov_moe import (
     INTER,
     TOPK,
-    C,
     E,
     H,
     _ctx,
@@ -27,7 +26,6 @@ from verity_vllm.replay.profiles.gen_ov_moe_patterns import (
     MOE_CONSTRUCTION_PATTERNS,
     MoEFusedExperts,
     MoEFusedExpertsPadded,
-    ov_moe_patterns,
 )
 from verity_vllm.replay.fold.resolver import (
     Compute,
@@ -119,5 +117,3 @@ def test_the_construction_is_declared_and_selected_by_name_never_inferred():
     assert [type(p).__name__ for p in PADDED.patterns[2:]] == [type(p).__name__ for p in OV.PROFILE.patterns[2:]]
     assert PADDED.id == OV.PROFILE.id and PADDED.notes["moe"]["construction"] == "padded"
     assert set(MOE_CONSTRUCTION_PATTERNS) == {"indexed-read", "padded", "indexed-read-ordered"}
-    with pytest.raises(ValueError):
-        ov_moe_patterns(C, gemm_constexprs={}, gemm_num_sms=1, moe_construction="fixed-slot")
