@@ -4,7 +4,7 @@
     {"file": "verity_vllm/commit/committer/native_collect.py", "kind": "module", "symbol": "<module>", "detail": "lines", "count": 1805},
     {"file": "verity_vllm/commit/committer/native_host.py", "kind": "module", "symbol": "<module>", "detail": "lines", "count": 2399},
     {"file": "verity_vllm/replay/fold/fold.py", "kind": "module", "symbol": "<module>", "detail": "lines", "count": 1273},
-    {"file": "verity_vllm/compiler/frontend/rules/moe.py", "kind": "module", "symbol": "<module>", "detail": "lines", "count": 865},
+    {"file": "verity_vllm/tracing/rules/moe.py", "kind": "module", "symbol": "<module>", "detail": "lines", "count": 865},
     {"file": "verity_vllm/definitions/numerics/twins.py", "kind": "module", "symbol": "<module>", "detail": "lines", "count": 1015},
     {"file": "verity_vllm/definitions/registry/b1.py", "kind": "module", "symbol": "<module>", "detail": "lines", "count": 1146},
     {"file": "verity_vllm/definitions/numerics/derived_rows.py", "kind": "module", "symbol": "<module>", "detail": "lines", "count": 944},

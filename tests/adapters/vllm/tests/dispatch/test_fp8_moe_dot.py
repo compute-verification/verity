@@ -30,7 +30,7 @@ from verity.circuits.ops.boolean import versions as SW
 from verity.circuits.ops.prims import BlackwellE4m3QmmaDot32 as BW
 from verity.circuits.ops.prims import HopperE4m3QgmmaDot32 as HP
 
-from tests.compiler.frontend.test_boolean_fp8 import _flat, _inputs
+from tests.tracing.test_boolean_fp8 import _flat, _inputs
 from tests.dispatch.test_fp8_moe import (
     ONE,
     _bf16,

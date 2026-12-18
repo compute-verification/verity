@@ -168,9 +168,9 @@ def stand_ins(monkeypatch):
     monkeypatch.setitem(sys.modules, "torch", TORCH)
     monkeypatch.setitem(sys.modules, "vllm", types.ModuleType("vllm"))
     sys.modules["vllm"].__version__ = "0.28.1rc1.dev472+gd9105ea80"
-    inventory = types.ModuleType("verity_vllm.compiler.frontend.meta_inventory")
+    inventory = types.ModuleType("verity_vllm.tracing.meta_inventory")
     inventory.rank_inventory = lambda runner: {"rank": 0, "selections": {"runner": type(runner).__name__}}
-    monkeypatch.setitem(sys.modules, "verity_vllm.compiler.frontend.meta_inventory", inventory)
+    monkeypatch.setitem(sys.modules, "verity_vllm.tracing.meta_inventory", inventory)
     monkeypatch.setattr(RC, "_RECORDER", [])
     monkeypatch.setattr(RC, "_INSTALLED", [])
     Profiler.started = []

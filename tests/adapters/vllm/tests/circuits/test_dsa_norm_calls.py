@@ -17,7 +17,7 @@ from verity.circuits.ops.boolean import elementwise as EW
 from verity.circuits.ops.boolean import versions as SW
 from verity.circuits.program import Program
 
-from tests.compiler.frontend.test_boolean_fp8 import _flat, _inputs
+from tests.tracing.test_boolean_fp8 import _flat, _inputs
 from op_circuits.registry import boolean_dsa_norm as BN
 from op_circuits.registry import dsa_norm as DN
 

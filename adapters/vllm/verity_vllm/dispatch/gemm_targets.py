@@ -1,7 +1,7 @@
 """Registered GEMM *target specializations* of vLLM's batch-invariant `matmul_kernel_persistent` (pinned vLLM d9105ea80).
 
 One record per registered target arch family, read by every consumer through the `TargetProfile`
-(`TargetProfile.gemm_target()`): Bet A's construction (`verity_vllm.compiler.frontend.rules.bindings.gemm_pins_for` — the launch a
+(`TargetProfile.gemm_target()`): Bet A's construction (`verity_vllm.tracing.rules.bindings.gemm_pins_for` — the launch a
 GEMM node must show), the eager Match resolver (`verity_vllm.replay.patterns.GemmLaunch` / `gen_llama_patterns.GemmLaunchTuned` —
 the launch a captured GEMM must show), and the applicability manifest (`cb_a.derive_step.applicability_conditions` — the
 target facts the artifact requires).  There is no second table anywhere: the profiles / rules hold no tiling literal of

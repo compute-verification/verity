@@ -462,7 +462,7 @@ def test_gemm_num_sms_other_than_the_target_is_unsupported(host_sms, launch_sms)
 def test_gemm_target_profile_is_the_same_object_the_builder_pins():
     """[X-01 portability] One TargetProfile fact: the eager resolver's pin for a record captured on a 142-SM device equals
     `TargetProfile.from_gpu_document(header.gpu).num_sms`, which is what `TargetProfile.from_device()` yields on that host and what
-    Bet A's `gemm_pins_for` pins (`NUM_SMS == active TargetProfile.num_sms`, see tests/compiler/frontend/test_vllm_bindings_pins.py)."""
+    Bet A's `gemm_pins_for` pins (`NUM_SMS == active TargetProfile.num_sms`, see tests/tracing/test_vllm_bindings_pins.py)."""
     from verity_vllm.replay.patterns import target_of
     from verity_vllm.dispatch.target_profile import TargetProfile
     events, start = decode_step(num_sms=142)

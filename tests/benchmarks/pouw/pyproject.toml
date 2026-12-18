@@ -111,7 +111,7 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "tools/config/verity_c
           "verity/protocols/accounting/compute/pouw/prover/serving/pearl_c/window.py",
           "verity/protocols/accounting/compute/pouw/prover/kernels/pouw_cuda",
  "adapters/vllm/verity_vllm/records",
-          "adapters/vllm/verity_vllm/program/__init__.py", "adapters/vllm/verity_vllm/compiler/frontend/__init__.py",
+          "adapters/vllm/verity_vllm/program/__init__.py", "adapters/vllm/verity_vllm/tracing/__init__.py",
           "adapters/torch/verity_torch/frontend/correspond.py",
           "adapters/vllm/verity_vllm/dispatch/kernel_readback.py",
           "adapters/torch/verity_torch/frontend/provenance.py",

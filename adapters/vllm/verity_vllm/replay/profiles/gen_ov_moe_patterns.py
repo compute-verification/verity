@@ -436,7 +436,7 @@ class MoEFusedExperts:
 class MoEFusedExpertsPadded(MoEFusedExperts):
     """[`moe_construction = padded`] The SAME six kernels, the SAME pins and shape checks as `MoEFusedExperts` --
     folded to ONE `Compute(MoeFfnFixedL_v1{E,TOPK,VPT,H,I}, rows=M)` per token: `(PerRow(hidden), PerRow(logits), Shared(w13), Shared(w2))
-    -> PerRow(out)`.  This is the fold-side twin of the frontend's `PaddedMoeSumRule` (verity_vllm/compiler/frontend/rules/moe.py), so GM-01
+    -> PerRow(out)`.  This is the fold-side twin of the frontend's `PaddedMoeSumRule` (verity_vllm/tracing/rules/moe.py), so GM-01
     sees the record and the Build in the same vocabulary; which twin folds is the workload's DECLARED construction
     (`target.moe_construction`, a Program static of record, read from the manifest by run_config and passed down) -- never read off the
     trace, which is construction-agnostic (the engine ran the same kernels either way).

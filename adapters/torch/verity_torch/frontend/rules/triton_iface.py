@@ -1,6 +1,6 @@
 """The opaque node a DIRECT Triton launch becomes under export (CB-A). Pure torch: defines the op and its fake
 impl; the interception itself (patching `triton.runtime.jit.JITFunction.run` while exporting) lives in
-`verity_vllm/compiler/frontend/triton_capture.py`, where triton is importable.
+`verity_vllm/tracing/triton_capture.py`, where triton is importable.
 
     verity_cba::triton_launch(str kernel, Tensor(a!)[] tensors, str meta_json) -> ()
 

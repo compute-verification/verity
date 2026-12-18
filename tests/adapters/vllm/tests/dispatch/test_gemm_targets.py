@@ -302,7 +302,7 @@ def test_a_tagged_build_is_held_to_its_commit_through_the_read_back(monkeypatch)
     """A tagged vLLM's version carries no commit. The read-back's version has it (`vllm_build.vllm_revision`), so a profile at
     that commit is not refused for its revision, one at another commit is, and the bare version still is."""
     pytest.importorskip("torch")
-    from verity_vllm.compiler.frontend.export_compat import read_back_applied
+    from verity_vllm.tracing.export_compat import read_back_applied
     fake = fake_vllm.install(monkeypatch)
     fake["vllm"].__version__, fake["vllm.envs"].VLLM_BATCH_INVARIANT = "0.34.0rc1", True
     fake.set("vllm._version:__commit_id__", "g52aeb5806")
@@ -324,7 +324,7 @@ def test_a_tagged_build_is_held_to_its_commit_through_the_read_back(monkeypatch)
 def test_a_vllm_without_its_tuned_gemm_module_is_read_back_as_no_family_with_the_error(monkeypatch):
     """An answer the running vLLM can't give is read back as None, with the probe's error beside it."""
     pytest.importorskip("torch")
-    from verity_vllm.compiler.frontend.export_compat import read_back_applied
+    from verity_vllm.tracing.export_compat import read_back_applied
     fake_vllm.install(monkeypatch)
     assert "tuned_gemm_arch_family_error" not in read_back_applied()
     monkeypatch.setitem(sys.modules, "vllm.model_executor.determinism.batch_invariant_configs", None)
@@ -336,8 +336,8 @@ def test_a_vllm_without_its_tuned_gemm_module_is_read_back_as_no_family_with_the
 # -- Bet A: the GEMM rule's pins follow the registry (needs torch) ----------------------------------------------------------
 
 torch = pytest.importorskip("torch")
-from tests.compiler.frontend.test_vllm_bindings_pins import _gemm_meta  # noqa: E402
-from verity_vllm.compiler.frontend.rules import bindings as VB  # noqa: E402
+from tests.tracing.test_vllm_bindings_pins import _gemm_meta  # noqa: E402
+from verity_vllm.tracing.rules import bindings as VB  # noqa: E402
 
 
 @pytest.fixture

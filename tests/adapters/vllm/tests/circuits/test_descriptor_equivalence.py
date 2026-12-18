@@ -27,7 +27,7 @@ from tests.dispatch.descriptor_equivalence import (
     canonical_runs_by_leaf,
     compare,
 )
-from tests.compiler.frontend.test_running_example import Add16, Id16, Mul16
+from tests.tracing.test_running_example import Add16, Id16, Mul16
 
 V16 = Value(16)
 

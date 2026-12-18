@@ -282,7 +282,7 @@ def _compare(job: dict[str, Any]) -> dict[str, Any]:
     from op_circuits.numerics import fa2_relation
     from op_circuits.numerics import fa3_model as FM
     from verity_vllm.dispatch import targets as TG
-    from verity_vllm.compiler.frontend.rules import dsa_dense as vllm_dsa_dense
+    from verity_vllm.tracing.rules import dsa_dense as vllm_dsa_dense
     from verity_vllm.dispatch.vocab import PROFILE_B1_EAGER_V3
     from verity_vllm.dispatch.target_profile import TargetProfile
 

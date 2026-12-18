@@ -21,7 +21,7 @@ The Definition ids: on an Ampere-family step under FA2 the kinds are the accepte
 their Program digests do not move).  Every other combination binds the statics-lifted chains `Gemm_v2{K,N,DOT}` /
 `Attention_v2{T,NH,KVH,D,BN,DOT,INV}` (`b1.GemmV2`, `b1.AttentionV2`: the same bodies with the step and the epilogue as declared
 statics).  Three consumers read this module for "which registered function does
-this launch compute on the declared target": the Bet A builder (`verity_vllm.compiler.frontend.rules.bindings`), the eager Match resolver
+this launch compute on the declared target": the Bet A builder (`verity_vllm.tracing.rules.bindings`), the eager Match resolver
 (`verity_vllm.replay.patterns`) and, through the run header's recorded target, the collector.  The per-target correspondence (the workload's Match
 replay on the captured operands) is checked bit for bit, never a tolerance.
 """

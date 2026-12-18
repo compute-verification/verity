@@ -14,6 +14,6 @@
   "entries": [
     {"file": "verity_vllm/engine/fp8_checkpoint.py", "kind": "uncalled-command", "symbol": "<module>", "detail": "fp8-checkpoint"},
     {"file": "verity_vllm/check/topp_split_probe.py", "kind": "uncalled-command", "symbol": "<module>", "detail": "topp-split-probe"},
-    {"file": "verity_vllm/compiler/frontend/meta_inventory.py", "kind": "uncalled-command", "symbol": "<module>", "detail": "meta-inventory"}
+    {"file": "verity_vllm/tracing/meta_inventory.py", "kind": "uncalled-command", "symbol": "<module>", "detail": "meta-inventory"}
   ]
 }

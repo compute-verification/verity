@@ -312,7 +312,7 @@ def _build_kind(settings, M, N=H, rows=None):
     from types import SimpleNamespace
 
     from op_circuits.registry import tp_allreduce as T
-    from verity_vllm.compiler.frontend.rules.bindings import collectives as BC
+    from verity_vllm.tracing.rules.bindings import collectives as BC
     from verity_vllm.dispatch.vocab import vocabulary_for
 
     setting, route = T.served_route(settings, M, N)

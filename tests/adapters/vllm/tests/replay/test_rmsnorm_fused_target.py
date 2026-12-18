@@ -15,15 +15,15 @@ from tests.replay.test_patterns_synthetic import by_spec, context, decode_step
 from verity_vllm.replay.events import RunHeader
 from verity_vllm.replay.fold.resolver import StepContext, Unsupported, resolve_step
 from verity_vllm.replay.fold.tree import step_events
-from verity_vllm.compiler.frontend import derive_examples as ex
+from verity_vllm.tracing import derive_examples as ex
 from verity_vllm.dispatch import targets as T
-from verity_vllm.compiler.frontend.rules.bindings import (
+from verity_vllm.tracing.rules.bindings import (
     clear_observations,
     observe_target_profile,
 )
 from verity_vllm.dispatch.vocab import PROFILES
 from verity_vllm.dispatch.target_profile import DEFAULT_TARGET
-from verity_vllm.compiler.frontend.derive import derive_report
+from verity_vllm.tracing.derive import derive_report
 
 NON_BI = DEFAULT_TARGET.with_overrides(batch_invariant=False)
 GENERIC, EPS_INPUT = "RMSNormFusedCuda_v2{N=%d,EPS=1e-05}", "RMSNormFusedCuda_v4{N=%d}"

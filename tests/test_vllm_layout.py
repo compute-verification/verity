@@ -1,6 +1,8 @@
 """The vLLM adapter's layout: each piece of `verity_vllm` imports only the pieces at or below it, in the order `ORDER`
 (replay and check share a level; `adapter.py` and the other modules at the package's root are the top), and of the
-workspace's other distributions only `ALLOWED`. Every import counts, a function's own included (AST only)."""
+workspace's other distributions only `ALLOWED`. Every import counts, a function's own included (AST only). The tracer
+(`tracing/`, `TRACER`) is none of the pieces: it may import them all, and nothing of the package outside it imports it,
+so importing `adapter.py` loads none of it."""
 
 from __future__ import annotations
 
@@ -13,6 +15,8 @@ PACKAGE = ROOT / "adapters" / "vllm" / "verity_vllm"
 ORDER = (("base",), ("models",), ("dispatch",), ("recorder",), ("compiler",), ("replay", "check"))
 LEVEL = {piece: i for i, pieces in enumerate(ORDER) for piece in pieces}
 TOP = len(ORDER)
+TRACER = "tracing"
+LEVEL[TRACER] = TOP + 1
 #: the workspace's distributions a piece may import: the one at the root (`serves`) reads the input datasets too
 ALLOWED = {"verity", "verity_torch", "op_circuits"}
 ALLOWED_AT_TOP = ALLOWED | {"input_datasets"}
@@ -58,7 +62,9 @@ def test_each_piece_imports_only_the_pieces_at_or_below_it():
         for line, name in imports(f):
             parts = name.split(".")
             where = f"{f.relative_to(ROOT)}:{line} imports {name}"
-            if parts[0] == "verity_vllm" and level(parts) > mine:
+            if parts[0] == "verity_vllm" and parts[1:2] == [TRACER] and mine != LEVEL[TRACER]:
+                bad.append(f"{where}, the tracer: the served road reads no tracer; move what it needs to dispatch/ or models/")
+            elif parts[0] == "verity_vllm" and level(parts) > mine:
                 bad.append(f"{where}, a piece above its own: move the code it needs down to "
                            f"{'/'.join(ORDER[mine])} or below, or move this file up")
             elif parts[0] in others and parts[0] not in (ALLOWED_AT_TOP if mine == TOP else ALLOWED):

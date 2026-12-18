@@ -65,7 +65,7 @@ def test_a_capture_at_served_defaults_never_pins_a_switch_back() -> None:
     import ast
     from pathlib import Path
 
-    pinning = {"verity_vllm.compiler.frontend.meta", "verity_vllm.compiler.frontend.export_compat",
+    pinning = {"verity_vllm.tracing.meta", "verity_vllm.tracing.export_compat",
                "verity_vllm.replay.engine_profile", "pin", "apply_engine", "apply_target", "apply_env"}
     captures = [p for p in sorted((Path(__file__).parents[1] / "properties").glob("*_gpu.py")) if "served_defaults" in p.read_text()]
     assert len(captures) >= 7

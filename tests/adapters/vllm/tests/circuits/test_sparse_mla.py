@@ -13,7 +13,7 @@ from verity.circuits.evaluation import bits as BS
 from verity.circuits.evaluation.reference import evaluate
 from verity.circuits.ops.boolean import versions as SW
 
-from tests.compiler.frontend.test_boolean_fp8 import _flat, _inputs
+from tests.tracing.test_boolean_fp8 import _flat, _inputs
 from op_circuits.registry import b1, hopper
 from op_circuits.registry import boolean_sparse_mla as BM
 from op_circuits.registry import fa3_check_inf as F3

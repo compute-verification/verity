@@ -21,7 +21,7 @@ import pytest
 from verity.circuits import Program, bind
 from verity.circuits.evaluation import evaluate_region
 
-from tests.compiler.frontend.capture_check import coll_range as _coll_range
+from tests.tracing.capture_check import coll_range as _coll_range
 from op_circuits.numerics import fp8_twins
 from op_circuits.registry import fp8 as F
 from op_circuits.registry import prims as P

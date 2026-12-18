@@ -65,7 +65,7 @@ def card_facts(sku: str) -> tuple[tuple[int, int], int, str]:
 
 @dataclass(frozen=True)
 class TargetProfile:
-    """The declared target. Field semantics = what the builder APPLIES with it (see `verity_vllm.compiler.frontend.export_compat`):
+    """The declared target. Field semantics = what the builder APPLIES with it (see `verity_vllm.tracing.export_compat`):
 
     compute_capability  -> vLLM `current_platform.get_device_capability()` (instantiation AND export; selects the FA version, the
                            batch-invariant GEMM override family and the tuned-GEMM table)
@@ -128,7 +128,7 @@ class TargetProfile:
                            Program (a Program STATIC, declared-and-bound, NEVER attested: the record is construction-agnostic -- the same
                            trace serves both constructions).  `"indexed-read"` = MOE-01: router ->
                            TOPK indexed pair rows `MoeExpertGemm_v1` / `MoeExpertGemmW_v1` -> `MoeSum_v1`, the expert id an ordinary value
-                           operand (`verity_vllm.compiler.frontend.rules.moe` MOE-01 rules).  `"indexed-read-ordered"` (the default when
+                           operand (`verity_vllm.tracing.rules.moe` MOE-01 rules).  `"indexed-read-ordered"` (the default when
                            None) = MOE-01 with the router stated in its selection order over one committed softmax
                            (`MoeRouterTopKOrdered_v1`).  `"padded"` = the
                            fixed-slot construction: ONE `MoeFfnFixedL_v1{E,TOPK,VPT,H,I}` call per token over ALL E experts on their own
