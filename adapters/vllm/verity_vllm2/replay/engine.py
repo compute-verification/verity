@@ -5,13 +5,14 @@ from __future__ import annotations
 import dataclasses
 import importlib.metadata
 import os
+import struct
 from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 
-from ..advice import Arrive, Boundary, Header, Sampling, Step, served
+from ..advice import Arrive, Boundary, Header, Step, served
 from ..configuration import Configuration, Mode
 from ..errors import Refused
 from ..recorder import boundary as kv
@@ -42,9 +43,9 @@ COMPILATION = ("mode", "cudagraph_mode", "cudagraph_capture_sizes", "max_cudagra
 
 class SecondEngine(Protocol):
     def restore(self, layout: Layout, boundary: Boundary, waiting: Sequence[Arrive]) -> None:
-        """Put back the KV state ``layout`` holds at ``boundary``, with ``waiting`` the requests open there in waiting
-        order, each with its prompt and the tokens it emitted before the boundary's step; restart every rank's own
-        generators."""
+        """Put back the KV state ``layout`` holds at ``boundary`` (`recorder.boundary.read_boundary`): its block pool and
+        each rank's rows of its cached blocks, with ``waiting`` the requests open there in waiting order, each with its
+        prompt and the tokens it emitted before the boundary's step; restart every rank's own generators."""
         ...
 
     def step(self, step: Step, joining: Sequence[Arrive], finished: Collection[int],
@@ -79,7 +80,7 @@ class Engine:
         compilation = _compilation(arguments, configuration)
         from vllm import LLM
 
-        self.llm = LLM(**arguments, **REPLAY)
+        self.llm = LLM(**{**arguments, **REPLAY})
         self._configuration = configuration
         self._layout: Layout | None = None
         self._kept: tuple[Mapping[Moment, np.ndarray], ...] = ()
@@ -101,25 +102,17 @@ class Engine:
 
     def restore(self, layout: Layout, boundary: Boundary, waiting: Sequence[Arrive]) -> None:
         self._layout = layout
-        state = _state(layout.boundary(boundary.boundary), 0)
-        manager = self._scheduler().kv_cache_manager
-        size = self.llm.llm_engine.vllm_config.cache_config.block_size
-        moved: dict[int, int] = {}
+        state = kv.read_boundary(layout, boundary.boundary)
+        if (state.boundary, state.before_step) != (boundary.boundary, boundary.before_step) or \
+                [h.request for h in state.waiting] != [a.request for a in waiting]:
+            raise Refused("unsupplied", f"boundary {boundary.boundary}: the store's KV state is not the advice's")
+        self.llm.llm_engine.abort_request(list(self._scheduler().requests))
+        _pool(self._scheduler().kv_cache_manager.block_pool, state.pool)
+        self._each(_load, str(layout.directory), state)
         for arrive in waiting:
             request = self._add(arrive)
             request.append_output_token_ids([t for s, t in _pairs(layout.emitted(arrive.request))
                                              if s < boundary.before_step])
-            pages = state.pages.get(arrive.request, ())
-            if not pages:
-                continue
-            if not manager.allocate_slots(request, len(pages) * size):
-                raise Refused("unsupplied", f"boundary {boundary.boundary}: no room for request {arrive.request}'s pages")
-            groups = manager.get_block_ids(request.request_id)
-            if len(groups) != 1:
-                raise Refused("unsupplied", f"{len(groups)} KV cache groups; a boundary holds one page list a request")
-            moved |= dict(zip(pages, groups[0], strict=True))
-            manager.free(request)
-        self._each(_load, str(layout.boundary(boundary.boundary)), boundary.boundary, state.pages, moved)
 
     def step(self, step: Step, joining: Sequence[Arrive], finished: Collection[int],
              keep: Sequence[Collection[Moment]]) -> tuple[tuple[Observed, ...], ...]:
@@ -155,13 +148,16 @@ class Engine:
         """Add ``arrive``'s request, which finishes only when the advice says: no stop and no length of its own."""
         from vllm import SamplingParams
 
-        if arrive.sampling is not Sampling.GREEDY:
-            raise Refused("unsupplied", f"request {arrive.request} samples, and the store holds no sampling parameters")
         assert self._layout is not None, "restore comes before the first step"
         prompt = [t for (t,) in _words(self._layout.prompt(arrive.request), 1)]
+        try:
+            temperature, top_k, top_p, min_p = struct.unpack("<fiff", self._layout.sampling(arrive.request).read_bytes())
+        except (OSError, struct.error) as e:
+            raise Refused("unsupplied", f"request {arrive.request}'s sampling values: {e}") from e
         model_len = self.llm.llm_engine.vllm_config.model_config.max_model_len
         self.llm.llm_engine.add_request(str(arrive.request), {"prompt_token_ids": prompt},
-                                        SamplingParams(temperature=0.0, ignore_eos=True,
+                                        SamplingParams(temperature=temperature, top_k=top_k, top_p=top_p, min_p=min_p,
+                                                       seed=arrive.seed, ignore_eos=True,
                                                        max_tokens=model_len - len(prompt)))
         return self._scheduler().requests[str(arrive.request)]
 
@@ -215,12 +211,28 @@ def _compilation(arguments: Mapping[str, Any], configuration: Configuration) -> 
     return {name: value.name if name in ("mode", "cudagraph_mode") else value for name, value in fields.items()}
 
 
-def _state(directory: Path, rank: int) -> kv.KvState:
-    for path in sorted(p for p in directory.iterdir() if p.is_file()):
-        state = kv.read_boundary(path)
-        if state.rank == rank:
-            return state
-    raise Refused("unsupplied", f"{directory} holds no KV state of rank {rank}")
+def _pool(pool: Any, index: kv.Pool) -> None:
+    """Make the replay's block pool, with no block held, the served one ``index`` states: the same blocks hashed and
+    cached, and the same free order, so the scheduler resumes each waiting request from the prefix cache as serving
+    did after the boundary."""
+    from vllm.v1.core.block_pool import BlockHashToBlockMap
+    from vllm.v1.core.kv_cache_utils import FreeKVCacheBlockQueue
+
+    if len(pool.blocks) != index.blocks or pool.null_block.block_id != index.null or \
+            pool.get_num_free_blocks() != len(pool.blocks) - 1:
+        raise Refused("unsupplied", f"the replay's block pool ({len(pool.blocks)} blocks) is not the served one "
+                                    f"({index.blocks} blocks) with no block held")
+    blocks = pool.blocks
+    for b in blocks:
+        b.reset_hash()
+    for b, (h, n) in index.hashes.items():
+        blocks[b]._block_hash, blocks[b]._block_hash_num_tokens = bytes.fromhex(h), n
+    cache = BlockHashToBlockMap()
+    for h, v in index.cache:
+        cache._cache[bytes.fromhex(h)] = blocks[v] if isinstance(v, int) else {b: blocks[b] for b in v}
+    pool.cached_block_hash_to_block = cache
+    pool.cached_block_hashes_by_block = {b: {bytes.fromhex(h) for h in hs} for b, hs in index.more.items()}
+    pool.free_block_queue = FreeKVCacheBlockQueue([blocks[b] for b in index.free])
 
 
 def _words(path: Path, width: int) -> list[tuple[int, ...]]:
@@ -252,7 +264,7 @@ def _prepare_in(worker: Any, configuration: Configuration, compilation: Mapping[
 
     from vllm.config import CompilationMode, CUDAGraphMode
 
-    armed = pins.arm(configuration)
+    pins.arm(configuration)
     runner = worker.model_runner
     made = copy.copy(runner.compilation_config)
     for name, value in compilation.items():
@@ -273,29 +285,23 @@ def _prepare_in(worker: Any, configuration: Configuration, compilation: Mapping[
     if len(dispatchers) > 1 and runner.cudagraph_dispatcher.cudagraph_mode.mixed_mode() != CUDAGraphMode.NONE:
         # the drafter's own rule leaves its batches unpadded on an engine that runs eagerly
         dispatchers[1].initialize_cudagraph_keys(CUDAGraphMode.PIECEWISE)
-    return armed
+    return pins.armed(configuration.build.vllm)
 
 
-def _load_in(worker: Any, directory: str, boundary: int, pages: Mapping[int, tuple[int, ...]],
-             moved: Mapping[int, int]) -> None:
-    """Put this rank's KV rows of ``boundary`` back, each served page's rows at the page the replay gave it (``moved``),
-    and restart this rank's own generators. A layer's bytes are its rows of the pages in ascending order, each once."""
+def _load_in(worker: Any, directory: str, state: kv.KvState) -> None:
+    """Put this rank's rows of every block ``state`` caches back at the same block, in every part of its KV buffer
+    (all KV cache groups share it), and restart this rank's own generators."""
     import torch
 
-    rank = int(worker.rank)
-    state = _state(Path(directory), rank)
-    if state.boundary != boundary or dict(state.pages) != dict(pages):
-        raise Refused("unsupplied", f"rank {rank}: its KV state is not boundary {boundary}'s as rank 0 holds it")
-    served = sorted(moved)
-    context = worker.vllm_config.compilation_config.static_forward_context
-    for name, data in state.layers.items():
-        cache = context[name].kv_cache[0]
-        row = cache[0].numel() * cache.element_size()
-        if len(data) != row * len(served):
-            raise Refused("unsupplied", f"rank {rank}: layer {name} holds {len(data)} bytes, not {len(served)} pages")
-        rows = torch.frombuffer(bytearray(data), dtype=torch.uint8).view(cache.dtype).view(len(served), *cache.shape[1:])
-        at = torch.tensor([moved[p] for p in served], dtype=torch.long, device=cache.device)
-        cache.index_copy_(0, at, rows.to(cache.device))
+    runner = worker.model_runner
+    parts = kv.buffer_parts(list(runner.kv_caches), int(runner.kv_cache_config.num_blocks))
+    if tuple(int(p.shape[1]) for p in parts) != state.parts:
+        raise Refused("unsupplied", f"rank {int(worker.rank)}: KV parts of {[int(p.shape[1]) for p in parts]} bytes a "
+                                    f"block, the boundary's {list(state.parts)}")
+    for ids, part, data in kv.read_rows(Layout(Path(directory)), state, int(worker.rank)):
+        at = torch.tensor(ids, dtype=torch.long, device=parts[part].device)
+        rows = torch.frombuffer(bytearray(data), dtype=torch.uint8).view(len(ids), state.parts[part])
+        parts[part][at] = rows.to(parts[part].device)
     torch.manual_seed(SEED)
 
 

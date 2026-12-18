@@ -14,35 +14,35 @@ from verity_vllm2.advice import Boundary
 from verity_vllm2.compiler import circuit as C
 from verity_vllm2.compiler.plan import (Advised, CallId, Carried, Output, Planned, Slice, StepPlan, Tokens, Weights)
 from verity_vllm2.errors import Refused
-from verity_vllm2.kernels.kernel import Call, Entry, GridRule, Launch, Operation, Signature
+from verity_vllm2.kernels.kernel import Call, Entry, Launch, Operation, Signature
 from verity_vllm2.model.weights import Region
 
 GEMM16 = (G.Gemm, {"K": 16, "N": 256, **G.GEMM_AMPERE})
 NORM = (AR.AllReduceRmsNormMnnvl, {"WORLD": 2, "N": 256, "SHOT": 1, "CLUSTER": 1, "EPS": 1e-5, "FMA": True})
 GEMM8 = (G.Gemm, {"K": 256, "N": 8, **G.GEMM_AMPERE})
-SIG = Signature(symbol="k", entry=Entry.DISPATCHER, constants={}, warps=None, grid=GridRule.TOKENS, writes=(), scratch=(),
+SIG = Signature(symbol="k", entry=Entry.DISPATCHER, constants={}, warps=None, grid=(), writes=(), scratch=(),
                 hardware_order=None)
 
 
 def planned(op: Operation, defn: tuple, *sources: dict) -> Planned:
-    call = Call(definition=defn[0], statics=defn[1], inputs={}, outputs={})
+    call = Call(definition=defn[0], statics=defn[1], inputs={}, outputs={}, rows=None)
     return Planned(launch=Launch(signature=SIG, calls=(call,) * len(sources)), operation=op, layer=0, sources=sources)
 
 
 def rank_plan(step: int, rank: int, **edit: dict) -> tuple[Planned, ...]:
     def out(launch: int, call: int = 0, port: str = "o0") -> Output:
-        return Output(call=CallId(step=step, rank=rank, launch=launch, call=call), port=port, rows=None)
+        return Output(call=CallId(step=step, rank=rank, launch=launch, call=call), port=port, rows=None, columns=None)
 
-    gemm = {"x": (Tokens(request=0, rows=Slice(start=0, stop=1)),), "w": (Weights(region=f"r{rank}/up"),)}
-    norm = {"parts": (out(0, 0), out(0, 1)), "res": (out(0, 1),), "w": (Weights(region=f"r{rank}/norm"),)}
-    down = {"x": (out(1),), "w": (Weights(region=f"r{rank}/down"),)}
+    gemm = {"x": (Tokens(request=0, rows=Slice(start=0, stop=1)),), "w": (Weights(region=f"r{rank}/up", rows=None),)}
+    norm = {"parts": (out(0, 0), out(0, 1)), "res": (out(0, 1),), "w": (Weights(region=f"r{rank}/norm", rows=None),)}
+    down = {"x": (out(1),), "w": (Weights(region=f"r{rank}/down", rows=None),)}
     return (planned(Operation.LINEAR, GEMM16, gemm, gemm), planned(Operation.ALL_REDUCE_RMSNORM, NORM, {**norm, **edit}),
             planned(Operation.LINEAR, GEMM8, down))
 
 
 def plans(steps: int, **edit: dict) -> list[StepPlan]:
     return [StepPlan(step=s, replay_block=s, launches=tuple(rank_plan(s, r, **edit) for r in range(2)),
-                     emits={0: Output(call=CallId(step=s, rank=0, launch=2, call=0), port="o0", rows=None)})
+                     emits={0: (Output(call=CallId(step=s, rank=0, launch=2, call=0), port="o0", rows=None, columns=None),)})
             for s in range(steps)]
 
 
@@ -87,12 +87,12 @@ def test_the_description_does_not_grow_with_its_members() -> None:
 
 @pytest.mark.parametrize(("edit", "kind"), [
     ({"res": (Carried(cache="kv", rank=0, layer=0, request=0, rows=Slice(start=0, stop=1)),)}, "carried"),
-    ({"res": (Output(call=CallId(step=0, rank=1, launch=0, call=0), port="o0", rows=None),)}, "peer"),
-    ({"res": (Output(call=CallId(step=0, rank=0, launch=0, call=0), port="o0", rows=Slice(start=0, stop=1)),)}, "partial"),
-    ({"res": (Advised(bits=16),)}, "width"),
-    ({"res": (Advised(bits=16 * 256), Tokens(request=0, rows=Slice(start=0, stop=1)))}, "mixed"),
-    ({"w": (Weights(region="r0/down"),)}, "registered-width"),
-    ({"parts": (Output(call=CallId(step=0, rank=0, launch=0, call=0), port="o0", rows=None),)}, "partial"),
+    ({"res": (Output(call=CallId(step=0, rank=1, launch=0, call=0), port="o0", rows=None, columns=None),)}, "peer"),
+    ({"res": (Output(call=CallId(step=0, rank=0, launch=0, call=0), port="o0", rows=Slice(start=0, stop=1), columns=None),)}, "partial"),
+    ({"res": (Advised(rows=1),)}, "width"),
+    ({"res": (Advised(rows=256), Tokens(request=0, rows=Slice(start=0, stop=1)))}, "mixed"),
+    ({"w": (Weights(region="r0/down", rows=None),)}, "registered-width"),
+    ({"parts": (Output(call=CallId(step=0, rank=0, launch=0, call=0), port="o0", rows=None, columns=None),)}, "partial"),
 ])
 def test_each_unstatable_form_is_refused_by_name_with_its_count(edit: dict, kind: str) -> None:
     """A form Core cannot state is refused before any circuit is built, naming the kind and how many port reads."""
@@ -106,7 +106,7 @@ def test_each_unstatable_form_is_refused_by_name_with_its_count(edit: dict, kind
 def test_advice_rows_are_named_free_and_a_step_outside_its_replay_block_is_refused() -> None:
     """A value the hardware decides is a free row of kind advice; a plan in a replay block that does not hold its
     step is refused ``advice-malformed``."""
-    c = emit(1, res=(Advised(bits=16 * 256),)).circuit
+    c = emit(1, res=(Advised(rows=256),)).circuit
     assert {(f.port, f.kind) for f in c.free} == {("res", "advice")}
     with pytest.raises(Refused) as e:
         C.circuit("epoch", plans(2), [Boundary(boundary=0, before_step=0)], REGIONS)

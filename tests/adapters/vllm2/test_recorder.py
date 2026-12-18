@@ -88,10 +88,10 @@ def test_every_pin_and_recorder_role_has_one_site_at_the_supported_build() -> No
         assert H.site(CONFIGURATION.build.vllm, role).kind == "around"
 
 
-def first(capture_sizes: tuple[int, ...] = (8, 16)) -> A.Header:
+def first(capture_sizes: tuple[int, ...] = (8, 16), drafting: C.Drafting | None = None) -> A.Header:
     c = CONFIGURATION
     return A.Header(configuration=c.name, vllm=c.build.vllm, libraries={}, devices=(), mode=c.mode,
-                    kv_cache_dtype=c.kv_cache_dtype, drafting=None, capture_sizes=capture_sizes, engine={},
+                    kv_cache_dtype=c.kv_cache_dtype, drafting=drafting, capture_sizes=capture_sizes, engine={},
                     environment={}, pins=())
 
 
@@ -108,8 +108,9 @@ class Scheduler:
         self.finish = wraps["scheduler-finish-requests"](lambda s, ids, status, done: done)
 
 
-def request(rid: str, prompt: list[int], temperature: float = 0.0, seed: int | None = None) -> NS:
-    return NS(request_id=rid, all_token_ids=prompt, sampling_params=NS(temperature=temperature, seed=seed))
+def request(rid: str, prompt: list[int], temperature: float = 0.0, seed: int | None = None, **unrecorded: Any) -> NS:
+    return NS(request_id=rid, all_token_ids=prompt, sampling_params=NS(
+        temperature=temperature, seed=seed, top_k=0, top_p=1.0, min_p=0.0, **{**T.UNRECORDED, **unrecorded}))
 
 
 def output(new: dict[str, int], cached: dict[str, int], scheduled: dict[str, int],
@@ -125,11 +126,11 @@ def emitted(*outs: tuple[str, list[int], int | None]) -> dict[int, NS]:
     return {0: NS(outputs=[NS(request_id=r, new_token_ids=t, finish_reason=f) for r, t, f in outs])}
 
 
-def epoch(tmp_path: Path) -> tuple[Layout, Any, T.Trace]:
+def epoch(tmp_path: Path, drafting: C.Drafting | None = None) -> tuple[Layout, Any, T.Trace]:
     layout = Layout(tmp_path / "0")
     layout.directory.mkdir()
     out = open(layout.advice, "xb")
-    return layout, out, T.Trace(None, layout, out, first())  # type: ignore[arg-type]
+    return layout, out, T.Trace(None, layout, out, first(drafting=drafting))  # type: ignore[arg-type]
 
 
 def test_scheduler_calls_become_advice_that_reads_back(tmp_path: Path) -> None:
@@ -152,13 +153,22 @@ def test_scheduler_calls_become_advice_that_reads_back(tmp_path: Path) -> None:
         A.Arrive(request=0, before_step=0, prompt_tokens=3, sampling=A.Sampling.GREEDY, seed=None),
         A.Arrive(request=1, before_step=0, prompt_tokens=2, sampling=A.Sampling.RANDOM, seed=3),
         A.Step(step=0, spans=(A.Span(request=1, start=1, length=1), A.Span(request=0, start=0, length=3)),
-               cached={1: 1}, preempted=(), launch_tokens=8),
+               cached={1: 1}, preempted=(), launch_tokens=8, accepted={}),
         A.Finish(request=1, after_step=0, reason="stop"),
-        A.Step(step=1, spans=(A.Span(request=0, start=3, length=1),), cached={}, preempted=(), launch_tokens=8),
+        A.Step(step=1, spans=(A.Span(request=0, start=3, length=1),), cached={}, preempted=(), launch_tokens=8,
+               accepted={}),
         A.Finish(request=0, after_step=1, reason="abort"),
         A.Close(before_step=2)]
     assert layout.prompt(0).read_bytes() == struct.pack("<3I", 5, 6, 7)
     assert layout.emitted(0).read_bytes() == struct.pack("<4I", 0, 11, 1, 13)
+    assert layout.sampling(1).read_bytes() == struct.pack("<fiff", 0.7, 0, 1.0, 0.0)
+
+
+def test_a_request_that_sets_an_unrecorded_sampling_parameter_is_refused(tmp_path: Path) -> None:
+    _, _, trace = epoch(tmp_path)
+    s = Scheduler(trace)
+    with pytest.raises(Refused, match="unrecorded-sampling: request a sets repetition_penalty"):
+        s.add(s, request("a", [1], repetition_penalty=1.1))
 
 
 def test_rows_outside_the_model_runners_order_are_refused(tmp_path: Path) -> None:
@@ -173,8 +183,9 @@ def test_rows_outside_the_model_runners_order_are_refused(tmp_path: Path) -> Non
 
 
 def test_a_step_scheduled_before_drafts_were_checked_starts_at_the_accepted_count(tmp_path: Path) -> None:
-    """Under async scheduling the scheduler counts every draft token of the step in flight as accepted."""
-    layout, out, trace = epoch(tmp_path)
+    """Under async scheduling the scheduler counts every draft token of the step in flight as accepted; a span past
+    the prompt verifies drafts, and accepted all it sampled but one."""
+    layout, out, trace = epoch(tmp_path, C.Drafting(method="mtp", tokens=3))
     s = Scheduler(trace)
     trace.scheduler = s
     s.add(s, request("a", [1, 2]))
@@ -188,6 +199,7 @@ def test_a_step_scheduled_before_drafts_were_checked_starts_at_the_accepted_coun
     out.close()
     steps = [r for r in map(lambda x: A.parse(x + b"\n"), layout.advice.read_bytes().splitlines()) if isinstance(r, A.Step)]
     assert [s.spans[0].start for s in steps] == [0, 2, 4]
+    assert [dict(s.accepted) for s in steps] == [{}, {0: 1}, {0: 0}]
 
 
 def test_the_header_states_the_devices_pins_and_settings() -> None:
@@ -195,11 +207,11 @@ def test_the_header_states_the_devices_pins_and_settings() -> None:
     major, minor = int(c.card.arch[3:-2]), int(c.card.arch[-2])
     facts = [(r, c.card.drivers[0], major, minor, c.card.sms, tuple(P.required(c))) for r in reversed(range(c.world))]
     engine = {**c.engine, "block_size": 64, "enable_prefix_caching": True}
-    scheduler = type(str(c.engine["scheduler"]), (), {})()
-    core = NS(scheduler=scheduler, model_executor=NS(collective_rpc=lambda f, args: facts), vllm_config=NS(
+    core = NS(scheduler=None, model_executor=NS(collective_rpc=lambda f, args: facts), vllm_config=NS(
         speculative_config=NS(method="mtp", num_speculative_tokens=c.drafting.tokens) if c.drafting else None,
         compilation_config=NS(cudagraph_mode=NS(name="FULL_AND_PIECEWISE"), cudagraph_capture_sizes=c.capture_sizes),
-        scheduler_config=NS(max_num_seqs=engine["max_num_seqs"], max_num_batched_tokens=engine["max_num_batched_tokens"]),
+        scheduler_config=NS(max_num_seqs=engine["max_num_seqs"], max_num_batched_tokens=engine["max_num_batched_tokens"],
+                            async_scheduling=engine["async_scheduling"]),
         cache_config=NS(block_size=64, enable_prefix_caching=True, cache_dtype="fp8_e4m3"),
         model_config=NS(dtype="torch.bfloat16")))
     environ = {**c.environment, "HOME": "/root"}
@@ -228,7 +240,7 @@ def test_a_boundary_reads_back_as_it_was_copied_out(tmp_path: Path) -> None:
         (where / B.INDEX).write_text(B._index(state))
         assert B.read_boundary(layout, 0) == state
         rows = {(ids, part): data for ids, part, data in B.read_rows(layout, state, 0)}
-        for part, view in enumerate(B._parts(caches, blocks)):
+        for part, view in enumerate(B.buffer_parts(caches, blocks)):
             assert rows[((1, 4), part)] == bytes(view[[1, 4]].numpy().tobytes())
 
 

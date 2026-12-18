@@ -68,14 +68,6 @@ class ViewRule(enum.Enum):
     PAGED = "paged"
 
 
-class GridRule(enum.Enum):
-    """How a launch's grid follows from its shape."""
-
-    TOKENS = "tokens"
-    HEADS = "heads"
-    PERSISTENT = "persistent"
-
-
 @dataclass(frozen=True, kw_only=True)
 class Canonical:
     """A hardware-decided order serving makes canonical, by the engine pin ``pin``."""

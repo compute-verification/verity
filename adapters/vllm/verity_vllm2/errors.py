@@ -19,11 +19,13 @@ Reason = Literal[
     "no-kernel",
     "advice-malformed",
     "unseeded-sampling",
+    "unrecorded-sampling",
     "advice-over-cap",
     "unstatable-wiring",
     "launch-diverged",
     "epoch-open",
     "unsupplied",
+    "unreleased",
 ]
 
 REASONS: Mapping[Reason, str] = {
@@ -41,12 +43,14 @@ REASONS: Mapping[Reason, str] = {
     "no-kernel": "no kernel computes an operation the model needs on this configuration",
     "advice-malformed": "an advice line is not one record in its one spelling, or the records are out of order",
     "unseeded-sampling": "a request that samples arrived without a seed",
+    "unrecorded-sampling": "a request sets a sampling parameter the store does not hold away from vLLM's default",
     "advice-over-cap": "the epoch's advice is longer than the registered compiler's cap",
     "unstatable-wiring": "the plan reads a value in a form Core's circuit cannot state: a partial or strided read, a value "
                          "carried across steps, or a slice received from another rank",
     "launch-diverged": "a launch the second engine made differs from the one the plan names at that place",
     "epoch-open": "the epoch's circuit was asked for before the epoch ended",
     "unsupplied": "a block's values cannot be supplied",
+    "unreleased": "the store did not delete an epoch's values",
 }
 
 

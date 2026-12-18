@@ -31,7 +31,6 @@ from verity_vllm2.kernels.kernel import (
     Arg,
     Call,
     Entry,
-    GridRule,
     Launch,
     Operand,
     Operation,
@@ -91,7 +90,7 @@ class StandIn:
                            outputs=outputs, rows=range(i, i + 1) if per_row else None)
                       for i in (real if per_row else [0]))
         sig = Signature(symbol=self.operation.value, entry=Entry.DISPATCHER, constants={}, warps=None,
-                        grid=GridRule.TOKENS, writes=(), scratch=(), hardware_order=None)
+                        grid=(), writes=(), scratch=(), hardware_order=None)
         return (Launch(signature=sig, calls=calls),)
 
 

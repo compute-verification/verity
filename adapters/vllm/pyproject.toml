@@ -17,6 +17,7 @@ dependencies = [
 verity_carried_pool = "verity_vllm.recorder.carried_pool:register"
 verity_cut = "verity_vllm.recorder.cut_plugin:register"
 verity_epoch = "verity_vllm.recorder.epoch_plugin:register"
+verity_vllm2 = "verity_vllm2.recorder.plugin:register"
 
 [project.optional-dependencies]
 # The CPU half (compare / replay / gates / derivation tests) needs torch; the pod runtime adds vLLM through pod_bootstrap.sh.

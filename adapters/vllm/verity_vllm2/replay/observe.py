@@ -18,12 +18,8 @@ from torch.utils._python_dispatch import TorchDispatchMode
 from ..errors import Refused
 from ..kernels.kernel import Entry
 from ..recorder import hooks
-from .align import Observed, Storage
+from .align import ALLOCATIONS, Observed, Storage, computes
 from .values import Moment
-
-UNINITIALIZED = frozenset({"aten.empty", "aten.empty_like", "aten.empty_strided", "aten.empty_permuted",
-                           "aten.new_empty", "aten.new_empty_strided"})
-"""Dispatcher ops that allocate and write nothing: not observed."""
 
 TRITON = ("triton.runtime.jit", "JITFunction.run")
 """Where every direct Triton launch passes, with its arguments, grid and options."""
@@ -52,11 +48,13 @@ class Observer:
     signature names it, a returned value ``return``, an item of a list, tuple or dict ``name.key``. Views,
     uninitialized allocations and ops that write no tensor are not observed; an op with a re-entry site is observed as
     the launches its registered body makes; a dispatcher op inside which a launch is observed is observed as that
-    launch alone; inside a Python entry nothing but the entry is observed."""
+    launch alone; inside a Python entry nothing but the entry is observed. A moment's launch counts only the observed
+    operations that compute (`align.computes`), so it is the index of the planned launch it aligns with."""
 
     def __init__(self, build: str, rank: int, keep: Collection[Moment]) -> None:
         self._build, self._rank, self._keep = build, rank, frozenset(keep)
         self._launches: list[Observed] = []
+        self._computed = 0
         self._kept: dict[Moment, np.ndarray] = {}
         self._frames: list[_Frame] = []
         self._active = 0
@@ -183,7 +181,7 @@ class Observer:
         if known is None:
             schema = func._schema
             writes = any(a.alias_info is not None and a.alias_info.is_write for a in schema.arguments)
-            known = (not func.is_view and name not in UNINITIALIZED
+            known = (not func.is_view and name not in ALLOCATIONS
                      and (writes or any("Tensor" in str(r.type) for r in schema.returns)))
             self._computes[func] = known
         return known
@@ -192,7 +190,7 @@ class Observer:
                  warps: Callable[[], int | None] = lambda: None, grid: tuple[int, ...] = ()) -> Any:
         for outer in self._frames:
             outer.inner = True
-        frame = _Frame(index=len(self._launches))
+        frame = _Frame(index=self._computed)
         before = dict(_tensors(named))
         frame.before = {a: _copy(t) for a, t in before.items() if (frame.index, a, False) in self._keep}
         self._frames.append(frame)
@@ -203,13 +201,16 @@ class Observer:
         if frame.inner:
             return out
         tensors = before | dict(_tensors({"return": out}))
-        for argument, words in frame.before.items():
-            self._kept[frame.index, argument, False] = words
-        for argument, tensor in tensors.items():
-            if (frame.index, argument, True) in self._keep:
-                self._kept[frame.index, argument, True] = _copy(tensor)
-        self._launches.append(Observed(symbol=symbol, entry=entry, constants=dict(_constants(named)), warps=warps(),
-                                       grid=grid, arguments={a: self.storage(t) for a, t in tensors.items()}))
+        observed = Observed(symbol=symbol, entry=entry, constants=dict(_constants(named)), warps=warps(), grid=grid,
+                            arguments={a: self.storage(t) for a, t in tensors.items()})
+        self._launches.append(observed)
+        if computes(observed):
+            self._computed += 1
+            for argument, words in frame.before.items():
+                self._kept[frame.index, argument, False] = words
+            for argument, tensor in tensors.items():
+                if (frame.index, argument, True) in self._keep:
+                    self._kept[frame.index, argument, True] = _copy(tensor)
         return out
 
 

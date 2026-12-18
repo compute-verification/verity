@@ -24,6 +24,7 @@ from verity_vllm2.kernels.kernel import (
     Call,
     Entry,
     Launch,
+    Operand,
     Operation,
     Rows,
     Signature,
@@ -57,13 +58,14 @@ def stand_in(ports: Iterable[str]) -> PrimitiveDefinition:
 
 
 def arg(name: str, view: ViewRule = ROW) -> Arg:
-    return Arg(argument=name, rows=Rows.PER_TOKEN, view=view)
+    return Arg(argument=name, rows=Rows.PER_TOKEN, view=view, holds=Operand(name=name))
 
 
 def win(name: str, start: tuple[int, ...], size: tuple[int, ...], order: tuple[int, ...] | None = None,
         repeat: int = 1, view: ViewRule = ROW) -> Arg:
     order = tuple(range(len(start))) if order is None else order
-    return Arg(argument=name, rows=(Window(start=start, size=size, order=order, repeat=repeat),), view=view)
+    return Arg(argument=name, rows=(Window(start=start, size=size, order=order, repeat=repeat),), view=view,
+               holds=Operand(name=name))
 
 
 @dataclass
@@ -97,7 +99,7 @@ class Plan:
 
     def out(self, launch: int, port: str, call: int = 0, rows: Slice | None = None, rank: int | None = None) -> Output:
         return Output(call=CallId(step=self.step, rank=self.rank if rank is None else rank, launch=launch, call=call),
-                      port=port, rows=rows)
+                      port=port, rows=rows, columns=None)
 
     def peers(self, launch: int, port: str) -> tuple[Output, ...]:
         return tuple(self.out(launch, port, rank=r) for r in range(self.ranks))
@@ -112,14 +114,14 @@ def glm(p: Plan, tokens: int) -> None:
     """GLM-5.3's MoE layer: the bf16 gate, the fp8 shared expert, the sigmoid router and the fp8 routed experts."""
     if tokens > 16:
         gate = p.launch("aten.mm.dtype", [({"x": (arg("self"), (BEFORE,)),
-                                             "w": (win("mat2", (0, 0), (6144, 256), (1, 0)), (Weights(region="gate"),))},
+                                             "w": (win("mat2", (0, 0), (6144, 256), (1, 0)), (Weights(region="gate", rows=None),))},
                                             {"out": arg("return")})], ("return",))
     else:
         gate = p.launch(LL_BF16, [({"x": (arg("hidden_states"), (BEFORE,)),
-                                     "w": (arg("router_weight"), (Weights(region="gate"),))}, {"out": arg("return")})],
+                                     "w": (arg("router_weight"), (Weights(region="gate", rows=None),))}, {"out": arg("return")})],
                         ("return",), op=gate_entry(p))
     deepgemm = "vllm.dynamic_flashinfer_deepgemm_blockscale_gemm.default"
-    w = (Weights(region="w"),)
+    w = (Weights(region="w", rows=None),)
     gu = p.launch(deepgemm, [({"x": (arg("input"), (BEFORE,)), "w": (arg("weight"), w), "ws": (arg("weight_scale"), w)},
                               {"y": arg("return")})], ("return",))
     act = p.launch("_C.silu_and_mul.default", [({"gu": (arg("input"), (p.out(gu, "y"),))}, {"out": arg("result")})],
@@ -182,7 +184,7 @@ def experts(p: Plan, router: int, tokens: int, k: int, activation: tuple[Source,
     gate-up GEMM reading each token's row once for each of its ``k`` routed pairs."""
     if tokens > 1:
         p.launch("_moe_C.moe_align_block_size.default", (), ("sorted_token_ids", "experts_ids", "num_tokens_post_pad"))
-    w = (Weights(region="experts"),)
+    w = (Weights(region="experts", rows=None),)
     rows = {"xq": ("a_ptr", widths[0], activation[0])} if len(activation) == 2 else {"x": ("a_ptr", widths[0], activation[0])}
     if len(activation) == 2:
         rows["sx"] = ("a_scale_ptr", widths[1], activation[1])
@@ -200,7 +202,7 @@ def qwen(p: Plan, tokens: int, hidden: int, logits: int | None) -> None:
     the logits GEMM with its all-gather."""
     matmul = "vllm.model_executor.determinism.batch_invariant.matmul_kernel_persistent"
     gate = p.launch(matmul, [({"x": (arg("a_ptr"), (BEFORE,)),
-                               "w": (win("b_ptr", (0, 0), (hidden, 128), (1, 0)), (Weights(region="gate"),))},
+                               "w": (win("b_ptr", (0, 0), (hidden, 128), (1, 0)), (Weights(region="gate", rows=None),))},
                               {"out": arg("c_ptr")})], ("c_ptr",))
     router = p.launch("_moe_C.topk_softmax.default", [({"logits": (arg("gating_output"), (p.out(gate, "out"),))},
                                                        {"weights": arg("topk_weights"), "ids": arg("topk_indices")})],
@@ -209,7 +211,7 @@ def qwen(p: Plan, tokens: int, hidden: int, logits: int | None) -> None:
     up = len(p.launches) - 1
     act = p.launch("_C.silu_and_mul.default", [({"gu": (arg("input"), (p.out(up, "out"),))}, {"out": arg("result")})],
                    ("result",))
-    w = (Weights(region="experts"),)
+    w = (Weights(region="experts", rows=None),)
     down = p.launch(FUSED_MOE, [({"x": (arg("a_ptr"), (p.out(act, "out"),)),
                                   "e": (Wired(launch=router, call=0, port="ids"), (p.out(router, "ids"),)),
                                   "g": (arg("topk_weights_ptr"), (p.out(router, "weights"),)), "w": (arg("b_ptr"), w)},
@@ -220,7 +222,7 @@ def qwen(p: Plan, tokens: int, hidden: int, logits: int | None) -> None:
              ("return",))
     if logits is not None:
         head = p.launch(matmul, [({"x": (arg("a_ptr"), (BEFORE,)),
-                                   "w": (win("b_ptr", (0, 0), (hidden, logits), (1, 0)), (Weights(region="head"),))},
+                                   "w": (win("b_ptr", (0, 0), (hidden, logits), (1, 0)), (Weights(region="head", rows=None),))},
                                   {"out": arg("c_ptr")})], ("c_ptr",))
         p.launch("vllm.all_gather.default", [({"parts": (arg("tensor"), p.peers(head, "out"))}, {"out": arg("return")})],
                  ("return",))
@@ -240,7 +242,7 @@ def llama(p: Plan) -> None:
             cache = (Carried(cache="kv", rank=p.rank, layer=0, request=i, rows=Slice(start=0, stop=n)),)
             kv.append(({"k": (win("k_ptr", (block, 0, h, 0), (1, n, 1, 128), view=PAGED), cache),
                         "v": (win("v_ptr", (block, 0, h, 0), (1, n, 1, 128), view=PAGED), cache),
-                        "sk": (win("ks_ptr", (h,), (1,)), (Weights(region="k_scale"),))},
+                        "sk": (win("ks_ptr", (h,), (1,)), (Weights(region="k_scale", rows=None),))},
                        {o: win(f"{o}_ptr", (i, h, 0, 0), (1, 1, n, 128)) for o in ("kq", "vq")}
                        | {o: win(f"{o}_ptr", (i, h, 0), (1, 1, 128)) for o in ("sv", "v0")}))
     quant = p.launch("verity_vllm.engine.int8_attention_triton.kv_rows", kv, ("kq_ptr", "vq_ptr", "sv_ptr", "v0_ptr"))
@@ -251,7 +253,7 @@ def llama(p: Plan) -> None:
             c, prefix = i * 8 + h // 4, Slice(start=0, stop=pos + 1)
             rows.append(({"q": (win("q_ptr", (t, h, 0), (1, 1, 128)), (BEFORE,)),
                           "kq": (win("k_ptr", (i, h // 4, 0, 0), (1, 1, pos + 1, 128)), (p.out(quant, "kq", c, prefix),)),
-                          "sk": (win("ks_ptr", (h // 4,), (1,)), (Weights(region="k_scale"),)),
+                          "sk": (win("ks_ptr", (h // 4,), (1,)), (Weights(region="k_scale", rows=None),)),
                           "vq": (win("v_ptr", (i, h // 4, 0, 0), (1, 1, pos + 1, 128)), (p.out(quant, "vq", c, prefix),)),
                           "sv": (win("sv_ptr", (i, h // 4, 0), (1, 1, 128)), (p.out(quant, "sv", c),)),
                           "v0": (win("v0_ptr", (i, h // 4, 0), (1, 1, 128)), (p.out(quant, "v0", c),))},

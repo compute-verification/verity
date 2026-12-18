@@ -164,7 +164,7 @@ def copy_out(caches: Sequence[torch.Tensor], blocks: int, ids: Sequence[int], st
     ``unsupplied`` where the views are of several allocations or leave bytes of it to no block."""
     import torch
 
-    parts = _parts(caches, blocks)
+    parts = buffer_parts(caches, blocks)
     pick = torch.as_tensor(list(ids), dtype=torch.long, device=parts[0].device)
     tmp = stem.with_suffix(".bin.tmp")
     with open(tmp, "wb") as f:
@@ -178,7 +178,7 @@ def copy_out(caches: Sequence[torch.Tensor], blocks: int, ids: Sequence[int], st
     return widths
 
 
-def _parts(caches: Sequence[torch.Tensor], blocks: int) -> list[torch.Tensor]:
+def buffer_parts(caches: Sequence[torch.Tensor], blocks: int) -> list[torch.Tensor]:
     """The KV buffer as bytes: its parts in address order, each a view of a row a block. A layer's view puts block b at
     its first byte plus b strides, so a part is what the layers whose blocks are a same stride apart address in a
     block, joined where they touch: one part where the buffer is block-major, one a layer where it is layer-major."""

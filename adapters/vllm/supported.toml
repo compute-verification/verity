@@ -31,7 +31,8 @@ method = "mtp"
 tokens = 5
 
 [glm53-fp8-b300-tp8-mtp5.engine]
-scheduler = "AsyncScheduler"
+async_scheduling = true
+enable_prefix_caching = true
 max_num_seqs = 1024
 max_num_batched_tokens = 16384
 
