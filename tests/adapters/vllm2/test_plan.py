@@ -30,6 +30,7 @@ from verity_vllm2.errors import Refused
 from verity_vllm2.kernels.kernel import (
     Arg,
     Call,
+    Canonical,
     Entry,
     Launch,
     Operand,
@@ -74,6 +75,8 @@ STAND_INS: dict[Operation, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ..
     O.ACCEPT: (("logits", "drafts"), (), ("tokens",), False),
     O.DRAFT_SELECT: (("logits",), (), ("tokens",), False),
 }
+ORDERED: dict[Operation, Canonical] = {}
+"""The stand-ins whose launches a pin orders."""
 INDEXING: dict[Operation, tuple[tuple[str, ...], tuple[str, ...]]] = {
     O.NORM_ROPE: (("wk",), ("keys",)), O.QUERY: (("iq", "wk"), ("iq_fp8", "iw"))}
 """What a fused operation also reads and writes where its layer indexes in the pass."""
@@ -98,7 +101,7 @@ class StandIn:
                            outputs=outputs, rows=range(i, i + 1) if per_row else None)
                       for i in (real if per_row else [0]))
         sig = Signature(symbol=self.operation.value, entry=Entry.DISPATCHER, constants={}, warps=None,
-                        grid=(), writes=(), scratch=(), hardware_order=None)
+                        grid=(), writes=(), scratch=(), hardware_order=ORDERED.get(self.operation))
         return (Launch(signature=sig, calls=calls),)
 
 
@@ -314,10 +317,25 @@ def test_the_compiler_refuses_advice_past_its_cap_and_a_circuit_before_the_close
 def test_the_digest_covers_the_compilers_source_and_its_configuration() -> None:
     d = epoch.digest(C)
     assert len(d) == 128 and d == epoch.digest(C) and d != epoch.digest(dataclasses.replace(C, world=4))
-    sources = {str(p.relative_to(epoch.PACKAGE)) for p in epoch._closure(Path(epoch.__file__).resolve())}
-    assert {"compiler/plan.py", "compiler/circuit.py", "kernels/dispatch.py", "model/describe.py"} <= sources
+    sources = set(epoch._closure(Path(epoch.__file__).resolve()))
+    assert {"compiler/plan.py", "compiler/circuit.py", "kernels/dispatch.py", "model/describe.py",
+            "op_circuits.registry.dsa", "op_circuits.registry.spec", "verity.circuits.defs"} <= sources
 
 
 def test_stand_ins_cover_every_operation() -> None:
     assert set(STAND_INS) == set(Operation) - {O.ATTENTION, O.ADD_RMSNORM}
+
+
+def test_a_launch_ordered_by_a_pin_serving_did_not_arm_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A hardware-decided order a kernel states canonical by a pin is planned only where the header lists it armed."""
+    monkeypatch.setitem(ORDERED, O.ADD, Canonical(pin="p"))
+    records: list[A.Record] = [REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL]
+    armed = epoch.Compiler(C, D, MODELS, (), 1 << 20)
+    for r in [header(C, pins=("p",)), *records]:
+        armed.feed(r)
+    unarmed = epoch.Compiler(C, D, MODELS, (), 1 << 20)
+    with pytest.raises(Refused) as e:
+        for r in [header(C), *records]:
+            unarmed.feed(r)
+    assert e.value.reason == "pin-missing" and "'p'" in e.value.detail
 

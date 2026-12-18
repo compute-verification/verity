@@ -78,13 +78,6 @@ class Canonical:
 
 
 @dataclass(frozen=True, kw_only=True)
-class AsAdvice:
-    """A hardware-decided order left as the hardware chose it, charged as ``bits`` bits of advice a launch."""
-
-    bits: int
-
-
-@dataclass(frozen=True, kw_only=True)
 class Signature:
     """What one launch must show: ``constants`` its compile-time arguments, ``grid`` its grid (``()`` for a
     dispatcher op or a Python entry), ``writes`` the arguments it writes, ``scratch`` those it uses as workspace, and
@@ -97,7 +90,7 @@ class Signature:
     grid: tuple[int, ...]
     writes: tuple[str, ...]
     scratch: tuple[str, ...]
-    hardware_order: Canonical | AsAdvice | None
+    hardware_order: Canonical | None
 
 
 @dataclass(frozen=True, kw_only=True)

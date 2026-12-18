@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import importlib.util
 from collections.abc import Collection, Sequence
 from pathlib import Path
 
@@ -73,6 +74,7 @@ class Compiler:
             self._at(record.step, "step")
             plan, self._carry = plan_step(self._dispatch, self._models, self._open, record, len(self._boundaries) - 1,
                                           self._carry)
+            _ordered(plan, self._header.pins)
             self._plans[record.step] = plan
             self._next = record.step + 1
         elif isinstance(record, Finish):
@@ -125,24 +127,30 @@ class Compiler:
         return self._emitted
 
 
+LIBRARIES = ("op_circuits", "verity.circuits")
+"""The libraries whose source decides the circuit the compiler emits: the op circuits' Definitions, their statics'
+rules and tables, and the circuit language."""
+
+
 def digest(configuration: Configuration) -> str:
-    """The registered compiler's digest, SHA-512 in hex: over the source of this module's import closure inside the
-    package and the configuration it compiles for."""
+    """The registered compiler's digest, SHA-512 in hex: over the source of this module's import closure, inside the
+    package and into `LIBRARIES`, and the configuration it compiles for."""
     h = hashlib.sha512()
-    for path in sorted(_closure(Path(__file__).resolve())):
-        h.update(str(path.relative_to(PACKAGE)).encode() + b"\0" + path.read_bytes() + b"\0")
+    for label, path in sorted(_closure(Path(__file__).resolve()).items()):
+        h.update(label.encode() + b"\0" + path.read_bytes() + b"\0")
     h.update(repr(configuration).encode())
     return h.hexdigest()
 
 
-def _closure(start: Path) -> set[Path]:
-    seen: set[Path] = set()
-    todo = [start]
+def _closure(start: Path) -> dict[str, Path]:
+    """Each source file the compiler imports, by its path in the package or its library module's name."""
+    seen: dict[Path, str] = {}
+    todo = [(start, str(start.relative_to(PACKAGE)))]
     while todo:
-        path = todo.pop()
+        path, label = todo.pop()
         if path in seen:
             continue
-        seen.add(path)
+        seen[path] = label
         for node in ast.walk(ast.parse(path.read_bytes())):
             if isinstance(node, ast.ImportFrom) and node.level:
                 base = path.parent
@@ -152,6 +160,44 @@ def _closure(start: Path) -> set[Path]:
                 for name in names:
                     target = base.joinpath(*name.split("."))
                     for candidate in (target.with_suffix(".py"), target / "__init__.py"):
-                        if candidate.is_file():
-                            todo.append(candidate)
-    return seen
+                        if candidate.is_file() and candidate.is_relative_to(PACKAGE):
+                            todo.append((candidate, str(candidate.relative_to(PACKAGE))))
+                        elif candidate.is_file():
+                            todo.append((candidate, _module(candidate)))
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                modules = [a.name for a in node.names] if isinstance(node, ast.Import) else [
+                    node.module or "", *(f"{node.module}.{a.name}" for a in node.names)]
+                for module in modules:
+                    if module.startswith(LIBRARIES) and (found := _source(module)) is not None:
+                        todo.append((found, module))
+    return {label: path for path, label in seen.items()}
+
+
+def _source(module: str) -> Path | None:
+    try:
+        spec = importlib.util.find_spec(module)
+    except ModuleNotFoundError:
+        return None
+    return Path(spec.origin) if spec is not None and spec.origin and spec.origin.endswith(".py") else None
+
+
+def _module(path: Path) -> str:
+    """The dotted name of a library file reached by a relative import inside the library."""
+    parts = [path.stem] if path.name != "__init__.py" else []
+    at = path.parent
+    while (at / "__init__.py").is_file():
+        parts.insert(0, at.name)
+        at = at.parent
+    return ".".join(parts)
+
+
+def _ordered(plan: StepPlan, armed: Collection[str]) -> None:
+    """Refused ``pin-missing`` for a launch whose hardware-decided order is canonical by a pin serving did not arm."""
+    for rank, launches in enumerate(plan.launches):
+        for k, planned in enumerate(launches):
+            order = planned.launch.signature.hardware_order
+            if order is not None and order.pin not in armed:
+                raise Refused("pin-missing", f"step {plan.step} rank {rank} launch {k} "
+                                             f"({planned.launch.signature.symbol}) is ordered by pin {order.pin!r}, "
+                                             "which serving did not arm")
+
