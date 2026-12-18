@@ -58,6 +58,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -280,13 +281,16 @@ class _Compiled(Log):
         return super().__iter__()
 
 
-def _compiler_files() -> list[Path]:
-    """The files that decide a compiled circuit: the compiler, the model description, the dispatch rows and the operation
-    circuits' Definitions."""
+def _compiler_files() -> list[tuple[str, Path]]:
+    """The files that decide a compiled circuit, each under the name its digest reads: the compiler, the model
+    descriptions, the dispatch rows, the step trace the advice is read through, and the operation circuits' Definitions
+    (circuit-check sidecars left out)."""
     package = Path(__file__).resolve().parent
-    trees = [package / "program", package / "engine" / "profiles", package / "definitions"]
-    return sorted([*(f for t in trees for f in t.rglob("*.py") if not f.name.endswith(".circuit-check.py")),
-                   package / "engine" / "step_trace.py"])
+    library = Path(importlib.util.find_spec("op_circuits").origin).parent
+    trees = [(package, package / d) for d in ("program", "engine/profiles")] + [(library.parent, library)]
+    files = [(str(f.relative_to(root)), f) for root, t in trees for f in t.rglob("*.py")
+             if not f.name.endswith(".circuit-check.py")]
+    return sorted([*files, ("engine/step_trace.py", package / "engine" / "step_trace.py")])
 
 
 class Adapter:
@@ -313,9 +317,8 @@ class Adapter:
     @property
     def registration_inputs(self) -> RegistrationInputs:
         h = hashlib.sha512(json.dumps(self.phi.to_json(), sort_keys=True, separators=(",", ":")).encode())
-        package = Path(__file__).resolve().parent
-        for p in _compiler_files():
-            h.update(str(p.relative_to(package)).encode() + b"\0" + p.read_bytes())
+        for name, p in _compiler_files():
+            h.update(name.encode() + b"\0" + p.read_bytes())
         ranks = tuple(range(int(self.phi.tp["world"])))
         return RegistrationInputs(h.hexdigest(), {p.name: (p, ranks) for p in sorted(self.checkpoint.glob("*.safetensors"))},
                             ADVICE_SCHEMA, self.advice_bits)
