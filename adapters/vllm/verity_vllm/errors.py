@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from typing import Literal
 
 Reason = Literal[
@@ -76,3 +77,14 @@ class Refused(Exception):
 
     def __reduce__(self) -> tuple[type[Refused], tuple[Reason, str]]:
         return Refused, (self.reason, self.detail)
+
+
+@contextmanager
+def where(place: str) -> Iterator[None]:
+    """A refusal inside names ``place`` before its detail."""
+    try:
+        yield
+    except Refused as e:
+        e.detail = f"{place}: {e.detail}"
+        e.args = (f"{e.reason}: {e.detail}",)
+        raise

@@ -12,7 +12,7 @@ from verity.circuits.defs import FunctionDefinition, bind
 
 from ..compiler.circuit import Instance
 from ..compiler.plan import CallId, Output, StepPlan, Weights
-from ..errors import Refused
+from ..errors import Refused, where
 from ..kernels.kernel import Arg, Paged, Rows
 from .align import Alignment, Reader, pages
 
@@ -116,9 +116,9 @@ def _port(reader: Reader, rank: int, moment: Moment, place: Arg, rows: range | N
     argument = reader.read(rank, *moment)
     if isinstance(place.view, Paged):
         slots = reader.read(rank, moment[0], place.view.slots, False)
-        where = f"rank {rank} launch {moment[0]} {place.argument}"
-        return np.stack([argument[block].reshape(-1)[lo:hi]
-                         for block, lo, hi in pages(place, rows, argument.shape, slots, where)])
+        with where(f"rank {rank} launch {moment[0]} {place.argument}"):
+            found = pages(place, rows, argument.shape, slots)
+        return np.stack([argument[block].reshape(-1)[lo:hi] for block, lo, hi in found])
     if isinstance(place.rows, tuple):
         parts = []
         for w in place.rows:

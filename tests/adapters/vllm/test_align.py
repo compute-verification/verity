@@ -236,7 +236,7 @@ def test_a_source_another_call_wrote_diverges() -> None:
     wrong = dataclasses.replace(launches[k], sources=({"parts": tuple(
         dataclasses.replace(x, call=dataclasses.replace(x.call, launch=1), port="weights")
         for x in launches[k].sources[0]["parts"])},))
-    with pytest.raises(Refused, match=f"launch {k} call 0 port parts"):
+    with pytest.raises(Refused, match=f"launch {k}: call 0 port parts"):
         align(changed(p, rank, k, wrong), rank, seen(Q30, 0), NO_SLOTS)
 
 
