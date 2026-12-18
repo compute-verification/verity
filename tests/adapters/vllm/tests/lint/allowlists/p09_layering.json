@@ -1,7 +1,6 @@
 {
   "rule": "P9 (dependency direction, one patch owner)",
   "entries": [
-    {"file": "verity_vllm", "kind": "module-cycle", "symbol": "<package>", "detail": "check.match.attribution <-> check.match.batch_decomp <-> check.match.chronology <-> check.match.declaration <-> check.match.decomp_profile <-> check.match.engine_steps <-> check.match.global_match <-> check.match.global_match_fast <-> check.match.match_run <-> check.match.per_request"},
     {"file": "verity_vllm", "kind": "package-cycle", "symbol": "<package>", "detail": "acquire <-> commit"},
     {"file": "verity_vllm", "kind": "package-cycle", "symbol": "<package>", "detail": "check <-> pipeline"},
     {"file": "verity_vllm", "kind": "package-cycle", "symbol": "<package>", "detail": "commit <-> pipeline"},

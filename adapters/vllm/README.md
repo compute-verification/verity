@@ -126,7 +126,7 @@ verity_vllm/
   observe/           the observer's capture of an engine run, folded back into a Program (fold/) for the Match
   acquire/           value acquisition: the acquisition plan, and the hooks and native taps it installs
   commit/            the Commit: the GPU committer (committer/) and the rows-sha512 scheme (step_rows.py)
-  check/             the checks: the Match (match/), replay, coverage, weights of record
+  check/             a recording read for its Calls' values (match/recorded.py), coverage, weights of record
   protocols/         the subprotocols' adapters: SPOT, PoUS, PoUB's node store on the engine (poub/)
     linear/          the linear-layer executor's interface
   records/           typed stage records, one for each kind one stage writes and another reads

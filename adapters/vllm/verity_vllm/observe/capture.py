@@ -56,7 +56,6 @@ import torch
 from torch.utils._python_dispatch import _disable_current_modes
 
 from verity_vllm.engine import hooks
-from verity_vllm.engine.build import Engine
 from verity_vllm.observe import capture_draft, capture_roots, triton_adapter
 from verity_vllm.observe.capture_types import ObserverConfig, _Step
 from verity_vllm.observe.digests import Digests
@@ -111,12 +110,11 @@ class Capture:
 
     drafter: torch.nn.Module | None = None  # the speculator's model, under the draft phase alone (`capture_draft.drafter_of`)
 
-    def __init__(self, engine: Engine, *, header: RunHeader | None, log_path: str | Path | None,
+    def __init__(self, runner: Any, model: torch.nn.Module, *, header: RunHeader | None, log_path: str | Path | None,
                  config: ObserverConfig | None = None, log: Callable[..., None] = print) -> None:
-        self.engine = engine
-        self.runner = engine.runner
+        self.runner = runner
         self.runner_kind = runner_kind(self.runner)
-        self.model = engine.model
+        self.model = model
         self.cfg = config or ObserverConfig()
         self.log = log
         self.header = header

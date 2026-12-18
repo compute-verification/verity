@@ -12,7 +12,6 @@
   "verity_vllm.definitions.numerics.greedy_accept_twin": "a Definition names it: registry.spec's GreedyAccept_v1 names numerics.greedy_accept_twin as its twin",
   "verity_vllm.query.router_softmax": "the router tap's source acquire/router_tap_src/build_ext.py writes its words in this module's slot order (query.router_softmax.slots)",
   "verity_vllm.acquire.sources.router_softmax_source": "ops/pod_router_tap.sh names tests/properties/router_tap_exactness_gpu.py, which attaches this source, as the router tap's exactness step",
-  "verity_vllm.observe.runtime_tree": "part of the observation layer: the meta-device module tree records.runtime_tree's record is taken from",
   "verity_vllm.definitions.numerics.serve3_reference": "a Definition names it: registry.serve3's conformance names serve3_reference.py"
  }
 }

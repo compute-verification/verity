@@ -4,8 +4,7 @@ One constructor per ARCHITECTURE class, selected by the family facts table (`fam
   * `dense`     -- the Llama-architecture vocabulary (`LlamaForCausalLM`, Qwen2, Mistral, Qwen3, Phi-3, Gemma-2): the base κ module's
                    patterns / weight map / header check (`vllm_d9105ea80_sm89_eager.build_profile`), the tuned-GEMM target specialization
                    (`gen_llama_patterns.GemmLaunchTuned`, a TARGET fact: it precedes the base `GemmLaunch` for every role and owns only launches
-                   whose (N, K) is a key of the record target's table), and -- when the configuration says so -- the inert-window FA2 scope
-                   (`sliding_window` in config.json), the Gemma-2 unfused-norm / GeGLU / embed-scale / softcap chains (family facts);
+                   whose (N, K) is a key of the record target's table); a windowed, softcapped or unfused-norm configuration is refused;
   * `dense-ln`  -- the GPT-NeoX architecture (`nn.LayerNorm` with bias, biases on every projection, parallel residual, partial rotary):
                    the family's parameter names (`FAMILY_FACTS["gpt_neox"]["params"]`) and `gen_ln_patterns`;
   * `moe`       -- the fused-MoE decoder (`OlmoeForCausalLM`, `Qwen3MoeForCausalLM`): the constructive MoE block (`gen_ov_moe_patterns.
@@ -23,7 +22,6 @@ configuration") was checked object by object (`tests/engine/test_profiles_generi
 Module names (the `--profile NAME` every consumer imports as `verity_vllm.observe.fold.profiles.NAME`, materialised by the finder in `profiles/__init__.py`):
   `derived_<ROLE>`          -- the TP1 profile of a checkpoint role (any architecture),
   `derived_<ROLE>_tp<W>`    -- ONE rank of a W-way tensor-parallel engine,
-  `derived_<ROLE>[..]_ovs`  -- the experimental sampled-row variant (`TokenSampleGumbel` first),
   `dense_<ROLE>`            -- the legacy name, still accepted for dense-architecture roles (recorded runs cite it).
 The role's HF `config.json` is `dense_generic.find_hf_config(role)`: the byte copy `profiles/hf_configs/<ROLE>.config.json` (sha256 checked against
 the manifest entry), else the manifest's local snapshot / the hub cache.
@@ -47,9 +45,6 @@ from verity_vllm.observe.fold.patterns.collectives import EmbeddingShardCuda, Tp
 from verity_vllm.engine.profiles import dense_generic as _dg
 from verity_vllm.engine.profiles import family_facts as FF
 from verity_vllm.observe.fold.profiles import vllm_d9105ea80_sm89_eager as base
-from verity_vllm.observe.fold.profiles.gen_dense2_patterns import with_dense2_patterns
-from verity_vllm.observe.fold.profiles.gen_dense_gemma2_patterns import with_gemma2_patterns
-from verity_vllm.observe.fold.profiles.gen_dense_softcap_patterns import with_softcap_patterns
 from verity_vllm.observe.fold.profiles.gen_llama_patterns import ADA_TUNED_GEMM, with_tuned_gemm
 from verity_vllm.observe.fold.profiles.gen_ln_patterns import ResidualAddPattern, with_ln_patterns
 from verity_vllm.observe.fold.profiles.gen_ov_moe_patterns import (FUSED_MOE_NUM_STAGES, FUSED_MOE_NUM_WARPS, FUSED_MOE_PINS, MOE_CONSTRUCTION_PATTERNS,
@@ -87,8 +82,7 @@ def parse_module(name: str) -> tuple[str, int] | None:
 
 
 def is_ov_sampling(name: str) -> bool:
-    """`derived_<ROLE>[_tp<W>]_ovs`: the experimental sampled-row variant (`gen_ov_sampling_patterns.TokenSampleGumbel` registered first;
-    NOT an accepted profile)."""
+    """`derived_<ROLE>[_tp<W>]_ovs`: the sampled-row variant, which `build_profile` refuses."""
     m = _MODULE_RE.match(name.rsplit(".", 1)[-1])
     return bool(m and m.group(3))
 
@@ -494,13 +488,9 @@ def profile_id(role: str, C: dict[str, Any], world: int) -> str:
 def _dense_patterns(cfg: dict[str, Any], C: dict[str, Any], patterns: list) -> list:
     fam = FF.facts_for(cfg)
     kinds = tuple(fam.get("patterns") or ())
+    if effective_sliding_window(cfg) or "unfused-norm-chains" in kinds or ("softcap" in kinds and C.get("attn_logit_softcapping")):
+        raise ValueError(f"{FF.family_of(cfg)}: windowed, softcapped or unfused-norm attention has no fold pattern")
     out = with_tuned_gemm(patterns)                                   # the target's tuned-GEMM table rows, ahead of the base GemmLaunch
-    if effective_sliding_window(cfg):
-        out = with_dense2_patterns(out, C)                            # the inert-window FA2 scope decides from the LAUNCH (window >= max_seqlen_k)
-    if "unfused-norm-chains" in kinds:
-        out = with_gemma2_patterns(out)                               # unfused GemmaRMSNorm(+1) / GeGLU / embed-scale scalar chains -> registry.dense
-    if "softcap" in kinds and C.get("attn_logit_softcapping"):
-        out = with_softcap_patterns(out)                              # FA2 softcap launches -> registry.dense.AttentionSoftcap_v1{..., CAP}
     if "ln" in kinds:
         out = with_ln_patterns(out, C)
     return out
@@ -559,8 +549,7 @@ def build_profile(role: str, world: int = 1, *, moe_construction: str | None = N
     `indexed-read-ordered` = the pairwise fold with the router in selection order; `padded` = one fixed-slot Compute per token (refused at
     fold time under a renormalising router).  `fused_moe_pins` / `..._num_warps` / `..._num_stages`: the fused_moe_kernel tiling to pin instead
     of `gen_ov_moe_patterns.FUSED_MOE_PINS` (a κ fact of the capture; never loosened, only re-pinned from a rank log).  `hf_config`: the
-    document to derive from (default: `load_hf_config(role)`; tests pass a synthetic one).  `ov_sampling`: the experimental sampled-row
-    variant (`TokenSampleGumbel` first, id `+ov-sampling`; greedy headers resolve exactly as without it).  `kv_cache_dtype`: the served
+    document to derive from (default: `load_hf_config(role)`; tests pass a synthetic one).  `ov_sampling`: refused (no fold pattern).  `kv_cache_dtype`: the served
     `--kv-cache-dtype`; ``fp8`` (MLA families only, or ``fp8_ds_mla``, the name an engine on Hopper states it by) registers each layer's `_k_scale` as a weights field."""
     if hf_config is None:
         cfg, src = load_hf_config(role)
@@ -676,16 +665,7 @@ def build_profile(role: str, world: int = 1, *, moe_construction: str | None = N
                                            "collective_received), linked to the other rank's committed partial by the cross-rank check (tp2_rank_match)"}
     pid = prof.id
     if ov_sampling:
-        from verity_vllm.observe.fold.profiles.gen_ov_sampling_patterns import (
-            ov_sampling_patterns,
-        )
-        patterns = ov_sampling_patterns(C) + patterns
-        pid = prof.id + "+ov-sampling"
-        notes["ov_sampling"] = {"pattern": "gen_ov_sampling_patterns.TokenSampleGumbel (_gumbel_sample_kernel; seeded rows at T=1 and T not in {0,1}, no top-k/top-p)",
-                                "definition": "quarantine ov-sampling/GumbelArgmaxBf16@v1 {V, SEED, POS}: argmax_v(f32(logits[v]) + g(SEED, POS)[v]); "
-                                              "GumbelArgmaxTempBf16@v1 {V, SEED, POS, T} for tempered rows (div.full.f32 quotient)",
-                                "seed_provenance": "SEED static from the run header's request record (children: parent seed + index); "
-                                                   "the device seeds buffer is not a checked fact -- PROPOSED Root(role=sampling_seed)"}
+        raise ValueError("the sampled-row variant has no fold pattern")
     return dataclasses.replace(prof, id=pid, patterns=patterns, weight_field=wf, notes=notes, accepted=False)
 
 
@@ -731,10 +711,5 @@ def make_module(fullname: str) -> types.ModuleType:
                                                                                        **{"ov_sampling": ovs, **kw})
     mod.derive_config = lambda hf_config, world=1, **kw: derive_config(hf_config, repo=kw.get("repo"), revision=kw.get("revision"), world=world)
     mod.with_moe_construction = with_moe_construction if FF.facts_for(cfg)["arch"] == "moe" else None
-    if FF.facts_for(cfg)["arch"] == "dense":
-        from verity_vllm.observe.fold.profiles.gen_ov_easy_family import (
-            serve_family,  # the untied / tied serving-family reference `compare` may consult
-        )
-        mod.SERVE_FAMILY = serve_family
     mod.__file__ = __file__
     return mod

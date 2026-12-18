@@ -184,7 +184,7 @@ def _capture(tmp_path, config: ObserverConfig | None = None, steps: list[dict] =
              groups: tuple[list[str], ...] = ([LAYER],)) -> tuple[Capture, _Runner]:
     model = _Model()
     runner = _Runner(model, steps, groups)
-    capture = Capture(SimpleNamespace(runner=runner, model=model), header=header, log_path=tmp_path / "log.jsonl",
+    capture = Capture(runner, model, header=header, log_path=tmp_path / "log.jsonl",
                       config=config or ObserverConfig(triton=False))
     capture.install()
     return capture, runner
@@ -307,7 +307,7 @@ def test_the_log_opens_with_the_header_the_roots_and_the_runners_buffers_and_hol
 def test_a_tensor_the_model_holds_as_a_parameter_and_as_a_buffer_is_one_root(tmp_path):
     model = _Model()
     model.register_buffer("tied", model.table)
-    capture = Capture(SimpleNamespace(runner=_Runner(model, STEPS), model=model), header=None, log_path=tmp_path / "log.jsonl",
+    capture = Capture(_Runner(model, STEPS), model, header=None, log_path=tmp_path / "log.jsonl",
                       config=ObserverConfig(triton=False))
     capture.install()
     assert [(r.role, r.name, r.view.alloc) for r in capture.roots] == [("weight", "table", 1), ("buffer", "scale", 2)]
@@ -464,7 +464,7 @@ def test_closing_takes_the_wrappers_and_the_hooks_off_and_is_done_once(tmp_path,
     monkeypatch.setattr(C.triton_adapter, "install", lambda rec: told.append(("install", rec)))
     monkeypatch.setattr(C.triton_adapter, "is_installed", lambda: True)
     monkeypatch.setattr(C.triton_adapter, "set_recorder", lambda rec: told.append(("set_recorder", rec)))
-    capture = Capture(SimpleNamespace(runner=runner, model=model), header=None, log_path=tmp_path / "log.jsonl",
+    capture = Capture(runner, model, header=None, log_path=tmp_path / "log.jsonl",
                       config=ObserverConfig(snapshot_steps=frozenset({5})))
     capture.install()
     assert told == [("install", capture.rec)] and capture.rec.after_call == capture._after_call
@@ -804,7 +804,7 @@ def _drafting(tmp_path, config: ObserverConfig, speculator: bool = True) -> tupl
     runner = _Runner(model, STEPS)
     if speculator:
         runner.speculator = _Speculator(model)
-    capture = Capture(SimpleNamespace(runner=runner, model=model), header=None, log_path=tmp_path / "log.jsonl", config=config)
+    capture = Capture(runner, model, header=None, log_path=tmp_path / "log.jsonl", config=config)
     capture.install()
     return capture, runner
 
@@ -948,7 +948,7 @@ class _V1Runner:
 def test_the_v1_runner_is_captured_through_its_own_sample_with_its_logits_in_the_sample_phase(tmp_path, device):
     model = _Model()
     runner = _V1Runner(model, STEPS)
-    capture = Capture(SimpleNamespace(runner=runner, model=model), header=None, log_path=tmp_path / "log.jsonl",
+    capture = Capture(runner, model, header=None, log_path=tmp_path / "log.jsonl",
                       config=ObserverConfig(triton=False))
     capture.install()
     assert capture.runner_kind == "v1"
@@ -979,7 +979,7 @@ def test_a_step_states_each_seeded_requests_generator_offset_as_its_sampling_fin
     generator = SimpleNamespace(offset=0)
     generator.get_offset = lambda: generator.offset
     runner.requests = {A: SimpleNamespace(generator=generator), B: SimpleNamespace(generator=None)}
-    capture = Capture(SimpleNamespace(runner=runner, model=model), header=None, log_path=tmp_path / "log.jsonl",
+    capture = Capture(runner, model, header=None, log_path=tmp_path / "log.jsonl",
                       config=ObserverConfig(triton=False))
     capture.install()
     for step in (0, 1):
@@ -1007,7 +1007,7 @@ class _V1DraftingRunner(_V1Runner):
 def test_the_v1_runners_draft_phase_holds_its_propose_whole_with_the_drafters_roots_through_the_same_hook(tmp_path, device):
     model = _Model()
     runner = _V1DraftingRunner(model, STEPS)
-    capture = Capture(SimpleNamespace(runner=runner, model=model), header=None, log_path=tmp_path / "log.jsonl",
+    capture = Capture(runner, model, header=None, log_path=tmp_path / "log.jsonl",
                       config=ObserverConfig(triton=False, draft=True))
     capture.install()
     assert capture.runner_kind == "v1" and capture.drafter is runner.drafter.model

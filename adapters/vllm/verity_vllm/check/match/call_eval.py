@@ -16,7 +16,6 @@ from verity.circuits.program import Program
 from verity.circuits.types import Array
 
 from verity_vllm.check.fold_compare import _component_ranges, _in_place
-from verity_vllm.commit import challenge
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.views import rows_view
 
@@ -165,7 +164,7 @@ def gemm_rows_twin(store: Any, m: dict, x: np.ndarray, sample: int, seed: int, e
         return {"compared": 0, "agree": None, "why": "no output snapshot or no two-dimensional weight view"}
     want = store.extract(s, out).astype(np.uint64)
     top = int(np.argmax(_ordered(want, out.dtype)))
-    sampled = set(challenge.generator(seed).choice(N, min(sample, N), replace=False).tolist())
+    sampled = set(np.random.default_rng(seed).choice(N, min(sample, N), replace=False).tolist())
     rows, ws = [], []
     for n in sorted({top, *sampled}):
         row = dataclasses.replace(wv, offset=wv.offset + n * wv.strides[0], shape=wv.shape[1:], strides=wv.strides[1:])

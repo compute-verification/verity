@@ -38,6 +38,7 @@ from verity.circuits.evaluation.reference import evaluate
 
 from tests.commit.hidden_stream import StreamLayout
 from tests.properties.capture_run import environment as _environment
+from tests.properties.capture_run import sha256_file as _sha256
 from tests.properties.capture_run import u16 as _words
 from tests.properties.fa_tap_exactness import (
     CONSTRUCTIONS,
@@ -65,7 +66,6 @@ from tests.properties.fa_tap_exactness import (
     verify_record,
     visited_rows,
 )
-from verity_vllm.check.match.declaration import sha256_file as _sha256
 from verity_vllm.definitions.numerics import derived_rows as DR
 from verity_vllm.definitions.registry import attention_vocab, hopper
 from verity_vllm.definitions.registry import fa3_check_inf as F3

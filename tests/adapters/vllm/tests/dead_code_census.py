@@ -70,7 +70,6 @@ PROTECTED = (
     "verity_vllm/observe/fold/profiles/",
     "verity_vllm/query/",
     "verity_vllm/acquire/",
-    "verity_vllm/check/match/global_match.py",
     "verity_vllm/correspondence/runtime.py",
 )
 

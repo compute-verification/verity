@@ -20,8 +20,8 @@ class Observer:
 
     made: list[Observer] = []
 
-    def __init__(self, engine, *, header, log_path, config) -> None:
-        self.engine, self.header, self.log_path, self.cfg, self.installed = engine, header, log_path, config, False
+    def __init__(self, runner, model, *, header, log_path, config) -> None:
+        self.runner, self.model, self.header, self.log_path, self.cfg, self.installed = runner, model, header, log_path, config, False
         Observer.made.append(self)
 
     def install(self) -> None:
@@ -62,7 +62,7 @@ def test_a_rank_is_given_an_observer_that_records_and_keeps_the_named_steps_in_i
     (made,) = Observer.made
     d = tmp_path / "recorded" / "rank3"
     assert made.installed and made.header is None and made.log_path == d / "log.jsonl.gz" and d.is_dir()
-    assert (made.engine.runner, made.engine.model, made.engine.llm) == (w.model_runner, MODEL, None)
+    assert (made.runner, made.model) == (w.model_runner, MODEL)
     # what the layers attest of their kernels is kept beside the log, as a run header's backends
     assert json.loads((d / "backends.json").read_text()) == {"moe_experts_class": "TritonExperts", "moe_gate_ll_bf16_gemm": True}
     cfg = made.cfg

@@ -9,7 +9,7 @@ registered *specialization*, one *instance* per row), `Transparent` (alias / mov
 
 Shared helpers: `resolutions` (grouped resolutions, `unsupported`), `ops` (op names, bound arguments),
 `geometry` (operand views), `transparent` (transparent ops, scope helpers), `target` (the record target's facts).
-Families: `gemm`, `norms`, `rotary`, `kv_cache`, `attention`, `activations`, `embedding`, `sampling`, `fp8`, `collectives`.
+Families: `gemm`, `norms`, `rotary`, `kv_cache`, `activations`, `embedding`, `sampling`, `fp8`, `collectives`.
 `fp8` and `collectives` import their own registries (`registry.fp8`, `registry.b1_tp2`) and are not imported here, so
 importing the package does not load those registries.
 """
@@ -17,7 +17,6 @@ importing the package does not load those registries.
 from __future__ import annotations
 
 from verity_vllm.observe.fold.patterns.activations import SiluAndMul as SiluAndMul
-from verity_vllm.observe.fold.patterns.attention import FA2_OP_NAMES, AttentionScope
 from verity_vllm.observe.fold.patterns.embedding import Embedding
 from verity_vllm.observe.fold.patterns.gemm import BiasAdd, GemmLaunch, fuse_bias_adds
 from verity_vllm.observe.fold.patterns.geometry import (
@@ -85,7 +84,7 @@ from verity_vllm.observe.fold.patterns.transparent import (
 # The package's names.  `RotaryEmbedding` and `SiluAndMul` are exported as the two `import X as X` lines above, since a
 # string naming a vLLM layer class is a model fact, which lives in the profiles.
 __all__ = [
-    "ALIAS_OPS", "AttentionScope", "BiasAdd", "ComputeGroup", "Embedding", "FA2_OP_NAMES", "FusedAddRMSNorm",
+    "ALIAS_OPS", "BiasAdd", "ComputeGroup", "Embedding", "FusedAddRMSNorm",
     "GEMM_TARGET_SCRATCH_KEY", "GemmLaunch", "GeometryError", "KVCacheUpdate", "LogitsGather", "RMSNormTritonLaunch",
     "SCRATCH_INT_FILLS", "TokenSelectArgmax", "TokenSelectGumbelTopP", "TokenSelectGumbelTwoStage",
     "TransparentAten", "TransparentGroup", "TransparentTritonMetadata", "X01_SCRATCH_KEY", "_check_pins", "_fmt",

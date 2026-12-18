@@ -48,9 +48,9 @@ import numpy as np
 from tests.properties import fa_tap_exactness_gpu as G
 from tests.properties.capture_run import cpu_workers, gate
 from tests.properties.capture_run import run as _run
+from tests.properties.capture_run import sha256_file as _sha256_file
 from tests.properties.fa_tap_exactness import PAGE
 from tests.properties.fa_tap_exactness import cases as tap_cases
-from verity_vllm.check.match.declaration import sha256_file as _sha256_file
 from verity_vllm.records.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/fa2-target-capture/v1"
