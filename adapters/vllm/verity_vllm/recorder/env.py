@@ -52,7 +52,7 @@ REASONS = {
 #: ``torch._inductor.config`` attribute it sets and the value that attribute reads under the pin (`require_inductor`).
 FIXED = {"TORCHINDUCTOR_DYNAMIC_SCALE_RBLOCK": ("dynamic_scale_rblock", False)}
 
-#: The meta-device instantiation of the pinned model class (``compiler/frontend/meta.py``).  Batch invariance is the Build
+#: The meta-device instantiation of the pinned model class (``tracing/meta.py``).  Batch invariance is the Build
 #: target's (``TargetProfile.env()``, applied before vLLM is imported), which is the workload's execution label's, not the profile's.
 EXPORT = {
     "VLLM_USE_LAYERNAME": "0",
