@@ -82,7 +82,7 @@ class DsaMaskedPrefill:
         mine = node.op in (MASKED_OP, TOPK_MASK_OP)
         if not mine and not (st.get("masked") and name in ("copy_", "gather_and_maybe_dequant_cache", "merge_attn_states")):
             return None
-        why = _targets().kernel_refusal(target_of(ctx)[0], "masked_mha_prefill", "fa4_masked")
+        why = _targets().recognized(target_of(ctx)[0], "fa4_masked", "attention.masked_prefill", "bf16")
         if why is not None:
             return unsupported(node, f"MLA masked prefill (a chunk with a row past TOPK keys): {why}", op=name)
         if node.op == TOPK_MASK_OP:

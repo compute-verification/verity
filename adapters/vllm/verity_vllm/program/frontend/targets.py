@@ -157,8 +157,7 @@ def gemm_target(profile: TargetProfile, arch_family: Any = ...) -> GemmTarget:
 
 
 def served_row(profile: TargetProfile, launch: str) -> dp.Row:
-    """The dispatch row of `launch` (`dispatch.LAUNCHES`) at vLLM's served defaults on the declared target; `UnregisteredTarget`
-    where the target registers no kernel for it."""
+    """The row of `launch` (`dispatch.LAUNCHES`) at vLLM's served defaults on the declared target, refused where it has none."""
     gt = gemm_target(profile)
     try:
         row = dp.dispatch(profile.sm_arch, *dp.LAUNCHES[launch], "default")
@@ -171,7 +170,6 @@ def served_row(profile: TargetProfile, launch: str) -> dp.Row:
 
 
 def kernel_of(profile: TargetProfile, launch: str) -> str:
-    """The kernel vLLM runs for `launch` on the declared target (`served_row`)."""
     return str(served_row(profile, launch).kernel)
 
 
@@ -192,6 +190,20 @@ def kernel_refusal(profile: TargetProfile, launch: str, kernel: str | None = Non
     if kernel is None or got == kernel:
         return None
     return f"numerics_unregistered: {launch} on cc {profile.capability_str} runs {got!r}, not {kernel!r} (GemmTarget.kernels)"
+
+
+def recognized(profile: TargetProfile, kernel: str, operation: str, fmt: str) -> str | None:
+    """None when the `kernel` a record runs for `operation` on `fmt` is the declared target's at vLLM's served defaults, else why not."""
+    try:
+        gemm_target(profile)
+        row = dp.dispatch(profile.sm_arch, operation, fmt, "default")
+        if row.kernel is not None and dp.recognize(profile.sm_arch, kernel, operation, fmt) is row:
+            return None
+    except UnregisteredTarget as e:
+        return str(e)
+    except LookupError as e:
+        return f"numerics_unregistered: {e}"
+    return f"numerics_unregistered: {operation} {fmt} on cc {profile.capability_str} runs {row.kernel!r}, not {kernel!r}"
 
 
 def router_gemm_tier(profile: TargetProfile, M: int, K: int, N: int) -> tuple[str, dict]:
@@ -354,11 +366,6 @@ def moe_expert_fp8_gemm_spec(profile: TargetProfile, E: int, K: int, N: int, G: 
     from verity_vllm.definitions.registry import fp8_moe_experts as X
     return bind(X.MoeExpertFp8GemmW if routed else X.MoeExpertFp8Gemm, E=int(E), K=int(K), N=int(N), G=int(G), KB=int(KB),
                 SWAP=bool(SWAP), DOT=moe_expert_fp8_launch_dot(profile, BM, BN, WARPS, SWAP))
-
-
-def tuned_gemm_table(profile: TargetProfile) -> dict[tuple[int, int], dict[str, Any]]:
-    """vLLM's tuned batch-invariant GEMM table of the declared target (`GemmTarget.tuned_table`; empty = default tiling for every shape)."""
-    return dict(gemm_target(profile).tuned_table)
 
 
 def check_flash_attn_registered(profile: TargetProfile) -> int:
@@ -783,10 +790,10 @@ def describe(profile: TargetProfile) -> dict[str, Any]:
             "evidence": {"gemm": list(gt.evidence), **t["evidence"]}}
 
 
-__all__ = ["TARGETS", "DOTS", "FP8_DOTS", "FP4_DOTS", "UnregisteredTarget", "target_family", "gemm_target", "served_row", "kernel_of",
+__all__ = ["TARGETS", "DOTS", "FP8_DOTS", "FP4_DOTS", "UnregisteredTarget", "target_family", "gemm_target", "served_row", "kernel_of", "recognized",
            "kernel_refusal", "router_gemm_tier", "tensor_core_dot",
            "moe_expert_dot", "moe_expert_gemm_spec", "moe_tuned_tile_refusal", "moe_expert_fp8_dot", "moe_expert_fp8_launch_dot",
-           "moe_expert_fp8_gemm_spec", "gemm_bias_dot", "gemm_bias_spec", "tuned_gemm_table",
+           "moe_expert_fp8_gemm_spec", "gemm_bias_dot", "gemm_bias_spec",
            "check_flash_attn_registered", "fa3_kblock_n", "fa3_tile_m", "fa3_check_inf", "fa3_masked_from", "fa2_check_inf", "fa2_masked_from", "attention_geometry", "uses_accepted_kinds", "gemm_spec",
            "scaled_mm_fp8_spec", "fp8_block_dot", "scaled_mm_fp8_block_spec", "nvfp4_quant_spec", "nvfp4_gemm_spec", "rmsnorm_spec", "rmsnorm_value_spec", "rmsnorm_fused_spec", "attention_spec", "describe",
            "LaunchContextConflict", "LaunchContextInvalid", "parse_launch_context", "launch_seqlen_q", "launch_sequences", "launch_tokens", "launch_keys",

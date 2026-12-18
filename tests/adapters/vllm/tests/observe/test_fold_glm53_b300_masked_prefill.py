@@ -137,4 +137,4 @@ def test_on_a_target_whose_masked_prefill_is_not_fa4s_each_launch_is_refused_by_
     ctx.header = dataclasses.replace(ctx.header, profile={"gpu": {"compute_capability": "9.0", "multi_processor_count": 132}})
     for node in (_build(11), _fa4(12, True, False, NEW_K, NEW_V, view(66, (2, 8, 256), "bfloat16"))):
         off = P.DsaMaskedPrefill().match(node, ctx)
-        assert isinstance(off, Unsupported) and off.reason.startswith("MLA masked prefill") and "masked_mha_prefill" in off.reason
+        assert isinstance(off, Unsupported) and off.reason.startswith("MLA masked prefill") and "attention.masked_prefill" in off.reason

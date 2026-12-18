@@ -62,7 +62,7 @@ from verity_vllm.observe.fold.tree import TreeNode
 from verity_vllm.program.frontend import targets as T
 
 TRTLLM_OP = "py.trtllm_fp8_block_scale_moe.default"
-EXPERTS_ROLE, EXPERTS_KERNEL = "fp8_moe_experts", "trtllm_moe"
+EXPERTS_KERNEL = "trtllm_moe"
 BLOCK = 128
 #: `shuffle_matrix_a` at epilogue tile 64: rows move within blocks of 16
 SHUFFLE_ROWS = 16
@@ -107,7 +107,7 @@ def served_router_gate(ctx: StepContext):
         tp = target_of(ctx)[0]
         if tier != GATE_CUBLAS:
             return served_gate_spec(tp, K, N, M, tier)
-        if T.kernel_refusal(tp, "bf16_f32out", "cublas") is not None:
+        if T.recognized(tp, "cublas", "linear_f32out", "bf16") is not None:
             return None
         try:
             route = bf16_gemm_check.default_cublas_route("router", M, K, N, active_device_name() or record_device(ctx))
@@ -136,7 +136,7 @@ class MoEFusedSharedExpertsTrtllm:
         calls = find_descendants(node, lambda n: not n.is_triton and n.op == TRTLLM_OP)
         if not calls:
             return None
-        if (why := T.kernel_refusal(target_of(ctx)[0], EXPERTS_ROLE, EXPERTS_KERNEL)) is not None:
+        if (why := T.recognized(target_of(ctx)[0], EXPERTS_KERNEL, "moe_experts", "fp8_block128")) is not None:
             return unsupported(node, why)
         C = self.config
         keys = ("NUM_EXPERTS", "TOPK", "H", "I", "SHARED_I")
@@ -275,4 +275,4 @@ def _root(ctx: StepContext, v: Any) -> str | None:
     return w[0].name if w else None
 
 
-__all__ = ["EXPERTS_KERNEL", "EXPERTS_ROLE", "MoEFusedSharedExpertsTrtllm", "TRTLLM_OP", "logical_weight", "served_router_gate"]
+__all__ = ["EXPERTS_KERNEL", "MoEFusedSharedExpertsTrtllm", "TRTLLM_OP", "logical_weight", "served_router_gate"]

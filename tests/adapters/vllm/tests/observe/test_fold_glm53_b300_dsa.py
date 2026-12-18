@@ -238,4 +238,4 @@ def test_a_trtllm_decode_on_a_target_that_registers_no_trtllm_kernel_is_refused_
     ctx = _before_its_decode()
     ctx.header = dataclasses.replace(ctx.header, profile={"gpu": {"compute_capability": "9.0", "multi_processor_count": 132}})
     off = T.DsaTrtllmSparseMla().match(_decode(), ctx)
-    assert isinstance(off, Unsupported) and "sparse_mla_fp8" in off.reason
+    assert isinstance(off, Unsupported) and "attention.sparse_mla fp8_kv" in off.reason

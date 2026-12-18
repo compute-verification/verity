@@ -256,7 +256,7 @@ def _packed_scale_rows(v: ViewDesc, rows: int, nk: int) -> ViewDesc | None:
 
 
 def _mxf8_refusal(ctx: StepContext) -> str | None:
-    return _targets().kernel_refusal(target_of(ctx)[0], "fp8_block_linear", "deepgemm_mxf8")
+    return _targets().recognized(target_of(ctx)[0], "deepgemm_mxf8", "linear", "fp8_block128")
 
 
 @dataclass

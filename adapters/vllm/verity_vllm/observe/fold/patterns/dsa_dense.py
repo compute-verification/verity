@@ -102,7 +102,7 @@ class DsaDensePrefill:
             dense[attn] = {}
         elif (node.op != RAGGED_OP and name not in DENSE_PREFILL_OPS) or attn not in dense or dense[attn].get("done"):
             return None
-        why = _targets().kernel_refusal(target_of(ctx)[0], "dense_mha_prefill", "trtllm_ragged")
+        why = _targets().recognized(target_of(ctx)[0], "trtllm_ragged", "attention.dense_prefill", "bf16")
         if why is not None:
             return unsupported(node, f"MLA dense prefill (a chunk of rows of at most TOPK keys): {why}", op=name)
         st = dense[attn]

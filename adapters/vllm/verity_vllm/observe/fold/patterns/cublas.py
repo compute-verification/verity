@@ -48,7 +48,7 @@ class CublasLinear:
         if node.is_triton or base_op(node.op) != "aten.linear":
             return None
         tp, _recorded = target_of(ctx)
-        if tp.batch_invariant or _targets().kernel_refusal(tp, "bf16_linear", "cublas") is not None:
+        if tp.batch_invariant or _targets().recognized(tp, "cublas", "linear", "bf16") is not None:
             return None
         from verity_vllm.definitions.registry import bf16_gemm_check
         from verity_vllm.program.frontend.rules.vllm_bindings.observations import (
@@ -100,7 +100,7 @@ class CublasMmF32Out:
         if node.is_triton or node.op != "aten.mm.dtype":
             return None
         tp, _recorded = target_of(ctx)
-        if tp.batch_invariant or _targets().kernel_refusal(tp, "bf16_f32out", "cublas") is not None:
+        if tp.batch_invariant or _targets().recognized(tp, "cublas", "linear_f32out", "bf16") is not None:
             return None
         from verity_vllm.program.frontend.rules.vllm_bindings.bf16_gemm import (
             f32out_route,
