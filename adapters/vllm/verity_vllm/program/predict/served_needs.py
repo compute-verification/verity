@@ -32,13 +32,17 @@ from typing import Any
 from verity.circuits.defs import bind
 
 from verity_vllm.engine.profiles.model_description import MLP, Attention, Layer, ModelDescription, MoE, SparseMLA, describe
-from verity_vllm.program.frontend import targets
+from verity_vllm.program.frontend import dispatch, targets
 from verity_vllm.program.frontend.target_profile import TargetProfile
 
 __all__ = ["Need", "Request", "ServedNeeds", "Unexpressible", "capture_sizes", "step_requests"]
 
 #: the TRT-LLM-gen sparse MLA's keys a row (vLLM's sparse_mla_top_k): the indexer's top-k
 TOPK = 2048
+#: the card whose served kernels the attention binds
+SERVED_ARCH = "sm_103"
+#: vLLM's k_scale of an MLA layer, which no checkpoint sets: the FP8 cache's bmm2 scale
+MLA_K_SCALE = 1.0
 #: the bits of a word of the fp8 latent cache
 CACHE_BITS = 8
 #: the decode query's quantization scale vLLM's cuteDSL kernel takes over the fp8 cache (`dsa_cache.SERVED_Q_SCALE`)
@@ -255,6 +259,23 @@ class ServedNeeds:
             self._memo[key] = Need(f.name, f.id)
         return self._memo[key]
 
+    def _served(self, operation: str, fmt: str, variant: int, **statics: object) -> Need:
+        """The `SERVED_ARCH` row's ``variant`` for `operation` on `fmt` at the row's kernel statics and ``statics``."""
+        row = dispatch.dispatch(SERVED_ARCH, operation, fmt, "default")
+        return self._bind(dispatch.resolve(row.variants[variant]), **statics, **targets.row_statics(row))
+
+    def _sparse_mla(self, T: int, NS: int) -> Need:
+        a = self._mla()
+        return self._served("attention.sparse_mla", "fp8_kv", 0, T=T, NS=NS, NH=a.NH, DR=a.R, DV=a.KVL, SCALE=a.scale,
+                            OSCALE=MLA_K_SCALE)
+
+    def _ragged_mha(self, C: int, T: int) -> Need:
+        """The ragged MHA of a prefill row over its first T new rows, or with C context rows over them and its context."""
+        a = self._mla()
+        heads = dict(NH=a.NH, DN=a.NOPE, DR=a.R, DV=a.VH, SCALE=a.scale)
+        return self._served("attention.dense_prefill", "bf16", 1, C=C, T=T, **heads) if C else \
+            self._served("attention.dense_prefill", "bf16", 0, T=T, LSE=False, **heads)
+
     def _bind(self, fn: Any, **statics: object) -> Need:
         key = (fn, tuple(sorted(statics.items(), key=lambda kv: kv[0])))
         if key not in self._memo:
@@ -462,11 +483,7 @@ class ServedNeeds:
         state it), at the launch's CTA bound for that many rows, each row past TOPK reading its selected rows through the
         concentrator."""
         from verity_vllm.definitions.registry import dsa_topk_mask
-        from verity_vllm.definitions.registry.sparse_mla_trtllm import (
-            SPARSE_MLA_E4M3_TRTLLM_GLM53,
-            SparseMlaE4m3Trtllm,
-            ctas_kv,
-        )
+        from verity_vllm.definitions.registry.sparse_mla_trtllm import ctas_kv
         if not keys:
             return []
         NS = ctas_kv(len(keys), sms=int(self.tp.num_sms), max_seq_len=TOPK, top_k=TOPK)
@@ -480,7 +497,7 @@ class ServedNeeds:
                 N = long_row_keys(T, TOPK) if T > TOPK else 0
                 rows = (self._bind(dsa_topk_mask.DsaButterflyRowsPad, T=T, N=N, K=TOPK, W=W, E=CACHE_BITS) if T < N else
                         self._bind(dsa_topk_mask.DsaButterflyRows, N=N, K=TOPK, W=W, E=CACHE_BITS),) if N else ()
-                calls = memo[T] = (*rows, self._bind(SparseMlaE4m3Trtllm, T=min(T, TOPK), NS=NS, **SPARSE_MLA_E4M3_TRTLLM_GLM53))
+                calls = memo[T] = (*rows, self._sparse_mla(min(T, TOPK), NS))
             out += [(nd, 1) for nd in calls]
         return out
 
@@ -506,36 +523,24 @@ class ServedNeeds:
     def _ragged(self, dense: tuple[tuple[int, int], ...]) -> list[tuple[Need, int]]:
         """Each dense prefill row's ragged MHA call over its first T new rows, or where the prefills have context (C rows each),
         over its context and them."""
-        from verity_vllm.definitions.registry.ragged_mha_trtllm import (
-            RAGGED_MHA_TRTLLM_GLM53,
-            RaggedMhaContextTrtllm,
-            RaggedMhaTrtllm,
-        )
-        G = RAGGED_MHA_TRTLLM_GLM53
-        ctx = {k: G[k] for k in ("NH", "DN", "DR", "DV", "BN", "DOT", "SCALE")}
         memo, out = self._rows.setdefault("ragged", {}), []
         for C, rows in dense:
             for T in range(1, rows + 1):
                 nd = memo.get((C, T))
                 if nd is None:
-                    nd = memo[(C, T)] = (self._bind(RaggedMhaContextTrtllm, C=C, T=T, **ctx) if C else
-                                         self._bind(RaggedMhaTrtllm, T=T, LSE=False, **G))
+                    nd = memo[(C, T)] = self._ragged_mha(C, T)
                 out.append((nd, 1))
         return out
 
     def _unstated_keys(self, keys: range, NS: int, indexer: bool) -> list[tuple[Need, int]]:
         """A row whose key count the advice does not state, one of ``keys``: its sparse MLA where that reads none of them (each
         count past TOPK), and a refusal in place of each call whose statics do."""
-        from verity_vllm.definitions.registry.sparse_mla_trtllm import (
-            SPARSE_MLA_E4M3_TRTLLM_GLM53,
-            SparseMlaE4m3Trtllm,
-        )
         if indexer:
             raise ValueError("a row that selects its own keys has a key count the advice states")
         why = "the rows a finishing request's sample kept (its emitted tokens stop at the finish)"
         what = _id("row", KEYS=f"{keys.start}..{keys.stop - 1}")
         out = [(Need("dsa-sparse-mla-rows", what, why, "at other statics"), 1)] if keys.stop - 1 > TOPK else []
-        return out + [(self._bind(SparseMlaE4m3Trtllm, T=TOPK, NS=NS, **SPARSE_MLA_E4M3_TRTLLM_GLM53) if keys.start > TOPK else
+        return out + [(self._sparse_mla(TOPK, NS) if keys.start > TOPK else
                        Need("sparse-mla", what, why, "at other statics"), 1)]
 
     def _cublas(self, M: int, K: int, N: int, phase: str = "linear") -> Need:
