@@ -25,9 +25,10 @@ import pytest
 from research import pythonpath as rpp
 from research.telemetry import source_identity as gsid
 
-from verity_vllm import config as vconfig
 from verity_vllm import log as vlog
+from verity_vllm import options as voptions
 from verity_vllm import settings as vsettings
+from verity_vllm.engine.profiles import engine_pin as vpin
 from verity_vllm.pipeline import cli as vcli
 from verity_vllm.pipeline import research_tools
 from verity_vllm.pipeline import source_identity as sid
@@ -252,11 +253,12 @@ def test_repo_root_resolution_prefers_export_json_then_git_then_markers(tmp_path
 
 def _shipped_tree(tmp_path: Path) -> Path:
     """<root>/src/<sha>/ as `research run --source` lays it out: the repo root markers and the workspace declaration (every member's
-    pyproject.toml), stub packages at Verity's locations, and the REAL source_identity modules (generic + project, with the verity_vllm.config
-    it locates the tree through and the typed records that reads, the research.pythonpath that names core's directories, and the CLI with the
+    pyproject.toml), stub packages at Verity's locations, and the REAL source_identity modules (generic + project, with the engine pin's ROOT
+    it locates the tree through, the options it declares, the typed records, the research.pythonpath that names core's directories, and the CLI with the
     settings it reads and the log it writes through) so the precheck under test runs from the shipped tree itself."""
     t = tmp_path / "src" / ("f" * 40)
-    for rel in (*research_tools.CORE_DIRS, "adapters/vllm/verity_vllm", "adapters/vllm/verity_vllm/pipeline", "tests/adapters/vllm/tests/pipeline",
+    for rel in (*research_tools.CORE_DIRS, "adapters/vllm/verity_vllm", "adapters/vllm/verity_vllm/pipeline",
+                "adapters/vllm/verity_vllm/engine", "adapters/vllm/verity_vllm/engine/profiles", "tests/adapters/vllm/tests/pipeline",
                 "tools/research/src/research/telemetry"):
         (t / rel).mkdir(parents=True)
         (t / rel / "__init__.py").write_text("")
@@ -268,7 +270,8 @@ def _shipped_tree(tmp_path: Path) -> Path:
     shutil.copy(gsid.__file__, t / "tools" / "research" / "src" / "research" / "telemetry" / "source_identity.py")
     shutil.copy(rpp.__file__, t / "tools" / "research" / "src" / "research" / "pythonpath.py")
     shutil.copy(sid.__file__, t / "adapters" / "vllm" / "verity_vllm" / "pipeline" / "source_identity.py")
-    shutil.copy(vconfig.__file__, t / "adapters" / "vllm" / "verity_vllm" / "config.py")
+    shutil.copy(vpin.__file__, t / "adapters" / "vllm" / "verity_vllm" / "engine" / "profiles" / "engine_pin.py")
+    shutil.copy(voptions.__file__, t / "adapters" / "vllm" / "verity_vllm" / "options.py")
     shutil.copy(vcli.__file__, t / "adapters" / "vllm" / "verity_vllm" / "pipeline" / "cli.py")
     shutil.copy(vsettings.__file__, t / "adapters" / "vllm" / "verity_vllm" / "settings.py")
     shutil.copy(vlog.__file__, t / "adapters" / "vllm" / "verity_vllm" / "log.py")
