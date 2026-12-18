@@ -62,7 +62,7 @@ REQUESTS = 14
 STEP_KEYS = ("T", "order", "rows", "new", "resumed", "cache_hit", "preempted", "emitted", "finished")
 
 
-def plan(default_seed: int) -> list[dict[str, Any]]:
+def plan() -> list[dict[str, Any]]:
     """The requests, the same in every arm: its id, the engine iteration it arrives before, its prompt and its sampling."""
     rng = random.Random(0)
 
@@ -74,7 +74,7 @@ def plan(default_seed: int) -> list[dict[str, Any]]:
     for i in range(REQUESTS):
         n = rng.choice((24, 70, 150, 330, 610))
         prompt = shared + ids(max(n - len(shared), 8)) if i % 3 == 2 else ids(n)
-        sampling: dict[str, Any] = {"temperature": 0.0, "seed": default_seed}
+        sampling: dict[str, Any] = {"temperature": 0.0}
         if i % 4 == 1:
             sampling = {"temperature": 0.8, "top_k": 50, "seed": 1000 + i}
         if i % 4 == 3:
@@ -227,13 +227,13 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
         raise SystemExit("specdec-replay: PYTHONHASHSEED=0 (a set's order decides a batch's row order)")
     os.environ["VLLM_DISABLE_REQUEST_ID_RANDOMIZATION"] = "1"
     sys.path.insert(0, str(ADAPTER))
-    from verity_vllm.recorder import env, served_seed
+    from verity_vllm.recorder import env
     from verity_vllm.models.stand_in import stand_in
     from verity_vllm.recorder.step_trace import StepTrace, load
 
     env.apply_engine(None)
     out = Path(a.dir)
-    reqs = {r["id"]: r for r in plan(served_seed.DEFAULT_SEED)}
+    reqs = {r["id"]: r for r in plan()}
     if a.phase == "serve":
         cfg = {**SERVE, "speculative": ARMS[a.arm]}
         due = [{"id": r["id"], "iteration": r["iteration"]} for r in reqs.values()]

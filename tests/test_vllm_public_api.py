@@ -70,8 +70,6 @@ PUBLIC = {
                                          "kind is not one of verity.channel's public kinds, and project keeps a record's "
                                          "named fields and drops the rest; benchmarks/prod_repro states its NAMED in it",
     "verity_vllm.recorder.handle": "I2: a built engine's vLLM objects",
-    "verity_vllm.recorder.served_seed": "I1: the seed a served request is sampled under (its own, the public default for a greedy "
-                                      "one, or derived from its window's seed coin and its id) and the windows' seed coins",
     "verity_vllm.recorder.step_trace": "I2: the scheduler's step trace of an in-process engine core (StepTrace) and its "
                                      "reader, which serve-openai records and benchmarks/serve_tax times and replays",
     "verity_vllm.replay.sampler_capture": "I2: chosen requests' logits rows and ids at a replaying engine's sampler, held "

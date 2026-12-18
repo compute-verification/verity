@@ -206,9 +206,9 @@ def test_routes_count_each_decision_by_what_it_reads_and_a_write_kernels_ptx_is_
 
 
 def test_the_plan_shares_a_prefix_holds_one_prompt_past_the_top_k_and_samples_half(tmp_path, monkeypatch):
-    plan = X.plan(7)
+    plan = X.plan()
     # without a canonical top-k no prompt reaches the indexer's top-k, and the rest of the plan keeps its shape
-    short = X.plan(7, long=False)
+    short = X.plan(long=False)
     assert max(len(r["prompt_ids"]) for r in short) <= 610 and [r["id"] for r in short] == [r["id"] for r in plan]
     assert X.canonical_topk() is None
 
@@ -218,11 +218,11 @@ def test_the_plan_shares_a_prefix_holds_one_prompt_past_the_top_k_and_samples_ha
     wrapped.__dict__["dsa_topk_canon"] = canon = object()
     monkeypatch.setattr(torch.ops._C, X.TOPK_OPS[2], wrapped, raising=False)
     assert X.canonical_topk() is canon
-    assert plan == X.plan(7) and len(plan) == X.REQUESTS and len({r["id"] for r in plan}) == X.REQUESTS
+    assert plan == X.plan() and len(plan) == X.REQUESTS and len({r["id"] for r in plan}) == X.REQUESTS
     shared = [r for i, r in enumerate(plan) if i % 3 == 2]
     assert len(shared) == 4 and len({tuple(r["prompt_ids"][:200]) for r in shared}) == 1
     assert max(len(r["prompt_ids"]) for r in plan) == X.LONG > 2048
-    assert [r["sampling"] for r in plan[:2]] == [{"temperature": 0.0, "seed": 7}, {"temperature": 1.0, "top_p": 0.95, "seed": 1001}]
+    assert [r["sampling"] for r in plan[:2]] == [{"temperature": 0.0}, {"temperature": 1.0, "top_p": 0.95, "seed": 1001}]
     stand_in(tmp_path, heads=X.HEADS)
     cut = json.loads((tmp_path / "config.json").read_text())
     assert (cut["num_hidden_layers"], cut["n_routed_experts"], len(cut["indexer_types"]), len(cut["mlp_layer_types"])) == (

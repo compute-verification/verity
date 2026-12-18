@@ -55,8 +55,6 @@ workers = 14
 # In place of its dependencies' directories (`inputs_only`; `verity`'s brings the root's dev group, the whole workspace): the
 # packages that define Definitions and templates, with their sidecars (`sidecars.discover` searches every package root, so a
 # sidecar anywhere else is read outside these and fails the guard), and the modules they import.
-# verity_vllm/recorder/served_seed.py: compiler/seed_rule.py's sidecar builds the served seed rule, whose domain tag and
-# derivation are served_seed's.
 # pouw/window.py: circuit/window_statement.py imports it (the statement on words and the entry row's layout), so building
 # its unit reads it, and the catalog's records digest it as an import site of the PoUW modules they hold
 # (`units._unchanged`).
@@ -152,7 +150,7 @@ inputs = ["verity/lean_process.py", "tools/verity/circuit_check", "verity/__init
           "adapters/vllm/verity_vllm/__init__.circuit-check.py", "adapters/torch/verity_torch",
           "adapters/vllm/verity_vllm/check",
           "adapters/vllm/verity_vllm/replay", "adapters/vllm/verity_vllm/base/record_fields.py", "adapters/vllm/verity_vllm/base/schema_ids.py",
-          "adapters/vllm/verity_vllm/recorder/hooks.py", "adapters/vllm/verity_vllm/recorder/served_seed.py",
+          "adapters/vllm/verity_vllm/recorder/hooks.py",
           # boundary_rows defines TemplateInlined_v1 and boundary_stop EgressStop_v1, which their sidecars bind;
           # boundary_rows imports boundary_tables and boundary_span, and its template lookup imports serving_templates
           # when a named target builds
@@ -220,18 +218,6 @@ paths = [
     "verity/circuits", "verity/commitments", "library/circuits/op_circuits", "verity/protocols/proof/flock/prover", "verity/protocols/proof/flock/prover/pod", "verity/protocols/proof/flock/prover/agreement", "verity/protocols/proof/flock/prover/tool.py", "verity/protocols/accounting/compute/pouw/prover", "verity/protocols/accounting/memory/poub/__init__.py", "verity/protocols/accounting/memory/poub/verifier/__init__.py", "verity/protocols/accounting/memory/poub/verifier/commitments", "verity/commitments/periods",
     "verity/protocols/proof/spot/prover/__init__.py", "verity/protocols/proof/spot/prover/produced.py",
     "verity/protocols/proof/spot/prover/served.py",
-]
-
-[[tool.verity.tests.reads]]
-tests = ["test_bodies.py",
-         "test_declared_tables.py", "test_metadata_files.py", "test_named_targets.py",
-         "test_pinned_targets.py", "test_ranges.py",
-         "test_structural.py", "test_structural_slots.py", "test_superseded_versions.py",
-         "test_targets.py"]
-paths = [
-    "adapters/vllm/verity_vllm/recorder/served_seed.py",
-    "adapters/vllm/verity_vllm/compiler/seed_rule.circuit-check.py",
-    "adapters/vllm/verity_vllm/compiler/seed_rule.py",
 ]
 
 [[tool.verity.tests.reads]]

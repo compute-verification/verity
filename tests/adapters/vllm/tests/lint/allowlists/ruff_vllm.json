@@ -23,7 +23,6 @@
     {"file": "verity_vllm/dispatch/vocab.py", "kind": "E741", "symbol": "_dense_kinds", "detail": "Ambiguous variable name: `I`"},
     {"file": "verity_vllm/dispatch/vocab.py", "kind": "E741", "symbol": "_moe_ffn_fixed", "detail": "Ambiguous variable name: `I`"},
     {"file": "verity_vllm/dispatch/vocab.py", "kind": "E741", "symbol": "_silu_mul_fp8_block_quant", "detail": "Ambiguous variable name: `I`"},
-    {"file": "verity_vllm/compiler/seed_rule.circuit-check.py", "kind": "UP035", "symbol": "<module>", "detail": "Import from `collections.abc` instead: `Callable`"},
     {"file": "tests/circuits/mla_inputs.py", "kind": "SIM300", "symbol": "_bits_groups", "detail": "Yoda condition detected", "count": 2},
     {"file": "tests/circuits/mla_inputs.py", "kind": "T201", "symbol": "check_bits", "detail": "`print` found"},
     {"file": "tests/circuits/mla_inputs.py", "kind": "T201", "symbol": "main", "detail": "`print` found", "count": 2},

@@ -37,7 +37,7 @@ from verity_vllm.base.schema_ids import PHI_SCHEMA
 if TYPE_CHECKING:
     from verity_vllm.dispatch.target_profile import TargetProfile
 
-__all__ = ["Phi", "hf_config_path", "phi_of", "phi_of_serve", "registered_seed", "sampling_of", "served_phi", "workload_phi"]
+__all__ = ["Phi", "hf_config_path", "phi_of", "phi_of_serve", "sampling_of", "served_phi", "workload_phi"]
 
 
 @dataclass
@@ -151,7 +151,7 @@ def phi_of(rec: dict, *, hf_home: str | None = None, config: str | None = None) 
 
 
 #: the policy fields a component Program reads (`vllm_meta.make_wrapper`); the rest of the Build's policy record is provenance
-_POLICY_FIELDS = ("kind", "temperature", "top_p", "top_k", "seeded", "splits", "rid")
+_POLICY_FIELDS = ("kind", "temperature", "top_p", "top_k", "seeded", "splits")
 
 
 def sampling_of(w: dict, phi: Phi) -> dict:
@@ -381,16 +381,3 @@ def phi_of_serve(serve: Mapping[str, Any], hf_config: str | None = None, target:
                          "the one given (hf_config)")
     return served_phi({"model": serve["model"], "revision": serve["revision"], "target": prof, "execution": execution,
                        "engine_record": engine if isinstance(engine, Mapping) else None}, json.loads(Path(path).read_text()))
-
-
-def registered_seed(serve: Mapping[str, Any]) -> int:
-    """The default seed a served window's docket fixes, `engine.served_seed.DEFAULT_SEED`; a ValueError when ``serve.json`` says
-    the server filled in another (or says none), since a request that sent no seed would be compiled under a seed its sample
-    didn't use."""
-    from verity_vllm.recorder.served_seed import DEFAULT_SEED
-
-    seed = serve.get("default_seed")
-    if type(seed) is not int or seed != DEFAULT_SEED:
-        raise ValueError(f"serve.json: the run's server filled in default seed {seed!r}, and the registered one is "
-                         f"engine.served_seed.DEFAULT_SEED ({DEFAULT_SEED}): serve it under that rule")
-    return DEFAULT_SEED
