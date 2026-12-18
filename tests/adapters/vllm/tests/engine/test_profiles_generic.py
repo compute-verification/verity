@@ -114,11 +114,8 @@ def test_derived_b0_is_the_protected_base_profile_behind_the_tuned_gemm():
 
 # ------------------------------------------------------------------------------------------------------------------- family facts
 
-def test_family_facts_rules_agree_with_analytic():
-    """The table's `rules` are `analytic.FAMILY_RULES` where analytic has the family (one truth, two readers)."""
+def test_family_facts_rows_are_well_formed():
     for fam, f in FF.FAMILY_FACTS.items():
-        if fam in analytic.FAMILY_RULES:
-            assert f["rules"] == analytic.FAMILY_RULES[fam], fam
         assert f["arch"] in ("dense", "dense-ln", "moe", "dsa-moe"), fam
         assert "ForCausalLM" in f["vllm_class"], fam
         assert any(s in f["rules_provenance"] for s in ("vllm/model_executor/models/", "vllm/models/", "transformers")), fam

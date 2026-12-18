@@ -30,16 +30,12 @@ import numpy as np
 from verity.circuits.types import Array, RecordType, Value
 
 from verity_vllm.definitions.registry import b1
-from verity_vllm.engine.profiles.family_facts import FAMILY_FACTS
 from verity_vllm.definitions.registry.prims import BF16
 
 __all__ = ["INT8_EXACT_QUANT", "check_cos_sin", "config_of", "cos_sin_table", "f32_to_bf16_words", "fp8_moe_block",
            "mla_weights_type", "normalizer_word", "quant_refusal", "rotary_dim", "weights_type"]
 
 COS_SIN_MAX_ULP = 1     # gate I9 (change only through an approved decision)
-
-#: model_type -> the `family_facts.FAMILY_FACTS` rules vLLM hard-codes (not in config.json): QKV bias, default rope theta, per-head q/k norm
-FAMILY_RULES: dict[str, dict[str, Any]] = {family: facts["rules"] for family, facts in FAMILY_FACTS.items()}
 
 #: the FP8 checkpoint quantization the sweep serves (the other is `INT8_EXACT_QUANT`): vLLM `Fp8Config` from a `quantization_config` with `quant_method: fp8`,
 #: `fmt: e4m3`, `weight_block_size: [G, G]` (block-scaled weights `weight` e4m3 [N, K] + `weight_scale_inv` f32 [N/G, K/G]) and
@@ -106,7 +102,7 @@ def config_of(hf_config: str | Path | dict, *, model: str | None = None, revisio
               hand: dict[str, Any] | None = None, family_rules: dict[str, dict[str, Any]] | None = None) -> tuple[dict[str, Any], dict[str, str]]:
     """The static configuration `C` (keys of `b1.B0_CONFIG` / `B1_CONFIG` plus `family`, `rope_scaling`, `BN`) from a
     checkpoint's `config.json`, with a provenance per key.  `hand` overrides / supplies keys the checkpoint lacks (each is
-    recorded as "hand")."""
+    recorded as "hand"); `family_rules` are the rules vLLM hard-codes for the family (`family_facts.family_rules`)."""
     cfg = json.loads(Path(hf_config).read_text()) if not isinstance(hf_config, dict) else dict(hf_config)
     prov: dict[str, str] = {}
     C: dict[str, Any] = {}
@@ -124,7 +120,7 @@ def config_of(hf_config: str | Path | dict, *, model: str | None = None, revisio
         raise KeyError(f"config.json has none of {hf_keys} for {key}")
 
     family = str(cfg.get("model_type", "")).lower()
-    rules = {**FAMILY_RULES, **(family_rules or {})}.get(family, {})    # callers pass their family's facts here (no edit of this file)
+    rules = (family_rules or {}).get(family, {})
     C["model"], prov["model"] = model, "hand" if model else "derived"
     C["revision"], prov["revision"] = revision, "hand" if revision else "derived"
     C["family"], prov["family"] = family, "hf-config"

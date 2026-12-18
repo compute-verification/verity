@@ -158,18 +158,6 @@ def _fa_row(profile: TargetProfile) -> dp.Row | None:
         return None
 
 
-def row_statics(row: dp.Row) -> dict[str, Any]:
-    """A row's kernel statics, ``DOT`` resolved to its registered step primitive."""
-    return {k: ({**DOTS, **FP8_DOTS}[v] if k == "DOT" else v) for k, v in row.statics.items()}
-
-
-def served_kernel(profile: TargetProfile, operation: str, fmt: str) -> tuple[tuple[Any, ...], dict[str, Any]]:
-    """The Definitions (its row's variants, in order) and `row_statics` of the declared target's row for `operation` on `fmt` at
-    vLLM's served defaults."""
-    row = _row(profile, operation, fmt, "default")
-    return tuple(dp.resolve(v) for v in row.variants), row_statics(row)
-
-
 def served_row(profile: TargetProfile, launch: str) -> dp.Row:
     """The row of `launch` (`dispatch.LAUNCHES`) at vLLM's served defaults on the declared target, refused where it has none."""
     gt = gemm_target(profile)

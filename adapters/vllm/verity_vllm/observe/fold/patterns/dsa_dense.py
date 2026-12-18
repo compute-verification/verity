@@ -44,6 +44,7 @@ from verity_vllm.observe.fold.resolver import (
     scratch_view,
 )
 from verity_vllm.observe.fold.tree import TreeNode
+from verity_vllm.program.frontend import dispatch
 
 #: the launches of the dense prefill in an attention module, after its first (`rotary_embedding`)
 DENSE_PREFILL_OPS = ("cat", "mul", "gather_and_maybe_dequant_cache", "merge_attn_states")
@@ -56,7 +57,7 @@ SCALE = (DN + DR) ** -0.5
 
 def _served(ctx: StepContext, scale: float, operation: str = "attention.dense_prefill") -> tuple[tuple, dict]:
     """The record target's two Definitions of `operation` (the new rows' call, the merged context call) and their statics."""
-    fns, kernel = _targets().served_kernel(target_of(ctx)[0], operation, "bf16")
+    fns, kernel = dispatch.kernel(dispatch.dispatch(target_of(ctx)[0].sm_arch, operation, "bf16", "default"))
     return fns, {"NH": NH, "DN": DN, "DR": DR, "DV": DV, **kernel, "SCALE": scale}
 
 
