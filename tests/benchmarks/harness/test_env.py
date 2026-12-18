@@ -78,7 +78,7 @@ def test_every_first_party_package_the_harness_and_the_adapter_import_is_reachab
     first_party = _first_party()
     importers = (ROOT / "adapters/vllm/verity_vllm", ROOT / "benchmarks/harness/verity_bench")
     imported = set().union(*map(_imported, importers)) & first_party.keys()
-    assert {"verity", "verity_vllm", "verity_torch", "verity_config", "research"} <= imported
+    assert {"verity", "verity_vllm", "verity_config", "research"} <= imported
     unreachable = sorted(n for n in imported if not any((p / n / "__init__.py").is_file() for p in path))
     assert not unreachable, f"verity_vllm and verity_bench import {unreachable}, which env.sh's PYTHONPATH doesn't reach"
 

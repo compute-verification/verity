@@ -15,9 +15,6 @@
 #     pearl_c.fixture    the check's fixture, regenerated: it carries the salts the kernels read
 #     pearl_c.host       tests/benchmarks/pouw's Pearl-C sm_90a, hash and key tests. None of them reads a card: they hold
 #                        the host twins, and one builds the cubin with the toolkit and takes its gate
-#     card_sku           vLLM's settings read the card file's name from CARD_SKU and refuse it unset, which collection
-#                        does not reach (only the tests that serve a window build vLLM's committer); where this host
-#                        has a card, `machine.py sku` names its record and the settings build for sm_90a under it
 #   on the card
 #     card               one card, an H100 (or H200: the same architecture), whose record states sm_90a; CARD_SKU is
 #                        set for the steps below to that record's name (`machine.py sku NAME`), which the reason states
@@ -74,7 +71,6 @@ case "$O/" in "$SCRATCH"/*) echo "smoke_h100.sh: the output $O is under the scra
 PY=${PY:-$ROOT/.venv/bin/python}
 POUW=$ROOT/verity/protocols/accounting/compute/pouw/prover
 PEARL=$POUW/kernels/pearl_c_sm90
-VLLM_T=$ROOT/tests/adapters/vllm
 ROWS=$SCRATCH/rows.txt
 SKIPPED=77
 CUDA="" GENCODE="" NVCC_VERSION="" GPU="" CARD_OK=0
@@ -228,35 +224,6 @@ stamp() {
    echo "${CUDA_HOME:-}"; echo "$PY") | sha256sum | cut -d' ' -f1
 }
 
-# vLLM's reading of CARD_SKU (the first argument; empty: unset), from the suite's directory: the arch it builds for, or
-# its refusal's first line
-vllm_arch() {
-  (cd "$VLLM_T" && if [ -n "$1" ]; then export CARD_SKU=$1; else unset CARD_SKU; fi
-   "$PY" -c 'from verity_vllm.base import settings
-from verity_vllm.dispatch.cards import cuda_arch
-try:
-    print(cuda_arch(settings.card_sku()))
-except ValueError as e:
-    print(e)')
-}
-
-p_card_sku() {
-  local said sku arch
-  said=$(vllm_arch "") || { REASON="verity_vllm.base.settings does not import"; return 1; }
-  case $said in "CARD_SKU is not set"*) ;; *) REASON="verity_vllm.base.settings no longer refuses an unset CARD_SKU by that name (it said: $said), so what the card step exports is not what it reads"; return 1 ;; esac
-  if sku=$(python3 "$ROOT/benchmarks/kernels/machine.py" sku 2> "$SCRATCH/card_sku.err") && [ -n "$sku" ]; then
-    arch=$(vllm_arch "$sku")
-    [ -n "$GENCODE" ] || { REASON="no -gencode to hold vLLM's arch under CARD_SKU=$sku to (step toolkit)"; [ "$DRY" = 1 ] && return "$SKIPPED"; return 1; }
-    # vLLM writes the arch as torch does (9.0a); the toolkit step's -gencode ends with the same target without the dot
-    [ "${arch/./}" = "${GENCODE##*_}" ] || { REASON="under CARD_SKU=$sku, this host's card's record, vLLM's settings build for '$arch', not for -gencode $GENCODE"; return 1; }
-    REASON="vLLM's settings refuse an unset CARD_SKU, and under CARD_SKU=$sku, this host's card's record, build for $arch; the card step sets it"
-  elif [ "$DRY" = 1 ]; then
-    REASON="vLLM's settings refuse an unset CARD_SKU by that name; no card here names its record ($(head -c 200 "$SCRATCH/card_sku.err" | tr '\n' ' ')), so the name is first read on the card, where the card step sets it"
-  else
-    REASON="machine.py sku names no card record: $(head -c 300 "$SCRATCH/card_sku.err" | tr '\n' ' ')"; return 1
-  fi
-}
-
 PREPARED=$SCRATCH/prepared
 if [ "$DRY" = 0 ] && [ -s "$PREPARED/stamp" ] && [ "$(cat "$PREPARED/stamp")" = "$(stamp)" ] \
    && ! cut -d $'\037' -f2 "$PREPARED/rows.txt" | grep -qv PASS; then
@@ -278,7 +245,6 @@ else
   step pearl_c.gate p_pearl_gate
   step pearl_c.fixture p_pearl_fixture
   step pearl_c.host p_pearl_host
-  step card_sku p_card_sku
   if [ "$OWN_SCRATCH" = 0 ]; then
     mkdir -p "$PREPARED/out"
     cp -r "$O/." "$PREPARED/out/"

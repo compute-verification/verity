@@ -247,15 +247,6 @@ def install(model, args, coins):
     raise SystemExit("Pearl-C's install on vLLM's linears was verity_vllm.protocols.linear, which went with the old vLLM adapter")
 
 
-def whole_step(llm, run, stack):
-    """``--whole-step``: Pearl-C's decode forwards replayed as vLLM's own graphs (`pouw_pearl_c_whole.WholeStep`), on the
-    engine's in-process model runner."""
-    from verity_vllm.recorder import handle
-    from verity_vllm.recorder.hooks import Hooks
-    from verity_torch.pouw.pearl_c.whole import WholeStep
-    return WholeStep(run, stack, handle.model_runner(llm), Hooks(tag=f"{run.entry}:whole-step"))
-
-
 def arm_of(mode: str, run, args):
     """The arm engine's arm for `mode`: ``bf16`` is vLLM's own apply with the stack attached (so the wrapper's cost is inside
     the baseline), ``pearlc-nohash`` and ``pearlc`` the run without and with hashing, under the run's schedule, and
@@ -696,8 +687,6 @@ def serve(conn, args, group: str, coins: dict) -> None:
             ready["gate"] += gate(run, weights, ws)
             run.hashing = True
             ready.update(committer=run.details["committer"], excluded_b=sum(run.details["excluded_b"].values()))
-            if ws:
-                whole = whole_step(llm, run, stack)
         conn.send(ready)
         one = SamplingParams(temperature=0.0, max_tokens=1, ignore_eos=True)
         many = SamplingParams(temperature=0.0, max_tokens=1 + STEPS, ignore_eos=True)

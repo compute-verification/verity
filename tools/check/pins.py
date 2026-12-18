@@ -155,7 +155,7 @@ class Writer:
         return f"uv run python tools/check/pins.py --write {self.path}"
 
 
-CIRCUITS_TESTS, VLLM_PROGRAM_TESTS = "tests/verity/circuits/", "tests/adapters/vllm/tests/program/"
+CIRCUITS_TESTS = "tests/verity/circuits/"
 POUW_PROVER_TESTS = "tests/verity/protocols/accounting/compute/pouw/prover/"
 WRITERS = (
     *(Writer(CIRCUITS_TESTS + f, CIRCUITS_TESTS + m) for f, m in (
@@ -167,10 +167,9 @@ WRITERS = (
         ("template_instance_vectors.json", "test_template_instance.py"),
     )),
     Writer(POUW_PROVER_TESTS + "fixtures/pearl_plus_public_row.json", POUW_PROVER_TESTS + "test_pearl_plus_public_row.py"),
-    Writer("tests/adapters/vllm/tests/golden/fixtures/outputs.json", "tests/adapters/vllm/tests/golden/test_golden.py"),
 )
 #: the directories whose every test module with a ``--write`` is a `Writer`'s (`tests/test_pins.py`)
-WRITER_DIRS = (CIRCUITS_TESTS, VLLM_PROGRAM_TESTS)
+WRITER_DIRS = (CIRCUITS_TESTS,)
 SETUP = "tools/verity/lean/setup.sh"
 #: tracked files that record Lean sources' digests and are someone else's to keep: the Lean check's locks, and the moves' history
 EXEMPT = re.compile(r"(^|/)lean-audit\.json$|^tools/move/")

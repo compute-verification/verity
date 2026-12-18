@@ -12,11 +12,6 @@ serving (`pouw.scheme.Attached.step`: each engine step's end, a step held to one
                         --out pearlplus-lean.json [--check C] [--timeout S]
   served_passes.py uncredited --passes DIR --verify verify.json --out uncredited.json
   served_passes.py case --passes DIR --verify verify.json --lean pearlplus-lean.json --out CASE_DIR
-  served_passes.py arm --out config.json [--spec SPEC] [--arm ARM]
-
-``arm`` writes the spec's Pearl-C arm's pouw settings (`pearl_c_arm`, each ``"$NAME"`` read from the environment the
-spec's setup exports) as serve-openai's ``--protocols-config`` takes them for the same arm (`serve_openai.scheme_settings`):
-the scheme's own settings alone, the server setting each epoch's coins and its transcript dir itself.
 
 ``same`` holds two seeded serves of one load (their ``served.json``) to the same passes, field by field (`KEEP`: each
 pass's transcript root, activation roots and counts), which they give only where the served path commits the same bytes
@@ -144,7 +139,6 @@ another than the file it names holds (the protocol's commitment names W).
 from __future__ import annotations
 
 import argparse
-import dataclasses
 import hashlib
 import inspect
 import json
@@ -163,7 +157,6 @@ from verity.protocols.accounting.compute.pouw.prover.serving.pearl_c.window impo
 HERE = Path(__file__).resolve().parent
 CLEAR = HERE.parents[2] / "verity/protocols/accounting/compute/pouw/prover/clear"
 settings = of(__file__)
-SPEC = HERE.parents[1] / "harness" / "specs" / "llama32-1b-1gpu-pouw-protocol-served.toml"
 SCHEMA = "verity-pouw/pearl-plus-served-verify/v1"
 #: t = 459 accepted samples leave ε ≈ 1% of the tickets' weight on wrong tiles at δ = 1/100 (`verify_run.epsilon`)
 DRAWS = 459
@@ -220,39 +213,6 @@ def prompts(vocab: int, requests: int, tokens: int) -> list[list[int]]:
     """`requests` prompts of `tokens` token ids each, seeded by their index (the harness's `_requests` form)."""
     seed = int.from_bytes(hashlib.sha256(b"served-passes").digest()[:8], "big")
     return [[3 + (seed + i * 1_000_003 + j * 97_409) % (vocab - 4) for j in range(tokens)] for i in range(requests)]
-
-
-def undeclared(entries) -> str | None:
-    """Why a served arm of ``entries`` can't run: the first entry that is no declared scheme's name (`run.schemes`), as
-    the RTX PRO 6000's Pearl-C and Pearl-C4's are none, which no served path serves; None when there is none."""
-    from verity.protocols.run import schemes
-
-    names = [n for n, s in schemes.load().items() if s.option]
-    for e in entries:
-        if e not in names:
-            return (f"{e} is no declared scheme's name ({', '.join(names)}), so no served arm runs it; its kernel's own "
-                    "benchmarks (bench_arm.py, e2e.py) run it directly")
-    return None
-
-
-def pearl_c_arm(spec, name: str | None = None):
-    """The spec's arm ``name`` that attaches schemes (``protocols``), else its one; SystemExit naming them when it has none, several
-    or not ``name``, naming its entry when it is no declared scheme's name (`undeclared`), and naming its entries
-    unless they are one, the scheme it attaches by name."""
-    from verity_bench.vllm import arms as A
-
-    got = [a for a in A.resolve_arms(spec.arms, spec.arm_modules, spec.arm_settings)
-           if a.protocols]
-    picked = [a for a in got if name is None or a.id == name]
-    if len(picked) != 1:
-        want = name or "a spec's one arm that attaches schemes"
-        raise SystemExit(f"served_passes.py serves {want}; {spec.id} has {[a.id for a in got] or 'none'}")
-    if why := undeclared(picked[0].protocols):
-        raise SystemExit(f"served_passes.py: {why}")
-    if len(picked[0].protocols) != 1:
-        raise SystemExit(f"served_passes.py: a served arm attaches one declared scheme by its name; {picked[0].id} is "
-                         f"{list(picked[0].protocols)}")
-    return picked[0]
 
 
 def same(args: argparse.Namespace) -> int:
@@ -494,21 +454,6 @@ def verify(args: argparse.Namespace) -> int:
     (Path(args.answer) if args.answer else out.parent / "answer.json").write_text(json.dumps(doc["answer"], indent=1) + "\n")
     print(doc["line"], flush=True)
     return 0 if doc["answer"]["verdict"] == "accept" else 1
-
-
-def arm(args: argparse.Namespace) -> int:
-    from verity_bench.vllm import arms as A
-    from verity_bench.vllm import presets as P
-    from verity_vllm.base import messages as M
-
-    picked = pearl_c_arm(P.resolve_spec(args.spec), args.arm)
-    scheme = M.named(picked.protocols[0])
-    # read with no protocol enabled, so no in-process challenger flips coins the server samples per epoch itself
-    given = A.protocols_config(dataclasses.replace(picked, protocols=()), os.environ).get(scheme.name, {})
-    doc = {scheme.name: {k: v for k, v in given.items() if k in scheme.settings}}
-    Path(args.out).write_text(json.dumps(doc, indent=1) + "\n")
-    print(f"arm {picked.id}: --protocols-config {args.out}, {scheme.name} {sorted(doc[scheme.name])}", flush=True)
-    return 0
 
 
 def window_class(text: str) -> tuple[int, int, int]:
@@ -841,10 +786,6 @@ def main(argv: list[str] | None = None) -> int:
                    "credits it nothing, reject rejects the run (default: verify_run.verify_passes' own, uncredited)")
     v.add_argument("--test-instance", action="store_true", help="the passes are a test instance's: their tile may be "
                    "other than 64 x 64, and the verdict credits nothing")
-    a = sub.add_parser("arm")
-    a.add_argument("--spec", type=Path, default=SPEC)
-    a.add_argument("--arm", help="the spec's arm that attaches schemes (default: its one)")
-    a.add_argument("--out", required=True)
     n = sub.add_parser("lean")
     n.add_argument("--passes", required=True)
     n.add_argument("--manifest", action="append", type=Path,
@@ -876,7 +817,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "retain" and args.day_declaration and not args.window_record:
         p.error("retain --day-declaration names the day W's header names: it is read only beside --window-record")
     return {"same": same, "volunteer": volunteer, "volunteer-needed": volunteer_needed, "retain": retain,
-            "verify": verify, "lean": lean, "case": case, "arm": arm, "uncredited": uncredited}[args.cmd](args)
+            "verify": verify, "lean": lean, "case": case, "uncredited": uncredited}[args.cmd](args)
 
 
 if __name__ == "__main__":

@@ -13,7 +13,6 @@ untraced = [
     "test_pous_p2v1.py",
     "test_pous_served_case.py",
     "test_pous_served_piece_sh.py",
-    "test_pous_served_wipe.py",
 ]
 # tests/ checks the harness against PoUS itself (verity.protocols.accounting.memory.pous.verifier) and the census's hardware ids;
 # pod.sh runs bench/placement.py's deployment gate (GATE_ROLE). Of `verity`, what the tests import, and what the `lake` they
@@ -102,12 +101,10 @@ inputs = ["verity/lean_process.py", "verity/protocols/proof/spot/verifier/one_st
           "verity/protocols/accounting/memory/pous/prover/served_weights.py",
           # and the salt file its salts are read from
           "verity/commitments/salt_file.py",
-          # the lease script served_piece.sh and served_wipe.sh take where a node has no gpu-lease: their tests check
-          # that it is where the scripts look for it
+          # the lease script served_piece.sh takes where a node has no gpu-lease: its test checks that it is where the
+          # script looks for it
           "tools/research/src/research/pods/sh/gpu_lease.sh", "benchmarks/pous",
-          # served_wipe.sh attaches the wipe through the adapter's Exchange, and what that module imports
-          "adapters/vllm/verity_vllm/base/messages.py", "verity/protocols/proof/spot/prover/__init__.py",
-          "verity/protocols/proof/spot/prover/workload.py"]
+          "verity/protocols/proof/spot/prover/__init__.py", "verity/protocols/proof/spot/prover/workload.py"]
 
 # What these test files read that their source doesn't name (a tree a test walks, a module it loads by a name it computes,
 # what a program it starts reads): the graph's test-file tasks are keyed on it.

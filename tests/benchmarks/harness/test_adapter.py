@@ -1,6 +1,5 @@
-"""In the benchmarks this suite answers for (`DIRS`), every file imports the vLLM adapter through its public interface only: a
-`verity_vllm` module that ``tests/test_vllm_public_api.py`` lists in ``PUBLIC``, and from it only the names its ``__all__``
-lists. A name the interface lacks is added to it (its module's ``__all__`` and annotations, and the module in ``PUBLIC``).
+"""In the benchmarks this suite answers for (`DIRS`), every file imports the vLLM adapter through its public interface only:
+``verity_vllm`` itself, and from it only the names its ``__all__`` lists.
 
 An import is an import statement at any depth (a function's lazy import included), a string handed to
 ``importlib.import_module``, ``__import__`` or ``pytest.importorskip``, a ``"module:attr"`` string, or a module started with
@@ -19,7 +18,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 DIRS = ("benchmarks/harness", "benchmarks/overhead", "benchmarks/prove", "benchmarks/exfiltration", "benchmarks/recursion_e2e")
-PUBLIC_API = "tests/test_vllm_public_api.py"
 #: files whose `verity_vllm` strings are data, not imports, each with why
 NOT_SCANNED = {"tests/benchmarks/harness/test_adapter.py": "this file: its scan's examples"}
 PACKAGE = "verity_vllm"
@@ -48,19 +46,15 @@ def module_file(module: str) -> Path | None:
     return next((p for p in (base.with_suffix(".py"), base / "__init__.py") if p.is_file()), None)
 
 
-@functools.cache
 def public() -> frozenset[str]:
-    """The adapter's public modules: the keys of ``PUBLIC`` in `PUBLIC_API`."""
-    for node in ast.parse((ROOT / PUBLIC_API).read_text(encoding="utf-8")).body:
-        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "PUBLIC" for t in node.targets):
-            return frozenset(ast.literal_eval(node.value))
-    raise AssertionError(f"{PUBLIC_API} states no PUBLIC: point PUBLIC_API at the file that lists the adapter's public modules")
+    """The adapter's public modules."""
+    return frozenset({PACKAGE})
 
 
 @functools.cache
 def exported(module: str) -> frozenset[str]:
     path = module_file(module)
-    assert path is not None, f"{PUBLIC_API} lists {module}, which is no module of {package_dir()}"
+    assert path is not None, f"{module} is no module of {package_dir()}"
     for node in ast.parse(path.read_text(encoding="utf-8")).body:
         if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets):
             return frozenset(ast.literal_eval(node.value))
@@ -120,8 +114,7 @@ def is_public(s: Site) -> bool:
 
 def test_no_file_reaches_past_the_public_interface():
     bad = [f"{s.file}:{s.line}: imports {s.module}{'' if s.name is None else '.' + s.name}, which is not the vLLM adapter's "
-           f"public interface (PUBLIC in {PUBLIC_API}, and each module's __all__): import a name it offers, or add the name "
-           f"to it (its module's __all__ and annotations, and the module in PUBLIC)"
+           f"public interface (verity_vllm's __all__): import a name it offers"
            for s in sites() if not is_public(s)]
     assert not bad, "\n".join(bad)
 
@@ -139,4 +132,4 @@ def test_the_scan_sees_each_form():
     assert {(s.module, s.line) for s in sites_in("x.sh", "set -e\npython -m verity_vllm.pipeline.cli run\n")} == {
         ("verity_vllm.pipeline.cli", 2)}
     assert all((ROOT / d).is_dir() for d in DIRS) and all((ROOT / f).is_file() for f in NOT_SCANNED)
-    assert is_public(Site("x.py", 1, "verity_vllm", "LLM")) and not is_public(Site("x.py", 1, "verity_vllm.replay.build", None))
+    assert is_public(Site("x.py", 1, "verity_vllm", "Adapter")) and not is_public(Site("x.py", 1, "verity_vllm.replay.build", None))

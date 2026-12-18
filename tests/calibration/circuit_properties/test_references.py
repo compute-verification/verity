@@ -53,8 +53,7 @@ def test_boolean_gemm_partitions(gemm):
 
 
 def test_no_configuration_states_a_shape_of_its_own():
-    """Each configuration is a served one (one of b1's, or Llama 3.2 1B's as the adapter reads its pinned config.json),
-    or b1's Definitions at a shape benchmarks/slowdown states (`models.toml`,
+    """Each configuration is a served one (one of b1's), or b1's Definitions at a shape benchmarks/slowdown states (`models.toml`,
     read through its loader), differing from the base only by that shape and what is no shape (the model's name, the
     norm's epsilon, the QKV bias); and a served configuration whose model the slowdown calculator has a row for has that row's shape."""
     from op_circuits.registry import b1
@@ -62,7 +61,7 @@ def test_no_configuration_states_a_shape_of_its_own():
     models = R.slowdown_models()
     constructed = []
     for name, (C, _) in R.configs().items():
-        if any(C is s for s in served) or C == R.pinned(R.LLAMA32_1B):
+        if any(C is s for s in served):
             if name in models:
                 assert R.shape(models[name]).items() <= C.items(), name
         else:

@@ -1,5 +1,5 @@
 """The Lean executables storage's, the bandwidth audit's and the wipe's pieces build and answer with are their schemes'
-declared ones (`Launch.executables`), which `declared.py` alone reads: served_piece.sh and served_wipe.sh take each
+declared ones (`Launch.executables`), which `declared.py` alone reads: served_piece.sh takes each
 package and target from it and state none themselves, and served_piece.py and served_case.py take no executable's
 path, only the tree they are built in."""
 from __future__ import annotations
@@ -11,7 +11,7 @@ from pathlib import Path
 from verity.protocols.run import schemes
 
 ROOT = Path(__file__).resolve().parents[3]
-SCRIPTS = ("benchmarks/pous/served_piece.sh", "benchmarks/pous/streamed_wipe/served_wipe.sh")
+SCRIPTS = ("benchmarks/pous/served_piece.sh",)
 NAMES = ("pous", "bandwidth", "wipe")
 
 

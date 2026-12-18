@@ -363,15 +363,6 @@ class PearlCWholeArm(PearlCArm):
                 "compilation_config": {"mode": 0, "cudagraph_mode": "FULL_DECODE_ONLY",
                                        "cudagraph_capture_sizes": self.capture}}
 
-    def ready(self, target: Any) -> None:
-        from verity_vllm.recorder import handle
-        from verity_torch.pouw.pearl_c.whole import WholeStep
-
-        super().ready(target)
-        self.whole = WholeStep(self.run, self.stack, handle.model_runner(target.engine.vllm), target.hooks)
-        self.whole.prepare()
-        self.totals = dict(self.whole.take())
-
     def gate(self, target: Any) -> dict[str, Any]:
         got = super().gate(target)
         whole = _e2e().whole_check(self.run, self.weights, m=max(self.capture))

@@ -194,58 +194,6 @@ class _Installed:
             raise RuntimeError(f"the stack module is {S.__file__}, not {HERE / 'stack.py'}")
         S.new_stream = self.new_stream
 
-    def ready(self, target: Any) -> None:
-        import torch
-        from verity_vllm.recorder import handle
-
-        from benchmarks.kv_filler.bench import FILL_WARPS, RUN_SEED, Topup, mode_of
-
-        if self.install.stack is None:
-            raise RuntimeError("bandwidth benchmark arm did not install during model loading")
-        if self.green is not None:
-            from benchmarks.kv_filler import green
-
-            self.green["spread"] = green.spread_checks(self.green_lib, torch, self.step_stream, self.new_stream,
-                                                       self.green)
-        if self.use_topup:
-            runner = handle.model_runner(target.engine.vllm)
-            tensors = []
-            for cache in runner.kv_caches:
-                tensors.extend(cache if isinstance(cache, (list, tuple)) else (cache,))
-            seen: set[int] = set()
-            regions = []
-            for tensor in tensors:
-                if tensor.data_ptr() not in seen:
-                    seen.add(tensor.data_ptr())
-                    regions.append((tensor.data_ptr(), tensor.numel() * tensor.element_size()))
-            if not regions:
-                raise RuntimeError("bandwidth benchmark arm found no paged KV cache regions")
-            self.topup = Topup(self.libs["topup_lib"])
-            first, second = torch.cuda.Stream.priority_range()
-            least = max(first, second)
-            torch.cuda.synchronize()
-            self.topup.start(
-                regions,
-                mode_of("fill"),
-                512 << 20,
-                3,
-                least,
-                RUN_SEED,
-                ctas=self.ctas,
-                warps=FILL_WARPS["fill"],
-            )
-            self.log = _TopupLog(self.topup)
-        self.started = True
-        self.kernel = _digest([
-            Path(__file__),
-            HERE / "serve.py",
-            HERE / "stack.py",
-            HERE / "step_spans.py",
-            HERE.parents[1] / "verity/protocols/accounting/memory/poub/prover/word_codec/paged.cu",
-            HERE.parent / "kv_filler" / "green.py",
-            *(Path(self.libs[name]) for name in ("wt_lib", "reader_lib", "paged_lib", "topup_lib")),
-        ])
-
     @property
     def stack(self) -> Any:
         if self.install.stack is None:

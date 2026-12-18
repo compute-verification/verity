@@ -59,11 +59,3 @@ def test_every_copy_of_ours_into_an_output_directory_goes_through_the_filter() -
                 or f"! -name {pat}" in text]
     assert not bad, f"copies not through public_files.py: {bad}"
     assert not own, f"launchers that keep a list of private names of their own: {sorted(set(own))}"
-
-
-def test_no_launcher_writes_staged_values_under_its_output() -> None:
-    """The a9 launcher keeps the staged units' values outside `$OUT`."""
-    for name in ("a9.sh",):
-        text = (ROOT / "benchmarks" / "one_stage" / name).read_text()
-        assert not re.search(r'\$OUT/(a9/saved|saved-)', text), name
-        assert "tar -cf" not in text, name

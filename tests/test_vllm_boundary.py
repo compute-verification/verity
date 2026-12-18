@@ -1,11 +1,8 @@
 """Only the vLLM integration imports vLLM: outside ``adapters/vllm/``, no tracked Python file imports ``vllm``.
 
-Code that touches vLLM goes through ``verity_vllm``'s interfaces, the public modules ``PUBLIC`` in
-``tests/test_vllm_public_api.py`` lists: the pinned engine (``verity_vllm.LLM``), a built engine's vLLM objects
-(``verity_vllm.recorder.handle``), the scheduler's step trace (``verity_vllm.recorder.step_trace``).  A plugin, a patch, a
-stock kernel or a private vLLM internal that a benchmark needs goes into ``adapters/vllm/`` behind a public module:
-the integration's ``vllm.general_plugins`` entry points (``adapters/vllm/pyproject.toml``) load it, its patches are
-installed through ``verity_vllm.recorder.hooks``, and one place answers for each vLLM version the integration pins.
+Code that touches vLLM goes through ``verity_vllm``'s interface (``Adapter`` and ``Epoch``); a plugin, a patch or a
+private vLLM internal that a benchmark needs goes into ``adapters/vllm/``, whose ``vllm.general_plugins`` entry point
+(``adapters/vllm/pyproject.toml``) loads the recorder.
 
 ``ALLOWED`` lists every file outside the integration that imports vLLM today, each with its owner and what it takes from
 vLLM.  It only shrinks: a new importer fails, and so does a listed file that no longer imports vLLM or no longer exists.
@@ -26,45 +23,29 @@ from test_repository import ROOT
 
 INTEGRATION = "adapters/vllm/"
 #: The fix a failure names.
-ROUTE = ("route the code through verity_vllm's interface (PUBLIC in tests/test_vllm_public_api.py): verity_vllm.LLM builds "
-         "and drives the pinned engine, verity_vllm.recorder.handle hands over a built engine's vLLM objects and "
-         "verity_vllm.recorder.step_trace its scheduler's steps; a plugin, a patch, a stock kernel or a private vLLM internal "
-         "goes into adapters/vllm/ behind a public module you import (a vllm.general_plugins entry point in its "
-         "pyproject.toml, patches through verity_vllm.recorder.hooks)")
+ROUTE = ("route the code through verity_vllm's interface (Adapter and Epoch); a plugin, a patch or a private vLLM "
+         "internal goes into adapters/vllm/, loaded by its vllm.general_plugins entry point")
 
 #: Every file outside the integration that imports vLLM, with its owner and what it takes.  Move it behind verity_vllm's
 #: interface and delete its line.  It only shrinks.
 ALLOWED = {
     # stock engines a benchmark builds and drives beside the integration's
-    "benchmarks/harness/verity_bench/vllm/engine.py": "benchmarks: verity-bench's vLLM arms, each a stock engine's requests",
-    **dict.fromkeys(("benchmarks/pouw/pearl_c_vllm/e2e.py", "benchmarks/pouw/pearl_c_vllm/profile_decode.py",
-                     "benchmarks/pouw/pearl_c_vllm/served_passes.py"),
+    **dict.fromkeys(("benchmarks/pouw/pearl_c_vllm/e2e.py", "benchmarks/pouw/pearl_c_vllm/profile_decode.py"),
                     "compute-accounting: Pearl-C served through verity_vllm.LLM, with vLLM's SamplingParams and a stock "
                     "vllm.LLM beside it"),
-    "benchmarks/kv_filler/serve.py": "memory-accounting: a stock vllm.LLM serving under the KV filler's top-up",
     "benchmarks/pous/p2_v1/scale.py": "memory-accounting: P2's store held beside a stock vllm.LLM serving",
-    **dict.fromkeys(("benchmarks/poub_session/engine.py", "benchmarks/poub_session/serve.py"),
-                    "memory-accounting: an in-process LLMEngine under PoUB's binder"),
-    "benchmarks/network_traces/record.py": "network-accounting: per-token timing of served requests (SamplingParams)",
+    "benchmarks/poub_session/engine.py": "memory-accounting: an in-process LLMEngine under PoUB's binder",
     # the stock kernels a benchmark times or gates against
-    **dict.fromkeys(("benchmarks/kernels/exactlin/kbench.py", "benchmarks/kernels/exactlin/kgate.py",
-                     "benchmarks/kernels/exactlin/ksweep.py"),
-                    "kernels: vLLM's int8 GEMMs (_custom_ops.cutlass_scaled_mm, triton_scaled_mm) as the exact linear's "
-                    "kernel-level baseline and gate"),
     "benchmarks/pouw/harness/torch_baselines.py":
         "compute-accounting: the FP8 GEMMs vLLM serves with (cutlass_scaled_mm, DeepGEMM, fp8_utils) as Pearl-C's baselines",
     # served arms that replace a layer's kernels inside a stock engine
-    **dict.fromkeys(("benchmarks/vllm_encoded/kernels.py",
-                     "benchmarks/vllm_encoded/serve.py", "benchmarks/vllm_encoded/stack.py",
-                     "tests/benchmarks/vllm_encoded/properties/encoded_kv_append_capture_gpu.py"),
+    **dict.fromkeys(("benchmarks/vllm_encoded/kernels.py", "benchmarks/vllm_encoded/stack.py"),
                     "memory-accounting: the encoded-weights stack inside vLLM, its linears, attention and KV append in "
                     "place of vLLM's"),
     # vLLM general plugins and the engine-core internals they patch
     **dict.fromkeys(("benchmarks/network_e2e/traces/vllm_trace_plugin.py",
                      "benchmarks/network_e2e/traces/vllm_adversarial_plugin.py"),
                     "network-accounting: general plugins that record the V1 scheduler's steps, or make it hostile"),
-    **dict.fromkeys(("benchmarks/network_e2e/encodings/sched_trace.py", "benchmarks/network_e2e/encodings/vllm_trace.py"),
-                    "network-accounting: vLLM V1's own scheduler driven on CPU over a fake executor, for its step traces"),
     **dict.fromkeys(("benchmarks/dsa_topk/dsa_topk.py", "benchmarks/dsa_topk/stress.py"),
                     "proofs: a general plugin making the DSA indexer's top-k (_custom_ops) a function of its inputs, and "
                     "its stress"),
@@ -74,14 +55,6 @@ ALLOWED = {
                      "benchmarks/serve_tax/tp_restore.py", "benchmarks/serve_tax/tp_state.py"),
                     "proofs: the two-stage replay's serve tax: an engine core's drained edges, its per-rank boundary "
                     "state and the replay from it (EngineCore, GPUModelRunner, collective_rpc)"),
-    "benchmarks/spot_proved/capture.py": "proofs: the recorder, a general plugin recording a replayed step's interior per TP "
-                                         "rank under CUDA graphs",
-    "benchmarks/spot_proved/tree_allreduce.py": "proofs: the TP all-reduce summed in software over vLLM's CUDA "
-                                                "communicator, as the serving node's multimem tree reduced it",
-    "benchmarks/route_capture/route_capture_plugin.py": "proofs: a general plugin recording each served step's launch-shape "
-                                                        "class and kernels",
-    "tests/benchmarks/route_capture/test_plugin.py": "proofs: the route capture's plugin on stand-ins for vLLM's model "
-                                                     "runners, imported under vLLM's module names",
 }
 
 

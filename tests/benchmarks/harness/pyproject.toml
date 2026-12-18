@@ -50,8 +50,7 @@ inputs = [
     "benchmarks/harness/served_overhead.py",
     "benchmarks/harness/specs",
     "infra/cluster/kinds/benchmarks.toml",
-    "adapters/vllm/verity_vllm/recorder/hooks.py",
-    "adapters/vllm/verity_vllm/models/hf_configs/LLAMA32_1B.config.json",
+    "tests/adapters/vllm/fixtures/configs/LLAMA32_1B.config.json",
     "verity/protocols/accounting/compute/pouw/prover/serving/credit_gate.py",
     "verity/protocols/accounting/compute/pouw/prover/serving/device.py",
     "verity/protocols/accounting/compute/pouw/prover/serving/coins/challenger.py",
@@ -117,7 +116,6 @@ inputs = [
     # the harness and the benchmarks whose doors it runs import the vLLM adapter through its public interface only, which a
     # test checks against the interface's list of public modules
     "benchmarks/overhead", "benchmarks/prove", "benchmarks/exfiltration", "benchmarks/recursion_e2e",
-    "tests/test_vllm_public_api.py",
     # `verity bench compute` and `verity bench memory` print and write through the kit's report, which a test holds
     # each to on its own suite's fixtures and stand-in store, and they read what their own suites declare
     "benchmarks/compute", "benchmarks/memory", "benchmarks/poub_session/summary.py", "verity/protocol.py",

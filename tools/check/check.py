@@ -2104,9 +2104,6 @@ OPT_IN = {
         "test_vstar_recursive.py::test_a_flipped_inner_coin_is_refused_where_flock_verify_refuses_it",
         "test_vstar_recursive.py::test_a_rep_file_one_bit_off_is_refused_at_its_part",
         "test_vstar_recursive.py::test_an_inner_statements_sample_that_does_not_parse_is_refused_by_both")},
-    "adapters/vllm": {
-        "VERITY_VLLM_HISTORY_E2E": (
-            "pipeline/test_serving_rows_history.py::test_the_window_commits_the_writers_rows_as_its_tables_strings_and_the_verifier_pins_each_root",)},
     "verity/circuits/evaluate": {"VERITY_SLOW": (
         "test_difftest.py::test_random_boolean_composites",
         "test_difftest.py::test_layout_gates_sampled",
