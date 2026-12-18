@@ -519,9 +519,9 @@ def main(argv: list[str] | None = None) -> int:
     R.refuse_tactics(tactics, under, meta.get("autotune"))
     sys.path.insert(0, str(ROOT / "benchmarks/harness"))
     from verity_bench import kit
-    from verity_vllm.adapter import Adapter, Epoch
+    from verity_vllm.adapter import Adapter
 
-    header = next(iter(Epoch(directory).advice))
+    header = next(iter(Adapter.recorded(directory).advice))
     made, left = phi_of(json.loads((checkpoint / "config.json").read_text()), a.tp, a.card or kit.run_card_sku(), header,
                         S.value_settings()["values"].get("VERITY_DSA_TOPK"))
     ready: list[float] = []

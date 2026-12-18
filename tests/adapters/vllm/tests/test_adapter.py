@@ -499,7 +499,7 @@ def test_end_epoch_returns_once_the_advice_ends_with_its_close_and_the_descripti
         if pid is not None:
             core_log(d, pid)
         with pytest.raises((RuntimeError, TimeoutError), match=refusal):
-            A.Epoch(d, close_s=2 * EP.LOOK_S, sleep=lambda s: None).end_epoch()
+            A.Adapter.recorded(d, close_s=2 * EP.LOOK_S, sleep=lambda s: None).end_epoch()
 
 
 def test_release_values_stops_recording_and_replay_then_deletes_the_values_and_keeps_the_advice_and_description(
@@ -552,7 +552,7 @@ def test_the_registration_names_the_advices_format_and_its_length_limit_which_th
     (tmp_path / "checkpoint").mkdir()
     reg = A.Adapter(tmp_path / "epoch", phi, tmp_path / "checkpoint", advice_bits=bits).registration_inputs
     assert (reg.advice, reg.advice_bits) == (IDS.EPOCH_ADVICE_SCHEMA, bits)
-    assert next(iter(A.Epoch(tmp_path / "epoch").advice))["advice"] == reg.advice
+    assert next(iter(A.Adapter.recorded(tmp_path / "epoch").advice))["advice"] == reg.advice
     whole = A.Adapter(tmp_path / "epoch", phi, tmp_path / "checkpoint", advice_bits=bits).begin_epoch()
     assert list(whole.record.description) and whole.record.description.read_bits == bits
     short = A.Adapter(tmp_path / "epoch", phi, tmp_path / "checkpoint", advice_bits=bits - 8).begin_epoch()
@@ -565,7 +565,7 @@ def test_the_closed_epochs_circuit_is_cores_and_its_blocks_are_the_partitions(tm
     coarse block's values are its stage-one block's, and a block of no level of the partition is refused by name."""
     served(tmp_path, upto=len(ADVICE) - 1)
     (tmp_path / EP.CIRCUIT).write_text("".join(json.dumps(r) + "\n" for r in BOTH))
-    epoch = A.Epoch(tmp_path, None, A.Adapter(tmp_path, None, tmp_path, registered=REGISTERED))
+    epoch = A.Adapter.recorded(tmp_path, registered=REGISTERED)
     with pytest.raises(RuntimeError, match="not closed"):
         _ = epoch.circuit
     with (tmp_path / EP.ADVICE).open("a") as f:

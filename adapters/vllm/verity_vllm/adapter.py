@@ -137,22 +137,29 @@ class Adapter:
         if self._epoch is not None:
             raise RuntimeError("the serving engine core records one epoch, and it is open: a second epoch needs an "
                                "engine core of its own")
-        self._epoch = Epoch(self.dir, Compiler(self.phi, advice_bits=self.advice_bits), self, close_s=self.close_s,
-                            sleep=self.sleep)
+        record = EpochRecord(self.dir, Compiler(self.phi, advice_bits=self.advice_bits), phi=self.phi, second=self.second,
+                             evaluate=self.evaluate, workers=self.workers, fold_s=self.fold_s, close_s=self.close_s,
+                             sleep=self.sleep)
+        self._epoch = Epoch(record, self.registered)
         return self._epoch
+
+    @classmethod
+    def recorded(cls, directory: Path, *, registered: Mapping[str, tuple[int, int]] | None = None,
+                 close_s: float | None = None, sleep: Callable[[float], None] = time.sleep) -> Epoch:
+        """The epoch recorded in ``directory``, read back by another process than the one that compiles it: its
+        description as compiled there, and no second engine, so its call blocks' values are the replays it holds."""
+        return Epoch(EpochRecord(directory, close_s=close_s, sleep=sleep), registered)
 
 
 class Epoch:
-    """One epoch (the module's docstring). ``record`` is the adapter's own record of it, its replays and its call
-    blocks (`replay.epoch_record`), which benchmarks/serve_tax measures; Verity reads none of it."""
+    """One epoch (the module's docstring), which `Adapter.begin_epoch` or `Adapter.recorded` gives. ``record`` is the
+    adapter's own record of it, its replays and its call blocks (`replay.epoch_record`), which benchmarks/serve_tax
+    measures; Verity reads none of it."""
 
-    def __init__(self, directory: Path, compiler: Compiler | None = None, adapter: Adapter | None = None, *,
-                 close_s: float | None = None, sleep: Callable[[float], None] = time.sleep) -> None:
-        self.record = EpochRecord(directory, compiler, phi=adapter and adapter.phi, second=adapter and adapter.second,
-                                  evaluate=bool(adapter and adapter.evaluate), workers=adapter.workers if adapter else 0,
-                                  fold_s=adapter and adapter.fold_s, close_s=close_s, sleep=sleep)
-        self.advice: Log = self.record.advice
-        self._registered = adapter.registered if adapter else None
+    def __init__(self, record: EpochRecord, registered: Mapping[str, tuple[int, int]] | None) -> None:
+        self.record = record
+        self.advice: Log = record.advice
+        self._registered = registered
         self._joined: Joined | None = None
 
     @property
