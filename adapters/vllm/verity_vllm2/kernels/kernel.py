@@ -218,7 +218,11 @@ class Single:
     over: Over
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        return (Launch(signature=self.signature, calls=(Call(
+        """A Triton launch's grid is one program a row of the launch."""
+        signature = self.signature
+        if signature.entry is Entry.TRITON:
+            signature = replace(signature, grid=(shape.launch_tokens,))
+        return (Launch(signature=signature, calls=(Call(
             definition=self.definition, statics=self.statics(shape, model, configuration), inputs=self.inputs,
             outputs=self.outputs, rows=rows(shape, self.over)),)),)
 

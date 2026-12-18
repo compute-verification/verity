@@ -5,9 +5,26 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from op_circuits.registry import cublas_bf16, dsa
+from verity.circuits.ops.prims import BlackwellE4m3QmmaDot32, HopperBF16WgmmaDot16
+
 from ..configuration import Configuration, Mode
-from ..model.describe import Model
+from ..errors import Refused
+from ..model.describe import MLP, Model, MoE, SparseMLA
+from . import single as S
+from .attention import (
+    BatchedLinear,
+    IndexerKeys,
+    LatentCache,
+    MlaRope,
+    RaggedAttention,
+    SparseMla,
+    SparseMlaIndexer,
+)
+from .collectives import AllGather, AllReduce, AllReduceRmsNorm
 from .kernel import Kernel, Operation
+from .moe import Router, RoutedExperts, SharedExperts
+from .sampling import DraftSelect, GreedySample
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -19,9 +36,8 @@ class NoKernel:
 
 @dataclass(frozen=True, kw_only=True)
 class Choice:
-    """One key, looked up exactly: the card's ``architecture``, ``mode``, ``operation`` and weight or cache
-    ``format``. ``evidence`` names the op-circuit library's evidence that its Definitions compute the kernel on that
-    architecture."""
+    """One key, looked up exactly: the card's ``architecture``, ``mode``, ``operation`` and weight, cache or sampling
+    ``format``. ``evidence`` names the recordings that show vLLM launching the kernel on that architecture."""
 
     architecture: str
     mode: Mode
@@ -31,8 +47,133 @@ class Choice:
     evidence: tuple[str, ...]
 
 
-CHOICES: tuple[Choice, ...] = ()
+O, DEFAULT, INVARIANT = Operation, Mode.DEFAULT, Mode.BATCH_INVARIANT
+BF16, FP8_BLOCK, FP8 = "bfloat16", "fp8_block128", "fp8"
+GLM53_H200 = "glm53_tp8_moe_l3.rank0"
+
+BF16_LINEAR = S.cublas_linear(HopperBF16WgmmaDot16)
+ALL_REDUCE_RMSNORM = AllReduceRmsNorm(add_norm=S.ADD_RMSNORM_CUDA)
+W_UK_T = BatchedLinear(batched=cublas_bf16.BatchedGemmWord, dot=HopperBF16WgmmaDot16, parameter="W_UK_T")
+W_UV = BatchedLinear(batched=cublas_bf16.BatchedGemmWord, dot=HopperBF16WgmmaDot16, parameter="W_UV")
+
+UNLIFTED_GQA = NoKernel(why="FlashAttention's per-row statics are not lifted into this package")
+UNLIFTED_TRITON_MOE = NoKernel(why="the Triton fused_moe_kernel's tuned tiles and per-pair Definitions are not lifted "
+                                   "into this package")
+UNLIFTED_PERSISTENT = NoKernel(why="the Triton persistent matmul's launch table is not lifted into this package")
+NO_FP8_INVARIANT = NoKernel(why="no block-FP8 linear is batch invariant")
+NO_SPARSE_INVARIANT = NoKernel(why="vLLM has no sparse-MLA backend under batch invariance")
+SEEDED = NoKernel(why="no op circuit computes the seeded sampler's temperature, top-k, top-p and Gumbel chain")
+
+KEYS: tuple[tuple[Operation, str], ...] = (
+    (O.EMBEDDING, BF16), (O.RMSNORM, BF16), (O.ADD_RMSNORM, BF16), (O.ACTIVATION, BF16), (O.ADD, BF16),
+    (O.ALL_REDUCE, BF16), (O.ALL_REDUCE_RMSNORM, BF16), (O.ALL_GATHER, BF16), (O.DRAFT_NORM, BF16), (O.LOGITS, BF16),
+    (O.SAMPLE, "greedy"), (O.SAMPLE, "seeded"), (O.DRAFT_SELECT, "greedy"), (O.LINEAR, BF16), (O.LINEAR, FP8_BLOCK),
+    (O.ROPE, BF16), (O.ATTENTION, BF16), (O.ATTENTION, FP8), (O.BATCHED_LINEAR, BF16), (O.LATENT_CACHE, FP8),
+    (O.INDEXER_KEYS, FP8), (O.ROPE, FP8), (O.INDEXER, FP8), (O.SPARSE_MLA, FP8), (O.LATENT_CACHE, BF16),
+    (O.INDEXER_KEYS, BF16), (O.INDEXER, BF16), (O.SPARSE_MLA, BF16), (O.ROUTER, BF16), (O.ROUTED_EXPERTS, FP8_BLOCK),
+    (O.ROUTED_EXPERTS, BF16), (O.SHARED_EXPERTS, FP8_BLOCK), (O.SHARED_EXPERTS, BF16))
+"""Every (operation, format) a choice is keyed by; each architecture and mode states a choice for each."""
+
+
+def _rows(arch: str, mode: Mode, given: Mapping[tuple[Operation, str], Kernel | NoKernel],
+          evidence: Mapping[tuple[Operation, str], tuple[str, ...]], rest: NoKernel) -> tuple[Choice, ...]:
+    """A choice for every key: ``given``'s, else ``rest``."""
+    return tuple(Choice(architecture=arch, mode=mode, operation=op, format=f, kernel=given.get((op, f), rest),
+                        evidence=evidence.get((op, f), ())) for op, f in KEYS)
+
+
+def _shared(mode: Mode) -> dict[tuple[Operation, str], Kernel | NoKernel]:
+    """The choices every architecture makes alike in ``mode``."""
+    rms, add_rms = (S.RMSNORM_CUDA, S.ADD_RMSNORM_CUDA) if mode is DEFAULT else (S.RMSNORM_TRITON, S.ADD_RMSNORM_INVARIANT)
+    return {(O.EMBEDDING, BF16): S.EMBEDDING, (O.RMSNORM, BF16): rms, (O.ADD_RMSNORM, BF16): add_rms,
+            (O.ACTIVATION, BF16): S.SILU_MUL, (O.ADD, BF16): S.ADD, (O.ALL_REDUCE, BF16): AllReduce(),
+            (O.ALL_GATHER, BF16): AllGather(), (O.DRAFT_NORM, BF16): S.DRAFT_NORM, (O.SAMPLE, "greedy"): GreedySample(),
+            (O.SAMPLE, "seeded"): SEEDED, (O.DRAFT_SELECT, "greedy"): DraftSelect(), (O.ROPE, BF16): UNLIFTED_GQA,
+            (O.ATTENTION, BF16): UNLIFTED_GQA, (O.ATTENTION, FP8): UNLIFTED_GQA}
+
+
+def _blackwell_datacenter(arch: str) -> tuple[Choice, ...]:
+    """TRT-LLM-gen's sparse MLA, DeepGEMM's block-FP8 linears and TRT-LLM's MoE."""
+    default = {
+        **_shared(DEFAULT), (O.LINEAR, BF16): BF16_LINEAR, (O.LOGITS, BF16): BF16_LINEAR, (O.LINEAR, FP8_BLOCK): S.MXF8_LINEAR,
+        (O.ALL_REDUCE_RMSNORM, BF16): ALL_REDUCE_RMSNORM, (O.BATCHED_LINEAR, BF16): W_UK_T,
+        (O.LATENT_CACHE, FP8): LatentCache(), (O.INDEXER_KEYS, FP8): IndexerKeys(), (O.ROPE, FP8): MlaRope(),
+        (O.INDEXER, FP8): SparseMlaIndexer(logits=dsa.DsaMqaLogitsBlackwell),
+        (O.SPARSE_MLA, FP8): SparseMla(linear=S.MXF8_LINEAR, batched=W_UV, kv_dot=BlackwellE4m3QmmaDot32,
+                                       ragged=RaggedAttention(dot=HopperBF16WgmmaDot16)),
+        (O.ROUTER, BF16): Router(tier="sm100f", dot=HopperBF16WgmmaDot16), (O.ROUTED_EXPERTS, FP8_BLOCK): RoutedExperts(),
+        (O.ROUTED_EXPERTS, BF16): NoKernel(why="no capture of the bf16 fused_moe_kernel admits a Definition"),
+        (O.SHARED_EXPERTS, FP8_BLOCK): SharedExperts(linear=S.MXF8_LINEAR, activation=S.SILU_MUL),
+        (O.SHARED_EXPERTS, BF16): SharedExperts(linear=BF16_LINEAR, activation=S.SILU_MUL)}
+    unlifted_bf16_cache = NoKernel(why="the sparse MLA over a bf16 latent cache is not lifted into this package")
+    invariant = NoKernel(why=f"no batch-invariant launch on {arch} has a correspondence run, and vLLM has no sparse-MLA "
+                             "backend under batch invariance there")
+    return (*_rows(arch, DEFAULT, default, {}, unlifted_bf16_cache), *_rows(arch, INVARIANT, {}, {}, invariant))
+
+
+def _hopper(arch: str) -> tuple[Choice, ...]:
+    """FlashInfer's block-FP8 linears; the Triton MoE and the sparse MLA backends here are not lifted."""
+    default = {
+        **_shared(DEFAULT), (O.LINEAR, BF16): BF16_LINEAR, (O.LOGITS, BF16): BF16_LINEAR,
+        (O.LINEAR, FP8_BLOCK): S.FLASHINFER_FP8_LINEAR, (O.ALL_REDUCE_RMSNORM, BF16): ALL_REDUCE_RMSNORM,
+        (O.ROUTER, BF16): Router(tier="sm90", dot=HopperBF16WgmmaDot16), (O.ROUTED_EXPERTS, FP8_BLOCK): UNLIFTED_TRITON_MOE,
+        (O.ROUTED_EXPERTS, BF16): UNLIFTED_TRITON_MOE,
+        (O.SHARED_EXPERTS, FP8_BLOCK): SharedExperts(linear=S.FLASHINFER_FP8_LINEAR, activation=S.SILU_MUL),
+        (O.SHARED_EXPERTS, BF16): SharedExperts(linear=BF16_LINEAR, activation=S.SILU_MUL)}
+    evidence = {k: (GLM53_H200,) for k in ((O.LINEAR, FP8_BLOCK), (O.ROUTER, BF16), (O.SHARED_EXPERTS, FP8_BLOCK))}
+    unlifted = NoKernel(why="FlashMLA's and FlashAttention 3's sparse MLA are not lifted into this package")
+    return (*_rows(arch, DEFAULT, default, evidence, unlifted), *_invariant(arch))
+
+
+def _consumer(arch: str) -> tuple[Choice, ...]:
+    return (*_rows(arch, DEFAULT, {}, {}, NoKernel(why=f"no default-mode serving on {arch} is recorded or asserted")),
+            *_invariant(arch))
+
+
+def _invariant(arch: str) -> tuple[Choice, ...]:
+    """Batch-invariant mode: the Triton norms and every all-reduce by NCCL; FlashInfer's fused all-reduce off."""
+    given = {**_shared(INVARIANT), (O.LINEAR, FP8_BLOCK): NO_FP8_INVARIANT, (O.SHARED_EXPERTS, FP8_BLOCK): NO_FP8_INVARIANT,
+             (O.ROUTED_EXPERTS, FP8_BLOCK): NO_FP8_INVARIANT, (O.ROUTED_EXPERTS, BF16): UNLIFTED_TRITON_MOE,
+             (O.ALL_REDUCE_RMSNORM, BF16): NoKernel(why="batch invariance turns FlashInfer's fused all-reduce off")}
+    for key in KEYS:
+        if key[0] in (O.LATENT_CACHE, O.INDEXER_KEYS, O.INDEXER, O.SPARSE_MLA) or key == (O.ROPE, FP8):
+            given[key] = NO_SPARSE_INVARIANT
+    return _rows(arch, INVARIANT, given, {}, UNLIFTED_PERSISTENT)
+
+
+CHOICES: tuple[Choice, ...] = (*_blackwell_datacenter("sm_103a"), *_blackwell_datacenter("sm_100a"), *_hopper("sm_90a"),
+                               *_consumer("sm_120a"))
 """Every choice; no two share a key."""
+
+
+def needs(configuration: Configuration, model: Model) -> tuple[tuple[Operation, str], ...]:
+    """Every (operation, format) serving ``model`` on ``configuration`` computes, in first use; seeded sampling is
+    resolved when a step needs it."""
+    weights = model.weights.dtype if model.weights.block is None else f"fp8_block{model.weights.block[0]}"
+    kv = configuration.kv_cache_dtype
+    out: list[tuple[Operation, str]] = [(O.EMBEDDING, BF16), (O.RMSNORM, BF16), (O.ADD_RMSNORM, BF16)]
+    for layer in (*model.layers, *((model.draft,) if model.draft is not None else ())):
+        a = layer.attention
+        out.append((O.LINEAR, weights))
+        if isinstance(a, SparseMLA):
+            out += [(O.LATENT_CACHE, kv), (O.BATCHED_LINEAR, BF16), (O.ROPE, kv), (O.SPARSE_MLA, kv)]
+            if a.indexer.own:
+                out += [(O.LINEAR, BF16), (O.INDEXER_KEYS, kv), (O.INDEXER, kv)]
+        else:
+            out += [(O.ROPE, BF16), (O.ATTENTION, kv)]
+        if isinstance(layer.ffn, MoE):
+            out += [(O.ROUTER, BF16), (O.ROUTED_EXPERTS, weights)]
+            if layer.ffn.shared:
+                out += [(O.SHARED_EXPERTS, weights), (O.ADD, BF16)]
+        else:
+            assert isinstance(layer.ffn, MLP)
+            out.append((O.ACTIVATION, BF16))
+    out += [(O.LOGITS, BF16), (O.SAMPLE, "greedy")]
+    if model.world > 1:
+        out += [(O.ALL_REDUCE, BF16), (O.ALL_REDUCE_RMSNORM, BF16), (O.ALL_GATHER, BF16)]
+    if configuration.drafting is not None:
+        out += [(O.DRAFT_NORM, BF16), (O.LINEAR, BF16), (O.DRAFT_SELECT, "greedy")]
+    return tuple(dict.fromkeys(out))
 
 
 @dataclass(frozen=True)
@@ -46,8 +187,25 @@ class Dispatch:
     def of(cls, configuration: Configuration, model: Model) -> Dispatch:
         """Refused ``no-kernel``, naming the operation and format, unless every operation ``model`` needs on
         ``configuration`` has a choice holding a kernel."""
-        raise NotImplementedError
+        for key in needs(configuration, model):
+            _kernel(configuration, *key)
+        here = {(c.operation, c.format): c.kernel for c in CHOICES
+                if (c.architecture, c.mode) == (configuration.card.arch, configuration.mode)}
+        return cls(configuration=configuration, kernels={k: v for k, v in here.items() if not isinstance(v, NoKernel)})
 
     def kernel(self, operation: Operation, format: str) -> Kernel:
-        """Total over what `of` resolved: no card or mode argument, so one step cannot mix two cards' kernels."""
-        raise NotImplementedError
+        """Total over what `of` resolved: no card or mode argument, so one step cannot mix two cards' kernels.
+        Refused ``no-kernel`` for one its configuration has no kernel for (seeded sampling, where unsupported)."""
+        found = self.kernels.get((operation, format))
+        return found if found is not None else _kernel(self.configuration, operation, format)
+
+
+def _kernel(configuration: Configuration, operation: Operation, format: str) -> Kernel:
+    where = f"{operation.value} {format} on {configuration.card.arch} in mode {configuration.mode.value}"
+    found = next((c.kernel for c in CHOICES if (c.architecture, c.mode, c.operation, c.format) == (
+        configuration.card.arch, configuration.mode, operation, format)), None)
+    if found is None:
+        raise Refused("no-kernel", f"{where}: no choice")
+    if isinstance(found, NoKernel):
+        raise Refused("no-kernel", f"{where}: {found.why}")
+    return found

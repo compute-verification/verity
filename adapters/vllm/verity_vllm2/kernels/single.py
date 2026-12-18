@@ -16,7 +16,6 @@ from .kernel import (
     Arg,
     Chosen,
     Entry,
-    GridRule,
     Held,
     Joined,
     Kernel,
@@ -36,13 +35,13 @@ TOKEN, SHARED, WHOLE = Rows.PER_TOKEN, Rows.SHARED, Rows.WHOLE
 ROW, FLAT = ViewRule.ROW_MAJOR, ViewRule.CONTIGUOUS
 D, T, P = Entry.DISPATCHER, Entry.TRITON, Entry.PYTHON
 
-EH_NORM = "vllm.models.deepseek_v32.nvidia.mtp._fused_eh_norm_kernel"
+EH_NORM = "vllm.models.deepseek_v32.common.kernels._fused_eh_norm_kernel"
 RMS_NORM_INVARIANT = "vllm.model_executor.determinism.batch_invariant._rms_norm_kernel"
 
 
 def sig(symbol: str, entry: Entry, *, writes: tuple[str, ...], constants: Mapping[str, int | bool | str] | None = None,
-        warps: int | None = None, grid: GridRule = GridRule.TOKENS, scratch: tuple[str, ...] = ()) -> Signature:
-    return Signature(symbol=symbol, entry=entry, constants=constants or {}, warps=warps, grid=grid, writes=writes,
+        warps: int | None = None, scratch: tuple[str, ...] = ()) -> Signature:
+    return Signature(symbol=symbol, entry=entry, constants=constants or {}, warps=warps, grid=(), writes=writes,
                      scratch=scratch, hardware_order=None)
 
 

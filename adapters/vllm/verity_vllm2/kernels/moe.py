@@ -11,7 +11,7 @@ from verity.circuits.defs import FunctionDefinition
 from ..configuration import Configuration
 from ..errors import Refused
 from ..model.describe import Model, MoE
-from .kernel import Arg, Builder, Call, Entry, GridRule, Kernel, Launch, Shape, Signature, layer, relabel
+from .kernel import Arg, Builder, Call, Entry, Kernel, Launch, Shape, Signature, layer, relabel
 from .single import cublas_route, o, p
 
 GROUP = 128
@@ -19,12 +19,12 @@ GROUP = 128
 SHARED_STREAM_PIN = "VLLM_DISABLE_SHARED_EXPERTS_STREAM"
 """The environment variable that keeps the shared experts on the main stream, so their order against the routed
 experts is vLLM's, not the hardware's."""
-LL_BF16_GEMM = "vllm.model_executor.layers.fused_moe.router.gate_linear.ll_bf16_gemm"
+LL_BF16_GEMM = "vllm.model_executor.kernels.linear.cute_dsl.ll_bf16.ll_bf16_gemm"
 
 
 def _launch(symbol: str, entry: Entry, writes: tuple[str, ...], definition: FunctionDefinition, statics: dict[str, object],
             inputs: dict[str, Arg], outputs: dict[str, Arg], rows: range) -> Launch:
-    return Launch(signature=Signature(symbol=symbol, entry=entry, constants={}, warps=None, grid=GridRule.TOKENS,
+    return Launch(signature=Signature(symbol=symbol, entry=entry, constants={}, warps=None, grid=(),
                                       writes=writes, scratch=(), hardware_order=None),
                   calls=(Call(definition=definition, statics=statics, inputs=inputs, outputs=outputs, rows=rows),))
 

@@ -12,7 +12,7 @@ from op_circuits.registry import tp_allreduce_trtllm as TT
 from ..configuration import Configuration, Mode
 from ..errors import Refused
 from ..model.describe import Model
-from .kernel import Builder, Call, Canonical, Entry, GridRule, Kernel, Launch, Shape, Signature, tokens
+from .kernel import Builder, Call, Canonical, Entry, Kernel, Launch, Shape, Signature, tokens
 from .single import o, p
 
 COLLECTIVE_PIN = "nccl-algorithm"
@@ -22,7 +22,7 @@ SETTINGS = {Mode.DEFAULT: "defaults"}
 
 
 def _sig(symbol: str, writes: tuple[str, ...], order: Canonical | None) -> Signature:
-    return Signature(symbol=symbol, entry=Entry.DISPATCHER, constants={}, warps=None, grid=GridRule.TOKENS, writes=writes,
+    return Signature(symbol=symbol, entry=Entry.DISPATCHER, constants={}, warps=None, grid=(), writes=writes,
                      scratch=(), hardware_order=order)
 
 
