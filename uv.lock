@@ -3048,7 +3048,7 @@ provides-extras = ["torch", "research"]
 [[package]]
 name = "verity-vllm-tests"
 version = "0.0.0"
-source = { virtual = "tests/adapters/vllm2" }
+source = { virtual = "tests/adapters/vllm" }
 dependencies = [
     { name = "verity-vllm", extra = ["research"] },
 ]

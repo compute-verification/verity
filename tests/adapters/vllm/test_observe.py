@@ -10,10 +10,10 @@ import numpy as np
 import pytest
 import torch
 
-from verity_vllm2.errors import Refused
-from verity_vllm2.kernels.kernel import Entry
-from verity_vllm2.recorder import hooks
-from verity_vllm2.replay.observe import Observer
+from verity_vllm.errors import Refused
+from verity_vllm.kernels.kernel import Entry
+from verity_vllm.recorder import hooks
+from verity_vllm.replay.observe import Observer
 
 BUILD = "test-build"
 MODULE = "verity_observe_fixture"
@@ -102,7 +102,7 @@ def test_a_missing_site_is_refused_before_anything_is_wrapped(fixture: types.Mod
 
 def test_a_triton_run_without_grid_and_warmup_is_refused(fixture: types.ModuleType,
                                                          monkeypatch: pytest.MonkeyPatch) -> None:
-    import verity_vllm2.replay.observe as O
+    import verity_vllm.replay.observe as O
 
     fixture.Jit = type("Jit", (), {"run": lambda self, *args, **kwargs: None})
     monkeypatch.setattr(O, "TRITON", (MODULE, "Jit.run"))

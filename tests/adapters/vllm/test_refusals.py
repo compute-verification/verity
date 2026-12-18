@@ -8,10 +8,10 @@ from typing import get_args
 
 import pytest
 
-import verity_vllm2
-from verity_vllm2.errors import REASONS, Reason, Refused
+import verity_vllm
+from verity_vllm.errors import REASONS, Reason, Refused
 
-PACKAGE = Path(verity_vllm2.__file__).resolve().parent
+PACKAGE = Path(verity_vllm.__file__).resolve().parent
 
 
 def raised() -> list[tuple[Path, int, ast.expr | None]]:

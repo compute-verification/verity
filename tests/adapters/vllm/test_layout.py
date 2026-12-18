@@ -12,13 +12,13 @@ from pathlib import Path
 
 import pytest
 
-import verity_vllm2
-from verity_vllm2 import configuration as C
-from verity_vllm2.model.architectures import ARCHITECTURES
+import verity_vllm
+from verity_vllm import configuration as C
+from verity_vllm.model.architectures import ARCHITECTURES
 
 ROOT = Path(__file__).resolve().parents[3]
-PACKAGE = Path(verity_vllm2.__file__).resolve().parent
-NAME = "verity_vllm2"
+PACKAGE = Path(verity_vllm.__file__).resolve().parent
+NAME = "verity_vllm"
 
 # Each module's place in the import order: a module imports only modules of its own place or an earlier one.
 ORDER = (
@@ -112,13 +112,6 @@ def test_imports_point_one_way(module: str) -> None:
             assert top in OTHERS and not within(module, ("recorder",)), \
                 f"{path.relative_to(ROOT)} imports {target}: outside the standard library the package imports only " \
                 f"{', '.join(sorted(OTHERS | ENGINE))}, and the recorder only the engine's"
-
-
-def test_no_old_package_or_benchmarks() -> None:
-    for module, path in modules().items():
-        for target in imports(module, path):
-            assert target.split(".")[0] not in {"verity_vllm", "verity_torch", "benchmarks"}, \
-                f"{path.relative_to(ROOT)} imports {target}"
 
 
 def parts_of(cls: type) -> list[type]:

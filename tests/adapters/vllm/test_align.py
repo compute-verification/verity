@@ -17,16 +17,16 @@ import numpy as np
 import pytest
 
 from verity.circuits.defs import bind
-from verity_vllm2.advice import Span
-from verity_vllm2.compiler.circuit import Instance
-from verity_vllm2.compiler.plan import CallId, Constant, Planned, StepPlan, _ffn, _head, _Rank
-from verity_vllm2.configuration import CARDS, Build, Configuration, Mode, card, load
-from verity_vllm2.errors import Refused
-from verity_vllm2.kernels.dispatch import CHOICES, Dispatch, NoKernel
-from verity_vllm2.kernels.kernel import Entry, Operation, Signature, Wired
-from verity_vllm2.model.describe import describe
-from verity_vllm2.replay.align import ITEMSIZE, Alignment, Observed, Storage, align
-from verity_vllm2.replay.values import instance_values
+from verity_vllm.advice import Span
+from verity_vllm.compiler.circuit import Instance
+from verity_vllm.compiler.plan import CallId, Constant, Planned, StepPlan, _ffn, _head, _Rank
+from verity_vllm.configuration import CARDS, Build, Configuration, Mode, card, load
+from verity_vllm.errors import Refused
+from verity_vllm.kernels.dispatch import CHOICES, Dispatch, NoKernel
+from verity_vllm.kernels.kernel import Entry, Operation, Signature, Wired
+from verity_vllm.model.describe import describe
+from verity_vllm.replay.align import ITEMSIZE, Alignment, Observed, Storage, align
+from verity_vllm.replay.values import instance_values
 
 FIXTURES = Path(__file__).with_name("fixtures")
 RECORDINGS = json.loads((FIXTURES / "recordings.json").read_text())

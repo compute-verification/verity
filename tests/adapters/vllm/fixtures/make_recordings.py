@@ -1,7 +1,7 @@
 """Writes recordings.json: the four single-layer MoE recordings as the observer reports them, what each one's header
 states of its serving, and the old fold's calls on each with their operand views.
 
-Run from the repository root as ``python tests/adapters/vllm2/fixtures/make_recordings.py RECORDINGS FOLDS``:
+Run from the repository root as ``python tests/adapters/vllm/fixtures/make_recordings.py RECORDINGS FOLDS``:
 RECORDINGS is the directory of the recorded logs (``*.jsonl.gz``), FOLDS that of the old fold's frozen output on them
 (``*.fold.json``). A dispatcher op with an op inside it is not reported, its insides are; a tensor argument is named by
 its schema, a result ``return`` or ``return.i``."""

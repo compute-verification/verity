@@ -10,12 +10,12 @@ from pathlib import Path
 
 import pytest
 
-from verity_vllm2.adapter import Adapter
-from verity_vllm2.configuration import Mode, load
-from verity_vllm2.errors import Refused
-from verity_vllm2.kernels.dispatch import CHOICES, KEYS, Dispatch, NoKernel, needs
-from verity_vllm2.kernels.kernel import Held, Operation, ScaleLayout
-from verity_vllm2.model.describe import describe
+from verity_vllm.adapter import Adapter
+from verity_vllm.configuration import Mode, load
+from verity_vllm.errors import Refused
+from verity_vllm.kernels.dispatch import CHOICES, KEYS, Dispatch, NoKernel, needs
+from verity_vllm.kernels.kernel import Held, Operation, ScaleLayout
+from verity_vllm.model.describe import describe
 
 ROOT = Path(__file__).resolve().parents[3]
 GLM = Path(__file__).resolve().parent / "fixtures" / "configs" / "GLM53.config.json"

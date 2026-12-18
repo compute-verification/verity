@@ -15,15 +15,15 @@ from typing import Any
 import pytest
 import torch
 
-from verity_vllm2 import advice as A
-from verity_vllm2 import configuration as C
-from verity_vllm2.errors import Refused
-from verity_vllm2.recorder import boundary as B
-from verity_vllm2.recorder import hooks as H
-from verity_vllm2.recorder import pins as P
-from verity_vllm2.recorder import plugin
-from verity_vllm2.recorder import trace as T
-from verity_vllm2.store import Layout
+from verity_vllm import advice as A
+from verity_vllm import configuration as C
+from verity_vllm.errors import Refused
+from verity_vllm.recorder import boundary as B
+from verity_vllm.recorder import hooks as H
+from verity_vllm.recorder import pins as P
+from verity_vllm.recorder import plugin
+from verity_vllm.recorder import trace as T
+from verity_vllm.store import Layout
 
 CONFIGURATION = C.load(next(iter(tomllib.loads(C.SUPPORTED.read_text()))))
 BUILD = "stand-in"

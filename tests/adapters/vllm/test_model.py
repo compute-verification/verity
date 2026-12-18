@@ -11,11 +11,11 @@ from typing import Any
 
 import pytest
 
-from verity_vllm2.configuration import Checkpoint
-from verity_vllm2.errors import Refused
-from verity_vllm2.model.architectures import ARCHITECTURES
-from verity_vllm2.model.describe import MoE, Model, SparseMLA, describe
-from verity_vllm2.model.weights import ScaleLayout, parameter, regions
+from verity_vllm.configuration import Checkpoint
+from verity_vllm.errors import Refused
+from verity_vllm.model.architectures import ARCHITECTURES
+from verity_vllm.model.describe import MoE, Model, SparseMLA, describe
+from verity_vllm.model.weights import ScaleLayout, parameter, regions
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 MODELS: dict[str, Any] = json.loads((FIXTURES / "models.json").read_text())

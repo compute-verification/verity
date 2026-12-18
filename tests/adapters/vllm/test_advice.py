@@ -13,9 +13,9 @@ from typing import Any
 
 import pytest
 
-from verity_vllm2 import advice as A
-from verity_vllm2 import configuration as C
-from verity_vllm2.errors import Refused
+from verity_vllm import advice as A
+from verity_vllm import configuration as C
+from verity_vllm.errors import Refused
 
 CONFIGURATION = C.load(next(iter(tomllib.loads(C.SUPPORTED.read_text()))))
 PINS = ("first-pin", "second-pin")

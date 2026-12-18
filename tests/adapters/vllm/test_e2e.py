@@ -26,23 +26,23 @@ from verity.circuits.ops.argmax import U16Add
 from verity.circuits.refs import array_of, record_of
 from verity.circuits.types import RecordType
 
-from verity_vllm2 import adapter as M
-from verity_vllm2.advice import Arrive, Boundary, Header, Sampling, Span, Step
-from verity_vllm2.compiler.circuit import Instance, ReplayBlock
-from verity_vllm2.compiler.plan import (EMPTY, Advised, CallId, Carried, Carry, Constant, Output, StepPlan, Tokens,
+from verity_vllm import adapter as M
+from verity_vllm.advice import Arrive, Boundary, Header, Sampling, Span, Step
+from verity_vllm.compiler.circuit import Instance, ReplayBlock
+from verity_vllm.compiler.plan import (EMPTY, Advised, CallId, Carried, Carry, Constant, Output, StepPlan, Tokens,
                                         Weights, plan_step, registered)
-from verity_vllm2.configuration import Configuration, read
-from verity_vllm2.errors import Refused
-from verity_vllm2.kernels import dispatch as D
-from verity_vllm2.kernels.kernel import (Arg, Call, Entry, Launch, Operand, Operation, Over, Parameter, Rows, Shape,
+from verity_vllm.configuration import Configuration, read
+from verity_vllm.errors import Refused
+from verity_vllm.kernels import dispatch as D
+from verity_vllm.kernels.kernel import (Arg, Call, Entry, Launch, Operand, Operation, Over, Parameter, Rows, Shape,
                                          Signature, Single, ViewRule, Window, layer, tokens)
-from verity_vllm2.model.describe import Model
-from verity_vllm2.recorder import boundary as B
-from verity_vllm2.recorder import plugin
-from verity_vllm2.recorder import trace as T
-from verity_vllm2.replay.align import Observed, Storage
-from verity_vllm2.replay.values import Moment
-from verity_vllm2.store import Layout
+from verity_vllm.model.describe import Model
+from verity_vllm.recorder import boundary as B
+from verity_vllm.recorder import plugin
+from verity_vllm.recorder import trace as T
+from verity_vllm.replay.align import Observed, Storage
+from verity_vllm.replay.values import Moment
+from verity_vllm.store import Layout
 
 U16 = Value(16)
 BUILD = "0123456789abcdef0123456789abcdef01234567"

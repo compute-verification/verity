@@ -12,9 +12,9 @@ from typing import Any
 
 import pytest
 
-from verity_vllm2 import advice as A
-from verity_vllm2.compiler import epoch
-from verity_vllm2.compiler.plan import (
+from verity_vllm import advice as A
+from verity_vllm.compiler import epoch
+from verity_vllm.compiler.plan import (
     EMPTY,
     Advised,
     Carried,
@@ -29,9 +29,9 @@ from verity_vllm2.compiler.plan import (
     plan_step,
     target_program,
 )
-from verity_vllm2.configuration import Checkpoint, Configuration, load
-from verity_vllm2.errors import Refused
-from verity_vllm2.kernels.kernel import (
+from verity_vllm.configuration import Checkpoint, Configuration, load
+from verity_vllm.errors import Refused
+from verity_vllm.kernels.kernel import (
     Arg,
     Call,
     Columns,
@@ -47,7 +47,7 @@ from verity_vllm2.kernels.kernel import (
     indexes,
     layer,
 )
-from verity_vllm2.model.describe import Model, MoE, describe
+from verity_vllm.model.describe import Model, MoE, describe
 
 GLM = Path(__file__).resolve().parent / "fixtures" / "configs" / "GLM53.config.json"
 WORLD = 2
@@ -388,7 +388,7 @@ def test_a_prefix_cache_hit_on_another_requests_rows_is_refused() -> None:
 
 
 def test_a_layer_of_a_structure_the_plan_has_no_program_for_is_refused() -> None:
-    from verity_vllm2.compiler import plan
+    from verity_vllm.compiler import plan
 
     m = MODELS[0]
     layer = dataclasses.replace(m.layers[0], norms=4)

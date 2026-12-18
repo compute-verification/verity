@@ -12,13 +12,13 @@ from types import SimpleNamespace as NS
 import pytest
 
 from verity.circuits.defs import bind
-from verity_vllm2 import advice as A
-from verity_vllm2.compiler.plan import EMPTY, Carry, Constant, plan_step
-from verity_vllm2.configuration import load
-from verity_vllm2.errors import Refused
-from verity_vllm2.kernels.dispatch import Dispatch
-from verity_vllm2.model.describe import describe
-from verity_vllm2.recorder import pins
+from verity_vllm import advice as A
+from verity_vllm.compiler.plan import EMPTY, Carry, Constant, plan_step
+from verity_vllm.configuration import load
+from verity_vllm.errors import Refused
+from verity_vllm.kernels.dispatch import Dispatch
+from verity_vllm.model.describe import describe
+from verity_vllm.recorder import pins
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 OLD = set(json.loads((FIXTURES / "kernels.json").read_text()))
@@ -86,7 +86,7 @@ def test_the_dispatch_lists_every_pin_its_launches_name_and_serving_arms_none_of
 
 
 def test_a_route_kind_no_kernel_lifts_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    from verity_vllm2.kernels import single
+    from verity_vllm.kernels import single
 
     monkeypatch.setattr(single.bf16_gemm_check, "default_cublas_route", lambda *a: ("streamk", {}))
     with pytest.raises(Refused, match="no-kernel: cuBLAS linear: route kind 'streamk'"):

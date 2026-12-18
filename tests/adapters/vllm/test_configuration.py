@@ -12,8 +12,8 @@ from typing import Any
 
 import pytest
 
-from verity_vllm2 import configuration as C
-from verity_vllm2.errors import Refused
+from verity_vllm import configuration as C
+from verity_vllm.errors import Refused
 
 ROOT = Path(__file__).resolve().parents[3]
 SUPPORTED = tomllib.loads(C.SUPPORTED.read_text())
