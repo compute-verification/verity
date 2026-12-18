@@ -19,6 +19,7 @@ verity_vllm.pipeline.cli      # the `verity-vllm` launcher (pyproject.toml's [pr
 tools/call_match/run.sh       # the probe: `verity-vllm call-match` (check/match/call_match.py)
 verity_vllm/definitions/      # the Definitions, which circuit-check and registry.catalog load
 verity_vllm.engine.profiles.family_facts      # the kernel facts (`KERNEL_FACTS`)
+verity_vllm.program.moe_difftest  # kernel facts: the check of the bf16 Triton experts that the MoE source's evidence names (acquire/sources/moe_source.py)
 verity_vllm/ops/pod_bootstrap.sh      # the pod's environment the recorder serves in
 verity_vllm.engine.fp8_checkpoint      # pod_bootstrap.sh makes a recipe pin with it (`from verity_vllm.engine import fp8_checkpoint`)
 verity_vllm.engine.int8_checkpoint     # pod_bootstrap.sh imports it beside fp8_checkpoint for a recipe pin
@@ -27,6 +28,10 @@ verity_vllm.engine.int8_checkpoint     # pod_bootstrap.sh imports it beside fp8_
 verity_vllm.pipeline.advice      # `verity-vllm advice`: benchmarks/network_traces/chain_record.py
 verity_vllm.program.predict.block_counts      # `verity-vllm block-counts`: benchmarks/one_stage/served_verdicts.sh
 verity_vllm.program.predict.cli      # `verity-vllm predict`: benchmarks/pouw/pearl_c_vllm/served_spec.sh, benchmarks/one_stage/served_verdicts.sh
+
+# --- `verity-vllm` commands for every model's checkpoints and fixtures
+verity_vllm.engine.meta_inventory      # `verity-vllm meta-inventory`: a checkpoint's modules on the meta device, from its config.json alone
+verity_vllm.pipeline.topp_split_probe  # `verity-vllm topp-split-probe`: the only generator of tests/adapters/vllm/tests/program/data/topp_split_fixture
 
 # --- modules code outside the adapter imports (the file that imports it)
 verity_vllm.acquire.sources.served_compiled_source  # benchmarks/harness/verity_bench/vllm/commit_arm.py, benchmarks/served_commit/arm.py (+1)
