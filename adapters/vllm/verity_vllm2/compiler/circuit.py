@@ -6,10 +6,10 @@ import hashlib
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, ClassVar
+from typing import Any, cast
 
 from verity.circuits.codec import canonical_json, descriptor_id
-from verity.circuits.defs import bind
+from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.types import RecordType
 from verity.commitments.periods import interface as I
 from verity.commitments.periods.interface import Circuit
@@ -153,7 +153,7 @@ def _replay_blocks(plans: Sequence[StepPlan], boundaries: Sequence[Boundary]) ->
 
 def _template(call: Call, seen: dict[int, _Template]) -> _Template:
     """The template of ``call``'s bound Definition; `bind` returns one object a binding, which ``seen`` keeps alive."""
-    fn = bind(call.definition, **call.statics)
+    fn = bind(cast(CompositeDefinition, call.definition), **call.statics)
     if (t := seen.get(id(fn))) is None:
         ret = fn.signature()[1]
         names = [k for k, _ in ret.fields] if isinstance(ret, RecordType) else []
@@ -214,7 +214,8 @@ class _Wiring:
         if kinds == {Output}:
             return self._wire(at, u, port, outputs)
         if kinds <= {Constant, Advised}:
-            if sum(len(s.words) * s.bits if isinstance(s, Constant) else s.bits if isinstance(s, Advised) else 0
+            row = 16 * port.words // port.outer
+            if sum(len(s.words) * s.bits if isinstance(s, Constant) else s.rows * row if isinstance(s, Advised) else 0
                    for s in pieces) != 16 * port.words:
                 return "width"
             self.free.setdefault(u.rank, []).append((u.template.tid, port.name, u.local))
@@ -229,7 +230,7 @@ class _Wiring:
         k, writers = len(pieces), [self.units[s.call] for s in pieces]
         sizes = {dict(w.template.layout.outs).get(w.template.outs.get(s.port, "")) if w.template.layout else None
                  for s, w in zip(pieces, writers)}
-        if any(s.rows is not None for s in pieces) or sizes != {port.words // k} or port.words % k or port.outer % k:
+        if any(s.rows is not None or s.columns is not None for s in pieces) or sizes != {port.words // k} or port.words % k or port.outer % k:
             return "partial"
         if self.cuts.setdefault(u.template.tid, {}).setdefault(port.name, k) != k:
             return "cut"
@@ -266,7 +267,7 @@ def _assemble(name: str, plans: Sequence[StepPlan], blocks: tuple[ReplayBlock, .
     order = _order(units, w.writers)
     external = {f"{t}/{p}" for g in w.ingress.values() for t, p, _, _ in g}
     external |= {f"{units[o.call].template.tid}/{units[o.call].template.outs[o.port]}" for p in plans
-                 for o in p.emits.values()}
+                 for emits in p.emits.values() for o in emits}
     own, joined = [], []
     for r in range(ranks):
         own.append(_declared(w, order, r, lambda t: 0, lambda n, r=r: n.removeprefix(f"r{r}/")))
@@ -274,17 +275,19 @@ def _assemble(name: str, plans: Sequence[StepPlan], blocks: tuple[ReplayBlock, .
     windows = []
     for r, d in enumerate(own):
         mine = {t: n for (t, q), n in counts.items() if q == r and n}
-        rc = Circuit(f"{name}/r{r}", [(fns[t], n) for t, n in mine.items()], cuts={t: c for t, c in cuts.items() if t in mine},
+        rc = Circuit(f"{name}/r{r}", tuple((fns[t], n) for t, n in mine.items()),
+                     cuts={t: c for t, c in cuts.items() if t in mine},
                      registered=_registered({n.removeprefix(f"r{r}/"): g for n, g in w.read.items() if g.rank == r}, d.reads),
-                     **d.rest())
+                     wires=d.wires, ingress=d.ingress, order=d.order, free=d.free)
         windows.append(I.Rank(hashlib.sha512(canonical_json(I.circuit_of(rc.description()))).hexdigest(), rc.units,
                               len(rc.wires)))
-    c = Circuit(name, [(fn, sum(counts[tid, r] for r in range(ranks))) for tid, fn in fns.items()],
+    c = Circuit(name, tuple((fn, sum(counts[tid, r] for r in range(ranks))) for tid, fn in fns.items()),
                 external=tuple(sorted(external)), cuts=cuts,
                 registered=_registered(w.read, [x for d in joined for x in d.reads]),
                 ranks=I.Ranks(tuple(windows)),
                 order=tuple((t, off[t, q] + a, n) for t, q, a, n in order),
-                **{k: tuple(x for d in joined for x in getattr(d, k)) for k in ("wires", "ingress", "free")})
+                wires=tuple(x for d in joined for x in d.wires), ingress=tuple(x for d in joined for x in d.ingress),
+                free=tuple(x for d in joined for x in d.free))
     index = {tid: k for k, tid in enumerate(c.ids)}
     instances = sorted((Instance(template=u.template.tid, unit=off[u.template.tid, u.rank] + u.local,
                                  replay_block=u.replay_block, step=at.step, rank=at.rank, launch=at.launch, call=at.call)
@@ -301,11 +304,6 @@ class _Declared:
     ingress: tuple[I.Ingress, ...]
     order: tuple[tuple[str, int, int], ...]
     free: tuple[I.Free, ...]
-
-    REST: ClassVar[tuple[str, ...]] = ("wires", "ingress", "order", "free")
-
-    def rest(self) -> dict[str, Any]:
-        return {k: getattr(self, k) for k in self.REST}
 
 
 def _declared(w: _Wiring, order: Sequence[tuple[str, int, int, int]], r: int, at: Any, named: Any) -> _Declared:
