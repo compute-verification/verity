@@ -240,7 +240,7 @@ def test_a_boundary_reads_back_as_it_was_copied_out(tmp_path: Path) -> None:
         (where / B.INDEX).write_text(B._index(state))
         assert B.read_boundary(layout, 0) == state
         rows = {(ids, part): data for ids, part, data in B.read_rows(layout, state, 0)}
-        for part, view in enumerate(B._parts(caches, blocks)):
+        for part, view in enumerate(B.buffer_parts(caches, blocks)):
             assert rows[((1, 4), part)] == bytes(view[[1, 4]].numpy().tobytes())
 
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Protocol
 
 import numpy as np
@@ -54,6 +54,44 @@ def instance_values(instance: Instance, plan: StepPlan, alignment: Alignment, re
     outputs = {port: _port(reader.read(cid.launch, place.argument, True), place, call.rows).ravel()
                for port, place in call.outputs.items()}
     return {k: v.ravel() for k, v in inputs.items()}, outputs
+
+
+def keep(plan: StepPlan, asked: Collection[CallId]) -> tuple[frozenset[Moment], ...]:
+    """By rank, the moments `instance_values` reads for the ``asked`` calls of ``plan`` and `emitted` reads on rank
+    0: what the second engine keeps of the step."""
+    out: list[set[Moment]] = [set() for _ in plan.launches]
+    for cid in asked:
+        planned = plan.launches[cid.rank][cid.launch]
+        call, sources = planned.launch.calls[cid.call], planned.sources[cid.call]
+        for port in _inputs(call.definition, call.statics):
+            place, pieces = call.inputs[port], sources[port]
+            if all(isinstance(p, Weights) for p in pieces):
+                continue
+            if isinstance(place, Arg):
+                out[cid.rank].add((cid.launch, place.argument, False))
+            else:
+                out[cid.rank].update(_moment(plan, p) for p in pieces if isinstance(p, Output))
+        out[cid.rank].update((cid.launch, place.argument, True) for place in call.outputs.values())
+    if out:
+        out[0].update(_moment(plan, p) for pieces in plan.emits.values() for p in pieces)
+    return tuple(frozenset(m) for m in out)
+
+
+def emitted(plan: StepPlan, request: int, reader: Reader) -> tuple[int, ...]:
+    """The tokens ``plan`` predicts at ``request``'s logits rows, as rank 0 of the replay computed them; the step emits
+    a prefix of them. Refused ``unsupplied`` for a row that is not one token."""
+    out = []
+    for piece in plan.emits.get(request, ()):
+        value = _written(plan, piece, reader)
+        if value.size != 1:
+            raise Refused("unsupplied", f"step {plan.step}: request {request}'s token is {value.size} words")
+        out.append(int(value[0]))
+    return tuple(out)
+
+
+def _moment(plan: StepPlan, piece: Output) -> Moment:
+    c = piece.call
+    return c.launch, plan.launches[c.rank][c.launch].launch.calls[c.call].outputs[piece.port].argument, True
 
 
 def _written(plan: StepPlan, piece: Output, reader: Reader) -> np.ndarray:

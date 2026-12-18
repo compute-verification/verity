@@ -1,5 +1,6 @@
 """Epoch's contract with Core, on a stored epoch of two steps at two ranks, with stand-ins for the parts the adapter
-glues (the compiler, alignment, the KV file reader) and a second engine that replays recorded observations."""
+glues (the compiler past the header, alignment, the values read from a replay) and a second engine that replays
+recorded observations."""
 
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ import json
 import re
 import threading
 import tomllib
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -19,13 +20,15 @@ import pytest
 from verity_vllm2 import adapter as M
 from verity_vllm2 import advice as A
 from verity_vllm2 import configuration as C
+from verity_vllm2.compiler import epoch as E
 from verity_vllm2.compiler.circuit import Instance, ReplayBlock
 from verity_vllm2.compiler.plan import CallId
 from verity_vllm2.errors import Refused
 from verity_vllm2.kernels.kernel import Entry
 from verity_vllm2.model.weights import Region
-from verity_vllm2.recorder.boundary import KvState
+from verity_vllm2.recorder import boundary as B
 from verity_vllm2.replay.align import Alignment, Observed, Storage
+from verity_vllm2.replay.values import Moment
 
 CONFIGURATION = dataclasses.replace(C.load(next(iter(tomllib.loads(C.SUPPORTED.read_text())))), world=2)
 WORLD = range(CONFIGURATION.world)
@@ -50,23 +53,30 @@ ADVICE: tuple[A.Record, ...] = (
     header(),
     A.Boundary(boundary=0, before_step=0),
     A.Arrive(request=7, before_step=0, prompt_tokens=3, sampling=A.Sampling.RANDOM, seed=11),
-    A.Step(step=0, spans=(A.Span(request=7, start=0, length=3),), cached={}, preempted=(), launch_tokens=6),
+    A.Step(step=0, spans=(A.Span(request=7, start=0, length=3),), cached={}, preempted=(), launch_tokens=6,
+           accepted={}),
     A.Arrive(request=8, before_step=1, prompt_tokens=2, sampling=A.Sampling.GREEDY, seed=None),
     A.Step(step=1, spans=(A.Span(request=7, start=3, length=1), A.Span(request=8, start=0, length=2)), cached={},
-           preempted=(), launch_tokens=6),
+           preempted=(), launch_tokens=6, accepted={}),
     A.Finish(request=7, after_step=1, reason="stop"),
-    A.Boundary(boundary=1, before_step=2),
     A.Close(before_step=2),
 )
+TOKENS = {(0, 7): (30,), (1, 7): (31, 99), (1, 8): (40,)}
+"""What the stand-in replay computes at each step and request's logits rows; serving emitted a prefix of each."""
 
 
 class Compiler:
-    """The registered compiler as the adapter uses it: fed the advice, one replay block, the units of `UNITS`."""
+    """The registered compiler as the adapter uses it: fed the advice, the header held by the real one, one replay
+    block, the units of `UNITS`."""
 
-    def __init__(self, configuration: C.Configuration, dispatch: object, models: Sequence[object], bits: int) -> None:
+    def __init__(self, configuration: C.Configuration, dispatch: object, models: Sequence[object],
+                 pins: Collection[str], bits: int) -> None:
         self.fed: list[A.Record] = []
+        self.real = E.Compiler(configuration, dispatch, models, pins, bits)  # type: ignore[arg-type]
 
     def feed(self, record: A.Record) -> None:
+        if isinstance(record, A.Header):
+            self.real.feed(record)
         self.fed.append(record)
 
     def circuit(self) -> object:
@@ -93,19 +103,22 @@ class Engine:
     (step, rank, allocation)."""
 
     def __init__(self, ranks: int = CONFIGURATION.world) -> None:
-        self.ranks, self.restored, self.joined, self.closed = ranks, [], {}, False
+        self.ranks, self.closed = ranks, False
+        self.restored: list[tuple[int, list[int]]] = []
+        self.joined: dict[int, list[int]] = {}
 
-    def restore(self, boundary: Path) -> None:
-        self.restored.append(boundary.name)
+    def restore(self, layout: M.Layout, boundary: A.Boundary, waiting: Sequence[A.Arrive]) -> None:
+        self.restored.append((boundary.boundary, [a.request for a in waiting]))
 
-    def step(self, step: A.Step, prompts: Mapping[int, Sequence[int]]) -> tuple[tuple[Observed, ...], ...]:
-        self.joined[step.step], self.at = dict(prompts), step.step
+    def step(self, step: A.Step, joining: Sequence[A.Arrive], finished: Collection[int],
+             keep: Sequence[Collection[Moment]]) -> tuple[tuple[Observed, ...], ...]:
+        self.joined[step.step], self.at = [a.request for a in joining], step.step
         return tuple((Observed(symbol="k", entry=next(iter(Entry)), constants={}, warps=None, grid=(1,),
                                arguments={"x": Storage(allocation=step.step * 10 + r, offset=0, shape=(1,), strides=(1,),
                                                        dtype="uint32")}),) for r in range(self.ranks))
 
-    def read(self, rank: int, storage: Storage) -> np.ndarray:
-        return np.array([self.at, rank, storage.allocation], np.uint32)
+    def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
+        return np.array([self.at, rank, launch], np.uint32)
 
     def close(self) -> None:
         self.closed = True
@@ -114,18 +127,11 @@ class Engine:
 def align(plan: int, rank: int, seen: Sequence[Observed]) -> Alignment:
     if seen[0].arguments["x"].allocation != plan * 10 + rank:
         raise Refused("launch-diverged", f"step {plan}, rank {rank}, launch 0")
-    return Alignment(step=plan, rank=rank, ports={CallId(step=plan, rank=rank, launch=0, call=0): seen[0].arguments})
+    return Alignment(step=plan, rank=rank, ports={CallId(step=plan, rank=rank, launch=0, call=0): {}}, observed=(0,))
 
 
 def instance_values(instance: Instance, plan: int, alignment: Alignment, reader: Any) -> tuple[dict, dict]:
-    (ports,) = alignment.ports.values()
-    return {"x": reader.read(ports["x"])}, {}
-
-
-def read_boundary(path: Path) -> KvState:
-    doc = json.loads(path.read_text())
-    return KvState(boundary=doc["boundary"], rank=doc["rank"], layers={"0": bytes(doc["kv"])},
-                   pages={int(k): tuple(v) for k, v in doc["pages"].items()})
+    return {"x": reader.read(instance.launch, "x", False)}, {}
 
 
 @pytest.fixture
@@ -140,7 +146,8 @@ def engines(monkeypatch: pytest.MonkeyPatch) -> list[Engine]:
     monkeypatch.setattr(M, "required", lambda c: ())
     monkeypatch.setattr(M, "align", align)
     monkeypatch.setattr(M, "instance_values", instance_values)
-    monkeypatch.setattr(M, "read_boundary", read_boundary)
+    monkeypatch.setattr(M, "keep", lambda plan, asked: tuple(frozenset() for _ in WORLD))
+    monkeypatch.setattr(M, "emitted", lambda plan, request, reader: TOKENS.get((plan, request), ()))
     return made
 
 
@@ -155,21 +162,33 @@ def adapter(tmp: Path, made: list[Engine], ranks: int = CONFIGURATION.world) -> 
     return M.Adapter(CONFIGURATION, tmp / "store", tmp / "checkpoint", second, advice_bits=1 << 20)
 
 
+def kv(layout: M.Layout, epoch: int) -> None:
+    """Boundary 0 of ``layout``'s epoch as `recorder.boundary` writes it: one cached block, whose row on rank ``r`` is
+    the bytes ``epoch, r``."""
+    where = layout.boundary(0)
+    where.mkdir(parents=True)
+    pool = B.Pool(blocks=2, null=0, hashes={1: ("ab", 16)}, cache=(("ab", 1),), more={}, free=(1,))
+    state = B.KvState(boundary=0, before_step=0, pool=pool, waiting=(), preempted=(), rows={1: 0}, parts=(2,))
+    (where / B.INDEX).write_text(B._index(state))
+    for rank in WORLD:
+        (where / f"rank-{rank}.json").write_text(json.dumps({"blocks": [1], "parts": [2]}))
+        (where / f"rank-{rank}.bin").write_bytes(bytes([epoch, rank]))
+
+
 def serve(layout: M.Layout, records: Sequence[A.Record] = ADVICE) -> None:
-    """What the recorder leaves in an epoch's directory."""
+    """What the recorder leaves in an epoch's directory, and the next epoch's opening boundary."""
     layout.directory.mkdir(parents=True, exist_ok=True)
     layout.advice.write_bytes(b"".join(map(A.write, records)))
     for request, prompt in ((7, [1, 2, 3]), (8, [4, 5])):
         layout.prompt(request).parent.mkdir(exist_ok=True)
         layout.prompt(request).write_bytes(np.array(prompt, M.WORD).tobytes())
+        layout.sampling(request).parent.mkdir(exist_ok=True)
+        layout.sampling(request).write_bytes(np.array([request, 0, 0, 0], M.WORD).tobytes())
     for request, pairs in ((7, [0, 30, 1, 31]), (8, [1, 40])):
         layout.emitted(request).parent.mkdir(exist_ok=True)
         layout.emitted(request).write_bytes(np.array(pairs, M.WORD).tobytes())
-    for k in (0, 1):
-        layout.boundary(k).mkdir(parents=True)
-        for rank in WORLD:
-            (layout.boundary(k) / f"{rank}.kv").write_text(json.dumps(
-                {"boundary": k, "rank": rank, "kv": [k, rank], "pages": {"7": [rank]} if k else {}}))
+    kv(layout, 0)
+    kv(M.Layout(layout.directory.parent / str(int(layout.directory.name) + 1)), 1)
 
 
 def ended(tmp: Path, made: list[Engine]) -> tuple[M.Adapter, M.Epoch]:
@@ -202,22 +221,34 @@ def test_nothing_is_reachable_before_end_epoch(tmp_path: Path, engines: list[Eng
 
 
 def test_every_asked_block_is_returned(tmp_path: Path, engines: list[Engine]) -> None:
-    """A replay block's values come from the store; an instance's from one replay of its replay block, at its step
-    and rank, with each request's prompt handed to the engine at the step it joins."""
+    """A replay block's values come from the store, closed by the next epoch's opening boundary; an instance's from
+    one replay of its replay block, at its step and rank, each request handed to the engine at the step it joins."""
     _, epoch = ended(tmp_path, engines)
     block = ReplayBlock(boundary=0, steps=range(0, 2))
     got = epoch.materialize_io([block, UNITS[1], UNITS[2]])
     assert list(got) == [block, UNITS[1], UNITS[2]]
     inputs, outputs = got[block]
-    assert {k: v.tolist() for k, v in inputs.items()} == {"r0/kv/0": [0, 0], "r1/kv/0": [0, 1], "prompt/7": [1, 2, 3],
-                                                         "prompt/8": [4, 5]}
-    assert {k: v.tolist() for k, v in outputs.items()} == {"r0/kv/0": [1, 0], "r0/pages/7": [0], "r1/kv/0": [1, 1],
-                                                          "r1/pages/7": [1], "emitted/7": [30, 31], "emitted/8": [40]}
-    assert got[UNITS[1]][0]["x"].tolist() == [0, 1, 1]
-    assert got[UNITS[2]][0]["x"].tolist() == [1, 0, 10]
+    assert {k: v.tolist() for k, v in inputs.items()} == {
+        "kv/blocks": [1], "r0/kv/0": [0, 0], "r1/kv/0": [0, 1], "prompt/7": [1, 2, 3], "prompt/8": [4, 5],
+        "sampling/7": [7, 0, 0, 0], "sampling/8": [8, 0, 0, 0]}
+    assert {k: v.tolist() for k, v in outputs.items()} == {"kv/blocks": [1], "r0/kv/0": [1, 0], "r1/kv/0": [1, 1],
+                                                          "emitted/7": [30, 31], "emitted/8": [40]}
+    assert got[UNITS[1]][0]["x"].tolist() == [0, 1, 0]
+    assert got[UNITS[2]][0]["x"].tolist() == [1, 0, 0]
     (engine,) = engines
-    assert engine.restored == ["0"]
-    assert engine.joined == {0: {7: [1, 2, 3]}, 1: {8: [4, 5]}}
+    assert engine.restored == [(0, [])]
+    assert engine.joined == {0: [7], 1: [8]}
+
+
+def test_a_replayed_token_serving_did_not_emit_is_refused(tmp_path: Path, engines: list[Engine],
+                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    """The replay's tokens are held to the emitted ones, and the first difference refuses its block's instances."""
+    _, epoch = ended(tmp_path, engines)
+    monkeypatch.setitem(TOKENS, (1, 8), (41,))
+    with pytest.raises(Refused) as e:
+        epoch.materialize_io([UNITS[2]])
+    assert e.value.reason == "unsupplied" and "step 1: request 8 replayed tokens (41,), serving emitted (40,)" in \
+        e.value.detail
 
 
 def test_a_refusal_names_each_block_it_cannot_supply(tmp_path: Path, engines: list[Engine]) -> None:
@@ -248,12 +279,25 @@ def test_release_deletes_values_and_keeps_advice_and_circuit(tmp_path: Path, eng
     _, epoch = ended(tmp_path, engines)
     epoch.materialize_io([UNITS[0]])
     epoch.release_values()
-    assert [p.exists() for p in epoch.layout.values] == [False, False, False]
+    assert [p.exists() for p in epoch.layout.values] == [False] * 4
     assert epoch.advice.read_bytes() == b"".join(map(A.write, ADVICE)) and epoch.circuit is CIRCUIT
     assert engines[0].closed
     with pytest.raises(Refused) as e:
         epoch.materialize_io([UNITS[0]])
     assert (e.value.reason, e.value.detail) == ("unsupplied", "t unit 0 (step 0, rank 0): the epoch's values are released")
+
+
+def test_a_store_that_does_not_delete_is_refused(tmp_path: Path, engines: list[Engine],
+                                                monkeypatch: pytest.MonkeyPatch) -> None:
+    _, epoch = ended(tmp_path, engines)
+
+    def fail(path: Path) -> None:
+        raise PermissionError(path)
+
+    monkeypatch.setattr(M.shutil, "rmtree", fail)
+    with pytest.raises(Refused) as e:
+        epoch.release_values()
+    assert e.value.reason == "unreleased"
 
 
 def test_serving_that_ends_without_a_close_is_refused(tmp_path: Path, engines: list[Engine]) -> None:

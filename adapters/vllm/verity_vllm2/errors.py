@@ -25,6 +25,7 @@ Reason = Literal[
     "launch-diverged",
     "epoch-open",
     "unsupplied",
+    "unreleased",
 ]
 
 REASONS: Mapping[Reason, str] = {
@@ -49,6 +50,7 @@ REASONS: Mapping[Reason, str] = {
     "launch-diverged": "a launch the second engine made differs from the one the plan names at that place",
     "epoch-open": "the epoch's circuit was asked for before the epoch ended",
     "unsupplied": "a block's values cannot be supplied",
+    "unreleased": "the store did not delete an epoch's values",
 }
 
 

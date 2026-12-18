@@ -13,20 +13,21 @@ import numpy as np
 
 from verity.commitments.periods.interface import Circuit
 
-from .advice import Arrive, Boundary, Close, Finish, Header, Record, Step, parse, served
+from .advice import Arrive, Boundary, Close, Finish, Header, Record, Step, parse
 from .compiler.circuit import Instance, ReplayBlock
 from .compiler.epoch import Compiler, digest
+from .compiler.plan import CallId
 from .configuration import Configuration
 from .errors import Refused
 from .kernels.dispatch import Dispatch
 from .model.describe import describe
 from .model.weights import Region, regions
-from .recorder.boundary import KvState, read_boundary
+from .recorder.boundary import read_boundary, read_rows
 from .recorder.pins import required
-from .replay.align import Storage, align
-from .store import Layout
+from .replay.align import align
 from .replay.engine import SecondEngine
-from .replay.values import Values, instance_values
+from .replay.values import Values, emitted, instance_values, keep
+from .store import Layout
 
 Block = ReplayBlock | Instance
 WORD = np.dtype("<u4")
@@ -73,19 +74,22 @@ class Adapter:
         n = 0
         while (self._store / str(n) / "stop").exists():
             n += 1
-        compiler = Compiler(self._configuration, self._dispatch, self._models, self._advice_bits)
-        self._last = Epoch(Layout(self._store / str(n)), self._configuration, compiler, self._second_engine)
+        compiler = Compiler(self._configuration, self._dispatch, self._models, required(self._configuration),
+                            self._advice_bits)
+        self._last = Epoch(Layout(self._store / str(n)), Layout(self._store / str(n + 1)), self._configuration,
+                           compiler, self._second_engine)
         return self._last
 
 
 class Epoch:
-    """One epoch in the store: ``advice`` is the advice's file."""
+    """One epoch in the store: ``advice`` is the advice's file. Serving closes it with no last boundary: its last
+    replay block closes at boundary 0 of the epoch ``following``, which carries the requests still open."""
 
     advice: Path
 
-    def __init__(self, layout: Layout, configuration: Configuration, compiler: Compiler,
+    def __init__(self, layout: Layout, following: Layout, configuration: Configuration, compiler: Compiler,
                  second_engine: Callable[[Header, Configuration], SecondEngine]) -> None:
-        self.layout, self.advice = layout, layout.advice
+        self.layout, self.advice, self._following = layout, layout.advice, following
         self._configuration, self._compiler, self._second_engine = configuration, compiler, second_engine
         self._records: tuple[Record, ...] = ()
         self._header: Header | None = None
@@ -102,8 +106,8 @@ class Epoch:
         return self._circuit
 
     def end_epoch(self) -> None:
-        """Stop serving at its next boundary, wait for the advice's close and compile it. Refused ``unsupplied``
-        where serving ended without a close."""
+        """Stop serving at its next boundary, wait for the advice's close and compile it, the header held to the
+        configuration first (`Compiler.feed`). Refused ``unsupplied`` where serving ended without a close."""
         if self._circuit is not None:
             return
         self.layout.directory.mkdir(parents=True, exist_ok=True)
@@ -121,7 +125,6 @@ class Epoch:
         header = records[0]
         if not isinstance(header, Header):
             raise Refused("advice-malformed", f"epoch {self.layout.directory}: the first record is not the header")
-        served(header, self._configuration, required(self._configuration))
         for record in records:
             self._compiler.feed(record)
         self._circuit = self._compiler.circuit()
@@ -160,15 +163,19 @@ class Epoch:
         return out
 
     def release_values(self) -> None:
-        """Delete the epoch's values and replays; the advice and the circuit stay."""
+        """Delete the epoch's values and replays; the advice and the circuit stay. Refused ``unreleased`` where the
+        store does not delete them."""
         self.circuit  # noqa: B018 -- refuses before end_epoch
         self._released = True
         if self._second is not None:
             self._second.close()
             self._second = None
         for path in self.layout.values:
-            if path.exists():
-                shutil.rmtree(path)
+            try:
+                if path.exists():
+                    shutil.rmtree(path)
+            except OSError as e:
+                raise Refused("unreleased", f"{path}: {e}") from e
 
     def _stored(self, block: ReplayBlock) -> tuple[Values, Values]:
         if self._compiler.replay_block(block.boundary) != block:
@@ -176,14 +183,15 @@ class Epoch:
         opened = self._position(block.boundary)
         closing = next((r.boundary for r in self._records[opened:]
                         if isinstance(r, Boundary) and r.before_step == block.steps.stop), None)
-        if closing is None:
-            raise Refused("unsupplied", f"no boundary closes it before step {block.steps.stop}")
-        start, stop, closed = block.steps.start, block.steps.stop, self._position(closing)
+        start, stop = block.steps.start, block.steps.stop
         finished = {r.request: r.after_step for r in self._records if isinstance(r, Finish)}
-        requests = [a.request for at, a in self._arrivals()
-                    if at < closed and a.before_step < stop and finished.get(a.request, start) >= start]
-        inputs = {**_kv(self._kv(block.boundary)), **{f"prompt/{r}": self._words(self.layout.prompt(r)) for r in requests}}
-        outputs = {**_kv(self._kv(closing)), **{f"emitted/{r}": self._emitted(r, block.steps) for r in requests}}
+        requests = [a.request for _, a in self._arrivals()
+                    if a.before_step < stop and finished.get(a.request, start) >= start]
+        inputs = {**self._kv(self.layout, block.boundary),
+                  **{f"prompt/{r}": self._words(self.layout.prompt(r)) for r in requests},
+                  **{f"sampling/{r}": self._words(self.layout.sampling(r)) for r in requests}}
+        after = self._kv(self.layout, closing) if closing is not None else self._kv(self._following, 0)
+        outputs = {**after, **{f"emitted/{r}": self._emitted(r, block.steps) for r in requests}}
         return inputs, outputs
 
     def _replay(self, k: int, instances: Sequence[Instance], why: dict[Block, str]) -> dict[Block, tuple[Values, Values]]:
@@ -202,17 +210,28 @@ class Epoch:
             assert self._header is not None
             self._second = self._second_engine(self._header, self._configuration)
         engine, world = self._second, self._configuration.world
-        engine.restore(self.layout.boundary(k))
         opened = self._position(k)
+        boundary = self._records[opened]
+        assert isinstance(boundary, Boundary)
+        ended = {r.request for r in self._records[:opened] if isinstance(r, Finish)}
+        engine.restore(self.layout, boundary, [a for at, a in self._arrivals() if at < opened and a.request not in ended])
         out: dict[Block, tuple[Values, Values]] = {}
         for s in range(block.steps.start, max(steps) + 1):
-            joining = {a.request: self._words(self.layout.prompt(a.request)).tolist() for at, a in self._arrivals()
-                       if at > opened and a.before_step == s}
-            seen = engine.step(self._steps[s], joining)
+            later = self._records[opened + 1:]
+            joining = [r for r in later if isinstance(r, Arrive) and r.before_step == s]
+            finished = {r.request for r in later if isinstance(r, Finish) and r.after_step == s - 1}
+            plan = self._compiler.plan(s)
+            asked = [CallId(step=s, rank=i.rank, launch=i.launch, call=i.call) for i in steps.get(s, ())]
+            seen = engine.step(self._steps[s], joining, finished, keep(plan, asked))
             if len(seen) != world:
                 raise Refused("launch-diverged", f"step {s}: {len(seen)} ranks replayed, the configuration has {world}")
-            plan = self._compiler.plan(s)
             aligned = [align(plan, rank, seen[rank]) for rank in range(world)]
+            for span in self._steps[s].spans:
+                served = self._served(span.request, s)
+                replayed = emitted(plan, span.request, _Rank(engine, 0))
+                if replayed[:len(served)] != served:
+                    raise Refused("unsupplied", f"step {s}: request {span.request} replayed tokens {replayed}, "
+                                                f"serving emitted {served}")
             for i in steps.get(s, ()):
                 out[i] = instance_values(i, plan, aligned[i.rank], _Rank(engine, i.rank))
         return out
@@ -226,11 +245,18 @@ class Epoch:
     def _arrivals(self) -> list[tuple[int, Arrive]]:
         return [(at, r) for at, r in enumerate(self._records) if isinstance(r, Arrive)]
 
-    def _kv(self, boundary: int) -> list[KvState]:
-        states = sorted((read_boundary(p) for p in sorted(self.layout.boundary(boundary).iterdir())), key=lambda s: s.rank)
-        if [(s.boundary, s.rank) for s in states] != [(boundary, r) for r in range(self._configuration.world)]:
-            raise Refused("unsupplied", f"boundary {boundary} does not hold each rank's KV state once")
-        return states
+    def _kv(self, layout: Layout, boundary: int) -> dict[str, np.ndarray]:
+        """Boundary ``boundary``'s KV state: the cached blocks' ids, and each rank's rows of them, part by part."""
+        state = read_boundary(layout, boundary)
+        blocks: list[int] = []
+        rows: dict[str, list[bytes]] = defaultdict(list)
+        for rank in range(self._configuration.world):
+            for ids, part, data in read_rows(layout, state, rank):
+                if rank == 0 and part == 0:
+                    blocks += ids
+                rows[f"r{rank}/kv/{part}"].append(data)
+        return {"kv/blocks": np.asarray(blocks, WORD),
+                **{name: np.frombuffer(b"".join(data), np.uint8) for name, data in rows.items()}}
 
     def _words(self, path: Path) -> np.ndarray:
         data = path.read_bytes()
@@ -238,12 +264,19 @@ class Epoch:
             raise Refused("unsupplied", f"{path} is not whole words")
         return np.frombuffer(data, WORD)
 
-    def _emitted(self, request: int, steps: range) -> np.ndarray:
+    def _pairs(self, request: int) -> np.ndarray:
         pairs = self._words(self.layout.emitted(request))
         if len(pairs) % 2:
             raise Refused("unsupplied", f"{self.layout.emitted(request)} is not (step, token) pairs")
-        pairs = pairs.reshape(-1, 2)
+        return pairs.reshape(-1, 2)
+
+    def _emitted(self, request: int, steps: range) -> np.ndarray:
+        pairs = self._pairs(request)
         return pairs[(pairs[:, 0] >= steps.start) & (pairs[:, 0] < steps.stop), 1]
+
+    def _served(self, request: int, step: int) -> tuple[int, ...]:
+        pairs = self._pairs(request)
+        return tuple(int(t) for t in pairs[pairs[:, 0] == step, 1])
 
 
 @dataclass(frozen=True)
@@ -251,20 +284,11 @@ class _Rank:
     engine: SecondEngine
     rank: int
 
-    def read(self, storage: Storage) -> np.ndarray:
-        return self.engine.read(self.rank, storage)
-
-
-def _kv(states: Sequence[KvState]) -> dict[str, np.ndarray]:
-    out: dict[str, np.ndarray] = {}
-    for s in states:
-        out |= {f"r{s.rank}/kv/{layer}": np.frombuffer(data, np.uint8) for layer, data in sorted(s.layers.items())}
-        out |= {f"r{s.rank}/pages/{request}": np.asarray(pages, WORD) for request, pages in sorted(s.pages.items())}
-    return out
+    def read(self, launch: int, argument: str, end: bool) -> np.ndarray:
+        return self.engine.read(self.rank, launch, argument, end)
 
 
 def _name(block: Block) -> str:
     if isinstance(block, ReplayBlock):
         return f"replay block {block.boundary}"
     return f"{block.template} unit {block.unit} (step {block.step}, rank {block.rank})"
-
