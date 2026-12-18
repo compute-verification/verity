@@ -28,6 +28,7 @@ from verity_vllm.replay.patterns.resolutions import (
     unsupported,
 )
 from verity_vllm.replay.patterns.target import _targets, target_of
+from verity_vllm.dispatch import dispatch
 from verity_vllm.replay.patterns.transparent import (
     find_descendants,
     scope_transparents,
@@ -174,7 +175,7 @@ class AttentionScope:
         # the attention Definition of the record's target (`frontend.targets.attention_spec`): Attention_v3{BN} on the
         # accepted target (Ampere step, FA2); Attention_v2{BN, DOT=<target step>, INV} otherwise — forced FA2 on Hopper: BN = fa2_kblock_n(D),
         # INV = Fa2InvSum; native FA3: BN = fa3_kblock_n(D, max_seqlen_q, NH/KVH) (the sm90 tile rule), INV = Fa3InvSum.
-        kernel_name = "flash_fwd_splitkv_kernel" if fa_v == 2 else "FlashAttnFwdSm90"
+        (kernel_name,) = dispatch.SYMBOLS[f"fa{fa_v}"]
         pattern_name = self.name if fa_v == 2 else "attention.fa3_fwd"
         # under FA3's per-iteration Check_inf chain (`fa3_construction`) a row's tile is part of its Definition: rows group by (T, the row's
         # index among its request's rows in this step); otherwise by T alone

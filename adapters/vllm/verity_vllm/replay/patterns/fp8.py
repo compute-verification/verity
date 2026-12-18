@@ -47,6 +47,7 @@ from verity_vllm.replay.patterns.resolutions import (
     unsupported,
 )
 from verity_vllm.replay.patterns.target import _targets, target_of
+from verity_vllm.dispatch import dispatch
 from verity_vllm.replay.fold.resolver import (
     Compute,
     Operand,
@@ -192,7 +193,7 @@ class CutlassScaledMmFp8Block:
             return unsupported(node, "b / b_scales are not checkpoint parameters (weight Roots)", b=repr(w), b_scales=repr(ws))
         wname, sname = wroots[0].name, sroots[0].name
         return Compute(T.scaled_mm_fp8_block_spec(tp, K, N, G), M, (PerRow(xq), PerRow(xs), Shared(w), Shared(ws)), (PerRow(out),),
-                       (node.id,), hint=hint_of(node, wname), kernels=("cutlass_3x_gemm_fp8_blockwise", "sm90_fp8_blockwise"),
+                       (node.id,), hint=hint_of(node, wname), kernels=dispatch.SYMBOLS["cutlass_block_fp8"],
                        attribution=attribution_for(ctx, M, node.phase), pattern=self.name, roots=(None, None, wname, sname))
 
 

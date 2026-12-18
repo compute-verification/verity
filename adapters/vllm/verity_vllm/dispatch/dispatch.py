@@ -144,6 +144,12 @@ LAUNCHES: dict[str, tuple[str, str]] = {
     "fp8_moe_tuned_tile": ("moe_experts.tuned_tile", "fp8_block128"), "fp8_moe_experts": ("moe_experts", "fp8_block128"),
     "dsa_mqa_logits": ("indexer.logits", "fp8")}
 
+#: the CUDA symbols a record names for a row's ``kernel``, in launch order: FlashAttention's forward, TRT-LLM-gen's ragged MHA
+#: and CUTLASS's block-FP8 GEMM
+SYMBOLS: dict[str, tuple[str, ...]] = {
+    "fa2": ("flash_fwd_splitkv_kernel",), "fa3": ("FlashAttnFwdSm90",), "trtllm_ragged": ("fmhaSm103a",),
+    "cutlass_block_fp8": ("cutlass_3x_gemm_fp8_blockwise", "sm90_fp8_blockwise")}
+
 _INDEX: dict[str, Any] = {}
 
 
@@ -193,4 +199,4 @@ def resolve(name: str) -> Any:
     return getattr(importlib.import_module(f"{OP_CIRCUITS}.{module}"), attr)
 
 
-__all__ = ["LAUNCHES", "OP_CIRCUITS", "ROWS", "Row", "dispatch", "kernel", "pinned", "recognize", "resolve"]
+__all__ = ["LAUNCHES", "OP_CIRCUITS", "ROWS", "SYMBOLS", "Row", "dispatch", "kernel", "pinned", "recognize", "resolve"]

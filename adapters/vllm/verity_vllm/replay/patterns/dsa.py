@@ -90,6 +90,7 @@ from verity_vllm.replay.fold.resolver import (
     scratch_view,
 )
 from verity_vllm.replay.fold.tree import TreeNode
+from verity_vllm.dispatch import dispatch
 from verity_vllm.dispatch.dsa import (
     DS_MLA_TILE,
     MAX_LOGITS,
@@ -766,7 +767,7 @@ class DsaSparseMla:
                 return unsupported(node, "a selected latent-cache slot is outside the cache", T=n, cache_slots=latent.shape[0])
             spec = bind(SparseMlaSplit, T=n, NS=ns, NH=NH, DR=DR, DV=DV, BN=SPARSE_MLA_FA3["BN"],
                         DOT=SPARSE_MLA_FA3["DOT"], INV=SPARSE_MLA_FA3["INV"], SCALE=0.0625)
-            kernels = ("FlashAttnFwdSm90",) + (("FlashAttnFwdCombine",) if ns > 1 else ())
+            kernels = dispatch.SYMBOLS["fa3"] + (("FlashAttnFwdCombine",) if ns > 1 else ())
             parts.append(Compute(spec, 1, (PerRow(_one_row(qv, i)), PerRow(_one_row(q, i)), GatherMany(latent, (slots,))),
                                  (PerRow(_one_row(out, i)),), (node.id,) if not parts else (),
                                  hint=f"{_module(node)}/sparse_mla[t={position},splits={ns}]", kernels=kernels,

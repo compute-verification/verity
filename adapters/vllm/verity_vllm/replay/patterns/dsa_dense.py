@@ -205,7 +205,7 @@ class DsaDensePrefill:
                                          (Shared(_row(q, r0 + j, (NH, DN + DR))), _keys(_row_block(k, r0), j + 1, table),
                                           _keys(_row_block(v, r0), j + 1, table)),
                                          (Shared(_row(out, r0 + j, (NH, DV))),), (node.id,) if not parts else (),
-                                         hint=f"{_module(node)}/dense_mha[T={j + 1}]", kernels=("fmhaSm103a",),
+                                         hint=f"{_module(node)}/dense_mha[T={j + 1}]", kernels=dispatch.SYMBOLS["trtllm_ragged"],
                                          attribution=((req, int(ctx.start.rows[len(ctx.start.rows) - M + r0 + j][1])),),
                                          pattern=self.name))
             st["done"] = True
@@ -287,7 +287,7 @@ class DsaDensePrefill:
                                _keys(_row_block(new["k"], r0), j + 1, table), _keys(_row_block(new["v"], r0), j + 1, table)),
                               (Shared(_row(out, r0 + j, (NH, DV))),), (node.id,) if not parts else (),
                               hint=f"{_module(node)}/dense_mha_context[C={C},T={j + 1}]",
-                              kernels=("fmhaSm103a", "merge_attn_states_kernel"), attribution=((req, C + j),), pattern=self.name)
+                              kernels=(*dispatch.SYMBOLS["trtllm_ragged"], "merge_attn_states_kernel"), attribution=((req, C + j),), pattern=self.name)
                       for j in range(n)]
             c0 += C
         st["done"] = True
