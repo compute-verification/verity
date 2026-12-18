@@ -294,8 +294,10 @@ class LLM:
         if self.pin.world > 1:
             engine_args["tensor_parallel_size"] = self.pin.world
         env: dict[str, Any] = {} if opts["engine_class"] is None else {"env": EC.env(opts["engine_class"])}
+        from verity_torch.pouw import hand_in
+
         ex = messages.build()
-        self.schemes = messages.attach_listed(ex, listed, process=H.ENGINE)
+        self.schemes = messages.attach_listed(ex, listed, hand_in=hand_in, process=H.ENGINE)
         for entry, request in PO.requests(ctx) if ctx is not None else ():
             ex.request(entry, request)
         self._engine = va.build_engine(config.CHECKPOINTS, max_num_seqs=opts["max_num_seqs"], case=self.pin.case,

@@ -17,6 +17,7 @@ import torch
 from verity import hooks as H
 from verity.channel import Refused
 from verity.protocols.run import schemes as declarations
+from verity_torch.pouw import hand_in
 from tests.pipeline.test_serve_learn import SHAPE, parse, stand_ins
 from verity_vllm import messages as M
 from verity_vllm.pipeline import scheme_plugin as SP
@@ -111,7 +112,7 @@ def _attached(M, name: str, tmp_path):
     ex = M.Exchange()
     try:
         given = {**SETTINGS.get(name, {}), **({"transcript_dir": str(tmp_path / "pearl")} if name == "pearl-plus" else {})}
-        M.attach_listed(ex, [(declarations.get(name), given)], private=tmp_path, process=H.ENGINE,
+        M.attach_listed(ex, [(declarations.get(name), given)], hand_in=hand_in, private=tmp_path, process=H.ENGINE,
                         feed=str(tmp_path / "feed"))
     except (Refused, LookupError, ValueError, RuntimeError) as e:
         pytest.skip(f"{name} does not attach off a card: {type(e).__name__}: {e}")

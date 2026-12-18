@@ -102,6 +102,7 @@ def attach(exchange: messages.Exchange, vllm_config: Any, names: list[str], cfg:
     each attach returned, in order. An engine on more than one GPU, or whose model runner is not in the engine core's
     process (where its scheduler and steps are), is refused by `GOAL`."""
     from verity.protocols.run import schemes
+    from verity_torch.pouw import hand_in
 
     pc = vllm_config.parallel_config
     shape = (pc.tensor_parallel_size, pc.pipeline_parallel_size, pc.data_parallel_size, pc.distributed_executor_backend)
@@ -112,7 +113,7 @@ def attach(exchange: messages.Exchange, vllm_config: Any, names: list[str], cfg:
     gate = challenger_gate(cfg.get("gate"))
     salt = {"salt": salt_pipes(cfg["private"], cfg["salt"])} if cfg.get("salt") else {}
     got = M.attach_listed(exchange, [(schemes.get(n), cfg.get(n)) for n in names], gate=gate, private=cfg["private"],
-                          process=H.ENGINE, feed=cfg["feed"], **salt)
+                          hand_in=hand_in, process=H.ENGINE, feed=cfg["feed"], **salt)
     if fixed := sorted({r.ranges for _, r in exchange.requests if isinstance(r, H.FixRanges)}):
         if len(fixed) > 1:
             raise RuntimeError(f"schemes fix the KV pool at {fixed} blocks: one size")

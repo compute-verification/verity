@@ -356,9 +356,10 @@ def serve(args: argparse.Namespace) -> int:
     engine_env.apply_engine(None)
     from verity_vllm import LLM
     from verity.protocols.accounting.compute.pouw.prover.serving import pearl_c as PPD
+    from verity_torch.pouw import hand_in
     from vllm import SamplingParams
 
-    attached = M.attach_listed(M.build(), [(scheme, own)], process=H.ENGINE, **ctx)[0]
+    attached = M.attach_listed(M.build(), [(scheme, own)], hand_in=hand_in, process=H.ENGINE, **ctx)[0]
     llm = LLM(preset.model, revision=preset.revision, **engine)
     core, walls = llm._engine.llm.llm_engine, []
     step = core.step

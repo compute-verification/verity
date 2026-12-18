@@ -808,11 +808,12 @@ def build(opts: Options, session: SR.ServeSession | None = None, row: Mapping[st
         engine_env.apply_target({"VERITY_RETAIN": "host", **SL.settings_of(opts)})
     scope = register_int8(opts.precision)
     if found := listed(opts, Path(opts.out)):
+        from verity_torch.pouw import hand_in
         from verity_vllm.pipeline.commit_coins import ChallengerGate, SaltPipes
         gate = ChallengerGate(opts.gate.challenger_gate) if opts.gate.challenger_gate else None
         salt = {"salt": SaltPipes(opts.gate.salt_pipes)} if opts.gate.salt_pipes else {}
         M.attach_listed(M.build(), found, gate=gate and gate.call, ledger=gate and gate.ledger, private=private(),
-                        process=H.ENGINE, **salt)
+                        hand_in=hand_in, process=H.ENGINE, **salt)
     from verity_vllm.llm import LLM
 
     llm = RW.checked(opts, row, LLM(opts.model, revision=opts.revision, **one_gpu((dict if session is None else session.engine_args)(engine_options(opts)))))
