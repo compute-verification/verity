@@ -193,17 +193,6 @@ def _evaluate_gates(
 PER_PASS_TOKENS = "per_pass_tokens"
 
 
-def _pearl_c_gate(run: Any, scheme: str | None) -> dict[str, Any]:
-    """The served scheme ``scheme``'s gate, `e2e.gate`'s call check, on its device run: at every distinct
-    (n, k), served y against x·Wᵀ within `bench_arm.ERR`, the commitment twice, and the ``hash_leaf``-omitted negative
-    control. Pearl-C's y carries the epoch's live salt, so no stock arm is its token control, and each call's index across
-    the epoch, so no two of its own engine's passes need agree either (`PER_PASS_TOKENS`). Its ``coins`` are the
-    installed run's: a live challenge phase's (``challenger``, its salt epoch ``pass_index`` and the root its salt coin follows,
-    the scheme's declared ``salt_open_root`` of the weights' root and that epoch, read through the one table) when the
-    option took its salt from one, else ``in-process``."""
-    raise SystemExit('the Pearl-C gate read benchmarks/pouw/pearl_c_vllm, deleted with the old vLLM adapter')
-
-
 def _timed_token_gates(
     arms: tuple[Arm, ...], points: tuple[SweepPoint, ...], samples: Mapping[tuple[str, str], list[dict[str, Any]]],
     tokens: Mapping[tuple[str, str], Mapping[str, tuple[int, ...]]], mode: str, custom: Mapping[str, Mapping[str, Any]],

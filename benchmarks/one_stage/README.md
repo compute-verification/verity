@@ -204,13 +204,7 @@ reads as a certified input. What the guarantee rests on: `verity/protocols/proof
 - `public_files.py`: the one rule for what a launcher copies under its run's output (`filter`): a served run's witness
   (`served_verdicts.witness`) and private, salt, key and saved-value names are never copied; every copy loop of
   `benchmarks/one_stage` and `benchmarks/prove_path` pipes its `find` through it (`tests/benchmarks/one_stage/test_public_files.py`).
-- `m1_families.py` and `m1_unit.py`: M1's full-step coverage. `m1_families.py --estimate CENSUS` adds each proof-block family's
-  ANDs, table reads and assertions from its leaves lowered once (table reads counted apart, so not comparable with a
-  statement's `ands` with its reads inline: `m1_families.py`'s docstring), against 2^26, and
-  the log2 of Flock's circuit prover's block for its proof block against `K_MAX` (the hashing of its rows alone bounds that block from below), the
-  same for each of its split proof blocks, and with `--also`/`--also-file` for Definitions a split main lacks would use,
-  each proof block's served MACs and the bits of each of its ports.
-- `block_census.py`: the proof-block census of a stored census's sized families (`block_recut.sh`'s), one census a request, under `<request>/`, when the requests are of several shapes (`--request`). Each rank's `m1_families.py --estimate`, each Program row cut into proof blocks (the
+- `block_census.py`: the proof-block census of a stored census's sized families (`block_recut.sh`'s), one census a request, under `<request>/`, when the requests are of several shapes (`--request`). Each rank's sized census, each Program row cut into proof blocks (the
   row itself when it fits Flock's block and a size class and is no longer than its family's `WHOLE_UP_TO`, else each slot
   of its split at its coarsest fitting proof block, else
   a gap with the reason; a `COLS` row or slot, and the block-scaled FP8 GEMM's coordinates (`WIDE_COORDS`), at its fitting

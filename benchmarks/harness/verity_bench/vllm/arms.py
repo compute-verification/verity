@@ -119,18 +119,6 @@ def plugin(arm: Arm) -> Any | None:
     return None if arm.module_spec is None else load_object(arm.module_spec)
 
 
-def build_bound(arm: Arm, world: int = 1) -> tuple[str, ...]:
-    """The arm's protocol entries whose served computation is a row Build's: each that requires a property with
-    ``fixes`` (`protocol_options.requests`). An entry whose protocol `verity_vllm.protocols` refuses (unknown, or its
-    adapter not importable here) requests nothing, and the engine's own build refuses it by name; a declared scheme's name
-    is attached by name, never installed, and requests nothing here."""
-    from verity_bench.vllm.presets import declared_schemes
-
-    if not tuple(e for e in arm.protocols if e not in declared_schemes()):
-        return ()
-    raise SystemExit("an arm's installed protocols were the old adapter's verity_vllm.protocols, which are deleted")
-
-
 def _protocol_arm(name: str, settings: ArmSettings | None = None) -> Arm:
     """A protocol arm: the preset's precision and stock FP8 as its control, unless its `ArmSettings` say otherwise."""
 

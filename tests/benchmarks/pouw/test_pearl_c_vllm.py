@@ -915,8 +915,8 @@ def test_the_pinned_ring_hands_out_disjoint_regions_and_frees_them_in_order(monk
 
 
 def test_an_attached_pearl_plus_after_its_first_step_holds_the_run_the_harness_gate_reads(monkeypatch):
-    """`Attached.run` after the first step with tokens is the device run `verity_bench.vllm.runner._pearl_c_gate` checks,
-    with every name that gate and `bench_arm.PearlCArm.gate` read on it, its ``weights_root`` in the commits the run
+    """`Attached.run` after the first step with tokens is the device run `bench_arm.PearlCArm.gate` checks, with every name
+    that gate reads on it, its ``weights_root`` in the commits the run
     itself made."""
     rng = np.random.default_rng(41)
     weights = {w: torch.from_numpy(bf16_words(rng, n, 1024).view(np.float32).copy()).to(torch.bfloat16)
@@ -1622,32 +1622,6 @@ def test_served_passes_verify_refuses_a_serve_that_retained_no_pass(tmp_path):
     rc, doc, answer = served_verify(d, out)
     assert rc == 1 and doc["refused"][0] == "unretained" and "verdicts" not in doc and doc["line"].startswith("REJECT")
     assert answer["verdict"] == "reject" and answer["reason"].startswith("unretained: the serve retained no pass")
-
-
-def test_a_seeded_serve_draws_the_same_coins_and_no_salt_key_and_takes_no_retention_or_live_coins(tmp_path, monkeypatch):
-    """`serve --seeded`'s streams (`served_passes.seeded`) give one label's bytes however they are sampled, so two seeded
-    installs (`seed_install`) give the attached scheme's in-process challenger (`serving.in_process_coins`) one coin
-    commitment, and seed nothing else: every leaf's salt is fresh, so there is no salt key to seed; ``--seeded`` is
-    refused beside retention and beside the challenger gate, before anything is built."""
-    from verity.protocols.accounting.compute.pouw.prover import serving as SV
-    from verity.protocols.accounting.compute.pouw.verifier import verifier
-
-    SP = load("pearl_c_vllm_served_passes", POUW / "pearl_c_vllm" / "served_passes.py")
-    a, b = SP.seeded("coins"), SP.seeded("coins")
-    assert a(3) + a(70) + a(1) == b(74) and SP.seeded("salts")(32) != SP.seeded("coins")(32)
-    monkeypatch.setattr(verifier, "coins", verifier.coins)
-    SP.seed_install()
-    one = SV.in_process_coins(0).commitment.to_json()
-    SP.seed_install()
-    assert SV.in_process_coins(0).commitment.to_json() == one
-    assert not hasattr(PPD, "new_salt_key") and not hasattr(PPD, "no_salt_key")
-    argv = ["serve", "--seeded", "--passes", str(tmp_path), "--out", str(tmp_path / "served.json")]
-    with pytest.raises(SystemExit, match="takes --no-retain and no PEARLC_CHALLENGER_GATE"):
-        SP.main(argv)
-    monkeypatch.setenv("PEARLC_CHALLENGER_GATE", "ssh research@gate")
-    with pytest.raises(SystemExit, match="takes --no-retain and no PEARLC_CHALLENGER_GATE"):
-        SP.main([*argv, "--no-retain"])
-    assert not (tmp_path / "served.json").exists()
 
 
 def test_served_passes_same_holds_two_seeded_serves_of_one_load_to_the_same_passes_naming_no_value(tmp_path, capsys):

@@ -1,14 +1,12 @@
 # The one-stage audit runs (a0 ... a11) and composite.py (onsite's and remote's cases from their subprotocols' cases, on
 # a stub executable). Not a package: the suite tests where a5 gets its coins (`a5_coins.py`) on a toy window
 # through `service.Stream` and the Lean verifier (`spot-verifier`, built with lake on first use), and
-# M1's family census sizing split proof blocks and candidates (`m1_families.py --estimate`, on stand-ins: nothing is
-# lowered) and the proof-block census over it (`block_census.py`, on stand-in sized units), R2's other population (`r2_population.py`) and A8's scan of what the verifier received (`a8.scan`), on toy
+# the proof-block census over M1's sized family census (`block_census.py`, on stand-in sized units), R2's other population (`r2_population.py`) and A8's scan of what the verifier received (`a8.scan`), on toy
 # files, composite's onsite and remote cases from their subprotocols' cases (`composite.py`, on a stub executable),
 # a5_network_attester's transfer-gate window over a network certifier run's cells, and a5_tp_gates' two TP2 ranks' windows
 # over each other's registered partials, and the proof subprotocol's served shapes (`prove_subprotocol.served`), and served_verdicts'
 # window pick, missing pieces and block record on toy serve dirs, and a5_tp.sh's store of each session's circuits and
 # tables on a dry run's toy scratch (`test_a5_tp_store`, through `adapters/vllm/verity_vllm`'s `ops/store_trees.sh`).
-# Decode's FP8 linear's two cuts are sized for real in ANDs a token (`test_flashinfer_decode_cut`: its units lowered by `m1_families.estimate`).
 # Two tests prove: `test_audit_two_members` takes two members of a tiny window (`two_members.py`) through the records audit
 # on the real inner prover, outer prover and Lean verifier, and `test_remote_smoke` takes that window, tied to a Pearl+
 # pass's window record, through the audit, the cases and remote's Lean verifier (`remote-v1`), the last in the nightly

@@ -413,8 +413,7 @@ HELD_KEYS = {
     "sampled-proofs:*": (("benchmarks/harness/specs/llama31-8b-fp8-1gpu-commit-served.toml",
                           "tests/benchmarks/harness/test_bench.py", "benchmarks/harness/verity_bench/vllm/commit_arm.py"),
                          "a stored run's arm key, vllm's"),
-    "coin_source": (("benchmarks/harness/verity_bench/vllm/runner.py", "tests/benchmarks/harness/test_bench.py",
-                     "verity/protocols/accounting/compute/pouw/prover/serving/coins/challenger.py",
+    "coin_source": (("tests/benchmarks/harness/test_bench.py", "verity/protocols/accounting/compute/pouw/prover/serving/coins/challenger.py",
                      "verity/protocols/accounting/compute/pouw/prover/serving/pearl_c/window.py"),
                     "the PoUW commitment's key, compute-accounting's"),
 }

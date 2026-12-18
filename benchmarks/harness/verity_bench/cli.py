@@ -23,7 +23,6 @@ from verity_bench import (
     steady_plan,
     steady_spec,
 )
-from verity_bench.vllm import cli as vllm_cli
 from verity_bench.vllm import result
 from verity_bench.vllm.arms import resolve_arms
 from verity_bench.vllm.presets import SweepPoint, served
@@ -337,10 +336,6 @@ def _prove_parser(commands: Any) -> None:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="verity-bench")
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
-
-    vllm = commands.add_parser("vllm", help="measure serving overhead through the vLLM integration")
-    vllm_cli.add_arguments(vllm)
-    vllm.set_defaults(run=vllm_cli.run, command_parser=vllm)
 
     plan = commands.add_parser("plan", help="expand a spec and report passing points without running")
     _spec_argument(plan)

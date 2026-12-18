@@ -1,9 +1,6 @@
-"""One served Pearl-C run through `verity_vllm.LLM` alone, Pearl+ attached by name, every pass it commits retained, then the
-run's one verdict over all of them: the scheme's pass boundary under serving (`pouw.scheme.Attached.step`: each engine
-step's end, a step held to one pass's ``max_step_tokens``).
+"""A served Pearl-C run's retained passes and the run's one verdict over all of them: the scheme's pass boundary under
+serving (`pouw.scheme.Attached.step`: each engine step's end, a step held to one pass's ``max_step_tokens``).
 
-  served_passes.py serve --passes DIR --out served.json [--spec SPEC] [--arm ARM] [--requests 32] [--prompt-tokens 512]
-                         [--output-tokens 16] [--max-num-batched-tokens N] [--no-retain [--seeded]]
   served_passes.py same A.json B.json --out same.json
   served_passes.py volunteer --passes DIR --out volunteer.json [--jobs J] [--device DEBIT_CUBIN [--device-check N]]
   served_passes.py volunteer-needed [--over-cap reject|uncredited] [--verdict run|pass]
@@ -20,30 +17,6 @@ step's end, a step held to one pass's ``max_step_tokens``).
 ``arm`` writes the spec's Pearl-C arm's pouw settings (`pearl_c_arm`, each ``"$NAME"`` read from the environment the
 spec's setup exports) as serve-openai's ``--protocols-config`` takes them for the same arm (`serve_openai.scheme_settings`):
 the scheme's own settings alone, the server setting each epoch's coins and its transcript dir itself.
-
-``serve`` builds the spec's preset (`verity_bench`'s ``engine_args``) with its Pearl-C arm's declared scheme attached by
-name on the build's exchange (`pearl_c_arm`: ``--arm``, else the spec's one, whose entry is the scheme's name,
-`messages.named`; `scheme_settings`), one epoch for the run, its salt coin the in-process challenger's, and its
-``transcript_dir`` DIR, so each pass is retained in its own ``DIR/pass-NNNNN``; the challenger's coin commitment goes to
-``DIR/coins.json`` once the scheme is released.  With ``PEARLC_CHALLENGER_GATE``, ``PEARLC_CHALLENGER_PEER`` and
-``PEARLC_PRIVATE`` set the epoch's salt coin is a live session's on the auditor device instead (the scheme reserves it
-under ``PEARLC_CHALLENGER_LANE``, joining the lane's open period, opens it on its weights' root and closes it at
-release), and ``DIR/coins.json`` is that session's commitment; the document's ``coins`` says which
-(`pearl_c.window.coins_of`: the source, the session without its secret, and how it closed).  A warm-up
-``generate`` of one short request takes the first calls' one-time
-costs (the screen's Triton build), unless ``--no-warm-up``: a run held to a class's fixed load (``verify --tie W --class``)
-takes it, as its retained and dropped rounds are to be the class's alone, and the warm-up's are rounds before them; then one timed ``generate`` call serves R requests of P seeded random prompt tokens and
-O output tokens each (greedy, EOS ignored): vLLM's scheduler steps the engine, and nothing but the option ends a pass.  It
-writes each pass's counts, commitment, manifest, linear MACs (its calls' real rows × n × k) and whether the timed call made
-it (``timed``), the timed call's wall (``generate_s``), each of its engine steps' (``step_s``) and the engine's close
-(``close_s``: what retaining completes behind the steps, waited for there), the engine steps, the
-caps, the install's ``max_step_tokens`` and whether every pass is within the caps, to ``--out`` and ``DIR/served.json``,
-and exits non-zero unless the timed call's passes hold calls in at least three (two boundaries crossed) and every pass is
-within its caps.  ``--no-retain`` serves the same with no ``transcript_dir``: each pass is committed and none is written,
-so its walls are the option's without retention, its passes have no manifest or MACs, and ``verify`` refuses it
-(``retained`` false).  With ``--seeded`` too (`seed_install`; refused with retention or the challenger gate) the
-in-process challenger's coins are sampled from a fixed stream (`seeded`), so its
-commitments hide nothing and bind nothing a verdict may read: two seeded serves of one load sample the same salt and key.
 
 ``same`` holds two seeded serves of one load (their ``served.json``) to the same passes, field by field (`KEEP`: each
 pass's transcript root, activation roots and counts), which they give only where the served path commits the same bytes
@@ -174,7 +147,6 @@ import argparse
 import dataclasses
 import hashlib
 import inspect
-import itertools
 import json
 import math
 import os
@@ -281,42 +253,6 @@ def pearl_c_arm(spec, name: str | None = None):
         raise SystemExit(f"served_passes.py: a served arm attaches one declared scheme by its name; {picked[0].id} is "
                          f"{list(picked[0].protocols)}")
     return picked[0]
-
-
-def scheme_settings(arm, scheme, transcript_dir: Path | None) -> tuple[dict, dict]:
-    """``arm``'s declared ``scheme``'s settings and its launcher's ctx, as serve-openai attaches it
-    (`serve_openai.scheme_settings`): the spec's arm settings that are the scheme's (each ``"$NAME"`` read from the
-    environment), its passes retained under ``transcript_dir``, and its salt a session an epoch reserved under
-    ``PEARLC_CHALLENGER_LANE`` as ``PEARLC_CHALLENGER_PEER`` through ``PEARLC_CHALLENGER_GATE`` (its gate and ledger),
-    each epoch's number spent under ``PEARLC_PRIVATE``, else in-process."""
-    raise SystemExit('the challenger gate was verity_vllm.pipeline.commit_coins, which went with the old vLLM adapter')
-
-
-def seeded(label: str):
-    """`serve --seeded`'s entropy for `label`: SHA-512 over the label and a counter, its whole outputs taken in order, so
-    every stream of one label gives the same bytes however they are sampled."""
-    buf, count = bytearray(), itertools.count()
-
-    def draw(n: int) -> bytes:
-        while len(buf) < n:
-            buf.extend(hashlib.sha512(f"served-passes seeded {label}".encode() + next(count).to_bytes(8, "big")).digest())
-        out = bytes(buf[:n])
-        del buf[:n]
-        return out
-    return draw
-
-
-def seed_install() -> None:
-    """`serve --seeded`: the in-process challenger's entropy (`serving.in_process_coins`, the verifier's ``coins``)
-    sampled from `seeded` coins, in this process. The leaves' salts are fresh bytes from the OS all the same: nothing
-    seeds them."""
-    from verity.protocols.accounting.compute.pouw.verifier import verifier
-
-    verifier.coins = seeded("coins")
-
-
-def serve(args: argparse.Namespace) -> int:
-    raise SystemExit('the served run was verity_vllm.LLM, which went with the old vLLM adapter')
 
 
 def same(args: argparse.Namespace) -> int:
@@ -856,20 +792,6 @@ def case(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("serve")
-    s.add_argument("--spec", type=Path, default=SPEC)
-    s.add_argument("--arm", help="the spec's arm that attaches schemes to serve (default: its one)")
-    s.add_argument("--passes", required=True)
-    s.add_argument("--out", required=True)
-    s.add_argument("--requests", type=int, default=32)
-    s.add_argument("--prompt-tokens", type=int, default=512)
-    s.add_argument("--output-tokens", type=int, default=16)
-    s.add_argument("--max-num-batched-tokens", type=int)
-    s.add_argument("--no-retain", dest="retain", action="store_false")
-    s.add_argument("--no-warm-up", dest="warm_up", action="store_false",
-                   help="no warm-up generate before the timed one: a run held to a class's fixed load (verify --class)")
-    s.add_argument("--seeded", action="store_true", help="with --no-retain: coins and the hm96 salt key from fixed streams "
-                   "(`seeded`), for `same`")
     m = sub.add_parser("same")
     m.add_argument("a", type=Path, help="a seeded serve's served.json")
     m.add_argument("b", type=Path, help="another of the same load")
@@ -953,7 +875,7 @@ def main(argv: list[str] | None = None) -> int:
         p.error("retain --previous-record names the record W is chained after: it is read only beside --window-record")
     if args.cmd == "retain" and args.day_declaration and not args.window_record:
         p.error("retain --day-declaration names the day W's header names: it is read only beside --window-record")
-    return {"serve": serve, "same": same, "volunteer": volunteer, "volunteer-needed": volunteer_needed, "retain": retain,
+    return {"same": same, "volunteer": volunteer, "volunteer-needed": volunteer_needed, "retain": retain,
             "verify": verify, "lean": lean, "case": case, "arm": arm, "uncredited": uncredited}[args.cmd](args)
 
 

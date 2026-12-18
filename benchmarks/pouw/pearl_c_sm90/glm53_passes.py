@@ -2,8 +2,6 @@
 the default, one TP8 rank, or ``llama32_1b``'s, one card): the gate and three retained passes, then the reference replay of each.
 
   python benchmarks/pouw/pearl_c_sm90/glm53_passes.py capture --retain PASSES --out DIR [--model glm53|llama32_1b] [--cubin C] [--schedule S] [--graphs]  # on the card
-  python benchmarks/pouw/pearl_c_sm90/glm53_passes.py volunteer --retain PASSES --out DIR [--jobs J] [--passes P ...] [--device CUBIN
-                                                                                 [--device-check N]]  # on CPUs (and the card), before verify
   python benchmarks/pouw/pearl_c_sm90/glm53_passes.py verify --retain PASSES --out DIR [--jobs J] [--fast] [--draws T]  # on CPUs, after
   python benchmarks/pouw/pearl_c_sm90/glm53_passes.py full --retain PASSES --out DIR [--jobs J] [--without-y] [--passes P ...]  # on CPUs, after
 
@@ -20,11 +18,7 @@ the weights' root (its coin commitment is published as ``coins.json``, where `ve
 ``--shapes`` names the weights' (n, k) in place of the in-domain ones; one shape alone makes every tile verify samples that
 shape's (a pass calls every weight the epoch commits, `audit.Epoch`'s rule).
 
-``volunteer`` is the prover's step between the capture and the sampling coin (`volunteer_pass.volunteer`, V-EX's remedy): it
-replays every tile of prefill's and decode's passes (``--passes``) word by word, or with ``--device`` counts every word on
-the card and replays every ``--device-check``-th tile (`volunteer_pass.words_device`), and gives up, in each pass's records,
-the rows that leave a tile or one of its credited rows over its inert-work bound, which the screen can't see (the inert
-work is counted on the noised codes); the transcript is the capture's.  ``verify`` runs `verify_run.verify` on each pass
+``verify`` runs `verify_run.verify` on each pass
 ``capture.json`` lists under ``coins.json``: every pass must be accepted
 (replay-verified, development shortcut; the protocol's check is a ZK proof).  ``full`` checks
 prefill's and decode's outputs (``--passes``) in full, every tile of every call rather than verify's samples: its
@@ -32,7 +26,7 @@ openings and its leaf against C~ and U recomputed from the opened rows on the de
 (`clear_audit.Verifier.check_tile`, the verifier's own), then every real row's served y against y_unit of those U and α
 (RN_f32(RN_f32(U·RN_f32(1/α_A))·RN_f32(1/α_B)), then BF16 nearest-even, as `pearl_c.PearlC.useful` states it and
 fixture.py's y is), on `fast_tile`'s batch forms with every ``--cross-check``-th tile on the scalar reference too.  Each
-mode writes its JSON in DIR (``capture.json``, ``volunteer.json``, ``verify.json``, ``full.json``) and exits 0 only when
+mode writes its JSON in DIR (``capture.json``, ``verify.json``, ``full.json``) and exits 0 only when
 everything it checks holds.
 
 Each pass is retained in PASSES/<pass> (``--retain``): its rows, trees, salts and served y are the prover's private values,
@@ -113,8 +107,6 @@ def capture(a) -> int:
     return 0 if log["ok"] else 1
 
 
-def volunteer(a) -> int:
-    raise SystemExit('the volunteer pass read pearl_c_vllm, deleted with the old vLLM adapter')
 
 
 def verify(a) -> int:
@@ -293,7 +285,7 @@ def retain_why(retain: Path, out: Path, run_dir: str | None) -> str | None:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("mode", choices=("capture", "volunteer", "verify", "full"))
+    p.add_argument("mode", choices=("capture", "verify", "full"))
     p.add_argument("--out", required=True, help="the public outputs: coins.json and each mode's JSON")
     p.add_argument("--retain", required=True, help="the passes' directory, private: a 0700 scratch directory, never under "
                    "a run's output")
@@ -307,18 +299,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--draws", type=int, help="verify: tiles sampled a pass (default verify_run's DRAWS)")
     p.add_argument("--cross-check", type=int, default=64, help="with --fast, and full: every N-th tile on the scalar reference too")
     p.add_argument("--without-y", action="store_true", help="full: C~ and U alone (passes captured before served y was retained)")
-    p.add_argument("--passes", nargs="+", choices=PASSES, default=list(PASSES), help="volunteer and full: the passes (default both)")
+    p.add_argument("--passes", nargs="+", choices=PASSES, default=list(PASSES), help="full: the passes (default both)")
     p.add_argument("--graphs", action="store_true", help="capture: calls of up to 256 rows replayed as CUDA graphs")
-    p.add_argument("--device", help="volunteer: the words' counts on this machine's card from this debit_sm90.cubin")
-    p.add_argument("--device-check", type=int, help="volunteer --device: replay every N-th tile on the CPU too (default "
-                   "volunteer_pass's CROSS_CHECK)")
     a = p.parse_args(argv)
     if why := retain_why(Path(a.retain), Path(a.out), settings.RESEARCH_RUN_DIR):
         p.error(why)
     Path(a.out).mkdir(parents=True, exist_ok=True)
     Path(a.retain).mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(a.retain, 0o700)
-    return {"capture": capture, "volunteer": volunteer, "verify": verify, "full": full}[a.mode](a)
+    return {"capture": capture, "verify": verify, "full": full}[a.mode](a)
 
 
 if __name__ == "__main__":

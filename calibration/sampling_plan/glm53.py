@@ -3,7 +3,7 @@
 ``commit``), the census itself in the store (``source``): per proof-block Definition its count in one request of the served
 workload over every rank (``prefill``: the prefill step of ``prompt_len`` tokens; ``decode``: the ``decode_steps`` decode
 steps), its output bits, its estimated ANDs (leaves lowered once, table reads counted apart: not a statement's ``ands``
-with its reads inline, as `m1_families` says), its served MACs, the bytes of the rows it opens and its block's log2 as
+with its reads inline), its served MACs, the bytes of the rows it opens and its block's log2 as
 Flock stages it; and, by row family, the rows no cut fits (``gaps``: their Definitions, rows per phase, ANDs and why),
 which no candidate covers.
 

@@ -110,8 +110,7 @@ def test_llama_linears_are_one_cards_and_all_in_the_domain():
 
 def test_h200_session_runs_the_tables_shapes():
     """h200.sh's run.py SHAPES are every in-domain (n, k) of its MODEL (`in_domain`, each model's list), at decode's 64 and
-    prefill's 8192; the capture after the check runs at MODEL's linears; and after every lease it gives up the passes' rows
-    over a debit cap, then verifies them at the verdict's samples and checks their outputs in full."""
+    prefill's 8192; the capture after the check runs at MODEL's linears; and after every lease it verifies the passes at the verdict's samples and checks their outputs in full."""
     sh = (HERE / "h200.sh").read_text()
     listed = dict(re.findall(r'^\s*(\w+)\) NKS="([\dx ]+)" ;;$', sh, re.M))
     assert set(listed) == {"glm53", "llama32_1b"} and "MODEL=${MODEL:-glm53}" in sh
@@ -121,20 +120,16 @@ def test_h200_session_runs_the_tables_shapes():
     assert '"$D/glm53_passes.py" capture --model "$MODEL" --retain "$KEPT" --out "$O/passes"' in sh
     assert "KEPT=$(mktemp -d /tmp/pearlplus-glm53.XXXXXX)" in sh and """trap 'rm -rf "$S" "$KEPT"' EXIT""" in sh
     assert sh.index('"$D/glm53_passes.py" full --retain "$KEPT" --out "$O/passes" --jobs "$(nproc)"') > sh.index('echo "lease rc $?"')
-    lease, volunteer = sh.index('echo "lease rc $?"'), sh.index('"$D/glm53_passes.py" volunteer --retain "$KEPT" --out "$O/passes" --jobs "$(nproc)"')
     verify = sh.index('"$D/glm53_passes.py" verify --retain "$KEPT" --out "$O/passes" --fast --draws "${DRAWS:-459}"')
-    assert lease < volunteer < verify and _served_passes().DRAWS == 459
+    assert sh.index('echo "lease rc $?"') < verify and _served_passes().DRAWS == 459
 
 
-@pytest.mark.parametrize("needed, volunteer, step, rc", [
-    ("yes reject", None, "1", "ship rc 2"), ("yes reject", "device", "device", "ship rc 2"),
-    ("yes reject", "0", "0", "volunteer refused rc 2"), ("no uncredited", None, "0", "ship rc 2"),
-    ("no uncredited", "1", "1", "ship rc 2"), ("", None, None, "volunteer-needed rc 2")])
-def test_h200_session_gives_rows_up_exactly_while_the_verdict_rejects_one_over_its_cap(tmp_path, needed, volunteer, step, rc):
+@pytest.mark.parametrize("needed, rc", [
+    ("yes reject", "volunteer refused rc 2"), ("no uncredited", "ship rc 2"), ("", "volunteer-needed rc 2")])
+def test_h200_session_stops_while_the_verdict_rejects_a_row_over_its_cap(tmp_path, needed, rc):
     """h200.sh asks ``served_passes.py volunteer-needed --verdict pass`` (a stand-in here) before the ship is unpacked:
-    while the verdict glm53_passes.py verify takes rejects a pass on a sampled row over its cap, VOLUNTEER defaults to 1 and
-    one that skips the give-up stops the session; once that verdict credits such a row nothing it defaults to 0, and any
-    other answer stops the session too.  The stand-in ship is missing, so a session the guard lets through stops there."""
+    while the verdict glm53_passes.py verify takes rejects a pass on a sampled row over its cap, or the answer is neither,
+    the session stops.  The stand-in ship is missing, so a session the guard lets through stops there."""
     tree, out = tmp_path / "tree", tmp_path / "out"
     (tree / "benchmarks" / "pouw" / "pearl_c_sm90").mkdir(parents=True)
     shutil.copy(HERE / "h200.sh", tree / "benchmarks" / "pouw" / "pearl_c_sm90")
@@ -145,13 +140,12 @@ def test_h200_session_gives_rows_up_exactly_while_the_verdict_rejects_one_over_i
     (tree / "venv" / "bin" / "python").symlink_to(sys.executable)
     out.mkdir()
     env = {"PATH": os.defpath, "HOME": str(tmp_path), "OUT": str(out), "RESEARCH_RUN_DIR": str(tmp_path / "run"),
-           "VERITY_BENCH_VENV": str(tree / "venv"), "NEEDED": needed, **({} if volunteer is None else {"VOLUNTEER": volunteer})}
+           "VERITY_BENCH_VENV": str(tree / "venv"), "NEEDED": needed}
     r = subprocess.run(["bash", "benchmarks/pouw/pearl_c_sm90/h200.sh"], cwd=tree, env=env, capture_output=True, text=True,
                        check=False)
     lines = (out / "rc.txt").read_text().splitlines()
     assert r.returncode == 2 and len(lines) == 1 and lines[0].startswith(rc), r.stdout + r.stderr
-    said = out / "volunteer-needed.txt"
-    assert (said.read_text() if said.exists() else None) == (step and f"volunteer-needed: {needed}; VOLUNTEER={step}\n")
+    assert (out / "volunteer-needed.txt").read_text() == f"volunteer-needed: {needed}\n"
 
 
 def _served_passes():
@@ -359,28 +353,6 @@ def test_full_fails_on_one_served_y_word_or_one_activation_row_and_names_it(reta
 
 
 @pytest.mark.slow
-def test_volunteer_leaves_each_pass_no_tile_over_an_inert_bound_and_its_transcript_as_captured(retained, tmp_path):
-    """`volunteer` runs `volunteer_pass` on prefill's and decode's passes: each pass's records then leave no tile over a
-    debit cap, its commitment is the capture's, its manifest's records root is the one written, and every tile passes the
-    verifier's check under it."""
-    from verity.protocols.accounting.compute.pouw.verifier.coins import CoinCommitment
-
-    out, pub = _copy(retained, tmp_path)
-    before = {n: json.loads((out / n / "manifest.json").read_text()) for n in retained.GP.PASSES}
-    assert retained.GP.main(["volunteer", "--retain", str(out), "--out", str(pub), "--jobs", "1"]) == 0
-    import verify_run as VR
-
-    res, coins = json.loads((pub / "volunteer.json").read_text()), CoinCommitment.from_json(json.loads((pub / "coins.json").read_text()))
-    for name in retained.GP.PASSES:
-        r, man = res[name], json.loads((out / name / "manifest.json").read_text())
-        assert r["ok"] and r["left"] == [] and r["tiles"] == retained.count, r["line"]
-        assert man["commitment"] == before[name]["commitment"] and man["records_root"] == r["records_root"]["after"]
-        p = VR.load(out / name / "manifest.json", coins)
-        got, _ = VR.replay([p], [(0, ref.matmul, ref.id) for ref in p.verifier.refs], 1)
-        assert [reason for _, _, ok, reason, *_ in got if not ok] == []
-    assert res["ok"]
-
-
 def test_full_requires_the_served_y_unless_told_the_pass_has_none(retained, tmp_path):
     """A pass without its served y fails `full`, which checks C~ and U alone only under --without-y."""
     import shutil

@@ -23,9 +23,7 @@ untraced = ["test_bench.py", "test_booked_card.py", "test_bench_engines.py", "te
             "test_steady_node_kept.py", "test_steady_node_refusals.py", "test_steady_point.py",
             "test_steady_runs.py", "test_steady_specs.py"]
 # The harness is a user of the vLLM integration. Its fake-engine tests import
-# the public hook set and exercise the integration-facing arm contract, and
-# `build_bound` reads the protocol options' `requests` to refuse CUDA
-# graphs for arms whose served kernels are bound to a row Build. Dispatch names
+# the public hook set and exercise the integration-facing arm contract. Dispatch names
 # a queue kind from benchmarks' kinds file, which a test checks every spec has. The bandwidth spec's setup must export every library variable
 # the bandwidth audit's arms read and build from sources that exist, and the breakdown's arms are its `BandwidthArm`s, which
 # a test builds (it imports the spans module). served_commit's arm gates on the run phases
