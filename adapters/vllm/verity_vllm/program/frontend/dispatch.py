@@ -149,24 +149,24 @@ def _index() -> dict[tuple[str, str, str, str, str], Row]:
 
 
 def dispatch(arch: str, operation: str, fmt: str, mode: str, build: str = VLLM) -> Row:
-    """The most specific row for the key: an exact build before ``*``, then an exact arch, then an exact mode.  A row whose
-    ``kernel`` is None is returned too (a refusal); `LookupError` names the key where no row matches."""
+    """The build's most specific row for the key: an exact arch before ``*``, then an exact mode.  A row whose ``kernel`` is
+    None is returned too (a refusal); `LookupError` names the key where no row matches."""
     by = _index()
-    for b in (build, "*"):
-        for a in (arch, "*"):
-            for m in (mode, "*"):
-                if (row := by.get((b, a, operation, fmt, m))) is not None:
-                    return row
+    for a in (arch, "*"):
+        for m in (mode, "*"):
+            if (row := by.get((build, a, operation, fmt, m))) is not None:
+                return row
     raise LookupError(f"no dispatch row for {operation} {fmt} on {arch} in mode {mode} (vLLM {build})")
 
 
-def recognize(arch: str, kernel: str, operation: str, fmt: str, build: str = VLLM) -> Row:
-    """The row of ``operation`` on ``fmt`` and ``arch`` whose kernel is the recorded ``kernel``; `LookupError` where none is."""
-    for b in (build, "*"):
-        for a in (arch, "*"):
-            for r in ROWS:
-                if (r.build, r.arch, r.operation, r.format, r.kernel) == (b, a, operation, fmt, kernel):
-                    return r
+def recognize(arch: str, kernel: str, operation: str, fmt: str, build: str = VLLM, mode: str | None = None) -> Row:
+    """The row of ``operation`` on ``fmt`` and ``arch`` (in ``mode`` or ``*`` where given) whose kernel is the recorded
+    ``kernel``; `LookupError` where none is."""
+    for a in (arch, "*"):
+        for r in ROWS:
+            if (r.build, r.arch, r.operation, r.format, r.kernel) == (build, a, operation, fmt, kernel) \
+                    and (mode is None or r.mode in (mode, "*")):
+                return r
     raise LookupError(f"no dispatch row runs {kernel} for {operation} {fmt} on {arch} (vLLM {build})")
 
 

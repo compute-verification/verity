@@ -191,12 +191,17 @@ def kernel_refusal(profile: TargetProfile, launch: str, kernel: str | None = Non
     return f"numerics_unregistered: {launch} on cc {profile.capability_str} runs {got!r}, not {kernel!r} (GemmTarget.kernels)"
 
 
+def mode_of(profile: TargetProfile) -> str:
+    """The dispatch mode the declared target serves in."""
+    return "batch_invariant" if profile.batch_invariant else "default"
+
+
 def recognized(profile: TargetProfile, kernel: str, operation: str, fmt: str) -> str | None:
-    """None when the `kernel` a record runs for `operation` on `fmt` is the declared target's at vLLM's served defaults, else why not."""
+    """None when the `kernel` a record runs for `operation` on `fmt` is the declared target's in its `mode_of`, else why not."""
     try:
         gemm_target(profile)
-        row = dp.dispatch(profile.sm_arch, operation, fmt, "default")
-        if row.kernel is not None and dp.recognize(profile.sm_arch, kernel, operation, fmt) is row:
+        row = dp.dispatch(profile.sm_arch, operation, fmt, mode_of(profile))
+        if row.kernel is not None and dp.recognize(profile.sm_arch, kernel, operation, fmt, mode=row.mode) is row:
             return None
     except UnregisteredTarget as e:
         return str(e)
@@ -692,20 +697,15 @@ def nvfp4_gemm_spec(profile: TargetProfile, K: int, N: int) -> SpecializedDefini
 
 
 def rmsnorm_spec(profile: TargetProfile, N: int, EPS: float, M: int = 1) -> SpecializedDefinition:
-    """The registered Definition of `_C.rms_norm` on one row for a launch of ``M`` rows.
-
-    Batch-invariant serving dispatches the Triton kernel.  Default serving dispatches
-    vLLM's width-8 CUDA kernel, whose launch block is selected from the launch's row
-    count and hidden size.
-    """
-    row = _row(profile, "rmsnorm", "bf16", "batch_invariant" if profile.batch_invariant else "default")
+    """The registered Definition of `_C.rms_norm` on one row for a launch of ``M`` rows: the Triton kernel under batch
+    invariance, else vLLM's width-8 CUDA kernel at the launch block its row count and hidden size select."""
+    row = _row(profile, "rmsnorm", "bf16", mode_of(profile))
     launch = {"BLOCK": dp.resolve(row.rule)(int(M), int(N), fused=False)} if row.rule else {}
     return bind(dp.resolve(row.variants[0]), N=int(N), EPS=EPS, **launch)
 
 
 def rmsnorm_value_spec(profile: TargetProfile, N: int) -> SpecializedDefinition:
-    """The registered-epsilon twin of :func:`rmsnorm_spec`, available on the
-    batch-invariant Triton path."""
+    """The registered-epsilon twin of :func:`rmsnorm_spec`, on the batch-invariant Triton path only."""
     if not profile.batch_invariant:
         raise UnregisteredTarget("rms_norm without batch invariance has no registered-epsilon twin of RMSNormCudaVector8_v1")
     return bind(VI.RMSNormTritonV3, N=int(N))
@@ -714,9 +714,9 @@ def rmsnorm_value_spec(profile: TargetProfile, N: int) -> SpecializedDefinition:
 def rmsnorm_fused_spec(profile: TargetProfile, N: int, EPS: float | None = None, eps_input: bool = False, M: int = 1) -> SpecializedDefinition:
     """The registered Definition of `_C.fused_add_rms_norm` on one row on the declared target: under `batch_invariant` the generic
     kernel (`RMSNormFusedCuda_v2{N,EPS}`; with `eps_input` its twin `RMSNormFusedCuda_v4{N}` that reads eps as an input); refused by
-    name for a registered epsilon otherwise.  Default serving dispatches the width-8
-    kernel at the launch block selected from ``M`` and ``N``."""
-    row = _row(profile, "add_rmsnorm", "bf16", "batch_invariant" if profile.batch_invariant else "default")
+    name for a registered epsilon otherwise.  Default serving dispatches the width-8 kernel at the launch block ``M`` and ``N``
+    select."""
+    row = _row(profile, "add_rmsnorm", "bf16", mode_of(profile))
     if eps_input:
         if len(row.variants) < 2:
             raise UnregisteredTarget("fused_add_rms_norm without batch invariance has no registered-epsilon twin of "

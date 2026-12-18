@@ -35,7 +35,7 @@ matmuls stay on cuBLASLt with split-K disabled; the k16 step is `mma.sync.m16n8k
 `blackwell` (cc 10.0, the B200) is registered for served Builds only (its `dispatch.ROWS` batch-invariant linear is a refusal): its k16 steps, cuBLAS's
 `tcgen05.mma kind::f16` and FA2's `mma.sync.m16n8k16`, are Hopper's, but vLLM's tuned "blackwell" table of the batch-invariant
 kernel is not pinned, so `gemm_target_for` refuses it to every batch-invariant consumer and only `acquire.served_device` reads it.
-`blackwell_ultra` (cc 10.3, the B300) is served-only too, and `dispatch.ROWS` holds only the launches a B300 capture admitted.
+`blackwell_ultra` (cc 10.3, the B300) is served-only too, and a launch on it has a `dispatch.ROWS` row only where a capture admits its Definition.
 Anything else (cc 10.x other than 10.0 and 10.3; cc 8.6/8.7 and 12.1 with no run yet) is
 `UnregisteredGemmTarget`: construction refuses (`numerics_unregistered`), the resolver answers Unsupported, and the
 applicability check fails — a launch that happens to show a registered tiling on an unregistered target is still refused.
@@ -271,8 +271,8 @@ REGISTERED: dict[str, GemmTarget] = {
                   "dense workload, served Match PASS (all 702 Gemm_v2, 208 CublasSplitKGemm_v1 and 224 attention launches of 14 steps exact) "
                   "and Commit PASS (2562/2562 values exact in both pairs); the 8B q/k-norm workload, Match PASS (764 "
                   "Gemm_v2, 1266 CublasSplitKGemm_v1, 504 attention) and Commit PASS (5642/5642 in both pairs)"))),
-    # cc 10.3 (the B300): served Builds only, a record of its own.  A launch has a `dispatch.ROWS` row only where a B300 capture of
-    # GLM-5.3's served kernel admitted its Definition; every other launch is refused by name (`targets.kernel_of`).
+    # cc 10.3 (the B300): served Builds only, a record of its own.  A launch has a `dispatch.ROWS` row only where a capture of
+    # its served kernel admits its Definition; every other launch is refused by name (`targets.kernel_of`).
     "blackwell_ultra": GemmTarget(
         key="blackwell_ultra", family="blackwell_ultra", compute_capabilities=((10, 3),),
         vllm_arch_family="blackwell", dot="HopperBF16WgmmaDot16", tuned_table={},
