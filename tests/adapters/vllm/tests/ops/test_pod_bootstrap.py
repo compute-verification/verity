@@ -1,6 +1,6 @@
 """verity_vllm/ops/pod_bootstrap.sh: the mode switch (gpu / cpu), the staging marker step 3 writes, and the readiness record.
 
-The script is infra (venv, wheels, checkpoints, native taps) and cannot run here; what CAN be checked mechanically is that it parses,
+The script is infra (venv, wheels, checkpoints) and cannot run here; what CAN be checked mechanically is that it parses,
 that `--dry-run` resolves the mode the way the header promises (nvidia-smi on PATH -> gpu; absent -> cpu; `--cpu` forces), that a
 dry run touches nothing, that step 3 marks a checkpoint staged only when it downloaded and checked it, and that the step-5 readiness
 heredoc is valid Python that, in cpu mode, writes a `verity-vllm/readiness/v1` record with `mode: cpu`, `cuda_available`, the CPU
@@ -8,7 +8,6 @@ checks and no GPU check, so a GPU-less pod gets its readiness.json instead of dy
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -51,14 +50,14 @@ def test_script_parses() -> None:
 def test_dry_run_auto_selects_gpu_when_nvidia_smi_present(tmp_path: Path) -> None:
     r = _dry_run(tmp_path, nvidia_smi=True)
     assert r.returncode == 0, r.stderr
-    assert "mode=gpu" in r.stdout and "4 native taps (fa2_tap" in r.stdout and r.stdout.rstrip().endswith("BOOTSTRAP-DRY-RUN")
+    assert "mode=gpu" in r.stdout and "4 the card's compute capability" in r.stdout and r.stdout.rstrip().endswith("BOOTSTRAP-DRY-RUN")
     assert "no nvidia-smi" not in r.stdout
 
 
 def test_dry_run_auto_selects_cpu_without_nvidia_smi(tmp_path: Path) -> None:
     r = _dry_run(tmp_path, nvidia_smi=False)
     assert r.returncode == 0, r.stderr
-    assert "no nvidia-smi on PATH: cpu mode" in r.stdout and "mode=cpu" in r.stdout and "4 native taps SKIPPED (cpu mode)" in r.stdout
+    assert "no nvidia-smi on PATH: cpu mode" in r.stdout and "mode=cpu" in r.stdout and "4 the card SKIPPED (cpu mode)" in r.stdout
 
 
 def test_cpu_flag_forces_cpu_mode_even_with_a_gpu(tmp_path: Path) -> None:
@@ -115,7 +114,7 @@ def test_readiness_cpu_mode_record(tmp_path: Path) -> None:
     checks = rec["checks"]
     assert "torch_cpu" in checks and checks["torch_cpu"]["ok"], checks["torch_cpu"]
     assert checks["torch_cpu"]["value"]["cuda_available"] == rec["cuda_available"]
-    assert not {"torch_cuda", "fa2_tap_so", "fa3_tap_so"} & set(checks), "GPU checks must not appear in cpu mode"
+    assert "torch_cuda" not in checks, "GPU checks must not appear in cpu mode"
     for name in ("python_3_12", "vllm_import", "vllm_commit_d9105ea80", "verity_from_tree", "verity_vllm_from_tree",
                  "research_telemetry_from_tree", "spot_from_tree", "distributions_from_tree", "numpy_import",
                  "no_old_tree_on_path"):
@@ -130,16 +129,15 @@ def test_readiness_cpu_mode_record(tmp_path: Path) -> None:
     assert set(meas) == {"network", "disk", "memory", "cpu"}
     assert meas["cpu"]["nproc"] == os.cpu_count()
     assert "total_bytes" in meas["memory"] and "cgroup_max_bytes" in meas["memory"]
-    assert rec["identities"]["torch"] == checks["torch_cpu"]["value"] and rec["identities"]["native"] == {}
+    assert rec["identities"]["torch"] == checks["torch_cpu"]["value"]
     assert rec["identities"]["tree"] == {"integration_root": str(root), "verity_core": str(core), "research": str(research)}
 
 
 def test_gpu_mode_record_shape_is_unchanged() -> None:
-    """The gpu-mode record carries no `mode` key and the GPU check names (readers treat 'no mode' as gpu)."""
+    """The gpu-mode record carries no `mode` key and the GPU check's name (readers treat 'no mode' as gpu)."""
     src = _readiness_source()
     assert 'if not gpu:\n    r["mode"] = mode' in src
-    for name in ("torch_cuda", "fa2_tap_so", "fa3_tap_so"):
-        assert f'check("{name}"' in src, name
+    assert 'check("torch_cuda"' in src
 
 
 HUB_STUB = """import os
@@ -178,25 +176,20 @@ def test_step3_stages_a_checkpoint_it_downloads_and_checks_and_no_other(tmp_path
     assert step3("tampered") == 1 and not marker.exists(), "a shard whose sha256 fails is not staged"
 
 
-def test_gpu_readiness_reads_the_taps_under_fa2_and_the_disk_of_work(tmp_path: Path) -> None:
-    """Step 5 checks the tap builds where steps 4 put them ($FA2) and measures $WORK's disk: a bootstrap with its WORK and FA2 outside
-    /workspace never reads a host's /workspace/cp builds instead of its own."""
-    so = tmp_path / "fa2" / "build" / "fa3_matReq" / "verity_fa3_matReq.so"
-    so.parent.mkdir(parents=True)
-    so.write_bytes(b"fa3 tap")
+def test_gpu_readiness_measures_the_disk_of_work(tmp_path: Path) -> None:
+    """Step 5 measures $WORK's disk: a bootstrap with its WORK outside /workspace never measures a host's /workspace instead."""
     src = tmp_path / "readiness.py"
     src.write_text(_readiness_source())
     out = tmp_path / "readiness.json"
     b = _bin(tmp_path, nvidia_smi=True)
     root, core, research = VLLM, TREE, TREE / "tools" / "research" / "src"
-    env = dict(os.environ, PATH=f"{b}{os.pathsep}{os.environ.get('PATH', '')}", FA2=str(tmp_path / "fa2"), WORK=str(tmp_path),
+    env = dict(os.environ, PATH=f"{b}{os.pathsep}{os.environ.get('PATH', '')}", WORK=str(tmp_path),
                PYTHONPATH=os.pathsep.join(str(p) for p in (root, core, research)),
                https_proxy="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9")
     r = subprocess.run([sys.executable, str(src), str(root), str(core), str(out), "9.0", str(research), "gpu"],
                        capture_output=True, text=True, env=env)
     assert out.exists(), f"readiness.json not written\nstdout: {r.stdout}\nstderr: {r.stderr}"
     rec = json.loads(out.read_text())
-    assert rec["checks"]["fa3_tap_so"] == {"ok": True, "value": {"path": str(so), "sha256": hashlib.sha256(b"fa3 tap").hexdigest()}}
     assert rec["measurements"]["disk"]["path"] == str(tmp_path)
 
 
@@ -299,8 +292,8 @@ def _headers_step(tmp_path: Path, wheels: bool) -> tuple[subprocess.CompletedPro
 
 
 def test_the_header_step_names_the_wheels_directories_a_toolkit_lacks(tmp_path: Path) -> None:
-    """A toolkit without cuSPARSE's and cuSOLVER's headers (as a CUDA install of nvcc and the runtime is) builds the taps
-    with those headers from the venv's NVIDIA wheels: the bootstrap says so in one line, before any tap, and goes on."""
+    """A toolkit without cuSPARSE's and cuSOLVER's headers (as a CUDA install of nvcc and the runtime is) takes those headers
+    from the venv's NVIDIA wheels: the bootstrap says so in one line and goes on."""
     r, _, purelib = _headers_step(tmp_path, wheels=True)
     assert "BOOTSTRAP_FAIL_CHECKPOINT" in r.stderr, f"the run did not reach step 3\nstdout: {r.stdout}\nstderr: {r.stderr}"
     said = [line for line in r.stdout.splitlines() if "cuda_headers:" in line]

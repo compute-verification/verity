@@ -8,7 +8,6 @@
     "vllm": null
   },
   "entries": [
-    {"file": "tests/pipeline/test_cli.py", "kind": "attr-defined", "symbol": "probe", "detail": "", "count": 2},
     {"file": "tests/pipeline/test_serve_admit.py", "kind": "attr-defined", "symbol": "runner_module", "detail": "", "count": 2},
     {"file": "tests/pipeline/test_serve_admit.py", "kind": "func-returns-value", "symbol": "OrderedServing.on_loop", "detail": ""},
     {"file": "tests/pipeline/test_serve_admit.py", "kind": "var-annotated", "symbol": "gate", "detail": ""},
@@ -60,15 +59,6 @@
     {"file": "tests/pipeline/test_serve_openai.py", "kind": "var-annotated", "symbol": "Engine.__init__", "detail": "", "count": 2},
     {"file": "tests/pipeline/test_serve_openai.py", "kind": "var-annotated", "symbol": "Engine.step", "detail": ""},
     {"file": "tests/pipeline/test_serve_openai.py", "kind": "var-annotated", "symbol": "test_window_requests_holds_the_engine_to_its_cap_and_serves_the_rest_in_admission_order", "detail": ""},
-    {"file": "tests/properties/deepgemm_capture_gpu.py", "kind": "index", "symbol": "einsum_launches", "detail": "", "count": 4},
-    {"file": "tests/properties/fp8_kv_cache_capture_gpu.py", "kind": "arg-type", "symbol": "Capture.save", "detail": ""},
-    {"file": "tests/properties/glm53_bf16_gemm_capture_gpu.py", "kind": "index", "symbol": "scan_run", "detail": ""},
-    {"file": "tests/properties/glm53_block_fp8_capture_gpu.py", "kind": "attr-defined", "symbol": "Interceptor.__enter__", "detail": ""},
-    {"file": "tests/properties/glm53_block_fp8_capture_gpu.py", "kind": "attr-defined", "symbol": "Interceptor.__exit__", "detail": ""},
-    {"file": "tests/properties/glm53_dsa_capture_gpu.py", "kind": "arg-type", "symbol": "gpu", "detail": ""},
-    {"file": "tests/properties/glm53_dsa_capture_gpu.py", "kind": "misc", "symbol": "phase_logits", "detail": ""},
-    {"file": "tests/properties/glm53_dsa_capture_gpu.py", "kind": "no-redef", "symbol": "prefill_calls", "detail": ""},
-    {"file": "tests/properties/sigmoid_router_capture_gpu.py", "kind": "arg-type", "symbol": "run", "detail": "", "count": 2},
     {"file": "verity_vllm/engine/int8_attention_vllm.py", "kind": "arg-type", "symbol": "Int8AttentionImpl.forward", "detail": ""},
     {"file": "verity_vllm/engine/int8_fused.py", "kind": "call-arg", "symbol": "Cfg.parse", "detail": ""},
     {"file": "verity_vllm/engine/int8_fused.py", "kind": "call-arg", "symbol": "_plan", "detail": ""},

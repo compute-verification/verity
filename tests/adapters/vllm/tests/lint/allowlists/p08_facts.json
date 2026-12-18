@@ -1,8 +1,6 @@
 {
   "rule": "P8 (model and target facts live in their two homes)",
   "entries": [
-    {"file": "verity_vllm/acquire/fa2_tap_src/build_ext.py", "kind": "sm-arch", "symbol": "main", "detail": "sm_80", "count": 6},
-    {"file": "verity_vllm/acquire/fa3_tap_src/build_fa3_ext.py", "kind": "sm-arch", "symbol": "main", "detail": "sm_90", "count": 3},
     {"file": "verity_vllm/acquire/sources/moe_source.py", "kind": "layer-class", "symbol": "<module>", "detail": "FusedMoE"},
     {"file": "verity_vllm/acquire/sources/moe_source.py", "kind": "layer-class", "symbol": "<module>", "detail": "MoERunner"},
     {"file": "verity_vllm/acquire/sources/moe_source.py", "kind": "layer-class", "symbol": "<module>", "detail": "SharedFusedMoE"},
@@ -140,7 +138,6 @@
     {"file": "verity_vllm/commit/committer/acquired.py", "kind": "layer-class", "symbol": "<module>", "detail": "Sampler"},
     {"file": "verity_vllm/commit/committer/acquired.py", "kind": "layer-class", "symbol": "<module>", "detail": "SiluAndMul"},
     {"file": "verity_vllm/commit/committer/acquired.py", "kind": "layer-class", "symbol": "<module>", "detail": "VocabParallelEmbedding", "count": 2},
-    {"file": "verity_vllm/commit/committer/acquired.py", "kind": "model", "symbol": "<module>", "detail": "gemma"},
-    {"file": "verity_vllm/acquire/fa3_tap_src/apply_fa3_tap.py", "kind": "sm-arch", "symbol": "_mainloop", "detail": "sm_90", "count": 7}
+    {"file": "verity_vllm/commit/committer/acquired.py", "kind": "model", "symbol": "<module>", "detail": "gemma"}
   ]
 }

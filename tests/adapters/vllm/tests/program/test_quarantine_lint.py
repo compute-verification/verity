@@ -1,7 +1,7 @@
-"""quarantine_lint.py (protected): purity + identity rules on synthetic quarantine modules."""
+"""The quarantine lint (`quarantine_lint`): purity and identity rules on synthetic quarantine modules."""
 from __future__ import annotations
 
-from tests.properties import quarantine_lint
+from tests.program import quarantine_lint
 
 GOOD = '''
 from verity.circuits.defs import CompositeDefinition
@@ -64,7 +64,7 @@ def test_an_identity_of_another_form_or_held_twice_fails(tmp_path):
     (root / "gen_x" / "gelu_difftest.py").write_text(ADAPTER_OK)
     (root / "__init__.py").write_text(BAD)
     rep = quarantine_lint.lint(root)
-    assert set(rep) == {"schema", "root", "n_files", "status", "duplicate_semantic_ids", "files", "ok", "digest"}
+    assert set(rep) == {"schema", "root", "n_files", "status", "duplicate_semantic_ids", "files", "ok"}
     assert (rep["schema"], rep["root"], rep["status"], rep["n_files"]) == ("verity-gen/quarantine-lint/v1", str(root), "pass", 2)
     (root / "gen_x" / "gelu_again.py").write_text(GOOD)
     (root / "gen_x" / "unversioned.py").write_text(GOOD.replace("gen-x/Gelu@v1", "gen-x/Gelu"))

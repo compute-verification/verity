@@ -2,7 +2,7 @@
 equal the kernel-order Definitions' bit for bit (ties, NaN, +-inf, +-0); it is the default construction and the kernel-order routers stay
 declarable (`moe_construction = "indexed-read"`), their digests unchanged.  The interior
 words it commits are `topkGating`'s own through `MoeRouterProbs` (the `fmaxf` row max, NaN exponentials and reciprocal as 0x7FFFFFFF),
-which the kernel-order statement's interior is not: `tests/properties/test_router_tap_exactness.py` and the router-tap exactness record.
+which the kernel-order statement's interior is not.
 Its partition (the softmax committed once, nothing computed twice) is checked with the no-recompute rule, `tests/query/test_word.py`."""
 from __future__ import annotations
 

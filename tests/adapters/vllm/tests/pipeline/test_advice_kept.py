@@ -4,8 +4,7 @@ the string goes to and from the replay's schedule; I1 v0, whose rows emit one ou
 a draft every string is the one it was.
 
 The schedules here are the advice code's own replay's, run on counts a hash picks row by row (`_served`): they hold
-the string and its charge to the replay. That the replay is vLLM's scheduler under a draft is
-`tests/properties/test_specdec_replay.py`'s.
+the string and its charge to the replay.
 """
 from __future__ import annotations
 

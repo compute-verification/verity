@@ -23,7 +23,7 @@ from tests.engine.collectives.collective_record import (
     SCHEMA_SHARD,
     validate_launch,
 )
-from tests.properties.quarantine_lint import lint
+from tests.program.quarantine_lint import lint
 from verity_vllm.definitions.registry import b1_tp2
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.observe.events import (

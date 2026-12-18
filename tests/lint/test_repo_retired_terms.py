@@ -320,9 +320,8 @@ SOFTCAP_CAPS = tuple(_vllm(p) for p in (
     "verity_vllm/program/frontend/targets.py", "verity_vllm/program/frontend/rules/vocab.py",
     "verity_vllm/program/frontend/rules/vllm_bindings/attention.py",
     "verity_vllm/program/frontend/rules/vllm_bindings/observations.py", "verity_vllm/program/predict/build.py",
-    "tests/acquire/fa2_attn_oracle.py", "tests/program/test_fa2_softcap.py", "tests/program/test_boolean_softcap.py",
-    "tests/program/test_registered_value_chains.py", "tests/program/test_registered_value_rules.py",
-    "tests/properties/fa2_softcap_capture_gpu.py")) + ("adapters/torch/verity_torch/frontend/rules/common.py",)
+    "tests/program/test_fa2_softcap.py", "tests/program/test_boolean_softcap.py",
+    "tests/program/test_registered_value_chains.py", "tests/program/test_registered_value_rules.py")) + ("adapters/torch/verity_torch/frontend/rules/common.py",)
 #: the files whose ``CAP`` and ``CAPS`` in capitals are their own too
 CAPITALS = LIVE_CAPS + REQUEST_CAPS + SOFTCAP_CAPS
 #: the files whose "cap" is their own, by path prefix, with each reason; Pearl's spellings still count there, and

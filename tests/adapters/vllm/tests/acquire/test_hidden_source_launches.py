@@ -3,7 +3,7 @@ tap build on `torch.ops`: the taps are CUDA builds, vLLM's attention ops are not
 is allocated on the CPU here.  What is held is the wrapper's side of a launch.  Outside a committed step the installed kernel runs.  Inside
 one the tap is armed with the launch's geometry, the tapped kernel runs and the stream buffer is committed under the launch's name.  A
 launch the build has no kernel for, or one the kernel skips, is a collector error and one more expected X-03 row.  `uninstall` puts back
-the op and disarms the tap.  The stream's words are `tests.properties.fa_tap_exactness`'s, on a GPU."""
+the op and disarms the tap."""
 from __future__ import annotations
 
 import re

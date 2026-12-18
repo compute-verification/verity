@@ -122,7 +122,7 @@ def test_the_split_k_gate_cites_the_h200_capture_at_every_split_k_m_it_runs():
     """The replay record's `evaluator_provenance` for LlBf16SplitKGemm_v1 is the capture that held cuteDSL's split-K launches to
     `splitk_rows`: at both gates, every M the capture runs that the dispatch table sends to the split-K kernel, at the table's
     SPLIT_K, TILE_K and WARPS, N words a token row; and the Definition's conformance cites the same record."""
-    from tests.properties import glm53_bf16_gemm_capture_gpu as X
+    from tests.check import glm53_bf16_gemm_cases as X
     from verity_vllm.definitions.registry import bf16_gemm_check as BC
 
     p = rows.EVALUATOR_PROVENANCE["LlBf16SplitKGemm_v1"]
