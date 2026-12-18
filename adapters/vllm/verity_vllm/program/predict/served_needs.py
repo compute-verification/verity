@@ -39,8 +39,6 @@ __all__ = ["Need", "Request", "ServedNeeds", "Unexpressible", "capture_sizes", "
 
 #: the TRT-LLM-gen sparse MLA's keys a row (vLLM's sparse_mla_top_k): the indexer's top-k
 TOPK = 2048
-#: the card whose served kernels the attention binds
-SERVED_ARCH = "sm_103"
 #: vLLM's k_scale of an MLA layer, which no checkpoint sets: the FP8 cache's bmm2 scale
 MLA_K_SCALE = 1.0
 #: the bits of a word of the fp8 latent cache
@@ -260,9 +258,9 @@ class ServedNeeds:
         return self._memo[key]
 
     def _served(self, operation: str, fmt: str, variant: int, **statics: object) -> Need:
-        """The `SERVED_ARCH` row's ``variant`` for `operation` on `fmt` at the row's kernel statics and ``statics``."""
-        row = dispatch.dispatch(SERVED_ARCH, operation, fmt, "default")
-        return self._bind(dispatch.resolve(row.variants[variant]), **statics, **targets.row_statics(row))
+        """The `dispatch.SERVED_MLA_ARCH` row's ``variant`` for `operation` on `fmt` at the row's kernel statics and ``statics``."""
+        fns, kernel = dispatch.kernel(dispatch.dispatch(dispatch.SERVED_MLA_ARCH, operation, fmt, "default"))
+        return self._bind(fns[variant], **statics, **kernel)
 
     def _sparse_mla(self, T: int, NS: int) -> Need:
         a = self._mla()

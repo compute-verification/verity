@@ -47,6 +47,7 @@ from verity_vllm.observe.fold.resolver import (
     scratch_rows,
 )
 from verity_vllm.observe.fold.tree import TreeNode
+from verity_vllm.program.frontend import dispatch
 from verity_vllm.program.frontend.rules.vllm_dsa import long_row_keys
 
 #: the sparse decode's key budget a row (`sparse_mla_top_k`, the page table's width, which `DsaIndexShare` pins)
@@ -171,7 +172,7 @@ class DsaTrtllmSparseMla:
         if why is not None:
             return unsupported(node, why)
         NS = ctas_kv(B, sms=int(tp.num_sms), max_seq_len=width, top_k=width)
-        (fn, *_), kernel = _targets().served_kernel(tp, "attention.sparse_mla", "fp8_kv" if fp8 else "bf16")
+        (fn, *_), kernel = dispatch.kernel(dispatch.dispatch(tp.sm_arch, "attention.sparse_mla", "fp8_kv" if fp8 else "bf16", "default"))
         statics = {"NH": q.shape[2], "DR": q.shape[3] - out.shape[3], "DV": out.shape[3], **kernel, "SCALE": bmm1,
                    **({"OSCALE": bmm2} if fp8 else {})}
         if not fp8 and bmm2 != 1.0:

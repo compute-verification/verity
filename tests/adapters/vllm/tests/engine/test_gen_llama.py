@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 from verity_vllm.check.workloads import workload_file
+from verity_vllm.engine.profiles import family_facts as FF
 from verity_vllm.definitions.registry import b1
 from verity_vllm.observe.events import (
     DispatchEnter,
@@ -77,7 +78,8 @@ def test_nothing_is_hand_written_but_the_repo_id_and_the_revision(case):
     assert all(mod.PROVENANCE[k] in ("hf-config", "derived") for k in STATIC_KEYS), mod.PROVENANCE
     assert mod.PROVENANCE["QKV"] == mod.PROVENANCE["GU"] == mod.PROVENANCE["BN"] == "derived"
     # config_of is a pure function of the file: re-deriving gives the same C (minus the geometry added by with_geometry)
-    C2, prov2 = analytic.config_of(mod.CONFIG_JSON, model=mod.REPO_ID, revision=mod.REVISION)
+    C2, prov2 = analytic.config_of(mod.CONFIG_JSON, model=mod.REPO_ID, revision=mod.REVISION,
+                                    family_rules=FF.family_rules(json.loads(Path(mod.CONFIG_JSON).read_text())))
     assert prov2 == mod.PROVENANCE and {k: mod.C[k] for k in C2} == C2 and mod.C["BN"] == b1.fa2_kblock_n(C2["D"])
     assert set(CARD_C_FIELDS) <= set(mod.C)
 

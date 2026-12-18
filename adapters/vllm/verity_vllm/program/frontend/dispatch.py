@@ -7,6 +7,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from verity.circuits.ops import prims
+
 from verity_vllm.engine.profiles.vllm_build import VLLM
 
 #: the package the variants and rules are named under
@@ -20,7 +22,7 @@ class Row:
     ``module.attribute`` under `OP_CIRCUITS`: ``calls`` the Definitions one launch runs, in call order; ``variants`` the
     Definitions one of which a launch binds (the target's form first, or the one ``rule`` picks); ``rule`` the function that sets
     launch statics or picks a variant; ``statics`` the kernel's own launch statics (its tile, its step: ``DOT`` names a
-    primitive); ``step`` names the `GemmTarget` field holding a variant's DOT; ``scales`` is the layout the kernel stores
+    primitive of `verity.circuits.ops.prims`); ``step`` names the `GemmTarget` field holding a variant's DOT; ``scales`` is the layout the kernel stores
     block-FP8 weight scales in."""
     arch: str
     operation: str
@@ -52,6 +54,9 @@ def _rs(archs: tuple[str, ...], operation: str, fmt: str, mode: str, kernel: str
 
 #: the cards that run Ampere's tensor-core step (mma.sync m16n8k16)
 _AMPERE_STEP = ("sm_80", "sm_89")
+
+#: the card whose rows the served needs bind the MLA attention from, whatever the declared target
+SERVED_MLA_ARCH = "sm_103"
 
 ROWS: tuple[Row, ...] = (
     # sm_90: H100, H200
@@ -165,10 +170,15 @@ def recognize(arch: str, kernel: str, operation: str, fmt: str, build: str = VLL
     raise LookupError(f"no dispatch row runs {kernel} for {operation} {fmt} on {arch} (vLLM {build})")
 
 
+def kernel(row: Row) -> tuple[tuple[Any, ...], dict[str, Any]]:
+    """A row's Definitions (its variants, in order) and kernel statics, ``DOT`` resolved to its primitive."""
+    return tuple(resolve(v) for v in row.variants), {k: getattr(prims, v) if k == "DOT" else v for k, v in row.statics.items()}
+
+
 def resolve(name: str) -> Any:
     """A variant or rule named ``module.attribute`` under `OP_CIRCUITS`."""
     module, _, attr = name.rpartition(".")
     return getattr(importlib.import_module(f"{OP_CIRCUITS}.{module}"), attr)
 
 
-__all__ = ["LAUNCHES", "OP_CIRCUITS", "ROWS", "Row", "dispatch", "recognize", "resolve"]
+__all__ = ["LAUNCHES", "OP_CIRCUITS", "ROWS", "Row", "dispatch", "kernel", "recognize", "resolve"]
