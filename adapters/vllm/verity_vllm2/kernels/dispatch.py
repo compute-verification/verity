@@ -23,7 +23,7 @@ from .attention import (
 from .collectives import AllGather, AllReduce, AllReduceRmsNorm
 from .kernel import Kernel, Operation, pins
 from .moe import PersistentLinear, Router, RoutedExperts, SharedExperts, Tile, TritonExperts
-from .sampling import DraftSelect, GreedySample, Verify
+from .sampling import Verify
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -98,8 +98,8 @@ def _shared(mode: Mode) -> dict[tuple[Operation, str], Kernel | NoKernel]:
     rms, add_rms = (S.RMSNORM_CUDA, S.ADD_RMSNORM_CUDA) if mode is DEFAULT else (S.RMSNORM_TRITON, S.ADD_RMSNORM_INVARIANT)
     return {(O.EMBEDDING, BF16): S.EMBEDDING, (O.RMSNORM, BF16): rms, (O.ADD_RMSNORM, BF16): add_rms,
             (O.ACTIVATION, BF16): S.SILU_MUL, (O.ADD, BF16): S.ADD, (O.ALL_REDUCE, BF16): AllReduce(),
-            (O.ALL_GATHER, BF16): AllGather(), (O.DRAFT_NORM, BF16): S.DRAFT_NORM, (O.SAMPLE, "greedy"): GreedySample(),
-            (O.SAMPLE, "seeded"): SEEDED, (O.DRAFT_SELECT, "greedy"): DraftSelect(),
+            (O.ALL_GATHER, BF16): AllGather(), (O.DRAFT_NORM, BF16): S.DRAFT_NORM, (O.SAMPLE, "greedy"): S.TOKEN_SELECT,
+            (O.SAMPLE, "seeded"): SEEDED, (O.DRAFT_SELECT, "greedy"): S.TOKEN_SELECT,
             (O.ACCEPT, "greedy"): Verify(), (O.ACCEPT, "seeded"): SEEDED, (O.ROPE, BF16): UNLIFTED_GQA,
             (O.ATTENTION, KV_BF16): UNLIFTED_GQA, (O.ATTENTION, FP8): UNLIFTED_GQA}
 

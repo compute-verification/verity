@@ -9,7 +9,7 @@ from op_circuits.registry import b1_tp2
 from op_circuits.registry import tp_allreduce as AR
 from op_circuits.registry import tp_allreduce_trtllm as TT
 
-from ..configuration import Configuration, Mode
+from ..configuration import Configuration
 from ..errors import Refused
 from ..model.describe import Model
 from .kernel import Builder, Call, Canonical, Entry, Kernel, Launch, Shape, Signature, tokens
@@ -17,8 +17,9 @@ from .single import o, p
 
 COLLECTIVE_PIN = "nccl-algorithm"
 """The serving pin that fixes NCCL's algorithm and protocol, so a sum over ranks is in the order its Definition states."""
-SETTINGS = {Mode.DEFAULT: "defaults"}
-"""The library's name for the setting its fused all-reduce captures ran at, by mode."""
+SETTING = "defaults"
+"""The library's name for the setting its fused all-reduce captures ran at: the default mode's (batch invariance turns
+the fused all-reduce off)."""
 
 
 TP_GROUP = "tp:0"
@@ -70,9 +71,7 @@ class AllReduceRmsNorm:
             reduced = b.add(AllReduce().launches(shape, model, configuration))
             b.add(self.add_norm.launches(shape, model, configuration), {"x": reduced["out"]})
             return b.done()
-        setting = SETTINGS.get(configuration.mode)
-        found = None if setting is None else AR.covered(setting, h, "fused", m, world=world,
-                                                        device=(configuration.card.capability, configuration.card.sms))
+        found = AR.covered(SETTING, h, "fused", m, world=world, device=device)
         if found is None:
             raise Refused("no-kernel", f"fused all-reduce norm of {m} rows of {h} over {world} ranks: no capture on "
                                        f"{configuration.card.sku} in mode {configuration.mode.value}")

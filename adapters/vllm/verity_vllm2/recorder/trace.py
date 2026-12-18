@@ -144,8 +144,8 @@ class Trace:
         self.requests: dict[str, int] = {}
         self.pending: dict[int, tuple[int, dict[str, int]]] = {}     # id(scheduler output) -> its step, start shifts
         self._emitted: dict[int, BinaryIO] = {}
-        for d in layout.values[:3]:
-            d.mkdir(parents=True)
+        for d in (layout.prompt(0), layout.emitted(0), layout.sampling(0)):
+            d.parent.mkdir(parents=True)
         self._write(first)
 
     def arrive(self, request: Request) -> Arrive:

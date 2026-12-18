@@ -5,34 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ..configuration import Configuration
-from ..errors import Refused
 from ..model.describe import Model
 from op_circuits.registry import b1, spec
 
 from .kernel import Call, Entry, Launch, Rows, Shape, Signature, Wired, tokens
-from .single import TOKEN_SELECT, o
+from .single import o
 
 REJECTION = "vllm.v1.worker.gpu.spec_decode.rejection_sampler_utils."
 VOCAB_BLOCK, RESAMPLE_BLOCK = 8192, 1024
 """The rejection sampler's vocabulary blocks: its local statistics' and its resampling's."""
-
-
-@dataclass(frozen=True, kw_only=True)
-class GreedySample:
-    """The first largest logit of each row."""
-
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        return TOKEN_SELECT.launches(shape, model, configuration)
-
-
-@dataclass(frozen=True, kw_only=True)
-class DraftSelect:
-    """The token a draft pass proposes for each request it continues: the first largest of its logits."""
-
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        if shape.draft_pass < 1 and configuration.drafting is None:
-            raise Refused("no-kernel", "a draft token without drafting")
-        return TOKEN_SELECT.launches(shape, model, configuration)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -42,8 +23,6 @@ class Verify:
     verifies drafts the greedy acceptance of its drafts against them, are the rejection launch's calls."""
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        if configuration.drafting is None:
-            raise Refused("no-kernel", "verification without drafting")
         logits, requests = tokens(shape), len(shape.spans)
         calls: list[Call] = []
         row = 0
