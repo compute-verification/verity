@@ -131,27 +131,33 @@ class _Run:
 
 class _Each:
     """``body``'s sources (each one source) ``times`` times, ``name`` 0 to ``times`` - 1, stated only where read."""
-    __slots__ = ("body", "name", "n", "scope")
+    __slots__ = ("body", "name", "n", "scope", "whole")
 
-    def __init__(self, body: Sequence[list], name: str, times: int, scope: Mapping[str, int]) -> None:
-        self.body, self.name, self.n, self.scope = body, name, times * len(body), scope
+    def __init__(self, body: Sequence[list], name: str, times: int, scope: Mapping[str, int], whole: bool) -> None:
+        self.body, self.name, self.n, self.scope, self.whole = body, name, times * len(body), scope, whole
 
     def at(self, i: int) -> list:
         j, k = divmod(i, len(self.body))
-        got = _source(self.body[k], {**self.scope, self.name: j})
+        got = _source(self.body[k], {**self.scope, self.name: j}, self.whole)
         if len(got) != 1 or not isinstance(got[0], list):
             raise ValueError(f"a source repeated by each is one source: {self.body[k]!r}")
         return got[0]
 
 
-def _source(s: list, scope: Mapping[str, int]) -> list[Any]:
+def _flat(parts: Sequence[Any]) -> list[Any]:
+    return [x for p in parts for x in ((p.at(i) for i in range(p.n)) if isinstance(p, (_Run, _Each)) else (p,))]
+
+
+def _source(s: list, scope: Mapping[str, int], whole: bool = False) -> list[Any]:
     head = s[0]
     if head == "ring":
         _, own, n, world, merged = s
         out: list[Any] = []
         for place in range(int(world)):
             if place == scope["r"]:
-                out += _source(own, scope)
+                out += _source(own, scope, whole)
+            elif whole:
+                out += [["peer", place, x] for x in _flat(_source(own, {**scope, "r": place}, True))]
             elif merged and out and isinstance(out[-1], list) and out[-1][0] == "p":
                 out[-1] = ["p", "peers_N", out[-1][2] + n, []]
             else:
@@ -163,7 +169,7 @@ def _source(s: list, scope: Mapping[str, int]) -> list[Any]:
     if head == "each":
         _, name, n, body = s
         times = int(_number(n, scope))
-        return [_Each(body, name, times, scope)] if times and body else []
+        return [_Each(body, name, times, scope, whole)] if times and body else []
     got = [_number(x, scope) if not isinstance(x, list) else x for x in s]
     if head == "n" and got[3] == 0 or head == "w" and got[2] == 0:
         return []
@@ -172,19 +178,19 @@ def _source(s: list, scope: Mapping[str, int]) -> list[Any]:
     return [got]
 
 
-def _operand(op: Sequence[list], scope: Mapping[str, int]) -> list[list]:
+def _operand(op: Sequence[list], scope: Mapping[str, int], whole: bool) -> list[list]:
     parts: list[Any] = []
     size = 0
     for s in op:
-        for p in _source(s, scope):
+        for p in _source(s, scope, whole):
             if isinstance(p, (_Run, _Each)):
                 parts.append(p)
                 size += p.n
             elif not (p == ["h"] and parts and parts[-1] == ["h"]):
                 parts.append(p)
                 size += 1
-    if size <= SOURCES:
-        return [x for p in parts for x in ((p.at(i) for i in range(p.n)) if isinstance(p, (_Run, _Each)) else (p,))]
+    if size <= SOURCES or whole:
+        return _flat(parts)
 
     def ends(items: Sequence[Any], want: int, last: bool) -> list[list]:
         out: list[list] = []
@@ -201,42 +207,45 @@ def _operand(op: Sequence[list], scope: Mapping[str, int]) -> list[list]:
     return [*ends(parts, half, False), ["more"], *ends(parts, half, True)]
 
 
-def _unit(u: list, scope: Mapping[str, int]) -> list | None:
+def _unit(u: list, scope: Mapping[str, int], whole: bool) -> list | None:
     did, site, sources, count = u
     n = _number(count, scope)
     if not n:
         return None
-    return [_text(did, scope), _text(site, scope), [_operand(op, scope) for op in sources], n]
+    return [_text(did, scope), _text(site, scope), [_operand(op, scope, whole) for op in sources], n]
 
 
-def _units(units: Sequence[list], scope: dict[str, int], out: list[list]) -> None:
+def _units(units: Sequence[list], scope: dict[str, int], out: list[list], whole: bool) -> None:
     for u in units:
         if u[0] == "each":
             _, name, n, body = u
             for i in range(int(_number(n, scope))):
-                _units(body, {**scope, name: i}, out)
+                _units(body, {**scope, name: i}, out, whole)
             continue
         if u[0] == "if":
             _, cond, then, other = u
-            _units(then if _number(cond, scope) else other, scope, out)
+            _units(then if _number(cond, scope) else other, scope, out, whole)
             continue
-        x = _unit(u, scope)
+        x = _unit(u, scope, whole)
         if x is None:
             continue
-        if out and out[-1][:3] == x[:3]:
+        if whole:
+            out += [[*x[:3], 1] for _ in range(int(x[3]))]
+        elif out and out[-1][:3] == x[:3]:
             out[-1][3] += x[3]
         else:
             out.append(x)
 
 
 def expand(wiring: Sequence[Sequence[Any]], segments: Mapping[str, Sequence[list]], params: Sequence[int],
-           rank: int) -> list[list]:
+           rank: int, *, whole: bool = False) -> list[list]:
     """A step's units at ``rank``: its ``wiring``'s items, each its segment's units (``segments``, by name) under the item's
-    args, its numbers the step's ``params``; adjacent equal units merged."""
+    args, its numbers the step's ``params``; adjacent equal units merged. ``whole``: a unit a call, no operand abbreviated,
+    and a collective's part of each other rank q ``["peer", q, source]``, the source its own part is at q."""
     base = {f"p{i}": int(v) for i, v in enumerate(params)} | {"r": int(rank)}
     out: list[list] = []
     for name, args in wiring:
-        _units(segments[name], base | {f"a{i}": int(_number(a, base)) for i, a in enumerate(args)}, out)
+        _units(segments[name], base | {f"a{i}": int(_number(a, base)) for i, a in enumerate(args)}, out, whole)
     return out
 
 

@@ -791,6 +791,16 @@ class Epoch:
             raise Unsupplied(why)
         return out
 
+    def _joined(self, registered: Mapping[str, tuple[int, int]] | None = None) -> Any:
+        """The closed epoch's description as one circuit joined from its ranks, with its partition and the map of its
+        calls to the stage-two blocks (`program.predict.joined.translate`); refused before the advice ends with its
+        close."""
+        from verity_vllm.program.predict.joined import translate
+
+        if not self._closed():
+            raise RuntimeError(f"the epoch in {self.dir} is not closed: its description is not frozen")
+        return translate(self.circuit, registered)
+
     def evaluated(self) -> dict[StageTwo, dict[str, Any]]:
         """A diagnostic, under the adapter's ``evaluate``: of each stage-two block `materialize_io` supplied, its
         Definition evaluated on its operands and held to its results (`check.match.recorded.Recorded.evaluate`:

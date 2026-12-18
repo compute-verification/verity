@@ -225,7 +225,9 @@ def test_an_epoch_goes_through_the_four_steps(adapter, tmp_path: Path) -> None:
         if t["stated"]:
             assert t["rematerialized"] == t["stated"] and t["commit"]["bytes"] == 48 * t["rematerialized"]
             assert sorted(t["replay"]) >= ["interior", "kept", "logged"] and t["replay"]["interior"]["differs"] == []
-    assert out["passed"] == all(not t["failed"] for t in out["stage_two"])
+    differ = [d for t in out["stage_two"] if "described" in t for d in t["described"]["differ"]]
+    held = not differ or any("unwired" in d for d in differ)   # which blocks the coin samples decides which steps are held
+    assert out["passed"] == (held and all(not t["failed"] for t in out["stage_two"]))
     assert {w.lo for w in adapter.second_engine.windows} == {[0, 2, 4][k] for k in out["stage_one"]["sampled"]}
     shutil.rmtree(tmp_path / "recorded")   # the replays' records, which an adapter without a second engine would read
     again = E.through(A.Adapter(tmp_path, adapter.phi, tmp_path / "checkpoint"), b"\1" * 32, 2, 5, lambda o: None)
