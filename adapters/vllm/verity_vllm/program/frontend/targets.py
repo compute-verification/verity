@@ -49,7 +49,6 @@ from verity_vllm.definitions.registry import (
     fp8_vocab,
     nvfp4,
 )
-from verity_vllm.definitions.registry.bf16_gemm_check import dispatch_sm90, dispatch_sm100f
 from verity_vllm.definitions.registry import cuda_rmsnorm as CR
 from verity_vllm.definitions.registry import dense as DN
 from verity_vllm.definitions.registry import fa2_check_inf as F2
@@ -59,6 +58,7 @@ from verity_vllm.definitions.registry import gemm_bias as GB
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry import value_inputs as VI
 from verity_vllm.definitions.registry.hopper import Fa3InvSum
+from verity_vllm.program.frontend import dispatch as dp
 from verity_vllm.program.frontend.gemm_targets import GemmTarget, UnregisteredGemmTarget
 
 if TYPE_CHECKING:
@@ -156,14 +156,23 @@ def gemm_target(profile: TargetProfile, arch_family: Any = ...) -> GemmTarget:
         raise UnregisteredTarget(str(e)) from e
 
 
-def kernel_of(profile: TargetProfile, launch: str) -> str:
-    """The kernel vLLM runs for `launch` on the declared target (`GemmTarget.kernels`); `UnregisteredTarget` where the target
-    registers none."""
+def served_row(profile: TargetProfile, launch: str) -> dp.Row:
+    """The dispatch row of `launch` (`dispatch.LAUNCHES`) at vLLM's served defaults on the declared target; `UnregisteredTarget`
+    where the target registers no kernel for it."""
     gt = gemm_target(profile)
-    if launch not in gt.kernels:
+    try:
+        row = dp.dispatch(profile.sm_arch, *dp.LAUNCHES[launch], "default")
+    except (KeyError, LookupError):
+        row = None
+    if row is None or row.kernel is None:
         raise UnregisteredTarget(f"numerics_unregistered: no registered {launch} kernel on {gt.key} (cc {profile.capability_str}; "
                                  f"GemmTarget.kernels)")
-    return gt.kernels[launch]
+    return row
+
+
+def kernel_of(profile: TargetProfile, launch: str) -> str:
+    """The kernel vLLM runs for `launch` on the declared target (`served_row`)."""
+    return str(served_row(profile, launch).kernel)
 
 
 def registered_kernel(profile: TargetProfile, launch: str) -> str | None:
@@ -185,33 +194,32 @@ def kernel_refusal(profile: TargetProfile, launch: str, kernel: str | None = Non
     return f"numerics_unregistered: {launch} on cc {profile.capability_str} runs {got!r}, not {kernel!r} (GemmTarget.kernels)"
 
 
-#: `GateLinear`'s tier dispatch by the name a `GemmTarget.kernels["router_gemm"]` carries (vLLM's table for cc 9.0, or the one for
-#: the cc 10.x family): (M, K, N) -> (kernel, statics)
-ROUTER_TIERS: dict[str, Any] = {"cutedsl_ll_bf16": dispatch_sm90, "cutedsl_ll_bf16_cc10x": dispatch_sm100f}
-
-
 def router_gemm_tier(profile: TargetProfile, M: int, K: int, N: int) -> tuple[str, dict]:
     """The tier vLLM's `GateLinear` runs for a bf16 router GEMM of M tokens over [N, K] on the declared target: ``("dotprod" |
     "splitk" | "cublas", statics)``; `UnregisteredTarget` where the target registers none."""
-    kernel = kernel_of(profile, "router_gemm")
-    if kernel not in ROUTER_TIERS:
-        raise UnregisteredTarget(f"router_gemm {kernel!r} on cc {profile.capability_str}: no registered dispatch table (ROUTER_TIERS)")
-    return ROUTER_TIERS[kernel](M, K, N)
+    row = served_row(profile, "router_gemm")
+    if row.rule is None:
+        raise UnregisteredTarget(f"router_gemm {row.kernel!r} on cc {profile.capability_str}: no registered dispatch table")
+    return dp.resolve(row.rule)(M, K, N)
 
 
 def fp8_weight_scale_layout(profile: TargetProfile) -> str:
-    """The layout the declared target's ``fp8_block_linear`` kernel stores block-FP8 weight scales in (`GemmTarget.fp8_weight_scales`;
-    ``f32_blocks`` where it registers no such kernel)."""
-    if registered_kernel(profile, "fp8_block_linear") is None:
+    """The layout the declared target's ``fp8_block_linear`` kernel stores block-FP8 weight scales in (its row's ``scales``;
+    ``f32_blocks`` where it registers no such kernel or the row states none)."""
+    try:
+        return served_row(profile, "fp8_block_linear").scales or "f32_blocks"
+    except UnregisteredTarget:
         return "f32_blocks"
-    return gemm_target(profile).fp8_weight_scales
 
 
 def mqa_logits_spec(profile: TargetProfile, N: int, H: int, D: int) -> SpecializedDefinition:
-    """The DSA indexer's logits of one query over N keys on the declared target: `DsaMqaLogitsBlackwell_v1` where
-    `GemmTarget.kernels` registers DeepGEMM's sm_100 kernel for ``dsa_mqa_logits``, else `DsaMqaLogits_v3`, DeepGEMM's sm_90 one."""
+    """The DSA indexer's logits of one query over N keys on the declared target: its ``dsa_mqa_logits`` row's Definition, else
+    `DsaMqaLogits_v3`, DeepGEMM's sm_90 one."""
     from verity_vllm.definitions.registry import dsa
-    fn = dsa.DsaMqaLogitsBlackwell if kernel_refusal(profile, "dsa_mqa_logits", "deepgemm_blackwell") is None else dsa.DsaMqaLogitsV3
+    try:
+        fn = dp.resolve(served_row(profile, "dsa_mqa_logits").variants[0])
+    except UnregisteredTarget:
+        fn = dsa.DsaMqaLogitsV3
     return bind(fn, N=int(N), H=int(H), D=int(D))
 
 
@@ -775,7 +783,7 @@ def describe(profile: TargetProfile) -> dict[str, Any]:
             "evidence": {"gemm": list(gt.evidence), **t["evidence"]}}
 
 
-__all__ = ["TARGETS", "DOTS", "FP8_DOTS", "FP4_DOTS", "ROUTER_TIERS", "UnregisteredTarget", "target_family", "gemm_target", "kernel_of",
+__all__ = ["TARGETS", "DOTS", "FP8_DOTS", "FP4_DOTS", "UnregisteredTarget", "target_family", "gemm_target", "served_row", "kernel_of",
            "kernel_refusal", "router_gemm_tier", "tensor_core_dot",
            "moe_expert_dot", "moe_expert_gemm_spec", "moe_tuned_tile_refusal", "moe_expert_fp8_dot", "moe_expert_fp8_launch_dot",
            "moe_expert_fp8_gemm_spec", "gemm_bias_dot", "gemm_bias_spec", "tuned_gemm_table",

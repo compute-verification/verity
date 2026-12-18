@@ -202,20 +202,26 @@ STATED_KV_CACHE = ("auto", "bfloat16")
 STATED_KV_LAYOUT = {("fp8", "glm_moe_dsa"): "fp8_ds_mla"}
 #: the attention backend a launch at a `STATED_KV_LAYOUT` format may name: the one that stores it in that layout
 KV_LAYOUT_BACKEND = "FLASHMLA_SPARSE"
-#: the launch and kernel (`targets.kernel_of`) a target registers where vLLM serves `STATED_KV_LAYOUT` through `KV_LAYOUT_BACKEND`
+#: the launch (`dispatch.LAUNCHES`) and kernel a target's dispatch row names where vLLM serves `STATED_KV_LAYOUT` through
+#: `KV_LAYOUT_BACKEND`
 KV_LAYOUT_KERNEL = ("sparse_mla_fp8", "flashmla")
 
 
 def _registers_kv_layout(capability: tuple[int, ...] | None) -> bool:
     """Whether a target of compute ``capability`` registers `KV_LAYOUT_KERNEL` at vLLM's served defaults."""
-    from verity_vllm.program.frontend.gemm_targets import UnregisteredGemmTarget, gemm_target_for
+    from verity_vllm.program.frontend.dispatch import LAUNCHES, dispatch
+    from verity_vllm.program.frontend.gemm_targets import (
+        UnregisteredGemmTarget,
+        gemm_target_for,
+    )
     if capability is None:
         return False
     try:
-        gt = gemm_target_for(capability, batch_invariant=False)
-    except UnregisteredGemmTarget:
+        gemm_target_for(capability, batch_invariant=False)
+        row = dispatch(f"sm_{capability[0]}{capability[1]}", *LAUNCHES[KV_LAYOUT_KERNEL[0]], "default")
+    except (UnregisteredGemmTarget, LookupError):
         return False
-    return gt.kernels.get(KV_LAYOUT_KERNEL[0]) == KV_LAYOUT_KERNEL[1]
+    return row.kernel == KV_LAYOUT_KERNEL[1]
 #: the engine args that turn speculative decoding on: the config, and vLLM's short forms of its method, model and token count
 SPECULATIVE = ("speculative_config", "spec_method", "spec_model", "spec_tokens")
 #: the `SpeculativeConfig` fields of vLLM's short forms in `SPECULATIVE`
