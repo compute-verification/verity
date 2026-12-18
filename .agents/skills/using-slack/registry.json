@@ -128,7 +128,6 @@
         "benchmarks/spot_figures/",
         "benchmarks/dsa_topk/",
         "benchmarks/route_capture/",
-        "benchmarks/spot_proved/",
         "benchmarks/unit_walk/",
         "adapters/vllm/verity_vllm/protocols/spot.py",
         "security/Definitions/Hash/",

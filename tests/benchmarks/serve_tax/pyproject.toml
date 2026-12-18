@@ -125,7 +125,6 @@ inputs = ["verity/lean_process.py", "benchmarks/serve_tax", "benchmarks/producti
     # registry of writers (tests/test_private_writes.py), which reads their every file
     "benchmarks/prod_repro",
     "benchmarks/replay_ladder",
-    "benchmarks/spot_proved/long_rows.py",
     # a point's member carries its card's record's `short`, the record found by the name nvidia-smi gives the card
     "verity/site/__init__.py", "verity/site/device.py",
     "calibration/hardware/cards",

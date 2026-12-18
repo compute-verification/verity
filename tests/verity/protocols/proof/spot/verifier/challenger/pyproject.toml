@@ -36,7 +36,6 @@ inputs = [
     "verity/protocols/proof/spot/verifier/lean/lakefile.toml",
     "verity/protocols/run/verifier/live_challenger",
     "tools/difftest/python/verity_difftest",
-    "benchmarks/spot_proved/stage.py",
     "benchmarks/served_units/stage.py",
     "tools/verity/circuit_check/src/circuit_check/__init__.py",
     "tools/verity/circuit_check/src/circuit_check/cache.py",

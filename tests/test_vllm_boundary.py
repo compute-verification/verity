@@ -74,10 +74,6 @@ ALLOWED = {
                      "benchmarks/serve_tax/tp_restore.py", "benchmarks/serve_tax/tp_state.py"),
                     "proofs: the two-stage replay's serve tax: an engine core's drained edges, its per-rank boundary "
                     "state and the replay from it (EngineCore, GPUModelRunner, collective_rpc)"),
-    "benchmarks/spot_proved/capture.py": "proofs: the recorder, a general plugin recording a replayed step's interior per TP "
-                                         "rank under CUDA graphs",
-    "benchmarks/spot_proved/tree_allreduce.py": "proofs: the TP all-reduce summed in software over vLLM's CUDA "
-                                                "communicator, as the serving node's multimem tree reduced it",
     "benchmarks/route_capture/route_capture_plugin.py": "proofs: a general plugin recording each served step's launch-shape "
                                                         "class and kernels",
     "tests/benchmarks/route_capture/test_plugin.py": "proofs: the route capture's plugin on stand-ins for vLLM's model "

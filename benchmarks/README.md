@@ -32,7 +32,6 @@
 | `prove_path/` | — | a served run's proof blocks proved after the fact, to the Lean verifier | `verity bench prove_path` |
 | `served_units/` | circuits | a served model's proof blocks proved a type at a time from synthetic values | `verity bench served_units` |
 | `unit_walk/` | proofs | the device witness's host walk of a proof-block type's unit, by width | `verity bench unit_walk` |
-| `spot_proved/` | — | a replayed served step's values proved and audited end to end | `stage.py` |
 | `flock_s8_block/` | proofs | Flock --zk's price for a block of one int8 GEMM output row | `verity bench flock_s8_block` |
 | `prove/` | benchmarks | a proof system's prover cost on a workload, from the store's labelled records | `verity bench prove` |
 | `proof_throughput/` | proofs | proof blocks a second Flock proves and the Lean verifier accepts, by provers | `verity bench proof_throughput` |
