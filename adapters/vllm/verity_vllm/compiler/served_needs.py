@@ -256,9 +256,14 @@ class ServedNeeds:
             self._memo[key] = Need(f.name, f.id)
         return self._memo[key]
 
+    @staticmethod
+    def _row(operation: str, fmt: str) -> dispatch.Row:
+        """The `dispatch.SERVED_MLA_ARCH` row of `operation` on `fmt` at vLLM's served defaults."""
+        return dispatch.dispatch(dispatch.SERVED_MLA_ARCH, operation, fmt, "default")
+
     def _served(self, operation: str, fmt: str, variant: int, **statics: object) -> Need:
-        """The `dispatch.SERVED_MLA_ARCH` row's ``variant`` for `operation` on `fmt` at the row's kernel statics and ``statics``."""
-        fns, kernel = dispatch.kernel(dispatch.dispatch(dispatch.SERVED_MLA_ARCH, operation, fmt, "default"))
+        """The `_row`'s ``variant`` for `operation` on `fmt` at the row's kernel statics and ``statics``."""
+        fns, kernel = dispatch.kernel(self._row(operation, fmt))
         return self._bind(fns[variant], **statics, **kernel)
 
     def _sparse_mla(self, T: int, NS: int) -> Need:
@@ -354,7 +359,7 @@ class ServedNeeds:
         if not prefills or self.mla is None:
             return Counter()
         a, ctx, why = self.mla, any(r.start for r in prefills), None
-        G = dispatch.pinned(dispatch.dispatch(dispatch.SERVED_MLA_ARCH, "attention.dense_prefill", "bf16", "default"))
+        G = dispatch.pinned(self._row("attention.dense_prefill", "bf16"))
         if max(r.start + r.rows for r in prefills) > TOPK:
             return Counter()
         if ctx and not all(r.start for r in prefills):
@@ -432,8 +437,8 @@ class ServedNeeds:
                 for start, n in p.requests for i in range(n)]
 
     def _fp8_linear(self, M: int, K: int, N: int) -> list[tuple[Need, int]]:
-        from op_circuits.registry import deepgemm as DG
-        return [(self._bind(DG.Fp8GroupQuantUe8m0Byte, K=K), M), (self._bind(DG.ScaledMmMxf8Rows, K=K, N=N), M)]
+        quant, mm = (dispatch.resolve(c) for c in self._row("linear", "fp8_block128").calls)
+        return [(self._bind(quant, K=K), M), (self._bind(mm, K=K, N=N), M)]
 
     def _attention(self, p: _Pass, indexer: bool) -> list[tuple[Need, int]]:
         """A layer's sparse latent attention over pass ``p`` but each row's own calls: the projections at its launch, the latent
@@ -462,12 +467,13 @@ class ServedNeeds:
         """The indexer's logits and top-k of rows of ``keys`` keys each: a row past TOPK selects its top-k at its class (its mask
         and the concentrator's settings for it)."""
         from op_circuits.registry import dsa, dsa_topk_mask
+        (logits,), _ = dispatch.kernel(self._row("indexer.logits", "fp8"))
         memo, out = self._rows.setdefault("scores", {}), []
         for T in keys:
             calls = memo.get(T)
             if calls is None:
                 N = long_row_keys(T, TOPK) if T > TOPK else 0
-                calls = memo[T] = (self._bind(dsa.DsaMqaLogitsBlackwell, N=T, H=self._mla().indexer.heads, D=self._mla().indexer.dim), *(
+                calls = memo[T] = (self._bind(logits, N=T, H=self._mla().indexer.heads, D=self._mla().indexer.dim), *(
                     (self._bind(dsa_topk_mask.DsaTopKRow, N=T, TOPK=TOPK), self._bind(dsa_topk_mask.DsaTopKMask, N=N, TOPK=TOPK),
                      self._bind(dsa_topk_mask.DsaButterflySettings, N=N, K=TOPK)) if N else (self._bind(dsa.DsaTopKShortRow, TOPK=TOPK),)))
             out += [(nd, 1) for nd in calls]
@@ -611,10 +617,11 @@ class ServedNeeds:
         return self.moe
 
     def _moe(self, M: int) -> list[tuple[Need, int]]:
-        from op_circuits.registry import b1, trtllm_moe_routed
+        from op_circuits.registry import b1
         from op_circuits.registry import deepgemm as DG
         e = self._moe_block()
-        return [(self._router(M), M), (self._bind(trtllm_moe_routed.MoeFfnTrtllm, E=e.E, TOPK=e.topk, SCALE=e.scale, H=self.H, I=e.width), M),
+        (experts,), _ = dispatch.kernel(self._row("moe_experts", "fp8_block128"))
+        return [(self._router(M), M), (self._bind(experts, E=e.E, TOPK=e.topk, SCALE=e.scale, H=self.H, I=e.width), M),
                 (self._bind(DG.Fp8GroupQuantUe8m0, K=self.H, G=128), M), *self._fp8_linear(M, self.H, 2 * e.width),
                 (self._kind("silu_mul", I=e.width), M), *self._fp8_linear(M, e.width, self.H), (self._bind(b1.ResidualAdd, N=self.H), M)]
 
