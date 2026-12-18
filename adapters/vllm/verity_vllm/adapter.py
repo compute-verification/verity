@@ -1,15 +1,17 @@
 """The vLLM adapter's interface to Verity's prover: what it registers, and each epoch's advice, circuit description and
 values. Only the prover's code calls it; the adapter commits, samples, proves and decides nothing.
 
-    adapter = Adapter(directory, phi, checkpoint, second=..., advice_bits=...)
+    adapter = Adapter(directory, phi, checkpoint, second=..., advice_bits=..., close_s=...)
     adapter.registration_inputs          # the compiler, by digest, its advice's format and length limit; the
                                          # registered values and the ranks holding each
     epoch = adapter.begin_epoch()
     epoch.advice.more()                  # the advice appended since the last call: everything the compiler reads
     epoch.circuit.more()                 # the circuit description appended since: compiler(advice)
-    epoch.end_epoch()                    # serving stops appending at its next boundary
+    epoch.end_epoch()                    # returns once the advice ends with its close and the description is
+                                         # compiled through it
     epoch.materialize_io(blocks)         # {block: (inputs, outputs)}
-    epoch.release_values()               # deletes what the adapter kept of the epoch's values
+    epoch.release_values()               # stops recording and replay, and deletes what the adapter kept of the
+                                         # epoch's values; the advice and the description stay
 
 An epoch is a stored record, a directory another process reads too: the serving engine core writes its advice, the
 request values beside it and the K/V cache at each boundary there (`pipeline.epoch_plugin`, under vLLM's own server),
@@ -58,6 +60,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import re
 import shutil
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -65,6 +69,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from verity_vllm.engine.step_trace import record_line, split
 from verity_vllm.pipeline import epoch_plugin as plugin
 from verity_vllm.program.predict.epoch_circuit import Compiler
 from verity_vllm.program.predict.phi import Phi
@@ -90,6 +95,8 @@ STEP_FIELDS = ("rows", "new", "resumed", "cache_hit", "preempted", "emitted", "f
 WARM = "warm"
 #: the directory of an epoch's step templates (`check.match.recorded.Recorded.template`), each by its SHA-256
 TEMPLATES = "templates"
+#: the cut's log of a serving engine core under `pipeline.epoch_plugin.CUT`, named by its process (`cut_plugin.make`)
+CORE_LOG = re.compile(r"cut\.(\d+)\.jsonl")
 #: the sampling fields of an arrival that a replay does not give its engine, each with the values at which vLLM's
 #: sampler does nothing for it: a request served at another is refused
 UNAPPLIED = {"min_p": (0, 0.0), "presence_penalty": (0, 0.0), "frequency_penalty": (0, 0.0), "repetition_penalty": (1, 1.0),
@@ -211,13 +218,15 @@ class Adapter:
     fold a replay's recordings, a step of a rank each (0: this one), each fold a process of its own: of one that ends
     without a result (killed for its memory, say), or under ``fold_s`` takes more seconds and is stopped, the step's
     values are unread. ``advice_bits`` is the public advice length limit the compiler is registered with and refuses
-    an advice past (None: none)."""
+    an advice past (None: none). ``close_s`` and ``sleep`` are the epoch's (`Epoch`)."""
 
     def __init__(self, directory: Path, phi: Phi, checkpoint: Path, *,
                  second: Callable[[dict[str, Any]], Any] | None = None, evaluate: bool = False, workers: int = 0,
-                 fold_s: float | None = None, advice_bits: int | None = None) -> None:
+                 fold_s: float | None = None, advice_bits: int | None = None, close_s: float | None = None,
+                 sleep: Callable[[float], None] = time.sleep) -> None:
         self.dir, self.phi, self.checkpoint, self.second = Path(directory), phi, Path(checkpoint), second
         self.evaluate, self.workers, self.fold_s, self.advice_bits = evaluate, workers, fold_s, advice_bits
+        self.close_s, self.sleep = close_s, sleep
         self._epoch: Epoch | None = None
 
     @property
@@ -235,7 +244,8 @@ class Adapter:
         if self._epoch is not None:
             raise RuntimeError("the serving engine core records one epoch, and it is open: a second epoch needs an "
                                "engine core of its own")
-        self._epoch = Epoch(self.dir, Compiler(self.phi, advice_bits=self.advice_bits), self)
+        self._epoch = Epoch(self.dir, Compiler(self.phi, advice_bits=self.advice_bits), self, close_s=self.close_s,
+                            sleep=self.sleep)
         return self._epoch
 
 
@@ -244,15 +254,18 @@ class Epoch:
     advice appended since; without, it reads what another process compiled. ``adapter`` gives a replay its second
     engine and the model it folds a recording under. ``replays`` holds, for each stage-one block replayed, what each
     of its replays took, and ``found``, for each stage-two block asked for, what its replays found of it (the
-    module's docstring)."""
+    module's docstring). Waiting for serving to stop appending (`end_epoch`, `release_values`), it looks for the
+    advice's close every `pipeline.epoch_plugin.LOOK_S` seconds of ``sleep``, and past ``close_s`` seconds of them
+    (None: no limit) refuses to wait more."""
 
-    def __init__(self, directory: Path, compiler: Compiler | None = None, adapter: Adapter | None = None) -> None:
+    def __init__(self, directory: Path, compiler: Compiler | None = None, adapter: Adapter | None = None, *,
+                 close_s: float | None = None, sleep: Callable[[float], None] = time.sleep) -> None:
         self.dir, self.adapter = Path(directory), adapter
         self.dir.mkdir(parents=True, exist_ok=True)
         self.advice = Log(self.dir / plugin.ADVICE)
         self.values = Log(self.dir / plugin.VALUES)
-        self.circuit: Log = _Compiled(self.dir / plugin.CIRCUIT, Log(self.dir / plugin.ADVICE) if compiler else None,
-                                      compiler)
+        self._close_s, self._sleep = close_s, sleep
+        self.circuit = _Compiled(self.dir / plugin.CIRCUIT, Log(self.dir / plugin.ADVICE) if compiler else None, compiler)
         self.replays: dict[int, dict[str, Any]] = {}
         self.found: dict[StageTwo, dict[str, Any]] = {}
         self._second: Any = None
@@ -260,12 +273,15 @@ class Epoch:
         self._interiors: dict[int, tuple[tuple[int, ...] | None, dict[int, tuple[dict[str, Any], Any]]]] = {}
 
     def end_epoch(self) -> None:
-        """Ask serving to stop appending: its engine core takes the epoch's last boundary at its next step."""
-        (self.dir / plugin.CLOSE).touch()
+        """Close the epoch: ask serving to stop appending, wait until the advice ends with its close (its engine core
+        takes the epoch's last boundary at its next step, so one that holds no request takes none until one comes),
+        and compile the description through it, where this epoch compiles it. Refused where serving stopped without
+        a close (its engine core's process ended, or no engine core recorded the epoch) or ``close_s`` passed."""
+        if why := self._stop():
+            raise RuntimeError(f"the epoch in {self.dir} cannot close: {why}")
+        self.circuit.compile()
 
-    @property
-    def closed(self) -> bool:
-        """Whether serving has stopped appending: the advice ends with its ``close``."""
+    def _closed(self) -> bool:
         path = self.advice.path
         if not path.is_file():
             return False
@@ -275,16 +291,79 @@ class Epoch:
         last = tail[:-1].rsplit(b"\n", 1)[-1] if tail.endswith(b"\n") else b""
         return last.startswith(b"{") and json.loads(last).get("kind") == "close"
 
+    def _stop(self) -> str | None:
+        """Ask serving to stop appending and wait until it has: None once the advice ends with its close, else why
+        serving stopped without one. The engine core is a process on this host, named by its cut's log."""
+        if self._closed():
+            return None
+        (self.dir / plugin.CLOSE).touch()
+        waited = 0.0
+        while not self._closed():
+            cores = sorted(int(m[1]) for p in (self.dir / plugin.CUT).glob("cut.*.jsonl") if (m := CORE_LOG.fullmatch(p.name)))
+            if not cores:
+                return "no engine core recorded it (its cut's log names none): serving never started"
+            if not any(map(_alive, cores)):
+                # the engine core may have written the close and ended since the look above
+                return None if self._closed() else f"its engine core, process {cores[0]}, ended before the advice's close"
+            if self._close_s is not None and waited >= self._close_s:
+                raise TimeoutError(f"the advice in {self.dir} has no close after {waited:g} s, and its engine core, process "
+                                   f"{cores[0]}, still runs: it takes the last boundary at a step, and steps only on a request")
+            self._sleep(plugin.LOOK_S)
+            waited += plugin.LOOK_S
+        return None
+
     def release_values(self) -> None:
-        """Delete what the adapter kept of the epoch's values: the K/V at each boundary, the request values, the advice
-        (which an epoch recorded as one log holds them in) and the replays' records. The description, which holds none,
-        stays."""
-        if not self.closed:
-            raise RuntimeError("the epoch is open: its engine core still appends to it")
-        for name in (plugin.BOUNDARIES, RECORDED, plugin.CUT):
-            shutil.rmtree(self.dir / name, ignore_errors=True)
-        self.values.path.unlink(missing_ok=True)
-        self.advice.path.unlink(missing_ok=True)
+        """Delete what the adapter kept of the epoch's values: the K/V at each boundary, the request values and the
+        replays' records. First serving stops appending (`end_epoch`'s wait, where an epoch whose serving ended without
+        a close is released too) and replay stops (the second engine's hooks off it, and the epoch's hold on it
+        dropped). The advice stays, rid of the request values an epoch recorded as one log holds in its records, and so
+        do the description and the cut's log. Idempotent: a deletion that fails is named once the others are done, and
+        the next call tries it again."""
+        self._stop()
+        second, self._second = self._second, None
+        self._warm.clear()
+        if second is not None:
+            second.uninstall()
+        failed: list[str] = []
+        for path in (self.dir / plugin.BOUNDARIES, self.dir / RECORDED, self.values.path):
+            if path.is_dir():
+                shutil.rmtree(path, onexc=lambda _, p, e: failed.append(f"{p}: {e}"))
+            else:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError as e:
+                    failed.append(f"{path}: {e}")
+        try:
+            self._advice_alone()
+        except OSError as e:
+            failed.append(f"{self.advice.path}: {e}")
+        if failed:
+            raise OSError(f"the epoch's values in {self.dir} are not all deleted, and the next release_values "
+                          f"tries again: {'; '.join(failed)}")
+
+    def _advice_alone(self) -> None:
+        """Rewrite an advice recorded as one log as the advice alone (`engine.step_trace.split`): the records the
+        compiler reads are the same, and each reader of the advice reads on from the same record."""
+        path = self.advice.path
+        if not path.is_file():
+            return
+        old = path.read_bytes()
+        lines = old[:old.rfind(b"\n") + 1].splitlines(keepends=True)
+        head = json.loads(lines[0]) if lines else {}
+        if head.get("kind") != "header" or "advice" in head:
+            return
+        new = [record_line(split(json.loads(line))[0]).encode() for line in lines]
+        at = {0: 0}
+        a = b = 0
+        for x, y in zip(lines, new):
+            a, b = a + len(x), b + len(y)
+            at[a] = b
+        tmp = path.with_name(path.name + ".alone")
+        tmp.write_bytes(b"".join(new))
+        os.replace(tmp, path)
+        for log in (self.advice, self.circuit._advice):
+            if log is not None:
+                log._at = at[log._at]
 
     def records(self) -> Iterator[dict[str, Any]]:
         """The advice's records, each with its request values (the module's docstring)."""
@@ -623,6 +702,16 @@ class Epoch:
         if two:
             out.update(self._stage_two(two))
         return out
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:     # another user's process, alive
+        return True
+    return True
 
 
 def _send(job: Callable[[dict[str, Any]], dict[str, Any]], arg: dict[str, Any], to: Any) -> None:
