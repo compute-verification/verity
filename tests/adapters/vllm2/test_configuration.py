@@ -1,0 +1,164 @@
+"""A configuration comes only from supported.toml and its card's data sheet: every entry loads whole, and every
+unknown, missing or mistyped field is refused by name."""
+
+from __future__ import annotations
+
+import copy
+import dataclasses
+import json
+import tomllib
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from verity_vllm2 import configuration as C
+from verity_vllm2.errors import Refused
+
+ROOT = Path(__file__).resolve().parents[3]
+SUPPORTED = tomllib.loads(C.SUPPORTED.read_text())
+NAME = next(iter(SUPPORTED))
+
+
+def dump(table: dict[str, Any], prefix: str = "") -> str:
+    """``table`` as TOML: its plain keys, then each subtable under its dotted name."""
+    def value(v: Any) -> str:
+        if isinstance(v, bool):
+            return "true" if v else "false"
+        if isinstance(v, list):
+            return "[" + ", ".join(value(x) for x in v) + "]"
+        if isinstance(v, dict):
+            return "{ " + ", ".join(f"{json.dumps(k)} = {value(x)}" for k, x in v.items()) + " }"
+        return json.dumps(v)
+    plain = [f"{json.dumps(k)} = {value(v)}" for k, v in table.items() if not isinstance(v, dict)]
+    head = [f"[{prefix}]"] if prefix and plain else []
+    tables = [dump(v, f"{prefix}.{json.dumps(k)}" if prefix else json.dumps(k)) for k, v in table.items() if isinstance(v, dict)]
+    return "\n".join(head + plain + [""] + tables)
+
+
+def read(tmp_path: Path, entries: dict[str, Any], name: str = NAME, cards: Path = C.CARDS) -> C.Configuration:
+    path = tmp_path / "supported.toml"
+    path.write_text(dump(entries))
+    return C.read(name, path, cards)
+
+
+def refused(reason: str, call: Any, *args: Any) -> Refused:
+    with pytest.raises(Refused) as e:
+        call(*args)
+    assert e.value.reason == reason, e.value
+    return e.value
+
+
+def test_dump_reads_back() -> None:
+    assert tomllib.loads(dump(SUPPORTED)) == SUPPORTED
+
+
+@pytest.mark.parametrize("name", sorted(SUPPORTED))
+def test_every_entry_loads(name: str) -> None:
+    c = C.load(name)
+    sheet = tomllib.loads((C.CARDS / f"{c.card.sku}.toml").read_text())
+    assert (c.name, c.card.arch, c.card.sms) == (name, sheet["arch"], sheet["sm"]["count"]["value"])
+    assert c.card.drivers == tuple(d["value"] for d in sheet["driver"])
+    assert c.world >= 1 and list(c.capture_sizes) == sorted(set(c.capture_sizes))
+
+
+@pytest.mark.parametrize("name", sorted(SUPPORTED))
+def test_evidence_is_registered_fixtures(name: str) -> None:
+    registry = json.loads((ROOT / "artifacts.json").read_text())
+    assert set(C.load(name).evidence) <= set(registry)
+
+
+def test_the_glm53_entry() -> None:
+    c = C.load(NAME)
+    assert (c.mode, c.world, c.kv_cache_dtype, c.drafting) == (C.Mode.DEFAULT, 8, "fp8", C.Drafting(method="mtp", tokens=5))
+    assert len(c.capture_sizes) == 80 and all(s % 6 == 0 for s in c.capture_sizes)
+
+
+def test_a_configuration_is_frozen() -> None:
+    c = C.load(NAME)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        c.world = 1  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        c.engine["max_num_seqs"] = 1  # type: ignore[index]
+
+
+def test_an_unknown_name_is_refused() -> None:
+    e = refused("unsupported-configuration", C.load, "no-such-configuration")
+    assert NAME in e.detail
+
+
+def fields(table: dict[str, Any], prefix: str) -> list[str]:
+    out = []
+    for k, v in table.items():
+        out.append(f"{prefix}.{k}")
+        if isinstance(v, dict) and k not in ("engine", "environment", "libraries"):
+            out += fields(v, f"{prefix}.{k}")
+    return out
+
+
+def at(entries: dict[str, Any], dotted: str) -> tuple[dict[str, Any], str]:
+    *path, key = dotted.split(".")
+    table = entries
+    for k in path:
+        table = table[k]
+    return table, key
+
+
+@pytest.mark.parametrize("field", fields(SUPPORTED[NAME], NAME))
+def test_every_missing_field_is_refused_by_name(tmp_path: Path, field: str) -> None:
+    entries = copy.deepcopy(SUPPORTED)
+    table, key = at(entries, field)
+    del table[key]
+    e = refused("configuration-malformed", read, tmp_path, entries)
+    assert key in e.detail
+
+
+@pytest.mark.parametrize("table", ["", ".checkpoint", ".build", ".drafting"])
+def test_an_unknown_field_is_refused_by_name(tmp_path: Path, table: str) -> None:
+    entries = copy.deepcopy(SUPPORTED)
+    at(entries, f"{NAME}{table}.x")[0]["stated_nowhere"] = 1
+    e = refused("configuration-malformed", read, tmp_path, entries)
+    assert "stated_nowhere" in e.detail
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("world", 0), ("world", "8"), ("world", True), ("mode", "eager"), ("kv_cache_dtype", "auto"), ("card", "no-such-card"),
+    ("capture_sizes", [12, 6]), ("capture_sizes", [6, 6]), ("capture_sizes", [0]), ("evidence", ["a", "a"]),
+    ("evidence", "a"), ("drafting", None), ("drafting", {"method": "ngram", "tokens": 3}),
+    ("drafting", {"method": "mtp", "tokens": 0}), ("checkpoint.revision", "aca966e4"),
+    ("checkpoint.config_sha512", "D7" * 64), ("build.vllm", "d9105ea80"), ("build.libraries", {"torch": 2}),
+    ("engine", {"max_num_seqs": 1.5}), ("environment", {"VLLM_USE_V2_MODEL_RUNNER": 1}),
+])
+def test_a_mistyped_field_is_refused_by_name(tmp_path: Path, field: str, value: Any) -> None:
+    entries = copy.deepcopy(SUPPORTED)
+    table, key = at(entries, f"{NAME}.{field}")
+    if value is None:
+        table[key] = "None"
+    else:
+        table[key] = value
+    e = refused("configuration-malformed", read, tmp_path, entries)
+    assert key in e.detail or str(value) in e.detail
+
+
+def test_no_drafting_is_stated_as_none(tmp_path: Path) -> None:
+    entries = copy.deepcopy(SUPPORTED)
+    entries[NAME]["drafting"] = "none"
+    assert read(tmp_path, entries).drafting is None
+
+
+def test_a_card_is_read_from_its_data_sheet(tmp_path: Path) -> None:
+    sku = SUPPORTED[NAME]["card"]
+    sheet = tomllib.loads((C.CARDS / f"{sku}.toml").read_text())
+    sheet["sm"]["count"]["value"] = 7
+    (tmp_path / f"{sku}.toml").write_text(dump(sheet))
+    assert C.card(sku, tmp_path).sms == 7
+    del sheet["arch"]
+    (tmp_path / f"{sku}.toml").write_text(dump(sheet))
+    assert "arch" in refused("configuration-malformed", C.card, sku, tmp_path).detail
+
+
+def test_a_data_sheet_of_another_card_is_refused(tmp_path: Path) -> None:
+    sku = SUPPORTED[NAME]["card"]
+    other = next(p for p in sorted(C.CARDS.glob("*.toml")) if p.stem != sku and "kind = \"gpu\"" in p.read_text())
+    (tmp_path / f"{sku}.toml").write_text(other.read_text())
+    refused("configuration-malformed", C.card, sku, tmp_path)

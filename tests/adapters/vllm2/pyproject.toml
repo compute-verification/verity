@@ -1,0 +1,10 @@
+# The suite of the vLLM adapter's package `verity_vllm2` (adapters/vllm/verity_vllm2).
+[tool.pytest.ini_options]
+testpaths = ["."]
+addopts = "-q -p no:cacheprovider"
+
+[tool.verity.tests]
+# test_layout.py and test_refusals.py parse every file of the package; test_configuration.py reads every card's data sheet
+# and the fixture registry; test_layout.py reads the data sheets for the names no code may spell
+inputs = ["adapters/vllm/verity_vllm2", "adapters/vllm/supported.toml", "calibration/hardware/cards", "artifacts.json",
+          "verity", "library/circuits/op_circuits"]
