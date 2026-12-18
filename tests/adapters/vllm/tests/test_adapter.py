@@ -26,16 +26,16 @@ from tests import fake_vllm
 from tests.compiler.test_joined import BOTH, REGISTERED
 from tests.recorder.test_carried_pool import BLOCK_BYTES, edge_dir, rows_of, worker
 from verity_vllm import adapter as A
-from verity_vllm.replay import served_block as SB
-from verity_vllm.replay.fold import processes as FP
-from verity_vllm.recorder import step_trace as ST
-from verity_vllm.recorder import carried_pool as P
-from verity_vllm.recorder import epoch_plugin as EP
-from verity_vllm.recorder.epoch_log import Log
-from verity_vllm.replay import epoch_record as R
+from verity_vllm.base import schema_ids as IDS
 from verity_vllm.compiler.epoch_circuit import Compiler, compile_records, read
 from verity_vllm.compiler.phi import workload_phi
-from verity_vllm.base import schema_ids as IDS
+from verity_vllm.recorder import carried_pool as P
+from verity_vllm.recorder import epoch_plugin as EP
+from verity_vllm.recorder import step_trace as ST
+from verity_vllm.recorder.epoch_log import Log
+from verity_vllm.replay import epoch_record as R
+from verity_vllm.replay import served_block as SB
+from verity_vllm.replay.fold import processes as FP
 
 CLASS_G_ROW = "glm53__fp8__h200__tp8__b8__i256__o32__mixed-arrivals__greedy__eager"
 GREEDY = {"temperature": 0.0, "max_tokens": 3}

@@ -14,14 +14,14 @@ second interface to the prover beside `adapter.py`.
 
 | piece | what it is | where |
 | --- | --- | --- |
-| the interface | `Adapter`: the registration inputs, and each epoch's advice, circuit description and block values | `verity_vllm/adapter.py` |
+| the interface | `Adapter`: the registration inputs, and each epoch's advice, circuit in Core's form and block values | `verity_vllm/adapter.py` |
 | what it serves | the one model at its revision and precision, its window class, and the door that reads a dataset through | `verity_vllm/serves.py`, `serves.json` |
 | base | the refusal type, the logger, the environment settings, the schema ids | `verity_vllm/base/` |
 | models | each family's declared facts, the checkpoints' configs and pins, the workload files | `verity_vllm/models/`, `manifests/`, `workloads/` |
 | dispatch | the declared target (`TargetProfile`), the cards and devices, and the kernel each call runs | `verity_vllm/dispatch/` |
 | the recorder | vLLM plugins in the engine core: the step trace, the epoch's advice and values, the cut at each boundary | `verity_vllm/recorder/` |
 | the compiler | the registered compiler: a workload's facts φ, and the advice compiled into the circuit description | `verity_vllm/compiler/` |
-| the replay | a second engine that re-runs a block from its first boundary, and the fold of its log into Calls | `verity_vllm/replay/` |
+| the replay | the adapter's record of an epoch, a second engine that re-runs a block from its first boundary, and the fold of its log into Calls | `verity_vllm/replay/` |
 | the checks | completeness checks: each Call evaluated on its captured operands and held to its results | `verity_vllm/check/` |
 | the tracer | the vLLM half of the PyTorch-to-circuit translator; no piece imports it | `verity_vllm/tracing/` |
 | its circuits | the Definitions the compiler names | `library/circuits/op_circuits/` |
@@ -47,8 +47,8 @@ Fixed for every implementation: the interface (`adapter.py`), the advice's recor
   through the door (`serves.door`); the engine's declared target.
 - From the configuration: the window class, and the workload's facts φ (`compiler/phi.py`).
 - It gives, to the prover only: the compiler by digest, its advice's format and length limit and the registered
-  values; then each epoch's advice, its circuit description (`compiler(advice)`) and the values of each block asked
-  for (`Epoch.materialize_io`).
+  values; then each epoch's advice, its circuit in Core's form (`compiler(advice)`, joined from its ranks) and the
+  values of each block of its partition asked for (`Epoch.materialize_io`).
 
 ## Try it
 
@@ -56,4 +56,4 @@ Fixed for every implementation: the interface (`adapter.py`), the advice's recor
 uv run pytest tests/adapters/vllm/tests/test_adapter.py
 ~~~
 
-The interface on an epoch's record written by hand, with stand-ins for the replay: `18 passed`, with no GPU.
+The interface on an epoch's record written by hand, with stand-ins for the replay: `25 passed`, with no GPU.

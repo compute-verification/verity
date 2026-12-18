@@ -5,7 +5,7 @@
 order: within a step each rank's calls keep the order its wires state them in, and of the ranks whose next call reads
 nothing not yet placed, the least rank's goes next, so a call that reads a peer's part of a collective follows that part.
 The calls of a step depend on no later step's, so a root call keeps its place as the epoch grows. Each root call is a
-`Call`: its rank, its engine step, its template and its unit there (the adapter's stage-two block), its Definition, and
+`Call`: its rank, its engine step, its template and its unit there (`replay.epoch_record.StageTwo`), its Definition, and
 each operand's sources (`Source`) as the step's wires state them in full (`wiring.expand`'s ``whole``).
 
 `translate` gives the circuit: each Definition one template, its units rank by rank (rank r's after rank r - 1's, the

@@ -5,13 +5,13 @@ the residual and normed (``AllReduceRmsNormMnnvl_v1``, two outputs, each rank's 
 from __future__ import annotations
 
 import pytest
-
+from op_circuits.registry import tp_allreduce as AR
 from verity.circuits import partition_object as PO
 from verity.circuits.codec import descriptor_id
 from verity.circuits.defs import bind
 from verity.circuits.ops import gemm as G
 from verity.commitments.periods import interface as I
-from op_circuits.registry import tp_allreduce as AR
+
 from verity_vllm.compiler import joined as J
 from verity_vllm.compiler.epoch_circuit import read
 from verity_vllm.compiler.wiring import named

@@ -1,25 +1,27 @@
 """One epoch of an arm that records one (`serve_tax`'s ``prod-epoch``) taken through the protocol's four steps over the
-adapter's interface (`verity_vllm.adapter`), and what each step took.
+adapter (`verity_vllm.adapter`) and its own record of the epoch (`verity_vllm.replay.epoch_record`), and what each step
+took. Its blocks are the record's, stage-one blocks and calls, which serve on epochs whose circuit Core's form does not
+state yet (`Epoch.circuit`'s refusals).
 
     epoch.py --arm-dir OUT/prod-epoch [--checkpoint DIR] [--tp N] [--card SKU] [--stage-one N] [--stage-two N]
              [--interior-steps N] [--workers N] [--fold-s S] [--coin HEX] [--check] [--release] --private DIR --out DIR
 
 1. Registration: the adapter's (`Adapter.registration_inputs`), its compiler registered for φ (`phi_of`).
-2. Serving, which is over: the circuit description compiled from the advice (`Epoch.circuit`), timed against the
-   engine's own steps; every stage-one block's input and output values read back from storage
-   (`Epoch.materialize_io`) and committed, a block one step of row tables (`commit`: a hiding leaf a row, on the CPU),
-   under one root over the blocks' (`verity.commitments.row_table`).
+2. Serving, which is over: the circuit description compiled from the advice (`Epoch.record`'s), timed against the
+   engine's own steps; every stage-one block's input and output values read back from storage (`EpochRecord.supply`)
+   and committed, a block one step of row tables (`commit`: a hiding leaf a row, on the CPU), under one root over the
+   blocks' (`verity.commitments.row_table`).
 3. Stage one: ``--stage-one`` blocks sampled with the coin (`verity.commitments.randomness`), one row of each opened
    against the epoch's root.
-4. Stage two: each sampled block's interior (`Epoch.interior`: every value every step's calls produced on every rank,
-   each by its SHA-512, from a replay of the block on a second engine built as the served one, eager
+4. Stage two: each sampled block's interior (`EpochRecord.interior`: every value every step's calls produced on every
+   rank, each by its SHA-512, from a replay of the block on a second engine built as the served one, eager
    (`second_engine`), which the adapter refuses unless the replay's tokens and K/V are the served ones) is
    committed, a rank a table and a step a row, before its coin; ``--stage-two`` calls are sampled among the block's
    calls as the description compiled before the coin states them (`sampled_calls`: a rank, then one unit of a
    template, each call as likely as another), and the adapter rematerializes each (two more replays): its operands and
    results, which are committed. A sampled call the description does not state (a template of no Definition, a step
-   it states no wires for) and one the adapter cannot supply (`verity_vllm.adapter.Unsupplied`) each fail the epoch
-   (``failed``, by why). With ``--check`` each supplied Call's Definition is evaluated on its recorded inputs and held
+   it states no wires for) and one the adapter cannot supply (`verity_vllm.replay.epoch_record.Unsupplied`) each fail
+   the epoch (``failed``, by why). With ``--check`` each supplied Call's Definition is evaluated on its recorded inputs and held
    to its recorded outputs (`check`), and one it does not give, or that was not evaluated, fails the epoch too. Under
    ``--interior-steps`` the first coin also samples that many steps of each sampled block, and the interior committed
    before the second coin is theirs alone: the replay observes no other step, and a call outside them is never
@@ -145,7 +147,7 @@ class Rows:
 
 
 class Interior(Rows):
-    """A rank's interior of a stage-one block (`Epoch.interior`: its index and its records) as bit rows, a row a step:
+    """A rank's interior of a stage-one block (`EpochRecord.interior`: its index and its records) as bit rows, a row a step:
     the step's signature, then the record of each value its calls produced, in their order."""
 
     def __init__(self, index: Mapping[str, Any], records: Any) -> None:

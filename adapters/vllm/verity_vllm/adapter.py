@@ -1,58 +1,25 @@
-"""The vLLM adapter's interface to Verity's prover: what it registers, and each epoch's advice, circuit description and
-values. Only the prover's code calls it; the adapter commits, samples, proves and decides nothing.
+"""The vLLM adapter's interface to Verity's prover. Only the prover calls it; it commits, samples, proves and decides
+nothing.
 
-    adapter = Adapter(directory, phi, checkpoint, second=..., advice_bits=..., close_s=...)
-    adapter.registration_inputs          # the compiler, by digest, its advice's format and length limit; the
-                                         # registered values and the ranks holding each
-    epoch = adapter.begin_epoch()
-    epoch.advice.more()                  # the advice appended since the last call: everything the compiler reads
-    epoch.circuit.more()                 # the circuit description appended since: compiler(advice)
-    epoch.end_epoch()                    # returns once the advice ends with its close and the description is
-                                         # compiled through it
-    epoch.materialize_io(blocks)         # {block: (inputs, outputs)}
-    epoch.release_values()               # stops recording and replay, and deletes what the adapter kept of the
-                                         # epoch's values; the advice and the description stay
+    adapter = Adapter(directory, phi, checkpoint, second=..., advice_bits=..., registered=...)
+    adapter.registration_inputs     # the compiler by digest, its advice's format and length limit, the registered values
+    epoch = adapter.begin_epoch()   # the epoch the serving engine core records in `directory`
+    epoch.advice                    # the advice as it grows (`recorder.epoch_log.Log`)
+    epoch.end_epoch()               # returns once the advice ends with its close and is compiled through it
+    epoch.circuit                   # compiler(advice) in Core's form (`compiler.joined.Joined`)
+    epoch.materialize_io(blocks)    # {block: (inputs, outputs)}, a block (level, lo, hi) of the circuit's partition
+    epoch.release_values()          # stops recording and replay and deletes the values; the advice stays
 
-An epoch is a stored record, a directory another process reads too: the serving engine core writes its advice, the
-request values beside it and the K/V cache at each boundary there (`recorder.epoch_plugin`, under vLLM's own server),
-and `Epoch.circuit` compiles the advice into the description beside it (`compiler.epoch_circuit`), in the
-caller's process and never on the engine's thread. One engine core records one epoch.
+`Adapter.recorded(directory)` reads back an epoch another process records. `epoch.circuit` is the description the
+registered compiler appends (`compiler.epoch_circuit`) joined from its ranks (`compiler.joined.translate`): a coarse block
+is a stage-one block's root calls, a fine block one root call. It raises `base.errors.Refused`, naming each refusal,
+where the translation cannot state the description. A block's values come from the adapter's own record of the epoch
+(`replay.epoch_record`, `Epoch.record`): a stage-one block's from storage, a root call's from replays on a second engine.
 
-Of the two logs, `recorder.epoch_plugin.ADVICE` is the advice, charged at its length: the scheduler's choices, and
-of each request only what the compiler reads (its prompt's length, the kinds of its sampling, when it finished).
-`recorder.epoch_plugin.VALUES` is values, which enter a block through its ports and are never advice: each request's
-prompt ids, sampling parameters and end token, by request, and the ids each step emitted and the stop each request
-finished at, by step (`recorder.step_trace.split`). The adapter joins the two (`recorder.step_trace.joined`); an epoch
-recorded as one log, without `VALUES`, holds the values in the advice's records.
-
-A stage-one block (`StageOne`) is the engine steps between two boundaries. Its values come from storage: in, the K/V
-cache at its first boundary (the cache's index, and for each cached block the boundary whose pages hold its rows: the
-output of an earlier block), the requests open there (each with its prompt, its sampling, the tokens it has emitted
-and its sampler's state) and the requests that arrive in it; out, the K/V pages it wrote, the cache's index at its
-last boundary, the tokens it emitted and the requests open there.
-
-A stage-one block's interior (`Epoch.interior`) is what its steps computed on each rank: of each step, every value
-its calls produced, in the order they produced them, each by its SHA-512. It comes from a replay of the block on a
-second engine (`replay.window_rerun`), started once: the engine loads the K/V cache at the block's first boundary and
-runs its steps as the advice has them, its observer hashing each value on the way and keeping none
-(`replay.capture`'s digests); an interior of some of the block's steps observes those alone. A replay whose tokens or whose K/V at the last boundary are not the served ones is
-refused. Before the first replay of a block that a second engine records, it runs the block once unobserved: what an
-engine builds at first use is then built, and each replay starts where a run of the block left the engine.
-
-A stage-two block (`StageTwo`) is one call of the description, named before any replay: on one rank, one unit of one
-template, however many results it has. The description's step record that holds the unit says which stage-one block
-holds it, and `calls` lists a block's calls with why the description states none of some: a template of no Definition
-(a gap), or a step it states no wires for. A stated call's values, its operands and results in its Definition's port
-order, come from two more replays of its stage-one block: one logs the steps that hold the asked calls, which
-`replay.recorded` folds to Calls of Definitions (`name_calls`), and one keeps the views those Calls read
-(`read_calls`). Unit i of a template in a step is the step's Call i of the template's Definition at the rank, in the
-order the engine launched them, of a fold whose units at the step are the ones the description's wires expand to.
-Both replays hash the steps they log, and one that numbers a step's calls otherwise than the other is refused.
-`materialize_io` supplies every block asked for or raises `Unsupplied`, naming each it cannot supply and why.
-
-A step the description wires states its units by a wiring over segments (`compiler.wiring`): `expand` gives its
-units at a rank, in the form a logged step's template holds them (``TEMPLATES``), `digest` is what the two are held to
-by, and `first_difference` says where they part.
+Not yet: a coarse block's values are its stage-one block's record (K/V pages, requests, tokens), not the values on the
+wires that cross it, and a fine block's are its call's operand and result words by port, not Core's packed rows; a
+registered value of several leaf widths (the served weights) has no size ``registered`` can state, so a description
+whose calls read one is refused.
 """
 from __future__ import annotations
 
@@ -70,7 +37,13 @@ from verity_vllm.compiler.epoch_circuit import Compiler, read
 from verity_vllm.compiler.joined import Joined, translate
 from verity_vllm.compiler.phi import Phi
 from verity_vllm.recorder.epoch_log import Log
-from verity_vllm.replay.epoch_record import EpochRecord, StageOne, StageTwo, Unsupplied, Values
+from verity_vllm.replay.epoch_record import (
+    EpochRecord,
+    StageOne,
+    StageTwo,
+    Unsupplied,
+    Values,
+)
 
 __all__ = ["Adapter", "Block", "Epoch", "RegistrationInputs", "Unsupplied", "Values"]
 

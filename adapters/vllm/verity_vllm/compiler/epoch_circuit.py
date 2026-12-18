@@ -45,8 +45,8 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
-from verity_vllm.models.model_description import SparseMLA, describe
-from verity_vllm.recorder.step_trace import record_line, sampling_kinds, split
+from verity_vllm.base.schema_ids import EPOCH_ADVICE_SCHEMA as ADVICE_SCHEMA
+from verity_vllm.base.schema_ids import EPOCH_CIRCUIT_SCHEMA as SCHEMA
 from verity_vllm.compiler import served_needs
 from verity_vllm.compiler.phi import Phi
 from verity_vllm.compiler.served_needs import Need
@@ -55,8 +55,8 @@ from verity_vllm.compiler.served_wires import (
     registered_weight_fields,
 )
 from verity_vllm.compiler.wiring import expand, named
-from verity_vllm.base.schema_ids import EPOCH_ADVICE_SCHEMA as ADVICE_SCHEMA
-from verity_vllm.base.schema_ids import EPOCH_CIRCUIT_SCHEMA as SCHEMA
+from verity_vllm.models.model_description import SparseMLA, describe
+from verity_vllm.recorder.step_trace import record_line, sampling_kinds, split
 
 if TYPE_CHECKING:
     from verity_vllm.compiler.step_needs import StepNeeds
