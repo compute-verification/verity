@@ -159,12 +159,13 @@ class _OnImport(importlib.abc.MetaPathFinder):
         spec = importlib.machinery.PathFinder.find_spec(name, path)
         if spec is None or spec.loader is None or not hasattr(spec.loader, "exec_module"):
             return spec
-        self.disarm()
         run = spec.loader.exec_module
 
         def exec_module(module: ModuleType) -> None:
             run(module)
-            self.undo.append(_wrap(module, self.site, self.make))
+            if self in sys.meta_path:       # a spec found and never executed (`importlib.util.find_spec`) wraps nothing
+                self.disarm()
+                self.undo.append(_wrap(module, self.site, self.make))
         spec.loader.exec_module = exec_module  # type: ignore[method-assign]
         return spec
 

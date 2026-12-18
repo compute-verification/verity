@@ -1,0 +1,238 @@
+"""The recorder on stand-ins for vLLM's objects: the hooks install, refuse and restore by name; a stand-in scheduler's
+calls become advice records that read back, with rows in the model runner's order or a refusal; the header states the
+device, pins and settings; and a boundary's index and rows read back as they were copied out."""
+
+from __future__ import annotations
+
+import dataclasses
+import struct
+import sys
+import tomllib
+from collections.abc import Iterator
+from pathlib import Path
+from types import ModuleType, SimpleNamespace as NS
+from typing import Any
+
+import pytest
+import torch
+
+from verity_vllm2 import advice as A
+from verity_vllm2 import configuration as C
+from verity_vllm2.errors import Refused
+from verity_vllm2.recorder import boundary as B
+from verity_vllm2.recorder import hooks as H
+from verity_vllm2.recorder import pins as P
+from verity_vllm2.recorder import plugin
+from verity_vllm2.recorder import trace as T
+from verity_vllm2.store import Layout
+
+CONFIGURATION = C.load(next(iter(tomllib.loads(C.SUPPORTED.read_text()))))
+BUILD = "stand-in"
+
+
+@pytest.fixture
+def sites(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[ModuleType]:
+    """A stand-in module imported now and one on the path imported later, each with sites at `BUILD`."""
+    now = ModuleType("standin_now")
+    now.Thing = type("Thing", (), {"run": lambda self, x: x + 1, "fixed": staticmethod(lambda x: x * 2)})
+    (tmp_path / "standin_later.py").write_text("def entry(x):\n    return x - 1\n")
+    monkeypatch.setitem(sys.modules, "standin_now", now)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(H, "SITES", (
+        H.HookSite(build=BUILD, role="run", module="standin_now", attribute="Thing.run", kind="around"),
+        H.HookSite(build=BUILD, role="fixed", module="standin_now", attribute="Thing.fixed", kind="around"),
+        H.HookSite(build=BUILD, role="gone", module="standin_now", attribute="Thing.gone", kind="around"),
+        H.HookSite(build=BUILD, role="later", module="standin_later", attribute="entry", kind="pin")))
+    yield now
+    sys.modules.pop("standin_later", None)
+
+
+def double(original: Any) -> Any:
+    return lambda *a: 2 * original(*a)
+
+
+def test_install_wraps_each_site_and_restores_it(sites: ModuleType) -> None:
+    restore = H.install(BUILD, {"run": double, "fixed": double})
+    assert sites.Thing().run(1) == 4 and sites.Thing.fixed(3) == 12
+    assert H.in_force(BUILD, ("run", "fixed"))
+    restore()
+    assert sites.Thing().run(1) == 2 and sites.Thing.fixed(3) == 6 and not H.in_force(BUILD, ("run",))
+
+
+def test_a_missing_site_is_refused_by_name_before_anything_is_wrapped(sites: ModuleType) -> None:
+    run = sites.Thing.run
+    with pytest.raises(Refused) as e:
+        H.install(BUILD, {"run": double, "gone": double})
+    assert e.value.reason == "hook-site-missing" and "standin_now.Thing.gone" in e.value.detail
+    assert sites.Thing.run is run
+    with pytest.raises(Refused, match="hook-site-missing"):
+        H.install(BUILD, {"unlisted": double})
+
+
+def test_a_site_imported_later_is_wrapped_at_its_import(sites: ModuleType) -> None:
+    restore = H.install(BUILD, {"later": double})
+    assert "standin_later" not in sys.modules and H.in_force(BUILD, ("later",))
+    import standin_later  # type: ignore[import-not-found]
+
+    assert standin_later.entry(5) == 8
+    restore()
+    assert standin_later.entry(5) == 4
+
+
+def test_every_pin_and_recorder_role_has_one_site_at_the_supported_build() -> None:
+    keys = [(s.build, s.role) for s in H.SITES]
+    assert len(keys) == len(set(keys))
+    assert set(P.required(CONFIGURATION)) == {p.name for p in P.PINS}
+    for role in (*T._SCHEDULER_ROLES, "engine-core-init", "engine-core-step", "engine-core-step-batch-queue",
+                 "block-pool-new-blocks"):
+        assert H.site(CONFIGURATION.build.vllm, role).kind == "around"
+
+
+def first(capture_sizes: tuple[int, ...] = (8, 16)) -> A.Header:
+    c = CONFIGURATION
+    return A.Header(configuration=c.name, vllm=c.build.vllm, libraries={}, devices=(), mode=c.mode,
+                    kv_cache_dtype=c.kv_cache_dtype, drafting=None, capture_sizes=capture_sizes, engine={},
+                    environment={}, pins=())
+
+
+class Scheduler:
+    """vLLM's scheduler as the trace's wraps see it: the four calls, each run through the wraps."""
+
+    def __init__(self, trace: T.Trace | None) -> None:
+        self.requests: dict[str, Any] = {}
+        self.trace = trace
+        wraps = T.scheduler_wrappers(lambda s: self.trace if s is self else None)
+        self.add = wraps["scheduler-add-request"](lambda s, r: s.requests.__setitem__(r.request_id, r))
+        self.schedule = wraps["scheduler-schedule"](lambda s, out: out)
+        self.update = wraps["scheduler-update-from-output"](lambda s, out, runner, outs: outs)
+        self.finish = wraps["scheduler-finish-requests"](lambda s, ids, status, done: done)
+
+
+def request(rid: str, prompt: list[int], temperature: float = 0.0, seed: int | None = None) -> NS:
+    return NS(request_id=rid, all_token_ids=prompt, sampling_params=NS(temperature=temperature, seed=seed))
+
+
+def output(new: dict[str, int], cached: dict[str, int], scheduled: dict[str, int],
+           drafts: dict[str, list[int]] | None = None) -> NS:
+    return NS(num_scheduled_tokens=scheduled, total_num_scheduled_tokens=sum(scheduled.values()),
+              scheduled_new_reqs=[NS(req_id=r, num_computed_tokens=n) for r, n in new.items()],
+              scheduled_cached_reqs=NS(req_ids=list(cached), num_computed_tokens=list(cached.values()),
+                                       resumed_req_ids=set()),
+              preempted_req_ids=None, scheduled_spec_decode_tokens=drafts or {})
+
+
+def emitted(*outs: tuple[str, list[int], int | None]) -> dict[int, NS]:
+    return {0: NS(outputs=[NS(request_id=r, new_token_ids=t, finish_reason=f) for r, t, f in outs])}
+
+
+def epoch(tmp_path: Path) -> tuple[Layout, Any, T.Trace]:
+    layout = Layout(tmp_path / "0")
+    layout.directory.mkdir()
+    out = open(layout.advice, "xb")
+    return layout, out, T.Trace(None, layout, out, first())  # type: ignore[arg-type]
+
+
+def test_scheduler_calls_become_advice_that_reads_back(tmp_path: Path) -> None:
+    """Choices only: arrivals, spans in the model runner's order, cache hits, padding to a capture size, finishes;
+    the prompt and the emitted tokens go to the store's value files as 32-bit words."""
+    layout, out, trace = epoch(tmp_path)
+    s = Scheduler(trace)
+    trace.scheduler = s
+    s.add(s, request("a", [5, 6, 7]))
+    s.add(s, request("b", [8, 9], temperature=0.7, seed=3))
+    o = s.schedule(s, output({"a": 0, "b": 1}, {}, {"a": 3, "b": 1}))
+    s.update(s, o, NS(req_ids=["b", "a"], sampled_token_ids=[[1], [2]]), emitted(("a", [11], None), ("b", [12], 0)))
+    o = s.schedule(s, output({}, {"a": 3}, {"a": 1}))
+    s.update(s, o, NS(req_ids=["a"], sampled_token_ids=[[3]]), emitted(("a", [13], None)))
+    s.finish(s, ["a"], None, [NS(request_id="a", get_finished_reason=lambda: 2)])
+    trace.close()
+    out.close()
+    records = [A.parse(line + b"\n") for line in layout.advice.read_bytes().splitlines()]
+    assert records[1:] == [
+        A.Arrive(request=0, before_step=0, prompt_tokens=3, sampling=A.Sampling.GREEDY, seed=None),
+        A.Arrive(request=1, before_step=0, prompt_tokens=2, sampling=A.Sampling.RANDOM, seed=3),
+        A.Step(step=0, spans=(A.Span(request=1, start=1, length=1), A.Span(request=0, start=0, length=3)),
+               cached={1: 1}, preempted=(), launch_tokens=8),
+        A.Finish(request=1, after_step=0, reason="stop"),
+        A.Step(step=1, spans=(A.Span(request=0, start=3, length=1),), cached={}, preempted=(), launch_tokens=8),
+        A.Finish(request=0, after_step=1, reason="abort"),
+        A.Close(before_step=2)]
+    assert layout.prompt(0).read_bytes() == struct.pack("<3I", 5, 6, 7)
+    assert layout.emitted(0).read_bytes() == struct.pack("<4I", 0, 11, 1, 13)
+
+
+def test_rows_outside_the_model_runners_order_are_refused(tmp_path: Path) -> None:
+    _, _, trace = epoch(tmp_path)
+    s = Scheduler(trace)
+    trace.scheduler = s
+    s.add(s, request("a", [1]))
+    s.add(s, request("b", [2]))
+    o = s.schedule(s, output({"a": 0, "b": 0}, {}, {"a": 1, "b": 1}))
+    with pytest.raises(Refused, match="advice-malformed: step 0"):
+        s.update(s, o, NS(req_ids=["a"], sampled_token_ids=[[1]]), emitted())
+
+
+def test_a_step_scheduled_before_drafts_were_checked_starts_at_the_accepted_count(tmp_path: Path) -> None:
+    """Under async scheduling the scheduler counts every draft token of the step in flight as accepted."""
+    layout, out, trace = epoch(tmp_path)
+    s = Scheduler(trace)
+    trace.scheduler = s
+    s.add(s, request("a", [1, 2]))
+    o0 = s.schedule(s, output({"a": 0}, {}, {"a": 2}))
+    o1 = s.schedule(s, output({}, {"a": 2}, {"a": 4}, drafts={"a": [0, 0, 0]}))
+    o2 = s.schedule(s, output({}, {"a": 6}, {"a": 4}))
+    s.update(s, o0, NS(req_ids=["a"], sampled_token_ids=[[1]]), emitted(("a", [1], None)))
+    s.update(s, o1, NS(req_ids=["a"], sampled_token_ids=[[1, 2]]), emitted(("a", [1, 2], None)))
+    s.update(s, o2, NS(req_ids=["a"], sampled_token_ids=[[1]]), emitted(("a", [3], None)))
+    trace.close()
+    out.close()
+    steps = [r for r in map(lambda x: A.parse(x + b"\n"), layout.advice.read_bytes().splitlines()) if isinstance(r, A.Step)]
+    assert [s.spans[0].start for s in steps] == [0, 2, 4]
+
+
+def test_the_header_states_the_devices_pins_and_settings() -> None:
+    c = CONFIGURATION
+    major, minor = int(c.card.arch[3:-2]), int(c.card.arch[-2])
+    facts = [(r, c.card.drivers[0], major, minor, c.card.sms, tuple(P.required(c))) for r in reversed(range(c.world))]
+    engine = {**c.engine, "block_size": 64, "enable_prefix_caching": True}
+    scheduler = type(str(c.engine["scheduler"]), (), {})()
+    core = NS(scheduler=scheduler, model_executor=NS(collective_rpc=lambda f, args: facts), vllm_config=NS(
+        speculative_config=NS(method="mtp", num_speculative_tokens=c.drafting.tokens) if c.drafting else None,
+        compilation_config=NS(cudagraph_mode=NS(name="FULL_AND_PIECEWISE"), cudagraph_capture_sizes=c.capture_sizes),
+        scheduler_config=NS(max_num_seqs=engine["max_num_seqs"], max_num_batched_tokens=engine["max_num_batched_tokens"]),
+        cache_config=NS(block_size=64, enable_prefix_caching=True, cache_dtype="fp8_e4m3"),
+        model_config=NS(dtype="torch.bfloat16")))
+    environ = {**c.environment, "HOME": "/root"}
+    got = T.header(c, core, environ, {"vllm": c.build.vllm, **c.build.libraries})  # type: ignore[arg-type]
+    assert got.pins == P.required(c) and "HOME" not in got.environment and len(got.devices) == c.world
+    A.served(got, dataclasses.replace(c, engine=engine), P.required(c))
+    with pytest.raises(Refused, match="setting-mismatch"):
+        A.served(T.header(c, core, {**environ, "NCCL_ALGO": "Ring"}, {"vllm": c.build.vllm, **c.build.libraries}),
+                 dataclasses.replace(c, engine=engine), ())
+
+
+def test_a_boundary_reads_back_as_it_was_copied_out(tmp_path: Path) -> None:
+    """Both KV layouts vLLM allocates: one part of whole blocks (block-major) and one part a layer (layer-major)."""
+    blocks = 6
+    buffer = torch.arange(blocks * 2 * 8, dtype=torch.uint8)
+    block_major = [buffer.view(blocks, 2, 8)[:, i] for i in range(2)]
+    layer_major = list(buffer.view(2, blocks, 8))
+    layout = Layout(tmp_path / "0")
+    for caches, parts in ((block_major, (16,)), (layer_major, (8, 8))):
+        where = layout.boundary(0)
+        where.mkdir(parents=True, exist_ok=True)
+        assert B.copy_out(caches, blocks, [1, 4], where / "rank-0") == parts
+        state = B.KvState(boundary=0, before_step=0, waiting=(B.Held(request=0, outputs=2, preempted=True),),
+                          pool=B.Pool(blocks=blocks, null=0, hashes={1: ("ab", 16)}, cache=(("ab", 1), ("cd", (4,))),
+                                      more={}, free=(2, 3)), preempted=(0,), rows={1: 0, 4: 0}, parts=parts)
+        (where / B.INDEX).write_text(B._index(state))
+        assert B.read_boundary(layout, 0) == state
+        rows = {(ids, part): data for ids, part, data in B.read_rows(layout, state, 0)}
+        for part, view in enumerate(B._parts(caches, blocks)):
+            assert rows[((1, 4), part)] == bytes(view[[1, 4]].numpy().tobytes())
+
+
+def test_the_plugins_setting_is_refused_by_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(plugin.ENV, '{"configuration": "x", "store": "/s"}')
+    with pytest.raises(Refused, match="configuration-malformed"):
+        plugin.register()
