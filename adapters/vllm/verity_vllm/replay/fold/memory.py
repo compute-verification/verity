@@ -82,7 +82,6 @@ from verity.circuits.refs import (
     Strided,
     broadcast,
     concat,
-    runs,
     spell,
 )
 
@@ -165,14 +164,6 @@ def geometry_refs(space: str, idx: int, base: int, shape: tuple[int, ...], strid
         return spell(shape[-1], [(space, idx, base, strides[-1], tuple(zip(shape[-2::-1], strides[-2::-1])))])
     n0, s0 = shape[0], strides[0]
     return Concat([geometry_refs(space, idx, base + i * s0, shape[1:], strides[1:]) for i in range(n0)])
-
-
-
-
-def access_runs(refs: Refs | list | None) -> list | None:
-    """An access journal entry's refs as `runs()` lists: the fold keeps the `Refs` it read (shared with the instances, where a
-    transposed weight's runs would be one per element); a list is already runs."""
-    return runs(refs) if isinstance(refs, Refs) else refs
 
 
 def _nested(view: ViewDesc) -> bool:

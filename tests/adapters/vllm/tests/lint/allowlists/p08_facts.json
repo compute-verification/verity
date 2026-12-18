@@ -1,7 +1,6 @@
 {
   "rule": "P8 (model and target facts live in their homes)",
   "entries": [
-    {"file": "verity_vllm/check/fold_compare.py", "kind": "layer-class", "symbol": "compare_boundary", "detail": "RMSNorm"},
     {"file": "verity_vllm/tracing/derive_examples.py", "kind": "layer-class", "symbol": "<module>", "detail": "GPT2Attention"},
     {"file": "verity_vllm/tracing/derive_examples.py", "kind": "layer-class", "symbol": "<module>", "detail": "HFDecoderLayer"},
     {"file": "verity_vllm/tracing/derive_examples.py", "kind": "layer-class", "symbol": "<module>", "detail": "RMSNorm"},
