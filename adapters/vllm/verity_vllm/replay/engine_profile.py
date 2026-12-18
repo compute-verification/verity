@@ -1,9 +1,9 @@
-"""Execution profile (CONTRACT.md §2 / §2.1) of the engines the adapter builds.
+"""Execution profile of the engines the adapter builds.
 
 Everything that decides *what vLLM runs* lives here so that every engine is
-constructed from one place.  The declared flags are ``engine.env.ENGINE``, each with
-its reason in ``engine.env.REASONS``; batch invariance is the row's execution label's
-(``engine.served``), and a served Commit reads every switch back (``engine.served.require``).
+constructed from one place.  The declared flags are ``recorder.env.ENGINE``, each with
+its reason in ``recorder.env.REASONS``; batch invariance is the row's execution label's
+(``recorder.served``), and a served Commit reads every switch back (``recorder.served.require``).
 
 Import this module *before* ``vllm`` so the environment is set first.
 """

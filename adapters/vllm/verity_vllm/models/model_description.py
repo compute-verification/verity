@@ -130,7 +130,7 @@ class ModelDescription:
         return next((L for L, layer in enumerate(self.layers) if isinstance(layer.ffn, MoE)), self.NL)
 
     def weights_type(self, world: int, kv_cache_dtype: str, scale_layout: str) -> RecordType:
-        """The weights one rank of ``world`` registers (`program.model.weights_type`), the block-FP8 scales in ``scale_layout``
+        """The weights one rank of ``world`` registers (`models.model.weights_type`), the block-FP8 scales in ``scale_layout``
         and, under ``kv_cache_dtype`` fp8 on latent attention, the cache's ``k_scale``."""
         from verity_vllm.models.model import weights_type
         C, _ = configuration(self.source, world=world)
@@ -198,7 +198,7 @@ def quant_contract(cfg: Mapping[str, Any], arch: str) -> dict[str, Any] | None:
 
 def configuration(cfg: Mapping[str, Any], *, world: int = 1, repo: str | None = None,
                   revision: str | None = None) -> tuple[dict[str, Any], dict[str, str]]:
-    """`(C, provenance)`: `program.model.config_of` over the rank-local ``cfg`` at one rank of ``world`` with its family's rules and
+    """`(C, provenance)`: `models.model.config_of` over the rank-local ``cfg`` at one rank of ``world`` with its family's rules and
     facts (`family_facts`), and for sparse latent attention its derived widths, dense MLP width and indexer layers."""
     fam = FF.facts_for(dict(cfg))
     from verity_vllm.models import model as analytic

@@ -14,15 +14,15 @@ values. Only the prover's code calls it; the adapter commits, samples, proves an
                                          # epoch's values; the advice and the description stay
 
 An epoch is a stored record, a directory another process reads too: the serving engine core writes its advice, the
-request values beside it and the K/V cache at each boundary there (`pipeline.epoch_plugin`, under vLLM's own server),
-and `Epoch.circuit` compiles the advice into the description beside it (`program.predict.epoch_circuit`), in the
+request values beside it and the K/V cache at each boundary there (`recorder.epoch_plugin`, under vLLM's own server),
+and `Epoch.circuit` compiles the advice into the description beside it (`compiler.epoch_circuit`), in the
 caller's process and never on the engine's thread. One engine core records one epoch.
 
-Of the two logs, `pipeline.epoch_plugin.ADVICE` is the advice, charged at its length: the scheduler's choices, and
+Of the two logs, `recorder.epoch_plugin.ADVICE` is the advice, charged at its length: the scheduler's choices, and
 of each request only what the compiler reads (its prompt's length, the kinds of its sampling, when it finished).
-`pipeline.epoch_plugin.VALUES` is values, which enter a block through its ports and are never advice: each request's
+`recorder.epoch_plugin.VALUES` is values, which enter a block through its ports and are never advice: each request's
 prompt ids, sampling parameters and end token, by request, and the ids each step emitted and the stop each request
-finished at, by step (`engine.step_trace.split`). The adapter joins the two (`engine.step_trace.joined`); an epoch
+finished at, by step (`recorder.step_trace.split`). The adapter joins the two (`recorder.step_trace.joined`); an epoch
 recorded as one log, without `VALUES`, holds the values in the advice's records.
 
 A stage-one block (`StageOne`) is the engine steps between two boundaries. Its values come from storage: in, the K/V
@@ -33,9 +33,9 @@ last boundary, the tokens it emitted and the requests open there.
 
 A stage-one block's interior (`Epoch.interior`) is what its steps computed on each rank: of each step, every value
 its calls produced, in the order they produced them, each by its SHA-512. It comes from a replay of the block on a
-second engine (`pipeline.window_rerun`), started once: the engine loads the K/V cache at the block's first boundary and
+second engine (`replay.window_rerun`), started once: the engine loads the K/V cache at the block's first boundary and
 runs its steps as the advice has them, its observer hashing each value on the way and keeping none
-(`observe.capture`'s digests); an interior of some of the block's steps observes those alone. A replay whose tokens or whose K/V at the last boundary are not the served ones is
+(`replay.capture`'s digests); an interior of some of the block's steps observes those alone. A replay whose tokens or whose K/V at the last boundary are not the served ones is
 refused. Before the first replay of a block that a second engine records, it runs the block once unobserved: what an
 engine builds at first use is then built, and each replay starts where a run of the block left the engine.
 
@@ -44,13 +44,13 @@ template, however many results it has. The description's step record that holds 
 holds it, and `calls` lists a block's calls with why the description states none of some: a template of no Definition
 (a gap), or a step it states no wires for. A stated call's values, its operands and results in its Definition's port
 order, come from two more replays of its stage-one block: one logs the steps that hold the asked calls, which
-`check.match.recorded` folds to Calls of Definitions (`name_calls`), and one keeps the views those Calls read
+`replay.recorded` folds to Calls of Definitions (`name_calls`), and one keeps the views those Calls read
 (`read_calls`). Unit i of a template in a step is the step's Call i of the template's Definition at the rank, in the
 order the engine launched them, of a fold whose units at the step are the ones the description's wires expand to.
 Both replays hash the steps they log, and one that numbers a step's calls otherwise than the other is refused.
 `materialize_io` supplies every block asked for or raises `Unsupplied`, naming each it cannot supply and why.
 
-A step the description wires states its units by a wiring over segments (`program.predict.wiring`): `expand` gives its
+A step the description wires states its units by a wiring over segments (`compiler.wiring`): `expand` gives its
 units at a rank, in the form a logged step's template holds them (``TEMPLATES``), `digest` is what the two are held to
 by, and `first_difference` says where they part.
 """
@@ -87,15 +87,15 @@ RECORDED, REPLAY = "recorded", "replay.json"
 #: a stage-one block's replays, by what each keeps: every step's values hashed, the named steps' calls logged, and the
 #: views the named Calls read
 INTERIOR, LOGGED, KEPT = "interior", "logged", "kept"
-#: the fields of a step's record a replay is read against, beside its tokens (`engine.step_trace`): the requests it
+#: the fields of a step's record a replay is read against, beside its tokens (`recorder.step_trace`): the requests it
 #: ran, each from which position and for how many tokens, those new, resumed, served from the cache and preempted in
 #: it, what each emitted, and those it finished
 STEP_FIELDS = ("rows", "new", "resumed", "cache_hit", "preempted", "emitted", "finished")
 #: in `Epoch.replays`, the unobserved run of a block before a second engine's first recorded replay of it
 WARM = "warm"
-#: the directory of an epoch's step templates (`check.match.recorded.Recorded.template`), each by its SHA-256
+#: the directory of an epoch's step templates (`replay.recorded.Recorded.template`), each by its SHA-256
 TEMPLATES = "templates"
-#: the cut's log of a serving engine core under `pipeline.epoch_plugin.CUT`, named by its process (`cut_plugin.make`)
+#: the cut's log of a serving engine core under `recorder.epoch_plugin.CUT`, named by its process (`cut_plugin.make`)
 CORE_LOG = re.compile(r"cut\.(\d+)\.jsonl")
 #: the sampling fields of an arrival that a replay does not give its engine, each with the values at which vLLM's
 #: sampler does nothing for it: a request served at another is refused
@@ -296,10 +296,10 @@ def _compiler_files() -> list[tuple[str, Path]]:
 class Adapter:
     """vLLM, attached to Verity's prover: ``directory`` is the one its serving engine core records its epoch in
     (``VERITY_EPOCH``'s ``dir``), ``phi`` the engine it serves with, ``checkpoint`` the directory of its weights, and
-    ``second(header)`` builds the second engine for replays, a `pipeline.window_rerun.Rerun` over an engine built as
+    ``second(header)`` builds the second engine for replays, a `replay.window_rerun.Rerun` over an engine built as
     the served one (``header``: the advice's first record, the served engine's configuration) that executes eagerly.
     With ``evaluate`` a replay keeps, beside a named Call's values, the weights its Definition reads, and the Call's
-    Definition is evaluated on them (`check.match.recorded.Recorded.evaluate`). ``workers`` is how many processes
+    Definition is evaluated on them (`replay.recorded.Recorded.evaluate`). ``workers`` is how many processes
     fold a replay's recordings, a step of a rank each (0: this one), each fold a process of its own: of one that ends
     without a result (killed for its memory, say), or under ``fold_s`` takes more seconds and is stopped, the step's
     values are unread. ``advice_bits`` is the public advice length limit the compiler is registered with and refuses
@@ -338,7 +338,7 @@ class Epoch:
     advice appended since; without, it reads what another process compiled. ``adapter`` gives a replay its second
     engine and the model it folds a recording under. ``replays`` holds, for each stage-one block replayed, what each
     of its replays took. Waiting for serving to stop appending (`end_epoch`, `release_values`), it looks for the
-    advice's close every `pipeline.epoch_plugin.LOOK_S` seconds of ``sleep``, and past ``close_s`` seconds of them
+    advice's close every `recorder.epoch_plugin.LOOK_S` seconds of ``sleep``, and past ``close_s`` seconds of them
     (None: no limit) refuses to wait more."""
 
     def __init__(self, directory: Path, compiler: Compiler | None = None, adapter: Adapter | None = None, *,
@@ -425,7 +425,7 @@ class Epoch:
                           f"tries again: {'; '.join(failed)}")
 
     def _advice_alone(self) -> None:
-        """Rewrite an advice recorded as one log as the advice alone (`engine.step_trace.split`): the records the
+        """Rewrite an advice recorded as one log as the advice alone (`recorder.step_trace.split`): the records the
         compiler reads are the same, and each reader of the advice reads on from the same record."""
         path = self.advice.path
         if not path.is_file():
@@ -624,7 +624,7 @@ class Epoch:
         """The interior of the stage-one block ``boundary`` opens (the module's docstring), by rank: the index of its
         steps, the block's first step 0 (each one's ``step``, its ``at`` and ``n``, its values' place among the
         records, and its ``signature``, which steps that ran the same calls on the same shapes share), and the records
-        (`observe.digests.DIGEST`: a value's call, its path there, its bytes and their SHA-512; a value too large or
+        (`replay.digests.DIGEST`: a value's call, its path there, its bytes and their SHA-512; a value too large or
         not readable on the host is listed without one). It holds no value. Under ``steps``, engine steps of the
         block, it is the interior of those steps alone, which the replay alone observes; without ``steps`` it is the
         interior the epoch last made of the block, or the whole. `materialize_io` reads none of it."""
@@ -800,7 +800,7 @@ class Epoch:
 
     def _joined(self, registered: Mapping[str, tuple[int, int]] | None = None) -> Any:
         """The closed epoch's description as one circuit joined from its ranks, with its partition and the map of its
-        calls to the stage-two blocks (`program.predict.joined.translate`); refused before the advice ends with its
+        calls to the stage-two blocks (`compiler.joined.translate`); refused before the advice ends with its
         close."""
         from verity_vllm.compiler.joined import translate
 
@@ -810,7 +810,7 @@ class Epoch:
 
     def evaluated(self) -> dict[StageTwo, dict[str, Any]]:
         """A diagnostic, under the adapter's ``evaluate``: of each stage-two block `materialize_io` supplied, its
-        Definition evaluated on its operands and held to its results (`check.match.recorded.Recorded.evaluate`:
+        Definition evaluated on its operands and held to its results (`replay.recorded.Recorded.evaluate`:
         ``compared``, ``agree``, ``first_diff``, ``why``)."""
         return dict(self._evaluated)
 

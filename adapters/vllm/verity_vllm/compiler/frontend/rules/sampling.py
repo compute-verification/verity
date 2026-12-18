@@ -14,7 +14,7 @@ an explicit `seed`, no penalties / logit bias / min_p / logprobs):
 Operand roles: `seed` is a RUNTIME input of the Program (a forward input of the wrapper, `request[r].seed` in the workload Program);
 `temperature`, `top_p` and `pos` are STRUCTURAL (the declared policy and the step's row position, constants of the Program:
 `Const32[f32 bits]`, `Const64[pos]`); `S` is the registered split count (`topp_geometry.registered_splits`), the one every served
-launch runs at (`engine.topp_pin`), emitted as `Const32[S]`, the 4th constant of the row in operand order (after temperature),
+launch runs at (`recorder.topp_pin`), emitted as `Const32[S]`, the 4th constant of the row in operand order (after temperature),
 exactly as the fold emits the observed S.  No S is a value of the live batch.  Only the logits row is a produced Program value;
 the sampled token is the family's bound output (`sampled_token_ids`).
 """

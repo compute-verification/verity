@@ -45,7 +45,7 @@ Per step (see `tree.step_events`, `resolver.resolve_step`):
 
 Identity: `CompositeDefinition("Captured", 1, ("PROFILE", "WORKLOAD"), signature, replayer(body), register=False)`
 bound to PROFILE=header.profile_id and WORKLOAD=sha256 of the canonical workload JSON, exactly the `derive.py`
-pattern (`program.replay.replayer`), so `Program(spec)` works unchanged and `Node.name` hints do not enter the digest.
+pattern (`op_circuits.replay.replayer`), so `Program(spec)` works unchanged and `Node.name` hints do not enter the digest.
 
 KV: attention operands are `GatherMany(kv_cache_view, slots per request position)` read through the memory
 model (`MemoryModel.read_rows`) — O(T) parts per instance, no separate KV identity.

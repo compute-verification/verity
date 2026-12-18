@@ -5,7 +5,7 @@ expert parallelism, eager, `VLLM_DISABLE_SHARED_EXPERTS_STREAM=1`).
 `moe_forward_shared(hidden [M,H] bf16, router_logits = hidden, shared_experts_input = hidden, input_ids, layer_name, _) -> (shared,
 routed)` folds, in `_forward_impl`'s order (fused_moe/runner/moe_runner.py:875-917), to:
 
-  the gate (`GateLinear.forward`, router/gate_linear.py:179-213; the Build's `vllm_bindings.bf16_gemm` Definition at (K=H, N=E, M) on
+  the gate (`GateLinear.forward`, router/gate_linear.py:179-213; the Build's `bindings.bf16_gemm` Definition at (K=H, N=E, M) on
   the tier `bf16_gemm_check.dispatch_sm90` names, or a `gate_spec(K, N, M, tier)` override):
     tier 4  `aten.mm.dtype(hidden, W.T, f32)` (cuBLAS)    -> Compute(spec, rows=M): (PerRow(hidden), Shared(W)) -> PerRow(scores)
     tier 1  `ll_bf16_gemm` (cuteDSL, M <= 16)             -> the same Compute over the gate weight Root, bound by its output: the kernel
@@ -108,7 +108,7 @@ CUTEDSL_MAX_TOKENS = 16
 
 def header_gate_ll_bf16(ctx: StepContext) -> bool:
     """Whether the record attests that its MoE gates took the cuteDSL `ll_bf16_gemm` tier (`RunHeader.profile["backends"]
-    ["moe_gate_ll_bf16_gemm"]`, written by `engine.run_facts` from the gates' `allow_ll_bf16_gemm`)."""
+    ["moe_gate_ll_bf16_gemm"]`, written by `replay.run_facts` from the gates' `allow_ll_bf16_gemm`)."""
     try:
         backends = (ctx.header.profile or {}).get("backends")
         return bool(backends and backends.get("moe_gate_ll_bf16_gemm") is True)
@@ -253,7 +253,7 @@ def scope_gate(node: TreeNode, ctx: StepContext, gate: TreeNode | None, before: 
     got = gate_spec(H, E, M, tier) if gate_spec is not None else served_gate_spec(target_of(ctx)[0], H, E, M, tier)
     if got is None:
         return unsupported(node, f"no registered bf16 x bf16 -> f32 gate Definition for the {tier} tier at K={H}, N={E}, M={M} "
-                                 f"(the Build's vllm_bindings.bf16_gemm route, or the profile's gate_spec)", tier=tier, K=H, N=E, M=M)
+                                 f"(the Build's bindings.bf16_gemm route, or the profile's gate_spec)", tier=tier, K=H, N=E, M=M)
     spec, kernels = got
     return at.id, Compute(spec, M, (PerRow(hidden), Shared(w)), (PerRow(scores),), (at.id,), hint=f"{hint}/gate", kernels=tuple(kernels),
                           attribution=tuple(ctx.start.rows), pattern=pattern, roots=(None, wname))
@@ -490,7 +490,7 @@ class MoEFusedSharedExpertsFp8(MoEFusedExpertsFp8):
 
 
 def served_gate_spec(tp, K: int, N: int, M: int, tier: str) -> tuple[Any, tuple[str, ...]] | None:
-    """The Build's gate Definition (`vllm_bindings.bf16_gemm.LlBf16GemmRule` / `CublasRouterRule`) at (K, N, M) on `tier`, or None
+    """The Build's gate Definition (`bindings.bf16_gemm.LlBf16GemmRule` / `CublasRouterRule`) at (K, N, M) on `tier`, or None
     when vLLM dispatches another tier there, the cuBLAS shape and M have no captured route, or the target registers no served
     `GateLinear` (`targets.router_gemm_tier`) or is batch-invariant."""
     from op_circuits.registry import bf16_gemm_check

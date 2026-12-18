@@ -1,4 +1,4 @@
-"""The exact-int8 profile's calls (`TargetProfile.int8_exact`, `engine.int8_ops`): the int8 linear's quantizer and product, and the int8
+"""The exact-int8 profile's calls (`TargetProfile.int8_exact`): the int8 linear's quantizer and product, and the int8
 attention."""
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from verity_vllm.compiler.frontend.rules.bindings.observations import (
     attn_kind_for,
 )
 
-#: `engine.int8_attention_vllm.Int8AttentionImpl`, by name: the frontend reads the instantiated layers, never the engine
+#: the int8 attention backend's impl class, by name: the frontend reads the instantiated layers, never the engine
 INT8_ATTENTION_IMPL = "Int8AttentionImpl"
 #: the FA2 pins (`ATTN_PINS`) the int8 window keeps: causal decoder attention, an unquantized cache, no ALiBi / sinks / context parallelism
 INT8_ATTN_PINS = ("attn_type", "kv_cache_dtype", "alibi_slopes", "sinks", "dcp_world_size", "pcp_world_size")
@@ -37,7 +37,7 @@ INT8_ATTN_PINS = ("attn_type", "kv_cache_dtype", "alibi_slopes", "sinks", "dcp_w
 def _int8_op(name: str) -> set:
     try:
         return {getattr(torch.ops.verity_int8, name).default}
-    except (AttributeError, RuntimeError):     # the ops exist once `engine.int8_ops` is imported (the int8 method and backend import it)
+    except (AttributeError, RuntimeError):     # the ops exist once the int8 method and backend are imported
         return set()
 
 
@@ -138,11 +138,11 @@ class Int8ScaledMmRule(OpRule):
 class Int8UnifiedAttentionRule(UnifiedAttentionWithOutputRule):
     """`vllm::unified_attention_with_output` on a layer whose OBSERVED impl is the int8 backend's (`INT8_ATTENTION_IMPL`): the call's
     rows extend the layer's history as in `UnifiedAttentionWithOutput[vllm]`, over the window of its T query rows and the S = P0 + T
-    keys so far, as `engine.int8_ops.paged_attention` computes it: per KV head g, ONE `int8_kv_quant{S,D}` (Int8KvQuant_v1) over the
+    keys so far, as the int8 backend's paged attention computes it: per KV head g, ONE `int8_kv_quant{S,D}` (Int8KvQuant_v1) over the
     head's S keys; then per query row i (position P0 + i) and head h, ONE `int8_attention_row{D,P0+i+1,SCALE}` (Int8LutAttentionRow_v1)
     over the first P0 + i + 1 rows of its KV head's Int8KvQuant_v1.  The layer's K scales (the impl's, read back when the layer is
     instantiated: `vllm_meta.attention_impls`' `int8_k_scales`) enter as one Const32 before each Call that reads one, as the Match
-    fold emits them (`observe.fold.patterns.int8`).  Under `registered_values` each row is `int8_attention_row_table`
+    fold emits them (`replay.fold.patterns.int8`).  Under `registered_values` each row is `int8_attention_row_table`
     (Int8LutAttentionRow_v2), reading the registered `exp2_lut127` the rule declares when a layer's observed impl is the int8 one."""
     info = RuleInfo("Int8UnifiedAttentionWithOutput[vllm]", 2, "state",
                     applies_to="vllm.unified_attention_with_output(query, key, value, Tensor! output, layer_name: str, None, None, kv_cache_dummy_dep?)",

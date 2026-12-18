@@ -1,4 +1,4 @@
-"""A replayed window's recording on one rank (`pipeline.window_rerun.observe`: the observer's log of the steps it saw and
+"""A replayed window's recording on one rank (`replay.window_rerun.observe`: the observer's log of the steps it saw and
 the operands and results of the steps it kept) read back as the kernel calls the fold names.
 
 `fold_recording` folds the log under the launch's profile, as `call_match.check` folds a capture. A window's recording
@@ -15,7 +15,7 @@ settings, the rows it selects) produced no value to ask for: it is evaluated whe
 
 A step of a full-size model has more tensors than a recording can keep. Such a step is recorded twice: first its log
 alone, read here with ``values=False``, where `Recorded.wanted` names what the Calls asked for read of a recording;
-then with those views alone kept (`observe.capture`'s ``snapshot_wanted``), read as any recording. `name_calls` and
+then with those views alone kept (`replay.capture`'s ``snapshot_wanted``), read as any recording. `name_calls` and
 `read_calls` are those two readings of one step of one rank's recording, each a job another process can run, for the
 Calls asked of it, each by its Definition and its place among the step's Calls of it. `Recorded.produced` says what
 the fold makes of the engine's call a value was produced under: Calls of Definitions, a gap (a call no Definition
@@ -243,7 +243,7 @@ class Recorded:
         self._top: dict[int, int] = {}
         self._op: dict[int, str] = {}
         self._step: dict[int, int] = {}
-        # each call as the log has it, and each step's start and sample (`check.match.classes` reads them)
+        # each call as the log has it, and each step's start and sample (`replay.classes` reads them)
         self.calls: dict[int, DispatchEnter | TritonLaunch] = {}
         self.starts: dict[int, StepStart] = {}
         self.samples: dict[int, SampleEnd] = {}
@@ -288,7 +288,7 @@ class Recorded:
         ``kind``: ``call``, with the Calls it folds to (``calls``, in the order the engine launched them: those of the
         Compute that consumed ``event`` where it is one with a device result, else all the call's); ``gap``, a call no
         Definition states (``why``); ``wire``, a call, or a part of one, that a Compute did not consume (what it is and
-        what holds it: `check.match.classes.value_class`); ``unread``, a call the fold failed on or the log does not
+        what holds it: `replay.classes.value_class`); ``unread``, a call the fold failed on or the log does not
         hold (``why``)."""
         top = self._top.get(event)
         if top is None:
@@ -416,7 +416,7 @@ class Recorded:
 
     def wanted(self, calls: Iterable[Mapping[str, Any]], weights: bool = False) -> dict[int, dict[str, list[list]]]:
         """Of a recording that kept no values (`fold_recording`'s ``values=False``): the views `io` reads of it for
-        ``calls``, and with ``weights`` those `evaluate` does, as `observe.capture`'s ``snapshot_wanted`` names them
+        ``calls``, and with ``weights`` those `evaluate` does, as `replay.capture`'s ``snapshot_wanted`` names them
         ({event: {path: [[offset, shape, strides, dtype]]}}). A recording of the same steps that keeps them holds what
         both read, but for a read that goes by a value, which is named here as zeros have it: the embedding's row,
         and a wide GEMM's argmax row."""
@@ -645,7 +645,7 @@ class _Views(SnapshotStore):
 
 
 def _tensors(events: Iterable[Any]) -> Iterable[tuple[int, str, ViewDesc]]:
-    """Each tensor the capture's snapshots hook is handed (`observe.capture.Capture._after_call`, `_after_launch`) of
+    """Each tensor the capture's snapshots hook is handed (`replay.capture.Capture._after_call`, `_after_launch`) of
     the calls and launches of ``events``: the event's id, the tensor's path there and its view."""
     def under(path: str, x: Any) -> Iterable[tuple[str, ViewDesc]]:
         if isinstance(x, ViewDesc):

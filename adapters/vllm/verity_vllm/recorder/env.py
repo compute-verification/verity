@@ -19,7 +19,7 @@ __all__ = ["ENGINE", "EXPORT", "INDUCTOR_DIR_MARK", "apply_compile_fresh", "appl
            "step_timeout"]
 
 #: The engine's execution profile, shared by serving and replay: vLLM's defaults but for these, each
-#: with its reason in `REASONS`.  Batch invariance is the workload's execution label's (`engine.served.EXECUTIONS`), not the profile's.
+#: with its reason in `REASONS`.  Batch invariance is the workload's execution label's (`recorder.served.EXECUTIONS`), not the profile's.
 ENGINE = {
     "VLLM_USE_V2_MODEL_RUNNER": "1",
     "VLLM_ENABLE_V1_MULTIPROCESSING": "0",
@@ -30,7 +30,7 @@ ENGINE = {
     # one, and each TP rank, which inherits it when vLLM spawns it.
     "TORCHINDUCTOR_DYNAMIC_SCALE_RBLOCK": "0",
 }
-#: Why `ENGINE` sets each switch (a served Commit's record carries it: `engine.served`).
+#: Why `ENGINE` sets each switch (a served Commit's record carries it: `recorder.served`).
 REASONS = {
     "VLLM_USE_V2_MODEL_RUNNER": "trace replay requires Model Runner V2, which vLLM selects by default only for "
                                 "DEFAULT_V2_MODEL_RUNNER_ARCHITECTURES (vllm/config/vllm.py)",
@@ -52,7 +52,7 @@ REASONS = {
 #: ``torch._inductor.config`` attribute it sets and the value that attribute reads under the pin (`require_inductor`).
 FIXED = {"TORCHINDUCTOR_DYNAMIC_SCALE_RBLOCK": ("dynamic_scale_rblock", False)}
 
-#: The meta-device instantiation of the pinned model class (``program/frontend/vllm_meta.py``).  Batch invariance is the Build
+#: The meta-device instantiation of the pinned model class (``compiler/frontend/meta.py``).  Batch invariance is the Build
 #: target's (``TargetProfile.env()``, applied before vLLM is imported), which is the workload's execution label's, not the profile's.
 EXPORT = {
     "VLLM_USE_LAYERNAME": "0",
@@ -139,7 +139,7 @@ def apply_compile_fresh() -> dict[str, str]:
 
 def own_compile_dirs(root: str) -> dict[str, str]:
     """This process's own Inductor output code and vLLM compile dir under ``root``, with ``COMPILE_FRESH``, before vLLM and torch read
-    them: a served Build reads the compile artifact of the process that serves (``pipeline.served_match``)."""
+    them: a served Build reads the compile artifact of the process that serves."""
     return apply_target({"TORCHINDUCTOR_CACHE_DIR": f"{root}/inductor", "VLLM_CACHE_ROOT": f"{root}/vllm_cache", INDUCTOR_DIR_MARK: "1",
                          **COMPILE_FRESH})
 

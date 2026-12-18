@@ -12,7 +12,7 @@ which is serving's next edge where the rerun is exact, with the blocks of servin
 other rows of. Before a second window the engine is emptied of the first (`carried_pool.clear`).
 
 A window may name steps to record (``Window.record``): the rerun then runs under the adapter's observer
-(`observe.capture`), on every rank, which keeps each named step's kernels with their operands and results as the Match
+(`replay.capture`), on every rank, which keeps each named step's kernels with their operands and results as the Match
 stage's capture keeps a workload's (its observation log and snapshots, a directory a rank). The engine must execute
 eagerly for it: a compiled engine replays CUDA graphs, whose kernels no observer sees. A compiled engine pads each batch
 to the size of the graph it replays, and a kernel's choice of route goes by its size, so an engine that executes eagerly
@@ -69,7 +69,7 @@ class Window:
     request values; with ``roots`` they hold each rank's weights and buffers too, which a full-size model's do not fit.
     ``log``, a list, has the window observed whole (the module's docstring): the steps named and the recorded ones
     are logged; ``digest`` names the steps whose produced values are hashed (True: every step), and ``wanted``, for
-    each rank, the views a recorded step keeps (`observe.capture`'s ``snapshot_wanted``)."""
+    each rank, the views a recorded step keeps (`replay.capture`'s ``snapshot_wanted``)."""
 
     opening: Path
     lo: int

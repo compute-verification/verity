@@ -1,4 +1,4 @@
-"""vLLM's served-default BF16 cuBLAS GEMMs on cc 9.0, folded as the Build binds them (`vllm_bindings.bf16_gemm.CublasLinearRule`).
+"""vLLM's served-default BF16 cuBLAS GEMMs on cc 9.0, folded as the Build binds them (`bindings.bf16_gemm.CublasLinearRule`).
 
 `aten.linear(x [M,K] bf16, W [N,K] bf16 parameter)` without bias and off batch invariance runs cuBLAS on the captured route of
 (M, K, N) (`bf16_gemm_check.default_cublas_route`): split-K -> `CublasSplitKGemmWord_v1{K,N,SPLIT_K,DOT}`, non-split ->
@@ -92,7 +92,7 @@ class CublasLinear:
 @dataclass
 class CublasMmF32Out:
     """`aten.mm.dtype(x [M,K] bf16, W.T, float32)` over a bf16 [N,K] parameter on cuBLAS's captured f32-output route: the Build's
-    `vllm_bindings.bf16_gemm.CublasRouterRule` (`f32out_route`), one instance per row over the untransposed W."""
+    `bindings.bf16_gemm.CublasRouterRule` (`f32out_route`), one instance per row over the untransposed W."""
 
     name: str = "gemm.cublas_mm_f32out"
 

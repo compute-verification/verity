@@ -4,10 +4,10 @@
 the logits rows of the target requests whose scheduled tokens reach the end of their prompt (the rows the runner keeps a
 token of), as bf16 bits, and after it their sampled ids. `take`, run in every worker, writes each target's rows under
 ``<directory>/rank<r>/`` and returns their ids and sha256s. `uninstall`, run in every worker after `take`, puts the
-runner's own sampler back: the wrap is a patch of `engine.hooks`, listed by ``hooks.live(TAG)`` while it is on. `spans`
+runner's own sampler back: the wrap is a patch of `recorder.hooks`, listed by ``hooks.live(TAG)`` while it is on. `spans`
 lays the rows out: rank 0's, which every other rank that sampled the request must have taken bit for bit with the same
 ids, at the engine steps its tokens were emitted at, with the launch that fixes its Program. `write` writes them as
-`records.logits_capture`. CPU replay writes the same record in tests.
+`replay.logits_capture`. CPU replay writes the same record in tests.
 
 The runner is vLLM's V2 model runner (`v1.worker.gpu.model_runner`), whose sampler takes ``(logits, input_batch)``. A
 runner that shards sampling across ranks (``batch_sharder``), samples draft tokens, or hands the sampler logits that
@@ -248,7 +248,7 @@ def spans(takes: Sequence[Mapping[str, Any]], steps: Sequence[Mapping[str, Any]]
 
 
 def write(directory: Path, template: str, spans: Mapping[str, Mapping[str, Any]]) -> Path:
-    """Each request's span of ``spans`` written to ``directory`` (`records.logits_capture`): its ``logits`` ((n, V) u16, row j the bf16 bits its j-th token was selected from),
+    """Each request's span of ``spans`` written to ``directory`` (`replay.logits_capture`): its ``logits`` ((n, V) u16, row j the bf16 bits its j-th token was selected from),
     ``tokens`` (the n ids selected), ``steps`` (the n engine steps) and ``program`` (what fixes its Program: the Program's
     digest, or its launch's). ``template`` is the token-select row template the rows are units of."""
     directory.mkdir(parents=True, exist_ok=True)

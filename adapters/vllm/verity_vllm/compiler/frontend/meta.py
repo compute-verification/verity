@@ -4,7 +4,7 @@ wrap one engine step (forward -> compute_logits -> greedy argmax) as an ordinary
 Everything here is model-agnostic structural scaffolding (counted in the REPORT): no layer order, no op sequence, no
 family flags. The architecture comes from whatever `vllm_config.model_config.architectures` resolves to.
 
-Environment knobs of the pinned vLLM that the construction sets (declared, not hidden; `engine.env.EXPORT`; batch invariance
+Environment knobs of the pinned vLLM that the construction sets (declared, not hidden; `recorder.env.EXPORT`; batch invariance
 is not among them: the caller applies the target's `VLLM_BATCH_INVARIANT`, the row's execution label's, before
 this module is imported):
   VLLM_USE_LAYERNAME=0       layer names as plain `str` op arguments (torch>=2.11 default wraps them in an opaque `LayerName`
@@ -635,7 +635,7 @@ def attention_impls(model: nn.Module) -> dict:
     node carries — so the attention rule can select the Definition from the layer that will run, not from an env string.  Each
     `MLAAttention` layer has an entry with `"kind": "mla"`: its impl, backend name, kv dtype, heads, scale, context-parallel sizes,
     dense-MHA prefill backend (with its FA version, whether it pads v to the qk head and its scale), the FA3 split count its impl's module calls `flash_attn_varlen_func` with (`num_splits`: the one
-    `engine.sparse_mla`'s pin marks, None for vLLM's heuristic), and from the layer's vLLM config the query heads per rank its
+    `recorder.sparse_mla`'s pin marks, None for vLLM's heuristic), and from the layer's vLLM config the query heads per rank its
     metadata builder keys the decode threshold on and `sparse_mla_force_mqa`, what `rules/dsa.py` reads.  Any other attention
     layer (`AttentionLayerBase`: DeepSeek-V4's sparse MLA, its window, indexer and compressor-state caches) has an entry with `"kind":
     "layer"` under its prefix: its class, its backend's name and its kv cache dtype."""
@@ -655,7 +655,7 @@ def attention_impls(model: nn.Module) -> dict:
                   "dcp_world_size", "pcp_world_size", "num_queries_per_kv", "kv_sharing_target_layer_name"):
             v = getattr(impl, k, "<absent>")
             obs[k] = list(v) if isinstance(v, tuple) else (None if isinstance(v, torch.Tensor) and v.numel() == 0 else ("tensor" if isinstance(v, torch.Tensor) else v))
-        if callable(kb := getattr(impl, "k_scale_bits", None)):      # the int8 backend's K scales (engine.int8_attention_vllm)
+        if callable(kb := getattr(impl, "k_scale_bits", None)):      # the int8 backend's K scales
             obs["int8_k_scales"] = [b & 0xFFFFFFFF for b in kb(getattr(mod, "layer_name", name))]
         out[getattr(mod, "layer_name", name)] = obs
     for name, mod in model.named_modules():

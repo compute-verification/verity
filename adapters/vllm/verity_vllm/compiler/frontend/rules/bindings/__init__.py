@@ -132,7 +132,7 @@ VLLM_BINDING_RULES = [TritonRmsNormRule(), FusedQKvRmsNormRule(), TritonGemmRule
                       # the block-scaled FP8 linear (Fp8LinearMethod -> CutlassFp8BlockScaledMMKernel) + the same-dtype cast it ends with
                       DynamicDeepGemmFp8LinearRule(), PerTokenGroupFp8QuantRule(), CutlassScaledMmFp8BlockRule(),
                       SameDtypeCastRule(),
-                      # the exact-int8 profile's int8 linear and int8 attention (engine.int8_ops)
+                      # the exact-int8 profile's int8 linear and int8 attention
                       Int8RowQuantRule(), Int8ScaledMmRule(), Int8UnifiedAttentionRule()]
 
 

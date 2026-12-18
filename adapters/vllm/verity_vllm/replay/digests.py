@@ -12,7 +12,7 @@ and of the shapes of what they produced, which two steps that ran the same calls
 Memory an ``empty`` hands back in a step being hashed is zeroed there: a call that writes part of such a buffer leaves
 the rest as the allocator had it, which differs between two replays of one step, and the buffer's bytes are a value of
 every later call it is handed to. So is what a kernel leaves in the bytes it is handed or returns that is no value
-(`engine.profiles.family_facts.KERNEL_FACTS`): a padding column it stores an indeterminate value in is zeroed, a buffer
+(`models.family_facts.KERNEL_FACTS`): a padding column it stores an indeterminate value in is zeroed, a buffer
 it keeps its own state in for the call is not hashed, and a schedule whose order its atomics decide is put in order, in
 each step being hashed, before the call's values are taken. By its fact too, a tensor a kernel only reads is no value of
 it and is not hashed, and of a buffer it writes rows of at an index only those rows are. A call that generates numbers with the rank's own generator

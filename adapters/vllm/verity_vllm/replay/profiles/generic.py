@@ -12,7 +12,7 @@ One constructor per ARCHITECTURE class, selected by the family facts table (`fam
                    MoEFusedExperts`, router renormalisation from `C["RENORMALIZE"]`, the router kernel's VPT from E), the experts' width from
                    `moe_intermediate_size` when the family has one, the MoE / q-k-norm weight fields.
   * `dsa-moe`   -- GLM-5.3's sparse-attention MLA and sigmoid shared-expert MoE: the family's MLA parameter names
-                   (`FAMILY_FACTS["glm_moe_dsa"]["params"]`), the DSA folds in `observe.fold.patterns.dsa`, and
+                   (`FAMILY_FACTS["glm_moe_dsa"]["params"]`), the DSA folds in `replay.fold.patterns.dsa`, and
                    `gen_shared_moe_patterns.MoEFusedSharedExpertsFp8`.
 `world > 1` is a generic branch of every class (the rank-local shard configuration: heads, kv heads, the MLP / expert width and the vocabulary
 divided by the world; `tp.embedding_shard.EmbeddingShardCuda` and `tp.collective_pattern.TpCollective(world)` registered first; the sampler over the

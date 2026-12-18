@@ -3,10 +3,10 @@ its executor and the uniproc executor's driver worker).
 
 Each accessor takes a :class:`verity_vllm.LLM`, a ``vllm.LLM`` or its ``LLMEngine``, and raises ``RuntimeError`` naming
 the multiprocess engine core when the object lives in another process (build with ``VLLM_ENABLE_V1_MULTIPROCESSING=0``,
-`engine.env.ENGINE`); `scheduler_or_none` and `executor_or_none` return None there instead, `core_or_none` returns the
+`recorder.env.ENGINE`); `scheduler_or_none` and `executor_or_none` return None there instead, `core_or_none` returns the
 client the engine holds, `core_in_process` says whether that client holds the core in this process, and
 `structural_output_lag` says only which of vLLM's two architectures the engine is. `core` is the engine core itself, and
-`core_executor` takes one: a gate or an edge of the engine core's seam (`engine.core_gate`) is handed the core.
+`core_executor` takes one: a gate or an edge of the engine core's seam (`recorder.core_gate`) is handed the core.
 Attribute reads only; nothing is patched.
 """
 from __future__ import annotations
@@ -143,7 +143,7 @@ def executor_or_none(llm: Engine) -> Any:
 
 def model_runner(llm: Engine) -> GPUModelRunner:
     """The engine's in-process model runner (the uniproc executor's driver worker's): Model Runner V2 under
-    `engine.env.ENGINE`."""
+    `recorder.env.ENGINE`."""
     core = _engine_core(llm)
     worker = getattr(getattr(core, "model_executor", None), "driver_worker", None)
     for attr in ("worker", "model_runner"):

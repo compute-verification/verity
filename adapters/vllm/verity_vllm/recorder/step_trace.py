@@ -2,7 +2,7 @@
 
 A served run's batches, positions, chunked prefills, preemptions, cache hits and finishes are decided by the scheduler while
 serving, so nothing declared before the run predicts them.  `StepTrace` records them from the in-process engine core
-(``VLLM_ENABLE_V1_MULTIPROCESSING=0``, `engine.env`), through `engine.hooks`, without changing what the engine does:
+(``VLLM_ENABLE_V1_MULTIPROCESSING=0``, `recorder.env`), through `recorder.hooks`, without changing what the engine does:
 
 - ``scheduler.add_request``: a request's arrival, its prompt length and sampling parameters, and the step it arrived before.
   Where the scheduler's last schedule scheduled nothing (every request it held was held back, as a request at its token
@@ -30,7 +30,7 @@ The trace is one JSON document per line (`SCHEMA`): a ``header`` (the scheduler'
 (`StepTrace.window`), and on one that takes boundaries between its steps, each ``boundary`` (`StepTrace.boundary`), each
 ``reset`` of its prefix cache (`StepTrace.reset`) and, where the trace ends before the engine does, its ``close``
 (`StepTrace.close`).  An epoch's trace is written as two files (`split`): the advice, which holds no request value, and
-the request values beside it, keyed by request and by step; `joined` reads the two as one.  `load` reads it back.  `verity_vllm.pipeline.advice` turns a trace and the run's Commit record into the compiler's advice.
+the request values beside it, keyed by request and by step; `joined` reads the two as one.  `load` reads it back.
 """
 from __future__ import annotations
 
@@ -48,10 +48,10 @@ from verity_vllm.recorder.runner_step import Rank
 __all__ = ["SCHEMA", "SERVED", "StepTrace", "join", "joined", "load", "parse", "record_line", "sampled_counts",
            "sampling_kinds", "scheduler_config", "split", "step_geometry", "step_record", "steps"]
 
-#: `records.schema_ids.STEP_TRACE_SCHEMA`'s string, written here: suites outside the adapter list the files this module
+#: `base.schema_ids.STEP_TRACE_SCHEMA`'s string, written here: suites outside the adapter list the files this module
 #: imports one by one (`benchmarks/network_traces` and `benchmarks/serve_tax`, their `[tool.verity.tests] inputs`)
 SCHEMA = "verity-vllm/step-trace/v1"
-#: the trace's file in a `verity-vllm serve-openai` run, beside the committer's step_trace.jsonl
+#: the trace's file in a served run, beside the committer's step_trace.jsonl
 SERVED = "advice_trace.jsonl"
 #: `FinishReason` (vllm/v1/engine/__init__.py) by value
 FINISH = {0: "stop", 1: "length", 2: "abort", 3: "error", 4: "repetition"}
@@ -474,7 +474,7 @@ class StepTrace:
         done.wait()
 
     def window(self, window: int, event: str) -> None:
-        """A Commit window's ``open`` or ``close`` (`pipeline.serve_commit.CommitWindows`): the steps it holds are those scheduled
+        """A Commit window's ``open`` or ``close``: the steps it holds are those scheduled
         from its open's ``before_step`` up to its close's."""
         self._emit({"kind": "window", "window": int(window), "event": event, "before_step": self.scheduled})
 

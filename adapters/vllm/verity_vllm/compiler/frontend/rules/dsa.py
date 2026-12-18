@@ -24,7 +24,7 @@ over the three leaves `dsa_leaves.dsa_leaves` exports in place of its kernels (`
         of the logits and the row's own key count, the settings, and the rows routed from N_b (`DsaButterflyRowsPad_v1{T=N_b,N}`),
         each op over the block's rows in turn; under `dsa_table_reads` (`Registered.dsa_table_reads`) the mask's positions
         `DsaTopKIndex_v1{N,TOPK}` in place of the settings, which an IndexShare layer reads as well, and the rows read at them
-        from the history's first N_b, `DsaHistoryReads_v1{V=N_b,TOPK,H}` (`program.dsa_table`), in place of the rows network
+        from the history's first N_b, `DsaHistoryReads_v1{V=N_b,TOPK,H}` (`verity_torch.dsa_table`), in place of the rows network
 
 and `output.copy_(rows)` (an allocation written whole); the latent absorptions around them are `vllm_dsa_absorb.py`'s.  A role the
 vocabulary lacks refuses by name.  The leaf the shim exports in dsa_indexer_attn's place on a prefill vLLM serves by dense MHA,
@@ -566,7 +566,7 @@ class DsaIndexerAttnRule(StateRule):
     `DsaButterflyRowsPad_v1{T=n,N}`, the history and its pad two arguments, so the history is a cut one row longer than the row
     before's, which the descriptor writes as an alias plus a part.  Under `dsa_table_reads` the batched form's long rows read
     their history by table instead: the indexer layer's `DsaTopKIndex_v1{N,TOPK}` of the mask is what an IndexShare layer reads,
-    and each layer's `DsaHistoryReads_v1{V=N_b,TOPK,H}` reads the block's history at it (`program.dsa_table`)."""
+    and each layer's `DsaHistoryReads_v1{V=N_b,TOPK,H}` reads the block's history at it (`verity_torch.dsa_table`)."""
     modes = frozenset({"profile"})
     info = RuleInfo("DsaIndexerAttn[vllm-dsa]", 1, "state", applies_to="vllm_iface.dsa_indexer_attn(...) (" + ", ".join(_ATTN) + ")",
                     preconditions=(("the layer's OBSERVED implementation is FlashAttnMLASparseImpl on a bf16 cache, without context parallelism; "

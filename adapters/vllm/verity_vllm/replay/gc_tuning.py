@@ -70,7 +70,7 @@ def tune(env: str = ENV) -> tuple[int, int, int] | None:
 @contextlib.contextmanager
 def tuned(env: str = ENV, default: tuple[int, int, int] = TUNED) -> Iterator[tuple[int, int, int] | None]:
     """The configured thresholds for one step that builds a large resident graph in whichever process runs it (a rank's Program
-    load: a5's rank processes, the TP serving rows, the CPU replay; a recording's step folded and named, `check.match.recorded`), the
+    load: a5's rank processes, the TP serving rows, the CPU replay; a recording's step folded and named, `replay.recorded`), the
     process's own restored after it; the heap is not frozen."""
     th = thresholds(env, default)
     saved = gc.get_threshold()

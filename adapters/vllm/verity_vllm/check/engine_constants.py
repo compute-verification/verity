@@ -66,8 +66,8 @@ def _engine_constant(field: str, live: str, shape: list[int], bits: int, ck: Che
       * attention kv-cache scales `attn._{k,v,q,prob}_scale`: without kv-cache quantization (kv_cache_dtype auto) vLLM creates them as
         f32 1.0 -- pinned EXACTLY (digest of the f32 word); any other kv_cache_dtype has its scales in the checkpoint (then `compose`
         finds them) or is left unpinned BY NAME with the dtype in the why (never assumed).
-      * the rotary table `rotary_emb.cos_sin_cache` [MAX_POS, ROT] bf16: an analytic table (`acquire.plan.analytic_table_of_buffer`,
-        checked by analytic.check_cos_sin, gate I9) -- the served words must round from values within the fp32
+      * the rotary table `rotary_emb.cos_sin_cache` [MAX_POS, ROT] bf16: an analytic table (checked by
+        analytic.check_cos_sin, gate I9) -- the served words must round from values within the fp32
         pipeline's error bound of the analytic function of config.json (theta, D/ROT, MAX_POS, rope_scaling); there is no byte digest
         (CUDA libm != numpy libm at the last bf16 ulp), so the field is pinned 'analytic' and `check` runs the bound on the served
         words.  A rope_scaling type without an analytic table stays unpinned by name.

@@ -36,7 +36,7 @@ nothing else of the step.  A step of a full-size model has more tensors than a c
 names are few.
 
 Digests (`digest_dir`): of every step, logged or not (or of `digest_steps` alone), the SHA-512 of each value its
-calls produce, kept without the value (`observe.digests`).
+calls produce, kept without the value (`replay.digests`).
 
 A step that is not logged (`log_steps`), hashed or listed for snapshots runs unobserved: its calls take no id, so a
 call's id counts the calls of the observed steps before it, and its place in its own step is what two captures that

@@ -16,7 +16,7 @@ every draft pass, also in passes 1+ (``skip_topk`` on), which read the rows pass
 puts them back in the attention's eager segment (`EAGER`) of each pass with ``skip_topk`` on, so a replayed pass reads
 what an eager one does.
 
-Importing this module `arm`\\ s it, as `engine.topp_pin` arms its pin, and an engine gets it through a vLLM general
+Importing this module `arm`\\ s it, as `recorder.topp_pin` arms its pin, and an engine gets it through a vLLM general
 plugin (`register`), which imports it in every process the engine starts. `install` refuses a `forward` without the
 pin's branch (`BRANCH`).
 """

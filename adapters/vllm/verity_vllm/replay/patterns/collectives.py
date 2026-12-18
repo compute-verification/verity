@@ -10,7 +10,7 @@ the received geometry ([M, N] for all_reduce; [M, world*N] for all_gather along 
 = -1 / last.  What it does NOT decide: the step/k numbering (the fold's, `fold._collective_prepare`), the rows' requests (the fold's
 attribution), the peer's value (a declared input; its linkage to the other rank's committed partial is the cross-rank check's and root
 policy's, never the fold's assumption).  The Definitions are the registered TP2 composites (`op_circuits.registry.b1_tp2`): the same ones the
-rank Program binds through `vllm_bindings.AllReduce2Rule` / `AllGather2Rule`, so the two sides compare instance by instance.
+rank Program binds through `bindings.collectives.AllReduce2Rule` / `AllGather2Rule`, so the two sides compare instance by instance.
 """
 
 from __future__ import annotations
@@ -195,7 +195,7 @@ def capture_device(header) -> tuple[str, int] | None:
 
 def covered_route(header, world: int, M: int, N: int) -> T.Captured | None:
     """The captured route vLLM takes for one communicator all-reduce of [M,N] at the capture's settings, world, GPU and NCCL transport,
-    which the Build binds as one call per request (`vllm_bindings.AllReduceRule`, `tp_allreduce_trtllm.route_binding`), or None when the
+    which the Build binds as one call per request (`bindings.collectives.AllReduceRule`, `tp_allreduce_trtllm.route_binding`), or None when the
     capture's settings, its GPU's registered sizes (`tp_allreduce.symm_sizes`) or `tp_allreduce.covered` name no route."""
     settings = allreduce_settings(header)
     if settings is None:

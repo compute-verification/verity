@@ -135,7 +135,7 @@ def _declare(*settings: Setting) -> dict[str, Setting]:
 
 S = Setting
 SETTINGS: dict[str, Setting] = _declare(
-    # ---- the Commit's committers (commit/committer/)
+    # ---- the Commit's committers
     S("VERITY_ABL", csv, (), VALUE, "parts of the host committer turned off, comma-separated (an A/B ablation)"),
     S("VERITY_ARENA_GROW", yes, False, VALUE, "the host arena may grow when no block can ever fit a step (else it waits)"),
     S("VERITY_ARENA_WAIT_S", float, 600.0, WHERE, "seconds the serving thread waits for a free host-arena block before failing"),

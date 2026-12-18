@@ -104,7 +104,7 @@ _define_once("kv_prefix(Tensor prefix) -> ()", "kv_prefix", lambda prefix: None)
 # `tl.randint(seed, pos)`) -> block argmax.  `logits` bf16 [.., V]; `seed` int64 [1] (the request's `SamplingParams.seed`, a RUNTIME
 # input); `temperature` / `top_p` the request's declared policy (STRUCTURAL: constants of the Program); `pos` the position of the
 # logits row (`input_batch.positions[logits_indices]`: the last input token of the step); `S` the registered split count
-# (`topp_geometry.registered_splits`), at which every served event runs (`engine.topp_pin`).
+# (`topp_geometry.registered_splits`), at which every served event runs (`recorder.topp_pin`).
 # Not a vLLM op: a stand-in with an explicit schema like `unified_cache_pad`; the frontend rule `GumbelTopPTokenSelect[vllm]` binds it
 # to `GumbelTopPTokenSelect_v2{V,S}` (op_circuits.registry.sampling; `Const32[S]` its 6th operand).
 _define_once("gumbel_topp_token_select(Tensor logits, Tensor seed, float temperature, float top_p, int pos, int S) -> Tensor",

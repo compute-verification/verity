@@ -4,7 +4,7 @@ starting inputs and releasing outputs back. It names no scheme.
 
 `install(scheduler)` puts one `Hook` on a V1 scheduler, a part of its calls at the outermost rank (`scheduler_step`,
 ``Rank.ADMIT``), so every later part (a step trace's) sees a request from the moment the hook adds it. The hook is also
-the engine core's gate (`engine.core_gate.Gate`): `register` adds it to the engine core process's seam (`core_gate.SEAM`,
+the engine core's gate (`recorder.core_gate.Gate`): `register` adds it to the engine core process's seam (`core_gate.SEAM`,
 gate ``admission``) for every engine core that process builds, and serve-openai's engine loop, which steps an in-process
 engine itself, asks its `Hook.ready` before each step.
 
