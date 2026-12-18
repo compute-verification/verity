@@ -14,7 +14,6 @@ from verity.circuits.defs import FunctionDefinition
 from ..configuration import Configuration, Mode
 from ..errors import Refused
 from ..model.describe import Model, MoE
-from .collectives import capability
 from .kernel import (
     Arg,
     Builder,
@@ -117,7 +116,7 @@ class PersistentLinear:
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         k, n = shape.features
         m, c = shape.launch_tokens, configuration
-        major, minor = capability(c)
+        major, minor = c.card.capability
         if major in (9, 10) or (major, minor) == (8, 9):
             raise Refused("no-kernel", f"{shape.module}: the persistent matmul's tuned table for cc {major}.{minor} "
                                        "is not lifted")
@@ -203,7 +202,7 @@ class TritonExperts:
                 calls=()),))
         em13 = min(em, pairs * tile.m) if not naive and m < tile.m else em
         em2 = min(em, pairs * tile.m) if not naive and pairs < tile.m else em
-        swap = block is not None and capability(c) == (9, 0) and tile.m < 64 and tile.n >= 64
+        swap = block is not None and c.card.capability == (9, 0) and tile.m < 64 and tile.n >= 64
         width = 2 * e.width
 
         def launch(second: bool, calls: Call, grid: int) -> Launch:

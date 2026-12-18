@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import ClassVar
 
@@ -30,14 +29,6 @@ def _sig(symbol: str, writes: tuple[str, ...], order: Canonical | None,
          constants: dict[str, int | bool | str] | None = None) -> Signature:
     return Signature(symbol=symbol, entry=Entry.DISPATCHER, constants=constants or {}, warps=None, grid=(),
                      writes=writes, scratch=(), hardware_order=order)
-
-
-def capability(configuration: Configuration) -> tuple[int, int]:
-    """The card's compute capability, from its architecture ``sm_<major><minor>[a|f]``."""
-    m = re.fullmatch(r"sm_(\d+)(\d)[af]?", configuration.card.arch)
-    if m is None:
-        raise Refused("configuration-malformed", f"card {configuration.card.sku}: architecture {configuration.card.arch!r}")
-    return int(m[1]), int(m[2])
 
 
 def _world(model: Model, what: str) -> int:
@@ -73,7 +64,7 @@ class AllReduceRmsNorm:
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         world, h, m = _world(model, "a fused all-reduce norm"), model.hidden, shape.launch_tokens
-        device = (capability(configuration), configuration.card.sms)
+        device = (configuration.card.capability, configuration.card.sms)
         if m > AR.fused_max_tokens(h, world, device):
             b = Builder()
             reduced = b.add(AllReduce().launches(shape, model, configuration))
@@ -81,7 +72,7 @@ class AllReduceRmsNorm:
             return b.done()
         setting = SETTINGS.get(configuration.mode)
         found = None if setting is None else AR.covered(setting, h, "fused", m, world=world,
-                                                        device=(capability(configuration), configuration.card.sms))
+                                                        device=(configuration.card.capability, configuration.card.sms))
         if found is None:
             raise Refused("no-kernel", f"fused all-reduce norm of {m} rows of {h} over {world} ranks: no capture on "
                                        f"{configuration.card.sku} in mode {configuration.mode.value}")

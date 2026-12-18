@@ -385,3 +385,12 @@ def test_a_prefix_cache_hit_on_another_requests_rows_is_refused() -> None:
         for r in [header(C), REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL, late, hit]:
             compiler.feed(r)
     assert e.value.reason == "unsupplied" and "request 2" in e.value.detail
+
+
+def test_a_layer_of_a_structure_the_plan_has_no_program_for_is_refused() -> None:
+    from verity_vllm2.compiler import plan
+
+    m = MODELS[0]
+    layer = dataclasses.replace(m.layers[0], norms=4)
+    with pytest.raises(Refused, match="no-program: model.layers.0: the plan has no program for a layer with 4 norms"):
+        plan._layer(m, layer, 0, "model.layers.0", "fp8", True, 0)

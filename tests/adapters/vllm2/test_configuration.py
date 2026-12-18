@@ -156,6 +156,10 @@ def test_a_card_is_read_from_its_data_sheet(tmp_path: Path) -> None:
     sheet["sm"]["count"]["value"] = 7
     (tmp_path / f"{sku}.toml").write_text(dump(sheet))
     assert C.card(sku, tmp_path).sms == 7
+    assert C.card(sku, tmp_path).capability == (10, 3)
+    sheet["arch"] = "sm103a"
+    (tmp_path / f"{sku}.toml").write_text(dump(sheet))
+    assert "sm103a" in refused("configuration-malformed", C.card, sku, tmp_path).detail
     del sheet["arch"]
     (tmp_path / f"{sku}.toml").write_text(dump(sheet))
     assert "arch" in refused("configuration-malformed", C.card, sku, tmp_path).detail

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import enum
+import re
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -26,10 +27,12 @@ class Mode(enum.Enum):
 
 @dataclass(frozen=True, kw_only=True)
 class Card:
-    """A GPU model as its data sheet states it; ``drivers`` are the names its driver reports for it."""
+    """A GPU model as its data sheet states it; ``drivers`` are the names its driver reports for it, ``capability`` the
+    (major, minor) its architecture ``sm_<major><minor>[a|f]`` names."""
 
     sku: str
     arch: str
+    capability: tuple[int, int]
     sms: int
     drivers: tuple[str, ...]
 
@@ -130,7 +133,10 @@ def card(sku: str, cards: Path) -> Card:
     if not isinstance(drivers, list) or not drivers or not all(isinstance(d, dict) and isinstance(d.get("value"), str)
                                                                  for d in drivers):
         raise Refused("configuration-malformed", f"{where}.driver: a list of {{ value, source }} naming the driver's names")
-    return Card(sku=sku, arch=_str(sheet, "arch", where), sms=_positive(count, "value", f"{where}.sm.count"),
+    arch = _str(sheet, "arch", where)
+    if (m := re.fullmatch(r"sm_(\d+)(\d)[af]?", arch)) is None:
+        raise Refused("configuration-malformed", f"{where}.arch: sm_<major><minor>, then a or f, not {arch!r}")
+    return Card(sku=sku, arch=arch, capability=(int(m[1]), int(m[2])), sms=_positive(count, "value", f"{where}.sm.count"),
                 drivers=tuple(d["value"] for d in drivers))
 
 

@@ -93,7 +93,7 @@ class Boundaries:
         order of its request table); the waiting requests."""
         sched = self.core.scheduler
         if sched.skipped_waiting:
-            raise Refused("unsupplied", "requests outside the waiting queue at a boundary")
+            raise Refused("unrecordable-boundary", "requests outside the waiting queue at a boundary")
         now = time.monotonic()
         while sched.running:
             sched._preempt_request(sched.running.pop(), now)
@@ -114,13 +114,14 @@ class Boundaries:
             self.written.update(self.copied)
             self.copied = {}
         if unseen := [b for b in cached if b not in self.written and b not in self.copied]:
-            raise Refused("unsupplied", f"boundary {boundary}: cached block {unseen[0]} was never handed out")
+            raise Refused("unrecordable-boundary", f"boundary {boundary}: cached block {unseen[0]} was never handed out")
         new = [b for b in cached if b in self.written]
         where = layout.boundary(boundary)
         where.mkdir(parents=True)
         parts = {tuple(p) for p in self.core.model_executor.collective_rpc(copy_rank, args=(str(where), new))}
         if len(parts) != 1:
-            raise Refused("unsupplied", f"boundary {boundary}: the ranks' KV buffers differ in layout: {sorted(parts)}")
+            raise Refused("unrecordable-boundary",
+                          f"boundary {boundary}: the ranks' KV buffers differ in layout: {sorted(parts)}")
         self.copied = {b: boundary if b in self.written else self.copied[b] for b in cached}
         self.written.clear()
         state = KvState(boundary=boundary, before_step=trace.scheduled, pool=pool,
@@ -134,9 +135,9 @@ class Boundaries:
 
 
 def pool_index(pool: BlockPool) -> Pool:
-    """``pool``'s index. Refused ``unsupplied`` while a block is held."""
+    """``pool``'s index. Refused ``unrecordable-boundary`` while a block is held."""
     if held := [b.block_id for b in pool.blocks if b.ref_cnt and not b.is_null]:
-        raise Refused("unsupplied", f"{len(held)} blocks are held at a boundary (block {held[0]} first)")
+        raise Refused("unrecordable-boundary", f"{len(held)} blocks are held at a boundary (block {held[0]} first)")
     free, b = [], pool.free_block_queue.fake_free_list_head.next_free_block
     while b is not None and b is not pool.free_block_queue.fake_free_list_tail:
         free.append(b.block_id)
@@ -184,12 +185,12 @@ def buffer_parts(caches: Sequence[torch.Tensor], blocks: int) -> list[torch.Tens
     import torch
 
     if not caches:
-        raise Refused("unsupplied", "the model runner holds no KV")
+        raise Refused("unrecordable-boundary", "the model runner holds no KV")
     storage = caches[0].untyped_storage()
     spans = set()
     for c in caches:
         if c.untyped_storage().data_ptr() != storage.data_ptr():
-            raise Refused("unsupplied", "the layers' KV are views of several allocations")
+            raise Refused("unrecordable-boundary", "the layers' KV are views of several allocations")
         each, step = c.shape[0] // blocks, c.stride(0) * c.element_size()
         last = sum((size - 1) * stride for size, stride in zip(c.shape[1:], c.stride()[1:]))
         spans.add((step * each, c.data_ptr() - storage.data_ptr(), step * (each - 1) + (last + 1) * c.element_size()))
@@ -200,8 +201,8 @@ def buffer_parts(caches: Sequence[torch.Tensor], blocks: int) -> list[torch.Tens
         else:
             joined.append([stride, at, width])
     if any(width > stride for stride, _, width in joined) or blocks * sum(p[2] for p in joined) != storage.nbytes():
-        raise Refused("unsupplied", f"the layers' KV cover {sum(p[2] for p in joined)} bytes a block of a "
-                                    f"{storage.nbytes()}-byte buffer of {blocks} blocks")
+        raise Refused("unrecordable-boundary", f"the layers' KV cover {sum(p[2] for p in joined)} bytes a block of a "
+                                               f"{storage.nbytes()}-byte buffer of {blocks} blocks")
     raw = torch.empty(0, dtype=torch.uint8, device=caches[0].device).set_(storage)
     return [torch.as_strided(raw, (blocks, width), (stride, 1), at)
             for stride, at, width in sorted(joined, key=lambda p: p[1])]

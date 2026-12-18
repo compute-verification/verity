@@ -332,8 +332,8 @@ def _layer(model: Model, layer: Layer, index: int, p: str, kv: str, first: bool,
     """Decoder layer ``index`` at vLLM's module ``p`` in pass ``draft_pass``; ``first`` where the residual stream
     enters it unnormalized."""
     if layer.norms != 2 or layer.parallel:
-        raise Refused("no-kernel", f"{p}: the plan has no program for a layer with {layer.norms} norms"
-                                   f"{' and parallel blocks' if layer.parallel else ''}")
+        raise Refused("no-program", f"{p}: the plan has no program for a layer with {layer.norms} norms"
+                                    f"{' and parallel blocks' if layer.parallel else ''}")
     ops = [_norm(model, f"{p}.input_layernorm", index, None if first else "ffn",
                  not first and _sums(model.layers[index - 1].ffn))]
     a = layer.attention
@@ -405,8 +405,6 @@ def plan_step(dispatch: Dispatch, models: Sequence[Model], requests: Mapping[int
     ``advice-malformed`` for a span of a request not open, a span past the launch, an input token never generated or
     a verifying span without its accepted count."""
     c = dispatch.configuration
-    if len(models) != c.world or any(m.rank != r or m.world != c.world for r, m in enumerate(models)):
-        raise Refused("setting-mismatch", f"{len(models)} models for {c.world} ranks")
     rows: list[Row] = []
     for s in step.spans:
         if s.request not in requests or s.length < 1:

@@ -5,7 +5,6 @@ from __future__ import annotations
 import dataclasses
 import enum
 import json
-import re
 import types
 import typing
 from collections.abc import Collection, Mapping
@@ -112,7 +111,6 @@ Record = Header | Arrive | Step | Finish | Boundary | Close
 KINDS: Mapping[str, type[Record]] = {"header": Header, "arrive": Arrive, "step": Step, "finish": Finish,
                                      "boundary": Boundary, "close": Close}
 _KIND = {cls: kind for kind, cls in KINDS.items()}
-_ARCH = re.compile(r"sm_(\d+)(\d)a?")
 
 
 def write(record: Record) -> bytes:
@@ -143,14 +141,10 @@ def served(header: Header, configuration: Configuration, pins: Collection[str]) 
     c = configuration
     if header.configuration != c.name:
         raise Refused("setting-mismatch", f"the header names configuration {header.configuration!r}, not {c.name!r}")
-    arch = _ARCH.fullmatch(c.card.arch)
-    if arch is None:
-        raise Refused("configuration-malformed", f"card {c.card.sku}: architecture {c.card.arch!r}")
-    capability = (int(arch[1]), int(arch[2]))
     if len(header.devices) != c.world:
         raise Refused("setting-mismatch", f"{len(header.devices)} ranks served, the configuration has {c.world}")
     for rank, d in enumerate(header.devices):
-        if d.name not in c.card.drivers or d.capability != capability or d.sms != c.card.sms:
+        if d.name not in c.card.drivers or d.capability != c.card.capability or d.sms != c.card.sms:
             raise Refused("card-mismatch", f"rank {rank}: {d.name} (cc {d.capability[0]}.{d.capability[1]}, {d.sms} SMs) "
                                            f"is not a {c.card.sku}")
     if header.vllm != c.build.vllm:

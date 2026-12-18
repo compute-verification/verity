@@ -768,7 +768,7 @@ def test_a_replayed_token_serving_did_not_emit_is_refused(tmp_path: Path, toy: A
     epoch.layout.emitted(0).write_bytes(pairs.tobytes())
     with pytest.raises(Refused) as e:
         epoch.materialize_io([b for b in epoch.blocks if isinstance(b, Instance) and b.step == 0])
-    assert e.value.reason == "unsupplied" and "step 0: request 0 replayed tokens" in e.value.detail
+    assert e.value.reason == "unsupplied" and "replay-diverged: step 0: request 0 replayed tokens" in e.value.detail
 
 
 def test_a_diverged_replay_refuses_its_instances(tmp_path: Path, toy: Any, monkeypatch: pytest.MonkeyPatch) -> None:

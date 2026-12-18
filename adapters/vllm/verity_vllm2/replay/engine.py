@@ -81,7 +81,7 @@ class Engine:
         self.llm = LLM(**{**arguments, **REPLAY})
         self._build = configuration.build.vllm
         self._layout: Layout | None = None
-        self._kept: tuple[Mapping[Moment, np.ndarray], ...] = ()
+        self._kept: tuple[Mapping[Moment, np.ndarray | Refused], ...] = ()
         self._vllm: dict[int, str] = {}
         self._number: dict[str, int] = {}
         for rank, names in enumerate(self._each(_prepare, self._build)):
@@ -140,6 +140,8 @@ class Engine:
         if kept is None:
             raise Refused("unsupplied", f"rank {rank}: argument {argument} of launch {launch} at its "
                                         f"{'end' if end else 'start'} was not kept")
+        if isinstance(kept, Refused):
+            raise kept
         return kept
 
     def close(self) -> None:
@@ -280,17 +282,17 @@ def _open_in(worker: Any, build: str, keep: Sequence[Collection[Moment]], launch
     worker.verity_observer = observer
 
 
-def _take_in(worker: Any) -> tuple[tuple[Observed, ...], dict[Moment, np.ndarray]]:
+def _take_in(worker: Any) -> tuple[tuple[Observed, ...], dict[Moment, np.ndarray | Refused]]:
     del worker.model_runner.cudagraph_manager.dispatch
     observer: Observer = worker.verity_observer
     del worker.verity_observer
     observer.__exit__(None, None, None)
-    kept = {}
+    kept: dict[Moment, np.ndarray | Refused] = {}
     for moment in observer.keep:
         try:
             kept[moment] = observer.read(*moment)
-        except Refused:
-            continue
+        except Refused as e:
+            kept[moment] = e  # raised where the moment is read: alignment names a diverged replay first
     return observer.launches(), kept
 
 

@@ -243,8 +243,8 @@ class Epoch:
                 served = self._served(span.request, s)
                 replayed = emitted(plan, span.request, _Rank(engine, 0))
                 if replayed[:len(served)] != served:
-                    raise Refused("unsupplied", f"step {s}: request {span.request} replayed tokens {replayed}, "
-                                                f"serving emitted {served}")
+                    raise Refused("replay-diverged", f"step {s}: request {span.request} replayed tokens {replayed}, "
+                                                    f"serving emitted {served}")
             for i in steps.get(s, ()):
                 out[i] = instance_values(i, plan, aligned[i.rank], _Rank(engine, i.rank))
         return out

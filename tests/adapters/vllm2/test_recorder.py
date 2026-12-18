@@ -316,3 +316,9 @@ def test_a_finish_inside_the_update_is_written_once(tmp_path: Path) -> None:
     out.close()
     records = [A.parse(x + b"\n") for x in layout.advice.read_bytes().splitlines()]
     assert [r for r in records if isinstance(r, A.Finish)] == [A.Finish(request=0, after_step=0, reason="length")]
+
+
+def test_a_boundary_with_a_block_held_is_refused() -> None:
+    held = NS(block_id=3, ref_cnt=1, is_null=False)
+    with pytest.raises(Refused, match="unrecordable-boundary: 1 blocks are held"):
+        B.pool_index(NS(blocks=[NS(block_id=0, ref_cnt=0, is_null=True), held]))  # type: ignore[arg-type]
