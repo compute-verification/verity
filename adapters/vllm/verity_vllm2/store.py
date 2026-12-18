@@ -30,10 +30,16 @@ class Layout:
         """(step, token) pairs, one a token the request emitted; created at its arrival."""
         return self.directory / "emitted" / str(request)
 
+    def sampling(self, request: int) -> Path:
+        """The request's sampling values, written at its arrival: four words, temperature, top_k, top_p and min_p, the
+        floats as IEEE 754 binary32 and top_k as a two's-complement 32-bit integer."""
+        return self.directory / "sampling" / str(request)
+
     def boundary(self, boundary: int) -> Path:
         """The directory `recorder.boundary.copy_out` writes each rank's KV state at ``boundary`` into."""
         return self.directory / "boundaries" / str(boundary)
 
     @property
     def values(self) -> tuple[Path, ...]:
-        return self.directory / "prompts", self.directory / "emitted", self.directory / "boundaries"
+        return (self.directory / "prompts", self.directory / "emitted", self.directory / "sampling",
+                self.directory / "boundaries")
