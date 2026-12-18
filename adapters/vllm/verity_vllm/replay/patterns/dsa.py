@@ -505,7 +505,11 @@ class DsaMqaAllocation:
         if isinstance(launch, Unsupported):
             return launch
         parts: list[Compute] = []
-        tp = target_of(ctx)
+        T, (_, H, D) = _targets(), q.shape
+        try:
+            T.mqa_logits_spec(target_of(ctx), 1, H, D)
+        except T.UnregisteredTarget as e:
+            return unsupported(node, str(e))
         for r, (i, cu) in enumerate(launch):
             req, position = ctx.start.rows[i]
             n = int(position) + 1
@@ -518,7 +522,7 @@ class DsaMqaAllocation:
                                    cache_slots=ix.slots)
             ov = ViewDesc(out.alloc, out.offset + r * out.strides[0] + cu, (1, n), (out.strides[0], 1), out.dtype, out.device)
             ms.setdefault("mqa_rows", {})[i] = ov
-            parts.append(Compute(_targets().mqa_logits_spec(tp, n, 32, 128), 1,
+            parts.append(Compute(T.mqa_logits_spec(target_of(ctx), n, H, D), 1,
                                  (PerRow(_one_row(q, i)), PerRow(_one_row(w, i)),
                                   GatherMany(ix.rows, (slots.mapped(("index row", ix.R, ix.BS), ix.row),)),
                                   GatherMany(ix.scales, (slots.mapped(("index scale", ix.SW, ix.BS), ix.scale),))),

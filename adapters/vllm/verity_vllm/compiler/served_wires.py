@@ -68,8 +68,9 @@ def weight_fields(t: Type) -> dict[str, tuple[int, int]]:
 def registered_weight_fields(phi: Any, kv_cache_dtype: str) -> dict[str, tuple[int, int]]:
     """`weight_fields` of the weights φ registers at its rank (`ModelDescription.weights_type`), its block-FP8 scales in the
     layout the target's ``fp8_block_linear`` kernel stores them in (`fp8_weight_scale_layout`)."""
-    layout = fp8_weight_scale_layout(phi.target_profile())
-    return weight_fields(describe(phi.hf_config).weights_type(int(phi.tp["world"]), kv_cache_dtype, layout))
+    d = describe(phi.hf_config)
+    layout = fp8_weight_scale_layout(phi.target_profile()) if d.fp8_block is not None else "f32_blocks"
+    return weight_fields(d.weights_type(int(phi.tp["world"]), kv_cache_dtype, layout))
 
 
 class ServedWires:

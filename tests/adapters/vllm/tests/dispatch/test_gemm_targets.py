@@ -438,3 +438,7 @@ def test_bet_a_pins_the_default_tile_and_188_sms_on_the_pro6000(observed):
     assert "BLOCK_SIZE_M=16" in (VB._pins_ok(hopper_tile, VB.gemm_pins_for(1, 2048, 2048)[0]) or "")
     on_132 = _gemm_meta(M=32, N=2048, K=2048, BLOCK_SIZE_M=128, BLOCK_SIZE_N=128, stride_am=2048, stride_bn=2048, stride_cm=2048, NUM_SMS=132)
     assert "NUM_SMS" in (VB._pins_ok(on_132, VB.gemm_pins_for(32, 2048, 2048)[0]) or "")
+    rtx = TargetProfile(compute_capability=(12, 0), num_sms=188, batch_invariant=False)
+    for read in (lambda: TG.mqa_logits_spec(rtx, 7, 32, 128), lambda: TG.fp8_weight_scale_layout(rtx)):
+        with pytest.raises(TG.UnregisteredTarget, match="no registered"):
+            read()

@@ -58,7 +58,7 @@ from verity_vllm.replay.fold.resolver import (
 )
 from verity_vllm.replay.fold.tree import build_trees
 from verity_vllm.dispatch.dsa import PAD_SCORE
-from tests.replay import SYNTHETIC_TARGET
+from tests.replay.test_fold_glm53_defaults import H200
 
 CUDA, LAYER = "cuda:0", "model.layers.0.self_attn"
 GATHER = ("_C_cache_ops::cp_gather_indexer_k_quant_cache(Tensor kv_cache, Tensor($0! -> ) dst_k, Tensor($1! -> ) dst_scale, "
@@ -84,7 +84,7 @@ def _ctx(requests, slots=None, drafted=0):
     """A step over `requests` = [(request, positions this step)] in row order, each request in its own run of 64-slot blocks; `slots`
     are its rows' KV slots, slot 0 for each when not given; of an engine that drafts `drafted` tokens a step."""
     rows = [(r, p) for r, ps in requests for p in ps]
-    hdr = RunHeader("verity-capture/log/v1", "2026-10-18T00:00:00Z", "pid", {"target": SYNTHETIC_TARGET, **({"speculative": {"num_speculative_tokens": drafted}} if drafted else {})},
+    hdr = RunHeader("verity-capture/log/v1", "2026-10-18T00:00:00Z", "pid", {"target": H200.to_json(), **({"speculative": {"num_speculative_tokens": drafted}} if drafted else {})},
                     {"repo": "zai-org/GLM-5.3", "config": {}}, {"requests": []})
     seq = {r: ps[-1] + 1 for r, ps in requests}
     tables, nb = {}, 0

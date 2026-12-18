@@ -221,21 +221,14 @@ def router_gemm_tier(profile: TargetProfile, M: int, K: int, N: int) -> tuple[st
 
 def fp8_weight_scale_layout(profile: TargetProfile) -> str:
     """The layout the declared target's ``fp8_block_linear`` kernel stores block-FP8 weight scales in (its row's ``scales``;
-    ``f32_blocks`` where it registers no such kernel or the row states none)."""
-    try:
-        return served_row(profile, "fp8_block_linear").scales or "f32_blocks"
-    except UnregisteredTarget:
-        return "f32_blocks"
+    ``f32_blocks``, the checkpoint's, where the row states none); `UnregisteredTarget` where it registers no such kernel."""
+    return served_row(profile, "fp8_block_linear").scales or "f32_blocks"
 
 
 def mqa_logits_spec(profile: TargetProfile, N: int, H: int, D: int) -> SpecializedDefinition:
-    """The DSA indexer's logits of one query over N keys on the declared target: its ``dsa_mqa_logits`` row's Definition, else
-    `DsaMqaLogits_v3`, DeepGEMM's sm_90 one."""
-    from op_circuits.registry import dsa
-    try:
-        fn = dp.resolve(served_row(profile, "dsa_mqa_logits").variants[0])
-    except UnregisteredTarget:
-        fn = dsa.DsaMqaLogitsV3
+    """The DSA indexer's logits of one query over N keys on the declared target: its ``dsa_mqa_logits`` row's Definition;
+    `UnregisteredTarget` where it registers none."""
+    fn = dp.resolve(served_row(profile, "dsa_mqa_logits").variants[0])
     return bind(fn, N=int(N), H=int(H), D=int(D))
 
 
