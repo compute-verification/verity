@@ -2,6 +2,7 @@
 compare phases import this module without it."""
 from __future__ import annotations
 
+import hashlib
 import os
 import platform
 import re
@@ -55,6 +56,11 @@ def bf16_words(x: np.ndarray) -> np.ndarray:
     """f32 values as bf16 words, rounded to nearest even."""
     b = np.ascontiguousarray(x, dtype=np.float32).view(np.uint32)
     return ((b + 0x7FFF + ((b >> 16) & 1)) >> 16).astype(np.uint16)
+
+
+def sha256_file(p: str | Path) -> str:
+    with open(p, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:

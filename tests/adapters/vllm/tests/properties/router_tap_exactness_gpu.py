@@ -27,8 +27,8 @@ from typing import Any
 import numpy as np
 
 from tests.properties import router_tap_exactness as X
+from tests.properties.capture_run import sha256_file as _sha256
 from tests.properties.capture_run import u32 as _u32
-from verity_vllm.check.match.declaration import sha256_file as _sha256
 from verity_vllm.query import router_softmax as RS
 
 LAYERS_TOY = {3: (64, 8, 8, False), 1: (128, 8, 8, True)}

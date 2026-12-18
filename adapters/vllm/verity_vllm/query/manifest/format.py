@@ -50,7 +50,7 @@ IDENTITY_KEY = ("program_digest", "request_id", "step", "invocation", "op_path",
 FAMILIES = ("input_token_ids", "instance_outputs", "sampled_token_ids", "weights", "fa2_hidden_m1_stream", "fa3_hidden_m1_stream", "moe_block_stream",
             "tp_rank_partials",
             "sampler_seed",                     # additive: only Programs with a stochastic selector emit it
-            "norm_scales",                      # opt-in (query.norm_scales): one f32 per norm Call per row, `<norm module>/scale`; never the record
+            "norm_scales",                      # opt-in: one f32 per norm Call per row, `<norm module>/scale`; never the record
             "router_softmax",                   # opt-in (query.router_softmax): the ordered router's softmax per token row, `moe/L<k>/router_softmax`
             "scale_products",                   # additive (query.scale_products): a shared-scale FP8 GEMM's products per row, `<linear module>/scale_products`
             "call_boundaries",                  # Q_word: a Value two Calls of one module body exchange, `<module>/<fx node>[/<port>]`

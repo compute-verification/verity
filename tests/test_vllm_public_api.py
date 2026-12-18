@@ -254,10 +254,6 @@ PUBLIC = {
     "verity_vllm.check.fp8_ue8m0": "I7: the block-FP8 weights vLLM rewrites at load, as the weights of record hold them "
                                    "(Rewrites, build_roles, requant, absorbed), which benchmarks/one_stage and "
                                    "benchmarks/spot_proved stage from",
-    "verity_vllm.check.replay.index": "I7: the Program rows sampled replay reads, indexed per request (ProgramIndex, "
-                                      "const_word), which benchmarks/one_stage and benchmarks/prove_path read",
-    "verity_vllm.check.replay.opening": "I7: committed words by identity, the store sampled replay reads "
-                                        "(CommittedStore), which benchmarks/one_stage and benchmarks/prove_path read",
     "verity_vllm.definitions": "I7: the adapter's catalog of Definitions, public for its import alone, which registers the "
                                "catalog with the Boolean-versions lookup (verity.circuits.ops.boolean.versions); it exports "
                                "no name",

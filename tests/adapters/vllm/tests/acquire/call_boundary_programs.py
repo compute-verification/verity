@@ -1,13 +1,7 @@
 """Stand-in request Programs of the call-boundary source's tests, torch-free: a Gemma-2-style dense Program (the ATen norm chains, one input
-and x + residual, and the soft-capped logits) written as a Build dir, and the request manifest of its one request."""
+and x + residual, and the soft-capped logits)."""
 from __future__ import annotations
 
-import gzip
-import json
-
-from verity_vllm.correspondence.reader_for_query import Correspondence
-from verity_vllm.query.program_view import from_instances
-from verity_vllm.query.required import request_manifest
 
 ONE, EPS, CAP = '{"f64":"0x1.0000000000000p+0"}', '{"f64":"0x1.0c6f7a0b5ed8dp-20"}', '{"f64":"0x1.e000000000000p+4"}'
 V, H, LP, T = 16, 8, 7, 2
@@ -82,19 +76,3 @@ def dense_program(embed=EMB, lp=LP, t=T, eps=EPS, weight_add_once=False):
         sel = b.add(s, f"TokenSelect_v1{{V={V}}}", f"argmax_{s}[0]", [["n", ml, 0, V]])
         at.update({(s, "e"): e, (s, "x"): x, (s, "y"): y})
     return b, at
-
-
-def build_dir(tmp_path, doc, observed, *, name="build_request", digest="d0", request_id="r0", norm_scales=False):
-    """A Build dir holding `doc`, and the manifest of its one request (the implementation paths observed = `observed`; `norm_scales`: built
-    under the norm-scale policy, as a Commit with the norm tap builds it)."""
-    from verity_vllm.query import norm_scales as NS
-    res = {"program": {"digest": digest, "function": "f"}, "attention_impls_observed": {p: {} for p in observed},
-           "target": {"declared": {"compute_capability": [8, 9]}}}
-    d = tmp_path / name
-    d.mkdir()
-    with gzip.open(d / "instances.json.gz", "wt") as f:
-        json.dump(doc, f)
-    (d / "result.json").write_text(json.dumps(res))
-    P = from_instances(str(d / "instances.json.gz"))
-    return str(d), request_manifest(P, Correspondence(P, implementation_paths=observed), res, request_id=request_id,
-                                    norm_scales=NS.POLICY if norm_scales else None).manifest

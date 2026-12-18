@@ -156,7 +156,6 @@ def observe(worker: Any, directory: str, steps: Sequence[int], roots: bool = Fal
     rank. Refused on an engine that does not execute eagerly. The rank's directory also keeps what the model's layers
     attest of the kernels they run (`kernel_readback.backends_of`), which the fold of the recording reads as a run
     header's."""
-    from verity_vllm.engine.build import Engine
     from verity_vllm.observe.capture import Capture, ObserverConfig
     from verity_vllm.program.frontend import kernel_readback
 
@@ -175,7 +174,7 @@ def observe(worker: Any, directory: str, steps: Sequence[int], roots: bool = Fal
         more |= {"digest_dir": d, "digest_steps": None if digest is True else frozenset(digest)}
     if wanted is not None:
         more["snapshot_wanted"] = wanted.get(rank, {})
-    observer = Capture(Engine(None, runner, runner.model, {}, {}, {}, 0.0), header=None, log_path=d / "log.jsonl.gz",
+    observer = Capture(runner, runner.model, header=None, log_path=d / "log.jsonl.gz",
                        config=ObserverConfig(mode="record", draft=True, snapshot_steps=frozenset(steps), snapshot_dir=d,
                                              snapshot_roots=roots, **more))
     observer.install()

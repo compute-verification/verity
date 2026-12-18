@@ -46,7 +46,6 @@ from verity_vllm.check.fold_compare import Values, _component_ranges, _in_place
 from verity_vllm.check.fold_sources import _NP, Snapshot, SnapshotStore, _extent
 from verity_vllm.check.match import call_eval
 from verity_vllm.check.match.classes import metadata_gaps, span
-from verity_vllm.gc_tuning import RESIDENT, tuned
 from verity_vllm.observe.events import (
     IDENTITY_ALIAS_OPS,
     ROOT_PATH,
@@ -550,7 +549,6 @@ def _call(rec: Recorded, step: int, unit: tuple[str, int, int]) -> dict:
     return rec.call(step, definition, place)
 
 
-@tuned(default=RESIDENT)
 def name_calls(job: Mapping[str, Any]) -> dict[str, Any]:
     """One step of one rank's recording that kept its log alone, read for the Calls asked of it. ``job``: the
     recording's ``directory``, `fold_recording`'s arguments (``fold``), the ``step`` (the log's first 0), ``units``
@@ -587,7 +585,6 @@ def name_calls(job: Mapping[str, Any]) -> dict[str, Any]:
             "fold_s": fold_s, "s": time.monotonic() - t}
 
 
-@tuned(default=RESIDENT)
 def read_calls(job: Mapping[str, Any]) -> dict[str, Any]:
     """The same step (`name_calls`' ``job``) of a recording that kept the views named for it: in the order of
     ``units``, of each its operands and every one of its results (``inputs``, ``outputs``: `Recorded.io`) or why the

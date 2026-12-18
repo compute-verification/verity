@@ -10,9 +10,8 @@ Record path; `root_class(name)` says why a name maps to None (`alias-of-cos_sin`
 per-layer buffer names; `ignored`: KV-scale placeholders that carry no value under `kv_cache_dtype=auto`).
 
 [M6] Everything that depends on the model is a function of the static configuration `C` (`b1.<CASE>_CONFIG`):
-`build_profile(C, profile_id=...)` returns the Profile for another dense Qwen2/Llama-architecture checkpoint under the
-same κ (same vLLM / torch / Triton / GPU pins); `profiles/vllm_d9105ea80_sm89_eager_qwen15.py` is the one-line module
-for Qwen2.5-1.5B (`b1.B1_CONFIG`).  The pattern list, the kernel pins and the weight-name map are shared — a second
+`build_profile(C, profile_id=...)` returns the Profile for another checkpoint under the same κ (same vLLM / torch /
+Triton / GPU pins).  The pattern list, the kernel pins and the weight-name map are shared — a second
 model is a configuration record, not a second profile implementation.
 """
 
@@ -25,7 +24,6 @@ from typing import Any
 from verity_vllm.definitions.registry import b1
 from verity_vllm.observe.events import RunHeader
 from verity_vllm.observe.fold.patterns import (
-    AttentionScope,
     BiasAdd,
     Embedding,
     FusedAddRMSNorm,
@@ -45,11 +43,6 @@ from verity_vllm.observe.fold.patterns import (
 from verity_vllm.observe.fold.patterns.fp8 import (
     CutlassScaledMmFp8Block,
     PerTokenGroupFp8Quant,
-)
-from verity_vllm.observe.fold.patterns.int8 import (
-    Int8AttentionScope,
-    Int8RowQuant,
-    Int8ScaledMm,
 )
 from verity_vllm.observe.fold.patterns.seeded_sampler import (
     SeededSampler,
@@ -262,10 +255,6 @@ def make_patterns(C: dict[str, Any]) -> list:
         # the block-scaled FP8 linear (vLLM Fp8LinearMethod -> CutlassFp8BlockScaledMMKernel, VLLM_USE_DEEP_GEMM=0): the
         # dynamic per-token-group activation quant and the blockwise CUTLASS scaled GEMM, each ONE registered family (registry.fp8)
         fp8 = [PerTokenGroupFp8Quant(group=int(C["FP8_BLOCK"])), CutlassScaledMmFp8Block(group=int(C["FP8_BLOCK"]))]
-    if C.get("INT8_EXACT"):
-        # the exact-int8 profile's named ops (engine.int8_ops), each one registered Definition (registry.int8_exact); the attention
-        # scope first, so a layer on the int8 backend never reaches the FA2 scope
-        fp8 = [Int8RowQuant(), Int8ScaledMm(), Int8AttentionScope()]
     return [
         *fp8,
         GemmLaunch(GEMM_CONSTEXPRS, num_warps=GEMM_NUM_WARPS, num_stages=GEMM_NUM_STAGES, num_sms=GEMM_NUM_SMS),
@@ -273,7 +262,6 @@ def make_patterns(C: dict[str, Any]) -> list:
         FusedAddRMSNorm(eps=C["EPS"]),
         RotaryEmbedding(),
         KVCacheUpdate(),
-        AttentionScope(bn=C["BN"], num_splits=ATTN_NUM_SPLITS),
         SiluAndMul(),
         Embedding(),
         # the seeded temperature + top-p chains, V1's sampler's then V2's (each returns None under a greedy header; first in
