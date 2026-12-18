@@ -118,7 +118,8 @@ def hf_config_path(hf_home: str, repo: str, revision: str) -> str:
 def phi_of(rec: dict, *, hf_home: str | None = None, config: str | None = None) -> Phi:
     """φ from a row's declared inputs: never a Build output (the traced Programs are what φ's prediction is scored against).  The
     checkpoint's `config.json` is `config`, else the pinned snapshot's under `hf_home`."""
-    from verity_vllm.config import DTYPES, RowEngine, RowId
+    from verity_vllm.config import DTYPES, RowEngine
+    from verity_vllm.engine.profiles.row_ids import RowId
     from verity_vllm.engine.profiles.devices import card_sku, device_name_of_row
     from verity_vllm.target_family import declared_profile
 

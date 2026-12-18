@@ -45,7 +45,8 @@ from typing import Any
 import numpy as np
 
 from verity_vllm import settings
-from verity_vllm.config import WORKLOAD_SCHEMA, RowConfig, RowId, row_execution, row_world, rows_of_record
+from verity_vllm.config import WORKLOAD_SCHEMA, RowConfig, rows_of_record
+from verity_vllm.engine.profiles.row_ids import RowId, row_execution, row_world
 from verity_vllm.check.workloads import WORKLOADS
 from verity_vllm.engine.profiles.vllm_build import VLLM
 from verity_vllm.engine.profiles.engine_pin import CHECKPOINTS

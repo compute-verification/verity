@@ -50,6 +50,7 @@ LAYER = {
     "verity_vllm.target_family": "config",                     # -> config.py
     "verity_vllm.engine.profiles.engine_pin": "config",        # the checkpoint pins; imports nothing from verity_vllm
     "verity_vllm.engine.profiles.vllm_build": "config",        # the pinned vLLM build; imports nothing from verity_vllm
+    "verity_vllm.engine.profiles.row_ids": "config",           # the row-id grammar; imports nothing from verity_vllm
     "verity_vllm.check.workloads": "config",                   # the workloads table; imports only settings, options, engine_pin
     "verity_vllm.engine.hooks": "core",                        # the patch owner; imports nothing from verity_vllm
     "verity_vllm.engine.env": "core",                          # the vLLM env pins; imports nothing from verity_vllm

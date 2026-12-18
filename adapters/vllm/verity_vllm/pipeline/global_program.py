@@ -36,7 +36,8 @@ from verity.circuits.defs import REGISTRY as REGISTRY
 
 from verity_vllm.check.match.batch_decomp import derived_shape
 from verity_vllm.check.match.declaration import MODELLED_ENGINE, compilation_facts
-from verity_vllm.config import RowEngine, done_source_refusal, row_execution
+from verity_vllm.config import RowEngine, done_source_refusal
+from verity_vllm.engine.profiles.row_ids import row_execution
 from verity_vllm.check.workloads import workload_arg, workload_file
 from verity_vllm.options import option
 from verity_vllm.definitions.registry.catalog import load as _load_registry

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests import fake_vllm
-from verity_vllm.config import RowId
+from verity_vllm.engine.profiles.row_ids import RowId
 from verity_vllm.check.workloads import WORKLOADS, workload_files
 from verity_vllm.engine import env as engine_env
 from verity_vllm.engine import served as SV

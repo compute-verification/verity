@@ -37,7 +37,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.config import RECORDS, RowConfig, RowId, done_source_refusal
+from verity_vllm.config import RECORDS, RowConfig, done_source_refusal
+from verity_vllm.engine.profiles.row_ids import RowId
 from verity_vllm.check.workloads import WORKLOADS, workload_file
 from verity_vllm.options import UsageError
 from verity_vllm.engine import served as SV
@@ -97,7 +98,7 @@ def _jsonl(p: Path) -> list[dict]:
 
 
 def config_of(row: str) -> dict[str, Any]:
-    """The configuration a row id names (`config.RowId`), under the sweep plan's names."""
+    """The configuration a row id names (`row_ids.RowId`), under the sweep plan's names."""
     try:
         r = RowId.parse(row)
     except ValueError:

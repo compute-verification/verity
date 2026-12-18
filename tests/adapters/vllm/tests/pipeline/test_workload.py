@@ -17,13 +17,11 @@ from verity_vllm.config import (
     WORKLOAD_SCHEMA,
     RowConfig,
     RowEngine,
-    RowId,
     done_source,
-    row_target,
     target_tokens,
-    row_world,
     rows_of_record,
 )
+from verity_vllm.engine.profiles.row_ids import RowId, row_target, row_world
 from verity_vllm.check.workloads import WORKLOADS, row_file, row_path, stored_workloads, workload_files
 from verity_vllm.engine.profiles.vllm_build import VLLM
 from verity_vllm.engine.profiles.engine_pin import ROOT
@@ -175,7 +173,7 @@ def test_a_tp_workload_requires_the_batch_invariance_its_target_declares(tmp_pat
     ("x-eager", 3),
 ])
 def test_a_target_is_refused_unless_the_row_ids_execution_label_is_its_own(tmp_path, row_id, rc):
-    """`--target` on a row whose id ends in another execution label exits 3.  The label is `config.row_execution`'s, the
+    """`--target` on a row whose id ends in another execution label exits 3.  The label is `row_ids.row_execution`'s, the
     field after the id's last `__`, which is how the generator reads it for the row's `engine.env` too."""
     target = json.dumps({"compute_capability": [9, 0], "num_sms": 132, "batch_invariant": False})
     doc = _generate(tmp_path, row_id, rc=rc, target=target)

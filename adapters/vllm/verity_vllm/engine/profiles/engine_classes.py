@@ -29,10 +29,10 @@ from functools import cache
 from typing import Any
 
 from verity_vllm.engine.profiles.dense_generic import pinned_hf_config
-from verity_vllm.config import row_world
+from verity_vllm.engine.profiles.row_ids import row_world
 from verity_vllm.engine.profiles.devices import class_device_name
 from verity_vllm.errors import Refused
-from verity_vllm.target_family import device_token_of_row
+from verity_vllm.engine.profiles.row_ids import device_token_of_row
 
 
 @cache

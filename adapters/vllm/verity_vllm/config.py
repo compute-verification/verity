@@ -8,7 +8,7 @@
   and every reader takes the file through :func:`workload_file`, which fetches it by that id and checks the digest.
 * **What runs.**  :class:`RowConfig`, a row's one config (its file ``workloads/<row>.json``: the workload and the pinned
   :class:`RowEngine`), the done source a row of record must declare (``DONE_SOURCES``, :func:`done_source_refusal`: its public
-  cap), the row-id grammar (:class:`RowId`), the dtype vocabulary (``DTYPES``), a row's target
+  cap), the dtype vocabulary (``DTYPES``), a row's target
   card (:func:`target_card`, the card files'), the protocol-set grammar (``PROTOCOLS``, :func:`parse_protocols`), and :class:`EnginePin`, the pinned
   engine record every engine is built from: model, full revision and checkpoint role, checked against
   ``manifests/checkpoints.json``.
@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from verity_vllm.check.workloads import row_file, workload_file
+from verity_vllm.engine.profiles.row_ids import row_world
 from verity_vllm.engine.profiles.engine_pin import CHECKPOINTS, MANIFESTS, ROOT, EnginePin
 from verity_vllm.engine.profiles.vllm_build import VLLM
 from verity_vllm.options import UsageError
@@ -37,9 +38,9 @@ from verity_vllm.records import workload as workload_record
 __all__ = [
     "CARD_FILES", "DEFAULT_ROW_PROTOCOLS", "DTYPES", "RECORDS",
     "WORKLOAD_SCHEMA", "card_arch", "cuda_arch", "RowConfig", "RowEngine",
-    "RowId", "done_source_refusal",
-    "RETIRED", "parse_protocols", "retired", "row_batch", "row_execution", "row_target", "row_tokens",
-    "row_world", "rows_of_record", "target_card", "target_cc", "target_num_sms", "target_tokens",
+    "done_source_refusal",
+    "RETIRED", "parse_protocols", "retired",
+    "rows_of_record", "target_card", "target_cc", "target_num_sms", "target_tokens",
 ]
 
 #: The circuit database's index (`pipeline.config_record`, `verity-vllm records`); the rows it lists are the rows of record.
@@ -102,84 +103,6 @@ def target_cc(token: str) -> tuple[int, int]:
 
 def target_num_sms(token: str) -> int:
     return int(target_card(token)["sm"]["count"]["value"])
-
-ROW_FIELDS = ("model", "dtype", "target", "world", "batch", "max_input", "max_output", "arrivals", "sampling", "execution")
-_ROW_INT_PREFIX = {"world": "tp", "batch": "b", "max_input": "i", "max_output": "o"}
-_TOKEN = re.compile(r"__(tp|b|i|o)(\d+)(?=__)")
-
-
-@dataclass(frozen=True)
-class RowId:
-    """A sweep row id: ``<model>__<dtype>__<target>__tp<N>__b<N>__i<N>__o<N>__<arrivals>__<sampling>__<execution>``.
-
-    ``str(row)`` gives the id back; ``RowId.parse`` refuses anything else.
-    """
-
-    model: str
-    dtype: str
-    target: str
-    world: int
-    batch: int
-    max_input: int
-    max_output: int
-    arrivals: str
-    sampling: str
-    execution: str
-
-    @classmethod
-    def parse(cls, row: str) -> RowId:
-        parts = str(row).split("__")
-        if len(parts) != len(ROW_FIELDS) or not all(parts):
-            raise ValueError(f"row id {row!r}: expected {len(ROW_FIELDS)} '__'-separated fields ({', '.join(ROW_FIELDS)})")
-        vals: dict[str, Any] = {}
-        for name, tok in zip(ROW_FIELDS, parts):
-            pfx = _ROW_INT_PREFIX.get(name)
-            if pfx is None:
-                vals[name] = tok
-            elif tok.startswith(pfx) and tok[len(pfx):].isdecimal():
-                vals[name] = int(tok[len(pfx):])
-            else:
-                raise ValueError(f"row id {row!r}: field {name} is {tok!r}, expected {pfx}<N>")
-        return cls(**vals)
-
-    def __str__(self) -> str:
-        return "__".join((self.model, self.dtype, self.target, f"tp{self.world}", f"b{self.batch}", f"i{self.max_input}",
-                          f"o{self.max_output}", self.arrivals, self.sampling, self.execution))
-
-
-def row_tokens(row: str) -> list[str]:
-    """A row id's ``__``-separated fields as written, unvalidated (`RowId.parse` validates them)."""
-    return row.split("__")
-
-
-def row_int(row: str, prefix: str, default: int = 1) -> int:
-    """The ``__<prefix><N>__`` field of a row id (``tp``, ``b``, ``i``, ``o``), ``default`` when the id has none."""
-    for m in _TOKEN.finditer(str(row)):
-        if m.group(1) == prefix:
-            return int(m.group(2))
-    return default
-
-
-def row_world(row: str) -> int:
-    """The tensor-parallel world a row id declares (``__tp<N>__``), 1 when absent."""
-    return row_int(row, "tp")
-
-
-def row_batch(row: str) -> int:
-    """The batch a row id declares (``__b<N>__``), 1 when absent."""
-    return row_int(row, "b")
-
-
-def row_execution(row: str) -> str | None:
-    """The last ``__`` field of a row id (its execution label), None for an id without one."""
-    return str(row).rsplit("__", 1)[1] if "__" in str(row) else None
-
-
-def row_target(row: str) -> str | None:
-    """The device token of a row id (its third field when the fourth is ``tp<N>``), None when the id lacks the grammar."""
-    parts = str(row).split("__")
-    return parts[2] if len(parts) >= 4 and parts[3].startswith("tp") else None
-
 
 #: The protocols a run can enable, each with its adapter module in `verity_vllm.protocols`, in install order, innermost
 #: first: SPOT commits what the model computed.

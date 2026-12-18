@@ -12,7 +12,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.config import RowEngine, row_execution
+from verity_vllm.config import RowEngine
+from verity_vllm.engine.profiles.row_ids import row_execution
 from verity_vllm.check.workloads import workload_file
 
 # prefill-chunk / token-step attribution (torch-free, unit-tested)

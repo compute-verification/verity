@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from verity_vllm import target_family as tf
+from verity_vllm.engine.profiles import row_ids
 
 TREE = (Path(__file__).resolve().parents[4] / "adapters" / "vllm")
 ROW_PRO = "llama32-1b__bf16__rtxpro6000__tp1__b8__i1024__o128__mixed__greedy__bi-eager"
@@ -18,7 +19,7 @@ ROW_H200_TP8 = "glm53__fp8__h200__tp8__b8__i256__o32__mixed-arrivals__stoch-t0.8
 
 
 def test_row_id_grammar_names_the_device_class():
-    assert tf.device_token_of_row(ROW_PRO) == "rtxpro6000"
+    assert row_ids.device_token_of_row(ROW_PRO) == "rtxpro6000"
     assert tf.row_family(ROW_PRO) == ("rtxpro6000", (12, 0))
     assert tf.row_family(ROW_H100) == ("h100", (9, 0))
     assert tf.row_family("nonsense")[1] is None

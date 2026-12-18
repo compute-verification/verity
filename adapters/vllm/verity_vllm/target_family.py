@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -34,28 +33,17 @@ from typing import Any
 
 from verity_vllm import settings
 from verity_vllm.config import RowEngine, target_cc, target_num_sms, target_tokens
+from verity_vllm.engine.profiles.row_ids import device_token_of_row
 from verity_vllm.check.workloads import workload_arg
 from verity_vllm.options import UsageError, option
 from verity_vllm.log import write
 from verity_vllm.records.schema_ids import TARGET_FAMILY_SCHEMA
 
 #: The names the library's other modules read here; ``Options`` and ``main`` are the ``target-family`` command.
-__all__ = ["Options", "declared_profile", "device_token_of_row", "main"]
+__all__ = ["Options", "declared_profile", "main"]
 
 FAIL_CLASS = "PRECHECK_FAIL_TARGET_FAMILY"
 SCHEMA = TARGET_FAMILY_SCHEMA
-
-_ROW_RE = re.compile(r"^[^_]+(?:_[^_]+)*__[^_]+__([a-z0-9]+)__tp\d+__")
-
-
-def device_token_of_row(row_id: str) -> str | None:
-    """`smollm2-135m__bf16__l40s__tp1__b1__...` -> `l40s`; None when the id does not carry the grammar."""
-    parts = row_id.split("__")
-    if len(parts) >= 4 and parts[3].startswith("tp"):
-        return parts[2]
-    m = _ROW_RE.match(row_id)
-    return m.group(1) if m else None
-
 
 def row_family(row_id: str) -> tuple[str | None, tuple[int, int] | None]:
     tok = device_token_of_row(row_id)
