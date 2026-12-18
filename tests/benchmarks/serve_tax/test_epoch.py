@@ -118,47 +118,55 @@ class Second:
                 "closing_dir": w.closing, "recorded": {"steps": list(w.record), "ranks": [{"rank": 0}]}}
 
 
-#: what the stand-in for the recordings' readers makes of a value, by its place among its step's
-KINDS = ["call", "call", "call", "wire", "gap", "unread"]
-#: where a wire's value comes from (`Recorded.source`), by the value's place among its step's: given the step's first
-#: call and the value's own call and path
-SOURCES = [lambda first, e, p: {"of": "step", "event": e, "path": p}] * 6
+#: the units each wired step's fold makes (its template, `t`), which the description's wires state
+SEGMENT = [["Gemm_v1{N=2}", "site", [], 3]]
+#: the step the description states no wires for (None: it wires every step), and whether it keeps its templates of no
+#: Definition (else each is one of a Gemm)
+UNWIRED: int | None = 4
+GAPS = True
+#: what the adapter evaluating a supplied Call finds, by the Call's place among its step's Calls of its Definition
+TWINS = [{"compared": 2, "agree": True}, {"compared": 2, "agree": False, "first_diff": [1]},
+         {"compared": 0, "agree": None, "why": "LookupError: no weight source"}]
+
+
+class Wired(A.Adapter):
+    """The adapter, its epoch's description compiled and then wired as `UNWIRED` and `GAPS` say: a step to `SEGMENT`."""
+
+    def begin_epoch(self) -> A.Epoch:
+        epoch = super().begin_epoch()
+        out = []
+        for r in epoch.circuit:
+            if r["kind"] == "step" and r["step"] != UNWIRED:
+                r = {k: v for k, v in r.items() if k != "unwired"} | {"wires": {"wiring": "w", "params": []}}
+            elif r["kind"] == "template" and "gap" in r and not GAPS:
+                r = {"kind": "template", "template": r["template"], "id": "Gemm_v1{N=2}"}
+            out.append(r)
+        out[1:1] = [{"kind": "segment", "segment": "s", "units": SEGMENT}, {"kind": "wiring", "wiring": "w", "items": [["s", []]]}]
+        epoch.circuit.path.write_text("".join(json.dumps(r) + "\n" for r in out))
+        return epoch
 
 
 @pytest.fixture
 def adapter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """The adapter over the record of the stand-in on one card, with a second engine, and readers of its recordings
-    under which a step's values are, by place (`KINDS`): three of Calls of one operand of four words and one result of
-    two (the first's Definition agrees, the second's is off, the third reads a weight the recording does not hold), one
-    of a copy (whose source is its own value: `SOURCES`), one of a call no Definition states and one
-    of a call the fold failed on."""
+    """The adapter over the record of the stand-in on one card, its description wired (`Wired`), with a second engine,
+    and readers of its recordings under which each wired step folds to the Calls its wires state, and a Call has one
+    operand of four words and one result of two, which its Definition gives as `TWINS` says."""
     served(tmp_path)
     monkeypatch.setitem(sys.modules, "vllm", NS(SamplingParams=lambda **kw: NS(**kw)))
 
-    def units(job: dict) -> dict:
-        made = {"call": {"definition": "Gemm_v1{N=2}", "of": 1}, "wire": {}, "gap": {"why": "no pattern"},
-                "unread": {"why": "FoldError: view 12 has two writers"}}
-        return {e: {"kind": KINDS[e % 100], "op": f"op.{KINDS[e % 100]}", **made[KINDS[e % 100]]} for e, _ in job["units"]}
-
     def read_calls(job: dict) -> dict:
-        got = units(job)
-        for e, one in got.items():
-            if one["kind"] == "call":
-                one |= {"inputs": {"operand0": np.arange(4, dtype=np.uint64) + e}, "outputs": {"result0": np.arange(2, dtype=np.uint64)},
-                        "twin": [{"compared": 2, "agree": True}, {"compared": 2, "agree": False, "first_diff": [1]},
-                                 {"compared": 0, "agree": None, "why": "LookupError: no weight source"}][e % 100]}
-        return {"units": got, "fold_s": 0.5}
+        return {"fold_s": 0.5, "units": [
+            {"inputs": {"operand0": np.arange(4, dtype=np.uint64) + place}, "outputs": {"result0": np.arange(2, dtype=np.uint64)},
+             "twin": TWINS[place % 3]} for _, place, _ in job["units"]]}
     (tmp_path / A.TEMPLATES).mkdir()
     with gzip.open(tmp_path / A.TEMPLATES / "t.json.gz", "wt") as f:
-        json.dump({"units": [["Gemm_v1{N=2}", "site", [], 3]], "count": 3, "gaps": {"op.gap": 1}, "calls": 6, "unread": 1}, f)
+        json.dump({"units": SEGMENT, "count": 3, "gaps": {"op.gap": 1}, "calls": 6, "unread": 1}, f)
     monkeypatch.setattr("verity_vllm.check.match.recorded.name_calls", lambda job: {
-        "units": units(job), "wanted": {}, "template": {"sha256": "t", "units": 3}, "fold_s": 0.25,
-        "values": {f"{e}:{p}": {"kind": "wire", "as": "move", "source": SOURCES[e % 100](job["records"][0][0], e, p)}
-                   for e, p in job["values"]}})
+        "units": [{} for _ in job["units"]], "wanted": {}, "template": {"sha256": "t", "units": 3}, "fold_s": 0.25})
     monkeypatch.setattr("verity_vllm.check.match.recorded.read_calls", read_calls)
     phi, _ = E.phi_of(STAND_IN, 1, "b300-sxm-270gb", ADVICE[0])
     second = Second()
-    made = A.Adapter(tmp_path, phi, tmp_path / "checkpoint", second=lambda header: second, evaluate=True)
+    made = Wired(tmp_path, phi, tmp_path / "checkpoint", second=lambda header: second, evaluate=True)
     made.second_engine = second
     return made
 
@@ -212,10 +220,14 @@ def test_an_epoch_goes_through_the_four_steps(adapter, tmp_path: Path) -> None:
         assert t["interior"]["steps"] == steps and t["interior"]["values"] == VALUES * steps and len(t["interior"]["root"]) == 128
         assert t["interior"]["commit"]["rows"] == steps and t["interior"]["commit"]["bytes"] == steps * (16 + VALUES * E_DIGEST)
         assert t["interior"]["hashed_bytes"] == 4 * VALUES * steps and t["interior"]["signatures"] == min(steps, 2)
-        assert 0 < t["sampled"] <= 5 and t["opened"] is True and sum(t["kinds"].values()) == t["sampled"]
-        assert t["rematerialized"] == t["kinds"].get("call", 0) and t["commit"]["bytes"] == 48 * t["rematerialized"]
-        assert sorted(t["replay"]) >= ["interior", "kept", "logged"] and t["replay"]["interior"]["differs"] == [] and "check" not in t
-    assert out["passed"] == all(set(t["kinds"]) <= {"call", "wire"} for t in out["stage_two"])
+        assert 0 < t["sampled"] <= 5 and t["opened"] is True and "check" not in t
+        assert t["stated"] + sum(t["failed"].values()) == t["sampled"]
+        if t["stated"]:
+            assert t["rematerialized"] == t["stated"] and t["commit"]["bytes"] == 48 * t["rematerialized"]
+            assert sorted(t["replay"]) >= ["interior", "kept", "logged"] and t["replay"]["interior"]["differs"] == []
+    differ = [d for t in out["stage_two"] if "described" in t for d in t["described"]["differ"]]
+    held = not differ or any("unwired" in d for d in differ)   # which blocks the coin samples decides which steps are held
+    assert out["passed"] == (held and all(not t["failed"] for t in out["stage_two"]))
     assert {w.lo for w in adapter.second_engine.windows} == {[0, 2, 4][k] for k in out["stage_one"]["sampled"]}
     shutil.rmtree(tmp_path / "recorded")   # the replays' records, which an adapter without a second engine would read
     again = E.through(A.Adapter(tmp_path, adapter.phi, tmp_path / "checkpoint"), b"\1" * 32, 2, 5, lambda o: None)
@@ -225,153 +237,89 @@ def test_an_epoch_goes_through_the_four_steps(adapter, tmp_path: Path) -> None:
     assert not (tmp_path / EP.BOUNDARIES).exists() and not any("tokens" in r for r in epoch.advice)
 
 
-def test_values_are_sampled_among_all_a_blocks_ranks_produced_each_as_its_rank_step_and_place() -> None:
-    index = {"steps": [{"step": 0, "at": 0, "n": 2}, {"step": 1, "at": 2, "n": 0}, {"step": 2, "at": 2, "n": 3}]}
-    interior = {r: (index, np.zeros(5, np.uint8)) for r in range(2)}
-    sampled = E.sampled_values(derive(b"coin", E.STAGE_TWO, {"root": b"r"}), interior, 10, 64)
-    assert {(b.rank, b.step, b.unit) for b in sampled} == {(r, s, u) for r in range(2) for s, u in ((10, 0), (10, 1), (12, 0), (12, 1), (12, 2))}
-    few = E.sampled_values(derive(b"coin", E.STAGE_TWO, {"root": b"r"}), interior, 10, 3)     # a value sampled twice is one block
-    assert len(sampled) == len(set(sampled)) and 0 < len(few) <= 3 and few == sampled[:len(few)]
-    assert E.sampled_values(derive(b"c", E.STAGE_TWO, {"root": b"r"}), {0: ({"steps": []}, np.zeros(0))}, 0, 4) == []
-    # an interior of some of a block's steps: a value's step is the one its index names
-    some = {0: ({"steps": [{"step": 3, "at": 0, "n": 2}, {"step": 7, "at": 2, "n": 1}]}, np.zeros(3, np.uint8))}
-    sampled = E.sampled_values(derive(b"coin", E.STAGE_TWO, {"root": b"r"}), some, 10, 64)
-    assert {(b.rank, b.step, b.unit) for b in sampled} == {(0, 13, 0), (0, 13, 1), (0, 17, 0)}
+def test_calls_are_sampled_among_a_blocks_described_calls_each_as_its_rank_and_unit_with_those_it_does_not_state() -> None:
+    circuit = [{"kind": "template", "template": 0, "id": "A_v1"}, {"kind": "template", "template": 1, "gap": "no Definition"},
+               {"kind": "step", "step": 10, "block": 3, "units": [[0, 2, 0], [1, 1, 0]], "wires": {}},
+               {"kind": "step", "step": 11, "block": 3, "units": [[0, 1, 2]], "unwired": "a prompt's rows"},
+               {"kind": "step", "step": 12, "block": 4, "units": [[0, 5, 3]], "wires": {}}]
+    key = derive(b"coin", E.STAGE_TWO, {"root": b"r"})
+    sampled = E.sampled_calls(key, circuit, 3, 2, 64)
+    assert {(b.rank, b.template, b.unit): s for b, (s, _) in sampled.items()} == {
+        (r, t, u): s for r in range(2) for s, t, u in ((10, 0, 0), (10, 0, 1), (10, 1, 0), (11, 0, 2))}
+    # a call the description does not state is in the population, named
+    assert {(b.template, b.unit): why for b, (_, why) in sampled.items()} == {
+        (0, 0): None, (0, 1): None, (1, 0): "no Call: template 1 is a call no Definition states (no Definition)",
+        (0, 2): "unwired: the description states no wires for step 11 (a prompt's rows)"}
+    few = E.sampled_calls(key, circuit, 3, 2, 3)     # a call sampled twice is one block
+    assert 0 < len(few) <= 3 and list(few) == list(sampled)[:len(few)]
+    assert E.sampled_calls(key, circuit, 5, 2, 4) == {}
+    # of some of the block's steps alone
+    assert {s for s, _ in E.sampled_calls(key, circuit, 3, 2, 64, {11}).values()} == {11}
 
 
 def test_under_interior_steps_the_first_coin_samples_the_steps_whose_interior_is_committed(adapter) -> None:
     out = E.through(adapter, b"\1" * 32, 3, 64, lambda o: None, n_steps=1)
-    epoch = out["epoch"]
     assert [t["block"] for t in out["stage_two"]] == [0, 1, 2]
     for t in out["stage_two"]:
         steps = {0: 2, 1: 2, 2: 1}[t["block"]]
         assert (t["interior"]["block_steps"], t["interior"]["steps"], t["interior"]["values"]) == (steps, 1, VALUES)
-        assert t["interior"]["commit"]["rows"] == 1 and t["opened"] is True and t["sampled"] == VALUES
-        (step,) = {b.step for b in epoch.found if epoch.found[b]["block"] == t["block"]}
-        # the replay that hashes the interior observes that step alone, where the block has others
-        interior = next(w for w in adapter.second_engine.windows if w.digest is not False and w.lo == 2 * t["block"])
-        assert interior.digest == ([step] if steps > 1 else True)
+        assert t["interior"]["commit"]["rows"] == 1 and t["opened"] is True and t["sampled"] > 0
+        # the replay that hashes the interior observes one step alone, where the block has others, and the calls
+        # sampled are that step's
+        windows = [w for w in adapter.second_engine.windows if w.digest is not False and w.lo == 2 * t["block"]]
+        assert windows[0].digest is True if steps == 1 else len(windows[0].digest) == 1
+        assert all(w.log == windows[0].digest for w in windows[1:])
 
 
-def test_each_sampled_value_passes_as_a_wire_or_a_call_its_definition_gives_and_fails_the_epoch_otherwise(adapter) -> None:
-    out = E.through(adapter, b"\1" * 32, 1, 64, lambda o: None, evaluate=True)
-    (t,), epoch = out["stage_two"], out["epoch"]
-    places = [b.unit for b in epoch.found]
-    n = {kind: sum(KINDS[u] == kind for u in places) for kind in set(KINDS)}
-    assert set(places) == set(range(VALUES)) and t["kinds"] == n and t["rematerialized"] == n["call"]
-    assert t["gap"] == {"op.gap": n["gap"]} and t["wire"] == {"op.wire": n["wire"]} and t["call"] == {"Gemm_v1": n["call"]}
-    assert t["unread"] == {"FoldError: view N has two writers": n["unread"]} and t["not_committed"] == 0 and t["not_kept"] == {}
-    c = t["check"]
-    assert (c["evaluated"], c["agree"], len(c["differ"])) == (places.count(0) + places.count(1), places.count(0), places.count(1))
-    assert c["differ"][0]["first_diff"] == [1] and c["differ"][0]["definition"] == "Gemm_v1{N=2}"
-    assert c["not_evaluated"] == {"LookupError: no weight source": places.count(2)}
-    assert t["failed"] == {"gap": n["gap"], "unread": n["unread"], "a call its Definition does not give": places.count(1),
-                           "a call not evaluated": places.count(2)}
+def test_each_sampled_call_passes_where_it_is_stated_supplied_and_its_definition_gives_it(adapter) -> None:
+    out = E.through(adapter, b"\1" * 32, 3, 64, lambda o: None, evaluate=True)
+    for t in out["stage_two"]:
+        failed = t["failed"]
+        unstated = {why: n for why, n in failed.items() if why.startswith(("no Call", "unwired"))}
+        assert t["stated"] + sum(unstated.values()) == t["sampled"] > 0
+        if t["block"] == 2:     # its one step is unwired
+            assert t["stated"] == 0 and "check" not in t and failed == unstated
+            continue
+        c = t["check"]
+        assert t["rematerialized"] == t["stated"] == c["evaluated"] + sum(c["not_evaluated"].values())
+        assert sum(t["by_definition"].values()) == t["rematerialized"]
+        assert all(d["first_diff"] == [1] for d in c["differ"]) and set(c["not_evaluated"]) <= {"LookupError: no weight source"}
+        assert failed.get("a call its Definition does not give", 0) == len(c["differ"])
+        assert failed.get("a call not evaluated", 0) == sum(c["not_evaluated"].values())
     assert out["passed"] is False
 
 
-def test_an_epoch_whose_sampled_values_are_wires_and_calls_that_agree_passes(adapter, monkeypatch) -> None:
-    monkeypatch.setattr(sys.modules[__name__], "KINDS", ["call", "wire"] * 3)
-    twin = {"compared": 2, "agree": True}
-    monkeypatch.setattr("verity_vllm.check.match.recorded.read_calls", lambda job: {"fold_s": 0.5, "units": {
-        e: {"kind": "call", "op": "aten.mm", "definition": "Gemm_v1{N=2}", "of": 1, "inputs": {"operand0": np.arange(4, dtype=np.uint64)},
-            "outputs": {"result0": np.arange(2, dtype=np.uint64)}, "twin": twin} if e % 2 == 0 else {"kind": "wire", "op": "aten.copy_"}
-        for e, _ in job["units"]}})
+def test_an_epoch_whose_sampled_calls_are_all_stated_supplied_and_given_passes(adapter, monkeypatch) -> None:
+    monkeypatch.setattr(sys.modules[__name__], "UNWIRED", None)
+    monkeypatch.setattr(sys.modules[__name__], "GAPS", False)
+    monkeypatch.setattr(sys.modules[__name__], "TWINS", [{"compared": 2, "agree": True}] * 3)
+    with gzip.open(adapter.dir / A.TEMPLATES / "t.json.gz", "wt") as f:
+        json.dump({"units": SEGMENT, "count": 3, "gaps": {}, "calls": 3, "unread": 0}, f)
     out = E.through(adapter, b"\1" * 32, 1, 12, lambda o: None, evaluate=True)
     (t,) = out["stage_two"]
-    assert t["failed"] == {} and out["passed"] is True and t["check"]["agree"] == t["kinds"]["call"] > 0
+    assert t["failed"] == {} and out["passed"] is True and t["check"]["agree"] == t["rematerialized"] == t["sampled"] > 0
 
 
-def test_a_sampled_value_the_interior_holds_no_digest_of_fails_the_epoch(adapter, monkeypatch) -> None:
-    """Two replays can't be held to agree on a value neither hashed: over the limit, or numbers the rank's own generator
-    generated, which a replay can't generate again."""
-    monkeypatch.setattr(sys.modules[__name__], "KINDS", ["call", "wire"] * 3)
-    monkeypatch.setattr(sys.modules[__name__], "UNHASHED", {0: 1, 1: 3})
-    monkeypatch.setattr("verity_vllm.check.match.recorded.read_calls", lambda job: {"fold_s": 0.5, "units": {
-        e: {"kind": "call", "op": "aten.mm", "definition": "Gemm_v1{N=2}", "of": 1, "inputs": {"operand0": np.arange(4, dtype=np.uint64)},
-            "outputs": {"result0": np.arange(2, dtype=np.uint64)}, "twin": {"compared": 2, "agree": True}} if e % 2 == 0 else
-        {"kind": "wire", "op": "aten.copy_"} for e, _ in job["units"]}})
-    out = E.through(adapter, b"\1" * 32, 1, 64, lambda o: None, evaluate=True)
-    (t,), epoch = out["stage_two"], out["epoch"]
-    places = [b.unit for b in epoch.found]
-    assert {0, 1} <= set(places) and all(epoch.found[b]["committed"] for b in epoch.found)
-    assert t["failed"] == {"a value without its digest: over the limit": places.count(0),
-                           "a value without its digest: generated by the rank's own generator": places.count(1)}
-    assert out["passed"] is False
-
-
-def test_a_sampled_wire_passes_where_its_value_is_its_sources_and_fails_where_it_differs_or_has_none(adapter, monkeypatch) -> None:
-    """A wire computes nothing: its value is held to its source's by the interior's digests where the source is a value
-    of the step, and fails, named, where it is outside the step's values: no digest of the step holds a weight or bytes
-    carried in."""
-    monkeypatch.setattr(sys.modules[__name__], "KINDS", ["wire"] * 6)
-    monkeypatch.setattr(sys.modules[__name__], "SOURCES", [
-        lambda first, e, p: {"of": "step", "event": e, "path": p}, lambda first, e, p: {"of": "step", "event": first, "path": p},
-        lambda first, e, p: {"of": "weight"}, lambda first, e, p: {"of": "before"},
-        lambda first, e, p: {"of": None, "why": "a result of a call of 2 other tensors"},
-        lambda first, e, p: {"of": "step", "event": e, "path": p}])
+def test_a_sampled_call_the_adapter_cannot_supply_fails_the_epoch_and_the_rest_are_committed(adapter, monkeypatch) -> None:
+    monkeypatch.setattr(sys.modules[__name__], "UNWIRED", None)
+    monkeypatch.setattr(sys.modules[__name__], "GAPS", False)
+    monkeypatch.setattr("verity_vllm.check.match.recorded.name_calls", lambda job: {
+        "units": [{"why": "no such Call"} if place else {} for _, place, _ in job["units"]], "wanted": {},
+        "template": {"sha256": "t", "units": 3}, "fold_s": 0.25})
     out = E.through(adapter, b"\1" * 32, 1, 64, lambda o: None)
-    (t,), epoch = out["stage_two"], out["epoch"]
-    places = [b.unit for b in epoch.found]
-    assert set(places) == set(range(VALUES)) and t["kinds"] == {"wire": len(places)}
-    assert t["wires"] == {"checked": places.count(0) + places.count(5), "differ": places.count(1),
-                          "outside": {"weight": places.count(2), "before": places.count(3)},
-                          "unheld": {"a result of a call of N other tensors": places.count(4)}}
-    assert t["failed"] == {"a wire whose value is not its source's": places.count(1), "a wire not held to a source": places.count(4),
-                           "a wire whose source is outside the step: weight": places.count(2),
-                           "a wire whose source is outside the step: before": places.count(3)}
-    assert out["passed"] is False
-
-
-def test_a_sampled_constant_or_metadata_passes_where_it_is_its_bytes_and_every_other_class_fails_by_name(adapter, monkeypatch) -> None:
-    """A value a call computes nothing for passes only where something holds it: a constant or the record's integers
-    by the bytes they are; a copy across widths, integers no later call reads, a value staged for no Call, and integers
-    computed from request values (a gap) each fail, named."""
-    monkeypatch.setattr(sys.modules[__name__], "KINDS", ["wire"] * 6)
-    good = hashlib.sha512(b"").hexdigest()
-    classes = [lambda d: {"kind": "constant", "as": "alloc", "digest": d}, lambda d: {"kind": "constant", "as": "alloc", "digest": good},
-               lambda d: {"kind": "metadata", "as": "noop", "of": "the record", "digests": [good, d]},
-               lambda d: {"kind": "metadata", "as": "noop", "of": "read by none", "why": "integer metadata no later call of the step is handed"},
-               lambda d: {"kind": "moved", "as": "move", "why": "a move across widths or dtypes, which no digest holds"},
-               lambda d: {"kind": "gap", "as": "metadata", "why": "an integer computed from request values"}]
-    interior = {}
-    real = A.Epoch.interior
-
-    def held(self, boundary, steps=None):
-        interior[boundary] = got = real(self, boundary, steps)
-        return got
-
-    def name_calls(job: dict) -> dict:
-        index, rows = interior[next(iter(interior))][job["fold"]["rank"]]
-        at = next(x for x in index["steps"] if x["step"] == job["step"])
-        digest = {int(r["event"]) - at["first"]: r["digest"].tobytes().hex() for r in rows[at["at"]:at["at"] + at["n"]]}
-        first = job["records"][0][0]
-        return {"units": {e: {"kind": "wire", "op": "op.wire"} for e, _ in job["units"]}, "wanted": {}, "fold_s": 0.25,
-                "template": {"sha256": "t", "units": 3},
-                "values": {f"{e}:{p}": classes[e % 100](digest[e - first]) for e, p in job["values"]}}
-    monkeypatch.setattr(A.Epoch, "interior", held)
-    monkeypatch.setattr("verity_vllm.check.match.recorded.name_calls", name_calls)
-    out = E.through(adapter, b"\1" * 32, 1, 64, lambda o: None)
-    (t,), epoch = out["stage_two"], out["epoch"]
-    places = [b.unit for b in epoch.found]
-    assert set(places) == set(range(VALUES))
-    assert t["held"] == {"constant": places.count(0), "metadata": places.count(2)}
-    assert t["failed"] == {"a constant whose value is not its bytes": places.count(1),
-                           "a metadata of read by none: integer metadata no later call of the step is handed": places.count(3),
-                           "moved: a move across widths or dtypes, which no digest holds": places.count(4), "gap": places.count(5)}
-    assert out["passed"] is False
+    (t,) = out["stage_two"]
+    missing = t["failed"].get("unsupplied: the replay holds no such Call: no such Call", 0)
+    assert t["sampled"] == t["stated"] and t["rematerialized"] == t["stated"] - missing
+    assert t["commit"]["bytes"] == 48 * t["rematerialized"] and (not missing or out["passed"] is False)
 
 
 @pytest.mark.parametrize("differ,passed", [([], True), (["differs"], False), (["differs", "unwired"], True)])
 def test_the_folded_steps_wires_are_part_of_passed_once_every_folded_step_is_wired(adapter, monkeypatch, differ, passed) -> None:
     """While some folded step has no wires, the description's hold is reported and no part of ``passed``; once every folded
     step is wired, a step whose wires differ from its fold fails the epoch."""
-    monkeypatch.setattr(sys.modules[__name__], "KINDS", ["call", "wire"] * 3)
-    twin = {"compared": 2, "agree": True}
-    monkeypatch.setattr("verity_vllm.check.match.recorded.read_calls", lambda job: {"fold_s": 0.5, "units": {
-        e: {"kind": "call", "op": "aten.mm", "definition": "Gemm_v1{N=2}", "of": 1, "inputs": {"operand0": np.arange(4, dtype=np.uint64)},
-            "outputs": {"result0": np.arange(2, dtype=np.uint64)}, "twin": twin} if e % 2 == 0 else {"kind": "wire", "op": "aten.copy_"}
-        for e, _ in job["units"]}})
+    monkeypatch.setattr(sys.modules[__name__], "UNWIRED", None)
+    monkeypatch.setattr(sys.modules[__name__], "GAPS", False)
+    monkeypatch.setattr(sys.modules[__name__], "TWINS", [{"compared": 2, "agree": True}] * 3)
     kinds = {"differs": {"rank": 0, "step": 3, "first": "call 2: ...", "fold_gaps": 0},
              "unwired": {"rank": 0, "step": 4, "unwired": "a prompt's rows", "definitions": 0, "described_gaps": 0, "fold_gaps": 0}}
     held = {"steps": 2, "agree": 2 - len(differ), "differ": [kinds[d] for d in differ]}
@@ -413,10 +361,10 @@ def test_a_folded_step_is_held_to_the_description_compiled_before_the_coin(tmp_p
 
 
 def test_an_epochs_folded_steps_are_reported_against_its_description(adapter) -> None:
-    out = E.through(adapter, b"\1" * 32, 1, 3, lambda o: None)
-    (t,) = out["stage_two"]
-    assert t["described"]["steps"] == len(t["replay"]["templates"]) == len(t["described"]["differ"]) > 0
-    assert all(d["fold_gaps"] == 2 and d["definitions"] > 0 for d in t["described"]["differ"]) and t["described"]["agree"] == 0
+    out = E.through(adapter, b"\1" * 32, 3, 64, lambda o: None)
+    for t in out["stage_two"][:2]:      # the blocks whose steps are wired
+        assert t["described"]["steps"] == len(t["replay"]["templates"]) == len(t["described"]["differ"]) > 0
+        assert all(d["fold_gaps"] == 2 for d in t["described"]["differ"]) and t["described"]["agree"] == 0
 
 
 def test_a_replay_that_is_not_the_served_block_is_reported_and_not_committed(adapter) -> None:
