@@ -87,7 +87,7 @@ def run_bits(layout: dict, orders: Mapping[tuple[int, int], Sequence[int]], topk
     wrote for the row at position `pos`, in the order it wrote them (its `topk_indices_buffer` row), each index one of the row's
     own keys, the wrapper's rows pos0..pos (a request's pos0 is 0). Each field is the Waksman settings that route those keys to
     that order (`dsa_topk.waksman_settings`)."""
-    from verity_vllm.definitions.registry.dsa_topk import waksman_settings
+    from op_circuits.registry.dsa_topk import waksman_settings
     bits: list[int] = []
     for f in layout["fields"]:
         m = _RUN_FIELD.fullmatch(f["name"])
@@ -127,11 +127,11 @@ class Net:
     SOMETIMES = ("dense_mha_prefill", "sparse_mla_fp8")
 
     def __init__(self, phi: Phi, M: int, history: int) -> None:
-        from verity_vllm.definitions.registry import dsa
-        from verity_vllm.definitions.registry.sparse_mla_trtllm import (
+        from op_circuits.registry import dsa
+        from op_circuits.registry.sparse_mla_trtllm import (
             SPARSE_MLA_TRTLLM_GLM53 as TRTLLM,
         )
-        from verity_vllm.definitions.registry.tp_allreduce import settings_of
+        from op_circuits.registry.tp_allreduce import settings_of
         from verity_vllm.engine.profiles import family_facts as FF
         from verity_vllm.engine.profiles.engine_classes import DSA_TOPK_ENV
         from verity_vllm.observe.fold.profiles.generic import (
@@ -244,7 +244,7 @@ class Net:
         are the DsaLatentRowDsMla split of a latent of 512 and a rope of 64 (`DsaLatentRowDsMla_v1`, `Fp8DsMlaUpconvertRow_v1`), and
         FlashMLA's sparse fp8 kernel takes every sparse row of a step in one mixed batch below MIN_HEADS_FOR_BF16_PREFILL heads a
         rank, over whole BN-row blocks of INDEX_TOPK rows (`FlashMlaV32Decode_v1`)."""
-        from verity_vllm.definitions.registry.flashmla_dsv32 import FLASHMLA_GLM53
+        from op_circuits.registry.flashmla_dsv32 import FLASHMLA_GLM53
         from verity_vllm.program.frontend.rules.vllm_dsa_fp8 import (
             MIN_HEADS_FOR_BF16_PREFILL,
         )
@@ -290,7 +290,7 @@ class Net:
         [NL, C, KV_LORA], `prefix_scale` their f32 scales [NL, C, KV_LORA / 128] and `prefix_rope` the bf16 k_pe [NL, C, QK_ROPE]."""
         NI, KVL, R = len(self.indexers), int(self.C["KV_LORA"]), int(self.C["QK_ROPE"])
         if self.kv_layout is not None:
-            from verity_vllm.definitions.registry.flashmla_dsv32 import FLASHMLA_GLM53
+            from op_circuits.registry.flashmla_dsv32 import FLASHMLA_GLM53
             rows = [("prefix", _arr((self.NL, C, KVL), 8)), ("prefix_scale", _arr((self.NL, C, KVL // FLASHMLA_GLM53["QT"]), 32)),
                     ("prefix_rope", _arr((self.NL, C, R), 16))]
         else:
@@ -305,9 +305,9 @@ class Net:
         kind `k(role, **statics)`'s, or the refusal."""
         import numpy as np
 
-        from verity_vllm.definitions.numerics import fa3_model
-        from verity_vllm.definitions.registry import fa3_split
-        from verity_vllm.definitions.registry.merge_attn_states import NEG_INF
+        from op_circuits.numerics import fa3_model
+        from op_circuits.registry import fa3_split
+        from op_circuits.registry.merge_attn_states import NEG_INF
         from verity_vllm.program.frontend import targets as TG
         C, tp = self.C, self.tp
         R, NOPE, VH, NH = (int(C[k]) for k in ("QK_ROPE", "QK_NOPE", "V_HEAD", "NH"))
@@ -563,14 +563,14 @@ class _Model(_Calls):
         C = self.C
         KVL, R, NH, TOPK, scale = int(C["KV_LORA"]), int(C["QK_ROPE"]), int(C["NH"]), int(C["INDEX_TOPK"]), float(C["ATTN_SCALE"])
         if self.net.route("sparse_mla") == "trtllm_gen":
-            from verity_vllm.definitions.registry.sparse_mla_trtllm import (
+            from op_circuits.registry.sparse_mla_trtllm import (
                 SPARSE_MLA_TRTLLM_GLM53,
                 SparseMlaTrtllm,
                 ctas_kv,
             )
             NS = ctas_kv(len(mqa), sms=int(self.net.tp.num_sms), heads=NH, max_seq_len=TOPK, top_k=TOPK, dim_v=KVL) if mqa else 1
             return lambda T: self.bound(SparseMlaTrtllm, T=T, NS=NS, **{**SPARSE_MLA_TRTLLM_GLM53, "SCALE": scale})
-        from verity_vllm.definitions.registry.sparse_mla_split import launch_num_splits
+        from op_circuits.registry.sparse_mla_split import launch_num_splits
         from verity_vllm.program.frontend.rules.vllm_dsa import FA3_SPARSE_GEOMETRY
         G = FA3_SPARSE_GEOMETRY[(R, KVL)]
         batch = [min(n, TOPK) for n in mqa]
@@ -582,7 +582,7 @@ class _Model(_Calls):
         """The kind of the indexer's logits of one query over N keys on the target's kernel (`Net.route`): DeepGEMM's sm_90 MQA logits
         (`DsaMqaLogits_v3`) or its sm_100 ones (`DsaMqaLogitsBlackwell_v1`)."""
         if self.net.route("dsa_mqa_logits") == "deepgemm_blackwell":
-            from verity_vllm.definitions.registry import dsa as DSA
+            from op_circuits.registry import dsa as DSA
             return self.bound(DSA.DsaMqaLogitsBlackwell, N=N, H=H, D=D)
         return self.k("dsa_mqa_logits", N=N, H=H, D=D)
 
@@ -686,7 +686,7 @@ class _Model(_Calls):
         """The MoE block over the rows x (`vllm_moe_router`, `vllm_moe_fp8`, op-major): the router logits, the shared expert, each row's
         top-k, its block-FP8 quantization, then per (token, slot) pair p = t * TOPK + k the w13 GEMM, the activation, its quantization
         and the routed w2 GEMM; each row's sum of its TOPK down rows, plus the shared expert's."""
-        from verity_vllm.definitions.registry.moe import router_kernel
+        from op_circuits.registry.moe import router_kernel
         from verity_vllm.engine.profiles.devices import fused_moe_tile
         from verity_vllm.program.frontend import targets as TG
         C, M, H, G = self.C, len(x), self.H, self.G

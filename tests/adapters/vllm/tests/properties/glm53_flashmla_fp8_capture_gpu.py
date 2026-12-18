@@ -75,9 +75,9 @@ from verity.circuits.kernels import tc as CK
 from tests.properties import dsv4_flashmla_capture_gpu as D
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
-from verity_vllm.definitions.numerics import derived_rows as DRW
-from verity_vllm.definitions.numerics import flashmla_dsv32_twin as V
-from verity_vllm.definitions.numerics import flashmla_twin as T
+from op_circuits.numerics import derived_rows as DRW
+from op_circuits.numerics import flashmla_dsv32_twin as V
+from op_circuits.numerics import flashmla_twin as T
 from verity_vllm.records.property_record import seal as seal_record
 
 #: the floating-point SASS opcodes `sass_census` counts
@@ -719,7 +719,7 @@ def definition_token(job: dict[str, Any]) -> dict[str, Any]:
     from verity.circuits.defs import bind
     from verity.circuits.evaluation import evaluate
 
-    from verity_vllm.definitions.registry import flashmla_dsv32 as R
+    from op_circuits.registry import flashmla_dsv32 as R
 
     outdir, t = Path(job["dir"]), job["token"]
     a, cache = _case(outdir, job["case"]), np.load(outdir / "cache.npy", mmap_mode="r")

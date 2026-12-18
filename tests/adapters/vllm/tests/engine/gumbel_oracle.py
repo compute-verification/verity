@@ -1,11 +1,11 @@
 """vLLM's Gumbel noise row, bit-exact and torch-free: Philox4x32-10 and `uint_to_uniform_float` from `tests.program.sampling_rng`,
-`__nv_logf` and `__nv_log1pf` from the libdevice transcription (`verity_vllm.definitions.numerics.libdevice`)."""
+`__nv_logf` and `__nv_log1pf` from the libdevice transcription (`op_circuits.numerics.libdevice`)."""
 from __future__ import annotations
 
 import numpy as np
 
 from tests.program import sampling_rng as R
-from verity_vllm.definitions.numerics.libdevice import F32, nv_log1pf, nv_logf
+from op_circuits.numerics.libdevice import F32, nv_log1pf, nv_logf
 
 
 def gumbel_noise_exact(seed: int, pos: int, vocab_size: int, *, is_drafting: bool = False) -> np.ndarray:

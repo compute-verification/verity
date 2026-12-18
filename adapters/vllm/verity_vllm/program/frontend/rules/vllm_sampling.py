@@ -1,6 +1,6 @@
 """The frontend rule for the STOCHASTIC token select: `vllm_iface.gumbel_topp_token_select(logits, seed, temperature, top_p,
 pos, S)` -> one `GumbelTopPTokenSelect_v2{V,S}(logits_row, top_p, seed, pos, temp, Const32[S])` per logits row
-(verity_vllm.definitions.registry.sampling).
+(op_circuits.registry.sampling).
 
 What the op stands for (vLLM d9105ea80 `Sampler.sample` for a request whose `SamplingParams` are temperature T > 0, top_p < 1, top_k 0,
 an explicit `seed`, no penalties / logit bias / min_p / logprobs):
@@ -30,7 +30,7 @@ from verity_torch.frontend.rules.common import dtype_is, rows_of, shape
 from verity_torch.frontend.strided_views import _tensor_type
 from verity_torch.frontend.value_types import shape_of
 
-from verity_vllm.definitions.registry.sampling import SPLIT_COUNTS
+from op_circuits.registry.sampling import SPLIT_COUNTS
 from verity_vllm.program.frontend.rules.vllm_iface import targets_for
 
 BF16 = torch.bfloat16

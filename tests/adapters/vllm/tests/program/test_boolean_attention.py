@@ -21,7 +21,7 @@ from verity.circuits.program import Program
 from verity.circuits.refs import Coll, concat, tuple_of
 from verity.circuits.types import Array, Tuple
 
-from verity_vllm.definitions.registry import boolean_attention as BAt
+from op_circuits.registry import boolean_attention as BAt
 
 FA2, FA3 = BAt.ATTENTION_FA2, BAt.ATTENTION_FA3
 #: the served FA2 row's `Attention_v5` binding (`kernels.rows`): the wgmma step and FA2's inverse sum

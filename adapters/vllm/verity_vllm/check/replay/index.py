@@ -15,7 +15,7 @@ import numpy as np
 
 from verity_vllm.check.replay import cached_prefix as CP
 from verity_vllm.correspondence.reader_for_query import Correspondence
-from verity_vllm.definitions.numerics.rows import SAMPLED_MEMBER
+from op_circuits.numerics.rows import SAMPLED_MEMBER
 from verity_vllm.program.compact import (
     expanded_file_args,
     p_item_indices,

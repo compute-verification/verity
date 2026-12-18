@@ -45,8 +45,8 @@ from verity.circuits.defs import CompositeDefinition, SpecializedDefinition, bin
 from verity.circuits.refs import Coll, concat
 from verity.circuits.types import Array, Tuple
 
-from verity_vllm.definitions.registry import dsa_topk_mask_cut as X
-from verity_vllm.definitions.registry import dsa_topk_reads as R
+from op_circuits.registry import dsa_topk_mask_cut as X
+from op_circuits.registry import dsa_topk_reads as R
 from verity_vllm.pipeline import boundary_rows as BR
 
 __all__ = ["SERVED", "DsaTopKReadRowsCut", "layout", "served"]

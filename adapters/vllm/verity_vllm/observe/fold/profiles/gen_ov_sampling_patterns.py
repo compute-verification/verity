@@ -27,8 +27,8 @@ from typing import Any
 import numpy as np
 from verity.circuits.defs import bind
 
-from verity_vllm.definitions.registry import b1
-from verity_vllm.definitions.registry.sampling import (
+from op_circuits.registry import b1
+from op_circuits.registry.sampling import (
     GumbelArgmaxBf16,
     GumbelArgmaxTempBf16,
 )

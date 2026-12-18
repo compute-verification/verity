@@ -14,8 +14,8 @@ from verity.circuits.ops.prims import E4m3ToF32, F32ToE4m3Sat
 from verity.circuits.ops.prims import HopperBF16WgmmaDot16 as DOT
 
 from tests.program.trtllm_mla_model import kernel_model
-from verity_vllm.definitions.registry import sparse_mla as M
-from verity_vllm.definitions.registry import sparse_mla_trtllm as X
+from op_circuits.registry import sparse_mla as M
+from op_circuits.registry import sparse_mla_trtllm as X
 
 GLM = X.SPARSE_MLA_TRTLLM_GLM53
 GLM8 = X.SPARSE_MLA_E4M3_TRTLLM_GLM53

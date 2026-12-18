@@ -16,8 +16,8 @@ from verity.circuits.evaluation import evaluate_call
 from verity.circuits.evaluation.reference import standalone_call
 
 from tests.check.test_sampled_replay_v2_addresses import _v2_manifest
-from verity_vllm.definitions.numerics import fp8_twins
-from verity_vllm.definitions.registry import fp8
+from op_circuits.numerics import fp8_twins
+from op_circuits.registry import fp8
 from verity_vllm.query import program_view as PV
 from verity_vllm.query import scale_products as SP
 

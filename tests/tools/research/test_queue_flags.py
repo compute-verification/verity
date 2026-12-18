@@ -205,7 +205,7 @@ def test_the_land_verdicts_gate_reads_lowrisk_excludes_but_verdict_plain_and_add
 @pytest.mark.parametrize("path, entry", [
     ("tests/test_tree.py", "tests/"),
     ("pyproject.toml", "pyproject.toml"),
-    ("adapters/vllm/verity_vllm/definitions/__init__.py", "__init__.py"),
+    ("library/circuits/op_circuits/__init__.py", "__init__.py"),
     ("tools/agent-guard/shell_hook.py", "tools/agent-guard/"),
     ("infra/README.md", "infra/"),
     ("benchmarks/one_stage/a5.py", None),

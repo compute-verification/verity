@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from verity.circuits import evaluation as E
 
-from verity_vllm.definitions.registry import int8_exact as IX
+from op_circuits.registry import int8_exact as IX
 from verity_vllm.pipeline import serving_rows as SRW
 from verity_vllm.program.predict import window_builder as WB
 from verity_vllm.program.predict import window_weights as WW

@@ -14,14 +14,14 @@ from verity.circuits.evaluation.reference import evaluate
 from verity.circuits.ops.boolean import versions as SW
 
 from tests.program.test_boolean_fp8 import _flat, _inputs
-from verity_vllm.definitions.numerics import derived_rows as DR
-from verity_vllm.definitions.numerics import fa2_split_twins as TW
-from verity_vllm.definitions.numerics import sparse_mla_split_twins as SMT
-from verity_vllm.definitions.registry import boolean_fa2_split as BX
-from verity_vllm.definitions.registry import fa2_split as F
-from verity_vllm.definitions.registry import hopper
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry.fa2_check_inf import AttentionHeadV5
+from op_circuits.numerics import derived_rows as DR
+from op_circuits.numerics import fa2_split_twins as TW
+from op_circuits.numerics import sparse_mla_split_twins as SMT
+from op_circuits.registry import boolean_fa2_split as BX
+from op_circuits.registry import fa2_split as F
+from op_circuits.registry import hopper
+from op_circuits.registry import prims as P
+from op_circuits.registry.fa2_check_inf import AttentionHeadV5
 
 U16, U32 = np.uint16, np.uint32
 NEG_INF = U32(F.NEG_INF)

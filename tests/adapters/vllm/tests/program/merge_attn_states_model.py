@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from verity_vllm.definitions.numerics import derived_rows as DR
-from verity_vllm.definitions.numerics.moe_twins import nv_expf_bits
+from op_circuits.numerics import derived_rows as DR
+from op_circuits.numerics.moe_twins import nv_expf_bits
 
 U32 = np.uint32
 NEG_INF, POS_INF = U32(0xFF800000), U32(0x7F800000)

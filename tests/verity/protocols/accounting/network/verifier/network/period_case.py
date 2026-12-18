@@ -153,7 +153,7 @@ from verity.commitments.frame_v3 import BitRowLeaf
 from verity.commitments.identity import tagged_sha512
 from verity.commitments.merkle import CommitmentDomain
 from verity.commitments.crypto import lms
-from verity_vllm.definitions.registry.sampling import bit_at
+from op_circuits.registry.sampling import bit_at
 
 ID = "verity/certifier/v0"
 COMMITMENT_TAG = "verity-network-certifier/period/v0"

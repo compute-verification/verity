@@ -2559,7 +2559,7 @@ def test_a_parallel_suite_that_reuses_nothing_gets_workers_beside_a_longer_last_
 
 def test_a_suite_that_declares_workers_runs_on_at_least_that_many_up_to_half_of_what_the_parallel_suites_have(tmp_path, monkeypatch):
     """circuit_check's workers each build its catalog before any test runs, so their count bounds its run; a share by last
-    durations (`shared_lanes`) left it a few, behind adapters/vllm/verity_vllm/definitions' larger one or after a run that reused most of its
+    durations (`shared_lanes`) left it a few, behind library/circuits/op_circuits' larger one or after a run that reused most of its
     passes. Declaring `workers`, it has a lane of its own with that many wherever its share gives it fewer, up to half the
     processes and half the GB at its worker_gb, and the others split the rest as before."""
     S = _suites(monkeypatch, tmp_path)
@@ -2633,7 +2633,7 @@ def _line_end(S, lanes, cost) -> float:
 
 
 def test_the_line_ends_near_its_tests_seconds_spread_over_every_process(tmp_path, monkeypatch):
-    """A suite's seconds on n workers are max(its longest test, its tests' seconds / n), as for adapters/vllm/verity_vllm/definitions, whose one
+    """A suite's seconds on n workers are max(its longest test, its tests' seconds / n), as for library/circuits/op_circuits, whose one
     long test bounds it, beside circuit_check, which its workers' count bounds. Split by its tests' seconds (`todo_seconds`),
     each in a lane of its own, the line ends near their sum spread over every process, and before the line of one lane."""
     S = _suites(monkeypatch, tmp_path)

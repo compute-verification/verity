@@ -37,7 +37,7 @@ from verity.circuits.types import Value as Bits
 from verity.commitments import history as HT
 from verity.commitments.gates.embedding import read
 from verity.commitments.periods import rows as CS
-from verity_vllm.definitions.registry import stop_check, stop_rule
+from op_circuits.registry import stop_check, stop_rule
 from verity_vllm.engine.hooks import Hooks
 from verity_vllm.pipeline import boundary_rows as BR
 from verity_vllm.pipeline import boundary_stop as BS

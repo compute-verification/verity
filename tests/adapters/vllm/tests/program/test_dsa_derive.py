@@ -38,8 +38,8 @@ from verity.circuits.types import Array, Value
 from verity_torch import dsa_table
 
 from tests import fake_vllm
-from verity_vllm.definitions.numerics.serve3_reference import materialize
-from verity_vllm.definitions.registry import (
+from op_circuits.numerics.serve3_reference import materialize
+from op_circuits.registry import (
     b1,
     cublas_bf16,
     dsa,
@@ -52,9 +52,9 @@ from verity_vllm.definitions.registry import (
     sparse_mla,
     sparse_mla_split,
 )
-from verity_vllm.definitions.registry import bf16_gemm_check as BC
-from verity_vllm.definitions.registry.boolean_rope import RoPEHeadGptJV2
-from verity_vllm.definitions.registry.sparse_mla_split import launch_num_splits
+from op_circuits.registry import bf16_gemm_check as BC
+from op_circuits.registry.boolean_rope import RoPEHeadGptJV2
+from op_circuits.registry.sparse_mla_split import launch_num_splits
 from verity_vllm.program.frontend import targets as TG
 from verity_vllm.program.frontend.dsa_leaves import dsa_leaves
 from verity_vllm.program.frontend.rules import vllm_bindings as VB

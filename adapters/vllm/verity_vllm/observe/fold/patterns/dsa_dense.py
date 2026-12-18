@@ -13,9 +13,9 @@ from dataclasses import dataclass
 
 from verity.circuits.defs import bind
 
-from verity_vllm.definitions.registry.boolean_rope import RoPEHeadGptJV2
-from verity_vllm.definitions.registry.fp8_static import Fp8KvDequantRow
-from verity_vllm.definitions.registry.ragged_mha_trtllm import (
+from op_circuits.registry.boolean_rope import RoPEHeadGptJV2
+from op_circuits.registry.fp8_static import Fp8KvDequantRow
+from op_circuits.registry.ragged_mha_trtllm import (
     RAGGED_MHA_TRTLLM_GLM53,
     RaggedMhaContextTrtllm,
     RaggedMhaTrtllm,

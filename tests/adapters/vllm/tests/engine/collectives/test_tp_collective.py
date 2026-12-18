@@ -24,8 +24,8 @@ from tests.engine.collectives.collective_record import (
     validate_launch,
 )
 from tests.properties.quarantine_lint import lint
-from verity_vllm.definitions.registry import b1_tp2
-from verity_vllm.definitions.registry import prims as P
+from op_circuits.registry import b1_tp2
+from op_circuits.registry import prims as P
 from verity_vllm.observe.events import (
     DispatchEnter,
     DispatchExit,

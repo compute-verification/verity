@@ -54,10 +54,10 @@ from tests.program import fa3_split_twins as TW
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
 from tests.properties.capture_run import error as _error
-from verity_vllm.definitions.numerics import derived_rows as DR
-from verity_vllm.definitions.registry import attention_vocab, hopper
-from verity_vllm.definitions.registry import fa3_check_inf as F3
-from verity_vllm.definitions.registry import fa3_split as FS
+from op_circuits.numerics import derived_rows as DR
+from op_circuits.registry import attention_vocab, hopper
+from op_circuits.registry import fa3_check_inf as F3
+from op_circuits.registry import fa3_split as FS
 from verity_vllm.records.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/glm53-fa3-prefill-capture/v3"
@@ -96,7 +96,7 @@ def case_list(quick: bool = False) -> list[dict[str, Any]]:
 
 def plan(seqlens: list[int], num_splits: int) -> dict[str, Any]:
     """The launch's split count and each sequence's (`fa3_model.split_plan` for the served `num_splits = 0`; 1 for a pinned launch)."""
-    from verity_vllm.definitions.numerics import fa3_model as FM
+    from op_circuits.numerics import fa3_model as FM
 
     if num_splits == 1:
         return {"static": 1, "dynamic": [1] * len(seqlens)}
@@ -279,8 +279,8 @@ def split_twin(q, k, v, rows, L: int, ns: int) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _compare(job: dict[str, Any]) -> dict[str, Any]:
-    from verity_vllm.definitions.numerics import fa2_relation
-    from verity_vllm.definitions.numerics import fa3_model as FM
+    from op_circuits.numerics import fa2_relation
+    from op_circuits.numerics import fa3_model as FM
     from verity_vllm.program.frontend import targets as TG
     from verity_vllm.program.frontend.rules import vllm_dsa_dense
     from verity_vllm.program.frontend.rules.vocab import PROFILE_B1_EAGER_V3

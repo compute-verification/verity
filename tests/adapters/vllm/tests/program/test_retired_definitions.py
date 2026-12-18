@@ -5,7 +5,7 @@ import pytest
 from verity.circuits.codec import lookup_primitive
 from verity.circuits.defs import REGISTRY
 
-import verity_vllm.definitions.registry  # noqa: F401  -- registers the lazy families
+import op_circuits.registry  # noqa: F401  -- registers the lazy families
 
 
 @pytest.mark.parametrize("fid", ["Dsv4Retired_v1", "MhcRetired_v1{HC=4}", "MarlinRetired_v1", "MoeAlignRetired_v1",

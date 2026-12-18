@@ -23,11 +23,11 @@ from verity.circuits.evaluation import evaluate_batch, kernels
 from verity.circuits.evaluation.batch import type_shape
 from verity.circuits.evaluation.reference import signature_of, statics_of
 
-from verity_vllm.definitions.numerics import dense_rows as DR
-from verity_vllm.definitions.numerics import derived_rows as D
-from verity_vllm.definitions.numerics import kernel_registry as KR
-from verity_vllm.definitions.numerics import rows
-from verity_vllm.definitions.registry import b1, hopper
+from op_circuits.numerics import dense_rows as DR
+from op_circuits.numerics import derived_rows as D
+from op_circuits.numerics import kernel_registry as KR
+from op_circuits.numerics import rows
+from op_circuits.registry import b1, hopper
 
 K = 64
 DOTS = {"AmpereBF16TcDot16_v2": b1.P.AmpereBF16TcDot16, "HopperBF16WgmmaDot16_v1": hopper.HopperBF16WgmmaDot16}

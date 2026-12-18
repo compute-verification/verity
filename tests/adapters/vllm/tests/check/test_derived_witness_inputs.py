@@ -16,8 +16,8 @@ from verity.circuits.types import Array, Value
 
 from verity_vllm.check.match import program_compare as CMP
 from verity_vllm.check.match.canonical_operands import as_progression
-from verity_vllm.definitions.registry import b1, b1_tp2
-from verity_vllm.definitions.registry import prims as P
+from op_circuits.registry import b1, b1_tp2
+from op_circuits.registry import prims as P
 
 H, V = 8, 8
 BF16, I32 = Value(16), Value(32)

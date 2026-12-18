@@ -14,8 +14,8 @@ from verity_flock import gf2
 from verity_flock import ir_lower as IL
 from verity_flock import tail_pieces as TP
 
-pytest.importorskip("verity_vllm.definitions.registry")
-BX.load_catalog("verity_vllm.definitions.registry")
+pytest.importorskip("op_circuits.registry")
+BX.load_catalog("op_circuits.registry")
 
 
 def _types(build, name="root", label=None):
@@ -176,7 +176,7 @@ def test_the_modules_file_round_trips():
 
 
 def test_the_gather_matches_the_ir_primitive():
-    from verity_vllm.definitions.registry import prims as RP
+    from op_circuits.registry import prims as RP
 
     rng = random.Random(2)
     for V in (1, 2, 3, 64, 128, 1000):

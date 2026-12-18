@@ -17,9 +17,9 @@ from verity.circuits.defs import REGISTRY, bind
 from verity.circuits.evaluation import bits as BS
 from verity.circuits.ops.boolean import versions as SW
 
-from verity_vllm.definitions.registry import boolean_dsa_topk_mask as BM
-from verity_vllm.definitions.registry import dsa_topk as T
-from verity_vllm.definitions.registry import dsa_topk_mask as M
+from op_circuits.registry import boolean_dsa_topk_mask as BM
+from op_circuits.registry import dsa_topk as T
+from op_circuits.registry import dsa_topk_mask as M
 
 POOL = [0x00000000, 0x80000000, 0x3F800000, 0xBF800000, 0x7FC00000, 0xFFC00000, 0x7F800000, 0xFF800000, 0x00000001, 0x80000001]
 

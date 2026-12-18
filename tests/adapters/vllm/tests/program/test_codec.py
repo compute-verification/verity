@@ -27,7 +27,7 @@ from tests.program.test_running_example import (
     Mul16,
     Relu16,
 )
-from verity_vllm.definitions.registry import b1
+from op_circuits.registry import b1
 
 V16 = Value(16)
 A2 = Array(2, V16)

@@ -1,11 +1,11 @@
-"""Every file of the evidence tree (`verity_vllm.definitions.evidence`) is cited by a module of the adapter, which names its
+"""Every file of the evidence tree (`op_circuits.evidence`) is cited by a module of the adapter, which names its
 property, the compute capability of its card (`card_of`) and its run."""
 from __future__ import annotations
 
 from pathlib import Path
 
 import verity_vllm
-from verity_vllm.definitions import evidence as EV
+from op_circuits import evidence as EV
 
 
 def test_every_file_is_read() -> None:

@@ -15,7 +15,7 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 
 from tests.properties import glm53_ds_mla_write_capture_gpu as X
-from verity_vllm.definitions.registry import dsa_ds_mla as M
+from op_circuits.registry import dsa_ds_mla as M
 
 ROWS = 24
 

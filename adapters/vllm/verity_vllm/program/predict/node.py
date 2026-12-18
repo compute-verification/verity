@@ -35,7 +35,7 @@ from verity.circuits.refs import Affine, Coll, concat
 from verity.circuits.types import Array, RecordType, Type, Value
 from verity_torch.inputs import check_params
 
-from verity_vllm.definitions.replay import replayer
+from op_circuits.replay import replayer
 
 from .build import (
     BUILDER_ID,

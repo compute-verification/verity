@@ -22,7 +22,7 @@
     {"file": "verity_vllm/definitions/numerics/rms_triton_model.py", "kind": "F401", "symbol": "<module>", "detail": "`os` imported but unused"},
     {"file": "verity_vllm/definitions/numerics/rms_triton_model.py", "kind": "F401", "symbol": "<module>", "detail": "`subprocess` imported but unused"},
     {"file": "verity_vllm/definitions/registry/b1.py", "kind": "F401", "symbol": "<module>", "detail": "`math` imported but unused"},
-    {"file": "verity_vllm/definitions/registry/b1.py", "kind": "F401", "symbol": "<module>", "detail": "`verity_vllm.definitions.registry.prims.BIT` imported but unused"},
+    {"file": "verity_vllm/definitions/registry/b1.py", "kind": "F401", "symbol": "<module>", "detail": "`op_circuits.registry.prims.BIT` imported but unused"},
     {"file": "verity_vllm/definitions/registry/b1_tp2.py", "kind": "F841", "symbol": "_forward_positions_tp2", "detail": "Local variable `H` is assigned to but never used"},
     {"file": "verity_vllm/definitions/registry/b1_tp2.py", "kind": "F841", "symbol": "_sig_attention_tp2", "detail": "Local variable `KVH` is assigned to but never used"},
     {"file": "verity_vllm/definitions/registry/boolean_norms.py", "kind": "F401", "symbol": "<module>", "detail": "`verity.circuits.boolean.forms.NOT` imported but unused"},

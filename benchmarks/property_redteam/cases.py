@@ -37,13 +37,13 @@ from verity.circuits.ops import (
     s8,
     scalar,  # noqa: F401  (I32Add, SelectI32, F32Fmaxf, F32Fminf register on import)
 )
-from verity_vllm.definitions.registry import (  # noqa: F401
+from op_circuits.registry import (  # noqa: F401
     boolean_gate_ops,
     dsa,
     flashmla,
     topp_word_gates,
 )
-from verity_vllm.definitions.registry.ref_prims import gather_f32
+from op_circuits.registry.ref_prims import gather_f32
 from verity.circuits.silicon.integer import S32_MAX, s32_word
 
 CLASSES = ("roundings", "compare_select", "gathers", "products", "other")

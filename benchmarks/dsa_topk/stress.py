@@ -692,7 +692,7 @@ def ties(args) -> None:
         raise SystemExit(1)
 
 
-REGISTRY = Path(__file__).resolve().parents[2] / "adapters/vllm/verity_vllm/definitions/registry/dsa_topk.py"
+REGISTRY = Path(__file__).resolve().parents[2] / "library/circuits/op_circuits/registry/dsa_topk.py"
 DEFINITION = ("M32", "topk_key", "topk_set", "order_ok", "canonical_ok")
 WIDTH, NEXT_N = 262144, 6
 _DEF: dict = {}

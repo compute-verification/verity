@@ -20,9 +20,9 @@ from verity.circuits.evaluation import evaluate
 
 from tests import fake_vllm
 from tests.properties import deepgemm_capture_gpu as X
-from verity_vllm.definitions.numerics import deepgemm_twins as T
-from verity_vllm.definitions.numerics import derived_rows as R
-from verity_vllm.definitions.registry import fp8 as F
+from op_circuits.numerics import deepgemm_twins as T
+from op_circuits.numerics import derived_rows as R
+from op_circuits.registry import fp8 as F
 from verity_vllm.records.property_record import REGISTRY, digest_of, seal
 
 K, N, GQ = 256, 200, X.GROUP

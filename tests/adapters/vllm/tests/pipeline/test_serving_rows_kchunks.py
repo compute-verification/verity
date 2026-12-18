@@ -22,9 +22,9 @@ from verity.commitments.periods import interface as IF
 from verity.commitments.periods import rows as CS
 from verity_flock.class_statement import UnitStager
 
-from verity_vllm.definitions.registry import boolean_fp8_moe as BFM
-from verity_vllm.definitions.registry import fp8_moe as FM
-from verity_vllm.definitions.registry import fp8_moe_experts as X
+from op_circuits.registry import boolean_fp8_moe as BFM
+from op_circuits.registry import fp8_moe as FM
+from op_circuits.registry import fp8_moe_experts as X
 from verity_vllm.pipeline import chain_rows as CH
 from verity_vllm.pipeline import chunk_rows as CR
 from verity_vllm.pipeline import kchunk_rows as KC

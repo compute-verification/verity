@@ -11,9 +11,9 @@ import torch
 from verity.circuits.defs import bind
 from verity.circuits.refs import Coll, concat
 from verity.circuits.types import Array
-from verity_vllm.definitions.registry import cublas_bf16 as CB
-from verity_vllm.definitions.registry import fa2_train as FT
-from verity_vllm.definitions.registry import fa2_train_bwd as FTB
+from op_circuits.registry import cublas_bf16 as CB
+from op_circuits.registry import fa2_train as FT
+from op_circuits.registry import fa2_train_bwd as FTB
 
 from verity_torch.frontend.rules.training_emit import (
     BF16,

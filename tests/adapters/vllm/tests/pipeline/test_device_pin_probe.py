@@ -10,7 +10,7 @@ from verity_vllm.pipeline import device_pin as DP
 from verity_vllm.acquire import served as SV
 from verity_vllm.check.replay import driver
 from verity_vllm.config import UsageError
-from verity_vllm.definitions.registry import bf16_gemm_check as BC
+from op_circuits.registry import bf16_gemm_check as BC
 
 H100 = "NVIDIA H100 80GB HBM3"
 H100_FACTS = {**{k: v for k, v in BC.ROUTE_CONDITIONS.items() if k != "env"}, "device": H100, "cublas_version": 120900,

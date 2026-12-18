@@ -98,11 +98,11 @@ class _Calls:
     # -- collectives (`collectives.AllReduceRule`, `FusedAllReduceRmsNormRule`)
 
     def _ar_device(self) -> tuple[str, int]:
-        from verity_vllm.definitions.registry import tp_allreduce as AR
+        from op_circuits.registry import tp_allreduce as AR
         return AR.device_of(self.net.tp.compute_capability, self.net.tp.num_sms)
 
     def _served_route(self, settings: dict, M: int, N: int, dev: tuple[str, int]) -> tuple[str | None, str]:
-        from verity_vllm.definitions.registry import tp_allreduce as AR
+        from op_circuits.registry import tp_allreduce as AR
         try:
             return AR.served_route(settings, M, N, device=dev, world=self.net.world)
         except KeyError as e:
@@ -111,8 +111,8 @@ class _Calls:
     def all_reduce(self, rows: list[Refs]) -> list[Refs]:
         """One all-reduce over the rows on the route vLLM takes at the launch's tokens (`tp_allreduce.served_route`), the captured one
         -> each row's sum."""
-        from verity_vllm.definitions.registry import tp_allreduce as AR
-        from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
+        from op_circuits.registry import tp_allreduce as AR
+        from op_circuits.registry import tp_allreduce_trtllm as TT
         from verity_vllm.program.frontend.rules.vllm_bindings.collectives import (
             _ROUTE_KINDS,
         )
@@ -132,8 +132,8 @@ class _Calls:
     def reduce_norm(self, parts: list[Refs], res: list[Refs], w: Coll) -> tuple[list[Refs], list[Refs]]:
         """The all-reduce of the rows' partials, the residual add and the RMSNorm -> (normed rows, residual rows): FlashInfer's fused
         kernel where vLLM fuses (its FlashInfer all-reduce on and M within `fused_max_tokens`), else the all-reduce then the fused norm."""
-        from verity_vllm.definitions.registry import tp_allreduce as AR
-        from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
+        from op_circuits.registry import tp_allreduce as AR
+        from op_circuits.registry import tp_allreduce_trtllm as TT
         from verity_vllm.program.frontend.rules.vllm_bindings.collectives import (
             _ROUTE_KINDS,
         )
@@ -162,7 +162,7 @@ class _Calls:
         weights' `FP8_WEIGHT_SCALES` layout ``ue8m0_rows``)."""
         N, K = _arr_shape(w.type)
         if self.net.route("fp8_block_linear") == "deepgemm_mxf8":
-            from verity_vllm.definitions.registry import deepgemm as DG
+            from op_circuits.registry import deepgemm as DG
             quant, gemm = self.bound(DG.Fp8GroupQuantUe8m0Byte, K=K), self.bound(DG.ScaledMmMxf8Rows, K=K, N=N)
             qs = [self.call(quant, x) for x in xs]
             return [self.call(gemm, q[0].refs, q[1].refs, w.refs, ws.refs).refs for q in qs]
@@ -175,7 +175,7 @@ class _Calls:
         """An unbiased bf16 GEMM on cuBLAS's captured route at the launch's tokens (its sequences for the `sampled` rows): bf16 out
         (`CublasLinearRule`), or f32 (`CublasRouterRule`: the router family's route, or a direct call's where the shape has its own).
         The route is the pin of the device φ names (`bf16_gemm_check.default_cublas_route`); a device with no pin is refused by name."""
-        from verity_vllm.definitions.registry.bf16_gemm_check import (
+        from op_circuits.registry.bf16_gemm_check import (
             default_cublas_route,
         )
         from verity_vllm.program.frontend.rules.vllm_bindings.bf16_gemm import (
@@ -196,7 +196,7 @@ class _Calls:
 
     def router(self, xs: list[Refs], w: Coll) -> list[Refs]:
         """`GateLinear`'s f32 logits on the tier vLLM dispatches (`LlBf16GemmRule`, `CublasRouterRule`)."""
-        from verity_vllm.definitions.registry.bf16_gemm_check import DEFAULT_LL_BF16_FMA
+        from op_circuits.registry.bf16_gemm_check import DEFAULT_LL_BF16_FMA
         from verity_vllm.program.frontend import targets as TG
         M, (N, K) = self.launch.tokens(len(xs)), _arr_shape(w.type)
         tier, st = TG.router_gemm_tier(self.net.tp, M, K, N)

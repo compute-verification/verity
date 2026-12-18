@@ -61,7 +61,7 @@ def router_fn(E: int, TOPK: int, VPT: int, renormalize: bool) -> Any:
     # inside the function: importing this module loads neither numpy nor the core `verity`
     from verity.circuits.defs import bind
 
-    from verity_vllm.definitions.registry import moe
+    from op_circuits.registry import moe
 
     return bind(moe.MoeRouterTopKOrderedNorm if renormalize else moe.MoeRouterTopKOrdered, E=E, TOPK=TOPK, VPT=VPT)
 

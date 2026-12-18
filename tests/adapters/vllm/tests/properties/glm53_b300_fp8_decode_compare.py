@@ -13,7 +13,7 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 
 from tests.program.trtllm_mla_model import kernel_model
-from verity_vllm.definitions.registry import sparse_mla_trtllm as X
+from op_circuits.registry import sparse_mla_trtllm as X
 
 DV, DR = 512, 64
 _A: dict = {}

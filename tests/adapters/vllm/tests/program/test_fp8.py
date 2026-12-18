@@ -1,4 +1,4 @@
-"""CPU tests of the FP8 registry (`adapters/vllm/verity_vllm/definitions/registry/fp8.py`) on saved H100 operands.
+"""CPU tests of the FP8 registry (`library/circuits/op_circuits/registry/fp8.py`) on saved H100 operands.
 
 Data (`tests/program/data/`, recorded on an H100):
 * `fp8_saved_operands.npz` — `_C.cutlass_scaled_mm` on random e4m3 operands at three B1 shapes (K=1536/N=2048 with bias,
@@ -22,9 +22,9 @@ from verity.circuits import Program, bind
 from verity.circuits.evaluation import evaluate_region
 
 from tests.program.capture_check import coll_range as _coll_range
-from verity_vllm.definitions.numerics import fp8_twins
-from verity_vllm.definitions.registry import fp8 as F
-from verity_vllm.definitions.registry import prims as P
+from op_circuits.numerics import fp8_twins
+from op_circuits.registry import fp8 as F
+from op_circuits.registry import prims as P
 
 DATA = Path(__file__).parent / "data"
 

@@ -19,7 +19,7 @@ from verity_vllm.check.match import supplied_inputs as SI
 from verity_vllm.check.match.canonical_operands import as_progression as _asP
 from verity_vllm.check.match.canonical_operands import weight_field_name as _field_name
 from verity_vllm.check.match.peer_reads import PeerReads
-from verity_vllm.definitions.registry import catalog
+from op_circuits.registry import catalog
 from verity_vllm.log import init_logger
 from verity_vllm.program.compact import expand, lean_root, rle_mapped
 
@@ -49,7 +49,7 @@ def const_value(spec: str) -> tuple[int, int] | None:
 
 
 def _registry():
-    """The registry every module loaded (`verity_vllm.definitions.registry.load`); a module that fails to import is named on stderr (its
+    """The registry every module loaded (`op_circuits.registry.load`); a module that fails to import is named on stderr (its
     Programs, e.g. Hopper's under Python < 3.12, then fail to decode with that reason)."""
     loaded = catalog.load()
     assert loaded is not None

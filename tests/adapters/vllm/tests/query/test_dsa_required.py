@@ -19,7 +19,7 @@ from tests.acquire.glm53_model import CMAP, ENV
 from tests.program import test_dsa_derive as T
 from verity_vllm.commit import capture_map as CM
 from verity_vllm.correspondence.reader_for_query import Correspondence
-from verity_vllm.definitions.registry import hopper
+from op_circuits.registry import hopper
 from verity_vllm.program.frontend.rules import vllm_bindings as VB
 from verity_vllm.program.frontend.rules import vllm_dsa
 from verity_vllm.program.frontend.rules.vocab import PROFILES

@@ -46,6 +46,7 @@ order = [
     ["verity/protocols/run"],
     ["security"],
     ["library/datasets"],
+    ["library/circuits"],
     ["adapters"],
     ["tools"],
     ["benchmarks", "calibration"],
@@ -115,7 +116,7 @@ owner = "compute-accounting"
 # a pair no file needs any more, which it names to delete.
 [[against]]
 loader = "verity/protocols/proof/flock"
-loaded = "adapters"
+loaded = "library/circuits"
 files = [
     "verity/protocols/proof/flock/prover/python/verity_flock/subcircuit_templates.py",
     "verity/protocols/proof/flock/prover/python/verity_flock/topp_word.py",

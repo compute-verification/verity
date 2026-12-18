@@ -18,11 +18,11 @@ from typing import Any
 
 from verity.circuits.defs import bind
 
-from verity_vllm.definitions.registry import dsa, dsa_topk_mask
-from verity_vllm.definitions.registry.boolean_rope import RoPEHeadGptJV2
-from verity_vllm.definitions.registry.dsa_norm import DsaRMSNorm
-from verity_vllm.definitions.registry.sparse_mla import SPARSE_MLA_GLM53
-from verity_vllm.definitions.registry.sparse_mla_split import (
+from op_circuits.registry import dsa, dsa_topk_mask
+from op_circuits.registry.boolean_rope import RoPEHeadGptJV2
+from op_circuits.registry.dsa_norm import DsaRMSNorm
+from op_circuits.registry.sparse_mla import SPARSE_MLA_GLM53
+from op_circuits.registry.sparse_mla_split import (
     SparseMlaSplit,
     launch_num_splits,
 )

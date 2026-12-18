@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry.ref_prims import (
+from op_circuits.registry import prims as P
+from op_circuits.registry.ref_prims import (
     f32_exp_rn_bits,
     f32_log_rn_bits,
     f32_tanh_rn_bits,
@@ -46,7 +46,7 @@ def np_roundtrip(x: np.ndarray, DT: str) -> np.ndarray:
 
 
 def _np_fma(a, b, c):
-    from verity_vllm.definitions.numerics.derived_rows import fma_rn
+    from op_circuits.numerics.derived_rows import fma_rn
     return _np_f32(fma_rn(_np_u32(np.broadcast_to(a, np.broadcast_shapes(np.shape(a), np.shape(b), np.shape(c)))),
                           _np_u32(np.broadcast_to(b, np.broadcast_shapes(np.shape(a), np.shape(b), np.shape(c)))),
                           _np_u32(np.broadcast_to(c, np.broadcast_shapes(np.shape(a), np.shape(b), np.shape(c))))))

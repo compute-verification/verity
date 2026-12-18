@@ -17,8 +17,8 @@ from verity.circuits import Program, bind
 from verity.circuits.evaluation import evaluate_call
 
 from tests.program.crosscheck import _standalone
-from verity_vllm.definitions.registry import spec
-from verity_vllm.definitions.registry.b1 import Serve
+from op_circuits.registry import spec
+from op_circuits.registry.b1 import Serve
 
 U32 = 0xFFFFFFFF
 TINY: dict = {"model": "tiny", "revision": None, "H": 32, "NL": 2, "NH": 2, "KVH": 1, "D": 16, "I": 32, "V": 64,
@@ -69,7 +69,7 @@ def test_advance_matches_reference(K):
 
 
 def _random_weights(C: dict, rng) -> list[int]:
-    from verity_vllm.definitions.registry.b1 import weights_type
+    from op_circuits.registry.b1 import weights_type
     n = weights_type(C).leaves
     w = (rng.standard_normal(n) * 0.05).astype(np.float32).view(np.uint32) >> 16
     return [int(x) for x in w]

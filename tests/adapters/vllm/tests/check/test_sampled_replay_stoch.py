@@ -16,7 +16,7 @@ from __future__ import annotations
 import numpy as np
 
 from verity_vllm.check.replay import index as IX
-from verity_vllm.definitions.numerics import rows as RK
+from op_circuits.numerics import rows as RK
 
 V, H, T = 64, 8, 2          # vocab, hidden (the logits Gemm's K), decode steps after the arrival step
 

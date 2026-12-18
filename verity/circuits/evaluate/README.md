@@ -35,7 +35,7 @@ this package adds the primitives. It is code, so it requires nothing of `securit
   `Evaluate/Mufu.lean` (with `MufuFits.lean`): the eight MUFU primitives, each a bit rule around its table held as the
   unit's interpolant. `Evaluate/Decimal.lean`: `F32ExpRn`, `F32LogRn` and `F32TanhRn`, decimal arithmetic at
   100 digits half to even. `Evaluate/Act.lean` (with `GeluErfTable.lean`,
-  `adapters/vllm/verity_vllm/definitions/registry/act.py`'s stored `GeluErfBf16` region): SiLU, RoPE's outputs, tanh,
+  `library/circuits/op_circuits/registry/act.py`'s stored `GeluErfBf16` region): SiLU, RoPE's outputs, tanh,
   the GELUs, the registered tables `gelu_tanh_bf16` and `tanh_rn`, and the lazy families. SiLU and tanh call the host C
   library's `exp` and `tanh` on doubles, as the Python's `math` does, so their words are the Python's on the same host
   and may differ on another. Security defines none of these but six of `Words`.

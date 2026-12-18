@@ -10,7 +10,7 @@ import pytest
 from verity_vllm import config
 from verity_vllm.commit import capture_map as CM
 from verity_vllm.config import row_file
-from verity_vllm.definitions.registry import bf16_gemm_check as BC
+from op_circuits.registry import bf16_gemm_check as BC
 from verity_vllm.engine.profiles.engine_classes import DSA_TOPK_ENV
 from verity_vllm.program.predict.common import Unexpressible
 from verity_vllm.program.predict.phi import Phi, workload_phi

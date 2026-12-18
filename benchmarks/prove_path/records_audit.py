@@ -252,7 +252,7 @@ def catalog_resolve(tid: str) -> Any:
     """`interface.resolve` over every catalog's Definitions, the registry's loaded too (a window's io shell and
     its blocks), and Pearl+'s, its scheme's ``catalog`` (the tile's blocks and its credit reader), which `interface`'s
     own walk can't import, being a later place's; a refusal names the registry modules that failed to import."""
-    from verity_vllm.definitions.registry.catalog import load
+    from op_circuits.registry.catalog import load
 
     for part in schemes.get("pearl-plus").catalog:
         schemes.catalog("pearl-plus", part)

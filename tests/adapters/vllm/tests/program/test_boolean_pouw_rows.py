@@ -10,8 +10,8 @@ import numpy as np
 from verity.circuits.evaluation import bits as BS
 from verity.circuits.ops.boolean import versions as SW
 
-from verity_vllm.definitions.registry import boolean_pouw_rows as BP
-from verity_vllm.definitions.registry import pouw_rows as PR
+from op_circuits.registry import boolean_pouw_rows as BP
+from op_circuits.registry import pouw_rows as PR
 
 SPECIAL = [0x00000000, 0x80000000, 0x00000001, 0x80000001, 0x007FFFFF, 0x00800000, 0x3F000000, 0xBF000000, 0x3F800000,
            0x3FC00000, 0x40200000, 0x427C0000, 0x427E0000, 0x427DFFFF, 0x427E0001, 0x42800000, 0xC27E0000, 0xC27DFFFF,

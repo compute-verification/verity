@@ -71,7 +71,7 @@ def _id(name: str, **statics: object) -> str:
 
 def kind(role: str, **statics: Any) -> Any:
     """The Definition the `b1-eager-v3` vocabulary binds for ``role`` at ``statics``, or `Unexpressible` naming why not."""
-    from verity_vllm.definitions.registry import act, b1, cublas_bf16, ll_bf16
+    from op_circuits.registry import act, b1, cublas_bf16, ll_bf16
     kinds = {
         "silu_mul": lambda I: bind(act.SiluMul, I=I),
         "gemm_dot": lambda K, N, DOT: bind(b1.GemmV2, K=K, N=N, DOT=DOT),
@@ -107,7 +107,7 @@ def tensor_core_dot(target: TargetProfile) -> Any:
     """The k16 step primitive of ``target``'s registered GEMM (`GemmTarget.dot`)."""
     from verity.circuits.ops.prims import HopperBF16WgmmaDot16
 
-    from verity_vllm.definitions.registry import prims
+    from op_circuits.registry import prims
     from verity_vllm.program.frontend.gemm_targets import UnregisteredGemmTarget
     try:
         name = target.gemm_target().dot
@@ -295,7 +295,7 @@ class ServedNeeds:
     def _refusal(self, prefills: Sequence[Request]) -> Counter[Need]:
         """The prefills of a step this does not count, one gap each: of dense MHA, where some prefills have context and some
         have none (`patterns.dsa_dense` binds neither mix), or where the target or the model's heads are not the ragged MHA's."""
-        from verity_vllm.definitions.registry.ragged_mha_trtllm import (
+        from op_circuits.registry.ragged_mha_trtllm import (
             RAGGED_MHA_TRTLLM_GLM53 as G,
         )
         if not prefills:
@@ -322,7 +322,7 @@ class ServedNeeds:
 
     def shard(self) -> Need:
         """The embedding at this rank: its shard of the table, or at one rank the whole table."""
-        from verity_vllm.definitions.registry import b1, b1_tp2
+        from op_circuits.registry import b1, b1_tp2
         if self.world == 1:
             return self._bind(b1.Embedding, V=self.V, H=self.H)
         return self._bind(b1_tp2.EmbeddingShard, VS=self.VS, H=self.H, START=self.rank * self.VS)
@@ -331,19 +331,19 @@ class ServedNeeds:
         """The embedding of ``rows`` rows and, past one rank, the all-reduce of ``reduced`` rows of its shards."""
         if self.world == 1:
             return [(self.shard(), rows)]
-        from verity_vllm.definitions.registry import b1_tp2
+        from op_circuits.registry import b1_tp2
         f = b1_tp2.all_reduce(self.world, self.H)
         return [(self.shard(), rows), (Need(f.name, f.id), reduced)]
 
     def _rmsnorm(self, M: int) -> Need:
-        from verity_vllm.definitions.registry import cuda_rmsnorm as C
+        from op_circuits.registry import cuda_rmsnorm as C
         return self._bind(C.RMSNormCudaVector8, N=self.H, EPS=self.EPS, BLOCK=C.launch_block(M, self.H, fused=False))
 
     def _first_norm(self, M: int) -> Need:
         """Layer 0's input norm at a launch of M: at one rank fused into the embedding's launch (`patterns.embedding.FusedEmbedNorm`)."""
         if self.world > 1:
             return self._rmsnorm(M)
-        from verity_vllm.definitions.registry.dsa_norm import TritonBlockRMSNorm
+        from op_circuits.registry.dsa_norm import TritonBlockRMSNorm
         block = 1 << (self.H - 1).bit_length()
         if block not in EMBED_NORM_WARPS:
             return Need("fused-embed-norm", _id("embed-norm", N=self.H, BLOCK=block), "no recorded num_warps at this block", "at other statics")
@@ -352,7 +352,7 @@ class ServedNeeds:
     def _draft_pass(self, p: _Pass, *, indexer: bool) -> list[tuple[Need, int]]:
         """One pass of the draft layer ``p``: its embedding and eh-norm of the pass's rows, eh_proj and the input norm at its
         launch, and its decoder layer."""
-        from verity_vllm.definitions.registry import mtp_draft
+        from op_circuits.registry import mtp_draft
         block = 1 << (self.H - 1).bit_length()
         return [*self._embed(p.n, p.n),
                 (self._bind(mtp_draft.MtpEhNorm, H=self.H, BLOCK=block, WARPS=EH_NORM_WARPS, EPS=self.EPS), p.n),
@@ -366,15 +366,15 @@ class ServedNeeds:
         return self._attention(p, indexer) + self._fused_norm(p.M, p.n) + (self._moe(p.M) if moe else self._mlp(p.M))
 
     def _fp8_linear(self, M: int, K: int, N: int) -> list[tuple[Need, int]]:
-        from verity_vllm.definitions.registry import deepgemm as DG
+        from op_circuits.registry import deepgemm as DG
         return [(self._bind(DG.Fp8GroupQuantUe8m0Byte, K=K), M), (self._bind(DG.ScaledMmMxf8Rows, K=K, N=N), M)]
 
     def _attention(self, p: _Pass, indexer: bool) -> list[tuple[Need, int]]:
         """A layer's attention over pass ``p`` but each row's own calls: the projections at its launch, the latent row, the query
         and the indexer's projections of each row, the absorbed values of the rows sparse MLA reads, and its dense prefills'
         calls of the pass's rows."""
-        from verity_vllm.definitions.registry import dsa, dsa_ds_mla, dsa_e4m3
-        from verity_vllm.definitions.registry.dsa_norm import DsaRMSNorm
+        from op_circuits.registry import dsa, dsa_ds_mla, dsa_e4m3
+        from op_circuits.registry.dsa_norm import DsaRMSNorm
         NH, KVL, R, M, n = self.NH, self.KVL, self.R, p.M, p.n
         out = [*self._fp8_linear(M, self.H, self.QL + KVL + R), *self._fp8_linear(M, self.QL, NH * (self.NOPE + R)),
                *self._fp8_linear(M, NH * self.VH, self.H),
@@ -391,7 +391,7 @@ class ServedNeeds:
     def _scores(self, keys: tuple[int, ...]) -> list[tuple[Need, int]]:
         """The indexer's logits and top-k of rows of ``keys`` keys each: a row past TOPK selects its top-k at its class (its mask
         and the concentrator's settings for it)."""
-        from verity_vllm.definitions.registry import dsa, dsa_topk_mask
+        from op_circuits.registry import dsa, dsa_topk_mask
         memo, out = self._rows.setdefault("scores", {}), []
         for T in keys:
             calls = memo.get(T)
@@ -407,8 +407,8 @@ class ServedNeeds:
         """The TRT-LLM-gen sparse MLA of rows of ``keys`` keys each (a range of the counts a row may have where the advice does not
         state it), at the launch's CTA bound for that many rows, each row past TOPK reading its selected rows through the
         concentrator."""
-        from verity_vllm.definitions.registry import dsa_topk_mask
-        from verity_vllm.definitions.registry.sparse_mla_trtllm import (
+        from op_circuits.registry import dsa_topk_mask
+        from op_circuits.registry.sparse_mla_trtllm import (
             SPARSE_MLA_E4M3_TRTLLM_GLM53,
             SparseMlaE4m3Trtllm,
             ctas_kv,
@@ -435,8 +435,8 @@ class ServedNeeds:
         (`_ragged`): q_pe's rotation of each of the pass's rows, kv_b_proj of the prefills' rows, and where the prefills have
         context its rows read back from the fp8 cache; beside them the other rows' absorbed query and its quantization
         (`patterns.dsa_decode_quant.DsaDecodeConcatQuant`)."""
-        from verity_vllm.definitions.registry.boolean_rope import RoPEHeadGptJV2
-        from verity_vllm.definitions.registry.fp8_static import (
+        from op_circuits.registry.boolean_rope import RoPEHeadGptJV2
+        from op_circuits.registry.fp8_static import (
             Fp8KvDequantRow,
             Fp8StaticQuantCudaRow,
         )
@@ -451,7 +451,7 @@ class ServedNeeds:
     def _ragged(self, dense: tuple[tuple[int, int], ...]) -> list[tuple[Need, int]]:
         """Each dense prefill row's ragged MHA call over its first T new rows, or where the prefills have context (C rows each),
         over its context and them."""
-        from verity_vllm.definitions.registry.ragged_mha_trtllm import (
+        from op_circuits.registry.ragged_mha_trtllm import (
             RAGGED_MHA_TRTLLM_GLM53,
             RaggedMhaContextTrtllm,
             RaggedMhaTrtllm,
@@ -471,7 +471,7 @@ class ServedNeeds:
     def _unstated_keys(self, keys: range, NS: int, indexer: bool) -> list[tuple[Need, int]]:
         """A row whose key count the advice does not state, one of ``keys``: its sparse MLA where that reads none of them (each
         count past TOPK), and a refusal in place of each call whose statics do."""
-        from verity_vllm.definitions.registry.sparse_mla_trtllm import (
+        from op_circuits.registry.sparse_mla_trtllm import (
             SPARSE_MLA_E4M3_TRTLLM_GLM53,
             SparseMlaE4m3Trtllm,
         )
@@ -485,7 +485,7 @@ class ServedNeeds:
 
     def _cublas(self, M: int, K: int, N: int, phase: str = "linear") -> Need:
         """cuBLAS's bf16 GEMM of M rows at the route the device pin names (`patterns.cublas`); refused where it names none."""
-        from verity_vllm.definitions.registry.bf16_gemm_check import (
+        from op_circuits.registry.bf16_gemm_check import (
             default_cublas_route,
         )
         try:
@@ -503,7 +503,7 @@ class ServedNeeds:
 
     def _router(self, M: int) -> Need:
         """The MoE gate at a launch of M: the tier vLLM's `GateLinear` dispatches on the target's ``router_gemm`` kernel."""
-        from verity_vllm.definitions.registry.bf16_gemm_check import (
+        from op_circuits.registry.bf16_gemm_check import (
             CUBLAS_ROUTES,
             DEFAULT_LL_BF16_FMA,
             dispatch_sm90,
@@ -534,9 +534,9 @@ class ServedNeeds:
         the captured fused entries covering M at the target's device (`patterns.collectives.TpFusedAllReduceRmsNorm`),
         refused unless they name one.  A larger launch is the all-reduce of the n rows, then the fused add and norm of the
         launch's."""
-        from verity_vllm.definitions.registry import b1_tp2
-        from verity_vllm.definitions.registry import cuda_rmsnorm as C
-        from verity_vllm.definitions.registry import tp_allreduce as AR
+        from op_circuits.registry import b1_tp2
+        from op_circuits.registry import cuda_rmsnorm as C
+        from op_circuits.registry import tp_allreduce as AR
         add_norm = self._bind(C.RMSNormFusedCudaVector8, N=self.H, EPS=self.EPS, BLOCK=C.launch_block(M, self.H, fused=True))
         if self.world == 1:
             return [(add_norm, 2 * M)]
@@ -546,8 +546,8 @@ class ServedNeeds:
         return [(Need(f.name, f.id), 2 * n), (add_norm, 2 * M)]
 
     def _all_reduce_norm(self, M: int) -> Need:
-        from verity_vllm.definitions.registry import tp_allreduce as AR
-        from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
+        from op_circuits.registry import tp_allreduce as AR
+        from op_circuits.registry import tp_allreduce_trtllm as TT
         device = AR.device_of(self.tp.compute_capability, self.tp.num_sms)
         bound = {(d, tuple(sorted(st.items()))) for d, st in (TT.fused_binding(c, self.world, M, self.H, self.EPS, device[1])
                                                                for c in AR.CAPTURED if c.route == "fused" and c.N == self.H
@@ -559,8 +559,8 @@ class ServedNeeds:
         return self._bind(defn, **dict(statics))
 
     def _moe(self, M: int) -> list[tuple[Need, int]]:
-        from verity_vllm.definitions.registry import b1, trtllm_moe_routed
-        from verity_vllm.definitions.registry import deepgemm as DG
+        from op_circuits.registry import b1, trtllm_moe_routed
+        from op_circuits.registry import deepgemm as DG
         return [(self._router(M), M),
                 (self._bind(trtllm_moe_routed.MoeFfnTrtllm, E=self.E, TOPK=self.TOPK_E, SCALE=self.RSF, H=self.H, I=self.SI), M),
                 (self._bind(DG.Fp8GroupQuantUe8m0, K=self.H, G=128), M), *self._fp8_linear(M, self.H, 2 * self.SI),
@@ -572,7 +572,7 @@ class ServedNeeds:
     def _head(self, requests: Sequence[Request]) -> list[tuple[Need, int]]:
         """The LM head, gather and token select of the target's logits rows and of each draft pass's one row a request, and the
         verification of each drafting request's drafts; a request that does not sample greedily is refused its select."""
-        from verity_vllm.definitions.registry import b1, b1_tp2, spec
+        from op_circuits.registry import b1, b1_tp2, spec
         q, k = len(requests), self.k
         logits = sum(r.drafts + 1 for r in requests)
         select = self._bind(b1.TokenSelect, V=self.V)

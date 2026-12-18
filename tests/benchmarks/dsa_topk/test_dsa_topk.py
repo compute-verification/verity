@@ -46,7 +46,7 @@ def test_ordered_is_the_fast_kernels_key():
 
 
 def registered():
-    from verity_vllm.definitions.registry import dsa_topk as T
+    from op_circuits.registry import dsa_topk as T
 
     return T
 

@@ -4,7 +4,7 @@
 name = "verity-numerical-tests"
 version = "0.0.0"
 requires-python = ">=3.12"
-dependencies = ["verity-numerical"]
+dependencies = ["verity-numerical", "op-circuits"]
 
 # Not an installable package: a workspace member so that its tests run in the workspace environment.
 [tool.uv]

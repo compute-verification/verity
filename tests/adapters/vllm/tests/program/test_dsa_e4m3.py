@@ -12,9 +12,9 @@ from verity.circuits.evaluation import evaluate
 
 from tests.program.test_dsa import SIGN, _bf16, _cs, _e4m3, _flat, _fmax, _rope
 from tests.program.test_fp8_moe import _fmul, _q, _rn
-from verity_vllm.definitions.registry import dsa as D
-from verity_vllm.definitions.registry import dsa_ds_mla, dsa_norm
-from verity_vllm.definitions.registry import dsa_e4m3 as E
+from op_circuits.registry import dsa as D
+from op_circuits.registry import dsa_ds_mla, dsa_norm
+from op_circuits.registry import dsa_e4m3 as E
 
 
 def _over(v: int, scale: float) -> int:

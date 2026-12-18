@@ -20,7 +20,7 @@ import torch
 from verity_torch.frontend.derive import Unsupported
 from verity_torch.frontend.rules.base import RuleSet
 
-from verity_vllm.definitions.registry import b1
+from op_circuits.registry import b1
 from verity_vllm.program.frontend import derive_examples as ex
 from verity_vllm.program.frontend.rules import DEFAULT_RULES
 from verity_vllm.program.frontend.rules.vllm_sampling import VLLM_SAMPLING_RULES

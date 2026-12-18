@@ -32,7 +32,7 @@ from verity_torch.correspondence.runtime import (
     validate_document,
 )
 
-from verity_vllm.definitions.registry import b1
+from op_circuits.registry import b1
 from verity_vllm.program.frontend import derive_examples as ex
 from verity_vllm.program.frontend.rules.vllm_bindings import vllm_ruleset
 from verity_vllm.program.frontend.vllm_derive import derive_report

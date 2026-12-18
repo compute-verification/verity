@@ -23,7 +23,7 @@ inputs = ["verity/lean_process.py", "verity/protocols/proof/flock/prover/python"
           # `research data fetch`, which test_vstar_recursive runs under VERITY_VSTAR_RECURSIVE_DATA=fetch
           "tools/research/src/research", "adapters/vllm/verity_vllm/pipeline/private_names.json",
           "verity/circuits/ops", "verity/circuits/silicon", "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/proof/spot/__init__.py", "verity/protocols/proof/spot/verifier/challenger/__init__.py",
-          "adapters/vllm/verity_vllm/definitions/__init__.py", "verity/protocols/proof/recursion/verifier/vstar_cli"]
+          "library/circuits/op_circuits/__init__.py", "verity/protocols/proof/recursion/verifier/vstar_cli"]
 # Each test builds what it runs (`verity_difftest.build`, one at a time across processes) and opens its own server, so the
 # 2100 s of tests (the longest 440 s) spread over workers.
 parallel = true

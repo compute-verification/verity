@@ -328,7 +328,7 @@ def build_of(d: str, digest: str) -> dict[str, Any]:
     from verity.circuits.codec import decode_program, descriptor_id, program_digest
     from verity.circuits.program import is_input
     from verity_vllm.program.compact import expanded_file_args, file_items_from_refs
-    from verity_vllm.definitions.registry.catalog import load
+    from op_circuits.registry.catalog import load
     from verity_vllm.query.manifest import format as MF
 
     p = Path(d) / "descriptor.json.gz"
@@ -805,7 +805,7 @@ def class_size_of_advice(a: argparse.Namespace) -> dict[str, Any]:
 
     sys.path.insert(0, str(HERE))
     import class_size as CZ
-    from verity_vllm.definitions.registry.attention_vocab import fa2_masked_from
+    from op_circuits.registry.attention_vocab import fa2_masked_from
     from verity_vllm.program.predict import scan_state as SS
     from verity_vllm.program.predict.window_circuit import class_circuit
 

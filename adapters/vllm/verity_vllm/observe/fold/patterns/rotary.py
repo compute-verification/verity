@@ -7,7 +7,7 @@ from typing import Any
 
 from verity.circuits.defs import bind
 
-from verity_vllm.definitions.registry import b1
+from op_circuits.registry import b1
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.patterns.geometry import (
     GeometryError,

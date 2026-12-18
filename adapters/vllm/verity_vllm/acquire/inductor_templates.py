@@ -47,8 +47,8 @@ from verity_vllm.acquire.inductor_texts import (
     ROPE_QK,
     SILU_MUL,
 )
-from verity_vllm.definitions.registry import b1
-from verity_vllm.definitions.registry import inductor as IR
+from op_circuits.registry import b1
+from op_circuits.registry import inductor as IR
 
 
 class Unmodelled(ValueError):

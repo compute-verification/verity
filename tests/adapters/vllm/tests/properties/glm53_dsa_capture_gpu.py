@@ -124,13 +124,13 @@ from tests.properties.capture_run import save as _save
 from tests.properties.capture_run import u16 as _u16
 from tests.properties.capture_run import u32 as _u32
 from tests.properties.capture_run import u8 as _u8
-from verity_vllm.definitions.numerics.fp8_twins import np_f32_to_e4m3_sat
-from verity_vllm.definitions.registry import boolean_rope as BR
-from verity_vllm.definitions.registry import dsa
-from verity_vllm.definitions.registry import ref_prims as RP
-from verity_vllm.definitions.registry import sparse_mla as M
-from verity_vllm.definitions.registry import sparse_mla_split as W
-from verity_vllm.definitions.registry import sparse_mla_trtllm as TR
+from op_circuits.numerics.fp8_twins import np_f32_to_e4m3_sat
+from op_circuits.registry import boolean_rope as BR
+from op_circuits.registry import dsa
+from op_circuits.registry import ref_prims as RP
+from op_circuits.registry import sparse_mla as M
+from op_circuits.registry import sparse_mla_split as W
+from op_circuits.registry import sparse_mla_trtllm as TR
 from verity_vllm.engine.env import served_defaults
 from verity_vllm import settings
 from verity_vllm.records.property_record import seal as seal_record
@@ -281,8 +281,8 @@ def logit_rows(q: np.ndarray, w: np.ndarray, k: np.ndarray, ks: np.ndarray, majo
     sums in ascending j, j = 0's product contracted into j = 1's add, `(s0 + s1) * ks` and `(v0 + v1) + (v2 + v3)`) or
     `DsaMqaLogitBlackwell_v1`'s (`fma(acc + |acc|, w, s)` into lanes h mod 4 from +0, `((s0 + s2) + (s1 + s3)) * 0.5 * ks`).  An
     entry whose dot steps flag a non-finite accumulator or an e4m3 NaN, or whose logit is NaN, is unresolved."""
-    from verity_vllm.definitions.numerics import derived_rows as DR
-    from verity_vllm.definitions.numerics.fp8_moe_rows import qmma_dot32_e4m3
+    from op_circuits.numerics import derived_rows as DR
+    from op_circuits.numerics.fp8_moe_rows import qmma_dot32_e4m3
 
     if major not in LOGIT:
         raise ValueError(f"no MQA logits Definition for compute capability {major}.x (LOGIT has {sorted(LOGIT)})")
@@ -383,7 +383,7 @@ NEG = np.uint32(0x80000000)
 def rope_forms(x1, x2, c, s) -> dict[str, np.ndarray]:
     """Every candidate contraction (module docstring) of the interleaved RoPE on bf16 words (arrays of one shape): name -> bf16
     words of the even (L_*) or odd (H_*) output."""
-    from verity_vllm.definitions.numerics import derived_rows as DR
+    from op_circuits.numerics import derived_rows as DR
 
     X1, X2, Cc, Ss = (DR.bf16_to_f32_words(np.asarray(v)) for v in (x1, x2, c, s))
     out = {}
@@ -512,7 +512,7 @@ def index_k_forms(b: np.ndarray, cs: np.ndarray, got: np.ndarray) -> dict[str, A
     """Which contraction of `roped = normed * cos + sign * partner * sin` (kernels.py:392) the probe's bytes are: A (the
     Definition's) = fma(x, cos, RN(+-partner sin)), B = fma(+-partner, sin, RN(x cos)), N = RN(x cos) + RN(+-partner sin), separately
     for even (L) and odd (H) elements; b (launches, D) f32 words, cs (launches, ROPE) bf16 words, got (launches, D) bytes."""
-    from verity_vllm.definitions.numerics import derived_rows as DR
+    from op_circuits.numerics import derived_rows as DR
 
     half = ROPE // 2
     x = np.asarray(b, dtype=np.uint32)[:, :ROPE]
@@ -648,7 +648,7 @@ def fused_q_call(o: dict[str, Any], cs):
 
 def _rms_info(x: np.ndarray, w: np.ndarray, got: np.ndarray, eps: float) -> dict[str, Any]:
     """Triton `_rms_norm` (kernels.py:25-31), no Definition here: the outputs against f64 sums of an f32 model, in bf16 ulps."""
-    from verity_vllm.definitions.numerics import derived_rows as DR
+    from op_circuits.numerics import derived_rows as DR
 
     xf = DR.as_f32(DR.bf16_to_f32_words(x)).astype(np.float64)
     r = np.float32(1.0) / np.sqrt((np.mean(xf * xf, axis=1, keepdims=True) + eps).astype(np.float32))
@@ -1033,7 +1033,7 @@ def _definitions_agree(vals: np.ndarray, n: int) -> dict[str, bool]:
     from verity.circuits.defs import bind
     from verity.circuits.evaluation import evaluate
 
-    from verity_vllm.definitions.registry import dsa_topk_mask as DM
+    from op_circuits.registry import dsa_topk_mask as DM
 
     words = np.ascontiguousarray(vals[:n], dtype=np.float32).view(np.uint32).astype(np.int64).tolist()
     want = canonical_row(vals, n).tolist()
@@ -1054,7 +1054,7 @@ def phase_topk(o: dict[str, Any], lst: dict[str, Any]) -> dict[str, Any]:
     from vllm.model_executor.layers.sparse_attn_indexer import RADIX_TOPK_WORKSPACE_SIZE
     from vllm.platforms import current_platform
 
-    from verity_vllm.definitions.registry import dsa
+    from op_circuits.registry import dsa
 
     canon = _canonical_plugin()
     rec: dict[str, Any] = {"cases": {}, "errors": {}, "canonical": canon is not None}

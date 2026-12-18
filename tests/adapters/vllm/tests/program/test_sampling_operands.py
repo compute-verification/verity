@@ -1,4 +1,4 @@
-"""[X-06] `verity_vllm.definitions.registry.sampling`: stochastic token select with seed / pos / temperature as OPERANDS.  CPU: agreement with the
+"""[X-06] `op_circuits.registry.sampling`: stochastic token select with seed / pos / temperature as OPERANDS.  CPU: agreement with the
 RTX-4090-validated static-seed composites (`GumbelArgmaxBf16_v1`, `GumbelArgmaxTempBf16_v1`), the kernel's early returns, masked lanes,
 and the plain-argmax limit.  The kernel correspondence itself is `registry/sampling_difftest.py` (G4, produce on the pod)."""
 from __future__ import annotations
@@ -6,14 +6,14 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from verity_vllm.definitions.registry import sampling as S
+from op_circuits.registry import sampling as S
 
 pytestmark = pytest.mark.filterwarnings("ignore")
 
 
 def _tables_ok() -> bool:
     try:
-        from verity_vllm.definitions.registry.prims import DivFullRcp
+        from op_circuits.registry.prims import DivFullRcp
         DivFullRcp.evaluate(S.f32_bits(0.8))
         return True
     except Exception:  # noqa: BLE001  (RmsUnresolved: MUFU tables not on this machine)

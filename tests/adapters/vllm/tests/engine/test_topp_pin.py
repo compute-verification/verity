@@ -8,7 +8,7 @@ import types
 
 import pytest
 
-from verity_vllm.definitions.registry.topp_geometry import (
+from op_circuits.registry.topp_geometry import (
     SPLIT_MAX_BATCH,
     registered_splits,
     splits_for,

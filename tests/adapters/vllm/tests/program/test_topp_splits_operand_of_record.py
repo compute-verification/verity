@@ -15,8 +15,8 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 
 from tests.program.test_topp_splits_operand import _bits, _u32, _u32s
-from verity_vllm.definitions.registry import sampling as SM
-from verity_vllm.definitions.registry import topp_split as TS
+from op_circuits.registry import sampling as SM
+from op_circuits.registry import topp_split as TS
 
 f32 = np.float32
 RECORD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "topp_split_fixture", "fstoch01_rows.npz")

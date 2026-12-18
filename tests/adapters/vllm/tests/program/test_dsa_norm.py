@@ -17,13 +17,13 @@ from verity.circuits.ops.boolean import versions as SW
 
 from tests.program.test_dsa import _butterfly, _fadd
 from tests.program.test_fp8_moe import _bf16, _ffma, _fmul
-from verity_vllm.definitions.numerics import derived_rows as DR
-from verity_vllm.definitions.numerics import dsa_norm_rows as NR
-from verity_vllm.definitions.numerics import rows as RK
-from verity_vllm.definitions.registry import boolean_dsa_norm as BN
-from verity_vllm.definitions.registry import boolean_rope as BR
-from verity_vllm.definitions.registry import dsa_norm as DN
-from verity_vllm.definitions.registry import prims as P
+from op_circuits.numerics import derived_rows as DR
+from op_circuits.numerics import dsa_norm_rows as NR
+from op_circuits.numerics import rows as RK
+from op_circuits.registry import boolean_dsa_norm as BN
+from op_circuits.registry import boolean_rope as BR
+from op_circuits.registry import dsa_norm as DN
+from op_circuits.registry import prims as P
 
 EPS = 1e-5
 

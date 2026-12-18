@@ -15,7 +15,7 @@ from verity.circuits.refs import tuple_of
 from verity.circuits.types import Tuple, Value
 
 from verity_vllm.correspondence.reader_for_query import Correspondence
-from verity_vllm.definitions.registry import prims
+from op_circuits.registry import prims
 from verity_vllm.query import program_view as pv
 from verity_vllm.query.manifest import format as fmt
 from verity_vllm.query.program_view import CallView, InputView, Port, ProgramView

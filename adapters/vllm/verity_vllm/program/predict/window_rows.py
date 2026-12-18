@@ -58,9 +58,9 @@ from verity.commitments.periods import rows as CS
 from verity.commitments.periods.rows import registered as registered_commit
 
 from verity_vllm.check.capture_plan import NODE, captured
-from verity_vllm.definitions.numerics.rows import ROWS
-from verity_vllm.definitions.numerics.token_select_rows import token_select_chunk_bests
-from verity_vllm.definitions.registry import io_shell as IO
+from op_circuits.numerics.rows import ROWS
+from op_circuits.numerics.token_select_rows import token_select_chunk_bests
+from op_circuits.registry import io_shell as IO
 from verity_vllm.query.manifest import format as RM
 
 from . import scan_state as SS

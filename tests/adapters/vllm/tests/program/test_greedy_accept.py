@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 from verity.circuits import bind
 from verity.circuits.evaluation import evaluate_call
-from verity_vllm.definitions.numerics import greedy_accept_twin as GT
-from verity_vllm.definitions.registry import spec
+from op_circuits.numerics import greedy_accept_twin as GT
+from op_circuits.registry import spec
 
 from tests.program.crosscheck import _standalone
 

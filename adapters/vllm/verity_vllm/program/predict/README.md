@@ -25,7 +25,7 @@ prediction. The package's docstring lists every module.
   `benchmarks/one_stage`, `benchmarks/route_capture`, `benchmarks/spot_proved`, `adapters/vllm/tools` and a test of
   `verity/circuits/requirement`; the command line (`pipeline.cli`) loads `cli`, `block_counts` and `weights_tie` by
   name. No module of the Build, the Match or the Commit imports it.
-- **Loads:** `verity.circuits`, `verity_vllm.definitions`, `verity.commitments.periods` and `verity.commitments`;
+- **Loads:** `verity.circuits`, `op_circuits`, `verity.commitments.periods` and `verity.commitments`;
   SPOT's modules under `verity.protocols.proof.spot.verifier` (the network attester's scan state only through its
   declared scheme's port, `scan_state.PORT`); and the integration's `program`, `config`, `pipeline`, `engine`, `check`,
   `records`, `observe`, `acquire`, `query`, `protocols`, `correspondence`, `target_family` and `errors`, with `commit`

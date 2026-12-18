@@ -10,10 +10,10 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 from verity.circuits.program import Program
 
-from verity_vllm.definitions.registry import b1, hopper
-from verity_vllm.definitions.registry import fa2_check_inf as F2
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry import value_inputs as VI
+from op_circuits.registry import b1, hopper
+from op_circuits.registry import fa2_check_inf as F2
+from op_circuits.registry import prims as P
+from op_circuits.registry import value_inputs as VI
 
 
 def _bf16(rng, n: int, scale: float = 1.0) -> list[int]:
@@ -94,7 +94,7 @@ def test_derive_registered_values_evaluates_like_the_constants_program():
     `values` parameter, held as no constant, and the Program computes what the constants derivation's flat Program computes."""
     import torch
 
-    from verity_vllm.definitions.numerics.serve3_reference import materialize
+    from op_circuits.numerics.serve3_reference import materialize
     from verity_vllm.program.frontend import derive_examples as ex
     from verity_vllm.program.frontend.vllm_derive import derive_report
 

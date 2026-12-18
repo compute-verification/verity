@@ -10,7 +10,7 @@ import pytest
 import torch
 import torch.nn as nn
 
-from verity_vllm.definitions.numerics.serve3_reference import materialize
+from op_circuits.numerics.serve3_reference import materialize
 from verity_vllm.engine import int8_ops
 from verity_vllm.program.frontend.rules.vllm_bindings import (
     clear_observations,

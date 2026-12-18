@@ -20,7 +20,7 @@ import grader as G
 from verity_torch.frontend.rules.training import training_rules
 from verity_torch.frontend.rules.training_attention import FlashSdpa, FlashSdpaBackward
 from verity_torch.frontend.train_step import AdamW, export_step, primitives, step_report
-from verity_vllm.definitions.registry import cublas_bf16 as CB
+from op_circuits.registry import cublas_bf16 as CB
 
 LF_PATH = Path(__file__).resolve().parents[3] / "adapters" / "torch" / "tests" / "frontend" / "train_step_lf.py"
 #: the step's batch and the structure Program's, as rows of tokens: the structure's attention at a T of 32 (its tokens less

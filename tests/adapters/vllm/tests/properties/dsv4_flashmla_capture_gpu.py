@@ -96,11 +96,11 @@ from tests.properties.capture_run import error as _error
 from tests.properties.capture_run import load as _load
 from tests.properties.capture_run import save as _save
 from tests.properties.capture_run import u16 as _u16
-from verity_vllm.definitions.numerics import flashmla_prefill_twin as PT
-from verity_vllm.definitions.numerics import flashmla_twin as T
-from verity_vllm.definitions.numerics.fp8_twins import np_f32_to_e4m3_sat
-from verity_vllm.definitions.registry import flashmla as F
-from verity_vllm.definitions.registry import flashmla_prefill as P
+from op_circuits.numerics import flashmla_prefill_twin as PT
+from op_circuits.numerics import flashmla_twin as T
+from op_circuits.numerics.fp8_twins import np_f32_to_e4m3_sat
+from op_circuits.registry import flashmla as F
+from op_circuits.registry import flashmla_prefill as P
 from verity_vllm.program.frontend.target_profile import card_facts
 from verity_vllm.records.property_record import seal as seal_record
 

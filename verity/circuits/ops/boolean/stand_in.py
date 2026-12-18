@@ -62,7 +62,7 @@ def _lookup(p: PrimitiveDefinition):
     try:
         return V.boolean_version(p)
     except V.NoBooleanVersion:
-        if getattr(p.evaluate, "__module__", "").split(".")[0] in ("verity", "verity_vllm", "verity_torch"):
+        if getattr(p.evaluate, "__module__", "").split(".")[0] in ("verity", "verity_vllm", "verity_torch", "op_circuits"):
             raise
         return stand_in_body(p)
 

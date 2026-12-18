@@ -1,4 +1,4 @@
-"""`verity_vllm.definitions.registry.boolean_dense_norm`: `registry.dense`'s RMSNorm chain (Gemma-2's) on bits.
+"""`op_circuits.registry.boolean_dense_norm`: `registry.dense`'s RMSNorm chain (Gemma-2's) on bits.
 
 The chain is `boolean_dense`'s element-wise rows and this module's mean, rsqrt and narrow. The leaves are Boolean and pinned,
 and each is its word primitives on special words and random ones; `F32AddZero_v1` is both orders of `F32Add_v1` with +0, checked
@@ -41,11 +41,11 @@ from tests.program.test_boolean_norms import (
     _w,
     _words,
 )
-from verity_vllm.definitions.registry import boolean_dense as BD
-from verity_vllm.definitions.registry import boolean_dense_norm as DN
-from verity_vllm.definitions.registry import boolean_norms as BN
-from verity_vllm.definitions.registry import dense as D
-from verity_vllm.definitions.registry import prims as P
+from op_circuits.registry import boolean_dense as BD
+from op_circuits.registry import boolean_dense_norm as DN
+from op_circuits.registry import boolean_norms as BN
+from op_circuits.registry import dense as D
+from op_circuits.registry import prims as P
 
 FULL = os.environ.get("VERITY_VLLM_BOOLEAN_NORMS_FULL")
 

@@ -30,10 +30,10 @@ from verity_vllm.pipeline import chain_rows as CH
 from verity_vllm.pipeline import chunk_rows as CR
 from verity_vllm.pipeline import serving_rows as SRW
 from verity.circuits.ops.boolean import versions as BB
-from verity_vllm.definitions.numerics import sparse_mla_split_twins as TW
-from verity_vllm.definitions.registry import boolean_sparse_mla as BM
-from verity_vllm.definitions.registry import hopper
-from verity_vllm.definitions.registry import sparse_mla as M
+from op_circuits.numerics import sparse_mla_split_twins as TW
+from op_circuits.registry import boolean_sparse_mla as BM
+from op_circuits.registry import hopper
+from op_circuits.registry import sparse_mla as M
 from verity_vllm.query.program_view import spec_statics
 
 from verity.commitments import randomness as RND

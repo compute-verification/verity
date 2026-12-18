@@ -84,6 +84,6 @@ inputs = ["benchmarks/lists",
           "tools/difftest",
           "tests/verity/tests",
           "adapters/vllm/verity_vllm/__init__.py",
-          "adapters/vllm/verity_vllm/definitions",
+          "library/circuits/op_circuits",
           "tests/verity/protocols/accounting/network/attester/relay_runs.py",
           "tests/verity/protocols/accounting/network/verifier/load_reference.py"]

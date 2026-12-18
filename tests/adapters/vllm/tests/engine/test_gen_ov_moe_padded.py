@@ -22,7 +22,7 @@ from tests.engine.test_gen_ov_moe import (
     _start,
     moe_scope_events,
 )
-from verity_vllm.definitions.registry import moe_pad as MP
+from op_circuits.registry import moe_pad as MP
 from verity_vllm.observe.fold.profiles.gen_ov_moe_patterns import (
     MOE_CONSTRUCTION_PATTERNS,
     MoEFusedExperts,

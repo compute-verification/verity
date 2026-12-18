@@ -66,9 +66,9 @@ from tests.properties.fa_tap_exactness import (
     visited_rows,
 )
 from verity_vllm.check.match.declaration import sha256_file as _sha256
-from verity_vllm.definitions.numerics import derived_rows as DR
-from verity_vllm.definitions.registry import attention_vocab, hopper
-from verity_vllm.definitions.registry import fa3_check_inf as F3
+from op_circuits.numerics import derived_rows as DR
+from op_circuits.registry import attention_vocab, hopper
+from op_circuits.registry import fa3_check_inf as F3
 
 
 def _inputs(c: dict[str, Any], D: int, seed: int) -> dict[str, Any]:

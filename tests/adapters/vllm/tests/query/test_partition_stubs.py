@@ -7,9 +7,9 @@ from verity.circuits.program import Program
 from verity.circuits.refs import tuple_of
 from verity.circuits.types import Tuple, Value
 
-from verity_vllm.definitions.registry import b1
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry.prims import F32
+from op_circuits.registry import b1
+from op_circuits.registry import prims as P
+from op_circuits.registry.prims import F32
 
 
 # ---------------------------------------------------------------------------------------------------------

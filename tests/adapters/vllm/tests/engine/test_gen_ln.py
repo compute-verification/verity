@@ -16,7 +16,7 @@ from verity_vllm.check.fold_compare import (
     _layernorm_family_fields,
     _qkv_neox_permute,
 )
-from verity_vllm.definitions.registry import act, b1, gelu_erf_table, layer_norm
+from op_circuits.registry import act, b1, gelu_erf_table, layer_norm
 from verity_vllm.observe.events import RunHeader
 from verity_vllm.observe.fold.patterns import BiasAdd, RotaryEmbedding
 from verity_vllm.observe.fold.profiles import profile_module_for_case

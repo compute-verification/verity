@@ -26,7 +26,7 @@ from verity_torch.frontend.rules.common import (
     shape,
 )
 
-from verity_vllm.definitions.registry.fp8 import QUANT_GROUPS, weight_blocks
+from op_circuits.registry.fp8 import QUANT_GROUPS, weight_blocks
 from verity_vllm.program.frontend import targets as T
 from verity_vllm.program.frontend.rules.vllm_bindings.elementwise import _C_op
 from verity_vllm.program.frontend.rules.vllm_bindings.observations import (

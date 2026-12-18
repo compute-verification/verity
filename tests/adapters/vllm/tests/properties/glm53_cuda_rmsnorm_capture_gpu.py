@@ -38,10 +38,10 @@ from typing import Any
 import numpy as np
 
 from tests.properties import fa2_target_capture_gpu as C
-from verity_vllm.definitions.numerics import cuda_rmsnorm_rows as R
-from verity_vllm.definitions.numerics import derived_rows as D
-from verity_vllm.definitions.registry import cuda_rmsnorm as M
-from verity_vllm.definitions.registry import prims as P
+from op_circuits.numerics import cuda_rmsnorm_rows as R
+from op_circuits.numerics import derived_rows as D
+from op_circuits.registry import cuda_rmsnorm as M
+from op_circuits.registry import prims as P
 from verity_vllm.engine.env import served_defaults
 from verity_vllm import settings
 from verity_vllm.records.property_record import seal as seal_record

@@ -294,7 +294,7 @@ def _compare_fp8(job: dict[str, Any]) -> dict[str, Any]:
     from verity.circuits.defs import bind
     from verity.circuits.evaluation import evaluate
 
-    from verity_vllm.definitions.registry import dsa_ds_mla as M
+    from op_circuits.registry import dsa_ds_mla as M
 
     row_fn = bind(M.DsaLatentRowFp8, KVL=KVL, R=R, EPS=EPS)
     a = DS._load({k: str(Path(job["out"]) / p) for k, p in job["paths"].items()})
@@ -333,9 +333,9 @@ def _compare(job: dict[str, Any]) -> dict[str, Any]:
     from verity.circuits.defs import bind
     from verity.circuits.evaluation import evaluate
 
-    from verity_vllm.definitions.registry import dsa_ds_mla as M
-    from verity_vllm.definitions.registry import dsa_norm as DN
-    from verity_vllm.definitions.registry.boolean_rope import RoPEHeadGptJV2
+    from op_circuits.registry import dsa_ds_mla as M
+    from op_circuits.registry import dsa_norm as DN
+    from op_circuits.registry.boolean_rope import RoPEHeadGptJV2
 
     row_fn = bind(M.DsaLatentRowDsMla, KVL=KVL, R=R, TILE=TILE, EPS=EPS)
     norm_fn, rope_fn = bind(DN.DsaRMSNorm, N=KVL, EPS=EPS), bind(RoPEHeadGptJV2, D=R)

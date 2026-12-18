@@ -130,7 +130,7 @@ from verity.circuits.codec import program_digest
 from verity.circuits.defs import bind
 from verity_torch.prune import dead_units
 
-from verity_vllm.definitions.registry import io_shell as IO
+from op_circuits.registry import io_shell as IO
 from verity_vllm.engine.profiles.engine_classes import (
     CLASS_G,
     CLASS_G_EXECUTIONS,

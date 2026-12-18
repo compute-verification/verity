@@ -14,8 +14,8 @@ from verity.circuits.boolean.trace import word_of
 from verity.circuits.evaluation import evaluate_bits
 from verity.circuits.ops.boolean.versions import boolean_version
 
-from verity_vllm.definitions.registry import boolean_topp_mask_word as BTM
-from verity_vllm.definitions.registry import sampling as SM
+from op_circuits.registry import boolean_topp_mask_word as BTM
+from op_circuits.registry import sampling as SM
 
 f32 = np.float32
 #: f32 logits: zeros, ties, a NaN of each sign, both infinities, the largest finite, a subnormal and an ordinary spread

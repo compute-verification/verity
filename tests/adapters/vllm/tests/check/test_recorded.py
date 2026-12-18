@@ -16,8 +16,8 @@ from verity.circuits.refs import Affine, Concat
 
 from verity_vllm.check.fold_compare import SnapshotStore, Values
 from verity_vllm.check.match import recorded as R
-from verity_vllm.definitions.registry import cublas_bf16 as CB
-from verity_vllm.definitions.registry import hopper
+from op_circuits.registry import cublas_bf16 as CB
+from op_circuits.registry import hopper
 from verity_vllm.observe.events import (
     DispatchEnter,
     DispatchExit,
@@ -173,8 +173,8 @@ def test_a_call_that_reads_what_no_device_holds_is_held_to_the_calls_that_made_i
     that is held to its result. A recording that kept no values names the views all four read."""
     from verity.circuits.refs import concat
 
-    from verity_vllm.definitions.registry import dsa_topk as T
-    from verity_vllm.definitions.registry import dsa_topk_mask as M
+    from op_circuits.registry import dsa_topk as T
+    from op_circuits.registry import dsa_topk_mask as M
     from verity_vllm.observe.fold.resolver import Const
     from verity_vllm.program.frontend.rules.vllm_dsa import PAD_SCORE
 
@@ -241,7 +241,7 @@ def test_a_result_a_call_keeps_to_itself_beside_one_a_device_holds_is_its_defini
     """A Call with a result in fold-private storage and others on a device (a cache row's bf16 words beside the row
     the cache keeps): the recording's results of it are the device's, the Call is held to those, and what reads the
     private one reads the Definition's."""
-    from verity_vllm.definitions.registry.spec import Accept
+    from op_circuits.registry.spec import Accept
 
     spec = bind(Accept, K=1)
     CAND, BOTH, KEPT, COUNT, OUT = (ViewDesc(alloc, 0, (n,), (1,), "int32", "cuda:0") for alloc, n in ((30, 1), (31, 2), (-5, 1), (32, 1), (33, 2)))
@@ -283,7 +283,7 @@ def test_a_collectives_other_parts_are_read_of_the_other_ranks_recordings(tmp_pa
     part that is off by a bit is a Call that does not agree."""
     from verity.circuits.refs import concat
 
-    from verity_vllm.definitions.registry import b1_tp2
+    from op_circuits.registry import b1_tp2
     from verity_vllm.observe.events import StepEnd, StepStart
     from verity_vllm.observe.log import LogWriter
 

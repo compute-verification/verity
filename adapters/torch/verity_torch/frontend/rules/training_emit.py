@@ -20,9 +20,9 @@ import torch
 from verity.circuits.refs import Affine, Coll, Strided, broadcast, concat
 from verity.circuits.types import Array, Value
 from verity.circuits.ops import scalar as SC
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry import ref_prims as R
-from verity_vllm.definitions.registry import torch_words as W
+from op_circuits.registry import prims as P
+from op_circuits.registry import ref_prims as R
+from op_circuits.registry import torch_words as W
 
 from verity_torch.frontend.derive import StaticIndex, refuse
 from verity_torch.frontend.errors import FrontendError

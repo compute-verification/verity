@@ -21,10 +21,10 @@ from verity.circuits.evaluation import bits as BS
 from verity.circuits.evaluation.reference import standalone_call
 from verity.circuits.ops.boolean import versions as SW
 
-from verity_vllm.definitions.registry import boolean_tp_allreduce as BA
-from verity_vllm.definitions.registry import tp_allreduce as TA
-from verity_vllm.definitions.registry import tp_allreduce_check as K
-from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
+from op_circuits.registry import boolean_tp_allreduce as BA
+from op_circuits.registry import tp_allreduce as TA
+from op_circuits.registry import tp_allreduce_check as K
+from op_circuits.registry import tp_allreduce_trtllm as TT
 
 H = 6144
 #: signed zeros, the smallest and largest subnormals, the smallest normals, +-1, the finite maxima, infinities, NaNs

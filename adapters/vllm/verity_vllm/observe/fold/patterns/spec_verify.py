@@ -17,7 +17,7 @@ from itertools import groupby
 
 from verity.circuits.defs import bind
 
-from verity_vllm.definitions.registry.spec import Accept
+from op_circuits.registry.spec import Accept
 from verity_vllm.observe.events import REJECTED, TritonLaunch, ViewDesc
 from verity_vllm.observe.fold.patterns.geometry import is_int
 from verity_vllm.observe.fold.patterns.ops import bound_args, triton_name

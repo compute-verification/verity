@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from verity_vllm.definitions.registry import bf16_gemm_check as BC
+from op_circuits.registry import bf16_gemm_check as BC
 
 #: vLLM's batch-invariant cuBLAS configuration on cc 9.0 (determinism/batch_invariant.py), the capture's `split_k_off` variant
 SWITCH_ENV = {"CUBLAS_WORKSPACE_CONFIG": ":16:8", "CUBLASLT_WORKSPACE_SIZE": "1"}

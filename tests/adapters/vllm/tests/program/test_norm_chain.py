@@ -1,5 +1,5 @@
 """The unfused norm chain (`ir.ops.rms_norm` / `ir.ops.fused_add_rms_norm` as ATen on an f32 copy, vLLM
-`GemmaRMSNorm.forward_native`) derived by the op-shaped rules of `vllm_bindings` into the promoted `verity_vllm.definitions.registry.dense` kinds of
+`GemmaRMSNorm.forward_native`) derived by the op-shaped rules of `vllm_bindings` into the promoted `op_circuits.registry.dense` kinds of
 the pinned `b1-eager-v3` vocabulary — the SAME specialization ids, in the SAME order, as the eager Match fold resolves the chain to
 (`verity_vllm/observe/fold/profiles/gen_dense_gemma2_patterns.py`), so `cb_a.compare` can be canonical-equal.
 
@@ -22,7 +22,7 @@ import pytest
 import torch
 import torch.nn as nn
 
-from verity_vllm.definitions.numerics.serve3_reference import materialize
+from op_circuits.numerics.serve3_reference import materialize
 from verity_vllm.program.frontend.rules import vllm_bindings as VB
 from verity_vllm.program.frontend.rules.vllm_bindings import (
     MEAN_PINS,

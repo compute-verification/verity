@@ -33,7 +33,7 @@ import inference_only as IO  # noqa: E402
 import served_cases as SC  # noqa: E402
 import served_verdicts as SV  # noqa: E402
 from verity.circuits import count as K  # noqa: E402
-from verity_vllm.definitions.registry.catalog import load  # noqa: E402
+from op_circuits.registry.catalog import load  # noqa: E402
 from verity.commitments.periods import interface as IF  # noqa: E402
 from verity_vllm.program.predict import block_counts as BC  # noqa: E402
 

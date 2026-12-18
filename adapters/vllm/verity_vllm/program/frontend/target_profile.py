@@ -131,7 +131,7 @@ class TargetProfile:
                            None) = MOE-01 with the router stated in its selection order over one committed softmax
                            (`MoeRouterTopKOrdered_v1`).  `"padded"` = the
                            fixed-slot construction: ONE `MoeFfnFixedL_v1{E,TOPK,VPT,H,I}` call per token over ALL E experts on their own
-                           weights, the TOPK slot outputs selected by the router ids (`verity_vllm.definitions.registry.moe_pad`).  Two Programs
+                           weights, the TOPK slot outputs selected by the router ids (`op_circuits.registry.moe_pad`).  Two Programs
                            of the same trace differ in digest by construction; GP-01 refuses a workload whose components were derived under
                            another construction than the declared one, and labels the workload (`moe_construction` block) so the row's
                            population is reported as what it is (no forced #Q correspondence).  A dense model ignores the

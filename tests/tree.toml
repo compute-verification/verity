@@ -27,7 +27,7 @@ means = "the cards, the probes and the measurements that choose parameters: hard
 
 [[tree]]
 path = "adapters/"
-means = "one directory per serving system, holding only what attaches Verity to it: torch/, and vllm/ on it with the served kernels' circuits"
+means = "one directory per serving system, holding only what attaches Verity to it: torch/, and vllm/ on it"
 
 [[tree]]
 path = "security/"
@@ -48,6 +48,10 @@ means = "what adapters and benchmarks share and Verity never looks at"
 [[tree]]
 path = "library/datasets/"
 means = "the input datasets a workload reads its circuits' inputs from: one read API, a definition a dataset and the generators; no protocol imports it"
+
+[[tree]]
+path = "library/circuits/"
+means = "the served kernels' circuits (`op_circuits`): their Definitions over verity/circuits/ops, their Boolean versions and fast evaluators; no protocol imports it"
 
 [[tree]]
 path = "tests/"

@@ -24,9 +24,9 @@ from verity.circuits.ops.boolean import gemm as BG
 from verity.circuits.ops.boolean import mufu as BM
 from verity.circuits.types import Array
 
-from verity_vllm.definitions.registry import boolean_softcap as BSC
-from verity_vllm.definitions.registry import fa2_softcap as FS
-from verity_vllm.definitions.registry import prims as P
+from op_circuits.registry import boolean_softcap as BSC
+from op_circuits.registry import fa2_softcap as FS
+from op_circuits.registry import prims as P
 
 F32 = Array(32, BL.BIT)
 

@@ -30,16 +30,16 @@ from verity.circuits.parts import Part, n_members
 from verity.circuits.program import is_input
 from verity.circuits.query_ast import GateSet, evaluate, parse
 from verity.circuits.refs import runs as ref_runs
-from verity_vllm.definitions.numerics.serve3_reference import materialize
+from op_circuits.numerics.serve3_reference import materialize
 from verity.circuits.ops import scalar as SC
-from verity_vllm.definitions.registry import bf16_gemm_check as BC
-from verity_vllm.definitions.registry import cublas_bf16 as CB
-from verity_vllm.definitions.registry import fa2_train as FT
-from verity_vllm.definitions.registry.cublas_bf16 import TRAIN_CC
-from verity_vllm.definitions.registry import fa2_train_bwd as FTB
-from verity_vllm.definitions.registry import moe as MOE
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry import ref_prims as R
+from op_circuits.registry import bf16_gemm_check as BC
+from op_circuits.registry import cublas_bf16 as CB
+from op_circuits.registry import fa2_train as FT
+from op_circuits.registry.cublas_bf16 import TRAIN_CC
+from op_circuits.registry import fa2_train_bwd as FTB
+from op_circuits.registry import moe as MOE
+from op_circuits.registry import prims as P
+from op_circuits.registry import ref_prims as R
 
 from tests.frontend.train_step_lf import ADAMW, loss_fn, meta_step, square_loss
 from verity_torch.frontend.boolean import derived

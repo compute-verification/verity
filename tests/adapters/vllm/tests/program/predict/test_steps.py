@@ -24,9 +24,9 @@ from verity.circuits.refs import runs
 from verity_torch.prune import dead_free_versions
 
 from verity_vllm.config import WORKLOADS, RowEngine, workload_file
-from verity_vllm.definitions.registry import io_shell as IO
-from verity_vllm.definitions.registry import stop_check as SC
-from verity_vllm.definitions.registry.topp_geometry import registered_splits
+from op_circuits.registry import io_shell as IO
+from op_circuits.registry import stop_check as SC
+from op_circuits.registry.topp_geometry import registered_splits
 from verity_vllm.engine.profiles.dense_generic import HF_CONFIG_DIR
 from verity_vllm.engine.served_seed import derived
 from verity_vllm.pipeline import advice_windows as AW
@@ -143,7 +143,7 @@ def test_byte_ingress_compiles_to_the_same_programs_with_a_parse_unit_each():
 def test_a_token_select_is_a_transfer_gate_by_its_name_or_its_body_and_its_name_over_another_body_is_refused():
     from verity.circuits.defs import CompositeDefinition
     from verity.circuits.ops.prims import const
-    from verity_vllm.definitions.registry import dead_free as DF
+    from op_circuits.registry import dead_free as DF
     from verity_vllm.program.predict.steps import Compiled, egress
 
     sel = DF.TokenSelectV4
@@ -1087,7 +1087,7 @@ def test_class_g_samples_by_the_selects_circuit_check_binds_at_its_vocabulary(tm
     `prune`'s dead-free versions of the two at its vocabulary are the bindings `dead_free.circuit-check.py` holds for it."""
     import runpy
 
-    from verity_vllm.definitions.registry import dead_free as DF
+    from op_circuits.registry import dead_free as DF
     from verity_vllm.program.predict.common import kind
 
     reg = _class_g(tmp_path)

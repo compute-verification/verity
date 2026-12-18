@@ -46,11 +46,11 @@ from . import entries as E
 REPO = Path(__file__).resolve().parents[5]
 #: `verity`'s packages whose modules may have a sidecar: the ones that define Definitions (`targets._authored`)
 PACKAGES = ("verity", "verity.circuits", "verity.circuits.kernels", "verity.core")
-#: the repository's directories of other distributions' packages, one directory per serving stack holding the package that
-#: attaches Verity to it.  A package there registers itself by a sidecar of its own module
-#: (``adapters/<stack>/<package>/__init__.circuit-check.py``, or its ``.json``), and then every sidecar under it is found;
+#: the repository's directories of other distributions' packages: `adapters/`, one directory per serving stack holding the
+#: package that attaches Verity to it, and `library/`.  A package there registers itself by a sidecar of its own module
+#: (``<tree>/<directory>/<package>/__init__.circuit-check.py``, or its ``.json``), and then every sidecar under it is found;
 #: one inside a `PACKAGES` directory (the templates') is found there.  No distribution but `verity` is named here
-TREES = ("adapters",)
+TREES = ("adapters", "library")
 SUFFIX = CC.SUFFIX
 #: the pins of a Definition no module defines, one file per pin
 SHARED_PINS = Path(__file__).with_name("pins")

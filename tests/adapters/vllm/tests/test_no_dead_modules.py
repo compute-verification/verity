@@ -1,6 +1,6 @@
 """Dead-code lint: no new dead modules in `adapters/vllm` (shrink-only keep-list).
 
-`tests/dead_code_census.py` builds the static import graph of `verity_vllm` / `verity_vllm` / `verity_vllm.definitions.numerics` /
+`tests/dead_code_census.py` builds the static import graph of `verity_vllm` / `verity_vllm` / `op_circuits.numerics` /
 `verity_vllm` from the declared entry points in `census_roots.txt` (shell runners -- every `verity_vllm/ops/*.sh` --, Python entry points, the regression harness).  A production module no root
 reaches is dead unless `dead_code_keep.json` names it, with the reason it stays.  The test fails on
 

@@ -22,7 +22,7 @@ from verity.protocols.proof.spot.verifier.one_stage import partition as P
 from tests.pipeline import served_rope as SR
 from tests.pipeline.served_rope import DESIGN, HEADS, ROPE, D
 from verity_vllm.commit import step_rows
-from verity_vllm.definitions.registry import b1  # noqa: F401  (registers RoPEHead_v1)
+from op_circuits.registry import b1  # noqa: F401  (registers RoPEHead_v1)
 from verity_vllm.pipeline import cli
 from verity_vllm.pipeline import cpu_replay as CPU
 from verity_vllm.pipeline import deferred_rows as DRW

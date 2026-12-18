@@ -5619,6 +5619,12 @@
         "verity/protocols/interface/CoreProtocol/Rec.lean": "verity/protocols/proof/recursion/verifier/lean/Rec.lean",
         "verity/protocols/interface/CoreProtocol/Rec/Hm96.lean": "verity/protocols/proof/recursion/verifier/lean/Rec/Hm96.lean"
       }
+    },
+    {
+      "paths": {
+        "adapters/vllm/verity_vllm/definitions/": "library/circuits/op_circuits/",
+        "tests/adapters/vllm/verity_vllm/definitions/": "tests/library/circuits/"
+      }
     }
   ]
 }

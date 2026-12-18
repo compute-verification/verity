@@ -23,7 +23,7 @@ from verity.circuits import evaluation as E
 from verity.circuits.defs import bind
 from verity.protocols.accounting.network.verifier import network_attester_rows as WR
 from verity.protocols.proof.spot.verifier.one_stage import draw as D, verifier as V
-from verity_vllm.definitions.registry.b1_tp2 import AllReduce2
+from op_circuits.registry.b1_tp2 import AllReduce2
 from verity.commitments.periods import rows as SR
 
 HERE = (Path(__file__).resolve().parents[3] / "benchmarks" / "one_stage")

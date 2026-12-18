@@ -1,4 +1,4 @@
-"""`verity_vllm.definitions.registry.boolean_norms`: the served RMSNorms on bits.
+"""`op_circuits.registry.boolean_norms`: the served RMSNorms on bits.
 
 The leaf pieces are Boolean and pinned; the split output word keeps every AND, and the squares pay none for the decodes they
 return. Each piece agrees with its word primitives on special words (every bf16 word for the squares) and on random ones. Both
@@ -30,9 +30,9 @@ from verity.circuits.ops.boolean import mufu as MU
 from verity.circuits.parts import n_members
 from verity.circuits.silicon import fp
 
-from verity_vllm.definitions.registry import b1
-from verity_vllm.definitions.registry import boolean_norms as BN
-from verity_vllm.definitions.registry import prims as P
+from op_circuits.registry import b1
+from op_circuits.registry import boolean_norms as BN
+from op_circuits.registry import prims as P
 
 FULL = os.environ.get("VERITY_VLLM_BOOLEAN_NORMS_FULL")
 

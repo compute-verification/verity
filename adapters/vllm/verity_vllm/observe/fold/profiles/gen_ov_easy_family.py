@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from verity.circuits.defs import SpecializedDefinition, bind
 
-from verity_vllm.definitions.registry import b1
+from op_circuits.registry import b1
 
 
 def serve_family(C: dict, *, LP: int = 32, STEPS: int = 15, BN: int | None = None) -> SpecializedDefinition:

@@ -14,7 +14,7 @@ from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.refs import tuple_of
 from verity.circuits.types import Array, Tuple
 
-from verity_vllm.definitions.registry import prims as P
+from op_circuits.registry import prims as P
 from verity_vllm.query import program_view as PV
 
 F32 = P.F32

@@ -15,7 +15,7 @@ from verity.circuits.codec import descriptor_id, lookup_primitive
 from verity.circuits.defs import REGISTRY, PrimitiveDefinition
 from verity.circuits.ops.boolean import versions as V
 from verity.circuits.program import is_word_primitive
-from verity_vllm.definitions.registry import RETIRED
+from op_circuits.registry import RETIRED
 
 ROOTS = ("verity", "verity_vllm", "verity_torch", "verity_flock")
 

@@ -12,8 +12,8 @@ import pytest
 from verity.circuits.ops import prims
 
 from tests.properties import fp8_sm120_capture_gpu as X
-from verity_vllm.definitions.numerics import derived_rows as DR
-from verity_vllm.definitions.numerics import fp8_moe_rows as MR
+from op_circuits.numerics import derived_rows as DR
+from op_circuits.numerics import fp8_moe_rows as MR
 from verity_vllm.records.property_record import digest_of
 
 K, N = 256, 200

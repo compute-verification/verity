@@ -497,7 +497,7 @@ def moe_gate_leaf(model=None, site=None):
         return
     if site is None:
         site = importlib.import_module(_LL_BF16_SITE)
-    from verity_vllm.definitions.registry.bf16_gemm_check import LL_MAX_M
+    from op_circuits.registry.bf16_gemm_check import LL_MAX_M
     from verity_vllm.program.frontend.rules import vllm_iface  # noqa: F401  (registers the op)
     from verity_vllm.program.frontend.rules.vllm_bindings.observations import (
         traced_launch_tokens,

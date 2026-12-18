@@ -139,18 +139,18 @@ class StepNeeds:
     def _fp8_linear(self, M: int, w: tuple[int, str], n: int) -> list[tuple[Need, int]]:
         N, K = self._shape[w]
         if self.net.route("fp8_block_linear") == "deepgemm_mxf8":
-            from verity_vllm.definitions.registry import deepgemm as DG
+            from op_circuits.registry import deepgemm as DG
             return [(self.bound(DG.Fp8GroupQuantUe8m0Byte, K=K), n), (self.bound(DG.ScaledMmMxf8Rows, K=K, N=N), n)]
         return [(self.kind("flashinfer_fp8_linear" if M < 32 else "deepgemm_fp8_linear", K=K, N=N), n)]
 
     def _sparse_mla(self, batch: list[int]) -> Any:
         """The sparse MLA's Need for a row of T selected keys in a launch of the key counts `batch` (`dsa._Model.sparse_mla`)."""
-        from verity_vllm.definitions.registry.sparse_mla_split import launch_num_splits
+        from op_circuits.registry.sparse_mla_split import launch_num_splits
         from verity_vllm.program.frontend.rules.vllm_dsa import FA3_SPARSE_GEOMETRY
         C = self.C
         KVL, R, NH, TOPK, scale = int(C["KV_LORA"]), int(C["QK_ROPE"]), int(C["NH"]), self.index_topk, float(C["ATTN_SCALE"])
         if self.net.route("sparse_mla") == "trtllm_gen":
-            from verity_vllm.definitions.registry.sparse_mla_trtllm import (
+            from op_circuits.registry.sparse_mla_trtllm import (
                 SPARSE_MLA_TRTLLM_GLM53,
                 SparseMlaTrtllm,
                 ctas_kv,
@@ -164,12 +164,12 @@ class StepNeeds:
 
     def _mqa_logits(self, N: int, H: int, D: int) -> Need:
         if self.net.route("dsa_mqa_logits") == "deepgemm_blackwell":
-            from verity_vllm.definitions.registry import dsa as DSA
+            from op_circuits.registry import dsa as DSA
             return self.bound(DSA.DsaMqaLogitsBlackwell, N=N, H=H, D=D)
         return self.kind("dsa_mqa_logits", N=N, H=H, D=D)
 
     def _cublas(self, M: int, w: object, f32: bool = False) -> Need:
-        from verity_vllm.definitions.registry.bf16_gemm_check import (
+        from op_circuits.registry.bf16_gemm_check import (
             default_cublas_route,
         )
         from verity_vllm.program.frontend.rules.vllm_bindings.bf16_gemm import (
@@ -190,7 +190,7 @@ class StepNeeds:
         return self.kind(role, K=K, N=N, DOT=self.net.dot, **route[1])
 
     def _router(self, M: int, w: tuple[int, str]) -> Need:
-        from verity_vllm.definitions.registry.bf16_gemm_check import DEFAULT_LL_BF16_FMA
+        from op_circuits.registry.bf16_gemm_check import DEFAULT_LL_BF16_FMA
         from verity_vllm.program.frontend import targets as TG
         N, K = self._shape[w]
         tier, st = TG.router_gemm_tier(self.tp, M, K, N)
@@ -201,8 +201,8 @@ class StepNeeds:
         return self.kind("ll_bf16_splitk", N=N, K=K, DOT=self.net.dot, **st)
 
     def _all_reduce(self, M: int, n: int) -> Need:
-        from verity_vllm.definitions.registry import tp_allreduce as AR
-        from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
+        from op_circuits.registry import tp_allreduce as AR
+        from op_circuits.registry import tp_allreduce_trtllm as TT
         from verity_vllm.program.frontend.rules.vllm_bindings.collectives import (
             _ROUTE_KINDS,
         )
@@ -221,8 +221,8 @@ class StepNeeds:
         return self.kind(_ROUTE_KINDS[c.definition], **st)
 
     def _reduce_norm(self, M: int, n: int) -> list[tuple[Need, int]]:
-        from verity_vllm.definitions.registry import tp_allreduce as AR
-        from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
+        from op_circuits.registry import tp_allreduce as AR
+        from op_circuits.registry import tp_allreduce_trtllm as TT
         from verity_vllm.program.frontend.rules.vllm_bindings.collectives import (
             _ROUTE_KINDS,
         )
@@ -242,7 +242,7 @@ class StepNeeds:
         return [(self._all_reduce(M, n), 1), (self.kind("rmsnorm_fused", N=self.H, EPS=self.EPS, TARGET=self.tp, M=M), n)]
 
     def _moe(self, M: int, n: int, L: int) -> list[tuple[Need, int]]:
-        from verity_vllm.definitions.registry.moe import router_kernel
+        from op_circuits.registry.moe import router_kernel
         from verity_vllm.program.frontend import targets as TG
         C, H, G = self.C, self.H, self.G
         E, TOPK, INTER = int(C["NUM_EXPERTS"]), int(C["TOPK"]), int(C["I"])
@@ -313,7 +313,7 @@ class StepNeeds:
             out.append((self.kind("token_select", V=V * W), sampling["greedy"]))
         seeded, unseeded = sampling.get("seeded", 0), sampling.get("random", 0)
         if seeded:
-            from verity_vllm.definitions.registry.topp_geometry import registered_splits
+            from op_circuits.registry.topp_geometry import registered_splits
             out.append((self.kind("token_select_stochastic_split", V=V * W, S=registered_splits(int(self.tp.num_sms))), seeded))
         if unseeded:
             fi = flashinfer_sampler and not seeded and bool(sampling.get("top_k") or sampling.get("top_p"))

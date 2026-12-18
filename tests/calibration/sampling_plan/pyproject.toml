@@ -27,11 +27,11 @@ inputs = [
           "calibration/census/deployments.json", "benchmarks/slowdown/data/reference.toml",
           "benchmarks/slowdown/data/hardware.toml",
           # glm53.py's stop class reads its two blocks' Definitions and their pins: the stop rule's Boolean lowering
-          # (verity_vllm.definitions.registry, whose package loads the numerics and the evidence table) and the response tie
+          # (op_circuits.registry, whose package loads the numerics and the evidence table) and the response tie
           # (verity.protocols.accounting.network.prover, which loads the network attester's verifier)
-          "adapters/vllm/verity_vllm/definitions/registry", "adapters/vllm/verity_vllm/definitions/numerics",
-          "adapters/vllm/verity_vllm/definitions/evidence.py", "adapters/vllm/verity_vllm/definitions/evidence_runs",
+          "library/circuits/op_circuits/registry", "library/circuits/op_circuits/numerics",
+          "library/circuits/op_circuits/evidence.py", "library/circuits/op_circuits/evidence_runs",
           "verity/protocols/accounting/network", "adapters/vllm/verity_vllm/__init__.py",
-          "adapters/vllm/verity_vllm/definitions/__init__.py", "verity/circuits/ops", "verity/circuits/silicon",
+          "library/circuits/op_circuits/__init__.py", "verity/circuits/ops", "verity/circuits/silicon",
           "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py",
-          "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/compute/__init__.py", "calibration/sampling_plan"]
+          "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/compute/__init__.py", "calibration/sampling_plan", "library/circuits"]

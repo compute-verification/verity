@@ -30,10 +30,10 @@ from verity_torch.frontend.derive import Alloc
 from tests.program import test_fp8_profile as FP
 from tests.program.test_boolean_fp8 import BF16_SPECIALS, _flat, _inputs
 from tests.program.test_fp8_shared_scale import _canon, _Ctx
-from verity_vllm.definitions.registry import boolean_fp8 as BF
-from verity_vllm.definitions.registry import deepgemm as DG
-from verity_vllm.definitions.registry import fp8 as F
-from verity_vllm.definitions.registry import fp8_vocab
+from op_circuits.registry import boolean_fp8 as BF
+from op_circuits.registry import deepgemm as DG
+from op_circuits.registry import fp8 as F
+from op_circuits.registry import fp8_vocab
 from verity_vllm.observe.fold.patterns.fp8 import (
     CutlassScaledMmFp8Block,
     PerTokenGroupFp8Quant,

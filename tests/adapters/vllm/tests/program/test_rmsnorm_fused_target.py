@@ -14,7 +14,7 @@ from torch import nn
 from verity.circuits.defs import bind
 
 from tests.observe.test_patterns_synthetic import by_spec, context, decode_step
-from verity_vllm.definitions.registry import b1
+from op_circuits.registry import b1
 from verity_vllm.observe.events import RunHeader
 from verity_vllm.observe.fold.resolver import StepContext, Unsupported, resolve_step
 from verity_vllm.observe.fold.tree import step_events

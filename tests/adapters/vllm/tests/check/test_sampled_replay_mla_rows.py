@@ -11,11 +11,11 @@ from verity.circuits.evaluation import evaluate_batch
 from verity.circuits.evaluation.batch import type_dtype, type_shape
 from verity.circuits.evaluation.reference import signature_of, statics_of
 
-from verity_vllm.definitions.numerics import mla_rows, rows
-from verity_vllm.definitions.numerics.dsa_norm_rows import block_rmsnorm_rows
-from verity_vllm.definitions.numerics.kernel_registry import Declined
-from verity_vllm.definitions.registry import dsa_norm, flashmla, flashmla_prefill
-from verity_vllm.definitions.registry.hopper import HopperBF16WgmmaDot16
+from op_circuits.numerics import mla_rows, rows
+from op_circuits.numerics.dsa_norm_rows import block_rmsnorm_rows
+from op_circuits.numerics.kernel_registry import Declined
+from op_circuits.registry import dsa_norm, flashmla, flashmla_prefill
+from op_circuits.registry.hopper import HopperBF16WgmmaDot16
 from verity_vllm.query.manifest import format as RM
 
 EPS = '{"f64":"0x1.0c6f7a0b5ed8dp-20"}'

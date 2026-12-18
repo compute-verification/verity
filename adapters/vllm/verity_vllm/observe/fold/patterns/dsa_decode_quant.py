@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from verity.circuits.defs import bind
 
-from verity_vllm.definitions.registry.fp8_static import (
+from op_circuits.registry.fp8_static import (
     GLM53_QUERY_N,
     Fp8StaticQuantCudaRow,
 )

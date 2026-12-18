@@ -2079,7 +2079,7 @@ AFTER_LEAN = SUITES.AFTER_LEAN
 #: no suite's key holds a variable; a test a variable turns on that this doesn't name, circuit-check's serial-report test of
 #: about 2.5 h, stays off.
 OPT_IN = {
-    "adapters/vllm/verity_vllm/definitions": {"VERITY_ML_DEFINITIONS_SLOW": (
+    "library/circuits": {"VERITY_ML_DEFINITIONS_SLOW": (
         "test_dsa_topk_reads.py::test_the_served_merge_with_ports_a_block_is_the_one_port_merge_gate_for_gate",)},
     "benchmarks/spot_figures": {"VERITY_SPOT_FIGURES_SLOW": (
         "test_figures.py::test_figures_writes_every_figure",)},
@@ -3593,7 +3593,7 @@ def _step(name: str, argv: list[str] | str, cwd: Path, out: Path, cache: bool, s
 
 #: vLLM's C++ twin models, compiled on first use: built once before the groups start, so that no step compiles them while
 #: another loads them (a check that compiles mid-run is untraceable, and circuit-check stores none of its results)
-PREBUILD = "import json\nfrom verity_vllm.definitions.numerics import twins\nprint(json.dumps(twins.preload()))\n"
+PREBUILD = "import json\nfrom op_circuits.numerics import twins\nprint(json.dumps(twins.preload()))\n"
 #: the prebuild's output, in the output directory beside the steps' logs
 PREBUILD_LOG = "prebuild.log"
 

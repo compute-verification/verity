@@ -1,0 +1,125 @@
+# The kernel circuit catalog leaves the vLLM adapter for a distribution of its own under the root `library/`: what
+# `tools/move/layout.py --map catalog-move-map.toml` moves and rewrites. `adapters/vllm/verity_vllm/definitions/`
+# becomes the import package `op_circuits` at `library/circuits/op_circuits/` (distribution `op-circuits`), its files
+# and relative layout kept, and its suite `tests/adapters/vllm/verity_vllm/definitions/` becomes `tests/library/circuits/`.
+# The format is `layout_map.toml`'s.
+
+[roots]
+old = { verity = "verity", verity_difftest = "tools/difftest/python/verity_difftest", verity_flock = "verity/protocols/proof/flock/prover/python/verity_flock", verity_numerical = "benchmarks/numerical/python/verity_numerical", verity_vllm = "adapters/vllm/verity_vllm", verity_torch = "adapters/torch/verity_torch", input_datasets = "library/datasets/input_datasets", research = "tools/research/src/research", circuit_check = "tools/verity/circuit_check/src/circuit_check", cluster = "infra/cluster/src/cluster", verity_cli = "tools/verity/cli/verity_cli", verity_config = "tools/config/verity_config", verity_machine_model = "calibration/machine_model/verity_machine_model", datacenter = "benchmarks/datacenter/datacenter", slowdown = "benchmarks/slowdown/slowdown" }
+new = { verity = "verity", verity_difftest = "tools/difftest/python/verity_difftest", verity_flock = "verity/protocols/proof/flock/prover/python/verity_flock", verity_numerical = "benchmarks/numerical/python/verity_numerical", verity_vllm = "adapters/vllm/verity_vllm", verity_torch = "adapters/torch/verity_torch", input_datasets = "library/datasets/input_datasets", research = "tools/research/src/research", circuit_check = "tools/verity/circuit_check/src/circuit_check", cluster = "infra/cluster/src/cluster", verity_cli = "tools/verity/cli/verity_cli", verity_config = "tools/config/verity_config", verity_machine_model = "calibration/machine_model/verity_machine_model", datacenter = "benchmarks/datacenter/datacenter", slowdown = "benchmarks/slowdown/slowdown", op_circuits = "library/circuits/op_circuits" }
+
+[paths]
+"adapters/vllm/verity_vllm/definitions/" = "library/circuits/op_circuits/"
+"tests/adapters/vllm/verity_vllm/definitions/" = "tests/library/circuits/"
+
+[retired]
+paths = ["adapters/vllm/verity_vllm/definitions/", "tests/adapters/vllm/verity_vllm/definitions/"]
+
+[drop]
+paths = []
+
+[rewrite]
+exclude = ["fixtures/**", "**/fixtures/**", "**/*vectors*.json", "**/*vectors*.txt.gz", "**/CHANGELOG.md", "*.patch",
+           "**/TRUSTED.sha256", "**/lake-manifest.json.lock", "tools/move/**", "archive/**",
+           "tools/check/tests/test_move_check.py", "tools/check/move_check.py",
+           "tools/research/src/research/store/moves.json",
+           "tests/verity/protocols/*/flock/prover/lean/RandomnessVectors.lean",
+           # the adapter's lint ratchet's own tests, which name made-up files at the catalog's old place inside the adapter
+           "tests/adapters/vllm/tests/lint/test_ratchet.py", "tests/adapters/vllm/tests/tools/test_ratchet_gate.py",
+           # a test whose module prefixes are f-strings over the old name (its lines are step 2's)
+           "tests/tools/verity/circuit_check/test_metadata_files.py",
+           # a test that makes up a tree of packages for the check's prebuild (its lines are step 2's)
+           "tests/tools/check/test_tasks.py"]
+# Paths from the vLLM adapter's root (`verity_vllm/definitions/...`), kept as written in the adapter's own files that
+# key files that way: its lints' allowlists, tests and docstrings, its manifest of Definition modules, and a capture
+# script's `--out`, which runs from there. None of them names the moved package from the repository's root.
+[rewrite.keep_in]
+"tests/adapters/vllm/tests/lint/**" = ["adapters/vllm/verity_vllm/definitions", "adapters/vllm/verity_vllm/definitions/*"]
+"tests/adapters/vllm/tests/by_name_allowlist.json" = ["adapters/vllm/verity_vllm/definitions", "adapters/vllm/verity_vllm/definitions/*"]
+"adapters/vllm/manifests/definitions.json" = ["adapters/vllm/verity_vllm/definitions", "adapters/vllm/verity_vllm/definitions/*"]
+"tests/adapters/vllm/tests/properties/*_gpu.py" = ["adapters/vllm/verity_vllm/definitions", "adapters/vllm/verity_vllm/definitions/*"]
+"tests/tools/verity/circuit_check/test_units.py" = ["adapters/vllm/verity_vllm/definitions", "adapters/vllm/verity_vllm/definitions/*"]
+
+[modules]
+"verity_vllm.definitions" = "op_circuits"
+"tests.adapters.vllm.verity_vllm.definitions" = "tests.library.circuits"
+
+[pyproject."tests/library/circuits/pyproject.toml"]
+# the suite's pytest pythonpath, the repository's root, written from its new directory
+pythonpath_from = "tests/adapters/vllm/verity_vllm/definitions"
+
+[distributions]
+# the distribution the move makes, by directory (its pyproject is in [create])
+new = { "op-circuits" = "library/circuits" }
+
+[create]
+"library/circuits/pyproject.toml" = '''
+[project]
+name = "op-circuits"
+version = "0.1.0"
+description = "The circuits of what GPU routines compute: kernel Definitions over verity.circuits.ops, their Boolean versions and fast evaluators."
+requires-python = ">=3.12"
+dependencies = [
+    "verity",
+    "numpy>=1.26",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["op_circuits"]
+
+[tool.uv.sources]
+verity = { workspace = true }
+'''
+"library/circuits/op_circuits/__init__.circuit-check.py" = '''
+"""circuit-check's sidecar of `op_circuits` itself (`circuit_check.sidecars`): it registers the package, since circuit-check
+names no distribution and finds the sidecars under a package that has this file. It binds nothing of its own."""
+'''
+"library/circuits/README.md" = '''
+# op_circuits
+
+The circuits of what GPU routines compute: each kernel a served model runs (a GEMM, an RMSNorm, attention, MoE routing,
+sampling, a training step's optimizer) as a composite Definition over `verity.circuits.ops` and `verity.circuits.silicon`,
+gate for gate what it computes on the GPU, with its Boolean version and the fast evaluators that reproduce it.
+
+The guarantee: none; no verifier reads this package. Its Definitions are registered information, and that they compute what
+the engine computes is completeness, held by its tests.
+
+Not yet: the package's own README (`op_circuits/README.md`) is in the adapter's older form.
+
+## Pieces
+
+| piece | what it is | where |
+| --- | --- | --- |
+| the registry | one module per kernel family, its Definitions `Name_vN` and their Boolean versions | `op_circuits/registry/` |
+| the catalog loader | imports every registry module, `(REGISTRY, errors)` | `op_circuits/registry/catalog.py` |
+| sidecars and pins | each module's circuit-check bindings and lowering pins | `op_circuits/registry/*.circuit-check.*` |
+| fast evaluators | numpy row kernels, twins and C++ models, registered against the Definition ids | `op_circuits/numerics/` |
+| evidence | the capture and probe ids conformance texts cite | `op_circuits/evidence.py`, `op_circuits/evidence_runs/` |
+
+## What varies
+
+| implementation | number format | GPU architecture |
+| --- | --- | --- |
+| a registry module | BF16, FP8, INT8, FP32 words, or bits | the card its kernel was captured on |
+
+A new implementation supplies: a registry module, its sidecar and pins, and its tests under `tests/library/circuits/`.
+Fixed for every implementation: the circuit language and its primitives (`verity.circuits`).
+
+## Interfaces
+
+- From `verity`: the circuit language, `verity.circuits.ops` and `verity.circuits.silicon`.
+- It gives: Definitions by id through `op_circuits.registry.catalog.load()`, to the torch adapter and the vLLM adapter,
+  which build served circuits from them; nothing under `verity/` imports it.
+
+## Try it
+
+~~~sh
+uv run python -c "from op_circuits.registry import catalog; print(len(catalog.load()[0].defs))"
+~~~
+
+The number of registered Definitions, with no import error.
+'''

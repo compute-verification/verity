@@ -7,9 +7,9 @@ from dataclasses import dataclass
 
 from verity.circuits.defs import bind
 
-from verity_vllm.definitions.registry import b1
-from verity_vllm.definitions.registry.dsa_norm import TritonBlockRMSNorm
-from verity_vllm.definitions.registry.mtp_draft import MtpEhNorm
+from op_circuits.registry import b1
+from op_circuits.registry.dsa_norm import TritonBlockRMSNorm
+from op_circuits.registry.mtp_draft import MtpEhNorm
 from verity_vllm.observe.events import TritonLaunch, ViewDesc
 from verity_vllm.observe.fold.patterns import draft
 from verity_vllm.observe.fold.patterns.geometry import is_int, is_row_major, sub_rows

@@ -15,7 +15,7 @@ from verity.circuits.defs import REGISTRY
 from verity_flock import fp, gf2
 from verity_flock import ir_lower as IL
 
-P = pytest.importorskip("verity_vllm.definitions.registry.prims")
+P = pytest.importorskip("op_circuits.registry.prims")
 from verity_flock import lowerings  # noqa: E402
 from verity_flock import subcircuit_templates as TM  # noqa: E402
 from verity_flock.input_sets import InputSet  # noqa: E402
@@ -81,7 +81,7 @@ PIECES = [
 from verity_flock import boolean_export as BX  # noqa: E402
 from verity_flock.boolean_export import prims as _registered  # noqa: E402
 
-BX.load_catalog("verity_vllm.definitions.registry")
+BX.load_catalog("op_circuits.registry")
 
 #: the tail primitives (tail_pieces): attention's softmax, the norms' row scalars, the sampler lane's F32 ops
 TAIL = {"F32AddFtz_v1": 2, "F32SubFtz_v1": 2, "F32MulFtz_v1": 2, "F32FmaFtz_v1": 3, "F32FmaSubFtz_v1": 3, "F32Max_v1": 2,
@@ -350,7 +350,7 @@ def test_the_gelu_piece_matches_the_ir_primitive_on_every_gate_word():
 
 def test_bit_at_selects_the_bit_or_zero():
     """``BitAtx{W}`` (a width family ``ir_lower.PIECES`` resolves): bit i of the word, 0 for i outside [0, W)."""
-    from verity_vllm.definitions.registry.sampling import bit_at
+    from op_circuits.registry.sampling import bit_at
     rng = random.Random(4)
     W = 1000
     vecs = [[rng.getrandbits(W), rng.choice([rng.randint(0, W - 1), 0, W - 1, W, 0xFFFFFFFF, 0x80000000])] for _ in range(64)]

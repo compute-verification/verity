@@ -23,7 +23,7 @@ from tests.observe.test_fold_glm53_dsa_launches import (
     _share,
     view,
 )
-from verity_vllm.definitions.registry.sparse_mla_trtllm import ctas_kv
+from op_circuits.registry.sparse_mla_trtllm import ctas_kv
 from verity_vllm.observe.fold.memory import MemoryModel
 from verity_vllm.observe.fold.patterns import dsa as D
 from verity_vllm.observe.fold.patterns import dsa_decode_quant as Q8

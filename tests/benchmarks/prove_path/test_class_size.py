@@ -24,7 +24,7 @@ import pytest
 from verity_vllm.program.model import INT8_EXACT_QUANT
 from verity_vllm.program.predict.phi import Phi
 from verity_vllm.program.predict.steps import Registered
-from verity_vllm.definitions.registry.attention_vocab import fa2_masked_from
+from op_circuits.registry.attention_vocab import fa2_masked_from
 from verity_vllm.program.predict import scan_state as SS
 from verity_vllm.program.predict.window_circuit import CLASS_OF_RECORD, Grain, WindowClass, class_circuit
 

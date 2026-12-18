@@ -24,7 +24,7 @@ from verity.circuits.refs import Affine, Coll, concat
 from verity.circuits.types import Array
 from verity.commitments import history as HT
 from verity.commitments.gates.embedding import read
-from verity_vllm.definitions.registry import dsa_topk_reads as R
+from op_circuits.registry import dsa_topk_reads as R
 from verity_vllm.pipeline import boundary_rows as BR, boundary_tables as BT
 from verity_vllm.pipeline import long_row as LR
 from verity.circuits import replay_links as RL

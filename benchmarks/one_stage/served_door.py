@@ -232,7 +232,7 @@ def stage(d: Path, template: str, seed: int = 7) -> dict:
         tree_widths[tree] = fields[fj].leaf_widths()
         tree_units[tree] = tw
     from verity.circuits.codec import decode_program
-    from verity_vllm.definitions.registry.catalog import load
+    from op_circuits.registry.catalog import load
     out = evaluate(decode_program(json.loads(c), load()[0]).defs[template], *args)
     ow = ret.leaf_widths()
     ports = {q[0]: q for q in meta["ports"]}

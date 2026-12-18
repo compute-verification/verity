@@ -14,11 +14,11 @@ from verity_vllm.acquire import served as SV
 from verity_vllm.acquire import served_device as SD
 from verity_vllm.acquire import served_moe as SM
 from verity_vllm.check.replay import served_check as SC
-from verity_vllm.definitions.numerics import rows as R
-from verity_vllm.definitions.numerics.act_rows import silu_mul_expf
-from verity_vllm.definitions.numerics.rows import token_select_first_max
-from verity_vllm.definitions.registry import b1
-from verity_vllm.definitions.registry import moe as M
+from op_circuits.numerics import rows as R
+from op_circuits.numerics.act_rows import silu_mul_expf
+from op_circuits.numerics.rows import token_select_first_max
+from op_circuits.registry import b1
+from op_circuits.registry import moe as M
 from verity_vllm.query.manifest.format import manifest_digest
 
 V, H, E, TOPK, VPT, INTER = 64, 32, 8, 2, 4, 16

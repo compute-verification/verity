@@ -96,7 +96,7 @@ FMA_PROBE = (((0, 1.5 * 2 ** -7), (1, -2 ** -23), (2, 2 ** -24)), ((0, 1.75 * 2 
 def weights() -> np.ndarray:
     """W (N, K) bf16 words: rows 0..255 `route_probe_rows`' cancelling rows (one +-2^8..2^13 pair among small words), 256..511
     its spread rows, then the FMA_PROBE rows, the rest served-scale normal words (sigma 2^-6), all from SEED."""
-    from verity_vllm.definitions.registry import bf16_gemm_check as BC
+    from op_circuits.registry import bf16_gemm_check as BC
 
     rng = np.random.default_rng(SEED)
     (_, spread), (_, cancel) = BC.route_probe_rows(1, K, 256, rng)
@@ -134,7 +134,7 @@ def x_rows(kinds: tuple[str, ...], seed: int) -> np.ndarray:
 def hypotheses(x: np.ndarray, w: np.ndarray, M: int) -> dict[str, np.ndarray]:
     """The words of each hypothesis of the skinny launch at M: the plan's config at FMA 1 (`skinny`), at FMA 0, the other planned
     config, and cuBLAS's serial chain."""
-    from verity_vllm.definitions.registry import bf16_gemm_check as BC
+    from op_circuits.registry import bf16_gemm_check as BC
 
     bs, vec = PLAN[M]
     other = next(c for c in set(PLAN.values()) if c != (bs, vec))
@@ -301,7 +301,7 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
 
     from verity_vllm.acquire import served as SV
     from verity_vllm.acquire.inductor_templates import Unmodelled
-    from verity_vllm.definitions.registry import bf16_gemm_check as BC
+    from op_circuits.registry import bf16_gemm_check as BC
 
     doc["versions"] = {}
     for dist in ("nvidia-cutlass-dsl", "quack-kernels", "cuda-python", "torch", "vllm"):

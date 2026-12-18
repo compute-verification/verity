@@ -14,7 +14,7 @@ from verity.circuits.defs import bind
 from verity.circuits.ops import gemm as G
 from verity.commitments.periods import interface as I
 from verity_vllm import adapter as A
-from verity_vllm.definitions.registry import tp_allreduce as AR
+from op_circuits.registry import tp_allreduce as AR
 from verity_vllm.pipeline import epoch_plugin as EP
 from verity_vllm.program.predict import joined as J
 from verity_vllm.program.predict.wiring import named

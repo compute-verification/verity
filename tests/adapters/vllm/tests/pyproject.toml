@@ -4,7 +4,7 @@
 name = "verity-vllm-tests"
 version = "0.0.0"
 requires-python = ">=3.12"
-dependencies = ["verity-vllm[research]"]
+dependencies = ["verity-vllm[research]", "op-circuits"]
 
 # Not an installable package: a workspace member so that its tests run in the workspace environment.
 [tool.uv]
@@ -64,7 +64,7 @@ untraced = [
 # The tests build and run the Lake packages whose lakefiles they list: tests/pipeline/test_row_tables_stream.py
 # `spot-verifier` and test_poub_session.py `poub-verifier`.
 # The root ruff.toml is what ruff.toml extends, and tests/lint/test_ruff_vllm.py reads its selection.
-# verity_vllm/definitions is a suite of its own, which this suite's directory leaves out; the package imports it throughout.
+# op_circuits is a suite of its own, which this suite's directory leaves out; the package imports it throughout.
 # The package imports the PyTorch adapter (adapters/torch/verity_torch) throughout, and tests/program/test_inputs.py reads its
 # rules' sources.
 # tests/tools/test_served_run.py reads `run.sh bindings`' output for the configurations in benchmarks/runs/ with `verity run`'s reader.
@@ -73,7 +73,7 @@ untraced = [
 # A TargetProfile that names its card reads the card's architecture file (target_profile.card_facts).
 # The one sender and the door (`inputs.sender`, `serves`) read the input datasets (input_datasets).
 inputs_only = true
-inputs = ["adapters/vllm", "verity", "library/datasets", "adapters/vllm/verity_vllm/definitions", "adapters/torch/verity_torch", "calibration/hardware/cards",
+inputs = ["adapters/vllm", "verity", "library/datasets", "library/circuits/op_circuits", "adapters/torch/verity_torch", "calibration/hardware/cards",
           "calibration/hardware/architectures", "verity/README.md",
           "tools/config/verity_config", "artifacts.json", "adapters/vllm/tools/served_run/workloads/SHA256SUMS",
           "benchmarks/runs/remote.toml", "benchmarks/runs/onsite_full.toml",
@@ -234,11 +234,11 @@ paths = ["adapters/vllm/verity_vllm/check"]
 
 [[tool.verity.tests.reads]]
 tests = ["program/test_moe_fp8_definition_imports.py"]
-paths = ["adapters/vllm/verity_vllm/definitions/registry"]
+paths = ["library/circuits/op_circuits/registry"]
 
 [[tool.verity.tests.reads]]
 tests = ["program/test_prims_serve_boundaries.py"]
-paths = ["adapters/vllm/verity_vllm/definitions"]
+paths = ["library/circuits/op_circuits"]
 
 [[tool.verity.tests.reads]]
 tests = ["query/test_word.py"]

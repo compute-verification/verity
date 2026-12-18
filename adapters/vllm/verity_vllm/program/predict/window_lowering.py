@@ -17,11 +17,11 @@ from verity.circuits.types import Tuple
 from verity.commitments.gates import embedding as E
 from verity.commitments.periods import interface as IF
 
-from verity_vllm.definitions.registry import int8_exact as IX
-from verity_vllm.definitions.registry import io_shell as IO
-from verity_vllm.definitions.registry import rmsnorm_fused_split as NS
-from verity_vllm.definitions.registry.attention_cuts import CUTS, heads
-from verity_vllm.definitions.registry.dead_free import (
+from op_circuits.registry import int8_exact as IX
+from op_circuits.registry import io_shell as IO
+from op_circuits.registry import rmsnorm_fused_split as NS
+from op_circuits.registry.attention_cuts import CUTS, heads
+from op_circuits.registry.dead_free import (
     AttnBlockFirstV2,
     TokenSelectGroupsV1,
 )

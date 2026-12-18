@@ -33,7 +33,7 @@ Row = tuple[str, Any, dict, dict]
 
 
 def _flashinfer_quant(x: np.ndarray) -> dict[str, np.ndarray]:
-    from verity_vllm.definitions.numerics.deepgemm_twins import (
+    from op_circuits.numerics.deepgemm_twins import (
         flashinfer_quant_1x128_row,
     )
 
@@ -42,20 +42,20 @@ def _flashinfer_quant(x: np.ndarray) -> dict[str, np.ndarray]:
 
 
 def _flashinfer_y(mid: dict[str, np.ndarray], w: np.ndarray, ws: np.ndarray, G: int) -> np.ndarray:
-    from verity_vllm.definitions.numerics.derived_rows import scaled_mm_fp8_block_row
+    from op_circuits.numerics.derived_rows import scaled_mm_fp8_block_row
 
     return scaled_mm_fp8_block_row(mid["q"], mid["s"], w, ws, G=G)[0]
 
 
 def _vector8_scale(S: dict, x: np.ndarray, w: np.ndarray) -> tuple[dict, dict]:
-    from verity_vllm.definitions.numerics.cuda_rmsnorm_rows import rms_norm_rows
+    from op_circuits.numerics.cuda_rmsnorm_rows import rms_norm_rows
 
     got = rms_norm_rows(x[None], w, float(S["EPS"]), int(S["BLOCK"]))
     return {"scale": got["scale"]}, {0: got["out"][0]}
 
 
 def _fused_vector8_scale(S: dict, x: np.ndarray, res: np.ndarray, w: np.ndarray) -> tuple[dict, dict]:
-    from verity_vllm.definitions.numerics.cuda_rmsnorm_rows import (
+    from op_circuits.numerics.cuda_rmsnorm_rows import (
         fused_add_rms_norm_rows,
     )
 
@@ -64,15 +64,15 @@ def _fused_vector8_scale(S: dict, x: np.ndarray, res: np.ndarray, w: np.ndarray)
 
 
 def _dsa_scale(S: dict, x: np.ndarray, w: np.ndarray) -> tuple[dict, dict]:
-    from verity_vllm.definitions.numerics.dsa_norm_rows import dsa_rmsnorm_rows
+    from op_circuits.numerics.dsa_norm_rows import dsa_rmsnorm_rows
 
     got = dsa_rmsnorm_rows(x[None], w, float(S["EPS"]))
     return {"r": got["r"]}, {0: got["out"][0]}
 
 
 def _mnnvl_scale(S: dict, r: np.ndarray, w: np.ndarray) -> tuple[dict, dict]:
-    from verity_vllm.definitions.registry import tp_allreduce as TA
-    from verity_vllm.definitions.registry.tp_allreduce_check import mnnvl_norm_of
+    from op_circuits.registry import tp_allreduce as TA
+    from op_circuits.registry.tp_allreduce_check import mnnvl_norm_of
 
     normed, rs = mnnvl_norm_of(r[None], w, TA.strategy(S["SHOT"]), int(S["CLUSTER"]), float(S["EPS"]),
                               S["FMA"] in (True, "true"))
@@ -105,7 +105,7 @@ def mids(pi: Any, r: dict, d: dict, store: Any, weights: Callable, rid: str, arr
          packed: Callable) -> dict[str, np.ndarray]:
     """Row ``r``'s intermediates (``MIDS``) by name, each its elements, by their twin from what it reads; refused when an output
     the twin predicts is not the row's served one."""
-    from verity_vllm.definitions.numerics.ir_rows import f64_statics
+    from op_circuits.numerics.ir_rows import f64_statics
     from verity_vllm.query.program_view import spec_base
 
     mid = MIDS[spec_base(r["spec"])]

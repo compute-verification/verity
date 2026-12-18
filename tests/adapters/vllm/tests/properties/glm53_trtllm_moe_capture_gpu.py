@@ -746,7 +746,7 @@ def _w31(e: int) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _gemm_job(job: tuple) -> tuple:
-    from verity_vllm.definitions.numerics import trtllm_moe_twins as T
+    from op_circuits.numerics import trtllm_moe_twins as T
 
     kind, e, xq, sx = job
     if kind == 1:
@@ -765,9 +765,9 @@ def _gemms(jobs: list[tuple]) -> list[tuple]:
 def compare(outdir: Path) -> dict[str, Any]:
     """Each kernel of the chain against its twin (`trtllm_moe_twins`, and the prepare step's quant twins) on the words the kernel
     before it wrote, from what `words` kept; no GPU."""
-    from verity_vllm.definitions.numerics import deepgemm_twins as DG
-    from verity_vllm.definitions.numerics import derived_rows as DR
-    from verity_vllm.definitions.numerics import trtllm_moe_twins as T
+    from op_circuits.numerics import deepgemm_twins as DG
+    from op_circuits.numerics import derived_rows as DR
+    from op_circuits.numerics import trtllm_moe_twins as T
 
     rec = json.loads((outdir / "words.json").read_text())
     wdir = outdir / "words"

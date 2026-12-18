@@ -11,11 +11,11 @@ from verity.circuits.defs import bind
 from verity.circuits.silicon.errors import InvalidArtifact
 from verity.circuits.silicon import models as S
 from verity.circuits.silicon import total as ST
-from verity_vllm.definitions.numerics import cpu_model, derived_rows, prims_twins
-from verity_vllm.definitions.numerics import kernel_registry as KR
-from verity_vllm.definitions.numerics import twins as TW
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry.hopper import HopperBF16WgmmaDot16
+from op_circuits.numerics import cpu_model, derived_rows, prims_twins
+from op_circuits.numerics import kernel_registry as KR
+from op_circuits.numerics import twins as TW
+from op_circuits.registry import prims as P
+from op_circuits.registry.hopper import HopperBF16WgmmaDot16
 
 PIPELINES = {"ampere": S.AMPERE_BF16_M16N8K16, "hopper": S.HOPPER_BF16_WGMMA_K16}
 PRIMS = {"ampere": P.AmpereBF16TcDot16.evaluate, "hopper": HopperBF16WgmmaDot16.evaluate}

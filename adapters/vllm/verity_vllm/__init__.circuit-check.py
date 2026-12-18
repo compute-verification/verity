@@ -16,12 +16,12 @@ def _served_kind_statics() -> dict[str, dict[str, Any]]:
     from verity.circuits.boolean.trace import word_of
     from verity.circuits.ops.boolean import gemm as BG
 
-    from verity_vllm.definitions.registry import flashmla as FM
-    from verity_vllm.definitions.registry import flashmla_dsv32 as FD
-    from verity_vllm.definitions.registry import flashmla_prefill as FP
-    from verity_vllm.definitions.registry import fp8_ds_mla_upconvert as FU
-    from verity_vllm.definitions.registry import sparse_mla as SM
-    from verity_vllm.definitions.registry import tp_allreduce as TA
+    from op_circuits.registry import flashmla as FM
+    from op_circuits.registry import flashmla_dsv32 as FD
+    from op_circuits.registry import flashmla_prefill as FP
+    from op_circuits.registry import fp8_ds_mla_upconvert as FU
+    from op_circuits.registry import sparse_mla as SM
+    from op_circuits.registry import tp_allreduce as TA
 
     hop = word_of(BG.HopperBF16WgmmaDot16)
     mla = {k: SM.SPARSE_MLA_GLM53[k] for k in ("NH", "DR", "DV", "BN", "DOT", "INV")} | {"SM_SCALE": SM.SPARSE_MLA_GLM53["SCALE"]}
@@ -60,7 +60,7 @@ def _vocabulary_bindings() -> list[tuple[str, Any]]:
     from verity.circuits.ops.prims import BlackwellE4m3QmmaDot32
 
     from verity_vllm import TargetProfile
-    from verity_vllm.definitions.registry import prims as P
+    from op_circuits.registry import prims as P
     from verity_vllm.program.frontend.rules import vocab as V
 
     small = {"K": 32, "N": 16, "V": 16, "H": 16, "T": 5, "NH": 2, "KVH": 1, "D": 16, "NHEADS": 2, "I": 16, "EPS": 1e-5, "C": 0.5,

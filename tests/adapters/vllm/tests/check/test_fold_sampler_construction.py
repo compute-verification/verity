@@ -16,8 +16,8 @@ import pytest
 from verity.circuits.defs import bind
 
 from verity_vllm.check.match import split_selects
-from verity_vllm.definitions.registry import dead_free, sampling_vocab, topp_words
-from verity_vllm.definitions.registry import sampling as SM
+from op_circuits.registry import dead_free, sampling_vocab, topp_words
+from op_circuits.registry import sampling as SM
 from verity_vllm.errors import Refused
 from verity_vllm.observe.events import DispatchEnter, DispatchExit, RunHeader, ViewDesc
 from verity_vllm.observe.fold.patterns.sampling import (

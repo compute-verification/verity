@@ -34,8 +34,8 @@ from tests.program.predict.test_node import _first_layers
 from tests.program.predict.test_predict import GLM53, _row_phi
 from tests.program.predict.test_steps import GREEDY, HF_CONFIG_DIR, _class_g, _session
 from verity_vllm.check.batch import own
-from verity_vllm.definitions.registry import dsa_topk_mask as M
-from verity_vllm.definitions.registry.dsa_topk import (
+from op_circuits.registry import dsa_topk_mask as M
+from op_circuits.registry.dsa_topk import (
     topk_set,
     waksman_apply,
     waksman_switches,

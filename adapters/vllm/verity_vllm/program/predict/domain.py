@@ -3,7 +3,7 @@ sampler the vocabulary lacks, a top-p split count other than the registered one,
 outside the decoder's, an engine the target doesn't apply, and speculative decoding)."""
 from __future__ import annotations
 
-from verity_vllm.definitions.registry.topp_geometry import registered_splits
+from op_circuits.registry.topp_geometry import registered_splits
 
 from .common import Unexpressible
 from .phi import Phi

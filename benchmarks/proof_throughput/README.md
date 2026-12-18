@@ -105,7 +105,7 @@ busy.
 | `bf16-k2048` | `GemmCoordinate_v2{K=2048,DOT=HopperBF16WgmmaDot16_v1}` | Llama 3.2 1B's q/k/v, o and gate/up projections, lm_head | 1024 |
 | `fp8-coord-k6144`, `-k2048`, `-k256` | `ScaledMmFp8BlockCoordinate_v2{K,G=128}` | the FP8 GEMMs with scale groups | declared |
 
-The bf16 sites are those of `adapters/vllm/verity_vllm/definitions/registry/bf16_gemm_check.py`. The cap is the largest
+The bf16 sites are those of `library/circuits/op_circuits/registry/bf16_gemm_check.py`. The cap is the largest
 power of two of coordinates one statement holds at the hill-climb's 2^35 witness bits (each coordinate one 2^25-bit block
 at K = 6144). The FP8 coordinates are declared with their profile; the point job stages class-statement workloads only, and
 staging them through `benchmarks/served_units/stage.py` is the next workload's work.

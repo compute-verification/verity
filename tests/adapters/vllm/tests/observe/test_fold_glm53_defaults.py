@@ -112,7 +112,7 @@ def test_another_fused_allreduce_norm_configuration_is_refused(kw):
 @pytest.mark.parametrize("world", [2, 4])
 def test_the_fused_allreduce_norm_binds_at_the_profiles_world_where_a_capture_ran_there_and_is_refused_where_none_did(world, monkeypatch):
     """The route's shot and cluster are trtllm's dispatch at the world, so an entry captured at eight ranks binds no call at two or four."""
-    from verity_vllm.definitions.registry import tp_allreduce as T
+    from op_circuits.registry import tp_allreduce as T
     from verity_vllm.observe.fold.profiles.generic import _tp_rank_patterns
 
     (pattern,) = [p for p in _tp_rank_patterns([TpFusedAllReduceRmsNorm()], {"vocab_size": 8}, world) if isinstance(p, TpFusedAllReduceRmsNorm)]
@@ -311,7 +311,7 @@ def _build_kind(settings, M, N=H, rows=None):
     the launch's M (one request's)."""
     from types import SimpleNamespace
 
-    from verity_vllm.definitions.registry import tp_allreduce as T
+    from op_circuits.registry import tp_allreduce as T
     from verity_vllm.program.frontend.rules.vllm_bindings import collectives as BC
     from verity_vllm.program.frontend.rules.vocab import vocabulary_for
 

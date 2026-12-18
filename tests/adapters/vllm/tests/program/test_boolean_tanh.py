@@ -1,4 +1,4 @@
-"""`verity_vllm.definitions.registry.boolean_tanh`: RN32 tanh and Gemma-2's GeGLU by arithmetic are their word Definitions
+"""`op_circuits.registry.boolean_tanh`: RN32 tanh and Gemma-2's GeGLU by arithmetic are their word Definitions
 (`trace.word_of`) and compute the registered tables they replace. The activation inside `GeluTanhMulBf16_v4` is
 `gelu_tanh_bf16`'s word at every one of the 65,536 g (the words hash to the table's pin), and `GeluTanhMulBf16_v4` is
 `GeluTanhMulBf16_v1` on every gate word at twelve up words, every pair of special words and random and edge-product pairs;
@@ -30,10 +30,10 @@ from verity.circuits.evaluation.reference import standalone_call
 from verity.circuits.program import Program
 
 from tests.program.test_boolean_dense import SPECIALS, _agree, _bits
-from verity_vllm.definitions.registry import boolean_tanh as BT
-from verity_vllm.definitions.registry import dense as D
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry import tables as T
+from op_circuits.registry import boolean_tanh as BT
+from op_circuits.registry import dense as D
+from op_circuits.registry import prims as P
+from op_circuits.registry import tables as T
 
 #: id -> (And, Xor, Not gates, standalone program digest)
 PINS = {

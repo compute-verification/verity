@@ -20,11 +20,11 @@ import pytest
 import torch
 from torch.fx.experimental.proxy_tensor import make_fx
 from verity.circuits.refs import Strided
-from verity_vllm.definitions.numerics import torch_kernels as TK
-from verity_vllm.definitions.numerics.serve3_reference import materialize
+from op_circuits.numerics import torch_kernels as TK
+from op_circuits.numerics.serve3_reference import materialize
 from verity.circuits.ops import scalar as SC
-from verity_vllm.definitions.registry import cublas_bf16 as CB
-from verity_vllm.definitions.registry import int8_exact as IE
+from op_circuits.registry import cublas_bf16 as CB
+from op_circuits.registry import int8_exact as IE
 
 from tests.frontend.test_train_step import _program
 from verity_torch.frontend.derive_graph import derive_graph

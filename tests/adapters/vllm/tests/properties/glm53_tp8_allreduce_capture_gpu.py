@@ -118,12 +118,12 @@ from tests.properties.capture_run import error as _error
 from tests.properties.capture_run import load as _load
 from tests.properties.capture_run import u16 as _u16
 from verity_vllm.config import RowEngine
-from verity_vllm.definitions.numerics import derived_rows as DR
-from verity_vllm.definitions.registry import tp_allreduce as T
-from verity_vllm.definitions.registry import tp_allreduce_check as K
-from verity_vllm.definitions.registry import tp_allreduce_nodes as TN
-from verity_vllm.definitions.registry import tp_allreduce_ring as TR
-from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
+from op_circuits.numerics import derived_rows as DR
+from op_circuits.registry import tp_allreduce as T
+from op_circuits.registry import tp_allreduce_check as K
+from op_circuits.registry import tp_allreduce_nodes as TN
+from op_circuits.registry import tp_allreduce_ring as TR
+from op_circuits.registry import tp_allreduce_trtllm as TT
 from verity_vllm.records.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/glm53-tp8-allreduce-capture/v3"

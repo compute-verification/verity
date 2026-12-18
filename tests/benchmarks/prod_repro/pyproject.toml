@@ -62,7 +62,7 @@ inputs = ["benchmarks/prod_repro", "calibration/hardware/cards", "verity/__init_
     "verity/protocols/proof/spot/verifier/one_stage/produced.py",
     "verity/protocols/proof/spot/verifier/one_stage/registered.py",
     # the census, which counts a Definition's ANDs
-    "adapters/vllm/verity_vllm/definitions/__init__.py",
+    "library/circuits/op_circuits/__init__.py",
     "verity/circuits/census.py",
     # network attestation's checks are circuits: what `verity.circuits` and its Boolean forms load to build and evaluate
     # them (the evaluator's directory is read whole), with the errors they raise

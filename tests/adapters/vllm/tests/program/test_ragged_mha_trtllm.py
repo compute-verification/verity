@@ -11,10 +11,10 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 
 from tests.program.merge_attn_states_model import kernel_twin
-from verity_vllm.definitions.numerics import blackwell_mha_model as BM
-from verity_vllm.definitions.numerics import fa2_model as FA
-from verity_vllm.definitions.registry import masked_mha_fa4 as F
-from verity_vllm.definitions.registry import ragged_mha_trtllm as R
+from op_circuits.numerics import blackwell_mha_model as BM
+from op_circuits.numerics import fa2_model as FA
+from op_circuits.registry import masked_mha_fa4 as F
+from op_circuits.registry import ragged_mha_trtllm as R
 
 GLM = R.RAGGED_MHA_TRTLLM_GLM53
 HEAD = {k: v for k, v in GLM.items() if k != "NH"}

@@ -34,9 +34,9 @@ from verity.circuits.ops import prims as MP
 from verity.circuits.program import Program, input_id, is_input
 from verity.circuits.refs import Affine, Coll, Concat, Explicit, PartLog, Strided, coll_concat
 from verity.circuits.types import Array, RecordType, Tuple as TupleT, Type, Value
-from verity_vllm.definitions.registry import b1
-from verity_vllm.definitions.registry.catalog import load as load_registry
-from verity_vllm.definitions.replay import replayer
+from op_circuits.registry import b1
+from op_circuits.registry.catalog import load as load_registry
+from op_circuits.replay import replayer
 
 pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")
 

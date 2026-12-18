@@ -10,8 +10,8 @@ from verity.circuits.ops.prims import BlackwellE4m3QmmaDot32 as DOT8
 from verity.circuits.ops.prims import F32ToE4m3Sat
 from verity.circuits.ops.prims import HopperBF16WgmmaDot16 as DOT
 
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry import sparse_mla as M
+from op_circuits.registry import prims as P
+from op_circuits.registry import sparse_mla as M
 
 SIGN, NEG_MAX, ONE = 1 << 31, 0xFF7FFFFF, 0x3F800000
 #: 448.0 and log2(448) rounded to f32 (the SASS's FSEL immediates)

@@ -44,9 +44,9 @@ from typing import Any
 
 from verity.circuits.defs import bind
 
-from verity_vllm.definitions.registry import act as _ACT
-from verity_vllm.definitions.registry import cublas_bf16, ll_bf16
-from verity_vllm.definitions.registry import moe as _MOE
+from op_circuits.registry import act as _ACT
+from op_circuits.registry import cublas_bf16, ll_bf16
+from op_circuits.registry import moe as _MOE
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.patterns import (
     GeometryError,
@@ -493,7 +493,7 @@ def served_gate_spec(tp, K: int, N: int, M: int, tier: str) -> tuple[Any, tuple[
     """The Build's gate Definition (`vllm_bindings.bf16_gemm.LlBf16GemmRule` / `CublasRouterRule`) at (K, N, M) on `tier`, or None
     when vLLM dispatches another tier there, the cuBLAS shape and M have no captured route, or the target registers no served
     `GateLinear` (`targets.router_gemm_tier`) or is batch-invariant."""
-    from verity_vllm.definitions.registry import bf16_gemm_check
+    from op_circuits.registry import bf16_gemm_check
     from verity_vllm.program.frontend.rules.vllm_bindings.observations import (
         active_device_name,
     )

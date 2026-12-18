@@ -24,9 +24,9 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 
 from verity_vllm.correspondence.reader_for_query import Correspondence
-from verity_vllm.definitions.numerics import rows as RK
-from verity_vllm.definitions.numerics.serve3_reference import materialize
-from verity_vllm.definitions.registry import b1, gemm_bias, hopper
+from op_circuits.numerics import rows as RK
+from op_circuits.numerics.serve3_reference import materialize
+from op_circuits.registry import b1, gemm_bias, hopper
 from verity_vllm.program.frontend import targets as TG
 from verity_vllm.program.frontend.rules import triton_iface as _ti  # noqa: F401  (defines verity_cba::triton_launch)
 from verity_vllm.program.frontend.rules import vllm_bindings as VB

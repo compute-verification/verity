@@ -25,9 +25,9 @@ from verity.circuits import bind
 from verity.circuits.evaluation import evaluate_call
 
 from tests.program.crosscheck import _standalone
-from verity_vllm.definitions.registry import b1
-from verity_vllm.definitions.registry import hopper as H
-from verity_vllm.definitions.registry import prims as P
+from op_circuits.registry import b1
+from op_circuits.registry import hopper as H
+from op_circuits.registry import prims as P
 
 REPO = (Path(__file__).resolve().parents[5] / "adapters" / "vllm")
 FIX = REPO / "fixtures"
@@ -205,9 +205,9 @@ def test_attention_on_ampere_captured_calls(T, layer, heads, recorded_cross):
     locally); the two differ on the recorded number of words. T = 100/193/300 are held-out positions (composition.md §3:
     2/4/5 FA2 blocks, the last-visited one partial; 1/2/3 FA3 blocks)."""
     _need(W11 / "natural" / "index.json", "W11 attention fixtures")
-    from verity_vllm.definitions.numerics import fa2_model as FA2
-    from verity_vllm.definitions.numerics import fa3_model as FA3
-    from verity_vllm.definitions.numerics.fa2_relation import tables_dir
+    from op_circuits.numerics import fa2_model as FA2
+    from op_circuits.numerics import fa3_model as FA3
+    from op_circuits.numerics.fa2_relation import tables_dir
     try:
         FA3.lib()
     except Exception as e:  # noqa: BLE001

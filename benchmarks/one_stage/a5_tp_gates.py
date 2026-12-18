@@ -90,7 +90,7 @@ from verity.commitments import registered_value as RV  # noqa: E402
 from verity.commitments.periods import rows as CS  # noqa: E402
 from verity_vllm.commit import index as IX  # noqa: E402
 from verity_vllm.pipeline import serving_rows as SRW  # noqa: E402
-from verity_vllm.definitions.registry.b1_tp2 import AllReduce2  # noqa: E402
+from op_circuits.registry.b1_tp2 import AllReduce2  # noqa: E402
 from verity_vllm.commit import index as IX  # noqa: E402
 
 #: the stand-in's TP run root, which every rank's window and every partial's domain bind

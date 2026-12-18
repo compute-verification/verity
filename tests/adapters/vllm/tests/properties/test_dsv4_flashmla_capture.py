@@ -10,10 +10,10 @@ import pytest
 import torch
 
 from tests.properties import dsv4_flashmla_capture_gpu as X
-from verity_vllm.definitions.numerics import flashmla_prefill_twin as PT
-from verity_vllm.definitions.numerics import flashmla_twin as T
-from verity_vllm.definitions.registry import flashmla as F
-from verity_vllm.definitions.registry import flashmla_prefill as P
+from op_circuits.numerics import flashmla_prefill_twin as PT
+from op_circuits.numerics import flashmla_twin as T
+from op_circuits.registry import flashmla as F
+from op_circuits.registry import flashmla_prefill as P
 
 FLIP = (6, 3, 100)
 PFLIP, WFLIP = (2, 5, 300), (1, 3, 77)

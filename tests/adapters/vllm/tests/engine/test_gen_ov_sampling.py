@@ -112,7 +112,7 @@ def _evaluate_gumbel(V: int, seed: int, pos: int, words: list[int]) -> int:
     from verity.circuits import Program, bind
     from verity.circuits.evaluation.reference import evaluate_region
 
-    from verity_vllm.definitions.registry.sampling import GumbelArgmaxBf16
+    from op_circuits.registry.sampling import GumbelArgmaxBf16
     P = Program(bind(GumbelArgmaxBf16, V=V, SEED=seed, POS=pos))
     C = P.circuit
     gates = [g for _, _, g in P.input_coll(0).refs]
@@ -288,8 +288,8 @@ def test_gumbel_argmax_temp_definition_matches_the_div_full_oracle():
     from verity.circuits.evaluation.reference import evaluate_region
 
     from tests.engine.gumbel_oracle import gumbel_noise_exact
-    from verity_vllm.definitions.registry import prims as P
-    from verity_vllm.definitions.registry.sampling import GumbelArgmaxTempBf16
+    from op_circuits.registry import prims as P
+    from op_circuits.registry.sampling import GumbelArgmaxTempBf16
     V, seed, pos = 80, 11, 5
     for T in (0.7, 1.3):
         tb = int(np.float32(T).view(np.uint32))

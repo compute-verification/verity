@@ -18,7 +18,7 @@ EGRESS = ("TokenSelect", "GumbelTopPTokenSelect")
 @functools.cache
 def registered_composites(families: tuple[str, ...]) -> tuple[CompositeDefinition, ...]:
     """The registry's composites of ``families``."""
-    from verity_vllm.definitions.registry.catalog import load
+    from op_circuits.registry.catalog import load
 
     reg, errors = load()
     if errors:

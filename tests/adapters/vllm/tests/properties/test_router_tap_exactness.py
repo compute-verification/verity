@@ -16,7 +16,7 @@ from verity.circuits.evaluation import evaluate
 
 from tests.properties import router_tap_exactness as X
 from tests.properties.router_tap_exactness_gpu import edge_rows, rows_of
-from verity_vllm.definitions.registry import moe
+from op_circuits.registry import moe
 from verity_vllm.query import router_softmax as RS
 from verity_vllm.records import property_record as REC
 

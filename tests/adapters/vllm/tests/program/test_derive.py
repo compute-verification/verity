@@ -23,10 +23,10 @@ from verity_torch.frontend.correspond import compare_bodies
 from verity_torch.frontend.derive import Unsupported
 from verity_torch.frontend.derive_examples import NegMoE
 
-from verity_vllm.definitions.numerics.serve3_reference import materialize
-from verity_vllm.definitions.registry import b1, serve3
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry import stop_check as SC
+from op_circuits.numerics.serve3_reference import materialize
+from op_circuits.registry import b1, serve3
+from op_circuits.registry import prims as P
+from op_circuits.registry import stop_check as SC
 from verity_vllm.program.frontend import derive_examples as ex
 from verity_vllm.program.frontend import stop_rule as SR
 from verity_vllm.program.frontend.rules import DEFAULT_RULES

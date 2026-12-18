@@ -149,7 +149,7 @@ group = 7
 # one-process ones); the Rust build and the circuits beside the rest of lean-suites. Whole beside the audit, pytest ran its
 # parallel suites one at a time and its one-process suites nine at a time, the first shard's longest test step. The second
 # shard's pytest takes no cores from a build (`check.groups`), and its ask (`check.SHARD_ASKS_GIB`'s Flock parts beside
-# lean-build) gives the Flock suite's workers memory they lack beside lean-build alone. adapters/vllm/verity_vllm/definitions goes there:
+# lean-build) gives the Flock suite's workers memory they lack beside lean-build alone. library/circuits goes there:
 # beside the audit and vLLM's first part it would match the 5-pod plan's first shard's smaller ask.
 [[plan]]
 shards = [
@@ -164,7 +164,7 @@ shards = [
      "lean-suites:verity/protocols/accounting/network/verifier:1/3", "lean-suites:verity-pouw-verifier-difftest:2/3",
      "lean-suites:verity-lean-audit:2/3", "lean-suites:verity-core-composition:1/3",
      "lean-suites:verity-pouw-benchmarks:2/3", "lean-suites:verity-vllm:3/3", "lean-agreement", "pytest:research",
-     "pytest:adapters/vllm/verity_vllm/definitions", "pytest:verity/circuits/ops", "pytest:verity-graph",
+     "pytest:library/circuits", "pytest:verity/circuits/ops", "pytest:verity-graph",
      "pytest:calibration/training", "pytest:repository", "pytest:verity/protocols/accounting/memory/pous/verifier"],
     ["flock-circuit-build", "circuit-check", "flock-rust-tests", "lean-suites:verity-core-composition:2/3",
      "lean-suites:verity-pouw-benchmarks:1/3", "lean-suites:verity-vllm:2/3",
@@ -198,12 +198,12 @@ shards = [
 # its run or for its shard's slot (the vqueue loop gives a last shard of 5 on 9 machines a machine of its own,
 # `landing.shard_machines`). The rest of the audit, the Rust build, ratchet-gate and added-lines go beside the rest of
 # lean-suites.
-# pytest's adapters/vllm/verity_vllm/definitions, whose one served test bounds it whatever its workers, goes beside the
+# pytest's library/circuits, whose one served test bounds it whatever its workers, goes beside the
 # security analysis's audit, as it does in the 3-pod plan, so pytest's own shard (the rest of its suites) is no
 # longer pytest's whole run; beside the Rust build it would take half that shard's cores from the build (`check.groups`).
 [[plan]]
 shards = [
-    ["lean-audit:security/Proofs", "lean-audit:security/Properties", "landing-gates", "pytest:adapters/vllm/verity_vllm/definitions", "lean-suites:verity-vllm:1/3",
+    ["lean-audit:security/Proofs", "lean-audit:security/Properties", "landing-gates", "pytest:library/circuits", "lean-suites:verity-vllm:1/3",
      "lean-suites:verity-flock:1/6", "lean-suites:verity-flock:2/6", "lean-suites:verity-core-evaluate", "lean-suites:pous-verifier",
      "lean-suites:verity/protocols/accounting/network/verifier:3/3",
      "lean-suites:verity-pouw-verifier-difftest:1/3", "lean-suites:verity-lean-audit:1/3",

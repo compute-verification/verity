@@ -51,10 +51,10 @@ from typing import Any
 
 from verity.circuits.defs import bind
 
-from verity_vllm.definitions.registry import b1
-from verity_vllm.definitions.registry import torch_sampler as TS
-from verity_vllm.definitions.registry import torch_sampler_words as TW
-from verity_vllm.definitions.registry.topp_words import TopPMaskV2
+from op_circuits.registry import b1
+from op_circuits.registry import torch_sampler as TS
+from op_circuits.registry import torch_sampler_words as TW
+from op_circuits.registry.topp_words import TopPMaskV2
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.patterns.geometry import is_int, sub_rows
 from verity_vllm.observe.fold.patterns.ops import (

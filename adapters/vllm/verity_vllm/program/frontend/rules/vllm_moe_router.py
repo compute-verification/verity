@@ -1,5 +1,5 @@
 """vLLM's grouped sigmoid router (`_moe_C.grouped_topk`, one group), beside the fused-MoE block's leaf kernels of `vllm_moe` (the
-`indexed-read` construction): `MoeRouterSigmoidBias{E,TOPK,SCALE,KERNEL}` per token row (numerics: `verity_vllm.definitions.registry.moe`).
+`indexed-read` construction): `MoeRouterSigmoidBias{E,TOPK,SCALE,KERNEL}` per token row (numerics: `op_circuits.registry.moe`).
 
     _moe_C.grouped_topk(scores [M, E] f32, 1, 1, TOPK, True, scale, bias [E] f32, 1)
         -> (weights f32 [M, TOPK], ids i32 [M, TOPK]): `MoeRouterSigmoidBias{E,TOPK,SCALE=scale,KERNEL}` on each token row, KERNEL the
@@ -22,7 +22,7 @@ from verity_torch.frontend.rules.common import (
     shape,
 )
 
-from verity_vllm.definitions.registry.moe import router_kernel
+from op_circuits.registry.moe import router_kernel
 from verity_vllm.program.frontend.rules.vllm_bindings.observations import (
     launch_tokens_of,
 )

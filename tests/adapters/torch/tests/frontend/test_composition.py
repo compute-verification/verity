@@ -18,9 +18,9 @@ from typing import Any
 
 import pytest
 from verity.circuits import Program, bind
-from verity_vllm.definitions.registry import b1
-from verity_vllm.definitions.registry import hopper as H
-from verity_vllm.definitions.registry import prims as P
+from op_circuits.registry import b1
+from op_circuits.registry import hopper as H
+from op_circuits.registry import prims as P
 
 from verity_torch.frontend.correspond import correspond, correspond_rebound
 

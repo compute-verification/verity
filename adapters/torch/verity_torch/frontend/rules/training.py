@@ -40,11 +40,11 @@ import torch
 from verity.circuits.refs import Coll, concat
 from verity.circuits.types import Array
 from verity.circuits.ops import scalar as SC
-from verity_vllm.definitions.registry import int8_exact as IE
-from verity_vllm.definitions.registry import moe as MOE
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry import ref_prims as R
-from verity_vllm.definitions.registry import sampling as SM
+from op_circuits.registry import int8_exact as IE
+from op_circuits.registry import moe as MOE
+from op_circuits.registry import prims as P
+from op_circuits.registry import ref_prims as R
+from op_circuits.registry import sampling as SM
 
 from verity_torch.frontend.rules.base import RuleSet
 from verity_torch.frontend.rules.training_attention import (

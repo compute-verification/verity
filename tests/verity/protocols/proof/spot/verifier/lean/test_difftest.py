@@ -5299,7 +5299,7 @@ def test_the_unit_gates_by_range_are_the_walks_on_real_templates(pieces, n):
     Lean's unit gates laid out a range at a time are its walk's unit by unit. Python's `partition.unit_gates` isn't asked:
     its partition over these templates takes more memory than a suite has."""
     from verity.circuits.population import mixed_population_program
-    from verity_vllm.definitions.registry.catalog import load
+    from op_circuits.registry.catalog import load
     from verity.commitments.periods import interface as IF
 
     load()
@@ -5429,7 +5429,7 @@ def test_glm53s_all_reduce_at_three_rows_is_refused_past_the_widest_class(pieces
     """GLM-5.3's TP8 MNNVL all-reduce at three rows, as `tp_allreduce.circuit-check.py`'s `_glm53_served` binds it
     (`AllReduceMnnvl_v1{WORLD=8,N=18432,SHOT=1}`), returns 294,912 bits: Lean's slots and the Python's partition refuse
     its instance by the widest class."""
-    from verity_vllm.definitions.registry.catalog import load
+    from op_circuits.registry.catalog import load
     from verity.commitments.periods import interface as IF
     load()
     unit = IF.resolve("AllReduceMnnvl_v1{WORLD=8,N=18432,SHOT=1}")

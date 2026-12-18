@@ -27,7 +27,7 @@ inputs = ["benchmarks/pouw/harness", "verity/protocols/accounting/compute/pouw/p
           "verity/errors.py", "verity/commitments", "verity/commitments/crypto",
           # the tests' g++ builds of pfill.cuh include its SHA-512, pearl_c/sha512.cuh, which includes verity/commitments/cuda/sha512.cuh
           "verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c/sha512.cuh", "verity/commitments/cuda/sha512.cuh",
-          "adapters/vllm/verity_vllm/definitions/__init__.py", "verity/protocols/__init__.py",
+          "library/circuits/op_circuits/__init__.py", "verity/protocols/__init__.py",
           "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/compute/__init__.py", "verity/circuits/kernels/__init__.py",
           "verity/protocols/accounting/compute/pouw/__init__.py", "benchmarks/pouw/filler",
           # arms and share read the RTX PRO 6000's card file through verity.site.device, in the kit's cards directory

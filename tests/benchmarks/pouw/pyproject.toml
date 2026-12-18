@@ -61,12 +61,12 @@ untraced = [
 # test_proved_ticks_placed places PoUW's compiled Program on a block of the datacenter model (benchmarks/datacenter's
 # package, on pytest's `pythonpath`), with what that package imports of core: the registration log (registration.py, over
 # site and wire) and PoUB's block size (its codec.py); its census imports the Boolean versions' lookup
-# (verity_vllm.definitions' boolean.py), which loads no registry module for a Program already Boolean.
+# (op_circuits' boolean.py), which loads no registry module for a Program already Boolean.
 # test_pearl_c_vllm holds a Pearl+ answer's named assumption to its def in Definitions/Pouw/Assumptions/PearlC/TTOutRev1.lean
 # and the H100's record of it in Proofs/Pouw/PearlC/Records.lean.
 # test_pearl_c_sm90_grouped imports verity_torch.pouw's packages and its Pearl-C device run (run_device, lanes_device,
 # served_y_device); hidden_zk's stage.py imports verity.protocols.experimental's package files above the modules named below.
-# test_salt_bind's served window reads vLLM's registered Definitions (verity_vllm.definitions) whole.
+# test_salt_bind's served window reads vLLM's registered Definitions (op_circuits) whole.
 inputs_only = true
 inputs = ["verity/lean_process.py", "verity/__init__.py", "tools/config/verity_config/verity_settings.py", "verity/errors.py", 
           "verity/protocols/proof/spot/verifier/profile.py", "verity/protocols/accounting/compute/pouw/verifier", "verity/protocols/proof/spot",
@@ -138,7 +138,7 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "tools/config/verity_c
           "verity/protocols/registration/__init__.py", "verity/protocols/registration/verifier/__init__.py",
           "verity/protocols/registration/verifier/registration.py", "verity/protocols/registration/verifier/site_log.py",
           "verity/protocols/accounting/memory/poub/__init__.py", "verity/site/__init__.py", "verity/site/device.py",
-          "verity/channel.py", "adapters/vllm/verity_vllm/definitions",
+          "verity/channel.py", "library/circuits/op_circuits",
           "benchmarks/harness/verity_bench/__init__.py", "verity/protocols/accounting/compute/pouw/prover/clear/clear_audit.py",
           "verity/protocols/accounting/compute/pouw/prover/clear/clear_work.py",
           "verity/protocols/accounting/compute/pouw/prover/clear/__init__.py",

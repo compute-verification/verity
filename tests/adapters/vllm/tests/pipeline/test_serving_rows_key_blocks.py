@@ -10,10 +10,10 @@ from verity.circuits.call_scope import spec_base, spec_statics
 from verity.circuits.codec import descriptor_id
 from verity.circuits.defs import bind
 
-from verity_vllm.definitions.numerics import fa3_model
-from verity_vllm.definitions.registry import attention_cuts as AC
-from verity_vllm.definitions.registry import attention_vocab, b1, hopper
-from verity_vllm.definitions.registry import fa3_check_inf as F3
+from op_circuits.numerics import fa3_model
+from op_circuits.registry import attention_cuts as AC
+from op_circuits.registry import attention_vocab, b1, hopper
+from op_circuits.registry import fa3_check_inf as F3
 from verity_vllm.pipeline import serving_rows as SRW
 from verity_vllm.program.predict import window_lowering as WL
 

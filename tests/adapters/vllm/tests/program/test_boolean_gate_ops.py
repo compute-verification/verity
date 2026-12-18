@@ -23,8 +23,8 @@ from verity.circuits.types import Array
 from tests.program.test_boolean_moe import _agree
 from tests.program.test_dsa import _is_nan
 from tests.program.test_fp8_moe import _q
-from verity_vllm.definitions.registry import boolean_gate_ops as BG
-from verity_vllm.definitions.registry import prims as P
+from op_circuits.registry import boolean_gate_ops as BG
+from op_circuits.registry import prims as P
 
 SIGN, INF, M32 = 1 << 31, 0x7F800000, 0xFFFFFFFF
 NAN = 0x7FC00000

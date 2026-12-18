@@ -1,4 +1,4 @@
-"""`verity_vllm.definitions.registry.sampling_rows` against the GPU's own words (`test_sampling_rows`): on the GPU fixture's rows
+"""`op_circuits.registry.sampling_rows` against the GPU's own words (`test_sampling_rows`): on the GPU fixture's rows
 (`fstoch01_rows.npz`, over a tracked file's limit) the vectorised row and the lane walk equal the device's served token and the
 device kernel's masked row, and the `_v2` logs are the GPUs' words on every input of their probe, fetched from the evidence
 store.

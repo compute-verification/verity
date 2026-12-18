@@ -9,9 +9,9 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 
 from tests.acquire.call_boundary_programs import DENSE, LP, dense_program
-from verity_vllm.definitions.numerics import ir_rows
-from verity_vllm.definitions.numerics.rows import ROWS
-from verity_vllm.definitions.registry import dense
+from op_circuits.numerics import ir_rows
+from op_circuits.numerics.rows import ROWS
+from op_circuits.registry import dense
 from verity_vllm.query.manifest import format as RM
 from verity_vllm.query.manifest.format import spec_family
 from verity_vllm.query.program_view import spec_statics, specialization

@@ -26,13 +26,13 @@ from verity.circuits.ops import scalar as S
 from verity.circuits.ops.boolean import versions as BB
 from verity.circuits.types import Array, Value
 
-from verity_vllm.definitions.registry import b1, b1_tp2, hopper, moe
-from verity_vllm.definitions.registry import boolean_gate_ops as BG
-from verity_vllm.definitions.registry import fp8_moe_experts as FX
-from verity_vllm.definitions.registry import inductor as I
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry import ref_prims as R
-from verity_vllm.definitions.registry import tp_allreduce as TA
+from op_circuits.registry import b1, b1_tp2, hopper, moe
+from op_circuits.registry import boolean_gate_ops as BG
+from op_circuits.registry import fp8_moe_experts as FX
+from op_circuits.registry import inductor as I
+from op_circuits.registry import prims as P
+from op_circuits.registry import ref_prims as R
+from op_circuits.registry import tp_allreduce as TA
 
 F32 = Value(32)
 SPECIAL32 = [0, 0x80000000, 0x7F800000, 0xFF800000, 0x7FC00000, 0x7FFFFFFF, 0xFFC00001, 0x00000001, 0x807FFFFF, 0x3F800000,

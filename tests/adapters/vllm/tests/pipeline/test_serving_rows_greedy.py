@@ -27,8 +27,8 @@ from verity_flock import ir_lower as IL
 from verity_flock.class_statement import UnitStager
 from verity_flock.gf2 import Circuit
 
-from verity_vllm.definitions.registry import b1
-from verity_vllm.definitions.registry import greedy_stages as G
+from op_circuits.registry import b1
+from op_circuits.registry import greedy_stages as G
 from verity_vllm.pipeline import chain_rows as CH
 from verity_vllm.pipeline import chunk_rows as CR
 from verity_vllm.pipeline import serving_rows as SRW

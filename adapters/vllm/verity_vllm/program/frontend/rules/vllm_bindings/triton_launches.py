@@ -23,7 +23,7 @@ from verity_torch.frontend.rules.profile import BF16, _bias_shape
 from verity_torch.frontend.strided_views import _tensor_type
 from verity_torch.frontend.value_types import shape_of
 
-from verity_vllm.definitions.registry.dsa_norm import check_block
+from op_circuits.registry.dsa_norm import check_block
 from verity_vllm.program.frontend.gemm_targets import UnregisteredGemmTarget
 from verity_vllm.program.frontend.rules.triton_iface import (
     launch_meta,

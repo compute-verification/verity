@@ -6,7 +6,7 @@ import numpy as np
 from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate_batch
 
-from verity_vllm.definitions.registry import trtllm_moe_routed as R
+from op_circuits.registry import trtllm_moe_routed as R
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.profiles.gen_trtllm_moe_patterns import logical_weight
 

@@ -30,12 +30,12 @@ from verity.circuits.ops import prims as P
 from verity.circuits.ops.boolean import gemm as BG
 from verity.circuits.ops.boolean.versions import boolean_version
 
-from verity_vllm.definitions.registry import bf16_gemm_check as C
-from verity_vllm.definitions.registry import cublas_bf16 as CB
-from verity_vllm.definitions.registry import cublas_gemv as GV
-from verity_vllm.definitions.registry import ll_bf16 as LL
-from verity_vllm.definitions.registry import mla
-from verity_vllm.definitions.registry import mla_check as MK
+from op_circuits.registry import bf16_gemm_check as C
+from op_circuits.registry import cublas_bf16 as CB
+from op_circuits.registry import cublas_gemv as GV
+from op_circuits.registry import ll_bf16 as LL
+from op_circuits.registry import mla
+from op_circuits.registry import mla_check as MK
 from verity_vllm.program.frontend.rules.vocab import PROFILE_B1_EAGER_V3
 
 U16, U32 = np.uint16, np.uint32
@@ -511,7 +511,7 @@ def test_the_cublas_and_ll_bf16_conformance_cite_the_one_h200_capture_record() -
     and the FMA the words decided is the one the gate's Program binds by default."""
     from verity.circuits.defs import conformance_label
 
-    from verity_vllm.definitions.numerics.batched_gemm_rows import PROVENANCE
+    from op_circuits.numerics.batched_gemm_rows import PROVENANCE
 
     cite = (PROVENANCE["record"][:16], PROVENANCE["art"]["record"])
     for d in (CB.GemmF32OutWord, CB.CublasSplitKGemmWord, CB.BatchedGemm, LL.LlBf16DotprodGemmWord, LL.LlBf16SplitKGemmWord):
@@ -522,7 +522,7 @@ def test_the_cublas_and_ll_bf16_conformance_cite_the_one_h200_capture_record() -
 def test_skinny_gemm_conformance_cites_the_b300_capture_record() -> None:
     from verity.circuits.defs import conformance_label
 
-    from verity_vllm.definitions.evidence import entry
+    from op_circuits.evidence import entry
     
     cite = entry("glm53_b300_eh_proj_capture", (10, 3))
     for d in (LL.SkinnyGemmWord, LL.SkinnyGemm):

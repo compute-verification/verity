@@ -71,7 +71,7 @@ class Step:
         self.f, self.e, self.shape = fields, e, shape
         self.q = len(shape.requests)
         self.M, self.Mq = Lin.of("p0"), Lin.of("p1")
-        from verity_vllm.definitions.registry import tp_allreduce as AR
+        from op_circuits.registry import tp_allreduce as AR
         self.fused_max = AR.fused_max_tokens(s.H, s.world, (s.tp.compute_capability, s.tp.num_sms))
         self.unfused = s.world > 1 and shape.launch > self.fused_max
         self.cos = self.f["cos_sin"][0]
@@ -187,7 +187,7 @@ class Step:
 
     # Definitions
     def ids(self) -> None:
-        from verity_vllm.definitions.registry import (
+        from op_circuits.registry import (
             b1,
             b1_tp2,
             dsa,
@@ -198,15 +198,15 @@ class Step:
             spec,
             trtllm_moe_routed,
         )
-        from verity_vllm.definitions.registry import cuda_rmsnorm as C
-        from verity_vllm.definitions.registry import deepgemm as DG
-        from verity_vllm.definitions.registry.boolean_rope import RoPEHeadGptJV2
-        from verity_vllm.definitions.registry.dsa_norm import DsaRMSNorm
-        from verity_vllm.definitions.registry.ragged_mha_trtllm import (
+        from op_circuits.registry import cuda_rmsnorm as C
+        from op_circuits.registry import deepgemm as DG
+        from op_circuits.registry.boolean_rope import RoPEHeadGptJV2
+        from op_circuits.registry.dsa_norm import DsaRMSNorm
+        from op_circuits.registry.ragged_mha_trtllm import (
             RAGGED_MHA_TRTLLM_GLM53,
             RaggedMhaTrtllm,
         )
-        from verity_vllm.definitions.registry.sparse_mla_trtllm import (
+        from op_circuits.registry.sparse_mla_trtllm import (
             SPARSE_MLA_E4M3_TRTLLM_GLM53,
             SparseMlaE4m3Trtllm,
         )

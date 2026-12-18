@@ -190,7 +190,7 @@ def verify_cases(torch: Any, named: dict[str, np.ndarray], seed: int) -> dict[st
 
 def silu_cases(torch: Any, seed: int) -> dict[str, Any]:
     """Every bf16 gate word at each width in `SILU_WIDTHS`, against ups of ones, edge words and random words."""
-    from verity_vllm.definitions.numerics.act_rows import silu_mul_expf_rows
+    from op_circuits.numerics.act_rows import silu_mul_expf_rows
     g = np.random.default_rng(seed + 2)
     edges = np.array([0x0000, 0x8000, 0x7F80, 0xFF80, NAN, 0x7F7F, 0xFF7F, 0x0001, 0x8001, 0x3F80, 0xBF80], np.uint16)
     gates = np.arange(1 << 16, dtype=np.uint32).astype(np.uint16)

@@ -29,8 +29,8 @@ from verity_torch.prune import (
     without_dead_units,
 )
 
-from verity_vllm.definitions.registry import b1, gemm_bias
-from verity_vllm.definitions.registry import topp_words as TW
+from op_circuits.registry import b1, gemm_bias
+from op_circuits.registry import topp_words as TW
 from verity_vllm.program.predict import build as PB
 from verity_vllm.program.predict.phi import Phi
 

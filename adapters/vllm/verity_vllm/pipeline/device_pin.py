@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from verity_vllm.config import UsageError, option
-from verity_vllm.definitions.registry.bf16_gemm_check import ROUTE_CONDITIONS
+from op_circuits.registry.bf16_gemm_check import ROUTE_CONDITIONS
 from verity_vllm.log import write
 
 
@@ -29,7 +29,7 @@ def probe(like: str, evidence: str) -> dict[str, Any]:
     refused when a condition could not be read."""
     from verity_vllm.acquire.served import probe_routes
     from verity_vllm.check.replay.driver import engine_facts_of_record
-    from verity_vllm.definitions.registry import bf16_gemm_check as BC
+    from op_circuits.registry import bf16_gemm_check as BC
 
     shapes = [[int(v) for v in k.split(",")] for k in BC.device_pin(like)["cublas"]]
     got = probe_routes(shapes)

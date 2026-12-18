@@ -72,7 +72,7 @@ inputs = ["verity/lean_process.py", "verity/protocols/proof/spot/verifier/one_st
           # the compile slice and its pieces, the vLLM integration's compiler, which the cache and replay vectors and their tests import
           "adapters/vllm/verity_vllm/compiler",
           "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/proof/spot/__init__.py",
-          "adapters/vllm/verity_vllm/definitions/__init__.py", "verity/circuits/boolean/memcheck.py",
+          "library/circuits/op_circuits/__init__.py", "verity/circuits/boolean/memcheck.py",
           # the census (`census.BooleanWork`): the advice code's codec imports it (`window_code`, network
           # attestation's `window_charge`, `arith_encode`):
           # test_arith_vectors, the first test to load v1.py, reads it

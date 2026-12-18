@@ -1,4 +1,4 @@
-"""`verity_vllm.definitions.registry.boolean_moe`: the Boolean versions of `registry.moe`'s element-wise Definitions agree with their word
+"""`op_circuits.registry.boolean_moe`: the Boolean versions of `registry.moe`'s element-wise Definitions agree with their word
 Definitions (`trace.word_of`): the routed sum's coordinate on every word at one slot, on every pair of special words, every word
 against 8 specials and random pairs at two, and at OLMoE's eight slots on random rows, rows of special words, rows that cancel to a
 few ulps and rows that overflow; the sum in 64-column chunks (`MoeSum_v3`, the lift's version) on random and special rows; the router's exponential on special words, random words and words across its range, its
@@ -28,10 +28,10 @@ from verity.circuits.ops.boolean import versions as SW
 from verity.circuits.refs import array_of, tuple_of
 from verity.circuits.types import Array, Tuple
 
-from verity_vllm.definitions.numerics import moe_twins
-from verity_vllm.definitions.registry import boolean_moe as BM
-from verity_vllm.definitions.registry import moe as M
-from verity_vllm.definitions.registry.prims import F32, I32
+from op_circuits.numerics import moe_twins
+from op_circuits.registry import boolean_moe as BM
+from op_circuits.registry import moe as M
+from op_circuits.registry.prims import F32, I32
 
 #: id -> (And, Xor, Not gates, standalone program digest)
 PINS = {

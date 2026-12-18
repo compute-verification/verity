@@ -1,4 +1,4 @@
-"""adapters/vllm/verity_vllm/definitions/numerics/twins.py — every twin against the gate evaluator on synthetic small statics (laptop-fast)."""
+"""library/circuits/op_circuits/numerics/twins.py — every twin against the gate evaluator on synthetic small statics (laptop-fast)."""
 from __future__ import annotations
 
 import zlib
@@ -8,9 +8,9 @@ import pytest
 from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 
-from verity_vllm.definitions.numerics import fa2_model, fa3_model
-from verity_vllm.definitions.numerics import kernel_registry as KR
-from verity_vllm.definitions.numerics import twins as TW
+from op_circuits.numerics import fa2_model, fa3_model
+from op_circuits.numerics import kernel_registry as KR
+from op_circuits.numerics import twins as TW
 
 FAMILIES = sorted(TW.FAMILIES)
 

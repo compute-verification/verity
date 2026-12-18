@@ -83,7 +83,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Layer**: one subprotocol as the security argument reads it: its verdict, its enforced set 𝓔_p and its error δ_p. Sound layers stack with the errors added (the composition claim). Code: `Verity.Layer`, `Layer.SoundOver`, `Verity.Guarantees.Composed`.
 - **Level**, **outer block**, **inner block** (SPOT): a level is a partition of the circuit into blocks with its sampling design, its blocks inside the previous level's; the auditor fixes every level before any challenge, live challenges sample level by level, and each block sampled at the last level gets a zero-knowledge proof. With two levels the first's are outer blocks, the second's inner blocks.
 - **Lemma**: a proved statement that isn't a guarantee, kept in `SecurityProofs` outside the spec.
-- **Library**: `library/`, what adapters and benchmarks share and Verity never looks at: input datasets.
+- **Library**: `library/`, what adapters and benchmarks share and Verity never looks at: input datasets and the served kernels' circuits.
 - **List**: a spec whose prover says one statement, then one run of each entry's spec on it, accepted where every run is. Code: `Core.Composition.allOf`.
 - **Live part**: what a protocol does in real time: send challenges, note when answers arrive, observe devices.
 - **Lock**: a package's guarantee records in its `lean-audit.json`; a changed record means a guarantee says something else.

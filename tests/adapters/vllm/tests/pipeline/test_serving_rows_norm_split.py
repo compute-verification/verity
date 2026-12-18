@@ -16,15 +16,15 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate_batch
 from verity.circuits.ops.boolean import mufu as BM
 
-from verity_vllm.definitions.registry import boolean_dsa_norm as BD
-from verity_vllm.definitions.registry import boolean_norms as BN
-from verity_vllm.definitions.registry import boolean_norms_split as BS
-from verity_vllm.definitions.registry import boolean_sigma as SG
-from verity_vllm.definitions.registry import cuda_rmsnorm as C
-from verity_vllm.definitions.registry import cuda_rmsnorm_split as NS
-from verity_vllm.definitions.registry import dsa_norm as DN
-from verity_vllm.definitions.registry import tp_allreduce as TA
-from verity_vllm.definitions.registry import tp_allreduce_split as TS
+from op_circuits.registry import boolean_dsa_norm as BD
+from op_circuits.registry import boolean_norms as BN
+from op_circuits.registry import boolean_norms_split as BS
+from op_circuits.registry import boolean_sigma as SG
+from op_circuits.registry import cuda_rmsnorm as C
+from op_circuits.registry import cuda_rmsnorm_split as NS
+from op_circuits.registry import dsa_norm as DN
+from op_circuits.registry import tp_allreduce as TA
+from op_circuits.registry import tp_allreduce_split as TS
 from verity_vllm.pipeline import chain_rows as CH
 from verity_vllm.pipeline import part_rows as PR
 from verity_vllm.pipeline import serving_rows as SRW

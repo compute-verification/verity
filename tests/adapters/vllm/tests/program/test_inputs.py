@@ -12,7 +12,7 @@ from verity.circuits.types import Array, Value
 from verity_torch import inputs as IN
 from verity_torch.frontend.registration import RunInputs
 
-from verity_vllm.definitions.registry import dsa_topk
+from op_circuits.registry import dsa_topk
 
 ROOT = Path(__file__).resolve().parents[5]
 FIX = "serve it canonically"

@@ -34,7 +34,7 @@ inputs = ["verity/lean_process.py", "verity/protocols/accounting/network/atteste
           "verity/protocols/proof/spot/verifier/one_stage", "verity/circuits",
           "verity/commitments", "verity/commitments/crypto", "verity/commitments/randomness", "verity/protocols/accounting/compute/pouw/verifier",
           "verity/circuits/kernels/__init__.py", "verity/circuits/kernels/tc.py",
-          "adapters/vllm/verity_vllm/definitions/__init__.py", "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/compute/__init__.py", "verity/protocols/accounting/memory/__init__.py", "verity/protocols/accounting/compute/pouw/__init__.py", "verity/protocols/proof/spot/__init__.py", "verity/protocols/proof/spot/verifier/challenger/__init__.py",
+          "library/circuits/op_circuits/__init__.py", "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/compute/__init__.py", "verity/protocols/accounting/memory/__init__.py", "verity/protocols/accounting/compute/pouw/__init__.py", "verity/protocols/proof/spot/__init__.py", "verity/protocols/proof/spot/verifier/challenger/__init__.py",
           "verity/protocols/accounting/compute/pouw/prover",
           # test-only: test_auditor_models builds its H1 Program through PoUW's prover circuits, which register with the
           # scheme interface (and it the hooks); scan_zk takes its port from verity.ports

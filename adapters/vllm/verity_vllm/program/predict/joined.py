@@ -125,7 +125,7 @@ class Joined:
 def _definition(did: str) -> Any:
     """The catalog's Definition named ``did``, a descriptor id or a Definition's own id (`SpecializedDefinition.id`, as the
     description names a template); ValueError for none."""
-    from verity_vllm.definitions.registry.catalog import load
+    from op_circuits.registry.catalog import load
 
     load()
     try:

@@ -17,7 +17,7 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation.bits import evaluate_bits
 from verity.circuits.partition_v2 import SIZE_CLASSES
 from verity.commitments.periods import interface as IF
-from verity_vllm.definitions.registry import stop_rule
+from op_circuits.registry import stop_rule
 from verity.protocols.accounting.network.prover import response_tie as RT
 from verity.protocols.accounting.network.prover.response_tie import ACCEPT
 from verity.protocols.accounting.network.verifier import content_rows as CT

@@ -22,10 +22,10 @@ from tests.program.test_dsa_norm import (
     _w,
     ptx_block_model,
 )
-from verity_vllm.definitions.numerics import dsa_norm_rows as NR
-from verity_vllm.definitions.registry import boolean_mtp_draft as BM
-from verity_vllm.definitions.registry import dsa_norm as DN
-from verity_vllm.definitions.registry import mtp_draft as MD
+from op_circuits.numerics import dsa_norm_rows as NR
+from op_circuits.registry import boolean_mtp_draft as BM
+from op_circuits.registry import dsa_norm as DN
+from op_circuits.registry import mtp_draft as MD
 
 H, BLOCK, WARPS, EPS = 6144, 8192, 4, 1e-5
 

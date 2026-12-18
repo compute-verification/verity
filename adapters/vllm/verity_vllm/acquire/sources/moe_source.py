@@ -61,7 +61,7 @@ from functools import partial
 from typing import Any
 
 from verity_vllm.acquire.sources.partial_source import _moe_reduces
-from verity_vllm.definitions.registry.moe import router_kernel
+from op_circuits.registry.moe import router_kernel
 from verity_vllm.engine import hooks
 from verity_vllm.log import init_logger
 from verity_vllm.query.manifest.format import MOE_FP8_PLANES, MOE_PLANES

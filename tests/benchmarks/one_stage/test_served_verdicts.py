@@ -3492,7 +3492,7 @@ def test_block_counts_refuses_a_window_circuit_no_registration_binds(tmp_path, n
     """`served_verdicts.sh block-counts 0` runs the real `verity-vllm block-counts` on window 0's circuit record at the
     class beside the window's advice registration, which binds no circuit record: the count is refused, nothing is
     published or kept, and the step exits 1; with no policy it says so, judges nothing and exits 0."""
-    from verity_vllm.definitions.registry.catalog import load
+    from op_circuits.registry.catalog import load
     from verity.commitments.periods import interface as IF
 
     load()
@@ -3633,7 +3633,7 @@ def _v3c(tmp_path: Path, args: tuple[str, ...] = ("v3c",), *, prove_path: str = 
     (tree / "benchmarks" / "prove_path" / "prove_path.py").write_text(prove_path)
     (tree / "benchmarks" / "prove_path" / "records_audit.py").write_text(records_audit)
     _one_stage(tree, linked=False)
-    cut = tree / "adapters" / "vllm" / "verity_vllm" / "definitions" / "registry" / "linear_cut.py"
+    cut = tree / "library" / "circuits" / "op_circuits" / "registry" / "linear_cut.py"
     cut.parent.mkdir(parents=True, exist_ok=True)
     if not cut.exists():
         cut.write_text(CUT_BY_CALL)

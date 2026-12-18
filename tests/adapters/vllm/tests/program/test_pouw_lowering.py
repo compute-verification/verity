@@ -19,7 +19,7 @@ import torch.nn as nn
 from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 
-from verity_vllm.definitions.registry import b1, pouw_rows
+from op_circuits.registry import b1, pouw_rows
 from verity_vllm.program.frontend.rules import triton_iface as _ti  # noqa: F401  (defines verity_cba::triton_launch)
 from verity_vllm.program.frontend.rules.vllm_bindings import (
     clear_observations,

@@ -8,7 +8,7 @@ import json
 import pytest
 
 from verity_vllm.check.replay import cached_prefix as CP
-from verity_vllm.definitions.numerics.kernel_registry import Declined
+from op_circuits.numerics.kernel_registry import Declined
 
 C, RL, BS = 4, 4, 2          # cached rows, key / value leaves per row (KVH*D), block size
 ROPE, QKV = "model.layers.{l}.self_attn.rotary_emb", "model.layers.{l}.self_attn.qkv_proj"

@@ -3,7 +3,7 @@ the cross-rank families of a world: what the Commit's cross-rank pass reads inst
 
 from __future__ import annotations
 
-from verity_vllm.definitions.registry.b1_tp2 import (
+from op_circuits.registry.b1_tp2 import (
     AllGather,
     AllGather2,
     AllReduce,
@@ -12,15 +12,15 @@ from verity_vllm.definitions.registry.b1_tp2 import (
     all_gather,
     all_reduce,
 )
-from verity_vllm.definitions.registry.tp_allreduce import (
+from op_circuits.registry.tp_allreduce import (
     AllReduceCustom,
     AllReduceMnnvl,
     AllReduceMultimem,
     AllReduceNcclTree,
     AllReduceRmsNormMnnvl,
 )
-from verity_vllm.definitions.registry.tp_allreduce_ring import AllReduceNcclRing
-from verity_vllm.definitions.registry.tp_allreduce_trtllm import (
+from op_circuits.registry.tp_allreduce_ring import AllReduceNcclRing
+from op_circuits.registry.tp_allreduce_trtllm import (
     AllReduceRmsNormTrtllm,
     AllReduceTrtllm,
 )

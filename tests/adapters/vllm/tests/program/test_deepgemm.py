@@ -41,11 +41,11 @@ from tests.program.test_dsa import (
     log2f,
 )
 from tests.program.test_fp8_moe import _q, _rn
-from verity_vllm.definitions.numerics import deepgemm_twins as T
-from verity_vllm.definitions.numerics import derived_rows as R
-from verity_vllm.definitions.registry import boolean_deepgemm as BDG
-from verity_vllm.definitions.registry import deepgemm as DG
-from verity_vllm.definitions.registry import prims as P
+from op_circuits.numerics import deepgemm_twins as T
+from op_circuits.numerics import derived_rows as R
+from op_circuits.registry import boolean_deepgemm as BDG
+from op_circuits.registry import deepgemm as DG
+from op_circuits.registry import prims as P
 
 SIGN, INF = 1 << 31, 0x7F800000
 F448, ONE = 0x43E00000, 0x3F800000
@@ -288,8 +288,8 @@ def test_replay_evaluates_the_linears_with_their_row_kernels() -> None:
     declines it by name, and the reference evaluates it."""
     from verity.circuits.evaluation.reference import statics_of
 
-    from verity_vllm.definitions.numerics import kernel_registry as KR
-    from verity_vllm.definitions.numerics import rows
+    from op_circuits.numerics import kernel_registry as KR
+    from op_circuits.numerics import rows
 
     rng = np.random.default_rng(8)
     K, N, H, G = 256, 130, 2, 128
@@ -346,7 +346,7 @@ def test_the_mxf8_rows_gemm_reads_each_rows_own_bytes(K: int) -> None:
     for row in (ws, padded):
         got = evaluate(bind(DG.ScaledMmMxf8Rows, K=K, N=N), _words(xq[0]), _words(sx[0]), _words(w), _words(row))
         assert list(got) == _words(y)
-    from verity_vllm.definitions.numerics import deepgemm_rows
+    from op_circuits.numerics import deepgemm_rows
 
     assert deepgemm_rows.ROWS["ScaledMmMxf8Rows_v1"][0]({"K": K, "N": N}, [xq, sx, w, ws])["0"].tolist() == _words(y)
 

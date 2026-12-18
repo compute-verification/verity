@@ -111,7 +111,7 @@ class ServedWires:
 
     def refusal(self, requests: Sequence[Request], launch: int) -> str | None:
         """Why a step of ``requests`` at ``launch`` has no wires stated, or None."""
-        from verity_vllm.definitions.registry import tp_allreduce as AR
+        from op_circuits.registry import tp_allreduce as AR
         s = self.s
         if not requests:
             return "a step of no request"
@@ -172,7 +172,7 @@ class ServedWires:
         """A step's parameters: its launch, its later passes' launch, the sparse MLA's CTAs a row of its first passes and of
         its later ones, then each request's start, rows and the rows its later passes continue past (its kept rows, a
         prompt's chunk its rows), and where its indexer scores its rows in groups, a group's rows (`group_rows`)."""
-        from verity_vllm.definitions.registry.sparse_mla_trtllm import ctas_kv
+        from op_circuits.registry.sparse_mla_trtllm import ctas_kv
         sms = int(self.s.tp.num_sms)
         out = [int(launch), self.s.launch(len(requests)),
                ctas_kv(sum(r.rows for r in requests), sms=sms, max_seq_len=TOPK, top_k=TOPK),

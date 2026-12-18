@@ -21,7 +21,7 @@ from verity.circuits.types import Array, RecordType, Value
 
 from tests.program.predict.test_node import _first_layers
 from tests.program.predict.test_predict import GLM53, _row_phi
-from verity_vllm.definitions.registry import bf16_gemm_check as BC
+from op_circuits.registry import bf16_gemm_check as BC
 from verity_vllm.program.predict.build import build_program, decoder
 from verity_vllm.program.predict.common import Unexpressible, _Peers
 from verity_vllm.program.predict.node import build_node_program

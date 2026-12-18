@@ -39,8 +39,8 @@ from verity_torch.frontend.derive import DeriveReport
 
 from tests.program.predict.test_predict import TINY, _phi
 from verity_vllm.check.replay import definitions as DF
-from verity_vllm.definitions.registry.catalog import load
-from verity_vllm.definitions.replay import replayer
+from op_circuits.registry.catalog import load
+from op_circuits.replay import replayer
 from verity_vllm.pipeline import c2_replay as C2
 from verity_vllm.pipeline.build_instances import _instance_rows
 from verity_vllm.pipeline.build_instances import write_instances
@@ -193,7 +193,7 @@ def test_the_check_reads_bodies_not_ids(tmp_path, monkeypatch):
 def test_the_gates_are_compared_on_the_self_check_s_own_inputs(monkeypatch):
     """The kernel is asked for the same rows twice, at the same specialisation: by its self-check against the word Definition,
     then against the gates."""
-    from verity_vllm.definitions.numerics import derived_rows as DR
+    from op_circuits.numerics import derived_rows as DR
 
     asked, right = [], DR.silu_mul_rows
 

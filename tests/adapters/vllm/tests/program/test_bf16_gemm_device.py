@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from verity_vllm.definitions.registry import bf16_gemm_check as BC
+from op_circuits.registry import bf16_gemm_check as BC
 from verity_vllm.program.frontend import targets
 from verity_vllm.program.frontend.rules.vllm_bindings import bf16_gemm
 from verity_vllm.program.frontend.rules.vllm_bindings.observations import clear_observations, observe_device_name

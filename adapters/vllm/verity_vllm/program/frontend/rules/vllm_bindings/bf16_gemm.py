@@ -22,7 +22,7 @@ from verity_torch.frontend.rules.common import (
     shape,
 )
 
-from verity_vllm.definitions.registry import bf16_gemm_check
+from op_circuits.registry import bf16_gemm_check
 from verity_vllm.program.frontend import targets
 from verity_vllm.program.frontend.rules.vllm_bindings.observations import (
     active_device_name,

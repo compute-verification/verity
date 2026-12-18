@@ -33,15 +33,15 @@ from verity.site.device import compute_capability, load_card
 from verity_vllm.acquire import inductor_templates as T
 from verity_vllm.acquire.inductor_templates import Unmodelled, bound
 from verity_vllm.config import CARD_FILES
-from verity_vllm.definitions.numerics import derived_rows as DR
-from verity_vllm.definitions.numerics import fa3_model as FA3
-from verity_vllm.definitions.registry import attention_vocab
-from verity_vllm.definitions.registry import fa2_check_inf as F2
-from verity_vllm.definitions.registry import fa2_split as W
-from verity_vllm.definitions.registry import fa3_check_inf as F3
-from verity_vllm.definitions.registry import inductor as IR
-from verity_vllm.definitions.registry.hopper import Fa3InvSum
-from verity_vllm.definitions.registry.prims import Fa2InvSum
+from op_circuits.numerics import derived_rows as DR
+from op_circuits.numerics import fa3_model as FA3
+from op_circuits.registry import attention_vocab
+from op_circuits.registry import fa2_check_inf as F2
+from op_circuits.registry import fa2_split as W
+from op_circuits.registry import fa3_check_inf as F3
+from op_circuits.registry import inductor as IR
+from op_circuits.registry.hopper import Fa3InvSum
+from op_circuits.registry.prims import Fa2InvSum
 from verity_vllm.engine.profiles.devices import card_sku
 from verity_vllm.program.frontend import targets as TG
 from verity_vllm.program.frontend.gemm_targets import (

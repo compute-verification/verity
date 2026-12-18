@@ -123,8 +123,8 @@ def test_a_wide_gemm_is_held_on_its_argmax_row_and_a_seeded_sample_of_its_rows()
     from verity.circuits.evaluation import evaluate_batch
 
     from verity_vllm.check.match import call_eval
-    from verity_vllm.definitions.registry import cublas_bf16 as CB
-    from verity_vllm.definitions.registry import hopper
+    from op_circuits.registry import cublas_bf16 as CB
+    from op_circuits.registry import hopper
     from verity_vllm.observe.events import ViewDesc
     K, N = 64, 12
     spec = bind(CB.CublasSplitKGemmWord, K=K, N=N, SPLIT_K=4, DOT=hopper.HopperBF16WgmmaDot16)

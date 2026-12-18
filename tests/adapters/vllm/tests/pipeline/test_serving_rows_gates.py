@@ -15,7 +15,7 @@ from verity.circuits.codec import descriptor_id
 from verity.circuits.ops.boolean import versions as BB
 from verity.protocols.proof.spot.verifier.one_stage import proofs as PF
 
-import verity_vllm.definitions  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
+import op_circuits  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
 from verity_vllm.pipeline import chunk_rows as CR
 from verity_vllm.pipeline import serving_rows as SRW
 

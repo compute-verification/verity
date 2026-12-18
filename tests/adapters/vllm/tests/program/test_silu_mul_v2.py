@@ -8,10 +8,10 @@ import pytest
 from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 
-from verity_vllm.definitions.numerics import rows as RK
-from verity_vllm.definitions.registry import b1
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry.act import SiluMul, SiluMulBf16
+from op_circuits.numerics import rows as RK
+from op_circuits.registry import b1
+from op_circuits.registry import prims as P
+from op_circuits.registry.act import SiluMul, SiluMulBf16
 from verity_vllm.program.frontend.rules.vocab import PROFILES
 from verity_vllm.program.frontend.target_profile import TargetProfile
 
@@ -101,7 +101,7 @@ def test_the_replay_row_is_v2_past_expf_overflow():
     assert [int(w) for w in got] == want == [V2(g, u) for g, u in pairs]
     band = [k for k, (g, _) in enumerate(pairs) if _f(g) >= -97.0]
     assert len(band) == 4 * 17 and all(int(old[k]) not in (POS_ZERO, NEG_ZERO) for k in band)
-    assert RK.EVALUATORS["SiluMul_v2"].startswith("verity_vllm.definitions.numerics.act_rows.silu_mul_expf_rows")
+    assert RK.EVALUATORS["SiluMul_v2"].startswith("op_circuits.numerics.act_rows.silu_mul_expf_rows")
 
 
 @pytest.mark.slow

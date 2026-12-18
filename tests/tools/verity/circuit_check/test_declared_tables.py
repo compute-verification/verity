@@ -29,7 +29,7 @@ from verity.circuits.ops.prims import F32
 from verity_flock import fp as FP
 from verity_flock import gf2
 from verity_flock import ir_lower as IL
-from verity_vllm.definitions import registry as R
+from op_circuits import registry as R
 
 #: the fewest entries an indexable constant has to be a table
 MIN_ENTRIES = 16

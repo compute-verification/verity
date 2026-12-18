@@ -40,25 +40,25 @@ from verity.circuits.ops.prims import (
     HopperE4m3QgmmaDot32,
 )
 
-from verity_vllm.definitions.evidence import entry
-from verity_vllm.definitions.numerics import fa3_model as FA3
-from verity_vllm.definitions.registry import (
+from op_circuits.evidence import entry
+from op_circuits.numerics import fa3_model as FA3
+from op_circuits.registry import (
     attention_vocab,
     b1,
     fp8,
     fp8_vocab,
     nvfp4,
 )
-from verity_vllm.definitions.registry.bf16_gemm_check import dispatch_sm90, dispatch_sm100f
-from verity_vllm.definitions.registry import cuda_rmsnorm as CR
-from verity_vllm.definitions.registry import dense as DN
-from verity_vllm.definitions.registry import fa2_check_inf as F2
-from verity_vllm.definitions.registry import fa2_softcap as F2S
-from verity_vllm.definitions.registry import fa3_check_inf as F3
-from verity_vllm.definitions.registry import gemm_bias as GB
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry import value_inputs as VI
-from verity_vllm.definitions.registry.hopper import Fa3InvSum
+from op_circuits.registry.bf16_gemm_check import dispatch_sm90, dispatch_sm100f
+from op_circuits.registry import cuda_rmsnorm as CR
+from op_circuits.registry import dense as DN
+from op_circuits.registry import fa2_check_inf as F2
+from op_circuits.registry import fa2_softcap as F2S
+from op_circuits.registry import fa3_check_inf as F3
+from op_circuits.registry import gemm_bias as GB
+from op_circuits.registry import prims as P
+from op_circuits.registry import value_inputs as VI
+from op_circuits.registry.hopper import Fa3InvSum
 from verity_vllm.program.frontend.gemm_targets import GemmTarget, UnregisteredGemmTarget
 
 if TYPE_CHECKING:
@@ -210,7 +210,7 @@ def fp8_weight_scale_layout(profile: TargetProfile) -> str:
 def mqa_logits_spec(profile: TargetProfile, N: int, H: int, D: int) -> SpecializedDefinition:
     """The DSA indexer's logits of one query over N keys on the declared target: `DsaMqaLogitsBlackwell_v1` where
     `GemmTarget.kernels` registers DeepGEMM's sm_100 kernel for ``dsa_mqa_logits``, else `DsaMqaLogits_v3`, DeepGEMM's sm_90 one."""
-    from verity_vllm.definitions.registry import dsa
+    from op_circuits.registry import dsa
     fn = dsa.DsaMqaLogitsBlackwell if kernel_refusal(profile, "dsa_mqa_logits", "deepgemm_blackwell") is None else dsa.DsaMqaLogitsV3
     return bind(fn, N=int(N), H=int(H), D=int(D))
 
@@ -252,7 +252,7 @@ def gemm_bias_spec(profile: TargetProfile, K: int, N: int) -> SpecializedDefinit
 def moe_expert_gemm_spec(profile: TargetProfile, E: int, K: int, N: int, *, routed: bool) -> SpecializedDefinition:
     """The registered Definition of one (token, slot) pair of a `fused_moe_kernel` launch on the declared target: the w13 launch
     (`routed` False) or the w2 launch with the routed weight."""
-    from verity_vllm.definitions.registry import moe as MOE
+    from op_circuits.registry import moe as MOE
     dot = moe_expert_dot(profile)
     if dot is None:
         return bind(MOE.MoeExpertGemmW if routed else MOE.MoeExpertGemm, E=int(E), K=int(K), N=int(N))
@@ -286,7 +286,7 @@ def moe_expert_fp8_dot(profile: TargetProfile) -> PrimitiveDefinition:
 def _fp8_moe_tile_rules() -> dict[str, tuple[Any, Any]]:
     """The rules by the name a `GemmTarget.kernels["fp8_moe_tuned_tile"]` carries: (BM, BN, warps, SWAP_AB) -> e4m3 step, and
     (BM, BN) -> the SWAP_AB vLLM's `enable_swap_ab` takes on that target (fused_moe/utils.py:628-633: cc 9.0 only)."""
-    from verity_vllm.definitions.registry import fp8_moe
+    from op_circuits.registry import fp8_moe
     return {"triton_mma_rule": (fp8_moe.sm90_dot, lambda bm, bn: bm < 64 and bn >= 64),
             "triton_tcgen05_rule": (fp8_moe.tcgen05_dot, lambda bm, bn: False)}
 
@@ -343,7 +343,7 @@ def moe_expert_fp8_gemm_spec(profile: TargetProfile, E: int, K: int, N: int, G: 
                              routed: bool) -> SpecializedDefinition:
     """The registered Definition of one (token, slot) pair of a block-FP8 `fused_moe_kernel` launch on the declared target:
     `MoeExpertFp8Gemm(W)_v1{E,K,N,G,KB,SWAP,DOT}`, the w13 launch (`routed` False) or the w2 launch with the routed weight."""
-    from verity_vllm.definitions.registry import fp8_moe_experts as X
+    from op_circuits.registry import fp8_moe_experts as X
     return bind(X.MoeExpertFp8GemmW if routed else X.MoeExpertFp8Gemm, E=int(E), K=int(K), N=int(N), G=int(G), KB=int(KB),
                 SWAP=bool(SWAP), DOT=moe_expert_fp8_launch_dot(profile, BM, BN, WARPS, SWAP))
 

@@ -35,7 +35,7 @@ import pytest
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from verity_vllm.definitions.numerics.serve3_reference import materialize
+from op_circuits.numerics.serve3_reference import materialize
 
 from tests.frontend import settings
 from verity_torch.frontend import derive_examples as ex

@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from tests.acquire.recorder import Recorder
-from verity_vllm.definitions.registry import fp8
+from op_circuits.registry import fp8
 from verity_vllm.query import scale_products as SP
 
 if TYPE_CHECKING:

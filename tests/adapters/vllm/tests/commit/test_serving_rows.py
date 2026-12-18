@@ -38,7 +38,7 @@ from verity.commitments import randomness as RND
 from verity.protocols.proof.spot.verifier.one_stage import partition as P
 
 from verity_vllm.commit import index as IX
-from verity_vllm.definitions.registry import b1  # noqa: F401  (registers RoPEHead_v1 and SiluMul_v1)
+from op_circuits.registry import b1  # noqa: F401  (registers RoPEHead_v1 and SiluMul_v1)
 
 VECTOR = json.loads((Path(__file__).parent / "serving_row_leaf_vector.json").read_text())
 DEFS = (bind(REGISTRY["RoPEHead_v1"], D=64), bind(REGISTRY["SiluMul_v1"], I=64))

@@ -19,7 +19,7 @@ from dataclasses import dataclass
 
 from verity.circuits.defs import bind
 
-from verity_vllm.definitions.registry.masked_mha_fa4 import (
+from op_circuits.registry.masked_mha_fa4 import (
     MASKED_MHA_FA4_GLM53,
     MaskedMhaContextFa4,
     MaskedMhaFa4,

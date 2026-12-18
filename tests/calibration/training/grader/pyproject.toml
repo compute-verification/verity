@@ -17,4 +17,4 @@ untraced = ["test_slowdown_code.py"]
 inputs = ["verity", "adapters/vllm/verity_vllm", "tests/adapters/torch/tests/frontend/train_step_lf.py",
           "tools/config/verity_config", "calibration/training/training_slowdown",
           "tests/adapters/vllm/tests/__init__.py", "tests/adapters/vllm/tests/program/__init__.py", "adapters/torch", "calibration/training/grader",
-          "calibration/hardware/cards"]
+          "calibration/hardware/cards", "library/circuits"]

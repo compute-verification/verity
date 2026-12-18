@@ -1,4 +1,4 @@
-"""`verity_vllm.definitions.registry.boolean_gelu_erf`'s `GeluErfBf16_v2`, `act`'s measured `GeluErfBf16_v1` on bits: it is
+"""`op_circuits.registry.boolean_gelu_erf`'s `GeluErfBf16_v2`, `act`'s measured `GeluErfBf16_v1` on bits: it is
 Boolean, names its word primitive and is its Boolean version, its gates are pinned, and it gives the word on every one of the
 65,536 bf16 words."""
 from __future__ import annotations
@@ -9,8 +9,8 @@ from verity.circuits.boolean.trace import word_of
 from verity.circuits.evaluation import bits as BS
 from verity.circuits.ops.boolean.versions import boolean_version
 
-from verity_vllm.definitions.registry import act as A
-from verity_vllm.definitions.registry import boolean_gelu_erf as BG
+from op_circuits.registry import act as A
+from op_circuits.registry import boolean_gelu_erf as BG
 
 
 def test_it_is_boolean_names_its_word_and_is_its_boolean_version() -> None:

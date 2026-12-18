@@ -14,7 +14,7 @@ import pytest
 
 from tests.observe.test_patterns_synthetic import by_spec, context, decode_step
 from verity_vllm.config import workload_file
-from verity_vllm.definitions.registry import b1
+from op_circuits.registry import b1
 from verity_vllm.observe.events import DispatchEnter, RunHeader
 from verity_vllm.observe.fold.patterns import AttentionScope
 from verity_vllm.observe.fold.profiles import profile_module_for_case

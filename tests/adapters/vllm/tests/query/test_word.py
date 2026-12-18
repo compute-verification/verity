@@ -28,9 +28,9 @@ from verity.circuits.query_ast import oracle_gateset, oracle_out
 from verity.circuits.refs import tuple_of
 from verity.circuits.types import Array, Tuple
 
-from verity_vllm.definitions.registry import fp8_moe_experts as XM
-from verity_vllm.definitions.registry import moe
-from verity_vllm.definitions.registry import sampling as SM
+from op_circuits.registry import fp8_moe_experts as XM
+from op_circuits.registry import moe
+from op_circuits.registry import sampling as SM
 from verity_vllm.query import program_view as PV
 
 
@@ -236,7 +236,7 @@ def test_the_sampler_computes_its_greedy_flag_twice_inside_its_one_unit():
 
 def test_a_call_that_only_rearranges_bits_returns_its_inputs():
     # every gate is wiring: the returned values are the committed inputs themselves (not committed and unread)
-    from verity_vllm.definitions.registry import prims as P
+    from op_circuits.registry import prims as P
     f = bind(CompositeDefinition("Widen", 1, ("N",), lambda S: ((("a", Array(S.N, P.BF16)),), Array(S.N, P.F32)),
                                  lambda B, S, a: B.batch(P.Bf16ToF32, a, axes=(0,)), register=False), N=8)
     G = W.Graph(f)
@@ -311,7 +311,7 @@ def _moe(routed: bool, E: int, K: int, N: int, swap: bool):
 
 def _twice():
     """The same F32Add computed twice, each copy read by its own output: a value computed in two units."""
-    from verity_vllm.definitions.registry import prims as P
+    from op_circuits.registry import prims as P
 
     def body(B, S, x):
         a = B.call(P.F32Add, x[0], x[1])
@@ -326,7 +326,7 @@ def _sampler():
 
 def _dead_input():
     """A parameter read only by wiring nothing reads (committed, unread), beside one returned through wiring."""
-    from verity_vllm.definitions.registry import prims as P
+    from op_circuits.registry import prims as P
 
     def body(B, S, x, y):
         B.call(P.Bf16ToF32, y[0])

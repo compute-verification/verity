@@ -19,10 +19,10 @@ import torch.nn.functional as F
 from torch.fx.experimental.proxy_tensor import make_fx
 from torch.nn.attention import SDPBackend, sdpa_kernel
 from verity.circuits.evaluation.reference import evaluate
-from verity_vllm.definitions.numerics.serve3_reference import materialize
-from verity_vllm.definitions.registry import fa2_train as FT
-from verity_vllm.definitions.registry.cublas_bf16 import TRAIN_CC
-from verity_vllm.definitions.registry import fa2_train_bwd as FTB
+from op_circuits.numerics.serve3_reference import materialize
+from op_circuits.registry import fa2_train as FT
+from op_circuits.registry.cublas_bf16 import TRAIN_CC
+from op_circuits.registry import fa2_train_bwd as FTB
 
 from tests.frontend.test_train_step import (
     CC,

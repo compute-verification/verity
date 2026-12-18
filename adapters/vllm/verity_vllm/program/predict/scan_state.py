@@ -23,7 +23,7 @@ from verity.circuits.defs import bind
 from verity.protocols.accounting import scheme as schemes
 
 from verity_vllm import messages
-from verity_vllm.definitions.registry import boolean_io_shell as BIO
+from op_circuits.registry import boolean_io_shell as BIO
 
 #: the network attester's cells at the class of record (w63,
 #: `verity.protocols.accounting.network.prover.scan_zk.W63`): B-byte cells, r a connection a bucket, C cells a

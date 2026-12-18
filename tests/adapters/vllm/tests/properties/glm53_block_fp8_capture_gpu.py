@@ -106,14 +106,14 @@ from tests.properties.capture_run import load as _load
 from tests.properties.capture_run import save as _save
 from tests.properties.capture_run import u16 as _u16
 from tests.properties.capture_run import u8 as _u8
-from verity_vllm.definitions.numerics import derived_rows as D
-from verity_vllm.definitions.numerics.act_rows import silu_mul_expf_rows
-from verity_vllm.definitions.numerics.deepgemm_twins import (
+from op_circuits.numerics import derived_rows as D
+from op_circuits.numerics.act_rows import silu_mul_expf_rows
+from op_circuits.numerics.deepgemm_twins import (
     ue8m0_group_quant_row,
     ue8m0_group_quant_rows,
 )
-from verity_vllm.definitions.numerics.derived_rows import fma_rn, tc_dot32_e4m3
-from verity_vllm.definitions.numerics.fp8_moe_rows import (
+from op_circuits.numerics.derived_rows import fma_rn, tc_dot32_e4m3
+from op_circuits.numerics.fp8_moe_rows import (
     E4M3_AS_BF16,
     E4M3_NAN,
     MMAV2_HALVES,
@@ -121,12 +121,12 @@ from verity_vllm.definitions.numerics.fp8_moe_rows import (
     moe_expert_fp8_block_row,
     qmma_dot32_e4m3,
 )
-from verity_vllm.definitions.registry import act as ACT
-from verity_vllm.definitions.registry import deepgemm as DG
-from verity_vllm.definitions.registry import fp8_moe as MO
-from verity_vllm.definitions.registry import fp8_moe_experts as MX
-from verity_vllm.definitions.registry import moe as MOE_R
-from verity_vllm.definitions.registry.fp8_moe import launch_dot as dot_rule
+from op_circuits.registry import act as ACT
+from op_circuits.registry import deepgemm as DG
+from op_circuits.registry import fp8_moe as MO
+from op_circuits.registry import fp8_moe_experts as MX
+from op_circuits.registry import moe as MOE_R
+from op_circuits.registry.fp8_moe import launch_dot as dot_rule
 from verity_vllm.engine.env import served_defaults
 from verity_vllm.records.property_record import seal as seal_record
 
@@ -590,7 +590,7 @@ def moe_launches(work: Path, phase: str, name: str, inter: int, M: int, hot: int
     import torch
     from vllm.model_executor.layers.fused_moe.activation import MoEActivation
 
-    from verity_vllm.definitions.registry.fp8_moe import check_statics
+    from op_circuits.registry.fp8_moe import check_statics
 
     probe = phase == "mmav2"
     major = torch.cuda.get_device_capability()[0]
@@ -781,7 +781,7 @@ def compare_moe(job: dict[str, Any]) -> dict[str, Any]:
 def compare_sum(job: dict[str, Any]) -> dict[str, Any]:
     """Tokens [r0, r1) of one `moe_sum`: `MoeSum_v1{TOPK,H}`'s twin against the kernel's words (and every competing sum on the
     planted rows), and `MoeSumCoordinate_v1` on a sample of the columns and every planted one."""
-    from verity_vllm.definitions.numerics.rows import moe_sum
+    from op_circuits.numerics.rows import moe_sum
 
     rec: dict[str, Any] = {**{k: 0 for k in TOTALS}, "first_mismatch": None, "refuted": {}}
     a = _load(job["paths"])

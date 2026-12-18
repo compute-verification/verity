@@ -221,7 +221,7 @@ def circuit_verdict(run: str | None, bindings: list[str] | None) -> dict:
         refuse("exact", "no circuit-check verdict on the real model's bindings: give --circuit-check RUN, "
                         f"{CIRCUIT_CHECK_RUN}, and --bindings NAME..., the bindings it must hold. No set in the tree "
                         "names GLM-5.3's served bindings for circuit-check (they are bindings of the sidecars under "
-                        "adapters/vllm/verity_vllm/definitions/registry/); circuits' command for that set is coming")
+                        "library/circuits/op_circuits/registry/); circuits' command for that set is coming")
     if not RUN_ID.fullmatch(run):
         refuse("exact", f"--circuit-check {run!r} is not a run id: give {CIRCUIT_CHECK_RUN}")
     doc = read(fetch(run, [CIRCUIT_CHECK]) / CIRCUIT_CHECK)

@@ -166,7 +166,7 @@ def bind_check(splits: list[int]) -> dict[str, Any]:
     from verity.circuits.ops import gemm as CG
     from verity.circuits.ops.boolean import gemm as BGO
 
-    from verity_vllm.definitions.registry import cublas_bf16 as CB
+    from op_circuits.registry import cublas_bf16 as CB
 
     hop = word_of(BGO.HopperBF16WgmmaDot16)
     targets = [bind(CG.Gemm, K=K, N=N, DOT=hop)] + [bind(CB.CublasSplitKGemmWord, K=K, N=N, SPLIT_K=s, DOT=hop) for s in splits]
@@ -210,7 +210,7 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
     from vllm.config import CompilationConfig, VllmConfig, set_current_vllm_config
     from vllm.model_executor.layers.utils import dispatch_unquantized_gemm
 
-    from verity_vllm.definitions.registry import bf16_gemm_check as BC
+    from op_circuits.registry import bf16_gemm_check as BC
 
     doc["switch"] = BG.switch(True)
     if a.scans:
@@ -330,7 +330,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.add_routes:
         if not a.run_record:
             ap.error("--add-routes needs --run-record")
-        from verity_vllm.definitions.registry import bf16_gemm_check as BC
+        from op_circuits.registry import bf16_gemm_check as BC
 
         table = add_routes(BC.CUBLAS_ROUTES, json.loads(Path(a.add_routes).read_text()), a.run_record)
         (Path(a.out) / "cublas_routes.json").write_text(BG.route_table_text(table))

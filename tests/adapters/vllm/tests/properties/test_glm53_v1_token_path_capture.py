@@ -9,9 +9,9 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 
 from tests.properties import glm53_v1_token_path_capture_gpu as X
-from verity_vllm.definitions.registry import b1
-from verity_vllm.definitions.registry import dead_free as DF
-from verity_vllm.definitions.registry import token_select_nan_first as N
+from op_circuits.registry import b1
+from op_circuits.registry import dead_free as DF
+from op_circuits.registry import token_select_nan_first as N
 
 torch = pytest.importorskip("torch")
 SEED = 20261209

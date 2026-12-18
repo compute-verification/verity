@@ -64,7 +64,7 @@ def visible(tk: np.ndarray, lo: int, hi: int) -> list[np.ndarray]:
 
 def _tables():
     from verity.circuits.ops import mufu
-    from verity_vllm.definitions.numerics import fa2_model as FA
+    from op_circuits.numerics import fa2_model as FA
 
     return FA.MufuTables.load(mufu.TABLE_DIR)
 
@@ -87,7 +87,7 @@ def _calls(c, r):
 def compare_rows(d: Path, c: dict[str, Any]) -> dict[str, Any]:
     """Every (row, head) of every call of case ``c`` (dump ``d``) against the twin, the merged words against the merge's twin, and
     each sampled row against the other kernel's twin (`refuted`: rows where it differs)."""
-    from verity_vllm.definitions.numerics import blackwell_mha_model as BM
+    from op_circuits.numerics import blackwell_mha_model as BM
 
     tables, dense = _tables(), c["path"] == "dense"
     w = {p.stem: np.load(p) for p in d.glob("*.npy")}
@@ -149,8 +149,8 @@ def reference_row(job: tuple[str, int, str, int]) -> dict[str, Any]:
     """Row ``i`` of call ``call`` of request ``ri`` of case ``name``, head i % 8, against the Head Definition (dump ``DUMP``)."""
     from verity.circuits.defs import bind
     from verity.circuits.evaluation import evaluate
-    from verity_vllm.definitions.registry import masked_mha_fa4 as F
-    from verity_vllm.definitions.registry import ragged_mha_trtllm as R
+    from op_circuits.registry import masked_mha_fa4 as F
+    from op_circuits.registry import ragged_mha_trtllm as R
 
     name, ri, call, i = job
     c = next(x for x in K.case_list() if x["name"] == name)
@@ -179,8 +179,8 @@ def reference_token(job: tuple[str, int]) -> dict[str, Any]:
     """The last row of case ``name``'s first request against its Context Definition: all heads, the merge included."""
     from verity.circuits.defs import bind
     from verity.circuits.evaluation import evaluate
-    from verity_vllm.definitions.registry import masked_mha_fa4 as F
-    from verity_vllm.definitions.registry import ragged_mha_trtllm as R
+    from op_circuits.registry import masked_mha_fa4 as F
+    from op_circuits.registry import ragged_mha_trtllm as R
 
     name, i = job
     c = next(x for x in K.case_list() if x["name"] == name)

@@ -12,8 +12,8 @@ from verity.circuits.evaluation.bits import evaluate_words
 from verity.circuits.refs import Affine, Coll
 from verity_torch.frontend.value_types import type_of_tensor
 
-from verity_vllm.definitions.registry import boolean_io_shell as BX
-from verity_vllm.definitions.registry import io_shell as X
+from op_circuits.registry import boolean_io_shell as BX
+from op_circuits.registry import io_shell as X
 from verity_vllm.engine import served_seed
 from verity_vllm.program.frontend import seed_rule as SR
 

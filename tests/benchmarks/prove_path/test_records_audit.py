@@ -170,7 +170,7 @@ def test_the_advice_binding_is_the_registrations_alone_and_leaves_the_circuit_re
 def test_a_registry_template_resolves_in_a_fresh_audit_process():
     """A window's io shell (`ScanSlots_v5`) is a registry Definition, which `interface.resolve`'s own walk doesn't import: in a
     fresh process, which has loaded nothing else, `catalog_resolve` resolves its id to itself."""
-    from verity_vllm.definitions.registry import boolean_io_shell as BX
+    from op_circuits.registry import boolean_io_shell as BX
 
     tid = descriptor_id(bind(BX.ScanSlotsV5, NS=4548, NP=4, IDB=17, K0=12, K=45, OCC=376, LP=168, MAX=200, IDS=474))
     code = f"""
@@ -1386,8 +1386,8 @@ def _io_shell_window(d: Path, n: int = 8, cap: int = 4, shell: int = 3) -> Simpl
     """`_registered`'s window of ``n`` coordinates reading the window's own scan state (`TIED`), with ``shell`` units
     of an io shell's `ScanSlots_v5` at `SLOTS` beside them, on random state rows, each with the outputs its Definition
     gives it."""
-    from verity_vllm.definitions.registry import boolean_io_shell as BX
-    from verity_vllm.definitions.registry import io_shell as X
+    from op_circuits.registry import boolean_io_shell as BX
+    from op_circuits.registry import io_shell as X
 
     fn = bind(BX.ScanSlotsV5, **SLOTS)
     state = np.random.default_rng(2).integers(0, 1 << 16, (shell, SLOTS["NS"]), dtype=np.uint16)

@@ -18,7 +18,7 @@ from verity_vllm.acquire import served_device as SD
 from verity_vllm.acquire.inductor_templates import Unmodelled
 from verity.errors import InvalidArtifact
 from verity_vllm.config import CARD_FILES
-from verity_vllm.definitions.registry import bf16_gemm_check as BC
+from op_circuits.registry import bf16_gemm_check as BC
 from verity_vllm.pipeline import served_match
 
 #: a GQA model's attention (query heads, KV heads, head dim) at head dim 64 and the cc 12.0 device's SM count

@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from verity_vllm.definitions.numerics import derived_rows as DR
-from verity_vllm.definitions.numerics import sparse_mla_split_twins as TW
-from verity_vllm.definitions.registry import fa3_split as F
+from op_circuits.numerics import derived_rows as DR
+from op_circuits.numerics import sparse_mla_split_twins as TW
+from op_circuits.registry import fa3_split as F
 
 
 def _ends(q, k, v, *, T: int, BN: int, PER: int, masked_from: int, dot16, inv) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

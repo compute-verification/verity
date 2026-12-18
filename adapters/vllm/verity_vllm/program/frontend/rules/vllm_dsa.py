@@ -50,9 +50,9 @@ from verity_torch.frontend.rules.base import (
 from verity_torch.frontend.rules.common import known, refuse_cached_prefix, shape
 from verity_torch.frontend.strided_views import _tensor_type
 
-from verity_vllm.definitions.registry import dsa
-from verity_vllm.definitions.registry.sparse_mla import SPARSE_MLA_GLM53
-from verity_vllm.definitions.registry.sparse_mla_split import launch_num_splits
+from op_circuits.registry import dsa
+from op_circuits.registry.sparse_mla import SPARSE_MLA_GLM53
+from op_circuits.registry.sparse_mla_split import launch_num_splits
 from verity_vllm.program.frontend import targets as TG
 from verity_vllm.program.frontend.rules.vllm_bindings.observations import (
     _OBSERVED,

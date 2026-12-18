@@ -37,7 +37,7 @@ from verity.circuits.refs import (
 from verity.circuits.types import Array, RecordType, Value
 from verity.circuits.types import Tuple as TupleT
 
-from verity_vllm.definitions.replay import replayer
+from op_circuits.replay import replayer
 from verity_vllm.program.frontend.target_profile import DEFAULT_TARGET, TargetProfile
 
 F32, BF16 = Value(32), Value(16)
@@ -126,7 +126,7 @@ def test_a_static_the_word_lacks_is_bound_to_the_boolean_version_of_its_word_sta
 def test_a_reader_of_a_program_takes_the_version_it_names_and_not_the_newest():
     """`MoeSum_v1` is the word of two registered Boolean Definitions: the newest is its Boolean version, ``family`` takes the
     other, and a family that does not name the word is refused by name.  The two answers are kept apart."""
-    from verity_vllm.definitions.registry import moe as M
+    from op_circuits.registry import moe as M
 
     w = bind(M.MoeSum, TOPK=2, H=8)
     assert descriptor_id(BB.boolean_version(w)) == "MoeSum_v3{TOPK=2,H=8}"
@@ -150,8 +150,8 @@ def test_a_boolean_primitive_is_its_own_version_under_its_own_family_only():
 def test_the_served_norms_bind_their_mufu_statics_to_mufus_boolean_versions():
     from verity.circuits.ops.boolean import mufu as BM
 
-    from verity_vllm.definitions.registry import b1
-    from verity_vllm.definitions.registry import boolean_norms as BN
+    from op_circuits.registry import b1
+    from op_circuits.registry import boolean_norms as BN
     cuda = BB.boolean_version(bind(b1.RMSNormFusedCuda, N=16, EPS=1e-5))
     triton = BB.boolean_version(bind(b1.RMSNormTriton, N=16, EPS=1e-5))
     assert descriptor_id(cuda) == descriptor_id(bind(BN.RMSNormFusedCuda, N=16, EPS=1e-5, RSQRT=bind(BM.RsqrtApprox)))

@@ -13,8 +13,8 @@ from verity.circuits.ops.prims import BlackwellNvf4OmmaDot64, F32ToE4m3Sat
 from verity.circuits.silicon.models import BLACKWELL_SM120_NVF4
 
 from tests.program import nvfp4_twins
-from verity_vllm.definitions.registry import nvfp4 as N4
-from verity_vllm.definitions.registry import prims as P
+from op_circuits.registry import nvfp4 as N4
+from op_circuits.registry import prims as P
 from verity_vllm.program.frontend import targets as TG
 from verity_vllm.program.frontend.target_profile import TargetProfile
 

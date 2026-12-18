@@ -53,8 +53,8 @@ def long_row_units() -> dict[str, tuple[Any, tuple[str, ...]]]:
     from verity.commitments.gates.embedding import read
     from verity.commitments.history import CAPACITY
 
-    from verity_vllm.definitions.registry import dsa_topk_mask_cut as X
-    from verity_vllm.definitions.registry import dsa_topk_reads as R
+    from op_circuits.registry import dsa_topk_mask_cut as X
+    from op_circuits.registry import dsa_topk_reads as R
 
     out: dict[str, tuple[Any, tuple[str, ...]]] = {}
     for n in (X.WHOLE_MAX, CAPACITY):
@@ -115,7 +115,7 @@ def measure(t: str) -> dict:
     from verity.circuits.codec import descriptor_id
     from verity.circuits.ops.boolean import versions as BB
 
-    import verity_vllm.definitions  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
+    import op_circuits  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
 
     BB.load()
     long_row_units()

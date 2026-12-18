@@ -30,7 +30,7 @@ import math
 
 import pytest
 
-from verity_vllm.definitions.registry.dsa_topk_mask import butterfly_switches
+from op_circuits.registry.dsa_topk_mask import butterfly_switches
 from verity_vllm.observe.events import (
     DispatchEnter,
     DispatchExit,

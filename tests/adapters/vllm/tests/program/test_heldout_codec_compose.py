@@ -12,7 +12,7 @@ What is checked, per program (`Serve{TINY}` as the control, `SERVE_HOPPER{TINY}`
    (the codec tests' `test_v1_kv_cache_arguments_alias_...` claim, now on the Hopper-bound and sharded definition sets);
 3. the equivalence is discriminating across bindings: `SERVE_HOPPER{TINY}` vs `Serve{TINY}` is a `Mismatch`
    (definition sets differ), and so is `ServeTP2` vs `Serve`;
-4. a *fresh* process that imports only `verity.circuits` (not `verity_vllm.definitions.registry.hopper`) can or cannot decode the Hopper
+4. a *fresh* process that imports only `verity.circuits` (not `op_circuits.registry.hopper`) can or cannot decode the Hopper
    descriptor -- the descriptor carries every composite body but only *names* its primitives, which a decoder finds
    in the process's `REGISTRY`.
 """
@@ -35,7 +35,7 @@ from verity.circuits.defs import REGISTRY, bind
 from verity.circuits.program import Program
 
 from tests.program.descriptor_equivalence import Mismatch, compare
-from verity_vllm.definitions.registry import b1, b1_tp2, hopper
+from op_circuits.registry import b1, b1_tp2, hopper
 
 TINY: dict[str, Any] = {"model": "tiny", "revision": None, "H": 32, "NL": 2, "NH": 2, "KVH": 1, "D": 16, "I": 32, "V": 64,
         "QKV": 64, "GU": 64, "EPS": 1e-5, "ROPE_THETA": 1e4, "MAX_POS": 8, "BIAS": True, "tie_word_embeddings": True, "profile": {}}
@@ -93,15 +93,15 @@ def _fresh_decode(path: Path, imports: str) -> subprocess.CompletedProcess:
 
 def test_hopper_descriptor_decodes_in_a_fresh_process_only_if_the_binding_module_is_imported(tmp_path):
     """The descriptor names `HopperBF16WgmmaDot16` / `Fa3InvSum` as primitives; they exist in `REGISTRY` only after
-    `verity_vllm.definitions.registry.hopper` is imported. `verity.circuits` itself imports neither `registry.b1` nor `registry.hopper`,
+    `op_circuits.registry.hopper` is imported. `verity.circuits` itself imports neither `registry.b1` nor `registry.hopper`,
     so decoding a Hopper descriptor depends on what the process imported."""
     P = Program(PROGRAMS["SERVE_HOPPER{TINY}"]())
     desc = encode_program(P)
     path = tmp_path / "hopper-tiny.json"
     path.write_text(canonical_json({k: v for k, v in desc.items() if k != "annotations"}).decode())
     bare = _fresh_decode(path, "import verity.circuits")
-    with_b1 = _fresh_decode(path, "import verity.circuits, verity_vllm.definitions.registry.b1")
-    with_hopper = _fresh_decode(path, "import verity.circuits, verity_vllm.definitions.registry.hopper")
+    with_b1 = _fresh_decode(path, "import verity.circuits, op_circuits.registry.b1")
+    with_hopper = _fresh_decode(path, "import verity.circuits, op_circuits.registry.hopper")
     assert with_hopper.returncode == 0, with_hopper.stderr[-800:]
     # Record the facts for the report; the finding (if any) is the decoder's dependence on the importer.
     report = {"bare": (bare.returncode, bare.stderr.strip().splitlines()[-1] if bare.stderr.strip() else ""),
@@ -109,4 +109,4 @@ def test_hopper_descriptor_decodes_in_a_fresh_process_only_if_the_binding_module
               "with_hopper": (with_hopper.returncode, with_hopper.stdout.strip())}
     print(json.dumps(report))
     if bare.returncode != 0 or with_b1.returncode != 0:
-        pytest.xfail(f"a fresh process without `verity_vllm.definitions.registry.hopper` cannot decode the Hopper descriptor: {report}")
+        pytest.xfail(f"a fresh process without `op_circuits.registry.hopper` cannot decode the Hopper descriptor: {report}")

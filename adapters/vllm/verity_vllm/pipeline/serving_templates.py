@@ -178,10 +178,10 @@ _TOPP_STAGES = ("TopPStatsHead_v1", "TopPStatsExp_v1", "TopPProbs_v1", "TopPStep
 STAGES = {"GumbelTopPTokenSelect_v1": _TOPP_STAGES, "GumbelTopPTokenSelectSharedGreedy_v1": _TOPP_STAGES,
           "TokenSelect_v1": ("GreedyChunk_v2", "GreedyCombine_v2")}
 STAGE_OF = {f: tuple(row for row, fs in STAGES.items() if f in fs) for fs in STAGES.values() for f in fs}
-_TOPP_PLAN = "verity_vllm.definitions.registry.topp_stages"
+_TOPP_PLAN = "op_circuits.registry.topp_stages"
 #: the module whose ``plan`` and ``cut`` a ``STAGES`` row family's units are
 STAGE_PLANS = {"GumbelTopPTokenSelect_v1": _TOPP_PLAN, "GumbelTopPTokenSelectSharedGreedy_v1": _TOPP_PLAN,
-               "TokenSelect_v1": "verity_vllm.definitions.registry.greedy_stages"}
+               "TokenSelect_v1": "op_circuits.registry.greedy_stages"}
 #: the row Definitions cut per expert (`expert_rows`), by the row family: its block family, a pair's GEMM over n of its expert's
 #: rows (n a power of two dividing G and N, N / n blocks of the row), each block's rows and its G-block's scale row read at the
 #: pair's expert from a table registered one expert a row (`gates.embedding.EmbeddingRead_v2`, ``READ``), whose key is the slot
@@ -249,7 +249,7 @@ def template(t: str) -> Template:
     from verity.circuits.defs import CompositeDefinition, bind
     from verity.circuits.ops.boolean import versions as BB
 
-    import verity_vllm.definitions  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
+    import op_circuits  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
     from verity_vllm.query.program_view import spec_base, spec_statics
 
     # registers EmbeddingRead_v2, a read's and a READ static's Definition, which BB.load does not
@@ -320,8 +320,8 @@ def cols_refused(word: str) -> str | None:
 
     if spec_base(word) != "AllReduceMultimem_v1":
         return None
-    from verity_vllm.definitions.registry import tp_allreduce as TA
-    from verity_vllm.definitions.registry import tp_allreduce_nodes as TN
+    from op_circuits.registry import tp_allreduce as TA
+    from op_circuits.registry import tp_allreduce_nodes as TN
 
     S = spec_statics(word)
     try:
@@ -382,7 +382,7 @@ def chain_ways(spec: str) -> list[tuple[int | None, tuple[tuple[str, int], ...]]
     its key rows' writers, at each G of `values_widths`, coarse to fine."""
     from verity.circuits.codec import descriptor_id
 
-    from verity_vllm.definitions.registry import sparse_mla, sparse_mla_split
+    from op_circuits.registry import sparse_mla, sparse_mla_split
     from verity_vllm.query.program_view import spec_base, spec_statics
 
     sp, chain, S = _bind(spec), {**sparse_mla.CUTS, **sparse_mla_split.CUTS}[spec_base(spec)], spec_statics(spec)
@@ -473,7 +473,7 @@ def unit_templates(spec: str) -> tuple[tuple[str, int], ...]:
         if spec_base(spec) in CHAINS:
             hit += tuple({u: n for _g, units in chain_ways(spec) for u, n in units}.items())
         if spec_base(spec) in KEY_BLOCKS:
-            from verity_vllm.definitions.registry import attention_cuts
+            from op_circuits.registry import attention_cuts
 
             hit += tuple((descriptor_id(c), n) for c, n in attention_cuts.units(sp))
         if spec_base(spec) in STAGES:
@@ -551,7 +551,7 @@ def fused_block(spec: str, n: int) -> Any:
     from verity.circuits.ops.boolean import versions as BB
     from verity.commitments.gates.embedding import read
 
-    import verity_vllm.definitions  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
+    import op_circuits  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
     from verity_vllm.query.program_view import spec_base, spec_statics
 
     S = spec_statics(spec)
@@ -592,7 +592,7 @@ def _bind(spec: str, family: str | None = None, **over: Any) -> Any:
     from verity.circuits.codec import lookup_primitive
     from verity.circuits.defs import REGISTRY
 
-    from verity_vllm.definitions.registry.catalog import load
+    from op_circuits.registry.catalog import load
     from verity_vllm.query.program_view import spec_base, spec_statics
 
     def static(v: Any) -> Any:

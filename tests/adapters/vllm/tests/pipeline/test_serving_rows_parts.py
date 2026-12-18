@@ -15,13 +15,13 @@ from verity.circuits.codec import descriptor_id
 from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate_batch
 
-from verity_vllm.definitions.registry import b1 as B1
-from verity_vllm.definitions.registry import boolean_sigma as SG
-from verity_vllm.definitions.registry import cuda_rmsnorm as C
-from verity_vllm.definitions.registry import deepgemm as DG
-from verity_vllm.definitions.registry import dsa_norm as DN
-from verity_vllm.definitions.registry import tp_allreduce as TA
-from verity_vllm.definitions.registry import tp_allreduce_split as TS
+from op_circuits.registry import b1 as B1
+from op_circuits.registry import boolean_sigma as SG
+from op_circuits.registry import cuda_rmsnorm as C
+from op_circuits.registry import deepgemm as DG
+from op_circuits.registry import dsa_norm as DN
+from op_circuits.registry import tp_allreduce as TA
+from op_circuits.registry import tp_allreduce_split as TS
 from verity_vllm.pipeline import part_rows as PR
 from verity_vllm.pipeline import serving_rows as SRW
 from verity_vllm.pipeline import serving_templates as ST

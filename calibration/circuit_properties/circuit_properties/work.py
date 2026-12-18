@@ -183,7 +183,7 @@ class Lookup:
         return re.compile(self.op)
 
 
-#: the reference registry's matrix products (`verity_vllm.definitions.registry.ref_prims`): a row times a matrix, and a dot
+#: the reference registry's matrix products (`op_circuits.registry.ref_prims`): a row times a matrix, and a dot
 PRODUCTS = (Product(r"LinearRef_v\d+", "x", "w"), Product(r"DotRef_v\d+", "x", "w"))
 #: the registered gathers: a column of a table at a token
 LOOKUPS = (Lookup(r"Gather\w+x\d+_v\d+", "token", "column"),)
@@ -1590,7 +1590,7 @@ def boolean_gates(program) -> int:
     primitive that has none."""
     from verity.circuits.evaluation.bits import compile as compile_bits
     from verity.circuits.ops.boolean.versions import NoBooleanVersion, boolean_version
-    import verity_vllm.definitions  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
+    import op_circuits  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
 
     memo: dict = {}
     missing: dict = {}

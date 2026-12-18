@@ -35,8 +35,8 @@ from verity.commitments.rowleaf import SCHEMA_HM96_SHA512_ROW_V2 as V2
 from verity.commitments import randomness as RND
 
 from verity_vllm.commit import history_tables as H
-from verity_vllm.definitions.registry import boolean_dsa_norm as BDN
-from verity_vllm.definitions.registry import dsa_norm as DN
+from op_circuits.registry import boolean_dsa_norm as BDN
+from op_circuits.registry import dsa_norm as DN
 from verity_vllm.pipeline import chunk_rows as CR
 from verity_vllm.pipeline import history_rows as HR
 from verity_vllm.pipeline import serving_rows as SRW

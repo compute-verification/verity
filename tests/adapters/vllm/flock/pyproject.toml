@@ -15,8 +15,7 @@ untraced = [
     "test_stage_typed.py",
     "test_typed_statement.py",
 ]
-inputs = [
-          # the card files whose compute capability the Definitions' evidence citations resolve (`evidence.card_of`)
+inputs = ["library/circuits", # the card files whose compute capability the Definitions' evidence citations resolve (`evidence.card_of`)
           "calibration/hardware/cards",
     "verity", "adapters/vllm/verity_vllm", "benchmarks/numerical/python/verity_numerical", "tools/config/verity_config",
     "tools/verity/circuit_check", "calibration/census",
@@ -73,11 +72,11 @@ paths = ["tests/verity/protocols/accounting/compute/pouw/verifier", "tests/verit
 
 [[tool.verity.tests.reads]]
 tests = ["test_derive.py"]
-paths = ["adapters/vllm/verity_vllm/definitions/registry", "verity/protocols/proof/flock/prover/python/verity_flock/templates"]
+paths = ["library/circuits/op_circuits/registry", "verity/protocols/proof/flock/prover/python/verity_flock/templates"]
 
 [[tool.verity.tests.reads]]
 tests = ["test_flock_rows.py"]
-paths = ["verity/circuits/ops", "adapters/vllm/verity_vllm/definitions/registry", "verity/protocols/proof/flock/prover/python/verity_flock"]
+paths = ["verity/circuits/ops", "library/circuits/op_circuits/registry", "verity/protocols/proof/flock/prover/python/verity_flock"]
 
 [[tool.verity.tests.reads]]
 tests = ["test_lean_typed_statement.py"]
@@ -97,5 +96,5 @@ paths = [
     "benchmarks/numerical/python/verity_numerical/bench",
     "verity/protocols/accounting/network",
     "verity/protocols/accounting/memory/pous",
-    "verity/circuits", "verity/commitments", "adapters/vllm/verity_vllm/definitions", "verity/protocols/proof/flock/prover", "verity/protocols/proof/flock/prover/pod", "verity/protocols/proof/flock/prover/agreement", "verity/protocols/proof/flock/prover/tool.py", "verity/protocols/accounting/compute/pouw/prover", "verity/protocols/accounting/memory/poub/verifier/commitments", "verity/commitments/periods",
+    "verity/circuits", "verity/commitments", "library/circuits/op_circuits", "verity/protocols/proof/flock/prover", "verity/protocols/proof/flock/prover/pod", "verity/protocols/proof/flock/prover/agreement", "verity/protocols/proof/flock/prover/tool.py", "verity/protocols/accounting/compute/pouw/prover", "verity/protocols/accounting/memory/poub/verifier/commitments", "verity/commitments/periods",
 ]

@@ -43,11 +43,11 @@ from verity.commitments.merkle import CommitmentDomain
 from verity.commitments.periods import interface as WI
 from verity.commitments.rowleaf import bit_row
 
-from verity_vllm.definitions.registry import boolean_fp8_moe as BM
-from verity_vllm.definitions.registry import boolean_moe as BMOE
-from verity_vllm.definitions.registry import fp8_moe as FM
-from verity_vllm.definitions.registry import fp8_moe_experts as X
-from verity_vllm.definitions.registry import moe as MOE
+from op_circuits.registry import boolean_fp8_moe as BM
+from op_circuits.registry import boolean_moe as BMOE
+from op_circuits.registry import fp8_moe as FM
+from op_circuits.registry import fp8_moe_experts as X
+from op_circuits.registry import moe as MOE
 
 # --- the cut computes the gather form --------------------------------------------------------------------------------------------
 

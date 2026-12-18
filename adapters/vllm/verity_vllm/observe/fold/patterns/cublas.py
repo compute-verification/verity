@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from verity.circuits.defs import bind
 
-from verity_vllm.definitions.registry import b1, cublas_bf16
+from op_circuits.registry import b1, cublas_bf16
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.patterns.geometry import (
     GeometryError,
@@ -50,7 +50,7 @@ class CublasLinear:
         tp, _recorded = target_of(ctx)
         if tp.batch_invariant or _targets().kernel_refusal(tp, "bf16_linear", "cublas") is not None:
             return None
-        from verity_vllm.definitions.registry import bf16_gemm_check
+        from op_circuits.registry import bf16_gemm_check
         from verity_vllm.program.frontend.rules.vllm_bindings.observations import (
             active_device_name,
         )

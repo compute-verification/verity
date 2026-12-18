@@ -13,11 +13,11 @@ import pytest
 from verity_vllm.acquire import served as SV
 from verity_vllm.acquire import served_device as SD
 from verity_vllm.check.replay import served_check as SC
-from verity_vllm.definitions.numerics.rows import token_select_first_max
-from verity_vllm.definitions.registry import b1, cublas_bf16
-from verity_vllm.definitions.registry import bf16_gemm_check as BC
-from verity_vllm.definitions.registry import fa3_check_inf as F3
-from verity_vllm.definitions.registry import inductor as IR
+from op_circuits.numerics.rows import token_select_first_max
+from op_circuits.registry import b1, cublas_bf16
+from op_circuits.registry import bf16_gemm_check as BC
+from op_circuits.registry import fa3_check_inf as F3
+from op_circuits.registry import inductor as IR
 from verity_vllm.query.manifest.format import manifest_digest
 
 V, H, NH, KVH, D, INTER, P = 64, 64, 2, 1, 64, 32, 512

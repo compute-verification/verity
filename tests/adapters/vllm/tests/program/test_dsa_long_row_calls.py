@@ -16,9 +16,9 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import bits as BS
 from verity.circuits.program import Program
 
-from verity_vllm.definitions.registry import boolean_dsa_topk_mask as BM
-from verity_vllm.definitions.registry import dsa_topk_mask_cut as X
-from verity_vllm.definitions.registry import dsa_topk_reads as R
+from op_circuits.registry import boolean_dsa_topk_mask as BM
+from op_circuits.registry import dsa_topk_mask_cut as X
+from op_circuits.registry import dsa_topk_reads as R
 
 #: the long row's merge as served: the longest row's 8 blocks, TOPK slots
 SERVED = dict(M=8, K=2048)

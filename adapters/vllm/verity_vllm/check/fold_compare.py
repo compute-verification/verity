@@ -67,7 +67,7 @@ from verity_vllm.check.fold_sources import _moe_layer_fields as _moe_layer_field
 from verity_vllm.check.fold_sources import _qkv_neox_permute as _qkv_neox_permute
 from verity_vllm.check.fold_sources import _storage_indices as _storage_indices
 from verity_vllm.check.fold_sources import hf_safetensors_glob as hf_safetensors_glob
-from verity_vllm.definitions.registry import b1
+from op_circuits.registry import b1
 from verity_vllm.observe.fold.fold import FoldResult
 from verity_vllm.program.frontend.rules.family import (
     expand_leaves,

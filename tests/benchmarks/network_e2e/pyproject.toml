@@ -3,7 +3,7 @@ name = "verity-network-e2e"
 version = "0.0.0"
 description = "Network attestation's chain after N2: the advice and its bits, the endpoint's own advice and the prove path's adoption."
 requires-python = ">=3.12"
-dependencies = ["verity"]
+dependencies = ["verity", "op-circuits"]
 
 # Not an installable package: a workspace member so that its tests run in the workspace environment.
 [tool.uv]
@@ -25,6 +25,6 @@ inputs = [
           "calibration/hardware/cards",
           "benchmarks/network_traces", "benchmarks/network_e2e/encodings/derived.py",
           "adapters/vllm/verity_vllm/pipeline/advice_code",
-          "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/pipeline/__init__.py", "adapters/vllm/verity_vllm/definitions",
+          "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/pipeline/__init__.py", "library/circuits/op_circuits",
           "adapters/vllm/verity_vllm/pipeline/window_advice.py",
           "verity/__init__.py", "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/network/__init__.py", "verity/protocols/accounting/network/verifier/__init__.py", "benchmarks/network_e2e"]

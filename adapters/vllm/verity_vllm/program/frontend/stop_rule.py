@@ -20,9 +20,9 @@ from verity.circuits.defs import CompositeDefinition, SpecializedDefinition, bin
 from verity.circuits.refs import Coll, concat
 from verity.circuits.types import Array, Tuple, Value
 
-from verity_vllm.definitions.registry import stop_check as SC
-from verity_vllm.definitions.registry import stop_rule as X
-from verity_vllm.definitions.registry.prims import I32
+from op_circuits.registry import stop_check as SC
+from op_circuits.registry import stop_rule as X
+from op_circuits.registry.prims import I32
 
 #: the rule's Call's name in a request Program's body
 NAME = "stop_rule"

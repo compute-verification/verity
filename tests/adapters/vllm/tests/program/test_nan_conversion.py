@@ -19,8 +19,8 @@ from verity.circuits.program import Program
 from verity.circuits.silicon.cast import f32_is_nan as is_nan_f32_word
 from verity.circuits.silicon.cast import f32_to_bf16_hw_word, f32_to_bf16_word
 
-from verity_vllm.definitions.registry import b1
-from verity_vllm.definitions.registry import prims as P
+from op_circuits.registry import b1
+from op_circuits.registry import prims as P
 
 CAPTURES = Path(__file__).resolve().parents[5] / "tests/verity/circuits/ops/fixtures/tc-total-2026-09-07"
 DEVICES = ("4090", "a100")

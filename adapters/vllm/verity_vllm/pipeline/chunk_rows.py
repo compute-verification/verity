@@ -131,7 +131,7 @@ def zk_refusal(tp: Any) -> str | None:
     from verity.circuits.codec import descriptor_id
     from verity.circuits.ops.boolean import versions as BB
 
-    import verity_vllm.definitions  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
+    import op_circuits  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
 
     try:
         fix = f"name its Boolean version {descriptor_id(BB.boolean_version(tp.fn))}"

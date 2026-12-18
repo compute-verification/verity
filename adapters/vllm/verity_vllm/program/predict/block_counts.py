@@ -66,7 +66,7 @@ from verity.circuits.population import wired_population_program
 from verity.circuits.program import is_input
 from verity.commitments.periods import interface as IF
 
-import verity_vllm.definitions  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
+import op_circuits  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
 from verity_vllm.config import option
 from verity_vllm.records import block_counts as RBC
 from verity_vllm.records.weights_registration import WeightsRegistration
@@ -109,7 +109,7 @@ def pinned(doc: Mapping[str, Any]) -> None:
 def resolve(tid: str) -> Any:
     """`interface.resolve` over the whole registry (`catalog.load`), a refusal naming any registry module that failed to
     import."""
-    from verity_vllm.definitions.registry.catalog import (
+    from op_circuits.registry.catalog import (
         load,  # no registry load at import
     )
 

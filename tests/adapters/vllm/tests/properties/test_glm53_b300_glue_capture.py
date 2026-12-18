@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 from tests.properties import glm53_b300_glue_capture_gpu as X
-from verity_vllm.definitions.registry import fp8_ds_mla_upconvert as U
+from op_circuits.registry import fp8_ds_mla_upconvert as U
 from verity_vllm.records.property_record import REGISTRY
 
 

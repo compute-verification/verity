@@ -14,8 +14,8 @@ from verity_vllm.acquire import served as SV
 from verity_vllm.acquire import served_device as SD
 from verity_vllm.acquire import served_moe as SM
 from verity_vllm.acquire.inductor_templates import Unmodelled
-from verity_vllm.definitions.registry import act
-from verity_vllm.definitions.registry import moe as M
+from op_circuits.registry import act
+from op_circuits.registry import moe as M
 
 H, E, TOPK, VPT, INTER = 32, 8, 2, 4, 16
 OP = "torch.ops.vllm.moe_forward.default"

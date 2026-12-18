@@ -43,7 +43,7 @@ from verity.protocols.accounting.network.prover import ingress_scan as IS
 from tests.check.test_weights_of_record import _bf16, write_safetensors
 from tests.program.predict import test_steps as S
 from verity_vllm.check import weights_of_record as WR
-from verity_vllm.definitions.registry import io_shell as IO
+from op_circuits.registry import io_shell as IO
 from verity_vllm.pipeline import advice as ADV
 from verity_vllm.program import model as M
 from verity_vllm.program.predict import block_counts as BC

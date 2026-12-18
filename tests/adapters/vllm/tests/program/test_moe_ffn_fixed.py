@@ -13,10 +13,10 @@ from verity.circuits.defs import composite
 from verity.circuits.refs import array_of, tuple_of
 from verity.circuits.types import Array, Tuple
 
-from verity_vllm.definitions.numerics import serve3_reference as ref
-from verity_vllm.definitions.registry import b1, moe
-from verity_vllm.definitions.registry import moe_pad as MP
-from verity_vllm.definitions.registry.prims import BF16, F32, I32
+from op_circuits.numerics import serve3_reference as ref
+from op_circuits.registry import b1, moe
+from op_circuits.registry import moe_pad as MP
+from op_circuits.registry.prims import BF16, F32, I32
 
 E, VPT, H, INTER = 4, 2, 16, 16
 LOGITS_T = Array(E, BF16)

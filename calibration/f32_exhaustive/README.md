@@ -1,7 +1,7 @@
 # f32 reference primitives, on every input
 
 A binary32 primitive has only 2^32 inputs, so it can be checked on all of them. This benchmark does that for a
-primitive of the vLLM adapter's reference primitives (`verity_vllm.definitions.registry.ref_prims`), in one of two
+primitive of the vLLM adapter's reference primitives (`op_circuits.registry.ref_prims`), in one of two
 modes. A pass is 0 mismatches over `[0, 2^32)`.
 
 - `log`, `exp`: the correctly rounded evaluator against MPFR's correctly rounded result.

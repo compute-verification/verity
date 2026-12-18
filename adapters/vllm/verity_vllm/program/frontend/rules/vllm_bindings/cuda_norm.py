@@ -14,7 +14,7 @@ from verity_torch.frontend.rules.common import (
     shape,
 )
 
-from verity_vllm.definitions.registry import cuda_rmsnorm as C
+from op_circuits.registry import cuda_rmsnorm as C
 from verity_vllm.program.frontend.rules.vllm_bindings.observations import (
     active_target_profile,
     launch_tokens_of,

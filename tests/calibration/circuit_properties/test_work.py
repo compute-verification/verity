@@ -34,9 +34,9 @@ from verity.circuits.ops.boolean.versions import boolean_version
 from verity.circuits.ops import scalar as SC
 from verity.circuits.ops.prims import const
 from verity.circuits.ops.scalar import F32Neg
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry import ref_prims as RP
-from verity_vllm.definitions.registry.sampling import bit_at
+from op_circuits.registry import prims as P
+from op_circuits.registry import ref_prims as RP
+from op_circuits.registry.sampling import bit_at
 
 K, N, V, T = 4, 3, 6, 5
 F32, I32 = P.F32, P.I32

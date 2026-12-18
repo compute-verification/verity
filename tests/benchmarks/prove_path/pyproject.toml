@@ -48,7 +48,7 @@ inputs = ["calibration/hardware/cards", "verity", "adapters/vllm", "adapters/tor
           "benchmarks/harness/verity_bench/__init__.py", "benchmarks/harness/verity_bench/kit_report.py",
           "benchmarks/harness/verity_bench/settings.py",
           # verity_difftest, which test_prove_path imports: under `verity` until the difftest map moved it
-          "tools/difftest", "benchmarks/prove_path"]
+          "tools/difftest", "benchmarks/prove_path", "library/circuits"]
 
 # What these test files read that their source doesn't name (a tree a test walks, a module it loads by a name it computes,
 # what a program it starts reads): the graph's test-file tasks are keyed on it.

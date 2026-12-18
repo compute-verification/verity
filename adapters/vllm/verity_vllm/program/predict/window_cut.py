@@ -21,7 +21,7 @@ from verity.circuits.defs import bind
 from verity.circuits.refs import runs
 from verity.commitments.periods import interface as IF
 
-from verity_vllm.definitions.registry import linear_cut as LC
+from op_circuits.registry import linear_cut as LC
 
 from .build import Unexpressible
 from .by_body import egress, family

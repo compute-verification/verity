@@ -13,8 +13,8 @@ from verity.circuits.types import Tuple, Value
 from verity_vllm.check.replay import index as IX
 from verity_vllm.check.replay import opening as OP
 from verity_vllm.correspondence.reader_for_query import Correspondence
-from verity_vllm.definitions.numerics import rows as RK
-from verity_vllm.definitions.registry import b1
+from op_circuits.numerics import rows as RK
+from op_circuits.registry import b1
 from verity_vllm.query.program_view import from_instances, spec_base, spec_statics, specialization
 from verity_vllm.query.required import Q_MODULE_BODY_ID, request_manifest
 
@@ -97,7 +97,7 @@ def _program(bias: bool = False, rope: bool = False, attn: bool = False, scale: 
     W = lambda n: [["p", wp, woff[n][0], woff[n][1]]]  # noqa: E731
     vfields = [("eps", int(np.float32(float.fromhex(json.loads(EPS)["f64"])).view(np.uint32)))]
     if attn:
-        from verity_vllm.definitions.registry import b1
+        from op_circuits.registry import b1
         vfields.append((f"scale_log2_d{DH}", b1.scale_log2_bits(DH)))
     VAL = {n: [["p", 1, k, k + 1]] for k, (n, _b) in enumerate(vfields)}
     norm_t, norm_f = (f"RMSNormTriton_v3{{N={H}}}", f"RMSNormFusedCuda_v4{{N={H}}}") if registered else \

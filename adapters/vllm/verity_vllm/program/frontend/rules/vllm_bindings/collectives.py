@@ -16,7 +16,7 @@ from verity_torch.frontend.rules.common import (
 from verity_torch.frontend.strided_views import _tensor_type
 from verity_torch.frontend.value_types import shape_of
 
-from verity_vllm.definitions.registry import tp_allreduce, tp_allreduce_trtllm
+from op_circuits.registry import tp_allreduce, tp_allreduce_trtllm
 from verity_vllm.program.frontend.rules.vllm_bindings.observations import (
     active_allreduce_settings,
     active_target_profile,

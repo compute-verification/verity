@@ -262,7 +262,7 @@ def test_the_fp8_kv_cache_registers_each_mla_layers_k_scale_and_only_then():
     """`kv_cache_dtype="fp8"` gives each layer one f32 `k_scale` field, which the fp8 latent row reads; the default profile has none."""
     from pathlib import Path
 
-    from verity_vllm.definitions.registry.prims import F32
+    from op_circuits.registry.prims import F32
 
     cfg = json.loads((Path(__file__).parents[1] / "check" / "fixtures" / "glm_moe_dsa" / "config.json").read_text())
     auto = G.build_profile("GLM53", 8, hf_config=cfg, repo="zai-org/GLM-5.3-FP8", revision="aca966e4")

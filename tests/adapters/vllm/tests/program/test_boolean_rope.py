@@ -24,12 +24,12 @@ from verity.circuits.defs import REGISTRY, bind
 from verity.circuits.evaluation import bits as BS
 from verity.circuits.evaluation.reference import standalone_call
 
-from verity_vllm.definitions.numerics import (
+from op_circuits.numerics import (
     twins,  # registers RoPE_v1's kernel, which the served shapes' word side runs
 )
-from verity_vllm.definitions.numerics.twins import rand_bf16, tie_pairs_mul
-from verity_vllm.definitions.registry import b1, ref_prims
-from verity_vllm.definitions.registry import boolean_rope as R
+from op_circuits.numerics.twins import rand_bf16, tie_pairs_mul
+from op_circuits.registry import b1, ref_prims
+from op_circuits.registry import boolean_rope as R
 
 U16 = np.uint16
 HALVES = [R.RopeOut, R.RopeOutAdd]

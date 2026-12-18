@@ -18,12 +18,12 @@ from verity_flock import class_statement as CS
 from verity_flock import ir_lower as IL
 from verity_flock.gf2 import Circuit
 
-from verity_vllm.definitions.registry import b1, hopper
-from verity_vllm.definitions.registry import dead_free as DF
-from verity_vllm.definitions.registry import fa2_check_inf as F2
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry import sampling as SA
-from verity_vllm.definitions.registry import topp_words as TW
+from op_circuits.registry import b1, hopper
+from op_circuits.registry import dead_free as DF
+from op_circuits.registry import fa2_check_inf as F2
+from op_circuits.registry import prims as P
+from op_circuits.registry import sampling as SA
+from op_circuits.registry import topp_words as TW
 
 RNG = np.random.default_rng(20261024)
 #: bf16 words at the edges: ±0, ±inf, NaNs, the largest finite, the smallest subnormal, ±1, one ulp above 1

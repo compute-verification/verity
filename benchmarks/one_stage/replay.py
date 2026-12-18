@@ -73,7 +73,7 @@ from verity.commitments.domains import FLOCK_CIRCUIT_BINDING, HM96_SHA512_ROW_V1
 from verity.commitments.identity import identity_digest, identity_digest_sha512
 from verity.commitments.indexed import RangeIndexedDomain
 from verity.commitments.merkle import CommitmentDomain
-from verity_vllm.definitions.registry import catalog
+from op_circuits.registry import catalog
 
 import r2_population as R2
 

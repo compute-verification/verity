@@ -97,10 +97,10 @@ from tests.program import deepgemm_schedule as S
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
 from tests.properties import glm53_block_fp8_capture_gpu as B
-from verity_vllm.definitions.numerics import deepgemm_twins as T
-from verity_vllm.definitions.numerics import derived_rows as R
-from verity_vllm.definitions.registry import deepgemm as DG
-from verity_vllm.definitions.registry import fp8 as F
+from op_circuits.numerics import deepgemm_twins as T
+from op_circuits.numerics import derived_rows as R
+from op_circuits.registry import deepgemm as DG
+from op_circuits.registry import fp8 as F
 from verity_vllm.records.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/deepgemm-capture/v2"

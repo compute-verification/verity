@@ -25,10 +25,10 @@ import torch
 from verity.circuits.refs import Coll, Strided, broadcast
 from verity.circuits.types import Array, Value
 from verity.circuits.ops import scalar as SC
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry import ref_prims as R
-from verity_vllm.definitions.registry import torch_words as W
-from verity_vllm.definitions.registry.fp8_moe_experts import gather_i32
+from op_circuits.registry import prims as P
+from op_circuits.registry import ref_prims as R
+from op_circuits.registry import torch_words as W
+from op_circuits.registry.fp8_moe_experts import gather_i32
 
 from verity_torch.frontend.rules.training_emit import (
     _DT,

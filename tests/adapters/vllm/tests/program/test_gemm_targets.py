@@ -14,7 +14,7 @@ from verity.circuits.silicon.models import (
 )
 
 from tests import fake_vllm
-from verity_vllm.definitions.registry import b1
+from op_circuits.registry import b1
 from verity_vllm.program.frontend import gemm_targets as GT
 from verity_vllm.program.frontend import targets as TG
 from verity_vllm.program.frontend.target_profile import (
@@ -135,7 +135,7 @@ B300_TP = TargetProfile(compute_capability=(10, 3), num_sms=148, batch_invariant
 def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
     """The B300: a record of its own, served Builds only, whose `kernels` are the launches its GLM-5.3 captures admitted (each cited
     from the evidence tree); every other launch, and the H200's kernel for a registered one, is refused by name."""
-    from verity_vllm.definitions.evidence import entry
+    from op_circuits.evidence import entry
     gt = B300_TP.gemm_target()
     assert gt.key == "blackwell_ultra" and gt.compute_capabilities == ((10, 3),) and gt is not GT.REGISTERED["blackwell"]
     assert gt.kernels == {"sparse_mla": "trtllm_gen", "sparse_mla_fp8": "trtllm_gen", "dense_mha_prefill": "trtllm_ragged",

@@ -2,7 +2,7 @@
 are core (``core``, ``core_less_definitions``), for P1, ``conftest.py``'s guard and the boundary tests of ``tests/program``.
 
 An edge is one import statement in a library module that names another library module (``verity_vllm``'s, the
-served circuits' Definitions in ``verity_vllm.definitions`` among them, in the ``program`` layer): module-level and
+served circuits' Definitions in ``op_circuits`` among them, in the ``program`` layer): module-level and
 function-level (lazy) imports alike, plus ``importlib.import_module`` with a literal name.  ``from pkg import name``
 resolves to the submodule ``pkg.name`` when that module exists, else to ``pkg``.
 
@@ -43,7 +43,7 @@ LAYER = {
     "verity_vllm.query": "query|correspondence",
     "verity_vllm.correspondence": "query|correspondence",
     "verity_vllm.program": "program",
-    "verity_vllm.definitions": "program",                        # the served circuits' Definitions, held to P9 as they stood
+    "op_circuits": "program",                        # the served circuits' Definitions, held to P9 as they stood
     "verity_vllm.program.predict": "pipeline",                         # the Program ahead of time: imports pipeline, check, acquire, engine
     "verity_vllm.engine.collectives": "collectives",
     "verity_vllm.config": "config",
@@ -238,7 +238,7 @@ SIDES: dict[str, bool] = {
     "verity.protocols.run": False,
 }
 #: the same for a test of what the Definitions import: the integration's Definitions are not core
-SIDES_LESS_DEFINITIONS: dict[str, bool] = {**SIDES, "verity_vllm.definitions": False}
+SIDES_LESS_DEFINITIONS: dict[str, bool] = {**SIDES, "op_circuits": False}
 
 
 def _side(name: str | None, sides: dict[str, bool]) -> bool:

@@ -23,7 +23,7 @@ verity_vllm/ops/served_build.sh  # a served Build's acquire job (`verity-vllm se
 verity_vllm.pipeline.research_tools
 verity_vllm/inputs/      # the adapter's statement, its door and the one sender: a library entry point, read by tools/verity/cli's served_table.py and tools/served_run/inputs.py
 verity_vllm.pipeline.cli
-verity_vllm.definitions.numerics.torch_kernels      # the training step's torch kernels: a library entry point, read by adapters/torch (verity_torch.frontend.rules)
+op_circuits.numerics.torch_kernels      # the training step's torch kernels: a library entry point, read by adapters/torch (verity_torch.frontend.rules)
 verity_vllm.program.predict.steps      # I2, the compiler: a library entry point (`compile_steps`), called from outside the package
 verity_vllm.program.predict.window_circuit      # the window class circuit: a library entry point (`window_circuit`), called by benchmarks/prove_path (window-circuit, class-size)
 verity_vllm/pipeline/advice_code/      # advice v1, network attestation's code: a library entry point, read by benchmarks/network_e2e and through Registered.code by predict.steps
@@ -47,7 +47,7 @@ verity_vllm.engine.captured_kv_writes  # the DSA attention's KV writes in captur
 verity_vllm.pipeline.edge      # a replay block's edge values and `follows`: a library entry point, read by benchmarks/prove_path
 verity_vllm.commit.row_tables_device      # a step's row tables hashed on the GPU: a library entry point (`step_roots`, `host_step`), read by benchmarks/commitments/step_root_gpu.py
 verity_vllm.engine.profiles.stand_in      # GLM-5.3's one-card stand-in: a library entry point (`stand_in`), read by benchmarks/serve_tax's standin
-verity_vllm.definitions.numerics.twins      # the twins register their kernels with core on import: a library entry point, imported by circuit-check's targets and check's prebuild
+op_circuits.numerics.twins      # the twins register their kernels with core on import: a library entry point, imported by circuit-check's targets and check's prebuild
 verity_vllm.program.frontend.derive_examples      # the derivation's example models: a library entry point (`GreedyServe`), read by benchmarks/network_sim/workload/served.py
 verity_vllm.compiler.served_statics      # the served statics' tie: a library entry point (`statics`, `size`, `rows`), read by benchmarks/prove_path (served_statics_zk.py, served_tie_window.py)
 verity_vllm.compiler.served_tie      # the served rows' tie: a library entry point (`ids`, `positions`, `verdict`), read by benchmarks/prove_path/served_tie_window.py

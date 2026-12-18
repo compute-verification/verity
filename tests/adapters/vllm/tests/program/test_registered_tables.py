@@ -13,8 +13,8 @@ from verity.circuits.evaluation import evaluate
 from verity.circuits.program import Program
 from verity.circuits.types import Array, Value
 
-from verity_vllm.definitions.registry import dense as D
-from verity_vllm.definitions.registry import tables as T
+from op_circuits.registry import dense as D
+from op_circuits.registry import tables as T
 
 
 def test_the_read_takes_the_entry_at_the_index_low_bits_its_words_low_first():
@@ -63,7 +63,7 @@ def test_a_registered_values_derivation_registers_no_gelu_table():
     constants derivation computes."""
     import torch
 
-    from verity_vllm.definitions.numerics.serve3_reference import materialize
+    from op_circuits.numerics.serve3_reference import materialize
     from verity_vllm.program.frontend.rules.vllm_bindings import vllm_ruleset
     from verity_vllm.program.frontend.vllm_derive import derive_report
 

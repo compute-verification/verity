@@ -20,8 +20,8 @@ import numpy as np
 import pytest
 from verity.circuits.defs import bind
 
-from verity_vllm.definitions.registry import sampling as SM
-from verity_vllm.definitions.registry import topp_geometry
+from op_circuits.registry import sampling as SM
+from op_circuits.registry import topp_geometry
 
 f32 = np.float32
 NEG_INF_BITS = 0xFF800000

@@ -36,9 +36,9 @@ BACKWARD = frozenset({"torch.autograd.grad", "torch.autograd.backward"})
 STEP_DEFINITION = re.compile(r"Train")
 #: {file outside the adapter that traces or describes a training step: why}. It only shrinks.
 ALLOWED = {
-    "adapters/vllm/verity_vllm/definitions/registry/torch_step.py":
+    "library/circuits/op_circuits/registry/torch_step.py":
         "`TrainStep_v1`, a decoder's training step built by hand from the training Definitions (with its numerics model, "
-        "`tests/adapters/vllm/verity_vllm/definitions/torch_step.py`), stays until the PyTorch adapter derives that step",
+        "`tests/library/circuits/torch_step.py`), stays until the PyTorch adapter derives that step",
 }
 
 

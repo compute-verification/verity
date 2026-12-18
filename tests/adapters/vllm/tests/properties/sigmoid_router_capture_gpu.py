@@ -54,8 +54,8 @@ from verity.circuits.evaluation import evaluate
 from verity.circuits.ops import mufu as MU
 
 from verity_vllm.check.match.declaration import sha256_file as _sha256_file
-from verity_vllm.definitions.numerics import derived_rows as DR
-from verity_vllm.definitions.registry import moe
+from op_circuits.numerics import derived_rows as DR
+from op_circuits.registry import moe
 
 SCHEMA = "verity-vllm/sigmoid-router-capture/v2"
 RECORD = "sigmoid_router_capture.json"

@@ -15,7 +15,7 @@ from verity_flock import derive as D
 from verity_flock import layouts as LY
 from verity_flock import typed_statement as TS
 
-pytest.importorskip("verity_vllm.definitions.registry.prims")
+pytest.importorskip("op_circuits.registry.prims")
 from verity_flock import lowerings
 from verity_flock import subcircuit_templates as TM
 

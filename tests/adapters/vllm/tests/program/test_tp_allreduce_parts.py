@@ -14,8 +14,8 @@ from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.evaluation import evaluate_batch, evaluate_words
 from verity.circuits.ops.boolean import versions as BB
 
-from verity_vllm.definitions.registry import tp_allreduce as TA
-from verity_vllm.definitions.registry import tp_allreduce_check as K
+from op_circuits.registry import tp_allreduce as TA
+from op_circuits.registry import tp_allreduce_check as K
 
 #: signed zeros, the smallest and largest subnormals, the smallest normals, +-1, the finite maxima, infinities, NaNs
 SPECIALS = np.array([0x0000, 0x8000, 0x0001, 0x8001, 0x007F, 0x807F, 0x0080, 0x8080, 0x3F80, 0xBF80, 0x7F7F, 0xFF7F, 0x7F80,

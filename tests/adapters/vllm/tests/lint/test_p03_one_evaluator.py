@@ -26,7 +26,7 @@ from . import _ratchet as R
 NAME = "p03_one_evaluator"
 RULE = "P3 (one evaluator interface, one challenge derivation)"
 LADDER_MIN = 4
-#: the kernels, which moved from the package's program/kernels/ to `verity_vllm.definitions`
+#: the kernels, which moved from the package's program/kernels/ to `op_circuits`
 LADDER_HOMES = ("verity_vllm/definitions/numerics/",)
 FAMILY = re.compile(r"^[A-Z][A-Za-z0-9]*(?:_v[0-9]+)?$")
 RNG_OWNERS: frozenset[str] = frozenset({"verity_vllm/commit/challenge.py"})

@@ -10,10 +10,10 @@ import pytest
 from verity.circuits.defs import bind
 from verity.circuits.evaluation.reference import evaluate
 
-from verity_vllm.definitions.numerics import inductor_rows as TW
-from verity_vllm.definitions.registry import hopper
-from verity_vllm.definitions.registry import inductor as I
-from verity_vllm.definitions.registry.fa3_check_inf import AttentionHeadV4
+from op_circuits.numerics import inductor_rows as TW
+from op_circuits.registry import hopper
+from op_circuits.registry import inductor as I
+from op_circuits.registry.fa3_check_inf import AttentionHeadV4
 
 U16 = np.uint16
 FA3 = {"DOT": hopper.HopperBF16WgmmaDot16, "INV": hopper.Fa3InvSum}

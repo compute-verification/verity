@@ -10,10 +10,10 @@ from verity.circuits import operations as O
 from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.program import Program
 
-from verity_vllm.definitions.registry import b1, dense, hopper
-from verity_vllm.definitions.registry import boolean_gate_ops as BG
-from verity_vllm.definitions.registry import int8_exact as X
-from verity_vllm.definitions.registry import prims as P
+from op_circuits.registry import b1, dense, hopper
+from op_circuits.registry import boolean_gate_ops as BG
+from op_circuits.registry import int8_exact as X
+from op_circuits.registry import prims as P
 
 
 def test_the_program_tables_are_declared_and_the_library_table_is_not_data():

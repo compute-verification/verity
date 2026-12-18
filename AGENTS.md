@@ -46,8 +46,8 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
     parsing), `verity/circuits/lean/` (the circuit format) and `verity/commitments/lean/` (frame-v3 and the
     sampling of proof blocks). The circuits written in it are under `verity/circuits/` too: `ops` (the primitive circuits'
     Definitions), `silicon` (the GPUs' exact semantics), `kernels`, `private_circuits` (the universal circuit), and the
-    evaluator and a circuit's requirement in Lean (`evaluate`, `requirement`). The served kernels' circuits are the vLLM
-    adapter's (`adapters/vllm/verity_vllm/definitions/`). Decided, not yet made: every workload circuit Definition moves
+    evaluator and a circuit's requirement in Lean (`evaluate`, `requirement`). The served kernels' circuits are
+    `library/circuits/`'s (`op_circuits`). Decided, not yet made: every workload circuit Definition moves
     to library/circuits/, and `verity/circuits/` keeps the circuit language, the circuits a protocol itself names and
     only the primitives defining work needs.
   - `verity/commitments/`: the commitment schemes, with `crypto`, `randomness` (the one challenge derivation), `lms`
@@ -68,7 +68,7 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
   (`verity_torch`), the translator from PyTorch to circuits, which also traces a training step.
 - `library/`: what adapters and benchmarks share and Verity never looks at. Nothing under `verity/` imports it, and
   it may import `verity`. `library/datasets/` holds the input datasets (`input_datasets`, its own distribution): one read
-  API over definitions.
+  API over definitions. `library/circuits/` holds the served kernels' circuits (`op_circuits`, its own distribution).
 - `benchmarks/`: the measuring side: reproducible workloads and measurements, among them `runs/`, which holds the
   configurations `verity run` reads (`remote.toml`, `onsite_full.toml`, `*_list.toml`; its README tables them) and
   runs remote or onsite at them, `one_stage/`, the one-stage audit end to end, GPU probes, and `calibration/census/`,

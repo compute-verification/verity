@@ -48,7 +48,7 @@ _COMPARE = {ast.Lt: operator.lt, ast.LtE: operator.le, ast.Gt: operator.gt, ast.
 
 
 def _switches(N: int, K: int) -> int:
-    from verity_vllm.definitions.registry.dsa_topk_mask import butterfly_switches
+    from op_circuits.registry.dsa_topk_mask import butterfly_switches
     return int(butterfly_switches(N, K))
 
 

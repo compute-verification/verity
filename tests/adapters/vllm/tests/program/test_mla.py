@@ -20,9 +20,9 @@ from verity.circuits.ops import mufu as MU
 from verity.circuits.ops.boolean import gemm as BG
 
 from tests.program import mla_inputs as MC
-from verity_vllm.definitions.numerics import derived_rows as DR
-from verity_vllm.definitions.registry import mla as M
-from verity_vllm.definitions.registry import mla_check as MK
+from op_circuits.numerics import derived_rows as DR
+from op_circuits.registry import mla as M
+from op_circuits.registry import mla_check as MK
 
 U16, U32 = np.uint16, np.uint32
 HOP = BG.HopperBF16WgmmaDot16

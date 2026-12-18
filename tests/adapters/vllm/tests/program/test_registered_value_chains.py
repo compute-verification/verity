@@ -13,14 +13,14 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 from verity.circuits.program import Program
 
-from verity_vllm.definitions.registry import b1, hopper
-from verity_vllm.definitions.registry import dense as DN
-from verity_vllm.definitions.registry import fa2_softcap as F2S
-from verity_vllm.definitions.registry import fa3_check_inf as F3
-from verity_vllm.definitions.registry import layer_norm as LN
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry import ref_prims as RP
-from verity_vllm.definitions.registry import value_inputs as VI
+from op_circuits.registry import b1, hopper
+from op_circuits.registry import dense as DN
+from op_circuits.registry import fa2_softcap as F2S
+from op_circuits.registry import fa3_check_inf as F3
+from op_circuits.registry import layer_norm as LN
+from op_circuits.registry import prims as P
+from op_circuits.registry import ref_prims as RP
+from op_circuits.registry import value_inputs as VI
 
 HOP = dict(DOT=hopper.HopperBF16WgmmaDot16)
 

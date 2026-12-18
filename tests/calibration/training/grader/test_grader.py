@@ -30,7 +30,7 @@ from verity.circuits.defs import bind
 from verity.circuits.ops.gemm import DotBf16
 from verity.circuits.ops.prims import HopperBF16WgmmaDot16
 from verity.circuits.program import REGISTRATION, Program, input_prim
-from verity_vllm.definitions.registry import catalog
+from op_circuits.registry import catalog
 from verity_torch.frontend.train_step import primitives
 
 aten = torch.ops.aten

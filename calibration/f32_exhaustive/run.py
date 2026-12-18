@@ -1,4 +1,4 @@
-"""Every binary32 input of a reference primitive of `verity_vllm.definitions.registry.ref_prims`, in one of two modes.
+"""Every binary32 input of a reference primitive of `op_circuits.registry.ref_prims`, in one of two modes.
 
     uv run --with gmpy2 calibration/f32_exhaustive/run.py log --out DIR [--procs N] [--lo U --hi U]
     uv run calibration/f32_exhaustive/run.py boolean F32Sqrt --out DIR [--procs N] [--lo U --hi U]
@@ -45,7 +45,7 @@ def _mpfr_word(fn: str, u: int) -> int:
 
 
 def _evaluator(fn: str):
-    from verity_vllm.definitions.registry import ref_prims as RP
+    from op_circuits.registry import ref_prims as RP
 
     return {"log": RP.f32_log_rn_bits, "exp": RP.f32_exp_rn_bits}[fn].__wrapped__
 
@@ -57,8 +57,8 @@ def _boolean(name: str):
     from verity.circuits.codec import lookup_primitive
     from verity.circuits.defs import REGISTRY
     from verity.circuits.ops.boolean.versions import boolean_version
-    from verity_vllm.definitions.registry import ref_prims as RP
-    from verity_vllm.definitions.registry.catalog import load
+    from op_circuits.registry import ref_prims as RP
+    from op_circuits.registry.catalog import load
 
     word = getattr(RP, name, None)
     if word is None:

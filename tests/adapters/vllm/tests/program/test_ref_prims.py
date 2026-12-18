@@ -1,4 +1,4 @@
-"""The reference-mode kinds of `adapters/vllm/verity_vllm/definitions/registry/ref_prims.py`.
+"""The reference-mode kinds of `library/circuits/op_circuits/registry/ref_prims.py`.
 
 Three layers, kept separate (semantics vs evidence):
   1. **definition consistency** — the numpy twins equal the gate-by-gate circuit evaluation of the registered bodies on
@@ -37,9 +37,9 @@ from verity.circuits.evaluation import evaluate_call
 from verity.circuits.program import Program
 
 from tests.program import ref_prims_twins
-from verity_vllm.definitions.registry import b1
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry import ref_prims as R
+from op_circuits.registry import b1
+from op_circuits.registry import prims as P
+from op_circuits.registry import ref_prims as R
 
 if TYPE_CHECKING:
     import torch

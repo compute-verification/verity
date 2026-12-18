@@ -217,7 +217,7 @@ def q_quant_op(torch: Any) -> tuple[Any, dict[str, Any]]:
 
 
 def q_quant_phase(torch: Any, sass_dir: Path, triton_cache: Path) -> dict[str, Any]:
-    from verity_vllm.definitions.registry import fp8_static as F
+    from op_circuits.registry import fp8_static as F
 
     before = set(triton_cache.rglob("*.cubin"))
     op, dispatch = q_quant_op(torch)
@@ -265,7 +265,7 @@ def dequant_operands(seed: int = SEED) -> dict[str, np.ndarray]:
 def dequant_rows_at(ops: dict[str, np.ndarray], scale: int) -> np.ndarray:
     """The rows the gather writes: output row cu[r] + i is `Fp8KvDequantRow_v1` of cache row block_table[r, p // BLOCK], p % BLOCK
     at p = seq_starts[r] + i."""
-    from verity_vllm.definitions.registry import fp8_static as F
+    from op_circuits.registry import fp8_static as F
 
     rows = []
     for r, (n, start) in enumerate(DEQUANT_REQUESTS):
@@ -371,7 +371,7 @@ def lm_rows(m: int, seed: int) -> np.ndarray:
 def lm_head_phase(torch: Any) -> dict[str, Any]:
     from vllm.model_executor.layers.utils import default_unquantized_gemm, dispatch_unquantized_gemm
     from verity_vllm.acquire import served as SV
-    from verity_vllm.definitions.registry import bf16_gemm_check as BC
+    from op_circuits.registry import bf16_gemm_check as BC
 
     rec: dict[str, Any] = {"dispatch": dispatch_unquantized_gemm().__name__, "routes": {}, "words": {}, "errors": {}}
     for m in LM_M:

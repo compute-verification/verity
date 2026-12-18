@@ -27,6 +27,6 @@ inputs = [
     "tests/verity/protocols/proof/flock/prover/synthetic_sets.py",
     "tests/verity/protocols/proof/flock/prover/fixtures/synthetic_sets",
     "adapters/vllm/verity_vllm/__init__.py",
-    "adapters/vllm/verity_vllm/definitions",
+    "library/circuits/op_circuits",
     "tools/difftest/python/verity_difftest",
 ]

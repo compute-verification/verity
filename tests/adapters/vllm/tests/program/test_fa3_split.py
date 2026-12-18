@@ -17,14 +17,14 @@ from verity.circuits.ops.boolean import versions as SW
 
 from tests.program import fa3_split_twins as TW
 from tests.program.test_boolean_attention import _inputs
-from verity_vllm.definitions.numerics import derived_rows as DR
-from verity_vllm.definitions.numerics import fa3_model
-from verity_vllm.definitions.registry import boolean_attention as BAt
-from verity_vllm.definitions.registry import boolean_fa3_split as BF
-from verity_vllm.definitions.registry import fa3_check_inf as F3
-from verity_vllm.definitions.registry import fa3_split as F
-from verity_vllm.definitions.registry import hopper
-from verity_vllm.definitions.registry import sparse_mla_split as W
+from op_circuits.numerics import derived_rows as DR
+from op_circuits.numerics import fa3_model
+from op_circuits.registry import boolean_attention as BAt
+from op_circuits.registry import boolean_fa3_split as BF
+from op_circuits.registry import fa3_check_inf as F3
+from op_circuits.registry import fa3_split as F
+from op_circuits.registry import hopper
+from op_circuits.registry import sparse_mla_split as W
 from verity_vllm.program.frontend import targets as TG
 from verity_vllm.program.frontend.rules import vllm_dsa_dense
 from verity_vllm.program.frontend.rules.vocab import PROFILE_B1_EAGER_V3 as VOCAB

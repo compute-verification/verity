@@ -33,7 +33,7 @@ import numpy as np
 import pytest
 import verity_difftest as D
 from hypothesis import strategies as st
-from verity_vllm.definitions.registry import b1
+from op_circuits.registry import b1
 
 from verity.circuits import requirement as R
 from verity.circuits.defs import CompositeDefinition, PrimitiveDefinition, bind

@@ -11,7 +11,7 @@ import torch
 from torch import nn
 from verity.circuits.codec import encode_program, program_digest
 
-from verity_vllm.definitions.registry import b1
+from op_circuits.registry import b1
 from verity_vllm.program.frontend import derive_examples as ex
 from verity_vllm.program.frontend import vllm_meta as vm
 from verity_vllm.program.frontend.vllm_derive import derive_report

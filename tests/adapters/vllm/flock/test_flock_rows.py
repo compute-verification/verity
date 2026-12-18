@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from test_lean_verifier import lake_build
 
-pytest.importorskip("verity_vllm.definitions.registry.prims")
+pytest.importorskip("op_circuits.registry.prims")
 from verity.circuits import library  # noqa: E402
 from verity_flock import circuit_types as CT  # noqa: E402
 from verity_flock import lowerings  # noqa: E402

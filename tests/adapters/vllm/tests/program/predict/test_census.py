@@ -41,9 +41,9 @@ from verity.circuits.requirement import (
 from tests.program import test_derive_neutrality as GLM
 from tests.program.predict.test_predict import FIX, TINY, _phi
 from tests.program.test_dsa_derive import served  # noqa: F401  (the DSA stand-in's fixture)
-from verity_vllm.definitions.registry import b1, b1_tp2
-from verity_vllm.definitions.registry import cublas_bf16 as CB
-from verity_vllm.definitions.registry import tp_allreduce as TA
+from op_circuits.registry import b1, b1_tp2
+from op_circuits.registry import cublas_bf16 as CB
+from op_circuits.registry import tp_allreduce as TA
 from verity_vllm.program.predict.build import build_program
 from verity_vllm.program.predict.model_shape import model_shape
 from verity_vllm.query.required import SAMPLING_EVENTS

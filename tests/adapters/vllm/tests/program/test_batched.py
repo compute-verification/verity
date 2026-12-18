@@ -11,8 +11,8 @@ from verity.circuits.types import Array, Value
 from verity_torch import prune as P
 from verity_torch.correspondence.runtime import SCHEMA, RuntimeCorrespondence
 
-from verity_vllm.definitions.registry import dense
-from verity_vllm.definitions.replay import replayer
+from op_circuits.registry import dense
+from op_circuits.replay import replayer
 
 F32 = Value(32)
 MUL = bind(dense.MulVecF32, N=8)

@@ -13,9 +13,9 @@ from tests.observe.test_fold_synthetic import PATTERNS, REQ, Pat, toy_log, weigh
 from tests.observe.test_fold_synthetic import C as TOY_C
 from tests.observe.test_patterns_synthetic import PROF, Builder, by_spec
 from verity_vllm.check.match import recorded as R
-from verity_vllm.definitions.registry import b1
-from verity_vllm.definitions.registry import torch_sampler as TS
-from verity_vllm.definitions.registry import torch_sampler_words as TW
+from op_circuits.registry import b1
+from op_circuits.registry import torch_sampler as TS
+from op_circuits.registry import torch_sampler_words as TW
 from verity_vllm.observe.events import (
     RunHeader,
     SampleEnd,

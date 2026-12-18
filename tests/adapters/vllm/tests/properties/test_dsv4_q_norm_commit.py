@@ -12,11 +12,11 @@ import numpy as np
 from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate_batch
 
-from verity_vllm.definitions.numerics import derived_rows as DR
-from verity_vllm.definitions.numerics import rows
-from verity_vllm.definitions.numerics.dsa_norm_rows import block_rmsnorm_rows
-from verity_vllm.definitions.registry import dsa_norm
-from verity_vllm.definitions.registry.prims import bits_of
+from op_circuits.numerics import derived_rows as DR
+from op_circuits.numerics import rows
+from op_circuits.numerics.dsa_norm_rows import block_rmsnorm_rows
+from op_circuits.registry import dsa_norm
+from op_circuits.registry.prims import bits_of
 from verity_vllm.query.manifest import format as RM
 
 FIXTURE = json.loads((Path(__file__).with_name("fixtures") / "dsv4_q_norm_commit_20261021.json").read_text())
