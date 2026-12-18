@@ -601,9 +601,9 @@ class DsaTopK:
         else:
             out = a.get("indices") if name == TOPK_PREFILL else a.get("output")
             topk = a.get("topK") if name == TOPK_PREFILL else a.get("k")
-        if not isinstance(out, ViewDesc) or topk != 2048 or out.dtype != "int32" or out.rank != 2 or out.shape[1] != 2048 \
+        if not isinstance(out, ViewDesc) or topk != TOPK or out.dtype != "int32" or out.rank != 2 or out.shape[1] != TOPK \
                 or not is_row_major(out):
-            return unsupported(node, "top-k output is not contiguous i32 [rows,2048]", output=repr(out), topk=topk)
+            return unsupported(node, f"top-k output is not contiguous i32 [rows,{TOPK}]", output=repr(out), topk=topk)
         rows = _topk_rows(node, ctx, out)
         if isinstance(rows, Unsupported):
             return rows
@@ -636,7 +636,7 @@ class DsaTopK:
                 more = [Compute(bind(dsa_topk_mask.DsaTopKMask, N=N, TOPK=TOPK), 1, (scores,), (PerRow(mask),), (),
                                 hint=f"{_module(node)}/topk_mask[t={position}]", kernels=(kernel,),
                                 attribution=((req, int(position)),), pattern=self.name),
-                        Compute(bind(dsa_topk_mask.DsaButterflySettings, N=N, K=2048), 1, (PerRow(mask),), (PerRow(sw),), (),
+                        Compute(bind(dsa_topk_mask.DsaButterflySettings, N=N, K=TOPK), 1, (PerRow(mask),), (PerRow(sw),), (),
                                 hint=f"{_module(node)}/topk_settings[t={position}]", kernels=(kernel,),
                                 attribution=((req, int(position)),), pattern=self.name)]
                 long[rows.start + i] = (N, sw)
