@@ -1,9 +1,10 @@
-"""P8: model and target facts live only in the engine profile: the model facts in
-``engine/profiles/``, and the κ profile that pins them for a (vLLM, torch, Triton, GPU) tuple in ``observe/fold/profiles/``.
+"""P8: model and target facts live only in their homes: the model facts in ``models/``, the target facts in the
+device, card and row-id modules of ``dispatch/`` (``TARGET_HOMES``), and the κ profile that pins them for a (vLLM, torch,
+Triton, GPU) tuple in ``replay/profiles/``.
 
 The rule's literal scan: a string literal in code (docstrings excepted) naming a model
 (``model``), a vLLM layer class (``layer-class``), a GPU (``gpu``) or an ``sm_8x``/``sm_9x``/``sm_10x``/``sm_12x``
-architecture (``sm-arch``), outside the two homes.  Keyed by the normalized token, counted per function, in ``allowlists/p08_facts.json``.
+architecture (``sm-arch``), outside the homes.  Keyed by the normalized token, counted per function, in ``allowlists/p08_facts.json``.
 """
 from __future__ import annotations
 
@@ -14,8 +15,10 @@ from functools import cache
 from . import _ratchet as R
 
 NAME = "p08_facts"
-RULE = "P8 (model and target facts live in their two homes)"
-HOMES = ("verity_vllm/engine/profiles/", "verity_vllm/replay/profiles/")
+RULE = "P8 (model and target facts live in their homes)"
+TARGET_HOMES = tuple(f"verity_vllm/dispatch/{m}.py" for m in ("cards", "devices", "engine_classes", "row_device", "row_ids",
+                                                               "transport", "vllm_build"))
+HOMES = ("verity_vllm/models/", "verity_vllm/replay/profiles/", *TARGET_HOMES)
 MODEL = re.compile(r"(?i)(?<![a-z0-9])(llama|qwen|gemma|olmoe|olmo|mixtral|mistral|smollm|deepseek|phi-?[0-9]|pythia|"
                    r"gpt-?neox|gpt2|granite|falcon|starcoder|opt-[0-9])")
 LAYER_CLASS = re.compile(r"\b((?:QKV|Row|Column|MergedColumn|Replicated|ReplicatedLinear|VocabParallel|Parallel)"
@@ -78,6 +81,6 @@ def test_detectors_on_examples() -> None:
     got = sorted((v.kind, v.detail) for v in file_violations(bad, "verity_vllm/tp/x.py"))
     assert got == [("gpu", "h100"), ("layer-class", "FusedMoE"), ("layer-class", "MoERunner"), ("model", "llama"),
                    ("model", "qwen"), ("sm-arch", "sm_90a")], got
-    assert file_violations(bad, "verity_vllm/engine/profiles/x.py") == []
-    assert file_violations(bad, "verity_vllm/observe/fold/profiles/x.py") == []
+    assert file_violations(bad, "verity_vllm/models/x.py") == []
+    assert file_violations(bad, "verity_vllm/replay/profiles/x.py") == []
     assert file_violations("x = ('bf16', 'float32', 'tp1', 'layers.0.mlp')\n", "verity_vllm/tp/x.py") == []

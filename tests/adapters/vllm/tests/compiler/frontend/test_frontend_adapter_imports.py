@@ -71,8 +71,8 @@ def test_the_scan_reads_every_way_a_module_imports():
         "    importlib.import_module('vllm.envs')\n"
     )
     assert sorted(name.removeprefix("verity_vllm.") for name in names_in(source)) == [
-        "config", "engine.env", "engine.hooks", "errors", "log.init_logger", "program.inputs",
-        "program.prune.kept_records", "settings"]
+        "base.errors", "base.log.init_logger", "base.settings", "compiler.inputs", "compiler.prune.kept_records",
+        "dispatch.config", "recorder.env", "recorder.hooks"]
 
 
 def test_every_import_of_the_adapter_is_listed():

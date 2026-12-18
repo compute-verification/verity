@@ -1,21 +1,14 @@
 """The integration's internal import graph and the layer map, for the P2/P4/P9 lints; and which modules of ``verity``
 are core (``core``, ``core_less_definitions``), for P1, ``conftest.py``'s guard and the boundary tests of ``tests/program``.
 
-An edge is one import statement in a library module that names another library module (``verity_vllm``'s, the
-served circuits' Definitions in ``op_circuits`` among them, in the ``program`` layer): module-level and
+An edge is one import statement in a library module that names another library module of ``verity_vllm``: module-level and
 function-level (lazy) imports alike, plus ``importlib.import_module`` with a literal name.  ``from pkg import name``
 resolves to the submodule ``pkg.name`` when that module exists, else to ``pkg``.
 
-``LAYER`` places every module in the layer of its top-level package (longest prefix wins).  The order, top to bottom,
-is ``pipeline``, ``check``, ``acquire``, ``observe|commit``, ``engine``, ``query|correspondence``,
-``program``, ``collectives``, ``config``, core, with ``tests`` above ``pipeline``.  The modules bound for core sit in
-``core``, ``target_family`` (bound for ``config.py``) sits in ``config``, and ``predict``, which imports ``pipeline``,
-sits in ``pipeline``; ``protocols.linear``, the linear site ``engine.kv_blocks`` attaches, sits in ``engine``.  ``OPTIONAL`` names the packages a
-tree may hold or not (a private protocol's driver).  ``engine.hooks``, the one owner of
-runtime patches, ``engine.env``, the one writer of vLLM's env pins, ``settings``,
-the environment's registry, ``messages``, the schemes' exchange, and ``log``, the logger, import nothing from the package
-but ``settings`` and sit in ``core`` so every layer may call them.  Peers in one layer
-(``observe|commit``, ``query|correspondence``) may import each other; no rule restricts a peer edge.
+``LAYER`` places every module in the layer of its piece (longest prefix wins).  The order, top to bottom, is the
+package root (``adapter``, ``serves``), ``replay|check``, ``compiler``, ``recorder``, ``dispatch``, ``models``, ``base``,
+with ``tests`` above the root.  ``OPTIONAL`` names the packages a tree may hold or not.  Peers in one layer
+(``replay|check``) may import each other; no rule restricts a peer edge.
 """
 from __future__ import annotations
 
@@ -26,45 +19,18 @@ from typing import TypeGuard
 
 from . import _ratchet as R
 
-LAYERS = ("tests", "pipeline", "check", "acquire", "observe|commit", "engine", "query|correspondence",
-          "program", "collectives", "config", "core")
+LAYERS = ("tests", "adapter", "replay|check", "compiler", "recorder", "dispatch", "models", "base")
 RANK = {name: len(LAYERS) - i for i, name in enumerate(LAYERS)}
 
 LAYER = {
-    "verity_vllm": "pipeline",
-    "verity_vllm.pipeline": "pipeline",
-    "verity_vllm.check": "check",
-    "verity_vllm.acquire": "acquire",
-    "verity_vllm.protocols": "acquire",                 # installs beside the taps; imports engine.hooks, commit, config
-    "verity_vllm.protocols.linear": "engine",                  # the linear site on vLLM's layers; imports only messages, engine.hooks, errors
-    "verity_vllm.replay": "observe|commit",
-    "verity_vllm.commit": "observe|commit",
-    "verity_vllm.engine": "engine",
-    "verity_vllm.query": "query|correspondence",
-    "verity_vllm.correspondence": "query|correspondence",
-    "verity_vllm.program": "program",
-    "op_circuits": "program",                        # the served circuits' Definitions, held to P9 as they stood
-    "verity_vllm.compiler": "pipeline",                         # the Program ahead of time: imports pipeline, check, acquire, engine
-    "verity_vllm.engine.collectives": "collectives",
-    "verity_vllm.dispatch.config": "config",
-    "verity_vllm.target_family": "config",                     # -> config.py
-    "verity_vllm.models.engine_pin": "config",        # the checkpoint pins; imports nothing from verity_vllm
-    "verity_vllm.dispatch.vllm_build": "config",        # the pinned vLLM build; imports nothing from verity_vllm
-    "verity_vllm.dispatch.row_ids": "config",           # the row-id grammar; imports nothing from verity_vllm
-    "verity_vllm.dispatch.cards": "config",             # the GPU card files a target reads; imports options, engine_pin
-    "verity_vllm.dispatch.protocol_set": "config",     # the protocol-set grammar; imports nothing from verity_vllm
-    "verity_vllm.models.workloads": "config",                   # the workloads table; imports only settings, options, engine_pin
-    "verity_vllm.recorder.hooks": "core",                        # the patch owner; imports nothing from verity_vllm
-    "verity_vllm.recorder.env": "core",                          # the vLLM env pins; imports nothing from verity_vllm
-    "verity_vllm.base.settings": "core",                            # the environment's registry; imports nothing from verity_vllm
-    "verity_vllm.replay.gc_tuning": "core",                           # the offline processes' GC thresholds; imports only settings
-    "verity_vllm.base.log": "core",                                 # the logger; imports nothing from verity_vllm
-    "verity_vllm.base.messages": "core",                            # the schemes' exchange; imports only settings
-    "verity_vllm.commit.challenge": "core",                    # -> verity.commitments.randomness; imports nothing from verity_vllm
-    "verity_vllm.base.records": "core",                             # the typed stage records; imports nothing else from verity_vllm
-    "verity_vllm.base.errors": "core",                              # the one Refused; imports nothing from verity_vllm
-    "verity_vllm.base.options": "core",                             # the subcommands' options; imports nothing from verity_vllm
-    "verity_vllm.recorder.served_seed": "core",                  # the served seed rule's functions; imports only engine.hooks
+    "verity_vllm": "adapter",
+    "verity_vllm.check": "replay|check",
+    "verity_vllm.replay": "replay|check",
+    "verity_vllm.compiler": "compiler",
+    "verity_vllm.recorder": "recorder",
+    "verity_vllm.dispatch": "dispatch",
+    "verity_vllm.models": "models",
+    "verity_vllm.base": "base",
 }
 
 #: the packages a tree may not hold: placed where present

@@ -414,6 +414,7 @@ def test_the_fp8_expert_rule_binds_1944s_dot_across_the_served_envelope(on_targe
 class _ExpertsDefault(nn.Module):
     """The whole `mlp.experts` step at vLLM's sm_90 defaults, from the bf16 hidden states: `moe_kernel_quantize_input`'s ue8m0
     `_C.per_token_group_fp8_quant`, then the `_Experts` chain (router -> w13 -> fused activation quant -> w2)."""
+    DERIVE_SOURCE = "tests.program.test_sigmoid_moe_fp8_derive._ExpertsDefault"  # its name before the layout move: the pin's id
 
     def __init__(self, tiles: dict = TUNED) -> None:
         super().__init__()

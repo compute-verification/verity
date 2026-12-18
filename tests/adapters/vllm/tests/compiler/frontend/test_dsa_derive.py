@@ -206,6 +206,7 @@ class _Layer(nn.Module):
 
 class _Model(nn.Module):
     """The layers over the steps, each step's positions an `arange` (as `vllm_meta`'s wrappers make them)."""
+    DERIVE_SOURCE = "tests.program.test_dsa_derive._Model"  # its name before the layout move: the pin's id
 
     def __init__(self, layers, steps=STEPS) -> None:
         super().__init__()

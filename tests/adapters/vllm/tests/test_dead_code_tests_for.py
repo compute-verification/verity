@@ -98,7 +98,7 @@ def test_an_item_that_names_no_library_module_is_refused():
         census.deleted_set(g, ["verity_vllm/no_such_module.py"])
     m = "verity_vllm.dispatch.device_pin"
     assert census.deleted_set(g, [g.file_of[m]]) == {m}
-    assert m in census.deleted_set(g, ["verity_vllm/pipeline/"])
+    assert m in census.deleted_set(g, ["verity_vllm/dispatch/"])
 
 
 @pytest.mark.slow

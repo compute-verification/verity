@@ -12,19 +12,25 @@ that defines it, and importing a module loads only what that module imports.
 
 What the translator imports from the rest of the adapter. Its modules are those directly in this directory; `rules/`
 is not counted here. Every import they make of `verity_vllm` outside this directory is one of these names, and each
-name here is imported (`tests/compiler/frontend/test_frontend_adapter_imports.py`): a new one is added here with what it is for,
-or done without.
+name here is imported (`tests/compiler/frontend/test_frontend_adapter_imports.py`): a new one is added here with what
+it is for, or done without.
 
-    verity_vllm.base.settings                                      the declared environment, for the record of what the host set
-    verity_vllm.recorder.env                                    vLLM's switches, pinned before the export imports vLLM
-    verity_vllm.recorder.hooks                                  the one owner of a patch on a vLLM, torch or Triton object
-    verity_vllm.recorder.served_seed                            the served seed's derivation, which `seed_rule` states in gates
-    verity_vllm.dispatch.vllm_build.VLLM               the pinned vLLM revision, a target's default
-    verity_vllm.dispatch.vllm_build.vllm_revision      the installed vLLM's version with its commit, for the read-back
-    verity_vllm.dispatch.cards.CARD_FILES              the card files a target's card is read from
-    verity_torch.inputs                                what may fill a served Program's input, for a rule's run inputs
-    verity_torch.inputs.run_field                      the same, for one field a registration reads
-    verity_torch.prune.kept_records                    a derivation's body in the registered compiler's form
+    verity_vllm.base.settings                                  the declared environment, for the record of what the host set
+    verity_vllm.recorder.env                                   vLLM's switches, pinned before the export imports vLLM
+    verity_vllm.recorder.hooks                                 the one owner of a patch on a vLLM, torch or Triton object
+    verity_vllm.dispatch.vllm_build.vllm_revision              the installed vLLM's version with its commit, for the read-back
+    verity_vllm.base.options.option                            the meta inventory command's options
+    verity_vllm.base.schema_ids.META_INVENTORY_SCHEMA          the meta inventory's schema id
+    verity_vllm.recorder.sparse_mla                            the sparse MLA's served kernels, which the meta inventory lists
+    verity_vllm.dispatch.targets                               the registered targets, which a read-back checks against
+    verity_vllm.dispatch.targets.UnregisteredTarget            the refusal of a launch no target registers
+    verity_vllm.dispatch.target_profile.TargetProfile          the declared target a derivation is for
+    verity_vllm.dispatch.target_profile.parse_target_arg       a target named on the command line
+    verity_vllm.compiler.seed_rule                             the served seed rule, which a derived Program states in gates
+    verity_vllm.compiler.stop_rule                             the served length rule
+    verity_torch.inputs                                        what may fill a served Program's input, for a rule's run inputs
+    verity_torch.inputs.run_field                              the same, for one field a registration reads
+    verity_torch.prune.kept_records                            a derivation's body in the registered compiler's form
     verity_torch.correspondence.runtime.NAMESPACE              the runtime correspondence `emit` writes: its key,
     verity_torch.correspondence.runtime.SCHEMA                 its schema id
     verity_torch.correspondence.runtime.correspondence_digest  and its digest
