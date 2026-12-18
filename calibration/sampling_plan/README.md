@@ -4,7 +4,7 @@ SPOT's cost model for one served workload under Flock: each file plans a workloa
 (`verity/protocols/proof/spot/prover/optimize.py`, `candidates.py`, `costfit.py`), from the measured inputs in this directory
 (`inputs.json`, `glm53_blocks.json`, `served_window_inputs.json`, which `inputs.py` loads, `glm53.py` and
 `served_window.py` read), each with its source and status, measured or
-assumed. `benchmarks/prove_path/`'s `window_cost.py` and `class_rows.py` price the class-of-record window's commit.
+assumed.
 
 Each workload's plan gives the cost model fitted from proving measurements, the cuts the candidate generator finds, the frontier of
 ε (at δ = 2^-40, against the workload's MACs, W_ref's proxy) over the verification overhead B, the break-even
@@ -110,23 +110,9 @@ uv run python calibration/sampling_plan/cpu_budget.py --plan PLAN.json --slots 1
 uv run python calibration/sampling_plan/recursion.py --result recursion_e2e.json --census calibration/census/deployments.json --fleet benchmarks/slowdown/data/reference.toml [--sessions-per-window 1] --out DIR
 ```
 
-## The class circuit's size and its window's commit
+## The class circuit's size
 
-`benchmarks/prove_path/class_size.py` sizes a class circuit in ANDs and Flock blocks, and `benchmarks/prove_path/class_rows.py` counts its rows by what fills them and
-their SHA-512 compressions (`--probe S,NP,O` lowers one Program at a small class). `window_cost.py` prices a
-window's commit from that census, or from a probe projected to a class (`--project 8,1024,64`, which reproduces the exact
-census proof block for proof block), against its target of 0.20 to 0.25 of the served window. It reports in ANDs (58,120 a
-compression) and in seconds (the window's rows on the GPU's hashing rates, the docket on the CPU's, which
-`--measure-cpu` measures). It covers each lever alone and the plan stacked, the pad pass at three traffics, the
-docket's bytes and files, and totals over a week, a month and a year. With `--stream SIZING` it also prices serving's
-own stream commit (rows-sha512, made while it serves, before the window's commit) and its seal, from serving's stream of
-record (`native_host.schedule_stream_bound`), whole and without the attention interiors (`fa*.m1`, lever F), which nothing
-reads after the seal:
-
-~~~text
-python benchmarks/prove_path/window_cost.py PROBE.json --target h200 --project 8,1024,64 \
-    [--measure-cpu SCRATCH] [--stream tests/adapters/vllm/tests/pipeline/fixtures/admission/b16.json] [--out FILE]
-~~~
+`benchmarks/prove_path/class_size.py` sizes a class circuit in ANDs and Flock blocks.
 
 ## The measured inputs
 

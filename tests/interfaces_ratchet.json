@@ -18,7 +18,6 @@
   "benchmarks/pouw/pearl_c_vllm/served_step.sh": 1,
   "benchmarks/pouw/pearl_c_vllm/window.sh": 1,
   "benchmarks/ppl/h200.sh": 2,
-  "benchmarks/prove_path/window_cost.py": 3,
   "benchmarks/spot_figures/breakeven/reprice.py": 1,
   "calibration/machine_model/verity_machine_model/cover.py": 1,
   "calibration/machine_model/verity_machine_model/lean_headline_dc.py": 2,
