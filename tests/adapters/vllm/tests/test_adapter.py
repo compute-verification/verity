@@ -7,7 +7,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import signal
+import subprocess
+import sys
 import threading
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -104,11 +107,11 @@ def test_the_circuit_is_the_compiler_on_the_advice_as_far_as_it_has_grown(tmp_pa
     epoch = A.Epoch(tmp_path, Compiler(phi))
     first = epoch.circuit.more()
     assert first[0]["kind"] == "header" and [r["step"] for r in first if r["kind"] == "step"] == [0]
-    assert not epoch.closed and epoch.circuit.more() == []
+    assert epoch.circuit.more() == []
     served(tmp_path)
     rest = epoch.circuit.more()
     assert [(r["step"], r["block"]) for r in rest if r["kind"] == "step"] == [(1, 0), (2, 1), (3, 1), (4, 1)]
-    assert epoch.closed and [len(r) for r in (epoch.advice.more(), epoch.advice.more())] == [len(ADVICE), 0]
+    assert [len(r) for r in (epoch.advice.more(), epoch.advice.more())] == [len(ADVICE), 0]
     reader = A.Epoch(tmp_path)
     assert list(reader.circuit) == first + rest and reader.circuit.more() == first + rest
 
@@ -156,7 +159,7 @@ def test_an_epoch_recorded_as_advice_and_values_apart_reads_and_compiles_as_one_
     for b in blocks:
         assert got[b][0] == want[b][0] and got[b][1]["tokens"] == want[b][1]["tokens"]
     two.release_values()
-    assert not two.values.path.exists() and not two.advice.path.exists()
+    assert not two.values.path.exists() and list(two.advice) == list(A.Epoch(tmp_path / "two").advice)
 
 
 RANKS, VALUES, BEFORE = 8, 3, 1000
@@ -187,7 +190,10 @@ class Second:
     that keeps values ``shift`` more."""
 
     def __init__(self, tokens: dict | None = None) -> None:
-        self.windows, self.tokens, self.off, self.shift = [], tokens, 0, 0
+        self.windows, self.tokens, self.off, self.shift, self.uninstalled = [], tokens, 0, 0, False
+
+    def uninstall(self) -> None:
+        self.uninstalled = True
 
     def window(self, w) -> dict:
         self.windows.append(w)
@@ -463,21 +469,77 @@ def test_a_replay_that_leaves_the_served_block_says_at_which_step_and_in_what_an
                                                "finished": {"served": [], "replayed": ["a"]}}}}
 
 
-def test_an_epoch_is_closed_by_its_file_and_released_once_serving_has_stopped(tmp_path: Path, phi) -> None:
+def core_log(d: Path, pid: int) -> None:
+    """The cut's log a serving engine core of process ``pid`` keeps in the epoch ``d``, which names it."""
+    (d / EP.CUT).mkdir(parents=True, exist_ok=True)
+    (d / EP.CUT / f"cut.{pid}.jsonl").write_text("")
+
+
+def ended() -> int:
+    """The id of a process that has ended."""
+    p = subprocess.Popen([sys.executable, "-c", ""])
+    p.wait()
+    return p.pid
+
+
+def test_end_epoch_returns_once_the_advice_ends_with_its_close_and_the_description_is_compiled_through_it(
+        tmp_path: Path, phi) -> None:
     served(tmp_path, upto=len(ADVICE) - 1)
-    adapter = A.Adapter(tmp_path, phi, tmp_path / "checkpoint")
+    core_log(tmp_path, os.getpid())
+    slept = []
+
+    def sleep(s: float) -> None:    # serving takes the epoch's last boundary while the adapter waits
+        slept.append(s)
+        with (tmp_path / EP.ADVICE).open("a") as f:
+            f.write(json.dumps(ADVICE[-1]) + "\n")
+    adapter = A.Adapter(tmp_path, phi, tmp_path / "checkpoint", sleep=sleep)
     epoch = adapter.begin_epoch()
     with pytest.raises(RuntimeError, match="records one epoch"):
         adapter.begin_epoch()
     epoch.end_epoch()
-    assert (tmp_path / EP.CLOSE).is_file() and not epoch.closed
-    with pytest.raises(RuntimeError, match="the epoch is open"):
+    assert (tmp_path / EP.CLOSE).is_file() and slept == [EP.LOOK_S]
+    assert [r["step"] for r in A.Epoch(tmp_path).circuit if r["kind"] == "step"] == [0, 1, 2, 3, 4]
+    epoch.end_epoch()
+    assert slept == [EP.LOOK_S]
+    # serving that cannot reach the boundary: its engine core ended, none recorded the epoch, or close_s passed
+    for name, pid, refusal in (("ended", ended(), "process [0-9]+, ended before the advice's close"),
+                               ("never", None, "serving never started"), ("idle", os.getpid(), "no close after 2 s")):
+        d = tmp_path / name
+        d.mkdir()
+        (d / EP.ADVICE).write_text(json.dumps(ADVICE[0]) + "\n")
+        if pid is not None:
+            core_log(d, pid)
+        with pytest.raises((RuntimeError, TimeoutError), match=refusal):
+            A.Epoch(d, close_s=2 * EP.LOOK_S, sleep=lambda s: None).end_epoch()
+
+
+def test_release_values_stops_recording_and_replay_then_deletes_the_values_and_keeps_the_advice_and_description(
+        replayed, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An abort: serving ended before the advice's close, with a block replayed, and one deletion fails once."""
+    epoch = replayed.epoch
+    (tmp_path / EP.ADVICE).write_text("".join(json.dumps(r) + "\n" for r in ADVICE[:-1]))
+    core_log(tmp_path, ended())
+    described = list(epoch.circuit)
+    epoch.interior(1)
+    assert (tmp_path / A.RECORDED).is_dir()
+    rmtree = shutil.rmtree
+
+    def held(path, **kw) -> None:
+        if Path(path).name != EP.BOUNDARIES:
+            return rmtree(path, **kw)
+        kw["onexc"](os.rmdir, path, PermissionError("held"))
+    monkeypatch.setattr(shutil, "rmtree", held)
+    with pytest.raises(OSError, match=f"tries again: {tmp_path / EP.BOUNDARIES}: held$"):
         epoch.release_values()
-    served(tmp_path)
-    assert epoch.closed and len(list(epoch.circuit)) > 5
+    assert (tmp_path / EP.CLOSE).is_file() and replayed.second.uninstalled
+    assert not (tmp_path / A.RECORDED).exists() and (tmp_path / EP.BOUNDARIES).is_dir()
+    monkeypatch.setattr(shutil, "rmtree", rmtree)
     epoch.release_values()
-    assert not (tmp_path / EP.BOUNDARIES).exists() and not (tmp_path / EP.ADVICE).exists()
-    assert (tmp_path / EP.CIRCUIT).stat().st_size > 0
+    epoch.release_values()
+    assert not (tmp_path / EP.BOUNDARIES).exists()
+    # the advice stays, rid of its request values, and the description is the compiler's on it
+    assert not any({"prompt", "tokens", "sampling"} & set(r) for r in epoch.advice)
+    assert list(epoch.circuit) == described == list(A.Epoch(tmp_path, Compiler(replayed.adapter.phi)).circuit)
 
 
 def test_the_registration_is_the_compilers_digest_and_the_weights_files_with_their_ranks(tmp_path: Path, phi) -> None:
