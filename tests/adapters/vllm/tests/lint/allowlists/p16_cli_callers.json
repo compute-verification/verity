@@ -3,7 +3,6 @@
   "public": {
     "advice": "benchmarks/network_traces/chain_record.py",
     "block-counts": "benchmarks/one_stage/served_verdicts.sh",
-    "int8-checkpoint": "adapters/vllm/tools/served_run/setup.sh",
     "served-match": "adapters/vllm/verity_vllm/ops/served_build.sh",
     "serving-rows": "benchmarks/one_stage/a5.sh",
     "tp-register-tables": "benchmarks/one_stage/expert_tables_tp.sh",

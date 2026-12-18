@@ -216,7 +216,6 @@
   "wiringOf": 0
  },
  "toolkit_paths": {
-  "adapters/vllm/tools/served_run/placement.toml": 2,
   "benchmarks/one_stage/zk_cost.sh": 1,
   "benchmarks/pouw/harness/jobs/toolkit.sh": 1,
   "benchmarks/replay_ladder/run.sh": 1,
