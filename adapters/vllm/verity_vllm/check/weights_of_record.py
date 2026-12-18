@@ -49,7 +49,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from verity_vllm import config
+from verity_vllm.engine.profiles import engine_pin
 from verity_vllm.check import derived_weights, fp8_ue8m0
 from verity_vllm.check.checkpoint_index import CheckpointIndex, sha256_file, shard_pin  # noqa: F401  (sha256_file: the record's shard hash)
 from verity_vllm.check.component_programs import (
@@ -471,8 +471,8 @@ def check(record: dict[str, Any], live: dict[str, Any], *, program_digests_of_re
 # ---------------------------------------------------------------------------------------------------------------------------- CLI
 
 def _default_manifest() -> str | None:
-    """The tree's checkpoint pins (`config.CHECKPOINTS`); None on a tree that holds none."""
-    return str(config.CHECKPOINTS) if config.CHECKPOINTS.exists() else None
+    """The tree's checkpoint pins (`engine_pin.CHECKPOINTS`); None on a tree that holds none."""
+    return str(engine_pin.CHECKPOINTS) if engine_pin.CHECKPOINTS.exists() else None
 
 
 def record_shard_pin(checkpoint_dir: str, *, checkpoints_manifest: str | None = None, model: str | None = None,
@@ -620,7 +620,7 @@ def derivation_provenance(program_dir: str, checkpoint_dir: str, checkpoints_man
         # the release tree on a pod has no .git: ship.sh's EXPORT.json names the shipped commit (experiment.code_version reads it first,
         # then git); the first pod records carried code null for that reason
         from verity_vllm.pipeline.experiment import code_version
-        cv = code_version(config.ROOT)
+        cv = code_version(engine_pin.ROOT)
         code, code_source = cv.get("commit") or None, cv.get("source")
         if code and cv.get("dirty_patch_sha256"):
             code_source = f"{code_source} (dirty patch {str(cv['dirty_patch_sha256'])[:12]})"

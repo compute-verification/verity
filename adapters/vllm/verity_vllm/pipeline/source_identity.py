@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from verity_vllm import settings
-from verity_vllm.config import ROOT as INTEGRATION
+from verity_vllm.engine.profiles.engine_pin import ROOT as INTEGRATION
 from verity_vllm.options import UsageError, option, run_store
 
 __all__ = ["Options", "TREE", "code_identity", "code_identity_of", "main", "precheck"]

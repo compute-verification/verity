@@ -17,7 +17,7 @@ from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from verity_vllm.config import EnginePin
+    from verity_vllm.engine.profiles.engine_pin import EnginePin
     from verity_vllm.engine.spec import EngineSpec
     from verity_vllm.llm import LLM
     from verity_vllm.pipeline.serve_seal import target_of
@@ -27,7 +27,7 @@ __version__ = "0.1.0"
 
 __all__ = ["EnginePin", "EngineSpec", "LLM", "TargetProfile", "target_of"]
 
-_HOME = {"EnginePin": "verity_vllm.config", "EngineSpec": "verity_vllm.engine.spec", "LLM": "verity_vllm.llm",
+_HOME = {"EnginePin": "verity_vllm.engine.profiles.engine_pin", "EngineSpec": "verity_vllm.engine.spec", "LLM": "verity_vllm.llm",
          "TargetProfile": "verity_vllm.program.frontend.target_profile", "target_of": "verity_vllm.pipeline.serve_seal"}
 
 

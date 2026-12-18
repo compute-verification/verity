@@ -30,7 +30,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.config import CHECKPOINTS, checkpoint_entries, row_file
+from verity_vllm.config import row_file
+from verity_vllm.engine.profiles.engine_pin import CHECKPOINTS, checkpoint_entries
 from verity_vllm.options import UsageError, option
 from verity_vllm.pipeline.cli import write
 from verity_vllm.records.schema_ids import REBASELINE_DIGESTS_SCHEMA
@@ -96,7 +97,7 @@ def has_role(checkpoint: dict[str, Any], role: str) -> bool:
 
 def resolve(row: str) -> tuple[str, str, str, int]:
     """The row's checkpoint role, repo, revision and TP world (its workload and `manifests/checkpoints.json` with its sibling
-    manifests, `config.checkpoint_entries`)."""
+    manifests, `engine_pin.checkpoint_entries`)."""
     wl = _doc(row_file(row))
     role = wl["case"]
     cps = checkpoint_entries(CHECKPOINTS)

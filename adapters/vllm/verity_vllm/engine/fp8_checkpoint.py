@@ -62,7 +62,7 @@ from typing import Any, BinaryIO
 
 import numpy as np
 
-from verity_vllm import config as C
+from verity_vllm.engine.profiles import engine_pin
 from verity_vllm.options import UsageError, option
 from verity_vllm.log import init_logger
 
@@ -471,7 +471,7 @@ class MakeOptions:
     """Re-make a registered FP8 pin (`recipe` in checkpoints.json) from its BF16 pin and check every file's sha256."""
 
     role: str = option("--role", help="the FP8 pin's role in checkpoints.json")
-    checkpoints: str = option("--checkpoints", default=str(C.CHECKPOINTS))
+    checkpoints: str = option("--checkpoints", default=str(engine_pin.CHECKPOINTS))
     hf_home: str | None = option("--hf-home", env="HF_HOME", default=None,
                                  help="HF cache holding the base snapshot; the FP8 snapshot goes beside it (default: the pins' local_path)")
 
@@ -483,7 +483,7 @@ class PinOptions:
     base_role: str = option("--base-role", help="the BF16 pin's role, or its repo id when the role is prose")
     role: str = option("--role", help="the new FP8 pin's role")
     repo: str = option("--repo", help="the new pin's repo id (a local namespace: no hub repo holds these bytes)")
-    checkpoints: str = option("--checkpoints", default=str(C.CHECKPOINTS))
+    checkpoints: str = option("--checkpoints", default=str(engine_pin.CHECKPOINTS))
     hf_home: str | None = option("--hf-home", env="HF_HOME", default=None)
     by: str = option("--by", default="fp8-checkpoint pin", help="resolved_by of the entry")
     at: str = option("--at", help="resolved_at of the entry (UTC, ISO 8601)")
@@ -498,8 +498,8 @@ def main(a: MakeOptions | PinOptions) -> int:
 
 def run(a: Any, recipe: Recipe, command: str) -> int:
     """`make` (a `MakeOptions`-shaped `a`: role, checkpoints, hf_home, optionally jobs) or `pin` (`PinOptions`-shaped) under `recipe`."""
-    entries = C.checkpoint_entries(a.checkpoints)
-    home = a.hf_home or C.checkpoints_hf_home() or ""
+    entries = engine_pin.checkpoint_entries(a.checkpoints)
+    home = a.hf_home or engine_pin.checkpoints_hf_home() or ""
     if not hasattr(a, "base_role"):
         entry = next((c for c in entries if c.get("role") == a.role), None)
         if entry is None:
@@ -515,7 +515,7 @@ def run(a: Any, recipe: Recipe, command: str) -> int:
         raise UsageError(f"role {a.role!r} is already pinned")
     pin = _make_into(snapshot_dir(home, a.repo, "_").parent, verified_base(base, a.hf_home, getattr(a, "jobs", 1)), base, recipe,
                      getattr(a, "jobs", 1))
-    local = snapshot_dir(C.checkpoints_hf_home() or home, a.repo, pin["revision"])
+    local = snapshot_dir(engine_pin.checkpoints_hf_home() or home, a.repo, pin["revision"])
     entry = {"config_sha256": pin["config_sha256"], "downloaded": False, "files": pin["files"], recipe.of: base["repo"], "gated": False,
              "local_path": str(local),
              "note": f"made offline by `verity-vllm {command}` ({recipe.id}) from the {base['repo']} pin; no hub repo holds it",

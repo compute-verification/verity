@@ -39,7 +39,7 @@ from verity.commitments import registered_value as RV
 from verity.commitments.periods.rows import registered as registered_commit
 
 from verity_vllm.check import weights_of_record as WR
-from verity_vllm.config import CHECKPOINTS
+from verity_vllm.engine.profiles.engine_pin import CHECKPOINTS
 from verity_vllm.records.weights_registration import WeightsRegistration
 
 from . import window_circuit as WC

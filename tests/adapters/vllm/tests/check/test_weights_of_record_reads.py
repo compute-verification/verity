@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 
 from tests.check.test_weights_of_record import write_safetensors
-from verity_vllm import config
+from verity_vllm.engine.profiles import engine_pin
 from verity_vllm.check import checkpoint_index as CI
 from verity_vllm.check import weights_of_record as WR
 from verity_vllm.query.manifest import format as MF
@@ -253,12 +253,12 @@ def test_the_default_manifest_is_the_trees_pins_whatever_the_working_directory(c
     here.parent.mkdir(parents=True)
     here.write_text(Path(man).read_text())
     monkeypatch.chdir(here.parent.parent)
-    assert WR._default_manifest() == str(config.CHECKPOINTS) and config.CHECKPOINTS.is_file()   # the tree's pins, not the working directory's
-    monkeypatch.setattr(config, "CHECKPOINTS", tmp_path / "pins" / "checkpoints.json")
+    assert WR._default_manifest() == str(engine_pin.CHECKPOINTS) and engine_pin.CHECKPOINTS.is_file()   # the tree's pins, not the working directory's
+    monkeypatch.setattr(engine_pin, "CHECKPOINTS", tmp_path / "pins" / "checkpoints.json")
     assert WR._default_manifest() is None                                                       # a tree that holds none: no manifest, and a pin of no entry
     pin = WR.record_shard_pin(d)
     assert pin is not None and pin["manifest"] is None and pin["entry"] is None and all(s["pinned"] is None for s in pin["shards"].values())
-    monkeypatch.setattr(config, "CHECKPOINTS", Path(man))
+    monkeypatch.setattr(engine_pin, "CHECKPOINTS", Path(man))
     assert WR._default_manifest() == man                                                        # the tree's pins are what a pin with none named is taken by
     pin = WR.record_shard_pin(d)
     assert pin is not None and pin["manifest"] == man and pin["entry"] == {"repo": "test/reads", "revision": "abc"}

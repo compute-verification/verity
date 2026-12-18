@@ -12,7 +12,7 @@ import json
 
 import pytest
 
-from verity_vllm.config import CHECKPOINTS, checkpoints_hf_home
+from verity_vllm.engine.profiles.engine_pin import CHECKPOINTS, checkpoints_hf_home
 from verity_vllm.engine import fp8_checkpoint as F
 from verity_vllm.engine.profiles import dense_generic as dg
 from verity_vllm.observe.fold.profiles import generic as G

@@ -18,7 +18,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.config import ROOT as REPO
+from verity_vllm.engine.profiles.engine_pin import ROOT as REPO
 from verity_vllm.program import quarantine as _quarantine
 from verity_vllm.records.property_record import REGISTRY, seal
 

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from verity_vllm.config import ROOT
+from verity_vllm.engine.profiles.engine_pin import ROOT
 from verity_vllm.engine.profiles import dense_generic as dg
 from verity_vllm.observe.events import RunHeader
 from verity_vllm.observe.fold.patterns import GemmLaunch

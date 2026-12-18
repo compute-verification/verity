@@ -28,28 +28,24 @@ import subprocess
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
-from importlib import resources
 from pathlib import Path
 from typing import Any
 
 from verity_vllm import settings
+from verity_vllm.engine.profiles.engine_pin import CHECKPOINTS, MANIFESTS, ROOT, EnginePin
 from verity_vllm.options import UsageError
 from verity_vllm.records import workload as workload_record
 
 #: The names the library's other modules read here.
 __all__ = [
-    "CARD_FILES", "CHECKPOINTS", "DEFAULT_ROW_PROTOCOLS", "DTYPES", "MANIFESTS", "RECORDS", "ROOT", "VLLM",
-    "WORKLOADS", "WORKLOAD_SCHEMA", "card_arch", "cuda_arch", "EnginePin", "RowConfig", "RowEngine",
-    "RowId", "CONTENT", "checkpoint_digest", "checkpoint_dir", "checkpoint_entries", "checkpoints_hf_home", "done_source_refusal",
+    "CARD_FILES", "DEFAULT_ROW_PROTOCOLS", "DTYPES", "RECORDS", "VLLM",
+    "WORKLOADS", "WORKLOAD_SCHEMA", "card_arch", "cuda_arch", "RowConfig", "RowEngine",
+    "RowId", "done_source_refusal",
     "RETIRED", "parse_protocols", "retired", "row_batch", "row_execution", "row_file", "row_path", "row_target", "row_tokens",
     "row_world", "rows_of_record", "target_card", "target_cc", "target_num_sms", "target_tokens", "vllm_revision", "workload_arg", "workload_file", "workload_files",
 ]
 
-#: The source tree holding the ``verity_vllm`` package, ``manifests/`` and ``workloads/``.
-ROOT = Path(str(resources.files("verity_vllm"))).resolve().parent
-MANIFESTS = ROOT / "manifests"
 WORKLOADS = ROOT / "workloads"
-CHECKPOINTS = MANIFESTS / "checkpoints.json"
 #: The circuit database's index (`pipeline.config_record`, `verity-vllm records`); the rows it lists are the rows of record.
 RECORDS = MANIFESTS / "records.json"
 CARD_FILES = ROOT.parents[1] / "calibration/hardware/cards"
@@ -68,14 +64,6 @@ def cuda_arch(sku: str) -> str:
     """The `TORCH_CUDA_ARCH_LIST` entry of card `sku`'s `arch` (sm_90a -> 9.0a), which an extension built for it compiles to."""
     m = re.fullmatch(r"sm_(\d+)(\d)([af]?)", card_arch(sku))
     return f"{m[1]}.{m[2]}{m[3]}"
-
-
-def checkpoints_hf_home() -> str | None:
-    """The HF cache the checkpoint pins name (``checkpoints.json`` ``hf_home``); None without the manifest."""
-    try:
-        return json.loads(CHECKPOINTS.read_text()).get("hf_home") or None
-    except (OSError, ValueError):
-        return None
 
 
 # ---------------------------------------------------------------------------------------------------------------- what runs
@@ -241,100 +229,6 @@ def parse_protocols(value: str | Mapping[str, str] | Any | None) -> tuple[str, .
             raise ValueError(f"protocol {name!r} is enabled twice ({got[name]!r} and {scheme!r}); a run enables one scheme per protocol")
         got[name] = scheme
     return tuple(f"{n}:{got[n]}" for n in PROTOCOLS if n in got)
-
-
-#: pins kept beside a checkpoint manifest in `<stem>-<name>.json`, same schema and append-only too (the int8 recipe pins, and
-#: the node-local checkpoints bound by their content: the manifest itself sits at the repository's 256 KiB file cap);
-#: `checkpoint_entries` reads them after the manifest's own pins
-SIBLING_MANIFESTS = ("int8", "local")
-#: the revision prefix of a node-local checkpoint's pin, whose ``repo`` and ``local_path`` are its directory and whose
-#: revision is this prefix and its `checkpoint_digest`
-CONTENT = "sha256:"
-
-
-def checkpoint_files(root: Path) -> list[Path]:
-    """The files that bind a node-local checkpoint: all but a Hub snapshot's repository metadata (dot-files such as
-    ``.gitattributes``, and Markdown), which no loader reads and which a re-fetched snapshot can add."""
-    return sorted(p for p in root.iterdir() if p.is_file() and not p.name.startswith(".") and p.suffix != ".md")
-
-
-def checkpoint_digest(root: str | Path) -> str:
-    """SHA-256 over each of `checkpoint_files`' name, size and SHA-256, in order: what a node-local pin's revision binds."""
-    files = checkpoint_files(Path(root))
-    if not files:
-        raise ValueError(f"checkpoint {root} has no files")
-    digest = hashlib.sha256()
-    for file in files:
-        name = file.name.encode()
-        digest.update(len(name).to_bytes(4, "big") + name + file.stat().st_size.to_bytes(8, "big"))
-        content = hashlib.sha256()
-        with file.open("rb") as stream:
-            while chunk := stream.read(8 << 20):
-                content.update(chunk)
-        digest.update(content.digest())
-    return digest.hexdigest()
-
-
-def sibling_manifests(checkpoints: str | Path = CHECKPOINTS) -> list[Path]:
-    p = Path(checkpoints)
-    return [q for n in SIBLING_MANIFESTS if (q := p.with_name(f"{p.stem}-{n}.json")).is_file()]
-
-
-def checkpoint_entries(checkpoints: str | Path = CHECKPOINTS) -> list[dict[str, Any]]:
-    """Every pin of the manifest `checkpoints` and of its sibling manifests (`SIBLING_MANIFESTS`)."""
-    out = list(json.loads(Path(checkpoints).read_text())["checkpoints"])
-    for q in sibling_manifests(checkpoints):
-        out += json.loads(q.read_text())["checkpoints"]
-    return out
-
-
-@dataclass(frozen=True)
-class EnginePin:
-    """The pinned engine a row or :class:`verity_vllm.LLM` runs.
-
-    ``model`` is the HF repo id and ``revision`` its full commit sha, both as ``manifests/checkpoints.json`` pins them
-    (a node-local checkpoint: its directory and `CONTENT` with its `checkpoint_digest`);
-    ``case`` is the pin's role (the engine profile's key) and ``local_path`` the snapshot on this host.  ``world`` is the
-    tensor-parallel degree.  Build it with :meth:`resolve`, which refuses an unpinned model or another revision.
-    """
-
-    model: str
-    revision: str
-    case: str
-    local_path: str | None
-    world: int = 1
-
-    @classmethod
-    def resolve(cls, model: str, revision: str, *, world: int = 1, checkpoints: str | Path = CHECKPOINTS) -> EnginePin:
-        entries = [c for c in checkpoint_entries(checkpoints) if c.get("repo") == model]
-        if not entries:
-            pinned = sorted({str(c.get("repo")) for c in checkpoint_entries(checkpoints)})
-            raise ValueError(f"model {model!r} is not pinned in {Path(checkpoints).name} (pinned: {', '.join(pinned)})")
-        hits = [c for c in entries if str(c.get("revision", "")) == str(revision)]
-        if not hits:
-            revs = sorted({str(c.get("revision")) for c in entries})
-            raise ValueError(f"model {model!r} revision {revision!r} is not the pinned revision ({', '.join(revs)}); "
-                             f"pass the full commit sha")
-        # a repo can be pinned under several roles; the downloaded one is the engine's
-        hit = next((c for c in hits if c.get("downloaded") and c.get("local_path")), hits[0])
-        return cls(model=model, revision=str(hit["revision"]), case=str(hit.get("role")), local_path=hit.get("local_path"),
-                   world=int(world))
-
-
-def checkpoint_dir(model: str, revision: str, hf_home: str, checkpoints: str | Path = CHECKPOINTS) -> str | None:
-    """The local snapshot of a workload's (model, revision): the first pin whose revision starts with ``revision[:10]``
-    and whose ``local_path`` exists, else the HF hub snapshot under ``hf_home`` of that revision prefix; None when absent."""
-    local = None
-    for c in checkpoint_entries(checkpoints):
-        if c.get("repo") == model and str(c.get("revision", "")).startswith(revision[:10]):
-            local = c.get("local_path")
-            break
-    if not local or not os.path.exists(local):
-        base = f"{hf_home}/hub/models--{model.replace('/', '--')}/snapshots"
-        for d in sorted(os.listdir(base)) if os.path.exists(base) else []:
-            if d.startswith(revision[:10]):
-                local = f"{base}/{d}"
-    return local
 
 
 #: The vLLM commit this tree derives and serves on: the running vLLM's version with its commit (`vllm_revision`) must

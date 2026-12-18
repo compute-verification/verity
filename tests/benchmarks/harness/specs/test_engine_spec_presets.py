@@ -1,5 +1,5 @@
 """Every pinned preset under ``benchmarks/harness/specs`` resolves as an engine spec (`verity_vllm.engine.spec`) to its
-checkpoint pin (`verity_vllm.config.EnginePin`)."""
+checkpoint pin (`verity_vllm.engine.profiles.engine_pin.EnginePin`)."""
 from __future__ import annotations
 
 import tomllib

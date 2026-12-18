@@ -16,7 +16,7 @@ from typing import Any
 
 import numpy as np
 
-from verity_vllm.config import checkpoint_entries
+from verity_vllm.engine.profiles.engine_pin import checkpoint_entries
 
 __all__ = ["CheckpointIndex", "manifest_entry", "read_safetensors_header"]
 
@@ -90,9 +90,9 @@ def renamed(name: str, rules: dict[str, tuple]) -> str | None:
 
 
 def manifest_entry(manifest: str | None, ckpt_dir: str, model: str | None, revision: str | None) -> dict[str, Any] | None:
-    """The checkpoints.json entry of `ckpt_dir` (it and its siblings, `config.checkpoint_entries`): the one whose local_path is the dir,
+    """The checkpoints.json entry of `ckpt_dir` (it and its siblings, `engine_pin.checkpoint_entries`): the one whose local_path is the dir,
     or whose repo and revision the dir is the HF cache snapshot of (`.../models--ORG--NAME/snapshots/REVISION`, the pin made or
-    fetched under another HF_HOME than the manifest's, as `config.checkpoint_dir` finds it), else the one of `model` at `revision`."""
+    fetched under another HF_HOME than the manifest's, as `engine_pin.checkpoint_dir` finds it), else the one of `model` at `revision`."""
     if not (manifest and os.path.exists(manifest)):
         return None
     d = os.path.normpath(ckpt_dir)

@@ -24,7 +24,7 @@ whose dimensions is ``vocab_size``).  For every such W [N, K]:
 N and K must be multiples of 8 (``torch._int_mm``'s shape rule on CUDA), else the checkpoint is refused whole.  config.json gets
 ``quantization_config = {"modules_to_not_convert": ["lm_head"], "quant_method": "verity_int8", "weight_max": 127}``, the vLLM
 method ``engine.int8_vllm`` registers.  The pin's ``int8_of`` names its base.  Int8 pins live in
-``manifests/checkpoints-int8.json`` (`config.SIBLING_MANIFESTS`), which ``config.checkpoint_entries`` reads with ``checkpoints.json``.
+``manifests/checkpoints-int8.json`` (`engine_pin.SIBLING_MANIFESTS`), which ``engine_pin.checkpoint_entries`` reads with ``checkpoints.json``.
 
 A mixture of experts whose experts are stored as 2-D tensors (OLMoE's ``mlp.experts.<e>.{gate,up,down}_proj.weight``) is made too
 (``fp8_checkpoint``'s ``moe``): each expert's projections are linears like any other, served by ``engine.int8_vllm``'s
@@ -79,7 +79,7 @@ from typing import Any
 
 import numpy as np
 
-from verity_vllm import config as C
+from verity_vllm.engine.profiles import engine_pin
 from verity_vllm.options import UsageError, option
 from verity_vllm.engine import fp8_checkpoint as F
 from verity_vllm.engine import int8_exact as E
@@ -423,7 +423,7 @@ class MakeOptions:
     """Re-make a registered int8 pin (`recipe` in checkpoints-int8.json) from its base pin and check every file's sha256."""
 
     role: str = option("--role", help="the int8 pin's role in checkpoints-int8.json")
-    checkpoints: str = option("--checkpoints", default=str(C.CHECKPOINTS))
+    checkpoints: str = option("--checkpoints", default=str(engine_pin.CHECKPOINTS))
     hf_home: str | None = option("--hf-home", env="HF_HOME", default=None,
                                  help="HF cache holding the base snapshot; the int8 snapshot goes beside it (default: the pins' local_path)")
     jobs: int = option("--jobs", type=int, default=1, help="shards made at a time (the bytes do not depend on it)")
@@ -436,7 +436,7 @@ class PinOptions:
     base_role: str = option("--base-role", help="the base pin's role, or its repo id when the role is prose")
     role: str = option("--role", help="the new int8 pin's role")
     repo: str = option("--repo", help="the new pin's repo id (a local namespace: no hub repo holds these bytes)")
-    checkpoints: str = option("--checkpoints", default=str(C.CHECKPOINTS))
+    checkpoints: str = option("--checkpoints", default=str(engine_pin.CHECKPOINTS))
     hf_home: str | None = option("--hf-home", env="HF_HOME", default=None)
     by: str = option("--by", default="int8-checkpoint pin", help="resolved_by of the entry")
     at: str = option("--at", help="resolved_at of the entry (UTC, ISO 8601)")
@@ -451,7 +451,7 @@ class ReportOptions:
 
     role: str = option("--role", help="the int8 pin's role in checkpoints-int8.json")
     out: str = option("--out", help="the report's path (JSON)")
-    checkpoints: str = option("--checkpoints", default=str(C.CHECKPOINTS))
+    checkpoints: str = option("--checkpoints", default=str(engine_pin.CHECKPOINTS))
     hf_home: str | None = option("--hf-home", env="HF_HOME", default=None,
                                  help="HF cache holding both snapshots (default: the pins' local_path)")
     jobs: int = option("--jobs", type=int, default=1, help="shards read at a time")
@@ -463,7 +463,7 @@ COMMANDS = {"make": MakeOptions, "pin": PinOptions, "report": ReportOptions}
 def main(a: MakeOptions | PinOptions | ReportOptions) -> int:
     if isinstance(a, PinOptions):
         return F.run(a, RECIPES[a.recipe], "int8-checkpoint")
-    entries = C.checkpoint_entries(a.checkpoints)
+    entries = engine_pin.checkpoint_entries(a.checkpoints)
     entry = next((c for c in entries if c.get("role") == a.role), None)
     if isinstance(a, ReportOptions):
         if entry is None:

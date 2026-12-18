@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from verity_vllm.commit.identity import format_id, value_id
-from verity_vllm.config import MANIFESTS
+from verity_vllm.engine.profiles.engine_pin import MANIFESTS
 from verity_vllm.records.schema_ids import CAPTURE_MAP_SCHEMA
 
 __all__ = ["LAYER_VAR", "MAPS", "at_layer", "captures", "committer_names", "dim", "empty_names", "evaluate",

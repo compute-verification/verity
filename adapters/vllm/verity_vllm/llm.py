@@ -1,7 +1,7 @@
 """``verity_vllm.LLM``: a pinned vLLM engine that is constructed and called like ``vllm.LLM``.
 
 The engine is built by :func:`verity_vllm.engine.vllm_adapter.build_engine` from the model's pin in
-``manifests/checkpoints.json`` (:class:`verity_vllm.config.EnginePin`), the path every ``verity-vllm`` stage builds its
+``manifests/checkpoints.json`` (:class:`verity_vllm.engine.profiles.engine_pin.EnginePin`), the path every ``verity-vllm`` stage builds its
 engine on.  ``generate`` returns vLLM's own outputs; the records sit beside them on the object.
 """
 from __future__ import annotations
@@ -13,8 +13,9 @@ from typing import Any
 
 from verity import hooks as H
 from verity_vllm import config, messages
+from verity_vllm.engine.profiles import engine_pin
 from verity_vllm import protocols as PO
-from verity_vllm.config import EnginePin
+from verity_vllm.engine.profiles.engine_pin import EnginePin
 from verity_vllm.engine import served
 from verity_vllm.engine import spec as engine_spec
 from verity_vllm.engine.class_admission import Admission
@@ -200,7 +201,7 @@ class LLM:
         outputs = llm.generate(["The capital of France is"], SamplingParams(temperature=0.0, max_tokens=16))
 
     ``model`` is a Hugging Face repo id and ``revision`` its full commit sha, or a node-local checkpoint's directory and
-    ``"sha256:"`` with its content digest (`config.checkpoint_digest`, refused at build where the files hash otherwise);
+    ``"sha256:"`` with its content digest (`engine_pin.checkpoint_digest`, refused at build where the files hash otherwise);
     both must be pinned in ``manifests/checkpoints.json`` or a sibling manifest with the snapshot on this host, else the
     constructor raises ``ValueError``.  The dtype,
     tokenizer, attention backend and the rest of the engine come from the pin's engine profile, as in every
@@ -255,7 +256,7 @@ class LLM:
     * ``protocols_config`` (dict): each enabled protocol's settings, ``{name: {...}}``; never hashed.
 
     ``generate(prompts, sampling_params=None, use_tqdm=True)`` returns vLLM's ``list[RequestOutput]`` unchanged and
-    appends a :class:`GenerateRecord` to ``records``.  ``pin`` is the resolved :class:`~verity_vllm.config.EnginePin`
+    appends a :class:`GenerateRecord` to ``records``.  ``pin`` is the resolved :class:`~verity_vllm.engine.profiles.engine_pin.EnginePin`
     and ``engine_record`` the engine as built: the ``vllm.LLM`` keyword arguments, the environment flags the profile
     set, and the execution vLLM reports back.  ``protocols`` is the installed
     :class:`~verity_vllm.protocols.Composition` (None without protocols); ``close()`` uninstalls it, and
@@ -300,7 +301,7 @@ class LLM:
         self.schemes = messages.attach_listed(ex, listed, hand_in=hand_in, process=H.ENGINE)
         for entry, request in PO.requests(ctx) if ctx is not None else ():
             ex.request(entry, request)
-        self._engine = va.build_engine(config.CHECKPOINTS, max_num_seqs=opts["max_num_seqs"], case=self.pin.case,
+        self._engine = va.build_engine(engine_pin.CHECKPOINTS, max_num_seqs=opts["max_num_seqs"], case=self.pin.case,
                                        engine_args=engine_args,
                                        execution=opts["execution"] or va.execution_label_of(opts["enforce_eager"]), **env)
         self.records: list[GenerateRecord] = []

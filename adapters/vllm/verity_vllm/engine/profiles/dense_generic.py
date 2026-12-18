@@ -37,8 +37,8 @@ from pathlib import Path
 from typing import Any
 
 from verity_vllm import settings
-from verity_vllm.config import CHECKPOINTS as MANIFEST
-from verity_vllm.config import checkpoint_entries
+from verity_vllm.engine.profiles.engine_pin import CHECKPOINTS as MANIFEST
+from verity_vllm.engine.profiles.engine_pin import checkpoint_entries
 from verity_vllm.engine.profiles.cases import CASES
 
 __all__ = ["HF_CONFIG_DIR", "MANIFEST", "MODULE_PREFIX", "checkpoint_entries", "find_hf_config", "hf_snapshot",

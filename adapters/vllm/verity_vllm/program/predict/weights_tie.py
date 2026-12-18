@@ -459,7 +459,7 @@ COMMANDS = {"commit": CommitOptions, "verify": VerifyOptions, "pins": PinsOption
 
 
 def main(a: CommitOptions | VerifyOptions | PinsOptions) -> int:
-    from verity_vllm.config import CHECKPOINTS
+    from verity_vllm.engine.profiles.engine_pin import CHECKPOINTS
 
     if isinstance(a, CommitOptions) and a.forge_digest and not a.served_dir:
         raise UsageError("--forge-digest forges a committer's that serves other words: give --served-dir")

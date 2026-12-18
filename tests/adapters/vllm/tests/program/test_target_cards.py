@@ -8,7 +8,8 @@ import json
 
 import pytest
 
-from verity_vllm.config import ROOT, target_card, target_cc, target_num_sms, target_tokens
+from verity_vllm.config import target_card, target_cc, target_num_sms, target_tokens
+from verity_vllm.engine.profiles.engine_pin import ROOT
 from verity_vllm.options import UsageError
 from verity_vllm.definitions.registry import bf16_gemm_check as BC
 from verity_vllm.program.predict import compiled

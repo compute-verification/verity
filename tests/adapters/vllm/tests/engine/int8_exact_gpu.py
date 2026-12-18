@@ -46,7 +46,7 @@ import torch
 
 from tests.engine import ppl_oracle as O
 from tests.engine.int8_pin import PROMPTS, pin, scratch_checkpoints
-from verity_vllm.config import checkpoint_entries
+from verity_vllm.engine.profiles.engine_pin import checkpoint_entries
 from verity_vllm.engine import fp8_checkpoint as F
 from verity_vllm.engine import int8_checkpoint as I
 from verity_vllm.engine import int8_exact as E

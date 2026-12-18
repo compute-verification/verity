@@ -11,7 +11,7 @@
 #     bash adapters/vllm/verity_vllm/ops/served_build.sh
 #
 # Env:
-#   CASE                  the checkpoint role (verity_vllm.config.CHECKPOINTS), LLAMA31_8B
+#   CASE                  the checkpoint role (verity_vllm.engine.profiles.engine_pin.CHECKPOINTS), LLAMA31_8B
 #   CKPT_REPO, CKPT_REV   the checkpoint's directory and revision under $HF_HOME/hub, read offline
 #   VERITY_BENCH_VENV     the Python environment with CUDA torch and vLLM
 #   HF_HOME               the Hugging Face cache, default /workspace/hf

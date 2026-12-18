@@ -28,8 +28,9 @@ from tests import fake_vllm
 from verity import hooks as H
 from verity.protocols.accounting.scheme import Lacks
 from verity_vllm import config, messages
+from verity_vllm.engine.profiles import engine_pin
 from verity_vllm import llm as L
-from verity_vllm.config import EnginePin
+from verity_vllm.engine.profiles.engine_pin import EnginePin
 from verity_vllm.engine import handle
 from verity_vllm.engine.profiles import engine_classes as EC
 from verity_vllm.errors import Refused
@@ -79,7 +80,7 @@ def test_options_default_to_the_documented_values():
 
 
 def test_every_supported_option_is_documented():
-    readme = (config.ROOT / "README.md").read_text()
+    readme = (engine_pin.ROOT / "README.md").read_text()
     for name in L.SUPPORTED:
         assert f"``{name}``" in L.LLM.__doc__, name
         assert f"`{name}`" in readme, name
@@ -144,7 +145,7 @@ def built(monkeypatch):
 
 def test_the_engine_is_built_from_the_pin_with_only_the_options_set(built):
     llm = L.LLM(*LLAMA[:1], revision=LLAMA[1])
-    assert built == {"checkpoints": config.CHECKPOINTS, "max_num_seqs": 8, "case": "LLAMA32_1B", "engine_args": {},
+    assert built == {"checkpoints": engine_pin.CHECKPOINTS, "max_num_seqs": 8, "case": "LLAMA32_1B", "engine_args": {},
                      "execution": "bi-eager"}
     assert llm.engine_record["pin"]["case"] == "LLAMA32_1B"
     assert llm.engine_record["env_flags"] == {"F": "1"}
@@ -563,4 +564,4 @@ def test_class_g_reaches_vllms_engine_args_and_is_read_back_from_its_scheduler_c
 @pytest.mark.parametrize("statement", ["import verity_vllm", "from verity_vllm import target_of"])
 def test_importing_the_package_loads_neither_torch_nor_vllm(statement):
     code = f"import sys; {statement}; assert not {{'torch', 'vllm'}} & set(sys.modules), sorted({{'torch', 'vllm'}} & set(sys.modules))"
-    subprocess.run([sys.executable, "-c", code], check=True, cwd=config.ROOT)
+    subprocess.run([sys.executable, "-c", code], check=True, cwd=engine_pin.ROOT)

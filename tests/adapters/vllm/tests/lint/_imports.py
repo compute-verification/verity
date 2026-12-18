@@ -48,6 +48,7 @@ LAYER = {
     "verity_vllm.engine.collectives": "collectives",
     "verity_vllm.config": "config",
     "verity_vllm.target_family": "config",                     # -> config.py
+    "verity_vllm.engine.profiles.engine_pin": "config",        # the checkpoint pins; imports nothing from verity_vllm
     "verity_vllm.engine.hooks": "core",                        # the patch owner; imports nothing from verity_vllm
     "verity_vllm.engine.env": "core",                          # the vLLM env pins; imports nothing from verity_vllm
     "verity_vllm.settings": "core",                            # the environment's registry; imports nothing from verity_vllm

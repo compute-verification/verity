@@ -24,7 +24,7 @@ import pytest
 pytest.importorskip("torch")
 
 from tests import fake_vllm
-from verity_vllm import config
+from verity_vllm.engine.profiles import engine_pin
 from verity_vllm.acquire import served_artifact as SA
 from verity_vllm.acquire.inductor_templates import Unmodelled
 from verity_vllm.acquire.sources import served_compiled_source
@@ -216,7 +216,7 @@ def _before_the_committer(run: _Run, **engine: Any) -> list[tuple[Any, ...]]:
     """What a run asks until the served switches are judged."""
     args = {"max_num_seqs": 8, "case": "A-CASE", "execution": "compiled",
             "engine_args": {"seed": 3, "gpu_memory_utilization": 0.3, "kv_cache_memory_bytes": 4 << 30}, **engine}
-    return [("install_hooks",), ("build_engine", (config.CHECKPOINTS,), args), ("note_engine", "the model"), ("facts_of", run.engine),
+    return [("install_hooks",), ("build_engine", (engine_pin.CHECKPOINTS,), args), ("note_engine", "the model"), ("facts_of", run.engine),
             ("collective_rpc", SW.read_rank), ("record", RANKS, SW.declared({**WORKLOAD, "execution": "compiled"}))]
 
 

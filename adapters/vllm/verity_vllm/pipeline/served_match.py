@@ -43,7 +43,7 @@ logger = init_logger(__name__)
 
 @dataclass(frozen=True, kw_only=True)
 class Options:
-    case: str = option("--case", help="the checkpoint role (verity_vllm.config.CHECKPOINTS)")
+    case: str = option("--case", help="the checkpoint role (verity_vllm.engine.profiles.engine_pin.CHECKPOINTS)")
     workload: str = option("--workload", type=workload_arg, help="sweep workload json: requests with prompt_token_ids, max_tokens, arrive_step")
     out: str = option("--out", help="the output directory")
     build_of_record: str | None = option("--build-of-record", default=None, help="a served Build whose autotune winners seed this process "
@@ -240,6 +240,7 @@ def main(a: Options) -> int:
     from vllm import SamplingParams
 
     from verity_vllm import config
+    from verity_vllm.engine.profiles import engine_pin
     from verity_vllm.acquire.inductor_templates import Unmodelled
     from verity_vllm.acquire.sources import served_compiled_source as S
     from verity_vllm.commit.committer.native_collect import NativeCollectCommitter
@@ -260,7 +261,7 @@ def main(a: Options) -> int:
 
     src = S.ServedCompiledSource()
     src.install_hooks()
-    eng = va.build_engine(config.CHECKPOINTS, max_num_seqs=a.max_num_seqs, case=a.case, execution="compiled",
+    eng = va.build_engine(engine_pin.CHECKPOINTS, max_num_seqs=a.max_num_seqs, case=a.case, execution="compiled",
                           engine_args={**config.RowEngine.of(wl).args, "gpu_memory_utilization": a.gpu_memory_utilization,
                                        "kv_cache_memory_bytes": a.kv_cache_gib << 30})
     src.note_engine(eng.model)

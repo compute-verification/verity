@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.config import checkpoint_entries
+from verity_vllm.engine.profiles.engine_pin import checkpoint_entries
 from verity_vllm.engine import int8_checkpoint as I
 
 PROMPTS = ["The capital of France is", "def fibonacci(n):\n    \"\"\"Return the n-th Fibonacci number.\"\"\"\n",

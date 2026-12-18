@@ -4,7 +4,7 @@ An int8 pin is a recipe pin (`engine.int8_checkpoint`, `verity-int8-channel127/v
 pin (BF16, or FP8-block for v3) and keeps its shard names; its revision is the recipe's digest of the made files, its made config
 is the recipe's transform of the base config wherever that is shipped (`profiles/hf_configs/<BASE ROLE>.config.json`; v3's
 reads the made tensors too, so offline only its base is checked to be one v3 reads), and it resolves under the pins' HF cache
-like a hub snapshot.  Int8 pins live only in the sibling manifest, which `config.checkpoint_entries` reads after `checkpoints.json`.
+like a hub snapshot.  Int8 pins live only in the sibling manifest, which `engine_pin.checkpoint_entries` reads after `checkpoints.json`.
 The shard bytes themselves are checked where they are made: `verity-vllm int8-checkpoint make --role ROLE`."""
 from __future__ import annotations
 
@@ -13,12 +13,7 @@ import json
 
 import pytest
 
-from verity_vllm.config import (
-    CHECKPOINTS,
-    checkpoint_entries,
-    checkpoints_hf_home,
-    sibling_manifests,
-)
+from verity_vllm.engine.profiles.engine_pin import CHECKPOINTS, checkpoint_entries, checkpoints_hf_home, sibling_manifests
 from verity_vllm.engine import fp8_checkpoint as F
 from verity_vllm.engine import int8_checkpoint as I
 from verity_vllm.engine.profiles import dense_generic as dg

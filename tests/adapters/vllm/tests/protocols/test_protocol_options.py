@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from verity_vllm import config, errors
+from verity_vllm.engine.profiles import engine_pin
 from verity_vllm import llm as L
 from verity_vllm import protocols as PO
 from verity_vllm.engine import hooks
@@ -413,7 +414,7 @@ def test_with_no_protocols_the_commit_path_is_a_no_op(tmp_path):
     """With `target.protocols` unset: `at_commit` is None and imports no adapter, `into_verdict` leaves the verdict
     byte-identical and writes nothing, and `weights_view` is the model itself.  In a fresh process, so no other test's
     imports count."""
-    subprocess.run([sys.executable, "-c", DEFAULT_PATH, str(tmp_path)], check=True, cwd=config.ROOT)
+    subprocess.run([sys.executable, "-c", DEFAULT_PATH, str(tmp_path)], check=True, cwd=engine_pin.ROOT)
     assert list(tmp_path.iterdir()) == []
 
 

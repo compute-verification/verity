@@ -21,14 +21,14 @@ from typing import Any
 
 import numpy as np
 
-from verity_vllm import config as C
+from verity_vllm.engine.profiles import engine_pin
 from verity_vllm.records.schema_ids import INT8_K_SCALES_SCHEMA
 
 __all__ = ["MANIFEST", "entry", "table", "with_entry"]
 
 RECIPE = "verity-int8-kscale-amax/v0"
 SCHEMA = INT8_K_SCALES_SCHEMA
-MANIFEST = C.MANIFESTS / "int8-k-scales.json"
+MANIFEST = engine_pin.MANIFESTS / "int8-k-scales.json"
 TOP = 127
 SCALE_FLOOR = 1e-30
 _LAYER = re.compile(r"(?:^|\.)layers\.(\d+)\.")
