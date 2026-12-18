@@ -1,0 +1,242 @@
+"""The serve tax: one supported configuration served by vLLM's OpenAI server plain and with the adapter recording, on the
+same requests and seed; then the recorded epoch closed, the blocks asked for materialized and the values released."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import random
+import signal
+import subprocess
+import sys
+import time
+import urllib.request
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+ARMS = ("plain", "recording")
+
+
+def parse(argv: Sequence[str]) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--configuration", required=True, help="a name in adapters/vllm/supported.toml")
+    ap.add_argument("--checkpoint", type=Path, required=True, help="the configuration's checkpoint directory")
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--requests", type=int, default=64)
+    ap.add_argument("--concurrency", type=int, default=16)
+    ap.add_argument("--prompt-tokens", type=int, default=512)
+    ap.add_argument("--output-tokens", type=int, default=128)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--every-steps", type=int, default=256, help="the recorder's steps between two boundaries")
+    ap.add_argument("--advice-bits", type=int, default=1 << 32, help="the registered cap on an epoch's advice")
+    ap.add_argument("--blocks", default="0", help="the epoch's blocks to materialize, by index: I,J,... or all")
+    ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--startup-s", type=float, default=3600.0)
+    a = ap.parse_args(argv)
+    for name in ("requests", "concurrency", "prompt_tokens", "output_tokens", "every_steps", "advice_bits"):
+        if getattr(a, name) < 1:
+            ap.error(f"--{name.replace('_', '-')} is a positive integer")
+    return a
+
+
+def flags(arguments: Mapping[str, Any]) -> list[str]:
+    """vLLM's engine arguments as its server's command-line flags: a mapping as JSON, a bool as the flag or its
+    ``--no-`` form, None left out."""
+    out: list[str] = []
+    for key, value in arguments.items():
+        flag = "--" + key.replace("_", "-")
+        if value is None:
+            continue
+        if isinstance(value, bool):
+            out.append(flag if value else "--no-" + flag[2:])
+        elif isinstance(value, Mapping):
+            out += [flag, json.dumps(value, sort_keys=True)]
+        else:
+            out += [flag, str(value)]
+    return out
+
+
+def serving(arguments: Mapping[str, Any], capture_sizes: Sequence[int]) -> dict[str, Any]:
+    """The served engine's arguments: ``arguments`` with CUDA graphs captured at ``capture_sizes``, eager where none."""
+    if not capture_sizes:
+        return {**arguments, "enforce_eager": True}
+    compilation = dict(arguments.get("compilation_config") or {})
+    return {**arguments, "compilation_config": {**compilation, "cudagraph_capture_sizes": list(capture_sizes)}}
+
+
+def environment(base: Mapping[str, str], configured: Mapping[str, str], invariant: tuple[str, str], plugin: str,
+                record: str | None) -> dict[str, str]:
+    """An arm's server environment: ``base`` with the configuration's variables and its batch-invariance setting, and
+    the recorder plugin's variable ``plugin`` set to ``record``, or unset for the plain arm."""
+    env = {**base, **configured, invariant[0]: invariant[1]}
+    env.pop(plugin, None)
+    return env if record is None else {**env, plugin: record}
+
+
+def recording(configuration: str, store: Path, every_steps: int) -> str:
+    """The recorder plugin's setting."""
+    return json.dumps({"configuration": configuration, "store": str(store), "every_steps": every_steps}, sort_keys=True)
+
+
+def bodies(model: str, count: int, prompt_tokens: int, output_tokens: int, vocab: int, seed: int) -> list[dict]:
+    """The workload: ``count`` completion requests of ``prompt_tokens`` token ids drawn from ``seed``, each decoding
+    exactly ``output_tokens`` greedily under its own seed."""
+    draw = random.Random(seed)
+    return [{"model": model, "prompt": [draw.randrange(vocab) for _ in range(prompt_tokens)],
+             "max_tokens": output_tokens, "min_tokens": output_tokens, "ignore_eos": True, "temperature": 0.0,
+             "seed": seed + i} for i in range(count)]
+
+
+def quantile(xs: Sequence[float], q: float) -> float:
+    s = sorted(xs)
+    k = (len(s) - 1) * q
+    lo, hi = math.floor(k), math.ceil(k)
+    return s[lo] + (s[hi] - s[lo]) * (k - lo)
+
+
+def summary(served: Sequence[tuple[float, int]], wall_s: float) -> dict[str, float]:
+    """An arm's figures from each request's (latency in seconds, output tokens) and the pass's wall time."""
+    latencies = [s for s, _ in served]
+    tokens = sum(n for _, n in served)
+    return {"requests": len(served), "output_tokens": tokens, "wall_s": wall_s, "tokens_per_s": tokens / wall_s,
+            "latency_p50_s": quantile(latencies, 0.5), "latency_p90_s": quantile(latencies, 0.9),
+            "latency_max_s": max(latencies)}
+
+
+def cost(plain: Mapping[str, float], recorded: Mapping[str, float]) -> dict[str, float]:
+    """The recording arm over the plain one: its throughput and latencies as ratios, and the extra serving time a
+    token in percent."""
+    return {"throughput_ratio": recorded["tokens_per_s"] / plain["tokens_per_s"],
+            "latency_p50_ratio": recorded["latency_p50_s"] / plain["latency_p50_s"],
+            "latency_p90_ratio": recorded["latency_p90_s"] / plain["latency_p90_s"],
+            "extra_percent": 100.0 * (plain["tokens_per_s"] / recorded["tokens_per_s"] - 1.0)}
+
+
+def chosen(text: str, count: int) -> list[int]:
+    """The block indices ``text`` names (``all``, or ``I,J,...``) among ``count``; ValueError for one out of range."""
+    if text == "all":
+        return list(range(count))
+    picked = [int(x) for x in text.split(",")]
+    if bad := [i for i in picked if not 0 <= i < count]:
+        raise ValueError(f"--blocks {bad}: the epoch has {count} blocks")
+    return picked
+
+
+def vocab(checkpoint: Path) -> int:
+    return int(json.loads((checkpoint / "config.json").read_text())["vocab_size"])
+
+
+def post(port: int, body: Mapping[str, Any]) -> dict:
+    request = urllib.request.Request(f"http://127.0.0.1:{port}/v1/completions", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(request, timeout=3600) as r:  # noqa: S310
+        return json.loads(r.read())
+
+
+def drive(port: int, requests: Sequence[Mapping[str, Any]], concurrency: int) -> dict[str, float]:
+    def one(body: Mapping[str, Any]) -> tuple[float, int]:
+        start = time.monotonic()
+        tokens = post(port, body)["usage"]["completion_tokens"]
+        return time.monotonic() - start, tokens
+
+    start = time.monotonic()
+    with ThreadPoolExecutor(concurrency) as pool:
+        served = list(pool.map(one, requests))
+    return summary(served, time.monotonic() - start)
+
+
+def launch(arguments: Mapping[str, Any], env: Mapping[str, str], port: int, log: Path, startup_s: float) -> subprocess.Popen:
+    argv = [sys.executable, "-m", "vllm.entrypoints.openai.api_server", "--port", str(port), *flags(arguments)]
+    server = subprocess.Popen(argv, env=dict(env), stdout=log.open("w"), stderr=subprocess.STDOUT, start_new_session=True)
+    deadline = time.monotonic() + startup_s
+    while time.monotonic() < deadline:
+        if server.poll() is not None:
+            raise RuntimeError(f"the server exited {server.returncode} before it was ready ({log})")
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as r:
+                if r.status == 200:
+                    return server
+        except OSError:
+            pass
+        time.sleep(1.0)
+    stop(server)
+    raise RuntimeError(f"the server was not ready in {startup_s:g} s ({log})")
+
+
+def stop(server: subprocess.Popen, grace_s: float = 120.0) -> None:
+    if server.poll() is None:
+        server.send_signal(signal.SIGINT)
+        try:
+            server.wait(grace_s)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait()
+    try:
+        os.killpg(server.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def close(end_epoch: Callable[[], None], step: Callable[[], object], tries: int = 30) -> None:
+    """End the epoch: serving closes it at its next step, so one request is sent each time it is still open."""
+    from verity_vllm.errors import Refused
+
+    for _ in range(tries):
+        try:
+            end_epoch()
+            return
+        except Refused as e:
+            if e.reason != "epoch-open":
+                raise
+        step()
+    raise RuntimeError(f"serving did not close the epoch in {tries} steps")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    a = parse(sys.argv[1:] if argv is None else argv)
+    from verity_vllm import Adapter
+    from verity_vllm.configuration import Mode, load
+    from verity_vllm.recorder.pins import BATCH_INVARIANT
+    from verity_vllm.recorder.plugin import ENV
+    from verity_vllm.replay.engine import Engine, arguments
+
+    configuration = load(a.configuration)
+    served = serving(arguments(configuration), configuration.capture_sizes)
+    invariant = (BATCH_INVARIANT, "1" if configuration.mode is Mode.BATCH_INVARIANT else "0")
+    requests = bodies(served["model"], a.requests, a.prompt_tokens, a.output_tokens, vocab(a.checkpoint), a.seed)
+    a.out.mkdir(parents=True, exist_ok=True)
+    store = a.out / "store"
+    adapter = Adapter(configuration, store, a.checkpoint, Engine, a.advice_bits)
+    epoch = adapter.begin_epoch()
+    result: dict[str, Any] = {"configuration": configuration.name, "workload": {
+        k: getattr(a, k) for k in ("requests", "concurrency", "prompt_tokens", "output_tokens", "seed")}}
+    for arm in ARMS:
+        record = None if arm == "plain" else recording(configuration.name, store, a.every_steps)
+        env = environment(os.environ, configuration.environment, invariant, ENV, record)
+        server = launch(served, env, a.port, a.out / f"{arm}.log", a.startup_s)
+        try:
+            result[arm] = drive(a.port, requests, a.concurrency)
+            if arm == "recording":
+                start = time.monotonic()
+                close(epoch.end_epoch, lambda: post(a.port, {**requests[0], "max_tokens": 1, "min_tokens": 1}))
+                result["end_epoch_s"] = time.monotonic() - start
+        finally:
+            stop(server)
+    result["cost"] = cost(result["plain"], result["recording"])
+    blocks = epoch.blocks
+    picked = [blocks[i] for i in chosen(a.blocks, len(blocks))]
+    start = time.monotonic()
+    epoch.materialize_io(picked)
+    result["materialize"] = {"blocks": len(blocks), "materialized": len(picked), "seconds": time.monotonic() - start}
+    epoch.release_values()
+    (a.out / "result.json").write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")
+    print(json.dumps(result["cost"], sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -29,7 +29,6 @@ ALLOWED: dict[str, str] = {
     "tools/verity/lean/": "the Lean check, which builds in scratch trees of its own under its own tree locks",
     "tests/tools/": "the tools' tests: command lines the tools classify, stub `lake`s and scratch copies of fixtures",
     "tools/check/pins.py": "a pin's regeneration command, run by hand (`pins.py --write`), never by a suite",
-    "adapters/vllm/tools/served_run/local_gate.py": "builds in the tree it extracts for the gate, which nothing else builds in",
     **{f"tests/verity/protocols/proof/flock/prover/{f}": FLOCK_SUITE for f in (
         "test_flock_rows_vectors.py", "test_lean_coin_open.py", "test_lean_coin_tree.py",
         "test_lean_forged_proofs.py", "test_lean_hello.py", "test_lean_hidden_outputs.py", "test_lean_identifier.py",

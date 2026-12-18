@@ -66,7 +66,6 @@
   "benchmarks/one_stage/interfaces/verity_e2e_demo/block_record.py": 2,
   "benchmarks/one_stage/onsite_record.py": 5,
   "benchmarks/one_stage/served_verdicts.py": 6,
-  "benchmarks/serve_tax/serve_tax.py": 11,
   "benchmarks/spot_figures/cards.py": 2,
   "benchmarks/spot_figures/figure1.py": 1,
   "benchmarks/spot_figures/figure6.py": 10,
@@ -149,8 +148,6 @@
   "benchmarks/pouw/served_zk/statement_torch.py": 1,
   "benchmarks/property_redteam/demo.py": 1,
   "benchmarks/property_redteam/squaring.py": 1,
-  "benchmarks/serve_tax/cell_shim.py": 3,
-  "benchmarks/serve_tax/serve_tax.py": 2,
   "benchmarks/spot_figures/cards.py": 1,
   "benchmarks/spot_figures/figure1.py": 1,
   "benchmarks/verifier_cost/ledger_replay/replays.py": 1,
@@ -189,10 +186,8 @@
   "wiringOf": 0
  },
  "toolkit_paths": {
-  "adapters/vllm/tools/served_run/placement.toml": 2,
   "benchmarks/one_stage/zk_cost.sh": 1,
   "benchmarks/pouw/harness/jobs/toolkit.sh": 1,
-  "benchmarks/replay_ladder/run.sh": 1,
   "infra/vcf/vcf-bench.sh": 1,
   "verity/protocols/proof/flock/prover/cuda_chunk_patch.py": 1,
   "verity/protocols/proof/flock/prover/pod/20-gpu-link.sh": 1,

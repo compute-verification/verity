@@ -1,4 +1,3 @@
-import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -32,7 +31,7 @@ def run(tmp_path, shapes, timed):
 
 
 @pytest.mark.parametrize("shapes", ["decode", "prefill"])
-def test_units_are_read_by_priced_at_every_shape(tmp_path, shapes):
+def test_units_are_read_by_table_at_every_shape(tmp_path, shapes):
     ok, doc = run(tmp_path, shapes, units.lines(shapes, stub()))
     assert ok and doc["kind"] == units.KIND and doc["validation"]["status"] == "passed"
     assert doc["workload_fingerprint"]["shapes"] == shapes and doc["measurement_files"] == ["out/units.jsonl"]
@@ -69,7 +68,7 @@ def test_counters_that_count_no_long_row_fail(tmp_path):
     assert not ok and "its counters count no row longer than k" in doc["validation"]["detail"]
 
 
-def test_priced_refuses_lines_with_no_failed_time(tmp_path):
+def test_table_refuses_lines_with_no_failed_time(tmp_path):
     ok, doc = run(tmp_path, "decode", [r for r in units.lines("decode", stub()) if "forced" not in r])
     assert not ok and "times with and without a failed row" in doc["validation"]["detail"]
 
@@ -83,7 +82,4 @@ def test_the_canonical_selectors_time_as_ext_with_no_row_counters(tmp_path):
         return t
     ok, doc = run(tmp_path, "decode", units.lines("decode", timer))
     assert ok and "canonical-ext as ext" in doc["validation"]["detail"]
-    spec = importlib.util.spec_from_file_location("priced", units.PRICED)
-    priced = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(priced)
-    assert units.EXT[1] in priced.units(tmp_path / "out" / "units.jsonl")
+    assert units.EXT[1] in units.table(tmp_path / "out" / "units.jsonl")

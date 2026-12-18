@@ -8,7 +8,7 @@ RUNS=$(ls -d "$OUT"/result/runs/*/ 2>/dev/null)
 [ -n "$RUNS" ] || { echo "no run directory under $OUT/result/runs: nothing to publish" >&2; exit 6; }
 # the local store stays on /data, never the pod's /root
 # with the names custody keeps private, which it reads from the tree (research.store.private's TREE_NAMES)
-NAMES=tree/adapters/vllm/verity_vllm/pipeline/private_names.json
+NAMES=tree/tools/research/src/research/store/private_names.json
 R=$(mktemp -d -p /data/vcf) && tar -C "$R" -xzf "$SEND" tree/tools/research "$NAMES" || { echo "no tools/research or $NAMES in $SEND" >&2; rm -rf "$R"; exit 6; }
 rc=0
 for d in $RUNS; do

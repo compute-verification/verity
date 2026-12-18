@@ -36,8 +36,6 @@ EXEMPT = {
     ("tools/research/src/research/queue.py", "tools/verity/lean/headers.py"):
         "the Lean header reader the codemod reads with, which lands with it: `on_modules` reads a tree's roots with it; the "
         "tooling drops this entry",
-    ("tools/check/post_train.py", "tools/verity/check/check.py"):
-        "the check's path in the store's records of shards from before the move, by which post_train still finds them",
     ("tools/research/src/research/pods/nebius/slot_only.py", "tools/verity/check/"):
         "the directory a machine's own slot.py stays in and a tree from before the move runs the check from, both of which a "
         "run's command still names",

@@ -2,9 +2,7 @@
 # `verity/protocols/accounting/memory/poub/verifier/session/verifier.py`, their wire `wire.py` beside it) and the prover's
 # (`prover.py`, its GPU backend `device.py` and `session.cu`). Not a package: `run.sh` runs both on a GPU node, and the suite
 # runs both over a loopback socket with the driver's reference as the prover's backend
-# (`uv run tools/check/suites.py benchmarks/poub_session`). `serve.py` is vLLM serving as the prover, which
-# `tests/test_vllm_serve.py` runs where vLLM, a GPU and the vLLM integration's `StoreBackend` are; `run.sh`'s served
-# lines (SERVE=tiny, SERVE=row) run on a node of stubs, with no GPU, in `tests/test_run_serve.py`. `auditor_line.py`
+# (`uv run tools/check/suites.py benchmarks/poub_session`). `auditor_line.py`
 # reads a gate run's memory line on the auditor's clock, computed by the Lean verifier (its `line` request) and held
 # exactly to `line.py`'s: each group's coin and last root from the challenger's signed
 # release log, read through the auditor's ledger, the verifier's stamps only a cross-check; it credits a session only when
@@ -29,7 +27,6 @@ untraced = [
     "test_host_read_tiers.py",
     "test_lease.py",
     "test_live_verifier_host.py",
-    "test_run_serve.py",
     "test_session.py",
     "test_store_layout.py",
 ]
@@ -74,30 +71,22 @@ inputs = ["verity/lean_process.py", "verity/protocols/accounting/memory/poub/pro
           "verity/site/__init__.py", "verity/site/device.py", "calibration/hardware/cards", "calibration/hardware/nodes",
           # sheets.py: each GPU's maximum squaring rate from the reference, its clock and the host's rate
           "calibration/rate_squaring/gamma.py",
-          # test_run_serve.py: a node's machine properties by the harness kit's `MACHINE_PROPERTIES`
-          "benchmarks/harness/verity_bench/__init__.py", "benchmarks/harness/verity_bench/kit.py",
-          "benchmarks/harness/verity_bench/kit_report.py", "benchmarks/harness/verity_bench/settings.py", "tools/config/verity_config",
           # the ledger and credit checks' Lean verifier, `spot-verifier` (`coins.lean_answer`), with the
           # interface its package requires
           "verity/protocols/proof/spot", "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/protocols/lake-manifest.json", "verity/runtime/lean", "verity/protocols/proof/recursion/verifier/lean", "verity/site/lean", "verity/protocols/accounting/verifier/lean",
           # test_challengers.py: challengers.Gate against the auditor device's gate, its sessions served by serve.py
           "verity/protocols/run/verifier/live_challenger/auditor.py", "verity/protocols/run/verifier/live_challenger/host.json", "verity/protocols/run/verifier/live_challenger/serve.py",
           "tests/verity/protocols/run/verifier/live_challenger/stub_serve.py",
-          "adapters/vllm/verity_vllm/base/settings.py", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/dispatch/config.py", "adapters/vllm/verity_vllm/dispatch/protocol_set.py", "adapters/vllm/verity_vllm/check/__init__.py", "adapters/vllm/verity_vllm/models/workloads.py", "adapters/vllm/verity_vllm/base/options.py",
-          "adapters/vllm/verity_vllm/recorder", "adapters/vllm/verity_vllm/replay", "adapters/vllm/verity_vllm/dispatch", "adapters/vllm/verity_vllm/models", "adapters/vllm/verity_vllm/base/__init__.py",
           "verity/protocols/__init__.py",
           # auditor_line.py: a line whose summed error is 1 or more holds no share, by the reporting grid's one rule
           "verity/protocol.py", "verity/protocols/proof/__init__.py",
           "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/compute/__init__.py", "verity/protocols/accounting/memory/__init__.py", "verity/protocols/accounting/memory/poub/__init__.py",
           "verity/protocols/run/__init__.py", "verity/protocols/run/verifier/__init__.py",
-          # test_run_serve.py: the kv.cu that run.sh's SERVE=row hands nvcc (rows.sh's, above) is a file of the tree
           "verity/protocols/run/verifier/live_challenger/__init__.py",
-          # test_vllm_serve.py: serve.py proves by PoUB's node store (`provers`: serving.prove, NodeMemory), which its
-          # CPU test loads without the adapter
           "verity/protocols/accounting/memory/poub/prover/node_store", "benchmarks/poub_session",
-          # keep.py: the private names it refuses, the vLLM integration's one list, and the one matcher it loads by path
-          "adapters/vllm/verity_vllm/base/private_names.json",
-          "adapters/vllm/verity_vllm/base/private_names.py",
+          # keep.py: the private names it refuses, the tree's one list, and the one matcher it loads by path
+          "tools/research/src/research/store/private_names.json",
+          "tools/research/src/research/store/private_names.py",
           # test_refresh_glue.py: refresh_result.py writes its result through the harness kit's writer
           "benchmarks/harness/verity_bench/__init__.py", "benchmarks/harness/verity_bench/kit.py",
           "benchmarks/harness/verity_bench/kit_report.py", "benchmarks/harness/verity_bench/settings.py",

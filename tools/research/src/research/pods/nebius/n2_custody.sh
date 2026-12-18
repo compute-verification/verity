@@ -42,7 +42,7 @@ MAX_FILES=${VY_CUSTODY_MAX_FILES:-20000}
 MAX_GB=${VY_CUSTODY_MAX_GB:-50}
 # on node 1, root's alone: the research deploy.toml installs and the Python the Jobs run with the Secret
 SRC=${VY_CUSTODY_SRC:-/workspace/custody}
-NAMES=adapters/vllm/verity_vllm/base/private_names.json   # SRC's private names, custody's floor (store.private.FLOOR_ROOTS)
+NAMES=tools/research/src/research/store/private_names.json   # SRC's private names, custody's floor (store.private.FLOOR_ROOTS)
 PYHOME=${VY_CUSTODY_PYHOME:-/workspace/custody/python}
 PY=${VY_CUSTODY_PY:-$PYHOME/cpython-3.12.14-linux-x86_64-gnu/bin/python3.12}
 LOOP=${VY_CUSTODY_LOOP:-$STATE/push.sh}

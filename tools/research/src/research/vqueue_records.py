@@ -18,7 +18,7 @@ on its node), each at its path in the tree (`lock_path`), committed on top of th
 (`lock_message`: `Lock records regenerated for #N...`, each change to what a guarantee says with the owners of what it names,
 the bookkeeping the run repaired, `Checked:` the run of `queue/<sha12>` and `Regenerated:` the files) as the queue
 (`Queue.identity`: the author its repository's rules name, else `queue.IDENTITY`), and
-vouched for by the merge gate against the run (`unvouched`, `merge.regenerated_parent`), so post_train reads it as a lock
+vouched for by the merge gate against the run (`unvouched`, `merge.regenerated_parent`), so the gate reads it as a lock
 commit, and neither reads who made it; the loop tells the bookkeeping the run repaired (`bookkeeping_told`: to `lean` and
 each owner a warning names).  A run
 that regenerated nothing, or only the records the candidate holds, makes none, and the candidate is checked as built.  It is
@@ -82,8 +82,8 @@ def lock_checked(rid: str, into: str, tip: str) -> str:
 
 def lock_message(prs: str, rid: str, into: str, tip: str, warned: list[str], files: list[str],
                  changed: Iterable[str] = (), onto: str | None = None) -> str:
-    """A lock commit's message (`commit`), which the merge gate (`merge.regenerated_parent`), the loop (`LOCK_SUBJECT`) and
-    post_train read: `Lock records regenerated for PRS`, what its records change of what a
+    """A lock commit's message (`commit`), which the merge gate (`merge.regenerated_parent`) and the loop (`LOCK_SUBJECT`)
+    read: `Lock records regenerated for PRS`, what its records change of what a
     guarantee says (``changed``, which the spec DM shows once they land), the bookkeeping the lock run repaired (``warned``,
     each a warning for the next PR to fix), with ``onto`` the tree they were carried onto from ``tip``, its `Checked:` line
     (`lock_checked`) and `Regenerated: FILES`."""

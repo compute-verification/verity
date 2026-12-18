@@ -359,8 +359,7 @@ def test_a_records_commit_is_held_while_a_lock_whose_owners_it_names_cant_be_rea
 
 def test_the_records_commit_is_a_lock_commit_on_the_candidate_which_the_merge_gate_vouches_for(world, monkeypatch):
     """The records the run regenerated, committed on top of the candidate as a lock commit (`lock_message`, `queue.IDENTITY`),
-    in a scratch index: the clone's checkout, index and refs stay as they are.  The gate vouches for it against the run, and
-    post_train reads its trailers."""
+    in a scratch index: the clone's checkout, index and refs stay as they are.  The gate vouches for it against the run."""
     h, sha = _harness(world, monkeypatch)
     rid = start(h.d, sha)["ids"][0]
     _passes(h, rid, sha)

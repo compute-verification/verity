@@ -1,10 +1,7 @@
 """The serving profiles (`verity_bench.profiles`, `benchmarks/production.toml`): each profile's version pinned with its
-digest, the file refusing what it doesn't declare, its datasets and bounds equal to serve_tax's for the same load, and
-each model's load read on one card. No engine."""
+digest, the file refusing what it doesn't declare, and each model's load read on one card. No engine."""
 from __future__ import annotations
 
-import importlib.util
-import sys
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 
@@ -14,21 +11,11 @@ from verity_bench import profiles as P
 from verity_bench.vllm.presets import VLLM_PIN
 from verity_config import ConfigError
 
-SERVE_TAX = Path(__file__).resolve().parents[3] / "benchmarks" / "serve_tax" / "serve_tax.py"
 PINS = {
     "coding-agent": (2, "c747ee6aeba7b6c996b12d52e0e6a9a07cf7d3b32e2d17a99931a0d931454ef9"),
     "chat": (2, "d041374b054a79181c52169f457d15748cd9e6826202f89b660b5d7b7cbf1efd"),
     "fixed-size": (2, "25954da65383cb37bca95dc34d93c8e6cb2bd4cbb56e3effd515af50566e5cac"),
 }
-
-
-@pytest.fixture(scope="module")
-def S():
-    if "serve_tax" not in sys.modules:
-        spec = importlib.util.spec_from_file_location("serve_tax", SERVE_TAX)
-        sys.modules["serve_tax"] = module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-    return sys.modules["serve_tax"]
 
 
 @pytest.fixture(scope="module")
@@ -99,26 +86,6 @@ def test_each_profile_finds_its_load_over_a_ladder_of_its_own(tmp_path, doc):
 
 def test_the_file_is_at_the_trees_vllm(doc):
     assert doc.vllm == VLLM_PIN
-
-
-def test_datasets_bounds_and_shapes_are_serve_taxs(doc, S):
-    def pins(d):
-        return (d.repository, d.revision, d.file, d.bytes, d.sha512)
-
-    agent = doc.profiles["coding-agent"]
-    assert pins(agent.datasets["agentx"]) == tuple(vars(S.AGENTX).values())
-    assert pins(agent.datasets["agentx-256k"]) == tuple(vars(S.AGENTX_256K).values())
-    assert pins(doc.profiles["chat"].dataset) == tuple(vars(S.LOADS["chat"].file).values())
-    assert {name: (cut.dataset, cut.turns) for name, cut in agent.cuts.items()} == {
-        str(S.LOADS[load].context): ({S.AGENTX: "agentx", S.AGENTX_256K: "agentx-256k"}[S.LOADS[load].file],
-                                     S.LOADS[load].prompts) for load in (S.AGENTIC_256K, S.AGENTIC)}
-    assert agent.block == S.BLOCK
-    assert doc.profiles["chat"].prompts == S.LOADS["chat"].prompts
-    assert doc.profiles["fixed-size"].prompts == S.LOADS["long"].prompts
-    assert {(doc.bounds.first_token_s, doc.bounds.token_s)} == {model.slo for model in S.MODELS.values()}
-    for name, model in doc.models.items():
-        assert (model.repository, model.revision, model.served) == (
-            S.MODELS[name].repo, S.MODELS[name].revision, S.MODELS[name].served)
 
 
 def test_a_load_is_a_models_on_one_card_and_not_found_yet_is_refused(doc):
