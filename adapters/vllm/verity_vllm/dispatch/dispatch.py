@@ -57,9 +57,6 @@ def _rs(archs: tuple[str, ...], operation: str, fmt: str, mode: str, kernel: str
 #: the cards that run Ampere's tensor-core step (mma.sync m16n8k16)
 _AMPERE_STEP = ("sm_80", "sm_89")
 
-#: the card whose rows the served needs bind the MLA attention from, whatever the declared target
-SERVED_MLA_ARCH = "sm_103"
-
 ROWS: tuple[Row, ...] = (
     # sm_90: H100, H200
     _r("sm_90", "linear", "bf16", "default", "cublas", "cublas_bf16.CublasSplitKGemmWord", "b1.GemmV2",
@@ -68,7 +65,8 @@ ROWS: tuple[Row, ...] = (
        rule="bf16_gemm_check.default_cublas_route", step="dot"),
     _r("sm_90", "router_linear", "bf16", "default", "cutedsl_ll_bf16", "ll_bf16.LlBf16DotprodGemmWord", "ll_bf16.LlBf16SplitKGemmWord",
        rule="bf16_gemm_check.dispatch_sm90"),
-    _r("sm_90", "linear", "fp8_block128", "default", "flashinfer_deepgemm", "deepgemm.FlashInferFp8Linear", "deepgemm.DeepGemmFp8Linear"),
+    _r("sm_90", "linear", "fp8_block128", "default", "flashinfer_deepgemm", "deepgemm.FlashInferFp8Linear", "deepgemm.DeepGemmFp8Linear",
+       rule="deepgemm.fp8_linear_branch"),
     _r("sm_90", "attention.sparse_mla", "bf16", "default", "fa3", pinned="sparse_mla.SPARSE_MLA_GLM53"),
     _r("sm_90", "attention.sparse_mla", "fp8_kv", "default", "flashmla", pinned="flashmla_dsv32.FLASHMLA_GLM53"),
     _r("sm_90", "attention.dense_prefill", "bf16", "default", "fa3"),

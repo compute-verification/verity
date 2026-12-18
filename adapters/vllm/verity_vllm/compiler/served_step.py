@@ -28,6 +28,7 @@ from .wiring_emit import (
     Row,
     Rows,
     Run,
+    Unwired,
     by_run,
     in_loop,
     per_row,
@@ -204,9 +205,12 @@ class Step:
         from op_circuits.registry.dsa_norm import DsaRMSNorm
         s, b = self.s, self.s._bind
         H, W = s.H, s.mla.KVL + s.mla.R
-        quant, mm = (dispatch.resolve(c) for c in s._row("linear", "fp8_block128").calls)
-        (logits,), _ = dispatch.kernel(s._row("indexer.logits", "fp8"))
-        (experts,), _ = dispatch.kernel(s._row("moe_experts", "fp8_block128"))
+        row, why = s._row("linear", "fp8_block128")
+        if row is None:
+            raise Unwired(f"a call no Definition states: linear fp8_block128 ({why})")
+        if len(row.calls) != 2:
+            raise Unwired(f"linear fp8_block128 on {s.tp.sm_arch} runs {row.kernel}, one of its variants by launch, which the step's wires do not state")
+        quant, mm = (dispatch.resolve(c) for c in row.calls)
         self.quant = {K: pid(b(quant, K=K)) for K in (H, s.mla.QL, s.mla.KVL, s.mla.NH * s.mla.VH, s.mlp.width, s.moe.width)}
         self.mm: Callable[[int, int], str] = lambda K, N: pid(b(mm, K=K, N=N))
         self.shard = pid(s.shard(), **({"START": f"{s.VS}*r"} if "START=" in s.shard().id else {}))
@@ -231,7 +235,7 @@ class Step:
         self.uk = pid(s._kind("batched_gemm", B=s.mla.NH, K=s.mla.NOPE, N=s.mla.KVL, DOT=s.dot))
         self.uv = pid(s._kind("batched_gemm", B=s.mla.NH, K=s.mla.KVL, N=s.mla.VH, DOT=s.dot))
         long_ = TOPK + 1
-        self.logits_of = lambda T: pid(b(logits, N=long_, H=s.mla.indexer.heads, D=s.mla.indexer.dim), N=T)
+        self.logits_of = lambda T: pid(s._logits(long_), N=T)
         self.topk = lambda T: pid(b(dsa_topk_mask.DsaTopKRow, N=long_, TOPK=TOPK), N=T)
         self.short = pid(b(dsa.DsaTopKShortRow, TOPK=TOPK))
         self.mask = lambda N: pid(b(dsa_topk_mask.DsaTopKMask, N=2 * TOPK, TOPK=TOPK), N=N)
@@ -241,7 +245,7 @@ class Step:
         self.sparse = lambda T, NS: pid(s._sparse_mla(TOPK, 1), T=T, NS=NS)
         self.silu = {width: pid(s._kind("silu_mul", I=width)) for width in (s.mlp.width, s.moe.width)}
         self.routed_quant = pid(b(DG.Fp8GroupQuantUe8m0, K=H, G=128))
-        self.moe = pid(b(experts, E=s.moe.E, TOPK=s.moe.topk, SCALE=s.moe.scale, H=H, I=s.moe.width))
+        self.moe = pid(s._routed())
         self.res_add = pid(b(b1.ResidualAdd, N=H))
         self.select = pid(b(b1.TokenSelect, V=s.V))
         self.accept = pid(b(spec.Accept, K=s.k))

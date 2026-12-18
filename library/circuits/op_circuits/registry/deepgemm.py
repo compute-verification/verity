@@ -94,6 +94,15 @@ F_1EM10 = P.bits_of(1e-10)
 UE8M0_ROUND, UE8M0_KEEP = 0x007FFFFF, 0xFF800000
 #: the lanes and their elements of FlashInfer's warp-per-group quantiser
 FI_LANES = 32
+#: the launch tokens from which vLLM's sm_90 block-FP8 linear runs DeepGEMM rather than FlashInfer
+DEEPGEMM_FROM_TOKENS = 32
+
+
+def fp8_linear_branch(tokens: int) -> int:
+    """The variant (FlashInfer's 0, DeepGEMM's 1) vLLM's sm_90 block-FP8 linear launches at ``tokens`` launch tokens."""
+    return int(tokens >= DEEPGEMM_FROM_TOKENS)
+
+
 #: (bf16, e4m3, f32): the word types; `boolean_deepgemm` passes their bits
 WORD_TYPES = (BF16, E4M3, F32)
 

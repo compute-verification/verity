@@ -5,13 +5,14 @@ is past what this counts, the refusal in its place (`Need.gap`).
 A step runs the target model over the step's rows, its row-wise kernels at the step's launch, and, where the engine drafts
 ``k`` tokens with the model's MTP layer (vLLM's padded proposer, `observe.fold.patterns.draft`), the draft layer's first pass
 over the same rows at the same launch and k - 1 further draft passes over one row a request, launched at the capture size
-covering the requests.  Each block's kernels are the ones the target's dispatch rows name at the engine's mode: under batch
-invariance the eager launch at one rank (grouped-query attention's), at vLLM's served defaults stock vLLM's recipe for sparse
-latent attention at one rank or a tensor-parallel rank: the fp8 latent cache read by the TRT-LLM-gen sparse MLA, TRT-LLM-gen's
-ragged MHA for prompts' chunks whose rows all have at most TOPK keys, DeepGEMM's block-FP8 linears, FlashInfer's TRT-LLM MoE
-and, past one rank, its fused all-reduce norm at the launches FlashInfer takes, cuBLAS's bf16 GEMMs at the device pin's
-routes, and CUDA graphs.  Over a quantized cache vLLM has no masked MHA (its ``_is_masked_mha_available``), so a prompt's
-chunk with a row past TOPK keys runs the sparse MLA.  A later draft pass reuses the selection its first pass made for the row
+covering the requests.  Each block's kernels are the ones the target's dispatch rows name at the engine's mode, and an
+operation with no row naming a Definition there is a refusal naming the row: under batch invariance the eager launch at one
+rank (grouped-query attention's), at vLLM's served defaults stock vLLM's recipe for sparse latent attention at one rank or a
+tensor-parallel rank (on B300: the fp8 latent cache read by the TRT-LLM-gen sparse MLA, TRT-LLM-gen's ragged MHA for prompts'
+chunks whose rows all have at most TOPK keys, DeepGEMM's block-FP8 linears, FlashInfer's TRT-LLM MoE) and, past one rank,
+FlashInfer's fused all-reduce norm at the launches it takes, cuBLAS's bf16 GEMMs at the device pin's routes, and CUDA graphs.
+Over a quantized cache vLLM has no masked MHA (its ``_is_masked_mha_available``), so a prompt's chunk with a row past TOPK keys
+runs the sparse MLA.  A later draft pass reuses the selection its first pass made for the row
 it continues from (the request's last kept row, a prompt chunk's last row), so it computes no indexer.
 
 A row-wise kernel counts its launch's rows, padding included, but attention, its indexer, the norms fused into them, the fused
@@ -256,27 +257,44 @@ class ServedNeeds:
             self._memo[key] = Need(f.name, f.id)
         return self._memo[key]
 
-    @staticmethod
-    def _row(operation: str, fmt: str) -> dispatch.Row:
-        """The `dispatch.SERVED_MLA_ARCH` row of `operation` on `fmt` at vLLM's served defaults."""
-        return dispatch.dispatch(dispatch.SERVED_MLA_ARCH, operation, fmt, "default")
+    def _row(self, operation: str, fmt: str) -> tuple[dispatch.Row | None, str | None]:
+        """The target's dispatch row of ``operation`` on ``fmt`` in its mode, or None and why: no row, a refusing row, or a row
+        that names no Definition."""
+        arch = self.tp.sm_arch
+        try:
+            row = dispatch.dispatch(arch, operation, fmt, targets.mode_of(self.tp))
+        except LookupError as e:
+            return None, str(e)
+        if row.kernel is None:
+            return None, f"{operation} {fmt} on {arch}: {row.why}"
+        if not (row.variants or row.calls):
+            return None, f"{operation} {fmt} on {arch} runs {row.kernel}, whose dispatch row names no Definition"
+        return row, None
 
-    def _served(self, operation: str, fmt: str, variant: int, **statics: object) -> Need:
-        """The `_row`'s ``variant`` for `operation` on `fmt` at the row's kernel statics and ``statics``."""
-        fns, kernel = dispatch.kernel(self._row(operation, fmt))
-        return self._bind(fns[variant], **statics, **kernel)
+    def _served(self, operation: str, fmt: str, variant: int, **statics: object) -> list[Need]:
+        """The target's row of ``operation`` on ``fmt``: its calls, else its ``variant``, each at the row's kernel statics and those of
+        ``statics`` it takes; where the target has no such row, the refusal naming it."""
+        row, why = self._row(operation, fmt)
+        if row is None:
+            return [Need(operation, _id(fmt, **statics), why, "no")]
+        fns, kernel = dispatch.kernel(row)
+        given = {**statics, **kernel}
+        return [self._bind(f, **{k: v for k, v in given.items() if k in f.statics})
+                for f in tuple(dispatch.resolve(c) for c in row.calls) or (fns[variant],)]
 
-    def _sparse_mla(self, T: int, NS: int) -> Need:
+    def _sparse_mla(self, T: int, NS: int | None) -> Need:
         a = self._mla()
-        return self._served("attention.sparse_mla", "fp8_kv", 0, T=T, NS=NS, NH=a.NH, DR=a.R, DV=a.KVL, SCALE=a.scale,
-                            OSCALE=MLA_K_SCALE)
+        need, = self._served("attention.sparse_mla", "fp8_kv", 0, T=T, **({} if NS is None else {"NS": NS}), NH=a.NH, DR=a.R, DV=a.KVL,
+                             SCALE=a.scale, OSCALE=MLA_K_SCALE)
+        return need
 
     def _ragged_mha(self, C: int, T: int) -> Need:
         """The ragged MHA of a prefill row over its first T new rows, or with C context rows over them and its context."""
         a = self._mla()
         heads = dict(NH=a.NH, DN=a.NOPE, DR=a.R, DV=a.VH, SCALE=a.scale)
-        return self._served("attention.dense_prefill", "bf16", 1, C=C, T=T, **heads) if C else \
+        need, = self._served("attention.dense_prefill", "bf16", 1, C=C, T=T, **heads) if C else \
             self._served("attention.dense_prefill", "bf16", 0, T=T, LSE=False, **heads)
+        return need
 
     def _bind(self, fn: Any, **statics: object) -> Need:
         key = (fn, tuple(sorted(statics.items(), key=lambda kv: kv[0])))
@@ -437,8 +455,10 @@ class ServedNeeds:
                 for start, n in p.requests for i in range(n)]
 
     def _fp8_linear(self, M: int, K: int, N: int) -> list[tuple[Need, int]]:
-        quant, mm = (dispatch.resolve(c) for c in self._row("linear", "fp8_block128").calls)
-        return [(self._bind(quant, K=K), M), (self._bind(mm, K=K, N=N), M)]
+        """The target's block-FP8 linear at a launch of M: its row's calls, or the variant its rule picks at M."""
+        row, _ = self._row("linear", "fp8_block128")
+        variant = dispatch.resolve(row.rule)(M) if row is not None and row.rule else 0
+        return [(nd, M) for nd in self._served("linear", "fp8_block128", variant, K=K, N=N)]
 
     def _attention(self, p: _Pass, indexer: bool) -> list[tuple[Need, int]]:
         """A layer's sparse latent attention over pass ``p`` but each row's own calls: the projections at its launch, the latent
@@ -467,27 +487,32 @@ class ServedNeeds:
         """The indexer's logits and top-k of rows of ``keys`` keys each: a row past TOPK selects its top-k at its class (its mask
         and the concentrator's settings for it)."""
         from op_circuits.registry import dsa, dsa_topk_mask
-        (logits,), _ = dispatch.kernel(self._row("indexer.logits", "fp8"))
         memo, out = self._rows.setdefault("scores", {}), []
         for T in keys:
             calls = memo.get(T)
             if calls is None:
                 N = long_row_keys(T, TOPK) if T > TOPK else 0
-                calls = memo[T] = (self._bind(logits, N=T, H=self._mla().indexer.heads, D=self._mla().indexer.dim), *(
+                calls = memo[T] = (self._logits(T), *(
                     (self._bind(dsa_topk_mask.DsaTopKRow, N=T, TOPK=TOPK), self._bind(dsa_topk_mask.DsaTopKMask, N=N, TOPK=TOPK),
                      self._bind(dsa_topk_mask.DsaButterflySettings, N=N, K=TOPK)) if N else (self._bind(dsa.DsaTopKShortRow, TOPK=TOPK),)))
             out += [(nd, 1) for nd in calls]
         return out
+
+    def _logits(self, T: int) -> Need:
+        """The target's indexer logits of one query over T keys."""
+        ix = self._mla().indexer
+        need, = self._served("indexer.logits", "fp8", 0, N=T, H=ix.heads, D=ix.dim)
+        return need
 
     def _sparse(self, keys: tuple[int | range, ...], *, indexer: bool) -> list[tuple[Need, int]]:
         """The TRT-LLM-gen sparse MLA of rows of ``keys`` keys each (a range of the counts a row may have where the advice does not
         state it), at the launch's CTA bound for that many rows, each row past TOPK reading its selected rows through the
         concentrator."""
         from op_circuits.registry import dsa_topk_mask
-        from op_circuits.registry.sparse_mla_trtllm import ctas_kv
         if not keys:
             return []
-        NS = ctas_kv(len(keys), sms=int(self.tp.num_sms), max_seq_len=TOPK, top_k=TOPK)
+        row, _ = self._row("attention.sparse_mla", "fp8_kv")
+        NS = dispatch.resolve(row.rule)(len(keys), sms=int(self.tp.num_sms), max_seq_len=TOPK, top_k=TOPK) if row and row.rule else None
         W, memo, out = self._mla().KVL + self._mla().R, self._rows.setdefault(("sparse", NS), {}), []
         for T in keys:
             if isinstance(T, range):
@@ -616,12 +641,17 @@ class ServedNeeds:
         assert self.moe is not None
         return self.moe
 
+    def _routed(self) -> Need:
+        """The target's routed experts of a block-FP8 MoE."""
+        e = self._moe_block()
+        need, = self._served("moe_experts", "fp8_block128", 0, E=e.E, TOPK=e.topk, SCALE=e.scale, H=self.H, I=e.width)
+        return need
+
     def _moe(self, M: int) -> list[tuple[Need, int]]:
         from op_circuits.registry import b1
         from op_circuits.registry import deepgemm as DG
         e = self._moe_block()
-        (experts,), _ = dispatch.kernel(self._row("moe_experts", "fp8_block128"))
-        return [(self._router(M), M), (self._bind(experts, E=e.E, TOPK=e.topk, SCALE=e.scale, H=self.H, I=e.width), M),
+        return [(self._router(M), M), (self._routed(), M),
                 (self._bind(DG.Fp8GroupQuantUe8m0, K=self.H, G=128), M), *self._fp8_linear(M, self.H, 2 * e.width),
                 (self._kind("silu_mul", I=e.width), M), *self._fp8_linear(M, e.width, self.H), (self._bind(b1.ResidualAdd, N=self.H), M)]
 
