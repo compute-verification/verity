@@ -40,7 +40,7 @@ from verity_vllm.acquire import served_artifact as SA
 from verity_vllm.acquire import served_device as SD
 from verity_vllm.acquire import served_moe as SM
 from verity_vllm.acquire.inductor_templates import Unmodelled
-from verity_vllm.config import workload_arg
+from verity_vllm.check.workloads import workload_arg
 from verity_vllm.options import UsageError, option
 from verity_vllm.definitions.registry.bf16_gemm_check import device_pin
 from verity_vllm.engine.profiles import family_facts as FF

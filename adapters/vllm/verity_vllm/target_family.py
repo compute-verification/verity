@@ -33,7 +33,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from verity_vllm import settings
-from verity_vllm.config import RowEngine, target_cc, target_num_sms, target_tokens, workload_arg
+from verity_vllm.config import RowEngine, target_cc, target_num_sms, target_tokens
+from verity_vllm.check.workloads import workload_arg
 from verity_vllm.options import UsageError, option
 from verity_vllm.log import write
 from verity_vllm.records.schema_ids import TARGET_FAMILY_SCHEMA

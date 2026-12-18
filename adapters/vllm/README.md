@@ -132,7 +132,7 @@ verity_vllm/
   records/           typed stage records, one for each kind one stage writes and another reads
   ops/, pins/        pod scripts (pod_bootstrap.sh builds a GPU node's runtime at the pin, vllm_env.sh the environment
                      of another build of engine.stock.BUILDS beside it); each workload's served pin per device
-workloads/           workload files, each a fixture in the evidence store, read through config.workload_file
+workloads/           workload files, each a fixture in the evidence store, read through check.workloads.workload_file
 manifests/           checkpoint pins (checkpoints.json), workloads of record (records.json), Definitions, capture maps
 tools/               scripts run by path: ratchet_gate.py
 ~~~

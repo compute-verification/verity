@@ -7,9 +7,9 @@ from collections import Counter
 
 import pytest
 
-from verity_vllm import config
+from verity_vllm.check import workloads
 from verity_vllm.commit import capture_map as CM
-from verity_vllm.config import row_file
+from verity_vllm.check.workloads import row_file
 from verity_vllm.definitions.registry import bf16_gemm_check as BC
 from verity_vllm.engine.profiles.engine_classes import DSA_TOPK_ENV
 from verity_vllm.program.predict.common import Unexpressible
@@ -39,7 +39,7 @@ def test_a_row_that_pins_no_revision_has_no_snapshot_dir_to_write(tmp_path, monk
     engine block pins none names no dir, which is `os.path.join`'s TypeError."""
     w = json.loads(row_file(CLASS_G_ROW).read_text())
     (bare := tmp_path / "row.json").write_text(json.dumps({**w, "engine": {k: v for k, v in w["engine"].items() if k != "revision"}}))
-    monkeypatch.setattr(config, "row_file", lambda row: bare)
+    monkeypatch.setattr(workloads, "row_file", lambda row: bare)
     monkeypatch.setattr(tempfile, "mkdtemp", lambda prefix: str(tmp_path))
     with pytest.raises(TypeError, match="NoneType"):
         workload_phi(CLASS_G_ROW, "GLM53")

@@ -1,5 +1,5 @@
 """Row files (`config.RowConfig`): every file under `workloads/` loads and round-trips, a row outside it is found only in a directory
-`$VERITY_WORKLOADS` names (`config.row_file`), the flat v1 layout is refused with its fix, and the generator writes a TP row's `engine.env` NCCL_P2P_DISABLE and `engine.args.disable_custom_all_reduce` on a SYS target only, and a
+`$VERITY_WORKLOADS` names (`workloads.row_file`), the flat v1 layout is refused with its fix, and the generator writes a TP row's `engine.env` NCCL_P2P_DISABLE and `engine.args.disable_custom_all_reduce` on a SYS target only, and a
 `--shared-prefix` row's one prefix and prefix caching."""
 from __future__ import annotations
 
@@ -15,20 +15,16 @@ from tests.pipeline import tokenizers_stand_in
 from verity_vllm.config import (
     DONE_SOURCES,
     WORKLOAD_SCHEMA,
-    WORKLOADS,
     RowConfig,
     RowEngine,
     RowId,
     done_source,
-    row_file,
-    row_path,
     row_target,
     target_tokens,
     row_world,
     rows_of_record,
-    stored_workloads,
-    workload_files,
 )
+from verity_vllm.check.workloads import WORKLOADS, row_file, row_path, stored_workloads, workload_files
 from verity_vllm.engine.profiles.vllm_build import VLLM
 from verity_vllm.engine.profiles.engine_pin import ROOT
 from verity_vllm.options import UsageError

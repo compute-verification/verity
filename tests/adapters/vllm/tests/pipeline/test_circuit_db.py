@@ -21,7 +21,8 @@ from verity.circuits.evaluation.reference import evaluate
 
 from tests.program.test_running_example import make_program
 from verity_vllm.commit import capture_map as CM
-from verity_vllm.config import WORKLOADS, RowId, workload_file
+from verity_vllm.config import RowId
+from verity_vllm.check.workloads import WORKLOADS, workload_file
 from verity_vllm.options import UsageError
 from verity_vllm.pipeline import circuit_db, cli, epoch
 from verity_vllm.pipeline import config_record as CR

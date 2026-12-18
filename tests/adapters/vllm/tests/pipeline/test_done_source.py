@@ -12,6 +12,7 @@ import pytest
 
 from tests.pipeline.test_global_program_regress import _derived_dir, _manifest
 from verity_vllm import config as C
+from verity_vllm.check import workloads
 from verity_vllm.pipeline import global_program as gp
 from verity_vllm.pipeline import workload as W
 
@@ -27,7 +28,7 @@ def _of_record(monkeypatch, tmp_path, *rows: str) -> None:
 
 
 def _row_file(row: str) -> dict:
-    return json.loads((C.WORKLOADS / f"{row}.json").read_text())
+    return json.loads((workloads.WORKLOADS / f"{row}.json").read_text())
 
 
 def test_every_row_of_record_is_done_at_its_public_cap():

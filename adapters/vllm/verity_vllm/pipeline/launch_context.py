@@ -31,7 +31,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from verity_vllm.config import workload_arg
+from verity_vllm.check.workloads import workload_arg
 from verity_vllm.options import option
 from verity_vllm.engine.arrivals import realized_arrive_steps
 from verity_vllm.pipeline.cli import write

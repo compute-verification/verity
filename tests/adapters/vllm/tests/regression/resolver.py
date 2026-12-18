@@ -41,7 +41,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.config import workload_file
+from verity_vllm.check.workloads import workload_file
 
 from . import store_io
 
@@ -268,7 +268,7 @@ class Row:
 
     def workload(self) -> Path:
         """The declared workload manifest (`adapters/vllm/workloads/<row>.json`, fetched by its art id and checked against its
-        digest, `config.workload_file`)."""
+        digest, `workloads.workload_file`)."""
         p = workload_file(VLLM_ROOT / "workloads" / f"{self.key}.json")
         if not p.is_file():
             raise NotResolvable(f"{self.key}: workload manifest {p} not in this tree")

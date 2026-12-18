@@ -76,7 +76,7 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "tools/config/verity_c
           "verity/circuits/kernels", "verity/commitments/randomness", "verity/protocols/proof/flock/prover/python", "verity/commitments/periods",
           "calibration/hardware/cards", "calibration/hardware/architectures",
           "tools/config/verity_config",
-          "adapters/vllm/verity_vllm/settings.py", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/config.py", "adapters/vllm/verity_vllm/options.py",
+          "adapters/vllm/verity_vllm/settings.py", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/config.py", "adapters/vllm/verity_vllm/check/__init__.py", "adapters/vllm/verity_vllm/check/workloads.py", "adapters/vllm/verity_vllm/options.py",
           "adapters/vllm/verity_vllm/commit/__init__.py", "verity/commitments/periods/hiding.py",
           "adapters/vllm/verity_vllm/pipeline/__init__.py", "adapters/vllm/verity_vllm/pipeline/commit_coins.py",
           "verity/commitments/periods/rows.py", "adapters/vllm/verity_vllm/errors.py",

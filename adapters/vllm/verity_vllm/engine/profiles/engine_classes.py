@@ -29,18 +29,18 @@ from functools import cache
 from typing import Any
 
 from verity_vllm.engine.profiles.dense_generic import pinned_hf_config
-from verity_vllm.config import row_world, stored_workloads
+from verity_vllm.config import row_world
 from verity_vllm.engine.profiles.devices import class_device_name
 from verity_vllm.errors import Refused
 from verity_vllm.target_family import device_token_of_row
 
 
 @cache
-def rows_device_names(checkpoint: str, world: int) -> tuple[str, ...]:
+def rows_device_names(stored: tuple[str, ...], checkpoint: str, world: int) -> tuple[str, ...]:
     """The names the cards report that the stored rows of ``checkpoint`` (their ids' first two fields) at TP ``world`` name
-    (`config.stored_workloads`, each id's target token, `devices.class_device_name`), sorted; `Refused` where they name none, or
-    a card no GPU card file states one reported name of."""
-    rows = [n.removesuffix(".json") for n in stored_workloads() if n.startswith(f"{checkpoint}__")]
+    (``stored``, the workloads table's file names: `check.workloads.stored_workloads`; each id's target token,
+    `devices.class_device_name`), sorted; `Refused` where they name none, or a card no GPU card file states one reported name of."""
+    rows = [n.removesuffix(".json") for n in stored if n.startswith(f"{checkpoint}__")]
     tokens = sorted({str(device_token_of_row(r)) for r in rows if row_world(r) == world})
     if not tokens:
         raise Refused(f"the stored rows of {checkpoint} at TP{world} name no card", what="an engine class's card")
@@ -91,9 +91,9 @@ def of(name: str) -> tuple[dict[str, Any], dict[str, int], dict[str, int], str]:
     return CLASSES[name]
 
 
-def devices(name: str) -> tuple[str, ...]:
+def devices(name: str, stored: tuple[str, ...]) -> tuple[str, ...]:
     """The device names class ``name`` is registered on: the cards its stored rows at its world name (`rows_device_names`)."""
-    return rows_device_names(CHECKPOINTS[name], of(name)[0]["world"])
+    return rows_device_names(stored, CHECKPOINTS[name], of(name)[0]["world"])
 
 
 def compilation(name: str, execution: str | None) -> str | None:

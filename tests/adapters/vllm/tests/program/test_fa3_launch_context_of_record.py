@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 
-from verity_vllm.config import WORKLOADS, workload_file
+from verity_vllm.check.workloads import WORKLOADS, workload_file
 from verity_vllm.pipeline import launch_context as LC
 
 LLAMA_B8 = WORKLOADS / "llama32-1b__bf16__h100__tp1__b8__i1024__o128__mixed__greedy__bi-eager.json"

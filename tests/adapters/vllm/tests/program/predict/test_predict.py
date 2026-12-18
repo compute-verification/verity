@@ -21,7 +21,8 @@ from typing import Any
 
 import pytest
 
-from verity_vllm.config import WORKLOADS, RowEngine, workload_file
+from verity_vllm.config import RowEngine
+from verity_vllm.check.workloads import WORKLOADS, workload_file
 from verity_vllm.definitions.registry.tp_allreduce import settings_of
 from verity_vllm.engine.profiles.dense_generic import HF_CONFIG_DIR, pinned_hf_config
 from verity_vllm.program.model import INT8_EXACT_LMHEAD_QUANT, INT8_EXACT_QUANT

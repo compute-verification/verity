@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.config import row_file
+from verity_vllm.check.workloads import row_file
 from verity_vllm.engine.profiles.engine_pin import CHECKPOINTS, checkpoint_entries
 from verity_vllm.options import UsageError, option
 from verity_vllm.pipeline.cli import write

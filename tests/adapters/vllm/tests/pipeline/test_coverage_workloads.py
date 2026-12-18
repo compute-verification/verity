@@ -6,7 +6,7 @@ import types
 from pathlib import Path
 
 
-from verity_vllm.config import workload_file
+from verity_vllm.check.workloads import workload_file
 
 REPO = (Path(__file__).resolve().parents[5] / "adapters" / "vllm")
 

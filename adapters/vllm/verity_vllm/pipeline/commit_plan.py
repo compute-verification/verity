@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from verity_vllm.check import oracle_compare as OC
-from verity_vllm.config import workload_arg
+from verity_vllm.check.workloads import workload_arg
 from verity_vllm.options import option
 from verity_vllm.log import init_logger
 from verity_vllm.pipeline import source_identity as SI

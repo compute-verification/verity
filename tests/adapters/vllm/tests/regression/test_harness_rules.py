@@ -27,7 +27,7 @@ from tests.regression import test_regression as TR
 from tests.regression.checks import commit_summary as CS
 from tests.regression.checks import manifest_digest as MD
 from tests.regression.checks import program_digest as PD
-from verity_vllm import config
+from verity_vllm.check import workloads
 
 
 class _Fake(resolver.Row):
@@ -249,7 +249,7 @@ def test_a_rows_batch_is_its_workloads_whether_or_not_the_workload_was_fetched_b
     root = tmp_path / "vllm"
     (root / "workloads").mkdir(parents=True)
     doc = json.dumps({"requests": [{"request_id": "r0"}, {"request_id": "r1"}]})
-    (root / "workloads" / config.DIGESTS).write_text(f"{hashlib.sha256(doc.encode()).hexdigest()}  k.json\n")
+    (root / "workloads" / workloads.DIGESTS).write_text(f"{hashlib.sha256(doc.encode()).hexdigest()}  k.json\n")
     monkeypatch.setattr(resolver, "VLLM_ROOT", root)
     fetched: list[str] = []
 
@@ -257,7 +257,7 @@ def test_a_rows_batch_is_its_workloads_whether_or_not_the_workload_was_fetched_b
         for p in paths:
             p.write_text(doc)
             fetched.append(p.name)
-    monkeypatch.setattr(config, "_fetch", fetch)
+    monkeypatch.setattr(workloads, "_fetch", fetch)
     for key in ("k", "unheld"):
         (tmp_path / "rows" / key).mkdir(parents=True)
         (tmp_path / "rows" / key / "build_summary.json").write_text(json.dumps(
@@ -273,7 +273,7 @@ def test_a_rows_batch_is_its_workloads_whether_or_not_the_workload_was_fetched_b
 
     def refuse(paths):
         raise RuntimeError(f"{[p.name for p in paths]}: stored workloads, not here, and not fetched")
-    monkeypatch.setattr(config, "_fetch", refuse)
+    monkeypatch.setattr(workloads, "_fetch", refuse)
     (root / "workloads" / "k.json").unlink()
     with pytest.raises(RuntimeError, match=r"\['k.json'\]: stored workloads, not here"):
         PD.expected(row)

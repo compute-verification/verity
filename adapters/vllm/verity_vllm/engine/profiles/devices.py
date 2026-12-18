@@ -10,12 +10,11 @@ is the record whose `short` is its token and reports that record's `driver` name
 whose `driver` holds it (`card_sku`, through `verity.site.device`'s reader)."""
 from __future__ import annotations
 
-import json
 from verity.site.device import gpu_card_reporting
-from verity_vllm.config import CARD_FILES, _gpu_cards, workload_file
+from verity_vllm.config import CARD_FILES, _gpu_cards
 from verity_vllm.target_family import device_token_of_row
 
-__all__ = ["card_sku", "class_device_name", "device_name", "device_name_of_row", "fused_moe_config", "fused_moe_tile"]
+__all__ = ["card_sku", "class_device_name", "device_name_of_row", "fused_moe_config", "fused_moe_tile"]
 
 
 def _driver_names(record: dict) -> list[str]:
@@ -52,14 +51,6 @@ def device_name_of_row(row_id: str) -> str | None:
     """The name a GPU of the workload's class reports (`class_device_name`); None for a class no card record names."""
     token = device_token_of_row(row_id or "")
     return class_device_name(token) if token else None
-
-
-def device_name(workload: str | None) -> str | None:
-    """The name a GPU of the workload's row class reports; None for a class no card record names, for a workload with no
-    sweep plan, and without a workload.  A stored workload is made present and checked first (`config.workload_file`)."""
-    held = json.loads(workload_file(workload).read_text()).get("sweep") if workload else None
-    sweep = held if held else {}
-    return device_name_of_row(sweep.get("row_id") or "")
 
 
 def fused_moe_config(E: int, N: int, device: str, dtype: str, block: tuple[int, int], M: int) -> dict[str, int] | None:

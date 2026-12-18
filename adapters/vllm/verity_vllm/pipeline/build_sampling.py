@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 
-from verity_vllm.config import workload_file
+from verity_vllm.check.workloads import workload_file
 from verity_vllm.program.frontend.seed_rule import rid_entry
 
 __all__ = ["SAMPLERS_BOUND", "sampler_geometry", "sampling_policy"]

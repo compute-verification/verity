@@ -110,7 +110,7 @@ from verity_vllm.check.match.record import (
     read_record,
     request_aliases,
 )
-from verity_vllm.config import workload_arg
+from verity_vllm.check.workloads import workload_arg
 from verity_vllm.options import UsageError, option
 from verity_vllm.log import init_logger
 from verity_vllm.records.global_match import SCHEMA as GM_SCHEMA

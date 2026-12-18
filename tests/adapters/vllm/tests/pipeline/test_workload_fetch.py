@@ -15,7 +15,7 @@ from research.store.cli import main as data_main
 from research.store.local import LocalStore, manifest_key, object_key
 from research.store.remote import FsRemote
 
-from verity_vllm import config as C
+from verity_vllm.check import workloads
 from verity_vllm.pipeline import cli
 
 
@@ -26,7 +26,7 @@ def test_the_fetch_resolves_the_same_registry_entries_from_the_integration_and_f
     wl = repo / "adapters" / "vllm" / "workloads"
     wl.mkdir(parents=True)
     data = {n: json.dumps({"x": i}).encode() for i, n in enumerate(("a.json", "b.json"))}
-    (wl / C.DIGESTS).write_text("".join(f"{hashlib.sha256(b).hexdigest()}  {n}\n" for n, b in data.items()))
+    (wl / workloads.DIGESTS).write_text("".join(f"{hashlib.sha256(b).hexdigest()}  {n}\n" for n, b in data.items()))
     origin, remote, registry = LocalStore(tmp_path / "origin"), FsRemote(tmp_path / "remote"), {}
     for n, b in data.items():
         (wl / n).write_bytes(b)
@@ -49,7 +49,7 @@ def test_the_fetch_resolves_the_same_registry_entries_from_the_integration_and_f
             rc = data_main(argv[4:])
         seen.append(sorted((e["path"], e["status"]) for e in json.loads(out.getvalue())["entries"]))
         return subprocess.CompletedProcess(argv, rc, out.getvalue(), "")
-    monkeypatch.setattr(C.subprocess, "run", run)
+    monkeypatch.setattr(workloads.subprocess, "run", run)
     for cwd, rel in ((wl.parent, Path("workloads")), (repo, Path("adapters/vllm/workloads"))):
         for n in data:
             (wl / n).unlink(missing_ok=True)

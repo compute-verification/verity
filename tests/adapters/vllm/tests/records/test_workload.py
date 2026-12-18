@@ -8,7 +8,8 @@ import json
 
 import pytest
 
-from verity_vllm.config import WORKLOAD_SCHEMA, RowConfig, workload_files
+from verity_vllm.config import WORKLOAD_SCHEMA, RowConfig
+from verity_vllm.check.workloads import workload_files
 from verity_vllm.records.fields import MissingField, RecordError, UnknownField
 from verity_vllm.records.workload import SCHEMA, V1, Workload
 

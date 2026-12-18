@@ -47,7 +47,7 @@ if TYPE_CHECKING:
 
 _T_PROCESS0 = time.time()      # process start (before the torch / vLLM imports)
 
-from verity_vllm.config import workload_arg
+from verity_vllm.check.workloads import workload_arg
 from verity_vllm.engine import engine_profile as prof  # apply_env before vllm import
 from verity_vllm.engine import static_schedule
 

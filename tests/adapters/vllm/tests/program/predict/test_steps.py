@@ -23,7 +23,8 @@ from verity.circuits.partition_object import calls
 from verity.circuits.refs import runs
 from verity_torch.prune import dead_free_versions
 
-from verity_vllm.config import WORKLOADS, RowEngine, workload_file
+from verity_vllm.config import RowEngine
+from verity_vllm.check.workloads import WORKLOADS, workload_file
 from verity_vllm.definitions.registry import io_shell as IO
 from verity_vllm.definitions.registry import stop_check as SC
 from verity_vllm.definitions.registry.topp_geometry import registered_splits

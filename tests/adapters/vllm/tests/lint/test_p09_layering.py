@@ -77,6 +77,7 @@ PACKAGE_OF = {
     "verity_vllm.engine.served_seed": "served_seed",
     "verity_vllm.engine.spec": "pipeline",
     "verity_vllm.llm": "pipeline",
+    "verity_vllm.check.workloads": "workloads",
 }
 
 

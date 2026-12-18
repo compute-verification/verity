@@ -171,9 +171,10 @@ def sampling_of(w: dict, phi: Phi) -> dict:
 
 
 def workload_phi(row: str, case: str) -> Phi:
-    """The φ of a workload of record (`config.row_file`, fetched when absent), its checkpoint's config.json the package's
+    """The φ of a workload of record (`workloads.row_file`, fetched when absent), its checkpoint's config.json the package's
     pinned copy (`hf_configs/<case>.config.json`), as `phi_of` makes it."""
-    from verity_vllm.config import RowEngine, row_file
+    from verity_vllm.config import RowEngine
+    from verity_vllm.check.workloads import row_file
     from verity_vllm.engine.profiles.dense_generic import HF_CONFIG_DIR
     w = json.loads(row_file(row).read_text())
     home = Path(tempfile.mkdtemp(prefix="step-needs-hf-"))

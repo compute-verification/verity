@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from verity_vllm.check import weights_of_record as WR
-from verity_vllm.config import workload_file
+from verity_vllm.check.workloads import workload_file
 from verity_vllm.pipeline import experiment as EXP
 from verity_vllm.pipeline import research_tools
 

@@ -20,18 +20,14 @@
 from __future__ import annotations
 
 import functools
-import hashlib
 import json
-import os
 import re
-import subprocess
-import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
-from verity_vllm import settings
+from verity_vllm.check.workloads import row_file, workload_file
 from verity_vllm.engine.profiles.engine_pin import CHECKPOINTS, MANIFESTS, ROOT, EnginePin
 from verity_vllm.engine.profiles.vllm_build import VLLM
 from verity_vllm.options import UsageError
@@ -40,13 +36,12 @@ from verity_vllm.records import workload as workload_record
 #: The names the library's other modules read here.
 __all__ = [
     "CARD_FILES", "DEFAULT_ROW_PROTOCOLS", "DTYPES", "RECORDS",
-    "WORKLOADS", "WORKLOAD_SCHEMA", "card_arch", "cuda_arch", "RowConfig", "RowEngine",
+    "WORKLOAD_SCHEMA", "card_arch", "cuda_arch", "RowConfig", "RowEngine",
     "RowId", "done_source_refusal",
-    "RETIRED", "parse_protocols", "retired", "row_batch", "row_execution", "row_file", "row_path", "row_target", "row_tokens",
-    "row_world", "rows_of_record", "target_card", "target_cc", "target_num_sms", "target_tokens", "workload_arg", "workload_file", "workload_files",
+    "RETIRED", "parse_protocols", "retired", "row_batch", "row_execution", "row_target", "row_tokens",
+    "row_world", "rows_of_record", "target_card", "target_cc", "target_num_sms", "target_tokens",
 ]
 
-WORKLOADS = ROOT / "workloads"
 #: The circuit database's index (`pipeline.config_record`, `verity-vllm records`); the rows it lists are the rows of record.
 RECORDS = MANIFESTS / "records.json"
 CARD_FILES = ROOT.parents[1] / "calibration/hardware/cards"
@@ -236,94 +231,6 @@ def parse_protocols(value: str | Mapping[str, str] | Any | None) -> tuple[str, .
 #: ``records.workload.Workload``.
 WORKLOAD_SCHEMA = workload_record.SCHEMA
 
-
-#: The repository root: its ``artifacts.json`` registers each stored workload file by its art id.
-REPO = ROOT.parent.parent
-#: A workload directory's digests, ``<sha256>  <name>`` a line (``sha256sum``'s format): each file it lists is a fixture in the
-#: evidence store, gitignored here, and every reader takes it through :func:`workload_file`.
-DIGESTS = "SHA256SUMS"
-
-
-def stored_workloads(d: Path = WORKLOADS) -> dict[str, str]:
-    """{file name: SHA-256} of the workloads the directory ``d`` keeps in the store (its ``SHA256SUMS``); {} without one."""
-    p = Path(d) / DIGESTS
-    if not p.is_file():
-        return {}
-    pairs = [line.split(None, 1) for line in p.read_text().splitlines() if line.strip()]
-    return {name.strip().lstrip("*"): h for h, name in pairs}
-
-
-def _fetch(paths: list[Path]) -> None:
-    """Fetch ``paths`` with ``research data fetch-fixtures`` in the repository holding each (the nearest ancestor with a registry),
-    by that tree's own ``research``."""
-    by_repo: dict[Path, list[Path]] = {}
-    for p in paths:
-        repo = next((d for d in p.resolve().parents if (d / "artifacts.json").is_file()), REPO)
-        by_repo.setdefault(repo, []).append(p)
-    for repo, ps in by_repo.items():
-        rels = [os.path.relpath(p.resolve(), repo) for p in ps]
-        env = settings.environ()
-        env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(repo / "tools" / "research" / "src"), env.get("PYTHONPATH")]))
-        # absolute: fetch-fixtures reads a relative PATH from its working directory, not from --repo
-        r = subprocess.run([sys.executable, "-m", "research", "data", "fetch-fixtures", "--repo", str(repo), "--json",
-                            *(str(p.resolve()) for p in ps)], capture_output=True, text=True, env=env)
-        if missing := [rel for p, rel in zip(ps, rels) if not p.is_file()]:
-            raise RuntimeError(f"{', '.join(missing)}: stored workloads, not here, and `research data fetch-fixtures` could not fetch "
-                               f"them (rc {r.returncode}: {(r.stderr or r.stdout).strip()[-300:]}); fetch them where the evidence store "
-                               "is reachable, or name the store's public half with $RESEARCH_PUBLIC_URL")
-
-
-def workload_file(path: str | Path) -> Path:
-    """``path``, made present and checked when its directory's ``SHA256SUMS`` lists it: an absent file is fetched by the art id
-    ``artifacts.json`` gives its path (``research data fetch-fixtures``), and a file whose SHA-256 is not the listed one is
-    refused.  A file its directory doesn't list is returned as it is."""
-    p = Path(path)
-    want = stored_workloads(p.parent).get(p.name)
-    if want is None:
-        return p
-    if not p.is_file():
-        _fetch([p])
-    if (got := hashlib.sha256(p.read_bytes()).hexdigest()) != want:
-        raise RuntimeError(f"{p}: SHA-256 {got} is not the {want} its {DIGESTS} lists: a changed workload is a new fixture "
-                           "(`research data put --kind fixture/v1 --file PATH --preserve`, its id in artifacts.json, "
-                           f"its digest in {DIGESTS}); `research data fetch-fixtures PATH` restores the stored one")
-    return p
-
-
-def workload_arg(s: str) -> str:
-    """The ``type`` of an option naming a workload file: ``s`` as given, its file made present and checked (:func:`workload_file`;
-    its refusal a :class:`UsageError`)."""
-    try:
-        workload_file(s)
-    except RuntimeError as e:
-        raise UsageError(str(e)) from e
-    return s
-
-
-def workload_files(d: Path = WORKLOADS) -> list[Path]:
-    """Every workload of the directory ``d``, its stored ones (``SHA256SUMS``) and any other ``*.json`` in it, each through
-    :func:`workload_file`; the absent stored ones are fetched in one call."""
-    names = sorted({*stored_workloads(d), *(p.name for p in Path(d).glob("*.json"))})
-    if absent := [p for n in names if not (p := Path(d) / n).is_file()]:
-        _fetch(absent)
-    return [workload_file(Path(d) / n) for n in names]
-
-
-def row_file(row: str) -> Path:
-    """Row id ``row``'s file: ``<dir>/<row>.json`` in ``WORKLOADS`` or in a directory ``$VERITY_WORKLOADS`` names (rows that live
-    outside the integration, which it finds only there), else ``WORKLOADS/<row>.json``; a stored one is fetched and checked
-    (:func:`workload_file`).  A row id with a file in two is refused."""
-    dirs = (WORKLOADS, *map(Path, settings.VERITY_WORKLOADS))
-    found = list(dict.fromkeys(p.resolve() for d in dirs if (p := d / f"{row}.json").is_file() or p.name in stored_workloads(d)))
-    if len(found) > 1:
-        raise UsageError(f"row {row} has a file in more than one of workloads/ and $VERITY_WORKLOADS: {', '.join(map(str, found))}")
-    return workload_file(found[0]) if found else WORKLOADS / f"{row}.json"
-
-
-def row_path(row: str) -> str:
-    """:func:`row_file` from ``ROOT``, where a row's Build, Match and Commit run: ``workloads/<row>.json`` for a row of the
-    integration's own."""
-    return os.path.relpath(row_file(row), ROOT)
 
 #: How a row's requests are done: at their public cap (``sampling.ignore_eos``: every request runs its ``max_tokens`` steps), or at an
 #: EOS the model samples before it.  A row of record is done only at its public cap, so its served length is

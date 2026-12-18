@@ -10,7 +10,7 @@ import pytest
 
 from tests import fake_vllm
 from tests.program import sampling_rng as R
-from verity_vllm.config import workload_file
+from verity_vllm.check.workloads import workload_file
 
 PROFILES = Path(__file__).resolve().parents[5] / "adapters" / "vllm" / "workloads"
 WORKLOADS = ["workload_b0_sampling_temp07", "workload_b0_sampling_topk50_topp09", "workload_b0_sampling_n2", "workload_b0_sampling_2req_seeds"]
