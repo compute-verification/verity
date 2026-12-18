@@ -3,6 +3,9 @@ normed together, and a GEMM of the norm's output that emits the step's token."""
 
 from __future__ import annotations
 
+import importlib.util
+from pathlib import Path
+
 import pytest
 
 from verity.circuits import partition_object as PO
@@ -12,7 +15,9 @@ from op_circuits.registry import tp_allreduce as AR
 
 from verity_vllm.advice import Boundary
 from verity_vllm.compiler import circuit as C
+from verity_vllm.compiler import epoch
 from verity_vllm.compiler.plan import (Advised, CallId, Carried, Output, Planned, Slice, StepPlan, Tokens, Weights)
+from verity_vllm.configuration import load
 from verity_vllm.errors import Refused
 from verity_vllm.kernels.kernel import Call, Entry, Launch, Operation, Signature
 from verity_vllm.model.weights import Region
@@ -128,3 +133,19 @@ def test_advice_rows_are_named_free_and_a_step_outside_its_replay_block_is_refus
     with pytest.raises(Refused) as e:
         C.circuit("epoch", plans(2), [Boundary(boundary=0, before_step=0)], REGIONS)
     assert e.value.reason == "advice-malformed"
+
+
+def test_the_compilers_digest_moves_with_cores_circuit_form_and_refuses_a_library_it_cannot_read(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """The digest covers the source of Core's circuit form, which emits the circuit; a library module the compiler
+    imports with no source to read is refused rather than left out."""
+    c = load("glm53-fp8-b300-tp8-mtp5")
+    form = Path(I.__file__).resolve()
+    before, read = epoch.digest(c), Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes", lambda p: read(p) + (b"\n" if p == form else b""))
+    assert epoch.digest(c) != before
+    find = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda m, *a: None if m == I.__name__ else find(m, *a))
+    with pytest.raises(Refused) as e:
+        epoch.digest(c)
+    assert e.value.reason == "build-mismatch" and I.__name__ in e.value.detail

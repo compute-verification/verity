@@ -140,14 +140,15 @@ class Compiler:
         return self._emitted
 
 
-LIBRARIES = ("op_circuits", "verity.circuits")
+LIBRARIES = ("op_circuits", "verity.circuits", "verity.commitments")
 """The libraries whose source decides the circuit the compiler emits: the op circuits' Definitions, their statics'
-rules and tables, and the circuit language."""
+rules and tables, the circuit language, and Core's circuit form."""
 
 
 def digest(configuration: Configuration) -> str:
     """The registered compiler's digest, SHA-512 in hex: over the source of this module's import closure, inside the
-    package and into `LIBRARIES`, and the configuration it compiles for."""
+    package and into `LIBRARIES`, and the configuration it compiles for. Refused ``build-mismatch`` for a library module
+    the closure imports that has no Python source here."""
     h = hashlib.sha512()
     for label, path in sorted(_closure(Path(__file__).resolve()).items()):
         h.update(label.encode() + b"\0" + path.read_bytes() + b"\0")
@@ -172,26 +173,41 @@ def _closure(start: Path) -> dict[str, Path]:
                 names = [node.module] if node.module else [a.name for a in node.names]
                 for name in names:
                     target = base.joinpath(*name.split("."))
-                    for candidate in (target.with_suffix(".py"), target / "__init__.py"):
-                        if candidate.is_file() and candidate.is_relative_to(PACKAGE):
-                            todo.append((candidate, str(candidate.relative_to(PACKAGE))))
-                        elif candidate.is_file():
-                            todo.append((candidate, _module(candidate)))
+                    found = [c for c in (target.with_suffix(".py"), target / "__init__.py") if c.is_file()]
+                    if not found and node.module:
+                        raise Refused("build-mismatch", f"{path} imports {'.' * node.level}{name}, which has no source")
+                    todo.extend((c, str(c.relative_to(PACKAGE)) if c.is_relative_to(PACKAGE) else _module(c))
+                                for c in found)
             elif isinstance(node, (ast.Import, ast.ImportFrom)):
-                modules = [a.name for a in node.names] if isinstance(node, ast.Import) else [
-                    node.module or "", *(f"{node.module}.{a.name}" for a in node.names)]
-                for module in modules:
-                    if module.startswith(LIBRARIES) and (found := _source(module)) is not None:
-                        todo.append((found, module))
+                named = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""]
+                members = [] if isinstance(node, ast.Import) else [f"{node.module}.{a.name}" for a in node.names]
+                for module in named:
+                    if module.startswith(LIBRARIES):
+                        todo.extend((found, module) for found in [_source(module, True)] if found is not None)
+                for module in members:
+                    if module.startswith(LIBRARIES):
+                        todo.extend((found, module) for found in [_source(module, False)] if found is not None)
     return {label: path for path, label in seen.items()}
 
 
-def _source(module: str) -> Path | None:
+def _source(module: str, needed: bool) -> Path | None:
+    """``module``'s source file; None for a package without one or, unless ``needed``, a name that is no module (a
+    member imported from its parent)."""
     try:
         spec = importlib.util.find_spec(module)
-    except ModuleNotFoundError:
+    except (ImportError, ValueError) as e:
+        if needed:
+            raise Refused("build-mismatch", f"the compiler imports {module}, which is not installed: {e}") from e
         return None
-    return Path(spec.origin) if spec is not None and spec.origin and spec.origin.endswith(".py") else None
+    if spec is None:
+        if needed:
+            raise Refused("build-mismatch", f"the compiler imports {module}, which is not installed")
+        return None
+    if spec.origin is None or spec.origin == "namespace":
+        return None
+    if not spec.origin.endswith(".py"):
+        raise Refused("build-mismatch", f"the compiler imports {module} from {spec.origin}, which has no source")
+    return Path(spec.origin)
 
 
 def _module(path: Path) -> str:
