@@ -42,10 +42,10 @@ def start(configuration: Configuration, store: Path, every_steps: int, environ: 
     """Arm ``configuration``'s pins and hook the engine core, which records its epochs in ``store`` with a boundary
     every ``every_steps`` steps; the returned function undoes both. An engine core refuses a device or build that is
     not the configuration's (`advice.served`)."""
-    disarm = pins.arm(configuration)
+    disarm = pins.arm(configuration.build.vllm)
     recorder = _Recorder(configuration, store, every_steps, environ)
     restore = hooks.install(configuration.build.vllm, {
-        "engine-core-init": recorder.around_init, "engine-core-step": recorder.around_step,
+        "engine-core-add-request": recorder.around_add, "engine-core-step": recorder.around_step,
         "engine-core-step-batch-queue": recorder.around_step, "block-pool-new-blocks": recorder.around_new_blocks,
         **scheduler_wrappers(recorder.trace_of)})
 
@@ -71,14 +71,20 @@ class _Recorder:
     def trace_of(self, scheduler: Any) -> Trace | None:
         return self.trace if self.core is not None and scheduler is self.core.scheduler else None
 
-    def around_init(self, original: Any) -> Any:
-        def __init__(core: Any, *a: Any, **kw: Any) -> None:
-            original(core, *a, **kw)
-            if self.core is not None:
-                raise Refused("setting-mismatch", "a second engine core in one process: the store records one engine")
+    def adopt(self, core: Any) -> None:
+        """Record ``core`` from the first request it is given or step it runs: vLLM loads plugins inside the engine
+        core's own construction where the core runs in a process of its own, so no wrap of it is in force there."""
+        if self.core is None:
             self.core, self.boundaries = core, Boundaries(core)
             self._open()
-        return __init__
+        elif core is not self.core:
+            raise Refused("setting-mismatch", "a second engine core in one process: the store records one engine")
+
+    def around_add(self, original: Any) -> Any:
+        def add_request(core: Any, *a: Any, **kw: Any) -> Any:
+            self.adopt(core)
+            return original(core, *a, **kw)
+        return add_request
 
     def around_new_blocks(self, original: Any) -> Any:
         def get_new_blocks(pool: Any, *a: Any, **kw: Any) -> Any:
@@ -90,9 +96,9 @@ class _Recorder:
 
     def around_step(self, original: Any) -> Any:
         def step(core: Any) -> Any:
+            self.adopt(core)
             trace, layout, boundaries = self.trace, self.layout, self.boundaries
-            if core is not self.core or trace is None or layout is None or boundaries is None:
-                return original(core)
+            assert trace is not None and layout is not None and boundaries is not None
             stopping = self.boundary >= 0 and layout.stop.exists()
             if self.boundary >= 0 and not stopping and trace.scheduled - self.since < self.every:
                 return original(core)
@@ -132,7 +138,7 @@ class _Recorder:
             advice.close()
             raise Refused("setting-mismatch", f"{layout.advice} is locked by another engine: {e}") from e
         first = header(self.configuration, self.core, self.environ, versions(self.configuration))
-        served(first, self.configuration, pins.required(self.configuration))
+        served(first, self.configuration, pins.required(self.configuration.build.vllm))
         if self.advice is not None:
             self.advice.close()
         self.layout, self.advice, self.boundary, self.since = layout, advice, -1, 0

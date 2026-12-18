@@ -42,7 +42,7 @@ def _at(role: str, module: str, attribute: str, kind: Literal["around", "pin", "
 
 
 SITES: tuple[HookSite, ...] = (
-    _at("engine-core-init", _CORE, "EngineCore.__init__", "around"),
+    _at("engine-core-add-request", _CORE, "EngineCore.add_request", "around"),
     _at("engine-core-step", _CORE, "EngineCore.step", "around"),
     _at("engine-core-step-batch-queue", _CORE, "EngineCore.step_with_batch_queue", "around"),
     _at("scheduler-add-request", _SCHEDULER, "Scheduler.add_request", "around"),
@@ -51,7 +51,6 @@ SITES: tuple[HookSite, ...] = (
     _at("scheduler-finish-requests", _SCHEDULER, "Scheduler.finish_requests", "around"),
     _at("block-pool-new-blocks", "vllm.v1.core.block_pool", "BlockPool.get_new_blocks", "around"),
     _at("topp-split", "vllm.v1.sample.ops.topk_topp_triton", "_apply_topp_split", "pin"),
-    _at("sparse-mla-attention", "vllm.v1.attention.backends.mla.flashattn_mla_sparse", "flash_attn_varlen_func", "pin"),
     _at("dsa-norm-rope", _DSA, "fused_norm_rope", "pin"),
     _at("dsa-forward", _DSA, "DeepseekV32Attention.forward", "pin"),
     _at("dsa-eager", _DSA, "DeepseekV32Attention._sparse_indexer_and_attn", "pin"),

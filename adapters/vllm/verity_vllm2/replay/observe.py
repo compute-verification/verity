@@ -70,6 +70,8 @@ class Observer:
             raise Refused("hook-site-missing", f"build {self._build} names no phase the replay observes")
         found = {(s.module, s.attribute): _resolve(s.module, s.attribute) for s in sites}
         run_owner, run = _resolve(*TRITON)
+        if not {"grid", "warmup"} <= set(inspect.signature(run).parameters):
+            raise Refused("hook-site-missing", f"{'.'.join(TRITON)} takes no grid and warmup")
         for s in sites:
             owner, original = found[s.module, s.attribute]
             if s.kind == "reenter":

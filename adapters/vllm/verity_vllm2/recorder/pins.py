@@ -5,11 +5,10 @@ from __future__ import annotations
 import contextvars
 import inspect
 import weakref
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from ..configuration import Configuration
 from ..errors import Refused
 from . import hooks
 
@@ -25,10 +24,8 @@ class Pin:
 
 PINS: tuple[Pin, ...] = (
     Pin(name="topp-splits", roles=("topp-split",),
-        why="the split top-p pipeline runs at the split count a lone row gets, whatever the sampler batch, so a "
-            "request's nucleus does not depend on its batch-mates"),
-    Pin(name="sparse-mla-one-split", roles=("sparse-mla-attention",),
-        why="sparse MLA attention runs at one split, so no split chosen from the batch shape reorders its reduction"),
+        why="where the sampler takes the split top-p pipeline, it runs at the split count a lone row gets, whatever "
+            "the batch's size; whether it takes that pipeline still depends on the batch"),
     Pin(name="captured-kv-writes", roles=("dsa-norm-rope", "dsa-forward", "dsa-eager", "dsa-draft-topk"),
         why="a step replaying a breakable CUDA graph writes the KV cache and reads the draft passes' top-k rows as an "
             "eager step does"),
@@ -38,7 +35,7 @@ PINS: tuple[Pin, ...] = (
 # each one that is set, so serving under one the configuration does not state is refused.
 VARIABLES: tuple[str, ...] = (
     "VLLM_USE_V2_MODEL_RUNNER", "VLLM_ENABLE_V1_MULTIPROCESSING", "VLLM_USE_FLASHINFER_SAMPLER",
-    "VLLM_DISABLE_SHARED_EXPERTS_STREAM", "TORCHINDUCTOR_DYNAMIC_SCALE_RBLOCK", "VLLM_USE_DEEP_GEMM",
+    "VLLM_DISABLE_SHARED_EXPERTS_STREAM", "VLLM_USE_BREAKABLE_CUDAGRAPH", "VLLM_USE_DEEP_GEMM",
     "VLLM_USE_DEEP_GEMM_E8M0", "VLLM_MOE_USE_DEEP_GEMM", "VLLM_BLOCKSCALE_FP8_GEMM_FLASHINFER",
     "VLLM_USE_FUSED_MOE_GROUPED_TOPK", "VLLM_TUNED_CONFIG_FOLDER", "NCCL_P2P_DISABLE", "NCCL_ALGO", "NCCL_PROTO",
 )
@@ -50,19 +47,26 @@ _BRANCH = "if forward_context.attn_metadata is None or self.use_pcp:"
 _GATHER = "topk_indices_buffer[:num_slots]"
 
 
-def required(configuration: Configuration) -> tuple[str, ...]:
-    """The pins ``configuration``'s serving must arm, which its header must state: every pin with sites at its build."""
-    return tuple(p.name for p in PINS if _at_build(p, configuration.build.vllm))
+def required(build: str) -> tuple[str, ...]:
+    """The pins serving at vLLM ``build`` must arm, which its header must state: every pin with sites at the build."""
+    return tuple(p.name for p in PINS if _at_build(p, build))
 
 
-def arm(configuration: Configuration) -> Callable[[], None]:
+def cover(build: str, named: Iterable[str]) -> None:
+    """Refuse ``pin-missing`` before serving where a kernel names a pin serving at ``build`` cannot arm."""
+    if missing := sorted(set(named) - set(required(build))):
+        raise Refused("pin-missing", f"kernels name {', '.join(missing)}; serving at vLLM {build} arms only "
+                                     f"{', '.join(required(build)) or 'none'}")
+
+
+def arm(build: str) -> Callable[[], None]:
     """Arm `required`'s pins in this process; the returned function disarms them. Refused ``hook-site-missing``."""
-    wanted = set(required(configuration))
+    wanted = set(required(build))
     wrappers: dict[str, Callable[[Any], Any]] = {}
     for pin in PINS:
         if pin.name in wanted:
             wrappers.update(_WRAPPERS[pin.name]())
-    return hooks.install(configuration.build.vllm, wrappers)
+    return hooks.install(build, wrappers)
 
 
 def armed(build: str) -> tuple[str, ...]:
@@ -84,14 +88,6 @@ def _topp_splits() -> Mapping[str, Callable[[Any], Any]]:
             return original(logits, k, p, mask_value, splits * int(logits.shape[0]))
         return _apply_topp_split
     return {"topp-split": make}
-
-
-def _one_split() -> Mapping[str, Callable[[Any], Any]]:
-    def make(original: Any) -> Any:
-        def flash_attn_varlen_func(*args: Any, **kwargs: Any) -> Any:
-            return original(*args, **{**kwargs, "num_splits": 1})
-        return flash_attn_varlen_func
-    return {"sparse-mla-attention": make}
 
 
 def _captured_kv_writes() -> Mapping[str, Callable[[Any], Any]]:
@@ -164,4 +160,4 @@ def _captured_kv_writes() -> Mapping[str, Callable[[Any], Any]]:
 
 
 _WRAPPERS: Mapping[str, Callable[[], Mapping[str, Callable[[Any], Any]]]] = {
-    "topp-splits": _topp_splits, "sparse-mla-one-split": _one_split, "captured-kv-writes": _captured_kv_writes}
+    "topp-splits": _topp_splits, "captured-kv-writes": _captured_kv_writes}

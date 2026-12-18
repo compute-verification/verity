@@ -74,7 +74,7 @@ class Adapter:
         n = 0
         while (self._store / str(n) / "stop").exists():
             n += 1
-        compiler = Compiler(self._configuration, self._dispatch, self._models, required(self._configuration),
+        compiler = Compiler(self._configuration, self._dispatch, self._models, required(self._configuration.build.vllm),
                             self._advice_bits)
         self._last = Epoch(Layout(self._store / str(n)), Layout(self._store / str(n + 1)), self._configuration,
                            compiler, self._second_engine)
