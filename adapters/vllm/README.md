@@ -49,28 +49,35 @@ Each part imports only the parts above it (`tests/adapters/vllm/test_layout.py`)
 
 ## Extending
 
-You add an entry, in a data module or through `Extensions`; the table names where.
+You add an entry. You do not edit the plan, the circuit emitter, the alignment or the recorder's trace.
 
 | you found | you add | what tells you it is right |
 | --- | --- | --- |
-| a launch differs (grid, symbol, writes, a port's rows) | the kernel's `Signature`, or an `Arg`'s `Window`, `stale` or `Over`, in `kernels/` | `launch-diverged` names the step, rank and launch |
-| outputs differ from the Definition | the Definition in `op_circuits`, or the kernel's `definition` | the row's evidence test |
-| another kernel on this card | a `Kernel` and its `Choice`, in `kernels/dispatch.py`; for one vLLM build, a `Chosen` on `build.vllm` | `no-kernel`; the evidence test |
-| two consecutive operations fused into one launch | a fused kernel (`Arg.part`) and a `Choice` over the run | the alignment |
+| a launch differs (grid, symbol, writes, rows) | the kernel's `Signature` or its `Arg`s, in `kernels/` | `launch-diverged` names the step, rank and launch |
+| outputs differ from the circuit | the kernel's `definition`, or the Definition in `op_circuits` | the row's evidence test |
+| another kernel on this card or build | a `Kernel` and its `Choice`, in `kernels/dispatch.py` | `no-kernel` |
+| two operations fused into one launch | a fused `Kernel` and a `Choice` over the run | `launch-diverged` |
 | a new model | an `Architecture`, in `model/architectures.py` | `undescribed-model`, `unmapped-parameter` |
-| a new layer block kind | a `BlockKind` (description, program, regions) in `Extensions.blocks`, named by the architecture | `undescribed-model`, `no-program` |
-| an MTP-shaped drafter, or another pass order | a `Drafter` in `Extensions.drafters`, a program in `Extensions.programs` | `no-program`, `no-kernel` |
-| vLLM's API moved | a build's `VllmApi` in `recorder/builds/`, and its `HookSite` rows | `hook-site-missing` |
-| a value the hardware decides | a `Pin` on the kernel (its variables, or a wrapper factory and its sites); a built extension's digest in `build.extensions` | `pin-missing`, before serving |
-| a setting that changes compute | a variable in `recorder/pins.VARIABLES` or the configuration's `environment`; an engine setting in it and the build's `served` | `setting-mismatch` |
-| a torch op that computes nothing | a row of `replay/aten.py` | `launch-diverged` |
-| a card, a configuration or a KV format | a card TOML; a `supported.toml` table; a `KvFormat` name and its row in the build's `KV_CACHE_DTYPE` | `configuration-malformed`, `card-mismatch` |
+| a new kind of layer block | a `BlockKind`: its description, program and weights | `undescribed-model`, `no-program` |
+| another drafter or pass order | a `Drafter`, a program | `no-program` |
+| vLLM's API moved | a build's `VllmApi` in `recorder/builds/`, and its `HookSite`s | `hook-site-missing` |
+| a value the hardware decides | a `Pin`, in `pins.py` | `pin-missing`, before serving |
+| a setting that changes what is computed | a variable in `recorder/pins.py`, or the configuration's `environment` | `setting-mismatch` |
+| a torch operation that computes nothing | a row of `replay/aten.py` | `launch-diverged` |
+| a card, a configuration or a KV format | a card file, a table in `supported.toml`, a `KvFormat` | `configuration-malformed`, `card-mismatch` |
 
-`Adapter(..., extensions)` and vLLM's process (`VERITY_VLLM_RECORD`'s `extensions`, `module:attribute`) read one value.
+Entries from outside the package go in one value, which the adapter and vLLM's process both read:
 
-Core edits on purpose: the advice format (a new recorded field, a request's sampling values, the scheduler's rules), the
-verified rows, the input words' widths, the model's own and the draft layer's weights, a drafter with a model of its
-own, the replay's generator restart, the KV copy-out, and the circuit format, which is Verity's.
+~~~py
+MINE = DEFAULT.with_(choices=[row], pins=[pin], blocks={"conv": kind})   # in your module
+Adapter(configuration, store, checkpoint, second_engine, advice_bits, MINE)
+# and in vLLM's process: VERITY_VLLM_RECORD='{..., "extensions": "your.module:MINE"}'
+~~~
+
+These are edits to the core, on purpose: the advice format (a new recorded field, a request's sampling values, the
+scheduler's rules), draft verification's rows, the input words' widths, the model's own and the draft layer's weights,
+a drafter with a model of its own, the replay's generator restart, the KV copy-out, and the circuit format, which is
+Verity's.
 
 ## Status
 
