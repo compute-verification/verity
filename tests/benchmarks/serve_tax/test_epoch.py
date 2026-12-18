@@ -169,7 +169,7 @@ def adapter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     phi, _ = E.phi_of(STAND_IN, 1, "b300-sxm-270gb", ADVICE[0])
     second = Second()
     made = Wired(tmp_path, phi, tmp_path / "checkpoint", second=lambda header: second, evaluate=True)
-    made.second_engine = second
+    made.second_engine, made.dir, made.phi = second, tmp_path, phi
     return made
 
 

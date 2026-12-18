@@ -72,7 +72,7 @@ from verity_vllm.compiler.phi import Phi
 from verity_vllm.recorder.epoch_log import Log
 from verity_vllm.replay.epoch_record import EpochRecord, StageOne, StageTwo, Unsupplied, Values
 
-__all__ = ["Adapter", "Block", "Epoch", "RegistrationInputs", "StageOne", "StageTwo", "Unsupplied", "Values"]
+__all__ = ["Adapter", "Block", "Epoch", "RegistrationInputs", "Unsupplied", "Values"]
 
 #: a block of the circuit's partition (`Epoch.circuit`'s ``partition``, `verity.circuits.partition_object.levels`): its
 #: level (0: a stage-one block's root calls, 1: one root call) and its root calls ``[lo, hi)``
@@ -118,29 +118,29 @@ class Adapter:
                  fold_s: float | None = None, advice_bits: int | None = None,
                  registered: Mapping[str, tuple[int, int]] | None = None, close_s: float | None = None,
                  sleep: Callable[[float], None] = time.sleep) -> None:
-        self.dir, self.phi, self.checkpoint, self.second = Path(directory), phi, Path(checkpoint), second
-        self.evaluate, self.workers, self.fold_s, self.advice_bits = evaluate, workers, fold_s, advice_bits
-        self.registered, self.close_s, self.sleep = registered, close_s, sleep
+        self._dir, self._phi, self._checkpoint, self._second = Path(directory), phi, Path(checkpoint), second
+        self._evaluate, self._workers, self._fold_s, self._advice_bits = evaluate, workers, fold_s, advice_bits
+        self._registered, self._close_s, self._sleep = registered, close_s, sleep
         self._epoch: Epoch | None = None
 
     @property
     def registration_inputs(self) -> RegistrationInputs:
-        h = hashlib.sha512(json.dumps(self.phi.to_json(), sort_keys=True, separators=(",", ":")).encode())
+        h = hashlib.sha512(json.dumps(self._phi.to_json(), sort_keys=True, separators=(",", ":")).encode())
         for name, p in _compiler_files():
             h.update(name.encode() + b"\0" + p.read_bytes())
-        ranks = tuple(range(int(self.phi.tp["world"])))
-        return RegistrationInputs(h.hexdigest(), {p.name: (p, ranks) for p in sorted(self.checkpoint.glob("*.safetensors"))},
-                                  ADVICE_SCHEMA, self.advice_bits)
+        ranks = tuple(range(int(self._phi.tp["world"])))
+        return RegistrationInputs(h.hexdigest(), {p.name: (p, ranks) for p in sorted(self._checkpoint.glob("*.safetensors"))},
+                                  ADVICE_SCHEMA, self._advice_bits)
 
     def begin_epoch(self) -> Epoch:
         """The epoch the serving engine core records. An engine core records one."""
         if self._epoch is not None:
             raise RuntimeError("the serving engine core records one epoch, and it is open: a second epoch needs an "
                                "engine core of its own")
-        record = EpochRecord(self.dir, Compiler(self.phi, advice_bits=self.advice_bits), phi=self.phi, second=self.second,
-                             evaluate=self.evaluate, workers=self.workers, fold_s=self.fold_s, close_s=self.close_s,
-                             sleep=self.sleep)
-        self._epoch = Epoch(record, self.registered)
+        record = EpochRecord(self._dir, Compiler(self._phi, advice_bits=self._advice_bits), phi=self._phi,
+                             second=self._second, evaluate=self._evaluate, workers=self._workers, fold_s=self._fold_s,
+                             close_s=self._close_s, sleep=self._sleep)
+        self._epoch = Epoch(record, self._registered)
         return self._epoch
 
     @classmethod

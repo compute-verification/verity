@@ -579,3 +579,15 @@ def test_the_closed_epochs_circuit_is_cores_and_its_blocks_are_the_partitions(tm
         epoch.materialize_io([(1, 5, 6), (2, 0, 1)])
     assert set(e.value.why) == {(1, 5, 6), (2, 0, 1)} and "come from a replay" in e.value.why[1, 5, 6]
     assert "no block of the circuit's partition" in e.value.why[2, 0, 1]
+
+
+def test_the_interface_is_the_designs_names(tmp_path: Path, phi) -> None:
+    """The module gives the design's two classes and the types they take and give; an adapter its registration inputs
+    and its epochs; an epoch its advice, circuit, the three calls, and the adapter's own record, which a benchmark reads."""
+    assert A.__all__ == ["Adapter", "Block", "Epoch", "RegistrationInputs", "Unsupplied", "Values"]
+    adapter = A.Adapter(tmp_path, phi, tmp_path / "checkpoint")
+    assert sorted(n for n in {*vars(adapter), *vars(A.Adapter)} if not n.startswith("_")) == [
+        "begin_epoch", "recorded", "registration_inputs"]
+    epoch = adapter.begin_epoch()
+    assert sorted(n for n in {*vars(epoch), *vars(A.Epoch)} if not n.startswith("_")) == [
+        "advice", "circuit", "end_epoch", "materialize_io", "record", "release_values"]
