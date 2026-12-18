@@ -32,7 +32,7 @@ from typing import Any
 
 from verity.circuits.defs import bind
 
-from verity_vllm.engine.profiles.model_description import SparseMLA, describe
+from verity_vllm.engine.profiles.model_description import MLP, MoE, SparseMLA, describe
 from verity_vllm.program.frontend import targets
 from verity_vllm.program.frontend.target_profile import TargetProfile
 
@@ -178,24 +178,26 @@ class ServedNeeds:
     def __init__(self, hf_config: Mapping[str, Any], *, world: int, rank: int, target: TargetProfile, capture_sizes: Sequence[int],
                  k: int) -> None:
         d = describe(hf_config)
-        a, moe = d.attention, d.moe
-        if not isinstance(a, SparseMLA) or moe is None:
+        a, moe = d.layers[0].attention, next((layer.ffn for layer in d.layers if isinstance(layer.ffn, MoE)), None)
+        dense = next((layer.ffn for layer in d.layers if isinstance(layer.ffn, MLP)), None)
+        if (not all(isinstance(layer.attention, SparseMLA) for layer in d.layers) or not isinstance(a, SparseMLA) or moe is None
+                or dense is None):
             raise Unexpressible(f"vocabulary cannot express: {d.model_type} (the served engine's attention is sparse latent attention "
                                 "beside routed experts)")
         self.world, self.rank, self.k, self.tp = int(world), int(rank), int(k), target
         self.capture_sizes = tuple(sorted(int(s) for s in capture_sizes))
         self.H, self.V, self.EPS = d.H, d.V, d.EPS
         self.NL, self.dense = d.NL, d.first_moe
-        self.indexer_layers = a.indexer.layers
+        self.indexer_layers = frozenset(L for L, layer in enumerate(d.layers) if layer.attention.indexer.own)
         self.NH = a.NH // self.world
         self.QL, self.KVL, self.R, self.NOPE, self.VH = a.QL, a.KVL, a.R, a.NOPE, a.VH
         self.IH, self.ID = a.indexer.heads, a.indexer.dim
         self.E, self.TOPK_E, self.RSF = moe.E, moe.topk, moe.scale
-        self.I, self.SI = d.mlp.width // self.world, moe.width // self.world
+        self.I, self.SI = dense.width // self.world, moe.width // self.world
         if a.indexer.topk != TOPK:
             raise Unexpressible(f"vocabulary cannot express: an indexer top-k of {a.indexer.topk} (the served sparse MLA's is {TOPK})")
-        if d.draft_layers != 1:
-            raise Unexpressible(f"vocabulary cannot express: {d.draft_layers} MTP layers (the draft layer is one)")
+        if len(d.draft) != 1:
+            raise Unexpressible(f"vocabulary cannot express: {len(d.draft)} MTP layers (the draft layer is one)")
         self.VS = self.V // self.world
         self.dot = targets.tensor_core_dot(target)
         self._memo: dict[tuple, Need] = {}

@@ -10,9 +10,9 @@ Every fact cites the vLLM source that hard-codes it (`provenance`: file:line @ d
   * `key`    -- a `config.json` key vLLM's model code READS that `analytic.config_of` does not lift (softcaps, sliding window, activation,
                 partial rotary, router renormalisation); `default` when the key may be absent (Gemma-2's `tie_word_embeddings`);
   * `derive` -- a value computed from the configuration the way vLLM computes it (Gemma-2's `normalizer = sqrt(H)`; Pythia's rotary width).
-`rules` are the `analytic.config_of` family rules (QKV bias, default rope theta, per-head q/k norm); for the families `analytic.FAMILY_RULES`
-already lists they MUST agree (`tests/test_profiles_generic.py` pins that), the others (`gpt_neox`, `qwen3_moe`) are passed as `family_rules`.
-`arch` selects the constructor class in `profiles.generic` (`dense`, `dense-ln`, `moe`, `dsa-moe`); `params` are the architecture's vLLM parameter names that the base Llama map (`vllm_d9105ea80_sm89_eager._LAYER_FIELDS`)
+`rules` are the `analytic.config_of` family rules (QKV bias, default rope theta, per-head q/k norm; `analytic.FAMILY_RULES` is their view).
+`arch` selects the describer in `model_description` and the constructor class in `profiles.generic` (`dense`, `dense-ln`, `moe`, `dsa-moe`);
+`sliding_layers` `even` where only the even layers slide unless config.json lists `layer_types`; `params` are the architecture's vLLM parameter names that the base Llama map (`vllm_d9105ea80_sm89_eager._LAYER_FIELDS`)
 does not know, per weights-Record field.
 """
 from __future__ import annotations
@@ -116,6 +116,7 @@ FAMILY_FACTS: dict[str, dict[str, Any]] = {
             "provenance": f"{_GEMMA2}:217-220 (the two extra GemmaRMSNorm parameters), :277 (the 0-d `normalizer` buffer; analytic.check_normalizer validates it)",
         },
         "patterns": ["dense2", "unfused-norm-chains", "softcap"],
+        "sliding_layers": "even",
     },
     # -------------------------------------------------------------------------------------------------------------------------- dense-ln
     "gpt_neox": {

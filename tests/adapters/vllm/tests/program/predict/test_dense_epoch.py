@@ -1,10 +1,10 @@
-"""A dense decoder's epoch compiles through the one compiler, to the Definitions the predicted Build's decoder writes."""
+"""A dense decoder's epoch compiles through the one compiler, to the Definitions the predicted Build's decoder writes
+(`BUILD`, its calls at two layers)."""
 import json
 from collections import Counter
 
 from verity_vllm.engine.profiles.dense_generic import HF_CONFIG_DIR
-from verity_vllm.engine.profiles.model_description import Attention, SparseMLA, describe
-from verity_vllm.program.predict.build import build_program
+from verity_vllm.engine.profiles.model_description import MLP, Attention, Layer, MoE, SparseMLA, describe
 from verity_vllm.program.predict.epoch_circuit import compile_records
 from verity_vllm.program.predict.phi import Phi
 
@@ -18,6 +18,12 @@ ADVICE = [{"kind": "header", "schema": "verity-vllm/step-trace/v1", "config": {}
           {"kind": "step", "step": 2, "rows": [["a", 6, 1]], "emitted": {"a": 1}, "finished": {"a": {"reason": "length"}}},
           {"kind": "boundary", "boundary": 1, "before_step": 3},
           {"kind": "close", "before_step": 3}]
+_DOT, _ATTN = "DOT=HopperBF16WgmmaDot16_v1", "NH=32,KVH=8,D=64,BN=128,DOT=HopperBF16WgmmaDot16_v1,INV=Fa2InvSum_v1,MASKED_FROM=0"
+BUILD = Counter({**{f"Attention_v5{{T={T},{_ATTN}}}": 2 for T in range(1, 8)}, "Embedding_v1{V=128256,H=2048}": 7,
+                 f"Gemm_v2{{K=2048,N=128256,{_DOT}}}": 3, **{f"Gemm_v2{{K={K},N={N},{_DOT}}}": 14
+                                                             for K, N in ((2048, 16384), (2048, 2048), (2048, 3072), (8192, 2048))},
+                 "RMSNormFusedCuda_v2{N=2048,EPS=1e-05}": 28, "RMSNormTriton_v1{N=2048,EPS=1e-05}": 7, "RoPE_v1{NHEADS=32,D=64}": 14,
+                 "RoPE_v1{NHEADS=8,D=64}": 14, "SiluMul_v2{I=8192}": 14, "TokenSelect_v1{V=128256}": 3})
 
 
 def _phi(layers: int) -> Phi:
@@ -38,16 +44,16 @@ def _units(layers: int) -> Counter:
 
 
 def test_dense_epoch_is_the_predicted_request():
-    """Also catches a per-row static (attention's tile and mask) that differs from the Build's; the oracle takes ~20 s."""
     units = _units(2)
-    oracle = build_program(_phi(2), "request", LP=5, T=2, finish=lambda body, net, params: (body, None), with_desc=False)
-    assert units == Counter(n.fn.id for n in oracle.program.fn.body.nodes if n.form == "call")
+    assert units == BUILD
     assert set(_units(16)) == set(units)
 
 
 def test_descriptions():
     d = describe(LLAMA)
-    assert (d.H, d.V, d.NL, d.attention, d.mlp.width, d.moe) == (2048, 128256, 16, Attention(32, 8, 64), 8192, None)
+    assert (d.H, d.V, d.NL, set(d.layers), d.draft) == (2048, 128256, 16, {Layer(Attention(32, 8, 64, 64), MLP(8192))}, ())
     g = describe(json.loads((HF_CONFIG_DIR / "GLM53.config.json").read_text()))
-    assert isinstance(g.attention, SparseMLA) and g.attention.indexer.topk == 2048 and len(g.attention.indexer.layers) == 21
-    assert (g.first_moe, g.NL, g.moe.E, g.draft_layers, g.fp8_block) == (3, 78, 256, 1, 128)
+    assert all(isinstance(layer.attention, SparseMLA) and layer.attention.indexer.topk == 2048 for layer in g.layers)
+    assert sum(layer.attention.indexer.own for layer in g.layers) == 21
+    assert (g.first_moe, g.NL, len(g.draft), g.fp8_block) == (3, 78, 1, 128)
+    assert isinstance(g.layers[-1].ffn, MoE) and g.layers[-1].ffn.E == 256

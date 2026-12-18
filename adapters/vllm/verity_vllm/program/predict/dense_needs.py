@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from verity.circuits.defs import bind
-from verity_vllm.engine.profiles.model_description import Attention, ModelDescription
+from verity_vllm.engine.profiles.model_description import MLP, Attention, ModelDescription
 from verity_vllm.program.frontend import targets
 
 from .served_needs import Need, Unexpressible
@@ -26,14 +26,24 @@ class DenseNeeds:
     """The needs of ``desc`` (a dense description) on ``target``, which must be batch-invariant, at one rank of ``world``."""
 
     def __init__(self, desc: ModelDescription, target: Any, world: int = 1) -> None:
-        a = desc.attention
-        if not isinstance(a, Attention) or desc.moe is not None or set(desc.layers) != {"dense"}:
+        layer = desc.layers[0]
+        a, mlp = layer.attention, layer.ffn
+        if not isinstance(a, Attention) or not isinstance(mlp, MLP) or any(other != layer for other in desc.layers):
             raise Unexpressible(f"vocabulary cannot express: {desc.model_type} (a dense decoder of grouped-query attention)")
+        other = [f for f, on in (
+            ("attention biases", a.bias), ("a per-head q/k norm", a.qk_norm), ("a sliding window", a.window is not None),
+            ("attention logit softcapping", a.softcap is not None), ("a query scalar", a.scale is not None),
+            ("a q/k/v clip", a.clip is not None), ("a partial rotary width", a.rotary != a.D), (f"activation {mlp.act!r}", mlp.act != "silu"),
+            ("MLP biases", mlp.bias), (f"{layer.norms} norms a layer", layer.norms != 2), ("a parallel residual", layer.parallel),
+            (f"norm {desc.norm!r}", desc.norm != "rms"), ("a scaled embedding", desc.embed_scale),
+            ("final logit softcapping", desc.logit_softcap is not None), (f"{desc.weights} weights", desc.weights != "bf16")) if on]
+        if other:
+            raise Unexpressible(f"vocabulary cannot express: {desc.model_type} with " + ", ".join(other))
         if int(world) != 1:
             raise Unexpressible(f"vocabulary cannot express: a dense decoder at {world} ranks (one rank)")
         if not target.batch_invariant:
             raise Unexpressible("vocabulary cannot express: a dense decoder under vLLM's default kernels (batch-invariant only)")
-        self.d, self.a, self.tp = desc, a, target
+        self.d, self.a, self.mlp, self.tp = desc, a, mlp, target
         self._memo: dict[tuple, Need] = {}
 
     def _need(self, make: Any, *args: Any, **kw: Any) -> Need:
@@ -55,7 +65,7 @@ class DenseNeeds:
         need[self._need(bind, b1.Embedding, V=V, H=H)] += R
         need[self._need(targets.rmsnorm_spec, tp, H, EPS, R)] += R
         per_layer: Counter[Need] = Counter()
-        for K, N in ((H, (a.NH + 2 * a.KVH) * a.D), (a.NH * a.D, H), (H, 2 * d.mlp.width), (d.mlp.width, H)):
+        for K, N in ((H, (a.NH + 2 * a.KVH) * a.D), (a.NH * a.D, H), (H, 2 * self.mlp.width), (self.mlp.width, H)):
             per_layer[self._need(targets.gemm_spec, tp, K, N)] += R
         per_layer[self._need(bind, b1.RoPE, NHEADS=a.NH, D=a.D)] += R
         per_layer[self._need(bind, b1.RoPE, NHEADS=a.KVH, D=a.D)] += R
@@ -63,7 +73,7 @@ class DenseNeeds:
             for i in range(n):
                 per_layer[self._need(targets.attention_spec, tp, start + i + 1, a.NH, a.KVH, a.D, seqlen_q, i, n)] += 1
         per_layer[self._need(targets.rmsnorm_fused_spec, tp, H, EPS, M=R)] += 2 * R
-        per_layer[self._need(bind, act.SiluMul, I=d.mlp.width)] += R
+        per_layer[self._need(bind, act.SiluMul, I=self.mlp.width)] += R
         for nd, n in per_layer.items():
             need[nd] += NL * n
         need[self._need(targets.gemm_spec, tp, H, V)] += q

@@ -30,6 +30,7 @@ import numpy as np
 from verity.circuits.types import Array, RecordType, Value
 
 from verity_vllm.definitions.registry import b1
+from verity_vllm.engine.profiles.family_facts import FAMILY_FACTS
 from verity_vllm.definitions.registry.prims import BF16
 
 __all__ = ["INT8_EXACT_QUANT", "check_cos_sin", "config_of", "cos_sin_table", "f32_to_bf16_words", "fp8_moe_block",
@@ -37,20 +38,8 @@ __all__ = ["INT8_EXACT_QUANT", "check_cos_sin", "config_of", "cos_sin_table", "f
 
 COS_SIN_MAX_ULP = 1     # gate I9 (change only through an approved decision)
 
-#: model_type -> family facts vLLM hard-codes (not in config.json).  `qkv_bias`: Qwen2Attention passes bias=True unconditionally;
-#: Llama uses `attention_bias` (default False).  Anything not listed here is "hand" for BIAS.
-FAMILY_RULES: dict[str, dict[str, Any]] = {
-    "llama": {"qkv_bias_key": "attention_bias", "default_theta": 10_000.0},
-    "qwen2": {"qkv_bias": True, "default_theta": 1_000_000.0},
-    "mistral": {"qkv_bias_key": "attention_bias", "default_theta": 10_000.0},
-    "gemma2": {"qkv_bias_key": "attention_bias", "default_theta": 10_000.0},
-    "phi3": {"qkv_bias_key": "attention_bias", "default_theta": 10_000.0},
-    "olmoe": {"qkv_bias_key": "attention_bias", "default_theta": 10_000.0, "default_eps": 1e-5},
-    # Qwen3 (vLLM `Qwen3Attention`, models/qwen3.py): the Llama-architecture dense block PLUS a per-head RMSNorm on q and on k
-    # before RoPE (`self.q_norm = RMSNorm(head_dim, eps=rms_norm_eps)`, applied to `q.view(..., NH, head_dim)`; likewise k over KVH
-    # heads), no QKV bias (`attention_bias` False), head_dim in config.json.  `qk_norm: "head"` is the family fact (`C["QK_NORM"]`).
-    "qwen3": {"qkv_bias_key": "attention_bias", "default_theta": 1_000_000.0, "qk_norm": "head"},
-}
+#: model_type -> the `family_facts.FAMILY_FACTS` rules vLLM hard-codes (not in config.json): QKV bias, default rope theta, per-head q/k norm
+FAMILY_RULES: dict[str, dict[str, Any]] = {family: facts["rules"] for family, facts in FAMILY_FACTS.items()}
 
 #: the FP8 checkpoint quantization the sweep serves (the other is `INT8_EXACT_QUANT`): vLLM `Fp8Config` from a `quantization_config` with `quant_method: fp8`,
 #: `fmt: e4m3`, `weight_block_size: [G, G]` (block-scaled weights `weight` e4m3 [N, K] + `weight_scale_inv` f32 [N/G, K/G]) and
