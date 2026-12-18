@@ -612,9 +612,10 @@ def test_a_switch_leaves_a_counted_pass_on_each_side_and_closes_only_an_epoch(mo
             S.switch_point(n, reps, leave_out)
     closed: list[Path] = []
 
-    def close(port: int, served: str, d: Path) -> bool:
+    def close(port: int, served: str, d: Path) -> None:
         closed.append(d)
-        return ok
+        if not ok:
+            raise RuntimeError("its engine core ended before the advice's close")
 
     monkeypatch.setattr(S, "close_epoch", close)
     ok = True
@@ -664,7 +665,7 @@ def test_the_epochs_own_record_of_its_passes_is_its_boundaries_and_recorder_over
 
 def test_a_switch_of_an_epoch_with_its_passes_keeps_the_epochs_own_record(monkeypatch: pytest.MonkeyPatch,
                                                                          tmp_path: Path):
-    monkeypatch.setattr(S, "close_epoch", lambda port, served, d: True)
+    monkeypatch.setattr(S, "close_epoch", lambda port, served, d: None)
     epoch_kept(tmp_path / S.EPOCH_DIR, {0: 0.5, 20: 0.1, 50: 0.2})
     s = S.switch(S.ARMS["prod-epoch"], 1, "m", tmp_path, [(1001.0, 1006.0, 5.0)])
     assert s["epoch"] == "closed" and s["record"]["boundaries"] == 2

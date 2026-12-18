@@ -100,6 +100,9 @@ class Second:
     def __init__(self) -> None:
         self.windows, self.tokens = [], None
 
+    def uninstall(self) -> None:
+        pass
+
     def window(self, w) -> dict:
         self.windows.append(w)
         mine = [r for r in ADVICE if r["kind"] == "step" and w.lo <= r["step"] < w.hi]
@@ -218,8 +221,8 @@ def test_an_epoch_goes_through_the_four_steps(adapter, tmp_path: Path) -> None:
     again = E.through(A.Adapter(tmp_path, adapter.phi, tmp_path / "checkpoint"), b"\1" * 32, 2, 5, lambda o: None)
     assert again["stage_one"]["sampled"] != [] and again["stage_one_commit"]["root"] != one["root"]
     assert "no second engine" in again["stage_two"][0]["refused"] and again["passed"] is False
-    epoch.release()
-    assert not (tmp_path / EP.ADVICE).exists()
+    epoch.release_values()
+    assert not (tmp_path / EP.BOUNDARIES).exists() and not any("tokens" in r for r in epoch.advice)
 
 
 def test_values_are_sampled_among_all_a_blocks_ranks_produced_each_as_its_rank_step_and_place() -> None:

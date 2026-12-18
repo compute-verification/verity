@@ -7,7 +7,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import signal
+import subprocess
+import sys
 import threading
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -104,11 +107,11 @@ def test_the_circuit_is_the_compiler_on_the_advice_as_far_as_it_has_grown(tmp_pa
     epoch = A.Epoch(tmp_path, Compiler(phi))
     first = epoch.circuit.more()
     assert first[0]["kind"] == "header" and [r["step"] for r in first if r["kind"] == "step"] == [0]
-    assert not epoch.closed and epoch.circuit.more() == []
+    assert epoch.circuit.more() == []
     served(tmp_path)
     rest = epoch.circuit.more()
     assert [(r["step"], r["block"]) for r in rest if r["kind"] == "step"] == [(1, 0), (2, 1), (3, 1), (4, 1)]
-    assert epoch.closed and [len(r) for r in (epoch.advice.more(), epoch.advice.more())] == [len(ADVICE), 0]
+    assert [len(r) for r in (epoch.advice.more(), epoch.advice.more())] == [len(ADVICE), 0]
     reader = A.Epoch(tmp_path)
     assert list(reader.circuit) == first + rest and reader.circuit.more() == first + rest
 
@@ -116,7 +119,7 @@ def test_the_circuit_is_the_compiler_on_the_advice_as_far_as_it_has_grown(tmp_pa
 def test_a_stage_one_blocks_values_are_read_from_storage(tmp_path: Path) -> None:
     ws = served(tmp_path)
     epoch = A.Epoch(tmp_path)
-    got = epoch.rematerialize_io([A.StageOne(0), A.StageOne(1)])
+    got = epoch.materialize_io([A.StageOne(0), A.StageOne(1)])
     ins, outs = got[A.StageOne(0)]
     assert ins["kv/index"]["cache"] == 0 and ins["kv/from"] == {} and ins["preempted"] == ["a"]
     assert ins["requests"] == [{"id": "a", "prompt": PROMPT_A, "sampling": GREEDY, "tokens": [], "n": 0,
@@ -135,7 +138,7 @@ def test_a_stage_one_blocks_values_are_read_from_storage(tmp_path: Path) -> None
     assert outs["tokens"] == {"a": [9], "b": [21, 22, 23]} and outs["requests"] == []
     assert outs["kv/rank1/blocks"].tolist() == [3] and outs["kv/from"] == {"1": [1], "2": [3]}
     with pytest.raises(LookupError, match="the epoch holds no boundary 3"):
-        epoch.rematerialize_io([A.StageOne(2)])
+        epoch.materialize_io([A.StageOne(2)])
 
 
 def test_an_epoch_recorded_as_advice_and_values_apart_reads_and_compiles_as_one_recorded_as_one_log(tmp_path: Path, phi) -> None:
@@ -152,11 +155,11 @@ def test_an_epoch_recorded_as_advice_and_values_apart_reads_and_compiles_as_one_
     assert one.circuit.read_bits == two.circuit.read_bits == 8 * two.advice.path.stat().st_size
     assert one.advice.path.stat().st_size > two.advice.path.stat().st_size
     blocks = [A.StageOne(0), A.StageOne(1)]
-    got, want = two.rematerialize_io(blocks), one.rematerialize_io(blocks)
+    got, want = two.materialize_io(blocks), one.materialize_io(blocks)
     for b in blocks:
         assert got[b][0] == want[b][0] and got[b][1]["tokens"] == want[b][1]["tokens"]
-    two.release()
-    assert not two.values.path.exists() and not two.advice.path.exists()
+    two.release_values()
+    assert not two.values.path.exists() and list(two.advice) == list(A.Epoch(tmp_path / "two").advice)
 
 
 RANKS, VALUES, BEFORE = 8, 3, 1000
@@ -187,7 +190,10 @@ class Second:
     that keeps values ``shift`` more."""
 
     def __init__(self, tokens: dict | None = None) -> None:
-        self.windows, self.tokens, self.off, self.shift = [], tokens, 0, 0
+        self.windows, self.tokens, self.off, self.shift, self.uninstalled = [], tokens, 0, 0, False
+
+    def uninstall(self) -> None:
+        self.uninstalled = True
 
     def window(self, w) -> dict:
         self.windows.append(w)
@@ -238,7 +244,7 @@ def replayed(tmp_path: Path, phi, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("verity_vllm.check.match.recorded.read_calls", read_calls)
     second = Second()
     adapter = A.Adapter(tmp_path, phi, tmp_path / "checkpoint", second=lambda header: second, evaluate=True)
-    return NS(epoch=adapter.open_epoch(), second=second, jobs=jobs, adapter=adapter)
+    return NS(epoch=adapter.begin_epoch(), second=second, jobs=jobs, adapter=adapter)
 
 
 def test_a_blocks_interior_is_every_value_its_steps_produced_by_digest_from_a_replay_that_keeps_none(replayed, tmp_path: Path) -> None:
@@ -280,10 +286,10 @@ def test_an_interior_of_some_of_a_blocks_steps_observes_those_alone_and_holds_th
     # the interior the epoch last made of the block is the one its stage-two blocks are in
     assert epoch.interior(1) is interior and epoch.interior(1, [3, 4]) is interior and len(replayed.second.windows) == 2
     block = A.StageTwo(5, 4, 0)
-    assert set(epoch.rematerialize_io([block])) == {block} and epoch.found[block]["committed"]
+    assert set(epoch.materialize_io([block])) == {block} and epoch.found[block]["committed"]
     assert [x.into.name for x in replayed.second.windows[2:]] == [A.LOGGED, A.KEPT]
     with pytest.raises(LookupError, match="the interior of the stage-one block boundary 1 opens does not hold step 2"):
-        epoch.rematerialize_io([A.StageTwo(5, 2, 0)])
+        epoch.materialize_io([A.StageTwo(5, 2, 0)])
     # other steps asked for are another interior, from another replay
     assert [x["step"] for x in epoch.interior(1, [2])[0][0]["steps"]] == [0] and replayed.second.windows[-1].digest == [2]
 
@@ -320,14 +326,14 @@ def test_a_wires_value_is_held_to_its_sources_by_the_interiors_digests(replayed,
     rows[5]["digest"] = rows[3]["digest"]      # rank 1, step 3: its value 2 hashed as its value 0
     blocks = [A.StageTwo(1, 3, 2), A.StageTwo(1, 4, 2), A.StageTwo(1, 3, 0), A.StageTwo(1, 3, 1), A.StageTwo(1, 4, 0),
               A.StageTwo(1, 4, 1), A.StageTwo(0, 3, 0)]
-    assert epoch.rematerialize_io(blocks) == {}
+    assert epoch.materialize_io(blocks) == {}
     assert [epoch.found[b]["source"] for b in blocks] == [
         {"of": "step", "same": True}, {"of": "step", "same": False}, {"of": "weight"},
         {"of": None, "why": "a result of a call of no other tensor"},
         {"of": None, "why": "a value unlike its sources of the step, whose other source is outside it"},
         {"of": "step", "same": True}, {"of": "weight"}]
     more = [A.StageTwo(0, 3, 1), A.StageTwo(0, 3, 2), A.StageTwo(0, 4, 0)]
-    epoch.rematerialize_io(more)
+    epoch.materialize_io(more)
     assert [{k: epoch.found[b][k] for k in ("kind", "held", "why") if k in epoch.found[b]} for b in more] == [
         {"kind": "constant", "held": {"same": True}}, {"kind": "metadata", "held": {"same": False}},
         {"kind": "moved", "why": "a move across widths or dtypes, which no digest holds"}]
@@ -338,7 +344,7 @@ def test_a_wires_value_is_held_to_its_sources_by_the_interiors_digests(replayed,
 def test_a_stage_two_blocks_values_are_those_of_the_call_that_produced_its_value_from_two_more_replays(replayed, tmp_path: Path) -> None:
     epoch = replayed.epoch
     blocks = [A.StageTwo(0, 3, 0), A.StageTwo(1, 3, 2), A.StageTwo(1, 4, 1), A.StageTwo(0, 1, 2), A.StageTwo(1, 3, 0)]
-    got = epoch.rematerialize_io(blocks)
+    got = epoch.materialize_io(blocks)
     assert [(w.lo, w.into and w.into.name, list(w.record), w.log, w.digest) for w in replayed.second.windows] == [
         (0, None, [], None, False), (0, A.INTERIOR, [], [], True), (0, A.LOGGED, [], [1], [1]), (0, A.KEPT, [1], [1], [1]),
         (2, None, [], None, False), (2, A.INTERIOR, [], [], True), (2, A.LOGGED, [], [3, 4], [3, 4]),
@@ -375,17 +381,17 @@ def test_a_stage_two_blocks_values_are_those_of_the_call_that_produced_its_value
     assert took["templates"]["1/4"] == {"sha256": "t2", "units": 4} and took["read_fold_s"] == [0.5] * 3
     assert took["unstable"] == {A.LOGGED: {}, A.KEPT: {}}
     # replays asked the same are read again, by an epoch without a second engine too; other steps are replayed
-    assert epoch.rematerialize_io(blocks)[blocks[1]][0]["operand1"].tolist() == [1, 1, 0] and len(replayed.second.windows) == 8
+    assert epoch.materialize_io(blocks)[blocks[1]][0]["operand1"].tolist() == [1, 1, 0] and len(replayed.second.windows) == 8
     later = A.Epoch(tmp_path, None, A.Adapter(tmp_path, replayed.adapter.phi, tmp_path / "checkpoint", evaluate=True))
-    assert set(later.rematerialize_io(blocks)) == set(got)
+    assert set(later.materialize_io(blocks)) == set(got)
     with pytest.raises(RuntimeError, match="no second engine"):
-        later.rematerialize_io([A.StageTwo(0, 2, 0)])
+        later.materialize_io([A.StageTwo(0, 2, 0)])
 
 
 def test_a_value_the_last_replay_hashed_otherwise_than_the_interior_has_it_gets_no_values(replayed) -> None:
     replayed.second.off = 1
     block = A.StageTwo(2, 4, 0)
-    assert replayed.epoch.rematerialize_io([block]) == {}
+    assert replayed.epoch.materialize_io([block]) == {}
     assert replayed.epoch.found[block]["kind"] == "call" and not replayed.epoch.found[block]["committed"]
     assert replayed.epoch.replays[1]["unstable"] == {A.LOGGED: {}, A.KEPT: {"2/4": VALUES}}
 
@@ -394,7 +400,7 @@ def test_a_replay_that_numbers_a_steps_calls_otherwise_than_the_one_that_logged_
     replayed.second.shift = 1
     with pytest.raises(RuntimeError, match="rank 2's calls of step 4 are 1400 up to 1403 in the replay that logged them and "
                                            "1401 up to 1404 in the one that kept their views"):
-        replayed.epoch.rematerialize_io([A.StageTwo(2, 4, 0)])
+        replayed.epoch.materialize_io([A.StageTwo(2, 4, 0)])
 
 
 def _job(job: dict) -> dict:
@@ -442,12 +448,12 @@ def test_a_recording_is_read_with_each_request_under_the_id_it_names_it_by() -> 
 def test_a_replay_that_is_not_the_served_block_and_a_value_the_interior_does_not_hold_are_refused(replayed) -> None:
     epoch = replayed.epoch
     with pytest.raises(LookupError, match="rank 0's step 4 produced 3 values, and value 3 is asked for"):
-        epoch.rematerialize_io([A.StageTwo(0, 4, 3)])
+        epoch.materialize_io([A.StageTwo(0, 4, 3)])
     with pytest.raises(LookupError, match="no stage-one block with step 5"):
-        epoch.rematerialize_io([A.StageTwo(0, 5, 0)])
+        epoch.materialize_io([A.StageTwo(0, 5, 0)])
     replayed.second.tokens = {"a": [9], "b": [21, 22, 24]}
     with pytest.raises(RuntimeError, match="boundary 1 opens is not the served one, in its tokens"):
-        epoch.rematerialize_io([A.StageTwo(0, 4, 0)])
+        epoch.materialize_io([A.StageTwo(0, 4, 0)])
     assert epoch.replays[1][A.LOGGED]["differs"] == ["tokens"]
 
 
@@ -463,33 +469,89 @@ def test_a_replay_that_leaves_the_served_block_says_at_which_step_and_in_what_an
                                                "finished": {"served": [], "replayed": ["a"]}}}}
 
 
-def test_an_epoch_is_closed_by_its_file_and_released_once_serving_has_stopped(tmp_path: Path, phi) -> None:
+def core_log(d: Path, pid: int) -> None:
+    """The cut's log a serving engine core of process ``pid`` keeps in the epoch ``d``, which names it."""
+    (d / EP.CUT).mkdir(parents=True, exist_ok=True)
+    (d / EP.CUT / f"cut.{pid}.jsonl").write_text("")
+
+
+def ended() -> int:
+    """The id of a process that has ended."""
+    p = subprocess.Popen([sys.executable, "-c", ""])
+    p.wait()
+    return p.pid
+
+
+def test_end_epoch_returns_once_the_advice_ends_with_its_close_and_the_description_is_compiled_through_it(
+        tmp_path: Path, phi) -> None:
     served(tmp_path, upto=len(ADVICE) - 1)
-    adapter = A.Adapter(tmp_path, phi, tmp_path / "checkpoint")
-    epoch = adapter.open_epoch()
+    core_log(tmp_path, os.getpid())
+    slept = []
+
+    def sleep(s: float) -> None:    # serving takes the epoch's last boundary while the adapter waits
+        slept.append(s)
+        with (tmp_path / EP.ADVICE).open("a") as f:
+            f.write(json.dumps(ADVICE[-1]) + "\n")
+    adapter = A.Adapter(tmp_path, phi, tmp_path / "checkpoint", sleep=sleep)
+    epoch = adapter.begin_epoch()
     with pytest.raises(RuntimeError, match="records one epoch"):
-        adapter.open_epoch()
-    epoch.close()
-    assert (tmp_path / EP.CLOSE).is_file() and not epoch.closed
-    with pytest.raises(RuntimeError, match="the epoch is open"):
-        epoch.release()
-    served(tmp_path)
-    assert epoch.closed and len(list(epoch.circuit)) > 5
-    epoch.release()
-    assert not (tmp_path / EP.BOUNDARIES).exists() and not (tmp_path / EP.ADVICE).exists()
-    assert (tmp_path / EP.CIRCUIT).stat().st_size > 0
+        adapter.begin_epoch()
+    epoch.end_epoch()
+    assert (tmp_path / EP.CLOSE).is_file() and slept == [EP.LOOK_S]
+    assert [r["step"] for r in A.Epoch(tmp_path).circuit if r["kind"] == "step"] == [0, 1, 2, 3, 4]
+    epoch.end_epoch()
+    assert slept == [EP.LOOK_S]
+    # serving that cannot reach the boundary: its engine core ended, none recorded the epoch, or close_s passed
+    for name, pid, refusal in (("ended", ended(), "process [0-9]+, ended before the advice's close"),
+                               ("never", None, "serving never started"), ("idle", os.getpid(), "no close after 2 s")):
+        d = tmp_path / name
+        d.mkdir()
+        (d / EP.ADVICE).write_text(json.dumps(ADVICE[0]) + "\n")
+        if pid is not None:
+            core_log(d, pid)
+        with pytest.raises((RuntimeError, TimeoutError), match=refusal):
+            A.Epoch(d, close_s=2 * EP.LOOK_S, sleep=lambda s: None).end_epoch()
+
+
+def test_release_values_stops_recording_and_replay_then_deletes_the_values_and_keeps_the_advice_and_description(
+        replayed, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An abort: serving ended before the advice's close, with a block replayed, and one deletion fails once."""
+    epoch = replayed.epoch
+    (tmp_path / EP.ADVICE).write_text("".join(json.dumps(r) + "\n" for r in ADVICE[:-1]))
+    core_log(tmp_path, ended())
+    described = list(epoch.circuit)
+    epoch.interior(1)
+    assert (tmp_path / A.RECORDED).is_dir()
+    rmtree = shutil.rmtree
+
+    def held(path, **kw) -> None:
+        if Path(path).name != EP.BOUNDARIES:
+            return rmtree(path, **kw)
+        kw["onexc"](os.rmdir, path, PermissionError("held"))
+    monkeypatch.setattr(shutil, "rmtree", held)
+    with pytest.raises(OSError, match=f"tries again: {tmp_path / EP.BOUNDARIES}: held$"):
+        epoch.release_values()
+    assert (tmp_path / EP.CLOSE).is_file() and replayed.second.uninstalled
+    assert not (tmp_path / A.RECORDED).exists() and (tmp_path / EP.BOUNDARIES).is_dir()
+    monkeypatch.setattr(shutil, "rmtree", rmtree)
+    epoch.release_values()
+    epoch.release_values()
+    assert not (tmp_path / EP.BOUNDARIES).exists()
+    # the advice stays, rid of its request values, and the description is the compiler's on it
+    assert not any({"prompt", "tokens", "sampling"} & set(r) for r in epoch.advice)
+    assert list(epoch.circuit) == described == list(A.Epoch(tmp_path, Compiler(replayed.adapter.phi)).circuit)
 
 
 def test_the_registration_is_the_compilers_digest_and_the_weights_files_with_their_ranks(tmp_path: Path, phi) -> None:
     (tmp_path / "checkpoint").mkdir()
     for name in ("model-00002.safetensors", "model-00001.safetensors", "config.json"):
         (tmp_path / "checkpoint" / name).write_bytes(b"x")
-    reg = A.Adapter(tmp_path, phi, tmp_path / "checkpoint").registration
-    assert len(reg.compiler) == 128 and reg == A.Adapter(tmp_path / "other", phi, tmp_path / "checkpoint").registration
+    reg = A.Adapter(tmp_path, phi, tmp_path / "checkpoint").registration_inputs
+    assert len(reg.compiler) == 128 and reg == A.Adapter(tmp_path / "other", phi, tmp_path / "checkpoint").registration_inputs
     assert list(reg.values) == ["model-00001.safetensors", "model-00002.safetensors"]
     assert reg.values["model-00001.safetensors"] == (tmp_path / "checkpoint" / "model-00001.safetensors", tuple(range(8)))
     other = type(phi).from_json({**phi.to_json(), "execution": "bi-eager"})
-    assert A.Adapter(tmp_path, other, tmp_path / "checkpoint").registration.compiler != reg.compiler
+    assert A.Adapter(tmp_path, other, tmp_path / "checkpoint").registration_inputs.compiler != reg.compiler
 
 
 def test_the_registration_names_the_advices_format_and_its_length_limit_which_the_compiler_refuses_an_advice_past(
@@ -497,11 +559,11 @@ def test_the_registration_names_the_advices_format_and_its_length_limit_which_th
     served(tmp_path / "epoch", split=True)
     bits = 8 * (tmp_path / "epoch" / EP.ADVICE).stat().st_size
     (tmp_path / "checkpoint").mkdir()
-    reg = A.Adapter(tmp_path / "epoch", phi, tmp_path / "checkpoint", advice_bits=bits).registration
+    reg = A.Adapter(tmp_path / "epoch", phi, tmp_path / "checkpoint", advice_bits=bits).registration_inputs
     assert (reg.advice, reg.advice_bits) == (IDS.EPOCH_ADVICE_SCHEMA, bits)
     assert next(iter(A.Epoch(tmp_path / "epoch").advice))["advice"] == reg.advice
-    whole = A.Adapter(tmp_path / "epoch", phi, tmp_path / "checkpoint", advice_bits=bits).open_epoch()
+    whole = A.Adapter(tmp_path / "epoch", phi, tmp_path / "checkpoint", advice_bits=bits).begin_epoch()
     assert list(whole.circuit) and whole.circuit._compiler.read_bits == bits
-    short = A.Adapter(tmp_path / "epoch", phi, tmp_path / "checkpoint", advice_bits=bits - 8).open_epoch()
+    short = A.Adapter(tmp_path / "epoch", phi, tmp_path / "checkpoint", advice_bits=bits - 8).begin_epoch()
     with pytest.raises(ValueError, match=f"past the {bits - 8} bits its compiler is registered for"):
         list(short.circuit)
