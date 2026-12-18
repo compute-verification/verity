@@ -185,7 +185,7 @@ def kernels(statable: bool) -> dict[tuple[Operation, str], Any]:
                                        {"y": (_o("result", "y"), rows_out)}),
         (O.LOGITS, "bfloat16"): single("logits", {"x": (_o("input", "x"), rows_in), "w": (_p("weight", "weight"), table)},
                                        {"y": (_o("result", "y"), lambda s, m: (_n(s), m.vocab_rows))}),
-        (O.ACTIVATION, "bfloat16"): single("silu_and_mul", {"x": (_o("input", "x"), rows_in)},
+        (O.ACTIVATION, "silu_and_mul"): single("silu_and_mul", {"x": (_o("input", "x"), rows_in)},
                                            {"y": (_o("result", "y"), rows_out)}),
         (O.ROPE, "bfloat16"): single("rope", rope_in, {"q": (_o("query_out", "q"), rows_in),
                                                        "k": (_o("key_out", "k"), rows_out)}),

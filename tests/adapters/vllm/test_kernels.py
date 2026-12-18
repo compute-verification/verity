@@ -66,6 +66,10 @@ def test_the_op_circuits_are_the_old_compilers_but_for_named_differences() -> No
     assert len(ours & OLD) == 78
 
 
+def test_the_step_keeps_its_launches_and_calls() -> None:
+    assert (len(PLAN.launches[0]), len(CALLS)) == (1974, 4941)
+
+
 def test_one_rank_plans_a_glm_step_whose_calls_all_bind() -> None:
     """GLM-5.3 on one rank, its layers cut to four (three dense, one MoE): every call binds."""
     one, _ = plan(world=1, layers=4)

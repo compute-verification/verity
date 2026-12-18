@@ -59,7 +59,7 @@ def test_refusals_name_the_operation() -> None:
     with pytest.raises(Refused) as e:
         Dispatch.of(c, model).kernel(Operation.SAMPLE, "seeded")
     assert e.value.reason == "no-kernel" and "seeded" in e.value.detail
-    assert all(c.why for c in (x.kernel for x in CHOICES) if isinstance(c, NoKernel))
+    assert all(c.why and ";" not in c.why for c in (x.kernel for x in CHOICES) if isinstance(c, NoKernel))
 
 
 def test_every_key_a_bf16_kv_cache_needs_is_one_dispatch_states() -> None:
@@ -76,3 +76,21 @@ def test_the_supported_configuration_is_refused_for_the_pins_serving_cannot_arm(
         Adapter(c, tmp_path / "store", tmp_path, lambda h, conf: None, advice_bits=1)  # type: ignore[arg-type,return-value]
     assert e.value.reason == "pin-missing"
     assert e.value.detail.startswith("kernels name canonical-dsa-topk, nccl-algorithm;")
+
+
+@pytest.mark.parametrize("name, world", [("GLM53", 1), ("GLM53", 8), ("LLAMA32_1B", 1), ("LLAMA32_1B", 2)])
+def test_needs_are_the_keys_of_the_models_programs(name: str, world: int) -> None:
+    """What `Dispatch.of` resolves up front is what the plan's programs ask for, no more and no less."""
+    from verity_vllm.compiler.plan import _head, draft_program, target_program
+
+    data = GLM.with_name(f"{name}.config.json").read_bytes()
+    c, _ = supported()
+    c = dataclasses.replace(c, world=world, kv_cache_dtype="bf16" if name != "GLM53" else c.kv_cache_dtype,
+                            drafting=c.drafting if name == "GLM53" else None,
+                            checkpoint=dataclasses.replace(c.checkpoint, config_sha512=hashlib.sha512(data).hexdigest()))
+    model = describe(data, c.checkpoint, world, 0)
+    ops = [*target_program(model, c.kv_cache_dtype), *_head(model, Operation.SAMPLE, "greedy")]
+    if c.drafting is not None:
+        ops += [*draft_program(model, c.kv_cache_dtype, 1), *draft_program(model, c.kv_cache_dtype, 2),
+                *_head(model, Operation.ACCEPT, "greedy"), *_head(model, Operation.DRAFT_SELECT, "greedy")]
+    assert set(needs(c, model)) == {(o.operation, o.format) for o in ops}

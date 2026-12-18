@@ -54,6 +54,8 @@ W_UK_T = BatchedLinear(batched=cublas_bf16.BatchedGemmWord, dot=HopperBF16WgmmaD
 W_UV = BatchedLinear(batched=cublas_bf16.BatchedGemmWord, dot=HopperBF16WgmmaDot16, parameter="W_UV")
 
 UNLIFTED_GQA = NoKernel(why="FlashAttention's per-row statics are not lifted into this package")
+UNEVIDENCED_NEOX = NoKernel(why="`_C.rotary_embedding`'s NeoX instantiation (`attention.Rotary`) has no difftest at this "
+                                "build, only its is_neox=False instantiation")
 UNLIFTED_PERSISTENT = NoKernel(why="the Triton persistent matmul's launch table is not lifted into this package")
 NO_FP8_INVARIANT = NoKernel(why="no block-FP8 linear is batch invariant")
 NO_SPARSE_INVARIANT = NoKernel(why="vLLM has no sparse-MLA backend under batch invariance")
@@ -73,8 +75,10 @@ TRITON_MOE_TILES: Mapping[tuple[str, int, int], Mapping[int, Tile]] = {
 }
 """vLLM's tuned `fused_moe` tables of block-FP8 [128, 128] experts (`TritonExperts.tiles`)."""
 
+SILU_AND_MUL = "silu_and_mul"
+
 KEYS: tuple[tuple[Operation, str], ...] = (
-    (O.EMBEDDING, BF16), (O.RMSNORM, BF16), (O.ADD_RMSNORM, BF16), (O.ACTIVATION, BF16), (O.ADD, BF16),
+    (O.EMBEDDING, BF16), (O.RMSNORM, BF16), (O.ADD_RMSNORM, BF16), (O.ACTIVATION, SILU_AND_MUL), (O.ADD, BF16),
     (O.ALL_REDUCE, BF16), (O.ALL_REDUCE_RMSNORM, BF16), (O.ALL_GATHER, BF16), (O.DRAFT_NORM, BF16), (O.LOGITS, BF16),
     (O.SAMPLE, "greedy"), (O.SAMPLE, "seeded"), (O.DRAFT_SELECT, "greedy"), (O.LINEAR, BF16), (O.LINEAR, FP8_BLOCK),
     (O.ACCEPT, "greedy"), (O.ACCEPT, "seeded"),
@@ -83,7 +87,7 @@ KEYS: tuple[tuple[Operation, str], ...] = (
     (O.INDEXER, KV_BF16), (O.SPARSE_MLA, KV_BF16), (O.ROUTER, BF16), (O.ROUTED_EXPERTS, FP8_BLOCK),
     (O.ROUTED_EXPERTS, BF16), (O.SHARED_EXPERTS, FP8_BLOCK), (O.SHARED_EXPERTS, BF16))
 """Every (operation, format) a choice is keyed by; each architecture and mode states a choice for each. An operation
-over the KV cache is keyed by its `KvFormat`."""
+over the KV cache is keyed by its `KvFormat`, an activation by `activation`."""
 
 
 def _rows(arch: str, mode: Mode, given: Mapping[tuple[Operation, str], Kernel | NoKernel],
@@ -97,10 +101,10 @@ def _shared(mode: Mode) -> dict[tuple[Operation, str], Kernel | NoKernel]:
     """The choices every architecture makes alike in ``mode``."""
     rms, add_rms = (S.RMSNORM_CUDA, S.ADD_RMSNORM_CUDA) if mode is DEFAULT else (S.RMSNORM_TRITON, S.ADD_RMSNORM_INVARIANT)
     return {(O.EMBEDDING, BF16): S.EMBEDDING, (O.RMSNORM, BF16): rms, (O.ADD_RMSNORM, BF16): add_rms,
-            (O.ACTIVATION, BF16): S.SILU_MUL, (O.ADD, BF16): S.ADD, (O.ALL_REDUCE, BF16): AllReduce(),
+            (O.ACTIVATION, SILU_AND_MUL): S.SILU_MUL, (O.ADD, BF16): S.ADD, (O.ALL_REDUCE, BF16): AllReduce(),
             (O.ALL_GATHER, BF16): AllGather(), (O.DRAFT_NORM, BF16): S.DRAFT_NORM, (O.SAMPLE, "greedy"): S.TOKEN_SELECT,
             (O.SAMPLE, "seeded"): SEEDED, (O.DRAFT_SELECT, "greedy"): S.TOKEN_SELECT,
-            (O.ACCEPT, "greedy"): Verify(), (O.ACCEPT, "seeded"): SEEDED, (O.ROPE, BF16): UNLIFTED_GQA,
+            (O.ACCEPT, "greedy"): Verify(), (O.ACCEPT, "seeded"): SEEDED, (O.ROPE, BF16): UNEVIDENCED_NEOX,
             (O.ATTENTION, KV_BF16): UNLIFTED_GQA, (O.ATTENTION, FP8): UNLIFTED_GQA}
 
 
@@ -139,10 +143,12 @@ def _hopper(arch: str) -> tuple[Choice, ...]:
 
 
 def _consumer(arch: str) -> tuple[Choice, ...]:
-    """The persistent matmul at its default tile (no tuned table for the family) and the Triton experts."""
+    """The persistent matmul at its default tile (no tuned table for the family), which every unquantized linear,
+    the router's gate and the logits alike, runs under batch invariance; and the Triton experts."""
     persistent = PersistentLinear(dot=HopperBF16WgmmaDot16)
-    lifted: dict[tuple[Operation, str], Kernel] = {(O.ROUTER, BF16): persistent, (O.LOGITS, BF16): persistent,
-              (O.ROUTED_EXPERTS, BF16): TritonExperts(dot=HopperBF16WgmmaDot16, tiles=TRITON_MOE_TILES)}
+    lifted: dict[tuple[Operation, str], Kernel] = {
+        (O.LINEAR, BF16): persistent, (O.ROUTER, BF16): persistent, (O.LOGITS, BF16): persistent,
+        (O.ROUTED_EXPERTS, BF16): TritonExperts(dot=HopperBF16WgmmaDot16, tiles=TRITON_MOE_TILES)}
     return (*_rows(arch, DEFAULT, {}, NoKernel(why=f"no default-mode serving on {arch} is recorded or asserted")),
             *_invariant(arch, lifted))
 
@@ -165,12 +171,21 @@ CHOICES: tuple[Choice, ...] = (*_blackwell_datacenter("sm_103a"), *_blackwell_da
 """Every choice; no two share a key."""
 
 
+def activation(mlp: MLP) -> str:
+    """The format an MLP's activation is keyed by: vLLM's op of its function, ``_and_mul`` where gated."""
+    return f"{mlp.activation}_and_mul" if mlp.gated else mlp.activation
+
+
 def needs(configuration: Configuration, model: Model) -> tuple[tuple[Operation, str], ...]:
     """Every (operation, format) serving ``model`` on ``configuration`` computes, in first use; seeded sampling and
     verification are resolved when a step needs them."""
     weights = model.weights.format
     kv = configuration.kv_cache_dtype
-    out: list[tuple[Operation, str]] = [(O.EMBEDDING, BF16), (O.RMSNORM, BF16), (O.ADD_RMSNORM, BF16)]
+    out: list[tuple[Operation, str]] = [(O.EMBEDDING, BF16), (O.RMSNORM, BF16)]
+    blocks = [b for layer in (*model.layers, *((model.draft,) if model.draft is not None else ()))
+              for b in (layer.attention, layer.ffn)]
+    if model.world == 1 or any(b.reduces for b in blocks):
+        out.append((O.ADD_RMSNORM, BF16))
     for layer in (*model.layers, *((model.draft,) if model.draft is not None else ())):
         a = layer.attention
         out.append((O.LINEAR, weights))
@@ -186,10 +201,12 @@ def needs(configuration: Configuration, model: Model) -> tuple[tuple[Operation, 
                 out += [(O.SHARED_EXPERTS, weights), (O.ADD, BF16)]
         else:
             assert isinstance(layer.ffn, MLP)
-            out.append((O.ACTIVATION, BF16))
+            out.append((O.ACTIVATION, activation(layer.ffn)))
     out += [(O.LOGITS, BF16), (O.SAMPLE, "greedy")]
     if model.world > 1:
-        out += [(O.ALL_REDUCE, BF16), (O.ALL_REDUCE_RMSNORM, BF16), (O.ALL_GATHER, BF16)]
+        out += [(O.ALL_REDUCE, BF16), (O.ALL_GATHER, BF16)]
+        if not all(b.reduces for b in blocks):
+            out.append((O.ALL_REDUCE_RMSNORM, BF16))
     if configuration.drafting is not None:
         out += [(O.DRAFT_NORM, BF16), (O.LINEAR, BF16), (O.ACCEPT, "greedy"), (O.DRAFT_SELECT, "greedy")]
     return tuple(dict.fromkeys(out))
@@ -204,10 +221,16 @@ class Dispatch:
 
     @classmethod
     def of(cls, configuration: Configuration, model: Model) -> Dispatch:
-        """Refused ``no-kernel``, naming the operation and format, unless every operation ``model`` needs on
-        ``configuration`` has a choice holding a kernel."""
+        """Refused ``no-kernel``, naming every operation and format without one, unless every operation ``model``
+        needs on ``configuration`` has a choice holding a kernel."""
+        missing = []
         for key in needs(configuration, model):
-            _kernel(configuration, *key)
+            try:
+                _kernel(configuration, *key)
+            except Refused as e:
+                missing.append(e.detail)
+        if missing:
+            raise Refused("no-kernel", "; ".join(missing))
         here = {(c.operation, c.format): c.kernel for c in CHOICES
                 if (c.architecture, c.mode) == (configuration.card.arch, configuration.mode)}
         return cls(configuration=configuration, kernels={k: v for k, v in here.items() if not isinstance(v, NoKernel)})

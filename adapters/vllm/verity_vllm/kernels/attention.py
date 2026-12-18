@@ -1,5 +1,6 @@
-"""The sparse latent attention kernels on the fp8 latent cache: the cache write, the indexer's keys, the query's
-absorption and rope, the indexer, and the attention with its dense prefills."""
+"""The attention kernels: grouped-query attention's rotation; and the sparse latent attention kernels on the fp8
+latent cache: the cache write, the indexer's keys, the query's absorption and rope, the indexer, and the attention with
+its dense prefills."""
 
 from __future__ import annotations
 
@@ -8,14 +9,14 @@ from dataclasses import dataclass, replace
 from typing import ClassVar
 
 from op_circuits.registry import dsa, dsa_ds_mla, dsa_e4m3, dsa_norm, dsa_topk_mask, fp8_static, ragged_mha_trtllm
-from op_circuits.registry.boolean_rope import RoPEHeadGptJV2
+from op_circuits.registry.boolean_rope import RoPE, RoPEHeadGptJV2
 from op_circuits.registry.sparse_mla_trtllm import SparseMlaE4m3Trtllm, ctas_kv
 from verity.circuits.defs import FunctionDefinition
 
 from ..advice import Span
 from ..configuration import Configuration
 from ..errors import Refused
-from ..model.describe import Model, SparseMLA
+from ..model.describe import Attention, Model, SparseMLA
 from .kernel import (
     Arg,
     Builder,
@@ -49,6 +50,7 @@ MAX_LOGITS = 512 * 1024 * 1024 // 4
 TOPK_PIN = "canonical-dsa-topk"
 """The serving pin that replaces vLLM's top-k selectors, which place a row past top-k keys by atomics, with selectors
 that write its top-k set in ascending index order."""
+ROTARY = "_C.rotary_embedding.default"
 NORM_ROPE = "vllm.models.deepseek_v32.common.kernels._fused_norm_rope_kernel"
 FUSED_Q = "vllm.models.deepseek_v32.nvidia.ops.fused_q_cutedsl.fused_q_cutedsl"
 
@@ -71,6 +73,25 @@ def _call(definition: FunctionDefinition, statics: dict[str, object], inputs: Ma
 def long_row_keys(keys: int, topk: int) -> int:
     """The size class a row of more than ``topk`` keys is selected over: its keys rounded up to a multiple of ``topk``."""
     return -(-keys // topk) * topk
+
+
+@dataclass(frozen=True, kw_only=True)
+class Rotary:
+    """vLLM's `_C.rotary_embedding` over grouped-query attention's query and key in place: each launch row's heads
+    rotated by the table's row at its position, a head's two halves paired (NeoX)."""
+
+    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        a = layer(model, shape).attention
+        if not isinstance(a, Attention):
+            raise Refused("no-kernel", f"layer {shape.layer} is not grouped-query attention")
+        if model.rope.interleaved or model.rope.dim != a.head_dim:
+            raise Refused("no-kernel", f"{shape.module}: a rotation of {model.rope.dim} of {a.head_dim} dimensions"
+                                       f"{' pairing adjacent ones' if model.rope.interleaved else ''}")
+        every, cs = range(shape.launch_tokens), o("cos_sin_cache", "rope")
+        return (Launch(signature=_sig(ROTARY, Entry.DISPATCHER, ("query", "key")), calls=tuple(
+            _call(RoPE, {"NHEADS": heads, "D": a.head_dim}, {"x": o(argument, name), "cs": cs},
+                  {"out": o(argument, name)}, every)
+            for argument, name, heads in (("query", "q", a.heads), ("key", "k", a.kv_heads)))),)
 
 
 def sparse_mla(model: Model, shape: Shape, configuration: Configuration) -> SparseMLA:
@@ -283,7 +304,7 @@ class SparseMla:
         if dense:
             n, latent = len(rows.keys), a.kv_latent + a.rope
             dense_shape = replace(shape, spans=rows.prefills)
-            rot = b.add((Launch(signature=_sig("_C.rotary_embedding.default", Entry.DISPATCHER, ("query",)), calls=(
+            rot = b.add((Launch(signature=_sig(ROTARY, Entry.DISPATCHER, ("query",)), calls=(
                 _call(RoPEHeadGptJV2, {"D": a.rope}, {"x": o("query", "q"), "cs": o("cos_sin_cache", "rope")},
                       {"out": o("query", "qr")}, range(n * a.heads)),)),))
             kv = self.linear.launches(replace(dense_shape, features=(a.kv_latent, a.heads * (a.nope + a.v_head))),

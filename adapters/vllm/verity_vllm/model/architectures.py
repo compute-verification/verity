@@ -104,6 +104,8 @@ _BASE: dict[str, Key] = {
     "activation": _k("hidden_act", source=f"{_LLAMA} LlamaMLP: SiluAndMul, hidden_act must be silu"),
     "window": _k("sliding_window", fallback=0, source=f"{_CFG}: model-level sliding_window, FA2's window_size_left"),
     "rope_fraction": _fixed(1.0, f"{_LLAMA} get_rope(head_size): rotary over the whole head"),
+    "attention_reduces": _fixed(True, f"{_LLAMA}:175-180 o_proj = RowParallelLinear(reduce_results=True) sums the ranks"),
+    "mlp_reduces": _fixed(True, f"{_LLAMA}:91,103-108 LlamaMLP(reduce_results=True): down_proj sums the ranks"),
 }
 
 _LLAMA_PARAMETERS: dict[str, str] = {
@@ -233,7 +235,8 @@ ARCHITECTURES: Mapping[str, Architecture] = {
               "moe_width": _k("moe_intermediate_size", source=f"{_Q3MOE}:186-190 the experts' width"),
               "shared": _fixed(0, f"{_Q3MOE}:175-197 a shared expert only for shared_expert_intermediate_size > 0"),
               "routed_scale": _fixed(1.0, f"{_Q3MOE} FusedMoE: the top-k weights unscaled"),
-              "moe_reduces": _fixed(True, f"{_Q3MOE} Qwen3MoeSparseMoeBlock: FusedMoEFactory's reduce_results left True")},
+              "moe_reduces": _fixed(True, f"{_Q3MOE} Qwen3MoeSparseMoeBlock: FusedMoEFactory's reduce_results left True"),
+              "attention_reduces": _fixed(True, f"{_Q3MOE}:289-295 o_proj = RowParallelLinear(reduce_results=True)")},
         requires={**_SILU, "use_sliding_window": (None, False), "mlp_only_layers": (None, []),
                   "decoder_sparse_step": (None, 1), "shared_expert_intermediate_size": (None, 0)},
         unquantized=(), unbuilt=(), parameters=_MOE_PARAMETERS),
@@ -264,6 +267,9 @@ ARCHITECTURES: Mapping[str, Architecture] = {
               "shared": _k("n_shared_experts", source=f"{_DSV2}:355-368 shared_experts of moe_intermediate_size * n"),
               "routed_scale": _k("routed_scaling_factor", source=f"{_DSA}:98 the router scales the top-k weights"),
               "moe_reduces": _fixed(False, f"{_DSA} DeepseekV2MoE(reduce_results=False): the next norm sums it"),
+              "attention_reduces": _fixed(False, f"{_DSA_ATTN}:259 o_proj reduce_results=False; {_DSA}:144-150 the "
+                                                 "post-attention norm sums it"),
+              "mlp_reduces": _fixed(False, f"{_DSA}:101-108 DeepseekV2MLP(reduce_results=False): the next norm sums it"),
               "draft_layers": _k("num_nextn_predict_layers", fallback=0, source="vllm/models/deepseek_v32/nvidia/mtp.py"),
               "index_share": _k("index_share_for_mtp_iteration", fallback=False,
                                 source="vllm/v1/worker/gpu/spec_decode/mtp/speculator.py:28-58 later draft passes reuse "
