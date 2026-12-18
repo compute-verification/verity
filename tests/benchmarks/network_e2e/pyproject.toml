@@ -24,5 +24,5 @@ inputs = [
           # the card files whose compute capability the Definitions' evidence citations resolve (`evidence.card_of`)
           "calibration/hardware/cards",
           "benchmarks/network_traces",
-          "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/pipeline/__init__.py", "library/circuits/op_circuits",
+          "adapters/vllm/verity_vllm/__init__.py", "library/circuits/op_circuits",
           "verity/__init__.py", "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/network/__init__.py", "verity/protocols/accounting/network/verifier/__init__.py", "benchmarks/network_e2e"]

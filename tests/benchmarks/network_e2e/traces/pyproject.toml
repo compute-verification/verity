@@ -11,10 +11,8 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 # and feed the stand-in network attester speaks, and the modules they import
 inputs = [
     "adapters/vllm/verity_vllm/__init__.py",
-    "adapters/vllm/verity_vllm/engine/__init__.py",
     "adapters/vllm/verity_vllm/recorder/hooks.py",
     "adapters/vllm/verity_vllm/base/errors.py",
-    "adapters/vllm/verity_vllm/pipeline/__init__.py",
     "adapters/vllm/verity_vllm",
     "verity",
     # `CUT`'s traces load the carried pool's cut (tests/test_tick_corpus.py takes each trace's VERITY_CUT through it)

@@ -150,16 +150,14 @@ inputs = ["verity/lean_process.py", "tools/verity/circuit_check", "verity/__init
           "verity/protocols/accounting/compute/pouw/verifier/window.py", "verity/protocols/proof/spot/verifier/service.py",
           "verity/protocols/proof/spot/verifier/window_place.py",
           "verity/protocols/proof/spot/verifier/__init__.py", "verity/protocols/accounting/compute/pouw/verifier/weights.py",
-          "adapters/vllm/verity_vllm/base/settings.py", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/dispatch/config.py", "adapters/vllm/verity_vllm/dispatch/cards.py", "adapters/vllm/verity_vllm/dispatch/row_ids.py", "adapters/vllm/verity_vllm/dispatch/vllm_build.py", "adapters/vllm/verity_vllm/models/engine_pin.py", "adapters/vllm/verity_vllm/base/options.py", "adapters/vllm/verity_vllm/program",
+          "adapters/vllm/verity_vllm/base/settings.py", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/dispatch/config.py", "adapters/vllm/verity_vllm/dispatch/cards.py", "adapters/vllm/verity_vllm/dispatch/row_ids.py", "adapters/vllm/verity_vllm/dispatch/vllm_build.py", "adapters/vllm/verity_vllm/models/engine_pin.py", "adapters/vllm/verity_vllm/base/options.py", "adapters/vllm/verity_vllm/compiler", "adapters/vllm/verity_vllm/dispatch", "adapters/vllm/verity_vllm/base/__init__.py", "adapters/vllm/verity_vllm/models/__init__.py", "adapters/vllm/verity_vllm/recorder/__init__.py",
           "adapters/vllm/verity_vllm/__init__.circuit-check.py", "adapters/torch/verity_torch",
           "adapters/vllm/verity_vllm/check",
-          "adapters/vllm/verity_vllm/observe", "adapters/vllm/verity_vllm/records",
-          "adapters/vllm/verity_vllm/recorder/hooks.py",
-          "adapters/vllm/verity_vllm/engine/__init__.py", "adapters/vllm/verity_vllm/recorder/served_seed.py",
+          "adapters/vllm/verity_vllm/replay", "adapters/vllm/verity_vllm/base/record_fields.py", "adapters/vllm/verity_vllm/base/schema_ids.py",
+          "adapters/vllm/verity_vllm/recorder/hooks.py", "adapters/vllm/verity_vllm/recorder/served_seed.py",
           # boundary_rows defines TemplateInlined_v1 and boundary_stop EgressStop_v1, which their sidecars bind;
           # boundary_rows imports boundary_tables and boundary_span, and its template lookup imports serving_templates
           # when a named target builds
-          "adapters/vllm/verity_vllm/pipeline/__init__.py",
           # long_row defines DsaTopKReadRowsCut_v1, which its sidecar binds and pins
           # serve_seal is the home of `target_of`, which the package's `__all__` lists: a check run in a process of its
           # own (test_named_targets.py's C++ model test) reads it when the package's names are resolved

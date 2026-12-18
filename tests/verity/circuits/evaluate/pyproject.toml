@@ -29,7 +29,7 @@ untraced = ["test_difftest.py"]
 inputs = [
           # the card files whose compute capability the Definitions' evidence citations resolve (`evidence.card_of`)
           "calibration/hardware/cards",
-          "verity", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/program/__init__.py",
+          "verity", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/base/__init__.py",
           # `verity_difftest`, which builds and drives the evaluator
           "tools/difftest/python/verity_difftest",
           "library/circuits/op_circuits/registry", "library/circuits/op_circuits/numerics",
