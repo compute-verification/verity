@@ -1,21 +1,23 @@
-"""Every Call of a stand-in capture evaluated on its captured operands and held to the capture: the Match of one card.
+"""Every Call of a capture evaluated on its captured operands and held to the capture.
 
-    check --capture DIR/log --out OUT [--shard I/K] [--jobs J]       # CPU
-    merge --out OUT SHARD_OUT...
+    python -m verity_vllm.check.call_match check --capture DIR --out OUT [--shard I/K] [--jobs J]       # CPU
+    python -m verity_vllm.check.call_match merge --out OUT SHARD_OUT...
 
-The stand-in is GLM-5.3 cut to one card: a TP8 rank's shapes at TP1 (8 heads, the dense and expert intermediates divided by
-8, all 256 experts), four layers (three dense, one MoE with its own indexer), random weights.
-
-``check`` folds the log with the stand-in's derived profile and evaluates the Calls whose index is I modulo K, up to
+``check`` folds the log under the profile of the model, rank and target its run header records (refused where it records
+none) and evaluates the Calls whose index is I modulo K, up to
 ``--batch`` Calls of one Definition in a child under ``--call-s`` and ``--call-gb``, ``--jobs`` at a time, on their operands
 stacked into one `evaluate_batch` (`call_eval.operands`; a Call `call_eval.alone` names is evaluated by itself,
 `call_eval.evaluate_call`; a batch whose child dies is evaluated again in halves) and holds its returns to the capture
 (`call_eval.call_twin`).
 ``OUT/table.json`` has, per step, layer and launch and per role (the binding pattern), the Calls exact, mismatched and
-not evaluated (each reason counted) and the launches refused by name with the reason; ``merge`` sums shards' tables.
+failed (a Call whose evaluation raised, each reason counted) and, by name with the reason, the launches the fold refused
+(no Definition states them, so none is evaluated); ``merge`` sums shards' tables. Each exits 1 where a Call mismatched or
+failed or the fold raised, else 0.
 """
 from __future__ import annotations
 
+import argparse
+import dataclasses
 import json
 import os
 import re
@@ -31,15 +33,13 @@ import numpy as np
 
 from verity_vllm.base.options import UsageError, option
 from verity_vllm.base.log import init_logger, write
-from verity_vllm.models.stand_in import REPO, REVISION
 
-logger = init_logger(__name__)
+logger = init_logger(__spec__.name)  # its module name under `python -m` too
 
-__all__ = ["COMMANDS", "CheckOptions", "MergeOptions", "config", "main"]
+__all__ = ["COMMANDS", "CheckOptions", "MergeOptions", "failing", "main"]
 
-ROLE = "GLM53STANDIN"
 LAYER = re.compile(r"layers\.(\d+)[./]")
-COUNTS = ("exact", "mismatched", "not_evaluated", "refused")
+COUNTS = ("exact", "mismatched", "failed", "refused")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -56,7 +56,6 @@ class CheckOptions:
     call_s: int = option("--call-s", type=int, default=600, help="a child's time for each `evaluate_batch`")
     call_gb: int = option("--call-gb", type=int, default=64,
                           help="address space a child may take past the fold's, at most its share of the job's cgroup room")
-    budget_s: int = option("--budget-s", type=int, default=0, help="stop starting Calls after this many seconds (0: none)")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -64,15 +63,6 @@ class MergeOptions:
     """Sum shards' tables into one."""
     out: str = option("--out")
     shards: list[str] = option("shards", nargs="+", help="each shard's check --out")
-
-
-def config() -> dict:
-    """The stand-in's HF config: GLM-5.3's cut to four layers, 256 experts and 8 heads, its intermediates divided by 8."""
-    from verity_vllm.models.stand_in import GLM53, cut
-    cfg = cut(json.loads(GLM53.read_text()), layers=4, experts=256, heads=8)
-    cfg["intermediate_size"] //= 8
-    cfg["moe_intermediate_size"] //= 8
-    return cfg
 
 
 class _CosSin:
@@ -126,10 +116,6 @@ def _room(proc: Path = Path("/proc/self/cgroup"), root: Path = Path("/sys/fs/cgr
     return room
 
 
-#: what a Call's evaluation raises on operands or a Definition it can't evaluate, counted as that Call's reason
-EVAL_ERRORS = (ArithmeticError, AssertionError, AttributeError, LookupError, OSError, RuntimeError, TypeError, ValueError)
-
-
 def _alarm(*_: Any) -> None:
     raise TimeoutError("over the Call's time")
 
@@ -154,7 +140,7 @@ class _Children:
         limit = _vm_bytes() + self.extra
         pid = os.fork()
         if pid == 0:
-            out: dict = {"error": "an exception outside EVAL_ERRORS"}
+            out: dict = {"error": "the child ended without a result"}
             try:
                 resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
                 signal.signal(signal.SIGALRM, _alarm)
@@ -162,7 +148,7 @@ class _Children:
                 out = {"ok": fn()}
             except MemoryError:
                 out = {"error": f"over {self.extra >> 30} GiB"}
-            except EVAL_ERRORS as e:
+            except Exception as e:  # noqa: BLE001 - recorded: the Call failed
                 out = {"error": f"{type(e).__name__}: {str(e)[:200]}"}
             finally:
                 try:
@@ -210,9 +196,14 @@ def check(a: CheckOptions) -> int:
         m = LAYER.search(module or "")
         return int(m[1]) if m else None
 
-    kv = next(e for e in events if isinstance(e, RunHeader)).profile["cache"]["kv_cache_dtype"]
+    header = next((e for e in events if isinstance(e, RunHeader)), None)
+    model = (header.model if header else None) or {}
+    if not model.get("case") or not model.get("repo") or not (header.profile or {}).get("target"):
+        raise UsageError(f"{log}: its run header records no model (case, repo) or no target, which the fold reads the capture under")
+    tp = (header.notes or {}).get("tp2") or {}
     t0 = time.time()
-    res = fold_events(events, role=ROLE, world=1, hf_config=config(), repo=REPO, revision=REVISION, kv_cache_dtype=kv)
+    res = fold_events(events, role=model["case"], world=int(tp.get("world_size") or 1), repo=model["repo"],
+                      revision=model.get("revision"), kv_cache_dtype=(header.profile.get("cache") or {}).get("kv_cache_dtype", "auto"))
     fold_s = round(time.time() - t0)
     every = calls(res)
     logger.info("fold %ds: %d Calls, %d constants, %d refused launches, %d errors", fold_s, len(every),
@@ -222,11 +213,7 @@ def check(a: CheckOptions) -> int:
     writes = call_eval.write_events(res)
 
     def run(ms: list[dict], args: list[list[np.ndarray]]) -> list[dict]:
-        # a child ends by one evaluation past the shard's budget, so the shard writes its table inside its job's time
-        left = a.call_s if deadline is None else min(a.call_s, int(deadline + a.call_s - time.time()))
-        if left <= 0:
-            raise TimeoutError("past the shard's budget")
-        signal.alarm(left)
+        signal.alarm(a.call_s)
         stacked = [np.stack([x[j].reshape(-1) for x in args]) for j in range(len(args[0]))]
         got = np.asarray(evaluate_batch(ms[0]["_spec"], *stacked)).reshape(len(ms), -1)
         return [call_eval.call_twin(store, m, [int(x) for x in g], writes) for m, g in zip(ms, got)]
@@ -252,7 +239,6 @@ def check(a: CheckOptions) -> int:
                 r["words_off"] += len(tw.get("first_diff", ()))
 
     mine = [m for i, m in enumerate(every) if i % of == shard]
-    deadline = time.time() + a.budget_s if a.budget_s else None
     room = _room()
     # a child over its share of the job's memory raises MemoryError, which `halves` takes, where the cgroup would kill the job
     extra = a.call_gb << 30 if room is None else max(1 << 30, min(a.call_gb << 30, room // max(1, a.jobs)))
@@ -273,13 +259,13 @@ def check(a: CheckOptions) -> int:
 
     def settle_one(m: dict, got: dict) -> None:
         if "error" in got:
-            note(m, "not_evaluated", got["error"])
+            note(m, "failed", got["error"])
             return
         tw = got["ok"]
         if "rows" in tw:
             sampled.append({"step": m.get("step"), "event": m["event"], "spec": m["_spec"].id, "argmax": tw["argmax"],
                             "rows": tw["rows"]})
-        kind = {True: "exact", False: "mismatched"}.get(tw.get("agree"), "not_evaluated")
+        kind = {True: "exact", False: "mismatched"}.get(tw.get("agree"), "failed")
         note(m, kind, None if kind == "exact" else (tw.get("why") or json.dumps(
             {k: v for k, v in tw.items() if k != "first_diff"})), tw)
         if kind == "mismatched":
@@ -291,10 +277,6 @@ def check(a: CheckOptions) -> int:
             continue
         ms, *rest = pieces(queue.popleft(), largest)
         queue.extendleft(reversed(rest))
-        if deadline is not None and time.time() > deadline:
-            for m in ms:
-                note(m, "not_evaluated", "past the shard's budget")
-            continue
         kids.start(lambda ms=ms: evaluate_unit(ms), ms)
     if shard == 0:
         for event, op_, reason in res.report.refusals:
@@ -309,7 +291,12 @@ def check(a: CheckOptions) -> int:
            "by_role": {k: _plain(v) for k, v in by_role.items()}, "sampled_rows": sampled}
     (out / "table.json").write_text(json.dumps(_sorted(doc), indent=1, default=str) + "\n")
     _print(doc)
-    return 0
+    return int(failing(doc))
+
+
+def failing(doc: dict) -> bool:
+    """Whether a table holds a Call that mismatched or failed, or a fold that raised."""
+    return bool(doc["fold"]["errors"]) or any(r["mismatched"] or r["failed"] for r in doc["by_role"].values())
 
 
 def units(ms: list[dict], batch: int, alone: Any) -> list[list[dict]]:
@@ -356,12 +343,12 @@ def evaluate_many(ms: list[dict], operands: Any, run: Any, batch_bytes: int) -> 
     def flush() -> None:
         try:
             got = [{"ok": tw} for tw in run([ms[i] for i, _ in held], [x for _, x in held])]
-        except EVAL_ERRORS:
+        except Exception:  # noqa: BLE001 - each Call again alone, so an error is its own Call's
             got = []
             for i, x in held:
                 try:
                     got += [{"ok": tw} for tw in run([ms[i]], [x])]
-                except EVAL_ERRORS as e:
+                except Exception as e:  # noqa: BLE001 - recorded: the Call failed
                     got.append({"error": f"{type(e).__name__}: {str(e)[:200]}"})
         for (i, _), one in zip(held, got):
             out[i] = one
@@ -369,7 +356,7 @@ def evaluate_many(ms: list[dict], operands: Any, run: Any, batch_bytes: int) -> 
     for i, m in enumerate(ms):
         try:
             held.append((i, operands(m)))
-        except EVAL_ERRORS as e:
+        except Exception as e:  # noqa: BLE001 - recorded: the Call failed
             out[i] = {"error": f"{type(e).__name__}: {str(e)[:200]}"}
         if held and sum(x.nbytes for _, args in held for x in args) >= batch_bytes:
             flush()
@@ -409,9 +396,9 @@ def _print(doc: dict) -> None:
     for role, r in doc["by_role"].items():
         for k in COUNTS:
             total[k] += r[k]
-        write(f"{role:40s} exact {r['exact']:6d} mismatched {r['mismatched']:4d} not evaluated {r['not_evaluated']:5d} "
+        write(f"{role:40s} exact {r['exact']:6d} mismatched {r['mismatched']:4d} failed {r['failed']:5d} "
               f"refused {r['refused']:4d}  {sorted(r['reasons'].items(), key=lambda kv: -kv[1])[:2]}")
-    write(f"{'total':40s} " + " ".join(f"{k} {v}" for k, v in total.items()))
+    write(f"{'total':40s} " + " ".join(f"{k} {v}" for k, v in total.items()) + f" fold errors {doc['fold']['errors']}")
 
 
 def merge(a: MergeOptions) -> int:
@@ -437,11 +424,27 @@ def merge(a: MergeOptions) -> int:
     out.mkdir(parents=True, exist_ok=True)
     (out / "table.json").write_text(json.dumps(_sorted(doc), indent=1, default=str) + "\n")
     _print(doc)
-    return 0
+    return int(failing(doc))
 
 
 COMMANDS = {"check": CheckOptions, "merge": MergeOptions}
 
 
-def main(a: CheckOptions | MergeOptions) -> int:
+def main(argv: list[str] | None = None) -> int:
+    """The command line: ``check`` or ``merge`` and its options (`CheckOptions`, `MergeOptions`)."""
+    p = argparse.ArgumentParser(prog="python -m verity_vllm.check.call_match")
+    commands = p.add_subparsers(dest="command", required=True)
+    for name, cls in COMMANDS.items():
+        sp = commands.add_parser(name, help=cls.__doc__)
+        for f in dataclasses.fields(cls):
+            flags, kw = f.metadata["flags"], dict(f.metadata["kw"])
+            if flags[0].startswith("-"):
+                kw |= {"dest": f.name, "required": "default" not in kw}
+            sp.add_argument(*flags, **kw)
+    got = vars(p.parse_args(argv))
+    a = COMMANDS[got.pop("command")](**got)
     return check(a) if isinstance(a, CheckOptions) else merge(a)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -39,3 +39,4 @@ verity_vllm.replay.logits_capture      # the sampler capture's record: a library
 verity_vllm.base.private_names      # the private names and their matcher: a library entry point, read by benchmarks/serve_tax and benchmarks/poub_session's keep.py
 verity_vllm.base.serve_mirror      # a record's public fields by kind: a library entry point, read by benchmarks/prod_repro
 verity_vllm.tracing.meta_inventory      # a serving rank's kernel inventory: a library entry point, read by benchmarks/route_capture
+verity_vllm/check/      # the completeness checks: every Call of a capture held to the capture (`python -m verity_vllm.check.call_match`)
