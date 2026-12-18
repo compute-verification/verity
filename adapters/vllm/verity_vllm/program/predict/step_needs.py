@@ -17,39 +17,20 @@ an engine step it writes.
 
 from __future__ import annotations
 
-import json
 import re
-import tempfile
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 from typing import Any
 
 from verity.circuits.defs import bind
-from verity_vllm.config import RowEngine, row_file
-from verity_vllm.engine.profiles.dense_generic import HF_CONFIG_DIR
 from verity_vllm.engine.profiles.devices import fused_moe_tile
 
 from . import dsa
 from .common import Unexpressible, _arr_shape, kind
-from .phi import Phi
+from .phi import Phi, workload_phi
 from .served_needs import Need, _id
 
 __all__ = ["Need", "StepNeeds", "workload_phi"]
-
-
-def workload_phi(row: str, case: str) -> Phi:
-    """The φ of a workload of record (`config.row_file`, fetched when absent), its checkpoint's config.json the package's
-    pinned copy (`hf_configs/<case>.config.json`), as `score.phi_of` makes it."""
-    from . import score as S
-    w = json.loads(row_file(row).read_text())
-    home = Path(tempfile.mkdtemp(prefix="step-needs-hf-"))
-    model = w["model"]
-    revision: Any = RowEngine.of(w).revision   # a row that pins none names no snapshot dir: os.path.join's TypeError
-    cp = Path(S.hf_config_path(str(home), model, revision))
-    cp.parent.mkdir(parents=True, exist_ok=True)
-    cp.write_bytes((HF_CONFIG_DIR / f"{case}.config.json").read_bytes())
-    return S.phi_of({"row": row, "workload": w}, hf_home=str(home))
 
 
 def _routes_of_definitions(repo: str, world: int, device: str | None) -> dict[str, str]:

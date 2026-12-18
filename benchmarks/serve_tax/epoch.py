@@ -83,8 +83,7 @@ def phi_of(hf_config: Mapping[str, Any], tp: int, card: str, header: Mapping[str
     serves the canonical row, φ's environment states the class's (`engine_classes.DSA_TOPK_ENV`), so a row past
     INDEX_TOPK keys compiles to its selection; under none it states none, and such a row's top-k is a gap."""
     from verity_vllm.engine.profiles.engine_classes import DSA_TOPK_ENV
-    from verity_vllm.program.predict.phi import Phi
-    from verity_vllm.program.predict.step_needs import workload_phi
+    from verity_vllm.program.predict.phi import Phi, workload_phi
 
     doc = workload_phi(ROW, CASE).to_json()
     target = {k: v for k, v in doc["target"].items() if k not in ("compute_capability", "num_sms")} | {"card": card}
