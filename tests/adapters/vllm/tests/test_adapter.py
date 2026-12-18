@@ -24,6 +24,8 @@ pytest.importorskip("torch")
 from tests import fake_vllm
 from tests.recorder.test_carried_pool import BLOCK_BYTES, edge_dir, rows_of, worker
 from verity_vllm import adapter as A
+from verity_vllm.replay import served_block as SB
+from verity_vllm.replay.fold import processes as FP
 from verity_vllm.recorder import step_trace as ST
 from verity_vllm.recorder import carried_pool as P
 from verity_vllm.recorder import epoch_plugin as EP
@@ -412,19 +414,19 @@ def _job(job: dict) -> dict:
 
 def test_a_fold_past_its_seconds_or_whose_process_ends_is_stopped_and_its_step_is_unread() -> None:
     jobs = [{"how": "ok", "n": 1}, {"how": "dies"}, {"how": "ok", "n": 3}]
-    one, two, three = A._bounded(_job, jobs, 2, 3600.0, context="fork")
+    one, two, three = FP.bounded(_job, jobs, 2, 3600.0, context="fork")
     assert (one["units"], three["units"]) == ({1: {"kind": "call"}}, {3: {"kind": "call"}})
     assert two["unread"] == "the fold's process ended with code 7 and no result"
     # with no limit of seconds, a process that ends is still seen
-    assert [got.get("unread") for got in A._bounded(_job, jobs, 2, None, context="fork")] == [None, two["unread"], None]
-    (stopped,) = A._bounded(_job, [{"how": "stuck"}], 1, 0.0, context="fork")
+    assert [got.get("unread") for got in FP.bounded(_job, jobs, 2, None, context="fork")] == [None, two["unread"], None]
+    (stopped,) = FP.bounded(_job, [{"how": "stuck"}], 1, 0.0, context="fork")
     assert stopped["unread"] == "the fold was stopped after 0 s"
     with pytest.raises(RuntimeError, match="a fold raised:(?s:.*)ValueError: no such view"):
-        A._bounded(_job, [{"how": "raises"}], 1, 3600.0, context="fork")
+        FP.bounded(_job, [{"how": "raises"}], 1, 3600.0, context="fork")
 
 
 def test_a_fold_that_a_signal_ends_says_where_it_was(capfd: pytest.CaptureFixture) -> None:
-    (got,) = A._bounded(_job, [{"how": "faults"}], 1, 3600.0, context="fork")
+    (got,) = FP.bounded(_job, [{"how": "faults"}], 1, 3600.0, context="fork")
     assert got["unread"] == f"the fold's process ended with code {-signal.SIGSEGV} and no result"
     said = capfd.readouterr().err
     assert "Segmentation fault" in said and "in _job" in said
@@ -434,20 +436,20 @@ def test_a_recording_is_read_with_each_request_under_the_id_it_names_it_by() -> 
     served = "cmpl-x-0-90fe0fb8"   # the engine's own id of the server's request cmpl-x-0, which a recording drops the tail of
     w = {"held": [{"id": served, "prompt": [1, 2], "tokens": [3], "sampling": {"seed": 5}}], "arrivals": [],
          "steps": {4: {"tokens": {served: [9]}}, 5: {"tokens": {served: [8]}}}}
-    assert A._before(w, 5) == [{"request_id": "cmpl-x-0", "prompt_token_ids": [1, 2, 3, 9], "seed": 5, "temperature": 0.0, "top_p": 1.0,
+    assert SB.before(w, 5) == [{"request_id": "cmpl-x-0", "prompt_token_ids": [1, 2, 3, 9], "seed": 5, "temperature": 0.0, "top_p": 1.0,
                                 "top_k": 0, "emitted": 2}]
     w["arrivals"] = [{"id": "cmpl-y-0-11", "prompt": [4], "tokens": [], "sampling": {}}]
-    assert [r["emitted"] for r in A._before(w, 4)] == [1, 0]
+    assert [r["emitted"] for r in SB.before(w, 4)] == [1, 0]
 
 
 def test_a_replay_that_leaves_the_served_block_says_at_which_step_and_in_what_and_never_the_tokens() -> None:
     row = {"rows": [["a", 0, 1]], "emitted": {"a": 1}, "finished": [], "tokens": {"a": [7]}}
     w = {"lo": 10, "steps": {10: row, 11: row, 12: row}}
-    assert A._first(w, {"steps": {10: row, 11: row, 12: row}}) == {}
-    assert A._first(w, {"steps": {s: {"rows": row["rows"], "emitted": row["emitted"], "finished": []} for s in w["steps"]}}) == {}
-    assert A._first(w, {"steps": {10: row, 11: row | {"tokens": {"a": [8]}}, 12: row | {"rows": []}}}) == {
+    assert SB.first(w, {"steps": {10: row, 11: row, 12: row}}) == {}
+    assert SB.first(w, {"steps": {s: {"rows": row["rows"], "emitted": row["emitted"], "finished": []} for s in w["steps"]}}) == {}
+    assert SB.first(w, {"steps": {10: row, 11: row | {"tokens": {"a": [8]}}, 12: row | {"rows": []}}}) == {
         "first": {"step": 1, "scheduled": [1], "fields": {}, "tokens": True}}
-    assert A._first(w, {"steps": {10: row, 11: row | {"emitted": {"a": 2}, "finished": ["a"]}}}) == {"first": {
+    assert SB.first(w, {"steps": {10: row, 11: row | {"emitted": {"a": 2}, "finished": ["a"]}}}) == {"first": {
         "step": 1, "scheduled": [1], "tokens": False, "fields": {"emitted": {"served": {"a": 1}, "replayed": {"a": 2}},
                                                "finished": {"served": [], "replayed": ["a"]}}}}
 

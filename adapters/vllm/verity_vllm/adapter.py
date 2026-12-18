@@ -71,9 +71,12 @@ from typing import Any
 
 from verity_vllm.recorder.step_trace import record_line, split
 from verity_vllm.recorder import epoch_plugin as plugin
+from verity_vllm.recorder.epoch_log import Log
 from verity_vllm.compiler.epoch_circuit import Compiler
 from verity_vllm.compiler.phi import Phi
 from verity_vllm.compiler.wiring import digest, expand, first_difference
+from verity_vllm.replay import served_block as S
+from verity_vllm.replay.fold.processes import alive, bounded
 from verity_vllm.base.schema_ids import EPOCH_ADVICE_SCHEMA as ADVICE_SCHEMA
 
 __all__ = ["TEMPLATES", "Adapter", "Block", "Epoch", "Log", "RegistrationInputs", "StageOne", "StageTwo", "Unsupplied", "Values",
@@ -87,20 +90,12 @@ RECORDED, REPLAY = "recorded", "replay.json"
 #: a stage-one block's replays, by what each keeps: every step's values hashed, the named steps' calls logged, and the
 #: views the named Calls read
 INTERIOR, LOGGED, KEPT = "interior", "logged", "kept"
-#: the fields of a step's record a replay is read against, beside its tokens (`recorder.step_trace`): the requests it
-#: ran, each from which position and for how many tokens, those new, resumed, served from the cache and preempted in
-#: it, what each emitted, and those it finished
-STEP_FIELDS = ("rows", "new", "resumed", "cache_hit", "preempted", "emitted", "finished")
 #: in `Epoch.replays`, the unobserved run of a block before a second engine's first recorded replay of it
 WARM = "warm"
 #: the directory of an epoch's step templates (`replay.recorded.Recorded.template`), each by its SHA-256
 TEMPLATES = "templates"
 #: the cut's log of a serving engine core under `recorder.epoch_plugin.CUT`, named by its process (`cut_plugin.make`)
 CORE_LOG = re.compile(r"cut\.(\d+)\.jsonl")
-#: the sampling fields of an arrival that a replay does not give its engine, each with the values at which vLLM's
-#: sampler does nothing for it: a request served at another is refused
-UNAPPLIED = {"min_p": (0, 0.0), "presence_penalty": (0, 0.0), "frequency_penalty": (0, 0.0), "repetition_penalty": (1, 1.0),
-             "min_tokens": (0,), "logit_bias": ({},), "n": (1,), "stop": ([], ""), "stop_token_ids": ([],)}
 
 
 @dataclass(frozen=True)
@@ -194,14 +189,6 @@ def _described(circuit: Iterable[Mapping[str, Any]], blocks: Sequence[StageTwo])
     return where, why, stated
 
 
-def _step_of(index: Mapping[str, Any], step: int) -> Mapping[str, Any]:
-    """Step ``step`` of a replay's digests, which hashed it."""
-    at = next((x for x in index["steps"] if x["step"] == step), None)
-    if at is None:
-        raise RuntimeError(f"a replay that was to hash step {step} of its block hashed {[x['step'] for x in index['steps']]}")
-    return at
-
-
 @dataclass(frozen=True)
 class RegistrationInputs:
     """What is registered before an epoch: the compiler by ``compiler``, the SHA-512 of the engine it compiles for
@@ -214,32 +201,6 @@ class RegistrationInputs:
     values: Mapping[str, tuple[Path, tuple[int, ...]]]
     advice: str = ADVICE_SCHEMA
     advice_bits: int | None = None
-
-
-class Log:
-    """An append-only log of JSON records, a line each, read while another process appends to it."""
-
-    def __init__(self, path: Path) -> None:
-        self.path, self._at = Path(path), 0
-
-    def more(self) -> list[dict[str, Any]]:
-        """The whole records appended since the last call."""
-        if not self.path.is_file():
-            return []
-        with self.path.open("rb") as f:
-            f.seek(self._at)
-            data = f.read()
-        whole = data[:data.rfind(b"\n") + 1]
-        self._at += len(whole)
-        return [json.loads(line) for line in whole.splitlines()]
-
-    def __iter__(self) -> Iterator[dict[str, Any]]:
-        """Every whole record, from the first."""
-        if self.path.is_file():
-            with self.path.open("rb") as f:
-                for line in f:
-                    if line.endswith(b"\n"):
-                        yield json.loads(line)
 
 
 class _Compiled(Log):
@@ -385,7 +346,7 @@ class Epoch:
             cores = sorted(int(m[1]) for p in (self.dir / plugin.CUT).glob("cut.*.jsonl") if (m := CORE_LOG.fullmatch(p.name)))
             if not cores:
                 return "no engine core recorded it (its cut's log names none): serving never started"
-            if not any(map(_alive, cores)):
+            if not any(map(alive, cores)):
                 # the engine core may have written the close and ended since the look above
                 return None if self._closed() else f"its engine core, process {cores[0]}, ended before the advice's close"
             if self._close_s is not None and waited >= self._close_s:
@@ -578,8 +539,8 @@ class Epoch:
         def window(**recording: Any) -> Any:
             return Window(
                 opening=w["dir"], lo=w["lo"], hi=w["hi"], empty=w["empty"],
-                held={h["id"]: (h["prompt"], _params(h), h["tokens"]) for h in w["held"]},
-                arrivals=[Arrival(a["id"], a["prompt"], _params(a), a["before_step"], a["after_empty"], a["reset_before"])
+                held={h["id"]: (h["prompt"], S.params(h), h["tokens"]) for h in w["held"]},
+                arrivals=[Arrival(a["id"], a["prompt"], S.params(a), a["before_step"], a["after_empty"], a["reset_before"])
                           for a in w["arrivals"]],
                 closing=w["closing_dir"], **recording)
 
@@ -600,17 +561,17 @@ class Epoch:
         if k not in self._warm:
             self._warm.add(k)
             got = self._second.window(window())
-            differs = _differs(w, got)
+            differs = S.differs(w, got)
             self.replays.setdefault(k, {})[WARM] = ({x: got[x] for x in ("load_s", "wall_s", "compare_s")}
-                                                    | {"differs": differs} | _first(w, got))
+                                                    | {"differs": differs} | S.first(w, got))
             if differs:
                 raise RuntimeError(f"the replay of the stage-one block boundary {k} opens is not the served one, in its "
                                    f"{', '.join(differs)}: its values are not the epoch's")
         shutil.rmtree(into, ignore_errors=True)
         got = self._second.window(window(record=list(record), into=into, log=list(log), digest=digest, wanted=wanted))
-        differs = _differs(w, got)
+        differs = S.differs(w, got)
         took = {"steps": w["hi"] - w["lo"], "asked": asked, "load_s": got["load_s"], "wall_s": got["wall_s"],
-                "compare_s": got["compare_s"], "differs": differs, **_first(w, got),
+                "compare_s": got["compare_s"], "differs": differs, **S.first(w, got),
                 "ranks": got["recorded"] and [{x: v for x, v in r.items() if x != "steps"} for r in got["recorded"]["ranks"]]}
         self.replays.setdefault(k, {})[name] = took
         into.mkdir(parents=True, exist_ok=True)
@@ -656,7 +617,7 @@ class Epoch:
     def _jobs(self, job: Callable[[dict[str, Any]], dict[str, Any]], jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         workers = min(self.adapter.workers if self.adapter else 0, len(jobs))
         if workers > 1 or workers and self.adapter.fold_s is not None:
-            return _bounded(job, jobs, workers, self.adapter.fold_s)
+            return bounded(job, jobs, workers, self.adapter.fold_s)
         return [job(j) for j in jobs]
 
     def _fold_differs(self, stated: list[list], template: Mapping[str, Any] | None) -> str | None:
@@ -706,7 +667,7 @@ class Epoch:
                          "world": int(phi.tp["world"]), "rank": rank, "kv_cache_dtype": kv,
                          "speculative": int(drafts["num_speculative_tokens"]) if drafts else 0,
                          "repo": phi.model.get("repo"), "revision": phi.model.get("revision"),
-                         "target": phi.target_profile().to_json(), "requests": _before(w, step)}}
+                         "target": phi.target_profile().to_json(), "requests": S.before(w, step)}}
                 for rank, step in pairs}
             t = time.monotonic()
             named = dict(zip(pairs, self._jobs(R.name_calls, [jobs[p] for p in pairs])))
@@ -743,7 +704,7 @@ class Epoch:
                 kept = self._replay(w, KEPT, record=steps, log=steps, digest=steps, wanted=wanted)
                 again = {rank: read_digests(kept / f"rank{rank}") for rank in ranks}
                 for rank, step in live:
-                    a, b = _step_of(first[rank][0], step - lo), _step_of(again[rank][0], step - lo)
+                    a, b = S.step_of(first[rank][0], step - lo), S.step_of(again[rank][0], step - lo)
                     if (a["first"], a["next"]) != (b["first"], b["next"]):
                         raise RuntimeError(f"rank {rank}'s calls of step {step} are {a['first']} up to {a['next']} in the "
                                            f"replay that logged them and {b['first']} up to {b['next']} in the one that "
@@ -813,146 +774,3 @@ class Epoch:
         Definition evaluated on its operands and held to its results (`replay.recorded.Recorded.evaluate`:
         ``compared``, ``agree``, ``first_diff``, ``why``)."""
         return dict(self._evaluated)
-
-
-def _alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:     # another user's process, alive
-        return True
-    return True
-
-
-def _send(job: Callable[[dict[str, Any]], dict[str, Any]], arg: dict[str, Any], to: Any) -> None:
-    import faulthandler
-    import traceback
-
-    faulthandler.enable()   # a process that a signal ends says where it was: files, lines and names, no value
-    try:
-        to.send((True, job(arg)))
-    except Exception:
-        to.send((False, traceback.format_exc()))   # raised again in the process that started this one
-        raise
-    finally:
-        to.close()
-
-
-def _bounded(job: Callable[[dict[str, Any]], dict[str, Any]], jobs: list[dict[str, Any]], workers: int,
-             limit_s: float | None, context: str = "spawn") -> list[dict[str, Any]]:
-    """``job`` on each of ``jobs``, a process each and ``workers`` at a time, in the jobs' order: a job's result, or,
-    of one that took over ``limit_s`` seconds (None: no limit) or whose process ended without one (killed for its
-    memory, say), ``unread`` with why. A job that raises is raised here."""
-    import multiprocessing
-    from multiprocessing.connection import wait
-
-    ctx = multiprocessing.get_context(context)
-    out: list[Any] = [None] * len(jobs)
-    waiting, running = list(range(len(jobs)))[::-1], {}
-    while waiting or running:
-        while waiting and len(running) < workers:
-            i = waiting.pop()
-            here, there = ctx.Pipe(duplex=False)
-            process = ctx.Process(target=_send, args=(job, jobs[i], there), daemon=True)
-            process.start()
-            there.close()
-            running[here] = (i, process, time.monotonic())
-        now = time.monotonic()
-        left = None if limit_s is None else max(0.0, min(t + limit_s - now for _, _, t in running.values()))
-        for conn in wait(list(running), timeout=left):
-            i, process, t = running.pop(conn)
-            try:
-                ok, got = conn.recv()
-            except EOFError:
-                process.join()
-                ok, got = True, {"unread": f"the fold's process ended with code {process.exitcode} and no result",
-                                 "fold_s": time.monotonic() - t}
-            process.join()
-            conn.close()
-            if not ok:
-                for _, other, _ in running.values():
-                    other.kill()
-                raise RuntimeError(f"a fold raised:\n{got}")
-            out[i] = got
-        now = time.monotonic()
-        for conn, (i, process, t) in list(running.items()):
-            if limit_s is not None and now - t >= limit_s:
-                process.kill()
-                process.join()
-                conn.close()
-                del running[conn]
-                out[i] = {"unread": f"the fold was stopped after {limit_s:.0f} s", "fold_s": now - t}
-    return out
-
-
-def _before(w: Mapping[str, Any], step: int) -> list[dict[str, Any]]:
-    """Each request of the stage-one block ``w`` with the token ids it had before step ``step``: its prompt and the
-    tokens it had emitted, under the id a recording names it by (`engine_driver.external_id`), with its seed, how
-    it samples (`_sampled`) and how many tokens it had emitted (`emitted`)."""
-    from verity_vllm.recorder.engine_driver import external_id
-
-    had = {h["id"]: (h, [*h["prompt"], *h["tokens"]]) for h in (*w["held"], *w["arrivals"])}
-    for s in sorted(w["steps"]):
-        if s >= step:
-            break
-        for rid, ids in w["steps"][s]["tokens"].items():
-            had[rid][1].extend(ids)
-    return [{"request_id": external_id(rid), "prompt_token_ids": ids, "seed": r["sampling"].get("seed"), **_sampled(r["sampling"]),
-             "emitted": len(ids) - len(r["prompt"])} for rid, (r, ids) in had.items()]
-
-
-def _sampled(s: Mapping[str, Any]) -> dict[str, Any]:
-    """How a request of the advice samples, as a run header's request record states it: what `_params` gives the
-    replay's engine."""
-    return {"temperature": float(s.get("temperature", 0.0)), "top_p": float(s.get("top_p", 1.0)), "top_k": int(s.get("top_k", 0) or 0)}
-
-
-def _params(r: Mapping[str, Any]) -> Any:
-    """vLLM's sampling parameters of a request of the advice, as a replay gives them to its engine."""
-    from vllm import SamplingParams
-
-    s = r["sampling"]
-    off = {k: s[k] for k, neutral in UNAPPLIED.items() if s.get(k) is not None and s[k] not in neutral
-           and (k != "stop_token_ids" or s.get("ignore_eos"))}
-    if off:
-        raise RuntimeError(f"{r['id']} was served with {off}, which a replay does not give its engine")
-    return SamplingParams(n=1, temperature=s.get("temperature", 0.0), top_p=s.get("top_p", 1.0), top_k=s.get("top_k", 0),
-                          seed=s.get("seed"), max_tokens=s.get("max_tokens"), ignore_eos=bool(s.get("ignore_eos")),
-                          detokenize=False)
-
-
-def _first(w: Mapping[str, Any], got: Mapping[str, Any]) -> dict[str, Any]:
-    """Where a replay first leaves the served block ``w`` (``first``), and nothing where its steps are the served
-    ones: the step, counted from the block's first, how many tokens the served step ran of each of its requests
-    (``scheduled``), each field of its record that differs (`STEP_FIELDS`), served and replayed, and whether the
-    tokens it emitted do, which are named and never given."""
-    for s in sorted({*w["steps"], *got["steps"]}):
-        a, b = w["steps"].get(s, {}), got["steps"].get(s, {})
-        fields = {f: {"served": a.get(f), "replayed": b.get(f)} for f in STEP_FIELDS if a.get(f) != b.get(f)}
-        tokens = "tokens" in b and a.get("tokens") != b["tokens"]
-        if fields or tokens:
-            return {"first": {"step": s - w["lo"], "scheduled": [int(r[2]) for r in a.get("rows", ())],
-                              "fields": fields, "tokens": tokens}}
-    return {}
-
-
-def _differs(w: Mapping[str, Any], got: Mapping[str, Any]) -> list[str]:
-    """Where a replay (`window_rerun.Rerun.window`'s result) is not the served block ``w``: of its steps' rows, its
-    tokens, and its closing boundary (the step it falls before, the requests open there, their generators, the cache's
-    index, which boundary holds each cached block's pages, and on every rank the K/V rows), those that differ."""
-    served, closing = w["closing"], json.loads((Path(got["closing_dir"]) / "index.json").read_text())
-    out = []
-    if {s: r["rows"] for s, r in w["steps"].items()} != {s: r["rows"] for s, r in got["steps"].items()}:
-        out.append("steps")
-    if {rid: t for rid, t in w["tokens"].items() if t} != {rid: t for rid, t in got["tokens"].items() if t}:
-        out.append("tokens")
-    for name in ("held", "generators", "from", "pool"):
-        if served[name] != closing[name]:
-            out.append(f"closing {name}")
-    if served["at"]["before_step"] != closing["at"]["before_step"]:
-        out.append("closing step")
-    ranks = (got["closing"]["against"] or {}).get("ranks")
-    if not ranks or any(r["differing"] for r in ranks):
-        out.append("closing K/V")
-    return out
