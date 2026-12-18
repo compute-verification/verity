@@ -65,8 +65,8 @@ class Adapter:
         except OSError as e:
             raise Refused("undescribed-model", f"{checkpoint}: {e}") from e
         self._configuration, self._store = configuration, store
-        self._second_engine: Callable[[Header, Configuration], SecondEngine] = \
-            lambda header, c: second_engine(header, c, extensions)
+        self._second_engine: Callable[[Header], SecondEngine] = \
+            lambda header: second_engine(header, configuration, extensions)
         self._advice_bits = advice_bits
         self.models = tuple(extensions.describe(config_json, configuration, rank) for rank in range(configuration.world))
         self._dispatch = extensions.dispatch(configuration, self.models[0])
@@ -103,7 +103,7 @@ class Epoch:
     closed: bool
 
     def __init__(self, layout: Layout, following: Layout, configuration: Configuration, compiler: Compiler,
-                 second_engine: Callable[[Header, Configuration], SecondEngine]) -> None:
+                 second_engine: Callable[[Header], SecondEngine]) -> None:
         self.layout, self.advice, self._following = layout, layout.advice, following
         self._configuration, self._compiler, self._second_engine = configuration, compiler, second_engine
         self._records: tuple[Record, ...] = ()
@@ -237,7 +237,7 @@ class Epoch:
             return {}
         if self._second is None:
             assert self._header is not None
-            self._second = self._second_engine(self._header, self._configuration)
+            self._second = self._second_engine(self._header)
         engine, world = self._second, self._configuration.world
         opened = self._position(k)
         boundary = self._records[opened]

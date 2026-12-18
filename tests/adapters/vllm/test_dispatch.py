@@ -4,7 +4,6 @@ configuration's model."""
 from __future__ import annotations
 
 import dataclasses
-import hashlib
 import json
 import re
 import tomllib
@@ -32,9 +31,7 @@ GLM = Path(__file__).resolve().parent / "fixtures" / "configs" / "GLM53.config.j
 
 def supported():
     c = load("glm53-fp8-b300-tp8-mtp5")
-    data = GLM.read_bytes()
-    c = dataclasses.replace(c, checkpoint=dataclasses.replace(c.checkpoint, config_sha512=hashlib.sha512(data).hexdigest()))
-    return c, describe(data, c.checkpoint, c.world, 0, ARCHITECTURES)
+    return c, describe(GLM.read_bytes(), c.checkpoint, c.world, 0, ARCHITECTURES)
 
 
 def test_every_architecture_and_mode_states_every_key_once() -> None:

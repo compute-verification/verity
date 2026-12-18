@@ -130,10 +130,7 @@ def at(c: Configuration, **change: Any) -> Pass:
 def configuration() -> Configuration:
     c = load("glm53-fp8-b300-tp8-mtp5")
     assert c.drafting is not None
-    pin = Checkpoint(repo=c.checkpoint.repo, revision=c.checkpoint.revision,
-                     config_sha512=hashlib.sha512(GLM.read_bytes()).hexdigest())
-    return dataclasses.replace(c, world=WORLD, checkpoint=pin, capture_sizes=(),
-                               drafting=dataclasses.replace(c.drafting, tokens=2))
+    return dataclasses.replace(c, world=WORLD, capture_sizes=(), drafting=dataclasses.replace(c.drafting, tokens=2))
 
 
 C = configuration()
