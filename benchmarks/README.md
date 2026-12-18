@@ -30,7 +30,6 @@
 | `../calibration/tensor_duty/` | compute-research | the H200 tensor clock's falsification test by duty cycle | `verity calibrate tensor_duty` |
 | `one_stage/` | — | the one-stage audit end to end, to the audit record, with its negatives | its scripts' headers |
 | `prove_path/` | — | a served run's proof blocks proved after the fact, to the Lean verifier | `verity bench prove_path` |
-| `served_units/` | circuits | a served model's proof blocks proved a type at a time from synthetic values | `verity bench served_units` |
 | `unit_walk/` | proofs | the device witness's host walk of a proof-block type's unit, by width | `verity bench unit_walk` |
 | `flock_s8_block/` | proofs | Flock --zk's price for a block of one int8 GEMM output row | `verity bench flock_s8_block` |
 | `prove/` | benchmarks | a proof system's prover cost on a workload, from the store's labelled records | `verity bench prove` |
