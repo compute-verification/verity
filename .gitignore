@@ -58,7 +58,6 @@ tests/verity/circuits/format_vectors.json
 tests/verity/circuits/qcall_vectors.json
 tests/verity/circuits/qword_vectors.json
 benchmarks/nci/sources
-tests/benchmarks/one_stage/fixtures/guard.tar.xz
 tests/verity/protocols/proof/flock/prover/fixtures/f1-gate
 tests/verity/protocols/proof/flock/prover/fixtures/forged-proofs
 tests/verity/protocols/proof/flock/prover/fixtures/hidden-outputs
@@ -76,7 +75,6 @@ calibration/machine_model/data/cover/sass_isa_tables.json
 calibration/training/data/v3-selection.json
 benchmarks/torch_gpu/commit_slots/fixtures/families-shared.layout.json
 tests/verity/commitments/fixtures/layouts
-tests/benchmarks/one_stage/fixtures/bundle-window
 tests/benchmarks/two_stage/fixtures/guard.tar.xz
 tests/verity/protocols/proofs/flock/prover/fixtures/f1-gate
 tests/verity/protocols/proofs/flock/prover/fixtures/forged-proofs
