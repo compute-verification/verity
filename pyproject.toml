@@ -65,9 +65,8 @@ op-circuits = { workspace = true }
 [dependency-groups]
 # pyyaml: the tests of the Job templates (research/pods/nebius/sky), which parse them with it; without it the modules that need it skip.
 # Not a dependency of `research`, which stays stdlib only. editables:
-# hatch's exact editable mode, which uv doesn't install by itself. ruff and mypy: the ruff baselines, adapters/vllm's
-# (tests/adapters/vllm/tests/lint/test_ruff.py) and the rest of the tree's (tests/lint/test_repo_ruff.py), and the integration's
-# type errors (tests/adapters/vllm/tests/lint/test_mypy.py), pinned because another version finds other things.
+# hatch's exact editable mode, which uv doesn't install by itself. ruff and mypy: the tree's ruff baseline
+# (tests/lint/test_repo_ruff.py) and the vLLM adapter's checks, pinned because another version finds other things.
 dev = ["editables>=0.5", "jsonschema>=4.26", "pytest>=8", "pytest-xdist>=3.6", "pyyaml>=6", "ruff==0.17.2", "mypy==1.20.2", "research", "verity-config", "cluster", "verity-ops", "verity-numerical", "verity-bench", "verity-vllm", "verity-flock", "verity-circuit-check", "verity", "numpy", "verity-cli", "verity-difftest", "verity-proof-throughput", "op-circuits"]
 
 [tool.pytest.ini_options]
@@ -117,7 +116,6 @@ untraced = [
     "tests/test_tree.py",
     "tests/test_verifier_cost.py",
     "tests/test_vllm_boundary.py",
-    "tests/test_vllm_public_api.py",
     "tests/test_wipe_counted_callers.py",
 ]
 inputs = [".", "AGENTS.md"]   # its lints read the docs: a listed `.md` keys its Markdown too (`suites.markdown`)

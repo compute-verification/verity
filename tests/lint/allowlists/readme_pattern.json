@@ -25,7 +25,6 @@
   "adapters/torch/verity_torch/frontend/README.md": "not yet in the pattern",
   "adapters/vllm/tools/served_run/README.md": "not yet in the pattern",
   "library/circuits/op_circuits/README.md": "not yet in the pattern",
-  "adapters/vllm/verity_vllm/compiler/README.md": "not yet in the pattern",
   "library/datasets/README.md": "not yet in the pattern",
   "verity/circuits/README.md": "not yet in the pattern",
   "verity/circuits/boolean/README.md": "not yet in the pattern",

@@ -27,7 +27,7 @@ means = "the cards, the probes and the measurements that choose parameters: hard
 
 [[tree]]
 path = "adapters/"
-means = "one directory per serving system, holding only what attaches Verity to it: torch/, and vllm/ on it"
+means = "one directory per serving system, holding only what attaches Verity to it: torch/ and vllm/"
 
 [[tree]]
 path = "security/"

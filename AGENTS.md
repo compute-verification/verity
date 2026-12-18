@@ -64,8 +64,9 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
   Decided, not yet made: the data sheets move to library/hardware/.
 - `security/`: the Lean every guarantee is stated and proved in (Lean, below).
 - `adapters/`: one directory per serving system, holding its adapter (Design rules). `adapters/vllm/` (`verity_vllm`)
-  builds each served workload's circuit and commits its values while serving. It sits on `adapters/torch/`
-  (`verity_torch`), the translator from PyTorch to circuits, which also traces a training step.
+  records each epoch's advice while vLLM serves, compiles it into the epoch's circuit and replays the blocks the
+  prover asks for. `adapters/torch/` (`verity_torch`) is the translator from PyTorch to circuits, which also traces a
+  training step.
 - `library/`: what adapters and benchmarks share and Verity never looks at. Nothing under `verity/` imports it, and
   it may import `verity`. `library/datasets/` holds the input datasets (`input_datasets`, its own distribution): one read
   API over definitions. `library/circuits/` holds the served kernels' circuits (`op_circuits`, its own distribution).
@@ -256,7 +257,7 @@ The rules in force, each stated as itself; the friction skill has the standing r
 - **That a circuit computes what the model computes is completeness, never proved.** It decides only whether
   honest serving passes: every guarantee is about the registered circuit, one that passes circuit-check, and the
   developer's completeness tests hold it to what the engine computes (circuit-check, hardware captures, served outputs,
-  the vLLM adapter's `check/match/`), one kept and consolidated set of tools. Nobody proves it, lists it
+  the vLLM adapter's tests), one kept and consolidated set of tools. Nobody proves it, lists it
   as an assumption or counts it as a gap. Lean holds one description of the circuit, the parsed circuit file the verifier
   checks, and defines every other layer's circuit from it.
 - **Adapters are frontends, and Verity owns what verification rests on.** Everything soundness or
