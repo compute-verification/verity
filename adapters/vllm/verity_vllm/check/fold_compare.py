@@ -75,7 +75,7 @@ from verity_vllm.program.frontend.rules.family import (
     node_leaf_id,
 )
 
-__all__ = ["Options", "SnapshotStore", "Values", "fold_log", "load_profile", "main"]
+__all__ = ["SnapshotStore", "Values", "fold_log", "load_profile"]
 
 # --- values by provenance ----------------------------------------------------------------------------------
 

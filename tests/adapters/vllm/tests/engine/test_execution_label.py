@@ -9,9 +9,9 @@ from __future__ import annotations
 import json
 
 import pytest
-from verity_vllm.engine.served import ENFORCE_EAGER
 
 from tests import fake_vllm
+from verity_vllm.engine.served import ENFORCE_EAGER
 
 EAGER_ROW = "llama32-1b__bf16__l40s__tp1__b1__i256__o32__mixed__greedy__bi-eager"
 COMPILED_ROW = "llama32-1b__bf16__l40s__tp1__b8__i1024__o128__mixed__greedy__bi-compiled"
