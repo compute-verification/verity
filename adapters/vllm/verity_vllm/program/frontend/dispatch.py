@@ -1,0 +1,161 @@
+"""Which kernel vLLM runs for an operation on a card, and the Definitions that compute it: one row per (build, arch, operation,
+format, mode)."""
+from __future__ import annotations
+
+import importlib
+from dataclasses import dataclass
+from typing import Any
+
+from verity_vllm.engine.profiles.vllm_build import VLLM
+
+#: the package the variants and rules are named under
+OP_CIRCUITS = "verity_vllm.definitions.registry"
+
+
+@dataclass(frozen=True)
+class Row:
+    """``arch`` is the card's ``sm_XY`` (or ``*``); ``mode`` is ``default`` (vLLM's served defaults), ``batch_invariant``, ``*``,
+    or a declared engine setting ``name=value``.  ``kernel`` None is a refusal, ``why`` its reason.  ``variants`` are
+    ``module.Definition`` under `OP_CIRCUITS`, in call order; ``rule`` is the ``module.function`` there that sets launch statics
+    or picks among them; ``step`` names the `GemmTarget` field holding the variant's DOT; ``scales`` is the layout the kernel
+    stores block-FP8 weight scales in."""
+    arch: str
+    operation: str
+    format: str
+    mode: str
+    kernel: str | None
+    variants: tuple[str, ...] = ()
+    rule: str | None = None
+    why: str | None = None
+    step: str | None = None
+    scales: str | None = None
+    build: str = VLLM
+
+    @property
+    def key(self) -> tuple[str, str, str, str, str]:
+        return self.build, self.arch, self.operation, self.format, self.mode
+
+
+def _r(arch: str, operation: str, fmt: str, mode: str, kernel: str | None, *variants: str, **kw: Any) -> Row:
+    return Row(arch, operation, fmt, mode, kernel, tuple(variants), **kw)
+
+
+_NO_BI = "no batch-invariant launch on this card has a correspondence run"
+
+ROWS: tuple[Row, ...] = (
+    # sm_90: H100, H200
+    _r("sm_90", "linear", "bf16", "default", "cublas", "cublas_bf16.CublasSplitKGemmWord", "b1.GemmV2",
+       rule="bf16_gemm_check.default_cublas_route", step="dot"),
+    _r("sm_90", "linear_f32out", "bf16", "default", "cublas", "cublas_bf16.GemmF32OutWord", "cublas_bf16.CublasSplitKGemmF32OutWord",
+       rule="bf16_gemm_check.default_cublas_route", step="dot"),
+    _r("sm_90", "router_linear", "bf16", "default", "cutedsl_ll_bf16", "ll_bf16.LlBf16DotprodGemmWord", "ll_bf16.LlBf16SplitKGemmWord",
+       rule="bf16_gemm_check.dispatch_sm90"),
+    _r("sm_90", "linear", "fp8_block128", "default", "flashinfer_deepgemm", "deepgemm.FlashInferFp8Linear", "deepgemm.DeepGemmFp8Linear"),
+    _r("sm_90", "attention.sparse_mla", "bf16", "default", "fa3"),
+    _r("sm_90", "attention.sparse_mla", "fp8_kv", "default", "flashmla"),
+    _r("sm_90", "attention.dense_prefill", "bf16", "default", "fa3"),
+    _r("sm_90", "moe_experts.tuned_tile", "bf16", "default", "target_dot"),
+    _r("sm_90", "moe_experts.tuned_tile", "fp8_block128", "default", "triton_mma_rule", rule="fp8_moe.sm90_dot"),
+    _r("sm_90", "indexer.logits", "fp8", "default", "deepgemm_hopper", "dsa.DsaMqaLogitsV3"),
+    # sm_103: B300
+    _r("sm_103", "attention.sparse_mla", "bf16", "default", "trtllm_gen", "sparse_mla_trtllm.SparseMlaTrtllm"),
+    _r("sm_103", "attention.sparse_mla", "fp8_kv", "default", "trtllm_gen", "sparse_mla_trtllm.SparseMlaE4m3Trtllm",
+       rule="sparse_mla_trtllm.ctas_kv"),
+    _r("sm_103", "attention.dense_prefill", "bf16", "default", "trtllm_ragged", "ragged_mha_trtllm.RaggedMhaTrtllm",
+       "ragged_mha_trtllm.RaggedMhaContextTrtllm"),
+    _r("sm_103", "attention.masked_prefill", "bf16", "default", "fa4_masked", "masked_mha_fa4.MaskedMhaFa4",
+       "masked_mha_fa4.MaskedMhaContextFa4"),
+    _r("sm_103", "linear", "fp8_block128", "default", "deepgemm_mxf8", "deepgemm.Fp8GroupQuantUe8m0Byte", "deepgemm.ScaledMmMxf8Rows",
+       scales="ue8m0_rows"),
+    _r("sm_103", "moe_experts.tuned_tile", "fp8_block128", "default", "triton_tcgen05_rule", rule="fp8_moe.tcgen05_dot"),
+    _r("sm_103", "indexer.logits", "fp8", "default", "deepgemm_blackwell", "dsa.DsaMqaLogitsBlackwell"),
+    _r("sm_103", "linear", "bf16", "default", "cublas", "cublas_bf16.CublasSplitKGemmWord", "b1.GemmV2",
+       rule="bf16_gemm_check.default_cublas_route", step="dot"),
+    _r("sm_103", "linear_f32out", "bf16", "default", "cublas", "cublas_bf16.GemmF32OutWord", "cublas_bf16.CublasSplitKGemmF32OutWord",
+       rule="bf16_gemm_check.default_cublas_route", step="dot"),
+    _r("sm_103", "moe_experts", "fp8_block128", "default", "trtllm_moe", "trtllm_moe_routed.MoeFfnTrtllm"),
+    _r("sm_103", "router_linear", "bf16", "default", "cutedsl_ll_bf16_cc10x", "ll_bf16.LlBf16DotprodGemmWord",
+       "ll_bf16.LlBf16SplitKGemmWord", rule="bf16_gemm_check.dispatch_sm100f"),
+    # vLLM's batch-invariant Triton GEMM (`matmul_kernel_persistent`); on sm_80/sm_89 the first variant is the accepted kind
+    _r("sm_80", "linear", "bf16", "batch_invariant", "triton_persistent", "b1.Gemm", "b1.GemmV2", step="dot"),
+    _r("sm_89", "linear", "bf16", "batch_invariant", "triton_persistent", "b1.Gemm", "b1.GemmV2", step="dot"),
+    _r("sm_90", "linear", "bf16", "batch_invariant", "triton_persistent", "b1.GemmV2", step="dot"),
+    _r("sm_120", "linear", "bf16", "batch_invariant", "triton_persistent", "b1.GemmV2", step="dot"),
+    _r("sm_100", "linear", "bf16", "batch_invariant", None, why=_NO_BI),
+    _r("sm_103", "linear", "bf16", "batch_invariant", None, why=_NO_BI),
+    # the same launch, then `output + bias` in bf16, as one Call
+    _r("sm_80", "linear_bias", "bf16", "batch_invariant", "triton_persistent", "gemm_bias.GemmBias"),
+    _r("sm_89", "linear_bias", "bf16", "batch_invariant", "triton_persistent", "gemm_bias.GemmBias"),
+    _r("sm_90", "linear_bias", "bf16", "batch_invariant", "triton_persistent", "gemm_bias.GemmBiasV2", step="dot"),
+    _r("sm_120", "linear_bias", "bf16", "batch_invariant", "triton_persistent", "gemm_bias.GemmBiasV2", step="dot"),
+    # the bf16 `fused_moe_kernel`: the w13 launch, then the w2 launch with the routed weight
+    _r("sm_80", "moe_experts", "bf16", "*", "triton_fused_moe", "moe.MoeExpertGemm", "moe.MoeExpertGemmW"),
+    _r("sm_89", "moe_experts", "bf16", "*", "triton_fused_moe", "moe.MoeExpertGemm", "moe.MoeExpertGemmW"),
+    _r("sm_90", "moe_experts", "bf16", "*", "triton_fused_moe", "moe.MoeExpertGemmV2", "moe.MoeExpertGemmWV2", step="dot"),
+    _r("sm_120", "moe_experts", "bf16", "*", "triton_fused_moe", "moe.MoeExpertGemmV2", "moe.MoeExpertGemmWV2", step="dot"),
+    _r("sm_103", "moe_experts", "bf16", "*", "triton_fused_moe", "moe.MoeExpertGemm", "moe.MoeExpertGemmW"),
+    # `CutlassFp8BlockScaledMMKernel`: the v1 forms hard-code sm_90's step, the v3 forms take the card's (`fp8_vocab.block_gemm`)
+    _r("sm_90", "linear", "fp8_block128", "fp8_block_gemm=cutlass", "cutlass_block_fp8", "fp8.ScaledMmFp8BlockSharedScale"),
+    _r("sm_120", "linear", "fp8_block128", "fp8_block_gemm=cutlass", "cutlass_block_fp8", "fp8.ScaledMmFp8BlockSharedScaleV3",
+       step="fp8_block_dot"),
+    # FlashAttention's forward, by the version vLLM selects or the engine declares
+    _r("sm_80", "attention.mha", "bf16", "*", "fa2", "b1.AttentionV3"),
+    _r("sm_89", "attention.mha", "bf16", "*", "fa2", "b1.AttentionV3"),
+    _r("sm_90", "attention.mha", "bf16", "*", "fa3", "fa3_check_inf.AttentionV4", "b1.AttentionV2", step="dot"),
+    _r("sm_90", "attention.mha", "bf16", "flash_attn_version=2", "fa2", "b1.AttentionV2", step="dot"),
+    _r("sm_120", "attention.mha", "bf16", "*", "fa2", "fa2_check_inf.AttentionV5", step="dot"),
+    # `_C.rms_norm` and `_C.fused_add_rms_norm`
+    _r("*", "rmsnorm", "bf16", "batch_invariant", "triton_rms_norm", "b1.RMSNormTriton"),
+    _r("*", "rmsnorm", "bf16", "default", "rms_norm_vec8", "cuda_rmsnorm.RMSNormCudaVector8", rule="cuda_rmsnorm.launch_block"),
+    _r("*", "add_rmsnorm", "bf16", "batch_invariant", "fused_add_rms_norm", "b1.RMSNormFusedCuda", "value_inputs.RMSNormFusedCudaV4"),
+    _r("*", "add_rmsnorm", "bf16", "default", "fused_add_rms_norm_vec8", "cuda_rmsnorm.RMSNormFusedCudaVector8",
+       rule="cuda_rmsnorm.launch_block"),
+)
+
+#: the launch names `targets.kernel_of` takes, by (operation, format) at vLLM's served defaults
+LAUNCHES: dict[str, tuple[str, str]] = {
+    "bf16_linear": ("linear", "bf16"), "bf16_f32out": ("linear_f32out", "bf16"), "router_gemm": ("router_linear", "bf16"),
+    "fp8_block_linear": ("linear", "fp8_block128"), "sparse_mla": ("attention.sparse_mla", "bf16"),
+    "sparse_mla_fp8": ("attention.sparse_mla", "fp8_kv"), "dense_mha_prefill": ("attention.dense_prefill", "bf16"),
+    "masked_mha_prefill": ("attention.masked_prefill", "bf16"), "bf16_moe_tuned_tile": ("moe_experts.tuned_tile", "bf16"),
+    "fp8_moe_tuned_tile": ("moe_experts.tuned_tile", "fp8_block128"), "fp8_moe_experts": ("moe_experts", "fp8_block128"),
+    "dsa_mqa_logits": ("indexer.logits", "fp8")}
+
+_INDEX: dict[str, Any] = {}
+
+
+def _index() -> dict[tuple[str, str, str, str, str], Row]:
+    if _INDEX.get("rows") is not ROWS:
+        _INDEX.update(rows=ROWS, by={r.key: r for r in ROWS})
+    return _INDEX["by"]
+
+
+def dispatch(arch: str, operation: str, fmt: str, mode: str, build: str = VLLM) -> Row:
+    """The most specific row for the key: an exact build before ``*``, then an exact arch, then an exact mode.  A row whose
+    ``kernel`` is None is returned too (a refusal); `LookupError` names the key where no row matches."""
+    by = _index()
+    for b in (build, "*"):
+        for a in (arch, "*"):
+            for m in (mode, "*"):
+                if (row := by.get((b, a, operation, fmt, m))) is not None:
+                    return row
+    raise LookupError(f"no dispatch row for {operation} {fmt} on {arch} in mode {mode} (vLLM {build})")
+
+
+def recognize(arch: str, kernel: str, operation: str, fmt: str, build: str = VLLM) -> Row:
+    """The row of ``operation`` on ``fmt`` and ``arch`` whose kernel is the recorded ``kernel``; `LookupError` where none is."""
+    for b in (build, "*"):
+        for a in (arch, "*"):
+            for r in ROWS:
+                if (r.build, r.arch, r.operation, r.format, r.kernel) == (b, a, operation, fmt, kernel):
+                    return r
+    raise LookupError(f"no dispatch row runs {kernel} for {operation} {fmt} on {arch} (vLLM {build})")
+
+
+def resolve(name: str) -> Any:
+    """A variant or rule named ``module.attribute`` under `OP_CIRCUITS`."""
+    module, _, attr = name.rpartition(".")
+    return getattr(importlib.import_module(f"{OP_CIRCUITS}.{module}"), attr)
+
+
+__all__ = ["LAUNCHES", "OP_CIRCUITS", "ROWS", "Row", "dispatch", "recognize", "resolve"]

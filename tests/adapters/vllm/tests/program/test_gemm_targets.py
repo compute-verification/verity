@@ -171,11 +171,13 @@ def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
 
 
 def test_a_new_architecture_is_one_registered_record(monkeypatch):
-    """The family, the default FlashAttention version, the router tiers and the weight-scale layout of a capability are read off its
-    record: a record at a new capability carries them with no other table edited."""
+    """The family and the default FlashAttention version of a capability are read off its record, and its router tiers and
+    weight-scale layout off its dispatch rows: a new capability is one record and its rows."""
+    from verity_vllm.program.frontend import dispatch as D
     new = dataclasses.replace(GT.REGISTERED["blackwell_ultra"], key="new", compute_capabilities=((11, 0),), vllm_arch_family=None,
                               family="hopper", flash_attn_default=3)
     monkeypatch.setitem(GT.REGISTERED, "new", new)
+    monkeypatch.setattr(D, "ROWS", D.ROWS + tuple(dataclasses.replace(r, arch="sm_110") for r in D.ROWS if r.arch == "sm_103"))
     tp = B300_TP.with_overrides(compute_capability=(11, 0))
     assert (tp.tensor_core_family, tp.effective_flash_attn_version(), TG.fp8_weight_scale_layout(tp)) == ("hopper", 3, "ue8m0_rows")
     assert TG.router_gemm_tier(tp, 11, 6144, 256) == TG.router_gemm_tier(B300_TP, 11, 6144, 256)

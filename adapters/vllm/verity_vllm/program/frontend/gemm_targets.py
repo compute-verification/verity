@@ -148,16 +148,6 @@ class GemmTarget:
     #: matmuls cuBLASLt runs under VLLM_BATCH_INVARIANT=1), when it vouches for none: `gemm_target_for` refuses the target to every
     #: batch-invariant consumer, and only a served Build (`acquire.served_device`: cuBLAS at vLLM's defaults) reads its `dot`.
     batch_invariant_refusal: str | None = None
-    #: the launches besides the batch-invariant GEMM whose Definitions are registered on this target, each by the kernel vLLM runs
-    #: for it there (`targets.kernel_of`, which resolves a name to its rule and refuses a launch not listed by name).  The launches:
-    #: ``bf16_linear`` and ``bf16_f32out`` (a served bf16 linear and an f32-output ``torch.mm``, on the device pin's cuBLAS routes),
-    #: ``router_gemm`` (`GateLinear`'s tiers), ``fp8_block_linear`` (the dynamic block-FP8 linear), ``sparse_mla`` and
-    #: ``sparse_mla_fp8`` (the DSA decode over a bf16 and an fp8 cache: ``fp8_ds_mla`` on cc 9.0, vLLM's standard fp8 on cc 10.x),
-    #: ``dense_mha_prefill`` and ``masked_mha_prefill`` (the DSA prefill by dense MHA, and past TOPK keys by masked MHA:
-    #: `vllm_dsa_dense.prefill_route`),
-    #: ``bf16_moe_tuned_tile`` and ``fp8_moe_tuned_tile`` (the fused-MoE experts at vLLM's tuned tiles, or its default tiles where the
-    #: device has no table), ``dsa_mqa_logits`` (DeepGEMM's fp8 MQA logits of the DSA indexer).
-    kernels: Mapping[str, str] = field(default_factory=dict)
     #: the tensor-core step family (`TargetProfile.tensor_core_family`, the key of `targets.TARGETS`); None = the target's attention,
     #: bias and expert chains are registered on no family
     family: str | None = None
@@ -165,6 +155,21 @@ class GemmTarget:
     flash_attn_default: int = 2
     #: the layout the ``fp8_block_linear`` kernel stores block-FP8 weight scales in (`model.FP8_WEIGHT_SCALE_LAYOUTS`)
     fp8_weight_scales: str = "f32_blocks"
+
+    @property
+    def kernels(self) -> dict[str, str]:
+        """The kernel vLLM runs at its served defaults for each launch `dispatch.LAUNCHES` names, where a row registers one."""
+        from verity_vllm.program.frontend.dispatch import LAUNCHES, dispatch
+        a, b = self.compute_capabilities[0]
+        out = {}
+        for launch, (operation, fmt) in LAUNCHES.items():
+            try:
+                row = dispatch(f"sm_{a}{b}", operation, fmt, "default")
+            except LookupError:
+                continue
+            if row.kernel is not None:
+                out[launch] = row.kernel
+        return out
 
     def launch_config(self, M: int, N: int, K: int) -> tuple[dict[str, Any], int, int, str]:
         """vLLM `_get_matmul_config(M, N, K, bf16, default)` on this target: `(constexprs, num_warps, num_stages, source)`;
@@ -219,9 +224,6 @@ REGISTERED: dict[str, GemmTarget] = {
     "hopper": GemmTarget(
         key="hopper", family="hopper", flash_attn_default=3, compute_capabilities=((9, 0),), vllm_arch_family="hopper", dot="HopperBF16WgmmaDot16", tuned_table=HOPPER_TUNED_GEMM,
         kind="Gemm_v2{K,N,DOT=HopperBF16WgmmaDot16_v1}", fp8_block_dot="HopperE4m3QgmmaDot32", fp8_moe_dot="HopperE4m3QgmmaDot32",
-        kernels={"bf16_linear": "cublas", "bf16_f32out": "cublas", "router_gemm": "cutedsl_ll_bf16",
-                 "fp8_block_linear": "flashinfer_deepgemm", "sparse_mla": "fa3", "sparse_mla_fp8": "flashmla", "dense_mha_prefill": "fa3",
-                 "bf16_moe_tuned_tile": "target_dot", "fp8_moe_tuned_tile": "triton_mma_rule", "dsa_mqa_logits": "deepgemm_hopper"},
         evidence=(("Qwen2.5-1.5B on an H100: GemmHopper = Gemm with DOT=HopperBF16WgmmaDot16 exact on every GEMM leaf; "
                   "verity_vllm/program/gemm_target_correspondence.py on an H100 (cc 9.0, 132 SMs, family 'hopper': the "
                   "(2048,2048) tuned rows BLOCK_SIZE_M 16 / BLOCK_SIZE_K 128 at M<=16 and the default tiling elsewhere, Triton PTX sm_90 wgmma); "
@@ -300,10 +302,6 @@ REGISTERED: dict[str, GemmTarget] = {
         kind="Gemm_v2{K,N,DOT=HopperBF16WgmmaDot16_v1}",
         batch_invariant_refusal="vLLM has no sparse-MLA backend under batch invariance on cc 10.3 (FLASHINFER_MLA_SPARSE and "
                                 "FLASHMLA_SPARSE refuse it), and no batch-invariant launch on cc 10.3 has a correspondence run",
-        kernels={"sparse_mla": "trtllm_gen", "sparse_mla_fp8": "trtllm_gen", "dense_mha_prefill": "trtllm_ragged",
-                 "masked_mha_prefill": "fa4_masked", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
-                 "dsa_mqa_logits": "deepgemm_blackwell", "bf16_linear": "cublas", "bf16_f32out": "cublas", "fp8_moe_experts": "trtllm_moe",
-                 "router_gemm": "cutedsl_ll_bf16_cc10x"},
         evidence=((f"glm53_b300_sparse_mla_capture ({entry('glm53_dsa_capture', (10, 3))['run_record']}): the TRT-LLM-gen "
                    "sparse MLA decode's bf16 tcgen05 kind::f16 steps equal HopperBF16WgmmaDot16_v1 in SparseMlaTrtllm_v1 (`sparse_mla`)"),
                   (f"glm53_block_fp8_capture/v4 on the B300 ({entry('glm53_block_fp8_capture', (10, 3), 'v4')['run_record']}): DeepGEMM's cc 10.x fp8 linear equals "
