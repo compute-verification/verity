@@ -18,7 +18,7 @@ from verity_vllm.configuration import load
 from verity_vllm.errors import Refused
 from verity_vllm.kernels.dispatch import Dispatch
 from verity_vllm.model.describe import describe
-from verity_vllm.recorder import pins
+from verity_vllm import pins
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 OLD = set(json.loads((FIXTURES / "kernels.json").read_text()))
@@ -75,13 +75,9 @@ def test_one_rank_plans_a_glm_step_whose_calls_all_bind() -> None:
         bind(call.definition, **call.statics)
 
 
-def test_the_dispatch_lists_every_pin_its_launches_name_and_serving_arms_none_of_them() -> None:
+def test_the_dispatch_lists_every_pin_its_launches_name() -> None:
     named = {p.launch.signature.hardware_order.pin for p in PLAN.launches[0] if p.launch.signature.hardware_order}
-    assert named <= DISPATCH.pins == {"nccl-algorithm", "canonical-dsa-topk"}
-    build = DISPATCH.configuration.build.vllm
-    with pytest.raises(Refused) as e:
-        pins.cover(build, DISPATCH.pins)
-    assert e.value.reason == "pin-missing"
+    assert named <= DISPATCH.pins == {pins.NCCL_ALGORITHM, pins.CANONICAL_DSA_TOPK}
 
 
 

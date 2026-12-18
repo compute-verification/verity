@@ -1,44 +1,27 @@
-"""The engine pins: settings that change what vLLM computes, armed while serving and stated in the advice's header."""
+"""Arming the engine pins (`verity_vllm.pins`) in a process, and the environment variables the header states."""
 
 from __future__ import annotations
 
 import contextvars
 import inspect
+import os
 import weakref
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
 from typing import Any
 
 from ..errors import Refused
+from ..pins import PINS, Pin
 from . import hooks
 
 
-@dataclass(frozen=True, kw_only=True)
-class Pin:
-    """Engine pin ``name``, armed by replacing the hook sites of ``roles``."""
-
-    name: str
-    roles: tuple[str, ...]
-    why: str
-
-
-PINS: tuple[Pin, ...] = (
-    Pin(name="topp-splits", roles=("topp-split",),
-        why="where the sampler takes the split top-p pipeline, it runs at the split count a lone row gets, whatever "
-            "the batch's size; whether it takes that pipeline still depends on the batch"),
-    Pin(name="captured-kv-writes", roles=("dsa-norm-rope", "dsa-forward", "dsa-eager", "dsa-draft-topk"),
-        why="a step replaying a breakable CUDA graph writes the KV cache and reads the draft passes' top-k rows as an "
-            "eager step does"),
-)
-
-# The environment variables that change what vLLM computes, beside those a configuration states: the header states
-# each one that is set, so serving under one the configuration does not state is refused.
+# The environment variables that change what vLLM computes, beside those a configuration states and those a pin sets:
+# the header states each one that is set, so serving under one the configuration does not state is refused.
 VARIABLES: tuple[str, ...] = (
     "VLLM_USE_V2_MODEL_RUNNER", "VLLM_ENABLE_V1_MULTIPROCESSING", "VLLM_USE_FLASHINFER_SAMPLER",
     "VLLM_DISABLE_SHARED_EXPERTS_STREAM", "VLLM_USE_BREAKABLE_CUDAGRAPH", "VLLM_USE_DEEP_GEMM",
     "VLLM_USE_DEEP_GEMM_E8M0", "VLLM_MOE_USE_DEEP_GEMM", "VLLM_BLOCKSCALE_FP8_GEMM_FLASHINFER",
     "VLLM_USE_FUSED_MOE_GROUPED_TOPK", "VLLM_TUNED_CONFIG_FOLDER", "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB",
-    "NCCL_P2P_DISABLE", "NCCL_ALGO", "NCCL_PROTO",
+    "NCCL_P2P_DISABLE",
 )
 # vLLM's switch for batch-invariant kernels, which the header states as its mode
 BATCH_INVARIANT = "VLLM_BATCH_INVARIANT"
@@ -46,37 +29,59 @@ BATCH_INVARIANT = "VLLM_BATCH_INVARIANT"
 _SPLIT_MAX = 32       # vLLM's `_SPLIT_MAX_SPLITS`
 _BRANCH = "if forward_context.attn_metadata is None or self.use_pcp:"
 _GATHER = "topk_indices_buffer[:num_slots]"
+_PINNED = "verity_nccl_pinned"
 
 
 def required(build: str) -> tuple[str, ...]:
-    """The pins serving at vLLM ``build`` must arm, which its header must state: every pin with sites at the build."""
+    """The pins serving at vLLM ``build`` must arm, which its header must state: every armable pin with sites at the
+    build."""
     return tuple(p.name for p in PINS if _at_build(p, build))
 
 
-def cover(build: str, named: Iterable[str]) -> None:
-    """Refuse ``pin-missing`` before serving where a kernel names a pin serving at ``build`` cannot arm."""
-    if missing := sorted(set(named) - set(required(build))):
+def cover(build: str, named: Iterable[Pin]) -> None:
+    """Refuse ``pin-missing`` before serving where a kernel names a pin serving at ``build`` cannot arm: one outside
+    `PINS`, one `unarmable`, or one with no sites at the build."""
+    armable = set(required(build))
+    if missing := sorted({p.name for p in named if p not in PINS or p.name not in armable}):
+        why = {p.name: p.unarmable for p in PINS if p.unarmable is not None}
         raise Refused("pin-missing", f"kernels name {', '.join(missing)}; serving at vLLM {build} arms only "
-                                     f"{', '.join(required(build)) or 'none'}")
+                                     f"{', '.join(sorted(armable)) or 'none'}"
+                                     + "".join(f"; {n}: {why[n]}" for n in missing if n in why))
 
 
 def arm(build: str) -> Callable[[], None]:
-    """Arm `required`'s pins in this process; the returned function disarms them. Refused ``hook-site-missing``."""
-    wanted = set(required(build))
+    """Arm `required`'s pins in this process; the returned function disarms them. Refused ``setting-mismatch`` where
+    the environment sets a pin's variable otherwise, and ``hook-site-missing``, each before anything is armed."""
+    wanted = [p for p in PINS if p.name in set(required(build))]
+    setting = dict(pair for p in wanted for pair in p.environment)
+    if clash := sorted(k for k, v in setting.items() if os.environ.get(k, v) != v):
+        raise Refused("setting-mismatch", ", ".join(f"{k}={os.environ[k]!r}, which a pin sets to {setting[k]!r}"
+                                                    for k in clash))
     wrappers: dict[str, Callable[[Any], Any]] = {}
-    for pin in PINS:
-        if pin.name in wanted:
-            wrappers.update(_WRAPPERS[pin.name]())
-    return hooks.install(build, wrappers)
+    for pin in wanted:
+        wrappers.update(_WRAPPERS[pin.name]())
+    restore = hooks.install(build, wrappers)
+    before = {k: os.environ.get(k) for k in setting}
+    os.environ.update(setting)
+
+    def disarm() -> None:
+        restore()
+        for k, v in before.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    return disarm
 
 
 def armed(build: str) -> tuple[str, ...]:
-    """The pins in force in this process at ``build`` (`hooks.in_force`)."""
-    return tuple(p.name for p in PINS if _at_build(p, build) and hooks.in_force(build, p.roles))
+    """The pins in force in this process at ``build``: their sites wrapped (`hooks.in_force`), their variables set."""
+    return tuple(p.name for p in PINS if _at_build(p, build) and hooks.in_force(build, p.roles)
+                 and all(os.environ.get(k) == v for k, v in p.environment))
 
 
 def _at_build(pin: Pin, build: str) -> bool:
-    return all(any(s.build == build and s.role == r for s in hooks.SITES) for r in pin.roles)
+    return pin.unarmable is None and all(any(s.build == build and s.role == r for s in hooks.SITES) for r in pin.roles)
 
 
 def _topp_splits() -> Mapping[str, Callable[[Any], Any]]:
@@ -160,5 +165,26 @@ def _captured_kv_writes() -> Mapping[str, Callable[[Any], Any]]:
     return {"dsa-norm-rope": norm_rope, "dsa-forward": forward, "dsa-eager": eager, "dsa-draft-topk": draft_topk}
 
 
+def _nccl_algorithm() -> Mapping[str, Callable[[Any], Any]]:
+    """A NCCL communicator built while the pin is armed is marked; an all-reduce goes to its group's NCCL communicator,
+    and is refused ``pin-missing`` where that communicator was built before the pin was armed, or has no NCCL."""
+    def communicator(original: Any) -> Any:
+        def __init__(self: Any, *args: Any, **kwargs: Any) -> None:
+            original(self, *args, **kwargs)
+            setattr(self, _PINNED, True)
+        return __init__
+
+    def all_reduce(original: Any) -> Any:
+        def all_reduce(self: Any, input_: Any) -> Any:
+            nccl = self.pynccl_comm
+            if nccl is None or nccl.disabled or not getattr(nccl, _PINNED, False):
+                raise Refused("pin-missing", f"nccl-algorithm: group {self.unique_name}'s NCCL communicator was not "
+                                             f"built while the pin was armed")
+            return nccl.all_reduce(input_)
+        return all_reduce
+
+    return {"nccl-communicator": communicator, "nccl-all-reduce": all_reduce}
+
+
 _WRAPPERS: Mapping[str, Callable[[], Mapping[str, Callable[[Any], Any]]]] = {
-    "topp-splits": _topp_splits, "captured-kv-writes": _captured_kv_writes}
+    "topp-splits": _topp_splits, "captured-kv-writes": _captured_kv_writes, "nccl-algorithm": _nccl_algorithm}

@@ -36,7 +36,7 @@ from .single import cublas_route, o, p
 
 GROUP = 128
 """The block-FP8 group of the routed experts' input quantization."""
-SHARED_STREAM_PIN = "VLLM_DISABLE_SHARED_EXPERTS_STREAM"
+SHARED_STREAM = "VLLM_DISABLE_SHARED_EXPERTS_STREAM"
 """The environment variable that keeps the shared experts on the main stream, so their order against the routed
 experts is vLLM's, not the hardware's."""
 LL_BF16_GEMM = "vllm.model_executor.kernels.linear.cute_dsl.ll_bf16.ll_bf16_gemm"
@@ -360,15 +360,15 @@ class RoutedExperts:
 @dataclass(frozen=True, kw_only=True)
 class SharedExperts:
     """The shared experts' gated MLP: the gate and up projection, the activation, the down projection. Refused where
-    they could run on a stream of their own (``SHARED_STREAM_PIN`` not set)."""
+    they could run on a stream of their own (``SHARED_STREAM`` not set)."""
 
     linear: Kernel
     activation: Kernel
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         ffn = moe(model, shape)
-        if configuration.environment.get(SHARED_STREAM_PIN) != "1":
-            raise Refused("no-kernel", f"layer {shape.layer}: shared experts on their own stream ({SHARED_STREAM_PIN} unset)")
+        if configuration.environment.get(SHARED_STREAM) != "1":
+            raise Refused("no-kernel", f"layer {shape.layer}: shared experts on their own stream ({SHARED_STREAM} unset)")
         width, h, c = ffn.width * ffn.shared, model.hidden, configuration
         b = Builder()
         up = b.add(relabel(self.linear.launches(replace(shape, features=(h, 2 * width)), model, c), "gate_up_proj.",

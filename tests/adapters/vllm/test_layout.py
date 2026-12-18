@@ -25,6 +25,7 @@ ORDER = (
     ("errors",),
     ("configuration",),
     ("advice",),
+    ("pins",),
     ("store",),
     ("model",),
     ("kernels",),
@@ -34,7 +35,7 @@ ORDER = (
     ("adapter", ""),
 )
 EDGE = ("recorder", "replay.engine", "replay.observe")
-RECORDER_LOADS = ("errors", "configuration", "advice", "store", "recorder")
+RECORDER_LOADS = ("errors", "configuration", "advice", "pins", "store", "recorder")
 ENGINE = {"vllm", "torch"}
 OTHERS = {"verity", "op_circuits", "numpy"}
 DATA = {"model/architectures.py", "kernels/dispatch.py", "kernels/single.py", "recorder/hooks.py"}

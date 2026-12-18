@@ -4,6 +4,9 @@ device, pins and settings; and a boundary's index and rows read back as they wer
 
 from __future__ import annotations
 
+import dataclasses
+import hashlib
+import os
 import struct
 import sys
 import tomllib
@@ -17,7 +20,10 @@ import torch
 
 from verity_vllm import advice as A
 from verity_vllm import configuration as C
+from verity_vllm import pins as R
 from verity_vllm.errors import Refused
+from verity_vllm.kernels.dispatch import Dispatch
+from verity_vllm.model.describe import describe
 from verity_vllm.recorder import boundary as B
 from verity_vllm.recorder import hooks as H
 from verity_vllm.recorder import pins as P
@@ -81,7 +87,7 @@ def test_a_site_imported_later_is_wrapped_at_its_import(sites: ModuleType) -> No
 def test_every_pin_and_recorder_role_has_one_site_at_the_supported_build() -> None:
     keys = [(s.build, s.role) for s in H.SITES]
     assert len(keys) == len(set(keys))
-    assert set(P.required(CONFIGURATION.build.vllm)) == {p.name for p in P.PINS}
+    assert set(P.required(CONFIGURATION.build.vllm)) == {p.name for p in P.PINS if p.unarmable is None}
     for role in (*T._SCHEDULER_ROLES, "engine-core-add-request", "engine-core-step", "engine-core-step-batch-queue",
                  "block-pool-new-blocks"):
         assert H.site(CONFIGURATION.build.vllm, role).kind == "around"
@@ -228,7 +234,7 @@ def test_the_header_states_the_devices_pins_and_settings() -> None:
     assert got.pins == pins and "HOME" not in got.environment and len(got.devices) == c.world
     A.served(A.parse(A.write(got)), c, pins)  # type: ignore[arg-type]
     with pytest.raises(Refused, match="setting-mismatch"):
-        A.served(T.header(c, core, {**environ, "NCCL_ALGO": "Ring"}, built), c, ())  # type: ignore[arg-type]
+        A.served(T.header(c, core, {**environ, "NCCL_P2P_DISABLE": "1"}, built), c, ())  # type: ignore[arg-type]
     for dtype in ("fp8_e5m2", "fp8_ds_mla"):
         core.vllm_config.cache_config.cache_dtype = dtype
         with pytest.raises(Refused, match=f"setting-mismatch: KV cache {dtype}"):
@@ -295,11 +301,79 @@ def test_the_plugins_setting_is_refused_by_name(monkeypatch: pytest.MonkeyPatch)
         plugin.register()
 
 
-def test_a_pin_a_kernel_names_that_serving_cannot_arm_is_refused() -> None:
-    build = CONFIGURATION.build.vllm
-    P.cover(build, P.required(build))
-    with pytest.raises(Refused, match="pin-missing: kernels name nccl-algorithm"):
-        P.cover(build, ("nccl-algorithm", *P.required(build)))
+GLM = Path(__file__).resolve().parent / "fixtures" / "configs" / "GLM53.config.json"
+
+
+def test_the_supported_configuration_is_covered_exactly_when_every_pin_it_needs_is_registered_and_armable(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    data, c = GLM.read_bytes(), CONFIGURATION
+    c = dataclasses.replace(c, checkpoint=dataclasses.replace(c.checkpoint, config_sha512=hashlib.sha512(data).hexdigest()))
+    needed, build = Dispatch.of(c, describe(data, c.checkpoint, c.world, 0)).pins, c.build.vllm
+    assert {R.NCCL_ALGORITHM, R.CANONICAL_DSA_TOPK} <= needed <= set(P.PINS)
+    with pytest.raises(Refused, match="pin-missing: kernels name canonical-dsa-topk;.*canonical-dsa-topk: vLLM's selectors"):
+        P.cover(build, needed)
+    armable = dataclasses.replace(R.CANONICAL_DSA_TOPK, roles=("dsa-topk",), unarmable=None)
+    monkeypatch.setattr(H, "SITES", (*H.SITES, H.HookSite(build=build, role="dsa-topk", module="m", attribute="f",
+                                                          kind="pin")))
+    monkeypatch.setattr(P, "PINS", tuple(armable if p is R.CANONICAL_DSA_TOPK else p for p in P.PINS))
+    P.cover(build, {armable if p is R.CANONICAL_DSA_TOPK else p for p in needed})
+    with pytest.raises(Refused, match="pin-missing: kernels name canonical-dsa-topk;"):
+        P.cover(build, needed)
+    monkeypatch.setattr(P, "PINS", tuple(p for p in P.PINS if p is not R.NCCL_ALGORITHM))
+    with pytest.raises(Refused, match="pin-missing: kernels name nccl-algorithm;"):
+        P.cover(build, {armable if p is R.CANONICAL_DSA_TOPK else p for p in needed} | {R.NCCL_ALGORITHM})
+
+
+class Nccl:
+    def __init__(self) -> None:
+        self.disabled = False
+
+    def all_reduce(self, x: int) -> tuple[str, int]:
+        return ("nccl", x)
+
+
+class Group:
+    def __init__(self, nccl: Nccl) -> None:
+        self.pynccl_comm, self.unique_name = nccl, "tp:0"
+
+    def all_reduce(self, x: int) -> tuple[str, int]:
+        return ("custom", x)
+
+
+@pytest.fixture
+def nccl(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    """Stand-ins for vLLM's NCCL communicator and its group's communicator, with the NCCL pin's sites at `BUILD`."""
+    module = ModuleType("standin_nccl")
+    module.PyNcclCommunicator, module.CudaCommunicator = Nccl, Group
+    monkeypatch.setitem(sys.modules, "standin_nccl", module)
+    monkeypatch.setattr(H, "SITES", (
+        H.HookSite(build=BUILD, role="nccl-communicator", module="standin_nccl", attribute="PyNcclCommunicator.__init__",
+                   kind="pin"),
+        H.HookSite(build=BUILD, role="nccl-all-reduce", module="standin_nccl", attribute="CudaCommunicator.all_reduce",
+                   kind="pin")))
+    for k, _ in R.NCCL:
+        monkeypatch.delenv(k, raising=False)
+    return module
+
+
+def test_the_nccl_pin_sends_every_all_reduce_to_a_communicator_built_under_its_settings(nccl: ModuleType) -> None:
+    before = Group(Nccl())
+    disarm = P.arm(BUILD)
+    assert P.armed(BUILD) == ("nccl-algorithm",) and all(os.environ[k] == v for k, v in R.NCCL)
+    assert Group(Nccl()).all_reduce(3) == ("nccl", 3)
+    with pytest.raises(Refused, match="pin-missing: nccl-algorithm: group tp:0"):
+        before.all_reduce(3)
+    disarm()
+    assert P.armed(BUILD) == () and not any(k in os.environ for k, _ in R.NCCL)
+    assert Group(Nccl()).all_reduce(3) == ("custom", 3)
+
+
+def test_a_variable_the_nccl_pin_sets_set_otherwise_is_refused_before_anything_is_armed(
+        nccl: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("NCCL_ALGO", "Ring")
+    with pytest.raises(Refused, match="setting-mismatch: NCCL_ALGO='Ring'"):
+        P.arm(BUILD)
+    assert P.armed(BUILD) == () and os.environ.get("NCCL_PROTO") is None
 
 
 def test_a_finish_inside_the_update_is_written_once(tmp_path: Path) -> None:

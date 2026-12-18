@@ -14,6 +14,7 @@ from ..configuration import Configuration
 from ..errors import Refused
 from ..model.describe import Layer, Model, SparseMLA
 from ..model.weights import ScaleLayout
+from ..pins import Pin
 
 
 class Operation(enum.Enum):
@@ -74,7 +75,7 @@ class ViewRule(enum.Enum):
 class Canonical:
     """A hardware-decided order serving makes canonical, by the engine pin ``pin``."""
 
-    pin: str
+    pin: Pin
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -192,10 +193,10 @@ class Kernel(Protocol):
         ...
 
 
-def pins(kernel: Kernel) -> frozenset[str]:
+def pins(kernel: Kernel) -> frozenset[Pin]:
     """Every pin ``kernel``'s launches can name in a `Canonical` order: its class's ``PINS``, with the pins of each kernel
     it holds in a field. A `Chosen` kernel's choices are a function's, so a pinned kernel is never one of them."""
-    named = set(getattr(kernel, "PINS", ()))
+    named: set[Pin] = set(getattr(kernel, "PINS", ()))
     held: list[str] = [f.name for f in fields(kernel)] if is_dataclass(kernel) else []
     for name in held:
         value = getattr(kernel, name)

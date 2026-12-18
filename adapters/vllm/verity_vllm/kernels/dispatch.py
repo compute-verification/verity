@@ -11,6 +11,7 @@ from verity.circuits.ops.prims import BlackwellE4m3QmmaDot32, HopperBF16WgmmaDot
 from ..configuration import Configuration, Mode
 from ..errors import Refused
 from ..model.describe import MLP, Model, MoE, SparseMLA
+from ..pins import Pin
 from . import single as S
 from .attention import (
     BatchedLinear,
@@ -213,7 +214,7 @@ class Dispatch:
         return cls(configuration=configuration, kernels={k: v for k, v in here.items() if not isinstance(v, NoKernel)})
 
     @property
-    def pins(self) -> frozenset[str]:
+    def pins(self) -> frozenset[Pin]:
         """Every pin a launch of this configuration's kernels can name, which serving must arm (`recorder.pins.cover`)."""
         return frozenset().union(*(pins(k) for k in self.kernels.values()))
 

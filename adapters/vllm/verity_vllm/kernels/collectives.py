@@ -12,11 +12,10 @@ from op_circuits.registry import tp_allreduce_trtllm as TT
 from ..configuration import Configuration
 from ..errors import Refused
 from ..model.describe import Model
+from ..pins import NCCL_ALGORITHM, Pin
 from .kernel import Builder, Call, Canonical, Entry, Kernel, Launch, Shape, Signature, tokens
 from .single import o, p
 
-COLLECTIVE_PIN = "nccl-algorithm"
-"""The serving pin that fixes NCCL's algorithm and protocol, so a sum over ranks is in the order its Definition states."""
 SETTING = "defaults"
 """The library's name for the setting its fused all-reduce captures ran at: the default mode's (batch invariance turns
 the fused all-reduce off)."""
@@ -43,12 +42,12 @@ class AllReduce:
     """A rank's launch of the sum over ranks of its tokens' rows; the slices it receives from other ranks are wired by
     the plan, not computed here."""
 
-    PINS: ClassVar[tuple[str, ...]] = (COLLECTIVE_PIN,)
+    PINS: ClassVar[tuple[Pin, ...]] = (NCCL_ALGORITHM,)
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         world = _world(model, "an all-reduce")
         f = b1_tp2.all_reduce(world, model.hidden)
-        return (Launch(signature=_sig("vllm.all_reduce.default", (), Canonical(pin=COLLECTIVE_PIN),
+        return (Launch(signature=_sig("vllm.all_reduce.default", (), Canonical(pin=NCCL_ALGORITHM),
                                       {"group_name": TP_GROUP}), calls=(
             Call(definition=f.defn, statics=f.bindings, inputs={"parts": o("tensor", "x")}, outputs={"out": o("return", "y")},
                  rows=range(tokens(shape))),)),)
@@ -60,7 +59,7 @@ class AllReduceRmsNorm:
     shot and cluster read from the library's captures of the card at the rows. Past them, the all-reduce, then
     ``add_norm`` (the fused add and norm) at the launch."""
 
-    PINS: ClassVar[tuple[str, ...]] = (COLLECTIVE_PIN,)
+    PINS: ClassVar[tuple[Pin, ...]] = (NCCL_ALGORITHM,)
     add_norm: Kernel
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
@@ -86,12 +85,12 @@ class AllReduceRmsNorm:
 class AllGather:
     """A rank's launch of the gather of every rank's slice of the logits' rows."""
 
-    PINS: ClassVar[tuple[str, ...]] = (COLLECTIVE_PIN,)
+    PINS: ClassVar[tuple[Pin, ...]] = (NCCL_ALGORITHM,)
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         world = _world(model, "an all-gather")
         f = b1_tp2.all_gather(world, model.vocab_rows)
-        return (Launch(signature=_sig("vllm.all_gather.default", (), Canonical(pin=COLLECTIVE_PIN),
+        return (Launch(signature=_sig("vllm.all_gather.default", (), Canonical(pin=NCCL_ALGORITHM),
                                       {"dim": -1, "group_name": TP_GROUP, "world_size": world}), calls=(
             Call(definition=f.defn, statics=f.bindings, inputs={"parts": o("tensor", "x")}, outputs={"out": o("return", "y")},
                  rows=range(tokens(shape))),)),)

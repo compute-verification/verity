@@ -16,6 +16,7 @@ from ..advice import Span
 from ..configuration import Configuration
 from ..errors import Refused
 from ..model.describe import Model, SparseMLA
+from ..pins import CANONICAL_DSA_TOPK, Pin
 from .kernel import (
     Arg,
     Builder,
@@ -46,9 +47,6 @@ TILE_KV = 128
 MAX_LOGITS_MB = "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB"
 MAX_LOGITS = 512 * 1024 * 1024 // 4
 """vLLM's indexer logits budget in f32 words: `MAX_LOGITS_MB` unset, 512 MiB."""
-TOPK_PIN = "canonical-dsa-topk"
-"""The serving pin that replaces vLLM's top-k selectors, which place a row past top-k keys by atomics, with selectors
-that write its top-k set in ascending index order."""
 NORM_ROPE = "vllm.models.deepseek_v32.common.kernels._fused_norm_rope_kernel"
 FUSED_Q = "vllm.models.deepseek_v32.nvidia.ops.fused_q_cutedsl.fused_q_cutedsl"
 
@@ -182,7 +180,7 @@ class SparseMlaIndexer:
     DeepGEMM logits Definition for the card."""
 
     logits: FunctionDefinition
-    PINS: ClassVar[tuple[str, ...]] = (TOPK_PIN,)
+    PINS: ClassVar[tuple[Pin, ...]] = (CANONICAL_DSA_TOPK,)
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         if MAX_LOGITS_MB in configuration.environment:
@@ -209,7 +207,7 @@ class SparseMlaIndexer:
                 calls += _select(ix.topk, rows.keys[t], t, Wired(launch=at, call=i, port="logits"),
                                  Wired(launch=at + 1, call=len(calls) + 1, port="mask"))
             b.add((Launch(signature=_sig(f"verity_dsa_topk.{topk}.default", Entry.DISPATCHER, ("indices",),
-                                         order=Canonical(pin=TOPK_PIN)), calls=tuple(calls)),))
+                                         order=Canonical(pin=CANONICAL_DSA_TOPK)), calls=tuple(calls)),))
         return b.done()
 
 
