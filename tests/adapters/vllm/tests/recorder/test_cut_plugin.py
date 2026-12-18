@@ -1,4 +1,4 @@
-"""The cut at each window edge (`cut_plugin`) through the engine core's seam (`engine.core_gate`), on stand-ins for vLLM
+"""The cut at each window edge (`cut_plugin`) through the engine core's seam (`recorder.core_gate`), on stand-ins for vLLM
 d9105ea80's Scheduler, which admits, decodes and preempts as it does (a step's tokens are in flight until its output is
 processed), and its EngineCore, stepping one step at a time or two deep through its batch queue, its input loop before
 each step as vLLM's busy loop runs it."""

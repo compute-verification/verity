@@ -5,7 +5,7 @@
 `GemmF32Out_v1`), and each model's lm_head shard and indexer projection (``F.linear``, core's `Gemm_v2`), at their TP8 shapes
 (`MODELS`) at vLLM's default cuBLAS configuration, with the former split-K-off route kept as a named comparison variant.
 
-One GPU process writes `<out>/glm53_bf16_gemm_capture.json`, the property record `glm53_bf16_gemm_capture` (`records.property_record`),
+One GPU process writes `<out>/glm53_bf16_gemm_capture.json`, the property record `glm53_bf16_gemm_capture` (`check.property_record`),
 and prints one line per case and then `GLM53-BF16-GEMM GO` or `NO-GO` with each model's verdict.  `ok` (GO) = every check below,
 for every model run.  The device gate runs first and nothing else runs when it fails (exit 3).  A case that raises records its
 error and fails the verdict without stopping the others.
@@ -15,7 +15,7 @@ The split-K-off variant (`SWITCH_ENV` and `switch()`) is vLLM's batch-invariant 
 creates a cuBLAS handle, fp16 and bf16 reduced-precision reductions off with split-K off (``(False, False)``, torch >= 2.10), and
 cuBLASLt preferred.  vLLM's Triton bmm override is not part of it: `torch.bmm` stays on cuBLAS.  `--served-default` runs without
 the variant, at vLLM's served cuBLAS configuration: `environment` clears every switch the process inherited
-(`engine.env.served_defaults`, and the variant's workspace variables) before torch is imported, nothing it imports sets one back
+(`recorder.env.served_defaults`, and the variant's workspace variables) before torch is imported, nothing it imports sets one back
 (vLLM's process groups come from `distributed`), and `configuration` reads it back before the first GEMM (`switch`) and after the
 last (`switch_after`): not batch invariant, no workspace variable, torch's reduced-precision reductions at their default (True)
 and cuBLAS the preferred BLAS.  By default the run checks the variant first and vLLM's served default in a second process; the
@@ -461,7 +461,7 @@ def _load_library(path: str):
 # ------------------------------------------------------------------------------------------------------------------- selection
 def distributed(work: Path) -> None:
     """vLLM's TP and PP groups at world size 1 (`ReplicatedLinear` reads the TP group's rank), under the current vLLM config.  Not
-    `vllm_meta.ensure_distributed`: importing that module pins `engine.env.EXPORT` (test_env holds every capture that clears
+    `vllm_meta.ensure_distributed`: importing that module pins `recorder.env.EXPORT` (test_env holds every capture that clears
     `SERVED_DEFAULTS` to importing no pinning module)."""
     from vllm.distributed import (
         ensure_model_parallel_initialized,

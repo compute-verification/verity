@@ -1,6 +1,6 @@
 """`TargetProfile.weight_only_calls` in the Match fold (`patterns.target.WeightOnlyCalls`): GemmaRMSNorm's `weight.float() + 1.0` in
 every forward folds to one `AddScalarBf16_v1{N,C=1}` instance under the default `once`, every later forward reading its output, and to
-one instance per forward under a declared `per-forward` -- the Build's `vllm_bindings.norm_chain` rules (tests/program/test_weight_only_once.py).
+one instance per forward under a declared `per-forward` -- the Build's `bindings.norm_chain` rules (tests/program/test_weight_only_once.py).
 The toy two-step log of `test_fold_synthetic` with the Gemma-2 patterns, the weight add and one reader of it in each step."""
 from __future__ import annotations
 

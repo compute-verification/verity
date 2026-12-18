@@ -30,7 +30,7 @@ PROF = dict(mode="profile", profile="b1-eager-v3")
 
 
 def vllm_ruleset() -> RuleSet:
-    """The default rules + the sampling rule (what `vllm_bindings.vllm_ruleset()` adds for the real export; the BI norm rule of the
+    """The default rules + the sampling rule (what `bindings.vllm_ruleset()` adds for the real export; the BI norm rule of the
     full vLLM ruleset needs observed export facts the stand-in module does not have)."""
     return RuleSet("default+stoch", list(DEFAULT_RULES.rules) + list(VLLM_SAMPLING_RULES), list(DEFAULT_RULES.families))
 

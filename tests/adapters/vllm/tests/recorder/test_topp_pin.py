@@ -1,4 +1,4 @@
-"""`engine.topp_pin`: every served `_apply_topp_split` launch runs at the registered split count, whatever its sampler batch, through
+"""`recorder.topp_pin`: every served `_apply_topp_split` launch runs at the registered split count, whatever its sampler batch, through
 the module's own global, armed before the module is imported or installed on it."""
 from __future__ import annotations
 

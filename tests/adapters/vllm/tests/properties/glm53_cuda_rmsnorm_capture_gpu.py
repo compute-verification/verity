@@ -7,7 +7,7 @@ Each launch's block size comes from `--launch`: `profiler`, the CUDA profiler tr
 where the profiler has no launch events (a B300 under confidential computing): the dispatch rule (`M.launch_block`) names the
 block and the words decide it, the registered block's model exact on every row and every other `candidate_blocks` model missing
 some (`dispatch`).  vLLM runs at its defaults, as it serves:
-`engine.env.served_defaults` clears every switch the process inherited, and `served` reads back the two vLLM's RMSNorm reads,
+`recorder.env.served_defaults` clears every switch the process inherited, and `served` reads back the two vLLM's RMSNorm reads,
 both of which the verdict needs off.  The SASS comes from `--sass`: `build`, the reproduction (`cuda_rmsnorm_sass.cu`, `sass`)
 compiled for sm_90 with a served engine's toolchain (`toolchain`); or `served`, the cubin of the installed vLLM library the
 driver loads on this device (`served_sass`).
@@ -476,7 +476,7 @@ def one_case(work: Path, kind: str, m: int, n: int, launch_from: str = "profiler
 
 def toolchain() -> dict[str, str]:
     """A served engine's toolchain, which `sass` compiles with: `CUDA_HOME` and its `bin` on
-    `PATH` after the interpreter's directory, as `pipeline.row_driver` sets them."""
+    `PATH` after the interpreter's directory."""
     env = {"CUDA_HOME": settings.cuda_home(),
            "PATH": f"{os.path.dirname(sys.executable)}:{os.path.join(settings.cuda_home(), 'bin')}:{os.environ.get('PATH', '')}"}
     os.environ.update(env)

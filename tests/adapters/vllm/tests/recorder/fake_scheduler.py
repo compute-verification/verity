@@ -1,4 +1,4 @@
-"""A stand-in for vLLM V1's in-process scheduler, with the surface `engine.step_trace` wraps, so a step trace is recorded without
+"""A stand-in for vLLM V1's in-process scheduler, with the surface `recorder.step_trace` wraps, so a step trace is recorded without
 vLLM or a GPU.
 
 It schedules like the V1 scheduler does in outline: running requests first (a decode is one token, a partial prefill continues),

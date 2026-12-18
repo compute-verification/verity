@@ -1,4 +1,4 @@
-"""`engine.captured_kv_writes`: inside a breakable capture with no attention metadata, the DSA attention's `fused_norm_rope`
+"""`recorder.captured_kv_writes`: inside a breakable capture with no attention metadata, the DSA attention's `fused_norm_rope`
 gets the caches and slot mapping its metadata branch gives it; everywhere else vLLM's arguments stand."""
 from __future__ import annotations
 

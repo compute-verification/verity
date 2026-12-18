@@ -1,4 +1,4 @@
-"""`engine.core_gate`: the engine core's seam between steps, over stand-ins of vLLM's ``EngineCoreProc`` whose input queue
+"""`recorder.core_gate`: the engine core's seam between steps, over stand-ins of vLLM's ``EngineCoreProc`` whose input queue
 follows a script and never waits."""
 from __future__ import annotations
 

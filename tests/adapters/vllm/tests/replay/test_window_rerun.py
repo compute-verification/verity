@@ -1,5 +1,5 @@
 """A window's recorded steps (`window_rerun.observe`, `observed`): the observer a rank's worker is given and what it
-says it kept, on a stand-in for the worker and for `observe.capture.Capture`. The rerun's loop is held in
+says it kept, on a stand-in for the worker and for `replay.capture.Capture`. The rerun's loop is held in
 ``tests/benchmarks/serve_tax``, on a stand-in engine."""
 from __future__ import annotations
 

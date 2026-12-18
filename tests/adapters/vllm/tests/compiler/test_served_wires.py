@@ -1,5 +1,5 @@
 """`predict.served_wires.registered_weight_fields`: the registered weights' fields and offsets are the fold's
-(`observe.fold.fold.weights_type_of` over `profiles.generic.build_profile`) for GLM-5.3 at eight ranks and for its one-card
+(`replay.fold.fold.weights_type_of` over `profiles.generic.build_profile`) for GLM-5.3 at eight ranks and for its one-card
 stand-in, on the B300 (block-FP8 scales in ue8m0 rows) and the H100 (f32 blocks)."""
 from __future__ import annotations
 

@@ -5,7 +5,7 @@ against the models it was chosen over (`alternatives`): the reduction orders a t
 position tests the select could make.
 
 One GPU process writes `<out>/glm53_mtp_eh_norm_capture.json`, the property record `glm53_mtp_eh_norm_capture`
-(`records.property_record`), the kernel's PTX and SASS under `<out>/ptx/`, and each launch's inputs and output under `<out>/words/`.  The
+(`check.property_record`), the kernel's PTX and SASS under `<out>/ptx/`, and each launch's inputs and output under `<out>/words/`.  The
 device gate runs first and nothing else runs when it fails (exit 3).  vLLM runs as in `glm53_dsa_capture_gpu`, at its defaults (its
 `environment`: `served_defaults`, a served engine's toolchain, the Triton cache in the scratch directory), its switches read back by
 that capture's `served`.

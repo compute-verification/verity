@@ -1,5 +1,5 @@
 """`splits_for(n, num_SMs)`, the split count vLLM's own `_apply_topp_split` picks from its live sampler batch, which serving overrides
-with `registered_splits(num_SMs)` (`engine.topp_pin`).  CPU, torch-free.
+with `registered_splits(num_SMs)` (`recorder.topp_pin`).  CPU, torch-free.
 
   * the threshold tables at 142 (L40S), 132 (H100) and 188 (RTX PRO 6000) SMs, computed: they differ, so the S an unpinned launch
     takes is a function of (n, num_SMs);

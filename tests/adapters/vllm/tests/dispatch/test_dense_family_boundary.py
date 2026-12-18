@@ -1,6 +1,6 @@
 """The dense family's Definition modules (dense, activation, norms, RoPE, GEMM bias) import only `verity`, other Definition
 modules and the evidence their conformance texts cite (`EVIDENCE`), so they can move to `verity/circuits/` as they are. Their vocabulary lives in the integration package:
-`program.frontend.gemm_targets`."""
+`dispatch.gemm_targets`."""
 from __future__ import annotations
 
 import ast

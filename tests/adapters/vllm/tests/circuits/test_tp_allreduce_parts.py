@@ -1,5 +1,5 @@
-"""`registry.tp_allreduce`'s ``AllReduceResidualMnnvl_v1`` and ``RmsNormMnnvl_v1``, the parts `pipeline.serving_templates.PARTS`
-splits ``AllReduceRmsNormMnnvl_v1``'s rows into: the fused Definition computes what they compose to (its normed row is the norm
+"""`registry.tp_allreduce`'s ``AllReduceResidualMnnvl_v1`` and ``RmsNormMnnvl_v1``, the parts that
+split ``AllReduceRmsNormMnnvl_v1``'s rows into: the fused Definition computes what they compose to (its normed row is the norm
 part on the residual part's r, its r that r) on hidden-state-like, special and NaN words, at both shots, one and two CTAs and
 either FMA, and both agree with `tp_allreduce_check`'s numpy model of the kernel; the parts compute one token of a served fused
 call from the buffers the kernel writes (`SERVED`); the σ versions (`registry.boolean_sigma`) are the parts on bits."""

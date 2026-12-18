@@ -9,7 +9,7 @@ row kernel agrees.  The launch is the export's carrier (`verity_cba::triton_laun
 
 `GemmBias_v2{K,N,DOT}` is the same pair with `Gemm_v2`'s k16 step: the frontend binds it where the target's record says
 `gemm_bias_dot` (cc 12.0 and cc 9.0), at every M (vLLM's linear runs the same launch at M = 1); a family whose record lacks it keeps
-`Gemm_v2` + `BiasAdd_v1`.  Either one-Call form is its module's one member `out`, which `query.manifest.bind` binds to the Linear's slot `0`.
+`Gemm_v2` + `BiasAdd_v1`.  Either one-Call form is its module's one member `out`, bound to the Linear's slot `0`.
 """
 from __future__ import annotations
 

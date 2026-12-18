@@ -307,7 +307,7 @@ def _ar_ctx(M, notes=None, flags=None):
 
 
 def _build_kind(settings, M, N=H, rows=None):
-    """The Definition the Build's `AllReduceRule` emits for the same call (`vllm_bindings.collectives._allreduce_kind`), over `rows` of
+    """The Definition the Build's `AllReduceRule` emits for the same call (`bindings.collectives._allreduce_kind`), over `rows` of
     the launch's M (one request's)."""
     from types import SimpleNamespace
 

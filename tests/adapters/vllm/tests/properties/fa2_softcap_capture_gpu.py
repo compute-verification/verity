@@ -1,7 +1,7 @@
 """FA2 with a logit soft cap on a target: the stock vllm-flash-attn `Is_softcap` kernel vLLM launches for Gemma-2, against
 `AttentionSoftcap_v2` (`registry.fa2_softcap`), the softcapped `Attention_v5` the target binds.
 
-One GPU process writes `<out>/fa2_softcap_capture.json`, the property record `fa2_softcap_capture` (`records.property_record`).  `ok` = the
+One GPU process writes `<out>/fa2_softcap_capture.json`, the property record `fa2_softcap_capture` (`check.property_record`).  `ok` = the
 gate, MUFU ex2 / rcp, MUFU.TANH, every launch's tile and determinism, and every row equal to `AttentionSoftcap_v2` (which the target
 binds) on every head.  The device gate runs first and nothing else runs when it fails (exit 3):
 

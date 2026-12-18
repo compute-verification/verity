@@ -1,4 +1,4 @@
-"""A recording read back as Calls (`check.match.recorded`): a step's Calls by Definition and place, a Call's values as
+"""A recording read back as Calls (`replay.recorded`): a step's Calls by Definition and place, a Call's values as
 its snapshots hold them, without the registered operand a recording keeps no bytes of, and its Definition held to
 them. The fold's result is written by hand over a snapshot index as the observer writes one."""
 from __future__ import annotations

@@ -2,9 +2,9 @@
 `fused_grouped_topk` launches for `GroupedTopKRouter`) at one group, top-8 of 256 experts, renormalized, x2.5, on f32 logits and an
 f32 correction bias, against `registry.moe.MoeRouterSigmoidBias_v1{E=256,TOPK=8,SCALE=2.5,KERNEL}`.
 
-One GPU process writes `<out>/sigmoid_router_capture.json`, the property record `sigmoid_router_capture` (`records.property_record`), and
+One GPU process writes `<out>/sigmoid_router_capture.json`, the property record `sigmoid_router_capture` (`check.property_record`), and
 `<out>/rows.npz`: every captured row's logits, each launch group's bias and both launches' outputs.  `ok` = every check below.  vLLM
-runs at its defaults, as it serves: `engine.env.served_defaults` clears every switch the process inherited before vLLM is imported.
+runs at its defaults, as it serves: `recorder.env.served_defaults` clears every switch the process inherited before vLLM is imported.
 The device gate runs first and nothing else runs when it fails (exit 3):
 
   gate     `fa2_target_capture_gpu.gate`: driver, compute capability and SM count.

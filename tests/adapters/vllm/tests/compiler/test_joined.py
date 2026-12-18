@@ -1,4 +1,4 @@
-"""`program.predict.joined`: a description of two steps on two ranks, written by hand, as one circuit joined from its
+"""`compiler.joined`: a description of two steps on two ranks, written by hand, as one circuit joined from its
 ranks. Each rank's step is a ``Gemm_v2{K=16, N=256}`` of its own registered shard, the two ranks' results all-reduced with
 the residual and normed (``AllReduceRmsNormMnnvl_v1``, two outputs, each rank's reading the other's part), and two
 ``Gemm_v2{K=256, N=8}``, one on each output."""

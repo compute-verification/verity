@@ -6,7 +6,7 @@ so each is its own specialisation.  Without the indexer `_fused_norm_rope_kernel
 top-k fill) return at once, and `_fused_q_kernel`'s programs 1 (the index query) and, with the bf16 query, 2 (the fp8 pack).
 
 One GPU process writes `<out>/glm53_index_share_capture.json`, the property record `glm53_index_share_capture`
-(`records.property_record`), and both kernels' PTX (and SASS where Triton's `cuobjdump` runs) under `<out>/ptx/`.  The device gate
+(`check.property_record`), and both kernels' PTX (and SASS where Triton's `cuobjdump` runs) under `<out>/ptx/`.  The device gate
 runs first and nothing else runs when it fails (exit 3).  vLLM runs as in `glm53_dsa_capture_gpu`, at its defaults (its
 `environment`), its switches read back by that capture's `served`.
 

@@ -1,4 +1,4 @@
-"""`engine.served_seed`: a client's seed is kept, a greedy request without one carries the public default, and a stochastic
+"""`recorder.served_seed`: a client's seed is kept, a greedy request without one carries the public default, and a stochastic
 one is sampled under the seed derived from its window's seed coin and its certified id, a hash of those two alone, or refused
 without an id; the caller's params are never changed, and a fresh coin is flipped only for an idle engine."""
 from __future__ import annotations

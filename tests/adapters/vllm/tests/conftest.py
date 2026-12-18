@@ -6,10 +6,10 @@ caused it.  The guard fails the causing test by name and puts the original modul
 has undone what was set with it, so a module swapped with `monkeypatch` is not one the test left: the `monkeypatch` a test or a
 fixture of this suite is handed is this file's, which is pytest's set up after the guard.
 
-Every process of the suite runs under the engine profile's fixed Inductor switches (`engine.env.FIXED`), as an engine's process
+Every process of the suite runs under the engine profile's fixed Inductor switches (`recorder.env.FIXED`), as an engine's process
 does: torch reads them once, when `torch._inductor.config` is imported, so this file pins them and imports that module itself,
 before any test.  No test is then the first to import it, whatever that test has cleared from the environment, and a test that
-builds engine arguments (`engine.env.require_inductor`) doesn't depend on which test ran before it.  A second guard fails, by
+builds engine arguments (`recorder.env.require_inductor`) doesn't depend on which test ran before it.  A second guard fails, by
 name, a test that leaves the loaded module reading a fixed switch otherwise, and puts the pinned value back; it looks once the
 test's teardown has finalized every fixture, so a change the test's `monkeypatch` undoes is not one it left."""
 from __future__ import annotations

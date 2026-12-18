@@ -1,4 +1,4 @@
-"""Which bytes of a recorded step hold request values its record does not state (`check.match.flow`)."""
+"""Which bytes of a recorded step hold request values its record does not state (`replay.flow`)."""
 from __future__ import annotations
 
 from types import SimpleNamespace as NS

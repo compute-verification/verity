@@ -4,12 +4,12 @@
 and `persistent_topk`) and `sparse_mla_split.SparseMlaHeadSplit_v1` (FA3, `FLASH_ATTN_MLA_SPARSE`) at GLM-5.3's statics on one TP8 rank (8 MLA
 heads; the indexer's 32 heads replicated), and the run that settles the RoPE contraction of the two Triton kernels.
 
-One GPU process writes `<out>/glm53_dsa_capture.json`, the property record `glm53_dsa_capture` (`records.property_record`), and the two
+One GPU process writes `<out>/glm53_dsa_capture.json`, the property record `glm53_dsa_capture` (`check.property_record`), and the two
 Triton kernels' PTX (and SASS where Triton's bundled `cuobjdump` runs) under `<out>/ptx/`; it prints one line per phase, a `ROPE`
 line, then `GLM53-DSA GO` or `NO-GO`.  `ok` (GO) = every check below.  The device gate runs first and nothing else runs when it fails
-(exit 3).  vLLM runs at its defaults, as it serves: `engine.env.served_defaults` clears every switch the process inherited before
+(exit 3).  vLLM runs at its defaults, as it serves: `recorder.env.served_defaults` clears every switch the process inherited before
 vLLM is imported (the indexer's DeepGEMM kernels load whatever `VLLM_USE_DEEP_GEMM` says, sparse_attn_indexer.py's `has_deep_gemm`),
-with the toolchain a served engine's stages get from `pipeline.row_driver` (`CUDA_HOME` and nvcc on `PATH`, which DeepGEMM's JIT
+with a served engine's toolchain (`CUDA_HOME` and nvcc on `PATH`, which DeepGEMM's JIT
 builds with) and the Triton cache and DeepGEMM's JIT cache in the scratch directory.  A phase that raises records its error and fails
 the verdict without stopping the others.
 
@@ -187,7 +187,7 @@ KERNELS = ("_fused_norm_rope_kernel", "_fused_q_kernel")
 # ------------------------------------------------------------------------------------------------------------------------- env
 def environment(work: Path) -> tuple[dict[str, str], dict[str, str]]:
     """vLLM's defaults (`served_defaults`), a served engine's toolchain (`CUDA_HOME` and its `bin`
-    on `PATH` after the interpreter's directory, as `pipeline.row_driver` sets them) and the caches in scratch, set before vLLM is
+    on `PATH` after the interpreter's directory) and the caches in scratch, set before vLLM is
     imported: (the env set, the switches cleared)."""
     cleared = served_defaults()
     env = {"VLLM_ENABLE_V1_MULTIPROCESSING": "0", "TRITON_CACHE_DIR": str(work / "triton_cache"), "DG_JIT_CACHE_DIR": str(work / "deep_gemm"),
@@ -1144,7 +1144,7 @@ def phase_topk(o: dict[str, Any], lst: dict[str, Any]) -> dict[str, Any]:
 
 def phase_attn(work: Path, o: dict[str, Any], kst: dict[str, Any], qst: dict[str, Any], topk: dict[str, Any], quick: bool):
     """FA3's sparse decode on ATTN_TOKENS' prefill top-k rows, as `forward_mqa` calls it: through its module's
-    ``flash_attn_varlen_func`` under the serving switch (`engine.sparse_mla`, off by default: vLLM's heuristic splits; with
+    ``flash_attn_varlen_func`` under the serving switch (`recorder.sparse_mla`, off by default: vLLM's heuristic splits; with
     ``VERITY_SPARSE_MLA_NUM_SPLITS=1``, one split, `SparseMlaHead_v1`).  The record says which (``switch``); with the pin on,
     the heuristic on the same call is recorded beside it (``heuristic_differs``), not checked."""
     import torch

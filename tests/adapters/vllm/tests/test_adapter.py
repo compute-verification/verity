@@ -1,7 +1,7 @@
 """The adapter's interface (`verity_vllm.adapter`) on an epoch's record written by hand as the engine core's plugin
 writes one: the advice of two requests over two stage-one blocks, each boundary's index, and K/V pages copied out of
 `test_carried_pool`'s workers. A replay is a stand-in for `window_rerun.Rerun`, and its recordings' readers stand-ins
-for `check.match.recorded`'s."""
+for `replay.recorded`'s."""
 from __future__ import annotations
 
 import gzip
@@ -167,7 +167,7 @@ RANKS, VALUES, BEFORE = 8, 3, 1000
 
 
 def digests(d: Path, rank: int, steps: list[int], lo: int, off: int = 0, base: int = 0) -> None:
-    """A rank's digests in ``d`` as a capture writes them (`observe.capture`), of ``steps`` of a window whose first is
+    """A rank's digests in ``d`` as a capture writes them (`replay.capture`), of ``steps`` of a window whose first is
     ``lo``: `VALUES` values a step, value j of step s the call ``base`` + 100 s + j's, its digest of the rank, the
     step, j and ``off``."""
     from verity_vllm.replay import digests as C
@@ -232,7 +232,7 @@ DESCRIBED = [
 @pytest.fixture
 def replayed(tmp_path: Path, phi, monkeypatch: pytest.MonkeyPatch):
     """The epoch with its description (`DESCRIBED`), a second engine, and readers of its recordings
-    (`check.match.recorded`'s jobs) under which each step folds to the Calls its wires state, and a Call's operand is
+    (`replay.recorded`'s jobs) under which each step folds to the Calls its wires state, and a Call's operand is
     its rank, its step and its place, with two results."""
     fake_vllm.install(monkeypatch).set("vllm:SamplingParams", lambda **kw: NS(**kw))
     served(tmp_path)
