@@ -250,7 +250,7 @@ def scope_gate(node: TreeNode, ctx: StepContext, gate: TreeNode | None, before: 
     if wname is None or w is None or w.shape != (E, H) or w.dtype != "bfloat16" or not is_row_major(w):
         return unsupported(node, f"the gate weight is not a bf16 [E,H] weight Root (<gate>.weight beside the {router} weight)", w=repr(w),
                            beside=beside)
-    got = gate_spec(H, E, M, tier) if gate_spec is not None else served_gate_spec(target_of(ctx)[0], H, E, M, tier)
+    got = gate_spec(H, E, M, tier) if gate_spec is not None else served_gate_spec(target_of(ctx), H, E, M, tier)
     if got is None:
         return unsupported(node, f"no registered bf16 x bf16 -> f32 gate Definition for the {tier} tier at K={H}, N={E}, M={M} "
                                  f"(the Build's bindings.bf16_gemm route, or the profile's gate_spec)", tier=tier, K=H, N=E, M=M)
@@ -403,7 +403,7 @@ class MoEFusedSharedExpertsFp8(MoEFusedExpertsFp8):
         E, TOPK, H, INTER, M = C["NUM_EXPERTS"], C["TOPK"], C["H"], C["I"], hidden.shape[0]
         P = M * TOPK
         weights, ids = sc.router.output_views()
-        ids_flat, tp = _flat(ids, P), target_of(ctx)[0]
+        ids_flat, tp = _flat(ids, P), target_of(ctx)
         out: list[tuple[int, Any]] = []
         for al in sc.aligns:
             out.append((al.id, Transparent("noop", (al.id,), hint=f"{hint}/moe_align_block_size: pair->expert-block schedule (sorted_token_ids, "

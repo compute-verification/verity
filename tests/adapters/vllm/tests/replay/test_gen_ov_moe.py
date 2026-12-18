@@ -40,6 +40,7 @@ from verity_vllm.replay.fold.resolver import (
     resolve_step,
 )
 from verity_vllm.replay.fold.tree import step_events
+from tests.replay import SYNTHETIC_TARGET
 
 OV = importlib.import_module("verity_vllm.replay.profiles.derived_OLMOE")
 
@@ -272,7 +273,7 @@ def _start(M: int, step: int = 0, padded: int | None = None) -> StepStart:
 
 
 def _ctx(start: StepStart, target: dict | None = None) -> StepContext:
-    profile = {"vllm": "d9105ea80", **({"target": target} if target else {})}
+    profile = {"vllm": "d9105ea80", "target": target or SYNTHETIC_TARGET}
     header = RunHeader("verity-capture/log/v1", "2026-09-17T00:00:00Z", "672e5db02", profile, {"repo": OV.MODEL, "config": {}}, {"requests": []})
     roots = {7: [Root(view(7, (E, 2 * INTER, H)), "weight", "model.layers.0.mlp.experts.routed_experts.w13_weight")],
              8: [Root(view(8, (E, H, INTER)), "weight", "model.layers.0.mlp.experts.routed_experts.w2_weight")]}

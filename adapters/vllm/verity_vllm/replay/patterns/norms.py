@@ -129,7 +129,7 @@ class FusedAddRMSNorm:
         eps = self.eps if self.eps is not None else eps
         registered = getattr(ctx.profile, "registered_values", False)
         try:
-            spec = _targets().rmsnorm_fused_spec(target_of(ctx)[0], N, eps, eps_input=registered, M=M)
+            spec = _targets().rmsnorm_fused_spec(target_of(ctx), N, eps, eps_input=registered, M=M)
         except _targets().UnregisteredTarget as e:
             return unsupported(node, f"target has no registered fused_add_rms_norm binding: {e}")
         operands = (PerRow(x), PerRow(res), Shared(w)) + ((eps_input(eps),) if registered else ())
@@ -153,7 +153,7 @@ class CudaRmsNorm:
     name: str = "norm.rms_norm_cuda"
 
     def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
-        if node.is_triton or base_op(node.op) != "_C.rms_norm" or target_of(ctx)[0].batch_invariant:
+        if node.is_triton or base_op(node.op) != "_C.rms_norm" or target_of(ctx).batch_invariant:
             return None
         got = _cuda_norm_args(node, ("result", "input", "weight", "epsilon"))
         if got is None:
@@ -177,7 +177,7 @@ class CudaFusedAddRmsNorm:
     name: str = "norm.fused_add_rms_norm_cuda"
 
     def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
-        if node.is_triton or base_op(node.op) != "_C.fused_add_rms_norm" or target_of(ctx)[0].batch_invariant:
+        if node.is_triton or base_op(node.op) != "_C.fused_add_rms_norm" or target_of(ctx).batch_invariant:
             return None
         got = _cuda_norm_args(node, ("input", "residual", "weight", "epsilon"))
         if got is None:

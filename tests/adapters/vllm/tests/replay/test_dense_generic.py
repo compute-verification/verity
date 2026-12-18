@@ -24,12 +24,13 @@ from verity_vllm.replay.profiles.gen_llama_patterns import (
     ADA_TUNED_GEMM,
     GemmLaunchTuned,
 )
+from tests.replay import SYNTHETIC_TARGET
 
 MISTRAL_CFG = dg.HF_CONFIG_DIR / "MISTRAL7B.config.json"
 
 
 def _header(cfg: dict, repo: str) -> RunHeader:
-    return RunHeader("verity-capture/log/v1", "2026-09-19T00:00:00Z", "pid", {}, {"repo": repo, "config": cfg}, {"requests": []})
+    return RunHeader("verity-capture/log/v1", "2026-09-19T00:00:00Z", "pid", {"target": SYNTHETIC_TARGET}, {"repo": repo, "config": cfg}, {"requests": []})
 
 
 def test_shipped_mistral_config_is_the_manifest_bytes():

@@ -63,6 +63,7 @@ from verity_vllm.replay.fold.resolver import (
 from verity_vllm.replay.fold.tree import step_events
 from verity_vllm.models import model as analytic
 from verity_vllm.dispatch.target_profile import TargetProfile
+from tests.replay import SYNTHETIC_TARGET
 
 Q3 = importlib.import_module("verity_vllm.replay.profiles.derived_QWEN3_30B_A3B_tp2")
 
@@ -339,7 +340,7 @@ def _start(M: int, step: int = 0, padded: int | None = None) -> StepStart:
 
 
 def _ctx(start: StepStart, profile=None) -> StepContext:
-    header = RunHeader("verity-capture/log/v1", "2026-09-22T00:00:00Z", "x", {"vllm": "d9105ea80"}, {"repo": Q3.MODEL, "config": {}}, {"requests": []})
+    header = RunHeader("verity-capture/log/v1", "2026-09-22T00:00:00Z", "x", {"vllm": "d9105ea80", "target": SYNTHETIC_TARGET}, {"repo": Q3.MODEL, "config": {}}, {"requests": []})
     roots = {7: [Root(view(7, (E, 2 * INTER, H)), "weight", f"model.layers.{LAYER}.mlp.experts.routed_experts.w13_weight")],
              8: [Root(view(8, (E, H, INTER)), "weight", f"model.layers.{LAYER}.mlp.experts.routed_experts.w2_weight")],
              A_GATE_W: [Root(view(A_GATE_W, (E, H)), "weight", f"model.layers.{LAYER}.mlp.gate.weight")]}

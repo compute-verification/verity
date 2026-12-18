@@ -51,6 +51,7 @@ from verity_vllm.replay.fold.resolver import (
     Transparent,
 )
 from verity_vllm.replay.fold.supplied import SuppliedInputs
+from tests.replay import SYNTHETIC_TARGET
 
 # ---------------------------------------------------------------------------------------------------------
 # toy configuration
@@ -112,7 +113,7 @@ def weight_field(name: str):
 
 
 def preamble():
-    hdr = RunHeader("verity-capture/log/v1", "2026-09-16T00:00:00Z", "toy-profile", {"vllm": "toy"}, {"repo": "toy", "config": C},
+    hdr = RunHeader("verity-capture/log/v1", "2026-09-16T00:00:00Z", "toy-profile", {"vllm": "toy", "target": SYNTHETIC_TARGET}, {"repo": "toy", "config": C},
                     {"requests": [{"request_id": REQ, "prompt_token_ids": PROMPT, "max_tokens": 2}], "sampling": {"temperature": 0.0}})
     evs = [hdr]
     weights = [(A_EMBED, W_EMBED, "model.embed_tokens.weight"), (A_LN1, W_LN1, "model.layers.0.input_layernorm.weight"),

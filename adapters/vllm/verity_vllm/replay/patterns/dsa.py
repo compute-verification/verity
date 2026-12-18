@@ -505,7 +505,7 @@ class DsaMqaAllocation:
         if isinstance(launch, Unsupported):
             return launch
         parts: list[Compute] = []
-        tp, _recorded = target_of(ctx)
+        tp = target_of(ctx)
         for r, (i, cu) in enumerate(launch):
             req, position = ctx.start.rows[i]
             n = int(position) + 1
@@ -752,7 +752,7 @@ class DsaSparseMla:
         if not isinstance(ns_arg, int) or ns_arg < 0:
             return unsupported(node, "FA3 num_splits is not a nonnegative integer", num_splits=ns_arg)
         valid = [int(position) + 1 for _, position in ctx.start.rows]
-        tp = target_of(ctx)[0]
+        tp = target_of(ctx)
         if int(tp.num_sms) not in record_sms():
             return unsupported(node, f"GLM-5.3 sparse split heuristic is pinned to the record target's "
                                      f"{' or '.join(map(str, record_sms()))}-SM launch", num_sms=tp.num_sms)

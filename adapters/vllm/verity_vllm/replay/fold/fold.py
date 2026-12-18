@@ -335,7 +335,7 @@ class _Fold:
         cfg = dict(self.profile.config or {})
         if not cfg and h.model and h.model.get("config"):
             cfg = dict(h.model["config"])
-        layout = _targets().fp8_weight_scale_layout(target_of_header(h)[0])
+        layout = _targets().fp8_weight_scale_layout(target_of_header(h))
         if cfg.get("FP8_BLOCK") and layout != "f32_blocks":
             cfg["FP8_WEIGHT_SCALES"] = layout
         self.config = cfg

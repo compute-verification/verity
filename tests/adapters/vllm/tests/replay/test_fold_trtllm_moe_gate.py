@@ -16,7 +16,7 @@ B300_TP = TargetProfile(compute_capability=(10, 3), num_sms=148, batch_invariant
 
 
 def test_the_b300_gate_binds_the_cc10_ll_bf16_table_and_the_pins_cublas_route(monkeypatch):
-    monkeypatch.setattr(P, "target_of", lambda ctx: (B300_TP, True))
+    monkeypatch.setattr(P, "target_of", lambda ctx: B300_TP)
     monkeypatch.setattr(P, "record_device", lambda ctx: "NVIDIA B300 SXM6 AC")
     spec = P.served_router_gate(SimpleNamespace())
     assert spec_label(spec(6144, 256, 1, GATE_CUTEDSL)[0]) == "LlBf16DotprodGemm_v1{N=256,K=6144,BS=256,VEC=8,FMA=1}"

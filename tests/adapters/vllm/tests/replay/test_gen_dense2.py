@@ -26,6 +26,7 @@ from verity_vllm.replay.profiles.gen_dense2_patterns import (
 from verity_vllm.replay.fold.resolver import Unsupported, resolve_step
 from verity_vllm.replay.fold.tree import step_events
 from verity_vllm.models import model as analytic
+from tests.replay import SYNTHETIC_TARGET
 
 gemma = importlib.import_module("verity_vllm.replay.profiles.derived_GEMMA2_2B")
 phi3 = importlib.import_module("verity_vllm.replay.profiles.derived_PHI3_MINI")
@@ -235,7 +236,7 @@ def test_gemma2_extra_norm_fields_vs_the_shared_weights_record():
 # --- header consistency -------------------------------------------------------------------------------------------------
 
 def _header(cfg: dict) -> RunHeader:
-    return RunHeader(schema="test", created_utc="", profile_id="x", profile={}, model={"config": cfg}, workload={})
+    return RunHeader(schema="test", created_utc="", profile_id="x", profile={"target": SYNTHETIC_TARGET}, model={"config": cfg}, workload={})
 
 
 def test_check_header_phi3_accepts_untied_and_rejects_shape_drift():

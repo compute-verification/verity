@@ -25,7 +25,7 @@ from verity_vllm.replay.events import (
 from verity_vllm.replay.patterns.collectives import TpFusedAllReduceRmsNorm
 from verity_vllm.replay.patterns.cublas import CublasLinear, MlaAbsorbBmm
 from verity_vllm.replay.patterns.norms import CudaFusedAddRmsNorm, CudaRmsNorm
-from verity_vllm.replay.patterns.target import target_of_header
+from verity_vllm.dispatch.target_profile import TargetProfile
 from verity_vllm.replay.profiles import profile_for_case
 from verity_vllm.replay.fold.resolver import (
     Collective,
@@ -40,7 +40,7 @@ from verity_vllm.replay.fold.tree import build_trees
 
 CUDA, H = "cuda:0", 6144
 #: the served GLM-5.3 engine's declared target: cc 9.0, off batch invariance (vLLM's default kernels)
-H200 = dataclasses.replace(target_of_header(None)[0], compute_capability=(9, 0), num_sms=132, batch_invariant=False)
+H200 = dataclasses.replace(TargetProfile.default(), compute_capability=(9, 0), num_sms=132, batch_invariant=False)
 
 
 def view(alloc, shape, dtype="bfloat16", strides=None, offset=0):
@@ -171,7 +171,7 @@ def test_a_linear_on_a_record_device_with_no_route_pin_is_refused_naming_the_pin
 def test_a_linear_under_a_header_with_no_device_document_reads_the_pin_of_its_declared_cards_device():
     """A replayed block's recording is folded under a header that declares the target's card and holds no device document: the
     route is the pin of the device that card reports, whatever card the fold itself runs on."""
-    from verity_vllm.replay.patterns.target import record_device
+    from verity_vllm.replay.patterns.target import UnrecordedTarget, record_device
 
     V = 154880
     head = Root(view(11, (V, H)), "weight", "lm_head.weight")
@@ -183,7 +183,8 @@ def test_a_linear_under_a_header_with_no_device_document_reads_the_pin_of_its_de
     r = CublasLinear().match(node, ctx)
     assert isinstance(r, Compute) and f"K={H},N={V}" in spec_label(r.spec)
     ctx.header = dataclasses.replace(ctx.header, profile={"backends": {}})
-    assert record_device(ctx) is None
+    with pytest.raises(UnrecordedTarget, match="records no target"):
+        record_device(ctx)
 
 
 BMM_SCHEMA = "aten::bmm(Tensor self, Tensor mat2) -> Tensor"

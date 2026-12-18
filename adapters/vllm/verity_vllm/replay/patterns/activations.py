@@ -56,7 +56,7 @@ class SiluAndMul:
         if isinstance(statics, Unsupported):
             return statics
         M, INTER = out.shape
-        numerics = target_of(ctx)[0].numerics_profile
+        numerics = target_of(ctx).numerics_profile
         try:
             spec = vocabulary_for("profile", numerics).kind(self.kind, I=INTER, **statics)
         except ValueError as e:

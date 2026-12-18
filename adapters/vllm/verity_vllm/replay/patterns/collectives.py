@@ -184,11 +184,11 @@ def allreduce_settings(header) -> dict | None:
 def capture_device(header) -> tuple[str, int] | None:
     """The capture's GPU as `tp_allreduce.device_of` names it: its device document's (``RunHeader.profile["gpu"]``), else the
     declared target's (``profile["target"]``, `target.target_of_header`: a recording read under a header made of its
-    arguments names its GPU there alone), or None when it recorded neither."""
+    arguments names its GPU there alone); `target.UnrecordedTarget` where it recorded neither."""
     gpu = (getattr(header, "profile", None) or {}).get("gpu")
     if not gpu:
-        declared, recorded = target_of_header(header)
-        return T.device_of(declared.compute_capability, declared.num_sms) if recorded else None
+        declared = target_of_header(header)
+        return T.device_of(declared.compute_capability, declared.num_sms)
     cc, sms = gpu.get("compute_capability", gpu.get("cc")), gpu.get("multi_processor_count", gpu.get("sms"))
     return None if cc is None or sms is None else T.device_of(cc, sms)
 
@@ -249,7 +249,9 @@ class TpFusedAllReduceRmsNorm:
         if not views_ok or w.shape != (N,) or w.dtype != "bfloat16" or len({x.alloc, res.alloc, out.alloc}) != 3:
             return unsupported(node, "expected distinct row-major bf16 [M,N] allreduce_in / residual / norm_out and a [N] gamma",
                                allreduce_in=repr(x), residual=repr(res), norm_out=repr(out), gamma=repr(w))
-        device = capture_device(ctx.header) or T.CAPTURE_DEVICE
+        device = capture_device(ctx.header)
+        if device is None:
+            return unsupported(node, "the run header's device document states no compute capability or SM count")
         bound = {(d, tuple(sorted(st.items()))) for d, st in (TT.fused_binding(c, self.world, M, N, eps, device[1]) for c in T.CAPTURED
                                                                if c.route == "fused" and c.N == N and c.lo <= M <= c.hi
                                                                and c.device in (None, device) and c.world == self.world)}

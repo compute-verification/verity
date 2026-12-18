@@ -47,7 +47,7 @@ class CublasLinear:
     def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
         if node.is_triton or base_op(node.op) != "aten.linear":
             return None
-        tp, _recorded = target_of(ctx)
+        tp = target_of(ctx)
         if tp.batch_invariant or _targets().recognized(tp, "cublas", "linear", "bf16") is not None:
             return None
         from op_circuits.registry import bf16_gemm_check
@@ -97,7 +97,7 @@ class CublasMmF32Out:
     def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
         if node.is_triton or node.op != "aten.mm.dtype":
             return None
-        tp, _recorded = target_of(ctx)
+        tp = target_of(ctx)
         if tp.batch_invariant or _targets().recognized(tp, "cublas", "linear_f32out", "bf16") is not None:
             return None
         from verity_vllm.dispatch.cublas_default import f32out_route
@@ -171,7 +171,7 @@ class MlaAbsorbBmm:
     def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
         if node.is_triton or base_op(node.op) != "aten.bmm":
             return None
-        tp, _recorded = target_of(ctx)
+        tp = target_of(ctx)
         if tp.batch_invariant:
             return None
         a = bound_args(node)

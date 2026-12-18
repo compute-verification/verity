@@ -21,6 +21,7 @@ from verity_vllm.replay.profiles import profile_for_case, profile_module_for_cas
 from verity_vllm.replay.profiles import vllm_d9105ea80_sm89_eager as BASE
 from verity_vllm.replay.profiles import vllm_d9105ea80_sm89_eager_qwen15 as Q15
 from verity_vllm.models import model as analytic
+from tests.replay import SYNTHETIC_TARGET
 
 L = importlib.import_module("verity_vllm.replay.profiles.derived_LLAMA32_1B")
 Q = importlib.import_module("verity_vllm.replay.profiles.derived_QWEN05")
@@ -44,7 +45,7 @@ def _manifest_entry_by_repo(repo: str, revision: str) -> dict:
 
 
 def _header(model_cfg: dict, repo: str) -> RunHeader:
-    return RunHeader("verity-capture/log/v1", "2026-09-17T00:00:00Z", "pid", {}, {"repo": repo, "config": model_cfg}, {"requests": []})
+    return RunHeader("verity-capture/log/v1", "2026-09-17T00:00:00Z", "pid", {"target": SYNTHETIC_TARGET}, {"repo": repo, "config": model_cfg}, {"requests": []})
 
 
 def _gemm_shapes(C: dict) -> dict[str, tuple[int, int]]:

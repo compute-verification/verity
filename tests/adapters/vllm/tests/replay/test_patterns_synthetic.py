@@ -47,6 +47,7 @@ from verity_vllm.replay.fold.resolver import (
     resolve_step,
 )
 from verity_vllm.replay.fold.tree import build_trees, step_events
+from tests.replay import SYNTHETIC_TARGET
 
 C = PROF.C
 H, NH, KVH, D, INTER, V, QKV, GU = C["H"], C["NH"], C["KVH"], C["D"], C["I"], C["V"], C["QKV"], C["GU"]
@@ -139,7 +140,7 @@ def header(sampling: dict | None = GREEDY) -> RunHeader:
     workload: dict = {"requests": [{"request_id": "r0", "prompt_token_ids": list(range(32)), "max_tokens": 16}]}
     if sampling is not None:
         workload["sampling"] = sampling
-    return RunHeader("verity-capture/log/v1", "2026-09-16T00:00:00Z", "88e1b098d719", {"vllm": "d9105ea80"},
+    return RunHeader("verity-capture/log/v1", "2026-09-16T00:00:00Z", "88e1b098d719", {"vllm": "d9105ea80", "target": SYNTHETIC_TARGET},
                      {"repo": "HuggingFaceTB/SmolLM2-135M", "config": {"hidden_size": H, "num_hidden_layers": 30}},
                      workload)
 
@@ -416,9 +417,9 @@ def test_gemm_constexpr_mismatch_is_unsupported():
 
 def _context_on_host(start, sample, sms, cc=(8, 9)):
     """A StepContext whose run header carries the capture host's GPU document (`profile.gpu.multi_processor_count`), as
-    `verity_vllm.replay.engine_profile.gpu_info` records it; `sms=None` = no GPU document (synthetic log)."""
+    `verity_vllm.replay.engine_profile.gpu_info` records it, and no declared target; `sms=None` = no GPU document either."""
     ctx = context(start, sample)
-    prof = dict(ctx.header.profile)
+    prof = {k: v for k, v in ctx.header.profile.items() if k != "target"}
     if sms is not None:
         prof["gpu"] = {"name": "NVIDIA L40S" if tuple(cc) == (8, 9) else f"cc {cc[0]}.{cc[1]}", "compute_capability": list(cc),
                        "multi_processor_count": sms}
@@ -442,16 +443,16 @@ def test_gemm_num_sms_is_pinned_to_the_record_target_and_recorded():
     assert rec["pinned"] == 142 and rec["profile_default"] == 128 and rec["launches"] >= 1 and "from_gpu_document" in rec["source"]
 
 
-@pytest.mark.parametrize("host_sms,launch_sms", [(None, 142), (128, 142), (108, 142), (142, 128)])
+@pytest.mark.parametrize("host_sms,launch_sms", [(128, 142), (108, 142), (142, 128)])
 def test_gemm_num_sms_other_than_the_target_is_unsupported(host_sms, launch_sms):
-    """[X-01] Exact, not widened: the pin is the target's SM count (the profile default 128 when the header has no device).  A launch
-    for another GPU — 142 on a 128- or 108-SM host or in a device-less log, AND the profile's own 128 on a 142-SM host — is refused."""
+    """[X-01] Exact, not widened: the pin is the target's SM count.  A launch for another GPU — 142 on a 128- or 108-SM host, AND
+    the profile's own 128 on a 142-SM host — is refused."""
     events, start = decode_step(gemm_over={"NUM_SMS": launch_sms})
     se = step_events(events)
     ctx = _context_on_host(start, se.sample, host_sms)
     res = resolve_step(se, ctx)
     uns = [r for r in res if isinstance(r, Unsupported)]
-    pinned = host_sms if host_sms is not None else 128
+    pinned = host_sms
     # `gemm_over` rewrites one launch; the step's other GEMM launches keep the profile's 128 — every launch is judged against the
     # same target pin, so exactly those whose NUM_SMS != pinned are refused, each naming (observed, pinned)
     assert uns and all(set(u.detail["mismatches"]) == {"NUM_SMS"} and u.detail["mismatches"]["NUM_SMS"]["pinned"] == pinned for u in uns)
@@ -464,15 +465,17 @@ def test_gemm_target_profile_is_the_same_object_the_builder_pins():
     `TargetProfile.from_gpu_document(header.gpu).num_sms`, which is what `TargetProfile.from_device()` yields on that host and what
     Bet A's `gemm_pins_for` pins (`NUM_SMS == active TargetProfile.num_sms`, see tests/tracing/test_vllm_bindings_pins.py)."""
     from verity_vllm.replay.patterns import target_of
+    from verity_vllm.replay.patterns.target import UnrecordedTarget
     from verity_vllm.dispatch.target_profile import TargetProfile
     events, start = decode_step(num_sms=142)
     se = step_events(events)
     ctx = _context_on_host(start, se.sample, 142)
-    tp, recorded = target_of(ctx)
-    assert recorded and tp == TargetProfile(compute_capability=(8, 9), num_sms=142)
+    tp = target_of(ctx)
+    assert tp == TargetProfile(compute_capability=(8, 9), num_sms=142)
     assert TargetProfile.from_gpu_document({"name": "x", "cc": "8.9", "sms": 142}) == tp
     assert TargetProfile.from_gpu_document({"name": "x"}) is None and TargetProfile.from_gpu_document(None) is None
-    assert target_of(context(start, se.sample)) == (TargetProfile.default(), False)
+    with pytest.raises(UnrecordedTarget, match="records no target"):
+        target_of(_context_on_host(start, se.sample, None))
 
 
 def test_the_biased_linear_resolves_to_one_gemm_bias_at_the_add():

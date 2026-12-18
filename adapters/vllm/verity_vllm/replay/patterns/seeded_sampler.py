@@ -202,14 +202,12 @@ class SeededSampler:
         from verity_vllm.dispatch.cards import CARD_FILES
         from verity_vllm.dispatch.devices import card_sku
 
-        tp, recorded = target_of(ctx)
+        tp = target_of(ctx)
         try:
             sku = tp.card or card_sku(str(record_device(ctx)))
             warps = int(number(load_card(sku, directory=CARD_FILES)["sm"]["warps"]))
         except (KeyError, TypeError, ValueError) as e:
             return f"no card states the device's threads a multiprocessor: {e}"
-        if not recorded and tp.card is None:
-            return "the run header records no device"
         return int(tp.num_sms), 32 * warps
 
     def _value(self, ctx: StepContext, rid: str, name: str, x: float) -> Supplied | Const:

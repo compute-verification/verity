@@ -616,15 +616,13 @@ class TargetProfile:
         built with when the capture recorded one (`profile["target"]`, written by `vllm_adapter.build_engine(target=...)` — exact,
         including `flash_attn_version`), else the X-01 device document (`from_gpu_document`) with the FA version the runner's attention
         layers reported (`profile["backends"]["attention_flash_attn_version"]`) when it is NOT the selector's default for that
-        capability — i.e. a forced version is never silently read as the default one.  None when neither is present."""
+        capability — i.e. a forced version is never silently read as the default one.  None when neither is present; a declared
+        profile that does not parse raises (`from_json`)."""
         if not isinstance(profile_doc, dict):
             return None
         t = profile_doc.get("target")
         if isinstance(t, dict) and t:
-            try:
-                return cls.from_json(t)
-            except (TypeError, ValueError):
-                pass
+            return cls.from_json(t)
         tp = cls.from_gpu_document(profile_doc.get("gpu"))
         if tp is None:
             return None

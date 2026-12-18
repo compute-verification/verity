@@ -102,7 +102,7 @@ def served_router_gate(ctx: StepContext):
     from verity_vllm.dispatch.cublas_default import active_device_name
 
     def spec(K: int, N: int, M: int, tier: str):
-        tp = target_of(ctx)[0]
+        tp = target_of(ctx)
         if tier != GATE_CUBLAS:
             return served_gate_spec(tp, K, N, M, tier)
         if T.recognized(tp, "cublas", "linear_f32out", "bf16") is not None:
@@ -134,7 +134,7 @@ class MoEFusedSharedExpertsTrtllm:
         calls = find_descendants(node, lambda n: not n.is_triton and n.op == TRTLLM_OP)
         if not calls:
             return None
-        if (why := T.recognized(target_of(ctx)[0], EXPERTS_KERNEL, "moe_experts", "fp8_block128")) is not None:
+        if (why := T.recognized(target_of(ctx), EXPERTS_KERNEL, "moe_experts", "fp8_block128")) is not None:
             return unsupported(node, why)
         C = self.config
         keys = ("NUM_EXPERTS", "TOPK", "H", "I", "SHARED_I")
