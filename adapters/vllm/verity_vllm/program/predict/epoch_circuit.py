@@ -123,7 +123,7 @@ class Compiler:
         """Take the served engine's needs where the advice's header states the engine they count: MTP drafting over an
         fp8 cache at any number of ranks, its CUDA graphs at vLLM's sizes for the stated limits."""
         spec = config.get("speculative")
-        if not isinstance(self.desc.attention, SparseMLA) or not self.desc.draft_layers:
+        if not isinstance(self.desc.layers[0].attention, SparseMLA) or not self.desc.draft:
             return
         if not isinstance(spec, Mapping) or spec.get("method") != "mtp" or config.get("kv_cache_dtype") != "fp8":
             return
@@ -184,7 +184,7 @@ class Compiler:
             kinds = Counter(k for rid, _, _ in rows for k in self.sampling[rid])
             if self.served is not None:
                 need, wires = self._served_step(record, out)
-            elif isinstance(self.desc.attention, Attention):
+            elif all(isinstance(layer.attention, Attention) for layer in self.desc.layers):
                 if self.dense is None:
                     self.dense = DenseNeeds(self.desc, self.phi.target_profile(), self.ranks)
                 need = self.dense.step([(start, n) for _, start, n in rows], [self.sampling[rid][0] == "greedy" for rid, _, _ in rows])
