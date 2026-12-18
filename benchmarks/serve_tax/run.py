@@ -80,7 +80,8 @@ def environment(base: Mapping[str, str], configured: Mapping[str, str], invarian
 
 def recording(configuration: str, store: Path, every_steps: int) -> str:
     """The recorder plugin's setting."""
-    return json.dumps({"configuration": configuration, "store": str(store), "every_steps": every_steps}, sort_keys=True)
+    return json.dumps({"configuration": configuration, "store": str(store), "every_steps": every_steps,
+                       "extensions": "verity_vllm.extensions:DEFAULT"}, sort_keys=True)
 
 
 def bodies(model: str, count: int, prompt_tokens: int, output_tokens: int, vocab: int, seed: int) -> list[dict]:

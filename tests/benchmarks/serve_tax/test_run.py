@@ -38,7 +38,8 @@ def test_only_the_recording_arm_sets_the_plugins_variable() -> None:
     plain = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", None)
     recording = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", R.recording("c", Path("/s"), 64))
     assert plain == {"PATH": "/bin", "V": "1", "BI": "0"}
-    assert json.loads(recording.pop("REC")) == {"configuration": "c", "store": "/s", "every_steps": 64}
+    assert json.loads(recording.pop("REC")) == {"configuration": "c", "store": "/s", "every_steps": 64,
+                                                 "extensions": "verity_vllm.extensions:DEFAULT"}
     assert recording == plain
 
 

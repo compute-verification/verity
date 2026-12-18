@@ -4,6 +4,7 @@ scheduler and takes the boundaries, recording epoch after epoch into the store."
 from __future__ import annotations
 
 import fcntl
+import importlib
 import json
 import os
 from collections.abc import Callable, Mapping, Sequence
@@ -13,34 +14,51 @@ from typing import IO, Any
 from ..advice import served
 from ..configuration import Configuration, load
 from ..errors import Refused
-from ..pins import PINS
 from ..store import Layout
 from . import hooks, pins
 from .boundary import Boundaries
-from .builds import BUILDS
 from .pins import Serving
 from .trace import Trace, header, versions
 
-# the plugin's setting: a JSON object of the configuration's name, the store and the steps between two boundaries
+# the plugin's setting: a JSON object of the configuration's name, the store, the steps between two boundaries and the
+# `Extensions` serving reads, as ``module:attribute``: the one the adapter is given
 ENV = "VERITY_VLLM_RECORD"
+_KEYS = ["configuration", "every_steps", "extensions", "store"]
 
 
 def register() -> None:
-    """vLLM's entry point, called in every process that loads plugins: nothing where `ENV` is unset, else `start`."""
-    value = os.environ.get(ENV)
+    """vLLM's entry point, called in every process that loads plugins: `record` of this process's environment."""
+    record(os.environ)
+
+
+def record(environ: Mapping[str, str]) -> Callable[[], None] | None:
+    """Nothing where ``environ`` does not set `ENV`, else `start` as it states. Refused ``configuration-malformed``
+    for a setting of other keys or types, or extensions that are not an importable `Extensions`."""
+    value = environ.get(ENV)
     if value is None:
-        return
+        return None
     try:
         doc = json.loads(value)
-        if sorted(doc) != ["configuration", "every_steps", "store"] or type(doc["every_steps"]) is not int \
-                or doc["every_steps"] < 1 or not isinstance(doc["configuration"], str) or not isinstance(doc["store"], str):
+        if sorted(doc) != _KEYS or type(doc["every_steps"]) is not int or doc["every_steps"] < 1 \
+                or not all(isinstance(doc[k], str) for k in ("configuration", "extensions", "store")):
             raise ValueError(sorted(doc))
     except (ValueError, TypeError) as e:
-        raise Refused("configuration-malformed", f"{ENV}: a JSON object of configuration, store and every_steps (a "
-                                                 f"positive integer): {e}") from e
+        raise Refused("configuration-malformed", f"{ENV}: a JSON object of configuration, store, extensions "
+                                                 f"(module:attribute) and every_steps (a positive integer): {e}") from e
     configuration = load(doc["configuration"])
-    start(configuration, Path(doc["store"]), doc["every_steps"], os.environ,
-          Serving.at(configuration.build.vllm, BUILDS, PINS, hooks.SITES))
+    return start(configuration, Path(doc["store"]), doc["every_steps"], environ,
+                 _extensions(doc["extensions"]).serving(configuration.build.vllm))
+
+
+def _extensions(name: str) -> Any:
+    module, _, attribute = name.partition(":")
+    try:
+        found = getattr(importlib.import_module(module), attribute)
+    except (ImportError, AttributeError, ValueError) as e:
+        raise Refused("configuration-malformed", f"{ENV}: extensions {name!r}: {e!r}") from e
+    if not callable(getattr(found, "serving", None)):
+        raise Refused("configuration-malformed", f"{ENV}: extensions {name!r} is not an Extensions")
+    return found
 
 
 def start(configuration: Configuration, store: Path, every_steps: int, environ: Mapping[str, str],
