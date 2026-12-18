@@ -84,5 +84,5 @@ Of the served kernels' circuits (`verity_vllm.definitions`), which the translato
 Of vLLM itself, the modules that turn a graph into a Program make one read, and a guarded one: `targets` and
 `target_profile` import `gemm_targets`, whose `vllm_tuned_gemm_arch_family` asks vLLM's own function where vLLM imports
 and answers by the pinned revision's rule where it does not. The modules that stand a vLLM model up for the export
-(`export_compat`, `export_ops`, `loader_parity`, `vllm_meta`) import vLLM inside the functions that need it.
+(`export_compat`, `export_ops`, `vllm_meta`) import vLLM inside the functions that need it.
 """

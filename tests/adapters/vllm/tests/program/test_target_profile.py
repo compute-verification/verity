@@ -1,20 +1,10 @@
-"""The applicability contract of an AOT-constructed Program, pure Python (no torch, no vLLM).
-
-The Program digest is a COMPONENT of the artifact identity, never a function of the target: two targets that produce the same
-circuit share the digest and differ in identity; two hosts building the same profile share both; reuse under another profile or
-under other applicability conditions is refused with every differing field named."""
+"""The target profile a Program is constructed for, pure Python (no torch, no vLLM): its canonical form, the fields it
+refuses, and every field where what it declares and what the engine applied differ."""
 
 import json
 
 import pytest
 
-from verity_vllm.program.frontend.artifact import (
-    ApplicabilityError,
-    ArtifactIdentity,
-    check_reuse,
-    load_artifact,
-    reuse_mismatches,
-)
 from verity_vllm.program.frontend.target_profile import (
     TargetProfile,
     _json_default,
@@ -24,11 +14,6 @@ from verity_vllm.program.frontend.target_profile import (
     profile_mismatches,
 )
 
-B0_DIGEST = "59b35d80faf29438d21a0ea1c96c877ec69e2f21174f11b835ac1ef04c1ed496"  # B0 request 8/4 (identical on every build host)
-CV = {"schema": "cb-a/aot-artifact/v1", "rules": [{"id": "TritonGemm[vllm-bi]", "version": 1}], "sources_sha256": "ab" * 32}
-APPLIC = {"numerics_profile": "b1-eager-v3", "attention_impl": ["vllm.v1.attention.backends.flash_attn.FlashAttentionImpl"], "vllm_flash_attn_version": ["2"],
-          "fused_add_rms_norm_dispatch": "batch_invariant", "vllm_version": "0.28.1rc1.dev472+gd9105ea80", "torch_version": "2.13.0+cu129",
-          "triton_version": "3.7.1", "tuned_gemm_arch_family": "ada"}
 #: the keys of the engine block a compiled profile declares, sorted
 ENGINE_BLOCK_KEYS = ["claim", "compilation", "enforce_eager", "program_derivation"]
 
@@ -111,72 +96,6 @@ def test_declared_vs_applied_names_every_field_and_treats_absent_as_mismatch():
     assert any("tuned_gemm_arch_family for cc 8.9 is 'ada'" in b and "'<absent>'" in b for b in bad)
     bad = profile_mismatches(p, _applied(p, vllm_version="0.29.0+gdeadbeef"))
     assert bad == ["vllm_revision declared 'd9105ea80', running vllm '0.29.0+gdeadbeef'"]
-
-
-def test_case_i_inconsistent_capability_same_digest_different_identity():
-    """The reported case: another capability whose circuit is genuinely unchanged (sm_80 / 108 SMs: same tiling table row = default,
-    FA2 on both) -> the SAME Program digest but a DIFFERENT artifact identity; the profile is what says which target it is."""
-    p89, p80 = TargetProfile.default(), TargetProfile(compute_capability=(8, 0), num_sms=108)
-    a89 = ArtifactIdentity.build(CV, p89, APPLIC, B0_DIGEST)
-    a80 = ArtifactIdentity.build(CV, p80, APPLIC, B0_DIGEST)
-    assert a89.program_digest == a80.program_digest == B0_DIGEST
-    assert a89.identity != a80.identity
-    assert a89.target_profile["compute_capability"] == [8, 9] and a80.target_profile["compute_capability"] == [8, 0]
-    # the identity is a function of exactly its four components (deterministic, length-prefixed)
-    assert a89.identity == ArtifactIdentity.compute(CV, p89, APPLIC, B0_DIGEST) == a89.recomputed()
-    assert ArtifactIdentity.build(CV, p89, dict(APPLIC, vllm_flash_attn_version=["3"]), B0_DIGEST).identity != a89.identity
-    assert ArtifactIdentity.build(dict(CV, sources_sha256="cd" * 32), p89, APPLIC, B0_DIGEST).identity != a89.identity
-    assert ArtifactIdentity.build(CV, p89, APPLIC, "0" * 64).identity != a89.identity
-
-
-def test_case_iii_two_hosts_same_profile_same_identity():
-    """Host facts (hostname, CUDA visibility, host GPU, pod) are recorded in the manifest's `target.host` and enter NO component."""
-    p = TargetProfile.default()
-    hosts = [{"hostname": "cp-cba", "cuda_available": True, "host_gpu": "NVIDIA GeForce RTX 4090", "host_sm_count": 128},
-             {"hostname": "cp-cbc", "cuda_available": False, "host_gpu": None},
-             {"hostname": "6ded48a1b348", "cuda_available": False, "CUDA_VISIBLE_DEVICES": "", "host_gpu": None, "pod": "cp-cb8 (L40S, 142 SMs hidden)"}]
-    ids = {ArtifactIdentity.build(CV, p, APPLIC, B0_DIGEST).identity for _ in hosts}
-    assert len(ids) == 1
-    # the wrapper round-trips through JSON unchanged (what two hosts would write)
-    a = ArtifactIdentity.build(CV, p, APPLIC, B0_DIGEST)
-    b = ArtifactIdentity.from_json(json.loads(json.dumps(a.to_json())))
-    assert b.identity == a.identity and b.recomputed() == a.identity
-
-
-def test_case_iv_reuse_under_mismatched_profile_is_refused_verbatim(tmp_path):
-    p89 = TargetProfile.default()
-    art = ArtifactIdentity.build(CV, p89, APPLIC, B0_DIGEST)
-    path = tmp_path / "artifact.json"
-    path.write_text(json.dumps(art.to_json()))
-    # the profile it was built for, under the same conditions: admitted
-    assert load_artifact(str(path), p89, APPLIC, CV).identity == art.identity
-    # another target (H100: 9.0 / 132 SMs): refused, both differing fields named with both values
-    with pytest.raises(ApplicabilityError) as ei:
-        load_artifact(str(path), TargetProfile(compute_capability=(9, 0), num_sms=132), APPLIC)
-    assert ei.value.reasons == ["target_profile.compute_capability: requested [9, 0], artifact built for [8, 9]",
-                                "target_profile.num_sms: requested 132, artifact built for 128"]
-    # same profile, but the requester's environment differs in an applicability condition (FA3 host): refused
-    bad = reuse_mismatches(art, p89, dict(APPLIC, vllm_flash_attn_version=["3"]))
-    assert bad == ["applicability.vllm_flash_attn_version: artifact requires ['2'], requester has ['3']"]
-    # a requester that reports no conditions cannot reuse anything
-    assert reuse_mismatches(art, p89, None) == ["applicability conditions of the requester were not provided (every condition is unverifiable)"]
-    # a condition the requester did not report is a mismatch, never assumed
-    partial = {k: v for k, v in APPLIC.items() if k != "fused_add_rms_norm_dispatch"}
-    assert reuse_mismatches(art, p89, partial) == ["applicability.fused_add_rms_norm_dispatch: artifact requires 'batch_invariant', requester did not report it"]
-    # another construction version (edited rule/shim): refused
-    assert reuse_mismatches(art, p89, APPLIC, dict(CV, sources_sha256="00" * 32)) == ["construction_version differs from the artifact's"]
-
-
-def test_tampered_wrapper_is_refused():
-    p = TargetProfile.default()
-    art = ArtifactIdentity.build(CV, p, APPLIC, B0_DIGEST)
-    d = art.to_json()
-    d["target_profile"]["compute_capability"] = [9, 0]  # relabel the target without rebuilding
-    forged = ArtifactIdentity.from_json(d)
-    bad = reuse_mismatches(forged, TargetProfile.default().with_overrides(compute_capability=(9, 0)), APPLIC)
-    assert bad and bad[0].startswith(f"identity {art.identity} does not match its components")
-    with pytest.raises(ApplicabilityError):
-        check_reuse(forged, TargetProfile.default().with_overrides(compute_capability=(9, 0)), APPLIC)
 
 
 def test_parse_target_arg_overrides_the_default():

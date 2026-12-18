@@ -1,6 +1,6 @@
 """BuildProgram(φ) -> the Program the Build derives for a row, constructed ahead of time from a hand-written vocabulary.
 
-The Build (`pipeline.build`) traces vLLM's model class on meta with torch.export and lets the binding rules translate each node;
+The Build traces vLLM's model class on meta with torch.export and lets the binding rules translate each node;
 this module writes the same Program down directly from φ (`phi.Phi`: the checkpoint's `config.json`, the declared target, the
 wrapper shape and the sampling policy), with the same circuit-building calls the derive makes: one `Builder` over the wrapper's user inputs and
 the weights record (vLLM's parameters in module order, then its buffers), one call per row of each launch, the vocabulary's kinds
@@ -22,7 +22,7 @@ count among them, the registered S). Anything φ asks for outside it raises `Une
 silent approximation).
 
 This module is NEVER on a record path: a predicted Program is not written into a Build row, not published as a Build Attempt and
-not read by the Build, Match or Commit (`program.frontend.inputs_trace` lists `verity_vllm/program/predict/` as a forbidden input).
+not read by the Build, Match or Commit.
 """
 
 from __future__ import annotations

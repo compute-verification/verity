@@ -1,7 +1,6 @@
 """verity_vllm.check.match.compiler_form.compiled on instance lists written out by hand: what it leaves as it is, which reads of
-a narrowed linear it moves, and what it refuses by name.  The whole-Program cases are in test_compiler_form.py.  These are the
-ones no built Program brings: instances with no sampling event, instances with no linear, a read in parameter space, a gather
-whose stride steps over a narrowed linear, two narrowed linears, a linear with a bias, and a linear whose spec, output or column
+a narrowed linear it moves, and what it refuses by name, on the instance lists no built Program brings: instances with no
+sampling event, instances with no linear, a read in parameter space, a gather whose stride steps over a narrowed linear, two narrowed linears, a linear with a bias, and a linear whose spec, output or column
 argument is not what narrowing needs.  Each runs in the record's operand form and in the compact one."""
 from __future__ import annotations
 

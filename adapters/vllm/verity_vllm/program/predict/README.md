@@ -18,10 +18,9 @@ prediction. The package's docstring lists every module.
   from each only the names its `__all__` lists, and the seven more that test lists until their importers move:
   `batch`, `build`, `common`, `phi`, `score`, `steps` and `window_circuit`. Of these, `build`, `common`, `phi`,
   `steps` and `window_circuit` list in `__all__` the names that library code and files outside the integration import
-  from them; `batch` and `score` state none yet. Besides the command line's three, library code reads two names
-  as text, so they stay where they are: `steps.compile_steps`, the registered compiler's name that a run's advice is
-  bound to (`pipeline.advice.COMPILER`), and the package's own, which `program.frontend.inputs_trace` resolves without
-  importing it.
+  from them; `batch` and `score` state none yet. Besides the command line's three, library code reads one name
+  as text, so it stays where it is: `steps.compile_steps`, the registered compiler's name that a run's advice is
+  bound to (`pipeline.advice.COMPILER`).
 - **Loaded by:** `benchmarks/prove_path`, `benchmarks/inference_only`, `benchmarks/compile_cost`,
   `benchmarks/one_stage`, `benchmarks/route_capture`, `benchmarks/spot_proved`, `adapters/vllm/tools` and a test of
   `verity/circuits/requirement`; the command line (`pipeline.cli`) loads `cli`, `block_counts` and `weights_tie` by

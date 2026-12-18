@@ -4,7 +4,6 @@
     {"file": "verity_vllm/pipeline/gpu_lease.py", "kind": "vllm-internals", "symbol": "_shut_down", "detail": "engine_core"},
     {"file": "verity_vllm/pipeline/gpu_lease.py", "kind": "vllm-internals", "symbol": "_shut_down", "detail": "llm_engine"},
     {"file": "verity_vllm/pipeline/serve_openai.py", "kind": "vllm-internals", "symbol": "main", "detail": "llm_engine"},
-    {"file": "verity_vllm/program/frontend/relabel.py", "kind": "refusal-class", "symbol": "<module>", "detail": "RelabelRefused"},
     {"file": "verity_vllm/program/frontend/target_profile.py", "kind": "canonical-json", "symbol": "canonical_bytes", "detail": "verity.circuits.codec.canonical_json"},
     {"file": "verity_vllm/commit/committer/acquired.py", "kind": "refusal-class", "symbol": "<module>", "detail": "SkipRefused"},
     {"file": "verity_vllm/compiler/advice_check.py", "kind": "refusal-class", "symbol": "<module>", "detail": "_Refused"}

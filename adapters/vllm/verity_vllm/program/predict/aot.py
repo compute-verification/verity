@@ -14,7 +14,7 @@ served, so no row driver runs it):
                          Program, from which trace
 
 `emit` refuses unless the predicted Program is the trace's, digest and descriptor bytes: what it carries is about that Program only.
-The trace stays the check (`compare`), and a trace never reads the predictor (`program.frontend.inputs_trace`); no command
+The trace stays the check (`compare`); no command
 rebuilds a row and compares it with its pins.
 
 A single-GPU row's Build of record needs no trace at all (`write_row`, `predict row`): from the row's declared inputs, each request

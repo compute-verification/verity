@@ -18,8 +18,6 @@
     {"file": "verity_vllm/definitions/numerics/cpu_model.py", "kind": "F401", "symbol": "<module>", "detail": "`dataclasses.field` imported but unused"},
     {"file": "verity_vllm/definitions/numerics/cublas_gemm_rows.py", "kind": "F541", "symbol": "<module>", "detail": "f-string without any placeholders"},
     {"file": "verity_vllm/definitions/numerics/fa2_model.py", "kind": "F401", "symbol": "<module>", "detail": "`subprocess` imported but unused"},
-    {"file": "verity_vllm/program/gemm_target_correspondence.py", "kind": "F821", "symbol": "capture", "detail": "Undefined name `w`"},
-    {"file": "verity_vllm/program/gemm_target_correspondence.py", "kind": "F821", "symbol": "capture", "detail": "Undefined name `x`"},
     {"file": "verity_vllm/definitions/numerics/inductor_rows.py", "kind": "E731", "symbol": "silu_mul_rows", "detail": "Do not assign a `lambda` expression, use a `def`"},
     {"file": "verity_vllm/definitions/numerics/rms_triton_model.py", "kind": "F401", "symbol": "<module>", "detail": "`os` imported but unused"},
     {"file": "verity_vllm/definitions/numerics/rms_triton_model.py", "kind": "F401", "symbol": "<module>", "detail": "`subprocess` imported but unused"},

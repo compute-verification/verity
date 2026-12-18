@@ -34,6 +34,7 @@ verity_vllm.program.predict.step_needs      # one served engine step's needs: a 
 verity_vllm.program.predict.served_needs      # one served decode step's needs under MTP drafting: a library entry point (`ServedNeeds`), for the epoch compiler of a φ that drafts over an fp8 cache
 verity_vllm.observe.kernel_trace      # a Kineto trace's device kernels: a library entry point (`kernels_of_trace_events`, `load_trace`), read by benchmarks/route_capture/routes.py
 verity_vllm.program.moe_difftest      # the MoE source's evidence names it as the check of the bf16 Triton experts (acquire/sources/moe_source.py)
+verity_vllm.program.frontend.vllm_derive      # a Program derived under vLLM's rules: a library entry point (`derive_report`), read by benchmarks/network_sim's served workload
 verity_vllm.pipeline.boundary_rows      # a served window's boundary commitment: a library entry point
 verity_vllm.pipeline.boundary_stop      # a serve's stop rule and a stop class's stop record: a library entry point
 verity_vllm.pipeline.boundary_windows      # the boundary commitment's hook on the scheduler: a library entry point, installed by benchmarks/serve_tax's plugin

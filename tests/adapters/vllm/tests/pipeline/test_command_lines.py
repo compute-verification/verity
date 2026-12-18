@@ -15,31 +15,6 @@ from verity_vllm.pipeline import cli
 NEEDED = "a flag the line needs"
 
 LINES: dict[tuple[str, ...], list[tuple[str, list[str], Any, Any]]] = {
-    ("build",): [
-        ("out", ["--out", "o"], "o", NEEDED),
-        ("M", ["--M", "2"], 2, 1),
-        ("pos0", ["--pos0", "4"], 4, 8),
-        ("profile", ["--profile", "a-profile"], "a-profile", "b1-eager-v3"),
-        ("backend", ["--backend", "nccl"], "nccl", "gloo"),
-        ("wrapper", ["--wrapper", "padded"], "padded", "step"),
-        ("LP", ["--LP", "16"], 16, 8),
-        ("T", ["--T", "2"], 2, 4),
-        ("cached", ["--cached", "3"], 3, 0),
-        ("eos", ["--eos", "5"], 5, 0),
-        ("model", ["--model", "org/model"], "org/model", None),
-        ("revision", ["--revision", "abc"], "abc", None),
-        ("max_model_len", ["--max-model-len", "512"], 512, 2048),
-        ("target", ["--target", "{}"], "{}", None),
-        ("sampling", ["--sampling", "greedy"], "greedy", None),
-        ("workload", ["--workload", "w.json"], "w.json", None),
-        ("tp", ["--tp", "2"], 2, 1),
-        ("rank", ["--rank", "1"], 1, 0),
-        ("dead_free", ["--dead-free"], True, False),
-        ("batched", ["--batched"], True, False),
-        ("dsa_table_reads", ["--dsa-table-reads"], True, False),
-        ("launch_context", ["--launch-context", "7"], "7", None),
-        ("stop", ["--stop", "{}"], "{}", None),
-    ],
     ("verity_vllm.pipeline.global_program",): [
         ("workload", ["--workload", "w.json"], "w.json", NEEDED),
         ("derived", ["--derived", "d0", "--derived", "d1"], ["d0", "d1"], []),
@@ -231,7 +206,6 @@ def test_a_number_s_flag_refuses_a_value_that_is_not_of_its_type(command, field,
 
 
 @pytest.mark.parametrize(("command", "field", "value", "values"), [
-    (("build",), "wrapper", "stepwise", "step, request, padded"),
     (("match",), "worker", "census", "fold"),
     (("match",), "phase", "both", "gpu, cpu, all"),
     (("workload",), "sampling", "stoch", "greedy, stoch-t0.8-p0.95, stoch-t0.8-p1"),
