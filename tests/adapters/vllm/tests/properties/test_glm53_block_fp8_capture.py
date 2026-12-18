@@ -19,7 +19,7 @@ from op_circuits.numerics import fp8_moe_rows as MR
 from op_circuits.numerics.act_rows import silu_mul_expf_rows
 from op_circuits.numerics.rows import moe_sum
 from verity_vllm.recorder.env import SERVED_DEFAULTS
-from verity_vllm.check.property_record import REGISTRY, digest_of, seal
+from tests.properties.property_record import REGISTRY, digest_of, seal
 
 K, N, GQ = 256, 200, X.GROUP
 WG, MV = "HopperE4m3QgmmaDot32_v1", "HopperE4m3MmaV2Dot32_v1"

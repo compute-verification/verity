@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from verity_vllm.check.fold_compare import DEFAULT_COS_SIN as B0_FIXTURE
+from verity_vllm.replay.fold_sources import DEFAULT_COS_SIN as B0_FIXTURE
 from op_circuits.registry import b1
 from verity_vllm.models import model as analytic
 from verity_vllm.models.family_facts import family_rules

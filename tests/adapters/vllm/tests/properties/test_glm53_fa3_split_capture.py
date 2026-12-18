@@ -19,7 +19,7 @@ from op_circuits.numerics import sparse_mla_split_twins as TW
 from op_circuits.registry import sparse_mla as M
 from op_circuits.registry import sparse_mla_split as W
 from verity_vllm.recorder.env import SERVED_DEFAULTS
-from verity_vllm.check.property_record import REGISTRY, digest_of, seal
+from tests.properties.property_record import REGISTRY, digest_of, seal
 
 U32 = np.uint32
 

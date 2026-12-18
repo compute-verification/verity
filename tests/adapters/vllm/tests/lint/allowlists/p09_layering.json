@@ -1,6 +1,4 @@
 {
   "rule": "P9 (dependency direction, one patch owner)",
-  "entries": [
-    {"file": "verity_vllm", "kind": "package-cycle", "symbol": "<package>", "detail": "check <-> replay"}
-  ]
+  "entries": []
 }

@@ -10,7 +10,7 @@ model.py:426) swaps a linear's method only where it is `UnquantizedLinearMethod`
 (2048, 2048) q_b.
 
 One GPU process writes `<out>/glm53_b300_eh_proj_capture.json`, the property record `glm53_b300_eh_proj_capture`
-(`check.property_record`), every launch's x and output words under `<out>/words/` (W is `weights()`, rebuilt from its seed),
+(`property_record`), every launch's x and output words under `<out>/words/` (W is `weights()`, rebuilt from its seed),
 and the skinny kernels' SASS under `<out>/sass/`:
 
   gate     `fa2_target_capture_gpu.gate`: driver, cc 10.3, 148 SMs; nothing else runs when it fails (exit 3).
@@ -56,8 +56,8 @@ import numpy as np
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
 from tests.properties import glm53_bf16_gemm_capture_gpu as BG
-from verity_vllm.check.property_record import REGISTRY
-from verity_vllm.check.property_record import seal as seal_record
+from tests.properties.property_record import REGISTRY
+from tests.properties.property_record import seal as seal_record
 
 SCHEMA = REGISTRY["glm53_b300_eh_proj_capture"].schema
 RECORD = "glm53_b300_eh_proj_capture.json"

@@ -76,7 +76,7 @@ from verity.commitments import docket_digest as DD  # noqa: E402
 from verity.circuits.codec import canonical_json, descriptor_id, encode_program  # noqa: E402
 from verity.circuits.evaluation.reference import evaluate_region  # noqa: E402
 from verity.circuits.population import wired_population_program  # noqa: E402
-from verity_vllm.check.call_eval import call_twin, operands, producer_words, write_events  # noqa: E402
+from verity_vllm.replay.call_eval import call_twin, operands, producer_words, write_events  # noqa: E402
 from verity.circuits.program import Program  # noqa: E402
 from verity.circuits.refs import runs  # noqa: E402
 from verity_flock import circuit as FC  # noqa: E402
@@ -167,14 +167,15 @@ def fold_values(vdir: Path, profile_name: str, roles: Path | None, last_step: in
     """The rank's log folded into the request Program's root Calls, its snapshots, and the weights (`Weights`, or
     ``weights_cls``); with ``last_step``, only the log up to that step's end (the fold is causal, so its Calls are those of
     the whole log's first steps)."""
-    from verity_vllm.check import fold_compare
-    from verity_vllm.check.fold_compare import SnapshotStore, Values, _attach_specs, load_profile
+    from verity_vllm.replay import fold_sources
+    from verity_vllm.replay.fold_sources import SnapshotStore, load_profile
+    from verity_vllm.replay.values import Values, attach_specs
     from verity_vllm.replay.events import StepStart
     from verity_vllm.replay.fold.fold import fold
     from verity_vllm.replay.log import read_log
     t0 = time.time()
     for dt in ("float8_e4m3fn", "float8_e5m2", "float8_e8m0fnu"):
-        fold_compare._NP.setdefault(dt, np.uint8)
+        fold_sources._NP.setdefault(dt, np.uint8)
     profile = load_profile(profile_name)
     events = []
     for e in read_log(next(vdir.glob("log.rank*.jsonl.gz"))):
@@ -182,7 +183,7 @@ def fold_values(vdir: Path, profile_name: str, roles: Path | None, last_step: in
             break
         events.append(e)
     res = fold(events, profile, strict=None, with_program=False)
-    _attach_specs(res)
+    attach_specs(res)
     store = SnapshotStore(vdir / "rank0")
     weights = (weights_cls or Weights)(res.params[-1][1], profile, vdir / "ckpt", roles, vdir / "rank0" / "cos_sin_cache.npy")
 

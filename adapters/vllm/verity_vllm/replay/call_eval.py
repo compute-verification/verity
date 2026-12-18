@@ -15,9 +15,9 @@ from verity.circuits.evaluation.reference import evaluate_region
 from verity.circuits.program import Program
 from verity.circuits.types import Array
 
-from verity_vllm.check.fold_compare import _component_ranges, _in_place
 from verity_vllm.replay.events import ViewDesc
 from verity_vllm.replay.fold.views import rows_view
+from verity_vllm.replay.values import component_ranges, in_place
 
 __all__ = ["ascending_runs", "call_twin", "constant_words", "embedding_operands", "gemm_rows", "gemm_rows_twin", "later_snapshots", "operand",
            "operands", "producer_words", "write_events"]
@@ -45,7 +45,7 @@ def producer_words(m: dict | None, store: Any, lo: int, hi: int, idx: int,
     logits), else from the one at the Call's event."""
     if m is None:
         raise LookupError(f"node {idx} has no instance record")
-    comps, views = _component_ranges(m), m["output_views"]
+    comps, views = component_ranges(m), m["output_views"]
     spec = m["_spec"]
     if not spec.signature()[0]:
         return constant_words(spec)[lo:hi]
@@ -79,7 +79,7 @@ def operand(res: Any, store: Any, vals: Any, m: dict, k: int, first: str = "snap
     view = m["operand_views"][k] if k < len(m["operand_views"]) else None
 
     def read(v: Any) -> np.ndarray:
-        s = store.find(v, before=m["event"] if _in_place(m) else m["event"] + 1)
+        s = store.find(v, before=m["event"] if in_place(m) else m["event"] + 1)
         if s is None:
             raise LookupError(f"operand {k}: no snapshot of {v!r} before event {m['event']}")
         return np.asarray(store.extract(s, v)).astype(np.uint64)
@@ -215,7 +215,7 @@ def call_twin(store: Any, m: dict, got: list, writes: dict[int, list[int]] | Non
     own event's snapshot (the MoE router's gate GEMM; the DSA indexer's logits, which hold them only at the top-k's event):
     with ``writes`` (`write_events`), a component that disagrees there is held to the first later snapshot of its allocation,
     before any other Call writes it, that holds it (``late``, its event)."""
-    comps, views = _component_ranges(m), m["output_views"]
+    comps, views = component_ranges(m), m["output_views"]
     if len(views) > len(comps):
         return {"compared": 0, "agree": False, "why": f"{len(views)} output views for {len(comps)} return components"}
     compared, diff, held, late = 0, [], [], {}

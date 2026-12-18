@@ -19,7 +19,8 @@ from tests.replay.test_fold_synthetic import (
     toy_log,
     toy_profile,
 )
-from verity_vllm.check import fold_compare as cmp
+from verity_vllm.replay import fold_sources as cmp
+from verity_vllm.replay import values
 from verity_vllm.replay.events import ViewDesc
 from verity_vllm.replay.fold.fold import fold
 
@@ -79,7 +80,7 @@ def _write_snapshots(result, t: dict[int, int], root: Path, corrupt_node: int | 
         outs = [t[g] for g in call.returns]
         if corrupt_node is not None and m["node"] == corrupt_node:
             outs = [o ^ 1 for o in outs]
-        for k, (clo, chi) in enumerate(cmp._component_ranges({"_spec": result.body.nodes[m["node"]].fn})):
+        for k, (clo, chi) in enumerate(values.component_ranges({"_spec": result.body.nodes[m["node"]].fn})):
             view = m["output_views"][k]
             if view is not None:
                 put(m["event"], m["node"], f"out{k}", view, outs[clo:chi], m["step"])
@@ -91,7 +92,7 @@ def _write_snapshots(result, t: dict[int, int], root: Path, corrupt_node: int | 
         for k, a in enumerate(node.args):
             view = m["operand_views"][k]
             n = a.refs.count
-            if view is not None and view.numel == n and not cmp._in_place(m):
+            if view is not None and view.numel == n and not values.in_place(m):
                 put(m["event"], m["node"], f"in{k}", view, args[pos:pos + n], m["step"])
             pos += n
     (root / "snapshots.json").write_text(json.dumps({"layout": "logical-row-major", "entries": entries}))

@@ -1,7 +1,6 @@
 """Where the fold compare's values come from: the profile and the folded log (`load_profile`, `fold_log`), the snapshots
 of a capture (`SnapshotStore`) and the checkpoint's words by leaf interval of the weights Record (`WeightSource`, with the tables
-that say which checkpoint tensors a field is).  `fold_compare` hands every name on; other code reads them through it.
-Everything here is torch-free."""
+that say which checkpoint tensors a field is).  Everything here is torch-free."""
 
 from __future__ import annotations
 
@@ -17,7 +16,7 @@ from typing import Any
 import numpy as np
 from verity.circuits.types import Type
 
-from verity_vllm.check.checkpoint_words import (
+from verity_vllm.replay.checkpoint_words import (
     MLA_LAYER_FIELD,
     load_safetensors_words,
     mla_field_words,

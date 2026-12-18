@@ -1,45 +1,17 @@
-"""The values of a folded observation log by provenance (`Values`), and the reads of snapshot metadata the call match and the
-recorded fold share.
-
-Where the values come from (the loaders, `SnapshotStore`, the weight tables and `WeightSource`) is `fold_sources`; every name of
-it is handed on here, and other code reads it from `fold_compare`.
-"""
+"""The values of a folded log by provenance (`Values`), and the reads of a Call's metadata every reader of a fold shares:
+its return components' leaf ranges (`component_ranges`), its Definition attached (`attach_specs`) and whether it writes
+in place (`in_place`)."""
 from __future__ import annotations
 
 import numpy as np
 from verity.circuits.refs import Refs, runs
 from verity.circuits.types import Tuple as TupleT
 
-from verity_vllm.replay.fold_sources import _EXTRA_NORM_SOURCES as _EXTRA_NORM_SOURCES
-from verity_vllm.replay.fold_sources import _LAYER_FIELDS as _LAYER_FIELDS
-from verity_vllm.replay.fold_sources import _NP as _NP
-from verity_vllm.replay.fold_sources import _WEIGHT_FIELDS as _WEIGHT_FIELDS
-from verity_vllm.replay.fold_sources import DEFAULT_COS_SIN as DEFAULT_COS_SIN
-from verity_vllm.replay.fold_sources import HF_GLOB as HF_GLOB
-from verity_vllm.replay.fold_sources import Snapshot as Snapshot
-from verity_vllm.replay.fold_sources import (
-    SnapshotStore,
-    WeightSource,
-    _extent,
-    fold_log,
-    load_profile,
-)
-from verity_vllm.replay.fold_sources import (
-    _extra_norm_layer_fields as _extra_norm_layer_fields,
-)
-from verity_vllm.replay.fold_sources import _f16_words_to_bf16 as _f16_words_to_bf16
-from verity_vllm.replay.fold_sources import (
-    _layernorm_family_fields as _layernorm_family_fields,
-)
-from verity_vllm.replay.fold_sources import _moe_layer_fields as _moe_layer_fields
-from verity_vllm.replay.fold_sources import _qkv_neox_permute as _qkv_neox_permute
-from verity_vllm.replay.fold_sources import _storage_indices as _storage_indices
-from verity_vllm.replay.fold_sources import hf_safetensors_glob as hf_safetensors_glob
 from verity_vllm.replay.fold.fold import FoldResult
+from verity_vllm.replay.fold_sources import SnapshotStore, WeightSource, _extent
 
-__all__ = ["SnapshotStore", "Values", "fold_log", "load_profile"]
+__all__ = ["Values", "attach_specs", "component_ranges", "in_place"]
 
-# --- values by provenance ----------------------------------------------------------------------------------
 
 class Values:
     """Words of a reference sequence resolved through the fold: parameter leaves from the prompt / checkpoint, node
@@ -72,7 +44,7 @@ class Values:
             from verity.circuits.evaluation.reference import evaluate
             return np.array(evaluate(m["_spec"]), dtype=np.uint64)[lo:hi]
         out = []
-        for k, (clo, chi) in enumerate(_component_ranges(m)):
+        for k, (clo, chi) in enumerate(component_ranges(m)):
             if chi <= lo or clo >= hi:
                 continue
             view = m["output_views"][k]
@@ -85,11 +57,11 @@ class Values:
             out.append(words[max(lo, clo) - clo:min(hi, chi) - clo])
         w = np.concatenate(out)
         if w.size != hi - lo:
-            raise LookupError(f"node {idx}: leaves [{lo}, {hi}) outside its {sum(chi - clo for clo, chi in _component_ranges(m))} outputs")
+            raise LookupError(f"node {idx}: leaves [{lo}, {hi}) outside its {sum(chi - clo for clo, chi in component_ranges(m))} outputs")
         return w
 
 
-def _component_ranges(meta: dict) -> list[tuple[int, int]]:
+def component_ranges(meta: dict) -> list[tuple[int, int]]:
     """Leaf ranges of the return components of the instance's specialization."""
     spec = meta.get("_spec")
     if spec is None:
@@ -103,13 +75,13 @@ def _component_ranges(meta: dict) -> list[tuple[int, int]]:
     return out
 
 
-def _attach_specs(result: FoldResult) -> None:
+def attach_specs(result: FoldResult) -> None:
     """The instance records carry `spec` labels; comparisons need the specialization object of each node."""
     for m in result.instances:
         m["_spec"] = result.body.nodes[m["node"]].fn
 
 
-def _in_place(meta: dict) -> bool:
+def in_place(meta: dict) -> bool:
     outs = [v for v in meta.get("output_views", []) if v is not None]
     for op in meta.get("operand_views", []):
         if op is None:

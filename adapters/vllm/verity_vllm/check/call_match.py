@@ -192,9 +192,9 @@ def _row() -> dict:
 def check(a: CheckOptions) -> int:
     from verity.circuits.evaluation import evaluate_batch
 
-    from verity_vllm.check import fold_compare
-    from verity_vllm.check.fold_compare import SnapshotStore, Values, _attach_specs
-    from verity_vllm.check import call_eval
+    from verity_vllm.replay import call_eval
+    from verity_vllm.replay.fold_sources import _NP, SnapshotStore
+    from verity_vllm.replay.values import Values, attach_specs
     from verity_vllm.replay.events import DispatchEnter, RunHeader, TritonLaunch
     from verity_vllm.replay.fold.fold import fold
     from verity_vllm.replay.profiles.generic import build_profile
@@ -205,7 +205,7 @@ def check(a: CheckOptions) -> int:
         raise UsageError(f"--shard {a.shard!r}: I/K with 0 <= I < K")
     shard, of = int(m_[1]), int(m_[2])
     for dt in ("float8_e4m3fn", "float8_e5m2", "float8_e8m0fnu"):
-        fold_compare._NP.setdefault(dt, np.uint8)
+        _NP.setdefault(dt, np.uint8)
     log, out = Path(a.capture), Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     events = list(read_log(log / "log.jsonl.gz"))
@@ -220,7 +220,7 @@ def check(a: CheckOptions) -> int:
     profile = build_profile(ROLE, 1, hf_config=config(), repo=REPO, revision=REVISION, kv_cache_dtype=kv)
     t0 = time.time()
     res = fold(events, profile, strict=False, with_program=False, check_widths=False)
-    _attach_specs(res)
+    attach_specs(res)
     fold_s = round(time.time() - t0)
     every = calls(res)
     logger.info("fold %ds: %d Calls, %d constants, %d refused launches, %d errors", fold_s, len(every),

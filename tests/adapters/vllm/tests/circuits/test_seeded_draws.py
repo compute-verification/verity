@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from verity_vllm.check import topp_split_probe as tp
+from tests.circuits import topp_split_probe as tp
 
 
 def _digest(obj) -> str:

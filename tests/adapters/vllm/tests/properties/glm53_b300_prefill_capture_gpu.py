@@ -5,7 +5,7 @@ masked MHA, `sm100_hd256_2cta_fmha_forward`, a longer prefill `_use_masked_mha` 
 
 One GPU process runs `glm53_b300_prefill_dump_gpu` over `glm53_b300_prefill_cases`'s shapes into <out>/dump/, then compares its words
 on the node's CPUs, writes <out>/glm53_b300_prefill_capture.json, the property record `glm53_b300_prefill_capture`
-(`check.property_record`), and prints one line per case, then `GLM53-PREFILL GO` or `NO-GO`.
+(`property_record`), and prints one line per case, then `GLM53-PREFILL GO` or `NO-GO`.
 `--dump DIR` compares a kept dump without a GPU.
 
   route      vLLM's `_use_masked_mha` (FLASHINFER_MLA_SPARSE, TP 8, qk 256, v 256; max query length, max sequence length) and
@@ -39,7 +39,7 @@ from typing import Any
 import numpy as np
 
 from tests.properties import glm53_b300_prefill_cases as K
-from verity_vllm.check.property_record import seal
+from tests.properties.property_record import seal
 
 SCHEMA = "verity-vllm/glm53-b300-prefill-capture/v1"
 RECORD = "glm53_b300_prefill_capture.json"

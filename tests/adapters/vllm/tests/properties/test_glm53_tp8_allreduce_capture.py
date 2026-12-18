@@ -29,7 +29,7 @@ from op_circuits.registry import tp_allreduce_check as K
 from op_circuits.registry import tp_allreduce_nodes as TN
 from op_circuits.registry import tp_allreduce_ring as TR
 from op_circuits.registry import tp_allreduce_trtllm as TT
-from verity_vllm.check.property_record import REGISTRY, digest_of, seal
+from tests.properties.property_record import REGISTRY, digest_of, seal
 
 N = 1536
 N7 = 1792

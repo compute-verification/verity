@@ -2,7 +2,7 @@
 GEMMs, attention and norms that the served TP8 FP8 configuration launches.
 
 One GPU process writes `<out>/glm53_b300_glue_capture.json`, the property record `glm53_b300_glue_capture`
-(`check.property_record`), and the SASS it reads under `<out>/sass/`:
+(`property_record`), and the SASS it reads under `<out>/sass/`:
 
   gate      `fa2_target_capture_gpu.gate`: driver, cc 10.3, 148 SMs; nothing else runs when it fails (exit 3).
   residual  the shared and routed experts' sum (`DefaultMoERunner.forward`, fused_moe/runner/moe_runner.py:780), which Inductor
@@ -45,8 +45,8 @@ import numpy as np
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import glm53_cuda_rmsnorm_capture_gpu as R
 from verity_vllm.recorder.env import served_defaults
-from verity_vllm.check.property_record import REGISTRY
-from verity_vllm.check.property_record import seal as seal_record
+from tests.properties.property_record import REGISTRY
+from tests.properties.property_record import seal as seal_record
 
 SCHEMA = REGISTRY["glm53_b300_glue_capture"].schema
 RECORD = "glm53_b300_glue_capture.json"

@@ -103,9 +103,11 @@ PUBLIC = {
                                   "capture writes about one eager execution, which benchmarks/one_stage's a11 reads",
     "verity_vllm.replay.log": "I2: the observation log's reader (read_log, split_steps, header_of), with no GPU and no "
                                "vLLM, which benchmarks/one_stage's a11 reads",
-    "verity_vllm.check.call_eval": "I2: a folded Call evaluated on its captured operands and held to the capture's output "
+    "verity_vllm.replay.call_eval": "I2: a folded Call evaluated on its captured operands and held to the capture's output "
                                          "snapshots (operands, call_twin, producer_words, write_events), which "
                                          "benchmarks/one_stage's a11 runs",
+    "verity_vllm.replay.values": "I2: a folded log's values by provenance (Values) and a Call's metadata every reader of a "
+                                  "fold shares (attach_specs, component_ranges, in_place), which benchmarks/one_stage's a11 reads",
     "verity_vllm.replay.fold.fold": "I2: the fold of an observation log and a profile into an unexpanded Program (fold, "
                                      "FoldResult, summarize), which benchmarks/one_stage's a11 runs",
     "verity_vllm.compiler.step_needs": "I7: what the DSA decoder calls for one served engine step at its launch, each "
@@ -151,7 +153,7 @@ PUBLIC = {
 
 #: Every other module of the package that outside code imports. Move its importers onto a public interface and delete it.
 KNOWN = frozenset({
-    "verity_vllm.check.fold_compare",
+    "verity_vllm.replay.fold_sources",
     "verity_vllm.replay.build",
     "verity_vllm.dispatch.engine_classes",
     "verity_vllm.tracing.derive_examples",
@@ -160,8 +162,7 @@ KNOWN = frozenset({
 #: Every private name outside code takes from a module of the package, by an import or through the module. Move its
 #: readers off it and delete it.
 KNOWN_PRIVATE = frozenset({
-    ('verity_vllm.check.fold_compare', '_NP'),
-    ('verity_vllm.check.fold_compare', '_attach_specs'),
+    ('verity_vllm.replay.fold_sources', '_NP'),
 })
 
 _SHARED_WORDS = "until the shared word primitives move below both adapters"
