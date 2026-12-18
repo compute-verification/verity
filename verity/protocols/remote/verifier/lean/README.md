@@ -378,7 +378,7 @@ the local bound (an activation price, a joint price, a recoverable source), each
   (`Verity.Guarantees.Counting`): **proved**.
 
 SPOT's accept rule and theorems, and the composed soundness of remote
-(the last column is the chain's status in `benchmarks/prove_path/e2e_chains/README.md`):
+(the last column is the chain's end-to-end status):
 
 | Piece | Lean declaration | Lock | End to end |
 |---|---|---|---|
@@ -437,7 +437,7 @@ for the `Properties.*` ones), one line in plain words, except `CoinsAfterCommitm
 read; each theorem's full hypotheses are its Lean, among them `TagsOkZHJ`, `Built`, `StrictCR.Finder.CR`,
 `SampledLayer.JointSound` and `.Pins` (which `CircuitCredit` also reads).
 
-SPOT (`benchmarks/prove_path/README.md`, "What an accepted audit means"):
+SPOT:
 
 - `FlockSoundness.Assumptions.UniformRandomBytes`: the verifier's coins are uniform random bytes.
 - `FlockSoundness.Assumptions.Zk.RecordCustodyZKJPLaw` (`live-verifier`, read as `RecordCustodyZKJ`): the record the
@@ -508,6 +508,4 @@ suite `verity-pouw-verifier-difftest`; `verity/protocols/accounting/compute/pouw
 ## Read next
 
 - `security/README.md`: the definitions, properties and proofs trees, the locks, and the remote protocol in Lean.
-- `benchmarks/prove_path/README.md` and `benchmarks/prove_path/e2e_chains/README.md`: what an accepted audit means, and
-  each protocol's end-to-end chain.
 - `ARCHITECTURE.md` and `GLOSSARY.md` (the Glossary): the architecture, the terms and the notation.
