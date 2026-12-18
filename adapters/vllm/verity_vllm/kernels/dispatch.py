@@ -325,22 +325,24 @@ class Dispatch:
 
     configuration: Configuration
     kernels: Mapping[tuple[Operation, str], Kernel]
+    choices: tuple[Choice, ...] = CHOICES
 
     @classmethod
-    def of(cls, configuration: Configuration, model: Model) -> Dispatch:
+    def of(cls, configuration: Configuration, model: Model, choices: tuple[Choice, ...] = CHOICES) -> Dispatch:
         """Refused ``no-kernel``, naming every operation and format without one, unless every operation ``model``
-        needs on ``configuration`` has a choice holding a kernel."""
+        needs on ``configuration`` has a choice of ``choices`` holding a kernel."""
         missing = []
         for key in needs(configuration, model):
             try:
-                _kernel(configuration, *key)
+                _kernel(configuration, choices, *key)
             except Refused as e:
                 missing.append(e.detail)
         if missing:
             raise Refused("no-kernel", "; ".join(missing))
-        here = {(c.operation, c.format): c.kernel for c in CHOICES
+        here = {(c.operation, c.format): c.kernel for c in choices
                 if (c.architecture, c.mode) == (configuration.card.arch, configuration.mode)}
-        return cls(configuration=configuration, kernels={k: v for k, v in here.items() if not isinstance(v, NoKernel)})
+        return cls(configuration=configuration, kernels={k: v for k, v in here.items() if not isinstance(v, NoKernel)},
+                   choices=choices)
 
     @property
     def pins(self) -> frozenset[Pin]:
@@ -351,12 +353,12 @@ class Dispatch:
         """Total over what `of` resolved: no card or mode argument, so one step cannot mix two cards' kernels.
         Refused ``no-kernel`` for one its configuration has no kernel for (seeded sampling, where unsupported)."""
         found = self.kernels.get((operation, format))
-        return found if found is not None else _kernel(self.configuration, operation, format)
+        return found if found is not None else _kernel(self.configuration, self.choices, operation, format)
 
 
-def _kernel(configuration: Configuration, operation: Operation, format: str) -> Kernel:
+def _kernel(configuration: Configuration, choices: tuple[Choice, ...], operation: Operation, format: str) -> Kernel:
     where = f"{operation.value} {format} on {configuration.card.arch} in mode {configuration.mode.value}"
-    found = next((c.kernel for c in CHOICES if (c.architecture, c.mode, c.operation, c.format) == (
+    found = next((c.kernel for c in choices if (c.architecture, c.mode, c.operation, c.format) == (
         configuration.card.arch, configuration.mode, operation, format)), None)
     if found is None:
         raise Refused("no-kernel", f"{where}: no choice")
