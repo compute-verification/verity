@@ -30,6 +30,7 @@ from .kernel import (
     Wired,
     layer,
     relabel,
+    tokens,
 )
 from .single import cublas_route
 
@@ -171,12 +172,15 @@ class RoutedExperts:
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         f, h, rows = _moe(shape, model), model.hidden, range(shape.launch_tokens)
+        if f.router != "sigmoid_bias":
+            raise Refused("no-kernel", f"{shape.module}: TRT-LLM's MoE routes as DeepSeek-V3 does, not by {f.router}")
         statics = {"E": f.experts, "TOPK": f.topk, "SCALE": f.scale, "H": h, "I": f.width}
-        inputs: dict[str, Arg | Wired] = {"logits": _token("routing_logits", "router"), "bias": _param("routing_bias", "gate.e_score_correction_bias"),
-                  "x": Wired(launch=0, call=0, port="o0"), "sx": Wired(launch=0, call=0, port="o1"),
-                  **{p: _param(a, EXPERTS + n) for p, a, n in (
-                      ("w13", "gemm1_weights", "w13_weight"), ("s13", "gemm1_weights_scale", "w13_weight_scale_inv"),
-                      ("w2", "gemm2_weights", "w2_weight"), ("s2", "gemm2_weights_scale", "w2_weight_scale_inv"))}}
+        inputs: dict[str, Arg | Wired] = {
+            "logits": _token("routing_logits", "router"), "bias": _param("routing_bias", "gate.e_score_correction_bias"),
+            "x": Wired(launch=0, call=0, port="o0"), "sx": Wired(launch=0, call=0, port="o1"),
+            **{p: _param(a, EXPERTS + n) for p, a, n in (
+                ("w13", "gemm1_weights", "w13_weight"), ("s13", "gemm1_weights_scale", "w13_weight_scale_inv"),
+                ("w2", "gemm2_weights", "w2_weight"), ("s2", "gemm2_weights_scale", "w2_weight_scale_inv"))}}
         return (_quant(h, True, _token("input", "x"), rows),
                 _launch(Signature(TRTLLM_MOE, P, writes=()), trtllm_moe_routed.MoeFfnTrtllm, statics, inputs,
                         {"out": _token("return", "y")}, rows))
@@ -197,8 +201,7 @@ class TritonExperts:
         h, w, e, topk, m = model.hidden, f.width, f.experts, f.topk, shape.launch_tokens
         block = model.weights.block
         g = 0 if block is None else expert_block(block[0], w, h)
-        if g:
-            _settled_fp8(shape, c)
+        _settled(shape, c, bool(g))
         tile = self.tile(c, e, w, m, g)
         pairs = m * topk
         naive = pairs * 4 <= e
@@ -275,12 +278,16 @@ class TritonExperts:
         return table[min(table, key=lambda size: abs(size - m))]
 
 
-def _settled_fp8(shape: Shape, c: Configuration) -> None:
-    """Refused where the configuration leaves the block-FP8 Triton experts' backend or scales to vLLM's defaults."""
+def _settled(shape: Shape, c: Configuration, fp8: bool) -> None:
+    """Refused where the configuration leaves the Triton experts' backend, routing or scales to vLLM's defaults."""
     backend = c.engine.get("moe_backend")
-    if backend != "triton":
-        raise Refused("no-kernel", f"{shape.module}: the block-FP8 experts' backend is vLLM's choice: moe_backend is "
-                                   f"{backend!r}")
+    if backend != "triton" and (fp8 or c.mode is not Mode.BATCH_INVARIANT or backend is not None):
+        raise Refused("no-kernel", f"{shape.module}: the experts' backend is vLLM's choice: moe_backend is {backend!r}, "
+                                   "not 'triton'")
+    if "VLLM_MOE_ROUTING_SIMULATION_STRATEGY" in c.environment:
+        raise Refused("no-kernel", f"{shape.module}: VLLM_MOE_ROUTING_SIMULATION_STRATEGY replaces the routing")
+    if not fp8:
+        return
     deep_gemm, e8m0 = (c.environment.get(k) for k in ("VLLM_USE_DEEP_GEMM", "VLLM_USE_DEEP_GEMM_E8M0"))
     if deep_gemm not in ("0", "1") or e8m0 not in ("0", "1"):
         raise Refused("no-kernel", f"{shape.module}: VLLM_USE_DEEP_GEMM and VLLM_USE_DEEP_GEMM_E8M0 decide the activation "
@@ -298,6 +305,9 @@ def _route(shape: Shape, f: MoE, c: Configuration) -> Launch:
     if f.router == "softmax":
         if f.experts & (f.experts - 1) or f.experts > 512:
             raise Refused("no-kernel", f"{shape.module}: topk_softmax over {f.experts} experts takes another kernel")
+        if m > tokens(shape):
+            raise Refused("no-kernel", f"{shape.module}: topk_softmax routes the {m - tokens(shape)} padding rows by "
+                                       "its is_padding mask, which no Definition computes")
         per = min(16, 2 * f.experts) // 2
         definition = moe.MoeRouterTopKOrderedNorm if f.renormalize else moe.MoeRouterTopKOrdered
         return _launch(Signature("_moe_C.topk_softmax.default", D,
