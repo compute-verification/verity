@@ -18,7 +18,7 @@ from typing import Any
 
 from ..errors import Refused
 from ..configuration import Configuration
-from ..pins import CANONICAL_DSA_TOPK, Pin
+from ..pins import Pin
 from . import hooks
 from .hooks import HookSite
 
@@ -46,7 +46,6 @@ SERVING_KERNELS = Path(__file__).resolve().parents[2] / "serving_kernels" / "dsa
 # each hook role of canonical-dsa-topk and the op of `torch.ops._C` it replaces
 _TOPK_OPS = {"dsa-topk-prefill": "top_k_per_row_prefill", "dsa-topk-decode": "top_k_per_row_decode",
              "dsa-topk-persistent": "persistent_topk", "dsa-topk-cooperative": "cooperative_topk"}
-_armed_selectors: str | None = None
 
 
 def required(build: str, named: Sequence[Pin], sites: Sequence[HookSite]) -> tuple[str, ...]:
@@ -69,7 +68,6 @@ def arm(configuration: Configuration, named: Sequence[Pin], sites: Sequence[Hook
     ``configuration``; the returned function disarms them. Refused ``setting-mismatch`` where the environment sets a
     pin's variable otherwise, a factory's refusal (canonical-dsa-topk: ``pin-missing``, ``build-mismatch``), and
     ``hook-site-missing``, each before anything is armed."""
-    global _armed_selectors
     build = configuration.build.vllm
     wanted = [p for p in named if p.name in set(required(build, named, sites))]
     setting = dict(pair for p in wanted for pair in p.environment)
@@ -82,15 +80,9 @@ def arm(configuration: Configuration, named: Sequence[Pin], sites: Sequence[Hook
     restore = hooks.install(sites, build, wrappers)
     before = {k: os.environ.get(k) for k in setting}
     os.environ.update(setting)
-    canonical = any(p.name == CANONICAL_DSA_TOPK.name for p in wanted)
-    if canonical:
-        _armed_selectors = configuration.build.selectors
 
     def disarm() -> None:
-        global _armed_selectors
         restore()
-        if canonical:
-            _armed_selectors = None
         for k, v in before.items():
             if v is None:
                 os.environ.pop(k, None)
@@ -104,11 +96,6 @@ def armed(build: str, named: Sequence[Pin], sites: Sequence[HookSite]) -> tuple[
     variables set."""
     return tuple(p.name for p in named if _at_build(p, build, sites) and hooks.in_force(sites, build, p.roles)
                  and all(os.environ.get(k) == v for k, v in p.environment))
-
-
-def selectors() -> str | None:
-    """The sources' digest of the canonical top-k selectors armed in this process; None where none are."""
-    return _armed_selectors
 
 
 def _at_build(pin: Pin, build: str, sites: Sequence[HookSite]) -> bool:

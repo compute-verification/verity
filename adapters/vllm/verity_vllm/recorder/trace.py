@@ -34,23 +34,19 @@ def versions(configuration: Configuration, api: VllmApi) -> Mapping[str, str]:
 
 
 def rank_facts(worker: Any, api: VllmApi, build: str, named: Sequence[Pin], sites: Sequence[HookSite]) \
-        -> tuple[int, Device, tuple[str, ...], str | None]:
-    """In a worker, through the executor's ``collective_rpc``: its rank, its GPU, the pins of ``named`` in force in its
-    process and the canonical top-k selectors armed there (`pins.selectors`)."""
-    return api.rank(worker), api.device(worker), pins.armed(build, named, sites), pins.selectors()
+        -> tuple[int, Device, tuple[str, ...]]:
+    """In a worker, through the executor's ``collective_rpc``: its rank, its GPU and the pins of ``named`` in force in
+    its process."""
+    return api.rank(worker), api.device(worker), pins.armed(build, named, sites)
 
 
 def header(configuration: Configuration, core: Any, environ: Mapping[str, str], built: Mapping[str, str],
            api: VllmApi, named: Sequence[Pin], sites: Sequence[HookSite]) -> Header:
     """The header of engine core ``core`` serving in this process: its build (``built``, `versions`), devices,
-    settings and environment as vLLM, the workers and ``environ`` report them, and the pins of ``named`` and canonical
-    top-k selectors its workers have armed. Refused ``build-mismatch`` where the ranks armed different selectors."""
+    settings and environment as vLLM, the workers and ``environ`` report them, and the pins of ``named`` its workers
+    have armed."""
     ranks = sorted(api.ranks(core, rank_facts, api, configuration.build.vllm, named, sites))
     armed = set.intersection(*(set(r[2]) for r in ranks))
-    selectors = {r[3] for r in ranks}
-    if len(selectors) > 1:
-        raise Refused("build-mismatch", f"the ranks armed the canonical top-k selectors of sources "
-                                        f"{', '.join(sorted(map(str, selectors)))}")
     served = api.served(core)
     return Header(
         configuration=configuration.name,
@@ -63,8 +59,7 @@ def header(configuration: Configuration, core: Any, environ: Mapping[str, str], 
         capture_sizes=served.capture_sizes,
         engine=served.engine,
         environment={k: environ[k] for k in sorted({*configuration.environment, *pins.VARIABLES}) if k in environ},
-        pins=tuple(p.name for p in named if p.name in armed),
-        selectors=selectors.pop())
+        pins=tuple(p.name for p in named if p.name in armed))
 
 
 def _mode(environ: Mapping[str, str]) -> Mode:

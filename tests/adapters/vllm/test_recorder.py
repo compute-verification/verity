@@ -125,7 +125,7 @@ def first(capture_sizes: tuple[int, ...] = (8, 16), drafting: C.Drafting | None 
     c = CONFIGURATION
     return A.Header(configuration=c.name, vllm=c.build.vllm, libraries={}, devices=(), mode=c.mode,
                     kv_cache_dtype=c.kv_cache_dtype, drafting=drafting, capture_sizes=capture_sizes, engine={},
-                    environment={}, pins=(), selectors=None)
+                    environment={}, pins=())
 
 
 class Scheduler:
@@ -246,7 +246,7 @@ def test_the_header_states_the_devices_pins_and_settings() -> None:
     major, minor = int(c.card.arch[3:-2]), int(c.card.arch[-2])
     pins = P.required(c.build.vllm, R.PINS, H.SITES)
     device = A.Device(name=c.card.drivers[0], capability=(major, minor), sms=c.card.sms)
-    facts = [(r, device, pins, c.build.selectors) for r in reversed(range(c.world))]
+    facts = [(r, device, pins) for r in reversed(range(c.world))]
     e, mode = c.engine, NS(name=c.engine["compilation_config"]["mode"])  # type: ignore[index]
     core = NS(scheduler=None, collective_rpc=lambda f, args: facts, vllm_config=NS(
         speculative_config=NS(method="mtp", num_speculative_tokens=c.drafting.tokens) if c.drafting else None,
@@ -262,10 +262,6 @@ def test_the_header_states_the_devices_pins_and_settings() -> None:
     got = T.header(c, core, environ, built, API, R.PINS, H.SITES)  # type: ignore[arg-type]
     assert got.pins == pins and "HOME" not in got.environment and len(got.devices) == c.world
     A.served(A.parse(A.write(got)), c, pins)  # type: ignore[arg-type]
-    facts[3] = (*facts[3][:3], None)
-    with pytest.raises(Refused, match="build-mismatch: the ranks armed the canonical top-k selectors of sources "):
-        T.header(c, core, environ, built, API, R.PINS, H.SITES)  # type: ignore[arg-type]
-    facts[3] = (*facts[3][:3], c.build.selectors)
     with pytest.raises(Refused, match="setting-mismatch"):
         A.served(T.header(c, core, {**environ, "NCCL_P2P_DISABLE": "1"}, built, API, R.PINS, H.SITES), c, ())  # type: ignore[arg-type]
     for dtype in ("fp8_e5m2", "fp8_ds_mla"):
@@ -403,7 +399,7 @@ def test_the_dsa_pin_serves_every_top_k_op_by_the_configurations_selector_build(
     ops, calls, _ = topk
     vllms = dict(vars(ops))
     disarm = arm_supported()
-    assert hooks_in_force() and P.selectors() == CONFIGURATION.build.selectors
+    assert hooks_in_force()
     logits = NS(device=NS(type="cuda"), shape=(2, 5000))
     ops.top_k_per_row_prefill(logits, None, None, None, 2, 5000, 1, 2048)
     ops.persistent_topk(logits, None, None, None, 2048, 4000)
@@ -415,7 +411,7 @@ def test_the_dsa_pin_serves_every_top_k_op_by_the_configurations_selector_build(
     with pytest.raises(Refused, match="pin-missing: canonical-dsa-topk: .* no selector build for"):
         ops.persistent_topk(NS(device=NS(type="cpu"), shape=(2, 5000)), None, None, None, 2048, 4000)
     disarm()
-    assert dict(vars(ops)) == vllms and P.selectors() is None and not hooks_in_force()
+    assert dict(vars(ops)) == vllms and not hooks_in_force()
 
 
 def hooks_in_force() -> bool:
@@ -444,7 +440,7 @@ def test_a_missing_or_other_selector_build_is_refused_before_anything_is_armed(
     vllms = dict(vars(ops))
     with pytest.raises(Refused, match=refusal):
         arm_supported()
-    assert dict(vars(ops)) == vllms and P.selectors() is None and not any(k in os.environ for k, _ in R.NCCL)
+    assert dict(vars(ops)) == vllms and not any(k in os.environ for k, _ in R.NCCL)
 
 
 AT_BUILD = dataclasses.replace(CONFIGURATION, build=dataclasses.replace(CONFIGURATION.build, vllm=BUILD))
