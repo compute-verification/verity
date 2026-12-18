@@ -16,8 +16,8 @@ rank's registered value; and the partition, coarse blocks the root calls of a st
 each, checked with `partition_object.verify`. A rank's own wires and reads are coalesced apart from the others', so each
 stays in its rank.
 
-Refused before any coin (`Refused`, each `Refusal` with its step, kind and how many calls it covers): a template no
-Definition states (``gap``), a step the description states no wires for (``unwired``), a step outside a closed stage-one
+Refused before any coin (the adapter's `Refused`, its ``why`` each `Reason` with its step, kind and how many calls it
+covers): a template no Definition states (``gap``), a step the description states no wires for (``unwired``), a step outside a closed stage-one
 block (``block``), a template the catalog does not resolve (``uncatalogued``), a step whose wires state another count of
 a template's calls than its units (``count``), a template whose ports are not whole rows of words (``layout``), two
 templates of one Definition (``template``), and an operand whose sources the circuit has no declaration for (``source``:
@@ -40,9 +40,11 @@ from verity.circuits.codec import canonical_json, descriptor_id
 from verity.circuits.defs import REGISTRY, CompositeDefinition, bind
 from verity.commitments.periods import interface as I
 
+from verity_vllm.base.errors import Refused
+
 from .wiring import expand
 
-__all__ = ["WEIGHTS", "Call", "CallMap", "Joined", "Refusal", "Refused", "Source", "call_map", "translate"]
+__all__ = ["WEIGHTS", "Call", "CallMap", "Joined", "Reason", "Refused", "Source", "call_map", "translate"]
 
 _ID = re.compile(r"([A-Za-z][A-Za-z0-9]*_v[0-9]+)(?:\{(.*)\})?", re.S)
 #: a rank's registered value the wires' ``w`` sources read: the weights as the fold lays them out, ``r<rank>/`` before it
@@ -81,7 +83,7 @@ class Call:
 
 
 @dataclass(frozen=True)
-class Refusal:
+class Reason:
     """What the translation refuses: at engine step ``step`` (None: the description's), its ``kind``, ``what`` (the
     template, port or reason) and the root calls it covers."""
 
@@ -90,13 +92,15 @@ class Refusal:
     what: str
     calls: int
 
+    def __str__(self) -> str:
+        return f"step {self.step}: {self.kind}: {self.what} ({self.calls} calls)"
 
-class Refused(ValueError):
-    """A description `translate` refuses, with every `Refusal`."""
 
-    def __init__(self, why: Sequence[Refusal]) -> None:
-        self.why = tuple(why)
-        super().__init__("; ".join(f"step {r.step}: {r.kind}: {r.what} ({r.calls} calls)" for r in self.why))
+def _refused(why: Sequence[Reason]) -> Refused:
+    """The adapter's `Refused` for a description `translate` refuses, every `Reason` its ``why``."""
+    e = Refused([str(r) for r in why])
+    e.why = tuple(why)  # type: ignore[attr-defined]
+    return e
 
 
 @dataclass(frozen=True)
@@ -107,7 +111,7 @@ class CallMap:
     calls: tuple[Call, ...]
     roots: Mapping[tuple[int, int, int], int]
     blocks: tuple[tuple[int, int, int], ...]
-    refused: tuple[Refusal, ...]
+    refused: tuple[Reason, ...]
 
 
 @dataclass(frozen=True)
@@ -317,7 +321,7 @@ def call_map(records: Iterable[Mapping[str, Any]]) -> CallMap:
             continue
         b = blocks.setdefault(int(st["block"]), [first, first])
         b[1] = len(calls)
-    why = tuple(Refusal(s, k, w, n) for (s, k, w), n in refused.items())
+    why = tuple(Reason(s, k, w, n) for (s, k, w), n in refused.items())
     return CallMap(tuple(calls), MappingProxyType(roots), tuple((k, lo, hi) for k, (lo, hi) in sorted(blocks.items()) if hi > lo),
                    why)
 
@@ -435,7 +439,7 @@ def translate(records: Iterable[Mapping[str, Any]], registered: Mapping[str, tup
         if len(ts) > 1:
             refused[(None, "template", f"{tid} is the Definition of templates {sorted(ts)}")] += sum(units[tid])
     if refused:
-        raise Refused(tuple(Refusal(s, k, w, n) for (s, k, w), n in sorted(refused.items(), key=_by_step)))
+        raise _refused(tuple(Reason(s, k, w, n) for (s, k, w), n in sorted(refused.items(), key=_by_step)))
     off = {tid: [sum(u[:r]) for r in range(ranks)] for tid, u in units.items()}
 
     def pos(c: Call) -> int:
