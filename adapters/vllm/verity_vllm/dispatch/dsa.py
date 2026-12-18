@@ -14,6 +14,8 @@ SPARSE_MLA_FA3 = pinned(dispatch("sm_90", "attention.sparse_mla", "bf16", "defau
 SPARSE_MLA_FLASHMLA = pinned(dispatch("sm_90", "attention.sparse_mla", "fp8_kv", "default"))
 SPARSE_MLA_TRTLLM = pinned(dispatch("sm_103", "attention.sparse_mla", "bf16", "default"))
 SPARSE_MLA_TRTLLM_FP8 = pinned(dispatch("sm_103", "attention.sparse_mla", "fp8_kv", "default"))
+#: the pinned statics of TRT-LLM-gen's ragged MHA, the dense prefill
+DENSE_PREFILL_TRTLLM = pinned(dispatch("sm_103", "attention.dense_prefill", "bf16", "default"))
 
 #: FA3's sparse MLA launch geometry by (rope, latent) width: kBlockN and the epilogue at hdim 64 / hdimv 512 (`registry.sparse_mla`)
 FA3_SPARSE_GEOMETRY = {(SPARSE_MLA_FA3["DR"], SPARSE_MLA_FA3["DV"]): {k: SPARSE_MLA_FA3[k] for k in ("BN", "DOT", "INV")}}

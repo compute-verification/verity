@@ -33,7 +33,7 @@ from verity.circuits.defs import bind
 
 from verity_vllm.models.model_description import MLP, Attention, Layer, ModelDescription, MoE, SparseMLA, describe
 from verity_vllm.dispatch import dispatch, targets
-from verity_vllm.dispatch.dsa import TOPK
+from verity_vllm.dispatch.dsa import DENSE_PREFILL_TRTLLM, TOPK
 from verity_vllm.dispatch.target_profile import TargetProfile
 
 __all__ = ["Need", "Request", "ServedNeeds", "Unexpressible", "capture_sizes", "step_requests"]
@@ -359,7 +359,7 @@ class ServedNeeds:
         if not prefills or self.mla is None:
             return Counter()
         a, ctx, why = self.mla, any(r.start for r in prefills), None
-        G = dispatch.pinned(self._row("attention.dense_prefill", "bf16"))
+        G = DENSE_PREFILL_TRTLLM
         if max(r.start + r.rows for r in prefills) > TOPK:
             return Counter()
         if ctx and not all(r.start for r in prefills):

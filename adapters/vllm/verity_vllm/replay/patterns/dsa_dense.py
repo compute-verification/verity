@@ -45,13 +45,15 @@ from verity_vllm.replay.fold.resolver import (
 )
 from verity_vllm.replay.fold.tree import TreeNode
 from verity_vllm.dispatch import dispatch
+from verity_vllm.dispatch.dsa import DENSE_PREFILL_TRTLLM, SPARSE_MLA_TRTLLM
 
 #: the launches of the dense prefill in an attention module, after its first (`rotary_embedding`)
 DENSE_PREFILL_OPS = ("cat", "mul", "gather_and_maybe_dequant_cache", "merge_attn_states")
 RAGGED_OP = PY_ENTRIES["dense_mha_prefill"]["op"]
 #: `log2_lse_to_ln`'s factor, the f32 the multiply reads
 LN2 = 0.6931471805599453
-NH, DN, DR, DV, KVL = 8, 192, 64, 256, 512
+NH, DN, DR, DV = (DENSE_PREFILL_TRTLLM[k] for k in ("NH", "DN", "DR", "DV"))
+KVL = SPARSE_MLA_TRTLLM["DV"]
 SCALE = (DN + DR) ** -0.5
 
 
