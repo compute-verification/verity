@@ -1,5 +1,5 @@
 """DeepGEMM 8b1392b9's launch-configuration choice for the cc 9.0 block-FP8 1d2d GEMM, mirrored exactly, and the token counts
-where it changes: the model behind the deepgemm capture's batch sweep (tests/properties/deepgemm_capture_gpu.py).
+where it changes.
 
 `fp8_gemm_nt` (GemmType::Normal) and `fp8_einsum`'s `sm90_fp8_bmm` (GemmType::Batched) pick one `Layout` per call in
 `get_best_config<SM90ArchSpec>` (csrc/jit_kernels/heuristics/sm90.hpp, common.hpp at 8b1392b9): enumerate the candidates in a fixed

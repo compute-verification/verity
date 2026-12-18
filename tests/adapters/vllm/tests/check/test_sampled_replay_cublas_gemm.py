@@ -83,7 +83,7 @@ def test_row_kernels_are_the_capture_models_at_glm53s_shapes(name):
 def test_the_evaluator_cites_the_h200_capture_and_agrees_with_the_route_table():
     """The provenance's split counts are the route table's at every (shape, M) the capture ran (the scan maps the same routes),
     and the Definitions' conformance cites the same record."""
-    from tests.properties import glm53_bf16_gemm_capture_gpu as X
+    from tests.check import glm53_bf16_gemm_cases as X
 
     p = C.PROVENANCE
     assert p["scan"].startswith(BC.CUBLAS_ROUTES["run_record"])

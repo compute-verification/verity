@@ -7,7 +7,7 @@ body on bits computes a value twice; `BatchedGemm_v2` is `mla.MlaBmm_v1`'s
 function; the dotprod's K loop is the kernel's (main tiles, the tail at half width, scalar rounds); the words at GLM-5.3's and
 DeepSeek-V4-Pro's gate statics (K 6144, 7168) agree with the models; `dispatch_sm90` is vLLM's table; the route probe's rows
 tell every candidate cuBLAS route apart; `SkinnyGemm_v1`'s words at eh_proj's statics (K 12288) agree with `skinny_rows`, and a
-B300's kept words (`data/skinny_gemm_b300.npz`, written by `tests/properties/glm53_b300_eh_proj_capture_gpu.py --keep`) are its
+B300's kept words (`data/skinny_gemm_b300.npz`) are its
 at FMA 1 and refute FMA 0, the other planned config and cuBLAS's chain; and each is pinned by gate count and program digest."""
 from __future__ import annotations
 

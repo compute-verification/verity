@@ -10,11 +10,6 @@
 # below); never let the census decide that a runner is dead.  Shells matched by no entry are still never deleted by the census -- a
 # module only such a shell runs stays non-live and must be named in dead_code_keep.json.
 
-# --- rules: every sweep runner
-verity_vllm/ops/pod_fa2_tap.sh
-verity_vllm/ops/pod_fa3_tap.sh
-verity_vllm/ops/pod_router_tap.sh
-
 # --- pod runtime and acquisition gates
 verity_vllm/ops/pod_bootstrap.sh
 verity_vllm/ops/served_build.sh  # a served Build's acquire job (`verity-vllm served-match`, no Commit stage)

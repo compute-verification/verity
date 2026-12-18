@@ -1,14 +1,16 @@
 """FA2's softcapped chain under per-iteration `Check_inf` (`registry.fa2_softcap`): the Definition against the accepted softcapped chain
-and `Attention_v5`, the capture's twin, the target binding, the builder kind and the partition rule."""
+and `Attention_v5`, the vectorised twin, the target binding, the builder kind and the partition rule."""
 from __future__ import annotations
 
 import numpy as np
 import pytest
 from verity.circuits.defs import bind
 from verity.circuits.evaluation.reference import evaluate
+from verity.circuits.ops import mufu
 
 from verity_vllm.definitions.numerics import derived_rows as DR
-from verity_vllm.definitions.registry import b1, dense, hopper
+from verity_vllm.definitions.numerics import softcap_rows as SR
+from verity_vllm.definitions.registry import dense, hopper
 from verity_vllm.definitions.registry import fa2_check_inf as F2
 from verity_vllm.definitions.registry import fa2_softcap as F2S
 from verity_vllm.definitions.registry import prims as P
@@ -61,31 +63,27 @@ def test_statics_are_checked():
 
 @pytest.fixture(scope="module")
 def tanh_table():
-    from tests.properties import fa2_softcap_capture_gpu as S
-
-    words, lo, rec = S.tanh_table()
-    assert rec["ok"]
-    return words, lo
+    """`MufuTanh_v1`'s table words over its shard, decoded from the in-tree blocks."""
+    (s,) = mufu.mufu_tanh_shards()
+    words = np.concatenate([s.block(k) for k in range(len(s.header["blocks"]))]).astype("<u4")
+    assert words.size == s.hi - s.lo
+    return words, s.lo
 
 
 @pytest.mark.slow
 def test_the_vectorised_tanh_is_mufu_tanh(tanh_table):
-    from tests.properties import fa2_softcap_capture_gpu as S
-
     words, lo = tanh_table
     rng = np.random.default_rng(13)
     x = np.concatenate([rng.integers(0, 1 << 32, 300, dtype=np.uint64).astype(np.uint32),
                         (rng.standard_normal(3000).astype(np.float32) * 0.05).view(np.uint32),
                         np.array([0, 0x80000000, 0x3B800000, 0x3B800001, 0x40FFFFFF, 0x41000000, 0x7F800000, 0xFF800000, 0x7FC00000,
                                   0xFFC00001, 0xC0FFFFFF], dtype=np.uint32)])
-    got = S.mufu_tanh(x, words, lo)
+    got = SR.mufu_tanh(x, words, lo)
     assert [int(y) for y in got] == [P.MufuTanh.evaluate(int(w)) for w in x]
 
 
 @pytest.mark.parametrize("masked_from,special", [(2, None), (1, None), (0, None), (1, "+inf"), (1, "nan")])
-def test_the_capture_twin_is_the_head_definition(tanh_table, masked_from, special):
-    from tests.properties import fa2_softcap_capture_gpu as S
-
+def test_the_vectorised_twin_is_the_head_definition(tanh_table, masked_from, special):
     words, lo = tanh_table
     rng = np.random.default_rng(masked_from)
     T, D, BN = 40, 16, 16
@@ -93,49 +91,17 @@ def test_the_capture_twin_is_the_head_definition(tanh_table, masked_from, specia
     if special:
         q[0], k[:, 0] = {"+inf": 0x7F80, "nan": 0x7FC0}[special], 0xBF80
     ref = evaluate(bind(F2S.AttentionHeadSoftcapV2, T=T, D=D, BN=BN, CAP=CAP, MASKED_FROM=masked_from, **FA2), *_args(q, k, v))
-    st = S.softcap_head_states(q[None], k[None], v[None], BN, cap=CAP, masked_from=masked_from,
+    st = SR.softcap_head_states(q[None], k[None], v[None], BN, cap=CAP, masked_from=masked_from,
                                dot16=DR.TC_DOT16_BY_PRIM["HopperBF16WgmmaDot16_v1"], inv=DR.INV_SUM_BY_PRIM["Fa2InvSum_v1"],
-                               tanh=lambda x: S.mufu_tanh(x, words, lo))
+                               tanh=lambda x: SR.mufu_tanh(x, words, lo))
     assert bool(st["nonfinite"][0]) == (special is not None)
     if special is None:                                                    # a flagged head is the reference evaluator's (`compare`)
         assert st["out"][0].tolist() == list(ref)
 
 
-def test_the_capture_compare_accepts_the_definitions_own_rows(tanh_table, tmp_path):
-    from tests.properties import fa2_softcap_capture_gpu as S
-
-    words, lo = tanh_table
-    ref = tmp_path / "tanh.bin"
-    words.tofile(ref)
-    rng = np.random.default_rng(14)
-    H, Hk, D, sq, sk = 2, 1, 16, 2, 20
-    blocks = 4
-    q = _bf16(rng, (sq, H, D), 30.0)
-    q[1, :, 0] = 0x7FC0                                                    # the last row NaN: the reference path
-    k, v = _bf16(rng, (blocks, 16, Hk, D), 30.0), _bf16(rng, (blocks, 16, Hk, D))
-    bt = np.array([[2, 0]], dtype=np.int32)
-    keys = np.arange(sk)
-    kseq, vseq = k[bt[0, keys // 16], keys % 16], v[bt[0, keys // 16], keys % 16]
-    BN = b1.fa2_kblock_n(D)
-    out: np.ndarray = np.zeros((sq, H, D), dtype=np.uint16)
-    for r in range(sq):
-        T = r + 1 + sk - sq
-        spec = bind(F2S.AttentionSoftcapV2, T=T, NH=H, KVH=Hk, D=D, BN=BN, CAP=CAP, MASKED_FROM=S.C.guarded_from(sq, sq, sk, r, BN), **FA2)
-        out[r] = np.asarray(evaluate(spec, q[r].reshape(-1).tolist(), kseq[:T].reshape(-1).tolist(), vseq[:T].reshape(-1).tolist()),
-                            dtype=np.uint16).reshape(H, D)
-    job = {"case": {"name": "unit", "H": H, "Hk": Hk, "seqlens_q": [sq], "seqlens_k": [sk], "softcap": CAP}, "D": D, "q": q, "k": k,
-           "v": v, "out": out, "block_table": bt, "cc": [12, 0], "sms": 188, "tanh_table": str(ref), "tanh_lo": lo}
-    rec = S.compare(job)
-    assert rec["rows"] == sq and rec["nonfinite_heads"] == H and rec["reference_heads"] == H
-    assert rec["mismatch"] == rec["twin_mismatch"] == rec["binding_mismatch"] == 0
-    out[0, 1, 3] ^= 1
-    assert S.compare({**job, "out": out})["mismatch_finite"] == 1
-
-
 @pytest.mark.parametrize("masked_from", [2, 0])
 def test_the_replay_row_kernel_is_the_definition(masked_from):
     from verity_vllm.definitions.numerics import rows as R
-    from verity_vllm.definitions.numerics import softcap_rows as SR
 
     rng = np.random.default_rng(20 + masked_from)
     T, NH, KVH, D, BN = 40, 4, 2, 16, 16

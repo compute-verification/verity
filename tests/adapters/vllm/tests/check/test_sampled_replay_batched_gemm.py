@@ -50,7 +50,7 @@ def test_row_kernel_is_the_definition(B, K, N, dot):
 
 @pytest.mark.parametrize("K,N", [(192, 512), (512, 256)], ids=["q_nope_absorb", "v_absorb"])
 def test_row_kernel_is_the_capture_model_at_glm53s_tp8_shapes(K, N):
-    """The capture (`glm53_bf16_gemm_capture_gpu.py`, phase bmm) holds cuBLAS's words to `bmm_rows` on (B, M, K) x (B, K, N)."""
+    """`batched_gemm` is `bmm_rows`, the model a GPU capture held cuBLAS's words to, on (B, M, K) x (B, K, N)."""
     rng = np.random.default_rng(K)
     x, wt = _words(rng, 8, 4, K), _words(rng, 8, K, N, scale=0.05)
     want = BC.bmm_rows(x, wt)
@@ -63,7 +63,7 @@ def test_the_evaluator_cites_the_h200_capture_at_every_shape_and_m_the_capture_r
     """The replay record's `evaluator_provenance` for BatchedGemm_v1 is the capture run that held cuBLAS's bmm to `bmm_rows`: GO in
     both configurations at every (K, N) and M the capture script runs, among them the TP8 Commit's prefill (256) and decode (1) M; and
     the Definition's conformance cites the same record."""
-    from tests.properties import glm53_bf16_gemm_capture_gpu as X
+    from tests.check import glm53_bf16_gemm_cases as X
 
     p = rows.EVALUATOR_PROVENANCE["BatchedGemm_v1"]
     assert p is batched_gemm_rows.PROVENANCE

@@ -259,7 +259,6 @@
         "adapters/vllm/verity_vllm/pipeline/commit_plan.py",
         "adapters/vllm/workloads/",
         "adapters/vllm/manifests/",
-        "tests/adapters/vllm/tests/properties/",
         "tests/adapters/vllm/tests/check/test_capture_map.py",
         "tests/adapters/vllm/tests/check/test_capture_map_versions.py",
         "adapters/vllm/verity_vllm/program/predict/",

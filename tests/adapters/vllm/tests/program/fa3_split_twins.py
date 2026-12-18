@@ -1,8 +1,7 @@
 """Numpy twins of `registry.fa3_split`'s heads, vectorised over rows that share the key count: `AttentionHeadSplit_v1`
 (`head_split_rows`), `AttentionHeadLse_v1` (`head_lse_rows`) and `AttentionHeadSplitLse_v1` (`head_split_lse_rows`).  The blocks are
 `derived_rows.attn_block` (`AttnBlock_v4`'s steps), each split's end `sparse_mla_split_twins.split_end_rows` and the combine
-`combine_rows` / `combine_lse_rows`.  The capture's fast path (`tests/properties/glm53_fa3_prefill_capture_gpu.py`), checked word
-for word against the Definitions in `tests/program/test_fa3_split.py`.  A row whose dot reads a non-finite operand is flagged
+`combine_rows` / `combine_lse_rows`, checked word for word against the Definitions in `tests/program/test_fa3_split.py`.  A row whose dot reads a non-finite operand is flagged
 (`attn_block`'s ``nonfinite``) and never claimed exact."""
 from __future__ import annotations
 
