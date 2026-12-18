@@ -9,9 +9,11 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-__all__ = ["COPIED", "EXPERTS", "GLM53", "LAYERS", "cut", "stand_in"]
+__all__ = ["COPIED", "EXPERTS", "GLM53", "LAYERS", "REPO", "REVISION", "cut", "stand_in"]
 
 GLM53 = Path(__file__).resolve().parent / "hf_configs" / "GLM53.config.json"
+#: the checkpoint whose config `GLM53` is
+REPO, REVISION = "zai-org/GLM-5.3", "aca966e4e02791568aa6a4ced368624b3d897f42"
 #: decoder layers (GLM-5.3's three dense layers, then MoE layers with a shared and an own index) and routed experts
 LAYERS, EXPERTS = 7, 16
 #: a checkpoint's files the stand-in's directory copies: its tokenizer, chat template and generation config, never its

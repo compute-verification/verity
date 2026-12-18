@@ -30,12 +30,13 @@ import numpy as np
 
 from verity_vllm.base.options import UsageError, option
 from verity_vllm.base.log import init_logger, write
+from verity_vllm.models.stand_in import REPO, REVISION
 
 logger = init_logger(__name__)
 
 __all__ = ["COMMANDS", "CheckOptions", "MergeOptions", "config", "main"]
 
-REPO, REVISION, ROLE = "zai-org/GLM-5.3", "aca966e4e02791568aa6a4ced368624b3d897f42", "GLM53STANDIN"
+ROLE = "GLM53STANDIN"
 LAYER = re.compile(r"layers\.(\d+)[./]")
 COUNTS = ("exact", "mismatched", "not_evaluated", "refused")
 
