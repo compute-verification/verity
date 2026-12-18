@@ -67,26 +67,26 @@ def double(original: Any) -> Any:
 
 
 def test_install_wraps_each_site_and_restores_it(sites: ModuleType) -> None:
-    restore = H.install(STANDIN, BUILD, {"run": double, "fixed": double})
+    restore = H.install(STANDIN, {"run": double, "fixed": double})
     assert sites.Thing().run(1) == 4 and sites.Thing.fixed(3) == 12
-    assert H.in_force(STANDIN, BUILD, ("run", "fixed"))
+    assert H.in_force(STANDIN, ("run", "fixed"))
     restore()
-    assert sites.Thing().run(1) == 2 and sites.Thing.fixed(3) == 6 and not H.in_force(STANDIN, BUILD, ("run",))
+    assert sites.Thing().run(1) == 2 and sites.Thing.fixed(3) == 6 and not H.in_force(STANDIN, ("run",))
 
 
 def test_a_missing_site_is_refused_by_name_before_anything_is_wrapped(sites: ModuleType) -> None:
     run = sites.Thing.run
     with pytest.raises(Refused) as e:
-        H.install(STANDIN, BUILD, {"run": double, "gone": double})
+        H.install(STANDIN, {"run": double, "gone": double})
     assert e.value.reason == "hook-site-missing" and "standin_now.Thing.gone" in e.value.detail
     assert sites.Thing.run is run
     with pytest.raises(Refused, match="hook-site-missing"):
-        H.install(STANDIN, BUILD, {"unlisted": double})
+        H.install(STANDIN, {"unlisted": double})
 
 
 def test_a_site_imported_later_is_wrapped_at_its_import(sites: ModuleType) -> None:
-    restore = H.install(STANDIN, BUILD, {"later": double})
-    assert "standin_later" not in sys.modules and H.in_force(STANDIN, BUILD, ("later",))
+    restore = H.install(STANDIN, {"later": double})
+    assert "standin_later" not in sys.modules and H.in_force(STANDIN, ("later",))
     import standin_later  # type: ignore[import-not-found]
 
     assert standin_later.entry(5) == 8
@@ -119,7 +119,7 @@ def test_every_pin_and_recorder_role_has_one_site_at_the_supported_build() -> No
     assert len(keys) == len(set(keys))
     assert DEFAULT.serving(CONFIGURATION.build.vllm).pins == R.PINS
     for role in wrappers(None):
-        assert H.site(H.SITES, CONFIGURATION.build.vllm, role).kind == "around"
+        assert H.site(DEFAULT.serving(CONFIGURATION.build.vllm).sites, role).kind == "around"
 
 
 def first(capture_sizes: tuple[int, ...] = (8, 16), drafting: C.Drafting | None = None) -> A.Header:
@@ -417,7 +417,7 @@ def test_the_dsa_pin_serves_every_top_k_op_by_the_configurations_selector_build(
 
 
 def hooks_in_force() -> bool:
-    return H.in_force(H.SITES, CONFIGURATION.build.vllm, R.CANONICAL_DSA_TOPK.roles)
+    return H.in_force(DEFAULT.serving(CONFIGURATION.build.vllm).sites, R.CANONICAL_DSA_TOPK.roles)
 
 
 @pytest.mark.parametrize(("change", "refusal"), [

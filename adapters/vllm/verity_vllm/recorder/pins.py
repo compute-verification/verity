@@ -89,7 +89,7 @@ def arm(configuration: Configuration, serving: Serving) -> Callable[[], None]:
     wrappers: dict[str, Callable[[Any], Any]] = {}
     for pin in wanted:
         wrappers.update(_factory(pin)(configuration))
-    restore = hooks.install(serving.sites, serving.build, wrappers)
+    restore = hooks.install(serving.sites, wrappers)
     before = {k: os.environ.get(k) for k in setting}
     os.environ.update(setting)
 
@@ -105,7 +105,7 @@ def arm(configuration: Configuration, serving: Serving) -> Callable[[], None]:
 
 def armed(serving: Serving) -> tuple[str, ...]:
     """``serving``'s pins in force in this process: their sites wrapped (`hooks.in_force`), their variables set."""
-    return tuple(p.name for p in serving.pins if hooks.in_force(serving.sites, serving.build, p.roles)
+    return tuple(p.name for p in serving.pins if hooks.in_force(serving.sites, p.roles)
                  and all(os.environ.get(k) == v for k, v in p.environment))
 
 

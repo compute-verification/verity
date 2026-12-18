@@ -50,7 +50,7 @@ def start(configuration: Configuration, store: Path, every_steps: int, environ: 
     that is not the configuration's (`advice.served`)."""
     disarm = pins.arm(configuration, serving)
     recorder = Recorder(configuration, store, every_steps, environ, serving)
-    restore = hooks.install(serving.sites, serving.build, serving.api.wrappers(recorder))
+    restore = hooks.install(serving.sites, serving.api.wrappers(recorder))
 
     def stop() -> None:
         restore()

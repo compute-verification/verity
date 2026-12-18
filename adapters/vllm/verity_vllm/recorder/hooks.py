@@ -82,20 +82,20 @@ SITES: tuple[HookSite, ...] = (
 """Every site; no two share a build and a role."""
 
 
-def site(sites: Sequence[HookSite], build: str, role: str) -> HookSite:
-    """The site of ``role`` at ``build`` among ``sites``. Refused ``hook-site-missing`` where they hold none."""
+def site(sites: Sequence[HookSite], role: str) -> HookSite:
+    """The site of ``role`` among one build's ``sites``. Refused ``hook-site-missing`` where they hold none."""
     for s in sites:
-        if s.build == build and s.role == role:
+        if s.role == role:
             return s
-    raise Refused("hook-site-missing", f"no site of role {role} at vLLM {build}")
+    raise Refused("hook-site-missing", f"no site of role {role} among {sorted({s.build for s in sites})}")
 
 
-def install(sites: Sequence[HookSite], build: str, wrappers: Mapping[str, Callable[[Any], Any]]) -> Callable[[], None]:
-    """Replace the site among ``sites`` of each role of ``wrappers`` at ``build`` with ``wrappers[role](original)``; the
+def install(sites: Sequence[HookSite], wrappers: Mapping[str, Callable[[Any], Any]]) -> Callable[[], None]:
+    """Replace the site among one build's ``sites`` of each role of ``wrappers`` with ``wrappers[role](original)``; the
     returned function restores them. A site's module that is not yet imported is wrapped when it is, before any of its callers
     runs. Refused ``hook-site-missing`` naming the module and attribute: before anything is wrapped for an imported
     module, at its import for one imported later. Nothing is hooked at import of this module."""
-    found = [site(sites, build, role) for role in wrappers]
+    found = [site(sites, role) for role in wrappers]
     for s in found:
         if s.module in sys.modules:
             _owner(sys.modules[s.module], s)
@@ -114,11 +114,11 @@ def install(sites: Sequence[HookSite], build: str, wrappers: Mapping[str, Callab
     return restore
 
 
-def in_force(sites: Sequence[HookSite], build: str, roles: Iterable[str]) -> bool:
-    """Whether every site among ``sites`` of ``roles`` at ``build`` is wrapped in this process, or waits for its module, which the
+def in_force(sites: Sequence[HookSite], roles: Iterable[str]) -> bool:
+    """Whether every site among one build's ``sites`` of ``roles`` is wrapped in this process, or waits for its module, which the
     installed packages hold, to be imported."""
     for role in roles:
-        s = site(sites, build, role)
+        s = site(sites, role)
         module = sys.modules.get(s.module)
         if module is not None:
             owner, name = _owner(module, s)
