@@ -10,6 +10,10 @@ the PoUW kernel scheme it runs on a card, given by the card's short name (`kit.c
 
 from __future__ import annotations
 
+from collections import defaultdict
+from collections.abc import Callable
+from typing import Any
+
 from verity.protocols.accounting import scheme as registry
 
 __all__ = ["arch", "attached", "kernel_scheme", "served", "useful_work"]
@@ -32,14 +36,36 @@ def useful_work(name: str) -> registry.Scheme:
     raise ValueError(f"--protocol {name!r} is no registered compute scheme; registered: {', '.join(compute)}") from unknown
 
 
+class _Exchange:
+    """A benchmark's exchange with no engine: each hook's subscribers in order, and the requests filed."""
+
+    def __init__(self) -> None:
+        self.subscribers: dict[str, list[Callable[[Any], None]]] = defaultdict(list)
+        self.requests: list[tuple[str, Any]] = []
+
+    def subscribe(self, name: str, hook: str, fn: Callable[[Any], None], takes: object = None) -> None:
+        self.subscribers[hook].append(fn)
+
+    def request(self, name: str, request: Any) -> None:
+        self.requests.append((name, request))
+
+    def emit(self, event: Any) -> None:
+        for fn in tuple(self.subscribers[event.hook]):
+            fn(event)
+
+
 def attached(name: str, weights: dict, given: dict) -> object:
     """What scheme ``name``'s ``attach`` returned on an exchange with no engine: ``weights`` registered by key, phase 0 open."""
     from verity import hooks as H
     from verity.protocols.run import schemes as declarations
-    from verity_vllm.base.messages import Exchange
 
-    exchange = Exchange()
-    on = exchange.attach(declarations.get(name), given)
+    scheme = declarations.get(name)
+    exchange = _Exchange()
+    ctx = {"settings": registry.settings(scheme, given), "gate": None, "private": None}
+    on = scheme.attach(exchange, ctx)
+    for r in scheme.requests(ctx):
+        if (scheme.name, r) not in exchange.requests:
+            exchange.request(scheme.name, r)
     exchange.emit(H.RegisteredValues(tuple((str(k), w) for k, w in weights.items()), operands={str(k): k for k in weights}))
     exchange.emit(H.PhaseOpened(0, 0))
     return on
