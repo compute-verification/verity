@@ -299,7 +299,6 @@ def test_no_loaded_code_gives_counts_of_zero_and_no_digest(registry: Any) -> Non
         "modules": 0, "kernels": 0, "kernels_with_binaries": 0, "kernels_with_executed_code": 0}
     assert [name for name, value in doc.items() if name.endswith(("_sha256", "_sha256_normalized")) and value is not None] == []
     assert doc["per_kernel"] == {} and doc["kernel_names"] == [] and doc["modules_list"] == [] and doc["triton_cache_dir"] == "triton"
-    assert CI.loaded_code_objects_delta(doc, doc)["ok"] is True
 
 
 def test_a_registry_that_cannot_be_read_is_an_error_document(registry: Any, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -365,56 +364,3 @@ def test_the_loaded_code_objects_of_a_registry(registry: Any, cache: Path) -> No
 WHOLE = "baba6b60b05c6c93be8a3e7acc58237a20ce3e56b9615285db617c92a0bd8565"
 
 
-def test_two_snapshots_of_one_process_are_compared_kernel_by_kernel(registry: Any, cache: Path) -> None:
-    load(registry, cache)
-    start = CI.loaded_code_objects()
-    same = CI.loaded_code_objects_delta(start, CI.loaded_code_objects())
-    assert same == {"modules_start": 3, "modules_end": 3, "new_modules": 0, "kernels_start": 4, "kernels_end": 4, "new_kernels": [],
-                    "kernels_gone": [], "executed_changed": [], "binaries_changed": [], "sources_changed": [], "kernel_set_equal": True,
-                    "executed_set_equal": True, "ok": True, "why": None,
-                    "executed_set_sha256": {"start": start["executed_set_sha256"], "end": start["executed_set_sha256"]}}
-
-    registry.modules = [*registry.modules, module(__file__="/inductor/dd/generated_d.py", triton_new_4=CachingAutotuner(source("triton_new_4", "SRC4")))]
-    registry.modules[0].triton_poi_fused_0.launchers[0].bin = binary("h0c", cubin(b"SASS-C"))       # a re-tune: another binary runs
-    registry.modules[0].triton_red_fused_1.fn.src = "SRC1, compiled again"
-    del registry.modules[1].triton_per_fused_2
-    end = CI.loaded_code_objects()
-    moved = CI.loaded_code_objects_delta(start, end)
-    assert moved["ok"] is False and (moved["modules_end"], moved["new_modules"], moved["kernels_end"]) == (4, 1, 4)
-    assert (moved["new_kernels"], moved["kernels_gone"]) == (["triton_new_4"], ["triton_per_fused_2"])
-    assert (moved["executed_changed"], moved["binaries_changed"], moved["sources_changed"]) == (
-        ["triton_poi_fused_0"], ["triton_poi_fused_0"], ["triton_red_fused_1"])
-    assert not moved["kernel_set_equal"] and not moved["executed_set_equal"]
-    assert moved["executed_set_sha256"] == {"start": start["executed_set_sha256"], "end": end["executed_set_sha256"]}
-    assert moved["why"] == ("the code objects / executed specialization changed between build and end of run: new_modules=1, "
-                            "new_kernels=['triton_new_4'], executed_changed=['triton_poi_fused_0'], binaries_changed=['triton_poi_fused_0'], "
-                            "sources_changed=['triton_red_fused_1']")
-
-
-def test_a_snapshot_that_leaves_a_field_out_compares_as_one_that_holds_it_empty() -> None:
-    """The fields the comparison reads with a default: a snapshot's `per_kernel` and `modules`, a kernel's `executed` and `binaries`."""
-    whole = {"modules": 0, "kernels": 1, "kernel_set_sha256": "k", "executed_set_sha256": "e",
-             "per_kernel": {"triton_poi_fused_0": {"src_sha256": "s", "executed": [], "binaries": []}}}
-    short = {"kernels": 1, "kernel_set_sha256": "k", "executed_set_sha256": "e", "per_kernel": {"triton_poi_fused_0": {"src_sha256": "s"}}}
-    null = {**short, "modules": None, "per_kernel": {"triton_poi_fused_0": {"src_sha256": "s", "executed": None, "binaries": None}}}
-    for start, end in ((whole, short), (short, whole), (short, short), (whole, null), (null, short)):
-        delta = CI.loaded_code_objects_delta(start, end)
-        assert delta["ok"] is True and delta["new_modules"] == 0 and delta["why"] is None, (start, end)
-        assert (delta["executed_changed"], delta["binaries_changed"], delta["sources_changed"]) == ([], [], [])
-    for bare in ({"kernels": 0, "kernel_set_sha256": None, "executed_set_sha256": None}, {**short, "kernel_set_sha256": None, "per_kernel": None}):
-        gone = CI.loaded_code_objects_delta(whole, bare)
-        assert gone["ok"] is False and gone["kernels_gone"] == ["triton_poi_fused_0"] and gone["new_kernels"] == []
-        new = CI.loaded_code_objects_delta(bare, whole)
-        assert new["ok"] is False and new["new_kernels"] == ["triton_poi_fused_0"] and new["kernels_gone"] == []
-    ran = {**whole, "per_kernel": {"triton_poi_fused_0": {"src_sha256": "s", "executed": [{"id": "code:1", "config": None}], "binaries": ["cubin:1"]}}}
-    delta = CI.loaded_code_objects_delta(short, ran)
-    assert (delta["ok"], delta["executed_changed"], delta["binaries_changed"]) == (False, ["triton_poi_fused_0"], ["triton_poi_fused_0"])
-
-
-def test_a_snapshot_that_failed_is_no_comparison() -> None:
-    good: dict[str, Any] = {"modules": 0, "per_kernel": {}}
-    failed = {"error": "ImportError('no torch')"}
-    assert CI.loaded_code_objects_delta(failed, good) == {"ok": None, "why": "snapshot unavailable: start ImportError('no torch') end None"}
-    assert CI.loaded_code_objects_delta(good, failed) == {"ok": None, "why": "snapshot unavailable: start None end ImportError('no torch')"}
-    nothing: Any = None
-    assert CI.loaded_code_objects_delta(nothing, good) == {"ok": None, "why": "snapshot unavailable: start None end None"}

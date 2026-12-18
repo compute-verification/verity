@@ -12,7 +12,6 @@ from verity_vllm.replay.fold.views import (
     byte_extent,
     collapsed_dims,
     element_runs,
-    is_contiguous,
     row_view,
     rows_view,
 )
@@ -66,26 +65,6 @@ def test_rows_view_slices_the_leading_axis():
             rows_view(v, lo, hi)
     with pytest.raises(ValueError):
         rows_view(V((), ()), 0, 1)
-
-
-# -- contiguity / flat ----------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("v,expect", [
-    (V((4, 576), (576, 1)), True),
-    (V((4, 576), (1, 4)), False),                    # transpose
-    (V((32, 192), (960, 1), offset=576), False),     # column slice
-    (V((3, 1, 5), (5, 99, 1)), True),                # size-1 axis stride is free
-    (V((1, 1), (7, 3)), True),
-    (V((), ()), True),
-    (V((6,), (1,)), True),
-    (V((6,), (2,)), False),
-    (V((4, 5), (0, 1)), False),                      # expand
-    (V((0, 5), (5, 1)), True),                       # empty
-    (V((2, 3), (3, 1), offset=100), True),
-])
-def test_is_contiguous(v, expect):
-    assert is_contiguous(v) is expect
 
 
 # -- element_runs ---------------------------------------------------------------------------------------
@@ -176,7 +155,7 @@ def test_collapsed_dims():
 
 def test_negative_strides_and_shapes_rejected():
     bad = V((4,), (-1,), offset=3)
-    for fn in (element_runs, is_contiguous, byte_extent):
+    for fn in (element_runs, byte_extent):
         with pytest.raises(ValueError):
             fn(bad)
     with pytest.raises(ValueError):

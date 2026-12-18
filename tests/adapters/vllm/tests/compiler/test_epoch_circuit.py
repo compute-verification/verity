@@ -11,8 +11,8 @@ from verity_vllm.compiler.epoch_circuit import (
     SCHEMA,
     Compiler,
     compile_records,
+    read,
     sampling_kinds,
-    unit_at,
 )
 from verity_vllm.compiler.phi import Phi, workload_phi
 from verity_vllm.compiler.step_needs import StepNeeds
@@ -87,13 +87,13 @@ def test_the_embeddings_template_names_each_ranks_shard(phi):
     assert all(i.startswith("EmbeddingShard") for i in shards[0])
 
 
-def test_a_unit_is_found_by_its_number(phi):
+def test_a_description_reads_back_as_it_was_written(phi):
     records = list(compile_records(phi, advice()))
+    d = read(records)
+    assert d.ranks == 8 and [r["step"] for r in d.steps] == [0, 1, 2, 3, 4] and d.closed == {0}
+    assert d.templates == {r["template"]: r for r in records if r["kind"] == "template"}
     t = next(r["template"] for r in records if r["kind"] == "template" and "ids" in r)
-    assert [unit_at(records, t, u) for u in (0, 39, 40, 48, 49, 50, 53)] == [
-        (0, 0), (0, 39), (1, 0), (1, 8), (2, 0), (2, 1), (4, 0)]
-    with pytest.raises(LookupError, match="no unit 54"):
-        unit_at(records, t, 54)
+    assert [d.definition(t, rank) for rank in (0, 7)] == [d.templates[t]["ids"][0], d.templates[t]["ids"][7]]
 
 
 def test_the_state_kept_is_the_open_requests(phi):

@@ -9,7 +9,6 @@ from the engine's `vllm_config` and checked against the declaration.
 
 from __future__ import annotations
 
-import json
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,11 +30,6 @@ logger = init_logger(__name__)
 T = TypeVar("T")
 
 CASE = "B0"                       # default checkpoint role (SmolLM2-135M); `build_engine(case="B1")` serves Qwen2.5-1.5B
-
-
-def case_of(workload: dict | None, case: str | None = None) -> str:
-    """The checkpoint role of a run: an explicit `case`, else the workload file's `case`, else `CASE` (B0)."""
-    return case or (workload or {}).get("case") or CASE
 
 
 @dataclass
@@ -113,52 +107,6 @@ def effective_execution_doc(llm: Any, model: Any = None) -> dict:
             doc["flash_attn_version"] = None
     doc["execution_label"] = execution_label_of(doc.get("enforce_eager"), doc.get("batch_invariant"))
     return doc
-
-
-def parse_target_arg(s: str | None):
-    """`--target` (JSON overrides / path, as `derive_step`'s) -> `TargetProfile`, or None when absent.  The runtime side of
-    the ONE target source: `build_engine` applies `TargetProfile.engine_args()` (attention backend / `attention_config.flash_attn_version`)
-    and the run header records the profile (`profile["target"]`) for the Match resolver and the collector."""
-    if not s:
-        return None
-    from verity_vllm.dispatch.target_profile import parse_target_arg as _parse
-    return _parse(s)
-
-
-def target_of_workload(workload: dict | None, cli: str | None = None):
-    """The `TargetProfile` a GPU stage builds its engine for: the CLI `--target` (JSON overrides / path) when given, else the
-    loaded workload's `target` (`vllm_adapter.load_workload`: the workload file's `engine.target`, the workload's declared overrides, e.g. `{"flash_attn_version": 2}` for `…__bi-eager-fa2`) laid over
-    THIS host's device facts (`TargetProfile.from_device()`: capability + SM count, as `derive_step` does without `--target`), else None
-    (no declared target: vLLM's own selection, header records the device only)."""
-    if cli:
-        return parse_target_arg(cli)
-    t = (workload or {}).get("target")
-    if not isinstance(t, dict) or not t:
-        return None
-    from verity_vllm.dispatch.target_profile import TargetProfile
-    base = TargetProfile.from_device() if torch.cuda.is_available() else TargetProfile.default()
-    d = base.to_json()
-    unknown = set(t) - set(TargetProfile.__dataclass_fields__)   # the fields, not the serialised keys (None fields may be omitted)
-    if unknown:
-        raise ValueError(f"workload target: unknown TargetProfile fields {sorted(unknown)}")
-    d.update(t)
-    return TargetProfile.from_json(d)
-
-
-def parse_engine_args(items: list[str] | None) -> dict[str, Any]:
-    """`--engine-arg key=value` (repeatable) -> `LLM(**kw)` overrides; the value is parsed as JSON when it is
-    one (`64`, `true`, `null`, `"x"`), else kept as a string.  Only for scheduler/memory knobs the sweep varies (max_num_batched_tokens,
-    enable_prefix_caching, ...); the pinned model / dtype / eager / attention profile stays `engine_kwargs`' business."""
-    out: dict[str, Any] = {}
-    for it in items or []:
-        k, sep, v = it.partition("=")
-        if not sep or not k:
-            raise ValueError(f"--engine-arg expects key=value, got {it!r}")
-        try:
-            out[k] = json.loads(v)
-        except ValueError:
-            out[k] = v
-    return out
 
 
 prepare_compiled_process_cache = engine_env.prepare_compiled_process_cache

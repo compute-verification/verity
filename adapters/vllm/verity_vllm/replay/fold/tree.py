@@ -182,9 +182,3 @@ def step_events(step_slice: list[Event]) -> StepEvents:
     return StepEvents(start, roots, sample, links, end, rest)
 
 
-def op_histogram(roots: list[TreeNode]) -> dict[str, int]:
-    h: dict[str, int] = {}
-    for r in roots:
-        for n in r.walk():
-            h[n.op] = h.get(n.op, 0) + 1
-    return dict(sorted(h.items(), key=lambda kv: (-kv[1], kv[0])))
