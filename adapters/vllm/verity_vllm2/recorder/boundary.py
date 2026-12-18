@@ -1,7 +1,7 @@
 """The KV state at a boundary: its copy-out while serving, its file format, and its one reader.
 
-At a boundary every request is preempted, so no block is held and the prefix cache holds the whole KV state. A
-cached block's rows change only when the block pool hands it out again, so a boundary copies the cached blocks handed
+At a boundary every request is preempted, so no block is held: the prefix cache holds every cached block's KV, and each
+request's uncached tail is recomputed when it resumes. A cached block's rows change only when the block pool hands it out again, so a boundary copies the cached blocks handed
 out since the epoch's boundary before (every cached block at an epoch's first); its index names, for each cached
 block, the boundary of the epoch whose files hold its rows.
 """
@@ -97,7 +97,6 @@ class Boundaries:
         now = time.monotonic()
         while sched.running:
             sched._preempt_request(sched.running.pop(), now)
-        sched.prev_step_scheduled_req_ids.clear()
         waiting = list(sched.waiting)
         sched.waiting.remove_requests(waiting)
         order = {r: i for i, r in enumerate(sched.requests)}

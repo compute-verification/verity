@@ -16,7 +16,7 @@ SUPPORTED = Path(__file__).resolve().parent.parent / "supported.toml"
 CARDS = Path(__file__).resolve().parents[3] / "calibration" / "hardware" / "cards"
 
 KvFormat = Literal["bf16", "fp8"]
-Setting = int | str | bool
+Setting = int | str | bool | Mapping[str, str]
 
 
 class Mode(enum.Enum):
@@ -222,10 +222,12 @@ def _strings(table: Mapping[str, Any], where: str) -> Mapping[str, str]:
 
 
 def _settings(table: Mapping[str, Any], where: str) -> Mapping[str, Setting]:
-    bad = sorted(k for k, v in table.items() if not isinstance(v, int | str | bool))
+    bad = sorted(k for k, v in table.items() if not isinstance(v, int | str | bool) and not (
+        isinstance(v, dict) and all(isinstance(x, str) for x in v.values())))
     if bad:
-        raise Refused("configuration-malformed", f"{where}: {', '.join(bad)} not an integer, string or boolean")
-    return MappingProxyType(dict(table))
+        raise Refused("configuration-malformed", f"{where}: {', '.join(bad)} not an integer, string, boolean or table "
+                                                 f"of strings")
+    return MappingProxyType({k: MappingProxyType(v) if isinstance(v, dict) else v for k, v in table.items()})
 
 
 def _evidence(entry: Mapping[str, Any], where: str) -> tuple[str, ...]:

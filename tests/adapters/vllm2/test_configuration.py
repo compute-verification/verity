@@ -71,7 +71,11 @@ def test_evidence_is_registered_fixtures(name: str) -> None:
 def test_the_glm53_entry() -> None:
     c = C.load(NAME)
     assert (c.mode, c.world, c.kv_cache_dtype, c.drafting) == (C.Mode.DEFAULT, 8, "fp8", C.Drafting(method="mtp", tokens=5))
-    assert len(c.capture_sizes) == 80 and all(s % 6 == 0 for s in c.capture_sizes)
+    # vLLM's default sizes on a data-center Blackwell card, which the V2 runner captures unrounded: the token grid to
+    # 1024 and, for decode batches of 1 + 5 tokens a request, that grid's request counts times 6
+    grid = [1, 2, 4, *range(8, 256, 8), *range(256, 1025, 16)]
+    assert c.capture_sizes == tuple(sorted({*grid, *(6 * n for n in grid if 6 * n <= 1024)}))
+    assert c.engine["compilation_config"] == {"mode": "NONE", "cudagraph_mode": "PIECEWISE"}
 
 
 def test_a_configuration_is_frozen() -> None:

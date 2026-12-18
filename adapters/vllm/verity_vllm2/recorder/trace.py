@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import bisect
-import importlib
+import importlib.metadata
 import re
 import struct
 from collections.abc import Callable, Iterable, Mapping
@@ -38,15 +37,21 @@ _SCHEDULER_ROLES = ("scheduler-add-request", "scheduler-schedule", "scheduler-up
 
 
 def versions(configuration: Configuration) -> Mapping[str, str]:
-    """The installed vLLM's commit and each library of ``configuration``'s build as the library reports it. vLLM
-    reports a short commit, so ``vllm`` is the configuration's full commit where that extends it."""
+    """The installed vLLM's commit and the installed version of each distribution of ``configuration``'s build. vLLM
+    reports a short commit, so ``vllm`` is the configuration's full commit where that extends it. Refused
+    ``build-mismatch`` for a vLLM whose version names no commit (``+g<hash>``)."""
     import vllm
 
     short = re.search(r"\+g([0-9a-f]{7,40})", str(vllm.__version__))
-    commit = "" if short is None else short[1]
-    out = {"vllm": configuration.build.vllm if commit and configuration.build.vllm.startswith(commit) else commit}
+    if short is None:
+        raise Refused("build-mismatch", f"vLLM {vllm.__version__} names no commit")
+    commit = short[1]
+    out = {"vllm": configuration.build.vllm if configuration.build.vllm.startswith(commit) else commit}
     for library in configuration.build.libraries:
-        out[library] = str(importlib.import_module(library).__version__)
+        try:
+            out[library] = importlib.metadata.version(library)
+        except importlib.metadata.PackageNotFoundError:
+            out[library] = "none"
     return out
 
 
@@ -76,7 +81,7 @@ def header(configuration: Configuration, core: EngineCore, environ: Mapping[str,
         vllm=built["vllm"],
         libraries={k: v for k, v in built.items() if k != "vllm"},
         devices=tuple(Device(name=name, capability=(major, minor), sms=sms) for _, name, major, minor, sms, _ in ranks),
-        mode=Mode.BATCH_INVARIANT if environ.get(pins.BATCH_INVARIANT) == "1" else Mode.DEFAULT,
+        mode=_mode(environ),
         kv_cache_dtype=_kv_format(vc),
         drafting=None if spec is None else Drafting(method="mtp", tokens=int(spec.num_speculative_tokens)),
         capture_sizes=() if graphs.cudagraph_mode is None or graphs.cudagraph_mode.name == "NONE"
@@ -89,18 +94,29 @@ def header(configuration: Configuration, core: EngineCore, environ: Mapping[str,
 def engine_settings(core: EngineCore) -> Mapping[str, Setting]:
     """The engine settings that decide its schedules and its KV layout, which a configuration states."""
     vc = core.vllm_config
-    return {"async_scheduling": bool(vc.scheduler_config.async_scheduling),
-            "max_num_seqs": int(vc.scheduler_config.max_num_seqs),
-            "max_num_batched_tokens": int(vc.scheduler_config.max_num_batched_tokens),
+    sc, cc = vc.scheduler_config, vc.compilation_config
+    return {"async_scheduling": bool(sc.async_scheduling), "max_num_seqs": int(sc.max_num_seqs),
+            "max_num_batched_tokens": int(sc.max_num_batched_tokens),
+            "max_num_scheduled_tokens": int(sc.max_num_scheduled_tokens),
             "block_size": int(vc.cache_config.block_size),
-            "enable_prefix_caching": bool(vc.cache_config.enable_prefix_caching)}
+            "enable_prefix_caching": bool(vc.cache_config.enable_prefix_caching),
+            "cudagraph_metrics": bool(vc.observability_config.cudagraph_metrics),
+            "compilation_config": {"mode": str(cc.mode.name), "cudagraph_mode": str(cc.cudagraph_mode.name)}}
+
+
+def _mode(environ: Mapping[str, str]) -> Mode:
+    value = environ.get(pins.BATCH_INVARIANT, "0")
+    if value not in ("0", "1"):
+        raise Refused("setting-mismatch", f"{pins.BATCH_INVARIANT}={value!r}: the header states 0 or 1")
+    return Mode.BATCH_INVARIANT if value == "1" else Mode.DEFAULT
 
 
 def _kv_format(vc: Any) -> KvFormat:
+    """vLLM's KV cache dtype as the configuration names it: ``fp8`` itself, not another FP8 format."""
     dtype = str(vc.cache_config.cache_dtype)
-    if dtype.startswith("fp8"):
+    if dtype == "fp8":
         return "fp8"
-    if dtype == "auto" and str(vc.model_config.dtype) == "torch.bfloat16":
+    if dtype == "bfloat16" or (dtype == "auto" and str(vc.model_config.dtype) == "torch.bfloat16"):
         return "bf16"
     raise Refused("setting-mismatch", f"KV cache {dtype} with model dtype {vc.model_config.dtype}")
 
@@ -114,15 +130,16 @@ def words(values: Iterable[int]) -> bytes:
 class Trace:
     """One epoch of scheduler ``scheduler``: its advice written to ``out`` a line a record from ``first``, the header,
     and its request values to the files ``layout`` names. It numbers requests in order of arrival and steps in order of
-    schedule (a schedule of no tokens is no step); each method writes its record and returns it. What it writes reaches
+    schedule (a schedule of no tokens is no step); each method returns its record. An arrival or finish made while a
+    step is in flight is written once that step's record is, so the records are in step order. What it writes reaches
     the files at each boundary and at the close."""
 
     def __init__(self, scheduler: Scheduler, layout: Layout, out: BinaryIO, first: Header) -> None:
         self.scheduler, self.layout, self.out = scheduler, layout, out
-        self.capture_sizes = first.capture_sizes
-        self.drafting = first.drafting is not None
-        self.prompts: dict[int, int] = {}
         self.scheduled = 0
+        self.written = 0                        # the steps whose record is written
+        self.held: list[tuple[int, Arrive | Finish]] = []     # a record and the steps written before it
+        self.updating = False
         self.closed = False
         self.requests: dict[str, int] = {}
         self.pending: dict[int, tuple[int, dict[str, int]]] = {}     # id(scheduler output) -> its step, start shifts
@@ -146,19 +163,20 @@ class Trace:
                         sampling=Sampling.GREEDY if float(sp.temperature) < GREEDY_BELOW else Sampling.RANDOM,
                         seed=sp.seed)
         self.requests[request.request_id] = record.request
-        self.prompts[record.request] = record.prompt_tokens
         self.layout.prompt(record.request).write_bytes(words(tokens))
         self.layout.sampling(record.request).write_bytes(
             struct.pack("<fiff", float(sp.temperature), int(sp.top_k), float(sp.top_p), float(sp.min_p)))
         self._emitted[record.request] = open(self.layout.emitted(record.request), "ab")
-        return self._write(record)
+        return self._after(record.before_step, record)
 
     def step(self, step: int, output: SchedulerOutput, runner: ModelRunnerOutput, shifts: Mapping[str, int],
              sampled: Mapping[str, int]) -> Step:
         """Step ``step``, scheduled as ``output`` and run as ``runner``: its spans in the model runner's order, each
         starting ``shifts`` positions before the scheduler's count, which assumed every draft token of a step still in
         flight was accepted; ``sampled`` the tokens each request sampled, of which a span that verifies drafts accepted
-        all but one. Refused ``advice-malformed`` where the runner's rows are not the scheduled requests."""
+        all but one; its launch size the one the runner reports. Refused ``advice-malformed`` where the runner's rows
+        are not the scheduled requests, ``setting-mismatch`` where it reports no launch size or ran a FULL CUDA graph,
+        which pads the requests too."""
         scheduled = {r: int(n) for r, n in output.num_scheduled_tokens.items() if n}
         order = [r for r in runner.req_ids if r in scheduled]
         if len(order) != len(scheduled) or set(order) != set(scheduled):
@@ -171,15 +189,24 @@ class Trace:
         if missing := [r for r in order if r not in start]:
             raise Refused("advice-malformed", f"step {step}: no first position for request {missing[0]}")
         start = {r: s - shifts.get(r, 0) for r, s in start.items()}
-        total = int(output.total_num_scheduled_tokens)
-        at = bisect.bisect_left(self.capture_sizes, total)
-        return self._write(Step(
+        stats = runner.cudagraph_stats
+        if stats is None:
+            raise Refused("setting-mismatch", f"step {step}: the model runner reports no launch size (cudagraph_metrics)")
+        if str(stats.runtime_mode).rpartition(".")[2] not in ("NONE", "PIECEWISE"):
+            raise Refused("setting-mismatch", f"step {step} ran a {stats.runtime_mode} CUDA graph")
+        drafts = output.scheduled_spec_decode_tokens or {}
+        record = self._write(Step(
             step=step, spans=tuple(Span(request=self.requests[r], start=start[r], length=scheduled[r]) for r in order),
             cached={self.requests[r]: start[r] for r in order if r in first and start[r]},
             preempted=tuple(self.requests[r] for r in sorted(output.preempted_req_ids or ())),
-            launch_tokens=self.capture_sizes[at] if at < len(self.capture_sizes) else total,
-            accepted={self.requests[r]: sampled[r] - 1 for r in order
-                      if self.drafting and start[r] >= self.prompts[self.requests[r]] and sampled.get(r)}))
+            launch_tokens=int(stats.num_padded_tokens),
+            accepted={self.requests[r]: sampled[r] - 1 for r in order if drafts.get(r) and sampled.get(r)}))
+        self.written = step + 1
+        ready = [r for k, r in self.held if k <= self.written]
+        self.held = [(k, r) for k, r in self.held if k > self.written]
+        for held in ready:
+            self._write(held)
+        return record
 
     def emit(self, step: int, request: str, tokens: Iterable[int]) -> None:
         """vLLM's request ``request`` emitted ``tokens`` at step ``step``."""
@@ -191,7 +218,7 @@ class Trace:
             raise Refused("advice-malformed", f"request {request} finished for reason {reason} after step {after_step}")
         number = self.requests[request]
         self._emitted.pop(number).close()
-        return self._write(Finish(request=number, after_step=after_step, reason=FINISH[reason]))
+        return self._after(after_step + 1, Finish(request=number, after_step=after_step, reason=FINISH[reason]))
 
     def boundary(self, boundary: int) -> Boundary:
         """Boundary ``boundary`` falls before the next step: the KV state is copied out, every request waiting."""
@@ -212,7 +239,15 @@ class Trace:
             f.flush()
         self.out.flush()
 
+    def _after(self, steps: int, record: Arrive | Finish) -> Any:
+        if self.written >= steps:
+            return self._write(record)
+        self.held.append((steps, record))
+        return record
+
     def _write(self, record: Any) -> Any:
+        if self.held and isinstance(record, Boundary | Close):
+            raise Refused("advice-malformed", f"a {type(record).__name__.lower()} while step {self.written} is in flight")
         self.out.write(advice.write(record))
         return record
 
@@ -243,7 +278,11 @@ def scheduler_wrappers(current: Callable[[Any], Trace | None]) -> Mapping[str, C
                 return original(scheduler, output, runner, *a, **kw)
             # read before vLLM's update, which cuts a finishing request's tokens in this list
             sampled = {r: len(t) for r, t in zip(runner.req_ids, runner.sampled_token_ids or ())}
-            outputs = original(scheduler, output, runner, *a, **kw)
+            trace.updating = True
+            try:
+                outputs = original(scheduler, output, runner, *a, **kw)
+            finally:
+                trace.updating = False
             step, shifts = trace.pending.pop(id(output))
             for _, later in trace.pending.values():
                 for r, drafts in (output.scheduled_spec_decode_tokens or {}).items():
@@ -264,7 +303,8 @@ def scheduler_wrappers(current: Callable[[Any], Trace | None]) -> Mapping[str, C
     def finish(original: Any) -> Any:
         def finish_requests(scheduler: Any, request_ids: Any, finished_status: Any, *a: Any, **kw: Any) -> Any:
             done = original(scheduler, request_ids, finished_status, *a, **kw)
-            if (trace := current(scheduler)) is not None:
+            # an error finish inside the update reaches the trace through the update's outputs
+            if (trace := current(scheduler)) is not None and not trace.updating:
                 for r in done or ():
                     trace.finish(r.request_id, trace.scheduled - 1, int(r.get_finished_reason()))
             return done

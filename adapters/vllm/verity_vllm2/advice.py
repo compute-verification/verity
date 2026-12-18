@@ -177,7 +177,7 @@ def _encode(tp: Any, value: Any) -> Any:
         hints = typing.get_type_hints(tp)
         return {f.name: _encode(hints[f.name], getattr(value, f.name)) for f in dataclasses.fields(tp)}
     if origin in (types.UnionType, typing.Union):
-        return _encode(type(value), value)
+        return dict(value) if isinstance(value, Mapping) else _encode(type(value), value)
     if isinstance(value, enum.Enum):
         return value.value
     if origin is tuple:
