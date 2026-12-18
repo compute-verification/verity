@@ -167,6 +167,7 @@ WRITERS = (
         ("template_instance_vectors.json", "test_template_instance.py"),
     )),
     Writer(POUW_PROVER_TESTS + "fixtures/pearl_plus_public_row.json", POUW_PROVER_TESTS + "test_pearl_plus_public_row.py"),
+    Writer("tests/adapters/vllm/tests/golden/fixtures/outputs.json", "tests/adapters/vllm/tests/golden/test_golden.py"),
 )
 #: the directories whose every test module with a ``--write`` is a `Writer`'s (`tests/test_pins.py`)
 WRITER_DIRS = (CIRCUITS_TESTS, VLLM_PROGRAM_TESTS)
