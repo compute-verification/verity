@@ -8,7 +8,7 @@ both (`config.RowConfig` refuses one without ``disable_custom_all_reduce``); not
 """
 from __future__ import annotations
 
-from verity_vllm.config import row_target
+from verity_vllm.engine.profiles.row_ids import row_target
 
 __all__ = ["row_custom_all_reduce_off", "row_p2p_env"]
 

@@ -6,8 +6,9 @@ Checked today, against ``allowlists/p09_layering.json``:
   (``_imports.LAYER``; order ``pipeline`` > ``check`` > ``acquire`` > ``observe|commit`` > ``engine`` >
   ``query|correspondence`` > ``program`` > ``collectives`` > ``config`` > core).  One entry per (importer, imported)
   module pair.
-* ``package-cycle``: two top-level packages importing each other (``engine.hooks``, ``engine.env`` and
-  ``engine.profiles.layer_classes``, which import nothing, count apart from ``engine``).
+* ``package-cycle``: two top-level packages importing each other (``engine.hooks``, ``engine.env``,
+  ``engine.profiles.layer_classes``, ``engine.profiles.engine_pin``, ``engine.profiles.vllm_build`` and
+  ``engine.profiles.row_ids``, which import nothing, count apart from ``engine``).
 * ``module-cycle``: a strongly connected component of the module import graph.  The entry names its members, so a
   cycle that gains a member fails too.
 * ``forbidden-import``: library code importing ``tests``, ``tools``, ``research`` (tools/research) or ``relayout``.
@@ -61,7 +62,8 @@ def layer_violations() -> list[R.Violation]:
 #: Engine modules every layer calls (the patch owner, the env-pin writer and the value check's layer-class table); they
 #: import nothing from the package.
 LEAF_MODULES = frozenset(p.removesuffix(".py").replace("/", ".") for p in PATCH_OWNERS) | {
-    "verity_vllm.engine.env", "verity_vllm.engine.profiles.layer_classes"}
+    "verity_vllm.engine.env", "verity_vllm.engine.profiles.layer_classes", "verity_vllm.engine.profiles.engine_pin",
+    "verity_vllm.engine.profiles.vllm_build", "verity_vllm.engine.profiles.row_ids"}
 
 
 #: The unit a package cycle counts these modules and subpackages in (longest prefix wins), whatever package they sit in:
@@ -75,6 +77,8 @@ PACKAGE_OF = {
     "verity_vllm.engine.served_seed": "served_seed",
     "verity_vllm.engine.spec": "pipeline",
     "verity_vllm.llm": "pipeline",
+    "verity_vllm.check.workloads": "workloads",
+    "verity_vllm.engine.profiles.cards": "cards",
 }
 
 

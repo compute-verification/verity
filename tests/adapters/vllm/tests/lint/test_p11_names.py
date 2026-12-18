@@ -3,7 +3,7 @@
 Checked against ``allowlists/p11_names.json``:
 
 * ``module-name`` / ``package-name`` / ``def-name`` / ``class-name`` / ``flag-name`` / ``env-name``: a file, directory,
-  function, class, flag or environment-variable name (``add_argument``, ``config.option`` and its ``env``) with a
+  function, class, flag or environment-variable name (``add_argument``, ``options.option`` and its ``env``) with a
   version or lab token: ``v1``/``v2b``, ``fast``, ``poc``, ``m1``, ``b1``, ``tp2`` or ``G1`` as a whole
   ``_``/``-``/CamelCase-separated token.  Functions decorated with a Definition decorator (``@primitive(...)``) are
   exempt: their name is the hashed Definition name.
@@ -32,7 +32,7 @@ DOC_PATTERNS = (("doc-board-id", "M-nnnn", re.compile(r"\bM-\d{4}\b")),
                 ("doc-round", "R1N", re.compile(r"\bR1\d\b")),
                 ("doc-date", "date", re.compile(r"\b20\d\d-[01]\d-[0-3]\d\b")))
 ENV_CALLS = frozenset({"os.environ.get", "os.getenv", "os.environ.setdefault", "os.environ.pop", "os.putenv"})
-OPTION = "verity_vllm.config.option"
+OPTION = "verity_vllm.options.option"
 
 
 def name_tokens(name: str) -> list[str]:
@@ -133,7 +133,7 @@ def test_detectors_on_examples() -> None:
         "def Gemm_v1(a): return a\n"
         "def build_v2(p, fast=False): return os.environ.get('VERITY_TP2_MODE')\n"
         "class PocRunner: pass\n"
-        "from verity_vllm.config import option\n"
+        "from verity_vllm.options import option\n"
         "class Options:\n"
         "    fast_copy: bool = option('--fast-copy', env='VERITY_M1_DIR', action='store_true', default=False)\n"
     )

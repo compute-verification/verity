@@ -199,7 +199,7 @@ class SeededSampler:
         """(SMS, TPS) of torch's distribution kernels on the record's device: its multiprocessors and threads a multiprocessor."""
         from verity.site.device import load_card, number
 
-        from verity_vllm.config import CARD_FILES
+        from verity_vllm.engine.profiles.cards import CARD_FILES
         from verity_vllm.engine.profiles.devices import card_sku
 
         tp, recorded = target_of(ctx)

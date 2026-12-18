@@ -11,9 +11,8 @@ Checked today, against ``allowlists/p12_shared_keys.json``:
   ``verity/protocols/...``, ``tools/research/...`` or paths under them), which is
   how code identity gets defined outside the one ``code_identity()``.
 
-The row-id grammar's owner is ``config.py``; code identity's, ``pipeline/identity.py``, does not exist yet.  The modules
-that become them (``target_family.py`` into ``config.py``; ``pipeline/source_identity.py`` into
-``identity``) are already exempt.  Not linted: the dtype vocabulary and ``RowSpec``
+The row-id grammar's owner is ``engine/profiles/row_ids.py``; code identity's, ``pipeline/identity.py``, does not exist
+yet, and ``pipeline/source_identity.py``, which becomes it, is already exempt.  Not linted: the dtype vocabulary and ``RowSpec``
 (no single literal shape to scan for), and the rule's test that editing a core file in a temp tree changes the identity.
 """
 from __future__ import annotations
@@ -26,7 +25,7 @@ from . import _ratchet as R
 
 NAME = "p12_shared_keys"
 RULE = "P12 (each shared key has one owner)"
-OWNERS = frozenset({"verity_vllm/config.py", "verity_vllm/pipeline/identity.py", "verity_vllm/target_family.py",
+OWNERS = frozenset({"verity_vllm/engine/profiles/row_ids.py", "verity_vllm/pipeline/identity.py",
                     "verity_vllm/pipeline/source_identity.py"})
 ROW_REGEX = re.compile(r"__\(?(?:\?:)?(?:tp|bi|b|i|o|c)?\(?\\d|__\[\^_\]|\[\^_\]\+__")
 CODE_ROOT = re.compile(r"^(?:\.\./)*(?:(verity_vllm|verity|verity.circuits|verity.circuits.kernels|verity.protocols|research|adapters/vllm|tools/research)(?:/|$)"
@@ -65,7 +64,7 @@ def scan() -> tuple[R.Violation, ...]:
 
 def test_no_new_violations() -> None:
     R.assert_no_new(NAME, scan(), RULE,
-                    "Parse row ids with the one row-id grammar (config) and take code identity from the one "
+                    "Parse row ids with the one row-id grammar (engine/profiles/row_ids.py) and take code identity from the one "
                     "code_identity() over the import closure.")
 
 
@@ -87,4 +86,4 @@ def test_detectors_on_examples() -> None:
                    ("row-id-regex", "__b(\\d+)__"), ("row-id-regex", "__tp(\\d+)__"), ("row-id-split", "split('__')")], got
     good = "MODS = ('verity_vllm.program', 'verity_vllm.check')\nKEY = 'a__b'\nx = name.split('_')\n"
     assert file_violations(good, "verity_vllm/pipeline/x.py") == []
-    assert file_violations(bad, "verity_vllm/target_family.py") == []
+    assert file_violations(bad, "verity_vllm/engine/profiles/row_ids.py") == []

@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from verity_vllm.config import workload_file
+from verity_vllm.check.workloads import workload_file
 from op_circuits.registry import b1
 from verity_vllm.observe.events import (
     DispatchEnter,

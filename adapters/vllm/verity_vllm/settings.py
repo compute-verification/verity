@@ -235,7 +235,7 @@ SETTINGS: dict[str, Setting] = _declare(
     S("VERITY_UNIT_RULE_CACHE", str, None, WHERE, "the host's unit-rule cache directory (`sweep --unit-rule-cache`)"),
     S("VERITY_WORD_CHECK", str, None, VALUE, "the strict word check's widths, X/W"),
     S("VERITY_WORKLOADS", paths, (), WHERE, "directories of row files beside workloads/, os.pathsep-separated: a row id resolves to "
-      "the one file of its name among them (`config.row_file`), whose path and sha256 the row's effective config records"),
+      "the one file of its name among them (`workloads.row_file`), whose path and sha256 the row's effective config records"),
     S("ACQUIRE_MANIFEST", str, None, WHERE, "the path of the row's required-value manifest, which a stage reads where its command "
       "line names none (the row sets it)"),
     S("MATCH_IMPL", str, None, VALUE, "the global match's checker, fast or record (the audit); unset, `global_match`'s default, fast, "

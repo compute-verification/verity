@@ -15,7 +15,8 @@ from dataclasses import asdict, dataclass, replace
 from functools import cache
 from typing import TYPE_CHECKING, Any
 
-from verity_vllm.config import DEFAULT_ROW_PROTOCOLS, VLLM, parse_protocols
+from verity_vllm.program.frontend.protocol_set import DEFAULT_ROW_PROTOCOLS, parse_protocols
+from verity_vllm.engine.profiles.vllm_build import VLLM
 from verity_vllm.program.frontend.compilations import COMPILATIONS
 from verity_vllm.program.frontend.kernel_readback import (  # noqa: F401
     applied_kernels,
@@ -48,7 +49,7 @@ def sha256_hex(b: bytes) -> str:
 def card_facts(sku: str) -> tuple[tuple[int, int], int, str]:
     from verity.site.device import load_architecture, load_card, number
 
-    from verity_vllm.config import CARD_FILES
+    from verity_vllm.engine.profiles.cards import CARD_FILES
     record = load_card(sku, directory=CARD_FILES)
     names = [d["value"] for d in record.get("driver", ())]
     if record.get("kind") != "gpu" or len(names) != 1:
@@ -77,7 +78,7 @@ class TargetProfile:
                            2 on cc 9.x = the labelled "forced FA2 on Hopper" execution (`execution_label` -> `bi-eager-fa2`).
                            The builder reads the instantiated layers' version back and refuses on a mismatch; the eager Match
                            resolver and the collector receive the same object (run header `profile.target`).
-    vllm_revision       -> the running vLLM's version with its commit in it (`config.vllm_revision`) must carry `+g<rev>`, else refused
+    vllm_revision       -> the running vLLM's version with its commit in it (`vllm_build.vllm_revision`) must carry `+g<rev>`, else refused
     numerics_profile    -> the derive vocabulary (`--profile`); already part of the Program's `SRC` static
     compilation         -> the EXECUTION the profile declares (`execution_label` -> `bi-compiled`): None = eager
                            (`enforce_eager=True`, every module forward launches its own kernels); `"piecewise"` = vLLM torch.compile
@@ -156,8 +157,8 @@ class TargetProfile:
                            declared-and-bound, never attested).  `"shared-per-block"` (the default when None, and the one value) binds
                            `ScaledMmFp8BlockSharedScale_v1`: each weight block's K/G products once, read by its G coordinates.  Omitted
                            from `to_json()` when None.
-    protocols           -> the protocol set the run executes (`verity_vllm.protocols`; grammar `config.parse_protocols`).  None =
-                           SPOT alone (`config.DEFAULT_ROW_PROTOCOLS`), the Commit as it has always run.  Declared, it is the
+    protocols           -> the protocol set the run executes (`verity_vllm.protocols`; grammar `protocol_set.parse_protocols`).  None =
+                           SPOT alone (`protocol_set.DEFAULT_ROW_PROTOCOLS`), the Commit as it has always run.  Declared, it is the
                            whole set in its one spelling, SPOT included (a profile is the target of SPOT's Program);
                            the default spelled out is refused (declare None).  The Commit installs the other protocols beside its
                            committer (`protocol_options.at_commit`) and refuses any it cannot trace (an executor needs the Definition

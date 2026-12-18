@@ -65,7 +65,7 @@ inputs = ["verity/lean_process.py", "verity/protocols/proof/spot/verifier/one_st
           # `memory_attester.COMMITTED`), which say whether trusted-device's premise holds
           "tools/verity/cli/verity_cli/configurations.toml",
           # served_piece.py holds the served weights as C* through the vLLM adapter, which imports these
-          "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/config.py",
+          "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/config.py", "adapters/vllm/verity_vllm/engine/profiles/cards.py", "adapters/vllm/verity_vllm/program/frontend/protocol_set.py", "adapters/vllm/verity_vllm/engine/profiles/row_ids.py", "adapters/vllm/verity_vllm/check/__init__.py", "adapters/vllm/verity_vllm/check/workloads.py", "adapters/vllm/verity_vllm/engine/profiles/vllm_build.py", "adapters/vllm/verity_vllm/engine/profiles/engine_pin.py", "adapters/vllm/verity_vllm/options.py",
           "adapters/vllm/verity_vllm/settings.py", "tools/config/verity_config/verity_settings.py", "adapters/vllm/verity_vllm/records/__init__.py",
           "adapters/vllm/verity_vllm/records/fields.py",
           "adapters/vllm/verity_vllm/engine/__init__.py",

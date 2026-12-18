@@ -1,6 +1,6 @@
 # verity-vllm
 
-The vLLM integration (`verity_vllm`) serves vLLM under Verity. It pins one vLLM engine (`config.VLLM`) and serves it
+The vLLM integration (`verity_vllm`) serves vLLM under Verity. It pins one vLLM engine (`vllm_build.VLLM`) and serves it
 through a committing OpenAI-compatible endpoint. While vLLM serves, the endpoint commits every value the proofs need where
 vLLM computes it. It groups the engine's steps into windows and seals each closed window for a later audit. Before
 serving, `predict` derives the workload's Programs from the workload alone, the Build of record the endpoint commits
@@ -113,7 +113,7 @@ One line for each subpackage of `verity_vllm/`, and for what sits beside it:
 ~~~text
 verity_vllm/
   llm.py             LLM, the pinned engine as a library
-  config.py          workload files, checkpoint pins, protocol names; settings.py: every environment variable it reads
+  config.py          a row's config (RowConfig); options.py: the subcommands' options; settings.py: every environment variable
   errors.py, log.py  the one refusal type (Refused); the logger every library module logs through (init_logger)
   target_family.py   the target-family preflight: a workload's device class, held against its Build and its pod's GPU
   gc_tuning.py       the cyclic collector's thresholds for the offline analysis processes
@@ -132,7 +132,7 @@ verity_vllm/
   records/           typed stage records, one for each kind one stage writes and another reads
   ops/, pins/        pod scripts (pod_bootstrap.sh builds a GPU node's runtime at the pin, vllm_env.sh the environment
                      of another build of engine.stock.BUILDS beside it); each workload's served pin per device
-workloads/           workload files, each a fixture in the evidence store, read through config.workload_file
+workloads/           workload files, each a fixture in the evidence store, read through check.workloads.workload_file
 manifests/           checkpoint pins (checkpoints.json), workloads of record (records.json), Definitions, capture maps
 tools/               scripts run by path: ratchet_gate.py
 ~~~

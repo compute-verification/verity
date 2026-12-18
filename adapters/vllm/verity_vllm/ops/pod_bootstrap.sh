@@ -136,7 +136,7 @@ for CASE in "${CASE_LIST[@]}"; do
 import hashlib, json, os, sys, time
 from pathlib import Path
 case, manifest, staged = sys.argv[1], sys.argv[2], Path(sys.argv[3])
-from verity_vllm.config import checkpoint_entries, checkpoints_hf_home   # the manifest and its sibling manifests (checkpoints-int8.json)
+from verity_vllm.engine.profiles.engine_pin import checkpoint_entries, checkpoints_hf_home   # the manifest and its sibling manifests (checkpoints-int8.json)
 entries = checkpoint_entries(manifest)
 pins_home, hf_home = checkpoints_hf_home(), os.environ["HF_HOME"]
 def here(e):   # a pin's snapshot in this HF_HOME: the pins name their own cache (`hf_home`); a pin held outside it (GLM53's) is read from this HF_HOME's hub where it is not at its own path

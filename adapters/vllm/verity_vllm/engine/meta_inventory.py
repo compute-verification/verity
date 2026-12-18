@@ -31,7 +31,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Literal
 
-from verity_vllm.config import option
+from verity_vllm.options import option
 from verity_vllm.engine import env as engine_env
 from verity_vllm.engine import hooks
 from verity_vllm.records.schema_ids import META_INVENTORY_SCHEMA

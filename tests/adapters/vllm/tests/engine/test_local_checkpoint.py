@@ -1,10 +1,10 @@
-"""A node-local checkpoint pinned by its content (`config.CONTENT`): it resolves where its files hash to its pin's revision,
+"""A node-local checkpoint pinned by its content (`engine_pin.CONTENT`): it resolves where its files hash to its pin's revision,
 and its build refuses it by name where they don't."""
 import json
 
 import pytest
 
-from verity_vllm.config import CONTENT, EnginePin, checkpoint_digest
+from verity_vllm.engine.profiles.engine_pin import CONTENT, EnginePin, checkpoint_digest
 from verity_vllm.engine.engine_profile import checkpoint_for
 
 

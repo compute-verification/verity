@@ -233,7 +233,7 @@ stamp() {
 vllm_arch() {
   (cd "$VLLM_T" && if [ -n "$1" ]; then export CARD_SKU=$1; else unset CARD_SKU; fi
    "$PY" -c 'from verity_vllm import settings
-from verity_vllm.config import cuda_arch
+from verity_vllm.engine.profiles.cards import cuda_arch
 try:
     print(cuda_arch(settings.card_sku()))
 except ValueError as e:

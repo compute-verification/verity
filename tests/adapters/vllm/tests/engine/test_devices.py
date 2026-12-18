@@ -1,11 +1,8 @@
-"""`verity_vllm.engine.profiles.devices.device_name`: the name a GPU of a workload's row class reports, read from the
-workload's sweep plan and the card record whose `short` is the class; None where the plan, its row id or the class's record is
-absent."""
+"""`verity_vllm.engine.profiles.devices.device_name_of_row`: the name a GPU of a row's class reports, read from the card record
+whose `short` is the class; None where the row id or the class's record is absent."""
 from __future__ import annotations
 
-import json
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -16,14 +13,7 @@ H100_ROW = "llama32-1b__bf16__h100__tp1__b4__i256__o32__mixed__greedy__bi-eager"
 L40S_ROW = "smollm2-135m__bf16__l40s__tp1__b1__i256__o32"
 
 
-def _workload(tmp_path: Path, doc: dict[str, Any]) -> str:
-    path = tmp_path / "workload.json"
-    path.write_text(json.dumps(doc))
-    return str(path)
-
-
-def test_a_listed_class_reports_its_devices_name(tmp_path: Path) -> None:
-    assert devices.device_name(_workload(tmp_path, {"sweep": {"row_id": H200_ROW}})) == "NVIDIA H200"
+def test_a_listed_class_reports_its_devices_name() -> None:
     assert devices.device_name_of_row(H200_ROW) == "NVIDIA H200"
     assert devices.device_name_of_row(H100_ROW) == "NVIDIA H100 80GB HBM3"
 

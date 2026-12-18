@@ -83,7 +83,7 @@ inputs = ["verity/lean_process.py", "verity/protocols/accounting/memory/poub/pro
           # test_challengers.py: challengers.Gate against the auditor device's gate, its sessions served by serve.py
           "verity/protocols/run/verifier/live_challenger/auditor.py", "verity/protocols/run/verifier/live_challenger/host.json", "verity/protocols/run/verifier/live_challenger/serve.py",
           "tests/verity/protocols/run/verifier/live_challenger/stub_serve.py",
-          "adapters/vllm/verity_vllm/settings.py", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/config.py",
+          "adapters/vllm/verity_vllm/settings.py", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/config.py", "adapters/vllm/verity_vllm/program/frontend/protocol_set.py", "adapters/vllm/verity_vllm/check/__init__.py", "adapters/vllm/verity_vllm/check/workloads.py", "adapters/vllm/verity_vllm/options.py",
           "adapters/vllm/verity_vllm/engine",
           "verity/protocols/__init__.py",
           # auditor_line.py: a line whose summed error is 1 or more holds no share, by the reporting grid's one rule

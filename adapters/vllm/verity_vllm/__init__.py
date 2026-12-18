@@ -13,14 +13,14 @@ from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from verity_vllm.config import EnginePin
+    from verity_vllm.engine.profiles.engine_pin import EnginePin
     from verity_vllm.program.frontend.target_profile import TargetProfile
 
 __version__ = "0.1.0"
 
 __all__ = ["EnginePin", "TargetProfile"]
 
-_HOME = {"EnginePin": "verity_vllm.config", "TargetProfile": "verity_vllm.program.frontend.target_profile"}
+_HOME = {"EnginePin": "verity_vllm.engine.profiles.engine_pin", "TargetProfile": "verity_vllm.program.frontend.target_profile"}
 
 
 def __getattr__(name: str) -> Any:

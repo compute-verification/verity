@@ -30,7 +30,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.config import row_world
+from verity_vllm.engine.profiles.row_ids import row_world
 from verity_vllm.engine import env as engine_env
 from verity_vllm.engine.profiles import transport
 from verity_vllm.records.schema_ids import SERVED_SWITCHES_SCHEMA

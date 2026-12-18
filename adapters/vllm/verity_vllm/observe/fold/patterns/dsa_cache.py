@@ -8,7 +8,8 @@ from functools import cache
 
 from verity.site.device import load_card, number
 
-from verity_vllm.config import CARD_FILES
+from verity_vllm.check.workloads import stored_workloads
+from verity_vllm.engine.profiles.cards import CARD_FILES
 from verity_vllm.engine.profiles.devices import card_sku
 from verity_vllm.engine.profiles.engine_classes import devices
 from verity_vllm.observe.events import ViewDesc
@@ -22,7 +23,8 @@ from verity_vllm.observe.fold.tree import TreeNode
 @cache
 def record_sms() -> tuple[int, ...]:
     """The SM counts of class G's cards (`engine_classes.devices`): the launches GLM-5.3's split plans are pinned to."""
-    return tuple(sorted({int(number(load_card(str(card_sku(d)), directory=CARD_FILES)["sm"]["count"])) for d in devices("G")}))
+    cards = devices("G", tuple(stored_workloads()))
+    return tuple(sorted({int(number(load_card(str(card_sku(d)), directory=CARD_FILES)["sm"]["count"])) for d in cards}))
 
 
 def _module(node: TreeNode) -> str:

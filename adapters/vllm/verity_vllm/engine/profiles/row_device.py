@@ -1,23 +1,14 @@
 """The device a workload id names and the target block a row declares: the device-class reading of a row id."""
 from __future__ import annotations
 
-import re
 from typing import Any
 
-from verity_vllm.config import RowEngine, UsageError, target_cc, target_num_sms
+from verity_vllm.config import RowEngine
+from verity_vllm.engine.profiles.cards import target_cc, target_num_sms
+from verity_vllm.engine.profiles.row_ids import device_token_of_row
+from verity_vllm.options import UsageError
 
-__all__ = ["declared_profile", "device_token_of_row", "row_family"]
-
-_ROW_RE = re.compile(r"^[^_]+(?:_[^_]+)*__[^_]+__([a-z0-9]+)__tp\d+__")
-
-
-def device_token_of_row(row_id: str) -> str | None:
-    """`smollm2-135m__bf16__l40s__tp1__b1__...` -> `l40s`; None when the id does not carry the grammar."""
-    parts = row_id.split("__")
-    if len(parts) >= 4 and parts[3].startswith("tp"):
-        return parts[2]
-    m = _ROW_RE.match(row_id)
-    return m.group(1) if m else None
+__all__ = ["declared_profile", "row_family"]
 
 
 def row_family(row_id: str) -> tuple[str | None, tuple[int, int] | None]:

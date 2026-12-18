@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from verity_vllm import settings
-from verity_vllm.config import CONTENT, checkpoint_digest, checkpoint_entries, checkpoints_hf_home
+from verity_vllm.engine.profiles.engine_pin import CONTENT, checkpoint_digest, checkpoint_entries, checkpoints_hf_home
 from verity_vllm.engine import env, handle
 from verity_vllm.engine.profiles.cases import CASES
 from verity_vllm.log import init_logger

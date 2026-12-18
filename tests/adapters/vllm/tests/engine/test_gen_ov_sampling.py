@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from verity_vllm.config import workload_file
+from verity_vllm.check.workloads import workload_file
 
 PROFILES = Path(__file__).resolve().parents[5] / "adapters" / "vllm" / "workloads"
 B1 = ["temp07", "topk50", "topp09", "topk50_topp09", "n2", "2req_seeds", "noseed", "combo", "mixed"]

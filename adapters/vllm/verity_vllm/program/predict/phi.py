@@ -118,7 +118,8 @@ def hf_config_path(hf_home: str, repo: str, revision: str) -> str:
 def phi_of(rec: dict, *, hf_home: str | None = None, config: str | None = None) -> Phi:
     """φ from a row's declared inputs: never a Build output (the traced Programs are what φ's prediction is scored against).  The
     checkpoint's `config.json` is `config`, else the pinned snapshot's under `hf_home`."""
-    from verity_vllm.config import DTYPES, RowEngine, RowId
+    from verity_vllm.config import DTYPES, RowEngine
+    from verity_vllm.engine.profiles.row_ids import RowId
     from verity_vllm.engine.profiles.devices import card_sku, device_name_of_row
     from verity_vllm.engine.profiles.row_device import declared_profile
 
@@ -171,9 +172,10 @@ def sampling_of(w: dict, phi: Phi) -> dict:
 
 
 def workload_phi(row: str, case: str) -> Phi:
-    """The φ of a workload of record (`config.row_file`, fetched when absent), its checkpoint's config.json the package's
+    """The φ of a workload of record (`workloads.row_file`, fetched when absent), its checkpoint's config.json the package's
     pinned copy (`hf_configs/<case>.config.json`), as `phi_of` makes it."""
-    from verity_vllm.config import RowEngine, row_file
+    from verity_vllm.config import RowEngine
+    from verity_vllm.check.workloads import row_file
     from verity_vllm.engine.profiles.dense_generic import HF_CONFIG_DIR
     w = json.loads(row_file(row).read_text())
     home = Path(tempfile.mkdtemp(prefix="step-needs-hf-"))

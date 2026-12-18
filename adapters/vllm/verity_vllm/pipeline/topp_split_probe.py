@@ -32,7 +32,7 @@ from typing import Any, Literal
 
 import numpy as np
 
-from verity_vllm.config import option
+from verity_vllm.options import option
 from verity_vllm.log import write
 
 __all__ = ["COMMANDS", "main"]
