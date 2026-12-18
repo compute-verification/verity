@@ -2,49 +2,77 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import math
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, NoReturn
 
 from ..configuration import Checkpoint
+from ..errors import Refused
+from .architectures import ARCHITECTURES, VOCAB_PADDING, Architecture, Derived
+
+
+@dataclass(frozen=True, kw_only=True)
+class Llama3Scaling:
+    """The wavelength blend of Llama 3's rotary frequencies."""
+
+    factor: float
+    low_freq_factor: float
+    high_freq_factor: float
+    original_positions: int
 
 
 @dataclass(frozen=True, kw_only=True)
 class Rope:
-    """Rotary position embedding over ``dim`` dimensions at ``base``; ``interleaved`` pairs adjacent dimensions."""
+    """Rotary position embedding over the first ``dim`` dimensions of a head at ``base``, its table over
+    ``positions`` positions; ``interleaved`` pairs adjacent dimensions, else the two halves."""
 
     base: float
     dim: int
     interleaved: bool
+    positions: int
+    scaling: Llama3Scaling | None
 
 
 @dataclass(frozen=True, kw_only=True)
 class WeightFormat:
-    """How the checkpoint stores its linear weights: ``block`` is the (rows, columns) a scale covers, None unscaled."""
+    """How the checkpoint stores its weights: ``dtype`` its unquantized tensors; ``block`` the (rows, columns) one
+    scale covers where its linears are float8_e4m3fn with float32 block scales, None where they are ``dtype``."""
 
-    dtype: Literal["bfloat16", "float8_e4m3fn"]
+    dtype: Literal["bfloat16", "float16"]
     block: tuple[int, int] | None
 
 
 @dataclass(frozen=True, kw_only=True)
 class Attention:
-    """Grouped-query attention at the rank: its own ``heads`` and ``kv_heads``."""
+    """Grouped-query attention at the rank: its own ``heads`` and ``kv_heads``; ``bias`` on the q/k/v projection,
+    ``out_bias`` on the output's; ``window`` the keys a query sees, None for all; ``softcap`` the logits' cap, None for
+    none; ``scale`` the logits' scale."""
 
     heads: int
     kv_heads: int
     head_dim: int
     qk_norm: Literal["none", "head", "all"]
     bias: bool
+    out_bias: bool
+    window: int | None
+    softcap: float | None
+    scale: float
 
 
 @dataclass(frozen=True, kw_only=True)
 class Indexer:
     """Sparse attention's key selector: ``topk`` keys a query; ``own`` is False where the layer reuses an earlier
-    layer's selection."""
+    layer's selection; ``eps`` its key norm's."""
 
     heads: int
     dim: int
     topk: int
     own: bool
+    interleaved: bool
+    eps: float
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -57,20 +85,24 @@ class SparseMLA:
     rope: int
     nope: int
     v_head: int
+    scale: float
     indexer: Indexer
 
 
 @dataclass(frozen=True, kw_only=True)
 class MLP:
+    """``width`` at the rank; ``gated`` multiplies the activation of one projection by another."""
+
     width: int
-    activation: Literal["silu", "gelu"]
+    activation: Literal["silu", "gelu", "gelu_tanh"]
+    gated: bool
     bias: bool
 
 
 @dataclass(frozen=True, kw_only=True)
 class MoE:
-    """Routed experts, ``topk`` a token among ``experts``, with ``shared`` shared experts; ``width`` is an expert's at
-    the rank."""
+    """Routed experts, ``topk`` a token among ``experts``, their weights times ``scale``, with ``shared`` shared
+    experts; ``width`` is an expert's at the rank."""
 
     experts: int
     topk: int
@@ -83,28 +115,275 @@ class MoE:
 
 @dataclass(frozen=True, kw_only=True)
 class Layer:
+    """``norms`` 4 also norms each block's output; ``parallel`` where both blocks read the layer's input."""
+
     attention: Attention | SparseMLA
     ffn: MLP | MoE
+    norms: Literal[2, 4]
+    parallel: bool
 
 
 @dataclass(frozen=True, kw_only=True)
 class Model:
-    """One checkpoint at rank ``rank`` of ``world``; ``draft`` is the layer that drafts tokens, None without one."""
+    """One checkpoint at rank ``rank`` of ``world``; ``draft`` is the layer that drafts tokens, None without one.
+    ``vocab_rows`` are the rank's rows of the embedding and LM head; ``embed_scale`` multiplies the embedding by
+    sqrt(hidden); ``logit_softcap`` caps the logits, None for none."""
 
     architecture: str
     vocab: int
+    vocab_rows: int
     hidden: int
     layers: tuple[Layer, ...]
     draft: Layer | None
     tied_embeddings: bool
     eps: float
+    norm: Literal["rms", "rms_plus_one", "layer"]
+    embed_scale: bool
+    logit_softcap: float | None
     rope: Rope
     weights: WeightFormat
     world: int
     rank: int
 
 
+def _refuse(detail: str) -> NoReturn:
+    raise Refused("undescribed-model", detail)
+
+
+class _Reader:
+    def __init__(self, config: Mapping[str, object], arch: Architecture) -> None:
+        self.config, self.arch = config, arch
+
+    def raw(self, key: str) -> object:
+        value: object = self.config
+        for part in key.split("."):
+            value = value.get(part) if isinstance(value, Mapping) else None
+        return value
+
+    def get(self, field: str) -> object:
+        key = self.arch.keys[field]
+        for k in key.keys:
+            if (value := self.raw(k)) is not None:
+                return value
+        if key.fallback is None:
+            _refuse(f"config.json states none of {', '.join(key.keys)}")
+        return key.fallback
+
+    def integer(self, field: str) -> int:
+        value = self.get(field)
+        if type(value) is not int:
+            _refuse(f"{field} is {value!r}, not an integer")
+        return value
+
+    def number(self, field: str) -> float:
+        value = self.get(field)
+        if type(value) not in (int, float):
+            _refuse(f"{field} is {value!r}, not a number")
+        return float(value)  # type: ignore[arg-type]
+
+    def flag(self, field: str) -> bool:
+        value = self.get(field)
+        if type(value) is not bool:
+            _refuse(f"{field} is {value!r}, not a boolean")
+        return value
+
+
+_ACTIVATIONS: Mapping[str, Literal["silu", "gelu", "gelu_tanh"]] = {
+    "silu": "silu", "gelu": "gelu", "gelu_pytorch_tanh": "gelu_tanh"}
+_DTYPES: Mapping[object, Literal["bfloat16", "float16"]] = {"bfloat16": "bfloat16", "float16": "float16"}
+
+
+def _split(total: int, world: int, what: str) -> int:
+    if total % world:
+        raise Refused("indivisible", f"{what} = {total} among {world} ranks")
+    return total // world
+
+
+def expert_block(block: int, width: int, hidden: int) -> int:
+    """The block of a rank's FP8 expert scales, vLLM's refine_fp8_moe_block_shape: the checkpoint's where it divides
+    the expert width at the rank, else gcd(block, width, hidden) when at least 32. Refused ``indivisible`` else."""
+    if width % block == 0:
+        return block
+    if (g := math.gcd(block, width, hidden)) < 32:
+        raise Refused("indivisible", f"the experts' width {width} at the rank has no FP8 scale block (gcd {g})")
+    return g
+
+
+def _weights(r: _Reader, moe: bool) -> WeightFormat:
+    dtype = _DTYPES.get(r.get("dtype"))
+    if dtype is None:
+        _refuse(f"dtype {r.get('dtype')!r}")
+    q = r.raw("quantization_config")
+    if q is None:
+        return WeightFormat(dtype=dtype, block=None)
+    if not isinstance(q, Mapping):
+        _refuse(f"quantization_config {q!r}")
+    stated = {k: q.get(k) for k in ("quant_method", "fmt", "activation_scheme")}
+    if stated != {"quant_method": "fp8", "fmt": "e4m3", "activation_scheme": "dynamic"}:
+        _refuse(f"quantization {stated}: only block-scaled dynamic e4m3 FP8 is described")
+    block = q.get("weight_block_size")
+    if not (isinstance(block, list) and len(block) == 2 and block[0] == block[1] and type(block[0]) is int
+            and block[0] > 0 and block[0] % 32 == 0):
+        _refuse(f"weight_block_size {block!r} is not a square block of a multiple of 32")
+    kept = q.get("modules_to_not_convert") or []
+    assert isinstance(kept, list)
+    allowed = ("lm_head", "embed_tokens", "norm", "norm.bias", "e_score_correction_bias", *r.arch.unquantized)
+    mixed = [m for m in kept if not (isinstance(m, str) and (m.endswith(allowed) or (moe and m.endswith("mlp.gate"))))]
+    if mixed:
+        _refuse(f"modules_to_not_convert keeps linears unquantized: {mixed[:3]}")
+    for suffix in r.arch.unquantized:
+        if not any(isinstance(m, str) and m.endswith(suffix) for m in kept):
+            _refuse(f"an FP8 {suffix}, which vLLM builds unquantized")
+    if moe and sum(1 for m in kept if isinstance(m, str) and m.endswith("mlp.gate")) < r.integer("layers") - (
+            r.integer("dense_layers") if r.arch.ffn == "mlp_then_moe" else 0):
+        _refuse("an FP8 MoE router, which vLLM builds unquantized")
+    return WeightFormat(dtype=dtype, block=(block[0], block[0]))
+
+
+def _rope(r: _Reader, head_dim: int) -> Rope:
+    scaling = r.raw("rope_scaling") or r.raw("rope_parameters")
+    kind = scaling.get("rope_type", scaling.get("type", "default")) if isinstance(scaling, Mapping) else "default"
+    llama3 = None
+    if kind == "llama3" and r.arch.attention == "gqa":
+        assert isinstance(scaling, Mapping)
+        stated = [scaling.get(k) for k in ("factor", "low_freq_factor", "high_freq_factor")]
+        original = scaling.get("original_max_position_embeddings")
+        if not all(type(v) in (int, float) for v in stated) or type(original) is not int:
+            _refuse(f"llama3 rope scaling {dict(scaling)!r}")
+        factor, low, high = (float(v) for v in stated)  # type: ignore[arg-type]
+        llama3 = Llama3Scaling(factor=factor, low_freq_factor=low, high_freq_factor=high, original_positions=original)
+    elif kind != "default":
+        _refuse(f"rope_type {kind!r}")
+    dim = r.integer("rope") if r.arch.attention == "sparse_mla" else int(head_dim * r.number("rope_fraction"))
+    return Rope(base=r.number("theta"), dim=dim, interleaved=r.arch.rope_interleaved, positions=r.integer("positions"),
+                scaling=llama3)
+
+
+def _gqa(r: _Reader, world: int) -> tuple[Attention, ...]:
+    heads, kv = r.integer("heads"), r.integer("kv_heads")
+    derived = r.get("head_dim")
+    head_dim = r.integer("hidden") // heads if isinstance(derived, Derived) else r.integer("head_dim")
+    softcap = r.number("softcap") if "softcap" in r.arch.keys else 0.0
+    scale = (r.number("query_scalar") if "query_scalar" in r.arch.keys else head_dim) ** -0.5
+    window = r.integer("window") if r.arch.window != "none" else 0
+    types = r.raw("layer_types")
+
+    def attention(layer: int) -> Attention:
+        if isinstance(types, list):
+            slides = types[layer] == "sliding_attention"
+        else:
+            slides = r.arch.window == "all" or layer % 2 == 0
+        return Attention(heads=_split(heads, world, "num_attention_heads"),
+                         kv_heads=1 if kv < world and world % kv == 0 else _split(kv, world, "num_key_value_heads"),
+                         head_dim=head_dim, qk_norm=r.arch.qk_norm, bias=r.flag("qkv_bias"), out_bias=r.flag("o_bias"),
+                         window=window if window and slides else None, softcap=softcap or None, scale=scale)
+
+    if isinstance(types, list) and len(types) < r.integer("layers"):
+        _refuse(f"layer_types has {len(types)} entries for {r.integer('layers')} layers")
+    return tuple(attention(layer) for layer in range(r.integer("layers")))
+
+
+def _sparse_mla(r: _Reader, world: int, layers: int) -> Mapping[int, SparseMLA]:
+    freq, offset = r.integer("index_freq"), r.integer("index_offset")
+    own = {layer: max(layer - offset + 1, 0) % freq == 0 for layer in range(layers)}
+    stated = r.get("indexer_types")
+    if isinstance(stated, list) and [kind == "full" for kind in stated[:r.integer("layers")]] != [
+            own[layer] for layer in range(r.integer("layers"))]:
+        _refuse("indexer_types disagrees with index_topk_freq and index_skip_topk_offset, which vLLM reads")
+    nope, rope = r.integer("nope"), r.integer("rope")
+    return {layer: SparseMLA(heads=_split(r.integer("heads"), world, "num_attention_heads"), q_latent=r.integer("q_latent"),
+                             kv_latent=r.integer("kv_latent"), rope=rope, nope=nope, v_head=r.integer("v_head"),
+                             scale=(nope + rope) ** -0.5,
+                             indexer=Indexer(heads=r.integer("index_heads"), dim=r.integer("index_dim"),
+                                             topk=r.integer("index_topk"), own=own[layer],
+                                             interleaved=r.flag("index_interleaved"), eps=r.number("index_eps")))
+            for layer in range(layers)}
+
+
+def _mlp(r: _Reader, world: int) -> MLP:
+    activation = _ACTIVATIONS.get(str(r.get("activation")))
+    if activation is None:
+        _refuse(f"hidden activation {r.get('activation')!r}")
+    return MLP(width=_split(r.integer("width"), world, "intermediate_size"), activation=activation, gated=r.arch.gated,
+               bias=r.flag("mlp_bias"))
+
+
+def _moe(r: _Reader, world: int) -> MoE:
+    assert r.arch.router is not None
+    return MoE(experts=r.integer("experts"), topk=r.integer("topk"), scale=r.number("routed_scale"),
+               width=_split(r.integer("moe_width"), world, "the experts' width"), shared=r.integer("shared"),
+               renormalize=r.flag("renormalize"), router=r.arch.router)
+
+
 def describe(config_json: bytes, checkpoint: Checkpoint, world: int, rank: int) -> Model:
     """The model ``config_json`` states, at ``rank`` of ``world``. Refused ``undescribed-model`` for a config.json that
     is not ``checkpoint``'s or that no architecture describes, naming the key, and ``indivisible`` naming the width."""
-    raise NotImplementedError
+    if hashlib.sha512(config_json).hexdigest() != checkpoint.config_sha512:
+        _refuse(f"config.json is not {checkpoint.repo}'s at {checkpoint.revision}")
+    if not 0 <= rank < world:
+        raise Refused("configuration-malformed", f"rank {rank} of {world}")
+    try:
+        config = json.loads(config_json)
+    except ValueError as e:
+        _refuse(f"config.json is not JSON: {e}")
+    if not isinstance(config, dict):
+        _refuse("config.json is not an object")
+    arch = ARCHITECTURES.get(str(config.get("model_type")))
+    if arch is None:
+        _refuse(f"model_type {config.get('model_type')!r}")
+    if config.get("architectures") != [arch.vllm_class]:
+        _refuse(f"architectures {config.get('architectures')!r} for model_type {arch.model_type!r}")
+    for key, values in arch.requires.items():
+        if not any(config.get(key) == v and type(config.get(key)) is type(v) for v in values):
+            _refuse(f"{key} = {config.get(key)!r}")
+    r = _Reader(config, arch)
+    n = r.integer("layers")
+    draft_layers = r.integer("draft_layers") if "draft_layers" in arch.keys else 0
+    if draft_layers > 1:
+        _refuse(f"{draft_layers} draft layers")
+    attentions: Mapping[int, Attention | SparseMLA]
+    if arch.attention == "sparse_mla":
+        attentions = _sparse_mla(r, world, n + draft_layers)
+        head_dim = 0
+    else:
+        attentions = dict(enumerate(_gqa(r, world)))
+        head_dim = next(iter(attentions.values())).head_dim  # type: ignore[union-attr]
+    first_moe = {"mlp": n, "moe": 0, "mlp_then_moe": r.integer("dense_layers") if arch.ffn == "mlp_then_moe" else 0}[arch.ffn]
+    mlp = _mlp(r, world) if first_moe else None
+    moe = _moe(r, world) if first_moe < n or draft_layers else None
+    parallel = r.flag("parallel") if "parallel" in arch.keys else False
+
+    def layer(i: int) -> Layer:
+        ffn = mlp if i < first_moe else moe
+        assert ffn is not None
+        return Layer(attention=attentions[i], ffn=ffn, norms=arch.norms, parallel=parallel)
+
+    weights = _weights(r, moe is not None)
+    if weights.block is not None:
+        _fp8_divides(weights.block[0], r, attentions[0], mlp, moe)
+    vocab = r.integer("vocab")
+    final = r.number("final_softcap") if "final_softcap" in arch.keys else 0.0
+    return Model(architecture=arch.model_type, vocab=vocab, hidden=r.integer("hidden"),
+                 vocab_rows=_split(-(-vocab // VOCAB_PADDING) * VOCAB_PADDING, world, "the padded vocabulary"),
+                 layers=tuple(layer(i) for i in range(n)), draft=layer(n) if draft_layers else None,
+                 tied_embeddings=r.flag("tied"), eps=r.number("eps"), norm=arch.norm, embed_scale=arch.embed_scale,
+                 logit_softcap=final or None, rope=_rope(r, head_dim), weights=weights, world=world, rank=rank)
+
+
+def _fp8_divides(block: int, r: _Reader, attention: Attention | SparseMLA, mlp: MLP | None, moe: MoE | None) -> None:
+    """vLLM's FP8 linear needs each input width at the rank to be a whole number of blocks."""
+    widths = {"hidden_size": r.integer("hidden")}
+    if isinstance(attention, SparseMLA):
+        widths |= {"q_lora_rank": attention.q_latent, "kv_lora_rank": attention.kv_latent,
+                   "the heads' values": attention.heads * attention.v_head}
+    else:
+        widths["the heads' width"] = attention.heads * attention.head_dim
+    if mlp is not None:
+        widths["intermediate_size at the rank"] = mlp.width
+    if moe is not None and moe.shared:
+        widths["the shared experts' width at the rank"] = moe.width * moe.shared
+    for what, width in widths.items():
+        if width % block:
+            raise Refused("indivisible", f"{what} = {width} is not a whole number of FP8 blocks of {block}")
+    if moe is not None:
+        expert_block(block, moe.width, r.integer("hidden"))
