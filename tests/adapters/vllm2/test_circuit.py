@@ -14,13 +14,13 @@ from verity_vllm2.advice import Boundary
 from verity_vllm2.compiler import circuit as C
 from verity_vllm2.compiler.plan import (Advised, CallId, Carried, Output, Planned, Slice, StepPlan, Tokens, Weights)
 from verity_vllm2.errors import Refused
-from verity_vllm2.kernels.kernel import Call, Entry, GridRule, Launch, Operation, Signature
+from verity_vllm2.kernels.kernel import Call, Entry, Launch, Operation, Signature
 from verity_vllm2.model.weights import Region
 
 GEMM16 = (G.Gemm, {"K": 16, "N": 256, **G.GEMM_AMPERE})
 NORM = (AR.AllReduceRmsNormMnnvl, {"WORLD": 2, "N": 256, "SHOT": 1, "CLUSTER": 1, "EPS": 1e-5, "FMA": True})
 GEMM8 = (G.Gemm, {"K": 256, "N": 8, **G.GEMM_AMPERE})
-SIG = Signature(symbol="k", entry=Entry.DISPATCHER, constants={}, warps=None, grid=GridRule.TOKENS, writes=(), scratch=(),
+SIG = Signature(symbol="k", entry=Entry.DISPATCHER, constants={}, warps=None, grid=(), writes=(), scratch=(),
                 hardware_order=None)
 
 

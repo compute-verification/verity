@@ -66,7 +66,8 @@ VIEWS = frozenset({
 })
 """Aliases: the results lie in the arguments' allocations. One that returns a fresh allocation copied (a reshape of a
 view no strides express) and is a copy from ``self``."""
-ALLOCATIONS = frozenset({"aten.empty", "aten.empty_like", "aten.empty_strided", "aten.empty_permuted", "aten.new_empty"})
+ALLOCATIONS = frozenset({"aten.empty", "aten.empty_like", "aten.empty_strided", "aten.empty_permuted", "aten.new_empty",
+                         "aten.new_empty_strided"})
 FILLS = frozenset({
     "aten.zeros", "aten.zeros_like", "aten.ones", "aten.ones_like", "aten.full", "aten.full_like", "aten.new_zeros",
     "aten.new_ones", "aten.new_full", "aten.zero_", "aten.fill_",
@@ -116,9 +117,23 @@ def align(plan: StepPlan, rank: int, seen: Sequence[Observed]) -> Alignment:
     return Alignment(step=plan.step, rank=rank, ports=ports, observed=tuple(observed))
 
 
-def _skipped(op: Observed, log: list[_Write], where: str) -> bool:
-    """Whether ``op`` computes nothing; its effect on storage, if any, is entered in ``log``."""
+def computes(op: Observed) -> bool:
+    """Whether ``op`` is a launch the plan names: anything but a view, an allocation, a fill, metadata or a copy that
+    keeps the dtype. A launch's index among those of its step and rank is its planned index (a `values.Moment`'s)."""
     if op.entry is not Entry.DISPATCHER:
+        return True
+    name = op.symbol.rsplit(".", 1)[0]
+    if name in METADATA or name in VIEWS or name in ALLOCATIONS or name in FILLS:
+        return False
+    if name in COPIES:
+        source, destination = (op.arguments.get(k) for k in COPIES[name])
+        return source is None or destination is None or source.dtype != destination.dtype
+    return True
+
+
+def _skipped(op: Observed, log: list[_Write], where: str) -> bool:
+    """Whether ``op`` computes nothing (`computes`); its effect on storage, if any, is entered in ``log``."""
+    if computes(op):
         return False
     name = op.symbol.rsplit(".", 1)[0]
     args = op.arguments
@@ -137,8 +152,6 @@ def _skipped(op: Observed, log: list[_Write], where: str) -> bool:
         return True
     if name in COPIES:
         source, destination = (_need(args, k, op, where) for k in COPIES[name])
-        if source.dtype != destination.dtype:
-            return False
         if _canonical(source) != _canonical(destination):
             log.append(_Write(destination, None, "", source, op.symbol))
         return True

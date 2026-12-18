@@ -32,9 +32,12 @@ _D9105EA80 = "d9105ea8001e0a6d77a96327d17515bb5791fb36"
 _CORE = "vllm.v1.engine.core"
 _SCHEDULER = "vllm.v1.core.sched.scheduler"
 _DSA = "vllm.models.deepseek_v32.attention"
+_RUNNER = "vllm.v1.worker.gpu.model_runner"
+_ATTENTION = "vllm.model_executor.layers.attention.attention"
+_MOE = "vllm.model_executor.layers.fused_moe.runner.moe_runner"
 
 
-def _at(role: str, module: str, attribute: str, kind: Literal["around", "entry", "pin"]) -> HookSite:
+def _at(role: str, module: str, attribute: str, kind: Literal["around", "pin", "phase", "entry", "reenter"]) -> HookSite:
     return HookSite(build=_D9105EA80, role=role, module=module, attribute=attribute, kind=kind)
 
 
@@ -54,14 +57,13 @@ SITES: tuple[HookSite, ...] = (
     _at("dsa-eager", _DSA, "DeepseekV32Attention._sparse_indexer_and_attn", "pin"),
     _at("dsa-draft-topk", "vllm.models.deepseek_v32.nvidia.mtp", "DeepseekV32MultiTokenPredictor.compact_topk_indices",
         "pin"),
-    _at("triton.launch", "triton.runtime.jit", "JITFunction.run", "entry"),
-    _at("reenter.unified_attention_with_output", "vllm.model_executor.layers.attention.attention",
-        "unified_attention_with_output", "entry"),
-    _at("reenter.unified_kv_cache_update", "vllm.model_executor.layers.attention.attention", "unified_kv_cache_update",
-        "entry"),
-    _at("reenter.moe_forward", "vllm.model_executor.layers.fused_moe.runner.moe_runner", "_moe_forward", "entry"),
-    _at("reenter.moe_forward_shared", "vllm.model_executor.layers.fused_moe.runner.moe_runner", "_moe_forward_shared",
-        "entry"),
+    _at("forward", _RUNNER, "GPUModelRunner.execute_model", "phase"),
+    _at("sample-and-draft", _RUNNER, "GPUModelRunner.sample_tokens", "phase"),
+    _at("vllm.unified_attention_with_output", _ATTENTION, "unified_attention_with_output", "reenter"),
+    _at("vllm.unified_kv_cache_update", _ATTENTION, "unified_kv_cache_update", "reenter"),
+    _at("vllm.moe_forward", _MOE, "_moe_forward", "reenter"),
+    _at("vllm.moe_forward_shared", _MOE, "_moe_forward_shared", "reenter"),
+    _at("py.ll_bf16_gemm", "vllm.model_executor.kernels.linear.cute_dsl.ll_bf16", "ll_bf16_gemm", "entry"),
     _at("py.trtllm_batch_decode_with_kv_cache_mla", "flashinfer.decode", "trtllm_batch_decode_with_kv_cache_mla", "entry"),
     _at("py.trtllm_fp8_block_scale_moe", "flashinfer.fused_moe", "trtllm_fp8_block_scale_moe", "entry"),
     _at("py.trtllm_ragged_attention_deepseek", "flashinfer.prefill", "trtllm_ragged_attention_deepseek", "entry"),
