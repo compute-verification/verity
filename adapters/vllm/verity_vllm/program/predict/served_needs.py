@@ -32,6 +32,7 @@ from typing import Any
 
 from verity.circuits.defs import bind
 
+from verity_vllm.engine.profiles.model_description import SparseMLA, describe
 from verity_vllm.program.frontend import targets
 from verity_vllm.program.frontend.target_profile import TargetProfile
 
@@ -176,23 +177,25 @@ class ServedNeeds:
 
     def __init__(self, hf_config: Mapping[str, Any], *, world: int, rank: int, target: TargetProfile, capture_sizes: Sequence[int],
                  k: int) -> None:
-        c = hf_config
+        d = describe(hf_config)
+        a, moe = d.attention, d.moe
+        if not isinstance(a, SparseMLA) or moe is None:
+            raise Unexpressible(f"vocabulary cannot express: {d.model_type} (the served engine's attention is sparse latent attention "
+                                "beside routed experts)")
         self.world, self.rank, self.k, self.tp = int(world), int(rank), int(k), target
         self.capture_sizes = tuple(sorted(int(s) for s in capture_sizes))
-        self.H, self.V, self.EPS = int(c["hidden_size"]), int(c["vocab_size"]), float(c["rms_norm_eps"])
-        self.NL, self.dense = int(c["num_hidden_layers"]), int(c["first_k_dense_replace"])
-        self.indexer_layers = frozenset(L for L, t in enumerate(c["indexer_types"][:self.NL]) if t == "full")
-        self.NH = int(c["num_attention_heads"]) // self.world
-        self.QL, self.KVL, self.R = int(c["q_lora_rank"]), int(c["kv_lora_rank"]), int(c["qk_rope_head_dim"])
-        self.NOPE, self.VH = int(c["qk_nope_head_dim"]), int(c["v_head_dim"])
-        self.IH, self.ID = int(c["index_n_heads"]), int(c["index_head_dim"])
-        self.E, self.TOPK_E = int(c["n_routed_experts"]), int(c["num_experts_per_tok"])
-        self.RSF = float(c["routed_scaling_factor"])
-        self.I, self.SI = int(c["intermediate_size"]) // self.world, int(c["moe_intermediate_size"]) // self.world
-        if int(c["index_topk"]) != TOPK:
-            raise Unexpressible(f"vocabulary cannot express: an indexer top-k of {c['index_topk']} (the served sparse MLA's is {TOPK})")
-        if int(c.get("num_nextn_predict_layers") or 0) != 1:
-            raise Unexpressible(f"vocabulary cannot express: {c.get('num_nextn_predict_layers')} MTP layers (the draft layer is one)")
+        self.H, self.V, self.EPS = d.H, d.V, d.EPS
+        self.NL, self.dense = d.NL, d.first_moe
+        self.indexer_layers = a.indexer.layers
+        self.NH = a.NH // self.world
+        self.QL, self.KVL, self.R, self.NOPE, self.VH = a.QL, a.KVL, a.R, a.NOPE, a.VH
+        self.IH, self.ID = a.indexer.heads, a.indexer.dim
+        self.E, self.TOPK_E, self.RSF = moe.E, moe.topk, moe.scale
+        self.I, self.SI = d.mlp.width // self.world, moe.width // self.world
+        if a.indexer.topk != TOPK:
+            raise Unexpressible(f"vocabulary cannot express: an indexer top-k of {a.indexer.topk} (the served sparse MLA's is {TOPK})")
+        if d.draft_layers != 1:
+            raise Unexpressible(f"vocabulary cannot express: {d.draft_layers} MTP layers (the draft layer is one)")
         self.VS = self.V // self.world
         self.dot = targets.tensor_core_dot(target)
         self._memo: dict[tuple, Need] = {}
