@@ -44,10 +44,10 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "topp-split-probe": ("verity_vllm.pipeline.topp_split_probe", "top-p split fixture"),
 }
 
-#: commands of the rows' route, refused by name: requests are committed through the window's circuit (`serve-openai --seal`)
+#: retired commands, refused by name with why: the serving plugins record an epoch, and its circuit is the compiler's
 DELETED: dict[str, str] = {
     "row": "the traced row driver and its Build are deleted; a workload's circuit is `predict row`'s",
-    "commit": "the Commit is deleted; `serve-openai --seal` commits what it serves",
+    "commit": "the Commit is deleted; the serving plugins record an epoch",
     "manifest": "the row manifest is deleted; the serve commits the window's circuit",
     "neutrality": "the traced Build it compared a predicted one against is deleted",
     "tp-commit-replay": "the tensor-parallel Commit is deleted, and its replay with it",
