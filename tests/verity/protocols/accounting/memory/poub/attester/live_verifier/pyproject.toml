@@ -37,4 +37,4 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "verity/errors.py",
           "verity/protocols/run/__init__.py", "verity/protocols/run/verifier/__init__.py", "verity/protocols/run/verifier/live_challenger/__init__.py",
           # the sender's witness rule, which the compose gate's own (host.py's `witness`) is held to, and the compose
           # script's settings rule, which `compose_settings` is
-          "benchmarks/one_stage/served_verdicts.py", "benchmarks/one_stage/served_verdicts.sh", "verity/protocols/accounting/memory/poub/attester/live_verifier"]
+          "benchmarks/one_stage/served_verdicts.py", "verity/protocols/accounting/memory/poub/attester/live_verifier"]

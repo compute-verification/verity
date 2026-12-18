@@ -18,49 +18,6 @@ import serve_tax as S
 GLM = S.MODELS["glm53"]
 
 
-def test_the_prod_arms_start_the_published_arms_server_and_are_costed_over_prod():
-    prod, again, record = (S.ARMS[n] for n in ("prod", "prod-again", "prod-record"))
-    assert prod.parent == "published" and again.parent == record.parent == "prod"
-    assert prod.args == again.args == record.args == () and record.plugin == ("record", "ids") and not prod.plugin
-    # ours serves on the canonical top-k, as the two-stage serve does: stock loads no plugin and sets nothing
-    assert (record.env, record.general) == (S.TOPK_ENV, (*S.TOPK, *S.KV_WRITES))
-    assert (S.ARMS["two-stage"].env, S.ARMS["two-stage"].general) == (S.TOPK_ENV, S.TOPK)
-    assert S.entry_points(record) == ["verity_serve_tax = servetax_plugin:register", "verity_dsa_topk = dsa_topk:register",
-                                      S.KV_WRITES[0][0]]
-    assert not prod.env and not again.env and not S.entry_points(prod) and not S.entry_points(again)
-    assert prod.published and again.published and record.published
-    context = S.published_context("prod", "glm53", None)
-    argv = S.server_argv(prod, GLM, Path("/ck"), 8000, max_model_len=context)
-    # the published arm's line, the recipe's speculative decoding in it once, in every one of the three
-    assert argv == S.server_argv(S.ARMS["published"], GLM, Path("/ck"), 8000, max_model_len=context)
-    assert S.server_argv(record, GLM, Path("/ck"), 8000, max_model_len=context) == argv
-    for flag, value in (("--kv-cache-dtype", "fp8"), ("--speculative-config.method", "mtp"),
-                        ("--speculative-config.num_speculative_tokens", "5"), ("--tool-call-parser", "glm47"),
-                        ("--reasoning-parser", "glm47"), ("--tensor-parallel-size", "8"), ("--max-model-len", "262144")):
-        assert argv.count(flag) == 1 and argv[argv.index(flag) + 1] == value, flag
-    # what the recipe leaves to vLLM stays vLLM's: the requests at once, each card's memory, the prefix cache, the mode
-    assert not {"--max-num-seqs", "--gpu-memory-utilization", "--no-enable-prefix-caching", "--enforce-eager"} & set(argv)
-    # the published arm and a second lifetime start prod's engine, the record another
-    assert S.same_engine("prod", "prod-again") and S.same_engine("prod", "published")
-    assert not S.same_engine("prod", "prod-record") and not S.same_engine("prod-again", "compiled-again")
-    assert S.changes_of("prod") == S.changes_of("prod-again") == []
-    assert S.changes_of("prod-record") == ["the step record", "the served ids", "the canonical top-k",
-                                           "the captured KV writes"]
-    # an arm is costed over the nearest stock arm above it: at the recipe's settings, stock at those settings
-    assert [S.stock_of(a) for a in ("prod-again", "prod-record", "prod", "published")] == ["prod", "prod", "published", "compiled"]
-    prods = ("prod", "prod-again", "prod-record", "prod-seeded", "prod-trace", "prod-tick", "prod-all-on",
-             "prod-routes", "prod-record-routes", "prod-record-routes-no-cache", "prod-record-routes-no-mtp-no-cache",
-             "prod-record-bisect", "prod-steps", "prod-steps-kv-writes", "prod-steps-full-decode-only", "prod-steps-seeded",
-             "prod-pearl-plus", "prod-carried", "prod-topk-kv-writes", "prod-epoch", "prod-epoch-no-mtp")
-    assert {S.stock_of(a) for a in S.ARMS if a not in prods} == {"compiled"}
-    assert S.stock_of("no such arm") == "compiled" and all(n in S.ARMS and not S.changes_of(n) for n in S.STOCK)
-    # the recipe is one model's; its arms serve at the job's context limit, the same for the three
-    for arm in ("prod", "prod-again", "prod-record"):
-        with pytest.raises(SystemExit, match=f"arm {arm} starts the server as vLLM's recipe.*no recipe for moonlight"):
-            S.published_context(arm, "moonlight", None)
-        assert S.published_context(arm, "glm53", 131072) == 131072
-
-
 def test_what_prod_record_differs_from_prod_by_is_read_apart_by_two_arms(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """`prod-record` differs from stock in the seeds its sampled client sends, the record and the canonical top-k at
     once, so a figure it moves names none of them. `prod-seeded` is stock's server sent the seeds and `prod-trace` is
@@ -97,7 +54,7 @@ def test_what_prod_record_differs_from_prod_by_is_read_apart_by_two_arms(tmp_pat
     assert not any(S.same_engine(a, b) for a in names for b in names if a < b)
     # no other arm is sent seeds without keeping the record, but prod-topk-kv-writes, which an epoch is costed over
     assert [n for n, a in S.ARMS.items() if a.seeds] == ["prod-topk-kv-writes", "prod-epoch", "prod-epoch-no-mtp", "prod-seeded",
-                                                         "prod-tick", "prod-steps-seeded"]
+                                                         "prod-steps-seeded"]
 
 
 def test_an_arms_meta_holds_the_value_settings_in_force_in_the_environment_its_server_is_started_with(

@@ -1,7 +1,6 @@
 """The driver's metrics, table, tick calibration and server command on synthetic records."""
 from __future__ import annotations
 
-import argparse
 import json
 import re
 import subprocess
@@ -103,156 +102,10 @@ def tick_settings(env: dict[str, str]) -> dict:
     return json.loads(env["VERITY_PROTOCOLS_CONFIG"])[NA.scheme_name()]
 
 
-def test_plugin_site_declares_the_arms_plugins_the_tick_after_this_one(tmp_path: Path):
-    ep = site_entries(tmp_path, "tick")
-    assert ep[0] == "[vllm.general_plugins]"
-    assert ep[1].endswith("servetax_plugin:register") and ep[2].endswith("scheme_plugin:register")
-    assert site_entries(tmp_path, "record") == ep[:2] and site_entries(tmp_path, "compiled") == ep[:1]
-    # the canonical top-k's own arm loads its plugin alone; the two-stage arm loads it after this module's
-    topk = "verity_dsa_topk = dsa_topk:register"
-    assert site_entries(tmp_path, "canonical-topk") == [ep[0], topk]
-    assert site_entries(tmp_path, "two-stage") == [*ep[:2], topk]
-    # the launch line under the tick loads all three: this module's, the tick's after it, then the top-k's
-    assert site_entries(tmp_path, "two-stage-tick") == [*ep[:3], topk]
-
-
-def test_the_two_stage_arm_is_the_serves_launch_line_and_nothing_else(tmp_path: Path):
-    """The serve's line as data: prefix caching off, which its history tables need, the step record and the boundary
-    commitment with the model's check template, its ids, the logits they were selected from and one attention layer's
-    tables, and the canonical top-k on the path and switched on."""
-    glm, two, rows = S.MODELS["glm53"], S.ARMS["two-stage"], S.ARMS["boundary-rows"]
-    assert S.server_argv(two, glm, Path("/ck"), 8000) == [*S.server_argv(rows, glm, Path("/ck"), 8000),
-                                                          "--no-enable-prefix-caching"]
-    assert (two.parent, two.plugin, S.ARMS["canonical-topk"].parent) == ("boundary-rows", rows.plugin, "compiled")
-    private = tmp_path / "private"
-    env = S.server_env(two, tmp_path, tmp_path / "site", None, 3600.0, check=glm.check, private=private)
-    cfg = json.loads(env[S.PLUGIN_ENV])
-    assert cfg["boundary_rows"] == {
-        "window_s": 3600.0, "check": "GreedySelect_v1{V=154880,N=7744}", "inline": True, "per_prompt": 0, "per_output": 1,
-        "drained": True, "ids": True, "logits": {"private": str(private)}, "tables": {"layers": 1, "private": str(private)}}
-    assert (env["VERITY_DSA_TOPK"], env["VERITY_DSA_TOPK_LOG"]) == ("canonical", f"{private}/topk-log")
-    assert str(S.ROOT / "benchmarks/dsa_topk") in env["PYTHONPATH"].split(S.os.pathsep)
-    # a boundary commitment's classes hold the requests' tokens and the salts: the plugin is told the private
-    # directory, and the run's directory, which is published, gets only what the plugin writes to ``out``
-    assert (cfg["out"], cfg["private"]) == (str(tmp_path), str(private))
-    # the arms it is made of carry the same pieces: the boundary commitment without the tables, the top-k alone
-    cfg = json.loads(S.server_env(rows, tmp_path, tmp_path, None, 3600.0, check=glm.check, private=private)[S.PLUGIN_ENV])
-    assert cfg["boundary_rows"] == {"window_s": 3600.0, "check": glm.check, **S.ROWS}
-    assert "tables" not in S.ROWS and "ids" not in S.ROWS and "logits" not in S.ROWS
-    assert cfg["private"] == str(private)
-    alone = S.server_env(S.ARMS["canonical-topk"], tmp_path, tmp_path / "site", None, 600.0, private=private)
-    assert S.PLUGIN_ENV not in alone and alone["VERITY_DSA_TOPK"] == "canonical"
-    assert [S.keeps_private(S.ARMS[a]) for a in ("compiled", "record", "boundary-rows", "canonical-topk", "two-stage")] == [
-        False, True, True, True, True]
-    assert [S.records(S.ARMS[a]) for a in ("compiled", "record", "record-ids", "canonical-topk", "prod-record")] == [
-        False, True, True, False, True]
-    resets = S.replace(S.ARMS["record"], plugin=("idle_reset",))
-    assert "private" not in json.loads(S.server_env(resets, tmp_path, tmp_path, None, 1.0)[S.PLUGIN_ENV])
-    assert json.loads(S.server_env(S.ARMS["record"], tmp_path, tmp_path, None, 1.0, private=private)[S.PLUGIN_ENV])[
-        "private"] == str(private)
-    for keeps in (two, rows, S.ARMS["record"]):     # no place on the node to keep them: nothing starts
-        with pytest.raises(SystemExit, match="--private DIR"):
-            S.server_env(keeps, tmp_path, tmp_path, None, 600.0, check=glm.check)
-    # the arm's data names its modules by path: each is a file of this tree
-    for a in S.ARMS.values():
-        for entry, path in a.general:
-            module = entry.split('=')[1].split(':')[0].strip().replace(".", "/")
-            assert (S.ROOT / path / f"{module}.py").is_file(), entry
-
-
-def test_what_an_arm_keeps_on_the_node_is_outside_every_runs_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    seen = []
-    monkeypatch.setattr(S, "serve", lambda a, private: seen.append((private, private is None or private.is_dir())) or 0)
-    monkeypatch.setenv("RESEARCH_RUN_DIR", str(tmp_path / "run"))
-    out = tmp_path / "run" / "out" / "two-stage"
-    for inside in (out / "private", tmp_path / "run" / "private"):
-        with pytest.raises(SystemExit, match="which leaves the node"):
-            S.run(NS(out=str(out), private=str(inside), arm="two-stage"))
-        with pytest.raises(SystemExit, match="^--kv-dir .* which leaves the node"):
-            S.run(NS(out=str(out), private=str(tmp_path / "kept"), kv_dir=str(inside), arm="two-stage"))
-    assert not seen and not (tmp_path / "run").exists()
-    kept = tmp_path / "kept"
-    (tmp_path / "run").mkdir()
-    assert S.run(NS(out=str(out), private=str(kept), arm="two-stage", client=S.CORPUS)) == 0
-    assert seen == [(kept, True)] and kept.stat().st_mode & 0o777 == 0o700
-    # the run states what it keeps on the node: each private directory and the names none of its own files has
-    assert json.loads((tmp_path / "run" / S.PRIVATE_PATHS).read_text()) == {
-        "schema": "private-paths/v1", "private": [str(kept)], "names": list(PRIVATE)}
-    # none given, under vLLM's client (a cost's run, whose kept files nothing reads afterwards): a fresh directory for an
-    # arm that keeps something and records nothing, gone when the arm stops; none for the others; an arm that records
-    # (its step trace, served ids, edges' outputs) is refused, since later stages read what it records
-    bench = {"out": str(out), "private": None, "client": S.BENCH}
-    assert S.run(NS(arm="canonical-topk", **bench)) == 0 == S.run(NS(arm="compiled", **bench))
-    for records in ("two-stage", "record", "prod-record"):
-        with pytest.raises(SystemExit, match=rf"arm {records} records its step trace.*--private DIR.*PRIVATE"):
-            S.run(NS(arm=records, **bench))
-    (fresh, was_there), stock = seen[1], seen[2]
-    assert was_there and not fresh.exists() and not fresh.is_relative_to(tmp_path / "run") and stock == (None, True)
-    # none given, under the corpus client, whose records hold each request's served ids and whose plan holds the
-    # prompts: refused for every arm, one that keeps nothing else too
-    for arm in ("canonical-topk", "boundary-rows", "two-stage", "record", "compiled"):
-        with pytest.raises(SystemExit, match=r"sent by the corpus client.*--private DIR.*PRIVATE"):
-            S.run(NS(out=str(out), private=None, arm=arm, client=S.CORPUS))
-    assert len(seen) == 3
-
-
 def test_a_jobs_environment_cannot_drop_an_arms_plugin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("VLLM_PLUGINS", "something_else")
     env = S.server_env(S.ARMS["record"], tmp_path, tmp_path, None, 600.0, private=tmp_path / "p")
     assert "VLLM_PLUGINS" not in env and "VLLM_PLUGINS" not in S.server_env(S.ARMS["compiled"], tmp_path, tmp_path, None, 1.0)
-
-
-def test_a_pass_has_the_canonical_top_ks_counts_by_card_joined_to_its_steps(tmp_path: Path):
-    """An arm on the canonical top-k keeps its counters at each step's end beside its step traces; a pass's counts are
-    its steps' on each card, a step joined to the trace's by its index where its ranks counted the trace's tokens."""
-    env = {a: S.server_env(S.ARMS[a], tmp_path, tmp_path, None, 600.0, check="t", private=tmp_path / "p")
-           for a in ("canonical-topk", "two-stage", "record")}
-    assert env["canonical-topk"]["VERITY_DSA_TOPK_STEPS"] == env["two-stage"]["VERITY_DSA_TOPK_STEPS"] == str(tmp_path)
-    assert "VERITY_DSA_TOPK_STEPS" not in env["record"]
-    server = tmp_path / "server"
-    server.mkdir()
-    names = ["rows_long", "rows_tied", "rows_bisected"]
-
-    def line(step: int, tokens: int, device: str, counts: list[int]) -> dict:
-        return {"step": step, "tokens": tokens, "device": device, **dict(zip(names, counts))}
-
-    ranks = {11: [line(0, 5, "cuda:0", [1, 0, 0]), line(1, 8, "cuda:0", [3, 1, 0]), line(3, 2, "cuda:0", [6, 0, 1]),
-                  line(4, 9, "cuda:0", [5, 1, 0])],
-             12: [line(0, 5, "cuda:1", [1, 0, 0]), line(1, 8, "cuda:1", [2, 0, 1]), line(4, 9, "cuda:1", [0, 0, 0])]}
-    for pid, lines in ranks.items():
-        (server / f"dsa_topk_steps.{pid}.jsonl").write_text(
-            "".join(json.dumps(x) + "\n" for x in [{"pid": pid, "stats": names}, *lines]))
-    counts = S.topk_steps(tmp_path)
-    assert counts[1] == {"tokens": {8}, "cards": {"cuda:0": {"rows_long": 3, "rows_tied": 1, "rows_bisected": 0},
-                                                 "cuda:1": {"rows_long": 2, "rows_tied": 0, "rows_bisected": 1}}}
-    assert counts[3] == {"tokens": {2}, "cards": {"cuda:0": {"rows_long": 6, "rows_tied": 0, "rows_bisected": 1}}}
-
-    def step(i: int, t: int, rid: str) -> dict:
-        return {"kind": "step", "step": i, "T": t, "rows": [[rid, 0, t]]}
-
-    trace = server / "step_trace.1.jsonl"
-    trace.write_text("".join(json.dumps(r) + "\n" for r in [
-        {"kind": "header"}, step(0, 5, "warm-0"), step(1, 8, "chat@8-r1-0"), step(2, 3, "chat@8-r1-1"),
-        step(3, 6, "chat@8-r1-0"), step(4, 9, "chat@8-r2-0")]))
-    got = S.topk_counts([trace], counts, ["chat@8-r1", "chat@8-r2"])
-    # step 2 no rank counted, and step 3's ranks counted other tokens than the trace's: neither joins
-    assert got["chat@8-r1"] == {"steps": 1, "unjoined": 2, "cards": {
-        "cuda:0": {"rows_long": 3, "rows_tied": 1, "rows_bisected": 0},
-        "cuda:1": {"rows_long": 2, "rows_tied": 0, "rows_bisected": 1}}}
-    assert got["chat@8-r2"]["steps"] == 1 and got["chat@8-r2"]["cards"]["cuda:0"] == {
-        "rows_long": 5, "rows_tied": 1, "rows_bisected": 0}
-
-
-def test_no_server_writes_a_requests_or_a_responses_text_to_its_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    for name in S.LOGS_TEXT_ENV:
-        monkeypatch.setenv(name, "1")
-    for arm in ("compiled", "record", "two-stage"):
-        env = S.server_env(S.ARMS[arm], tmp_path, tmp_path, None, 600.0, check=S.MODELS["glm53"].check,
-                           private=tmp_path / "private")
-        assert not set(S.LOGS_TEXT_ENV) & set(env)
-    for model in S.MODELS.values():
-        for arm in S.ARMS.values():
-            assert not set(S.LOGS_TEXT_ARGS) & set(S.server_argv(arm, model, tmp_path, 8000))
 
 
 def test_the_carried_arm_cuts_and_keeps_each_edges_pool_on_the_node_at_the_jobs_period(tmp_path: Path):
@@ -268,7 +121,7 @@ def test_the_carried_arm_cuts_and_keeps_each_edges_pool_on_the_node_at_the_jobs_
     assert S.entry_points(arm) == [*S.entry_points(S.ARMS["prod-record"]), *(entry for entry, _ in S.CARRIED)]
     env = S.server_env(arm, tmp_path, tmp_path / "site", None, 600.0, private=private)
     assert cut_plugin.cut_config(env) == {"every_s": None, "every_steps": S.CUT_EVERY, "hold_s": 30.0,
-                                          "log": str(private / S.CUT_DIR), "feed": None}
+                                          "log": str(private / S.CUT_DIR)}
     assert carried_pool.pool_config(env) == {"dir": str(private / S.POOL_DIR), "shard": False}
     job = S.arm_env(arm, {S.CUT_EVERY_ENV: "4000", S.POOL_SHARD_ENV: "1"})
     assert cut_plugin.cut_config(job)["every_steps"] == 4000 and carried_pool.pool_config(job)["shard"] is True
@@ -296,30 +149,6 @@ def test_an_arms_plugins_are_loaded_once_before_its_server_starts(tmp_path: Path
     S.check_plugins({}, S.ARMS["compiled"])        # a stock arm loads nothing, so nothing is run
 
 
-def test_arms_differ_only_by_their_change():
-    m = S.MODELS["moonlight"]
-    argv = {a: S.server_argv(S.ARMS[a], m, Path("/ck"), 8000) for a in S.ARMS}
-    assert "--enforce-eager" not in argv["compiled"] and "--enforce-eager" in argv["eager"]
-    assert argv["record"] == argv["compiled"] == argv["bi-compiled"]
-    assert argv["bi-eager"] == argv["eager"]
-    assert argv["tick"] == argv["compiled"] + ["--middleware", S.TICK_MIDDLEWARE]
-    for name, a in S.ARMS.items():
-        assert a.parent is None or a.parent in S.ARMS, name
-        if a.parent and name != "eager":
-            assert set(S.ARMS[a.parent].plugin) <= set(a.plugin) and S.ARMS[a.parent].tick <= a.tick, name
-
-
-def test_server_env_names_the_changes(tmp_path: Path):
-    env = S.server_env(S.ARMS["tokens"], tmp_path, tmp_path, {"bucket_us": 100000, "sat_us": 9000, "free_us": 11000},
-                       600.0, private=tmp_path / "p")
-    cfg = json.loads(env[S.PLUGIN_ENV])
-    assert cfg["record"] and cfg["tokens"]
-    assert tick_settings(env)["sat_us"] == 9000
-    assert S.PLUGIN_ENV not in S.server_env(S.ARMS["compiled"], tmp_path, tmp_path, None, 600.0)
-    with pytest.raises(SystemExit, match="the tick arms need"):
-        S.server_env(S.ARMS["tick"], tmp_path, tmp_path, None, 600.0, private=tmp_path / "p")
-
-
 def test_the_boundary_rows_arm_holds_the_server_until_its_commits_account_for_every_finished_request(tmp_path: Path):
     """`await_commits` polls the sink lines (a failed class's line counts its spans too) until they hold the finished
     requests' spans, or its wait runs out."""
@@ -344,143 +173,9 @@ def test_the_boundary_rows_arm_holds_the_server_until_its_commits_account_for_ev
     assert S.await_commits(tmp_path, 21, 5.0, clock=lambda: 0.0)["tables"] == 3
 
 
-def test_the_two_stage_tick_arm_is_the_launch_line_with_the_tick_on(tmp_path: Path):
-    """The launch line under the certified tick is the two-stage arm's data with the tick: its flags with the tick's
-    middleware, its boundary commitment and top-k, and τ in the server's environment. Its engine has the launch line's
-    changes and the tick, so of the target's parts only the edge snapshot's is off; and vLLM's own client, which sends
-    no certified feed, can't drive it."""
-    glm, two, tick = S.MODELS["glm53"], S.ARMS["two-stage"], S.ARMS["two-stage-tick"]
-    assert replace(tick, parent=two.parent, what=two.what, tick=False) == two and tick.parent == "two-stage"
-    assert S.server_argv(tick, glm, Path("/ck"), 8000) == [*S.server_argv(two, glm, Path("/ck"), 8000), "--middleware",
-                                                          S.TICK_MIDDLEWARE]
-    tau, private = {"bucket_us": 100000, "sat_us": 9000, "free_us": 11000}, tmp_path / "private"
-    env = S.server_env(tick, tmp_path, tmp_path / "site", tau, 600.0, check=glm.check, private=private)
-    plain = S.server_env(two, tmp_path, tmp_path / "site", None, 600.0, check=glm.check, private=private)
-    assert {k: v for k, v in env.items() if k not in ("VERITY_PROTOCOLS", "VERITY_PROTOCOLS_CONFIG")} == plain
-    assert env["VERITY_PROTOCOLS"] == NA.scheme_name() and json.loads(env["VERITY_PROTOCOLS_CONFIG"])["feed"] == str(tmp_path)
-    assert {k: tick_settings(env)[k] for k in tau} == tau
-    with pytest.raises(SystemExit, match="the tick arms need τ"):
-        S.server_env(tick, tmp_path, tmp_path / "site", None, 600.0, check=glm.check, private=private)
-    assert S.changes_of("two-stage-tick") == [*S.changes_of("two-stage"), "admission on the certified tick"]
-    assert [(x["name"], x["off"]) for x in S.target_parts(glm, "two-stage-tick")] == [
-        ("the certified tick", []), ("the canonical top-k", []), ("the snapshot bundle", ["the edge snapshot"]),
-        ("the step record", []), ("the boundary commitment", []), ("the history tables", [])]
-    with pytest.raises(SystemExit, match="two-stage-tick needs the corpus client"):
-        S.main(["passes", "--loads", "chat", "--arms", "two-stage-tick", "--model-id", "glm53"])
-
-
-def test_prod_all_on_is_prod_record_with_the_tick_and_the_edge_snapshot_and_says_what_it_leaves_off():
-    """The arm is ``prod-record`` with the tick and the edge snapshot on, so of GLM-5.3's target it leaves off the parts
-    of the commitment of values alone; its words name what it leaves off and how its edge period errs from the cost
-    model's. vLLM's client sends it, and no tick arm whose engine keeps its prefix cache across passes."""
-    glm = S.MODELS["glm53"]
-    assert S.stock_of("prod-all-on") == "prod" and S.ARMS["prod-all-on"].parent == "prod-record"
-    assert S.changes_of("prod-all-on") == [*S.changes_of("prod-record"), "admission on the certified tick",
-                                           "the edge snapshot"]
-    assert [(x["name"], x["off"]) for x in S.target_parts(glm, "prod-all-on")] == [
-        ("the certified tick", []), ("the canonical top-k", []), ("the snapshot bundle", []), ("the step record", []),
-        ("the boundary commitment", ["the two-stage boundary commitment"]), ("the history tables", ["the history tables"])]
-    assert S.not_in_target(glm, "prod-all-on") == ["the served ids", "the captured KV writes"]
-    assert S.parts_of("prod-all-on")[4:] == [
-        "admission on the certified tick: on", "the edge snapshot: on", "the network attester's egress pacing: off",
-        "useful-work kernels: off", "commitment of values: off"]
-    assert S.parts_of("prod-all-on", {"every_s": 1200.0})[5] == (
-        "the edge snapshot: on, every 1200 s against the cost model's 600 s, so its cost errs low by 2×")
-    assert S.parts_of("prod-record") == ["the step record: on", "the served ids: on", "the canonical top-k: on",
-                                         "the captured KV writes: on"]
-    assert S.corpus_only(S.ARMS["prod-all-on"]) is None
-    for m in (glm, S.MODELS["glm53-standin"]):
-        line = [S.server_argv(S.ARMS[a], m, Path("/ck"), 8000, max_model_len=m.published_context)
-                for a in ("prod-record", "prod-all-on")]
-        assert line[1] == [*line[0], "--middleware", "verity_vllm.pipeline.scheme_plugin.Front"]
-    with pytest.raises(SystemExit, match="--arms: tick needs the corpus client, not vLLM's: .*plugin idle_reset"):
-        S.main(["passes", "--loads", "chat", "--arms", "tick", "--model-id", "glm53"])
-
-
 #: a job's --scheme-settings for the pearl-plus arms
 PEARL_PLUS_JOB = {"gate": "gate-cmd", "pearl-plus": {"kernel": "/kernels/pearl", "challenger": "auditor:7000",
                                                      "session": {"session": "s1"}}}
-
-
-def test_the_pearl_plus_arms_turn_it_on_by_name_inside_vllms_server_at_the_jobs_kernel_and_session(tmp_path):
-    """``pearl-plus`` and ``prod-pearl-plus`` serve Pearl+ over each stock, eager, through the scheme plugin and no front;
-    the job's kernel directory, challenger, session and gate (``--scheme-settings``) reach the engine checked by Pearl+'s
-    own check, and a run lacking one is refused by name before any server starts."""
-    glm = S.MODELS["glm53"]
-    for arm, stock in (("pearl-plus", "compiled"), ("prod-pearl-plus", "prod")):
-        assert S.stock_of(arm) == stock and S.changes_of(arm) == ["Pearl+ on every linear block"]
-        line = [S.server_argv(S.ARMS[a], glm, Path("/ck"), 8000, max_model_len=glm.published_context) for a in (stock, arm)]
-        assert line[1] == [*line[0], "--enforce-eager"]
-        assert "verity_schemes = verity_vllm.pipeline.scheme_plugin:register" in S.entry_points(S.ARMS[arm])
-    assert '[ -n "${SCHEME_SETTINGS:-}" ] && count+=(--scheme-settings "$SCHEME_SETTINGS")' in (S.HERE / "run.sh").read_text()
-    private = tmp_path / "p"
-    with pytest.raises(SystemExit, match=r"^the arm's schemes need pearl-plus\.kernel, gate: "):
-        S.server_env(S.ARMS["pearl-plus"], tmp_path, tmp_path, None, 1.0, private=private,
-                     schemes={"pearl-plus": {"challenger": "auditor:7000"}})
-    own = PEARL_PLUS_JOB["pearl-plus"]
-    with pytest.raises(SystemExit, match="^--scheme-settings: pearl-plus: .*session"):
-        S.server_env(S.ARMS["pearl-plus"], tmp_path, tmp_path, None, 1.0, private=private,
-                     schemes={"gate": "gate-cmd", "pearl-plus": {k: v for k, v in own.items() if k != "session"}})
-    with pytest.raises(SystemExit, match="^--scheme-settings: pearl-plus: coins and challenger are both set"):
-        S.server_env(S.ARMS["pearl-plus"], tmp_path, tmp_path, None, 1.0, private=private,
-                     schemes={"gate": "gate-cmd", "pearl-plus": {**own, "coins": "in-process"}})
-    env = S.server_env(S.ARMS["pearl-plus"], tmp_path, tmp_path, None, 1.0, private=private,
-                       schemes={"gate": "gate-cmd", "pearl-plus": own})
-    cfg = json.loads(env["VERITY_PROTOCOLS_CONFIG"])
-    assert env["VERITY_PROTOCOLS"] == "pearl-plus" and S.PLUGIN_ENV not in env
-    assert {k: cfg[k] for k in ("feed", "out", "private", "gate")} == {"feed": str(tmp_path), "out": str(tmp_path),
-                                                                        "private": str(private), "gate": "gate-cmd"}
-    from verity.protocols.accounting.compute.pouw.scheme import SETTINGS
-
-    assert cfg["pearl-plus"] == {**SETTINGS, **own}
-    with pytest.raises(SystemExit, match="this arm keeps files on the node, outside its run's directory: --private DIR"):
-        S.server_env(S.ARMS["pearl-plus"], tmp_path, tmp_path, None, 1.0)
-
-
-def test_prod_tick_is_prod_all_ons_tick_alone_and_takes_a_rule_other_than_the_registered_one(tmp_path):
-    """``prod-tick`` serves the tick of ``prod-all-on`` on ``prod``, recording nothing; a rule named apart from τ reaches
-    the gate through the network attester's settings, and none leaves the registered rule's keys out of it."""
-    glm = S.MODELS["glm53"]
-    assert S.changes_of("prod-tick") == ["admission on the certified tick"] and S.corpus_only(S.ARMS["prod-tick"]) is None
-    assert S.sends_seed(S.ARMS["prod-tick"])
-    assert "refuses a sampled request without a seed" in S.corpus_only(replace(S.ARMS["prod-tick"], seeds=False))
-    line = [S.server_argv(S.ARMS[a], glm, Path("/ck"), 8000, max_model_len=glm.published_context)
-            for a in ("prod", "prod-tick")]
-    assert line[1] == [*line[0], "--middleware", "verity_vllm.pipeline.scheme_plugin.Front"]
-    tick = {"bucket_us": 100_000, "sat_us": 7_761, "free_us": 9_485}
-    plain = tick_settings(S.server_env(S.ARMS["prod-tick"], tmp_path, tmp_path, tick, 1.0, private=tmp_path / "p"))
-    assert "token_ns" not in plain
-    ruled = S.server_env(S.ARMS["prod-tick"], tmp_path, tmp_path, tick | {"rule": S.tick_rule('{"token_ns": 18500}')},
-                         1.0, private=tmp_path / "p")
-    assert tick_settings(ruled) == plain | {"token_ns": 18_500}
-    with pytest.raises(SystemExit, match="token term"):
-        S.tick_rule('{"token_ns": 5, "catch_up": "marks"}')
-
-
-def test_the_boundary_rows_arm_keeps_the_prefix_cache_on_and_hands_the_plugin_its_object(tmp_path: Path):
-    m = S.MODELS["glm53"]
-    argv = S.server_argv(S.ARMS["boundary-rows"], m, Path("/ck"), 8000)
-    assert argv == S.server_argv(S.ARMS["record"], m, Path("/ck"), 8000)
-    assert S.server_argv(S.ARMS["no-prefix-cache"], m, Path("/ck"), 8000) == argv + ["--no-enable-prefix-caching"]
-    # the object is the arm's own with the model's check template; a model that names none needs one given
-    kept = tmp_path / "kept"
-    for missing in (None, {}, {"per_output": 1}):
-        with pytest.raises(SystemExit, match="--boundary-rows"):
-            S.server_env(S.ARMS["boundary-rows"], tmp_path, tmp_path, None, 30.0, boundary_rows=missing, private=kept)
-    # an object given stands in place of the arm's, whole: its keys alone, with the model's check where it names none
-    rows = {"check": "t", "per_output": 1, "drained": True}
-    cfg = json.loads(S.server_env(S.ARMS["boundary-rows"], tmp_path, tmp_path, None, 30.0, boundary_rows=rows,
-                                  check="the model's", private=kept)[S.PLUGIN_ENV])
-    assert cfg["record"] and cfg["boundary_rows"] == {"window_s": 30.0, **rows}
-    given = S.server_env(S.ARMS["two-stage"], tmp_path, tmp_path, None, 30.0, check="the model's", private=kept,
-                         boundary_rows={"per_output": 2, "tables": {"layers": [3], "private": S.PRIVATE}})
-    assert json.loads(given[S.PLUGIN_ENV])["boundary_rows"] == {
-        "window_s": 30.0, "check": "the model's", "per_output": 2, "tables": {"layers": [3], "private": str(kept)}}
-    record = S.server_env(S.ARMS["record"], tmp_path, tmp_path, None, 30.0, boundary_rows=rows, private=kept)
-    assert "boundary_rows" not in json.loads(record[S.PLUGIN_ENV])
-    # each arm of a job keeps its own under the job's private directory
-    sh = (S.HERE / "run.sh").read_text()
-    assert '${BOUNDARY_ROWS:+--boundary-rows "$BOUNDARY_ROWS"} ${PRIVATE:+--private "$PRIVATE/$dir"}' in sh
 
 
 def test_only_the_restore_arms_take_edges_and_only_restore_dumps_there(tmp_path: Path):
@@ -689,12 +384,6 @@ def test_parse_rates_keeps_their_order():
     assert list(S.parse_rates("light=1.5,medium=4,saturated=9")) == ["light", "medium", "saturated"]
 
 
-def test_tick_arms_refuse_a_tree_without_the_tick(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
-    monkeypatch.setattr(S, "TICK_PLUGIN", tmp_path / "tick_plugin.py")
-    with pytest.raises(SystemExit, match="the tick arms need the certified tick"):
-        S.tick_args(None, "23.2,28.3")
-
-
 def test_drive_load_counts_what_the_client_sent_and_the_server_did_not_serve(monkeypatch: pytest.MonkeyPatch,
                                                                              tmp_path: Path):
     class Corpus:
@@ -847,12 +536,11 @@ def test_the_published_arm_starts_the_server_as_the_models_recipe_does(tmp_path,
     for name, m in S.MODELS.items():
         assert bool(m.published) == (m.published_context is not None) == (set(m.published_tokenizer) == set(S.FRONT_ENDS)), name
     assert [n for n, a in S.ARMS.items() if a.published] == ["published", "prod", "prod-again", "prod-record", "prod-carried",
-                                                                 "prod-topk-kv-writes", "prod-epoch", "prod-epoch-no-mtp", "prod-seeded", "prod-trace", "prod-tick", "prod-all-on", "prod-routes",
+                                                                 "prod-topk-kv-writes", "prod-epoch", "prod-epoch-no-mtp", "prod-seeded", "prod-trace", "prod-routes",
                                                              "prod-record-routes", "prod-record-routes-no-cache",
                                                              "prod-record-routes-no-mtp-no-cache", "prod-record-bisect",
                                                              "prod-steps", "prod-steps-kv-writes",
-                                                             "prod-steps-full-decode-only", "prod-steps-seeded",
-                                                             "prod-pearl-plus"]
+                                                             "prod-steps-full-decode-only", "prod-steps-seeded"]
     assert S.ARMS["published"].parent == "compiled" and S.changes_of("published") == []
 
 
@@ -954,28 +642,6 @@ def test_an_added_seed_takes_the_place_of_the_lines_seed():
     for refused in (("--max-model-len=131072",), ("--seed=1", "--seed=2")):
         with pytest.raises(SystemExit, match=refused[0].split("=")[0] + ": the arm's line sets it already"):
             S.server_argv(S.ARMS["prod"], glm, Path("/ck"), 8000, max_model_len=context, added=refused)
-
-
-def test_the_boundary_arm_takes_edges_every_period_or_at_set_times_and_keeps_no_kv_file_at_tp():
-    def ns(**kw) -> argparse.Namespace:
-        return argparse.Namespace(**({"arm": "boundary", "model_id": "glm53", "edges_s": None, "edges_every_s": None,
-                                      "save_kv": None, "kv_dir": None, "kv_copy": "first"} | kw))
-
-    glm, moon, rates = S.MODELS["glm53"], S.MODELS["moonlight"], {"light": 1.0, "medium": 2.0}
-    assert (S.tp_size(glm), S.tp_size(moon)) == (8, 1)
-    assert S.edge_config(S.ARMS["tokens-only"], glm, ns(edges_every_s=30.0), rates) is None
-    for bad in (ns(), ns(edges_every_s=30.0, edges_s="180")):
-        with pytest.raises(SystemExit, match="one of them"):
-            S.edge_config(S.ARMS["boundary"], glm, bad, rates)
-    assert S.edge_config(S.ARMS["boundary"], glm, ns(edges_every_s=30.0), rates) == {
-        "every_s": 30.0, "save_kv": [], "kv_dir": None, "kv_copy": "first", "dump": False, "busy": False}
-    with pytest.raises(SystemExit, match="TP 8"):
-        S.edge_config(S.ARMS["boundary"], glm, ns(edges_every_s=30.0, save_kv="1"), rates)
-    c = S.edge_config(S.ARMS["restore"], moon, ns(arm="restore", model_id="moonlight", edges_s="180,360", kv_dir="/kv"),
-                      rates)
-    assert (c["edges_s"], c["edge_tag"], c["save_kv"], c["kv_dir"]) == ([180.0, 360.0], "-light1-", [0], "/kv/restore")
-    assert S.ARMS["boundary"].parent == "tokens-only" and S.ARMS["tokens-only"].parent == "record"
-    assert not S.ARMS["tokens-only"].tick and not S.ARMS["tokens-only"].edges
 
 
 def test_kv_copy_choices_are_the_plugins():
@@ -1439,78 +1105,6 @@ class Body:
         return self.body.read(n)
 
 
-def test_a_loads_dataset_file_is_the_nodes_copy_of_the_pinned_one_or_nothing(tmp_path: Path, pinned, capsys):
-    ds, data, at = pinned
-    loads = S.parse_loads("chat=4,long=4")
-    assert S.parse_datasets(None, S.parse_loads("long")) == {}          # a load of no file needs none
-    # no copy on the node: refused with the command that downloads it, and nothing is downloaded unasked
-    with pytest.raises(SystemExit, match=r"no dataset file at .*set\.json: `serve_tax.py passes --loads chat --fetch` downloads"):
-        S.parse_datasets(None, loads, open_url=lambda url: pytest.fail("downloaded unasked"))
-    # a download that is not the pinned file leaves nothing behind, in place or beside it
-    with pytest.raises(SystemExit, match=r"is not the pinned file: its SHA-512 is .* \(nothing kept\)"):
-        S.parse_datasets(None, loads, fetch_missing=True, open_url=lambda url: Body(data + b" "))
-    assert list(at.parent.iterdir()) == []
-    urls = []
-    got = S.parse_datasets(None, loads, fetch_missing=True, open_url=lambda url: urls.append(url) or Body(data))
-    assert got == {"chat": str(at)} and urls == [ds.url()] and at.read_bytes() == data
-    assert [p.name for p in at.parent.iterdir()] == ["set.json"]
-    # it is there now: read again, never downloaded again
-    assert S.parse_datasets(None, loads, fetch_missing=True, open_url=lambda url: pytest.fail("downloaded twice")) == got
-    # the node's copy changed, or another file given as a copy: refused by its SHA-512, and a given file is never replaced
-    other = tmp_path / "other.json"
-    other.write_bytes(b"[]")
-    with pytest.raises(SystemExit, match=r"other\.json is not the pinned dataset file \(org/set's set\.json at ffffffffffff\)"):
-        S.parse_datasets([f"chat={other}"], loads, fetch_missing=True, open_url=lambda url: pytest.fail("replaced a given file"))
-    with pytest.raises(SystemExit, match="no dataset file at"):
-        S.parse_datasets([f"chat={tmp_path / 'absent.json'}"], loads, fetch_missing=True,
-                         open_url=lambda url: pytest.fail("downloaded to a given path"))
-    copy = tmp_path / "copy.json"
-    copy.write_bytes(data)
-    assert S.parse_datasets([f"chat={copy}"], loads) == {"chat": str(copy)}
-    at.write_bytes(data + b"\n")
-    with pytest.raises(SystemExit, match="is not the pinned dataset file"):
-        S.parse_datasets(None, loads)
-    with pytest.raises(SystemExit, match="long: not a load of --loads that reads a file"):
-        S.parse_datasets([f"chat={copy}", f"long={copy}"], loads)
-    # the command a job runs before it holds a GPU prints the checked file; `dataset` prints its path alone
-    at.write_bytes(data)
-    capsys.readouterr()
-    assert S.main(["passes", "--loads", "chat=4+8,long", "--arms", "compiled two-stage", "--model-id", "glm53"]) == 0
-    text = capsys.readouterr().out
-    assert f"200 prompts a pass at concurrency 4, 8, from {at} (SHA-512 {ds.sha512[:16]}...)" in text
-    assert "load long: 8,192 random tokens in and 128 out" in text and "24 prompts a pass at concurrency 1, 2, 4, 8\n" in text
-    # a given pass size is printed, with the load's own beside it
-    assert S.main(["passes", "--loads", "chat=256+384+96,long=1+2", "--pass-prompts", "chat=1024"]) == 0
-    text = capsys.readouterr().out
-    assert (f"; 1,024 prompts a pass at concurrency 256, 384, 96 (--pass-prompts: the load's own are 200), from {at} "
-            in text)
-    assert "24 prompts a pass at concurrency 1, 2\n" in text
-    # sized by the rung, each rung's is printed
-    assert S.main(["passes", "--loads", "chat=12+48+96", "--pass-prompts", "chat=8x"]) == 0
-    assert "; 200, 384, 768 prompts a pass at concurrency 12, 48, 96 (--pass-prompts: " in capsys.readouterr().out
-    with pytest.raises(SystemExit, match="'long' is not a load of --loads"):
-        S.main(["passes", "--loads", "chat", "--pass-prompts", "long=64"])
-    assert S.main(["dataset", "chat"]) == 0 and capsys.readouterr().out == f"{at}\n"
-    for argv, why in ((["passes", "--loads", "chat", "--arms", "compiled absent"], "absent"),
-                      (["passes", "--loads", "chat", "--arms", "tick"], "corpus client"),
-                      (["passes", "--loads", "chat", "--arms", "two-stage", "--model-id", "moonlight"], "check template"),
-                      (["passes", "--loads", "long", "--max-model-len", "4096"], "need a context of 16384"),
-                      (["passes", "--loads", "chat", "--arms", "published", "--model-id", "moonlight"], "no recipe for"),
-                      (["passes", "--loads", "long", "--arms", "compiled published", "--model-id", "glm53",
-                        "--max-model-len", "4096"], "need a context of 16384"),
-                      (["dataset", "long"], None)):                # a load that reads no file is no choice of `dataset`
-        with pytest.raises(SystemExit, match=why):
-            S.main(argv)
-    # the published arm is served at the job's context limit, a number or vLLM's auto, like the arms beside it
-    for limit in ("131072", "262144", "auto"):
-        assert S.main(["passes", "--loads", "long", "--arms", "compiled published", "--model-id", "glm53",
-                       "--max-model-len", limit]) == 0
-    assert S.main(["passes", "--loads", "long", "--arms", "published", "--model-id", "glm53"]) == 0
-    # a model with no check template of its own takes the job's object
-    assert S.main(["passes", "--loads", "long", "--arms", "two-stage", "--model-id", "moonlight", "--boundary-rows",
-                   '{"check": "t"}']) == 0
-
-
 def test_the_pinned_dataset_is_a_whole_sha512_and_a_commit_of_its_repository():
     ds = S.LOADS["chat"].file
     assert re.fullmatch(r"[0-9a-f]{128}", ds.sha512) and re.fullmatch(r"[0-9a-f]{40}", ds.revision) and ds.size > 0
@@ -1660,7 +1254,7 @@ def test_the_serving_cost_is_the_kits_paired_ratio_of_tokens_a_second_where_the_
     """Both sides are read at one rung, the one where the reference's tokens a second are highest. The cost is the
     median over reps of the reference's tokens a second over the arm's in the same rep, less one."""
     ref = cost_arm("compiled", {8: [1.0] * 6, 16: [1.5, 1.6, 1.4, 1.5, 1.55, 1.45], 32: [1.2, 1.1, 1.3, 1.2, 1.1, 1.3]})
-    ours = cost_arm("boundary-rows", {8: [1.3] * 6, 16: [1.2, 1.25, 1.15, 1.2, 1.25, 1.1]})
+    ours = cost_arm("canonical-topk", {8: [1.3] * 6, 16: [1.2, 1.25, 1.15, 1.2, 1.25, 1.1]})
     assert S.saturated(ref, ours, "chat") == 16 and S.saturated(ref, ours, "long") is None
     c = S.serving_cost(ref, ours, "chat")
     ratios = sorted(x / y for x, y in zip([1.5, 1.6, 1.4, 1.5, 1.55, 1.45], [1.2, 1.25, 1.15, 1.2, 1.25, 1.1]))
@@ -1678,7 +1272,7 @@ def test_the_serving_cost_is_the_kits_paired_ratio_of_tokens_a_second_where_the_
     assert S.serving_cost(ref, ours, "chat", 8)["value"] == pytest.approx(1.0 / 1.3 - 1)
     # the rung is one both served: the reference's 32 is not the arm's, and an arm with one rung is read there
     assert S.serving_cost(ref, ours, "chat", 32) is None
-    low = S.serving_cost(ref, cost_arm("boundary-rows", {8: [0.8] * 2}), "chat")
+    low = S.serving_cost(ref, cost_arm("canonical-topk", {8: [0.8] * 2}), "chat")
     assert low["rung"] == 8
     # the reference's own rungs show it saturated at 16: it served 32 too, and no more tokens a second anywhere
     assert (c["saturated"], c["peak"]) == (True, 16) and S.peak(ref, "chat", 16) == (16, True)
@@ -1690,11 +1284,11 @@ def test_the_serving_cost_is_the_kits_paired_ratio_of_tokens_a_second_where_the_
     assert S._at(low, "compiled") == ("at concurrency 8, where compiled is not shown saturated (it served more tokens "
                                       "a second at concurrency 16)")
     # the reps both have are the ones compared; five have no interval; a load one side didn't serve has no cost
-    five = S.serving_cost(ref, cost_arm("boundary-rows", {16: [1.2, 1.25, 1.15, 1.2, 1.25]}), "chat")
+    five = S.serving_cost(ref, cost_arm("canonical-topk", {16: [1.2, 1.25, 1.15, 1.2, 1.25]}), "chat")
     assert five["reps"] == 5 and five["value"] == pytest.approx(0.25) and "ci95" not in five
-    one = S.serving_cost(ref, cost_arm("boundary-rows", {16: [1.2]}), "chat")
+    one = S.serving_cost(ref, cost_arm("canonical-topk", {16: [1.2]}), "chat")
     assert one["reps"] == 1 and one["value"] == pytest.approx(1.5 / 1.2 - 1) and "ci95" not in one
-    assert S.serving_cost(ref, cost_arm("boundary-rows", {16: [1.0]}, load="long"), "chat") is None
+    assert S.serving_cost(ref, cost_arm("canonical-topk", {16: [1.0]}, load="long"), "chat") is None
     # the estimator is the kit's own, read from the tree's one copy of it
     paired = S.kit()[0].paired
     assert paired.__module__ == "verity_bench.overhead" and paired([1 / 1.2], [1 / 1.5])["gamma"] == pytest.approx(0.25)
@@ -1706,7 +1300,7 @@ def test_the_cost_within_the_slo_reads_each_sides_best_goodput_and_is_not_the_co
     within the SLO: the two are one number only where every request meets the SLO on both sides."""
     rate = {8: [2.0] * 6, 16: [2.0] * 6}
     ref = cost_arm("compiled", rate, good={8: [1.0] * 6, 16: [1.5, 1.6, 1.4, 1.5, 1.55, 1.45]})
-    ours = cost_arm("boundary-rows", rate, good={8: [1.2, 1.25, 1.15, 1.2, 1.25, 1.1], 16: [1.0, 0.9, 1.1, 1.0, 0.9, 1.1]})
+    ours = cost_arm("canonical-topk", rate, good={8: [1.2, 1.25, 1.15, 1.2, 1.25, 1.1], 16: [1.0, 0.9, 1.1, 1.0, 0.9, 1.1]})
     assert S.best_pass(ref, "chat")[0] == 16 and S.best_pass(ours, "chat")[0] == 8 and S.best_pass(ref, "long") is None
     c = S.serving_cost(ref, ours, "chat")
     assert c["value"] == pytest.approx(0.0) and c["rung"] == 8          # the lowest of the rungs where stock is fastest
@@ -1716,38 +1310,17 @@ def test_the_cost_within_the_slo_reads_each_sides_best_goodput_and_is_not_the_co
     assert (w["reps"], w["reference"]["concurrency"], w["arm"]["concurrency"], w["arm"]["sent"]) == (6, 16, 8, 1200)
     assert S.within_slo(ref, ours, "long") is None
     # where every request meets the SLO on both sides the two are the same number
-    all_met = S.serving_cost(cost_arm("compiled", {8: [2.0] * 6}), cost_arm("boundary-rows", {8: [1.9, 1.95, 1.9, 1.85, 1.9, 1.95]}), "chat")
+    all_met = S.serving_cost(cost_arm("compiled", {8: [2.0] * 6}), cost_arm("canonical-topk", {8: [1.9, 1.95, 1.9, 1.85, 1.9, 1.95]}), "chat")
     assert all_met["value"] == pytest.approx(all_met["within"]["value"]) and all_met["ci95"] == pytest.approx(all_met["within"]["ci95"])
-
-
-def test_an_arm_that_meets_the_slo_for_no_request_has_a_cost_and_none_within_the_slo():
-    ref = cost_arm("compiled", {8: [2.0, 2.0], 16: [3.0, 3.0]}, good={8: [1.0, 1.0], 16: [1.5, 1.5]})
-    none = cost_arm("boundary-rows", {8: [1.0, 1.0], 16: [2.0, 2.0]}, good={8: [0.0, 0.0], 16: [0.0, 0.0]})
-    c = S.serving_cost(ref, none, "chat")
-    # the cost reads no SLO; with no goodput anywhere the arm's best pass within the SLO is its fastest
-    assert c["value"] == pytest.approx(0.5) and c["within"]["value"] is None and c["within"]["arm"]["concurrency"] == 16
-    r = S.cost_report(rowed([ref, none]), arm="boundary-rows", target=5.0)
-    assert (r["value"], r["ci95"], r["verdict"]) == (50.0, None, "cannot tell")          # two reps have no interval
-    assert ("no finite cost (boundary-rows met it for 0 of 400 requests at its best rung, compiled for 200 of 400)"
-            in S.cost_text(r))
-    # a rep with no goodput leaves no interval within the SLO
-    some = S.within_slo(ref, cost_arm("boundary-rows", {8: [1.0, 1.0]}, good={8: [1.0, 0.0]}), "chat")
-    assert some["value"] == pytest.approx(2.0) and "ci95" not in some
-    # an arm that served no token has no finite cost, and its verdict cannot be told
-    dead = S.serving_cost(ref, cost_arm("boundary-rows", {16: [0.0] * 6}), "chat")
-    assert dead["value"] is None and S.verdict(dead, 0.05) == "cannot tell"
-    r = S.cost_report(rowed([ref, cost_arm("boundary-rows", {16: [0.0] * 6})]), arm="boundary-rows", target=5.0)
-    assert (r["value"], r["verdict"]) == (None, "cannot tell")
-    assert "no finite cost: a side served no token at concurrency 16" in S.cost_text(r)
 
 
 def test_a_loads_line_says_whether_the_references_rungs_show_it_saturated_and_no_verdict_reads_it():
     """A cost is the tax where stock is saturated only where stock's passes show that: a rung above with no more
     tokens a second. A job that serves one rung, or whose highest is its fastest, says it is not shown."""
-    ours = cost_arm("boundary-rows", {8: [0.9] * 6, 16: [1.2, 1.25, 1.15, 1.2, 1.25, 1.1]})
+    ours = cost_arm("canonical-topk", {8: [0.9] * 6, 16: [1.2, 1.25, 1.15, 1.2, 1.25, 1.1]})
     shown = S.cost_report([cost_arm("compiled", {8: [1.0] * 6, 16: [1.5] * 6, 32: [1.4] * 6}), ours],
-                          arm="boundary-rows", target=50.0)
-    top = S.cost_report([cost_arm("compiled", {8: [1.0] * 6, 16: [1.5] * 6}), ours], arm="boundary-rows", target=50.0)
+                          arm="canonical-topk", target=50.0)
+    top = S.cost_report([cost_arm("compiled", {8: [1.0] * 6, 16: [1.5] * 6}), ours], arm="canonical-topk", target=50.0)
     assert [(r["loads"][0]["rung"], r["loads"][0]["saturated"], r["loads"][0]["peak"]) for r in (shown, top)] == [
         (16, True, 16), (16, False, 16)]
     assert "over 6 reps, meets; at concurrency 16, where compiled is saturated: compiled 225.0 output" in S.cost_text(shown)
@@ -1810,7 +1383,7 @@ def arriving(last: float = 1100.0) -> list[dict]:
     ``last`` seconds after the first one."""
     return [arrives(both("compiled", [2.0, 2.0, 2.0], [1.0, 1.0, 1.0]), [100.0, 100.0], [1010.0, last], 0.25, [0.5, 0.5], 0.05),
             arrives(both("no-prefix-cache", [2.0, 1.99, 2.0], [1.0, 0.99, 1.0]), [99.5, 100.0], [1030.0] * 2, 0.0, [0.55, 0.5], 0.05),
-            arrives(both("two-stage", [1.95, 1.96, 1.97], [0.94, 0.935, 0.93]), [99.0, 98.0], [1020.0] * 2, 0.0, [0.6, 0.65], 0.055)]
+            arrives(both("prod-epoch", [1.95, 1.96, 1.97], [0.94, 0.935, 0.93]), [99.0, 98.0], [1020.0] * 2, 0.0, [0.6, 0.65], 0.055)]
 
 
 def rowed(arms: list[dict]) -> list[dict]:
@@ -1826,9 +1399,9 @@ def cost_arms() -> list[dict]:
             both("compiled-again", [1.98, 2.0, 2.02], [1.0, 1.0, 1.0]),
             both("record", [1.98, 1.99, 2.0], [0.99, 0.985, 0.98]),
             repeats(both("no-prefix-cache", [2.0, 1.99, 2.0], [1.0, 0.99, 1.0]), [0.0104] * 6, 0.0, 87.3, 0.05),
-            both("boundary-rows", [1.96, 1.97, 1.98], [0.96, 0.955, 0.95]),
+            both("canonical-topk", [1.96, 1.97, 1.98], [0.96, 0.955, 0.95]),
             both("canonical-topk", [2.0, 2.0, 1.99], [0.98, 0.975, 0.97]),
-            repeats(both("two-stage", [1.95, 1.96, 1.97], [0.94, 0.935, 0.93]), [0.0101, 0.01, 0.0102] * 2, 0.0, 90.0, 0.051)]
+            repeats(both("prod-epoch", [1.95, 1.96, 1.97], [0.94, 0.935, 0.93]), [0.0101, 0.01, 0.0102] * 2, 0.0, 90.0, 0.051)]
 
 
 #: the canonical top-k's part as the cost model priced it, before it was measured
@@ -1849,238 +1422,7 @@ def whole(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     monkeypatch.setitem(S.ARMS, WHOLE, replace(S.ARMS["compiled"], parent="compiled", what="every part of the target",
                                                plugin=("record", "boundary_rows"), rows={**S.ROWS, "tables": S.TABLES},
                                                env={"VERITY_DSA_TOPK": "canonical"}, tick=True, edges=True))
-    return [a | {"arm": WHOLE, "parent": "compiled"} if a["arm"] == "two-stage" else a for a in cost_arms()]
-
-
-def test_a_models_target_is_the_sum_of_its_parts_each_of_changes_an_arm_can_have_on():
-    """GLM-5.3's target is the sum of six named parts, the three the served engine turns on among them (the step record,
-    the two-stage boundary commitment, the history tables), each marked by what its points rest on; a part with another
-    mark, a sum that isn't the target or a change that isn't one of `CHANGES` is refused."""
-    glm = S.MODELS["glm53"]
-    assert [(p.name, p.points, p.changes, p.basis) for p in glm.target_parts] == [
-        ("the certified tick", 1.63, ("admission on the certified tick",), "simulated"),
-        ("the canonical top-k", 8.37, ("the canonical top-k",), "measured"),
-        ("the snapshot bundle", 0.17, ("the edge snapshot",), "modeled"),
-        ("the step record", 0.067, ("the step record",), "modeled"),
-        ("the boundary commitment", 0.0098, ("the two-stage boundary commitment",), "modeled"),
-        ("the history tables", 0.004, ("the history tables",), "modeled")]
-    assert glm.target == 10.25 == round(sum(p.points for p in glm.target_parts), 2) and glm.target_basis == "modeled"
-    assert all(p.basis in S.PART_BASES == ("modeled", "simulated", "measured") for m in S.MODELS.values()
-               for p in m.target_parts)
-    assert all(not m.target_parts for m in S.MODELS.values() if m.target is None)
-    # every change the served engine turns on has a part but prefix caching off
-    assert {c for p in glm.target_parts for c in p.changes} >= set(S.changes_of("two-stage-tick")) - {"prefix caching off"}
-    with pytest.raises(ValueError, match="the target's parts sum to 10.0, and the target is 10.25"):
-        replace(glm, target_parts=glm.target_parts[:2])
-    with pytest.raises(ValueError, match="the target's parts sum to 10.17, and the target is 10.25"):
-        replace(glm, target_parts=glm.target_parts[:3])
-    with pytest.raises(ValueError, match="names no change of CHANGES: the tick"):
-        replace(glm, target_parts=(S.Part("all", 2.13, ("the tick",)),))
-    with pytest.raises(ValueError, match="rests on none of modeled, simulated, measured: the step record"):
-        replace(glm, target_parts=(*glm.target_parts[:3], replace(glm.target_parts[3], basis="guessed"),
-                                   *glm.target_parts[4:]))
-    # an arm's changes are read from its data, and an arm this file doesn't define has none
-    assert S.changes_of("compiled") == S.changes_of("compiled-again") == S.changes_of("no such arm") == []
-    assert S.changes_of("two-stage") == ["the step record", "prefix caching off", "the two-stage boundary commitment",
-                                         "the history tables", "the canonical top-k"]
-    # the cache goes off with the history tables, not with the boundary commitment
-    assert S.changes_of("boundary-rows") == ["the step record", "the two-stage boundary commitment"]
-    assert S.changes_of("tick") == ["the step record", "admission on the certified tick"]
-    assert S.changes_of("boundary")[-1] == "the edge snapshot"
-    # the launch line leaves off the tick and the edge snapshot, which the snapshot bundle is of
-    assert [(p["name"], p["points"], p["off"]) for p in S.target_parts(glm, "two-stage")] == [
-        ("the certified tick", 1.63, ["admission on the certified tick"]), ("the canonical top-k", 8.37, []),
-        ("the snapshot bundle", 0.17, ["the edge snapshot"]), ("the step record", 0.067, []),
-        ("the boundary commitment", 0.0098, []), ("the history tables", 0.004, [])]
-    assert all(p["off"] == list(p["changes"]) for p in S.target_parts(glm, "no such arm"))
-    # and it turns on one change the target has no part for: the cost model keeps the prefix cache on
-    assert S.not_in_target(glm, "two-stage") == ["prefix caching off"]
-    assert S.not_in_target(glm, "no-prefix-cache") == ["prefix caching off"]
-    assert S.not_in_target(glm, "canonical-topk") == S.not_in_target(glm, "compiled") == []
-
-
-def test_a_cost_has_a_verdict_against_the_models_target_only_where_its_arm_is_of_the_targets_changes(
-        whole: list[dict], monkeypatch: pytest.MonkeyPatch):
-    """The target counts changes the launch line leaves off and has no part for changes it turns on, so its cost
-    neither meets nor misses it: the verdict is a fourth value, which is not the "cannot tell" of an interval that
-    straddles the target."""
-    r = S.cost_report(cost_arms())
-    assert r["verdict"] == S.NOT_COMPARABLE == "not comparable" and (r["target"], r["target_basis"]) == (2.13, "modeled")
-    assert [c["verdict"] for c in r["loads"]] == ["not comparable", "not comparable"]
-    assert [(p["name"], p["off"]) for p in r["target_parts"] if p["off"]] == [
-        ("the certified tick", ["admission on the certified tick"]), ("the snapshot bundle", ["the edge snapshot"])]
-    assert r["not_in_target"] == ["prefix caching off"]
-    text = S.cost_text(r)
-    assert text.splitlines()[0].endswith("target ≤ 2.13% (modeled)   verdict: not comparable")
-    assert ("  the target is the sum of its parts: the certified tick 1.63% (simulated; the queue-dependent tick's "
-            "throughput, simulated on traces), the tie order 0.25% (modeled), the snapshot bundle 0.17% (modeled; the "
-            "pause to copy and hash the cache at each edge and the carried pages' hash, with the prefix cache on), "
-            "the step record 0.067% (modeled; ") in text
-    assert ", the boundary commitment 0.0098% (modeled; " in text and ", the history tables 0.004% (modeled; " in text
-    assert ("  not comparable: two-stage leaves off admission on the certified tick (the certified tick, 1.63%) and "
-            "the edge snapshot (the snapshot bundle, 0.17%), which the target counts, and turns on prefix caching off, "
-            "which the target has no part for, so no cost of it meets or misses the target\n") in text
-    # no target is made of the parts that are on
-    assert "0.42" not in text and "0.331" not in text
-    assert "0.25%)" not in text.split("\n\n")[0].replace("0.25% (modeled)", "")
-    # one load alone is not comparable either, and neither is a result's entry
-    alone = S.cost_report([a for a in cost_arms() if a["arm"] in ("compiled", "two-stage")])
-    assert alone["verdict"] == "not comparable"
-    # the row on a repeated prefix has no target, so its entry has no verdict of any kind
-    assert {m["name"]: m["verdict"] for m in S.result_of(r)[3]} == {
-        "chat": "not comparable", "long": "not comparable", "prefix": None, "vllm/serving-cost-glm53": "not comparable"}
-    # an arm with every part on and nothing else has one of the three, the largest load's: here it misses
-    r = S.cost_report(whole, arm=WHOLE)
-    assert not any(p["off"] for p in r["target_parts"]) and r["not_in_target"] == []
-    assert "not comparable" not in S.cost_text(r)
-    assert [c["verdict"] for c in r["loads"]] == ["cannot tell", "misses"] and r["verdict"] == "misses"
-    assert "the target is the sum of its parts: the certified tick 1.63% (simulated" in S.cost_text(r)
-    # every part on is not enough: the launch line with the tick and the edge snapshot still has prefix caching off,
-    # which the target has no part for
-    monkeypatch.setitem(S.ARMS, "wider", replace(S.ARMS["two-stage"], tick=True, edges=True))
-    wider = S.cost_report([a | {"arm": "wider"} if a["arm"] == "two-stage" else a for a in cost_arms()], arm="wider")
-    assert not any(p["off"] for p in wider["target_parts"]) and wider["not_in_target"] == ["prefix caching off"]
-    assert wider["verdict"] == "not comparable" and {c["verdict"] for c in wider["loads"]} == {"not comparable"}
-    assert ("  not comparable: wider turns on prefix caching off, which the target has no part for, so no cost of it "
-            "meets or misses the target\n") in S.cost_text(wider)
-    # a target that is given has no parts: the cost is compared with it as it is
-    given = S.cost_report(cost_arms(), target=10.0)
-    assert (given["verdict"], given["target_parts"]) == ("meets", []) and "sum of its parts" not in S.cost_text(given)
-    assert all(x["in_target"] is None for x in given["arms"]) and "| share of the cost |\n" in S.cost_text(given)
-
-
-def test_each_arms_row_says_what_its_step_turns_on_and_the_targets_part_for_it():
-    r = S.cost_report(cost_arms())
-    rows = {x["arm"]: x["in_target"] for x in r["arms"]}
-    # the canonical top-k alone is one part, whole: its points are beside the step that measures it
-    assert rows["canonical-topk"] == [{"changes": ["the canonical top-k"], "part": "the canonical top-k", "points": 8.37,
-                                       "whole": True}]
-    # and so are the step record and the boundary commitment, each the step of its own arm
-    assert rows["record"] == [{"changes": ["the step record"], "part": "the step record", "points": 0.067,
-                               "whole": True}]
-    assert rows["boundary-rows"] == [{"changes": ["the two-stage boundary commitment"], "part": "the boundary commitment",
-                                      "points": 0.0098, "whole": True}]
-    # the cost model has no part for prefix caching off
-    assert rows["no-prefix-cache"] == [{"changes": ["prefix caching off"], "part": None, "points": None, "whole": False}]
-    assert rows["two-stage"] == [
-        {"changes": ["the canonical top-k"], "part": "the canonical top-k", "points": 8.37, "whole": True},
-        {"changes": ["the history tables"], "part": "the history tables", "points": 0.004, "whole": True},
-        {"changes": ["prefix caching off"], "part": None, "points": None, "whole": False}]
-    text = S.cost_text(r)
-    assert ("| arm | cost over compiled | over | cost over that arm | share of the cost | what the step turns on, and "
-            "the target's part for it |\n|---|---:|---|---:|---:|---|\n"
-            "| record | 1.52% [1.01%, 2.04%] | compiled | 1.52% [1.01%, 2.04%] | 22% | the step record: the step "
-            "record, 0.067% |\n"
-            "| no-prefix-cache | 0.00% [0.00%, 1.01%] | compiled | 0.00% [0.00%, 1.01%] | — | prefix caching off: not "
-            "in the model |\n") in text
-    assert "| 3.14% [3.12%, 3.16%] | 45% | the two-stage boundary commitment: the boundary commitment, 0.0098% |\n" in text
-    assert "| canonical-topk | 2.56% [2.04%, 3.09%] | compiled | 2.56% [2.04%, 3.09%] | — | the canonical top-k: the " \
-           "canonical top-k, 8.37% |\n" in text
-    assert "| 31% | the canonical top-k: the canonical top-k, 8.37%; the history tables: the history tables, 0.004%; prefix " \
-           "caching off: not in the model |\n" in text
-
-    # each part's measurement beside its points: the step of the arm that turns on its changes and nothing else, at
-    # the number's load and rung; none for a part no arm turns on alone (two-stage turns on the history tables with
-    # the top-k and the cache off)
-    measured = {p["name"]: p["measured"] for p in r["target_parts"]}
-    assert measured == {
-        "the certified tick": None, "the canonical top-k": {"arm": "canonical-topk", "over": "compiled",
-                                                      "value": 2.56, "ci95": [2.04, 3.09]},
-        "the snapshot bundle": None,
-        "the step record": {"arm": "record", "over": "compiled", "value": 1.52, "ci95": [1.01, 2.04]},
-        "the boundary commitment": {"arm": "boundary-rows", "over": "record", "value": 3.14, "ci95": [3.12, 3.16]},
-        "the history tables": None}
-    steps = {x["arm"]: x["step"] for x in r["arms"]}
-    assert all(m == {"arm": m["arm"], "over": m["over"], **steps[m["arm"]]} for m in measured.values() if m)
-    assert ("  each part measured, as the step of the arm that turns on its changes alone over the arm above it: the "
-            "certified tick 1.63%: not measured, no arm here turns on its changes alone; the canonical top-k 8.37%: 2.56% "
-            "[2.04%, 3.09%] (canonical-topk over compiled); the snapshot bundle 0.17%: not measured, no arm here turns "
-            "on its changes alone; the step record 0.067%: 1.52% [1.01%, 2.04%] (record over compiled); the boundary "
-            "commitment 0.0098%: 3.14% [3.12%, 3.16%] (boundary-rows over record); the history tables 0.004%: not "
-            "measured, no arm here turns on its changes alone\n") in text
-    # a step that turns on none of our changes has nothing to say
-    assert S.in_target(S.MODELS["glm53"], "eager", "compiled") == [] and S._in_target([]) == "—"
-
-
-def test_the_cost_report_is_the_largest_loads_cost_with_the_consoles_keys_first(whole: list[dict]):
-    arms = whole
-    r = S.cost_report(arms, arm=WHOLE)
-    assert list(r)[:6] == ["value", "unit", "commit", "run", "prefix", "label"] and r["label"] == "no repeated prefix"
-    assert (r["unit"], r["commit"], r["run"], r["metric"], r["better"]) == (
-        "percent of stock's serving compute", "c" * 40, "r-1", "serving_cost", "lower")
-    # long context costs more than chat, so it is the number; the model's target applies where none is given
-    assert [(c["load"], c["value"], c["verdict"]) for c in r["loads"]] == [("chat", 2.04, "cannot tell"), ("long", 6.95, "misses")]
-    assert (r["load"], r["value"], r["target"], r["model"], r["arm"], r["reference"], r["not_run"]) == (
-        "long", 6.95, S.MODELS["glm53"].target, "glm-5.3", WHOLE, "compiled", [])
-    # the number is the largest, so it misses where one load misses, whatever the other does
-    assert r["ci95"][0] < r["value"] < r["ci95"][1] and r["verdict"] == "misses"
-    # each load is read at the rung where stock serves the most tokens a second, an engine on the model's GPUs; these
-    # arms served one rung a load, so nothing shows stock saturated there
-    assert [c["rung"] for c in r["loads"]] == [8, 4] and (r["gpus"], r["vllm"]) == (8, "0.1+gd9105ea8")
-    assert [(c["saturated"], c["peak"]) for c in r["loads"]] == [(False, 8), (False, 4)]
-    # the cost within the SLO is beside each load's cost, with no verdict: each load's goodput counts against its own
-    # bounds, since long context's first token takes seconds on any engine
-    assert [c["within"]["latency_target_ms"] for c in r["loads"]] == [{"ttft": 2000, "tpot": 80}, {"tpot": 80}]
-    assert [c["within"]["value"] for c in r["loads"]] == [2.04, 6.95] and "verdict" not in r["loads"][0]["within"]
-    assert "latency_target_ms" not in r
-    # stock again is the noise floor, not a change; each other arm's cost is over stock and over the arm above it
-    assert r["noise_floor"] == {"arm": "compiled-again", "value": 0.0, "ci95": [0.0, 0.0]}
-    assert [c["noise_floor"] for c in r["loads"]] == [0.0, 0.0]
-    rows = {x["arm"]: x for x in r["arms"]}
-    assert list(rows) == ["record", "no-prefix-cache", "boundary-rows", "canonical-topk", WHOLE]
-    assert [rows[a]["over"] for a in rows] == ["compiled", "compiled", "record", "compiled", "compiled"]
-    assert rows["record"]["value"] == rows["record"]["step"]["value"] == 1.52
-    assert rows["boundary-rows"]["value"] == 4.71 and rows["boundary-rows"]["step"]["value"] == 3.14
-    # this arm is over stock itself, so it is the whole of its cost and no other arm is a step of it
-    assert rows[WHOLE]["value"] == rows[WHOLE]["step"]["value"] == 6.95
-    assert [rows[a]["share"] for a in rows] == [None, None, None, None, 1.0]
-    assert rows["canonical-topk"]["value"] == rows["canonical-topk"]["step"]["value"] == 2.56
-    assert r["no_arm"] == list(S.NO_ARM) and r["commitment"] is None and json.loads(json.dumps(r)) == r
-    # the launch line's arms from the measured one up to stock split the whole: the record's step, the boundary
-    # commitment's and the launch line's last; prefix caching off and the canonical top-k alone are beside that chain
-    ours = S.cost_report(cost_arms())
-    steps = {x["arm"]: x for x in ours["arms"]}
-    assert [steps[a]["over"] for a in steps] == ["compiled", "compiled", "record", "compiled", "boundary-rows"]
-    assert steps["two-stage"]["value"] == 6.95 and steps["two-stage"]["step"]["value"] == 2.14
-    assert [steps[a]["share"] for a in steps] == [pytest.approx(0.219, abs=1e-3), None, pytest.approx(0.452, abs=1e-3),
-                                                  None, pytest.approx(0.308, abs=1e-3)]
-    table = S.cost_text(ours)
-    assert "| two-stage | 6.95% " in table and "| boundary-rows | 2.14% " in table and "| record | 3.14% " in table
-    lines = S.cost_text(r).splitlines()
-    assert lines[0] == ("serving cost, no repeated prefix, glm-5.3, whole over compiled: 6.95% [6.38%, 7.53%]   "
-                        "target ≤ 2.13% (modeled)   verdict: misses")
-    # the row on a repeated prefix is directly under the number, before anything else of the report
-    assert lines[1].startswith("  on a repeated prefix, scaled down, ") and lines[4].startswith("    no-prefix-cache, ")
-    assert lines[5:7] == [
-        "  the largest of the costs of its loads (chat, long), load long's",
-        "  in percent of stock's serving compute, lower is better: how much more GPU time whole needs a token than "
-        "compiled, an engine on 8 GPUs, both serving the same tokens at the concurrency, of those both served, where "
-        "compiled serves the most output tokens a second"]
-    assert (r["id"], r["target_basis"]) == ("vllm/serving-cost-glm53", "modeled")
-    text = "\n".join(lines)
-    # each load's line: its cost, then both sides' output and prompt tokens a second at its rung and the tokens a request
-    assert ("  load chat, ShareGPT's first turns, each decoding its recorded answer's length (vLLM's sharegpt dataset): "
-            "2.04% [1.52%, 2.56%] over 6 reps, cannot tell; at concurrency 8, where compiled is not shown saturated (it "
-            "served no rung above): compiled 300.0 output and 512.0 prompt "
-            "tokens/s, whole 294.0 output and 501.8 prompt tokens/s; 256 prompt and 150 output tokens a request\n"
-            "    within the latency target (TTFT ≤ 2000 ms, TPOT ≤ 80 ms), which no target or verdict is of: 2.04% "
-            "[1.52%, 2.56%] over 6 reps; best goodput 2 req/s at concurrency 8 (compiled), 1.96 req/s at concurrency 8 "
-            "(whole)\n") in text
-    assert ("  load long, 8,192 random tokens in and 128 out (vLLM's random dataset at one long length): 6.95% [6.38%, "
-            "7.53%] over 6 reps, misses; at concurrency 4, where compiled is not shown saturated (it served no rung "
-            "above): compiled 150.0 output and 256.0 prompt tokens/s, ") in text
-    assert "    within the latency target (TPOT ≤ 80 ms), which no target or verdict is of: 6.95% [6.38%, 7.53%]" in text
-    assert "noise floor (compiled-again over compiled, two server lifetimes of one engine, load long): 0.00%" in text
-    assert "| whole | 6.95% [6.38%, 7.53%] | compiled | 6.95% [6.38%, 7.53%] | 100% |" in text
-    assert "changes with no arm" in text and "'s boundary commitment" not in text
-    # a target given replaces the model's, and without stock again the output says the floor was not measured
-    arms = cost_arms()
-    two = S.cost_report([arms[0], arms[-1]], target=10.0)
-    assert (two["target"], two["target_basis"], two["verdict"], two["noise_floor"]) == (10.0, "given", "meets", None)
-    assert two["prefix"]["cache_off"] is None                       # stock with its prefix cache off did not serve
-    assert [(x["arm"], x["over"], x["share"]) for x in two["arms"]] == [("two-stage", "compiled", 1.0)]
-    assert "noise floor: not measured" in S.cost_text(two) and "target ≤ 10.00% (given)   verdict: meets" in S.cost_text(two)
-    assert S.cost_report(rowed([arms[0], arms[2]])[:2], arm="record", target=0.1)["verdict"] == "misses"
+    return [a | {"arm": WHOLE, "parent": "compiled"} if a["arm"] == "prod-epoch" else a for a in cost_arms()]
 
 
 @pytest.mark.usefixtures("whole")
@@ -2137,344 +1479,15 @@ def test_one_load_alone_is_named_and_never_meets_the_target_for_the_number():
     assert [c["value"] for c in same["loads"]] == [2.04, 6.95]
 
 
-def test_the_row_under_the_number_is_the_cost_on_a_repeated_prefix_with_no_target_and_no_verdict():
-    """The number's loads repeat no prefix, so it says nothing of what serving without the prefix cache costs: the row
-    under it does, on the load that repeats one, for the arm and for stock with its prefix cache off alone."""
-    r = S.cost_report(cost_arms())
-    row = r["prefix"]
-    assert (row["load"], row["label"], row["scaled_down"], row["rung"], row["reps"]) == (
-        "prefix", "on a repeated prefix", True, 1, 6)
-    assert "target" not in row and "verdict" not in row
-    # the cost: with one request in flight, stock's output tokens a second over the arm's, less one
-    assert (row["value"], row["ci95"]) == (98.02, [96.08, 100.0])
-    assert (row["reference"]["output_tok_per_s"], row["arm"]["output_tok_per_s"]) == (pytest.approx(3.0), pytest.approx(1.515))
-    # beside it, how much longer the first token and the 99th-percentile gap between tokens take
-    assert (row["ttft"], row["itl_p99"]) == ({"value": 100.0, "ci95": [100.0, 100.0]}, {"value": 2.0, "ci95": [2.0, 2.0]})
-    slow = [{"ttft_p50_s": x} for x in (3.0, 3.0, 3.3, 3.0, 2.7, 3.0)]
-    assert S.latency_cost([{"ttft_p50_s": 2.0}] * 6, slow, "ttft_p50_s") == {
-        "value": pytest.approx(0.5), "ci95": [pytest.approx(0.35), pytest.approx(0.65)]}
-    assert S.latency_cost([{"ttft_p50_s": 2.0}, {}], slow[:2], "ttft_p50_s") == {"value": None}
-    # the share planned to repeat is the load's own; the share each side's prefix cache served is its engine's count
-    assert row["planned"] == PLANNED["prefix"] | {"repeated_share": 49.98}
-    assert [(row[k]["arm"], row[k]["cached_share"], row[k]["served_all"]) for k in ("reference", "arm")] == [
-        ("compiled", 49.98, True), ("two-stage", 0.0, True)]
-    # stock with its prefix cache off, over stock: what the cache alone is worth on this load
-    off = row["cache_off"]
-    assert (off["arm"]["arm"], off["value"], off["ttft"]["value"], off["itl_p99"]["value"], off["arm"]["cached_share"]) == (
-        "no-prefix-cache", 92.31, 94.0, 0.0, 0.0)
-    assert S.cost_text(r).splitlines()[1:5] == [
-        "  on a repeated prefix, scaled down, two prompts near the context limit, each sent again with another ending, "
-        "of synthetic token ids (vLLM's timed_trace dataset); no target, and it judges nothing: 98.02% [96.08%, 100.00%] "
-        "over 6 reps, one request in flight, where the cost is compiled's output tokens a second over two-stage's, less "
-        "one: compiled 3.0 output tokens/s, two-stage 1.5",
-        "    4 requests, 49.98% of their prompt tokens planned to repeat; the prefix cache served 49.98% (compiled) and "
-        "0.00% (two-stage); every request served",
-        "    two-stage over compiled: the time to the first token 100.00% [100.00%, 100.00%] longer, the 99th-percentile "
-        "gap between tokens 2.00% [2.00%, 2.00%] longer",
-        "    no-prefix-cache, compiled with its prefix cache off: 92.31% [92.31%, 92.31%] over 6 reps, 1.6 output "
-        "tokens/s; the time to the first token 94.00% [94.00%, 94.00%] longer, the 99th-percentile gap between tokens "
-        "0.00% [0.00%, 0.00%] longer; its prefix cache served 0.00%; every request served"]
-    # the number and its verdict read nothing of the row: the same costs with another row under them
-    arms = cost_arms()
-    for x in arms[-1]["loads"]["prefix@1"]:
-        x["output_tok_per_s"] /= 4
-    worse = S.cost_report(arms)
-    assert worse["prefix"]["value"] > 600 and {k: worse[k] for k in ("value", "ci95", "verdict", "loads")} == {
-        k: r[k] for k in ("value", "ci95", "verdict", "loads")}
-    # a rep that left a request unfinished and a rep whose engine's counters were not read are both said
-    arms = cost_arms()
-    arms[-1]["loads"]["prefix@1"][2]["ok"] = 3
-    del arms[0]["loads"]["prefix@1"][0]["prompt_cached_share"]
-    text = S.cost_text(S.cost_report(arms))
-    assert ("the prefix cache served not recorded (compiled) and 0.00% (two-stage); two-stage did not serve every "
-            "request\n") in text
-    # the arms of a row served one plan: the same requests, from the same file
-    arms = cost_arms()
-    arms[-1]["planned"] = {"prefix": PLANNED["prefix"] | {"sha256": "6" * 64}}
-    with pytest.raises(SystemExit, match="compiled and two-stage served load prefix from different plans"):
-        S.cost_report(arms)
-    arms = cost_arms()
-    del arms[3]["planned"]
-    with pytest.raises(SystemExit, match="compiled and no-prefix-cache served load prefix from different plans, or "
-                                         "no-prefix-cache's directory names none"):
-        S.cost_report(arms)
-    arms = cost_arms()
-    del arms[0]["planned"]
-    with pytest.raises(SystemExit, match="compiled's directory that served load prefix names no plan"):
-        S.cost_report(arms)
-    # a row of another plan than the four requests is not labelled scaled down, and its share is its own
-    other = {"prefix": {"requests": 4, "prompt_tokens": 1000000, "repeated_tokens": 250000, "sha256": "7" * 64}}
-    longer = S.cost_report([a | {"planned": other} if "planned" in a else a for a in cost_arms()])["prefix"]
-    assert (longer["scaled_down"], longer["planned"]["repeated_share"]) == (False, 25.0)
-    assert S.prefix_text(longer)[0].startswith("  on a repeated prefix, two prompts near")
-    # with the reference's cache off as the arm, no second line repeats it
-    assert S.cost_report(cost_arms(), arm="no-prefix-cache")["prefix"]["cache_off"] is None
-
-
-def test_the_row_of_requests_sent_as_they_arrive_says_whether_stock_kept_up_and_which_figure_is_the_cost():
-    """A table's requests arrive at their own times. Where stock keeps up with them, each arm's tokens a second
-    follows the arrivals and is no cost: the row's cost is the two latencies. Where stock does not, the row is read as
-    the number is. It prints tokens a second and both latencies either way, each as its readings, one a rep, with no
-    mean and no interval."""
-    r = S.cost_report(arriving())
-    row = r["prefix"]
-    assert (row["load"], row["what"], row["scaled_down"], row["rung"], row["reps"]) == ("prefix", S.GIVEN, False, S.ARRIVING, 2)
-    assert "target" not in row and "verdict" not in row
-    assert row["planned"] == ARRIVE["prefix"] | {"repeated_share": 25.0}
-    # stock served all that arrived and its longest pass ended 100 s after the last arrival, a tenth of the 1,000 s
-    # they arrive over: it kept up
-    assert (row["reference"]["tail_s"], row["arm"]["tail_s"], row["kept_up"], row["why"], S.KEPT_UP) == (
-        100.0, 20.0, True, "compiled kept up", 0.1)
-    # so the cost is the two latencies; every figure is its two readings, and the row has no value
-    assert (row["cost"], row["value"], row["ci95"]) == (S.LATENCY, None, None)
-    assert (row["ttft"], row["itl_p99"]) == ({"value": None, "ci95": None, "readings": [20.0, 30.0]},
-                                             {"value": None, "ci95": None, "readings": [10.0, 10.0]})
-    assert row["tokens"] == {"value": None, "ci95": None, "readings": [1.01, 2.04]}
-    assert [(row[k]["arm"], row[k]["cached_share"], row[k]["served_all"]) for k in ("reference", "arm")] == [
-        ("compiled", 25.0, True), ("two-stage", 0.0, True)]
-    off = row["cache_off"]
-    assert (off["cost"], off["kept_up"], off["value"], off["tokens"]["readings"], off["ttft"]["readings"],
-            off["arm"]["tail_s"]) == (S.LATENCY, True, None, [0.5, 0.0], [10.0, 0.0], 30.0)
-    assert S.cost_text(r).splitlines()[1:6] == [
-        "  on a repeated prefix, a table's planned requests, each sent at its arrival time, of synthetic token ids "
-        "(vLLM's timed_trace dataset); no target, and it judges nothing: the time to the first token 20.00%, 30.00% "
-        "longer, the 99th-percentile gap between tokens 10.00%, 10.00% longer, a reading a rep over 2 reps, as they "
-        "arrive; compiled kept up, so the cost is the two latencies, two-stage's over compiled's, less one: at "
-        "arrivals compiled keeps up with, tokens a second follows the arrivals and is not a cost",
-        "    compiled kept up where it served all that arrived and each of its passes ended within a tenth of the time "
-        "the requests arrive over after the last one arrived: they arrive over 1,000.0 s, and its longest pass ended "
-        "100.0 s after the last arrived, two-stage's 20.0 s after",
-        "    10 requests, 25.00% of their prompt tokens planned to repeat; the prefix cache served 25.00% (compiled) and "
-        "0.00% (two-stage); compiled served all that arrived, two-stage served all that arrived",
-        "    compiled's output tokens a second over two-stage's, less one, which is no cost here: 1.01%, 2.04%; "
-        "compiled 100.0 output tokens/s, two-stage 98.5",
-        "    no-prefix-cache, compiled with its prefix cache off: in output tokens a second, which is no cost here, "
-        "0.50%, 0.00%, a reading a rep over 2 reps, 99.8 output tokens/s; the time to the first token 10.00%, 0.00% "
-        "longer, the 99th-percentile gap between tokens 0.00%, 0.00% longer; its prefix cache served 0.00%; "
-        "compiled served all that arrived, no-prefix-cache served all that arrived; its longest pass ended 30.0 s "
-        "after the last arrival"]
-    # the number is given with this row under it as with the four's, and reads nothing of it
-    assert (r["value"], r["label"], r["prefix"]["cost"]) == (6.95, "no repeated prefix", S.LATENCY)
-    # the run's result: the row's measurement has no value, its cost named and why, the readings beside it, and stands
-    ok, _, what, ms = S.result_of(r)
-    under = next(m for m in ms if m["name"] == "prefix")
-    assert ok and what["loads"] == ["chat", "long", "prefix"] and ms[-1]["prefix"].items() <= under.items()
-    assert (under["value"], under["ci95"], under["cost"], under["kept_up"], under["why"], under["ttft"]["readings"],
-            under["itl_p99"]["readings"], under["tokens"]["readings"], under["scaled_down"], under["rung"],
-            under["target"], under["verdict"]) == (
-        None, None, S.LATENCY, True, "compiled kept up", [20.0, 30.0], [10.0, 10.0], [1.01, 2.04], False, 0, None, None)
-    # a row whose cost is the latencies does not stand where a rep has no reading of one
-    arms = arriving()
-    arms[-1]["loads"]["prefix@0"][1]["ttft_p50_s"] = None
-    gone = S.cost_report(arms)
-    assert gone["prefix"]["ttft"]["readings"] == [20.0, None] and not S.result_of(gone)[0]
-    assert "the time to the first token 20.00%, — longer" in S.cost_text(gone)
-    # one pass of stock's ended later than a tenth of the span after the last arrival: it did not keep up, and the
-    # row is read as the number is, by tokens a second, still as its readings
-    late = S.cost_report(arriving(last=1100.1))
-    row = late["prefix"]
-    assert (row["kept_up"], row["cost"], row["value"], row["ci95"], row["tokens"]["readings"]) == (
-        False, S.TOKENS, None, None, [1.01, 2.04])
-    assert row["why"] == ("compiled's longest pass ended 100.1 s after the last arrival, over a tenth of the 1,000.0 s "
-                          "the requests arrive over")
-    assert S.cost_text(late).splitlines()[1:5] == [
-        "  on a repeated prefix, a table's planned requests, each sent at its arrival time, of synthetic token ids "
-        "(vLLM's timed_trace dataset); no target, and it judges nothing: 1.01%, 2.04%, a reading a rep over 2 reps, as "
-        "they arrive; compiled's longest pass ended 100.1 s after the last arrival, over a tenth of the 1,000.0 s the "
-        "requests arrive over, so the row is read as the number is: the cost is compiled's output tokens a second over "
-        "two-stage's, less one: compiled 100.0 output tokens/s, two-stage 98.5",
-        "    compiled kept up where it served all that arrived and each of its passes ended within a tenth of the time "
-        "the requests arrive over after the last one arrived: they arrive over 1,000.0 s, and its longest pass ended "
-        "100.1 s after the last arrived, two-stage's 20.0 s after",
-        "    10 requests, 25.00% of their prompt tokens planned to repeat; the prefix cache served 25.00% (compiled) and "
-        "0.00% (two-stage); compiled served all that arrived, two-stage served all that arrived",
-        "    two-stage over compiled: the time to the first token 20.00%, 30.00% longer, the 99th-percentile gap "
-        "between tokens 10.00%, 10.00% longer"]
-    ok, _, _, ms = S.result_of(late)
-    under = next(m for m in ms if m["name"] == "prefix")
-    assert ok and (under["value"], under["cost"], under["kept_up"], under["tokens"]["readings"]) == (
-        None, S.TOKENS, False, [1.01, 2.04])
-    # stock that left a request of a rep unserved did not keep up either, however early its passes ended
-    arms = arriving()
-    arms[0]["loads"]["prefix@0"][1]["ok"] = 9
-    short = S.cost_report(arms)["prefix"]
-    assert (short["kept_up"], short["cost"], short["why"], short["reference"]["tail_s"]) == (
-        False, S.TOKENS, "compiled did not serve all that arrived", 100.0)
-    # an arm that left a request of a rep unserved is said by name, and stock still kept up
-    arms = arriving()
-    arms[-1]["loads"]["prefix@0"][1]["ok"] = 9
-    assert S.cost_report(arms)["prefix"]["kept_up"]
-    assert ("compiled served all that arrived, two-stage did not serve all that arrived\n") in S.cost_text(S.cost_report(arms))
-    # the four requests' row says none of it: one request in flight, its cost in tokens a second, a value with its
-    # interval over the reps
-    four = S.cost_report(cost_arms())["prefix"]
-    assert (four["cost"], four["kept_up"], four["why"], four["tokens"], four["reference"]["tail_s"]) == (
-        S.TOKENS, None, None, {"value": four["value"], "ci95": four["ci95"]}, None)
-    assert four["value"] is not None and "readings" not in four["ttft"] and four["scaled_down"]
-    # a directory whose plan names no span of arrivals, as one in flight needs none, is of the four requests all the same
-    arms = [a | {"planned": {"prefix": {k: v for k, v in a["planned"]["prefix"].items() if k != "span_s"}}}
-            if "planned" in a else a for a in cost_arms()]
-    assert S.cost_report(arms)["prefix"]["scaled_down"]
-
-
-def test_the_cost_says_what_the_arms_boundary_commitment_did_and_whether_its_tables_were_built():
-    """What the arm asked for is not what its engine did: the line counts the classes whose own lines carry tables."""
-    arms = [cost_arms()[0], cost_arms()[-1]]
-    arms[1] |= {"boundary_rows": {"window_s": 30.0, "check": "t", **S.ARMS["two-stage"].rows},
-                "boundary_commits": {"spans": 4200, "finished": 4200, "failed": 0, "tables": 0, "complete": True}}
-    # the window the arm committed at is on the line: a commit only counts in a pass it falls inside
-    line = "  two-stage's boundary commitment, a window every 30 s: 4,200 of 4,200 finished requests committed, 0 failed, "
-    r = S.cost_report(arms)
-    assert r["commitment"] == {"finished": 4200, "committed": 4200, "failed": 0, "tables": 0, "tables_asked": True,
-                               "window_s": 30.0}
-    assert line + ("none with history tables: the arm asks for them and this tree's boundary commitment builds none, "
-                   "so this cost is without them\n") in S.cost_text(r)
-    arms[1]["boundary_commits"]["tables"] = 4200
-    assert line + "4,200 of them with their history tables\n" in S.cost_text(S.cost_report(arms))
-    # a commit that failed is counted as failed, and nothing is said of why no tables were built
-    arms[1]["boundary_commits"] |= {"tables": 0, "failed": 8}
-    assert ("4,192 of 4,200 finished requests committed, 8 failed, none with history tables\n"
-            in S.cost_text(S.cost_report(arms)))
-    # an arm that asks for none says only that there are none
-    arms[1] |= {"boundary_rows": {"check": "t", **S.ROWS}, "boundary_commits": {"spans": 10, "finished": 10}}
-    assert "10 of 10 finished requests committed, 0 failed, none with history tables\n" in S.cost_text(S.cost_report(arms))
-
-
 def test_the_cost_needs_both_arms_and_a_load_they_share():
     ref = cost_arm("compiled", {8: [2.0, 2.0]})
-    with pytest.raises(SystemExit, match="no directory of arm two-stage"):
+    with pytest.raises(SystemExit, match="no directory of arm prod-epoch"):
         S.cost_report([ref])
     with pytest.raises(SystemExit, match=r"share no load \(chat, long, prefix\) sent by vLLM's client"):
-        S.cost_report([ref, cost_arm("two-stage", {8: [1.9, 1.9]}, load="long")])
+        S.cost_report([ref, cost_arm("prod-epoch", {8: [1.9, 1.9]}, load="long")])
     with pytest.raises(SystemExit, match=r"share no load \(chat, long, prefix\) sent by vLLM's client"):       # the corpus client's fixed rates
         S.cost_report([arm("compiled", None, [1000.0]) | {"model_id": "glm53"},
-                       arm("two-stage", "boundary-rows", [900.0]) | {"model_id": "glm53"}])
-
-
-def test_the_cost_command_prints_the_number_or_its_json_alone(tmp_path: Path, capsys: pytest.CaptureFixture):
-    commits = {"spans": 1200, "finished": 1200, "waited_s": 2.0, "complete": True, "failed": 0, "tables": 1200}
-    dirs = [bench_arm(tmp_path, "compiled", {"chat@8": [result(good=g, tok=2 * g) for g in (150.0, 152.0, 151.0) * 2]}),
-            bench_arm(tmp_path, "two-stage", {"chat@8": [result(good=g, tok=2 * g) for g in (147.0, 149.0, 148.0) * 2]},
-                      boundary_commits=commits, boundary_rows={"check": "t", **S.ARMS["two-stage"].rows})]
-    # without the row on a repeated prefix no number is printed, as text or as JSON: chat's cost is on its own line
-    assert S.main(["cost", *map(str, dirs)]) == 0
-    text = capsys.readouterr().out
-    assert text.startswith("serving cost, no repeated prefix, glm-5.3, two-stage over compiled, load chat alone: not "
-                           "given without the row on a repeated prefix under it, and load prefix has not run   target")
-    assert "  load chat, ShareGPT's first turns" in text and ": 2.03% [2.01%, 2.04%] over 6 reps" in text
-    assert S.main(["cost", *map(str, dirs), "--json"]) == 0
-    bare = json.loads(capsys.readouterr().out)
-    assert (bare["value"], bare["ci95"], bare["prefix"], bare["loads"][0]["value"]) == (None, None, None, 2.03)
-    # a job of its own served that load, four requests a rep and one in flight; its row is given without the number
-    row = [bench_arm(tmp_path / "row", name, {"prefix@1": [result(completed=4, duration=400.0, tok=t)] * 6}, planned=PLANNED)
-           for name, t in (("compiled", 3.0), ("two-stage", 1.5))]
-    assert S.main(["cost", *map(str, row)]) == 0
-    first, under = capsys.readouterr().out.splitlines()[:2]
-    assert first.startswith("serving cost, no repeated prefix, glm-5.3, two-stage over compiled: none of its loads has run")
-    assert under.startswith("  on a repeated prefix, scaled down, two prompts near the context limit")
-    dirs += row
-    assert S.main(["cost", *map(str, dirs), "--out", str(tmp_path / "out")]) == 0
-    text = capsys.readouterr().out
-    assert text.startswith("serving cost, no repeated prefix, glm-5.3, two-stage over compiled, load chat alone: 2.03% "
-                           "[2.01%, 2.04%]")
-    assert text.splitlines()[1].startswith("  on a repeated prefix, scaled down, ") and ": 100.00% [100.00%, 100.00%] over 6 reps" in text
-    assert "1,200 of 1,200 finished requests committed, 0 failed, 1,200 of them with their history tables\n" in text
-    assert text == (tmp_path / "out" / "serving_cost.txt").read_text()
-    assert S.main(["cost", *map(str, dirs), "--json", "--target", "3"]) == 0
-    (line,) = capsys.readouterr().out.splitlines()
-    r = json.loads(line)
-    # chat's cost is within the target, and the number's verdict waits for the load that has not run
-    assert (r["value"], r["target"], r["verdict"], r["load"], r["not_run"]) == (2.03, 3.0, "cannot tell", "chat", ["long"])
-    assert list(r)[:6] == ["value", "unit", "commit", "run", "prefix", "label"] and r["prefix"]["value"] == 100.0
-    assert r["loads"][0]["verdict"] == "meets" and r["commitment"]["tables"] == 1200
-    # what was saved is against the model's target, whose parts the arm leaves off: the same costs, not comparable
-    saved = json.loads((tmp_path / "out" / "serving_cost.json").read_text())
-    assert (saved["target"], saved["target_basis"], saved["verdict"], saved["loads"][0]["verdict"]) == (
-        10.25, "modeled", "not comparable", "not comparable")
-    assert r["target_parts"] == [] and [p["name"] for p in saved["target_parts"] if p["off"]] == [
-        "the certified tick", "the snapshot bundle"]
-    assert r["not_in_target"] == [] and saved["not_in_target"] == ["prefix caching off"]
-    of_target = ("target", "target_basis", "target_parts", "not_in_target", "verdict", "loads", "arms")
-    assert {k: v for k, v in saved.items() if k not in of_target} == {k: v for k, v in r.items() if k not in of_target}
-    assert saved["loads"][0] | {"verdict": "meets"} == r["loads"][0]
-
-
-def test_a_runs_result_holds_the_number_under_its_metric_id_only_once_every_load_has_run(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture, whole: list[dict]):
-    """What a reader of results takes the number from is the run's result.json, the entry named by the metric's id: a
-    job that ran one load writes that load's cost and no such entry, so one load's cost is never read as the number."""
-    r = S.cost_report(whole, arm=WHOLE)
-    ok, detail, what, ms = S.result_of(r)
-    assert ok and detail == S.cost_text(r).splitlines()[0] and what["loads"] == ["chat", "long", "prefix"]
-    assert [m["name"] for m in ms] == ["chat", "long", "prefix", "vllm/serving-cost-glm53"]
-    chat, long, under, number = ms
-    about = {"unit": "percent of stock's serving compute", "target": 2.13, "target_basis": "modeled", "better": "lower"}
-    assert all(m | about == m and m["commit"] == "c" * 40 and m["run"] == "r-1" for m in (chat, long, number))
-    # the row on a repeated prefix is a measurement with no target and no verdict, and the number's entry carries it
-    assert under | about | {"target": None, "target_basis": None} == under and under["verdict"] is None
-    assert (under["value"], under["ci95"], under["label"], under["scaled_down"], under["reps"], under["rung"]) == (
-        98.02, [96.08, 100.0], "on a repeated prefix", True, 6, 1)
-    assert number["label"] == "no repeated prefix" and number["prefix"].items() <= under.items()
-    assert number["prefix"]["value"] == 98.02 and list(number["prefix"])[:3] == ["load", "label", "scaled_down"]
-    assert (chat["value"], chat["ci95"], chat["verdict"], chat["reps"]) == (2.04, [1.52, 2.56], "cannot tell", 6)
-    assert (number["value"], number["ci95"], number["verdict"], number["load"]) == (6.95, [6.38, 7.53], "misses", "long")
-    # the number names the loads it is the largest of, each with its cost beside it, and its target's parts
-    assert number["inputs"] == ["chat", "long"] and number["target_parts"] == r["target_parts"] != []
-    assert [(c["load"], c["value"], c["verdict"]) for c in number["loads"]] == [
-        ("chat", 2.04, "cannot tell"), ("long", 6.95, "misses")]
-    # each load's entry says the rung it was read at and whether stock's rungs show it saturated there
-    assert [(m["rung"], m["saturated"]) for m in (chat, long)] == [(8, False), (4, False)]
-    assert [(c["rung"], c["saturated"]) for c in number["loads"]] == [(8, False), (4, False)]
-    # the launch line's own result carries the fourth verdict, with the changes it leaves off, and still stands
-    ours = S.result_of(S.cost_report(cost_arms()))
-    assert ours[0] and {m["verdict"] for m in ours[3] if m["name"] != "prefix"} == {"not comparable"}
-    assert [p["off"] for p in ours[3][-1]["target_parts"]] == [
-        ["admission on the certified tick"], [], ["the edge snapshot"], [], [], []]
-    assert ours[3][-1]["not_in_target"] == ["prefix caching off"] and number["not_in_target"] == []
-    # one load alone: its cost, and no entry under the metric's id
-    alone = S.cost_report([cost_arm(name, {8: gs * 2}) for name, gs in (("compiled", [2.0] * 3), ("two-stage", [1.95, 1.96, 1.97]))])
-    assert [m["name"] for m in S.result_of(alone)[3]] == ["chat"] and S.result_of(alone)[0]
-    # every load of the number and no row under it: each load's cost, and no entry under the metric's id either
-    bare = S.cost_report([a | {"loads": {k: v for k, v in a["loads"].items() if not k.startswith("prefix@")}} for a in whole],
-                         arm=WHOLE)
-    assert (bare["value"], bare["ci95"], bare["not_run"], bare["verdict"]) == (None, None, [], "misses")
-    assert [m["name"] for m in S.result_of(bare)[3]] == ["chat", "long"] and S.result_of(bare)[0]
-    assert "whole over compiled: not given without the row on a repeated prefix under it" in S.result_of(bare)[1]
-    # the row alone: its measurement, and no number
-    only = S.cost_report([a | {"loads": {k: v for k, v in a["loads"].items() if k.startswith("prefix@")}} for a in whole],
-                         arm=WHOLE)
-    assert (only["value"], only["load"], only["loads"], only["arms"], only["not_run"]) == (None, None, [], [], ["chat", "long"])
-    assert [m["name"] for m in S.result_of(only)[3]] == ["prefix"] and S.result_of(only)[0]
-    assert S.result_of(only)[2]["loads"] == ["prefix"] and "noise floor" not in S.cost_text(only)
-    # a cost with no finite value, or a boundary commitment that left a finished request out, is not a passed result
-    none = cost_arm("two-stage", {8: [0.0] * 6})
-    assert not S.result_of(S.cost_report([cost_arm("compiled", {8: [2.0] * 6}), none]))[0]
-    arms = [cost_arms()[0], cost_arms()[-1] | {"boundary_commits": {"spans": 90, "finished": 100, "failed": 0}}]
-    assert not S.result_of(S.cost_report(arms))[0]
-    # the command writes it through the kit's writer, in the run's directory, citing the report beside it
-    dirs = [bench_arm(tmp_path, name, {f"{load}@8": [result(good=g, tok=2 * g) for g in gs * 2] for load in ("chat", "long")}
-                      | {"prefix@1": [result(completed=4, duration=400.0, tok=t)] * 6}, planned=PLANNED)
-            for name, gs, t in (("compiled", (150.0, 152.0, 151.0), 3.0), ("two-stage", (147.0, 149.0, 148.0), 1.5))]
-    out = tmp_path / "run" / "out"
-    with pytest.raises(SystemExit, match="with --out DIR"):
-        S.main(["cost", *map(str, dirs), "--result"])
-    monkeypatch.delenv("RESEARCH_RUN_DIR", raising=False)
-    with pytest.raises(SystemExit, match="run it under research run"):
-        S.main(["cost", *map(str, dirs), "--out", str(out), "--result"])
-    monkeypatch.setenv("RESEARCH_RUN_DIR", str(tmp_path / "run"))
-    monkeypatch.setenv("RESEARCH_RUN_ID", "r-9")
-    monkeypatch.setattr(S, "card", lambda: "NVIDIA H200")
-    assert S.main(["cost", *map(str, dirs), "--out", str(out), "--result"]) == 0
-    saved = json.loads((tmp_path / "run" / "result.json").read_text())
-    assert (saved["schema"], saved["run_id"], saved["validation"]["status"]) == ("research/result/v0.1", "r-9", "passed")
-    assert saved["validation"]["evidence"] == saved["measurement_files"] == ["out/serving_cost.json"]
-    assert saved["validation"]["detail"] == capsys.readouterr().out.splitlines()[0]
-    assert [(m["name"], m["value"], m["unit"]) for m in saved["measurements"]] == [
-        (name, cost, "percent of stock's serving compute")
-        for name, cost in (("chat", 2.03), ("long", 2.03), ("prefix", 100.0), ("vllm/serving-cost-glm53", 2.03))]
-    assert saved["workload_fingerprint"] == {"source_sha": None, "benchmark": "serve_tax", "model": "glm-5.3",
-                                             "arm": "two-stage", "reference": "compiled",
-                                             "loads": ["chat", "long", "prefix"], "vllm": "0.1+gd9105ea8"}
+                       arm("prod-epoch", "canonical-topk", [900.0]) | {"model_id": "glm53"}])
 
 
 def test_only_an_arm_that_loads_a_plugin_has_this_tree_on_its_servers_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -2495,7 +1508,7 @@ def test_only_an_arm_that_loads_a_plugin_has_this_tree_on_its_servers_path(tmp_p
     assert paths["compiled"] == paths["compiled-again"] == [""]
     assert S.same_engine("compiled", "compiled-again") and not S.same_engine("compiled", "no-prefix-cache")
     assert not S.same_engine("compiled", "record") and not S.same_engine("compiled", "absent")
-    assert not S.same_engine("compiled", "canonical-topk") and not S.same_engine("boundary-rows", "two-stage")
+    assert not S.same_engine("compiled", "canonical-topk") and not S.same_engine("canonical-topk", "prod-epoch")
 
 
 def bash(argv: list[str], env: dict[str, str]) -> tuple[int, str]:
@@ -2584,7 +1597,7 @@ def test_run_sh_takes_the_serving_costs_flags_and_refuses_before_it_holds_anythi
     assert S.ARMS["published"].plugin == S.ARMS["compiled"].plugin and not S.ARMS["published"].args
     # an earlier job's arms join the cost, after this job's table is made of this job's arms alone
     assert sh.index('table "${dirs[@]}"') < sh.index('for o in ${WITH:-}; do for d in "$o"/*/') < sh.index('cost "${dirs[@]}"')
-    assert 'ARMS=${ARMS:-compiled compiled-again two-stage}; LOADS=${LOADS:-chat,long}' in sh
+    assert 'ARMS=${ARMS:-compiled compiled-again prod-epoch}; LOADS=${LOADS:-chat,long}' in sh
     # six reps give the cost its interval, a Commit period shorter than a pass puts the commits inside the passes, and
     # the cost is written as the run's result
     assert 'REPS=${REPS:-6}; WINDOW_S=${WINDOW_S:-30}' in sh and '"${cost[@]}" --out "$OUT" --result' in sh

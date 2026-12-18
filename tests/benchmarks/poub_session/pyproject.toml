@@ -90,7 +90,6 @@ inputs = ["verity/lean_process.py", "verity/protocols/accounting/memory/poub/pro
           "verity/protocol.py", "verity/protocols/proof/__init__.py",
           "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/compute/__init__.py", "verity/protocols/accounting/memory/__init__.py", "verity/protocols/accounting/memory/poub/__init__.py",
           "verity/protocols/run/__init__.py", "verity/protocols/run/verifier/__init__.py",
-          "adapters/vllm/verity_vllm/protocols/__init__.py",
           # test_run_serve.py: the kv.cu that run.sh's SERVE=row hands nvcc (rows.sh's, above) is a file of the tree
           "verity/protocols/run/verifier/live_challenger/__init__.py",
           # test_vllm_serve.py: serve.py proves by PoUB's node store (`provers`: serving.prove, NodeMemory), which its
@@ -99,7 +98,6 @@ inputs = ["verity/lean_process.py", "verity/protocols/accounting/memory/poub/pro
           # keep.py: the private names it refuses, the vLLM integration's one list, and the one matcher it loads by path
           "adapters/vllm/verity_vllm/pipeline/private_names.json",
           "adapters/vllm/verity_vllm/pipeline/private_names.py",
-          "adapters/vllm/verity_vllm/pipeline/research_outputs.py",
           # test_refresh_glue.py: refresh_result.py writes its result through the harness kit's writer
           "benchmarks/harness/verity_bench/__init__.py", "benchmarks/harness/verity_bench/kit.py",
           "benchmarks/harness/verity_bench/kit_report.py", "benchmarks/harness/verity_bench/settings.py",

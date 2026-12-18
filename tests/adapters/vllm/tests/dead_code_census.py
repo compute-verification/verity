@@ -394,7 +394,10 @@ NAMED_RE = re.compile(rf"^((?:{_TOPS}|verity\.ml\.definitions)(?:\.[A-Za-z_][A-Z
 
 
 def cli_commands(g: Graph) -> dict[str, str]:
-    """`verity-vllm` command -> its module, from `cli.COMMANDS` as written (`{name: (module, help)}`), without importing it."""
+    """`verity-vllm` command -> its module, from `cli.COMMANDS` as written (`{name: (module, help)}`), without importing it;
+    none where the package has no CLI."""
+    if not g.exists(CLI_MODULE):
+        return {}
     for node in ast.parse(path_of(g.file_of[CLI_MODULE]).read_text()).body:
         target = node.target if isinstance(node, ast.AnnAssign) else node.targets[0] if isinstance(node, ast.Assign) else None
         value = node.value if isinstance(node, (ast.AnnAssign, ast.Assign)) else None

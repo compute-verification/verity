@@ -267,43 +267,6 @@ class Engine:
         return done
 
 
-def test_a_replay_runs_under_the_served_arms_other_plugins_and_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """The canonical top-k decides a long row's keys, so a replay without it is not a replay of an arm that served on it."""
-    loaded = []
-    monkeypatch.setattr(R.S, "check_plugins", lambda env, arm: loaded.append((env, arm)))
-    monkeypatch.setenv("VLLM_PLUGINS", "none")
-    site, private = tmp_path / "site", tmp_path / "private"
-    for arm in ("prod-record", "two-stage", "canonical-topk"):
-        under = R.served_under(arm, site, None)
-        assert under["VERITY_DSA_TOPK"] == "canonical" and "VERITY_DSA_TOPK_LOG" not in under        # nothing kept without a place
-        assert under["PYTHONPATH"].split(R.os.pathsep)[:2] == [str(site), str(R.ROOT / "benchmarks/dsa_topk")]
-        # the top-k alone: none of the arm's recording (the replay keeps its own trace), and nothing of the job's that would drop it
-        assert R.S.PLUGIN_ENV not in under and "VLLM_PLUGINS" not in under
-        entries = [e for e, _ in R.S.ARMS[arm].general]
-        assert entries[0] == "verity_dsa_topk = dsa_topk:register"
-        assert ((site / "verity_serve_tax-0.0.dist-info" / "entry_points.txt").read_text()
-                == "[vllm.general_plugins]\n" + "".join(f"{e}\n" for e in entries))
-        env, ours = loaded[-1]
-        assert env is under and R.S.entry_points(ours) == entries   # loaded once before the engine
-    assert R.served_under("prod-record", site, private)["VERITY_DSA_TOPK_LOG"] == f"{private}/topk-log"
-    # a job that already runs the replay under the arm's environment is left as it is, its plugins seen to load there
-    monkeypatch.setenv("VERITY_DSA_TOPK", "canonical")
-    monkeypatch.setenv("VERITY_DSA_TOPK_LOG", "the job's own")
-    n = len(loaded)
-    assert R.served_under("prod-record", site, private) == {} and len(loaded) == n + 1
-    assert loaded[-1][0]["VERITY_DSA_TOPK_LOG"] == "the job's own"
-    assert R.S.entry_points(loaded[-1][1]) == [e for e, _ in R.S.ARMS["prod-record"].general]
-    monkeypatch.delenv("VERITY_DSA_TOPK")
-    n = len(loaded)
-    for arm in ("prod", "prod-again", "record", "compiled", "no such arm", None):                   # stock, or the record alone
-        assert R.served_under(arm, site, None) == {}
-    assert len(loaded) == n
-    # the replay's own files leave the node, so what the plugin keeps is not put among them
-    with pytest.raises(SystemExit, match="is inside .*which leaves the node"):
-        R.main(["--arm-dir", str(tmp_path / "prod-record"), "--load", "agentic@2", "--out", str(tmp_path / "out"),
-                "--private", str(tmp_path / "out" / "private")])
-
-
 def test_replay_json_holds_the_value_settings_in_force_in_the_environment_the_replays_engine_is_given(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """The served arm's meta.json has its server's (`serve_tax.value_settings`); with the replay's, a reader sees in which
@@ -714,52 +677,6 @@ def test_replay_tokens_round_trip(tmp_path: Path):
     tokens = {rid("sat1", 1): [7, 9], rid("sat1", 0): [7, 0]}
     R.write_tokens(tmp_path, tokens)
     assert R.read_tokens(tmp_path) == tokens
-
-
-def test_long_rows_reads_the_replays_tokens_and_steps_from_the_private_directory_its_replay_json_names(tmp_path: Path, capsys):
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("spot_long_rows", R.S.ROOT / "benchmarks" / "spot_proved" / "long_rows.py")
-    lr = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(lr)
-    d, w = arm(tmp_path), R.window(arm(tmp_path / "w"), "sat", 1)
-    rp, out = tmp_path / "replay.private", tmp_path / "out" / "replay-compiled"
-    out.mkdir(parents=True)
-    rp.mkdir()
-    (out / "replay.json").write_text(json.dumps({"private": str(rp)}))
-    (rp / "replay_steps.jsonl").write_text("".join(json.dumps(s) + "\n" for s in w["steps"]))
-    R.write_tokens(rp, {r["engine_id"]: r["served"][:1] + [9] for r in w["requests"]})
-    argv = ["--tree", str(R.S.ROOT), "--arm-dir", str(d), "--load", "sat", "--replay", str(out), "--keys", "1"]
-    assert lr.main(argv) == 0
-    res = json.loads(capsys.readouterr().out)
-    assert res["long"]["tokens_differing"] == 2 and res["long"]["steps_differing"] == 0
-    assert not list(out.glob("*tokens*")) and not list(out.glob("*steps*"))
-    (out / "replay.json").write_text(json.dumps({}))
-    with pytest.raises(SystemExit, match="names no private directory"):
-        lr.main(argv)
-
-
-def test_glm53s_two_stage_launch_settings_say_what_the_arm_and_the_model_say(tmp_path):
-    """The two-stage serve's launch settings for GLM-5.3, the boundary object as ``BOUNDARY_ROWS`` (the greedy select in
-    units as its check, ``ids``, the logits they were selected from, the arm's tables) and the capture's template as
-    ``--capture-template``, say what the ``two-stage`` arm and the model's check say by default: the plugin is handed
-    the same boundary object either way, and a capture is labelled with the same check whether given it, reading the
-    serve's meta, or the model's. An object handed as ``BOUNDARY_ROWS`` replaces the arm's whole, so one that leaves
-    ``logits`` out serves a class whose select's inputs are not committed."""
-    S, glm, two = R.S, R.S.MODELS["glm53"], R.S.ARMS["two-stage"]
-    check = "GreedySelect_v1{V=154880,N=7744}"
-    setting = {"check": check, "inline": True, "per_prompt": 0, "per_output": 1, "drained": True, "ids": True,
-               "logits": {"private": S.PRIVATE}, "tables": {"layers": 1, "private": S.PRIVATE}}
-
-    def handed(rows: dict | None) -> dict:
-        env = S.server_env(two, tmp_path, tmp_path / "site", None, 3600.0, boundary_rows=rows, check=glm.check,
-                           private=tmp_path / "private")
-        return json.loads(env[S.PLUGIN_ENV])["boundary_rows"]
-
-    assert handed(json.loads(json.dumps(setting))) == handed(None)
-    assert "logits" in handed(None) and "logits" not in handed({k: v for k, v in setting.items() if k != "logits"})
-    assert {R.capture_template({"model_id": "glm53", "boundary_rows": handed(None)}),
-            R.capture_template({"model_id": "glm53"}), R.capture_template({}, check)} == {check}
 
 
 @pytest.mark.parametrize("same", [True, False])

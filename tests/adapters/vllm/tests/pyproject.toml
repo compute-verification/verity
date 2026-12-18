@@ -77,7 +77,6 @@ inputs = ["adapters/vllm", "verity", "library/datasets", "library/circuits/op_ci
           "calibration/hardware/architectures", "verity/README.md",
           "tools/config/verity_config", "artifacts.json", "adapters/vllm/tools/served_run/workloads/SHA256SUMS",
           "benchmarks/runs/remote.toml", "benchmarks/runs/onsite_full.toml",
-          "benchmarks/one_stage/served_verdicts.sh", "benchmarks/pous/onsite_pieces.sh",
           ".gitignore",
           "verity/protocols/proof/spot/verifier/lean/lakefile.toml",
           "verity/protocols/accounting/memory/poub/verifier/lean/lakefile.toml",
@@ -251,7 +250,6 @@ paths = ["tests/adapters/vllm/tests", "adapters/vllm/verity_vllm"]
 [[tool.verity.tests.reads]]
 tests = ["tools/test_description_sizes.py"]
 paths = [
-    "adapters/vllm/tools/description_sizes.py",
     "adapters/vllm/tools/description_sizes.json",
     "tests/adapters/vllm/tests/tools/allowlists/description_sizes.json",
     "adapters/vllm/verity_vllm",

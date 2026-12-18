@@ -7,6 +7,8 @@ import fnmatch
 import json
 from pathlib import Path, PurePosixPath
 
+__all__ = ["LIST", "Names", "load", "private"]
+
 LIST = Path(__file__).with_name("private_names.json")
 
 Names = tuple[tuple[str, ...], tuple[str, ...]]

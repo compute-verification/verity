@@ -15,7 +15,6 @@ inputs = [
     "adapters/vllm/verity_vllm/engine/hooks.py",
     "adapters/vllm/verity_vllm/errors.py",
     "adapters/vllm/verity_vllm/pipeline/__init__.py",
-    "adapters/vllm/verity_vllm/pipeline/serve_admit.py",
     "adapters/vllm/verity_vllm",
     "verity",
     # `CUT`'s traces load the carried pool's cut (tests/test_tick_corpus.py takes each trace's VERITY_CUT through it)

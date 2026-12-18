@@ -565,33 +565,6 @@ def test_each_rank_hashes_its_pool_under_the_pools_salt_file_and_keeps_its_part(
     assert [r["host_bytes"] for r in every] == [2, 2, 2]
 
 
-def test_kv_root_equal_for_equal_rows_under_the_pools_salt_file(tmp_path):
-    """The pool's calls hashed by `row_tables.step_roots`, the device kernels' CPU twin, under the salts `KvPool.salted`
-    reads: equal rows give equal roots in two pools reading one salt file, and a changed byte or another draw doesn't."""
-    torch = pytest.importorskip("torch")
-    RT = pytest.importorskip("verity_vllm.commit.row_tables")
-    gen = torch.Generator().manual_seed(0)
-    a = [torch.randint(-128, 128, (3, 8), generator=gen, dtype=torch.int8) for _ in range(2)]
-    b = [x.clone() for x in a]
-    c = [x.clone() for x in a]
-    c[1][2, 5] += 1
-
-    def root(p):
-        return b"".join(RT.step_roots(bytes(64), 0, {op: (ids, x.numpy(), s.numpy()) for op, (ids, x, s) in call.items()},
-                                      salts=ys).root for call, ys in zip(p.calls, p.salts))
-
-    rows = B.KvPool(a, 3, group=1).salt_rows()
-    assert rows == {"kv.0": 3, "kv.1": 3}
-    salts = B.draw_salts(tmp_path / B.SALTS, rows)
-    assert (salts.stat().st_mode & 0o777) == 0o700
-    ra, rb, rc = (root(B.KvPool(x, 3, group=1).salted(salts)) for x in (a, b, c))
-    assert ra == rb and ra != rc
-    assert root(B.KvPool(a, 3, group=1).salted(B.draw_salts(tmp_path / "again", rows))) != ra
-    with pytest.raises(ValueError, match="not this pool's calls"):
-        B.KvPool(a, 3, group=2).salted(salts)
-    with pytest.raises(RuntimeError, match="salted"):
-        B.KvPool(a, 3).take()
-
 
 def test_a_blocks_fingerprint_reads_each_layer_at_its_own_width():
     """GLM-5.3's pool lays out layers of several widths (its MLA cache and its indexer's): each layer's fingerprint is

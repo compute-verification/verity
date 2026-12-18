@@ -24,7 +24,7 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 inputs_only = true
 inputs = ["adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/config.py",
           "adapters/vllm/verity_vllm/settings.py",
-          "adapters/vllm/verity_vllm/pipeline/__init__.py", "adapters/vllm/verity_vllm/engine/spec.py",
+          "adapters/vllm/verity_vllm/pipeline/__init__.py",
           "adapters/vllm/verity_vllm/engine/__init__.py", "adapters/vllm/verity_vllm/records",
           "adapters/vllm/manifests/checkpoints.json", "adapters/vllm/manifests/checkpoints-int8.json", "adapters/vllm/manifests/checkpoints-local.json",
            "tools/config/verity_config", "verity/__init__.py", "tools/config/verity_config/verity_settings.py",

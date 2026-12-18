@@ -13,7 +13,6 @@ from types import MappingProxyType
 
 import pytest
 from verity import ports
-from verity.protocols.accounting.compute.pouw import scheme as PS
 
 import serve_tax as S
 
@@ -36,94 +35,6 @@ def an_h200(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(S, "source_commit", lambda: "c0ffee")
     monkeypatch.setattr(S, "feature", lambda words, stock: words[0] if words[0] in S.profile_features(stock)
                         else FEATURE(words, stock))
-
-
-def test_feature_names_a_configurations_component_and_its_settings_as_verity_config_check_reads_them(
-        monkeypatch: pytest.MonkeyPatch):
-    """`--feature NAME [KEY=VALUE ...]`: the name one of `verity config check`'s components, each setting checked by that
-    component's own check (its defaults filled), refused by name otherwise; the arm found by `Arm.feature`."""
-    table = S.components()
-    with pytest.raises(SystemExit, match="^--feature record: no component of that name; a configuration's components: "
-                                         + ", ".join(sorted(table)) + "$"):
-        FEATURE(["record"], "compiled")
-    with pytest.raises(SystemExit, match=r"^--feature pearl-plus: unknown-key: pearl-plus has no setting \['levels'\]: "
-                                         r"its settings are \[.*\]$"):
-        FEATURE(["pearl-plus", "levels=2"], "prod")
-    with pytest.raises(SystemExit, match="^--feature pearl-plus: 'schedule' is no KEY=VALUE$"):
-        S.feature_of(["pearl-plus", "schedule"])
-    assert S.feature_of(["pearl-plus"]) == S.Feature("pearl-plus", tuple(sorted(PS.SETTINGS.items())))
-    assert S.feature_of(["pearl-plus", 'kernel="lib.so"', "users=.*"]) == S.Feature(
-        "pearl-plus", tuple(sorted({**PS.SETTINGS, "kernel": "lib.so", "users": ".*"}.items())))
-    assert FEATURE(["pearl-plus"], "prod") == "prod-pearl-plus" and FEATURE(["pearl-plus"], "compiled") == "pearl-plus"
-    assert FEATURE(["pearl-plus", "schedule=serial"], "prod") == "prod-pearl-plus"
-    with pytest.raises(NotImplementedError, match='no arm over prod serves pearl-plus .*users="a"'):
-        FEATURE(["pearl-plus", "users=a"], "prod")
-
-
-def test_pearl_plus_plans_on_one_gpu_with_a_reserved_session_a_lifetime_checked_before_any_gpu_is_held(
-        monkeypatch: pytest.MonkeyPatch):
-    """`--feature pearl-plus`'s plan at a found load (4 users, stand-ins for the file's lines): stock and the arm over it
-    at the load, three reps in each of two lifetimes, its scheme settings (run.sh's SCHEME_SETTINGS) refused by name
-    before the lease where a lifetime's server would refuse them, a reserved session opening once; GLM-5.3's
-    tensor-parallel server is vllm's goal."""
-    doc = P.load()
-    agent = doc.profiles["coding-agent"]
-    users = MappingProxyType({**agent.users, "glm53": MappingProxyType({"h200": 4}),
-                              "llama32-1b": MappingProxyType({"h200": 4})})
-    found = replace(doc, profiles=MappingProxyType({**doc.profiles, "coding-agent": replace(agent, users=users)}))
-    monkeypatch.setattr(P, "load", lambda path=P.PATH: found)
-    monkeypatch.setattr(S, "feature", FEATURE)
-
-    def own(session: str) -> dict:
-        return {"gate": "ssh -i KEY research@GATE", "pearl-plus": {
-            "kernel": "/k", "challenger": "127.0.0.1:0", "session": {"session": session}}}
-
-    with pytest.raises(SystemExit, match="^the arm's schemes need pearl-plus.kernel, pearl-plus.challenger, gate: "
-                                         "--scheme-settings"):
-        S.profile_plan("coding-agent", "llama32-1b", ["pearl-plus"], False)
-    with pytest.raises(SystemExit, match="^--scheme-settings: arm pearl-plus is served in 2 server lifetimes and a "
-                                         "reserved session opens once"):
-        S.profile_plan("coding-agent", "llama32-1b", ["pearl-plus"], False, own("s1"))
-    with pytest.raises(SystemExit, match="^--scheme-settings: a list holds one object a server lifetime, and it has 1, "
-                                         "not one for lifetime 2$"):
-        S.profile_plan("coding-agent", "llama32-1b", ["pearl-plus"], False, [own("s1")])
-    plan = S.profile_plan("coding-agent", "llama32-1b", ["pearl-plus"], False, [own("s1"), own("s2")])
-    assert plan == {"STOCK": "compiled", "OURS": "", "CAP_MIN": "20", "CARD": "h200", "ARMS": "compiled pearl-plus",
-                    "LOADS": "agentic=4", "REPS": "3", "LIFETIMES": "2"}
-    assert S.lifetime_settings([own("s1"), own("s2")], 2) == own("s2") and S.lifetime_settings(own("s1"), 2) == own("s1")
-    assert S.lifetime_settings([own("s1"), own("s2")], None) == own("s1")
-    with pytest.raises(NotImplementedError, match="^vllm/scheme-on-in-vllm-server: arm prod-pearl-plus turns pearl-plus "
-                                                 "on inside vLLM's server, which vllm's scheme plugin does on one GPU, "
-                                                 "and glm53 serves on 8"):
-        S.profile_plan("coding-agent", "glm53", ["pearl-plus"], False, [own("s1"), own("s2")])
-    sh = (S.HERE / "run.sh").read_text()
-    assert '--find-load} ${SCHEME_SETTINGS:+--scheme-settings "$SCHEME_SETTINGS"}' in sh
-    assert '[ -n "${SCHEME_SETTINGS:-}" ] && count+=(--scheme-settings "$SCHEME_SETTINGS")' in sh
-
-
-def test_sampled_proofs_at_two_levels_is_the_two_stage_arm_once_the_component_declares_levels(
-        monkeypatch: pytest.MonkeyPatch):
-    """The two-stage serve's launch line is `sampled-proofs` at `levels` 2 (`Arm.feature`), which a profile names and
-    no profile code spells as an arm. `verity config check`'s `sampled-proofs` declares no parameter yet, so the name is
-    refused in its words; with a stand-in component that declares `levels`, it resolves."""
-    assert S.ARMS["two-stage"].feature == S.Feature("sampled-proofs", (("levels", 2),))
-    with pytest.raises(SystemExit, match=r"^--feature sampled-proofs: unknown-key: .*\['levels'\]$"):
-        FEATURE(["sampled-proofs", "levels=2"], "compiled")
-    def levels(p: dict) -> dict:
-        if set(p) - {"levels"} or p.get("levels", 1) not in (1, 2):
-            raise ValueError(f"levels is 1 or 2, not {p.get('levels')!r}")
-        return {"levels": 2} if p.get("levels") == 2 else {}
-
-    table = dict(S.components())
-    table["sampled-proofs"] = replace(table["sampled-proofs"], params=levels)
-    monkeypatch.setattr(S, "components", lambda: table)
-    assert FEATURE(["sampled-proofs", "levels=2"], "compiled") == "two-stage"
-    with pytest.raises(NotImplementedError, match="no arm over prod serves sampled-proofs levels=2$"):
-        FEATURE(["sampled-proofs", "levels=2"], "prod")
-    with pytest.raises(NotImplementedError, match="no arm over compiled serves sampled-proofs$"):
-        FEATURE(["sampled-proofs"], "compiled")
-    with pytest.raises(SystemExit, match="^--feature sampled-proofs: levels is 1 or 2, not 3$"):
-        FEATURE(["sampled-proofs", "levels=3"], "compiled")
 
 
 def test_without_a_profile_the_server_and_client_lines_are_mains():
@@ -298,31 +209,6 @@ def refusing(monkeypatch: pytest.MonkeyPatch, glm_at_four: None) -> None:
     monkeypatch.setattr(S, "ARMS", arms)
 
 
-def test_a_refusal_has_the_refusing_codes_words_and_the_change_on_our_side_that_clears_it(refusing: None):
-    assert S.refusals("tick-unseeded") == [{"piece": "sampling", "words": UNSEEDED, "change": "seeded"}]
-    (rows,) = S.refusals("rows-tables")
-    assert (rows["piece"], rows["change"]) == ("the cache", "prefix-cache-off")
-    assert rows["words"].startswith("the boundary commitment's history tables need prefix caching off "
-                                    "(--no-enable-prefix-caching)")
-    assert S.refusals("prod-restore") == [{"piece": "vLLM's client", "change": None, "words":
-                                           "arm prod-restore needs the corpus client, not vLLM's: its sampling is the "
-                                           "corpus client's (--client corpus)"}]
-    assert S.refusals("tick-certifier")[0]["words"] == S.SERVED_GREEDY.format(arm="tick-certifier")
-    # the arms that send each user's seed run as they are; no arm refuses draft tokens
-    assert S.refusals("prod-tick") == S.refusals("prod-all-on") == S.refusals("prod-record") == []
-    plan = S.profile_plan("coding-agent", "glm53", ["tick-unseeded"], False)
-    assert (plan["ARMS"], plan["OURS"], plan["LOADS"]) == ("prod tick-unseeded", "seeded", "agentic-256k=4")
-    assert S.profile_plan("coding-agent", "glm53", ["rows-tables"], False)["OURS"] == "prefix-cache-off"
-    assert S.profile_plan("coding-agent", "glm53", ["prod-restore"], False)["ARMS"] == ""
-    run = S.profile_run(run_args(profile="coding-agent", model_id="glm53", arm="rows-tables", loads="agentic-256k=4",
-                                 ours="prefix-cache-off"))
-    assert (run["ours"], run["args"], run["seeded"]) == (["prefix cache off for ours"], ["--no-enable-prefix-caching"],
-                                                         False)
-    with pytest.raises(SystemExit, match=r"cannot run under --profile coding-agent: under a scheme .* "
-                                         r"\(--ours seeded: seeded for ours\)"):
-        S.profile_run(run_args(profile="coding-agent", model_id="glm53", arm="tick-unseeded", loads="agentic-256k=4"))
-
-
 def rep(r: int, tok: float, ttft: float = 0.2, tpot: float = 0.02, met: int = 90) -> dict:
     return {"rep": r, "rate": None, "concurrency": 4, "sent": 96, "ok": 96, "met": met, "output_tok_per_s": tok,
             "req_per_s": tok / 100, "prompt_tok_per_s": tok * 10, "output_tokens": 9600, "prompt_tokens": 96000,
@@ -352,42 +238,6 @@ def arm_dirs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, load: str, sides: 
 STOCK = [[rep(1, 100), rep(2, 101), rep(3, 99)], [rep(1, 100, 0.21), rep(2, 100.5), rep(3, 99.5)]]
 #: a sessions load's plan as `arm_metrics` reads it: four users, 24 turns each, the 96 requests `rep` sends at rung 4
 PLANNED = {"requests": 96, "users": 4, "prompt_tokens": 96000, "repeated_tokens": 80000}
-
-
-def test_a_feature_that_refuses_is_cannot_run_and_its_second_line_is_served_with_the_change_on_our_side(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refusing: None):
-    ours = [[rep(1, 90, 0.3, 0.025, 80), rep(2, 91), rep(3, 89)], [rep(1, 90), rep(2, 90.5), rep(3, 89.5)]]
-    dirs = arm_dirs(tmp_path, monkeypatch, "agentic-256k", {"prod": STOCK, "tick-unseeded": ours})
-    rc, r, text = S.profile_result(dirs, "coding-agent", "glm53", ["tick-unseeded"], False, tmp_path / "out")
-    assert rc == 1
-    assert r["cannot_run"] == [{"piece": "sampling", "words": UNSEEDED, "change": "seeded"}]
-    assert r["second"]["ours"] == ["seeded for ours"] and r["second"]["throughput"]["verdict"] == "ours slower"
-    lines = text.splitlines()
-    assert lines[0] == (f"1. cannot run: {UNSEEDED} (arm tick-unseeded refuses sampling, which the profile has on)")
-    assert lines[1] == "the second line, the same prompts with on our side alone seeded for ours (stock unchanged):"
-    assert [x[:5] for x in lines[2:5]] == ["  1. ", "  2. ", "  3. "]
-    result = json.loads((tmp_path / "out" / "result.json").read_text())
-    assert not (tmp_path / "out" / "serving_profile.json").exists()
-    assert (result["kind"], result["validation"]["status"]) == ("serve-tax-profile/v1", "failed")
-    assert result["workload_fingerprint"] | {"source_sha": None} == {
-        "profile": "coding-agent", "version": 2, "digest": r["digest"], "model": "glm53", "card": "h200", "stock": "prod",
-        "feature": "tick-unseeded", "arm": "tick-unseeded", "load": "agentic-256k", "point": 4, "source_sha": None}
-    got = {(m["name"], m["member"]): m for m in result["measurements"]}
-    ours = "glm-5.3-h200-tick-unseeded-over-prod-coding-agent"
-    refused = got["vllm/serving-cost-glm53", ours]
-    assert (refused["value"], refused["why"]) == (None, f"cannot run: {UNSEEDED}")
-    second = got["vllm/serving-cost-glm53", f"{ours}-seeded"]
-    assert (second["unit"], second["mark"], second["label"], second["reading"]) == (
-        "percent", "measured", "our extra card time a token", "ours slower")
-    assert second["value"] == pytest.approx(100 * r["second"]["throughput"]["value"], abs=0.01)
-    assert second["ci95"] == [pytest.approx(100 * x, abs=0.01) for x in r["second"]["throughput"]["ci95"]]
-    assert got["ttft_p50_s", f"{ours}-seeded"]["value"] == r["second"]["latency"]["ours"]["ttft_p50_s"]
-    assert got["within", "glm-5.3-h200-prod-coding-agent"]["value"] == r["second"]["within"]["stock"]["within"]
-    assert len(got) == 2 + 2 * len(S.SIDE_FIGURES)
-    # where no change on our side lets the profile through, nothing is served and there is no second line
-    rc, r, text = S.profile_result([], "coding-agent", "glm53", ["prod-restore"], False)
-    assert rc == 1 and "second" not in r and r["cannot_run"][0]["change"] is None
-    assert text.splitlines()[1] == "no second line: no change on our side alone lets the profile's prompts through"
 
 
 def test_the_results_three_lines_come_first_in_order_then_the_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,

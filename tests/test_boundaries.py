@@ -1071,10 +1071,6 @@ def _adapter_importers(texts: dict[str, str], modules: tuple[str, ...], shared: 
 #: Files of the vLLM adapter that name a module of a resource-accounting protocol all the same. It only shrinks: a scheme
 #: attaches through `verity_vllm.messages` and `verity.hooks`, and its own code moves to its package.
 RESOURCE_ACCOUNTING_IMPORTERS = (
-    "adapters/vllm/verity_vllm/commit/history_tables_device.py",
-    "adapters/vllm/verity_vllm/commit/row_tables_device.py",
-    "adapters/vllm/verity_vllm/pipeline/commit_coins.py",
-    "adapters/vllm/verity_vllm/program/predict/window_class.py",
 )
 
 
@@ -1121,12 +1117,8 @@ SPOT_VERIFIER = ("verity.protocols.proof.spot.verifier",)
 #: format or a re-export is read where it is defined (`verity.commitments`, `verity.circuits`), and verifier code stays in
 #: the verifier.
 SPOT_VERIFIER_IMPORTERS = (
-    "adapters/vllm/verity_vllm/pipeline/commit_coins.py",
-    "adapters/vllm/verity_vllm/pipeline/serving_rows.py",
     # SamplingDesign and params_sampling_design from SPOT's verifier service: owner proofs, gone by Tue 24 Nov to a home
     # the adapter may import (top's ruling, Fri 20 Nov 9:02 AM PST, TOP-447)
-    "adapters/vllm/verity_vllm/program/predict/serve.py",
-    "adapters/vllm/verity_vllm/program/predict/window_record.py",
 )
 
 

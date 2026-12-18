@@ -15,6 +15,5 @@ inputs = ["benchmarks/demo_minutes",
     "verity/protocols/registration", "verity/protocols/accounting",
     "benchmarks/pous",
     "benchmarks/one_stage",
-    "adapters/vllm/verity_vllm/protocols",
     "tools/verity/cli/verity_cli",
 ]

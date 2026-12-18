@@ -3,8 +3,6 @@ d9105ea80 has them)."""
 from __future__ import annotations
 
 import json
-import sys
-import types
 from types import SimpleNamespace as NS
 
 import servetax_plugin as P
@@ -172,20 +170,6 @@ class Rows:
         return Rows(len(range(*s.indices(self.shape[0]))), self.shape[1])
 
 
-def test_token_commit_commits_each_window_prompt_and_sampled_ids_in_order():
-    now, got, seen = [0.0], [], []
-    tc = P.TokenCommit(10.0, got.append, clock=lambda: now[0], commit=lambda w, data: (seen.append(data), b"\x01" * 64)[1])
-    tc.prompt(Request("a", [5, 6, 7]))
-    tc.sampled({0: NS(outputs=[NS(new_token_ids=[8]), NS(new_token_ids=[])])})
-    tc.tick()
-    now[0] = 10.0
-    tc.tick()
-    tc.prompt(Request("b", [9]))
-    tc.stop()
-    assert [g["tokens"] for g in got] == [4, 1] and [g["window"] for g in got] == [0, 1]
-    assert seen[0] == bytes([5, 0, 0, 0, 6, 0, 0, 0, 7, 0, 0, 0, 8, 0, 0, 0])
-
-
 def test_served_ids_keeps_each_finished_requests_prompt_ids_and_served_ids(tmp_path, monkeypatch):
     class Serving(Scheduler):
         def update_from_output(self, so, mro):
@@ -269,94 +253,6 @@ def test_record_modes_switch_the_record_between_passes_and_tally_each_mode_left(
     trace.uninstall()
 
 
-def test_history_tables_start_on_rank_0_at_the_first_step_with_a_kv_cache_outside_a_capture(monkeypatch):
-    """``boundary_rows.tables``: rank 0's step hook, channel and builder (`rank0_tables`) are made at the first step with
-    a KV cache that is neither a dummy run nor captured, the builder starts answering the channel then, and the hook
-    reads that step and every later one; another rank makes none."""
-    made, steps, capturing = [], [], [False]
-
-    class Hook:
-        def after(self, runner, so):
-            steps.append(so)
-
-    class Channel:
-        def start(self, builder):
-            made.append(("start", builder))
-            return "stop"
-
-    monkeypatch.setattr(P, "rank0_tables", lambda runner, cfg: made.append(("tables", runner)) or (Hook(), Channel(), "b"))
-    run = P._tables_runner(lambda self, so, **kw: "out", {"out": "."}, capturing=lambda: capturing[0], rank=lambda: 0)
-    runner = NS()
-    assert run(runner, 0) == "out" and not made
-    runner.kv_caches = ["kv"]
-    run(runner, 1, dummy_run=True)
-    capturing[0] = True
-    run(runner, 2)
-    capturing[0] = False
-    assert not made
-    run(runner, 3), run(runner, 4)
-    assert made == [("tables", runner), ("start", "b")] and steps == [3, 4] and run.state["stop"] == "stop"
-    other = P._tables_runner(lambda self, so, **kw: None, {"out": "."}, capturing=lambda: False, rank=lambda: 1)
-    other(runner, 5), other(runner, 6)
-    assert other.state == {"hook": None} and steps == [3, 4] and len(made) == 2
-
-
-def test_tables_that_cant_start_fail_every_step_and_a_refused_cache_stops_the_engine_as_it_binds_its_caches(monkeypatch):
-    """A step whose tables can't start raises, and so does every step after it: none is served with the tables off. The
-    guard itself (the step hook's construction, stood in for here) runs on rank 0 as Model Runner V2 binds its caches,
-    so an engine whose cache the tables can't read never serves a step."""
-    import pytest
-
-    def refuse(runner, cfg):
-        raise ValueError("serve with --kv-cache-dtype auto")
-
-    monkeypatch.setattr(P, "rank0_tables", refuse)
-    run = P._tables_runner(lambda self, so, **kw: "out", {"out": "."}, capturing=lambda: False, rank=lambda: 0)
-    runner = NS(kv_caches=["kv"])
-    for step in range(3):
-        with pytest.raises(ValueError, match="--kv-cache-dtype auto"):
-            run(runner, step)
-    assert run.state == {}
-
-    class Channel:
-        def start(self, builder):
-            raise RuntimeError("no thread")
-
-    monkeypatch.setattr(P, "rank0_tables", lambda runner, cfg: ("hook", Channel(), "b"))
-    for step in range(2):
-        with pytest.raises(RuntimeError, match="no thread"):
-            run(runner, step)
-    assert run.state == {}
-
-    hooks, bound = [], []
-
-    def step_hook(model, layers):
-        hooks.append((model, layers))
-        if model == "fp8":
-            raise ValueError("its cache doesn't hold DsaLatentRow_v1's 576 bf16 words a row; serve with --kv-cache-dtype auto")
-
-    tables = types.ModuleType("verity_vllm.pipeline.boundary_tables")
-    tables.StepHook, tables.layers_of = step_hook, lambda spec: tuple(range(spec))
-    monkeypatch.setitem(sys.modules, tables.__name__, tables)
-    if "verity_vllm.pipeline" in sys.modules:
-        monkeypatch.setattr(sys.modules["verity_vllm.pipeline"], "boundary_tables", tables, raising=False)
-    cfg = {"boundary_rows": {"tables": {"layers": 2}}}
-
-    def initialize(self, config, is_profiling=False):
-        bound.append(config)
-        self.kv_caches = ["kv"]
-        return "bound"
-
-    guard = P._tables_guard(initialize, cfg, rank=lambda: 0)
-    assert guard(NS(model="bf16"), "c", is_profiling=False) == "bound" and hooks == [("bf16", (0, 1))]
-    with pytest.raises(ValueError, match="DsaLatentRow_v1.*serve with --kv-cache-dtype auto"):
-        guard(NS(model="fp8"), "c")
-    # another rank reads no rows, and a runner that bound no cache has none to refuse
-    assert P._tables_guard(initialize, cfg, rank=lambda: 1)(NS(model="fp8"), "c") == "bound"
-    assert P._tables_guard(lambda self, c: "none", cfg, rank=lambda: 0)(NS(model="fp8"), "c") == "none"
-    assert len(bound) == 3 and len(hooks) == 2
-
-
 class RankExecutor:
     """A stand-in tensor-parallel executor: three ranks answering `boundary.rank_pool`, `boundary.rank_salted` and
     `boundary.rank_take`, rank 2's root different."""
@@ -374,35 +270,6 @@ class RankExecutor:
             return [{"rank": r, "build_s": 0.5 + r} for r in (1, 0)]
         return [{"rank": r, "root": "aa" if r < 2 else "bb", "hash_kernel_ms": 4.0 + r, "copy_ms": 9.0 if r == 0 else None,
                  "copied_bytes": 10 if r == 0 else 0, "kv_s": 0.5, "runner_s": 0.1 * r} for r in (2, 0, 1)]
-
-
-def test_a_tensor_parallel_edge_takes_each_ranks_part_through_collective_rpc(monkeypatch, tmp_path):
-    import boundary as B
-    import pytest
-
-    sched = NS(requests={"a": 1}, running=[1], waiting=[], kv_cache_manager=NS(block_pool=NS(blocks=[0] * 4)))
-    core = NS(scheduler=sched, model_executor=RankExecutor())
-    calls = core.model_executor.calls
-    monkeypatch.setattr(B, "capture", lambda core, runner=True: {"requests": b"xyz", "runner": runner})
-    now, recs = [10.0], []
-    with pytest.raises(RuntimeError, match="no save_kv"):
-        P.ranks_take(core, {"out": "x", "save_kv": [1]}, NS(scheduled=7), None, None, [None], lambda: now[0],
-                     record=recs.append)
-    take = P.ranks_take(core, {"out": "x", "kv_copy": "first", "kv_dir": str(tmp_path / "kv")}, NS(scheduled=7), None,
-                        None, ["medium2"], lambda: now[0], record=recs.append)
-    salts = tmp_path / "kv" / B.SALTS
-    assert calls == [("rank_pool", (4, "first")), ("rank_salted", (str(salts),))]
-    assert B.SF.params(salts) == {"kv.0": 2} and recs[0]["ranks"][0] == {"rank": 1, "bytes": 10}
-    assert recs[0]["build_s"] == 1.5
-    now[0] = 12.5
-    take(NS(edge=0), {"edge": 0, "due_t": 12.0, "drained_t": 12.25, "drain_calls": 2})
-    assert calls[-1] == ("rank_take", ())
-    r = recs[-1]
-    assert (r["edge"], r["load"], r["next_step"], r["drain_s"], r["pause_s"]) == (0, "medium2", 7, 0.25, 0.25)
-    assert [x["rank"] for x in r["ranks"]] == [0, 1, 2] and r["state_requests_bytes"] == 3
-    assert not any("root" in x for x in r["ranks"])
-    assert r["kv"] == {"roots_equal": False, "bytes": 20, "copied_bytes": 10, "hash_kernel_ms": 6.0,
-                       "copy_ms": 9.0, "rank_kv_s": 0.5, "runner_s": 0.2}
 
 
 def test_a_tensor_parallel_engine_takes_an_edge_each_period_of_each_loads_serving(tmp_path, monkeypatch):
@@ -435,41 +302,3 @@ def test_a_tensor_parallel_engine_takes_an_edge_each_period_of_each_loads_servin
     assert [(r["edge"], r["load"], r["drain_s"]) for r in recs if "edge" in r] == [(0, "light1", 0.0), (1, "medium1", 0.0)]
     assert steps == [5.0, 34.0, 35.0, 69.0, 70.0]
 
-
-def test_boundary_rows_installs_the_integrations_boundary_windows_from_the_configs_object(tmp_path, monkeypatch):
-    """``boundary_rows`` hands its object to the integration's boundary windows (`verity_vllm.pipeline.boundary_windows`, a
-    stand-in here), which commit each class under out/boundary/ and write a line each to boundary.<pid>.jsonl. Behind
-    the network attester's release order they also get the gate's key, each request's release; without it, none."""
-    got: dict = {}
-
-    class Windows:
-        @classmethod
-        def of(cls, cfg, out, sink, release=None, public=()):
-            got.update(cfg=cfg, out=out, release=release, public=public[:1])
-            sink({"window": 0, "spans": 2})
-            return cls()
-
-        def install(self, sched, hooks):
-            got["sched"] = sched
-            return self
-
-    stub = types.ModuleType("verity_vllm.pipeline.boundary_windows")
-    stub.BoundaryWindows = Windows
-    monkeypatch.setitem(sys.modules, stub.__name__, stub)
-    if "verity_vllm.pipeline" in sys.modules:
-        monkeypatch.setattr(sys.modules["verity_vllm.pipeline"], "boundary_windows", stub, raising=False)
-    sched, cfg = Scheduler(), {"check": "t", "per_prompt": 0, "per_output": 1, "window_s": 5.0}
-    done = P.install(sched, {"out": str(tmp_path), "boundary_rows": cfg})
-    assert isinstance(done[0], Windows)
-    assert got == {"cfg": cfg, "out": tmp_path / "boundary", "public": (tmp_path,), "sched": sched, "release": None}
-    (lines,) = tmp_path.glob("boundary.*.jsonl")
-    assert json.loads(lines.read_text()) == {"window": 0, "spans": 2}
-    done[-1].uninstall()
-    # a class's directory holds its requests' tokens and salts: with a private directory named it goes there, and
-    # out keeps only the classes' public lines and stays the directory the history tables are refused under
-    out, private = tmp_path / "out", tmp_path / "kept"
-    out.mkdir()
-    done = P.install(Scheduler(), {"out": str(out), "private": str(private), "boundary_rows": cfg})
-    assert got["out"] == private / "boundary" and got["public"] == (out,)
-    assert [f.name.split(".")[0] for f in out.iterdir()] == ["boundary"]
-    done[-1].uninstall()

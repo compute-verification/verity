@@ -12,11 +12,8 @@
 #   ARMS="restore-base restore-pause restore" RATES=medium=R REPS=1 SPAN_S=720 EDGES_S=180,360,540 [SAVE_KV=1]
 #     [RESTORE=1:2 [RESTORE_ARM="restore ..."] [RESTORE_WARM=N]] [NUM_GPU_BLOCKS=N] [KV_DIR=DIR] [SCHEME_SETTINGS=JSON]
 #     bash benchmarks/serve_tax/run.sh   # boundary states at the edges, one restored
-#   ARMS="compiled record tokens-only boundary" RATES=... EDGES_EVERY_S=30 [KV_COPY=all|first|none] [PLAN_FILE=PLAN.jsonl]
+#   ARMS="compiled record prod-epoch" RATES=... EDGES_EVERY_S=30 [KV_COPY=all|first|none] [PLAN_FILE=PLAN.jsonl]
 #     [MAX_MODEL_LEN=N] [FLASHINFER=1] [LDCONFIG=1] [BUDGET_MIN=M] bash benchmarks/serve_tax/run.sh   # the served configuration's tax
-#   ARMS=two-stage RATES=... [PLAN_FILE=PLAN.jsonl] PRIVATE=DIR [BOUNDARY_ROWS='{"check":T,...}']
-#     bash benchmarks/serve_tax/run.sh   # the two-stage serve: its launch line is the arm (serve_tax.ARMS), its boundary
-#                                        # committed under PRIVATE/two-stage/boundary
 #   bash benchmarks/serve_tax/run.sh --model glm53 [--arms "ARM ..."|all] [--loads NAME[=RUNG+RUNG...],...]
 #     [--dataset NAME=FILE] [--reps 6] [--target PERCENT] [--json]   # the serving cost, by vLLM's own client
 #   bash benchmarks/serve_tax/run.sh --model llama32-1b --profile coding-agent|chat|fixed-size
@@ -24,7 +21,7 @@
 #     # a serving profile of benchmarks/production.toml: where stock saturates, or one arm of ours beside stock
 # The last form is the serving cost (README.md): each flag sets the variable of its name (MODEL_ID, ARMS, LOADS, DATASETS,
 # REPS, TARGET, JSON) and any of them makes vLLM's own client the default (CLIENT=vllm-bench: `vllm bench serve`, no C4
-# shard and no plan). Its arms are by default stock, stock again and two-stage, with --arms all one arm for each change
+# shard and no plan). Its arms are by default stock, stock again and prod-epoch, with --arms all one arm for each change
 # in between and the canonical top-k's own; its loads chat and long. Chat's dataset file is the node's copy of the pinned
 # one, downloaded once into HF_HOME before the GPUs are held and checked by its SHA-512 (serve_tax.py passes --fetch);
 # --dataset chat=FILE names another copy of it, and no run sends or keeps the file. --dataset prefix=FILE serves a table
@@ -83,17 +80,7 @@
 # ARRIVALS_FROM=PASS_DIR sends each arm's sessions load from one client, each user's turn at its offset in that earlier
 # pass (serve_tax.py run --arrivals-from): a load whose schedule repeats from pass to pass, not the load of record.
 # The number is not given without the row on a repeated prefix under it, which is load prefix's, served in a job of its
-# own (--loads prefix --arms "compiled no-prefix-cache two-stage": its cost is the row alone) and joined with WITH.
-# An arm behind the network attester (tick-certifier) is served by two commands, and this script is the node's:
-#   ARMS="[compiled] tick-certifier" SIDE=server LOADS=chat=RUNG TICK_MS=SAT,FREE [FRONT=PORT] [CELLS=NAME=N,...]
-#     [STOP_AT=TIME] bash benchmarks/serve_tax/run.sh --model glm53
-# starts the arm's engine and the id front before it on loopback port FRONT and holds them until the network attester's run
-# has ended or STOP_AT (serve_tax.certified_server); OUT/tick-certifier/server.json is its record, and it has no table
-# and no cost here. The other command runs where the network attester does, a host that reaches FRONT and is never this node:
-# serve_tax.py run --arm tick-certifier --side client --private DIR, with the same LOADS and CELLS (DIR, outside every
-# run's, keeps the network attester's run and the shim's records). Its directory is the arm's, and
-# `serve_tax.py cost` over it and this job's compiled gives its cost. SIDE is its arms' alone: stock named before it
-# is served whole, under the same lease.
+# own (--loads prefix --arms "compiled no-prefix-cache prod-epoch": its cost is the row alone) and joined with WITH.
 # PRIVATE is where the arms keep what never leaves the node, each in PRIVATE/<arm>: a boundary commitment's classes, whose
 # files hold the requests' tokens and the salts (OUT keeps each class's public commit.json, a line of
 # <arm>/server/boundary.PID.jsonl), the history tables, the top-k's counters, and an arm's step traces, served ids and
@@ -211,8 +198,8 @@ if [ "${1:-}" != leased ] && [ -n "${PROFILE:-}${FEATURE:-}${FIND_LOAD:-}" ]; th
   [ -z "${TARGET:-}${WITH:-}" ] || fixes "--target/TARGET and WITH" "the result: its three lines, and no cost against a target"
   WINDOW_S=${WINDOW_S:-30}
 elif [ "$CLIENT" = vllm-bench ] && [ -z "${PROFILE:-}" ]; then
-  ARMS=${ARMS:-compiled compiled-again two-stage}; LOADS=${LOADS:-chat,long}
-  [ "$ARMS" = all ] && ARMS="compiled compiled-again record no-prefix-cache boundary-rows canonical-topk two-stage"
+  ARMS=${ARMS:-compiled compiled-again prod-epoch}; LOADS=${LOADS:-chat,long}
+  [ "$ARMS" = all ] && ARMS="compiled compiled-again record no-prefix-cache canonical-topk published prod prod-topk-kv-writes prod-epoch"
   # six reps: the fewest whose ratios bound their median at 95% (the cost's interval). A Commit period shorter than a
   # pass: a pass then holds the commits of the requests it finishes. At a period longer than a pass they would fall
   # between passes, where no request waits on them, and the cost would leave the commitment's work out; a short period

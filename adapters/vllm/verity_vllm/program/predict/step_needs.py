@@ -28,7 +28,7 @@ from .dsa_net import Net, Unexpressible, _arr_shape, kind
 from .phi import Phi, workload_phi
 from .served_needs import Need, _id
 
-__all__ = ["Need", "StepNeeds", "workload_phi"]
+__all__ = ["Need", "StepNeeds", "Unexpressible", "workload_phi"]
 
 
 def _routes_of_definitions(repo: str, world: int, device: str | None) -> dict[str, str]:

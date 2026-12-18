@@ -50,15 +50,11 @@ inputs = [
     "benchmarks/pouw/settings.py",
     # the served table's metrics are its runner's, which a test runs
     "benchmarks/harness/served_overhead.py",
-    "benchmarks/served_commit/arm.py",
-    "benchmarks/served_commit/prof_arm.py",
     "benchmarks/harness/specs",
     "infra/cluster/kinds/benchmarks.toml",
     "adapters/vllm/verity_vllm/engine/hooks.py",
     "adapters/vllm/verity_vllm/engine/profiles/hf_configs/LLAMA32_1B.config.json",
-    "adapters/vllm/verity_vllm/protocols/__init__.py",
     "verity/protocols/accounting/compute/pouw/prover/serving/credit_gate.py",
-    "adapters/vllm/verity_vllm/protocols/interface.py",
     "verity/protocols/accounting/compute/pouw/prover/serving/device.py",
     "verity/protocols/accounting/compute/pouw/prover/serving/coins/challenger.py",
     "verity/protocols/accounting/compute/pouw/prover/serving/coins/requests.py",
@@ -74,7 +70,6 @@ inputs = [
     "adapters/torch/verity_torch/pouw/pearl_c/screen.py",
     "adapters/torch/verity_torch/pouw/pearl_c/screen_kernels.py",
     "adapters/torch/verity_torch/pouw/pearl_c/whole.py",
-    "adapters/vllm/verity_vllm/protocols/spot.py",
     "adapters/torch/verity_torch/pouw/pearl_c/whole_calls.py",
     "verity/protocols/accounting/compute/pouw/prover/kernels/pouw_cuda",
     "benchmarks/vllm_encoded/bench_arm.py",
@@ -132,11 +127,11 @@ inputs = [
     "verity/runtime/handshake.py", "verity/runtime/framing.py", "tools/config/verity_config",
     # and `verity bench inference_only --stated-only`, run as its own process, prices the stated policy with the
     # slowdown calculator, which reads the census and each name's standing from the locks
-    "benchmarks/inference_only", "benchmarks/slowdown", "security/lean-audit.json", "security/Properties/lean-audit.json",
+ "benchmarks/slowdown", "security/lean-audit.json", "security/Properties/lean-audit.json",
     # the core benchmarks' interface: a test reads each directory that declares itself a core command in its own
     # pyproject.toml ([tool.verity.interface] core), its README and its runner, so a declared directory and its README
     # are listed here, which the test checks
-    "benchmarks/compute/README.md", "benchmarks/memory/README.md", "benchmarks/inference_only/README.md",
+    "benchmarks/compute/README.md", "benchmarks/memory/README.md",
     "benchmarks/exfiltration/README.md",
     # the serving profiles' file, whose client and stock server a test holds to serve_tax's, which reads the file too
     "benchmarks/production.toml", "benchmarks/serve_tax/serve_tax.py",

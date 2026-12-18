@@ -2,17 +2,20 @@
  "schema": "vllm-dead-code-keep/v1",
  "dynamic_record": "art:a265fc569719ee1a410f0863416416af91c66d02b1ed8703a9f60fd19e614f2f",
  "modules": {
-  "op_circuits.numerics.torch_blocks": "a Definition names it: registry.torch_attention's and registry.torch_embedding's conformance read numerics.torch_blocks' model, which the definitions suite's torch_step composes",
-  "verity_vllm.pipeline.workload": "the only generator of the stored workload files adapters/vllm/workloads/SHA256SUMS names; tests/pipeline/test_workload.py holds the stored rows generation.toml lists to what it writes",
-  "verity_vllm.program.quarantine.collective": "a Definition: the provisional AllReduceSumBf16 Definitions, which observe/fold/resolver.py names as the provisional registry",
-  "verity_vllm.program.quarantine.collective.allreduce": "see quarantine.collective",
+  "verity_vllm.check.checkpoint_index": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
+  "verity_vllm.check.composed_weights": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
+  "verity_vllm.check.derived_weights": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
+  "verity_vllm.check.engine_constants": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
+  "verity_vllm.check.fp8_moe_scales": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
+  "verity_vllm.check.fp8_ue8m0": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
+  "verity_vllm.check.match.call_match": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
+  "verity_vllm.check.param_digests": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
+  "verity_vllm.check.tp_shards": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
+  "verity_vllm.observe.capture_log": "the new layout's replay piece keeps it; its entry point is not wired yet, so no declared root reaches it",
+  "verity_vllm.pipeline.topp_split_probe": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
+  "verity_vllm.pipeline.workload_file": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
   "verity_vllm.program.quarantine": "see quarantine.collective",
-  "verity_vllm.compiler.advice_check": "a Definition: AdviceCheck_v1, which its circuit-check sidecar imports",
-  "verity_vllm.compiler.compile_slice_v7": "a Definition: CompileSlice_v7, which its circuit-check sidecar imports",
-  "op_circuits.numerics.greedy_accept_twin": "a Definition names it: registry.spec's GreedyAccept_v1 names numerics.greedy_accept_twin as its twin",
-  "verity_vllm.query.router_softmax": "the router tap's source acquire/router_tap_src/build_ext.py writes its words in this module's slot order (query.router_softmax.slots)",
-  "verity_vllm.acquire.sources.router_softmax_source": "ops/pod_router_tap.sh names tests/properties/router_tap_exactness_gpu.py, which attaches this source, as the router tap's exactness step",
-  "verity_vllm.observe.runtime_tree": "part of the observation layer: the meta-device module tree records.runtime_tree's record is taken from",
-  "op_circuits.numerics.serve3_reference": "a Definition names it: registry.serve3's conformance names serve3_reference.py"
+  "verity_vllm.program.quarantine.collective": "a Definition: the provisional AllReduceSumBf16 Definitions, which observe/fold/resolver.py names as the provisional registry",
+  "verity_vllm.program.quarantine.collective.allreduce": "see quarantine.collective"
  }
 }
