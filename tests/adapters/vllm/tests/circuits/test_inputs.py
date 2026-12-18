@@ -1,4 +1,4 @@
-"""`program.inputs`: every Program parameter, `run` field and check bit is declared, or listed free in `ALLOWED` with its
+"""`verity_torch.inputs`: every Program parameter, `run` field and check bit is declared, or listed free in `ALLOWED` with its
 reason, and each refusal names the fix; each relation's evidence exists; `ALLOWED` only shrinks and holds no stale entry."""
 from __future__ import annotations
 

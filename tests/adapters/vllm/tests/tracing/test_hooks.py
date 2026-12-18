@@ -1,4 +1,4 @@
-"""`engine.hooks`: every patch uninstalls to exactly what the owner held, on plain objects and on the vLLM, torch and
+"""`recorder.hooks`: every patch uninstalls to exactly what the owner held, on plain objects and on the vLLM, torch and
 Triton targets the integration patches."""
 from __future__ import annotations
 

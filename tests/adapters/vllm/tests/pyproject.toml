@@ -14,11 +14,9 @@ package = false
 # Run from this directory: fixtures are read relative to it.  CUDA / vLLM / pod-tree tests skip or fail by name off-pod.
 testpaths = ["."]
 addopts = "-q -p no:cacheprovider"
-# tests/regression (the reference regression; skipped unless VERITY_REGRESSION=1) is run explicitly: `pytest tests/regression -m regression`.
 markers = [
     "slow: takes over about 5 s; deselect with -m 'not slow'",
     "boolean_sweep: a random Boolean-vs-word sweep; skipped unless VERITY_VLLM_BOOLEAN_SWEEPS=1 (circuit-check's word_view checks the equality, off the merge gate)",
-    "regression: the v1 reference regression checks (tests/regression); opt in with VERITY_REGRESSION=1",
     "pod: reads > 100 MB or rebuilds for minutes/hours -- run on a pod, never on the laptop",
     "weak: PASS-side only or a rule no reference row exercises (see the check module's docstring)",
     "rebuild: recomputes from a row's Programs (a manifest rebuild, a component decode); skipped unless VERITY_REGRESSION_REBUILD=1, as after each train on main (tools/check/post_train.py)",
@@ -33,17 +31,6 @@ untraced = [
     "lint/test_ruff.py",
     "lint/test_ruff_vllm.py",
     "ops/test_pod_bootstrap.py",
-    "ops/test_vllm_env.py",
-    "pipeline/test_experiment_index.py",
-    "pipeline/test_gpu_lease.py",
-    "pipeline/test_research_tools.py",
-    "pipeline/test_row_tables_stream.py",
-    "pipeline/test_source_identity.py",
-    "pipeline/test_tp_gpu_lease.py",
-    "program/predict/test_predict.py",
-    "program/predict/test_row_floor_door.py",
-    "program/test_derive_transfer.py",
-    "protocols/poub/test_commit_session.py",
     "tools/test_ratchet_gate.py",
 ]
 # In place of its dependencies' directories (`inputs_only`): `verity` whole, since the code identity (`source_identity.code_identity`,
@@ -131,38 +118,8 @@ parts = 3
 # what a program it starts reads): the graph's test-file tasks are keyed on it.
 
 [[tool.verity.tests.reads]]
-tests = [
-    "check/test_verdict.py",
-    "pipeline/test_workload_fetch.py",
-    "pipeline/test_workload_file.py",
-]
-paths = ["adapters/vllm/verity_vllm/pipeline"]
-
-[[tool.verity.tests.reads]]
-tests = [
-    "engine/test_env.py",
-    "observe/test_fold_build_versions.py",
-    "program/predict/test_predict.py",
-    "program/test_twins.py",
-    "test_no_by_name_rules.py",
-]
+tests = ["test_no_by_name_rules.py"]
 paths = ["adapters/vllm/verity_vllm"]
-
-[[tool.verity.tests.reads]]
-tests = ["commit/test_native_jit_load.py"]
-paths = ["adapters/vllm/verity_vllm/commit/committer/hidden_gpu_src"]
-
-[[tool.verity.tests.reads]]
-tests = ["commit/test_pinned_pool_exact.py"]
-paths = ["adapters/vllm/verity_vllm", "verity/protocols/accounting/memory/poub/verifier", "verity/circuits"]
-
-[[tool.verity.tests.reads]]
-tests = ["engine/test_gen_llama.py", "engine/test_gen_ov_easy.py"]
-paths = ["adapters/vllm/verity_vllm/observe/fold", "adapters/vllm/verity_vllm/pipeline"]
-
-[[tool.verity.tests.reads]]
-tests = ["lint/test_p16_cli_callers.py"]
-paths = ["adapters/vllm/tools"]
 
 [[tool.verity.tests.reads]]
 tests = ["properties/test_record.py", "lint/test_p13_duplicate_bodies.py"]
@@ -177,86 +134,5 @@ tests = ["lint/test_ruff.py", "lint/test_ruff_vllm.py"]
 paths = ["tests/adapters/vllm/tests", "adapters/vllm/tools"]
 
 [[tool.verity.tests.reads]]
-tests = [
-    "pipeline/test_advice_commit.py",
-    "pipeline/test_commit_plan.py",
-    "pipeline/test_serve_seal.py",
-]
-paths = ["adapters/vllm", "verity"]
-
-[[tool.verity.tests.reads]]
-tests = ["pipeline/test_circuit_db.py"]
-paths = ["tools/research/src/research"]
-
-[[tool.verity.tests.reads]]
-tests = [
-    "pipeline/test_serve_advice.py",
-    "program/predict/test_aot.py",
-    "program/predict/test_aot_row.py",
-    "program/predict/test_steps.py",
-    "program/test_dense_family_boundary.py",
-]
-paths = ["adapters/vllm/verity_vllm", "verity"]
-
-[[tool.verity.tests.reads]]
-tests = [
-    "pipeline/test_serve_poub.py",
-    "protocols/poub/test_commit_session.py",
-]
-paths = ["benchmarks/poub_session", "verity/protocols/accounting/memory/poub/prover/poub_session/prover.py", "verity/protocols/accounting/memory/poub/prover/poub_session/device.py",
-         "verity/protocols/accounting/memory/poub/verifier"]
-
-[[tool.verity.tests.reads]]
-tests = ["pipeline/test_serve_row.py"]
-paths = [
-    "adapters/vllm/verity_vllm/engine",
-    "adapters/vllm/verity_vllm/pipeline",
-    "verity/protocols/accounting/network",
-    "verity/commitments/crypto",
-]
-
-[[tool.verity.tests.reads]]
-tests = [
-    "program/predict/test_window_circuit.py",
-    "program/predict/test_window_circuit_fa3.py",
-    "program/predict/test_window_circuit_int8.py",
-]
-paths = ["verity/circuits/ops"]
-
-[[tool.verity.tests.reads]]
-tests = ["program/test_compiled_relations_warm_vml.py"]
-paths = ["adapters/vllm/verity_vllm/check"]
-
-[[tool.verity.tests.reads]]
-tests = ["program/test_moe_fp8_definition_imports.py"]
-paths = ["library/circuits/op_circuits/registry"]
-
-[[tool.verity.tests.reads]]
-tests = ["program/test_prims_serve_boundaries.py"]
-paths = ["library/circuits/op_circuits"]
-
-[[tool.verity.tests.reads]]
-tests = ["query/test_word.py"]
-paths = ["adapters/vllm/verity_vllm/pipeline", "verity/circuits"]
-
-[[tool.verity.tests.reads]]
 tests = ["test_dead_code_tests_for.py", "test_imports_resolve.py", "test_no_dead_modules.py"]
 paths = ["tests/adapters/vllm/tests", "adapters/vllm/verity_vllm"]
-
-[[tool.verity.tests.reads]]
-tests = ["tools/test_description_sizes.py"]
-paths = [
-    "adapters/vllm/tools/description_sizes.json",
-    "tests/adapters/vllm/tests/tools/allowlists/description_sizes.json",
-    "adapters/vllm/verity_vllm",
-    "verity",
-    "benchmarks/one_stage/glm53_all_families_tp8_step16.json",
-    "benchmarks/one_stage/glm53_moe_w13_tp8_step16.json",
-    "benchmarks/one_stage/glm53_moe_w2_tp8_step16.json",
-    "benchmarks/one_stage/glm53_prefill_tp8_step0.json",
-    "benchmarks/one_stage/glm53_prefill_tp8_step0_core.json",
-    "benchmarks/one_stage/glm53_silu_mul_v2_tp8_step16.json",
-    "benchmarks/one_stage/glm53_silu_mul_v2_tp8_step16_stratified.json",
-    "benchmarks/one_stage/glm53_sparse_mla_tp8_step16.json",
-]
-

@@ -109,7 +109,6 @@ verity/circuits/silicon/captures/autoproof-probe-vectors.json
 tests/benchmarks/numerical/checker/fixtures/typed-obligation-v0/stage2--qkv-proj-decode-0-k1536.json
 adapters/vllm/data/logs/m1.jsonl.gz
 adapters/vllm/data/logs/m6/log.jsonl.gz
-tests/adapters/vllm/tests/regression/files.toml
 tests/adapters/vllm/tests/circuits/data/topp_split_fixture/fixture.npz
 tests/adapters/vllm/tests/circuits/data/topp_split_fixture/fstoch01_rows.npz
 adapters/vllm/verity_vllm/check/tables/B0-divergence-20260907T1604Z/cos_sin_cache.npy

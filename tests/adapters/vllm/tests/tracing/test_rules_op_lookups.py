@@ -1,5 +1,5 @@
 """Three lookups of the vLLM rules answer "no target" or "no table" whatever the lookup raises:
-`vllm_bindings.attention._vllm_op`, `vllm_moe._moe_C_op` and `vllm_bindings.pins.tuned_gemm_table_sha256`. A handler
+`bindings.attention._vllm_op`, `vllm_moe._moe_C_op` and `bindings.pins.tuned_gemm_table_sha256`. A handler
 that names the errors it expects lets every other one reach the rule lists' import or the build's record."""
 from __future__ import annotations
 

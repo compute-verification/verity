@@ -329,7 +329,7 @@ class TokenSelectGumbelTopP:
 
     vocab: int | None = None
     block_size: int = 1024
-    #: the construction the Program declares (`pipeline.match --program-dir`: `sampling_event.program_sampler_construction`); None = the
+    #: the construction the Program declares (`sampling_event.program_sampler_construction`); None = the
     #: record's declared target's.  A single-request Program's select, specialised on its constant S, has no shared-greedy form.
     construction: str | None = None
     name: str = "sample.gumbel_topp_select"
@@ -687,7 +687,7 @@ class LogitsGather:
 
 
 def with_sampler_construction(profile, construction: str | None):
-    """`profile` with its top-p select pattern bound under `construction`, the one the Program declares (`pipeline.match --program-dir`);
+    """`profile` with its top-p select pattern bound under `construction`, the one the Program declares;
     `profile` itself when None.  A construction `TargetProfile` does not name is refused by name."""
     if construction is None:
         return profile

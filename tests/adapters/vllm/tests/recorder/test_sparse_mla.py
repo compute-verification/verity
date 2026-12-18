@@ -1,4 +1,4 @@
-"""`engine.sparse_mla`: the serving switch is off by default (vLLM's heuristic); ``"1"`` pins FA3's sparse MLA backend to one
+"""`recorder.sparse_mla`: the serving switch is off by default (vLLM's heuristic); ``"1"`` pins FA3's sparse MLA backend to one
 split, through that module's own global, armed before the module is imported or installed on it; any other value is refused."""
 from __future__ import annotations
 

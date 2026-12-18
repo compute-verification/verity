@@ -29,14 +29,14 @@ untraced = ["test_difftest.py"]
 inputs = [
           # the card files whose compute capability the Definitions' evidence citations resolve (`evidence.card_of`)
           "calibration/hardware/cards",
-          "verity", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/program/__init__.py",
+          "verity", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/base/__init__.py",
           # `verity_difftest`, which builds and drives the evaluator
           "tools/difftest/python/verity_difftest",
           "library/circuits/op_circuits/registry", "library/circuits/op_circuits/numerics",
           "library/circuits/op_circuits/__init__.py",
           "library/circuits/op_circuits/evidence_runs", "library/circuits/op_circuits/evidence.py",
           "security/Definitions/Pouw/PearlC/RowPrimVectors.lean",
-          "tests/adapters/vllm/tests/regression/store_io.py",
+          "tests/adapters/vllm/tests/store_io.py",
           "tools/research/src/research/__init__.py", "tools/research/src/research/__main__.py",
           "tools/research/src/research/cli.py", "tools/research/src/research/waitcap.py", "tools/research/src/research/clone.py", "tools/research/src/research/compare.py",
           "tools/research/src/research/env.py", "tools/research/src/research/record.py", "tools/research/src/research/remote.py",
@@ -48,6 +48,6 @@ inputs = [
           "tools/research/src/research/store", "adapters/vllm/verity_vllm/base/private_names.json", "tools/research/src/research/telemetry",
           "tests/verity/protocols/proof/flock/prover/data/captured-101/slices/silumul-v1-i8192",
           "tests/verity/protocols/proof/flock/prover/data/captured-101/slices/rope-head-d64",
-          "tests/adapters/vllm/tests/__init__.py", "tests/adapters/vllm/tests/regression/__init__.py"]
+          "tests/adapters/vllm/tests/__init__.py"]
 # Each xdist worker starts its own evaluator; `verity_difftest.build` takes its lock, so the workers build one at a time.
 parallel = true

@@ -4,7 +4,7 @@ What a capture map is checked against (`tests/check/capture_map_check.py`): ever
 `config.json`, with its class, its parameters' and buffers' per-rank shapes and dtypes, and the attributes that select its
 kernels (`quant_method`, an attention layer's backend, a fused-MoE layer's router), at one tensor-parallel rank.
 
-No GPU is touched: no CUDA device is visible to the process (`engine.env.hide_devices`), every tensor vLLM places on `cuda`
+No GPU is touched: no CUDA device is visible to the process (`recorder.env.hide_devices`), every tensor vLLM places on `cuda`
 is made on `meta`, and vLLM's platform is the CUDA platform answering the declared `TargetProfile` (`--target`: compute
 capability, SM count, switches) and the target device's name and memory, so the model code takes the branches it takes on
 the target (an H200 for a model our nodes cannot serve).  The host's toolchain is the target's too: vLLM counts FlashInfer as

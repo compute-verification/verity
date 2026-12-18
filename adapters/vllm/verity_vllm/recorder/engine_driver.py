@@ -2,8 +2,7 @@
 
 ``LLM.generate`` numbers requests itself; ``LLMEngine.add_request(request_id=...)`` keeps the
 id we assign (vLLM appends ``-<8 random chars>`` internally; ``external_id`` strips it), so the
-ids seen by the scheduler / model runner map back to the workload's uuids exactly.  The loop that
-adds them and steps the engine is `engine.arrivals.run_requests_arrivals`.
+ids seen by the scheduler / model runner map back to the workload's uuids exactly.
 """
 
 from __future__ import annotations

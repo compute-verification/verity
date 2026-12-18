@@ -2,7 +2,7 @@
 GEMMs, attention and norms that the served TP8 FP8 configuration launches.
 
 One GPU process writes `<out>/glm53_b300_glue_capture.json`, the property record `glm53_b300_glue_capture`
-(`records.property_record`), and the SASS it reads under `<out>/sass/`:
+(`check.property_record`), and the SASS it reads under `<out>/sass/`:
 
   gate      `fa2_target_capture_gpu.gate`: driver, cc 10.3, 148 SMs; nothing else runs when it fails (exit 3).
   residual  the shared and routed experts' sum (`DefaultMoERunner.forward`, fused_moe/runner/moe_runner.py:780), which Inductor

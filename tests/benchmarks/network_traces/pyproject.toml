@@ -94,7 +94,3 @@ artifacts = ["verity/protocols/accounting/network/verifier/lean/.lake/build/bin/
 [[tool.verity.tests.reads]]
 tests = ["test_attester_piece.py"]
 paths = ["benchmarks/network_traces"]
-
-[[tool.verity.tests.reads]]
-tests = ["test_demo_stub.py"]
-paths = ["adapters/vllm/verity_vllm/pipeline"]

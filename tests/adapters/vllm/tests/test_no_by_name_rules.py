@@ -1,14 +1,12 @@
-"""By-name lint (Draft 3.1 §12.3 phase 6 gate): no new by-name rules in `verity_vllm`.
+"""By-name lint: no new by-name rules in `verity_vllm`.
 
 A *by-name rule* answers a verification question ("is this Value a boundary value?", "which module do we hook?", "which
 family is a collective?", "does this model have a qkv bias?") from a model name, a module-path fragment or a Definition
-family string instead of from the Program, the query or the runtime correspondence (Draft 3.1 §12.4: an answer of the
-form "because the name is in this list" is a structural leak).  The inventory (Appendix A of the ontology draft)
-found 98 such decision points, ~68 structural; v2 retires them phase by phase.  This test pins the current set so that it
-can only shrink.
+family string instead of from the circuit or the runtime correspondence (an answer of the form "because the name is
+in this list" is a structural leak).  This test pins the current set so that it can only shrink.
 
-What is scanned: every ``*.py`` under ``adapters/vllm/verity_vllm`` (the served circuits' Definitions in its
-``definitions/`` among them) except ``tests/`` directories and ``test_*.py`` files (test fixtures may name models).  Docstrings, comments, f-strings, ``raise``/``assert`` messages,
+What is scanned: every ``*.py`` under ``adapters/vllm/verity_vllm`` except ``tests/`` directories, ``test_*.py`` files
+and the engine profile's two files (``SKIP_FILES``, ``SKIP_PATHS``).  Docstrings, comments, f-strings, ``raise``/``assert`` messages,
 message-like keyword/dict positions (``hint=``, ``why=``, ``help=``, …) and ``__all__`` are not rule positions and are ignored.
 
 Three kinds of offender (``kind`` in the allowlist):
@@ -25,9 +23,8 @@ Three kinds of offender (``kind`` in the allowlist):
 
 The allowlist ``by_name_allowlist.json`` beside this file lists every current offender: ``file``, ``kind``, ``symbol``
 (enclosing function or the table name), ``pattern`` (a regex over the extracted expression), ``class`` (S = structural
-by-name, L = legitimate semantic knowledge, P = policy / serialization vocabulary, from the inventory), ``retires`` (a key
-of the file's ``phases`` map: the v2 phase that removes it, or ``stays`` for L/P), ``tag`` (finding tag, if any) and
-``inventory`` (Appendix A row).  The test
+by-name, L = legitimate semantic knowledge, P = policy / serialization vocabulary) and ``retires`` (a key of the file's
+``phases`` map: the phase that removes it, or ``stays`` for L/P).  The test
 fails on any offender no entry covers (a new by-name rule) and on any entry that covers nothing (a stale entry: delete it
 when the rule is gone, so the list only shrinks truthfully).  Run ``python tests/test_no_by_name_rules.py`` from
 ``adapters/vllm`` for the per-file / per-kind breakdown.
@@ -52,10 +49,10 @@ REPO = ROOT.parents[1]
 #: (base, directory): the package, each file keyed by its path from its base; and the packages scanned at the directory's
 #: top, where only some are
 SCAN = ((ROOT, "verity_vllm", None),)
-# relayout: program/kernels/ and engine/engine_profile.py come from the two packages SCAN never covered; 13 by-name rules -- decide (Draft 3.1 §12.4), do not just allowlist
-SKIP_DIRS = frozenset({"tests", "__pycache__", "kernels", "numerics"})
+#: the engine profile (`replay/engine_profile.py`) and its `CASES` hold 13 by-name rules this lint has never scanned: they
+#: are to be decided, not allowlisted
+SKIP_DIRS = frozenset({"tests", "__pycache__"})
 SKIP_FILES = frozenset({"engine_profile.py"})
-#: engine_profile.py's `CASES`, which moved here with 11 of its 13 by-name rules: skipped by path, as its old file is by name
 SKIP_PATHS = frozenset({"verity_vllm/models/cases.py"})
 ALLOWLIST = HERE / "by_name_allowlist.json"
 KINDS = ("model-name", "path-predicate", "table")
@@ -335,7 +332,7 @@ def test_every_by_name_rule_is_allowlisted() -> None:
     entries = load_allowlist()
     uncovered, _ = match(offenders, entries)
     assert not uncovered, (
-        f"{len(uncovered)} by-name rule(s) not in {ALLOWLIST.name} (Draft 3.1 §12.4: decide from the Program / query / "
+        f"{len(uncovered)} by-name rule(s) not in {ALLOWLIST.name} (decide from the circuit or the "
         "runtime correspondence, not from a name; if this is an existing rule that moved, update its entry):\n"
         + "\n".join(f"  {o.file}:{o.line} [{o.kind}] {o.symbol}: {o.detail}" for o in uncovered))
 

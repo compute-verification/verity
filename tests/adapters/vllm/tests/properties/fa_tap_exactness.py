@@ -1,6 +1,6 @@
 """FA-tap exactness: the tap build the hidden sources launch in place of vLLM's FlashAttention computes exactly vLLM's result.
 
-`acquire.hidden_source` replaces `_vllm_fa2_C.varlen_fwd` / `_vllm_fa3_C.fwd` with a tap build (`ops/pod_fa2_tap.sh` ->
+A hidden source replaces `_vllm_fa2_C.varlen_fwd` / `_vllm_fa3_C.fwd` with a tap build (`ops/pod_fa2_tap.sh` ->
 `verity_fa2_matReq.so`, stream layout v8; `ops/pod_fa3_tap.sh` -> `verity_fa3_matReq.so`, layout v9) armed per launch with the tile it
 declares.  One GPU process checks, for every head dim the build compiles and every case of `cases` (random bf16 varlen paged-KV inputs,
 page 16, num_splits 1, softmax scale D^-0.5, causal as vLLM passes it):

@@ -70,7 +70,7 @@ class RmsNormRule(InPlaceRule):
         rows, lead = rows_of(xc)
         N = rows[0].type.n
         from verity_vllm.tracing.rules.bindings.observations import (
-            active_target_profile,  # vllm_bindings imports this module
+            active_target_profile,  # bindings imports this module
         )
         fn, extra = norm_kind(ctx, "rmsnorm", node, N, eps, TARGET=active_target_profile(), M=len(rows))
         outs = [ctx.call(fn, r, wc, *extra, node=node, rule=self, name=f"{ctx.hint_name(node)}[{i}]") for i, r in enumerate(rows)]
@@ -112,7 +112,7 @@ class FusedAddRmsNormRule(InPlaceRule):
         wc = ctx.coll(w)
         N = xr[0].type.n
         from verity_vllm.tracing.rules.bindings.observations import (
-            active_target_profile,  # vllm_bindings imports this module
+            active_target_profile,  # bindings imports this module
         )
         try:
             fn, extra = norm_kind(ctx, "rmsnorm_fused", node, N, eps, TARGET=active_target_profile(), M=len(xr))

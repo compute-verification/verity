@@ -2,8 +2,7 @@
 makes visible in place of the opaque `vllm.moe_forward` dispatcher: generic in the block's shape parameters
 (E experts, TOPK, hidden H, intermediate I, tokens M), nothing about a model.
 
-The block, in launch order, and what each rule binds (numerics: `op_circuits.registry.moe`, difftested bit-exact in
-`verity_vllm.program.moe_difftest` against vLLM's `fused_experts`: the two GEMM launches, `silu_and_mul` and `moe_sum`, routing given; the router's difftest is at `TOPK_SOFTMAX_E_TESTED`):
+The block, in launch order, and what each rule binds (numerics: `op_circuits.registry.moe`; the router's difftest is at `TOPK_SOFTMAX_E_TESTED`):
 
     _moe_C.topk_softmax(w!, ids!, tei!, logits, renormalize, bias=None, is_padding=None)
         -> MoeRouterTopK{E,TOPK,VPT} per token row: f32 softmax in the CUDA kernel's reduction geometry, TOPK rounds of lowest-index argmax.
@@ -24,7 +23,7 @@ Everything else the launch could be (SPLIT_K > 1, fused bias, fp8/int8 paths, SW
 body) refuses with the pinned field named, as `TritonGemm[vllm-bi]` does.
 
 [route A (3): `TargetProfile.moe_construction`] TWO rule families own the same six leaf kernels, exclusively, by the
-DECLARED construction (`vllm_bindings.active_target_profile().effective_moe_construction()`; a Program static, never attested):
+DECLARED construction (`bindings.observations.active_target_profile().effective_moe_construction()`; a Program static, never attested):
 
   * `indexed-read` (the default; MOE-01, the four rules above): the block as SIX kinds -- router, the pair-major expert GEMMs with the
     expert id as a VALUE operand, the activation, the routed sum; every intermediate (`topk_weights`, `topk_ids`, the pair caches) is a

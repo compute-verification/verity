@@ -62,7 +62,7 @@ def target_of_header(header) -> tuple[TargetProfile, bool]:
 class WeightOnlyCalls:
     """The record target's `weight_only_calls` in the fold.  Under `once`, a Compute that reads only weight leaves (every operand
     `Shared`, every run in the weights parameter `w_idx`) is issued at its first step; a later Compute of the same Definition, rows and
-    weight runs (`vllm_bindings.norm_chain.AddScalarRule`'s key) emits nothing and writes the first one's outputs.  Under `per-forward`
+    weight runs (`bindings.norm_chain.AddScalarRule`'s key) emits nothing and writes the first one's outputs.  Under `per-forward`
     every Compute is issued."""
 
     def __init__(self, header, w_idx: int) -> None:
@@ -104,7 +104,7 @@ GEMM_TARGET_SCRATCH_KEY = "r13_gemm_target"
 def gemm_target_of(ctx: StepContext):
     """The registered GEMM specialization of the record's target (`TargetProfile.gemm_target()` on `target_of(ctx)`, with
     the family the capture host reported): `(GemmTarget, None)` or `(None, refusal)` — the ONE source of the launch geometry every
-    `matmul_kernel_persistent` launch must show (`GemmTarget.launch_config`), shared with Bet A (`vllm_bindings.gemm_pins_for`).  The
+    `matmul_kernel_persistent` launch must show (`GemmTarget.launch_config`), shared with Bet A (`bindings.pins.gemm_pins_for`).  The
     selection is recorded once in `ctx.scratch[GEMM_TARGET_SCRATCH_KEY]` for the fold / resolution report."""
     tp, recorded = target_of(ctx)
     fam = header_gemm_arch_family(ctx)

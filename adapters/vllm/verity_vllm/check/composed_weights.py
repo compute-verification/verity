@@ -169,8 +169,7 @@ def compose(name: str, shape: list[int], bits: int, ck: CheckpointIndex, *, worl
     elif name == "normalizer" or name.endswith(".normalizer"):
         # Gemma-2's embedding normalizer (on the real Gemma-2-2B Program, the ONE unresolved field of 316): a
         # non-persistent 0-d buffer `torch.tensor(hidden_size ** 0.5)` created at the served dtype in vLLM's Gemma2Model.__init__ -- no
-        # checkpoint tensor, a function of config.json's hidden_size alone.  It is an analytic table like the rotary table
-        # (`acquire.plan.analytic_table_of_buffer`), and its value is pinned EXACTLY: the Python float sqrt(H) rounded once
+        # checkpoint tensor, a function of config.json's hidden_size alone.  It is an analytic table like the rotary table, and its value is pinned EXACTLY: the Python float sqrt(H) rounded once
         # (nearest-even) to bf16 (analytic.normalizer_word).  Composed here from config.json, so the served buffer is compared like a
         # weight, not left unpinned; any other declared width / shape has no rule -> unresolved (fail closed).
         if bits != 16 or list(shape) not in ([], [1]):

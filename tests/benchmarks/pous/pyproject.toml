@@ -66,9 +66,8 @@ inputs = ["verity/lean_process.py", "verity/protocols/proof/spot/verifier/one_st
           "tools/verity/cli/verity_cli/configurations.toml",
           # served_piece.py holds the served weights as C* through the vLLM adapter, which imports these
           "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/dispatch/config.py", "adapters/vllm/verity_vllm/dispatch/cards.py", "adapters/vllm/verity_vllm/dispatch/protocol_set.py", "adapters/vllm/verity_vllm/dispatch/row_ids.py", "adapters/vllm/verity_vllm/check/__init__.py", "adapters/vllm/verity_vllm/models/workloads.py", "adapters/vllm/verity_vllm/dispatch/vllm_build.py", "adapters/vllm/verity_vllm/models/engine_pin.py", "adapters/vllm/verity_vllm/base/options.py",
-          "adapters/vllm/verity_vllm/base/settings.py", "tools/config/verity_config/verity_settings.py", "adapters/vllm/verity_vllm/base/records.py",
+          "adapters/vllm/verity_vllm/base/settings.py", "tools/config/verity_config/verity_settings.py", "adapters/vllm/verity_vllm/base/__init__.py", "adapters/vllm/verity_vllm/models/__init__.py", "adapters/vllm/verity_vllm/dispatch/__init__.py", "adapters/vllm/verity_vllm/recorder/__init__.py",
           "adapters/vllm/verity_vllm/base/record_fields.py",
-          "adapters/vllm/verity_vllm/engine/__init__.py",
           "adapters/vllm/verity_vllm/recorder/hooks.py", "verity/hooks.py", "adapters/vllm/verity_vllm/base/errors.py",
           "adapters/vllm/verity_vllm/base/schema_ids.py",
           # the adapter's pous.py reads its option from PoUS's declaration (memory/pous/scheme.py), which imports these

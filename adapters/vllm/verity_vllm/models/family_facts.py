@@ -326,7 +326,7 @@ FAMILY_FACTS: dict[str, dict[str, Any]] = {
                                         "attribute: the scatter of a chunk's top-k indices into the bit-packed words FA4's mask_mod reads"},
         },
         # (module, class) of the attention whose breakable capture drops its KV writes and of the MTP drafter whose gathered top-k rows
-        # its replayed passes lose: what `engine.captured_kv_writes` wraps
+        # its replayed passes lose: what `recorder.captured_kv_writes` wraps
         "captured_kv_writes": {
             "attention": ("vllm.models.deepseek_v32.attention", "DeepseekV32Attention"),
             "drafter": ("vllm.models.deepseek_v32.nvidia.mtp", "DeepseekV32MultiTokenPredictor"),
@@ -342,7 +342,7 @@ FAMILY_FACTS: dict[str, dict[str, Any]] = {
 PY_ENTRIES: dict[str, dict[str, Any]] = {role: e for F in FAMILY_FACTS.values() for role, e in F.get("py_entries", {}).items()}
 
 #: what a kernel leaves in the bytes it is handed or returns that is no value, by the op name the observer records its call
-#: under, as `observe.digests` reads it: of the tensor at ``path``, ``unwritten``, the bytes ``from`` up to ``to`` of
+#: under, as `replay.digests` reads it: of the tensor at ``path``, ``unwritten``, the bytes ``from`` up to ``to`` of
 #: each ``row``-byte row, which it stores an indeterminate value in and nothing reads (zeroed); ``scratch``, a buffer it
 #: keeps its own state in for the call alone (not hashed); ``ordered``, a schedule whose order within each run of blocks
 #: of one ``blocks`` id the hardware's atomics decide, ``count`` entries of it in blocks of ``block_size`` over

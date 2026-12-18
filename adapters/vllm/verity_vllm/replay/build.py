@@ -1,8 +1,8 @@
 """Build the vLLM engine under the frozen profile κ, and read back what the built engine executes.
 
 `profile.apply_env()`, `cp = checkpoint_for(case, manifests/checkpoints.json)` (case B0 = SmolLM2-135M, B1 = Qwen2.5-1.5B),
-`LLM(**engine_kwargs(cp, replay=False, enforce_eager=True), enable_prefix_caching=False, ...)`, `runner = handle.model_runner(llm)`
-(DESIGN §1 / §10).  The workload's declared execution decides `enforce_eager`, and a declared `TargetProfile` adds its engine args and
+`LLM(**engine_kwargs(cp, replay=False, enforce_eager=True), enable_prefix_caching=False, ...)`, `runner = handle.model_runner(llm)`.
+The workload's declared execution decides `enforce_eager`, and a declared `TargetProfile` adds its engine args and
 environment knobs; after the build the effective execution, compilation, attention version and async-scheduling mode are read back
 from the engine's `vllm_config` and checked against the declaration.
 """
@@ -56,7 +56,7 @@ class Engine:
 
     @property
     def vllm_config(self) -> Any:
-        """The built engine's ``VllmConfig`` (`handle.engine_of`), for a reader that can't import `engine.handle`."""
+        """The built engine's ``VllmConfig`` (`handle.engine_of`), for a reader that can't import `recorder.handle`."""
         return handle.engine_of(self.llm).vllm_config
 
 
@@ -318,8 +318,7 @@ def observed_flash_attn_version(model: Any) -> int | None:
 def target_mismatches(engine: Engine) -> list[str]:
     """Declared `TargetProfile` vs the built engine: device capability + SM count (`torch.cuda.get_device_properties`) and the
     attention layers' FA version (`effective_flash_attn_version`).  Empty = the engine executes the declared target.  An engine whose
-    attention impls carry no FA version (GLM-5.3's sparse MLA) is no FA-version question, as for the Build's read-back
-    (`pipeline.build`)."""
+    attention impls carry no FA version (GLM-5.3's sparse MLA) is no FA-version question."""
     tp = engine.target
     if tp is None:
         return []

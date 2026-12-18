@@ -93,7 +93,7 @@ def _blocks(sched: Any, request_id: str) -> int:
 
 
 class Cut:
-    """One engine core's edges, an `engine.core_gate.HeldEdge`: `due` before each step; once the seam has drained, `ready`
+    """One engine core's edges, a `recorder.core_gate.HeldEdge`: `due` before each step; once the seam has drained, `ready`
     on each pass of its input loop, true once every running request's outputs are released or ``hold_s`` after the first
     ask, and true from then until `take`. ``released(request)`` is the request's released output count ``e`` (by default,
     what the engine emitted), and ``poll()``, called by `due` and `ready`, brings it up to date. ``clock`` is the engine

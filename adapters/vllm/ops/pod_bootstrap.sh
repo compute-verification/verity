@@ -209,7 +209,7 @@ else:  # cpu mode: torch must import and run on the host; whether it also sees a
 check("vllm_import", lambda: __import__("vllm").__version__)
 check("vllm_commit_d9105ea80", lambda: ("d9105ea80" in __import__("vllm").__version__) or (_ for _ in ()).throw(RuntimeError(__import__("vllm").__version__)))
 check("verity_from_tree", lambda: under("verity.circuits", core))
-check("verity_vllm_from_tree", lambda: under("verity_vllm.program", root))
+check("verity_vllm_from_tree", lambda: under("verity_vllm.base", root))
 check("research_telemetry_from_tree", lambda: under("research.telemetry", research))
 SPOT = "verity.protocols.proof.spot.verifier.one_stage.partition"   # the program tests import it; held to the directory its name gives
 check("spot_from_tree", lambda: under(SPOT, os.path.join(core, *SPOT.split(".")[:-1])))

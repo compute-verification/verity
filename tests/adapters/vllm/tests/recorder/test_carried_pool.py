@@ -599,7 +599,7 @@ class Request:
 
 
 def fresh_engine(seams, directory: Path, cut, workers: list[NS]):
-    """An in-process engine as `engine.handle` walks one, its core behind a seam with ``cut`` and a carried pool. An
+    """An in-process engine as `recorder.handle` walks one, its core behind a seam with ``cut`` and a carried pool. An
     aborted request leaves the scheduler at once, and the scheduler has it to tell the runners until the next step."""
     pool = Pool(8)
     sched = NS(requests={}, waiting=Queue(), running=[], skipped_waiting=Queue(), current_step=0,

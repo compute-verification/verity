@@ -1,4 +1,4 @@
-"""`records.logits_capture`: a sampler capture reads back to what `dump` wrote, and is refused by field when it is no JSON object
+"""`replay.logits_capture`: a sampler capture reads back to what `dump` wrote, and is refused by field when it is no JSON object
 or another schema, holds a field no writer writes, or a span whose rows, tokens and steps don't count one row a token."""
 from __future__ import annotations
 

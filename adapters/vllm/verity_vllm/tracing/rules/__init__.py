@@ -14,7 +14,7 @@ rule sets are therefore resolved lazily (PEP 562) to keep the package import acy
 PROTOCOL SUMMARY (Build phase: the lowering rules that turn vLLM's exported ATen graph into a Program over registered primitives)
   Purpose: `DEFAULT_RULES` is the versioned rule set `verity_torch.frontend.derive` applies node by node to the `torch.export(strict=False)`
     graph of the vLLM model class: ViewRules (reference rearrangements, no gates), reference-mode and profile-mode OpRules / InPlaceRules /
-    StateRules (each emits a Call of a REGISTERED Definition, e.g. rules/vllm_bindings/ for the Triton / unified-attention custom ops),
+    StateRules (each emits a Call of a REGISTERED Definition, e.g. rules/bindings/ for the Triton / unified-attention custom ops),
     PaddingRules, and FamilyRules that may claim a registered program identity after a verified isomorphism.
   Inputs: the exported graph nodes + `Ctx` (mode, profile, kind vocabulary from rules/vocab.py: PROFILE_B1_EAGER | REFERENCE_CPU_F32).
   Outputs: lowering-rule applications recorded in the Program's provenance (derive-report.json: rule, node, module path, emitted kind) and the

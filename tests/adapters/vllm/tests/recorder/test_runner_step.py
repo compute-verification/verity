@@ -1,4 +1,4 @@
-"""`engine.runner_step` on a stand-in runner: which calls are steps, the order parts run in, what an error leaves, and
+"""`recorder.runner_step` on a stand-in runner: which calls are steps, the order parts run in, what an error leaves, and
 parts added and removed between steps and during one."""
 from __future__ import annotations
 

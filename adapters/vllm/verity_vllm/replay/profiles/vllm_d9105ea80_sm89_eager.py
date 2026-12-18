@@ -1,11 +1,11 @@
 """Pinned capture profile κ: vLLM `d9105ea80` (0.28.1rc1.dev472), torch 2.13.0+cu129, Triton 3.7.1, RTX 4090 (sm_89),
-eager, `VLLM_BATCH_INVARIANT=1`, bf16, SmolLM2-135M (`b1.B0_CONFIG`).  See DESIGN.md §1 (κ), §6 (patterns), §7 (weights).
+eager, `VLLM_BATCH_INVARIANT=1`, bf16, SmolLM2-135M (`b1.B0_CONFIG`).
 
-`PROFILE.patterns` is the ordered pattern list of DESIGN §6 (specific kernels first, the transparent aten set last).
+`PROFILE.patterns` is the ordered pattern list (specific kernels first, the transparent aten set last).
 The constexpr / launch-geometry values the patterns accept are pinned below as module constants; a launch that
 differs is `Unsupported`, never adapted to.
 
-Root classification for the fold (DESIGN §7): `weight_field(name)` maps a `Root.name` to its `b1.weights_type(C)`
+Root classification for the fold: `weight_field(name)` maps a `Root.name` to its `b1.weights_type(C)`
 Record path; `root_class(name)` says why a name maps to None (`alias-of-cos_sin`: the shared rotary module's
 per-layer buffer names; `ignored`: KV-scale placeholders that carry no value under `kv_cache_dtype=auto`).
 
@@ -115,7 +115,7 @@ KV_CACHE_DTYPE = "auto"
 SAMPLER_BLOCK_SIZE = 1024
 
 # ---------------------------------------------------------------------------------------------------------
-# weights (DESIGN §7): vLLM parameter / buffer names -> b1.weights_type(C) Record paths
+# weights: vLLM parameter / buffer names -> b1.weights_type(C) Record paths
 # ---------------------------------------------------------------------------------------------------------
 
 _LAYER_FIELDS = {
@@ -155,7 +155,7 @@ def make_weight_field(C: dict[str, Any]) -> Callable[[str], tuple[str | int, ...
         layer_fields.update({"self_attn.qkv_proj.weight_scale_inv": "qkv_ws", "self_attn.o_proj.weight_scale_inv": "o_ws",
                              "mlp.gate_up_proj.weight_scale_inv": "gate_up_ws", "mlp.down_proj.weight_scale_inv": "down_ws"})
     if C.get("INT8_EXACT"):
-        # the exact-int8 linears' f32 per-row scales (`program.model._int8_fields`)
+        # the exact-int8 linears' f32 per-row scales (`models.model._int8_fields`)
         layer_fields.update({"self_attn.qkv_proj.weight_scale": "qkv_ws", "self_attn.o_proj.weight_scale": "o_ws",
                              "mlp.gate_up_proj.weight_scale": "gate_up_ws", "mlp.down_proj.weight_scale": "down_ws"})
 
@@ -163,7 +163,7 @@ def make_weight_field(C: dict[str, Any]) -> Callable[[str], tuple[str | int, ...
         if name == "model.embed_tokens.weight":
             return ("embed",)
         if name == "lm_head.weight":
-            # tied checkpoints (SmolLM2, Qwen2.5 ≤ 3B): lm_head.weight aliases embed (a fact, DESIGN §3);
+            # tied checkpoints (SmolLM2, Qwen2.5 ≤ 3B): lm_head.weight aliases embed (a fact);
             # untied ones (TinyLlama, Qwen2.5-7B, Llama-3.1-8B): a field of its own (`analytic.weights_type`)
             return ("embed",) if tied else ("lm_head",)
         if name == "lm_head.weight_scale" and C.get("INT8_LM_HEAD") and not tied:
@@ -246,7 +246,7 @@ check_header = make_check_header(C)
 
 
 def make_patterns(C: dict[str, Any]) -> list:
-    """DESIGN §6's ordered pattern list for a static configuration: the kernel pins are κ's (shared), the model
+    """The ordered pattern list for a static configuration: the kernel pins are κ's (shared), the model
     enters only through `EPS` (norm epsilons), `V` (the sampler's logits width) and `BN` (FA2 kBlockN at `D`)."""
     fp8: list = []
     if C.get("FP8_BLOCK"):
@@ -254,7 +254,7 @@ def make_patterns(C: dict[str, Any]) -> list:
         # dynamic per-token-group activation quant and the blockwise CUTLASS scaled GEMM, each ONE registered family (registry.fp8)
         fp8 = [PerTokenGroupFp8Quant(group=int(C["FP8_BLOCK"])), CutlassScaledMmFp8Block(group=int(C["FP8_BLOCK"]))]
     if C.get("INT8_EXACT"):
-        # the exact-int8 profile's named ops (engine.int8_ops), each one registered Definition (registry.int8_exact); the attention
+        # the exact-int8 profile's named ops, each one registered Definition (registry.int8_exact); the attention
         # scope first, so a layer on the int8 backend never reaches the FA2 scope
         fp8 = [Int8RowQuant(), Int8ScaledMm(), Int8AttentionScope()]
     return [

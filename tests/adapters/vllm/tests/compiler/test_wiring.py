@@ -1,4 +1,4 @@
-"""`program.predict.wiring`: a step's wires as a description states them, expanded to the fold's units."""
+"""`compiler.wiring`: a step's wires as a description states them, expanded to the fold's units."""
 from __future__ import annotations
 
 from verity_vllm.compiler.wiring import digest, expand, first_difference, named

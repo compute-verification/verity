@@ -1,4 +1,4 @@
-"""Query API (`verity.circuits.query_ast`, `query.parse`, `query_codec`) on small-statics b1 Programs.
+"""Query API (`verity.circuits.query_ast`, `query_codec`) on small-statics b1 Programs.
 
 Every family is checked for `count == len(list(iter))`, `by_index(i) == list[i]`, `index_of(by_index(i)) == i`; sets are
 compared with the intervals the layout gives (`FunctionCall` regions / `Scope` offsets); partition properties are

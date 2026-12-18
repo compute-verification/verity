@@ -166,5 +166,5 @@ run starts. FLAGs go to the recorder (`--timeout 200m` to end with the row); `--
    probe ran under, in `out/device_pin.json`, which registered as `device_pins/<device>.json` is what a Build naming
    that device binds and what a serving process on it is held to.
 
-The scripts reach the integration by `PYTHONPATH`, which holds the tree and `adapters/vllm`, and run
-`verity_vllm.pipeline.cli` and the integration's tools from `adapters/vllm/`.
+The scripts reach the integration by `PYTHONPATH`, which holds the tree and `adapters/vllm`, and run the integration's
+tools from `adapters/vllm/`.

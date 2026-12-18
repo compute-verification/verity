@@ -1,4 +1,4 @@
-"""P3: one evaluator interface, and one challenge derivation.
+"""P3: one evaluator interface, and no challenge randomness in the adapter.
 
 Checked today, against ``allowlists/p03_one_evaluator.json``:
 
@@ -7,13 +7,8 @@ Checked today, against ``allowlists/p03_one_evaluator.json``:
   statements of one block and their ``elif`` branches, or as the cases of one ``match``: per-family dispatch that
   belongs to a registered backend.  Keyed by the subject expression.
 * ``rng``: constructing a random generator (``random.Random``, ``random.SystemRandom``, numpy's ``default_rng``,
-  ``RandomState``, ``Generator``, ``torch.Generator``): challenge randomness comes from the one challenge module.
-
-The kernels (``verity_vllm/definitions/numerics/``, ``LADDER_HOMES``) are exempt from ``if-ladder``.
-The one challenge module, ``commit/challenge.py``, is the ``RNG_OWNERS`` entry: it holds the only generator
-constructors (``stream``, ``generator``).
-The rule's parametrized self-check (every registered (kernel, Definition) pair against the core reference on seeded
-random inputs) is ``tests/program/test_kernel_self_check.py``, not a lint.
+  ``RandomState``, ``Generator``, ``torch.Generator``): live coins come from ``verity.commitments.randomness``, never
+  from the adapter.
 """
 from __future__ import annotations
 
@@ -24,12 +19,9 @@ from functools import cache
 from . import _ratchet as R
 
 NAME = "p03_one_evaluator"
-RULE = "P3 (one evaluator interface, one challenge derivation)"
+RULE = "P3 (one evaluator interface, no challenge randomness in the adapter)"
 LADDER_MIN = 4
-#: the kernels, which moved from the package's program/kernels/ to `op_circuits`
-LADDER_HOMES = ("verity_vllm/definitions/numerics/",)
 FAMILY = re.compile(r"^[A-Z][A-Za-z0-9]*(?:_v[0-9]+)?$")
-RNG_OWNERS: frozenset[str] = frozenset({"verity_vllm/commit/challenge.py"})
 RNG_CALLS = frozenset({"random.Random", "random.SystemRandom", "numpy.random.default_rng", "numpy.random.RandomState",
                        "numpy.random.Generator", "torch.Generator"})
 
@@ -87,24 +79,21 @@ def file_violations(src: str, rel: str) -> list[R.Violation]:
     aliases = R.aliases(tree)
     out: list[R.Violation] = []
     elif_ids: set[int] = set()
-    ladders = not rel.startswith(LADDER_HOMES)
-    if ladders:
-        out += _block_ladders(tree.body, "<module>", rel, elif_ids)
+    out += _block_ladders(tree.body, "<module>", rel, elif_ids)
     for node, symbol in R.walk(tree):
-        if ladders:
-            inner = (node.name if symbol == "<module>" else f"{symbol}.{node.name}") \
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else symbol
-            for field in ("body", "orelse", "finalbody"):
-                block = getattr(node, field, None)
-                if isinstance(block, list) and block and isinstance(block[0], ast.stmt):
-                    out += _block_ladders(block, inner, rel, elif_ids)
-        if ladders and isinstance(node, ast.Match):
+        inner = (node.name if symbol == "<module>" else f"{symbol}.{node.name}") \
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else symbol
+        for field in ("body", "orelse", "finalbody"):
+            block = getattr(node, field, None)
+            if isinstance(block, list) and block and isinstance(block[0], ast.stmt):
+                out += _block_ladders(block, inner, rel, elif_ids)
+        if isinstance(node, ast.Match):
             n = sum(1 for c in node.cases if isinstance(c.pattern, ast.MatchValue) and _family(c.pattern.value)
                     or isinstance(c.pattern, ast.MatchOr) and all(isinstance(p, ast.MatchValue) and _family(p.value)
                                                                   for p in c.pattern.patterns))
             if n >= LADDER_MIN:
                 out.append(R.Violation(rel, "if-ladder", symbol, R.text(node.subject), node.lineno))
-        if isinstance(node, ast.Call) and rel not in RNG_OWNERS:
+        if isinstance(node, ast.Call):
             origin = aliases.resolve(node.func)
             if origin in RNG_CALLS:
                 out.append(R.Violation(rel, "rng", symbol, origin, node.lineno))
@@ -121,8 +110,8 @@ def scan() -> tuple[R.Violation, ...]:
 
 def test_no_new_violations() -> None:
     R.assert_no_new(NAME, scan(), RULE,
-                    "Dispatch on a family through a registry of backends, and derive challenge randomness in the one "
-                    "challenge module.")
+                    "Dispatch on a family through a registry of backends, and take live coins from "
+                    "verity.commitments.randomness.")
 
 
 def test_allowlist_has_no_stale_entries() -> None:
@@ -148,8 +137,6 @@ def test_detectors_on_examples() -> None:
     )
     got = {(v.kind, v.detail) for v in file_violations(bad, "verity_vllm/check/x.py")}
     assert got == {("if-ladder", "fam"), ("rng", "numpy.random.default_rng"), ("rng", "random.Random")}, got
-    assert file_violations(bad, "verity_vllm/definitions/numerics/x.py") == [
-        v for v in file_violations(bad, "verity_vllm/definitions/numerics/x.py") if v.kind == "rng"]
     siblings = "def g(family):\n" + "".join(f"    if family == 'F{i}_v1':\n        return {i}\n" for i in range(LADDER_MIN))
     assert [(v.kind, v.symbol, v.detail) for v in file_violations(siblings, "verity_vllm/check/x.py")] == [
         ("if-ladder", "g", "family")]

@@ -3,13 +3,13 @@ default `FLASH_ATTN_MLA_SPARSE` decode (`forward_mqa` passes no `num_splits`, so
 heuristic and `FlashAttnFwdCombine` merges the splits), and for `MufuLg2Ftz_v1` on sm_90, at GLM-5.3's TP8 statics (8 heads,
 rope 64, latent 512, top-k 2048, the scale 1/16).
 
-One GPU process writes `<out>/glm53_fa3_split_capture.json`, the property record `glm53_fa3_split_capture` (`records.property_record`),
+One GPU process writes `<out>/glm53_fa3_split_capture.json`, the property record `glm53_fa3_split_capture` (`check.property_record`),
 and prints one line per launch, then `GLM53-FA3-SPLIT GO` or `NO-GO`.  `ok` (GO) = every check below.  The device gate runs first
 and nothing else runs when it fails (exit 3).  A phase that raises records its error and fails the verdict without stopping the
 others.
 
   gate     `fa2_target_capture_gpu.gate`: driver, cc 9.0, 132 SMs (an H200).
-  switches vLLM at its defaults, as it serves (`environment`: `engine.env.served_defaults` clears every switch the process
+  switches vLLM at its defaults, as it serves (`environment`: `recorder.env.served_defaults` clears every switch the process
            inherited), and `served` reads batch invariance back from vLLM, off.
   mufu     lg2.approx.ftz.f32 on every word of the exponents LG2_EXPONENTS (FA3 takes the log of a split's sum, in [1 - 2^-24,
            2^12): exponents 126 to 138), on the sm_120 measurement's 2^20-word sweep, and on the powers of two below 1: each word

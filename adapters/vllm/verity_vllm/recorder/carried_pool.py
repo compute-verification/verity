@@ -8,7 +8,7 @@ rows change only when the pool hands the block out again, so `CarriedPool` notes
 (`CarriedPool.watch`) and at an edge copies the carried blocks handed out since the last one: every other carried block
 has the rows an earlier edge copied. `CarriedPool.take` writes the edge as one directory, ``edge-K``:
 
-- ``index.json``: the scheduler step the edge falls before and, where a step trace (`engine.step_trace`) is on the
+- ``index.json``: the scheduler step the edge falls before and, where a step trace (`recorder.step_trace`) is on the
   scheduler, its place in the trace's steps (``at``); the pool's index (`pool_index`: each cached block's hash, the hash
   map, the free queue's order); for each edge that holds rows of this pool, the carried blocks it holds (``from``); the
   requests the engine holds, in waiting order, each with its output count, whether it had run and how often it was
@@ -49,7 +49,7 @@ it).
 
 ``VERITY_CARRIED_POOL`` is a JSON object: ``dir`` (the directory, which holds request values) and ``shard`` (false by
 default). It needs ``VERITY_CUT``: the pool is copied at the cut's edges. Where the scheduler has a step trace, each
-edge is a ``boundary`` record of it (`engine.step_trace.StepTrace.boundary`). Refused at an edge: a block still held, a
+edge is a ``boundary`` record of it (`recorder.step_trace.StepTrace.boundary`). Refused at an edge: a block still held, a
 request the scheduler keeps outside its waiting queue, a carried block the pool never handed out under the watch and no
 edge copied, and K/V whose layers' views don't cover one allocation.
 
@@ -448,7 +448,7 @@ def _at(sched: Any) -> dict[str, int] | None:
 
 
 class CarriedPool:
-    """One engine core's carried pools, an `engine.core_gate.Edge` due whenever the core's cut is (``cut_of(core)``, its
+    """One engine core's carried pools, a `recorder.core_gate.Edge` due whenever the core's cut is (``cut_of(core)``, its
     `cut_plugin.Cut`): `take`, after the cut's, writes ``directory``/edge-K (the module's docstring) and keeps the
     edge's record, without the pool's index and its ``from``, in ``edges``. ``edge`` is the next edge's number;
     ``written`` the blocks the pool handed out since the last edge (`watch`), and ``copied`` each block of the last

@@ -1,9 +1,8 @@
 # The vLLM integration's workloads
 
 A workload file is a fixture in the evidence store, not in the tree. The tree keeps each one's name and digest
-here, in `SHA256SUMS`, and its id in `artifacts.json`. A workload `generation.toml` lists is also made from the tree alone:
-the generator `verity_vllm.pipeline.workload`, given the row id and its checkpoint's tokenizer.json (the Hugging Face
-cache's snapshot or its `tokenizer` option), writes the file `SHA256SUMS` names, byte for byte.
+here, in `SHA256SUMS`, and its id in `artifacts.json`. `generation.toml` lists what regenerating a row reads that its id
+doesn't give.
 
 ## Interface
 

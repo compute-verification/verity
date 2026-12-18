@@ -132,7 +132,7 @@ class Collective:
     kind: str            # "all_reduce" | "all_gather"
     site: str            # issuing module path (e.g. `model.layers.3.self_attn.o_proj`)
     #: one Compute row over the whole [M,N] partial as M*N words (`Array<W, Array<M*N>>`), the Build's one call per communicator
-    #: all-reduce (`vllm_bindings.AllReduceRule`); the peers fields stay one per (request, peer rank)
+    #: all-reduce (`bindings.collectives.AllReduceRule`); the peers fields stay one per (request, peer rank)
     flat: bool = False
     #: the whole call's [M,N] partial when `own` is the row slice of it one request reduces (the Build's one call per request of a
     #: multi-request launch): the call keeps one (step, k) and one record, which its parts continue in row order
@@ -374,7 +374,7 @@ class StepContext:
 
 
 def external_buffers(note: Note, device: Callable[[int], str]) -> dict[str, ViewDesc]:
-    """The views the capture's external-buffers Note (`observe.capture`) records with an offset and strides, the KV caches as
+    """The views the capture's external-buffers Note (`replay.capture`) records with an offset and strides, the KV caches as
     `kv_cache[<module>]`, on the device of their allocation."""
     buffers = (note.data or {}).get("buffers")
     if not buffers:

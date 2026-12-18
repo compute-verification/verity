@@ -1,4 +1,4 @@
-"""Generated-kernel identity (CONTRACT §16.1, rung (a)).
+"""Generated-kernel identity.
 
 Inductor writes every compiled graph piece as a Python *wrapper module* (``<cache>/<xx>/<hash>.py``)
 that embeds the Triton source of each kernel it launches (``async_compile.triton('<name>', '''...''')``)

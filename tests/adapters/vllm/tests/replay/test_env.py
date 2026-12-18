@@ -1,4 +1,4 @@
-"""`engine.env`: the vLLM pins are defaults an operator's export overrides, but for the fixed ones, which refuse another inherited
+"""`recorder.env`: the vLLM pins are defaults an operator's export overrides, but for the fixed ones, which refuse another inherited
 value; a target profile's values replace the process's, and every caller reads the one table."""
 from __future__ import annotations
 

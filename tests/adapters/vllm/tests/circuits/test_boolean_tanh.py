@@ -82,7 +82,7 @@ def test_the_ands_are_the_builders_live_ands(d) -> None:
 
 @pytest.mark.slow
 def test_the_word_views_and_the_boolean_versions() -> None:
-    """Each names its word Definition, is the newest Boolean version of it (`program.boolean.boolean_version`), and holds no
+    """Each names its word Definition, is the newest Boolean version of it (`verity.circuits.ops.boolean.versions.boolean_version`), and holds no
     data (`operations.program_data`)."""
     from verity.circuits.ops.boolean.versions import boolean_version
 

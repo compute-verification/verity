@@ -54,11 +54,9 @@ worker_gb = 8
 workers = 14
 # In place of its dependencies' directories (`inputs_only`; `verity`'s brings the root's dev group, the whole workspace): the
 # packages that define Definitions and templates, with their sidecars (`sidecars.discover` searches every package root, so a
-# sidecar anywhere else is read outside these and fails the guard), and the modules they import. Test-only:
-# test_sampled_replay.py (test_circuit_check.py's request Program), with verity_vllm/records, which its replay modules import.
-# verity_vllm/engine/spec.py: what the package's lazy `EngineSpec` (in its `__all__`) imports when a session fixture resolves
-# the package's names. verity_vllm/engine/__init__.py and served_seed.py: program/frontend/seed_rule.py's sidecar builds the
-# served seed rule, whose domain tag and derivation are served_seed's.
+# sidecar anywhere else is read outside these and fails the guard), and the modules they import.
+# verity_vllm/recorder/served_seed.py: compiler/seed_rule.py's sidecar builds the served seed rule, whose domain tag and
+# derivation are served_seed's.
 # pouw/window.py: circuit/window_statement.py imports it (the statement on words and the entry row's layout), so building
 # its unit reads it, and the catalog's records digest it as an import site of the PoUW modules they hold
 # (`units._unchanged`).
@@ -150,16 +148,14 @@ inputs = ["verity/lean_process.py", "tools/verity/circuit_check", "verity/__init
           "verity/protocols/accounting/compute/pouw/verifier/window.py", "verity/protocols/proof/spot/verifier/service.py",
           "verity/protocols/proof/spot/verifier/window_place.py",
           "verity/protocols/proof/spot/verifier/__init__.py", "verity/protocols/accounting/compute/pouw/verifier/weights.py",
-          "adapters/vllm/verity_vllm/base/settings.py", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/dispatch/config.py", "adapters/vllm/verity_vllm/dispatch/cards.py", "adapters/vllm/verity_vllm/dispatch/row_ids.py", "adapters/vllm/verity_vllm/dispatch/vllm_build.py", "adapters/vllm/verity_vllm/models/engine_pin.py", "adapters/vllm/verity_vllm/base/options.py", "adapters/vllm/verity_vllm/program",
+          "adapters/vllm/verity_vllm/base/settings.py", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/dispatch/config.py", "adapters/vllm/verity_vllm/dispatch/cards.py", "adapters/vllm/verity_vllm/dispatch/row_ids.py", "adapters/vllm/verity_vllm/dispatch/vllm_build.py", "adapters/vllm/verity_vllm/models/engine_pin.py", "adapters/vllm/verity_vllm/base/options.py", "adapters/vllm/verity_vllm/compiler", "adapters/vllm/verity_vllm/dispatch", "adapters/vllm/verity_vllm/base/__init__.py", "adapters/vllm/verity_vllm/models/__init__.py", "adapters/vllm/verity_vllm/recorder/__init__.py",
           "adapters/vllm/verity_vllm/__init__.circuit-check.py", "adapters/torch/verity_torch",
           "adapters/vllm/verity_vllm/check",
-          "adapters/vllm/verity_vllm/observe", "adapters/vllm/verity_vllm/records",
-          "adapters/vllm/verity_vllm/recorder/hooks.py",
-          "adapters/vllm/verity_vllm/engine/__init__.py", "adapters/vllm/verity_vllm/recorder/served_seed.py",
+          "adapters/vllm/verity_vllm/replay", "adapters/vllm/verity_vllm/base/record_fields.py", "adapters/vllm/verity_vllm/base/schema_ids.py",
+          "adapters/vllm/verity_vllm/recorder/hooks.py", "adapters/vllm/verity_vllm/recorder/served_seed.py",
           # boundary_rows defines TemplateInlined_v1 and boundary_stop EgressStop_v1, which their sidecars bind;
           # boundary_rows imports boundary_tables and boundary_span, and its template lookup imports serving_templates
           # when a named target builds
-          "adapters/vllm/verity_vllm/pipeline/__init__.py",
           # long_row defines DsaTopKReadRowsCut_v1, which its sidecar binds and pins
           # serve_seal is the home of `target_of`, which the package's `__all__` lists: a check run in a process of its
           # own (test_named_targets.py's C++ model test) reads it when the package's names are resolved

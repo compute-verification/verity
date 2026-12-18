@@ -1,4 +1,4 @@
-"""What `engine.served.read_rank` answers on the ranks of a stand-in engine built exactly as its workload declares: each switch the
+"""What `recorder.served.read_rank` answers on the ranks of a stand-in engine built exactly as its workload declares: each switch the
 declared value, vLLM's default elsewhere (a stand-in LLM's `collective_rpc` returns `answer` for `read_rank`)."""
 from __future__ import annotations
 

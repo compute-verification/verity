@@ -1,4 +1,4 @@
-"""`program.predict.epoch_circuit`: an epoch's circuit description compiled from its advice a record at a time."""
+"""`compiler.epoch_circuit`: an epoch's circuit description compiled from its advice a record at a time."""
 from __future__ import annotations
 
 import json

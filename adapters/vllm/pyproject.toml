@@ -1,7 +1,7 @@
 [project]
 name = "verity-vllm"
 version = "0.1.0"
-description = "Verity x vLLM integration: runtime capture, definitions and Torch-derived Programs for vLLM, Match/Commit, the qualification sweep."
+description = "The vLLM adapter: compiles a served vLLM workload into one circuit, records its advice and replays its values for the prover."
 requires-python = ">=3.12"
 dependencies = [
     "verity",
@@ -21,8 +21,8 @@ verity_epoch = "verity_vllm.recorder.epoch_plugin:register"
 [project.optional-dependencies]
 # The CPU half (compare / replay / gates / derivation tests) needs torch; the pod runtime adds vLLM through pod_bootstrap.sh.
 torch = ["torch>=2.4"]
-# The team's run and store tool, which the custody, telemetry and store paths (`pipeline/research*.py`, `source_identity.py`)
-# and their tests use; the workspace installs it with every member.
+# The team's run and store tool, which fetches a workload's fixtures (`models/workloads.py`) and the store-backed tests'
+# artifacts; the workspace installs it with every member.
 research = ["research"]
 
 [build-system]

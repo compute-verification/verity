@@ -508,7 +508,7 @@ K_SILU_QUANT = "silu_and_mul_per_block_quant"
 
 def header_moe_experts_class(ctx: StepContext) -> str | None:
     """The experts class the record's fused-MoE layers carried (`RunHeader.profile["backends"]["moe_experts_class"]`, written by
-    `engine.run_facts` from `moe_experts_class_of(model)` under a declared `moe_backend`), None when the header does not say."""
+    `replay.run_facts` from `moe_experts_class_of(model)` under a declared `moe_backend`), None when the header does not say."""
     try:
         k = ((ctx.header.profile or {}).get("backends") or {}).get("moe_experts_class")
         return k if isinstance(k, str) else None

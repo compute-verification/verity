@@ -1,4 +1,4 @@
-"""`engine.sampler_capture` on stand-ins for vLLM's V2 model runner: its sampler, input batch and two TP ranks, on CPU torch.
+"""`replay.sampler_capture` on stand-ins for vLLM's V2 model runner: its sampler, input batch and two TP ranks, on CPU torch.
 
 A target's rows are kept only at the steps that sample a token of it (its scheduled tokens reach its prompt's end), as the
 bf16 bits the sampler took. Ranks that took

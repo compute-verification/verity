@@ -42,10 +42,10 @@ COS_SIN_MAX_ULP = 1     # gate I9 (change only through an approved decision)
 #: `activation_scheme: dynamic` (per-token-group activation quantisation, group G, at run time).  `config_of` records it as
 #: `C["FP8_BLOCK"] = G`; any other quantization_config is refused (`quant_refusal`) -- never served as a looser approximation.
 FP8_BLOCK_QUANT = {"quant_method": "fp8", "fmt": "e4m3", "activation_scheme": "dynamic"}
-#: the exact-int8 profile's checkpoint (`engine.int8_checkpoint`): every linear int8 [N, K] with per-row f32 scales, lm_head bf16;
+#: the exact-int8 profile's checkpoint: every linear int8 [N, K] with per-row f32 scales, lm_head bf16;
 #: `config_of` records it as `C["INT8_EXACT"] = weight_max`
 INT8_EXACT_QUANT = {"quant_method": "verity_int8", "weight_max": 127, "modules_to_not_convert": ["lm_head"]}
-#: the same with the LM head int8 too (`engine.int8_checkpoint`'s v2: `lm_head` s8 [V, H] with f32 row scales); `config_of` records
+#: the same with the LM head int8 too (its v2: `lm_head` s8 [V, H] with f32 row scales); `config_of` records
 #: it as `C["INT8_LM_HEAD"] = True`
 INT8_EXACT_LMHEAD_QUANT = {**INT8_EXACT_QUANT, "modules_to_not_convert": []}
 

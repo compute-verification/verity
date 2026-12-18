@@ -3,7 +3,7 @@
 
 vLLM d9105ea80 splits each expert's intermediate width I over the W ranks.  When the rank's width `I_r = I / W` is not a multiple of the
 checkpoint's block G, the rank's scales live on a finer g-block grid (`refine_fp8_moe_block_shape`, fused_moe/oracle/fp8.py:272;
-`program.model.fp8_moe_block`), and `RoutedExperts.weight_loader` (fused_moe/routed_experts.py:836-857) fills it by repeating each
+`models.model.fp8_moe_block`), and `RoutedExperts.weight_loader` (fused_moe/routed_experts.py:836-857) fills it by repeating each
 checkpoint scale f = G / g times along both dimensions (`repeat_interleave`) before the rank's slice is cut as for any expert tensor
 (`_load_w13`: rows of each of gate and up; `_load_w2`: columns of down).  So every served scale is one checkpoint word:
 

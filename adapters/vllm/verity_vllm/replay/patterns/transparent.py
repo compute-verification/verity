@@ -1,4 +1,4 @@
-"""The transparent aten ops (DESIGN §6, rows "view/…", "copy_/…", "empty/…") with the integer-metadata rule, and the scope
+"""The transparent aten ops ("view/…", "copy_/…", "empty/…") with the integer-metadata rule, and the scope
 helpers: a wrapper op whose subtree contains the real kernel op plus transparent glue."""
 
 from __future__ import annotations
@@ -78,7 +78,7 @@ def _same_view(a: ViewDesc, b: ViewDesc) -> bool:
 
 
 def classify_transparent(node: TreeNode, ctx: StepContext) -> Transparent | Unsupported | None:
-    """The DESIGN §6 transparent set plus the integer-metadata rule.  Returns None when the op is not transparent
+    """The transparent set plus the integer-metadata rule.  Returns None when the op is not transparent
     (a compute pattern must explain it), `Unsupported` when it is one of the transparent ops but violates the rule
     it is admitted under (an alias producing a fresh allocation, a float dtype change, a broadcast copy).
 
@@ -161,7 +161,7 @@ def classify_transparent(node: TreeNode, ctx: StepContext) -> Transparent | Unsu
 
 
 class TransparentAten:
-    """DESIGN §6 rows `view/…` → alias, `copy_/…` → move (same dtype), `empty/…` → alloc, plus the integer-metadata
+    """`view/…` → alias, `copy_/…` → move (same dtype), `empty/…` → alloc, plus the integer-metadata
     rule (`classify_transparent`).  Consumes the node only; a child under a transparent op is an anomaly the driver
     reports as `ResolutionError`."""
 

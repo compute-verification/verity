@@ -24,12 +24,11 @@ inputs = ["benchmarks/prod_repro", "calibration/hardware/cards", "verity/__init_
     "tools/config/verity_config/verity_settings.py",
     # the advice line is the scheduler replay's loader's, which reads the adapter's advice code
     "adapters/vllm/verity_vllm/__init__.py",
-    "adapters/vllm/verity_vllm/pipeline/__init__.py",
     # the loader charges the kept count at advice v1's own code for it (its `kept_code`), so loading it loads that
     # code: the kept terms and their reader (`kept`), the window's coder (`window_code`) and its integer coder (`arith`)
     # `kept.emitting` wraps the replay's `Scheduler.update` to see what each row emits, and the adapter's one owner
     # of a runtime patch is `engine.hooks` (the stdlib alone; its package's init is a docstring)
-    "adapters/vllm/verity_vllm/engine/__init__.py",
+    "adapters/vllm/verity_vllm/base/__init__.py", "adapters/vllm/verity_vllm/recorder/__init__.py",
     "adapters/vllm/verity_vllm/recorder/hooks.py",
     # `window_code` takes the window it charges from network attestation's prover (`window_charge.Advice`) and its
     # code word's width from its verifier (`arith_encode.CW`); those two load its chain checks

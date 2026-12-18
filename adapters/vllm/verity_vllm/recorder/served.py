@@ -5,17 +5,16 @@ A switch is an environment variable vLLM reads when it builds an engine, or an e
 at vLLM d9105ea80's own value.  `declared` layers what sets them, in the order a process applies it, a later layer replacing an earlier
 one and keeping its reason when the two agree:
 
-* the integration's engine profile, `engine.env.ENGINE`, with `engine.env.REASONS`;
+* the integration's engine profile, `recorder.env.ENGINE`, with `recorder.env.REASONS`;
 * the workload's execution label (`EXECUTIONS`): a ``bi-*`` workload is batch invariant, an eager one eager;
-* a tensor-parallel workload's transport (`engine.profiles.transport`);
+* a tensor-parallel workload's transport (`dispatch.transport`);
 * the workload file: ``engine.env``, ``engine.args``, its ``engine.target``'s `TargetProfile.env()` and ``engine_args()``, and
   ``engine.reasons``, a reason by switch name;
 * vLLM's own config, last: under batch invariance its ``ParallelConfig`` turns the custom all-reduce off (`BATCH_INVARIANT`).
 
 `judge` refuses a switch away from vLLM's default that nothing declares, a declaration away from the default without a reason, and a
 read-back that is not what was declared.  `require` judges every rank of a built engine (`read_rank`) and fails the Commit closed; the
-Commit records the result (`record`) in versions.json and summary.json as ``served``, and the circuit database's config record carries
-it (`pipeline.config_record`).  Torch-free: vLLM is imported only inside a serving process.
+Commit records the result (`record`) in versions.json and summary.json as ``served``.  Torch-free: vLLM is imported only inside a serving process.
 
 The collectives' switches are among them: which of `CudaCommunicator.all_reduce`'s routes are on, FlashInfer's all-reduce backend, and
 NCCL's own (`NCCL_ENVS`, those that change its algorithm, protocol, channels or chunking).  What vLLM resolved from them on a rank, which

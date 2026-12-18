@@ -1,6 +1,6 @@
 """FA2 on a target: the stock vllm-flash-attn kernel vLLM launches there, against the attention Definitions a target can bind.
 
-One GPU process writes `<out>/fa2_target_capture.json`, the property record `fa2_target_capture` (`records.property_record`).  `ok` = the
+One GPU process writes `<out>/fa2_target_capture.json`, the property record `fa2_target_capture` (`check.property_record`).  `ok` = the
 gate, MUFU, every launch's tile and determinism, the engine, every row equal to fa2_check_inf and v5 and, on its finite heads, to
 v2_hopper, and the target's own binding of every row the checked `Attention_v5` (where the target binds FA2's construction).
 The device gate runs first and nothing else runs when it fails (exit 3):
@@ -21,7 +21,7 @@ The device gate runs first and nothing else runs when it fails (exit 3):
              v5             the registered `Attention_v5{..., MASKED_FROM}` (`registry.fa2_check_inf`), which fa2_check_inf restates
            by the vectorised twins, and by the reference evaluator on every head a twin flags non-finite.  On finite heads the running max
            is finite from the row's first visible block on, so fa2_check_inf equals v2_hopper there and is evaluated on non-finite heads only.
-  engine   `engine.build.build_engine(case="B0", target=...)` for the declared target: each attention layer's impl and FA version.
+  engine   `replay.build.build_engine(case="B0", target=...)` for the declared target: each attention layer's impl and FA version.
 
     cd adapters/vllm; PY=/workspace/venv312/bin/python     # PYTHONPATH as pod_bootstrap.sh sets it
     $PY tests/properties/fa2_target_capture_gpu.py --out DIR --want-cc 12.0 --want-sms 188 --min-driver 575

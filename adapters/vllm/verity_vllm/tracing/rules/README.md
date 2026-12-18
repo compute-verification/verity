@@ -7,7 +7,7 @@ reason; these are the rules for the nodes plain PyTorch doesn't have, such as vL
 attention ops.
 
 `DEFAULT_RULES` is the versioned default rule set: the members of the PyTorch adapter's `TORCH_RULES`, whose rules
-target ATen ops only, and of `VLLM_RULES`, whose rules each target an op of vLLM's. `vllm_bindings.vllm_ruleset()` is
+target ATen ops only, and of `VLLM_RULES`, whose rules each target an op of vLLM's. `bindings.vllm_ruleset()` is
 the default with the bindings of vLLM's custom ops, and `vocab` fills the PyTorch adapter's table of the kinds a rule
 may emit with vLLM's profiles.
 

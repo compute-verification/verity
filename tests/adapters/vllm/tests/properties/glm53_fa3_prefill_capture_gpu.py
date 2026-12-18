@@ -3,7 +3,7 @@
 DOT=HopperBF16WgmmaDot16_v1, INV=Fa3InvSum_v1, MASKED_FROM}`, the row the target binds (`targets.attention_spec`), and on a sequence the
 plan splits against `AttentionSplit_v1{..., MASKED_FROM, PER}` (`registry.fa3_split`: the Split mainloop and FlashAttnFwdCombine).
 
-One GPU process writes `<out>/glm53_fa3_prefill_capture.json`, the property record `glm53_fa3_prefill_capture` (`records.property_record`).
+One GPU process writes `<out>/glm53_fa3_prefill_capture.json`, the property record `glm53_fa3_prefill_capture` (`check.property_record`).
 The device gate runs first and nothing else runs when it fails (exit 3):
 
   gate     `fa2_target_capture_gpu.gate`: driver, compute capability 9.0, 132 SMs.

@@ -1,18 +1,10 @@
 """Every Call of a stand-in capture evaluated on its captured operands and held to the capture: the Match of one card.
 
-    verity-vllm call-match capture --out DIR --plugin-site SITE [--arm triton|served|served-mtp] [--target JSON] [--dry-run]   # one GPU
-    verity-vllm call-match check --capture DIR/log --out OUT [--shard I/K] [--jobs J]                        # CPU
-    verity-vllm call-match merge --out OUT SHARD_OUT...
+    check --capture DIR/log --out OUT [--shard I/K] [--jobs J]       # CPU
+    merge --out OUT SHARD_OUT...
 
 The stand-in is GLM-5.3 cut to one card: a TP8 rank's shapes at TP1 (8 heads, the dense and expert intermediates divided by
-8, all 256 experts), four layers (three dense, one MoE with its own indexer), random weights, served at class G's limits
-under the DSA top-k plugin (``SITE``, as ``benchmarks/dsa_topk/dsa_topk.py site SITE`` writes it; its mode is
-``VERITY_DSA_TOPK``'s, else the class's), eager, on the V1 model runner, ``--requests`` requests (one by default) arriving
-together, each of ``--prompt`` tokens and ``--decode`` more, every step snapshotted. The arm picks the experts and the KV cache
-(``triton``: the Triton experts on the auto cache; ``served``: vLLM's own choice on an FP8 cache, with the served plugins;
-``served-mtp``: that with the served recipe's MTP drafter, five draft tokens a step, its propose recorded as each step's draft
-phase), and ``--target`` adds target fields; the device is the card's. ``--dry-run`` writes the files and prints the capture's
-command without the tokenizer or the run.
+8, all 256 experts), four layers (three dense, one MoE with its own indexer), random weights.
 
 ``check`` folds the log with the stand-in's derived profile and evaluates the Calls whose index is I modulo K, up to
 ``--batch`` Calls of one Definition in a child under ``--call-s`` and ``--call-gb``, ``--jobs`` at a time, on their operands
@@ -23,13 +15,10 @@ not evaluated (each reason counted) and the launches refused by name with the re
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
 import signal
-import subprocess
-import sys
 import tempfile
 import time
 from collections import Counter, defaultdict, deque
@@ -39,37 +28,16 @@ from typing import Any
 
 import numpy as np
 
-from verity_vllm.base import settings
 from verity_vllm.base.options import UsageError, option
 from verity_vllm.base.log import init_logger, write
 
 logger = init_logger(__name__)
 
-__all__ = ["COMMANDS", "CaptureOptions", "CheckOptions", "MergeOptions", "config", "main"]
+__all__ = ["COMMANDS", "CheckOptions", "MergeOptions", "config", "main"]
 
 REPO, REVISION, ROLE = "zai-org/GLM-5.3", "aca966e4e02791568aa6a4ced368624b3d897f42", "GLM53STANDIN"
 LAYER = re.compile(r"layers\.(\d+)[./]")
-#: a served arm's vLLM general plugins beside the DSA top-k's, as serving loads them
-SERVED_PLUGINS = {"verity_captured_kv_writes": "verity_vllm.recorder.captured_kv_writes:register"}
-ARMS = {"triton": {"target": {"moe_backend": "triton"}, "engine": (), "plugins": {}, "capture": ()},
-        "served": {"target": {}, "engine": ('kv_cache_dtype="fp8"',), "plugins": SERVED_PLUGINS, "capture": ()},
-        "served-mtp": {"target": {}, "plugins": SERVED_PLUGINS, "capture": ("--draft",),
-                       "engine": ('kv_cache_dtype="fp8"', 'speculative_config={"method": "mtp", "num_speculative_tokens": 5}')}}
 COUNTS = ("exact", "mismatched", "not_evaluated", "refused")
-
-
-@dataclass(frozen=True, kw_only=True)
-class CaptureOptions:
-    """Capture the stand-in's observation log and every step's snapshots on this card."""
-    out: str = option("--out")
-    plugin_site: str = option("--plugin-site", help="the DSA top-k plugin's site directory (benchmarks/dsa_topk/dsa_topk.py site DIR)")
-    tokenizer_from: str | None = option("--tokenizer-from", default=None, help="a checkpoint directory to copy the tokenizer from")
-    arm: str = option("--arm", choices=sorted(ARMS), default="triton")
-    target: str = option("--target", default="{}", help="target fields over the arm's, as JSON")
-    prompt: int = option("--prompt", type=int, default=32)
-    decode: int = option("--decode", type=int, default=3)
-    requests: int = option("--requests", type=int, default=1, help="requests of --prompt tokens each, arriving together")
-    dry_run: bool = option("--dry-run", default=False, action="store_true", help="write the files and print the command; fetch and run nothing")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -107,61 +75,6 @@ def config() -> dict:
     cfg["intermediate_size"] //= 8
     cfg["moe_intermediate_size"] //= 8
     return cfg
-
-
-def capture(a: CaptureOptions) -> int:
-    from verity_vllm.dispatch.engine_classes import CLASS_G_SERVED, DSA_TOPK_ENV
-    from verity_vllm.models.stand_in import COPIED
-    out, site = Path(a.out), Path(a.plugin_site)
-    if not (site / "dsa_topk.py").is_file():
-        raise UsageError(f"--plugin-site {site}: no dsa_topk.py there (benchmarks/dsa_topk/dsa_topk.py site {site})")
-    for name, ep in ARMS[a.arm]["plugins"].items():
-        info = site / f"{name}-0.0.dist-info"
-        info.mkdir(exist_ok=True)
-        (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name.replace('_', '-')}\nVersion: 0.0\n")
-        (info / "entry_points.txt").write_text(f"[vllm.general_plugins]\n{name} = {ep}\n")
-    ck = out / "checkpoint"
-    ck.mkdir(parents=True, exist_ok=True)
-    (ck / "config.json").write_text(json.dumps(config(), indent=1) + "\n")
-    src = Path(a.tokenizer_from) if a.tokenizer_from else None
-    for name in () if a.dry_run else COPIED:
-        if src is not None and (src / name).is_file():
-            (ck / name).write_bytes((src / name).read_bytes())
-        else:
-            from huggingface_hub import hf_hub_download
-            try:
-                (ck / name).write_bytes(Path(hf_hub_download(REPO, name, revision=REVISION)).read_bytes())
-            except (OSError, ValueError) as e:
-                logger.warning("%s: %s: %s", name, type(e).__name__, e)
-    if not a.dry_run and not (ck / "tokenizer.json").is_file():
-        raise UsageError("no tokenizer.json: give --tokenizer-from, or a Hugging Face cache that holds it")
-    manifest = {"hf_home": settings.HF_HOME or "",
-                "checkpoints": [{"repo": REPO, "role": ROLE, "revision": REVISION, "downloaded": True, "local_path": str(ck),
-                                 "safetensors_sha256": {},
-                                 "config_sha256": hashlib.sha256((ck / "config.json").read_bytes()).hexdigest()}]}
-    (out / "checkpoints.json").write_text(json.dumps(manifest, indent=1) + "\n")
-    wl = {"requests": [{"request_id": f"r{r}", "prompt_token_ids": [(7919 * i + 1009 * (r + 1)) % 150000 + 100 for i in range(a.prompt)],
-                        "max_tokens": a.decode + 1} for r in range(a.requests)],
-          "sampling": {"variant": "greedy", "ignore_eos": True}, "case": ROLE, "execution": "eager",
-          "engine": {"revision": REVISION}}
-    (out / "workload.json").write_text(json.dumps(wl, indent=1) + "\n")
-    chunks = -(-a.prompt // CLASS_G_SERVED["long_prefill_token_threshold"])
-    env = {**DSA_TOPK_ENV, **settings.environ(), "VLLM_USE_V2_MODEL_RUNNER": "0",
-           "PYTHONPATH": os.pathsep.join([str(site), settings.PYTHONPATH or ""])}
-    target = {**ARMS[a.arm]["target"], "batch_invariant": False, **json.loads(a.target)}
-    args = [sys.executable, "-m", "verity_vllm.pipeline.cli", "m1-capture", "--workload", str(out / "workload.json"),
-            "--out", str(out / "log"), "--checkpoints", str(out / "checkpoints.json"), "--case", ROLE,
-            "--snapshot-steps", ",".join(str(s) for s in range(chunks + a.decode)),
-            "--snapshot-max-bytes", str(8 << 30), "--snapshot-max-bytes-op", str(8 << 30), "--snapshot-roots",
-            "--target", json.dumps(target), *ARMS[a.arm]["capture"],
-            *(x for kv in ARMS[a.arm]["engine"] for x in ("--engine-arg", kv)),
-            "--engine-arg", 'load_format="dummy"', "--engine-arg", "max_model_len=4096",
-            *(x for k, v in CLASS_G_SERVED.items() for x in ("--engine-arg", f"{k}={v}"))]
-    logger.info("%s", " ".join(args))
-    if a.dry_run:
-        print(json.dumps({"args": args, "env": {k: env[k] for k in ("VLLM_USE_V2_MODEL_RUNNER", "PYTHONPATH")}}))
-        return 0
-    return subprocess.call(args, env=env)
 
 
 class _CosSin:
@@ -550,10 +463,8 @@ def merge(a: MergeOptions) -> int:
     return 0
 
 
-COMMANDS = {"capture": CaptureOptions, "check": CheckOptions, "merge": MergeOptions}
+COMMANDS = {"check": CheckOptions, "merge": MergeOptions}
 
 
-def main(a: CaptureOptions | CheckOptions | MergeOptions) -> int:
-    if isinstance(a, CaptureOptions):
-        return capture(a)
+def main(a: CheckOptions | MergeOptions) -> int:
     return check(a) if isinstance(a, CheckOptions) else merge(a)
