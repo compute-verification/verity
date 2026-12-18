@@ -69,11 +69,10 @@ def test_every_key_a_bf16_kv_cache_needs_is_one_dispatch_states() -> None:
 
 
 def test_the_supported_configuration_is_refused_for_the_pins_serving_cannot_arm(tmp_path: Path) -> None:
-    """Its kernels name the two engine pins, which have no hook sites at its vLLM build: the adapter refuses before
-    serving."""
+    """Its collectives and its DSA top-k name pins no hook arms at its vLLM build: the adapter refuses before serving."""
     c, _ = supported()
     (tmp_path / "config.json").write_bytes(GLM.read_bytes())
     with pytest.raises(Refused) as e:
         Adapter(c, tmp_path / "store", tmp_path, lambda h, conf: None, advice_bits=1)  # type: ignore[arg-type,return-value]
     assert e.value.reason == "pin-missing"
-    assert "captured-kv-writes" in e.value.detail and "topp-splits" in e.value.detail
+    assert e.value.detail.startswith("kernels name canonical-dsa-topk, nccl-algorithm;")

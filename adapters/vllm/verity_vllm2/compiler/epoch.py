@@ -76,7 +76,6 @@ class Compiler:
             self._hits(record)
             plan, self._carry = plan_step(self._dispatch, self._models, self._open, record, len(self._boundaries) - 1,
                                           self._carry)
-            _ordered(plan, self._header.pins)
             self._plans[record.step] = plan
             for span in record.spans:
                 self._computed[span.request] = max(self._computed.get(span.request, 0), span.start + span.length)
@@ -208,15 +207,3 @@ def _module(path: Path) -> str:
         parts.insert(0, at.name)
         at = at.parent
     return ".".join(parts)
-
-
-def _ordered(plan: StepPlan, armed: Collection[str]) -> None:
-    """Refused ``pin-missing`` for a launch whose hardware-decided order is canonical by a pin serving did not arm."""
-    for rank, launches in enumerate(plan.launches):
-        for k, planned in enumerate(launches):
-            order = planned.launch.signature.hardware_order
-            if order is not None and order.pin not in armed:
-                raise Refused("pin-missing", f"step {plan.step} rank {rank} launch {k} "
-                                             f"({planned.launch.signature.symbol}) is ordered by pin {order.pin!r}, "
-                                             "which serving did not arm")
-

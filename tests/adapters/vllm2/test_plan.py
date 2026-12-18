@@ -34,7 +34,6 @@ from verity_vllm2.errors import Refused
 from verity_vllm2.kernels.kernel import (
     Arg,
     Call,
-    Canonical,
     Columns,
     Entry,
     Launch,
@@ -80,7 +79,6 @@ STAND_INS: dict[Operation, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ..
     O.ACCEPT: (("logits", "drafts"), (), ("tokens",), False),
     O.DRAFT_SELECT: (("logits",), (), ("tokens",), False),
 }
-ORDERED: dict[Operation, Canonical] = {}
 """The stand-ins whose launches a pin orders."""
 INDEXING: dict[Operation, tuple[tuple[str, ...], tuple[str, ...]]] = {
     O.NORM_ROPE: (("wk",), ("keys",)), O.QUERY: (("iq", "wk"), ("iq_fp8", "iw"))}
@@ -106,7 +104,7 @@ class StandIn:
                            outputs=outputs, rows=range(i, i + 1) if per_row else None)
                       for i in (real if per_row else [0]))
         sig = Signature(symbol=self.operation.value, entry=Entry.DISPATCHER, constants={}, warps=None,
-                        grid=(), writes=(), scratch=(), hardware_order=ORDERED.get(self.operation))
+                        grid=(), writes=(), scratch=(), hardware_order=None)
         return (Launch(signature=sig, calls=calls),)
 
 
@@ -342,21 +340,6 @@ def test_the_digest_covers_the_compilers_source_and_its_configuration() -> None:
 
 def test_stand_ins_cover_every_operation() -> None:
     assert set(STAND_INS) == set(Operation) - {O.ATTENTION, O.ADD_RMSNORM}
-
-
-def test_a_launch_ordered_by_a_pin_serving_did_not_arm_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A hardware-decided order a kernel states canonical by a pin is planned only where the header lists it armed."""
-    monkeypatch.setitem(ORDERED, O.ADD, Canonical(pin="p"))
-    records: list[A.Record] = [REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL]
-    armed = epoch.Compiler(C, D, MODELS, (), 1 << 20)
-    for r in [header(C, pins=("p",)), *records]:
-        armed.feed(r)
-    unarmed = epoch.Compiler(C, D, MODELS, (), 1 << 20)
-    with pytest.raises(Refused) as e:
-        for r in [header(C), *records]:
-            unarmed.feed(r)
-    assert e.value.reason == "pin-missing" and "'p'" in e.value.detail
-
 
 
 def first_draft(plan: StepPlan, port: str, operation: Operation = O.EMBEDDING) -> Any:

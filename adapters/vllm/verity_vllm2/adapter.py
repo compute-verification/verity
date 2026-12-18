@@ -136,12 +136,11 @@ class Epoch:
         records = tuple(parse(line + b"\n") for line in lines)
         if tail or not records or not isinstance(records[-1], Close):
             raise Refused("unsupplied", f"epoch {self.layout.directory}: serving ended without a close")
-        header = records[0]
-        if not isinstance(header, Header):
-            raise Refused("advice-malformed", f"epoch {self.layout.directory}: the first record is not the header")
         for record in records:
             self._compiler.feed(record)
         self._circuit = self._compiler.circuit()
+        header = records[0]
+        assert isinstance(header, Header)  # the compiler refuses an advice that does not open with one
         self._records, self._header = records, header
         self._steps = {r.step: r for r in records if isinstance(r, Step)}
 
