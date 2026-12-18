@@ -34,7 +34,7 @@ from verity.circuits.defs import bind
 
 from verity_vllm.models.model_description import MLP, Attention, Layer, ModelDescription, MoE, SparseMLA, describe
 from verity_vllm.dispatch import dispatch, targets
-from verity_vllm.dispatch.dsa import DENSE_PREFILL_TRTLLM, TOPK
+from verity_vllm.dispatch.dsa import TOPK
 from verity_vllm.dispatch.target_profile import TargetProfile
 
 __all__ = ["Need", "Request", "ServedNeeds", "Unexpressible", "capture_sizes", "step_requests"]
@@ -396,22 +396,24 @@ class ServedNeeds:
 
     def _refusal(self, prefills: Sequence[Request]) -> Counter[Need]:
         """The prefills of a step this does not count, one gap each: of dense MHA, where some prefills have context and some
-        have none (`patterns.dsa_dense` binds neither mix), or where the target or the model's heads are not the ragged MHA's."""
+        have none (`patterns.dsa_dense` binds neither mix), or where the target has no dense prefill row pinned at the model's heads."""
         if not prefills or self.mla is None:
             return Counter()
-        a, ctx, why = self.mla, any(r.start for r in prefills), None
-        G = DENSE_PREFILL_TRTLLM
+        a, ctx = self.mla, any(r.start for r in prefills)
         if max(r.start + r.rows for r in prefills) > TOPK:
             return Counter()
+        row, why = self._row("attention.dense_prefill", "bf16")
         if ctx and not all(r.start for r in prefills):
-            route, why = "dsa-dense-prefill", "dense prefills of which some have context and some none"
-        elif (G["NH"], G["DN"], G["DR"], G["DV"]) != (a.NH, a.NOPE, a.R, a.VH):
-            route, why = "dsa-dense-prefill", f"dense MHA at {a.NH} heads of {a.NOPE} + {a.R}, v {a.VH}, not the ragged MHA's"
-        else:
-            route, why = "dsa-dense-prefill", targets.kernel_refusal(self.tp, "dense_mha_prefill", "trtllm_ragged")
+            why = "dense prefills of which some have context and some none"
+        elif row is not None and row.pinned is None:
+            why = f"attention.dense_prefill bf16 on {self.tp.sm_arch} runs {row.kernel}, whose dispatch row pins no geometry"
+        elif row is not None:
+            G = dispatch.pinned(row)
+            if (G["NH"], G["DN"], G["DR"], G["DV"]) != (a.NH, a.NOPE, a.R, a.VH):
+                why = f"dense MHA at {a.NH} heads of {a.NOPE} + {a.R}, v {a.VH}, not the {row.kernel} row's"
         if why is None:
             return Counter()
-        return Counter({Need(route, _id("prefill", ROWS=r.rows, KEYS=r.start + r.rows), why, "no"): 1 for r in prefills})
+        return Counter({Need("dsa-dense-prefill", _id("prefill", ROWS=r.rows, KEYS=r.start + r.rows), why, "no"): 1 for r in prefills})
 
     def shard(self) -> Need:
         """The embedding at this rank: its shard of the table, or at one rank the whole table."""
