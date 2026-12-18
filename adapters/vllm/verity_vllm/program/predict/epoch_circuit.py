@@ -29,8 +29,10 @@ A circuit record is one JSON object, of ``kind``:
   up to boundary k + 1.
 
 A unit is one call of its template's Definition and a stage-two block; a step's units of one template are in the order
-the engine launches them. Each kernel is the one the registered launch runs eagerly at the step's tokens
-(`program.predict.step_needs.StepNeeds`, which counts what `predict.dsa` writes), or, where the advice's header states
+the engine launches them. The model is φ's description (`engine.profiles.model_description`). Each kernel is the one the
+registered launch runs eagerly at the step's tokens: for a dense decoder its batch-invariant launch at one rank
+(`program.predict.dense_needs.DenseNeeds`), for sparse latent attention `program.predict.step_needs.StepNeeds`, which
+counts what `predict.dsa` writes; or, where the advice's header states
 an engine drafting with its MTP layer over an fp8 cache, the one that served engine runs at the stated rank
 (`program.predict.served_needs.ServedNeeds`: its captured graphs' launches, its prompts' chunks and its draft passes, a
 step it does not count refused in place). The wires are stated for that served engine's steps
@@ -42,9 +44,10 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
-from verity_vllm.engine.profiles.model_description import SparseMLA, describe
+from verity_vllm.engine.profiles.model_description import Attention, SparseMLA, describe
 from verity_vllm.engine.step_trace import record_line, sampling_kinds, split
 from verity_vllm.program.predict import served_needs
+from verity_vllm.program.predict.dense_needs import DenseNeeds
 from verity_vllm.program.predict.phi import Phi
 from verity_vllm.program.predict.served_needs import Need
 from verity_vllm.program.predict.served_wires import (
@@ -72,6 +75,7 @@ class Compiler:
         self.advice_bits, self.read_bits = advice_bits, 0
         self._split = True
         self.served: served_needs.ServedNeeds | None = None
+        self.dense: DenseNeeds | None = None
         self.wires: ServedWires | None = None
         self.named: set[str] = set()
         self.prompts: dict[str, int] = {}
@@ -180,6 +184,11 @@ class Compiler:
             kinds = Counter(k for rid, _, _ in rows for k in self.sampling[rid])
             if self.served is not None:
                 need, wires = self._served_step(record, out)
+            elif isinstance(self.desc.attention, Attention):
+                if self.dense is None:
+                    self.dense = DenseNeeds(self.desc, self.phi.target_profile(), self.ranks)
+                need = self.dense.step([(start, n) for _, start, n in rows], [self.sampling[rid][0] == "greedy" for rid, _, _ in rows])
+                wires = {"unwired": "the dense decoder's wires are not stated"}
             else:
                 need = self._eager().step(tokens, tokens, [(n, start) for _, start, n in rows], [], len(rows), kinds,
                                        self.flashinfer_sampler)
