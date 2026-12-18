@@ -1,6 +1,6 @@
 """GLM-5.3's masked MHA prefill (a chunk with a row past TOPK keys that vLLM d9105ea80's ``_use_masked_mha`` admits) as
 ``SparseMLACommonImpl.forward_mha`` runs it on a target whose ``masked_mha_prefill`` is FA4's masked forward
-(`GemmTarget.kernels`): after the q the dense prefill's rotation and concatenation stage (`dsa_dense.DsaDensePrefill`), each new
+(`dispatch.ROWS`): after the q the dense prefill's rotation and concatenation stage (`dsa_dense.DsaDensePrefill`), each new
 row one `MaskedMhaFa4_v1` over its request's first T new rows and its top-k set as bits, and with context in the step the
 context's rows read back from the FP8 cache (`dsa_dense`'s gather), its non-causal call and ``merge_attn_states``, one
 `MaskedMhaContextFa4_v1` per row at the merge.  The kernel and the mask's build are recorded at their Python entries
@@ -19,11 +19,6 @@ from dataclasses import dataclass
 
 from verity.circuits.defs import bind
 
-from op_circuits.registry.masked_mha_fa4 import (
-    MASKED_MHA_FA4_GLM53,
-    MaskedMhaContextFa4,
-    MaskedMhaFa4,
-)
 from verity_vllm.engine.profiles.family_facts import PY_ENTRIES
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.patterns import draft
@@ -33,6 +28,8 @@ from verity_vllm.observe.fold.patterns.dsa_dense import (
     DR,
     DV,
     NH,
+    SCALE,
+    _served,
     _keys,
     _prefill,
     _private,
@@ -82,7 +79,7 @@ class DsaMaskedPrefill:
         mine = node.op in (MASKED_OP, TOPK_MASK_OP)
         if not mine and not (st.get("masked") and name in ("copy_", "gather_and_maybe_dequant_cache", "merge_attn_states")):
             return None
-        why = _targets().kernel_refusal(target_of(ctx)[0], "masked_mha_prefill", "fa4_masked")
+        why = _targets().recognized(target_of(ctx)[0], "fa4_masked", "attention.masked_prefill", "bf16")
         if why is not None:
             return unsupported(node, f"MLA masked prefill (a chunk with a row past TOPK keys): {why}", op=name)
         if node.op == TOPK_MASK_OP:
@@ -123,7 +120,7 @@ class DsaMaskedPrefill:
                 "q_v": None, "out": None, "output_scale": None, "s_aux": None, "block_sparse_tensors": None,
                 "dynamic_causal": None, "aux_tensor_leading_dims": [2], "cp_world_size": 1}
         bad = {n: (a.get(n), want) for n, want in pins.items() if a.get(n) != want}
-        if bad or scale is None or not math.isclose(scale, MASKED_MHA_FA4_GLM53["SCALE"], rel_tol=1e-12):
+        if bad or scale is None or not math.isclose(scale, SCALE, rel_tol=1e-12):
             return unsupported(node, "masked MHA arguments differ from GLM-5.3's masked prefill", mismatches=bad, softmax_scale=scale)
         if not isinstance(aux, list) or len(aux) != 1 or not isinstance(aux[0], ViewDesc) or a.get("mask_mod") is None:
             return unsupported(node, "masked MHA takes no top-k mask as its one aux tensor", aux=repr(aux)[:200])
@@ -156,7 +153,7 @@ class DsaMaskedPrefill:
                 return unsupported(node, "masked MHA without lse in a step with context, or its output is not [M,8,256]",
                                    context=ms["C"], out=repr(outs[0]))
             out = outs[0]
-            statics = {**MASKED_MHA_FA4_GLM53, "SCALE": scale}
+            (masked, _), statics = _served(ctx, scale, "attention.masked_prefill")
             parts: list[Compute] = []
             for req, r0, n in st["reqs"]:
                 table, kb, vb = RowTable(range(n)), _row_block(k, r0), _row_block(v, r0)
@@ -164,7 +161,7 @@ class DsaMaskedPrefill:
                     mask = self._mask(ctx, ms["first"] + r0 + j, j + 1)
                     if isinstance(mask, str):
                         return unsupported(node, mask, request=req, T=j + 1)
-                    parts.append(Compute(bind(MaskedMhaFa4, T=j + 1, LSE=False, **statics), 1,
+                    parts.append(Compute(bind(masked, T=j + 1, LSE=False, **statics), 1,
                                          (Shared(_row(q, r0 + j, (NH, DN + DR))), _keys(kb, j + 1, table), _keys(vb, j + 1, table), mask),
                                          (Shared(_row(out, r0 + j, (NH, DV))),), (node.id,) if not parts else (),
                                          hint=f"{_module(node)}/masked_mha[T={j + 1}]", kernels=(KERNEL,),
@@ -211,7 +208,7 @@ class DsaMaskedPrefill:
         M, Cs, q = st["M"], ms["C"], st["mha_q"]
         if out.shape != (M, NH, DV) or out.dtype != "bfloat16":
             return unsupported(node, "merge output differs from the chunk's rows", out=repr(out))
-        statics = {n_: MASKED_MHA_FA4_GLM53[n_] for n_ in ("NH", "DN", "DR", "DV", "BN", "DOT", "SCALE")}
+        (_, context), statics = _served(ctx, SCALE, "attention.masked_prefill")
         parts: list[Compute] = []
         c0 = 0
         for (req, r0, n), C in zip(st["reqs"], Cs):
@@ -221,7 +218,7 @@ class DsaMaskedPrefill:
                 mask = self._mask(ctx, ms["first"] + r0 + j, C + j + 1)
                 if isinstance(mask, str):
                     return unsupported(node, mask, request=req, C=C, T=j + 1)
-                parts.append(Compute(bind(MaskedMhaContextFa4, C=C, T=j + 1, **statics), 1,
+                parts.append(Compute(bind(context, C=C, T=j + 1, **statics), 1,
                                      (Shared(_row(q, r0 + j, (NH, DN + DR))), _keys(ck, C, ctable), _keys(cv, C, ctable),
                                       _keys(kb, j + 1, table), _keys(vb, j + 1, table), mask),
                                      (Shared(_row(out, r0 + j, (NH, DV))),), (node.id,) if not parts else (),

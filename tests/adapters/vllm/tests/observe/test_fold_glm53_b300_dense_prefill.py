@@ -172,7 +172,7 @@ def test_on_a_target_whose_dense_prefill_is_not_trtllms_ragged_mha_each_launch_i
     ctx.header = dataclasses.replace(ctx.header, profile={"gpu": {"compute_capability": "9.0", "multi_processor_count": 132}})
     for node in (_rotary(), _cat()):
         off = D.DsaDensePrefill().match(node, ctx)
-        assert isinstance(off, Unsupported) and off.reason.startswith("MLA dense prefill") and "dense_mha_prefill" in off.reason
+        assert isinstance(off, Unsupported) and off.reason.startswith("MLA dense prefill") and "attention.dense_prefill" in off.reason
 
 
 def test_a_launch_of_the_path_before_its_module_s_rotary_is_not_the_dense_prefill():

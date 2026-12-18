@@ -281,8 +281,12 @@ class _Compiled(Log):
 
 
 def _compiler_files() -> list[Path]:
+    """The files that decide a compiled circuit: the compiler, the model description, the dispatch rows and the operation
+    circuits' Definitions."""
     package = Path(__file__).resolve().parent
-    return sorted([*(package / "program" / "predict").glob("*.py"), package / "engine" / "step_trace.py"])
+    trees = [package / "program", package / "engine" / "profiles", package / "definitions"]
+    return sorted([*(f for t in trees for f in t.rglob("*.py") if not f.name.endswith(".circuit-check.py")),
+                   package / "engine" / "step_trace.py"])
 
 
 class Adapter:

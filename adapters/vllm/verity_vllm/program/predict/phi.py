@@ -195,27 +195,33 @@ REGISTERED_ENGINE = ("max_num_batched_tokens", "max_model_len", "long_prefill_to
 #: format for a model computed in bf16
 STATED_KV_CACHE = ("auto", "bfloat16")
 #: the FP8 KV cache a launch's request Programs are stated at beyond `STATED_KV_CACHE`, by (``kv_cache_dtype``, the model's
-#: ``model_type``), on a target that registers `KV_LAYOUT_KERNEL`: the layout vLLM d9105ea80 stores it in, which φ's engine
-#: states as its ``kv_cache_dtype``. On cc 9.0 the first sparse MLA backend glm_moe_dsa's latent cache has that takes ``fp8``
+#: architecture, `family_facts`' ``arch``), on a target that registers `KV_LAYOUT_KERNEL`: the layout vLLM d9105ea80 stores it
+#: in, which φ's engine states as its ``kv_cache_dtype``. On cc 9.0 the first sparse MLA backend whose latent cache takes ``fp8``
 #: is FLASHMLA_SPARSE (platforms/cuda.py:136-151; flashmla_sparse.py:110-118 lists ``fp8`` as ``fp8_ds_mla``'s alias and not
 #: ``fp8_e4m3``), and the layer stores a quantized cache in its layout ``fp8_ds_mla`` (mla_attention.py:353-370)
-STATED_KV_LAYOUT = {("fp8", "glm_moe_dsa"): "fp8_ds_mla"}
+STATED_KV_LAYOUT = {("fp8", "dsa-moe"): "fp8_ds_mla"}
 #: the attention backend a launch at a `STATED_KV_LAYOUT` format may name: the one that stores it in that layout
 KV_LAYOUT_BACKEND = "FLASHMLA_SPARSE"
-#: the launch and kernel (`targets.kernel_of`) a target registers where vLLM serves `STATED_KV_LAYOUT` through `KV_LAYOUT_BACKEND`
+#: the launch (`dispatch.LAUNCHES`) and kernel a target's dispatch row names where vLLM serves `STATED_KV_LAYOUT` through
+#: `KV_LAYOUT_BACKEND`
 KV_LAYOUT_KERNEL = ("sparse_mla_fp8", "flashmla")
 
 
 def _registers_kv_layout(capability: tuple[int, ...] | None) -> bool:
     """Whether a target of compute ``capability`` registers `KV_LAYOUT_KERNEL` at vLLM's served defaults."""
-    from verity_vllm.program.frontend.gemm_targets import UnregisteredGemmTarget, gemm_target_for
+    from verity_vllm.program.frontend.dispatch import LAUNCHES, dispatch
+    from verity_vllm.program.frontend.gemm_targets import (
+        UnregisteredGemmTarget,
+        gemm_target_for,
+    )
     if capability is None:
         return False
     try:
-        gt = gemm_target_for(capability, batch_invariant=False)
-    except UnregisteredGemmTarget:
+        gemm_target_for(capability, batch_invariant=False)
+        row = dispatch(f"sm_{capability[0]}{capability[1]}", *LAUNCHES[KV_LAYOUT_KERNEL[0]], "default")
+    except (UnregisteredGemmTarget, LookupError):
         return False
-    return gt.kernels.get(KV_LAYOUT_KERNEL[0]) == KV_LAYOUT_KERNEL[1]
+    return row.kernel == KV_LAYOUT_KERNEL[1]
 #: the engine args that turn speculative decoding on: the config, and vLLM's short forms of its method, model and token count
 SPECULATIVE = ("speculative_config", "spec_method", "spec_model", "spec_tokens")
 #: the `SpeculativeConfig` fields of vLLM's short forms in `SPECULATIVE`
@@ -257,7 +263,7 @@ def _speculative(kw: Mapping[str, Any]) -> dict | None:
 
 
 def _refuse_unstated(kw: Mapping[str, Any], model_type: str | None = None, capability: tuple[int, ...] | None = None) -> str | None:
-    """The layout φ states for the launch's KV cache (`STATED_KV_LAYOUT`, at the model's ``model_type`` on a target of compute
+    """The layout φ states for the launch's KV cache (`STATED_KV_LAYOUT`, at the architecture of the model's ``model_type`` on a target of compute
     ``capability``), None for a launch at a format of `STATED_KV_CACHE` or none; a ValueError for engine args that serve what no
     request Program states: another KV cache format (a ``kv_cache_dtype`` outside both), whose cache other kernels than the
     default's may write and read, the FP8 one beside an attention backend other than `KV_LAYOUT_BACKEND` or with layers kept at
@@ -266,9 +272,11 @@ def _refuse_unstated(kw: Mapping[str, Any], model_type: str | None = None, capab
     compile of such a launch would be the Programs of a launch without them, which it did not run."""
     cache, layout = kw.get("kv_cache_dtype"), None
     if cache is not None and cache not in STATED_KV_CACHE:
-        layout = STATED_KV_LAYOUT.get((cache, model_type)) if _registers_kv_layout(capability) else None
+        from verity_vllm.engine.profiles.family_facts import FAMILY_FACTS
+        arch = FAMILY_FACTS.get(model_type or "", {}).get("arch")
+        layout = STATED_KV_LAYOUT.get((cache, arch)) if _registers_kv_layout(capability) else None
         if layout is None:
-            stated = "; ".join(f"at kv_cache_dtype {c!r} only {m}'s on a target registering {KV_LAYOUT_KERNEL[1]} "
+            stated = "; ".join(f"at kv_cache_dtype {c!r} only the {m} architecture's on a target registering {KV_LAYOUT_KERNEL[1]} "
                                f"{KV_LAYOUT_KERNEL[0]} (its layout {lay})" for (c, m), lay in STATED_KV_LAYOUT.items())
             raise ValueError(f"engine kv_cache_dtype={cache!r} for model_type {model_type!r} on cc {capability!r}: a request Program "
                              f"models the KV cache of a launch at kv_cache_dtype {' or '.join(STATED_KV_CACHE)}, and {stated}, so the "

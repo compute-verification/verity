@@ -38,8 +38,6 @@ Of the served kernels' circuits (`op_circuits`), which the translator binds a gr
     op_circuits.registry.prims                              the B1 profile's primitives, a target's steps,
     op_circuits.registry.b1                                 and its composites; both name the registry's version
     op_circuits.registry.dense                              the elementwise, reduction and activation Definitions
-    op_circuits.registry.gemm_bias                          the linear with a bias
-    op_circuits.registry.cuda_rmsnorm                       the CUDA RMSNorm kernels
     op_circuits.registry.value_inputs                       the Definitions that take a program value as input
     op_circuits.registry.attention_vocab                    FlashAttention's launch rules for `Check_inf`,
     op_circuits.registry.fa2_check_inf                      FA2's attention chain,
@@ -49,12 +47,9 @@ Of the served kernels' circuits (`op_circuits`), which the translator binds a gr
     op_circuits.registry.fp8                                the FP8 linear,
     op_circuits.registry.fp8_vocab                          which blockwise GEMM a scale construction binds,
     op_circuits.registry.nvfp4                              and the NVFP4 linear
-    op_circuits.registry.moe                                the fused-MoE block's expert GEMMs,
-    op_circuits.registry.fp8_moe                            in FP8 on Hopper,
+    op_circuits.registry.fp8_moe                            the fused-MoE block's expert GEMMs in FP8 on Hopper,
     op_circuits.registry.fp8_moe_experts                    and with the expert index as a value
-    op_circuits.registry.bf16_gemm_check.LL_MAX_M           the bf16 GEMM's largest M on its low-latency path,
-    op_circuits.registry.bf16_gemm_check.dispatch_sm90      and the router GEMM's tiers on cc 9.0, `ROUTER_TIERS`' entry
-    op_circuits.registry.bf16_gemm_check.dispatch_sm100f    and on the cc 10.x family
+    op_circuits.registry.bf16_gemm_check.LL_MAX_M           the bf16 GEMM's largest M on its low-latency path
     op_circuits.registry.dsa                                the DSA indexer's logits, by the kernel a target registers
     op_circuits.evidence.entry                              the capture runs a target record cites, by property and compute capability
     op_circuits.registry.b1_tp2.AllReduce                   the TP collectives' Definitions, for `collective_kinds`:

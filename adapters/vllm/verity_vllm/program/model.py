@@ -37,21 +37,6 @@ __all__ = ["INT8_EXACT_QUANT", "check_cos_sin", "config_of", "cos_sin_table", "f
 
 COS_SIN_MAX_ULP = 1     # gate I9 (change only through an approved decision)
 
-#: model_type -> family facts vLLM hard-codes (not in config.json).  `qkv_bias`: Qwen2Attention passes bias=True unconditionally;
-#: Llama uses `attention_bias` (default False).  Anything not listed here is "hand" for BIAS.
-FAMILY_RULES: dict[str, dict[str, Any]] = {
-    "llama": {"qkv_bias_key": "attention_bias", "default_theta": 10_000.0},
-    "qwen2": {"qkv_bias": True, "default_theta": 1_000_000.0},
-    "mistral": {"qkv_bias_key": "attention_bias", "default_theta": 10_000.0},
-    "gemma2": {"qkv_bias_key": "attention_bias", "default_theta": 10_000.0},
-    "phi3": {"qkv_bias_key": "attention_bias", "default_theta": 10_000.0},
-    "olmoe": {"qkv_bias_key": "attention_bias", "default_theta": 10_000.0, "default_eps": 1e-5},
-    # Qwen3 (vLLM `Qwen3Attention`, models/qwen3.py): the Llama-architecture dense block PLUS a per-head RMSNorm on q and on k
-    # before RoPE (`self.q_norm = RMSNorm(head_dim, eps=rms_norm_eps)`, applied to `q.view(..., NH, head_dim)`; likewise k over KVH
-    # heads), no QKV bias (`attention_bias` False), head_dim in config.json.  `qk_norm: "head"` is the family fact (`C["QK_NORM"]`).
-    "qwen3": {"qkv_bias_key": "attention_bias", "default_theta": 1_000_000.0, "qk_norm": "head"},
-}
-
 #: the FP8 checkpoint quantization the sweep serves (the other is `INT8_EXACT_QUANT`): vLLM `Fp8Config` from a `quantization_config` with `quant_method: fp8`,
 #: `fmt: e4m3`, `weight_block_size: [G, G]` (block-scaled weights `weight` e4m3 [N, K] + `weight_scale_inv` f32 [N/G, K/G]) and
 #: `activation_scheme: dynamic` (per-token-group activation quantisation, group G, at run time).  `config_of` records it as
@@ -117,7 +102,7 @@ def config_of(hf_config: str | Path | dict, *, model: str | None = None, revisio
               hand: dict[str, Any] | None = None, family_rules: dict[str, dict[str, Any]] | None = None) -> tuple[dict[str, Any], dict[str, str]]:
     """The static configuration `C` (keys of `b1.B0_CONFIG` / `B1_CONFIG` plus `family`, `rope_scaling`, `BN`) from a
     checkpoint's `config.json`, with a provenance per key.  `hand` overrides / supplies keys the checkpoint lacks (each is
-    recorded as "hand")."""
+    recorded as "hand"); `family_rules` are the rules vLLM hard-codes for the family (`family_facts.family_rules`)."""
     cfg = json.loads(Path(hf_config).read_text()) if not isinstance(hf_config, dict) else dict(hf_config)
     prov: dict[str, str] = {}
     C: dict[str, Any] = {}
@@ -135,7 +120,7 @@ def config_of(hf_config: str | Path | dict, *, model: str | None = None, revisio
         raise KeyError(f"config.json has none of {hf_keys} for {key}")
 
     family = str(cfg.get("model_type", "")).lower()
-    rules = {**FAMILY_RULES, **(family_rules or {})}.get(family, {})    # callers pass their family's facts here (no edit of this file)
+    rules = (family_rules or {}).get(family, {})
     C["model"], prov["model"] = model, "hand" if model else "derived"
     C["revision"], prov["revision"] = revision, "hand" if revision else "derived"
     C["family"], prov["family"] = family, "hf-config"

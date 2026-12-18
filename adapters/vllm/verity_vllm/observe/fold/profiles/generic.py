@@ -47,8 +47,9 @@ from verity_vllm.observe.fold.patterns.collectives import EmbeddingShardCuda, Tp
 from verity_vllm.engine.profiles import dense_generic as _dg
 from verity_vllm.engine.profiles import family_facts as FF
 from verity_vllm.engine.profiles.derive import (
-    ATTN_SCALES, LAYER_RE, MLA_KV_B_VIEWS, MLA_SCALES, MOE_ARCHES, ROUTER_VPT_BY_E, derive_config, effective_sliding_window,
-    mla_weight_field, moe_width_key, rank_hf_config, router_vpt_bf16, sharded_keys, structural_refusal)
+    ATTN_SCALES, LAYER_RE, MLA_KV_B_VIEWS, MLA_SCALES, MOE_ARCHES, ROUTER_VPT_BY_E, derive_config, mla_weight_field,
+    router_vpt_bf16, structural_refusal)
+from verity_vllm.engine.profiles.model_description import effective_sliding_window, moe_width_key, rank_hf_config, sharded_keys
 from verity_vllm.observe.fold.profiles import vllm_d9105ea80_sm89_eager as base
 from verity_vllm.observe.fold.profiles.gen_dense2_patterns import with_dense2_patterns
 from verity_vllm.observe.fold.profiles.gen_dense_gemma2_patterns import with_gemma2_patterns

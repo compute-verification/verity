@@ -125,7 +125,8 @@ def test_cc100_is_registered_for_served_builds_only():
     with pytest.raises(GT.UnregisteredGemmTarget):
         TargetProfile.default().with_overrides(compute_capability=(10, 0)).gemm_target()
     assert TargetProfile.default().with_overrides(compute_capability=(10, 0), batch_invariant=False).gemm_target().key == "blackwell"
-    assert all(t.batch_invariant_refusal is None for k, t in GT.REGISTERED.items() if k not in ("blackwell", "blackwell_ultra"))
+    assert all(GT._batch_invariant_refusal(t.compute_capabilities[0]) is None for k, t in GT.REGISTERED.items()
+               if k not in ("blackwell", "blackwell_ultra"))
     assert TargetProfile.default().with_overrides(compute_capability=(10, 0)).tensor_core_family == "unregistered:10.0"
 
 
@@ -133,12 +134,16 @@ B300_TP = TargetProfile(compute_capability=(10, 3), num_sms=148, batch_invariant
 
 
 def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
-    """The B300: a record of its own, served Builds only, whose `kernels` are the launches its GLM-5.3 captures admitted (each cited
-    from the evidence tree); every other launch, and the H200's kernel for a registered one, is refused by name."""
+    """The B300: a record of its own, served Builds only, whose dispatch rows are the launches its GLM-5.3 captures admitted (each
+    cited from the evidence tree); every other launch, and the H200's kernel for a registered one, is refused by name."""
     from op_circuits.evidence import entry
+    from verity_vllm.program.frontend.dispatch import LAUNCHES
+
+    def served(tp):
+        return {launch: k for launch in LAUNCHES if (k := TG.registered_kernel(tp, launch))}
     gt = B300_TP.gemm_target()
     assert gt.key == "blackwell_ultra" and gt.compute_capabilities == ((10, 3),) and gt is not GT.REGISTERED["blackwell"]
-    assert gt.kernels == {"sparse_mla": "trtllm_gen", "sparse_mla_fp8": "trtllm_gen", "dense_mha_prefill": "trtllm_ragged",
+    assert served(B300_TP) == {"sparse_mla": "trtllm_gen", "sparse_mla_fp8": "trtllm_gen", "dense_mha_prefill": "trtllm_ragged",
                           "masked_mha_prefill": "fa4_masked", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
                           "dsa_mqa_logits": "deepgemm_blackwell", "bf16_linear": "cublas", "bf16_f32out": "cublas",
                           "fp8_moe_experts": "trtllm_moe", "router_gemm": "cutedsl_ll_bf16_cc10x"}
@@ -154,10 +159,11 @@ def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
     for launch in ("bf16_moe_tuned_tile",):
         assert TG.kernel_refusal(B300_TP, launch) == (f"numerics_unregistered: no registered {launch} kernel on blackwell_ultra "
                                                       "(cc 10.3; GemmTarget.kernels)")
-    for launch, kernel in GT.REGISTERED["hopper"].kernels.items():
-        if launch in gt.kernels and gt.kernels[launch] != kernel:
+    b300 = served(B300_TP)
+    for launch, kernel in served(HOPPER_TP.with_overrides(batch_invariant=False)).items():
+        if launch in b300 and b300[launch] != kernel:
             assert TG.kernel_refusal(B300_TP, launch, kernel) == (
-                f"numerics_unregistered: {launch} on cc 10.3 runs {gt.kernels[launch]!r}, not {kernel!r} (GemmTarget.kernels)")
+                f"numerics_unregistered: {launch} on cc 10.3 runs {b300[launch]!r}, not {kernel!r} (GemmTarget.kernels)")
     assert [TG.router_gemm_tier(B300_TP, M, 6144, 256) for M in (1, 2, 3, 4, 5, 9, 11, 12, 17)] == [
         ("dotprod", {"BS": 256, "VEC": 8}), ("dotprod", {"BS": 128, "VEC": 8}), ("dotprod", {"BS": 256, "VEC": 8}),
         ("dotprod", {"BS": 256, "VEC": 8}), *[("splitk", {"SPLIT_K": s, "TILE_K": 256, "WARPS": 4}) for s in (6, 8, 6, 8)],
@@ -171,11 +177,13 @@ def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
 
 
 def test_a_new_architecture_is_one_registered_record(monkeypatch):
-    """The family, the default FlashAttention version, the router tiers and the weight-scale layout of a capability are read off its
-    record: a record at a new capability carries them with no other table edited."""
+    """The family and the default FlashAttention version of a capability are read off its record, and its router tiers and
+    weight-scale layout off its dispatch rows: a new capability is one record and its rows."""
+    from verity_vllm.program.frontend import dispatch as D
     new = dataclasses.replace(GT.REGISTERED["blackwell_ultra"], key="new", compute_capabilities=((11, 0),), vllm_arch_family=None,
                               family="hopper", flash_attn_default=3)
     monkeypatch.setitem(GT.REGISTERED, "new", new)
+    monkeypatch.setattr(D, "ROWS", D.ROWS + tuple(dataclasses.replace(r, arch="sm_110") for r in D.ROWS if r.arch == "sm_103"))
     tp = B300_TP.with_overrides(compute_capability=(11, 0))
     assert (tp.tensor_core_family, tp.effective_flash_attn_version(), TG.fp8_weight_scale_layout(tp)) == ("hopper", 3, "ue8m0_rows")
     assert TG.router_gemm_tier(tp, 11, 6144, 256) == TG.router_gemm_tier(B300_TP, 11, 6144, 256)

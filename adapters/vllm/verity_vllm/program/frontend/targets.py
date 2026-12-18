@@ -14,7 +14,7 @@ split along them:
            `heuristics.h::use_one_mma_wg`: at D <= 64 the decode launch (`seqlen_q * (NH/KVH) <= 64`) runs the 64 x 192 tile, prefill
            192 x 128; at D = 128 both run kBlockN 128; at D = 256 every launch runs 128 x 80), `INV = Fa3InvSum_v1`
            (`sum == 0 || sum != sum ? 0 : 1/sum`).
-  `TARGETS[family]["flash_attn_versions"]` says which versions have a registered chain on a step family; `check_flash_attn_registered` refuses
+  the card's `attention.mha` dispatch rows say which versions have a registered chain; `check_flash_attn_registered` refuses
   the rest with the reason.
 
 The Definition ids: on an Ampere-family step under FA2 the kinds are the accepted records' (`Gemm_v1{K,N}`, `Attention_v3{T,NH,KVH,D,BN}`:
@@ -49,16 +49,14 @@ from op_circuits.registry import (
     fp8_vocab,
     nvfp4,
 )
-from op_circuits.registry.bf16_gemm_check import dispatch_sm90, dispatch_sm100f
-from op_circuits.registry import cuda_rmsnorm as CR
 from op_circuits.registry import dense as DN
 from op_circuits.registry import fa2_check_inf as F2
 from op_circuits.registry import fa2_softcap as F2S
 from op_circuits.registry import fa3_check_inf as F3
-from op_circuits.registry import gemm_bias as GB
 from op_circuits.registry import prims as P
 from op_circuits.registry import value_inputs as VI
 from op_circuits.registry.hopper import Fa3InvSum
+from verity_vllm.program.frontend import dispatch as dp
 from verity_vllm.program.frontend.gemm_targets import GemmTarget, UnregisteredGemmTarget
 
 if TYPE_CHECKING:
@@ -82,19 +80,11 @@ TARGETS: dict[str, dict[str, Any]] = {
     "ampere": {"dot_id": "AmpereBF16TcDot16_v2",
                "instruction": "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 (Triton tl.dot on sm_80/sm_89; FA2 CUTLASS)",
                "pipeline": "veritor.core.silicon_total.AMPERE_BF16_DOT16_TOTAL (groups 8+8, width 25, floor -132; A100 + RTX 4090 conform)",
-               "flash_attn_versions": (2,),
                "evidence": {"attention_fa2": "D=128 (BN=64) and D=64 (BN=128) replays; canaries; an A100 workload's Match replay"}},
     "hopper": {"dot_id": "HopperBF16WgmmaDot16_v1",
                "instruction": "wgmma.mma_async.sync.aligned.m64nNk16.f32.bf16.bf16 (Triton tl.dot on sm_90) / mma.sync.m16n8k16 (FA2 CUTLASS JIT to sm_90)",
                "pipeline": "veritor.core.silicon_total.HOPPER_BF16_WGMMA_K16 (one group of 16, width 26, floor -133) = "
                            "silicon.HOPPER_BF16_M16N8K16 (Hawkeye H100)",
-               "flash_attn_versions": (2, 3),
-               # a biased linear binds GemmBias_v2{K,N,DOT} with this family's step (`gemm_bias_dot`): serving has no source for the
-               # pre-bias word of Gemm_v2 + BiasAdd_v1
-               "gemm_bias_dot": True,
-               # the bf16 fused-MoE expert GEMMs bind MoeExpertGemm_v2 / MoeExpertGemmW_v2{DOT} with this family's step (`moe_expert_dot`),
-               # at any tuned tile at served defaults (`moe_tuned_tile_refusal`); the runs are Qwen3-30B-A3B's on one H200
-               "moe_expert_dot": True,
                "evidence": {"attention_fa2": "the forced-FA2 workload `…__h100__…__bi-eager-fa2`'s Match replay (D=64, BN=128, DOT=Hopper, INV=Fa2InvSum)",
                             "moe_expert": "Triton lowers the bf16 fused_moe_kernel's tl.dot to wgmma k16 or to MMA v2's mma.sync m16n8k16, whose "
                                           "HMMA.16816 on cc 9.0 is silicon.HOPPER_BF16_M16N8K16, the wgmma step's parameters and not the Ampere "
@@ -113,12 +103,7 @@ TARGETS: dict[str, dict[str, Any]] = {
                                           "other bf16 matmuls stay on cuBLASLt with split-K disabled, the same chain without a bias)",
                            "pipeline": "verity.circuits.silicon.models.HOPPER_BF16_M16N8K16 (one group of 16, width 26, floor -133; the cc 12.0 mma.sync entry of "
                                        "verity.circuits.silicon.instructions) = HOPPER_BF16_WGMMA_K16's parameters",
-                           "flash_attn_versions": (2,),
                            "fa2_construction": "check-inf-per-iteration",
-                           # the fused-MoE expert GEMMs bind MoeExpertGemm_v2 / MoeExpertGemmW_v2{DOT} with this family's step (`moe_expert_dot`)
-                           "moe_expert_dot": True,
-                           # a biased linear binds GemmBias_v2{K,N,DOT} with this family's step (`gemm_bias_dot`)
-                           "gemm_bias_dot": True,
                            "evidence": {"attention_fa2": "RTX PRO 6000 (cc 12.0, 188 SMs, driver 595.91): property "
                                                          "fa2_target_capture ef4b2584 (art:d342a748): vLLM selects FLASH_ATTN "
                                                          "FA2; _vllm_fa2_C carries cc 8.0 SASS + compute_80 PTX, so the kernel is the driver's JIT; "
@@ -131,11 +116,9 @@ TARGETS: dict[str, dict[str, Any]] = {
                                                      "sweep (K 896, N 1152) launches matmul_kernel_persistent, then a bf16 add, at M 1, 2, 7 and 256; all "
                                                      "306,432 words equal BiasAdd_v1(Gemm_v2{DOT=HopperBF16WgmmaDot16_v1}), and 80,572 of them "
                                                      "differ from the bias added before the rounding (F.linear's cuBLASLt epilogue)"}},
-    # no FlashAttention version, bf16 fused-MoE step or biased linear: no B300 capture admits one
     "blackwell_ultra": {"dot_id": "HopperBF16WgmmaDot16_v1",
                              "instruction": "tcgen05.mma.cta_group::1.kind::f16 (SASS UTCHMMA), a k16 step into a TMEM accumulator",
                              "pipeline": "HOPPER_BF16_WGMMA_K16's parameters (one group of 16, width 26, floor -133)",
-                             "flash_attn_versions": (),
                              "evidence": {"sparse_mla": "glm53_b300_sparse_mla_capture "
                                                         f"({entry('glm53_dsa_capture', (10, 3))['run_record']})"}},
 }
@@ -156,14 +139,37 @@ def gemm_target(profile: TargetProfile, arch_family: Any = ...) -> GemmTarget:
         raise UnregisteredTarget(str(e)) from e
 
 
-def kernel_of(profile: TargetProfile, launch: str) -> str:
-    """The kernel vLLM runs for `launch` on the declared target (`GemmTarget.kernels`); `UnregisteredTarget` where the target
-    registers none."""
+def _row(profile: TargetProfile, operation: str, fmt: str, mode: str, *, refuse: bool = True) -> dp.Row | None:
+    try:
+        row, why = dp.dispatch(profile.sm_arch, operation, fmt, mode), None
+    except LookupError as e:
+        row, why = None, f"numerics_unregistered: {e}"
+    if row is not None and row.kernel is None:
+        why = f"numerics_unregistered: {operation} {fmt} on cc {profile.capability_str}: {row.why}"
+    if why is not None and refuse:
+        raise UnregisteredTarget(why)
+    return None if why else row
+
+
+def _fa_row(profile: TargetProfile) -> dp.Row | None:
+    try:
+        return dp.recognize(profile.sm_arch, f"fa{profile.effective_flash_attn_version()}", "attention.mha", "bf16")
+    except LookupError:
+        return None
+
+
+def served_row(profile: TargetProfile, launch: str) -> dp.Row:
+    """The row of `launch` (`dispatch.LAUNCHES`) at vLLM's served defaults on the declared target, refused where it has none."""
     gt = gemm_target(profile)
-    if launch not in gt.kernels:
+    row = _row(profile, *dp.LAUNCHES[launch], "default", refuse=False) if launch in dp.LAUNCHES else None
+    if row is None:
         raise UnregisteredTarget(f"numerics_unregistered: no registered {launch} kernel on {gt.key} (cc {profile.capability_str}; "
                                  f"GemmTarget.kernels)")
-    return gt.kernels[launch]
+    return row
+
+
+def kernel_of(profile: TargetProfile, launch: str) -> str:
+    return str(served_row(profile, launch).kernel)
 
 
 def registered_kernel(profile: TargetProfile, launch: str) -> str | None:
@@ -185,33 +191,51 @@ def kernel_refusal(profile: TargetProfile, launch: str, kernel: str | None = Non
     return f"numerics_unregistered: {launch} on cc {profile.capability_str} runs {got!r}, not {kernel!r} (GemmTarget.kernels)"
 
 
-#: `GateLinear`'s tier dispatch by the name a `GemmTarget.kernels["router_gemm"]` carries (vLLM's table for cc 9.0, or the one for
-#: the cc 10.x family): (M, K, N) -> (kernel, statics)
-ROUTER_TIERS: dict[str, Any] = {"cutedsl_ll_bf16": dispatch_sm90, "cutedsl_ll_bf16_cc10x": dispatch_sm100f}
+def mode_of(profile: TargetProfile) -> str:
+    """The dispatch mode the declared target serves in."""
+    return "batch_invariant" if profile.batch_invariant else "default"
+
+
+def recognized(profile: TargetProfile, kernel: str, operation: str, fmt: str) -> str | None:
+    """None when the `kernel` a record runs for `operation` on `fmt` is the declared target's in its `mode_of`, else why not."""
+    try:
+        gemm_target(profile)
+        row = dp.dispatch(profile.sm_arch, operation, fmt, mode_of(profile))
+        if row.kernel is not None and dp.recognize(profile.sm_arch, kernel, operation, fmt, mode=row.mode) is row:
+            return None
+    except UnregisteredTarget as e:
+        return str(e)
+    except LookupError as e:
+        return f"numerics_unregistered: {e}"
+    return f"numerics_unregistered: {operation} {fmt} on cc {profile.capability_str} runs {row.kernel!r}, not {kernel!r}"
 
 
 def router_gemm_tier(profile: TargetProfile, M: int, K: int, N: int) -> tuple[str, dict]:
     """The tier vLLM's `GateLinear` runs for a bf16 router GEMM of M tokens over [N, K] on the declared target: ``("dotprod" |
     "splitk" | "cublas", statics)``; `UnregisteredTarget` where the target registers none."""
-    kernel = kernel_of(profile, "router_gemm")
-    if kernel not in ROUTER_TIERS:
-        raise UnregisteredTarget(f"router_gemm {kernel!r} on cc {profile.capability_str}: no registered dispatch table (ROUTER_TIERS)")
-    return ROUTER_TIERS[kernel](M, K, N)
+    row = served_row(profile, "router_gemm")
+    if row.rule is None:
+        raise UnregisteredTarget(f"router_gemm {row.kernel!r} on cc {profile.capability_str}: no registered dispatch table")
+    return dp.resolve(row.rule)(M, K, N)
 
 
 def fp8_weight_scale_layout(profile: TargetProfile) -> str:
-    """The layout the declared target's ``fp8_block_linear`` kernel stores block-FP8 weight scales in (`GemmTarget.fp8_weight_scales`;
-    ``f32_blocks`` where it registers no such kernel)."""
-    if registered_kernel(profile, "fp8_block_linear") is None:
+    """The layout the declared target's ``fp8_block_linear`` kernel stores block-FP8 weight scales in (its row's ``scales``;
+    ``f32_blocks`` where it registers no such kernel or the row states none)."""
+    try:
+        return served_row(profile, "fp8_block_linear").scales or "f32_blocks"
+    except UnregisteredTarget:
         return "f32_blocks"
-    return gemm_target(profile).fp8_weight_scales
 
 
 def mqa_logits_spec(profile: TargetProfile, N: int, H: int, D: int) -> SpecializedDefinition:
-    """The DSA indexer's logits of one query over N keys on the declared target: `DsaMqaLogitsBlackwell_v1` where
-    `GemmTarget.kernels` registers DeepGEMM's sm_100 kernel for ``dsa_mqa_logits``, else `DsaMqaLogits_v3`, DeepGEMM's sm_90 one."""
+    """The DSA indexer's logits of one query over N keys on the declared target: its ``dsa_mqa_logits`` row's Definition, else
+    `DsaMqaLogits_v3`, DeepGEMM's sm_90 one."""
     from op_circuits.registry import dsa
-    fn = dsa.DsaMqaLogitsBlackwell if kernel_refusal(profile, "dsa_mqa_logits", "deepgemm_blackwell") is None else dsa.DsaMqaLogitsV3
+    try:
+        fn = dp.resolve(served_row(profile, "dsa_mqa_logits").variants[0])
+    except UnregisteredTarget:
+        fn = dsa.DsaMqaLogitsV3
     return bind(fn, N=int(N), H=int(H), D=int(D))
 
 
@@ -224,44 +248,43 @@ def tensor_core_dot(profile: TargetProfile) -> PrimitiveDefinition:
 
 
 def moe_expert_dot(profile: TargetProfile) -> PrimitiveDefinition | None:
-    """The k16 step of the fused-MoE expert GEMMs' Definition on the declared target: None for the `_v1` Definitions, else the
-    target's registered step for the `_v2{E,K,N,DOT}` ones.  A family binds them when its record says `moe_expert_dot` (its
-    fused_moe_kernel correspondence ran on a step other than the Ampere/Ada one: cc 9.0 and 12.0); the Ampere/Ada family keeps the
-    `_v1` records' binding.  An unregistered target raises `UnregisteredTarget`."""
-    return tensor_core_dot(profile) if TARGETS[target_family(profile)].get("moe_expert_dot") else None
+    """The k16 step of the fused-MoE expert GEMMs' Definition on the declared target where its bf16 `moe_experts` row's variants take
+    one (`_v2{E,K,N,DOT}`), None for the `_v1` ones.  An unregistered target raises `UnregisteredTarget`."""
+    target_family(profile)
+    row = _row(profile, "moe_experts", "bf16", "*", refuse=False)
+    return tensor_core_dot(profile) if row is not None and row.step == "dot" else None
 
 
 def gemm_bias_dot(profile: TargetProfile) -> PrimitiveDefinition | None:
     """The k16 step of a biased linear's one-Call Definition `GemmBias_v2{K,N,DOT}` on the declared target, or None: the accepted kinds
-    bind `GemmBias_v1`, and a family whose record does not say `gemm_bias_dot` keeps `Gemm_v2` + `BiasAdd_v1`.  An unregistered target
-    raises `UnregisteredTarget`."""
+    bind `GemmBias_v1`, and a card with no `linear_bias` row keeps `Gemm_v2` + `BiasAdd_v1`.  An unregistered target raises."""
     if uses_accepted_kinds(profile):
         return None
-    return tensor_core_dot(profile) if TARGETS[target_family(profile)].get("gemm_bias_dot") else None
+    row = _row(profile, "linear_bias", "bf16", "batch_invariant", refuse=False)
+    return tensor_core_dot(profile) if row is not None and row.step == "dot" else None
 
 
 def gemm_bias_spec(profile: TargetProfile, K: int, N: int) -> SpecializedDefinition | None:
     """The registered one-Call Definition of a batch-invariant linear with a bias (the launch, then `output + bias` in bf16) on the
     declared target, or None when the target keeps the pair as two Calls."""
+    row = _row(profile, "linear_bias", "bf16", "batch_invariant", refuse=False)
     if uses_accepted_kinds(profile):
-        return bind(GB.GemmBias, K=int(K), N=int(N))
+        return bind(dp.resolve(row.variants[0]), K=int(K), N=int(N))
     dot = gemm_bias_dot(profile)
-    return None if dot is None else bind(GB.GemmBiasV2, K=int(K), N=int(N), DOT=dot)
+    return None if dot is None else bind(dp.resolve(row.variants[0]), K=int(K), N=int(N), DOT=dot)
 
 
 def moe_expert_gemm_spec(profile: TargetProfile, E: int, K: int, N: int, *, routed: bool) -> SpecializedDefinition:
     """The registered Definition of one (token, slot) pair of a `fused_moe_kernel` launch on the declared target: the w13 launch
     (`routed` False) or the w2 launch with the routed weight."""
-    from op_circuits.registry import moe as MOE
     dot = moe_expert_dot(profile)
-    if dot is None:
-        return bind(MOE.MoeExpertGemmW if routed else MOE.MoeExpertGemm, E=int(E), K=int(K), N=int(N))
-    return bind(MOE.MoeExpertGemmWV2 if routed else MOE.MoeExpertGemmV2, E=int(E), K=int(K), N=int(N), DOT=dot)
+    fn = dp.resolve(_row(profile, "moe_experts", "bf16", "*").calls[1 if routed else 0])
+    return bind(fn, E=int(E), K=int(K), N=int(N)) if dot is None else bind(fn, E=int(E), K=int(K), N=int(N), DOT=dot)
 
 
 def moe_tuned_tile_refusal(profile: TargetProfile, kb: Any) -> str | None:
     """None when a tuned bf16 `fused_moe_kernel` tile (vLLM's per-device table, which batch invariance does not override) is one the
-    Definitions model on the declared target: one whose `GemmTarget.kernels` registers ``bf16_moe_tuned_tile`` (cc 9.0: every tile's
+    Definitions model on the declared target: one whose `dispatch.ROWS` register ``bf16_moe_tuned_tile`` (cc 9.0: every tile's
     `tl.dot` is the k16 step `moe_expert_dot` names, wgmma or MMA v2, both Hopper's, and a row's chain does not depend on the tile),
     and BLOCK_SIZE_K a multiple of that step; else why not.  The Build's rule and the fold's are this one."""
     if (why := kernel_refusal(profile, "bf16_moe_tuned_tile", "target_dot")) is not None:
@@ -284,7 +307,7 @@ def moe_expert_fp8_dot(profile: TargetProfile) -> PrimitiveDefinition:
 
 
 def _fp8_moe_tile_rules() -> dict[str, tuple[Any, Any]]:
-    """The rules by the name a `GemmTarget.kernels["fp8_moe_tuned_tile"]` carries: (BM, BN, warps, SWAP_AB) -> e4m3 step, and
+    """The rules by the kernel name a `dispatch.ROWS` row gives ``fp8_moe_tuned_tile``: (BM, BN, warps, SWAP_AB) -> e4m3 step, and
     (BM, BN) -> the SWAP_AB vLLM's `enable_swap_ab` takes on that target (fused_moe/utils.py:628-633: cc 9.0 only)."""
     from op_circuits.registry import fp8_moe
     return {"triton_mma_rule": (fp8_moe.sm90_dot, lambda bm, bn: bm < 64 and bn >= 64),
@@ -294,11 +317,12 @@ def _fp8_moe_tile_rules() -> dict[str, tuple[Any, Any]]:
 def moe_expert_fp8_launch_dot(profile: TargetProfile, bm: int, bn: int, warps: int, swap: bool) -> PrimitiveDefinition:
     """The registered e4m3 k32 step of one block-FP8 fused-MoE launch.
 
-    A tuned launch on a target whose `GemmTarget.kernels` registers ``fp8_moe_tuned_tile`` is tile-dependent: its step is that
+    A tuned launch on a target whose `dispatch.ROWS` register ``fp8_moe_tuned_tile`` is tile-dependent: its step is that
     kernel's rule (`_fp8_moe_tile_rules`; cc 9.0's is `fp8_moe.sm90_dot`, cc 10.3's `fp8_moe.tcgen05_dot`, Triton 3.7.1's lowering
     rules).  Other registered targets and batch-invariant launches use their target-wide `GemmTarget.fp8_moe_dot`.
     """
-    rule = gemm_target(profile).kernels.get("fp8_moe_tuned_tile")
+    gemm_target(profile)
+    rule = registered_kernel(profile, "fp8_moe_tuned_tile")
     if profile.batch_invariant or rule is None:
         return moe_expert_fp8_dot(profile)
     try:
@@ -319,7 +343,7 @@ def moe_fp8_swap_ab(profile: TargetProfile, bm: int, bn: int) -> bool:
 
 def moe_fp8_tuned_tile_refusal(profile: TargetProfile, bm: Any, bn: Any, kb: Any, warps: Any, swap: Any) -> str | None:
     """None when a tuned (not batch-invariant) block-FP8 `fused_moe_kernel` tile is one the Definitions model on the declared target:
-    one whose `GemmTarget.kernels` registers ``fp8_moe_tuned_tile``, SWAP_AB = `enable_swap_ab` on the target (that kernel's rule,
+    one whose `dispatch.ROWS` register ``fp8_moe_tuned_tile``, SWAP_AB = `enable_swap_ab` on the target (that kernel's rule,
     `_fp8_moe_tile_rules`), BLOCK_SIZE_K a multiple of the k32 step, and a step selected by that kernel's rule
     (`moe_expert_fp8_launch_dot`) with a registered primitive; else why not.  The Build's rule and the fold's are this one."""
     if (why := kernel_refusal(profile, "fp8_moe_tuned_tile")) is not None:
@@ -348,16 +372,11 @@ def moe_expert_fp8_gemm_spec(profile: TargetProfile, E: int, K: int, N: int, G: 
                 SWAP=bool(SWAP), DOT=moe_expert_fp8_launch_dot(profile, BM, BN, WARPS, SWAP))
 
 
-def tuned_gemm_table(profile: TargetProfile) -> dict[tuple[int, int], dict[str, Any]]:
-    """vLLM's tuned batch-invariant GEMM table of the declared target (`GemmTarget.tuned_table`; empty = default tiling for every shape)."""
-    return dict(gemm_target(profile).tuned_table)
-
-
 def check_flash_attn_registered(profile: TargetProfile) -> int:
     """The effective FA version of the target, refused when the target has no registered attention chain for it."""
     fam = target_family(profile)
     v = profile.effective_flash_attn_version()
-    if v not in TARGETS[fam]["flash_attn_versions"]:
+    if _fa_row(profile) is None:
         raise UnregisteredTarget(f"flash_attn_version {v} on {fam} ({profile.capability_str}): no registered attention chain")
     return v
 
@@ -606,15 +625,17 @@ def attention_geometry(profile: TargetProfile, D: int, seqlen_q: int, NH: int, K
 
 
 def uses_accepted_kinds(profile: TargetProfile) -> bool:
-    """True when the target binds the accepted records' kinds (`Gemm_v1`, `Attention_v3`): Ampere-family step under FA2."""
-    return target_family(profile) == "ampere" and profile.effective_flash_attn_version() == 2
+    """True when the target binds the accepted records' kinds (`Gemm_v1`, `Attention_v3`): its FlashAttention row's."""
+    target_family(profile)
+    row = _fa_row(profile)
+    return row is not None and row.variants[0] == "b1.AttentionV3"
 
 
 def gemm_spec(profile: TargetProfile, K: int, N: int) -> SpecializedDefinition:
     """The registered GEMM Definition of a bf16 `[*,K] x W[N,K]^T` batch-invariant launch on the declared target."""
     if uses_accepted_kinds(profile):
-        return bind(b1.Gemm, K=int(K), N=int(N))
-    return bind(b1.GemmV2, K=int(K), N=int(N), DOT=tensor_core_dot(profile))
+        return bind(dp.resolve(_row(profile, "linear", "bf16", "batch_invariant").variants[0]), K=int(K), N=int(N))
+    return bind(dp.resolve(_row(profile, "linear", "bf16", "batch_invariant").variants[-1]), K=int(K), N=int(N), DOT=tensor_core_dot(profile))
 
 
 def scaled_mm_fp8_spec(profile: TargetProfile, K: int, N: int, bias: bool) -> SpecializedDefinition:
@@ -630,15 +651,16 @@ def scaled_mm_fp8_spec(profile: TargetProfile, K: int, N: int, bias: bool) -> Sp
 
 def fp8_block_dot(profile: TargetProfile) -> PrimitiveDefinition | None:
     """The e4m3 k32 step the blockwise FP8 linear (`CutlassFp8BlockScaledMMKernel`) binds on the declared target, as the version 3
-    Definitions' `DOT`; None on a target whose step is Hopper's (`ScaledMmFp8BlockSharedScale_v1` is that step's chain, and the
-    recorded Programs bind it).  Refused by name where the GEMM target records no blockwise step (`GemmTarget.fp8_block_dot`):
+    Definitions' `DOT`; None where its row's Definition hard-codes the step (`ScaledMmFp8BlockSharedScale_v1`, Hopper's chain, which the
+    recorded Programs bind).  Refused by name where the GEMM target records no blockwise step (`GemmTarget.fp8_block_dot`):
     `_C.cutlass_scaled_mm` reaches another blockwise kernel there under the same op and kernel class."""
     gt = gemm_target(profile)
-    dot = FP8_DOTS.get(gt.fp8_block_dot) if gt.fp8_block_dot else None
-    if dot is None:
+    row = _row(profile, "linear", "fp8_block128", "fp8_block_gemm=cutlass", refuse=False)
+    dot = FP8_DOTS.get(gt.fp8_block_dot) if row is not None and row.step and gt.fp8_block_dot else None
+    if row is None or (row.step and dot is None):
         raise UnregisteredTarget(f"blockwise FP8 linear on {gt.key} ({profile.capability_str}): this target's _C.cutlass_scaled_mm "
                                  f"blockwise kernel has no registered Definition")
-    return None if dot is HopperE4m3QgmmaDot32 else dot
+    return dot
 
 
 def scaled_mm_fp8_block_spec(profile: TargetProfile, K: int, N: int, G: int, scale: str | None = None) -> SpecializedDefinition:
@@ -675,21 +697,15 @@ def nvfp4_gemm_spec(profile: TargetProfile, K: int, N: int) -> SpecializedDefini
 
 
 def rmsnorm_spec(profile: TargetProfile, N: int, EPS: float, M: int = 1) -> SpecializedDefinition:
-    """The registered Definition of `_C.rms_norm` on one row for a launch of ``M`` rows.
-
-    Batch-invariant serving dispatches the Triton kernel.  Default serving dispatches
-    vLLM's width-8 CUDA kernel, whose launch block is selected from the launch's row
-    count and hidden size.
-    """
-    if profile.batch_invariant:
-        return bind(b1.RMSNormTriton, N=int(N), EPS=EPS)
-    return bind(CR.RMSNormCudaVector8, N=int(N), EPS=EPS,
-                BLOCK=CR.launch_block(int(M), int(N), fused=False))
+    """The registered Definition of `_C.rms_norm` on one row for a launch of ``M`` rows: the Triton kernel under batch
+    invariance, else vLLM's width-8 CUDA kernel at the launch block its row count and hidden size select."""
+    row = _row(profile, "rmsnorm", "bf16", mode_of(profile))
+    launch = {"BLOCK": dp.resolve(row.rule)(int(M), int(N), fused=False)} if row.rule else {}
+    return bind(dp.resolve(row.variants[0]), N=int(N), EPS=EPS, **launch)
 
 
 def rmsnorm_value_spec(profile: TargetProfile, N: int) -> SpecializedDefinition:
-    """The registered-epsilon twin of :func:`rmsnorm_spec`, available on the
-    batch-invariant Triton path."""
+    """The registered-epsilon twin of :func:`rmsnorm_spec`, on the batch-invariant Triton path only."""
     if not profile.batch_invariant:
         raise UnregisteredTarget("rms_norm without batch invariance has no registered-epsilon twin of RMSNormCudaVector8_v1")
     return bind(VI.RMSNormTritonV3, N=int(N))
@@ -698,17 +714,16 @@ def rmsnorm_value_spec(profile: TargetProfile, N: int) -> SpecializedDefinition:
 def rmsnorm_fused_spec(profile: TargetProfile, N: int, EPS: float | None = None, eps_input: bool = False, M: int = 1) -> SpecializedDefinition:
     """The registered Definition of `_C.fused_add_rms_norm` on one row on the declared target: under `batch_invariant` the generic
     kernel (`RMSNormFusedCuda_v2{N,EPS}`; with `eps_input` its twin `RMSNormFusedCuda_v4{N}` that reads eps as an input); refused by
-    name for a registered epsilon otherwise.  Default serving dispatches the width-8
-    kernel at the launch block selected from ``M`` and ``N``."""
-    if not profile.batch_invariant:
-        if eps_input:
+    name for a registered epsilon otherwise.  Default serving dispatches the width-8 kernel at the launch block ``M`` and ``N``
+    select."""
+    row = _row(profile, "add_rmsnorm", "bf16", mode_of(profile))
+    if eps_input:
+        if len(row.variants) < 2:
             raise UnregisteredTarget("fused_add_rms_norm without batch invariance has no registered-epsilon twin of "
                                      "RMSNormFusedCudaVector8_v3")
-        return bind(CR.RMSNormFusedCudaVector8, N=int(N), EPS=EPS,
-                    BLOCK=CR.launch_block(int(M), int(N), fused=True))
-    if eps_input:
-        return bind(VI.RMSNormFusedCudaV4, N=N)
-    return bind(b1.RMSNormFusedCuda, N=N, EPS=EPS)
+        return bind(dp.resolve(row.variants[1]), N=N)
+    launch = {"BLOCK": dp.resolve(row.rule)(int(M), int(N), fused=True)} if row.rule else {}
+    return bind(dp.resolve(row.variants[0]), N=int(N) if row.rule else N, EPS=EPS, **launch)
 
 
 _SCALE_INPUT = {"Attention_v3": VI.AttentionV10, "Attention_v2": VI.AttentionV12, "Attention_v4": VI.AttentionV13,
@@ -763,7 +778,7 @@ def describe(profile: TargetProfile) -> dict[str, Any]:
     gt = gemm_target(profile)
     v = profile.effective_flash_attn_version()
     return {"tensor_core_family": fam, "dot": t["dot_id"], "instruction": t["instruction"], "pipeline": t["pipeline"],
-            "flash_attn_version_effective": v, "flash_attn_registered": v in t["flash_attn_versions"],
+            "flash_attn_version_effective": v, "flash_attn_registered": _fa_row(profile) is not None,
             "gemm_target": gt.key, "tuned_gemm_arch_family": gt.vllm_arch_family, "tuned_gemm_keys": sorted(f"{n},{k}" for n, k in gt.tuned_table),
             "gemm_kind": "Gemm_v1{K,N}" if uses_accepted_kinds(profile) else f"Gemm_v2{{K,N,DOT={t['dot_id']}}}",
             "attention_kind": "Attention_v3{T,NH,KVH,D,BN=fa2_kblock_n(D)}" if uses_accepted_kinds(profile)
@@ -775,10 +790,10 @@ def describe(profile: TargetProfile) -> dict[str, Any]:
             "evidence": {"gemm": list(gt.evidence), **t["evidence"]}}
 
 
-__all__ = ["TARGETS", "DOTS", "FP8_DOTS", "FP4_DOTS", "ROUTER_TIERS", "UnregisteredTarget", "target_family", "gemm_target", "kernel_of",
+__all__ = ["TARGETS", "DOTS", "FP8_DOTS", "FP4_DOTS", "UnregisteredTarget", "target_family", "gemm_target", "served_row", "kernel_of", "recognized",
            "kernel_refusal", "router_gemm_tier", "tensor_core_dot",
            "moe_expert_dot", "moe_expert_gemm_spec", "moe_tuned_tile_refusal", "moe_expert_fp8_dot", "moe_expert_fp8_launch_dot",
-           "moe_expert_fp8_gemm_spec", "gemm_bias_dot", "gemm_bias_spec", "tuned_gemm_table",
+           "moe_expert_fp8_gemm_spec", "gemm_bias_dot", "gemm_bias_spec",
            "check_flash_attn_registered", "fa3_kblock_n", "fa3_tile_m", "fa3_check_inf", "fa3_masked_from", "fa2_check_inf", "fa2_masked_from", "attention_geometry", "uses_accepted_kinds", "gemm_spec",
            "scaled_mm_fp8_spec", "fp8_block_dot", "scaled_mm_fp8_block_spec", "nvfp4_quant_spec", "nvfp4_gemm_spec", "rmsnorm_spec", "rmsnorm_value_spec", "rmsnorm_fused_spec", "attention_spec", "describe",
            "LaunchContextConflict", "LaunchContextInvalid", "parse_launch_context", "launch_seqlen_q", "launch_sequences", "launch_tokens", "launch_keys",

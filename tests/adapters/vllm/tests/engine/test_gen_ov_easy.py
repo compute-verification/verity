@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from verity_vllm.check.workloads import workload_file
+from verity_vllm.engine.profiles import family_facts as FF
 from op_circuits.registry import b1
 from verity_vllm.observe.events import RunHeader
 from verity_vllm.observe.fold.patterns import GemmLaunch
@@ -78,7 +79,8 @@ def test_nothing_is_hand_written_but_the_repo_id_and_the_revision():
     assert hand == ["model", "revision"], hand
     assert all(B7.PROVENANCE[k] in ("hf-config", "derived") for k in STATIC_KEYS), B7.PROVENANCE
     assert B7.PROVENANCE["tie_word_embeddings"] == "hf-config"                     # the untied fact is the checkpoint's, not ours
-    C2, prov2 = analytic.config_of(B7.CONFIG_JSON, model=B7.REPO_ID, revision=B7.REVISION)
+    C2, prov2 = analytic.config_of(B7.CONFIG_JSON, model=B7.REPO_ID, revision=B7.REVISION,
+                                    family_rules=FF.family_rules(json.loads(Path(B7.CONFIG_JSON).read_text())))
     assert prov2 == B7.PROVENANCE and {k: B7.C[k] for k in C2} == C2 and B7.C["BN"] == b1.fa2_kblock_n(C2["D"])
 
 
