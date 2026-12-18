@@ -7,6 +7,7 @@ import json
 import pytest
 
 from verity_vllm.pipeline import device_pin as DP
+from verity_vllm.pipeline import device_pin_probe as DPP
 from verity_vllm.acquire import served as SV
 from verity_vllm.check.replay import driver
 from verity_vllm.options import UsageError
@@ -36,7 +37,7 @@ def test_the_pin_is_the_routes_at_the_like_devices_shapes_and_the_conditions_rea
     probed, _ = on_h100
     out = tmp_path / "device_pins" / f"{H100.replace(' ', '_')}.json"
     out.parent.mkdir()
-    assert DP.main(DP.ProbeOptions(out=str(out), evidence="r-probe")) == 0
+    assert DPP.main(DPP.ProbeOptions(out=str(out), evidence="r-probe")) == 0
     pin = json.loads(out.read_text())
     like = BC.device_pin("NVIDIA H200")["cublas"]
     assert [f"{M},{K},{N}" for M, K, N in probed] == list(like) == list(pin["cublas"])
@@ -55,11 +56,11 @@ def test_a_condition_the_process_could_not_read_is_refused(on_h100):
     _, facts = on_h100
     facts["cublas"]["torch"] = "unavailable: ImportError"
     with pytest.raises(UsageError, match="route conditions not read in this process: {'torch'"):
-        DP.probe("NVIDIA H200", "r-probe")
+        DP.probe("NVIDIA H200", "r-probe", SV.probe_routes, driver.engine_facts_of_record)
 
 
 def test_routes_and_conditions_of_two_devices_are_refused(on_h100):
     _, facts = on_h100
     facts["cublas"]["device"] = "NVIDIA H200"
     with pytest.raises(UsageError, match="probed on 'NVIDIA H100 80GB HBM3', the conditions read on 'NVIDIA H200'"):
-        DP.probe("NVIDIA H200", "r-probe")
+        DP.probe("NVIDIA H200", "r-probe", SV.probe_routes, driver.engine_facts_of_record)

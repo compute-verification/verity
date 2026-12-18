@@ -1,39 +1,22 @@
-"""A device's cuBLAS device pin, probed on it: the `definitions/registry/device_pins/<device>.json` a Build naming that device reads
-(`bf16_gemm_check.pinned_routes`), whose `conditions` hold a serving process on it (`bf16_gemm_check.route_departures`).  Run it on
-the device under the environment it serves in: the conditions are this process's own facts (`engine_facts_of_record`)."""
+"""A device's cuBLAS device pin: the `definitions/registry/device_pins/<device>.json` a Build naming that device reads
+(`bf16_gemm_check.pinned_routes`), whose `conditions` hold a serving process on it (`bf16_gemm_check.route_departures`).  Its
+routes and conditions are probed on the device by `verity-vllm device-pin probe` (`pipeline.device_pin_probe`)."""
 from __future__ import annotations
 
-import json
-from dataclasses import dataclass, field
+from collections.abc import Callable
 from typing import Any
 
-from verity_vllm.options import UsageError, option
-from verity_vllm.definitions.registry.bf16_gemm_check import ROUTE_CONDITIONS
-from verity_vllm.log import write
+from verity_vllm.options import UsageError
+from verity_vllm.definitions.registry import bf16_gemm_check as BC
 
 
-@dataclass(frozen=True, kw_only=True)
-class ProbeOptions:
-    like: str = option("--like", default=ROUTE_CONDITIONS["device"],
-                       help="the pinned device whose shapes are probed (the name its pin is filed under; default the route scan's)")
-    out: str = option("--out", help="the pin's path (definitions/registry/device_pins/<device>.json registers it)")
-    evidence: str = option("--evidence", help="the run that probes (its run id), the pin's evidence.cublas")
-    cmd: str = field(default="probe", init=False)
-
-
-COMMANDS = {"probe": ProbeOptions}
-
-
-def probe(like: str, evidence: str) -> dict[str, Any]:
-    """This device's pin at `like`'s probed shapes: its routes (`served.probe_routes`) and the route conditions it ran under;
-    refused when a condition could not be read."""
-    from verity_vllm.acquire.served import probe_routes
-    from verity_vllm.check.replay.driver import engine_facts_of_record
-    from verity_vllm.definitions.registry import bf16_gemm_check as BC
-
+def probe(like: str, evidence: str, routes_at: Callable[[list[list[int]]], dict[str, Any]],
+          facts_of_record: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """This device's pin at `like`'s probed shapes: its routes (`routes_at`, the shapes' probe) and the route conditions it ran
+    under (`facts_of_record()["cublas"]`, read in this process); refused when a condition could not be read."""
     shapes = [[int(v) for v in k.split(",")] for k in BC.device_pin(like)["cublas"]]
-    got = probe_routes(shapes)
-    seen = engine_facts_of_record()["cublas"]
+    got = routes_at(shapes)
+    seen = facts_of_record()["cublas"]
     env = seen["env"] if isinstance(seen.get("env"), dict) else {}
     conditions = {k: seen.get(k) for k in BC.ROUTE_CONDITIONS if k != "env"} | {"env": {v: env.get(v) for v in BC.ROUTE_CONDITIONS["env"]}}
     unread = {k: v for k, v in conditions.items() if v is None or (isinstance(v, str) and v.startswith("unavailable"))}
@@ -45,12 +28,4 @@ def probe(like: str, evidence: str) -> dict[str, Any]:
             "versions": got["versions"], "evidence": {"cublas": evidence}, "conditions": conditions, "cublas": got["routes"]}
 
 
-def main(a: ProbeOptions) -> int:
-    pin = probe(a.like, a.evidence)
-    with open(a.out, "w") as f:
-        f.write(json.dumps(pin, indent=1) + "\n")
-    write(f"[device-pin] {pin['device']}: {len(pin['cublas'])} routes at {a.like}'s shapes -> {a.out}")
-    return 0
-
-
-__all__ = ["COMMANDS", "main", "probe"]
+__all__ = ["probe"]

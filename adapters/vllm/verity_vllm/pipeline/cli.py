@@ -45,7 +45,7 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "fa3-tap-build": ("verity_vllm.acquire.fa3_tap_src.build_fa3_ext", "build the FA3 forward extension"),
     "fp8-checkpoint": ("verity_vllm.engine.fp8_checkpoint", "make or re-make a block-FP8 checkpoint from a BF16 pin"),
     "int8-checkpoint": ("verity_vllm.engine.int8_checkpoint", "make or re-make an int8 checkpoint (exact-int8 linears) from a BF16 or FP8-block pin"),
-    "device-pin": ("verity_vllm.pipeline.device_pin", "probe this device's cuBLAS routes and route conditions: its device pin (probe)"),
+    "device-pin": ("verity_vllm.pipeline.device_pin_probe", "probe this device's cuBLAS routes and route conditions: its device pin (probe)"),
     "m1-capture": ("verity_vllm.pipeline.match_capture", "capture the observation log under the observer"),
     "meta-inventory": ("verity_vllm.engine.meta_inventory", "a checkpoint's modules on the meta device, from its config.json alone"),
     "predict": ("verity_vllm.program.predict.cli", "ahead-of-time Program prediction from φ, compared with the traced Builds; a switched row's Build"),
