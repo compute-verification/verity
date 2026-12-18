@@ -1,50 +1,25 @@
 # verity-vllm
 
-The vLLM adapter makes a vLLM serving engine a workload Verity can audit: a recorder inside vLLM writes each epoch's
-advice while it serves, the registered compiler turns that advice into one circuit in Core's form with its two-level
-partition, and a second engine replays the blocks the prover asks for to supply their values. It commits, samples,
-proves and decides nothing.
+Makes a vLLM server a workload Verity can audit.
 
-The guarantee: none of its own; it holds what completeness rests on, and its tests hold its circuits to what the
-engine computes.
+While vLLM serves, a plugin records what the scheduler chose. The adapter compiles that record into one circuit and
+replays any block the prover asks for. It commits, samples, proves and decides nothing: Verity does.
 
-Not yet: no configuration in `supported.toml` has a recording in its `evidence`.
+~~~py
+from verity_vllm.adapter import Adapter
+from verity_vllm.configuration import load
+from verity_vllm.extensions import DEFAULT
 
-## Pieces
+adapter = Adapter(load("glm53-fp8-b300-tp8-mtp5"), store, checkpoint, second_engine, advice_bits, DEFAULT)
 
-| piece | what it is | where |
-| --- | --- | --- |
-| the interface | `Adapter` (registration inputs, `begin_epoch`) and `Epoch` (`end_epoch`, `circuit`, `blocks`, `materialize_io`, `release_values`) | `verity_vllm/adapter.py` |
-| the configuration | one supported configuration, every field stated, read by `load(name)`; `Refused` and its reasons; the advice records | `configuration.py`, `errors.py`, `advice.py`, `supported.toml` |
-| the model and kernels | a checkpoint's structure from its `config.json`; the kernel each operation runs on the configuration's card | `verity_vllm/model/`, `verity_vllm/kernels/` |
-| the compiler | advice in, each step's planned launches, the circuit and its replay blocks and units out | `verity_vllm/compiler/` |
-| the recorder and replay | the one vLLM plugin (standard library only) and the second engine, aligned against the plan; every call into vLLM goes through the build's `VllmApi` | `verity_vllm/recorder/`, `verity_vllm/replay/` |
-| the extensions | the registries `Adapter` reads (dispatch rows, programs, drafters, region walkers, architectures, hook sites, pins, builds), `DEFAULT` the package's; `resolve` gives a configuration's `Dispatch` and `serving` a build's `Serving`; the compiler's digest covers the source of every entry the configuration resolves to | `verity_vllm/extensions.py` |
-| the serving kernels | the canonical DSA top-k selectors the pin `canonical-dsa-topk` serves with, and their build, which a configuration names by its sources' digest | `serving_kernels/dsa_topk/` |
+epoch = adapter.begin_epoch()                       # vLLM serves; the plugin records
+epoch.end_epoch()                                   # the advice closes and compiles
+epoch.circuit                                       # one circuit, in Verity's form
+values = epoch.materialize_io(epoch.blocks[:2])     # {block: (inputs, outputs)}
+epoch.release_values()
+~~~
 
-Each module imports only those before it: errors, configuration, advice, store, model, kernels, compiler, the replay's
-alignment, then the recorder and the engine edge, then `adapter.py` (`tests/adapters/vllm/test_layout.py`).
-
-## What varies
-
-| configuration | card | ranks | drafting | the recorder | the replay |
-| --- | --- | --- | --- | --- | --- |
-| `glm53-fp8-b300-tp8-mtp5` (GLM-5.3, FP8) | B300 | 8 | MTP, 5 tokens | exists | exists |
-
-A new configuration supplies: a table in `supported.toml` (card, mode, build, checkpoint, engine, environment), its
-kernels' rows in `kernels/dispatch.py` (a row over a run of operations is a fusion) and its model class in
-`model/architectures.py`; a new layer kind, its program in `compiler/programs.py` and its walker in `model/weights.py`;
-a new drafting method, its drafter in `compiler/programs.py`; a new vLLM build, its API in
-`recorder/builds/` (a class, often a subclass of its family's, and its `BUILDS` row) and its hook sites. The same
-entries from outside the package: `DEFAULT.with_(...)` passed to `Adapter`.
-Fixed for every configuration: the interface, the advice's record format and the circuit format.
-
-## Interfaces
-
-- From the workload: the checkpoint directory, the store directory and the requests vLLM serves.
-- From the configuration: one name of `supported.toml`; nothing has a default.
-- It gives, to the prover only: the compiler's digest, the advice's cap in bits and the registered weights' regions;
-  then each epoch's advice, its circuit and the values of each block asked for (`Epoch.materialize_io`).
+Every failure is one `Refused(reason, detail)`. `verity_vllm/errors.py` lists the reasons.
 
 ## Try it
 
@@ -52,4 +27,51 @@ Fixed for every configuration: the interface, the advice's record format and the
 uv run pytest tests/adapters/vllm/test_e2e.py
 ~~~
 
-One epoch end to end on a simulated vLLM: recorded, compiled and replayed at both levels, with no GPU.
+One epoch end to end on a simulated vLLM, with no GPU: recorded, compiled, replayed and checked.
+
+## How it works
+
+One plan, read twice. The compiler turns each step's advice into the plan: every GPU launch each rank will make, the
+circuit each launch computes, and where its inputs come from. The circuit is emitted from the plan. The replay runs the
+step again on a second engine and checks each launch against the plan; the first difference is a refusal.
+
+| part | what it does |
+| --- | --- |
+| `adapter.py` | `Adapter` and `Epoch`: the only names Verity calls |
+| `model/` | a checkpoint's `config.json` as one description |
+| `kernels/` | what each GPU routine launches, and the circuit it computes |
+| `compiler/` | advice to plan to circuit |
+| `recorder/` | the vLLM plugin that writes an epoch's advice |
+| `replay/` | the second engine, aligned against the plan |
+| `extensions.py` | every table the parts read, as one value |
+
+Each part imports only the parts above it (`tests/adapters/vllm/test_layout.py`).
+
+## Extending
+
+You add an entry. You do not edit the plan, the circuit emitter, the alignment or the recorder's trace.
+
+| you found | you add | what tells you it is right |
+| --- | --- | --- |
+| a launch differs (grid, symbol, writes) | the kernel's `Signature`, in `kernels/` | `launch-diverged` names the step, rank and launch |
+| another kernel on this card or build | a `Kernel` and its `Choice` row, in `kernels/dispatch.py` | `no-kernel`; the row's evidence test |
+| two operations fused into one launch | a `Choice` over the run of operations | the alignment |
+| a new model | an `Architecture`, in `model/architectures.py` | `undescribed-model`, `unmapped-parameter` |
+| a new layer kind or drafting method | a program or a drafter, in `compiler/programs.py` | `no-program` |
+| vLLM's API moved | a build file in `recorder/builds/`, and its hook sites | `hook-site-missing` |
+| a value the hardware decides | a `Pin`, in `pins.py` | `pin-missing`, before serving |
+| a new configuration | a table in `supported.toml` | `configuration-malformed`, `card-mismatch` |
+
+From outside the package, pass the same entries in:
+
+~~~py
+adapter = Adapter(configuration, store, checkpoint, second_engine, advice_bits, DEFAULT.with_(choices=[row], pins=[pin]))
+~~~
+
+Fixed on purpose: `Adapter` and `Epoch`, the advice format, and the circuit format, which is Verity's.
+
+## Status
+
+- Supported: `glm53-fp8-b300-tp8-mtp5` (GLM-5.3, FP8, eight B300s, MTP drafting), the one table in `supported.toml`.
+- Not yet: nothing has served on a GPU.
+- Not yet: a real model's circuit is refused `unstatable-wiring` until Verity's circuit form can state its wiring.

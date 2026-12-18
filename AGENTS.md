@@ -468,8 +468,7 @@ and its parameters). What a run measured, what happened and who decided live out
   `CHANGELOG.md`, `*.template.md`, `PROTOCOL.md`; `tests/test_repository.py`). The root has no README: an agent starts at
   this file and `ARCHITECTURE.md`, and a directory keeps a README only where an agent couldn't find its way without one.
   A protocol keeps its `PROTOCOL.md` only while experimental: the PR whose Lean covers it deletes it. Every protocol's
-  and subsystem's README is its architecture on one screen, very concise, an architectural reference, in
-  `README.template.md`'s form (`tests/lint/test_readme_pattern.py`).
+  and subsystem's README is its architecture on one screen, very concise, an architectural reference.
 - **Not in the tree, and not cited from it** (code, comments, docstrings, Lean, READMEs, docs): measured results
   (numbers, tables, plots, overheads), reports and drafts, and the process's ids and names: run, `art:` and `note:` ids,
   Notion pages, Linear issues, Slack threads, PR numbers, agent ids, lane and worker names, dates, and attributions such
