@@ -34,6 +34,8 @@ GLM_HIDDEN, GLM_EPS = 6144, 1e-5
 
 
 class _Norm(nn.Module):
+    DERIVE_SOURCE = "tests.program.test_derive_neutrality._Norm"  # its name before the layout move: the pin's id
+
     def __init__(self, fused: bool) -> None:
         super().__init__()
         self.norm, self.fused = ex.RMSNorm(GLM_HIDDEN, GLM_EPS), fused

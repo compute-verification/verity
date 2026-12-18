@@ -42,7 +42,7 @@ print(re.search(r"^Requires-Dist: (torch==\S+)", meta, re.M)[1])
 EOF
 ) || exit 2
 srcs=$(cd "$A" && find verity_vllm/ops/pod_fa2_tap.sh verity_vllm/ops/pod_fa3_tap.sh \
-  verity_vllm/ops/pod_router_tap.sh adapters/vllm/ops/cuda_headers.sh verity_vllm/acquire/fa2_tap_src verity_vllm/acquire/fa3_tap_src \
+  verity_vllm/ops/pod_router_tap.sh ops/cuda_headers.sh verity_vllm/acquire/fa2_tap_src verity_vllm/acquire/fa3_tap_src \
   verity_vllm/acquire/router_tap_src manifests/checkpoints.json manifests/checkpoints-int8.json \
   -type f ! -name '*.pyc' ! -path '*/__pycache__/*' | LC_ALL=C sort | xargs sha256sum) || { echo "kept_bootstrap.sh: a key input is missing" >&2; exit 2; }
 key=$(printf '%s\n' "wheel+pins $(sha256sum "$BOOT" | cut -c1-64) $torch" "$srcs" "cuda $(realpath "$CUDA_HOME") $nvcc" "arch $arch" \
@@ -54,8 +54,8 @@ ready || { flock -u 8; flock 8; }
 if ! ready; then
   rm -rf "$D"; mkdir -p "$D" && ln -s ../wheels "$D/wheels" || exit 2
   echo "kept_bootstrap.sh: building $D (no card first, then the taps under ${*:-no prefix})"
-  (cd "$A" && WORK=$D bash adapters/vllm/ops/pod_bootstrap.sh --cpu --cases "$CASES" --out "$OUT/cpu") || exit 3
-  (cd "$A" && WORK=$D "$@" bash adapters/vllm/ops/pod_bootstrap.sh --gpu --cases "$CASES" --out "$OUT/gpu") || exit 3
+  (cd "$A" && WORK=$D bash ops/pod_bootstrap.sh --cpu --cases "$CASES" --out "$OUT/cpu") || exit 3
+  (cd "$A" && WORK=$D "$@" bash ops/pod_bootstrap.sh --gpu --cases "$CASES" --out "$OUT/gpu") || exit 3
   echo "$key" > "$D/key.txt" && touch "$D/ready"
   PYTHONPATH=$REPO/tools/research/src python3 -m research keep "$ROOT" --owner @benchmarks --expires never --priority keep \
     --regenerate "bash benchmarks/one_stage/kept_bootstrap.sh CARD CASES OUT" \

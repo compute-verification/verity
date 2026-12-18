@@ -63,7 +63,7 @@ if [ -z "${CHECKPOINT:-}" ] && [ -n "${CHECKPOINT_STAGE:-}" ]; then
   made+=("$H")
   t=$(date +%s)
   (cd adapters/vllm && WORK=${VENV%/*} HF_HOME=$H HF_XET_HIGH_PERFORMANCE=1 HF_XET_CHUNK_CACHE_SIZE_BYTES=0 \
-     bash adapters/vllm/ops/pod_bootstrap.sh --cpu --cases GLM53 --out "$OUT/stage") > "$OUT/stage.log" 2>&1 \
+     bash ops/pod_bootstrap.sh --cpu --cases GLM53 --out "$OUT/stage") > "$OUT/stage.log" 2>&1 \
     || { log "checkpoint: NOT staged ($(tail -n 1 "$OUT/stage.log" | cut -c1-300))"; exit 3; }
   CHECKPOINT=$H/hub/models--zai-org--GLM-5.3/snapshots/$REV
   log "checkpoint: staged in $H and every shard's sha256 the pin's, $(du -sh "$H" | cut -f1) in $(( $(date +%s) - t )) s"

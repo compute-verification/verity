@@ -2,13 +2,11 @@
 
 Checked today, against ``allowlists/p09_layering.json``:
 
-* ``layer``: an import from a lower layer into a higher one, with every module placed in the layer of its package
-  (``_imports.LAYER``; order ``pipeline`` > ``check`` > ``acquire`` > ``observe|commit`` > ``engine`` >
-  ``query|correspondence`` > ``program`` > ``collectives`` > ``config`` > core).  One entry per (importer, imported)
-  module pair.
-* ``package-cycle``: two top-level packages importing each other (``engine.hooks``, ``engine.env``,
-  ``engine.profiles.layer_classes``, ``engine.profiles.engine_pin``, ``engine.profiles.vllm_build`` and
-  ``engine.profiles.row_ids``, which import nothing, count apart from ``engine``).
+* ``layer``: an import from a lower layer into a higher one, with every module placed in the layer of its piece
+  (``_imports.LAYER``; order the package root > ``replay|check`` > ``compiler`` > ``recorder`` > ``dispatch`` >
+  ``models`` > ``base``).  One entry per (importer, imported) module pair.
+* ``package-cycle``: two pieces importing each other (``recorder.hooks``, ``recorder.env``, ``models.engine_pin``,
+  ``dispatch.vllm_build`` and ``dispatch.row_ids``, which import nothing, count apart from their pieces).
 * ``module-cycle``: a strongly connected component of the module import graph.  The entry names its members, so a
   cycle that gains a member fails too.
 * ``forbidden-import``: library code importing ``tests``, ``tools``, ``research`` (tools/research) or ``relayout``.
@@ -23,7 +21,7 @@ Checked today, against ``allowlists/p09_layering.json``:
   function>)`` in a function that also reads ``getattr(obj, ...)`` (save the original, install the wrapper).  A patch
   whose target and original both live on ``self`` is not visible to this AST check.
 
-``engine/hooks.py`` is the one file exempt from ``runtime-patch``: every other site calls it.  The rule's other half,
+``recorder/hooks.py`` is the one file exempt from ``runtime-patch``: every other site calls it.  The rule's other half,
 "no library code imports tests/, tools/ or repo-level data", is ``forbidden-import`` and ``repo-path`` here.
 """
 from __future__ import annotations
@@ -59,36 +57,16 @@ def layer_violations() -> list[R.Violation]:
     return out
 
 
-#: Engine modules every layer calls (the patch owner, the env-pin writer and the value check's layer-class table); they
-#: import nothing from the package.
+#: Modules every layer calls (the patch owner, the env-pin writer, the checkpoint pins, the vLLM build and the row-id
+#: grammar); they import nothing from the package.
 LEAF_MODULES = frozenset(p.removesuffix(".py").replace("/", ".") for p in PATCH_OWNERS) | {
-    "verity_vllm.recorder.env", "verity_vllm.models.layer_classes", "verity_vllm.models.engine_pin",
-    "verity_vllm.dispatch.vllm_build", "verity_vllm.dispatch.row_ids"}
-
-
-#: The unit a package cycle counts these modules and subpackages in (longest prefix wins), whatever package they sit in:
-#: the allowlist's cycles are between these units.
-PACKAGE_OF = {
-    "verity_vllm.protocols": "protocol_options",
-    "verity_vllm.protocols.linear": "linear",
-    "verity_vllm.compiler": "predict",
-    "verity_vllm.engine.collectives": "collectives",
-    "verity_vllm.recorder.runner_step": "runner_step",
-    "verity_vllm.recorder.served_seed": "served_seed",
-    "verity_vllm.engine.spec": "pipeline",
-    "verity_vllm.llm": "pipeline",
-    "verity_vllm.models.workloads": "workloads",
-    "verity_vllm.dispatch.cards": "cards",
-}
+    "verity_vllm.recorder.env", "verity_vllm.models.engine_pin", "verity_vllm.dispatch.vllm_build",
+    "verity_vllm.dispatch.row_ids"}
 
 
 def _package(m: str) -> str:
     if m in LEAF_MODULES:
         return _short(m)          # imports nothing from the package (test_leaf_modules_import_nothing): closes no cycle
-    if I.in_group(m, ("op_circuits",)):
-        return "program"          # moved from program/, and held to its package cycles as they stood
-    if hit := max((p for p in PACKAGE_OF if m == p or m.startswith(p + ".")), key=len, default=None):
-        return PACKAGE_OF[hit]
     parts = m.split(".")
     return parts[1] if len(parts) > 1 else parts[0]
 
@@ -300,11 +278,10 @@ def test_layer_map_names_existing_modules() -> None:
 
 
 def test_detectors_on_examples() -> None:
-    assert I.RANK["pipeline"] > I.RANK["check"] > I.RANK["acquire"] > I.RANK["observe|commit"] \
-        > I.RANK["engine"] > I.RANK["query|correspondence"] > I.RANK["program"] > I.RANK["collectives"] \
-        > I.RANK["config"] > I.RANK["core"]
-    assert I.layer_of("verity_vllm.engine.vllm_adapter") == "engine"
-    assert I.layer_of("verity_vllm.replay.fold.fold") == "observe|commit"
+    assert I.RANK["adapter"] > I.RANK["replay|check"] > I.RANK["compiler"] > I.RANK["recorder"] > I.RANK["dispatch"] \
+        > I.RANK["models"] > I.RANK["base"]
+    assert I.layer_of("verity_vllm.adapter") == "adapter"
+    assert I.layer_of("verity_vllm.replay.fold.fold") == "replay|check"
     assert I.sccs({"a", "b", "c", "d"}, {"a": {"b"}, "b": {"a", "c"}, "c": {"d"}}) == [["a", "b"]]
     bad = (
         "import os, sys, types\n"

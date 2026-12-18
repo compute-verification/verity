@@ -4,7 +4,7 @@
 #
 #   bash adapters/vllm/ops/pod_bootstrap.sh --record-venv PATH   (record PATH, an environment made before the
 #     bootstrap recorded its own, as this user's pinned-vLLM environment, and exit: nothing else is touched)
-#   research run --on <machine> --project verity --source <verity checkout> -- bash -c "cd adapters/vllm && bash adapters/vllm/ops/pod_bootstrap.sh [--cases B0[,B1]] [--out DIR] [--cpu|--gpu] [--dry-run]"
+#   research run --on <machine> --project verity --source <verity checkout> -- bash -c "cd adapters/vllm && bash ops/pod_bootstrap.sh [--cases B0[,B1]] [--out DIR] [--cpu|--gpu] [--dry-run]"
 #
 # Idempotent: every step checks before it builds.  Runs from this directory (the shipped tree's adapters/vllm).  Fails closed with
 # a named class (BOOTSTRAP_FAIL_<step>) and exits 3; the readiness record (readiness.json) is written whether or not every check passed.
@@ -122,7 +122,7 @@ record_venv "$VENV" >>"$OUT/pip.log" || fail VENV_RECORD "cannot record $VENV in
 if [ "$MODE" = gpu ]; then
   [ -n "${CUDA_HOME:-}" ] || fail CUDA "CUDA_HOME is not set: set it to the CUDA toolkit of torch's CUDA version (a node's placement entry names it)"
   export CUDA_HOME
-  . adapters/vllm/ops/cuda_headers.sh
+  . ops/cuda_headers.sh
   cuda_headers "$PY" >"$OUT/cuda_headers.log" 2>&1 || fail HEADERS "$(tail -1 "$OUT/cuda_headers.log")"
   [ -s "$OUT/cuda_headers.log" ] && log "$(cat "$OUT/cuda_headers.log")"
 fi
