@@ -2,14 +2,24 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import hashlib
+from collections import Counter
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any, ClassVar
 
+from verity.circuits.codec import canonical_json, descriptor_id
+from verity.circuits.defs import bind
+from verity.circuits.types import RecordType
+from verity.commitments.periods import interface as I
 from verity.commitments.periods.interface import Circuit
+from verity.commitments.rowleaf import SCHEMA_HM96_SHA512_ROW_V2
 
 from ..advice import Boundary
+from ..errors import Refused
+from ..kernels.kernel import Call
 from ..model.weights import Region
-from .plan import StepPlan
+from .plan import Advised, CallId, Carried, Constant, Output, Source, StepPlan, Tokens, Weights
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -44,7 +54,314 @@ class Emitted:
     instances: tuple[Instance, ...]
 
 
+#: what Core's circuit cannot state, each a kind `circuit` counts before it refuses
+UNSTATABLE: Mapping[str, str] = {
+    "carried": "a value from before the replay block: the KV state at its boundary, or an output of an earlier block",
+    "peer": "a value another rank computed or holds",
+    "partial": "a part of another call's output, or outputs whose rows do not tile the port in equal whole rows",
+    "registered-width": "a region read by a port of another leaf width or another length",
+    "mixed": "a port whose pieces come from sources of different kinds",
+    "unfilled": "a port with no source, a source for no port of the Definition, or an output of no planned call",
+    "width": "advice or constants whose bits are not the port's",
+    "cut": "a port read as different numbers of rows by calls of one template",
+    "layout": "a Definition whose ports are not whole 16-bit words of one leaf width",
+    "proof-block": "a template whose proof block Flock's composer refuses",
+}
+
+
+@dataclass(frozen=True)
+class _Template:
+    fn: Any
+    tid: str
+    layout: I.RowLayout | None
+    outs: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class _Port:
+    """An input port: its 16-bit words, its leaves' width in bits and its outer length, which a cut divides."""
+
+    name: str
+    words: int
+    width: int
+    outer: int
+
+
+@dataclass(frozen=True)
+class _Unit:
+    template: _Template
+    rank: int
+    local: int
+    replay_block: int
+
+
 def circuit(name: str, plans: Sequence[StepPlan], boundaries: Sequence[Boundary], regions: Sequence[Region]) -> Emitted:
     """Core's circuit of ``plans``, its registered reads from ``regions`` and its replay blocks cut at ``boundaries``.
-    Refused ``unstatable-wiring`` with the count of each form Core cannot state, before any coin."""
-    raise NotImplementedError
+    Refused ``unstatable-wiring`` with the count of each form Core cannot state (`UNSTATABLE`; port reads, or calls
+    for ``layout``, ``unfilled`` and ``proof-block``), before any coin."""
+    plans = sorted(plans, key=lambda p: p.step)
+    blocks = _replay_blocks(plans, boundaries)
+    templates: dict[int, _Template] = {}
+    units: dict[CallId, _Unit] = {}
+    counts: Counter[tuple[str, int]] = Counter()
+    for p in plans:
+        for rank, launches in enumerate(p.launches):
+            for li, planned in enumerate(launches):
+                for ci, call in enumerate(planned.launch.calls):
+                    t = _template(call, templates)
+                    units[CallId(step=p.step, rank=rank, launch=li, call=ci)] = _Unit(t, rank, counts[t.tid, rank],
+                                                                                       p.replay_block)
+                    counts[t.tid, rank] += 1
+    w = _Wiring(units, {r.name: r for r in regions})
+    for p in plans:
+        for rank, launches in enumerate(p.launches):
+            for li, planned in enumerate(launches):
+                for ci, sources in enumerate(planned.sources):
+                    w.call(CallId(step=p.step, rank=rank, launch=li, call=ci), sources)
+    for t in {u.template.tid: u.template for u in units.values()}.values():
+        try:
+            if t.layout is not None:
+                I.check_proof_block(t.fn, w.cuts.get(t.tid))
+        except ValueError:
+            w.refuse("proof-block", sum(n for (tid, _), n in counts.items() if tid == t.tid), t.tid)
+    if w.refused:
+        raise Refused("unstatable-wiring", "; ".join(f"{k}: {n}, first {w.first[k]}"
+                                                     for k, n in sorted(w.refused.items())))
+    return _assemble(name, plans, blocks, units, counts, w)
+
+
+def _replay_blocks(plans: Sequence[StepPlan], boundaries: Sequence[Boundary]) -> tuple[ReplayBlock, ...]:
+    """Replay block ``k`` runs from boundary ``k``'s step to the next boundary's, the last to the last step planned.
+    Refused ``advice-malformed`` unless the boundaries are numbered in order, every plan is in its block and no step
+    is planned twice."""
+    bs = sorted(boundaries, key=lambda b: b.boundary)
+    starts = [b.before_step for b in bs]
+    if [b.boundary for b in bs] != list(range(len(bs))) or starts != sorted(starts):
+        raise Refused("advice-malformed", f"boundaries {[(b.boundary, b.before_step) for b in bs]} are not numbered "
+                                          "from 0 in the order of their steps")
+    last = max([p.step + 1 for p in plans] + starts[-1:])
+    blocks = tuple(ReplayBlock(boundary=b.boundary, steps=range(s, e)) for b, s, e in zip(bs, starts, [*starts[1:], last]))
+    steps = [p.step for p in plans]
+    for p in plans:
+        if not 0 <= p.replay_block < len(blocks) or p.step not in blocks[p.replay_block].steps:
+            raise Refused("advice-malformed", f"step {p.step} is planned in replay block {p.replay_block}, which does "
+                                              "not hold it")
+    if len(set(steps)) != len(steps):
+        raise Refused("advice-malformed", f"a step is planned twice among {steps}")
+    return blocks
+
+
+def _template(call: Call, seen: dict[int, _Template]) -> _Template:
+    """The template of ``call``'s bound Definition; `bind` returns one object a binding, which ``seen`` keeps alive."""
+    fn = bind(call.definition, **call.statics)
+    if (t := seen.get(id(fn))) is None:
+        ret = fn.signature()[1]
+        names = [k for k, _ in ret.fields] if isinstance(ret, RecordType) else []
+        try:
+            lay: I.RowLayout | None = I.layout(fn)
+        except ValueError:
+            lay = None
+        outs = {f"o{j}": f"o{j}" for j in range(len(lay.outs) if lay else 0)} | {k: f"o{j}" for j, k in enumerate(names)}
+        t = seen[id(fn)] = _Template(fn, descriptor_id(fn), lay, outs)
+    return t
+
+
+class _Wiring:
+    """Each call's input ports as Core's declarations in its rank's own units, and the count of each refused kind."""
+
+    def __init__(self, units: Mapping[CallId, _Unit], regions: Mapping[str, Region]) -> None:
+        self.units, self.regions = units, regions
+        self.cuts: dict[str, dict[str, int]] = {}
+        self.wires: dict[int, list[I.Wire]] = {}
+        self.reads: dict[int, list[I.Read]] = {}
+        self.read: dict[str, Region] = {}
+        self.ingress: dict[int, list[tuple[str, str, int, int]]] = {}
+        self.free: dict[int, list[tuple[str, str, int]]] = {}
+        self.writers: dict[CallId, set[CallId]] = {}
+        self.refused: Counter[str] = Counter()
+        self.first: dict[str, str] = {}
+
+    def refuse(self, kind: str, n: int, where: str) -> None:
+        self.refused[kind] += n
+        self.first.setdefault(kind, where)
+
+    def call(self, at: CallId, sources: Mapping[str, tuple[Source, ...]]) -> None:
+        u = self.units[at]
+        lay = u.template.layout
+        if lay is None:
+            self.refuse("layout", 1, u.template.tid)
+            return
+        ports = {p: _Port(p, words, width, outer) for (p, words), width, outer in zip(lay.rows, lay.widths, lay.outer)}
+        if set(sources) != set(ports) or not all(sources.values()):
+            self.refuse("unfilled", 1, f"{at} {u.template.tid} reads {sorted(sources)} of {sorted(ports)}")
+            return
+        for p, pieces in sources.items():
+            if (kind := self._port(at, u, ports[p], pieces)) is not None:
+                self.refuse(kind, 1, f"{at} {u.template.tid} {p}")
+
+    def _port(self, at: CallId, u: _Unit, port: _Port, pieces: tuple[Source, ...]) -> str | None:
+        kinds = {type(s) for s in pieces}
+        outputs = [s for s in pieces if isinstance(s, Output)]
+        if any(s.call not in self.units for s in outputs):
+            return "unfilled"
+        if Carried in kinds or any(self.units[s.call].replay_block != u.replay_block for s in outputs):
+            return "carried"
+        if any(s.call.rank != u.rank for s in outputs) or any(
+                isinstance(s, Weights) and s.region in self.regions and self.regions[s.region].rank != u.rank for s in pieces):
+            return "peer"
+        if len(kinds) > 1:
+            return "mixed"
+        if kinds == {Output}:
+            return self._wire(at, u, port, outputs)
+        if kinds <= {Constant, Advised}:
+            if sum(len(s.words) * s.bits if isinstance(s, Constant) else s.bits if isinstance(s, Advised) else 0
+                   for s in pieces) != 16 * port.words:
+                return "width"
+            self.free.setdefault(u.rank, []).append((u.template.tid, port.name, u.local))
+            return None
+        if kinds == {Tokens}:
+            self.ingress.setdefault(u.rank, []).append((u.template.tid, port.name, u.local, at.step))
+            return None
+        (piece,) = pieces if len(pieces) == 1 else (None,)
+        return self._read(u, port, piece) if isinstance(piece, Weights) else "partial"
+
+    def _wire(self, at: CallId, u: _Unit, port: _Port, pieces: Sequence[Output]) -> str | None:
+        k, writers = len(pieces), [self.units[s.call] for s in pieces]
+        sizes = {dict(w.template.layout.outs).get(w.template.outs.get(s.port, "")) if w.template.layout else None
+                 for s, w in zip(pieces, writers)}
+        if any(s.rows is not None for s in pieces) or sizes != {port.words // k} or port.words % k or port.outer % k:
+            return "partial"
+        if self.cuts.setdefault(u.template.tid, {}).setdefault(port.name, k) != k:
+            return "cut"
+        for q, (s, w) in enumerate(zip(pieces, writers)):
+            self.wires.setdefault(u.rank, []).append(I.Wire(
+                u.template.tid, port.name, w.template.tid, w.template.outs[s.port], at=u.local, radix=(1,), base=w.local,
+                step=(1,), cut=(q, 1) if k > 1 else (0, 1)))
+            self.writers.setdefault(at, set()).add(s.call)
+        return None
+
+    def _read(self, u: _Unit, port: _Port, piece: Weights) -> str | None:
+        region = self.regions.get(piece.region)
+        if region is None:
+            raise Refused("unmapped-parameter", f"{piece.region} is no region of the registered weights")
+        if region.leaf_bits != port.width or region.leaves * region.leaf_bits != 16 * port.words:
+            return "registered-width"
+        if self.cuts.setdefault(u.template.tid, {}).setdefault(port.name, 1) != 1:
+            return "cut"
+        self.read[region.name] = region
+        self.reads.setdefault(u.rank, []).append(I.Read(u.template.tid, port.name, region.name, at=u.local, radix=(1,),
+                                                        base=0, step=(1,)))
+        return None
+
+
+def _assemble(name: str, plans: Sequence[StepPlan], blocks: tuple[ReplayBlock, ...], units: Mapping[CallId, _Unit],
+              counts: Counter[tuple[str, int]], w: _Wiring) -> Emitted:
+    """The joined circuit: rank ``r``'s units of a template after rank ``r - 1``'s, its own wires after theirs, and
+    each rank's own circuit, which `Ranks` names by digest, its declarations at its own units and names."""
+    ranks = max((len(p.launches) for p in plans), default=0)
+    fns = {u.template.tid: u.template.fn for u in units.values()}
+    off = {(tid, r): sum(counts[tid, q] for q in range(r)) for tid in fns for r in range(ranks)}
+    cuts = {tid: {p: k for p, k in ps.items() if k > 1} for tid, ps in w.cuts.items()}
+    cuts = {tid: ps for tid, ps in cuts.items() if ps}
+    order = _order(units, w.writers)
+    external = {f"{t}/{p}" for g in w.ingress.values() for t, p, _, _ in g}
+    external |= {f"{units[o.call].template.tid}/{units[o.call].template.outs[o.port]}" for p in plans
+                 for o in p.emits.values()}
+    own, joined = [], []
+    for r in range(ranks):
+        own.append(_declared(w, order, r, lambda t: 0, lambda n, r=r: n.removeprefix(f"r{r}/")))
+        joined.append(_declared(w, order, r, lambda t, r=r: off[t, r], lambda n: n))
+    windows = []
+    for r, d in enumerate(own):
+        mine = {t: n for (t, q), n in counts.items() if q == r and n}
+        rc = Circuit(f"{name}/r{r}", [(fns[t], n) for t, n in mine.items()], cuts={t: c for t, c in cuts.items() if t in mine},
+                     registered=_registered({n.removeprefix(f"r{r}/"): g for n, g in w.read.items() if g.rank == r}, d.reads),
+                     **d.rest())
+        windows.append(I.Rank(hashlib.sha512(canonical_json(I.circuit_of(rc.description()))).hexdigest(), rc.units,
+                              len(rc.wires)))
+    c = Circuit(name, [(fn, sum(counts[tid, r] for r in range(ranks))) for tid, fn in fns.items()],
+                external=tuple(sorted(external)), cuts=cuts,
+                registered=_registered(w.read, [x for d in joined for x in d.reads]),
+                ranks=I.Ranks(tuple(windows)),
+                order=tuple((t, off[t, q] + a, n) for t, q, a, n in order),
+                **{k: tuple(x for d in joined for x in getattr(d, k)) for k in ("wires", "ingress", "free")})
+    index = {tid: k for k, tid in enumerate(c.ids)}
+    instances = sorted((Instance(template=u.template.tid, unit=off[u.template.tid, u.rank] + u.local,
+                                 replay_block=u.replay_block, step=at.step, rank=at.rank, launch=at.launch, call=at.call)
+                        for at, u in units.items()), key=lambda i: (index[i.template], i.unit))
+    return Emitted(circuit=c, replay_blocks=blocks, instances=tuple(instances))
+
+
+@dataclass(frozen=True)
+class _Declared:
+    """One rank's declarations, its units shifted by ``at`` of their template and its registered names by ``named``."""
+
+    wires: tuple[I.Wire, ...]
+    reads: tuple[I.Read, ...]
+    ingress: tuple[I.Ingress, ...]
+    order: tuple[tuple[str, int, int], ...]
+    free: tuple[I.Free, ...]
+
+    REST: ClassVar[tuple[str, ...]] = ("wires", "ingress", "order", "free")
+
+    def rest(self) -> dict[str, Any]:
+        return {k: getattr(self, k) for k in self.REST}
+
+
+def _declared(w: _Wiring, order: Sequence[tuple[str, int, int, int]], r: int, at: Any, named: Any) -> _Declared:
+    return _Declared(
+        wires=tuple(_pattern(x, at=x.at + at(x.reader), base=x.base + at(x.writer)) for x in I.coalesce(w.wires.get(r, []))),
+        reads=tuple(_pattern(x, at=x.at + at(x.reader), param=named(x.param)) for x in I.coalesce(w.reads.get(r, []))),
+        ingress=tuple(I.Ingress(t, p, a + at(t), n, s) for t, p, a, n, s in _runs(w.ingress.get(r, []))),
+        order=tuple((t, a + at(t), n) for t, q, a, n in order if q == r),
+        free=tuple(I.Free(t, p, a + at(t), n, "advice") for t, p, a, n, _ in _runs([(t, p, a, 0) for t, p, a in
+                                                                                     w.free.get(r, [])])))
+
+
+def _registered(read: Mapping[str, Region], reads: Sequence[I.Read]) -> I.Registered | None:
+    """The regions ``read`` (by the name the circuit reads them by) as Core's registered parameters in 16-bit leaves,
+    32-bit regions in 32-bit rows, and ``reads``. An 8-bit region's leaves are committed two to a 16-bit word, the
+    lower leaf in the low bits, which is how a port's row packs them."""
+    if not read:
+        return None
+    return I.Registered({n: g.leaves * g.leaf_bits // 16 for n, g in read.items()}, (), tuple(reads),
+                        formats={n: {"row_schema": SCHEMA_HM96_SHA512_ROW_V2, "word_bits": 32}
+                                 for n, g in read.items() if g.leaf_bits == 32})
+
+
+def _pattern(p: Any, **edit: Any) -> Any:
+    fields = {k: getattr(p, k) for k in ("reader", "port", *p.key_fields, "at", "radix", "base", "step", "cut")}
+    return type(p)(**{**fields, **edit})
+
+
+def _runs(items: Sequence[tuple[str, str, int, int]]) -> list[tuple[str, str, int, int, int]]:
+    """``(template, port, unit, step)`` merged into runs ``(template, port, first unit, units, step)`` of consecutive
+    units at one step."""
+    out: list[tuple[str, str, int, int, int]] = []
+    for t, p, a, s in sorted(items):
+        if out and out[-1][:2] == (t, p) and out[-1][4] == s and out[-1][2] + out[-1][3] == a:
+            out[-1] = (t, p, out[-1][2], out[-1][3] + 1, s)
+        else:
+            out.append((t, p, a, 1, s))
+    return out
+
+
+def _order(units: Mapping[CallId, _Unit], writers: Mapping[CallId, set[CallId]]) -> list[tuple[str, int, int, int]]:
+    """Core's order of the units' ranges, ``(template, rank, first own unit, units)``: the calls in plan order, step by
+    step and rank by rank, a range cut where the template, the rank or the replay block changes or a call reads one in
+    its own range. Each replay block's units are then one run of the root order."""
+    out: list[list[Any]] = []
+    current: set[CallId] = set()
+    block = -1
+    for at in sorted(units, key=lambda c: (c.step, c.rank, c.launch, c.call)):
+        u = units[at]
+        last = out[-1] if out else None
+        if (last is not None and (last[0], last[1]) == (u.template.tid, u.rank) and last[2] + last[3] == u.local
+                and u.replay_block == block and not writers.get(at, set()) & current):
+            last[3] += 1
+            current.add(at)
+        else:
+            out.append([u.template.tid, u.rank, u.local, 1])
+            current = {at}
+        block = u.replay_block
+    return [(t, r, a, n) for t, r, a, n in out]

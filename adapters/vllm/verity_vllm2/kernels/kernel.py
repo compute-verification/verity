@@ -22,20 +22,25 @@ class Operation(enum.Enum):
     RMSNORM = "rmsnorm"
     ADD_RMSNORM = "add_rmsnorm"
     LINEAR = "linear"
-    ACTIVATION = "activation"
+    BATCHED_LINEAR = "batched_linear"
     ROPE = "rope"
     ATTENTION = "attention"
+    LATENT_CACHE = "latent_cache"
     SPARSE_MLA = "sparse_mla"
+    INDEXER_KEYS = "indexer_keys"
+    INDEXER = "indexer"
     ROUTER = "router"
     ROUTED_EXPERTS = "routed_experts"
     SHARED_EXPERTS = "shared_experts"
+    ACTIVATION = "activation"
+    ADD = "add"
     ALL_REDUCE = "all_reduce"
     ALL_REDUCE_RMSNORM = "all_reduce_rmsnorm"
     ALL_GATHER = "all_gather"
     DRAFT_NORM = "draft_norm"
+    LOGITS = "logits"
     SAMPLE = "sample"
     DRAFT_SELECT = "draft_select"
-    VERIFY = "verify"
 
 
 class Entry(enum.Enum):
@@ -47,7 +52,7 @@ class Entry(enum.Enum):
 
 
 class Rows(enum.Enum):
-    """Which rows a port's value covers: one row a call, one value for every call, or the whole tensor."""
+    """Which tokens a port's value covers: one row a token, one value for every token, or the whole tensor."""
 
     PER_TOKEN = "per_token"
     SHARED = "shared"
@@ -102,31 +107,44 @@ class Signature:
 
 
 @dataclass(frozen=True, kw_only=True)
+class Operand:
+    """An operation's input or output by its name in `OPERANDS`, which the plan wires between operations."""
+
+    name: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class Parameter:
+    """The parameter ``name`` of the module the operation runs at (``weight``, ``weight_scale_inv``, ``bias``): read
+    from the registered weights."""
+
+    name: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class Arg:
-    """Where a port's value sits in its launch: the argument ``argument``, laid out by ``view``."""
+    """Where a port's value sits in its launch: the argument ``argument``, laid out by ``view``, holding ``holds``."""
 
     argument: str
     rows: Rows
     view: ViewRule
+    holds: Operand | Parameter
 
 
 @dataclass(frozen=True, kw_only=True)
 class Wired:
     """A port whose value is output ``port`` of call ``call`` of launch ``launch``, launches counted within one kernel's
-    prediction; a per-row call reads the same row of it. ``columns`` are the element ranges of that row it reads, in
-    order, None for the whole row."""
+    prediction."""
 
     launch: int
     call: int
     port: str
-    columns: tuple[range, ...] | None
 
 
 @dataclass(frozen=True, kw_only=True)
 class Call:
-    """One call of an op circuit's Definition, bound at ``statics``, with where each port's value sits. ``rows`` are the
-    rows of its arguments it is applied to, one instance a row, None for one instance over whole values; ``outputs`` are
-    in the order of the Definition's return."""
+    """One call of an op circuit's Definition, bound at ``statics``, with where each port's value sits; ``rows`` are
+    the launch's rows (tokens, from 0) it computes, None for a call over whole values."""
 
     definition: FunctionDefinition
     statics: Mapping[str, StaticValue]
@@ -143,22 +161,22 @@ class Launch:
 
 @dataclass(frozen=True, kw_only=True)
 class Shape:
-    """All a kernel sees of one step: the ``spans`` it computes at ``layer`` (None outside the layers, the model's layer
-    count for its draft layer), launched at ``launch_tokens`` tokens, in draft pass ``draft_pass`` (0 for the step's
-    first pass); ``features`` the input and output width at the rank of an operation the layer does not fix (a linear's
-    K and N, an activation's 2I and I), None for others."""
+    """All a kernel sees of one step: the ``spans`` it computes at ``layer`` (None outside the layers; the draft layer
+    is ``len(model.layers)``), launched at ``launch_tokens`` tokens, in draft pass ``draft_pass`` (0 for the step's
+    first pass), at vLLM's module ``module`` (its full name), ``features`` its (input, output) widths at the rank."""
 
     layer: int | None
     spans: tuple[Span, ...]
     launch_tokens: int
     draft_pass: int
-    features: tuple[int, int] | None
+    module: str
+    features: tuple[int, int]
 
 
 class Kernel(Protocol):
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        """The launches, in order, that compute this kernel's operation at ``shape`` on ``configuration``. Refused
-        ``no-kernel`` where the shape or the layer is not one it computes."""
+        """The launches, in order, that compute this kernel's operation at ``shape``. Refused ``no-kernel`` where the
+        shape or the layer is not one it computes."""
         ...
 
 
@@ -256,12 +274,6 @@ def keys(shape: Shape) -> tuple[int, ...]:
     return tuple(s.start + i + 1 for s in shape.spans for i in range(s.length))
 
 
-def features(shape: Shape, what: str) -> tuple[int, int]:
-    if shape.features is None:
-        raise Refused("no-kernel", f"{what} at layer {shape.layer}: launched without its features")
-    return shape.features
-
-
 def layer(model: Model, shape: Shape) -> Layer:
     """The layer ``shape`` computes, the draft layer at index ``len(model.layers)``."""
     if shape.layer is not None and 0 <= shape.layer < len(model.layers):
@@ -286,16 +298,26 @@ class Builder:
                                              for n, v in c.inputs.items()}) for c in launch.calls)
             self.launches.append(replace(launch, calls=calls))
             for k, c in enumerate(calls):
-                made.update({p: Wired(launch=base + i, call=k, port=p, columns=None) for p in c.outputs})
+                made.update({p: Wired(launch=base + i, call=k, port=p) for p in c.outputs})
         return made
 
     def done(self) -> tuple[Launch, ...]:
         return tuple(self.launches)
 
 
-def cut(wired: Wired, *columns: range) -> Wired:
-    return replace(wired, columns=columns)
-
-
 def _shift(v: Arg | Wired, base: int) -> Arg | Wired:
     return replace(v, launch=v.launch + base) if isinstance(v, Wired) else v
+
+
+def relabel(launches: tuple[Launch, ...], prefix: str, operands: Mapping[str, str]) -> tuple[Launch, ...]:
+    """``launches`` of a kernel run inside another: each parameter read under the submodule ``prefix``, each operand
+    renamed by ``operands``."""
+    def arg(a: Arg | Wired) -> Arg | Wired:
+        if isinstance(a, Wired):
+            return a
+        if isinstance(a.holds, Parameter):
+            return replace(a, holds=Parameter(name=prefix + a.holds.name))
+        return replace(a, holds=Operand(name=operands.get(a.holds.name, a.holds.name)))
+    return tuple(replace(launch, calls=tuple(replace(c, inputs={n: arg(v) for n, v in c.inputs.items()},
+                                                     outputs={n: arg(v) for n, v in c.outputs.items()})
+                                             for c in launch.calls)) for launch in launches)

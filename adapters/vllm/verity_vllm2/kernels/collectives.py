@@ -12,7 +12,8 @@ from op_circuits.registry import tp_allreduce_trtllm as TT
 from ..configuration import Configuration, Mode
 from ..errors import Refused
 from ..model.describe import Model
-from .kernel import Arg, Builder, Call, Canonical, Entry, GridRule, Kernel, Launch, Rows, Shape, Signature, ViewRule, tokens
+from .kernel import Builder, Call, Canonical, Entry, GridRule, Kernel, Launch, Shape, Signature, tokens
+from .single import o, p
 
 COLLECTIVE_PIN = "nccl-algorithm"
 """The serving pin that fixes NCCL's algorithm and protocol, so a sum over ranks is in the order its Definition states."""
@@ -23,10 +24,6 @@ SETTINGS = {Mode.DEFAULT: "defaults"}
 def _sig(symbol: str, writes: tuple[str, ...], order: Canonical | None) -> Signature:
     return Signature(symbol=symbol, entry=Entry.DISPATCHER, constants={}, warps=None, grid=GridRule.TOKENS, writes=writes,
                      scratch=(), hardware_order=order)
-
-
-def _a(argument: str, rows: Rows = Rows.PER_TOKEN, view: ViewRule = ViewRule.ROW_MAJOR) -> Arg:
-    return Arg(argument=argument, rows=rows, view=view)
 
 
 def capability(configuration: Configuration) -> tuple[int, int]:
@@ -52,7 +49,7 @@ class AllReduce:
         world = _world(model, "an all-reduce")
         f = b1_tp2.all_reduce(world, model.hidden)
         return (Launch(signature=_sig("vllm.all_reduce.default", (), Canonical(pin=COLLECTIVE_PIN)), calls=(
-            Call(definition=f.defn, statics=f.bindings, inputs={"parts": _a("tensor")}, outputs={"out": _a("result")},
+            Call(definition=f.defn, statics=f.bindings, inputs={"parts": o("tensor", "x")}, outputs={"out": o("result", "y")},
                  rows=range(tokens(shape))),)),)
 
 
@@ -81,8 +78,8 @@ class AllReduceRmsNorm:
         definition, statics = TT.fused_binding(found, world, m, h, model.eps, configuration.card.sms)
         return (Launch(signature=_sig("vllm.flashinfer_trtllm_fused_allreduce_norm.default", ("allreduce_in", "norm_out"), None), calls=(
             Call(definition=definition, statics=statics,
-                 inputs={"parts": _a("allreduce_in"), "res": _a("residual"), "w": _a("rms_gamma", Rows.SHARED, ViewRule.CONTIGUOUS)},
-                 outputs={"out": _a("norm_out"), "res": _a("allreduce_in")}, rows=range(tokens(shape))),)),)
+                 inputs={"parts": o("allreduce_in", "x"), "res": o("residual", "residual"), "w": p("rms_gamma", "weight")},
+                 outputs={"out": o("norm_out", "y"), "res": o("allreduce_in", "residual")}, rows=range(tokens(shape))),)),)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -93,5 +90,5 @@ class AllGather:
         world = _world(model, "an all-gather")
         f = b1_tp2.all_gather(world, model.vocab_rows)
         return (Launch(signature=_sig("vllm.all_gather.default", (), Canonical(pin=COLLECTIVE_PIN)), calls=(
-            Call(definition=f.defn, statics=f.bindings, inputs={"parts": _a("tensor")}, outputs={"out": _a("result")},
+            Call(definition=f.defn, statics=f.bindings, inputs={"parts": o("tensor", "x")}, outputs={"out": o("result", "y")},
                  rows=range(tokens(shape))),)),)

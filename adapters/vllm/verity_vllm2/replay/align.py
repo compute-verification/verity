@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from ..compiler.plan import StepPlan
+from ..compiler.plan import CallId, StepPlan
 from ..kernels.kernel import Entry
 
 
@@ -32,16 +32,6 @@ class Observed:
     warps: int | None
     grid: tuple[int, ...]
     arguments: Mapping[str, Storage]
-
-
-@dataclass(frozen=True, kw_only=True)
-class CallId:
-    """Call ``call`` of launch ``launch`` of rank ``rank``'s plan in step ``step``."""
-
-    step: int
-    rank: int
-    launch: int
-    call: int
 
 
 @dataclass(frozen=True, kw_only=True)
