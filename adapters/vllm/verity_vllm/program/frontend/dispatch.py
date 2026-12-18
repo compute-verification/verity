@@ -3,7 +3,8 @@ format, mode)."""
 from __future__ import annotations
 
 import importlib
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
 from verity_vllm.engine.profiles.vllm_build import VLLM
@@ -15,16 +16,20 @@ OP_CIRCUITS = "verity_vllm.definitions.registry"
 @dataclass(frozen=True)
 class Row:
     """``arch`` is the card's ``sm_XY`` (or ``*``); ``mode`` is ``default`` (vLLM's served defaults), ``batch_invariant``, ``*``,
-    or a declared engine setting ``name=value``.  ``kernel`` None is a refusal, ``why`` its reason.  ``variants`` are
-    ``module.Definition`` under `OP_CIRCUITS`, in call order; ``rule`` is the ``module.function`` there that sets launch statics
-    or picks among them; ``step`` names the `GemmTarget` field holding the variant's DOT; ``scales`` is the layout the kernel
-    stores block-FP8 weight scales in."""
+    or a declared engine setting ``name=value``.  ``kernel`` None is a refusal, ``why`` its reason.  Names are
+    ``module.attribute`` under `OP_CIRCUITS`: ``calls`` the Definitions one launch runs, in call order; ``variants`` the
+    Definitions one of which a launch binds (the target's form first, or the one ``rule`` picks); ``rule`` the function that sets
+    launch statics or picks a variant; ``statics`` the kernel's own launch statics (its tile, its step: ``DOT`` names a
+    primitive); ``step`` names the `GemmTarget` field holding a variant's DOT; ``scales`` is the layout the kernel stores
+    block-FP8 weight scales in."""
     arch: str
     operation: str
     format: str
     mode: str
     kernel: str | None
     variants: tuple[str, ...] = ()
+    calls: tuple[str, ...] = ()
+    statics: Mapping[str, Any] = field(default_factory=dict, hash=False)
     rule: str | None = None
     why: str | None = None
     step: str | None = None
@@ -40,7 +45,13 @@ def _r(arch: str, operation: str, fmt: str, mode: str, kernel: str | None, *vari
     return Row(arch, operation, fmt, mode, kernel, tuple(variants), **kw)
 
 
-_NO_BI = "no batch-invariant launch on this card has a correspondence run"
+def _rs(archs: tuple[str, ...], operation: str, fmt: str, mode: str, kernel: str | None, *variants: str, **kw: Any) -> tuple[Row, ...]:
+    """One row per arch of ``archs``, alike."""
+    return tuple(_r(a, operation, fmt, mode, kernel, *variants, **kw) for a in archs)
+
+
+#: the cards that run Ampere's tensor-core step (mma.sync m16n8k16)
+_AMPERE_STEP = ("sm_80", "sm_89")
 
 ROWS: tuple[Row, ...] = (
     # sm_90: H100, H200
@@ -58,14 +69,16 @@ ROWS: tuple[Row, ...] = (
     _r("sm_90", "moe_experts.tuned_tile", "fp8_block128", "default", "triton_mma_rule", rule="fp8_moe.sm90_dot"),
     _r("sm_90", "indexer.logits", "fp8", "default", "deepgemm_hopper", "dsa.DsaMqaLogitsV3"),
     # sm_103: B300
-    _r("sm_103", "attention.sparse_mla", "bf16", "default", "trtllm_gen", "sparse_mla_trtllm.SparseMlaTrtllm"),
+    # the TRT-LLM-gen kernels' tileSizeKv and UTCHMMA bf16 k16 / UTCQMMA e4m3 k32 steps; FA4's tile
+    _r("sm_103", "attention.sparse_mla", "bf16", "default", "trtllm_gen", "sparse_mla_trtllm.SparseMlaTrtllm",
+       statics={"BN": 128, "DOT": "HopperBF16WgmmaDot16"}),
     _r("sm_103", "attention.sparse_mla", "fp8_kv", "default", "trtllm_gen", "sparse_mla_trtllm.SparseMlaE4m3Trtllm",
-       rule="sparse_mla_trtllm.ctas_kv"),
+       rule="sparse_mla_trtllm.ctas_kv", statics={"BN": 128, "DOT": "BlackwellE4m3QmmaDot32"}),
     _r("sm_103", "attention.dense_prefill", "bf16", "default", "trtllm_ragged", "ragged_mha_trtllm.RaggedMhaTrtllm",
-       "ragged_mha_trtllm.RaggedMhaContextTrtllm"),
+       "ragged_mha_trtllm.RaggedMhaContextTrtllm", statics={"BN": 128, "DOT": "HopperBF16WgmmaDot16"}),
     _r("sm_103", "attention.masked_prefill", "bf16", "default", "fa4_masked", "masked_mha_fa4.MaskedMhaFa4",
-       "masked_mha_fa4.MaskedMhaContextFa4"),
-    _r("sm_103", "linear", "fp8_block128", "default", "deepgemm_mxf8", "deepgemm.Fp8GroupQuantUe8m0Byte", "deepgemm.ScaledMmMxf8Rows",
+       "masked_mha_fa4.MaskedMhaContextFa4", statics={"BN": 128, "DOT": "HopperBF16WgmmaDot16"}),
+    _r("sm_103", "linear", "fp8_block128", "default", "deepgemm_mxf8", calls=("deepgemm.Fp8GroupQuantUe8m0Byte", "deepgemm.ScaledMmMxf8Rows"),
        scales="ue8m0_rows"),
     _r("sm_103", "moe_experts.tuned_tile", "fp8_block128", "default", "triton_tcgen05_rule", rule="fp8_moe.tcgen05_dot"),
     _r("sm_103", "indexer.logits", "fp8", "default", "deepgemm_blackwell", "dsa.DsaMqaLogitsBlackwell"),
@@ -76,31 +89,31 @@ ROWS: tuple[Row, ...] = (
     _r("sm_103", "moe_experts", "fp8_block128", "default", "trtllm_moe", "trtllm_moe_routed.MoeFfnTrtllm"),
     _r("sm_103", "router_linear", "bf16", "default", "cutedsl_ll_bf16_cc10x", "ll_bf16.LlBf16DotprodGemmWord",
        "ll_bf16.LlBf16SplitKGemmWord", rule="bf16_gemm_check.dispatch_sm100f"),
-    # vLLM's batch-invariant Triton GEMM (`matmul_kernel_persistent`); on sm_80/sm_89 the first variant is the accepted kind
-    _r("sm_80", "linear", "bf16", "batch_invariant", "triton_persistent", "b1.Gemm", "b1.GemmV2", step="dot"),
-    _r("sm_89", "linear", "bf16", "batch_invariant", "triton_persistent", "b1.Gemm", "b1.GemmV2", step="dot"),
+    # vLLM's batch-invariant Triton GEMM (`matmul_kernel_persistent`); on Ampere's step the first variant is the accepted kind
+    *_rs(_AMPERE_STEP, "linear", "bf16", "batch_invariant", "triton_persistent", "b1.Gemm", "b1.GemmV2", step="dot"),
     _r("sm_90", "linear", "bf16", "batch_invariant", "triton_persistent", "b1.GemmV2", step="dot"),
     _r("sm_120", "linear", "bf16", "batch_invariant", "triton_persistent", "b1.GemmV2", step="dot"),
-    _r("sm_100", "linear", "bf16", "batch_invariant", None, why=_NO_BI),
-    _r("sm_103", "linear", "bf16", "batch_invariant", None, why=_NO_BI),
+    _r("sm_100", "linear", "bf16", "batch_invariant", None,
+       why="vLLM's tuned 'blackwell' table of matmul_kernel_persistent is not pinned and no batch-invariant launch "
+                                "on cc 10.0 has a correspondence run"),
+    _r("sm_103", "linear", "bf16", "batch_invariant", None,
+       why="vLLM has no sparse-MLA backend under batch invariance on cc 10.3 (FLASHINFER_MLA_SPARSE and "
+                                "FLASHMLA_SPARSE refuse it), and no batch-invariant launch on cc 10.3 has a correspondence run"),
     # the same launch, then `output + bias` in bf16, as one Call
-    _r("sm_80", "linear_bias", "bf16", "batch_invariant", "triton_persistent", "gemm_bias.GemmBias"),
-    _r("sm_89", "linear_bias", "bf16", "batch_invariant", "triton_persistent", "gemm_bias.GemmBias"),
+    *_rs(_AMPERE_STEP, "linear_bias", "bf16", "batch_invariant", "triton_persistent", "gemm_bias.GemmBias"),
     _r("sm_90", "linear_bias", "bf16", "batch_invariant", "triton_persistent", "gemm_bias.GemmBiasV2", step="dot"),
     _r("sm_120", "linear_bias", "bf16", "batch_invariant", "triton_persistent", "gemm_bias.GemmBiasV2", step="dot"),
     # the bf16 `fused_moe_kernel`: the w13 launch, then the w2 launch with the routed weight
-    _r("sm_80", "moe_experts", "bf16", "*", "triton_fused_moe", "moe.MoeExpertGemm", "moe.MoeExpertGemmW"),
-    _r("sm_89", "moe_experts", "bf16", "*", "triton_fused_moe", "moe.MoeExpertGemm", "moe.MoeExpertGemmW"),
-    _r("sm_90", "moe_experts", "bf16", "*", "triton_fused_moe", "moe.MoeExpertGemmV2", "moe.MoeExpertGemmWV2", step="dot"),
-    _r("sm_120", "moe_experts", "bf16", "*", "triton_fused_moe", "moe.MoeExpertGemmV2", "moe.MoeExpertGemmWV2", step="dot"),
-    _r("sm_103", "moe_experts", "bf16", "*", "triton_fused_moe", "moe.MoeExpertGemm", "moe.MoeExpertGemmW"),
+    *_rs(_AMPERE_STEP, "moe_experts", "bf16", "*", "triton_fused_moe", calls=("moe.MoeExpertGemm", "moe.MoeExpertGemmW")),
+    *_rs(("sm_90", "sm_120"), "moe_experts", "bf16", "*", "triton_fused_moe", calls=("moe.MoeExpertGemmV2", "moe.MoeExpertGemmWV2"),
+         step="dot"),
+    _r("sm_103", "moe_experts", "bf16", "*", None, why="no capture of the bf16 fused_moe_kernel on cc 10.3 admits a Definition"),
     # `CutlassFp8BlockScaledMMKernel`: the v1 forms hard-code sm_90's step, the v3 forms take the card's (`fp8_vocab.block_gemm`)
     _r("sm_90", "linear", "fp8_block128", "fp8_block_gemm=cutlass", "cutlass_block_fp8", "fp8.ScaledMmFp8BlockSharedScale"),
     _r("sm_120", "linear", "fp8_block128", "fp8_block_gemm=cutlass", "cutlass_block_fp8", "fp8.ScaledMmFp8BlockSharedScaleV3",
        step="fp8_block_dot"),
     # FlashAttention's forward, by the version vLLM selects or the engine declares
-    _r("sm_80", "attention.mha", "bf16", "*", "fa2", "b1.AttentionV3"),
-    _r("sm_89", "attention.mha", "bf16", "*", "fa2", "b1.AttentionV3"),
+    *_rs(_AMPERE_STEP, "attention.mha", "bf16", "*", "fa2", "b1.AttentionV3"),
     _r("sm_90", "attention.mha", "bf16", "*", "fa3", "fa3_check_inf.AttentionV4", "b1.AttentionV2", step="dot"),
     _r("sm_90", "attention.mha", "bf16", "flash_attn_version=2", "fa2", "b1.AttentionV2", step="dot"),
     _r("sm_120", "attention.mha", "bf16", "*", "fa2", "fa2_check_inf.AttentionV5", step="dot"),

@@ -158,6 +158,18 @@ def _fa_row(profile: TargetProfile) -> dp.Row | None:
         return None
 
 
+def row_statics(row: dp.Row) -> dict[str, Any]:
+    """A row's kernel statics, ``DOT`` resolved to its registered step primitive."""
+    return {k: ({**DOTS, **FP8_DOTS}[v] if k == "DOT" else v) for k, v in row.statics.items()}
+
+
+def served_kernel(profile: TargetProfile, operation: str, fmt: str) -> tuple[tuple[Any, ...], dict[str, Any]]:
+    """The Definitions (its row's variants, in order) and `row_statics` of the declared target's row for `operation` on `fmt` at
+    vLLM's served defaults."""
+    row = _row(profile, operation, fmt, "default")
+    return tuple(dp.resolve(v) for v in row.variants), row_statics(row)
+
+
 def served_row(profile: TargetProfile, launch: str) -> dp.Row:
     """The row of `launch` (`dispatch.LAUNCHES`) at vLLM's served defaults on the declared target, refused where it has none."""
     gt = gemm_target(profile)
@@ -273,7 +285,7 @@ def moe_expert_gemm_spec(profile: TargetProfile, E: int, K: int, N: int, *, rout
     """The registered Definition of one (token, slot) pair of a `fused_moe_kernel` launch on the declared target: the w13 launch
     (`routed` False) or the w2 launch with the routed weight."""
     dot = moe_expert_dot(profile)
-    fn = dp.resolve(_row(profile, "moe_experts", "bf16", "*").variants[1 if routed else 0])
+    fn = dp.resolve(_row(profile, "moe_experts", "bf16", "*").calls[1 if routed else 0])
     return bind(fn, E=int(E), K=int(K), N=int(N)) if dot is None else bind(fn, E=int(E), K=int(K), N=int(N), DOT=dot)
 
 

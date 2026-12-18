@@ -32,7 +32,7 @@ family "hopper": the tuned sm_90 table; on sm_90 Triton lowers `tl.dot` to `wgmm
 so the Definition is `Gemm_v2{K,N,DOT}`) and `blackwell_consumer` (cc 12.0, the RTX PRO 6000: vLLM family None, so a
 Triton launch takes the default tiling; vLLM's linear layers run that launch at every M (`linear_batch_invariant`), while other bf16
 matmuls stay on cuBLASLt with split-K disabled; the k16 step is `mma.sync.m16n8k16`, whose sm_120 model is Hopper's, so the Definition is `Gemm_v2{K,N,DOT=HopperBF16WgmmaDot16_v1}`).
-`blackwell` (cc 10.0, the B200) is registered for served Builds only (`batch_invariant_refusal`): its k16 steps, cuBLAS's
+`blackwell` (cc 10.0, the B200) is registered for served Builds only (its `dispatch.ROWS` batch-invariant linear is a refusal): its k16 steps, cuBLAS's
 `tcgen05.mma kind::f16` and FA2's `mma.sync.m16n8k16`, are Hopper's, but vLLM's tuned "blackwell" table of the batch-invariant
 kernel is not pinned, so `gemm_target_for` refuses it to every batch-invariant consumer and only `acquire.served_device` reads it.
 `blackwell_ultra` (cc 10.3, the B300) is served-only too, and `dispatch.ROWS` holds only the launches a B300 capture admitted.
@@ -144,17 +144,11 @@ class GemmTarget:
     #: the NVFP4 (W4A4) linear (`CutlassNvFp4LinearKernel`: `cvt_fp16_to_fp4` then the block-scaled GEMM), as measured (`evidence`):
     #: its k64 block-scaled step (`targets.FP4_DOTS`); None = not recorded on this target.
     fp4_dot: str | None = None
-    #: why the record vouches for no batch-invariant launch (vLLM's `matmul_kernel_persistent` at the family's tuned table, the bf16
-    #: matmuls cuBLASLt runs under VLLM_BATCH_INVARIANT=1), when it vouches for none: `gemm_target_for` refuses the target to every
-    #: batch-invariant consumer, and only a served Build (`acquire.served_device`: cuBLAS at vLLM's defaults) reads its `dot`.
-    batch_invariant_refusal: str | None = None
     #: the tensor-core step family (`TargetProfile.tensor_core_family`, the key of `targets.TARGETS`); None = the target's attention,
     #: bias and expert chains are registered on no family
     family: str | None = None
     #: the FlashAttention version vLLM's selector takes on this target when none is declared (`effective_flash_attn_version`)
     flash_attn_default: int = 2
-    #: the layout the ``fp8_block_linear`` kernel stores block-FP8 weight scales in (`model.FP8_WEIGHT_SCALE_LAYOUTS`)
-    fp8_weight_scales: str = "f32_blocks"
 
     def launch_config(self, M: int, N: int, K: int) -> tuple[dict[str, Any], int, int, str]:
         """vLLM `_get_matmul_config(M, N, K, bf16, default)` on this target: `(constexprs, num_warps, num_stages, source)`;
@@ -263,13 +257,11 @@ REGISTERED: dict[str, GemmTarget] = {
     # cc 10.0 (the B200): served Builds only.  cuBLAS's bf16 kernels there issue `tcgen05.mma.cta_group::1.kind::f16` (UTCHMMA), a k16
     # step into a TMEM accumulator, and FA2 (the driver's JIT of vllm-flash-attn's compute_80 PTX) issues `mma.sync.m16n8k16`.  vLLM's
     # family "blackwell" launches the batch-invariant Triton GEMM at a tuned table nothing here pins, so every batch-invariant
-    # consumer is refused (`batch_invariant_refusal`).
+    # consumer is refused (its batch-invariant linear row).
     "blackwell": GemmTarget(
         key="blackwell", compute_capabilities=((10, 0),), vllm_arch_family="blackwell", dot="HopperBF16WgmmaDot16", tuned_table={},
         kind="Gemm_v2{K,N,DOT=HopperBF16WgmmaDot16_v1}",
-        batch_invariant_refusal="vLLM's tuned 'blackwell' table of matmul_kernel_persistent is not pinned and no batch-invariant launch "
-                                "on cc 10.0 has a correspondence run",
-        evidence=(("core verity.circuits.silicon.instructions: the cc 10.0 tcgen05.mma kind::f16 entry (SASS 1x UTCHMMA) is pinned to "
+                evidence=(("core verity.circuits.silicon.instructions: the cc 10.0 tcgen05.mma kind::f16 entry (SASS 1x UTCHMMA) is pinned to "
                   "HOPPER_BF16_WGMMA_K16's total step (tc_probe: 42,418,176 swept + 5,688,320 chained elements and, "
                   "with enable_input_d = 0, 17,842,176 + 3,703,808, every word; dossier "
                   "art:8a14058ec2dc4f080af1523d55326e11484123feaf0726200473644de51f4765), and the cc 10.0 mma.sync.m16n8k16 entry "
@@ -282,12 +274,10 @@ REGISTERED: dict[str, GemmTarget] = {
     # cc 10.3 (the B300): served Builds only, a record of its own.  A launch has a `dispatch.ROWS` row only where a B300 capture of
     # GLM-5.3's served kernel admitted its Definition; every other launch is refused by name (`targets.kernel_of`).
     "blackwell_ultra": GemmTarget(
-        key="blackwell_ultra", family="blackwell_ultra", fp8_weight_scales="ue8m0_rows", compute_capabilities=((10, 3),),
+        key="blackwell_ultra", family="blackwell_ultra", compute_capabilities=((10, 3),),
         vllm_arch_family="blackwell", dot="HopperBF16WgmmaDot16", tuned_table={},
         kind="Gemm_v2{K,N,DOT=HopperBF16WgmmaDot16_v1}",
-        batch_invariant_refusal="vLLM has no sparse-MLA backend under batch invariance on cc 10.3 (FLASHINFER_MLA_SPARSE and "
-                                "FLASHMLA_SPARSE refuse it), and no batch-invariant launch on cc 10.3 has a correspondence run",
-        evidence=((f"glm53_b300_sparse_mla_capture ({entry('glm53_dsa_capture', (10, 3))['run_record']}): the TRT-LLM-gen "
+                evidence=((f"glm53_b300_sparse_mla_capture ({entry('glm53_dsa_capture', (10, 3))['run_record']}): the TRT-LLM-gen "
                    "sparse MLA decode's bf16 tcgen05 kind::f16 steps equal HopperBF16WgmmaDot16_v1 in SparseMlaTrtllm_v1 (`sparse_mla`)"),
                   (f"glm53_block_fp8_capture/v4 on the B300 ({entry('glm53_block_fp8_capture', (10, 3), 'v4')['run_record']}): DeepGEMM's cc 10.x fp8 linear equals "
                    "DeepGemmFp8LinearMxf8_v1 at M 1 to 1024 (`fp8_block_linear`), and TritonExperts' fused_moe_kernel at vLLM's default "
@@ -347,10 +337,19 @@ def registered_target(compute_capability) -> GemmTarget | None:
     return next((t for t in REGISTERED.values() if cc in t.compute_capabilities), None)
 
 
+def _batch_invariant_refusal(cc: tuple[int, int]) -> str | None:
+    from verity_vllm.program.frontend import dispatch as dp
+    try:
+        row = dp.dispatch(f"sm_{cc[0]}{cc[1]}", "linear", "bf16", "batch_invariant")
+    except LookupError:
+        return None
+    return row.why if row.kernel is None else None
+
+
 def gemm_target_for(compute_capability, arch_family: Any = ..., *, batch_invariant: bool = True) -> GemmTarget:
     """The registered specialization for a target capability (and, when given, the arch family the host actually reported — it
     must be the record's; a differing host answer is a refusal, not a re-selection).  `batch_invariant=False` is a served Build's
-    question (its cuBLAS GEMMs' k16 step), which a record with a `batch_invariant_refusal` answers.  Raises `UnregisteredGemmTarget`."""
+    question (its cuBLAS GEMMs' k16 step), which a target whose batch-invariant linear row is a refusal answers.  Raises `UnregisteredGemmTarget`."""
     cc = (int(compute_capability[0]), int(compute_capability[1]))
     fam = vllm_tuned_gemm_arch_family(cc) if arch_family is ... else arch_family
     for t in REGISTERED.values():
@@ -358,10 +357,11 @@ def gemm_target_for(compute_capability, arch_family: Any = ..., *, batch_invaria
             if fam != t.vllm_arch_family:
                 raise UnregisteredGemmTarget(f"numerics_unregistered: GEMM target cc {cc[0]}.{cc[1]} reports tuned_gemm_arch_family={fam!r}, the registered "
                                              f"'{t.key}' specialization requires {t.vllm_arch_family!r} (vLLM's table selection changed: not this Definition)")
-            if batch_invariant and t.batch_invariant_refusal:
+            refusal = _batch_invariant_refusal(cc)
+            if batch_invariant and refusal:
                 raise UnregisteredGemmTarget(f"numerics_unregistered: no registered GEMM specialization for target cc {cc[0]}.{cc[1]} "
                                              f"(tuned_gemm_arch_family={fam!r}) for a batch-invariant launch: '{t.key}' is registered for "
-                                             f"served Builds only ({t.batch_invariant_refusal})")
+                                             f"served Builds only ({refusal})")
             return t
     known = ", ".join(f"{t.key} (cc {'/'.join(f'{a}.{b}' for a, b in t.compute_capabilities)}, family {t.vllm_arch_family!r})" for t in REGISTERED.values())
     raise UnregisteredGemmTarget(f"numerics_unregistered: no registered GEMM specialization for target cc {cc[0]}.{cc[1]} "

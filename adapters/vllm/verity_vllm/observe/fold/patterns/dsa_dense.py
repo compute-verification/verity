@@ -15,11 +15,6 @@ from verity.circuits.defs import bind
 
 from verity_vllm.definitions.registry.boolean_rope import RoPEHeadGptJV2
 from verity_vllm.definitions.registry.fp8_static import Fp8KvDequantRow
-from verity_vllm.definitions.registry.ragged_mha_trtllm import (
-    RAGGED_MHA_TRTLLM_GLM53,
-    RaggedMhaContextTrtllm,
-    RaggedMhaTrtllm,
-)
 from verity_vllm.engine.profiles.family_facts import PY_ENTRIES
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.patterns import draft
@@ -56,6 +51,13 @@ RAGGED_OP = PY_ENTRIES["dense_mha_prefill"]["op"]
 #: `log2_lse_to_ln`'s factor, the f32 the multiply reads
 LN2 = 0.6931471805599453
 NH, DN, DR, DV, KVL = 8, 192, 64, 256, 512
+SCALE = (DN + DR) ** -0.5
+
+
+def _served(ctx: StepContext, scale: float, operation: str = "attention.dense_prefill") -> tuple[tuple, dict]:
+    """The record target's two Definitions of `operation` (the new rows' call, the merged context call) and their statics."""
+    fns, kernel = _targets().served_kernel(target_of(ctx)[0], operation, "bf16")
+    return fns, {"NH": NH, "DN": DN, "DR": DR, "DV": DV, **kernel, "SCALE": scale}
 
 
 def _row(v: ViewDesc, i: int, shape: tuple[int, ...]) -> ViewDesc:
@@ -172,7 +174,7 @@ class DsaDensePrefill:
                 "skip_softmax_threshold_scale_factor": None, "backend": "trtllm-gen", "sage_attn_sfs": [None] * 4,
                 "use_fp16_softmax": None, "uses_spcompress": None}
         bad = {n: (a.get(n), want) for n, want in pins.items() if a.get(n) != want}
-        if bad or scale is None or not math.isclose(scale, RAGGED_MHA_TRTLLM_GLM53["SCALE"], rel_tol=1e-12):
+        if bad or scale is None or not math.isclose(scale, SCALE, rel_tol=1e-12):
             return unsupported(node, "ragged MHA arguments differ from GLM-5.3's dense prefill", mismatches=bad, bmm1_scale=scale)
         M, causal, lse = q.shape[0], a.get("is_causal"), a.get("return_lse")
         if q.shape != (M, NH, DN + DR) or v.shape[1:] != (NH, DV) or k.shape[1:] != (NH, DN + DR) or q.dtype != "bfloat16":
@@ -191,12 +193,12 @@ class DsaDensePrefill:
             return unsupported(node, "the dense prefill's ragged calls differ in their rows", rows=M, staged=st["M"])
         if causal is True and lse is False:
             out = outs[0]
-            statics = {**RAGGED_MHA_TRTLLM_GLM53, "SCALE": scale}
+            (ragged, _), statics = _served(ctx, scale)
             parts = []
             for req, r0, n in st["reqs"]:
                 table = RowTable(range(n))
                 for j in range(n):
-                    parts.append(Compute(bind(RaggedMhaTrtllm, T=j + 1, LSE=False, **statics), 1,
+                    parts.append(Compute(bind(ragged, T=j + 1, LSE=False, **statics), 1,
                                          (Shared(_row(q, r0 + j, (NH, DN + DR))), _keys(_row_block(k, r0), j + 1, table),
                                           _keys(_row_block(v, r0), j + 1, table)),
                                          (Shared(_row(out, r0 + j, (NH, DV))),), (node.id,) if not parts else (),
@@ -271,13 +273,13 @@ class DsaDensePrefill:
         M, Cs, q = st["M"], st["C"], st["mha_q"]
         if out.shape != (M, NH, DV) or out.dtype != "bfloat16" or ctx_["k"].shape[0] != sum(Cs) or ctx_["v"].shape[0] != sum(Cs):
             return unsupported(node, "merge output or context k / v rows differ from the chunk and its context", out=repr(out), C=Cs)
-        statics = {n_: RAGGED_MHA_TRTLLM_GLM53[n_] for n_ in ("NH", "DN", "DR", "DV", "BN", "DOT", "SCALE")}
+        (_, context), statics = _served(ctx, SCALE)
         parts: list[Compute] = []
         c0 = 0
         for (req, r0, n), C in zip(st["reqs"], Cs):
             ck, cv = (_keys(_row_block(ctx_[x], c0), C, RowTable(range(C))) for x in ("k", "v"))
             table = RowTable(range(n))
-            parts += [Compute(bind(RaggedMhaContextTrtllm, C=C, T=j + 1, **statics), 1,
+            parts += [Compute(bind(context, C=C, T=j + 1, **statics), 1,
                               (Shared(_row(q, r0 + j, (NH, DN + DR))), ck, cv,
                                _keys(_row_block(new["k"], r0), j + 1, table), _keys(_row_block(new["v"], r0), j + 1, table)),
                               (Shared(_row(out, r0 + j, (NH, DV))),), (node.id,) if not parts else (),
