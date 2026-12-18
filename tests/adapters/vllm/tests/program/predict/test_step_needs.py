@@ -2,18 +2,19 @@
 from __future__ import annotations
 
 import json
+import tempfile
 from collections import Counter
 
 import pytest
 
+from verity_vllm import config
 from verity_vllm.commit import capture_map as CM
 from verity_vllm.config import row_file
 from verity_vllm.definitions.registry import bf16_gemm_check as BC
 from verity_vllm.engine.profiles.engine_classes import DSA_TOPK_ENV
-from verity_vllm.program.predict import step_needs
 from verity_vllm.program.predict.common import Unexpressible
-from verity_vllm.program.predict.phi import Phi
-from verity_vllm.program.predict.step_needs import StepNeeds, workload_phi
+from verity_vllm.program.predict.phi import Phi, workload_phi
+from verity_vllm.program.predict.step_needs import StepNeeds
 
 CLASS_G_ROW = "glm53__fp8__h200__tp8__b8__i256__o32__mixed-arrivals__greedy__eager"
 
@@ -34,12 +35,12 @@ def test_class_g_steps_need_no_refusal(S):
 
 
 def test_a_row_that_pins_no_revision_has_no_snapshot_dir_to_write(tmp_path, monkeypatch):
-    """`workload_phi` writes the pinned config.json where `score.phi_of` looks for it, under the row's revision: a row whose
+    """`workload_phi` writes the pinned config.json where `phi_of` looks for it, under the row's revision: a row whose
     engine block pins none names no dir, which is `os.path.join`'s TypeError."""
     w = json.loads(row_file(CLASS_G_ROW).read_text())
     (bare := tmp_path / "row.json").write_text(json.dumps({**w, "engine": {k: v for k, v in w["engine"].items() if k != "revision"}}))
-    monkeypatch.setattr(step_needs, "row_file", lambda row: bare)
-    monkeypatch.setattr(step_needs.tempfile, "mkdtemp", lambda prefix: str(tmp_path))
+    monkeypatch.setattr(config, "row_file", lambda row: bare)
+    monkeypatch.setattr(tempfile, "mkdtemp", lambda prefix: str(tmp_path))
     with pytest.raises(TypeError, match="NoneType"):
         workload_phi(CLASS_G_ROW, "GLM53")
 

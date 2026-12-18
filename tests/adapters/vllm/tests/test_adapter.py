@@ -28,7 +28,7 @@ from verity_vllm.engine import step_trace as ST
 from verity_vllm.pipeline import carried_pool as P
 from verity_vllm.pipeline import epoch_plugin as EP
 from verity_vllm.program.predict.epoch_circuit import Compiler, compile_records
-from verity_vllm.program.predict.step_needs import workload_phi
+from verity_vllm.program.predict.phi import workload_phi
 from verity_vllm.records import schema_ids as IDS
 
 CLASS_G_ROW = "glm53__fp8__h200__tp8__b8__i256__o32__mixed-arrivals__greedy__eager"

@@ -34,10 +34,7 @@ from verity.circuits.defs import bind
 
 from verity_vllm.program.frontend.target_profile import TargetProfile
 
-from .common import Unexpressible, kind
-from .step_needs import Need, _id
-
-__all__ = ["Request", "ServedNeeds", "capture_sizes", "step_requests"]
+__all__ = ["Need", "Request", "ServedNeeds", "Unexpressible", "capture_sizes", "step_requests"]
 
 #: the TRT-LLM-gen sparse MLA's keys a row (vLLM's sparse_mla_top_k): the indexer's top-k
 TOPK = 2048
@@ -52,6 +49,79 @@ EH_NORM_WARPS = 4
 #: num_warps of vLLM's fused embedding and input-norm Triton launch at one rank, by its block (the hidden size's power of two)
 EMBED_NORM_WARPS = {8192: 16}
 
+
+
+class Unexpressible(Exception):
+    """φ asks for a structure the vocabulary cannot express.  The message names the fact precisely."""
+
+
+@dataclass(frozen=True)
+class Need:
+    """One (route, statics) pair a step needs: a Definition's id, or what refused it (`gap`, with `id` naming the statics the refusal
+    read as NAME{K=V,...}); `exists` says whether a Definition exists at other statics."""
+    route: str
+    id: str
+    gap: str | None = None
+    exists: str = "yes"
+
+
+def _id(name: str, **statics: object) -> str:
+    return f"{name}{{{','.join(f'{k}={v}' for k, v in statics.items())}}}"
+
+
+def kind(role: str, **statics: Any) -> Any:
+    """The Definition the `b1-eager-v3` vocabulary binds for ``role`` at ``statics``, or `Unexpressible` naming why not."""
+    from verity_vllm.definitions.registry import act, b1, cublas_bf16, ll_bf16
+    kinds = {
+        "silu_mul": lambda I: bind(act.SiluMul, I=I),
+        "gemm_dot": lambda K, N, DOT: bind(b1.GemmV2, K=K, N=N, DOT=DOT),
+        "cublas_splitk_gemm": lambda K, N, SPLIT_K, DOT: bind(cublas_bf16.CublasSplitKGemmWord, K=K, N=N, SPLIT_K=SPLIT_K, DOT=DOT),
+        "cublas_gemm_f32out": lambda K, N, DOT: bind(cublas_bf16.GemmF32OutWord, K=K, N=N, DOT=DOT),
+        "cublas_splitk_gemm_f32out": lambda K, N, SPLIT_K, DOT:
+            bind(cublas_bf16.CublasSplitKGemmF32OutWord, K=K, N=N, SPLIT_K=SPLIT_K, DOT=DOT),
+        "batched_gemm": lambda B, K, N, DOT: bind(cublas_bf16.BatchedGemmWord, B=B, K=K, N=N, DOT=DOT),
+        "ll_bf16_dotprod": lambda N, K, BS, VEC, FMA: bind(ll_bf16.LlBf16DotprodGemmWord, N=N, K=K, BS=BS, VEC=VEC, FMA=FMA),
+        "ll_bf16_splitk": lambda N, K, SPLIT_K, TILE_K, WARPS, DOT:
+            bind(ll_bf16.LlBf16SplitKGemmWord, N=N, K=K, SPLIT_K=SPLIT_K, TILE_K=TILE_K, WARPS=WARPS, DOT=DOT),
+    }
+    try:
+        return kinds[role](**statics)
+    except TypeError:
+        raise Unexpressible(f"vocabulary 'b1-eager-v3' has no kind for role {role!r} with {statics}") from None
+
+
+def kernel_of(target: TargetProfile, launch: str) -> str:
+    """The kernel vLLM runs for ``launch`` on ``target`` (`GemmTarget.kernels`); a ValueError where the target registers none."""
+    from verity_vllm.program.frontend.gemm_targets import UnregisteredGemmTarget
+    try:
+        gt = target.gemm_target()
+    except UnregisteredGemmTarget as e:
+        raise ValueError(str(e)) from e
+    if launch not in gt.kernels:
+        raise ValueError(f"numerics_unregistered: no registered {launch} kernel on {gt.key} (cc {target.capability_str}; "
+                         f"GemmTarget.kernels)")
+    return gt.kernels[launch]
+
+
+def tensor_core_dot(target: TargetProfile) -> Any:
+    """The k16 step primitive of ``target``'s registered GEMM (`GemmTarget.dot`)."""
+    from verity.circuits.ops.prims import HopperBF16WgmmaDot16
+
+    from verity_vllm.definitions.registry import prims
+    from verity_vllm.program.frontend.gemm_targets import UnregisteredGemmTarget
+    try:
+        name = target.gemm_target().dot
+    except UnregisteredGemmTarget as e:
+        raise ValueError(str(e)) from e
+    dots = {"AmpereBF16TcDot16": prims.AmpereBF16TcDot16, "HopperBF16WgmmaDot16": HopperBF16WgmmaDot16}
+    if name not in dots:
+        raise ValueError(f"GEMM target {target.capability_str}: step {name!r} has no registered primitive")
+    return dots[name]
+
+
+def long_row_keys(n: int, topk: int) -> int:
+    """The class a row of n > topk keys is selected over: n rounded up to a multiple of topk."""
+    return -(-int(n) // int(topk)) * int(topk)
 
 @dataclass(frozen=True)
 class Request:
@@ -134,7 +204,6 @@ class ServedNeeds:
 
     def __init__(self, hf_config: Mapping[str, Any], *, world: int, rank: int, target: TargetProfile, capture_sizes: Sequence[int],
                  k: int) -> None:
-        from verity_vllm.program.frontend import targets as TG
         c = hf_config
         self.world, self.rank, self.k, self.tp = int(world), int(rank), int(k), target
         self.capture_sizes = tuple(sorted(int(s) for s in capture_sizes))
@@ -153,7 +222,7 @@ class ServedNeeds:
         if int(c.get("num_nextn_predict_layers") or 0) != 1:
             raise Unexpressible(f"vocabulary cannot express: {c.get('num_nextn_predict_layers')} MTP layers (the draft layer is one)")
         self.VS = self.V // self.world
-        self.dot = TG.tensor_core_dot(target)
+        self.dot = tensor_core_dot(target)
         self._memo: dict[tuple, Need] = {}
         self._rows: dict[object, dict] = {}
 
@@ -172,9 +241,10 @@ class ServedNeeds:
         return self._memo[key]
 
     def launch(self, tokens: int) -> int:
-        """The tokens a pass of ``tokens`` rows launches its captured kernels at (`targets.graph_tokens`)."""
-        from verity_vllm.program.frontend.targets import graph_tokens
-        return graph_tokens(int(tokens), self.capture_sizes)
+        """The tokens a pass of ``tokens`` rows launches its captured kernels at: the least capture size of at least that many,
+        or that many past the largest (vLLM's dispatcher runs that step uncaptured)."""
+        fits = [s for s in self.capture_sizes if s >= int(tokens)]
+        return min(fits) if fits else int(tokens)
 
     def step(self, requests: Sequence[Request], launch: int) -> Counter[Need]:
         """One step at this rank -> each Need with its calls; ``launch`` is the step's launch (`launch`).  A request of more rows
@@ -228,7 +298,6 @@ class ServedNeeds:
         from verity_vllm.definitions.registry.ragged_mha_trtllm import (
             RAGGED_MHA_TRTLLM_GLM53 as G,
         )
-        from verity_vllm.program.frontend import targets as TG
         if not prefills:
             return Counter()
         ctx, why = any(r.start for r in prefills), None
@@ -239,9 +308,14 @@ class ServedNeeds:
         elif (G["NH"], G["DN"], G["DR"], G["DV"]) != (self.NH, self.NOPE, self.R, self.VH):
             route, why = "dsa-dense-prefill", f"dense MHA at {self.NH} heads of {self.NOPE} + {self.R}, v {self.VH}, not the ragged MHA's"
         else:
-            refusal = TG.kernel_refusal(self.tp, "dense_mha_prefill", "trtllm_ragged")
-            if refusal is not None:
-                route, why = "dsa-dense-prefill", refusal
+            try:
+                got = kernel_of(self.tp, "dense_mha_prefill")
+            except ValueError as e:
+                route, why = "dsa-dense-prefill", str(e)
+            else:
+                if got != "trtllm_ragged":
+                    route, why = "dsa-dense-prefill", (f"numerics_unregistered: dense_mha_prefill on cc {self.tp.capability_str} runs "
+                                                       f"{got!r}, not 'trtllm_ragged' (GemmTarget.kernels)")
         if why is None:
             return Counter()
         return Counter({Need(route, _id("prefill", ROWS=r.rows, KEYS=r.start + r.rows), why, "no"): 1 for r in prefills})
@@ -318,7 +392,6 @@ class ServedNeeds:
         """The indexer's logits and top-k of rows of ``keys`` keys each: a row past TOPK selects its top-k at its class (its mask
         and the concentrator's settings for it)."""
         from verity_vllm.definitions.registry import dsa, dsa_topk_mask
-        from verity_vllm.program.frontend.rules.vllm_dsa import long_row_keys
         memo, out = self._rows.setdefault("scores", {}), []
         for T in keys:
             calls = memo.get(T)
@@ -340,7 +413,6 @@ class ServedNeeds:
             SparseMlaE4m3Trtllm,
             ctas_kv,
         )
-        from verity_vllm.program.frontend.rules.vllm_dsa import long_row_keys
         if not keys:
             return []
         NS = ctas_kv(len(keys), sms=int(self.tp.num_sms), max_seq_len=TOPK, top_k=TOPK)
@@ -430,19 +502,25 @@ class ServedNeeds:
         return self._kind("cublas_splitk_gemm_f32out" if route[0] == "splitk" else "cublas_gemm_f32out", K=K, N=N, DOT=self.dot, **route[1])
 
     def _router(self, M: int) -> Need:
-        """The MoE gate at a launch of M: the tier vLLM's `GateLinear` dispatches (`targets.router_gemm_tier`)."""
-        from verity_vllm.definitions.registry.bf16_gemm_check import DEFAULT_LL_BF16_FMA
-        from verity_vllm.program.frontend import targets as TG
-        from verity_vllm.program.frontend.rules.vllm_bindings.bf16_gemm import (
-            _f32out_phase,
+        """The MoE gate at a launch of M: the tier vLLM's `GateLinear` dispatches on the target's ``router_gemm`` kernel."""
+        from verity_vllm.definitions.registry.bf16_gemm_check import (
+            CUBLAS_ROUTES,
+            DEFAULT_LL_BF16_FMA,
+            dispatch_sm90,
+            dispatch_sm100f,
         )
         memo = self._rows.setdefault("router", {})
         if M in memo:
             return memo[M]
         K, N = self.H, self.E
-        tier, st = TG.router_gemm_tier(self.tp, M, K, N)
+        kernel = kernel_of(self.tp, "router_gemm")
+        tiers = {"cutedsl_ll_bf16": dispatch_sm90, "cutedsl_ll_bf16_cc10x": dispatch_sm100f}
+        if kernel not in tiers:
+            raise ValueError(f"router_gemm {kernel!r} on cc {self.tp.capability_str}: no registered dispatch table")
+        tier, st = tiers[kernel](M, K, N)
         if tier == "cublas":
-            memo[M] = self._cublas(M, K, N, _f32out_phase(K, N))
+            # a shape with captured f32out routes of its own is a direct call, else `GateLinear`'s cuBLAS tier
+            memo[M] = self._cublas(M, K, N, "f32out" if f"f32out {K} {N}" in CUBLAS_ROUTES["routes"] else "router")
         elif tier == "dotprod":
             memo[M] = self._kind("ll_bf16_dotprod", N=N, K=K, FMA=DEFAULT_LL_BF16_FMA, **st)
         else:

@@ -1,5 +1,4 @@
-"""The scan state's rows a window reads (`network.prover.scan_state_rows`) on a window of two buckets and two slots; the
-scan of served traffic is `tests/adapters/vllm/tests/program/predict/test_window_rows.py`'s, at the adapter's classes."""
+"""The scan state's rows a window reads (`network.prover.scan_state_rows`) on a window of two buckets and two slots."""
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field

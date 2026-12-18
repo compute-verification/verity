@@ -13,7 +13,7 @@
     Phi.workload  the workload manifest's requests (request_id, prompt length, max_tokens, arrive_step, seed, n)
     Phi.execution the row's execution label (`bi-eager`, `eager`): the target's batch invariance and execution mode
 
-`score.phi_of(row)` reads φ from a Build row's DECLARED inputs only: the row id, its workload manifest and the pinned
+`phi_of(row)` reads φ from a Build row's DECLARED inputs only: the row id, its workload manifest and the pinned
 checkpoint's `config.json`.  It never reads a Build output (descriptor, result, derive report): what the Build derived is the
 ground truth the prediction is scored against, not an input to it.
 
@@ -25,8 +25,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from verity_vllm.records.schema_ids import PHI_SCHEMA
@@ -34,7 +37,7 @@ from verity_vllm.records.schema_ids import PHI_SCHEMA
 if TYPE_CHECKING:
     from verity_vllm.program.frontend.target_profile import TargetProfile
 
-__all__ = ["Phi", "phi_of_serve", "registered_seed", "served_phi"]
+__all__ = ["Phi", "hf_config_path", "phi_of", "phi_of_serve", "registered_seed", "sampling_of", "served_phi", "workload_phi"]
 
 
 @dataclass
@@ -106,6 +109,80 @@ def _prompt_len(r: dict) -> int:
 def _max_tokens(r: dict) -> int:
     params = r.get("sampling_params")   # where a request may state its `max_tokens` instead; one that states it nowhere has 0
     return int(r.get("max_tokens") or (params.get("max_tokens") if params else None) or 0)
+
+
+def hf_config_path(hf_home: str, repo: str, revision: str) -> str:
+    return os.path.join(hf_home, "models--" + repo.replace("/", "--"), "snapshots", revision, "config.json")
+
+
+def phi_of(rec: dict, *, hf_home: str | None = None, config: str | None = None) -> Phi:
+    """φ from a row's declared inputs: never a Build output (the traced Programs are what φ's prediction is scored against).  The
+    checkpoint's `config.json` is `config`, else the pinned snapshot's under `hf_home`."""
+    from verity_vllm.config import DTYPES, RowEngine, RowId
+    from verity_vllm.engine.profiles.devices import card_sku, device_name_of_row
+    from verity_vllm.target_family import declared_profile
+
+    from .served_needs import Unexpressible
+    rid = RowId.parse(rec["row"])
+    w = rec.get("workload")
+    if not w:
+        raise Unexpressible(f"row {rec['row']}: no declared workload manifest at {rec.get('workload_path')}")
+    repo = w.get("model")
+    rev: Any = RowEngine.of(w).revision   # a row that pins none names no snapshot dir: without `config`, os.path.join's TypeError
+    cp = config or hf_config_path(str(hf_home), repo, rev)
+    if not os.path.exists(cp):
+        raise Unexpressible(f"no config.json for {repo}@{rev} under {hf_home}")
+    with open(cp) as f:
+        hf = json.load(f)
+    declared = w.get("requests")   # a manifest that states no requests declares none
+    reqs = [{"request_id": q.get("request_id"), "index": q.get("index", i), "prompt_len": q.get("prompt_len") or q.get("prompt_token_ids"),
+             "max_tokens": q.get("max_tokens"), "arrive_step": q.get("arrive_step", 0), "n": q.get("n"), "seed": q.get("seed")}
+            for i, q in enumerate(declared)] if declared else []
+    target = declared_profile(rec["row"], w)
+    if (device := device_name_of_row(rec["row"])) is not None:
+        target["card"] = card_sku(device)
+    eng = RowEngine.of(w)
+    phi = Phi(model={"repo": repo, "revision": rev, "hf_config": hf, "dtype": DTYPES.get(rid.dtype, rid.dtype)}, target=target,
+              tp={"world": rid.world, "rank": 0}, engine={**eng.args, **({"env": dict(eng.env)} if eng.env else {})},
+              workload={"requests": reqs}, execution=rid.execution, profile=target.get("numerics_profile") or "b1-eager-v3")
+    phi.sampling = sampling_of(w, phi)
+    return phi
+
+
+#: the policy fields a component Program reads (`vllm_meta.make_wrapper`); the rest of the Build's policy record is provenance
+_POLICY_FIELDS = ("kind", "temperature", "top_p", "top_k", "seeded", "splits", "rid")
+
+
+def sampling_of(w: dict, phi: Phi) -> dict:
+    """The row's sampling policy as the Build declares it (`pipeline.build_sampling.sampling_policy` over the workload manifest, then
+    `sampler_geometry` on the declared target: the registered split count)."""
+    from verity_vllm.pipeline.build_sampling import sampler_geometry, sampling_policy
+
+    from .served_needs import Unexpressible
+    with tempfile.TemporaryDirectory() as td:
+        path = os.path.join(td, "workload.json")
+        with open(path, "w") as f:
+            json.dump(w, f)
+        pol = sampling_policy(None, path)
+        refusal = sampler_geometry(pol, phi.target_profile()) if pol.get("kind") == "stochastic" else None
+    if refusal is not None:
+        raise Unexpressible(f"sampling: the Build refuses the policy ({refusal.get('hint')})")
+    return {k: pol[k] for k in _POLICY_FIELDS if k in pol}
+
+
+def workload_phi(row: str, case: str) -> Phi:
+    """The φ of a workload of record (`config.row_file`, fetched when absent), its checkpoint's config.json the package's
+    pinned copy (`hf_configs/<case>.config.json`), as `phi_of` makes it."""
+    from verity_vllm.config import RowEngine, row_file
+    from verity_vllm.engine.profiles.dense_generic import HF_CONFIG_DIR
+    w = json.loads(row_file(row).read_text())
+    home = Path(tempfile.mkdtemp(prefix="step-needs-hf-"))
+    model = w["model"]
+    revision: Any = RowEngine.of(w).revision   # a row that pins none names no snapshot dir: os.path.join's TypeError
+    cp = Path(hf_config_path(str(home), model, revision))
+    cp.parent.mkdir(parents=True, exist_ok=True)
+    cp.write_bytes((HF_CONFIG_DIR / f"{case}.config.json").read_bytes())
+    return phi_of({"row": row, "workload": w}, hf_home=str(home))
 
 
 #: the engine args a served engine's φ carries from its engine record: the ones class G states (`engine_classes.CLASS_G_LIMITS`,

@@ -14,8 +14,8 @@ from verity_vllm.program.predict.epoch_circuit import (
     sampling_kinds,
     unit_at,
 )
-from verity_vllm.program.predict.phi import Phi
-from verity_vllm.program.predict.step_needs import StepNeeds, workload_phi
+from verity_vllm.program.predict.phi import Phi, workload_phi
+from verity_vllm.program.predict.step_needs import StepNeeds
 
 CLASS_G_ROW = "glm53__fp8__h200__tp8__b8__i256__o32__mixed-arrivals__greedy__eager"
 GREEDY = {"temperature": 0.0}

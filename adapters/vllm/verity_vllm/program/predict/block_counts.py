@@ -2,7 +2,7 @@
 c, k and n (`InferenceOnlyCheck.Count`'s rule): ``verity-vllm block-counts``. The public output is the judgment alone
 (`records.block_counts`); the exact counts go only to a private file.
 
-**Blocks.** A window's inference blocks are B's (`inference_blocks`): one a slot, its class Program over every step, which is
+**Blocks.** A window's inference blocks are B's: one a slot, its class Program over every step, which is
 one session, since no request is carried across windows. A block holds, of each template, the units of its slot's digit in
 the template's inference entries, the template's units over the window's m slots. As a Definition the block is the
 window's session (`session`): ``WiredPopulations_v1`` of each template at its units a slot, one specialized Definition
@@ -17,7 +17,7 @@ an n-input And or Xor n - 1 two-input gates, a Not 1, a constant bit or an input
 A primitive a table lacks is *unpriced*: its activations a block are listed apart and its gates are not guessed; a
 session Program holds a body for every word primitive it reaches (`program.boolean_map`), so its own table lacks none.
 
-**Fresh bits** are B's k (`inference_blocks.budgets`): |in(I) \\ θ|, the circuit's free and ingress input bits at the
+**Fresh bits** are B's k: |in(I) \\ θ|, the circuit's free and ingress input bits at the
 verifier's pins (`interface.input_count`: θ the weights pinned before the run at the roots the window's registration
 records) over its m slots, since no wire crosses slots. The wires are the record's declarations, which the session
 Definition doesn't carry, so this is the record's count and not `InferenceOnlyCheck.Count`'s ``fresh`` on the session Definition,

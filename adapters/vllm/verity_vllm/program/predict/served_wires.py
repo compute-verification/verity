@@ -31,12 +31,12 @@ from typing import Any
 
 from verity.circuits.types import Array, RecordType, Type
 
-from .served_needs import TOPK, Request, ServedNeeds
+from .served_needs import TOPK, Request, ServedNeeds, kernel_of
 from .served_step import Shape, Step
 from .wiring import named
 from .wiring_emit import Emit
 
-__all__ = ["ServedWires", "registered_weight_fields", "weight_fields"]
+__all__ = ["ServedWires", "registered_weight_fields", "weight_fields", "weights_config"]
 
 #: vLLM's VLLM_SPARSE_INDEXER_MAX_LOGITS_MB (512) in fp32 logits: a prompt's chunk of T keys scores at most this many over T of
 #: its rows at a time, each such group's logits ahead of its rows' top-k
@@ -62,18 +62,44 @@ def weight_fields(t: Type) -> dict[str, tuple[int, int]]:
     return out
 
 
+def weights_config(hf_config: Mapping[str, Any], world: int, kv_cache_dtype: str, scale_layout: str) -> dict[str, Any]:
+    """What `program.model.mla_weights_type` reads of a DSA checkpoint's configuration ``hf_config`` at one rank of ``world``:
+    the rank's heads, expert and dense widths and vocabulary shard, its block-FP8 scales in ``scale_layout``, and the fp8
+    cache's ``k_scale`` under ``kv_cache_dtype`` fp8."""
+    c = hf_config
+    if kv_cache_dtype not in ("auto", "fp8", "fp8_ds_mla"):
+        raise ValueError(f"kv_cache_dtype={kv_cache_dtype!r}: only fp8 on an MLA family has a weights field")
+    NL = int(c["num_hidden_layers"])
+    q = c.get("quantization_config") or {}
+    C: dict[str, Any] = {
+        "H": int(c["hidden_size"]), "V": int(c["vocab_size"]) // world, "NL": NL, "FIRST_DENSE": int(c["first_k_dense_replace"]),
+        "INDEXER_LAYERS": tuple(i for i, t in enumerate(tuple(c.get("indexer_types") or ())[:NL]) if t == "full"),
+        "MAX_POS": int(c["max_position_embeddings"]), "NH": int(c["num_attention_heads"]) // world,
+        "Q_LORA": int(c["q_lora_rank"]), "KV_LORA": int(c["kv_lora_rank"]), "QK_NOPE": int(c["qk_nope_head_dim"]),
+        "QK_ROPE": int(c["qk_rope_head_dim"]), "V_HEAD": int(c["v_head_dim"]), "I_DENSE": int(c["intermediate_size"]) // world,
+        "NUM_EXPERTS": int(c["n_routed_experts"]), "I": int(c["moe_intermediate_size"]) // world,
+        "SHARED_EXPERTS": int(c["n_shared_experts"]), "INDEX_HEADS": int(c["index_n_heads"]), "INDEX_HEAD_DIM": int(c["index_head_dim"]),
+        "KV_CACHE_FP8": kv_cache_dtype != "auto", "DRAFT_LAYER": int(c.get("num_nextn_predict_layers") or 0) == 1}
+    if q.get("quant_method") == "fp8":
+        C["FP8_BLOCK"] = int(q["weight_block_size"][0])
+        if scale_layout != "f32_blocks":
+            C["FP8_WEIGHT_SCALES"] = scale_layout
+    return C
+
+
 def registered_weight_fields(phi: Any, kv_cache_dtype: str) -> dict[str, tuple[int, int]]:
-    """`weight_fields` of the weights φ registers, as the fold lays them out (`observe.fold.fold.weights_type_of`, its
-    block-FP8 scales in the target's layout)."""
-    from verity_vllm.observe.fold import fold as F
-    from verity_vllm.observe.fold.profiles.generic import build_profile
-    profile = build_profile(str(phi.model.get("role") or phi.model.get("repo")), int(phi.tp["world"]), hf_config=dict(phi.hf_config),
-                            repo=phi.model.get("repo"), revision=phi.model.get("revision"), kv_cache_dtype=kv_cache_dtype)
-    config = dict(profile.config or {})
-    layout = F._targets().fp8_weight_scale_layout(phi.target_profile())
-    if config.get("FP8_BLOCK") and layout != "f32_blocks":
-        config["FP8_WEIGHT_SCALES"] = layout
-    return weight_fields(F.weights_type_of(profile, config))
+    """`weight_fields` of the weights φ registers at its rank (`program.model.mla_weights_type` over `weights_config`), its
+    block-FP8 scales in the layout the target's ``fp8_block_linear`` kernel stores them in (``f32_blocks`` where it
+    registers none)."""
+    from verity_vllm.program.model import mla_weights_type
+    tp = phi.target_profile()
+    try:
+        kernel_of(tp, "fp8_block_linear")
+    except ValueError:
+        layout = "f32_blocks"
+    else:
+        layout = tp.gemm_target().fp8_weight_scales
+    return weight_fields(mla_weights_type(weights_config(phi.hf_config, int(phi.tp["world"]), kv_cache_dtype, layout)))
 
 
 class ServedWires:
