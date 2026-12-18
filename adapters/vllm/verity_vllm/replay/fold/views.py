@@ -102,21 +102,6 @@ def rows_view(v: ViewDesc, lo: int, hi: int) -> ViewDesc:
     return ViewDesc(v.alloc, v.offset + lo * v.strides[0], (hi - lo,) + v.shape[1:], v.strides, v.dtype, v.device)
 
 
-def is_contiguous(v: ViewDesc) -> bool:
-    """Row-major with unit inner stride, size-1 axes free (torch's `is_contiguous`); empty views are contiguous."""
-    _check(v)
-    if v.numel == 0:
-        return True
-    expected = 1
-    for n, st in zip(reversed(v.shape), reversed(v.strides)):
-        if n == 1:
-            continue
-        if st != expected:
-            return False
-        expected *= n
-    return True
-
-
 def element_runs(v: ViewDesc) -> list[tuple[int, int]]:
     _check(v)
     if v.numel == 0:

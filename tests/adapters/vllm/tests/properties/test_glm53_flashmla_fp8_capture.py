@@ -11,7 +11,7 @@ import pytest
 from tests.properties import glm53_flashmla_fp8_capture_gpu as X
 from op_circuits.numerics import flashmla_dsv32_twin as V
 from op_circuits.numerics import flashmla_twin as T
-from verity_vllm.check.property_record import digest_of
+from tests.properties.property_record import digest_of
 
 #: a row width the twin runs in a fraction of a second: two blocks a token
 SMALL_TOPK = 128

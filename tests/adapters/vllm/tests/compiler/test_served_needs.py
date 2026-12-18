@@ -150,8 +150,15 @@ def test_a_launch_the_fused_call_takes_binds_the_target_devices_captured_entry(n
     config = json.loads((HF_CONFIG_DIR / "GLM53.config.json").read_text())
     other = ServedNeeds(config, world=FIXTURE["world"], rank=0, target=TargetProfile(card="h200-sxm-141gb", batch_invariant=False),
                         capture_sizes=FIXTURE["capture_sizes"], k=FIXTURE["k"])
-    ids = {n.id for n in other.step([Request(0, 6, 0, 1)], other.launch(6)) if n.id.startswith("AllReduceRmsNorm")}
+    step = other.step([Request(0, 6, 0, 1)], other.launch(6))
+    ids = {n.id for n in step if n.id.startswith("AllReduceRmsNorm")}
     assert ids == {"AllReduceRmsNormMnnvl_v1{WORLD=8,N=6144,SHOT=1,CLUSTER=8,EPS=1e-05,FMA=True}"}
+    # the H200's step binds its own rows and names each operation it has none for, never the B300's
+    assert {n.route for n in step if n.gap} == {"attention.latent_cache", "attention.query_quant", "indexer.query_quant",
+                                                "attention.sparse_mla", "moe_experts", "moe_experts.input_quant"}
+    assert all("sm_90" in n.gap for n in step if n.gap)
+    assert not {n.route for n in step} & {"ScaledMmMxf8Rows", "DsaMqaLogitsBlackwell", "MoeFfnTrtllm", "SparseMlaE4m3Trtllm"}
+    assert {n.route for n in step if n.route.startswith("FlashInferFp8") or n.route.startswith("DeepGemmFp8")} == {"FlashInferFp8Linear"}
 
 
 def test_the_capture_sizes_are_vllms_for_the_engines_limits():

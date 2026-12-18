@@ -1044,7 +1044,7 @@ def close_epoch(port: int, served: str, d: Path, wait_s: float = 120.0) -> None:
     closed: after the passes, where they move no measurement."""
     if str(ROOT / "adapters/vllm") not in sys.path:
         sys.path.insert(0, str(ROOT / "adapters/vllm"))
-    from verity_vllm.adapter import Epoch
+    from verity_vllm.adapter import Adapter
 
     body = {"model": served, "prompt": [1], "max_tokens": 256, "temperature": 0, "ignore_eos": True, "user": "close"}
     req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/completions", data=json.dumps(body).encode(),
@@ -1058,7 +1058,7 @@ def close_epoch(port: int, served: str, d: Path, wait_s: float = 120.0) -> None:
     sender = threading.Thread(target=step_on, name="close-epoch", daemon=True)
     sender.start()
     try:
-        Epoch(d, close_s=wait_s).end_epoch()
+        Adapter.recorded(d, close_s=wait_s).end_epoch()
     finally:
         closed.set()
         sender.join()

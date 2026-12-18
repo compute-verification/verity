@@ -74,7 +74,7 @@ def test_shipped_fp8_config_is_the_manifest_bytes():
 def test_qwen3_fp8_role_derives_a_profile_with_the_fp8_patterns_first():
     assert profile_module_for_case(ROLE) == f"derived_{ROLE}"
     p = profile_for_case(ROLE)
-    assert p.id == "vllm-d9105ea80-sm89-eager-fp8-block128-qwen3_4b_fp8"
+    assert p.id == "vllm-d9105ea80-eager-fp8-block128-qwen3_4b_fp8"
     C = p.config
     assert C["family"] == "qwen3" and C["QK_NORM"] == "head" and C["FP8_BLOCK"] == 128
     assert (C["H"], C["NL"], C["NH"], C["KVH"], C["D"], C["I"], C["V"]) == (2560, 36, 32, 8, 128, 9728, 151936)

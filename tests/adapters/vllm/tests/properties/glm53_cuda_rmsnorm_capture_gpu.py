@@ -44,7 +44,7 @@ from op_circuits.registry import cuda_rmsnorm as M
 from op_circuits.registry import prims as P
 from verity_vllm.recorder.env import served_defaults
 from verity_vllm.base import settings
-from verity_vllm.check.property_record import seal as seal_record
+from tests.properties.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/glm53-cuda-rmsnorm-capture/v2"
 RECORD = "glm53_cuda_rmsnorm_capture.json"

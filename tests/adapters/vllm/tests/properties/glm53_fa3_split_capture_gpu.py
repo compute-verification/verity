@@ -3,7 +3,7 @@ default `FLASH_ATTN_MLA_SPARSE` decode (`forward_mqa` passes no `num_splits`, so
 heuristic and `FlashAttnFwdCombine` merges the splits), and for `MufuLg2Ftz_v1` on sm_90, at GLM-5.3's TP8 statics (8 heads,
 rope 64, latent 512, top-k 2048, the scale 1/16).
 
-One GPU process writes `<out>/glm53_fa3_split_capture.json`, the property record `glm53_fa3_split_capture` (`check.property_record`),
+One GPU process writes `<out>/glm53_fa3_split_capture.json`, the property record `glm53_fa3_split_capture` (`property_record`),
 and prints one line per launch, then `GLM53-FA3-SPLIT GO` or `NO-GO`.  `ok` (GO) = every check below.  The device gate runs first
 and nothing else runs when it fails (exit 3).  A phase that raises records its error and fails the verdict without stopping the
 others.
@@ -57,7 +57,7 @@ from tests.properties.capture_run import error as _error
 from tests.properties.capture_run import load as _load
 from tests.properties.capture_run import save as _save
 from verity_vllm.recorder.env import served_defaults
-from verity_vllm.check.property_record import seal as seal_record
+from tests.properties.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/glm53-fa3-split-capture/v2"
 RECORD = "glm53_fa3_split_capture.json"

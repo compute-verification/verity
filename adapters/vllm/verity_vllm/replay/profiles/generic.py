@@ -268,7 +268,7 @@ def make_check_header(cfg: dict[str, Any], C: dict[str, Any], world: int) -> Cal
 
 def profile_id(role: str, C: dict[str, Any], world: int) -> str:
     dtype_tag = (f"fp8-block{C['FP8_BLOCK']}" if C.get("FP8_BLOCK") else "bf16") + ("-kvfp8" if C.get("KV_CACHE_FP8") else "")
-    return f"vllm-d9105ea80-sm89-eager-{dtype_tag}-{role.lower()}" + (f"-tp{world}-rank" if world > 1 else "")
+    return f"vllm-d9105ea80-eager-{dtype_tag}-{role.lower()}" + (f"-tp{world}-rank" if world > 1 else "")
 
 
 def _dense_patterns(cfg: dict[str, Any], C: dict[str, Any], patterns: list) -> list:

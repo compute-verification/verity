@@ -1395,23 +1395,6 @@ def declared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, c: dict, stock: st
     return json.loads((tmp_path / "result.json").read_text())["measurements"]
 
 
-def test_prod_all_ons_cost_over_prod_is_a_point_of_the_same_metric_that_says_what_it_leaves_off(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """One metric for every configuration: `prod-all-on` over `prod` is a point of the cost's id beside `prod-record`'s,
-    its member naming the arm and its parts what it has on and leaves off; over another stock it is none."""
-    by = {"prod": sessions_arm("prod", [2.0] * 6), "prod-again": sessions_arm("prod-again", [2.0] * 6),
-          "prod-all-on": sessions_arm("prod-all-on", [1.99, 1.988, 1.992, 1.99, 1.989, 1.991])}
-    c = P.cost(tmp_path, by, "prod", "prod-all-on", None, S.AGENTIC, 1.0)
-    assert c["stands"] and c["metric"] == "vllm/prod-serving-cost-glm53"
-    assert P.cost(tmp_path, by, "prod-again", "prod-all-on", None, S.AGENTIC, 1.0)["metric"] is None
-    assert P.costed("prod", P.ALL_ON, "glm53") and not P.costed("compiled", P.ALL_ON, "llama32-1b")
-    parts = S.parts_of("prod-all-on", {"every_s": 60.0})
-    got = declared(tmp_path, monkeypatch, c, ours="prod-all-on", parts=parts)
-    assert (got[1]["name"], got[1]["member"], got[1]["parts"]) == (
-        "vllm/prod-serving-cost-glm53", "glm-5.3-h200-prod-all-on-over-prod", parts)
-    assert "the network attester's egress pacing: off" in parts
-
-
 def test_under_research_run_glm53s_cost_at_the_recipes_settings_is_its_metric_where_it_stands(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """The cost line of `prod-record` over `prod` on GLM-5.3 is the measurement benchmarks/prod_repro/metrics.toml

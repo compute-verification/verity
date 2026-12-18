@@ -24,12 +24,13 @@ from verity_vllm.replay.profiles.gen_llama_patterns import (
     ADA_TUNED_GEMM,
     GemmLaunchTuned,
 )
+from tests.replay import SYNTHETIC_TARGET
 
 MISTRAL_CFG = dg.HF_CONFIG_DIR / "MISTRAL7B.config.json"
 
 
 def _header(cfg: dict, repo: str) -> RunHeader:
-    return RunHeader("verity-capture/log/v1", "2026-09-19T00:00:00Z", "pid", {}, {"repo": repo, "config": cfg}, {"requests": []})
+    return RunHeader("verity-capture/log/v1", "2026-09-19T00:00:00Z", "pid", {"target": SYNTHETIC_TARGET}, {"repo": repo, "config": cfg}, {"requests": []})
 
 
 def test_shipped_mistral_config_is_the_manifest_bytes():
@@ -59,7 +60,7 @@ def test_shipped_dense_qwen3_config_derives_the_qk_norm_profile():
     assert profile_module_for_case("QWEN3_4B") == "derived_QWEN3_4B"
     p = profile_for_case("QWEN3_4B")
     C = p.config
-    assert p.id == "vllm-d9105ea80-sm89-eager-bf16-qwen3_4b" and C["family"] == "qwen3" and C["QK_NORM"] == "head"
+    assert p.id == "vllm-d9105ea80-eager-bf16-qwen3_4b" and C["family"] == "qwen3" and C["QK_NORM"] == "head"
     assert (C["H"], C["NL"], C["NH"], C["KVH"], C["D"], C["I"], C["V"]) == (2560, 36, 32, 8, 128, 9728, 151936)
     assert C["BIAS"] is False and C["tie_word_embeddings"] is True and C["ROPE_THETA"] == 5_000_000 and not C.get("FP8_BLOCK")
     names = [type(x).__name__ for x in p.patterns]
@@ -71,7 +72,7 @@ def test_mistral_role_resolves_to_a_derived_module_without_an_allowlist_entry():
     mod = importlib.import_module("verity_vllm.replay.profiles.dense_MISTRAL7B")          # the name recorded runs cite: the same module
     p = mod.PROFILE
     assert p.id == profile_for_case("MISTRAL7B").id and p.config == profile_for_case("MISTRAL7B").config   # two module names, one derivation
-    assert p.notes["case"] == "MISTRAL7B" and p.id == "vllm-d9105ea80-sm89-eager-bf16-mistral7b"
+    assert p.notes["case"] == "MISTRAL7B" and p.id == "vllm-d9105ea80-eager-bf16-mistral7b"
     C = p.config
     # every value from config.json (provenance recorded), nothing hand-written
     assert (C["H"], C["NL"], C["NH"], C["KVH"], C["D"], C["I"], C["V"]) == (4096, 32, 32, 8, 128, 14336, 32768)
@@ -156,4 +157,4 @@ def test_fresh_process_import_by_name(tmp_path: Path):
     code = ("import importlib, json; m = importlib.import_module('verity_vllm.replay.profiles.dense_MISTRAL7B'); "
             "print(json.dumps([m.PROFILE.id, m.PROFILE.config['NL'], m.PROFILE.config['BN'], m.CASE]))")
     out = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True, cwd=str(ROOT)).stdout
-    assert json.loads(out.strip().splitlines()[-1]) == ["vllm-d9105ea80-sm89-eager-bf16-mistral7b", 32, 64, "MISTRAL7B"]
+    assert json.loads(out.strip().splitlines()[-1]) == ["vllm-d9105ea80-eager-bf16-mistral7b", 32, 64, "MISTRAL7B"]

@@ -55,7 +55,7 @@ NOT_SCANNED = {
 
 #: The public modules: module -> the interface it is (I1..I10).
 PUBLIC = {
-    "verity_vllm": "I1: the pinned engine (LLM), its pin, its spec, its target and the serving device's target and execution",
+    "verity_vllm": "I1: the adapter's interface (Adapter, Epoch) and the declared target a circuit is built for (TargetProfile)",
     "verity_vllm.replay.profiles.generic": "I2: the profile a capture of a derived role folds under (build_profile), "
                                                 "from its role, its config and its KV cache dtype, which benchmarks/fold_widths reads",
     "verity_vllm.serves": "I1: what the adapter serves (SERVES: its model, vocabulary and window class) and the door "
@@ -75,17 +75,10 @@ PUBLIC = {
     "verity_vllm.replay.sampler_capture": "I2: chosen requests' logits rows and ids at a replaying engine's sampler, held "
                                           "across ranks and written as a token select's span, which benchmarks/serve_tax's "
                                           "replay and rebuild take",
-    "verity_vllm.recorder.core_gate": "I2: the engine core's one seam between steps (EngineCoreGate): gates that hold its "
-                                    "input loop and edges that act between two steps once nothing is in flight",
-    "verity_vllm.recorder.admission": "I2: the admission and release hook on a scheduler (install), which a tick gate admits by",
     "verity_vllm.recorder.hooks": "I2: the one owner of runtime patches: the patches one component installs on an engine and puts "
                                 "back (Hooks, Patch, patch, wrap, patched, triton_launch), a hook run at a module's import "
                                 "(OnImport) and the patches installed now (live), which the harness's arms and engine install "
                                 "under",
-    "verity_vllm.recorder.env": "I1: the engine's environment, written before torch and vLLM are imported: vLLM's pinned and served "
-                              "variables (ENGINE, pin, served_defaults, apply_engine), a target's (apply_target), a fresh "
-                              "compile and its directories (apply_compile_fresh, compile_dirs, own_compile_dirs, own_inductor_dir, "
-                              "INDUCTOR_DIR_MARK), which the harness's engine writes",
     "verity_vllm.models.dense_generic": "I1: a checkpoint role's HF config.json: the checkpoints the manifests "
                                                  "pin (MANIFEST, checkpoint_entries), a pin's config (pinned_hf_config, "
                                                  "find_hf_config, hf_snapshot) and its profile module's name, which "
@@ -98,20 +91,17 @@ PUBLIC = {
                                   "capture writes about one eager execution, which benchmarks/one_stage's a11 reads",
     "verity_vllm.replay.log": "I2: the observation log's reader (read_log, split_steps, header_of), with no GPU and no "
                                "vLLM, which benchmarks/one_stage's a11 reads",
-    "verity_vllm.check.call_eval": "I2: a folded Call evaluated on its captured operands and held to the capture's output "
+    "verity_vllm.replay.call_eval": "I2: a folded Call evaluated on its captured operands and held to the capture's output "
                                          "snapshots (operands, call_twin, producer_words, write_events), which "
                                          "benchmarks/one_stage's a11 runs",
+    "verity_vllm.replay.values": "I2: a folded log's values by provenance (Values) and a Call's metadata every reader of a "
+                                  "fold shares (attach_specs, component_ranges, in_place), which benchmarks/one_stage's a11 reads",
     "verity_vllm.replay.fold.fold": "I2: the fold of an observation log and a profile into an unexpanded Program (fold, "
                                      "FoldResult, summarize), which benchmarks/one_stage's a11 runs",
     "verity_vllm.compiler.step_needs": "I7: what the DSA decoder calls for one served engine step at its launch, each "
                                               "refusal counted in its place, which benchmarks/route_capture's gap reads",
     "verity_vllm.compiler.phi": "I7: what a serve registers before execution, φ: its model, target and execution "
                                        "(Phi, served_phi), which benchmarks/inference_only builds from",
-    "verity_vllm.dispatch.kernel_readback": "I7: what a built model's layers execute, read back: the int8 scope "
-                                                    "(int8_exact_of), the FP8 linear kernel and the experts class, each one "
-                                                    "value over the layers",
-    "verity_vllm.check.workload_file": "I1: a workload file, fetched from the evidence store when absent and checked against "
-                                          "its digest",
     "verity_vllm.recorder.carried_pool": "I1: the carried pool at each of the cut's window edges under vLLM's own OpenAI server: its "
                                          "general plugin (register, the boundary edge of the engine core's seam), which copies the pool's "
                                          "index and rows out, configured by VERITY_CARRIED_POOL, and load, which starts a rerun's engine "
@@ -129,18 +119,18 @@ PUBLIC = {
                                          "(register), configured by VERITY_EPOCH, and the names of an epoch's files; "
                                          "benchmarks/serve_tax's prod-epoch arm serves under it",
     "verity_vllm.adapter": "I1: the adapter's interface to Verity's prover: what it registers (Adapter.registration_inputs) and "
-                           "each epoch's advice, circuit description and values (Epoch, StageOne, StageTwo, Unsupplied), with "
-                           "a block's calls as the description states them (calls) and a described step's units at a rank (expand, digest, first_difference), which "
-                           "benchmarks/serve_tax's epoch.py takes through the protocol's steps and holds to the fold",
+                           "each epoch's advice, circuit in Core's form and block values (Epoch), which benchmarks/serve_tax's "
+                           "epoch.py begins its epoch through",
+    "verity_vllm.replay.epoch_record": "I1: the adapter's own record of an epoch (EpochRecord: its description, its stage-one "
+                                       "and call blocks, their interiors and replays), which benchmarks/serve_tax's epoch.py "
+                                       "measures",
+    "verity_vllm.compiler.epoch_circuit": "I1: an epoch's description read back (read, Description), which "
+                                          "benchmarks/serve_tax's epoch.py samples calls from and holds to the fold",
+    "verity_vllm.compiler.wiring": "I1: what a described step's units are held to a fold's by (digest, first_difference), "
+                                   "which benchmarks/serve_tax's epoch.py reports",
     "verity_vllm.replay.digests": "I1: the digests an observer keeps of the values a replay's steps produce: their records "
                                    "(DIGEST), as Epoch.interior returns them, and their files, which "
                                    "benchmarks/serve_tax's tests write as an observer does",
-    "verity_vllm.check.checkpoint_index": "I7: a checkpoint of record's safetensors shards, each tensor's byte range read "
-                                          "by positioned reads, and the shard pin (CheckpointIndex), which "
-                                          "benchmarks/one_stage and benchmarks/spot_proved stage from",
-    "verity_vllm.check.fp8_ue8m0": "I7: the block-FP8 weights vLLM rewrites at load, as the weights of record hold them "
-                                   "(Rewrites, build_roles, requant, absorbed), which benchmarks/one_stage and "
-                                   "benchmarks/spot_proved stage from",
     "verity_vllm.models.model": "I7: what a model configuration is, and the roots that are functions of it (config_of, "
                                  "cos_sin_table, INT8_EXACT_QUANT), which benchmarks/prove_path and benchmarks/inference_only "
                                  "build under",
@@ -151,7 +141,7 @@ PUBLIC = {
 
 #: Every other module of the package that outside code imports. Move its importers onto a public interface and delete it.
 KNOWN = frozenset({
-    "verity_vllm.check.fold_compare",
+    "verity_vllm.replay.fold_sources",
     "verity_vllm.replay.build",
     "verity_vllm.dispatch.engine_classes",
 })
@@ -159,8 +149,6 @@ KNOWN = frozenset({
 #: Every private name outside code takes from a module of the package, by an import or through the module. Move its
 #: readers off it and delete it.
 KNOWN_PRIVATE = frozenset({
-    ('verity_vllm.check.fold_compare', '_NP'),
-    ('verity_vllm.check.fold_compare', '_attach_specs'),
 })
 
 _SHARED_WORDS = "until the shared word primitives move below both adapters"

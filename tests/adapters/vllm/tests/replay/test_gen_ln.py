@@ -11,7 +11,7 @@ import re
 import numpy as np
 import pytest
 
-from verity_vllm.check.fold_compare import (
+from verity_vllm.replay.fold_sources import (
     _f16_words_to_bf16,
     _layernorm_family_fields,
     _qkv_neox_permute,

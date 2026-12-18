@@ -1,7 +1,7 @@
 """An instance is attributed to the first event its Compute claims, else the resolution's root.
 
 Snapshots are keyed by the event that produced a tensor (`vllm_adapter._after_call` / `_after_launch`), and every consumer
-(`fold_compare.SnapshotStore.find(view, at=event)`) looks a value up under the instance's `event`.  Stamping every part of a Group with the ROOT event would leave the intermediates of a scope
+(`fold_sources.SnapshotStore.find(view, at=event)`) looks a value up under the instance's `event`.  Stamping every part of a Group with the ROOT event would leave the intermediates of a scope
 such as `vllm.moe_forward` (router weights/ids, expert caches — snapshotted only under the nested kernels' event ids)
 invisible to tier A/B/chain although the capture holds them.
 

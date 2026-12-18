@@ -49,7 +49,7 @@ class Phi:
     sampling: dict[str, Any] = field(default_factory=lambda: {"kind": "greedy"})
     engine: dict[str, Any] = field(default_factory=dict)
     workload: dict[str, Any] = field(default_factory=dict)
-    execution: str = "bi-eager"
+    execution: str = field(kw_only=True)
     profile: str = "b1-eager-v3"
 
     def to_json(self) -> dict:
@@ -61,9 +61,11 @@ class Phi:
         if d.get("schema") != PHI_SCHEMA:
             raise ValueError(f"phi schema {d.get('schema')!r} != {PHI_SCHEMA!r}")
         engine, workload = d.get("engine"), d.get("workload")   # a φ that leaves one out declares no engine argument, no request
+        if not isinstance(d.get("execution"), str) or not d["execution"]:
+            raise ValueError("phi states no execution label (execution), so its target's mode can't be read")
         return cls(model=dict(d["model"]), target=dict(d["target"]), tp=dict(d.get("tp") or {"world": 1, "rank": 0}),
                    sampling=dict(d.get("sampling") or {"kind": "greedy"}), engine=dict(engine) if engine else {},
-                   workload=dict(workload) if workload else {}, execution=d.get("execution", "bi-eager"), profile=d.get("profile", "b1-eager-v3"))
+                   workload=dict(workload) if workload else {}, execution=d["execution"], profile=d.get("profile", "b1-eager-v3"))
 
     def digest(self) -> str:
         return hashlib.sha256(json.dumps(self.to_json(), sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -80,14 +82,18 @@ class Phi:
 
     def target_profile(self) -> TargetProfile:
         """The declared `TargetProfile`; where the target block does not declare `batch_invariant`, the one the execution label names
-        (`TargetProfile.execution_label`: a `bi-*` row runs the batch-invariant kernels, an `eager` row vLLM's defaults)."""
+        (`TargetProfile.execution_label`: a `bi-*` row runs the batch-invariant kernels, an `eager` row vLLM's defaults), and a
+        ValueError where it names neither."""
         from verity_vllm.dispatch.target_profile import TargetProfile
         names = {f.name for f in fields(TargetProfile)}
         tp = TargetProfile(**{k: (tuple(v) if k == "compute_capability" else v) for k, v in self.target.items() if k in names})
         tp = tp if tp.numerics_profile == self.profile else tp.with_overrides(numerics_profile=self.profile)
         if "batch_invariant" in self.target:
             return tp
-        return next((t for t in (tp.with_overrides(batch_invariant=b) for b in (True, False)) if t.execution_label == self.execution), tp)
+        named = [t for t in (tp.with_overrides(batch_invariant=b) for b in (True, False)) if t.execution_label == self.execution]
+        if not named:
+            raise ValueError(f"phi's target declares no batch_invariant and its execution {self.execution!r} is no label of either mode")
+        return named[0]
 
     def request_shapes(self) -> list[tuple[int, int]]:
         """The distinct (LP, T) request shapes of the workload in first-occurrence order (T = max_tokens - 1 decode steps)."""
@@ -345,7 +351,7 @@ def checkpoint_dtype(hf_config: Mapping[str, Any]) -> str | None:
 
 def served_phi(meta: Mapping[str, Any], hf_config: Mapping[str, Any], rank: int = 0) -> Phi:
     """φ of an engine that served, from its run's record ``meta`` (its ``model`` and ``revision``, its ``target`` profile, its
-    ``execution`` label, ``eager`` where it states none, and its ``engine_record``): the model at its pinned config ``hf_config``,
+    ``execution`` label, and its ``engine_record``): the model at its pinned config ``hf_config``,
     with the checkpoint dtype that config states (`checkpoint_dtype`), on the run's target at its execution, at the engine's
     tensor-parallel world at ``rank`` with the engine args class G states and the layout of an FP8 KV cache (`engine_of`, whose
     ValueError it raises); no workload. A served window's registered compiler and the Builds its row dir holds both compile under
@@ -353,7 +359,7 @@ def served_phi(meta: Mapping[str, Any], hf_config: Mapping[str, Any], rank: int 
     tp, engine = engine_of(meta, rank, hf_config)
     dtype = checkpoint_dtype(hf_config)
     return Phi(model={"repo": meta["model"], "revision": meta["revision"], "hf_config": dict(hf_config), **({"dtype": dtype} if dtype else {})},
-               target=dict(meta["target"]), execution=meta.get("execution") or "eager", tp=tp, engine=engine)
+               target=dict(meta["target"]), execution=meta["execution"], tp=tp, engine=engine)
 
 
 def phi_of_serve(serve: Mapping[str, Any], hf_config: str | None = None, target: str | None = None) -> Phi:

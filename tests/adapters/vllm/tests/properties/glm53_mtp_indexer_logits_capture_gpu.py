@@ -12,7 +12,7 @@ schedule, max_model_len, clean_logits=False, indices=None)` (sparse_attn_indexer
 6R rows, the launch `glm53_dsa_capture_gpu`'s decode case runs at 8 rows; here the rows come from vLLM's own flattening.
 
 One GPU process writes `<out>/glm53_mtp_indexer_logits_capture.json`, the property record `glm53_mtp_indexer_logits_capture`
-(`check.property_record`), and each launch's inputs and compared words under `<out>/words/`.
+(`property_record`), and each launch's inputs and compared words under `<out>/words/`.
 
   gate     `fa2_target_capture_gpu.gate`: driver, cc 9.0, 132 SMs; nothing else runs when it fails (exit 3).
   served   vLLM's switches (`glm53_dsa_capture_gpu.served`): DeepGEMM on and importable, not batch invariant; `_use_flattening`
@@ -51,8 +51,8 @@ from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
 from tests.properties import glm53_dsa_capture_gpu as DS
 from tests.properties.capture_run import cc_major
-from verity_vllm.check.property_record import REGISTRY
-from verity_vllm.check.property_record import seal as seal_record
+from tests.properties.property_record import REGISTRY
+from tests.properties.property_record import seal as seal_record
 
 SCHEMA = REGISTRY["glm53_mtp_indexer_logits_capture"].schema
 RECORD = "glm53_mtp_indexer_logits_capture.json"

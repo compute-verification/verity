@@ -8,7 +8,7 @@ from verity.circuits.refs import runs
 from verity_vllm.replay.fold.resolver import Shared, StepContext, spec_label
 from verity_vllm.dispatch.gemm_targets import try_gemm_target_for
 from verity_vllm.dispatch.vocab import vocabulary_for
-from verity_vllm.dispatch.target_profile import DEFAULT_TARGET, TargetProfile
+from verity_vllm.dispatch.target_profile import TargetProfile
 
 X01_SCRATCH_KEY = "x01_num_sms"
 
@@ -18,12 +18,12 @@ def _targets():
     return T
 
 
-def target_of(ctx: StepContext) -> tuple[TargetProfile, bool]:
-    """[X-01] The record's `TargetProfile` — the ONE SM-count fact both builder bets and this resolver pin against.  For a
-    captured log it is the capture host's own device query, recorded by the GPU phase in the run header
-    (`RunHeader.profile["gpu"]`: `verity_vllm.replay.engine_profile.gpu_info` -> `multi_processor_count`, `compute_capability`) and read
-    back through `TargetProfile.from_gpu_document`; a header without a GPU document (synthetic / hand-built logs) keeps
-    `DEFAULT_TARGET`.  Returns (profile, recorded) where `recorded` says the header carried the fact."""
+class UnrecordedTarget(ValueError):
+    """A run header that records no target the fold can read: no declared target and no device document, or a malformed one."""
+
+
+def target_of(ctx: StepContext) -> TargetProfile:
+    """[X-01] The record's `TargetProfile` (`target_of_header` of its run header)."""
     return target_of_header(getattr(ctx, "header", None))
 
 
@@ -35,28 +35,29 @@ def record_device(ctx: StepContext) -> str | None:
     name = gpu.get("name") if isinstance(gpu, dict) else None
     if isinstance(name, str) and name:
         return name
-    tp, recorded = target_of_header(header)
-    return tp.device_name if recorded else None
+    return target_of_header(header).device_name
 
 
 def vocab_kind(ctx: StepContext, role: str, **statics):
     """The Definition the record target's vocabulary binds the Build's `role` to at `statics`: the Build's `ctx.kind`, so a Compute
     over it is the Build's Call."""
-    spec = vocabulary_for(target_of(ctx)[0].numerics_profile).kind(role, **statics)
+    spec = vocabulary_for(target_of(ctx).numerics_profile).kind(role, **statics)
     if spec is None:
         raise ValueError(f"the record target's vocabulary binds no {role!r}")
     return spec
 
 
-def target_of_header(header) -> tuple[TargetProfile, bool]:
-    """`target_of` for a run header."""
+def target_of_header(header) -> TargetProfile:
+    """The target a run header records: the DECLARED profile when the capture recorded one (`profile["target"]`: exact, incl.
+    `flash_attn_version`), else the device document with the layers' reported FA version (`TargetProfile.from_run_profile`);
+    `UnrecordedTarget` where it records neither or a malformed one."""
     try:
-        # the DECLARED profile when the capture recorded one (`profile["target"]`: exact, incl. `flash_attn_version`), else the
-        # device document + the layers' reported FA version (`TargetProfile.from_run_profile`)
-        tp = TargetProfile.from_run_profile(header.profile or {})
-    except (AttributeError, TypeError, ValueError):
-        tp = None
-    return (tp, True) if tp is not None else (DEFAULT_TARGET, False)
+        tp = TargetProfile.from_run_profile(getattr(header, "profile", None) or {})
+    except (TypeError, ValueError) as e:
+        raise UnrecordedTarget(f"the run header's recorded target is malformed: {e}") from None
+    if tp is None:
+        raise UnrecordedTarget("the run header records no target: neither profile.target nor a device document (profile.gpu)")
+    return tp
 
 
 class WeightOnlyCalls:
@@ -67,7 +68,7 @@ class WeightOnlyCalls:
 
     def __init__(self, header, w_idx: int) -> None:
         self.w_idx = w_idx
-        self.issued: dict[tuple, list] | None = {} if target_of_header(header)[0].effective_weight_only_calls() == "once" else None
+        self.issued: dict[tuple, list] | None = {} if target_of_header(header).effective_weight_only_calls() == "once" else None
 
     def key(self, c, rows: list) -> tuple | None:
         if self.issued is None or not rows or not all(isinstance(op, Shared) for op in c.operands):
@@ -106,13 +107,13 @@ def gemm_target_of(ctx: StepContext):
     the family the capture host reported): `(GemmTarget, None)` or `(None, refusal)` — the ONE source of the launch geometry every
     `matmul_kernel_persistent` launch must show (`GemmTarget.launch_config`), shared with Bet A (`bindings.pins.gemm_pins_for`).  The
     selection is recorded once in `ctx.scratch[GEMM_TARGET_SCRATCH_KEY]` for the fold / resolution report."""
-    tp, recorded = target_of(ctx)
+    tp = target_of(ctx)
     fam = header_gemm_arch_family(ctx)
     gt, refusal = try_gemm_target_for(tp.compute_capability, fam)
     if ctx is None or not isinstance(getattr(ctx, "scratch", None), dict):
         return gt, refusal
     rec = ctx.scratch.setdefault(GEMM_TARGET_SCRATCH_KEY, {"target": gt.key if gt else None, "dot": gt.dot if gt else None, "refusal": refusal,
-                                                            "compute_capability": list(tp.compute_capability), "target_recorded": recorded,
+                                                            "compute_capability": list(tp.compute_capability),
                                                             "header_tuned_gemm_arch_family": None if fam is ... else fam,
                                                             "tuned_table_sha256": gt.table_sha256() if gt else None, "launches": 0,
                                                             "basis": "R13 ampere: launch geometry = the registered GEMM target's (verity_vllm.dispatch.gemm_targets)"})
@@ -121,15 +122,13 @@ def gemm_target_of(ctx: StepContext):
 
 
 def pinned_num_sms(ctx: StepContext, profile_pin: int) -> int:
-    """[X-01] The `NUM_SMS` a persistent-GEMM launch must show: the record target's `num_sms` when the header recorded the device
-    (exact — a launch for another GPU on this host is still a pin mismatch), else the profile's own pin (`DEFAULT_TARGET.num_sms`).
+    """[X-01] The `NUM_SMS` a persistent-GEMM launch must show: the record target's `num_sms` (exact — a launch for another GPU on
+    this host is still a pin mismatch); ``profile_pin``, the profile's own, is recorded beside it.
     `NUM_SMS` is the persistent grid size (how many CTAs walk the tile list): every output tile is one f32 accumulator advanced over
     the same ascending 64-wide k tiles whatever the grid, so it is a scheduling parameter of the launch, not a numerical one —
     which is why the value comes from the target and not from the numerics profile.  The choice is counted in
     `ctx.scratch[X01_SCRATCH_KEY]` so the fold / resolution report record which target fact was applied."""
-    tp, recorded = target_of(ctx)
-    if not recorded:
-        return int(profile_pin)
+    tp = target_of(ctx)
     rec = ctx.scratch.setdefault(X01_SCRATCH_KEY, {"pinned": int(tp.num_sms), "source": "RunHeader.profile.gpu.multi_processor_count (TargetProfile.from_gpu_document)",
                                                    "profile_default": int(profile_pin), "compute_capability": list(tp.compute_capability), "launches": 0,
                                                    "basis": "X-01: NUM_SMS = the target's SM count (persistent grid size; scheduling only under BI)"})

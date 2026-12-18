@@ -1,11 +1,11 @@
-"""An epoch's description (`program.predict.epoch_circuit`) as one circuit joined from its ranks
+"""An epoch's description, read back (`epoch_circuit.read`), as one circuit joined from its ranks
 (`verity.commitments.periods.interface.Circuit`), its two levels of blocks, and the map between the two.
 
-`call_map` reads the description alone. Its root calls are the description's units on every rank, a step at a time in step
+`_call_map` reads the description alone. Its root calls are the description's units on every rank, a step at a time in step
 order: within a step each rank's calls keep the order its wires state them in, and of the ranks whose next call reads
 nothing not yet placed, the least rank's goes next, so a call that reads a peer's part of a collective follows that part.
 The calls of a step depend on no later step's, so a root call keeps its place as the epoch grows. Each root call is a
-`Call`: its rank, its engine step, its template and its unit there (the adapter's stage-two block), its Definition, and
+`Call`: its rank, its engine step, its template and its unit there (`replay.epoch_record.StageTwo`), its Definition, and
 each operand's sources (`Source`) as the step's wires state them in full (`wiring.expand`'s ``whole``).
 
 `translate` gives the circuit: each Definition one template, its units rank by rank (rank r's after rank r - 1's, the
@@ -30,7 +30,7 @@ import ast
 import hashlib
 import re
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Any
@@ -42,9 +42,9 @@ from verity.commitments.periods import interface as I
 
 from verity_vllm.base.errors import Refused
 
-from .wiring import expand
+from .epoch_circuit import Description
 
-__all__ = ["WEIGHTS", "Call", "CallMap", "Joined", "Reason", "Refused", "Source", "call_map", "translate"]
+__all__ = ["WEIGHTS", "Call", "CallMap", "Joined", "Reason", "Refused", "Source", "translate"]
 
 _ID = re.compile(r"([A-Za-z][A-Za-z0-9]*_v[0-9]+)(?:\{(.*)\})?", re.S)
 #: a rank's registered value the wires' ``w`` sources read: the weights as the fold lays them out, ``r<rank>/`` before it
@@ -204,43 +204,26 @@ def _source(s: list, rank: int, at: int, place: Mapping[tuple[int, int], int | N
     return Source("unstated", rank, None, str(head)), None
 
 
-def call_map(records: Iterable[Mapping[str, Any]]) -> CallMap:
-    """The description ``records``' root calls and their map (the module's docstring); refusals are listed, not raised."""
-    ranks, templates, segments, wirings, steps, closed = 1, {}, {}, {}, [], set()
-    for r in records:
-        kind = r["kind"]
-        if kind == "header":
-            ranks = int(r["ranks"])
-        elif kind == "template":
-            templates[r["template"]] = r
-        elif kind == "segment":
-            segments[r["segment"]] = r["units"]
-        elif kind == "wiring":
-            wirings[r["wiring"]] = r["items"]
-        elif kind == "step":
-            steps.append(r)
-        elif kind == "boundary":
-            closed.add(int(r["boundary"]) - 1)
+def _call_map(d: Description) -> CallMap:
+    """The description ``d``'s root calls and their map (the module's docstring); refusals are listed, not raised."""
+    ranks, templates = d.ranks, d.templates
     refused: Counter[tuple[int | None, str, str]] = Counter()
     defs: dict[str, Any] = {}
 
     def definition(t: int, rank: int) -> str | None:
-        rec = templates[t]
-        if "gap" in rec:
-            return None
-        tid = rec["id"] if "id" in rec else rec["ids"][rank]
-        if tid not in defs:
+        tid = d.definition(t, rank)
+        if tid is not None and tid not in defs:
             try:
                 fn = _definition(tid)
                 defs[tid] = (descriptor_id(fn), tuple(f.leaves for f in _fields(fn)))
             except (TypeError, ValueError, SyntaxError):
                 defs[tid] = None
-        return tid if defs[tid] is not None else None
+        return tid if tid is not None and defs[tid] is not None else None
 
     calls: list[Call] = []
     roots: dict[tuple[int, int, int], int] = {}
     blocks: dict[int, list[int]] = {}
-    for st in steps:
+    for st in d.steps:
         s, units = int(st["step"]), [(int(t), int(n), int(at)) for t, n, at in st["units"]]
         everyone = ranks * sum(n for _, n, _ in units)
         if not everyone:
@@ -248,7 +231,7 @@ def call_map(records: Iterable[Mapping[str, Any]]) -> CallMap:
         if "wires" not in st:
             refused[(s, "unwired", str(st.get("unwired")))] += everyone
             continue
-        if int(st["block"]) not in closed or int(st["block"]) < 0:
+        if int(st["block"]) not in d.closed:
             refused[(s, "block", f"stage-one block {st['block']} is not closed by a boundary")] += everyone
             continue
         bad = False
@@ -267,7 +250,7 @@ def call_map(records: Iterable[Mapping[str, Any]]) -> CallMap:
             by_id = {definition(t, q): (t, at) for t, _, at in units}
             seen: Counter[int] = Counter()
             mine = []
-            for did, _site, operands, _ in expand(wirings[st["wires"]["wiring"]], segments, st["wires"]["params"], q, whole=True):
+            for did, _site, operands, _ in d.units(st, q, whole=True):
                 if did in by_id:
                     t, at = by_id[did]
                     mine.append((did, operands, (t, at + seen[t])))
@@ -387,13 +370,13 @@ def _by_step(item: tuple[tuple[int | None, str, str], int]) -> tuple:
     return (s is None, s or 0, k, w)
 
 
-def translate(records: Iterable[Mapping[str, Any]], registered: Mapping[str, tuple[int, int]] | None = None,
+def translate(description: Description, registered: Mapping[str, tuple[int, int]] | None = None,
               name: str = "epoch") -> Joined:
-    """The description ``records`` as one circuit joined from its ranks, its partition and its map (the module's
+    """The description as one circuit joined from its ranks, its partition and its map (the module's
     docstring). ``registered``: by rank-qualified name, each registered value's leaves as the wires number them and the
     bits of each. Raises `Refused`, naming every refusal, before building anything a refusal would leave incomplete."""
     registered = dict(registered or {})
-    m = call_map(records)
+    m = _call_map(description)
     calls = m.calls
     refused: Counter[tuple[int | None, str, str]] = Counter({(r.step, r.kind, r.what): r.calls for r in m.refused})
     defs: dict[str, Any] = {}

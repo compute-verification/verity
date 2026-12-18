@@ -2,8 +2,6 @@
   "rule": "ruff (adapters/vllm/ruff.toml)",
   "entries": [
     {"file": "tests/properties/glm53_tp8_allreduce_capture_gpu.py", "kind": "B008", "symbol": "CommTap.__enter__.tap", "detail": "Do not perform function call `getattr` in argument defaults; instead, perform the call within the function, or read the default from a module-level singleton variable"},
-    {"file": "verity_vllm/check/fold_compare.py", "kind": "BLE001", "symbol": "compare_structure", "detail": "Do not catch blind exception: `Exception`", "count": 2},
-    {"file": "verity_vllm/check/fold_compare.py", "kind": "BLE001", "symbol": "compare_subcircuits", "detail": "Do not catch blind exception: `Exception`"},
     {"file": "verity_vllm/dispatch/target_profile.py", "kind": "BLE001", "symbol": "parse_target_arg", "detail": "Do not catch blind exception: `Exception`"}
   ]
 }

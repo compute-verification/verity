@@ -59,7 +59,7 @@ SCALE = (DN + DR) ** -0.5
 
 def _served(ctx: StepContext, scale: float, operation: str = "attention.dense_prefill") -> tuple[tuple, dict]:
     """The record target's two Definitions of `operation` (the new rows' call, the merged context call) and their statics."""
-    fns, kernel = dispatch.kernel(dispatch.dispatch(target_of(ctx)[0].sm_arch, operation, "bf16", "default"))
+    fns, kernel = dispatch.kernel(dispatch.dispatch(target_of(ctx).sm_arch, operation, "bf16", "default"))
     return fns, {"NH": NH, "DN": DN, "DR": DR, "DV": DV, **kernel, "SCALE": scale}
 
 
@@ -107,7 +107,7 @@ class DsaDensePrefill:
             dense[attn] = {}
         elif (node.op != RAGGED_OP and name not in DENSE_PREFILL_OPS) or attn not in dense or dense[attn].get("done"):
             return None
-        why = _targets().recognized(target_of(ctx)[0], "trtllm_ragged", "attention.dense_prefill", "bf16")
+        why = _targets().recognized(target_of(ctx), "trtllm_ragged", "attention.dense_prefill", "bf16")
         if why is not None:
             return unsupported(node, f"MLA dense prefill (a chunk of rows of at most TOPK keys): {why}", op=name)
         st = dense[attn]

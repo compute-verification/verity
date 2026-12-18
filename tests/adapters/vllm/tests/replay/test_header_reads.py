@@ -36,7 +36,7 @@ from verity_vllm.replay.patterns.sampling import (
     header_sampling,
     request_sampling,
 )
-from verity_vllm.replay.patterns.target import header_gemm_arch_family
+from verity_vllm.replay.patterns.target import UnrecordedTarget, header_gemm_arch_family
 from verity_vllm.replay.profiles import gen_ov_sampling_patterns as OV
 from verity_vllm.replay.profiles import vllm_d9105ea80_sm89_eager as PROF
 from verity_vllm.replay.profiles.gen_shared_moe_patterns import (
@@ -150,7 +150,9 @@ def test_the_tuned_gemm_family_is_the_headers_or_unsaid():
 def test_the_all_reduce_settings_and_device_a_capture_recorded():
     def header(profile=None, notes=None):
         return _ctx(profile=profile, notes=notes).header
-    assert allreduce_settings(None) is None and allreduce_settings(header()) is None and capture_device(None) is None
+    assert allreduce_settings(None) is None and allreduce_settings(header()) is None
+    with pytest.raises(UnrecordedTarget, match="records no target"):
+        capture_device(None)
     for tp2 in (*_absent("facts"), *({"facts": d} for d in _absent("parallel_config")), {"facts": {"parallel_config": {"disable_custom_all_reduce": 1}}}):
         assert allreduce_settings(header(notes={"tp2": tp2})) is None, tp2
     assert allreduce_settings(header(notes={"tp2": None})) is None and allreduce_settings(header(notes={})) is None
@@ -164,8 +166,11 @@ def test_the_all_reduce_settings_and_device_a_capture_recorded():
     env, flags = {"NCCL_ALGO": "Ring", "A": "rank"}, {"A": "manifest"}
     got = allreduce_settings(header({"engine_flags": flags}, {"allreduce_settings": {}, "tp2": {"facts": {**facts, "nccl_env": env}}}))
     assert got == tp_allreduce.settings_of(False, {"NCCL_ALGO": "Ring", "A": "manifest"})
-    for profile in (None, *_absent("gpu"), {"gpu": {"compute_capability": [9, 0]}}, {"gpu": {"sms": 132}}):
+    for profile in ({"gpu": {"compute_capability": [9, 0]}}, {"gpu": {"sms": 132}}):
         assert capture_device(header(profile)) is None, profile
+    for profile in (None, *_absent("gpu")):
+        with pytest.raises(UnrecordedTarget, match="records no target"):
+            capture_device(header(profile))
     assert capture_device(header({"gpu": {"compute_capability": [9, 0], "multi_processor_count": 132}})) == tp_allreduce.device_of([9, 0], 132)
     assert capture_device(header({"gpu": {"cc": [9, 0], "sms": 132}})) == tp_allreduce.device_of([9, 0], 132)
     # a header made of a recording's arguments carries no device document: the declared target's card names the device

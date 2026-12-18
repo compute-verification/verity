@@ -7,4 +7,4 @@ What SPOT's compute audit runs on the prover's side and loads neither the adapte
 
 The commands that run an audit on a served run (the template and window audits, the stop audit, the two-stage driver,
 the proved bundle, the prove path and the audit from the records alone) load the adapter, Flock's prover and the
-benchmarks' scripts, so they are under `benchmarks/one_stage/` and `benchmarks/prove_path/` (its README).
+benchmarks' scripts, so they are under `benchmarks/one_stage/`.

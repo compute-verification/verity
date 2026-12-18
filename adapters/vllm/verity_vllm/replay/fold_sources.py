@@ -1,7 +1,6 @@
 """Where the fold compare's values come from: the profile and the folded log (`load_profile`, `fold_log`), the snapshots
 of a capture (`SnapshotStore`) and the checkpoint's words by leaf interval of the weights Record (`WeightSource`, with the tables
-that say which checkpoint tensors a field is).  `fold_compare` hands every name on; other code reads them through it.
-Everything here is torch-free."""
+that say which checkpoint tensors a field is).  Everything here is torch-free."""
 
 from __future__ import annotations
 
@@ -17,7 +16,7 @@ from typing import Any
 import numpy as np
 from verity.circuits.types import Type
 
-from verity_vllm.check.checkpoint_words import (
+from verity_vllm.replay.checkpoint_words import (
     MLA_LAYER_FIELD,
     load_safetensors_words,
     mla_field_words,
@@ -43,7 +42,8 @@ def hf_safetensors_glob(repo: str | None) -> str:
     return str(home / "hub" / f"models--{repo.replace('/', '--')}" / "snapshots" / "*" / "model*.safetensors")
 
 _NP = {"bfloat16": np.uint16, "float16": np.uint16, "float32": np.uint32, "int32": np.uint32, "uint32": np.uint32,
-       "int64": np.uint64, "uint64": np.uint64, "float64": np.uint64, "int8": np.uint8, "uint8": np.uint8, "bool": np.uint8, "int16": np.uint16}
+       "int64": np.uint64, "uint64": np.uint64, "float64": np.uint64, "int8": np.uint8, "uint8": np.uint8, "bool": np.uint8, "int16": np.uint16,
+       "float8_e4m3fn": np.uint8, "float8_e5m2": np.uint8, "float8_e8m0fnu": np.uint8}
 
 
 # --- loaders ----------------------------------------------------------------------------------------------

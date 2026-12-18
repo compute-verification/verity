@@ -29,7 +29,7 @@ def test_zgroup_structure():
 
 @pytest.mark.parametrize("num_sm,added", [(142, {35, 36}), (188, {11, 12, 23, 24, 47, 48}), (132, {16, 33, 34})])
 def test_drain_crosses_every_split_boundary_of_the_devices_sm_count(num_sm, added):
-    from verity_vllm.check.topp_split_probe import DRAIN_BATCHES, drain_batches
+    from tests.circuits.topp_split_probe import DRAIN_BATCHES, drain_batches
     bs = drain_batches(num_sm)
     assert list(bs) == sorted(bs, reverse=True) and set(bs) - set(DRAIN_BATCHES) == added
     for n in range(1, topp_geometry.SPLIT_MAX_BATCH):

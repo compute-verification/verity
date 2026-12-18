@@ -50,7 +50,6 @@ from verity_vllm.replay.patterns import (SiluAndMul, bound_args, find_descendant
                         triton_name, unsupported)
 from verity_vllm.replay.fold.resolver import Compute, Gather, Group, PerRow, Resolution, Shared, StepContext, Transparent, Unsupported
 from verity_vllm.replay.fold.tree import TreeNode
-from verity_vllm.replay.profiles.gen_llama_patterns import GemmLaunchTuned
 from verity_vllm.dispatch.target_profile import TargetProfile
 
 #: The op name prefix of the MoE custom op(s) (`vllm.moe_forward.default`, `vllm.moe_forward_shared.default`).
@@ -123,8 +122,6 @@ FUSED_MOE_NUMERIC_PINS: dict[str, Any] = {"compute_type": "bf16", "use_fp8_w8a8"
 FUSED_MOE_PINS: dict[str, Any] = {"BLOCK_SIZE_M": 64, "BLOCK_SIZE_N": 64, "BLOCK_SIZE_K": 32, "GROUP_SIZE_M": 8}
 FUSED_MOE_NUM_WARPS = 4
 FUSED_MOE_NUM_STAGES = 3
-
-
 
 
 def _root_name(ctx, view, fallback: str) -> str:
@@ -283,7 +280,7 @@ class MoEFusedExperts:
         P = M * TOPK
         ids_flat = _flat(ids, P)
         try:   # the record target's expert GEMM Definitions (`frontend.targets.moe_expert_gemm_spec`): the same selection the builder makes
-            up_spec, down_spec = (T.moe_expert_gemm_spec(target_of(ctx)[0], E, K, N, routed=w) for K, N, w in ((H, 2 * INTER, False), (INTER, H, True)))
+            up_spec, down_spec = (T.moe_expert_gemm_spec(target_of(ctx), E, K, N, routed=w) for K, N, w in ((H, 2 * INTER, False), (INTER, H, True)))
         except T.UnregisteredTarget as e:
             return unsupported(node, f"target has no registered fused-MoE binding: {e}")
         r = self._fused(node, up, ctx, expect_weighted=False, expect_top_k=TOPK, E=E, K=H, N=2 * INTER, P=P)
@@ -379,7 +376,7 @@ class MoEFusedExperts:
         consts = dict(e.constexprs)
         bad = {k: (consts.get(k), v) for k, v in self.fused_pins.items() if consts.get(k) != v}
         if bad or e.num_warps != self.fused_num_warps or e.num_stages != self.fused_num_stages:
-            why = T.moe_tuned_tile_refusal(target_of(ctx)[0], consts.get("BLOCK_SIZE_K"))
+            why = T.moe_tuned_tile_refusal(target_of(ctx), consts.get("BLOCK_SIZE_K"))
             if why is None:
                 return None
             return unsupported(node, "fused_moe_kernel tiling differs from the pinned profile",
@@ -452,7 +449,7 @@ class MoEFusedExpertsPadded(MoEFusedExperts):
         r = super().match(node, ctx)
         if not isinstance(r, Group):
             return r      # None (not the scope) or the Unsupported the pairwise checks produced: identical refusals under both constructions
-        if (dot := T.moe_expert_dot(target_of(ctx)[0])) is not None:
+        if (dot := T.moe_expert_dot(target_of(ctx))) is not None:
             return unsupported(node, f"padded construction on a target whose fused_moe_kernel runs the k16 step {dot.id}: MoeFfnFixedL_v1's "
                                "expert bodies run the Ampere one", dot=dot.id)
         # the padded Definitions register on first use, as vocab.py's kind does
@@ -596,7 +593,7 @@ class MoEFusedExpertsFp8(MoEFusedExperts):
     def _tiling(self, node: TreeNode, launch: TreeNode, ctx: StepContext) -> Unsupported | None:
         """A batch-invariant target's pinned tile (`MoEFusedExperts._tiling`) with SWAP_AB False; otherwise the tuned tile the Build
         accepts (`targets.moe_fp8_tuned_tile_refusal`: cc 9.0, SWAP_AB = `enable_swap_ab`, registered MMAv2/QGMMA step)."""
-        tp = target_of(ctx)[0]
+        tp = target_of(ctx)
         e: Any = launch.enter   # the launch, as the log recorded it
         c = e.constexprs
         if tp.batch_invariant:
@@ -658,7 +655,7 @@ class MoEFusedExpertsFp8(MoEFusedExperts):
         parts: list[Any] = list(r.parts)   # the pairwise Group's parts; the two at `at` are its expert GEMMs' Computes
         at = {p.consumed: i for i, p in enumerate(parts) if isinstance(p, Compute)}
         silu: Any = next(p for p in parts if isinstance(p, Compute) and p.spec.name == "SiluMul")
-        tp = target_of(ctx)[0]
+        tp = target_of(ctx)
         repl: dict[int, tuple[Compute, Compute]] = {}
         for launch, K, N, routed in ((up, H, 2 * INTER, False), (down, INTER, H, True)):
             i = at[(launch.id,)]
@@ -710,15 +707,3 @@ class MoEFusedExpertsFp8Ordered(MoEFusedExpertsFp8):
 MOE_FP8_CONSTRUCTION_PATTERNS = {"indexed-read": MoEFusedExpertsFp8, "indexed-read-ordered": MoEFusedExpertsFp8Ordered}
 
 
-def ov_moe_patterns(config: dict[str, Any], *, gemm_constexprs: dict[str, Any] | None = None, gemm_num_sms: int | None = None,
-                    moe_construction: str | None = None) -> list:
-    """The MoE architecture's patterns, placed BEFORE the base list (the tuned-GEMM specialization must see `o_proj` first; the MoE
-    scope pattern matches the custom op no base pattern knows).  `moe_construction` (None = `TargetProfile.DEFAULT_MOE_CONSTRUCTION`)
-    selects the scope pattern: the workload's DECLARED construction, never inferred.  The tuned GEMM is the
-    target-agnostic `gen_llama_patterns.GemmLaunchTuned` (the record target's table; `gemm_constexprs` is accepted and unused: the
-    delegate `GemmLaunch` pins the target's tiling)."""
-    key = moe_construction or TargetProfile.DEFAULT_MOE_CONSTRUCTION
-    if key not in MOE_CONSTRUCTION_PATTERNS:
-        raise ValueError(f"moe_construction {moe_construction!r} is not one of {sorted(MOE_CONSTRUCTION_PATTERNS)}")
-    tuned = GemmLaunchTuned() if gemm_num_sms is None else GemmLaunchTuned(num_sms=gemm_num_sms)
-    return [tuned, MOE_CONSTRUCTION_PATTERNS[key](config)]

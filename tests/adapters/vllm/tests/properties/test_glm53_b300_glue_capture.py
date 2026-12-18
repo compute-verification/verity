@@ -5,7 +5,7 @@ import numpy as np
 
 from tests.properties import glm53_b300_glue_capture_gpu as X
 from op_circuits.registry import fp8_ds_mla_upconvert as U
-from verity_vllm.check.property_record import REGISTRY
+from tests.properties.property_record import REGISTRY
 
 
 def test_schema_is_registered() -> None:

@@ -4,8 +4,8 @@ RMSNormTriton and TokenSelect Calls are at their versions without dead gates (on
 fused qkv is narrowed to their keys and values (`dead_free`)."""
 from __future__ import annotations
 
-
 import numpy as np
+import pytest
 from verity.circuits.defs import Body, BodyNode, bind
 from verity.circuits.evaluation.reference import evaluate
 from verity.circuits.liveness import dead_gates
@@ -30,7 +30,8 @@ from verity_vllm.compiler.phi import Phi
 TINY: dict = {"model_type": "llama", "architectures": ["LlamaForCausalLM"], "hidden_size": 64, "intermediate_size": 128, "num_attention_heads": 4,
               "num_key_value_heads": 2, "num_hidden_layers": 2, "vocab_size": 256, "rms_norm_eps": 1e-5, "tie_word_embeddings": True,
               "max_position_embeddings": 64, "hidden_act": "silu"}
-PHI = Phi(model={"repo": "org/m", "revision": "r", "hf_config": TINY}, target={"compute_capability": [12, 0], "num_sms": 188})
+PHI = Phi(model={"repo": "org/m", "revision": "r", "hf_config": TINY}, target={"compute_capability": [12, 0], "num_sms": 188},
+          execution="bi-eager")
 
 
 def test_the_dead_free_form_binds_the_top_p_select_to_v3():
@@ -204,3 +205,11 @@ def test_a_narrowed_nodes_call_record_keeps_the_columns_it_computes():
     assert kept_records(body, calls, {}, registered=False)[1] is calls
 
 
+
+
+def test_a_phi_states_its_execution_and_its_mode():
+    doc = PHI.to_json()
+    with pytest.raises(ValueError, match="states no execution"):
+        Phi.from_json({k: v for k, v in doc.items() if k != "execution"})
+    with pytest.raises(ValueError, match="no label of either mode"):
+        Phi.from_json({**doc, "execution": "fast"}).target_profile()

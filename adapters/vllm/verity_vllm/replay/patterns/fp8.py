@@ -158,7 +158,7 @@ class CutlassScaledMmFp8Block:
             return unsupported(node, "cutlass_scaled_mm arguments not bound as expected", args={k: _fmt(v) for k, v in a.items()})
         if bias is not None:
             return unsupported(node, "bias epilogue: ScaledMmFp8Block_v1 has none", bias=repr(bias) if isinstance(bias, ViewDesc) else bias)
-        tp, _recorded = target_of(ctx)
+        tp = target_of(ctx)
         T = _targets()
         try:
             T.fp8_block_dot(tp)
@@ -230,7 +230,7 @@ class DynamicDeepGemmFp8Linear:
         wroots, sroots = ctx.roots_of(w), ctx.roots_of(ws)
         if not any(r.role == "weight" for r in wroots) or not any(r.role == "weight" for r in sroots):
             return unsupported(node, "weight / weight_scale are not checkpoint parameters (weight Roots)", w=repr(w), ws=repr(ws))
-        tp, _recorded = target_of(ctx)
+        tp = target_of(ctx)
         if (kernel := _targets().registered_kernel(tp, "fp8_block_linear")) not in (None, "flashinfer_deepgemm"):
             return unsupported(node, f"fp8_block_linear on cc {tp.capability_str} runs {kernel!r}, whose Definition reads the weight "
                                      "scales as UE8M0 bytes, a field the f32 parameter only derives", K=K, N=N, M=M)
@@ -257,12 +257,12 @@ def _packed_scale_rows(v: ViewDesc, rows: int, nk: int) -> ViewDesc | None:
 
 
 def _mxf8_refusal(ctx: StepContext) -> str | None:
-    return _targets().recognized(target_of(ctx)[0], "deepgemm_mxf8", "linear", "fp8_block128")
+    return _targets().recognized(target_of(ctx), "deepgemm_mxf8", "linear", "fp8_block128")
 
 
 def _mxf8_calls(ctx: StepContext) -> tuple[Any, ...]:
     """The Definitions of the record target's `deepgemm_mxf8` row, in call order (the quantiser, the GEMM); after `_mxf8_refusal`."""
-    row = dispatch.recognize(target_of(ctx)[0].sm_arch, "deepgemm_mxf8", "linear", "fp8_block128")
+    row = dispatch.recognize(target_of(ctx).sm_arch, "deepgemm_mxf8", "linear", "fp8_block128")
     return tuple(dispatch.resolve(c) for c in row.calls)
 
 

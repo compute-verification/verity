@@ -101,13 +101,15 @@ def served_router_gate(ctx: StepContext):
     from op_circuits.registry import bf16_gemm_check
 
     def spec(K: int, N: int, M: int, tier: str):
-        tp = target_of(ctx)[0]
+        tp = target_of(ctx)
         if tier != GATE_CUBLAS:
-            return served_gate_spec(tp, K, N, M, tier)
+            return served_gate_spec(tp, K, N, M, tier, record_device(ctx))
         if T.recognized(tp, "cublas", "linear_f32out", "bf16") is not None:
             return None
         try:
-            route = bf16_gemm_check.default_cublas_route("router", M, K, N, record_device(ctx))
+            if (device := record_device(ctx)) is None:
+                return None
+            route = bf16_gemm_check.default_cublas_route("router", M, K, N, device)
         except KeyError:
             return None
         if route is None:
@@ -133,7 +135,7 @@ class MoEFusedSharedExpertsTrtllm:
         calls = find_descendants(node, lambda n: not n.is_triton and n.op == TRTLLM_OP)
         if not calls:
             return None
-        if (why := T.recognized(target_of(ctx)[0], EXPERTS_KERNEL, "moe_experts", "fp8_block128")) is not None:
+        if (why := T.recognized(target_of(ctx), EXPERTS_KERNEL, "moe_experts", "fp8_block128")) is not None:
             return unsupported(node, why)
         C = self.config
         keys = ("NUM_EXPERTS", "TOPK", "H", "I", "SHARED_I")

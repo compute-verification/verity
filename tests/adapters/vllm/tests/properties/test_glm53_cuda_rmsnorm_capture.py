@@ -10,7 +10,7 @@ from tests import fake_vllm
 from tests.properties import glm53_cuda_rmsnorm_capture_gpu as X
 from op_circuits.numerics import cuda_rmsnorm_rows as R
 from verity_vllm.recorder.env import SERVED_DEFAULTS
-from verity_vllm.check.property_record import REGISTRY, digest_of
+from tests.properties.property_record import REGISTRY, digest_of
 
 
 def _case(kind: str = "rms_norm", m: int = 1, n: int = 6144) -> dict:

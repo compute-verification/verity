@@ -47,6 +47,7 @@ from verity_vllm.replay.fold.resolver import (
 from verity_vllm.replay.fold.tree import step_events
 from verity_vllm.dispatch import targets as T
 from verity_vllm.dispatch.target_profile import TargetProfile
+from tests.replay import SYNTHETIC_TARGET
 
 Q3 = importlib.import_module("verity_vllm.replay.profiles.derived_QWEN3_30B_A3B_tp2")
 C = Q3.C
@@ -175,7 +176,7 @@ def fp8_profile(cls=MoEFusedExpertsFp8Ordered, group: int = G):
 
 
 def _ctx(start: StepStart, *, target: TargetProfile | None = SM120, experts: str | None = TRITON_EXPERTS, profile=None) -> StepContext:
-    prof = {"target": target.to_json()} if target is not None else {}
+    prof = {"target": target.to_json() if target is not None else SYNTHETIC_TARGET}
     if experts is not None:
         prof["backends"] = {"moe_experts_class": experts}
     header = RunHeader("verity-capture/log/v1", "2026-10-03T00:00:00Z", "x", prof, {"repo": Q3.MODEL, "config": {}}, {"requests": []})

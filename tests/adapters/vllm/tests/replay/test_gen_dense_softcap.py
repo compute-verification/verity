@@ -170,7 +170,7 @@ def test_on_the_rtx_pro_6000_a_softcapped_launch_is_the_builders_check_inf_softc
     assert not [r for r in res if isinstance(r, Unsupported)], [r.reason for r in res if isinstance(r, Unsupported)]
     (c0,) = [c for k, v in by_spec(base).items() if k.startswith("Attention_v5{") for c in v]
     (c,) = [c for k, v in by_spec(res).items() if k.startswith("AttentionSoftcap") for c in v]
-    tp = target_of(ctx)[0]
+    tp = target_of(ctx)
     geom = TG.attention_geometry(tp, D, 1, NH, KVH)
     built = vocabulary_for(tp.numerics_profile).kind(
         "attention_dot", T=33, NH=NH, KVH=KVH, D=D, BN=geom["BN"], DOT=geom["DOT"], INV=geom["INV"],

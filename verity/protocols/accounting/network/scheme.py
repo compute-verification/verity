@@ -6,7 +6,6 @@ Its check is the Lean program ``network-period`` alone (`verifier.period_check.a
 
 from __future__ import annotations
 
-import shlex
 from collections.abc import Callable, Mapping
 from fractions import Fraction
 from typing import Any
@@ -140,7 +139,6 @@ NETWORK_ATTESTER = register(Scheme(
     depends=("sampled-proofs",),
     pieces={"workers": S.Launch(
         binds=("gate", "peer"), starts=("gate", "peer"),
-        entry="verity.protocols.accounting.network.scheme:launch_attester",
         executables=(S.Executable("verity/protocols/accounting/network/verifier/lean", "network-period"),
                      S.Executable("verity/protocols/accounting/network/verifier/lean", "network-rows")))},
     answers=S.Lacks("has no piece that answers outside an exchange"),
@@ -155,34 +153,4 @@ NETWORK_ATTESTER = register(Scheme(
                     S.Lacks("not a kernel scheme")),
 ))
 
-ATTESTER_PIECE = "benchmarks/network_traces/attester_piece.py"
-#: what the network attester's front asks of serve-openai: its id-form requests answered in the id form, an id event the
-#: 503-byte payload of the front's 512-byte cells; every other request is answered as before
-ID_FORM = "--protocol ids --id-payload 503"
-#: network attestation's scan class (`attester_piece.V3C_SCAN_CLASS`, w63k4) as served_verdicts.sh's SLOTS,PROMPT,OUTPUTS,
-#: LANES,EVERY
-SCAN_CLASS = "8,32,4,4,16"
-#: the most output tokens a front request asks for (`attester_piece.TOKENS`): its group stays in one execution phase
-FRONT_TOKENS = 4
-
-
-def _attester_hooks(cfg, params, bound, pinned):
-    """The network attester's developer side: its front before the requests (CERTIFIER_FRONT, which the served window
-    runs), whose requests ask for at most the window's steps, so each is in one window, and its piece
-    (``CERTIFIER_CMD``) on the front's own window, which sets no class."""
-    py = ".venv/bin/python"
-    gate = f'--gate {shlex.quote(bound["gate"])} --peer {shlex.quote(bound["peer"])}'
-    tokens = min(FRONT_TOKENS, cfg["workload"]["params"]["window-steps"])
-    return {"SERVE_ARGS": ID_FORM,
-            "CERTIFIER_FRONT": f'{py} {ATTESTER_PIECE} front "$1" "$2" "$3" {gate} --tokens {tokens}',
-            "CERTIFIER_CMD": f'{py} {ATTESTER_PIECE} piece "$@"'}
-
-
-def launch_attester(declaration: Scheme) -> tuple[Any, tuple[str, ...]]:
-    """The network attester's developer piece (its `Launch.entry`): its hooks and the script they run. It launches and
-    collects, and decides no verdict."""
-    return _attester_hooks, (ATTESTER_PIECE,)
-
-
-__all__ = ["ATTESTER_PIECE", "DEFINITIONS", "FRONT_TOKENS", "ID_FORM", "NETWORK_ATTESTER", "SCAN_CLASS", "SETTINGS",
-           "attach", "launch_attester", "output_bits", "settings"]
+__all__ = ["DEFINITIONS", "NETWORK_ATTESTER", "SETTINGS", "attach", "output_bits", "settings"]

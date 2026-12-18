@@ -7,12 +7,11 @@ it, such as the check, a benchmark's runner, Flock's Lean verifier or a configur
 
 ~~~sh
 uv run verity --help
-uv run verity run benchmarks/runs/onsite_full.toml --dry-run
+uv run verity run benchmarks/runs/onsite_list.toml --dry-run
 ~~~
 
-The first prints every subcommand with a line each. The second resolves onsite's eight parties and the
-channels between them and runs nothing: it prints a `PLAN` line for each party, a `CHANNEL` line for each channel, and a
-`DRY` line with the counts and the bindings still missing. Neither needs a GPU.
+The first prints every subcommand with a line each. The second resolves the parties of onsite's list and runs nothing:
+it prints a `PLAN` line for each party and a `DRY` line with what is still unbound. Neither needs a GPU.
 
 ## What it runs
 
@@ -23,30 +22,13 @@ channels between them and runs nothing: it prints a `PLAN` line for each party, 
 | `verity tasks`, `verity graph` | The check as a graph of tasks: listed, or one task run here. |
 | `verity bench NAME` | A benchmark's runner. |
 | `verity calibrate NAME` | A calibration's runner. |
-| `verity run CONFIG` | A configuration's parties on the machines this host stands for (an `--on` for each), and its verdict. Under `--here` this host stands for every machine the configuration places parties on, with the running tree's commit as its program. Remote's and onsite's configurations are in `benchmarks/runs/`; a list's (`verity/config/v1`, `*_list.toml`) runs the list's spec on the loop, each party in a process of its own. |
+| `verity run CONFIG` | A configuration's parties on the machines this host stands for (an `--on` for each), and its verdict. Under `--here` this host stands for every machine the configuration places parties on, with the running tree's commit as its program. The configurations are in `benchmarks/runs/`: a list's (`verity/config/v1`, `*_list.toml`) runs the list's spec on the loop, each party in a process of its own; any other is refused `no-table`, since no table is registered. |
 | `verity config` | Writes, checks or hashes a configuration. |
 | `verity verify proof` | Flock's Lean verifier, with its own arguments. |
 | `verity lean try FILE`, `verity lean deployed` | One Lean file elaborated, the edit loop; the deployed guarantees' rows from the locks. |
 
 In a benchmark's or a calibration's NAME, a `-` stands for a `_`. `verity run`'s options, what it prints and its exit codes are in its module's
 docstring (`verity_cli/run.py`).
-
-## Running a configuration on machines
-
-A configuration names roles, not hosts. Onsite's places the developer's parties on `prover-node`, and the
-auditor's on `gate-host` and `auditor-host`. A bindings file (`--bindings FILE`) gives each party's hosts, addresses and
-gate commands, so binding another host changes no hash. On the developer's node, then on the auditor device:
-
-    verity run benchmarks/runs/onsite_full.toml --on prover-node --bindings BINDINGS --state STATE
-    verity run benchmarks/runs/onsite_full.toml --on auditor-host --state STATE
-
-The gate's sides start when the developer's pieces open them.
-
-Under `--here`, every party runs on this one host, and the record says coins `simulated`, since the challenger shares the
-developer's host. The bindings a party started first writes are bound for the others (`verity_cli/run.py`'s
-docstring); the served table starts none yet, so the gate's still come from `--bindings`:
-
-    verity run benchmarks/runs/onsite_full.toml --here --bindings BINDINGS --state STATE
 
 ## Running a list on the loop
 

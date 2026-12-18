@@ -3,7 +3,7 @@ B300's go/no-go for every link of the served fused-MoE chain, `Fp8GroupQuantUe8m
 (the w13 launch), `SiluMul_v2` (`silu_and_mul`), `Fp8GroupQuantUe8m0_v1` (the activation's quant), `MoeExpertFp8GemmW_v1` (the w2
 launch) and `MoeSum_v1` (`moe_sum`), at GLM-5.3's shapes and at each launch's served tile and DOT (`fp8_moe.launch_dot`).
 
-One GPU process writes `<out>/glm53_block_fp8_capture.json`, the property record `glm53_block_fp8_capture` (`check.property_record`), and
+One GPU process writes `<out>/glm53_block_fp8_capture.json`, the property record `glm53_block_fp8_capture` (`property_record`), and
 prints one line per case and then `GLM53-BLOCK-FP8 GO` or `NO-GO`.  `ok` (GO) = every check below.  The device gate runs first and
 nothing else runs when it fails (exit 3).  vLLM runs at its defaults, as a served GLM-5.3 engine does: `recorder.env.served_defaults`
 clears every switch the process inherited before vLLM is imported, so DeepGEMM is on with its ue8m0 scales, the run is not batch
@@ -128,7 +128,7 @@ from op_circuits.registry import fp8_moe_experts as MX
 from op_circuits.registry import moe as MOE_R
 from op_circuits.registry.fp8_moe import launch_dot as dot_rule
 from verity_vllm.recorder.env import served_defaults
-from verity_vllm.check.property_record import seal as seal_record
+from tests.properties.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/glm53-block-fp8-capture/v4"
 RECORD = "glm53_block_fp8_capture.json"

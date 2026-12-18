@@ -1,4 +1,4 @@
-"""`fold_compare.WeightSource` on an mla-moe weights RecordType: every `dense_layers` / `layers` field reads its own checkpoint layer
+"""`fold_sources.WeightSource` on an mla-moe weights RecordType: every `dense_layers` / `layers` field reads its own checkpoint layer
 (`layers[i]` = `model.layers.{i + FIRST_DENSE}`), fused fields concatenate in vLLM's row order, the f32 router gate widens its
 bf16 tensor and the F32 correction bias is read as is."""
 import json
@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 from verity.circuits.types import Array, RecordType, Tuple, Type
 
-from verity_vllm.check.checkpoint_words import mla_field_words, mla_moe_sources
-from verity_vllm.check.fold_compare import (
+from verity_vllm.replay.checkpoint_words import mla_field_words, mla_moe_sources
+from verity_vllm.replay.fold_sources import (
     _WEIGHT_FIELDS,
     WeightSource,
     _layernorm_family_fields,

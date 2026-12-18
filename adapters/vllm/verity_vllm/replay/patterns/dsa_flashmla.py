@@ -120,7 +120,7 @@ class DsaFlashMlaDecode:
         if page != ms.get("page_table"):
             return unsupported(node, "FlashMLA indices are not its layer's request-index conversion", indices=page,
                                established=ms.get("page_table"))
-        tp = target_of(ctx)[0]
+        tp = target_of(ctx)
         if int(tp.num_sms) not in record_sms():
             return unsupported(node, f"GLM-5.3 FlashMLA split plan is pinned to the record target's "
                                      f"{' or '.join(map(str, record_sms()))}-SM launch", num_sms=tp.num_sms)

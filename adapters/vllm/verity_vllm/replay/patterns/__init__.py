@@ -68,6 +68,7 @@ from verity_vllm.replay.patterns.target import (
     GEMM_TARGET_SCRATCH_KEY,
     X01_SCRATCH_KEY,
     gemm_target_of,
+    record_device,
     target_of,
     vocab_kind,
 )
@@ -90,7 +91,7 @@ __all__ = [
     "SCRATCH_INT_FILLS", "TokenSelectArgmax", "TokenSelectGumbelTopP", "TokenSelectGumbelTwoStage",
     "TransparentAten", "TransparentGroup", "TransparentTritonMetadata", "X01_SCRATCH_KEY", "_check_pins", "_fmt",
     "_group_compute", "_positions_ok", "as_float", "as_slot_rows", "as_weight_view", "attribution_for", "base_op", "bound_args",
-    "classify_transparent", "dsa_patterns", "find_descendants", "first", "fuse_bias_adds", "gemm_target_of",
+    "classify_transparent", "dsa_patterns", "find_descendants", "first", "fuse_bias_adds", "gemm_target_of", "record_device",
     "hint_of", "is_int", "is_row_major", "kv_group_of", "kv_layer_of", "kv_slots", "members", "op_name", "schema_param_names",
     "scope_transparents", "split_heads", "sub_rows", "target_of", "triton_name", "unsupported", "vocab_kind", "widened_source",
 ]

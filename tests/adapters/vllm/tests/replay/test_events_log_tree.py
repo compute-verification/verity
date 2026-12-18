@@ -23,7 +23,7 @@ from verity_vllm.replay.events import (
     to_json,
     views_in,
 )
-from verity_vllm.replay.fold.tree import build_trees, op_histogram, step_events
+from verity_vllm.replay.fold.tree import build_trees, step_events
 from verity_vllm.replay.log import (
     LogWriter,
     read_log,
@@ -118,7 +118,6 @@ def test_split_steps_and_trees():
                                              "vllm.model_executor.layers.batch_invariant.matmul_kernel_persistent"]
     assert attn.children[1].is_triton and attn.ids() == {10, 11, 12}
     assert [v.alloc for v in attn.output_views()] == [1]
-    assert op_histogram(se.roots)["_C.reshape_and_cache_flash.default"] == 1
     pre1, s1 = groups[1]
     se1 = step_events(s1)
     assert se1.links[0].value == 42 and se1.roots == []

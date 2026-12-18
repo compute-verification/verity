@@ -85,7 +85,7 @@ class AttentionScope:
         fa = fas[0]
         # the FA library the launch went to must be the record target's EFFECTIVE version (`TargetProfile.flash_attn_version`,
         # else vLLM's selector default for the capability): the FA2 and FA3 ops bind different registered chains (`frontend.targets`).
-        tp = target_of(ctx)[0]
+        tp = target_of(ctx)
         fa_v = tp.effective_flash_attn_version()
         op_v = flash_attn_op_version(fa.op)
         if op_v is not None and op_v != fa_v:

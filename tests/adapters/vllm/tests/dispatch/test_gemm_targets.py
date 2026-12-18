@@ -293,3 +293,10 @@ def test_profile_mismatches_checks_the_applied_family():
     ada_applied = {**applied, "compute_capability": [8, 9], "num_sms": 128, "tuned_gemm_arch_family": "ada"}
     assert profile_mismatches(DEFAULT_TARGET, ada_applied) == []
     assert any("tuned_gemm_arch_family" in m for m in profile_mismatches(DEFAULT_TARGET, {**ada_applied, "tuned_gemm_arch_family": None}))
+
+
+def test_a_target_registering_no_dsa_kernels_is_refused_by_name():
+    rtx = TargetProfile(compute_capability=(12, 0), num_sms=188, batch_invariant=False)
+    for read in (lambda: TG.mqa_logits_spec(rtx, 7, 32, 128), lambda: TG.fp8_weight_scale_layout(rtx)):
+        with pytest.raises(TG.UnregisteredTarget, match="no registered"):
+            read()

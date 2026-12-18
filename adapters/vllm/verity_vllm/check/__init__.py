@@ -1,2 +1,1 @@
-"""Completeness checks: a capture's Calls evaluated on their operands and held to their results (`call_match`, `call_eval`),
-the checkpoint's words and weights, and the GPU property records."""
+"""Completeness checks: every Call of a capture evaluated on its captured operands and held to its results (`call_match`)."""

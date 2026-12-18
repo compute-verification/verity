@@ -5,17 +5,10 @@ and the versions and host documents.
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
-import importlib.metadata as md
 import json
-import os
-import sys
-import time
-from pathlib import Path
 from typing import Any
 
-import numpy as np
 import torch
 
 from verity_vllm.replay import engine_profile as prof
@@ -32,9 +25,6 @@ from verity_vllm.models.cases import ACCEPTED
 from verity_vllm.base.schema_ids import PROFILE_FALLBACK_SCHEMA
 
 __all__ = ["model_config_subset", "profile_manifest"]
-
-ACCEPTED_PROFILE_ID = ACCEPTED["B0"]["profile_id"]
-ACCEPTED_RECORD = ACCEPTED["B0"]["record"]
 
 
 def profile_manifest(engine: Engine, *, adapter_revision: str, wheel_sha256: str | None, vllm_commit: str | None,
@@ -183,67 +173,3 @@ def model_config_subset(engine: Engine) -> dict:
     return out
 
 
-def host_doc() -> dict:
-    """CPU-side facts that bound the observer's Python cost and would otherwise confound overhead ladders across pods:
-    the CPU model, the visible/quota cores, the kernel clocksource, and the measured cost of one `time.perf_counter()` read.
-    On an `acpi_pm` host a clock read is a ~8 µs syscall (vs ~25 ns with `tsc`/`kvm-clock`), and the hook reads the clock
-    four times per recorded call (M6 report, addendum)."""
-    doc: dict[str, Any] = {"nproc": os.cpu_count()}
-    try:
-        for line in Path("/proc/cpuinfo").read_text().splitlines():
-            if line.startswith("model name"):
-                doc["cpu"] = line.split(":", 1)[1].strip()
-                break
-    except (OSError, ValueError):
-        pass
-    try:
-        q = Path("/sys/fs/cgroup/cpu.max").read_text().split()
-        doc["cpu_quota"] = None if q[0] == "max" else float(q[0]) / float(q[1])
-    except (OSError, IndexError, ValueError, ZeroDivisionError):
-        pass
-    with contextlib.suppress(OSError, ValueError):
-        doc["clocksource"] = Path("/sys/devices/system/clocksource/clocksource0/current_clocksource").read_text().strip()
-    n = 20000
-    t0 = time.perf_counter()
-    for _ in range(n):
-        time.perf_counter()
-    doc["clock_read_us"] = round((time.perf_counter() - t0) / n * 1e6, 3)
-    return doc
-
-
-def versions_doc(engine: Engine | None = None) -> dict:
-    def ver(name: str) -> str | None:
-        try:
-            return md.version(name)
-        except md.PackageNotFoundError:
-            return None
-
-    import triton
-    import vllm
-
-    doc = {"torch": torch.__version__, "cuda": torch.version.cuda, "triton": triton.__version__, "vllm": vllm.__version__,
-           "python": sys.version.split()[0], "numpy": np.__version__, "flashinfer": ver("flashinfer-python"),
-           "transformers": ver("transformers")}
-    try:
-        props = torch.cuda.get_device_properties(0)
-        doc["gpu"] = {"name": props.name, "cc": f"{props.major}.{props.minor}", "sms": int(props.multi_processor_count)}
-    except (AssertionError, RuntimeError, torch.cuda.DeferredCudaCallError):
-        pass
-    doc["host"] = host_doc()
-    if engine is not None:                    # the effective LLM(**kw) of this run (CLI overrides included)
-        doc["engine_kwargs"] = {k: v for k, v in engine.kwargs.items() if k not in ("model", "tokenizer") and isinstance(v, (int, float, str, bool, type(None)))}
-        # capture/versions.json is the global match's second engine-fact source (record_engine_facts: every location must
-        # agree): the RESOLVED async_scheduling, the same read-back the RunHeader.profile carries -- never the requested kwarg (usually absent)
-        doc["engine_kwargs"]["async_scheduling"] = resolved_async_scheduling(engine.llm)
-        # the execution the workload DECLARED and the one the engine REALISES (vllm_config read-back), in every
-        # run header that goes through this engine (Match capture/control, Commit control+treatment = the same engine object): the finalizer
-        # compares `effective_execution.execution_label` with the row id and the Program's applicability.
-        doc["declared_execution"] = getattr(engine, "execution", None)
-        doc["effective_execution"] = getattr(engine, "effective", None)
-    try:
-        export = Path("EXPORT.json")
-        if export.exists():
-            doc["export"] = json.loads(export.read_text())
-    except (OSError, ValueError):
-        pass
-    return doc

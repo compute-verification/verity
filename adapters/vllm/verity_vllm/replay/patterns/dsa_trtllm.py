@@ -164,7 +164,7 @@ class DsaTrtllmSparseMla:
         if page_id is None or page_id != ms.get("page_table"):
             return unsupported(node, "trtllm-gen MLA page table is not the conversion's output", page_table=repr(bt),
                                established=ms.get("page_table"))
-        tp = target_of(ctx)[0]
+        tp = target_of(ctx)
         why = _targets().recognized(tp, "trtllm_gen", "attention.sparse_mla", "fp8_kv" if fp8 else "bf16")
         if why is not None:
             return unsupported(node, why)

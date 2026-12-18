@@ -1,7 +1,6 @@
 {
   "rule": "P8 (model and target facts live in their homes)",
   "entries": [
-    {"file": "verity_vllm/check/fold_compare.py", "kind": "layer-class", "symbol": "compare_boundary", "detail": "RMSNorm"},
     {"file": "verity_vllm/dispatch/gemm_targets.py", "kind": "gpu", "symbol": "<module>", "detail": "a100"},
     {"file": "verity_vllm/dispatch/gemm_targets.py", "kind": "gpu", "symbol": "<module>", "detail": "h100"},
     {"file": "verity_vllm/dispatch/gemm_targets.py", "kind": "gpu", "symbol": "<module>", "detail": "l40s", "count": 2},
