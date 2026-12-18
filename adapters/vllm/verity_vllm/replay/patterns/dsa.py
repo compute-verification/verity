@@ -21,10 +21,7 @@ from verity.circuits.defs import bind
 from op_circuits.registry import dsa, dsa_topk_mask
 from op_circuits.registry.boolean_rope import RoPEHeadGptJV2
 from op_circuits.registry.dsa_norm import DsaRMSNorm
-from op_circuits.registry.sparse_mla_split import (
-    SparseMlaSplit,
-    launch_num_splits,
-)
+from op_circuits.registry.sparse_mla_split import SparseMlaSplit, launch_num_splits
 from verity_vllm.replay.events import TritonLaunch, ViewDesc
 from verity_vllm.replay.patterns import draft
 from verity_vllm.replay.patterns.collectives import TpFusedAllReduceRmsNorm
