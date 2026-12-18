@@ -49,11 +49,16 @@ def predict_workload(phi: Phi, comps: dict | None = None) -> dict:
     return {"digest": wl.digest, "function": wl.fn.id[:300], "n_root_nodes": len(wl.program.root.body.nodes), "lag": wl.lag}
 
 
+
+def request_id_of(index: int) -> str:
+    """A request's id in every Program and record: `r<k>`, k its 0-based position in the workload manifest."""
+    return f"r{int(index)}"
+
+
 def workload_program(phi: Phi, comps: dict | None = None):
     """GP-01's composition (`program.workload.WorkloadProgram`) over the predicted request components, manifest order, with the
     lag the declared target resolves (`TargetProfile.lag()`); `comps` holds components already built (`request_component`), by
     (LP, T), so a caller that has each request's Program need not hold them all."""
-    from verity_vllm.pipeline.global_program import request_id_of
     reqs = phi.requests
     if any(int(r.get("n") or 1) != 1 for r in reqs):
         raise Unexpressible("a request with n > 1 (parallel sampling) in the workload")

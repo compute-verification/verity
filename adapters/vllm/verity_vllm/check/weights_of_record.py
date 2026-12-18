@@ -127,13 +127,50 @@ def rank_composer(*, checkpoint_dir: str, checkpoints_manifest: str | None = Non
     return lambda name, shape, bits: compose(name, shape, bits, ck, world=world, rank=rank)[0]
 
 
+def _parse_struct(type_str: str) -> list[tuple[str, int, list[int], int]]:
+    """`{a: Array<3,Array<2,Value<16>>>, b: Array<4,Value<16>>}` -> [(name, element count, shape, value bits)] in declaration order."""
+    s = type_str.strip()
+    if not (s.startswith("{") and s.endswith("}")):
+        raise ValueError("weights parameter is not a struct type")
+    body, fields, depth, buf = s[1:-1], [], 0, ""
+    for ch in body:
+        if ch == "<":
+            depth += 1
+        elif ch == ">":
+            depth -= 1
+        if ch == "," and depth == 0:
+            fields.append(buf)
+            buf = ""
+        else:
+            buf += ch
+    if buf.strip():
+        fields.append(buf)
+    out = []
+    for f in fields:
+        name, _, ty = f.strip().partition(":")
+        ty = ty.strip()
+        shape, rest, bits = [], ty, 0
+        while rest.startswith("Array<"):
+            n, _, rest = rest[len("Array<"):].partition(",")
+            shape.append(int(n))
+            rest = rest.strip()
+            if rest.endswith(">"):
+                rest = rest[:-1]
+        if rest.startswith("Value<"):
+            bits = int(rest[len("Value<"):].rstrip(">").rstrip(">"))
+        count = 1
+        for dim in shape:
+            count *= dim
+        out.append((name.strip(), count, shape, bits))
+    return out
+
+
 def program_weight_fields(inst: dict[str, Any]) -> list[tuple[str, list[int], int]]:
     """(field, shape, value bits) for every field of the Program's `weights` struct parameter, in declaration order."""
-    from verity_vllm.check.replay.index import parse_struct
     wparam = next((t for n, t in inst.get("params", []) if n == PARAM), None)
     if not wparam or not str(wparam).startswith("{"):
         return []
-    return [(name, shape, bits) for name, _count, shape, bits in parse_struct(str(wparam))]
+    return [(name, shape, bits) for name, _count, shape, bits in _parse_struct(str(wparam))]
 
 
 def _fields(record: dict[str, Any]) -> list[dict[str, Any]]:

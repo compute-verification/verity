@@ -510,10 +510,9 @@ def compile_steps(registered: Registered, advice: Any, ingress: Any, *, salt: by
     `named`: each Program with what its Build says beside it, as its trace would (`Compiled.named`, `naming.write_build`), or
     `Unexpressible` where the naming doesn't reach it. `recompute_hits`: a request's prefix-cache hit is its Program's to compute,
     never another request's KV it reads (module docstring). The cyclic collector is off throughout (`cyclic_gc_off`, at the end)."""
-    from verity_vllm.pipeline.global_program import request_id_of
     from verity_vllm.program import workload as W
 
-    from .score import request_component
+    from .score import request_component, request_id_of
     adv = advice_of(registered, advice, record)
     plan = _plan(registered, adv, ingress, partial, salt, recompute_hits)
     built: dict[str, Any] = {}

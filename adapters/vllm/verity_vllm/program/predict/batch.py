@@ -118,10 +118,9 @@ def workload_labels(wl: Any, checked: frozenset[int] = frozenset()) -> tuple[tup
 
 
 def _workload(phi: Phi, shapes: list[tuple[int, int]], policy: dict) -> Any:
-    from verity_vllm.pipeline.global_program import request_id_of
     from verity_vllm.program import workload as W
 
-    from .score import request_component
+    from .score import request_component, request_id_of
     ids = [request_id_of(i) for i in range(len(shapes))]
     pq = Phi.from_json({**phi.to_json(), "sampling": {**policy, "rid": rid_of_ids(ids)} if policy["kind"] == "stochastic" else policy})
     comps = {s: request_component(build_program(pq, "request", LP=s[0], T=s[1])) for s in dict.fromkeys(shapes)}

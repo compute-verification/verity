@@ -125,11 +125,9 @@ def engine_kwargs(cp: dict[str, Any], *, replay: bool, seed: int, enforce_eager:
     ``parallelism.tensor_parallel_size``) is a declared serving flag: the model is sharded over that
     many GPUs (vLLM's multiprocess executor; the engine core stays in-process). The key is absent at 1 so
     earlier profile ids are unchanged.
-    ``replay`` is False at every call and True is refused: there is no replay engine, the replay
-    evaluates a Build (``check/replay``)."""
+    ``replay`` is False at every call and True is refused: there is no replay engine."""
     if replay:
-        raise ValueError("engine_kwargs(replay=True): there is no replay engine; the replay evaluates a Build (check/replay), "
-                         "so an engine is built with replay=False")
+        raise ValueError("engine_kwargs(replay=True): there is no replay engine; an engine is built with replay=False")
     kw: dict[str, Any] = {
         "model": cp["local_path"],
         "tokenizer": cp["local_path"],
