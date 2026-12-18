@@ -17,7 +17,7 @@ traces it holds its compiled digests to),
 reads them), `window_lowering` (a slot's class Program lowered node by node into its units), `window_builder` (its proof
 blocks), `window_cut` (it cut at its linears, given Pearl+'s tables), `window_rows` (its units given their output rows from
 a served window's values), `scan_state` (the network attester's scan state as a class's Programs read it),
-`inference_blocks` (its partition into inference blocks, a private table) and `window_weights` (its registered weights)
+`window_weights` (its registered weights)
 with `weights_tie` (`verity-vllm weights-tie`: the checkpoint tie of the committer's registration of them), `block_counts`
 (`verity-vllm block-counts`: a day's inference blocks counted from its windows' circuit records and judged against the day's
 declared numbers) and `step_needs` (what `dsa` calls for one served engine step at its launch, each refusal counted in its place).
