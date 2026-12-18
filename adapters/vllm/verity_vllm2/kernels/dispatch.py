@@ -168,7 +168,7 @@ CHOICES: tuple[Choice, ...] = (*_blackwell_datacenter("sm_103a"), *_blackwell_da
 def needs(configuration: Configuration, model: Model) -> tuple[tuple[Operation, str], ...]:
     """Every (operation, format) serving ``model`` on ``configuration`` computes, in first use; seeded sampling and
     verification are resolved when a step needs them."""
-    weights = model.weights.dtype if model.weights.block is None else f"fp8_block{model.weights.block[0]}"
+    weights = model.weights.format
     kv = configuration.kv_cache_dtype
     out: list[tuple[Operation, str]] = [(O.EMBEDDING, BF16), (O.RMSNORM, BF16), (O.ADD_RMSNORM, BF16)]
     for layer in (*model.layers, *((model.draft,) if model.draft is not None else ())):

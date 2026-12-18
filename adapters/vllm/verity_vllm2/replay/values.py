@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
-from typing import Protocol
+from functools import partial
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -40,17 +41,12 @@ def instance_values(instance: Instance, plan: StepPlan, alignment: Alignment, re
         raise Refused("unsupplied", f"step {instance.step} rank {instance.rank} launch {instance.launch} call "
                                     f"{instance.call} is not in the alignment of step {alignment.step} rank "
                                     f"{alignment.rank}")
-    planned = plan.launches[cid.rank][cid.launch]
-    call, sources = planned.launch.calls[cid.call], planned.sources[cid.call]
+    call = plan.launches[cid.rank][cid.launch].launch.calls[cid.call]
     inputs: dict[str, np.ndarray] = {}
-    for port in _inputs(call.definition, call.statics):
-        place, pieces = call.inputs[port], sources[port]
-        if all(isinstance(p, Weights) for p in pieces):
-            continue
-        if isinstance(place, Arg):
-            inputs[port] = _port(reader.read(cid.launch, place.argument, False), place, call.rows)
-        else:
-            inputs[port] = np.concatenate([_written(plan, p, reader) for p in pieces if isinstance(p, Output)])
+    for port, read in _reads(plan, cid).items():
+        place = call.inputs[port]
+        inputs[port] = _port(reader.read(*read), place, call.rows) if isinstance(place, Arg) else \
+            np.concatenate([_written(plan, p, reader) for p in read])
     outputs = {port: _port(reader.read(cid.launch, place.argument, True), place, call.rows).ravel()
                for port, place in call.outputs.items()}
     return {k: v.ravel() for k, v in inputs.items()}, outputs
@@ -61,16 +57,9 @@ def keep(plan: StepPlan, asked: Collection[CallId]) -> tuple[frozenset[Moment], 
     0: what the second engine keeps of the step."""
     out: list[set[Moment]] = [set() for _ in plan.launches]
     for cid in asked:
-        planned = plan.launches[cid.rank][cid.launch]
-        call, sources = planned.launch.calls[cid.call], planned.sources[cid.call]
-        for port in _inputs(call.definition, call.statics):
-            place, pieces = call.inputs[port], sources[port]
-            if all(isinstance(p, Weights) for p in pieces):
-                continue
-            if isinstance(place, Arg):
-                out[cid.rank].add((cid.launch, place.argument, False))
-            else:
-                out[cid.rank].update(_moment(plan, p) for p in pieces if isinstance(p, Output))
+        call = plan.launches[cid.rank][cid.launch].launch.calls[cid.call]
+        for port, read in _reads(plan, cid).items():
+            out[cid.rank].update((read,) if isinstance(call.inputs[port], Arg) else map(partial(_moment, plan), read))
         out[cid.rank].update((cid.launch, place.argument, True) for place in call.outputs.values())
     if out:
         out[0].update(_moment(plan, p) for pieces in plan.emits.values() for p in pieces)
@@ -87,6 +76,20 @@ def emitted(plan: StepPlan, request: int, reader: Reader) -> tuple[int, ...]:
             raise Refused("unsupplied", f"step {plan.step}: request {request}'s token is {value.size} words")
         out.append(int(value[0]))
     return tuple(out)
+
+
+def _reads(plan: StepPlan, cid: CallId) -> dict[str, Any]:
+    """Each input port of call ``cid`` that is a value of its block: an argument's moment at the launch's start, or a
+    wired port's pieces, each read at its writer's end. A registered port is no value of the block."""
+    planned = plan.launches[cid.rank][cid.launch]
+    call, sources = planned.launch.calls[cid.call], planned.sources[cid.call]
+    out: dict[str, Any] = {}
+    for port in _inputs(call.definition, call.statics):
+        place, pieces = call.inputs[port], sources[port]
+        if not all(isinstance(p, Weights) for p in pieces):
+            out[port] = (cid.launch, place.argument, False) if isinstance(place, Arg) else \
+                tuple(p for p in pieces if isinstance(p, Output))
+    return out
 
 
 def _moment(plan: StepPlan, piece: Output) -> Moment:

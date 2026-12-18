@@ -44,6 +44,11 @@ class WeightFormat:
     dtype: Literal["bfloat16", "float16"]
     block: tuple[int, int] | None
 
+    @property
+    def format(self) -> str:
+        """The dispatch format of a quantized linear's weights: ``dtype``, or ``fp8_block<rows>``."""
+        return self.dtype if self.block is None else f"fp8_block{self.block[0]}"
+
 
 @dataclass(frozen=True, kw_only=True)
 class Attention:

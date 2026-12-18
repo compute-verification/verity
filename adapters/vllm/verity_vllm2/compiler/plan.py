@@ -200,16 +200,6 @@ def _cols(offset: int, width: int, stride: int = 0, count: int = 1) -> Columns:
     return Columns(offset=offset, width=width, stride=stride or width, count=count)
 
 
-def weight_format(model: Model) -> str:
-    """The dispatch format of a quantized linear's weights: their dtype, or ``fp8_block<rows>`` for block scales."""
-    w = model.weights
-    if w.block is None:
-        return w.dtype
-    if w.block[0] != w.block[1]:
-        raise Refused("undescribed-model", f"float8 weights scaled in blocks of {w.block}")
-    return f"fp8_block{w.block[0]}"
-
-
 def _embedding(model: Model, out: str) -> list[Op]:
     ops = [Op(operation=Operation.EMBEDDING, module="model.embed_tokens", format=BF16,
               features=(model.vocab_rows, model.hidden), layer=None, reads={"tokens": _r("tokens")},
@@ -244,7 +234,7 @@ def _sparse_mla(model: Model, a: SparseMLA, p: str, layer: int, kv: str, index: 
     """Multi-head latent attention over the keys its indexer selects; ``index`` is False where the layer reads the
     selection an earlier layer or pass made. The norms, the cache writes and the query's rope are the launch groups the
     card fuses them into."""
-    wf, H, ID, IH = weight_format(model), model.hidden, a.indexer.dim, a.indexer.heads
+    wf, H, ID, IH = model.weights.format, model.hidden, a.indexer.dim, a.indexer.heads
     QL, W, NOPE, R, NH = a.q_latent, a.kv_latent + a.rope, a.nope, a.rope, a.heads
 
     op = _at(layer)
@@ -280,7 +270,7 @@ def _sparse_mla(model: Model, a: SparseMLA, p: str, layer: int, kv: str, index: 
 
 
 def _attention(model: Model, a: Attention, p: str, layer: int, kv: str) -> list[Op]:
-    wf, H, D = weight_format(model), model.hidden, a.head_dim
+    wf, H, D = model.weights.format, model.hidden, a.head_dim
     q, k, v = _cols(0, a.heads * D), _cols(a.heads * D, a.kv_heads * D), _cols((a.heads + a.kv_heads) * D,
                                                                                 a.kv_heads * D)
 
@@ -306,7 +296,7 @@ def _ffn(model: Model, f: MLP | MoE, p: str, layer: int) -> list[Op]:
     """The block after attention. An MoE's order is vLLM's with the shared experts on the main stream: the gate, the
     shared experts, the routed experts (their selection first), their sum, and the sum across ranks where the block
     makes it."""
-    wf, H = weight_format(model), model.hidden
+    wf, H = model.weights.format, model.hidden
 
     op = _at(layer)
     if isinstance(f, MLP):
@@ -696,7 +686,7 @@ def scales(dispatch: Dispatch, model: Model) -> ScaleLayout:
     checkpoint's f32 blocks."""
     if model.weights.block is None:
         return ScaleLayout.F32_BLOCKS
-    kernel = dispatch.kernel(Operation.LINEAR, weight_format(model))
+    kernel = dispatch.kernel(Operation.LINEAR, model.weights.format)
     return kernel.scales if isinstance(kernel, Held) else ScaleLayout.F32_BLOCKS
 
 
