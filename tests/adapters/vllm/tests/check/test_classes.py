@@ -119,7 +119,6 @@ def test_integer_metadata_is_the_records_or_read_by_none_and_from_request_values
                          *call(34, "aten.mm.default", [view(31, 3, "int64"), view(32, 3, "int64")], view(34))])
     assert value_class(valued, 31, "outs") == {"kind": "gap", "as": "metadata",
                                                "why": "an integer computed from request values, which no Definition states"}
-    assert R._staged(valued, {"values": [(31, "outs")]})[0]["31:outs"]["kind"] == "gap"
     assert value_class(valued, 32, "outs")["as"] == "gather"
     assert value_class(valued, 33, "outs")["of"] == "read by none" and metadata_gaps(valued, 1) == {"aten.add.Tensor": 1}
 
@@ -128,10 +127,6 @@ def test_a_value_staged_for_a_later_call_is_that_calls_and_a_compute_answers_its
     rec = recorded()
     got = value_class(rec, 21, "args.out")
     assert got["kind"] == "call" and got["as"] == "staged" and [m["event"] for m in got["calls"]] == [22]
-    values, staged = R._staged(rec, {"values": [(21, "args.out")]})
-    assert list(staged) == [21] and values["21:args.out"] == {"kind": "call", "as": "staged"}
-    one, picked = R._pick(rec, 21, 0, staged)
-    assert one == {"kind": "call", "op": "stats", "as": "staged", "definition": "Gemm_v1", "of": 1} and picked is CALLS[1]
     assert value_class(rec, 21, "args.x") == {"kind": "staged", "as": "noop",
                                               "why": "staged for a Call, and no later Call of the step is handed it"}
     assert [m["event"] for m in rec.produced(10)["calls"]] == [10]
