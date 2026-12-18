@@ -133,9 +133,13 @@ class VllmApi(Protocol):
         """In a worker: each layer's KV cache view and the buffer's blocks."""
         ...
 
-    def engine(self, configuration: Configuration, settings: Mapping[str, Any]) -> Any:
-        """vLLM built from ``configuration`` with ``settings`` over its engine settings, in this process. Refused
+    def arguments(self, configuration: Configuration) -> dict[str, Any]:
+        """vLLM's engine arguments for ``configuration``, without its capture sizes. Refused
         ``configuration-malformed`` for an engine setting vLLM has no argument for."""
+        ...
+
+    def engine(self, arguments: Mapping[str, Any]) -> Any:
+        """vLLM built in this process from ``arguments``."""
         ...
 
     def core(self, llm: Any) -> Any: ...

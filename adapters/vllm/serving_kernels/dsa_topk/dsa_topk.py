@@ -153,11 +153,17 @@ _KERNELS: dict[str, Any] = {}
 
 
 def kernels() -> dict[str, Any]:
-    """The Triton kernels (`dsa_topk_kernels`), imported on first use: importing this module needs no Triton."""
+    """The Triton kernels (`dsa_topk_kernels`, beside this file), imported on first use: importing this module needs
+    no Triton."""
     if not _KERNELS:
-        import importlib
+        import importlib.util
+        import sys
 
-        mod = importlib.import_module("dsa_topk_kernels")
+        spec = importlib.util.spec_from_file_location("dsa_topk_kernels", Path(__file__).with_name("dsa_topk_kernels.py"))
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
         _KERNELS.update({name: getattr(mod, name) for name in KERNELS})
     return _KERNELS
 
@@ -618,7 +624,7 @@ def register() -> None:
     if mode == EXT_MODE:
         if not ext_setting():
             raise ValueError(f"{ENV}={EXT_MODE} reads the canonical selectors' build from {EXT_ENV}: set it "
-                             "(benchmarks/dsa_topk/build_ext.py --out DIR)")
+                             "(adapters/vllm/serving_kernels/dsa_topk/build_ext.py --out DIR)")
         ext = extension(ext_setting())
     canon = install(canon=Canon(**MODES[mode]), ext=ext)
     if log:

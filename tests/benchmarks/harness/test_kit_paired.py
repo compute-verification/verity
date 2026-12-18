@@ -60,11 +60,3 @@ def test_paired_refuses_reps_that_dont_pair_a_stock_rep_of_no_cost_and_a_confide
     for confidence in (0, 1, 95, -0.5):
         with pytest.raises(ValueError, match="between 0 and 1"):
             kit.paired([1.0], [1.0], confidence)
-
-
-def test_overhead_paired_is_the_kits_by_overheads_name_until_serving_cost_names_the_kit():
-    from verity_bench import overhead
-
-    arm, stock = [2.0, 2.1, 1.9] * 7, [1.0] * 21
-    assert overhead.paired(arm, stock) == kit.paired(arm, stock)
-    assert overhead.paired.__module__ == "verity_bench.overhead"

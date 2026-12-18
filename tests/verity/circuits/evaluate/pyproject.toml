@@ -45,7 +45,7 @@ inputs = [
           "tools/research/src/research/secret_hint.py", "tools/research/src/research/timefmt.py",
           "tools/research/src/research/treelock.py",
           "tools/research/src/research/pipefail.py",
-          "tools/research/src/research/store", "adapters/vllm/verity_vllm/base/private_names.json", "tools/research/src/research/telemetry",
+          "tools/research/src/research/store", "tools/research/src/research/store/private_names.json", "tools/research/src/research/telemetry",
           "tests/verity/protocols/proof/flock/prover/data/captured-101/slices/silumul-v1-i8192",
           "tests/verity/protocols/proof/flock/prover/data/captured-101/slices/rope-head-d64",
           "tests/adapters/vllm/tests/__init__.py"]

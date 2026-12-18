@@ -118,7 +118,6 @@
         "verity/protocols/proof/spot/",
         "benchmarks/one_stage/",
         "benchmarks/serve_tax/",
-        "benchmarks/replay_ladder/",
         "verity/protocols/run/verifier/live_challenger/",
         "benchmarks/commitments/",
         "benchmarks/verifier_cost/",
@@ -875,8 +874,6 @@
         "adapters/vllm/",
         "benchmarks/demo_minutes/metrics.toml", "benchmarks/demo_minutes/run_minutes.py", "tests/benchmarks/demo_minutes/pyproject.toml", "benchmarks/demo_minutes/settings.py", "tests/benchmarks/demo_minutes/test_run_minutes.py",
         "benchmarks/runs/", "tests/benchmarks/runs/",
-        "benchmarks/prod_repro/",
-        "benchmarks/serve_tax/metrics.toml",
         "ruff.toml"
       ],
       "linear": "VLLM",
@@ -907,7 +904,6 @@
         "benchmarks/recursion_e2e/",
         "benchmarks/exfiltration/",
         "benchmarks/run_census/",
-        "benchmarks/serving_cost/", "tests/benchmarks/serving_cost/",
         "benchmarks/harness/specs/",
         "infra/cluster/kinds/benchmarks.toml",
         "benchmarks/README.md"

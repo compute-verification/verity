@@ -886,7 +886,7 @@ AFTER_LAND_THEN_REMOVE = 'r=$1; shift; "$@"; s=$?; cd / && git -C "$r" worktree 
 
 def _own_tree(repo: Path, commit: str) -> Path | None:
     """A detached worktree of ``commit`` for the after-landing command alone, since the caller's checkout moves on under it
-    (the queue's clone is reset and cleaned every tick, which would take a running `post_train.py`'s `.venv`).  It goes
+    (the queue's clone is reset and cleaned every tick, which would take a running command's `.venv`).  It goes
     under TRAIN_TREES when set, as train.sh's trees do, else in the temporary directory: the control pod's TMPDIR is a network
     volume, where each worktree add and remove takes minutes.  It is added under `queue.worktrees_locked`, as the queue adds
     its own in that clone.  None when ``repo`` can't make one."""
@@ -963,7 +963,7 @@ def caught_up(repo: Path, remote: str, tool: str = "check", since: str = "", log
               runs: dict[str, str] | None = None) -> str | None:
     """Run the after-landing steps once for what landed on ``remote``'s main since AFTER_LAND_REF there (or ``since``, main before
     the caller's own push, when the remote has no marker yet): push main's tip to the mirror, start ``tool``'s `after_land`
-    on the tip, with the attempt ``runs`` names for it (a later landing's `post_train.py` tests the ones before it too), start the
+    on the tip, with the attempt ``runs`` names for it, start the
     Lean cache publish when what landed touches a Lean package (`lean_publish`), post each landing to the merge thread
     (`report_landings`) and label the runs each one names (`label_landed`), then move the marker to the tip.  The spec DM
     (`spec_alert`) goes over SPEC_ALERTED_REF..tip (AFTER_LAND_REF's start when that marker is new) and moves its marker only

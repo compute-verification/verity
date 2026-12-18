@@ -4,9 +4,9 @@ scratch and is removed with it. Stdlib only; run.sh's PY runs it.
 
     keep.py row SRC DST     # each file of ROW that SRC holds, copied to DST under its relative path
 
-A name private by the vLLM integration's list (`private_names.json`, one list for every keeper and for custody) is
-refused by name, exit 3, before anything is copied. The matcher is the integration's own, `private_names.py` beside the
-list, loaded by path: it needs only the standard library, and run.sh's PY need not hold `verity_vllm`.
+A name private by the tree's list (`private_names.json`, one list for every keeper and for custody) is refused by
+name, exit 3, before anything is copied. The matcher is `private_names.py` beside the list, loaded by path: it needs only
+the standard library, and run.sh's PY need not hold `research`.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-_MATCHER = ROOT / "adapters" / "vllm" / "verity_vllm" / "base" / "private_names.py"
+_MATCHER = ROOT / "tools" / "research" / "src" / "research" / "store" / "private_names.py"
 _spec = importlib.util.spec_from_file_location("verity_private_names", _MATCHER)
 names = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(names)

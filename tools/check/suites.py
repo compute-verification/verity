@@ -225,7 +225,7 @@ HERE = Path(__file__).resolve().parent
 
 
 def _layout():
-    """The tree's own suite layout rule (`research.suite_layout`), so a run over another tree (post_train's `--list`) names and
+    """The tree's own suite layout rule (`research.suite_layout`), so a run over another tree names and
     keys its suites by that tree's rule rather than its interpreter's; a copy of the check tool without research beside it (a
     test's tree) reads the interpreter's."""
     path = ROOT / "tools" / "research" / "src" / "research" / "suite_layout.py"

@@ -28,7 +28,7 @@ there when the workload exits and publishes to the store:
   `research fetch --all` copies none. Keep such files out of the run dir; to change the list, add a line there in a reviewed
   change. A job whose own paths are private states them in `$RESEARCH_RUN_DIR/private-paths.json`
   (`{"schema": "private-paths/v1", "private": [absolute directories outside the run dir], "names": [globs; "dir/" for a
-  directory]}`), and the run's shipped tree's `private_names.json` (the vLLM adapter's) adds its names; custody refuses those
+  directory]}`), and the run's shipped tree's `private_names.json` adds its names; custody refuses those
   the same way, and stores nothing of a run whose statement it can't read.
 
 A run that ended without custody preserving it (the upload failed, custody was off, its runner died) is only its directory

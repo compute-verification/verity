@@ -1,5 +1,5 @@
 """`keep.py`: what a served line keeps under the run's output. The row's records it keeps are an explicit list of public
-files, none private by the vLLM integration's list, and a private name asked for is refused by name; an engine's kept
+files, none private by the tree's list, and a private name asked for is refused by name; an engine's kept
 record holds neither the arena's IPC handle nor the tokens its probe was served, and keeps the probe's verdict."""
 from __future__ import annotations
 
@@ -25,22 +25,18 @@ HANDLE = "ab" * 64
 PLAIN = [[90211, 4417, 118003], [7, 88, 9901, 31337]]
 
 
-def test_the_private_names_are_the_integrations_list_as_data():
+def test_the_private_names_are_the_trees_list_as_data():
     doc = json.loads(keep.PRIVATE_NAMES.read_text())
-    assert keep.PRIVATE_NAMES == ROOT / "adapters/vllm/verity_vllm/base/private_names.json"
+    assert keep.PRIVATE_NAMES == ROOT / "tools/research/src/research/store/private_names.json"
     kept_apart, private = keep.names.load()
     assert kept_apart == tuple(doc["kept_apart"]) and "replay_bundle_p" in kept_apart
     assert private == tuple(doc["private"]) and {"tokens_p*.json", "timeline.jsonl", "timeline_report.json"} <= set(private)
 
 
-def test_every_keeper_uses_the_one_matcher():
-    """keep.py's `private` is `private_names.py`'s, loaded by path, and research_outputs.py's calls it: neither has a
-    matcher of its own."""
-    pipeline = ROOT / "adapters/vllm/verity_vllm/pipeline"
-    assert Path(keep.private.__code__.co_filename) == pipeline / "private_names.py"
-    for f in (ROOT / "benchmarks/poub_session/keep.py", pipeline / "research_outputs.py"):
-        assert "fnmatch" not in f.read_text(), f"{f.name} matches names itself; call private_names.private"
-    assert "private_names.private(rel" in (pipeline / "research_outputs.py").read_text()
+def test_the_keeper_uses_the_one_matcher():
+    """keep.py's `private` is `private_names.py`'s, loaded by path: it has no matcher of its own."""
+    assert Path(keep.private.__code__.co_filename) == ROOT / "tools/research/src/research/store/private_names.py"
+    assert "fnmatch" not in (ROOT / "benchmarks/poub_session/keep.py").read_text()
 
 
 @pytest.mark.parametrize("rel", ["commit/tokens_p0.json", "commit/sampled_replay_p0.json", "timeline.jsonl",
@@ -60,7 +56,7 @@ def test_a_private_name_asked_for_is_refused_by_name_and_nothing_is_copied(tmp_p
     for rel in ("stages.txt", "commit/tokens_p0.json", "timeline.jsonl"):
         (src / rel).write_text("x")
     with pytest.raises(ValueError, match=r"refused: commit/tokens_p0.json, timeline.jsonl private by "
-                                         r"adapters/vllm/verity_vllm/base/private_names.json"):
+                                         r"tools/research/src/research/store/private_names.json"):
         keep.keep(src, dst, ["stages.txt", "commit/tokens_p0.json", "timeline.jsonl"])
     assert not dst.exists()
     assert keep.keep(src, dst, ["stages.txt", "commit/verdict.json"]) == ["stages.txt"]

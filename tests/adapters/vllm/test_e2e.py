@@ -242,7 +242,7 @@ def configuration(tmp_path: Path, world: int) -> tuple[Configuration, Path]:
         f'capture_sizes = []\nevidence = []\nengine = {{ {engine} }}\nenvironment = {{}}\n'
         f'[toy.checkpoint]\nrepo = "toy/llama"\nrevision = "{BUILD}"\n'
         f'config_sha512 = "{hashlib.sha512(config_json(world)).hexdigest()}"\n'
-        f'[toy.build]\nvllm = "{BUILD}"\nlibraries = {{}}\n')
+        f'[toy.build]\nvllm = "{BUILD}"\nlibraries = {{}}\nselectors = "{"5" * 128}"\n')
     return read("toy", tmp_path / "supported.toml", cards), checkpoint
 
 
@@ -667,7 +667,7 @@ class Second:
 def serve(tmp_path: Path, c: Configuration, models: Sequence[Model], x: Extensions, stopped: Any) -> Vllm:
     """Request 0 of one prompt token runs two steps and finishes; request 1 arrives before step 2 and is still open
     when the epoch closes, carried into the next. A boundary every two steps."""
-    vllm = Vllm(c, models, x, plugin.Recorder(c, tmp_path / "store", 2, {}, API))
+    vllm = Vllm(c, models, x, plugin.Recorder(c, tmp_path / "store", 2, {}, API, x.pins, x.sites))
     vllm.add("a", [5], 2)
     vllm.step()
     vllm.step()
@@ -795,7 +795,7 @@ def test_end_epoch_returns_only_once_the_following_boundary_0_is_written(tmp_pat
     x = extensions(True)
     c, a = adapter(tmp_path, 3, x)
     epoch = a.begin_epoch()
-    vllm = Vllm(c, a.models, x, plugin.Recorder(c, tmp_path / "store", 2, {}, API))
+    vllm = Vllm(c, a.models, x, plugin.Recorder(c, tmp_path / "store", 2, {}, API, x.pins, x.sites))
     vllm.add("a", [5], 8)
     for _ in range(2):
         vllm.step()
@@ -895,7 +895,7 @@ def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_nam
     x = extensions(False)
     c, a = adapter(tmp_path, 3, x)
     epoch = a.begin_epoch()
-    vllm = Vllm(c, a.models, x, plugin.Recorder(c, tmp_path / "store", 3, {}, API))
+    vllm = Vllm(c, a.models, x, plugin.Recorder(c, tmp_path / "store", 3, {}, API, x.pins, x.sites))
     vllm.add("a", [5, 6], 4)
     vllm.step()
     vllm.add("b", [9], 4)

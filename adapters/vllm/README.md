@@ -20,6 +20,7 @@ Not yet: no configuration in `supported.toml` has a recording in its `evidence`.
 | the compiler | advice in, each step's planned launches, the circuit and its replay blocks and units out | `verity_vllm/compiler/` |
 | the recorder and replay | the one vLLM plugin (standard library only) and the second engine, aligned against the plan; every call into vLLM goes through the build's `VllmApi` | `verity_vllm/recorder/`, `verity_vllm/replay/` |
 | the extensions | the registries `Adapter` reads (choices, architectures, hook sites, pins, builds), `DEFAULT` the package's | `verity_vllm/extensions.py` |
+| the serving kernels | the canonical DSA top-k selectors the pin `canonical-dsa-topk` serves with, and their build, which a configuration names by its sources' digest | `serving_kernels/dsa_topk/` |
 
 Each module imports only those before it: errors, configuration, advice, store, model, kernels, compiler, the replay's
 alignment, then the recorder and the engine edge, then `adapter.py` (`tests/adapters/vllm/test_layout.py`).

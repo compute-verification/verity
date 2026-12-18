@@ -72,7 +72,8 @@ class Adapter:
         self.models = tuple(describe(config_json, configuration.checkpoint, configuration.world, rank)
                             for rank in range(configuration.world))
         self._dispatch = Dispatch.of(configuration, self.models[0], extensions.choices)
-        cover(configuration.build.vllm, self._dispatch.pins)
+        cover(configuration.build.vllm, self._dispatch.pins, extensions.pins, extensions.sites)
+        self._required = required(configuration.build.vllm, extensions.pins, extensions.sites)
         self._last: Epoch | None = None
 
     @property
@@ -88,8 +89,7 @@ class Adapter:
         n = 0
         while (self._store / str(n) / "stop").exists():
             n += 1
-        compiler = Compiler(self._configuration, self._dispatch, self.models, required(self._configuration.build.vllm),
-                            self._advice_bits)
+        compiler = Compiler(self._configuration, self._dispatch, self.models, self._required, self._advice_bits)
         self._last = Epoch(Layout(self._store / str(n)), Layout(self._store / str(n + 1)), self._configuration,
                            compiler, self._second_engine)
         return self._last

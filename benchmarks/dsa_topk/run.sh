@@ -24,7 +24,7 @@ wait "$a"
 wait "$b"
 "$PY" "$HERE/stress.py" compare --out "$OUT" | tee "$OUT/compare.log"
 site=$(mktemp -d)
-"$PY" "$HERE/dsa_topk.py" site "$site" > /dev/null
+"$PY" "$HERE/../../adapters/vllm/serving_kernels/dsa_topk/dsa_topk.py" site "$site" > /dev/null
 PYTHONPATH="$site" VERITY_DSA_TOPK=canonical "$PY" "$HERE/stress.py" plugin --out "$OUT" --reps 2 --dists randn,relu \
   > "$OUT/plugin.log" 2>&1
 rm -rf "$site"

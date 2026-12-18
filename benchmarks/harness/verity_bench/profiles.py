@@ -1,7 +1,6 @@
 """The serving profiles of `benchmarks/production.toml`, read strictly into frozen objects (`load`), with each profile's
 digest (`digest`) and its dataset, cut and load (`dataset`, `cut`, `load_point`), and its ladder, the users or
-requests in flight `--find-load` serves stock at (`rungs`). It builds no command line: a
-profile's server and client are serve_tax's own (`benchmarks/serve_tax`, `--profile`). A model's launch is the same on each of its `cards` (the card files'
+requests in flight `--find-load` serves stock at (`rungs`). It builds no command line. A model's launch is the same on each of its `cards` (the card files'
 ``short``, `verity_bench.kit.card_short`), and a profile's load is the model's on one card."""
 
 from __future__ import annotations

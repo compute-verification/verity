@@ -205,8 +205,7 @@ class V2Runner:
         runner = worker.model_runner
         return list(runner.kv_caches), int(runner.kv_cache_config.num_blocks)
 
-    def engine(self, configuration: Configuration, settings: Mapping[str, Any]) -> Any:
-        from vllm import LLM
+    def arguments(self, configuration: Configuration) -> dict[str, Any]:
         from vllm.engine.arg_utils import EngineArgs
 
         c = configuration
@@ -215,9 +214,13 @@ class V2Runner:
         drafting = None if c.drafting is None else {"method": c.drafting.method,
                                                     "num_speculative_tokens": c.drafting.tokens}
         engine: dict[str, Setting] = {k: dict(v) if isinstance(v, Mapping) else v for k, v in c.engine.items()}
-        return LLM(**{**engine, "model": c.checkpoint.repo, "revision": c.checkpoint.revision,
-                      "tensor_parallel_size": c.world, "kv_cache_dtype": KV_CACHE_DTYPE[c.kv_cache_dtype],
-                      "speculative_config": drafting, **settings})
+        return {**engine, "model": c.checkpoint.repo, "revision": c.checkpoint.revision, "tensor_parallel_size": c.world,
+                "kv_cache_dtype": KV_CACHE_DTYPE[c.kv_cache_dtype], "speculative_config": drafting}
+
+    def engine(self, arguments: Mapping[str, Any]) -> Any:
+        from vllm import LLM
+
+        return LLM(**arguments)
 
     def core(self, llm: Any) -> Any:
         return llm.llm_engine.engine_core.engine_core

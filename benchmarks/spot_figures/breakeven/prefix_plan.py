@@ -1,4 +1,4 @@
-"""`prefix_plan.jsonl`, the full-size table of the load that repeats a prefix (`serve_tax.read_plan`), made from a serve
+"""`prefix_plan.jsonl`, the full-size table of the load that repeats a prefix (`mla128.requests`), made from a serve
 plan's two files: its rows, a line a request (its place ``i``, ``kind``, ``book``, ``prompt_len``, ``max_tokens`` and
 ``gap_draw``, beside prompt ids that this never keeps), and its meta (``rate``, ``max_model_len``,
 ``sent_within_span``, and ``long_rows``: each long request's ``i`` and the prefix-cache hit its model gives it).

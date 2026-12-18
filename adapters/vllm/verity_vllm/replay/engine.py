@@ -13,6 +13,7 @@ import numpy as np
 from ..advice import Arrive, Boundary, Header, Step
 from ..configuration import Configuration, Mode
 from ..errors import Refused
+from ..pins import Pin
 from ..recorder import boundary as kv
 from ..recorder import pins
 from ..recorder.api import VllmApi
@@ -30,7 +31,7 @@ SEED = 0
 """The seed each rank's own generators restart from at a boundary: no seeded request's token reads what they make, and
 every replay of a block makes the same."""
 
-REPLAY: Mapping[str, Any] = {"enforce_eager": True, "async_scheduling": False, "seed": SEED}
+REPLAY: Mapping[str, Any] = {"enforce_eager": True, "async_scheduling": False}
 """Engine settings the replay holds whatever served: no CUDA graph, so every launch is observed, and one step in flight,
 so each is observed alone. Eager is also no torch.compile, which is what serves under the configuration's
 compilation mode NONE, which the header states."""
@@ -75,14 +76,14 @@ class Engine:
                                             f"{dict(header.libraries)}")
         os.environ.update(configuration.environment)
         os.environ[pins.BATCH_INVARIANT] = "1" if configuration.mode is Mode.BATCH_INVARIANT else "0"
-        self._llm = self._api.engine(configuration, REPLAY)
+        self._llm = self._api.engine({**arguments(configuration, self._api), **REPLAY})
         self._core = self._api.core(self._llm)
         self._build = build
         self._layout: Layout | None = None
         self._kept: tuple[Mapping[Moment, np.ndarray | Refused], ...] = ()
         self._vllm: dict[int, str] = {}
         self._number: dict[str, int] = {}
-        for rank, names in enumerate(self._each(_prepare, build)):
+        for rank, names in enumerate(self._each(_prepare, configuration, extensions.pins, extensions.sites)):
             if missing := sorted(set(header.pins) - set(names)):
                 raise Refused("pin-missing", f"rank {rank}: {', '.join(missing)} not armed in the replay")
         self._scheduled: dict[int, tuple[int, int]] = {}
@@ -158,6 +159,11 @@ class Engine:
         return [value for _, _, value in out]
 
 
+def arguments(configuration: Configuration, api: VllmApi) -> dict[str, Any]:
+    """vLLM's engine arguments for ``configuration`` (`VllmApi.arguments`), its generators seeded at `SEED`."""
+    return {**api.arguments(configuration), "seed": SEED}
+
+
 def _words(path: Path, width: int) -> list[tuple[int, ...]]:
     data = np.fromfile(path, dtype="<u4")
     if data.size % width:
@@ -180,10 +186,11 @@ def _worker(run: Callable[..., Any]) -> Callable[..., tuple[int, Refused | None,
     return wrapped
 
 
-def _prepare_in(worker: Any, api: VllmApi, build: str) -> tuple[str, ...]:
-    """Arm the pins of ``build`` in this rank's process; those in force."""
-    pins.arm(build)
-    return pins.armed(build)
+def _prepare_in(worker: Any, api: VllmApi, configuration: Configuration, named: Sequence[Pin],
+                sites: Sequence[HookSite]) -> tuple[str, ...]:
+    """Arm ``named`` at their ``sites`` in this rank's process (`pins.arm`); those in force."""
+    pins.arm(configuration, named, sites)
+    return pins.armed(configuration.build.vllm, named, sites)
 
 
 def _load_in(worker: Any, api: VllmApi, directory: str, state: kv.KvState) -> None:

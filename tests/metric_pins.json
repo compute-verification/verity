@@ -23,7 +23,6 @@
  "benchmarks/served-overhead-commit": {"version": 1, "unit": "percent"},
  "benchmarks/served-overhead-pous-bandwidth-audit": {"version": 1, "unit": "percent"},
  "benchmarks/served-overhead-pouw": {"version": 1, "unit": "percent"},
- "benchmarks/serving-cost-priced": {"version": 1, "unit": "percent"},
  "ci/lean-mark-to-main-p90": {"version": 1, "unit": "hours"},
  "ci/plain-mark-to-main-p90": {"version": 1, "unit": "hours"},
  "circuits/commitment-hash-rate": {"version": 1, "unit": "GB/s"},
@@ -78,7 +77,6 @@
  "proofs/dsa-topk-added-device-us": {"version": 1, "unit": "device microseconds a call"},
  "proofs/flock-s8-block-zk-prove-seconds": {"version": 1, "unit": "s"},
  "proofs/proof-throughput-blocks-per-second": {"version": 1, "unit": "proof blocks a second"},
- "proofs/replay-rows-exact": {"version": 1, "unit": "share"},
  "proofs/step-roots-seconds": {"version": 1, "unit": "s"},
  "proofs/unit-walk-cpu-per-slot": {"version": 1, "unit": "CPU microseconds a slot"},
  "proofs/verifier-seconds-served-description": {"version": 1, "unit": "s"},
@@ -102,6 +100,5 @@
  "vllm/prod-replay-match-glm53": {"version": 1, "unit": "percent of tokens"},
  "vllm/prod-serving-cost-glm53": {"version": 1, "unit": "percent"},
  "vllm/run-minutes": {"version": 1, "unit": "minutes"},
- "vllm/run-verdicts-accepted": {"version": 1, "unit": "verdicts"},
- "vllm/serving-cost-glm53": {"version": 1, "unit": "percent"}
+ "vllm/run-verdicts-accepted": {"version": 1, "unit": "verdicts"}
 }
