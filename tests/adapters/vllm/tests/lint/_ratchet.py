@@ -40,9 +40,9 @@ ALLOWLISTS = HERE / "allowlists"
 #: run from ``ROOT``
 TESTS = HERE.parent
 TESTS_ARG = os.path.relpath(TESTS, ROOT)
-#: the served Definitions' tests, which the lints name ``verity_vllm/definitions/tests/...`` (`rel`, `path_of`), as they named
-#: them beside the Definitions, and the argument naming them for a tool run from ``ROOT``
-DEFINITION_TESTS = HERE.parents[1] / "verity_vllm" / "definitions"
+#: the served Definitions' tests (the catalog's suite), which the lints name ``verity_vllm/definitions/tests/...`` (`rel`,
+#: `path_of`), as they named them beside the Definitions, and the argument naming them for a tool run from ``ROOT``
+DEFINITION_TESTS = REPO / "tests" / "library" / "circuits"
 DEFINITION_TESTS_KEY = "verity_vllm/definitions/tests"
 DEFINITION_TESTS_ARG = os.path.relpath(DEFINITION_TESTS, ROOT)
 #: every tests root, as a tool run from ``ROOT`` names it

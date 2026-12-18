@@ -201,8 +201,9 @@ SELF = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 INTEGRATION = "adapters/vllm"
 TESTS = f"tests/{INTEGRATION}/tests/"
 LINT = f"{TESTS}lint"
-#: the served Definitions' tests, which the integration's lints name as they named them beside the Definitions
-DEFINITION_TESTS = f"tests/{INTEGRATION}/verity_vllm/definitions/"
+#: the served Definitions' tests (the catalog's suite), which the integration's lints name as they named them beside the
+#: Definitions
+DEFINITION_TESTS = "tests/library/circuits/"
 DEFINITION_TESTS_KEY = "verity_vllm/definitions/tests/"
 #: the integration's tests roots past ``TESTS``, by the key its lints name each by: a root is in its lints' scope at a
 #: revision whose ``_ratchet.py`` names that key
