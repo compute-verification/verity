@@ -45,10 +45,6 @@ def o(argument: str, name: str, rows: Rows = TOKEN, view: ViewRule | Paged = ROW
     return Arg(argument=argument, rows=rows, view=view, holds=Operand(name=name, columns=columns))
 
 
-def cols(offset: int, width: int, stride: int = 0, count: int = 1) -> Columns:
-    return Columns(offset=offset, width=width, stride=stride or width, count=count)
-
-
 def p(argument: str, name: str, view: ViewRule = FLAT) -> Arg:
     """Argument ``argument`` holding parameter ``name`` of the operation's module."""
     return Arg(argument=argument, rows=SHARED, view=view, holds=Parameter(name=name))

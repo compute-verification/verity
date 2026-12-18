@@ -17,6 +17,7 @@ from ..advice import Span
 from ..configuration import Configuration
 from ..errors import Refused
 from ..model.describe import Attention, Model, SparseMLA
+from ..model.weights import cdiv
 from ..pins import CANONICAL_DSA_TOPK, Pin
 from .kernel import (
     Arg,
@@ -31,11 +32,12 @@ from .kernel import (
     Signature,
     ViewRule,
     Wired,
+    cols,
     layer,
     relabel,
     tokens,
 )
-from .single import cols, o, p
+from .single import o, p
 
 Q_SCALE = 1.0
 """The query's quantization scale over the fp8 latent cache."""
@@ -69,7 +71,7 @@ def _call(definition: FunctionDefinition, statics: dict[str, object], inputs: Ma
 
 def long_row_keys(keys: int, topk: int) -> int:
     """The size class a row of more than ``topk`` keys is selected over: its keys rounded up to a multiple of ``topk``."""
-    return -(-keys // topk) * topk
+    return cdiv(keys, topk) * topk
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -78,7 +80,7 @@ class Rotary:
     rotated by the table's row at its position, a head's two halves paired (NeoX)."""
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        a = layer(model, shape).attention
+        a = layer(model, shape.layer).attention
         if not isinstance(a, Attention):
             raise Refused("no-kernel", f"layer {shape.layer} is not grouped-query attention")
         if model.rope.interleaved or model.rope.dim != a.head_dim:
@@ -92,7 +94,7 @@ class Rotary:
 
 
 def sparse_mla(model: Model, shape: Shape, configuration: Configuration) -> SparseMLA:
-    attention = layer(model, shape).attention
+    attention = layer(model, shape.layer).attention
     if not isinstance(attention, SparseMLA):
         raise Refused("no-kernel", f"layer {shape.layer} is not sparse MLA")
     if configuration.kv_cache_dtype != "fp8":

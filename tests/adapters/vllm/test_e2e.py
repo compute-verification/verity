@@ -147,7 +147,7 @@ class ToyAttention:
     value: bool
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        a = layer(model, shape).attention
+        a = layer(model, shape.layer).attention
         width, n = a.kv_heads * a.head_dim, _n(shape)
         keys = sum(s.start + s.length for s in shape.spans)
 

@@ -85,6 +85,11 @@ class Columns:
     count: int
 
 
+def cols(offset: int, width: int, stride: int = 0, count: int = 1) -> Columns:
+    """``count`` runs of ``width`` elements from ``offset``, ``stride`` apart (``width`` where 0)."""
+    return Columns(offset=offset, width=width, stride=stride or width, count=count)
+
+
 @dataclass(frozen=True, kw_only=True)
 class Operand:
     """An operation's input or output by name, which the plan wires between operations: whole, or its ``columns``
@@ -267,13 +272,13 @@ def tokens(shape: Shape) -> int:
     return sum(s.length for s in shape.spans)
 
 
-def layer(model: Model, shape: Shape) -> Layer:
-    """The layer ``shape`` computes, the draft layer at index ``len(model.layers)``."""
-    if shape.layer is not None and 0 <= shape.layer < len(model.layers):
-        return model.layers[shape.layer]
-    if shape.layer == len(model.layers) and model.draft is not None:
+def layer(model: Model, index: int | None) -> Layer:
+    """Decoder layer ``index``, the draft layer at ``len(model.layers)``."""
+    if index is not None and 0 <= index < len(model.layers):
+        return model.layers[index]
+    if index == len(model.layers) and model.draft is not None:
         return model.draft
-    raise Refused("no-kernel", f"layer {shape.layer} of a model of {len(model.layers)} layers")
+    raise Refused("no-kernel", f"layer {index} of a model of {len(model.layers)} layers")
 
 
 class Builder:

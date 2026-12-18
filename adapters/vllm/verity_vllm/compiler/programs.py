@@ -9,8 +9,8 @@ from typing import NoReturn
 
 from ..advice import Arrive
 from ..errors import Refused
-from ..kernels.kernel import Columns
-from ..model.describe import MLP, Attention, Layer, Model, MoE, SparseMLA
+from ..kernels.kernel import Columns, cols, layer
+from ..model.describe import MLP, Attention, Model, MoE, SparseMLA
 from ..model.weights import parameter
 from .plan import (
     Advised,
@@ -48,18 +48,9 @@ def _r(key: str, columns: Columns | None = None) -> Read:
     return Read(key=key, columns=columns)
 
 
-def _cols(offset: int, width: int, stride: int = 0, count: int = 1) -> Columns:
-    return Columns(offset=offset, width=width, stride=stride or width, count=count)
-
-
 def _module(model: Model, role: str, layer: int | None = None) -> str:
     """The module holding the parameter of ``role``: the model's own, or decoder layer ``layer``'s."""
     return parameter(model, role, layer).removesuffix(".weight").removesuffix(".")
-
-
-def _layer(model: Model, at: Pass) -> Layer:
-    assert at.layer is not None
-    return model.draft if at.layer == len(model.layers) and model.draft is not None else model.layers[at.layer]
 
 
 def _in(model: Model, at: Pass, role: str) -> str:
@@ -118,7 +109,7 @@ def _sparse_mla(model: Model, at: Pass) -> list[Op]:
     target pass and the first draft pass; later draft passes read the first's selection (vLLM's MTP proposer under
     index_share_for_mtp_iteration, which `describe` requires of a drafting layer). The norms, the cache writes and the
     query's rope are the launch groups the card fuses them into."""
-    a = _layer(model, at).attention
+    a = layer(model, at.layer).attention
     assert isinstance(a, SparseMLA)
     wf, H, ID, IH, kv = model.weights.format, model.hidden, a.indexer.dim, a.indexer.heads, at.configuration.kv_cache_dtype
     QL, W, NOPE, R, NH = a.q_latent, a.kv_latent + a.rope, a.nope, a.rope, a.heads
@@ -140,7 +131,7 @@ def _sparse_mla(model: Model, at: Pass) -> list[Op]:
     ops += [_op(at, "norm_rope", p, kv, (QL + W, QL + W), norm_reads, norm_writes),
             _op(at, "linear", _in(model, at, "q_b"), wf, (QL, NH * (NOPE + R)), {"x": _r("qa")}, {"y": "q"}),
             _op(at, "batched_linear", p, BF16, (NH * NOPE, NH * a.kv_latent),
-                {"x": _r("q", _cols(0, NOPE, NOPE + R, NH))}, {"y": "ql"})]
+                {"x": _r("q", cols(0, NOPE, NOPE + R, NH))}, {"y": "ql"})]
     if index:
         ops.append(_op(at, "linear", _in(model, at, "index_wq_b"), wf, (QL, IH * ID), {"x": _r("qa")}, {"y": "iq"}))
     ops.append(_op(at, "query", p, kv, (NH * W, NH * W), query_reads, query_writes))
@@ -157,7 +148,7 @@ def _sparse_mla(model: Model, at: Pass) -> list[Op]:
 
 def _gqa(model: Model, at: Pass) -> list[Op]:
     """Grouped-query attention; its kernels read the window, the cap and the scale from the layer."""
-    a = _layer(model, at).attention
+    a = layer(model, at.layer).attention
     assert isinstance(a, Attention)
     wf, H, D, kv = model.weights.format, model.hidden, a.head_dim, at.configuration.kv_cache_dtype
     o_proj = _in(model, at, "o")
@@ -166,7 +157,7 @@ def _gqa(model: Model, at: Pass) -> list[Op]:
         _no_program(f"{p}: biased attention projections")
     if a.qk_norm == "head" or (a.qk_norm == "all" and model.world > 1):
         _no_program(f"{p}: a {'per-head' if a.qk_norm == 'head' else 'gathered'} query and key norm")
-    q, k, v = _cols(0, a.heads * D), _cols(a.heads * D, a.kv_heads * D), _cols((a.heads + a.kv_heads) * D,
+    q, k, v = cols(0, a.heads * D), cols(a.heads * D, a.kv_heads * D), cols((a.heads + a.kv_heads) * D,
                                                                                 a.kv_heads * D)
     ops = [_op(at, "linear", _in(model, at, "qkv"), wf, (H, (a.heads + 2 * a.kv_heads) * D), {"x": _r("x")},
                {"y": "qkv"})]
@@ -185,7 +176,7 @@ def _gqa(model: Model, at: Pass) -> list[Op]:
 
 
 def _mlp(model: Model, at: Pass) -> list[Op]:
-    f = _layer(model, at).ffn
+    f = layer(model, at.layer).ffn
     assert isinstance(f, MLP)
     wf, H, down = model.weights.format, model.hidden, _in(model, at, "down")
     if not f.gated or f.bias:
@@ -200,7 +191,7 @@ def _mlp(model: Model, at: Pass) -> list[Op]:
 def _moe(model: Model, at: Pass) -> list[Op]:
     """vLLM's order with the shared experts on the main stream: the gate, the shared experts, the routed experts (their
     selection first), their sum, and the sum across ranks where the block makes it."""
-    f = _layer(model, at).ffn
+    f = layer(model, at.layer).ffn
     assert isinstance(f, MoE)
     wf, H, gate = model.weights.format, model.hidden, _in(model, at, "router")
     p, reduced = _parent(gate), f.reduces and model.world > 1
@@ -222,17 +213,17 @@ def _moe(model: Model, at: Pass) -> list[Op]:
 def _decoder_layer(model: Model, at: Pass) -> list[Op]:
     """A decoder layer: its norm, its attention block, its second norm and its feed-forward block, each block by its
     kind's program; the residual stream enters the first layer and the draft layer unnormalized."""
-    layer = _layer(model, at)
-    if layer.norms != 2 or layer.parallel:
+    here = layer(model, at.layer)
+    if here.norms != 2 or here.parallel:
         raise Refused("no-program", f"{_parent(_in(model, at, 'ln1'))}: the plan has no program for a layer with "
-                                    f"{layer.norms} norms{' and parallel blocks' if layer.parallel else ''}")
+                                    f"{here.norms} norms{' and parallel blocks' if here.parallel else ''}")
     assert at.layer is not None
     first = at.layer in (0, len(model.layers))
     ops = [_norm(model, _in(model, at, "ln1"), at.layer, None if first else "ffn",
                  not first and model.layers[at.layer - 1].ffn.reduces)]
-    ops += at.program(layer.attention.kind)(model, at)
-    ops.append(_norm(model, _in(model, at, "ln2"), at.layer, "attn", layer.attention.reduces))
-    return ops + at.program(layer.ffn.kind)(model, at)
+    ops += at.program(here.attention.kind)(model, at)
+    ops.append(_norm(model, _in(model, at, "ln2"), at.layer, "attn", here.attention.reduces))
+    return ops + at.program(here.ffn.kind)(model, at)
 
 
 def _target(model: Model, at: Pass) -> list[Op]:
@@ -256,7 +247,7 @@ def _head(model: Model, at: Pass) -> list[Op]:
         ops.append(Op(operation="all_gather", module=_module(model, "lm_head"), format=BF16,
                       features=(V, V * model.world), layer=None, reads={"x": Gathered(key="logits")},
                       writes={"y": "logits"}))
-    cut = None if V * model.world == model.vocab else _cols(0, model.vocab)
+    cut = None if V * model.world == model.vocab else cols(0, model.vocab)
     reads: dict[str, Read | Gathered | Cache] = {"logits": _r("logits", cut), "seeds": _r("seeds"),
                                                  "positions": _r("positions")}
     if at.verifies:

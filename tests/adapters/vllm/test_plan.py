@@ -302,14 +302,14 @@ def header(c: Configuration, **change: Any) -> A.Header:
 
 
 def test_the_compiler_plans_each_step_and_charges_every_record_after_the_header() -> None:
-    compiler = epoch.Compiler(C, D, MODELS, (), 1 << 20)
+    compiler = epoch.Compiler(D, MODELS, (), 1 << 20)
     records: list[A.Record] = [header(C), REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL,
                                DECODE, A.Finish(request=1, after_step=1, reason="stop"), A.Close(before_step=2)]
     for r in records:
         compiler.feed(r)
     assert compiler.plan(1).launches == SECOND.launches
     charged = 8 * sum(len(A.write(r)) for r in records[1:])
-    capped = epoch.Compiler(C, D, MODELS, (), charged - 1)
+    capped = epoch.Compiler(D, MODELS, (), charged - 1)
     with pytest.raises(Refused, match="advice-over-cap"):
         for r in records:
             capped.feed(r)
@@ -329,7 +329,7 @@ def test_the_compiler_plans_each_step_and_charges_every_record_after_the_header(
      "advice-malformed"),
 ])
 def test_the_compiler_refuses_records_out_of_order(records: list[A.Record], reason: str) -> None:
-    compiler = epoch.Compiler(C, D, MODELS, (), 1 << 20)
+    compiler = epoch.Compiler(D, MODELS, (), 1 << 20)
     with pytest.raises(Refused) as e:
         for r in records:
             compiler.feed(r)
@@ -337,7 +337,7 @@ def test_the_compiler_refuses_records_out_of_order(records: list[A.Record], reas
 
 
 def test_the_compiler_refuses_advice_past_its_cap_and_a_circuit_before_the_close() -> None:
-    compiler = epoch.Compiler(C, D, MODELS, (), 8 * len(A.write(REQUESTS[0])))
+    compiler = epoch.Compiler(D, MODELS, (), 8 * len(A.write(REQUESTS[0])))
     compiler.feed(header(C))
     compiler.feed(REQUESTS[0])
     with pytest.raises(Refused, match="epoch-open"):
@@ -389,7 +389,7 @@ def test_a_prefix_cache_hit_on_another_requests_rows_is_refused() -> None:
     late = A.Arrive(request=2, before_step=1, prompt_tokens=4, sampling=A.Sampling.GREEDY, seed=None)
     hit = A.Step(step=1, spans=(A.Span(request=2, start=2, length=2),), cached={2: 2}, preempted=(), launch_tokens=2,
                  accepted={})
-    compiler = epoch.Compiler(C, D, MODELS, (), 1 << 20)
+    compiler = epoch.Compiler(D, MODELS, (), 1 << 20)
     with pytest.raises(Refused) as e:
         for r in [header(C), REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL, late, hit]:
             compiler.feed(r)

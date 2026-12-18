@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from ..configuration import Configuration
 from ..model.describe import Model
+from ..model.weights import cdiv
 from op_circuits.registry import b1, spec
 
 from .kernel import Call, Entry, Launch, Rows, Shape, Signature, Wired, tokens
@@ -40,7 +41,7 @@ class Verify:
                                            "appended": o("sampled", "appended", Rows.WHOLE)},
                                   rows=range(row + 1, row + s.length)))
             row += s.length
-        blocks, resample = -(-model.vocab // VOCAB_BLOCK), -(-model.vocab // RESAMPLE_BLOCK)
+        blocks, resample = cdiv(model.vocab, VOCAB_BLOCK), cdiv(model.vocab, RESAMPLE_BLOCK)
         return (_bare("_compute_local_logits_stats_kernel", (logits, blocks)),
                 Launch(signature=Signature(REJECTION + "_rejection_kernel", Entry.TRITON, writes=("sampled", "num_sampled"),
                                            grid=(requests,)), calls=tuple(calls)),

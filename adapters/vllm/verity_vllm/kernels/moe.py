@@ -14,6 +14,7 @@ from verity.circuits.defs import FunctionDefinition
 from ..configuration import Configuration, Mode
 from ..errors import Refused
 from ..model.describe import Model, MoE
+from ..model.weights import cdiv
 from .kernel import (
     Arg,
     Builder,
@@ -64,7 +65,7 @@ def transposed(argument: str, k: int, n: int, name: str = "weight") -> Arg:
 
 
 def moe(model: Model, shape: Shape) -> MoE:
-    ffn = layer(model, shape).ffn
+    ffn = layer(model, shape.layer).ffn
     if not isinstance(ffn, MoE):
         raise Refused("no-kernel", f"layer {shape.layer} has no routed experts")
     return ffn
@@ -127,7 +128,7 @@ class PersistentLinear:
                      "NUM_SMS": c.card.sms}
         return (_launch(PERSISTENT_MATMUL, Entry.TRITON, ("c_ptr",), b1.GemmV2, {"K": k, "N": n, "DOT": self.dot},
                         {"x": o("a_ptr", "x"), "w": transposed("b_ptr", k, n)}, {"out": o("c_ptr", "y")}, range(m),
-                        constants=constants, warps=8, grid=(min(c.card.sms, _cdiv(m, 128) * _cdiv(n, 128)),)),)
+                        constants=constants, warps=8, grid=(min(c.card.sms, cdiv(m, 128) * cdiv(n, 128)),)),)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -147,10 +148,6 @@ INVARIANT_TILE = Tile(m=64, n=64, k=32, group=8, warps=4)
 QUANT_CONSTANTS: dict[str, int | bool | str] = {"dummy_is_scale_transposed": False, "dummy_is_tma_aligned": False, "eps": "1e-10",
                    "fp8_max": "448.0", "fp8_min": "-448.0", "scale_ue8m0": True}
 """`per_token_group_quant_fp8`'s arguments for the routed experts' e4m3 activations with DeepGEMM's UE8M0 scales."""
-
-
-def _cdiv(a: int, b: int) -> int:
-    return -(-a // b)
 
 
 def _softmax_vpt(experts: int) -> int:
@@ -222,7 +219,7 @@ class TritonExperts:
                        view=ViewRule.ROW_MAJOR, holds=Operand(name=name))
 
         ids, weights = select["ids"], select["weights"]
-        grid13, grid2 = _cdiv(em13, tile.m) * _cdiv(width, tile.n), _cdiv(em2, tile.m) * _cdiv(h, tile.n)
+        grid13, grid2 = cdiv(em13, tile.m) * cdiv(width, tile.n), cdiv(em2, tile.m) * cdiv(h, tile.n)
         if block is not None:
             dot = fp8_moe.sm90_dot(tile.m, tile.n, tile.warps, swap)
             fp8 = {"E": e.experts, "G": block[1], "KB": min(tile.k, *block), "SWAP": swap, "DOT": dot}

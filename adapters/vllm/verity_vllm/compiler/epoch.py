@@ -26,12 +26,11 @@ PACKAGE = Path(__file__).resolve().parent.parent
 
 
 class Compiler:
-    """Fed one advice record at a time; ``models`` are the configuration's model, one a rank, ``pins`` the engine
-    pins serving must have armed, and ``advice_bits`` the public cap on the advice's length."""
+    """Fed one advice record at a time; ``models`` are ``dispatch``'s configuration's model, one a rank, ``pins`` the
+    engine pins serving must have armed, and ``advice_bits`` the public cap on the advice's length."""
 
-    def __init__(self, configuration: Configuration, dispatch: Dispatch, models: Sequence[Model],
-                 pins: Collection[str], advice_bits: int) -> None:
-        self._configuration, self._dispatch, self._models = configuration, dispatch, tuple(models)
+    def __init__(self, dispatch: Dispatch, models: Sequence[Model], pins: Collection[str], advice_bits: int) -> None:
+        self._configuration, self._dispatch, self._models = dispatch.configuration, dispatch, tuple(models)
         self._pins, self._cap = tuple(pins), advice_bits
         self._bits = 0
         self._header: Header | None = None
