@@ -137,7 +137,8 @@ class _Children:
     def start(self, fn: Any, tag: Any) -> None:
         import resource
         path = self.dir / f"{len(self.running)}-{time.monotonic_ns()}.json"
-        limit = _vm_bytes() + self.extra
+        limit, hard = _vm_bytes() + self.extra, resource.getrlimit(resource.RLIMIT_AS)[1]
+        limit = limit if hard == resource.RLIM_INFINITY else min(limit, hard)
         pid = os.fork()
         if pid == 0:
             out: dict = {"error": "the child ended without a result"}
