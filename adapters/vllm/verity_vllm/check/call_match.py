@@ -8,8 +8,9 @@ The stand-in is GLM-5.3 cut to one card: a TP8 rank's shapes at TP1 (8 heads, th
 
 ``check`` folds the log with the stand-in's derived profile and evaluates the Calls whose index is I modulo K, up to
 ``--batch`` Calls of one Definition in a child under ``--call-s`` and ``--call-gb``, ``--jobs`` at a time, on their operands
-stacked into one `evaluate_batch` (`call_eval.operands`; an
-Embedding on its token's row, `call_eval.embedding_operands`; a batch whose child dies is evaluated again in halves) and holds its returns to the capture (`call_eval.call_twin`).
+stacked into one `evaluate_batch` (`call_eval.operands`; a Call `call_eval.alone` names is evaluated by itself,
+`call_eval.evaluate_call`; a batch whose child dies is evaluated again in halves) and holds its returns to the capture
+(`call_eval.call_twin`).
 ``OUT/table.json`` has, per step, layer and launch and per role (the binding pattern), the Calls exact, mismatched and
 not evaluated (each reason counted) and the launches refused by name with the reason; ``merge`` sums shards' tables.
 """
@@ -56,10 +57,6 @@ class CheckOptions:
     call_gb: int = option("--call-gb", type=int, default=64,
                           help="address space a child may take past the fold's, at most its share of the job's cgroup room")
     budget_s: int = option("--budget-s", type=int, default=0, help="stop starting Calls after this many seconds (0: none)")
-    rows_over: int = option("--rows-over", type=int, default=16384,
-                            help="a one-row GEMM of more output rows is evaluated on sampled rows (`call_eval.gemm_rows_twin`)")
-    rows: int = option("--rows", type=int, default=256, help="the output rows sampled, beside the argmax row")
-    rows_seed: int = option("--rows-seed", type=int, default=0)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -193,19 +190,16 @@ def check(a: CheckOptions) -> int:
     from verity.circuits.evaluation import evaluate_batch
 
     from verity_vllm.replay import call_eval
-    from verity_vllm.replay.fold_sources import _NP, SnapshotStore
-    from verity_vllm.replay.values import Values, attach_specs
     from verity_vllm.replay.events import DispatchEnter, RunHeader, TritonLaunch
-    from verity_vllm.replay.fold.fold import fold
-    from verity_vllm.replay.profiles.generic import build_profile
+    from verity_vllm.replay.fold_sources import SnapshotStore
     from verity_vllm.replay.log import read_log
+    from verity_vllm.replay.recorded import fold_events
+    from verity_vllm.replay.values import Values
 
     m_ = re.fullmatch(r"(\d+)/(\d+)", a.shard)
     if not m_ or not 0 <= int(m_[1]) < int(m_[2]):
         raise UsageError(f"--shard {a.shard!r}: I/K with 0 <= I < K")
     shard, of = int(m_[1]), int(m_[2])
-    for dt in ("float8_e4m3fn", "float8_e5m2", "float8_e8m0fnu"):
-        _NP.setdefault(dt, np.uint8)
     log, out = Path(a.capture), Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     events = list(read_log(log / "log.jsonl.gz"))
@@ -217,10 +211,8 @@ def check(a: CheckOptions) -> int:
         return int(m[1]) if m else None
 
     kv = next(e for e in events if isinstance(e, RunHeader)).profile["cache"]["kv_cache_dtype"]
-    profile = build_profile(ROLE, 1, hf_config=config(), repo=REPO, revision=REVISION, kv_cache_dtype=kv)
     t0 = time.time()
-    res = fold(events, profile, strict=False, with_program=False, check_widths=False)
-    attach_specs(res)
+    res = fold_events(events, role=ROLE, world=1, hf_config=config(), repo=REPO, revision=REVISION, kv_cache_dtype=kv)
     fold_s = round(time.time() - t0)
     every = calls(res)
     logger.info("fold %ds: %d Calls, %d constants, %d refused launches, %d errors", fold_s, len(every),
@@ -228,22 +220,6 @@ def check(a: CheckOptions) -> int:
     store = SnapshotStore(log)
     vals = Values(res, store, _CosSin(res.params[-1][1], log / "cos_sin_cache.npy"))
     writes = call_eval.write_events(res)
-
-    def evaluate_one(m: dict) -> dict:
-        spec = m["_spec"]
-        if call_eval.gemm_rows(spec) and spec.bindings["N"] > a.rows_over:
-            x = call_eval.operands(res, store, vals, m, upto=1)[0]
-            return call_eval.gemm_rows_twin(store, m, x, a.rows, a.rows_seed)
-        args = call_eval.operands(res, store, vals, m) if spec.name != "Embedding" else None
-        if args is None:
-            tok = call_eval.operands(res, store, vals, m, upto=1)[0]
-            spec, args = call_eval.embedding_operands(store, m, tok)
-        got = np.asarray(evaluate_batch(spec, *[w.reshape(1, -1) for w in args])).reshape(-1)
-        return call_eval.call_twin(store, m, [int(x) for x in got], writes)
-
-    def alone(m: dict) -> bool:
-        spec = m["_spec"]
-        return spec.name == "Embedding" or bool(call_eval.gemm_rows(spec) and spec.bindings["N"] > a.rows_over)
 
     def run(ms: list[dict], args: list[list[np.ndarray]]) -> list[dict]:
         # a child ends by one evaluation past the shard's budget, so the shard writes its table inside its job's time
@@ -256,8 +232,8 @@ def check(a: CheckOptions) -> int:
         return [call_eval.call_twin(store, m, [int(x) for x in g], writes) for m, g in zip(ms, got)]
 
     def evaluate_unit(ms: list[dict]) -> list[dict]:
-        if len(ms) == 1 and alone(ms[0]):
-            return [{"ok": evaluate_one(ms[0])}]
+        if len(ms) == 1 and call_eval.alone(ms[0]["_spec"]):
+            return [{"ok": call_eval.evaluate_call(res, store, vals, ms[0], writes, evaluate_batch)}]
         return evaluate_many(ms, lambda m: call_eval.operands(res, store, vals, m), run, a.batch_mb << 20)
 
     by_launch: dict = defaultdict(_row)
@@ -283,7 +259,7 @@ def check(a: CheckOptions) -> int:
     kids = _Children(max(1, a.jobs), a.call_s, extra)
     sampled: list[dict] = []
 
-    queue = deque(units(mine, a.batch, alone))
+    queue = deque(units(mine, a.batch, lambda m: call_eval.alone(m["_spec"])))
     largest: dict[str, int] = {}
 
     def settle() -> None:

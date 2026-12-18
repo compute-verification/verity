@@ -162,7 +162,6 @@ KNOWN = frozenset({
 #: Every private name outside code takes from a module of the package, by an import or through the module. Move its
 #: readers off it and delete it.
 KNOWN_PRIVATE = frozenset({
-    ('verity_vllm.replay.fold_sources', '_NP'),
 })
 
 _SHARED_WORDS = "until the shared word primitives move below both adapters"

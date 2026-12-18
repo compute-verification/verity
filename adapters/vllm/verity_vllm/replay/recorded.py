@@ -1,7 +1,7 @@
 """A replayed window's recording on one rank (`replay.window_rerun.observe`: the observer's log of the steps it saw and
 the operands and results of the steps it kept) read back as the kernel calls the fold names.
 
-`fold_recording` folds the log under the launch's profile, as `call_match.check` folds a capture. A window's recording
+`fold_recording` folds the log under the launch's profile (`fold_events`). A window's recording
 has no run header, which the fold reads its requests and its target from, so the caller states them: ``target`` (the
 launch's `TargetProfile`, as JSON) and ``requests`` (each request the recorded steps ran, with the token ids it had
 before the first of them). The steps began before the log: what they read of earlier ones (a token, the K/V rows of
@@ -61,11 +61,7 @@ from verity_vllm.replay.events import (
 )
 from verity_vllm.replay.fold.views import rows_view
 
-__all__ = ["Held", "Peers", "Recorded", "Unreadable", "fold_recording", "name_calls", "private", "read_calls"]
-
-#: a one-row GEMM of more output rows is evaluated on a sample of this many rows, beside its argmax row
-ROWS_OVER, ROWS = 16384, 256
-
+__all__ = ["Held", "Peers", "Recorded", "Unreadable", "fold_events", "fold_recording", "name_calls", "private", "read_calls"]
 
 class Unreadable(LookupError):
     """A recording the fold does not read as Calls."""
@@ -402,17 +398,7 @@ class Recorded:
         return self._held(call, evaluate_batch)
 
     def _held(self, call: Mapping[str, Any], evaluate_batch: Any) -> dict[str, Any]:
-        m, spec = dict(call), call["_spec"]
-        if call_eval.gemm_rows(spec) and spec.bindings["N"] > ROWS_OVER:
-            x = call_eval.operand(self.res, self.store, self.vals, m, 0)
-            return call_eval.gemm_rows_twin(self.store, m, x, ROWS, 0, evaluate_batch)
-        if spec.name == "Embedding":
-            tok = call_eval.operand(self.res, self.store, self.vals, m, 0)
-            spec, args = call_eval.embedding_operands(self.store, m, tok)
-        else:
-            args = call_eval.operands(self.res, self.store, self.vals, m)
-        got = np.asarray(evaluate_batch(spec, *[w.reshape(1, -1) for w in args])).reshape(-1)
-        return call_eval.call_twin(self.store, m, [int(x) for x in got], self._writes)
+        return call_eval.evaluate_call(self.res, self.store, self.vals, dict(call), self._writes, evaluate_batch)
 
     def wanted(self, calls: Iterable[Mapping[str, Any]], weights: bool = False) -> dict[int, dict[str, list[list]]]:
         """Of a recording that kept no values (`fold_recording`'s ``values=False``): the views `io` reads of it for
@@ -671,6 +657,22 @@ def _tensors(events: Iterable[Any]) -> Iterable[tuple[int, str, ViewDesc]]:
             yield e.id, path, view
 
 
+def fold_events(events: list[Any], *, role: str, world: int, hf_config: Mapping[str, Any] | None = None, repo: str | None = None,
+                revision: str | None = None, kv_cache_dtype: str = "auto", carried: bool = False) -> Any:
+    """``events`` folded under the profile of a ``world``-way engine of ``role`` (of ``hf_config``, else the role's
+    registered config), each Call with its Definition attached (`values.attach_specs`), for a reader of its Calls: the
+    fold builds no Program and checks no widths. ``carried``: the log begins after the run did (`fold`'s ``carried``).
+    `FoldError` where the fold refuses the log."""
+    from verity_vllm.replay.fold.fold import fold
+    from verity_vllm.replay.profiles.generic import build_profile
+
+    made = build_profile(role, world, hf_config=None if hf_config is None else dict(hf_config), repo=repo, revision=revision,
+                         kv_cache_dtype=kv_cache_dtype)
+    res = fold(events, made, strict=False, with_program=False, check_widths=False, carried=carried)
+    attach_specs(res)
+    return res
+
+
 def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], world: int, rank: int = 0,
                    kv_cache_dtype: str = "auto", repo: str | None = None, revision: str | None = None,
                    target: Mapping[str, Any] | None = None, requests: Iterable[Mapping[str, Any]] = (),
@@ -690,13 +692,10 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
         StorageAlloc,
         StorageFree,
     )
-    from verity_vllm.replay.fold.fold import FoldError, fold
-    from verity_vllm.replay.profiles.generic import build_profile
+    from verity_vllm.replay.fold.fold import FoldError
     from verity_vllm.replay.log import read_log, split_steps
     from verity_vllm.dispatch import kernel_readback
 
-    for dt in ("float8_e4m3fn", "float8_e5m2", "float8_e8m0fnu"):
-        _NP.setdefault(dt, np.uint8)
     directory = Path(directory)
     events = list(read_log(directory / "log.jsonl.gz"))
     if steps is not None:
@@ -715,12 +714,11 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
                    **({"speculative": {"num_speculative_tokens": int(speculative)}} if speculative else {})}
         notes = {"tp2": {"rank": rank, "world_size": world}} if world > 1 else {}
         events.insert(0, RunHeader(SCHEMA, "", "", profile, {"repo": repo, "revision": revision}, workload, notes))
-    made = build_profile(role, world, hf_config=dict(hf_config), repo=repo, revision=revision, kv_cache_dtype=kv_cache_dtype)
     try:
-        res = fold(events, made, strict=False, with_program=False, check_widths=False, carried=True)
+        res = fold_events(events, role=role, world=world, hf_config=hf_config, repo=repo, revision=revision,
+                          kv_cache_dtype=kv_cache_dtype, carried=True)
     except FoldError as e:
         raise Unreadable(f"the fold does not read {directory}: {e}") from e
-    attach_specs(res)
     store = SnapshotStore(directory) if values else _Views(events)
     registered = frozenset(e.view.alloc for e in events if isinstance(e, Root) and e.role in ("weight", "buffer"))
     carried = frozenset(i for i, (name, _) in enumerate(res.params) if name.startswith("carried_"))

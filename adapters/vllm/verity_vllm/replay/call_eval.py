@@ -19,8 +19,11 @@ from verity_vllm.replay.events import ViewDesc
 from verity_vllm.replay.fold.views import rows_view
 from verity_vllm.replay.values import component_ranges, in_place
 
-__all__ = ["ascending_runs", "call_twin", "constant_words", "embedding_operands", "gemm_rows", "gemm_rows_twin", "later_snapshots", "operand",
-           "operands", "producer_words", "write_events"]
+__all__ = ["ROWS", "ROWS_OVER", "alone", "ascending_runs", "call_twin", "constant_words", "embedding_operands", "evaluate_call", "gemm_rows",
+           "gemm_rows_twin", "later_snapshots", "operand", "operands", "producer_words", "write_events"]
+
+#: a one-row GEMM of more output rows is evaluated on a sample of this many rows, beside its argmax row
+ROWS_OVER, ROWS = 16384, 256
 
 _CONSTANTS: dict[str, np.ndarray] = {}
 
@@ -117,9 +120,9 @@ def ascending_runs(rows: Any) -> list[tuple[int, int]]:
     return [(lo, hi) for lo, hi in out]
 
 
-def operands(res: Any, store: Any, vals: Any, m: dict, first: str = "snapshot", upto: int | None = None) -> list[np.ndarray]:
-    """Each operand's words (`operand`), of the first ``upto`` operands alone where it is given."""
-    return [operand(res, store, vals, m, k, first) for k in range(len(res.body.nodes[m["node"]].args[:upto]))]
+def operands(res: Any, store: Any, vals: Any, m: dict, first: str = "snapshot") -> list[np.ndarray]:
+    """Each operand's words (`operand`)."""
+    return [operand(res, store, vals, m, k, first) for k in range(len(res.body.nodes[m["node"]].args))]
 
 
 def embedding_operands(store: Any, m: dict, tok: np.ndarray) -> tuple[Any, list[np.ndarray]]:
@@ -244,3 +247,26 @@ def call_twin(store: Any, m: dict, got: list, writes: dict[int, list[int]] | Non
         return {"compared": 0, "agree": None, "why": "no output snapshot"}
     return {"compared": compared, "of": len(got), "components": held, "of_components": len(comps),
             "agree": (not diff) if compared else None, "first_diff": diff[:4], **({"late": late} if late else {})}
+
+
+def alone(spec: Any) -> bool:
+    """Whether `evaluate_call` evaluates a Call of ``spec`` on other operands than its own: an Embedding on its token's row,
+    a one-row GEMM of more than `ROWS_OVER` output rows on a sample of them."""
+    return spec.name == "Embedding" or bool(gemm_rows(spec) and spec.bindings["N"] > ROWS_OVER)
+
+
+def evaluate_call(res: Any, store: Any, vals: Any, m: dict, writes: dict[int, list[int]], evaluate: Any = None) -> dict:
+    """The Call ``m``'s Definition evaluated on its operands and held to its results (`call_twin`); an Embedding on its
+    token's row (`embedding_operands`), a wide one-row GEMM on `ROWS` sampled rows (`gemm_rows_twin`). ``evaluate`` stands
+    in for `evaluate_batch`."""
+    if evaluate is None:
+        from verity.circuits.evaluation import evaluate_batch as evaluate
+    spec = m["_spec"]
+    if gemm_rows(spec) and spec.bindings["N"] > ROWS_OVER:
+        return gemm_rows_twin(store, m, operand(res, store, vals, m, 0), ROWS, 0, evaluate)
+    if spec.name == "Embedding":
+        spec, args = embedding_operands(store, m, operand(res, store, vals, m, 0))
+    else:
+        args = operands(res, store, vals, m)
+    got = np.asarray(evaluate(spec, *[w.reshape(1, -1) for w in args])).reshape(-1)
+    return call_twin(store, m, [int(x) for x in got], writes)
