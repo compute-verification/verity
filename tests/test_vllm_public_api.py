@@ -118,8 +118,6 @@ PUBLIC = {
     "verity_vllm.tracing.derive": "I7: a Program derived under the vLLM adapter's rules, its profiles' vocabulary "
                                                 "and its served seed and length rules (derive, derive_report), which "
                                                 "benchmarks/network_sim derives its served Program with",
-    "verity_vllm.check.workload_file": "I1: a workload file, fetched from the evidence store when absent and checked against "
-                                          "its digest",
     "verity_vllm.recorder.carried_pool": "I1: the carried pool at each of the cut's window edges under vLLM's own OpenAI server: its "
                                          "general plugin (register, the boundary edge of the engine core's seam), which copies the pool's "
                                          "index and rows out, configured by VERITY_CARRIED_POOL, and load, which starts a rerun's engine "
@@ -143,12 +141,6 @@ PUBLIC = {
     "verity_vllm.replay.digests": "I1: the digests an observer keeps of the values a replay's steps produce: their records "
                                    "(DIGEST), as Epoch.interior returns them, and their files, which "
                                    "benchmarks/serve_tax's tests write as an observer does",
-    "verity_vllm.check.checkpoint_index": "I7: a checkpoint of record's safetensors shards, each tensor's byte range read "
-                                          "by positioned reads, and the shard pin (CheckpointIndex), which "
-                                          "benchmarks/one_stage and benchmarks/spot_proved stage from",
-    "verity_vllm.check.fp8_ue8m0": "I7: the block-FP8 weights vLLM rewrites at load, as the weights of record hold them "
-                                   "(Rewrites, build_roles, requant, absorbed), which benchmarks/one_stage and "
-                                   "benchmarks/spot_proved stage from",
     "verity_vllm.models.model": "I7: what a model configuration is, and the roots that are functions of it (config_of, "
                                  "cos_sin_table, INT8_EXACT_QUANT), which benchmarks/prove_path and benchmarks/inference_only "
                                  "build under",
