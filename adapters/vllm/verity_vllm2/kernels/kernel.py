@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import enum
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol
 
 from verity.circuits.defs import FunctionDefinition, StaticValue
 
 from ..advice import Span
 from ..configuration import Configuration
-from ..model.describe import Model
+from ..errors import Refused
+from ..model.describe import Layer, Model
 
 
 class Operation(enum.Enum):
@@ -63,6 +64,7 @@ class ViewRule(enum.Enum):
 
     ROW_MAJOR = "row_major"
     CONTIGUOUS = "contiguous"
+    TRANSPOSED = "transposed"
     PAGED = "paged"
 
 
@@ -191,15 +193,148 @@ class Kernel(Protocol):
         ...
 
 
+class Over(enum.Enum):
+    """The rows a one-launch kernel's call is applied to: every row of the launch, padding included; the step's tokens;
+    one a request; or one call over whole values."""
+
+    LAUNCH = "launch"
+    TOKENS = "tokens"
+    REQUESTS = "requests"
+    WHOLE = "whole"
+
+
+Statics = Callable[[Shape, Model, Configuration], Mapping[str, StaticValue]]
+
+
 @dataclass(frozen=True, kw_only=True)
 class Single:
     """A kernel that is one launch making one call."""
 
     signature: Signature
     definition: FunctionDefinition
-    statics: Callable[[Shape, Model], Mapping[str, StaticValue]]
+    statics: Statics
     inputs: Mapping[str, Arg]
     outputs: Mapping[str, Arg]
+    over: Over
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        raise NotImplementedError
+        """A Triton launch's grid is one program a row of the launch."""
+        signature = self.signature
+        if signature.entry is Entry.TRITON:
+            signature = replace(signature, grid=(shape.launch_tokens,))
+        return (Launch(signature=signature, calls=(Call(
+            definition=self.definition, statics=self.statics(shape, model, configuration), inputs=self.inputs,
+            outputs=self.outputs, rows=rows(shape, self.over)),)),)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Chosen:
+    """One of several kernels, ``choose`` picking it from the shape: a library's tier, a route table, the world size."""
+
+    choose: Callable[[Shape, Model, Configuration], Kernel]
+
+    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        return self.choose(shape, model, configuration).launches(shape, model, configuration)
+
+
+class ScaleLayout(enum.Enum):
+    """How the loader holds an FP8 linear's weight scales: the checkpoint's f32 blocks, or UE8M0 byte rows."""
+
+    F32_BLOCKS = "f32_blocks"
+    UE8M0_ROWS = "ue8m0_rows"
+
+
+@dataclass(frozen=True, kw_only=True)
+class Held:
+    """A kernel whose FP8 linears read their weight scales (each role's ``<role>_scales`` region) in ``scales``; a kernel
+    not wrapped in one reads them as the checkpoint holds them, f32 blocks."""
+
+    kernel: Kernel
+    scales: ScaleLayout
+
+    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        return self.kernel.launches(shape, model, configuration)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Joined:
+    """Kernels launched one after another at one shape: ``wires[i]`` maps an input port of part ``i`` to ``(j, port)``,
+    output ``port`` of an earlier part ``j``."""
+
+    parts: tuple[Kernel, ...]
+    wires: tuple[Mapping[str, tuple[int, str]], ...]
+
+    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        built, outs = Builder(), []
+        for part, wires in zip(self.parts, self.wires, strict=True):
+            outs.append(built.add(part.launches(shape, model, configuration),
+                                  {n: outs[j][p] for n, (j, p) in wires.items()}))
+        return built.done()
+
+
+def rows(shape: Shape, over: Over) -> range | None:
+    if over is Over.LAUNCH:
+        return range(shape.launch_tokens)
+    if over is Over.TOKENS:
+        return range(tokens(shape))
+    if over is Over.REQUESTS:
+        return range(len(shape.spans))
+    return None
+
+
+def tokens(shape: Shape) -> int:
+    return sum(s.length for s in shape.spans)
+
+
+def keys(shape: Shape) -> tuple[int, ...]:
+    """Each token's key count in span order: its position plus one."""
+    return tuple(s.start + i + 1 for s in shape.spans for i in range(s.length))
+
+
+def layer(model: Model, shape: Shape) -> Layer:
+    """The layer ``shape`` computes, the draft layer at index ``len(model.layers)``."""
+    if shape.layer is not None and 0 <= shape.layer < len(model.layers):
+        return model.layers[shape.layer]
+    if shape.layer == len(model.layers) and model.draft is not None:
+        return model.draft
+    raise Refused("no-kernel", f"layer {shape.layer} of a model of {len(model.layers)} layers")
+
+
+class Builder:
+    """One prediction's launches as they are appended, each part's inputs wired to earlier parts' outputs."""
+
+    def __init__(self) -> None:
+        self.launches: list[Launch] = []
+
+    def add(self, launches: tuple[Launch, ...], wires: Mapping[str, Wired] | None = None) -> dict[str, Wired]:
+        """Appends ``launches``, every input of theirs named in ``wires`` read from there; their own `Wired` inputs are
+        shifted past the launches before them. Returns each output port's place, its last call's that writes it."""
+        base, made = len(self.launches), {}
+        for i, launch in enumerate(launches):
+            calls = tuple(replace(c, inputs={n: wires[n] if wires and n in wires else _shift(v, base)
+                                             for n, v in c.inputs.items()}) for c in launch.calls)
+            self.launches.append(replace(launch, calls=calls))
+            for k, c in enumerate(calls):
+                made.update({p: Wired(launch=base + i, call=k, port=p) for p in c.outputs})
+        return made
+
+    def done(self) -> tuple[Launch, ...]:
+        return tuple(self.launches)
+
+
+def _shift(v: Arg | Wired, base: int) -> Arg | Wired:
+    return replace(v, launch=v.launch + base) if isinstance(v, Wired) else v
+
+
+def relabel(launches: tuple[Launch, ...], prefix: str, operands: Mapping[str, str]) -> tuple[Launch, ...]:
+    """``launches`` of a kernel run inside another: each parameter read under the submodule ``prefix``, each operand
+    renamed by ``operands``."""
+    def arg(a: Arg | Wired) -> Arg | Wired:
+        if isinstance(a, Wired):
+            return a
+        if isinstance(a.holds, Parameter):
+            return replace(a, holds=Parameter(name=prefix + a.holds.name))
+        return replace(a, holds=Operand(name=operands.get(a.holds.name, a.holds.name)))
+    return tuple(replace(launch, calls=tuple(replace(c, inputs={n: arg(v) for n, v in c.inputs.items()},
+                                                     outputs={n: arg(v) for n, v in c.outputs.items()})
+                                             for c in launch.calls)) for launch in launches)
