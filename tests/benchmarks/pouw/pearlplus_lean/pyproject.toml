@@ -27,7 +27,7 @@ inputs = ["verity", "adapters/torch/verity_torch/__init__.py", "adapters/torch/v
           # verity_difftest, which test_pearlplus_lean imports: under `verity` until the difftest map moved it
           "tools/difftest",
           # the engine's end of the salt pipes, which test_served_spec answers, and what its module loads
-          "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/config.py", "adapters/vllm/verity_vllm/engine/profiles/engine_pin.py", "adapters/vllm/verity_vllm/options.py",
+          "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/config.py", "adapters/vllm/verity_vllm/engine/profiles/vllm_build.py", "adapters/vllm/verity_vllm/engine/profiles/engine_pin.py", "adapters/vllm/verity_vllm/options.py",
           "adapters/vllm/verity_vllm/settings.py", "adapters/vllm/verity_vllm/records",
           "adapters/vllm/verity_vllm/pipeline/__init__.py", "adapters/vllm/verity_vllm/pipeline/commit_coins.py",
           # the device's builder, which served_spec calls

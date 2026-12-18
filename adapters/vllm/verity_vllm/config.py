@@ -33,16 +33,17 @@ from typing import Any
 
 from verity_vllm import settings
 from verity_vllm.engine.profiles.engine_pin import CHECKPOINTS, MANIFESTS, ROOT, EnginePin
+from verity_vllm.engine.profiles.vllm_build import VLLM
 from verity_vllm.options import UsageError
 from verity_vllm.records import workload as workload_record
 
 #: The names the library's other modules read here.
 __all__ = [
-    "CARD_FILES", "DEFAULT_ROW_PROTOCOLS", "DTYPES", "RECORDS", "VLLM",
+    "CARD_FILES", "DEFAULT_ROW_PROTOCOLS", "DTYPES", "RECORDS",
     "WORKLOADS", "WORKLOAD_SCHEMA", "card_arch", "cuda_arch", "RowConfig", "RowEngine",
     "RowId", "done_source_refusal",
     "RETIRED", "parse_protocols", "retired", "row_batch", "row_execution", "row_file", "row_path", "row_target", "row_tokens",
-    "row_world", "rows_of_record", "target_card", "target_cc", "target_num_sms", "target_tokens", "vllm_revision", "workload_arg", "workload_file", "workload_files",
+    "row_world", "rows_of_record", "target_card", "target_cc", "target_num_sms", "target_tokens", "workload_arg", "workload_file", "workload_files",
 ]
 
 WORKLOADS = ROOT / "workloads"
@@ -231,28 +232,6 @@ def parse_protocols(value: str | Mapping[str, str] | Any | None) -> tuple[str, .
     return tuple(f"{n}:{got[n]}" for n in PROTOCOLS if n in got)
 
 
-#: The vLLM commit this tree derives and serves on: the running vLLM's version with its commit (`vllm_revision`) must
-#: carry ``+g<VLLM>`` (``TargetProfile.vllm_revision``).
-#: A move of it rewrites, in one change: the wheel URL, its sha256 and its readiness check in ``ops/pod_bootstrap.sh``; this name,
-#: which every workload file's ``engine.vllm`` states; benchmarks' ``VLLM_PIN`` (``verity_bench.vllm.presets``) and each benchmark
-#: spec's ``vllm_pin``; and PoUW's serving venv (``benchmarks/pouw/pearl_c_vllm/setup.sh``).  ``git grep`` of the old short sha
-#: lists the rest.
-VLLM = "d9105ea80"
-
-
-def vllm_revision() -> str:
-    """The installed vLLM's version with its commit in it, which a target's ``vllm_revision`` is held to: its ``__version__``
-    where that carries ``+g<commit>`` (the pin's does), and at a tagged build, whose version names none, with
-    ``+g<commit>`` after it.  It imports vLLM when called."""
-    import vllm
-
-    version = str(vllm.__version__)
-    if "+g" in version:
-        return version
-    from vllm._version import __commit_id__
-
-    return f"{version}+g{__commit_id__.removeprefix('g')}"
-
 #: A row file (``workloads/<row>.json``): the workload and its pinned ``engine`` block (:class:`RowConfig`), the typed record
 #: ``records.workload.Workload``.
 WORKLOAD_SCHEMA = workload_record.SCHEMA
@@ -428,7 +407,7 @@ class RowEngine:
                   target=dict(e["target"]) if e.get("target") else None,
                   reasons={str(k): str(v) for k, v in reasons.items()} if (reasons := e.get("reasons")) else {})
         if eng.vllm != VLLM:
-            raise ValueError(f"engine.vllm {eng.vllm!r}: this tree derives and serves on vLLM {VLLM} only (config.VLLM)")
+            raise ValueError(f"engine.vllm {eng.vllm!r}: this tree derives and serves on vLLM {VLLM} only (vllm_build.VLLM)")
         if eng.target and eng.target.get("vllm_revision", eng.vllm) != eng.vllm:
             raise ValueError(f"engine.target.vllm_revision {eng.target['vllm_revision']!r} disagrees with engine.vllm {eng.vllm!r}")
         return eng

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from verity_vllm.config import VLLM
+from verity_vllm.engine.profiles.vllm_build import VLLM
 
 if TYPE_CHECKING:
     from vllm import SamplingParams
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 __all__ = ["BUILDS", "build", "engine", "sampling", "version"]
 
-#: The vLLM builds this tree installs, by short commit: the pin (`config.VLLM`), which every row, profile and Definition
+#: The vLLM builds this tree installs, by short commit: the pin (`vllm_build.VLLM`), which every row, profile and Definition
 #: is derived at and served on, and the build GLM-5.3's serving benchmark may serve stock on instead
 #: (``ops/vllm_env.sh``, ``SERVE_VLLM`` in ``benchmarks/serve_tax/run.sh``).
 BUILDS = (VLLM, "52aeb5806")
@@ -41,7 +41,7 @@ def sampling(**params: Any) -> SamplingParams:
 
 
 def version() -> str:
-    """The installed vLLM's ``__version__``, which carries ``+g<commit>`` at the pin (`config.VLLM`) and no commit at a
+    """The installed vLLM's ``__version__``, which carries ``+g<commit>`` at the pin (`vllm_build.VLLM`) and no commit at a
     tagged build."""
     import vllm
 

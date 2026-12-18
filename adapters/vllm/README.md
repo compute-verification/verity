@@ -1,6 +1,6 @@
 # verity-vllm
 
-The vLLM integration (`verity_vllm`) serves vLLM under Verity. It pins one vLLM engine (`config.VLLM`) and serves it
+The vLLM integration (`verity_vllm`) serves vLLM under Verity. It pins one vLLM engine (`vllm_build.VLLM`) and serves it
 through a committing OpenAI-compatible endpoint. While vLLM serves, the endpoint commits every value the proofs need where
 vLLM computes it. It groups the engine's steps into windows and seals each closed window for a later audit. Before
 serving, `predict` derives the workload's Programs from the workload alone, the Build of record the endpoint commits

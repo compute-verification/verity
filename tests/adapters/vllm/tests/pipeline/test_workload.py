@@ -14,7 +14,6 @@ import pytest
 from tests.pipeline import tokenizers_stand_in
 from verity_vllm.config import (
     DONE_SOURCES,
-    VLLM,
     WORKLOAD_SCHEMA,
     WORKLOADS,
     RowConfig,
@@ -30,6 +29,7 @@ from verity_vllm.config import (
     stored_workloads,
     workload_files,
 )
+from verity_vllm.engine.profiles.vllm_build import VLLM
 from verity_vllm.engine.profiles.engine_pin import ROOT
 from verity_vllm.options import UsageError
 from verity_vllm.engine.arrivals import realized_arrive_steps

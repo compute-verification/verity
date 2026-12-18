@@ -17,7 +17,7 @@ import json
 import pytest
 
 from verity_vllm.check.match.declaration import MODELLED_ENGINE
-from verity_vllm.config import VLLM
+from verity_vllm.engine.profiles.vllm_build import VLLM
 from verity_vllm.pipeline import global_program as GP
 from verity_vllm.program import prefix_plan as PP
 from verity_vllm.records.workload import Workload, WorkloadSampling

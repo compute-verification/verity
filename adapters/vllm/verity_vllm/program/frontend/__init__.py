@@ -19,10 +19,10 @@ or done without.
     verity_vllm.engine.env                                    vLLM's switches, pinned before the export imports vLLM
     verity_vllm.engine.hooks                                  the one owner of a patch on a vLLM, torch or Triton object
     verity_vllm.engine.served_seed                            the served seed's derivation, which `seed_rule` states in gates
-    verity_vllm.config.VLLM                                   the pinned vLLM revision, a target's default
+    verity_vllm.engine.profiles.vllm_build.VLLM  the pinned vLLM revision, a target's default
     verity_vllm.config.DEFAULT_ROW_PROTOCOLS                  the protocol set a target runs when it declares none
     verity_vllm.config.parse_protocols                        a protocol set's one spelling
-    verity_vllm.config.vllm_revision                          the installed vLLM's version with its commit, for the read-back
+    verity_vllm.engine.profiles.vllm_build.vllm_revision  the installed vLLM's version with its commit, for the read-back
     verity_vllm.config.CARD_FILES                             the card files a target's card is read from
     verity_torch.inputs                                what may fill a served Program's input, for a rule's run inputs
     verity_torch.inputs.run_field                      the same, for one field a registration reads

@@ -24,7 +24,7 @@ from contextlib import contextmanager, suppress
 
 import torch
 
-from verity_vllm.config import vllm_revision
+from verity_vllm.engine.profiles.vllm_build import vllm_revision
 from verity_vllm.engine import env as engine_env
 from verity_vllm.engine import hooks
 from verity_vllm.program.frontend.dsa_leaves import dsa_ops_leaf
