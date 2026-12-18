@@ -14,7 +14,7 @@ from ..configuration import Configuration
 from ..errors import Refused
 from ..kernels.dispatch import Choice, Key, NoKernel
 from ..kernels.kernel import Arg, Call, Columns, Kernel, Launch, Operand, Parameter, Rows, Shape, Wired, layouts, pins
-from ..model.describe import Model
+from ..model.describe import Describer, Model
 from ..model.weights import F32_BLOCKS, Region, ScaleLayout, Walker, parameter, regions
 from ..pins import Pin
 
@@ -180,12 +180,23 @@ Program = Callable[[Model, "Pass"], list[Op]]
 
 
 @dataclass(frozen=True, kw_only=True)
+class BlockKind:
+    """A kind of layer block, by its `Block.kind`: its blocks as config.json states them, the operations it computes and
+    its regions."""
+
+    describe: Describer
+    program: Program
+    walker: Walker
+
+
+@dataclass(frozen=True, kw_only=True)
 class Pass:
     """What a program is planned at: ``configuration``'s pass ``draft_pass`` (0 for the target's) at decoder layer
     ``layer`` (None outside the layers, the draft layer at ``len(model.layers)``), launched at ``launch_tokens`` tokens;
-    its head ``verifies`` drafts or samples at ``sampling``; the programs it runs are ``programs``'."""
+    its head ``verifies`` drafts or samples at ``sampling``; the programs it runs are ``programs``' and its blocks'."""
 
     programs: Mapping[str, Program]
+    blocks: Mapping[str, BlockKind]
     configuration: Configuration
     layer: int | None
     draft_pass: int
@@ -195,7 +206,7 @@ class Pass:
 
     def program(self, name: str) -> Program:
         """Refused ``no-program`` where ``programs`` has none of ``name``."""
-        found = self.programs.get(name)
+        found = self.programs.get(name) or (self.blocks[name].program if name in self.blocks else None)
         if found is None:
             raise Refused("no-program", f"the plan has no program {name!r}")
         return found
@@ -219,18 +230,18 @@ class Drafter(Protocol):
 @dataclass(frozen=True, kw_only=True)
 class Dispatch:
     """One configuration resolved: its model at each rank, its architecture's rows in its mode by run of keys, the
-    programs its passes run, its drafter (None without drafting) and the walkers of its blocks' regions."""
+    programs its passes run, its drafter (None without drafting) and its block kinds."""
 
     configuration: Configuration
     models: tuple[Model, ...]
     kernels: Mapping[tuple[Key, ...], Kernel | NoKernel]
     programs: Mapping[str, Program]
     drafter: Drafter | None
-    walkers: Mapping[str, Walker]
+    blocks: Mapping[str, BlockKind]
 
     @classmethod
     def of(cls, configuration: Configuration, models: Sequence[Model], *, choices: Sequence[Choice],
-           programs: Mapping[str, Program], drafters: Mapping[str, Drafter], walkers: Mapping[str, Walker]) -> Dispatch:
+           programs: Mapping[str, Program], drafters: Mapping[str, Drafter], blocks: Mapping[str, BlockKind]) -> Dispatch:
         """The registries of an `Extensions` resolved for ``configuration``. Refused ``no-program`` for a drafting
         method no drafter is, and ``no-kernel``, naming every operation or run without a kernel, unless every run of
         operations the programs give the model has one."""
@@ -240,7 +251,7 @@ class Dispatch:
             drafter = drafters.get(configuration.drafting.method)
             if drafter is None:
                 raise Refused("no-program", f"drafting by {configuration.drafting.method!r}, which no drafter is")
-        d = cls(configuration=configuration, models=tuple(models), programs=programs, drafter=drafter, walkers=walkers,
+        d = cls(configuration=configuration, models=tuple(models), programs=programs, drafter=drafter, blocks=blocks,
                 kernels={c.ops: c.kernel for c in choices if (c.architecture, c.mode) == (arch, mode)})
         missing = [k.detail for _, k in d.runs(d.models[0]) if isinstance(k, Refused)]
         if missing:
@@ -251,7 +262,7 @@ class Dispatch:
         """Every run of operations a step can plan on ``model``, seeded sampling aside (the target's pass, its head,
         and with drafting the verifying head and the drafter's passes), with its kernel; an operation that starts no
         run with a kernel, alone with its refusal."""
-        at = Pass(programs=self.programs, configuration=self.configuration, layer=None, draft_pass=0, launch_tokens=1,
+        at = Pass(programs=self.programs, blocks=self.blocks, configuration=self.configuration, layer=None, draft_pass=0, launch_tokens=1,
                   verifies=False, sampling="greedy")
         passes = [at.program("target")(model, at), at.program("head")(model, at)]
         if self.drafter is not None:
@@ -291,7 +302,7 @@ class Dispatch:
                                            f"{sorted(x.name for x in found)}")
             return next(iter(found), F32_BLOCKS)
 
-        return regions(model, layout, self.walkers)
+        return regions(model, layout, {k: b.walker for k, b in self.blocks.items()})
 
     @property
     def registered(self) -> tuple[Region, ...]:
@@ -355,7 +366,7 @@ def plan_step(dispatch: Dispatch, requests: Mapping[int, Arrive], step: Step, re
     caches = {k: dict(v) for k, v in carry.caches.items()}
     planned: list[tuple[Planned, ...]] = []
     emits: dict[int, tuple[Output, ...]] = {}
-    at = Pass(programs=dispatch.programs, configuration=c, layer=None, draft_pass=0, launch_tokens=len(rows),
+    at = Pass(programs=dispatch.programs, blocks=dispatch.blocks, configuration=c, layer=None, draft_pass=0, launch_tokens=len(rows),
               verifies=verifies, sampling=fmt)
     for rank, model in enumerate(dispatch.models):
         p = Rank(dispatch, step.step, rank, caches)

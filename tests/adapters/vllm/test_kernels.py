@@ -92,4 +92,4 @@ def test_a_route_kind_no_kernel_lifts_is_refused(monkeypatch: pytest.MonkeyPatch
 
 def test_an_indexer_budget_the_configuration_changes_is_refused() -> None:
     with pytest.raises(Refused, match="no-kernel: layer 0: VLLM_SPARSE_INDEXER_MAX_LOGITS_MB is set"):
-        plan(layers=1, environment={"VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "1024"})
+        plan(layers=4, environment={"VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "1024"})

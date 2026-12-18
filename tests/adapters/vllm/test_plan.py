@@ -31,7 +31,7 @@ from verity_vllm.compiler.plan import (
     Dispatch,
     plan_step,
 )
-from verity_vllm.compiler.programs import DRAFTERS, PROGRAMS
+from verity_vllm.compiler.programs import BLOCKS, DRAFTERS, PROGRAMS
 from verity_vllm.configuration import Checkpoint, Configuration, load
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT
@@ -50,7 +50,6 @@ from verity_vllm.kernels.kernel import (
 )
 from verity_vllm.model.describe import Model, MoE, describe
 from verity_vllm.model.architectures import ARCHITECTURES
-from verity_vllm.model.weights import WALKERS
 
 GLM = Path(__file__).resolve().parent / "fixtures" / "configs" / "GLM53.config.json"
 WORLD = 2
@@ -117,7 +116,7 @@ class StandInDispatch(Dispatch):
 
 
 def at(c: Configuration, **change: Any) -> Pass:
-    return dataclasses.replace(Pass(programs=PROGRAMS, configuration=c, layer=None, draft_pass=0, launch_tokens=1,
+    return dataclasses.replace(Pass(programs=PROGRAMS, blocks=BLOCKS, configuration=c, layer=None, draft_pass=0, launch_tokens=1,
                                     verifies=False, sampling="greedy"), **change)
 
 
@@ -127,10 +126,11 @@ def configuration() -> Configuration:
     return dataclasses.replace(c, world=WORLD, capture_sizes=(), drafting=dataclasses.replace(c.drafting, tokens=2))
 
 
+DESCRIBERS = {kind: b.describe for kind, b in BLOCKS.items()}
 C = configuration()
-MODELS = tuple(describe(GLM.read_bytes(), C.checkpoint, C.world, r, ARCHITECTURES) for r in range(C.world))
+MODELS = tuple(describe(GLM.read_bytes(), C.checkpoint, C.world, r, ARCHITECTURES, DESCRIBERS) for r in range(C.world))
 D = StandInDispatch(configuration=C, models=MODELS, kernels={}, programs=PROGRAMS, drafter=DRAFTERS["mtp"],
-                    walkers=WALKERS)
+                    blocks=BLOCKS)
 REQUESTS = {0: A.Arrive(request=0, before_step=0, prompt_tokens=4, sampling=A.Sampling.GREEDY, seed=None),
             1: A.Arrive(request=1, before_step=0, prompt_tokens=3, sampling=A.Sampling.GREEDY, seed=None)}
 PREFILL = A.Step(step=0, spans=(A.Span(request=0, start=0, length=4), A.Span(request=1, start=0, length=3)),
@@ -362,7 +362,7 @@ def test_a_prefill_chunk_before_the_last_drafts_from_its_next_prompt_token() -> 
 def test_logits_past_the_vocabulary_are_cut() -> None:
     data = json.dumps(json.loads(GLM.read_bytes()) | {"vocab_size": 154881}).encode()
     pin = dataclasses.replace(C.checkpoint, config_sha512=hashlib.sha512(data).hexdigest())
-    model = describe(data, pin, C.world, 0, ARCHITECTURES)
+    model = describe(data, pin, C.world, 0, ARCHITECTURES, DESCRIBERS)
     read = PROGRAMS["head"](model, at(C))[-1].reads["logits"]
     assert model.vocab_rows * C.world > model.vocab and read.columns == Columns(offset=0, width=model.vocab, stride=model.vocab, count=1)
 
@@ -439,7 +439,7 @@ def test_a_dense_step_plans_through_the_real_kernels_in_vllms_order_and_its_call
 
 def test_the_digest_covers_the_source_of_entries_given_from_outside() -> None:
     """An entry defined in this file puts this file's source in the digest: a changed entry is a changed compiler."""
-    given, data = DEFAULT.with_(programs={"mlp": lambda model, at: PROGRAMS["mlp"](model, at)}), GLM.read_bytes()
+    given, data = DEFAULT.with_(blocks={"mlp": dataclasses.replace(BLOCKS["mlp"], program=lambda model, at: BLOCKS["mlp"].program(model, at))}), GLM.read_bytes()
     assert epoch.digest(given.resolve(C, data)) != epoch.digest(DEFAULT.resolve(C, data))
     assert epoch.digest(given.resolve(C, data)) == epoch.digest(given.with_().resolve(C, data))
 
@@ -481,15 +481,15 @@ def test_a_fused_kernel_reading_unwired_what_its_run_computes_is_refused() -> No
 def test_a_program_given_from_outside_plans_its_operations() -> None:
     def gelu(model: Model, at: Pass) -> list[Op]:
         return [dataclasses.replace(o, operation="gelu") if o.operation == "activation" else o
-                for o in PROGRAMS["mlp"](model, at)]
+                for o in BLOCKS["mlp"].program(model, at)]
 
-    d = dense_dispatch(((("gelu", "silu_and_mul"),), StandIn("activation")), programs={"mlp": gelu})
+    d = dense_dispatch(((("gelu", "silu_and_mul"),), StandIn("activation")), blocks={"mlp": dataclasses.replace(BLOCKS["mlp"], program=gelu)})
     assert layer_ops(d)[-2:] == ["gelu", "linear"]
 
 
 def test_a_program_naming_a_program_there_is_none_of_is_refused() -> None:
     with pytest.raises(Refused, match="no-program: the plan has no program 'swiglu'"):
-        dense_dispatch(programs={"mlp": lambda model, at: at.program("swiglu")(model, at)})
+        dense_dispatch(blocks={"mlp": dataclasses.replace(BLOCKS["mlp"], program=lambda model, at: at.program("swiglu")(model, at))})
 
 
 class Repeat:
@@ -529,10 +529,10 @@ def test_a_drafting_method_no_drafter_is_is_refused() -> None:
 
 def test_a_walker_given_from_outside_states_its_blocks_regions() -> None:
     def tied(w: Any, i: int, f: Any) -> Any:
-        yield from WALKERS["mlp"](w, i, f)
+        yield from BLOCKS["mlp"].walker(w, i, f)
         yield "down_bias", i, 16, model.hidden
 
-    d = dense_dispatch(walkers={"mlp": tied})
+    d = dense_dispatch(blocks={"mlp": dataclasses.replace(BLOCKS["mlp"], walker=tied)})
     model = d.models[0]
     biases = [r for r in d.registered if r.parameter.endswith("down_proj.bias")]
     assert [(r.leaf_bits, r.leaves) for r in biases] == [(16, model.hidden)] * len(model.layers)
@@ -540,7 +540,7 @@ def test_a_walker_given_from_outside_states_its_blocks_regions() -> None:
 
 def test_a_block_whose_regions_no_walker_states_is_refused() -> None:
     with pytest.raises(Refused, match="unmapped-parameter: a gqa block, whose regions no walker states"):
-        assert dataclasses.replace(dense_dispatch(), walkers={}).registered
+        assert dataclasses.replace(dense_dispatch(), blocks={}).registered
 
 
 @dataclasses.dataclass(frozen=True)
@@ -565,7 +565,7 @@ def test_a_stale_read_is_advice_at_its_rows() -> None:
                                         ("B1", "biased attention projections")])
 def test_a_dense_layer_whose_facts_its_program_cannot_carry_is_refused(name: str, what: str) -> None:
     data = GLM.with_name(f"{name}.config.json").read_bytes()
-    model = describe(data, Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(data).hexdigest()), 1, 0, ARCHITECTURES)
+    model = describe(data, Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(data).hexdigest()), 1, 0, ARCHITECTURES, DESCRIBERS)
     with pytest.raises(Refused) as e:
         PROGRAMS["target"](model, at(C))
     assert e.value.reason == "no-program" and what in e.value.detail

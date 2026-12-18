@@ -17,9 +17,12 @@ from verity_vllm.errors import Refused
 from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.model.describe import MoE, Model, SparseMLA, describe
 from verity_vllm.kernels.single import UE8M0_ROWS
-from verity_vllm.model.weights import F32_BLOCKS, WALKERS, ScaleLayout, parameter, regions
+from verity_vllm.compiler.programs import BLOCKS
+from verity_vllm.model.weights import F32_BLOCKS, ScaleLayout, parameter, regions
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
+WALKERS = {kind: b.walker for kind, b in BLOCKS.items()}
+DESCRIBERS = {kind: b.describe for kind, b in BLOCKS.items()}
 MODELS: dict[str, Any] = json.loads((FIXTURES / "models.json").read_text())
 DESCRIBED = sorted(name for name, entry in MODELS.items() if "description" in entry)
 INT8 = {"LLAMA31_70B_INT8", "LLAMA31_8B_INT8", "LLAMA31_8B_INT8_V2", "LLAMA32_1B_INT8", "QWEN3_06B_INT8", "QWEN3_14B_INT8"}
@@ -32,7 +35,7 @@ def config(name: str) -> bytes:
 
 def at(name: str, world: int, rank: int, data: bytes | None = None) -> Model:
     data = config(name) if data is None else data
-    return describe(data, Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(data).hexdigest()), world, rank, ARCHITECTURES)
+    return describe(data, Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(data).hexdigest()), world, rank, ARCHITECTURES, DESCRIBERS)
 
 
 def words(m: Model) -> dict[str, Any]:
@@ -167,7 +170,7 @@ def test_only_the_checkpoints_config_describes() -> None:
     """A config.json whose digest is not the checkpoint's is refused before it is read."""
     pin = Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(b"other").hexdigest())
     with pytest.raises(Refused) as e:
-        describe(config("LLAMA32_1B.config.json"), pin, 1, 0, ARCHITECTURES)
+        describe(config("LLAMA32_1B.config.json"), pin, 1, 0, ARCHITECTURES, DESCRIBERS)
     assert e.value.reason == "undescribed-model"
 
 

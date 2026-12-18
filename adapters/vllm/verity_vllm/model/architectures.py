@@ -33,12 +33,13 @@ class Architecture:
     config.json key the class is described at (None: absent); ``parameters`` each region's vLLM parameter name by
     role, ``{layer}`` its decoder layer, ``layer`` and ``draft`` the prefixes of a layer's and the draft layer's
     roles; ``unquantized`` the modules vLLM builds unquantized, which an FP8 checkpoint must list as not converted;
-    ``unbuilt`` checkpoint modules vLLM builds nothing for, which modules_to_not_convert may list to no effect."""
+    ``unbuilt`` checkpoint modules vLLM builds nothing for, which modules_to_not_convert may list to no effect;
+    ``attention`` and ``ffn`` the block kinds (`Extensions.blocks`) of which each layer has one in that place."""
 
     model_type: str
     vllm_class: str
-    attention: Literal["gqa", "sparse_mla"]
-    ffn: Literal["mlp", "moe", "mlp_then_moe"]
+    attention: tuple[str, ...]
+    ffn: tuple[str, ...]
     norm: Literal["rms", "rms_plus_one", "layer"]
     norms: Literal[2, 4]
     qk_norm: Literal["none", "head", "all"]
@@ -126,7 +127,7 @@ _MOE_PARAMETERS: dict[str, str] = {
 
 def _dense(model_type: str, vllm_class: str, keys: Mapping[str, Key], requires: Mapping[str, tuple[object, ...]], *,
            qk_norm: Literal["none", "head"], window: Literal["none", "all"]) -> Architecture:
-    return Architecture(model_type=model_type, vllm_class=vllm_class, attention="gqa", ffn="mlp", norm="rms", norms=2,
+    return Architecture(model_type=model_type, vllm_class=vllm_class, attention=("gqa",), ffn=("mlp",), norm="rms", norms=2,
                         qk_norm=qk_norm, router=None, window=window, gated=True, rope_interleaved=False,
                         embed_scale=False, keys={**_BASE, **keys}, requires={**_SILU, **requires},
                         parameters=_LLAMA_PARAMETERS, unquantized=(), unbuilt=())
@@ -169,7 +170,7 @@ ARCHITECTURES: Mapping[str, Architecture] = {
         "mlp_bias": _fixed(False, f"{_QWEN3} Qwen3MLP: bias=False"),
     }, {"use_sliding_window": (None, False)}, qk_norm="head", window="none"),
     "gemma2": Architecture(
-        model_type="gemma2", vllm_class="Gemma2ForCausalLM", attention="gqa", ffn="mlp", norm="rms_plus_one", norms=4,
+        model_type="gemma2", vllm_class="Gemma2ForCausalLM", attention=("gqa",), ffn=("mlp",), norm="rms_plus_one", norms=4,
         qk_norm="none", router=None, window="even", gated=True, rope_interleaved=False, embed_scale=True,
         keys={**_BASE,
               "tied": _k("tie_word_embeddings", fallback=True,
@@ -185,7 +186,7 @@ ARCHITECTURES: Mapping[str, Architecture] = {
         parameters={**_LLAMA_PARAMETERS, "ln_pre_mlp": "pre_feedforward_layernorm.weight",
                     "ln_post_mlp": "post_feedforward_layernorm.weight", "normalizer": "model.normalizer"}),
     "gpt_neox": Architecture(
-        model_type="gpt_neox", vllm_class="GPTNeoXForCausalLM", attention="gqa", ffn="mlp", norm="layer", norms=2,
+        model_type="gpt_neox", vllm_class="GPTNeoXForCausalLM", attention=("gqa",), ffn=("mlp",), norm="layer", norms=2,
         qk_norm="none", router=None, window="none", gated=False, rope_interleaved=False, embed_scale=False,
         keys={**_BASE,
               "eps": _k("layer_norm_eps", source=f"{_NEOX}:159-164 nn.LayerNorm(eps=layer_norm_eps)"),
@@ -207,7 +208,7 @@ ARCHITECTURES: Mapping[str, Architecture] = {
                     "up": "mlp.dense_h_to_4h.weight", "up_bias": "mlp.dense_h_to_4h.bias",
                     "down": "mlp.dense_4h_to_h.weight", "down_bias": "mlp.dense_4h_to_h.bias"}),
     "olmoe": Architecture(
-        model_type="olmoe", vllm_class="OlmoeForCausalLM", attention="gqa", ffn="moe", norm="rms", norms=2,
+        model_type="olmoe", vllm_class="OlmoeForCausalLM", attention=("gqa",), ffn=("moe",), norm="rms", norms=2,
         qk_norm="all", router="softmax", window="none", gated=True, rope_interleaved=False, embed_scale=False,
         keys={**_BASE,
               "eps": _fixed(1e-5, f"{_OLMOE}:239-240,292 RMSNorm(hidden_size, eps=1e-5)"),
@@ -222,7 +223,7 @@ ARCHITECTURES: Mapping[str, Architecture] = {
               "moe_reduces": _fixed(True, f"{_OLMOE} OlmoeMoE: FusedMoEFactory's reduce_results left True")},
         requires={**_SILU, "sliding_window": (None,)}, unquantized=(), unbuilt=(), parameters=_MOE_PARAMETERS),
     "qwen3_moe": Architecture(
-        model_type="qwen3_moe", vllm_class="Qwen3MoeForCausalLM", attention="gqa", ffn="moe", norm="rms", norms=2,
+        model_type="qwen3_moe", vllm_class="Qwen3MoeForCausalLM", attention=("gqa",), ffn=("moe",), norm="rms", norms=2,
         qk_norm="head", router="softmax", window="none", gated=True, rope_interleaved=False, embed_scale=False,
         keys={**_BASE,
               "theta": _k("rope_theta", "rope_parameters.rope_theta",
@@ -241,7 +242,7 @@ ARCHITECTURES: Mapping[str, Architecture] = {
                   "decoder_sparse_step": (None, 1), "shared_expert_intermediate_size": (None, 0)},
         unquantized=(), unbuilt=(), parameters=_MOE_PARAMETERS),
     "glm_moe_dsa": Architecture(
-        model_type="glm_moe_dsa", vllm_class="GlmMoeDsaForCausalLM", attention="sparse_mla", ffn="mlp_then_moe",
+        model_type="glm_moe_dsa", vllm_class="GlmMoeDsaForCausalLM", attention=("sparse_mla",), ffn=("mlp", "moe"),
         norm="rms", norms=2, qk_norm="none", router="sigmoid_bias", window="none", gated=True, rope_interleaved=True,
         embed_scale=False,
         keys={**_BASE,

@@ -20,14 +20,13 @@ from verity.circuits.defs import bind
 from verity_vllm.advice import Span
 from verity_vllm.compiler.circuit import Instance
 from verity_vllm.compiler.plan import Advised, CallId, Constant, Dispatch, Op, Pass, Planned, Rank, StepPlan
-from verity_vllm.compiler.programs import PROGRAMS
+from verity_vllm.compiler.programs import BLOCKS, PROGRAMS
 from verity_vllm.configuration import CARDS, Build, Configuration, Mode, card, load
 from verity_vllm.errors import Refused
 from verity_vllm.kernels.dispatch import CHOICES
 from verity_vllm.kernels.kernel import Entry, Signature, Wired
 from verity_vllm.model.describe import Model, describe
 from verity_vllm.model.architectures import ARCHITECTURES
-from verity_vllm.model.weights import WALKERS
 from verity_vllm.replay.align import ITEMSIZE, Alignment, Observed, Storage, align
 from verity_vllm.replay.values import instance_values
 
@@ -82,19 +81,19 @@ def configuration(name: str) -> Configuration:
 
 
 def at(c: Configuration, layer: int | None, tokens: int) -> Pass:
-    return Pass(programs=PROGRAMS, configuration=c, layer=layer, draft_pass=0, launch_tokens=tokens, verifies=False,
+    return Pass(programs=PROGRAMS, blocks=BLOCKS, configuration=c, layer=layer, draft_pass=0, launch_tokens=tokens, verifies=False,
                 sampling="greedy")
 
 
 def rows_of(c: Configuration, data: bytes) -> Dispatch:
     """The card's rows, unresolved against a whole model: the recordings serve one layer's MoE block."""
-    models = tuple(describe(data, c.checkpoint, c.world, r, ARCHITECTURES) for r in range(c.world))
-    return Dispatch(configuration=c, models=models, programs=PROGRAMS, drafter=None, walkers=WALKERS,
+    models = tuple(describe(data, c.checkpoint, c.world, r, ARCHITECTURES, {k: b.describe for k, b in BLOCKS.items()}) for r in range(c.world))
+    return Dispatch(configuration=c, models=models, programs=PROGRAMS, drafter=None, blocks=BLOCKS,
                     kernels={x.ops: x.kernel for x in CHOICES if (x.architecture, x.mode) == (c.card.arch, c.mode)})
 
 
 def ffn(model: Model, c: Configuration, index: int, tokens: int) -> list[Op]:
-    return PROGRAMS[model.layers[index].ffn.kind](model, at(c, index, tokens))
+    return BLOCKS[model.layers[index].ffn.kind].program(model, at(c, index, tokens))
 
 
 def plan(name: str, step: int) -> tuple[StepPlan, int]:

@@ -5,9 +5,10 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import ClassVar, Literal, NoReturn
+from typing import ClassVar, Literal, NoReturn, Protocol, runtime_checkable
 
 from ..configuration import Checkpoint
 from ..errors import Refused
@@ -50,6 +51,50 @@ class WeightFormat:
         return self.dtype if self.block is None else f"fp8_block{self.block[0]}"
 
 
+class Block(Protocol):
+    """One block of a layer at the rank, of the kind its key in `Extensions.blocks` names: ``reduces`` where it sums
+    its output across the ranks itself; ``unquantized`` the roles vLLM builds unquantized in an FP8 checkpoint."""
+
+    @property
+    def kind(self) -> str: ...
+
+    @property
+    def reduces(self) -> bool: ...
+
+    @property
+    def unquantized(self) -> tuple[str, ...]: ...
+
+    def fp8(self, block: int, world: int, hidden: int) -> None:
+        """Refused ``indivisible`` where vLLM's FP8 block rule (`whole_blocks`) fails at ``world`` ranks."""
+        ...
+
+
+@runtime_checkable
+class AttentionBlock(Block, Protocol):
+    """A block in the attention's place: rotary over its first ``rotary`` dimensions of a head, which takes the
+    rope_types ``rope_scalings`` besides the default."""
+
+    @property
+    def rotary(self) -> int: ...
+
+    @property
+    def rope_scalings(self) -> tuple[str, ...]: ...
+
+
+def whole_blocks(block: int, world: int, rows: Mapping[str, int], parts: Mapping[str, tuple[int, ...]],
+                 replicated: tuple[str, ...] = ()) -> None:
+    """vLLM's FP8 block rule: a row-split linear's input at the rank (``rows``), and each output part of a column-split
+    linear (``parts``), or of a merged unsplit one (``replicated`` or ``world`` 1) but its last, is a whole number of
+    blocks. Refused ``indivisible`` else."""
+    split = world > 1
+    checked = [(f"{name}'s input at the rank", width) for name, width in rows.items() if split]
+    checked += [(f"{name}'s output part", width) for name, sizes in parts.items()
+                for width in (sizes if split and name not in replicated else sizes[:-1])]
+    for what, width in checked:
+        if width % block:
+            raise Refused("indivisible", f"{what} = {width} is not a whole number of FP8 blocks of {block}")
+
+
 @dataclass(frozen=True, kw_only=True)
 class Attention:
     """Grouped-query attention at the rank: its own ``heads`` and ``kv_heads``; ``bias`` on the q/k/v projection,
@@ -58,9 +103,12 @@ class Attention:
     than leaving the sum to the norm after it."""
 
     kind: ClassVar[str] = "gqa"
+    rope_scalings: ClassVar[tuple[str, ...]] = (LLAMA3_ROPE,)
+    unquantized: ClassVar[tuple[str, ...]] = ()
     heads: int
     kv_heads: int
     head_dim: int
+    rotary: int
     qk_norm: Literal["none", "head", "all"]
     bias: bool
     out_bias: bool
@@ -68,6 +116,10 @@ class Attention:
     softcap: float | None
     scale: float
     reduces: bool
+
+    def fp8(self, block: int, world: int, hidden: int) -> None:
+        d = self.head_dim
+        whole_blocks(block, world, {"o_proj": self.heads * d}, {"qkv_proj": (self.heads * d, *(2 * (self.kv_heads * d,)))})
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -88,6 +140,8 @@ class SparseMLA:
     """Multi-head latent attention over the keys its indexer selects, at the rank; ``reduces`` as `Attention`'s."""
 
     kind: ClassVar[str] = "sparse_mla"
+    rope_scalings: ClassVar[tuple[str, ...]] = ()
+    unquantized: ClassVar[tuple[str, ...]] = ()
     heads: int
     q_latent: int
     kv_latent: int
@@ -98,6 +152,16 @@ class SparseMLA:
     indexer: Indexer
     reduces: bool
 
+    @property
+    def rotary(self) -> int:
+        return self.rope
+
+    def fp8(self, block: int, world: int, hidden: int) -> None:
+        split = {"q_b_proj": (self.heads * (self.nope + self.rope),), "kv_b_proj": (self.heads * (self.nope + self.v_head),)}
+        whole_blocks(block, world, {"o_proj": self.heads * self.v_head},
+                     {"fused_qkv_a_proj": (self.q_latent, self.kv_latent + self.rope), **(split if world > 1 else {})},
+                     replicated=("fused_qkv_a_proj",))
+
 
 @dataclass(frozen=True, kw_only=True)
 class MLP:
@@ -105,11 +169,16 @@ class MLP:
     down projection sums across the ranks itself."""
 
     kind: ClassVar[str] = "mlp"
+    unquantized: ClassVar[tuple[str, ...]] = ()
     width: int
     activation: Literal["silu", "gelu", "gelu_tanh"]
     gated: bool
     bias: bool
     reduces: bool
+
+    def fp8(self, block: int, world: int, hidden: int) -> None:
+        w = self.width
+        whole_blocks(block, world, {"down_proj": w}, {"gate_up_proj": (w, w) if self.gated else (w,)})
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -119,6 +188,7 @@ class MoE:
     rather than leaving the sum to the norm after it."""
 
     kind: ClassVar[str] = "moe"
+    unquantized: ClassVar[tuple[str, ...]] = ("router",)
     experts: int
     topk: int
     scale: float
@@ -128,13 +198,19 @@ class MoE:
     router: Literal["softmax", "sigmoid_bias"]
     reduces: bool
 
+    def fp8(self, block: int, world: int, hidden: int) -> None:
+        if self.shared:
+            w = self.width * self.shared
+            whole_blocks(block, world, {"shared_experts.down_proj": w}, {"shared_experts.gate_up_proj": (w, w)})
+        expert_block(block, self.width, hidden)
+
 
 @dataclass(frozen=True, kw_only=True)
 class Layer:
     """``norms`` 4 also norms each block's output; ``parallel`` where both blocks read the layer's input."""
 
-    attention: Attention | SparseMLA
-    ffn: MLP | MoE
+    attention: AttentionBlock
+    ffn: Block
     norms: Literal[2, 4]
     parallel: bool
 
@@ -167,7 +243,9 @@ def _refuse(detail: str) -> NoReturn:
     raise Refused("undescribed-model", detail)
 
 
-class _Reader:
+class Reader:
+    """config.json read through an architecture's keys, each read refused ``undescribed-model`` naming the key."""
+
     def __init__(self, config: Mapping[str, object], arch: Architecture) -> None:
         self.config, self.arch = config, arch
 
@@ -210,7 +288,8 @@ _ACTIVATIONS: Mapping[str, Literal["silu", "gelu", "gelu_tanh"]] = {
 _DTYPES: Mapping[object, Literal["bfloat16", "float16"]] = {"bfloat16": "bfloat16", "float16": "float16"}
 
 
-def _split(total: int, world: int, what: str) -> int:
+def split(total: int, world: int, what: str) -> int:
+    """``total`` among ``world`` ranks. Refused ``indivisible`` naming ``what`` where it does not divide."""
     if total % world:
         raise Refused("indivisible", f"{what} = {total} among {world} ranks")
     return total // world
@@ -226,7 +305,14 @@ def expert_block(block: int, width: int, hidden: int) -> int:
     return g
 
 
-def _weights(r: _Reader, moe: bool) -> WeightFormat:
+Describer = Callable[[Reader, int, int], Mapping[int, Block]]
+"""A block kind's blocks at ``world`` ranks by decoder layer, among the first ``layers`` (a draft layer last), one for
+each layer the kind covers."""
+
+
+def _weights(r: Reader, layers: tuple[Layer, ...], served: int) -> WeightFormat:
+    """The weights' format; the first ``served`` of ``layers`` are the target's, each listing its blocks' unquantized
+    modules as not converted."""
     dtype = _DTYPES.get(r.get("dtype"))
     if dtype is None:
         _refuse(f"dtype {r.get('dtype')!r}")
@@ -245,26 +331,26 @@ def _weights(r: _Reader, moe: bool) -> WeightFormat:
     kept = q.get("modules_to_not_convert") or []
     if not isinstance(kept, list):
         _refuse(f"modules_to_not_convert {kept!r}")
-    routers = (r.arch.parameters["router"].removesuffix(".weight"),) if moe else ()
+    built = Counter(r.arch.parameters[role].removesuffix(".weight")
+                    for x in layers[:served] for b in (x.attention, x.ffn) for role in b.unquantized)
+    unconverted = {r.arch.parameters[role].removesuffix(".weight")
+                   for x in layers for b in (x.attention, x.ffn) for role in b.unquantized}
     allowed = ("lm_head", "embed_tokens", "norm", "norm.bias", "e_score_correction_bias", *r.arch.unquantized,
-               *r.arch.unbuilt, *routers)
+               *r.arch.unbuilt, *unconverted)
     mixed = [m for m in kept if not (isinstance(m, str) and m.endswith(allowed))]
     if mixed:
         _refuse(f"modules_to_not_convert keeps linears unquantized: {mixed[:3]}")
-    for suffix in r.arch.unquantized:
-        if not any(isinstance(m, str) and m.endswith(suffix) for m in kept):
+    for suffix, count in [*((s, 1) for s in r.arch.unquantized), *built.items()]:
+        if sum(1 for m in kept if isinstance(m, str) and m.endswith(suffix)) < count:
             _refuse(f"an FP8 {suffix}, which vLLM builds unquantized")
-    if routers and sum(1 for m in kept if isinstance(m, str) and m.endswith(routers)) < r.integer("layers") - (
-            r.integer("dense_layers") if r.arch.ffn == "mlp_then_moe" else 0):
-        _refuse("an FP8 MoE router, which vLLM builds unquantized")
     return WeightFormat(dtype=dtype, block=(block[0], block[0]))
 
 
-def _rope(r: _Reader, attention: Attention | SparseMLA) -> Rope:
+def _rope(r: Reader, attention: AttentionBlock) -> Rope:
     scaling = r.raw("rope_scaling") or r.raw("rope_parameters")
     kind = scaling.get("rope_type", scaling.get("type", "default")) if isinstance(scaling, Mapping) else "default"
     llama3 = None
-    if kind == LLAMA3_ROPE and r.arch.attention == "gqa":
+    if kind == LLAMA3_ROPE and kind in attention.rope_scalings:
         assert isinstance(scaling, Mapping)
         stated = [scaling.get(k) for k in ("factor", "low_freq_factor", "high_freq_factor")]
         original = scaling.get("original_max_position_embeddings")
@@ -274,12 +360,11 @@ def _rope(r: _Reader, attention: Attention | SparseMLA) -> Rope:
         llama3 = Llama3Scaling(factor=factor, low_freq_factor=low, high_freq_factor=high, original_positions=original)
     elif kind != "default":
         _refuse(f"rope_type {kind!r}")
-    dim = attention.rope if isinstance(attention, SparseMLA) else int(attention.head_dim * r.number("rope_fraction"))
-    return Rope(base=r.number("theta"), dim=dim, interleaved=r.arch.rope_interleaved, positions=r.integer("positions"),
-                scaling=llama3)
+    return Rope(base=r.number("theta"), dim=attention.rotary, interleaved=r.arch.rope_interleaved,
+                positions=r.integer("positions"), scaling=llama3)
 
 
-def _gqa(r: _Reader, world: int) -> Mapping[int, Attention]:
+def gqa(r: Reader, world: int, layers: int) -> Mapping[int, Attention]:
     heads, kv = r.integer("heads"), r.integer("kv_heads")
     derived = r.get("head_dim")
     head_dim = r.integer("hidden") // heads if isinstance(derived, Derived) else r.integer("head_dim")
@@ -287,32 +372,34 @@ def _gqa(r: _Reader, world: int) -> Mapping[int, Attention]:
     scale = (r.number("query_scalar") if "query_scalar" in r.arch.keys else head_dim) ** -0.5
     window = r.integer("window") if r.arch.window != "none" else 0
     types = r.raw("layer_types")
-    if isinstance(types, list) and len(types) < r.integer("layers"):
-        _refuse(f"layer_types has {len(types)} entries for {r.integer('layers')} layers")
+    if isinstance(types, list) and len(types) < layers:
+        _refuse(f"layer_types has {len(types)} entries for {layers} layers")
 
     def attention(layer: int) -> Attention:
         if isinstance(types, list):
             slides = types[layer] == "sliding_attention"
         else:
             slides = r.arch.window == "all" or layer % 2 == 0
-        return Attention(heads=_split(heads, world, "num_attention_heads"),
-                         kv_heads=1 if kv < world and world % kv == 0 else _split(kv, world, "num_key_value_heads"),
-                         head_dim=head_dim, qk_norm=r.arch.qk_norm, bias=r.flag("qkv_bias"), out_bias=r.flag("o_bias"),
+        return Attention(heads=split(heads, world, "num_attention_heads"),
+                         kv_heads=1 if kv < world and world % kv == 0 else split(kv, world, "num_key_value_heads"),
+                         head_dim=head_dim, rotary=int(head_dim * r.number("rope_fraction")), qk_norm=r.arch.qk_norm,
+                         bias=r.flag("qkv_bias"), out_bias=r.flag("o_bias"),
                          window=window if window and slides else None, softcap=softcap or None, scale=scale,
                          reduces=r.flag("attention_reduces"))
 
-    return {layer: attention(layer) for layer in range(r.integer("layers"))}
+    return {layer: attention(layer) for layer in range(layers)}
 
 
-def _sparse_mla(r: _Reader, world: int, layers: int) -> Mapping[int, SparseMLA]:
+def sparse_mla(r: Reader, world: int, layers: int) -> Mapping[int, SparseMLA]:
     freq, offset, n = r.integer("index_freq"), r.integer("index_offset"), r.integer("layers")
+    if layers > n and not r.flag("index_share"):
+        _refuse("index_share_for_mtp_iteration unset: later draft passes would run their own indexer")
     own = {layer: layer >= n or max(layer - offset + 1, 0) % freq == 0 for layer in range(layers)}
     stated = r.get("indexer_types")
-    if isinstance(stated, list) and [kind == "full" for kind in stated[:r.integer("layers")]] != [
-            own[layer] for layer in range(r.integer("layers"))]:
+    if isinstance(stated, list) and [kind == "full" for kind in stated[:n]] != [own[layer] for layer in range(n)]:
         _refuse("indexer_types disagrees with index_topk_freq and index_skip_topk_offset, which vLLM reads")
     nope, rope = r.integer("nope"), r.integer("rope")
-    return {layer: SparseMLA(heads=_split(r.integer("heads"), world, "num_attention_heads"), q_latent=r.integer("q_latent"),
+    return {layer: SparseMLA(heads=split(r.integer("heads"), world, "num_attention_heads"), q_latent=r.integer("q_latent"),
                              kv_latent=r.integer("kv_latent"), rope=rope, nope=nope, v_head=r.integer("v_head"),
                              scale=(nope + rope) ** -0.5, reduces=r.flag("attention_reduces"),
                              indexer=Indexer(heads=r.integer("index_heads"), dim=r.integer("index_dim"),
@@ -321,25 +408,57 @@ def _sparse_mla(r: _Reader, world: int, layers: int) -> Mapping[int, SparseMLA]:
             for layer in range(layers)}
 
 
-def _mlp(r: _Reader, world: int) -> MLP:
+def _dense(r: Reader, layers: int) -> int:
+    """The layers below the first MoE block: as many as the ``dense_layers`` key states, else none."""
+    return min(r.integer("dense_layers"), layers) if "dense_layers" in r.arch.keys else 0
+
+
+def mlp(r: Reader, world: int, layers: int) -> Mapping[int, MLP]:
+    """Every layer, or with a ``dense_layers`` key the layers below the first MoE block."""
+    below = _dense(r, layers) if "dense_layers" in r.arch.keys else layers
+    if not below:
+        return {}
     activation = _ACTIVATIONS.get(str(r.get("activation")))
     if activation is None:
         _refuse(f"hidden activation {r.get('activation')!r}")
-    return MLP(width=_split(r.integer("width"), world, "intermediate_size"), activation=activation, gated=r.arch.gated,
-               bias=r.flag("mlp_bias"), reduces=r.flag("mlp_reduces"))
+    return dict.fromkeys(range(below), MLP(width=split(r.integer("width"), world, "intermediate_size"),
+                                           activation=activation, gated=r.arch.gated, bias=r.flag("mlp_bias"),
+                                           reduces=r.flag("mlp_reduces")))
 
 
-def _moe(r: _Reader, world: int) -> MoE:
+def moe(r: Reader, world: int, layers: int) -> Mapping[int, MoE]:
+    """Every layer from the first MoE block on (`_dense`)."""
+    if (first := _dense(r, layers)) >= layers:
+        return {}
     assert r.arch.router is not None
-    return MoE(experts=r.integer("experts"), topk=r.integer("topk"), scale=r.number("routed_scale"),
-               width=_split(r.integer("moe_width"), world, "the experts' width"), shared=r.integer("shared"),
-               renormalize=r.flag("renormalize"), router=r.arch.router, reduces=r.flag("moe_reduces"))
+    return dict.fromkeys(range(first, layers), MoE(
+        experts=r.integer("experts"), topk=r.integer("topk"), scale=r.number("routed_scale"),
+        width=split(r.integer("moe_width"), world, "the experts' width"), shared=r.integer("shared"),
+        renormalize=r.flag("renormalize"), router=r.arch.router, reduces=r.flag("moe_reduces")))
+
+
+def _blocks(r: Reader, world: int, layers: int, kinds: tuple[str, ...], describers: Mapping[str, Describer],
+            place: str) -> list[Block]:
+    """Each layer's one block in ``place``, of one of ``kinds``."""
+    found: dict[int, list[Block]] = {}
+    for kind in kinds:
+        if kind not in describers:
+            _refuse(f"a {kind} block, which no block kind describes")
+        for i, block in describers[kind](r, world, layers).items():
+            if block.kind != kind:
+                _refuse(f"the {kind} block kind describes a {block.kind} block")
+            found.setdefault(i, []).append(block)
+    for i in range(layers):
+        if len(found.get(i, ())) != 1:
+            _refuse(f"layer {i} has {len(found.get(i, ()))} {place} blocks of {', '.join(kinds)}")
+    return [found[i][0] for i in range(layers)]
 
 
 def describe(config_json: bytes, checkpoint: Checkpoint, world: int, rank: int,
-             architectures: Mapping[str, Architecture]) -> Model:
-    """The model ``config_json`` states, at ``rank`` of ``world``, as ``architectures`` describe each model type. Refused ``undescribed-model`` for a config.json that
-    is not ``checkpoint``'s or that no architecture describes, naming the key, and ``indivisible`` naming the width."""
+             architectures: Mapping[str, Architecture], describers: Mapping[str, Describer]) -> Model:
+    """The model ``config_json`` states, at ``rank`` of ``world``, as ``architectures`` describe each model type and
+    ``describers`` each block kind. Refused ``undescribed-model`` for a config.json that is not ``checkpoint``'s or
+    that no architecture describes, naming the key, and ``indivisible`` naming the width."""
     if hashlib.sha512(config_json).hexdigest() != checkpoint.config_sha512:
         _refuse(f"config.json is not {checkpoint.repo}'s at {checkpoint.revision}")
     if not 0 <= rank < world:
@@ -358,63 +477,26 @@ def describe(config_json: bytes, checkpoint: Checkpoint, world: int, rank: int,
     for key, values in arch.requires.items():
         if not any(config.get(key) == v and type(config.get(key)) is type(v) for v in values):
             _refuse(f"{key} = {config.get(key)!r}")
-    r = _Reader(config, arch)
+    r = Reader(config, arch)
     n = r.integer("layers")
     draft_layers = r.integer("draft_layers") if "draft_layers" in arch.keys else 0
     if draft_layers > 1:
         _refuse(f"{draft_layers} draft layers")
-    if draft_layers and not r.flag("index_share"):
-        _refuse("index_share_for_mtp_iteration unset: later draft passes would run their own indexer")
-    attentions: Mapping[int, Attention | SparseMLA] = (
-        _sparse_mla(r, world, n + draft_layers) if arch.attention == "sparse_mla" else _gqa(r, world))
-    first_moe = n if arch.ffn == "mlp" else 0 if arch.ffn == "moe" else r.integer("dense_layers")
-    mlp = _mlp(r, world) if first_moe else None
-    moe = _moe(r, world) if first_moe < n or draft_layers else None
+    attentions = _blocks(r, world, n + draft_layers, arch.attention, describers, "attention")
+    if not all(isinstance(a, AttentionBlock) for a in attentions):
+        _refuse(f"a block of {', '.join(arch.attention)} in the attention's place states no rotary width")
+    ffns = _blocks(r, world, n + draft_layers, arch.ffn, describers, "feed-forward")
     parallel = r.flag("parallel") if "parallel" in arch.keys else False
-
-    def layer(i: int) -> Layer:
-        ffn = mlp if i < first_moe else moe
-        assert ffn is not None
-        return Layer(attention=attentions[i], ffn=ffn, norms=arch.norms, parallel=parallel)
-
-    weights = _weights(r, moe is not None)
+    layers = tuple(Layer(attention=a, ffn=f, norms=arch.norms, parallel=parallel)  # type: ignore[arg-type]
+                   for a, f in zip(attentions, ffns))
+    weights = _weights(r, layers, n)
     if weights.block is not None:
-        _fp8_divides(weights.block[0], world, attentions[0], mlp, moe)
-        if moe is not None:
-            expert_block(weights.block[0], moe.width, r.integer("hidden"))
+        for block in dict.fromkeys(b for x in layers for b in (x.attention, x.ffn)):
+            block.fp8(weights.block[0], world, r.integer("hidden"))
     vocab = r.integer("vocab")
     final = r.number("final_softcap") if "final_softcap" in arch.keys else 0.0
     return Model(architecture=arch.model_type, parameters=arch.parameters, vocab=vocab, hidden=r.integer("hidden"),
-                 vocab_rows=_split(-(-vocab // VOCAB_PADDING) * VOCAB_PADDING, world, "the padded vocabulary"),
-                 layers=tuple(layer(i) for i in range(n)), draft=layer(n) if draft_layers else None,
-                 tied_embeddings=r.flag("tied"), eps=r.number("eps"), norm=arch.norm, embed_scale=arch.embed_scale,
-                 logit_softcap=final or None, rope=_rope(r, attentions[0]), weights=weights, world=world, rank=rank)
-
-
-def _fp8_divides(block: int, world: int, attention: Attention | SparseMLA, mlp: MLP | None, moe: MoE | None) -> None:
-    """vLLM's FP8 block rule: a row-split linear's input at the rank, and each output part of a column-split linear, or
-    of a merged unsplit one but its last, is a whole number of blocks."""
-    split = world > 1
-    rows: dict[str, int] = {}
-    parts: dict[str, tuple[int, ...]] = {}
-    if isinstance(attention, SparseMLA):
-        a = attention
-        rows["o_proj"] = a.heads * a.v_head
-        parts["fused_qkv_a_proj"] = (a.q_latent, a.kv_latent + a.rope)
-        if split:
-            parts |= {"q_b_proj": (a.heads * (a.nope + a.rope),), "kv_b_proj": (a.heads * (a.nope + a.v_head),)}
-    else:
-        rows["o_proj"] = attention.heads * attention.head_dim
-        parts["qkv_proj"] = (attention.heads * attention.head_dim, *(2 * (attention.kv_heads * attention.head_dim,)))
-    if mlp is not None:
-        rows["down_proj"] = mlp.width
-        parts["gate_up_proj"] = (mlp.width, mlp.width) if mlp.gated else (mlp.width,)
-    if moe is not None and moe.shared:
-        rows["shared_experts.down_proj"] = moe.width * moe.shared
-        parts["shared_experts.gate_up_proj"] = (moe.width * moe.shared,) * 2
-    checked = [(f"{name}'s input at the rank", width) for name, width in rows.items() if split]
-    checked += [(f"{name}'s output part", width) for name, sizes in parts.items()
-                for width in (sizes if split and name != "fused_qkv_a_proj" else sizes[:-1])]
-    for what, width in checked:
-        if width % block:
-            raise Refused("indivisible", f"{what} = {width} is not a whole number of FP8 blocks of {block}")
+                 vocab_rows=split(-(-vocab // VOCAB_PADDING) * VOCAB_PADDING, world, "the padded vocabulary"),
+                 layers=layers[:n], draft=layers[n] if draft_layers else None, tied_embeddings=r.flag("tied"),
+                 eps=r.number("eps"), norm=arch.norm, embed_scale=arch.embed_scale, logit_softcap=final or None,
+                 rope=_rope(r, layers[0].attention), weights=weights, world=world, rank=rank)

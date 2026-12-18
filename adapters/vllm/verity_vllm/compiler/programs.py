@@ -10,10 +10,13 @@ from typing import NoReturn
 from ..advice import Arrive
 from ..errors import Refused
 from ..kernels.kernel import Columns, cols, layer
+from ..model import describe as described
+from ..model import weights
 from ..model.describe import MLP, Attention, Model, MoE, SparseMLA
 from ..model.weights import parameter
 from .plan import (
     Advised,
+    BlockKind,
     Cache,
     Drafter,
     Gathered,
@@ -272,11 +275,15 @@ def _mtp_pass(model: Model, at: Pass) -> list[Op]:
     return ops + [_norm(model, _module(model, "head_norm", n), n, "ffn", model.draft.ffn.reduces)]
 
 
-PROGRAMS: Mapping[str, Program] = {
-    "target": _target, "head": _head, "layer": _decoder_layer, "gqa": _gqa, "sparse_mla": _sparse_mla, "mlp": _mlp,
-    "moe": _moe, "mtp": _mtp_pass}
-"""Every program, by name: the target pass, the head, a decoder layer, each block kind (`kind` of its description) and
-each drafter's pass."""
+PROGRAMS: Mapping[str, Program] = {"target": _target, "head": _head, "layer": _decoder_layer, "mtp": _mtp_pass}
+"""Every program but the block kinds', by name: the target pass, the head, a decoder layer and each drafter's pass."""
+
+BLOCKS: Mapping[str, BlockKind] = {
+    "gqa": BlockKind(describe=described.gqa, program=_gqa, walker=weights.gqa),
+    "sparse_mla": BlockKind(describe=described.sparse_mla, program=_sparse_mla, walker=weights.sparse_mla),
+    "mlp": BlockKind(describe=described.mlp, program=_mlp, walker=weights.mlp),
+    "moe": BlockKind(describe=described.moe, program=_moe, walker=weights.moe)}
+"""Every block kind, by `Block.kind`."""
 
 
 def _padded(v: Value, pad: int) -> Value:

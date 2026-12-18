@@ -69,7 +69,7 @@ Walker = Callable[[Walk, int, Any], Iterator[Role]]
 """A block kind's regions at decoder layer ``layer``, in a fixed order."""
 
 
-def _gqa(w: Walk, i: int, a: Attention) -> Iterator[Role]:
+def gqa(w: Walk, i: int, a: Attention) -> Iterator[Role]:
     h, world = w.model.hidden, w.model.world
     yield from w.linear("qkv", i, (a.heads + 2 * a.kv_heads) * a.head_dim, h)
     if a.bias:
@@ -84,7 +84,7 @@ def _gqa(w: Walk, i: int, a: Attention) -> Iterator[Role]:
         yield "o_bias", i, 16, h
 
 
-def _sparse_mla(w: Walk, i: int, a: SparseMLA) -> Iterator[Role]:
+def sparse_mla(w: Walk, i: int, a: SparseMLA) -> Iterator[Role]:
     h = w.model.hidden
     yield from w.linear("qkv_a", i, a.q_latent + a.kv_latent + a.rope, h)
     yield "q_a_norm", i, 16, a.q_latent
@@ -103,7 +103,7 @@ def _sparse_mla(w: Walk, i: int, a: SparseMLA) -> Iterator[Role]:
         yield from (("index_k_norm", i, 32, x.dim), ("index_k_norm_bias", i, 32, x.dim))
 
 
-def _mlp(w: Walk, i: int, f: MLP) -> Iterator[Role]:
+def mlp(w: Walk, i: int, f: MLP) -> Iterator[Role]:
     h = w.model.hidden
     up = 2 * f.width if f.gated else f.width
     yield from w.linear("gate_up" if f.gated else "up", i, up, h)
@@ -114,7 +114,7 @@ def _mlp(w: Walk, i: int, f: MLP) -> Iterator[Role]:
         yield "down_bias", i, 16, h
 
 
-def _moe(w: Walk, i: int, f: MoE) -> Iterator[Role]:
+def moe(w: Walk, i: int, f: MoE) -> Iterator[Role]:
     h, e, width = w.model.hidden, f.experts, f.width
     yield "router", i, 16, e * h
     if f.router == "sigmoid_bias":
@@ -129,10 +129,6 @@ def _moe(w: Walk, i: int, f: MoE) -> Iterator[Role]:
         for role, rows, cols in (("w13", 2 * width, h), ("w2", h, width)):
             role, _, b, leaves = w.scales(role, i, rows, cols, g)
             yield role, i, b, e * leaves
-
-
-WALKERS: Mapping[str, Walker] = {"gqa": _gqa, "sparse_mla": _sparse_mla, "mlp": _mlp, "moe": _moe}
-"""Each block kind's regions, by its ``kind``."""
 
 
 def _walk(model: Model, layout: Callable[[str], ScaleLayout], walkers: Mapping[str, Walker]) -> Iterator[Role]:
