@@ -80,9 +80,8 @@ def test_one_rank_plans_a_glm_step_whose_calls_all_bind() -> None:
         bind(call.definition, **call.statics)
 
 
-def test_the_dispatch_lists_every_pin_its_launches_name() -> None:
-    named = {p.launch.signature.hardware_order.pin for p in PLAN.launches[0] if p.launch.signature.hardware_order}
-    assert named <= DISPATCH.pins == {pins.NCCL_ALGORITHM, pins.CANONICAL_DSA_TOPK}
+def test_the_dispatch_names_the_pins_its_kernels_need() -> None:
+    assert DISPATCH.pins == {pins.NCCL_ALGORITHM, pins.CANONICAL_DSA_TOPK}
 
 
 

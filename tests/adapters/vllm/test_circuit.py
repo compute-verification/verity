@@ -26,8 +26,7 @@ from verity_vllm.model.weights import Region
 GEMM16 = (G.Gemm, {"K": 16, "N": 256, **G.GEMM_AMPERE})
 NORM = (AR.AllReduceRmsNormMnnvl, {"WORLD": 2, "N": 256, "SHOT": 1, "CLUSTER": 1, "EPS": 1e-5, "FMA": True})
 GEMM8 = (G.Gemm, {"K": 256, "N": 8, **G.GEMM_AMPERE})
-SIG = Signature(symbol="k", entry=Entry.DISPATCHER, constants={}, warps=None, grid=(), writes=(), scratch=(),
-                hardware_order=None)
+SIG = Signature("k", Entry.DISPATCHER, writes=())
 
 
 def planned(op: str, defn: tuple, *sources: dict) -> Planned:

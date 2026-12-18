@@ -13,7 +13,7 @@ from ..configuration import Configuration
 from ..errors import Refused
 from ..model.describe import Model
 from ..pins import NCCL_ALGORITHM, Pin
-from .kernel import Builder, Call, Canonical, Entry, Kernel, Launch, Shape, Signature, tokens
+from .kernel import Builder, Call, Entry, Kernel, Launch, Shape, Signature, tokens
 from .single import o, p
 
 SETTING = "defaults"
@@ -23,12 +23,6 @@ the fused all-reduce off)."""
 
 TP_GROUP = "tp:0"
 """The name vLLM gives the tensor-parallel group of a single engine, which its collectives carry."""
-
-
-def _sig(symbol: str, writes: tuple[str, ...], order: Canonical | None,
-         constants: dict[str, int | bool | str] | None = None) -> Signature:
-    return Signature(symbol=symbol, entry=Entry.DISPATCHER, constants=constants or {}, warps=None, grid=(),
-                     writes=writes, scratch=(), hardware_order=order)
 
 
 def _world(model: Model, what: str) -> int:
@@ -47,8 +41,8 @@ class AllReduce:
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         world = _world(model, "an all-reduce")
         f = b1_tp2.all_reduce(world, model.hidden)
-        return (Launch(signature=_sig("vllm.all_reduce.default", (), Canonical(pin=NCCL_ALGORITHM),
-                                      {"group_name": TP_GROUP}), calls=(
+        return (Launch(signature=Signature("vllm.all_reduce.default", Entry.DISPATCHER, writes=(),
+                                           constants={"group_name": TP_GROUP}), calls=(
             Call(definition=f.defn, statics=f.bindings, inputs={"parts": o("tensor", "x")}, outputs={"out": o("return", "y")},
                  rows=range(tokens(shape))),)),)
 
@@ -75,7 +69,8 @@ class AllReduceRmsNorm:
             raise Refused("no-kernel", f"fused all-reduce norm of {m} rows of {h} over {world} ranks: no capture on "
                                        f"{configuration.card.sku} in mode {configuration.mode.value}")
         definition, statics = TT.fused_binding(found, world, m, h, model.eps, configuration.card.sms)
-        return (Launch(signature=_sig("vllm.flashinfer_trtllm_fused_allreduce_norm.default", ("allreduce_in", "norm_out"), None), calls=(
+        return (Launch(signature=Signature("vllm.flashinfer_trtllm_fused_allreduce_norm.default", Entry.DISPATCHER,
+                                           writes=("allreduce_in", "norm_out")), calls=(
             Call(definition=definition, statics=statics,
                  inputs={"parts": o("allreduce_in", "x"), "res": o("residual", "residual"), "w": p("rms_gamma", "weight")},
                  outputs={"out": o("norm_out", "y"), "res": o("allreduce_in", "residual")}, rows=range(tokens(shape))),)),)
@@ -90,7 +85,7 @@ class AllGather:
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         world = _world(model, "an all-gather")
         f = b1_tp2.all_gather(world, model.vocab_rows)
-        return (Launch(signature=_sig("vllm.all_gather.default", (), Canonical(pin=NCCL_ALGORITHM),
-                                      {"dim": -1, "group_name": TP_GROUP, "world_size": world}), calls=(
+        return (Launch(signature=Signature("vllm.all_gather.default", Entry.DISPATCHER, writes=(),
+                                           constants={"dim": -1, "group_name": TP_GROUP, "world_size": world}), calls=(
             Call(definition=f.defn, statics=f.bindings, inputs={"parts": o("tensor", "x")}, outputs={"out": o("return", "y")},
                  rows=range(tokens(shape))),)),)

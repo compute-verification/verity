@@ -85,8 +85,7 @@ Dims = Any   # (shape, model) -> (rows, width)
 
 
 def _sig(symbol: str) -> Signature:
-    return Signature(symbol=f"toy.{symbol}.default", entry=Entry.DISPATCHER, constants={}, warps=None, grid=(),
-                     writes=(), scratch=(), hardware_order=None)
+    return Signature(f"toy.{symbol}.default", Entry.DISPATCHER, writes=())
 
 
 def _o(argument: str, name: str) -> Arg:

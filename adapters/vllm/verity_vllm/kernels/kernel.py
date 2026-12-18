@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import enum
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass, fields, is_dataclass, replace
+from dataclasses import KW_ONLY, dataclass, field, fields, is_dataclass, replace
 from typing import Protocol
 
 from verity.circuits.defs import FunctionDefinition, StaticValue
@@ -59,27 +59,20 @@ class Paged:
     tables: tuple[int, ...]
 
 
-@dataclass(frozen=True, kw_only=True)
-class Canonical:
-    """A hardware-decided order serving makes canonical, by the engine pin ``pin``."""
-
-    pin: Pin
-
-
-@dataclass(frozen=True, kw_only=True)
+@dataclass(frozen=True)
 class Signature:
-    """What one launch must show: ``constants`` its compile-time arguments, ``grid`` its grid (``()`` for a
-    dispatcher op or a Python entry), ``writes`` the arguments it writes, ``scratch`` those it uses as workspace, and
-    ``hardware_order`` how an order the hardware decides is accounted for, None where it decides none."""
+    """What one launch must show: ``writes`` the arguments it writes, ``constants`` its compile-time arguments,
+    ``grid`` its grid (``()`` for a dispatcher op or a Python entry) and ``scratch`` the arguments it uses as
+    workspace."""
 
     symbol: str
     entry: Entry
-    constants: Mapping[str, int | bool | str]
-    warps: int | None
-    grid: tuple[int, ...]
+    _: KW_ONLY
     writes: tuple[str, ...]
-    scratch: tuple[str, ...]
-    hardware_order: Canonical | None
+    constants: Mapping[str, int | bool | str] = field(default_factory=dict)
+    warps: int | None = None
+    grid: tuple[int, ...] = ()
+    scratch: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -198,7 +191,8 @@ def _held(kernel: Kernel) -> Iterator[Kernel]:
 
 
 def pins(kernel: Kernel) -> frozenset[Pin]:
-    """Every pin ``kernel``'s launches can name in a `Canonical` order: each held kernel's class's ``PINS``."""
+    """Every pin that makes an order ``kernel``'s launches would leave to the hardware canonical: each held kernel's
+    class's ``PINS``."""
     return frozenset(p for k in _held(kernel) for p in getattr(k, "PINS", ()))
 
 

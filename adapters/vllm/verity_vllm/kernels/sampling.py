@@ -42,20 +42,15 @@ class Verify:
             row += s.length
         blocks, resample = -(-model.vocab // VOCAB_BLOCK), -(-model.vocab // RESAMPLE_BLOCK)
         return (_bare("_compute_local_logits_stats_kernel", (logits, blocks)),
-                Launch(signature=_sig("_rejection_kernel", (requests,), ("sampled", "num_sampled")), calls=tuple(calls)),
+                Launch(signature=Signature(REJECTION + "_rejection_kernel", Entry.TRITON, writes=("sampled", "num_sampled"),
+                                           grid=(requests,)), calls=tuple(calls)),
                 _bare("_resample_kernel", (requests, resample)), _bare("_insert_resampled_kernel", (requests,)),
-                Launch(signature=Signature(symbol="vllm.v1.worker.gpu.input_batch._get_num_sampled_and_rejected_kernel",
-                                           entry=Entry.TRITON, constants={}, warps=None, grid=(requests,),
-                                           writes=("num_sampled_ptr", "num_rejected_ptr"), scratch=(),
-                                           hardware_order=None), calls=()))
-
-
-def _sig(kernel: str, grid: tuple[int, ...], writes: tuple[str, ...]) -> Signature:
-    return Signature(symbol=REJECTION + kernel, entry=Entry.TRITON, constants={}, warps=None, grid=grid, writes=writes,
-                     scratch=(), hardware_order=None)
+                Launch(signature=Signature("vllm.v1.worker.gpu.input_batch._get_num_sampled_and_rejected_kernel",
+                                           Entry.TRITON, writes=("num_sampled_ptr", "num_rejected_ptr"),
+                                           grid=(requests,)), calls=()))
 
 
 def _bare(kernel: str, grid: tuple[int, ...]) -> Launch:
     """A launch of the sampler that computes no value a call states: its work is restated by the rejection launch's
     calls."""
-    return Launch(signature=_sig(kernel, grid, ()), calls=())
+    return Launch(signature=Signature(REJECTION + kernel, Entry.TRITON, writes=(), grid=grid), calls=())

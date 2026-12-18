@@ -22,7 +22,6 @@ from .kernel import (
     Arg,
     Builder,
     Call,
-    Canonical,
     Entry,
     Kernel,
     Launch,
@@ -57,13 +56,6 @@ UNLOCATED = ViewRule.UNLOCATED
 SLOTS = "slot_mapping_ptr"
 
 
-def _sig(symbol: str, entry: Entry, writes: tuple[str, ...], *, grid: tuple[int, ...] = (),
-         constants: dict[str, int | bool | str] | None = None, warps: int | None = None, scratch: tuple[str, ...] = (),
-         order: Canonical | None = None) -> Signature:
-    return Signature(symbol=symbol, entry=entry, constants=constants or {}, warps=warps, grid=grid, writes=writes,
-                     scratch=scratch, hardware_order=order)
-
-
 def _slot_rows(width: int) -> Paged:
     """A cache whose slots hold ``width`` elements each from a block's first, written at the fused norm-rope kernel's
     slot mapping: its ``slot_idx // block_size`` block at ``slot_idx % block_size`` entries."""
@@ -93,7 +85,7 @@ class Rotary:
             raise Refused("no-kernel", f"{shape.module}: a rotation of {model.rope.dim} of {a.head_dim} dimensions"
                                        f"{' pairing adjacent ones' if model.rope.interleaved else ''}")
         every, cs = range(shape.launch_tokens), o("cos_sin_cache", "rope")
-        return (Launch(signature=_sig(ROTARY, Entry.DISPATCHER, ("query", "key")), calls=tuple(
+        return (Launch(signature=Signature(ROTARY, Entry.DISPATCHER, writes=("query", "key")), calls=tuple(
             _call(RoPE, {"NHEADS": heads, "D": a.head_dim}, {"x": o(argument, name), "cs": cs},
                   {"out": o(argument, name)}, every)
             for argument, name, heads in (("query", "q", a.heads), ("key", "k", a.kv_heads)))),)
@@ -158,7 +150,7 @@ class NormRope:
                                {"k": o("indexer_cache_ptr", "keys", TOKEN, _slot_rows(ix.dim)),
                                 "ks": o("indexer_cache_scale_ptr", "key_scales", TOKEN, UNLOCATED)}, every))
             writes += ["indexer_cache_ptr", "indexer_cache_scale_ptr"]
-        return (Launch(signature=_sig(NORM_ROPE, Entry.TRITON, tuple(writes), grid=(shape.launch_tokens, 4), warps=4,
+        return (Launch(signature=Signature(NORM_ROPE, Entry.TRITON, writes=tuple(writes), grid=(shape.launch_tokens, 4), warps=4,
                                       constants={"INDEX_ROPE_INTERLEAVE": a.indexer.interleaved}), calls=tuple(calls)),)
 
 
@@ -173,7 +165,7 @@ class BatchedLinear:
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         heads = sparse_mla(model, shape, configuration).heads
         k, n = shape.features
-        return (Launch(signature=_sig("aten.bmm.default", Entry.DISPATCHER, ()), calls=(
+        return (Launch(signature=Signature("aten.bmm.default", Entry.DISPATCHER, writes=()), calls=(
             _call(self.batched, {"B": heads, "K": k // heads, "N": n // heads, "DOT": self.dot},
                   {"x": o("self", "x"), "w": p("mat2", self.parameter)}, {"out": o("result", "y")},
                   range(tokens(shape))),)),)
@@ -198,7 +190,7 @@ class FusedQ:
                                 "w": o("idx_weights", "wk", columns=cols(ix.dim, ix.heads))},
                                {"iq": o("idx_q_fp8", "iq_fp8"), "iw": o("idx_weights_out", "iw")}, every))
             writes += ["idx_q_fp8", "idx_weights_out"]
-        return (Launch(signature=_sig(FUSED_Q, Entry.PYTHON, tuple(writes)), calls=tuple(calls)),)
+        return (Launch(signature=Signature(FUSED_Q, Entry.PYTHON, writes=tuple(writes)), calls=tuple(calls)),)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -225,7 +217,7 @@ class SparseMlaIndexer:
             if part is prefill and sum(rows.keys[t] for t in part) > MAX_LOGITS:
                 raise Refused("no-kernel", f"layer {shape.layer}: prefill logits past one launch's budget")
             at = len(b.launches)
-            b.add((Launch(signature=_sig(logits, Entry.PYTHON, ("logits",)), calls=tuple(
+            b.add((Launch(signature=Signature(logits, Entry.PYTHON, writes=("logits",)), calls=tuple(
                 _call(self.logits, {"N": rows.keys[t], "H": ix.heads, "D": ix.dim},
                       {"q": o("q_fp8", "iq_fp8"), "w": o("weights", "iw"), "k": o("kv_cache", "keys", WHOLE, UNLOCATED),
                        "ks": o("kv_cache_scales", "keys", WHOLE, UNLOCATED)},
@@ -234,8 +226,7 @@ class SparseMlaIndexer:
             for i, t in enumerate(part):
                 calls += _select(ix.topk, rows.keys[t], t, Wired(launch=at, call=i, port="logits"),
                                  Wired(launch=at + 1, call=len(calls) + 1, port="mask"))
-            b.add((Launch(signature=_sig(f"verity_dsa_topk.{topk}.default", Entry.DISPATCHER, ("indices",),
-                                         order=Canonical(pin=CANONICAL_DSA_TOPK)), calls=tuple(calls)),))
+            b.add((Launch(signature=Signature(f"verity_dsa_topk.{topk}.default", Entry.DISPATCHER, writes=("indices",)), calls=tuple(calls)),))
         return b.done()
 
 
@@ -277,7 +268,7 @@ class RaggedAttention:
                     calls.append(_call(ragged_mha_trtllm.RaggedMhaTrtllm, {"T": i + 1, **heads, "LSE": False}, ins,
                                        {"out": o("out", "o")}, one))
                 row += 1
-        return (Launch(signature=_sig("flashinfer.prefill.trtllm_ragged_attention_deepseek", Entry.PYTHON, ("out",),
+        return (Launch(signature=Signature("flashinfer.prefill.trtllm_ragged_attention_deepseek", Entry.PYTHON, writes=("out",),
                                       constants={"bmm2_scale": 1, "o_sf_scale": 1, "window_left": -1}),
                        calls=tuple(calls)),)
 
@@ -309,7 +300,7 @@ class SparseMla:
         if dense:
             n, latent = len(rows.keys), a.kv_latent + a.rope
             dense_shape = replace(shape, spans=rows.prefills)
-            rot = b.add((Launch(signature=_sig(ROTARY, Entry.DISPATCHER, ("query",)), calls=(
+            rot = b.add((Launch(signature=Signature(ROTARY, Entry.DISPATCHER, writes=("query",)), calls=(
                 _call(RoPEHeadGptJV2, {"D": a.rope}, {"x": o("query", "q"), "cs": o("cos_sin_cache", "rope")},
                       {"out": o("query", "qr")}, range(n * a.heads)),)),))
             kv = self.linear.launches(replace(dense_shape, features=(a.kv_latent, a.heads * (a.nope + a.v_head))),
@@ -317,8 +308,8 @@ class SparseMla:
             kvb = b.add(relabel(kv, "kv_b_proj.", {"x": "latent", "y": "kvb"}))
             wires = {"q": rot["out"], "k": kvb["out"], "v": kvb["out"]}
             if any(s.start for s in rows.prefills):
-                dq = b.add((Launch(signature=_sig("_C_cache_ops.gather_and_maybe_dequant_cache.default",
-                                                  Entry.DISPATCHER, ("dst",)), calls=(
+                dq = b.add((Launch(signature=Signature("_C_cache_ops.gather_and_maybe_dequant_cache.default",
+                                                  Entry.DISPATCHER, writes=("dst",)), calls=(
                     _call(fp8_static.Fp8KvDequantRow, {"N": latent}, {"cache": o("src_cache", "kv", WHOLE, UNLOCATED),
                                                                     "scale": p("scale", "_k_scale")},
                           {"row": o("dst", "kc")}, range(sum(s.start for s in rows.prefills))),)),))
@@ -351,5 +342,5 @@ class SparseMla:
                                 "q_rope": o("query", "mq", columns=cols(a.kv_latent, a.rope, latent, a.heads)),
                                 "kv": kv},
                                {"out": o("out", "attended")}, one))
-        return Launch(signature=_sig("flashinfer.decode.trtllm_batch_decode_with_kv_cache_mla", Entry.PYTHON, ("out",),
+        return Launch(signature=Signature("flashinfer.decode.trtllm_batch_decode_with_kv_cache_mla", Entry.PYTHON, writes=("out",),
                                      scratch=("workspace_buffer",)), calls=tuple(calls))

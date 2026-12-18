@@ -106,9 +106,7 @@ class StandIn:
         calls = tuple(Call(definition=None, statics={"module": shape.module}, inputs=inputs,  # type: ignore[arg-type]
                            outputs=outputs, rows=range(i, i + 1) if per_row else None)
                       for i in (real if per_row else [0]))
-        sig = Signature(symbol=self.operation, entry=Entry.DISPATCHER, constants={}, warps=None,
-                        grid=(), writes=(), scratch=(), hardware_order=None)
-        return (Launch(signature=sig, calls=calls),)
+        return (Launch(signature=Signature(self.operation, Entry.DISPATCHER, writes=()), calls=calls),)
 
 
 @dataclasses.dataclass(frozen=True)

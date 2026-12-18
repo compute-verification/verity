@@ -48,8 +48,7 @@ def _launch(symbol: str, entry: Entry, writes: tuple[str, ...], definition: Func
             inputs: Mapping[str, Arg | Wired], outputs: dict[str, Arg], rows: range | None, *,
             constants: Mapping[str, int | bool | str] | None = None, warps: int | None = None,
             grid: tuple[int, ...] = ()) -> Launch:
-    return Launch(signature=Signature(symbol=symbol, entry=entry, constants=constants or {}, warps=warps, grid=grid,
-                                      writes=writes, scratch=(), hardware_order=None),
+    return Launch(signature=Signature(symbol, entry, writes=writes, constants=constants or {}, warps=warps, grid=grid),
                   calls=(Call(definition=definition, statics=statics, inputs=inputs, outputs=outputs, rows=rows),))
 
 
@@ -198,10 +197,9 @@ class TritonExperts:
             if pairs < e.experts:
                 em = min(pairs * tile.m, em)
             b.add((Launch(signature=Signature(
-                symbol="_moe_C.moe_align_block_size.default", entry=Entry.DISPATCHER,
-                constants={"block_size": tile.m, "num_experts": e.experts}, warps=None, grid=(),
-                writes=("sorted_token_ids", "experts_ids", "num_tokens_post_pad"), scratch=(), hardware_order=None),
-                calls=()),))
+                "_moe_C.moe_align_block_size.default", Entry.DISPATCHER,
+                writes=("sorted_token_ids", "experts_ids", "num_tokens_post_pad"),
+                constants={"block_size": tile.m, "num_experts": e.experts}), calls=()),))
         em13 = min(em, pairs * tile.m) if not naive and m < tile.m else em
         em2 = min(em, pairs * tile.m) if not naive and pairs < tile.m else em
         swap = block is not None and c.card.capability == (9, 0) and tile.m < 64 and tile.n >= 64
@@ -214,8 +212,8 @@ class TritonExperts:
                          "compute_type": "bf16", "group_k": block[1] if block else 0, "group_n": block[0] if block else 0,
                          "naive_block_assignment": naive, "per_channel_quant": False, "top_k": 1 if second else e.topk,
                          "use_fp8_w8a8": block is not None, "use_int8_w8a16": False, "use_int8_w8a8": False}
-            return Launch(signature=Signature(symbol=FUSED_MOE, entry=Entry.TRITON, constants=constants, warps=tile.warps,
-                                              grid=(grid,), writes=("c_ptr",), scratch=(), hardware_order=None),
+            return Launch(signature=Signature(FUSED_MOE, Entry.TRITON, writes=("c_ptr",), constants=constants,
+                                              warps=tile.warps, grid=(grid,)),
                           calls=(calls,))
 
         def repeated(argument: str, columns: int, name: str) -> Arg:

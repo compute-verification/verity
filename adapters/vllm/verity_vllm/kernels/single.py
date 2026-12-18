@@ -40,12 +40,6 @@ EH_NORM = "vllm.models.deepseek_v32.common.kernels._fused_eh_norm_kernel"
 RMS_NORM_INVARIANT = "vllm.model_executor.determinism.batch_invariant._rms_norm_kernel"
 
 
-def sig(symbol: str, entry: Entry, *, writes: tuple[str, ...], constants: Mapping[str, int | bool | str] | None = None,
-        warps: int | None = None, scratch: tuple[str, ...] = ()) -> Signature:
-    return Signature(symbol=symbol, entry=entry, constants=constants or {}, warps=warps, grid=(), writes=writes,
-                     scratch=scratch, hardware_order=None)
-
-
 def o(argument: str, name: str, rows: Rows = TOKEN, view: ViewRule | Paged = ROW, columns: Columns | None = None) -> Arg:
     """Argument ``argument`` holding the operation's operand ``name``, or its ``columns``."""
     return Arg(argument=argument, rows=rows, view=view, holds=Operand(name=name, columns=columns))
@@ -84,24 +78,24 @@ def cublas_route(phase: str, shape: Shape, configuration: Configuration, k: int,
 # ---- norms -------------------------------------------------------------------------------------------------------------
 
 RMSNORM_CUDA = single(
-    sig("_C.rms_norm.default", D, writes=("result",)), cuda_rmsnorm.RMSNormCudaVector8,
+    Signature("_C.rms_norm.default", D, writes=("result",)), cuda_rmsnorm.RMSNormCudaVector8,
     lambda s, m, c: {"N": s.features[0], "EPS": m.eps,
                      "BLOCK": cuda_rmsnorm.launch_block(s.launch_tokens, s.features[0], fused=False)},
     {"x": o("input", "x"), "w": p("weight", "weight")}, {"out": o("result", "y")})
 
 ADD_RMSNORM_CUDA = single(
-    sig("_C.fused_add_rms_norm.default", D, writes=("input", "residual")), cuda_rmsnorm.RMSNormFusedCudaVector8,
+    Signature("_C.fused_add_rms_norm.default", D, writes=("input", "residual")), cuda_rmsnorm.RMSNormFusedCudaVector8,
     lambda s, m, c: {"N": m.hidden, "EPS": m.eps, "BLOCK": cuda_rmsnorm.launch_block(s.launch_tokens, m.hidden, fused=True)},
     {"x": o("input", "x"), "res": o("residual", "residual"), "w": p("weight", "weight")},
     {"out": o("input", "y"), "res": o("residual", "residual")})
 
 RMSNORM_TRITON = single(
-    sig(RMS_NORM_INVARIANT, T, writes=("output_ptr",), constants={"BLOCK_SIZE": 1024, "HAS_WEIGHT": True}, warps=4),
+    Signature(RMS_NORM_INVARIANT, T, writes=("output_ptr",), constants={"BLOCK_SIZE": 1024, "HAS_WEIGHT": True}, warps=4),
     b1.RMSNormTriton, lambda s, m, c: {"N": s.features[0], "EPS": m.eps},
     {"x": o("input_ptr", "x"), "w": p("weight_ptr", "weight")}, {"out": o("output_ptr", "y")})
 
 ADD_RMSNORM_INVARIANT = single(
-    sig("_C.fused_add_rms_norm.default", D, writes=("input", "residual")), b1.RMSNormFusedCuda,
+    Signature("_C.fused_add_rms_norm.default", D, writes=("input", "residual")), b1.RMSNormFusedCuda,
     lambda s, m, c: {"N": m.hidden, "EPS": m.eps},
     {"x": o("input", "x"), "res": o("residual", "residual"), "w": p("weight", "weight")},
     {"out": o("input", "y"), "res": o("residual", "residual")})
@@ -109,26 +103,26 @@ ADD_RMSNORM_INVARIANT = single(
 # ---- embedding, activation, add ----------------------------------------------------------------------------------------
 
 EMBEDDING_WHOLE = single(
-    sig("aten.embedding.default", D, writes=()), b1.Embedding, lambda s, m, c: {"V": m.vocab, "H": m.hidden},
+    Signature("aten.embedding.default", D, writes=()), b1.Embedding, lambda s, m, c: {"V": m.vocab, "H": m.hidden},
     {"tok": o("indices", "tokens"), "table": p("weight", "weight")}, {"out": o("result", "y")})
 
 EMBEDDING_SHARD = single(
-    sig("_C.vocab_parallel_embedding.default", D, writes=("out",)), b1_tp2.EmbeddingShard,
+    Signature("_C.vocab_parallel_embedding.default", D, writes=("out",)), b1_tp2.EmbeddingShard,
     lambda s, m, c: {"VS": m.vocab_rows, "H": m.hidden, "START": m.rank * m.vocab_rows},
     {"tok": o("input_ids", "tokens"), "table": p("weight", "weight")}, {"out": o("out", "y")})
 
 EMBEDDING = Chosen(choose=lambda s, m, c: EMBEDDING_WHOLE if m.world == 1 else EMBEDDING_SHARD)
 
 SILU_MUL = single(
-    sig("_C.silu_and_mul.default", D, writes=("result",)), act.SiluMul, lambda s, m, c: {"I": s.features[1]},
+    Signature("_C.silu_and_mul.default", D, writes=("result",)), act.SiluMul, lambda s, m, c: {"I": s.features[1]},
     {"gu": o("input", "x")}, {"out": o("result", "y")})
 
 ADD = single(
-    sig("aten.add.Tensor", D, writes=()), b1.ResidualAdd, lambda s, m, c: {"N": s.features[1]},
+    Signature("aten.add.Tensor", D, writes=()), b1.ResidualAdd, lambda s, m, c: {"N": s.features[1]},
     {"x": o("self", "a"), "r": o("other", "b")}, {"out": o("return", "y")})
 
 DRAFT_NORM = single(
-    sig(EH_NORM, T, writes=("out_ptr",), warps=4), mtp_draft.MtpEhNorm,
+    Signature(EH_NORM, T, writes=("out_ptr",), warps=4), mtp_draft.MtpEhNorm,
     lambda s, m, c: {"H": m.hidden, "BLOCK": 1 << (m.hidden - 1).bit_length(), "WARPS": 4, "EPS": m.eps},
     {"pos": o("pos_ptr", "positions"), "e": o("embeds_ptr", "e"), "p": o("prev_ptr", "h"),
      "ew": p("enorm_w_ptr", "enorm.weight"), "hw": p("hnorm_w_ptr", "hnorm.weight")}, {"out": o("out_ptr", "y")},
@@ -137,7 +131,7 @@ DRAFT_NORM = single(
 # ---- linears -----------------------------------------------------------------------------------------------------------
 
 MXF8_QUANT = single(
-    sig("_C.per_token_group_fp8_quant_packed.default", D, writes=("output_q", "output_s_packed")),
+    Signature("_C.per_token_group_fp8_quant_packed.default", D, writes=("output_q", "output_s_packed")),
     deepgemm.Fp8GroupQuantUe8m0Byte, lambda s, m, c: {"K": s.features[0]},
     {"x": o("input", "x")}, {"x_q": o("output_q", "x_q"), "x_s": o("output_s_packed", "x_s")})
 
@@ -145,7 +139,7 @@ UE8M0_ROWS = ScaleLayout(name="ue8m0_rows", bits=8, leaves=lambda rows, cols, bl
 """DeepGEMM's relayout at load: one row of UE8M0 bytes an output row, a block's byte a K block, in whole 32-bit words."""
 
 MXF8_GEMM = single(
-    sig("vllm.fp8_gemm_nt_op.default", D, writes=("output",)), deepgemm.ScaledMmMxf8Rows,
+    Signature("vllm.fp8_gemm_nt_op.default", D, writes=("output",)), deepgemm.ScaledMmMxf8Rows,
     lambda s, m, c: {"K": s.features[0], "N": s.features[1]},
     {"xq": o("q_input", "x_q"), "sx": o("input_scale", "x_s"), "w": p("weight", "weight"),
      "ws": p("weight_scale", "weight_scale_inv")}, {"out": o("output", "y")}, scales=UE8M0_ROWS)
@@ -154,7 +148,7 @@ MXF8_LINEAR = Joined(parts=(MXF8_QUANT, MXF8_GEMM), wires=({}, {"xq": (0, "x_q")
 """DeepGEMM's block-FP8 linear: the activation's packed UE8M0 group quantization, then the GEMM over its rows."""
 
 FLASHINFER_FP8_LINEAR_SMALL, FLASHINFER_FP8_LINEAR_LARGE = (single(
-    sig("vllm.dynamic_flashinfer_deepgemm_blockscale_gemm.default", D, writes=(),
+    Signature("vllm.dynamic_flashinfer_deepgemm_blockscale_gemm.default", D, writes=(),
         constants={"group_size": 128, "use_deep_gemm_e8m0": True}),
     definition, lambda s, m, c: {"K": s.features[0], "N": s.features[1]},
     {"x": o("input", "x"), "w": p("weight", "weight"), "ws": p("weight_scale", "weight_scale_inv")}, {"out": o("return", "y")})
@@ -177,9 +171,9 @@ def cublas_linear(dot: FunctionDefinition) -> Kernel:
         k, n = s.features
         kind, statics = cublas_route("linear", s, c, k, n)
         if kind == "splitk":
-            return single(sig("aten.mm.default", D, writes=()), cublas_bf16.CublasSplitKGemmWord,
+            return single(Signature("aten.mm.default", D, writes=()), cublas_bf16.CublasSplitKGemmWord,
                           lambda *_: {"K": k, "N": n, "SPLIT_K": statics["SPLIT_K"], "DOT": dot}, inputs, outputs)
-        return single(sig("aten.mm.default", D, writes=()), b1.GemmV2, lambda *_: {"K": k, "N": n, "DOT": dot},
+        return single(Signature("aten.mm.default", D, writes=()), b1.GemmV2, lambda *_: {"K": k, "N": n, "DOT": dot},
                       inputs, outputs)
     return Chosen(choose=choose)
 
@@ -187,5 +181,5 @@ def cublas_linear(dot: FunctionDefinition) -> Kernel:
 # ---- the head ----------------------------------------------------------------------------------------------------------
 
 TOKEN_SELECT = single(
-    sig("aten.argmax.default", D, writes=()), b1.TokenSelect, lambda s, m, c: {"V": m.vocab},
+    Signature("aten.argmax.default", D, writes=()), b1.TokenSelect, lambda s, m, c: {"V": m.vocab},
     {"logits": o("self", "logits")}, {"token": o("result", "tokens")}, Over.TOKENS)
