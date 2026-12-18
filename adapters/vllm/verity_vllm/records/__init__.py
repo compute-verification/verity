@@ -13,10 +13,8 @@ is defaulted.  The package imports nothing else from `verity_vllm`, so every sta
   its `of` also refuses a field no writer writes (`fields.UnknownField`), and `dump` writes it back.
 * `global_match` -- the global match's Match result (`cb-a/global-match/v1`), as the executed prefix's link to the Match account reads it;
   its `of` refuses an unknown field and `dump` writes it back, as `workload`'s do.
-* `commit_run` -- the Commit record, one run of a pair (a line of `commit/runs.jsonl`: `verity/commit-integ/delta/v1`, the TP
-  writer's `delta-tp/v1` and a sealed serving window's), as the verdict reads it; its `of` refuses an unknown top-level field.
-* `commit_binding` -- its `binding` block: the identity coverage, the executed prefix of record with its two account links, the rows
-  past the stop and the population, as the Commit's rules and the not-executed class's facts read them.
+* `commit_binding` -- the Commit record's `binding` block: the identity coverage, the executed prefix of record with its two account
+  links, the rows past the stop and the population, as the not-executed class's facts read them.
 * `weights_registration` -- the committer's weights registration (`verity-vllm/weights-registration/v1`): each weight
   parameter's hiding root, as the verifier's pins and a window's registration read it; its `of` refuses an unknown field
   and `dump` writes it back.

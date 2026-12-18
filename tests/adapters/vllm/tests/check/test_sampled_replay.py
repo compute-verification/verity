@@ -31,20 +31,12 @@ def _under_module_body():
         mp.setattr(IX, "DEFAULT_QUERY", Q_MODULE_BODY_ID)
         yield
 
-def v2_manifest(inst: dict, request_ids=("r0",), *, digest: str = "t" * 64) -> dict:
-    """The required-value manifest of record (`verity_vllm.query`) of `inst` for each request id: one request manifest, or (several requests of
-    the same Program, arriving together at engine step 0) their global composition, as `query.cli build-global` writes it."""
-    from verity_vllm.query.compose import compose_global
+def v2_manifest(inst: dict, *, digest: str = "t" * 64) -> dict:
+    """The required-value manifest of record (`verity_vllm.query`) of `inst`: request `r0`'s manifest."""
     res = {"program": {"digest": digest, "function": "Derived[vLLMRequest[Test]]"}, "wrapper": "request", "LP": LP, "T": T,
            "target": {"declared": {"compute_capability": [8, 9]}}}
     P = from_instances(inst)
-    parts = {rid: request_manifest(P, Correspondence(P, implementation_paths=IMPL), res, request_id=rid, query=Q_MODULE_BODY_ID).manifest
-             for rid in request_ids}
-    if len(parts) == 1:
-        return next(iter(parts.values()))
-    reqs = [{"request_id": rid, "workload_request_id": rid, "index": k, "prompt_len": LP, "max_tokens": len(parts[rid]["steps"]), "arrive_step": 0}
-            for k, rid in enumerate(request_ids)]
-    return compose_global({"fixture": "test", "requests": reqs}, parts, reqs, workload_digest=None)
+    return request_manifest(P, Correspondence(P, implementation_paths=IMPL), res, request_id="r0", query=Q_MODULE_BODY_ID).manifest
 
 
 def _bf16(rng, n, scale=1.0):

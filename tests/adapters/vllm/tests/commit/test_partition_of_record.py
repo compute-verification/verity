@@ -18,7 +18,6 @@ from verity_vllm.commit.partition import (
     require_partition,
     word_check_refusal,
 )
-from verity_vllm.query.compose import _with_partitions
 from verity_vllm.query.required import (
     Q_MODULE_BODY_ID,
     Q_WORD_ID,
@@ -60,10 +59,8 @@ def test_a_wrong_partition_is_refused_by_name(bad, why):
 
 
 def test_composed_manifests_name_every_parts_partition():
-    q = _with_partitions({"query_id": Q_WORD_ID, "partition": partition_of(SHA_A)}, "by_component",
-                         {"r0": {"partition": partition_of(SHA_A)}, "r1": {"partition": partition_of(SHA_B)}})
-    assert q["partition"] == {"by_component": {"r0": partition_of(SHA_A), "r1": partition_of(SHA_B)}}
-    merged = _with_partitions(dict(q), "by_rank", {"0": q, "1": {"partition": partition_of(SHA_B)}})
+    by_component = {"by_component": {"r0": partition_of(SHA_A), "r1": partition_of(SHA_B)}}
+    merged = {"query_id": Q_WORD_ID, "partition": {"by_rank": {"0": by_component, "1": partition_of(SHA_B)}}}
     rec = partition_of_record({"query": merged}, {SHA_A, SHA_B})
     assert rec["partitions"] == 3
     with pytest.raises(SystemExit, match="by_rank/0/by_component/r1: names Program"):
@@ -78,10 +75,10 @@ def test_the_commit_takes_a_q_word_manifest_that_records_a_passing_word_check_fo
     one = _man(partition_of(SHA_A))
     one["query"]["word_check"] = _checked()
     assert require_partition(one, None, None) is one and word_check_refusal(one["query"]) is None
-    q = _with_partitions({"query_id": Q_WORD_ID}, "by_component", {"r0": {"partition": partition_of(SHA_A), "word_check": _checked()},
-                                                                  "r1": {"partition": partition_of(SHA_B), "word_check": _checked()}})
-    assert q["word_check"] == {"by_component": {"r0": _checked(), "r1": _checked()}} and word_check_refusal(q) is None
-    assert word_check_refusal(_with_partitions(dict(q), "by_rank", {"0": q, "1": q})) is None
+    q = {"query_id": Q_WORD_ID, "partition": {"by_component": {"r0": partition_of(SHA_A), "r1": partition_of(SHA_B)}},
+         "word_check": {"by_component": {"r0": _checked(), "r1": _checked()}}}
+    assert word_check_refusal(q) is None
+    assert word_check_refusal({"query_id": Q_WORD_ID, **{f: {"by_rank": {"0": q[f], "1": q[f]}} for f in ("partition", "word_check")}}) is None
     body = _man(query=Q_MODULE_BODY_ID)                                  # A/B only: no partition, and no word check is required
     assert require_partition(body, None, None) is body
 
@@ -107,9 +104,8 @@ def test_the_commit_logs_the_partition_it_checked_and_prints_nothing(caplog, cap
     ({"by_component": {"r0": {"nope": 1}}}, "neither a word check nor a composition"),
 ])
 def test_the_commit_refuses_a_q_word_manifest_without_a_passing_word_check_by_name(check, why):
-    parts = {"r0": {"partition": partition_of(SHA_A)}, "r1": {"partition": partition_of(SHA_B)}}
     if isinstance(check, dict) and "by_component" in check:
-        q = dict(_with_partitions({"query_id": Q_WORD_ID}, "by_component", parts), word_check=check)
+        q = {"query_id": Q_WORD_ID, "partition": {"by_component": {"r0": partition_of(SHA_A), "r1": partition_of(SHA_B)}}, "word_check": check}
     else:
         q = dict(_man(partition_of(SHA_A))["query"], **({"word_check": check} if check else {}))
     assert why in word_check_refusal(q)

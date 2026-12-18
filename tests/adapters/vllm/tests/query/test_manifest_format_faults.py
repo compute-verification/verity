@@ -1,6 +1,5 @@
 """What the manifest format names as a fault, each beside the input that is whole: a batch-level launch's committed
-stream (`batch_launch_shortfall`), the table of promoted rows (`promoted_observation`) and a rank merge's peer binding
-(`tp_peer_binding`); and the FA2 launch geometry a step's attention rows imply (`fa2_geometry`), whose name
+stream (`batch_launch_shortfall`), the table of promoted rows (`promoted_observation`); and the FA2 launch geometry a step's attention rows imply (`fa2_geometry`), whose name
 `hidden_stream_geometry` reads back.
 """
 from __future__ import annotations
@@ -10,7 +9,6 @@ from typing import Any
 import pytest
 
 from verity_vllm.query.manifest import format as MF
-from verity_vllm.query.required import collective_kind
 
 GEOMETRY = {"HB": 8, "M": 3, "NB": 2, "BN": 128, "D": 64, "n_seq": 2}
 WHOLE = MF.mat_total_words(8, 3, 2, 128, 64)
@@ -117,43 +115,3 @@ def test_a_table_of_promoted_rows_that_gives_no_one_observation_point_is_named(r
     assert got == problems
     assert (names, consumers) == (({"m.b/in": ["m.a", "out"]}, {"m.b": 16}) if bound else ({}, {}))
 
-
-def _rank(rank: int, *, spec: str = "AllReduce2_v1", out: int | None = 8, part: int | None = 8, member: str = MF.TP_PARTIAL_MEMBER,
-          output: bool = True) -> dict[str, Any]:
-    """Rank `rank`'s manifest of two: one collective's output of `out` elements and its rank-local partial of `part`."""
-    def row(family: str, output_member: str, width: int | None, **more: Any) -> dict[str, Any]:
-        return {"family": family, "request_id": "r0", "step": 0, "invocation": 0, "op_path": "m.x", "output_member": output_member, "rank": rank,
-                **({} if width is None else {"element_range": [0, width]}), **more}
-
-    return {"ranks": 2, "rank": rank, "identities": [
-        row("weights", "weight", 8), *([row("instance_outputs", "out", out, spec=spec)] if output else []),
-        row("instance_outputs", "plain", 8, spec="Gemm_v1"), row("tp_rank_partials", member.format(rank=rank), part)]}
-
-
-def _binding(*parts: dict[str, Any]) -> tuple[int, int, int, list[str]]:
-    got = MF.tp_peer_binding(list(parts), collective_kind)
-    assert (got["world"], got["peer_partials"], got["rule"], got["n_unbound"]) == (2, 2, MF.TP_PEER_BINDING_RULE, len(got["unbound"]))
-    return got["collective_outputs"], got["bound"], got["width_checked"], got["unbound"]
-
-
-def test_a_collective_output_is_bound_to_each_peers_partial_of_the_width_its_kind_gives():
-    assert _binding(_rank(0), _rank(1)) == (2, 2, 2, [])
-    assert _binding(_rank(0, out=None), _rank(1, part=None)) == (2, 2, 1, []), "a pair either side of which names no range is bound unsized"
-    assert _binding(_rank(0, out=None, part=4), _rank(1, out=None, part=2)) == (2, 2, 0, [])
-    assert _binding(_rank(0), _rank(1, part=4)) == (
-        2, 1, 2, ["rank 0 m.x step 0 all_reduce output width 8: part_rank1 on rank 1 is 4 elements, not 8 (request r0)"])
-    gather = {"spec": "AllGather2_v1", "member": MF.TP_SHARD_MEMBER}
-    assert _binding(_rank(0, part=4, **gather), _rank(1, part=4, **gather)) == (2, 2, 2, [])
-    assert _binding(_rank(0, part=4, **gather), _rank(1, **gather)) == (
-        2, 1, 2, ["rank 0 m.x step 0 all_gather output width 8: shard_rank1 on rank 1 is 8 elements, not 4 (request r0)"])
-    assert _binding(_rank(0, out=7, part=4, **gather), _rank(1, out=7, part=3, **gather)) == (
-        2, 0, 2, ["rank 0 m.x step 0 all_gather output width 7: shard_rank1 on rank 1 is 3 elements, not 7/2 (request r0)",
-                  "rank 1 m.x step 0 all_gather output width 7: shard_rank0 on rank 0 is 4 elements, not 7/2 (request r0)"])
-
-
-def test_a_partial_whose_peer_carries_no_collective_output_is_named():
-    assert _binding(_rank(0), _rank(1, output=False)) == (
-        1, 1, 1, ["rank 0 m.x step 0 partial part_rank0: no collective output identity on rank 1 (request r0)"])
-    assert _binding(_rank(0, output=False), _rank(1, output=False)) == (
-        0, 0, 0, ["rank 0 m.x step 0 partial part_rank0: no collective output identity on rank 1 (request r0)",
-                  "rank 1 m.x step 0 partial part_rank1: no collective output identity on rank 0 (request r0)"])

@@ -1,10 +1,6 @@
-"""The Commit records the commit rules' tests build on (`_base`, `_both`, `test_absent_commit_fields`)."""
+"""The Commit record the readers' tests build on (`_base`)."""
 from __future__ import annotations
 
-
-
-from verity_vllm.check.cublas_route_pin import stamp as route_pin_stamp
-from verity_vllm.definitions.registry import bf16_gemm_check as BC
 
 RUN_ROOT = "71f69377" + "ab" * 28
 SEED_ROOT = int.from_bytes(bytes.fromhex(RUN_ROOT)[:8], "big")
@@ -60,24 +56,6 @@ def _base() -> dict:
             "sampled_replay": sr,
             "boundary_linkage": {"result": True, "pairs": 32, "linked": 32, "unlinked_n": 0},
             "weights_pin": {"result": True, "compared": 163, "mismatched": [], "missing": [], "program_digest": "ab" * 32}}
-
-
-#: the route pin's Definitions a GLM-5.3 TP1 eager Program binds: the MoE router past the cuteDSL tier, a split-K linear
-ROUTED = {"CublasSplitKGemmF32Out_v1": 6, "CublasSplitKGemm_v1": 4}
-#: what `engine_facts_of_record` measures in a process under the pin's scan's conditions
-PIN_FACTS = {**BC.ROUTE_CONDITIONS, "cublaslt_version": 120901, "cublas_library": "/venv/nvidia/cublas/lib/libcublas.so.12"}
-
-
-def _routed(engine: dict | None, *, stamped: bool = True) -> dict:
-    """A TP1 eager row (rank 0) whose Program binds `ROUTED`, its replay's `engine_of_record` `engine` (None: not recorded), stamped as
-    `pipeline.commit` stamps it before its verdict."""
-    c = _base()
-    c["sampled_replay"]["population"]["by_family"] = {"RMSNorm_v1": 8, **ROUTED}
-    if engine is not None:
-        c["sampled_replay"]["engine_of_record"] = engine
-    if stamped:
-        route_pin_stamp(c)
-    return c
 
 
 def _decl(classes: dict) -> dict:
@@ -156,10 +134,6 @@ def _mutations():
     c = b()
     c["oracle_compare"] = {"result": False, "mismatch_n": 3}
     yield "oracle mismatch", c, True
-    yield "cuBLAS route pin", _routed(None), True
-
-
-# ---------------------------------------------------------------------------------------------------------------- (8) cuBLAS route pin
 
 
 # ---------------------------------------------------------------------------------------------------------------- (4) missing input

@@ -9,10 +9,10 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 untraced = ["test_cublas_train.py"]
 # The catalog's test loads every registry module, which reads `verity.ml`.
 # `verity`'s settings registry, whose opt-in flags (`VERITY_ML_*`) some tests read, with the package it sits in
-# `verity_vllm/__init__.py`, which importing this package opens
+# `verity_vllm/__init__.py`, which importing this package opens, and the merge_attn_states model the adapter's tests hold
 inputs = ["verity", "tools/config/verity_config/verity_settings.py", "tools/config/verity_config",
           "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/definitions",
-          "calibration/hardware/cards"]
+          "calibration/hardware/cards", "tests/adapters/vllm/tests/program/merge_attn_states_model.py"]
 # its tests are independent, and in one process the suite is among the longest of a check's
 parallel = true
 worker_gb = 6

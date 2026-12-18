@@ -156,7 +156,7 @@ def program_digest(d: Path, row: str = "") -> dict[str, Any]:
     if world > 1:
         ranks = _dict(s.get("ranks"))
         wds = [_of_rank(ranks, r, "workload", "workload_digest") for r in range(world)]
-        # the TP manifest's header digest (`tp-ranks-fold`, required.merge_ranks): the fold of the rank digests its identities are keyed by
+        # the TP manifest's header digest (`tp-ranks-fold`): the fold of the rank digests its identities are keyed by
         of_record = tp_ranks_fold_digest([str(w) for w in wds]) if all(wds) else None
         return {"program_digest": of_record, "request_digest": None, "step_digest": _of_rank(ranks, 0, "build_step", "program_digest"),
                 "workload_digest": None, "rank_workload_digests": wds, "tp": world}

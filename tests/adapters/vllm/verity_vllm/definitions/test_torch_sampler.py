@@ -1,15 +1,15 @@
-"""`registry.torch_sampler`, `rejection_sampler` and `torch_sampler_words`: each Definition computes, word for word, its numpy twin (`numerics.torch_sampler_twins`)
+"""`registry.torch_sampler`, `rejection_sampler` and `torch_sampler_words`: each Definition computes, word for word, its numpy twin (`torch_sampler_twins`)
 on random words and on the special ones (NaN, ±inf, ±0, a row of -inf); the twins themselves are held to torch's CUDA
 kernels only on a GPU, which no test here runs."""
 from __future__ import annotations
 
 import numpy as np
 import pytest
+from tests.adapters.vllm.verity_vllm.definitions import torch_sampler_twins as N
 from verity.circuits.defs import bind
 from verity.circuits.evaluation.bits import evaluate_lowered, evaluate_words
 
 from verity_vllm.definitions.numerics import torch_kernels as TK
-from verity_vllm.definitions.numerics import torch_sampler_twins as N
 from verity_vllm.definitions.registry import rejection_sampler as RS
 from verity_vllm.definitions.registry import torch_sampler as TS
 from verity_vllm.definitions.registry import torch_sampler_words as TW

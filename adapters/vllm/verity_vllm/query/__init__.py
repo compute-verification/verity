@@ -13,7 +13,6 @@
                    the query header's lines for the families a manifest holds
     manifest       the required-value manifest's format (`format`), its binding to what the runtime commits (`bind`) and
                    the check that a Commit used the manifest of record (`verify`)
-    (the CLI)      `verity-vllm manifest build|build-global ... --out manifest.json`
 
 Nothing in this package names a model or decides a member by a module-name or Definition-family table
 (`tests/program/test_lint.py` holds that): what a Call produces comes from its Definition's output signature, where it lives from the

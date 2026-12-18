@@ -83,7 +83,7 @@ OLD_TO_NEW: list[dict[str, str]] = [
     {"old": "identity_check", "where": "runs.jsonl commit.extra", "new": "program_source_identity/identity_layout (X-03)"},
     {"old": "classes", "where": "runs.jsonl commit", "new": "required_value_coverage/required_classes (the declaration read back)"},
     {"old": "sampled_replay", "where": "runs.jsonl commit; commit/sampled_replay_p*.json", "new": "local_replay/sampled_replay, /seed_of_record, /population_gaps, /population_scope"},
-    {"old": "cublas_route_pin", "where": "runs.jsonl commit (check.cublas_route_pin.stamp)", "new": "local_replay/cublas_route_pin"},
+    {"old": "cublas_route_pin", "where": "runs.jsonl commit", "new": "local_replay/cublas_route_pin"},
     {"old": "boundary_linkage", "where": "runs.jsonl commit; commit/sampled_replay_p*.json", "new": "boundary_linkage/ordered_linkage"},
     {"old": "linkage", "where": "prose", "new": "boundary_linkage"},
     {"old": "weights_pin", "where": "runs.jsonl commit", "new": "checkpoint_binding/weights_of_record"},

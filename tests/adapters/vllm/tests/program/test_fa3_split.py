@@ -15,10 +15,10 @@ from verity.circuits.evaluation import bits as BS
 from verity.circuits.evaluation.reference import evaluate
 from verity.circuits.ops.boolean import versions as SW
 
+from tests.program import fa3_split_twins as TW
 from tests.program.test_boolean_attention import _inputs
 from verity_vllm.definitions.numerics import derived_rows as DR
 from verity_vllm.definitions.numerics import fa3_model
-from verity_vllm.definitions.numerics import fa3_split_twins as TW
 from verity_vllm.definitions.registry import boolean_attention as BAt
 from verity_vllm.definitions.registry import boolean_fa3_split as BF
 from verity_vllm.definitions.registry import fa3_check_inf as F3

@@ -15,8 +15,6 @@ from verity_vllm.correspondence.reader_for_query import (
     implementation_prefix,
     parse_call_name,
 )
-from verity_vllm.query.compose import merge_ranks
-from verity_vllm.query.manifest import format as fmt
 from verity_vllm.query.module_body import module_body_partition
 from verity_vllm.query.program_view import CallView, InputView, Port, ProgramView
 from verity_vllm.query.required import (
@@ -259,35 +257,7 @@ def test_a_collective_with_two_rank_local_operands_is_named_and_the_rank_manifes
     assert not m["complete"] and any("2 rank-local operands" in k for k in m["unmodelled"])
 
 
-def test_merge_ranks_binds_every_collective_output_to_the_peers_partial_and_keeps_each_ranks_digest():
-    m0, m1 = _tp_manifest(0), _tp_manifest(1)
-    g = merge_ranks([m1, m0])
-    assert g["complete"] and g["tp_peer_binding"]["n_unbound"] == 0 and g["tp_peer_binding"]["bound"] == 6
-    assert g["program_digest_kind"] == "tp-ranks-fold" and g["program_digest"] == fmt.tp_ranks_fold_digest([m0["program_digest"], m1["program_digest"]])
-    assert g["program_digest_per_rank"] == {"0": m0["program_digest"], "1": m1["program_digest"]}
-    assert {x["program_digest"] for x in g["identities"] if x["rank"] == 1} == {m1["program_digest"]}
-    assert len(g["identities"]) == len(m0["identities"]) + len(m1["identities"])
-    dead = dict(m1["identities"][-1], output_member="dead")
-    listed = merge_ranks([m0, dict(m1, unreturned=[dead])])
-    assert listed["unreturned"] == [dead] and listed["unreturned_digest"] == fmt.manifest_digest([dead]) != g["unreturned_digest"]
-    lost = dict(m1, identities=[x for x in m1["identities"] if x["output_member"] != "shard_rank1"])
-    bad = merge_ranks([m0, lost])
-    assert not bad["complete"] and bad["tp_peer_binding"]["n_unbound"] == 1 and any(k[:16] == "tp peer binding:" for k in bad["unmodelled"])
-    with pytest.raises(ValueError, match="needs every rank"):
-        merge_ranks([m0, m0])
-    with pytest.raises(ValueError, match="one Program digest"):
-        merge_ranks([m0, dict(m1, program_digest=m0["program_digest"])])
-    with pytest.raises(ValueError, match=r"declare worlds \[2, 3\]"):
-        merge_ranks([m0, dict(m1, ranks=3)])
-    with pytest.raises(ValueError, match=r"declare worlds \[1\]"):
-        merge_ranks([dict(m0, ranks=1)])
-    with pytest.raises(ValueError, match="different step compositions"):
-        merge_ranks([m0, dict(m1, steps=[0, 1])])
-    with pytest.raises(ValueError, match=f"disagree on alias '{SITE}'"):
-        merge_ranks([m0, dict(m1, op_path_aliases={SITE: [f"{W}.embed", 0]})])
-
-
-def test_merge_ranks_names_each_ranks_partition_and_never_one_ranks_for_all():
+def test_a_rank_manifest_names_its_own_programs_partition():
     def manifest(rank: int, program_digest: str | None) -> dict:
         P = tp_program()
         res = {"program": {"digest": f"d{rank}", "function": "f"}, "target": {"declared": {"compute_capability": [8, 9]}}, "tp": {"world": 2, "rank": rank}}
@@ -296,10 +266,7 @@ def test_merge_ranks_names_each_ranks_partition_and_never_one_ranks_for_all():
     p0, p1 = "0a" * 64, "1b" * 64
     m0, m1 = manifest(0, p0), manifest(1, p1)
     assert (m0["query"]["partition"], m1["query"]["partition"]) == (partition_of(p0), partition_of(p1))
-    assert merge_ranks([m1, m0])["query"] == {**m0["query"], "partition": {"by_rank": {"0": partition_of(p0), "1": partition_of(p1)}}}
-    assert merge_ranks([m0, manifest(1, None)])["query"] == {**m0["query"], "partition": {"by_rank": {"0": partition_of(p0)}}}
-    unnamed = merge_ranks([manifest(0, None), manifest(1, None)])["query"]
-    assert unnamed == manifest(0, None)["query"] and "partition" not in unnamed
+    assert "partition" not in manifest(0, None)["query"]
 
 
 def test_return_slot_policy_is_switchable():

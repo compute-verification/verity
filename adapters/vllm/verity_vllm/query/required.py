@@ -30,8 +30,7 @@ The POLICY (`Policy`, explicit, listed in the header as `query.policy`):
   return: the DSA indexer's MQA logits and top-k while every key is selected.  Switch (b)+(c) off (`return_slots=False`) to see the
   pure-dataflow population;
 * the rank policy, a RANK Program only (result.json `tp.world` >= 2): every collective's output and its rank-local partial, with every other port
-  of the partial's producer (`Population`); the row's rank manifests merge by `compose.merge_ranks` (rows keep their rank's digest,
-  `tp_peer_binding` binds every output to each peer's partial).
+  of the partial's producer (`Population`).
 
 UNRETURNED: a Call whose Values no Call reads, the Program does not return and the policy does not require (a sparse-attention
 indexer's projections on its short path) computes nothing anything depends on.  It is not required, the word check skips it like a literal, and
@@ -634,7 +633,7 @@ def cached_prefix_inputs(P: ProgramView, res: Mapping[str, Any]) -> frozenset[Va
 def request_manifest(P: ProgramView, corr: Correspondence, res: Mapping[str, Any], *, request_id: str | int | None = None,
                      workload: Mapping[str, Any] | None = None, artifact: Mapping[str, Any] | None = None, program_dir: str | None = None,
                      rank: int = 0, ranks: int = 1, profile: str | None = None, return_slots: bool = True, norm_scales: Any = None, taps: Sequence[Any] = (), query: str = QUERY_OF_RECORD, program_digest: str | None = None) -> BridgeResult:
-    """The v1-shaped manifest of ONE request Program (B=1 component) under `query` (+ `norm_scales`, + `taps`: `query.router_softmax` / `vocab_range` POLICY; + its partition given `program_digest`)."""
+    """The v1-shaped manifest of ONE request Program (B=1 component) under `query` (+ `norm_scales`, + `taps`: `query.router_softmax` POLICY; + its partition given `program_digest`)."""
     pdig = (artifact or {}).get("program_digest") or res["program"]["digest"]
     profile, fa = _profile(res, profile)
     tpinfo = tp if isinstance(tp := res.get("tp"), dict) else {}
