@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import replay as RP  # noqa: E402
+import replay as RP
 
 REPO = Path(__file__).resolve().parents[3]
 
