@@ -22,7 +22,7 @@ import time
 from dataclasses import dataclass
 
 from verity_vllm import settings
-from verity_vllm.config import option
+from verity_vllm.options import option
 from verity_vllm.log import write
 
 

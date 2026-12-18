@@ -52,12 +52,11 @@ from verity_vllm.config import (
     WORKLOADS,
     RowConfig,
     RowId,
-    UsageError,
-    option,
     row_execution,
     row_world,
     rows_of_record,
 )
+from verity_vllm.options import UsageError, option
 from verity_vllm.engine import served
 from verity_vllm.engine.arrivals import realized_arrive_steps
 from verity_vllm.engine.profiles.transport import row_custom_all_reduce_off, row_p2p_env

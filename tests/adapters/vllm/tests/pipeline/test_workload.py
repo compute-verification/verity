@@ -21,7 +21,6 @@ from verity_vllm.config import (
     RowConfig,
     RowEngine,
     RowId,
-    UsageError,
     done_source,
     row_file,
     row_path,
@@ -32,6 +31,7 @@ from verity_vllm.config import (
     stored_workloads,
     workload_files,
 )
+from verity_vllm.options import UsageError
 from verity_vllm.engine.arrivals import realized_arrive_steps
 from verity_vllm.engine.profiles.transport import P2P_SYS_TARGETS
 from verity_vllm.pipeline import global_program as GP

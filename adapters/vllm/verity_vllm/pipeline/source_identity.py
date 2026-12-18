@@ -20,7 +20,7 @@ raises research.telemetry.source_identity.SourceIdentityError, whose message sta
 
 Import layout: the generic half is `research.telemetry.source_identity` and must be importable as such -- on a pod row_pod.sh exports
 PYTHONPATH=<integration root>:<repo>:<repo>/tools/research/src.  It is loaded by name when a check first needs it
-(`config.run_store`), so importing this module needs no `research`; a check that can't load it is refused by name, naming the
+(`options.run_store`), so importing this module needs no `research`; a check that can't load it is refused by name, naming the
 entry point (UsageError), never skipped.  No sys.path is manipulated here: a `research` that cannot be imported is a broken
 environment and is reported as one, not repaired silently (that repair is how mixed trees happen).
 """
@@ -36,7 +36,7 @@ from typing import Any
 
 from verity_vllm import settings
 from verity_vllm.config import ROOT as INTEGRATION
-from verity_vllm.config import UsageError, option, run_store
+from verity_vllm.options import UsageError, option, run_store
 
 __all__ = ["Options", "TREE", "code_identity", "code_identity_of", "main", "precheck"]
 

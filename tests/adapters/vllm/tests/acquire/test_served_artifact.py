@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from verity_vllm.acquire import served_artifact as SA
-from verity_vllm.config import UsageError
+from verity_vllm.options import UsageError
 
 WIN = {"pp/9eef.best_config": {"XBLOCK": 2, "R0_BLOCK": 128, "num_warps": 2, "num_stages": 1, "configs_hash": "d17b",
                                "found_by_coordesc": False, "triton_cache_hash": "7BMP"},

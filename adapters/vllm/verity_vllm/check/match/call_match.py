@@ -40,7 +40,7 @@ from typing import Any
 import numpy as np
 
 from verity_vllm import settings
-from verity_vllm.config import UsageError, option
+from verity_vllm.options import UsageError, option
 from verity_vllm.log import init_logger, write
 
 logger = init_logger(__name__)

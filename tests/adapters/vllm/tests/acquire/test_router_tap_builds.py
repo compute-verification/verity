@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 import verity_vllm.acquire.router_tap_src.build_ext as ROUTER
-from verity_vllm.config import UsageError
+from verity_vllm.options import UsageError
 
 NVCC = "nvcc: NVIDIA (R) Cuda compiler driver\nCopyright (c) NVIDIA\nCuda compilation tools, release 0.0\nBuild a.b\n"
 VLLM = "d9105ea8001e0a6d77a96327d17515bb5791fb36"

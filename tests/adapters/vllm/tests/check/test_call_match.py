@@ -5,7 +5,7 @@ import json
 import pytest
 
 from verity_vllm.check.match import call_match as CM
-from verity_vllm.config import UsageError
+from verity_vllm.options import UsageError
 from verity_vllm.pipeline import cli
 
 

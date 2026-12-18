@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-from verity_vllm.config import option
+from verity_vllm.options import option
 from verity_vllm.engine.profiles import layer_classes as LC
 from verity_vllm.log import write
 from verity_vllm.records.runtime_tree import RuntimeTree, runtime_tree_of

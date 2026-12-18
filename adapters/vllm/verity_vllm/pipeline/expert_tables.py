@@ -38,7 +38,7 @@ import numpy as np
 from verity.commitments import salt_file as SF
 
 from verity_vllm.check import weights_of_record as WR
-from verity_vllm.config import UsageError, option
+from verity_vllm.options import UsageError, option
 from verity_vllm.pipeline.expert_rows import (
     bnk_param,
     bnk_words,

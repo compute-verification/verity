@@ -38,7 +38,7 @@ from verity_vllm.check.match import split_selects
 from verity_vllm.check.match.instance_sequence import RootView
 from verity_vllm.check.match.program_loaders import load_derived, load_oracle
 from verity_vllm.check.match.sampler_geometry import constant_splits_agree
-from verity_vllm.config import UsageError, option
+from verity_vllm.options import UsageError, option
 from verity_vllm.program.compact import expand, first_runs
 from verity_vllm.program.compact import expand_mixed as _expand_mixed
 from verity_vllm.program.compact import hash_operand as _hash_operand

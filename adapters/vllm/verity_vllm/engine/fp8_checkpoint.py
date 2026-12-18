@@ -63,7 +63,7 @@ from typing import Any, BinaryIO
 import numpy as np
 
 from verity_vllm import config as C
-from verity_vllm.config import UsageError, option
+from verity_vllm.options import UsageError, option
 from verity_vllm.log import init_logger
 
 __all__ = ["COMMANDS", "main"]

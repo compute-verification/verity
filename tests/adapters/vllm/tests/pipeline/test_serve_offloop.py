@@ -16,7 +16,7 @@ import pytest
 
 from verity_vllm.commit.committer import pinned_pool as PP
 from verity_vllm.commit.served_record import served_rows
-from verity_vllm.config import UsageError
+from verity_vllm.options import UsageError
 from verity_vllm.engine import served_seed
 from verity_vllm.pipeline import cli
 from verity_vllm.pipeline import replay_bundle as RB

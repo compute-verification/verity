@@ -16,7 +16,7 @@ pytest.importorskip("torch")
 
 from verity_vllm.acquire import served as SV
 from verity_vllm.acquire.inductor_templates import Unmodelled
-from verity_vllm.config import UsageError
+from verity_vllm.options import UsageError
 from verity_vllm.engine import env as engine_env
 from verity_vllm.pipeline import served_match as sm
 

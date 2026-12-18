@@ -14,7 +14,7 @@ from typing import Any
 
 from verity.circuits.codec import descriptor_id
 
-from verity_vllm.config import option
+from verity_vllm.options import option
 from verity_vllm.pipeline import advice as ADV
 
 from . import window_circuit as WC

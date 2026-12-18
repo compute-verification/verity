@@ -37,15 +37,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.config import (
-    RECORDS,
-    WORKLOADS,
-    RowConfig,
-    RowId,
-    UsageError,
-    done_source_refusal,
-    workload_file,
-)
+from verity_vllm.config import RECORDS, WORKLOADS, RowConfig, RowId, done_source_refusal, workload_file
+from verity_vllm.options import UsageError
 from verity_vllm.engine import served as SV
 from verity_vllm.pipeline.research_outputs import verdicts
 from verity_vllm.pipeline.row_json import field_of, load_json

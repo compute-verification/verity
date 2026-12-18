@@ -18,7 +18,7 @@ import pytest
 
 from tests.check.test_weights_of_record import write_safetensors
 from verity_vllm.check import weights_of_record as WR
-from verity_vllm.config import UsageError
+from verity_vllm.options import UsageError
 from verity_vllm.pipeline import expert_rows as ER
 from verity_vllm.pipeline import expert_tables as ET
 from verity_vllm.pipeline import serving_templates as ST

@@ -19,7 +19,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from verity_vllm.config import UsageError, option
+from verity_vllm.options import UsageError, option
 from verity_vllm.pipeline import cli
 
 

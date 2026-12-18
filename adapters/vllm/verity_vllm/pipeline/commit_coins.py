@@ -53,7 +53,7 @@ from verity.protocols.accounting.compute.pouw.prover.serving import (
 from verity.protocols.proof.spot.verifier.challenger import challenger as Ch
 from verity.protocols.proof.spot.verifier.challenger import remote
 from verity.protocols.proof.spot.verifier.challenger.challenger import live_reason
-from verity_vllm.config import option
+from verity_vllm.options import option
 
 SCHEME_TAG = "verity/vllm/commit-coins/v1"
 POSITIONS, IDENTITIES, REPLAY = "opening-positions", "opening-identities", "replay"

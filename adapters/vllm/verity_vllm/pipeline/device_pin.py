@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-from verity_vllm.config import UsageError, option
+from verity_vllm.options import UsageError, option
 from verity_vllm.definitions.registry.bf16_gemm_check import ROUTE_CONDITIONS
 from verity_vllm.log import write
 

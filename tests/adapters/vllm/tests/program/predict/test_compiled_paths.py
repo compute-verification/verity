@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from verity_vllm.config import UsageError
+from verity_vllm.options import UsageError
 from verity_vllm.definitions.registry.bf16_gemm_check import device_pin
 from verity_vllm.program.predict import compiled as PC
 

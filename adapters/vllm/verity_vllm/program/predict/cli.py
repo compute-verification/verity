@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 
 from verity.circuits.codec import canonical_json
 
-from verity_vllm.config import UsageError, option
+from verity_vllm.options import UsageError, option
 from verity_vllm.records.schema_ids import PREDICT_NODE_SCHEMA
 
 from . import aot as A

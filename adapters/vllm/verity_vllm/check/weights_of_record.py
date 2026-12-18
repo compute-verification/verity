@@ -83,7 +83,7 @@ from verity_vllm.check.engine_constants import (
     kv_scale_remap_sources as kv_scale_remap_sources,
 )
 from verity_vllm.check.param_digests import param_digests
-from verity_vllm.config import UsageError, option
+from verity_vllm.options import UsageError, option
 from verity_vllm.log import init_logger
 from verity_vllm.query.manifest import format as MF
 from verity_vllm.records.schema_ids import (

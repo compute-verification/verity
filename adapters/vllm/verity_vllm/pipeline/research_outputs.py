@@ -69,7 +69,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.config import option, row_batch
+from verity_vllm.config import row_batch
+from verity_vllm.options import option
 from verity_vllm.pipeline import private_names
 from verity_vllm.pipeline.cli import write
 from verity_vllm.query.manifest.format import tp_ranks_fold_digest

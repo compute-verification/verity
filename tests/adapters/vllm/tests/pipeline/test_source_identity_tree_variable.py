@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from verity_vllm.config import UsageError
+from verity_vllm.options import UsageError
 from verity_vllm.pipeline import research_tools
 from verity_vllm.pipeline import source_identity as sid
 

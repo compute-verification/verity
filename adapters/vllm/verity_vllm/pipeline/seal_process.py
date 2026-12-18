@@ -27,7 +27,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from verity_vllm.config import option
+from verity_vllm.options import option
 from verity_vllm.pipeline import seal_stages as ST
 from verity_vllm.pipeline import serve_seal as SS
 

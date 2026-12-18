@@ -67,7 +67,7 @@ from verity.circuits.program import is_input
 from verity.commitments.periods import interface as IF
 
 import verity_vllm.definitions  # noqa: F401  (registers the vLLM registry with the Boolean-versions lookup)
-from verity_vllm.config import option
+from verity_vllm.options import option
 from verity_vllm.records import block_counts as RBC
 from verity_vllm.records.weights_registration import WeightsRegistration
 

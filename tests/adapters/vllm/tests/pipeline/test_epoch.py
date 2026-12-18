@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from verity_vllm.config import UsageError, checkpoint_entries
+from verity_vllm.config import checkpoint_entries
+from verity_vllm.options import UsageError
 from verity_vllm.pipeline import epoch
 from verity_vllm.query.required import QUERY_OF_RECORD
 

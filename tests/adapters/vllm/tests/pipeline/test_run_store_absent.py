@@ -1,5 +1,5 @@
 """On a tree without the team's run and store tool (``research``), what needs it is refused by name and never skipped:
-``config.run_store``'s UsageError names the entry point, while every module still imports."""
+``options.run_store``'s UsageError names the entry point, while every module still imports."""
 from __future__ import annotations
 
 import sys
@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from verity_vllm import config
+from verity_vllm import options
 from verity_vllm.pipeline import (
     advice,
     cli,
@@ -42,7 +42,7 @@ ENTRIES = {
 
 @pytest.mark.parametrize("entry", ENTRIES)
 def test_the_refusal_names_its_entry_point(no_run_store, entry):
-    with pytest.raises(config.UsageError) as e:
+    with pytest.raises(options.UsageError) as e:
         ENTRIES[entry]()
     assert str(e.value).startswith(f"{entry}") and " is refused: " in str(e.value) and "needs the run store" in str(e.value)
 
@@ -59,5 +59,5 @@ def test_a_module_missing_inside_the_run_store_is_not_a_refusal(tmp_path, monkey
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.setitem(sys.modules, "no_such_dependency", None)
     with pytest.raises(ModuleNotFoundError) as e:
-        config.run_store("run_store_stand_in", "an entry point")
+        options.run_store("run_store_stand_in", "an entry point")
     assert e.value.name == "no_such_dependency"

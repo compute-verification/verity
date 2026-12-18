@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.config import UsageError, group, option
+from verity_vllm.options import UsageError, group, option
 from verity_vllm.pipeline import serve_openai as SO
 from verity_vllm.pipeline.serve_openai import main as serve
 

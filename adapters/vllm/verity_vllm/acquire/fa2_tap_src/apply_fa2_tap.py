@@ -25,7 +25,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from verity_vllm.config import option
+from verity_vllm.options import option
 from verity_vllm.log import init_logger, write
 
 logger = init_logger(__name__)

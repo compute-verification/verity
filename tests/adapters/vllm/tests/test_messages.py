@@ -17,7 +17,7 @@ from verity.protocols.accounting import scheme as schemes
 
 from verity.channel import Body, MessageTypes, Refused
 from verity_vllm import messages as M
-from verity_vllm.config import UsageError
+from verity_vllm.options import UsageError
 from verity_vllm.pipeline import advice as A
 from verity_vllm.pipeline import serve_day as SD
 

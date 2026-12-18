@@ -23,7 +23,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.config import UsageError
+from verity_vllm.options import UsageError
 from verity_vllm.records import predicted_row as PR
 
 #: where a row's Build records the engine its workload Program models (``applicability.engine``: `global_program`'s, and

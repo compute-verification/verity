@@ -14,7 +14,7 @@ import pytest
 from verity_vllm.pipeline.advice_code import format as I1
 
 from tests.engine.fake_scheduler import FakeRequest, FakeScheduler, drive
-from verity_vllm.config import UsageError
+from verity_vllm.options import UsageError
 from verity_vllm.engine import step_trace as ST
 from verity_vllm.pipeline import advice as ADV
 from verity_vllm.pipeline import window_advice as WA

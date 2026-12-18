@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from verity_vllm.config import option, row_file, workload_file
+from verity_vllm.config import row_file, workload_file
+from verity_vllm.options import option
 from verity_vllm.pipeline.cli import write
 
 __all__ = ["Options", "main", "workload_file"]

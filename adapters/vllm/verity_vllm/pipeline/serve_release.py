@@ -43,7 +43,7 @@ from verity_vllm import settings
 from verity_vllm.commit.native_ranges import DROPPED
 from verity_vllm.commit.opened import meta_by_name
 from verity_vllm.commit.served_record import PORT_NAMES, committed_raw
-from verity_vllm.config import option
+from verity_vllm.options import option
 from verity_vllm.errors import Refused
 
 Read = tuple[int, str, int, int]

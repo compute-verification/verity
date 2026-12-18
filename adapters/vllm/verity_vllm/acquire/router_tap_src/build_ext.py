@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from verity_vllm import settings
-from verity_vllm.config import UsageError, option
+from verity_vllm.options import UsageError, option
 from verity_vllm.config import cuda_arch
 from verity_vllm.log import write
 

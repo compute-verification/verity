@@ -29,7 +29,8 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
-from verity_vllm.config import UsageError, option, workload_arg
+from verity_vllm.config import workload_arg
+from verity_vllm.options import UsageError, option
 from verity_vllm.engine import env as engine_env
 from verity_vllm.engine.handle import engine_of
 from verity_vllm.log import init_logger

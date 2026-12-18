@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from verity_vllm.config import UsageError
+from verity_vllm.options import UsageError
 from verity_vllm.engine import fp8_checkpoint as F
 from verity_vllm.program import model as M
 

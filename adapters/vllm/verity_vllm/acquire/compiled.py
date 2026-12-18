@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from verity_vllm.config import option
+from verity_vllm.options import option
 from verity_vllm.engine.arrivals import realized_arrive_steps
 from verity_vllm.log import write
 from verity_vllm.program.compiled_relations import OUTPUT_ROLES, pointer_arity, roles_of

@@ -26,7 +26,7 @@ from typing import Any
 from verity.commitments.scheme import DIGEST_BYTES
 from verity_vllm.check.replay.index import ProgramIndex
 from verity_vllm.check.replay.opening import alias_table
-from verity_vllm.config import option
+from verity_vllm.options import option
 from verity_vllm.pipeline import c2_replay as C2
 from verity_vllm.pipeline import cpu_replay as CPU
 from verity_vllm.pipeline import expert_rows as EX

@@ -16,16 +16,11 @@
   overrides from flags or the environment of ``verity-vllm row``.
 * **Where it runs.**  :class:`RunEnv`: interpreters, caches and roots.  ``pipeline/cli.py`` fills it from flags and the
   environment (the machine-path defaults live there); it is recorded as telemetry and never hashed.
-* **Subcommand options.**  Every ``verity-vllm`` subcommand takes one frozen dataclass whose fields are declared with
-  :func:`option`; ``pipeline/cli.py`` is the only parser.  A subcommand refuses a command line by raising
-  :class:`UsageError`, and what needs the team's run store refuses the same way on a tree without it (:func:`run_store`).
 """
 from __future__ import annotations
 
-import copy
 import functools
 import hashlib
-import importlib
 import json
 import os
 import re
@@ -35,19 +30,19 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
 from importlib import resources
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 from verity_vllm import settings
+from verity_vllm.options import UsageError
 from verity_vllm.records import workload as workload_record
 
 #: The names the library's other modules read here.
 __all__ = [
     "CARD_FILES", "CHECKPOINTS", "DEFAULT_ROW_PROTOCOLS", "DTYPES", "MANIFESTS", "RECORDS", "ROOT", "VLLM",
     "WORKLOADS", "WORKLOAD_SCHEMA", "card_arch", "cuda_arch", "EnginePin", "RowConfig", "RowEngine",
-    "RowId", "UsageError", "CONTENT", "checkpoint_digest", "checkpoint_dir", "checkpoint_entries", "checkpoints_hf_home", "done_source_refusal",
-    "RETIRED", "group", "option", "parse_protocols", "retired", "row_batch", "row_execution", "row_file", "row_path", "row_target", "row_tokens",
-    "row_world", "rows_of_record", "run_store", "target_card", "target_cc", "target_num_sms", "target_tokens", "vllm_revision", "workload_arg", "workload_file", "workload_files",
+    "RowId", "CONTENT", "checkpoint_digest", "checkpoint_dir", "checkpoint_entries", "checkpoints_hf_home", "done_source_refusal",
+    "RETIRED", "parse_protocols", "retired", "row_batch", "row_execution", "row_file", "row_path", "row_target", "row_tokens",
+    "row_world", "rows_of_record", "target_card", "target_cc", "target_num_sms", "target_tokens", "vllm_revision", "workload_arg", "workload_file", "workload_files",
 ]
 
 #: The source tree holding the ``verity_vllm`` package, ``manifests/`` and ``workloads/``.
@@ -81,54 +76,6 @@ def checkpoints_hf_home() -> str | None:
         return json.loads(CHECKPOINTS.read_text()).get("hf_home") or None
     except (OSError, ValueError):
         return None
-
-
-# ---------------------------------------------------------------------------------------------------------------- options
-
-class UsageError(ValueError):
-    """A command line the subcommand refuses; ``pipeline/cli.py`` reports it as a usage error (exit 2)."""
-
-
-def run_store(module: str, entry: str) -> ModuleType:
-    """``module``, the team's run and store tool (``research``) or a module that runs it, loaded by name when ``entry`` needs it,
-    so nothing needs it at import time.  Where the tree leaves ``module`` out, ``entry`` is refused by name (:class:`UsageError`),
-    never skipped; a module missing from inside ``module`` is a broken environment and raises as itself."""
-    try:
-        return importlib.import_module(module)
-    except ModuleNotFoundError as e:
-        if not f"{module}.".startswith(f"{e.name}."):
-            raise
-        raise UsageError(f"{entry} is refused: {module} is not on this tree. It needs the run store (`research`), the tool that "
-                         "records the source identity and runs a row's stages as Attempts: put tools/research/src on PYTHONPATH "
-                         "(verity-vllm row exports it)") from e
-
-
-def option(*flags: str, env: str | None = None, env_empty: bool = False, **kw: Any) -> Any:
-    """One command-line option of a subcommand's options dataclass.
-
-    ``flags`` and ``kw`` are ``argparse`` ``add_argument`` arguments, applied by ``pipeline/cli.py``, which also takes
-    ``action="boolean_optional"`` (``argparse.BooleanOptionalAction``: ``--flag`` / ``--no-flag``).  ``kw["default"]``
-    is also the field's default; a field without one is required (a required flag, or a positional).  ``env`` names the
-    environment variable whose value the CLI takes as the default, converted by ``type`` like a flag value; an empty
-    variable counts as unset unless ``env_empty``.
-    """
-    md = {"flags": flags, "kw": kw, "env": env, "env_empty": env_empty}
-    if "default" not in kw:
-        return field(metadata=md)
-    d = kw["default"]
-    if isinstance(d, (list, dict, set)):
-        return field(default_factory=lambda: copy.copy(d), metadata=md)
-    return field(default=d, metadata=md)
-
-
-def group(cls: type) -> Any:
-    """A nested options dataclass whose options join the subcommand's own (``verity-vllm row``'s stage configs)."""
-    return field(default_factory=cls, metadata={"group": cls})
-
-
-def environ_snapshot() -> Any:
-    """The environment the CLI was started with, as a field: filled by ``pipeline/cli.py``, never by a flag."""
-    return field(default_factory=dict, metadata={"environ": True})
 
 
 # ---------------------------------------------------------------------------------------------------------------- what runs

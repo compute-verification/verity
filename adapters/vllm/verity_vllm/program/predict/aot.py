@@ -54,14 +54,8 @@ from verity.circuits.types import RecordType
 from verity_torch.correspondence.runtime import correspondence_digest
 
 from verity_vllm.check.weights_of_record import PARAM as WEIGHTS
-from verity_vllm.config import (
-    WORKLOADS,
-    RowEngine,
-    UsageError,
-    option,
-    row_file,
-    workload_file,
-)
+from verity_vllm.config import WORKLOADS, RowEngine, row_file, workload_file
+from verity_vllm.options import UsageError, option
 from verity_vllm.engine.profiles.dense_generic import pinned_hf_config
 from verity_vllm.pipeline import epoch
 from verity_vllm.program import prefix_plan as PP

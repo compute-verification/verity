@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from verity_vllm import messages
+from verity_vllm.options import option
 from verity_vllm.records.schema_ids import SPEC_TOKENS_SCHEMA
 
 if TYPE_CHECKING:
@@ -46,7 +47,7 @@ if TYPE_CHECKING:
 
 _T_PROCESS0 = time.time()      # process start (before the torch / vLLM imports)
 
-from verity_vllm.config import option, workload_arg
+from verity_vllm.config import workload_arg
 from verity_vllm.engine import engine_profile as prof  # apply_env before vllm import
 from verity_vllm.engine import static_schedule
 

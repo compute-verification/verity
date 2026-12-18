@@ -64,7 +64,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.config import RowId, UsageError, option
+from verity_vllm.config import RowId
+from verity_vllm.options import UsageError, option
 from verity_vllm.pipeline import config_record as CR
 from verity_vllm.pipeline.cli import write
 from verity_vllm.pipeline.store_data import data, fetch, listing, selected_from

@@ -19,7 +19,7 @@ import numpy as np
 from verity.commitments import salt_file as SF
 
 from verity_vllm.commit import step_rows
-from verity_vllm.config import option
+from verity_vllm.options import option
 from verity_vllm.errors import Refused
 from verity_vllm.log import init_logger
 from verity_vllm.pipeline import replay_bundle as RB

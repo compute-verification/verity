@@ -3,9 +3,9 @@
     verity-vllm COMMAND [SUBCOMMAND] [options]          verity-vllm COMMAND --help for its options
 
 A command is a library module with an options dataclass -- `Options`, or `COMMANDS = {name: <options class>}` for a
-command with subcommands -- whose fields are `config.option`s, and `main(options)`.  This module is the only place that
+command with subcommands -- whose fields are `options.option`s, and `main(options)`.  This module is the only place that
 parses a command line: it builds the parser from the dataclass fields, takes the environment defaults the fields name
-(`option(env=...)`), and reports a `config.UsageError`, the command's or an option type's, as a usage error with its message
+(`option(env=...)`), and reports a `options.UsageError`, the command's or an option type's, as a usage error with its message
 (exit 2).  A process it starts refuses a `VERITY_*`
 variable nothing in the tree reads (`settings.validate_environ`), naming it, also exit 2.  `python -m verity_vllm.pipeline.cli`
 is the same program, for interpreters without the `verity-vllm` launcher.  A command prints what it says to its reader (a
@@ -25,7 +25,7 @@ from types import ModuleType
 from typing import Any
 
 from verity_vllm import settings
-from verity_vllm.config import UsageError
+from verity_vllm.options import UsageError
 from verity_vllm.log import write
 
 __all__ = ["main", "parse", "run", "write"]
@@ -106,7 +106,7 @@ def _add_options(parser: argparse.ArgumentParser, cls: type, environ: Mapping[st
             _add_options(parser, f.metadata["group"], environ)
             continue
         if "flags" not in f.metadata:
-            raise TypeError(f"{cls.__name__}.{f.name} is not a config.option")
+            raise TypeError(f"{cls.__name__}.{f.name} is not an options.option")
         flags, kw, env = f.metadata["flags"], dict(f.metadata["kw"]), f.metadata["env"]
         positional = not flags[0].startswith("-")
         if env is not None:
@@ -125,7 +125,7 @@ def _add_options(parser: argparse.ArgumentParser, cls: type, environ: Mapping[st
 
 
 def _typed(convert: Callable[[str], Any]) -> Callable[[str], Any]:
-    """An option's ``type`` whose `config.UsageError` argparse reports with its message (of a ValueError it says only "invalid
+    """An option's ``type`` whose `options.UsageError` argparse reports with its message (of a ValueError it says only "invalid
     <type> value")."""
     def typed(s: str) -> Any:
         try:

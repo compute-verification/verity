@@ -74,7 +74,7 @@ from verity_vllm.check.match.input_layout import request_inputs
 from verity_vllm.check.match.occurrence import SHARED, attribute, shared_legs
 from verity_vllm.check.match.projection import Projection, engine_steps_of
 from verity_vllm.check.program_ops import Ops
-from verity_vllm.config import option
+from verity_vllm.options import option
 from verity_vllm.log import init_logger
 from verity_vllm.observe.capture_log import read_steps, request_params
 from verity_vllm.program import prefix_plan as PP

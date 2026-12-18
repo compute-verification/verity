@@ -80,7 +80,7 @@ from typing import Any
 import numpy as np
 
 from verity_vllm import config as C
-from verity_vllm.config import option
+from verity_vllm.options import UsageError, option
 from verity_vllm.engine import fp8_checkpoint as F
 from verity_vllm.engine import int8_exact as E
 from verity_vllm.program.frontend.target_profile import TargetProfile
@@ -395,7 +395,7 @@ def summarize(tensors: dict[str, dict[str, Any]]) -> dict[str, Any]:
 def report(entry: dict[str, Any], entries: list[dict[str, Any]], hf_home: str | None, jobs: int = 1) -> dict[str, Any]:
     recipe = recipe_of(entry)
     if recipe.shard is not fp8_base_shard:
-        raise C.UsageError(f"{entry.get('role')}: `report` reads a v3 pin (an FP8-block base); this one is {recipe.id}")
+        raise UsageError(f"{entry.get('role')}: `report` reads a v3 pin (an FP8-block base); this one is {recipe.id}")
     base = F.base_entry(entry, entries, recipe)
     bdir = F.snapshot_dir(hf_home, base["repo"], base["revision"]) if hf_home else Path(base["local_path"])
     mdir = F.snapshot_dir(hf_home, entry["repo"], entry["revision"]) if hf_home else Path(entry["local_path"])
@@ -414,7 +414,7 @@ def recipe_of(entry: dict) -> F.Recipe:
     held = entry.get("recipe")
     rid = held.get("id") if held else None
     if rid not in RECIPES:
-        raise C.UsageError(f"{entry.get('role')}: recipe {rid!r} is none of the int8 recipes {sorted(RECIPES)}")
+        raise UsageError(f"{entry.get('role')}: recipe {rid!r} is none of the int8 recipes {sorted(RECIPES)}")
     return RECIPES[rid]
 
 
@@ -467,7 +467,7 @@ def main(a: MakeOptions | PinOptions | ReportOptions) -> int:
     entry = next((c for c in entries if c.get("role") == a.role), None)
     if isinstance(a, ReportOptions):
         if entry is None:
-            raise C.UsageError(f"no checkpoints.json entry with role {a.role!r}")
+            raise UsageError(f"no checkpoints.json entry with role {a.role!r}")
         doc = report(entry, entries, a.hf_home, a.jobs)
         Path(a.out).write_text(json.dumps(doc, separators=(",", ":"), sort_keys=True) + "\n")
         print(json.dumps(doc["summary"], indent=1, sort_keys=True))

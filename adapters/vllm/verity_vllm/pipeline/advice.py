@@ -74,7 +74,7 @@ import verity_vllm.pipeline.advice_code.format as I1
 from verity.protocols.registration.verifier import registration as REG
 from verity.commitments.periods import interface as IF
 from verity_vllm import messages as M
-from verity_vllm.config import UsageError, option
+from verity_vllm.options import UsageError, option
 from verity_vllm.engine import step_trace as ST
 
 from . import advice_windows as AW

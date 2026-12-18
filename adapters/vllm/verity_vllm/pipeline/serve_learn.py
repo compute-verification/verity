@@ -24,7 +24,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from verity_vllm.config import option
+from verity_vllm.options import option
 
 #: the throwaway prompts' ids, sampled above the special ids
 WARMUP_SEED, FIRST_ID = 200, 3

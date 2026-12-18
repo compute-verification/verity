@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from verity_vllm.config import UsageError
+from verity_vllm.options import UsageError
 from verity_vllm.pipeline import cli
 from verity_vllm.program.predict import serve as SV
 

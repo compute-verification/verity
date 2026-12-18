@@ -24,7 +24,7 @@ Rules encoded here (Phase 5a of the v2 plan):
 This module imports only the standard library, so it is loadable from any interpreter (``research`` loads it by dotted path or,
 failing that, by file — see ``research.store.tools_registry``).  The names that read ``research.pythonpath`` and
 ``research.store.tool`` (``FROM_RESEARCH``: the closure and the Tools) are computed when first read; where the tree leaves
-``research`` out, reading one is refused by name (``config.run_store``).
+``research`` out, reading one is refused by name (``options.run_store``).
 """
 
 from __future__ import annotations
@@ -287,11 +287,11 @@ def _tool(tool: type, stage: str, closure: list[str]) -> Any:
 
 def _research(module: str, name: str) -> ModuleType:
     """``research``'s ``module``, which ``name`` reads.  research's own process, which loads this file without ``verity_vllm``,
-    has it; elsewhere its absence is ``config.run_store``'s refusal, naming ``name``."""
+    has it; elsewhere its absence is ``options.run_store``'s refusal, naming ``name``."""
     try:
         return importlib.import_module(module)
     except ModuleNotFoundError:
-        from verity_vllm.config import run_store
+        from verity_vllm.options import run_store
         run_store(module, f"research_tools.{name}")
         raise
 

@@ -63,7 +63,7 @@ from typing import Any
 from verity_vllm.commit import json_chunks as JC
 from verity_vllm.commit import step_rows
 from verity_vllm.commit.served_record import PORT_NAMES, StepInputPort
-from verity_vllm.config import UsageError
+from verity_vllm.options import UsageError
 from verity_vllm.pipeline import serve_release as SL
 from verity_vllm.pipeline.serve_guard import GB
 from verity_vllm.pipeline.serve_row import programs_root_of, row_refusal

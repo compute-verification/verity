@@ -29,7 +29,7 @@ from verity_vllm.acquire import served_artifact as SA
 from verity_vllm.acquire.inductor_templates import Unmodelled
 from verity_vllm.acquire.sources import served_compiled_source
 from verity_vllm.commit.committer import native_collect
-from verity_vllm.config import UsageError
+from verity_vllm.options import UsageError
 from verity_vllm.engine import arrivals
 from verity_vllm.engine import env as engine_env
 from verity_vllm.engine import served as SW

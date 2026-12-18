@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from verity_vllm import settings
-from verity_vllm.config import option
+from verity_vllm.options import option
 from verity_vllm.records.schema_ids import TIMELINE_SCHEMA
 
 __all__ = ["COMMANDS", "Timeline", "main"]

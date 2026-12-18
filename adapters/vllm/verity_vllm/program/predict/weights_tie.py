@@ -69,7 +69,7 @@ from verity.commitments import registered_value as RV
 
 from verity_vllm.check import weights_of_record as WR
 from verity_vllm.check.checkpoint_index import read_safetensors_header
-from verity_vllm.config import UsageError, group, option
+from verity_vllm.options import UsageError, group, option
 from verity_vllm.records.weights_registration import WeightsRegistration
 
 from . import window_weights as WW

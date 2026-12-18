@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.config import option
+from verity_vllm.options import option
 from verity_vllm.pipeline import poub_session as RS
 
 
