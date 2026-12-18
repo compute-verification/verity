@@ -4,8 +4,6 @@ the residual and normed (``AllReduceRmsNormMnnvl_v1``, two outputs, each rank's 
 ``Gemm_v2{K=256, N=8}``, one on each output."""
 from __future__ import annotations
 
-import json
-
 import pytest
 
 from verity.circuits import partition_object as PO
@@ -13,9 +11,7 @@ from verity.circuits.codec import descriptor_id
 from verity.circuits.defs import bind
 from verity.circuits.ops import gemm as G
 from verity.commitments.periods import interface as I
-from verity_vllm import adapter as A
 from op_circuits.registry import tp_allreduce as AR
-from verity_vllm.recorder import epoch_plugin as EP
 from verity_vllm.compiler import joined as J
 from verity_vllm.compiler.epoch_circuit import read
 from verity_vllm.compiler.wiring import named
@@ -118,17 +114,3 @@ def test_a_gap_and_an_unwired_step_are_refused_by_name():
     with pytest.raises(J.Refused) as got:
         J.translate(read([*FIRST, unwired, boundary(2)]), REGISTERED)
     assert [(r.step, r.kind, r.what, r.calls) for r in got.value.why] == [(1, "unwired", "a step of no request", 8)]
-
-
-def test_the_closed_epochs_circuit_is_the_translation(tmp_path):
-    """An epoch read back from its directory gives the translation as its circuit once its advice ends with its close,
-    and each root call is the call block the map names; before the close it refuses."""
-    (tmp_path / EP.CIRCUIT).write_text("".join(json.dumps(r) + "\n" for r in BOTH))
-    epoch = A.Epoch(tmp_path, None, A.Adapter(tmp_path, None, tmp_path, registered=REGISTERED))
-    with pytest.raises(RuntimeError, match="not closed"):
-        epoch.circuit
-    (tmp_path / EP.ADVICE).write_text(json.dumps({"kind": "close"}) + "\n")
-    got = epoch.circuit
-    assert PO.verify(got.partition, got.program).ok
-    c = got.map.calls[got.map.roots[(1, 2, 3)]]
-    assert (c.rank, c.step, c.template, c.unit) == (1, 1, 2, 3)

@@ -18,10 +18,12 @@ from types import SimpleNamespace as NS
 
 import numpy as np
 import pytest
+from verity.circuits import partition_object as PO
 
 pytest.importorskip("torch")
 
 from tests import fake_vllm
+from tests.compiler.test_joined import BOTH, REGISTERED
 from tests.recorder.test_carried_pool import BLOCK_BYTES, edge_dir, rows_of, worker
 from verity_vllm import adapter as A
 from verity_vllm.replay import served_block as SB
@@ -556,3 +558,24 @@ def test_the_registration_names_the_advices_format_and_its_length_limit_which_th
     short = A.Adapter(tmp_path / "epoch", phi, tmp_path / "checkpoint", advice_bits=bits - 8).begin_epoch()
     with pytest.raises(ValueError, match=f"past the {bits - 8} bits its compiler is registered for"):
         list(short.record.description)
+
+
+def test_the_closed_epochs_circuit_is_cores_and_its_blocks_are_the_partitions(tmp_path: Path) -> None:
+    """The circuit is the description as one circuit joined from its two ranks, whose partition Core's check accepts; a
+    coarse block's values are its stage-one block's, and a block of no level of the partition is refused by name."""
+    served(tmp_path, upto=len(ADVICE) - 1)
+    (tmp_path / EP.CIRCUIT).write_text("".join(json.dumps(r) + "\n" for r in BOTH))
+    epoch = A.Epoch(tmp_path, None, A.Adapter(tmp_path, None, tmp_path, registered=REGISTERED))
+    with pytest.raises(RuntimeError, match="not closed"):
+        _ = epoch.circuit
+    with (tmp_path / EP.ADVICE).open("a") as f:
+        f.write(json.dumps(ADVICE[-1]) + "\n")
+    got = epoch.circuit
+    assert PO.verify(got.partition, got.program).ok
+    assert PO.levels(got.partition) == [[(0, 8), (8, 16)], [(i, i + 1) for i in range(16)]]
+    values = epoch.materialize_io([(0, 0, 8)])
+    assert values[0, 0, 8][1]["tokens"] == R.EpochRecord(tmp_path).supply([R.StageOne(0)])[R.StageOne(0)][1]["tokens"]
+    with pytest.raises(A.Unsupplied) as e:
+        epoch.materialize_io([(1, 5, 6), (2, 0, 1)])
+    assert set(e.value.why) == {(1, 5, 6), (2, 0, 1)} and "come from a replay" in e.value.why[1, 5, 6]
+    assert "no block of the circuit's partition" in e.value.why[2, 0, 1]

@@ -72,7 +72,11 @@ from verity_vllm.compiler.phi import Phi
 from verity_vllm.recorder.epoch_log import Log
 from verity_vllm.replay.epoch_record import EpochRecord, StageOne, StageTwo, Unsupplied, Values
 
-__all__ = ["Adapter", "Epoch", "RegistrationInputs", "StageOne", "StageTwo", "Unsupplied", "Values"]
+__all__ = ["Adapter", "Block", "Epoch", "RegistrationInputs", "StageOne", "StageTwo", "Unsupplied", "Values"]
+
+#: a block of the circuit's partition (`Epoch.circuit`'s ``partition``, `verity.circuits.partition_object.levels`): its
+#: level (0: a stage-one block's root calls, 1: one root call) and its root calls ``[lo, hi)``
+Block = tuple[int, int, int]
 
 
 @dataclass(frozen=True)
@@ -168,10 +172,32 @@ class Epoch:
         the description is compiled through it."""
         self.record.close()
 
-    def materialize_io(self, blocks: Iterable[StageOne | StageTwo]) -> dict[StageOne | StageTwo, tuple[Values, Values]]:
-        """Every one of ``blocks`` with its input and output values; raises `Unsupplied`, naming each block it cannot
-        supply and why."""
-        return self.record.supply(blocks)
+    def materialize_io(self, blocks: Iterable[Block]) -> dict[Block, tuple[Values, Values]]:
+        """Every one of ``blocks``, blocks of `circuit`'s partition, with its input and output values: a coarse block's
+        are its stage-one block's, a fine block's its root call's (`replay.epoch_record.EpochRecord.supply`). Raises
+        `Unsupplied`, naming each block it cannot supply and why."""
+        m = self.circuit.map
+        coarse = {(lo, hi): k for k, lo, hi in m.blocks}
+        own: dict[Block, StageOne | StageTwo] = {}
+        why: dict[Block, str] = {}
+        for b in dict.fromkeys(blocks):
+            level, lo, hi = b
+            if level == 0 and (lo, hi) in coarse:
+                own[b] = StageOne(coarse[lo, hi])
+            elif level == 1 and hi == lo + 1 and 0 <= lo < len(m.calls):
+                c = m.calls[lo]
+                own[b] = StageTwo(c.rank, c.template, c.unit)
+            else:
+                why[b] = f"no block of the circuit's partition, whose levels are its {len(coarse)} stage-one blocks and its {len(m.calls)} root calls"
+        of = {v: b for b, v in own.items()}
+        try:
+            got = self.record.supply(own.values())
+        except Unsupplied as e:
+            why |= {of[x]: reason for x, reason in e.why.items()}
+            got = {}
+        if why:
+            raise Unsupplied(why)
+        return {b: got[x] for b, x in own.items()}
 
     def release_values(self) -> None:
         """Stop recording and replay, and delete what the adapter kept of the epoch's values; the advice and the
