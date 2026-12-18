@@ -118,10 +118,6 @@ TARGET = 1.0
 #: recorded under in a run's result.json (`measurement`; benchmarks/prod_repro/metrics.toml), and that measurement's
 #: unit
 METRICS = {"glm53": "vllm/prod-serving-cost-glm53", "llama32-1b": "vllm/prod-serving-cost-glm53"}
-#: the arm of ours at the published settings with every change the serving cost's target counts for the tick, the tie
-#: order, the snapshot and the step record on (serve_tax's): its cost over `PROD`'s stock is a point of the cost's
-#: metric beside `PROD`'s own ours, its member and its parts saying which
-ALL_ON = "prod-all-on"
 UNIT = "percent of stock's serving time"
 #: the kind of a cost's interval over lifetimes, as its measurement names it (`serve_tax.session_cost`)
 INTERVAL = "Student's t 95% over the lifetime pairs, t at the pairs less one, every pair counted"
@@ -920,9 +916,9 @@ def cost(out: Path, by: dict[str, dict], stock: str, ours: str, again: str | Non
 
 def costed(stock: str, ours: str, model_id: str | None) -> bool:
     """Whether the cost of ``ours`` over ``stock`` is a point of the model's cost metric (`METRICS`): of the model's
-    default arms' ours over their stock, or of `ALL_ON` over `PROD`'s stock."""
+    default arms' ours over their stock."""
     names = default_arms(model_id)
-    return stock == names[0] and (ours == names[2] or (names == PROD and ours == ALL_ON))
+    return stock == names[0] and ours == names[2]
 
 
 def scope(c: dict) -> str:

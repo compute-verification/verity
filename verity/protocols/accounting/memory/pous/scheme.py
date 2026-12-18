@@ -31,11 +31,8 @@ challenger's binding, and its attach (`prover/wipe_served.py`) runs the whole wi
 
 from __future__ import annotations
 
-import re
-import shlex
 from collections.abc import Mapping
 from fractions import Fraction
-from pathlib import Path
 from typing import Any
 
 from verity.commitments import domains
@@ -138,7 +135,6 @@ POUS = register(Scheme(
     needs=frozenset({"store"}),
     depends=(),
     pieces={"prover": Launch(optional=("address", "host", "command"), development="address",
-                            entry="verity.protocols.accounting.memory.pous.scheme:launch_pous",
                             executables=(Executable("verity/protocols/accounting/memory/pous/verifier/check", "pous-run-protocol"),))},
     reads={},
     answers=Lacks("its kept session is answered by the PoUS piece's own code, not yet by functions of this package"),
@@ -199,7 +195,6 @@ WIPE = register(Scheme(
     needs=frozenset(),
     depends=(),
     pieces={"prover": Launch(optional=("address", "host", "command"), development="address",
-                            entry="verity.protocols.accounting.memory.pous.scheme:launch_wipe",
                             executables=(Executable("verity/protocols/accounting/memory/pous/attester/lean", "wipe-protocol"),))},
     answers=Lacks("its case is answered by the composite's case writer, not yet by functions of this package"),
     unchecked=MA.UNCHECKED,
@@ -216,62 +211,5 @@ WIPE = register(Scheme(
                     Lacks("not a kernel scheme")),
 ))
 
-#: the scripts' one flag for a development run's attester: on the workload's machine, under a key made for the run
-RUN_KEYS = "--run-keys"
-DEVELOPMENT = {"DEVELOPMENT": "1"}
-WIPE_SCRIPT = "benchmarks/pous/streamed_wipe/served_wipe.sh"
-POUS_SCRIPT, ONSITE_PIECES = "benchmarks/pous/served_piece.sh", "benchmarks/pous/onsite_pieces.sh"
-ATTESTER_SCRIPT = "benchmarks/pous/run_attester.sh"
-#: served_wipe.sh's variable for each binding of the wipe's memory attester
-_WIPE = {"address": "WIPE_ADDRESS", "host": "WIPE_CHALLENGER", "command": "WIPE_COMMAND"}
-#: served_piece.py's flag for each binding of PoUS's memory attester
-_POUS = {"address": "--challenger-address", "host": "--challenger-host", "command": "--challenger-command"}
 
-
-def onsite_command(name: str) -> str:
-    """The tree's command for the onsite piece run through ``name`` (``WIPE_CMD``, ``POUS_CMD``, ``BANDWIDTH_CMD``):
-    `ONSITE_PIECES`'s ``ONSITE_<name>``, the one place that names it, to which its ``onsite_piece_commands`` holds
-    every caller's (any other value is refused by name). LookupError where the file names none."""
-    text = (Path(__file__).resolve().parents[5] / ONSITE_PIECES).read_text()
-    if not (m := re.search(rf"^ONSITE_{name}='([^']*)'$", text, re.M)):
-        raise LookupError(f"{ONSITE_PIECES} names no ONSITE_{name}")
-    return m.group(1)
-
-
-def _wipe_hooks(cfg, params, bound, pinned):
-    """The streamed wipe of the card before the workload's engine loads (WIPE_CMD, served_wipe.sh): the tree's command
-    (`onsite_command`). The key is the configuration's pin alone, as WIPE_KEY_SHA512, which the runner sets over the
-    node's environment, so neither the environment nor a binding gives another; with no pin served_wipe.sh refuses.
-    Unbound, the key is the run's (`RUN_KEYS`, the tree's command's one other form), and no pin is passed."""
-    if "address" not in bound:
-        return {"WIPE_CMD": f"{onsite_command('WIPE_CMD')} {RUN_KEYS}", **DEVELOPMENT}
-    return {"WIPE_CMD": onsite_command("WIPE_CMD"), "WIPE_KEY_SHA512": "".join(pinned),
-            **{v: bound[k] for k, v in _WIPE.items() if k in bound}}
-
-
-def _pous_hooks(cfg, params, bound, pinned):
-    """PoUS's prover after the workload (POUS_CMD, served_piece.sh): the memory attester's timed reads answered from
-    the served weights held as P2's C* on the card, with the memory attester on the workload's machine in a development
-    run. The memory attester's key is the configuration's pin alone, on the command line; with no pin the piece
-    trusts no session. Unbound, the key is the run's (`RUN_KEYS`), and no pin is passed."""
-    words = [*(["--trusted-sha512", *pinned] if pinned else []), *([] if "address" in bound else [RUN_KEYS]),
-             "--rounds", str(params["challenges"]),
-             *(w for k, flag in _POUS.items() if k in bound for w in (flag, bound[k]))]
-    return {"POUS_CMD": onsite_command("POUS_CMD"), "POUS_ARGS": shlex.join(words), "ONSITE_PIECES": ONSITE_PIECES,
-            **({} if "address" in bound else DEVELOPMENT)}
-
-
-def launch_pous(declaration: Scheme) -> tuple[Any, tuple[str, ...]]:
-    """PoUS's prover piece (its `Launch.entry`): its hooks and the scripts they run. It launches and collects, and
-    decides no verdict."""
-    return _pous_hooks, (POUS_SCRIPT, ONSITE_PIECES, ATTESTER_SCRIPT)
-
-
-def launch_wipe(declaration: Scheme) -> tuple[Any, tuple[str, ...]]:
-    """The wipe's prover piece (its `Launch.entry`): its hooks and the script they run. It launches and collects, and
-    decides no verdict."""
-    return _wipe_hooks, (WIPE_SCRIPT,)
-
-
-__all__ = ["ATTESTER_SCRIPT", "DEVELOPMENT", "ONSITE_PIECES", "POUS", "POUS_SCRIPT", "RUN_KEYS", "WIPE", "WIPE_SCRIPT",
-           "launch_pous", "launch_wipe", "onsite_command"]
+__all__ = ["POUS", "WIPE"]

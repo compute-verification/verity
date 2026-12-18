@@ -648,9 +648,9 @@ def _write(path: Path, doc: Any, mode: int | None = None) -> None:
 
 
 #: who graded the bandwidth audit's answer, its placement's ``graded_by``
-GRADED_BY = ("graded by the developer's piece (benchmarks/pous/served_piece.py --bw-case-exe: poub-p2-protocol's "
-             "replay of the case) on the served node; no auditor-side entry runs it; a live verdict on the auditor's "
-             "device exists (poub-verifier, its bandwidth party) and is not the one this row reads")
+GRADED_BY = ("graded by the developer's piece (poub-p2-protocol's replay of the case) on the served node; no "
+             "auditor-side entry runs it; a live verdict on the auditor's device exists (poub-verifier, its bandwidth "
+             "party) and is not the one this row reads")
 
 
 def public_answer(judged: Mapping[str, Any], bind: bytes, scope: str, r_bytes_per_s: int | None,

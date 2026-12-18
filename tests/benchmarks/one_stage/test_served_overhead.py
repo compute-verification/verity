@@ -7,7 +7,6 @@ one the serve dir keeps."""
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -265,7 +264,7 @@ def _fixed_timings(at: float, n: int, steps: int, step_s: float) -> dict:
 
 
 def test_a_fixed_load_lifetime_is_read_as_a_varied_one(tmp_path, capsys):
-    """A stock lifetime of `served_stock.sh` with DATASET at at-once (4 requests of max_tokens WINDOW_STEPS 4, ignore_eos): `metrics` gives
+    """A stock lifetime with DATASET at at-once (4 requests of max_tokens WINDOW_STEPS 4, ignore_eos): `metrics` gives
     its aggregate and `table --stock --public` its ratios, as for a varied lifetime."""
     c = _dir(tmp_path / "c", _fixed(10.0, 4, 4, 0.5), windows=[])
     (c / "load.timings.json").write_text(json.dumps(_fixed_timings(10.0, 4, 4, 0.5)))
@@ -282,73 +281,3 @@ def test_a_fixed_load_lifetime_is_read_as_a_varied_one(tmp_path, capsys):
     assert pub["ratios"]["time_per_output_token_s"]["ratio"]["mean"] == pytest.approx(0.5 / 0.25)
     assert set(pub["ratios"]) == set(O.CLIENT + O.METRICS) and '"requests"' not in json.dumps(pub)
 
-
-def test_served_stock_sh_parses():
-    assert subprocess.run(["bash", "-n", str(HERE.parents[2] / "benchmarks" / "one_stage" / "served_stock.sh")]).returncode == 0
-
-
-STUB_PY = """#!/usr/bin/env bash
-printf '%s\\n' "$*" >> "$ARGV_LOG"
-case "$*" in
-  "-c "*) echo 0123456789abcdef ;;
-  *" serve-openai "*) echo "SERVE-OPENAI listening on 127.0.0.1"; exec tail -f /dev/null ;;
-  *serve_load.py*) echo "[serve-load] varied: 4/4 ok, prompts 16…24 tokens" ;;
-  *'served_run/inputs.py send'*) echo "[send] llama32_1b_fixed_4_27_2 at at-once: 4/4 ok, prompts 27…27 ids; identity i" ;;
-  *"served_overhead.py metrics"*) echo '{}' ;;
-esac
-"""
-
-
-def _stock(tmp_path: Path, *args: str, **env: str) -> tuple[subprocess.CompletedProcess, list[str]]:
-    """`served_stock.sh` on the CPU with a stub interpreter that logs each argv, answers serve-openai's listening line and
-    holds it until the script's TERM, and stands in for the load and `served_overhead.py metrics`."""
-    venv = tmp_path / "venv" / "bin"
-    venv.mkdir(parents=True)
-    (venv / "python").write_text(STUB_PY)
-    (venv / "python").chmod(0o755)
-    log = tmp_path / "argv.log"
-    base = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "VENV": str(tmp_path / "venv"), "ARGV_LOG": str(log),
-            "OUT": str(tmp_path / "out"), "SERVE_ROOT": str(tmp_path / "root"), "RESEARCH_RUN_ID": "t", "WARM": "0", "REPS": "1",
-            "LOADS": "1", "SLOTS": "4", "PROMPTS": "32:32"}
-    p = subprocess.run(["bash", str(HERE.parents[2] / "benchmarks" / "one_stage" / "served_stock.sh"), *args], cwd=HERE.parents[2], env=base | env,
-                       capture_output=True, text=True)
-    return p, log.read_text().splitlines() if log.exists() else []
-
-
-def _argv(lines: list[str], what: str) -> list[str]:
-    (line,) = [x for x in lines if what in x]
-    return line.split()
-
-
-def test_served_stock_sh_with_a_dataset_sends_it_through_the_one_sender_and_serves_its_window_steps(tmp_path):
-    """DATASET and TIMING go to the adapter's one sender as served_verdicts.sh's LOAD=dataset passes them, WINDOW_STEPS to
-    serve-openai; $OUT gets status lines alone and the load's counts stay in the private dir."""
-    p, lines = _stock(tmp_path, "reps", DATASET="llama32_1b_fixed_4_27_2", TIMING="at-once", WINDOW_STEPS="2")
-    assert p.returncode == 0, p.stdout + p.stderr
-    serve, load = _argv(lines, " serve-openai "), _argv(lines, "served_run/inputs.py send")
-    assert serve[serve.index("--window-steps") + 1] == "2" and serve.count("--window-steps") == 1
-    assert load[0].endswith("adapters/vllm/tools/served_run/inputs.py") and \
-        load[1:6] == ["send", "--dataset", "llama32_1b_fixed_4_27_2", "--timing", "at-once"]
-    assert load[6] == "--port" and load[load.index("--release") + 1] == "0123456789abcdef"
-    assert not {"--varied", "--rate", "--max-tokens", "--prompt-range", "--seed"} & set(load)
-    out = tmp_path / "out"
-    assert sorted(f.name for f in out.iterdir()) == ["stock.txt"]
-    assert (out / "stock.txt").read_text().splitlines() == ["rep-1 LOAD 1: exit 0", "rep-1: stopped (exit 143)"]
-    priv = tmp_path / "root" / "runs" / "t"
-    assert "4/4 ok" in (priv / "stock.txt").read_text() and (priv / "rep-1" / "overhead.json").exists()
-
-
-def test_served_stock_sh_without_fixed_serves_the_varied_load_and_no_window_steps(tmp_path):
-    p, lines = _stock(tmp_path, "reps")
-    assert p.returncode == 0, p.stdout + p.stderr
-    assert "--window-steps" not in _argv(lines, " serve-openai ")
-    load = _argv(lines, "serve_load.py")
-    assert load[load.index("--varied"):load.index("--varied") + 6] == ["--varied", "4", "--rate", "1000", "--max-tokens", "4"]
-    assert "--dataset" not in load and "--window-steps" not in load
-
-
-@pytest.mark.parametrize(("env", "why"), [({"DATASET": "llama32_1b_fixed_4_27_2"}, "DATASET needs TIMING"),
-                                         ({"WINDOW_STEPS": "four"}, "WINDOW_STEPS is a positive integer")])
-def test_served_stock_sh_refuses_a_dataset_without_its_timing_and_steps_that_are_no_number(tmp_path, env, why):
-    p, lines = _stock(tmp_path, **env)
-    assert p.returncode == 3 and f"PREFLIGHT: {why}" in (tmp_path / "out" / "stock.txt").read_text() and lines == []

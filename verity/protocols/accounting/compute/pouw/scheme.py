@@ -16,8 +16,7 @@ arrives (`Attached.step`); outside an epoch a block is the workload's own. At a 
 ``capture``) each call is one dispatcher op, ``verity_pouw::pearl_plus_linear`` (`serving.tensors.PearlCDevice.linear_op`),
 in the first-stage linear's form, which the capture records; its coins are in-process and credit nothing. It ends the run's pass once each step's blocks
 are issued (``steps``, `StepComputed`). It provides the ``cut`` (`Scheme.provides`): a phase's circuit is cut at the
-linears it computes, whose calls commit their A rows and y. Its settings are `SETTINGS`. A served run launches it untied (`_hooks`): its verdict is its own over its own passes, held to no window
-record, and credits nothing.
+linears it computes, whose calls commit their A rows and y. Its settings are `SETTINGS`.
 """
 
 from __future__ import annotations
@@ -34,9 +33,8 @@ from typing import Any
 from verity import hooks as H
 from verity.protocols.accounting.compute.pouw.prover import serving, workload
 from verity.protocols.accounting.compute.pouw.prover.schemes import runs_on
-from verity.build import COMPOSITES
 from verity.protocol import VERIFIER
-from verity.protocols.accounting.scheme import (Block, Charge, Executable, Lacks, Launch, LaunchRefused, Order,
+from verity.protocols.accounting.scheme import (Block, Charge, Executable, Lacks, Launch, Order,
                                                              Scheme, Term, register)
 
 #: the kernel scheme it runs, on every card its row allows
@@ -443,7 +441,7 @@ class Attached:
         self.declared: H.Declared | None = None
         self.weights: dict[int, H.Handle] | None = None
         self.run: Any = None
-        """The open epoch's device run, which benchmarks' harness gate reads (`verity_bench.vllm.runner._pearl_c_gate`)."""
+        """The open epoch's device run."""
         self.session: Any = None
         self.reserved: dict[str, Any] | None = None
         self.epochs = 0
@@ -789,7 +787,6 @@ PEARL_PLUS = register(Scheme(
     pieces={"workers": Launch(optional=("gate", "peer", "key-sha512", "lane", "main-file"), development="gate",
                               starts=("gate", "peer", "lane", "key-sha512", "main-file"),
                               starts_optional=("lane", "main-file"),
-                              entry="verity.protocols.accounting.compute.pouw.scheme:launch_pearlplus",
                               executables=(Executable(
                                   "verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus",
                                   "pouw-pearlplus"),))},
@@ -821,35 +818,3 @@ PEARL_PLUS = register(Scheme(
                               "with Pearl+'s formed FP8 buffers as a third form, and storage's release of a weight frees "
                               "nothing.",
 ))
-
-SCRIPT = "benchmarks/one_stage/served_pearlplus.sh"
-#: served_verdicts.sh's variable for each binding of Pearl+'s live challenger, the party that sends its salt
-_LIVE = {"gate": "PEARLC_CHALLENGER_GATE", "peer": "PEARLC_CHALLENGER_PEER", "key-sha512": "H1_KEY_SHA512"}
-_CHALLENGER = workload.PEARL_CHANNELS[0].sender
-
-
-def _hooks(cfg, params, bound, pinned):
-    """Pearl+ on the workload's engine (POUW=pearlplus), untied: each engine step's passes retained under the gate's
-    salts, then its verdict over its own passes, held to no window record, and the Lean verifier
-    (served_pearlplus.sh). With no gate bound the gate variables are set empty, since unset served_verdicts.sh takes the
-    lane's gate: Pearl+'s epoch coins are then an in-process challenger's on the workload's machine, its verdict claims
-    none, and the run is a development one."""
-    product = "remote" if sorted(cfg["protocols"]) == sorted(COMPOSITES["verity/remote/v1"]) else "onsite"
-    hooks = {"POUW": "pearlplus", "PRODUCT": product}
-    if given := [k for k in _LIVE if k in bound]:
-        if lacking := [k for k in _LIVE if k not in bound]:
-            raise LaunchRefused("unbound", f"Pearl+'s live challenger takes {', '.join(_LIVE)} together, and the "
-                                           f"deploy bindings bind {', '.join(given)} without "
-                                           f"{', '.join(f'{_CHALLENGER}.pearl-plus.{k}' for k in lacking)}: bind "
-                                           f"them, or none for coins flipped on the workload's machine")
-        hooks |= {v: bound[k] for k, v in _LIVE.items()}
-    else:
-        hooks |= {"PEARLC_CHALLENGER_GATE": "", "PEARLC_CHALLENGER_PEER": "", "DEVELOPMENT": "1"}
-    return hooks | {v: bound[k] for k, v in (("lane", "PEARLC_CHALLENGER_LANE"), ("main-file", "MAIN_FILE"))
-                    if k in bound}
-
-
-def launch_pearlplus(declaration: Scheme) -> tuple[Any, tuple[str, ...]]:
-    """Pearl+'s workers piece (its `Launch.entry`): its hooks and the script they run. It launches and collects, and
-    decides no verdict."""
-    return _hooks, (SCRIPT,)

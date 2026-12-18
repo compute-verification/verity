@@ -479,7 +479,7 @@
         "calibration/rate_squaring/",
         "benchmarks/vllm_encoded/",
         "benchmarks/word_codec/",
-        "benchmarks/demo_minutes/onsite_minutes.py", "tests/benchmarks/demo_minutes/test_onsite_minutes.py", "tools/verity/cli/verity_cli/served_table.py",
+        "benchmarks/demo_minutes/onsite_minutes.py", "tests/benchmarks/demo_minutes/test_onsite_minutes.py",
         "tools/verity/cli/verity_cli/configurations.toml",
         "adapters/vllm/verity_vllm/protocols/pous.py",
         "verity/protocols/accounting/memory/pous/attester/",

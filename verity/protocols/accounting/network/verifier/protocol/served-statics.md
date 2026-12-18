@@ -52,8 +52,7 @@ block's rows zero. No block is tied today, so every block's rows are the prover'
 
 **Cost** (`size`, pinned in `adapters/vllm/verity_vllm/compiler/served_statics.circuit-check.json`). A step is
 R·(1 + LW + TW) − 2 ANDs, and the steps' flags cost 2·(G − 1) more. Every committed row a proof block reads is hashed in-circuit,
-so its two rows, G·R·(3 + IW + 2·(LW + TW)) bits, set its Flock block
-(`benchmarks/prove_path/served_statics_zk.py cost`):
+so its two rows, G·R·(3 + IW + 2·(LW + TW)) bits, set its Flock block:
 
 | class | G | proof block ANDs | block (k_log) |
 |---|---|---|---|
@@ -67,6 +66,4 @@ So a served-class proof block fits 2^27 up to G = 64, four proof blocks an execu
 **Open.**
 - vLLM's serve call (`commit_served`) registers at G = P. It is to pass the tie's G.
 - No zero-knowledge proof of either tie runs, and nothing the verifier accepts rests on one. Both are Definitions with
-  pinned costs. `benchmarks/prove_path/served_tie_window.py` checks the routed tie natively, in plain, on a sealed
-  execution phase's real rows, and checks the statics against each step's committed positions (`statics_held`), taking
-  them from the honest rows. The verifier is to compile them from the advice.
+  pinned costs. The verifier is to compile them from the advice.

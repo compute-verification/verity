@@ -34,7 +34,6 @@ its `GetsBack` gives. The term and the sides are not yet one statement: `Run.sch
 
 from __future__ import annotations
 
-import shlex
 from collections.abc import Mapping
 from fractions import Fraction
 from importlib import import_module
@@ -180,7 +179,6 @@ BANDWIDTH = S.register(S.Scheme(
     depends=("pous",),
     pieces={"prover": S.Launch(
         optional=("host", "command"), development="host",
-        entry="verity.protocols.accounting.memory.poub.scheme:launch_bandwidth",
         executables=(S.Executable("verity/protocols/accounting/memory/poub/verifier/lean", "poub-p2-protocol"),
                      S.Executable("verity/protocols/accounting/memory/poub/verifier/lean", "poub-verifier")))},
     reads={P2.CLOSER_PARTY: {"challenger": ("pous", "memory-challenger")}},
@@ -340,29 +338,6 @@ def session(verifier: str, **kw: Any) -> Any:
     return prover(SESSION_PROCESS)(verifier, **kw)
 
 
-BANDWIDTH_SCRIPT = "benchmarks/pous/served_piece.py"
-#: served_piece.py's flag for each binding of PoUB's bandwidth verifier
-_BANDWIDTH = {"host": "--bw-host", "command": "--bw-party"}
-
-
-def _bandwidth_hooks(cfg, params, bound, pinned):
-    """PoUB's prover inside PoUS's piece (served_piece.py's --bw-*): the held store proved to the bandwidth verifier a
-    pass at a time, its answer collected by BANDWIDTH_CMD. The close's key is the configuration's pin for the bandwidth verifier alone; with no pin the session has no
-    case. Unbound, PoUS's run keys start the bandwidth party too, under PoUS's key made for the run."""
-    from verity.protocols.accounting.memory.pous.scheme import onsite_command
-
-    words = [*(["--bw-trusted-sha512", *pinned] if pinned else []),
-             *(w for k, flag in _BANDWIDTH.items() if k in bound for w in (flag, bound[k]))]
-    return {**({"POUS_ARGS": shlex.join(words)} if words else {"DEVELOPMENT": "1"}),
-            "BANDWIDTH_CMD": onsite_command("BANDWIDTH_CMD")}
-
-
-def launch_bandwidth(declaration: S.Scheme) -> tuple[Any, tuple[str, ...]]:
-    """The bandwidth audit's prover piece (its `Launch.entry`): its hooks and the script they run. It launches and
-    collects, and decides no verdict."""
-    return _bandwidth_hooks, (BANDWIDTH_SCRIPT,)
-
-
-__all__ = ["BANDWIDTH", "BANDWIDTH_SCRIPT", "CHARGES", "DEADLINE_NS", "DELTA_SCHEME", "DELTA_SKETCH", "GOAL", "LAUNCHER", "POUB", "PROVER",
+__all__ = ["BANDWIDTH", "CHARGES", "DEADLINE_NS", "DELTA_SCHEME", "DELTA_SKETCH", "GOAL", "LAUNCHER", "POUB", "PROVER",
            "REUSE_OLDEST_FREED", "SESSION", "SESSION_PROCESS", "SETTINGS", "attach", "delta_sketch", "prover",
-           "launch_bandwidth", "requests", "session"]
+           "requests", "session"]
