@@ -168,6 +168,6 @@ def register() -> None:
     hooks = Hooks(tag="epoch")
     hooks.wrap(Scheduler, "__init__", recorded)
     SEAM.edge("cut", cut_plugin.make({"every_s": cfg["every_s"], "every_steps": cfg["every_steps"],
-                                      "hold_s": cfg["hold_s"], "log": str(d / CUT)}))
+                                      "hold_s": cfg["hold_s"], "log": str(d / CUT), "feed": None}))
     SEAM.edge("boundary", make(cfg))
     _REGISTERED.append(hooks)

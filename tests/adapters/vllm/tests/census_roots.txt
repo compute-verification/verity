@@ -42,7 +42,7 @@ verity_vllm.pipeline.cut_plugin       # the carried pool's cut at each window ed
 verity_vllm.pipeline.window_rerun     # a served window rerun on a second engine from the carried pool it opened: a library entry point (`Rerun`, `Window`), driven by benchmarks/serve_tax's rerun.py
 verity_vllm.pipeline.epoch_plugin     # an epoch's advice and boundaries recorded under vLLM's own server: vLLM imports its general plugin (register) by name
 verity_vllm.adapter      # the adapter's interface to Verity's prover (`Adapter`, `Epoch`): a library entry point, driven by benchmarks/serve_tax's epoch.py
-verity_vllm.pipeline.scheme_plugin    # schemes by name inside vLLM's own server: benchmarks/serve_tax's tick arms declare its general plugin (register) and middleware (Front) for their server, and serve_tax.py imports `unseeded`
+verity_vllm.pipeline.scheme_plugin    # schemes by name inside vLLM's own server: vLLM imports its general plugin (register) and its middleware by name
 verity_vllm.engine.captured_kv_writes  # the DSA attention's KV writes in captured graphs: vLLM imports its general plugin (register) by name (benchmarks/serve_tax's KV_WRITES)
 verity_vllm.pipeline.edge      # a replay block's edge values and `follows`: a library entry point, read by benchmarks/prove_path
 verity_vllm.commit.row_tables_device      # a step's row tables hashed on the GPU: a library entry point (`step_roots`, `host_step`), read by benchmarks/commitments/step_root_gpu.py
