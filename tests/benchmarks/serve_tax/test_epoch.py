@@ -20,9 +20,11 @@ import epoch as E
 from verity.commitments import row_table as RT
 from verity.commitments.randomness import derive
 from verity_vllm import adapter as A
+from verity_vllm.compiler.epoch_circuit import read
 from verity_vllm.models import stand_in
 from verity_vllm.recorder import epoch_plugin as EP
 from verity_vllm.models.dense_generic import HF_CONFIG_DIR
+from verity_vllm.replay.epoch_record import TEMPLATES
 
 GREEDY = {"temperature": 0.0, "max_tokens": 5}
 PROMPT = list(range(100, 140))
@@ -135,14 +137,14 @@ class Wired(A.Adapter):
     def begin_epoch(self) -> A.Epoch:
         epoch = super().begin_epoch()
         out = []
-        for r in epoch.circuit:
+        for r in epoch.record.description:
             if r["kind"] == "step" and r["step"] != UNWIRED:
                 r = {k: v for k, v in r.items() if k != "unwired"} | {"wires": {"wiring": "w", "params": []}}
             elif r["kind"] == "template" and "gap" in r and not GAPS:
                 r = {"kind": "template", "template": r["template"], "id": "Gemm_v1{N=2}"}
             out.append(r)
         out[1:1] = [{"kind": "segment", "segment": "s", "units": SEGMENT}, {"kind": "wiring", "wiring": "w", "items": [["s", []]]}]
-        epoch.circuit.path.write_text("".join(json.dumps(r) + "\n" for r in out))
+        epoch.record.description.path.write_text("".join(json.dumps(r) + "\n" for r in out))
         return epoch
 
 
@@ -158,8 +160,8 @@ def adapter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         return {"fold_s": 0.5, "units": [
             {"inputs": {"operand0": np.arange(4, dtype=np.uint64) + place}, "outputs": {"result0": np.arange(2, dtype=np.uint64)},
              "twin": TWINS[place % 3]} for _, place, _ in job["units"]]}
-    (tmp_path / A.TEMPLATES).mkdir()
-    with gzip.open(tmp_path / A.TEMPLATES / "t.json.gz", "wt") as f:
+    (tmp_path / TEMPLATES).mkdir()
+    with gzip.open(tmp_path / TEMPLATES / "t.json.gz", "wt") as f:
         json.dump({"units": SEGMENT, "count": 3, "gaps": {"op.gap": 1}, "calls": 6, "unread": 1}, f)
     monkeypatch.setattr("verity_vllm.replay.recorded.name_calls", lambda job: {
         "units": [{} for _ in job["units"]], "wanted": {}, "template": {"sha256": "t", "units": 3}, "fold_s": 0.25})
@@ -167,7 +169,7 @@ def adapter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     phi, _ = E.phi_of(STAND_IN, 1, "b300-sxm-270gb", ADVICE[0])
     second = Second()
     made = Wired(tmp_path, phi, tmp_path / "checkpoint", second=lambda header: second, evaluate=True)
-    made.second_engine = second
+    made.second_engine, made.dir, made.phi = second, tmp_path, phi
     return made
 
 
@@ -243,6 +245,7 @@ def test_calls_are_sampled_among_a_blocks_described_calls_each_as_its_rank_and_u
                {"kind": "step", "step": 11, "block": 3, "units": [[0, 1, 2]], "unwired": "a prompt's rows"},
                {"kind": "step", "step": 12, "block": 4, "units": [[0, 5, 3]], "wires": {}}]
     key = derive(b"coin", E.STAGE_TWO, {"root": b"r"})
+    circuit = read(circuit)
     sampled = E.sampled_calls(key, circuit, 3, 2, 64)
     assert {(b.rank, b.template, b.unit): s for b, (s, _) in sampled.items()} == {
         (r, t, u): s for r in range(2) for s, t, u in ((10, 0, 0), (10, 0, 1), (10, 1, 0), (11, 0, 2))}
@@ -293,7 +296,7 @@ def test_an_epoch_whose_sampled_calls_are_all_stated_supplied_and_given_passes(a
     monkeypatch.setattr(sys.modules[__name__], "UNWIRED", None)
     monkeypatch.setattr(sys.modules[__name__], "GAPS", False)
     monkeypatch.setattr(sys.modules[__name__], "TWINS", [{"compared": 2, "agree": True}] * 3)
-    with gzip.open(adapter.dir / A.TEMPLATES / "t.json.gz", "wt") as f:
+    with gzip.open(adapter.dir / TEMPLATES / "t.json.gz", "wt") as f:
         json.dump({"units": SEGMENT, "count": 3, "gaps": {}, "calls": 3, "unread": 0}, f)
     out = E.through(adapter, b"\1" * 32, 1, 12, lambda o: None, evaluate=True)
     (t,) = out["stage_two"]
@@ -353,7 +356,7 @@ def test_a_folded_step_is_held_to_the_description_compiled_before_the_coin(tmp_p
         json.dump({"units": [["A_v1{N=1}", "s", [], 2], ["S_v1{START=4}", "s", [], 2], ["A_v1{N=1}", "t", [], 3]],
                    "count": 7, "gaps": {}, "calls": 9, "unread": 0}, f)
     folded = {"1/3": {"sha256": "x"}, "0/3": {"sha256": "x"}, "1/4": {"sha256": "x"}, "0/5": None}
-    assert E.held_to_fold(circuit, folded, tmp_path) == {"steps": 4, "agree": 1, "differ": [
+    assert E.held_to_fold(read(circuit), folded, tmp_path) == {"steps": 4, "agree": 1, "differ": [
         {"rank": 0, "step": 3, "first": "call 2: the Definition S_v1{START=0} where the fold has S_v1{START=4} (at s)",
          "fold_gaps": 0},
         {"rank": 1, "step": 4, "unwired": "a prompt's rows", "definitions": 1, "described_gaps": 1, "fold_gaps": 0},

@@ -280,7 +280,7 @@ class MoEFusedExperts:
         P = M * TOPK
         ids_flat = _flat(ids, P)
         try:   # the record target's expert GEMM Definitions (`frontend.targets.moe_expert_gemm_spec`): the same selection the builder makes
-            up_spec, down_spec = (T.moe_expert_gemm_spec(target_of(ctx)[0], E, K, N, routed=w) for K, N, w in ((H, 2 * INTER, False), (INTER, H, True)))
+            up_spec, down_spec = (T.moe_expert_gemm_spec(target_of(ctx), E, K, N, routed=w) for K, N, w in ((H, 2 * INTER, False), (INTER, H, True)))
         except T.UnregisteredTarget as e:
             return unsupported(node, f"target has no registered fused-MoE binding: {e}")
         r = self._fused(node, up, ctx, expect_weighted=False, expect_top_k=TOPK, E=E, K=H, N=2 * INTER, P=P)
@@ -376,7 +376,7 @@ class MoEFusedExperts:
         consts = dict(e.constexprs)
         bad = {k: (consts.get(k), v) for k, v in self.fused_pins.items() if consts.get(k) != v}
         if bad or e.num_warps != self.fused_num_warps or e.num_stages != self.fused_num_stages:
-            why = T.moe_tuned_tile_refusal(target_of(ctx)[0], consts.get("BLOCK_SIZE_K"))
+            why = T.moe_tuned_tile_refusal(target_of(ctx), consts.get("BLOCK_SIZE_K"))
             if why is None:
                 return None
             return unsupported(node, "fused_moe_kernel tiling differs from the pinned profile",
@@ -433,8 +433,7 @@ class MoEFusedExperts:
 class MoEFusedExpertsPadded(MoEFusedExperts):
     """[`moe_construction = padded`] The SAME six kernels, the SAME pins and shape checks as `MoEFusedExperts` --
     folded to ONE `Compute(MoeFfnFixedL_v1{E,TOPK,VPT,H,I}, rows=M)` per token: `(PerRow(hidden), PerRow(logits), Shared(w13), Shared(w2))
-    -> PerRow(out)`.  This is the fold-side twin of the frontend's `PaddedMoeSumRule` (verity_vllm/tracing/rules/moe.py), so GM-01
-    sees the record and the Build in the same vocabulary; which twin folds is the workload's DECLARED construction
+    -> PerRow(out)`.  Which twin folds is the workload's DECLARED construction
     (`target.moe_construction`, a Program static of record, read from the manifest by run_config and passed down) -- never read off the
     trace, which is construction-agnostic (the engine ran the same kernels either way).
 
@@ -450,7 +449,7 @@ class MoEFusedExpertsPadded(MoEFusedExperts):
         r = super().match(node, ctx)
         if not isinstance(r, Group):
             return r      # None (not the scope) or the Unsupported the pairwise checks produced: identical refusals under both constructions
-        if (dot := T.moe_expert_dot(target_of(ctx)[0])) is not None:
+        if (dot := T.moe_expert_dot(target_of(ctx))) is not None:
             return unsupported(node, f"padded construction on a target whose fused_moe_kernel runs the k16 step {dot.id}: MoeFfnFixedL_v1's "
                                "expert bodies run the Ampere one", dot=dot.id)
         # the padded Definitions register on first use, as vocab.py's kind does
@@ -594,7 +593,7 @@ class MoEFusedExpertsFp8(MoEFusedExperts):
     def _tiling(self, node: TreeNode, launch: TreeNode, ctx: StepContext) -> Unsupported | None:
         """A batch-invariant target's pinned tile (`MoEFusedExperts._tiling`) with SWAP_AB False; otherwise the tuned tile the Build
         accepts (`targets.moe_fp8_tuned_tile_refusal`: cc 9.0, SWAP_AB = `enable_swap_ab`, registered MMAv2/QGMMA step)."""
-        tp = target_of(ctx)[0]
+        tp = target_of(ctx)
         e: Any = launch.enter   # the launch, as the log recorded it
         c = e.constexprs
         if tp.batch_invariant:
@@ -656,7 +655,7 @@ class MoEFusedExpertsFp8(MoEFusedExperts):
         parts: list[Any] = list(r.parts)   # the pairwise Group's parts; the two at `at` are its expert GEMMs' Computes
         at = {p.consumed: i for i, p in enumerate(parts) if isinstance(p, Compute)}
         silu: Any = next(p for p in parts if isinstance(p, Compute) and p.spec.name == "SiluMul")
-        tp = target_of(ctx)[0]
+        tp = target_of(ctx)
         repl: dict[int, tuple[Compute, Compute]] = {}
         for launch, K, N, routed in ((up, H, 2 * INTER, False), (down, INTER, H, True)):
             i = at[(launch.id,)]

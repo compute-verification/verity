@@ -5,7 +5,7 @@
 `GemmF32Out_v1`), and each model's lm_head shard and indexer projection (``F.linear``, core's `Gemm_v2`), at their TP8 shapes
 (`MODELS`) at vLLM's default cuBLAS configuration, with the former split-K-off route kept as a named comparison variant.
 
-One GPU process writes `<out>/glm53_bf16_gemm_capture.json`, the property record `glm53_bf16_gemm_capture` (`check.property_record`),
+One GPU process writes `<out>/glm53_bf16_gemm_capture.json`, the property record `glm53_bf16_gemm_capture` (`property_record`),
 and prints one line per case and then `GLM53-BF16-GEMM GO` or `NO-GO` with each model's verdict.  `ok` (GO) = every check below,
 for every model run.  The device gate runs first and nothing else runs when it fails (exit 3).  A case that raises records its
 error and fails the verdict without stopping the others.
@@ -122,7 +122,7 @@ from tests.properties.capture_run import cc_major as _cc_major
 from op_circuits.registry import cublas_bf16 as CB
 from op_circuits.registry import ll_bf16 as LL
 from verity_vllm.recorder.env import served_defaults
-from verity_vllm.check.property_record import seal as seal_record
+from tests.properties.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/glm53-bf16-gemm-capture/v6"
 RECORD = "glm53_bf16_gemm_capture.json"
@@ -460,9 +460,7 @@ def _load_library(path: str):
 
 # ------------------------------------------------------------------------------------------------------------------- selection
 def distributed(work: Path) -> None:
-    """vLLM's TP and PP groups at world size 1 (`ReplicatedLinear` reads the TP group's rank), under the current vLLM config.  Not
-    `vllm_meta.ensure_distributed`: importing that module pins `recorder.env.EXPORT` (test_env holds every capture that clears
-    `SERVED_DEFAULTS` to importing no pinning module)."""
+    """vLLM's TP and PP groups at world size 1 (`ReplicatedLinear` reads the TP group's rank), under the current vLLM config."""
     from vllm.distributed import (
         ensure_model_parallel_initialized,
         init_distributed_environment,

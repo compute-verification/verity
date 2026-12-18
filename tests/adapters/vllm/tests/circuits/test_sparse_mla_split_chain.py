@@ -15,7 +15,7 @@ from verity.circuits.evaluation import bits as BS
 from verity.circuits.evaluation.reference import evaluate
 from verity.circuits.ops.boolean import versions as SW
 
-from tests.tracing.test_boolean_fp8 import _flat, _inputs
+from tests.circuits.test_boolean_fp8 import _flat, _inputs
 from tests.circuits.test_sparse_mla import FA3, _bf16, _case
 from op_circuits.numerics import sparse_mla_split_twins as TW
 from op_circuits.registry import boolean_sparse_mla_split as BX

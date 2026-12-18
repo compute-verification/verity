@@ -1,7 +1,7 @@
 """A replayed window's recording on one rank (`replay.window_rerun.observe`: the observer's log of the steps it saw and
 the operands and results of the steps it kept) read back as the kernel calls the fold names.
 
-`fold_recording` folds the log under the launch's profile, as `call_match.check` folds a capture. A window's recording
+`fold_recording` folds the log under the launch's profile (`fold_events`). A window's recording
 has no run header, which the fold reads its requests and its target from, so the caller states them: ``target`` (the
 launch's `TargetProfile`, as JSON) and ``requests`` (each request the recorded steps ran, with the token ids it had
 before the first of them). The steps began before the log: what they read of earlier ones (a token, the K/V rows of
@@ -42,9 +42,9 @@ from typing import Any
 import numpy as np
 from verity.circuits.refs import Affine, Concat, Grid, Strided
 
-from verity_vllm.check.fold_compare import Values, _component_ranges, _in_place
+from verity_vllm.replay import call_eval
 from verity_vllm.replay.fold_sources import _NP, Snapshot, SnapshotStore, _extent
-from verity_vllm.check import call_eval
+from verity_vllm.replay.values import Values, attach_specs, component_ranges, in_place
 from verity_vllm.replay.classes import metadata_gaps, span
 from verity_vllm.replay.gc_tuning import RESIDENT, tuned
 from verity_vllm.replay.events import (
@@ -61,11 +61,7 @@ from verity_vllm.replay.events import (
 )
 from verity_vllm.replay.fold.views import rows_view
 
-__all__ = ["Held", "Peers", "Recorded", "Unreadable", "fold_recording", "name_calls", "private", "read_calls"]
-
-#: a one-row GEMM of more output rows is evaluated on a sample of this many rows, beside its argmax row
-ROWS_OVER, ROWS = 16384, 256
-
+__all__ = ["Held", "Peers", "Recorded", "Unreadable", "fold_events", "fold_recording", "name_calls", "private", "read_calls"]
 
 class Unreadable(LookupError):
     """A recording the fold does not read as Calls."""
@@ -81,14 +77,14 @@ def private(call: Mapping[str, Any]) -> bool:
 def _kept_to_itself(call: Mapping[str, Any], lo: int, hi: int) -> bool:
     """Whether returns [lo, hi) of ``call`` reach into a result in fold-private storage, of a Call a device holds
     another result of (a cache row's bf16 words beside the e4m3 row the cache keeps)."""
-    comps, views = _component_ranges(dict(call)), call["output_views"]
+    comps, views = component_ranges(dict(call)), call["output_views"]
     first = len(comps) - len(views)
     return any(clo < hi and chi > lo and k >= first and views[k - first] is not None and views[k - first].alloc < 0
                for k, (clo, chi) in enumerate(comps))
 
 
 class Held(Values):
-    """A recording's values by provenance (`fold_compare.Values`, with no weight source): none of what the recorded steps
+    """A recording's values by provenance (`values.Values`, with no weight source): none of what the recorded steps
     carried in (``carried``, those parameters) but a seeded generator's offset, which the step's record states
     (``offsets``: {(parameter, leaf): offset}), and of a Call no device holds a result of (`private`), its Definition's."""
 
@@ -135,7 +131,7 @@ class Held(Values):
 
             args = call_eval.operands(self.r, self.store, self, m)
             self.computed[m["node"]] = (
-                np.zeros(_component_ranges(m)[-1][1], np.uint64) if isinstance(self.store, _Views) else
+                np.zeros(component_ranges(m)[-1][1], np.uint64) if isinstance(self.store, _Views) else
                 np.asarray(evaluate_batch(m["_spec"], *[w.reshape(1, -1) for w in args])).reshape(-1).astype(np.uint64))
         return self.computed[m["node"]]
 
@@ -175,7 +171,7 @@ class Peers:
                 if f["param"] == c["peer_param"]:
                     lo = f["offset"] + c["row_in_request"] * N
                     self._runs.setdefault(f["param"], []).append(
-                        (lo, lo + rows * N, f["peer_rank"], c["step"], place, path, row, _in_place(m)))
+                        (lo, lo + rows * N, f["peer_rank"], c["step"], place, path, row, in_place(m)))
         for runs in self._runs.values():
             runs.sort()
         self.params = frozenset(self._runs)
@@ -388,7 +384,7 @@ class Recorded:
         held = [v is not None and v.alloc in self.registered for v in m["operand_views"]]
         operands = {k: call_eval.operand(self.res, self.store, self.vals, m, k)
                     for k in range(len(self.res.body.nodes[m["node"]].args)) if not (k < len(held) and held[k])}
-        comps, views = _component_ranges(m), m["output_views"]
+        comps, views = component_ranges(m), m["output_views"]
         first = len(comps) - len(views)
         results = {k: call_eval.producer_words(m, self.store, lo, hi, m["node"], self._writes).astype(np.uint64)
                    for k, (lo, hi) in enumerate(comps) if k >= first and views[k - first] is not None and views[k - first].alloc >= 0}
@@ -402,17 +398,7 @@ class Recorded:
         return self._held(call, evaluate_batch)
 
     def _held(self, call: Mapping[str, Any], evaluate_batch: Any) -> dict[str, Any]:
-        m, spec = dict(call), call["_spec"]
-        if call_eval.gemm_rows(spec) and spec.bindings["N"] > ROWS_OVER:
-            x = call_eval.operand(self.res, self.store, self.vals, m, 0)
-            return call_eval.gemm_rows_twin(self.store, m, x, ROWS, 0, evaluate_batch)
-        if spec.name == "Embedding":
-            tok = call_eval.operand(self.res, self.store, self.vals, m, 0)
-            spec, args = call_eval.embedding_operands(self.store, m, tok)
-        else:
-            args = call_eval.operands(self.res, self.store, self.vals, m)
-        got = np.asarray(evaluate_batch(spec, *[w.reshape(1, -1) for w in args])).reshape(-1)
-        return call_eval.call_twin(self.store, m, [int(x) for x in got], self._writes)
+        return call_eval.evaluate_call(self.res, self.store, self.vals, dict(call), self._writes, evaluate_batch)
 
     def wanted(self, calls: Iterable[Mapping[str, Any]], weights: bool = False) -> dict[int, dict[str, list[list]]]:
         """Of a recording that kept no values (`fold_recording`'s ``values=False``): the views `io` reads of it for
@@ -425,7 +411,7 @@ class Recorded:
             raise TypeError("the recording kept its values: what a call reads of it is read from it")
         store.read, store.missed = {}, []
         for call in calls:
-            zeros = np.zeros((1, _component_ranges(dict(call))[-1][1]), np.uint64)
+            zeros = np.zeros((1, component_ranges(dict(call))[-1][1]), np.uint64)
             for read in (self.io, *([lambda c, zeros=zeros: self._held(c, lambda spec, *args: zeros)] if weights else [])):
                 try:
                     read(call)
@@ -606,7 +592,7 @@ def read_calls(job: Mapping[str, Any]) -> dict[str, Any]:
         try:
             call = _call(rec, job["step"], unit)
             operands, results = rec.io(call)
-            if sorted(results) != list(range(n := len(_component_ranges(dict(call))))):
+            if sorted(results) != list(range(n := len(component_ranges(dict(call))))):
                 raise LookupError(f"the recording has a view of results {sorted(results)} of the Call's {n}")
             one["inputs"] = {f"operand{i}": x for i, x in operands.items()}
             one["outputs"] = {f"result{i}": x for i, x in results.items()}
@@ -671,6 +657,22 @@ def _tensors(events: Iterable[Any]) -> Iterable[tuple[int, str, ViewDesc]]:
             yield e.id, path, view
 
 
+def fold_events(events: list[Any], *, role: str, world: int, hf_config: Mapping[str, Any] | None = None, repo: str | None = None,
+                revision: str | None = None, kv_cache_dtype: str = "auto", carried: bool = False) -> Any:
+    """``events`` folded under the profile of a ``world``-way engine of ``role`` (of ``hf_config``, else the role's
+    registered config), each Call with its Definition attached (`values.attach_specs`), for a reader of its Calls: the
+    fold builds no Program and checks no widths. ``carried``: the log begins after the run did (`fold`'s ``carried``).
+    `FoldError` where the fold refuses the log."""
+    from verity_vllm.replay.fold.fold import fold
+    from verity_vllm.replay.profiles.generic import build_profile
+
+    made = build_profile(role, world, hf_config=None if hf_config is None else dict(hf_config), repo=repo, revision=revision,
+                         kv_cache_dtype=kv_cache_dtype)
+    res = fold(events, made, strict=False, with_program=False, check_widths=False, carried=carried)
+    attach_specs(res)
+    return res
+
+
 def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], world: int, rank: int = 0,
                    kv_cache_dtype: str = "auto", repo: str | None = None, revision: str | None = None,
                    target: Mapping[str, Any] | None = None, requests: Iterable[Mapping[str, Any]] = (),
@@ -683,8 +685,6 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
     one made of these arguments (each of ``requests`` with its seed, how it samples and how many tokens it had emitted,
     where it states them: greedy when every one states a temperature of 0) and of what the rank's model attested beside the log
     (`kernel_readback.BACKENDS`), and of ``speculative``, the tokens the engine drafts a step."""
-    from verity_vllm.check import fold_compare
-    from verity_vllm.check.fold_compare import _attach_specs
     from verity_vllm.replay.events import (
         SCHEMA,
         Note,
@@ -692,13 +692,10 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
         StorageAlloc,
         StorageFree,
     )
-    from verity_vllm.replay.fold.fold import FoldError, fold
-    from verity_vllm.replay.profiles.generic import build_profile
+    from verity_vllm.replay.fold.fold import FoldError
     from verity_vllm.replay.log import read_log, split_steps
     from verity_vllm.dispatch import kernel_readback
 
-    for dt in ("float8_e4m3fn", "float8_e5m2", "float8_e8m0fnu"):
-        fold_compare._NP.setdefault(dt, np.uint8)
     directory = Path(directory)
     events = list(read_log(directory / "log.jsonl.gz"))
     if steps is not None:
@@ -717,12 +714,11 @@ def fold_recording(directory: Path, *, role: str, hf_config: Mapping[str, Any], 
                    **({"speculative": {"num_speculative_tokens": int(speculative)}} if speculative else {})}
         notes = {"tp2": {"rank": rank, "world_size": world}} if world > 1 else {}
         events.insert(0, RunHeader(SCHEMA, "", "", profile, {"repo": repo, "revision": revision}, workload, notes))
-    made = build_profile(role, world, hf_config=dict(hf_config), repo=repo, revision=revision, kv_cache_dtype=kv_cache_dtype)
     try:
-        res = fold(events, made, strict=False, with_program=False, check_widths=False, carried=True)
+        res = fold_events(events, role=role, world=world, hf_config=hf_config, repo=repo, revision=revision,
+                          kv_cache_dtype=kv_cache_dtype, carried=True)
     except FoldError as e:
         raise Unreadable(f"the fold does not read {directory}: {e}") from e
-    _attach_specs(res)
     store = SnapshotStore(directory) if values else _Views(events)
     registered = frozenset(e.view.alloc for e in events if isinstance(e, Root) and e.role in ("weight", "buffer"))
     carried = frozenset(i for i, (name, _) in enumerate(res.params) if name.startswith("carried_"))

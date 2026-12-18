@@ -40,11 +40,6 @@ CHARGED: frozenset[str] = frozenset()
 RELATIONS: dict[str, str] = {
     "DsaTopKLongRow_v1":
         "tests/adapters/vllm/tests/circuits/test_dsa_topk.py::test_the_long_row_accepts_exactly_the_top_set_in_ascending_order",
-    "StopCheck_v1":
-        "tests/adapters/vllm/tests/program/predict/test_steps.py::"
-        "test_a_programs_own_length_rule_passes_an_honest_finish_and_refuses_a_stream_cut_short_or_run_past_a_stop",
-    "SeedCheck_v2":
-        "tests/adapters/vllm/tests/program/test_seed_rule.py::test_the_word_check_accepts_the_rules_seed_alone",
 }
 
 
@@ -73,15 +68,12 @@ PARAMS: dict[str, Kind] = {
     "prompt": Kind("certified", "the request's prompt ids: ingress v0's parse unit outputs them, else its certified body "
                                 "(`predict.ingress_policy.request_of`)"),
     "input_ids": Kind("certified", "a step wrapper's token ids (the Build's step trace): the prompt's and earlier samples'"),
-    "seed": Kind("witness", "the seed a stochastic request's sampler read, which serving decides: its Program's seed rule holds it "
-                            "to its certified body's seed, else the one derived from the window's seed salt and its certified id "
-                            "(`frontend.seed_rule`, `predict.ingress_policy.policy_of`); a step wrapper's is its Build trace's", "",
-                 "SeedCheck_v2"),
+    "seed": Kind("certified", "the seed a stochastic request's certified body states (a request that states none is refused); "
+                              "a step wrapper's is its Build trace's"),
     "seeded": Kind("certified", "whether the request's certified body names a seed: ingress v1's parse unit outputs it "
                                 "(`IngressSampled_v1`)"),
     "body_seed": Kind("certified", "the seed the request's certified body names, 0 where it names none: ingress v1's parse unit "
                                    "outputs it (`IngressSampled_v1`)"),
-    "seed_salt": Kind("certified", "the window's seed salt, the challenger's coin released at its open (``window.seed_salt``)"),
     "request": Kind("certified", "a class Program's limits (``lp``, ``max_tokens``, ``min_tokens``, ``ignore_eos``): "
                                  "`b.request`'s first four u32 fields, `b.ingress`'s fields before its ids"),
     "user": Kind("certified", "the request's certified id's bytes: ingress v1's parse unit outputs them (`IngressSampled_v1`)"),

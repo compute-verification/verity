@@ -57,9 +57,6 @@ def _rs(archs: tuple[str, ...], operation: str, fmt: str, mode: str, kernel: str
 #: the cards that run Ampere's tensor-core step (mma.sync m16n8k16)
 _AMPERE_STEP = ("sm_80", "sm_89")
 
-#: the card whose rows the served needs bind the MLA attention from, whatever the declared target
-SERVED_MLA_ARCH = "sm_103"
-
 ROWS: tuple[Row, ...] = (
     # sm_90: H100, H200
     _r("sm_90", "linear", "bf16", "default", "cublas", "cublas_bf16.CublasSplitKGemmWord", "b1.GemmV2",
@@ -68,7 +65,8 @@ ROWS: tuple[Row, ...] = (
        rule="bf16_gemm_check.default_cublas_route", step="dot"),
     _r("sm_90", "router_linear", "bf16", "default", "cutedsl_ll_bf16", "ll_bf16.LlBf16DotprodGemmWord", "ll_bf16.LlBf16SplitKGemmWord",
        rule="bf16_gemm_check.dispatch_sm90"),
-    _r("sm_90", "linear", "fp8_block128", "default", "flashinfer_deepgemm", "deepgemm.FlashInferFp8Linear", "deepgemm.DeepGemmFp8Linear"),
+    _r("sm_90", "linear", "fp8_block128", "default", "flashinfer_deepgemm", "deepgemm.FlashInferFp8Linear", "deepgemm.DeepGemmFp8Linear",
+       rule="deepgemm.fp8_linear_branch"),
     _r("sm_90", "attention.sparse_mla", "bf16", "default", "fa3", pinned="sparse_mla.SPARSE_MLA_GLM53"),
     _r("sm_90", "attention.sparse_mla", "fp8_kv", "default", "flashmla", pinned="flashmla_dsv32.FLASHMLA_GLM53"),
     _r("sm_90", "attention.dense_prefill", "bf16", "default", "fa3"),
@@ -92,11 +90,19 @@ ROWS: tuple[Row, ...] = (
        scales="ue8m0_rows"),
     _r("sm_103", "moe_experts.tuned_tile", "fp8_block128", "default", "triton_tcgen05_rule", rule="fp8_moe.tcgen05_dot"),
     _r("sm_103", "indexer.logits", "fp8", "default", "deepgemm_blackwell", "dsa.DsaMqaLogitsBlackwell"),
+    # the fp8 latent cache's own launches under FLASHINFER_MLA_SPARSE: its row, the decode query's quantisations, and the dense
+    # prefill's context read back and its other rows' query
+    _r("sm_103", "attention.latent_cache", "fp8_kv", "default", "fused_norm_rope", calls=("dsa_ds_mla.DsaLatentRowFp8",)),
+    _r("sm_103", "attention.query_quant", "fp8_kv", "default", "fused_q_cutedsl", calls=("dsa_e4m3.DsaMqaQCuteDsl",)),
+    _r("sm_103", "indexer.query_quant", "fp8", "default", "fused_q_cutedsl", calls=("dsa_e4m3.DsaIndexerQCuteDsl",)),
+    _r("sm_103", "attention.decode_quant", "fp8_kv", "default", "static_scaled_fp8_quant", calls=("fp8_static.Fp8StaticQuantCudaRow",)),
+    _r("sm_103", "attention.cache_dequant", "fp8_kv", "default", "fp8_kv_dequant", calls=("fp8_static.Fp8KvDequantRow",)),
     _r("sm_103", "linear", "bf16", "default", "cublas", "cublas_bf16.CublasSplitKGemmWord", "b1.GemmV2",
        rule="bf16_gemm_check.default_cublas_route", step="dot"),
     _r("sm_103", "linear_f32out", "bf16", "default", "cublas", "cublas_bf16.GemmF32OutWord", "cublas_bf16.CublasSplitKGemmF32OutWord",
        rule="bf16_gemm_check.default_cublas_route", step="dot"),
     _r("sm_103", "moe_experts", "fp8_block128", "default", "trtllm_moe", "trtllm_moe_routed.MoeFfnTrtllm"),
+    _r("sm_103", "moe_experts.input_quant", "fp8_block128", "default", "per_token_group_quant_ue8m0", calls=("deepgemm.Fp8GroupQuantUe8m0",)),
     _r("sm_103", "router_linear", "bf16", "default", "cutedsl_ll_bf16_cc10x", "ll_bf16.LlBf16DotprodGemmWord",
        "ll_bf16.LlBf16SplitKGemmWord", rule="bf16_gemm_check.dispatch_sm100f"),
     # vLLM's batch-invariant Triton GEMM (`matmul_kernel_persistent`); on Ampere's step the first variant is the accepted kind

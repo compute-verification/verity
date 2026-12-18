@@ -18,7 +18,7 @@ from tests.properties import glm53_mtp_eh_proj_capture_gpu as EP
 from tests.properties import glm53_mtp_indexer_logits_capture_gpu as IL
 from op_circuits.numerics import dsa_norm_rows as NR
 from op_circuits.registry import bf16_gemm_check as BC
-from verity_vllm.check.property_record import REGISTRY, digest_of, seal
+from tests.properties.property_record import REGISTRY, digest_of, seal
 
 CAPTURES = {"glm53_mtp_eh_norm_capture": EN, "glm53_mtp_eh_proj_capture": EP, "glm53_mtp_indexer_logits_capture": IL}
 FAKE_PTX = (".version 8.7\n.target sm_90a\n.visible .entry _fused_eh_norm_kernel(\n)\n.reqntid 128\n{\n"

@@ -33,7 +33,7 @@ from verity.circuits.ops.boolean import versions as SW
 from verity.circuits.ops.prims import F32ToE4m3Sat
 from verity.circuits.ops.prims import HopperE4m3QgmmaDot32 as DOT
 
-from tests.tracing.test_boolean_fp8 import BF16_SPECIALS, _flat, _inputs
+from tests.circuits.test_boolean_fp8 import BF16_SPECIALS, _flat, _inputs
 from op_circuits.numerics import derived_rows as DR
 from op_circuits.numerics import fp8_moe_rows as MR
 from op_circuits.numerics.moe_twins import nv_expf_bits

@@ -20,15 +20,13 @@ split along them:
 The Definition ids: on an Ampere-family step under FA2 the kinds are the accepted records' (`Gemm_v1{K,N}`, `Attention_v3{T,NH,KVH,D,BN}`:
 their Program digests do not move).  Every other combination binds the statics-lifted chains `Gemm_v2{K,N,DOT}` /
 `Attention_v2{T,NH,KVH,D,BN,DOT,INV}` (`b1.GemmV2`, `b1.AttentionV2`: the same bodies with the step and the epilogue as declared
-statics).  Three consumers read this module for "which registered function does
-this launch compute on the declared target": the Bet A builder (`verity_vllm.tracing.rules.bindings`), the eager Match resolver
+statics).  Two consumers read this module for "which registered function does
+this launch compute on the declared target": the eager Match resolver
 (`verity_vllm.replay.patterns`) and, through the run header's recorded target, the collector.  The per-target correspondence (the workload's Match
 replay on the captured operands) is checked bit for bit, never a tolerance.
 """
 from __future__ import annotations
 
-import json
-from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from verity.circuits.defs import PrimitiveDefinition, SpecializedDefinition, bind
@@ -221,21 +219,14 @@ def router_gemm_tier(profile: TargetProfile, M: int, K: int, N: int) -> tuple[st
 
 def fp8_weight_scale_layout(profile: TargetProfile) -> str:
     """The layout the declared target's ``fp8_block_linear`` kernel stores block-FP8 weight scales in (its row's ``scales``;
-    ``f32_blocks`` where it registers no such kernel or the row states none)."""
-    try:
-        return served_row(profile, "fp8_block_linear").scales or "f32_blocks"
-    except UnregisteredTarget:
-        return "f32_blocks"
+    ``f32_blocks``, the checkpoint's, where the row states none); `UnregisteredTarget` where it registers no such kernel."""
+    return served_row(profile, "fp8_block_linear").scales or "f32_blocks"
 
 
 def mqa_logits_spec(profile: TargetProfile, N: int, H: int, D: int) -> SpecializedDefinition:
-    """The DSA indexer's logits of one query over N keys on the declared target: its ``dsa_mqa_logits`` row's Definition, else
-    `DsaMqaLogits_v3`, DeepGEMM's sm_90 one."""
-    from op_circuits.registry import dsa
-    try:
-        fn = dp.resolve(served_row(profile, "dsa_mqa_logits").variants[0])
-    except UnregisteredTarget:
-        fn = dsa.DsaMqaLogitsV3
+    """The DSA indexer's logits of one query over N keys on the declared target: its ``dsa_mqa_logits`` row's Definition;
+    `UnregisteredTarget` where it registers none."""
+    fn = dp.resolve(served_row(profile, "dsa_mqa_logits").variants[0])
     return bind(fn, N=int(N), H=int(H), D=int(D))
 
 
@@ -427,192 +418,6 @@ def fa2_masked_from(profile: TargetProfile, T: int, D: int, seqlen_q: int, row: 
     return attention_vocab.fa2_masked_from(int(T) - 1 - int(row) + int(own_rows), own_rows, row, b1.fa2_kblock_n(D), int(seqlen_q) > 1)
 
 
-class LaunchContextConflict(ValueError):
-    """The launch context of a request shape is not one value (requests of the same (LP, T) are co-scheduled with
-    different batches) and the target's tile rule reads it: the component Program cannot be built for that shape as one Program."""
-
-
-def parse_launch_context(spec: str | int | list | dict | None) -> dict[str, Any] | None:
-    """The LAUNCH CONTEXT a request Program is built under -- a structural input of the construction, like `sampling`.
-
-    FA3's tile (`fa3_kblock_n`) reads the varlen launch's `max_seqlen_q` = the most query rows any ONE sequence of the launch has; the
-    request wrapper sees only its own rows (its prompt on step 0, one row per decode step), which IS the launch's value for a batch of one
-    (B1: unchanged) and is NOT when the request is co-scheduled with a longer prompt (measured: an 8-token prompt in a B8 prefill
-    launch with a 1024-token prompt runs the 192 x 128 tile, BN 128, while its standalone Program said 64 x 192, BN 192).  `spec`:
-        None                 -> None (no declared context: every step uses its own rows -- the B1 semantics, digests unchanged)
-        int N                -> {0: N}                    the prefill step's launch has a sequence of N query rows (co-arrival, no later arrivals)
-        list [n0, n1, ...]   -> {s: n_s}                  per request step s: the launch's max_seqlen_q at that engine step (1 = decode-only step)
-        dict {"s": n}        -> same, string or int keys
-        dict {"batch": [[[rows, start], ...], ...]}
-                             -> per request step s: every sequence the engine step schedules, its query rows and the position of its
-                                first row (`batch_by_step`); max_seqlen_q follows from it.  Without batch invariance every
-                                token-count-dependent kernel choice reads it (`launch_tokens`, `launch_keys`)
-        dict {"batch": ..., "chunks": [n0, n1, ...]}
-                             -> the same, for a request whose prefill ran in launches of n0, n1, ... rows in turn (`chunks`; the
-                                chunked request wrapper, `vllm_meta.ChunkedGreedyRequest`): its steps are its chunks, then its decodes
-        "conflict"           -> {"conflict": True}        requests of this shape have DIFFERENT contexts: refused where the tile rule reads it
-        any other str        -> the int, list or dict it spells (a count, or JSON), read as above; a string that spells none is refused
-    Returns {"max_seqlen_q_by_step": {int: int}, "conflict": bool, "declared": True} (+ "batch_by_step": {int: [(rows, start), ...]},
-    + "chunks": [int, ...])."""
-    if spec is None or spec == "":
-        return None
-    if isinstance(spec, str):
-        s = spec.strip()
-        if s.lower() == "conflict":
-            return {"max_seqlen_q_by_step": {}, "conflict": True, "declared": True}
-        try:
-            spec = int(s) if s.lstrip("-").isdecimal() else json.loads(s)
-        except ValueError as e:
-            raise ValueError(f"launch context: {spec!r} is neither a count nor JSON ({e}); it is max_seqlen_q as a count (1024), a JSON "
-                             'list of it per step ([1024, 1, 1]), a JSON object ({"0": 1024}, or {"batch": [[[rows, start], ...], ...]} '
-                             'for the batch itself) or "conflict"') from e
-    if isinstance(spec, bool):
-        raise ValueError(f"launch context: {spec!r}")
-    if isinstance(spec, int):
-        if spec < 1:
-            raise ValueError(f"launch context: max_seqlen_q {spec} < 1")
-        by = {0: int(spec)}
-    elif isinstance(spec, list):
-        by = {i: int(v) for i, v in enumerate(spec)}
-    elif isinstance(spec, dict):
-        if spec.get("conflict"):
-            return {"max_seqlen_q_by_step": {}, "conflict": True, "declared": True}
-        if "batch" in spec:
-            return _launch_batch(spec["batch"], spec.get("chunks"))
-        if "chunks" in spec:
-            raise ValueError("launch context: prefill chunks without their launch batch (on a batch-invariant target a chunked prefill "
-                             "is the request wrapper's Program)")
-        src = spec.get("max_seqlen_q_by_step", spec)
-        by = {int(k): int(v) for k, v in src.items()}
-    else:
-        raise ValueError(f"launch context: unsupported spec {type(spec).__name__}")
-    if any(v < 1 for v in by.values()) or any(k < 0 for k in by):
-        raise ValueError(f"launch context: steps and max_seqlen_q must be >= 0 / >= 1: {by}")
-    return {"max_seqlen_q_by_step": by, "conflict": False, "declared": True}
-
-
-def _launch_batch(steps, chunks=None) -> dict[str, Any]:
-    if not isinstance(steps, list) or not steps:
-        raise ValueError(f"launch context: batch must be a non-empty list of steps, got {steps!r}")
-    batch: dict[int, list[tuple[int, int]]] = {}
-    for s, seqs in enumerate(steps):
-        seqs = [(int(n), int(p)) for n, p in seqs]
-        if not seqs or any(n < 1 or p < 0 for n, p in seqs):
-            raise ValueError(f"launch context: step {s} schedules {seqs}: every step holds sequences of >= 1 rows at positions >= 0")
-        batch[s] = seqs
-    out = {"max_seqlen_q_by_step": {s: max(n for n, _ in seqs) for s, seqs in batch.items()}, "batch_by_step": batch, "conflict": False,
-           "declared": True}
-    if chunks:
-        if not isinstance(chunks, list) or len(chunks) < 2 or len(chunks) > len(steps) or any(int(n) < 1 for n in chunks):
-            raise ValueError(f"launch context: chunks must list a prefill's two or more launches of >= 1 rows, one a step of its batch, "
-                             f"got {chunks!r} over {len(steps)} steps")
-        out["chunks"] = [int(n) for n in chunks]
-    return out
-
-
-class LaunchContextInvalid(ValueError):
-    """A DECLARED launch context that cannot be the context of this request: it does not name a
-    step the request runs (a truncated declaration would silently fall back to own rows), or it names a
-    max_seqlen_q below the request's own rows at that step (the launch contains the request; a smaller value is another shape's context).
-    Refused on every target: it is a wrong structural input, not a tile question."""
-
-
-def launch_seqlen_q(own_rows: int, step: int, launch: dict[str, Any] | None) -> tuple[int, str]:
-    """The `seqlen_q` the attention tile rule must read for a request's step: the launch's max over all sequences,
-    never less than this request's own rows (the launch contains the request).  Returns (seqlen_q, source):
-    ("own rows" when no context is declared; "declared launch context" when one is).  A declared context that does not name the step,
-    or names a value below the request's own rows, is refused (`LaunchContextInvalid`) -- never completed or corrected
-    (row_pod's `launch_context` always declares every step of the shape, so both are CLI-only misdeclarations)."""
-    own = int(own_rows)
-    if not launch:
-        return own, "own rows"
-    if launch.get("conflict"):
-        raise LaunchContextConflict("the launch context of this request shape is not one value ('conflict'): requests of the same (LP, T) are "
-                                    "co-scheduled with different batches; build one Program per (shape, arrival) or declare the contexts")
-    by = launch.get("max_seqlen_q_by_step")
-    if not by:
-        by = {}
-    v = by.get(int(step))
-    if v is None:
-        raise LaunchContextInvalid(f"the declared launch context names steps {sorted(by)} but the request runs step {int(step)}: declare every "
-                                   f"step of the shape (row_pod: verity_vllm.pipeline.launch_context) -- a step without a context would silently "
-                                   f"take its own rows ({own}) for a launch that may hold a longer prefill")
-    if int(v) < own:
-        raise LaunchContextInvalid(f"the declared launch context says max_seqlen_q {int(v)} at step {int(step)} but this request alone has {own} "
-                                   f"query rows there: the launch contains the request, so the declaration is another shape's context")
-    return int(v), "declared launch context"
-
-
-def launch_sequences(step: int, launch: dict[str, Any] | None) -> list[tuple[int, int]] | None:
-    """The sequences the declared batch schedules at a request step, (rows, start) in its order, or None without a declared batch (a
-    batch of one)."""
-    if launch and launch.get("conflict"):
-        raise LaunchContextConflict("the launch context of this request shape is not one value ('conflict'): requests of the same (LP, T) are "
-                                    "co-scheduled with different batches; give each request its own shape")
-    batch = (launch or {}).get("batch_by_step")
-    if not batch:
-        return None
-    seqs = batch.get(int(step))
-    if seqs is None:
-        raise LaunchContextInvalid(f"the declared launch batch names steps 0..{max(batch)} but the request runs step {int(step)}")
-    return seqs
-
-
-def graph_tokens(n: int, capture_sizes: tuple[int, ...] = ()) -> int:
-    """The token count a step of `n` tokens runs its captured kernels at under CUDA graphs captured at `capture_sizes`: the least
-    capture size of at least n, or n past the largest (vLLM's dispatcher runs that step uncaptured); n without graphs."""
-    fits = [s for s in capture_sizes if s >= n]
-    return min(fits) if fits else int(n)
-
-
-def graph_launch(n: int, uniform_decode: bool, capture_sizes: Sequence[int], max_num_seqs: int) -> tuple[str, int]:
-    """vLLM d9105ea80's CUDA-graph dispatch of a step of `n` tokens under FULL_AND_PIECEWISE (`CudagraphDispatcher.dispatch`):
-    (FULL | PIECEWISE | NONE, the tokens its forward runs at).  Past the largest capture size it runs uncaptured at n; otherwise at
-    its `graph_tokens`, as a FULL graph where it is a uniform decode (one row a sequence) padded to at most `max_num_seqs` (the FULL
-    decode keys are the capture sizes up to it), else as PIECEWISE graphs.  Both modes pad alike, so no launch's token count reads
-    the mode; what does is the attention and DSA indexer, eager breaks on the real batch under PIECEWISE but captured at the padded
-    batch under FULL (`gpu_model_runner`'s `pad_attn`), the padding rows without keys."""
-    sizes = tuple(int(s) for s in capture_sizes)
-    if not sizes or n > max(sizes):
-        return "NONE", int(n)
-    padded = graph_tokens(n, sizes)
-    return ("FULL" if uniform_decode and padded <= max_num_seqs else "PIECEWISE"), padded
-
-
-def launch_graph(own_rows: int, step: int, launch: dict[str, Any] | None, capture_sizes: Sequence[int], max_num_seqs: int) -> tuple[str, int]:
-    """`graph_launch` of the step a request's `own_rows` run in at its request `step` (the declared batch's sequences, or the request
-    alone without one): its mode and the tokens its forward runs at (`launch_tokens`)."""
-    seqs = launch_sequences(step, launch)
-    rows = [int(own_rows)] if seqs is None else [int(r) for r, _ in seqs]
-    tokens = launch_tokens(own_rows, step, launch, capture_sizes=tuple(capture_sizes))
-    mode, padded = graph_launch(sum(rows), all(r == 1 for r in rows), capture_sizes, max_num_seqs)
-    assert padded == tokens, (padded, tokens)
-    return mode, padded
-
-
-def launch_tokens(own_rows: int, step: int, launch: dict[str, Any] | None, *, sampled: bool = False,
-                  capture_sizes: tuple[int, ...] = ()) -> int:
-    """The rows of the batched launch that a request's `own_rows` run in at its request `step`: the step's token count (every scheduled
-    sequence's query rows), or, for the rows after the logits selection (`sampled`), its sequence count (one logits row per scheduled
-    sequence: without chunked prefill every one samples).  Without a declared batch, `own_rows` (a batch of one).  A count below
-    `own_rows` is refused: the launch contains the request.  Under breakable CUDA graphs captured at `capture_sizes` the forward's
-    kernels run at the step's `graph_tokens`; the logits are computed outside the graphs, at the sequences."""
-    own, seqs = int(own_rows), launch_sequences(step, launch)
-    if seqs is None:
-        return own if sampled else graph_tokens(own, capture_sizes)
-    n = len(seqs) if sampled else sum(r for r, _ in seqs)
-    if n < own:
-        raise LaunchContextInvalid(f"the declared launch batch has {n} {'sequences' if sampled else 'rows'} at step {int(step)} but this request "
-                                   f"alone has {own} there: the declaration is another request's context")
-    return n if sampled else graph_tokens(n, capture_sizes)
-
-
-def launch_keys(step: int, launch: dict[str, Any] | None) -> list[int] | None:
-    """Every query row's key count in the declared batch's step (a row at position p sees p + 1 keys), or None without a declared batch."""
-    seqs = launch_sequences(step, launch)
-    return None if seqs is None else [p + i + 1 for n, p in seqs for i in range(n)]
-
-
 def attention_geometry(profile: TargetProfile, D: int, seqlen_q: int, NH: int, KVH: int) -> dict[str, Any]:
     """`{"BN", "INV", "DOT", "fa_version"}` of the attention launch on the declared target for head dim D: the online-softmax block
     (keys per block), the epilogue reciprocal and the k16 step.  `seqlen_q` = the launch's query rows (per request; under varlen the
@@ -796,5 +601,4 @@ __all__ = ["TARGETS", "DOTS", "FP8_DOTS", "FP4_DOTS", "UnregisteredTarget", "tar
            "moe_expert_fp8_gemm_spec", "gemm_bias_dot", "gemm_bias_spec",
            "check_flash_attn_registered", "fa3_kblock_n", "fa3_tile_m", "fa3_check_inf", "fa3_masked_from", "fa2_check_inf", "fa2_masked_from", "attention_geometry", "uses_accepted_kinds", "gemm_spec",
            "scaled_mm_fp8_spec", "fp8_block_dot", "scaled_mm_fp8_block_spec", "nvfp4_quant_spec", "nvfp4_gemm_spec", "rmsnorm_spec", "rmsnorm_value_spec", "rmsnorm_fused_spec", "attention_spec", "describe",
-           "LaunchContextConflict", "LaunchContextInvalid", "parse_launch_context", "launch_seqlen_q", "launch_sequences", "launch_tokens", "launch_keys",
-           "moe_fp8_swap_ab", "moe_fp8_tuned_tile_refusal", "graph_launch", "launch_graph", "softcapped"]
+           "moe_fp8_swap_ab", "moe_fp8_tuned_tile_refusal", "softcapped"]

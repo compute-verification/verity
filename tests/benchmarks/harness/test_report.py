@@ -1,14 +1,13 @@
-"""`kit.report`, the one way `verity bench compute`, `verity bench memory` and `verity bench inference_only` print and
+"""`kit.report`, the one way `verity bench compute` and `verity bench memory` print and
 write their number: the text, then one line of JSON whose first keys are value, unit, commit and run; and, where there
 is a place to write (a command's `--out`, else `$RESEARCH_RUN_DIR/out` under a research run, else `$OUT`; an empty one
 is none), that line as `<name>.json` there and the measurements in the run's result, with nothing written where there
-is none. compute and memory run on their own suites' fixture records and stand-in stores, inference_only on its
-directory's stated policy; each prints the same text wherever it writes."""
+is none. compute and memory run on their own suites' fixture records and stand-in stores; each prints the same text
+wherever it writes."""
 from __future__ import annotations
 
 import importlib.util
 import json
-import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -60,24 +59,11 @@ def memory(tmp_path: Path, monkeypatch) -> int:
     return MEMORY.bench(store, "--from", BENCH)
 
 
-def inference_only(tmp_path: Path, monkeypatch, *argv: str) -> int:
-    """The command as a person runs it, `python benchmarks/inference_only/run.py --stated-only`, on its directory's
-    stated policy (`served.toml`): its modules import their siblings by bare name, so it runs in a process of its own,
-    and its host stamp is its own."""
-    monkeypatch.setenv("RESEARCH_SOURCE_SHA", "0" * 40)
-    got = subprocess.run([sys.executable, str(BENCHMARKS / "inference_only" / "run.py"), "--stated-only", *argv],
-                         capture_output=True, text=True)
-    sys.stdout.write(got.stdout)
-    return got.returncode
-
-
-COMMANDS = {"compute": compute, "memory": memory, "inference_only": inference_only}
-#: the mark each command's measurements carry: inference_only's number is priced from a stated policy
-MARK = {"memory": "measured", "inference_only": "modeled"}
+COMMANDS = {"compute": compute, "memory": memory}
+#: the mark each command's measurements carry
+MARK = {"memory": "measured"}
 #: the commands that read a made-up record of another run here, so write their document and no measurement
 DOCUMENT_ONLY = {"compute"}
-#: the commands whose JSON's run is the research run around them, not a recorded run they read
-OWN_RUN = {"inference_only"}
 
 
 @pytest.fixture
@@ -123,7 +109,7 @@ def test_each_command_prints_one_line_of_json_and_writes_it_and_its_result_only_
     monkeypatch.setenv("RESEARCH_RUN_ID", BENCH)
     assert run(tmp_path / "run", monkeypatch) == 0
     got, under, line = printed(capsys)
-    assert (got, under) == (text, doc | ({"run": BENCH} if name in OWN_RUN else {}))
+    assert (got, under) == (text, doc)
     assert held(place / "run") == [f"out/{name}.json", *written]
     assert (place / "run" / "out" / f"{name}.json").read_text() == line + "\n"
     assert held(tmp_path / "cwd") == []
@@ -135,16 +121,7 @@ def test_each_command_prints_one_line_of_json_and_writes_it_and_its_result_only_
     measured = result["measurements"]
     assert [m["name"] for m in measured] == [m["name"] for m in outside["measurements"]] and measured
     assert all((m["run"], m["mark"]) == (BENCH, MARK[name]) for m in measured)
-    assert all(m["host"] == STAMP for m in measured) or name == "inference_only"
-
-
-def test_an_empty_out_names_no_place_for_inference_only_either(place, tmp_path, monkeypatch, capsys):
-    """Its metric's command passes `--out "$OUT"`, so an empty `OUT` reaches it as an empty `--out`."""
-    monkeypatch.setenv("OUT", "")
-    monkeypatch.setenv("RESEARCH_RUN_DIR", "")
-    assert inference_only(tmp_path, monkeypatch, "--out", "") == 0
-    assert list(printed(capsys)[1])[:4] == ["value", "unit", "commit", "run"]
-    assert held(tmp_path / "cwd") == [] and held(place) == []
+    assert all(m["host"] == STAMP for m in measured)
 
 
 def test_report_prints_the_text_then_the_line_and_writes_only_what_it_is_given(place, monkeypatch, capsys):

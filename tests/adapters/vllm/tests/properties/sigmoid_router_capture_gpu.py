@@ -2,7 +2,7 @@
 `fused_grouped_topk` launches for `GroupedTopKRouter`) at one group, top-8 of 256 experts, renormalized, x2.5, on f32 logits and an
 f32 correction bias, against `registry.moe.MoeRouterSigmoidBias_v1{E=256,TOPK=8,SCALE=2.5,KERNEL}`.
 
-One GPU process writes `<out>/sigmoid_router_capture.json`, the property record `sigmoid_router_capture` (`check.property_record`), and
+One GPU process writes `<out>/sigmoid_router_capture.json`, the property record `sigmoid_router_capture` (`property_record`), and
 `<out>/rows.npz`: every captured row's logits, each launch group's bias and both launches' outputs.  `ok` = every check below.  vLLM
 runs at its defaults, as it serves: `recorder.env.served_defaults` clears every switch the process inherited before vLLM is imported.
 The device gate runs first and nothing else runs when it fails (exit 3):
@@ -517,7 +517,7 @@ def run(out: str, seed: int, n: int, min_driver: int, want_cc: str, want_sms: in
     from tests.properties import fa2_target_capture_gpu as C
     from tests.properties import fa_tap_exactness_gpu as G
     from verity_vllm.recorder.env import served_defaults
-    from verity_vllm.check.property_record import seal as seal_record
+    from tests.properties.property_record import seal as seal_record
 
     cleared = served_defaults()
     import torch
@@ -593,7 +593,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--verify", metavar="RECORD", help="check a record's digest and verdict (no GPU)")
     a = ap.parse_args(argv)
     if a.verify:
-        from verity_vllm.check.property_record import PropertyRecord
+        from tests.properties.property_record import PropertyRecord
 
         rec = PropertyRecord(json.loads(Path(a.verify).read_text()))
         problems = rec.problems()

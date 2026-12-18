@@ -4,7 +4,7 @@
 and `persistent_topk`) and `sparse_mla_split.SparseMlaHeadSplit_v1` (FA3, `FLASH_ATTN_MLA_SPARSE`) at GLM-5.3's statics on one TP8 rank (8 MLA
 heads; the indexer's 32 heads replicated), and the run that settles the RoPE contraction of the two Triton kernels.
 
-One GPU process writes `<out>/glm53_dsa_capture.json`, the property record `glm53_dsa_capture` (`check.property_record`), and the two
+One GPU process writes `<out>/glm53_dsa_capture.json`, the property record `glm53_dsa_capture` (`property_record`), and the two
 Triton kernels' PTX (and SASS where Triton's bundled `cuobjdump` runs) under `<out>/ptx/`; it prints one line per phase, a `ROPE`
 line, then `GLM53-DSA GO` or `NO-GO`.  `ok` (GO) = every check below.  The device gate runs first and nothing else runs when it fails
 (exit 3).  vLLM runs at its defaults, as it serves: `recorder.env.served_defaults` clears every switch the process inherited before
@@ -133,7 +133,7 @@ from op_circuits.registry import sparse_mla_split as W
 from op_circuits.registry import sparse_mla_trtllm as TR
 from verity_vllm.recorder.env import served_defaults
 from verity_vllm.base import settings
-from verity_vllm.check.property_record import seal as seal_record
+from tests.properties.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/glm53-dsa-capture/v3"
 RECORD = "glm53_dsa_capture.json"
@@ -1186,7 +1186,7 @@ def phase_attn(work: Path, o: dict[str, Any], kst: dict[str, Any], qst: dict[str
     kvr = _u16(kv_rows)
     qn, qr, out = _u16(q_nope), _u16(q_rope), _u16(out1)
     rec = {"phase": "attn", "case": "fa3_sparse", "tokens": toks.tolist(), "valid": n.tolist(), "block_stride_rows": int(bsr),
-           "switch": {sparse_mla.ENV: os.environ.get(sparse_mla.ENV), "num_splits": sparse_mla.num_splits()},
+           "switch": {sparse_mla.ENV: os.environ.get(sparse_mla.ENV), "num_splits": sparse_mla.SPLITS if pin is not None else None},
            "heuristic_differs": None if heuristic is None else int((_u16(heuristic) != out).sum()),
            "checks": {"conversion": bool(np.array_equal(g, want_g) and np.array_equal(n, want_n)),
                       "deterministic": bool(torch.equal(out1.view(torch.int16), out2.view(torch.int16))),

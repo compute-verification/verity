@@ -39,6 +39,7 @@ from verity_vllm.replay.fold.resolver import (
 )
 from verity_vllm.replay.fold.tree import step_events
 from verity_vllm.models import model as analytic
+from tests.replay import SYNTHETIC_TARGET
 
 L = importlib.import_module("verity_vllm.replay.profiles.derived_LLAMA32_1B")
 Q = importlib.import_module("verity_vllm.replay.profiles.derived_QWEN05")
@@ -161,7 +162,7 @@ def test_qwen05_weight_field_has_the_qkv_bias_field():
 
 
 def _header(model_cfg: dict, repo: str) -> RunHeader:
-    return RunHeader("verity-capture/log/v1", "2026-09-17T00:00:00Z", "pid", {}, {"repo": repo, "config": model_cfg}, {"requests": []})
+    return RunHeader("verity-capture/log/v1", "2026-09-17T00:00:00Z", "pid", {"target": SYNTHETIC_TARGET}, {"repo": repo, "config": model_cfg}, {"requests": []})
 
 
 @pytest.mark.parametrize("case", sorted(MODULES))
@@ -266,7 +267,7 @@ def _gemm_step(M: int, N: int, K: int, consts: dict, num_warps: int, num_stages:
                            [min(num_sms, -(-M // consts["BLOCK_SIZE_M"]) * -(-N // consts["BLOCK_SIZE_N"]))], num_warps, num_stages, 7),
               StepEnd(step)]
     roots = {A_O_W: [Root(w, "weight", "model.layers.0.self_attn.o_proj.weight")]}
-    header = RunHeader("verity-capture/log/v1", "2026-09-17T00:00:00Z", "e66b0f1ee10c", {"vllm": "d9105ea80", **({"gpu": gpu} if gpu else {})},
+    header = RunHeader("verity-capture/log/v1", "2026-09-17T00:00:00Z", "e66b0f1ee10c", {"vllm": "d9105ea80", **({"gpu": gpu} if gpu else {"target": SYNTHETIC_TARGET})},
                        {"repo": L.REPO_ID, "config": L.HF_CONFIG},
                        {"requests": [{"request_id": "r0", "prompt_token_ids": list(range(32)), "max_tokens": 16}],
                         "sampling": {"greedy": True, "temperature": 0.0, "top_p": 1.0, "top_k": 0, "logprobs": None, "seed": None}})
@@ -349,7 +350,9 @@ def test_tuned_tiling_at_a_non_tabled_shape_is_unsupported_not_claimed():
     consts = {**dict(BASE.GEMM_CONSTEXPRS), "BLOCK_SIZE_M": 16}
     r, _ = _resolve(L.PROFILE, 32, 3072, 2048, consts, 8, 5)
     assert isinstance(r, Unsupported) and r.detail["mismatches"]["BLOCK_SIZE_M"] == {"observed": 16, "pinned": 128}
-    assert GP.GemmLaunchTuned().match(step_events(_gemm_step(32, 3072, 2048, consts, 8, 5)[0]).roots[1], None) is None
+    events, start, header, roots, _ = _gemm_step(32, 3072, 2048, consts, 8, 5)
+    ctx = StepContext(header, start, None, [], roots, L.PROFILE.config, L.PROFILE)
+    assert GP.GemmLaunchTuned().match(step_events(events).roots[1], ctx) is None
 
 
 def test_tuned_pattern_keeps_the_delegated_guards():

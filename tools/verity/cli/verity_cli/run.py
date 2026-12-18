@@ -15,9 +15,8 @@ composite is refused), then runs
 the parties it places on the machines this host stands for (``--on``, once for each, default ``local``, and under
 ``--here`` every machine the configuration places a party on), or only the ``--party`` ones, for ``--periods`` periods (default 1), in the shared state
 ``--state`` (default a new directory under the system's temporary one). The parties are those of the static table
-`REGISTRY` names: the served window's (`tools/verity/cli/verity_cli/served_table.py`);
-`verity_cli`'s tests also run the toy's (`tests/tools/verity/cli/step0.py`). With no table, `verity run` and
-`verity config` are refused by name (``no-table``).
+`REGISTRY` names, which is none: `verity_cli`'s tests run the toy's (`tests/tools/verity/cli/step0.py`). With no table,
+`verity run` and `verity config` are refused by name (``no-table``) on any configuration but a list's.
 
 ``--bindings FILE`` gives the bindings: the hosts, addresses and gate commands the table's pieces reach the
 parties by, which the configuration never states, so binding another host changes no hash. It is TOML, a table per
@@ -71,24 +70,6 @@ onsite, its id the line's ``product``), printed as a line and written to ``STATE
 ``coins_on`` gives each listed subprotocol with a channel that carries coins the machine its coins were flipped on: its
 sender's, or the workload's when this host stands for both, unless the table's line names that machine itself (onsite's
 memory attesters, whose bindings say where they ran).
-
-onsite's ``block`` is its execution phase's seal digest, the one the served window publishes (`served_table.PHASE`).
-onsite's line reads a record the workload's node composed, its verdicts as the record has them; ``answer_from`` names
-each row's stated source and decides nothing. Under ``VERITY_HOLD_PLACEMENT=1`` its accepts, each row's and the combined
-one, read ``undecided`` (`served_table.AS_WRITTEN` in the reason).
-remote's line read from a record the prover composed, the serving node's own or a deferral's follow-on's, not a compose
-gate's answer, has ``source`` (``serving-node``, ``follow-on``), its reason led by a sentence saying so, and
-``development`` where the record says accept, a row's or the line's (`served_table.DEVELOPMENT_VERDICT`): no accept of it counts.
-onsite's line also has ``trusted-device``: each memory attester's premise that its device ran on a machine the
-developer doesn't control (`memory_attester.trusted_device`), by component, from the outcome of its run here, and the
-network attester's, from its piece's placement (where it ran, its key and its ``coins_on``).
-onsite's has ``coins_on``: the machine each memory attester's key and coins were made on, the attester's where its
-binding is given, else the workload's, a development run's, which makes ``coins`` ``simulated``.
-remote's has ``coins_on``, over the placement's: the machine each component whose challenger gate is optional had its
-coins flipped on, the challenger's where its gate is bound, else the workload's, which makes ``coins`` ``simulated``;
-onsite's has Pearl+'s by the same rule.
-remote's has ``answer_from`` only for a component whose declaration says what of its run no auditor-side entry checks
-(`Scheme.unchecked`), which ends that row's ``answer_from`` on onsite's line too, whatever the verdict.
 
 ``coins`` is ``simulated`` when the challenger's host is one a prover's party is on (its machine, or two machines this
 host stands for), else ``development`` (the keys are made for the run). ``simulated`` names each premise the placement
@@ -169,7 +150,7 @@ from . import VERIFIER as LEAN_VERIFIER, settings, verify_proof_exe, verify_proo
 
 ROOT = Path(__file__).resolve().parents[4]
 #: the static table: the directory on its import path, and its module (module docstring)
-REGISTRY: tuple[Path, str] | None = (Path(__file__).resolve().parent, "served_table")
+REGISTRY: tuple[Path, str] | None = None
 #: the bindings `begin` keeps beside the run (module docstring)
 BINDINGS = "bindings.json"
 #: what isn't an entry's message in the state: the build, the logs, the transcripts, the run, its bindings and the tools
@@ -246,8 +227,8 @@ def registry(table: tuple[Path, str] | None = None) -> Registry:
     """Step 0's table: ``table``, else `REGISTRY`; refused by name (``no-table``) when there is neither."""
     table = table or REGISTRY
     if table is None:
-        raise Refused("no-table", "step 0 has no table: the toy it ran was removed, and no workload's protocols "
-                                  "have brought theirs yet")
+        raise Refused("no-table", "step 0 has no table: no workload's protocols have brought theirs; a "
+                                  "list's configuration (verity/config/v1) runs without one")
     path, module = table
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
@@ -256,12 +237,13 @@ def registry(table: tuple[Path, str] | None = None) -> Registry:
                     {n: e for n, (_, e) in D.WORKLOADS.items()}, D.PIECES, D.ORDER, D.live, getattr(D, "STARTS", {}))
 
 
-def load(path: Path, reg: Registry) -> dict[str, Any]:
+def load(path: Path, reg: Registry | None = None) -> dict[str, Any]:
     """The configuration at ``path``, checked (`Refused` by name): a list's (`verity/config/v1`) against its spec's
-    parties (`list_parties`), any other against the table's declarations."""
+    parties (`list_parties`), any other against the table's declarations (``reg``, else `registry`)."""
     cfg = K.parse(path.read_text())
     if K.format_of(cfg) == K.LIST_FORMAT:
         return K.check_list(cfg, list_parties, list_entries)
+    reg = reg or registry()
     return K.check(cfg, reg.components, reg.workloads)
 
 
@@ -746,11 +728,11 @@ def run_main(argv: Sequence[str], reg: Registry | None = None, in_process: bool 
     if a.periods < 1:
         ap.error(f"--periods is at least 1, not {a.periods}")
     try:
-        reg = reg or registry()
         config = Path(a.config)
         cfg = load(config, reg)
         if cfg["format"] == K.LIST_FORMAT:
             return list_main(a, cfg)
+        reg = reg or registry()
         bound = bindings(Path(a.bindings) if a.bindings else None, cfg, reg)
         machines = list(dict.fromkeys(a.machines or (placed(cfg).values() if a.here else [K.LOCAL])))
         if a.dry_run:
@@ -1171,7 +1153,6 @@ def config_main(argv: Sequence[str], reg: Registry | None = None) -> int:
         sub.add_parser(name).add_argument("config", metavar="CONFIG")
     a = ap.parse_args(argv)
     try:
-        reg = reg or registry()
         if a.cmd == "new":
             if (a.list is None) == (a.workload is None or a.protocols is None) or (a.list and (a.workload or a.protocols)):
                 ap.error("new takes --list ID, or --workload W and --protocols P,...")
@@ -1179,6 +1160,7 @@ def config_main(argv: Sequence[str], reg: Registry | None = None) -> int:
                 cfg, header, said = K.new_list(a.list, list_parties, a.machine), LIST_HEADER, a.list
             else:
                 protocols = [x for x in a.protocols.split(",") if x]
+                reg = reg or registry()
                 cfg, header, said = K.new(a.workload, protocols, reg.components, reg.workloads, a.commit or head() or "",
                                           a.machine), HEADER, " and ".join(protocols)
             text = K.render(cfg, [h.format(protocols=said, workload=a.workload, machine=a.machine) for h in header])

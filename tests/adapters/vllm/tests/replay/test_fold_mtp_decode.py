@@ -46,6 +46,7 @@ from verity_vllm.replay.fold.resolver import (
 )
 from verity_vllm.replay.fold.tree import build_trees
 from verity_vllm.replay.fold.views import row_view
+from tests.replay.test_fold_glm53_defaults import H200
 
 H, V = 6144, 1000
 EMBED_EH = "vllm.model_executor.layers.fused_embed_norm._fused_embed_eh_norm_kernel"
@@ -58,7 +59,7 @@ def _ctx(rows, logits_rows, sampled=None):
     """A step over token `rows` = [(request, position)] whose sampled rows are `logits_rows`, its input ids at `INPUT_IDS`; with
     `sampled`, the ids its sample left in each logits row."""
     reqs = list(dict.fromkeys(r for r, _ in rows))
-    hdr = RunHeader("verity-capture/log/v1", "2026-10-18T00:00:00Z", "pid", {}, {"repo": "zai-org/GLM-5.3", "config": {}}, {"requests": []})
+    hdr = RunHeader("verity-capture/log/v1", "2026-10-18T00:00:00Z", "pid", {"target": H200.to_json()}, {"repo": "zai-org/GLM-5.3", "config": {}}, {"requests": []})
     start = StepStart(1, list(rows), [0] * len(rows), [p for _, p in rows], {r: 0 for r in reqs}, {r: 0 for r in reqs}, {r: [0] for r in reqs},
                       64, [0] * len(rows), list(logits_rows), list(range(len(logits_rows))), len(reqs), len(rows), len(rows),
                       input_ids_view=INPUT_IDS)

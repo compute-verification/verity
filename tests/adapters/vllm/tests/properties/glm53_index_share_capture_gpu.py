@@ -6,7 +6,7 @@ so each is its own specialisation.  Without the indexer `_fused_norm_rope_kernel
 top-k fill) return at once, and `_fused_q_kernel`'s programs 1 (the index query) and, with the bf16 query, 2 (the fp8 pack).
 
 One GPU process writes `<out>/glm53_index_share_capture.json`, the property record `glm53_index_share_capture`
-(`check.property_record`), and both kernels' PTX (and SASS where Triton's `cuobjdump` runs) under `<out>/ptx/`.  The device gate
+(`property_record`), and both kernels' PTX (and SASS where Triton's `cuobjdump` runs) under `<out>/ptx/`.  The device gate
 runs first and nothing else runs when it fails (exit 3).  vLLM runs as in `glm53_dsa_capture_gpu`, at its defaults (its
 `environment`), its switches read back by that capture's `served`.
 
@@ -54,8 +54,8 @@ from tests.properties import fa_tap_exactness_gpu as G
 from tests.properties import glm53_dsa_capture_gpu as DS
 from tests.properties import glm53_fused_rmsnorm_capture_gpu as FR
 from op_circuits.registry import boolean_rope as BR
-from verity_vllm.check.property_record import REGISTRY
-from verity_vllm.check.property_record import seal as seal_record
+from tests.properties.property_record import REGISTRY
+from tests.properties.property_record import seal as seal_record
 
 SCHEMA = REGISTRY["glm53_index_share_capture"].schema
 RECORD = "glm53_index_share_capture.json"

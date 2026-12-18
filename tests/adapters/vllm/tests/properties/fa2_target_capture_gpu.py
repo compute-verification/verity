@@ -1,6 +1,6 @@
 """FA2 on a target: the stock vllm-flash-attn kernel vLLM launches there, against the attention Definitions a target can bind.
 
-One GPU process writes `<out>/fa2_target_capture.json`, the property record `fa2_target_capture` (`check.property_record`).  `ok` = the
+One GPU process writes `<out>/fa2_target_capture.json`, the property record `fa2_target_capture` (`property_record`).  `ok` = the
 gate, MUFU, every launch's tile and determinism, the engine, every row equal to fa2_check_inf and v5 and, on its finite heads, to
 v2_hopper, and the target's own binding of every row the checked `Attention_v5` (where the target binds FA2's construction).
 The device gate runs first and nothing else runs when it fails (exit 3):
@@ -50,7 +50,7 @@ from tests.properties.capture_run import cpu_workers, gate
 from tests.properties.capture_run import run as _run
 from tests.properties.fa_tap_exactness import PAGE
 from tests.properties.fa_tap_exactness import cases as tap_cases
-from verity_vllm.check.property_record import seal as seal_record
+from tests.properties.property_record import seal as seal_record
 
 
 def _sha256_file(p: str | Path) -> str:

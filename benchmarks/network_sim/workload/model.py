@@ -283,16 +283,3 @@ def reference(spec: Spec, x: list[list[int]], ws: list[tuple[list[list[int]], li
                  for j in range(spec.d)]
         out.append(h)
     return out
-
-
-WORKLOADS = ("mlp", "served")
-
-
-def build(workload: str, spec: dict) -> Model:
-    """The workload's model from its spec's JSON: the MLP (`Model`), or verity_vllm's serving Program (`served.Served`)."""
-    if workload == "mlp":
-        return Model(Spec(**spec))
-    if workload == "served":
-        from . import served
-        return served.load(served.Config(**spec))
-    raise ValueError(f"a workload is one of {WORKLOADS}, not {workload!r}")

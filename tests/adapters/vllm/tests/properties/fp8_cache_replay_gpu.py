@@ -97,7 +97,7 @@ def canonical_topk() -> Any:
                  if (c := getattr(getattr(torch.ops._C, n, None), "__dict__", {}).get("dsa_topk_canon")) is not None), None)
 
 
-def plan(default_seed: int, long: bool = True) -> list[dict[str, Any]]:
+def plan(long: bool = True) -> list[dict[str, Any]]:
     """The requests, the same in every arm: its id, the engine iteration it arrives before, its prompt and its sampling.
     ``long``: whether one prompt is `LONG`."""
     rng = random.Random(0)
@@ -110,7 +110,7 @@ def plan(default_seed: int, long: bool = True) -> list[dict[str, Any]]:
     for i in range(REQUESTS):
         n = LONG if i == 4 and long else rng.choice((24, 70, 150, 330, 610))
         prompt = shared + ids(max(n - len(shared), 8)) if i % 3 == 2 else ids(n)
-        sampling: dict[str, Any] = {"temperature": 0.0, "seed": default_seed}
+        sampling: dict[str, Any] = {"temperature": 0.0}
         if i % 2:
             # GLM-5.3's own generation config
             sampling = {"temperature": 1.0, "top_p": 0.95, "seed": 1000 + i}
@@ -319,7 +319,7 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
     import torch
 
     from tests.properties import specdec_replay_gpu as loop
-    from verity_vllm.recorder import env, handle, served_seed
+    from verity_vllm.recorder import env, handle
     from verity_vllm.recorder.hooks import Hooks
     from verity_vllm.models.stand_in import stand_in
     from verity_vllm.recorder.step_trace import StepTrace, load
@@ -344,7 +344,7 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
     if served is not None and canonical != served["canonical_topk"]:
         raise SystemExit(f"fp8-cache-replay: the serve's top-k was {'' if served['canonical_topk'] else 'not '}canonical "
                          f"and this process's is {'' if canonical else 'not '}: replay under the serve's environment")
-    reqs = {r["id"]: r for r in plan(served_seed.DEFAULT_SEED, long=canonical)}
+    reqs = {r["id"]: r for r in plan(long=canonical)}
     due = [{"id": r["id"], "iteration": r["iteration"]} for r in reqs.values()] if served is None else loop.arrivals(recs)
     redrawn = rescale(runner) if a.weights == "scaled" else None
     trace = StepTrace(out / "trace.jsonl" if a.phase == "serve" else None).install(eng)

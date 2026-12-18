@@ -21,10 +21,7 @@ from verity.circuits.defs import bind
 from op_circuits.registry import dsa, dsa_topk_mask
 from op_circuits.registry.boolean_rope import RoPEHeadGptJV2
 from op_circuits.registry.dsa_norm import DsaRMSNorm
-from op_circuits.registry.sparse_mla_split import (
-    SparseMlaSplit,
-    launch_num_splits,
-)
+from op_circuits.registry.sparse_mla_split import SparseMlaSplit, launch_num_splits
 from verity_vllm.replay.events import TritonLaunch, ViewDesc
 from verity_vllm.replay.patterns import draft
 from verity_vllm.replay.patterns.collectives import TpFusedAllReduceRmsNorm
@@ -505,7 +502,11 @@ class DsaMqaAllocation:
         if isinstance(launch, Unsupported):
             return launch
         parts: list[Compute] = []
-        tp, _recorded = target_of(ctx)
+        T, (_, H, D) = _targets(), q.shape
+        try:
+            T.mqa_logits_spec(target_of(ctx), 1, H, D)
+        except T.UnregisteredTarget as e:
+            return unsupported(node, str(e))
         for r, (i, cu) in enumerate(launch):
             req, position = ctx.start.rows[i]
             n = int(position) + 1
@@ -518,7 +519,7 @@ class DsaMqaAllocation:
                                    cache_slots=ix.slots)
             ov = ViewDesc(out.alloc, out.offset + r * out.strides[0] + cu, (1, n), (out.strides[0], 1), out.dtype, out.device)
             ms.setdefault("mqa_rows", {})[i] = ov
-            parts.append(Compute(_targets().mqa_logits_spec(tp, n, 32, 128), 1,
+            parts.append(Compute(T.mqa_logits_spec(target_of(ctx), n, H, D), 1,
                                  (PerRow(_one_row(q, i)), PerRow(_one_row(w, i)),
                                   GatherMany(ix.rows, (slots.mapped(("index row", ix.R, ix.BS), ix.row),)),
                                   GatherMany(ix.scales, (slots.mapped(("index scale", ix.SW, ix.BS), ix.scale),))),
@@ -752,7 +753,7 @@ class DsaSparseMla:
         if not isinstance(ns_arg, int) or ns_arg < 0:
             return unsupported(node, "FA3 num_splits is not a nonnegative integer", num_splits=ns_arg)
         valid = [int(position) + 1 for _, position in ctx.start.rows]
-        tp = target_of(ctx)[0]
+        tp = target_of(ctx)
         if int(tp.num_sms) not in record_sms():
             return unsupported(node, f"GLM-5.3 sparse split heuristic is pinned to the record target's "
                                      f"{' or '.join(map(str, record_sms()))}-SM launch", num_sms=tp.num_sms)

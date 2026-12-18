@@ -188,7 +188,7 @@ def subset_window(window: Path, k: int, units: list[int], subcircuit: str, sets:
 
 def stage_window(window: Path, k: int, subcircuit: str, sets: Path, out: Path, zk_out: Path | None = None,
                  units: list[int] | None = None) -> dict:
-    """The inner statement over every unit of a served window's member ``k`` (``prove_path.py commit``'s window dir:
+    """The inner statement over every unit of a served window's member ``k`` (a committed window's dir:
     ``window.json``, ``registration.json``, ``m<k>-public.bin`` and the prover's ``m<k>-private.bin``), with plain SHA-512
     leaves, under the circuit the verifier composes for the member's template from an input set of ``subcircuit`` (its
     lowering alone, as ``compose_circuit.py --input-set`` composes it), bound to the window's own partition object: the one
@@ -386,7 +386,7 @@ def main(argv=None) -> int:
     st.add_argument("--subcircuit", help="a census-style subcircuit id (default RoPE d64)")
     st.add_argument("--seed", type=int, default=SEED)
     sw = sp.add_parser("stage-window")
-    sw.add_argument("--window", required=True, help="prove_path.py commit's window dir (rank<r>/), the prover's files included")
+    sw.add_argument("--window", required=True, help="a committed window's dir (rank<r>/), the prover's files included")
     sw.add_argument("--member", type=int, default=0)
     sw.add_argument("--subcircuit", required=True, help="the member template's census-style subcircuit id (its lowering)")
     sw.add_argument("--sets", required=True)

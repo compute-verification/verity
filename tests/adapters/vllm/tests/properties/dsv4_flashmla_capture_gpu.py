@@ -5,7 +5,7 @@ K-cache gather and `flash_mla_sparse_fwd`'s sm_90 `phase1<512, true>`, as `_forw
 statics on one TP8 rank: 16 real heads padded to 64, the 128-token sliding window over an `fp8_ds_mla` cache, the compressed rows
 of a compress-ratio 4 and 128 layer, and the sink.
 
-One GPU process writes `<out>/dsv4_flashmla_capture.json`, the property record `dsv4_flashmla_capture` (`check.property_record`); it
+One GPU process writes `<out>/dsv4_flashmla_capture.json`, the property record `dsv4_flashmla_capture` (`property_record`); it
 prints one line per launch and per case, then `DSV4-FLASHMLA GO` or `NO-GO`.  `ok` (GO) = every check below.  The device gate runs
 first and nothing else runs when it fails (exit 3).  A phase that raises records its error and fails the verdict without stopping
 the others.  The operands are random at the served shapes (`case_operands`), so no model weights are read.
@@ -102,7 +102,7 @@ from op_circuits.numerics.fp8_twins import np_f32_to_e4m3_sat
 from op_circuits.registry import flashmla as F
 from op_circuits.registry import flashmla_prefill as P
 from verity_vllm.dispatch.target_profile import card_facts
-from verity_vllm.check.property_record import seal as seal_record
+from tests.properties.property_record import seal as seal_record
 
 #: the card the capture gates on, and its SMs, which its planner cuts over
 CARD = "h200-sxm-141gb"

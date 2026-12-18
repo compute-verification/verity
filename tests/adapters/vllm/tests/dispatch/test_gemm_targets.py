@@ -1,10 +1,8 @@
 """The GEMM target registry (`verity_vllm.dispatch.gemm_targets`): Definition selection per arch family through the ONE
-`TargetProfile`, fail-closed refusal of unregistered geometry/targets, and Bet A's pins following the registry."""
+`TargetProfile`, fail-closed refusal of unregistered geometry and targets."""
 from __future__ import annotations
 
 import dataclasses
-import json
-import sys
 
 import pytest
 from verity.circuits.silicon.instructions import INSTRUCTIONS
@@ -13,7 +11,6 @@ from verity.circuits.silicon.models import (
     HOPPER_BF16_WGMMA_K16,
 )
 
-from tests import fake_vllm
 from op_circuits.registry import b1
 from verity_vllm.dispatch import gemm_targets as GT
 from verity_vllm.dispatch import targets as TG
@@ -298,143 +295,8 @@ def test_profile_mismatches_checks_the_applied_family():
     assert any("tuned_gemm_arch_family" in m for m in profile_mismatches(DEFAULT_TARGET, {**ada_applied, "tuned_gemm_arch_family": None}))
 
 
-def test_a_tagged_build_is_held_to_its_commit_through_the_read_back(monkeypatch):
-    """A tagged vLLM's version carries no commit. The read-back's version has it (`vllm_build.vllm_revision`), so a profile at
-    that commit is not refused for its revision, one at another commit is, and the bare version still is."""
-    pytest.importorskip("torch")
-    from verity_vllm.tracing.export_compat import read_back_applied
-    fake = fake_vllm.install(monkeypatch)
-    fake["vllm"].__version__, fake["vllm.envs"].VLLM_BATCH_INVARIANT = "0.34.0rc1", True
-    fake.set("vllm._version:__commit_id__", "g52aeb5806")
-    got = read_back_applied()
-    assert got["vllm_version"] == "0.34.0rc1+g52aeb5806" and got["batch_invariant"] is True
-
-    def refused(revision: str, running: str) -> list[str]:
-        applied = {"compute_capability": [8, 0], "num_sms": 108, "batch_invariant": True, "vllm_version": running}
-        return [m for m in profile_mismatches(dataclasses.replace(AMPERE_TP, vllm_revision=revision), applied) if m.startswith("vllm_revision")]
-
-    assert refused("52aeb5806", got["vllm_version"]) == []
-    assert refused("d9105ea80", got["vllm_version"]) == ["vllm_revision declared 'd9105ea80', running vllm '0.34.0rc1+g52aeb5806'"]
-    assert refused("52aeb5806", "0.34.0rc1") == ["vllm_revision declared '52aeb5806', running vllm '0.34.0rc1'"]
-    fake.set("vllm._version:__commit_id__", "g000000000")
-    fake["vllm"].__version__ = "0.28.1rc1.dev472+gd9105ea80"   # the pin: its version, as it is
-    assert read_back_applied()["vllm_version"] == "0.28.1rc1.dev472+gd9105ea80"
-
-
-def test_a_vllm_without_its_tuned_gemm_module_is_read_back_as_no_family_with_the_error(monkeypatch):
-    """An answer the running vLLM can't give is read back as None, with the probe's error beside it."""
-    pytest.importorskip("torch")
-    from verity_vllm.tracing.export_compat import read_back_applied
-    fake_vllm.install(monkeypatch)
-    assert "tuned_gemm_arch_family_error" not in read_back_applied()
-    monkeypatch.setitem(sys.modules, "vllm.model_executor.determinism.batch_invariant_configs", None)
-    got = read_back_applied()
-    assert got["tuned_gemm_arch_family"] is None
-    assert got["tuned_gemm_arch_family_error"].startswith("ModuleNotFoundError: ")
-
-
-# -- Bet A: the GEMM rule's pins follow the registry (needs torch) ----------------------------------------------------------
-
-torch = pytest.importorskip("torch")
-from tests.tracing.test_vllm_bindings_pins import _gemm_meta  # noqa: E402
-from verity_vllm.tracing.rules import bindings as VB  # noqa: E402
-
-
-@pytest.fixture
-def observed():
-    saved = dict(VB._OBSERVED)
-    yield
-    VB._OBSERVED.clear()
-    VB._OBSERVED.update(saved)
-
-
-def test_bet_a_pins_are_the_targets_launch_geometry(observed):
-    VB.observe_target_profile(AMPERE_TP)
-    for M in (1, 32, 1024):
-        pins, src = VB.gemm_pins_for(M, 2048, 2048)
-        assert (pins["constexprs"]["BLOCK_SIZE_M"], pins["constexprs"]["BLOCK_SIZE_N"], pins["num_warps"], pins["num_stages"]) == (128, 128, 8, 3)
-        assert pins["NUM_SMS"] == 108 and src == "default[ampere]"
-    assert VB.tuned_gemm_table_sha256() is None
-    a100_launch = _gemm_meta(M=32, N=2048, K=2048, BLOCK_SIZE_M=128, BLOCK_SIZE_N=128, stride_am=2048, stride_bn=2048, stride_cm=2048, NUM_SMS=108)
-    assert VB._pins_ok(a100_launch, VB.gemm_pins_for(32, 2048, 2048)[0]) is None
-    ada_tile_on_a100 = _gemm_meta(M=32, N=2048, K=2048, BLOCK_SIZE_M=16, BLOCK_SIZE_N=128, stride_am=2048, stride_bn=2048, stride_cm=2048, NUM_SMS=108)
-    assert "BLOCK_SIZE_M=16" in (VB._pins_ok(ada_tile_on_a100, VB.gemm_pins_for(32, 2048, 2048)[0]) or "")
-    VB.observe_target_profile(DEFAULT_TARGET)
-    pins, src = VB.gemm_pins_for(32, 2048, 2048)
-    assert pins["constexprs"]["BLOCK_SIZE_M"] == 16 and pins["num_stages"] == 5 and "tuned_ada" in src and VB.tuned_gemm_table_sha256()
-
-
-BLACKWELL_TP = TargetProfile(compute_capability=(10, 0), num_sms=148)
-L40S_TP = TargetProfile(compute_capability=(8, 9), num_sms=142)              # the Qwen3-30B-A3B workload's declared L40S
-
-
-def test_bet_a_refuses_every_gemm_on_an_unregistered_target(observed):
-    VB.observe_target_profile(BLACKWELL_TP)
-    with pytest.raises(GT.UnregisteredGemmTarget):
-        VB.gemm_pins_for(32, 2048, 2048)
-    assert VB.tuned_gemm_table_sha256() is None
-    rule = VB.TritonGemmRule()
-
-    class _Node:  # the rule reads the launch through launch_meta(node) = json.loads(node.args[2])
-        target = VB.triton_launch.default
-        kwargs = {}
-        args = (None, None, json.dumps(_gemm_meta(M=32, N=3072, K=2048, BLOCK_SIZE_M=128, BLOCK_SIZE_N=128, stride_am=2048, stride_bn=2048, stride_cm=3072, NUM_SMS=148)))
-
-    verdict = rule.applies(_Node(), None)
-    assert isinstance(verdict, str) and verdict.startswith("numerics_unregistered") and "10.0" in verdict, verdict
-
-
-def test_gemm_ada_table_pins_at_the_rule_level_and_moves_the_applicability_identity(observed):
-    """Through the GEMM rule's own entry point on the default (ada) target: the Qwen3-class
-    lm_head launch (M=2, N=151936, K=2048) pins the tuned M<=4 bucket 16/32/64 8w/5s (rc3 refused it as a mutation of the default
-    128 pin); the Llama pins are UNCHANGED (M=32 and M=1 on (2048, 2048): the smollm2/llama canary roots depend on them); the table
-    identity moved off the recorded rc3 value, so a pre-/post-change component pair disagrees on tuned_gemm_table_sha256 by name."""
-    VB.observe_target_profile(L40S_TP)                                   # the row's hardware (cc 8.9, 142 SMs) -> the ada record
-    pins, src = VB.gemm_pins_for(2, 151936, 2048)
-    c = pins["constexprs"]
-    assert (c["BLOCK_SIZE_M"], c["BLOCK_SIZE_N"], c["BLOCK_SIZE_K"], pins["num_warps"], pins["num_stages"]) == (16, 32, 64, 8, 5)
-    assert "tuned_ada" in src and "M<=4" in src
-    # the very launch rc3 refused ("constexpr BLOCK_SIZE_M=16 differs from the profile pin 128") now satisfies the pins
-    lm_head_launch = _gemm_meta(M=2, N=151936, K=2048, BLOCK_SIZE_M=16, BLOCK_SIZE_N=32, num_warps=8, num_stages=5,
-                                stride_am=2048, stride_bn=2048, stride_cm=151936, NUM_SMS=142)
-    assert VB._pins_ok(lm_head_launch, pins) is None
-    # ... and the default-tiled launch of that shape is now the mutation (and a tuned tile with the wrong stage count is too)
-    default_launch = _gemm_meta(M=2, N=151936, K=2048, BLOCK_SIZE_M=128, BLOCK_SIZE_N=128, stride_am=2048, stride_bn=2048, stride_cm=151936, NUM_SMS=142)
-    assert "BLOCK_SIZE_M=128" in (VB._pins_ok(default_launch, pins) or "")
-    stages3 = _gemm_meta(M=2, N=151936, K=2048, BLOCK_SIZE_M=16, BLOCK_SIZE_N=32, num_warps=8, num_stages=3, stride_am=2048, stride_bn=2048, stride_cm=151936, NUM_SMS=142)
-    assert "num_stages=3" in (VB._pins_ok(stages3, pins) or "")
-    # Llama's pins do not move (rc3 values: M=32 -> 16/128 8w/5s "M<=32", M=1 -> 32/128 8w/5s "M<=1")
-    pins32, src32 = VB.gemm_pins_for(32, 2048, 2048)
-    assert (pins32["constexprs"]["BLOCK_SIZE_M"], pins32["constexprs"]["BLOCK_SIZE_N"], pins32["num_warps"], pins32["num_stages"]) == (16, 128, 8, 5) and "M<=32" in src32
-    pins1, src1 = VB.gemm_pins_for(1, 2048, 2048)
-    assert (pins1["constexprs"]["BLOCK_SIZE_M"], pins1["constexprs"]["BLOCK_SIZE_N"], pins1["num_warps"], pins1["num_stages"]) == (32, 128, 8, 5) and "M<=1" in src1
-    # the (2048, 6144) row keeps vLLM's BLOCK_SIZE_K 128; untabled shapes (the row's TP2 shards) stay on the default tiling
-    assert VB.gemm_pins_for(2, 2048, 6144)[0]["constexprs"]["BLOCK_SIZE_K"] == 128
-    assert VB.gemm_pins_for(2, 75968, 2048)[1] == "default[ada]" and VB.gemm_pins_for(2, 75968, 2048)[0]["constexprs"]["BLOCK_SIZE_M"] == 128
-    # applicability identity: the five-key table != the rc3 one-key table, and it is what derive_step records
-    assert VB.tuned_gemm_table_sha256() == GT.REGISTERED["ada"].table_sha256() != GT.ADA_TABLE_SHA256_RC3
-    assert len(GT.ADA_TABLE_SHA256_RC3) == 64
-
-
-def test_bet_a_pins_the_hopper_tile_on_a_hopper_target(observed):
-    """cc 9.0 is registered: Bet A pins vLLM's 'hopper' table row (BLOCK_SIZE_M 16 at M<=1, BLOCK_SIZE_K 128) and Gemm_v2."""
-    VB.observe_target_profile(HOPPER_TP)
-    pins, src = VB.gemm_pins_for(1, 2048, 2048)
-    assert (pins["constexprs"]["BLOCK_SIZE_M"], pins["constexprs"]["BLOCK_SIZE_K"], pins["NUM_SMS"]) == (16, 128, 132) and "tuned_hopper" in src
-    assert VB.tuned_gemm_table_sha256() == GT.REGISTERED["hopper"].table_sha256()
-
-
-def test_bet_a_pins_the_default_tile_and_188_sms_on_the_pro6000(observed):
-    """cc 12.0 is registered: a persistent-matmul launch there must show the default tiling for every shape (Hopper's tuned rows
-    included) and the target's 188 SMs."""
-    VB.observe_target_profile(PRO6000_TP)
-    for M, N, K in ((1, 2048, 2048), (32, 2048, 2048), (2, 151936, 2048)):
-        pins, src = VB.gemm_pins_for(M, N, K)
-        c = pins["constexprs"]
-        assert (c["BLOCK_SIZE_M"], c["BLOCK_SIZE_N"], c["BLOCK_SIZE_K"], pins["num_warps"], pins["num_stages"]) == (128, 128, 64, 8, 3)
-        assert pins["NUM_SMS"] == 188 and src == "default[blackwell_consumer]"
-    assert VB.tuned_gemm_table_sha256() is None
-    hopper_tile = _gemm_meta(M=1, N=2048, K=2048, BLOCK_SIZE_M=16, BLOCK_SIZE_N=64, stride_am=2048, stride_bn=2048, stride_cm=2048, NUM_SMS=188)
-    assert "BLOCK_SIZE_M=16" in (VB._pins_ok(hopper_tile, VB.gemm_pins_for(1, 2048, 2048)[0]) or "")
-    on_132 = _gemm_meta(M=32, N=2048, K=2048, BLOCK_SIZE_M=128, BLOCK_SIZE_N=128, stride_am=2048, stride_bn=2048, stride_cm=2048, NUM_SMS=132)
-    assert "NUM_SMS" in (VB._pins_ok(on_132, VB.gemm_pins_for(32, 2048, 2048)[0]) or "")
+def test_a_target_registering_no_dsa_kernels_is_refused_by_name():
+    rtx = TargetProfile(compute_capability=(12, 0), num_sms=188, batch_invariant=False)
+    for read in (lambda: TG.mqa_logits_spec(rtx, 7, 32, 128), lambda: TG.fp8_weight_scale_layout(rtx)):
+        with pytest.raises(TG.UnregisteredTarget, match="no registered"):
+            read()

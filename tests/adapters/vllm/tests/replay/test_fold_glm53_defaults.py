@@ -25,7 +25,7 @@ from verity_vllm.replay.events import (
 from verity_vllm.replay.patterns.collectives import TpFusedAllReduceRmsNorm
 from verity_vllm.replay.patterns.cublas import CublasLinear, MlaAbsorbBmm
 from verity_vllm.replay.patterns.norms import CudaFusedAddRmsNorm, CudaRmsNorm
-from verity_vllm.replay.patterns.target import target_of_header
+from verity_vllm.dispatch.target_profile import TargetProfile
 from verity_vllm.replay.profiles import profile_for_case
 from verity_vllm.replay.fold.resolver import (
     Collective,
@@ -40,7 +40,7 @@ from verity_vllm.replay.fold.tree import build_trees
 
 CUDA, H = "cuda:0", 6144
 #: the served GLM-5.3 engine's declared target: cc 9.0, off batch invariance (vLLM's default kernels)
-H200 = dataclasses.replace(target_of_header(None)[0], compute_capability=(9, 0), num_sms=132, batch_invariant=False)
+H200 = dataclasses.replace(TargetProfile.default(), compute_capability=(9, 0), num_sms=132, batch_invariant=False)
 
 
 def view(alloc, shape, dtype="bfloat16", strides=None, offset=0):
@@ -171,7 +171,7 @@ def test_a_linear_on_a_record_device_with_no_route_pin_is_refused_naming_the_pin
 def test_a_linear_under_a_header_with_no_device_document_reads_the_pin_of_its_declared_cards_device():
     """A replayed block's recording is folded under a header that declares the target's card and holds no device document: the
     route is the pin of the device that card reports, whatever card the fold itself runs on."""
-    from verity_vllm.replay.patterns.target import record_device
+    from verity_vllm.replay.patterns.target import UnrecordedTarget, record_device
 
     V = 154880
     head = Root(view(11, (V, H)), "weight", "lm_head.weight")
@@ -183,7 +183,8 @@ def test_a_linear_under_a_header_with_no_device_document_reads_the_pin_of_its_de
     r = CublasLinear().match(node, ctx)
     assert isinstance(r, Compute) and f"K={H},N={V}" in spec_label(r.spec)
     ctx.header = dataclasses.replace(ctx.header, profile={"backends": {}})
-    assert record_device(ctx) is None
+    with pytest.raises(UnrecordedTarget, match="records no target"):
+        record_device(ctx)
 
 
 BMM_SCHEMA = "aten::bmm(Tensor self, Tensor mat2) -> Tensor"
@@ -306,31 +307,16 @@ def _ar_ctx(M, notes=None, flags=None):
     return dataclasses.replace(ctx, header=dataclasses.replace(ctx.header, notes=notes or {}, profile=profile))
 
 
-def _build_kind(settings, M, N=H, rows=None):
-    """The Definition the Build's `AllReduceRule` emits for the same call (`bindings.collectives._allreduce_kind`), over `rows` of
-    the launch's M (one request's)."""
-    from types import SimpleNamespace
-
-    from op_circuits.registry import tp_allreduce as T
-    from verity_vllm.tracing.rules.bindings import collectives as BC
-    from verity_vllm.dispatch.vocab import vocabulary_for
-
-    setting, route = T.served_route(settings, M, N)
-    plan = {"captured": T.covered(setting, N, route, M), "M": M, "rows_n": rows or M, "N": N}
-    voc = vocabulary_for("profile", "b1-eager-v3")
-    return BC._allreduce_kind(SimpleNamespace(kind=lambda role, node, **st: voc.kind(role, **st)), None, plan, 8)
-
-
 @pytest.mark.parametrize("custom", [True, False], ids=["defaults", "custom-off"])
 @pytest.mark.parametrize("M,spec", [(256, "AllReduceMultimem_v1{WORLD=8,SIZE=1572864,"), (1, "AllReduceMnnvl_v1{WORLD=8,N=6144,SHOT=1}")])
-def test_a_covered_tp8_all_reduce_is_the_build_s_one_call_over_the_flattened_partial(custom, M, spec):
-    """vLLM's route at the capture's settings, as `AllReduceRule` binds it: one Compute over `Array<8, Array<M*N>>`."""
+def test_a_covered_tp8_all_reduce_is_one_call_over_the_flattened_partial(custom, M, spec):
+    """vLLM's route at the capture's settings: one Compute over `Array<8, Array<M*N>>`."""
     from verity_vllm.replay.patterns.collectives import TpCollective
 
     settings = {**DEFAULTS, "custom_all_reduce": custom}
     r = TpCollective(world=8).match(_ar(M), _ar_ctx(M, {"allreduce_settings": settings}))
     assert isinstance(r, Compute), r
-    assert spec_label(r.spec).startswith(spec) and r.spec.id == _build_kind(settings, M).id and r.rows == 1
+    assert spec_label(r.spec).startswith(spec) and r.rows == 1
     (coll,), (out,) = r.operands, r.outputs
     assert isinstance(coll, Collective) and coll.flat and coll.own == view(5630, (M, H)) and coll.site == "model.layers.0.mlp"
     assert isinstance(out, PerRow) and out.view == view(5631, (1, M * H)) and len(r.attribution) == M
@@ -367,9 +353,9 @@ def _requests_ctx(counts, notes=None):
 
 
 @pytest.mark.parametrize("counts", [(1, 1), (1, 255), (3, 1, 4)], ids=["decode", "mixed", "three"])
-def test_a_multi_request_tp8_all_reduce_is_the_build_s_one_call_per_request(counts):
-    """The Build reduces each request's rows as its own flat call on the route the launch's M picks (`route_binding(c, 8, M, N, rows)`):
-    the fold states the same calls, each over its request's run of the partial and named as a part of the one call."""
+def test_a_multi_request_tp8_all_reduce_is_one_call_per_request(counts):
+    """Each request's rows are reduced as their own flat call on the route the launch's M picks (`route_binding(c, 8, M, N, rows)`),
+    each over its request's run of the partial and named as a part of the one call."""
     from verity_vllm.replay.patterns.collectives import TpCollective
     from verity_vllm.replay.fold.resolver import Group
 
@@ -378,7 +364,7 @@ def test_a_multi_request_tp8_all_reduce_is_the_build_s_one_call_per_request(coun
     assert isinstance(r, Group) and len(r.parts) == len(counts)
     lo = 0
     for j, (n, p) in enumerate(zip(counts, r.parts)):
-        assert p.spec.id == _build_kind(DEFAULTS, M, rows=n).id and p.rows == 1
+        assert p.rows == 1
         (coll,), (out,) = p.operands, p.outputs
         assert coll.flat and coll.call == view(5630, (M, H)) and coll.own == view(5630, (n, H), offset=lo * H)
         assert out.view == view(5631, (1, n * H), offset=lo * H) and p.attribution == tuple((f"r{j}", i) for i in range(n))

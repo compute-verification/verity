@@ -4,7 +4,7 @@ A verifier's time against the size of the description it reads and against the s
 description unrolls to. The rule it measures (AGENTS.md "Design rules"): a verifier's cost is
 O(circuit description), never O(unrolled circuit).
 
-The workload is Serve_v1 (`benchmarks/network_sim/workload/served.py`) at a ladder of configs up to B0 (`Config.b0()`,
+The workload is Serve_v1 (`registry.b1.Serve`) at a ladder of configs up to B0 (`b0`,
 30 layers) and at Llama 3.2 1B's sizes (`llama32-1b`: its layers, widths, heads and vocabulary, B0's other constants),
 word-level and on bits. On bits it is `lift.on_bits`: every Definition Serve_v1 reaches, lifted to bits all
 the way down (`ir="boolean"` can't derive Serve_v1; `lift.py`'s docstring says why). Two verifiers are measured:

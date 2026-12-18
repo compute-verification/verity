@@ -14,8 +14,8 @@ import tempfile
 from collections.abc import Mapping
 from typing import Any
 
-__all__ = ["ENGINE", "EXPORT", "INDUCTOR_DIR_MARK", "apply_compile_fresh", "apply_engine", "apply_target", "compile_dirs",
-           "hide_devices", "own_compile_dirs", "own_inductor_dir", "pin", "require_inductor", "served_defaults", "snapshot",
+__all__ = ["ENGINE", "INDUCTOR_DIR_MARK", "apply_compile_fresh", "apply_engine", "apply_target", "compile_dirs",
+           "own_compile_dirs", "own_inductor_dir", "pin", "require_inductor", "served_defaults", "snapshot",
            "step_timeout"]
 
 #: The engine's execution profile, shared by serving and replay: vLLM's defaults but for these, each
@@ -39,7 +39,7 @@ REASONS = {
     "VLLM_USE_FLASHINFER_SAMPLER": "the FlashInfer top-k/top-p sampler JIT-compiles at warm-up (ninja and an nvcc matching torch's CUDA; "
                                    "the pods have neither); the V2 sampler never uses it for greedy or explicitly seeded requests "
                                    "(sampler.py: any_greedy / any_explicit_seed), so the torch path W3 re-derives is the one that runs",
-    "VLLM_DISABLE_SHARED_EXPERTS_STREAM": "a shared expert runs on the main stream, in the order a Build (EXPORT) gives it; otherwise vLLM "
+    "VLLM_DISABLE_SHARED_EXPERTS_STREAM": "a shared expert runs on the main stream, in the order a Build gives it; otherwise vLLM "
                                           "moves it to an aux stream at <= VLLM_SHARED_EXPERTS_STREAM_TOKEN_THRESHOLD (256) tokens and the "
                                           "log's order is no longer the execution order operand_provenance (G5) takes it to be; costs the "
                                           "shared/routed overlap there, on shared-expert models only; value- and Program-neutral",
@@ -51,16 +51,6 @@ REASONS = {
 #: The `ENGINE` switches an operator's export can't change (`pin` refuses another inherited value), each with the
 #: ``torch._inductor.config`` attribute it sets and the value that attribute reads under the pin (`require_inductor`).
 FIXED = {"TORCHINDUCTOR_DYNAMIC_SCALE_RBLOCK": ("dynamic_scale_rblock", False)}
-
-#: The meta-device instantiation of the pinned model class (``tracing/meta.py``).  Batch invariance is the Build
-#: target's (``TargetProfile.env()``, applied before vLLM is imported), which is the workload's execution label's, not the profile's.
-EXPORT = {
-    "VLLM_USE_LAYERNAME": "0",
-    "VLLM_DISABLE_SHARED_EXPERTS_STREAM": "1",
-    "HF_HUB_OFFLINE": "1",
-    "VLLM_LOGGING_LEVEL": "WARNING",
-    "TOKENIZERS_PARALLELISM": "false",
-}
 
 #: No compile cache of any layer (vLLM's, Inductor's FX graphs, AOTAutograd's): every compiled engine generates its wrappers
 #: in-process, so hooks installed before the build are in them (``served_compiled_source``), and an engine compared with
@@ -154,12 +144,6 @@ def compile_dirs() -> dict[str, str] | None:
     ``INDUCTOR_DIR_MARK``), else None."""
     ind, root = os.environ.get("TORCHINDUCTOR_CACHE_DIR"), os.environ.get("VLLM_CACHE_ROOT")
     return {"inductor": ind, "vllm_cache": root} if own_inductor_dir() and ind and root else None
-
-
-def hide_devices() -> None:
-    """No CUDA device is visible to this process (a meta-device build on a GPU host), whatever it inherited.  Takes effect
-    only before torch initialises CUDA."""
-    os.environ["CUDA_VISIBLE_DEVICES"] = ""
 
 
 def snapshot() -> dict[str, str]:

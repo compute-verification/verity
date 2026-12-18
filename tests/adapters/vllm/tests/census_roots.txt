@@ -19,7 +19,6 @@ ops/pod_bootstrap.sh
 verity_vllm.serves      # the adapter's statement, its door and the one sender: a library entry point, read by tools/verity/cli's served_table.py and tools/served_run/inputs.py
 verity_vllm.compiler.step_needs      # one served engine step's needs: a library entry point (`StepNeeds`, `workload_phi`), for benchmarks/route_capture's gap
 verity_vllm.compiler.served_needs      # one served decode step's needs under MTP drafting: a library entry point (`ServedNeeds`), for the epoch compiler of a φ that drafts over an fp8 cache
-verity_vllm.tracing.derive      # a Program derived under vLLM's rules: a library entry point (`derive_report`), read by benchmarks/network_sim's served workload
 verity_vllm.recorder.carried_pool     # the carried pool copied out at each window edge and put back into a rerun's engine: vLLM imports its general plugin (register) by name
 verity_vllm.recorder.cut_plugin       # the carried pool's cut at each window edge under vLLM's own server: vLLM imports its general plugin (register) by name
 verity_vllm.replay.window_rerun     # a served window rerun on a second engine from the carried pool it opened: a library entry point (`Rerun`, `Window`), driven by benchmarks/serve_tax's rerun.py
@@ -27,7 +26,6 @@ verity_vllm.recorder.epoch_plugin     # an epoch's advice and boundaries recorde
 verity_vllm.adapter      # the adapter's interface to Verity's prover (`Adapter`, `Epoch`): a library entry point, driven by benchmarks/serve_tax's epoch.py
 verity_vllm.recorder.captured_kv_writes  # the DSA attention's KV writes in captured graphs: vLLM imports its general plugin (register) by name (benchmarks/serve_tax's KV_WRITES)
 verity_vllm.models.stand_in      # GLM-5.3's one-card stand-in: a library entry point (`stand_in`), read by benchmarks/serve_tax's standin
-verity_vllm.tracing.derive_examples      # the derivation's example models: a library entry point (`GreedyServe`), read by benchmarks/network_sim/workload/served.py
 # the engine core's seam and the stock engine: library entry points (tests/test_vllm_public_api.py's PUBLIC), which general plugins
 # and code outside the package call
 verity_vllm.recorder.core_gate      # the engine core's seam between steps: general plugins add their gates and edges to its SEAM
@@ -38,4 +36,4 @@ verity_vllm.replay.sampler_capture      # chosen requests' logits rows at a repl
 verity_vllm.replay.logits_capture      # the sampler capture's record: a library entry point, read by benchmarks/serve_tax
 verity_vllm.base.private_names      # the private names and their matcher: a library entry point, read by benchmarks/serve_tax and benchmarks/poub_session's keep.py
 verity_vllm.base.serve_mirror      # a record's public fields by kind: a library entry point, read by benchmarks/prod_repro
-verity_vllm.tracing.meta_inventory      # a serving rank's kernel inventory: a library entry point, read by benchmarks/route_capture
+verity_vllm/check/      # the completeness checks: every Call of a capture held to the capture (`python -m verity_vllm.check.call_match`)

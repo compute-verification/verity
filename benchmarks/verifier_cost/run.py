@@ -50,10 +50,11 @@ def built(exe: Path) -> Path:
     return exe
 
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(ROOT / "benchmarks/network_sim"))
 
+#: a config's sizes where it names none; ("b0", layers) is B0's (SmolLM2-135M) widths at that many of its 30 layers
+SIZES = dict(layers=3, hidden=64, heads=1, kv_heads=1, head_dim=64, intermediate=128, vocab=32, prompt=2, steps=1, max_pos=64)
+B0 = dict(hidden=576, heads=9, kv_heads=3, head_dim=64, intermediate=1536, vocab=49152)
 _TINY = dict(layers=1, hidden=8, heads=1, kv_heads=1, head_dim=8, intermediate=16, vocab=8, prompt=1, steps=1, max_pos=8)
-# name -> Config keyword arguments, or ("b0", layers) for `Config.b0`
 CONFIGS: dict[str, dict | tuple[str, int]] = {
     "tiny": _TINY,
     "tiny-2": _TINY | {"layers": 2},
@@ -77,13 +78,17 @@ def _reference():
 
 def serve(name: str, ir: str):
     """Serve_v1 at config `name` as a Program, word-level or on bits."""
-    from workload.served import Config, _derive
-
+    from verity.circuits.defs import bind
     from verity.circuits.program import Program
 
+    from op_circuits.registry import b1
+
     c = CONFIGS[name]
-    cfg = Config.b0(layers=c[1]) if isinstance(c, tuple) else Config(**c)
-    fn = _derive(cfg).program.fn
+    s = SIZES | (B0 | {"layers": c[1]} if isinstance(c, tuple) else c)
+    C = b1.B0_CONFIG | dict(NL=s["layers"], H=s["hidden"], NH=s["heads"], KVH=s["kv_heads"], D=s["head_dim"], I=s["intermediate"],
+                            V=s["vocab"], MAX_POS=s["max_pos"], QKV=(s["heads"] + 2 * s["kv_heads"]) * s["head_dim"],
+                            GU=2 * s["intermediate"])
+    fn = bind(b1.Serve, C=C, LP=s["prompt"], STEPS=s["steps"])
     if ir == "boolean":
         import lift
 

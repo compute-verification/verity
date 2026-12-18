@@ -1,5 +1,5 @@
 """DeepSeek sparse attention as vLLM d9105ea80 launches it: the sparse MLA kernels' geometry, the decode threshold, the
-indexer's logits budget and a long row's key class, which the compiler, replay and the tracer read alike."""
+indexer's logits budget and a long row's key class, which the compiler and replay read alike."""
 from __future__ import annotations
 
 from op_circuits.numerics import flashmla_twin

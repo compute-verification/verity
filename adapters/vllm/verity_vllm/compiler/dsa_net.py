@@ -99,7 +99,8 @@ class Net:
         except (KeyError, ValueError) as e:
             raise Unexpressible(f"config.json: {e}") from None
         self.tp = phi.target_profile()
-        if C.get("FP8_BLOCK") and (layout := TG.fp8_weight_scale_layout(self.tp)) != "f32_blocks":
+        if C.get("FP8_BLOCK") and TG.registered_kernel(self.tp, "fp8_block_linear") is not None \
+                and (layout := TG.fp8_weight_scale_layout(self.tp)) != "f32_blocks":
             C = {**C, "FP8_WEIGHT_SCALES": layout}
         self.C, self.device = C, self.tp.device_name
         self.indexers = frozenset(C.get("INDEXER_LAYERS") or ())

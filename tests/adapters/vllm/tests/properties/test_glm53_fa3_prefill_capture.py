@@ -19,8 +19,7 @@ from op_circuits.numerics import fa2_relation
 from op_circuits.numerics import fa3_model as FM
 from op_circuits.registry import attention_vocab, hopper
 from op_circuits.registry import fa3_check_inf as F3
-from verity_vllm.tracing.rules import dsa_dense as vllm_dsa_dense
-from verity_vllm.check.property_record import REGISTRY, digest_of
+from tests.properties.property_record import REGISTRY, digest_of
 
 COMBINE = ("void cutlass::device_kernel<flash::enable_sm90_or_later<flash::FlashAttnFwdCombine<cute::tuple<cute::C<8>, cute::C<128> >, "
            "5, 256, 1, false, true, cutlass::bfloat16_t, float, cutlass::arch::Sm90> > >(flash::FlashAttnFwdCombine<...>::Params)")
@@ -101,11 +100,9 @@ def _split_plan(splits: dict[tuple, list[int]]):
 
 
 @pytest.mark.slow
-def test_a_split_job_takes_the_split_twins_words_and_checks_the_rules_split_count(tmp_path, monkeypatch) -> None:
-    """A 100-row sequence the stubbed plan runs as 3 splits of one 80-key block each (rows 80..99 see two splits), alone and
-    beside a 3-row one: its rows against the split twin, its sampled rows' heads against `AttentionHeadSplit_v1`, a flipped word
-    found; on the one-sequence launch the rule's own count (1 at 100 rows) disagrees with the stub's, which the binding check
-    counts, and agrees once the rule is stubbed too."""
+def test_a_split_job_takes_the_split_twins_words(tmp_path, monkeypatch) -> None:
+    """A 100-row sequence the stubbed plan runs as 3 splits of one 80-key block each (rows 80..99 see two splits), beside a
+    3-row one: its rows against the split twin, its sampled rows' heads against `AttentionHeadSplit_v1`, a flipped word found."""
     monkeypatch.setattr(X, "plan", _split_plan({(100,): [3], (100, 3): [3, 1]}))
     jobs = _launch(tmp_path, "s", [100, 3], 5, "served")
     clean = [X.compare(j) for j in jobs]
@@ -116,10 +113,6 @@ def test_a_split_job_takes_the_split_twins_words_and_checks_the_rules_split_coun
     out[90, 3, 7] ^= 1
     np.save(jobs[0]["paths"]["out"], out)
     assert X.compare(jobs[0])["mismatch"] == 1
-    (one,) = _launch(tmp_path, "one", [100], 6, "served")
-    assert X.compare(one)["binding_mismatch"] == 6
-    monkeypatch.setattr(vllm_dsa_dense, "_dense_splits", lambda tp, T, NH, D: 3)
-    assert X.compare(one)["binding_mismatch"] == 0
 
 
 def test_a_job_takes_the_twins_words_and_finds_a_flipped_one(tmp_path) -> None:

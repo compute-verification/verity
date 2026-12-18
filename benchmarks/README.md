@@ -7,7 +7,7 @@
 | `harness/` | benchmarks | verity-bench: specs, recorded served runs against stock vLLM, the served table, the kit | `verity-bench --help` |
 | `overhead/` | benchmarks | γ of a PoUW scheme over stock at a card's operating points | `verity bench overhead` |
 | `served_commit/` | circuits | what committing every step's values adds to served vLLM | `verity bench served_commit` |
-| `runs/` | vllm | the two configurations, `remote.toml` and `onsite_full.toml` ([`runs/`](runs/README.md)), and one run of remote or onsite at one: its accepting verdicts and minutes | `verity bench runs CONFIG` |
+| `runs/` | vllm | the configurations ([`runs/`](runs/README.md)), and one run of remote or onsite at one: its accepting verdicts and minutes | `verity bench runs CONFIG` |
 | `lists/` | compute-research | one run of remote's list or onsite's on the runtime, on a CPU at cheap public parameters, and the verifier's bit ([`lists/`](lists/README.md)) | `verity bench lists remote\|onsite` |
 | `loop/` | compute-research | what a request to a hosted party's Lean process costs as its run grows, and the memory specs' runs on real clocks ([`loop/`](loop/README.md)) | `verity bench loop` |
 | `run_census/` | — | where the run at each configuration in `runs/` stops under `verity run` | `verity bench run_census` |
@@ -19,7 +19,6 @@
 | `prod_repro/` | vllm | serve, load and replay in one command: what our changes cost over stock | `verity bench prod_repro` |
 | `serving_cost/` | benchmarks | the serving cost of a model too large to optimize on, in five stages | `verity bench serving_cost` |
 | `vllm_encoded/` | — | Llama-3.1-8B in vLLM with weights and KV cache as codec words, receipted by PoUB | `stack.sh` |
-| `inference_only/` | training | the inference-only policy's least training slowdown under the min-cut bound | `verity bench inference_only` |
 | `slowdown/` | training | the min-cut bound, the physical model and the registry the training and inference-only benchmarks price a policy with | its modules |
 | `../calibration/training/` | training | a training step's matrix products and circuit size beside its slowdown trace | `verity calibrate training` |
 | `kernels/` | kernels | the served path's exact kernels and the ship frame every build sources | each script's header |
@@ -28,8 +27,7 @@
 | `../calibration/tc_probe_fp4/` | — | the FP4 path on Blackwell: conversions and multipliers | `verity calibrate tc_probe_fp4` |
 | `../calibration/native_peak/` | — | a card's measured dense-GEMM throughput for one datatype | `verity calibrate native_peak` |
 | `../calibration/tensor_duty/` | compute-research | the H200 tensor clock's falsification test by duty cycle | `verity calibrate tensor_duty` |
-| `one_stage/` | — | the one-stage audit end to end, to the audit record, with its negatives | its scripts' headers |
-| `prove_path/` | — | a served run's proof blocks proved after the fact, to the Lean verifier | `verity bench prove_path` |
+| `one_stage/` | — | the one-stage audit's runs, to the audit record, with its negatives | its scripts' headers |
 | `served_units/` | circuits | a served model's proof blocks proved a type at a time from synthetic values | `verity bench served_units` |
 | `unit_walk/` | proofs | the device witness's host walk of a proof-block type's unit, by width | `verity bench unit_walk` |
 | `spot_proved/` | — | a replayed served step's values proved and audited end to end | `stage.py` |
@@ -53,7 +51,7 @@
 | `network_traces/` | network-accounting | the network attester's runs in front of a served endpoint and their proofs | `verity bench network_traces` |
 | `network_e2e/` | — | the network chain's steps after N2 on fakes and recorded endpoint runs | `chain.py` |
 | `certifier_term/` | — | the network attester's term for GLM-5.3 at a node, a datacenter and the world | `verity bench certifier_term` |
-| `network_sim/` | — | the workload's Programs: a Boolean MLP and vLLM's serving Program | its modules |
+| `network_sim/` | — | the workload's Programs: a Boolean MLP | its modules |
 | `../calibration/attester_timing/` | network-accounting | the bits an interval moves through when the attester releases bytes | `verity calibrate attester_timing` |
 | `attester_load/` | network-accounting | what the network attester costs the requests it carries | `verity bench attester_load` |
 | `mempool/` | — | vLLM's page pool as memory-checked RAM, held to vLLM's own pool | `difftest.py` |

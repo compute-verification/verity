@@ -2,18 +2,6 @@
  "schema": "vllm-dead-code-keep/v1",
  "dynamic_record": "art:a265fc569719ee1a410f0863416416af91c66d02b1ed8703a9f60fd19e614f2f",
  "modules": {
-  "verity_vllm.check.checkpoint_index": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
-  "verity_vllm.check.composed_weights": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
-  "verity_vllm.check.derived_weights": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
-  "verity_vllm.check.engine_constants": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
-  "verity_vllm.check.fp8_moe_scales": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
-  "verity_vllm.check.fp8_ue8m0": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
-  "verity_vllm.check.call_match": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
-  "verity_vllm.check.param_digests": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
-  "verity_vllm.check.property_record": "the record the completeness tests in tests/properties write and read; only tests reach it",
-  "verity_vllm.check.tp_shards": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
-  "verity_vllm.replay.capture_log": "the new layout's replay piece keeps it; its entry point is not wired yet, so no declared root reaches it",
-  "verity_vllm.check.topp_split_probe": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
-  "verity_vllm.check.workload_file": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it"
+  "verity_vllm.replay.capture_log": "the new layout's replay piece keeps it; its entry point is not wired yet, so no declared root reaches it"
  }
 }

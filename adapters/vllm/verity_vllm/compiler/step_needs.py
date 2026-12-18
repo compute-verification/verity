@@ -145,7 +145,8 @@ class StepNeeds:
         if (row := self.net.row("fp8_block_linear")).calls:
             quant, mm = (dispatch.resolve(c) for c in row.calls)
             return [(self.bound(quant, K=K), n), (self.bound(mm, K=K, N=N), n)]
-        return [(self.kind("flashinfer_fp8_linear" if M < 32 else "deepgemm_fp8_linear", K=K, N=N), n)]
+        fns, _ = dispatch.kernel(row)
+        return [(self.bound(fns[dispatch.resolve(row.rule)(M) if row.rule else 0], K=K, N=N), n)]
 
     def _sparse_mla(self, batch: list[int]) -> Any:
         """The sparse MLA's Need for a row of T selected keys in a launch of the key counts `batch`."""

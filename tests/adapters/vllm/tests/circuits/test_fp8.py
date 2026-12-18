@@ -20,13 +20,23 @@ import numpy as np
 import pytest
 from verity.circuits import Program, bind
 from verity.circuits.evaluation import evaluate_region
+from verity.circuits.layout import resolve
 
-from tests.tracing.capture_check import coll_range as _coll_range
 from op_circuits.numerics import fp8_twins
 from op_circuits.registry import fp8 as F
 from op_circuits.registry import prims as P
 
 DATA = Path(__file__).parent / "data"
+
+
+def _coll_range(circuit, coll) -> tuple[int, int]:
+    """Root gate range [start, end) of a contiguous Input collection."""
+    n = coll.refs.count if hasattr(coll.refs, "count") else coll.type.leaves
+    first = resolve(circuit.root_scope, coll.refs[0])
+    last = resolve(circuit.root_scope, coll.refs[n - 1])
+    if last - first != n - 1:
+        raise ValueError("input collection is not contiguous")
+    return first, first + n
 
 
 def _evaluate(program: Program, arrays: list[np.ndarray]) -> list[list[int]]:
@@ -49,7 +59,6 @@ def _evaluate(program: Program, arrays: list[np.ndarray]) -> list[list[int]]:
 def _evaluate_returns(program: Program, arrays: list[np.ndarray]) -> list[int]:
     """Like `_evaluate`, but returns the program function's OWN return words (its body's `ret` refs resolved to root gates),
     whatever the root-call order of its children."""
-    from verity.circuits.layout import resolve
     circ = program.circuit
     t: dict[int, int] = {}
     for i, arr in enumerate(arrays):

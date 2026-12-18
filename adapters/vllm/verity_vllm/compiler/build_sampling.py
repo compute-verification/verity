@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 
 from verity_vllm.models.workloads import workload_file
-from verity_vllm.compiler.seed_rule import rid_entry
 
 __all__ = ["SAMPLERS_BOUND", "sampler_geometry", "sampling_policy"]
 
@@ -48,10 +47,11 @@ def sampler_geometry(sampling: dict, target, LP: int | None = None, T: int | Non
     if int(sampling.get("top_k", 0) or 0) != 0:
         return refuse(f"top_k = {sampling.get('top_k')}: vLLM's top-k path (`_topk_topp_kernel` / `_apply_topk_topp`) has no exact Definition; "
                       f"only the p-only split pipeline (`_apply_topp_split`) is modelled (TopPMask_v1{{V}})", missing=["TopKMask"])
-    if not sampling.get("seeded", False):
-        return refuse("the policy has no explicit per-request seed: vLLM picks a random seed when `SamplingParams.seed` is None "
-                      "(SamplingStates.add_request), so the RNG stream is not a declared input and the sampled token is not reproducible "
-                      "from the manifest — declare `seed` per request (sweep `sampling_seeds`)", missing=["declared seed"])
+    if not sampling.get("seeded") or sampling.get("temperature") is None:
+        return refuse("a stochastic request states its seed and its temperature: vLLM picks a random seed when `SamplingParams.seed` "
+                      "is None (SamplingStates.add_request), so the sampled token is a function of no declared input; declare `seed` "
+                      "and `temperature` on every sampled request", missing=[m for m, ok in (("seed", sampling.get("seeded")),
+                      ("temperature", sampling.get("temperature") is not None)) if not ok])
     reqs = []
     wl = sampling.get("workload")
     if wl:
@@ -87,18 +87,22 @@ def sampling_policy(arg: str | None, workload: str | None) -> dict:
     else the legacy `sampling.variant` -> `variants[...]`, else per-request `variant` / `seed` fields), and/or `--sampling <policy>` with
     `greedy` | `stoch-t<T>-p<P>[-k<K>]` | a JSON object.  Both given -> they must agree (refused otherwise).  Neither given -> greedy,
     recorded as `source: "default"` (a caller without a manifest declares greedy by omission; the row procedure passes the manifest).
-    Returns {"kind": "greedy"} or {"kind": "stochastic", "temperature", "top_p", "top_k", "seeded", "label"} (+ "source", "mixed", "rid": the id length the seed rule reads, `seed_rule.rid_entry`)."""
-    def _norm(params: dict, label: str | None = None) -> dict:
-        t = float(params.get("temperature", 1.0))
+    `seeded` is whether every request states its `seed` (a manifest's requests, a JSON policy's `seed`); `temperature` is None where
+    nothing states it.  Returns {"kind": "greedy"} or {"kind": "stochastic", "temperature", "top_p", "top_k", "seeded", "label"}
+    (+ "source", "mixed")."""
+    def _norm(params: dict, label: str | None = None, seeded: bool = False) -> dict:
+        t = None if params.get("temperature") is None else float(params["temperature"])
         if t == 0.0:
             return {"kind": "greedy"}
-        return {"kind": "stochastic", "temperature": t, "top_p": float(params.get("top_p", 1.0)), "top_k": int(params.get("top_k", 0) or 0),
-                "seeded": bool(params.get("seeded", True)), "label": label or f"stoch-t{t:g}-p{float(params.get('top_p', 1.0)):g}", **({"rid": int(params["rid"])} if params.get("rid") is not None else {})}
+        p = float(params.get("top_p", 1.0))
+        return {"kind": "stochastic", "temperature": t, "top_p": p, "top_k": int(params.get("top_k", 0) or 0), "seeded": seeded,
+                "label": label or f"stoch-t{'?' if t is None else f'{t:g}'}-p{p:g}"}
 
     def _parse_arg(s: str) -> dict:
         s = s.strip()
         if s.startswith("{"):
-            return _norm(json.loads(s))
+            d = json.loads(s)
+            return _norm(d, seeded=d.get("seed") is not None)
         if s == "greedy":
             return {"kind": "greedy"}
         import re
@@ -111,21 +115,22 @@ def sampling_policy(arg: str | None, workload: str | None) -> dict:
         with open(path) as f:
             w = json.load(f)
         sw = w.get("sweep")   # a generated workload's block; a row file has none
+        reqs = w.get("requests", [])
+        all_seeded = bool(reqs) and all(r.get("seed") is not None for r in reqs)
         if sw and sw.get("sampling") is not None:
-            pol = _norm(dict(params) if (params := sw.get("sampling_params")) else {}, sw["sampling"]) if sw["sampling"] != "greedy" else {"kind": "greedy"}
-            if sw.get("sampling_seeds"):
-                pol["seeded"] = True
-            return pol
+            if sw["sampling"] == "greedy":
+                return {"kind": "greedy"}
+            return _norm(dict(params) if (params := sw.get("sampling_params")) else {}, sw["sampling"], all_seeded)
         named = w.get("variants")   # the legacy form's named policies; a workload that names none: every request's is its own fields'
         variants: dict = named if named else {}
         top = block.get("variant") if (block := w.get("sampling")) else None
         pols = []
-        for r in w.get("requests", []):
+        for r in reqs:
             v = r.get("variant", top)
             p = variants.get(v) if v is not None else None
             if p is None:
-                p = {"temperature": 0.0} if r.get("seed") is None and v in (None, "greedy") else {"temperature": 1.0}
-            pols.append(_norm(dict(p), v))
+                p = {"temperature": 0.0} if r.get("seed") is None and v in (None, "greedy") else {}
+            pols.append(_norm(dict(p), v, r.get("seed") is not None))
         if not pols:
             return _norm(dict(variants.get(top) or {"temperature": 0.0}), top) if top else {"kind": "greedy"}
         kinds = {json.dumps(p, sort_keys=True) for p in pols}
@@ -142,6 +147,5 @@ def sampling_policy(arg: str | None, workload: str | None) -> dict:
     pol = dict(pol_w if pol_w is not None else (pol_a if pol_a is not None else {"kind": "greedy"}))
     pol["source"] = "workload" if pol_w is not None else ("arg" if pol_a is not None else "default")
     if workload:
-        with open(workload) as f:
-            pol.update(workload=workload, **rid_entry(pol, json.load(f).get("requests", [])))
+        pol["workload"] = workload
     return pol

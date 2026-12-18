@@ -23,7 +23,7 @@ from tests.properties import deepgemm_capture_gpu as X
 from op_circuits.numerics import deepgemm_twins as T
 from op_circuits.numerics import derived_rows as R
 from op_circuits.registry import fp8 as F
-from verity_vllm.check.property_record import REGISTRY, digest_of, seal
+from tests.properties.property_record import REGISTRY, digest_of, seal
 
 K, N, GQ = 256, 200, X.GROUP
 NW = 300                                                                    # 3 x 2 weight blocks, the last one partial

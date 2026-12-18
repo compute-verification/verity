@@ -65,7 +65,7 @@ def card_facts(sku: str) -> tuple[tuple[int, int], int, str]:
 
 @dataclass(frozen=True)
 class TargetProfile:
-    """The declared target. Field semantics = what the builder APPLIES with it (see `verity_vllm.tracing.export_compat`):
+    """The declared target. Field semantics:
 
     compute_capability  -> vLLM `current_platform.get_device_capability()` (instantiation AND export; selects the FA version, the
                            batch-invariant GEMM override family and the tuned-GEMM table)
@@ -128,7 +128,7 @@ class TargetProfile:
                            Program (a Program STATIC, declared-and-bound, NEVER attested: the record is construction-agnostic -- the same
                            trace serves both constructions).  `"indexed-read"` = MOE-01: router ->
                            TOPK indexed pair rows `MoeExpertGemm_v1` / `MoeExpertGemmW_v1` -> `MoeSum_v1`, the expert id an ordinary value
-                           operand (`verity_vllm.tracing.rules.moe` MOE-01 rules).  `"indexed-read-ordered"` (the default when
+                           operand.  `"indexed-read-ordered"` (the default when
                            None) = MOE-01 with the router stated in its selection order over one committed softmax
                            (`MoeRouterTopKOrdered_v1`).  `"padded"` = the
                            fixed-slot construction: ONE `MoeFfnFixedL_v1{E,TOPK,VPT,H,I}` call per token over ALL E experts on their own
@@ -349,12 +349,6 @@ class TargetProfile:
             raise ValueError(f"registered_values must be None (constants) or true; got {self.registered_values!r}")
 
     # -- derived facts (one rule each; no second table anywhere) ---------------------------------------------------------
-    def effective_moe_construction(self) -> str:
-        """[route A (3)] The fused-MoE construction the Program is built with: the declared knob, else `indexed-read-ordered`.  A
-        Program static, declared-and-bound (`moe_construction_declaration()` is what GP-01 writes; the frontend's MoE rules read it through
-        `vllm_bindings.active_target_profile()` and each family applies only under its own construction) -- never attested by a record."""
-        return self.moe_construction if self.moe_construction is not None else self.DEFAULT_MOE_CONSTRUCTION
-
     def effective_fa3_construction(self) -> str:
         """The construction FA3's attention rows are built with: the declared knob, else `check-inf-per-iteration` (`Attention_v4`)."""
         return self.fa3_construction if self.fa3_construction is not None else self.DEFAULT_FA3_CONSTRUCTION
@@ -368,16 +362,6 @@ class TargetProfile:
     def effective_fp8_scale_construction(self) -> str:
         """The blockwise FP8 GEMM's scale-product construction: the declared knob, else `shared-per-block`."""
         return self.fp8_scale_construction if self.fp8_scale_construction is not None else self.DEFAULT_FP8_SCALE_CONSTRUCTION
-
-    def moe_construction_declaration(self) -> dict:
-        """The construction block GP-01 writes into the workload Program header: value, whether it was declared explicitly, the
-        rule family and Definitions it binds, and how it is verified (component coupling at GP-01; the digest carries it)."""
-        v = self.effective_moe_construction()
-        return {"value": v, "declared_explicitly": self.moe_construction is not None, **self.MOE_CONSTRUCTIONS[v],
-                "attested": False, "profile_digest": self.digest(),
-                "verified_by": "GP-01: every component's derive-time target.declared resolves to the same construction and its Program binds "
-                               "that construction's Definitions (refused by name otherwise); the workload digest differs by construction on the "
-                               "same trace; GM-01 reports the label and compares nothing against the record (the record is construction-agnostic)"}
 
     def effective_async_scheduling(self) -> bool:
         """The async-scheduling configuration the workload Program is specialized for: the declared knob, else the pinned vLLM's
@@ -616,15 +600,13 @@ class TargetProfile:
         built with when the capture recorded one (`profile["target"]`, written by `vllm_adapter.build_engine(target=...)` — exact,
         including `flash_attn_version`), else the X-01 device document (`from_gpu_document`) with the FA version the runner's attention
         layers reported (`profile["backends"]["attention_flash_attn_version"]`) when it is NOT the selector's default for that
-        capability — i.e. a forced version is never silently read as the default one.  None when neither is present."""
+        capability — i.e. a forced version is never silently read as the default one.  None when neither is present; a declared
+        profile that does not parse raises (`from_json`)."""
         if not isinstance(profile_doc, dict):
             return None
         t = profile_doc.get("target")
         if isinstance(t, dict) and t:
-            try:
-                return cls.from_json(t)
-            except (TypeError, ValueError):
-                pass
+            return cls.from_json(t)
         tp = cls.from_gpu_document(profile_doc.get("gpu"))
         if tp is None:
             return None
@@ -652,7 +634,7 @@ class TargetProfile:
         return env
 
     def graph_capture_sizes(self) -> tuple[int, ...]:
-        """The breakable CUDA graphs' capture sizes, which a step's captured kernels run padded to (`targets.graph_tokens`); () if none."""
+        """The breakable CUDA graphs' capture sizes, which a step's captured kernels run padded to; () if none."""
         c = self.COMPILATIONS[self.compilation] if self.compilation is not None else {}
         return tuple(c["capture_sizes"]) if c.get("breakable") else ()
 

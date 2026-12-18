@@ -44,11 +44,10 @@ class CublasLinear:
     def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
         if node.is_triton or base_op(node.op) != "aten.linear":
             return None
-        tp, _recorded = target_of(ctx)
+        tp = target_of(ctx)
         if tp.batch_invariant or _targets().recognized(tp, "cublas", "linear", "bf16") is not None:
             return None
         from op_circuits.registry import bf16_gemm_check
-        from verity_vllm.dispatch.cublas_default import active_device_name
 
         a = bound_args(node)
         x, w, bias = a.get("input", a.get("arg0")), a.get("weight", a.get("arg1")), a.get("bias", a.get("arg2"))
@@ -66,8 +65,10 @@ class CublasLinear:
         roots = ctx.roots_of(w)
         if not any(r.role == "weight" for r in roots):
             return unsupported(node, "the linear's weight is not a checkpoint parameter (weight Root)", w=repr(w))
+        if (device := record_device(ctx)) is None:
+            return unsupported(node, "the record names no device, whose cuBLAS route pin the linear reads")
         try:
-            route = bf16_gemm_check.default_cublas_route("linear", M, K, N, active_device_name() or record_device(ctx))
+            route = bf16_gemm_check.default_cublas_route("linear", M, K, N, device)
         except KeyError as e:
             return unsupported(node, f"no cuBLAS route pin of the record's device: {e}")
         if route is None:
@@ -121,7 +122,7 @@ class MlaAbsorbBmm:
     def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
         if node.is_triton or base_op(node.op) != "aten.bmm":
             return None
-        tp, _recorded = target_of(ctx)
+        tp = target_of(ctx)
         if tp.batch_invariant:
             return None
         a = bound_args(node)

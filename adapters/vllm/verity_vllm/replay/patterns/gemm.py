@@ -99,7 +99,7 @@ class GemmLaunch:
         # target's arch family, else the default), the same source Bet A pins.  An unregistered target is refused whatever the launch shows.
         gt, refusal = gemm_target_of(ctx)
         if gt is None:
-            return unsupported(launch, refusal, compute_capability=list(target_of(ctx)[0].compute_capability))
+            return unsupported(launch, refusal, compute_capability=list(target_of(ctx).compute_capability))
         expected = dict(self.constexprs)
         exp_warps, exp_stages = self.num_warps, self.num_stages
         Mi, Ni, Ki = a.get("M"), a.get("N"), a.get("K")
@@ -154,7 +154,7 @@ class GemmLaunch:
         # the registered GEMM Definition of the record's target (`frontend.targets.gemm_spec`: Gemm_v1 on the accepted
         # Ampere-family target, Gemm_v2{DOT=<target step>} otherwise) — the same selection the Bet A builder makes
         try:
-            spec = _targets().gemm_spec(target_of(ctx)[0], K, N)
+            spec = _targets().gemm_spec(target_of(ctx), K, N)
         except _targets().UnregisteredTarget as e:
             return unsupported(launch, f"target has no registered GEMM binding: {e}")
         comp = Compute(spec, rows, (PerRow(a_ptr), Shared(w)), (PerRow(c_ptr),),
@@ -239,7 +239,7 @@ def _gemm_bias_of(g: Compute, ctx: StepContext):
     K, N = statics.get("K"), statics.get("N")
     if K is None or N is None:
         return None
-    tp = target_of(ctx)[0]
+    tp = target_of(ctx)
     try:
         return T.gemm_bias_spec(tp, K, N) if g.spec.id == T.gemm_spec(tp, K, N).id else None
     except T.UnregisteredTarget:

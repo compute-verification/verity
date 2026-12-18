@@ -10,9 +10,6 @@ not a classified refusal (`CRASH-NOT-REFUSAL`).
 
 The importer (XFER may not edit importer code) is `verity_torch.frontend.derive.derive`, called through its
 `derive_report`; the transfer report records its name. Needs torch; runs on the pod (§37).
-
-The cache-ownership oracle and the capture-to-program correspondence checks, which read the vLLM adapter's served
-Definitions, are the vLLM adapter's `tests/tracing/test_derive_negative.py`.
 """
 
 from __future__ import annotations

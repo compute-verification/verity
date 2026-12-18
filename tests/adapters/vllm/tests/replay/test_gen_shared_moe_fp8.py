@@ -66,7 +66,7 @@ CUDA = "cuda:0"
 E4M3 = "float8_e4m3fn"
 LAYER = 5
 PRE = f"model.layers.{LAYER}.mlp"
-H200 = TargetProfile(compute_capability=(9, 0), num_sms=132, moe_backend="triton", batch_invariant=False)
+H200 = TargetProfile(compute_capability=(9, 0), num_sms=132, card="h200-sxm-141gb", moe_backend="triton", batch_invariant=False)
 #: the H200's tuned `fused_moe_kernel` configs at E=256, N=256, fp8_w8a8, block [128, 128] (BLOCK_SIZE_M/N/K)
 TUNED = {1: (8, 32, 128), 2: (8, 32, 128), 4: (8, 64, 128), 8: (16, 64, 128), 32: (16, 128, 128), 1024: (64, 128, 128)}
 A = {"gate_w": 7, "bias": 8, "sgu": 9, "sgu_s": 10, "sd": 11, "sd_s": 12, "w13": 13, "w13_s": 14, "w2": 15, "w2_s": 16}
@@ -333,9 +333,9 @@ def test_the_cutedsl_gate_binds_the_gate_weight_root_by_the_empty_it_fills():
     (2049, GATE_CUBLAS, "GemmF32Out_v1{K=6144,N=256,DOT=HopperBF16WgmmaDot16_v1}"),
     (4, GATE_CUBLAS, None), (32, GATE_CUTEDSL, None), (BC.CUBLAS_ROUTES["m_max"] + 1, GATE_CUBLAS, None)])
 def test_without_a_gate_spec_the_gate_is_the_builds_on_the_tier_vllm_dispatches(M, tier, want):
-    got = served_gate_spec(H200, H, E, M, tier)
+    got = served_gate_spec(H200, H, E, M, tier, H200.device_name)
     assert (got[0].id if got else None) == want
-    assert served_gate_spec(dataclasses.replace(H200, batch_invariant=True), H, E, 1, GATE_CUTEDSL) is None
+    assert served_gate_spec(dataclasses.replace(H200, batch_invariant=True), H, E, 1, GATE_CUTEDSL, H200.device_name) is None
     if want is not None:
         res, _ = _resolve(M, gate=tier, ctx_kw={"pattern": scope(gate_spec=None), "ll_bf16": tier == GATE_CUTEDSL})
         assert isinstance(res[0], Group) and next(p for p in res[0].parts if isinstance(p, Compute)).spec.id == want, _reasons(res)

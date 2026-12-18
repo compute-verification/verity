@@ -404,7 +404,7 @@ class ToyRecord:
         snapdir.mkdir(parents=True, exist_ok=True)
         _write_snapshots(r, t, snapdir)
 
-        from verity_vllm.check.fold_compare import SnapshotStore
+        from verity_vllm.replay.fold_sources import SnapshotStore
         self.genuine, self.weights, self.transcript = r, weights, t
         self.store = SnapshotStore(snapdir)
         self.events = copy.deepcopy(tfs.toy_log())      # the toy header references the module's live PROMPT list

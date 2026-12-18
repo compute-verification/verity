@@ -22,7 +22,7 @@ from tests.properties import glm53_bf16_gemm_capture_gpu as X
 from op_circuits.registry import bf16_gemm_check as BC
 from op_circuits.registry import mla_check as MK
 from verity_vllm.recorder.env import SERVED_DEFAULTS
-from verity_vllm.check.property_record import REGISTRY, digest_of, seal
+from tests.properties.property_record import REGISTRY, digest_of, seal
 
 DOTPROD = {"kind": "dotprod", "BS": 32, "VEC": 8}
 SPLITK = {"kind": "splitk", "SPLIT_K": 2, "TILE_K": 128, "WARPS": 2}

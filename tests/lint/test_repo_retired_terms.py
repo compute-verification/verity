@@ -318,10 +318,9 @@ REQUEST_CAPS = tuple(_vllm(p) for p in (
 #: (``AttentionSoftcap_v2{...,CAP}``) and the scalar ``cap`` its rules and tests pass
 SOFTCAP_CAPS = tuple(_vllm(p) for p in (
     "verity_vllm/dispatch/targets.py", "verity_vllm/dispatch/vocab.py",
-    "verity_vllm/tracing/rules/bindings/attention.py",
-    "verity_vllm/tracing/rules/bindings/observations.py", "verity_vllm/program/predict/build.py",
+    "verity_vllm/program/predict/build.py",
     "tests/acquire/fa2_attn_oracle.py", "tests/program/test_fa2_softcap.py", "tests/circuits/test_boolean_softcap.py",
-    "tests/circuits/test_registered_value_chains.py", "tests/tracing/test_registered_value_rules.py",
+    "tests/circuits/test_registered_value_chains.py",
     "tests/properties/fa2_softcap_capture_gpu.py")) + ("adapters/torch/verity_torch/frontend/rules/common.py",)
 #: the files whose ``CAP`` and ``CAPS`` in capitals are their own too
 CAPITALS = LIVE_CAPS + REQUEST_CAPS + SOFTCAP_CAPS
