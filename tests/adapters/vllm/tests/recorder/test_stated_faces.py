@@ -1,4 +1,4 @@
-"""Each module of `verity_vllm.engine` that states `__all__` states it once, as a literal list of names, lists no name twice
+"""Each module of `verity_vllm.recorder` that states `__all__` states it once, as a literal list of names, lists no name twice
 and binds every one of them at its top level: a def, a class, an assignment or an import, also one under a top-level ``if``,
 ``try`` or ``with``.  The modules are read as source and none is loaded, so those that need CUDA, triton or vLLM to load
 (`int8_fused`, `int8_vllm`) are read here as the rest are.  `tests/test_vllm_public_api.py` holds the modules it lists as
@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-import verity_vllm.engine
+import verity_vllm.recorder
 
-ENGINE = Path(verity_vllm.engine.__file__).parent
+ENGINE = Path(verity_vllm.recorder.__file__).parent
 MODULES = sorted(p.relative_to(ENGINE).as_posix() for p in ENGINE.rglob("*.py"))
 NOT_LOADED_ON_A_CPU = ("int8_fused.py", "int8_vllm.py")
 

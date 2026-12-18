@@ -287,10 +287,10 @@ def _compiler_files() -> list[tuple[str, Path]]:
     (circuit-check sidecars left out)."""
     package = Path(__file__).resolve().parent
     library = Path(importlib.util.find_spec("op_circuits").origin).parent
-    trees = [(package, package / d) for d in ("program", "engine/profiles")] + [(library.parent, library)]
+    trees = [(package, package / d) for d in ("compiler", "models", "dispatch")] + [(library.parent, library)]
     files = [(str(f.relative_to(root)), f) for root, t in trees for f in t.rglob("*.py")
              if not f.name.endswith(".circuit-check.py")]
-    return sorted([*files, ("engine/step_trace.py", package / "engine" / "step_trace.py")])
+    return sorted([*files, ("recorder/step_trace.py", package / "recorder" / "step_trace.py")])
 
 
 class Adapter:
