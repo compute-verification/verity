@@ -87,7 +87,8 @@ def test_the_description_does_not_grow_with_its_members() -> None:
 
 @pytest.mark.parametrize(("edit", "kind"), [
     ({"res": (Carried(cache="kv", rank=0, layer=0, request=0, rows=Slice(start=0, stop=1)),)}, "carried"),
-    ({"res": (Output(call=CallId(step=0, rank=1, launch=0, call=0), port="o0", rows=None, columns=None),)}, "peer"),
+    ({"w": (Weights(region="r1/norm", rows=None),)}, "peer"),
+    ({"w": (Weights(region="r0/norm", rows=Slice(start=1, stop=2)),)}, "registered-rows"),
     ({"res": (Output(call=CallId(step=0, rank=0, launch=0, call=0), port="o0", rows=Slice(start=0, stop=1), columns=None),)}, "partial"),
     ({"res": (Advised(rows=1),)}, "width"),
     ({"res": (Advised(rows=256), Tokens(request=0, rows=Slice(start=0, stop=1)))}, "mixed"),
@@ -101,6 +102,22 @@ def test_each_unstatable_form_is_refused_by_name_with_its_count(edit: dict, kind
                   [Boundary(boundary=0, before_step=0)], REGIONS)
     assert e.value.reason == "unstatable-wiring" and f"{kind}: " in e.value.detail
     assert kind in C.UNSTATABLE
+
+
+def test_a_row_read_of_a_region_declares_those_rows_and_another_ranks_output_is_a_join() -> None:
+    """The norm's weights read as row 2 of a four-row table are declared at that row's first word, not the whole table;
+    the residual read from the other rank's GEMM is a wire of the join, after both ranks' own."""
+    tables = tuple(Region(name=f"r{r}/table", rank=r, parameter="table", leaf_bits=16, leaves=4 * 256) for r in range(2))
+    other = {r: Output(call=CallId(step=0, rank=1 - r, launch=0, call=1), port="o0", rows=None, columns=None)
+             for r in range(2)}
+    plan = StepPlan(step=0, replay_block=0, launches=tuple(
+        rank_plan(0, r, w=(Weights(region=f"r{r}/table", rows=Slice(start=2, stop=3)),), res=(other[r],))
+        for r in range(2)), emits=plans(1)[0].emits)
+    c = C.circuit("epoch", [plan], [Boundary(boundary=0, before_step=0)], REGIONS + tables).circuit
+    assert {(r.param, r.base) for r in c.reads if r.port == "w" and "table" in r.param} == \
+        {("r0/table", 2 * 256), ("r1/table", 2 * 256)}
+    joins = c.wires[sum(r.wires for r in c.ranks.of):]
+    assert joins and {w.port for w in joins} == {"res"}
 
 
 def test_advice_rows_are_named_free_and_a_step_outside_its_replay_block_is_refused() -> None:

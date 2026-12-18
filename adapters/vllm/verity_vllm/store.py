@@ -9,8 +9,10 @@ from pathlib import Path
 @dataclass(frozen=True)
 class Layout:
     """Epoch ``directory`` of the store, ``<store>/<n>/``, as serving writes it. The recorder holds an exclusive
-    `fcntl.flock` on ``advice`` while it may append, and takes the next epoch's before it releases this one's; it closes
-    the epoch at its first boundary after ``stop`` exists. The values are 32-bit little-endian words."""
+    `fcntl.flock` on ``advice`` while it may append; it closes the epoch at its first boundary after ``stop`` exists,
+    and releases the lock only once the next epoch's advice is locked and its boundary 0, every rank's state and its
+    index, is written. So a reader that takes a shared lock on ``advice`` finds both. The values are 32-bit
+    little-endian words."""
 
     directory: Path
 
