@@ -957,6 +957,17 @@ def test_a_pathlib_qualified_anchor_joined_back_keeps_its_module_inside_the_pare
     assert (r / "tools/c/t.py").read_text() == 'import pathlib\n\nHERE = (pathlib.Path(__file__).resolve().parents[1] / "a" / "b")\n'
 
 
+def test_a_walk_over_every_parent_is_no_anchor(tmp_path):
+    """`Path(__file__).resolve().parents` iterated (a search for the root) names no directory: rewritten as `.parent`
+    joined back, it would leave `...)s` and the file unparseable."""
+    src = 'ROOT = next(p for p in Path(__file__).resolve().parents if (p / "x").is_file())\n'
+    r, p = _run(tmp_path, {"tools/a/b/t.py": src, "tools/a/b/data.json": "{}\n"},
+                LEVELS_MAP.replace('"benchmarks/live/" = "verity/composite/device/live/"', '"tools/a/b/t.py" = "tools/c/t.py"')
+                .replace('"benchmarks.live" = "verity.composite.device.live"', '"tools.a.b.t" = "tools.c.t"'))
+    assert p.returncode == 0, p.stderr
+    assert (r / "tools/c/t.py").read_text() == src
+
+
 @pytest.mark.parametrize("text, comments", [
     ("", True), ("\n\n", True), ("# the data sheets\n", True), ("  # indented\r\n\t\n\f\n", True),
     ("# -*- coding: utf-8 -*-\n# one a GPU\n", True), ("#!/usr/bin/env python3\n", True),
