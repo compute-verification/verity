@@ -19,14 +19,15 @@ import pytest
 from verity.circuits.defs import bind
 from verity_vllm.advice import Span
 from verity_vllm.compiler.circuit import Instance
-from verity_vllm.compiler.plan import CallId, Constant, Op, Pass, Planned, Rank, StepPlan
+from verity_vllm.compiler.plan import Advised, CallId, Constant, Op, Pass, Planned, Rank, StepPlan
 from verity_vllm.compiler.programs import PROGRAMS
 from verity_vllm.configuration import CARDS, Build, Configuration, Mode, card, load
 from verity_vllm.errors import Refused
 from verity_vllm.kernels.dispatch import CHOICES, Dispatch
 from verity_vllm.kernels.kernel import Entry, Signature, Wired
 from verity_vllm.model.describe import Model, describe
-from verity_vllm.model.weights import REGIONS
+from verity_vllm.model.architectures import ARCHITECTURES
+from verity_vllm.model.weights import WALKERS
 from verity_vllm.replay.align import ITEMSIZE, Alignment, Observed, Storage, align
 from verity_vllm.replay.values import instance_values
 
@@ -42,6 +43,16 @@ UNSTATED = {GLM: ({"VLLM_USE_DEEP_GEMM": "1", "VLLM_USE_DEEP_GEMM_E8M0": "1", "V
 BEFORE = Constant(words=(), bits=0)
 """The layer's input, written before the recording began."""
 LL_BF16 = "vllm.model_executor.kernels.linear.cute_dsl.ll_bf16.ll_bf16_gemm"
+
+
+class _NoSlots:
+    """The recordings' launches have no paged port, so alignment reads no slots."""
+
+    def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
+        raise AssertionError(f"alignment read {argument} of launch {launch}")
+
+
+NO_SLOTS = _NoSlots()
 
 
 def storage(v: Sequence) -> Storage:
@@ -64,7 +75,8 @@ def configuration(name: str) -> Configuration:
     return dataclasses.replace(
         PINNED, name=name, card=card(sku, CARDS), mode=mode, world=h["world"], kv_cache_dtype="bf16", drafting=None,
         capture_sizes=(), engine=h["engine"], environment={**h["environment"], **environment}, evidence=(),
-        build=Build(vllm=PINNED.build.vllm, libraries={**PINNED.build.libraries, **libraries}),
+        build=Build(vllm=PINNED.build.vllm, libraries={**PINNED.build.libraries, **libraries},
+                    selectors=PINNED.build.selectors),
         checkpoint=dataclasses.replace(PINNED.checkpoint, repo=h["model"],
                                        config_sha512=hashlib.sha512(data).hexdigest()))
 
@@ -77,7 +89,7 @@ def at(c: Configuration, layer: int | None, tokens: int) -> Pass:
 def rows_of(c: Configuration) -> Dispatch:
     """The card's rows, unresolved against a whole model: the recordings serve one layer's MoE block."""
     return Dispatch(configuration=c, kernels={x.ops: x.kernel for x in CHOICES if (x.architecture, x.mode) == (c.card.arch, c.mode)},
-                    programs=PROGRAMS, drafter=None, regions=REGIONS)
+                    programs=PROGRAMS, drafter=None, walkers=WALKERS)
 
 
 def ffn(model: Model, c: Configuration, index: int, tokens: int) -> list[Op]:
@@ -91,7 +103,7 @@ def plan(name: str, step: int) -> tuple[StepPlan, int]:
     rank = int(re.search(r"rank(\d+)$", name)[1]) if "rank" in name else 0
     index = int(re.search(r"_l(\d+)", name)[1])
     data = (FIXTURES / "configs" / f"{CONFIGS[RECORDINGS[name]['header']['model']]}.config.json").read_bytes()
-    model = describe(data, c.checkpoint, c.world, rank)
+    model = describe(data, c.checkpoint, c.world, rank, ARCHITECTURES)
     dispatch = rows_of(c)
     rows = next(o["arguments"]["output"][2][0] for o in RECORDINGS[name]["steps"][str(step)]["observed"]
                 if o["symbol"] == "_moe_C.moe_sum.default")
@@ -170,7 +182,7 @@ CASES = [(n, s) for n in RECORDINGS for s in (0, 1)]
 @pytest.mark.parametrize(("name", "step"), CASES)
 def test_alignment_is_total_and_its_calls_are_the_folds(name: str, step: int) -> None:
     p, rank = plan(name, step)
-    alignment = align(p, rank, seen(name, step))
+    alignment = align(p, rank, seen(name, step), NO_SLOTS)
     launches = p.launches[rank]
     assert len(alignment.observed) == len(launches)
     fold = RECORDINGS[name]["fold"][str(step)]
@@ -194,7 +206,7 @@ def test_the_gate_the_recorder_did_not_hook_diverges() -> None:
     first launch is not made where it names it."""
     p, rank = plan(GLM, 1)
     with pytest.raises(Refused) as e:
-        align(p, rank, seen(GLM, 1, entry=False))
+        align(p, rank, seen(GLM, 1, entry=False), NO_SLOTS)
     assert e.value.reason == "launch-diverged" and e.value.detail.startswith("step 1 rank 0 launch 0:")
 
 
@@ -211,7 +223,7 @@ def test_a_changed_constant_diverges() -> None:
     wrong = dataclasses.replace(first, launch=dataclasses.replace(
         first.launch, signature=dataclasses.replace(sig, constants={**sig.constants, "BLOCK_SIZE_K": 32})))
     with pytest.raises(Refused, match="step 0 rank 0 launch 0: constants"):
-        align(changed(p, rank, 0, wrong), rank, seen(Q30, 0))
+        align(changed(p, rank, 0, wrong), rank, seen(Q30, 0), NO_SLOTS)
 
 
 def test_a_source_another_call_wrote_diverges() -> None:
@@ -224,14 +236,23 @@ def test_a_source_another_call_wrote_diverges() -> None:
         dataclasses.replace(x, call=dataclasses.replace(x.call, launch=1), port="weights")
         for x in launches[k].sources[0]["parts"])},))
     with pytest.raises(Refused, match=f"launch {k} call 0 port parts"):
-        align(changed(p, rank, k, wrong), rank, seen(Q30, 0))
+        align(changed(p, rank, k, wrong), rank, seen(Q30, 0), NO_SLOTS)
+
+
+def test_a_stale_read_is_held_to_nothing() -> None:
+    """A port the plan reads as advice (`Arg.stale`) aligns wherever its argument lies, unlike the read above."""
+    p, rank = plan(Q30, 0)
+    launches = p.launches[rank]
+    k = next(i for i, x in enumerate(launches) if x.operation == "all_reduce")
+    stale = dataclasses.replace(launches[k], sources=({"parts": (Advised(rows=1),)},))
+    align(changed(p, rank, k, stale), rank, seen(Q30, 0), NO_SLOTS)
 
 
 def test_a_launch_left_over_diverges() -> None:
     p, rank = plan(Q30, 1)
     short = dataclasses.replace(p, launches=tuple(x[:-1] if r == rank else x for r, x in enumerate(p.launches)))
     with pytest.raises(Refused, match="vllm.all_reduce.default is a launch the plan does not name"):
-        align(short, rank, seen(Q30, 1))
+        align(short, rank, seen(Q30, 1), NO_SLOTS)
 
 
 def test_a_shared_stream_left_on_is_refused() -> None:
@@ -258,7 +279,7 @@ def test_what_the_triton_experts_cannot_decide_is_refused(engine: dict, environm
 
 def plan_with(name: str, c: Configuration) -> None:
     data = (FIXTURES / "configs" / f"{CONFIGS[RECORDINGS[name]['header']['model']]}.config.json").read_bytes()
-    model = describe(data, c.checkpoint, c.world, 0)
+    model = describe(data, c.checkpoint, c.world, 0, ARCHITECTURES)
     Rank(rows_of(c), model, 0, 0, {}).run(ffn(model, c, 3, 4), {"x": [BEFORE] * 4},
                                                       [(0, i) for i in range(4)], (Span(request=0, start=0, length=4),))
 
@@ -270,7 +291,7 @@ class Memory:
     def __init__(self, seen: Sequence[Observed], alignment: Alignment) -> None:
         self.seen, self.alignment, self.asked = seen, alignment, []
 
-    def read(self, launch: int, argument: str, end: bool) -> np.ndarray:
+    def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
         self.asked.append((launch, argument, end))
         s = self.seen[self.alignment.observed[launch]].arguments[argument]
         return np.zeros(s.shape, dtype={1: np.uint8, 2: np.uint16, 4: np.uint32, 8: np.uint64}[ITEMSIZE[s.dtype]])
@@ -281,7 +302,7 @@ def test_values_follow_the_definition_and_leave_out_registered_inputs() -> None:
     writer's end; its output at its launch's end."""
     p, rank = plan(Q30, 0)
     observed_ = seen(Q30, 0)
-    alignment = align(p, rank, observed_)
+    alignment = align(p, rank, observed_, NO_SLOTS)
     launches = p.launches[rank]
     k = max(i for i, x in enumerate(launches) if x.launch.signature.symbol.endswith("fused_moe_kernel"))
     memory = Memory(observed_, alignment)

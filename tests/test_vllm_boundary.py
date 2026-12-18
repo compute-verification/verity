@@ -46,15 +46,8 @@ ALLOWED = {
     **dict.fromkeys(("benchmarks/network_e2e/traces/vllm_trace_plugin.py",
                      "benchmarks/network_e2e/traces/vllm_adversarial_plugin.py"),
                     "network-accounting: general plugins that record the V1 scheduler's steps, or make it hostile"),
-    **dict.fromkeys(("benchmarks/dsa_topk/dsa_topk.py", "benchmarks/dsa_topk/stress.py"),
-                    "proofs: a general plugin making the DSA indexer's top-k (_custom_ops) a function of its inputs, and "
-                    "its stress"),
-    "benchmarks/replay_ladder/topk_probe.py": "proofs: a probe of a ladder replay's DSA prefill top-k",
-    **dict.fromkeys(("benchmarks/serve_tax/rebuild.py", "benchmarks/serve_tax/replay.py", "benchmarks/serve_tax/restore.py",
-                     "benchmarks/serve_tax/servetax_plugin.py", "benchmarks/serve_tax/tp_edge.py",
-                     "benchmarks/serve_tax/tp_restore.py", "benchmarks/serve_tax/tp_state.py"),
-                    "proofs: the two-stage replay's serve tax: an engine core's drained edges, its per-rank boundary "
-                    "state and the replay from it (EngineCore, GPUModelRunner, collective_rpc)"),
+    "benchmarks/dsa_topk/stress.py": "proofs: the stress of the canonical DSA top-k (adapters/vllm/serving_kernels) "
+                                      "against vLLM's own selectors",
 }
 
 

@@ -29,7 +29,7 @@ control = "none"
 [env]
 VERITY_VLLM_BENCH_KV_RECEIPTS = "on"
 
-# A node-local checkpoint pinned by its content (`checkpoints-local.json`; its build refuses files that hash otherwise).
+# A node-local checkpoint pinned by its content.
 [preset]
 id = "llama31-8b-fp8-1gpu-bandwidth-served-reps6"
 model = "/workspace/pouw/mvp-e2e/models/llama-3.1-8b-instruct"

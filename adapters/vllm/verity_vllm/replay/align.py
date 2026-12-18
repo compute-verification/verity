@@ -1,18 +1,26 @@
 """The launches the second engine made, aligned against the plan: every call's ports located, or the first difference
-refused."""
+refused.
+
+What alignment establishes, rank by rank: each launch is the planned one (symbol, entry, constants, warps, grid); each
+port lies in its argument as its view says; each input piece that is an output of this step and rank is read where its
+writer wrote it, unchanged since (through copies and views); and an input of registered weights is written by no launch
+of the step. It does not compare an input piece of another kind (tokens, constants, padding, carried rows, another rank's
+outputs) with anything: those values reach a block from the replay's memory, and the emitted tokens are the check on
+them."""
 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from functools import cache
+from functools import cache, partial
+from typing import Protocol
 
 import numpy as np
 
-from ..compiler.plan import CallId, Output, Planned, Source, StepPlan
+from ..compiler.plan import CallId, Output, Planned, Source, StepPlan, Weights
 from ..errors import Refused
-from ..kernels.kernel import Arg, Entry, Rows, ViewRule, Window
+from ..kernels.kernel import Arg, Entry, Paged, Rows, ViewRule, Window
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -38,6 +46,13 @@ class Observed:
     warps: int | None
     grid: tuple[int, ...]
     arguments: Mapping[str, Storage]
+
+
+class Reader(Protocol):
+    def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
+        """Argument ``argument`` of rank ``rank``'s observed launch ``launch`` (the index of the planned launch it aligns
+        with) as it was when that launch began (False) or ended (True), in its shape, words of its element's width."""
+        ...
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -81,6 +96,10 @@ COPIES: Mapping[str, tuple[str, str]] = {
 METADATA = frozenset({"aten._local_scalar_dense", "aten.item", "aten.sym_size", "aten.sym_numel", "aten.record_stream"})
 
 
+Slots = Callable[[str], np.ndarray]
+"""A launch's argument, by name, at its start: where a paged port's slots are read."""
+
+
 @dataclass(frozen=True)
 class _Write:
     """What the storage map knows of a region: written as output ``port`` of ``call``, copied from ``source``, or
@@ -93,10 +112,10 @@ class _Write:
     what: str
 
 
-def align(plan: StepPlan, rank: int, seen: Sequence[Observed]) -> Alignment:
-    """Pair ``seen`` with rank ``rank``'s planned launches in order, holding each to its signature and each wired
-    port to the storage its writer wrote, through aliasing views. Refused ``launch-diverged`` naming the step, rank and
-    launch of the first difference, or a launch left over on either side."""
+def align(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader) -> Alignment:
+    """Pair ``seen`` with rank ``rank``'s planned launches in order and hold each as the module docstring says, a paged
+    port's slots read from ``reader``. Refused ``launch-diverged`` naming the step, rank and launch of the first
+    difference, or a launch left over on either side; ``no-kernel`` for a port in slots its launch does not locate."""
     planned = plan.launches[rank]
     log: list[_Write] = []
     ports: dict[CallId, dict[str, tuple[Storage, ...]]] = {}
@@ -108,13 +127,18 @@ def align(plan: StepPlan, rank: int, seen: Sequence[Observed]) -> Alignment:
         if len(observed) == len(planned):
             raise Refused("launch-diverged", f"{where}: {op.symbol} is a launch the plan does not name")
         _signature(planned[len(observed)], op, where)
-        _bind(plan, rank, len(observed), planned[len(observed)], op, log, ports, where)
+        k = len(observed)
+        _bind(plan, rank, k, planned[k], op, partial(_slots, reader, rank, k), log, ports, where)
         observed.append(index)
     if len(observed) < len(planned):
         k = len(observed)
         raise Refused("launch-diverged", f"step {plan.step} rank {rank} launch {k}: "
                                          f"{planned[k].launch.signature.symbol} was planned and not made")
     return Alignment(step=plan.step, rank=rank, ports=ports, observed=tuple(observed))
+
+
+def _slots(reader: Reader, rank: int, launch: int, argument: str) -> np.ndarray:
+    return reader.read(rank, launch, argument, False)
 
 
 def computes(op: Observed) -> bool:
@@ -173,7 +197,7 @@ def _signature(planned: Planned, op: Observed, where: str) -> None:
             raise Refused("launch-diverged", f"{where}: {field} {got!r} where the plan names {want!r}")
 
 
-def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, op: Observed, log: list[_Write],
+def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, op: Observed, slots: Slots, log: list[_Write],
           ports: dict[CallId, dict[str, tuple[Storage, ...]]], where: str) -> None:
     """Locate every port of the launch's calls, hold each input to its sources, then enter the launch's writes."""
     sig = planned.launch.signature
@@ -185,13 +209,13 @@ def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, op: Observed, log
         for port, place in call.inputs.items():
             pieces = sources[port]
             if isinstance(place, Arg):
-                held = _place(place, call.rows, op, where, port, repeat=False)
+                held = _place(place, call.rows, op, slots, where, port, repeat=False)
                 _hold(held, pieces, plan, rank, log, ports, f"{where} call {c} port {port}")
-                views[port] = _place(place, call.rows, op, where, port, repeat=True)
+                views[port] = _place(place, call.rows, op, slots, where, port, repeat=True)
             else:
                 views[port] = _wired(pieces, plan, rank, ports, f"{where} call {c} port {port}")
         for port, place in call.outputs.items():
-            views[port] = _place(place, call.rows, op, where, port, repeat=True)
+            views[port] = _place(place, call.rows, op, slots, where, port, repeat=True)
         found.append((cid, views))
     for name in (*sig.writes, *sig.scratch):
         log.append(_Write(_need(op.arguments, name, op, where), None, "", None, f"{sig.symbol} {name}"))
@@ -201,11 +225,24 @@ def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, op: Observed, log
         ports[cid] = views
 
 
-def _place(place: Arg, rows: range | None, op: Observed, where: str, port: str, *,
+def _place(place: Arg, rows: range | None, op: Observed, slots: Slots, where: str, port: str, *,
            repeat: bool) -> tuple[Storage, ...]:
     """The storages of ``place`` in ``op``'s arguments, each held to ``place.view``; a window's rows repeated only
-    with ``repeat``, as the port reads them, and once each as its sources name them without."""
+    with ``repeat``, as the port reads them, and once each as its sources name them without; a paged port's a storage
+    a row, of one row."""
     s = _need(op.arguments, place.argument, op, where)
+    if isinstance(place.view, Paged):
+        out = []
+        for block, lo, hi in pages(place, rows, s.shape, slots(place.view.slots), f"{where} port {port}"):
+            inside = replace(s, offset=s.offset + block * s.strides[0], shape=s.shape[1:], strides=s.strides[1:])
+            row = _sub(inside, lo, hi)
+            if row is None:
+                raise Refused("launch-diverged", f"{where} port {port}: a row of {place.argument} is no strided view")
+            out.append(replace(row, shape=(1, *row.shape), strides=(0, *row.strides)))
+        return tuple(out)
+    if place.view is ViewRule.UNLOCATED:
+        raise Refused("no-kernel", f"{where} port {port}: {place.argument} is a KV cache whose slots the launch does not "
+                                   "locate")
     if isinstance(place.rows, tuple):
         chosen = [(_window(s, w, f"{where} port {port}"), w.repeat) for w in place.rows]
     elif place.rows is Rows.PER_TOKEN and rows is not None:
@@ -220,9 +257,48 @@ def _place(place: Arg, rows: range | None, op: Observed, where: str, port: str, 
     return tuple(_repeat(t, k if repeat else 1) if k else t for t, k in chosen)
 
 
+def pages(place: Arg, rows: range | None, shape: Sequence[int], slots: np.ndarray,
+          where: str) -> list[tuple[int, int, int]]:
+    """A paged port's rows (`kernel.Paged`), each ``(block, first, end)``: its elements' range in its block's elements
+    in index order, ``slots`` the content of the paged view's slot argument. Refused ``launch-diverged`` for a row
+    outside the argument, a slot or table entry outside the cache, or rows of another form."""
+    paged = place.view
+    assert isinstance(paged, Paged)
+    if len(shape) <= paged.dim or paged.dim < 1:
+        raise Refused("launch-diverged", f"{where}: {place.argument} of shape {tuple(shape)} has no slot dimension "
+                                         f"{paged.dim}")
+    size, inner = shape[paged.dim], math.prod(shape[1:])
+    found: list[tuple[int, int, int, int]] = []
+    if isinstance(place.rows, tuple):
+        table = slots.reshape(slots.shape[0], -1) if slots.ndim else slots.reshape(1, 1)
+        if len(place.rows) != len(paged.tables):
+            raise Refused("launch-diverged", f"{where}: {len(place.rows)} windows over {len(paged.tables)} table rows")
+        for w, at in zip(place.rows, paged.tables, strict=True):
+            if len(w.start) != 2 or w.order != (0, 1) or w.repeat != 1 or w.start[1] + w.size[1] > paged.width \
+                    or not 0 <= at < table.shape[0] or (w.start[0] + w.size[0] - 1) // size >= table.shape[1]:
+                raise Refused("launch-diverged", f"{where}: window {w} of table row {at} outside {place.argument}'s "
+                                                 f"rows of {paged.width} or its table of shape {table.shape}")
+            found += [(int(table[at, p // size]), p % size, w.start[1], w.size[1])
+                      for p in range(w.start[0], w.start[0] + w.size[0])]
+    elif place.rows is Rows.PER_TOKEN and rows is not None:
+        flat = slots.ravel()
+        if rows.stop > len(flat):
+            raise Refused("launch-diverged", f"{where}: rows {rows} past the {len(flat)} slots of {paged.slots}")
+        found += [(int(flat[t]) // size, int(flat[t]) % size, 0, paged.width) for t in rows]
+    else:
+        raise Refused("launch-diverged", f"{where}: a paged port's rows are a slot mapping's or windows of a block "
+                                         "table")
+    out = []
+    for block, place_in, column, width in found:
+        lo = paged.start + place_in * paged.stride + column
+        if not 0 <= block < shape[0] or lo + width > inner:
+            raise Refused("launch-diverged", f"{where}: slot {block * size + place_in} outside {place.argument} of "
+                                             f"shape {tuple(shape)}")
+        out.append((block, lo, lo + width))
+    return out
+
+
 def _laid_out(s: Storage, view: ViewRule) -> bool:
-    if view is ViewRule.PAGED:
-        return True
     dims = list(zip(s.shape, s.strides, strict=True))
     if view is ViewRule.ROW_MAJOR:
         dims = dims[1:]
@@ -281,19 +357,51 @@ def _wired(pieces: tuple[Source, ...], plan: StepPlan, rank: int,
 
 def _hold(views: tuple[Storage, ...], pieces: tuple[Source, ...], plan: StepPlan, rank: int, log: list[_Write],
           ports: Mapping[CallId, Mapping[str, tuple[Storage, ...]]], where: str) -> None:
-    """Hold an input's storages to its `Output` pieces of this step and rank: element by element where every piece is
-    one, else each such piece's storage among the input's."""
+    """Hold an input's storages to its pieces: registered weights to no write of the step; where every piece is an
+    output, each of this step and rank element by element at its place, in an argument that holds every piece (another
+    rank's passed over at its rows) or only this rank's (a collective's own part); else each output piece of this step
+    and rank among the storage read."""
+    if all(isinstance(p, Weights) for p in pieces):
+        for v in views:
+            if any(e.storage.allocation == v.allocation and _overlaps(_runs(e.storage), _runs(v)) for e in log):
+                raise Refused("launch-diverged", f"{where}: reads registered weights a launch of this step wrote")
+        return
     local = [p for p in pieces if _local(p, plan, rank)]
     if not local:
         return
-    if len(local) == len(pieces):
-        for got, want, piece in _zip(views, _expected(pieces, ports, where), where):
-            _live(got, want, piece, log, where)
+    if all(isinstance(p, Output) for p in pieces):
+        want: list[tuple[Storage, Output] | int] = []
+        width = None
+        for piece in pieces:
+            assert isinstance(piece, Output)
+            if _local(piece, plan, rank):
+                mine = _expected((piece,), ports, where)
+                want.extend(mine)
+                width = sum(_numel(x) for x, _ in mine) // _rows_of(plan, piece, where)
+            else:
+                want.append(_rows_of(plan, piece, where))
+        assert width is not None
+        if sum(map(_numel, views)) == sum(_numel(x[0]) for x in want if isinstance(x, tuple)):
+            want = [x for x in want if isinstance(x, tuple)]
+        for got, w, piece in _zip(views, [x if isinstance(x, tuple) else x * width for x in want], where):
+            _live(got, w, piece, log, where)
         return
-    for want, piece in _expected(tuple(local), ports, where):
-        if not _contains(_union([_runs(v) for v in views if v.allocation == want.allocation]), _runs(want)):
+    for w, piece in _expected(tuple(local), ports, where):
+        if not _contains(_union([_runs(v) for v in views if v.allocation == w.allocation]), _runs(w)):
             raise Refused("launch-diverged", f"{where}: {piece.port} of {piece.call} is not among the storage read")
-        _live(want, want, piece, log, where)
+        _live(w, w, piece, log, where)
+
+
+def _rows_of(plan: StepPlan, piece: Output, where: str) -> int:
+    """The rows ``piece`` names: its own, or its writer's call's."""
+    if piece.rows is not None:
+        return piece.rows.stop - piece.rows.start
+    c = piece.call
+    rows = plan.launches[c.rank][c.launch].launch.calls[c.call].rows
+    if rows is None:
+        raise Refused("launch-diverged", f"{where}: reads {piece.port} of {piece.call}, a value of no rows, beside "
+                                         "others")
+    return len(rows)
 
 
 def _live(got: Storage, want: Storage, piece: Output, log: list[_Write], where: str) -> None:
@@ -364,26 +472,29 @@ def _sub(s: Storage, lo: int, hi: int) -> Storage | None:
     return None
 
 
-def _zip(got: Sequence[Storage], want: Sequence[tuple[Storage, Output]],
+def _zip(got: Sequence[Storage], want: Sequence[tuple[Storage, Output] | int],
          where: str) -> list[tuple[Storage, Storage, Output]]:
-    """``got`` and ``want`` cut at each other's boundaries into pairs of equal element counts."""
-    if sum(map(_numel, got)) != sum(_numel(s) for s, _ in want):
+    """``got`` and ``want`` cut at each other's boundaries into pairs of equal element counts; a count in ``want``
+    passes over that many elements of ``got``."""
+    sizes = [w if isinstance(w, int) else _numel(w[0]) for w in want]
+    if sum(map(_numel, got)) != sum(sizes):
         raise Refused("launch-diverged", f"{where}: reads {sum(map(_numel, got))} elements where its sources hold "
-                                         f"{sum(_numel(s) for s, _ in want)}")
+                                         f"{sum(sizes)}")
     out: list[tuple[Storage, Storage, Output]] = []
     i = j = a = b = 0
     while i < len(got) and j < len(want):
-        g, (w, piece) = got[i], want[j]
-        n = min(_numel(g) - a, _numel(w) - b)
-        x, y = _sub(g, a, a + n), _sub(w, b, b + n)
-        if x is None or y is None:
-            raise Refused("launch-diverged", f"{where}: a source's elements are no strided view of {g if x is None else w}")
-        if n:
-            out.append((x, y, piece))
+        g, w = got[i], want[j]
+        n = min(_numel(g) - a, sizes[j] - b)
+        if not isinstance(w, int) and n:
+            x, y = _sub(g, a, a + n), _sub(w[0], b, b + n)
+            if x is None or y is None:
+                raise Refused("launch-diverged", f"{where}: a source's elements are no strided view of "
+                                                 f"{g if x is None else w[0]}")
+            out.append((x, y, w[1]))
         a, b = a + n, b + n
         if a == _numel(g):
             i, a = i + 1, 0
-        if b == _numel(w):
+        if b == sizes[j]:
             j, b = j + 1, 0
     return out
 

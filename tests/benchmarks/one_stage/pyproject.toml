@@ -73,8 +73,7 @@ parts = 7
 # cells of a network certifier run its tests drive tick by tick (`test_network_attester_serve._run`).
 # `benchmarks/one_stage/interfaces/verity_e2e_demo`: served_verdicts' block record (`block_record`, its schema and the census's
 # reference deployment it reads) and its bundle and registration fixtures; `benchmarks/prove_path/records_audit.py`: a5's
-# records audit. `adapters/vllm/tools/served_run/serve_load.py`: served_verdicts' varied load, sent by the adapter's one
-# sender (`adapters/vllm/verity_vllm`), whose timings file its tests read.
+# records audit.
 # `verity/protocols/accounting/memory/poub/attester/live_verifier/host.py`: the compose gate, which `gate-compose`'s tests
 # send a hand-off through.
 # `test_served_pearlplus_lean`: served_pearlplus.sh's Lean step (`served_passes.py lean`) on the pouw suite's toy passes
@@ -91,7 +90,6 @@ parts = 7
 # and the discharges of its premises, each at the statement whose hypotheses and antecedents it names (`RESTS_ON`,
 # `DISCHARGES`), which the locks record by digest and no other way.
 # block_record derives the record's subprotocols from onsite's configuration
-# `adapters/vllm/workloads/SHA256SUMS`: the workloads' digests verity_vllm's config reads as the served window's circuit loads
 # the serve step's reach walks `verity_vllm.serves`, whose door imports the input datasets
 inputs = ["tests/verity/circuits/stand_in.py", "library/datasets/input_datasets", "tests/verity/protocols/proof/flock/prover/lean/TmplUnit.lean",
  "benchmarks/runs/onsite_full.toml",
@@ -122,7 +120,7 @@ inputs = ["tests/verity/circuits/stand_in.py", "library/datasets/input_datasets"
           "benchmarks/numerical/python/verity_numerical/bench/__init__.py",
           "verity/protocols/proof/flock/prover/python/verity_flock/input_sets.py",
           "verity/protocols/proof/flock/prover/python/verity_flock/subcircuit_templates.py",
-          "verity/protocols/policy/training_detection/inference_only/verifier/lean/lakefile.toml", "adapters/vllm/verity_vllm", "adapters/vllm/workloads/SHA256SUMS",
+          "verity/protocols/policy/training_detection/inference_only/verifier/lean/lakefile.toml", "adapters/vllm/verity_vllm",
           "benchmarks/kernels/machine.py", "benchmarks/harness/setup/pearl_c_sm90.sh",
           "adapters/torch/verity_torch", "benchmarks/network_traces",
           "benchmarks/pous/p2_v1",
@@ -132,7 +130,7 @@ inputs = ["tests/verity/circuits/stand_in.py", "library/datasets/input_datasets"
           "verity/protocols/accounting/memory/poub/prover/p2_stage/layout.py", "verity/protocols/accounting/memory/poub/prover/p2_stage/stage.py",
           "verity/protocols/accounting/memory/poub/attester/live_verifier/host.py", "tools/verity/cli/verity_cli/settings.py",
           "adapters/vllm/manifests/checkpoints.json", "adapters/vllm/manifests/checkpoints-int8.json",
-          "adapters/vllm/manifests/checkpoints-local.json", "benchmarks/one_stage", "library/circuits"]
+          "benchmarks/one_stage", "library/circuits"]
 
 # What these test files read that their source doesn't name (a tree a test walks, a module it loads by a name it computes,
 # what a program it starts reads): the graph's test-file tasks are keyed on it.

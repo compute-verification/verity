@@ -218,7 +218,7 @@ def test_after_a_landing_the_declarations_command_starts_detached_on_the_commit(
 
 
 def test_the_after_landing_command_runs_in_a_worktree_of_the_landed_commit_that_goes_when_it_ends(tmp_path):
-    """Drive's queue clone is reset and cleaned every tick, so a `post_train.py` started there would lose the `.venv` `uv run`
+    """Drive's queue clone is reset and cleaned every tick, so a command started there would lose the `.venv` `uv run`
     made there; the command gets a tree of its own, which the caller's checkout moving can't touch."""
     repo, rec = tmp_path / "repo", tmp_path / "rec"
     (repo / "mytools").mkdir(parents=True)
@@ -338,7 +338,7 @@ def _land(tmp_path: Path, *names: str) -> str:
 
 
 def test_the_steps_after_a_landing_follow_origins_main_from_the_marker_once(tmp_path, monkeypatch, capsys):
-    """Each landing's steps (the spec DM, node 1's mirror, `post_train.py`, the merge thread, the labels) run once over what
+    """Each landing's steps (the spec DM, node 1's mirror, the after-landing command, the merge thread, the labels) run once over what
     reached origin's main since the marker, however it got there; a remote with no marker yet only gets one."""
     repo, _gh, _tips, merge = _world(tmp_path)
     ran = _steps(monkeypatch)
@@ -353,8 +353,7 @@ def test_the_steps_after_a_landing_follow_origins_main_from_the_marker_once(tmp_
 
 
 def test_the_after_landing_command_gets_the_attempt_drive_landed_the_tip_on(tmp_path, monkeypatch):
-    """`post_train.py` would refuse every landing drive makes with deferred steps, since none has a passed check in the store
-    yet; drive's `runs` names the attempt of the tip it pushed, and `after_land` gets it.  A tip it doesn't name gets none."""
+    """Drive's `runs` names the attempt of the tip it pushed, and `after_land` gets it.  A tip it doesn't name gets none."""
     origin, repo = tmp_path / "origin.git", tmp_path / "repo"
     _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
     _git(tmp_path, "clone", "-q", str(origin), str(repo))

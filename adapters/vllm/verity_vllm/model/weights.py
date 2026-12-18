@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from ..errors import Refused
-from .architectures import ARCHITECTURES
 from .describe import MLP, Attention, Layer, Model, MoE, SparseMLA, expert_block
 
 Bits = Literal[8, 16, 32]
@@ -132,7 +131,7 @@ def _moe(w: Walk, i: int, f: MoE) -> Iterator[Role]:
             yield role, i, b, e * leaves
 
 
-REGIONS: Mapping[str, Walker] = {"gqa": _gqa, "sparse_mla": _sparse_mla, "mlp": _mlp, "moe": _moe}
+WALKERS: Mapping[str, Walker] = {"gqa": _gqa, "sparse_mla": _sparse_mla, "mlp": _mlp, "moe": _moe}
 """Each block kind's regions, by its ``kind``."""
 
 
@@ -177,7 +176,7 @@ def _walk(model: Model, layout: Callable[[str], ScaleLayout], walkers: Mapping[s
 def parameter(model: Model, role: str, layer: int | None) -> str:
     """vLLM's name of ``role`` (a key of the architecture's parameters; ``_scales`` after an FP8 linear's role for its
     scales; ``draft.`` before a draft layer's role) at decoder layer ``layer``, None for the model's own."""
-    names = ARCHITECTURES[model.architecture].parameters
+    names = model.parameters
     base = role.removeprefix("draft.").removesuffix("_scales")
     if role.startswith("draft."):
         prefix = names["draft"]
@@ -189,8 +188,7 @@ def parameter(model: Model, role: str, layer: int | None) -> str:
     return name + "_scale_inv" if role.endswith("_scales") else name
 
 
-def regions(model: Model, layout: Callable[[str], ScaleLayout],
-            walkers: Mapping[str, Walker] = REGIONS) -> tuple[Region, ...]:
+def regions(model: Model, layout: Callable[[str], ScaleLayout], walkers: Mapping[str, Walker]) -> tuple[Region, ...]:
     """Every region of ``model``'s rank, in a fixed order, each block's by its kind's walker in ``walkers``, an FP8
     weight's scales in ``layout`` of the weight's parameter; the same for every epoch."""
     return tuple(Region(name=f"r{model.rank}/{p}", rank=model.rank, parameter=p, leaf_bits=bits, leaves=leaves)

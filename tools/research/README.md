@@ -139,8 +139,7 @@ A tool's declaration may name result steps a change needs by path (`Tool.merge_r
 the target's checkout, `merge.required_steps`): `!` patterns leave paths out (`!README.md`: every file of that name under the
 prefixes). `check` requires `lean-agreement` for `verity/protocols/proof/flock/`'s `prover/`, `pod/`, `agreement/`,
 `verifier/` and `tool.py`, less README.md and PROTOCOL.md. It may also name what runs after a landing (`Tool.after_land`, an
-argv), started detached on the landed commit; `check`'s is its `post_train.py`, the vLLM regression's manifest rebuilds,
-which label the landing's check attempt.
+argv), started detached on the landed commit.
 
 `research queue` is the merge queue. Its loop, the verified queue (`research queue vqueue`, ci's: `vqueue_loop.py`,
 policy `vqueue.py`), merges the PRs ready to land onto `main` as candidates (`queue/<sha12>`, one `Queue: #N` merge each),

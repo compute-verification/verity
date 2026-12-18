@@ -6,7 +6,7 @@ import functools
 import importlib
 import inspect
 import weakref
-from collections.abc import Callable, Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import TracebackType
 from typing import Any
@@ -17,12 +17,9 @@ from torch.utils._python_dispatch import TorchDispatchMode
 
 from ..errors import Refused
 from ..kernels.kernel import Entry
-from ..recorder import hooks
+from ..recorder.hooks import HookSite
 from .align import ALLOCATIONS, Observed, Storage, computes
 from .values import Moment
-
-TRITON = ("triton.runtime.jit", "JITFunction.run")
-"""Where every direct Triton launch passes, with its arguments, grid and options."""
 
 _WORDS = {1: np.uint8, 2: np.uint16, 4: np.uint32, 8: np.uint64}
 _UNNAMED = (torch.device, torch.layout, torch.memory_format)
@@ -39,9 +36,10 @@ class _Frame:
 
 
 class Observer:
-    """While entered on rank ``rank``, records in order each launch that computes inside a phase of ``build``'s hook
-    sites, and copies each argument at each moment ``keep`` names. Refused ``hook-site-missing`` on entry where a site
-    of ``build`` is not on the installed vLLM, before anything is wrapped.
+    """While entered on rank ``rank``, records in order each launch that computes inside a phase of ``sites`` (one
+    build's), and copies each argument at each moment ``keep`` names; ``triton`` is the module and attribute every
+    direct Triton launch passes, with its arguments, grid and options. Refused ``hook-site-missing`` on entry where a
+    site is not on the installed vLLM, before anything is wrapped.
 
     A dispatcher op is spelled ``namespace.name.overload``, a Triton launch by its function's module and qualified name,
     a Python entry by its site's module and attribute. An argument is named as the op's schema or the function's
@@ -51,8 +49,8 @@ class Observer:
     launch alone; inside a Python entry nothing but the entry is observed. A moment's launch counts only the observed
     operations that compute (`align.computes`), so it is the index of the planned launch it aligns with."""
 
-    def __init__(self, build: str, rank: int, keep: Collection[Moment]) -> None:
-        self._build, self._rank, self._keep = build, rank, frozenset(keep)
+    def __init__(self, sites: Sequence[HookSite], triton: tuple[str, str], rank: int, keep: Collection[Moment]) -> None:
+        self._sites, self._triton, self._rank, self._keep = sites, triton, rank, frozenset(keep)
         self._launches: list[Observed] = []
         self._computed = 0
         self._kept: dict[Moment, np.ndarray] = {}
@@ -65,13 +63,13 @@ class Observer:
         self._restore: list[Callable[[], None]] = []
 
     def __enter__(self) -> Observer:
-        sites = [s for s in hooks.SITES if s.build == self._build and s.kind in ("phase", "entry", "reenter")]
+        sites = [s for s in self._sites if s.kind in ("phase", "entry", "reenter")]
         if not any(s.kind == "phase" for s in sites):
-            raise Refused("hook-site-missing", f"build {self._build} names no phase the replay observes")
+            raise Refused("hook-site-missing", "the build names no phase the replay observes")
         found = {(s.module, s.attribute): _resolve(s.module, s.attribute) for s in sites}
-        run_owner, run = _resolve(*TRITON)
+        run_owner, run = _resolve(*self._triton)
         if not {"grid", "warmup"} <= set(inspect.signature(run).parameters):
-            raise Refused("hook-site-missing", f"{'.'.join(TRITON)} takes no grid and warmup")
+            raise Refused("hook-site-missing", f"{'.'.join(self._triton)} takes no grid and warmup")
         for s in sites:
             owner, original = found[s.module, s.attribute]
             if s.kind == "reenter":
@@ -79,7 +77,7 @@ class Observer:
                 continue
             wrapper = self._phase(original) if s.kind == "phase" else self._entry(f"{s.module}.{s.attribute}", original)
             self._swap(owner, s.attribute.rpartition(".")[2], wrapper)
-        self._swap(run_owner, TRITON[1].rpartition(".")[2], self._triton(run))
+        self._swap(run_owner, self._triton[1].rpartition(".")[2], self._launch(run))
         return self
 
     def __exit__(self, kind: type[BaseException] | None, error: BaseException | None, trace: TracebackType | None) -> None:
@@ -146,7 +144,7 @@ class Observer:
                 self._entries -= 1
         return entry
 
-    def _triton(self, run: Callable[..., Any]) -> Callable[..., Any]:
+    def _launch(self, run: Callable[..., Any]) -> Callable[..., Any]:
         @functools.wraps(run)
         def launch(jit: Any, *args: Any, grid: Any, warmup: bool, **kwargs: Any) -> Any:
             if warmup or not self._active or self._entries:

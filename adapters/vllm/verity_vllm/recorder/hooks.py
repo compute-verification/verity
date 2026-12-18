@@ -6,7 +6,7 @@ import importlib.abc
 import importlib.machinery
 import importlib.util
 import sys
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from types import ModuleType
 from typing import Any, Literal
@@ -35,6 +35,8 @@ _DSA = "vllm.models.deepseek_v32.attention"
 _RUNNER = "vllm.v1.worker.gpu.model_runner"
 _ATTENTION = "vllm.model_executor.layers.attention.attention"
 _MOE = "vllm.model_executor.layers.fused_moe.runner.moe_runner"
+# imports the extension that registers the `_C` ops, so its `torch.ops._C` holds them once it has run
+_CUDA = "vllm.platforms.cuda"
 
 
 def _at(role: str, module: str, attribute: str, kind: Literal["around", "pin", "phase", "entry", "reenter"]) -> HookSite:
@@ -54,6 +56,10 @@ SITES: tuple[HookSite, ...] = (
     _at("nccl-communicator", "vllm.distributed.device_communicators.pynccl", "PyNcclCommunicator.__init__", "pin"),
     _at("nccl-all-reduce", "vllm.distributed.device_communicators.cuda_communicator", "CudaCommunicator.all_reduce",
         "pin"),
+    _at("dsa-topk-prefill", _CUDA, "torch.ops._C.top_k_per_row_prefill", "pin"),
+    _at("dsa-topk-decode", _CUDA, "torch.ops._C.top_k_per_row_decode", "pin"),
+    _at("dsa-topk-persistent", _CUDA, "torch.ops._C.persistent_topk", "pin"),
+    _at("dsa-topk-cooperative", _CUDA, "torch.ops._C.cooperative_topk", "pin"),
     _at("dsa-norm-rope", _DSA, "fused_norm_rope", "pin"),
     _at("dsa-forward", _DSA, "DeepseekV32Attention.forward", "pin"),
     _at("dsa-eager", _DSA, "DeepseekV32Attention._sparse_indexer_and_attn", "pin"),
@@ -76,25 +82,25 @@ SITES: tuple[HookSite, ...] = (
 """Every site; no two share a build and a role."""
 
 
-def site(build: str, role: str) -> HookSite:
-    """The site of ``role`` at ``build``. Refused ``hook-site-missing`` where `SITES` lists none."""
-    for s in SITES:
+def site(sites: Sequence[HookSite], build: str, role: str) -> HookSite:
+    """The site of ``role`` at ``build`` among ``sites``. Refused ``hook-site-missing`` where they hold none."""
+    for s in sites:
         if s.build == build and s.role == role:
             return s
     raise Refused("hook-site-missing", f"no site of role {role} at vLLM {build}")
 
 
-def install(build: str, wrappers: Mapping[str, Callable[[Any], Any]]) -> Callable[[], None]:
-    """Replace the site of each role of ``wrappers`` at ``build`` with ``wrappers[role](original)``; the returned
-    function restores them. A site's module that is not yet imported is wrapped when it is, before any of its callers
+def install(sites: Sequence[HookSite], build: str, wrappers: Mapping[str, Callable[[Any], Any]]) -> Callable[[], None]:
+    """Replace the site among ``sites`` of each role of ``wrappers`` at ``build`` with ``wrappers[role](original)``; the
+    returned function restores them. A site's module that is not yet imported is wrapped when it is, before any of its callers
     runs. Refused ``hook-site-missing`` naming the module and attribute: before anything is wrapped for an imported
     module, at its import for one imported later. Nothing is hooked at import of this module."""
-    sites = [site(build, role) for role in wrappers]
-    for s in sites:
+    found = [site(sites, build, role) for role in wrappers]
+    for s in found:
         if s.module in sys.modules:
             _owner(sys.modules[s.module], s)
     undo: list[Callable[[], None]] = []
-    for s in sites:
+    for s in found:
         if s.module in sys.modules:
             undo.append(_wrap(sys.modules[s.module], s, wrappers[s.role]))
         else:
@@ -108,11 +114,11 @@ def install(build: str, wrappers: Mapping[str, Callable[[Any], Any]]) -> Callabl
     return restore
 
 
-def in_force(build: str, roles: Iterable[str]) -> bool:
-    """Whether every site of ``roles`` at ``build`` is wrapped in this process, or waits for its module, which the
+def in_force(sites: Sequence[HookSite], build: str, roles: Iterable[str]) -> bool:
+    """Whether every site among ``sites`` of ``roles`` at ``build`` is wrapped in this process, or waits for its module, which the
     installed packages hold, to be imported."""
     for role in roles:
-        s = site(build, role)
+        s = site(sites, build, role)
         module = sys.modules.get(s.module)
         if module is not None:
             owner, name = _owner(module, s)

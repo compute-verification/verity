@@ -34,6 +34,7 @@ from types import SimpleNamespace
 
 import torch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "adapters" / "vllm" / "serving_kernels" / "dsa_topk"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dsa_topk
 

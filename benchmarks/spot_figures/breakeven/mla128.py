@@ -28,10 +28,9 @@ from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
 #: the serve plan's requests, a line each: `prompt` and `output` tokens, and on a long request that repeats an earlier
-#: one's prefix the whole blocks of `PLAN_BLOCK` tokens the two share (`benchmarks/serve_tax/prefix_plan.py`)
-PLAN = ROOT / "benchmarks/serve_tax/prefix_plan.jsonl"
+#: one's prefix the whole blocks of `PLAN_BLOCK` tokens the two share (`prefix_plan.py`)
+PLAN = Path(__file__).resolve().parent / "prefix_plan.jsonl"
 PLAN_BLOCK = 64
 #: the keys a row reads at most (the indexer's top-k width) and the H200's SMs, which set a launch's split counts
 TOPK, SMS = 2048, 132

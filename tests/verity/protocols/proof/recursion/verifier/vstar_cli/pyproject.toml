@@ -21,7 +21,7 @@ inputs = ["verity/lean_process.py", "verity/protocols/proof/flock/prover/python"
           # `recursive/` (`vstar-recursive`, test_vstar_recursive) also requires the interface, the one-stage audit and LMS
           "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/protocols/lake-manifest.json", "verity/runtime/lean", "verity/protocols/proof/recursion/verifier/lean", "verity/protocols/proof/spot/verifier/lean", "verity/commitments/lms/lean",
           # `research data fetch`, which test_vstar_recursive runs under VERITY_VSTAR_RECURSIVE_DATA=fetch
-          "tools/research/src/research", "adapters/vllm/verity_vllm/base/private_names.json",
+          "tools/research/src/research", "tools/research/src/research/store/private_names.json",
           "verity/circuits/ops", "verity/circuits/silicon", "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/proof/spot/__init__.py", "verity/protocols/proof/spot/verifier/challenger/__init__.py",
           "library/circuits/op_circuits/__init__.py", "verity/protocols/proof/recursion/verifier/vstar_cli"]
 # Each test builds what it runs (`verity_difftest.build`, one at a time across processes) and opens its own server, so the

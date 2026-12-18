@@ -31,7 +31,7 @@ QUEUE=/root/.research/queue/verity
 CONF=/root/.config/verity
 TICK=/root/drive-tick.lock
 # TMPDIR is on the volume: a candidate's check.py --record holds ~8 GiB in check-lean-deps-* at its peak, which took the pod's 20 GiB
-# root overlay to 95%. post_train.py's lock is under it too (tempfile.gettempdir()), so change it only between ticks.
+# root overlay to 95%.
 # A candidate's checkout (~430 MB) is on the container disk ($TRAIN_TREES): on the volume, uv and Python's imports from it left
 # check.py in NFS waits for minutes, and launches registered no run. `prune_trees` removes one an hour after its last
 # change once no process runs in it, so a few an hour stay a few GB.

@@ -19,10 +19,10 @@ from .compiler.epoch import Compiler, digest
 from .compiler.plan import CallId, registered
 from .configuration import Configuration
 from .errors import Refused
-from .kernels.dispatch import Dispatch
-from .model.describe import describe
+from .extensions import Extensions
+from .model.describe import Model
 from .model.weights import Region
-from .recorder.boundary import read_boundary, read_rows
+from .recorder.boundary import INDEX, read_boundary, read_rows
 from .recorder.pins import cover, required
 from .replay.align import align
 from .replay.engine import SecondEngine
@@ -43,29 +43,42 @@ class RegistrationInputs:
     regions: tuple[Region, ...]
 
 
-class Adapter:
-    """vLLM serving ``configuration`` from the checkpoint in ``checkpoint``, recording its epochs in ``store``;
-    ``second_engine`` builds the engine that replays a block from the served engine's header. Refused here, before
-    serving, for a model the configuration cannot compile or a pin its kernels name that serving cannot arm."""
+SecondEngineOf = Callable[[Header, Configuration, Extensions], SecondEngine]
 
-    def __init__(self, configuration: Configuration, store: Path, checkpoint: Path,
-                 second_engine: Callable[[Header, Configuration], SecondEngine], advice_bits: int) -> None:
+
+class Adapter:
+    """vLLM serving ``configuration`` from the checkpoint in ``checkpoint``, recording its epochs in ``store``, with
+    the package's registries and ``extensions``' entries (`extensions.DEFAULT` for the package's alone);
+    ``second_engine`` builds the engine that replays a block from the served engine's header. ``models`` are the
+    model's ranks. Refused here, before serving, for a build with no vLLM API, a model the configuration does not
+    describe, an operation no kernel of the configuration computes, or a pin its kernels name that serving cannot arm.
+    A step whose shape or schedule a kernel or the circuit's form refuses is known only once served, and is refused by
+    `Epoch.end_epoch`."""
+
+    models: tuple[Model, ...]
+
+    def __init__(self, configuration: Configuration, store: Path, checkpoint: Path, second_engine: SecondEngineOf,
+                 advice_bits: int, extensions: Extensions) -> None:
+        extensions.api(configuration.build.vllm)
         try:
             config_json = (checkpoint / "config.json").read_bytes()
         except OSError as e:
             raise Refused("undescribed-model", f"{checkpoint}: {e}") from e
-        self._configuration, self._store, self._second_engine = configuration, store, second_engine
+        self._configuration, self._store = configuration, store
+        self._second_engine: Callable[[Header, Configuration], SecondEngine] = \
+            lambda header, c: second_engine(header, c, extensions)
         self._advice_bits = advice_bits
-        self._models = tuple(describe(config_json, configuration.checkpoint, configuration.world, rank)
-                             for rank in range(configuration.world))
-        self._dispatch = Dispatch.of(configuration, self._models[0])
-        cover(configuration.build.vllm, self._dispatch.pins)
+        self.models = tuple(extensions.describe(config_json, configuration, rank) for rank in range(configuration.world))
+        self._dispatch = extensions.dispatch(configuration, self.models[0])
+        self._compiled = extensions.compiled()
+        cover(configuration.build.vllm, self._dispatch.pins, extensions.pins, extensions.sites)
+        self._required = required(configuration.build.vllm, extensions.pins, extensions.sites)
         self._last: Epoch | None = None
 
     @property
     def registration_inputs(self) -> RegistrationInputs:
-        return RegistrationInputs(compiler=digest(self._configuration), advice_bits=self._advice_bits,
-                                  regions=registered(self._dispatch, self._models))
+        return RegistrationInputs(compiler=digest(self._configuration, self._compiled), advice_bits=self._advice_bits,
+                                  regions=registered(self._dispatch, self.models))
 
     def begin_epoch(self) -> Epoch:
         """The epoch serving records next: the first in the store not asked to stop. Refused ``epoch-open`` while
@@ -75,8 +88,7 @@ class Adapter:
         n = 0
         while (self._store / str(n) / "stop").exists():
             n += 1
-        compiler = Compiler(self._configuration, self._dispatch, self._models, required(self._configuration.build.vllm),
-                            self._advice_bits)
+        compiler = Compiler(self._configuration, self._dispatch, self.models, self._required, self._advice_bits)
         self._last = Epoch(Layout(self._store / str(n)), Layout(self._store / str(n + 1)), self._configuration,
                            compiler, self._second_engine)
         return self._last
@@ -118,8 +130,10 @@ class Epoch:
 
     def end_epoch(self) -> None:
         """Ask serving to stop at its next boundary and, once it has closed the epoch, compile the advice, the header
-        held to the configuration first (`Compiler.feed`). Refused ``epoch-open`` while serving has not opened or not
-        yet closed the epoch (it closes at its next step; call again), ``unsupplied`` where it ended without a close."""
+        held to the configuration first (`Compiler.feed`). Serving releases the epoch only once the following epoch's
+        boundary 0 is written (`Layout`). Refused ``epoch-open`` while serving has not opened or not yet closed the
+        epoch (it closes at its next step; call again), ``unsupplied`` where it ended without a close or without the
+        following boundary 0."""
         if self._circuit is not None:
             return
         if not self.advice.exists():
@@ -136,6 +150,8 @@ class Epoch:
         records = tuple(parse(line + b"\n") for line in lines)
         if tail or not records or not isinstance(records[-1], Close):
             raise Refused("unsupplied", f"epoch {self.layout.directory}: serving ended without a close")
+        if not (self._following.boundary(0) / INDEX).exists():
+            raise Refused("unsupplied", f"epoch {self._following.directory}: serving ended without its boundary 0")
         for record in records:
             self._compiler.feed(record)
         self._circuit = self._compiler.circuit()
@@ -238,15 +254,15 @@ class Epoch:
             seen = engine.step(self._steps[s], joining, finished, keep(plan, asked))
             if len(seen) != world:
                 raise Refused("launch-diverged", f"step {s}: {len(seen)} ranks replayed, the configuration has {world}")
-            aligned = [align(plan, rank, seen[rank]) for rank in range(world)]
+            aligned = [align(plan, rank, seen[rank], engine) for rank in range(world)]
             for span in self._steps[s].spans:
                 served = self._served(span.request, s)
-                replayed = emitted(plan, span.request, _Rank(engine, 0))
+                replayed = emitted(plan, span.request, engine)
                 if replayed[:len(served)] != served:
                     raise Refused("replay-diverged", f"step {s}: request {span.request} replayed tokens {replayed}, "
                                                     f"serving emitted {served}")
             for i in steps.get(s, ()):
-                out[i] = instance_values(i, plan, aligned[i.rank], _Rank(engine, i.rank))
+                out[i] = instance_values(i, plan, aligned[i.rank], engine)
         return out
 
     def _position(self, boundary: int) -> int:
@@ -290,15 +306,6 @@ class Epoch:
     def _served(self, request: int, step: int) -> tuple[int, ...]:
         pairs = self._pairs(request)
         return tuple(int(t) for t in pairs[pairs[:, 0] == step, 1])
-
-
-@dataclass(frozen=True)
-class _Rank:
-    engine: SecondEngine
-    rank: int
-
-    def read(self, launch: int, argument: str, end: bool) -> np.ndarray:
-        return self.engine.read(self.rank, launch, argument, end)
 
 
 def _name(block: Block) -> str:

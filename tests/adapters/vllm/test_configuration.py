@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import importlib.util
 import json
 import tomllib
 from pathlib import Path
@@ -131,6 +132,7 @@ def test_an_unknown_field_is_refused_by_name(tmp_path: Path, table: str) -> None
     ("evidence", "a"), ("drafting", None), ("drafting", {"method": "", "tokens": 3}),
     ("drafting", {"method": "mtp", "tokens": 0}), ("checkpoint.revision", "aca966e4"),
     ("checkpoint.config_sha512", "D7" * 64), ("build.vllm", "d9105ea80"), ("build.libraries", {"torch": 2}),
+    ("build.selectors", "2A" * 64),
     ("engine", {"max_num_seqs": 1.5}), ("environment", {"VLLM_USE_V2_MODEL_RUNNER": 1}),
 ])
 def test_a_mistyped_field_is_refused_by_name(tmp_path: Path, field: str, value: Any) -> None:
@@ -170,3 +172,26 @@ def test_a_data_sheet_of_another_card_is_refused(tmp_path: Path) -> None:
     other = next(p for p in sorted(C.CARDS.glob("*.toml")) if p.stem != sku and "kind = \"gpu\"" in p.read_text())
     (tmp_path / f"{sku}.toml").write_text(other.read_text())
     refused("configuration-malformed", C.card, sku, tmp_path)
+
+
+def build_ext() -> Any:
+    path = ROOT / "adapters" / "vllm" / "serving_kernels" / "dsa_topk" / "build_ext.py"
+    spec = importlib.util.spec_from_file_location("build_ext", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_every_configuration_names_the_selector_build_of_the_trees_sources(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    b = build_ext()
+    digest = b.digest()
+    named = {n: C.load(n).build.selectors for n in SUPPORTED}
+    assert set(named.values()) == {digest}, f"set each configuration's build.selectors to {digest}"
+    patch = tmp_path / "selectors.patch"
+    patch.write_bytes(b.PATCH.read_bytes() + b"\n")
+    monkeypatch.setattr(b, "PATCH", patch)
+    patched = b.digest()
+    monkeypatch.setattr(b, "CUDA_FLAGS", [*b.CUDA_FLAGS, "-lineinfo"])
+    assert len({digest, patched, b.digest()}) == 3

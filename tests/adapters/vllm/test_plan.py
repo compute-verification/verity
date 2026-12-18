@@ -32,6 +32,7 @@ from verity_vllm.compiler.plan import (
 from verity_vllm.compiler.programs import DRAFTERS, PROGRAMS
 from verity_vllm.configuration import Checkpoint, Configuration, load
 from verity_vllm.errors import Refused
+from verity_vllm.extensions import DEFAULT
 from verity_vllm.kernels.kernel import (
     Arg,
     Call,
@@ -46,7 +47,8 @@ from verity_vllm.kernels.kernel import (
     ViewRule,
 )
 from verity_vllm.model.describe import Model, MoE, describe
-from verity_vllm.model.weights import REGIONS
+from verity_vllm.model.architectures import ARCHITECTURES
+from verity_vllm.model.weights import WALKERS
 
 GLM = Path(__file__).resolve().parent / "fixtures" / "configs" / "GLM53.config.json"
 WORLD = 2
@@ -114,7 +116,7 @@ class StandInDispatch:
     configuration: Configuration
     programs = PROGRAMS
     drafter = DRAFTERS["mtp"]
-    regions = REGIONS
+    walkers = WALKERS
 
     def match(self, program: list[Op], i: int) -> tuple[StandIn, int]:
         return StandIn(program[i].operation), 1
@@ -135,7 +137,7 @@ def configuration() -> Configuration:
 
 
 C = configuration()
-MODELS = tuple(describe(GLM.read_bytes(), C.checkpoint, C.world, r) for r in range(C.world))
+MODELS = tuple(describe(GLM.read_bytes(), C.checkpoint, C.world, r, ARCHITECTURES) for r in range(C.world))
 D: Any = StandInDispatch(C)
 REQUESTS = {0: A.Arrive(request=0, before_step=0, prompt_tokens=4, sampling=A.Sampling.GREEDY, seed=None),
             1: A.Arrive(request=1, before_step=0, prompt_tokens=3, sampling=A.Sampling.GREEDY, seed=None)}
@@ -294,7 +296,8 @@ def header(c: Configuration, **change: Any) -> A.Header:
                  devices=tuple(A.Device(name=c.card.drivers[0], capability=(10, 3), sms=c.card.sms)
                                for _ in range(c.world)),
                  mode=c.mode, kv_cache_dtype=c.kv_cache_dtype, drafting=c.drafting, capture_sizes=c.capture_sizes,
-                 engine=dict(c.engine), environment=dict(c.environment), pins=())
+                 engine=dict(c.engine), environment=dict(c.environment), pins=(),
+                 selectors=c.build.selectors)
     return dataclasses.replace(h, **change)
 
 
@@ -344,8 +347,9 @@ def test_the_compiler_refuses_advice_past_its_cap_and_a_circuit_before_the_close
 
 
 def test_the_digest_covers_the_compilers_source_and_its_configuration() -> None:
-    d = epoch.digest(C)
-    assert len(d) == 128 and d == epoch.digest(C) and d != epoch.digest(dataclasses.replace(C, world=4))
+    d = epoch.digest(C, DEFAULT.compiled())
+    assert len(d) == 128 and d == epoch.digest(C, DEFAULT.compiled())
+    assert d != epoch.digest(dataclasses.replace(C, world=4), DEFAULT.compiled())
     sources = set(epoch._closure(Path(epoch.__file__).resolve()))
     assert {"compiler/plan.py", "compiler/circuit.py", "kernels/dispatch.py", "model/describe.py",
             "op_circuits.registry.dsa", "op_circuits.registry.spec", "verity.circuits.defs"} <= sources
@@ -376,7 +380,7 @@ def test_a_prefill_chunk_before_the_last_drafts_from_its_next_prompt_token() -> 
 def test_logits_past_the_vocabulary_are_cut() -> None:
     data = json.dumps(json.loads(GLM.read_bytes()) | {"vocab_size": 154881}).encode()
     pin = dataclasses.replace(C.checkpoint, config_sha512=hashlib.sha512(data).hexdigest())
-    model = describe(data, pin, C.world, 0)
+    model = describe(data, pin, C.world, 0, ARCHITECTURES)
     read = PROGRAMS["head"](model, at(C))[-1].reads["logits"]
     assert model.vocab_rows * C.world > model.vocab and read.columns == Columns(offset=0, width=model.vocab, stride=model.vocab, count=1)
 
@@ -389,7 +393,7 @@ def test_a_prefix_cache_hit_on_another_requests_rows_is_refused() -> None:
     with pytest.raises(Refused) as e:
         for r in [header(C), REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL, late, hit]:
             compiler.feed(r)
-    assert e.value.reason == "unsupplied" and "request 2" in e.value.detail
+    assert e.value.reason == "unstatable-wiring" and "request 2" in e.value.detail
 
 
 def test_a_layer_of_a_structure_the_plan_has_no_program_for_is_refused() -> None:
@@ -411,16 +415,14 @@ def dense(world: int) -> tuple[Configuration, tuple[Model, ...]]:
     c = dataclasses.replace(load("glm53-fp8-b300-tp8-mtp5"), name="llama", checkpoint=pin,
                             card=card("rtx-pro-6000-server", CARDS), mode=Mode.BATCH_INVARIANT, world=world,
                             kv_cache_dtype="bf16", drafting=None, capture_sizes=(), evidence=())
-    return c, tuple(describe(data, pin, world, r) for r in range(world))
+    return c, tuple(describe(data, pin, world, r, ARCHITECTURES) for r in range(world))
 
 
 @pytest.mark.parametrize("world", [1, 2])
 def test_a_dense_decoder_is_refused_for_exactly_the_rows_no_evidence_fixes(world: int) -> None:
-    from verity_vllm.kernels.dispatch import Dispatch
-
     c, models = dense(world)
     with pytest.raises(Refused) as e:
-        Dispatch.of(c, models[0])
+        DEFAULT.dispatch(c, models[0])
     assert e.value.reason == "no-kernel"
     assert [x.split(" on ")[0] for x in e.value.detail.split("; ")] == ["rope bfloat16", "attention bf16"]
 
@@ -430,12 +432,12 @@ def test_a_dense_step_plans_through_the_real_kernels_in_vllms_order_and_its_call
     real kernels', in LlamaDecoderLayer's order with each row-parallel projection summing the ranks itself."""
     from verity.circuits.defs import bind
     from verity_vllm.kernels.attention import Rotary
-    from verity_vllm.kernels.dispatch import Choice, Dispatch
+    from verity_vllm.kernels.dispatch import Choice
 
     c, models = dense(2)
     rows = [Choice(architecture=c.card.arch, mode=c.mode, ops=(key,), kernel=kernel, evidence=())
             for key, kernel in ((("rope", "bfloat16"), Rotary()), (("attention", "bf16"), StandIn("attention")))]
-    d = Dispatch.of(c, models[0], choices=rows)
+    d = DEFAULT.with_(choices=rows).dispatch(c, models[0])
     plan, _ = plan_step(d, models, REQUESTS, PREFILL, 0, EMPTY)
     assert len({len(x) for x in plan.launches}) == 1
     ops = [(p.operation, p.layer) for p in plan.launches[0]]
@@ -454,14 +456,21 @@ def test_a_dense_step_plans_through_the_real_kernels_in_vllms_order_and_its_call
     assert bound == sum(len(p.launch.calls) for p in plan.launches[0] if p.operation != "attention")
 
 
+def test_the_digest_covers_the_source_of_entries_given_from_outside() -> None:
+    """An entry defined in this file puts this file's source in the digest: a changed entry is a changed compiler."""
+    given = DEFAULT.with_(programs={"mlp": lambda model, at: PROGRAMS["mlp"](model, at)})
+    assert epoch.digest(C, given.compiled()) != epoch.digest(C, DEFAULT.compiled())
+    assert epoch.digest(C, given.compiled()) == epoch.digest(C, given.with_().compiled())
+
+
 def dense_dispatch(*rows: tuple[tuple[tuple[str, str], ...], Any], **given: Any) -> tuple[Any, tuple[Model, ...]]:
     from verity_vllm.kernels.attention import Rotary
-    from verity_vllm.kernels.dispatch import Choice, Dispatch
+    from verity_vllm.kernels.dispatch import Choice
 
     c, models = dense(1)
     every = ((("rope", "bfloat16"),), Rotary()), ((("attention", "bf16"),), StandIn("attention")), *rows
-    return Dispatch.of(c, models[0], choices=[Choice(architecture=c.card.arch, mode=c.mode, ops=ops, kernel=kernel,
-                                                     evidence=()) for ops, kernel in every], **given), models
+    rows_ = [Choice(architecture=c.card.arch, mode=c.mode, ops=ops, kernel=kernel, evidence=()) for ops, kernel in every]
+    return DEFAULT.with_(choices=rows_, **given).dispatch(c, models[0]), models
 
 
 def layer_ops(d: Any, models: tuple[Model, ...]) -> list[str]:
@@ -522,31 +531,29 @@ def repeating(method: str) -> Configuration:
 
 def test_a_drafter_given_from_outside_drafts() -> None:
     from verity_vllm.kernels.attention import Rotary
-    from verity_vllm.kernels.dispatch import Choice, Dispatch
+    from verity_vllm.kernels.dispatch import Choice
 
     c, (model,) = repeating("repeat"), dense(1)[1]
     rows = [Choice(architecture=c.card.arch, mode=c.mode, ops=(key,), kernel=k, evidence=())
             for key, k in ((("rope", "bfloat16"), Rotary()), (("attention", "bf16"), StandIn("attention")))]
-    d = Dispatch.of(c, model, choices=rows, drafters={"repeat": Repeat()})
+    d = DEFAULT.with_(choices=rows, drafters={"repeat": Repeat()}).dispatch(c, model)
     _, carry = plan_step(d, (model,), REQUESTS, PREFILL, 0, EMPTY)
     assert carry.tokens[(0, 0)][6] == carry.tokens[(0, 0)][5] == carry.tokens[(0, 0)][4]
 
 
 def test_a_drafting_method_no_drafter_is_is_refused() -> None:
-    from verity_vllm.kernels.dispatch import Dispatch
-
     with pytest.raises(Refused, match="no-program: drafting by 'eagle', which no drafter is"):
-        Dispatch.of(repeating("eagle"), dense(1)[1][0])
+        DEFAULT.dispatch(repeating("eagle"), dense(1)[1][0])
 
 
 def test_a_walker_given_from_outside_states_its_blocks_regions() -> None:
     from verity_vllm.compiler.plan import registered
 
     def tied(w: Any, i: int, f: Any) -> Any:
-        yield from REGIONS["mlp"](w, i, f)
+        yield from WALKERS["mlp"](w, i, f)
         yield "down_bias", i, 16, model.hidden
 
-    d, (model,) = dense_dispatch(regions={"mlp": tied})
+    d, (model,) = dense_dispatch(walkers={"mlp": tied})
     biases = [r for r in registered(d, [model]) if r.parameter.endswith("down_proj.bias")]
     assert [(r.leaf_bits, r.leaves) for r in biases] == [(16, model.hidden)] * len(model.layers)
 
@@ -580,7 +587,7 @@ def test_a_stale_read_is_advice_at_its_rows() -> None:
                                         ("B1", "biased attention projections")])
 def test_a_dense_layer_whose_facts_its_program_cannot_carry_is_refused(name: str, what: str) -> None:
     data = GLM.with_name(f"{name}.config.json").read_bytes()
-    model = describe(data, Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(data).hexdigest()), 1, 0)
+    model = describe(data, Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(data).hexdigest()), 1, 0, ARCHITECTURES)
     with pytest.raises(Refused) as e:
         PROGRAMS["target"](model, at(C))
     assert e.value.reason == "no-program" and what in e.value.detail

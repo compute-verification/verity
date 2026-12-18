@@ -5,8 +5,12 @@ from __future__ import annotations
 import ast
 import hashlib
 import importlib.util
-from collections.abc import Collection, Sequence
+import inspect
+import sys
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from dataclasses import fields, is_dataclass
 from pathlib import Path
+from types import ModuleType
 
 from verity.commitments.periods.interface import Circuit
 
@@ -94,8 +98,8 @@ class Compiler:
         for request, n in step.cached.items():
             arrive = self._open.get(request)
             if n and arrive is not None and arrive.before_step > start and n > self._computed.get(request, 0):
-                raise Refused("unsupplied", f"step {step.step}: request {request}'s first {n} positions are a prefix-cache "
-                                            f"hit on rows another request computed")
+                raise Refused("unstatable-wiring", f"step {step.step}: request {request}'s first {n} positions are a "
+                                                  f"prefix-cache hit on rows another request computed")
 
     def _at(self, step: int, what: str) -> None:
         if self._next is not None and step != self._next:
@@ -140,19 +144,59 @@ class Compiler:
         return self._emitted
 
 
-LIBRARIES = ("op_circuits", "verity.circuits")
+LIBRARIES = ("op_circuits", "verity.circuits", "verity.commitments")
 """The libraries whose source decides the circuit the compiler emits: the op circuits' Definitions, their statics'
-rules and tables, and the circuit language."""
+rules and tables, the circuit language, and Core's circuit form."""
 
 
-def digest(configuration: Configuration) -> str:
+def digest(configuration: Configuration, entries: object) -> str:
     """The registered compiler's digest, SHA-512 in hex: over the source of this module's import closure, inside the
-    package and into `LIBRARIES`, and the configuration it compiles for."""
+    package and into `LIBRARIES`, of every module defining a part of ``entries`` (`Extensions.compiled`), and the
+    configuration it compiles for. Refused ``build-mismatch`` for a library module the closure imports that has no
+    Python source here."""
+    files = _closure(Path(__file__).resolve())
+    held = set(files.values())
+    for module in sorted({m.__name__: m for m in _defining(entries, set())}.values(), key=lambda m: m.__name__):
+        path = Path(inspect.getfile(module)).resolve()
+        if path not in held:
+            held.add(path)
+            files[str(path.relative_to(PACKAGE)) if path.is_relative_to(PACKAGE) else module.__name__] = path
     h = hashlib.sha512()
-    for label, path in sorted(_closure(Path(__file__).resolve()).items()):
+    for label, path in sorted(files.items()):
         h.update(label.encode() + b"\0" + path.read_bytes() + b"\0")
     h.update(repr(configuration).encode())
     return h.hexdigest()
+
+
+def _defining(value: object, seen: set[int]) -> Iterator[ModuleType]:
+    """The modules, outside the standard library, that define ``value``'s functions and classes, through its fields."""
+    if id(value) in seen or value is None or isinstance(value, (str, bytes, int, float, bool)):
+        return
+    seen.add(id(value))
+    defined = value if inspect.isfunction(value) or inspect.isclass(value) else type(value)
+    module = inspect.getmodule(defined)
+    if module is not None and getattr(module, "__file__", None) and \
+            module.__name__.split(".")[0] not in sys.stdlib_module_names:
+        yield module
+    if isinstance(value, Mapping):
+        parts: list[object] = [*value.keys(), *value.values()]
+    elif isinstance(value, (tuple, list, frozenset, set)):
+        parts = list(value)
+    elif is_dataclass(value) and not isinstance(value, type):
+        parts = [getattr(value, f.name) for f in fields(value)]
+    elif inspect.isfunction(value):
+        parts = [_cell(c) for c in value.__closure__ or ()]
+    else:
+        parts = list(vars(value).values()) if hasattr(value, "__dict__") and not inspect.isclass(value) else []
+    for part in parts:
+        yield from _defining(part, seen)
+
+
+def _cell(cell: object) -> object:
+    try:
+        return cell.cell_contents  # type: ignore[attr-defined]
+    except ValueError:
+        return None
 
 
 def _closure(start: Path) -> dict[str, Path]:
@@ -172,26 +216,41 @@ def _closure(start: Path) -> dict[str, Path]:
                 names = [node.module] if node.module else [a.name for a in node.names]
                 for name in names:
                     target = base.joinpath(*name.split("."))
-                    for candidate in (target.with_suffix(".py"), target / "__init__.py"):
-                        if candidate.is_file() and candidate.is_relative_to(PACKAGE):
-                            todo.append((candidate, str(candidate.relative_to(PACKAGE))))
-                        elif candidate.is_file():
-                            todo.append((candidate, _module(candidate)))
+                    found = [c for c in (target.with_suffix(".py"), target / "__init__.py") if c.is_file()]
+                    if not found and node.module:
+                        raise Refused("build-mismatch", f"{path} imports {'.' * node.level}{name}, which has no source")
+                    todo.extend((c, str(c.relative_to(PACKAGE)) if c.is_relative_to(PACKAGE) else _module(c))
+                                for c in found)
             elif isinstance(node, (ast.Import, ast.ImportFrom)):
-                modules = [a.name for a in node.names] if isinstance(node, ast.Import) else [
-                    node.module or "", *(f"{node.module}.{a.name}" for a in node.names)]
-                for module in modules:
-                    if module.startswith(LIBRARIES) and (found := _source(module)) is not None:
-                        todo.append((found, module))
+                named = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""]
+                members = [] if isinstance(node, ast.Import) else [f"{node.module}.{a.name}" for a in node.names]
+                for module in named:
+                    if module.startswith(LIBRARIES):
+                        todo.extend((found, module) for found in [_source(module, True)] if found is not None)
+                for module in members:
+                    if module.startswith(LIBRARIES):
+                        todo.extend((found, module) for found in [_source(module, False)] if found is not None)
     return {label: path for path, label in seen.items()}
 
 
-def _source(module: str) -> Path | None:
+def _source(module: str, needed: bool) -> Path | None:
+    """``module``'s source file; None for a package without one or, unless ``needed``, a name that is no module (a
+    member imported from its parent)."""
     try:
         spec = importlib.util.find_spec(module)
-    except ModuleNotFoundError:
+    except (ImportError, ValueError) as e:
+        if needed:
+            raise Refused("build-mismatch", f"the compiler imports {module}, which is not installed: {e}") from e
         return None
-    return Path(spec.origin) if spec is not None and spec.origin and spec.origin.endswith(".py") else None
+    if spec is None:
+        if needed:
+            raise Refused("build-mismatch", f"the compiler imports {module}, which is not installed")
+        return None
+    if spec.origin is None or spec.origin == "namespace":
+        return None
+    if not spec.origin.endswith(".py"):
+        raise Refused("build-mismatch", f"the compiler imports {module} from {spec.origin}, which has no source")
+    return Path(spec.origin)
 
 
 def _module(path: Path) -> str:

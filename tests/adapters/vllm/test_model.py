@@ -17,7 +17,7 @@ from verity_vllm.errors import Refused
 from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.model.describe import MoE, Model, SparseMLA, describe
 from verity_vllm.kernels.single import UE8M0_ROWS
-from verity_vllm.model.weights import F32_BLOCKS, ScaleLayout, parameter, regions
+from verity_vllm.model.weights import F32_BLOCKS, WALKERS, ScaleLayout, parameter, regions
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 MODELS: dict[str, Any] = json.loads((FIXTURES / "models.json").read_text())
@@ -32,7 +32,7 @@ def config(name: str) -> bytes:
 
 def at(name: str, world: int, rank: int, data: bytes | None = None) -> Model:
     data = config(name) if data is None else data
-    return describe(data, Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(data).hexdigest()), world, rank)
+    return describe(data, Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(data).hexdigest()), world, rank, ARCHITECTURES)
 
 
 def words(m: Model) -> dict[str, Any]:
@@ -74,7 +74,7 @@ def by_role(m: Model, layout: Callable[[str], ScaleLayout] = lambda name: F32_BL
     role = {parameter(m, r, layer): r for r in [*names, *(f"draft.{r}" for r in names if m.draft is not None)]
             for r in (r, f"{r}_scales") for layer in (None, *range(len(m.layers) + 1))}
     out: dict[str, list[int]] = defaultdict(lambda: [0, 0])
-    for region in regions(m, layout):
+    for region in regions(m, layout, WALKERS):
         out[role[region.parameter]][0] += 1
         out[role[region.parameter]][1] += region.leaves
     return dict(out)
@@ -112,7 +112,7 @@ def test_glm_at_eight_ranks() -> None:
 
 
 def region_of(model: Any, scales: ScaleLayout, name: str) -> Any:
-    (region,) = (r for r in regions(model, lambda name: scales) if r.parameter == name)
+    (region,) = (r for r in regions(model, lambda name: scales, WALKERS) if r.parameter == name)
     return region
 
 
@@ -120,7 +120,7 @@ def test_regions_are_named_from_parameters() -> None:
     """Every region is ``r<rank>/`` and vLLM's parameter, one each, the same at every rank but for the prefix, and
     every parameter has its region."""
     m0, m5 = at("GLM53.config.json", 8, 0), at("GLM53.config.json", 8, 5)
-    r0, r5 = regions(m0, lambda name: F32_BLOCKS), regions(m5, lambda name: F32_BLOCKS)
+    r0, r5 = regions(m0, lambda name: F32_BLOCKS, WALKERS), regions(m5, lambda name: F32_BLOCKS, WALKERS)
     assert len({r.parameter for r in r0}) == len(r0)
     assert [dataclasses.replace(r, name=r.name.removeprefix("r5/"), rank=0) for r in r5] == [
         dataclasses.replace(r, name=r.name.removeprefix("r0/")) for r in r0]
@@ -167,7 +167,7 @@ def test_only_the_checkpoints_config_describes() -> None:
     """A config.json whose digest is not the checkpoint's is refused before it is read."""
     pin = Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(b"other").hexdigest())
     with pytest.raises(Refused) as e:
-        describe(config("LLAMA32_1B.config.json"), pin, 1, 0)
+        describe(config("LLAMA32_1B.config.json"), pin, 1, 0, ARCHITECTURES)
     assert e.value.reason == "undescribed-model"
 
 
@@ -184,7 +184,7 @@ def test_the_drafter_is_named_as_the_v2_runner_holds_it() -> None:
     """The draft layer's parameters are the speculator model's own, its attention reads its q scale, and it owns an
     indexer whatever the skip rule says."""
     m = at("GLM53.config.json", 8, 0)
-    names = {r.parameter for r in regions(m, lambda name: F32_BLOCKS)}
+    names = {r.parameter for r in regions(m, lambda name: F32_BLOCKS, WALKERS)}
     assert {"model.layers.78.enorm.weight", "model.layers.78.shared_head.norm.weight",
             "model.layers.78.mtp_block.self_attn._q_scale", "model.layers.0.self_attn._q_scale"} <= names
     assert m.draft is not None and isinstance(m.draft.attention, SparseMLA) and m.draft.attention.indexer.own

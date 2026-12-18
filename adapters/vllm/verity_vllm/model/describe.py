@@ -11,7 +11,7 @@ from typing import ClassVar, Literal, NoReturn
 
 from ..configuration import Checkpoint
 from ..errors import Refused
-from .architectures import ARCHITECTURES, LLAMA3_ROPE, VOCAB_PADDING, Architecture, Derived
+from .architectures import LLAMA3_ROPE, VOCAB_PADDING, Architecture, Derived
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -146,6 +146,7 @@ class Model:
     sqrt(hidden); ``logit_softcap`` caps the logits, None for none."""
 
     architecture: str
+    parameters: Mapping[str, str]
     vocab: int
     vocab_rows: int
     hidden: int
@@ -335,8 +336,9 @@ def _moe(r: _Reader, world: int) -> MoE:
                renormalize=r.flag("renormalize"), router=r.arch.router, reduces=r.flag("moe_reduces"))
 
 
-def describe(config_json: bytes, checkpoint: Checkpoint, world: int, rank: int) -> Model:
-    """The model ``config_json`` states, at ``rank`` of ``world``. Refused ``undescribed-model`` for a config.json that
+def describe(config_json: bytes, checkpoint: Checkpoint, world: int, rank: int,
+             architectures: Mapping[str, Architecture]) -> Model:
+    """The model ``config_json`` states, at ``rank`` of ``world``, as ``architectures`` describe each model type. Refused ``undescribed-model`` for a config.json that
     is not ``checkpoint``'s or that no architecture describes, naming the key, and ``indivisible`` naming the width."""
     if hashlib.sha512(config_json).hexdigest() != checkpoint.config_sha512:
         _refuse(f"config.json is not {checkpoint.repo}'s at {checkpoint.revision}")
@@ -348,7 +350,7 @@ def describe(config_json: bytes, checkpoint: Checkpoint, world: int, rank: int) 
         _refuse(f"config.json is not JSON: {e}")
     if not isinstance(config, dict):
         _refuse("config.json is not an object")
-    arch = ARCHITECTURES.get(str(config.get("model_type")))
+    arch = architectures.get(str(config.get("model_type")))
     if arch is None:
         _refuse(f"model_type {config.get('model_type')!r}")
     if config.get("architectures") != [arch.vllm_class]:
@@ -382,7 +384,7 @@ def describe(config_json: bytes, checkpoint: Checkpoint, world: int, rank: int) 
             expert_block(weights.block[0], moe.width, r.integer("hidden"))
     vocab = r.integer("vocab")
     final = r.number("final_softcap") if "final_softcap" in arch.keys else 0.0
-    return Model(architecture=arch.model_type, vocab=vocab, hidden=r.integer("hidden"),
+    return Model(architecture=arch.model_type, parameters=arch.parameters, vocab=vocab, hidden=r.integer("hidden"),
                  vocab_rows=_split(-(-vocab // VOCAB_PADDING) * VOCAB_PADDING, world, "the padded vocabulary"),
                  layers=tuple(layer(i) for i in range(n)), draft=layer(n) if draft_layers else None,
                  tied_embeddings=r.flag("tied"), eps=r.number("eps"), norm=arch.norm, embed_scale=arch.embed_scale,

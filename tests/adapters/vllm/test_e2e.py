@@ -7,8 +7,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import sys
-import types
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -25,21 +23,24 @@ from verity.circuits.evaluation.reference import evaluate
 from verity.circuits.ops.argmax import U16Add
 from verity.circuits.refs import array_of, record_of
 from verity.circuits.types import RecordType
+from verity.commitments.periods import interface as I
 
 from verity_vllm import adapter as M
 from verity_vllm.advice import Arrive, Boundary, Header, Sampling, Span, Step
 from verity_vllm.compiler.circuit import Instance, ReplayBlock
-from verity_vllm.compiler.plan import (EMPTY, Advised, CallId, Carried, Carry, Constant, Output, StepPlan, Tokens,
+from verity_vllm.compiler.plan import (EMPTY, Advised, CallId, Carry, Constant, Output, StepPlan, Tokens,
                                         Weights, plan_step, registered)
 from verity_vllm.configuration import Configuration, read
 from verity_vllm.errors import Refused
+from verity_vllm.extensions import DEFAULT, Extensions
 from verity_vllm.kernels import dispatch as D
 from verity_vllm.kernels.kernel import (Arg, Call, Entry, Launch, Operand, Over, Parameter, Rows, Shape,
-                                         Signature, Single, ViewRule, Window, layer, tokens)
+                                         Paged, Signature, Single, ViewRule, Window, layer,
+                                         tokens)
 from verity_vllm.model.describe import Model
 from verity_vllm.recorder import boundary as B
 from verity_vllm.recorder import plugin
-from verity_vllm.recorder import trace as T
+from verity_vllm.recorder.builds.v2_runner import UNRECORDED, V2Runner
 from verity_vllm.replay.align import Observed, Storage
 from verity_vllm.replay.values import Moment
 from verity_vllm.store import Layout
@@ -92,6 +93,11 @@ def _o(argument: str, name: str) -> Arg:
     return Arg(argument=argument, rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=Operand(name=name))
 
 
+def _g(argument: str, name: str) -> Arg:
+    """A collective's input: every rank's rows of the operand, which the argument holds whole."""
+    return Arg(argument=argument, rows=Rows.WHOLE, view=ViewRule.ROW_MAJOR, holds=Operand(name=name))
+
+
 def _p(argument: str, name: str) -> Arg:
     return Arg(argument=argument, rows=Rows.SHARED, view=ViewRule.CONTIGUOUS, holds=Parameter(name=name))
 
@@ -135,8 +141,9 @@ def gathered(shape: Shape, model: Model) -> tuple[int, int]:
 
 @dataclass(frozen=True)
 class ToyAttention:
-    """Two launches: the new keys written into the layer's cache at their positions, then the queries over every key
-    of their request. ``value`` also reads the value columns of qkv."""
+    """Two launches over vLLM's paged KV cache: the new keys written into the layer's key cache at the slot mapping's
+    slots, then the queries over every key of their request, read through the block table, a row a request in the
+    spans' order. ``value`` also reads the value columns of qkv."""
 
     value: bool
 
@@ -145,28 +152,28 @@ class ToyAttention:
         width, n = a.kv_heads * a.head_dim, _n(shape)
         keys = sum(s.start + s.length for s in shape.spans)
 
-        def cache(windows: tuple[Window, ...]) -> Arg:
-            return Arg(argument="kv_cache", rows=windows, view=ViewRule.ROW_MAJOR, holds=Operand(name="kv"))
+        def cache(rows: Rows | tuple[Window, ...], slots: str) -> Arg:
+            tables = tuple(range(len(rows))) if isinstance(rows, tuple) else ()
+            return Arg(argument="key_cache", rows=rows, holds=Operand(name="kv"),
+                       view=Paged(slots=slots, dim=1, start=0, stride=width, width=width, tables=tables))
 
-        new = tuple(Window(start=(s.start, 0), size=(s.length, width), order=(0, 1), repeat=1) for s in shape.spans)
         every = tuple(Window(start=(0, 0), size=(s.start + s.length, width), order=(0, 1), repeat=1) for s in shape.spans)
         write_in = {"k": _o("key", "k")} | ({"v": _o("value", "v")} if self.value else {})
         write = Call(definition=Toy, statics={"OP": "cache", "IN": tuple((p, n, width) for p in write_in),
                                               "OUT": (("kv", n, width),)},
-                     inputs=write_in, outputs={"kv": cache(new)}, rows=range(n))
+                     inputs=write_in, outputs={"kv": cache(Rows.PER_TOKEN, "slot_mapping")}, rows=range(n))
         attend = Call(definition=Toy, statics={"OP": "attend", "IN": (("q", n, a.heads * a.head_dim), ("kv", keys, width)),
                                                "OUT": (("o", n, a.heads * a.head_dim),)},
-                      inputs={"q": _o("query", "q"), "kv": cache(every)}, outputs={"o": _o("output", "o")},
+                      inputs={"q": _o("query", "q"), "kv": cache(every, "block_table")}, outputs={"o": _o("output", "o")},
                       rows=range(n))
         return Launch(signature=_sig("cache"), calls=(write,)), Launch(signature=_sig("attend"), calls=(attend,))
 
 
 def kernels(statable: bool) -> dict[tuple[str, str], Any]:
-    """The toy model's kernels. ``statable``: the rope reads its whole table, and no kernel reads a column cut of qkv,
-    so every read is one Core's circuit states."""
+    """The toy model's kernels. ``statable``: the rope reads only its table's rows at the positions, and no kernel
+    reads a column cut of qkv, so every read is one Core's circuit states."""
     x = ("x", rows_in)
-    rope_in: dict[str, tuple[Arg, Dims]] = {"table": (_p("cos_sin", "cos_sin_cache"),
-                                                      lambda s, m: (m.rope.positions, m.rope.dim))}
+    rope_in: dict[str, tuple[Arg, Dims]] = {"table": (_o("cos_sin_cache", "rope"), lambda s, m: (_n(s), m.rope.dim))}
     if not statable:
         rope_in = {"q": (_o("query", "q"), rows_in), "k": (_o("key", "k"), rows_out), **rope_in}
     out = {
@@ -193,13 +200,13 @@ def kernels(statable: bool) -> dict[tuple[str, str], Any]:
         ("sample", "greedy"): single("argmax", {"logits": (_o("logits", "logits"), lambda s, m: (_n(s), m.vocab)),
                                                 "positions": (_o("positions", "positions"), lambda s, m: (_n(s), 4))},
                                      {"tokens": (_o("sampled", "tokens"), lambda s, m: (_n(s), 1))}),
-        ("all_reduce", "bfloat16"): single("all_reduce", {"x": (_o("input", "x"), gathered)},
+        ("all_reduce", "bfloat16"): single("all_reduce", {"x": (_g("input", "x"), gathered)},
                                            {"y": (_o("result", "y"), rows_out)}),
         ("all_reduce_rmsnorm", "bfloat16"): single("all_reduce_rms_norm", {
-            "x": (_o("input", "x"), gathered), "residual": (_o("residual", "residual"), rows_in),
+            "x": (_g("input", "x"), gathered), "residual": (_o("residual", "residual"), rows_in),
             "w": (_p("weight", "weight"), norm_weight)},
             {"y": (_o("result", "y"), rows_out), "res": (_o("residual_out", "residual"), rows_out)}),
-        ("all_gather", "bfloat16"): single("all_gather", {"x": (_o("input", "x"), gathered)},
+        ("all_gather", "bfloat16"): single("all_gather", {"x": (_g("input", "x"), gathered)},
                                            {"y": (_o("result", "y"), rows_out)}),
     }
     return out
@@ -209,12 +216,13 @@ def kernels(statable: bool) -> dict[tuple[str, str], Any]:
 
 def config_json(world: int) -> bytes:
     return json.dumps({
-        "model_type": "llama", "architectures": ["LlamaForCausalLM"], "hidden_size": 64, "num_hidden_layers": 1,
-        "num_attention_heads": 2, "num_key_value_heads": 2, "intermediate_size": 128, "vocab_size": 128,
+        "model_type": "llama", "architectures": ["LlamaForCausalLM"], "hidden_size": 96, "head_dim": 64, "num_hidden_layers": 1,
+        "num_attention_heads": 3, "num_key_value_heads": 3, "intermediate_size": 192, "vocab_size": 192,
         "rms_norm_eps": 1e-5, "rope_theta": 10000.0, "max_position_embeddings": 8, "tie_word_embeddings": True,
         "dtype": "bfloat16", "hidden_act": "silu"}, sort_keys=True).encode()
 
 
+BLOCKS = 4
 ENGINE = {"async_scheduling": False, "max_num_seqs": 4, "max_num_batched_tokens": 64, "max_num_scheduled_tokens": 64,
           "block_size": 16, "enable_prefix_caching": False, "cudagraph_metrics": True,
           "compilation_config": {"mode": "NONE", "cudagraph_mode": "NONE"}}
@@ -223,7 +231,7 @@ ENGINE = {"async_scheduling": False, "max_num_seqs": 4, "max_num_batched_tokens"
 def configuration(tmp_path: Path, world: int) -> tuple[Configuration, Path]:
     """The toy configuration and its checkpoint's directory, from a supported.toml and a card's data sheet of its own."""
     cards, checkpoint = tmp_path / "cards", tmp_path / "checkpoint"
-    cards.mkdir()
+    cards.mkdir(parents=True)
     checkpoint.mkdir()
     (cards / "toy.toml").write_text(f'kind = "gpu"\nsku = "toy"\narch = "{ARCH}"\n'
                                     'driver = [{ value = "Toy GPU", source = "the test" }]\n[sm.count]\nvalue = 4\n')
@@ -234,7 +242,7 @@ def configuration(tmp_path: Path, world: int) -> tuple[Configuration, Path]:
         f'capture_sizes = []\nevidence = []\nengine = {{ {engine} }}\nenvironment = {{}}\n'
         f'[toy.checkpoint]\nrepo = "toy/llama"\nrevision = "{BUILD}"\n'
         f'config_sha512 = "{hashlib.sha512(config_json(world)).hexdigest()}"\n'
-        f'[toy.build]\nvllm = "{BUILD}"\nlibraries = {{}}\n')
+        f'[toy.build]\nvllm = "{BUILD}"\nlibraries = {{}}\nselectors = "{"5" * 128}"\n')
     return read("toy", tmp_path / "supported.toml", cards), checkpoint
 
 
@@ -242,17 +250,28 @@ def _inline(v: Mapping[str, Any]) -> str:
     return "{ " + ", ".join(f"{k} = {json.dumps(x)}" for k, x in v.items()) + " }"
 
 
-@pytest.fixture
-def toy(monkeypatch: pytest.MonkeyPatch) -> Any:
-    """The toy card's kernels in dispatch's table, and a vLLM build and devices for the recorder to read."""
-    def install(statable: bool) -> None:
-        rows = tuple(D.Choice(architecture=ARCH, mode=D.DEFAULT, ops=((op, f),), kernel=k, evidence=())
-                     for (op, f), k in kernels(statable).items())
-        monkeypatch.setattr(D, "CHOICES", D.CHOICES + rows)
-    monkeypatch.setitem(sys.modules, "vllm", types.SimpleNamespace(__version__=f"0.0.1+g{BUILD[:9]}"))
-    monkeypatch.setattr(torch.cuda, "get_device_properties",
-                        lambda device: NS(name="Toy GPU", major=0, minor=0, multi_processor_count=4))
-    return install
+class ToyApi(V2Runner):
+    """The simulated vLLM is vLLM's V2 runner at the toy build, on the toy card."""
+
+    def commit(self) -> str:
+        return BUILD[:9]
+
+    def device(self, worker: Any) -> tuple[str, int, int, int]:
+        return "Toy GPU", 0, 0, 4
+
+
+API = ToyApi()
+
+
+def extensions(statable: bool) -> Extensions:
+    """The package's registries with the toy card's kernels and the toy build's API."""
+    return DEFAULT.with_(choices=tuple(D.Choice(architecture=ARCH, mode=D.DEFAULT, ops=((op, f),), kernel=k,
+                                                evidence=()) for (op, f), k in kernels(statable).items()),
+                         builds={BUILD: API})
+
+
+IDLE = NS(trace_of=lambda scheduler: None, adopt=lambda core: None, handed_out=lambda pool, blocks: None,
+          due=lambda core: False, boundary=lambda: None)
 
 
 # ---- the simulated vLLM ---------------------------------------------------------------------------------------------
@@ -267,30 +286,44 @@ def u16(words: Sequence[int], bits: int) -> np.ndarray:
 
 
 class Machine:
-    """The ranks' memory and the planned launches run on it: each argument a tensor of 16-bit words."""
+    """The ranks' memory, each allocation 16-bit words, and the planned launches run on it. Each rank's KV buffer is the
+    one the recorder copies out, laid out as vLLM's: block-major, a block each layer's ``[H, N, 2D]``, and a layer's key
+    cache the ``[B, N, H, D]`` view of ``kv_cache.transpose(1, 2).split(D, -1)[0]``."""
 
-    def __init__(self, world: int, regions: Mapping[str, np.ndarray], prompts: Mapping[int, Sequence[int]]) -> None:
-        self.world, self.regions, self.prompts = world, regions, prompts
+    def __init__(self, models: Sequence[Model], regions: Mapping[str, np.ndarray], prompts: Mapping[int, Sequence[int]],
+                 kv: Sequence[torch.Tensor]) -> None:
+        self.world, self.regions, self.prompts = len(models), regions, prompts
         self.memory: dict[int, np.ndarray] = {}
-        self.outputs: dict[CallId, dict[str, tuple[Storage, Window | None]]] = {}
-        self.caches: dict[tuple[int, int | None], int] = {}
-        self.carried: dict[tuple[int, int, str, int], dict[int, np.ndarray]] = {}
+        self.outputs: dict[CallId, dict[str, Storage]] = {}
         self.observed: list[list[Observed]] = []
         self.moments: list[dict[Moment, np.ndarray]] = []
+        self.keys: list[dict[int | None, Storage]] = []
+        for rank, model in enumerate(models):
+            a, layers = model.layers[0].attention, len(model.layers)
+            h, d, blocks = a.kv_heads, a.head_dim, kv[rank].shape[0]
+            k = len(self.memory)
+            self.memory[k] = kv[rank].numpy().view(np.uint16).reshape(-1)
+            n = self.memory[k].size // (blocks * layers * h * 2 * d)
+            self.keys.append({at: Storage(allocation=k, offset=at * h * n * 2 * d, shape=(blocks, n, h, d),
+                                          strides=(layers * h * n * 2 * d, 2 * d, n * 2 * d, 1), dtype="uint16")
+                              for at in range(layers)})
 
     def tensor(self, value: np.ndarray) -> Storage:
         k = len(self.memory)
-        self.memory[k] = np.array(value, dtype=np.uint16, ndmin=2)
-        rows, width = self.memory[k].shape
-        return Storage(allocation=k, offset=0, shape=(rows, width), strides=(width, 1), dtype="uint16")
+        value = np.array(value, dtype=np.uint16, ndmin=2)
+        self.memory[k] = value.reshape(-1).copy()
+        return Storage(allocation=k, offset=0, shape=value.shape, strides=(value.shape[1], 1), dtype="uint16")
 
     def view(self, s: Storage) -> np.ndarray:
-        return self.memory[s.allocation]
+        words = self.memory[s.allocation][s.offset:]
+        return np.lib.stride_tricks.as_strided(words, s.shape, tuple(2 * t for t in s.strides))
 
-    def run(self, plan: StepPlan) -> None:
-        """Every rank's launches, launch by launch across the ranks, observed and every moment kept."""
+    def run(self, plan: StepPlan, rows: Sequence[tuple[int, int]], tables: Sequence[Sequence[int]]) -> None:
+        """Every rank's launches, launch by launch across the ranks, observed and every moment kept; ``rows`` each
+        launch row's request and position, ``tables`` each span's blocks."""
         self.observed = [[] for _ in range(self.world)]
         self.moments = [{} for _ in range(self.world)]
+        self.rows, self.tables = rows, tables
         for k in range(len(plan.launches[0])):
             for rank in range(self.world):
                 self.launch(plan, rank, k)
@@ -306,8 +339,16 @@ class Machine:
             for port, _ in fn.signature()[0]:
                 place, pieces = call.inputs[port], planned.sources[c][port]
                 assert isinstance(place, Arg)
-                args[place.argument] = s = self.argument(plan, rank, planned.layer, place, pieces, dims[port])
-                flat += [int(w) for w in self.read(s, place).ravel()]
+                if isinstance(place.view, Paged):
+                    args[place.argument] = s = self.keys[rank][planned.layer]
+                    args["block_table"] = self.tensor(np.asarray(self.tables, np.uint16))
+                    n = s.shape[1]
+                    keys = [self.view(s)[self.tables[i][p // n], p % n].ravel()
+                            for i, w in enumerate(place.rows) for p in range(w.size[0])]  # type: ignore[union-attr]
+                    flat += [int(x) for row in keys for x in row]
+                else:
+                    args[place.argument] = s = self.argument(plan, rank, place, pieces, dims[port])
+                    flat += [int(w) for w in self.view(s).ravel()]
             inputs.append(flat)
         start = {(k, a, False): self.view(s).copy() for a, s in args.items()}
         for c, call in enumerate(planned.launch.calls):
@@ -316,20 +357,28 @@ class Machine:
             for (port, rows, width), place in zip(call.statics["OUT"], call.outputs.values(), strict=True):
                 value = words[at:at + rows * width].reshape(rows, width)
                 at += rows * width
-                if isinstance(place.rows, tuple):
-                    s = args[place.argument] = self.cache(rank, planned.layer, width)
-                    w = place.rows[0]
-                    self.view(s)[w.start[0]:w.start[0] + rows] = value
+                if isinstance(place.view, Paged):
+                    s = args[place.argument] = self.keys[rank][planned.layer]
+                    n = s.shape[1]
+                    slots = [self.tables[span][p // n] * n + p % n for span, p in self.spans(call.rows, n)]
+                    args["slot_mapping"] = self.tensor(np.asarray(slots, np.uint16))
+                    for row, slot in zip(value, slots, strict=True):
+                        self.view(s)[slot // n, slot % n] = row.reshape(self.view(s).shape[2:])
+                    start[k, "slot_mapping", False] = self.view(args["slot_mapping"]).copy()
+                    dense = self.tensor(value)
                 else:
-                    s = args[place.argument] = self.tensor(value)
-                self.outputs[CallId(step=plan.step, rank=rank, launch=k, call=c)] = {
-                    **self.outputs.get(CallId(step=plan.step, rank=rank, launch=k, call=c), {}),
-                    port: (s, place.rows[0] if isinstance(place.rows, tuple) else None)}
+                    dense = args[place.argument] = self.tensor(value)
+                self.outputs.setdefault(CallId(step=plan.step, rank=rank, launch=k, call=c), {})[port] = dense
         sig = planned.launch.signature
         self.observed[rank].append(Observed(symbol=sig.symbol, entry=sig.entry, constants=sig.constants,
                                             warps=sig.warps, grid=sig.grid, arguments=dict(args)))
         self.moments[rank].update(start)
         self.moments[rank].update({(k, a, True): self.view(s).copy() for a, s in args.items()})
+
+    def spans(self, rows: range | None, n: int) -> list[tuple[int, int]]:
+        """Each launch row's span index and position."""
+        order = list(dict.fromkeys(r for r, _ in self.rows))
+        return [(order.index(self.rows[t][0]), self.rows[t][1]) for t in (rows or range(len(self.rows)))]
 
     def split(self, call: Call, flat: list[int]) -> list[list[int]]:
         out, at = [], 0
@@ -338,37 +387,21 @@ class Machine:
             at += rows * width
         return out
 
-    def read(self, s: Storage, place: Arg) -> np.ndarray:
-        if isinstance(place.rows, tuple):
-            return np.concatenate([self.view(s)[w.start[0]:w.start[0] + w.size[0]] for w in place.rows])
-        return self.view(s)
-
-    def cache(self, rank: int, at: int | None, width: int) -> Storage:
-        """The layer's cache: a row a position."""
-        if (rank, at) not in self.caches:
-            self.caches[rank, at] = self.tensor(np.zeros((8, width), np.uint16)).allocation
-        k = self.caches[rank, at]
-        return Storage(allocation=k, offset=0, shape=self.memory[k].shape, strides=(self.memory[k].shape[1], 1),
-                       dtype="uint16")
-
-    def argument(self, plan: StepPlan, rank: int, at: int | None, place: Arg, pieces: tuple[Any, ...],
-                 dims: tuple[int, int]) -> Storage:
-        """The tensor a port reads: the registered region, the layer's cache, the one local output it names whole, or a
-        new tensor its pieces are copied or written into."""
+    def argument(self, plan: StepPlan, rank: int, place: Arg, pieces: tuple[Any, ...], dims: tuple[int, int]) -> Storage:
+        """The tensor a port reads: the registered region, the one local output it names whole, or a new tensor its
+        pieces are copied or written into."""
         if isinstance(place.holds, Parameter):
             (piece,) = pieces
             return self.tensor(self.regions[piece.region].reshape(dims))
-        if isinstance(place.rows, tuple):
-            return self.cache(rank, at, dims[1])
         local = [p for p in pieces if isinstance(p, Output) and (p.call.step, p.call.rank) == (plan.step, rank)]
         if len(pieces) == 1 and local and local[0].rows is None and local[0].columns is None:
-            return self.outputs[local[0].call][local[0].port][0]
+            return self.outputs[local[0].call][local[0].port]
         values = [self.value(p, dims[1]) for p in pieces]
         s = self.tensor(np.concatenate(values).reshape(dims))
         row = 0
         for piece, value in zip(pieces, values, strict=True):
             if piece in local and piece.columns is None:
-                src, _ = self.outputs[piece.call][piece.port]
+                src = self.outputs[piece.call][piece.port]
                 if piece.rows is not None:
                     src = replace(src, offset=src.offset + piece.rows.start * src.strides[0],
                                   shape=(piece.rows.stop - piece.rows.start, src.shape[1]))
@@ -380,8 +413,7 @@ class Machine:
 
     def value(self, piece: Any, width: int) -> np.ndarray:
         if isinstance(piece, Output):
-            s, window = self.outputs[piece.call][piece.port]
-            v = self.view(s) if window is None else self.view(s)[window.start[0]:window.start[0] + window.size[0]]
+            v = self.view(self.outputs[piece.call][piece.port])
             if piece.rows is not None:
                 v = v[piece.rows.start:piece.rows.stop]
             if piece.columns is not None:
@@ -396,11 +428,8 @@ class Machine:
             return np.asarray(self.prompts[piece.request][piece.rows.start:piece.rows.stop], np.uint16).reshape(-1, width)
         if isinstance(piece, Constant):
             return u16(piece.words, piece.bits).reshape(-1, width)
-        if isinstance(piece, Advised):
-            return np.zeros((piece.rows, width), np.uint16)
-        assert isinstance(piece, Carried)
-        held = self.carried[piece.rank, piece.layer, piece.cache, piece.request]
-        return np.stack([held[p] for p in range(piece.rows.start, piece.rows.stop)])
+        assert isinstance(piece, Advised)
+        return np.zeros((piece.rows, width), np.uint16)
 
 
 @dataclass
@@ -437,12 +466,17 @@ class Vllm:
     arrival order, and a model runner that executes the step's planned launches on `Machine`. ``serving``: an engine
     core that the recorder hooks."""
 
-    def __init__(self, c: Configuration, models: Sequence[Model], recorder: Any = None) -> None:
+    def __init__(self, c: Configuration, models: Sequence[Model], x: Extensions, recorder: Any = IDLE) -> None:
         self.c, self.models = c, models
-        self.dispatch = D.Dispatch.of(c, models[0])
+        self.dispatch = x.dispatch(c, models[0])
         self.regions = {r.name: weights(r.name, r.leaves) for r in registered(self.dispatch, models)}
         self.prompts: dict[int, list[int]] = {}
-        self.machine = Machine(c.world, self.regions, self.prompts)
+        a, block = models[0].layers[0].attention, ENGINE["block_size"]
+        self.kv = [torch.zeros((BLOCKS, len(models[0].layers) * a.kv_heads * block * 2 * a.head_dim * 2), dtype=torch.uint8)
+                   for _ in range(c.world)]
+        self.free = list(range(1, BLOCKS))
+        self.blocks: dict[str, list[int]] = {}
+        self.machine = Machine(models, self.regions, self.prompts, self.kv)
         self.requests: dict[str, Request] = {}
         self.number: dict[str, int] = {}
         self.waiting, self.running = Waiting(), []
@@ -459,33 +493,31 @@ class Vllm:
             cache_config=NS(block_size=ENGINE["block_size"], enable_prefix_caching=ENGINE["enable_prefix_caching"],
                             cache_dtype="auto"),
             observability_config=NS(cudagraph_metrics=True), parallel_config=NS(data_parallel_size=1))
-        self.pool = _pool(4)
-        self.kv = [torch.zeros((4, 32), dtype=torch.uint8) for _ in range(c.world)]
+        self.pool = _pool(BLOCKS)
         self.scheduler = NS(requests=self.requests, waiting=self.waiting, running=self.running, skipped_waiting=[],
                             scheduler_config=self.vllm_config.scheduler_config, connector=None,
                             kv_cache_manager=NS(block_pool=self.pool), reset_preempted_req_ids=set(),
                             _preempt_request=self._preempt)
-        self.model_executor = NS(collective_rpc=self._rpc)
-        wraps = T.scheduler_wrappers(recorder.trace_of if recorder else lambda s: None)
+        wraps = API.wrappers(recorder)
         self._add = wraps["scheduler-add-request"](lambda s, r: self._queue(r))
         self._schedule = wraps["scheduler-schedule"](lambda s: self._plan_schedule())
         self._update = wraps["scheduler-update-from-output"](lambda s, out, runner: self._outputs(out, runner))
-        self._step = recorder.around_step(lambda core: self._run()) if recorder else lambda core: self._run()
-        self._core_add = recorder.around_add(lambda core, r: self._add(self.scheduler, r)) if recorder else None
+        self._step = wraps["engine-core-step"](lambda core: self._run())
+        self._core_add = wraps["engine-core-add-request"](lambda core, r: self._add(self.scheduler, r))
 
-    def _rpc(self, fn: Any, args: tuple[Any, ...] = ()) -> list[Any]:
-        workers = [NS(rank=r, device=r, model_runner=NS(kv_caches=[self.kv[r]], kv_cache_config=NS(num_blocks=4)))
+    def collective_rpc(self, fn: Any, args: tuple[Any, ...] = ()) -> list[Any]:
+        workers = [NS(rank=r, device=r, model_runner=NS(kv_caches=[self.kv[r]], kv_cache_config=NS(num_blocks=BLOCKS)))
                    for r in range(self.c.world)]
         return [fn(w, *args) for w in workers]
 
     def _preempt(self, request: Request, now: float) -> None:
         request.status, request.num_computed_tokens = NS(name="PREEMPTED"), 0
+        self.free += self.blocks.pop(request.request_id, [])
         self.waiting.insert(0, request)
 
     def add(self, rid: str, prompt: list[int], max_tokens: int) -> None:
         r = Request(request_id=rid, all_token_ids=list(prompt), prompt=len(prompt), max_tokens=max_tokens,
-                    sampling_params=NS(temperature=0.0, seed=None, top_k=0, top_p=1.0, min_p=0.0, **T.UNRECORDED))
-        assert self._core_add is not None
+                    sampling_params=NS(temperature=0.0, seed=None, top_k=0, top_p=1.0, min_p=0.0, **UNRECORDED))
         self._core_add(self, r)
 
     def _queue(self, r: Request) -> None:
@@ -528,11 +560,17 @@ class Vllm:
     def _model(self, out: Any) -> Any:
         step, open_ = self.own_step(out)
         plan, self.carry = plan_step(self.dispatch, self.models, open_, step, 0, self.carry)
-        self.machine.run(plan)
+        n = ENGINE["block_size"]
+        for rid, k in out.num_scheduled_tokens.items():
+            held = self.blocks.setdefault(rid, [])
+            while len(held) * n < self.requests[rid].num_computed_tokens + k:
+                held.append(self.free.pop(0))
+        rows = [(s.request, s.start + i) for s in step.spans for i in range(s.length)]
+        self.machine.run(plan, rows, [self.blocks[r] for r in out.num_scheduled_tokens])
         sampled = {}
         for r in out.num_scheduled_tokens:
             (piece,) = plan.emits[self.number[r]]
-            s, _ = self.machine.outputs[piece.call][piece.port]
+            s = self.machine.outputs[piece.call][piece.port]
             sampled[r] = [int(self.machine.view(s)[0, 0])]
         self.last_plan = plan
         self.step_number += 1
@@ -551,6 +589,7 @@ class Vllm:
             if done:
                 self.running.remove(r)
                 del self.requests[rid]
+                self.free += self.blocks.pop(rid)
         return {0: NS(outputs=outputs)}
 
 
@@ -571,8 +610,8 @@ class Second:
     """The simulated vLLM as the second engine: restored at a boundary, stepped as the advice says, its launches
     observed and every moment kept."""
 
-    def __init__(self, header: Header, c: Configuration, models: Sequence[Model]) -> None:
-        self.c, self.models = c, models
+    def __init__(self, header: Header, c: Configuration, models: Sequence[Model], x: Extensions) -> None:
+        self.c, self.models, self.x = c, models, x
         self.vllm: Vllm | None = None
         self.closed = False
         self.steps: list[int] = []
@@ -582,7 +621,7 @@ class Second:
         assert [h.request for h in state.waiting] == [a.request for a in waiting]
         for rank in range(self.c.world):
             list(B.read_rows(layout, state, rank))
-        self.layout, self.vllm = layout, Vllm(self.c, self.models)
+        self.layout, self.vllm = layout, Vllm(self.c, self.models, self.x)
         self.vllm.step_number = boundary.before_step
         for a in waiting:
             self.join(a)
@@ -604,6 +643,7 @@ class Second:
         for r in finished:
             request = v.requests.pop(str(r))
             v.running.remove(request)
+            v.free += v.blocks.pop(str(r), [])
         for a in joining:
             self.join(a)
         out = v._plan_schedule()
@@ -624,11 +664,10 @@ class Second:
 
 # ---- the run --------------------------------------------------------------------------------------------------------
 
-def serve(tmp_path: Path, c: Configuration, models: Sequence[Model], stopped: Any) -> Vllm:
+def serve(tmp_path: Path, c: Configuration, models: Sequence[Model], x: Extensions, stopped: Any) -> Vllm:
     """Request 0 of one prompt token runs two steps and finishes; request 1 arrives before step 2 and is still open
     when the epoch closes, carried into the next. A boundary every two steps."""
-    recorder = plugin._Recorder(c, tmp_path / "store", 2, {})
-    vllm = Vllm(c, models, recorder)
+    vllm = Vllm(c, models, x, plugin.Recorder(c, tmp_path / "store", 2, {}, API, x.pins, x.sites))
     vllm.add("a", [5], 2)
     vllm.step()
     vllm.step()
@@ -641,10 +680,12 @@ def serve(tmp_path: Path, c: Configuration, models: Sequence[Model], stopped: An
 
 
 def registered_value(circuit: Any, regions: Mapping[str, np.ndarray], i: Instance, port: str) -> np.ndarray:
-    """Unit ``i``'s port ``port`` as the circuit's registered reads name it, from the weights serving loaded."""
-    (param,) = {r.param for r in circuit.reads if (r.reader, r.port) == (i.template, port)
-                and r.at <= i.unit < r.at + r.reader_units}
-    return regions[param]
+    """Unit ``i``'s port ``port`` as the circuit's registered reads name it (Core's `Read.source`), from the weights
+    serving loaded."""
+    (read,) = [r for r in circuit.reads if (r.reader, r.port) == (i.template, port)
+               and r.at <= i.unit < r.at + r.reader_units]
+    base = int(read.source(np.array([i.unit - read.at]))[0])
+    return regions[read.param][base:base + dict(I.layout(circuit.template(i.template)).rows)[port]]
 
 
 @dataclass
@@ -653,47 +694,49 @@ class Run:
     epoch: M.Epoch
     vllm: Vllm
     second: list[Second]
-    aligned: list[tuple[int, int, int, int]]
 
 
-def run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: bool = True) -> Run:
-    """The statable toy served for one epoch through the real recorder; ``end``: and ended."""
-    c, checkpoint = configuration(tmp_path, world=1)
+def adapter(tmp_path: Path, world: int, x: Extensions, second: list[Second] | None = None
+            ) -> tuple[Configuration, M.Adapter]:
+    """The toy configuration and its adapter with registries ``x``; each second engine it builds is appended to
+    ``second``."""
+    c, checkpoint = configuration(tmp_path, world=world)
+
+    def engine(header: Header, conf: Configuration, x: Extensions) -> Second:
+        made = Second(header, conf, built.models, x)
+        (second if second is not None else []).append(made)
+        return made
+
+    built = M.Adapter(c, tmp_path / "store", checkpoint, engine, advice_bits=1 << 20, extensions=x)
+    return c, built
+
+
+def run(tmp_path: Path, end: bool = True, world: int = 1) -> Run:
+    """The statable toy at ``world`` ranks served for one epoch through the real recorder; ``end``: and ended."""
     second: list[Second] = []
-    aligned: list[tuple[int, int, int, int]] = []
-    real = M.align
-
-    def align(plan: StepPlan, rank: int, seen: Sequence[Observed]) -> Any:
-        a = real(plan, rank, seen)
-        aligned.append((plan.step, rank, len(a.observed), len(plan.launches[rank])))
-        return a
-
-    def engine(header: Header, conf: Configuration) -> Second:
-        second.append(Second(header, conf, adapter._models))
-        return second[-1]
-
-    monkeypatch.setattr(M, "align", align)
-    adapter = M.Adapter(c, tmp_path / "store", checkpoint, engine, advice_bits=1 << 20)
-    epoch = adapter.begin_epoch()
+    c, a = adapter(tmp_path, world, extensions(True), second)
+    epoch = a.begin_epoch()
 
     def stopped() -> None:
         with pytest.raises(Refused) as e:
             epoch.end_epoch()
         assert e.value.reason == "epoch-open" and "not closed it yet" in e.value.detail
 
-    vllm = serve(tmp_path, c, adapter._models, stopped)
+    vllm = serve(tmp_path, c, a.models, extensions(True), stopped)
     if end:
         epoch.end_epoch()
-    return Run(adapter=adapter, epoch=epoch, vllm=vllm, second=second, aligned=aligned)
+    return Run(adapter=a, epoch=epoch, vllm=vllm, second=second)
 
 
-def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, toy: Any,
-                                                          monkeypatch: pytest.MonkeyPatch) -> None:
-    """The header is accepted and the compiler takes the advice; both replay blocks and every instance are supplied,
-    alignment total on each replayed rank and step; each instance's Definition applied to its inputs gives its outputs;
-    the replayed tokens are the served ones; release leaves no value."""
-    toy(statable=True)
-    r = run(tmp_path, monkeypatch)
+@pytest.mark.parametrize("world", [1, 3])
+def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, world: int) -> None:
+    """The header is accepted and the compiler takes the advice; Core accepts the circuit, at three ranks with the
+    collectives' reads of the other ranks as the join's wires; both replay blocks and every instance are supplied,
+    alignment total on each replayed rank and step, the keys read through the paged cache where they were written; each
+    instance's Definition applied to its inputs gives its outputs, the rotary rows read at each position's leaves of
+    the registered table; the replayed tokens are the served ones; release leaves no value. The toy's kernels and build
+    come in as extensions."""
+    r = run(tmp_path, world=world)
     epoch, blocks = r.epoch, r.epoch.blocks
     assert sorted(x.name for x in r.adapter.registration_inputs.regions) == sorted(r.vllm.regions)
     replays = [b for b in blocks if isinstance(b, ReplayBlock)]
@@ -702,8 +745,6 @@ def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, toy: A
     assert {i.step for i in instances} == {0, 1, 2, 3}
     values = epoch.materialize_io(blocks)
     assert set(values) == set(blocks)
-    assert [(s, rank) for s, rank, _, _ in r.aligned] == [(s, 0) for s in range(4)]
-    assert all(seen == planned for _, _, seen, planned in r.aligned)
     circuit, checked = epoch.circuit, 0
     for i in instances:
         ins, outs = values[i]
@@ -712,7 +753,10 @@ def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, toy: A
         words = np.concatenate([outs[p].ravel() for p in outs])
         assert tuple(int(w) for w in words) == tuple(evaluate(fn, *[a.ravel().tolist() for a in args]))
         checked += 1
-    assert checked == len(instances) == 14 * 4
+    assert checked == len(instances) == len(r.vllm.last_plan.launches[0]) * 4 * world
+    assert (len(circuit.wires) > sum(q.wires for q in circuit.ranks.of)) == (world > 1)
+    rope = [x for x in circuit.reads if x.param.endswith("cos_sin_cache")]
+    assert rope and max(x.span()[1] for x in rope) > 0
     served = {q: np.frombuffer(epoch.layout.emitted(q).read_bytes(), "<u4").reshape(-1, 2) for q in (0, 1)}
     compared = 0
     for b in replays:
@@ -731,11 +775,10 @@ def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, toy: A
         epoch.materialize_io(blocks[:1])
 
 
-def test_nothing_is_reachable_before_end_epoch(tmp_path: Path, toy: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_nothing_is_reachable_before_end_epoch(tmp_path: Path) -> None:
     """Before `end_epoch` returns, the circuit, the blocks, the values and their release are refused, and no second
     epoch begins; after it, the epoch serving opened next."""
-    toy(statable=True)
-    r = run(tmp_path, monkeypatch, end=False)
+    r = run(tmp_path, end=False)
     for reach in (lambda: r.epoch.circuit, lambda: r.epoch.blocks, lambda: r.epoch.materialize_io([]),
                   r.epoch.release_values, r.adapter.begin_epoch):
         with pytest.raises(Refused) as e:
@@ -745,10 +788,45 @@ def test_nothing_is_reachable_before_end_epoch(tmp_path: Path, toy: Any, monkeyp
     assert r.adapter.begin_epoch().layout.directory.name == "1"
 
 
-def test_a_refusal_names_each_block_it_cannot_supply(tmp_path: Path, toy: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_end_epoch_returns_only_once_the_following_boundary_0_is_written(tmp_path: Path) -> None:
+    """Step one: while the closing step's ranks write the following epoch's boundary 0, the closed epoch is still
+    held, so `end_epoch` refuses ``epoch-open``. Step two: once that step returns, `end_epoch` refuses ``unsupplied``
+    without that boundary's index, and with it returns, and `begin_epoch` gives the following epoch."""
+    x = extensions(True)
+    c, a = adapter(tmp_path, 3, x)
+    epoch = a.begin_epoch()
+    vllm = Vllm(c, a.models, x, plugin.Recorder(c, tmp_path / "store", 2, {}, API, x.pins, x.sites))
+    vllm.add("a", [5], 8)
+    for _ in range(2):
+        vllm.step()
+    with pytest.raises(Refused, match="epoch-open"):
+        epoch.end_epoch()
+    following, during = Layout(tmp_path / "store" / "1").boundary(0), []
+
+    def rpc(fn: Any, args: tuple[Any, ...] = ()) -> list[Any]:
+        if Path(args[1]) == following:
+            with pytest.raises(Refused) as e:
+                epoch.end_epoch()
+            during.append(e.value.reason)
+        return Vllm.collective_rpc(vllm, fn, args)
+
+    vllm.collective_rpc = rpc  # type: ignore[method-assign]
+    vllm.step()
+    assert during == ["epoch-open"]
+    assert sorted(p.name for p in following.iterdir()) == ["index.json", *(f"rank-{q}.{x}" for q in range(3)
+                                                                          for x in ("bin", "json"))]
+    (following / "index.json").rename(tmp_path / "index.json")
+    with pytest.raises(Refused) as e:
+        epoch.end_epoch()
+    assert e.value.reason == "unsupplied" and "boundary 0" in e.value.detail
+    (tmp_path / "index.json").rename(following / "index.json")
+    epoch.end_epoch()
+    assert a.begin_epoch().layout.directory == following.parents[1]
+
+
+def test_a_refusal_names_each_block_it_cannot_supply(tmp_path: Path) -> None:
     """Rather than leave a block out, `materialize_io` refuses ``unsupplied`` naming every one it cannot supply."""
-    toy(statable=True)
-    epoch = run(tmp_path, monkeypatch).epoch
+    epoch = run(tmp_path).epoch
     known = next(b for b in epoch.blocks if isinstance(b, Instance))
     stranger = replace(known, unit=999)
     with pytest.raises(Refused) as e:
@@ -758,11 +836,9 @@ def test_a_refusal_names_each_block_it_cannot_supply(tmp_path: Path, toy: Any, m
         e.value.detail
 
 
-def test_a_replayed_token_serving_did_not_emit_is_refused(tmp_path: Path, toy: Any,
-                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_replayed_token_serving_did_not_emit_is_refused(tmp_path: Path) -> None:
     """The replay's tokens are held to the emitted ones, and a difference refuses its block's instances."""
-    toy(statable=True)
-    epoch = run(tmp_path, monkeypatch).epoch
+    epoch = run(tmp_path).epoch
     pairs = np.frombuffer(epoch.layout.emitted(0).read_bytes(), "<u4").copy()
     pairs[1] += 1
     epoch.layout.emitted(0).write_bytes(pairs.tobytes())
@@ -771,10 +847,9 @@ def test_a_replayed_token_serving_did_not_emit_is_refused(tmp_path: Path, toy: A
     assert e.value.reason == "unsupplied" and "replay-diverged: step 0: request 0 replayed tokens" in e.value.detail
 
 
-def test_a_diverged_replay_refuses_its_instances(tmp_path: Path, toy: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_diverged_replay_refuses_its_instances(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A replay that does not follow the plan supplies none of its block's instances, and says where it diverged."""
-    toy(statable=True)
-    epoch = run(tmp_path, monkeypatch).epoch
+    epoch = run(tmp_path).epoch
     step = Second.step
     monkeypatch.setattr(Second, "step", lambda self, *a: tuple(seen[:-1] for seen in step(self, *a)))
     asked = [b for b in epoch.blocks if isinstance(b, Instance) and b.step == 0]
@@ -783,14 +858,14 @@ def test_a_diverged_replay_refuses_its_instances(tmp_path: Path, toy: Any, monke
     assert e.value.reason == "unsupplied" and e.value.detail.count("launch-diverged: step 0 rank 0") == len(asked)
 
 
-def test_a_store_that_does_not_delete_is_refused(tmp_path: Path, toy: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    toy(statable=True)
-    epoch = run(tmp_path, monkeypatch).epoch
-
-    def fail(path: Path) -> None:
-        raise PermissionError(path)
-
-    monkeypatch.setattr(M.shutil, "rmtree", fail)
+def test_a_store_that_does_not_delete_is_refused(tmp_path: Path) -> None:
+    """A value directory the store holds as a file is not deleted."""
+    epoch = run(tmp_path).epoch
+    prompts = epoch.layout.values[0]
+    for f in prompts.iterdir():
+        f.unlink()
+    prompts.rmdir()
+    prompts.write_bytes(b"")
     with pytest.raises(Refused) as e:
         epoch.release_values()
     assert e.value.reason == "unreleased"
@@ -800,11 +875,10 @@ def test_a_store_that_does_not_delete_is_refused(tmp_path: Path, toy: Any, monke
     (lambda lines: lines[:-1], "unsupplied"),
     (lambda lines: [lines[0].replace(BUILD.encode(), b"f" * 40), *lines[1:]], "build-mismatch")])
 def test_an_advice_serving_did_not_close_or_not_under_the_configuration_is_refused(
-        tmp_path: Path, toy: Any, monkeypatch: pytest.MonkeyPatch, edit: Any, reason: str) -> None:
+        tmp_path: Path, edit: Any, reason: str) -> None:
     """An advice that ends without its close, or whose header is not the configuration's, is refused before anything
     is compiled, and the next epoch can begin."""
-    toy(statable=True)
-    r = run(tmp_path, monkeypatch, end=False)
+    r = run(tmp_path, end=False)
     lines = r.epoch.advice.read_bytes().splitlines(keepends=True)
     r.epoch.advice.write_bytes(b"".join(edit(lines)))
     with pytest.raises(Refused) as e:
@@ -813,17 +887,15 @@ def test_an_advice_serving_did_not_close_or_not_under_the_configuration_is_refus
     assert r.adapter.begin_epoch().layout.directory.name == "1"
 
 
-def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_name(tmp_path: Path, toy: Any) -> None:
-    """The toy as vLLM would run it: two ranks summing across each other, the rope and attention reading column cuts of
-    qkv, a prompt and a decode token in one step, and both requests carried across a boundary. Serving and the advice pass; the circuit is
-    refused before any coin, naming each form."""
-    toy(statable=False)
-    c, checkpoint = configuration(tmp_path, world=2)
-    adapter = M.Adapter(c, tmp_path / "store", checkpoint, lambda h, conf: Second(h, conf, adapter._models),
-                        advice_bits=1 << 20)
-    epoch = adapter.begin_epoch()
-    recorder = plugin._Recorder(c, tmp_path / "store", 2, {})
-    vllm = Vllm(c, adapter._models, recorder)
+def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_name(tmp_path: Path) -> None:
+    """The toy as vLLM would run it: three ranks summing across each other, the rope and attention reading column cuts of
+    qkv, the rope reading its table's rows at each token's position, a prompt and a decode token in one step, and both
+    requests carried across a boundary. Serving and the advice pass; the circuit is refused before any coin, naming
+    each form."""
+    x = extensions(False)
+    c, a = adapter(tmp_path, 3, x)
+    epoch = a.begin_epoch()
+    vllm = Vllm(c, a.models, x, plugin.Recorder(c, tmp_path / "store", 3, {}, API, x.pins, x.sites))
     vllm.add("a", [5, 6], 4)
     vllm.step()
     vllm.add("b", [9], 4)
@@ -836,4 +908,18 @@ def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_nam
         epoch.end_epoch()
     assert e.value.reason == "unstatable-wiring"
     counts = dict(part.split(", first")[0].split(": ") for part in e.value.detail.split("; "))
-    assert set(counts) == {"carried", "mixed", "peer", "partial"}, e.value.detail
+    assert set(counts) == {"carried", "mixed", "partial", "registered-rows"}, e.value.detail
+
+
+def test_a_wrong_entry_from_outside_is_refused_by_name_before_serving(tmp_path: Path) -> None:
+    """Without the toy build's API the adapter refuses ``hook-site-missing``; with a toy choice that names no kernel,
+    ``no-kernel`` with its reason."""
+    toy = extensions(True)
+    with pytest.raises(Refused) as e:
+        adapter(tmp_path / "a", 1, DEFAULT.with_(choices=toy.choices))
+    assert e.value.reason == "hook-site-missing" and BUILD in e.value.detail
+    gap = D.Choice(architecture=ARCH, mode=D.DEFAULT, ops=(("embedding", "bfloat16"),),
+                   kernel=D.NoKernel(why="the toy embedding is not lifted"), evidence=())
+    with pytest.raises(Refused) as e:
+        adapter(tmp_path / "b", 1, toy.with_(choices=(gap,)))
+    assert e.value.reason == "no-kernel" and "the toy embedding is not lifted" in e.value.detail

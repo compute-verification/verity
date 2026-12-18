@@ -57,9 +57,10 @@ class Emitted:
 #: what Core's circuit cannot state, each a kind `circuit` counts before it refuses
 UNSTATABLE: Mapping[str, str] = {
     "carried": "a value from before the replay block: the KV state at its boundary, or an output of an earlier block",
-    "peer": "a value another rank computed or holds",
+    "peer": "registered weights another rank holds",
     "partial": "a part of another call's output, or outputs whose rows do not tile the port in equal whole rows",
-    "registered-width": "a region read by a port of another leaf width or another length",
+    "registered-width": "a region read by a port of another leaf width or another length, or by rows of two widths",
+    "registered-rows": "rows of a region read in several runs, or a run not at a multiple of its own length",
     "mixed": "a port whose pieces come from sources of different kinds",
     "unfilled": "a port with no source, a source for no port of the Definition, or an output of no planned call",
     "width": "advice or constants whose bits are not the port's",
@@ -184,7 +185,9 @@ class _Wiring:
         self.reads: dict[int, list[I.Read]] = {}
         self.read: dict[str, Region] = {}
         self.ingress: dict[int, list[tuple[str, str, int, int]]] = {}
-        self.free: dict[int, list[tuple[str, str, int]]] = {}
+        self.free: dict[int, list[tuple[str, str, int, tuple[str, tuple[int, ...]]]]] = {}
+        self.joins: list[tuple[int, int, I.Wire]] = []
+        self.row_words: dict[str, int] = {}
         self.writers: dict[CallId, set[CallId]] = {}
         self.refused: Counter[str] = Counter()
         self.first: dict[str, str] = {}
@@ -214,8 +217,8 @@ class _Wiring:
             return "unfilled"
         if Carried in kinds or any(self.units[s.call].replay_block != u.replay_block for s in outputs):
             return "carried"
-        if any(s.call.rank != u.rank for s in outputs) or any(
-                isinstance(s, Weights) and s.region in self.regions and self.regions[s.region].rank != u.rank for s in pieces):
+        if any(isinstance(s, Weights) and s.region in self.regions and self.regions[s.region].rank != u.rank
+               for s in pieces):
             return "peer"
         if len(kinds) > 1:
             return "mixed"
@@ -226,13 +229,17 @@ class _Wiring:
             if sum(len(s.words) * s.bits if isinstance(s, Constant) else s.rows * row if isinstance(s, Advised) else 0
                    for s in pieces) != 16 * port.words:
                 return "width"
-            self.free.setdefault(u.rank, []).append((u.template.tid, port.name, u.local))
+            self.free.setdefault(u.rank, []).append((u.template.tid, port.name, u.local, ("advice", ())))
             return None
         if kinds == {Tokens}:
             self.ingress.setdefault(u.rank, []).append((u.template.tid, port.name, u.local, at.step))
             return None
-        (piece,) = pieces if len(pieces) == 1 else (None,)
-        return self._read(u, port, piece) if isinstance(piece, Weights) else "partial"
+        if kinds == {Weights}:
+            if len(pieces) > 1:
+                return "registered-rows"
+            assert isinstance(pieces[0], Weights)
+            return self._read(u, port, pieces[0])
+        return "partial"
 
     def _wire(self, at: CallId, u: _Unit, port: _Port, pieces: Sequence[Output]) -> str | None:
         k, writers = len(pieces), [self.units[s.call] for s in pieces]
@@ -247,30 +254,49 @@ class _Wiring:
             return "cut"
         for q, (s, w, o) in enumerate(zip(pieces, writers, outs)):
             assert o is not None
-            self.wires.setdefault(u.rank, []).append(I.Wire(
-                u.template.tid, port.name, w.template.tid, o, at=u.local, radix=(1,), base=w.local,
-                step=(1,), cut=(q, 1) if k > 1 else (0, 1)))
+            cut = (q, 1) if k > 1 else (0, 1)
+            wire = I.Wire(u.template.tid, port.name, w.template.tid, o, at=u.local, radix=(1,), base=w.local, step=(1,),
+                          cut=cut)
+            if w.rank == u.rank:
+                self.wires.setdefault(u.rank, []).append(wire)
+            else:
+                self.joins.append((u.rank, w.rank, wire))
+                self.free.setdefault(u.rank, []).append((u.template.tid, port.name, u.local,
+                                                         ("peer", cut if k > 1 else ())))
             self.writers.setdefault(at, set()).add(s.call)
         return None
 
     def _read(self, u: _Unit, port: _Port, piece: Weights) -> str | None:
+        """A region read whole, or its rows ``piece.rows`` of the port's words over their count each, from the leaf a
+        multiple of the port's words, as Core's read takes them."""
         region = self.regions.get(piece.region)
         if region is None:
             raise Refused("unmapped-parameter", f"{piece.region} is no region of the registered weights")
-        if region.leaf_bits != port.width or region.leaves * region.leaf_bits != 16 * port.words:
+        words = region.leaves * region.leaf_bits // 16
+        if region.leaf_bits != port.width or (piece.rows is None and words != port.words):
             return "registered-width"
+        base = 0
+        if piece.rows is not None:
+            n = piece.rows.stop - piece.rows.start
+            if n < 1 or port.words % n or piece.rows.start % n or words % (port.words // n) or \
+                    piece.rows.stop * (port.words // n) > words:
+                return "registered-rows"
+            if self.row_words.setdefault(region.name, port.words // n) != port.words // n:
+                return "registered-width"
+            base = piece.rows.start * (port.words // n)
         if self.cuts.setdefault(u.template.tid, {}).setdefault(port.name, 1) != 1:
             return "cut"
         self.read[region.name] = region
         self.reads.setdefault(u.rank, []).append(I.Read(u.template.tid, port.name, region.name, at=u.local, radix=(1,),
-                                                        base=0, step=(1,)))
+                                                        base=base, step=(1,)))
         return None
 
 
 def _assemble(name: str, plans: Sequence[StepPlan], blocks: tuple[ReplayBlock, ...], units: Mapping[CallId, _Unit],
               counts: Counter[tuple[str, int]], w: _Wiring) -> Emitted:
-    """The joined circuit: rank ``r``'s units of a template after rank ``r - 1``'s, its own wires after theirs, and
-    each rank's own circuit, which `Ranks` names by digest, its declarations at its own units and names."""
+    """The joined circuit: rank ``r``'s units of a template after rank ``r - 1``'s, its own wires after theirs, then
+    the join's wires, each reading another rank's output; and each rank's own circuit, which `Ranks` names by digest, its
+    declarations at its own units and names, the rows the join's wires fill named free of kind peer."""
     ranks = max((len(p.launches) for p in plans), default=0)
     fns = {u.template.tid: u.template.fn for u in units.values()}
     off = {(tid, r): sum(counts[tid, q] for q in range(r)) for tid in fns for r in range(ranks)}
@@ -282,8 +308,10 @@ def _assemble(name: str, plans: Sequence[StepPlan], blocks: tuple[ReplayBlock, .
                  for emits in p.emits.values() for o in emits}
     own, joined = [], []
     for r in range(ranks):
-        own.append(_declared(w, order, r, lambda t: 0, lambda n, r=r: n.removeprefix(f"r{r}/")))
-        joined.append(_declared(w, order, r, lambda t, r=r: off[t, r], lambda n: n))
+        own.append(_declared(w, order, r, lambda t: 0, lambda n, r=r: n.removeprefix(f"r{r}/"), True))
+        joined.append(_declared(w, order, r, lambda t, r=r: off[t, r], lambda n: n, False))
+    joins = tuple(x for r in range(ranks) for x in I.coalesce(
+        [_pattern(x, at=x.at + off[x.reader, rr], base=x.base + off[x.writer, wr]) for rr, wr, x in w.joins if rr == r]))
     windows = []
     for r, d in enumerate(own):
         mine = {t: n for (t, q), n in counts.items() if q == r and n}
@@ -298,7 +326,7 @@ def _assemble(name: str, plans: Sequence[StepPlan], blocks: tuple[ReplayBlock, .
                 registered=_registered(w.read, [x for d in joined for x in d.reads]),
                 ranks=I.Ranks(tuple(windows)),
                 order=tuple((t, off[t, q] + a, n) for t, q, a, n in order),
-                wires=tuple(x for d in joined for x in d.wires), ingress=tuple(x for d in joined for x in d.ingress),
+                wires=(*(x for d in joined for x in d.wires), *joins), ingress=tuple(x for d in joined for x in d.ingress),
                 free=tuple(x for d in joined for x in d.free))
     index = {tid: k for k, tid in enumerate(c.ids)}
     instances = sorted((Instance(template=u.template.tid, unit=off[u.template.tid, u.rank] + u.local,
@@ -318,14 +346,17 @@ class _Declared:
     free: tuple[I.Free, ...]
 
 
-def _declared(w: _Wiring, order: Sequence[tuple[str, int, int, int]], r: int, at: Any, named: Any) -> _Declared:
+def _declared(w: _Wiring, order: Sequence[tuple[str, int, int, int]], r: int, at: Any, named: Any,
+              peers: bool) -> _Declared:
+    """Rank ``r``'s declarations; ``peers``: with the rows another rank's outputs fill, named free."""
+    free = [(t, p, a, key) for t, p, a, key in w.free.get(r, []) if peers or key[0] != "peer"]
     return _Declared(
         wires=tuple(_pattern(x, at=x.at + at(x.reader), base=x.base + at(x.writer)) for x in I.coalesce(w.wires.get(r, []))),
         reads=tuple(_pattern(x, at=x.at + at(x.reader), param=named(x.param)) for x in I.coalesce(w.reads.get(r, []))),
         ingress=tuple(I.Ingress(t, p, a + at(t), n, s) for t, p, a, n, s in _runs(w.ingress.get(r, []))),
         order=tuple((t, a + at(t), n) for t, q, a, n in order if q == r),
-        free=tuple(I.Free(t, p, a + at(t), n, "advice") for t, p, a, n, _ in _runs([(t, p, a, 0) for t, p, a in
-                                                                                     w.free.get(r, [])])))
+        free=tuple(I.Free(t, p, a + at(t), n, kind, (cut[0], cut[1]) if cut else None)
+                   for t, p, a, n, (kind, cut) in _runs(free)))
 
 
 def _registered(read: Mapping[str, Region], reads: Sequence[I.Read]) -> I.Registered | None:
@@ -344,10 +375,10 @@ def _pattern(p: Any, **edit: Any) -> Any:
     return type(p)(**{**fields, **edit})
 
 
-def _runs(items: Sequence[tuple[str, str, int, int]]) -> list[tuple[str, str, int, int, int]]:
-    """``(template, port, unit, step)`` merged into runs ``(template, port, first unit, units, step)`` of consecutive
-    units at one step."""
-    out: list[tuple[str, str, int, int, int]] = []
+def _runs(items: Sequence[tuple[str, str, int, Any]]) -> list[tuple[str, str, int, int, Any]]:
+    """``(template, port, unit, key)`` merged into runs ``(template, port, first unit, units, key)`` of consecutive
+    units of one key (a step, or a free row's kind and cut)."""
+    out: list[tuple[str, str, int, int, Any]] = []
     for t, p, a, s in sorted(items):
         if out and out[-1][:2] == (t, p) and out[-1][4] == s and out[-1][2] + out[-1][3] == a:
             out[-1] = (t, p, out[-1][2], out[-1][3] + 1, s)
@@ -358,12 +389,12 @@ def _runs(items: Sequence[tuple[str, str, int, int]]) -> list[tuple[str, str, in
 
 def _order(units: Mapping[CallId, _Unit], writers: Mapping[CallId, set[CallId]]) -> list[tuple[str, int, int, int]]:
     """Core's order of the units' ranges, ``(template, rank, first own unit, units)``: the calls in plan order, step by
-    step and rank by rank, a range cut where the template, the rank or the replay block changes or a call reads one in
+    step and launch by launch, the ranks' in rank order (a collective reads every rank's earlier launch), a range cut where the template, the rank or the replay block changes or a call reads one in
     its own range. Each replay block's units are then one run of the root order."""
     out: list[list[Any]] = []
     current: set[CallId] = set()
     block = -1
-    for at in sorted(units, key=lambda c: (c.step, c.rank, c.launch, c.call)):
+    for at in sorted(units, key=lambda c: (c.step, c.launch, c.rank, c.call)):
         u = units[at]
         last = out[-1] if out else None
         if (last is not None and (last[0], last[1]) == (u.template.tid, u.rank) and last[2] + last[3] == u.local

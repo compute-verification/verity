@@ -11,9 +11,7 @@ Lake package nested in the verifier's that requires it, which Lake doesn't read 
 that changes V*'s stager (`rec_vstage`, `rec_outer`, `rec_open`, `rec_residuals`, `rec_cap`, `circuit`, `one_stage.registered`)
 or its Lean mirror (`VStar.In`, `core_vstar`) needs `lean-suites` passed, whose vstar suite holds one to the other.
 `research run --on` refuses a machine that fails `preflight.py` (the pod setup, the Lean dependencies, a store read, AVX-512
-when needed, free disk) before the run is claimed.  Once the verified queue
-has landed a commit, it starts `post_train.py` on it (`merge.after_land`), detached (`after_land`): the vLLM reference regression's manifest rebuilds,
-which check leaves out, and their label on the attempt.  Nothing here imports anything but `research.store.tool`.
+when needed, free disk) before the run is claimed.  Nothing here imports anything but `research.store.tool`.
 """
 from __future__ import annotations
 
@@ -36,5 +34,4 @@ CHECK = Tool(name="check", version="1", command=["uv", "run", "--locked", "--all
                                              "verity/protocols/proof/spot/verifier/one_stage/registered.py",
                                              "verity/protocols/proof/flock/verifier/VStar/In.lean", "verity/protocols/proof/recursion/verifier/vstar_cli/", "verity/protocols/proof/spot_flock/verifier/lean/",
                                              "verity/protocols/proof/spot_flock_recursion/verifier/lean/"]},
-             preflight=["tools/check/preflight.py"],
-             after_land=["uv", "run", "-q", "python", "tools/check/post_train.py"])
+             preflight=["tools/check/preflight.py"])

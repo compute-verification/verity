@@ -31,7 +31,7 @@ RECORD = HERE / "record.json"
 RUNS = ("serve", "proving", "planner")
 #: vLLM's OpenAI server, which every serve launches: a `meta.json` whose command line runs anything else is no serve's
 SERVER = "vllm.entrypoints.openai.api_server"
-#: the serve tax's names for sampled decoding (`serve_tax.Arm.sampling`)
+#: the recorded serves' names for sampled decoding
 SAMPLED = ("seeded", "unseeded")
 #: the serve tax's plugin that takes the two-stage boundary commitment
 TWO_STAGE = "boundary_rows"

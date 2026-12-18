@@ -18,10 +18,12 @@ from verity_vllm.adapter import Adapter
 from verity_vllm.configuration import Mode, load
 from verity_vllm.errors import Refused
 from verity_vllm.compiler.plan import registered
-from verity_vllm.kernels.dispatch import CHOICES, TENSOR_CORE, Choice, DevicePin, Dispatch, NoKernel, Run
+from verity_vllm.kernels.dispatch import CHOICES, TENSOR_CORE, Choice, DevicePin, NoKernel, Run
 from verity_vllm.kernels.kernel import layouts
 from verity_vllm.kernels.single import MXF8_GEMM, MXF8_LINEAR, UE8M0_ROWS
+from verity_vllm.extensions import DEFAULT
 from verity_vllm.model.describe import describe
+from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.model.weights import ScaleLayout
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -32,7 +34,7 @@ def supported():
     c = load("glm53-fp8-b300-tp8-mtp5")
     data = GLM.read_bytes()
     c = dataclasses.replace(c, checkpoint=dataclasses.replace(c.checkpoint, config_sha512=hashlib.sha512(data).hexdigest()))
-    return c, describe(data, c.checkpoint, c.world, 0)
+    return c, describe(data, c.checkpoint, c.world, 0, ARCHITECTURES)
 
 
 def test_every_architecture_and_mode_states_every_key_once() -> None:
@@ -51,7 +53,7 @@ def test_every_architecture_and_mode_states_every_key_once() -> None:
 def test_the_supported_configuration_resolves_and_holds_its_scales_as_deepgemm_reads_them() -> None:
     """GLM-5.3 on B300 resolves; its block-FP8 linear holds UE8M0 scale rows, and so do its regions."""
     c, model = supported()
-    d = Dispatch.of(c, model)
+    d = DEFAULT.dispatch(c, model)
     assert layouts(d.kernel(("linear", "fp8_block128"))) == {UE8M0_ROWS}
     name = "model.layers.40.self_attn.q_b_proj.weight_scale_inv"
     (region,) = (r for r in registered(d, [model]) if r.parameter == name)
@@ -64,8 +66,8 @@ HALVES = ScaleLayout(name="halves", bits=16, leaves=lambda rows, cols, block: 2 
 def test_a_kernels_scale_layout_sizes_its_weights_regions() -> None:
     c, model = supported()
     gemm = dataclasses.replace(MXF8_LINEAR, parts=(MXF8_LINEAR.parts[0], dataclasses.replace(MXF8_GEMM, scales=HALVES)))
-    d = Dispatch.of(c, model, choices=[Choice(architecture=c.card.arch, mode=c.mode, ops=(("linear", "fp8_block128"),),
-                                              kernel=gemm, evidence=())])
+    d = DEFAULT.with_(choices=[Choice(architecture=c.card.arch, mode=c.mode, ops=(("linear", "fp8_block128"),),
+                                              kernel=gemm, evidence=())]).dispatch(c, model)
     name = "model.layers.40.self_attn.q_b_proj.weight_scale_inv"
     (region,) = (r for r in registered(d, [model]) if r.parameter == name)
     a = model.layers[40].attention
@@ -75,8 +77,8 @@ def test_a_kernels_scale_layout_sizes_its_weights_regions() -> None:
 def test_kernels_of_one_weight_reading_its_scales_in_two_layouts_are_refused() -> None:
     c, model = supported()
     both = dataclasses.replace(MXF8_LINEAR, parts=(dataclasses.replace(MXF8_GEMM, scales=HALVES), MXF8_GEMM))
-    d = Dispatch.of(c, model, choices=[Choice(architecture=c.card.arch, mode=c.mode, ops=(("linear", "fp8_block128"),),
-                                              kernel=both, evidence=())])
+    d = DEFAULT.with_(choices=[Choice(architecture=c.card.arch, mode=c.mode, ops=(("linear", "fp8_block128"),),
+                                              kernel=both, evidence=())]).dispatch(c, model)
     with pytest.raises(Refused, match=r"no-kernel: .*\.weight: the kernels at .* read its scales in \['halves', "
                                       r"'ue8m0_rows'\]"):
         registered(d, [model])
@@ -87,10 +89,10 @@ def test_refusals_name_the_operation() -> None:
     a step asks for it."""
     c, model = supported()
     with pytest.raises(Refused) as e:
-        Dispatch.of(dataclasses.replace(c, mode=Mode.BATCH_INVARIANT), model)
+        DEFAULT.dispatch(dataclasses.replace(c, mode=Mode.BATCH_INVARIANT), model)
     assert e.value.reason == "no-kernel" and "batch-invariant" in e.value.detail
     with pytest.raises(Refused) as e:
-        Dispatch.of(c, model).kernel(("sample", "seeded"))
+        DEFAULT.dispatch(c, model).kernel(("sample", "seeded"))
     assert e.value.reason == "no-kernel" and "seeded" in e.value.detail
     assert all(c.why and ";" not in c.why for c in (x.kernel for x in CHOICES) if isinstance(c, NoKernel))
 
@@ -99,18 +101,16 @@ def test_a_bf16_kv_cache_resolves_its_cache_operations_by_the_caches_format() ->
     """An operation over the cache is keyed by the cache's format, and a bf16 cache's keys are rows of the table."""
     c, model = supported()
     with pytest.raises(Refused) as e:
-        Dispatch.of(dataclasses.replace(c, kv_cache_dtype="bf16"), model)
+        DEFAULT.dispatch(dataclasses.replace(c, kv_cache_dtype="bf16"), model)
     assert "no choice" not in e.value.detail
 
 
-def test_the_supported_configuration_is_refused_for_the_pins_serving_cannot_arm(tmp_path: Path) -> None:
-    """Its DSA top-k names a pin no hook arms at its vLLM build: the adapter refuses before serving."""
+def test_the_supported_configuration_constructs_an_adapter(tmp_path: Path) -> None:
+    """Every pin its kernels name, the canonical DSA top-k's included, is one serving arms at its vLLM build."""
     c, _ = supported()
     (tmp_path / "config.json").write_bytes(GLM.read_bytes())
-    with pytest.raises(Refused) as e:
-        Adapter(c, tmp_path / "store", tmp_path, lambda h, conf: None, advice_bits=1)  # type: ignore[arg-type,return-value]
-    assert e.value.reason == "pin-missing"
-    assert e.value.detail.startswith("kernels name canonical-dsa-topk;")
+    Adapter(c, tmp_path / "store", tmp_path, lambda h, conf, x: None, advice_bits=1,  # type: ignore[arg-type,return-value]
+            extensions=DEFAULT)
 
 
 def test_every_tensor_core_kernel_names_evidence_at_its_architectures_capability() -> None:

@@ -1,9 +1,10 @@
 """Build the canonical selectors, the torch extension ``verity_dsa_topk``: vLLM's indexer top-k sources at the pin
 (`SOURCES`, each checked by its sha256) with ``selectors.patch`` applied, compiled for one card's architecture into
-``OUT/cc<major>.<minor>/verity_dsa_topk.so`` and entered by its compute capability in ``OUT/manifest.json``, which the
-plugin reads under ``VERITY_DSA_TOPK=canonical-ext`` and ``VERITY_DSA_TOPK_EXT=OUT`` (`dsa_topk.extension`).
+``OUT/cc<major>.<minor>/verity_dsa_topk.so`` and entered by its compute capability and its sources' `digest` in
+``OUT/manifest.json``, which the adapter's pin ``canonical-dsa-topk`` reads from ``VERITY_VLLM_SELECTORS=OUT``, and the
+plugin under ``VERITY_DSA_TOPK=canonical-ext`` and ``VERITY_DSA_TOPK_EXT=OUT`` (`dsa_topk.extension`).
 
-    python benchmarks/dsa_topk/build_ext.py --out DIR [--card SKU] [--src VLLM_TREE]
+    python adapters/vllm/serving_kernels/dsa_topk/build_ext.py --out DIR [--card SKU] [--src VLLM_TREE]
 
 ``--card`` is the card file (``calibration/hardware/cards``) whose ``arch`` the build compiles to, by default the one
 GPU 0 reports; ``--src`` a vLLM tree at the pin, by default the files fetched from GitHub. Run from the tree in the
@@ -21,7 +22,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = HERE.parents[3]
 CARDS = ROOT / "calibration" / "hardware" / "cards"
 NAME = "verity_dsa_topk"
 PIN = "d9105ea8001e0a6d77a96327d17515bb5791fb36"
@@ -43,10 +44,20 @@ COMPILED = ("csrc/libtorch_stable/topk.cu", "csrc/libtorch_stable/sampler.cu",
 DEFINES = ["-DUSE_CUDA", "-DTORCH_TARGET_VERSION=0x020B000000000000ULL"]
 #: the pin's _C_stable_libtorch defines the same C++ functions: each op calls its own library's
 LDFLAGS = ["-Wl,-Bsymbolic"]
+CFLAGS = ["-O3", "-std=c++17"]
+CUDA_FLAGS = ["--expt-relaxed-constexpr"]
 
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def digest() -> str:
+    """SHA-512 of what a build compiles, whatever card it is for: the pinned sources, ``selectors.patch`` and the
+    compiler's flags. A configuration names the selector build it serves with by this digest."""
+    what = {"name": NAME, "vllm": PIN, "sources": SOURCES, "patch": hashlib.sha512(PATCH.read_bytes()).hexdigest(),
+            "compiled": COMPILED, "cflags": CFLAGS, "cuda_flags": CUDA_FLAGS, "defines": DEFINES, "ldflags": LDFLAGS}
+    return hashlib.sha512(json.dumps(what, sort_keys=True).encode()).hexdigest()
 
 
 def card(sku: str | None) -> dict:
@@ -94,15 +105,15 @@ def build(out: Path, c: dict, src: Path | None) -> dict:
     shutil.rmtree(tree, ignore_errors=True)
     tree.mkdir(parents=True)
     sources(src, tree)
-    cuda = ["-O3", "-std=c++17", f"-gencode={gencode}", "--expt-relaxed-constexpr", *DEFINES]
+    cuda = [*CFLAGS, f"-gencode={gencode}", *CUDA_FLAGS, *DEFINES]
     t0 = time.monotonic()
-    load(name=NAME, sources=[str(tree / f) for f in COMPILED], extra_cflags=["-O3", "-std=c++17", *DEFINES],
+    load(name=NAME, sources=[str(tree / f) for f in COMPILED], extra_cflags=[*CFLAGS, *DEFINES],
          extra_cuda_cflags=cuda, extra_ldflags=LDFLAGS, build_directory=str(d), is_python_module=False,
          extra_include_paths=[str(tree / "csrc"), str(tree / "csrc" / "libtorch_stable")], verbose=True)
     seconds = round(time.monotonic() - t0, 1)
     so = d / f"{NAME}.so"
     entry = {"capability": list(cc), "card": c["sku"], "gencode": gencode, "library": f"{key}/{so.name}",
-             "sha256": sha256(so.read_bytes()), "patch_sha256": sha256(PATCH.read_bytes()), "vllm": PIN,
+             "sha256": sha256(so.read_bytes()), "digest": digest(), "patch_sha256": sha256(PATCH.read_bytes()), "vllm": PIN,
              "torch": torch.__version__, "cuda": torch.version.cuda, "nvcc_flags": cuda, "build_seconds": seconds}
     manifest = out / "manifest.json"
     builds = json.loads(manifest.read_text())["builds"] if manifest.is_file() else {}

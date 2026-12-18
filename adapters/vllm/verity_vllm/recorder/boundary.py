@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import mmap
 import os
-import time
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,8 +22,8 @@ from .trace import Trace
 
 if TYPE_CHECKING:
     import torch
-    from vllm.v1.core.block_pool import BlockPool
-    from vllm.v1.engine.core import EngineCore
+
+    from .api import VllmApi, Waiting
 
 INDEX = "index.json"
 # the most bytes of one part copied to host memory at once
@@ -72,43 +71,29 @@ class KvState:
 class Boundaries:
     """The boundaries of engine core ``core``: `take` stops the drained core for one."""
 
-    def __init__(self, core: EngineCore) -> None:
-        sched = core.scheduler
-        if sched.scheduler_config.policy != "fcfs" or sched.connector is not None \
-                or core.vllm_config.parallel_config.data_parallel_size != 1:
-            raise Refused("setting-mismatch", "a boundary requeues one engine's waiting requests in arrival order: it "
-                                              "needs the FCFS policy, no KV connector and one data-parallel engine")
-        self.core = core
-        self.pool: BlockPool = sched.kv_cache_manager.block_pool
+    def __init__(self, core: Any, api: VllmApi) -> None:
+        self.core, self.api = core, api
+        self.pool = api.block_pool(core)
         self.written: set[int] = set()
         self.copied: dict[int, int] = {}
+        self.waiting: tuple[tuple[Waiting, ...], tuple[str, ...]] = ((), ())
 
-    def handed_out(self, pool: BlockPool, blocks: Sequence[Any]) -> None:
+    def handed_out(self, pool: Any, blocks: Sequence[int]) -> None:
         """``pool`` handed out ``blocks``: noted where it is this core's."""
         if pool is self.pool:
-            self.written.update(b.block_id for b in blocks)
+            self.written.update(blocks)
 
-    def stop(self) -> tuple[Any, ...]:
+    def stop(self) -> tuple[Waiting, ...]:
         """With nothing in flight: preempt every running request and requeue the waiting ones in arrival order (vLLM's
         order of its request table); the waiting requests."""
-        sched = self.core.scheduler
-        if sched.skipped_waiting:
-            raise Refused("unrecordable-boundary", "requests outside the waiting queue at a boundary")
-        now = time.monotonic()
-        while sched.running:
-            sched._preempt_request(sched.running.pop(), now)
-        waiting = list(sched.waiting)
-        sched.waiting.remove_requests(waiting)
-        order = {r: i for i, r in enumerate(sched.requests)}
-        for r in sorted(waiting, key=lambda r: order[r.request_id]):
-            sched.waiting.add_request(r)
-        return tuple(sched.waiting)
+        self.waiting = self.api.stop(self.core)
+        return self.waiting[0]
 
     def take(self, layout: Layout, trace: Trace, boundary: int) -> KvState:
         """After `stop`: write boundary ``boundary`` of ``trace``'s epoch, its index and each rank's new rows, and its
         advice record."""
-        sched, ids = self.core.scheduler, trace.requests
-        pool = pool_index(self.pool)
+        ids = trace.requests
+        pool = self.api.index(self.pool)
         cached = sorted({b for _, v in pool.cache for b in ((v,) if isinstance(v, int) else v)})
         if boundary == 0:
             self.written.update(self.copied)
@@ -118,44 +103,27 @@ class Boundaries:
         new = [b for b in cached if b in self.written]
         where = layout.boundary(boundary)
         where.mkdir(parents=True)
-        parts = {tuple(p) for p in self.core.model_executor.collective_rpc(copy_rank, args=(str(where), new))}
+        parts = {tuple(p) for p in self.api.ranks(self.core, copy_rank, self.api, str(where), new)}
         if len(parts) != 1:
             raise Refused("unrecordable-boundary",
                           f"boundary {boundary}: the ranks' KV buffers differ in layout: {sorted(parts)}")
         self.copied = {b: boundary if b in self.written else self.copied[b] for b in cached}
         self.written.clear()
+        waiting, preempted = self.waiting
         state = KvState(boundary=boundary, before_step=trace.scheduled, pool=pool,
-                        waiting=tuple(Held(request=ids[r.request_id], outputs=int(r.num_output_tokens),
-                                           preempted=r.status.name == "PREEMPTED") for r in sched.waiting),
-                        preempted=tuple(sorted(ids[r] for r in sched.reset_preempted_req_ids)), rows=dict(self.copied),
+                        waiting=tuple(Held(request=ids[w.request_id], outputs=w.outputs, preempted=w.preempted)
+                                      for w in waiting),
+                        preempted=tuple(sorted(ids[r] for r in preempted)), rows=dict(self.copied),
                         parts=parts.pop())
         (where / INDEX).write_text(_index(state))
         trace.boundary(boundary)
         return state
 
 
-def pool_index(pool: BlockPool) -> Pool:
-    """``pool``'s index. Refused ``unrecordable-boundary`` while a block is held."""
-    if held := [b.block_id for b in pool.blocks if b.ref_cnt and not b.is_null]:
-        raise Refused("unrecordable-boundary", f"{len(held)} blocks are held at a boundary (block {held[0]} first)")
-    free, b = [], pool.free_block_queue.fake_free_list_head.next_free_block
-    while b is not None and b is not pool.free_block_queue.fake_free_list_tail:
-        free.append(b.block_id)
-        b = b.next_free_block
-    return Pool(blocks=len(pool.blocks), null=pool.null_block.block_id,
-                hashes={b.block_id: (b._block_hash.hex(), b._block_hash_num_tokens) for b in pool.blocks
-                        if b._block_hash is not None},
-                cache=tuple((h.hex(), v.block_id if hasattr(v, "block_id") else tuple(v))
-                            for h, v in pool.cached_block_hash_to_block._cache.items()),
-                more={i: tuple(sorted(h.hex() for h in hs)) for i, hs in pool.cached_block_hashes_by_block.items()},
-                free=tuple(free))
-
-
-def copy_rank(worker: Any, directory: str, ids: Sequence[int]) -> tuple[int, ...]:
-    """In a worker, through the executor's ``collective_rpc``: `copy_out` of its model runner's KV."""
-    runner = worker.model_runner
-    return copy_out(list(runner.kv_caches), int(runner.kv_cache_config.num_blocks), ids,
-                    Path(directory) / f"rank-{int(worker.rank)}")
+def copy_rank(worker: Any, api: VllmApi, directory: str, ids: Sequence[int]) -> tuple[int, ...]:
+    """In a worker, through the executor's ``collective_rpc``: `copy_out` of its KV."""
+    caches, blocks = api.kv(worker)
+    return copy_out(caches, blocks, ids, Path(directory) / f"rank-{api.rank(worker)}")
 
 
 def copy_out(caches: Sequence[torch.Tensor], blocks: int, ids: Sequence[int], stem: Path) -> tuple[int, ...]:

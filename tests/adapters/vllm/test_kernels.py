@@ -16,8 +16,9 @@ from verity_vllm import advice as A
 from verity_vllm.compiler.plan import EMPTY, Carry, Constant, plan_step
 from verity_vllm.configuration import load
 from verity_vllm.errors import Refused
-from verity_vllm.kernels.dispatch import Dispatch
+from verity_vllm.extensions import DEFAULT
 from verity_vllm.model.describe import describe
+from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm import pins
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -32,7 +33,7 @@ def plan(world: int = 8, layers: int | None = None, environment: dict[str, str] 
     c = dataclasses.replace(c, world=world, capture_sizes=(), environment={**c.environment, **(environment or {})},
                             checkpoint=dataclasses.replace(
         c.checkpoint, config_sha512=hashlib.sha512(data).hexdigest()))
-    models = tuple(describe(data, c.checkpoint, c.world, r) for r in range(c.world))
+    models = tuple(describe(data, c.checkpoint, c.world, r, ARCHITECTURES) for r in range(c.world))
     requests = {r: A.Arrive(request=r, before_step=0, prompt_tokens=64, sampling=A.Sampling.GREEDY, seed=None)
                 for r in (0, 1)}
     starts = {0: 76598, 1: 44886}
@@ -40,7 +41,7 @@ def plan(world: int = 8, layers: int | None = None, environment: dict[str, str] 
                   preempted=(), launch_tokens=12, accepted={0: 5, 1: 3})
     tokens = {(rank, r): {q: Constant(words=(0,), bits=32) for q in range(s, s + 6)}
               for rank in range(c.world) for r, s in starts.items()}
-    dispatch = Dispatch.of(c, models[0])
+    dispatch = DEFAULT.dispatch(c, models[0])
     return plan_step(dispatch, models, requests, step, 0, Carry(tokens=tokens, caches=EMPTY.caches))[0], dispatch
 
 

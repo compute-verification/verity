@@ -5,18 +5,15 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from types import MappingProxyType
-from typing import Any
 
 from op_circuits.registry import cublas_bf16, dsa
 from verity.circuits.ops.prims import BlackwellE4m3QmmaDot32, HopperBF16WgmmaDot16
 
 from ..compiler.plan import Drafter, Op, Program, operations
-from ..compiler.programs import DRAFTERS, PROGRAMS
 from ..configuration import Configuration, Mode
 from ..errors import Refused
 from ..model.describe import Model
-from ..model.weights import REGIONS, Walker
+from ..model.weights import Walker
 from ..pins import Pin
 from . import single as S
 from .attention import (
@@ -279,9 +276,6 @@ CHOICES: tuple[Choice, ...] = _rows((*_blackwell_datacenter("sm_103a"), *_blackw
                                      *_hopper("sm_90a"), *_consumer("sm_120a")))
 """Every choice; no two share an architecture, mode and run."""
 
-_NONE: Mapping[str, Any] = MappingProxyType({})
-
-
 @dataclass(frozen=True, kw_only=True)
 class Dispatch:
     """One configuration's rows by run of keys (its architecture's in its mode), the programs its passes run, its
@@ -291,26 +285,24 @@ class Dispatch:
     kernels: Mapping[tuple[Key, ...], Kernel | NoKernel]
     programs: Mapping[str, Program]
     drafter: Drafter | None
-    regions: Mapping[str, Walker]
+    walkers: Mapping[str, Walker]
 
     @classmethod
-    def of(cls, configuration: Configuration, model: Model, *, choices: Sequence[Choice] = (),
-           programs: Mapping[str, Program] = _NONE, drafters: Mapping[str, Drafter] = _NONE,
-           regions: Mapping[str, Walker] = _NONE) -> Dispatch:
-        """`CHOICES`, `PROGRAMS`, `DRAFTERS` and `REGIONS`, each with the entries given here in place of those of the
-        same key. Refused ``no-program`` for a drafting method no drafter is, and ``no-kernel``, naming every operation
-        or run without a kernel, unless every run of operations the programs give ``model`` has one."""
+    def of(cls, configuration: Configuration, model: Model, *, choices: Sequence[Choice],
+           programs: Mapping[str, Program], drafters: Mapping[str, Drafter], walkers: Mapping[str, Walker]) -> Dispatch:
+        """The registries of an `Extensions` (`Extensions.dispatch`), resolved for ``configuration``. Refused
+        ``no-program`` for a drafting method no drafter is, and ``no-kernel``, naming every operation or run without
+        a kernel, unless every run of operations the programs give ``model`` has one."""
         arch, mode = configuration.card.arch, configuration.mode
-        every = {**PROGRAMS, **programs}
         drafter = None
         if configuration.drafting is not None:
-            drafter = {**DRAFTERS, **drafters}.get(configuration.drafting.method)
+            drafter = drafters.get(configuration.drafting.method)
             if drafter is None:
                 raise Refused("no-program", f"drafting by {configuration.drafting.method!r}, which no drafter is")
-        d = cls(configuration=configuration, programs=every, drafter=drafter, regions={**REGIONS, **regions},
-                kernels={c.ops: c.kernel for c in (*CHOICES, *choices) if (c.architecture, c.mode) == (arch, mode)})
+        d = cls(configuration=configuration, programs=programs, drafter=drafter, walkers=walkers,
+                kernels={c.ops: c.kernel for c in choices if (c.architecture, c.mode) == (arch, mode)})
         missing = []
-        for program in operations(configuration, model, every, drafter):
+        for program in operations(configuration, model, programs, drafter):
             i = 0
             while i < len(program):
                 try:

@@ -524,7 +524,7 @@ def _regions(dispatch: Dispatch, model: Model) -> tuple[Region, ...]:
             raise Refused("no-kernel", f"{name}: the kernels at {module} read its scales in {sorted(x.name for x in found)}")
         return next(iter(found), F32_BLOCKS)
 
-    return regions(model, layout, dispatch.regions)
+    return regions(model, layout, dispatch.walkers)
 
 
 def registered(dispatch: Dispatch, models: Sequence[Model]) -> tuple[Region, ...]:
