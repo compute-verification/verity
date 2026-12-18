@@ -142,7 +142,6 @@ class Carry:
 EMPTY = Carry(tokens=MappingProxyType({}), caches=MappingProxyType({}))
 
 BF16 = "bfloat16"
-TOKEN_BITS = 32
 POSITION_BITS = 64
 
 

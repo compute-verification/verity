@@ -204,13 +204,11 @@ def pins(kernel: Kernel) -> frozenset[str]:
 
 
 class Over(enum.Enum):
-    """The rows a one-launch kernel's call is applied to: every row of the launch, padding included; the step's tokens;
-    one a request; or one call over whole values."""
+    """The rows a one-launch kernel's call is applied to: every row of the launch, padding included, or the step's
+    tokens."""
 
     LAUNCH = "launch"
     TOKENS = "tokens"
-    REQUESTS = "requests"
-    WHOLE = "whole"
 
 
 Statics = Callable[[Shape, Model, Configuration], Mapping[str, StaticValue]]
@@ -275,23 +273,12 @@ class Joined:
         return built.done()
 
 
-def rows(shape: Shape, over: Over) -> range | None:
-    if over is Over.LAUNCH:
-        return range(shape.launch_tokens)
-    if over is Over.TOKENS:
-        return range(tokens(shape))
-    if over is Over.REQUESTS:
-        return range(len(shape.spans))
-    return None
+def rows(shape: Shape, over: Over) -> range:
+    return range(shape.launch_tokens if over is Over.LAUNCH else tokens(shape))
 
 
 def tokens(shape: Shape) -> int:
     return sum(s.length for s in shape.spans)
-
-
-def keys(shape: Shape) -> tuple[int, ...]:
-    """Each token's key count in span order: its position plus one."""
-    return tuple(s.start + i + 1 for s in shape.spans for i in range(s.length))
 
 
 def layer(model: Model, shape: Shape) -> Layer:

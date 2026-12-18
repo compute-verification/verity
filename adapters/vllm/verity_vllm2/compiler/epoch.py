@@ -101,11 +101,6 @@ class Compiler:
         if self._next is not None and step != self._next:
             raise Refused("advice-malformed", f"a {what} before step {step}, where step {self._next} is next")
 
-    @property
-    def advice_length(self) -> int:
-        """The bits of advice fed so far, which are charged: every record after the header, in its one spelling."""
-        return self._bits
-
     def plan(self, step: int) -> StepPlan:
         """The plan of step ``step``, which the replay aligns against. Refused ``unsupplied`` for a step not fed."""
         if step not in self._plans:

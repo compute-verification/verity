@@ -36,20 +36,17 @@ class NoKernel:
 @dataclass(frozen=True, kw_only=True)
 class Choice:
     """One key, looked up exactly: the card's ``architecture``, ``mode``, ``operation`` and weight, cache or sampling
-    ``format``. ``evidence`` names the recordings that show vLLM launching the kernel on that architecture."""
+    ``format``."""
 
     architecture: str
     mode: Mode
     operation: Operation
     format: str
     kernel: Kernel | NoKernel
-    evidence: tuple[str, ...]
 
 
 O, DEFAULT, INVARIANT = Operation, Mode.DEFAULT, Mode.BATCH_INVARIANT
 BF16, FP8_BLOCK, FP8, KV_BF16 = "bfloat16", "fp8_block128", "fp8", "bf16"
-GLM53_H200 = "glm53_tp8_moe_l3.rank0"
-QWEN3_RTX_PRO = ("qwen3_235b_a22b_tp8_moe_l47.rank0", "qwen3_235b_a22b_tp8_moe_l47.rank7", "qwen3_30b_a3b_tp2_moe_l24.rank0")
 
 BF16_LINEAR = S.cublas_linear(HopperBF16WgmmaDot16)
 ALL_REDUCE_RMSNORM = AllReduceRmsNorm(add_norm=S.ADD_RMSNORM_CUDA)
@@ -90,10 +87,10 @@ over the KV cache is keyed by its `KvFormat`."""
 
 
 def _rows(arch: str, mode: Mode, given: Mapping[tuple[Operation, str], Kernel | NoKernel],
-          evidence: Mapping[tuple[Operation, str], tuple[str, ...]], rest: NoKernel) -> tuple[Choice, ...]:
+          rest: NoKernel) -> tuple[Choice, ...]:
     """A choice for every key: ``given``'s, else ``rest``."""
-    return tuple(Choice(architecture=arch, mode=mode, operation=op, format=f, kernel=given.get((op, f), rest),
-                        evidence=evidence.get((op, f), ())) for op, f in KEYS)
+    return tuple(Choice(architecture=arch, mode=mode, operation=op, format=f, kernel=given.get((op, f), rest))
+                 for op, f in KEYS)
 
 
 def _shared(mode: Mode) -> dict[tuple[Operation, str], Kernel | NoKernel]:
@@ -123,7 +120,7 @@ def _blackwell_datacenter(arch: str) -> tuple[Choice, ...]:
     unlifted_bf16_cache = NoKernel(why="the sparse MLA over a bf16 latent cache is not lifted into this package")
     invariant = NoKernel(why=f"no batch-invariant launch on {arch} has a correspondence run, and vLLM has no sparse-MLA "
                              "backend under batch invariance there")
-    return (*_rows(arch, DEFAULT, default, {}, unlifted_bf16_cache), *_rows(arch, INVARIANT, {}, {}, invariant))
+    return (*_rows(arch, DEFAULT, default, unlifted_bf16_cache), *_rows(arch, INVARIANT, {}, invariant))
 
 
 def _hopper(arch: str) -> tuple[Choice, ...]:
@@ -137,10 +134,8 @@ def _hopper(arch: str) -> tuple[Choice, ...]:
                                                "lifted into this package"),
         (O.SHARED_EXPERTS, FP8_BLOCK): SharedExperts(linear=S.FLASHINFER_FP8_LINEAR, activation=S.SILU_MUL),
         (O.SHARED_EXPERTS, BF16): SharedExperts(linear=BF16_LINEAR, activation=S.SILU_MUL)}
-    evidence = {k: (GLM53_H200,) for k in ((O.LINEAR, FP8_BLOCK), (O.ROUTER, BF16), (O.SHARED_EXPERTS, FP8_BLOCK),
-                                           (O.ROUTED_EXPERTS, FP8_BLOCK))}
     unlifted = NoKernel(why="FlashMLA's and FlashAttention 3's sparse MLA are not lifted into this package")
-    return (*_rows(arch, DEFAULT, default, evidence, unlifted), *_invariant(arch, {}, {}))
+    return (*_rows(arch, DEFAULT, default, unlifted), *_invariant(arch, {}))
 
 
 def _consumer(arch: str) -> tuple[Choice, ...]:
@@ -148,12 +143,11 @@ def _consumer(arch: str) -> tuple[Choice, ...]:
     persistent = PersistentLinear(dot=HopperBF16WgmmaDot16)
     lifted: dict[tuple[Operation, str], Kernel] = {(O.ROUTER, BF16): persistent, (O.LOGITS, BF16): persistent,
               (O.ROUTED_EXPERTS, BF16): TritonExperts(dot=HopperBF16WgmmaDot16, tiles=TRITON_MOE_TILES)}
-    return (*_rows(arch, DEFAULT, {}, {}, NoKernel(why=f"no default-mode serving on {arch} is recorded or asserted")),
-            *_invariant(arch, lifted, {k: QWEN3_RTX_PRO for k in lifted}))
+    return (*_rows(arch, DEFAULT, {}, NoKernel(why=f"no default-mode serving on {arch} is recorded or asserted")),
+            *_invariant(arch, lifted))
 
 
-def _invariant(arch: str, lifted: Mapping[tuple[Operation, str], Kernel],
-               evidence: Mapping[tuple[Operation, str], tuple[str, ...]]) -> tuple[Choice, ...]:
+def _invariant(arch: str, lifted: Mapping[tuple[Operation, str], Kernel]) -> tuple[Choice, ...]:
     """Batch-invariant mode: the Triton norms and every all-reduce by NCCL; FlashInfer's fused all-reduce off;
     ``lifted`` the architecture's own kernels."""
     given = {**_shared(INVARIANT), (O.LINEAR, FP8_BLOCK): NO_FP8_INVARIANT, (O.SHARED_EXPERTS, FP8_BLOCK): NO_FP8_INVARIANT,
@@ -163,7 +157,7 @@ def _invariant(arch: str, lifted: Mapping[tuple[Operation, str], Kernel],
     for key in KEYS:
         if key[0] in (O.NORM_ROPE, O.QUERY, O.INDEXER, O.SPARSE_MLA):
             given[key] = NO_SPARSE_INVARIANT
-    return _rows(arch, INVARIANT, given, evidence, UNLIFTED_PERSISTENT)
+    return _rows(arch, INVARIANT, given, UNLIFTED_PERSISTENT)
 
 
 CHOICES: tuple[Choice, ...] = (*_blackwell_datacenter("sm_103a"), *_blackwell_datacenter("sm_100a"), *_hopper("sm_90a"),

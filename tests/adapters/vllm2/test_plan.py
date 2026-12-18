@@ -296,7 +296,11 @@ def test_the_compiler_plans_each_step_and_charges_every_record_after_the_header(
     for r in records:
         compiler.feed(r)
     assert compiler.plan(1).launches == SECOND.launches
-    assert compiler.advice_length == 8 * sum(len(A.write(r)) for r in records[1:])
+    charged = 8 * sum(len(A.write(r)) for r in records[1:])
+    capped = epoch.Compiler(C, D, MODELS, (), charged - 1)
+    with pytest.raises(Refused, match="advice-over-cap"):
+        for r in records:
+            capped.feed(r)
     with pytest.raises(Refused, match="unsupplied"):
         compiler.plan(2)
 

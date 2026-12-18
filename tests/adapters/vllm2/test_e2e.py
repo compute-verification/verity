@@ -246,7 +246,7 @@ def _inline(v: Mapping[str, Any]) -> str:
 def toy(monkeypatch: pytest.MonkeyPatch) -> Any:
     """The toy card's kernels in dispatch's table, and a vLLM build and devices for the recorder to read."""
     def install(statable: bool) -> None:
-        rows = tuple(D.Choice(architecture=ARCH, mode=D.DEFAULT, operation=op, format=f, kernel=k, evidence=())
+        rows = tuple(D.Choice(architecture=ARCH, mode=D.DEFAULT, operation=op, format=f, kernel=k)
                      for (op, f), k in kernels(statable).items())
         monkeypatch.setattr(D, "CHOICES", D.CHOICES + rows)
     monkeypatch.setitem(sys.modules, "vllm", types.SimpleNamespace(__version__=f"0.0.1+g{BUILD[:9]}"))

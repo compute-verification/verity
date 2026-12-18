@@ -7,7 +7,6 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal
 
-from ..errors import Refused
 from .architectures import ARCHITECTURES
 from .describe import MLP, Attention, Layer, Model, MoE, SparseMLA, expert_block
 
@@ -175,9 +174,3 @@ def regions(model: Model, scales: ScaleLayout) -> tuple[Region, ...]:
                                          for role, layer, bits, leaves in _Walk(model, scales)))
 
 
-def region_of(model: Model, scales: ScaleLayout, vllm_parameter: str) -> Region:
-    """The region vLLM's parameter ``vllm_parameter`` is read from. Refused ``unmapped-parameter``."""
-    for region in regions(model, scales):
-        if region.parameter == vllm_parameter:
-            return region
-    raise Refused("unmapped-parameter", vllm_parameter)

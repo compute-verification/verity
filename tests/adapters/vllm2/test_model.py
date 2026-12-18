@@ -15,7 +15,7 @@ from verity_vllm2.configuration import Checkpoint
 from verity_vllm2.errors import Refused
 from verity_vllm2.model.architectures import ARCHITECTURES
 from verity_vllm2.model.describe import MoE, Model, SparseMLA, describe
-from verity_vllm2.model.weights import ScaleLayout, parameter, region_of, regions
+from verity_vllm2.model.weights import ScaleLayout, parameter, regions
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 MODELS: dict[str, Any] = json.loads((FIXTURES / "models.json").read_text())
@@ -109,9 +109,14 @@ def test_glm_at_eight_ranks() -> None:
     assert new == old["weights"]
 
 
+def region_of(model: Any, scales: ScaleLayout, name: str) -> Any:
+    (region,) = (r for r in regions(model, scales) if r.parameter == name)
+    return region
+
+
 def test_regions_are_named_from_parameters() -> None:
     """Every region is ``r<rank>/`` and vLLM's parameter, one each, the same at every rank but for the prefix, and
-    `region_of` finds it."""
+    every parameter has its region."""
     m0, m5 = at("GLM53.config.json", 8, 0), at("GLM53.config.json", 8, 5)
     r0, r5 = regions(m0, ScaleLayout.F32_BLOCKS), regions(m5, ScaleLayout.F32_BLOCKS)
     assert len({r.parameter for r in r0}) == len(r0)
@@ -120,9 +125,7 @@ def test_regions_are_named_from_parameters() -> None:
     assert all(r.name == f"r5/{r.parameter}" for r in r5)
     q = region_of(m5, ScaleLayout.F32_BLOCKS, "model.layers.40.self_attn.q_b_proj.weight")
     assert (q.leaf_bits, q.leaves) == (8, 8 * 256 * 2048)
-    with pytest.raises(Refused) as e:
-        region_of(m5, ScaleLayout.F32_BLOCKS, "model.layers.40.self_attn.q_proj.weight")
-    assert e.value.reason == "unmapped-parameter"
+    assert "model.layers.40.self_attn.q_proj.weight" not in {r.parameter for r in r5}
 
 
 def edited(name: str, **changes: Any) -> bytes:
