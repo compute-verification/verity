@@ -17,14 +17,15 @@ from ..errors import Refused
 @dataclass(frozen=True, kw_only=True)
 class HookSite:
     """Attribute ``attribute`` (dotted within the module) of module ``module`` at vLLM build ``build``, hooked for
-    ``role``: wrapped while serving (``around``), observed in the replay (``entry``), or replaced by an engine pin
-    (``pin``)."""
+    ``role``: wrapped while serving (``around``), replaced by an engine pin (``pin``), or in the replay: a step's part
+    whose launches are observed (``phase``), a Python entry observed as one launch (``entry``), or the registered body
+    of dispatcher op ``role``, re-entered so its launches are observed (``reenter``)."""
 
     build: str
     role: str
     module: str
     attribute: str
-    kind: Literal["around", "entry", "pin"]
+    kind: Literal["around", "pin", "phase", "entry", "reenter"]
 
 
 _D9105EA80 = "d9105ea8001e0a6d77a96327d17515bb5791fb36"
