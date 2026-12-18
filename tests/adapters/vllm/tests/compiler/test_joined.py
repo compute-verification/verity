@@ -17,6 +17,7 @@ from verity_vllm import adapter as A
 from op_circuits.registry import tp_allreduce as AR
 from verity_vllm.recorder import epoch_plugin as EP
 from verity_vllm.compiler import joined as J
+from verity_vllm.compiler.epoch_circuit import read
 from verity_vllm.compiler.wiring import named
 
 #: each Definition as the description names it (its own id) and as the circuit does (its descriptor id)
@@ -54,7 +55,7 @@ BOTH = [*FIRST, step(1), boundary(2)]
 
 @pytest.fixture(scope="module")
 def both() -> J.Joined:
-    return J.translate(BOTH, REGISTERED)
+    return J.translate(read(BOTH), REGISTERED)
 
 
 def positions(c: I.Circuit, tid: str) -> list[int]:
@@ -84,7 +85,7 @@ def test_root_order_puts_a_collectives_parts_first_and_keeps_its_calls_as_the_ep
     calls = both.map.calls
     assert [(c.rank, c.definition) for c in calls[:8]] == [(0, G16), (1, G16), (0, NORM), (0, G8), (0, G8), (1, NORM),
                                                            (1, G8), (1, G8)]
-    first = J.translate(FIRST, REGISTERED)
+    first = J.translate(read(FIRST), REGISTERED)
     assert positions(first.circuit, G16) == [0, 1] and positions(both.circuit, G16) == [0, 2, 1, 3]
     assert first.map.calls == calls[:8] and first.map.blocks == both.map.blocks[:1]
     assert [lv[:len(lv1)] for lv, lv1 in zip(PO.levels(both.partition), PO.levels(first.partition))] == \
@@ -110,24 +111,24 @@ def test_a_gap_and_an_unwired_step_are_refused_by_name():
     calls they cover, before anything is built."""
     gap = {"kind": "template", "template": 3, "gap": "no Definition", "route": "topk", "what": "TopK{}"}
     with pytest.raises(J.Refused) as got:
-        J.translate([*HEAD, gap, boundary(0), step(0, units=[[0, 1, 0], [1, 1, 0], [2, 2, 0], [3, 1, 0]]), boundary(1)],
+        J.translate(read([*HEAD, gap, boundary(0), step(0, units=[[0, 1, 0], [1, 1, 0], [2, 2, 0], [3, 1, 0]]), boundary(1)]),
                     REGISTERED)
     assert [(r.step, r.kind, r.calls) for r in got.value.why] == [(0, "gap", 2)] and "topk" in got.value.why[0].what
     unwired = {k: v for k, v in step(1).items() if k != "wires"} | {"unwired": "a step of no request"}
     with pytest.raises(J.Refused) as got:
-        J.translate([*FIRST, unwired, boundary(2)], REGISTERED)
+        J.translate(read([*FIRST, unwired, boundary(2)]), REGISTERED)
     assert [(r.step, r.kind, r.what, r.calls) for r in got.value.why] == [(1, "unwired", "a step of no request", 8)]
 
 
-def test_the_closed_epoch_gives_its_translation_by_stage_two_block(tmp_path):
-    """An epoch read back from its directory gives the translation once its advice ends with its close, and each stage-two
-    block is the root call the map names; before the close it refuses."""
+def test_the_closed_epochs_circuit_is_the_translation(tmp_path):
+    """An epoch read back from its directory gives the translation as its circuit once its advice ends with its close,
+    and each root call is the call block the map names; before the close it refuses."""
     (tmp_path / EP.CIRCUIT).write_text("".join(json.dumps(r) + "\n" for r in BOTH))
-    epoch = A.Epoch(tmp_path)
+    epoch = A.Epoch(tmp_path, None, A.Adapter(tmp_path, None, tmp_path, registered=REGISTERED))
     with pytest.raises(RuntimeError, match="not closed"):
-        epoch._joined(REGISTERED)
+        epoch.circuit
     (tmp_path / EP.ADVICE).write_text(json.dumps({"kind": "close"}) + "\n")
-    got = epoch._joined(REGISTERED)
-    block = A.StageTwo(rank=1, template=2, unit=3)
-    c = got.map.calls[got.map.roots[(block.rank, block.template, block.unit)]]
+    got = epoch.circuit
+    assert PO.verify(got.partition, got.program).ok
+    c = got.map.calls[got.map.roots[(1, 2, 3)]]
     assert (c.rank, c.step, c.template, c.unit) == (1, 1, 2, 3)

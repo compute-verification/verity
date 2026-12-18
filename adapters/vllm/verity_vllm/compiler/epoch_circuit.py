@@ -40,7 +40,9 @@ refused in place); else the eager launch, whose sparse latent attention `program
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from verity_vllm.models.model_description import SparseMLA, describe
@@ -52,14 +54,14 @@ from verity_vllm.compiler.served_wires import (
     ServedWires,
     registered_weight_fields,
 )
-from verity_vllm.compiler.wiring import named
+from verity_vllm.compiler.wiring import expand, named
 from verity_vllm.base.schema_ids import EPOCH_ADVICE_SCHEMA as ADVICE_SCHEMA
 from verity_vllm.base.schema_ids import EPOCH_CIRCUIT_SCHEMA as SCHEMA
 
 if TYPE_CHECKING:
     from verity_vllm.compiler.step_needs import StepNeeds
 
-__all__ = ["SCHEMA", "Compiler", "compile_records", "sampling_kinds", "unit_at"]
+__all__ = ["SCHEMA", "Compiler", "Description", "compile_records", "read", "sampling_kinds"]
 
 class Compiler:
     """The step function for φ (module docstring). ``flashinfer_sampler``: whether the launch runs vLLM's FlashInfer
@@ -220,12 +222,46 @@ def compile_records(phi: Phi, advice: Iterable[Mapping[str, Any]], *, flashinfer
         yield from compiler.feed(record)
 
 
-def unit_at(circuit: Iterable[Mapping[str, Any]], template: int, unit: int) -> tuple[int, int]:
-    """Where the description ``circuit`` puts unit ``unit`` of ``template``: its engine step, and its place among the
-    step's units of the template. Refused for a unit the description does not hold."""
-    for record in circuit:
-        if record["kind"] == "step":
-            for t, n, at in record["units"]:
-                if t == template and at <= unit < at + n:
-                    return int(record["step"]), unit - at
-    raise LookupError(f"the description holds no unit {unit} of template {template}")
+@dataclass(frozen=True)
+class Description:
+    """A description read back (`read`): its ranks, its templates by number, its segments and wirings by name, its
+    ``step`` records in order, and the stage-one blocks a boundary closes (``closed``: block k once boundary k + 1 is
+    recorded)."""
+
+    ranks: int
+    templates: Mapping[int, Mapping[str, Any]]
+    segments: Mapping[str, Sequence[list]]
+    wirings: Mapping[str, Sequence[list]]
+    steps: tuple[Mapping[str, Any], ...]
+    closed: frozenset[int]
+
+    def definition(self, template: int, rank: int) -> str | None:
+        """The Definition the description names for ``template`` at ``rank``, by its own id (None: a ``gap``)."""
+        t = self.templates[template]
+        return None if "gap" in t else t["id"] if "id" in t else t["ids"][rank]
+
+    def units(self, step: Mapping[str, Any], rank: int, *, whole: bool = False) -> list[list]:
+        """The units ``step``, a step record that states ``wires``, runs at ``rank`` (`wiring.expand`)."""
+        w = step["wires"]
+        return expand(self.wirings[w["wiring"]], self.segments, w["params"], rank, whole=whole)
+
+
+def read(records: Iterable[Mapping[str, Any]]) -> Description:
+    """The description ``records`` (the module's docstring) read back: the format's one reader."""
+    ranks, templates, segments, wirings, steps, closed = 1, {}, {}, {}, [], set()
+    for r in records:
+        kind = r["kind"]
+        if kind == "header":
+            ranks = int(r["ranks"])
+        elif kind == "template":
+            templates[r["template"]] = r
+        elif kind == "segment":
+            segments[r["segment"]] = r["units"]
+        elif kind == "wiring":
+            wirings[r["wiring"]] = r["items"]
+        elif kind == "step":
+            steps.append(r)
+        elif kind == "boundary" and int(r["boundary"]) > 0:
+            closed.add(int(r["boundary"]) - 1)
+    return Description(ranks, MappingProxyType(templates), MappingProxyType(segments), MappingProxyType(wirings),
+                       tuple(steps), frozenset(closed))

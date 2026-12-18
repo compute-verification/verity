@@ -202,42 +202,43 @@ def opened(over: Any, at: int, step: Any, tables: list, key: Any) -> bool:
                                {rank: (*rows[rank], salts[rank])}))
 
 
-def described(circuit: list[dict[str, Any]], advice: list[dict[str, Any]], compile_s: float, sizes: tuple[int, int]) -> dict[str, Any]:
-    """What the description holds and what compiling it took: its records and bytes over the advice's, its templates
+def described(circuit: Any, records: int, advice: list[dict[str, Any]], compile_s: float, sizes: tuple[int, int]) -> dict[str, Any]:
+    """What the description ``circuit`` (`compiler.epoch_circuit.read`'s) holds and what compiling it took: its
+    ``records`` and bytes over the advice's, its templates
     and units, those of them that name no Definition (``gap_units_by_call``: by the call that has none), the steps it
     wires and why it states no wires for the others (``unwired``, by reason), and the
     compiler's seconds a step (``compile_s``: its step function's, over the advice) beside the engine's own (the
     median seconds between two steps' outputs by the advice's clock, and ``engine_s_per_step_mean``, their mean)."""
-    templates = {r["template"]: r for r in circuit if r["kind"] == "template"}
+    templates = circuit.templates
     units: Counter[int] = Counter()
-    for r in circuit:
-        if r["kind"] == "step":
-            for t, n, _ in r["units"]:
-                units[t] += n
+    for r in circuit.steps:
+        for t, n, _ in r["units"]:
+            units[t] += n
     steps = [r for r in advice if r["kind"] == "step"]
     gaps = [t for t, r in templates.items() if "gap" in r]
     between = [b["t"] - a["t"] for a, b in zip(steps, steps[1:]) if b["step"] == a["step"] + 1]
     calls: Counter[str] = Counter()
     for t in gaps:
         calls[templates[t]["route"]] += units[t]
-    return {"records": len(circuit), "bytes": sizes[1], "advice_records": len(advice), "advice_bytes": sizes[0],
+    return {"records": records, "bytes": sizes[1], "advice_records": len(advice), "advice_bytes": sizes[0],
             "bytes_per_advice_byte": sizes[1] / sizes[0] if sizes[0] else None, "steps": len(steps),
             "templates": len(templates), "units": sum(units.values()), "gap_templates": len(gaps),
             "gap_units": sum(units[t] for t in gaps), "gap_units_by_call": dict(calls.most_common()),
-            "wired_steps": sum(1 for r in circuit if r["kind"] == "step" and r.get("wires")),
-            "unwired": dict(Counter(r["unwired"] for r in circuit if r["kind"] == "step" and "unwired" in r).most_common()),
+            "wired_steps": sum(1 for r in circuit.steps if r.get("wires")),
+            "unwired": dict(Counter(r["unwired"] for r in circuit.steps if "unwired" in r).most_common()),
             "compile_s": compile_s, "compile_s_per_step": compile_s / len(steps) if steps else None,
             "engine_s_per_step": statistics.median(between) if between else None,
             "engine_s_per_step_mean": statistics.mean(between) if between else None}
 
 
-def sampled_calls(key: Any, circuit: list[dict[str, Any]], boundary: int, ranks: int, n: int,
+def sampled_calls(key: Any, circuit: Any, boundary: int, ranks: int, n: int,
                   steps: set[int] | None = None) -> dict[Any, tuple[int, str | None]]:
     """``n`` stage-two blocks sampled with ``key`` among the calls the description ``circuit`` holds in the stage-one
     block ``boundary`` opens (of ``steps`` of it alone, where given): each a rank of ``ranks``, then one call of the
     block's, each as likely as another, those the description does not state among them. Each with its step and why
-    the description does not state it (`verity_vllm.adapter.calls`; None: it does); a call sampled twice is one block."""
-    from verity_vllm.adapter import StageTwo, calls
+    the description does not state it (`verity_vllm.replay.epoch_record.calls`; None: it does); a call sampled twice is
+    one block."""
+    from verity_vllm.replay.epoch_record import StageTwo, calls
 
     runs = [r for r in calls(circuit, boundary) if steps is None or r[0] in steps]
     starts = [0]
@@ -260,26 +261,23 @@ def short(text: Any) -> str:
     return re.sub(r"\d+", "N", str(text))[:200]
 
 
-def definition(circuit: list[dict[str, Any]], block: Any) -> str:
-    """The Definition the stage-two block ``block`` is a call of, at its rank, as the description names it."""
-    t = next(r for r in circuit if r["kind"] == "template" and r["template"] == block.template)
-    return t["id"] if "id" in t else t["ids"][block.rank]
+def definition(circuit: Any, block: Any) -> str:
+    """The Definition the call block ``block`` is a call of, at its rank, as the description names it."""
+    return circuit.definition(block.template, block.rank)
 
 
-def held_to_fold(circuit: list[dict[str, Any]], folded: Mapping[str, Any], directory: Path) -> dict[str, Any]:
-    """The description ``circuit`` held to the fold of the steps a replay logged (``folded``: `Epoch.replays`'
+def held_to_fold(circuit: Any, folded: Mapping[str, Any], directory: Path) -> dict[str, Any]:
+    """The description ``circuit`` held to the fold of the steps a replay logged (``folded``: `EpochRecord.replays`'
     ``templates``, by ``rank/step``, each with the digest its step's template is filed under in ``directory``): a step
-    agrees where the description wires it and its wires at that rank (the adapter's `expand`) are the template's units, by
+    agrees where the description wires it and its wires at that rank (`Description.units`) are the template's units, by
     digest, and the fold holds no gap and read every call. ``differ`` has each step that does not: where its wires first
     part from the fold's (`first_difference`: the call, and its Definition, its site or which operand's source),
     or why the description states none (``unwired``) with the Definitions whose counts differ, a constant aside (the
     description counts no unit of one), and the description's units that are gaps; and the engine's calls the fold has
     no Definition for or did not read."""
-    from verity_vllm.adapter import digest, expand, first_difference
-    templates = {r["template"]: r for r in circuit if r["kind"] == "template"}
-    segments = {r["segment"]: r["units"] for r in circuit if r["kind"] == "segment"}
-    wirings = {r["wiring"]: r["items"] for r in circuit if r["kind"] == "wiring"}
-    steps = {r["step"]: r for r in circuit if r["kind"] == "step"}
+    from verity_vllm.compiler.wiring import digest, first_difference
+    templates = circuit.templates
+    steps = {r["step"]: r for r in circuit.steps}
     agree, differ = 0, []
     for where, summary in folded.items():
         rank, step = (int(x) for x in where.split("/"))
@@ -292,7 +290,7 @@ def held_to_fold(circuit: list[dict[str, Any]], folded: Mapping[str, Any], direc
         mine = steps.get(step) or {"unwired": "the description holds no such step"}
         wires = mine.get("wires")
         if wires:
-            units = expand(wirings[wires["wiring"]], segments, wires["params"], rank)
+            units = circuit.units(mine, rank)
             if digest(units) == digest(fold["units"]) and not fold_gaps:
                 agree += 1
             else:
@@ -316,13 +314,13 @@ def held_to_fold(circuit: list[dict[str, Any]], folded: Mapping[str, Any], direc
     return {"steps": len(folded), "agree": agree, "differ": differ}
 
 
-def check(epoch: Any, circuit: list[dict[str, Any]], blocks: list[Any]) -> dict[str, Any]:
-    """Of ``blocks``, the stage-two blocks ``epoch`` supplied, how many Calls the adapter evaluated on their recorded
-    inputs and found to give their recorded outputs (`Epoch.evaluated`), each that differs, and why the rest were not
+def check(record: Any, circuit: Any, blocks: list[Any]) -> dict[str, Any]:
+    """Of ``blocks``, the call blocks ``record`` supplied, how many Calls the adapter evaluated on their recorded
+    inputs and found to give their recorded outputs (`EpochRecord.evaluated`), each that differs, and why the rest were not
     evaluated, and those three counts by the Calls' Definition (``by_definition``)."""
     agree, differ, missed = 0, [], Counter()
     by: dict[str, Counter] = {}
-    evaluated = epoch.evaluated()
+    evaluated = record.evaluated()
     for b in blocks:
         twin, named = evaluated.get(b), definition(circuit, b)
         if twin is None or twin["agree"] is None:
@@ -348,27 +346,30 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
     ``n_steps`` a sampled block's interior is that of ``n_steps`` of its steps, sampled with the first coin."""
     from verity.commitments import row_table as RT
     from verity.commitments.randomness import derive
-    from verity_vllm.adapter import TEMPLATES, Epoch, StageOne, Unsupplied
-    from verity_vllm.recorder import epoch_plugin as EP
+    from verity_vllm.compiler.epoch_circuit import read
     from verity_vllm.compiler.step_needs import Unexpressible
+    from verity_vllm.recorder import epoch_plugin as EP
+    from verity_vllm.replay.epoch_record import TEMPLATES, StageOne, Unsupplied
 
     registration = adapter.registration_inputs
     context = bytes.fromhex(registration.compiler)
     out: dict[str, Any] = {"registration": {"compiler": registration.compiler, "values": len(registration.values),
                                             "advice": registration.advice, "advice_bits": registration.advice_bits}}
     t = time.monotonic()
+    epoch = adapter.begin_epoch()
+    # the adapter's own record of the epoch: its description, its blocks and its replays, which this measures
+    record = epoch.record
     try:
-        epoch = adapter.begin_epoch()
-        circuit, advice = list(epoch.circuit), list(epoch.advice)
-        out["circuit"] = described(circuit, advice, epoch.circuit.compile_s,
-                                   (epoch.circuit.read_bits // 8, epoch.circuit.path.stat().st_size))
+        lines, advice = list(record.description), list(epoch.advice)
+        circuit = read(lines)
+        out["circuit"] = described(circuit, len(lines), advice, record.description.compile_s,
+                                   (record.description.read_bits // 8, record.description.path.stat().st_size))
         out["circuit"]["describe_s"] = time.monotonic() - t
     except Unexpressible as e:
-        epoch, circuit = Epoch(adapter.dir, None, adapter), []
-        advice, out["circuit"] = list(epoch.advice), {"refused": str(e)}
+        circuit, advice, out["circuit"] = read([]), list(epoch.advice), {"refused": str(e)}
     boundaries = sorted(r["boundary"] for r in advice if r["kind"] == "boundary")
     # boundary 0 falls before the engine's first step, where it holds no request: it costs the serving nothing
-    found = S.edges_in(epoch.dir / EP.BOUNDARIES, epoch.dir / EP.CUT, advice)[1:]
+    found = S.edges_in(record.dir / EP.BOUNDARIES, record.dir / EP.CUT, advice)[1:]
     closed = bool(advice) and advice[-1]["kind"] == "close"
     if closed and found and found[-1]["cut"] is None and found[-1]["cost_s"] is None:
         # the cut's log does not hold the boundary the close took, and no step of the epoch follows it: its cost is its
@@ -382,13 +383,13 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
     write(out)
     blocks = boundaries[:-1]
     if not blocks:
-        raise SystemExit(f"{epoch.dir} holds {len(boundaries)} boundaries: a stage-one block is the steps between two")
+        raise SystemExit(f"{record.dir} holds {len(boundaries)} boundaries: a stage-one block is the steps between two")
     # a block's committed rows are as large as its values, so the driver holds one block's at a time: of the others
     # their roots and salts, under which a sampled block is committed again to be opened
     roots, salts, took = {}, {}, []
     for k in blocks:
         t = time.monotonic()
-        values = epoch.materialize_io([StageOne(k)])[StageOne(k)]
+        values = record.supply([StageOne(k)])[StageOne(k)]
         read = time.monotonic() - t
         step, tables, c = commit(context, k, values)
         roots[k], salts[k] = step.root, [y for _, y in tables]
@@ -403,7 +404,7 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
     sampled = [blocks[i] for i in key.subset(min(n_one, len(blocks)), len(blocks), "blocks")]
 
     def opens(k: int) -> bool:
-        step, tables, _ = commit(context, k, epoch.materialize_io([StageOne(k)])[StageOne(k)], salts[k])
+        step, tables, _ = commit(context, k, record.supply([StageOne(k)])[StageOne(k)], salts[k])
         return step.root == roots[k] and opened(over, blocks.index(k), step, tables, key)
 
     out["stage_one"] = {"sampled": sampled, "opened": all(opens(k) for k in sampled)}
@@ -417,9 +418,9 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
         length = first[boundaries[boundaries.index(k) + 1]] - first[k]
         steps = [first[k] + i for i in key.subset(n_steps, length, ("steps", k))] if 0 < n_steps < length else None
         try:
-            interior = epoch.interior(k, steps)
+            interior = record.interior(k, steps)
         except (RuntimeError, LookupError) as e:
-            one |= {"refused": f"{type(e).__name__}: {e}", "replay": epoch.replays.get(k)}
+            one |= {"refused": f"{type(e).__name__}: {e}", "replay": record.replays.get(k)}
             write(out)
             continue
         names = [f"rank{r:03d}" for r in sorted(interior)]
@@ -451,23 +452,23 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
         unsupplied: dict[Any, str] = {}
         try:
             try:
-                values = epoch.materialize_io(stated)
+                values = record.supply(stated)
             except Unsupplied as e:
                 unsupplied = e.why
                 rest = [b for b in stated if b not in unsupplied]
-                values = epoch.materialize_io(rest) if rest else {}
+                values = record.supply(rest) if rest else {}
         except (RuntimeError, LookupError) as e:
-            one |= {"refused": f"{type(e).__name__}: {e}", "replay": epoch.replays.get(k)}
+            one |= {"refused": f"{type(e).__name__}: {e}", "replay": record.replays.get(k)}
             write(out)
             continue
         failed.update(f"unsupplied: {short(why)}" for why in unsupplied.values())
-        one |= {"rematerialize_s": time.monotonic() - t, "replay": epoch.replays.get(k), "rematerialized": len(values),
+        one |= {"rematerialize_s": time.monotonic() - t, "replay": record.replays.get(k), "rematerialized": len(values),
                 "by_definition": dict(Counter(re.sub(r"\{.*", "", definition(circuit, b)) for b in values))}
-        one["described"] = held_to_fold(circuit, (epoch.replays.get(k) or {}).get("templates") or {}, epoch.dir / TEMPLATES)
+        one["described"] = held_to_fold(circuit, (record.replays.get(k) or {}).get("templates") or {}, record.dir / TEMPLATES)
         committed = [commit(step.root, 1 + i, values[b])[2] for i, b in enumerate(mine) if b in values]
         one["commit"] = {"bytes": sum(c["bytes"] for c in committed), "s": sum(c["s"] for c in committed)}
         if evaluate:
-            one["check"] = c = check(epoch, circuit, [b for b in stated if b in values])
+            one["check"] = c = check(record, circuit, [b for b in stated if b in values])
             failed["a call its Definition does not give"] += len(c["differ"])
             failed["a call not evaluated"] += sum(c["not_evaluated"].values())
         one["failed"] = {why: n for why, n in failed.items() if n}

@@ -137,9 +137,15 @@ PUBLIC = {
                                          "(register), configured by VERITY_EPOCH, and the names of an epoch's files; "
                                          "benchmarks/serve_tax's prod-epoch arm serves under it",
     "verity_vllm.adapter": "I1: the adapter's interface to Verity's prover: what it registers (Adapter.registration_inputs) and "
-                           "each epoch's advice, circuit description and values (Epoch, StageOne, StageTwo, Unsupplied), with "
-                           "a block's calls as the description states them (calls) and a described step's units at a rank (expand, digest, first_difference), which "
-                           "benchmarks/serve_tax's epoch.py takes through the protocol's steps and holds to the fold",
+                           "each epoch's advice, circuit in Core's form and block values (Epoch), which benchmarks/serve_tax's "
+                           "epoch.py begins its epoch through",
+    "verity_vllm.replay.epoch_record": "I1: the adapter's own record of an epoch (EpochRecord: its description, its stage-one "
+                                       "and call blocks, their interiors and replays), which benchmarks/serve_tax's epoch.py "
+                                       "measures",
+    "verity_vllm.compiler.epoch_circuit": "I1: an epoch's description read back (read, Description), which "
+                                          "benchmarks/serve_tax's epoch.py samples calls from and holds to the fold",
+    "verity_vllm.compiler.wiring": "I1: what a described step's units are held to a fold's by (digest, first_difference), "
+                                   "which benchmarks/serve_tax's epoch.py reports",
     "verity_vllm.replay.digests": "I1: the digests an observer keeps of the values a replay's steps produce: their records "
                                    "(DIGEST), as Epoch.interior returns them, and their files, which "
                                    "benchmarks/serve_tax's tests write as an observer does",
