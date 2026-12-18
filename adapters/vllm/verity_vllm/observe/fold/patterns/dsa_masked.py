@@ -1,6 +1,6 @@
 """GLM-5.3's masked MHA prefill (a chunk with a row past TOPK keys that vLLM d9105ea80's ``_use_masked_mha`` admits) as
 ``SparseMLACommonImpl.forward_mha`` runs it on a target whose ``masked_mha_prefill`` is FA4's masked forward
-(`GemmTarget.kernels`): after the q the dense prefill's rotation and concatenation stage (`dsa_dense.DsaDensePrefill`), each new
+(`dispatch.ROWS`): after the q the dense prefill's rotation and concatenation stage (`dsa_dense.DsaDensePrefill`), each new
 row one `MaskedMhaFa4_v1` over its request's first T new rows and its top-k set as bits, and with context in the step the
 context's rows read back from the FP8 cache (`dsa_dense`'s gather), its non-causal call and ``merge_attn_states``, one
 `MaskedMhaContextFa4_v1` per row at the merge.  The kernel and the mask's build are recorded at their Python entries

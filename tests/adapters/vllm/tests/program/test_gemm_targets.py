@@ -133,12 +133,16 @@ B300_TP = TargetProfile(compute_capability=(10, 3), num_sms=148, batch_invariant
 
 
 def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
-    """The B300: a record of its own, served Builds only, whose `kernels` are the launches its GLM-5.3 captures admitted (each cited
-    from the evidence tree); every other launch, and the H200's kernel for a registered one, is refused by name."""
+    """The B300: a record of its own, served Builds only, whose dispatch rows are the launches its GLM-5.3 captures admitted (each
+    cited from the evidence tree); every other launch, and the H200's kernel for a registered one, is refused by name."""
     from verity_vllm.definitions.evidence import entry
+    from verity_vllm.program.frontend.dispatch import LAUNCHES
+
+    def served(tp):
+        return {launch: k for launch in LAUNCHES if (k := TG.registered_kernel(tp, launch))}
     gt = B300_TP.gemm_target()
     assert gt.key == "blackwell_ultra" and gt.compute_capabilities == ((10, 3),) and gt is not GT.REGISTERED["blackwell"]
-    assert gt.kernels == {"sparse_mla": "trtllm_gen", "sparse_mla_fp8": "trtllm_gen", "dense_mha_prefill": "trtllm_ragged",
+    assert served(B300_TP) == {"sparse_mla": "trtllm_gen", "sparse_mla_fp8": "trtllm_gen", "dense_mha_prefill": "trtllm_ragged",
                           "masked_mha_prefill": "fa4_masked", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
                           "dsa_mqa_logits": "deepgemm_blackwell", "bf16_linear": "cublas", "bf16_f32out": "cublas",
                           "fp8_moe_experts": "trtllm_moe", "router_gemm": "cutedsl_ll_bf16_cc10x"}
@@ -154,10 +158,11 @@ def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
     for launch in ("bf16_moe_tuned_tile",):
         assert TG.kernel_refusal(B300_TP, launch) == (f"numerics_unregistered: no registered {launch} kernel on blackwell_ultra "
                                                       "(cc 10.3; GemmTarget.kernels)")
-    for launch, kernel in GT.REGISTERED["hopper"].kernels.items():
-        if launch in gt.kernels and gt.kernels[launch] != kernel:
+    b300 = served(B300_TP)
+    for launch, kernel in served(HOPPER_TP.with_overrides(batch_invariant=False)).items():
+        if launch in b300 and b300[launch] != kernel:
             assert TG.kernel_refusal(B300_TP, launch, kernel) == (
-                f"numerics_unregistered: {launch} on cc 10.3 runs {gt.kernels[launch]!r}, not {kernel!r} (GemmTarget.kernels)")
+                f"numerics_unregistered: {launch} on cc 10.3 runs {b300[launch]!r}, not {kernel!r} (GemmTarget.kernels)")
     assert [TG.router_gemm_tier(B300_TP, M, 6144, 256) for M in (1, 2, 3, 4, 5, 9, 11, 12, 17)] == [
         ("dotprod", {"BS": 256, "VEC": 8}), ("dotprod", {"BS": 128, "VEC": 8}), ("dotprod", {"BS": 256, "VEC": 8}),
         ("dotprod", {"BS": 256, "VEC": 8}), *[("splitk", {"SPLIT_K": s, "TILE_K": 256, "WARPS": 4}) for s in (6, 8, 6, 8)],

@@ -27,6 +27,7 @@ from verity_vllm.correspondence.reader_for_query import Correspondence
 from verity_vllm.definitions.numerics import rows as RK
 from verity_vllm.definitions.numerics.serve3_reference import materialize
 from verity_vllm.definitions.registry import b1, gemm_bias, hopper
+from verity_vllm.program.frontend import dispatch as DP
 from verity_vllm.program.frontend import targets as TG
 from verity_vllm.program.frontend.rules import triton_iface as _ti  # noqa: F401  (defines verity_cba::triton_launch)
 from verity_vllm.program.frontend.rules import vllm_bindings as VB
@@ -266,8 +267,8 @@ def test_every_other_shape_keeps_gemm_v2_and_bias_add(cls, want, tp, on_target):
     assert _hist(rep.program) == want, _hist(rep.program)
 
 
-def test_a_family_whose_record_lacks_gemm_bias_dot_keeps_gemm_v2_then_bias_add(on_target, monkeypatch):
-    monkeypatch.delitem(TG.TARGETS["hopper"], "gemm_bias_dot")
+def test_a_card_with_no_linear_bias_row_keeps_gemm_v2_then_bias_add(on_target, monkeypatch):
+    monkeypatch.setattr(DP, "ROWS", tuple(r for r in DP.ROWS if (r.arch, r.operation) != ("sm_90", "linear_bias")))
     on_target(H100_TP)
     m = _Linear()
     rep = _derive(m)

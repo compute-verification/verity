@@ -38,8 +38,6 @@ Of the served kernels' circuits (`verity_vllm.definitions`), which the translato
     verity_vllm.definitions.registry.prims                              the B1 profile's primitives, a target's steps,
     verity_vllm.definitions.registry.b1                                 and its composites; both name the registry's version
     verity_vllm.definitions.registry.dense                              the elementwise, reduction and activation Definitions
-    verity_vllm.definitions.registry.gemm_bias                          the linear with a bias
-    verity_vllm.definitions.registry.cuda_rmsnorm                       the CUDA RMSNorm kernels
     verity_vllm.definitions.registry.value_inputs                       the Definitions that take a program value as input
     verity_vllm.definitions.registry.attention_vocab                    FlashAttention's launch rules for `Check_inf`,
     verity_vllm.definitions.registry.fa2_check_inf                      FA2's attention chain,
@@ -49,8 +47,7 @@ Of the served kernels' circuits (`verity_vllm.definitions`), which the translato
     verity_vllm.definitions.registry.fp8                                the FP8 linear,
     verity_vllm.definitions.registry.fp8_vocab                          which blockwise GEMM a scale construction binds,
     verity_vllm.definitions.registry.nvfp4                              and the NVFP4 linear
-    verity_vllm.definitions.registry.moe                                the fused-MoE block's expert GEMMs,
-    verity_vllm.definitions.registry.fp8_moe                            in FP8 on Hopper,
+    verity_vllm.definitions.registry.fp8_moe                            the fused-MoE block's expert GEMMs in FP8 on Hopper,
     verity_vllm.definitions.registry.fp8_moe_experts                    and with the expert index as a value
     verity_vllm.definitions.registry.bf16_gemm_check.LL_MAX_M           the bf16 GEMM's largest M on its low-latency path
     verity_vllm.definitions.registry.dsa                                the DSA indexer's logits, by the kernel a target registers
