@@ -13,7 +13,7 @@ import numpy as np
 
 from verity.commitments.periods.interface import Circuit
 
-from .advice import Arrive, Boundary, Close, Finish, Header, Record, Step, parse
+from .advice import Close, Header, parse
 from .compiler.circuit import Instance, ReplayBlock
 from .compiler.epoch import Compiler, digest
 from .compiler.plan import CallId
@@ -105,9 +105,6 @@ class Epoch:
                  second_engine: Callable[[Header], SecondEngine]) -> None:
         self.layout, self.advice, self._following = layout, layout.advice, following
         self._configuration, self._compiler, self._second_engine = configuration, compiler, second_engine
-        self._records: tuple[Record, ...] = ()
-        self._header: Header | None = None
-        self._steps: dict[int, Step] = {}
         self._circuit: Circuit | None = None
         self._second: SecondEngine | None = None
         self._released = False
@@ -154,10 +151,6 @@ class Epoch:
         for record in records:
             self._compiler.feed(record)
         self._circuit = self._compiler.circuit()
-        header = records[0]
-        assert isinstance(header, Header)  # the compiler refuses an advice that does not open with one
-        self._records, self._header = records, header
-        self._steps = {r.step: r for r in records if isinstance(r, Step)}
 
     def materialize_io(self, blocks: Iterable[Block]) -> dict[Block, tuple[Values, Values]]:
         """Each of ``blocks`` with its input and output values: a replay block's from the store, an instance's from a
@@ -206,15 +199,10 @@ class Epoch:
                 raise Refused("unreleased", f"{path}: {e}") from e
 
     def _stored(self, block: ReplayBlock) -> tuple[Values, Values]:
-        if self._compiler.replay_block(block.boundary) != block:
+        if not self._compiler.held(block):
             raise Refused("unsupplied", "not a replay block of this epoch's circuit")
-        opened = self._position(block.boundary)
-        closing = next((r.boundary for r in self._records[opened:]
-                        if isinstance(r, Boundary) and r.before_step == block.steps.stop), None)
-        start, stop = block.steps.start, block.steps.stop
-        finished = {r.request: r.after_step for r in self._records if isinstance(r, Finish)}
-        requests = [a.request for _, a in self._arrivals()
-                    if a.before_step < stop and finished.get(a.request, start) >= start]
+        opening = self._compiler.opening(block.boundary)
+        closing, requests = opening.closing, opening.requests
         inputs = {**self._kv(self.layout, block.boundary),
                   **{f"prompt/{r}": self._words(self.layout.prompt(r)) for r in requests},
                   **{f"sampling/{r}": self._words(self.layout.sampling(r)) for r in requests}}
@@ -227,7 +215,7 @@ class Epoch:
         steps: dict[int, list[Instance]] = defaultdict(list)
         for i in instances:
             try:
-                if i.step not in block.steps or self._compiler.instance(i.template, i.unit) != i:
+                if i.step not in block.steps or not self._compiler.held(i):
                     raise Refused("unsupplied", "not a unit of this epoch's circuit")
                 steps[i.step].append(i)
             except Refused as e:
@@ -235,26 +223,19 @@ class Epoch:
         if not steps:
             return {}
         if self._second is None:
-            assert self._header is not None
-            self._second = self._second_engine(self._header)
+            self._second = self._second_engine(self._compiler.header)
         engine, world = self._second, self._configuration.world
-        opened = self._position(k)
-        boundary = self._records[opened]
-        assert isinstance(boundary, Boundary)
-        ended = {r.request for r in self._records[:opened] if isinstance(r, Finish)}
-        engine.restore(self.layout, boundary, [a for at, a in self._arrivals() if at < opened and a.request not in ended])
+        opening = self._compiler.opening(k)
+        engine.restore(self.layout, opening.boundary, opening.waiting)
         out: dict[Block, tuple[Values, Values]] = {}
         for s in range(block.steps.start, max(steps) + 1):
-            later = self._records[opened + 1:]
-            joining = [r for r in later if isinstance(r, Arrive) and r.before_step == s]
-            finished = {r.request for r in later if isinstance(r, Finish) and r.after_step == s - 1}
-            plan = self._compiler.plan(s)
+            scheduled, plan = self._compiler.scheduled(s), self._compiler.plan(s)
             asked = [CallId(step=s, rank=i.rank, launch=i.launch, call=i.call) for i in steps.get(s, ())]
-            seen = engine.step(self._steps[s], joining, finished, keep(plan, asked))
+            seen = engine.step(scheduled.step, scheduled.joining, scheduled.finished, keep(plan, asked))
             if len(seen) != world:
                 raise Refused("launch-diverged", f"step {s}: {len(seen)} ranks replayed, the configuration has {world}")
             aligned = [align(plan, rank, seen[rank], engine) for rank in range(world)]
-            for span in self._steps[s].spans:
+            for span in scheduled.step.spans:
                 served = self._served(span.request, s)
                 replayed = emitted(plan, span.request, engine)
                 if replayed[:len(served)] != served:
@@ -263,15 +244,6 @@ class Epoch:
             for i in steps.get(s, ()):
                 out[i] = instance_values(i, plan, aligned[i.rank], engine)
         return out
-
-    def _position(self, boundary: int) -> int:
-        for at, r in enumerate(self._records):
-            if isinstance(r, Boundary) and r.boundary == boundary:
-                return at
-        raise Refused("unsupplied", f"the advice has no boundary {boundary}")
-
-    def _arrivals(self) -> list[tuple[int, Arrive]]:
-        return [(at, r) for at, r in enumerate(self._records) if isinstance(r, Arrive)]
 
     def _kv(self, layout: Layout, boundary: int) -> dict[str, np.ndarray]:
         """Boundary ``boundary``'s KV state: the cached blocks' ids, and each rank's rows of them, part by part."""

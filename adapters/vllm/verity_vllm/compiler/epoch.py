@@ -8,7 +8,7 @@ import importlib.util
 import inspect
 import sys
 from collections.abc import Collection, Iterator, Mapping
-from dataclasses import fields, is_dataclass
+from dataclasses import dataclass, fields, is_dataclass
 from pathlib import Path
 from types import ModuleType
 
@@ -20,6 +20,27 @@ from .circuit import Emitted, Instance, ReplayBlock, circuit
 from .plan import EMPTY, Carry, Dispatch, StepPlan, plan_step
 
 PACKAGE = Path(__file__).resolve().parent.parent
+
+
+@dataclass(frozen=True, kw_only=True)
+class Opening:
+    """Replay block ``boundary.boundary``'s advice: the requests ``waiting`` at its boundary in arrival order, every
+    request a step of it schedules, and the boundary that closes it, None for the following epoch's boundary 0."""
+
+    boundary: Boundary
+    waiting: tuple[Arrive, ...]
+    requests: tuple[int, ...]
+    closing: int | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class Scheduled:
+    """Step ``step.step``'s advice: its record, the requests ``joining`` before it and those ``finished`` after the
+    step before."""
+
+    step: Step
+    joining: tuple[Arrive, ...]
+    finished: frozenset[int]
 
 
 class Compiler:
@@ -36,9 +57,22 @@ class Compiler:
         self._carry: Carry = EMPTY
         self._plans: dict[int, StepPlan] = {}
         self._boundaries: list[Boundary] = []
+        self._waiting: list[tuple[Arrive, ...]] = []
+        self._live: list[dict[int, None]] = []
+        self._joining: list[Arrive] = []
+        self._finished: set[int] = set()
+        self._scheduled: dict[int, Scheduled] = {}
         self._next: int | None = None
         self._close: Close | None = None
         self._emitted: Emitted | None = None
+        self._held: dict[int | tuple[str, int], ReplayBlock | Instance] = {}
+
+    @property
+    def header(self) -> Header:
+        """Refused ``epoch-open`` before the header is fed."""
+        if self._header is None:
+            raise Refused("epoch-open", "no header was fed")
+        return self._header
 
     def feed(self, record: Record) -> None:
         """Plan the record's step, if it is one. Refused before any coin: ``advice-malformed`` for a record out of
@@ -62,6 +96,9 @@ class Compiler:
             if record.boundary != len(self._boundaries):
                 raise Refused("advice-malformed", f"boundary {record.boundary} after {len(self._boundaries)}")
             self._boundaries.append(record)
+            self._waiting.append(tuple(self._open.values()))
+            self._live.append({})
+            self._joining, self._finished = [], set()
             self._next = record.before_step
             self._carry = Carry(tokens=self._carry.tokens, caches=EMPTY.caches)
         elif isinstance(record, Arrive):
@@ -69,6 +106,7 @@ class Compiler:
             if record.request in self._open:
                 raise Refused("advice-malformed", f"request {record.request} arrives twice")
             self._open[record.request] = record
+            self._joining.append(record)
         elif not self._boundaries:
             raise Refused("advice-malformed", f"a {type(record).__name__.lower()} record before the first boundary")
         elif isinstance(record, Step):
@@ -76,12 +114,17 @@ class Compiler:
             self._hits(record)
             plan, self._carry = plan_step(self._dispatch, self._open, record, len(self._boundaries) - 1, self._carry)
             self._plans[record.step] = plan
+            self._scheduled[record.step] = Scheduled(step=record, joining=tuple(self._joining),
+                                                     finished=frozenset(self._finished))
+            self._live[-1].update(dict.fromkeys(self._open))
+            self._joining, self._finished = [], set()
             for span in record.spans:
                 self._computed[span.request] = max(self._computed.get(span.request, 0), span.start + span.length)
             self._next = record.step + 1
         elif isinstance(record, Finish):
             if self._open.pop(record.request, None) is None or record.after_step + 1 != self._next:
                 raise Refused("advice-malformed", f"request {record.request} finishes after step {record.after_step}")
+            self._finished.add(record.request)
         else:
             self._at(record.before_step, "close")
             self._close = record
@@ -106,28 +149,38 @@ class Compiler:
             raise Refused("unsupplied", f"step {step} was not fed")
         return self._plans[step]
 
+    def scheduled(self, step: int) -> Scheduled:
+        self.plan(step)
+        return self._scheduled[step]
+
+    def opening(self, boundary: int) -> Opening:
+        """Refused ``unsupplied`` for a boundary not fed."""
+        if not 0 <= boundary < len(self._boundaries):
+            raise Refused("unsupplied", f"the advice has no boundary {boundary}")
+        closing = boundary + 1 if boundary + 1 < len(self._boundaries) else None
+        return Opening(boundary=self._boundaries[boundary], waiting=self._waiting[boundary],
+                       requests=tuple(self._live[boundary]), closing=closing)
+
     def circuit(self) -> Circuit:
         """The epoch's circuit. Refused ``epoch-open`` before the close is fed."""
         return self._emit().circuit
 
     @property
     def blocks(self) -> tuple[ReplayBlock | Instance, ...]:
-        emitted = self._emit()
-        return (*emitted.replay_blocks, *emitted.instances)
+        """The replay blocks, then the units in the circuit's order."""
+        self._emit()
+        return tuple(self._held.values())
+
+    def held(self, block: ReplayBlock | Instance) -> bool:
+        """Whether ``block`` is one of the circuit's."""
+        self._emit()
+        return self._held.get(_key(block)) == block
 
     def replay_block(self, boundary: int) -> ReplayBlock:
-        for block in self._emit().replay_blocks:
-            if block.boundary == boundary:
-                return block
-        raise Refused("unsupplied", f"replay block {boundary}")
-
-    def instance(self, template: str, unit: int) -> Instance:
-        """The call that is unit ``unit`` of template ``template``. Refused ``unsupplied`` for a unit the circuit
-        lacks."""
-        for got in self._emit().instances:
-            if got.template == template and got.unit == unit:
-                return got
-        raise Refused("unsupplied", f"unit {unit} of template {template}")
+        self._emit()
+        if not isinstance(block := self._held.get(boundary), ReplayBlock):
+            raise Refused("unsupplied", f"replay block {boundary}")
+        return block
 
     def _emit(self) -> Emitted:
         if self._close is None:
@@ -135,7 +188,13 @@ class Compiler:
         if self._emitted is None:
             plans = [self._plans[s] for s in sorted(self._plans)]
             self._emitted = circuit(self._configuration.name, plans, self._boundaries, self._dispatch.registered)
+            blocks: tuple[ReplayBlock | Instance, ...] = (*self._emitted.replay_blocks, *self._emitted.instances)
+            self._held = {_key(b): b for b in blocks}
         return self._emitted
+
+
+def _key(block: ReplayBlock | Instance) -> int | tuple[str, int]:
+    return block.boundary if isinstance(block, ReplayBlock) else (block.template, block.unit)
 
 
 LIBRARIES = ("op_circuits", "verity.circuits", "verity.commitments")
