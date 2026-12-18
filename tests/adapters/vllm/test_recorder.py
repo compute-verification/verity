@@ -29,10 +29,16 @@ from verity_vllm.recorder import hooks as H
 from verity_vllm.recorder import pins as P
 from verity_vllm.recorder import plugin
 from verity_vllm.recorder import trace as T
+from verity_vllm.recorder.builds.v2_runner import UNRECORDED, V2Runner
 from verity_vllm.store import Layout
 
 CONFIGURATION = C.load(next(iter(tomllib.loads(C.SUPPORTED.read_text()))))
 BUILD = "stand-in"
+API = V2Runner()
+
+
+def wrappers(trace_of: Any) -> Any:
+    return API.wrappers(NS(trace_of=trace_of))  # type: ignore[arg-type]
 
 
 @pytest.fixture
@@ -88,8 +94,7 @@ def test_every_pin_and_recorder_role_has_one_site_at_the_supported_build() -> No
     keys = [(s.build, s.role) for s in H.SITES]
     assert len(keys) == len(set(keys))
     assert set(P.required(CONFIGURATION.build.vllm)) == {p.name for p in P.PINS if p.unarmable is None}
-    for role in (*T._SCHEDULER_ROLES, "engine-core-add-request", "engine-core-step", "engine-core-step-batch-queue",
-                 "block-pool-new-blocks"):
+    for role in wrappers(None):
         assert H.site(CONFIGURATION.build.vllm, role).kind == "around"
 
 
@@ -106,7 +111,7 @@ class Scheduler:
     def __init__(self, trace: T.Trace | None) -> None:
         self.requests: dict[str, Any] = {}
         self.trace = trace
-        wraps = T.scheduler_wrappers(lambda s: self.trace if s is self else None)
+        wraps = wrappers(lambda s: self.trace if s is self else None)
         self.add = wraps["scheduler-add-request"](lambda s, r: s.requests.__setitem__(r.request_id, r))
         self.schedule = wraps["scheduler-schedule"](lambda s, out: out)
         self.update = wraps["scheduler-update-from-output"](lambda s, out, runner, outs: outs)
@@ -115,7 +120,7 @@ class Scheduler:
 
 def request(rid: str, prompt: list[int], temperature: float = 0.0, seed: int | None = None, **unrecorded: Any) -> NS:
     return NS(request_id=rid, all_token_ids=prompt, sampling_params=NS(
-        temperature=temperature, seed=seed, top_k=0, top_p=1.0, min_p=0.0, **{**T.UNRECORDED, **unrecorded}))
+        temperature=temperature, seed=seed, top_k=0, top_p=1.0, min_p=0.0, **{**UNRECORDED, **unrecorded}))
 
 
 def output(new: dict[str, int], cached: dict[str, int], scheduled: dict[str, int],
@@ -219,7 +224,7 @@ def test_the_header_states_the_devices_pins_and_settings() -> None:
     pins = P.required(c.build.vllm)
     facts = [(r, c.card.drivers[0], major, minor, c.card.sms, pins) for r in reversed(range(c.world))]
     e, mode = c.engine, NS(name=c.engine["compilation_config"]["mode"])  # type: ignore[index]
-    core = NS(scheduler=None, model_executor=NS(collective_rpc=lambda f, args: facts), vllm_config=NS(
+    core = NS(scheduler=None, collective_rpc=lambda f, args: facts, vllm_config=NS(
         speculative_config=NS(method="mtp", num_speculative_tokens=c.drafting.tokens) if c.drafting else None,
         compilation_config=NS(mode=mode, cudagraph_mode=NS(name=e["compilation_config"]["cudagraph_mode"]),  # type: ignore[index]
                               cudagraph_capture_sizes=list(reversed(c.capture_sizes))),
@@ -230,15 +235,15 @@ def test_the_header_states_the_devices_pins_and_settings() -> None:
         observability_config=NS(cudagraph_metrics=e["cudagraph_metrics"]), model_config=NS(dtype="torch.bfloat16")))
     environ = {**c.environment, "HOME": "/root"}
     built = {"vllm": c.build.vllm, **c.build.libraries}
-    got = T.header(c, core, environ, built)  # type: ignore[arg-type]
+    got = T.header(c, core, environ, built, API)  # type: ignore[arg-type]
     assert got.pins == pins and "HOME" not in got.environment and len(got.devices) == c.world
     A.served(A.parse(A.write(got)), c, pins)  # type: ignore[arg-type]
     with pytest.raises(Refused, match="setting-mismatch"):
-        A.served(T.header(c, core, {**environ, "NCCL_P2P_DISABLE": "1"}, built), c, ())  # type: ignore[arg-type]
+        A.served(T.header(c, core, {**environ, "NCCL_P2P_DISABLE": "1"}, built, API), c, ())  # type: ignore[arg-type]
     for dtype in ("fp8_e5m2", "fp8_ds_mla"):
         core.vllm_config.cache_config.cache_dtype = dtype
         with pytest.raises(Refused, match=f"setting-mismatch: KV cache {dtype}"):
-            T.header(c, core, environ, built)  # type: ignore[arg-type]
+            T.header(c, core, environ, built, API)  # type: ignore[arg-type]
     with pytest.raises(Refused, match="setting-mismatch: VLLM_BATCH_INVARIANT='01'"):
         T._mode({"VLLM_BATCH_INVARIANT": "01"})
 
@@ -380,7 +385,7 @@ def test_a_finish_inside_the_update_is_written_once(tmp_path: Path) -> None:
     layout, out, trace = epoch(tmp_path)
     s = Scheduler(trace)
     trace.scheduler = s
-    s.update = T.scheduler_wrappers(lambda _: trace)["scheduler-update-from-output"](
+    s.update = wrappers(lambda _: trace)["scheduler-update-from-output"](
         lambda sched, o, runner, outs: (s.finish(s, ["a"], None, [NS(request_id="a", get_finished_reason=lambda: 1)]),
                                         outs)[1])
     s.add(s, request("a", [1]))
@@ -395,4 +400,4 @@ def test_a_finish_inside_the_update_is_written_once(tmp_path: Path) -> None:
 def test_a_boundary_with_a_block_held_is_refused() -> None:
     held = NS(block_id=3, ref_cnt=1, is_null=False)
     with pytest.raises(Refused, match="unrecordable-boundary: 1 blocks are held"):
-        B.pool_index(NS(blocks=[NS(block_id=0, ref_cnt=0, is_null=True), held]))  # type: ignore[arg-type]
+        API.index(NS(blocks=[NS(block_id=0, ref_cnt=0, is_null=True), held]))

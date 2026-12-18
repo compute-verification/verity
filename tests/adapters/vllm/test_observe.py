@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import sys
 import types
+from typing import Any
 
 import numpy as np
 import pytest
@@ -12,7 +13,8 @@ import torch
 
 from verity_vllm.errors import Refused
 from verity_vllm.kernels.kernel import Entry
-from verity_vllm.recorder import hooks
+from verity_vllm.recorder.builds.v2_runner import V2Runner
+from verity_vllm.recorder.hooks import HookSite
 from verity_vllm.replay.observe import Observer
 
 BUILD = "test-build"
@@ -44,20 +46,27 @@ def fixture(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
 
     module.forward, module.entry, module.body = forward, _entry, _body
     monkeypatch.setitem(sys.modules, MODULE, module)
-    site = lambda role, attribute, kind: hooks.HookSite(build=BUILD, role=role, module=MODULE,  # noqa: E731
-                                                        attribute=attribute, kind=kind)
-    monkeypatch.setattr(hooks, "SITES", (site("forward", "forward", "phase"), site("entry", "entry", "entry"),
-                                         site("verity_observe.twice", "body", "reenter")))
     return module
+
+
+def site(role: str, attribute: str, kind: Any) -> HookSite:
+    return HookSite(build=BUILD, role=role, module=MODULE, attribute=attribute, kind=kind)
+
+
+SITES = (site("forward", "forward", "phase"), site("entry", "entry", "entry"), site("verity_observe.twice", "body", "reenter"))
+
+
+def observer(keep: Any = (), sites: tuple[HookSite, ...] = SITES, triton: tuple[str, str] = V2Runner.triton) -> Observer:
+    return Observer(sites, triton, 0, keep)
 
 
 def test_launches_in_order_named_by_schema(fixture: types.ModuleType) -> None:
     """Views and an uninitialized allocation are not observed; a Python entry is one launch with nothing inside it
     observed; a re-entered op is observed as its body's launch; an in-place write names the storage it writes."""
     a, b = torch.ones(2, 3), torch.ones(3, 2)
-    with Observer(BUILD, 0, ()) as observer:
+    with observer() as o:
         fixture.forward(a, b)
-    seen = observer.launches()
+    seen = o.launches()
     assert [(o.symbol, o.entry) for o in seen] == [
         ("aten.mm.default", Entry.DISPATCHER), ("aten.add_.Tensor", Entry.DISPATCHER),
         (f"{MODULE}.entry", Entry.PYTHON), ("aten.mul.Tensor", Entry.DISPATCHER), ("aten.add.Tensor", Entry.DISPATCHER)]
@@ -71,40 +80,33 @@ def test_launches_in_order_named_by_schema(fixture: types.ModuleType) -> None:
 def test_keeps_the_moments_asked(fixture: types.ModuleType) -> None:
     """An in-place launch's argument is kept as it was before and after the launch, as words of its element's width."""
     a, b = torch.ones(2, 3), torch.ones(3, 2)
-    with Observer(BUILD, 0, ((1, "self", False), (1, "self", True))) as observer:
+    with observer(((1, "self", False), (1, "self", True))) as o:
         fixture.forward(a, b)
-    before, after = observer.read(1, "self", False), observer.read(1, "self", True)
+    before, after = o.read(1, "self", False), o.read(1, "self", True)
     assert before.dtype == np.uint32 and before.shape == (4,)
     assert np.array_equal(before.view(np.float32), np.full(4, 3.0, np.float32))
     assert np.array_equal(after.view(np.float32), np.full(4, 4.0, np.float32))
     with pytest.raises(Refused, match="unsupplied"):
-        observer.read(0, "return", True)
+        o.read(0, "return", True)
 
 
 def test_outside_a_phase_nothing_is_observed_and_sites_are_restored(fixture: types.ModuleType) -> None:
     original = fixture.forward
-    with Observer(BUILD, 0, ()) as observer:
+    with observer() as o:
         torch.mm(torch.ones(2, 2), torch.ones(2, 2))
         fixture.entry(torch.ones(2, 2))
-    assert observer.launches() == ()
+    assert o.launches() == ()
     assert fixture.forward is original
 
 
-def test_a_missing_site_is_refused_before_anything_is_wrapped(fixture: types.ModuleType,
-                                                               monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_missing_site_is_refused_before_anything_is_wrapped(fixture: types.ModuleType) -> None:
     original = fixture.forward
-    monkeypatch.setattr(hooks, "SITES", (*hooks.SITES, hooks.HookSite(build=BUILD, role="gone", module=MODULE,
-                                                                      attribute="gone", kind="entry")))
     with pytest.raises(Refused, match="hook-site-missing"):
-        Observer(BUILD, 0, ()).__enter__()
+        observer(sites=(*SITES, site("gone", "gone", "entry"))).__enter__()
     assert fixture.forward is original
 
 
-def test_a_triton_run_without_grid_and_warmup_is_refused(fixture: types.ModuleType,
-                                                         monkeypatch: pytest.MonkeyPatch) -> None:
-    import verity_vllm.replay.observe as O
-
+def test_a_triton_run_without_grid_and_warmup_is_refused(fixture: types.ModuleType) -> None:
     fixture.Jit = type("Jit", (), {"run": lambda self, *args, **kwargs: None})
-    monkeypatch.setattr(O, "TRITON", (MODULE, "Jit.run"))
     with pytest.raises(Refused, match="hook-site-missing: .*takes no grid and warmup"):
-        Observer(BUILD, 0, ()).__enter__()
+        observer(triton=(MODULE, "Jit.run")).__enter__()

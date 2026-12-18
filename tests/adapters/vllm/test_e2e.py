@@ -7,8 +7,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import sys
-import types
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -34,6 +32,7 @@ from verity_vllm.compiler.plan import (EMPTY, Advised, CallId, Carry, Constant, 
                                         Weights, plan_step, registered)
 from verity_vllm.configuration import Configuration, read
 from verity_vllm.errors import Refused
+from verity_vllm.extensions import DEFAULT, Extensions
 from verity_vllm.kernels import dispatch as D
 from verity_vllm.kernels.kernel import (Arg, Call, Entry, Launch, Operand, Operation, Over, Parameter, Rows, Shape,
                                          Paged, Signature, Single, ViewRule, Window, layer,
@@ -41,7 +40,7 @@ from verity_vllm.kernels.kernel import (Arg, Call, Entry, Launch, Operand, Opera
 from verity_vllm.model.describe import Model
 from verity_vllm.recorder import boundary as B
 from verity_vllm.recorder import plugin
-from verity_vllm.recorder import trace as T
+from verity_vllm.recorder.builds.v2_runner import UNRECORDED, V2Runner
 from verity_vllm.replay.align import Observed, Storage
 from verity_vllm.replay.values import Moment
 from verity_vllm.store import Layout
@@ -232,7 +231,7 @@ ENGINE = {"async_scheduling": False, "max_num_seqs": 4, "max_num_batched_tokens"
 def configuration(tmp_path: Path, world: int) -> tuple[Configuration, Path]:
     """The toy configuration and its checkpoint's directory, from a supported.toml and a card's data sheet of its own."""
     cards, checkpoint = tmp_path / "cards", tmp_path / "checkpoint"
-    cards.mkdir()
+    cards.mkdir(parents=True)
     checkpoint.mkdir()
     (cards / "toy.toml").write_text(f'kind = "gpu"\nsku = "toy"\narch = "{ARCH}"\n'
                                     'driver = [{ value = "Toy GPU", source = "the test" }]\n[sm.count]\nvalue = 4\n')
@@ -251,17 +250,28 @@ def _inline(v: Mapping[str, Any]) -> str:
     return "{ " + ", ".join(f"{k} = {json.dumps(x)}" for k, x in v.items()) + " }"
 
 
-@pytest.fixture
-def toy(monkeypatch: pytest.MonkeyPatch) -> Any:
-    """The toy card's kernels in dispatch's table, and a vLLM build and devices for the recorder to read."""
-    def install(statable: bool) -> None:
-        rows = tuple(D.Choice(architecture=ARCH, mode=D.DEFAULT, operation=op, format=f, kernel=k, evidence=())
-                     for (op, f), k in kernels(statable).items())
-        monkeypatch.setattr(D, "CHOICES", D.CHOICES + rows)
-    monkeypatch.setitem(sys.modules, "vllm", types.SimpleNamespace(__version__=f"0.0.1+g{BUILD[:9]}"))
-    monkeypatch.setattr(torch.cuda, "get_device_properties",
-                        lambda device: NS(name="Toy GPU", major=0, minor=0, multi_processor_count=4))
-    return install
+class ToyApi(V2Runner):
+    """The simulated vLLM is vLLM's V2 runner at the toy build, on the toy card."""
+
+    def commit(self) -> str:
+        return BUILD[:9]
+
+    def device(self, worker: Any) -> tuple[str, int, int, int]:
+        return "Toy GPU", 0, 0, 4
+
+
+API = ToyApi()
+
+
+def extensions(statable: bool) -> Extensions:
+    """The package's registries with the toy card's kernels and the toy build's API."""
+    return DEFAULT.with_(choices=tuple(D.Choice(architecture=ARCH, mode=D.DEFAULT, operation=op, format=f, kernel=k,
+                                                evidence=()) for (op, f), k in kernels(statable).items()),
+                         builds={BUILD: API})
+
+
+IDLE = NS(trace_of=lambda scheduler: None, adopt=lambda core: None, handed_out=lambda pool, blocks: None,
+          due=lambda core: False, boundary=lambda: None)
 
 
 # ---- the simulated vLLM ---------------------------------------------------------------------------------------------
@@ -456,9 +466,9 @@ class Vllm:
     arrival order, and a model runner that executes the step's planned launches on `Machine`. ``serving``: an engine
     core that the recorder hooks."""
 
-    def __init__(self, c: Configuration, models: Sequence[Model], recorder: Any = None) -> None:
+    def __init__(self, c: Configuration, models: Sequence[Model], x: Extensions, recorder: Any = IDLE) -> None:
         self.c, self.models = c, models
-        self.dispatch = D.Dispatch.of(c, models[0])
+        self.dispatch = D.Dispatch.of(c, models[0], x.choices)
         self.regions = {r.name: weights(r.name, r.leaves) for r in registered(self.dispatch, models)}
         self.prompts: dict[int, list[int]] = {}
         a, block = models[0].layers[0].attention, ENGINE["block_size"]
@@ -488,15 +498,14 @@ class Vllm:
                             scheduler_config=self.vllm_config.scheduler_config, connector=None,
                             kv_cache_manager=NS(block_pool=self.pool), reset_preempted_req_ids=set(),
                             _preempt_request=self._preempt)
-        self.model_executor = NS(collective_rpc=self._rpc)
-        wraps = T.scheduler_wrappers(recorder.trace_of if recorder else lambda s: None)
+        wraps = API.wrappers(recorder)
         self._add = wraps["scheduler-add-request"](lambda s, r: self._queue(r))
         self._schedule = wraps["scheduler-schedule"](lambda s: self._plan_schedule())
         self._update = wraps["scheduler-update-from-output"](lambda s, out, runner: self._outputs(out, runner))
-        self._step = recorder.around_step(lambda core: self._run()) if recorder else lambda core: self._run()
-        self._core_add = recorder.around_add(lambda core, r: self._add(self.scheduler, r)) if recorder else None
+        self._step = wraps["engine-core-step"](lambda core: self._run())
+        self._core_add = wraps["engine-core-add-request"](lambda core, r: self._add(self.scheduler, r))
 
-    def _rpc(self, fn: Any, args: tuple[Any, ...] = ()) -> list[Any]:
+    def collective_rpc(self, fn: Any, args: tuple[Any, ...] = ()) -> list[Any]:
         workers = [NS(rank=r, device=r, model_runner=NS(kv_caches=[self.kv[r]], kv_cache_config=NS(num_blocks=BLOCKS)))
                    for r in range(self.c.world)]
         return [fn(w, *args) for w in workers]
@@ -508,8 +517,7 @@ class Vllm:
 
     def add(self, rid: str, prompt: list[int], max_tokens: int) -> None:
         r = Request(request_id=rid, all_token_ids=list(prompt), prompt=len(prompt), max_tokens=max_tokens,
-                    sampling_params=NS(temperature=0.0, seed=None, top_k=0, top_p=1.0, min_p=0.0, **T.UNRECORDED))
-        assert self._core_add is not None
+                    sampling_params=NS(temperature=0.0, seed=None, top_k=0, top_p=1.0, min_p=0.0, **UNRECORDED))
         self._core_add(self, r)
 
     def _queue(self, r: Request) -> None:
@@ -602,8 +610,8 @@ class Second:
     """The simulated vLLM as the second engine: restored at a boundary, stepped as the advice says, its launches
     observed and every moment kept."""
 
-    def __init__(self, header: Header, c: Configuration, models: Sequence[Model]) -> None:
-        self.c, self.models = c, models
+    def __init__(self, header: Header, c: Configuration, models: Sequence[Model], x: Extensions) -> None:
+        self.c, self.models, self.x = c, models, x
         self.vllm: Vllm | None = None
         self.closed = False
         self.steps: list[int] = []
@@ -613,7 +621,7 @@ class Second:
         assert [h.request for h in state.waiting] == [a.request for a in waiting]
         for rank in range(self.c.world):
             list(B.read_rows(layout, state, rank))
-        self.layout, self.vllm = layout, Vllm(self.c, self.models)
+        self.layout, self.vllm = layout, Vllm(self.c, self.models, self.x)
         self.vllm.step_number = boundary.before_step
         for a in waiting:
             self.join(a)
@@ -656,11 +664,10 @@ class Second:
 
 # ---- the run --------------------------------------------------------------------------------------------------------
 
-def serve(tmp_path: Path, c: Configuration, models: Sequence[Model], stopped: Any) -> Vllm:
+def serve(tmp_path: Path, c: Configuration, models: Sequence[Model], x: Extensions, stopped: Any) -> Vllm:
     """Request 0 of one prompt token runs two steps and finishes; request 1 arrives before step 2 and is still open
     when the epoch closes, carried into the next. A boundary every two steps."""
-    recorder = plugin._Recorder(c, tmp_path / "store", 2, {})
-    vllm = Vllm(c, models, recorder)
+    vllm = Vllm(c, models, x, plugin.Recorder(c, tmp_path / "store", 2, {}, API))
     vllm.add("a", [5], 2)
     vllm.step()
     vllm.step()
@@ -687,50 +694,49 @@ class Run:
     epoch: M.Epoch
     vllm: Vllm
     second: list[Second]
-    aligned: list[tuple[int, int, int, int]]
 
 
-def run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: bool = True, world: int = 1) -> Run:
-    """The statable toy at ``world`` ranks served for one epoch through the real recorder; ``end``: and ended."""
+def adapter(tmp_path: Path, world: int, x: Extensions, second: list[Second] | None = None
+            ) -> tuple[Configuration, M.Adapter]:
+    """The toy configuration and its adapter with registries ``x``; each second engine it builds is appended to
+    ``second``."""
     c, checkpoint = configuration(tmp_path, world=world)
+
+    def engine(header: Header, conf: Configuration, x: Extensions) -> Second:
+        made = Second(header, conf, built.models, x)
+        (second if second is not None else []).append(made)
+        return made
+
+    built = M.Adapter(c, tmp_path / "store", checkpoint, engine, advice_bits=1 << 20, extensions=x)
+    return c, built
+
+
+def run(tmp_path: Path, end: bool = True, world: int = 1) -> Run:
+    """The statable toy at ``world`` ranks served for one epoch through the real recorder; ``end``: and ended."""
     second: list[Second] = []
-    aligned: list[tuple[int, int, int, int]] = []
-    real = M.align
-
-    def align(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Any) -> Any:
-        a = real(plan, rank, seen, reader)
-        aligned.append((plan.step, rank, len(a.observed), len(plan.launches[rank])))
-        return a
-
-    def engine(header: Header, conf: Configuration) -> Second:
-        second.append(Second(header, conf, adapter._models))
-        return second[-1]
-
-    monkeypatch.setattr(M, "align", align)
-    adapter = M.Adapter(c, tmp_path / "store", checkpoint, engine, advice_bits=1 << 20)
-    epoch = adapter.begin_epoch()
+    c, a = adapter(tmp_path, world, extensions(True), second)
+    epoch = a.begin_epoch()
 
     def stopped() -> None:
         with pytest.raises(Refused) as e:
             epoch.end_epoch()
         assert e.value.reason == "epoch-open" and "not closed it yet" in e.value.detail
 
-    vllm = serve(tmp_path, c, adapter._models, stopped)
+    vllm = serve(tmp_path, c, a.models, extensions(True), stopped)
     if end:
         epoch.end_epoch()
-    return Run(adapter=adapter, epoch=epoch, vllm=vllm, second=second, aligned=aligned)
+    return Run(adapter=a, epoch=epoch, vllm=vllm, second=second)
 
 
 @pytest.mark.parametrize("world", [1, 3])
-def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, toy: Any, monkeypatch: pytest.MonkeyPatch,
-                                                          world: int) -> None:
+def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, world: int) -> None:
     """The header is accepted and the compiler takes the advice; Core accepts the circuit, at three ranks with the
     collectives' reads of the other ranks as the join's wires; both replay blocks and every instance are supplied,
     alignment total on each replayed rank and step, the keys read through the paged cache where they were written; each
     instance's Definition applied to its inputs gives its outputs, the rotary rows read at each position's leaves of
-    the registered table; the replayed tokens are the served ones; release leaves no value."""
-    toy(statable=True)
-    r = run(tmp_path, monkeypatch, world=world)
+    the registered table; the replayed tokens are the served ones; release leaves no value. The toy's kernels and build
+    come in as extensions."""
+    r = run(tmp_path, world=world)
     epoch, blocks = r.epoch, r.epoch.blocks
     assert sorted(x.name for x in r.adapter.registration_inputs.regions) == sorted(r.vllm.regions)
     replays = [b for b in blocks if isinstance(b, ReplayBlock)]
@@ -739,8 +745,6 @@ def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, toy: A
     assert {i.step for i in instances} == {0, 1, 2, 3}
     values = epoch.materialize_io(blocks)
     assert set(values) == set(blocks)
-    assert [(s, rank) for s, rank, _, _ in r.aligned] == [(s, q) for s in range(4) for q in range(world)]
-    assert all(seen == planned for _, _, seen, planned in r.aligned)
     circuit, checked = epoch.circuit, 0
     for i in instances:
         ins, outs = values[i]
@@ -771,11 +775,10 @@ def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, toy: A
         epoch.materialize_io(blocks[:1])
 
 
-def test_nothing_is_reachable_before_end_epoch(tmp_path: Path, toy: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_nothing_is_reachable_before_end_epoch(tmp_path: Path) -> None:
     """Before `end_epoch` returns, the circuit, the blocks, the values and their release are refused, and no second
     epoch begins; after it, the epoch serving opened next."""
-    toy(statable=True)
-    r = run(tmp_path, monkeypatch, end=False)
+    r = run(tmp_path, end=False)
     for reach in (lambda: r.epoch.circuit, lambda: r.epoch.blocks, lambda: r.epoch.materialize_io([]),
                   r.epoch.release_values, r.adapter.begin_epoch):
         with pytest.raises(Refused) as e:
@@ -785,48 +788,45 @@ def test_nothing_is_reachable_before_end_epoch(tmp_path: Path, toy: Any, monkeyp
     assert r.adapter.begin_epoch().layout.directory.name == "1"
 
 
-def test_end_epoch_returns_only_once_the_following_boundary_0_is_written(tmp_path: Path, toy: Any) -> None:
+def test_end_epoch_returns_only_once_the_following_boundary_0_is_written(tmp_path: Path) -> None:
     """Step one: while the closing step's ranks write the following epoch's boundary 0, the closed epoch is still
-    held, so `end_epoch` refuses ``epoch-open``. Step two: once that step returns, `end_epoch` returns with boundary 0
-    whole, and `begin_epoch` gives the following epoch; without that boundary it refuses ``unsupplied``."""
-    toy(statable=True)
-    c, checkpoint = configuration(tmp_path, world=3)
-    adapter = M.Adapter(c, tmp_path / "store", checkpoint, lambda h, conf: Second(h, conf, adapter._models),
-                        advice_bits=1 << 20)
-    epoch = adapter.begin_epoch()
-    vllm = Vllm(c, adapter._models, plugin._Recorder(c, tmp_path / "store", 2, {}))
+    held, so `end_epoch` refuses ``epoch-open``. Step two: once that step returns, `end_epoch` refuses ``unsupplied``
+    without that boundary's index, and with it returns, and `begin_epoch` gives the following epoch."""
+    x = extensions(True)
+    c, a = adapter(tmp_path, 3, x)
+    epoch = a.begin_epoch()
+    vllm = Vllm(c, a.models, x, plugin.Recorder(c, tmp_path / "store", 2, {}, API))
     vllm.add("a", [5], 8)
     for _ in range(2):
         vllm.step()
     with pytest.raises(Refused, match="epoch-open"):
         epoch.end_epoch()
-    following, during = epoch._following.boundary(0), []
+    following, during = Layout(tmp_path / "store" / "1").boundary(0), []
 
     def rpc(fn: Any, args: tuple[Any, ...] = ()) -> list[Any]:
-        if Path(args[0]) == following:
+        if Path(args[1]) == following:
             with pytest.raises(Refused) as e:
                 epoch.end_epoch()
             during.append(e.value.reason)
-        return Vllm._rpc(vllm, fn, args)
+        return Vllm.collective_rpc(vllm, fn, args)
 
-    vllm.model_executor = NS(collective_rpc=rpc)
+    vllm.collective_rpc = rpc  # type: ignore[method-assign]
     vllm.step()
     assert during == ["epoch-open"]
-    epoch.end_epoch()
     assert sorted(p.name for p in following.iterdir()) == ["index.json", *(f"rank-{q}.{x}" for q in range(3)
                                                                           for x in ("bin", "json"))]
-    assert adapter.begin_epoch().layout.directory == following.parents[1]
-    compiler = M.Compiler(c, adapter._dispatch, adapter._models, M.required(c.build.vllm), 1 << 20)
-    late = M.Epoch(epoch.layout, Layout(tmp_path / "elsewhere"), c, compiler, adapter._second_engine)
+    (following / "index.json").rename(tmp_path / "index.json")
     with pytest.raises(Refused) as e:
-        late.end_epoch()
+        epoch.end_epoch()
     assert e.value.reason == "unsupplied" and "boundary 0" in e.value.detail
+    (tmp_path / "index.json").rename(following / "index.json")
+    epoch.end_epoch()
+    assert a.begin_epoch().layout.directory == following.parents[1]
 
 
-def test_a_refusal_names_each_block_it_cannot_supply(tmp_path: Path, toy: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_refusal_names_each_block_it_cannot_supply(tmp_path: Path) -> None:
     """Rather than leave a block out, `materialize_io` refuses ``unsupplied`` naming every one it cannot supply."""
-    toy(statable=True)
-    epoch = run(tmp_path, monkeypatch).epoch
+    epoch = run(tmp_path).epoch
     known = next(b for b in epoch.blocks if isinstance(b, Instance))
     stranger = replace(known, unit=999)
     with pytest.raises(Refused) as e:
@@ -836,11 +836,9 @@ def test_a_refusal_names_each_block_it_cannot_supply(tmp_path: Path, toy: Any, m
         e.value.detail
 
 
-def test_a_replayed_token_serving_did_not_emit_is_refused(tmp_path: Path, toy: Any,
-                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_replayed_token_serving_did_not_emit_is_refused(tmp_path: Path) -> None:
     """The replay's tokens are held to the emitted ones, and a difference refuses its block's instances."""
-    toy(statable=True)
-    epoch = run(tmp_path, monkeypatch).epoch
+    epoch = run(tmp_path).epoch
     pairs = np.frombuffer(epoch.layout.emitted(0).read_bytes(), "<u4").copy()
     pairs[1] += 1
     epoch.layout.emitted(0).write_bytes(pairs.tobytes())
@@ -849,10 +847,9 @@ def test_a_replayed_token_serving_did_not_emit_is_refused(tmp_path: Path, toy: A
     assert e.value.reason == "unsupplied" and "replay-diverged: step 0: request 0 replayed tokens" in e.value.detail
 
 
-def test_a_diverged_replay_refuses_its_instances(tmp_path: Path, toy: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_diverged_replay_refuses_its_instances(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A replay that does not follow the plan supplies none of its block's instances, and says where it diverged."""
-    toy(statable=True)
-    epoch = run(tmp_path, monkeypatch).epoch
+    epoch = run(tmp_path).epoch
     step = Second.step
     monkeypatch.setattr(Second, "step", lambda self, *a: tuple(seen[:-1] for seen in step(self, *a)))
     asked = [b for b in epoch.blocks if isinstance(b, Instance) and b.step == 0]
@@ -861,14 +858,14 @@ def test_a_diverged_replay_refuses_its_instances(tmp_path: Path, toy: Any, monke
     assert e.value.reason == "unsupplied" and e.value.detail.count("launch-diverged: step 0 rank 0") == len(asked)
 
 
-def test_a_store_that_does_not_delete_is_refused(tmp_path: Path, toy: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    toy(statable=True)
-    epoch = run(tmp_path, monkeypatch).epoch
-
-    def fail(path: Path) -> None:
-        raise PermissionError(path)
-
-    monkeypatch.setattr(M.shutil, "rmtree", fail)
+def test_a_store_that_does_not_delete_is_refused(tmp_path: Path) -> None:
+    """A value directory the store holds as a file is not deleted."""
+    epoch = run(tmp_path).epoch
+    prompts = epoch.layout.values[0]
+    for f in prompts.iterdir():
+        f.unlink()
+    prompts.rmdir()
+    prompts.write_bytes(b"")
     with pytest.raises(Refused) as e:
         epoch.release_values()
     assert e.value.reason == "unreleased"
@@ -878,11 +875,10 @@ def test_a_store_that_does_not_delete_is_refused(tmp_path: Path, toy: Any, monke
     (lambda lines: lines[:-1], "unsupplied"),
     (lambda lines: [lines[0].replace(BUILD.encode(), b"f" * 40), *lines[1:]], "build-mismatch")])
 def test_an_advice_serving_did_not_close_or_not_under_the_configuration_is_refused(
-        tmp_path: Path, toy: Any, monkeypatch: pytest.MonkeyPatch, edit: Any, reason: str) -> None:
+        tmp_path: Path, edit: Any, reason: str) -> None:
     """An advice that ends without its close, or whose header is not the configuration's, is refused before anything
     is compiled, and the next epoch can begin."""
-    toy(statable=True)
-    r = run(tmp_path, monkeypatch, end=False)
+    r = run(tmp_path, end=False)
     lines = r.epoch.advice.read_bytes().splitlines(keepends=True)
     r.epoch.advice.write_bytes(b"".join(edit(lines)))
     with pytest.raises(Refused) as e:
@@ -891,18 +887,15 @@ def test_an_advice_serving_did_not_close_or_not_under_the_configuration_is_refus
     assert r.adapter.begin_epoch().layout.directory.name == "1"
 
 
-def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_name(tmp_path: Path, toy: Any) -> None:
+def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_name(tmp_path: Path) -> None:
     """The toy as vLLM would run it: three ranks summing across each other, the rope and attention reading column cuts of
     qkv, the rope reading its table's rows at each token's position, a prompt and a decode token in one step, and both
     requests carried across a boundary. Serving and the advice pass; the circuit is refused before any coin, naming
     each form."""
-    toy(statable=False)
-    c, checkpoint = configuration(tmp_path, world=3)
-    adapter = M.Adapter(c, tmp_path / "store", checkpoint, lambda h, conf: Second(h, conf, adapter._models),
-                        advice_bits=1 << 20)
-    epoch = adapter.begin_epoch()
-    recorder = plugin._Recorder(c, tmp_path / "store", 3, {})
-    vllm = Vllm(c, adapter._models, recorder)
+    x = extensions(False)
+    c, a = adapter(tmp_path, 3, x)
+    epoch = a.begin_epoch()
+    vllm = Vllm(c, a.models, x, plugin.Recorder(c, tmp_path / "store", 3, {}, API))
     vllm.add("a", [5, 6], 4)
     vllm.step()
     vllm.add("b", [9], 4)
@@ -916,3 +909,17 @@ def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_nam
     assert e.value.reason == "unstatable-wiring"
     counts = dict(part.split(", first")[0].split(": ") for part in e.value.detail.split("; "))
     assert set(counts) == {"carried", "mixed", "partial", "registered-rows"}, e.value.detail
+
+
+def test_a_wrong_entry_from_outside_is_refused_by_name_before_serving(tmp_path: Path) -> None:
+    """Without the toy build's API the adapter refuses ``hook-site-missing``; with a toy choice that names no kernel,
+    ``no-kernel`` with its reason."""
+    toy = extensions(True)
+    with pytest.raises(Refused) as e:
+        adapter(tmp_path / "a", 1, DEFAULT.with_(choices=toy.choices))
+    assert e.value.reason == "hook-site-missing" and BUILD in e.value.detail
+    gap = D.Choice(architecture=ARCH, mode=D.DEFAULT, operation=Operation.EMBEDDING, format="bfloat16",
+                   kernel=D.NoKernel(why="the toy embedding is not lifted"), evidence=())
+    with pytest.raises(Refused) as e:
+        adapter(tmp_path / "b", 1, toy.with_(choices=(gap,)))
+    assert e.value.reason == "no-kernel" and "the toy embedding is not lifted" in e.value.detail

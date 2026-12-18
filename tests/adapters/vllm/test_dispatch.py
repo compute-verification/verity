@@ -17,6 +17,7 @@ from op_circuits.registry.bf16_gemm_check import DEVICE_PINS
 from verity_vllm.adapter import Adapter
 from verity_vllm.configuration import Mode, load
 from verity_vllm.errors import Refused
+from verity_vllm.extensions import DEFAULT
 from verity_vllm.kernels.dispatch import CHOICES, KEYS, TENSOR_CORE, DevicePin, Dispatch, NoKernel, Run, needs
 from verity_vllm.kernels.kernel import Held, Operation, ScaleLayout
 from verity_vllm.model.describe import describe
@@ -77,7 +78,8 @@ def test_the_supported_configuration_is_refused_for_the_pins_serving_cannot_arm(
     c, _ = supported()
     (tmp_path / "config.json").write_bytes(GLM.read_bytes())
     with pytest.raises(Refused) as e:
-        Adapter(c, tmp_path / "store", tmp_path, lambda h, conf: None, advice_bits=1)  # type: ignore[arg-type,return-value]
+        Adapter(c, tmp_path / "store", tmp_path, lambda h, conf, x: None, advice_bits=1,  # type: ignore[arg-type,return-value]
+                extensions=DEFAULT)
     assert e.value.reason == "pin-missing"
     assert e.value.detail.startswith("kernels name canonical-dsa-topk;")
 
