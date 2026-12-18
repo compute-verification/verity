@@ -5,15 +5,19 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import json
+import re
 import tomllib
 from pathlib import Path
 
 import pytest
+from op_circuits.evidence import entry
+from op_circuits.registry.bf16_gemm_check import DEVICE_PINS
 
 from verity_vllm.adapter import Adapter
 from verity_vllm.configuration import Mode, load
 from verity_vllm.errors import Refused
-from verity_vllm.kernels.dispatch import CHOICES, KEYS, Dispatch, NoKernel, needs
+from verity_vllm.kernels.dispatch import CHOICES, KEYS, TENSOR_CORE, Dispatch, NoKernel, Pin, Run, needs
 from verity_vllm.kernels.kernel import Held, Operation, ScaleLayout
 from verity_vllm.model.describe import describe
 
@@ -94,3 +98,20 @@ def test_needs_are_the_keys_of_the_models_programs(name: str, world: int) -> Non
         ops += [*draft_program(model, c.kv_cache_dtype, 1), *draft_program(model, c.kv_cache_dtype, 2),
                 *_head(model, Operation.ACCEPT, "greedy"), *_head(model, Operation.DRAFT_SELECT, "greedy")]
     assert set(needs(c, model)) == {(o.operation, o.format) for o in ops}
+
+
+def test_every_tensor_core_kernel_names_evidence_at_its_architectures_capability() -> None:
+    """A row whose kernel runs a tensor-core step names runs or a device pin at its architecture's compute capability;
+    no other row names any."""
+    pins = [json.loads(f.read_text()) for f in DEVICE_PINS.glob("*.json")]
+    for c in CHOICES:
+        digits = re.fullmatch(r"sm_(\d+)a", c.architecture)
+        assert digits, c.architecture
+        cc = (int(digits[1][:-1]), int(digits[1][-1]))
+        assert bool(c.evidence) == (c.operation in TENSOR_CORE and not isinstance(c.kernel, NoKernel)), c
+        for e in c.evidence:
+            if isinstance(e, Run):
+                assert entry(e.property, cc, e.run), (c, e)
+            else:
+                assert isinstance(e, Pin)
+                assert any(tuple(p["compute_capability"]) == cc and e.field in p["evidence"] for p in pins), (c, e)
