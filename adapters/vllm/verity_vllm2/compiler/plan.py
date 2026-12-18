@@ -501,8 +501,14 @@ class _Rank:
                 raise Refused("advice-malformed", f"step {self.step}: request {request}'s position {position} was "
                                                   "never generated")
             return got
-        seeds: list[Source | None] = [Advised(rows=1) if r is None else  # a greedy request's seed is never read
-                                      Constant(words=(requests[r[0]].seed or 0,), bits=POSITION_BITS) for r in rows]
+        def seed(request: Arrive) -> int:
+            if request.sampling is Sampling.GREEDY:
+                return 0  # a greedy sampler reads no seed
+            assert request.seed is not None  # Arrive refuses a sampling request without one
+            return request.seed
+
+        seeds: list[Source | None] = [Advised(rows=1) if r is None else
+                                      Constant(words=(seed(requests[r[0]]),), bits=POSITION_BITS) for r in rows]
         return {"tokens": [token(r) for r in rows], "seeds": seeds, **self.positions(rows)}
 
     def positions(self, rows: Sequence[Row]) -> dict[str, Value]:

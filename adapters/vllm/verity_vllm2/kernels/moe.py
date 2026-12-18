@@ -92,6 +92,8 @@ class Router:
         if kind == "splitk":
             return (_launch(LL_BF16_GEMM, Entry.PYTHON, ("return",), ll_bf16.LlBf16SplitKGemmWord,
                             {"N": n, "K": k, **statics, "DOT": self.dot}, ll, {"out": o("return", "y")}, every),)
+        if kind != "cublas":
+            raise Refused("no-kernel", f"{shape.module}: GateLinear's tier {kind!r} is none this package lifts")
         route, split = cublas_route("router", shape, configuration, k, n)
         mm = {"x": o("self", "x"), "w": transposed("mat2", k, n)}
         f32 = {"out_dtype": "torch.float32"}

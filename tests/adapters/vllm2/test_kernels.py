@@ -7,6 +7,7 @@ import dataclasses
 import hashlib
 import json
 from pathlib import Path
+from types import SimpleNamespace as NS
 
 import pytest
 
@@ -81,3 +82,11 @@ def test_the_dispatch_lists_every_pin_its_launches_name_and_serving_arms_none_of
         pins.cover(build, DISPATCH.pins)
     assert e.value.reason == "pin-missing"
 
+
+
+def test_a_route_kind_no_kernel_lifts_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    from verity_vllm2.kernels import single
+
+    monkeypatch.setattr(single.bf16_gemm_check, "default_cublas_route", lambda *a: ("streamk", {}))
+    with pytest.raises(Refused, match="no-kernel: cuBLAS linear: route kind 'streamk'"):
+        single.cublas_route("linear", NS(launch_tokens=1), load("glm53-fp8-b300-tp8-mtp5"), 1, 1)  # type: ignore[arg-type]

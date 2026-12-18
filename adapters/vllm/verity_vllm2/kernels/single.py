@@ -72,8 +72,10 @@ def cublas_route(phase: str, shape: Shape, configuration: Configuration, k: int,
             route = bf16_gemm_check.default_cublas_route(phase, shape.launch_tokens, k, n, device)
         except KeyError:
             continue
-        if route is not None:
+        if route is not None and route[0] in ("splitk", "non_split"):
             return route
+        if route is not None:
+            raise Refused("no-kernel", f"cuBLAS {phase}: route kind {route[0]!r} is none this package lifts")
     raise Refused("no-kernel", f"cuBLAS {phase} {shape.launch_tokens}x{k}x{n}: no recorded route on {configuration.card.sku}")
 
 
