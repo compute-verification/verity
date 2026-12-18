@@ -8,13 +8,8 @@ is defaulted.  The package imports nothing else from `verity_vllm`, so every sta
 * `required_manifest` -- the required-value manifest (`verity-sweep/required-manifest/v1`).
 * `workload` -- the workload (`verity-vllm/workload/v2`, and the v1 layout older runs hold);
   its `of` also refuses a field no writer writes (`fields.UnknownField`), and `dump` writes it back.
-* `commit_binding` -- the Commit record's `binding` block: the identity coverage, the executed prefix of record with its two account
-  links, the rows past the stop and the population, as the not-executed class's facts read them.
 * `weights_registration` -- the committer's weights registration (`verity-vllm/weights-registration/v1`): each weight
   parameter's hiding root, as the verifier's pins and a window's registration read it; its `of` refuses an unknown field
-  and `dump` writes it back.
-* `expert_tables` -- the committer's registration of a TP rank's per-expert tables (`verity-vllm/expert-tables/v2`): each
-  table's entry, as the verifier's pins and a window's committer read it; its `of` refuses an unknown field
   and `dump` writes it back.
 * `boundary_tables` -- a two-stage window's two private messages between its boundary commitment and rank 0: a class's
   assignment of its spans' slots (`verity-vllm/boundary-tables/assign/v1`) and rank 0's history tables' entries
@@ -32,14 +27,6 @@ is defaulted.  The package imports nothing else from `verity_vllm`, so every sta
 * `block_counts` -- a day's inference-block judgment (`verity-vllm/inference-block-judgment/v1`): whether the day's blocks
   are at most n (c, k)-inference blocks against the day's declaration, each rule's outcome and each block class's shape,
   as `program.predict.block_counts` writes it; its `of` refuses an unknown field.
-* `runtime_tree` -- the runtime's module tree (`verity-vllm/runtime-tree/v1`, ``runtime_tree.json``): the built model's
-  module paths with their class MRO names, its named buffers and the runner's facts, as the acquisition plan and its
-  reader of where a Call lives at runtime read it; it has no `of`: `from_json` reads a field the document leaves out as empty
-  and refuses another schema. It alone is not frozen: the meta path states the runner's facts on a tree it has built.
-* `property_record` -- a property's record (``<run>/properties/<name>.json``, one schema a property, each named in its
-  `REGISTRY`): the harness's evidence, `ok` and the sha256 `digest` of every other field, as a property harness seals it
-  (`seal`) and the verdict cites a run's (`citations`); it has no `of`: `PropertyRecord.load` reads a file it cannot read
-  as an empty document, so the citation names the record's problems. It alone loads a module of core (`verity.circuits.codec`).
 
 Beside the records: `fields`, the field readers they share, and `schema_ids`, the schema ids of the records that have no
 type here yet.

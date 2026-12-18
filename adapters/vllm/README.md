@@ -1,37 +1,26 @@
 # verity-vllm
 
-The vLLM integration (`verity_vllm`) serves vLLM under Verity. It pins one vLLM engine (`config.VLLM`) and serves it
-through a committing OpenAI-compatible endpoint. While vLLM serves, the endpoint commits every value the proofs need where
-vLLM computes it. It groups the engine's steps into windows and seals each closed window for a later audit. Before
-serving, `predict` derives the workload's Programs from the workload alone, the Build of record the endpoint commits
-under. After serving, the registered compiler compiles a window's advice into the request Programs its committed rows
-must pass. The subprotocols install on the engine as adapters, and PoUW's useful-work arms run at every linear layer.
-Verity itself knows nothing of vLLM.
+The vLLM integration (`verity_vllm`) serves vLLM under Verity. It pins one vLLM engine (`config.VLLM`). Its interface
+to Verity is `Adapter` and `Epoch` (`verity_vllm/adapter.py`); the serving plugins vLLM loads by name record each epoch
+(`pipeline/epoch_plugin.py`, `cut_plugin.py`, `carried_pool.py`); the compiler compiles an epoch's advice into its
+circuit's description (`program/predict/epoch_circuit.py`); and the Definitions (`definitions/`) with the kernel facts
+(`engine/profiles/family_facts.py`) are what the circuit is written in. The subprotocols install on the engine as
+adapters, and PoUW's useful-work arms run at every linear layer. Verity itself knows nothing of vLLM.
 
 ## Entry points
 
-- **`verity-vllm serve-openai`** (`verity_vllm/pipeline/serve_openai.py`) is the committing endpoint, on the in-process
-  engine. It commits every engine step under `rows-sha512`, with the committer the Build of record's manifest builds
-  (`--required-manifest`, which `verity-vllm predict row` writes). A window opens at the first step after the engine was
-  idle and closes when it is idle again or after `--window-steps`. Each window is one Commit, and `--seal` seals it.
-  `--protocols pearl-plus` attaches Pearl+ by its declared name, and
-  `--remote-verifier` proves the engine's store to PoUB's verifier as it serves. Its module docstring documents every
-  flag and record.
+- **The serving plugins** (`verity_epoch`, `verity_cut`, `verity_carried_pool` in `pyproject.toml`'s entry points) record
+  an epoch while vLLM serves; `benchmarks/serve_tax/run.sh` serves with them.
 - **`verity-vllm COMMAND`** (`verity_vllm/pipeline/cli.py`, or `python -m verity_vllm.pipeline.cli`): every tool here is a
   subcommand of this one command line. `verity-vllm --help` lists them all. `COMMANDS` maps each to its module, whose
   docstring documents it. The commands to start from:
 
 | command | does |
 | --- | --- |
-| `serve-openai` | the committing endpoint |
-| `row run\|stage\|chain` | a workload's Build, Match and Commit (`chain` also publishes its record) |
-| `predict row\|compare\|emit` | the Build of record from the workload alone; held to a traced Build; a switched workload's Build |
+| `call-match` | the one probe: every Call of a capture evaluated on its operands and held to the capture |
+| `predict` | the Programs of a workload predicted from φ alone |
 | `advice` | a served run's advice, from its step trace and Commit record |
-| `serving-rows` | a sealed Commit's serving rows and registration |
-| `records show\|programs\|fetch\|publish` | the circuit database |
-| `neutrality --tier fast\|heavy` | rebuilds the workloads of record's Programs and fails when a digest moved |
 | `block-counts` | a day's inference blocks, judged against its declared c, k and n |
-| `workload-file` | each workload made present and checked |
 
 **`verity_vllm.LLM`** (`verity_vllm/llm.py`) is the pinned engine as a library, constructed and called like `vllm.LLM`:
 
@@ -109,20 +98,22 @@ verity_vllm/
   config.py          workload files, checkpoint pins, protocol names; settings.py: every environment variable it reads
   errors.py, log.py  the one refusal type (Refused); the logger every library module logs through (init_logger)
   target_family.py   the target-family preflight: a workload's device class, held against its Build and its pod's GPU
-  gc_tuning.py       the cyclic collector's thresholds for the offline analysis processes
   engine/            the pinned engine: its build, profiles, served switches (served.py); hooks.py owns every runtime patch
-  pipeline/          stage drivers (Build, Match, Commit; tp/ for TP > 1), the endpoint (serve_*.py), cli.py, circuit_db.py
+  adapter.py         Adapter and Epoch, the interface to Verity
+  pipeline/          the serving plugins (epoch_plugin, cut_plugin, carried_pool), the boundary rows, the advice, cli.py
+  definitions/       the Definitions (registry/) and their numerics, each with its circuit-check sidecar
+  compiler/          the scheduler as Boolean Definitions
   program/           Programs: the torch frontend (frontend/) lowers the served model onto registered Definitions
-    predict/         the Build of record from the workload alone, the registered compiler (steps.py), the window circuit
+    predict/         the compiler: an epoch's advice to its circuit (epoch_circuit.py), the Programs from φ alone
   query/             the query of record (required.py), which cuts each Call into proof blocks; the required-value manifest
   correspondence/    where each Call lives at runtime: its module, graph node, slot and view
   observe/           the observer's capture of an engine run, folded back into a Program (fold/) for the Match
-  acquire/           value acquisition: the acquisition plan, and the hooks and native taps it installs
+  acquire/           value acquisition: the sources a served value is read from
   commit/            the Commit: the GPU committer (committer/) and the rows-sha512 scheme (step_rows.py)
   check/             a recording read for its Calls' values (match/recorded.py), coverage, weights of record
   protocols/         the subprotocols' adapters: SPOT, PoUS, PoUB's node store on the engine (poub/)
     linear/          the linear-layer executor's interface
-  records/           typed stage records, one for each kind one stage writes and another reads
+  records/           typed records, one for each kind one tool writes and another reads
   ops/, pins/        pod scripts (pod_bootstrap.sh builds a GPU node's runtime at the pin, vllm_env.sh the environment
                      of another build of engine.stock.BUILDS beside it); each workload's served pin per device
 workloads/           workload files, each a fixture in the evidence store, read through config.workload_file
@@ -135,7 +126,6 @@ ratchets in `lint/` (`tests/adapters/vllm/tests/lint/README.md`).
 
 Imports point down a fixed layer order, with `pipeline` at the top and `config` at the bottom:
 `tests/adapters/vllm/tests/lint/test_p09_layering.py` states the order and holds the package to it.
-`tests/adapters/vllm/tests/regression/` holds the reference regression, skipped unless `VERITY_REGRESSION=1`.
 
 ## Running
 

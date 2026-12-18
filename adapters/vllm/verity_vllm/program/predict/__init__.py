@@ -15,12 +15,12 @@ prefix-cache hit's sources as it reads them), `ingress_policy` (a request's cert
 traces it holds its compiled digests to),
 `window_circuit` (a served window as its class's one Circuit) with `window_class` (the class it is of, and H1's tables as it
 reads them), `window_lowering` (a slot's class Program lowered node by node into its units), `window_builder` (its proof
-blocks), `window_cut` (it cut at its linears, given Pearl+'s tables), `window_rows` (its units given their output rows from
-a served window's values), `scan_state` (the network attester's scan state as a class's Programs read it),
-`window_weights` (its registered weights)
-with `weights_tie` (`verity-vllm weights-tie`: the checkpoint tie of the committer's registration of them), `block_counts`
+blocks), `window_cut` (it cut at its linears, given Pearl+'s tables), `scan_state` (the network attester's scan state as a class's Programs read it),
+`window_weights` (its registered weights), `block_counts`
 (`verity-vllm block-counts`: a day's inference blocks counted from its windows' circuit records and judged against the day's
 declared numbers) and `step_needs` (what `dsa` calls for one served engine step at its launch, each refusal counted in its place).
+`epoch_circuit` is the compiler from an epoch's advice to its circuit's description, with `served_needs`, `served_wires`,
+`served_step`, `wiring` and `wiring_emit`.
 
 The record path reaches this package only through a switched row (its `aot` in `manifests/records.json`): its Build's derives are
 `predict emit` (`aot`), each refused unless the predicted Program is the one its comparison's trace holds.  No module of the Build,

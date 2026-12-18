@@ -5,5 +5,4 @@ committer: it takes values from the engine while it runs and hands them to the c
 There are sources for FlashAttention's hidden values, for MoE, for compiled kernels and for a tensor-parallel rank's
 partials.
 
-Each module's docstring says which values its source holds and where it takes them, and `taps` attaches the sources
-a Commit's manifest names.
+Each module's docstring says which values its source holds and where it takes them.

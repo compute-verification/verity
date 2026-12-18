@@ -1,16 +1,8 @@
 # verity_vllm.pipeline
 
-The adapter's top layer: the command line, and the stages it takes a workload through. Each stage is a command of
-`verity-vllm`, run on its own or in order by `verity-vllm row`, and each writes its records beside the workload for
-the next stage and the checks to read.
-
-| Stage | What it does | Command |
-| --- | --- | --- |
-| Commit | Serves the workload with the committer attached, and holds what it committed to what it served. | `verity-vllm serve-openai --seal` |
-| Replay | Replays a sample of a Commit's committed values, in the Commit's process or later on a CPU. | `cpu_replay`'s `main`, under `cli.run` |
-
-The package also holds the committing endpoint, `verity-vllm serve-openai`: an OpenAI-compatible server on the
-in-process engine, with every step committed.
+The adapter's top layer: the serving plugins vLLM loads by name (`epoch_plugin`, `cut_plugin`, `carried_pool`), which
+record an epoch while vLLM serves; the boundary rows they commit; the advice; and the command line, `verity-vllm`
+(`cli`), whose `COMMANDS` maps each command to its module.
 
 ## Try it
 
@@ -18,4 +10,4 @@ in-process engine, with every step committed.
 uv run verity-vllm --help
 ~~~
 
-This lists every command with a line on what it does, and needs no GPU. Serving and committing need one.
+This lists every command with a line on what it does, and needs no GPU. Serving needs one.
