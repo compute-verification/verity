@@ -593,6 +593,9 @@ class ServedNeeds:
         from op_circuits.registry.bf16_gemm_check import (
             default_cublas_route,
         )
+        row, why = self._row("linear" if phase == "linear" else "linear_f32out", "bf16")
+        if row is None:
+            return Need("cublas-bf16-gemm", _id(f"cublas-{phase}", K=K, N=N, M=M), why, "no")
         if self.tp.device_name is None:
             return Need("cublas-bf16-gemm", _id(f"cublas-{phase}", K=K, N=N, M=M), "the target names no card, whose device pin the route is",
                         "at other statics")
@@ -619,7 +622,11 @@ class ServedNeeds:
         if M in memo:
             return memo[M]
         K, N = self.H, self._moe_block().E
-        tier, st = targets.router_gemm_tier(self.tp, M, K, N)
+        try:
+            tier, st = targets.router_gemm_tier(self.tp, M, K, N)
+        except targets.UnregisteredTarget as e:
+            memo[M] = Need("router_linear", _id("bf16", K=K, N=N, M=M), str(e), "no")
+            return memo[M]
         if tier == "cublas":
             # a shape with captured f32out routes of its own is a direct call, else `GateLinear`'s cuBLAS tier
             memo[M] = self._cublas(M, K, N, "f32out" if f"f32out {K} {N}" in CUBLAS_ROUTES["routes"] else "router")
