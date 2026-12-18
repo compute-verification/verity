@@ -5,7 +5,7 @@
   "ScaledMmS8_v1": "llama32-1b__int8__h200__tp1__b1__i256__o32__mixed__greedy__bi-eager"
   },
   "entries": [
-    {"file": "adapters/vllm/verity_vllm/program/frontend/seed_rule.py", "kind": "superseded", "symbol": "SeedCheck", "detail": "SeedCheck_v1"},
+    {"file": "adapters/vllm/verity_vllm/compiler/seed_rule.py", "kind": "superseded", "symbol": "SeedCheck", "detail": "SeedCheck_v1"},
     {"file": "verity/circuits/ops/boolean/attention.py", "kind": "superseded", "symbol": "F32AddFtz", "detail": "F32AddFtz_v3"},
     {"file": "verity/circuits/ops/boolean/attention.py", "kind": "superseded", "symbol": "F32FmaFtz", "detail": "F32FmaFtz_v3"},
     {"file": "verity/circuits/ops/boolean/attention.py", "kind": "superseded", "symbol": "F32FmaSubFtz", "detail": "F32FmaSubFtz_v3"},

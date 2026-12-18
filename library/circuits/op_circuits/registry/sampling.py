@@ -27,7 +27,7 @@ RTX 4090 by the static-seed composites below, 64/64 G4 cases):
   * `GumbelArgmaxBf16_v1{V, SEED, POS}(logits: Array<V, bf16>) -> i32` and `GumbelArgmaxTempBf16_v1{V, SEED, POS, T}` (steps
     `GumbelArgmaxStep_v1`, `GumbelArgmaxTempStep_v1{T}`) — the same selection at temperature 1 and at a T not in {0, 1}, with
     seed, position and T as STATICS: the forms checked bit-exact against vLLM's kernels on the RTX 4090, which the sampled-row
-    profiles bind (`verity_vllm/observe/fold/profiles/gen_ov_sampling_patterns.py`).  Their bodies are the ones first checked,
+    profiles bind (`verity_vllm/replay/profiles/gen_ov_sampling_patterns.py`).  Their bodies are the ones first checked,
     verbatim, so their ids are unchanged.
   * `TopPMask_v1{V}` (step `TopPMaskStep_v1`) and `GumbelTopPTokenSelect_v1{V}` — vLLM's p-only split top-p pipeline
     (`_apply_topp_split`, a sampler batch of at most 64 without top-k) and the token select over its masked row.

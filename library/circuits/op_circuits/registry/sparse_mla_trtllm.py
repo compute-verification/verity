@@ -75,7 +75,7 @@ _B300 = entry("glm53_dsa_capture", (10, 3))
 _CONF = ("exact-model-tested; B300 (cc 10.3, 148 SMs; vLLM d9105ea80, FlashInfer 0.6.18's trtllm-gen artifacts 2d6a5a02): the sparse "
          "decode of property glm53_dsa_capture (record {record}, run {run_record}), seven launches of 1 to 128 rows (8, 7, 4, 3, 2 and 1 "
          "CTAs a row), every one of the 1,212,416 words of 2,368 (row, head) outputs equal; FA3's SparseMlaHead_v1, the other CTA bound "
-         "and FA3's score order each refuted (tests/program/data/sparse_mla_b300_decode.npz keeps two heads that refute all three)"
+         "and FA3's score order each refuted (tests/circuits/data/sparse_mla_b300_decode.npz keeps two heads that refute all three)"
          ).format(record=_B300["record"], run_record=_B300["run_record"])
 
 NEG_MAX = 0xFF7FFFFF
@@ -400,7 +400,7 @@ _CONF8 = ("exact-model-tested; B300 (cc 10.3, 148 SMs; vLLM d9105ea80, FlashInfe
           "(glm53_b300_fp8_decode_dump_gpu, run {run_record}), twelve batch sizes of 1 to 128 rows (8 to 1 CTAs a row, and the decode "
           "graphs' 6, 12, 18 and 24), each at the served scales and at q_scale 0.625, k_scale 1.75, every one of the 3,129,344 words of "
           "6,112 (row, head) outputs equal; the other CTA bound, outputScale 1 and the bf16 kernel on the widened words each "
-          "refuted (tests/program/data/sparse_mla_b300_fp8_decode.npz keeps three heads)").format(run_record=_B300_FP8["run_record"])
+          "refuted (tests/circuits/data/sparse_mla_b300_fp8_decode.npz keeps three heads)").format(run_record=_B300_FP8["run_record"])
 
 
 def _f32(x: float) -> int:

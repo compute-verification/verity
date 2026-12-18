@@ -1,4 +1,4 @@
-"""verity_vllm/ops/pod_bootstrap.sh: the mode switch (gpu / cpu), the staging marker step 3 writes, and the readiness record.
+"""adapters/vllm/ops/pod_bootstrap.sh: the mode switch (gpu / cpu), the staging marker step 3 writes, and the readiness record.
 
 The script is infra (venv, wheels, checkpoints, native taps) and cannot run here; what CAN be checked mechanically is that it parses,
 that `--dry-run` resolves the mode the way the header promises (nvidia-smi on PATH -> gpu; absent -> cpu; `--cpu` forces), that a
@@ -93,7 +93,7 @@ def _readiness_source() -> str:
 
 
 def test_readiness_heredoc_is_python() -> None:
-    compile(_readiness_source(), "verity_vllm/ops/pod_bootstrap.sh#readiness", "exec")
+    compile(_readiness_source(), "adapters/vllm/ops/pod_bootstrap.sh#readiness", "exec")
 
 
 def test_readiness_cpu_mode_record(tmp_path: Path) -> None:

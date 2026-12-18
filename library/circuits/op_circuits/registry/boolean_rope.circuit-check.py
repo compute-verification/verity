@@ -22,7 +22,7 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
     """This module's Definitions in tiny whole-model configurations (`circuit_check.targets.TINY`, the vLLM tests'), and the
     leaf families they do not reach, at small statics.  Then GLM-5.3's served k_pe head, `RoPEHeadGptJ_v2{D=64}`: vLLM's
     `fused_norm_rope` writes the latent cache row's words 512-575 with it, beside `DsaRMSNorm_v1{N=512}`'s words 0-511
-    (`verity_vllm.observe.fold.patterns.dsa.DsaNormRope`; `dsa_norm`'s sidecar)."""
+    (`verity_vllm.replay.patterns.dsa.DsaNormRope`; `dsa_norm`'s sidecar)."""
     from verity.circuits.defs import bind
 
     from op_circuits.registry import boolean_rope

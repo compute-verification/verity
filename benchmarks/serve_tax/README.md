@@ -39,7 +39,7 @@ each of its plugins once in the server's environment and refuses the arm where o
 | `eager` | `--enforce-eager` | `compiled` |
 | `bi-compiled` | `VLLM_BATCH_INVARIANT=1`: vLLM's batch-invariant kernels | `compiled` |
 | `bi-eager` | `VLLM_BATCH_INVARIANT=1`, eager: the committing path's execution, nothing committed | `eager` |
-| `record` | the scheduler's step trace (`verity_vllm.engine.step_trace.StepTrace`), written by a thread of its own | `compiled` |
+| `record` | the scheduler's step trace (`verity_vllm.recorder.step_trace.StepTrace`), written by a thread of its own | `compiled` |
 | `tick` | admission on the certified tick (`verity_vllm.pipeline.scheme_plugin`), τ calibrated on `record` | `record` |
 | `tokens` | each window's tokens, 4 bytes each, committed in `rows-sha512` rows off the engine loop | `tick` |
 | `tokens-only` | each Commit period's tokens committed as `tokens` commits them, without the tick | `record` |
@@ -52,9 +52,9 @@ each of its plugins once in the server's environment and refuses the arm where o
 | `prod` | nothing: `published`'s server, the stock arm the arms made from it are costed over | `published` |
 | `prod-again` | nothing: `prod` in a second server lifetime, the noise floor of a cost over `prod` | `prod` |
 | `prod-record` | the step trace, each request's prompt and served ids (`servetax_plugin.ServedIds`), and the canonical DSA top-k, which a replay of a pass sent by vLLM's client runs under and is compared with | `prod` |
-| `prod-carried` | a window edge every `CUT_EVERY_STEPS` scheduler steps (256) or `CUT_EVERY_S` seconds: every running request cut (`verity_vllm.pipeline.cut_plugin`) and what the window wrote of the carried pool copied out (`pipeline.carried_pool`), each rank's share under `POOL_SHARD=1`; the plugins and environment the replays of an epoch's blocks run under (`epoch.SECOND`) | `prod-record` |
-| `prod-topk-kv-writes` | the canonical DSA top-k and the DSA attention's KV writes kept in its captured graphs (`verity_vllm.engine.captured_kv_writes`), a sampled pass's client sending each user's seed: `prod-epoch` less the record, which `prod-epoch`'s cost is read over | `prod` |
-| `prod-epoch` | an epoch's record (`verity_vllm.pipeline.epoch_plugin`), read back by the adapter's interface (`verity_vllm.adapter`): the advice written by a thread of its own, and a boundary every `CUT_EVERY_S` seconds (600) or `CUT_EVERY_STEPS` steps, where every running request is cut and what the steps since the last wrote of the K/V cache is copied out; closed after the passes | `prod-topk-kv-writes` |
+| `prod-carried` | a window edge every `CUT_EVERY_STEPS` scheduler steps (256) or `CUT_EVERY_S` seconds: every running request cut (`verity_vllm.recorder.cut_plugin`) and what the window wrote of the carried pool copied out (`pipeline.carried_pool`), each rank's share under `POOL_SHARD=1`; the plugins and environment the replays of an epoch's blocks run under (`epoch.SECOND`) | `prod-record` |
+| `prod-topk-kv-writes` | the canonical DSA top-k and the DSA attention's KV writes kept in its captured graphs (`verity_vllm.recorder.captured_kv_writes`), a sampled pass's client sending each user's seed: `prod-epoch` less the record, which `prod-epoch`'s cost is read over | `prod` |
+| `prod-epoch` | an epoch's record (`verity_vllm.recorder.epoch_plugin`), read back by the adapter's interface (`verity_vllm.adapter`): the advice written by a thread of its own, and a boundary every `CUT_EVERY_S` seconds (600) or `CUT_EVERY_STEPS` steps, where every running request is cut and what the steps since the last wrote of the K/V cache is copied out; closed after the passes | `prod-topk-kv-writes` |
 | `prod-epoch-no-mtp` | `prod-epoch` with the recipe's speculative decoding off: an epoch whose steps run no draft pass and no rejection sampler | `prod-epoch` |
 | `prod-seeded` | nothing on the server: `prod`, a sampled pass's client sending each user's seed as `prod-record`'s does | `prod` |
 | `prod-trace` | the step trace and each request's ids: `prod-record` with the canonical top-k off | `prod` |
@@ -66,7 +66,7 @@ each of its plugins once in the server's environment and refuses the arm where o
 | `restore-unseeded` | `restore` with requests that carry no seed | `restore` |
 
 The models (`serve_tax.MODELS`, `MODEL_ID`): `moonlight` (the default, one GPU), `glm53` (GLM-5.3 at TP8),
-`glm53-standin` (the adapter's stand-in, `verity_vllm.engine.profiles.stand_in`: 7 layers, 16 routed experts, the 8
+`glm53-standin` (the adapter's stand-in, `verity_vllm.models.stand_in`: 7 layers, 16 routed experts, the 8
 heads one card holds at TP8, GLM-5.3's hidden size, vocabulary, indexer, cache layout, MTP layer and FP8 blocks, from
 random weights with GLM-5.3's tokenizer, on one card), `glm53-standin-tp2` (two cards, 16 heads: what only several
 ranks show), `glm53-standin-tp8` (eight cards, 64 heads: GLM-5.3's collectives), and `llama8b`, `qwen3-30b` and
@@ -306,7 +306,7 @@ before the coin (`described`), and what of the served launch φ leaves out.
 
 Under the job's `out/`: `plan.jsonl`, one directory per arm with its `meta.json` (the server's command, the plugin's
 changes, τ, versions, each load's start, and under `settings` the integration's value settings in force,
-`verity_vllm.settings.record`), `server/` (the server's log and the plugin's records) and
+`verity_vllm.base.settings.record`), `server/` (the server's log and the plugin's records) and
 `<load>/rep-<r>/client.jsonl` or `result.json`; then `table.md` and `table.json` (`serve_tax.py table`): per arm and
 load, tokens and requests a second, goodput, TTFT and ITL at p50 and p99, each a mean with a 95% interval, the
 requests not served, each load's schedule (the engine's counters from `/metrics` before and after it), the GPUs' busy
@@ -336,5 +336,5 @@ research run --on NODE --source . --cwd source -- bash benchmarks/serve_tax/run.
 ~~~
 
 `SERVE_VLLM=52aeb5806` serves on vLLM v0.34.0rc1 instead, in the environment
-`adapters/vllm/verity_vllm/ops/vllm_env.sh` installs. On a Slurm node, under `research run --local-only`, there is no
+`adapters/vllm/ops/vllm_env.sh` installs. On a Slurm node, under `research run --local-only`, there is no
 gpu-lease: the job waits for its own cards.

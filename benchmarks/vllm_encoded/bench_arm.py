@@ -196,7 +196,7 @@ class _Installed:
 
     def ready(self, target: Any) -> None:
         import torch
-        from verity_vllm.engine import handle
+        from verity_vllm.recorder import handle
 
         from benchmarks.kv_filler.bench import FILL_WARPS, RUN_SEED, Topup, mode_of
 

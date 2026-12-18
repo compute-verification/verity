@@ -24,7 +24,7 @@ import numpy as np
 import torch
 from verity.circuits.ops.kv_cache import kv_cache_append_e4m3_word
 
-from verity_vllm.engine.hooks import Hooks
+from verity_vllm.recorder.hooks import Hooks
 
 SCHEMA = "verity-vllm/fp8-kv-cache-capture/v1"
 WANT_CC = (12, 0)

@@ -68,12 +68,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.engine.step_trace import record_line, split
-from verity_vllm.pipeline import epoch_plugin as plugin
-from verity_vllm.program.predict.epoch_circuit import Compiler
-from verity_vllm.program.predict.phi import Phi
-from verity_vllm.program.predict.wiring import digest, expand, first_difference
-from verity_vllm.records.schema_ids import EPOCH_ADVICE_SCHEMA as ADVICE_SCHEMA
+from verity_vllm.recorder.step_trace import record_line, split
+from verity_vllm.recorder import epoch_plugin as plugin
+from verity_vllm.compiler.epoch_circuit import Compiler
+from verity_vllm.compiler.phi import Phi
+from verity_vllm.compiler.wiring import digest, expand, first_difference
+from verity_vllm.base.schema_ids import EPOCH_ADVICE_SCHEMA as ADVICE_SCHEMA
 
 __all__ = ["TEMPLATES", "Adapter", "Block", "Epoch", "Log", "RegistrationInputs", "StageOne", "StageTwo", "Unsupplied", "Values",
            "calls", "digest", "expand", "first_difference"]
@@ -443,7 +443,7 @@ class Epoch:
 
     def records(self) -> Iterator[dict[str, Any]]:
         """The advice's records, each with its request values (the module's docstring)."""
-        from verity_vllm.engine.step_trace import joined
+        from verity_vllm.recorder.step_trace import joined
 
         return joined(self.advice, self.values if self.values.path.is_file() else None)
 
@@ -566,7 +566,7 @@ class Epoch:
         views ``wanted`` names for each rank kept. Returns the directory its ranks' recordings are in, ``name`` under
         the block's. Refused where the replay's tokens or its closing boundary are not the served ones. A replay
         the epoch already holds, asked the same, is not run again."""
-        from verity_vllm.pipeline.window_rerun import Arrival, Window
+        from verity_vllm.replay.window_rerun import Arrival, Window
 
         def window(**recording: Any) -> Any:
             return Window(
@@ -628,7 +628,7 @@ class Epoch:
         return self._interiors[boundary][1]
 
     def _interior(self, w: Mapping[str, Any], steps: tuple[int, ...] | None) -> dict[int, tuple[dict[str, Any], Any]]:
-        from verity_vllm.observe.digests import read_digests
+        from verity_vllm.replay.digests import read_digests
 
         if self.adapter is None:
             raise RuntimeError("a block's interior comes from a replay, and this epoch was given no adapter")
@@ -665,8 +665,8 @@ class Epoch:
         return first_difference(stated, folded) or "the same calls, merged otherwise"
 
     def _stage_two(self, blocks: list[StageTwo], why: dict[Block, str]) -> dict[Block, tuple[Values, Values]]:
-        from verity_vllm.check.match import recorded as R
-        from verity_vllm.observe.digests import read_digests
+        from verity_vllm.replay import recorded as R
+        from verity_vllm.replay.digests import read_digests
 
         where, unstated, stated = _described(self.circuit, blocks)
         why |= unstated
@@ -795,7 +795,7 @@ class Epoch:
         """The closed epoch's description as one circuit joined from its ranks, with its partition and the map of its
         calls to the stage-two blocks (`program.predict.joined.translate`); refused before the advice ends with its
         close."""
-        from verity_vllm.program.predict.joined import translate
+        from verity_vllm.compiler.joined import translate
 
         if not self._closed():
             raise RuntimeError(f"the epoch in {self.dir} is not closed: its description is not frozen")
@@ -883,7 +883,7 @@ def _before(w: Mapping[str, Any], step: int) -> list[dict[str, Any]]:
     """Each request of the stage-one block ``w`` with the token ids it had before step ``step``: its prompt and the
     tokens it had emitted, under the id a recording names it by (`engine_driver.external_id`), with its seed, how
     it samples (`_sampled`) and how many tokens it had emitted (`emitted`)."""
-    from verity_vllm.engine.engine_driver import external_id
+    from verity_vllm.recorder.engine_driver import external_id
 
     had = {h["id"]: (h, [*h["prompt"], *h["tokens"]]) for h in (*w["held"], *w["arrivals"])}
     for s in sorted(w["steps"]):

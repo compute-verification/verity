@@ -91,7 +91,7 @@ def _patch_engine(llm) -> None:
     ``exec|TOKENS|REQUESTS`` and ``sample_tokens`` a range ``sample``, both on the runner instance, so outside the PoUW
     option's class-level hook (`pouw_pass.hook_steps`)."""
     import torch
-    from verity_vllm.engine import handle
+    from verity_vllm.recorder import handle
     eng = llm.llm_engine
     step = eng.step
 

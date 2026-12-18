@@ -103,7 +103,7 @@ from verity_config.settings import SHARED  # noqa: E402 (the tree's tools/config
 
 if str(ROOT / "adapters/vllm") not in sys.path:
     sys.path.insert(0, str(ROOT / "adapters/vllm"))
-from verity_vllm.pipeline.serve_mirror import check_kinds, project  # noqa: E402
+from verity_vllm.base.serve_mirror import check_kinds, project  # noqa: E402
 
 SCHEMA = "verity-bench/prod-repro/v0"
 #: the arms a job serves by default, stock, stock again and ours: the arms at vLLM's published serving settings

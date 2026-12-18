@@ -4,7 +4,7 @@ request of 1 + K rows a launch, at GLM-5.3's vocabulary (V = 154,880, tiles of 8
 
 One GPU process writes `<out>/sampled_accept_capture.json`, each case's operands and every word the kernels stored for it
 under `<out>/cases/`, and the four kernels' PTX and cubins from Triton's cache under `<out>/ptx/`; it prints one line a case
-and a last line `SAMPLED-ACCEPT GO` or `NO-GO`.  The cases are `tests.program.sampled_accept_vectors`' hand vectors and ``--random`` of
+and a last line `SAMPLED-ACCEPT GO` or `NO-GO`.  The cases are `tests.circuits.sampled_accept_vectors`' hand vectors and ``--random`` of
 its `random_rows`.  No model is loaded: the operands are a request's logits after top-p, its draft tokens, seed, positions
 and temperature.
 
@@ -70,7 +70,7 @@ for _p in (ROOT / "adapters" / "vllm", ROOT):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-SV = importlib.import_module("tests.program.sampled_accept_vectors")
+SV = importlib.import_module("tests.circuits.sampled_accept_vectors")
 A = importlib.import_module("op_circuits.registry.sampled_accept")
 
 SCHEMA = "verity-vllm/sampled-accept-capture/v1"

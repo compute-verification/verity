@@ -23,7 +23,7 @@ REFUSED_SCHEMA = "research/custody-refused/v1"
 #: the tree's one list of private names, by its path from a tree's root: {"schema": NAMES_SCHEMA, "kept_apart": [prefixes of a
 #: directory's or file's name], "private": [globs on a file's own name], "why": {entry: [owner, reason]}}, read with the meaning
 #: its own matcher (`private_names.py` beside it) gives it, which this module can't import
-TREE_NAMES = "adapters/vllm/verity_vllm/pipeline/private_names.json"
+TREE_NAMES = "adapters/vllm/verity_vllm/base/private_names.json"
 NAMES_SCHEMA = "verity/private-names/v1"
 #: the roots the floor's TREE_NAMES is looked for under: the tree this file is in, laid out as the repository (a checkout, or a
 #: deployed copy carrying the list at its path), then a tool snapshot's directory (remote.tool_tarball puts the list there)

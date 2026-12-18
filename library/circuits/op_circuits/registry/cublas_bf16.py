@@ -40,7 +40,7 @@ row computes a value another computes, nor a step a value its accumulator's cons
 (`TRAIN_DOT`) is `HopperBF16WgmmaDot16_v3`, the same function without the finite stand-ins, cut the same way into
 `HOPPER_STEP_V3` (the four parts' `_v2`).  Each part is bound to the
 k16 step's silicon model (`census.silicon_step`), so census/v1 counts their gates as the step's, `tc:bf16`.  `BatchedGemm_v2` is the function
-of `mla.MlaBmm_v1` (vLLM's batch-invariant Triton `bmm_kernel` on sm_120), which names no word; `tests/program/test_bf16_gemm.py`
+of `mla.MlaBmm_v1` (vLLM's batch-invariant Triton `bmm_kernel` on sm_120), which names no word; `tests/dispatch/test_bf16_gemm.py`
 checks that they agree.  `bf16_gemm_check` holds the numpy models, `kernels.batched_gemm_rows` and `kernels.cublas_gemm_rows` the
 sampled replay's row kernels.
 

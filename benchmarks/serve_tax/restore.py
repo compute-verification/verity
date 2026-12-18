@@ -183,8 +183,8 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
     sys.path.insert(0, str(ROOT / "adapters/vllm"))
     sys.path.insert(0, str(HERE))
     from servetax_plugin import step_outputs_hook
-    from verity_vllm.engine.hooks import Hooks
-    from verity_vllm.engine.step_trace import StepTrace
+    from verity_vllm.recorder.hooks import Hooks
+    from verity_vllm.recorder.step_trace import StepTrace
 
     meta = json.loads((a.arm_dir / "meta.json").read_text())
     kv_dir = Path(a.kv_dir or (meta.get("edges") or {}).get("kv_dir") or edges_of(a.arm_dir))

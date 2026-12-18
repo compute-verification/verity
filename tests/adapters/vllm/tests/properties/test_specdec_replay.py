@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from tests.properties import specdec_replay_gpu as X
-from verity_vllm.engine.step_trace import StepTrace
+from verity_vllm.recorder.step_trace import StepTrace
 
 
 def _step(i: int, rows: list[list[Any]], emitted: dict[str, int], new: tuple[str, ...] = (), hit: dict[str, int] | None = None) -> dict:

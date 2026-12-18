@@ -13,7 +13,7 @@ Checked today, against ``allowlists/p07_declared_inputs.json``:
   fails quietly.
 * ``seed-default``: a parameter named ``seed``/``*_seed``/``seed_*`` with a default value.
 
-``SETTINGS_OWNER``, ``verity_vllm/settings.py``, is where the library reads and writes the environment: every variable is declared
+``SETTINGS_OWNER``, ``verity_vllm/base/settings.py``, is where the library reads and writes the environment: every variable is declared
 there, with the machine path a ``where`` setting defaults to, and every other ``environ`` use is a violation.  ``ENV_OWNERS`` are the two modules that did it before the registry, until
 their uses move there: they may read the environment and name machine paths (``pipeline/cli.py`` turns both into declared inputs,
 option defaults and ``config.RunEnv``; ``engine/env.py`` writes vLLM's pins), and they may only leave the set.
@@ -31,8 +31,8 @@ from . import _ratchet as R
 
 NAME = "p07_declared_inputs"
 RULE = "P7 (results depend only on declared inputs)"
-SETTINGS_OWNER = "verity_vllm/settings.py"
-ENV_OWNERS: frozenset[str] = frozenset({"verity_vllm/engine/env.py", "verity_vllm/pipeline/cli.py"})
+SETTINGS_OWNER = "verity_vllm/base/settings.py"
+ENV_OWNERS: frozenset[str] = frozenset({"verity_vllm/recorder/env.py", "verity_vllm/pipeline/cli.py"})
 ENV_NAMES = frozenset({"os.environ", "os.environb", "os.getenv", "os.putenv", "os.unsetenv", "os.getenvb"})
 CWD_CALLS = frozenset({"os.getcwd", "os.getcwdb", "pathlib.Path.cwd", "Path.cwd"})
 MACHINE_PATH = re.compile(r"^(/workspace|/root|/home|/Users|/tmp|/mnt|/opt|/usr/local|/data|/scratch|/dev/shm)(/|$)")
@@ -127,7 +127,7 @@ def file_violations(src: str, rel: str) -> list[R.Violation]:
     return out
 
 
-PIN_OWNER = "verity_vllm/engine/env.py"
+PIN_OWNER = "verity_vllm/recorder/env.py"
 PIN_PREFIXES = ("VLLM_", "HF_", "TORCHINDUCTOR_", "TOKENIZERS_")
 
 
@@ -180,7 +180,7 @@ def test_allowlist_has_no_stale_entries() -> None:
 
 def test_only_engine_env_writes_vllm_pins() -> None:
     out = [w for p in R.library_files() for w in pin_writes(R.source(p), R.rel(p))]
-    assert not out, f"write vLLM's switches through verity_vllm.engine.env: {out}"
+    assert not out, f"write vLLM's switches through verity_vllm.recorder.env: {out}"
     bad = (
         "import os\n"
         "os.environ.setdefault('VLLM_BATCH_INVARIANT', '1')\n"
@@ -192,12 +192,12 @@ def test_only_engine_env_writes_vllm_pins() -> None:
     )
     assert sorted(w.split(" ", 1)[1] for w in pin_writes(bad, "verity_vllm/x.py")) == [
         "<module> VLLM_BATCH_INVARIANT", "build HF_HUB_OFFLINE", "build os.environ.update(....env())"]
-    assert pin_writes(bad, "verity_vllm/engine/env.py") == []
+    assert pin_writes(bad, "verity_vllm/recorder/env.py") == []
 
 
 def test_env_owners_only_shrink() -> None:
-    assert {"verity_vllm/engine/env.py", "verity_vllm/pipeline/cli.py"} >= ENV_OWNERS, \
-        f"use the environment through {SETTINGS_OWNER} (verity_vllm.settings), not a new owner: {sorted(ENV_OWNERS)}"
+    assert {"verity_vllm/recorder/env.py", "verity_vllm/pipeline/cli.py"} >= ENV_OWNERS, \
+        f"use the environment through {SETTINGS_OWNER} (verity_vllm.base.settings), not a new owner: {sorted(ENV_OWNERS)}"
 
 
 def test_detectors_on_examples() -> None:

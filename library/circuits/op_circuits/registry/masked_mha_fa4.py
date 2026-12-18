@@ -59,7 +59,7 @@ _B300 = entry("glm53_b300_prefill_capture", (10, 3))
 _CONF = ("exact-model-tested; B300 (cc 10.3; vLLM d9105ea80's vendored FA4 hd256 2-CTA forward kernel): property "
          "glm53_b300_prefill_capture (record {record}, run {run_record}), 17 masked prefills of 2049 to 32768 keys (varlen, and "
          "contexts of 2048 to 16384 with 4096 or 8192 new), every one of the 360,288,256 output, lse and merged words equal to the "
-         "kernel's twin, and 131 sampled rows to the Definitions; TRT-LLM's twin refuted on 77 rows (tests/program/data keeps two "
+         "kernel's twin, and 131 sampled rows to the Definitions; TRT-LLM's twin refuted on 77 rows (tests/circuits/data keeps two "
          "heads); the Build refuses the masked route by name (`vllm_dsa_dense.MASKED_REFUSED`), so no Program binds these "
          "Definitions").format(record=_B300["record"], run_record=_B300["run_record"])
 

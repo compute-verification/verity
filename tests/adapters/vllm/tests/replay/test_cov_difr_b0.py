@@ -1,0 +1,37 @@
+"""[COV cov-difr] The B0 sampled-row profile `gen_ov_sampling_b0` (SmolLM2 pinned profile + the TokenSampleGumbel recognizer):
+torch-free, no run artifacts.  The default B0 profile stays the pinned one (PROTECTED); the `_t1` cells select this module with
+`--profile gen_ov_sampling_b0`."""
+
+from __future__ import annotations
+
+import importlib
+from pathlib import Path
+
+from verity_vllm.replay.profiles import profile_module_for_case
+from verity_vllm.replay.profiles import vllm_d9105ea80_sm89_eager as BASE
+from verity_vllm.replay.profiles.gen_ov_sampling_patterns import TokenSampleGumbel
+
+OVB0 = importlib.import_module("verity_vllm.replay.profiles.derived_B0_ovs")
+OVB1 = importlib.import_module("verity_vllm.replay.profiles.derived_B1_ovs")
+
+PROFILES = Path(__file__).resolve().parents[5] / "adapters" / "vllm" / "workloads"
+
+
+def test_b0_profile_is_the_pinned_profile_plus_the_sampler_recognizer():
+    p = OVB0.PROFILE
+    # [P6] `derived_B0_ovs`: the configuration-derived B0 profile + the recognizer
+    assert p.id == OVB0.PROFILE_ID == "vllm-d9105ea80-sm89-eager-bf16-b0+ov-sampling" and p.id != BASE.PROFILE.id and p.id != OVB1.PROFILE.id
+    assert p.accepted is False
+    assert p.notes["case"] == "B0" and {k: p.config[k] for k in ("H", "NL", "NH", "KVH", "D", "I", "V", "BN")} == {k: BASE.C[k] for k in ("H", "NL", "NH", "KVH", "D", "I", "V", "BN")}
+    assert isinstance(p.patterns[0], TokenSampleGumbel) and p.patterns[0].vocab == BASE.C["V"] == 49152
+    tuned = [x for x in p.patterns[1:] if x.name == "gemm.matmul_kernel_persistent.tuned"]        # the generic list's target specialization
+    assert len(tuned) == 1 and [type(x) for x in p.patterns[1:] if x not in tuned] == [type(x) for x in BASE.PROFILE.patterns]
+    assert "ov_sampling" in p.notes and "GumbelArgmaxBf16" in p.notes["ov_sampling"]["definition"]
+
+
+def test_default_b0_profile_is_the_derived_one_without_the_recognizer():
+    assert profile_module_for_case("B0") == "derived_B0"
+    from verity_vllm.replay.profiles import derived_B0
+    assert not any(isinstance(x, TokenSampleGumbel) for x in derived_B0.PROFILE.patterns)
+
+

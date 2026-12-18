@@ -75,7 +75,7 @@ from verity.protocols.accounting.memory.pous.prover import wipe_served as WS
 from verity.protocols.accounting.memory.pous.verifier import period
 from verity.protocols.accounting.memory.pous.scheme import MEMORY_ATTESTER
 from verity.runtime.stream import Side
-from verity_vllm.messages import Exchange
+from verity_vllm.base.messages import Exchange
 
 DEFAULT = {"host": "vy-auditor-2", "address": "10.96.0.36:47611",
            "command": ["ssh", "-i", "~/.ssh/vy-auditor2-wipe", "-o", "BatchMode=yes", "research@10.96.0.36"]}

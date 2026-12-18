@@ -28,7 +28,7 @@ export CUDA_VISIBLE_DEVICES=$card
 mkdir -p "$OUT/logs"
 if ! (. benchmarks/harness/env.sh > /dev/null 2>&1); then
   [ -z "${VERITY_BENCH_VENV:-}" ] || { echo "VERITY_BENCH_VENV=$VERITY_BENCH_VENV isn't a venv env.sh takes" >&2; exit 3; }
-  env VENV="$WORK/venv312" bash adapters/vllm/verity_vllm/ops/pod_bootstrap.sh --cases LLAMA32_1B --gpu \
+  env VENV="$WORK/venv312" bash adapters/vllm/ops/pod_bootstrap.sh --cases LLAMA32_1B --gpu \
     --out "$OUT/logs/bootstrap" > "$OUT/logs/bootstrap.log" 2>&1 \
     || { echo "h200.sh: bootstrap failed (its log is $OUT/logs/bootstrap.log)" >&2; exit 1; }
 fi

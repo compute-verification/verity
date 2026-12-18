@@ -33,7 +33,7 @@ differing requests (each one's lengths and first differing position), the replay
 settings in force in its engine's environment (``settings``, as the served
 arm's meta.json has its server's: `serve_tax.value_settings`) and its ``--private`` (``private``); there
 replay_tokens.jsonl.gz has every request's replayed tokens, which ``--against`` compares a later replay's with, to tell a replay that differs from serving from one that differs from itself, and replay_steps.jsonl its step records. ``--capture`` takes the
-named requests' logits rows and ids at every rank's sampler (`verity_vllm.engine.sampler_capture`) into ``--private``/capture, a
+named requests' logits rows and ids at every rank's sampler (`verity_vllm.replay.sampler_capture`) into ``--private``/capture, a
 token-select span each, and replay.json says whether each one's ids are the ones served.
 ``--result RUN_DIR`` writes the run's result.json (`KIND`), passed only where the replay is bit-exact, its fingerprint
 naming under ``minify`` the minify run whose copy served the arm (the arm's meta.json's ``run_id``, else ``--minify``;
@@ -74,7 +74,7 @@ def served_ids(arm_dir: Path, tag: str | None) -> dict[str, dict]:
     return kept
 
 
-#: the sampling fields a served request's arrival holds (`verity_vllm.engine.step_trace.SAMPLING`) that the replay does
+#: the sampling fields a served request's arrival holds (`verity_vllm.recorder.step_trace.SAMPLING`) that the replay does
 #: not give its engine (`params`), each with the values at which vLLM's sampler does nothing for it (vLLM's own
 #: defaults): a request served at another is refused (`unapplied`). The server puts a field there from the request or,
 #: where the request leaves it out, from the checkpoint's generation config, so a window can hold one no client sent.
@@ -315,8 +315,8 @@ def soil(eng: Any) -> dict:
 
     from vllm import SamplingParams
 
-    from verity_vllm.engine import handle
-    from verity_vllm.engine.step_trace import StepTrace
+    from verity_vllm.recorder import handle
+    from verity_vllm.recorder.step_trace import StepTrace
 
     sched = handle.scheduler(eng)
     pool = len(sched.kv_cache_manager.block_pool.blocks) * int(sched.cache_config.block_size)
@@ -342,9 +342,9 @@ def replay(w: dict, server_argv: list[str], checkpoint: Path, eager: bool, logpr
     """``w`` replayed on the served engine again (`engine`), where ``soiled`` after an unrelated load (`soil`); ``up``
     is called once the engine is up, before any request is added (`refuse_tactics`)."""
     sys.path.insert(0, str(ROOT / "adapters/vllm"))
-    from verity_vllm.engine import sampler_capture as SC
-    from verity_vllm.engine.hooks import Hooks
-    from verity_vllm.engine.step_trace import StepTrace
+    from verity_vllm.replay import sampler_capture as SC
+    from verity_vllm.recorder.hooks import Hooks
+    from verity_vllm.recorder.step_trace import StepTrace
 
     t0 = time.monotonic()
     eng = engine(server_argv, checkpoint, w["header"], eager, tp)
@@ -678,7 +678,7 @@ def main(argv: list[str] | None = None) -> int:
         if a.logprobs and _kept(earlier, "replay_logprobs.jsonl.gz").is_file():
             out["against"]["logprobs"] = logprob_diff(read_logprobs(earlier), got["logprobs"], got["steps"])
     if capture:
-        from verity_vllm.engine import sampler_capture as SC
+        from verity_vllm.replay import sampler_capture as SC
         spans = SC.spans(got["takes"], got["steps"])
         SC.write(a.private / "capture", template, spans)
         served = {r["engine_id"]: r["served"] for r in w["requests"]}

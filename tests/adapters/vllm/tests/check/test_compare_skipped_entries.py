@@ -13,7 +13,7 @@ import json
 import numpy as np
 
 from verity_vllm.check import fold_compare as cmp
-from verity_vllm.observe.events import ViewDesc
+from verity_vllm.replay.events import ViewDesc
 
 
 def _index(root, entries):

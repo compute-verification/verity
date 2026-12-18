@@ -364,7 +364,7 @@ class PearlCWholeArm(PearlCArm):
                                        "cudagraph_capture_sizes": self.capture}}
 
     def ready(self, target: Any) -> None:
-        from verity_vllm.engine import handle
+        from verity_vllm.recorder import handle
         from verity_torch.pouw.pearl_c.whole import WholeStep
 
         super().ready(target)

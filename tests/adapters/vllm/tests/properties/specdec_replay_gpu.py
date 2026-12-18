@@ -8,7 +8,7 @@ resamples every weight at `STD` after the load (`rescale`), so a token depends o
 
 Each arm of `ARMS` is one speculative config (``off`` has none). Each phase is a process of its own:
 
-- ``--phase serve``: an engine with the arm's config under the step trace (`verity_vllm.engine.step_trace.StepTrace`). The
+- ``--phase serve``: an engine with the arm's config under the step trace (`verity_vllm.recorder.step_trace.StepTrace`). The
   requests of `plan` (greedy and sampled, each under its own seed, some sharing a cached prefix, more than fit one batch)
   arrive between engine iterations. It writes the trace, each request's tokens and the draft tokens each step scheduled.
 - ``--phase replay``: an engine built from the trace's header (the scheduler's settings and its ``speculative`` entry), each
@@ -105,7 +105,7 @@ def rescale(eng: Any) -> dict[str, int]:
     quantization scale `FP8_SCALE`, an FP8 weight uniform on [-1, 1], every other float weight normal at `STD`."""
     import torch
 
-    from verity_vllm.engine import handle
+    from verity_vllm.recorder import handle
 
     runner = handle.model_runner(eng)
     gen = torch.Generator(device=runner.device)
@@ -164,7 +164,7 @@ def drive(eng: Any, trace: Any, phase: str, due: list[dict[str, Any]], add: Call
     while its batch queue holds one, and so does this, until the trace has a record for every step scheduled. An engine
     that processes no output for a scheduled step is refused at the second engine step in a row that processes none,
     instead of being stepped forever."""
-    from verity_vllm.engine.hooks import Hooks
+    from verity_vllm.recorder.hooks import Hooks
 
     due = list(due)
     drafted: dict[int, dict[str, int]] = {}
@@ -227,9 +227,9 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
         raise SystemExit("specdec-replay: PYTHONHASHSEED=0 (a set's order decides a batch's row order)")
     os.environ["VLLM_DISABLE_REQUEST_ID_RANDOMIZATION"] = "1"
     sys.path.insert(0, str(ADAPTER))
-    from verity_vllm.engine import env, served_seed
-    from verity_vllm.engine.profiles.stand_in import stand_in
-    from verity_vllm.engine.step_trace import StepTrace, load
+    from verity_vllm.recorder import env, served_seed
+    from verity_vllm.models.stand_in import stand_in
+    from verity_vllm.recorder.step_trace import StepTrace, load
 
     env.apply_engine(None)
     out = Path(a.dir)
@@ -353,7 +353,7 @@ def main() -> int:
     out = Path(a.out)
     env = {**os.environ, "PYTHONHASHSEED": "0"}
     sys.path.insert(0, str(ADAPTER))
-    from verity_vllm.engine.profiles.stand_in import EXPERTS, LAYERS
+    from verity_vllm.models.stand_in import EXPERTS, LAYERS
 
     report: dict[str, Any] = {"layers": LAYERS, "experts": EXPERTS, "compiled": a.compiled, "runs": {}}
     ok = True

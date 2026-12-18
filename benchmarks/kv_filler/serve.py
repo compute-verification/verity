@@ -283,7 +283,7 @@ def main() -> int:
 
     import torch
     import vllm
-    from verity_vllm.engine import handle
+    from verity_vllm.recorder import handle
     from vllm import LLM, SamplingParams
     from vllm.inputs import TokensPrompt
 

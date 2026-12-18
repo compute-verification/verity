@@ -34,10 +34,10 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
 
     from verity.circuits import defs
-    from verity_vllm.observe.events import RunHeader
-    from verity_vllm.observe.fold.fold import fold
-    from verity_vllm.observe.fold.profiles.generic import build_profile
-    from verity_vllm.observe.log import read_log
+    from verity_vllm.replay.events import RunHeader
+    from verity_vllm.replay.fold.fold import fold
+    from verity_vllm.replay.profiles.generic import build_profile
+    from verity_vllm.replay.log import read_log
 
     ck = json.loads((a.capture / "checkpoints.json").read_text())["checkpoints"][0]
     events = list(read_log(a.capture / "log" / "log.jsonl.gz"))

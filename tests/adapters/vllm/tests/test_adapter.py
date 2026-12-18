@@ -22,14 +22,14 @@ import pytest
 pytest.importorskip("torch")
 
 from tests import fake_vllm
-from tests.pipeline.test_carried_pool import BLOCK_BYTES, edge_dir, rows_of, worker
+from tests.recorder.test_carried_pool import BLOCK_BYTES, edge_dir, rows_of, worker
 from verity_vllm import adapter as A
-from verity_vllm.engine import step_trace as ST
-from verity_vllm.pipeline import carried_pool as P
-from verity_vllm.pipeline import epoch_plugin as EP
-from verity_vllm.program.predict.epoch_circuit import Compiler, compile_records
-from verity_vllm.program.predict.phi import workload_phi
-from verity_vllm.records import schema_ids as IDS
+from verity_vllm.recorder import step_trace as ST
+from verity_vllm.recorder import carried_pool as P
+from verity_vllm.recorder import epoch_plugin as EP
+from verity_vllm.compiler.epoch_circuit import Compiler, compile_records
+from verity_vllm.compiler.phi import workload_phi
+from verity_vllm.base import schema_ids as IDS
 
 CLASS_G_ROW = "glm53__fp8__h200__tp8__b8__i256__o32__mixed-arrivals__greedy__eager"
 GREEDY = {"temperature": 0.0, "max_tokens": 3}
@@ -170,7 +170,7 @@ def digests(d: Path, rank: int, steps: list[int], lo: int, off: int = 0, base: i
     """A rank's digests in ``d`` as a capture writes them (`observe.capture`), of ``steps`` of a window whose first is
     ``lo``: `VALUES` values a step, value j of step s the call ``base`` + 100 s + j's, its digest of the rank, the
     step, j and ``off``."""
-    from verity_vllm.observe import digests as C
+    from verity_vllm.replay import digests as C
 
     d.mkdir(parents=True, exist_ok=True)
     rows = np.zeros(VALUES * len(steps), C.DIGEST)
@@ -253,8 +253,8 @@ def replayed(tmp_path: Path, phi, monkeypatch: pytest.MonkeyPatch):
             {"inputs": {"operand0": np.array([job["fold"]["rank"], job["step"], place], np.uint64)},
              "outputs": {"result0": np.array([1], np.uint64), "result1": np.array([2], np.uint64)},
              "twin": {"compared": 1, "agree": True}} for _, place, _ in job["units"]]}
-    monkeypatch.setattr("verity_vllm.check.match.recorded.name_calls", name_calls)
-    monkeypatch.setattr("verity_vllm.check.match.recorded.read_calls", read_calls)
+    monkeypatch.setattr("verity_vllm.replay.recorded.name_calls", name_calls)
+    monkeypatch.setattr("verity_vllm.replay.recorded.read_calls", read_calls)
     second = Second()
     adapter = A.Adapter(tmp_path, phi, tmp_path / "checkpoint", second=lambda header: second, evaluate=True)
     return NS(epoch=A.Epoch(tmp_path, None, adapter), second=second, jobs=jobs, adapter=adapter, name_calls=name_calls)
@@ -369,13 +369,13 @@ def test_every_block_asked_is_supplied_or_the_call_raises_naming_each_it_cannot_
     assert set(epoch.materialize_io([good])) == {good}
     # a Call the replay's fold does not have, and a fold that is not the description's
     fold = replayed.name_calls
-    monkeypatch.setattr("verity_vllm.check.match.recorded.name_calls",
+    monkeypatch.setattr("verity_vllm.replay.recorded.name_calls",
                         lambda job: fold(job) | {"units": [{"why": "the fold made 3 Calls of it"}] * len(job["units"])})
     with pytest.raises(A.Unsupplied, match="the replay holds no such Call: the fold made 3 Calls of it"):
         epoch.materialize_io([A.StageTwo(2, 0, 6)])
     with gzip.open(epoch.dir / A.TEMPLATES / "u.json.gz", "wt") as f:
         json.dump({"units": [[GEMM, "gemm", [], 1], ["Other_v1", "gemm", [], 1]]}, f)
-    monkeypatch.setattr("verity_vllm.check.match.recorded.name_calls", lambda job: fold(job) | {"template": {"sha256": "u"}})
+    monkeypatch.setattr("verity_vllm.replay.recorded.name_calls", lambda job: fold(job) | {"template": {"sha256": "u"}})
     with pytest.raises(A.Unsupplied) as e:
         epoch.materialize_io([A.StageTwo(3, 0, 6)])
     assert e.value.why == {A.StageTwo(3, 0, 6): "the replay's fold of rank 3's step 3 is not the description's: call 1: the "

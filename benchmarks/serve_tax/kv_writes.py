@@ -120,7 +120,7 @@ def fix_state(worker: Any) -> dict[str, Any]:
     """Whether this rank's process holds the fix, and what wraps its model and its drafter's (a breakable CUDA graph's
     wrapper where vLLM turned those graphs on)."""
     runner = T.runner_of(worker)
-    m = sys.modules.get("verity_vllm.engine.captured_kv_writes")
+    m = sys.modules.get("verity_vllm.recorder.captured_kv_writes")
     drafter = getattr(getattr(runner, "drafter", None), "model", None)
     return {"fix": bool(m and m.installed()), "model": type(runner.model).__name__,
             "drafter": drafter and type(drafter).__name__}

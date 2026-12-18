@@ -2,10 +2,10 @@
 
 Code that touches vLLM goes through ``verity_vllm``'s interfaces, the public modules ``PUBLIC`` in
 ``tests/test_vllm_public_api.py`` lists: the pinned engine (``verity_vllm.LLM``), a built engine's vLLM objects
-(``verity_vllm.engine.handle``), the scheduler's step trace (``verity_vllm.engine.step_trace``).  A plugin, a patch, a
+(``verity_vllm.recorder.handle``), the scheduler's step trace (``verity_vllm.recorder.step_trace``).  A plugin, a patch, a
 stock kernel or a private vLLM internal that a benchmark needs goes into ``adapters/vllm/`` behind a public module:
 the integration's ``vllm.general_plugins`` entry points (``adapters/vllm/pyproject.toml``) load it, its patches are
-installed through ``verity_vllm.engine.hooks``, and one place answers for each vLLM version the integration pins.
+installed through ``verity_vllm.recorder.hooks``, and one place answers for each vLLM version the integration pins.
 
 ``ALLOWED`` lists every file outside the integration that imports vLLM today, each with its owner and what it takes from
 vLLM.  It only shrinks: a new importer fails, and so does a listed file that no longer imports vLLM or no longer exists.
@@ -27,10 +27,10 @@ from test_repository import ROOT
 INTEGRATION = "adapters/vllm/"
 #: The fix a failure names.
 ROUTE = ("route the code through verity_vllm's interface (PUBLIC in tests/test_vllm_public_api.py): verity_vllm.LLM builds "
-         "and drives the pinned engine, verity_vllm.engine.handle hands over a built engine's vLLM objects and "
-         "verity_vllm.engine.step_trace its scheduler's steps; a plugin, a patch, a stock kernel or a private vLLM internal "
+         "and drives the pinned engine, verity_vllm.recorder.handle hands over a built engine's vLLM objects and "
+         "verity_vllm.recorder.step_trace its scheduler's steps; a plugin, a patch, a stock kernel or a private vLLM internal "
          "goes into adapters/vllm/ behind a public module you import (a vllm.general_plugins entry point in its "
-         "pyproject.toml, patches through verity_vllm.engine.hooks)")
+         "pyproject.toml, patches through verity_vllm.recorder.hooks)")
 
 #: Every file outside the integration that imports vLLM, with its owner and what it takes.  Move it behind verity_vllm's
 #: interface and delete its line.  It only shrinks.

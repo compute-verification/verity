@@ -5,7 +5,7 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 
 [tool.verity.tests]
 # Test-only: test_block_check holds the check-3 units to PoUB's codec and receipts.
-inputs = ["verity", "verity/circuits", "verity/circuits/kernels", "adapters/vllm/verity_vllm/settings.py", "adapters/vllm/verity_vllm/__init__.py",
+inputs = ["verity", "verity/circuits", "verity/circuits/kernels", "adapters/vllm/verity_vllm/base/settings.py", "adapters/vllm/verity_vllm/__init__.py",
           "adapters/vllm/verity_vllm/check", "verity/commitments/hm96/PROTOCOL.md",
           "verity/protocols/accounting/memory/poub/verifier"]
 parallel = true

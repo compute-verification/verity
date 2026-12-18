@@ -9,7 +9,7 @@ import re
 from pathlib import Path, PurePosixPath
 
 import pytest
-from verity_vllm.pipeline import private_names
+from verity_vllm.base import private_names
 
 PRIVATE = private_names.load()[1]
 

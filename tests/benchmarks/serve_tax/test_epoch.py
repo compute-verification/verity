@@ -14,15 +14,15 @@ from types import SimpleNamespace as NS
 import numpy as np
 import pytest
 
-pytest.importorskip("verity_vllm.program.predict.step_needs")
+pytest.importorskip("verity_vllm.compiler.step_needs")
 
 import epoch as E
 from verity.commitments import row_table as RT
 from verity.commitments.randomness import derive
 from verity_vllm import adapter as A
-from verity_vllm.engine.profiles import stand_in
-from verity_vllm.pipeline import epoch_plugin as EP
-from verity_vllm.engine.profiles.dense_generic import HF_CONFIG_DIR
+from verity_vllm.models import stand_in
+from verity_vllm.recorder import epoch_plugin as EP
+from verity_vllm.models.dense_generic import HF_CONFIG_DIR
 
 GREEDY = {"temperature": 0.0, "max_tokens": 5}
 PROMPT = list(range(100, 140))
@@ -77,7 +77,7 @@ UNHASHED: dict[int, int] = {}
 def digests(d: Path, steps: list[int], lo: int, base: int = 0) -> None:
     """A rank's digests in ``d`` as a capture writes them, of ``steps`` of a window whose first is ``lo``: `VALUES`
     values a step, value j of step s the call ``base`` + 100 s + j's (listed without a digest: `UNHASHED`)."""
-    from verity_vllm.observe import digests as C
+    from verity_vllm.replay import digests as C
 
     d.mkdir(parents=True, exist_ok=True)
     rows = np.zeros(VALUES * len(steps), C.DIGEST)
@@ -161,9 +161,9 @@ def adapter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     (tmp_path / A.TEMPLATES).mkdir()
     with gzip.open(tmp_path / A.TEMPLATES / "t.json.gz", "wt") as f:
         json.dump({"units": SEGMENT, "count": 3, "gaps": {"op.gap": 1}, "calls": 6, "unread": 1}, f)
-    monkeypatch.setattr("verity_vllm.check.match.recorded.name_calls", lambda job: {
+    monkeypatch.setattr("verity_vllm.replay.recorded.name_calls", lambda job: {
         "units": [{} for _ in job["units"]], "wanted": {}, "template": {"sha256": "t", "units": 3}, "fold_s": 0.25})
-    monkeypatch.setattr("verity_vllm.check.match.recorded.read_calls", read_calls)
+    monkeypatch.setattr("verity_vllm.replay.recorded.read_calls", read_calls)
     phi, _ = E.phi_of(STAND_IN, 1, "b300-sxm-270gb", ADVICE[0])
     second = Second()
     made = Wired(tmp_path, phi, tmp_path / "checkpoint", second=lambda header: second, evaluate=True)
@@ -303,7 +303,7 @@ def test_an_epoch_whose_sampled_calls_are_all_stated_supplied_and_given_passes(a
 def test_a_sampled_call_the_adapter_cannot_supply_fails_the_epoch_and_the_rest_are_committed(adapter, monkeypatch) -> None:
     monkeypatch.setattr(sys.modules[__name__], "UNWIRED", None)
     monkeypatch.setattr(sys.modules[__name__], "GAPS", False)
-    monkeypatch.setattr("verity_vllm.check.match.recorded.name_calls", lambda job: {
+    monkeypatch.setattr("verity_vllm.replay.recorded.name_calls", lambda job: {
         "units": [{"why": "no such Call"} if place else {} for _, place, _ in job["units"]], "wanted": {},
         "template": {"sha256": "t", "units": 3}, "fold_s": 0.25})
     out = E.through(adapter, b"\1" * 32, 1, 64, lambda o: None)

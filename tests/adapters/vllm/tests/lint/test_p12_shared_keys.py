@@ -25,7 +25,7 @@ from . import _ratchet as R
 
 NAME = "p12_shared_keys"
 RULE = "P12 (each shared key has one owner)"
-OWNERS = frozenset({"verity_vllm/engine/profiles/row_ids.py", "verity_vllm/pipeline/identity.py",
+OWNERS = frozenset({"verity_vllm/dispatch/row_ids.py", "verity_vllm/pipeline/identity.py",
                     "verity_vllm/pipeline/source_identity.py"})
 ROW_REGEX = re.compile(r"__\(?(?:\?:)?(?:tp|bi|b|i|o|c)?\(?\\d|__\[\^_\]|\[\^_\]\+__")
 CODE_ROOT = re.compile(r"^(?:\.\./)*(?:(verity_vllm|verity|verity.circuits|verity.circuits.kernels|verity.protocols|research|adapters/vllm|tools/research)(?:/|$)"
@@ -86,4 +86,4 @@ def test_detectors_on_examples() -> None:
                    ("row-id-regex", "__b(\\d+)__"), ("row-id-regex", "__tp(\\d+)__"), ("row-id-split", "split('__')")], got
     good = "MODS = ('verity_vllm.program', 'verity_vllm.check')\nKEY = 'a__b'\nx = name.split('_')\n"
     assert file_violations(good, "verity_vllm/pipeline/x.py") == []
-    assert file_violations(bad, "verity_vllm/engine/profiles/row_ids.py") == []
+    assert file_violations(bad, "verity_vllm/dispatch/row_ids.py") == []

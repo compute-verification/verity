@@ -4,13 +4,13 @@ log + snapshots derived from the GENUINE Program + toy weights).
 
 Every hole test is `xfail(strict=True)`: it fails today (that is the hole) and XPASSes — the suite reports it — when the
 integrator closes it.  The premises (what the harness relies on) and the deterministic rejections are asserted positively.
-Harness: `tests/check/adversarial.py`.
+Harness: `tests/replay/adversarial.py`.
 """
 from __future__ import annotations
 
 import pytest
 
-from tests.check import adversarial as G
+from tests.replay import adversarial as G
 
 
 @pytest.fixture(scope="module")

@@ -15,7 +15,7 @@ import pytest
 
 import route_capture_plugin as RC
 import routes
-from verity_vllm.engine.hooks import Hooks
+from verity_vllm.recorder.hooks import Hooks
 
 Mode = enum.Enum("CUDAGraphMode", "NONE PIECEWISE FULL")
 KERNELS = {"decode": ["fused_moe_kernel", "fp8_gemm_kernel", "flash_mla_sparse_decode"],
@@ -168,9 +168,9 @@ def stand_ins(monkeypatch):
     monkeypatch.setitem(sys.modules, "torch", TORCH)
     monkeypatch.setitem(sys.modules, "vllm", types.ModuleType("vllm"))
     sys.modules["vllm"].__version__ = "0.28.1rc1.dev472+gd9105ea80"
-    inventory = types.ModuleType("verity_vllm.engine.meta_inventory")
+    inventory = types.ModuleType("verity_vllm.compiler.frontend.meta_inventory")
     inventory.rank_inventory = lambda runner: {"rank": 0, "selections": {"runner": type(runner).__name__}}
-    monkeypatch.setitem(sys.modules, "verity_vllm.engine.meta_inventory", inventory)
+    monkeypatch.setitem(sys.modules, "verity_vllm.compiler.frontend.meta_inventory", inventory)
     monkeypatch.setattr(RC, "_RECORDER", [])
     monkeypatch.setattr(RC, "_INSTALLED", [])
     Profiler.started = []

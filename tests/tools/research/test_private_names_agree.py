@@ -11,7 +11,7 @@ import pytest
 from research.store import private as P
 
 ROOT = Path(__file__).resolve().parents[3]
-_spec = importlib.util.spec_from_file_location("adapter_private_names", ROOT / "adapters/vllm/verity_vllm/pipeline/private_names.py")
+_spec = importlib.util.spec_from_file_location("adapter_private_names", ROOT / "adapters/vllm/verity_vllm/base/private_names.py")
 ADAPTER = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ADAPTER)
 

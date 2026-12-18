@@ -30,7 +30,7 @@ Non-finite bf16 operands in a tensor-core dot follow the *documented extension* 
 `prims.AmpereBF16TcDot16` only in the scalar registry; here such rows are flagged ``nonfinite`` and are
 never claimed exact (the `fa2_model` convention).
 
-Validation: `tests/program/test_derived_rows.py` (gate-by-gate circuit evaluation on small shapes) and
+Validation: `tests/circuits/test_derived_rows.py` (gate-by-gate circuit evaluation on small shapes) and
 `verity_vllm.check.poc_derived_b0_check` (every norm/attention/silu row of a committed B0 request).
 """
 

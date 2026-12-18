@@ -82,8 +82,8 @@ def phi_of(hf_config: Mapping[str, Any], tp: int, card: str, header: Mapping[str
     DSA top-k plugin's pass the engines ran under (`VERITY_DSA_TOPK`): under any of its canonical passes, each of which
     serves the canonical row, φ's environment states the class's (`engine_classes.DSA_TOPK_ENV`), so a row past
     INDEX_TOPK keys compiles to its selection; under none it states none, and such a row's top-k is a gap."""
-    from verity_vllm.engine.profiles.engine_classes import DSA_TOPK_ENV
-    from verity_vllm.program.predict.phi import Phi, workload_phi
+    from verity_vllm.dispatch.engine_classes import DSA_TOPK_ENV
+    from verity_vllm.compiler.phi import Phi, workload_phi
 
     doc = workload_phi(ROW, CASE).to_json()
     target = {k: v for k, v in doc["target"].items() if k not in ("compute_capability", "num_sms")} | {"card": card}
@@ -100,7 +100,7 @@ def second_engine(header: dict, server_argv: list[str], checkpoint: Path, tp: in
     engine is up (`replay.refuse_tactics`). Where the served engine ran compiled, each batch is sized as its CUDA graphs
     were (`window_rerun.size_as_compiled`; what each rank resolved is the engine's ``sized``)."""
     sys.path.insert(0, str(ROOT / "adapters/vllm"))
-    from verity_vllm.pipeline.window_rerun import Rerun, compilation_of, size_as_compiled
+    from verity_vllm.replay.window_rerun import Rerun, compilation_of, size_as_compiled
 
     t0 = time.monotonic()
     eng = R.engine(server_argv, checkpoint, header, True, tp)
@@ -349,8 +349,8 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
     from verity.commitments import row_table as RT
     from verity.commitments.randomness import derive
     from verity_vllm.adapter import TEMPLATES, Epoch, StageOne, Unsupplied
-    from verity_vllm.pipeline import epoch_plugin as EP
-    from verity_vllm.program.predict.step_needs import Unexpressible
+    from verity_vllm.recorder import epoch_plugin as EP
+    from verity_vllm.compiler.step_needs import Unexpressible
 
     registration = adapter.registration_inputs
     context = bytes.fromhex(registration.compiler)

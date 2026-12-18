@@ -76,7 +76,7 @@ from verity.commitments import docket_digest as DD  # noqa: E402
 from verity.circuits.codec import canonical_json, descriptor_id, encode_program  # noqa: E402
 from verity.circuits.evaluation.reference import evaluate_region  # noqa: E402
 from verity.circuits.population import wired_population_program  # noqa: E402
-from verity_vllm.check.match.call_eval import call_twin, operands, producer_words, write_events  # noqa: E402
+from verity_vllm.check.call_eval import call_twin, operands, producer_words, write_events  # noqa: E402
 from verity.circuits.program import Program  # noqa: E402
 from verity.circuits.refs import runs  # noqa: E402
 from verity_flock import circuit as FC  # noqa: E402
@@ -169,9 +169,9 @@ def fold_values(vdir: Path, profile_name: str, roles: Path | None, last_step: in
     the whole log's first steps)."""
     from verity_vllm.check import fold_compare
     from verity_vllm.check.fold_compare import SnapshotStore, Values, _attach_specs, load_profile
-    from verity_vllm.observe.events import StepStart
-    from verity_vllm.observe.fold.fold import fold
-    from verity_vllm.observe.log import read_log
+    from verity_vllm.replay.events import StepStart
+    from verity_vllm.replay.fold.fold import fold
+    from verity_vllm.replay.log import read_log
     t0 = time.time()
     for dt in ("float8_e4m3fn", "float8_e5m2", "float8_e8m0fnu"):
         fold_compare._NP.setdefault(dt, np.uint8)

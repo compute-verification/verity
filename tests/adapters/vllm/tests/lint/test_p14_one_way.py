@@ -25,9 +25,9 @@ from . import _ratchet as R
 
 NAME = "p14_one_way"
 RULE = "P14 (one way to build and reach the vLLM engine, to refuse, to encode canonical JSON and to draw ChaCha20)"
-BUILD = "verity_vllm/engine/build.py"
-HANDLE = "verity_vllm/engine/handle.py"
-ERRORS = "verity_vllm/errors.py"
+BUILD = "verity_vllm/replay/build.py"
+HANDLE = "verity_vllm/recorder/handle.py"
+ERRORS = "verity_vllm/base/errors.py"
 CANONICAL_JSON = "verity.circuits.codec.canonical_json"
 CHACHA20 = "verity.commitments.crypto.chacha20"
 VLLM_LLM = frozenset({"vllm.LLM", "vllm.entrypoints.llm.LLM"})

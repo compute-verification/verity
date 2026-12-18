@@ -16,7 +16,7 @@ from verity_vllm.check.fold_compare import (
     _layernorm_family_fields,
 )
 from op_circuits.registry.prims import BF16, F32
-from verity_vllm.program.frontend.rules.family import _field_intervals
+from verity_vllm.compiler.frontend.rules.family import _field_intervals
 
 H, V, NL, FD, NH, QL, L, DN, DR, DV, INTER, ID, E, MAX_POS = 4, 8, 3, 1, 2, 2, 2, 1, 2, 1, 2, 3, 2, 4
 

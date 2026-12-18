@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from verity_vllm import settings as S
+from verity_vllm.base import settings as S
 
 PACKAGE = Path(__file__).resolve().parents[4] / "adapters" / "vllm" / "verity_vllm"
 #: Every copy, by its file and the function holding it: the record it fills.

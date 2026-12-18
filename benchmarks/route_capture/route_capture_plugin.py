@@ -15,7 +15,7 @@ on each recording rank (ROUTECAP_RANKS) writes under ROUTECAP_OUT:
   profiler around ``capture_model``): the custom ops and ATen calls inside the graphs, at every captured size;
 - ``engine.rank<R>.json``, the runner's configuration (model, cache, scheduler, parallel and compilation) and versions;
 - ``inventory.rank<R>.json``, the loaded model's modules with their kernel attributes, the device facts vLLM answers and the
-  process-wide kernel switches (`verity_vllm.engine.meta_inventory.rank_inventory`), what a capture map's selections are
+  process-wide kernel switches (`verity_vllm.compiler.frontend.meta_inventory.rank_inventory`), what a capture map's selections are
   checked against.
 
 Recording never raises into vLLM: an error goes to ``errors.rank<R>.log`` and the step runs on.
@@ -291,7 +291,7 @@ def recorder(runner: Any, cfg: Mapping[str, Any]) -> Recorder | None:
         except Exception:  # noqa: BLE001
             rec.error("engine record")
         try:
-            from verity_vllm.engine.meta_inventory import rank_inventory
+            from verity_vllm.compiler.frontend.meta_inventory import rank_inventory
 
             (rec.out / f"inventory.rank{rank}.json").write_text(json.dumps(rank_inventory(runner), indent=1, default=str))
         except Exception:  # noqa: BLE001
@@ -421,7 +421,7 @@ def register() -> None:
     cfg = config()
     if cfg is None or _INSTALLED:
         return
-    from verity_vllm.engine.hooks import Hooks, OnImport
+    from verity_vllm.recorder.hooks import Hooks, OnImport
 
     hooks = Hooks(tag="route-capture")
     Path(cfg["out"]).mkdir(parents=True, exist_ok=True)

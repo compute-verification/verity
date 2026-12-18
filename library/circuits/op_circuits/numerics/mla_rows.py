@@ -39,7 +39,7 @@ _FLASHMLA_PROVENANCE = {
     "captured_utc": _FLASHMLA_IDS["captured_utc"],
     "cases": "decode swa, c4, c128, lone, batch and edge at the token's SPLITS; every gathered workspace row; the prefill cases at "
              "the token's NP (16 heads padded to 64, the 128-token window, the sink)",
-    "tests": ["tests/program/test_flashmla.py, tests/program/test_flashmla_prefill.py (the twins against registry.flashmla and "
+    "tests": ["tests/circuits/test_flashmla.py, tests/circuits/test_flashmla_prefill.py (the twins against registry.flashmla and "
               "registry.flashmla_prefill)",
               "tests/program/test_kernel_self_check.py (each row kernel against its Definition)",
               "tests/check/test_sampled_replay_mla_rows.py (each row kernel on spec-text statics against its Definition)"],
@@ -63,13 +63,13 @@ _BLOCK_NORM_PROVENANCE = {
     "gap": "no probe launch of _fused_q_kv_rmsnorm_kernel: the reduction tree is the PTX's, pinned on the device only by committed "
            "rows; the kv norm (N 512, a power of two, so either epilogue) only by the re-judge's sampled kv rows (306 a rank, all "
            f"equal, {_Q_NORM_IDS['kv_rows'][0]} and {_Q_NORM_IDS['kv_rows'][1]})",
-    "model": "tests/program/test_dsa_norm.py::test_block_definition_matches_the_ptx_model (the Definition against a model of that "
+    "model": "tests/circuits/test_dsa_norm.py::test_block_definition_matches_the_ptx_model (the Definition against a model of that "
              "PTX and SASS at the served (N, BLOCK, WARPS) = (1536, 2048, 8) and (512, 2048, 8), and four other blocks)",
     "related": f"glm53_fused_rmsnorm_capture ({entry('glm53_fused_rmsnorm_capture', (9, 0))['art']}): the same "
                "tl.sum lowering at the unmasked four-warp block (DsaRMSNorm_v1, TritonBlockRMSNorm_v1{N, N, 4, EPS}) in GLM-5.3's "
                "_fused_norm_rope_kernel",
     "tests": ["tests/properties/test_dsv4_q_norm_commit.py (the Definition and the row kernel against the committed rows)",
-              "tests/program/test_dsa_norm.py (the Definition against the PTX model)",
+              "tests/circuits/test_dsa_norm.py (the Definition against the PTX model)",
               "tests/program/test_kernel_self_check.py (each row kernel against its Definition)",
               "tests/check/test_sampled_replay_mla_rows.py (each row kernel on spec-text statics against its Definition)"],
     "definitions": "library/circuits/op_circuits/registry/dsa_norm.py (the reference; the twin is checked against it, never the other way round)",

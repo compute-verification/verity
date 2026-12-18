@@ -19,7 +19,7 @@ import pytest
 from verity import build as K
 from verity.protocols.proof.spot.verifier import parties as SP
 from verity_cli import run as R
-from verity_vllm.inputs import serves
+from verity_vllm import serves
 
 ROOT = Path(R.ROOT)
 CONFIG = ROOT / "benchmarks" / "runs" / "remote.toml"

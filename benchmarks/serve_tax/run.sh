@@ -224,7 +224,7 @@ SERVE_VLLM=${SERVE_VLLM:-d9105ea80}
 if [ "$SERVE_VLLM" = d9105ea80 ]; then
   [ -d /workspace/cp/venv312 ] && venv=/workspace/cp/venv312 || venv=/workspace/venv312   # a dc node's, else a pod's
 else
-  venv=$(SERVE_VLLM=$SERVE_VLLM OUT= bash "$here/../../adapters/vllm/verity_vllm/ops/vllm_env.sh" | tail -n 1)
+  venv=$(SERVE_VLLM=$SERVE_VLLM OUT= bash "$here/../../adapters/vllm/ops/vllm_env.sh" | tail -n 1)
   [ -n "$venv" ] || { echo "serve-tax: no environment for SERVE_VLLM=$SERVE_VLLM"; exit 2; }
   # what this build compiles (vLLM's graphs, DeepGEMM and autotune files, FlashInfer's JIT, Triton) goes to caches of its
   # own under its environment: the node's, which the pin's engines read, get no file from it

@@ -6,7 +6,7 @@ is `SparseMlaHead_v1`), a head's `SparseMlaHeadBlock_v1` chain (`chain_rows`, ea
 per split) and its end `SparseMlaHeadEnd_v1` (`head_end_rows`).  The blocks are `derived_rows.attn_block` over
 q = [q_rope | q_nope], k = [k_pe | kv_c] and v = [kv_c | 0] (`AttnBlock_v4`'s steps, which `SparseMlaBlock_v1` restates), the step
 `tc_dot16_hopper` and the inverse `fa3_inv_sum`; the captures' fast path, checked word for word against the Definitions in
-`tests/program/test_sparse_mla_split.py`.  A row whose dot reads a non-finite operand is flagged and never claimed exact
+`tests/circuits/test_sparse_mla_split.py`.  A row whose dot reads a non-finite operand is flagged and never claimed exact
 (`attn_block`'s ``nonfinite``)."""
 from __future__ import annotations
 

@@ -127,16 +127,16 @@ def test_no_file_reaches_past_the_public_interface():
 
 
 def test_the_scan_sees_each_form():
-    text = ("import verity_vllm.engine.hooks\nfrom verity_vllm import LLM, protocols\n"
-            "def f():\n    from verity_vllm.engine.env import apply_target\n"
-            "importlib.import_module('verity_vllm.llm')\npytest.importorskip('verity_vllm.config')\nX = 'verity_vllm.llm:LLM'\n"
+    text = ("import verity_vllm.recorder.hooks\nfrom verity_vllm import LLM, protocols\n"
+            "def f():\n    from verity_vllm.recorder.env import apply_target\n"
+            "importlib.import_module('verity_vllm.llm')\npytest.importorskip('verity_vllm.dispatch.config')\nX = 'verity_vllm.llm:LLM'\n"
             "subprocess.run([sys.executable, '-m', 'verity_vllm.pipeline.cli'])\nY = 'python -m verity_vllm.pipeline.cli run'\n"
             "import verity_flock\nM = ModuleType('verity_vllm.not_an_import')\n")
     got = {(s.module, s.name) for s in sites_in("x.py", text)}
-    assert got == {("verity_vllm.engine.hooks", None), ("verity_vllm", "LLM"), ("verity_vllm.protocols", None),
-                   ("verity_vllm.engine.env", "apply_target"), ("verity_vllm.llm", None), ("verity_vllm.config", None),
+    assert got == {("verity_vllm.recorder.hooks", None), ("verity_vllm", "LLM"), ("verity_vllm.protocols", None),
+                   ("verity_vllm.recorder.env", "apply_target"), ("verity_vllm.llm", None), ("verity_vllm.dispatch.config", None),
                    ("verity_vllm.llm", "LLM"), ("verity_vllm.pipeline.cli", None)}
     assert {(s.module, s.line) for s in sites_in("x.sh", "set -e\npython -m verity_vllm.pipeline.cli run\n")} == {
         ("verity_vllm.pipeline.cli", 2)}
     assert all((ROOT / d).is_dir() for d in DIRS) and all((ROOT / f).is_file() for f in NOT_SCANNED)
-    assert is_public(Site("x.py", 1, "verity_vllm", "LLM")) and not is_public(Site("x.py", 1, "verity_vllm.engine.build", None))
+    assert is_public(Site("x.py", 1, "verity_vllm", "LLM")) and not is_public(Site("x.py", 1, "verity_vllm.replay.build", None))

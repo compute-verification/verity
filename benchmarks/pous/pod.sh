@@ -186,7 +186,7 @@ if [ "$IMPL" = vllm-gpu ]; then
   if [ "$(cat "$W/impl.sha" 2>/dev/null)" != "$SHA" ]; then
     rm -rf "$W/impl" && mkdir -p "$W/impl" && tar -xf "$I/impl.tar" -C "$W/impl" && echo "$SHA" > "$W/impl.sha" || exit 3
   fi
-  (cd "$W/impl/integrations/vllm" && bash verity_vllm/ops/pod_bootstrap.sh --cpu --cases QWEN05 --out "$O/bootstrap") \
+  (cd "$W/impl/integrations/vllm" && bash adapters/vllm/ops/pod_bootstrap.sh --cpu --cases QWEN05 --out "$O/bootstrap") \
     > "$O/bootstrap.log" 2>&1 || { tail -30 "$O/bootstrap.log"; exit 3; }
   PY=${VENV:-/workspace/venv312}/bin/python
   CUDA_HOME=${CUDA_HOME:-$(python3 benchmarks/kernels/machine.py toolkit)} || { echo "no CUDA toolkit (machine.py, above)"; exit 3; }

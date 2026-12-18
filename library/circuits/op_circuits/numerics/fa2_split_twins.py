@@ -2,7 +2,7 @@
 at FA2's multiplier), `Fa2Combine_v1` (`combine_rows`), `Fa2AttentionHeadSplit_v1` (`head_split_rows`, at NS = 1
 `AttentionHead_v5`) and `Fa2AttentionSplit_v1` (`attention_rows`).  The blocks are `derived_rows.attn_block` with `rescale_only`
 (`AttnBlock_v5`'s steps); the Match's fast path, checked word for word against the Definitions and their Boolean versions in
-`tests/program/test_fa2_split.py`.  A row whose dot reads a non-finite operand is flagged and never claimed exact (`attn_block`'s
+`tests/circuits/test_fa2_split.py`.  A row whose dot reads a non-finite operand is flagged and never claimed exact (`attn_block`'s
 ``nonfinite``)."""
 from __future__ import annotations
 

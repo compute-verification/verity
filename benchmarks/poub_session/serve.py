@@ -410,8 +410,8 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("one session a process: a NodeMemory serves one session")
     a.out.mkdir(parents=True, exist_ok=True)
 
-    from verity_vllm import messages
-    from verity_vllm.engine.build import hooked
+    from verity_vllm.base import messages
+    from verity_vllm.replay.build import hooked
     from verity.protocols.run import schemes
 
     serving = provers()

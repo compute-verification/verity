@@ -7,7 +7,7 @@ CIRCUIT_CHECK.json is `circuit-check`'s report over class G's Definitions (its `
 there is registered, and it passes when it has no failures.
 
 Each step is evaluated at one tensor-parallel rank as the class G decoder writes its launch
-(`verity_vllm.program.predict.step_needs`): every Definition it calls with its calls, and each refusal counted in place of
+(`verity_vllm.compiler.step_needs`): every Definition it calls with its calls, and each refusal counted in place of
 what it refuses. A Definition call is a proof block here. The step's engine facts class G doesn't run (graphs, a padded
 launch, a prefix hit, its limits) are counted by tokens beside them. vLLM's kernel warm-up, which runs before serving through
 the same `execute_model`, is left out and counted (`warmup`).
@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from routes import ranks, steps
-from verity_vllm.program.predict.step_needs import Need, StepNeeds, workload_phi
+from verity_vllm.compiler.step_needs import Need, StepNeeds, workload_phi
 
 #: what closes each refusal: a Definition (circuits), a kernel capture or a deterministic kernel (kernels), serving (vllm)
 OWNERS = {"no capture": "kernels", "unregistered": "circuits", "fails circuit-check": "circuits", "no kind": "circuits",

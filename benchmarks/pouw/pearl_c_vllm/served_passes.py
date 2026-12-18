@@ -563,7 +563,7 @@ def verify(args: argparse.Namespace) -> int:
 def arm(args: argparse.Namespace) -> int:
     from verity_bench.vllm import arms as A
     from verity_bench.vllm import presets as P
-    from verity_vllm import messages as M
+    from verity_vllm.base import messages as M
 
     picked = pearl_c_arm(P.resolve_spec(args.spec), args.arm)
     scheme = M.named(picked.protocols[0])

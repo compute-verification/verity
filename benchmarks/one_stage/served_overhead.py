@@ -23,7 +23,7 @@ send, first-token and done times on the client's monotonic clock. Per load, from
 - ``client_time_to_first_token_s``: the mean over requests that streamed a token of send to first token;
 - ``client_tokens_per_s``: those tokens over that span.
 
-The engine's is its own step trace, ``advice_trace.jsonl`` (`verity_vllm.engine.step_trace`), which `serve-openai`
+The engine's is its own step trace, ``advice_trace.jsonl`` (`verity_vllm.recorder.step_trace`), which `serve-openai`
 writes with the Commit on or off: each request's arrival at the scheduler and each executed step's output, stamped with the
 server's wall clock, and the tokens each step emitted. A busy period of the trace runs from an arrival with nothing in
 flight to the step that finishes the last request in flight. A load is one client load: the busy periods whose first

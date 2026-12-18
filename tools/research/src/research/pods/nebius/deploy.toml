@@ -1157,7 +1157,7 @@ owner = "infra"
 # stores nothing
 [[file]]
 path = "/workspace/custody/adapters/vllm/verity_vllm/pipeline/private_names.json"
-src = "adapters/vllm/verity_vllm/pipeline/private_names.json"
+src = "adapters/vllm/verity_vllm/base/private_names.json"
 nodes = ["vy-nebius-2", "vy-nebius-cpu-4"]
 owner = "infra"
 

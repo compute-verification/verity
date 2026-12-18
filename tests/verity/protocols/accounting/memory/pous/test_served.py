@@ -114,7 +114,7 @@ def test_no_weight_outlives_its_call_and_no_registered_tensor_is_kept_alive(monk
 
 def every_event(values) -> tuple:
     """One of each `verity.hooks.EVENTS`, in a served run's order: whatever the adapter can hand a subscriber of a hook,
-    whose dispatch reads only the hook (`verity_vllm.messages.Exchange.emit`)."""
+    whose dispatch reads only the hook (`verity_vllm.base.messages.Exchange.emit`)."""
     pool = torch.zeros(2 * 2 * 16 * 64, dtype=torch.float16)
     got = (H.Declared("card", {"eager": True}, (POUS.name,), {"pous": S.settings(POUS, {})}),
            H.RegisteredValues(values, operands={n: i for i, (n, _) in enumerate(values)}),

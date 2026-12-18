@@ -74,7 +74,7 @@ finish inside one served window. The parts, in the order they run:
   carried to the next window, so a replay block never crosses one. A scheduler that caches prefixes commits the
   same rows; it is refused only with history tables, which hold a request's latent rows from position 0, where a
   request served from the cache computes none before its hit's end.
-- **The schedule** (`verity_vllm/engine/step_trace.py`). The in-process engine core records what the scheduler decided
+- **The schedule** (`verity_vllm/recorder/step_trace.py`). The in-process engine core records what the scheduler decided
   at every step: each arrival, each step's rows in the model runner's order with their first positions and lengths,
   preemptions, cache hits and finishes. Recording changes nothing the engine does. The schedule reaches an audit as
   advice: `verity_vllm/pipeline/advice_windows.py` commits an advice's encoding as hiding rows, with only their root
@@ -85,7 +85,7 @@ finish inside one served window. The parts, in the order they run:
   its served engine id, prompt, sampling inputs and seed right before the step it arrived before, and lets the
   scheduler decide the rest as it did. It then compares its own step trace and every sampled token with the served
   ones, and `replay.json` says where they differ.
-- **What keeps it bit for bit.** Both sides run the engine profile of `verity_vllm/engine/env.py`, which gives each
+- **What keeps it bit for bit.** Both sides run the engine profile of `verity_vllm/recorder/env.py`, which gives each
   switch's reason: Model Runner V2, the engine core in-process, Inductor's reduction tiling fixed. Both run with
   `PYTHONHASHSEED=0` and request ids not randomized, because the scheduler iterates sets of request ids. A model whose
   sparse attention selects positions by a top-k over more keys than it keeps is served and replayed with the
@@ -147,7 +147,7 @@ Imports point down a fixed layer order, with `pipeline` at the top and `config` 
 ## Running
 
 `uv sync --all-packages --extra torch-cpu` installs it with CPU-only torch. The `torch` extra is the CUDA build, and
-vLLM serves only on a GPU node, whose runtime `verity_vllm/ops/pod_bootstrap.sh` builds; it records the environment's
+vLLM serves only on a GPU node, whose runtime `adapters/vllm/ops/pod_bootstrap.sh` builds; it records the environment's
 path for this user (`${XDG_STATE_HOME:-$HOME/.local/state}/verity-bench/venv`, which the benchmarks' `env.sh` reads), and
 `--record-venv PATH` records one a machine bootstrapped before it already has. The tools read their inputs
 relative to this directory, so run them from here. The suite runs from its own directory, remotely like every suite

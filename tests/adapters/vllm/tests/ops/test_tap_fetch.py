@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-OPS = Path(__file__).resolve().parents[5] / "adapters" / "vllm" / "verity_vllm" / "ops"
+OPS = Path(__file__).resolve().parents[5] / "adapters" / "vllm" / "ops"
 TAPS = {"pod_router_tap.sh": ("RT", "ROUTER-TAP-FAIL", "csrc/cuda_compat.h")}
 CURL = """#!/bin/bash
 echo "$*" >> "$CALLS"

@@ -1,7 +1,7 @@
 """The fused-MoE expert GEMM's twin (`registry.fp8_moe`: `MoeExpertFp8BlockCoordinate(W)_v1`, and `_v3` with its `DOT`), vectorised
 over one (token, expert) pair's output columns with `derived_rows`'s k32 e4m3 step, core's sm_120 one or sm_90's MMAv2 one as its two
 k16 instructions, and the twin of the activation between the two launches
-(`SiluMulFp8BlockQuant_v1`) over whole rows.  The scalar Definitions are the reference; tests/program/test_fp8_moe.py checks these
+(`SiluMulFp8BlockQuant_v1`) over whole rows.  The scalar Definitions are the reference; tests/dispatch/test_fp8_moe.py checks these
 twins against them word for word, and the H200 capture (tests/properties/glm53_block_fp8_capture_gpu.py) checks the kernels' words
 against them."""
 from __future__ import annotations

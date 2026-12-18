@@ -546,7 +546,7 @@ def step_runner(execute: Callable[..., Any], steps: Steps,
                 capturing: Callable[[], bool] = lambda: _capturing()) -> Callable[..., Any]:
     """A model runner's ``execute_model`` between `Steps.begin` and `Steps.end` on a step that scheduled tokens,
     outside a capture and a dummy run: the step's index is its place among them, as the step trace's
-    (`verity_vllm.engine.step_trace`)."""
+    (`verity_vllm.recorder.step_trace`)."""
     def execute_model(self: Any, scheduler_output: Any, *args: Any, **kwargs: Any) -> Any:
         tokens = int(getattr(scheduler_output, "total_num_scheduled_tokens", 0) or 0)
         counted = bool(tokens) and not kwargs.get("dummy_run") and not capturing()

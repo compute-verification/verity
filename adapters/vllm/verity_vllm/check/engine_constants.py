@@ -124,7 +124,7 @@ def _engine_constant(field: str, live: str, shape: list[int], bits: int, ck: Che
                        "sources": [f"engine:Fp8KVCacheMethod.create_weights (KVCacheScaleParameter torch.tensor(-1.0) at the model dtype -> {wdt}), kv_cache_dtype=auto"],
                        "rule": f"engine constant: Fp8KVCacheMethod loader placeholder == {wdt} -1.0 sentinel in the declared width (no kv scale in the checkpoint; kv_cache_dtype auto -- read by no kernel; F-fp8-PIN1/PIN2)"}
     if ENGINE_ROTARY_RE.search(field):
-        from verity_vllm.program import model as analytic
+        from verity_vllm.models import model as analytic
         try:
             C, _prov = analytic.config_of(ck.config)
             inv = analytic._inv_freq(C)                      # raises NotImplementedError for a rope_scaling type without a table

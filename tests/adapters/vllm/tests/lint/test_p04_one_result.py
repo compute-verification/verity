@@ -23,7 +23,7 @@ from . import _ratchet as R
 
 NAME = "p04_one_result"
 RULE = "P4 (one result type, one verdict)"
-VERDICT_ALLOWED: tuple[str, ...] = ("verity_vllm.records",)
+VERDICT_ALLOWED: tuple[str, ...] = ("verity_vllm.base.records",)
 G_TOKEN = re.compile(r"(?<![A-Z0-9])G[1-8](?![0-9])")
 G_LEADING = re.compile(r"^\W*(G[1-8])(?![0-9])")
 REASONY = re.compile(r"(?i)(reason|\bwhy\b|detail|message|\bmsg\b|\bnote|explan|\bcause|diagnos)")

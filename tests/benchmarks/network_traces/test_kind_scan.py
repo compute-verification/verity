@@ -182,8 +182,8 @@ def test_dirs_files_are_the_pieces():
 
 #: a served run's registered compiler as `prove_path.py compiler` prints it (`prove_path.compiler_doc`)
 COMPILER = {"name": "verity-vllm/capped/v1", "digest": "0a" * 64, "cap_bits": L_A,
-            "inner": {"name": "verity_vllm.program.predict.steps.compile_steps", "digest": "0b" * 64},
-            "served": {"name": "verity_vllm.program.predict.steps.compile_steps", "digest": "0b" * 64},
+            "inner": {"name": "verity_vllm.compiler.steps.compile_steps", "digest": "0b" * 64},
+            "served": {"name": "verity_vllm.compiler.steps.compile_steps", "digest": "0b" * 64},
             "transfer_gates": ["kv"], "default_seed": 0,
             "phi": {"schema": "phi/v1", "model": {"repo": "unsloth/Llama-3.2-1B", "revision": "95" * 20, "hf_config": None},
                     "target": {"gpu": "H200"}, "tp": 1, "sampling": {"kind": "greedy"},

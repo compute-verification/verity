@@ -66,8 +66,8 @@ LLAMA32_1B = "unsloth/Llama-3.2-1B"
 
 def pinned(repo: str) -> dict:
     """The configuration the adapter serves the pinned checkpoint `repo` at, read from its config.json of record."""
-    from verity_vllm.engine.profiles import dense_generic as DG
-    from verity_vllm.program.model import config_of
+    from verity_vllm.models import dense_generic as DG
+    from verity_vllm.models.model import config_of
     revision = next(str(e["revision"]) for e in DG.checkpoint_entries(DG.MANIFEST) if e.get("repo") == repo)
     return config_of(DG.pinned_hf_config(repo, revision))[0] | {"model": repo}
 

@@ -51,7 +51,7 @@ untraced = [
 # package imports (`research.store.tool`, `research.telemetry.source_identity`) and the store CLI that `store_io` starts for a
 # fetch and `records.data` starts as `python -m research` (its `__main__`), and the run fixture
 # tests/regression/test_attempt_resolution.py resolves. Test-only: tests/pipeline checks the fixtures
-# this package registers and the demo's stored workload (adapters/vllm/tools/served_run/workloads/SHA256SUMS); tests/program/test_fp8_moe.py replays the Hopper e4m3 k32 step's pinned vectors (under `verity`);
+# this package registers and the demo's stored workload (adapters/vllm/tools/served_run/workloads/SHA256SUMS); tests/dispatch/test_fp8_moe.py replays the Hopper e4m3 k32 step's pinned vectors (under `verity`);
 # tests/engine's int8 tests run benchmarks/ppl's int8 steps as their oracle;
 # tests/store/test_poub_session.py runs the remote session's prover and verifier (`store.remote`), and the verifier
 # imports lean_verifier.py, challengers.py and store_layout.py; the in-process gate (tests/protocol_options/challenger_host.py)
@@ -65,7 +65,7 @@ untraced = [
 # `spot-verifier` and test_poub_session.py `poub-verifier`.
 # The root ruff.toml is what ruff.toml extends, and tests/lint/test_ruff_vllm.py reads its selection.
 # op_circuits is a suite of its own, which this suite's directory leaves out; the package imports it throughout.
-# The package imports the PyTorch adapter (adapters/torch/verity_torch) throughout, and tests/program/test_inputs.py reads its
+# The package imports the PyTorch adapter (adapters/torch/verity_torch) throughout, and tests/circuits/test_inputs.py reads its
 # rules' sources.
 # tests/tools/test_served_run.py reads `run.sh bindings`' output for the configurations in benchmarks/runs/ with `verity run`'s reader.
 # tests/protocols/test_pous_served.py runs the memory attester, which reads the configuration hashes the verity command

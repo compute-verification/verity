@@ -37,34 +37,34 @@ LAYER = {
     "verity_vllm.acquire": "acquire",
     "verity_vllm.protocols": "acquire",                 # installs beside the taps; imports engine.hooks, commit, config
     "verity_vllm.protocols.linear": "engine",                  # the linear site on vLLM's layers; imports only messages, engine.hooks, errors
-    "verity_vllm.observe": "observe|commit",
+    "verity_vllm.replay": "observe|commit",
     "verity_vllm.commit": "observe|commit",
     "verity_vllm.engine": "engine",
     "verity_vllm.query": "query|correspondence",
     "verity_vllm.correspondence": "query|correspondence",
     "verity_vllm.program": "program",
     "op_circuits": "program",                        # the served circuits' Definitions, held to P9 as they stood
-    "verity_vllm.program.predict": "pipeline",                         # the Program ahead of time: imports pipeline, check, acquire, engine
+    "verity_vllm.compiler": "pipeline",                         # the Program ahead of time: imports pipeline, check, acquire, engine
     "verity_vllm.engine.collectives": "collectives",
-    "verity_vllm.config": "config",
+    "verity_vllm.dispatch.config": "config",
     "verity_vllm.target_family": "config",                     # -> config.py
-    "verity_vllm.engine.profiles.engine_pin": "config",        # the checkpoint pins; imports nothing from verity_vllm
-    "verity_vllm.engine.profiles.vllm_build": "config",        # the pinned vLLM build; imports nothing from verity_vllm
-    "verity_vllm.engine.profiles.row_ids": "config",           # the row-id grammar; imports nothing from verity_vllm
-    "verity_vllm.engine.profiles.cards": "config",             # the GPU card files a target reads; imports options, engine_pin
-    "verity_vllm.program.frontend.protocol_set": "config",     # the protocol-set grammar; imports nothing from verity_vllm
-    "verity_vllm.check.workloads": "config",                   # the workloads table; imports only settings, options, engine_pin
-    "verity_vllm.engine.hooks": "core",                        # the patch owner; imports nothing from verity_vllm
-    "verity_vllm.engine.env": "core",                          # the vLLM env pins; imports nothing from verity_vllm
-    "verity_vllm.settings": "core",                            # the environment's registry; imports nothing from verity_vllm
-    "verity_vllm.gc_tuning": "core",                           # the offline processes' GC thresholds; imports only settings
-    "verity_vllm.log": "core",                                 # the logger; imports nothing from verity_vllm
-    "verity_vllm.messages": "core",                            # the schemes' exchange; imports only settings
+    "verity_vllm.models.engine_pin": "config",        # the checkpoint pins; imports nothing from verity_vllm
+    "verity_vllm.dispatch.vllm_build": "config",        # the pinned vLLM build; imports nothing from verity_vllm
+    "verity_vllm.dispatch.row_ids": "config",           # the row-id grammar; imports nothing from verity_vllm
+    "verity_vllm.dispatch.cards": "config",             # the GPU card files a target reads; imports options, engine_pin
+    "verity_vllm.dispatch.protocol_set": "config",     # the protocol-set grammar; imports nothing from verity_vllm
+    "verity_vllm.models.workloads": "config",                   # the workloads table; imports only settings, options, engine_pin
+    "verity_vllm.recorder.hooks": "core",                        # the patch owner; imports nothing from verity_vllm
+    "verity_vllm.recorder.env": "core",                          # the vLLM env pins; imports nothing from verity_vllm
+    "verity_vllm.base.settings": "core",                            # the environment's registry; imports nothing from verity_vllm
+    "verity_vllm.replay.gc_tuning": "core",                           # the offline processes' GC thresholds; imports only settings
+    "verity_vllm.base.log": "core",                                 # the logger; imports nothing from verity_vllm
+    "verity_vllm.base.messages": "core",                            # the schemes' exchange; imports only settings
     "verity_vllm.commit.challenge": "core",                    # -> verity.commitments.randomness; imports nothing from verity_vllm
-    "verity_vllm.records": "core",                             # the typed stage records; imports nothing else from verity_vllm
-    "verity_vllm.errors": "core",                              # the one Refused; imports nothing from verity_vllm
-    "verity_vllm.options": "core",                             # the subcommands' options; imports nothing from verity_vllm
-    "verity_vllm.engine.served_seed": "core",                  # the served seed rule's functions; imports only engine.hooks
+    "verity_vllm.base.records": "core",                             # the typed stage records; imports nothing else from verity_vllm
+    "verity_vllm.base.errors": "core",                              # the one Refused; imports nothing from verity_vllm
+    "verity_vllm.base.options": "core",                             # the subcommands' options; imports nothing from verity_vllm
+    "verity_vllm.recorder.served_seed": "core",                  # the served seed rule's functions; imports only engine.hooks
 }
 
 #: the packages a tree may not hold: placed where present

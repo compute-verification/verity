@@ -3049,7 +3049,7 @@ PREFLIGHT_FILES = {
     "tests/tools/research/test_pythonpath.py": _invariant("BROKEN_REAL_ROOTS", 3),
     "tests/test_no_wall_clock.py": _invariant("WALL_CLOCK", 1),
     "tests/adapters/vllm/tests/lint/test_p03_one_evaluator.py": _invariant("VLLM_LINT", 5),
-    "tests/adapters/vllm/tests/program/test_frontend_adapter_imports.py": _invariant("UNLISTED_IMPORT", 5),
+    "tests/adapters/vllm/tests/compiler/frontend/test_frontend_adapter_imports.py": _invariant("UNLISTED_IMPORT", 5),
     "tests/adapters/vllm/tests/test_no_dead_modules.py": ("from pathlib import Path\n\nROOT = Path(__file__).resolve().parents[4]\n\n\n"
                                                           "def test_no_new_dead_modules():\n"
                                                           "    assert not (ROOT / 'DEAD_MODULE').exists()\n\n\n"
@@ -3473,12 +3473,12 @@ def test_the_preflight_runs_the_vllm_adapters_boundary_tests_outside_its_lint_di
     from research.queue import MarkOnly, StoreLabels, ready
 
     _preflight_main(world)
-    world.gh.put(2, h2 := world.change({"adapters/vllm/verity_vllm/program/frontend/targets.py": "", "UNLISTED_IMPORT": ""}),
+    world.gh.put(2, h2 := world.change({"adapters/vllm/verity_vllm/dispatch/targets.py": "", "UNLISTED_IMPORT": ""}),
                  ready=False)
     assert ready(world.gh, world.store, 2, "lane-2", MarkOnly(), preflight=_preflight(world)) == 1
     err = capsys.readouterr().err
     group = f"{posixpath.commonpath(Q.VLLM_BOUNDARY_TESTS)}/ ({len(Q.VLLM_BOUNDARY_TESTS)} files)"
-    assert f"the invariant tests in {group} fail" in err and "FAILED tests/program/test_frontend_adapter_imports.py" in err, err
+    assert f"the invariant tests in {group} fail" in err and "FAILED tests/compiler/frontend/test_frontend_adapter_imports.py" in err, err
     assert StoreLabels(world.store, log=world.logs.append).ready(2, h2) is False and _no_worktree_left(world)
 
 

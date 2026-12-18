@@ -41,14 +41,14 @@ from verity.circuits.layout import FunctionCall
 from verity.circuits.refs import Refs, runs
 from verity.circuits.types import Tuple as TupleT
 
-from verity_vllm.check.fold_sources import _EXTRA_NORM_SOURCES as _EXTRA_NORM_SOURCES
-from verity_vllm.check.fold_sources import _LAYER_FIELDS as _LAYER_FIELDS
-from verity_vllm.check.fold_sources import _NP as _NP
-from verity_vllm.check.fold_sources import _WEIGHT_FIELDS as _WEIGHT_FIELDS
-from verity_vllm.check.fold_sources import DEFAULT_COS_SIN as DEFAULT_COS_SIN
-from verity_vllm.check.fold_sources import HF_GLOB as HF_GLOB
-from verity_vllm.check.fold_sources import Snapshot as Snapshot
-from verity_vllm.check.fold_sources import (
+from verity_vllm.replay.fold_sources import _EXTRA_NORM_SOURCES as _EXTRA_NORM_SOURCES
+from verity_vllm.replay.fold_sources import _LAYER_FIELDS as _LAYER_FIELDS
+from verity_vllm.replay.fold_sources import _NP as _NP
+from verity_vllm.replay.fold_sources import _WEIGHT_FIELDS as _WEIGHT_FIELDS
+from verity_vllm.replay.fold_sources import DEFAULT_COS_SIN as DEFAULT_COS_SIN
+from verity_vllm.replay.fold_sources import HF_GLOB as HF_GLOB
+from verity_vllm.replay.fold_sources import Snapshot as Snapshot
+from verity_vllm.replay.fold_sources import (
     SnapshotStore,
     WeightSource,
     _extent,
@@ -56,20 +56,20 @@ from verity_vllm.check.fold_sources import (
     fold_log,
     load_profile,
 )
-from verity_vllm.check.fold_sources import (
+from verity_vllm.replay.fold_sources import (
     _extra_norm_layer_fields as _extra_norm_layer_fields,
 )
-from verity_vllm.check.fold_sources import _f16_words_to_bf16 as _f16_words_to_bf16
-from verity_vllm.check.fold_sources import (
+from verity_vllm.replay.fold_sources import _f16_words_to_bf16 as _f16_words_to_bf16
+from verity_vllm.replay.fold_sources import (
     _layernorm_family_fields as _layernorm_family_fields,
 )
-from verity_vllm.check.fold_sources import _moe_layer_fields as _moe_layer_fields
-from verity_vllm.check.fold_sources import _qkv_neox_permute as _qkv_neox_permute
-from verity_vllm.check.fold_sources import _storage_indices as _storage_indices
-from verity_vllm.check.fold_sources import hf_safetensors_glob as hf_safetensors_glob
+from verity_vllm.replay.fold_sources import _moe_layer_fields as _moe_layer_fields
+from verity_vllm.replay.fold_sources import _qkv_neox_permute as _qkv_neox_permute
+from verity_vllm.replay.fold_sources import _storage_indices as _storage_indices
+from verity_vllm.replay.fold_sources import hf_safetensors_glob as hf_safetensors_glob
 from op_circuits.registry import b1
-from verity_vllm.observe.fold.fold import FoldResult
-from verity_vllm.program.frontend.rules.family import (
+from verity_vllm.replay.fold.fold import FoldResult
+from verity_vllm.compiler.frontend.rules.family import (
     expand_leaves,
     match_program,
     node_leaf_id,

@@ -12,7 +12,7 @@ from verity import build as K
 from verity.channel import Refused
 from verity_cli import run as R
 from verity_cli import served_table as T
-from verity_vllm.inputs import serves
+from verity_vllm import serves
 
 ROOT = Path(__file__).resolve().parents[4]
 REMOTE = ROOT / "benchmarks" / "runs" / "remote.toml"

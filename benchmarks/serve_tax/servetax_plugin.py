@@ -3,7 +3,7 @@
 directory its files go to, ``private``, the directory on the node for its files that hold request values (`_kept`:
 ``private``/server/), ``window_s``, and a true value for each change), every V1 scheduler built in the process gets
 
-- ``record``: the scheduler's step trace (`verity_vllm.engine.step_trace.StepTrace`, the recorder serve-openai uses), its
+- ``record``: the scheduler's step trace (`verity_vllm.recorder.step_trace.StepTrace`, the recorder serve-openai uses), its
   records stamped with the wall clock and written by a thread of its own to ``private``/server/``step_trace.PID.jsonl``;
 - ``ids``: `ServedIds`, each request's prompt ids and the ids it was served, a line a request when it finishes, written
   by a thread of its own to ``private``/server/``ids.PID.jsonl``: what a replay of a pass is given and compared with
@@ -219,7 +219,7 @@ class RecordModes:
         return timed
 
     def trace(self, trace: Any) -> None:
-        from verity_vllm.engine import step_trace as ST
+        from verity_vllm.recorder import step_trace as ST
 
         record, emit, emit_step = trace._record_step, trace._emit, trace._emit_step
 
@@ -323,8 +323,8 @@ def edges_of(core: Any, cfg: Mapping[str, Any], clock: Callable[[], float] = tim
     rank takes its own where it lies (`ranks_take`). Either hashes the KV pool once here, at the engine's first step, so
     that the hash kernels are built before the first edge and its pause is only the edge's."""
     import boundary as B
-    from verity_vllm.engine.hooks import Hooks
-    from verity_vllm.engine.step_trace import StepTrace
+    from verity_vllm.recorder.hooks import Hooks
+    from verity_vllm.recorder.step_trace import StepTrace
 
     sched = core.scheduler
     trace = next((x for x in getattr(sched, "_verity_servetax", ()) if isinstance(x, StepTrace)), None)
@@ -510,8 +510,8 @@ def _edge_step(orig: Callable[[Any], Any], cfg: Mapping[str, Any]) -> Callable[[
 def install(sched: Any, cfg: Mapping[str, Any]) -> list[Any]:
     """The changes ``cfg`` names on one scheduler, innermost first: the step trace, then the served ids, each request's
     hold to its length and the idle reset, the tokens' commit and the boundary commitment."""
-    from verity_vllm.engine.hooks import Hooks
-    from verity_vllm.engine.step_trace import StepTrace
+    from verity_vllm.recorder.hooks import Hooks
+    from verity_vllm.recorder.step_trace import StepTrace
 
     out = Path(cfg["out"])
     pid = os.getpid()
@@ -606,7 +606,7 @@ def register() -> None:
     cfg = config()
     if cfg is None or _PLUGIN:
         return
-    from verity_vllm.engine.hooks import Hooks
+    from verity_vllm.recorder.hooks import Hooks
     from vllm.v1.core.sched.scheduler import Scheduler
 
     if cfg.get("autotune"):

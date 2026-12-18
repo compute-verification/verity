@@ -1,5 +1,5 @@
 """The evidence tree (`op_circuits.evidence`): one canonical file a run at `<property>/<card>/<run>.json`, keyed by
-the capture or probe with the card it ran on under it, and every art id whole; `tests/adapters/vllm/tests/program/test_evidence_read.py`
+the capture or probe with the card it ran on under it, and every art id whole; `tests/adapters/vllm/tests/circuits/test_evidence_read.py`
 holds every file cited."""
 from __future__ import annotations
 
