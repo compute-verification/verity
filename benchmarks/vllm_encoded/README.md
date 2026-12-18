@@ -15,7 +15,7 @@ uv run tools/check/suites.py benchmarks/vllm_encoded
 On the CPU it checks the arms, the layouts against the word codecs' references, the KV-append capture's references and
 the step spans' accounting. It writes no result. On a GPU, `verity-bench vllm` runs an arm below and writes its record
 (`benchmarks/harness/README.md`), and `bash benchmarks/vllm_encoded/stack.sh` with `MODE` one of `paged`, `splits`,
-`window`, `rekey` and `serve` runs the encoded stack's gates and arms on one GPU, writing to `$RESEARCH_RUN_DIR/out`.
+`window` and `rekey` runs the encoded stack's gates on one GPU, writing to `$RESEARCH_RUN_DIR/out`.
 
 ## Arms
 
@@ -34,5 +34,4 @@ cost. Every other arm is an ablation and measures cost only.
 Each arm's settings, the SM partition and what the gate's credit requires are in `bench_arm.py`, and the spans' parts
 in `step_spans.py`. `paged.cu` and `paged.py` are PoUB's prover's
 (`verity/protocols/accounting/memory/poub/prover/word_codec/`), which `stack.sh` and
-`benchmarks/harness/setup/vllm_encoded.sh` build there. Nothing in the tree builds `ve.cu`: `serve.py` loads a build of
-it from `--lib`.
+`benchmarks/harness/setup/vllm_encoded.sh` build there. Nothing in the tree builds `ve.cu`: `kernels.py` loads a build of it.

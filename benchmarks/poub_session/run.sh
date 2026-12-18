@@ -66,63 +66,29 @@
 # differs; 1, every session; one word a session, as 0,1 with PLAN=P,P, the same plan twice on one registration, first
 # under today's rule and then under refresh, which refresh_result.py writes side by side as one result.
 #
-# SERVE makes the prover vLLM serving under the audit, on one leased GPU in vLLM's venv (VLLM_PY, default the first
-# there of NODE_WORKSPACE/jobs/venv312/bin/python and NODE_WORKSPACE/venv312/bin/python, NODE_WORKSPACE default
-# /workspace; its `verity-vllm` launcher beside it), this tree's verity_vllm first on its path; PY then defaults to
-# that venv where the fill's is not there. SERVE=tiny serves one session a store, from one line:
-#
-#   RESEARCH_RUN_DIR=DIR ROLE=both SERVE=tiny bash benchmarks/poub_session/run.sh            # a node with one free GPU
-#
-# ROLE=both runs the verifier beside the prover; the audit's is ROLE=verifier on its own machine with SESSIONS=1,
-# then ROLE=prover PORT=... SERVE=... here. SERVE=tiny runs `serve.py --connect`: the vLLM tests' tiny Llama, PLAN serve
-# (the default) or servedrop:K. SERVE=row, a row's Commit under the audit, is refused by name: the row is deleted.
-#
-# A served line, in order, with everything before its lease done without a GPU:
-#   1. refuses (exit 3) what cannot run: a PLAN that is not a served one, windows that do not fit the run (below);
-#   2. ROLE=both: builds the Lean verifier (LEAN_EXE, naming another, is refused), starts the verifier on VERIFIER_CPUS
-#      and goes on once it listens;
-#   3. takes the lease and runs the prover on PROVER_CPUS, with OMP_NUM_THREADS and MKL_NUM_THREADS their count
-#      (defaults: this process's cores, under ROLE=both the last quarter the verifier's and the rest the prover's);
-#   4. says how the session ended in one line, `remote session verdict: ...` (out/verdict.txt), and exits with its
-#      code (Exit, below). ROLE=both leaves no verifier behind: it waits VERIFIER_WAIT_S (default 180) for its
-#      verifier to end after the prover, then stops it, its process group by its id; after a prover that ended red
-#      it first opens and drops one connection to PORT, which a verifier still waiting for its prover ends at.
-#      ROLE=prover, whose verifier is not its own, opens and drops that connection too when its prover ends red
-#      after taking the lease (KEEP_VERIFIER=1: not), so a verifier started by hand does not listen on.
-#
-# A served session's windows are the verifier's wall clock and its passes the run's engine steps, so the two must fit:
-# windows that outlast the run end the session rejected only when the whole run is over, and a window shorter than a
-# pass is rejected with no root. PASS_MS (default 500) states the milliseconds from one pass to the next, an engine
-# step and the CPU's read of every registered block; a rejected session's verdict line says what its passes took.
-# Without WINDOW_MS the windows are derived (`serve.py --fit`): WINDOWS (default 3) of four passes each. A WINDOW_MS the line states is
-# checked by the same sum, and refused where it cannot fit. JITTER_MS defaults to ten passes: a serving prover's
-# calibration states no pass time, so the jitter, allowed each way, is the whole allowance for the pass in flight at
-# a boundary, and the last window closes twice that long after its boundary. Under ROLE=prover the windows are the
-# verifier's line's: state the same WINDOWS and WINDOW_MS here to have them checked, or ask `serve.py --fit` before
-# starting the verifier.
+# SERVE=node runs the prover's engines in vLLM's venv (VLLM_PY, default the first there of
+# NODE_WORKSPACE/jobs/venv312/bin/python and NODE_WORKSPACE/venv312/bin/python, NODE_WORKSPACE default /workspace); PY
+# then defaults to that venv where the fill's is not there. ROLE=both runs the verifier beside the prover; the audit's
+# is ROLE=verifier on its own machine, then ROLE=prover PORT=... SERVE=node here.
 #
 # The lease is `gpu-lease`: GPU_LEASE names the program, else the one on PATH, else
 # NODE_WORKSPACE/pouw/infra/bin/gpu-lease, else this tree's (tools/research/src/research/pods/sh/gpu_lease.sh). GPU
 # names the cards it may take (--on), and NOWAIT=1 takes them only if they are free now (exit 75 otherwise) instead
-# of queueing; a served line with both also ends 75 where a compute process is on those cards, one that took them
-# without the lease, asked before anything is built and again before the lease. A served line declares the cores at
+# of queueing. A SERVE=node line declares the cores at
 # work while its lease is held to a lease program whose text names --cores: PROVER_CPUS and, under ROLE=both,
 # VERIFIER_CPUS, which the lease counts with every other lease's against the node's CPU quota (75 where they pass
-# it under NOWAIT=1); to a program that names none it declares none, and says so. A served line's CUDA_HOME defaults
-# to the machine's toolkit at the CUDA version V the prover's torch is built for (13.0 where it has no torch), and is
-# refused (exit 3) where the machine lists none at V or its nvcc is not V's major version; any other line's to the
+# it under NOWAIT=1); to a program that names none it declares none, and says so. CUDA_HOME defaults to the
 # machine's toolkit at 13.0. ROLE=prover takes PORT; ROLE=both and
 # ROLE=verifier pick one nothing listens on when it is not stated. Scratch is under TMPDIR (default /tmp), removed
 # at exit.
 #
-# Exit: 0 every session accepted (SERVE=tiny: the prover's record says so and, under ROLE=both, the
-#     verifier's too; under ROLE=prover the verdict is the verifier's line's, and this code only the prover's word);
-#   3 refused before anything ran: a parameter, a path, windows that cannot fit, no verifier on PORT (and
+# Exit: 0 every session accepted;
+#   3 refused before anything ran: a parameter, a path, no verifier on PORT (and
 #     ROLE=verifier's own code for a registration it refused);
 #   4 a build failed (nvcc, the Lean verifier);
-#   5 SERVE=tiny and ROLE=both SERVE=node: the prover ended 0 beside a verifier that ended red or with no
+#   5 ROLE=both SERVE=node: the prover ended 0 beside a verifier that ended red or with no
 #     accepted session on record;
-#   6 SERVE=tiny and ROLE=both SERVE=node: a session was not accepted: the verifier rejected it, or it
+#   6 ROLE=both SERVE=node: a session was not accepted: the verifier rejected it, or it
 #     failed where the prover's record says (the verdict line has both);
 #   75 no lease: gpu-lease's, or NOWAIT=1's for a card with a process on it (124, gpu-lease's too: the lease's MAXMIN
 #     ended the prover);
@@ -135,8 +101,8 @@
 # program that takes --cores. PACED (K:T_MS:DRAWS:WINDOWS a session of PLAN, `verifier.py --paced`) and PACE_PASS_MS
 # make the sessions paced; ROLE=both SERVE=node, the node's session on this machine with its verifier and a local
 # challenger beside it, defaults them to 1:1000:2773:7 (seven stretches of a second, a live coin a pass) and 0 (the
-# pass its calibration measured), builds the Lean verifier before the lease, as a served line does, and ends by the
-# verdict line. The verifier reads the audited node's figures, its HBM and host DRAM among them, from FIGURES, by default out/figures.json, which `sheets.py NODE_KIND`
+# pass its calibration measured), builds the Lean verifier before the lease, and ends by the
+# verdict line (`verdict.py`). The verifier reads the audited node's figures, its HBM and host DRAM among them, from FIGURES, by default out/figures.json, which `sheets.py NODE_KIND`
 # writes, NODE_KIND a node file's name (ROLE=both on a GPU: the node file of this machine's card). The north-star run,
 # the verifier on a second node's CPUs:
 #
@@ -164,14 +130,10 @@ case ${ROLE:-} in
   *) echo "ROLE is verifier or prover (both only to test these scripts on one machine), not '${ROLE:-}': the verifier" \
        "runs on a machine the developer doesn't control, so there is no default"; exit 3 ;;
 esac
-# SERVED: tiny, a session this script serves whole (its windows fitted, its verifier under ROLE=both, its verdict)
-SERVED=
 [ "$ROLE" = verifier ] && unset SERVE
 case ${SERVE:-} in
   '' | node) ;;
-  tiny) SERVED=$SERVE ;;
-  row) refuse "SERVE=row is deleted with the row's Commit (verity-vllm row, epoch resolve): SERVE=tiny or SERVE=node serves under the audit" ;;
-  *) refuse "SERVE is tiny, row or node, not $SERVE" ;;
+  *) refuse "SERVE is node, not $SERVE" ;;
 esac
 WS=${NODE_WORKSPACE:-/workspace} RS=benchmarks/poub_session
 ENV_DIR=${ENV_DIR:-$WS/pouw/fill-out/pous/work/pous-bench}
@@ -185,27 +147,15 @@ PY=${PY:-$(first_of -x "$ENV_DIR/gpu312-torch2.14.0-cu130/bin/python" ${VPY:+"$V
   refuse "no torch venv: PY is not set, and $ENV_DIR/gpu312-torch2.14.0-cu130/bin/python is not there"
 [ -x "$PY" ] || refuse "PY=$PY is not an executable"
 export PY PYTORCH_CUDA_ALLOC_CONF=${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}
-if [ -z "${CUDA_HOME:-}" ] && [ -n "$SERVED" ]; then
-  # the machine's toolkit at the CUDA version the prover's torch is built for (13.0 where it has no torch to ask)
-  TV=$("$VPY" -c 'import torch; print(torch.version.cuda or "")' 2> /dev/null)
-  TM=${TV%%.*}
-  CUDA_HOME=$(python3 benchmarks/kernels/machine.py toolkit "${TV:-13.0}") ||
-    refuse "no CUDA toolkit ${TV:-13.0}: CUDA_HOME is not set, and the machine's record lists none (machine.py, above)"
-  # the Commit's collector is built by torch's JIT, which checks no nvcc against the CUDA torch is built for
-  NV=$("$CUDA_HOME/bin/nvcc" --version 2> /dev/null | sed -n 's/.*release \([0-9]*\)\..*/\1/p')
-  [ -z "$TM" ] || [ "$NV" = "$TM" ] || refuse "the vLLM venv's torch is built for CUDA $TM, and $CUDA_HOME's nvcc is" \
-    "CUDA ${NV:-unknown}: install a CUDA $TM toolkit and state CUDA_HOME"
-fi
 export CUDA_HOME=${CUDA_HOME:-$(python3 benchmarks/kernels/machine.py toolkit 13.0)}
 export PATH=$CUDA_HOME/bin:$(dirname "$PY"):$PATH
-[ -n "$SERVED" ] && . adapters/vllm/ops/cuda_headers.sh && cuda_headers "$VPY"
 [ -x "$HOME/.elan/bin/lake" ] && export PATH="$HOME/.elan/bin:$PATH"
 B=$(mktemp -d "${TMPDIR:-/tmp}/remote-session.XXXXXX") || exit 3
 SV= # ROLE=both's verifier of a served session, a process group of its own
 trap '[ -n "$SV" ] && kill -- "-$SV" 2> /dev/null; rm -rf "$B"' EXIT
 export B RS GIB=${GIB:-16}
 # The codec a card's session registers and its kv.so is built for: CODEC, default the deployed one, read here from
-# the codec's module and written nowhere in this script (CPU= and SERVE=tiny default to p512/k2 below). kv.cu's build fixes the width and masking, the registration's key the
+# the codec's module and written nowhere in this script (CPU= defaults to p512/k2 below). kv.cu's build fixes the width and masking, the registration's key the
 # rounds. p1024 squares by FOLD 6 as the paged build does (benchmarks/vllm_encoded/stack.sh's KVDEFS); p512 is kv.cu's
 # plain build. Each build of the session's kv.so reads KV_DEFS, node.sh's too.
 DEPLOYED=$("$PY" -c 'from verity.protocols.accounting.memory.poub.verifier import codec; print(codec.DEFAULT.name)') ||
@@ -217,7 +167,7 @@ case $CARD_CODEC in
   *) KV_DEFS= ;;
 esac
 export KV_DEFS
-if [ "$ROLE" != verifier ] && [ -z "${CPU:-}" ] && [ "${SERVE:-}" != tiny ]; then
+if [ "$ROLE" != verifier ] && [ -z "${CPU:-}" ]; then
   [ -n "$KV_DEFS" ] || refuse "CODEC=$CARD_CODEC: a card's session is built at p1024/kK/masked or p512/kK, K from 2 to 8"
 fi
 [ -z "${LEAN_EXE:-}" ] || refuse "LEAN_EXE names a Lean verifier of the caller's: the session's is the one" \
@@ -243,34 +193,6 @@ fi
 if [ -n "${SERVE:-}" ]; then
   export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HOME=${HF_HOME:-$WS/hf} PATH=$(dirname "$VPY"):$PATH
   export PYTHONPATH=$PWD/adapters/vllm:$PWD/adapters/torch:$PWD/tools/config:$PWD/verity/protocols/proof/flock/prover/python:$PWD${PYTHONPATH:+:$PYTHONPATH}
-fi
-if [ -n "$SERVED" ]; then
-  PLAN=${PLAN:-serve}
-  case $SERVED:$PLAN in
-    tiny:serve) ;;
-    tiny:servedrop:*) [[ ${PLAN#servedrop:} =~ ^[0-9]+$ ]] || refuse "PLAN=$PLAN: servedrop:K withholds the first K blocks appended" ;;
-    tiny:*) refuse "PLAN=$PLAN is not a plan of a served session: SERVE=tiny takes serve or servedrop:K" ;;
-  esac
-  [ "${SESSIONS:-1}" = 1 ] || refuse "SESSIONS=$SESSIONS: a served store serves one session"
-  FIT=()
-  # the windows: the verifier's under ROLE=prover, so only a pair this line states is checked there
-  PASS_MS=${PASS_MS:-500}
-  if [ "$ROLE" = both ] || { [ -n "${WINDOWS:-}" ] && [ -n "${WINDOW_MS:-}" ]; }; then
-    FIT+=(${WINDOWS:+--windows "$WINDOWS"} ${WINDOW_MS:+--window-ms "$WINDOW_MS"})
-  fi
-  FITTED=$("$PY" $RS/serve.py --fit --pass-ms "$PASS_MS" "${FIT[@]}") || { echo "run.sh: ${FITTED:-serve.py --fit failed}"; exit 3; }
-  [ "$ROLE" = both ] && read -r WINDOWS WINDOW_MS <<< "$FITTED"
-  JITTER_MS=${JITTER_MS:-$((10 * PASS_MS))}
-  # cores: this process's, the last quarter to ROLE=both's verifier and the rest to the prover; with one core, both on it
-  read -r VC PC < <("$PY" -c '
-import os, sys
-c = sorted(os.sched_getaffinity(0))
-v = max(1, len(c) // 4) if sys.argv[1] == "both" else 0
-print(",".join(map(str, c[-v:] if v else c)), ",".join(map(str, c[:len(c) - v] or c)))' "$ROLE")
-  VERIFIER_CPUS=${VERIFIER_CPUS:-$VC} PROVER_CPUS=${PROVER_CPUS:-$PC}
-  THREADS=$(unset OMP_NUM_THREADS OMP_THREAD_LIMIT; taskset -c "$PROVER_CPUS" nproc) ||
-    refuse "PROVER_CPUS=$PROVER_CPUS are not cores this process may run on"
-  export OMP_NUM_THREADS=${OMP_NUM_THREADS:-$THREADS} MKL_NUM_THREADS=${MKL_NUM_THREADS:-$THREADS}
 fi
 if [ "${SERVE:-}" = node ]; then
   # cores: this process's, the first quarter to the engines, under ROLE=both the last quarter to the verifier, the rest
@@ -405,9 +327,6 @@ else
   LF=$PWD/tools/research/src/research/pods/sh/gpu_lease.sh
   LP=(bash "$LF")
 fi
-# A served line's lease holds the card: where GPU_LEASE names the tool, a row's Commit would ask for one of its own
-# (`verity_vllm.pipeline.gpu_lease`).
-[ -n "$SERVED" ] && unset GPU_LEASE
 WAIT=(--wait)
 [ -n "${NOWAIT:-}" ] && WAIT=()
 LEASE=("${LP[@]}" "${GPUS:-1}" "${WAIT[@]}" ${GPU:+--on "$GPU"} ${TIMED:+--timed} --max-min "${MAXMIN:-30}")
@@ -423,71 +342,13 @@ if [ -n "${SERVE:-}" ] && [ ${#LEASE[@]} -gt 0 ]; then
 fi
 [ ${#LEASE[@]} -gt 0 ] && LEASE+=(--)
 export CPU=${CPU:-} CODEC=${CODEC:-p512/k2}
-card_free() { # NOWAIT=1 with GPU: 75 where a compute process is on those cards, one that took them without the lease
-  [ -n "${NOWAIT:-}" ] && [ -n "${GPU:-}" ] && [ ${#LEASE[@]} -gt 0 ] || return 0
-  local apps
-  apps=$(nvidia-smi -i "$GPU" --query-compute-apps=pid --format=csv,noheader) ||
-    { echo "run.sh: NOWAIT=1: nvidia-smi can't say what runs on GPU $GPU"; return 75; }
-  [ -z "$apps" ] || { echo "run.sh: NOWAIT=1: GPU $GPU is not free: $(wc -l <<< "$apps") compute process(es) on it"; return 75; }
-}
-if [ -n "$SERVED" ]; then
-  card_free || exit 75
-  drop_connection() { # a verifier still waiting for its prover ends at a connection opened and dropped
-    (exec 3<> "/dev/tcp/127.0.0.1/$PORT") 2> /dev/null
-  }
-  RUN=("$VPY" $RS/serve.py --connect "127.0.0.1:$PORT" --out "$O" --plan "$PLAN" --codec "$CODEC")
-  REC=$O/serve.json
-  if [ "$ROLE" = both ]; then
-    lean_exe
-    set -m # a process group of its own: stopping it stops its Lean verifier and its check workers with it
-    taskset -c "$VERIFIER_CPUS" "$PY" verity/protocols/accounting/memory/poub/verifier/poub_session/verifier_process.py --host 127.0.0.1 \
-      "${VERIFY[@]}" --lean-exe "$LEAN" "${VA[@]}" < /dev/null > "$O/verifier.log" 2>&1 &
-    SV=$!
-    set +m
-    until grep -q '^verifier: listening' "$O/verifier.log"; do
-      if ! kill -0 "$SV" 2> /dev/null; then
-        wait "$SV"; W=$?
-        SV=
-        tail -20 "$O/verifier.log"
-        refuse "the verifier ended $W before it listened on $PORT"
-      fi
-      sleep 0.2
-    done
-  fi
-  P=0
-  card_free || P=$?
-  if [ $P = 0 ]; then
-    "${LEASE[@]}" taskset -c "$PROVER_CPUS" "${RUN[@]}" > "$O/prover.log" 2>&1; P=$?
-    tail -20 "$O/prover.log"
-  fi
-  W=
-  if [ "$ROLE" = both ]; then
-    [ $P = 0 ] || drop_connection
-    for ((k = 0; k < ${VERIFIER_WAIT_S:-180} * 5; k++)); do
-      kill -0 "$SV" 2> /dev/null || break
-      sleep 0.2
-    done
-    if kill -0 "$SV" 2> /dev/null; then
-      echo "run.sh: the verifier (process group $SV) was still running ${VERIFIER_WAIT_S:-180} s after its prover ended: stopped"
-      kill -- "-$SV" 2> /dev/null
-    fi
-    wait "$SV"; W=$?
-    SV=
-    tail -20 "$O/verifier.log"
-  elif [ $P != 0 ] && [ $P != 75 ] && [ -z "${KEEP_VERIFIER:-}" ]; then
-    drop_connection
-  fi
-  "$PY" $RS/serve.py --verdict --out "$O" --prover-rc "$P" ${W:+--verifier-rc "$W"} --record "$REC" --window-ms "$WINDOW_MS" |
-    tee "$O/verdict.txt"
-  exit "${PIPESTATUS[0]}"
-fi
 if [ -n "${SERVE:-}" ]; then
   export VPY
   "${LEASE[@]}" bash $RS/node.sh > "$O/prover.log" 2>&1; P=$?
   tail -20 "$O/prover.log"
   [ "$ROLE" = both ] || exit $P
   W=$(cat "$B/verifier.rc" 2> /dev/null)
-  "$PY" $RS/serve.py --verdict --out "$O" --prover-rc "$P" --verifier-rc "${W:-0}" --record "$O/prover.json" |
+  "$PY" $RS/verdict.py --out "$O" --prover-rc "$P" --verifier-rc "${W:-0}" --record "$O/prover.json" |
     tee "$O/verdict.txt"
   exit "${PIPESTATUS[0]}"
 fi

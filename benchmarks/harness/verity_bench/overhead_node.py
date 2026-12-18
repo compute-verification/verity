@@ -154,8 +154,7 @@ def write_result(run_dir: Path, run_id: str, out: Path, record: str, ok: bool, d
     """The run's `result.json`, started afresh and written by the kit's writer, which stamps each measurement with the
     run, the commit and the host: what ran (`fingerprint`), `record` as its measurement file, each of `measured` (the kit
     writer's arguments), and last the validation, with `record` as its evidence. `measurements` are entries a caller
-    wrote whole, held as given ahead of the writer's: serving cost's (`benchmarks/serve_tax`), until it writes them
-    through the kit's writer."""
+    wrote whole, held as given ahead of the writer's."""
 
     rel = os.path.relpath(out / record, run_dir)
     (run_dir / kit.RESULT).unlink(missing_ok=True)

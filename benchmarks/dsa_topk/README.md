@@ -90,7 +90,6 @@ the step numbered as the step trace numbers it (a step that scheduled tokens, ou
 wrapper of the model runner's `execute_model`; the drafter's forwards count in their step. At a step's start and end
 the counters are copied into pinned host memory on the device's stream and the line is written once the end's copy has
 landed, at a later step's end; nothing waits on the device but the process's exit.
-`serve_tax` sets it beside each arm's step traces and joins the two by step (`serve_tax.topk_counts`).
 
 ## Using it
 
@@ -133,8 +132,8 @@ mode's fallback was reached.
 passes of `MODES` (the bisecting pass as `present`, the refining one as `cut`, `canonical`'s `sort_row` as `sorted`) a call over the pin's kernel, on random values and on a
 near miss and the pin's overflow planted on `shift32`: at decode, `cooperative_topk` at `definition`'s shapes; at
 prefill, `top_k_per_row_prefill` on causal rows, 2,048 to 8,192 rows over 16,384 to 32,768 keys. It writes
-`units.jsonl` in the form `benchmarks/prod_repro/priced.py`'s `units` reads (`--prefill-units` at prefill shapes) and a
-result of kind `dsa-topk-units/v1`, its fingerprint naming the shapes, passed only where `priced.units` itself reads a
+`units.jsonl` and a
+result of kind `dsa-topk-units/v1`, its fingerprint naming the shapes, passed only where `units.table` reads a
 time of each pass at every shape with no row failed and with every row failed, every pass's output is
 `reference_rows`', and every planted row reached its fallback.
 `stress.py plugin`, run from a site directory under `VERITY_DSA_TOPK=canonical`, loads the plugin as vLLM does and calls

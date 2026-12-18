@@ -338,7 +338,7 @@ EJECTOR = "ci"
 #: a `regenerate` line's why after a records run's launch placed nothing (`vqueue.Regenerate.unplaced`): not "started", so its
 #: starts (`Past.regenerated`), which two of in infra refuse, leave it out
 UNPLACED_AGAIN = "launched again: its last launch placed nothing"
-#: a lock commit's trailer naming the files it regenerated (`vqueue_records.lock_message`, which post_train reads alike)
+#: a lock commit's trailer naming the files it regenerated (`vqueue_records.lock_message`)
 REGENERATED_RE = re.compile(r"^Regenerated: \S", re.M)
 #: the most first-parent commits a candidate's walk reads above its base
 WALK = 64

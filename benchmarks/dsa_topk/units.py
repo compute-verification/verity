@@ -1,18 +1,17 @@
-"""`stress.py units`: each pass's device time a call at decode or prefill shapes, in the lines `priced.units` reads,
+"""`stress.py units`: each pass's device time a call at decode or prefill shapes, in the lines `table` reads,
 and the run's result. Needs no torch: `stress.py` hands it a timer."""
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 from pathlib import Path
 from typing import Callable
 
 KIND = "dsa-topk-units/v1"
-#: `dsa_topk.MODES`' passes by the names `priced.units` reads
+#: `dsa_topk.MODES`' passes by the names `table` reads
 PASSES = {"canonical-bisect": "present", "canonical-refine": "cut", "canonical": "sorted"}
-#: the canonical selectors (``canonical-ext``) by the name `priced.units` reads, timed where a build is given: they
+#: the canonical selectors (``canonical-ext``) by the name `table` reads, timed where a build is given: they
 #: replace the selector, so they keep no row counters and reach no fallback
 EXT = ("canonical-ext", "ext")
 #: by shape set: the rows and the longest row's keys timed, the values' distributions, and the one the forced
@@ -23,7 +22,6 @@ SHAPES = {
     "prefill": ((2048, 4096, 8192), (16384, 32768), ("randn", "bf16", "shift8", "shift32")),
 }
 FORCED_ON, FORCED = "shift32", ("missed", "overflow")
-PRICED = Path(__file__).resolve().parents[1] / "prod_repro" / "priced.py"
 
 #: (values, rows, keys, forced or None) -> a line's timed fields: unforced, ``fast_us`` and for each pass ``ok``,
 #: ``us``, ``added_us`` and ``per_call``; forced, ``copy_us`` and for each pass ``ok``, ``one_call`` and ``us``
@@ -43,22 +41,56 @@ def lines(shapes: str, timer: Timer) -> list[dict]:
     return out
 
 
+def table(path: Path) -> dict:
+    """Each timed pass's device time a call over the fast kernel's, in µs, by (rows, keys): ``base`` where no row failed
+    and ``failed`` where every row failed, less ``base``, each (lo, hi); refused without the present pass and where a
+    pass has times of one kind only."""
+    out = _timed(path)
+    if "present" not in out:
+        raise SystemExit(f"{path}: no present times with and without a failed row")
+    if half := [p for p in _timed(path, partial=True) if p not in out]:
+        raise SystemExit(f"{path}: {', '.join(half)} times of one kind only, with no failed row or with every row failed")
+    return out
+
+
+def _timed(path: Path, partial: bool = False) -> dict:
+    base: dict = {p: {} for p in (*PASSES.values(), EXT[1])}
+    whole: dict = {p: {} for p in base}
+    for line in path.read_text().splitlines():
+        r = json.loads(line)
+        if "error" in r:
+            continue
+        shape = (r.get("rows"), r.get("keys"))
+        if "dist" in r:
+            for p in (p for p in base if p in r):
+                c = r[p]["per_call"]
+                if not any(c.get(k) for k in ("rows_bisected", "rows_refined", "rows_flagged")):
+                    base[p].setdefault(shape, []).append(r[p]["added_us"])
+        elif r.get("forced") in FORCED:
+            for p in (p for p in whole if p in r):
+                whole[p].setdefault(shape, []).append(r[p]["us"])
+    out = {}
+    for p in base:
+        b = {s: (min(v), max(v)) for s, v in base[p].items()}
+        f = {s: (max(0.0, min(v) - b[s][1]), max(v) - b[s][0]) for s, v in whole[p].items() if s in b}
+        if (b and f) or (partial and (base[p] or whole[p])):
+            out[p] = {"base": b, "failed": f}
+    return out
+
+
 def problems(path: Path, shapes: str) -> list[str]:
-    """What keeps `path` from pricing every shape of `shapes`, by `priced.units` itself; a pass whose output is not
+    """What keeps `path` from pricing every shape of `shapes`, by `table` itself; a pass whose output is not
     `reference_rows`', whose counters count no row longer than k (every row timed is) and a forced line whose pass
     reached no fallback are each one."""
-    spec = importlib.util.spec_from_file_location("priced", PRICED)
-    priced = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(priced)
     try:
-        table = priced.units(path)
+        timed = table(path)
     except SystemExit as ex:
         return [str(ex)]
     rows, keys, _ = SHAPES[shapes]
     want = {(r, n) for r in rows for n in keys}
-    out = [f"{p}: no times" for p in PASSES.values() if p not in table]
+    out = [f"{p}: no times" for p in PASSES.values() if p not in timed]
     out += [f"{p} {part}: no time at {sorted(want - set(t[part]))}"
-            for p, t in table.items() for part in ("base", "failed") if want - set(t[part])]
+            for p, t in timed.items() for part in ("base", "failed") if want - set(t[part])]
     for r in map(json.loads, path.read_text().splitlines()):
         what = f"{r.get('forced') or r.get('dist')} at {r['rows']} x {r['keys']}"
         if EXT[1] in r and not r[EXT[1]]["ok"]:
@@ -86,12 +118,12 @@ def write(out: Path, result: Path, shapes: str, timed: list[dict], device: str) 
     detail = (f"{len(timed)} lines at {shapes} shapes, rows {rows} over keys {keys}, the passes "
               f"({', '.join(f'{m} as {p}' for m, p in passes.items())}) on random values ({', '.join(values)}) and "
               f"on forced failures ({', '.join(FORCED)}) planted on {FORCED_ON}: "
-              + ("; ".join(bad) if bad else "priced.units reads every shape"))
+              + ("; ".join(bad) if bad else "table reads every shape"))
     result.write_text(json.dumps({
         "schema": "research/result/v0.1", "kind": KIND, "run_id": result.parent.name,
         "workload_fingerprint": {"benchmark": "dsa_topk", "mode": "units", "shapes": shapes, "device": device},
         "measurements": [], "measurement_files": [rel], "artifacts": [rel],
-        "validation": {"status": "failed" if bad else "passed", "checker": "stress.py units (priced.units)",
+        "validation": {"status": "failed" if bad else "passed", "checker": "stress.py units (table)",
                        "detail": detail, "evidence": [rel]}}, indent=1) + "\n")
     print(detail, flush=True)
     return not bad

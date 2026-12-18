@@ -3003,7 +3003,7 @@ def test_a_suite_is_lent_only_with_its_fixtures_and_build_sources_as_they_are(tm
 
 
 def test_the_runner_names_suites_by_the_layout_rule_of_the_tree_it_is_in(tmp_path):
-    """post_train runs another tree's `suites.py` with its own interpreter: the suites are named by that tree's
+    """A run over another tree runs its `suites.py` with its own interpreter: the suites are named by that tree's
     `research.suite_layout`, not by the research the interpreter imports."""
     root = tmp_path / "tree"
     _env_workspace(root, {"a": "def test_a():\n    pass\n"})

@@ -623,13 +623,3 @@ def periods(gamma: float, gpus: int, window_s: float, world_flop_per_year: float
                 "world_flop": world, "world_gates": world * gates_per_flop}
 
     return {"share": share, "window": at(window_s / 3600)} | {name: at(hours) for name, hours in PERIODS_H.items()}
-
-
-
-def paired(scheme: Sequence[float], stock: Sequence[float], confidence: float = 0.95) -> dict:
-    """`kit.paired` by this module's name, which serving cost's `benchmarks/serve_tax` calls and checks until it calls
-    `kit.paired`. The kit is imported on the call, so this file still loads alone by its path."""
-
-    from verity_bench import kit
-
-    return kit.paired(scheme, stock, confidence)

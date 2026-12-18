@@ -75,10 +75,10 @@ class Engine:
                                             f"{dict(header.libraries)}")
         os.environ.update(configuration.environment)
         os.environ[pins.BATCH_INVARIANT] = "1" if configuration.mode is Mode.BATCH_INVARIANT else "0"
-        arguments = _arguments(configuration)
+        settings = arguments(configuration)
         from vllm import LLM
 
-        self.llm = LLM(**{**arguments, **REPLAY})
+        self.llm = LLM(**{**settings, **REPLAY})
         self._build = configuration.build.vllm
         self._layout: Layout | None = None
         self._kept: tuple[Mapping[Moment, np.ndarray | Refused], ...] = ()
@@ -178,7 +178,9 @@ class Engine:
         return [value for _, _, value in out]
 
 
-def _arguments(configuration: Configuration) -> dict[str, Any]:
+def arguments(configuration: Configuration) -> dict[str, Any]:
+    """vLLM's engine arguments for ``configuration``: its engine settings, checkpoint, ranks, KV format and drafting,
+    without its capture sizes. Refused ``configuration-malformed`` for an engine setting vLLM has no argument for."""
     from vllm.engine.arg_utils import EngineArgs
 
     c = configuration
