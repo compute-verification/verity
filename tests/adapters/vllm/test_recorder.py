@@ -245,7 +245,8 @@ def test_the_header_states_the_devices_pins_and_settings() -> None:
     c = CONFIGURATION
     major, minor = int(c.card.arch[3:-2]), int(c.card.arch[-2])
     pins = P.required(c.build.vllm, R.PINS, H.SITES)
-    facts = [(r, c.card.drivers[0], major, minor, c.card.sms, pins, c.build.selectors) for r in reversed(range(c.world))]
+    device = A.Device(name=c.card.drivers[0], capability=(major, minor), sms=c.card.sms)
+    facts = [(r, device, pins, c.build.selectors) for r in reversed(range(c.world))]
     e, mode = c.engine, NS(name=c.engine["compilation_config"]["mode"])  # type: ignore[index]
     core = NS(scheduler=None, collective_rpc=lambda f, args: facts, vllm_config=NS(
         speculative_config=NS(method="mtp", num_speculative_tokens=c.drafting.tokens) if c.drafting else None,
@@ -261,10 +262,10 @@ def test_the_header_states_the_devices_pins_and_settings() -> None:
     got = T.header(c, core, environ, built, API, R.PINS, H.SITES)  # type: ignore[arg-type]
     assert got.pins == pins and "HOME" not in got.environment and len(got.devices) == c.world
     A.served(A.parse(A.write(got)), c, pins)  # type: ignore[arg-type]
-    facts[3] = (*facts[3][:6], None)
+    facts[3] = (*facts[3][:3], None)
     with pytest.raises(Refused, match="build-mismatch: the ranks armed the canonical top-k selectors of sources "):
         T.header(c, core, environ, built, API, R.PINS, H.SITES)  # type: ignore[arg-type]
-    facts[3] = (*facts[3][:6], c.build.selectors)
+    facts[3] = (*facts[3][:3], c.build.selectors)
     with pytest.raises(Refused, match="setting-mismatch"):
         A.served(T.header(c, core, {**environ, "NCCL_P2P_DISABLE": "1"}, built, API, R.PINS, H.SITES), c, ())  # type: ignore[arg-type]
     for dtype in ("fp8_e5m2", "fp8_ds_mla"):

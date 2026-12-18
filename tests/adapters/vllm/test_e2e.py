@@ -26,7 +26,7 @@ from verity.circuits.types import RecordType
 from verity.commitments.periods import interface as I
 
 from verity_vllm import adapter as M
-from verity_vllm.advice import Arrive, Boundary, Header, Sampling, Span, Step
+from verity_vllm.advice import Arrive, Boundary, Device, Header, Sampling, Span, Step
 from verity_vllm.compiler.circuit import Instance, ReplayBlock
 from verity_vllm.compiler.plan import (EMPTY, Advised, CallId, Carry, Constant, Output, StepPlan, Tokens,
                                         Weights, plan_step, registered)
@@ -255,8 +255,8 @@ class ToyApi(V2Runner):
     def commit(self) -> str:
         return BUILD[:9]
 
-    def device(self, worker: Any) -> tuple[str, int, int, int]:
-        return "Toy GPU", 0, 0, 4
+    def device(self, worker: Any) -> Device:
+        return Device(name="Toy GPU", capability=(0, 0), sms=4)
 
 
 API = ToyApi()

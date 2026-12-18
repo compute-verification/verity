@@ -7,8 +7,8 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
-from ..advice import Sampling
-from ..configuration import Configuration, KvFormat, Setting
+from ..advice import Device, Sampling
+from ..configuration import Configuration, Drafting, KvFormat, Setting
 from ..errors import Refused
 
 if TYPE_CHECKING:
@@ -20,10 +20,10 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, kw_only=True)
 class Served:
-    """What an engine core serves with, as the header states it; ``drafting`` the method and tokens a step."""
+    """What an engine core serves with, as the header states it."""
 
     kv_format: KvFormat
-    drafting: tuple[str, int] | None
+    drafting: Drafting | None
     capture_sizes: tuple[int, ...]
     engine: Mapping[str, Setting]
 
@@ -93,8 +93,8 @@ class VllmApi(Protocol):
         """The installed vLLM's commit as it reports it. Refused ``build-mismatch`` where it reports none."""
         ...
 
-    def device(self, worker: Any) -> tuple[str, int, int, int]:
-        """In a worker: its GPU's name, capability major and minor, and SM count."""
+    def device(self, worker: Any) -> Device:
+        """In a worker: its GPU."""
         ...
 
     def rank(self, worker: Any) -> int: ...

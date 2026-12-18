@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Literal
 
 from .. import advice
 from ..advice import Arrive, Boundary, Close, Device, Finish, Header, Span, Step
-from ..configuration import Configuration, Drafting, Mode
+from ..configuration import Configuration, Mode
 from ..errors import Refused
 from ..pins import Pin
 from ..store import Layout
@@ -34,10 +34,10 @@ def versions(configuration: Configuration, api: VllmApi) -> Mapping[str, str]:
 
 
 def rank_facts(worker: Any, api: VllmApi, build: str, named: Sequence[Pin], sites: Sequence[HookSite]) \
-        -> tuple[int, str, int, int, int, tuple[str, ...], str | None]:
-    """In a worker, through the executor's ``collective_rpc``: its rank, its GPU's name, capability and SM count, the
-    pins of ``named`` in force in its process and the canonical top-k selectors armed there (`pins.selectors`)."""
-    return (api.rank(worker), *api.device(worker), pins.armed(build, named, sites), pins.selectors())
+        -> tuple[int, Device, tuple[str, ...], str | None]:
+    """In a worker, through the executor's ``collective_rpc``: its rank, its GPU, the pins of ``named`` in force in its
+    process and the canonical top-k selectors armed there (`pins.selectors`)."""
+    return api.rank(worker), api.device(worker), pins.armed(build, named, sites), pins.selectors()
 
 
 def header(configuration: Configuration, core: Any, environ: Mapping[str, str], built: Mapping[str, str],
@@ -46,8 +46,8 @@ def header(configuration: Configuration, core: Any, environ: Mapping[str, str], 
     settings and environment as vLLM, the workers and ``environ`` report them, and the pins of ``named`` and canonical
     top-k selectors its workers have armed. Refused ``build-mismatch`` where the ranks armed different selectors."""
     ranks = sorted(api.ranks(core, rank_facts, api, configuration.build.vllm, named, sites))
-    armed = set.intersection(*(set(r[5]) for r in ranks))
-    selectors = {r[6] for r in ranks}
+    armed = set.intersection(*(set(r[2]) for r in ranks))
+    selectors = {r[3] for r in ranks}
     if len(selectors) > 1:
         raise Refused("build-mismatch", f"the ranks armed the canonical top-k selectors of sources "
                                         f"{', '.join(sorted(map(str, selectors)))}")
@@ -56,10 +56,10 @@ def header(configuration: Configuration, core: Any, environ: Mapping[str, str], 
         configuration=configuration.name,
         vllm=built["vllm"],
         libraries={k: v for k, v in built.items() if k != "vllm"},
-        devices=tuple(Device(name=name, capability=(major, minor), sms=sms) for _, name, major, minor, sms, _, _ in ranks),
+        devices=tuple(r[1] for r in ranks),
         mode=_mode(environ),
         kv_cache_dtype=served.kv_format,
-        drafting=None if served.drafting is None else Drafting(method=served.drafting[0], tokens=served.drafting[1]),
+        drafting=served.drafting,
         capture_sizes=served.capture_sizes,
         engine=served.engine,
         environment={k: environ[k] for k in sorted({*configuration.environment, *pins.VARIABLES}) if k in environ},

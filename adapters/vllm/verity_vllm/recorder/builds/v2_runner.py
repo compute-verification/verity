@@ -8,8 +8,8 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Literal
 
-from ...advice import Sampling
-from ...configuration import Configuration, KvFormat, Setting
+from ...advice import Device, Sampling
+from ...configuration import Configuration, Drafting, KvFormat, Setting
 from ...errors import Refused
 from ..api import Arrival, Recording, Served, StepFacts, Waiting
 from ..boundary import Pool
@@ -41,11 +41,12 @@ class V2Runner:
             raise Refused("build-mismatch", f"vLLM {vllm.__version__} names no commit")
         return short[1]
 
-    def device(self, worker: Any) -> tuple[str, int, int, int]:
+    def device(self, worker: Any) -> Device:
         import torch
 
         props = torch.cuda.get_device_properties(worker.device)
-        return str(props.name), int(props.major), int(props.minor), int(props.multi_processor_count)
+        return Device(name=str(props.name), capability=(int(props.major), int(props.minor)),
+                      sms=int(props.multi_processor_count))
 
     def rank(self, worker: Any) -> int:
         return int(worker.rank)
@@ -58,7 +59,7 @@ class V2Runner:
         spec, sc, cc = vc.speculative_config, vc.scheduler_config, vc.compilation_config
         return Served(
             kv_format=_kv_format(vc),
-            drafting=None if spec is None else (str(spec.method), int(spec.num_speculative_tokens)),
+            drafting=None if spec is None else Drafting(method=str(spec.method), tokens=int(spec.num_speculative_tokens)),
             capture_sizes=() if cc.cudagraph_mode is None or cc.cudagraph_mode.name == "NONE"
             else tuple(sorted(cc.cudagraph_capture_sizes)),
             engine={"async_scheduling": bool(sc.async_scheduling), "max_num_seqs": int(sc.max_num_seqs),
