@@ -42,6 +42,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
+from verity_vllm.engine.profiles.model_description import SparseMLA, describe
 from verity_vllm.engine.step_trace import record_line, sampling_kinds, split
 from verity_vllm.program.predict import served_needs
 from verity_vllm.program.predict.phi import Phi
@@ -66,6 +67,7 @@ class Compiler:
 
     def __init__(self, phi: Phi, *, flashinfer_sampler: bool = True, advice_bits: int | None = None) -> None:
         self.phi = phi
+        self.desc = describe(phi.hf_config)
         self.needs: StepNeeds | None = None
         self.advice_bits, self.read_bits = advice_bits, 0
         self._split = True
@@ -117,6 +119,8 @@ class Compiler:
         """Take the served engine's needs where the advice's header states the engine they count: MTP drafting over an
         fp8 cache at any number of ranks, its CUDA graphs at vLLM's sizes for the stated limits."""
         spec = config.get("speculative")
+        if not isinstance(self.desc.attention, SparseMLA) or not self.desc.draft_layers:
+            return
         if not isinstance(spec, Mapping) or spec.get("method") != "mtp" or config.get("kv_cache_dtype") != "fp8":
             return
         k, tp = int(spec["num_speculative_tokens"]), self.phi.target_profile()
