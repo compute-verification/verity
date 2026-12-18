@@ -48,6 +48,10 @@ ATTRIBUTED = frozenset({"q_a_layernorm", "mqa_q", "indexer_q", "indexer_k", "mqa
 #: vLLM's VLLM_SHARED_EXPERTS_STREAM_TOKEN_THRESHOLD: a launch of at most this many rows runs its shared experts on the aux
 #: stream, ahead of the routed experts' gate in the log; a larger one routes first
 SHARED_STREAM_ROWS = 256
+#: the card whose served kernels the step binds
+SERVED_ARCH = "sm_103"
+#: vLLM's k_scale of an MLA layer, which no checkpoint sets: the FP8 cache's bmm2 scale
+MLA_K_SCALE = 1.0
 
 
 @dataclass(frozen=True)
@@ -202,14 +206,8 @@ class Step:
         from verity_vllm.definitions.registry import deepgemm as DG
         from verity_vllm.definitions.registry.boolean_rope import RoPEHeadGptJV2
         from verity_vllm.definitions.registry.dsa_norm import DsaRMSNorm
-        from verity_vllm.definitions.registry.ragged_mha_trtllm import (
-            RAGGED_MHA_TRTLLM_GLM53,
-            RaggedMhaTrtllm,
-        )
-        from verity_vllm.definitions.registry.sparse_mla_trtllm import (
-            SPARSE_MLA_E4M3_TRTLLM_GLM53,
-            SparseMlaE4m3Trtllm,
-        )
+        from verity_vllm.program.frontend import dispatch as dp
+        from verity_vllm.program.frontend.targets import row_statics
         s, b = self.s, self.s._bind
         H, W = s.H, s.mla.KVL + s.mla.R
         self.quant = {K: pid(b(DG.Fp8GroupQuantUe8m0Byte, K=K)) for K in (H, s.mla.QL, s.mla.KVL, s.mla.NH * s.mla.VH, s.mlp.width, s.moe.width)}
@@ -225,7 +223,11 @@ class Step:
         self.arn = lambda M: pid(s._all_reduce_norm(M))
         self.add_norm = lambda M: pid(b(C.RMSNormFusedCudaVector8, N=H, EPS=s.EPS, BLOCK=C.launch_block(M, H, fused=True)))
         self.rope_head = pid(b(RoPEHeadGptJV2, D=s.mla.R))
-        self.ragged = lambda T: pid(b(RaggedMhaTrtllm, T=1, LSE=False, **RAGGED_MHA_TRTLLM_GLM53), T=T)
+        ragged, sparse = (dp.dispatch(SERVED_ARCH, *k, "default") for k in (("attention.dense_prefill", "bf16"),
+                                                                             ("attention.sparse_mla", "fp8_kv")))
+        heads = dict(NH=s.mla.NH, DR=s.mla.R, SCALE=s.mla.scale)
+        self.ragged = lambda T: pid(b(dp.resolve(ragged.variants[0]), T=1, LSE=False, DN=s.mla.NOPE, DV=s.mla.VH, **heads,
+                                      **row_statics(ragged)), T=T)
         self.cublas = lambda M, K, N: pid(s._cublas(M, K, N))
         self.router = lambda M: pid(s._router(M))
         self.dsa_rms = pid(b(DsaRMSNorm, N=s.mla.QL, EPS=s.EPS))
@@ -243,7 +245,8 @@ class Step:
         self.settings = lambda N: pid(b(dsa_topk_mask.DsaButterflySettings, N=2 * TOPK, K=TOPK), N=N)
         self.rows_pad = lambda T, N: pid(b(dsa_topk_mask.DsaButterflyRowsPad, T=long_, N=2 * TOPK, K=TOPK, W=W, E=CACHE_BITS), T=T, N=N)
         self.rows_full = lambda N: pid(b(dsa_topk_mask.DsaButterflyRows, N=2 * TOPK, K=TOPK, W=W, E=CACHE_BITS), N=N)
-        self.sparse = lambda T, NS: pid(b(SparseMlaE4m3Trtllm, T=TOPK, NS=1, **SPARSE_MLA_E4M3_TRTLLM_GLM53), T=T, NS=NS)
+        self.sparse = lambda T, NS: pid(b(dp.resolve(sparse.variants[0]), T=TOPK, NS=1, DV=s.mla.KVL, OSCALE=MLA_K_SCALE, **heads,
+                                          **row_statics(sparse)), T=T, NS=NS)
         self.silu = {width: pid(s._kind("silu_mul", I=width)) for width in (s.mlp.width, s.moe.width)}
         self.routed_quant = pid(b(DG.Fp8GroupQuantUe8m0, K=H, G=128))
         self.moe = pid(b(trtllm_moe_routed.MoeFfnTrtllm, E=s.moe.E, TOPK=s.moe.topk, SCALE=s.moe.scale, H=H, I=s.moe.width))

@@ -56,6 +56,10 @@ class SparseMLA:
     VH: int
     indexer: Indexer
 
+    @property
+    def scale(self) -> float:
+        return float(self.NOPE + self.R) ** -0.5
+
 
 @dataclass(frozen=True)
 class MLP:

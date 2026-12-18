@@ -125,7 +125,8 @@ def test_cc100_is_registered_for_served_builds_only():
     with pytest.raises(GT.UnregisteredGemmTarget):
         TargetProfile.default().with_overrides(compute_capability=(10, 0)).gemm_target()
     assert TargetProfile.default().with_overrides(compute_capability=(10, 0), batch_invariant=False).gemm_target().key == "blackwell"
-    assert all(t.batch_invariant_refusal is None for k, t in GT.REGISTERED.items() if k not in ("blackwell", "blackwell_ultra"))
+    assert all(GT._batch_invariant_refusal(t.compute_capabilities[0]) is None for k, t in GT.REGISTERED.items()
+               if k not in ("blackwell", "blackwell_ultra"))
     assert TargetProfile.default().with_overrides(compute_capability=(10, 0)).tensor_core_family == "unregistered:10.0"
 
 

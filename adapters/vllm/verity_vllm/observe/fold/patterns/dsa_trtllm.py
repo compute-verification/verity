@@ -14,13 +14,7 @@ from verity_vllm.definitions.registry.dsa_topk_mask import (
     DsaButterflyRows,
     DsaButterflyRowsPad,
 )
-from verity_vllm.definitions.registry.sparse_mla_trtllm import (
-    SPARSE_MLA_E4M3_TRTLLM_GLM53,
-    SPARSE_MLA_TRTLLM_GLM53,
-    SparseMlaE4m3Trtllm,
-    SparseMlaTrtllm,
-    ctas_kv,
-)
+from verity_vllm.definitions.registry.sparse_mla_trtllm import ctas_kv
 from verity_vllm.engine.profiles.family_facts import PY_ENTRIES
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.patterns import draft
@@ -177,8 +171,9 @@ class DsaTrtllmSparseMla:
         if why is not None:
             return unsupported(node, why)
         NS = ctas_kv(B, sms=int(tp.num_sms), max_seq_len=width, top_k=width)
-        fn, statics = (SparseMlaE4m3Trtllm, {**SPARSE_MLA_E4M3_TRTLLM_GLM53, "SCALE": bmm1, "OSCALE": bmm2}) if fp8 else \
-            (SparseMlaTrtllm, {**SPARSE_MLA_TRTLLM_GLM53, "SCALE": bmm1})
+        (fn, *_), kernel = _targets().served_kernel(tp, "attention.sparse_mla", "fp8_kv" if fp8 else "bf16")
+        statics = {"NH": q.shape[2], "DR": q.shape[3] - out.shape[3], "DV": out.shape[3], **kernel, "SCALE": bmm1,
+                   **({"OSCALE": bmm2} if fp8 else {})}
         if not fp8 and bmm2 != 1.0:
             return unsupported(node, "trtllm-gen MLA on the bf16 cache with an output scale SparseMlaTrtllm_v1 does not take", bmm2=bmm2)
         parts: list[Compute] = []
