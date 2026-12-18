@@ -12,6 +12,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from tests.adapters.vllm.verity_vllm.definitions import program_walk as PW
+from tests.adapters.vllm.verity_vllm.definitions import torch_step as NS
 from verity.circuits import boolean as BL
 from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.evaluation import bits as BS
@@ -20,9 +22,7 @@ from verity.circuits.ops.boolean import elementwise as EW
 from verity.circuits.ops.boolean import gemm as BG
 from verity.circuits.ops.boolean import mufu as BMU
 
-from tests.adapters.vllm.verity_vllm.definitions import program_walk as PW
 from verity_vllm.definitions.numerics import torch_kernels as TK
-from tests.adapters.vllm.verity_vllm.definitions import torch_step as NS
 from verity_vllm.definitions.registry import cublas_bf16 as CB
 from verity_vllm.definitions.registry import torch_optim as TO
 from verity_vllm.definitions.registry import torch_step as TS

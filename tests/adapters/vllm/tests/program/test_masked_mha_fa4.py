@@ -13,9 +13,9 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 from verity.circuits.ops.fp32 import f32_fma_bits
 
+from tests.program.merge_attn_states_model import kernel_twin
 from verity_vllm.definitions.numerics import blackwell_mha_model as BM
 from verity_vllm.definitions.numerics import fa2_model as FA
-from tests.program.merge_attn_states_model import kernel_twin
 from verity_vllm.definitions.registry import masked_mha_fa4 as F
 from verity_vllm.definitions.registry import ragged_mha_trtllm as R
 

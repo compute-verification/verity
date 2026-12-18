@@ -15,11 +15,10 @@ from typing import Any, Callable
 import numpy as np
 from verity.circuits.ops import mufu as MU
 
-from verity_vllm.definitions.registry import bf16_gemm_check as GC
-from verity_vllm.definitions.registry import torch_train as TT
-
 from verity_vllm.definitions.numerics import torch_blocks as TB
 from verity_vllm.definitions.numerics import torch_kernels as TK
+from verity_vllm.definitions.registry import bf16_gemm_check as GC
+from verity_vllm.definitions.registry import torch_train as TT
 
 __all__ = ["MODELS", "STEP_MODELS", "adamw", "linear", "rms_backward", "rms_forward", "row_sum", "silu", "silu_backward",
            "weight_grad"]

@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from tests.adapters.vllm.verity_vllm.definitions import torch_sampler_twins as N
 from verity.circuits.defs import bind
 from verity.circuits.evaluation.bits import evaluate_lowered, evaluate_words
 
 from verity_vllm.definitions.numerics import torch_kernels as TK
-from tests.adapters.vllm.verity_vllm.definitions import torch_sampler_twins as N
 from verity_vllm.definitions.registry import rejection_sampler as RS
 from verity_vllm.definitions.registry import torch_sampler as TS
 from verity_vllm.definitions.registry import torch_sampler_words as TW
