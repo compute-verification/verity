@@ -6,7 +6,6 @@
 | --- | --- | --- | --- |
 | `harness/` | benchmarks | verity-bench: specs, recorded served runs against stock vLLM, the served table, the kit | `verity-bench --help` |
 | `overhead/` | benchmarks | γ of a PoUW scheme over stock at a card's operating points | `verity bench overhead` |
-| `served_commit/` | circuits | what committing every step's values adds to served vLLM | `verity bench served_commit` |
 | `runs/` | vllm | the two configurations, `remote.toml` and `onsite_full.toml` ([`runs/`](runs/README.md)), and one run of remote or onsite at one: its accepting verdicts and minutes | `verity bench runs CONFIG` |
 | `lists/` | compute-research | one run of remote's list or onsite's on the runtime, on a CPU at cheap public parameters, and the verifier's bit ([`lists/`](lists/README.md)) | `verity bench lists remote\|onsite` |
 | `loop/` | compute-research | what a request to a hosted party's Lean process costs as its run grows, and the memory specs' runs on real clocks ([`loop/`](loop/README.md)) | `verity bench loop` |
