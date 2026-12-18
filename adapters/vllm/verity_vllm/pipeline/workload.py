@@ -1,9 +1,4 @@
-"""`verity-vllm workload`: the one deterministic heterogeneous workload generator of the sweep.
-
-    verity-vllm workload <row-id> [--tokenizer <snapshot dir or tokenizer.json>]      (a workload `workloads/generation.toml` lists)
-    verity-vllm workload --row-id <row-id> --hf-repo <repo> --revision <rev> --batch B --max-input I --max-output O \\
-        [--sampling greedy|stoch-t0.8-p0.95|stoch-t0.8-p1] [--arrivals none|staggered] [--tokenizer <snapshot dir or tokenizer.json>] [--case <ROLE>] \\
-        [--shared-prefix N] [--lengths-only] [--check] --out workloads/<row-id>.json
+"""The one deterministic heterogeneous workload generator of the sweep: `main(Options(...))` writes a row's workload file.
 
 A workload `generation.toml` lists needs only its id: the table states what the id doesn't give (the checkpoint, the tokenizer's
 sha256, the target, the reasons, the note's prefix, the arrival rule), the output is byte for byte the file `SHA256SUMS` names,
