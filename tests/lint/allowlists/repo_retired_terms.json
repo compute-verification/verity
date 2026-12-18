@@ -2786,7 +2786,6 @@
     {"file": "benchmarks/certifier_term/README.md", "count": 64},
     {"file": "benchmarks/certifier_term/run.py", "count": 5},
     {"file": "benchmarks/codec_tensor/wt.cu", "count": 2},
-    {"file": "benchmarks/compile_cost/README.md", "count": 2},
     {"file": "benchmarks/compute/run.py", "count": 16},
     {"file": "benchmarks/compute/serve.sh", "count": 22},
     {"file": "benchmarks/datacenter/datacenter/examples.py", "count": 1},
