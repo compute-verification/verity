@@ -42,7 +42,6 @@ RULE = "mypy with vLLM's settings (adapters/vllm/pyproject.toml's [tool.mypy])"
 GROUPS = ((("verity_vllm",), None), *(((t,), "skip") for t in R.TESTS_ARGS))
 CLEAN = (
     "tests/ops",
-    "tests/protocols/linear",
     "tests/records",
     "verity_vllm/acquire/router_tap_src",
 )
