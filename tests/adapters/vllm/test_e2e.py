@@ -29,7 +29,7 @@ from verity_vllm import adapter as M
 from verity_vllm.advice import Arrive, Boundary, Device, Header, Sampling, Span, Step
 from verity_vllm.compiler.circuit import Instance, ReplayBlock
 from verity_vllm.compiler.plan import (EMPTY, Advised, CallId, Carry, Constant, Output, StepPlan, Tokens,
-                                        Weights, plan_step, registered)
+                                        Weights, plan_step)
 from verity_vllm.configuration import Configuration, read
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT, Extensions
@@ -465,10 +465,10 @@ class Vllm:
     arrival order, and a model runner that executes the step's planned launches on `Machine`. ``serving``: an engine
     core that the recorder hooks."""
 
-    def __init__(self, c: Configuration, models: Sequence[Model], x: Extensions, recorder: Any = IDLE) -> None:
-        self.c, self.models = c, models
-        self.dispatch = x.dispatch(c, models[0])
-        self.regions = {r.name: weights(r.name, r.leaves) for r in registered(self.dispatch, models)}
+    def __init__(self, c: Configuration, x: Extensions, recorder: Any = IDLE) -> None:
+        self.c, self.dispatch = c, x.resolve(c, config_json(c.world))
+        models = self.dispatch.models
+        self.regions = {r.name: weights(r.name, r.leaves) for r in self.dispatch.registered}
         self.prompts: dict[int, list[int]] = {}
         a, block = models[0].layers[0].attention, ENGINE["block_size"]
         self.kv = [torch.zeros((BLOCKS, len(models[0].layers) * a.kv_heads * block * 2 * a.head_dim * 2), dtype=torch.uint8)
@@ -558,7 +558,7 @@ class Vllm:
 
     def _model(self, out: Any) -> Any:
         step, open_ = self.own_step(out)
-        plan, self.carry = plan_step(self.dispatch, self.models, open_, step, 0, self.carry)
+        plan, self.carry = plan_step(self.dispatch, open_, step, 0, self.carry)
         n = ENGINE["block_size"]
         for rid, k in out.num_scheduled_tokens.items():
             held = self.blocks.setdefault(rid, [])
@@ -609,8 +609,8 @@ class Second:
     """The simulated vLLM as the second engine: restored at a boundary, stepped as the advice says, its launches
     observed and every moment kept."""
 
-    def __init__(self, header: Header, c: Configuration, models: Sequence[Model], x: Extensions) -> None:
-        self.c, self.models, self.x = c, models, x
+    def __init__(self, header: Header, c: Configuration, x: Extensions) -> None:
+        self.c, self.x = c, x
         self.vllm: Vllm | None = None
         self.closed = False
         self.steps: list[int] = []
@@ -620,7 +620,7 @@ class Second:
         assert [h.request for h in state.waiting] == [a.request for a in waiting]
         for rank in range(self.c.world):
             list(B.read_rows(layout, state, rank))
-        self.layout, self.vllm = layout, Vllm(self.c, self.models, self.x)
+        self.layout, self.vllm = layout, Vllm(self.c, self.x)
         self.vllm.step_number = boundary.before_step
         for a in waiting:
             self.join(a)
@@ -663,10 +663,10 @@ class Second:
 
 # ---- the run --------------------------------------------------------------------------------------------------------
 
-def serve(tmp_path: Path, c: Configuration, models: Sequence[Model], x: Extensions, stopped: Any) -> Vllm:
+def serve(tmp_path: Path, c: Configuration, x: Extensions, stopped: Any) -> Vllm:
     """Request 0 of one prompt token runs two steps and finishes; request 1 arrives before step 2 and is still open
     when the epoch closes, carried into the next. A boundary every two steps."""
-    vllm = Vllm(c, models, x, plugin.Recorder(c, tmp_path / "store", 2, {}, API, x.pins, x.sites))
+    vllm = Vllm(c, x, plugin.Recorder(c, tmp_path / "store", 2, {}, API, x.pins, x.sites))
     vllm.add("a", [5], 2)
     vllm.step()
     vllm.step()
@@ -702,12 +702,11 @@ def adapter(tmp_path: Path, world: int, x: Extensions, second: list[Second] | No
     c, checkpoint = configuration(tmp_path, world=world)
 
     def engine(header: Header, conf: Configuration, x: Extensions) -> Second:
-        made = Second(header, conf, built.models, x)
+        made = Second(header, conf, x)
         (second if second is not None else []).append(made)
         return made
 
-    built = M.Adapter(c, tmp_path / "store", checkpoint, engine, advice_bits=1 << 20, extensions=x)
-    return c, built
+    return c, M.Adapter(c, tmp_path / "store", checkpoint, engine, advice_bits=1 << 20, extensions=x)
 
 
 def run(tmp_path: Path, end: bool = True, world: int = 1) -> Run:
@@ -721,7 +720,7 @@ def run(tmp_path: Path, end: bool = True, world: int = 1) -> Run:
             epoch.end_epoch()
         assert e.value.reason == "epoch-open" and "not closed it yet" in e.value.detail
 
-    vllm = serve(tmp_path, c, a.models, extensions(True), stopped)
+    vllm = serve(tmp_path, c, extensions(True), stopped)
     if end:
         epoch.end_epoch()
     return Run(adapter=a, epoch=epoch, vllm=vllm, second=second)
@@ -794,7 +793,7 @@ def test_end_epoch_returns_only_once_the_following_boundary_0_is_written(tmp_pat
     x = extensions(True)
     c, a = adapter(tmp_path, 3, x)
     epoch = a.begin_epoch()
-    vllm = Vllm(c, a.models, x, plugin.Recorder(c, tmp_path / "store", 2, {}, API, x.pins, x.sites))
+    vllm = Vllm(c, x, plugin.Recorder(c, tmp_path / "store", 2, {}, API, x.pins, x.sites))
     vllm.add("a", [5], 8)
     for _ in range(2):
         vllm.step()
@@ -894,7 +893,7 @@ def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_nam
     x = extensions(False)
     c, a = adapter(tmp_path, 3, x)
     epoch = a.begin_epoch()
-    vllm = Vllm(c, a.models, x, plugin.Recorder(c, tmp_path / "store", 3, {}, API, x.pins, x.sites))
+    vllm = Vllm(c, x, plugin.Recorder(c, tmp_path / "store", 3, {}, API, x.pins, x.sites))
     vllm.add("a", [5, 6], 4)
     vllm.step()
     vllm.add("b", [9], 4)

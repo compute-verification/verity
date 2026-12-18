@@ -19,11 +19,11 @@ import pytest
 from verity.circuits.defs import bind
 from verity_vllm.advice import Span
 from verity_vllm.compiler.circuit import Instance
-from verity_vllm.compiler.plan import Advised, CallId, Constant, Op, Pass, Planned, Rank, StepPlan
+from verity_vllm.compiler.plan import Advised, CallId, Constant, Dispatch, Op, Pass, Planned, Rank, StepPlan
 from verity_vllm.compiler.programs import PROGRAMS
 from verity_vllm.configuration import CARDS, Build, Configuration, Mode, card, load
 from verity_vllm.errors import Refused
-from verity_vllm.kernels.dispatch import CHOICES, Dispatch
+from verity_vllm.kernels.dispatch import CHOICES
 from verity_vllm.kernels.kernel import Entry, Signature, Wired
 from verity_vllm.model.describe import Model, describe
 from verity_vllm.model.architectures import ARCHITECTURES
@@ -86,10 +86,11 @@ def at(c: Configuration, layer: int | None, tokens: int) -> Pass:
                 sampling="greedy")
 
 
-def rows_of(c: Configuration) -> Dispatch:
+def rows_of(c: Configuration, data: bytes) -> Dispatch:
     """The card's rows, unresolved against a whole model: the recordings serve one layer's MoE block."""
-    return Dispatch(configuration=c, kernels={x.ops: x.kernel for x in CHOICES if (x.architecture, x.mode) == (c.card.arch, c.mode)},
-                    programs=PROGRAMS, drafter=None, walkers=WALKERS)
+    models = tuple(describe(data, c.checkpoint, c.world, r, ARCHITECTURES) for r in range(c.world))
+    return Dispatch(configuration=c, models=models, programs=PROGRAMS, drafter=None, walkers=WALKERS,
+                    kernels={x.ops: x.kernel for x in CHOICES if (x.architecture, x.mode) == (c.card.arch, c.mode)})
 
 
 def ffn(model: Model, c: Configuration, index: int, tokens: int) -> list[Op]:
@@ -103,11 +104,11 @@ def plan(name: str, step: int) -> tuple[StepPlan, int]:
     rank = int(re.search(r"rank(\d+)$", name)[1]) if "rank" in name else 0
     index = int(re.search(r"_l(\d+)", name)[1])
     data = (FIXTURES / "configs" / f"{CONFIGS[RECORDINGS[name]['header']['model']]}.config.json").read_bytes()
-    model = describe(data, c.checkpoint, c.world, rank, ARCHITECTURES)
-    dispatch = rows_of(c)
+    dispatch = rows_of(c, data)
+    model = dispatch.models[rank]
     rows = next(o["arguments"]["output"][2][0] for o in RECORDINGS[name]["steps"][str(step)]["observed"]
                 if o["symbol"] == "_moe_C.moe_sum.default")
-    p = Rank(dispatch, model, step, rank, {})
+    p = Rank(dispatch, step, rank, {})
     p.run(ffn(model, c, index, rows), {"x": [BEFORE] * rows}, [(0, i) for i in range(rows)],
           (Span(request=0, start=0, length=rows),))
     if "235b" in name:
@@ -279,8 +280,9 @@ def test_what_the_triton_experts_cannot_decide_is_refused(engine: dict, environm
 
 def plan_with(name: str, c: Configuration) -> None:
     data = (FIXTURES / "configs" / f"{CONFIGS[RECORDINGS[name]['header']['model']]}.config.json").read_bytes()
-    model = describe(data, c.checkpoint, c.world, 0, ARCHITECTURES)
-    Rank(rows_of(c), model, 0, 0, {}).run(ffn(model, c, 3, 4), {"x": [BEFORE] * 4},
+    dispatch = rows_of(c, data)
+    model = dispatch.models[0]
+    Rank(dispatch, 0, 0, {}).run(ffn(model, c, 3, 4), {"x": [BEFORE] * 4},
                                                       [(0, i) for i in range(4)], (Span(request=0, start=0, length=4),))
 
 

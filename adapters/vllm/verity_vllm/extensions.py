@@ -6,12 +6,12 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from .compiler.plan import Drafter, Program
+from .compiler.plan import Dispatch, Drafter, Program
 from .compiler.programs import DRAFTERS, PROGRAMS
 from .configuration import Configuration
-from .kernels.dispatch import CHOICES, Choice, Dispatch
+from .kernels.dispatch import CHOICES, Choice
 from .model.architectures import ARCHITECTURES, Architecture
-from .model.describe import Model, describe
+from .model.describe import describe
 from .model.weights import WALKERS, Walker
 from .pins import PINS, Pin
 from .recorder import api
@@ -48,16 +48,13 @@ class Extensions:
             pins=tuple({p.name: p for p in (*self.pins, *pins)}.values()),
             builds={**self.builds, **(builds or {})})
 
-    def describe(self, config_json: bytes, configuration: Configuration, rank: int) -> Model:
-        return describe(config_json, configuration.checkpoint, configuration.world, rank, self.architectures)
-
-    def dispatch(self, configuration: Configuration, model: Model) -> Dispatch:
-        return Dispatch.of(configuration, model, choices=self.choices, programs=self.programs, drafters=self.drafters,
+    def resolve(self, configuration: Configuration, config_json: bytes) -> Dispatch:
+        """``configuration`` with the model ``config_json`` describes at each rank, resolved against these entries
+        (`Dispatch.of`)."""
+        models = [describe(config_json, configuration.checkpoint, configuration.world, rank, self.architectures)
+                  for rank in range(configuration.world)]
+        return Dispatch.of(configuration, models, choices=self.choices, programs=self.programs, drafters=self.drafters,
                            walkers=self.walkers)
-
-    def compiled(self) -> tuple[object, ...]:
-        """The entries the compiler reads, whose source its digest covers (`compiler.epoch.digest`)."""
-        return (self.choices, self.programs, self.drafters, self.walkers, self.architectures)
 
     def api(self, build: str) -> VllmApi:
         """Refused ``hook-site-missing`` for a build with none."""

@@ -3,20 +3,20 @@ replay both read. What each pass computes is data (`compiler.programs`); this is
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import cached_property
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Protocol
+from typing import Protocol
 
 from ..advice import Arrive, Sampling, Span, Step
 from ..configuration import Configuration
 from ..errors import Refused
-from ..kernels.kernel import Arg, Call, Columns, Launch, Operand, Parameter, Rows, Shape, Wired, layouts
+from ..kernels.dispatch import Choice, Key, NoKernel
+from ..kernels.kernel import Arg, Call, Columns, Kernel, Launch, Operand, Parameter, Rows, Shape, Wired, layouts, pins
 from ..model.describe import Model
-from ..model.weights import F32_BLOCKS, Region, ScaleLayout, parameter, regions
-
-if TYPE_CHECKING:
-    from ..kernels.dispatch import Dispatch
+from ..model.weights import F32_BLOCKS, Region, ScaleLayout, Walker, parameter, regions
+from ..pins import Pin
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -216,6 +216,114 @@ class Drafter(Protocol):
         ...
 
 
+@dataclass(frozen=True, kw_only=True)
+class Dispatch:
+    """One configuration resolved: its model at each rank, its architecture's rows in its mode by run of keys, the
+    programs its passes run, its drafter (None without drafting) and the walkers of its blocks' regions."""
+
+    configuration: Configuration
+    models: tuple[Model, ...]
+    kernels: Mapping[tuple[Key, ...], Kernel | NoKernel]
+    programs: Mapping[str, Program]
+    drafter: Drafter | None
+    walkers: Mapping[str, Walker]
+
+    @classmethod
+    def of(cls, configuration: Configuration, models: Sequence[Model], *, choices: Sequence[Choice],
+           programs: Mapping[str, Program], drafters: Mapping[str, Drafter], walkers: Mapping[str, Walker]) -> Dispatch:
+        """The registries of an `Extensions` resolved for ``configuration``. Refused ``no-program`` for a drafting
+        method no drafter is, and ``no-kernel``, naming every operation or run without a kernel, unless every run of
+        operations the programs give the model has one."""
+        arch, mode = configuration.card.arch, configuration.mode
+        drafter = None
+        if configuration.drafting is not None:
+            drafter = drafters.get(configuration.drafting.method)
+            if drafter is None:
+                raise Refused("no-program", f"drafting by {configuration.drafting.method!r}, which no drafter is")
+        d = cls(configuration=configuration, models=tuple(models), programs=programs, drafter=drafter, walkers=walkers,
+                kernels={c.ops: c.kernel for c in choices if (c.architecture, c.mode) == (arch, mode)})
+        missing = [k.detail for _, k in d.runs(d.models[0]) if isinstance(k, Refused)]
+        if missing:
+            raise Refused("no-kernel", "; ".join(dict.fromkeys(missing)))
+        return d
+
+    def runs(self, model: Model) -> Iterator[tuple[Sequence[Op], Kernel | Refused]]:
+        """Every run of operations a step can plan on ``model``, seeded sampling aside (the target's pass, its head,
+        and with drafting the verifying head and the drafter's passes), with its kernel; an operation that starts no
+        run with a kernel, alone with its refusal."""
+        at = Pass(programs=self.programs, configuration=self.configuration, layer=None, draft_pass=0, launch_tokens=1,
+                  verifies=False, sampling="greedy")
+        passes = [at.program("target")(model, at), at.program("head")(model, at)]
+        if self.drafter is not None:
+            passes += [at.program("head")(model, replace(at, verifies=True)), *self.drafter.passes(model, at)]
+        for program in passes:
+            i = 0
+            while i < len(program):
+                try:
+                    kernel, n = self.match(program, i)
+                except Refused as e:
+                    yield program[i:i + 1], e
+                    i += 1
+                    continue
+                yield program[i:i + n], kernel
+                i += n
+
+    @cached_property
+    def regions(self) -> tuple[Mapping[str, Region], ...]:
+        """Each rank's regions by parameter, an FP8 weight's scales in the layout the kernels at the innermost module
+        holding its parameter read them in, the checkpoint's where they state none. Refused ``no-kernel`` where two
+        layouts differ."""
+        return tuple(MappingProxyType({r.parameter: r for r in self._regions(model)}) for model in self.models)
+
+    def _regions(self, model: Model) -> tuple[Region, ...]:
+        held: dict[str, set[ScaleLayout]] = {}
+
+        def layout(name: str) -> ScaleLayout:
+            if not held:  # only a scale asks: a model without scales has regions where its programs plan in part
+                for run, kernel in self.runs(model):
+                    if not isinstance(kernel, Refused):
+                        for op in run:
+                            held.setdefault(op.module, set()).update(layouts(kernel))
+            module = max((m for m in held if name.startswith(m + ".")), key=len, default="")
+            found = held.get(module, set())
+            if len(found) > 1:
+                raise Refused("no-kernel", f"{name}: the kernels at {module} read its scales in "
+                                           f"{sorted(x.name for x in found)}")
+            return next(iter(found), F32_BLOCKS)
+
+        return regions(model, layout, self.walkers)
+
+    @property
+    def registered(self) -> tuple[Region, ...]:
+        """Every rank's regions, in rank order."""
+        return tuple(r for rank in self.regions for r in rank.values())
+
+    @property
+    def pins(self) -> frozenset[Pin]:
+        """Every pin a launch of this configuration's kernels can name, which serving must arm."""
+        return frozenset().union(*(pins(k) for k in self.kernels.values() if not isinstance(k, NoKernel)))
+
+    def kernel(self, *ops: Key) -> Kernel:
+        """The kernel of the run ``ops``. Refused ``no-kernel`` where its row holds none, or there is no row."""
+        found = self.kernels.get(ops)
+        where = " + ".join(" ".join(k) for k in ops)
+        where += f" on {self.configuration.card.arch} in mode {self.configuration.mode.value}"
+        if found is None:
+            raise Refused("no-kernel", f"{where}: no choice")
+        if isinstance(found, NoKernel):
+            raise Refused("no-kernel", f"{where}: {found.why}")
+        return found
+
+    def match(self, program: Sequence[Op], i: int) -> tuple[Kernel, int]:
+        """The kernel of the longest run of ``program``'s operations from the ``i``th that a row names, and the run's
+        length."""
+        keys = [(op.operation, op.format) for op in program[i:]]
+        for n in range(min(len(keys), max(map(len, self.kernels), default=1)), 1, -1):
+            if tuple(keys[:n]) in self.kernels:
+                return self.kernel(*keys[:n]), n
+        return self.kernel(keys[0]), 1
+
+
 # Planning a step: each rank runs the programs over the step's passes, asking each operation's kernel for its launches
 # and wiring every input port of every call to where its value comes from.
 
@@ -225,9 +333,9 @@ Value = list[Source | None] | Output
 """A pass's value: one source a launch row (None where no call computed it), or one whole output."""
 
 
-def plan_step(dispatch: Dispatch, models: Sequence[Model], requests: Mapping[int, Arrive], step: Step,
-              replay_block: int, carry: Carry) -> tuple[StepPlan, Carry]:
-    """The plan of ``step``, ``models`` one a rank and ``requests`` every request open in it: the target pass at the
+def plan_step(dispatch: Dispatch, requests: Mapping[int, Arrive], step: Step, replay_block: int,
+              carry: Carry) -> tuple[StepPlan, Carry]:
+    """The plan of ``step``, ``requests`` every request open in it: the target pass at the
     step's launch, its head, and with drafting the drafter's passes; and what it leaves the next step. Refused
     ``advice-malformed`` for a span of a request not open, a span past the launch, an input token never generated or
     a verifying span without its accepted count."""
@@ -249,8 +357,8 @@ def plan_step(dispatch: Dispatch, models: Sequence[Model], requests: Mapping[int
     emits: dict[int, tuple[Output, ...]] = {}
     at = Pass(programs=dispatch.programs, configuration=c, layer=None, draft_pass=0, launch_tokens=len(rows),
               verifies=verifies, sampling=fmt)
-    for rank, model in enumerate(models):
-        p = Rank(dispatch, model, step.step, rank, caches)
+    for rank, model in enumerate(dispatch.models):
+        p = Rank(dispatch, step.step, rank, caches)
         env = p.inputs(rows, requests, tokens)
         p.run(at.program("target")(model, at), env, rows, step.spans)
         h = p.select(env, head)
@@ -318,12 +426,12 @@ def output(source: Source | None) -> Output:
 class Rank:
     """One rank's planning of one step: its launches so far and the caches every rank's planning updates."""
 
-    def __init__(self, dispatch: Dispatch, model: Model, step: int, rank: int,
+    def __init__(self, dispatch: Dispatch, step: int, rank: int,
                  caches: dict[tuple[int, int | None, str, int], dict[int, Source]]) -> None:
-        self.dispatch, self.model, self.step, self.rank, self.caches = dispatch, model, step, rank, caches
+        self.dispatch, self.model, self.step, self.rank, self.caches = dispatch, dispatch.models[rank], step, rank, caches
         self.planned: list[Planned] = []
-        self.regions = {r.parameter: r.name for r in _regions(dispatch, model)}
-        self.rope = self.regions[parameter(model, "cos_sin", None)]
+        self.regions = dispatch.regions[rank]
+        self.rope = self.regions[parameter(self.model, "cos_sin", None)].name
 
     def inputs(self, rows: Sequence[Row], requests: Mapping[int, Arrive],
                tokens: Mapping[tuple[int, int], Mapping[int, Source]]) -> dict[str, Value]:
@@ -397,7 +505,7 @@ class Rank:
             name = f"{op.module}.{arg.holds.name}"
             if name not in self.regions:
                 raise Refused("unmapped-parameter", name)
-            return (Weights(region=self.regions[name], rows=None),)
+            return (Weights(region=self.regions[name].name, rows=None),)
         read = op.reads.get(arg.holds.name)
         if read is None:
             raise Refused("no-kernel", f"{op.module}: the kernel reads {arg.holds.name!r}, which "
@@ -485,33 +593,6 @@ def _part(run: Sequence[Op], arg: Arg) -> Op:
     if not 0 <= arg.part < len(run):
         raise Refused("no-kernel", f"{run[0].module}: a port of part {arg.part} of a run of {len(run)} operations")
     return run[arg.part]
-
-
-def _regions(dispatch: Dispatch, model: Model) -> tuple[Region, ...]:
-    """``model``'s regions, an FP8 weight's scales in the layout the kernels at the innermost module holding its
-    parameter read them in, the checkpoint's where they state none; a run without a kernel holds none, and is refused
-    where a step plans it. Refused ``no-kernel`` where two layouts differ."""
-    held: dict[str, set[ScaleLayout]] = {}
-
-    def layout(name: str) -> ScaleLayout:
-        if not held:
-            for run, kernel in dispatch.runs(model):
-                if isinstance(kernel, Refused):
-                    continue
-                for op in run:
-                    held.setdefault(op.module, set()).update(layouts(kernel))
-        module = max((m for m in held if name.startswith(m + ".")), key=len, default="")
-        found = held.get(module, set())
-        if len(found) > 1:
-            raise Refused("no-kernel", f"{name}: the kernels at {module} read its scales in {sorted(x.name for x in found)}")
-        return next(iter(found), F32_BLOCKS)
-
-    return regions(model, layout, dispatch.walkers)
-
-
-def registered(dispatch: Dispatch, models: Sequence[Model]) -> tuple[Region, ...]:
-    """Every rank's regions, each rank's FP8 scales in the layout its kernels hold them in."""
-    return tuple(region for model in models for region in _regions(dispatch, model))
 
 
 def pick(v: Value, indices: Sequence[int]) -> Value:

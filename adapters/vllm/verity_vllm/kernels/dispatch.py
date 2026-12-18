@@ -1,20 +1,15 @@
 """Data: which kernel computes each operation, or each run of operations vLLM fuses, on each card architecture and
-mode, or why none does; and the dispatch of one configuration, its programs resolved against them."""
+mode, or why none does."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 from op_circuits.registry import cublas_bf16, dsa
 from verity.circuits.ops.prims import BlackwellE4m3QmmaDot32, HopperBF16WgmmaDot16
 
-from ..compiler.plan import Drafter, Op, Pass, Program
-from ..configuration import Configuration, Mode
-from ..errors import Refused
-from ..model.describe import Model
-from ..model.weights import Walker
-from ..pins import Pin
+from ..configuration import Mode
 from . import single as S
 from .attention import (
     BatchedLinear,
@@ -25,7 +20,7 @@ from .attention import (
     SparseMlaIndexer,
 )
 from .collectives import AllGather, AllReduce, AllReduceRmsNorm
-from .kernel import Kernel, pins
+from .kernel import Kernel
 from .moe import PersistentLinear, Router, RoutedExperts, SharedExperts, Tile, TritonExperts
 from .sampling import Verify
 
@@ -275,79 +270,3 @@ def _rows(tables: Sequence[Table]) -> tuple[Choice, ...]:
 CHOICES: tuple[Choice, ...] = _rows((*_blackwell_datacenter("sm_103a"), *_blackwell_datacenter("sm_100a"),
                                      *_hopper("sm_90a"), *_consumer("sm_120a")))
 """Every choice; no two share an architecture, mode and run."""
-
-@dataclass(frozen=True, kw_only=True)
-class Dispatch:
-    """One configuration's rows by run of keys (its architecture's in its mode), the programs its passes run, its
-    drafter (None without drafting) and the walkers of its blocks' regions."""
-
-    configuration: Configuration
-    kernels: Mapping[tuple[Key, ...], Kernel | NoKernel]
-    programs: Mapping[str, Program]
-    drafter: Drafter | None
-    walkers: Mapping[str, Walker]
-
-    @classmethod
-    def of(cls, configuration: Configuration, model: Model, *, choices: Sequence[Choice],
-           programs: Mapping[str, Program], drafters: Mapping[str, Drafter], walkers: Mapping[str, Walker]) -> Dispatch:
-        """The registries of an `Extensions` (`Extensions.dispatch`), resolved for ``configuration``. Refused
-        ``no-program`` for a drafting method no drafter is, and ``no-kernel``, naming every operation or run without
-        a kernel, unless every run of operations the programs give ``model`` has one."""
-        arch, mode = configuration.card.arch, configuration.mode
-        drafter = None
-        if configuration.drafting is not None:
-            drafter = drafters.get(configuration.drafting.method)
-            if drafter is None:
-                raise Refused("no-program", f"drafting by {configuration.drafting.method!r}, which no drafter is")
-        d = cls(configuration=configuration, programs=programs, drafter=drafter, walkers=walkers,
-                kernels={c.ops: c.kernel for c in choices if (c.architecture, c.mode) == (arch, mode)})
-        missing = [k.detail for _, k in d.runs(model) if isinstance(k, Refused)]
-        if missing:
-            raise Refused("no-kernel", "; ".join(dict.fromkeys(missing)))
-        return d
-
-    def runs(self, model: Model) -> Iterator[tuple[Sequence[Op], Kernel | Refused]]:
-        """Every run of operations a step can plan on ``model``, seeded sampling aside (the target's pass, its head,
-        and with drafting the verifying head and the drafter's passes), with its kernel; an operation that starts no
-        run with a kernel, alone with its refusal."""
-        at = Pass(programs=self.programs, configuration=self.configuration, layer=None, draft_pass=0, launch_tokens=1,
-                  verifies=False, sampling="greedy")
-        passes = [at.program("target")(model, at), at.program("head")(model, at)]
-        if self.drafter is not None:
-            passes += [at.program("head")(model, replace(at, verifies=True)), *self.drafter.passes(model, at)]
-        for program in passes:
-            i = 0
-            while i < len(program):
-                try:
-                    kernel, n = self.match(program, i)
-                except Refused as e:
-                    yield program[i:i + 1], e
-                    i += 1
-                    continue
-                yield program[i:i + n], kernel
-                i += n
-
-    @property
-    def pins(self) -> frozenset[Pin]:
-        """Every pin a launch of this configuration's kernels can name, which serving must arm (`recorder.pins.cover`)."""
-        return frozenset().union(*(pins(k) for k in self.kernels.values() if not isinstance(k, NoKernel)))
-
-    def kernel(self, *ops: Key) -> Kernel:
-        """The kernel of the run ``ops``. Refused ``no-kernel`` where its row holds none, or there is no row."""
-        found = self.kernels.get(ops)
-        where = " + ".join(" ".join(k) for k in ops)
-        where += f" on {self.configuration.card.arch} in mode {self.configuration.mode.value}"
-        if found is None:
-            raise Refused("no-kernel", f"{where}: no choice")
-        if isinstance(found, NoKernel):
-            raise Refused("no-kernel", f"{where}: {found.why}")
-        return found
-
-    def match(self, program: Sequence[Op], i: int) -> tuple[Kernel, int]:
-        """The kernel of the longest run of ``program``'s operations from the ``i``th that a row names, and the run's
-        length."""
-        keys = [(op.operation, op.format) for op in program[i:]]
-        for n in range(min(len(keys), max(map(len, self.kernels), default=1)), 1, -1):
-            if tuple(keys[:n]) in self.kernels:
-                return self.kernel(*keys[:n]), n
-        return self.kernel(keys[0]), 1

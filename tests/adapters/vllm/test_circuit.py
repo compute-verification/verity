@@ -139,13 +139,13 @@ def test_the_compilers_digest_moves_with_cores_circuit_form_and_refuses_a_librar
         monkeypatch: pytest.MonkeyPatch) -> None:
     """The digest covers the source of Core's circuit form, which emits the circuit; a library module the compiler
     imports with no source to read is refused rather than left out."""
-    c = load("glm53-fp8-b300-tp8-mtp5")
+    d = DEFAULT.resolve(load("glm53-fp8-b300-tp8-mtp5"), (Path(__file__).parent / "fixtures/configs/GLM53.config.json").read_bytes())
     form = Path(I.__file__).resolve()
-    before, read = epoch.digest(c, DEFAULT.compiled()), Path.read_bytes
+    before, read = epoch.digest(d), Path.read_bytes
     monkeypatch.setattr(Path, "read_bytes", lambda p: read(p) + (b"\n" if p == form else b""))
-    assert epoch.digest(c, DEFAULT.compiled()) != before
+    assert epoch.digest(d) != before
     find = importlib.util.find_spec
     monkeypatch.setattr(importlib.util, "find_spec", lambda m, *a: None if m == I.__name__ else find(m, *a))
     with pytest.raises(Refused) as e:
-        epoch.digest(c, DEFAULT.compiled())
+        epoch.digest(d)
     assert e.value.reason == "build-mismatch" and I.__name__ in e.value.detail

@@ -16,7 +16,7 @@ from verity.commitments.periods.interface import Circuit
 from .advice import Arrive, Boundary, Close, Finish, Header, Record, Step, parse
 from .compiler.circuit import Instance, ReplayBlock
 from .compiler.epoch import Compiler, digest
-from .compiler.plan import CallId, registered
+from .compiler.plan import CallId
 from .configuration import Configuration
 from .errors import Refused
 from .extensions import Extensions
@@ -68,17 +68,16 @@ class Adapter:
         self._second_engine: Callable[[Header], SecondEngine] = \
             lambda header: second_engine(header, configuration, extensions)
         self._advice_bits = advice_bits
-        self.models = tuple(extensions.describe(config_json, configuration, rank) for rank in range(configuration.world))
-        self._dispatch = extensions.dispatch(configuration, self.models[0])
-        self._compiled = extensions.compiled()
+        self._dispatch = extensions.resolve(configuration, config_json)
+        self.models = self._dispatch.models
         cover(configuration.build.vllm, self._dispatch.pins, extensions.pins, extensions.sites)
         self._required = required(configuration.build.vllm, extensions.pins, extensions.sites)
         self._last: Epoch | None = None
 
     @property
     def registration_inputs(self) -> RegistrationInputs:
-        return RegistrationInputs(compiler=digest(self._configuration, self._compiled), advice_bits=self._advice_bits,
-                                  regions=registered(self._dispatch, self.models))
+        return RegistrationInputs(compiler=digest(self._dispatch), advice_bits=self._advice_bits,
+                                  regions=self._dispatch.registered)
 
     def begin_epoch(self) -> Epoch:
         """The epoch serving records next: the first in the store not asked to stop. Refused ``epoch-open`` while
@@ -88,7 +87,7 @@ class Adapter:
         n = 0
         while (self._store / str(n) / "stop").exists():
             n += 1
-        compiler = Compiler(self._dispatch, self.models, self._required, self._advice_bits)
+        compiler = Compiler(self._dispatch, self._required, self._advice_bits)
         self._last = Epoch(Layout(self._store / str(n)), Layout(self._store / str(n + 1)), self._configuration,
                            compiler, self._second_engine)
         return self._last

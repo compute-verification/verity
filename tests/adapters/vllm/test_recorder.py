@@ -335,7 +335,7 @@ GLM = Path(__file__).resolve().parent / "fixtures" / "configs" / "GLM53.config.j
 
 def test_the_supported_configuration_is_covered_exactly_when_every_pin_it_needs_is_registered_and_armable() -> None:
     c = CONFIGURATION
-    needed, build = DEFAULT.dispatch(c, DEFAULT.describe(GLM.read_bytes(), c, 0)).pins, c.build.vllm
+    needed, build = DEFAULT.resolve(c, GLM.read_bytes()).pins, c.build.vllm
     assert {R.NCCL_ALGORITHM, R.CANONICAL_DSA_TOPK} <= needed <= set(R.PINS)
     P.cover(build, needed, R.PINS, H.SITES)
     with pytest.raises(Refused, match="pin-missing: kernels name canonical-dsa-topk;"):

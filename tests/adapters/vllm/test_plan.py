@@ -27,13 +27,13 @@ from verity_vllm.compiler.plan import (
     StepPlan,
     Tokens,
     Weights,
+    Dispatch,
     plan_step,
 )
 from verity_vllm.compiler.programs import DRAFTERS, PROGRAMS
 from verity_vllm.configuration import Checkpoint, Configuration, load
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT
-from verity_vllm.kernels.dispatch import Dispatch
 from verity_vllm.kernels.kernel import (
     Arg,
     Call,
@@ -110,14 +110,7 @@ class StandIn:
         return (Launch(signature=Signature(self.operation, Entry.DISPATCHER, writes=()), calls=calls),)
 
 
-@dataclasses.dataclass(frozen=True)
-class StandInDispatch:
-    configuration: Configuration
-    programs = PROGRAMS
-    drafter = DRAFTERS["mtp"]
-    walkers = WALKERS
-    runs = Dispatch.runs
-
+class StandInDispatch(Dispatch):
     def match(self, program: list[Op], i: int) -> tuple[StandIn, int]:
         return StandIn(program[i].operation), 1
 
@@ -135,15 +128,16 @@ def configuration() -> Configuration:
 
 C = configuration()
 MODELS = tuple(describe(GLM.read_bytes(), C.checkpoint, C.world, r, ARCHITECTURES) for r in range(C.world))
-D: Any = StandInDispatch(C)
+D = StandInDispatch(configuration=C, models=MODELS, kernels={}, programs=PROGRAMS, drafter=DRAFTERS["mtp"],
+                    walkers=WALKERS)
 REQUESTS = {0: A.Arrive(request=0, before_step=0, prompt_tokens=4, sampling=A.Sampling.GREEDY, seed=None),
             1: A.Arrive(request=1, before_step=0, prompt_tokens=3, sampling=A.Sampling.GREEDY, seed=None)}
 PREFILL = A.Step(step=0, spans=(A.Span(request=0, start=0, length=4), A.Span(request=1, start=0, length=3)),
                  cached={}, preempted=(), launch_tokens=8, accepted={})
 DECODE = A.Step(step=1, spans=(A.Span(request=0, start=4, length=3), A.Span(request=1, start=3, length=3)),
                 cached={}, preempted=(), launch_tokens=6, accepted={0: 1, 1: 2})
-FIRST, AFTER_FIRST = plan_step(D, MODELS, REQUESTS, PREFILL, 0, EMPTY)
-SECOND, AFTER = plan_step(D, MODELS, REQUESTS, DECODE, 0, AFTER_FIRST)
+FIRST, AFTER_FIRST = plan_step(D, REQUESTS, PREFILL, 0, EMPTY)
+SECOND, AFTER = plan_step(D, REQUESTS, DECODE, 0, AFTER_FIRST)
 
 
 def module(p: Any) -> str:
@@ -236,7 +230,7 @@ def test_a_decode_reads_the_cache_written_before_it() -> None:
     kv = by_module(SECOND, "sparse_mla", m)[0].sources[1]["in_kv"]  # request 0's second row, at position 5
     assert [(x.call.step, x.port) for x in kv] == [(0, "out_kv")] * 4 + [(1, "out_kv")] * 2
     third = dataclasses.replace(DECODE, step=2, spans=(A.Span(request=0, start=6, length=3),), accepted={0: 0})
-    plan, _ = plan_step(D, MODELS, REQUESTS, third, 1, Carry(tokens=AFTER.tokens, caches=EMPTY.caches))
+    plan, _ = plan_step(D, REQUESTS, third, 1, Carry(tokens=AFTER.tokens, caches=EMPTY.caches))
     kv = by_module(plan, "sparse_mla", m)[0].sources[0]["in_kv"]
     assert kv[0] == Carried(cache="kv", rank=0, layer=3, request=0, rows=kv[0].rows) and kv[0].rows.stop == 6
 
@@ -272,19 +266,19 @@ def test_rotary_rows_and_weights_are_registered_regions() -> None:
 ])
 def test_the_plan_refuses_malformed_steps(step: A.Step) -> None:
     with pytest.raises(Refused) as e:
-        plan_step(D, MODELS, REQUESTS, step, 0, AFTER_FIRST if step.step else EMPTY)
+        plan_step(D, REQUESTS, step, 0, AFTER_FIRST if step.step else EMPTY)
     assert e.value.reason == "advice-malformed"
 
 
 def test_a_token_never_generated_is_refused() -> None:
     with pytest.raises(Refused, match="never generated"):
-        plan_step(D, MODELS, REQUESTS, DECODE, 0, EMPTY)
+        plan_step(D, REQUESTS, DECODE, 0, EMPTY)
 
 
 def test_a_kernel_reading_an_operand_its_operation_lacks_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(STAND_INS, "add", (("a", "c"), (), ("y",), False))
     with pytest.raises(Refused) as e:
-        plan_step(D, MODELS, REQUESTS, PREFILL, 0, EMPTY)
+        plan_step(D, REQUESTS, PREFILL, 0, EMPTY)
     assert e.value.reason == "no-kernel" and "'c'" in e.value.detail
 
 
@@ -298,14 +292,14 @@ def header(c: Configuration, **change: Any) -> A.Header:
 
 
 def test_the_compiler_plans_each_step_and_charges_every_record_after_the_header() -> None:
-    compiler = epoch.Compiler(D, MODELS, (), 1 << 20)
+    compiler = epoch.Compiler(D, (), 1 << 20)
     records: list[A.Record] = [header(C), REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL,
                                DECODE, A.Finish(request=1, after_step=1, reason="stop"), A.Close(before_step=2)]
     for r in records:
         compiler.feed(r)
     assert compiler.plan(1).launches == SECOND.launches
     charged = 8 * sum(len(A.write(r)) for r in records[1:])
-    capped = epoch.Compiler(D, MODELS, (), charged - 1)
+    capped = epoch.Compiler(D, (), charged - 1)
     with pytest.raises(Refused, match="advice-over-cap"):
         for r in records:
             capped.feed(r)
@@ -325,7 +319,7 @@ def test_the_compiler_plans_each_step_and_charges_every_record_after_the_header(
      "advice-malformed"),
 ])
 def test_the_compiler_refuses_records_out_of_order(records: list[A.Record], reason: str) -> None:
-    compiler = epoch.Compiler(D, MODELS, (), 1 << 20)
+    compiler = epoch.Compiler(D, (), 1 << 20)
     with pytest.raises(Refused) as e:
         for r in records:
             compiler.feed(r)
@@ -333,7 +327,7 @@ def test_the_compiler_refuses_records_out_of_order(records: list[A.Record], reas
 
 
 def test_the_compiler_refuses_advice_past_its_cap_and_a_circuit_before_the_close() -> None:
-    compiler = epoch.Compiler(D, MODELS, (), 8 * len(A.write(REQUESTS[0])))
+    compiler = epoch.Compiler(D, (), 8 * len(A.write(REQUESTS[0])))
     compiler.feed(header(C))
     compiler.feed(REQUESTS[0])
     with pytest.raises(Refused, match="epoch-open"):
@@ -343,9 +337,9 @@ def test_the_compiler_refuses_advice_past_its_cap_and_a_circuit_before_the_close
 
 
 def test_the_digest_covers_the_compilers_source_and_its_configuration() -> None:
-    d = epoch.digest(C, DEFAULT.compiled())
-    assert len(d) == 128 and d == epoch.digest(C, DEFAULT.compiled())
-    assert d != epoch.digest(dataclasses.replace(C, world=4), DEFAULT.compiled())
+    d = epoch.digest(DEFAULT.resolve(C, GLM.read_bytes()))
+    assert len(d) == 128 and d == epoch.digest(DEFAULT.resolve(C, GLM.read_bytes()))
+    assert d != epoch.digest(DEFAULT.resolve(dataclasses.replace(C, world=4), GLM.read_bytes()))
     sources = set(epoch._closure(Path(epoch.__file__).resolve()))
     assert {"compiler/plan.py", "compiler/circuit.py", "kernels/dispatch.py", "model/describe.py",
             "op_circuits.registry.dsa", "op_circuits.registry.spec", "verity.circuits.defs"} <= sources
@@ -360,7 +354,7 @@ def first_draft(plan: StepPlan, port: str, operation: str = "embedding") -> Any:
 def test_a_verifying_step_accepts_drafts_and_its_first_draft_pass_leaves_rejected_rows_as_advice() -> None:
     """vLLM writes no token or position for a row past the accepted ones: the buffers' old values are advice."""
     rejected = dataclasses.replace(DECODE, accepted={0: 0, 1: 2})
-    plan, _ = plan_step(D, MODELS, REQUESTS, rejected, 0, AFTER_FIRST)
+    plan, _ = plan_step(D, REQUESTS, rejected, 0, AFTER_FIRST)
     assert "accept" in {p.operation for p in plan.launches[0]} and "sample" not in {p.operation for p in plan.launches[0]}
     assert first_draft(plan, "in_tokens")[1] == Advised(rows=2)
     assert first_draft(plan, "in_positions", "draft_norm")[1] == Advised(rows=2)
@@ -368,7 +362,7 @@ def test_a_verifying_step_accepts_drafts_and_its_first_draft_pass_leaves_rejecte
 
 def test_a_prefill_chunk_before_the_last_drafts_from_its_next_prompt_token() -> None:
     long = {**REQUESTS, 0: dataclasses.replace(REQUESTS[0], prompt_tokens=10)}
-    plan, after = plan_step(D, MODELS, long, PREFILL, 0, EMPTY)
+    plan, after = plan_step(D, long, PREFILL, 0, EMPTY)
     assert first_draft(plan, "in_tokens")[0] == Tokens(request=0, rows=Slice(start=1, stop=5))
     assert 4 not in after.tokens.get((0, 0), {})
 
@@ -385,7 +379,7 @@ def test_a_prefix_cache_hit_on_another_requests_rows_is_refused() -> None:
     late = A.Arrive(request=2, before_step=1, prompt_tokens=4, sampling=A.Sampling.GREEDY, seed=None)
     hit = A.Step(step=1, spans=(A.Span(request=2, start=2, length=2),), cached={2: 2}, preempted=(), launch_tokens=2,
                  accepted={})
-    compiler = epoch.Compiler(D, MODELS, (), 1 << 20)
+    compiler = epoch.Compiler(D, (), 1 << 20)
     with pytest.raises(Refused) as e:
         for r in [header(C), REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL, late, hit]:
             compiler.feed(r)
@@ -402,7 +396,7 @@ def test_a_layer_of_a_structure_the_plan_has_no_program_for_is_refused() -> None
 LLAMA = GLM.with_name("LLAMA32_1B.config.json")
 
 
-def dense(world: int) -> tuple[Configuration, tuple[Model, ...]]:
+def dense(world: int) -> tuple[Configuration, bytes]:
     """Llama 3.2 1B cut to two layers, served batch-invariant on RTX PRO 6000 cards with a bf16 cache."""
     from verity_vllm.configuration import CARDS, Mode, card
 
@@ -411,14 +405,13 @@ def dense(world: int) -> tuple[Configuration, tuple[Model, ...]]:
     c = dataclasses.replace(load("glm53-fp8-b300-tp8-mtp5"), name="llama", checkpoint=pin,
                             card=card("rtx-pro-6000-server", CARDS), mode=Mode.BATCH_INVARIANT, world=world,
                             kv_cache_dtype="bf16", drafting=None, capture_sizes=(), evidence=())
-    return c, tuple(describe(data, pin, world, r, ARCHITECTURES) for r in range(world))
+    return c, data
 
 
 @pytest.mark.parametrize("world", [1, 2])
 def test_a_dense_decoder_is_refused_for_exactly_the_rows_no_evidence_fixes(world: int) -> None:
-    c, models = dense(world)
     with pytest.raises(Refused) as e:
-        DEFAULT.dispatch(c, models[0])
+        DEFAULT.resolve(*dense(world))
     assert e.value.reason == "no-kernel"
     assert [x.split(" on ")[0] for x in e.value.detail.split("; ")] == ["rope bfloat16", "attention bf16"]
 
@@ -430,11 +423,11 @@ def test_a_dense_step_plans_through_the_real_kernels_in_vllms_order_and_its_call
     from verity_vllm.kernels.attention import Rotary
     from verity_vllm.kernels.dispatch import Choice
 
-    c, models = dense(2)
+    c, data = dense(2)
     rows = [Choice(architecture=c.card.arch, mode=c.mode, ops=(key,), kernel=kernel, evidence=())
             for key, kernel in ((("rope", "bfloat16"), Rotary()), (("attention", "bf16"), StandIn("attention")))]
-    d = DEFAULT.with_(choices=rows).dispatch(c, models[0])
-    plan, _ = plan_step(d, models, REQUESTS, PREFILL, 0, EMPTY)
+    d = DEFAULT.with_(choices=rows).resolve(c, data)
+    plan, _ = plan_step(d, REQUESTS, PREFILL, 0, EMPTY)
     assert len({len(x) for x in plan.launches}) == 1
     ops = [(p.operation, p.layer) for p in plan.launches[0]]
     layer = ["rmsnorm", "linear", "rope", "attention", "linear", "all_reduce", "add_rmsnorm", "linear", "activation",
@@ -454,23 +447,23 @@ def test_a_dense_step_plans_through_the_real_kernels_in_vllms_order_and_its_call
 
 def test_the_digest_covers_the_source_of_entries_given_from_outside() -> None:
     """An entry defined in this file puts this file's source in the digest: a changed entry is a changed compiler."""
-    given = DEFAULT.with_(programs={"mlp": lambda model, at: PROGRAMS["mlp"](model, at)})
-    assert epoch.digest(C, given.compiled()) != epoch.digest(C, DEFAULT.compiled())
-    assert epoch.digest(C, given.compiled()) == epoch.digest(C, given.with_().compiled())
+    given, data = DEFAULT.with_(programs={"mlp": lambda model, at: PROGRAMS["mlp"](model, at)}), GLM.read_bytes()
+    assert epoch.digest(given.resolve(C, data)) != epoch.digest(DEFAULT.resolve(C, data))
+    assert epoch.digest(given.resolve(C, data)) == epoch.digest(given.with_().resolve(C, data))
 
 
-def dense_dispatch(*rows: tuple[tuple[tuple[str, str], ...], Any], **given: Any) -> tuple[Any, tuple[Model, ...]]:
+def dense_dispatch(*rows: tuple[tuple[tuple[str, str], ...], Any], **given: Any) -> Dispatch:
     from verity_vllm.kernels.attention import Rotary
     from verity_vllm.kernels.dispatch import Choice
 
-    c, models = dense(1)
+    c, data = dense(1)
     every = ((("rope", "bfloat16"),), Rotary()), ((("attention", "bf16"),), StandIn("attention")), *rows
     rows_ = [Choice(architecture=c.card.arch, mode=c.mode, ops=ops, kernel=kernel, evidence=()) for ops, kernel in every]
-    return DEFAULT.with_(choices=rows_, **given).dispatch(c, models[0]), models
+    return DEFAULT.with_(choices=rows_, **given).resolve(c, data)
 
 
-def layer_ops(d: Any, models: tuple[Model, ...]) -> list[str]:
-    plan, _ = plan_step(d, models, REQUESTS, PREFILL, 0, EMPTY)
+def layer_ops(d: Dispatch) -> list[str]:
+    plan, _ = plan_step(d, REQUESTS, PREFILL, 0, EMPTY)
     return [p.operation for p in plan.launches[0] if p.layer == 0]
 
 
@@ -481,7 +474,7 @@ def test_a_fusion_row_plans_its_run_as_one_kernel() -> None:
     from verity_vllm.kernels.kernel import Joined
 
     fused = Joined(parts=(StandIn("linear"), StandIn("activation", part=1)), wires=({}, {"in_x": (0, "out_y")}))
-    ops = layer_ops(*dense_dispatch((GATE_UP, fused)))
+    ops = layer_ops(dense_dispatch((GATE_UP, fused)))
     assert ops[-3:] == ["linear+activation", "linear+activation", "linear"] and "activation" not in ops
 
 
@@ -490,7 +483,7 @@ def test_a_fused_kernel_reading_unwired_what_its_run_computes_is_refused() -> No
 
     fused = Joined(parts=(StandIn("linear"), StandIn("activation", part=1)), wires=({}, {}))
     with pytest.raises(Refused, match="no-kernel: .*mlp.act_fn: .*which an earlier operation of its run writes"):
-        layer_ops(*dense_dispatch((GATE_UP, fused)))
+        layer_ops(dense_dispatch((GATE_UP, fused)))
 
 
 def test_a_program_given_from_outside_plans_its_operations() -> None:
@@ -498,8 +491,8 @@ def test_a_program_given_from_outside_plans_its_operations() -> None:
         return [dataclasses.replace(o, operation="gelu") if o.operation == "activation" else o
                 for o in PROGRAMS["mlp"](model, at)]
 
-    d, models = dense_dispatch(((("gelu", "silu_and_mul"),), StandIn("activation")), programs={"mlp": gelu})
-    assert layer_ops(d, models)[-2:] == ["gelu", "linear"]
+    d = dense_dispatch(((("gelu", "silu_and_mul"),), StandIn("activation")), programs={"mlp": gelu})
+    assert layer_ops(d)[-2:] == ["gelu", "linear"]
 
 
 def test_a_program_naming_a_program_there_is_none_of_is_refused() -> None:
@@ -529,36 +522,33 @@ def test_a_drafter_given_from_outside_drafts() -> None:
     from verity_vllm.kernels.attention import Rotary
     from verity_vllm.kernels.dispatch import Choice
 
-    c, (model,) = repeating("repeat"), dense(1)[1]
+    c, data = repeating("repeat"), dense(1)[1]
     rows = [Choice(architecture=c.card.arch, mode=c.mode, ops=(key,), kernel=k, evidence=())
             for key, k in ((("rope", "bfloat16"), Rotary()), (("attention", "bf16"), StandIn("attention")))]
-    d = DEFAULT.with_(choices=rows, drafters={"repeat": Repeat()}).dispatch(c, model)
-    _, carry = plan_step(d, (model,), REQUESTS, PREFILL, 0, EMPTY)
+    d = DEFAULT.with_(choices=rows, drafters={"repeat": Repeat()}).resolve(c, data)
+    _, carry = plan_step(d, REQUESTS, PREFILL, 0, EMPTY)
     assert carry.tokens[(0, 0)][6] == carry.tokens[(0, 0)][5] == carry.tokens[(0, 0)][4]
 
 
 def test_a_drafting_method_no_drafter_is_is_refused() -> None:
     with pytest.raises(Refused, match="no-program: drafting by 'eagle', which no drafter is"):
-        DEFAULT.dispatch(repeating("eagle"), dense(1)[1][0])
+        DEFAULT.resolve(repeating("eagle"), dense(1)[1])
 
 
 def test_a_walker_given_from_outside_states_its_blocks_regions() -> None:
-    from verity_vllm.compiler.plan import registered
-
     def tied(w: Any, i: int, f: Any) -> Any:
         yield from WALKERS["mlp"](w, i, f)
         yield "down_bias", i, 16, model.hidden
 
-    d, (model,) = dense_dispatch(walkers={"mlp": tied})
-    biases = [r for r in registered(d, [model]) if r.parameter.endswith("down_proj.bias")]
+    d = dense_dispatch(walkers={"mlp": tied})
+    model = d.models[0]
+    biases = [r for r in d.registered if r.parameter.endswith("down_proj.bias")]
     assert [(r.leaf_bits, r.leaves) for r in biases] == [(16, model.hidden)] * len(model.layers)
 
 
 def test_a_block_whose_regions_no_walker_states_is_refused() -> None:
-    from verity_vllm.model.weights import F32_BLOCKS, regions
-
     with pytest.raises(Refused, match="unmapped-parameter: a gqa block, whose regions no walker states"):
-        regions(dense(1)[1][0], lambda name: F32_BLOCKS, {})
+        assert dataclasses.replace(dense_dispatch(), walkers={}).registered
 
 
 @dataclasses.dataclass(frozen=True)
@@ -573,8 +563,8 @@ class Leftover:
 
 
 def test_a_stale_read_is_advice_at_its_rows() -> None:
-    d, models = dense_dispatch(((GATE_UP[1],), Leftover()))
-    plan, _ = plan_step(d, models, REQUESTS, PREFILL, 0, EMPTY)
+    d = dense_dispatch(((GATE_UP[1],), Leftover()))
+    plan, _ = plan_step(d, REQUESTS, PREFILL, 0, EMPTY)
     activation = next(p for p in plan.launches[0] if p.operation == "activation")
     assert activation.sources[0]["in_x"] == (Advised(rows=PREFILL.launch_tokens),)
 

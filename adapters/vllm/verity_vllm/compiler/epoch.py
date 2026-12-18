@@ -7,7 +7,7 @@ import hashlib
 import importlib.util
 import inspect
 import sys
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping
 from dataclasses import fields, is_dataclass
 from pathlib import Path
 from types import ModuleType
@@ -15,22 +15,19 @@ from types import ModuleType
 from verity.commitments.periods.interface import Circuit
 
 from ..advice import Arrive, Boundary, Close, Finish, Header, Record, Step, served, write
-from ..configuration import Configuration
 from ..errors import Refused
-from ..kernels.dispatch import Dispatch
-from ..model.describe import Model
 from .circuit import Emitted, Instance, ReplayBlock, circuit
-from .plan import EMPTY, Carry, StepPlan, plan_step, registered
+from .plan import EMPTY, Carry, Dispatch, StepPlan, plan_step
 
 PACKAGE = Path(__file__).resolve().parent.parent
 
 
 class Compiler:
-    """Fed one advice record at a time; ``models`` are ``dispatch``'s configuration's model, one a rank, ``pins`` the
-    engine pins serving must have armed, and ``advice_bits`` the public cap on the advice's length."""
+    """Fed one advice record at a time; ``pins`` are the engine pins serving must have armed, and ``advice_bits``
+    the public cap on the advice's length."""
 
-    def __init__(self, dispatch: Dispatch, models: Sequence[Model], pins: Collection[str], advice_bits: int) -> None:
-        self._configuration, self._dispatch, self._models = dispatch.configuration, dispatch, tuple(models)
+    def __init__(self, dispatch: Dispatch, pins: Collection[str], advice_bits: int) -> None:
+        self._configuration, self._dispatch = dispatch.configuration, dispatch
         self._pins, self._cap = tuple(pins), advice_bits
         self._bits = 0
         self._header: Header | None = None
@@ -77,8 +74,7 @@ class Compiler:
         elif isinstance(record, Step):
             self._at(record.step, "step")
             self._hits(record)
-            plan, self._carry = plan_step(self._dispatch, self._models, self._open, record, len(self._boundaries) - 1,
-                                          self._carry)
+            plan, self._carry = plan_step(self._dispatch, self._open, record, len(self._boundaries) - 1, self._carry)
             self._plans[record.step] = plan
             for span in record.spans:
                 self._computed[span.request] = max(self._computed.get(span.request, 0), span.start + span.length)
@@ -138,8 +134,7 @@ class Compiler:
             raise Refused("epoch-open", self._configuration.name)
         if self._emitted is None:
             plans = [self._plans[s] for s in sorted(self._plans)]
-            self._emitted = circuit(self._configuration.name, plans, self._boundaries,
-                                    registered(self._dispatch, self._models))
+            self._emitted = circuit(self._configuration.name, plans, self._boundaries, self._dispatch.registered)
         return self._emitted
 
 
@@ -148,14 +143,13 @@ LIBRARIES = ("op_circuits", "verity.circuits", "verity.commitments")
 rules and tables, the circuit language, and Core's circuit form."""
 
 
-def digest(configuration: Configuration, entries: object) -> str:
+def digest(dispatch: Dispatch) -> str:
     """The registered compiler's digest, SHA-512 in hex: over the source of this module's import closure, inside the
-    package and into `LIBRARIES`, of every module defining a part of ``entries`` (`Extensions.compiled`), and the
-    configuration it compiles for. Refused ``build-mismatch`` for a library module the closure imports that has no
-    Python source here."""
+    package and into `LIBRARIES`, of every module defining a part of ``dispatch``, and the configuration and models it
+    compiles for. Refused ``build-mismatch`` for a library module the closure imports that has no Python source here."""
     files = _closure(Path(__file__).resolve())
     held = set(files.values())
-    for module in sorted({m.__name__: m for m in _defining(entries, set())}.values(), key=lambda m: m.__name__):
+    for module in sorted({m.__name__: m for m in _defining(dispatch, set())}.values(), key=lambda m: m.__name__):
         path = Path(inspect.getfile(module)).resolve()
         if path not in held:
             held.add(path)
@@ -163,7 +157,7 @@ def digest(configuration: Configuration, entries: object) -> str:
     h = hashlib.sha512()
     for label, path in sorted(files.items()):
         h.update(label.encode() + b"\0" + path.read_bytes() + b"\0")
-    h.update(repr(configuration).encode())
+    h.update(repr((dispatch.configuration, dispatch.models)).encode())
     return h.hexdigest()
 
 

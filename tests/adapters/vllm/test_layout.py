@@ -29,7 +29,7 @@ ORDER = (
     ("store",),
     ("model",),
     ("kernels",),
-    ("compiler", "kernels.dispatch"),
+    ("compiler",),
     ("replay.align", "replay.values"),
     ("recorder", "replay.engine", "replay.observe", "extensions"),
     ("adapter", ""),
