@@ -370,14 +370,15 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
     boundaries = sorted(r["boundary"] for r in advice if r["kind"] == "boundary")
     # boundary 0 falls before the engine's first step, where it holds no request: it costs the serving nothing
     found = S.edges_in(epoch.dir / EP.BOUNDARIES, epoch.dir / EP.CUT, advice)[1:]
-    if epoch.closed and found and found[-1]["cut"] is None and found[-1]["cost_s"] is None:
+    closed = bool(advice) and advice[-1]["kind"] == "close"
+    if closed and found and found[-1]["cut"] is None and found[-1]["cost_s"] is None:
         # the cut's log does not hold the boundary the close took, and no step of the epoch follows it: its cost is its
         # copy, and what a request it cut computes again falls after the epoch's last step, as that request's serving does
         found[-1]["cost_s"] = found[-1]["rows"]["index_s"] + found[-1]["rows"]["copy_s"]
     cost = S.cost_of(found, advice)
     recorder = next((r.get("recorded_s") for r in reversed(advice) if r["kind"] == "close"), None)
     # what the epoch's record cost the serving: its boundaries and the advice's records made on the engine's thread
-    out["serving"] = {"closed": epoch.closed, "boundaries": len(boundaries), "edges": found, "edge_cost": cost, "recorder_s": recorder,
+    out["serving"] = {"closed": closed, "boundaries": len(boundaries), "edges": found, "edge_cost": cost, "recorder_s": recorder,
                       "share": (cost["cost_s"] + recorder) / cost["serving_s"] if recorder is not None and cost["share"] is not None else None}
     write(out)
     blocks = boundaries[:-1]

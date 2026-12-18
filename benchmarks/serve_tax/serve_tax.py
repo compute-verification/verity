@@ -209,6 +209,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 import urllib.request
@@ -1130,24 +1131,31 @@ def reset_prefix_cache(port: int, tries: int = 30) -> bool:
     return False
 
 
-def close_epoch(port: int, served: str, d: Path, wait_s: float = 120.0) -> bool:
-    """Close the epoch the server records in ``d`` (`verity_vllm.adapter.Epoch.end_epoch`), and whether its advice then ends
-    with its close. The engine core takes the epoch's last boundary at a step, and an engine that holds no request takes
-    none, so one request is sent for it to step on: after the passes, where it moves no measurement."""
+def close_epoch(port: int, served: str, d: Path, wait_s: float = 120.0) -> None:
+    """Close the epoch the server records in ``d`` (`verity_vllm.adapter.Epoch.end_epoch`, refused where it does not
+    close in ``wait_s`` seconds or its engine core ends first). The engine core takes the epoch's last boundary at a
+    step, and an engine that holds no request takes none, so requests are sent for it to step on until the epoch has
+    closed: after the passes, where they move no measurement."""
     if str(ROOT / "adapters/vllm") not in sys.path:
         sys.path.insert(0, str(ROOT / "adapters/vllm"))
     from verity_vllm.adapter import Epoch
 
-    epoch = Epoch(d)
-    epoch.end_epoch()
     body = {"model": served, "prompt": [1], "max_tokens": 256, "temperature": 0, "ignore_eos": True, "user": "close"}
     req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/completions", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
-    end = time.monotonic() + wait_s
-    while not epoch.closed and time.monotonic() < end:
-        with urllib.request.urlopen(req, timeout=wait_s) as r:  # noqa: S310
-            r.read()
-    return epoch.closed
+    closed = threading.Event()
+
+    def step_on() -> None:
+        while not closed.is_set():
+            with urllib.request.urlopen(req, timeout=wait_s) as r:  # noqa: S310
+                r.read()
+    sender = threading.Thread(target=step_on, name="close-epoch", daemon=True)
+    sender.start()
+    try:
+        Epoch(d, close_s=wait_s).end_epoch()
+    finally:
+        closed.set()
+        sender.join()
 
 
 def switch(arm: Arm, port: int, served: str, private: Path | None,
@@ -1161,8 +1169,11 @@ def switch(arm: Arm, port: int, served: str, private: Path | None,
         return {"epoch": None}
     if private is None:
         raise RuntimeError("--switch-after closes the epoch, which an arm keeps in its private directory: --private")
-    if not close_epoch(port, served, private / EPOCH_DIR):
-        raise RuntimeError("--switch-after: the epoch did not close, so the passes after the switch would not be off")
+    try:
+        close_epoch(port, served, private / EPOCH_DIR)
+    except (RuntimeError, TimeoutError) as e:
+        raise RuntimeError(f"--switch-after: the epoch did not close, so the passes after the switch would not be off: "
+                           f"{e}") from e
     if not passes:
         return {"epoch": "closed"}
     try:
@@ -2567,7 +2578,12 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
                   f"unfinished {m['unfinished']}, unserved {m['unserved']}", flush=True)
             finished += m["requests"] - m["unfinished"]
         if EPOCH[0] in arm.general:
-            meta["epoch_closed"] = close_epoch(port, model.served, private / EPOCH_DIR)
+            try:
+                close_epoch(port, model.served, private / EPOCH_DIR)
+                meta["epoch_closed"] = True
+            except (RuntimeError, TimeoutError) as e:
+                meta["epoch_closed"] = False
+                print(f"[serve-tax] epoch not closed: {e}", flush=True)
             print(f"[serve-tax] epoch closed: {meta['epoch_closed']}", flush=True)
         if "boundary_rows" in arm.plugin:
             meta["boundary_commits"] = await_commits(srv, finished, a.commit_wait_s)
