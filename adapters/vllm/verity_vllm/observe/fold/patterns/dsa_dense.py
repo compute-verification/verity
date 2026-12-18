@@ -1,5 +1,5 @@
 """GLM-5.3's dense MHA prefill (a chunk whose rows each see at most TOPK keys) as vLLM d9105ea80's ``forward_mha`` runs it on a
-target whose ``dense_mha_prefill`` is TRT-LLM-gen's ragged MHA (`GemmTarget.kernels`): q's rope half rotated in place by
+target whose ``dense_mha_prefill`` is TRT-LLM-gen's ragged MHA (`dispatch.ROWS`): q's rope half rotated in place by
 ``rotary_embedding`` (GPT-J) and concatenated, the new rows' `RaggedMhaTrtllm_v1` per token, and with context in the step the
 context's rows read back from the FP8 cache (`Fp8KvDequantRow_v1`), its ragged call and ``merge_attn_states``, one
 `RaggedMhaContextTrtllm_v1` per token at the merge.  The ragged calls are recorded at their Python entry

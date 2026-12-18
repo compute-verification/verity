@@ -1,7 +1,7 @@
 """The DeepSeek sparse-attention MoE decoder (`FAMILY_FACTS[...]["arch"]` "dsa-moe": GLM-5.3's `glm_moe_dsa`, which vLLM serves as
 `DeepseekV32ForCausalLM`) for `build.build_program`: one tensor-parallel rank of a block-FP8 checkpoint without batch
 invariance under vLLM d9105ea80's served defaults, on whichever kernels its device's registered target runs (`Net.route`, from
-`GemmTarget.kernels` through `targets.registered_kernel`; a kernel `Net.ROUTES` writes no Calls for is refused by name), written
+`dispatch.ROWS` through `targets.registered_kernel`; a kernel `Net.ROUTES` writes no Calls for is refused by name), written
 with the calls the Build's rules make (`rules.vllm_dsa`, `vllm_bindings.fp8`, `bf16_gemm`, `collectives`, `vllm_moe_fp8`,
 `vllm_moe_router`) at the selections they read, each at the call's launch (`common._Launch`: the batch a request's calls run in
 without batch invariance, else the call's own rows): the captured cuBLAS and all-reduce routes (`registry.bf16_gemm_check`,
@@ -118,7 +118,7 @@ class Net:
 
     DOMAIN = ((8,), ("eager", "compiled"), ("float8_e4m3fn",), ("fp8_ds_mla",))
     #: the served launches the forward writes, each with the kernels it writes Calls for; the target names the one vLLM runs
-    #: (`targets.kernel_of`, `GemmTarget.kernels`), and a launch whose kernel is none of these is refused by name (`route`)
+    #: (`targets.kernel_of`, `dispatch.ROWS`), and a launch whose kernel is none of these is refused by name (`route`)
     ROUTES = {"sparse_mla": ("fa3", "trtllm_gen"), "dense_mha_prefill": ("fa3",), "sparse_mla_fp8": ("flashmla",),
               "bf16_linear": ("cublas",), "bf16_f32out": ("cublas",), "router_gemm": ("cutedsl_ll_bf16", "cutedsl_ll_bf16_cc10x"),
               "fp8_block_linear": ("flashinfer_deepgemm", "deepgemm_mxf8"), "fp8_moe_tuned_tile": ("triton_mma_rule", "triton_tcgen05_rule"),

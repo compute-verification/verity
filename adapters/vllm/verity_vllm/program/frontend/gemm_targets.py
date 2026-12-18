@@ -35,7 +35,7 @@ matmuls stay on cuBLASLt with split-K disabled; the k16 step is `mma.sync.m16n8k
 `blackwell` (cc 10.0, the B200) is registered for served Builds only (`batch_invariant_refusal`): its k16 steps, cuBLAS's
 `tcgen05.mma kind::f16` and FA2's `mma.sync.m16n8k16`, are Hopper's, but vLLM's tuned "blackwell" table of the batch-invariant
 kernel is not pinned, so `gemm_target_for` refuses it to every batch-invariant consumer and only `acquire.served_device` reads it.
-`blackwell_ultra` (cc 10.3, the B300) is served-only too, and its `kernels` hold only the launches a B300 capture admitted.
+`blackwell_ultra` (cc 10.3, the B300) is served-only too, and `dispatch.ROWS` holds only the launches a B300 capture admitted.
 Anything else (cc 10.x other than 10.0 and 10.3; cc 8.6/8.7 and 12.1 with no run yet) is
 `UnregisteredGemmTarget`: construction refuses (`numerics_unregistered`), the resolver answers Unsupported, and the
 applicability check fails — a launch that happens to show a registered tiling on an unregistered target is still refused.
@@ -155,21 +155,6 @@ class GemmTarget:
     flash_attn_default: int = 2
     #: the layout the ``fp8_block_linear`` kernel stores block-FP8 weight scales in (`model.FP8_WEIGHT_SCALE_LAYOUTS`)
     fp8_weight_scales: str = "f32_blocks"
-
-    @property
-    def kernels(self) -> dict[str, str]:
-        """The kernel vLLM runs at its served defaults for each launch `dispatch.LAUNCHES` names, where a row registers one."""
-        from verity_vllm.program.frontend.dispatch import LAUNCHES, dispatch
-        a, b = self.compute_capabilities[0]
-        out = {}
-        for launch, (operation, fmt) in LAUNCHES.items():
-            try:
-                row = dispatch(f"sm_{a}{b}", operation, fmt, "default")
-            except LookupError:
-                continue
-            if row.kernel is not None:
-                out[launch] = row.kernel
-        return out
 
     def launch_config(self, M: int, N: int, K: int) -> tuple[dict[str, Any], int, int, str]:
         """vLLM `_get_matmul_config(M, N, K, bf16, default)` on this target: `(constexprs, num_warps, num_stages, source)`;
@@ -294,8 +279,8 @@ REGISTERED: dict[str, GemmTarget] = {
                   "dense workload, served Match PASS (all 702 Gemm_v2, 208 CublasSplitKGemm_v1 and 224 attention launches of 14 steps exact) "
                   "and Commit PASS (2562/2562 values exact in both pairs); the 8B q/k-norm workload, Match PASS (764 "
                   "Gemm_v2, 1266 CublasSplitKGemm_v1, 504 attention) and Commit PASS (5642/5642 in both pairs)"))),
-    # cc 10.3 (the B300): served Builds only, a record of its own.  A launch is in `kernels` only where a B300 capture of GLM-5.3's
-    # served kernel admitted its Definition; every other launch is refused by name (`targets.kernel_of`).
+    # cc 10.3 (the B300): served Builds only, a record of its own.  A launch has a `dispatch.ROWS` row only where a B300 capture of
+    # GLM-5.3's served kernel admitted its Definition; every other launch is refused by name (`targets.kernel_of`).
     "blackwell_ultra": GemmTarget(
         key="blackwell_ultra", family="blackwell_ultra", fp8_weight_scales="ue8m0_rows", compute_capabilities=((10, 3),),
         vllm_arch_family="blackwell", dot="HopperBF16WgmmaDot16", tuned_table={},

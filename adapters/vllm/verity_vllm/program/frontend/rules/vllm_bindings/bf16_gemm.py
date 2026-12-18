@@ -1,4 +1,4 @@
-"""GLM-5.3's and DeepSeek-V4's served-default BF16 GEMMs, on a target whose `GemmTarget.kernels` registers each launch.
+"""GLM-5.3's and DeepSeek-V4's served-default BF16 GEMMs, on a target whose `dispatch.ROWS` register each launch.
 
 The unbiased linears use cuBLAS's captured per-shape, per-M route.  The MoE gate leaf is emitted only when vLLM dispatches
 its cuteDSL ``ll_bf16_gemm`` tier; its larger-token fallback is ``aten.mm.dtype`` and uses cuBLAS's captured f32-output
