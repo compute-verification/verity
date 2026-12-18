@@ -109,20 +109,25 @@ class _Recorder:
                 finally:
                     del core.scheduler.has_requests
             waiting = boundaries.stop()
+            ended = None
             if stopping:
                 trace.close()
+                ended = self.advice
                 trace = self._open()
                 for request in waiting:
                     trace.arrive(request)
             self.boundary += 1
             assert self.layout is not None
             boundaries.take(self.layout, trace, self.boundary)
+            if ended is not None:
+                ended.close()
             self.since = trace.scheduled
             return original(core)
         return step
 
     def _open(self) -> Trace:
-        """The next epoch: its directory, its advice locked before the last epoch's is released, and its header."""
+        """The next epoch: its directory, its advice locked, and its header. The last epoch's advice stays locked: the
+        caller releases it once the next epoch's boundary 0 is written."""
         n = 0
         while True:
             try:
@@ -139,8 +144,6 @@ class _Recorder:
             raise Refused("setting-mismatch", f"{layout.advice} is locked by another engine: {e}") from e
         first = header(self.configuration, self.core, self.environ, versions(self.configuration))
         served(first, self.configuration, pins.required(self.configuration.build.vllm))
-        if self.advice is not None:
-            self.advice.close()
         self.layout, self.advice, self.boundary, self.since = layout, advice, -1, 0
         self.trace = Trace(self.core.scheduler, layout, advice, first)
         return self.trace

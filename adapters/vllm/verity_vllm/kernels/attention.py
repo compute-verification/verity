@@ -26,6 +26,7 @@ from .kernel import (
     Entry,
     Kernel,
     Launch,
+    Paged,
     Rows,
     Shape,
     Signature,
@@ -53,7 +54,8 @@ NORM_ROPE = "vllm.models.deepseek_v32.common.kernels._fused_norm_rope_kernel"
 FUSED_Q = "vllm.models.deepseek_v32.nvidia.ops.fused_q_cutedsl.fused_q_cutedsl"
 
 TOKEN, SHARED, WHOLE = Rows.PER_TOKEN, Rows.SHARED, Rows.WHOLE
-PAGED = ViewRule.PAGED
+UNLOCATED = ViewRule.UNLOCATED
+SLOTS = "slot_mapping_ptr"
 
 
 def _sig(symbol: str, entry: Entry, writes: tuple[str, ...], *, grid: tuple[int, ...] = (),
@@ -61,6 +63,12 @@ def _sig(symbol: str, entry: Entry, writes: tuple[str, ...], *, grid: tuple[int,
          order: Canonical | None = None) -> Signature:
     return Signature(symbol=symbol, entry=entry, constants=constants or {}, warps=warps, grid=grid, writes=writes,
                      scratch=scratch, hardware_order=order)
+
+
+def _slot_rows(width: int) -> Paged:
+    """A cache whose slots hold ``width`` elements each from a block's first, written at the fused norm-rope kernel's
+    slot mapping: its ``slot_idx // block_size`` block at ``slot_idx % block_size`` entries."""
+    return Paged(slots=SLOTS, dim=1, start=0, stride=width, width=width, tables=())
 
 
 def _call(definition: FunctionDefinition, statics: dict[str, object], inputs: Mapping[str, Arg | Wired],
@@ -139,7 +147,7 @@ class NormRope:
                  _call(dsa_ds_mla.DsaLatentRowFp8, {"KVL": a.kv_latent, "R": a.rope, "EPS": model.eps},
                        {"kv": o("kv_ptr", "qkv", columns=cols(ql, w)), "w": p("kv_rms_norm_w_ptr", "kv_a_layernorm.weight"),
                         "cs": o("kpe_rope_cos_sin_cache_ptr", "rope"), "scale": p("mla_k_scale_ptr", "_k_scale")},
-                       {"latent": o("kv_out_ptr", "latent"), "cache": o("mla_cache_ptr", "kv", TOKEN, PAGED)}, every)]
+                       {"latent": o("kv_out_ptr", "latent"), "cache": o("mla_cache_ptr", "kv", TOKEN, _slot_rows(w))}, every)]
         writes = ["q_c_out_ptr", "kv_out_ptr", "kpe_out_ptr", "mla_cache_ptr"]
         if indexes(layer(model, shape), shape.draft_pass):
             ix = a.indexer
@@ -148,8 +156,8 @@ class NormRope:
                                 "w": p("index_k_layer_norm_w_ptr", "indexer.k_norm.weight"),
                                 "b": p("index_k_layer_norm_bias_ptr", "indexer.k_norm.bias"),
                                 "cs": o("index_k_rope_cos_sin_cache_ptr", "rope")},
-                               {"k": o("indexer_cache_ptr", "keys", TOKEN, PAGED),
-                                "ks": o("indexer_cache_scale_ptr", "key_scales", TOKEN, PAGED)}, every))
+                               {"k": o("indexer_cache_ptr", "keys", TOKEN, _slot_rows(ix.dim)),
+                                "ks": o("indexer_cache_scale_ptr", "key_scales", TOKEN, UNLOCATED)}, every))
             writes += ["indexer_cache_ptr", "indexer_cache_scale_ptr"]
         return (Launch(signature=_sig(NORM_ROPE, Entry.TRITON, tuple(writes), grid=(shape.launch_tokens, 4), warps=4,
                                       constants={"INDEX_ROPE_INTERLEAVE": a.indexer.interleaved}), calls=tuple(calls)),)
@@ -220,8 +228,8 @@ class SparseMlaIndexer:
             at = len(b.launches)
             b.add((Launch(signature=_sig(logits, Entry.PYTHON, ("logits",)), calls=tuple(
                 _call(self.logits, {"N": rows.keys[t], "H": ix.heads, "D": ix.dim},
-                      {"q": o("q_fp8", "iq_fp8"), "w": o("weights", "iw"), "k": o("kv_cache", "keys", WHOLE, PAGED),
-                       "ks": o("kv_cache_scales", "keys", WHOLE, PAGED)},
+                      {"q": o("q_fp8", "iq_fp8"), "w": o("weights", "iw"), "k": o("kv_cache", "keys", WHOLE, UNLOCATED),
+                       "ks": o("kv_cache_scales", "keys", WHOLE, UNLOCATED)},
                       {"logits": o("logits", "logits")}, range(t, t + 1)) for t in part)),))
             calls: list[Call] = []
             for i, t in enumerate(part):
@@ -312,7 +320,7 @@ class SparseMla:
             if any(s.start for s in rows.prefills):
                 dq = b.add((Launch(signature=_sig("_C_cache_ops.gather_and_maybe_dequant_cache.default",
                                                   Entry.DISPATCHER, ("dst",)), calls=(
-                    _call(fp8_static.Fp8KvDequantRow, {"N": latent}, {"cache": o("src_cache", "kv", WHOLE, PAGED),
+                    _call(fp8_static.Fp8KvDequantRow, {"N": latent}, {"cache": o("src_cache", "kv", WHOLE, UNLOCATED),
                                                                     "scale": p("scale", "_k_scale")},
                           {"row": o("dst", "kc")}, range(sum(s.start for s in rows.prefills))),)),))
                 wires |= {"kc": dq["row"], "vc": dq["row"]}
@@ -326,16 +334,16 @@ class SparseMla:
         calls: list[Call] = []
         for t in sparse:
             keys, one = rows.keys[t], range(t, t + 1)
-            kv: Arg | Wired = o("kv_cache", "kv", WHOLE, PAGED)
+            kv: Arg | Wired = o("kv_cache", "kv", WHOLE, UNLOCATED)
             if keys > topk:
                 size = long_row_keys(keys, topk)
                 sw = o("block_tables", "selection")
                 calls.append(_call(dsa_topk_mask.DsaButterflyRowsPad, {"T": keys, "N": size, "K": topk, "W": latent,
                                                                        "E": CACHE_BITS},
-                                   {"sw": sw, "rows": kv, "pad": o("kv_cache", "kv", SHARED, PAGED)},
-                                   {"rows": o("kv_cache", "gathered", WHOLE, PAGED)}, one) if keys < size else
+                                   {"sw": sw, "rows": kv, "pad": o("kv_cache", "kv", SHARED, UNLOCATED)},
+                                   {"rows": o("kv_cache", "gathered", WHOLE, UNLOCATED)}, one) if keys < size else
                              _call(dsa_topk_mask.DsaButterflyRows, {"N": size, "K": topk, "W": latent, "E": CACHE_BITS},
-                                   {"sw": sw, "rows": kv}, {"rows": o("kv_cache", "gathered", WHOLE, PAGED)}, one))
+                                   {"sw": sw, "rows": kv}, {"rows": o("kv_cache", "gathered", WHOLE, UNLOCATED)}, one))
                 kv = Wired(launch=0, call=len(calls) - 1, port="rows")
             calls.append(_call(SparseMlaE4m3Trtllm, {"T": min(keys, topk), "NS": ns, "NH": a.heads, "DR": a.rope,
                                                      "DV": a.kv_latent, "BN": TILE_KV, "DOT": self.kv_dot,

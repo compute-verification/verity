@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping
 from functools import partial
-from typing import Any, Protocol
+from typing import Any
 
 import numpy as np
 
@@ -13,8 +13,8 @@ from verity.circuits.defs import FunctionDefinition, bind
 from ..compiler.circuit import Instance
 from ..compiler.plan import CallId, Output, StepPlan, Weights
 from ..errors import Refused
-from ..kernels.kernel import Arg, Rows
-from .align import Alignment
+from ..kernels.kernel import Arg, Paged, Rows
+from .align import Alignment, Reader, pages
 
 Values = Mapping[str, np.ndarray]
 """A block's values by port: each an array of words, its Definition's leaves as unsigned integers."""
@@ -23,12 +23,6 @@ Values = Mapping[str, np.ndarray]
 Moment = tuple[int, str, bool]
 """Argument ``argument`` of a rank's observed launch ``launch`` (the index of the planned launch it aligns with), as it
 was when that launch began (False) or ended (True): a storage names memory, which a step reuses and rewrites."""
-
-
-class Reader(Protocol):
-    def read(self, launch: int, argument: str, end: bool) -> np.ndarray:
-        """The words of the moment ``(launch, argument, end)`` of one rank's last step, of its element's width."""
-        ...
 
 
 def instance_values(instance: Instance, plan: StepPlan, alignment: Alignment, reader: Reader) -> tuple[Values, Values]:
@@ -45,29 +39,38 @@ def instance_values(instance: Instance, plan: StepPlan, alignment: Alignment, re
     inputs: dict[str, np.ndarray] = {}
     for port, read in _reads(plan, cid).items():
         place = call.inputs[port]
-        inputs[port] = _port(reader.read(*read), place, call.rows) if isinstance(place, Arg) else \
+        inputs[port] = _port(reader, cid.rank, read, place, call.rows) if isinstance(place, Arg) else \
             np.concatenate([_written(plan, p, reader) for p in read])
-    outputs = {port: _port(reader.read(cid.launch, place.argument, True), place, call.rows).ravel()
+    outputs = {port: _port(reader, cid.rank, (cid.launch, place.argument, True), place, call.rows).ravel()
                for port, place in call.outputs.items()}
     return {k: v.ravel() for k, v in inputs.items()}, outputs
 
 
 def keep(plan: StepPlan, asked: Collection[CallId]) -> tuple[frozenset[Moment], ...]:
-    """By rank, the moments `instance_values` reads for the ``asked`` calls of ``plan`` and `emitted` reads on rank
-    0: what the second engine keeps of the step."""
+    """By rank, the moments `instance_values` reads for the ``asked`` calls of ``plan``, those `emitted` reads, and
+    every paged view's slots, which alignment reads: what the second engine keeps of the step."""
     out: list[set[Moment]] = [set() for _ in plan.launches]
     for cid in asked:
         call = plan.launches[cid.rank][cid.launch].launch.calls[cid.call]
         for port, read in _reads(plan, cid).items():
-            out[cid.rank].update((read,) if isinstance(call.inputs[port], Arg) else map(partial(_moment, plan), read))
+            if isinstance(call.inputs[port], Arg):
+                out[cid.rank].add(read)
+            else:
+                for rank, moment in map(partial(_moment, plan), read):
+                    out[rank].add(moment)
         out[cid.rank].update((cid.launch, place.argument, True) for place in call.outputs.values())
-    if out:
-        out[0].update(_moment(plan, p) for pieces in plan.emits.values() for p in pieces)
+    for rank, moment in (_moment(plan, p) for pieces in plan.emits.values() for p in pieces):
+        out[rank].add(moment)
+    for rank, launches in enumerate(plan.launches):
+        for k, planned in enumerate(launches):
+            out[rank].update((k, a.view.slots, False) for call in planned.launch.calls
+                             for a in (*call.inputs.values(), *call.outputs.values())
+                             if isinstance(a, Arg) and isinstance(a.view, Paged))
     return tuple(frozenset(m) for m in out)
 
 
 def emitted(plan: StepPlan, request: int, reader: Reader) -> tuple[int, ...]:
-    """The tokens ``plan`` predicts at ``request``'s logits rows, as rank 0 of the replay computed them; the step emits
+    """The tokens ``plan`` predicts at ``request``'s logits rows, as the replay computed them; the step emits
     a prefix of them. Refused ``unsupplied`` for a row that is not one token."""
     out = []
     for piece in plan.emits.get(request, ()):
@@ -92,22 +95,30 @@ def _reads(plan: StepPlan, cid: CallId) -> dict[str, Any]:
     return out
 
 
-def _moment(plan: StepPlan, piece: Output) -> Moment:
+def _moment(plan: StepPlan, piece: Output) -> tuple[int, Moment]:
+    """The rank of ``piece``'s writer, and the moment it wrote it."""
     c = piece.call
-    return c.launch, plan.launches[c.rank][c.launch].launch.calls[c.call].outputs[piece.port].argument, True
+    return c.rank, (c.launch, plan.launches[c.rank][c.launch].launch.calls[c.call].outputs[piece.port].argument, True)
 
 
 def _written(plan: StepPlan, piece: Output, reader: Reader) -> np.ndarray:
     """What ``piece``'s writer wrote, its rows ``piece.rows``."""
     c = piece.call
     writer = plan.launches[c.rank][c.launch].launch.calls[c.call]
-    value = _port(reader.read(c.launch, writer.outputs[piece.port].argument, True), writer.outputs[piece.port],
+    value = _port(reader, c.rank, (c.launch, writer.outputs[piece.port].argument, True), writer.outputs[piece.port],
                   writer.rows)
     return (value if piece.rows is None else value[piece.rows.start:piece.rows.stop]).ravel()
 
 
-def _port(argument: np.ndarray, place: Arg, rows: range | None) -> np.ndarray:
-    """The elements of ``argument`` that ``place`` names, as `align` places them: its windows concatenated by rows."""
+def _port(reader: Reader, rank: int, moment: Moment, place: Arg, rows: range | None) -> np.ndarray:
+    """The elements of ``moment`` on rank ``rank`` that ``place`` names, as `align` places them: its windows
+    concatenated by rows; a paged port's rows each a row."""
+    argument = reader.read(rank, *moment)
+    if isinstance(place.view, Paged):
+        slots = reader.read(rank, moment[0], place.view.slots, False)
+        where = f"rank {rank} launch {moment[0]} {place.argument}"
+        return np.stack([argument[block].reshape(-1)[lo:hi]
+                         for block, lo, hi in pages(place, rows, argument.shape, slots, where)])
     if isinstance(place.rows, tuple):
         parts = []
         for w in place.rows:

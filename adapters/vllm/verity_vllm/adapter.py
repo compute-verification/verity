@@ -22,7 +22,7 @@ from .errors import Refused
 from .kernels.dispatch import Dispatch
 from .model.describe import describe
 from .model.weights import Region
-from .recorder.boundary import read_boundary, read_rows
+from .recorder.boundary import INDEX, read_boundary, read_rows
 from .recorder.pins import cover, required
 from .replay.align import align
 from .replay.engine import SecondEngine
@@ -46,7 +46,9 @@ class RegistrationInputs:
 class Adapter:
     """vLLM serving ``configuration`` from the checkpoint in ``checkpoint``, recording its epochs in ``store``;
     ``second_engine`` builds the engine that replays a block from the served engine's header. Refused here, before
-    serving, for a model the configuration cannot compile or a pin its kernels name that serving cannot arm."""
+    serving, for a model the configuration does not describe, an operation no kernel of the configuration computes, or
+    a pin its kernels name that serving cannot arm. A step whose shape or schedule a kernel or the circuit's form
+    refuses is known only once served, and is refused by `Epoch.end_epoch`."""
 
     def __init__(self, configuration: Configuration, store: Path, checkpoint: Path,
                  second_engine: Callable[[Header, Configuration], SecondEngine], advice_bits: int) -> None:
@@ -118,8 +120,10 @@ class Epoch:
 
     def end_epoch(self) -> None:
         """Ask serving to stop at its next boundary and, once it has closed the epoch, compile the advice, the header
-        held to the configuration first (`Compiler.feed`). Refused ``epoch-open`` while serving has not opened or not
-        yet closed the epoch (it closes at its next step; call again), ``unsupplied`` where it ended without a close."""
+        held to the configuration first (`Compiler.feed`). Serving releases the epoch only once the following epoch's
+        boundary 0 is written (`Layout`). Refused ``epoch-open`` while serving has not opened or not yet closed the
+        epoch (it closes at its next step; call again), ``unsupplied`` where it ended without a close or without the
+        following boundary 0."""
         if self._circuit is not None:
             return
         if not self.advice.exists():
@@ -136,6 +140,8 @@ class Epoch:
         records = tuple(parse(line + b"\n") for line in lines)
         if tail or not records or not isinstance(records[-1], Close):
             raise Refused("unsupplied", f"epoch {self.layout.directory}: serving ended without a close")
+        if not (self._following.boundary(0) / INDEX).exists():
+            raise Refused("unsupplied", f"epoch {self._following.directory}: serving ended without its boundary 0")
         for record in records:
             self._compiler.feed(record)
         self._circuit = self._compiler.circuit()
@@ -238,15 +244,15 @@ class Epoch:
             seen = engine.step(self._steps[s], joining, finished, keep(plan, asked))
             if len(seen) != world:
                 raise Refused("launch-diverged", f"step {s}: {len(seen)} ranks replayed, the configuration has {world}")
-            aligned = [align(plan, rank, seen[rank]) for rank in range(world)]
+            aligned = [align(plan, rank, seen[rank], engine) for rank in range(world)]
             for span in self._steps[s].spans:
                 served = self._served(span.request, s)
-                replayed = emitted(plan, span.request, _Rank(engine, 0))
+                replayed = emitted(plan, span.request, engine)
                 if replayed[:len(served)] != served:
                     raise Refused("replay-diverged", f"step {s}: request {span.request} replayed tokens {replayed}, "
                                                     f"serving emitted {served}")
             for i in steps.get(s, ()):
-                out[i] = instance_values(i, plan, aligned[i.rank], _Rank(engine, i.rank))
+                out[i] = instance_values(i, plan, aligned[i.rank], engine)
         return out
 
     def _position(self, boundary: int) -> int:
@@ -290,15 +296,6 @@ class Epoch:
     def _served(self, request: int, step: int) -> tuple[int, ...]:
         pairs = self._pairs(request)
         return tuple(int(t) for t in pairs[pairs[:, 0] == step, 1])
-
-
-@dataclass(frozen=True)
-class _Rank:
-    engine: SecondEngine
-    rank: int
-
-    def read(self, launch: int, argument: str, end: bool) -> np.ndarray:
-        return self.engine.read(self.rank, launch, argument, end)
 
 
 def _name(block: Block) -> str:

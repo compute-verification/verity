@@ -23,6 +23,7 @@ from .kernel import (
     Kernel,
     Operand,
     Over,
+    Paged,
     Parameter,
     Rows,
     Shape,
@@ -46,7 +47,7 @@ def sig(symbol: str, entry: Entry, *, writes: tuple[str, ...], constants: Mappin
                      scratch=scratch, hardware_order=None)
 
 
-def o(argument: str, name: str, rows: Rows = TOKEN, view: ViewRule = ROW, columns: Columns | None = None) -> Arg:
+def o(argument: str, name: str, rows: Rows = TOKEN, view: ViewRule | Paged = ROW, columns: Columns | None = None) -> Arg:
     """Argument ``argument`` holding the operation's operand ``name``, or its ``columns``."""
     return Arg(argument=argument, rows=rows, view=view, holds=Operand(name=name, columns=columns))
 

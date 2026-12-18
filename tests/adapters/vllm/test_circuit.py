@@ -3,6 +3,9 @@ normed together, and a GEMM of the norm's output that emits the step's token."""
 
 from __future__ import annotations
 
+import importlib.util
+from pathlib import Path
+
 import pytest
 
 from verity.circuits import partition_object as PO
@@ -12,7 +15,9 @@ from op_circuits.registry import tp_allreduce as AR
 
 from verity_vllm.advice import Boundary
 from verity_vllm.compiler import circuit as C
+from verity_vllm.compiler import epoch
 from verity_vllm.compiler.plan import (Advised, CallId, Carried, Output, Planned, Slice, StepPlan, Tokens, Weights)
+from verity_vllm.configuration import load
 from verity_vllm.errors import Refused
 from verity_vllm.kernels.kernel import Call, Entry, Launch, Operation, Signature
 from verity_vllm.model.weights import Region
@@ -87,7 +92,8 @@ def test_the_description_does_not_grow_with_its_members() -> None:
 
 @pytest.mark.parametrize(("edit", "kind"), [
     ({"res": (Carried(cache="kv", rank=0, layer=0, request=0, rows=Slice(start=0, stop=1)),)}, "carried"),
-    ({"res": (Output(call=CallId(step=0, rank=1, launch=0, call=0), port="o0", rows=None, columns=None),)}, "peer"),
+    ({"w": (Weights(region="r1/norm", rows=None),)}, "peer"),
+    ({"w": (Weights(region="r0/norm", rows=Slice(start=1, stop=2)),)}, "registered-rows"),
     ({"res": (Output(call=CallId(step=0, rank=0, launch=0, call=0), port="o0", rows=Slice(start=0, stop=1), columns=None),)}, "partial"),
     ({"res": (Advised(rows=1),)}, "width"),
     ({"res": (Advised(rows=256), Tokens(request=0, rows=Slice(start=0, stop=1)))}, "mixed"),
@@ -103,6 +109,22 @@ def test_each_unstatable_form_is_refused_by_name_with_its_count(edit: dict, kind
     assert kind in C.UNSTATABLE
 
 
+def test_a_row_read_of_a_region_declares_those_rows_and_another_ranks_output_is_a_join() -> None:
+    """The norm's weights read as row 2 of a four-row table are declared at that row's first word, not the whole table;
+    the residual read from the other rank's GEMM is a wire of the join, after both ranks' own."""
+    tables = tuple(Region(name=f"r{r}/table", rank=r, parameter="table", leaf_bits=16, leaves=4 * 256) for r in range(2))
+    other = {r: Output(call=CallId(step=0, rank=1 - r, launch=0, call=1), port="o0", rows=None, columns=None)
+             for r in range(2)}
+    plan = StepPlan(step=0, replay_block=0, launches=tuple(
+        rank_plan(0, r, w=(Weights(region=f"r{r}/table", rows=Slice(start=2, stop=3)),), res=(other[r],))
+        for r in range(2)), emits=plans(1)[0].emits)
+    c = C.circuit("epoch", [plan], [Boundary(boundary=0, before_step=0)], REGIONS + tables).circuit
+    assert {(r.param, r.base) for r in c.reads if r.port == "w" and "table" in r.param} == \
+        {("r0/table", 2 * 256), ("r1/table", 2 * 256)}
+    joins = c.wires[sum(r.wires for r in c.ranks.of):]
+    assert joins and {w.port for w in joins} == {"res"}
+
+
 def test_advice_rows_are_named_free_and_a_step_outside_its_replay_block_is_refused() -> None:
     """A value the hardware decides is a free row of kind advice; a plan in a replay block that does not hold its
     step is refused ``advice-malformed``."""
@@ -111,3 +133,19 @@ def test_advice_rows_are_named_free_and_a_step_outside_its_replay_block_is_refus
     with pytest.raises(Refused) as e:
         C.circuit("epoch", plans(2), [Boundary(boundary=0, before_step=0)], REGIONS)
     assert e.value.reason == "advice-malformed"
+
+
+def test_the_compilers_digest_moves_with_cores_circuit_form_and_refuses_a_library_it_cannot_read(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """The digest covers the source of Core's circuit form, which emits the circuit; a library module the compiler
+    imports with no source to read is refused rather than left out."""
+    c = load("glm53-fp8-b300-tp8-mtp5")
+    form = Path(I.__file__).resolve()
+    before, read = epoch.digest(c), Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes", lambda p: read(p) + (b"\n" if p == form else b""))
+    assert epoch.digest(c) != before
+    find = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda m, *a: None if m == I.__name__ else find(m, *a))
+    with pytest.raises(Refused) as e:
+        epoch.digest(c)
+    assert e.value.reason == "build-mismatch" and I.__name__ in e.value.detail

@@ -42,6 +42,16 @@ BEFORE = Constant(words=(), bits=0)
 LL_BF16 = "vllm.model_executor.kernels.linear.cute_dsl.ll_bf16.ll_bf16_gemm"
 
 
+class _NoSlots:
+    """The recordings' launches have no paged port, so alignment reads no slots."""
+
+    def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
+        raise AssertionError(f"alignment read {argument} of launch {launch}")
+
+
+NO_SLOTS = _NoSlots()
+
+
 def storage(v: Sequence) -> Storage:
     return Storage(allocation=v[0], offset=v[1], shape=tuple(v[2]), strides=tuple(v[3]), dtype=v[4])
 
@@ -155,7 +165,7 @@ CASES = [(n, s) for n in RECORDINGS for s in (0, 1)]
 @pytest.mark.parametrize(("name", "step"), CASES)
 def test_alignment_is_total_and_its_calls_are_the_folds(name: str, step: int) -> None:
     p, rank = plan(name, step)
-    alignment = align(p, rank, seen(name, step))
+    alignment = align(p, rank, seen(name, step), NO_SLOTS)
     launches = p.launches[rank]
     assert len(alignment.observed) == len(launches)
     fold = RECORDINGS[name]["fold"][str(step)]
@@ -179,7 +189,7 @@ def test_the_gate_the_recorder_did_not_hook_diverges() -> None:
     first launch is not made where it names it."""
     p, rank = plan(GLM, 1)
     with pytest.raises(Refused) as e:
-        align(p, rank, seen(GLM, 1, entry=False))
+        align(p, rank, seen(GLM, 1, entry=False), NO_SLOTS)
     assert e.value.reason == "launch-diverged" and e.value.detail.startswith("step 1 rank 0 launch 0:")
 
 
@@ -196,7 +206,7 @@ def test_a_changed_constant_diverges() -> None:
     wrong = dataclasses.replace(first, launch=dataclasses.replace(
         first.launch, signature=dataclasses.replace(sig, constants={**sig.constants, "BLOCK_SIZE_K": 32})))
     with pytest.raises(Refused, match="step 0 rank 0 launch 0: constants"):
-        align(changed(p, rank, 0, wrong), rank, seen(Q30, 0))
+        align(changed(p, rank, 0, wrong), rank, seen(Q30, 0), NO_SLOTS)
 
 
 def test_a_source_another_call_wrote_diverges() -> None:
@@ -209,14 +219,14 @@ def test_a_source_another_call_wrote_diverges() -> None:
         dataclasses.replace(x, call=dataclasses.replace(x.call, launch=1), port="weights")
         for x in launches[k].sources[0]["parts"])},))
     with pytest.raises(Refused, match=f"launch {k} call 0 port parts"):
-        align(changed(p, rank, k, wrong), rank, seen(Q30, 0))
+        align(changed(p, rank, k, wrong), rank, seen(Q30, 0), NO_SLOTS)
 
 
 def test_a_launch_left_over_diverges() -> None:
     p, rank = plan(Q30, 1)
     short = dataclasses.replace(p, launches=tuple(x[:-1] if r == rank else x for r, x in enumerate(p.launches)))
     with pytest.raises(Refused, match="vllm.all_reduce.default is a launch the plan does not name"):
-        align(short, rank, seen(Q30, 1))
+        align(short, rank, seen(Q30, 1), NO_SLOTS)
 
 
 def test_a_shared_stream_left_on_is_refused() -> None:
@@ -258,7 +268,7 @@ class Memory:
     def __init__(self, seen: Sequence[Observed], alignment: Alignment) -> None:
         self.seen, self.alignment, self.asked = seen, alignment, []
 
-    def read(self, launch: int, argument: str, end: bool) -> np.ndarray:
+    def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
         self.asked.append((launch, argument, end))
         s = self.seen[self.alignment.observed[launch]].arguments[argument]
         return np.zeros(s.shape, dtype={1: np.uint8, 2: np.uint16, 4: np.uint32, 8: np.uint64}[ITEMSIZE[s.dtype]])
@@ -269,7 +279,7 @@ def test_values_follow_the_definition_and_leave_out_registered_inputs() -> None:
     writer's end; its output at its launch's end."""
     p, rank = plan(Q30, 0)
     observed_ = seen(Q30, 0)
-    alignment = align(p, rank, observed_)
+    alignment = align(p, rank, observed_, NO_SLOTS)
     launches = p.launches[rank]
     k = max(i for i, x in enumerate(launches) if x.launch.signature.symbol.endswith("fused_moe_kernel"))
     memory = Memory(observed_, alignment)

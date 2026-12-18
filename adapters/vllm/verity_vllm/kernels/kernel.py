@@ -63,12 +63,29 @@ class Rows(enum.Enum):
 
 
 class ViewRule(enum.Enum):
-    """How a port's elements lie in its argument's storage."""
+    """How a port's elements lie in its argument's storage; ``UNLOCATED``: in a KV cache's slots that no argument of
+    the launch locates, which alignment refuses."""
 
     ROW_MAJOR = "row_major"
     CONTIGUOUS = "contiguous"
     TRANSPOSED = "transposed"
-    PAGED = "paged"
+    UNLOCATED = "unlocated"
+
+
+@dataclass(frozen=True, kw_only=True)
+class Paged:
+    """A port's rows in a KV cache's slots: the argument's dimension 0 counts blocks of as many slots as dimension
+    ``dim`` has, and in a block's elements, in index order, slot ``i``'s row is the ``width`` elements from ``start + i *
+    stride``. The rows' slots are read from the launch's argument ``slots``: a slot mapping's, one a launch row
+    (`Rows.PER_TOKEN`); or under the port's window ``k``, whose first index is a position of a request and its second a
+    column of the row, that position's slot in row ``tables[k]`` of the block table ``slots``."""
+
+    slots: str
+    dim: int
+    start: int
+    stride: int
+    width: int
+    tables: tuple[int, ...]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -140,7 +157,7 @@ class Arg:
 
     argument: str
     rows: Rows | tuple[Window, ...]
-    view: ViewRule
+    view: ViewRule | Paged
     holds: Operand | Parameter
 
 
