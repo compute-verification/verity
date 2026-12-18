@@ -18,7 +18,8 @@ from torch.utils._python_dispatch import TorchDispatchMode
 from ..errors import Refused
 from ..kernels.kernel import Entry
 from ..recorder.hooks import HookSite
-from .align import ALLOCATIONS, Observed, Storage, computes
+from .align import Observed, Storage, computes
+from .aten import ALLOCATIONS
 from .values import Moment
 
 _WORDS = {1: np.uint8, 2: np.uint16, 4: np.uint32, 8: np.uint64}
