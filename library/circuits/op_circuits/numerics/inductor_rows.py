@@ -2,7 +2,7 @@
 `InductorSiluMul_v1` (`silu_mul_rows`), `InductorRoPE_v1` (`derived_rows.rope_rows` with the `f2fp_bf16` store),
 `InductorQKNormRoPE_v1` (`qk_norm_rope_rows`: `rstd_rows` and `derived_rows.rope_f32_rows`) and FA3's split
 decode (`fa3_head_split_rows`, `fa3_attention_rows`, over `derived_rows.attn_block` and `sparse_mla_split_twins`' split end and
-combine).  The Match's fast path, checked word for word against the Definitions in `tests/program/test_inductor.py`.  A
+combine).  The Match's fast path, checked word for word against the Definitions in `tests/circuits/test_inductor.py`.  A
 row whose dot reads a non-finite operand is flagged and never claimed exact (`attn_block`'s ``nonfinite``)."""
 from __future__ import annotations
 

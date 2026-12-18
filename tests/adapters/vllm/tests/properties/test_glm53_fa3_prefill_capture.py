@@ -19,7 +19,7 @@ from op_circuits.numerics import fa2_relation
 from op_circuits.numerics import fa3_model as FM
 from op_circuits.registry import attention_vocab, hopper
 from op_circuits.registry import fa3_check_inf as F3
-from verity_vllm.program.frontend.rules import vllm_dsa_dense
+from verity_vllm.compiler.frontend.rules import dsa_dense as vllm_dsa_dense
 from verity_vllm.check.property_record import REGISTRY, digest_of
 
 COMBINE = ("void cutlass::device_kernel<flash::enable_sm90_or_later<flash::FlashAttnFwdCombine<cute::tuple<cute::C<8>, cute::C<128> >, "

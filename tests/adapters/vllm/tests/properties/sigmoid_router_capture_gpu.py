@@ -520,7 +520,7 @@ def run(out: str, seed: int, n: int, min_driver: int, want_cc: str, want_sms: in
         do_sweep: bool) -> dict[str, Any]:
     from tests.properties import fa2_target_capture_gpu as C
     from tests.properties import fa_tap_exactness_gpu as G
-    from verity_vllm.engine.env import served_defaults
+    from verity_vllm.recorder.env import served_defaults
     from verity_vllm.check.property_record import seal as seal_record
 
     cleared = served_defaults()

@@ -73,7 +73,7 @@ SKINNY_LAUNCHES = (("normal",), ("ones",), ("spread",), ("tiny",), ("fmaprobe",)
 SWAP = {"fused_qkv_a_proj": (2624, 6144), "q_b_proj": (2048, 2048)}
 SWAP_LAYERS = {"draft": 78, "target": 0}
 TENSOR_OPS = ("HMMA", "UTCHMMA", "UTCQMMA", "UTCMMA", "QMMA", "IMMA", "UMMA")
-CHECKPOINT_CONFIG = Path(__file__).resolve().parents[5] / "adapters/vllm/verity_vllm/engine/profiles/hf_configs/GLM53.config.json"
+CHECKPOINT_CONFIG = Path(__file__).resolve().parents[5] / "adapters/vllm/verity_vllm/models/hf_configs/GLM53.config.json"
 
 
 def _bf16(v: float) -> int:

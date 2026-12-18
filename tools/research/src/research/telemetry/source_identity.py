@@ -50,7 +50,7 @@ def _realpath(p: str | os.PathLike[str]) -> str:
 
 def repo_root_of(path: str | os.PathLike[str], root_markers: Iterable[str] = ()) -> str | None:
     """Nearest ancestor of `path` that is a source tree: holds EXPORT.json (a shipped tree) or .git (a checkout/worktree); failing both,
-    the nearest ancestor holding every entry of `root_markers` (relative paths such as 'verity_vllm/observe/__init__.py')."""
+    the nearest ancestor holding every entry of `root_markers` (relative paths such as 'verity_vllm/replay/__init__.py')."""
     p = Path(_realpath(path))
     if p.is_file():
         p = p.parent

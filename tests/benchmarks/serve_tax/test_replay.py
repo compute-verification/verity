@@ -146,7 +146,7 @@ def test_a_replay_from_engine_start_empties_the_prefix_cache_before_each_later_p
     vllm = types.ModuleType("vllm")
     vllm.SamplingParams = lambda **kw: NS(**kw)
     monkeypatch.setitem(sys.modules, "vllm", vllm)
-    monkeypatch.setitem(sys.modules, "verity_vllm.engine.sampler_capture", types.ModuleType("sampler_capture"))
+    monkeypatch.setitem(sys.modules, "verity_vllm.replay.sampler_capture", types.ModuleType("sampler_capture"))
     eng = Engine()
     resets = []
     eng.engine_core.scheduler.reset_prefix_cache = lambda: resets.append(set(eng.engine_core.scheduler.requests)) or True
@@ -340,13 +340,13 @@ def test_the_replay_puts_a_request_back_after_the_empty_schedules_its_arrival_na
     """Serving held ``a`` back from one schedule, which ran nothing, and ``b`` arrived after it: the next step ran both.
     The replay adds ``b`` after that empty schedule; added before it, as an arrival that names none is, ``b`` runs alone
     a schedule early and every later step differs."""
-    from verity_vllm.engine.step_trace import StepTrace
+    from verity_vllm.recorder.step_trace import StepTrace
 
     vllm = types.ModuleType("vllm")
     vllm.SamplingParams = lambda **kw: NS(**kw)
     monkeypatch.setitem(sys.modules, "vllm", vllm)
     # the replay's capture of logits rows is not asked for here, so its module (and the records it reads) is not loaded
-    monkeypatch.setitem(sys.modules, "verity_vllm.engine.sampler_capture", types.ModuleType("sampler_capture"))
+    monkeypatch.setitem(sys.modules, "verity_vllm.replay.sampler_capture", types.ModuleType("sampler_capture"))
     serving = Engine(held=("a",))
     trace = StepTrace().install(serving)
     serving.add_request("a", {"prompt_token_ids": [1]}, NS(max_tokens=2))
@@ -381,7 +381,7 @@ def test_a_soiled_replay_serves_an_unrelated_load_over_the_whole_pool_first_and_
     vllm = types.ModuleType("vllm")
     vllm.SamplingParams = lambda **kw: NS(**kw)
     monkeypatch.setitem(sys.modules, "vllm", vllm)
-    monkeypatch.setitem(sys.modules, "verity_vllm.engine.sampler_capture", types.ModuleType("sampler_capture"))
+    monkeypatch.setitem(sys.modules, "verity_vllm.replay.sampler_capture", types.ModuleType("sampler_capture"))
     monkeypatch.setattr(R, "SOIL_PROMPT", 4)
 
     class Pooled(Core):
@@ -448,12 +448,12 @@ def test_the_replay_takes_the_step_in_flight_when_the_last_request_finishes(tmp_
     """An engine that schedules ahead has a step in flight when the last request's finish comes back. Serving took its
     output, so the served trace ends on a step that emitted nothing; a replay that stopped at the finish would have one
     step fewer and differ from the served schedule in its last step, with every token equal."""
-    from verity_vllm.engine.step_trace import StepTrace
+    from verity_vllm.recorder.step_trace import StepTrace
 
     vllm = types.ModuleType("vllm")
     vllm.SamplingParams = lambda **kw: NS(**kw)
     monkeypatch.setitem(sys.modules, "vllm", vllm)
-    monkeypatch.setitem(sys.modules, "verity_vllm.engine.sampler_capture", types.ModuleType("sampler_capture"))
+    monkeypatch.setitem(sys.modules, "verity_vllm.replay.sampler_capture", types.ModuleType("sampler_capture"))
     serving = Ahead()
     trace = StepTrace().install(serving)
     serving.add_request("a", {"prompt_token_ids": [1]}, NS(max_tokens=2))
@@ -557,7 +557,7 @@ class Scheduler:
 def test_the_replay_refuses_an_engine_whose_context_limit_is_not_the_served_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Before it adds a request: an engine on the header's block count that vLLM fitted another limit to stops a request
     at another length than the served engine did."""
-    monkeypatch.setitem(sys.modules, "verity_vllm.engine.sampler_capture", types.ModuleType("verity_vllm.engine.sampler_capture"))
+    monkeypatch.setitem(sys.modules, "verity_vllm.replay.sampler_capture", types.ModuleType("verity_vllm.replay.sampler_capture"))
     w = {"header": {"config": FITTED}, "requests": []}
     monkeypatch.setattr(R, "engine", lambda *a, **kw: Scheduler(1008).engine())
     assert R.replay(w, [], tmp_path, eager=True)["steps"] == []

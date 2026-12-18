@@ -245,7 +245,7 @@ def ScaledMmFp8NoSwap(B, S, xq, sx, w, sw, *bias):
            lambda S: (((("x", Array(S.K, BF16)), ("w", Array(S.N, Array(S.K, E4M3))), ("sw", F32))
                        + ((("b", Array(S.N, BF16)),) if S.BIAS else ())),
                       Tuple(Array(S.K, E4M3), F32, Array(S.N, BF16))),
-           conformance="exact-model-tested; the two halves are the serving nodes (Fp8ActQuant, ScaledMmFp8); as one function on real rows: tests/program/test_fp8.py::test_quant_linear_fp8_on_a_served_row (layer 0 qkv_proj, t=0/63/130: x_q, s_x and eight output words exact)")
+           conformance="exact-model-tested; the two halves are the serving nodes (Fp8ActQuant, ScaledMmFp8); as one function on real rows: tests/circuits/test_fp8.py::test_quant_linear_fp8_on_a_served_row (layer 0 qkv_proj, t=0/63/130: x_q, s_x and eight output words exact)")
 def QuantLinearFp8(B, S, x, w, sw, *bias):
     """The FP8 linear on one token row: `Fp8ActQuant` (computed x_q and s_x from the bf16 row) then `ScaledMmFp8`.
     Returns (x_q, s_x, y) — the three values serving materialises.  The layer functions call the two halves as
@@ -450,7 +450,7 @@ def ScaledMmFp8BlockSharedScale(B, S, xq, sx, w, ws):
 # the same five Definitions, version 3, over the GEMM target's e4m3 k32 step `DOT` (a declared static, as `DotE4m3_v2` and
 # `ScaledMmFp8NoSwap_v1` lift the per-tensor chain).  `targets.scaled_mm_fp8_block_spec` binds them where the GEMM target's
 # `fp8_block_dot` is another step than Hopper's; at DOT = HopperE4m3QgmmaDot32 they are the v1 forms' function
-# (tests/program/test_fp8_block_dot.py), and hopper keeps binding the v1 forms, so its Programs keep their digests.
+# (tests/compiler/frontend/test_fp8_block_dot.py), and hopper keeps binding the v1 forms, so its Programs keep their digests.
 # ---------------------------------------------------------------------------------------------------------
 
 _BLOCK_DOT_CONF = ("exact-model-tested; at DOT = HopperE4m3QgmmaDot32_v1 the function of the version 1 form (tests/program/"

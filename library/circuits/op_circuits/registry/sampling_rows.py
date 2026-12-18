@@ -10,7 +10,7 @@ transcriptions, the same FTZ / RN / RZ rules, the same `div.full.f32` MUFU table
 milliseconds instead of tens of seconds.
 
 WHAT THIS IS NOT: not a new Definition (nothing in `sampling.py` changes; no Program digest moves) and not a weaker check —
-the Definition stays the reference; `tests/program/test_sampling_rows.py` holds every function here word-equal to the scalar
+the Definition stays the reference; `tests/circuits/test_sampling_rows.py` holds every function here word-equal to the scalar
 registry functions (`sampling.noise_lane` / `nv_logf` / `nv_log1pf` / `fma_ftz` / `add_rz_ftz` / `stream_key`) and the whole row
 equal to `evaluate_spec(GumbelTopPTokenSelect_v1)` on the GPU fixture rows and random rows at every S, and `stoch_recompute`
 keeps a per-run sample of rows through the lane walk beside the vectorised path (`--reference-rows`), naming both on the record.

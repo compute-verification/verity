@@ -41,7 +41,7 @@ pod (RTX 4090, sm_89, torch 2.13.0+cu129) by a probe that ran `aten.gelu` on `ar
 stored the words zlib + base64.  The primitive is the table lookup.  Precedent: `prims.MufuEx2Ftz` /
 `MufuRcpFtz` (measured hardware tables).  `GeluErf_v1{N}` is `out[j] = GeluErfBf16(x[j])` over a row, the GPT-NeoX MLP
 activation (`nn.GELU()`, vLLM `get_act_fn("gelu")`).  Both were promoted from quarantine with their bodies verbatim, so
-their ids keep the quarantine's `ln/` prefix; the Match fold binds them (`observe/fold/profiles/gen_ln_patterns.py`), and `tests/engine/test_gen_ln.py`
+their ids keep the quarantine's `ln/` prefix; the Match fold binds them (`observe/fold/profiles/gen_ln_patterns.py`), and `tests/replay/test_gen_ln.py`
 checks the table's sanity facts: gelu(+0) = +0, gelu(-0) = -0, gelu(x) = x for x >= 2^4, gelu(x) = -0 for x <= -2^4, NaN words
 -> 0x7FFF, +inf -> +inf, -inf -> NaN.
 """

@@ -12,7 +12,7 @@ untraced = ["test_cublas_train.py"]
 # `verity_vllm/__init__.py`, which importing this package opens, and the merge_attn_states model the adapter's tests hold
 inputs = ["verity", "tools/config/verity_config/verity_settings.py", "tools/config/verity_config",
           "adapters/vllm/verity_vllm/__init__.py", "library/circuits/op_circuits",
-          "calibration/hardware/cards", "tests/adapters/vllm/tests/program/merge_attn_states_model.py", "library/circuits"]
+          "calibration/hardware/cards", "tests/adapters/vllm/tests/circuits/merge_attn_states_model.py", "library/circuits"]
 # its tests are independent, and in one process the suite is among the longest of a check's
 parallel = true
 worker_gb = 6

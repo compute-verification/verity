@@ -168,7 +168,7 @@ def _ar_job(tmp_path, M: int, phase: str = "allreduce", *, flip=None, rank: int 
 # --- dispatch and cases ----------------------------------------------------------------------------------------------------------
 
 def test_the_statics_are_glm53s() -> None:
-    from verity_vllm.engine.profiles.dense_generic import HF_CONFIG_DIR
+    from verity_vllm.models.dense_generic import HF_CONFIG_DIR
 
     cfg = json.loads((HF_CONFIG_DIR / "GLM53.config.json").read_text())
     assert (cfg["hidden_size"], cfg["rms_norm_eps"], cfg["dtype"]) == (X.HIDDEN, X.EPS, "bfloat16") and X.WORLD == 8
@@ -1040,7 +1040,7 @@ def _tree_strs(trees) -> set[str]:
 
 
 def test_the_node_records_are_the_two_h200_nodes() -> None:
-    """`NODE_RECORDS` holds two H200 nodes, with multicast, beside the B300 one (tests/program/test_tp_allreduce_b300.py).  The first read `NODE_TREE` on every owner, FTZ off, and NCCL's all-reduces past symmetric
+    """`NODE_RECORDS` holds two H200 nodes, with multicast, beside the B300 one (tests/circuits/test_tp_allreduce_b300.py).  The first read `NODE_TREE` on every owner, FTZ off, and NCCL's all-reduces past symmetric
     memory as NVLS in one f32 sum on that tree, so it covers symmetric memory to 5461 tokens and NCCL from 5462 to 8192 at vLLM's
     defaults, both at that tree (offset-free).  The second is `CAPTURE_RUNS`' node, `GLM53_H200_TREE` on every owner, and
     `UNSTATED_NODE`: its routes to 2048 tokens rest on the runs `CAPTURE_RUNS` names, and `NODE_RUN`'s register run on a node of

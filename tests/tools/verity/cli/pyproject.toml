@@ -43,7 +43,7 @@ inputs = ["verity", "tools/difftest/python/verity_difftest", "tools/verity/lean/
           "benchmarks/runs/onsite_list.toml", "benchmarks/runs/remote_list.toml",
           "library/datasets/input_datasets", "library/datasets/definitions", "adapters/vllm/verity_vllm/inputs",
           "tests/tools/verity/lean/fixtures/judge", "adapters/vllm/verity_vllm/__init__.py",
-          "adapters/vllm/verity_vllm/errors.py"]
+          "adapters/vllm/verity_vllm/base/errors.py"]
 
 # What these test files read that their source doesn't name (a tree a test walks, a module it loads by a name it computes,
 # what a program it starts reads): the graph's test-file tasks are keyed on it.

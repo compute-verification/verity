@@ -202,7 +202,7 @@ def test_under_a_research_run_the_table_records_its_metrics_and_prints_the_same(
 
 
 def test_llama32_1b_s_linears_are_its_pinned_config_s():
-    hf = json.loads((REPO / "adapters/vllm/verity_vllm/engine/profiles/hf_configs/LLAMA32_1B.config.json").read_text())
+    hf = json.loads((REPO / "adapters/vllm/verity_vllm/models/hf_configs/LLAMA32_1B.config.json").read_text())
     d, q, kv = hf["hidden_size"], hf["num_attention_heads"] * hf["head_dim"], hf["num_key_value_heads"] * hf["head_dim"]
     assert O.MODELS[SMALL] == {"qkv": (q + 2 * kv, d), "o": (d, q), "gate_up": (2 * hf["intermediate_size"], d),
                                "down": (d, hf["intermediate_size"])}

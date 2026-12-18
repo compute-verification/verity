@@ -1,5 +1,5 @@
 """`dsa_topk`'s Definitions on bits.  These are the definitions; `dsa_topk`'s word versions are accelerators that
-tests/program/test_dsa_topk.py holds equal to them.
+tests/circuits/test_dsa_topk.py holds equal to them.
 
     DsaTopKOneHot_v1{N}           (idx: 32 bits) -> N bits: bit j is idx == j (unsigned); traced, no word Definition
     DsaTopKVerdict_v1{N,TOPK}     (members: N bits, scores: N x 32 bits) -> bit; traced, no word Definition

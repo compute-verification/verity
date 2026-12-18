@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every environment variable `check` reads, declared once: the template is ``adapters/vllm/verity_vllm/settings.py``.
+"""Every environment variable `check` reads, declared once: the template is ``adapters/vllm/verity_vllm/base/settings.py``.
 
 A `Setting` has a name, a type (the parser of the variable's string), a default, a role, a doc and, for a ``where`` setting, the
 reason it can't change a verdict.  The role says what the setting can change:

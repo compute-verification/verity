@@ -42,7 +42,7 @@ not the ids' values.
 **Positions.** The tie reads the Programs' positions, which are public, and binds no position leaf of the Commit. On vLLM's
 eager path a Program's RoPE positions are static structure (`RotaryEmbeddingRule` refuses computed ones), so no eager
 Program reads a committed position. The compiled path's RoPE reads ``c00.input/positions``, a committed value
-(`verity_vllm.program.predict.compiled`). For a compiled-path execution phase the committed positions are what the compute read, and the
+(`verity_vllm.compiler.compiled`). For a compiled-path execution phase the committed positions are what the compute read, and the
 routed tie states that the served rows agree with them.
 
 **Idle blocks are proof blocks.** Under the tie, every block of every execution phase would be a proof block, under

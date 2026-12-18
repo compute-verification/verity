@@ -132,10 +132,10 @@ LOAD_KEYS = (("load",), ("dataset", "timing"))
 
 
 def _door(params: Mapping[str, Any]) -> None:
-    """The adapter's statement and its door (`verity_vllm.inputs.serves`) over the configuration's ``dataset`` at its ``timing``,
+    """The adapter's statement and its door (`verity_vllm.serves`) over the configuration's ``dataset`` at its ``timing``,
     read through without the engine or a tokenizer; refused by the door's name."""
     import input_datasets
-    from verity_vllm.inputs import serves
+    from verity_vllm import serves
     try:
         serves.served(params["model"], params["revision"], params["precision"], params["slots"], params["window-steps"])
         rule, parameters = serves.timing(params["timing"])
@@ -322,14 +322,14 @@ def row_id(model: str, precision: str, slots: int) -> str:
 
 def _serve(cfg, params, bound, pinned):
     """The served window's runner's variables; for an input dataset, ``LOAD=dataset`` with ``DATASET`` and ``TIMING``,
-    and the class it commits (``V3C_CLASS``, ``CLASSES``) the adapter's statement's (`verity_vllm.inputs.serves.SERVES`)."""
+    and the class it commits (``V3C_CLASS``, ``CLASSES``) the adapter's statement's (`verity_vllm.serves.SERVES`)."""
     w = cfg["workload"]["params"]
     out = {"REPO": w["model"], "REV": w["revision"], "PRECISION": w["precision"], "SLOTS": str(w["slots"]),
            "ROW_ID": row_id(w["model"], w["precision"], w["slots"]),
            "WINDOW_STEPS": str(w["window-steps"]), "V3C_LAW": cfg["service"]["law"]}
     if "load" in w:
         return {**out, "LOAD": w["load"]}
-    from verity_vllm.inputs import serves
+    from verity_vllm import serves
     s = serves.served(w["model"], w["revision"], w["precision"], w["slots"], w["window-steps"])
     return {**out, "LOAD": "dataset", "DATASET": w["dataset"], "TIMING": w["timing"], "V3C_CLASS": s.window_class,
             "CLASSES": s.window_class}
@@ -839,7 +839,7 @@ class ServedWorkload(NamedTuple):
 
 def public(cfg: Mapping[str, Any]) -> period.PublicParameters:
     """`run`'s public parameters as the configuration file states them: the window its class as the adapter states it
-    for the file's input dataset (`verity_vllm.inputs.serves.served`), and the sampling design its ``[service] law``.
+    for the file's input dataset (`verity_vllm.serves.served`), and the sampling design its ``[service] law``.
     No key states the hardware or the policy's limits, nor the class of a window a configuration names no dataset for.
     Refused by name (``params``) where the file states no law."""
     w = cfg["workload"]["params"]
@@ -847,7 +847,7 @@ def public(cfg: Mapping[str, Any]) -> period.PublicParameters:
         raise Refused("params", "the configuration file states no [service] law")
     window = None
     if "dataset" in w:
-        from verity_vllm.inputs import serves
+        from verity_vllm import serves
         window = serves.served(w["model"], w["revision"], w["precision"], w["slots"], w["window-steps"]).window_class
     return period.PublicParameters(hardware=None, limits=None, window=window, sampling_design=law)
 

@@ -44,7 +44,7 @@ The arms, each one engine configuration; each adds its change to the arm it name
 - ``eager``: ``--enforce-eager``, the tax if commits or replay force eager;
 - ``bi-compiled``: ``compiled`` with ``VLLM_BATCH_INVARIANT=1``, vLLM's batch-invariant kernels;
 - ``bi-eager``: ``eager`` with ``VLLM_BATCH_INVARIANT=1``, the committing path's execution with nothing committed;
-- ``record``: the scheduler's step trace (`verity_vllm.engine.step_trace.StepTrace`, the recorder serve-openai uses), in
+- ``record``: the scheduler's step trace (`verity_vllm.recorder.step_trace.StepTrace`, the recorder serve-openai uses), in
   the engine core, written by a thread of its own (`servetax_plugin`);
 - ``canonical-topk``: ``compiled`` with the canonical DSA top-k (`benchmarks/dsa_topk`'s vLLM plugin, `TOPK`), which
   rewrites only the indexer's rows of more than 2,048 keys, so it acts on long contexts alone;
@@ -67,7 +67,7 @@ The arms, each one engine configuration; each adds its change to the arm it name
   2,048 keys, and the DSA attention's KV writes kept in its captured graphs (`KV_WRITES`), its sampled client sending
   each user's seed: ``prod-epoch`` less the record, so ``prod-epoch``'s cost over it (prod_repro's ``--stock
   prod-topk-kv-writes``) is the record's alone. Without the KV writes a replay of a captured graph writes no KV
-  (`verity_vllm.engine.captured_kv_writes`), and its steps would not be the steps ``prod-epoch`` computes.
+  (`verity_vllm.recorder.captured_kv_writes`), and its steps would not be the steps ``prod-epoch`` computes.
 An arm is data (`Arm`): its server flags, the changes of `servetax_plugin` it turns on, the other vLLM general plugins
 its server loads, its environment and its boundary commitment's object. What an arm keeps on the node and never under
 its run's directory goes to ``--private`` (``{private}`` in its data): a boundary commitment's classes
@@ -262,26 +262,26 @@ TOPK_ENV = {"VERITY_DSA_TOPK": "canonical", "VERITY_DSA_TOPK_LOG": f"{PRIVATE}/t
 TOPK_EXT_ENV = "VERITY_DSA_TOPK_EXT"
 #: the route capture's vLLM plugin, which records into the arm's ``routes/`` (`server_env`)
 ROUTES = (("verity_route_capture = route_capture_plugin:register", "benchmarks/route_capture"),)
-#: the DSA attention's KV writes kept in its captured graphs (`verity_vllm.engine.captured_kv_writes`): under the V1
+#: the DSA attention's KV writes kept in its captured graphs (`verity_vllm.recorder.captured_kv_writes`): under the V1
 #: runner, every arm that records a pass for replay serves it
-KV_WRITES = (("verity_captured_kv_writes = verity_vllm.engine.captured_kv_writes:register", "adapters/vllm"),)
-#: the cut at each window edge (`verity_vllm.pipeline.cut_plugin`) and what each window wrote of the carried pool
-#: copied out at each (`verity_vllm.pipeline.carried_pool`): the two plugins, and their settings, an edge every
+KV_WRITES = (("verity_captured_kv_writes = verity_vllm.recorder.captured_kv_writes:register", "adapters/vllm"),)
+#: the cut at each window edge (`verity_vllm.recorder.cut_plugin`) and what each window wrote of the carried pool
+#: copied out at each (`verity_vllm.recorder.carried_pool`): the two plugins, and their settings, an edge every
 #: `CUT_EVERY` scheduler steps with the cut's log and each edge's rows kept on the node. A job's environment sets another
 #: period, in scheduler steps (`CUT_EVERY_ENV`) or in seconds (`CUT_EVERY_S_ENV`), and with `POOL_SHARD_ENV` 1 has each
 #: rank copy its share of the rows (`arm_env`)
-CARRIED = (("verity_cut = verity_vllm.pipeline.cut_plugin:register", "adapters/vllm"),
-           ("verity_carried_pool = verity_vllm.pipeline.carried_pool:register", "adapters/vllm"))
+CARRIED = (("verity_cut = verity_vllm.recorder.cut_plugin:register", "adapters/vllm"),
+           ("verity_carried_pool = verity_vllm.recorder.carried_pool:register", "adapters/vllm"))
 CUT_EVERY, CUT_EVERY_ENV, CUT_EVERY_S_ENV, POOL_SHARD_ENV = 256, "CUT_EVERY_STEPS", "CUT_EVERY_S", "POOL_SHARD"
 #: under an arm's private directory, its cut's log and its kept edges
 CUT_DIR, POOL_DIR = "cut", "pool"
 CARRIED_ENV = {"VERITY_CUT": json.dumps({"every_steps": CUT_EVERY, "log": f"{PRIVATE}/{CUT_DIR}"}),
                "VERITY_CARRIED_POOL": json.dumps({"dir": f"{PRIVATE}/{POOL_DIR}"})}
-#: an epoch's record (`verity_vllm.pipeline.epoch_plugin`, which `verity_vllm.adapter` reads back): the advice and the
+#: an epoch's record (`verity_vllm.recorder.epoch_plugin`, which `verity_vllm.adapter` reads back): the advice and the
 #: K/V cache at each boundary, kept on the node under `EPOCH_DIR` of the arm's private directory, a boundary every
 #: `EPOCH_EVERY_S` seconds. A job's environment sets another spacing and has each rank copy its share as it does the
 #: cut's (`arm_env`)
-EPOCH = (("verity_epoch = verity_vllm.pipeline.epoch_plugin:register", "adapters/vllm"),)
+EPOCH = (("verity_epoch = verity_vllm.recorder.epoch_plugin:register", "adapters/vllm"),)
 EPOCH_DIR, EPOCH_EVERY_S = "epoch", 600.0
 EPOCH_ENV = {"VERITY_EPOCH": json.dumps({"dir": f"{PRIVATE}/{EPOCH_DIR}", "every_s": EPOCH_EVERY_S})}
 #: CUDA graphs for uniform decodes only: every other step eager, the configuration's way to the KV writes
@@ -499,7 +499,7 @@ class Model:
     published_context: int | str | None = None
     published_tokenizer: dict = field(default_factory=dict)
     #: where it is a stand-in, served from vLLM's random weights, the adapter's cut of the model's config
-    #: (`verity_vllm.engine.profiles.stand_in`: ``layers``, ``experts``, ``heads``); its checkpoint is a directory
+    #: (`verity_vllm.models.stand_in`: ``layers``, ``experts``, ``heads``); its checkpoint is a directory
     #: `standin` writes, and its runs write no measurement (`write_result`)
     stand_in: dict = field(default_factory=dict)
 
@@ -619,7 +619,7 @@ def standin(model: Model, tokenizer_from: Path, out: Path) -> int:
     and the tokenizer files of the model's checkpoint ``tokenizer_from``; never a weight."""
     if str(ROOT / "adapters/vllm") not in sys.path:
         sys.path.insert(0, str(ROOT / "adapters/vllm"))
-    from verity_vllm.engine.profiles.stand_in import stand_in
+    from verity_vllm.models.stand_in import stand_in
 
     try:
         cfg = stand_in(out, tokenizer_from=tokenizer_from, **model.stand_in)
@@ -999,14 +999,14 @@ def check_scheme_settings(arm: str, given: dict | list | None, lifetimes: int) -
 
 def value_settings(env: dict[str, str] | None = None) -> dict:
     """The integration's value settings in force in ``env`` (this process's when None), as its registry records them
-    (`verity_vllm.settings.record`): each variable set there that can change what an engine computes or commits (the
+    (`verity_vllm.base.settings.record`): each variable set there that can change what an engine computes or commits (the
     ones the registry declares so, and every ``VLLM_``, ``NCCL_`` and ``CUBLAS`` variable), a credential by its name
     with no value, and the SHA-512 of them. An arm's is of the environment its server is started with (`server_env`),
     a replay's of its engine's. What `servetax_plugin` is told (`PLUGIN_ENV`) is no setting of the registry's, so it is
     not among them: an arm's ``plugin``, ``edges`` and ``boundary_rows`` hold it."""
-    if "verity_vllm.settings" not in sys.modules:
+    if "verity_vllm.base.settings" not in sys.modules:
         sys.path.insert(0, str(ROOT / "adapters/vllm"))
-    from verity_vllm import settings
+    from verity_vllm.base import settings
 
     return settings.record(env)
 
@@ -1172,7 +1172,7 @@ def record_of(d: Path, passes: Sequence[tuple[float, float, float]]) -> dict:
     the scheduler's count, which is not the trace's. Reads the steps' clocks alone of the advice."""
     if str(ROOT / "adapters/vllm") not in sys.path:
         sys.path.insert(0, str(ROOT / "adapters/vllm"))
-    from verity_vllm.pipeline import epoch_plugin as EP
+    from verity_vllm.recorder import epoch_plugin as EP
 
     recs, recorded = [], None
     with open(d / EP.ADVICE) as f:
@@ -2244,13 +2244,13 @@ PRIVATE_PATHS = "private-paths.json"
 def stated(private: Path) -> None:
     """``private`` added to the run's `PRIVATE_PATHS`, under research run where its directory is made:
     ``{"schema": "private-paths/v1", "private": [each private directory, absolute], "names": [...]}``, the names
-    the adapter's list (`verity_vllm.pipeline.private_names`) calls private."""
+    the adapter's list (`verity_vllm.base.private_names`) calls private."""
     held = SHARED.RESEARCH_RUN_DIR
     if not held or not Path(held).is_dir():
         return
     if str(ROOT / "adapters/vllm") not in sys.path:
         sys.path.insert(0, str(ROOT / "adapters/vllm"))
-    from verity_vllm.pipeline.private_names import load
+    from verity_vllm.base.private_names import load
 
     PRIVATE = load()[1]
 

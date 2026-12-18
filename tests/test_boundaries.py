@@ -1069,7 +1069,7 @@ def _adapter_importers(texts: dict[str, str], modules: tuple[str, ...], shared: 
     return found
 
 #: Files of the vLLM adapter that name a module of a resource-accounting protocol all the same. It only shrinks: a scheme
-#: attaches through `verity_vllm.messages` and `verity.hooks`, and its own code moves to its package.
+#: attaches through `verity_vllm.base.messages` and `verity.hooks`, and its own code moves to its package.
 RESOURCE_ACCOUNTING_IMPORTERS = (
 )
 
@@ -1081,7 +1081,7 @@ def test_the_vllm_adapter_imports_no_resource_accounting_protocol() -> None:
     found = _adapter_importers(_tracked_python() | shell, RESOURCE_ACCOUNTING, RESOURCE_ACCOUNTING_SHARED)
     offenders = [f"{f}:{hit}" for f, hits in found.items() if f not in RESOURCE_ACCOUNTING_IMPORTERS for hit in hits]
     assert not offenders, ("the vLLM adapter imports no resource-accounting protocol: emit the event or answer the request "
-                           "through `verity_vllm.messages` (the types are `verity.hooks`), and leave the scheme's code in "
+                           "through `verity_vllm.base.messages` (the types are `verity.hooks`), and leave the scheme's code in "
                            "its package. RESOURCE_ACCOUNTING_IMPORTERS only shrinks.\n" + "\n".join(offenders))
     stale = sorted(set(RESOURCE_ACCOUNTING_IMPORTERS) - set(found))
     assert not stale, f"RESOURCE_ACCOUNTING_IMPORTERS entries that no longer import one; remove them: {stale}"
@@ -1101,7 +1101,7 @@ def test_a_resource_accounting_import_is_found() -> None:
         "verity/protocols/x/d.py": f"import {pouw}\n",
         "adapters/vllm/x/e.sh": f"""set -e\nN=$("$PY" -c 'from {pouw} import X; print(X)')\npython3 -c "import $M; import {pouw}"\n"""
                                 f"$PY - <<'EOF'\nimport os\nfrom {pouw} import Y\nEOF\n",
-        "adapters/vllm/x/clean.sh": f"""echo {pouw}\n"$PY" -c 'from verity_vllm.messages import providing'\n""",
+        "adapters/vllm/x/clean.sh": f"""echo {pouw}\n"$PY" -c 'from verity_vllm.base.messages import providing'\n""",
     }
     assert _adapter_importers(texts, RESOURCE_ACCOUNTING, RESOURCE_ACCOUNTING_SHARED) == {
         "adapters/vllm/x/a.py": [f"1: {pouw}", f"2: {pouw}"],

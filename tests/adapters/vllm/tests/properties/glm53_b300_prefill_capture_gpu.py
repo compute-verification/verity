@@ -14,7 +14,7 @@ on the node's CPUs, writes <out>/glm53_b300_prefill_capture.json, the property r
   rows       every (row, head) of every call against the twin (`numerics.blackwell_mha_model`): a dense call's output words and,
              with context, its lse (the raw words `ComputeLSEFromMD` writes and their ln, `log2_lse_to_ln`); a masked call's output
              and lse words, each row over its top-k keys in the call's range; with context the merged words against
-             `merge_attn_states`' SASS twin (`tests/program/merge_attn_states_model.py`).
+             `merge_attn_states`' SASS twin (`tests/circuits/merge_attn_states_model.py`).
   reference  rows of each call (`sample_rows`, head row % 8) against `RaggedMhaHeadTrtllm_v1` or `MaskedMhaHeadFa4_v1` by the
              reference evaluator, and one token of each context case of at most CONTEXT_REF_KEYS keys against the Context Definition.
   refuted    the other kernel's twin on the sampled rows (FA4's over every key for a dense call, TRT-LLM's over the visible keys
@@ -130,7 +130,7 @@ def compare_rows(d: Path, c: dict[str, Any]) -> dict[str, Any]:
                     rec["refuted"] += int((alt[0] != w[f"{call}_out"].view(np.uint16)[off + i, h]).any())
         off += n
     if "merged_out" in w:
-        from tests.program.merge_attn_states_model import kernel_twin
+        from tests.circuits.merge_attn_states_model import kernel_twin
 
         twin = kernel_twin(w["ctx_out"].view(np.uint16), w["ctx_lse"].view(np.uint32).T, w["new_out"].view(np.uint16),
                              w["new_lse"].view(np.uint32).T)

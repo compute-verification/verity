@@ -16,10 +16,10 @@ by name in the keep-list.
 STATIC REACHABILITY: an ast import graph over every `.py` under the integration root but circuit-check's sidecars (`SIDECAR`, which
 circuit-check loads by path).  Edges: `import a.b`, `from a.b import c`
 (`c` as a submodule when it is one), relative imports, the parents of every imported dotted name (their `__init__`), string
-literals that name an integration module (`importlib.import_module("verity_vllm.program.model")`, dotted registry paths), f-string
+literals that name an integration module (`importlib.import_module("verity_vllm.models.model")`, dotted registry paths), f-string
 prefixes (`f"op_circuits.registry.{m}"` + every short literal of the same file that completes to a module), path literals
 (`verity_vllm/acquire/fa2_tap_src/build_ext.py`) and unique `<name>.py` literals joined at runtime.  Anything reachable from a
-root is LIVE.  `verity_vllm/observe/fold/profiles/**` is resolved by name at runtime: the whole package is reachable when any consumer is.
+root is LIVE.  `verity_vllm/replay/profiles/**` is resolved by name at runtime: the whole package is reachable when any consumer is.
 `registry.catalog.load()` imports every module of `op_circuits.registry` (`pkgutil`): they are reachable from it.
 
 CLASSES (per module of the census packages):
@@ -67,7 +67,7 @@ PATH_LITERAL_RE = re.compile(rf"^(?:{_TOPS})(?:/[A-Za-z0-9_.-]+)+\.py$")
 #: Other lanes own these; the census reports them, the deletion plan never touches them (the keep-list names the non-live ones).
 PROTECTED = (
     "verity_vllm/engine/profiles/",
-    "verity_vllm/observe/fold/profiles/",
+    "verity_vllm/replay/profiles/",
     "verity_vllm/query/",
     "verity_vllm/acquire/",
     "verity_vllm/check/match/global_match.py",
@@ -225,7 +225,7 @@ class Graph:
             if not TOP_MODULE_RE.match(pkg) or not self.exists(pkg):
                 continue
             self.add(src_mod, pkg)
-            if pkg == "verity_vllm.observe.fold.profiles":                     # resolved by name from the workload's case at runtime
+            if pkg == "verity_vllm.replay.profiles":                     # resolved by name from the workload's case at runtime
                 for m in self.file_of:
                     if m.startswith(pkg + "."):
                         self.add(src_mod, m)
@@ -553,7 +553,7 @@ def build(imported: set[str] | None) -> dict:
     roots = set(roots_by_mod)
     live = g.closure(roots)
     static = set(live)
-    profiles_mods = {m for m in g.file_of if m.startswith("verity_vllm.observe.fold.profiles.")}
+    profiles_mods = {m for m in g.file_of if m.startswith("verity_vllm.replay.profiles.")}
     live_sans_profiles = g.closure(roots, skip=profiles_mods)
     if imported:
         live |= {m for m in imported if g.exists(m)}

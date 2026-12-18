@@ -72,7 +72,7 @@ SKINNY_CONFORMANCE = ("exact-model-tested: every one of the 122,880 output words
                       "words on each probe row), the SASS's every product one FHFMA.BF16 with no FTZ, on cc 10.3 with 148 SMs "
                       "(vLLM d9105ea80, CUTLASS DSL 4.6.2): property glm53_b300_eh_proj_capture, record "
                       f"{_SKINNY['record']}, {_SKINNY['run_record']} (tests/properties/glm53_b300_eh_proj_capture_gpu.py; "
-                      "tests/program/data/skinny_gemm_b300.npz keeps 66 words that refute FMA 0, the other config and cuBLAS's chain)")
+                      "tests/circuits/data/skinny_gemm_b300.npz keeps 66 words that refute FMA 0, the other config and cuBLAS's chain)")
 
 
 def _check(name: str, **ok: bool) -> None:

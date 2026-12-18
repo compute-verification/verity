@@ -100,7 +100,7 @@ _B300 = entry("glm53_dsa_capture", (10, 3), "mqa_logits")
 _LOGIT_SM100_CONF = ("exact-model-tested; B300 (cc 10.3, 148 SMs; vLLM d9105ea80, its vendored DeepGEMM 2.6.1 at 8b1392b9's kernel): the logits of "
                      "properties glm53_dsa_capture (record {record}) and glm53_mtp_indexer_logits_capture (record {mtp}) in run "
                      "{run_record}, every one of the 76,766 prefill, 7,292 paged and 290,933 MTP paged logits equal "
-                     "(tests/program/data/dsa_b300_logits.npz keeps eight that refute v3 and Hopper's step)"
+                     "(tests/circuits/data/dsa_b300_logits.npz keeps eight that refute v3 and Hopper's step)"
                      ).format(record=_B300["record"], mtp=_B300["record_mtp"], run_record=_B300["run_record"])
 _TOPK_CONF = ("model-untested: read from vLLM d9105ea80 sampler.cu:388-412 and cooperative_topk.cuh:494-501; "
               "tests/properties/glm53_dsa_capture_gpu.py is its hardware check")

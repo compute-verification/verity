@@ -22,8 +22,8 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 # (`engine_pin.EnginePin`, with the manifests it reads), the workload record `config` loads, and the config loader they stand on;
 # and the serving profiles (`verity_bench.profiles`, `benchmarks/production.toml`), whose revision a spec naming none runs.
 inputs_only = true
-inputs = ["adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/config.py", "adapters/vllm/verity_vllm/engine/profiles/cards.py", "adapters/vllm/verity_vllm/program/frontend/protocol_set.py", "adapters/vllm/verity_vllm/engine/profiles/row_ids.py", "adapters/vllm/verity_vllm/check/__init__.py", "adapters/vllm/verity_vllm/check/workloads.py", "adapters/vllm/verity_vllm/engine/profiles/vllm_build.py", "adapters/vllm/verity_vllm/engine/profiles/engine_pin.py", "adapters/vllm/verity_vllm/options.py",
-          "adapters/vllm/verity_vllm/settings.py",
+inputs = ["adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/dispatch/config.py", "adapters/vllm/verity_vllm/dispatch/cards.py", "adapters/vllm/verity_vllm/dispatch/protocol_set.py", "adapters/vllm/verity_vllm/dispatch/row_ids.py", "adapters/vllm/verity_vllm/check/__init__.py", "adapters/vllm/verity_vllm/models/workloads.py", "adapters/vllm/verity_vllm/dispatch/vllm_build.py", "adapters/vllm/verity_vllm/models/engine_pin.py", "adapters/vllm/verity_vllm/base/options.py",
+          "adapters/vllm/verity_vllm/base/settings.py",
           "adapters/vllm/verity_vllm/pipeline/__init__.py",
           "adapters/vllm/verity_vllm/engine/__init__.py", "adapters/vllm/verity_vllm/records",
           "adapters/vllm/manifests/checkpoints.json", "adapters/vllm/manifests/checkpoints-int8.json", "adapters/vllm/manifests/checkpoints-local.json",

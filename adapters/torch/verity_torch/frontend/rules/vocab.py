@@ -5,7 +5,7 @@ answers with a bound registered definition or `None` (-> `Unsupported(numerics_u
 the vocabulary's name and version, so "which kernels does this program claim" is pinned per derivation.
 
 `Vocabulary` is one vocabulary and `REFERENCE_CPU_F32` reference mode's. A profile's vocabulary is an adapter's, which adds it to
-`PROFILES` (the vLLM adapter's profiles: `verity_vllm.program.frontend.rules.vocab`); `vocabulary_for` looks it up there.
+`PROFILES` (the vLLM adapter's profiles: `verity_vllm.dispatch.vocab`); `vocabulary_for` looks it up there.
 """
 
 from __future__ import annotations

@@ -27,8 +27,8 @@ inputs = ["verity", "adapters/torch/verity_torch/__init__.py", "adapters/torch/v
           # verity_difftest, which test_pearlplus_lean imports: under `verity` until the difftest map moved it
           "tools/difftest",
           # the engine's end of the salt pipes, which test_served_spec answers, and what its module loads
-          "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/config.py", "adapters/vllm/verity_vllm/engine/profiles/cards.py", "adapters/vllm/verity_vllm/program/frontend/protocol_set.py", "adapters/vllm/verity_vllm/engine/profiles/row_ids.py", "adapters/vllm/verity_vllm/check/__init__.py", "adapters/vllm/verity_vllm/check/workloads.py", "adapters/vllm/verity_vllm/engine/profiles/vllm_build.py", "adapters/vllm/verity_vllm/engine/profiles/engine_pin.py", "adapters/vllm/verity_vllm/options.py",
-          "adapters/vllm/verity_vllm/settings.py", "adapters/vllm/verity_vllm/records",
+          "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/dispatch/config.py", "adapters/vllm/verity_vllm/dispatch/cards.py", "adapters/vllm/verity_vllm/dispatch/protocol_set.py", "adapters/vllm/verity_vllm/dispatch/row_ids.py", "adapters/vllm/verity_vllm/check/__init__.py", "adapters/vllm/verity_vllm/models/workloads.py", "adapters/vllm/verity_vllm/dispatch/vllm_build.py", "adapters/vllm/verity_vllm/models/engine_pin.py", "adapters/vllm/verity_vllm/base/options.py",
+          "adapters/vllm/verity_vllm/base/settings.py", "adapters/vllm/verity_vllm/records",
           "adapters/vllm/verity_vllm/pipeline/__init__.py",
           # the device's builder, which served_spec calls
           "tools/verity/cli/verity_cli/__init__.py", "tools/verity/cli/verity_cli/pearl_plus.py"]

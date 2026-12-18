@@ -15,7 +15,7 @@ import pytest
 import torch
 
 from tests.properties import fp8_cache_replay_gpu as X
-from verity_vllm.engine.profiles.stand_in import EXPERTS, LAYERS, stand_in
+from verity_vllm.models.stand_in import EXPERTS, LAYERS, stand_in
 
 BLOCK = 4
 #: a cache format -> its tensor's dtype and a row's last dimension (vLLM's ``fp8_ds_mla`` row: 512 e4m3, four f32 scales, 64 bf16)
@@ -171,7 +171,7 @@ def test_a_replay_equals_its_serve_only_with_every_step_token_and_row_byte_on_th
 
 
 def test_routes_count_each_decision_by_what_it_reads_and_a_write_kernels_ptx_is_kept_once(tmp_path):
-    from verity_vllm.engine.hooks import Hooks
+    from verity_vllm.recorder.hooks import Hooks
 
     class Attn(Layer):
         def _use_sparse_mha(self, attn_metadata):

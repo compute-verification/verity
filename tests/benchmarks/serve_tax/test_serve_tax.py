@@ -12,7 +12,7 @@ import pytest
 import serve_tax as S
 
 from verity.protocols.accounting.network.prover import admission as NA
-from verity_vllm.pipeline import private_names
+from verity_vllm.base import private_names
 
 PRIVATE = private_names.load()[1]
 
@@ -112,7 +112,7 @@ def test_the_carried_arm_cuts_and_keeps_each_edges_pool_on_the_node_at_the_jobs_
     """``prod-carried`` is ``prod-record`` under the adapter's cut and carried pool: both plugins after the arm's others,
     their settings as the adapter reads them, what they keep under the private directory, and the period and the
     sharing of the copy from the job's environment."""
-    from verity_vllm.pipeline import carried_pool, cut_plugin
+    from verity_vllm.recorder import carried_pool, cut_plugin
 
     arm, private = S.ARMS["prod-carried"], tmp_path / "private"
     assert (arm.parent, S.stock_of("prod-carried"), arm.published) == ("prod-record", "prod", True)
@@ -332,7 +332,7 @@ def epoch_kept(d: Path, boundaries: dict[int, float], steps: int = 101, recorded
     t = 1000 (each holding a value the record reader must not need), its close, and a boundary before each step of
     ``boundaries``, which stopped the engine the seconds given (its cut's log, no request preempted); an edge's own
     ``step``, the scheduler's count, is not the trace's."""
-    from verity_vllm.pipeline import epoch_plugin as EP
+    from verity_vllm.recorder import epoch_plugin as EP
 
     (d / EP.BOUNDARIES).mkdir(parents=True)
     (d / EP.CUT).mkdir()

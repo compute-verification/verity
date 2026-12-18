@@ -211,8 +211,8 @@ def preflight(a: argparse.Namespace) -> int:
     """Before any engine starts: the served argv parses as `restore` parses it, and every name `restore` reads
     imports."""
     sys.path.insert(0, str(ROOT / "adapters/vllm"))
-    from verity_vllm.engine.hooks import Hooks  # noqa: F401
-    from verity_vllm.engine.step_trace import StepTrace  # noqa: F401
+    from verity_vllm.recorder.hooks import Hooks  # noqa: F401
+    from verity_vllm.recorder.step_trace import StepTrace  # noqa: F401
     from vllm.config import VllmConfig
     from vllm.v1.engine.core_client import InprocClient
     from vllm.v1.engine.llm_engine import LLMEngine
@@ -632,8 +632,8 @@ def restore(a: argparse.Namespace) -> int:
                            "snapshot_bytes": snapshot_bytes(file_bytes(edge1)) | {
                                "kv_live": len(rec1["ids"]) * sum(x["block_bytes"] for x in rec1["layers"])}}
 
-    from verity_vllm.engine.hooks import Hooks
-    from verity_vllm.engine.step_trace import StepTrace
+    from verity_vllm.recorder.hooks import Hooks
+    from verity_vllm.recorder.step_trace import StepTrace
     from vllm.usage.usage_lib import UsageContext
     from vllm.v1.engine.llm_engine import LLMEngine
     from vllm.v1.executor import Executor

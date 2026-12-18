@@ -548,7 +548,7 @@ now in the run dir is in the record by content. From the record on, the runner's
 not launcher.log, so nothing it prints makes the run dir differ from its record. An expired key is named in the marker's
 `error`. `--no-custody-r2` leaves attempts with no `run_record`.
 
-- **Private files are never stored.** By name, the tree's one list, `adapters/vllm/verity_vllm/pipeline/private_names.json`
+- **Private files are never stored.** By name, the tree's one list, `adapters/vllm/verity_vllm/base/private_names.json`
   (`verity/private-names/v1`: `kept_apart` prefixes of a path's components, `private` globs on a file's name, owner and
   reason in `why`; no name a public file has), with the meaning its own matcher `private_names.py` gives it; by place and
   text, `private.py`'s `PLACES`. The floor is that list in the tree `research` runs from: a checkout, a deployed copy laid

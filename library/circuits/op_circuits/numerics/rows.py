@@ -147,7 +147,7 @@ EVALUATORS = {
 #: WHAT PINNED an evaluator that is a fitted numerics twin rather than the Definition itself: the record carries it beside `evaluators` so the
 #: finalizer's Commit basis can name 'FP8 GEMM strata: twin pinned to H100 words (fixture <sha>)'.  The npz holds complete operand sets recorded on
 #: the H100: "p" (M=1, K=256, N=256; the swap_ab Pingpong CUTLASS variant) and "c" (M=4, K=384, N=256; the Cooperative variant), each = bf16 x, the kernel's xq / sx,
-#: the e4m3 w and f32 ws, the kernel's bf16 y.  The twins reproduce every word (tests/program/test_derived_rows_fp8.py) and agree with
+#: the e4m3 w and f32 ws, the kernel's bf16 y.  The twins reproduce every word (tests/circuits/test_derived_rows_fp8.py) and agree with
 #: the gate-level Definitions gate by gate (`library/circuits/op_circuits/registry/fp8.py`; the k32 step vs `veritor.core.silicon_total_fp8.tc_dot_total_e4m3`).
 _FP8_TWIN_PROVENANCE = {
     "fixture": "tests/program/data/fp8_block_operands.npz",
@@ -156,11 +156,11 @@ _FP8_TWIN_PROVENANCE = {
     "device": "cp-h100, NVIDIA H100 80GB HBM3 (cc 9.0), vLLM 0.28.1rc1.dev472+gd9105ea80, torch 2.13.0+cu129",
     "captured_utc": entry("fp8_block_capture", (9, 0))["captured_utc"],
     "shapes": {"p": "M=1 K=256 N=256 (swap_ab Pingpong)", "c": "M=4 K=384 N=256 (Cooperative)"},
-    "tests": ["tests/program/test_derived_rows_fp8.py::test_scaled_mm_fp8_block_row_matches_the_kernel_words[p|c]",
-              "tests/program/test_derived_rows_fp8.py::test_fp8_group_quant_row_matches_the_kernel_words[p|c]",
-              "tests/program/test_derived_rows_fp8.py::test_twins_match_the_definitions_gate_by_gate",
-              "tests/program/test_derived_rows_fp8.py::test_tc_dot32_e4m3_matches_the_total_model_on_random_operands_and_accumulators",
-              "tests/program/test_fp8.py::test_fp8_block_gemm_matches_kernel[p|c] (the Definitions vs the same words)"],
+    "tests": ["tests/circuits/test_derived_rows_fp8.py::test_scaled_mm_fp8_block_row_matches_the_kernel_words[p|c]",
+              "tests/circuits/test_derived_rows_fp8.py::test_fp8_group_quant_row_matches_the_kernel_words[p|c]",
+              "tests/circuits/test_derived_rows_fp8.py::test_twins_match_the_definitions_gate_by_gate",
+              "tests/circuits/test_derived_rows_fp8.py::test_tc_dot32_e4m3_matches_the_total_model_on_random_operands_and_accumulators",
+              "tests/circuits/test_fp8.py::test_fp8_block_gemm_matches_kernel[p|c] (the Definitions vs the same words)"],
     "definitions": "library/circuits/op_circuits/registry/fp8.py: Fp8GroupQuant_v1{K,G}, ScaledMmFp8Block_v1{K,N,G}, HopperE4m3QgmmaDot32_v1 (the reference; the twins are checked against them, never the other way round)",
 }
 #: family -> provenance of its evaluator when it is a fitted twin (a family absent here is evaluated by the registry's own derived rows)

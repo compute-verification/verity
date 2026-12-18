@@ -261,8 +261,8 @@ def main() -> int:
 
     import serve as VS  # vllm_encoded's
     import vllm
-    from verity_vllm.engine import handle
-    from verity_vllm.engine.hooks import Hooks
+    from verity_vllm.recorder import handle
+    from verity_vllm.recorder.hooks import Hooks
     from vllm import LLM, SamplingParams
 
     args = argparse.Namespace(arm="stack", k=a.k, wt_lib=a.wt_lib, reader_lib=a.reader_lib, paged_lib=a.paged_lib,

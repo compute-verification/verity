@@ -1,4 +1,4 @@
-"""Typed records: a stage record is read through its ``verity_vllm.records`` type, not as a dict.
+"""Typed records: a stage record is read through its ``verity_vllm.base.records`` type, not as a dict.
 
 Checked today, against ``allowlists/typed_records.json``:
 
@@ -24,7 +24,7 @@ from functools import cache
 from . import _ratchet as R
 
 NAME = "typed_records"
-RULE = "Typed records (read a record through its verity_vllm.records type)"
+RULE = "Typed records (read a record through its verity_vllm.base.records type)"
 OWNER = "verity_vllm/records/"
 OR_EMPTY = ".get(k) or [] / {}"
 SCHEMA_ID = re.compile(r"^[a-z][a-z0-9-]*(?:/[a-z0-9][a-z0-9_.+-]*)+/v[0-9]+$")

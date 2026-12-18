@@ -41,7 +41,7 @@ GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
 #: A directory holds all of it. tests/test_launcher_tree.py traces what the launcher opens there, and fails on what this
 #: misses.
 RUNS = ("tools/research/src/research/launcher.py", "tools/research/src/research",
-        "adapters/vllm/verity_vllm/pipeline/private_names.json", "infra/cluster/src/cluster/submit.py", "infra/cluster/src/cluster", "infra/cluster/descriptions/nebius.toml",
+        "adapters/vllm/verity_vllm/base/private_names.json", "infra/cluster/src/cluster/submit.py", "infra/cluster/src/cluster", "infra/cluster/descriptions/nebius.toml",
         "infra/cluster/kinds", "tools/check/slot.py", "tools/check/lean_slot.py",
         "tools/verity/lean/lean_audit.py", "tools/check/common.py", "tools/verity/lean/module_keys.py",
         "tools/verity/lean/headers.py", "tools/verity/graph/verity_graph/contract.py", "tools/verity/lean/settings.py",

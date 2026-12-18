@@ -10,7 +10,7 @@ INDEX_TOPK keys in place of the rows network (`DsaButterflySettings_v1`, `DsaBut
         of a row of at most V keys holds)
 
 So `DsaHistoryReads_v1` at `DsaTopKIndex_v1` of a counted mask of TOPK members is the row `DsaButterflyRowsPad_v1` routes at that
-mask's settings (tests/program/test_dsa_table.py).  An indexer layer computes the index once per long row and an IndexShare layer
+mask's settings (tests/compiler/frontend/test_dsa_table.py).  An indexer layer computes the index once per long row and an IndexShare layer
 reads its own history at it, so the index and the reads are two Calls.  Serving cuts a reads Call into TOPK reads of the
 (request, layer) history table, `EmbeddingRead_v2{V=2^17,H}` each, read j's ``tok`` wired to index output j.
 
@@ -29,9 +29,9 @@ from op_circuits.registry import dsa_topk_mask as M
 from op_circuits.registry.prims import BF16, BIT, I32
 
 _INDEX_CONF = ("reference-defined: a mask's members' positions in ascending order, held to the rows network (DsaButterflyRows_v1 at "
-               "DsaButterflySettings_v1) on counted masks of TOPK members (tests/adapters/vllm/tests/program/test_dsa_table.py)")
+               "DsaButterflySettings_v1) on counted masks of TOPK members (tests/adapters/vllm/tests/compiler/frontend/test_dsa_table.py)")
 _READS_CONF = ("reference-defined: an index into its operand, held to the rows network's read at DsaTopKIndex_v1 of counted masks "
-               "(tests/adapters/vllm/tests/program/test_dsa_table.py)")
+               "(tests/adapters/vllm/tests/compiler/frontend/test_dsa_table.py)")
 
 
 def _refuse_index(b: dict) -> str | None:

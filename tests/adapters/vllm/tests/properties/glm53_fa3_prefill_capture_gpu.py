@@ -50,7 +50,7 @@ import numpy as np
 from verity.circuits.defs import bind
 from verity.circuits.evaluation.reference import evaluate
 
-from tests.program import fa3_split_twins as TW
+from tests.circuits import fa3_split_twins as TW
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
 from tests.properties.capture_run import error as _error
@@ -281,10 +281,10 @@ def split_twin(q, k, v, rows, L: int, ns: int) -> tuple[np.ndarray, np.ndarray]:
 def _compare(job: dict[str, Any]) -> dict[str, Any]:
     from op_circuits.numerics import fa2_relation
     from op_circuits.numerics import fa3_model as FM
-    from verity_vllm.program.frontend import targets as TG
-    from verity_vllm.program.frontend.rules import vllm_dsa_dense
-    from verity_vllm.program.frontend.rules.vocab import PROFILE_B1_EAGER_V3
-    from verity_vllm.program.frontend.target_profile import TargetProfile
+    from verity_vllm.dispatch import targets as TG
+    from verity_vllm.compiler.frontend.rules import dsa_dense as vllm_dsa_dense
+    from verity_vllm.dispatch.vocab import PROFILE_B1_EAGER_V3
+    from verity_vllm.dispatch.target_profile import TargetProfile
 
     fa3 = {"DOT": hopper.HopperBF16WgmmaDot16, "INV": hopper.Fa3InvSum}
     twin = {"dot_prim": "HopperBF16WgmmaDot16_v1", "inv_prim": "Fa3InvSum_v1"}

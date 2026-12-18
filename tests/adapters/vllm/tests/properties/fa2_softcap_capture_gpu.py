@@ -121,8 +121,8 @@ def case_list() -> list[dict[str, Any]]:
 
 def compare(job: dict[str, Any]) -> dict[str, Any]:
     """Every output row of one launch against `AttentionSoftcap_v2` (a worker process: numpy words in, a record out)."""
-    from verity_vllm.program.frontend import targets as TG
-    from verity_vllm.program.frontend.target_profile import TargetProfile
+    from verity_vllm.dispatch import targets as TG
+    from verity_vllm.dispatch.target_profile import TargetProfile
 
     table: np.ndarray = np.memmap(job["tanh_table"], dtype="<u4", mode="r")
     tanh = lambda x: mufu_tanh(x, table, job["tanh_lo"])  # noqa: E731

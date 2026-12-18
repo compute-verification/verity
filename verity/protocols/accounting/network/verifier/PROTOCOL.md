@@ -924,7 +924,7 @@ accepted-runs bound.
 
 This section attacks that claim through its parts: the advice codec (the adapter's `verity_vllm.pipeline.advice_code.format`, with `encode`,
 `decode` and `bits`), the I/O tie proof block (`io_tie`) and the compiler
-(`verity_vllm.program.predict.compile_steps`). It gives the argument, every assumption the argument rests on, what
+(`verity_vllm.compiler.compile_steps`). It gives the argument, every assumption the argument rests on, what
 each attack costs under the design, and the adversarial cases each part's tests must carry.
 
 ### The argument

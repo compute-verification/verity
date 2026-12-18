@@ -64,7 +64,7 @@ ENGINE_SETTINGS = (
 #: A protocol arm's `control` that gives it none: its tokens are checked by no other arm's, and the table names it
 NO_CONTROL = "none"
 #: The executions a served variant of a built-in arm (`BUILTIN@LABEL`, `arms.served_variant`) builds its engine in: vLLM's
-#: serving defaults, eager or compiled (`verity_vllm.engine.served.EXECUTIONS`)
+#: serving defaults, eager or compiled (`verity_vllm.recorder.served.EXECUTIONS`)
 SERVED_EXECUTIONS = ("eager", "compiled")
 
 

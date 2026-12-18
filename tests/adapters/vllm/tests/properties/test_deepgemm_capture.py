@@ -150,7 +150,7 @@ def test_rows_past_full_rows_are_sampled_at_the_tile_edges(tmp_path) -> None:
 
 def test_the_sweeps_reach_every_boundary_and_the_endpoint() -> None:
     """`sweep_for` and `einsum_sweep` at the gate's 132 SMs: the dense base, both sides of each launch-configuration boundary
-    (pinned in tests/program/test_deepgemm_schedule.py), and 1024."""
+    (pinned in tests/circuits/test_deepgemm_schedule.py), and 1024."""
     ms = X.sweep_for(7168, 2048, 132, False)
     assert set(X.LINEAR_M) <= set(ms) and ms[-1] == X.MAX_M == 1024
     assert {32, 33, 512, 513, 832, 833} <= set(ms) and 48 not in ms

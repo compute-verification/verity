@@ -232,8 +232,8 @@ stamp() {
 # its refusal's first line
 vllm_arch() {
   (cd "$VLLM_T" && if [ -n "$1" ]; then export CARD_SKU=$1; else unset CARD_SKU; fi
-   "$PY" -c 'from verity_vllm import settings
-from verity_vllm.engine.profiles.cards import cuda_arch
+   "$PY" -c 'from verity_vllm.base import settings
+from verity_vllm.dispatch.cards import cuda_arch
 try:
     print(cuda_arch(settings.card_sku()))
 except ValueError as e:
@@ -242,8 +242,8 @@ except ValueError as e:
 
 p_card_sku() {
   local said sku arch
-  said=$(vllm_arch "") || { REASON="verity_vllm.settings does not import"; return 1; }
-  case $said in "CARD_SKU is not set"*) ;; *) REASON="verity_vllm.settings no longer refuses an unset CARD_SKU by that name (it said: $said), so what the card step exports is not what it reads"; return 1 ;; esac
+  said=$(vllm_arch "") || { REASON="verity_vllm.base.settings does not import"; return 1; }
+  case $said in "CARD_SKU is not set"*) ;; *) REASON="verity_vllm.base.settings no longer refuses an unset CARD_SKU by that name (it said: $said), so what the card step exports is not what it reads"; return 1 ;; esac
   if sku=$(python3 "$ROOT/benchmarks/kernels/machine.py" sku 2> "$SCRATCH/card_sku.err") && [ -n "$sku" ]; then
     arch=$(vllm_arch "$sku")
     [ -n "$GENCODE" ] || { REASON="no -gencode to hold vLLM's arch under CARD_SKU=$sku to (step toolkit)"; [ "$DRY" = 1 ] && return "$SKIPPED"; return 1; }

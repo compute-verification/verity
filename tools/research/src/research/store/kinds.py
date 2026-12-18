@@ -96,7 +96,7 @@ KINDS: dict[str, str] = {
     # vLLM integration (adapters/vllm/verity_vllm/pipeline/research_tools.py; one Attempt per sweep stage).
     "vllm-build/v1": "one Build of a row's Program: payload tree = build_summary.json + required-value manifest + descriptor "
                      "files (never the input set); meta {row, program_digest, correspondence_digest?, stage_status}",
-    "vllm-config-record/v1": "a row of the circuit database (verity_vllm.records): payload file = config_record.json "
+    "vllm-config-record/v1": "a row of the circuit database (verity_vllm.base.records): payload file = config_record.json "
                              "(verity-vllm/config-record/v1: the row's config, its Programs' digests per rank (a request Program's census "
                              "digest beside it), the Match, Commit and replay "
                              "verdicts, the evidence's art: ids); meta {row, outcome, world, tree}; refs.build = the vllm-build/v1 holding "

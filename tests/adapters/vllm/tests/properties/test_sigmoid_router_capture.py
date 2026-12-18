@@ -14,7 +14,7 @@ from verity.circuits.evaluation import evaluate
 from tests.properties import sigmoid_router_capture_gpu as S
 from op_circuits.numerics import moe_twins
 from op_circuits.registry import moe
-from verity_vllm.engine.env import SERVED_DEFAULTS, served_defaults
+from verity_vllm.recorder.env import SERVED_DEFAULTS, served_defaults
 
 U32 = np.uint32
 

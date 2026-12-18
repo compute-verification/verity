@@ -48,7 +48,7 @@ HOPPER_WGMMA_ZERO_EXPONENT = HOPPER_BF16_WGMMA_K16.zero_exponent  # exponent flo
 def hopper_wgmma_dot16_total(acc_bits: int, a, b) -> int:
     """`D = acc + sum_{k<16} a[k]*b[k]` on EVERY encoding as `verity.circuits.silicon.total.tc_dot_total(HOPPER_BF16_WGMMA_K16, ...)`
     defines it (one group of sixteen products + the accumulator, 26-bit adder, floor -133, the NaN / infinity / sticky-overflow /
-    +0 / subnormal rules of the total step) on the Hopper pipeline.  tests/program/test_derived_rows.py holds the registered primitive
+    +0 / subnormal rules of the total step) on the Hopper pipeline.  tests/circuits/test_derived_rows.py holds the registered primitive
     to it word for word."""
     return tc_dot_total(HOPPER_BF16_WGMMA_K16, acc_bits, a, b)
 

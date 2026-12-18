@@ -11,7 +11,7 @@ whole context and one differing bit of a cached row shows in the tokens.
 Each arm of `ARMS` is one cache format, as a launch line names it (``auto`` is the bf16 cache). Each phase is a process of
 its own:
 
-- ``--phase serve``: an engine with the arm's cache format under the step trace (`verity_vllm.engine.step_trace.StepTrace`).
+- ``--phase serve``: an engine with the arm's cache format under the step trace (`verity_vllm.recorder.step_trace.StepTrace`).
   The requests of `plan` (greedy and sampled, each under its own seed, some sharing a cached prefix, more than fit one
   batch, and where the process's top-k is canonical one longer than the indexer's top-k: `LONG`) arrive between engine
   iterations. After each step's forward, `Rows` reads at
@@ -319,10 +319,10 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
     import torch
 
     from tests.properties import specdec_replay_gpu as loop
-    from verity_vllm.engine import env, handle, served_seed
-    from verity_vllm.engine.hooks import Hooks
-    from verity_vllm.engine.profiles.stand_in import stand_in
-    from verity_vllm.engine.step_trace import StepTrace, load
+    from verity_vllm.recorder import env, handle, served_seed
+    from verity_vllm.recorder.hooks import Hooks
+    from verity_vllm.models.stand_in import stand_in
+    from verity_vllm.recorder.step_trace import StepTrace, load
 
     env.apply_engine(None)
     out = Path(a.dir)
@@ -465,7 +465,7 @@ def main() -> int:
     env = {**os.environ, "PYTHONHASHSEED": "0", "TRITON_CACHE_DIR": str(scratch / "triton")}
     ptx_seen: set[str] = set()
     sys.path.insert(0, str(ADAPTER))
-    from verity_vllm.engine.profiles.stand_in import EXPERTS, LAYERS
+    from verity_vllm.models.stand_in import EXPERTS, LAYERS
 
     report: dict[str, Any] = {"layers": LAYERS, "experts": EXPERTS, "compiled": a.compiled, "runs": {}}
     ok = True

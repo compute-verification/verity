@@ -41,7 +41,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.check.workloads import workload_file
+from verity_vllm.models.workloads import workload_file
 
 from . import store_io
 

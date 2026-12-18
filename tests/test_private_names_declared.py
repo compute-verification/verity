@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 READER = "tools/research/src/research/store/private.py"
-LIST = "adapters/vllm/verity_vllm/pipeline/private_names.json"
+LIST = "adapters/vllm/verity_vllm/base/private_names.json"
 
 
 def _holds(declared: list[str], path: str) -> bool:

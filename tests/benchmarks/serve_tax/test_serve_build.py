@@ -22,7 +22,7 @@ def test_the_build_is_the_pin_unless_the_job_names_another():
     pin, other = build_block()
     assert "venv312" in pin and "vllm_env.sh" not in pin
     # another build's environment is the adapter's script's, whose last line is its path
-    assert 'adapters/vllm/verity_vllm/ops/vllm_env.sh" | tail -n 1)' in other and "venv312" not in other
+    assert 'adapters/vllm/ops/vllm_env.sh" | tail -n 1)' in other and "venv312" not in other
 
 
 def test_a_build_beside_the_pin_compiles_into_caches_under_its_own_environment():

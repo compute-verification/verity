@@ -292,8 +292,8 @@ def compare(job: dict[str, Any]) -> dict[str, Any]:
     from op_circuits.registry import b1, hopper
     from op_circuits.registry import fa2_check_inf as F2
     from op_circuits.registry import prims as P
-    from verity_vllm.program.frontend import targets as TG
-    from verity_vllm.program.frontend.target_profile import TargetProfile
+    from verity_vllm.dispatch import targets as TG
+    from verity_vllm.dispatch.target_profile import TargetProfile
 
     c, D, q, k, v, o, bt = job["case"], job["D"], job["q"], job["k"], job["v"], job["out"], job["block_table"]
     tp = TargetProfile.default().with_overrides(compute_capability=tuple(job["cc"]), num_sms=int(job["sms"])) if job.get("cc") else None
@@ -374,8 +374,8 @@ def gpu_case(op, c: dict[str, Any], D: int, seed: int) -> tuple[dict[str, Any], 
 
 # ---------------------------------------------------------------------------------------------------------------------- engine
 def engine(cc: tuple[int, int], sms: int) -> dict[str, Any]:
-    from verity_vllm.engine.build import build_engine, target_mismatches
-    from verity_vllm.program.frontend.target_profile import TargetProfile
+    from verity_vllm.replay.build import build_engine, target_mismatches
+    from verity_vllm.dispatch.target_profile import TargetProfile
 
     target = TargetProfile.default().with_overrides(compute_capability=cc, num_sms=sms)
     try:

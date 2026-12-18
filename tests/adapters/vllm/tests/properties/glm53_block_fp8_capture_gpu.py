@@ -127,7 +127,7 @@ from op_circuits.registry import fp8_moe as MO
 from op_circuits.registry import fp8_moe_experts as MX
 from op_circuits.registry import moe as MOE_R
 from op_circuits.registry.fp8_moe import launch_dot as dot_rule
-from verity_vllm.engine.env import served_defaults
+from verity_vllm.recorder.env import served_defaults
 from verity_vllm.check.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/glm53-block-fp8-capture/v4"

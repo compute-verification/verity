@@ -18,7 +18,7 @@ from op_circuits.numerics import deepgemm_twins as DGT
 from op_circuits.numerics import fp8_moe_rows as MR
 from op_circuits.numerics.act_rows import silu_mul_expf_rows
 from op_circuits.numerics.rows import moe_sum
-from verity_vllm.engine.env import SERVED_DEFAULTS
+from verity_vllm.recorder.env import SERVED_DEFAULTS
 from verity_vllm.check.property_record import REGISTRY, digest_of, seal
 
 K, N, GQ = 256, 200, X.GROUP

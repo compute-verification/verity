@@ -20,7 +20,7 @@ prefill, an 8192-token budget): ``honest`` under vLLM's own scheduler, the other
 one, with its seed and prefix-cache mode. If a request's output ids moved with the hostile choices, `compare` shows it.
 
 `CUT`'s traces serve honest's server and load with the carried pool's cut at every window edge
-(`verity_vllm.pipeline.cut_plugin`, configured by ``VERITY_CUT``): at each edge every running request is preempted and
+(`verity_vllm.recorder.cut_plugin`, configured by ``VERITY_CUT``): at each edge every running request is preempted and
 continues in the next window, hitting its own cached blocks. Each open request is held at what the engine has emitted of
 it. `compare` against ``honest`` shows
 whether a cut moves any request's output ids, and each edge's record (``raw/cut.PID.jsonl``) holds its hold, its cut set
@@ -55,9 +55,9 @@ with the origin, the run, the watermark's outcome and where the releases came fr
 request's ``release`` and ``bucket`` (a `NETWORK_ATTESTER` trace's as the server got them, checked against the network attester's
 log: `summary.feed_releases`), which `replay.read_corpus_trace` reads.
 
-Every model runs eager under the integration's engine switches (`verity_vllm.engine.env.ENGINE`) but the in-process engine
+Every model runs eager under the integration's engine switches (`verity_vllm.recorder.env.ENGINE`) but the in-process engine
 core, which the OpenAI server does not have: Model Runner V2 and, but for GLM-5.3, batch invariance
-(``VLLM_BATCH_INVARIANT=1``, the ``bi-eager`` execution, `verity_vllm.engine.served`). A corpus's
+(``VLLM_BATCH_INVARIANT=1``, the ``bi-eager`` execution, `verity_vllm.recorder.served`). A corpus's
 `VARIANTS` entry sets its sampling and whether async scheduling is on (the profile has it off). Seeded sampling seeds each
 request by `request_seed` from its id, which is the same in every trace, as `engine.served_seed` fixes a public seed at
 ``add_request``. Model Runner V2 samples a sampled token's Gumbel noise from Philox keyed by that seed and the token's
@@ -144,7 +144,7 @@ TRACES |= {name: (["--enable-chunked-prefill", "--max-num-batched-tokens", "8192
                   f"heavy's load, chunked prefill (8192-token budget), a hostile scheduler (seed {h[1]}: random "
                   f"preemptions, hold-backs, order and prefill splits; {CACHE_WHAT[h[0]]})")
            for name, h in HOSTILE.items()}
-#: cut trace -> its ``VERITY_CUT`` less the log (`verity_vllm.pipeline.cut_plugin.cut_config`): honest's server and load,
+#: cut trace -> its ``VERITY_CUT`` less the log (`verity_vllm.recorder.cut_plugin.cut_config`): honest's server and load,
 #: every open request cut at each window edge
 CUT = {"cut-8": {"every_steps": 8}, "cut-64": {"every_steps": 64}, "cut-1s": {"every_s": 1.0}}
 TRACES |= {name: (TRACES["honest"][0], f"{TRACES['honest'][1]}, cut at every window edge ({json.dumps(c)})")
@@ -307,7 +307,7 @@ def plugin_site(site: Path, tick: bool = False, cut: bool = False) -> Path:
     d.mkdir(parents=True, exist_ok=True)
     (d / "METADATA").write_text("Metadata-Version: 2.1\nName: verity-trace-corpus\nVersion: 0.0\n")
     (d / "entry_points.txt").write_text("[vllm.general_plugins]\nverity_adversary = vllm_adversarial_plugin:register\n" +
-                                        ("verity_cut = verity_vllm.pipeline.cut_plugin:register\n" if cut else "") +
+                                        ("verity_cut = verity_vllm.recorder.cut_plugin:register\n" if cut else "") +
                                         "verity_trace = vllm_trace_plugin:register\n")
     return site
 

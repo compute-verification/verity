@@ -18,7 +18,7 @@ from op_circuits.registry import dsa
 from op_circuits.registry import ref_prims as RP
 from op_circuits.registry import sparse_mla as M
 from op_circuits.registry import sparse_mla_trtllm as TR
-from verity_vllm.engine.env import SERVED_DEFAULTS
+from verity_vllm.recorder.env import SERVED_DEFAULTS
 from verity_vllm.check.property_record import REGISTRY, digest_of, seal
 
 PAIRS = [(a, b) for fs in (G.L_FORMS, G.H_FORMS) for i, a in enumerate(fs) for b in fs[i + 1:]]
@@ -425,7 +425,7 @@ def test_the_programs_bind_at_glm53s_statics() -> None:
 
 
 def test_the_statics_are_glm53s() -> None:
-    from verity_vllm.engine.profiles.dense_generic import HF_CONFIG_DIR
+    from verity_vllm.models.dense_generic import HF_CONFIG_DIR
 
     cfg = json.loads((HF_CONFIG_DIR / "GLM53.config.json").read_text())
     assert (cfg["index_n_heads"], cfg["index_head_dim"], cfg["index_topk"], cfg["qk_rope_head_dim"]) == (G.H, G.D, G.TOPK, G.ROPE)

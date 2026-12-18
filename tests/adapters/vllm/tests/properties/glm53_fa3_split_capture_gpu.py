@@ -56,7 +56,7 @@ from tests.properties import fa_tap_exactness_gpu as G
 from tests.properties.capture_run import error as _error
 from tests.properties.capture_run import load as _load
 from tests.properties.capture_run import save as _save
-from verity_vllm.engine.env import served_defaults
+from verity_vllm.recorder.env import served_defaults
 from verity_vllm.check.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/glm53-fa3-split-capture/v2"
@@ -286,7 +286,7 @@ def _mufu(op: str, x: np.ndarray) -> np.ndarray:
 
 def sweep_words() -> np.ndarray:
     """The sm_120 measurement's sweep: 2^20 splitmix64 words (`mla_inputs._splitmix`)."""
-    from tests.program import mla_inputs as MC
+    from tests.circuits import mla_inputs as MC
 
     return MC._splitmix(np.arange(1 << 20, dtype=np.uint64) + (np.uint64(0xABC) << np.uint64(40))).astype(np.uint32)
 

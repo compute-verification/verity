@@ -62,7 +62,7 @@ nodes each fused Triton kernel computes, and Triton's kernel metadata) in `compi
 
 ## The gap
 
-`gap.py` evaluates every captured step as the class G decoder would write its launch (`verity_vllm.program.predict.step_needs`,
+`gap.py` evaluates every captured step as the class G decoder would write its launch (`verity_vllm.compiler.step_needs`,
 which counts what `predict.dsa` calls without building the Program), and lists what class G doesn't cover:
 
     python benchmarks/route_capture/gap.py OUT/capture --check CIRCUIT_CHECK.json --json gap.json --md gap.md

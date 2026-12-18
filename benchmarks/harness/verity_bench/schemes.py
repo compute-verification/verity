@@ -36,7 +36,7 @@ def attached(name: str, weights: dict, given: dict) -> object:
     """What scheme ``name``'s ``attach`` returned on an exchange with no engine: ``weights`` registered by key, phase 0 open."""
     from verity import hooks as H
     from verity.protocols.run import schemes as declarations
-    from verity_vllm.messages import Exchange
+    from verity_vllm.base.messages import Exchange
 
     exchange = Exchange()
     on = exchange.attach(declarations.get(name), given)

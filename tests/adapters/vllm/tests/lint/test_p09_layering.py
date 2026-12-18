@@ -39,7 +39,7 @@ NAME = "p09_layering"
 RULE = "P9 (dependency direction, one patch owner)"
 FORBIDDEN_TOPS = frozenset({"tests", "tools", "research", "relayout", "conftest"})
 PATCH_ROOTS = frozenset({"vllm", "torch", "triton"})
-PATCH_OWNERS = frozenset({"verity_vllm/engine/hooks.py"})
+PATCH_OWNERS = frozenset({"verity_vllm/recorder/hooks.py"})
 MODULE_FETCH = frozenset({"importlib.import_module", "import_module", "__import__", "sys.modules.get"})
 COMPOUND = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.If, ast.For, ast.While, ast.With, ast.Try, ast.AsyncFor,
             ast.AsyncWith, ast.Match)
@@ -62,8 +62,8 @@ def layer_violations() -> list[R.Violation]:
 #: Engine modules every layer calls (the patch owner, the env-pin writer and the value check's layer-class table); they
 #: import nothing from the package.
 LEAF_MODULES = frozenset(p.removesuffix(".py").replace("/", ".") for p in PATCH_OWNERS) | {
-    "verity_vllm.engine.env", "verity_vllm.engine.profiles.layer_classes", "verity_vllm.engine.profiles.engine_pin",
-    "verity_vllm.engine.profiles.vllm_build", "verity_vllm.engine.profiles.row_ids"}
+    "verity_vllm.recorder.env", "verity_vllm.models.layer_classes", "verity_vllm.models.engine_pin",
+    "verity_vllm.dispatch.vllm_build", "verity_vllm.dispatch.row_ids"}
 
 
 #: The unit a package cycle counts these modules and subpackages in (longest prefix wins), whatever package they sit in:
@@ -71,14 +71,14 @@ LEAF_MODULES = frozenset(p.removesuffix(".py").replace("/", ".") for p in PATCH_
 PACKAGE_OF = {
     "verity_vllm.protocols": "protocol_options",
     "verity_vllm.protocols.linear": "linear",
-    "verity_vllm.program.predict": "predict",
+    "verity_vllm.compiler": "predict",
     "verity_vllm.engine.collectives": "collectives",
-    "verity_vllm.engine.runner_step": "runner_step",
-    "verity_vllm.engine.served_seed": "served_seed",
+    "verity_vllm.recorder.runner_step": "runner_step",
+    "verity_vllm.recorder.served_seed": "served_seed",
     "verity_vllm.engine.spec": "pipeline",
     "verity_vllm.llm": "pipeline",
-    "verity_vllm.check.workloads": "workloads",
-    "verity_vllm.engine.profiles.cards": "cards",
+    "verity_vllm.models.workloads": "workloads",
+    "verity_vllm.dispatch.cards": "cards",
 }
 
 
@@ -304,7 +304,7 @@ def test_detectors_on_examples() -> None:
         > I.RANK["engine"] > I.RANK["query|correspondence"] > I.RANK["program"] > I.RANK["collectives"] \
         > I.RANK["config"] > I.RANK["core"]
     assert I.layer_of("verity_vllm.engine.vllm_adapter") == "engine"
-    assert I.layer_of("verity_vllm.observe.fold.fold") == "observe|commit"
+    assert I.layer_of("verity_vllm.replay.fold.fold") == "observe|commit"
     assert I.sccs({"a", "b", "c", "d"}, {"a": {"b"}, "b": {"a", "c"}, "c": {"d"}}) == [["a", "b"]]
     bad = (
         "import os, sys, types\n"
@@ -360,5 +360,5 @@ def test_detectors_on_examples() -> None:
         "    mod.evaluate = ev\n"
     )
     assert file_violations(good, "verity_vllm/a/b.py") == []
-    exempt = file_violations(bad, "verity_vllm/engine/hooks.py")
+    exempt = file_violations(bad, "verity_vllm/recorder/hooks.py")
     assert exempt and all(v.kind != "runtime-patch" for v in exempt)

@@ -34,7 +34,7 @@ def install(arm: str, k: int, wt_lib: str, reader_lib: str, paged_lib: str, sele
         sys.modules.update(ours)
     if new_stream is not None:
         S.new_stream = new_stream
-    from verity_vllm.engine.hooks import Hooks
+    from verity_vllm.recorder.hooks import Hooks
 
     args = argparse.Namespace(arm=arm, k=k, wt_lib=wt_lib, reader_lib=reader_lib, paged_lib=paged_lib,
                               select_trials=select_trials, kv_receipts=kv_receipts)

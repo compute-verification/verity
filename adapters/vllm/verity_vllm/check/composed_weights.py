@@ -178,7 +178,7 @@ def compose(name: str, shape: list[int], bits: int, ck: CheckpointIndex, *, worl
         hidden = int(ck.config.get("hidden_size") or 0)
         if hidden <= 0:
             raise KeyError(f"{name}: config.json carries no hidden_size to derive the normalizer from")
-        from verity_vllm.program.model import normalizer_word
+        from verity_vllm.models.model import normalizer_word
         note["rule"] = f"config-derived: bf16(sqrt(hidden_size={hidden})) rounded once RNE (root_policy analytic-table 'normalizer', analytic.normalizer_word)"
         note["sources"].append("config.json:hidden_size")
         out = np.array(normalizer_word(hidden), dtype=np.uint16).reshape(shape)

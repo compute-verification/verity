@@ -288,7 +288,7 @@ def record_outputs(core: Any, edges: Edges) -> None:
     """From the first edge ``edges`` takes to its last, each step's sampled tokens and their logprobs' bits
     (`boundary.step_outputs`, under the step trace's index of the step), written to ``out/outputs.jsonl`` at each edge."""
     from servetax_plugin import step_outputs_hook
-    from verity_vllm.engine.hooks import Hooks
+    from verity_vllm.recorder.hooks import Hooks
 
     trace = step_trace(core.scheduler)
     if trace is None:

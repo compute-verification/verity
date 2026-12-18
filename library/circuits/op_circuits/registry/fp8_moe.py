@@ -110,7 +110,7 @@ from op_circuits.registry.prims import BF16, F32
 _V4, _BLACKWELL = entry("glm53_block_fp8_capture", (9, 0), "v4"), entry("blackwell_fp8_capture", (12, 0))
 
 _CONF = ("exact-model-tested as the `_v3` forms at DOT = HopperE4m3QgmmaDot32_v1, of which these are the function "
-         "(tests/program/test_fp8_moe_dot.py): vLLM d9105ea80's fused_moe_kernel (Triton 3.7.1) on cc 9.0 (132 SMs) at vLLM's defaults, "
+         "(tests/dispatch/test_fp8_moe_dot.py): vLLM d9105ea80's fused_moe_kernel (Triton 3.7.1) on cc 9.0 (132 SMs) at vLLM's defaults, "
          "GLM-5.3's wgmma tiles 16x64x128 and 16x128x128 under SWAP_AB, 18,432,000 w13 and w2 words, 0 mismatches (property "
          f"glm53_block_fp8_capture/v4, {_V4['run_record']}, {_V4['art']})")
 

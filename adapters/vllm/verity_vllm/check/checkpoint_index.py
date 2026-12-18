@@ -16,7 +16,7 @@ from typing import Any
 
 import numpy as np
 
-from verity_vllm.engine.profiles.engine_pin import checkpoint_entries
+from verity_vllm.models.engine_pin import checkpoint_entries
 
 __all__ = ["CheckpointIndex", "manifest_entry", "read_safetensors_header"]
 

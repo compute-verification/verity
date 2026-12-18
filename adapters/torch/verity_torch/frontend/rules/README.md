@@ -7,7 +7,7 @@ the Program's derivation with the rule's id and version.
 
 `TORCH_RULES` is the list of the rules that target ATen ops only. A serving adapter adds the rules for its own ops and
 makes its default rule set, as the vLLM adapter does in
-[`verity_vllm.program.frontend.rules`](../../../../vllm/verity_vllm/program/frontend/rules/README.md).
+[`verity_vllm.compiler.frontend.rules`](../../../../vllm/verity_vllm/compiler/frontend/rules/README.md).
 
 ~~~python
 from verity_torch.frontend.rules import TORCH_RULES

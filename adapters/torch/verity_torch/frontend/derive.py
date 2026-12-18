@@ -81,8 +81,8 @@ from verity_torch.frontend.report import DerivationTail, DeriveReport
 from verity_torch.frontend.rules.base import InPlaceRule, RuleSet, StateRule
 from verity_torch.frontend.value_types import Alloc, shape_of, type_of_tensor
 
-FRONTEND_VERSION = "verity_vllm.program.frontend.torch_frontend/2026-09-07.fe2"  # an id every derivation's provenance holds, not a module's path
-DERIVE_VERSION = "verity_vllm.program.frontend.derive/2026-09-09.d4"  # d4: rotary table without terminal cast, 0-d buffer operand in Elementwise; d3: embedding padding_idx, bf16 inv_freq rotary table; d2: HF 5.x plumbing
+FRONTEND_VERSION = "verity_vllm.compiler.frontend.torch_frontend/2026-09-07.fe2"  # an id every derivation's provenance holds, not a module's path
+DERIVE_VERSION = "verity_vllm.compiler.frontend.derive/2026-09-09.d4"  # d4: rotary table without terminal cast, 0-d buffer operand in Elementwise; d3: embedding padding_idx, bf16 inv_freq rotary table; d2: HF 5.x plumbing
 
 aten = torch.ops.aten
 

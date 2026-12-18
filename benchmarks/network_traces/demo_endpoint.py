@@ -27,7 +27,7 @@ Commit window and writes ``summary.json``.
   SHAPE, ``tiny`` or ``phase1``, through this module's own W8A8 forward on CPU, not the H200 loop's kernels), or
   ``MODULE:FACTORY``, a factory the serving loop provides, called with ``seed`` and returning an `Engine`.
 * **The records**, in serve-openai's formats under ``--out``: ``serve.json`` (the engine, its context as
-  ``engine.engine_kwargs.max_model_len``, the address, the run id), ``advice_trace.jsonl`` (`verity_vllm.engine.step_trace`'s
+  ``engine.engine_kwargs.max_model_len``, the address, the run id), ``advice_trace.jsonl`` (`verity_vllm.recorder.step_trace`'s
   schema: the scheduler's configuration, each request's arrival, each step's rows, emitted tokens and finishes, each
   Commit window's open and close, with unix clock readings), ``requests.jsonl`` (one line a finished request: its
   engine id, ``user``, the network attester's release headers on it when it has them, prompt and streamed ids, finish,
@@ -60,7 +60,7 @@ import numpy as np
 
 from verity.commitments import advice as AC
 
-SCHEMA = "verity-vllm/step-trace/v1"  # verity_vllm.engine.step_trace.SCHEMA
+SCHEMA = "verity-vllm/step-trace/v1"  # verity_vllm.recorder.step_trace.SCHEMA
 ROW_BITS = 128
 BINDING = b"verity/demo-endpoint/served-rows/v1"
 SAMPLING = ("temperature", "top_p", "seed", "max_tokens", "stop")

@@ -250,8 +250,8 @@ def install(model, args, coins):
 def whole_step(llm, run, stack):
     """``--whole-step``: Pearl-C's decode forwards replayed as vLLM's own graphs (`pouw_pearl_c_whole.WholeStep`), on the
     engine's in-process model runner."""
-    from verity_vllm.engine import handle
-    from verity_vllm.engine.hooks import Hooks
+    from verity_vllm.recorder import handle
+    from verity_vllm.recorder.hooks import Hooks
     from verity_torch.pouw.pearl_c.whole import WholeStep
     return WholeStep(run, stack, handle.model_runner(llm), Hooks(tag=f"{run.entry}:whole-step"))
 

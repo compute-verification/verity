@@ -101,7 +101,7 @@ from op_circuits.numerics import flashmla_twin as T
 from op_circuits.numerics.fp8_twins import np_f32_to_e4m3_sat
 from op_circuits.registry import flashmla as F
 from op_circuits.registry import flashmla_prefill as P
-from verity_vllm.program.frontend.target_profile import card_facts
+from verity_vllm.dispatch.target_profile import card_facts
 from verity_vllm.check.property_record import seal as seal_record
 
 #: the card the capture gates on, and its SMs, which its planner cuts over

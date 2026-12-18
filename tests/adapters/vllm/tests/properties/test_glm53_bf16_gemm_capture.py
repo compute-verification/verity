@@ -21,7 +21,7 @@ from tests import fake_vllm
 from tests.properties import glm53_bf16_gemm_capture_gpu as X
 from op_circuits.registry import bf16_gemm_check as BC
 from op_circuits.registry import mla_check as MK
-from verity_vllm.engine.env import SERVED_DEFAULTS
+from verity_vllm.recorder.env import SERVED_DEFAULTS
 from verity_vllm.check.property_record import REGISTRY, digest_of, seal
 
 DOTPROD = {"kind": "dotprod", "BS": 32, "VEC": 8}

@@ -27,7 +27,7 @@ PLAIN = [[90211, 4417, 118003], [7, 88, 9901, 31337]]
 
 def test_the_private_names_are_the_integrations_list_as_data():
     doc = json.loads(keep.PRIVATE_NAMES.read_text())
-    assert keep.PRIVATE_NAMES == ROOT / "adapters/vllm/verity_vllm/pipeline/private_names.json"
+    assert keep.PRIVATE_NAMES == ROOT / "adapters/vllm/verity_vllm/base/private_names.json"
     kept_apart, private = keep.names.load()
     assert kept_apart == tuple(doc["kept_apart"]) and "replay_bundle_p" in kept_apart
     assert private == tuple(doc["private"]) and {"tokens_p*.json", "timeline.jsonl", "timeline_report.json"} <= set(private)
@@ -60,7 +60,7 @@ def test_a_private_name_asked_for_is_refused_by_name_and_nothing_is_copied(tmp_p
     for rel in ("stages.txt", "commit/tokens_p0.json", "timeline.jsonl"):
         (src / rel).write_text("x")
     with pytest.raises(ValueError, match=r"refused: commit/tokens_p0.json, timeline.jsonl private by "
-                                         r"adapters/vllm/verity_vllm/pipeline/private_names.json"):
+                                         r"adapters/vllm/verity_vllm/base/private_names.json"):
         keep.keep(src, dst, ["stages.txt", "commit/tokens_p0.json", "timeline.jsonl"])
     assert not dst.exists()
     assert keep.keep(src, dst, ["stages.txt", "commit/verdict.json"]) == ["stages.txt"]

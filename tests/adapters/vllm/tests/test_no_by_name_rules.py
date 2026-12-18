@@ -56,7 +56,7 @@ SCAN = ((ROOT, "verity_vllm", None),)
 SKIP_DIRS = frozenset({"tests", "__pycache__", "kernels", "numerics"})
 SKIP_FILES = frozenset({"engine_profile.py"})
 #: engine_profile.py's `CASES`, which moved here with 11 of its 13 by-name rules: skipped by path, as its old file is by name
-SKIP_PATHS = frozenset({"verity_vllm/engine/profiles/cases.py"})
+SKIP_PATHS = frozenset({"verity_vllm/models/cases.py"})
 ALLOWLIST = HERE / "by_name_allowlist.json"
 KINDS = ("model-name", "path-predicate", "table")
 

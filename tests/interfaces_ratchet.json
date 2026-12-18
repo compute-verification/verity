@@ -65,7 +65,7 @@
   "ValueProduced": 1
  },
  "scheme_name_tables": {
-  "adapters/vllm/verity_vllm/config.py": 1,
+  "adapters/vllm/verity_vllm/dispatch/config.py": 1,
   "adapters/vllm/verity_vllm/protocols/__init__.py": 2,
   "benchmarks/datacenter/datacenter/binding.py": 1,
   "benchmarks/datacenter/datacenter/physical.py": 2,

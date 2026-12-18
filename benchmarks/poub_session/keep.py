@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-_MATCHER = ROOT / "adapters" / "vllm" / "verity_vllm" / "pipeline" / "private_names.py"
+_MATCHER = ROOT / "adapters" / "vllm" / "verity_vllm" / "base" / "private_names.py"
 _spec = importlib.util.spec_from_file_location("verity_private_names", _MATCHER)
 names = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(names)

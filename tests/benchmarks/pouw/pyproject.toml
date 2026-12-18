@@ -76,10 +76,10 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "tools/config/verity_c
           "verity/circuits/kernels", "verity/commitments/randomness", "verity/protocols/proof/flock/prover/python", "verity/commitments/periods",
           "calibration/hardware/cards", "calibration/hardware/architectures",
           "tools/config/verity_config",
-          "adapters/vllm/verity_vllm/settings.py", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/config.py", "adapters/vllm/verity_vllm/program/frontend/protocol_set.py", "adapters/vllm/verity_vllm/check/__init__.py", "adapters/vllm/verity_vllm/check/workloads.py", "adapters/vllm/verity_vllm/options.py",
+          "adapters/vllm/verity_vllm/base/settings.py", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/dispatch/config.py", "adapters/vllm/verity_vllm/dispatch/protocol_set.py", "adapters/vllm/verity_vllm/check/__init__.py", "adapters/vllm/verity_vllm/models/workloads.py", "adapters/vllm/verity_vllm/base/options.py",
  "verity/commitments/periods/hiding.py",
           "adapters/vllm/verity_vllm/pipeline/__init__.py",
-          "verity/commitments/periods/rows.py", "adapters/vllm/verity_vllm/errors.py",
+          "verity/commitments/periods/rows.py", "adapters/vllm/verity_vllm/base/errors.py",
           "adapters/vllm/verity_vllm/engine",
           "verity/protocols/accounting/compute/pouw/prover/serving/credit_gate.py",
           "verity/protocols/accounting/compute/pouw/prover/serving/device.py",
@@ -111,9 +111,9 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "tools/config/verity_c
           "verity/protocols/accounting/compute/pouw/prover/serving/pearl_c/window.py",
           "verity/protocols/accounting/compute/pouw/prover/kernels/pouw_cuda",
  "adapters/vllm/verity_vllm/records",
-          "adapters/vllm/verity_vllm/program/__init__.py", "adapters/vllm/verity_vllm/program/frontend/__init__.py",
+          "adapters/vllm/verity_vllm/program/__init__.py", "adapters/vllm/verity_vllm/compiler/frontend/__init__.py",
           "adapters/torch/verity_torch/frontend/correspond.py",
-          "adapters/vllm/verity_vllm/program/frontend/kernel_readback.py",
+          "adapters/vllm/verity_vllm/dispatch/kernel_readback.py",
           "adapters/torch/verity_torch/frontend/provenance.py",
           "adapters/torch/verity_torch/frontend/errors.py",
           "adapters/torch/verity_torch/frontend/program_identity.py",
@@ -121,7 +121,7 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "tools/config/verity_c
           "adapters/torch/verity_torch/frontend/value_types.py",
           "tools/research/src/research/__init__.py", "tools/research/src/research/env.py", "tools/research/src/research/record.py",
           "tools/research/src/research/result.py", "tools/research/src/research/secret_hint.py",
-          "tools/research/src/research/store", "adapters/vllm/verity_vllm/pipeline/private_names.json", "tools/research/src/research/telemetry",
+          "tools/research/src/research/store", "adapters/vllm/verity_vllm/base/private_names.json", "tools/research/src/research/telemetry",
           "security/Definitions/Pouw", "security/Proofs/Pouw", "security/Proofs/Properties/Pouw", "security/lean-audit.json",
           "security/Proofs/ResourceAccounting/Gates/Rows.lean",
           "benchmarks/pouw/exact_kit/exact_kit", "verity/protocols/accounting/compute/pouw/verifier/receipts", "benchmarks/pouw/filler", "verity/protocols/accounting/compute/pouw/prover/kernels/filler",
@@ -152,7 +152,7 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "tools/config/verity_c
           "verity/protocols/policy/__init__.py", "verity/protocols/policy/training_detection/__init__.py",
           "verity/protocols/policy/training_detection/inference_only/__init__.py",
           "verity/protocols/policy/training_detection/inference_only/scheme.py",
-          "adapters/torch/verity_torch/pouw/pearl_plus_op.py", "adapters/vllm/verity_vllm/messages.py"]
+          "adapters/torch/verity_torch/pouw/pearl_plus_op.py", "adapters/vllm/verity_vllm/base/messages.py"]
 parallel = true
 worker_gb = 4
 typical_worker_gb = 2

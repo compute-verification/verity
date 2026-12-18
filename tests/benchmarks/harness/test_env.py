@@ -135,7 +135,7 @@ def test_a_launch_that_names_no_environment_takes_the_one_the_bootstrap_recorded
     the environment pod_bootstrap.sh recorded under this user's state directory, both of the launch's win over it, a
     record of an environment that holds no Python is refused by its path, and the refusal names the command that records
     one a machine already has."""
-    bootstrap = ROOT / "adapters/vllm/verity_vllm/ops/pod_bootstrap.sh"
+    bootstrap = ROOT / "adapters/vllm/ops/pod_bootstrap.sh"
     home, state = tmp_path / "home", tmp_path / "state"
     for name in ("pinned", "uv-env", "given"):
         (tmp_path / name / "bin").mkdir(parents=True)

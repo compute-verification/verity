@@ -1,7 +1,7 @@
 """The lowering rules on ATen ops: `TORCH_RULES`, the rules whose targets are ATen ops only (views, reference, then profile's
 and padding's rules on ATen ops, each list in its own order), and `vocabulary_for`, the kinds a rule may emit under a mode and
 profile. An adapter's rules for its own ops, and its default rule set, are the adapter's (the vLLM adapter's
-`verity_vllm.program.frontend.rules`).
+`verity_vllm.compiler.frontend.rules`).
 
 The rule modules import `..derive`, and `derive` imports `rules.base`, so these load at first use (PEP 562) to keep the
 package import acyclic."""

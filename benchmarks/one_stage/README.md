@@ -19,7 +19,7 @@ reads as a certified input. What the guarantee rests on: `verity/protocols/proof
 - `stage_subset.py`: a helper that runs inside the circuit prover's tree (its `verity_flock`), as `compose_circuit.py` does.
 - `a5_tp.sh` (`STANDIN=ENTRY ...`, required): A5 over the stand-in windows below, one entry a stand-in script, on a CPU machine.
   Each session's `circuit.txt` files and lookup tables go to the store by SHA-512 (`sha512/<hex>`, the Lean verifier's `--archive`
-  layout) through `adapters/vllm/verity_vllm/ops/store_trees.sh`, epoch_store.sh's put, and the run is labelled `circuits` with each
+  layout) through `adapters/vllm/ops/store_trees.sh`, epoch_store.sh's put, and the run is labelled `circuits` with each
   tree's art id, so the run can be verified again from the store.
 - `expert_tables_tp.sh`: the committer's per-expert tables registration of a TP model, one file a rank (`verity-vllm
   tp-register-tables --served`): each rank's expert stacks composed from the checkpoint of record, held to a capture's served

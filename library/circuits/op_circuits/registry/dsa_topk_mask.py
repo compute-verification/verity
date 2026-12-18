@@ -9,7 +9,7 @@ logits, with no `run` value and no advice.
 * `DsaTopKRow` is the long-row check: the three above over the indices 0..N-1, whose output is `sorted(topk_set(scores, TOPK))`.
 
 These are the accelerators (`_v1`); `boolean_dsa_topk_mask` holds the definitions on bits, which circuit-check and
-tests/adapters/vllm/tests/program/test_dsa_topk_mask.py hold equal to them.  The concentrator and its settings have kernels on
+tests/adapters/vllm/tests/circuits/test_dsa_topk_mask.py hold equal to them.  The concentrator and its settings have kernels on
 arrays (`concentrate_rows`, `settings_rows`), a stage a step, and the mask and the long row theirs (`mask_rows`, `index_rows`): a
 row of the served context's keys is evaluated there.
 

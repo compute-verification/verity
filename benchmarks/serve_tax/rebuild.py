@@ -70,7 +70,7 @@ through `collective_rpc` (`RankKv`). A dump holds whole blocks, so the tail is t
 the roots cover each request's full pages. A forced hit's page comes from the first edge's dump, or, written after the
 replay's start, from the far edge's. A pool vLLM zeroes as it hands out blocks (mamba or mixed-precision K/V) keeps
 the pages `readd` loaded, as a KV connector's. There is no mirror here. With ``--shape-only``, ``--capture TEMPLATE`` takes
-the target's logits rows and ids at every rank's sampler (`verity_vllm.engine.sampler_capture`, each rank's rows under the
+the target's logits rows and ids at every rank's sampler (`verity_vllm.replay.sampler_capture`, each rank's rows under the
 scratch) and writes rank 0's to ``--private``/capture as a span of TEMPLATE's units; shape.json says whether its ids are the tokens
 serving emitted for the target.
 
@@ -525,7 +525,7 @@ class Mirror:
         self.copied_tokens = 0
 
     def scheduled(self, so: Any) -> None:
-        from verity_vllm.engine.step_trace import step_geometry
+        from verity_vllm.recorder.step_trace import step_geometry
 
         start, new, resumed, _ = step_geometry(so)
         fresh = set(new) | set(resumed)
@@ -766,7 +766,7 @@ class Dummies:
             self.filled.pop(b, None)
 
     def scheduled(self, so: Any) -> None:
-        from verity_vllm.engine.step_trace import step_geometry
+        from verity_vllm.recorder.step_trace import step_geometry
 
         start, _, _, _ = step_geometry(so)
         mine = self.target_blocks()
@@ -1172,8 +1172,8 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
     sys.path.insert(0, str(ROOT / "adapters/vllm"))
     sys.path.insert(0, str(HERE))
     from servetax_plugin import step_outputs_hook
-    from verity_vllm.engine.hooks import Hooks
-    from verity_vllm.engine.step_trace import StepTrace
+    from verity_vllm.recorder.hooks import Hooks
+    from verity_vllm.recorder.step_trace import StepTrace
 
     meta = json.loads((a.arm_dir / "meta.json").read_text())
     w = R.served(a.arm_dir, a.kv_dir, a.from_edge, a.to_edge)
@@ -1446,7 +1446,7 @@ def capture(a: argparse.Namespace, takes: list[dict], steps: dict[int, dict], ou
             r_end: int) -> dict[str, Any]:
     """``--capture``: the target's rows from every rank's `take`, held to rank 0's (`sampler_capture.spans`), written to
     ``--private``/capture, and whether its ids are the tokens serving emitted for it from ``first`` to ``r_end``."""
-    from verity_vllm.engine import sampler_capture as SC
+    from verity_vllm.replay import sampler_capture as SC
 
     t = time.monotonic()
     span = SC.spans(takes, [steps[s] for s in sorted(steps)]).get(a.shape_only)
@@ -1468,8 +1468,8 @@ def run_tp(a: argparse.Namespace) -> dict[str, Any]:
     sys.path.insert(0, str(ROOT / "adapters/vllm"))
     sys.path.insert(0, str(HERE))
     from servetax_plugin import step_outputs_hook
-    from verity_vllm.engine.hooks import Hooks
-    from verity_vllm.engine.step_trace import StepTrace
+    from verity_vllm.recorder.hooks import Hooks
+    from verity_vllm.recorder.step_trace import StepTrace
 
     w = served_tp(a.served, a.from_edge, a.to_edge)
     st0, st1 = w["state"][a.from_edge], w["state"][a.to_edge]
@@ -1495,7 +1495,7 @@ def run_tp(a: argparse.Namespace) -> dict[str, Any]:
         raise SystemExit(f"the fresh engine's scheduler or cache settings differ from the served one's: {out['config_difference']}")
     rpc = core.model_executor.collective_rpc
     if a.capture:
-        from verity_vllm.engine import sampler_capture as SC
+        from verity_vllm.replay import sampler_capture as SC
         rpc(SC.install, args=([target],))
     kv = RankKv(rpc, bs, near, w["recs"][a.from_edge]["layers"])
     # a page written after the first edge comes from the far edge's dump, the bytes serving committed for it

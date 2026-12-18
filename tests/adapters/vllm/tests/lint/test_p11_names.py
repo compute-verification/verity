@@ -32,7 +32,7 @@ DOC_PATTERNS = (("doc-board-id", "M-nnnn", re.compile(r"\bM-\d{4}\b")),
                 ("doc-round", "R1N", re.compile(r"\bR1\d\b")),
                 ("doc-date", "date", re.compile(r"\b20\d\d-[01]\d-[0-3]\d\b")))
 ENV_CALLS = frozenset({"os.environ.get", "os.getenv", "os.environ.setdefault", "os.environ.pop", "os.putenv"})
-OPTION = "verity_vllm.options.option"
+OPTION = "verity_vllm.base.options.option"
 
 
 def name_tokens(name: str) -> list[str]:
@@ -133,7 +133,7 @@ def test_detectors_on_examples() -> None:
         "def Gemm_v1(a): return a\n"
         "def build_v2(p, fast=False): return os.environ.get('VERITY_TP2_MODE')\n"
         "class PocRunner: pass\n"
-        "from verity_vllm.options import option\n"
+        "from verity_vllm.base.options import option\n"
         "class Options:\n"
         "    fast_copy: bool = option('--fast-copy', env='VERITY_M1_DIR', action='store_true', default=False)\n"
     )

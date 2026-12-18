@@ -25,7 +25,7 @@ from op_circuits.numerics import fp8_twins as T
 
 FIXTURE = Path(__file__).parent / "fixtures" / "fp8_online_weight_quant_l0_qkv.npz"
 CHECKPOINT = "https://huggingface.co/Qwen/Qwen2.5-1.5B/resolve/8faed761d45a263340a0528343f099c05c9a4323/model.safetensors"
-SERVED_ROW = Path(__file__).resolve().parents[3] / "tests/adapters/vllm/tests/program/data/fp8_production_row_l0_qkv.npz"
+SERVED_ROW = Path(__file__).resolve().parents[3] / "tests/adapters/vllm/tests/circuits/data/fp8_production_row_l0_qkv.npz"
 
 
 def test_online_weight_quant_is_the_committed_words():

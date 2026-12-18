@@ -19,5 +19,5 @@ ignore = [
 
 [lint.per-file-ignores]
 "!verity_vllm/**" = ["T201"]
-"verity_vllm/log.py" = ["T201"]
+"verity_vllm/base/log.py" = ["T201"]
 "verity_vllm/pipeline/cli.py" = ["T201"]

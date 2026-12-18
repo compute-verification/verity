@@ -21,7 +21,7 @@ TWO_LEVELS_REFUSED = (f"{NOT_PROVED}: the parameters name 2 levels: the two-leve
                       "soundness theorem covers its accept; an audit is accepted at one level")
 #: the parameters only two levels' have (`VStar.Recursive.SampledTwo`): the boundary docket, the interior and the rule
 TWO_LEVEL_KEYS = ("boundary", "interior", "rule")
-#: the boundary commitment's record format (`verity_vllm.records.boundary_commit.SCHEMA`), whose spans are outer blocks
+#: the boundary commitment's record format (`verity_vllm.base.records.boundary_commit.SCHEMA`), whose spans are outer blocks
 BOUNDARY_RECORD = "verity-vllm/boundary-rows/v1"
 #: a record with neither `KEY` nor a two-level format: written before the setting, of one level
 ABSENT = 1

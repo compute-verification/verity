@@ -39,8 +39,8 @@ BLOCK = 16                 # elements per UE4M3 scale
 STEP_K = 64                # elements per mma.sync kind::mxf4nvf4 step
 C6 = b1.f32c(6.0)
 
-_QUANT_CONF = "exact-model-tested; see tests/program/test_nvfp4.py and the PRO 6000 capture its docstring cites"
-_GEMM_CONF = "exact-model-tested; see tests/program/test_nvfp4.py and the PRO 6000 capture its docstring cites"
+_QUANT_CONF = "exact-model-tested; see tests/dispatch/test_nvfp4.py and the PRO 6000 capture its docstring cites"
+_GEMM_CONF = "exact-model-tested; see tests/dispatch/test_nvfp4.py and the PRO 6000 capture its docstring cites"
 
 
 @composite("Nvfp4QuantBlock", 1, [], lambda S: ((("x", Array(BLOCK, BF16)), ("g", F32)), Tuple(Array(BLOCK, E2M1), UE4M3)),

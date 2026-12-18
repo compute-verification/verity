@@ -9,7 +9,7 @@ import sys
 import pytest
 
 from verity_cli import run as R
-from verity_vllm.inputs import serves
+from verity_vllm import serves
 
 REG = R.registry()
 T = sys.modules["served_table"]

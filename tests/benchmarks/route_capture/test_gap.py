@@ -6,7 +6,7 @@ import json
 import pytest
 
 import gap
-from verity_vllm.program.predict.step_needs import StepNeeds
+from verity_vllm.compiler.step_needs import StepNeeds
 
 CLASS_G_STEP = {"tokens": 8, "reqs": 8, "new": 0, "prefix_hit_tokens": 0, "prefill": [], "decode": 8,
                 "decode_ctx": [100 + i for i in range(8)], "decode_ctx_max": 107, "sampling": {"greedy": 8},

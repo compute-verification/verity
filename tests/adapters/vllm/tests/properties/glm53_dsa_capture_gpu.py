@@ -131,8 +131,8 @@ from op_circuits.registry import ref_prims as RP
 from op_circuits.registry import sparse_mla as M
 from op_circuits.registry import sparse_mla_split as W
 from op_circuits.registry import sparse_mla_trtllm as TR
-from verity_vllm.engine.env import served_defaults
-from verity_vllm import settings
+from verity_vllm.recorder.env import served_defaults
+from verity_vllm.base import settings
 from verity_vllm.check.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/glm53-dsa-capture/v3"
@@ -1154,7 +1154,7 @@ def phase_attn(work: Path, o: dict[str, Any], kst: dict[str, Any], qst: dict[str
         triton_convert_req_index_to_global_index,
     )
 
-    from verity_vllm.engine import sparse_mla
+    from verity_vllm.recorder import sparse_mla
 
     pin = sparse_mla.install(FMS)
 
@@ -1333,7 +1333,7 @@ def compare_attn_bw(job: dict[str, Any], rec: dict[str, Any]) -> None:
     """One (row, head) of the TRT-LLM-gen sparse decode's output against `SparseMlaHeadTrtllm_v1{T,NS,...}` (the reference
     itself); on the jobs marked ``alternatives``, the kernel model (`trtllm_mla_model`) as its twin and the words each of
     ATTN_BW_ALTERNATIVES gets wrong (``refuted``)."""
-    from tests.program.trtllm_mla_model import kernel_model
+    from tests.circuits.trtllm_mla_model import kernel_model
 
     a = _load(job["paths"])
     i, h, NS = job["row"], job["head"], job["NS"]

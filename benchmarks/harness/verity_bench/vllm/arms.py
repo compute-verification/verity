@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass
 from types import ModuleType
 from typing import Any
 
-from verity_vllm.engine.hooks import Hooks
+from verity_vllm.recorder.hooks import Hooks
 
 from verity_bench.vllm.presets import NO_CONTROL, SERVED_EXECUTIONS, ArmSettings
 

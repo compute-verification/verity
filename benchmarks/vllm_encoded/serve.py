@@ -24,7 +24,7 @@ each process, so two processes can compile different reductions; ``--no-autotune
 timing (inductor's deterministic mode), the same in every process.
 
 The plain and encoded arms install at the end of the model runner's `load_model` (before memory profiling, compilation and
-graph capture), through `verity_vllm.engine.hooks`.  Before anything is timed, each linear passes its gates: every GEMM form
+graph capture), through `verity_vllm.recorder.hooks`.  Before anything is timed, each linear passes its gates: every GEMM form
 gives the same partial sums bit for bit (encoded against plain at every capture size), the plain sums agree with a float
 product, the encoded store decodes to the payloads on the device and in `codec.py` (`wide.py`, `codec_tensor/wide.py`),
 and (encoded arms) no FP8 or plain fragment tensor of a linear's size is left anywhere in the process.  Each arm then generates fixed prompts greedily
@@ -106,7 +106,7 @@ class Install:
         self.stack = None
 
     def __call__(self, runner) -> None:
-        from verity_vllm.engine.hooks import Hooks
+        from verity_vllm.recorder.hooks import Hooks
         args = self.args
         if args.arm in STACK:
             import stack as S
@@ -597,9 +597,9 @@ def main() -> None:
         ap.error("--no-autotune is a compiled mode")
 
     import vllm
-    from verity_vllm.engine import handle
-    from verity_vllm.engine.build import hooked
-    from verity_vllm.engine.hooks import Hooks
+    from verity_vllm.recorder import handle
+    from verity_vllm.replay.build import hooked
+    from verity_vllm.recorder.hooks import Hooks
     from vllm import LLM, SamplingParams
     from vllm.inputs import TokensPrompt
 
@@ -619,7 +619,7 @@ def main() -> None:
         hook_runner(hooks, install)
     binder = None
     if args.store:
-        from verity_vllm import messages
+        from verity_vllm.base import messages
         from verity.protocols.run import schemes
         window = {}
         if args.store_window:

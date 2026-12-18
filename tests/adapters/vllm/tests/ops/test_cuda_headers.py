@@ -4,7 +4,7 @@ refused in one line naming it and the two places looked."""
 import subprocess
 from pathlib import Path
 
-HELPER = Path(__file__).resolve().parents[5] / "adapters" / "vllm" / "verity_vllm" / "ops" / "cuda_headers.sh"
+HELPER = Path(__file__).resolve().parents[5] / "adapters" / "vllm" / "ops" / "cuda_headers.sh"
 
 
 def _toolkit_and_wheels(tmp_path: Path, wheels: tuple[tuple[str, str], ...]) -> tuple[Path, Path]:

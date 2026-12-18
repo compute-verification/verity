@@ -83,7 +83,7 @@ inputs = ["verity/lean_process.py", "verity/protocols/accounting/memory/poub/pro
           # test_challengers.py: challengers.Gate against the auditor device's gate, its sessions served by serve.py
           "verity/protocols/run/verifier/live_challenger/auditor.py", "verity/protocols/run/verifier/live_challenger/host.json", "verity/protocols/run/verifier/live_challenger/serve.py",
           "tests/verity/protocols/run/verifier/live_challenger/stub_serve.py",
-          "adapters/vllm/verity_vllm/settings.py", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/config.py", "adapters/vllm/verity_vllm/program/frontend/protocol_set.py", "adapters/vllm/verity_vllm/check/__init__.py", "adapters/vllm/verity_vllm/check/workloads.py", "adapters/vllm/verity_vllm/options.py",
+          "adapters/vllm/verity_vllm/base/settings.py", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/dispatch/config.py", "adapters/vllm/verity_vllm/dispatch/protocol_set.py", "adapters/vllm/verity_vllm/check/__init__.py", "adapters/vllm/verity_vllm/models/workloads.py", "adapters/vllm/verity_vllm/base/options.py",
           "adapters/vllm/verity_vllm/engine",
           "verity/protocols/__init__.py",
           # auditor_line.py: a line whose summed error is 1 or more holds no share, by the reporting grid's one rule
@@ -96,8 +96,8 @@ inputs = ["verity/lean_process.py", "verity/protocols/accounting/memory/poub/pro
           # CPU test loads without the adapter
           "verity/protocols/accounting/memory/poub/prover/node_store", "benchmarks/poub_session",
           # keep.py: the private names it refuses, the vLLM integration's one list, and the one matcher it loads by path
-          "adapters/vllm/verity_vllm/pipeline/private_names.json",
-          "adapters/vllm/verity_vllm/pipeline/private_names.py",
+          "adapters/vllm/verity_vllm/base/private_names.json",
+          "adapters/vllm/verity_vllm/base/private_names.py",
           # test_refresh_glue.py: refresh_result.py writes its result through the harness kit's writer
           "benchmarks/harness/verity_bench/__init__.py", "benchmarks/harness/verity_bench/kit.py",
           "benchmarks/harness/verity_bench/kit_report.py", "benchmarks/harness/verity_bench/settings.py",

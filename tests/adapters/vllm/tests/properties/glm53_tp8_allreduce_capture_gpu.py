@@ -84,7 +84,7 @@ writes the node's record (`node_record`, `tp_allreduce_nodes.check_node_record`)
 versions, each owner's tree and FTZ, NCCL's fit, tuning and runs past 64 MiB, and the routes its probes showed.  Added to
 `tp_allreduce_nodes.NODE_FILE` with its run record, it keys symmetric memory's and NVLS's routes on that node's tree.
 
-    cd adapters/vllm; PY=/workspace/cp/venv312/bin/python  # the H200 pod's venv; PYTHONPATH as verity_vllm/ops/pod_bootstrap.sh sets it
+    cd adapters/vllm; PY=/workspace/cp/venv312/bin/python  # the H200 pod's venv; PYTHONPATH as adapters/vllm/ops/pod_bootstrap.sh sets it
     export CUDA_HOME=TOOLKIT; export PATH=/workspace/cp/venv312/bin:$CUDA_HOME/bin:$PATH  # TOOLKIT: the node's placement entry's
     $PY tests/properties/glm53_tp8_allreduce_capture_gpu.py --out DIR [--scratch DIR] [--quick] [--served workload|custom-off]
         [--only fused,allreduce,probe,again,switch,h7168,h7168_probe,nccl_probe,nccl_again] [--register RECORD.json]
@@ -117,7 +117,7 @@ from tests.properties import fa_tap_exactness_gpu as G
 from tests.properties.capture_run import error as _error
 from tests.properties.capture_run import load as _load
 from tests.properties.capture_run import u16 as _u16
-from verity_vllm.config import RowEngine
+from verity_vllm.dispatch.config import RowEngine
 from op_circuits.numerics import derived_rows as DR
 from op_circuits.registry import tp_allreduce as T
 from op_circuits.registry import tp_allreduce_check as K

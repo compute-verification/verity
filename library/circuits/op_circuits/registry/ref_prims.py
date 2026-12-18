@@ -6,7 +6,7 @@ evaluator's own fully specified arithmetic, for programs derived from ordinary `
 **What a reference kind is.**  A composite whose body is explicit dataflow over IEEE primitives (`F32Add/Sub/Mul/Fma/
 Div/Sqrt`, the aten conversions `Bf16ToF32_v1` / `F32ToBf16Rn_v1`) plus the correctly-rounded transcendental primitives
 below.  Every reduction is **sequential, ascending index, from +0** (stated per kind).  The body *is* the
-definition; torch CPU is only the conformance oracle over a tested domain (`tests/program/test_ref_prims.py`,
+definition; torch CPU is only the conformance oracle over a tested domain (`tests/circuits/test_ref_prims.py`,
 records under `docs/data/ref-prims/`): torch's reductions are vectorised/blocked (`RowwiseMoments`, oneDNN/MKL GEMM,
 `vec::reduce_all`) and its transcendentals are not correctly rounded (MKL VML for `torch.exp/erf/tanh`, ATen vectorised
 polynomials/Sleef inside fused kernels, libm on strided tensors — three last-bit-different implementations in one build),
@@ -183,7 +183,7 @@ def f32_tanh_rn_bits(u: int) -> int:
 # ---------------------------------------------------------------------------------------------------------
 
 _REF_CONF = ("reference-defined; the evaluator is the definition; conformance vs torch CPU over the tested domain only: "
-             "docs/data/ref-prims/ (tests/program/test_ref_prims.py)")
+             "docs/data/ref-prims/ (tests/circuits/test_ref_prims.py)")
 
 
 @primitive("F32Sub", 1, [("a", F32), ("b", F32)], F32, conformance=_REF_CONF)

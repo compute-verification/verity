@@ -12,7 +12,7 @@ import numpy as np
 from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 
-from tests.program.trtllm_mla_model import kernel_model
+from tests.circuits.trtllm_mla_model import kernel_model
 from op_circuits.registry import sparse_mla_trtllm as X
 
 DV, DR = 512, 64

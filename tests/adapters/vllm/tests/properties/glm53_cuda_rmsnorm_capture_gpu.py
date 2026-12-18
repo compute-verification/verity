@@ -42,8 +42,8 @@ from op_circuits.numerics import cuda_rmsnorm_rows as R
 from op_circuits.numerics import derived_rows as D
 from op_circuits.registry import cuda_rmsnorm as M
 from op_circuits.registry import prims as P
-from verity_vllm.engine.env import served_defaults
-from verity_vllm import settings
+from verity_vllm.recorder.env import served_defaults
+from verity_vllm.base import settings
 from verity_vllm.check.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/glm53-cuda-rmsnorm-capture/v2"

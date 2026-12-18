@@ -30,7 +30,7 @@ Backend/spec mirrors (the F2fpBf16 wiring pattern, one row per gate kind):
     `bit_not` (+ `in`/`weight` sources at width 32); its own tests pin the gate set's digest and evaluations.
   * Lean primitive table: the predecessor implementation's `PadServe.family` (`Lawful`, with the
     select/equality/boolean semantics and the absorbing step as theorems); not in this repository.
-`tests/program/test_pad_prims.py` pins the primitives on vectors; existing primitive semantics are not
+`tests/circuits/test_pad_prims.py` pins the primitives on vectors; existing primitive semantics are not
 modified anywhere.
 """
 

@@ -1019,7 +1019,7 @@
       "source": "op_circuits.registry.b1.TokenSelect_v1",
       "bytes_per_input": "2*V",
       "bytes_basis": "reads the bf16 logits row (V words); the token id written is a few bytes and not counted; every row counted once per input, none assumed cached (the conservative, memory-bound reading)",
-      "bytes_source": "the Definition's operands (verity_vllm.program.frontend.rules.vocab: TokenSelect_v1{V}, argmax over the logits row)"
+      "bytes_source": "the Definition's operands (verity_vllm.dispatch.vocab: TokenSelect_v1{V}, argmax over the logits row)"
     },
     "subcircuits": [
       {
@@ -1514,7 +1514,7 @@
       "note": "the spec treats the row gather as a commitment opening, not arithmetic a backend proves: its value is opened against the committed table (verity.commitments), so no proof-backend cell covers it and the headline lists it uncovered for that reason, never imputed",
       "sources": [
         {
-          "label": "docs vllm-subcircuit-coverage (Embedding_v1: spec: a commitment opening, not a subcircuit); verity_vllm.observe.fold.patterns.embedding (Embedding_v1{V,H}: a row gather of weight[V,H])"
+          "label": "docs vllm-subcircuit-coverage (Embedding_v1: spec: a commitment opening, not a subcircuit); verity_vllm.replay.patterns.embedding (Embedding_v1{V,H}: a row gather of weight[V,H])"
         }
       ]
     },
@@ -1535,7 +1535,7 @@
       "source": "op_circuits.registry.b1.Embedding_v1",
       "bytes_per_input": "4*H",
       "bytes_basis": "reads one bf16 table row (H words) and writes it (H words); the token id read is a few bytes and not counted",
-      "bytes_source": "the Definition's operands (verity_vllm.observe.fold.patterns.embedding: Embedding_v1{V,H}, a row gather of weight[V,H] by the token id)"
+      "bytes_source": "the Definition's operands (verity_vllm.replay.patterns.embedding: Embedding_v1{V,H}, a row gather of weight[V,H] by the token id)"
     },
     "subcircuits": [
       {

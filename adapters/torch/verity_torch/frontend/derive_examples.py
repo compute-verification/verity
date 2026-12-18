@@ -410,7 +410,7 @@ class NegCond(nn.Module):
 
 
 for _cls in (MLP2, TiedMLP, HFRMSNorm, HFRotaryEmbedding, HFDecoderLayer, NegMoE, HFTinyLM, HFGreedy, Conv1D, GPT2MLPBlock, GPT2Attention, GPT2Block, GPT2TinyLM, GPT2Greedy, NegUnknownOp, NegHiddenConstant, NegInPlace, NegCustomOp, NegReturnsWeight, NegCond):
-    _cls.DERIVE_SOURCE = f"verity_vllm.program.frontend.derive_examples.{_cls.__qualname__}"
+    _cls.DERIVE_SOURCE = f"verity_vllm.compiler.frontend.derive_examples.{_cls.__qualname__}"
 del _cls
 
 __all__ = ["MLP2", "TiedMLP", "HFRMSNorm", "HFRotaryEmbedding", "hf_rotate_half", "hf_apply_rotary_pos_emb", "HFDecoderLayer", "NegMoE", "HFTinyLM", "HFGreedy", "Conv1D", "GPT2MLPBlock", "GPT2Attention", "GPT2Block", "GPT2TinyLM", "GPT2Greedy", "NegUnknownOp", "NegHiddenConstant", "NegInPlace", "NegCustomOp", "NegReturnsWeight", "NegCond"]

@@ -1,5 +1,5 @@
 """The closed list of vLLM's modules and names that the integration's library code imports, at the pin
-(`verity_vllm.engine.profiles.vllm_build.VLLM`); `test_vllm_surface.py` resolves it at whichever build of `engine.stock.BUILDS` is installed.
+(`verity_vllm.dispatch.vllm_build.VLLM`); `test_vllm_surface.py` resolves it at whichever build of `engine.stock.BUILDS` is installed.
 
 `SURFACE` maps each to why the integration needs it: ``"vllm.mod"`` for a module imported whole (``import vllm.mod``) and
 ``"vllm.mod:name"`` for a name imported from one (``from vllm.mod import name``). `test_vllm_surface.py` refuses an

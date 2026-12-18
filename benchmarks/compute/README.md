@@ -207,7 +207,7 @@ run it on Verity's machines, whose environments are under `/workspace`: `researc
 the command on one of our machines (a node; `NODE` is its name) and records the run under a run id. You need neither.
 
 Its first step, `bootstrap`, installs what the serve needs where it isn't there yet: it runs
-`adapters/vllm/verity_vllm/ops/pod_bootstrap.sh --cases LLAMA32_1B --gpu`, which puts under the directory `WORK` names
+`adapters/vllm/ops/pod_bootstrap.sh --cases LLAMA32_1B --gpu`, which puts under the directory `WORK` names
 (`~/verity-work` unless set) a Python 3.12 environment with vLLM at commit d9105ea80 and torch 2.13.0+cu129
 (`venv312`, from the vLLM wheel it keeps in `wheels/`), the checkpoint `unsloth/Llama-3.2-1B` at the revision
 `load.toml` pins (about 2.5 GB from Hugging Face, in `hf/`) and flash-attention's taps (`cp/`, which serve.sh's serve

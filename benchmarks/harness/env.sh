@@ -1,7 +1,7 @@
 # Sourced by the harness's launchers (run_point.sh, benchmarks/<name>/run.sh) from the source tree: the node's pinned-vLLM
 # Python as $VENV, CUDA, and this tree's packages on PYTHONPATH. $VENV is VERITY_BENCH_VENV, which the launch gives
 # (`research run --env VERITY_BENCH_VENV=...`), else the environment the launch already runs in, $VIRTUAL_ENV (`uv run`'s,
-# or an activated one), else the one this user's bootstrap recorded (adapters/vllm/verity_vllm/ops/pod_bootstrap.sh writes
+# or an activated one), else the one this user's bootstrap recorded (adapters/vllm/ops/pod_bootstrap.sh writes
 # its path in ${XDG_STATE_HOME:-$HOME/.local/state}/verity-bench/venv); and the checkpoint store HF_HOME, where it gives one. CUDA_HOME, where the launch gives none, is the toolkit the run's
 # machine's [properties] list first (benchmarks/kernels/machine.py toolkit). `benchmarks` is on the path so a spec
 # names an experimental arm module from there (`served_commit.prof_arm:SERVED_COMMIT_ROWS`), and so is every workspace
@@ -15,8 +15,8 @@ fi
 if [ -z "$VENV" ] || [ ! -x "$VENV/bin/python" ]; then
   echo "verity-bench: no Python at VERITY_BENCH_VENV, else VIRTUAL_ENV, else the path recorded in" \
        "${venv_record:-\$XDG_STATE_HOME/verity-bench/venv} (${VENV:-none of them set}): bootstrap this machine" \
-       "(adapters/vllm/verity_vllm/ops/pod_bootstrap.sh, which records its environment), or record one it already has" \
-       "with \`bash adapters/vllm/verity_vllm/ops/pod_bootstrap.sh --record-venv PATH\`, or launch with VERITY_BENCH_VENV" >&2
+       "(adapters/vllm/ops/pod_bootstrap.sh, which records its environment), or record one it already has" \
+       "with \`bash adapters/vllm/ops/pod_bootstrap.sh --record-venv PATH\`, or launch with VERITY_BENCH_VENV" >&2
   exit 2
 fi
 if [ -z "${CUDA_HOME:-}" ] && [ -n "${RESEARCH_MACHINE:-}" ]; then

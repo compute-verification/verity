@@ -44,7 +44,7 @@ import numpy as np
 
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import glm53_cuda_rmsnorm_capture_gpu as R
-from verity_vllm.engine.env import served_defaults
+from verity_vllm.recorder.env import served_defaults
 from verity_vllm.check.property_record import REGISTRY
 from verity_vllm.check.property_record import seal as seal_record
 

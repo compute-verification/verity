@@ -121,7 +121,7 @@ from tests.properties import fa_tap_exactness_gpu as G
 from tests.properties.capture_run import cc_major as _cc_major
 from op_circuits.registry import cublas_bf16 as CB
 from op_circuits.registry import ll_bf16 as LL
-from verity_vllm.engine.env import served_defaults
+from verity_vllm.recorder.env import served_defaults
 from verity_vllm.check.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/glm53-bf16-gemm-capture/v6"

@@ -585,7 +585,7 @@ def AllReduceRmsNormMnnvl(B, S, parts, res, w):
            lambda S: ((("parts", Array(int(S.WORLD), Array(S.N, BF16))), ("res", Array(S.N, BF16))), Array(S.N, BF16)),
            conformance="not-yet-established: AllReduceRmsNormMnnvl_v1's r, whose captures are exact-model-tested; it is that "
                        "Definition's AllReduceMnnvl_v1 and residual add node for node, not captured on its own "
-                       "(tests/program/test_tp_allreduce_parts.py)")
+                       "(tests/circuits/test_tp_allreduce_parts.py)")
 def AllReduceResidualMnnvl(B, S, parts, res):
     """`AllReduceRmsNormMnnvl_v1`'s new residual on its own: ``r = a + res`` (`Bf16AddF2fp_v1`) of the MNNVL all-reduce a,
     element by element, so any block of its columns is the Definition at that width on those columns."""
@@ -597,7 +597,7 @@ def AllReduceResidualMnnvl(B, S, parts, res):
            lambda S: ((("r", Array(S.N, BF16)), ("w", Array(S.N, BF16))), Array(S.N, BF16)),
            conformance="not-yet-established: AllReduceRmsNormMnnvl_v1's normed row from its r, whose captures are "
                        "exact-model-tested; it is that Definition's norm node for node, not captured on its own "
-                       "(tests/program/test_tp_allreduce_parts.py)")
+                       "(tests/circuits/test_tp_allreduce_parts.py)")
 def RmsNormMnnvl(B, S, r, w):
     """`AllReduceRmsNormMnnvl_v1`'s norm on its own: the normed row of the new residual r with weight w, in the fused kernel's
     geometry (`_fused_geometry`), so ``(RmsNormMnnvl(AllReduceResidualMnnvl(parts, res), w), AllReduceResidualMnnvl(parts,

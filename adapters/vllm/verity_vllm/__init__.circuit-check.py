@@ -1,7 +1,7 @@
 """circuit-check's sidecar of `verity_vllm` itself, in `circuit_check.targets`' forms (`circuit_check.sidecars`): what
 circuit-check needs of the integration, which it never imports.  It registers the package: circuit-check names no
 integration and finds the sidecars under a package that has this file.  And it binds every kind of the frontend
-vocabularies (`verity_vllm.program.frontend.rules.vocab`), so the Definitions a served Program calls are the word Call
+vocabularies (`verity_vllm.dispatch.vocab`), so the Definitions a served Program calls are the word Call
 families circuit-check holds to the partition's size class; they are bound here, not beside that module, so that the registries import no frontend module for it."""
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ def _vocabulary_bindings() -> list[tuple[str, Any]]:
 
     from verity_vllm import TargetProfile
     from op_circuits.registry import prims as P
-    from verity_vllm.program.frontend.rules import vocab as V
+    from verity_vllm.dispatch import vocab as V
 
     small = {"K": 32, "N": 16, "V": 16, "H": 16, "T": 5, "NH": 2, "KVH": 1, "D": 16, "NHEADS": 2, "I": 16, "EPS": 1e-5, "C": 0.5,
              "CAP": 30.0, "BIAS": True, "APPROX": "tanh", "SCALE_OP": "mul", "E": 4, "TOPK": 2, "VPT": 2, "DOT": P.AmpereBF16TcDot16,

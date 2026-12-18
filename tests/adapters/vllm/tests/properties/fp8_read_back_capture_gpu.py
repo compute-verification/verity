@@ -221,8 +221,8 @@ def serve(out: Path) -> dict[str, Any]:
     from vllm import _custom_ops as ops
 
     from tests.properties import fp8_cache_replay_gpu as R
-    from verity_vllm.engine import env, handle
-    from verity_vllm.engine.hooks import Hooks
+    from verity_vllm.recorder import env, handle
+    from verity_vllm.recorder.hooks import Hooks
 
     env.apply_engine(None)
     os.environ["VLLM_DISABLE_REQUEST_ID_RANDOMIZATION"] = "1"

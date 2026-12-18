@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from tests.lint._imports import core as _core
-from verity_vllm.engine import env as _engine_env
+from verity_vllm.recorder import env as _engine_env
 
 _engine_env.pin({k: _engine_env.ENGINE[k] for k in _engine_env.FIXED})
 if importlib.util.find_spec("torch") is not None:  # torch is an extra of this package: where it is absent, nothing reads the switches
@@ -160,7 +160,7 @@ def pytest_collection_modifyitems(items) -> None:
 def _one_exchange_a_test():
     """What a test files on or subscribes to the process's exchange (`messages.current`) never reaches the next test."""
     yield
-    if (m := sys.modules.get("verity_vllm.messages")) is not None:
+    if (m := sys.modules.get("verity_vllm.base.messages")) is not None:
         m.close()
 
 
