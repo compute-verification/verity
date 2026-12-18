@@ -7,7 +7,7 @@
 | `harness/` | benchmarks | verity-bench: specs, recorded served runs against stock vLLM, the served table, the kit | `verity-bench --help` |
 | `overhead/` | benchmarks | γ of a PoUW scheme over stock at a card's operating points | `verity bench overhead` |
 | `served_commit/` | circuits | what committing every step's values adds to served vLLM | `verity bench served_commit` |
-| `runs/` | vllm | the two configurations, `remote.toml` and `onsite_full.toml` ([`runs/`](runs/README.md)), and one run of remote or onsite at one: its accepting verdicts and minutes | `verity bench runs CONFIG` |
+| `runs/` | vllm | the configurations ([`runs/`](runs/README.md)), and one run of remote or onsite at one: its accepting verdicts and minutes | `verity bench runs CONFIG` |
 | `lists/` | compute-research | one run of remote's list or onsite's on the runtime, on a CPU at cheap public parameters, and the verifier's bit ([`lists/`](lists/README.md)) | `verity bench lists remote\|onsite` |
 | `loop/` | compute-research | what a request to a hosted party's Lean process costs as its run grows, and the memory specs' runs on real clocks ([`loop/`](loop/README.md)) | `verity bench loop` |
 | `run_census/` | — | where the run at each configuration in `runs/` stops under `verity run` | `verity bench run_census` |
@@ -28,8 +28,7 @@
 | `../calibration/tc_probe_fp4/` | — | the FP4 path on Blackwell: conversions and multipliers | `verity calibrate tc_probe_fp4` |
 | `../calibration/native_peak/` | — | a card's measured dense-GEMM throughput for one datatype | `verity calibrate native_peak` |
 | `../calibration/tensor_duty/` | compute-research | the H200 tensor clock's falsification test by duty cycle | `verity calibrate tensor_duty` |
-| `one_stage/` | — | the one-stage audit end to end, to the audit record, with its negatives | its scripts' headers |
-| `prove_path/` | — | a served run's proof blocks proved after the fact, to the Lean verifier | `verity bench prove_path` |
+| `one_stage/` | — | the one-stage audit's runs, to the audit record, with its negatives | its scripts' headers |
 | `served_units/` | circuits | a served model's proof blocks proved a type at a time from synthetic values | `verity bench served_units` |
 | `unit_walk/` | proofs | the device witness's host walk of a proof-block type's unit, by width | `verity bench unit_walk` |
 | `spot_proved/` | — | a replayed served step's values proved and audited end to end | `stage.py` |

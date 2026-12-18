@@ -1,5 +1,5 @@
 """GLM-5.3 as served (vLLM, H200, TP8, FP8): its proof-block census as the planner's candidates. The card
-(`glm53_blocks.json`) is `benchmarks/one_stage/block_census.py`'s `card.json` over the Commit Build it names (``build``,
+(`glm53_blocks.json`) is the proof-block census's `card.json` over the Commit Build it names (``build``,
 ``commit``), the census itself in the store (``source``): per proof-block Definition its count in one request of the served
 workload over every rank (``prefill``: the prefill step of ``prompt_len`` tokens; ``decode``: the ``decode_steps`` decode
 steps), its output bits, its estimated ANDs (leaves lowered once, table reads counted apart: not a statement's ``ands``
