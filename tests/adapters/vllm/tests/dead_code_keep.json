@@ -13,9 +13,6 @@
   "verity_vllm.check.tp_shards": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
   "verity_vllm.observe.capture_log": "the new layout's replay piece keeps it; its entry point is not wired yet, so no declared root reaches it",
   "verity_vllm.pipeline.topp_split_probe": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
-  "verity_vllm.pipeline.workload_file": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it",
-  "verity_vllm.program.quarantine": "see quarantine.collective",
-  "verity_vllm.program.quarantine.collective": "a Definition: the provisional AllReduceSumBf16 Definitions, which observe/fold/resolver.py names as the provisional registry",
-  "verity_vllm.program.quarantine.collective.allreduce": "see quarantine.collective"
+  "verity_vllm.pipeline.workload_file": "the new layout's check piece keeps it; its entry point is not wired yet, so no declared root reaches it"
  }
 }
