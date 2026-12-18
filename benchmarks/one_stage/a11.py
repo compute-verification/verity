@@ -118,40 +118,7 @@ class Weights:
     record, as `weights_of_record` composes the field it pins."""
 
     def __init__(self, wtype, profile, ckpt: Path, roles_file: Path | None, cos_sin: Path, world: int = 8, rank: int = 0) -> None:
-        from verity_vllm.check import fp8_ue8m0, weights_of_record as WR
-        from verity_vllm.check.checkpoint_index import CheckpointIndex
-        from verity_vllm.program.frontend.rules.family import _field_intervals
-        self.WR, self.wtype, self.world, self.rank, self.cos_sin = WR, wtype, world, rank, cos_sin
-        self.ck = CheckpointIndex(str(ckpt), verify_shards=False)
-        self.intervals = _field_intervals(wtype, "")
-        roles = {}
-        if roles_file is not None:
-            roles = fp8_ue8m0.build_roles(str(roles_file.parent)) if roles_file.name.startswith("derive-report") else {}
-        # every served name the Program can read: the Build's roles, the checkpoint's own names and their fused names
-        names = {f[len(WRAPPER):] if f.startswith(WRAPPER) else f for f in roles} | set(self.ck.tensors)
-        for n in list(self.ck.tensors):
-            for fused, srcs in WR.FUSED.items():
-                for s in srcs:
-                    if f".{s}." in n:
-                        names.add(n.replace(f".{s}.", f".{fused}."))
-            m = re.match(r"^(model\.layers\.\d+)\.self_attn\.kv_b_proj\.weight$", n)
-            if m:
-                names |= {f"{m[1]}.self_attn.W_UK_T", f"{m[1]}.self_attn.W_UV"}
-        self.served: dict[str, str] = {}
-        for n in sorted(names):
-            path = profile.weight_field(n)
-            if path:
-                key = ".".join(f"{p}[{path[i + 1]}]" if i + 1 < len(path) and isinstance(path[i + 1], int) else str(p)
-                               for i, p in enumerate(path) if not isinstance(p, int))
-                self.served.setdefault(key, n)
-        self.dims = {}
-        for f, s in self.served.items():
-            self.dims[WRAPPER + s] = shape_bits(field_type(wtype, f))
-        for n, (_fn, _dt, shape, _lo, _hi) in self.ck.tensors.items():
-            self.dims.setdefault(WRAPPER + n, ([shape[0] // world] + list(shape[1:]) if shape else [], 0))
-        self.rw = fp8_ue8m0.Rewrites(list(self.dims), roles, self._raw, self.ck.config)
-        self.notes: dict[str, dict] = {}
-        self._cache: dict[str, np.ndarray] = {}
+        raise SystemExit('the weights leaves were composed by weights_of_record, deleted with the old vLLM adapter')
 
     def _raw(self, field: str):
         shape, bits = self.dims[field]

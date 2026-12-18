@@ -263,35 +263,7 @@ def template_inputs(tid: str, tp: object, stmt: dict) -> list:
 
 
 def template(a: argparse.Namespace) -> int:
-    from verity_flock.class_statement import UnitStager
-    from verity_vllm.pipeline import chunk_rows as CR, serving_rows as SRW
-
-    if not (a.partition and a.program):
-        raise SystemExit("--template binds the statement: give --partition and --program")
-    bind = {"partition": a.partition, "program": a.program}
-    tp = SRW.template(a.template)
-    stmt = CR.statement(tp)
-    if a.reads:
-        if "reads" not in stmt:
-            raise SystemExit(f"--reads lays out a flat statement's table reads, and {a.template}'s statement is templated: {stmt}")
-        stmt = {**stmt, "reads": a.reads}
-
-    def compose(out: Path) -> dict:
-        in_rows, out_rows = CR.unit_rows(tp)
-        st = UnitStager(tp.fn, "unit/serving-rows", in_rows, out_rows, circuit=out, bind=bind, **stmt)
-        if stmt.get("reads") == "slots":
-            FC.IL.write_tables(out.parent / "tables")
-        return {"subcircuit": st.meta.get("subcircuit"), "pin": st.pin, "class_sha512": st.class_sha512, "k_log": st.meta["k_log"],
-                "meta": st.meta}
-
-    out = Path(a.out)
-    if a.cache:
-        made = cached(Path(a.cache), cache_key(template_inputs(a.template, tp, stmt)), out, bind, compose)
-    else:
-        out.unlink(missing_ok=True)
-        made = compose(out)
-    print(json.dumps(made))
-    return 0
+    raise SystemExit('the chunk rows are deleted with the old vLLM adapter')
 
 
 def main() -> int:

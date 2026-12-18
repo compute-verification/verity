@@ -187,18 +187,6 @@ def _private_dir_in_tmp(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture
-def code_versions_stood_in(monkeypatch):
-    """The code versions the library stamps on what it writes or keys it by (`score.code_version`, `experiment.code_version`,
-    `source_identity.code_identity`) fixed, for a test that writes a stamp or a key but never checks it: each runs git, which the
-    suite's read guard can't trace, and reads the whole tree."""
-    from verity_vllm.pipeline import experiment, source_identity
-    from verity_vllm.program.predict import score
-    monkeypatch.setattr(score, "code_version", lambda: "0" * 16)
-    monkeypatch.setattr(experiment, "code_version", lambda repo: {"source": "git", "commit": "0" * 40, "dirty": False})
-    monkeypatch.setattr(source_identity, "code_identity", lambda root: {"sha256": "0" * 64, "files": 1})
-
-
-@pytest.fixture
 def gnu_timeout() -> None:
     """Skips where the machine has no GNU timeout, for a test that starts one. A fixture, not a check at import, so a test file
     that doesn't ask for it starts no program the suite's read guard can't trace."""

@@ -1016,6 +1016,8 @@ def advice(dirs: list[Path], ours: str, load: str, rep: int, replay_dir: Path) -
     charged: the arrivals, unless the serve is under the tick, and the kept count's ``charged``. Not measured where ours holds no such pass or it can't be read back, or where the loader
     refuses it: a schedule its replay does not reproduce, which it names the step of. A serve with no draft keeps no
     draft, so its kept count is 0 bits."""
+    if not ENCODINGS.is_file():
+        return not_measured("the scheduler replay's loader is deleted with the old adapter's advice code")
     arm_dir = replayed_dir(dirs, replay_dir)
     if arm_dir is None or not (arm_dir / load / f"rep-{rep}" / "meta.json").is_file():
         return not_measured(f"{ours} holds no pass {load} rep {rep}, the one the replay re-runs: the advice is that "

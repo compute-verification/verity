@@ -237,9 +237,7 @@ def template_sets(root: Path) -> dict[str, tuple[Path, object]]:
 def vllm_template(t: str):
     """A chunked member's template the caller gave no composer for: vLLM's serving-rows template ``t``
     (`verity_vllm.pipeline.serving_templates.template`), whose circuit `compose_circuit.py --template` composes."""
-    from verity_vllm.pipeline import serving_rows as SRW
-
-    return SRW.template(t).fn
+    raise SystemExit("the serving rows' templates are deleted with the old vLLM adapter")
 
 
 def body(path: Path) -> bytes:
@@ -2724,20 +2722,7 @@ def plain_refusal(a: argparse.Namespace, mine: CS.Binding, registered: dict | No
 
 
 def deferred(a: argparse.Namespace, sets: dict, out: Path) -> bool:
-    from verity_vllm.pipeline import deferred_rows as DRW
-
-    t0 = time.time()
-    r = DRW.of_record(a.bundle, a.row_dir)
-    mine = DRW.window_of(r, a.partition)
-    weights_root = str((r.row["commit"].get("weight_registration") or {}).get("root") or "")
-
-    def source(w: dict) -> dict:
-        src = DRW.source(w, mine.run, r.commitment, weights_root)
-        return {"ok": all(src.values()), "codes": [c for c, v in src.items() if not v],
-                "detail": {"kind": w.get("kind"), "run": w.get("run"), "commitment": w.get("commitment"), "of": w.get("of")}}
-
-    _summary, ok = audit(a, sets, out, mine, Path(a.window), source, a.port, {"verifier_window_s": round(time.time() - t0, 2)})
-    return ok
+    raise SystemExit('the deferred rows are deleted with the old vLLM adapter')
 
 
 @AM.memoized

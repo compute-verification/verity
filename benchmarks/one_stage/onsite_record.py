@@ -205,12 +205,13 @@ if str(HERE.parent / "network_traces") not in sys.path:
     sys.path.insert(0, str(HERE.parent / "network_traces"))
 if str(HERE.parents[1]) not in sys.path:
     sys.path.append(str(HERE.parents[1]))  # the root, for benchmarks.network_traces
-import advice_charge as AC  # noqa: E402
 import leak_bounds as LB  # noqa: E402
 from verity.protocols.proof.spot.verifier.one_stage.served_integrity import exact_delta  # noqa: E402
 from verity.commitments.domains import CERTIFIER_PROTOCOL, CERTIFIER_SCAN_STATE, REMOTE_PROTOCOL  # noqa: E402
 
 FORMAT = "verity/onsite-network-record/v1"
+#: the format of an advice-charge record that `measured` reads
+ADVICE_CHARGE = "verity/advice-charge/v2"
 EXTENDS = "verity/all-protocols-window/v1"
 NETWORK = CERTIFIER_PROTOCOL
 REMOTE = REMOTE_PROTOCOL
@@ -1321,8 +1322,8 @@ def measured(path: Path | None) -> dict[str, Any]:
     if path is None:
         return {"missing": NO_MEASUREMENT}
     doc = json.loads(path.read_text())
-    if doc.get("format") != AC.FORMAT:
-        raise ValueError(f"{path} is {doc.get('format')!r}, not {AC.FORMAT}")
+    if doc.get("format") != ADVICE_CHARGE:
+        raise ValueError(f"{path} is {doc.get('format')!r}, not {ADVICE_CHARGE}")
     return {"label": doc["label"], "run": doc["run"], "from": str(path), "bits_per_commit_period": doc["bits"],
             "bits_per_phase": doc["phase_bits"] or doc["by_phase"], "phases": TEST_PHASES,
             "commit_periods_measured": len(doc["commit_periods"]), "finishes": doc["finishes"],

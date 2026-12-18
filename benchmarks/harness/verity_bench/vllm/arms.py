@@ -124,23 +124,11 @@ def build_bound(arm: Arm, world: int = 1) -> tuple[str, ...]:
     ``fixes`` (`protocol_options.requests`). An entry whose protocol `verity_vllm.protocols` refuses (unknown, or its
     adapter not importable here) requests nothing, and the engine's own build refuses it by name; a declared scheme's name
     is attached by name, never installed, and requests nothing here."""
-
     from verity_bench.vllm.presets import declared_schemes
 
-    installed = tuple(e for e in arm.protocols if e not in declared_schemes())
-    if not installed:
+    if not tuple(e for e in arm.protocols if e not in declared_schemes()):
         return ()
-    from verity.errors import Refused
-    from verity_vllm import protocols as PO
-
-    for entry in installed:
-        try:
-            PO.adapter(entry.partition(":")[0])
-        except Refused as e:
-            log.info("arm %r: protocol entry %r refused (%s), so it binds no Build here; the engine's build refuses it",
-                     arm.id, entry, e)
-    ctx = PO.Context(stage="serve", enabled=installed, world=world)
-    return tuple(dict.fromkeys(entry for entry, r in PO.requests(ctx) if getattr(r, "fixes", False)))
+    raise SystemExit("an arm's installed protocols were the old adapter's verity_vllm.protocols, which are deleted")
 
 
 def _protocol_arm(name: str, settings: ArmSettings | None = None) -> Arm:

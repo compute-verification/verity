@@ -17,10 +17,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import time
 from pathlib import Path
 
-from verity.commitments.periods.interface import K_MAX
 
 #: the statement limit the brief measures against
 LIMIT_LOG = 26
@@ -106,24 +104,7 @@ def block(fn, ands: int | None) -> dict:
 
 def sized(spec: str, memo: dict) -> dict:
     """`estimate` and `block` of the Definition ``spec`` binds to (`serving_rows._bind`), or the reason it has none."""
-    import math
-
-    from verity_vllm.pipeline import serving_rows as SRW
-
-    t = time.time()
-    try:
-        sp = SRW._bind(spec)
-        e = estimate(sp, memo, {}) if sp is not None else {"error": "does not bind"}
-    except Exception as ex:  # noqa: BLE001 -- reported, not fatal
-        e = {"error": f"{type(ex).__name__}: {ex}"[:300]}
-    if "ands" in e:
-        e["log2_ands"] = round(math.log2(e["ands"]), 2) if e["ands"] else None
-        e["under_2^26"] = e["ands"] < 2**LIMIT_LOG
-        e["block"] = b = block(sp, e["ands"])
-        e["fits_block"] = b["est_log"] <= K_MAX
-        e["refused_block"] = b["rows_log"] > K_MAX
-    e["seconds"] = round(time.time() - t, 1)
-    return e
+    raise SystemExit("the serving rows' templates are deleted with the old vLLM adapter")
 
 
 def _say(rid: str, rows: int | str, spec: str, e: dict) -> None:

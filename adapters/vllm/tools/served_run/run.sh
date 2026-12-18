@@ -3,8 +3,8 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cd "$HERE/../../../.."
-RUN=window
-case ${1:-} in window|compose|setup|copy|audit|settings|bindings|device-pin|serve) RUN=$1; shift;; esac
+RUN=serve
+case ${1:-} in settings|bindings|device-pin|serve) RUN=$1; shift;; esac
 DRY=0 DEV=0 TIE=0
 while :; do
   case ${1:-} in --dry-run) DRY=1; shift;; --development) DEV=1; shift;; --tie) TIE=1; shift;; *) break;; esac
@@ -125,11 +125,6 @@ if r.get("send_workload"):
     elif run in ("window", "settings"):
         sys.exit(f"run.sh: placement.toml's builds name no traced Build of {row} on {on}: run "
                  f"`run.sh setup{' --tie' if tie else ''}` and name its run id there")
-    taps = ["adapters/vllm/verity_vllm/acquire/fa3_tap_src", "adapters/vllm/verity_vllm/ops/pod_fa3_tap.sh"]
-    if run == "window" and (d := git("diff", "--name-only", node["TAPS_AT"], "HEAD", "--", *taps)).stdout + d.stderr:
-        sys.exit(f"run.sh: the taps were built at {node['TAPS_AT'][:12]} and this commit differs there "
-                 f"({' '.join((d.stdout or d.stderr).split()[:4])}): rebuild them (`run.sh setup` with --env STEPS=taps) "
-                 "and, once its exactness test passes, set placement.toml's TAPS_AT to that run's commit")
     send.append(os.path.relpath(f))
 if run == "settings" and "--" in sys.argv[6:]:
     files = {}

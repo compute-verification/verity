@@ -114,23 +114,7 @@ def capture(a) -> int:
 
 
 def volunteer(a) -> int:
-    import volunteer_pass as VP
-    from verity.protocols.accounting.compute.pouw.verifier.coins import CoinCommitment
-
-    out = Path(a.out)
-    coins = CoinCommitment.from_json(json.loads((out / "coins.json").read_text()))
-    keep = ("ok", "line", "tiles", "over", "voluntary_a", "voluntary_b", "left", "records_root", "credit_kept", "device")
-    device = Path(a.device) if a.device else None
-    check = a.device_check or VP.CROSS_CHECK
-    res = {}
-    for name in a.passes:
-        got = VP.volunteer(Path(a.retain) / name / "manifest.json", coins, a.jobs, device, check)
-        res[name] = {k: v for k, v in got.items() if k in keep}
-        print(f"{name}: {res[name]['line']}", flush=True)
-    res["ok"] = bool(a.passes) and all(res[x]["ok"] for x in a.passes)
-    (out / "volunteer.json").write_text(json.dumps(res, indent=1) + "\n")
-    print(f"volunteer {'PASS' if res['ok'] else 'FAIL'}", flush=True)
-    return 0 if res["ok"] else 1
+    raise SystemExit('the volunteer pass read pearl_c_vllm, deleted with the old vLLM adapter')
 
 
 def verify(a) -> int:

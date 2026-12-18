@@ -111,7 +111,6 @@ import numpy as np
 from verity.circuits import partition_object as PO
 from verity.circuits.codec import canonical_json, descriptor_id, encode_program
 from verity.circuits.population import wired_population_program
-from verity.circuits.types import Array
 from verity.circuits.defs import bind
 from verity.circuits.ops.boolean import gemm as BG
 from verity.commitments.rowleaf import SCHEMA_HM96_SHA512_ROW_SEG as SEG, SCHEMA_HM96_SHA512_ROW_V2 as V2
@@ -409,69 +408,7 @@ def stage_census(name: str, cen: Census, S: dict, tag: str, n: int | str, out: P
     record; ``n`` ``full`` or ``full/D`` is the most instances a statement holds at the built block's k_log, over D.
     ``bind``: the statement bound to the Program of its ``n`` instances and that Program's partition (`binding`); a ``full``
     statement's count is its circuit's to give, so its circuit is composed bound to `UNBOUND` and rebound once (`rebind`)."""
-    from verity_vllm.pipeline import chunk_rows as CR
-    from verity_vllm.pipeline.serving_rows import template
-
-    try:
-        tp = template(cen.name(S))
-    except KeyError as e:
-        raise SystemExit(f"stage.py: {cen.name(S)} lacks the static {e}: census:NAME takes the census name with every static, "
-                         "as the serving rows name it") from None
-    d = tp.fn
-    params, _ret = template(tp.word).fn.signature()
-    rng = np.random.default_rng(int.from_bytes(hashlib.sha256(f"verity/served-units/v1\0{tag}".encode()).digest()[:8], "little"))
-    vals: dict[str, np.ndarray] = {}
-    types = dict(params)
-
-    def part(p: str) -> np.ndarray:
-        """Parameter ``p``'s words, or for a cut row's ``q[i]`` the words of q's element i, q generated whole."""
-        if p in vals:
-            return vals[p]
-        m = re.fullmatch(r"(\w+)\[(\d+)\]", p)
-        if not (m and m[1] in vals and isinstance(types[m[1]], Array) and vals[m[1]].shape[1] % types[m[1]].n == 0):
-            raise SystemExit(f"stage.py: {tp.id}'s served row part {p!r} is neither a parameter nor an element of one")
-        w = vals[m[1]].shape[1] // types[m[1]].n
-        return vals[m[1]][:, int(m[2]) * w:(int(m[2]) + 1) * w]
-
-    in_rows, out_rows = CR.unit_rows(tp)
-    stmt = CR.statement(tp)
-    digests, bound = (binding(d, n, out) if isinstance(n, int) else (UNBOUND, None)) if bind else (None, None)
-    st = CS.UnitStager(d, "unit/serving-rows", in_rows, out_rows, circuit=out / "circuit.txt",
-                       **({"bind": digests} if bind else {}), **stmt)
-    t_built = time.time() - t0
-    if isinstance(n, str):
-        g = st.meta.get("vus_per_block") or 1
-        full = 1 << ((MAX_STATEMENT_BITS // ((1 << st.meta["k_log"]) // g)).bit_length() - 1)
-        n = max(g, full // int(n.partition("/")[2] or 1))
-        if bind:
-            digests, bound = binding(d, n, out)
-            st.pin = rebind(out / "circuit.txt", UNBOUND, digests)
-    vals.update({p: census_leaves(rng, ty, n) for p, ty in params})
-    rows = {r: np.concatenate([part(p) for p in ps], axis=1) for r, _s, _b, ps in in_rows}
-    if any(rows[r].shape != (n, b // 16) for r, _s, b, _ps in in_rows):
-        raise SystemExit(f"stage.py: {tp.id}'s generated rows {[rows[r].shape for r, *_x in in_rows]} are not its rows' words")
-    t_values = time.time() - t0 - t_built
-    got = st.stage(rows, out, **({"indices": range(n)} if bind else {}))
-    if bind:
-        bound_files(out, st.pin, n)
-    if stmt.get("reads") == "slots":
-        FC.IL.write_tables(out / "tables")
-    if st.meta.get("statement") == FC.TMPL_STATEMENT:
-        (out / "unit.tmpl").write_text(FC.template_of(st.text))
-        (out / "unit.layout").write_text(st.meta["layout"])
-    meta = got["meta"]
-    return {**({"bind": bound} if bind else {}),
-            "unit": name, "statics": S, "tag": tag, "n": n, "definition": d.id, "word": tp.word, "census": cen.name(S),
-            "in_rows": [[r, s, b, ps] for r, s, b, ps in in_rows], "public_inputs": [], "packed": False, "ands": got["ands"],
-            "statement": {**stmt, "id": st.meta.get("statement")}, "net_and_limits": getattr(st.low, "caps", None), "nets": nets(st.low), "lookups": meta.get("lookups"),
-            "slot_types": len({r["net"] for r in meta.get("ranges", ())}),
-            "unit_nnz": got["unit_nnz"], "k_log": meta["k_log"], "unit_log": meta.get("unit_log"),
-            "vus_per_block": meta.get("vus_per_block"), "row_schemas": meta.get("row_schemas"),
-            "circuit_bytes": (out / "circuit.txt").stat().st_size, "circuit_sha512": st.pin, "class_sha512": st.class_sha512,
-            "inst_bytes": (out / "inst.bin").stat().st_size, "pub_bytes": (out / "pub.bin").stat().st_size, "macs": 0,
-            "twin": None, "seconds": {"values": round(t_values, 1), "built": round(t_built, 1),
-                                      "round": round(time.time() - t0 - t_built - t_values, 1), "total": round(time.time() - t0, 1)},
-            "maxrss_gb": gb()}
+    raise SystemExit("a census type is a serving-rows template, and those went with the old adapter: none is staged now")
 
 
 def stage_read(name: str, S: dict, tag: str, n: int, out: Path, t0: float, bind: bool = True) -> dict:
@@ -479,57 +416,7 @@ def stage_read(name: str, S: dict, tag: str, n: int, out: Path, t0: float, bind:
     table has V ranks of H words: its first L rows filled at random under random salts, every later rank the zero row under the
     zero salt (the history table's placeholder), its tokens random below L; each read's row and verdict are held to the table's.
     ``bind``: the statement bound to the Program of its ``n`` reads and that Program's partition (`binding`)."""
-    from verity.commitments import row_table
-    from verity.commitments.gates import embedding as E
-    from verity.commitments.indexed import RangeIndexedDomain
-    from verity.commitments.merkle import CommitmentDomain
-    from verity.commitments.periods import interface as IF
-    from verity_vllm.pipeline.chunk_rows import READ_LAYOUT
-
-    V, H, L = S["V"], S["H"], S["L"]
-    if not 1 <= L <= V:
-        raise SystemExit(f"stage.py: a table of {V} ranks holds 1 to {V} rows, not L = {L}")
-    rng = np.random.default_rng(int.from_bytes(hashlib.sha256(f"verity/served-units/v1\0{tag}".encode()).digest()[:8], "little"))
-    table = rng.integers(0, 1 << 16, (L, H), dtype=np.uint16)
-    salts = [rng.bytes(E.SALT_BYTES) for _ in range(L)]
-    dom = CommitmentDomain(rng.bytes(64), -2, RangeIndexedDomain(0, V), hash="sha512")
-    zero = row_table.string(bytes(2 * H), 16 * H, bytes(E.SALT_BYTES))
-    tab = row_table.RowTable(dom, [row_table.string(table[r].astype("<u2").tobytes(), 16 * H, salts[r]) for r in range(L)]
-                             + [zero] * (V - L))
-    toks = [int(t) for t in rng.integers(0, L, n)]
-    fn = E.read(V, H)
-    in_rows, out_rows = IF.unit_rows(fn, None)
-    cases = [(t, tab.root, dom.domain_id, table[t].tolist(), salts[t], [p[k:k + 64] for k in range(0, len(p), 64)])
-             for t, p in ((t, tab.path(t)) for t in toks)]
-    rows = {r: np.stack([np.packbits(np.array(E.arguments(V, *c)[g], np.uint8), bitorder="little").view("<u2") for c in cases])
-            for g, (r, *_x) in enumerate(in_rows)}
-    t_rows = time.time() - t0
-    digests, bound = binding(fn, n, out) if bind else (None, None)
-    st = CS.UnitStager(fn, "unit/table-read", in_rows, out_rows, circuit=out / "circuit.txt", layout=READ_LAYOUT,
-                       structural=True, **({"bind": digests} if bind else {}))
-    t_built = time.time() - t0
-    got = st.stage(rows, out, **({"indices": range(n)} if bind else {}))
-    if bind:
-        bound_files(out, st.pin, n)
-    (out / "unit.tmpl").write_text(FC.template_of(st.text))
-    (out / "unit.layout").write_text(st.meta["layout"])
-    h, ok = np.asarray(got["outs"]["o0"], np.uint16), [int(w[0]) for w in got["outs"]["o1"]]
-    if not np.array_equal(h, table[toks]) or ok != [1] * n:
-        raise AssertionError(f"{tag}: the circuit's reads are not the table's rows on "
-                             f"{int((h != table[toks]).any(1).sum())} instances, verdicts {sorted(set(ok))}")
-    meta = got["meta"]
-    return {**({"bind": bound} if bind else {}),
-            "unit": name, "statics": S, "tag": tag, "n": n, "definition": fn.id,
-            "in_rows": [[r, s, b, ps] for r, s, b, ps in in_rows], "public_inputs": [], "packed": False, "ands": got["ands"],
-            "statement": {"layout": READ_LAYOUT, "structural": True, "id": st.meta.get("statement")}, "nets": nets(st.low),
-            "unit_nnz": got["unit_nnz"], "k_log": meta["k_log"], "unit_log": meta.get("unit_log"),
-            "vus_per_block": meta.get("vus_per_block"), "row_schemas": meta.get("row_schemas"),
-            "circuit_bytes": (out / "circuit.txt").stat().st_size, "circuit_sha512": st.pin, "class_sha512": st.class_sha512,
-            "inst_bytes": (out / "inst.bin").stat().st_size, "pub_bytes": (out / "pub.bin").stat().st_size, "macs": 0,
-            "twin": {"agrees": True, "instances": n, "first": int(h[0, 0])},
-            "seconds": {"rows": round(t_rows, 1), "built": round(t_built - t_rows, 1),
-                        "round": round(time.time() - t0 - t_built, 1), "total": round(time.time() - t0, 1)},
-            "maxrss_gb": gb()}
+    raise SystemExit("a read type staged the deleted chunk rows' read layout: none is staged now")
 
 
 def public_words(d, row: np.ndarray, params: tuple[str, ...], packed: bool = False) -> dict[str, np.ndarray]:

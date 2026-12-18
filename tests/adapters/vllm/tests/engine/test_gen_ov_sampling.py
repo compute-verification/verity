@@ -8,8 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from tests import fake_vllm
-from tests.observe.test_gen_sampling import _adapter_fn
 from verity_vllm.config import workload_file
 
 PROFILES = Path(__file__).resolve().parents[5] / "adapters" / "vllm" / "workloads"
@@ -30,71 +28,12 @@ def test_b1_sampling_workloads_schema(name):
     assert len(set(ids)) == len(ids)
 
 
-def test_b1_workloads_load_to_the_intended_sampling():
-    load = _adapter_fn("load_workload")
-    t = load(PROFILES / "workload_b1_sampling_temp07.json")["sampling"]
-    assert (t["temperature"], t["top_p"], t["top_k"], t["seed"], t["n"], t["greedy"]) == (0.7, 1.0, 0, 0, 1, False)
-    k = load(PROFILES / "workload_b1_sampling_topk50.json")["sampling"]
-    assert (k["temperature"], k["top_p"], k["top_k"], k["seed"]) == (1.0, 1.0, 50, 0)
-    p = load(PROFILES / "workload_b1_sampling_topp09.json")["sampling"]
-    assert (p["temperature"], p["top_p"], p["top_k"], p["seed"]) == (1.0, 0.9, 0, 0)
-    c = load(PROFILES / "workload_b1_sampling_combo.json")["sampling"]
-    assert (c["temperature"], c["top_p"], c["top_k"], c["seed"]) == (0.7, 0.9, 50, 12345)
-    n2 = load(PROFILES / "workload_b1_sampling_n2.json")
-    assert n2["sampling"]["n"] == 2 and n2["requests"][0]["n"] == 2 and n2["requests"][0]["seed"] == 0
-    s2 = load(PROFILES / "workload_b1_sampling_2req_seeds.json")
-    assert s2["sampling"]["seed"] is None and [r["seed"] for r in s2["requests"]] == [0, 1]
-    ns = load(PROFILES / "workload_b1_sampling_noseed.json")
-    assert ns["sampling"]["seed"] is None and ns["requests"][0]["seed"] is None and not ns["sampling"]["greedy"]
-    # a non-greedy workload never inherits accepted tokens
-    for name in B1:
-        w = load(PROFILES / f"workload_b1_sampling_{name}.json")
-        assert all(w["accepted"].get(r["request_id"]) is None for r in w["requests"])
 
 
-def test_mixed_batch_per_request_variant():
-    load = _adapter_fn("load_workload")
-    w = load(PROFILES / "workload_b1_sampling_mixed.json")
-    r0, r1 = w["requests"]
-    # request 0 pins the greedy variant: its own temperature / top_p / top_k travel with the request record
-    assert r0["variant"] == "greedy" and (r0["temperature"], r0["top_p"], r0["top_k"]) == (0.0, 1.0, 0)
-    assert r0["seed"] == 0                                         # inherits the workload seed (irrelevant for a T=0 row)
-    # request 1 has no override: no per-request params, the workload's variant (temp1, seed 0) applies
-    assert "temperature" not in r1 and r1["seed"] == 0
-    assert w["sampling"]["variant"] == "temp1" and w["sampling"]["temperature"] == 1.0
-    assert w["sampling"]["greedy"] is False                        # one sampled row makes the run non-greedy
-    assert w["sampling"]["per_request"] == [{"request_id": r0["request_id"], "variant": "greedy", "temperature": 0.0,
-                                             "top_p": 1.0, "top_k": 0, "seed": 0}]
-    # the existing greedy workloads are unchanged: no per_request key, greedy True
-    g = load(PROFILES / "workload_qwen15_32x16_1req.json")
-    assert "per_request" not in g["sampling"] and g["sampling"]["greedy"] is True
 
 
-def test_mixed_batch_rejects_unknown_request_variant(tmp_path):
-    load = _adapter_fn("load_workload")
-    doc = json.loads(workload_file(PROFILES / "workload_b1_sampling_mixed.json").read_text())
-    doc["requests"][0]["variant"] = "nope"
-    p = tmp_path / "w.json"
-    p.write_text(json.dumps(doc))
-    with pytest.raises(KeyError):
-        load(p)
 
 
-def test_sampling_params_prefers_the_request_params(monkeypatch):
-    fn = _adapter_fn("sampling_params")
-    calls = []
-
-    class SP:
-        def __init__(self, **kw):
-            calls.append(kw)
-    fake_vllm.install(monkeypatch).set("vllm:SamplingParams", SP)
-    samp = {"temperature": 1.0, "top_p": 1.0, "top_k": 0, "seed": 0, "n": 1}
-    fn({"max_tokens": 16, "seed": None, "n": 1, "temperature": 0.0, "top_p": 1.0, "top_k": 0}, samp)   # the pinned greedy workload
-    fn({"max_tokens": 16, "seed": 0, "n": 1}, samp)                                                     # the sampled workload
-    fn({"max_tokens": 16, "seed": 7, "n": 1, "temperature": 0.7, "top_p": 0.9, "top_k": 50}, samp)
-    assert (calls[0]["temperature"], calls[0]["seed"]) == (0.0, 0)          # no request seed -> the workload's seed
-    assert (calls[1]["temperature"], calls[1]["seed"], calls[1]["top_k"]) == (1.0, 0, 0)
-    assert (calls[2]["temperature"], calls[2]["top_p"], calls[2]["top_k"], calls[2]["seed"]) == (0.7, 0.9, 50, 7)
 
 
 # ---------------------------------------------------------------------------------------------------------

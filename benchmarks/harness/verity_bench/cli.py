@@ -26,11 +26,15 @@ from verity_bench import (
 from verity_bench.vllm import cli as vllm_cli
 from verity_bench.vllm import result
 from verity_bench.vllm.arms import resolve_arms
-from verity_bench.vllm.engine import ProcessEngineFactory
 from verity_bench.vllm.presets import SweepPoint, served
 from verity_bench.vllm.result import write
 from verity_bench.vllm.runner import run_benchmark
 from verity_bench.vllm.table import render
+
+
+def ProcessEngineFactory(**_: object) -> object:
+    """The served engine went with the old adapter's `verity_vllm.LLM`: a timed point has no engine to run."""
+    raise SystemExit("no vLLM engine: the timed sweep ran the old adapter's schemes, which are deleted")
 
 #: the kind of a timed point's result, the artifact kind `research` stores it as
 POINT_KIND = "verity-vllm-benchmark/v1"

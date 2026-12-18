@@ -201,29 +201,7 @@ def _pearl_c_gate(run: Any, scheme: str | None) -> dict[str, Any]:
     installed run's: a live challenge phase's (``challenger``, its salt epoch ``pass_index`` and the root its salt coin follows,
     the scheme's declared ``salt_open_root`` of the weights' root and that epoch, read through the one table) when the
     option took its salt from one, else ``in-process``."""
-
-    # The experimental arm's module is the tree's (`benchmarks/`, on a run's path), not this distribution's.
-    from benchmarks.pouw.pearl_c_vllm.bench_arm import PearlCArm
-
-    # PearlCArm's __init__ types its fields as None; they take the run's values here
-    check: Any = PearlCArm()
-    check.run, check.schedule = run, run.schedule.name
-    c = run.commits
-    if c.get("coin_source", "in-process") != "in-process":
-        from verity.protocols.run import schemes
-        from verity.protocols.accounting.scheme import declared
-
-        open_root = declared(schemes.get(scheme), "salt_open_root")
-        check.coins = {"source": c["coin_source"], "session": c.get("session"), "pass_index": c["pass_index"],
-                       "salt_after": open_root(bytes.fromhex(c["weights_root"]), c["pass_index"]).hex()}
-    else:
-        check.coins = {"source": "in-process"}
-    check.weights = {w: x.tensor for w, x in run.weights.items()}
-    got = check.gate(None)
-    # The check's passes are on twins of the run (`e2e.call_checks`); the next forward's calls need an open stepped pass,
-    # as the adapter's hook leaves one between steps.
-    run.begin(stepped=True)
-    return {**got, "provided": True}
+    raise SystemExit('the Pearl-C gate read benchmarks/pouw/pearl_c_vllm, deleted with the old vLLM adapter')
 
 
 def _timed_token_gates(

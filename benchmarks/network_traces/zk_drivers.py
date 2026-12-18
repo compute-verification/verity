@@ -7,7 +7,6 @@ and installs it (`install`), which `leak_scan` reads its proof-format reader fro
 """
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -15,23 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def proof_drivers() -> SimpleNamespace:
-    for d in (ROOT / "benchmarks/one_stage", ROOT / "verity/protocols/proof/flock/prover/agreement"):
-        if str(d) not in sys.path:
-            sys.path.insert(0, str(d))
-    if str(ROOT) not in sys.path:
-        sys.path.append(str(ROOT))
-    import a7
-    import a8
-    import prove_subprotocol
-    import redigest
-    from verity_flock import circuit, class_statement
-    from verity.protocols.proof.spot.verifier.challenger import challenger_session as a5_coins
-    from verity.protocols.proof.spot.prover.audit import local_challenger
-    import a0
-    from benchmarks.network_traces import network_attester_chain
-
-    return SimpleNamespace(a0=a0, a5_coins=a5_coins, local_challenger=local_challenger, a7=a7, a8=a8, prove_subprotocol=prove_subprotocol, circuit=circuit, class_statement=class_statement,
-                           redigest=redigest, network_attester_chain=network_attester_chain)
+    raise SystemExit('prove_subprotocol is deleted with the old vLLM adapter')
 
 
 def install() -> None:

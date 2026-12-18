@@ -9,7 +9,9 @@ import re
 from pathlib import Path, PurePosixPath
 
 import pytest
-from verity_vllm.pipeline.research_outputs import PRIVATE
+from verity_vllm.pipeline import private_names
+
+PRIVATE = private_names.load()[1]
 
 ROOT = Path(__file__).resolve().parents[3]
 DIRS = ("benchmarks/serve_tax", "benchmarks/prod_repro", "benchmarks/replay_ladder")

@@ -13,7 +13,9 @@ import pytest
 import serve_tax as S
 
 from verity.protocols.accounting.network.prover import admission as NA
-from verity_vllm.pipeline.research_outputs import PRIVATE
+from verity_vllm.pipeline import private_names
+
+PRIVATE = private_names.load()[1]
 
 
 def rec(i: int, send: float, ttft: float, gap: float, n: int, status: int = 200) -> dict:

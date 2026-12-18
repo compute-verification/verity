@@ -55,7 +55,6 @@ from types import ModuleType
 from typing import Any
 
 from verity import lean_process as LC
-from verity.protocols.accounting.memory.pous.prover import weight_store as ws
 from verity.protocols.accounting.memory.pous.verifier import period
 from verity.protocols.accounting.memory.pous.verifier import run as R
 from verity.protocols.accounting.memory.pous.verifier import wipe_period
@@ -183,32 +182,7 @@ def reencode(repo: str, rev: str, published: R.Setup, point: R.Point, digests: b
     """Setup's own inputs encoded again as the piece encoded them (`served_piece.py`): the linears of ``repo``'s snapshot
     at ``rev`` held to the pin, committed (the vLLM adapter's ``W``), and ``C*`` encoded at the kept salt; refused unless
     they give the kept commitment to ``W``, point, root and table."""
-    import torch
-
-    if str(HERE) not in sys.path:
-        sys.path.insert(0, str(HERE))
-    import served_piece as SP
-
-    snapshot = hf_home / "hub" / f"models--{repo.replace('/', '--')}" / "snapshots" / rev
-    try:
-        ck, wrong = SP.checkpoint(snapshot, SP._pin(repo, rev, SP.PINS if pins is None else pins))
-    except SP.Refusal as e:
-        raise Refused(str(e)) from None
-    _need(not wrong, "the snapshot is not the pinned checkpoint's: " + "; ".join(wrong))
-    model, _ = SP.linears(ck, torch.device(device))
-    del ck
-    tensors = {name: m.weight for name, m in model.layers.items()}
-    layout, commitment = ws.commit(SP.ENTRY.partition(":")[2], tensors)
-    _need(commitment == published.commitment, "the snapshot's W is not the one setup committed to")
-    store = ws.encode(layout, tensors, commitment, published.salt, "the kept salt", p2_lib)
-    try:
-        _need((store.point.params, store.point.limit_ns) == (point.params, point.limit_ns),
-              f"C* is at {store.point}, not at the run's point {point} (the challenge count aside)")
-        _need(store.root == published.root, "C* encoded at the kept salt has another root than setup published")
-        _need(store.digests == digests, "C* encoded at the kept salt is not the memory attester's table")
-        return commitment, published.salt, store.segments()
-    finally:
-        store.free()
+    raise SystemExit('the served piece went with served_verdicts.sh, deleted with the old vLLM adapter')
 
 
 def pous_piece(window: Path, private: Path | None = None, *,
