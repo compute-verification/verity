@@ -10,13 +10,15 @@ from typing import Any, Literal
 @dataclass(frozen=True, kw_only=True)
 class HookSite:
     """Attribute ``attribute`` of module ``module`` at vLLM build ``build``, hooked for ``role``: wrapped while serving
-    (``around``), observed in the replay (``entry``), or replaced by an engine pin (``pin``)."""
+    (``around``), replaced by an engine pin (``pin``), or in the replay: a step's part whose launches are observed
+    (``phase``), a Python entry observed as one launch (``entry``), or the registered body of dispatcher op ``role``,
+    re-entered so its launches are observed (``reenter``)."""
 
     build: str
     role: str
     module: str
     attribute: str
-    kind: Literal["around", "entry", "pin"]
+    kind: Literal["around", "pin", "phase", "entry", "reenter"]
 
 
 SITES: tuple[HookSite, ...] = ()
