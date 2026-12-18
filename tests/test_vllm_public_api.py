@@ -188,8 +188,8 @@ PUBLIC = {
                                          "index and rows out, configured by VERITY_CARRIED_POOL, and load, which starts a rerun's engine "
                                          "from an edge; benchmarks/serve_tax serves and reruns under it",
     "verity_vllm.pipeline.cut_plugin": "I1: the carried pool's cut at each window edge under vLLM's own OpenAI server: its "
-                                       "general plugin (register, an edge of the engine core's seam) and ASGI middleware "
-                                       "(SentFeed), configured by VERITY_CUT, which the trace corpus's cut traces serve under",
+                                       "general plugin (register, an edge of the engine core's seam), configured by VERITY_CUT, "
+                                       "which benchmarks/serve_tax's carried arms serve under",
     "verity_vllm.pipeline.window_rerun": "I1: a served window rerun on a second engine from the carried pool it opened: the "
                                          "engine started once and handed window after window (Rerun), each as the caller "
                                          "reads it from serving's record (Window, Arrival), the steps a window names "
@@ -206,9 +206,9 @@ PUBLIC = {
     "verity_vllm.observe.digests": "I1: the digests an observer keeps of the values a replay's steps produce: their records "
                                    "(DIGEST), as Epoch.interior returns them, and their files, which "
                                    "benchmarks/serve_tax's tests write as an observer does",
-    "verity_vllm.pipeline.scheme_plugin": "I1: schemes turned on by name inside vLLM's own OpenAI server: its general "
-                                          "plugin (register) and ASGI middleware (Front), configured by VERITY_PROTOCOLS, "
-                                          "which serve-tax's tick arms and the trace corpus serve under",
+    "verity_vllm.pipeline.scheme_plugin": "I1: schemes turned on by name inside vLLM's own OpenAI server: a general "
+                                          "plugin (register) that benchmarks/serve_tax's tick arms declare for their "
+                                          "server, and ASGI middleware (Front), configured by VERITY_PROTOCOLS",
     "verity_vllm.pipeline.advice_code.codec": "I1: advice v1, the network certifier's advice code: its certified record, its "
                                               "registration, and I1 v0's encode and decode against the scheduler replay, which "
                                               "the compiler reads and benchmarks/network_e2e measures",
