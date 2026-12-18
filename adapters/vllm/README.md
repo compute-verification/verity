@@ -113,7 +113,7 @@ One line for each subpackage of `verity_vllm/`, and for what sits beside it:
 ~~~text
 verity_vllm/
   llm.py             LLM, the pinned engine as a library
-  config.py          workload files, checkpoint pins, protocol names; settings.py: every environment variable it reads
+  config.py          a row's config (RowConfig); options.py: the subcommands' options; settings.py: every environment variable
   errors.py, log.py  the one refusal type (Refused); the logger every library module logs through (init_logger)
   target_family.py   the target-family preflight: a workload's device class, held against its Build and its pod's GPU
   gc_tuning.py       the cyclic collector's thresholds for the offline analysis processes

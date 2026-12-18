@@ -1,22 +1,6 @@
-"""The integration's typed configuration, and where its run definitions live.
-
-* **Run definitions.**  ``manifests/`` (checkpoint pins, capture maps) and ``workloads/`` (row workloads) sit beside
-  the package in the source tree; they are run definitions, not package data.  Library code locates them, and the source
-  tree itself, through ``ROOT``, ``MANIFESTS``, ``WORKLOADS``, ``CHECKPOINTS`` and ``RECORDS``; a row id finds its file through
-  :func:`row_file`, which also reads the directories ``$VERITY_WORKLOADS`` names.  A workload's bytes are a fixture in the
-  evidence store: the tree keeps its name, its digest (``workloads/SHA256SUMS``) and its art id (``artifacts.json``),
-  and every reader takes the file through :func:`workload_file`, which fetches it by that id and checks the digest.
-* **What runs.**  :class:`RowConfig`, a row's one config (its file ``workloads/<row>.json``: the workload and the pinned
-  :class:`RowEngine`), the done source a row of record must declare (``DONE_SOURCES``, :func:`done_source_refusal`: its public
-  cap), the dtype vocabulary (``DTYPES``), a row's target
-  card (:func:`target_card`, the card files'), the protocol-set grammar (``PROTOCOLS``, :func:`parse_protocols`), and :class:`EnginePin`, the pinned
-  engine record every engine is built from: model, full revision and checkpoint role, checked against
-  ``manifests/checkpoints.json``.
-* **How a stage runs.**  :class:`BuildConfig`, :class:`MatchConfig` and :class:`CommitConfig`: defaults in code,
-  overrides from flags or the environment of ``verity-vllm row``.
-* **Where it runs.**  :class:`RunEnv`: interpreters, caches and roots.  ``pipeline/cli.py`` fills it from flags and the
-  environment (the machine-path defaults live there); it is recorded as telemetry and never hashed.
-"""
+"""A row's typed configuration: :class:`RowConfig`, its file ``workloads/<row>.json`` (the workload and the pinned
+:class:`RowEngine`), the done source a row of record must declare (``DONE_SOURCES``, :func:`done_source_refusal`: its public
+cap), the dtype vocabulary (``DTYPES``) and the rows of record (``RECORDS``, :func:`rows_of_record`)."""
 from __future__ import annotations
 
 import json
