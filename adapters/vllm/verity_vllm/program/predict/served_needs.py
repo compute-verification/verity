@@ -1,38 +1,37 @@
-"""What the served DeepSeek-sparse-attention engine calls for one step under MTP drafting, its decoding requests' and its prompts'
-chunks alike, counted from the advice alone: each Definition by id with its calls, as the fold binds the engine's logged calls
-(`observe.fold.patterns`), and where a step is past what this counts, the refusal in its place (`Need.gap`).
+"""What the engine calls for one step at one rank, counted from the advice alone by walking the model description's blocks:
+each Definition by id with its calls, as the fold binds the engine's logged calls (`observe.fold.patterns`), and where a step
+is past what this counts, the refusal in its place (`Need.gap`).
 
-The engine is stock vLLM's recipe at one rank or a tensor-parallel rank: the fp8 latent cache read by the TRT-LLM-gen sparse MLA,
-TRT-LLM-gen's ragged MHA for prompts' chunks whose rows all have at most TOPK keys, DeepGEMM's block-FP8 linears, FlashInfer's
-TRT-LLM MoE and, past one rank, its fused all-reduce norm at the launches FlashInfer takes, cuBLAS's bf16 GEMMs at the device
-pin's routes, CUDA graphs, and MTP drafting of ``k`` tokens (vLLM's padded proposer, `observe.fold.patterns.draft`).  Over a
-quantized cache vLLM has no masked MHA (its ``_is_masked_mha_available``), so a prompt's chunk with a row past TOPK keys runs the
-sparse MLA.  A step runs three kinds of forward pass:
-
-- the target model over the step's rows, its row-wise kernels at the step's launch;
-- the draft layer's first pass over the same rows at the same launch, with its own indexer;
-- k - 1 further draft passes over one row a request, launched at the capture size covering the requests, each reusing the
-  selection its first pass made for the row it continues from (the request's last kept row, a prompt chunk's last row), so it
-  computes no indexer.
+A step runs the target model over the step's rows, its row-wise kernels at the step's launch, and, where the engine drafts
+``k`` tokens with the model's MTP layer (vLLM's padded proposer, `observe.fold.patterns.draft`), the draft layer's first pass
+over the same rows at the same launch and k - 1 further draft passes over one row a request, launched at the capture size
+covering the requests.  Each block's kernels are the ones the target's dispatch rows name at the engine's mode: under batch
+invariance the eager launch at one rank (grouped-query attention's), at vLLM's served defaults stock vLLM's recipe for sparse
+latent attention at one rank or a tensor-parallel rank: the fp8 latent cache read by the TRT-LLM-gen sparse MLA, TRT-LLM-gen's
+ragged MHA for prompts' chunks whose rows all have at most TOPK keys, DeepGEMM's block-FP8 linears, FlashInfer's TRT-LLM MoE
+and, past one rank, its fused all-reduce norm at the launches FlashInfer takes, cuBLAS's bf16 GEMMs at the device pin's
+routes, and CUDA graphs.  Over a quantized cache vLLM has no masked MHA (its ``_is_masked_mha_available``), so a prompt's
+chunk with a row past TOPK keys runs the sparse MLA.  A later draft pass reuses the selection its first pass made for the row
+it continues from (the request's last kept row, a prompt chunk's last row), so it computes no indexer.
 
 A row-wise kernel counts its launch's rows, padding included, but attention, its indexer, the norms fused into them, the fused
 all-reduce norm and the draft layer's embedding count the pass's own rows; a route that depends on a launch reads the launch.
 The target's embedding counts its launch and its all-reduce the step's rows, as the fold states them; at one rank the embedding
-reads the whole table, fused with layer 0's input norm, each layer's residual norms are the fused add and norm of its launch, and
-no collective runs.  The logits rows are a drafting request's rows and one row of any other; each draft pass selects one token a
-request.
+reads the whole table, fused with layer 0's input norm where the model fuses it, each layer's residual norms are the fused add
+and norm of its launch, and no collective runs.  The logits rows are a drafting request's rows and one row of any other; each
+draft pass selects one token a request.
 """
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from verity.circuits.defs import bind
 
-from verity_vllm.engine.profiles.model_description import MLP, MoE, SparseMLA, describe
+from verity_vllm.engine.profiles.model_description import MLP, Attention, Layer, ModelDescription, MoE, SparseMLA, describe
 from verity_vllm.program.frontend import targets
 from verity_vllm.program.frontend.target_profile import TargetProfile
 
@@ -113,11 +112,12 @@ class Request:
 @dataclass(frozen=True)
 class _Pass:
     """One forward pass of a step: its launch ``M`` and ``n`` rows, the key counts of the rows its sparse MLA reads (``sparse``),
-    and each dense prefill's (context, rows)."""
+    each dense prefill's (context, rows), and each request's (start, rows)."""
     M: int
     n: int
     sparse: tuple[int | range, ...]
     dense: tuple[tuple[int, int], ...]
+    requests: tuple[tuple[int, int], ...] = ()
 
 
 def capture_sizes(k: int, max_num_seqs: int, max_num_batched_tokens: int, largest: int = 1024) -> tuple[int, ...]:
@@ -169,39 +169,91 @@ def step_requests(record: Mapping[str, Any], previous: Mapping[str, Any] | None,
 
 
 class ServedNeeds:
-    """The served engine's needs at one rank (``rank`` of ``world``) for checkpoint ``hf_config`` on ``target``, its CUDA graphs
-    captured at ``capture_sizes`` and drafting ``k`` tokens.  The fused all-reduce norm binds the captured all-reduce routes of
-    the target's device, as the fold does for a record whose header declares the target and carries no device document
-    (`patterns.collectives.capture_device`).  Past one rank the embedding's all-reduce is the plain `AllReduce_v2`, as the fold
-    binds it for a record that states no all-reduce settings (`patterns.collectives.allreduce_settings`)."""
+    """The needs of the model's blocks at one rank (``rank`` of ``world``) of checkpoint ``hf_config`` (or its description) on
+    ``target``: each layer's attention and feed-forward block in order, its kernels the target's dispatch rows name at the
+    engine's mode, the launches padded to ``capture_sizes`` (none: eager) and, drafting ``k`` tokens, the draft layer's passes.
+    A block it does not count is refused at construction (`Unexpressible`).  The fused all-reduce norm binds the captured
+    all-reduce routes of the target's device, as the fold does for a record whose header declares the target and carries no
+    device document (`patterns.collectives.capture_device`).  Past one rank the embedding's all-reduce is the plain
+    `AllReduce_v2`, as the fold binds it for a record that states no all-reduce settings (`patterns.collectives.allreduce_settings`)."""
 
-    def __init__(self, hf_config: Mapping[str, Any], *, world: int, rank: int, target: TargetProfile, capture_sizes: Sequence[int],
-                 k: int) -> None:
-        d = describe(hf_config)
-        a, moe = d.layers[0].attention, next((layer.ffn for layer in d.layers if isinstance(layer.ffn, MoE)), None)
-        dense = next((layer.ffn for layer in d.layers if isinstance(layer.ffn, MLP)), None)
-        if (not all(isinstance(layer.attention, SparseMLA) for layer in d.layers) or not isinstance(a, SparseMLA) or moe is None
-                or dense is None):
-            raise Unexpressible(f"vocabulary cannot express: {d.model_type} (the served engine's attention is sparse latent attention "
-                                "beside routed experts)")
-        self.world, self.rank, self.k, self.tp = int(world), int(rank), int(k), target
+    def __init__(self, hf_config: Mapping[str, Any] | ModelDescription, *, world: int, rank: int, target: TargetProfile,
+                 capture_sizes: Sequence[int] = (), k: int = 0) -> None:
+        d = hf_config if isinstance(hf_config, ModelDescription) else describe(hf_config)
+        self.d, self.world, self.rank, self.k, self.tp = d, int(world), int(rank), int(k), target
         self.capture_sizes = tuple(sorted(int(s) for s in capture_sizes))
-        self.H, self.V, self.EPS = d.H, d.V, d.EPS
-        self.NL, self.dense = d.NL, d.first_moe
-        self.indexer_layers = frozenset(L for L, layer in enumerate(d.layers) if layer.attention.indexer.own)
-        self.NH = a.NH // self.world
-        self.QL, self.KVL, self.R, self.NOPE, self.VH = a.QL, a.KVL, a.R, a.NOPE, a.VH
-        self.IH, self.ID = a.indexer.heads, a.indexer.dim
-        self.E, self.TOPK_E, self.RSF = moe.E, moe.topk, moe.scale
-        self.I, self.SI = dense.width // self.world, moe.width // self.world
-        if a.indexer.topk != TOPK:
-            raise Unexpressible(f"vocabulary cannot express: an indexer top-k of {a.indexer.topk} (the served sparse MLA's is {TOPK})")
-        if len(d.draft) != 1:
-            raise Unexpressible(f"vocabulary cannot express: {len(d.draft)} MTP layers (the draft layer is one)")
+        self.H, self.V, self.EPS, self.NL = d.H, d.V, d.EPS, d.NL
         self.VS = self.V // self.world
+        self.mla: SparseMLA | None = None
+        self.moe: MoE | None = None
+        self.mlp: MLP | None = None
+        for layer in (*d.layers, *(d.draft if self.k else ())):
+            self._take(layer)
+        self._refuse_model()
         self.dot = targets.tensor_core_dot(target)
         self._memo: dict[tuple, Need] = {}
         self._rows: dict[object, dict] = {}
+
+    def _take(self, layer: Layer) -> None:
+        """Hold ``layer``'s blocks at this rank, refusing one this does not count."""
+        a, ffn, tp = layer.attention, layer.ffn, self.tp
+        if layer.norms != 2 or layer.parallel:
+            raise Unexpressible(f"vocabulary cannot express: {self.d.model_type} with "
+                                + ("a parallel residual" if layer.parallel else f"{layer.norms} norms a layer"))
+        if isinstance(a, SparseMLA):
+            if a.indexer.topk != TOPK:
+                raise Unexpressible(f"vocabulary cannot express: an indexer top-k of {a.indexer.topk} (the served sparse MLA's is {TOPK})")
+            if not self.k:
+                raise Unexpressible("vocabulary cannot express: sparse latent attention but under the served engine drafting with its "
+                                    "MTP layer")
+            if len(self.d.draft) != 1:
+                raise Unexpressible(f"vocabulary cannot express: {len(self.d.draft)} MTP layers (the draft layer is one)")
+            self.mla = self._one(self.mla, replace(a, NH=a.NH // self.world, indexer=replace(a.indexer, own=True)))
+        else:
+            other = [f for f, on in (
+                ("attention biases", a.bias), ("a per-head q/k norm", a.qk_norm), ("a sliding window", a.window is not None),
+                ("attention logit softcapping", a.softcap is not None), ("a query scalar", a.scale is not None),
+                ("a q/k/v clip", a.clip is not None), ("a partial rotary width", a.rotary != a.D)) if on]
+            if other:
+                raise Unexpressible(f"vocabulary cannot express: {self.d.model_type} with " + ", ".join(other))
+            if self.world != 1:
+                raise Unexpressible(f"vocabulary cannot express: grouped-query attention at {self.world} ranks (one rank)")
+            if not tp.batch_invariant:
+                raise Unexpressible("vocabulary cannot express: grouped-query attention under vLLM's default kernels (batch-invariant only)")
+        if isinstance(ffn, MoE):
+            if tp.batch_invariant:
+                raise Unexpressible("vocabulary cannot express: routed experts under batch invariance")
+            self.moe = self._one(self.moe, replace(ffn, width=ffn.width // self.world))
+        else:
+            if ffn.act != "silu" or ffn.bias:
+                raise Unexpressible(f"vocabulary cannot express: an MLP of activation {ffn.act!r}" + (" with biases" if ffn.bias else ""))
+            self.mlp = self._one(self.mlp, replace(ffn, width=ffn.width // self.world))
+
+    def _one(self, held: Any, block: Any) -> Any:
+        if held is not None and held != block:
+            raise Unexpressible(f"vocabulary cannot express: {self.d.model_type} with layers of {held} and of {block}")
+        return block
+
+    def _refuse_model(self) -> None:
+        d = self.d
+        other = [f for f, on in ((f"norm {d.norm!r}", d.norm != "rms"), ("a scaled embedding", d.embed_scale),
+                                 ("final logit softcapping", d.logit_softcap is not None),
+                                 (f"{d.weights} weights", d.weights == "int8" or d.weights != "bf16" and self.tp.batch_invariant)) if on]
+        if other:
+            raise Unexpressible(f"vocabulary cannot express: {d.model_type} with " + ", ".join(other))
+
+    @property
+    def indexer_layers(self) -> frozenset[int]:
+        """The layers whose sparse attention computes its own selection."""
+        return frozenset(L for L, layer in enumerate(self.d.layers) if isinstance(layer.attention, SparseMLA) and layer.attention.indexer.own)
+
+    def _spec(self, make: Any, *args: Any, **kw: Any) -> Need:
+        """The Need of ``make(self.tp, *args, **kw)``, a `targets` spec of the target's dispatch rows."""
+        key = (make, args, tuple(sorted(kw.items())))
+        if key not in self._memo:
+            f = make(self.tp, *args, **kw)
+            self._memo[key] = Need(f.name, f.id)
+        return self._memo[key]
 
     def _bind(self, fn: Any, **statics: object) -> Need:
         key = (fn, tuple(sorted(statics.items(), key=lambda kv: kv[0])))
@@ -224,11 +276,13 @@ class ServedNeeds:
         return min(fits) if fits else int(tokens)
 
     def step(self, requests: Sequence[Request], launch: int) -> Counter[Need]:
-        """One step at this rank -> each Need with its calls; ``launch`` is the step's launch (`launch`).  A request of more rows
-        than the drafting width (k + 1: a prompt's chunk, a resume) is a prefill; the step's prefills run dense MHA where each
-        of their rows has at most TOPK keys, and every other row sparse MLA.  A step whose prefills this does not count
-        (`_refusal`) is refused, one gap a prefill, and counts nothing else, for every launch-wide count reads their rows."""
-        prefills = [r for r in requests if r.rows > self.k + 1]
+        """One step at this rank -> each Need with its calls; ``launch`` is the step's launch (`launch`).  The target model's pass
+        and each draft pass run every layer's blocks at their launch; then come each row's own calls of every layer of a pass,
+        alike in every layer, counted once a pass; then the head.  Under sparse latent attention a request of more rows than the
+        drafting width (k + 1: a prompt's chunk, a resume) is a prefill, which runs dense MHA where each of the step's prefill
+        rows has at most TOPK keys and sparse MLA otherwise; a step whose prefills this does not count (`_refusal`) is refused,
+        one gap a prefill, and counts nothing else, for every launch-wide count reads their rows."""
+        prefills = [r for r in requests if r.rows > self.k + 1] if self.mla else []
         refused = self._refusal(prefills)
         if refused:
             return refused
@@ -245,19 +299,26 @@ class ServedNeeds:
         M, R, q = int(launch), sum(r.rows for r in requests), len(requests)
         keys = tuple(r.start + i + 1 for r in requests for i in range(r.rows))
         sparse = tuple(r.start + i + 1 for r in requests if r.rows <= self.k + 1 for i in range(r.rows)) if dense else keys
-        first = _Pass(M, R, sparse, tuple((r.start, r.rows) for r in prefills) if dense else ())
-        later = _Pass(self.launch(q), q, tuple(self._continued(r) for r in requests), ())
-
+        first = _Pass(M, R, sparse, tuple((r.start, r.rows) for r in prefills) if dense else (), tuple((r.start, r.rows) for r in requests))
         add([*self._embed(M, R), (self._first_norm(M), M)])
-        for (moe, indexer), times in Counter((self.dense <= L, L in self.indexer_layers) for L in range(self.NL)).items():
-            add(self._layer(first, moe=moe, indexer=indexer), times)
-        add(self._draft_pass(first, indexer=True))
-        add(self._draft_pass(later, indexer=False), self.k - 1)
-        # each row's calls, alike in every layer of a pass, counted once a pass: vLLM's indexer scores nothing in a step of
-        # dense prefills alone, and the draft layer's scores every row, whose selection its later passes read
-        add(self._scores(keys), (len(self.indexer_layers) if sparse or not dense else 0) + 1)
-        add(self._sparse(first.sparse, indexer=True) + self._ragged(first.dense), self.NL + 1)
-        add(self._sparse(later.sparse, indexer=False), self.k - 1)
+        for layer, times in Counter(self.d.layers).items():
+            add(self._layer(first, layer, own=True), times)
+        draft = self.d.draft if self.k else ()
+        if draft:
+            later = _Pass(self.launch(q), q, tuple(self._continued(r) for r in requests), ())
+            for layer in draft:
+                add(self._draft_pass(first, layer, own=True))
+                add(self._draft_pass(later, layer, own=False), self.k - 1)
+        for attention, times in Counter(layer.attention for layer in self.d.layers).items():
+            if isinstance(attention, Attention):
+                add(self._gqa_rows(first, attention), times)
+        if self.mla is not None:
+            # vLLM's indexer scores nothing in a step of dense prefills alone, and the draft layer's scores every row, whose
+            # selection its later passes read
+            add(self._scores(keys), (len(self.indexer_layers) if sparse or not dense else 0) + len(draft))
+            add(self._sparse(first.sparse, indexer=True) + self._ragged(first.dense), self.NL + len(draft))
+            if draft:
+                add(self._sparse(later.sparse, indexer=False), self.k - 1)
         add(self._head(requests))
         return need
 
@@ -275,15 +336,15 @@ class ServedNeeds:
         from verity_vllm.definitions.registry.ragged_mha_trtllm import (
             RAGGED_MHA_TRTLLM_GLM53 as G,
         )
-        if not prefills:
+        if not prefills or self.mla is None:
             return Counter()
-        ctx, why = any(r.start for r in prefills), None
+        a, ctx, why = self.mla, any(r.start for r in prefills), None
         if max(r.start + r.rows for r in prefills) > TOPK:
             return Counter()
         if ctx and not all(r.start for r in prefills):
             route, why = "dsa-dense-prefill", "dense prefills of which some have context and some none"
-        elif (G["NH"], G["DN"], G["DR"], G["DV"]) != (self.NH, self.NOPE, self.R, self.VH):
-            route, why = "dsa-dense-prefill", f"dense MHA at {self.NH} heads of {self.NOPE} + {self.R}, v {self.VH}, not the ragged MHA's"
+        elif (G["NH"], G["DN"], G["DR"], G["DV"]) != (a.NH, a.NOPE, a.R, a.VH):
+            route, why = "dsa-dense-prefill", f"dense MHA at {a.NH} heads of {a.NOPE} + {a.R}, v {a.VH}, not the ragged MHA's"
         else:
             route, why = "dsa-dense-prefill", targets.kernel_refusal(self.tp, "dense_mha_prefill", "trtllm_ragged")
         if why is None:
@@ -306,12 +367,12 @@ class ServedNeeds:
         return [(self.shard(), rows), (Need(f.name, f.id), reduced)]
 
     def _rmsnorm(self, M: int) -> Need:
-        from verity_vllm.definitions.registry import cuda_rmsnorm as C
-        return self._bind(C.RMSNormCudaVector8, N=self.H, EPS=self.EPS, BLOCK=C.launch_block(M, self.H, fused=False))
+        return self._spec(targets.rmsnorm_spec, self.H, self.EPS, M)
 
     def _first_norm(self, M: int) -> Need:
-        """Layer 0's input norm at a launch of M: at one rank fused into the embedding's launch (`patterns.embedding.FusedEmbedNorm`)."""
-        if self.world > 1:
+        """Layer 0's input norm at a launch of M: at one rank, where the model fuses it, into the embedding's launch
+        (`patterns.embedding.FusedEmbedNorm`)."""
+        if self.world > 1 or not self.d.fused_embed_norm:
             return self._rmsnorm(M)
         from verity_vllm.definitions.registry.dsa_norm import TritonBlockRMSNorm
         block = 1 << (self.H - 1).bit_length()
@@ -319,44 +380,67 @@ class ServedNeeds:
             return Need("fused-embed-norm", _id("embed-norm", N=self.H, BLOCK=block), "no recorded num_warps at this block", "at other statics")
         return self._bind(TritonBlockRMSNorm, N=self.H, BLOCK=block, WARPS=EMBED_NORM_WARPS[block], EPS=self.EPS)
 
-    def _draft_pass(self, p: _Pass, *, indexer: bool) -> list[tuple[Need, int]]:
-        """One pass of the draft layer ``p``: its embedding and eh-norm of the pass's rows, eh_proj and the input norm at its
-        launch, and its decoder layer."""
+    def _draft_pass(self, p: _Pass, layer: Layer, *, own: bool) -> list[tuple[Need, int]]:
+        """One pass of the draft ``layer`` over ``p``: its embedding and eh-norm of the pass's rows, eh_proj and the input norm
+        at its launch, and its decoder layer; ``own`` whether it computes its indexer (a later pass reuses its first's)."""
         from verity_vllm.definitions.registry import mtp_draft
         block = 1 << (self.H - 1).bit_length()
         return [*self._embed(p.n, p.n),
                 (self._bind(mtp_draft.MtpEhNorm, H=self.H, BLOCK=block, WARPS=EH_NORM_WARPS, EPS=self.EPS), p.n),
-                (self._cublas(p.M, 2 * self.H, self.H), p.M), (self._rmsnorm(p.M), p.M),
-                *self._layer(p, moe=True, indexer=indexer)]
+                *self._linear(p.M, 2 * self.H, self.H, "bf16"), (self._rmsnorm(p.M), p.M), *self._layer(p, layer, own=own)]
 
-    def _layer(self, p: _Pass, *, moe: bool, indexer: bool) -> list[tuple[Need, int]]:
-        """A decoder layer over pass ``p``'s rows but each row's own calls (`_scores`, `_sparse`, `_ragged`); ``indexer`` is
-        whether it computes its indexer (a later draft pass reuses its first pass's selection, an IndexShare layer its indexer
-        layer's)."""
-        return self._attention(p, indexer) + self._fused_norm(p.M, p.n) + (self._moe(p.M) if moe else self._mlp(p.M))
+    def _layer(self, p: _Pass, layer: Layer, *, own: bool) -> list[tuple[Need, int]]:
+        """A decoder layer over pass ``p``'s rows but each row's own calls (`_gqa_rows`, `_scores`, `_sparse`, `_ragged`); ``own``
+        False where a later draft pass reuses its first pass's selection."""
+        a = layer.attention
+        attention = self._attention(p, own and a.indexer.own) if isinstance(a, SparseMLA) else self._gqa(p, a)
+        return attention + self._fused_norm(p.M, p.n) + (self._moe(p.M) if isinstance(layer.ffn, MoE) else self._mlp(p.M))
+
+    def _linear(self, M: int, K: int, N: int, fmt: str | None = None) -> list[tuple[Need, int]]:
+        """A linear of M rows over [N, K] in ``fmt`` (None: the model's weights): block-FP8, or bf16 at the target's mode."""
+        if (fmt or self.d.weights) != "bf16":
+            return self._fp8_linear(M, K, N)
+        return [(self._spec(targets.gemm_spec, K, N) if self.tp.batch_invariant else self._cublas(M, K, N), M)]
+
+    def _gqa(self, p: _Pass, a: Attention) -> list[tuple[Need, int]]:
+        """Grouped-query attention over pass ``p`` but each row's own call (`_gqa_rows`): the q/k/v projection, the rotation of
+        each row's query and key heads and the output projection."""
+        from verity_vllm.definitions.registry import b1
+        return [*self._linear(p.M, self.H, (a.NH + 2 * a.KVH) * a.D), (self._bind(b1.RoPE, NHEADS=a.NH, D=a.D), p.n),
+                (self._bind(b1.RoPE, NHEADS=a.KVH, D=a.D), p.n), *self._linear(p.M, a.NH * a.D, self.H)]
+
+    def _gqa_rows(self, p: _Pass, a: Attention) -> list[tuple[Need, int]]:
+        """Each row's attention over its keys, at the launch's statics."""
+        seqlen_q = max((n for _, n in p.requests), default=0)
+        return [(self._spec(targets.attention_spec, start + i + 1, a.NH, a.KVH, a.D, seqlen_q, i, n), 1)
+                for start, n in p.requests for i in range(n)]
 
     def _fp8_linear(self, M: int, K: int, N: int) -> list[tuple[Need, int]]:
         from verity_vllm.definitions.registry import deepgemm as DG
         return [(self._bind(DG.Fp8GroupQuantUe8m0Byte, K=K), M), (self._bind(DG.ScaledMmMxf8Rows, K=K, N=N), M)]
 
     def _attention(self, p: _Pass, indexer: bool) -> list[tuple[Need, int]]:
-        """A layer's attention over pass ``p`` but each row's own calls: the projections at its launch, the latent row, the query
-        and the indexer's projections of each row, the absorbed values of the rows sparse MLA reads, and its dense prefills'
-        calls of the pass's rows."""
+        """A layer's sparse latent attention over pass ``p`` but each row's own calls: the projections at its launch, the latent
+        row, the query and the indexer's projections of each row, the absorbed values of the rows sparse MLA reads, and its dense
+        prefills' calls of the pass's rows."""
         from verity_vllm.definitions.registry import dsa, dsa_ds_mla, dsa_e4m3
         from verity_vllm.definitions.registry.dsa_norm import DsaRMSNorm
-        NH, KVL, R, M, n = self.NH, self.KVL, self.R, p.M, p.n
-        out = [*self._fp8_linear(M, self.H, self.QL + KVL + R), *self._fp8_linear(M, self.QL, NH * (self.NOPE + R)),
-               *self._fp8_linear(M, NH * self.VH, self.H),
-               (self._kind("batched_gemm", B=NH, K=self.NOPE, N=KVL, DOT=self.dot), M),
-               (self._bind(DsaRMSNorm, N=self.QL, EPS=self.EPS), n), (self._bind(dsa_ds_mla.DsaLatentRowFp8, KVL=KVL, R=R, EPS=self.EPS), n),
+        a, M, n = self._mla(), p.M, p.n
+        NH, KVL, R, ix = a.NH, a.KVL, a.R, a.indexer
+        out = [*self._linear(M, self.H, a.QL + KVL + R), *self._linear(M, a.QL, NH * (a.NOPE + R)), *self._linear(M, NH * a.VH, self.H),
+               (self._kind("batched_gemm", B=NH, K=a.NOPE, N=KVL, DOT=self.dot), M),
+               (self._bind(DsaRMSNorm, N=a.QL, EPS=self.EPS), n), (self._bind(dsa_ds_mla.DsaLatentRowFp8, KVL=KVL, R=R, EPS=self.EPS), n),
                (self._bind(dsa_e4m3.DsaMqaQCuteDsl, NH=NH, NOPE=KVL, R=R, SCALE=Q_SCALE), n),
-               (self._kind("batched_gemm", B=NH, K=KVL, N=self.VH, DOT=self.dot), len(p.sparse))]
+               (self._kind("batched_gemm", B=NH, K=KVL, N=a.VH, DOT=self.dot), len(p.sparse))]
         if indexer:
-            out += [*self._fp8_linear(M, self.QL, self.IH * self.ID), (self._cublas(M, self.H, self.ID + self.IH), M),
-                    (self._bind(dsa.DsaIndexerKRow, D=self.ID, ROPE=R, EPS=INDEXER_K_EPS), n),
-                    (self._bind(dsa_e4m3.DsaIndexerQCuteDsl, H=self.IH, D=self.ID, ROPE=R), n)]
+            out += [*self._linear(M, a.QL, ix.heads * ix.dim), *self._linear(M, self.H, ix.dim + ix.heads, "bf16"),
+                    (self._bind(dsa.DsaIndexerKRow, D=ix.dim, ROPE=R, EPS=INDEXER_K_EPS), n),
+                    (self._bind(dsa_e4m3.DsaIndexerQCuteDsl, H=ix.heads, D=ix.dim, ROPE=R), n)]
         return out + self._dense(p) if p.dense else out
+
+    def _mla(self) -> SparseMLA:
+        assert self.mla is not None
+        return self.mla
 
     def _scores(self, keys: tuple[int, ...]) -> list[tuple[Need, int]]:
         """The indexer's logits and top-k of rows of ``keys`` keys each: a row past TOPK selects its top-k at its class (its mask
@@ -367,7 +451,7 @@ class ServedNeeds:
             calls = memo.get(T)
             if calls is None:
                 N = long_row_keys(T, TOPK) if T > TOPK else 0
-                calls = memo[T] = (self._bind(dsa.DsaMqaLogitsBlackwell, N=T, H=self.IH, D=self.ID), *(
+                calls = memo[T] = (self._bind(dsa.DsaMqaLogitsBlackwell, N=T, H=self._mla().indexer.heads, D=self._mla().indexer.dim), *(
                     (self._bind(dsa_topk_mask.DsaTopKRow, N=T, TOPK=TOPK), self._bind(dsa_topk_mask.DsaTopKMask, N=N, TOPK=TOPK),
                      self._bind(dsa_topk_mask.DsaButterflySettings, N=N, K=TOPK)) if N else (self._bind(dsa.DsaTopKShortRow, TOPK=TOPK),)))
             out += [(nd, 1) for nd in calls]
@@ -386,7 +470,7 @@ class ServedNeeds:
         if not keys:
             return []
         NS = ctas_kv(len(keys), sms=int(self.tp.num_sms), max_seq_len=TOPK, top_k=TOPK)
-        W, memo, out = self.KVL + self.R, self._rows.setdefault(("sparse", NS), {}), []
+        W, memo, out = self._mla().KVL + self._mla().R, self._rows.setdefault(("sparse", NS), {}), []
         for T in keys:
             if isinstance(T, range):
                 out += self._unstated_keys(T, NS, indexer)
@@ -410,11 +494,12 @@ class ServedNeeds:
             Fp8KvDequantRow,
             Fp8StaticQuantCudaRow,
         )
-        NH, KVL, R, S = self.NH, self.KVL, self.R, len(p.sparse)
-        out = [(self._bind(RoPEHeadGptJV2, D=R), NH * p.n), *self._fp8_linear(sum(rows for _, rows in p.dense), KVL, NH * (self.NOPE + self.VH)),
+        a, S = self._mla(), len(p.sparse)
+        NH, KVL, R = a.NH, a.KVL, a.R
+        out = [(self._bind(RoPEHeadGptJV2, D=R), NH * p.n), *self._linear(sum(rows for _, rows in p.dense), KVL, NH * (a.NOPE + a.VH)),
                (self._bind(Fp8KvDequantRow, N=KVL + R), sum(C for C, _ in p.dense))]
         if S:
-            out += [(self._kind("batched_gemm", B=NH, K=self.NOPE, N=KVL, DOT=self.dot), S),
+            out += [(self._kind("batched_gemm", B=NH, K=a.NOPE, N=KVL, DOT=self.dot), S),
                     (self._bind(Fp8StaticQuantCudaRow, N=NH * (KVL + R)), S)]
         return out
 
@@ -480,7 +565,7 @@ class ServedNeeds:
         memo = self._rows.setdefault("router", {})
         if M in memo:
             return memo[M]
-        K, N = self.H, self.E
+        K, N = self.H, self._moe_block().E
         tier, st = targets.router_gemm_tier(self.tp, M, K, N)
         if tier == "cublas":
             # a shape with captured f32out routes of its own is a direct call, else `GateLinear`'s cuBLAS tier
@@ -499,9 +584,8 @@ class ServedNeeds:
         refused unless they name one.  A larger launch is the all-reduce of the n rows, then the fused add and norm of the
         launch's."""
         from verity_vllm.definitions.registry import b1_tp2
-        from verity_vllm.definitions.registry import cuda_rmsnorm as C
         from verity_vllm.definitions.registry import tp_allreduce as AR
-        add_norm = self._bind(C.RMSNormFusedCudaVector8, N=self.H, EPS=self.EPS, BLOCK=C.launch_block(M, self.H, fused=True))
+        add_norm = self._spec(targets.rmsnorm_fused_spec, self.H, self.EPS, M=M)
         if self.world == 1:
             return [(add_norm, 2 * M)]
         if AR.fused_max_tokens(self.H, self.world, (self.tp.compute_capability, self.tp.num_sms)) >= M:
@@ -522,16 +606,22 @@ class ServedNeeds:
         defn, statics = bound.pop()
         return self._bind(defn, **dict(statics))
 
+    def _moe_block(self) -> MoE:
+        assert self.moe is not None
+        return self.moe
+
     def _moe(self, M: int) -> list[tuple[Need, int]]:
         from verity_vllm.definitions.registry import b1, trtllm_moe_routed
         from verity_vllm.definitions.registry import deepgemm as DG
-        return [(self._router(M), M),
-                (self._bind(trtllm_moe_routed.MoeFfnTrtllm, E=self.E, TOPK=self.TOPK_E, SCALE=self.RSF, H=self.H, I=self.SI), M),
-                (self._bind(DG.Fp8GroupQuantUe8m0, K=self.H, G=128), M), *self._fp8_linear(M, self.H, 2 * self.SI),
-                (self._kind("silu_mul", I=self.SI), M), *self._fp8_linear(M, self.SI, self.H), (self._bind(b1.ResidualAdd, N=self.H), M)]
+        e = self._moe_block()
+        return [(self._router(M), M), (self._bind(trtllm_moe_routed.MoeFfnTrtllm, E=e.E, TOPK=e.topk, SCALE=e.scale, H=self.H, I=e.width), M),
+                (self._bind(DG.Fp8GroupQuantUe8m0, K=self.H, G=128), M), *self._fp8_linear(M, self.H, 2 * e.width),
+                (self._kind("silu_mul", I=e.width), M), *self._fp8_linear(M, e.width, self.H), (self._bind(b1.ResidualAdd, N=self.H), M)]
 
     def _mlp(self, M: int) -> list[tuple[Need, int]]:
-        return [*self._fp8_linear(M, self.H, 2 * self.I), (self._kind("silu_mul", I=self.I), M), *self._fp8_linear(M, self.I, self.H)]
+        assert self.mlp is not None
+        w = self.mlp.width
+        return [*self._linear(M, self.H, 2 * w), (self._kind("silu_mul", I=w), M), *self._linear(M, w, self.H)]
 
     def _head(self, requests: Sequence[Request]) -> list[tuple[Need, int]]:
         """The LM head, gather and token select of the target's logits rows and of each draft pass's one row a request, and the
@@ -540,14 +630,16 @@ class ServedNeeds:
         q, k = len(requests), self.k
         logits = sum(r.drafts + 1 for r in requests)
         select = self._bind(b1.TokenSelect, V=self.V)
-        out = [(self._cublas(logits, self.H, self.VS), logits), (self._cublas(q, self.H, self.VS), k * q), (select, k * q)]
+        out = self._linear(logits, self.H, self.VS, "bf16")
+        if k:
+            out += [(nd, k * q) for nd, _ in self._linear(q, self.H, self.VS, "bf16")] + [(select, k * q)]
         if self.world > 1:
             gather = b1_tp2.all_gather(self.world, self.VS)
             out.append((Need(gather.name, gather.id), logits + k * q))
         for r in requests:
             if not r.greedy:
-                out.append((Need("token-select", _id("select-sampled", V=self.V, DRAFTS=r.drafts), "sampling under drafting", "no"),
-                            r.drafts + 1))
+                out.append((Need("token-select", _id("select-sampled", V=self.V, DRAFTS=r.drafts), "sampling under drafting", "no") if k else
+                            Need("token-select", _id("select-sampled", V=self.V), "sampling other than greedy", "no"), r.drafts + 1))
                 continue
             out.append((select, r.drafts + 1))
             if r.drafts:

@@ -254,7 +254,7 @@ def _decoder(cfg: Mapping[str, Any], C: Mapping[str, Any]) -> dict[str, Any]:
     def attention(L: int) -> Attention:
         windowed = window is not None and (types[L] == "sliding_attention" if types else not even or L % 2 == 0)
         return Attention(int(C["NH"]), int(C["KVH"]), int(C["D"]), rotary_dim(dict(C)), bool(C["BIAS"]), bool(C.get("QK_NORM")),
-                         int(window) if windowed else None, None if softcap is None else float(softcap),
+                         int(window) if window is not None and windowed else None, None if softcap is None else float(softcap),
                          None if scalar is None else float(scalar), C.get("CLIP_QKV"))
     if C.get("NUM_EXPERTS"):
         ffn: MLP | MoE = MoE(int(C["NUM_EXPERTS"]), int(C["TOPK"]), 1.0, int(C["I"]), int(C.get("SHARED_EXPERTS") or 0),
