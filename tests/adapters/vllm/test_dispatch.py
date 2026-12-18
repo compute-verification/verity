@@ -72,14 +72,11 @@ def test_every_key_a_bf16_kv_cache_needs_is_one_dispatch_states() -> None:
     assert set(needs(dataclasses.replace(c, kv_cache_dtype="bf16"), model)) <= set(KEYS)
 
 
-def test_the_supported_configuration_is_refused_for_the_pins_serving_cannot_arm(tmp_path: Path) -> None:
-    """Its DSA top-k names a pin no hook arms at its vLLM build: the adapter refuses before serving."""
+def test_the_supported_configuration_constructs_an_adapter(tmp_path: Path) -> None:
+    """Every pin its kernels name, the canonical DSA top-k's included, is one serving arms at its vLLM build."""
     c, _ = supported()
     (tmp_path / "config.json").write_bytes(GLM.read_bytes())
-    with pytest.raises(Refused) as e:
-        Adapter(c, tmp_path / "store", tmp_path, lambda h, conf: None, advice_bits=1)  # type: ignore[arg-type,return-value]
-    assert e.value.reason == "pin-missing"
-    assert e.value.detail.startswith("kernels name canonical-dsa-topk;")
+    Adapter(c, tmp_path / "store", tmp_path, lambda h, conf: None, advice_bits=1)  # type: ignore[arg-type,return-value]
 
 
 @pytest.mark.parametrize("name, world", [("GLM53", 1), ("GLM53", 8), ("LLAMA32_1B", 1), ("LLAMA32_1B", 2)])

@@ -30,13 +30,14 @@ def header(**edit: Any) -> A.Header:
               "devices": tuple(A.Device(name=c.card.drivers[0], capability=(major, minor), sms=c.card.sms)
                                for _ in range(c.world)),
               "mode": c.mode, "kv_cache_dtype": c.kv_cache_dtype, "drafting": c.drafting, "capture_sizes": c.capture_sizes,
-              "engine": dict(c.engine), "environment": dict(c.environment), "pins": PINS}
+              "engine": dict(c.engine), "environment": dict(c.environment), "pins": PINS,
+              "selectors": c.build.selectors}
     return A.Header(**(fields | edit))
 
 
 RECORDS: list[A.Record] = [
     header(),
-    header(drafting=None, capture_sizes=(), engine={}, environment={}, libraries={}, pins=()),
+    header(drafting=None, capture_sizes=(), engine={}, environment={}, libraries={}, pins=(), selectors=None),
     A.Arrive(request=0, before_step=0, prompt_tokens=40, sampling=A.Sampling.GREEDY, seed=None),
     A.Arrive(request=1, before_step=1, prompt_tokens=8, sampling=A.Sampling.RANDOM, seed=3),
     A.Arrive(request=2, before_step=1, prompt_tokens=8, sampling=A.Sampling.GREEDY, seed=0),
@@ -143,6 +144,7 @@ def device(**edit: Any) -> tuple[A.Device, ...]:
     ({"engine": {}}, "setting-mismatch"),
     ({"environment": {}}, "setting-mismatch"),
     ({"pins": PINS[1:]}, "pin-missing"),
+    ({"selectors": "0" * 128}, "build-mismatch"),
 ])
 def test_another_header_is_refused_by_name(edit: dict[str, Any], reason: str) -> None:
     with pytest.raises(Refused) as e:

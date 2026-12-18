@@ -42,7 +42,7 @@ def start(configuration: Configuration, store: Path, every_steps: int, environ: 
     """Arm ``configuration``'s pins and hook the engine core, which records its epochs in ``store`` with a boundary
     every ``every_steps`` steps; the returned function undoes both. An engine core refuses a device or build that is
     not the configuration's (`advice.served`)."""
-    disarm = pins.arm(configuration.build.vllm)
+    disarm = pins.arm(configuration.build.vllm, configuration.build.selectors, configuration.card.capability)
     recorder = _Recorder(configuration, store, every_steps, environ)
     restore = hooks.install(configuration.build.vllm, {
         "engine-core-add-request": recorder.around_add, "engine-core-step": recorder.around_step,

@@ -55,23 +55,28 @@ def versions(configuration: Configuration) -> Mapping[str, str]:
     return out
 
 
-def rank_facts(worker: Any, build: str) -> tuple[int, str, int, int, int, tuple[str, ...]]:
-    """In a worker, through the executor's ``collective_rpc``: its rank, its GPU's name, capability and SM count, and
-    the pins in force in its process."""
+def rank_facts(worker: Any, build: str) -> tuple[int, str, int, int, int, tuple[str, ...], str | None]:
+    """In a worker, through the executor's ``collective_rpc``: its rank, its GPU's name, capability and SM count, the
+    pins in force in its process and the canonical top-k selectors armed there (`pins.selectors`)."""
     import torch
 
     props = torch.cuda.get_device_properties(worker.device)
     return int(worker.rank), str(props.name), int(props.major), int(props.minor), int(props.multi_processor_count), \
-        pins.armed(build)
+        pins.armed(build), pins.selectors()
 
 
 def header(configuration: Configuration, core: EngineCore, environ: Mapping[str, str],
            built: Mapping[str, str]) -> Header:
     """The header of engine core ``core`` serving in this process: its build (``built``, `versions`), devices,
-    settings and environment as vLLM, the workers and ``environ`` report them, and the pins its workers have armed."""
+    settings and environment as vLLM, the workers and ``environ`` report them, and the pins and canonical top-k
+    selectors its workers have armed. Refused ``build-mismatch`` where the ranks armed different selectors."""
     vc = core.vllm_config
     ranks = sorted(core.model_executor.collective_rpc(rank_facts, args=(configuration.build.vllm,)))
     armed = set.intersection(*(set(r[5]) for r in ranks))
+    selectors = {r[6] for r in ranks}
+    if len(selectors) > 1:
+        raise Refused("build-mismatch", f"the ranks armed the canonical top-k selectors of sources "
+                                        f"{', '.join(sorted(map(str, selectors)))}")
     spec = vc.speculative_config
     if spec is not None and spec.method != "mtp":
         raise Refused("setting-mismatch", f"drafting by {spec.method}: the advice states only mtp")
@@ -80,7 +85,7 @@ def header(configuration: Configuration, core: EngineCore, environ: Mapping[str,
         configuration=configuration.name,
         vllm=built["vllm"],
         libraries={k: v for k, v in built.items() if k != "vllm"},
-        devices=tuple(Device(name=name, capability=(major, minor), sms=sms) for _, name, major, minor, sms, _ in ranks),
+        devices=tuple(Device(name=name, capability=(major, minor), sms=sms) for _, name, major, minor, sms, _, _ in ranks),
         mode=_mode(environ),
         kv_cache_dtype=_kv_format(vc),
         drafting=None if spec is None else Drafting(method="mtp", tokens=int(spec.num_speculative_tokens)),
@@ -88,7 +93,8 @@ def header(configuration: Configuration, core: EngineCore, environ: Mapping[str,
         else tuple(sorted(graphs.cudagraph_capture_sizes)),
         engine=engine_settings(core),
         environment={k: environ[k] for k in sorted({*configuration.environment, *pins.VARIABLES}) if k in environ},
-        pins=tuple(p.name for p in pins.PINS if p.name in armed))
+        pins=tuple(p.name for p in pins.PINS if p.name in armed),
+        selectors=selectors.pop())
 
 
 def engine_settings(core: EngineCore) -> Mapping[str, Setting]:

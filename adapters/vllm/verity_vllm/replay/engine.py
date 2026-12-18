@@ -84,7 +84,8 @@ class Engine:
         self._kept: tuple[Mapping[Moment, np.ndarray | Refused], ...] = ()
         self._vllm: dict[int, str] = {}
         self._number: dict[str, int] = {}
-        for rank, names in enumerate(self._each(_prepare, self._build)):
+        for rank, names in enumerate(self._each(_prepare, self._build, configuration.build.selectors,
+                                                 configuration.card.capability)):
             if missing := sorted(set(header.pins) - set(names)):
                 raise Refused("pin-missing", f"rank {rank}: {', '.join(missing)} not armed in the replay")
         self._scheduled: dict[int, tuple[int, int]] = {}
@@ -239,9 +240,9 @@ def _worker(run: Callable[..., Any]) -> Callable[..., tuple[int, Refused | None,
     return wrapped
 
 
-def _prepare_in(worker: Any, build: str) -> tuple[str, ...]:
-    """Arm the pins of ``build`` in this rank's process; those in force."""
-    pins.arm(build)
+def _prepare_in(worker: Any, build: str, selectors: str, capability: tuple[int, int]) -> tuple[str, ...]:
+    """Arm the pins of ``build`` in this rank's process (`pins.arm`); those in force."""
+    pins.arm(build, selectors, capability)
     return pins.armed(build)
 
 

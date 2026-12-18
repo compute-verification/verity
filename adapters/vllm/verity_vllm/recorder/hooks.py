@@ -35,6 +35,8 @@ _DSA = "vllm.models.deepseek_v32.attention"
 _RUNNER = "vllm.v1.worker.gpu.model_runner"
 _ATTENTION = "vllm.model_executor.layers.attention.attention"
 _MOE = "vllm.model_executor.layers.fused_moe.runner.moe_runner"
+# imports the extension that registers the `_C` ops, so its `torch.ops._C` holds them once it has run
+_CUDA = "vllm.platforms.cuda"
 
 
 def _at(role: str, module: str, attribute: str, kind: Literal["around", "pin", "phase", "entry", "reenter"]) -> HookSite:
@@ -54,6 +56,10 @@ SITES: tuple[HookSite, ...] = (
     _at("nccl-communicator", "vllm.distributed.device_communicators.pynccl", "PyNcclCommunicator.__init__", "pin"),
     _at("nccl-all-reduce", "vllm.distributed.device_communicators.cuda_communicator", "CudaCommunicator.all_reduce",
         "pin"),
+    _at("dsa-topk-prefill", _CUDA, "torch.ops._C.top_k_per_row_prefill", "pin"),
+    _at("dsa-topk-decode", _CUDA, "torch.ops._C.top_k_per_row_decode", "pin"),
+    _at("dsa-topk-persistent", _CUDA, "torch.ops._C.persistent_topk", "pin"),
+    _at("dsa-topk-cooperative", _CUDA, "torch.ops._C.cooperative_topk", "pin"),
     _at("dsa-norm-rope", _DSA, "fused_norm_rope", "pin"),
     _at("dsa-forward", _DSA, "DeepseekV32Attention.forward", "pin"),
     _at("dsa-eager", _DSA, "DeepseekV32Attention._sparse_indexer_and_attn", "pin"),

@@ -3,14 +3,20 @@
 from __future__ import annotations
 
 import contextvars
+import hashlib
+import importlib.util
 import inspect
+import json
 import os
+import sys
 import weakref
 from collections.abc import Callable, Iterable, Mapping
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 from ..errors import Refused
-from ..pins import PINS, Pin
+from ..pins import CANONICAL_DSA_TOPK, PINS, Pin
 from . import hooks
 
 
@@ -31,6 +37,14 @@ _BRANCH = "if forward_context.attn_metadata is None or self.use_pcp:"
 _GATHER = "topk_indices_buffer[:num_slots]"
 _PINNED = "verity_nccl_pinned"
 
+# the directory `build_ext.py --out` wrote: the canonical top-k selectors' builds, each entered in its manifest.json
+SELECTORS = "VERITY_VLLM_SELECTORS"
+SERVING_KERNELS = Path(__file__).resolve().parents[2] / "serving_kernels" / "dsa_topk"
+# each hook role of canonical-dsa-topk and the op of `torch.ops._C` it replaces
+_TOPK_OPS = {"dsa-topk-prefill": "top_k_per_row_prefill", "dsa-topk-decode": "top_k_per_row_decode",
+             "dsa-topk-persistent": "persistent_topk", "dsa-topk-cooperative": "cooperative_topk"}
+_armed_selectors: str | None = None
+
 
 def required(build: str) -> tuple[str, ...]:
     """The pins serving at vLLM ``build`` must arm, which its header must state: every armable pin with sites at the
@@ -40,32 +54,40 @@ def required(build: str) -> tuple[str, ...]:
 
 def cover(build: str, named: Iterable[Pin]) -> None:
     """Refuse ``pin-missing`` before serving where a kernel names a pin serving at ``build`` cannot arm: one outside
-    `PINS`, one `unarmable`, or one with no sites at the build."""
+    `PINS`, or one with no sites at the build."""
     armable = set(required(build))
     if missing := sorted({p.name for p in named if p not in PINS or p.name not in armable}):
-        why = {p.name: p.unarmable for p in PINS if p.unarmable is not None}
         raise Refused("pin-missing", f"kernels name {', '.join(missing)}; serving at vLLM {build} arms only "
-                                     f"{', '.join(sorted(armable)) or 'none'}"
-                                     + "".join(f"; {n}: {why[n]}" for n in missing if n in why))
+                                     f"{', '.join(sorted(armable)) or 'none'}")
 
 
-def arm(build: str) -> Callable[[], None]:
-    """Arm `required`'s pins in this process; the returned function disarms them. Refused ``setting-mismatch`` where
-    the environment sets a pin's variable otherwise, and ``hook-site-missing``, each before anything is armed."""
+def arm(build: str, selectors: str, capability: tuple[int, int]) -> Callable[[], None]:
+    """Arm `required`'s pins in this process, canonical-dsa-topk with the selector build of sources ``selectors``
+    for compute capability ``capability``; the returned function disarms them. Refused ``setting-mismatch`` where the
+    environment sets a pin's variable otherwise, ``pin-missing`` where `SELECTORS` names no such build,
+    ``build-mismatch`` where its build is of other sources or its library is not the one built, and
+    ``hook-site-missing``, each before anything is armed."""
+    global _armed_selectors
     wanted = [p for p in PINS if p.name in set(required(build))]
     setting = dict(pair for p in wanted for pair in p.environment)
     if clash := sorted(k for k, v in setting.items() if os.environ.get(k, v) != v):
         raise Refused("setting-mismatch", ", ".join(f"{k}={os.environ[k]!r}, which a pin sets to {setting[k]!r}"
                                                     for k in clash))
+    factories = {**_WRAPPERS, CANONICAL_DSA_TOPK.name: lambda: _canonical_dsa_topk(selectors, capability)}
     wrappers: dict[str, Callable[[Any], Any]] = {}
     for pin in wanted:
-        wrappers.update(_WRAPPERS[pin.name]())
+        wrappers.update(factories[pin.name]())
     restore = hooks.install(build, wrappers)
     before = {k: os.environ.get(k) for k in setting}
     os.environ.update(setting)
+    if CANONICAL_DSA_TOPK in wanted:
+        _armed_selectors = selectors
 
     def disarm() -> None:
+        global _armed_selectors
         restore()
+        if CANONICAL_DSA_TOPK in wanted:
+            _armed_selectors = None
         for k, v in before.items():
             if v is None:
                 os.environ.pop(k, None)
@@ -80,8 +102,13 @@ def armed(build: str) -> tuple[str, ...]:
                  and all(os.environ.get(k) == v for k, v in p.environment))
 
 
+def selectors() -> str | None:
+    """The sources' digest of the canonical top-k selectors armed in this process; None where none are."""
+    return _armed_selectors
+
+
 def _at_build(pin: Pin, build: str) -> bool:
-    return pin.unarmable is None and all(any(s.build == build and s.role == r for s in hooks.SITES) for r in pin.roles)
+    return all(any(s.build == build and s.role == r for s in hooks.SITES) for r in pin.roles)
 
 
 def _topp_splits() -> Mapping[str, Callable[[Any], Any]]:
@@ -184,6 +211,61 @@ def _nccl_algorithm() -> Mapping[str, Callable[[Any], Any]]:
         return all_reduce
 
     return {"nccl-communicator": communicator, "nccl-all-reduce": all_reduce}
+
+
+def _canonical_dsa_topk(digest: str, capability: tuple[int, int]) -> Mapping[str, Callable[[Any], Any]]:
+    """Each of vLLM's indexer top-k ops replaced by the canonical one (`serving_kernels/dsa_topk`):
+    ``top_k_per_row_prefill``, ``persistent_topk`` and ``cooperative_topk`` by the selectors of the build `SELECTORS`
+    names for ``capability``, checked to be of the sources ``digest``; ``top_k_per_row_decode`` by vLLM's kernel and
+    the canonical pass after it. A call on a device the build has no library for is refused ``pin-missing``."""
+    directory = os.environ.get(SELECTORS)
+    if not directory:
+        raise Refused("pin-missing", f"canonical-dsa-topk: {SELECTORS} names no selector build "
+                                     f"({SERVING_KERNELS / 'build_ext.py'} --out DIR)")
+    manifest, key = Path(directory) / "manifest.json", f"cc{capability[0]}.{capability[1]}"
+    try:
+        build = json.loads(manifest.read_text())["builds"][key]
+        library, built, sources = Path(directory) / build["library"], build["sha256"], build["digest"]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise Refused("pin-missing", f"canonical-dsa-topk: {manifest} enters no selector build for {key}: {e!r}") from e
+    if sources != digest:
+        raise Refused("build-mismatch", f"canonical-dsa-topk: {manifest}'s {key} build is of sources {sources}, the "
+                                        f"configuration's {digest}")
+    if not library.is_file() or hashlib.sha256(library.read_bytes()).hexdigest() != built:
+        raise Refused("build-mismatch", f"canonical-dsa-topk: {library} is not the library {manifest} enters")
+    module = _serving_kernel("dsa_topk")
+    loaded = module.extension(directory)
+
+    def ops(device: Any) -> Any:
+        found = loaded(device)
+        if found is None:
+            raise Refused("pin-missing", f"canonical-dsa-topk: {manifest} enters no selector build for {device}")
+        return found
+
+    made = module.wrappers(module.Canon(), {}, ops)
+
+    def replace(op: str) -> Callable[[Any], Any]:
+        def make(original: Any) -> Any:
+            fn = made[op](original)
+            # under a TorchDispatchMode, torch finds the op's overload as an attribute of `torch.ops._C.<op>`
+            for overload in getattr(original, "overloads", lambda: [])():
+                setattr(fn, overload, getattr(original, overload))
+            return fn
+        return make
+
+    return {role: replace(op) for role, op in _TOPK_OPS.items()}
+
+
+def _serving_kernel(name: str) -> ModuleType:
+    """The module ``name`` of `SERVING_KERNELS`, loaded from its file once in this process."""
+    key = f"verity_vllm_serving_{name}"
+    if key not in sys.modules:
+        spec = importlib.util.spec_from_file_location(key, SERVING_KERNELS / f"{name}.py")
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[key] = module
+        spec.loader.exec_module(module)
+    return sys.modules[key]
 
 
 _WRAPPERS: Mapping[str, Callable[[], Mapping[str, Callable[[Any], Any]]]] = {
