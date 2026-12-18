@@ -27,6 +27,12 @@ if TYPE_CHECKING:
 FINISH: Mapping[int, Literal["stop", "length", "abort"]] = {0: "stop", 1: "length", 2: "abort"}
 # vLLM samples greedily below this temperature (`_SAMPLING_EPS`)
 GREEDY_BELOW = 1e-5
+# vLLM's `SamplingParams` fields that change what a step computes, beside the four the store holds, at their defaults
+UNRECORDED: Mapping[str, Any] = {
+    "n": 1, "presence_penalty": 0.0, "frequency_penalty": 0.0, "repetition_penalty": 1.0, "min_tokens": 0,
+    "logprobs": None, "prompt_logprobs": None, "logprob_token_ids": None, "structured_outputs": None,
+    "logit_bias": None, "allowed_token_ids": None, "bad_words": None, "extra_args": None,
+    "thinking_token_budget": None}
 _SCHEDULER_ROLES = ("scheduler-add-request", "scheduler-schedule", "scheduler-update-from-output",
                     "scheduler-finish-requests")
 
@@ -83,7 +89,7 @@ def header(configuration: Configuration, core: EngineCore, environ: Mapping[str,
 def engine_settings(core: EngineCore) -> Mapping[str, Setting]:
     """The engine settings that decide its schedules and its KV layout, which a configuration states."""
     vc = core.vllm_config
-    return {"scheduler": type(core.scheduler).__name__,
+    return {"async_scheduling": bool(vc.scheduler_config.async_scheduling),
             "max_num_seqs": int(vc.scheduler_config.max_num_seqs),
             "max_num_batched_tokens": int(vc.scheduler_config.max_num_batched_tokens),
             "block_size": int(vc.cache_config.block_size),
@@ -114,35 +120,45 @@ class Trace:
     def __init__(self, scheduler: Scheduler, layout: Layout, out: BinaryIO, first: Header) -> None:
         self.scheduler, self.layout, self.out = scheduler, layout, out
         self.capture_sizes = first.capture_sizes
+        self.drafting = first.drafting is not None
+        self.prompts: dict[int, int] = {}
         self.scheduled = 0
         self.closed = False
         self.requests: dict[str, int] = {}
         self.pending: dict[int, tuple[int, dict[str, int]]] = {}     # id(scheduler output) -> its step, start shifts
         self._emitted: dict[int, BinaryIO] = {}
-        for d in layout.values[:2]:
+        for d in layout.values[:3]:
             d.mkdir(parents=True)
         self._write(first)
 
     def arrive(self, request: Request) -> Arrive:
         """Request ``request`` joins before the next step, with every token it holds as its prompt: a request carried
-        into the epoch from the one before brings its outputs so far. Refused ``unseeded-sampling`` for a request that
-        samples without a seed, before it is scheduled."""
+        into the epoch from the one before brings its outputs so far. Refused before it is scheduled:
+        ``unseeded-sampling`` for a request that samples without a seed, ``unrecorded-sampling`` for one that sets a
+        parameter of `UNRECORDED` away from its default."""
         sp = request.sampling_params
         if sp is None:
             raise Refused("setting-mismatch", f"request {request.request_id} has no sampling parameters")
+        if moved := [k for k, v in UNRECORDED.items() if getattr(sp, k) != v]:
+            raise Refused("unrecorded-sampling", f"request {request.request_id} sets {', '.join(moved)}")
         tokens = list(map(int, request.all_token_ids))
         record = Arrive(request=len(self.requests), before_step=self.scheduled, prompt_tokens=len(tokens),
                         sampling=Sampling.GREEDY if float(sp.temperature) < GREEDY_BELOW else Sampling.RANDOM,
                         seed=sp.seed)
         self.requests[request.request_id] = record.request
+        self.prompts[record.request] = record.prompt_tokens
         self.layout.prompt(record.request).write_bytes(words(tokens))
+        self.layout.sampling(record.request).write_bytes(
+            struct.pack("<fiff", float(sp.temperature), int(sp.top_k), float(sp.top_p), float(sp.min_p)))
         self._emitted[record.request] = open(self.layout.emitted(record.request), "ab")
         return self._write(record)
 
-    def step(self, step: int, output: SchedulerOutput, runner: ModelRunnerOutput, shifts: Mapping[str, int]) -> Step:
+    def step(self, step: int, output: SchedulerOutput, runner: ModelRunnerOutput, shifts: Mapping[str, int],
+             sampled: Mapping[str, int]) -> Step:
         """Step ``step``, scheduled as ``output`` and run as ``runner``: its spans in the model runner's order, each
         starting ``shifts`` positions before the scheduler's count, which assumed every draft token of a step still in
-        flight was accepted. Refused ``advice-malformed`` where the runner's rows are not the scheduled requests."""
+        flight was accepted; ``sampled`` the tokens each request sampled, of which a span that verifies drafts accepted
+        all but one. Refused ``advice-malformed`` where the runner's rows are not the scheduled requests."""
         scheduled = {r: int(n) for r, n in output.num_scheduled_tokens.items() if n}
         order = [r for r in runner.req_ids if r in scheduled]
         if len(order) != len(scheduled) or set(order) != set(scheduled):
@@ -161,7 +177,9 @@ class Trace:
             step=step, spans=tuple(Span(request=self.requests[r], start=start[r], length=scheduled[r]) for r in order),
             cached={self.requests[r]: start[r] for r in order if r in first and start[r]},
             preempted=tuple(self.requests[r] for r in sorted(output.preempted_req_ids or ())),
-            launch_tokens=self.capture_sizes[at] if at < len(self.capture_sizes) else total))
+            launch_tokens=self.capture_sizes[at] if at < len(self.capture_sizes) else total,
+            accepted={self.requests[r]: sampled[r] - 1 for r in order
+                      if self.drafting and start[r] >= self.prompts[self.requests[r]] and sampled.get(r)}))
 
     def emit(self, step: int, request: str, tokens: Iterable[int]) -> None:
         """vLLM's request ``request`` emitted ``tokens`` at step ``step``."""
@@ -231,7 +249,7 @@ def scheduler_wrappers(current: Callable[[Any], Trace | None]) -> Mapping[str, C
                 for r, drafts in (output.scheduled_spec_decode_tokens or {}).items():
                     if sampled.get(r):
                         later[r] = later.get(r, 0) + len(drafts) - (sampled[r] - 1)
-            trace.step(step, output, runner, shifts)
+            trace.step(step, output, runner, shifts, sampled)
             finished = []
             for client in (outputs or {}).values():
                 for o in client.outputs:
