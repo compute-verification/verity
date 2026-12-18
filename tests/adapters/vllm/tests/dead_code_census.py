@@ -32,8 +32,8 @@ modules import, other lanes' protected paths, next-candidate clusters), otherwis
 module, directly or through another deleted test (fixpoint); the harness dir never goes.
 
 TESTS FOR A SET (`--tests-for D`, the tests that go with a deletion): each test-tree file reaches the library modules it names
-itself (an import, a string naming a module or its path, a `verity-vllm` command's name in a file that runs the CLI) and those
-of the test-tree files it names (helpers, fixture modules), followed through them; never what a library module imports in
+itself (an import, a string naming a module or its path, every module of a package a string names) and those of the
+test-tree files it names (helpers, fixture modules), followed through them; never what a library module imports in
 turn, so a test's targets are what it tests.  A test file whose every target is in D goes, one that reaches others too is
 edited to drop D's cases, and the rest stay; a helper goes when every test reaching it goes.  After deleting, collection
 passes and this census finds no new dead helper.
@@ -66,12 +66,8 @@ PATH_LITERAL_RE = re.compile(rf"^(?:{_TOPS})(?:/[A-Za-z0-9_.-]+)+\.py$")
 
 #: Other lanes own these; the census reports them, the deletion plan never touches them (the keep-list names the non-live ones).
 PROTECTED = (
-    "verity_vllm/engine/profiles/",
+    "verity_vllm/models/",
     "verity_vllm/replay/profiles/",
-    "verity_vllm/query/",
-    "verity_vllm/acquire/",
-    "verity_vllm/check/match/global_match.py",
-    "verity_vllm/correspondence/runtime.py",
 )
 
 #: a circuit-check sidecar (`circuit_check.sidecars.SUFFIX`, which this suite cannot import): its name is no module name, so nothing
@@ -388,24 +384,8 @@ def all_shell_refs(g: Graph) -> dict[str, set[str]]:
 
 
 # ---------------------------------------------------------------------------------------------------------------------------- tests of a set
-CLI_MODULE = "verity_vllm.pipeline.cli"
 #: a string that names a module, maybe with a name in it (`module.attr`, `module:attr`)
 NAMED_RE = re.compile(rf"^((?:{_TOPS}|verity\.ml\.definitions)(?:\.[A-Za-z_][A-Za-z0-9_]*)+)(?::[A-Za-z_][A-Za-z0-9_.]*)?$")
-
-
-def cli_commands(g: Graph) -> dict[str, str]:
-    """`verity-vllm` command -> its module, from `cli.COMMANDS` as written (`{name: (module, help)}`), without importing it;
-    none where the package has no CLI."""
-    if not g.exists(CLI_MODULE):
-        return {}
-    for node in ast.parse(path_of(g.file_of[CLI_MODULE]).read_text()).body:
-        target = node.target if isinstance(node, ast.AnnAssign) else node.targets[0] if isinstance(node, ast.Assign) else None
-        value = node.value if isinstance(node, (ast.AnnAssign, ast.Assign)) else None
-        if isinstance(target, ast.Name) and target.id == "COMMANDS" and isinstance(value, ast.Dict):
-            return {k.value: v.elts[0].value for k, v in zip(value.keys, value.values)
-                    if isinstance(k, ast.Constant) and isinstance(k.value, str) and isinstance(v, ast.Tuple)
-                    and isinstance(v.elts[0], ast.Constant) and isinstance(v.elts[0].value, str)}
-    raise SystemExit(f"{g.file_of[CLI_MODULE]}: no `COMMANDS = {{name: (module, help)}}` literal to read the commands from")
 
 
 def deepest(g: Graph, name: str) -> str | None:
@@ -414,11 +394,11 @@ def deepest(g: Graph, name: str) -> str | None:
     return next((m for m in (".".join(parts[:i]) for i in range(len(parts), 0, -1)) if g.exists(m)), None)
 
 
-def named(g: Graph, rel: str, commands: dict[str, str]) -> set[str]:
+def named(g: Graph, rel: str) -> set[str]:
     """The modules the file ``rel`` names itself, not the packages whose `__init__` an import runs on the way: what it imports,
     a string naming a module (`importlib.import_module`, a `monkeypatch.setattr` target, `"mod:fn"`) or its path, the
-    modules other than packages the census graph resolves from it (a source file it reads by name), and, in a file that runs
-    the CLI (it names `pipeline.cli`, or `verity-vllm` in a string), a command's name as its module."""
+    modules other than packages the census graph resolves from it (a source file it reads by name), and every module of a
+    piece or other package a string names (a layer map lists the pieces, and reads every module in each)."""
     src = g.mod_of[rel]
     out: set[str] = set()
     strings: set[str] = set()
@@ -436,11 +416,11 @@ def named(g: Graph, rel: str, commands: dict[str, str]) -> set[str]:
     for s in strings:
         if (hit := NAMED_RE.match(s)) and (m := deepest(g, hit[1])) and "." in m:
             out.add(m)
+            if Path(g.file_of[m]).name == "__init__.py":
+                out |= {n for n in g.file_of if n.startswith(m + ".")}
         elif PATH_LITERAL_RE.match(s) and s in g.mod_of:
             out.add(g.mod_of[s])
     out |= {m for m in g.edges.get(src, ()) if Path(g.file_of[m]).name != "__init__.py"}
-    if CLI_MODULE in out or "verity-vllm" in strings:
-        out |= {commands[s] for s in strings if s in commands and g.exists(commands[s])}
     return out - {src}
 
 
@@ -449,9 +429,8 @@ def test_map(g: Graph) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     names).  A file reaches the library modules it names, and those of the test-tree files it names (a helper, a fixture
     module), followed through them; never what a library module imports in turn.  Only `verity_vllm` counts: a Definition
     of the registry a test reads is its input, not what it tests."""
-    commands = cli_commands(g)
     files = sorted(rel for rel in g.mod_of if is_test_file(rel) and Path(rel).name != "__init__.py")
-    direct = {rel: named(g, rel, commands) for rel in files}
+    direct = {rel: named(g, rel) for rel in files}
     helpers = {rel: {g.file_of[m] for m in ms} & direct.keys() for rel, ms in direct.items()}
     targets: dict[str, set[str]] = {}
     for rel in files:
