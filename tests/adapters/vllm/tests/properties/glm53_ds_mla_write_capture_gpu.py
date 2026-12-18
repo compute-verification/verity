@@ -285,10 +285,6 @@ def corners_fp8(rows: np.ndarray) -> dict[str, int]:
             "subnormal_byte": int(((mag > 0) & (mag < 8)).sum()), "zero_byte": int((mag == 0).sum())}
 
 
-def _f32_word(v: float) -> int:
-    return int(np.float32(v).view(np.uint32))
-
-
 def _compare_fp8(job: dict[str, Any]) -> dict[str, Any]:
     """`_compare` for the standard `fp8` layout: each token's row at each of FP8_SCALES against `DsaLatentRowFp8_v1`."""
     from verity.circuits.defs import bind
@@ -309,7 +305,7 @@ def _compare_fp8(job: dict[str, Any]) -> dict[str, Any]:
         slotted = int(a["slots"][t]) >= 0
         rec["slotted"] += slotted
         for x, scale in zip(sfxs, FP8_SCALES, strict=True):
-            ref = [int(v) for v in evaluate(row_fn, kv, w, cs, _f32_word(scale))]
+            ref = [int(v) for v in evaluate(row_fn, kv, w, cs, DS.f32_word(scale))]
             want: np.ndarray = np.asarray(ref[KVL + R:], dtype=np.uint8)
             for m in MODES:
                 bad = {"kv_out": a[f"{m}_kv_out{x}"][t].tolist() != ref[:KVL],

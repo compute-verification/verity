@@ -8,6 +8,7 @@ import pytest
 from verity_vllm.check.fold_compare import DEFAULT_COS_SIN as B0_FIXTURE
 from op_circuits.registry import b1
 from verity_vllm.models import model as analytic
+from verity_vllm.models.family_facts import family_rules
 
 # the relevant keys of the checkpoints' config.json (HF hub, the pinned revisions)
 SMOLLM2_135M = {"model_type": "llama", "hidden_size": 576, "num_hidden_layers": 30, "num_attention_heads": 9, "num_key_value_heads": 3,
@@ -30,7 +31,7 @@ STATIC_KEYS = ("H", "NL", "NH", "KVH", "D", "I", "V", "QKV", "GU", "EPS", "ROPE_
 
 @pytest.mark.parametrize("hf, ref", [(SMOLLM2_135M, b1.B0_CONFIG), (QWEN25_15B, b1.B1_CONFIG)])
 def test_config_of_reproduces_hand_written_configs(hf, ref):
-    C, prov = analytic.config_of(hf, model=ref["model"], revision=ref["revision"])
+    C, prov = analytic.config_of(hf, model=ref["model"], revision=ref["revision"], family_rules=family_rules(hf))
     assert {k: C[k] for k in STATIC_KEYS} == {k: ref[k] for k in STATIC_KEYS}
     assert C["BN"] == b1.fa2_kblock_n(ref["D"])
     assert set(prov) >= set(STATIC_KEYS) and prov["QKV"] == "derived" and prov["H"] == "hf-config"

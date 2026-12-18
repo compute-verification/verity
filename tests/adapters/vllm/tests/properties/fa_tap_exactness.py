@@ -44,19 +44,15 @@ passes to the installed op and parses its arguments, which library code may not 
 """
 from __future__ import annotations
 
-import dataclasses
-import hashlib
 from collections.abc import Iterator
 from typing import Any
 
-import numpy as np
 
 # The reference evaluator and the Definitions (`op_circuits.registry`, `numerics.derived_rows`) are imported in the five
 # functions that read them, never here: a Definition enters the Definition table (`verity.circuits.defs.REGISTRY`) as its
 # module loads, and a reader of the table by id (`verity.commitments.periods.interface.resolve`) answers for it from then
 # on.  Importing this module loads neither the evaluator nor a module of `op_circuits`.
-from verity_vllm.check.property_record import REGISTRY, digest_of
-from verity_vllm.check.property_record import seal as seal_record
+from verity_vllm.check.property_record import REGISTRY
 
 SCHEMA = REGISTRY["fa_tap_exactness"].schema
 RECORD = "fa_tap_exactness.json"

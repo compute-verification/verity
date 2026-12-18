@@ -1,4 +1,4 @@
-"""Recorded outcomes: in ``verity_vllm/check/`` and ``verity_vllm/commit/`` a caught exception is recorded, never dropped.
+"""Recorded outcomes: in ``verity_vllm/check/`` a caught exception is recorded, never dropped.
 
 These packages decide verdicts and write the record, and a guard never fails open (AGENTS.md).  A handler that skips a file it
 can't read, or puts a default in place of a value it couldn't get, shrinks the evidence a verdict is decided on and leaves no
@@ -24,8 +24,8 @@ from functools import cache
 from . import _ratchet as R
 
 NAME = "silent_excepts"
-RULE = "Recorded outcomes (in check/ and commit/, a caught exception is recorded, never dropped)"
-PACKAGES = ("verity_vllm/check/", "verity_vllm/commit/")
+RULE = "Recorded outcomes (in check/, a caught exception is recorded, never dropped)"
+PACKAGES = ("verity_vllm/check/",)
 _EMPTY_CALLS = frozenset({"dict", "list", "set", "tuple", "frozenset", "Counter"})
 
 

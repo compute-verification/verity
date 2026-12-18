@@ -57,10 +57,6 @@ from op_circuits.numerics import derived_rows as DR
 from op_circuits.registry import moe
 
 
-def _sha256_file(p: str | Path) -> str:
-    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
-
-
 SCHEMA = "verity-vllm/sigmoid-router-capture/v2"
 RECORD = "sigmoid_router_capture.json"
 ROWS_FILE = "rows.npz"
@@ -482,7 +478,7 @@ def check(d: str, workers: int, limit: int | None = None) -> dict[str, Any]:
     got = {f"{lnch}_{k}": z[f"{lnch}_{k}"] for lnch in LAUNCHES for k in ("w", "ids")}
     n = len(R["x"]) if limit is None else min(limit, len(R["x"]))
     print(f"[sigmoid-router] {_utc()} check: {n} rows x {len(LAUNCHES)} launches on {workers} workers", flush=True)
-    rec = {"rows_file_sha256": _sha256_file(Path(d) / ROWS_FILE), "started": _utc(),
+    rec = {"rows_file_sha256": hashlib.sha256((Path(d) / ROWS_FILE).read_bytes()).hexdigest(), "started": _utc(),
            **program_compare(R, got, np.arange(n), workers), "finished": _utc()}
     record = Path(d) / RECORD
     rec["record_digest"] = json.loads(record.read_text()).get("digest") if record.exists() else None
@@ -568,7 +564,7 @@ def run(out: str, seed: int, n: int, min_driver: int, want_cc: str, want_sms: in
         for m in r["first"]:
             print(f"[sigmoid-router]    {json.dumps(m)[:900]}", flush=True)
     np.savez_compressed(outdir / ROWS_FILE, **R, **got)
-    doc["rows_file_sha256"] = _sha256_file(outdir / ROWS_FILE)
+    doc["rows_file_sha256"] = hashlib.sha256((outdir / ROWS_FILE).read_bytes()).hexdigest()
     idx = sample(R, program_sample, seed + 1)
     doc["program"] = program_compare(R, got, idx, workers)
     print(f"[sigmoid-router] {_utc()} program on {len(idx)} rows: {json.dumps(doc['program'])}", flush=True)
