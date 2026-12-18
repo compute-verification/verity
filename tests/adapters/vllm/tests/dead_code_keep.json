@@ -2,14 +2,21 @@
  "schema": "vllm-dead-code-keep/v1",
  "dynamic_record": "art:a265fc569719ee1a410f0863416416af91c66d02b1ed8703a9f60fd19e614f2f",
  "modules": {
-  "verity_vllm.definitions.numerics.torch_blocks": "a Definition names it: registry.torch_attention's and registry.torch_embedding's conformance read numerics.torch_blocks' model, which the definitions suite's torch_step composes",
   "verity_vllm.pipeline.workload": "the only generator of the stored workload files adapters/vllm/workloads/SHA256SUMS names; tests/pipeline/test_workload.py holds the stored rows generation.toml lists to what it writes",
   "verity_vllm.program.quarantine.collective": "a Definition: the provisional AllReduceSumBf16 Definitions, which observe/fold/resolver.py names as the provisional registry",
   "verity_vllm.program.quarantine.collective.allreduce": "see quarantine.collective",
   "verity_vllm.program.quarantine": "see quarantine.collective",
   "verity_vllm.compiler.advice_check": "a Definition: AdviceCheck_v1, which its circuit-check sidecar imports",
   "verity_vllm.compiler.compile_slice_v7": "a Definition: CompileSlice_v7, which its circuit-check sidecar imports",
-  "verity_vllm.definitions.numerics.greedy_accept_twin": "a Definition names it: registry.spec's GreedyAccept_v1 names numerics.greedy_accept_twin as its twin",
-  "verity_vllm.definitions.numerics.serve3_reference": "a Definition names it: registry.serve3's conformance names serve3_reference.py"
+  "verity_vllm.compiler.served_statics": "a Definition: ServedStaticsTie_v1, which its circuit-check sidecar imports",
+  "verity_vllm.compiler.served_tie": "a Definition: ServedRowsTie_v2, which its circuit-check sidecar imports",
+  "verity_vllm.pipeline.topp_split_probe": "the only generator of the stored fixture tests/adapters/vllm/tests/program/data/topp_split_fixture (artifacts.json), which test_topp_split_geometry_of_record holds TopPMask_v1 to",
+  "verity_vllm.compiler": "a Definition's package: the scheduler's Boolean Definitions, whose circuit-check sidecars import its modules",
+  "verity_vllm.compiler.cache_step": "a Definition: CacheStep_v1, which its circuit-check sidecar imports",
+  "verity_vllm.compiler.compile_slice": "a Definition: CompileSlice_v1, which its circuit-check sidecar imports",
+  "verity_vllm.compiler.replay_chain": "a Definition: the replay's state chain, which its circuit-check sidecar imports",
+  "verity_vllm.compiler.replay_step": "a Definition: ReplayStep_v1, which its circuit-check sidecar imports",
+  "verity_vllm.compiler.served_rows": "a Definition's part: compiler.served_statics, which its circuit-check sidecar imports, imports it",
+  "verity_vllm.compiler.tick_step": "a Definition: TickStep_v1, which its circuit-check sidecar imports"
  }
 }

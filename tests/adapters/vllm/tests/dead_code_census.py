@@ -8,7 +8,7 @@ Its output is not committed: write it anywhere with --out.
     python tests/dead_code_census.py --tests-for MODULE... [--out /tmp/tests_for.json]
 
 ROOTS (`census_roots.txt`, reviewed by hand): shell entry points (paths or globs: every sweep runner and negatives runner by rule), Python
-entry points, and directories of roots (the regression harness).  A root shell is parsed for `-m module`, `python <path>.py`,
+entry points, and directories of roots.  A root shell is parsed for `-m module`, `python <path>.py`,
 `<name>.py` tokens and `from X import` / `import X` anywhere (heredocs, `-c` strings); every `.sh` a root shell names is a root too.
 Shell scripts are entry points: the census never deletes one.  A module that only a non-root shell runs is non-live and must be kept
 by name in the keep-list.
@@ -28,8 +28,8 @@ CLASSES (per module of the census packages):
     DEAD       not LIVE, imported by no test
 
 DELETION PLAN: a non-LIVE module is kept when the keep-list names it (fixture generators and reference models that tests of LIVE
-modules import, other lanes' protected paths, next-candidate clusters), otherwise deleted.  A test file goes when it imports a deleted
-module, directly or through another deleted test (fixpoint); the harness dir never goes.
+modules import, Definitions circuit-check reads), otherwise deleted.  A test file goes when it imports a deleted
+module, directly or through another deleted test (fixpoint).
 
 TESTS FOR A SET (`--tests-for D`, the tests that go with a deletion): each test-tree file reaches the library modules it names
 itself (an import, a string naming a module or its path, a `verity-vllm` command's name in a file that runs the CLI) and those
@@ -63,15 +63,6 @@ CENSUS_PACKAGES = PACKAGES
 _TOPS = "|".join(PACKAGES + ("tests",))
 TOP_MODULE_RE = re.compile(rf"^(?:{_TOPS})(?:\.[A-Za-z_][A-Za-z0-9_]*)+$")
 PATH_LITERAL_RE = re.compile(rf"^(?:{_TOPS})(?:/[A-Za-z0-9_.-]+)+\.py$")
-
-#: Other lanes own these; the census reports them, the deletion plan never touches them (the keep-list names the non-live ones).
-PROTECTED = (
-    "verity_vllm/engine/profiles/",
-    "verity_vllm/observe/fold/profiles/",
-    "verity_vllm/query/",
-    "verity_vllm/acquire/",
-    "verity_vllm/correspondence/runtime.py",
-)
 
 #: a circuit-check sidecar (`circuit_check.sidecars.SUFFIX`, which this suite cannot import): its name is no module name, so nothing
 #: imports it; circuit-check's discovery (`sidecars.discover`) loads it by path
@@ -124,10 +115,6 @@ def is_test_file(rel: str) -> bool:
 def loc(p: Path) -> int:
     with open(p, "rb") as f:
         return sum(1 for _ in f)
-
-
-def protected(rel: str) -> str | None:
-    return next((pre for pre in PROTECTED if rel == pre or rel.startswith(pre)), None)
 
 
 def shell_files() -> list[str]:
@@ -564,13 +551,13 @@ def build(imported: set[str] | None) -> dict:
             if not is_test_file(g.file_of[x]):
                 imported_by_tests[x].add(rel)
 
-    deleted_mods = {m for rel, m in prod.items() if m not in live and not protected(rel) and m not in keep}
+    deleted_mods = {m for rel, m in prod.items() if m not in live and m not in keep}
     deleted_tests: dict[str, str] = {}
     changed = True
     while changed:
         changed = False
         for rel, m in tests.items():
-            if rel in deleted_tests or rel.startswith("tests/regression/") or Path(rel).name == "__init__.py":
+            if rel in deleted_tests or Path(rel).name == "__init__.py":
                 continue
             gone = sorted(x for x in g.edges.get(m, ()) if x in deleted_mods or g.file_of[x] in deleted_tests)
             if gone:
@@ -585,12 +572,12 @@ def build(imported: set[str] | None) -> dict:
         e = {"module": m, "package": rel.split("/")[0], "class": c, "static_reachable": m in static,
              "dynamically_imported": bool(imported and m in imported), "n_imported_by_tests": len(imported_by_tests.get(m, ())),
              "imported_by_tests": sorted(imported_by_tests.get(m, ()))[:8], "loc": loc(path_of(rel)), "last_commit_date": None,
-             "referenced_by_shell": sorted(shell_refs.get(m, ())), "root_via": sorted(roots_by_mod.get(m, ())), "protected": protected(rel),
+             "referenced_by_shell": sorted(shell_refs.get(m, ())), "root_via": sorted(roots_by_mod.get(m, ())),
              "live_only_via_profiles": m in live and m not in live_sans_profiles and m not in profiles_mods,
              "why": g.why(roots, m) if m in static else None}
         if c != "LIVE":
             e["plan"] = "delete" if m in deleted_mods else "keep"
-            e["kept_because"] = keep.get(m) or (f"protected: {e['protected']}" if e["protected"] else None)
+            e["kept_because"] = keep.get(m)
         modules[rel] = e
 
     totals: dict[str, dict] = defaultdict(lambda: {"files": 0, "loc": 0})

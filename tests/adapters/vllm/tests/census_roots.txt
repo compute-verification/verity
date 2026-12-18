@@ -6,53 +6,105 @@
 #   <dir>/                          every module under the directory is a root
 #   <dotted.module>                 a Python entry point
 #
-# A shell entry point is live because it is declared here, not because something imports it.  Add new runners here (or match the rules
-# below); never let the census decide that a runner is dead.  Shells matched by no entry are still never deleted by the census -- a
-# module only such a shell runs stays non-live and must be named in dead_code_keep.json.
+# Each entry says what makes it an entry point: one of the adapter's pieces, or the file outside the adapter that imports or
+# runs it.  A test is never one.  Shells matched by no entry are never deleted by the census; a module only such a shell runs
+# is not live.
 
-# --- pod runtime and acquisition gates
-verity_vllm/ops/pod_bootstrap.sh
-verity_vllm/ops/served_build.sh  # a served Build's acquire job (`verity-vllm served-match`, no Commit stage)
+# --- the pieces
+verity_vllm.adapter      # the interface to Verity's prover (`Adapter`, `Epoch`)
+verity_vllm.pipeline.epoch_plugin     # the recorder: vLLM imports its general plugin (register) by name (pyproject.toml)
+verity_vllm.pipeline.cut_plugin       # the recorder: vLLM imports its general plugin (register) by name (pyproject.toml)
+verity_vllm.pipeline.carried_pool     # the recorder: vLLM imports its general plugin (register) by name (pyproject.toml)
+verity_vllm.pipeline.cli      # the `verity-vllm` launcher (pyproject.toml's [project.scripts]): its COMMANDS are each declared below
+tools/call_match/run.sh       # the probe: `verity-vllm call-match` (check/match/call_match.py)
+verity_vllm/definitions/      # the Definitions, which circuit-check and registry.catalog load
+verity_vllm.engine.profiles.family_facts      # the kernel facts (`KERNEL_FACTS`)
+verity_vllm/ops/pod_bootstrap.sh      # the pod's environment the recorder serves in
+verity_vllm.engine.fp8_checkpoint      # pod_bootstrap.sh makes a recipe pin with it (`from verity_vllm.engine import fp8_checkpoint`)
+verity_vllm.engine.int8_checkpoint     # pod_bootstrap.sh imports it beside fp8_checkpoint for a recipe pin
 
-# --- Python entry points
-verity_vllm.pipeline.research_tools
-verity_vllm/inputs/      # the adapter's statement, its door and the one sender: a library entry point, read by tools/verity/cli's served_table.py and tools/served_run/inputs.py
-verity_vllm.pipeline.cli
-verity_vllm.definitions.numerics.torch_kernels      # the training step's torch kernels: a library entry point, read by adapters/torch (verity_torch.frontend.rules)
-verity_vllm.program.predict.steps      # I2, the compiler: a library entry point (`compile_steps`), called from outside the package
-verity_vllm.program.predict.window_circuit      # the window class circuit: a library entry point (`window_circuit`), called by benchmarks/prove_path (window-circuit, class-size)
-verity_vllm/pipeline/advice_code/      # advice v1, network attestation's code: a library entry point, read by benchmarks/network_e2e and through Registered.code by predict.steps
-verity_vllm.program.predict.window_rows      # a window's rows: a library entry point (`Rows`, `weight_values`), for benchmarks/prove_path's window-commit
-verity_vllm.program.predict.window_weights      # the window circuit's weights: a library entry point (the committer's `weights_registration`, the verifier's `weights_record` and `registration_pins`), called from outside the package
-verity_vllm.program.predict.step_needs      # one served engine step's needs: a library entry point (`StepNeeds`, `workload_phi`), for benchmarks/route_capture's gap
-verity_vllm.program.predict.served_needs      # one served decode step's needs under MTP drafting: a library entry point (`ServedNeeds`), for the epoch compiler of a φ that drafts over an fp8 cache
-verity_vllm.observe.kernel_trace      # a Kineto trace's device kernels: a library entry point (`kernels_of_trace_events`, `load_trace`), read by benchmarks/route_capture/routes.py
-verity_vllm.program.moe_difftest      # the MoE source's evidence names it as the check of the bf16 Triton experts (acquire/sources/moe_source.py)
-verity_vllm.program.frontend.vllm_derive      # a Program derived under vLLM's rules: a library entry point (`derive_report`), read by benchmarks/network_sim's served workload
-verity_vllm.pipeline.boundary_rows      # a served window's boundary commitment: a library entry point
-verity_vllm.pipeline.boundary_stop      # a serve's stop rule and a stop class's stop record: a library entry point
-verity_vllm.pipeline.boundary_windows      # the boundary commitment's hook on the scheduler: a library entry point, installed by benchmarks/serve_tax's plugin
-verity_vllm.pipeline.carried_pool     # the carried pool copied out at each window edge and put back into a rerun's engine: vLLM imports its general plugin (register) by name
-verity_vllm.pipeline.cut_plugin       # the carried pool's cut at each window edge under vLLM's own server: vLLM imports its general plugin (register) by name
-verity_vllm.pipeline.window_rerun     # a served window rerun on a second engine from the carried pool it opened: a library entry point (`Rerun`, `Window`), driven by benchmarks/serve_tax's rerun.py
-verity_vllm.pipeline.epoch_plugin     # an epoch's advice and boundaries recorded under vLLM's own server: vLLM imports its general plugin (register) by name
-verity_vllm.adapter      # the adapter's interface to Verity's prover (`Adapter`, `Epoch`): a library entry point, driven by benchmarks/serve_tax's epoch.py
-verity_vllm.pipeline.scheme_plugin    # schemes by name inside vLLM's own server: benchmarks/serve_tax's tick arms declare its general plugin (register) and middleware (Front) for their server, and serve_tax.py imports `unseeded`
-verity_vllm.engine.captured_kv_writes  # the DSA attention's KV writes in captured graphs: vLLM imports its general plugin (register) by name (benchmarks/serve_tax's KV_WRITES)
-verity_vllm.pipeline.edge      # a replay block's edge values and `follows`: a library entry point, read by benchmarks/prove_path
-verity_vllm.commit.row_tables_device      # a step's row tables hashed on the GPU: a library entry point (`step_roots`, `host_step`), read by benchmarks/commitments/step_root_gpu.py
-verity_vllm.engine.profiles.stand_in      # GLM-5.3's one-card stand-in: a library entry point (`stand_in`), read by benchmarks/serve_tax's standin
-verity_vllm.definitions.numerics.twins      # the twins register their kernels with core on import: a library entry point, imported by circuit-check's targets and check's prebuild
-verity_vllm.program.frontend.derive_examples      # the derivation's example models: a library entry point (`GreedyServe`), read by benchmarks/network_sim/workload/served.py
-verity_vllm.compiler.served_statics      # the served statics' tie: a library entry point (`statics`, `size`, `rows`), read by benchmarks/prove_path (served_statics_zk.py, served_tie_window.py)
-verity_vllm.compiler.served_tie      # the served rows' tie: a library entry point (`ids`, `positions`, `verdict`), read by benchmarks/prove_path/served_tie_window.py
-# the engine core's seam and the stock engine: library entry points (tests/test_vllm_public_api.py's PUBLIC), which general plugins
-# and code outside the package call
-verity_vllm.engine.core_gate      # the engine core's seam between steps: general plugins add their gates and edges to its SEAM
-verity_vllm.engine.stock      # a stock engine at the pin with no protocol on
-# the protocol options, each module a root: the adapters are imported by name when a run enables their protocol
-# (protocol_options.adapter)
-verity_vllm.protocols
-verity_vllm.protocols.interface
-verity_vllm.protocols.spot
-tests/regression/
+# --- `verity-vllm` commands that code outside the adapter runs
+verity_vllm.pipeline.advice      # `verity-vllm advice`: benchmarks/network_traces/chain_record.py
+verity_vllm.program.predict.block_counts      # `verity-vllm block-counts`: benchmarks/one_stage/served_verdicts.sh
+verity_vllm.program.predict.cli      # `verity-vllm predict`: benchmarks/pouw/pearl_c_vllm/served_spec.sh, benchmarks/one_stage/served_verdicts.sh
+
+# --- modules code outside the adapter imports (the file that imports it)
+verity_vllm.acquire.sources.served_compiled_source  # benchmarks/harness/verity_bench/vllm/commit_arm.py, benchmarks/served_commit/arm.py (+1)
+verity_vllm.check.weights_of_record  # benchmarks/inference_only/built.py, benchmarks/one_stage/inference_only.py
+verity_vllm.commit.committer.host_retention  # benchmarks/served_commit/prof_arm.py, benchmarks/served_commit/served_arm.py
+verity_vllm.commit.committer.native_collect  # benchmarks/harness/verity_bench/vllm/commit_arm.py, benchmarks/served_commit/arm.py (+1)
+verity_vllm.commit.committer.native_host  # benchmarks/served_commit/prof_arm.py, benchmarks/served_commit/served_arm.py
+verity_vllm.commit.history_tables  # benchmarks/commitments/table_read_commit.py
+verity_vllm.commit.history_tables_device  # benchmarks/commitments/table_read_commit.py
+verity_vllm.commit.row_tables  # benchmarks/commitments/step_root_cost.py, benchmarks/commitments/step_root_gpu.py (+1)
+verity_vllm.commit.row_tables_device  # benchmarks/commitments/step_root_gpu.py, benchmarks/commitments/table_read_commit.py (+1)
+verity_vllm.commit.step_rows  # benchmarks/serve_tax/servetax_plugin.py, benchmarks/served_commit/prof_arm.py (+1)
+verity_vllm.engine.arrivals  # benchmarks/harness/verity_bench/vllm/engine.py
+verity_vllm.engine.build  # benchmarks/poub_session/serve.py, benchmarks/ppl/int8_kscale_gpu.py (+1)
+verity_vllm.engine.captured_kv_writes  # benchmarks/serve_tax/kv_writes.py
+verity_vllm.engine.env  # benchmarks/harness/verity_bench/vllm/commit_arm.py, benchmarks/harness/verity_bench/vllm/engine.py (+2)
+verity_vllm.engine.handle  # benchmarks/harness/verity_bench/vllm/commit_arm.py, benchmarks/kv_filler/serve.py (+8)
+verity_vllm.engine.hooks  # benchmarks/harness/verity_bench/vllm/arms.py, benchmarks/harness/verity_bench/vllm/engine.py (+10)
+verity_vllm.engine.int8_attention  # benchmarks/vllm_encoded/window_gate.py
+verity_vllm.engine.int8_exact  # benchmarks/commitments/step_root_gpu.py, benchmarks/kernels/exactlin/kbench.py (+1)
+verity_vllm.engine.int8_fused  # benchmarks/kernels/exactlin/kbench.py, benchmarks/kernels/exactlin/kgate.py (+1)
+verity_vllm.engine.int8_k_scales  # benchmarks/ppl/int8_kscale_gpu.py
+verity_vllm.engine.int8_ranks  # benchmarks/network_e2e/traces/vllm_trace_plugin.py
+verity_vllm.engine.meta_inventory  # benchmarks/route_capture/route_capture_plugin.py
+verity_vllm.engine.profiles.dense_generic  # benchmarks/inference_only/policy.py, benchmarks/one_stage/served_compare.py (+1)
+verity_vllm.engine.profiles.engine_classes  # benchmarks/serve_tax/epoch.py
+verity_vllm.engine.profiles.int8_gemm_configs  # benchmarks/kernels/exactlin/ksweep.py
+verity_vllm.engine.profiles.stand_in  # benchmarks/serve_tax/serve_tax.py
+verity_vllm.engine.sampler_capture  # benchmarks/serve_tax/rebuild.py, benchmarks/serve_tax/replay.py
+verity_vllm.engine.served_seed  # benchmarks/inference_only/built.py, benchmarks/one_stage/inference_only.py (+1)
+verity_vllm.engine.step_trace  # benchmarks/serve_tax/rebuild.py, benchmarks/serve_tax/replay.py (+3)
+verity_vllm.engine.stock  # benchmarks/ppl/int8_kscale_gpu.py
+verity_vllm.inputs.sender  # adapters/vllm/tools/served_run/inputs.py, adapters/vllm/tools/served_run/serve_load.py
+verity_vllm.inputs.serves  # adapters/vllm/tools/served_run/inputs.py, benchmarks/one_stage/inference_only.py (+1)
+verity_vllm.llm  # benchmarks/harness/verity_bench/vllm/engine.py, benchmarks/pouw/pearl_c_vllm/served_passes.py
+verity_vllm.messages  # benchmarks/harness/verity_bench/schemes.py, benchmarks/poub_session/serve.py (+5)
+verity_vllm.observe.events  # benchmarks/fold_widths/run.py
+verity_vllm.observe.fold.fold  # benchmarks/fold_widths/run.py
+verity_vllm.observe.fold.profiles.generic  # benchmarks/fold_widths/run.py
+verity_vllm.observe.kernel_trace  # benchmarks/route_capture/routes.py
+verity_vllm.observe.log  # benchmarks/fold_widths/run.py
+verity_vllm.pipeline  # benchmarks/one_stage/a5.py, benchmarks/one_stage/compose_circuit.py (+2)
+verity_vllm.pipeline.advice_code.derived  # benchmarks/network_e2e/encodings/derived.py
+verity_vllm.pipeline.advice_code.format  # benchmarks/network_e2e/chain.py, benchmarks/network_e2e/encodings/derived.py (+1)
+verity_vllm.pipeline.advice_code.kept  # benchmarks/network_e2e/encodings/replay.py
+verity_vllm.pipeline.advice_code.pool  # benchmarks/network_e2e/encodings/replay.py
+verity_vllm.pipeline.advice_code.replay  # benchmarks/network_e2e/encodings/replay.py
+verity_vllm.pipeline.advice_code.schedule  # benchmarks/mempool/pool_ram.py, benchmarks/network_e2e/encodings/replay.py
+verity_vllm.pipeline.advice_code.window_code  # benchmarks/network_e2e/encodings/replay.py
+verity_vllm.pipeline.advice_windows  # adapters/vllm/tools/served_run/inputs.py
+verity_vllm.pipeline.boundary_logits  # benchmarks/serve_tax/servetax_plugin.py
+verity_vllm.pipeline.boundary_tables  # benchmarks/serve_tax/servetax_plugin.py
+verity_vllm.pipeline.boundary_windows  # benchmarks/serve_tax/serve_tax.py, benchmarks/serve_tax/servetax_plugin.py
+verity_vllm.pipeline.chunk_rows  # benchmarks/one_stage/compose_circuit.py, benchmarks/served_units/stage.py
+verity_vllm.pipeline.commit_coins  # benchmarks/one_stage/pearlplus_local_e2e.py, benchmarks/pouw/pearl_c_vllm/bench_arm.py (+2)
+verity_vllm.pipeline.research_outputs  # benchmarks/serve_tax/serve_tax.py
+verity_vllm.pipeline.scheme_plugin  # benchmarks/network_e2e/traces/corpus.py, benchmarks/serve_tax/release_front.py (+1)
+verity_vllm.pipeline.serve_day  # benchmarks/one_stage/served_verdicts.sh
+verity_vllm.pipeline.serve_mirror  # benchmarks/prod_repro/prod_repro.py
+verity_vllm.pipeline.slice_rows  # benchmarks/one_stage/m1_unit.py
+verity_vllm.pipeline.window_advice  # benchmarks/network_e2e/chain.py
+verity_vllm.pipeline.window_rerun  # benchmarks/serve_tax/epoch.py
+verity_vllm.pipeline.workload_file  # benchmarks/one_stage/served_compare.py
+verity_vllm.program.frontend.derive_examples  # benchmarks/network_sim/workload/served.py
+verity_vllm.program.frontend.target_profile  # benchmarks/inference_only/built.py, benchmarks/one_stage/inference_only.py (+1)
+verity_vllm.program.frontend.vllm_derive  # benchmarks/network_sim/workload/served.py
+verity_vllm.program.model  # benchmarks/inference_only/policy.py, calibration/circuit_properties/circuit_properties/references.py
+verity_vllm.program.predict.common  # benchmarks/inference_only/built.py, benchmarks/one_stage/inference_only.py (+1)
+verity_vllm.program.predict.phi  # benchmarks/inference_only/built.py, benchmarks/one_stage/served_compare.py (+1)
+verity_vllm.program.predict.scan_state  # benchmarks/inference_only/policy.py, benchmarks/one_stage/inference_only.py
+verity_vllm.program.predict.score  # benchmarks/one_stage/served_compare.py
+verity_vllm.program.predict.step_needs  # benchmarks/route_capture/gap.py
+verity_vllm.program.predict.steps  # benchmarks/inference_only/built.py, benchmarks/one_stage/served_compare.py
+verity_vllm.program.predict.window_circuit  # benchmarks/inference_only/assemble.py, benchmarks/inference_only/built.py (+3)
+verity_vllm.program.predict.window_class  # benchmarks/inference_only/built.py, benchmarks/inference_only/policy.py (+3)
+verity_vllm.program.predict.window_weights  # benchmarks/one_stage/inference_only.py
+verity_vllm.protocols  # benchmarks/harness/verity_bench/vllm/arms.py
+verity_vllm.protocols.linear.api  # benchmarks/pouw/pearl_c_vllm/bench_arm.py, benchmarks/pouw/pearl_c_vllm/e2e.py
+verity_vllm.protocols.linear.vllm_site  # benchmarks/pouw/pearl_c_vllm/bench_arm.py, benchmarks/pouw/pearl_c_vllm/e2e.py
+verity_vllm.query.program_view  # benchmarks/one_stage/m1_unit.py
+verity_vllm.protocols.spot  # imported by name for the `sampled-proofs` protocol (config.PROTOCOLS), which verity_vllm.LLM runs: benchmarks/harness/verity_bench/vllm/arms.py

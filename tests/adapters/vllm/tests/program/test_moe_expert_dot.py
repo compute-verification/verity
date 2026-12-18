@@ -1,7 +1,7 @@
 """The fused-MoE expert GEMMs with the target's k16 step (`registry.moe` `MoeExpertGemm_v2` / `MoeExpertGemmW_v2{E,K,N,DOT}`, bound
 through `frontend.targets.moe_expert_dot`): only the families whose fused_moe_kernel correspondence ran bind them (cc 9.0 and 12.0;
 cc 8.x keeps the `_v1` ids), with the Ampere step they are the `_v1` Definitions, with the Hopper step they are that step's ascending
-chain (and the step is observable), and the vocabulary, the replay rows, the VU export and GP-01 read the same families."""
+chain (and the step is observable), and the vocabulary and the VU export read the same families."""
 from __future__ import annotations
 
 import json
@@ -93,19 +93,6 @@ def test_the_dot_forms_with_the_sm120_step_are_its_ascending_chain():
     rows = w.reshape(E * N, K)
     ampere = [evaluate(bind(b1.DotBf16, K=K), x.tolist(), r.tolist())[0] for r in rows]
     assert ampere != _chain(x, rows).tolist(), "the two k16 steps give the same accumulators: the inputs do not tell them apart"
-
-
-def test_gp01_reads_an_sm120_component_as_the_declared_indexed_construction(tmp_path):
-    from verity_vllm.pipeline import global_program as GP
-    hist = {"Gemm_v2{K=2048,N=64,DOT=HopperBF16WgmmaDot16_v1}": 16, "MoeRouterTopKOrdered_v1{E=64,TOPK=8}": 16,
-            "MoeExpertGemm_v2{E=64,K=2048,N=2048,DOT=HopperBF16WgmmaDot16_v1}": 128,
-            "MoeExpertGemmW_v2{E=64,K=1024,N=2048,DOT=HopperBF16WgmmaDot16_v1}": 128, "MoeSum_v1{TOPK=8,H=2048}": 16}
-    d = tmp_path / "c0"
-    d.mkdir()
-    (d / "result.json").write_text(json.dumps({"ok": True, "spec_histogram": hist,
-                                               "target": {"declared": {"compute_capability": [12, 0], "num_sms": 188}}}))
-    out = GP.workload_moe_construction({}, {(256, 31): str(d)})
-    assert out["refusal"] is None and out["value"] == "indexed-read-ordered" and out["moe_block_present"] is True
 
 
 def test_the_static_pair_forms_are_the_dot_forms():
