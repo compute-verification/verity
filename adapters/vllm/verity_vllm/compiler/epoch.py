@@ -94,8 +94,8 @@ class Compiler:
         for request, n in step.cached.items():
             arrive = self._open.get(request)
             if n and arrive is not None and arrive.before_step > start and n > self._computed.get(request, 0):
-                raise Refused("unsupplied", f"step {step.step}: request {request}'s first {n} positions are a prefix-cache "
-                                            f"hit on rows another request computed")
+                raise Refused("unstatable-wiring", f"step {step.step}: request {request}'s first {n} positions are a "
+                                                  f"prefix-cache hit on rows another request computed")
 
     def _at(self, step: int, what: str) -> None:
         if self._next is not None and step != self._next:

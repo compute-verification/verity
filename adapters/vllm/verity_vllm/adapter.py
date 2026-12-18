@@ -46,7 +46,9 @@ class RegistrationInputs:
 class Adapter:
     """vLLM serving ``configuration`` from the checkpoint in ``checkpoint``, recording its epochs in ``store``;
     ``second_engine`` builds the engine that replays a block from the served engine's header. Refused here, before
-    serving, for a model the configuration cannot compile or a pin its kernels name that serving cannot arm."""
+    serving, for a model the configuration does not describe, an operation no kernel of the configuration computes, or
+    a pin its kernels name that serving cannot arm. A step whose shape or schedule a kernel or the circuit's form
+    refuses is known only once served, and is refused by `Epoch.end_epoch`."""
 
     def __init__(self, configuration: Configuration, store: Path, checkpoint: Path,
                  second_engine: Callable[[Header, Configuration], SecondEngine], advice_bits: int) -> None:
