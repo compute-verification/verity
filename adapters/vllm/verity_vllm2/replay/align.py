@@ -64,8 +64,8 @@ VIEWS = frozenset({
     "aten.flatten", "aten.unflatten", "aten.resolve_conj", "aten.resolve_neg", "aten.movedim", "aten.chunk",
     "aten.numpy_T",
 })
-"""Aliases: the results lie in the arguments' allocations. One that returns a fresh allocation copied (a reshape of a
-view no strides express) and is a copy from ``self``."""
+"""Aliases: the result lies in an argument's allocation. Where one returns a fresh allocation instead (a reshape of a
+view no strides express), it is a copy from ``self``."""
 ALLOCATIONS = frozenset({"aten.empty", "aten.empty_like", "aten.empty_strided", "aten.empty_permuted", "aten.new_empty",
                          "aten.new_empty_strided"})
 FILLS = frozenset({
