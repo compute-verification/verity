@@ -56,6 +56,9 @@ VOCAB_PADDING = 64
 """vocab_parallel_embedding.py DEFAULT_VOCAB_PADDING_SIZE: the embedding and LM head rows are the vocabulary padded to
 a multiple of this, then split among the ranks."""
 
+LLAMA3_ROPE = "llama3"
+"""rotary_embedding/llama3_rope.py Llama3RotaryEmbedding: the rope_type `describe` reads as `Llama3Scaling`."""
+
 _LLAMA = "vllm/model_executor/models/llama.py"
 _QWEN2 = "vllm/model_executor/models/qwen2.py"
 _QWEN3 = "vllm/model_executor/models/qwen3.py"

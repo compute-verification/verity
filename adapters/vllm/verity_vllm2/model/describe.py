@@ -11,7 +11,7 @@ from typing import Literal, NoReturn
 
 from ..configuration import Checkpoint
 from ..errors import Refused
-from .architectures import ARCHITECTURES, VOCAB_PADDING, Architecture, Derived
+from .architectures import ARCHITECTURES, LLAMA3_ROPE, VOCAB_PADDING, Architecture, Derived
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -244,12 +244,12 @@ def _rope(r: _Reader, head_dim: int) -> Rope:
     scaling = r.raw("rope_scaling") or r.raw("rope_parameters")
     kind = scaling.get("rope_type", scaling.get("type", "default")) if isinstance(scaling, Mapping) else "default"
     llama3 = None
-    if kind == "llama3" and r.arch.attention == "gqa":
+    if kind == LLAMA3_ROPE and r.arch.attention == "gqa":
         assert isinstance(scaling, Mapping)
         stated = [scaling.get(k) for k in ("factor", "low_freq_factor", "high_freq_factor")]
         original = scaling.get("original_max_position_embeddings")
         if not all(type(v) in (int, float) for v in stated) or type(original) is not int:
-            _refuse(f"llama3 rope scaling {dict(scaling)!r}")
+            _refuse(f"{kind} rope scaling {dict(scaling)!r}")
         factor, low, high = (float(v) for v in stated)  # type: ignore[arg-type]
         llama3 = Llama3Scaling(factor=factor, low_freq_factor=low, high_freq_factor=high, original_positions=original)
     elif kind != "default":
