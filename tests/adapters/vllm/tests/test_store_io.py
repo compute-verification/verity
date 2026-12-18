@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.regression import store_io
+from tests import store_io
 
 KEY = {"AWS_ACCESS_KEY_ID": "id", "AWS_SECRET_ACCESS_KEY": "secret", "AWS_SESSION_TOKEN": "token", "expires_utc": "2026-09-29T09:00:00Z"}
 

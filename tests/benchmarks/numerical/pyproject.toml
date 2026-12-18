@@ -22,7 +22,7 @@ untraced = ["bench/test_input_sets.py", "bench/test_lowerings.py", "bench/test_s
 # workload's regression expectations, most of them fetched fixtures.
 inputs = ["verity/protocols/proof/flock/verifier/VStar/Menu/Pinned.lean", "verity/protocols/proof/flock/prover", "verity/protocols/proof/flock/prover/pod", "verity/protocols/proof/flock/prover/agreement", "verity/protocols/proof/flock/prover/tool.py", "calibration/census",
           "tests/adapters/vllm/tests/regression/expected",
-          "tests/adapters/vllm/tests/__init__.py", "tests/adapters/vllm/tests/regression/__init__.py"]
+          "tests/adapters/vllm/tests/__init__.py"]
 parallel = true
 
 # What these test files read that their source doesn't name (a tree a test walks, a module it loads by a name it computes,

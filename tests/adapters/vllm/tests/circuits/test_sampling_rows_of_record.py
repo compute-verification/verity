@@ -23,7 +23,7 @@ def test_the_v2_logs_are_the_gpus_words_on_every_probed_input(tmp_path):
     build's output on the L40S and the H100.  Skipped where the evidence store is unreachable."""
     import glob
 
-    from tests.regression import store_io
+    from tests import store_io
     if os.environ.get("VERITY_SKIP_STORE") == "1" or not store_io.reachable():
         pytest.skip("the evidence store is not reachable here")
     root = store_io.fetch(PROBE, to=tmp_path / "probe")
