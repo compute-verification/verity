@@ -26,7 +26,7 @@ from verity.circuits.types import RecordType
 from verity.commitments.periods import interface as I
 
 from verity_vllm import adapter as M
-from verity_vllm.advice import Arrive, Boundary, Device, Header, Sampling, Span, Step
+from verity_vllm.advice import Arrive, Boundary, Device, Header, Sampling, Span, Step, parse
 from verity_vllm.compiler.circuit import Instance, ReplayBlock
 from verity_vllm.compiler.plan import (EMPTY, Advised, CallId, Carry, Constant, Output, StepPlan, Tokens,
                                         Weights, plan_step)
@@ -41,6 +41,8 @@ from verity_vllm.model.describe import Model
 from verity_vllm.recorder import boundary as B
 from verity_vllm.recorder import plugin
 from verity_vllm.recorder.builds.v2_runner import UNRECORDED, V2Runner
+from verity_vllm.recorder.hooks import HookSite
+from verity_vllm.recorder.pins import BATCH_INVARIANT
 from verity_vllm.replay.align import Observed, Storage
 from verity_vllm.replay.engine import Engine
 from verity_vllm.replay.values import Moment
@@ -964,3 +966,261 @@ def test_a_second_engine_under_a_build_other_than_the_headers_is_refused(tmp_pat
                     kv_cache_dtype=c.kv_cache_dtype, drafting=None, capture_sizes=(), engine={}, environment={}, pins=())
     with pytest.raises(Refused, match="build-mismatch"):
         Engine(served, c, extensions(True))
+
+
+# ---- the second engine through the build's API ----------------------------------------------------------------------
+
+class Runner:
+    """A rank's model runner: its KV buffer, and a forward that is one launch, each scheduled token plus one."""
+
+    def __init__(self, kv: torch.Tensor) -> None:
+        self.kv_caches, self.kv_cache_config = [kv], NS(num_blocks=int(kv.shape[0]))
+        self.pads: list[int | None] = []
+
+    def execute_model(self, tokens: torch.Tensor) -> torch.Tensor:
+        return tokens + 1
+
+
+class Jit:
+    def run(self, *args: Any, grid: Any, warmup: bool, **kwargs: Any) -> Any:
+        raise AssertionError("the toy launches no Triton kernel")
+
+
+PHASE = HookSite(build=BUILD, role="forward", module=__name__, attribute="Runner.execute_model", kind="phase")
+
+
+class Llm:
+    """vLLM's engine and engine core in one, as the second engine drives them: requests by vLLM's id, a scheduler that
+    runs each request's tokens not yet run, and a worker a rank, each running the step's tokens."""
+
+    def __init__(self, kv: Sequence[torch.Tensor]) -> None:
+        self.workers = [NS(rank=r, model_runner=Runner(t)) for r, t in enumerate(kv)]
+        self.scheduler = NS(requests={}, schedule=self.schedule)
+        self.pool = NS(index=None)
+        self.added: list[tuple[Any, ...]] = []
+        self.closed = False
+
+    def collective_rpc(self, fn: Any, args: tuple[Any, ...] = ()) -> list[Any]:
+        return [fn(w, *args) for w in self.workers]
+
+    def schedule(self) -> Any:
+        scheduled = {}
+        for rid, r in self.scheduler.requests.items():
+            scheduled[rid] = len(r.tokens) - r.num_computed_tokens
+            r.num_computed_tokens = len(r.tokens)
+        return NS(num_scheduled_tokens=scheduled)
+
+    def step(self) -> None:
+        out = self.scheduler.schedule()
+        tokens = [t for rid, n in out.num_scheduled_tokens.items() for t in self.scheduler.requests[rid].tokens[-n:]]
+        made = [w.model_runner.execute_model(torch.tensor(tokens)) for w in self.workers][0]
+        at = 0
+        for rid, n in out.num_scheduled_tokens.items():
+            at += n
+            self.scheduler.requests[rid].tokens.append(int(made[at - 1]))
+
+
+class ReplayApi(ToyApi):
+    """The toy build's API over `Llm`, its workers' KV buffers ``kv``."""
+
+    triton = (__name__, "Jit.run")
+
+    def __init__(self, kv: Sequence[torch.Tensor]) -> None:
+        self.kv_buffers = kv
+        self.llm: Llm | None = None
+
+    def arguments(self, configuration: Configuration) -> dict[str, Any]:
+        return dict(configuration.engine)
+
+    def engine(self, arguments: Mapping[str, Any]) -> Any:
+        self.llm = Llm(self.kv_buffers)
+        return self.llm
+
+    def core(self, llm: Any) -> Any:
+        return llm
+
+    def block_pool(self, core: Any) -> Any:
+        return core.pool
+
+    def restore(self, pool: Any, index: B.Pool) -> None:
+        pool.index = index
+
+    def add(self, llm: Any, request_id: str, prompt: Sequence[int], sampling: tuple[float, int, float, float],
+            seed: int | None, emitted: Sequence[int]) -> str:
+        internal = f"internal-{request_id}"
+        llm.added.append((request_id, list(prompt), sampling, seed, list(emitted)))
+        llm.scheduler.requests[internal] = NS(tokens=[*prompt, *emitted], num_computed_tokens=0)
+        return internal
+
+    def requests(self, core: Any) -> list[str]:
+        return list(core.scheduler.requests)
+
+    def abort(self, llm: Any, request_ids: Sequence[str]) -> None:
+        for r in request_ids:
+            del llm.scheduler.requests[r]
+
+    def step(self, llm: Any) -> None:
+        llm.step()
+
+    def close(self, llm: Any) -> None:
+        llm.closed = True
+
+    def pad(self, worker: Any, launch_tokens: int | None) -> None:
+        worker.model_runner.pads.append(launch_tokens)
+
+
+@dataclass
+class Replayed:
+    """An epoch the toy served, its records by kind, and the second engine's registries over `ReplayApi`."""
+
+    configuration: Configuration
+    extensions: Extensions
+    api: ReplayApi
+    layout: Layout
+    header: Header
+    boundaries: dict[int, Boundary]
+    arrivals: dict[int, Arrive]
+    steps: dict[int, Step]
+
+    def engine(self) -> Engine:
+        return Engine(self.header, self.configuration, self.extensions)
+
+
+def replayed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kv_bytes: int | None = None) -> Replayed:
+    """The toy served for one epoch, and the second engine's registries with a rank's KV buffer of the served one's size
+    or of ``kv_bytes`` a block. The engine sets the process's environment and the observer swaps the phase, which the
+    test puts back."""
+    r = run(tmp_path)
+    monkeypatch.delenv(BATCH_INVARIANT, raising=False)
+    monkeypatch.setattr(Runner, "execute_model", Runner.execute_model)
+    kv = [torch.zeros((t.shape[0], kv_bytes or t.shape[1]), dtype=torch.uint8) for t in r.vllm.kv]
+    api = ReplayApi(kv)
+    records = [parse(line) for line in r.epoch.layout.advice.read_bytes().splitlines(keepends=True)]
+    (header,) = [x for x in records if isinstance(x, Header)]
+    return Replayed(configuration=read("toy", tmp_path / "supported.toml", tmp_path / "cards"),
+                    extensions=extensions(True).with_(sites=(PHASE,), builds={BUILD: api}), api=api,
+                    layout=r.epoch.layout, header=header,
+                    boundaries={x.boundary: x for x in records if isinstance(x, Boundary)},
+                    arrivals={x.request: x for x in records if isinstance(x, Arrive)},
+                    steps={x.step: x for x in records if isinstance(x, Step)})
+
+
+def test_the_second_engine_reruns_sampled_steps_and_hands_on_their_launches(tmp_path: Path,
+                                                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    """Through the build's API: restored at boundary 1 with request 1 waiting, added with its stored prompt and sampling
+    values, steps 2 and 3 run as served, each launched at its served size and its one launch observed, its kept
+    moments read back."""
+    p = replayed(tmp_path, monkeypatch)
+    engine = p.engine()
+    engine.restore(p.layout, p.boundaries[1], (p.arrivals[1],))
+    assert p.api.llm is not None
+    llm = p.api.llm
+    assert llm.added == [("1", [9], (0.0, 0, 1.0, 0.0), None, [])]
+    assert llm.pool.index == B.read_boundary(p.layout, 1).pool
+    keep = [{(0, "self", False), (0, "return", True)}]
+    for step, token in ((2, 9), (3, 10)):
+        seen = engine.step(p.steps[step], (), (), keep)
+        assert [[o.symbol for o in rank] for rank in seen] == [["aten.add.Tensor"]]
+        assert engine.read(0, 0, "self", False).tolist() == [token]
+        assert engine.read(0, 0, "return", True).tolist() == [token + 1]
+    assert llm.workers[0].model_runner.pads == [1, None, 1, None]
+    engine.close()
+    assert llm.closed
+
+
+def test_a_pin_the_header_states_that_does_not_arm_in_the_replay_is_refused(tmp_path: Path,
+                                                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    p = replayed(tmp_path, monkeypatch)
+    with pytest.raises(Refused) as e:
+        Engine(replace(p.header, pins=("topp-splits",)), p.configuration, p.extensions)
+    assert e.value.reason == "pin-missing" and "rank 0: topp-splits not armed" in e.value.detail
+
+
+@pytest.mark.parametrize("edit", [
+    pytest.param(lambda p: (replace(p.boundaries[1], before_step=3), (p.arrivals[1],)), id="before-another-step"),
+    pytest.param(lambda p: (p.boundaries[1], ()), id="another-waiting-queue"),
+])
+def test_a_boundary_the_store_does_not_hold_as_the_advice_states_is_refused(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: Any) -> None:
+    p = replayed(tmp_path, monkeypatch)
+    with pytest.raises(Refused) as e:
+        p.engine().restore(p.layout, *edit(p))
+    assert e.value.reason == "unsupplied" and "boundary 1: the store's KV state is not the advice's" in e.value.detail
+
+
+@pytest.mark.parametrize("edit", [lambda path: path.unlink(), lambda path: path.write_bytes(path.read_bytes()[:4])],
+                         ids=["missing", "short"])
+def test_a_waiting_request_without_its_sampling_values_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                                  edit: Any) -> None:
+    p = replayed(tmp_path, monkeypatch)
+    edit(p.layout.sampling(1))
+    with pytest.raises(Refused) as e:
+        p.engine().restore(p.layout, p.boundaries[1], (p.arrivals[1],))
+    assert e.value.reason == "unsupplied" and "request 1's sampling values" in e.value.detail
+
+
+def test_emitted_tokens_that_are_not_step_token_pairs_are_refused(tmp_path: Path,
+                                                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    p = replayed(tmp_path, monkeypatch)
+    p.layout.emitted(1).write_bytes(np.arange(3, dtype="<u4").tobytes())
+    with pytest.raises(Refused) as e:
+        p.engine().restore(p.layout, p.boundaries[1], (p.arrivals[1],))
+    assert e.value.reason == "unsupplied" and "3 words, not groups of 2" in e.value.detail
+
+
+def test_a_kv_buffer_unlike_the_boundarys_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    p = replayed(tmp_path, monkeypatch, kv_bytes=64)
+    with pytest.raises(Refused) as e:
+        p.engine().restore(p.layout, p.boundaries[1], (p.arrivals[1],))
+    assert e.value.reason == "unsupplied" and "rank 0: KV parts of [64] bytes a block" in e.value.detail
+
+
+def test_a_request_that_finishes_but_was_never_added_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    p = replayed(tmp_path, monkeypatch)
+    engine = p.engine()
+    engine.restore(p.layout, p.boundaries[1], (p.arrivals[1],))
+    with pytest.raises(Refused) as e:
+        engine.step(p.steps[2], (), {0}, [set()])
+    assert e.value.reason == "unsupplied" and "step 2: requests [0] finish but were not added" in e.value.detail
+
+
+def test_a_request_the_second_engine_was_not_given_is_refused_when_scheduled(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    p = replayed(tmp_path, monkeypatch)
+    engine = p.engine()
+    engine.restore(p.layout, p.boundaries[1], (p.arrivals[1],))
+    assert p.api.llm is not None
+    p.api.llm.scheduler.requests["stray"] = NS(tokens=[3], num_computed_tokens=0)
+    with pytest.raises(Refused) as e:
+        engine.step(p.steps[2], (), (), [set()])
+    assert e.value.reason == "launch-diverged" and "scheduled requests ['stray'] it was not given" in e.value.detail
+
+
+def test_spans_the_second_engine_schedules_otherwise_than_the_advice_are_refused(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    p = replayed(tmp_path, monkeypatch)
+    engine = p.engine()
+    engine.restore(p.layout, p.boundaries[1], (p.arrivals[1],))
+    with pytest.raises(Refused) as e:
+        engine.step(replace(p.steps[2], spans=(Span(request=1, start=0, length=2),)), (), (), [set()])
+    assert e.value.reason == "launch-diverged"
+    assert "step 2: the second engine scheduled {1: (0, 1)} (request: start, length), the advice {1: (0, 2)}" in \
+        e.value.detail
+
+
+@pytest.mark.parametrize("keep, moment", [
+    pytest.param(set(), (0, 0, "self", False), id="not-asked"),
+    pytest.param({(5, "self", False)}, (0, 5, "self", False), id="asked-of-no-launch"),
+    pytest.param(set(), (1, 0, "self", False), id="no-such-rank"),
+])
+def test_a_moment_the_replay_did_not_keep_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                     keep: Any, moment: tuple[int, int, str, bool]) -> None:
+    p = replayed(tmp_path, monkeypatch)
+    engine = p.engine()
+    engine.restore(p.layout, p.boundaries[1], (p.arrivals[1],))
+    engine.step(p.steps[2], (), (), [keep])
+    rank, launch, argument, _ = moment
+    with pytest.raises(Refused) as e:
+        engine.read(*moment)
+    assert e.value.reason == "unsupplied"
+    assert f"rank {rank}: argument {argument} of launch {launch} at its start was not kept" in e.value.detail
