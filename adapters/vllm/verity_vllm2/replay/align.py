@@ -3,11 +3,16 @@ refused."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import cache
 
-from ..compiler.plan import CallId, StepPlan
-from ..kernels.kernel import Entry
+import numpy as np
+
+from ..compiler.plan import CallId, Output, Planned, Source, StepPlan
+from ..errors import Refused
+from ..kernels.kernel import Arg, Entry, Rows, ViewRule, Window
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -23,8 +28,9 @@ class Storage:
 
 @dataclass(frozen=True, kw_only=True)
 class Observed:
-    """One launch the engine made that computes: a Triton launch, a dispatcher op that runs a kernel, or a Python
-    entry; views, copies and allocations are not observed."""
+    """One operation the engine ran on the rank that writes: a dispatcher op with no launch observed inside it (copies
+    and fills among them), a Triton launch or a Python entry. ``arguments`` are its tensors by schema name, a result
+    named ``return`` (one) or ``return.i``; ``constants`` its other arguments, a float as its ``repr``."""
 
     symbol: str
     entry: Entry
@@ -36,15 +42,401 @@ class Observed:
 
 @dataclass(frozen=True, kw_only=True)
 class Alignment:
-    """Every call of one rank's plan of one step, with the storage each of its ports is read from or written to."""
+    """Every call of one rank's plan of one step, with the storages each of its ports is read from or written to,
+    concatenated; ``observed[k]`` is the index in what was observed of the launch planned at ``k``."""
 
     step: int
     rank: int
-    ports: Mapping[CallId, Mapping[str, Storage]]
+    ports: Mapping[CallId, Mapping[str, tuple[Storage, ...]]]
+    observed: tuple[int, ...]
+
+
+ITEMSIZE: Mapping[str, int] = {
+    "bool": 1, "uint8": 1, "int8": 1, "float8_e4m3fn": 1, "float8_e5m2": 1, "int16": 2, "uint16": 2, "float16": 2,
+    "bfloat16": 2, "int32": 4, "uint32": 4, "float32": 4, "int64": 8, "uint64": 8, "float64": 8,
+}
+
+# The dispatcher ops that compute nothing, by name without overload: the only observed operations alignment skips.
+VIEWS = frozenset({
+    "aten.view", "aten._unsafe_view", "aten.reshape", "aten.t", "aten.transpose", "aten.permute", "aten.split",
+    "aten.split_with_sizes", "aten.slice", "aten.select", "aten.unsqueeze", "aten.squeeze", "aten.expand",
+    "aten.expand_as", "aten.alias", "aten.detach", "aten.narrow", "aten.as_strided", "aten.unbind", "aten.view_as",
+    "aten.flatten", "aten.unflatten", "aten.resolve_conj", "aten.resolve_neg", "aten.movedim", "aten.chunk",
+    "aten.numpy_T",
+})
+"""Aliases: the results lie in the arguments' allocations. One that returns a fresh allocation copied (a reshape of a
+view no strides express) and is a copy from ``self``."""
+ALLOCATIONS = frozenset({"aten.empty", "aten.empty_like", "aten.empty_strided", "aten.empty_permuted", "aten.new_empty"})
+FILLS = frozenset({
+    "aten.zeros", "aten.zeros_like", "aten.ones", "aten.ones_like", "aten.full", "aten.full_like", "aten.new_zeros",
+    "aten.new_ones", "aten.new_full", "aten.zero_", "aten.fill_",
+})
+"""Constant writes: what they write reaches a call only as a `Constant` the plan states."""
+COPIES: Mapping[str, tuple[str, str]] = {
+    "aten.copy_": ("src", "self"), "aten.clone": ("self", "return"), "aten.contiguous": ("self", "return"),
+    "aten.to": ("self", "return"), "aten._to_copy": ("self", "return"),
+}
+"""Copies, as (source, destination): one that changes the dtype computes, and is a launch the plan names."""
+METADATA = frozenset({"aten._local_scalar_dense", "aten.item", "aten.sym_size", "aten.sym_numel", "aten.record_stream"})
+
+
+@dataclass(frozen=True)
+class _Write:
+    """What the storage map knows of a region: written as output ``port`` of ``call``, copied from ``source``, or
+    neither (``what`` names it)."""
+
+    storage: Storage
+    call: CallId | None
+    port: str
+    source: Storage | None
+    what: str
 
 
 def align(plan: StepPlan, rank: int, seen: Sequence[Observed]) -> Alignment:
     """Pair ``seen`` with rank ``rank``'s planned launches in order, holding each to its signature and each wired
     port to the storage its writer wrote, through aliasing views. Refused ``launch-diverged`` naming the step, rank and
     launch of the first difference, or a launch left over on either side."""
-    raise NotImplementedError
+    planned = plan.launches[rank]
+    log: list[_Write] = []
+    ports: dict[CallId, dict[str, tuple[Storage, ...]]] = {}
+    observed: list[int] = []
+    for index, op in enumerate(seen):
+        where = f"step {plan.step} rank {rank} launch {len(observed)}"
+        if _skipped(op, log, where):
+            continue
+        if len(observed) == len(planned):
+            raise Refused("launch-diverged", f"{where}: {op.symbol} is a launch the plan does not name")
+        _signature(planned[len(observed)], op, where)
+        _bind(plan, rank, len(observed), planned[len(observed)], op, log, ports, where)
+        observed.append(index)
+    if len(observed) < len(planned):
+        k = len(observed)
+        raise Refused("launch-diverged", f"step {plan.step} rank {rank} launch {k}: "
+                                         f"{planned[k].launch.signature.symbol} was planned and not made")
+    return Alignment(step=plan.step, rank=rank, ports=ports, observed=tuple(observed))
+
+
+def _skipped(op: Observed, log: list[_Write], where: str) -> bool:
+    """Whether ``op`` computes nothing; its effect on storage, if any, is entered in ``log``."""
+    if op.entry is not Entry.DISPATCHER:
+        return False
+    name = op.symbol.rsplit(".", 1)[0]
+    args = op.arguments
+    if name in METADATA:
+        return True
+    if name in VIEWS:
+        inputs = {s.allocation for k, s in args.items() if not k.startswith("return")}
+        for key, s in args.items():
+            if key.startswith("return") and s.allocation not in inputs:
+                log.append(_Write(s, None, "", _need(args, "self", op, where), op.symbol))
+        return True
+    if name in ALLOCATIONS or name in FILLS:
+        for key, s in args.items():
+            if key.startswith("return") or (key == "self" and name.endswith("_")):
+                log.append(_Write(s, None, "", None, op.symbol))
+        return True
+    if name in COPIES:
+        source, destination = (_need(args, k, op, where) for k in COPIES[name])
+        if source.dtype != destination.dtype:
+            return False
+        if _canonical(source) != _canonical(destination):
+            log.append(_Write(destination, None, "", source, op.symbol))
+        return True
+    return False
+
+
+def _need(args: Mapping[str, Storage], key: str, op: Observed, where: str) -> Storage:
+    if key not in args:
+        raise Refused("launch-diverged", f"{where}: {op.symbol} has no tensor argument {key!r}")
+    return args[key]
+
+
+def _signature(planned: Planned, op: Observed, where: str) -> None:
+    sig = planned.launch.signature
+    for field, want, got in (("symbol", sig.symbol, op.symbol), ("entry", sig.entry, op.entry),
+                             ("constants", dict(sig.constants), dict(op.constants)), ("warps", sig.warps, op.warps),
+                             ("grid", tuple(sig.grid), tuple(op.grid))):
+        if want != got:
+            raise Refused("launch-diverged", f"{where}: {field} {got!r} where the plan names {want!r}")
+
+
+def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, op: Observed, log: list[_Write],
+          ports: dict[CallId, dict[str, tuple[Storage, ...]]], where: str) -> None:
+    """Locate every port of the launch's calls, hold each input to its sources, then enter the launch's writes."""
+    sig = planned.launch.signature
+    found: list[tuple[CallId, dict[str, tuple[Storage, ...]]]] = []
+    for c, call in enumerate(planned.launch.calls):
+        cid = CallId(step=plan.step, rank=rank, launch=k, call=c)
+        sources = planned.sources[c]
+        views: dict[str, tuple[Storage, ...]] = {}
+        for port, place in call.inputs.items():
+            pieces = sources[port]
+            if isinstance(place, Arg):
+                held = _place(place, call.rows, op, where, port, repeat=False)
+                _hold(held, pieces, plan, rank, log, ports, f"{where} call {c} port {port}")
+                views[port] = _place(place, call.rows, op, where, port, repeat=True)
+            else:
+                views[port] = _wired(pieces, plan, rank, ports, f"{where} call {c} port {port}")
+        for port, place in call.outputs.items():
+            views[port] = _place(place, call.rows, op, where, port, repeat=True)
+        found.append((cid, views))
+    for name in (*sig.writes, *sig.scratch):
+        log.append(_Write(_need(op.arguments, name, op, where), None, "", None, f"{sig.symbol} {name}"))
+    for (cid, views), call in zip(found, planned.launch.calls, strict=True):
+        for port in call.outputs:
+            log.extend(_Write(s, cid, port, None, "") for s in views[port])
+        ports[cid] = views
+
+
+def _place(place: Arg, rows: range | None, op: Observed, where: str, port: str, *,
+           repeat: bool) -> tuple[Storage, ...]:
+    """The storages of ``place`` in ``op``'s arguments, each held to ``place.view``; a window's rows repeated only
+    with ``repeat``, as the port reads them, and once each as its sources name them without."""
+    s = _need(op.arguments, place.argument, op, where)
+    if isinstance(place.rows, tuple):
+        chosen = [(_window(s, w, f"{where} port {port}"), w.repeat) for w in place.rows]
+    elif place.rows is Rows.PER_TOKEN and rows is not None:
+        if not s.shape or rows.step != 1 or rows.stop > s.shape[0]:
+            raise Refused("launch-diverged", f"{where} port {port}: rows {rows} outside {place.argument} ({s})")
+        chosen = [(replace(s, offset=s.offset + rows.start * s.strides[0], shape=(len(rows), *s.shape[1:])), 0)]
+    else:
+        chosen = [(s, 0)]
+    for t, _ in chosen:
+        if not _laid_out(t, place.view):
+            raise Refused("launch-diverged", f"{where} port {port}: {place.argument} is not {place.view.value} ({t})")
+    return tuple(_repeat(t, k if repeat else 1) if k else t for t, k in chosen)
+
+
+def _laid_out(s: Storage, view: ViewRule) -> bool:
+    if view is ViewRule.PAGED:
+        return True
+    dims = list(zip(s.shape, s.strides, strict=True))
+    if view is ViewRule.ROW_MAJOR:
+        dims = dims[1:]
+    inner = 1
+    for size, stride in reversed(dims):
+        if size != 1 and stride != inner:
+            return False
+        inner *= size
+    return True
+
+
+def _window(s: Storage, w: Window, where: str) -> Storage:
+    """The box and order of ``w`` in ``s``, dimensions of extent 1 kept."""
+    n = len(s.shape)
+    if (len(w.start), len(w.size)) != (n, n) or sorted(w.order) != list(range(n)) or w.repeat < 1 or any(
+            a < 0 or b < 0 or a + b > d for a, b, d in zip(w.start, w.size, s.shape, strict=True)):
+        raise Refused("launch-diverged", f"{where}: window {w} outside {s}")
+    offset = s.offset + sum(a * t for a, t in zip(w.start, s.strides, strict=True))
+    return replace(s, offset=offset, shape=tuple(w.size[i] for i in w.order), strides=tuple(s.strides[i] for i in w.order))
+
+
+def _repeat(s: Storage, k: int) -> Storage:
+    """Each index of ``s``'s first dimension read ``k`` times, then the dimensions of extent 1 dropped."""
+    if not s.shape:
+        return s
+    dims = [(s.shape[0], s.strides[0]), (k, 0), *zip(s.shape[1:], s.strides[1:], strict=True)]
+    kept = [(n, t) for n, t in dims if n != 1]
+    return replace(s, shape=tuple(n for n, _ in kept), strides=tuple(t for _, t in kept))
+
+
+def _local(piece: Source, plan: StepPlan, rank: int) -> bool:
+    return isinstance(piece, Output) and (piece.call.step, piece.call.rank) == (plan.step, rank)
+
+
+def _expected(pieces: tuple[Source, ...], ports: Mapping[CallId, Mapping[str, tuple[Storage, ...]]],
+              where: str) -> list[tuple[Storage, Output]]:
+    """What each local `Output` piece names: its writer's storages, row-sliced, in order."""
+    out: list[tuple[Storage, Output]] = []
+    for piece in pieces:
+        assert isinstance(piece, Output)
+        written = ports.get(piece.call, {}).get(piece.port)
+        if written is None:
+            raise Refused("launch-diverged", f"{where}: reads {piece.port} of {piece.call}, which no aligned call wrote")
+        chosen = list(written) if piece.rows is None else _rows(written, piece.rows.start, piece.rows.stop, where)
+        out.extend((s, piece) for s in chosen)
+    return out
+
+
+def _wired(pieces: tuple[Source, ...], plan: StepPlan, rank: int,
+           ports: Mapping[CallId, Mapping[str, tuple[Storage, ...]]], where: str) -> tuple[Storage, ...]:
+    if not pieces or not all(_local(p, plan, rank) for p in pieces):
+        raise Refused("launch-diverged", f"{where}: a wired port reads no output of this step and rank")
+    return tuple(s for s, _ in _expected(pieces, ports, where))
+
+
+def _hold(views: tuple[Storage, ...], pieces: tuple[Source, ...], plan: StepPlan, rank: int, log: list[_Write],
+          ports: Mapping[CallId, Mapping[str, tuple[Storage, ...]]], where: str) -> None:
+    """Hold an input's storages to its `Output` pieces of this step and rank: element by element where every piece is
+    one, else each such piece's storage among the input's."""
+    local = [p for p in pieces if _local(p, plan, rank)]
+    if not local:
+        return
+    if len(local) == len(pieces):
+        for got, want, piece in _zip(views, _expected(pieces, ports, where), where):
+            _live(got, want, piece, log, where)
+        return
+    runs = _union([_runs(v) for v in views])
+    for want, piece in _expected(tuple(local), ports, where):
+        if not _contains(runs, _runs(want)):
+            raise Refused("launch-diverged", f"{where}: {piece.port} of {piece.call} is not among the storage read")
+        _live(want, want, piece, log, where)
+
+
+def _live(got: Storage, want: Storage, piece: Output, log: list[_Write], where: str) -> None:
+    """That ``got`` holds, unchanged since, what ``piece``'s writer wrote at ``want``."""
+    held, at = got, len(log)
+    while True:
+        at, entry = _latest(held, log, at, where)
+        if entry.source is None:
+            break
+        if _canonical(held) != _canonical(entry.storage):
+            raise Refused("launch-diverged", f"{where}: reads part of a copy ({entry.what})")
+        held = entry.source
+    if (entry.call, entry.port) != (piece.call, piece.port):
+        wrote = entry.what or f"{entry.port} of {entry.call}"
+        raise Refused("launch-diverged", f"{where}: reads what {wrote} wrote, where the plan names {piece.port} of "
+                                         f"{piece.call}")
+    if held.dtype != want.dtype or _canonical(held) != _canonical(want):
+        raise Refused("launch-diverged", f"{where}: reads {held}, where {piece.port} of {piece.call} is {want}")
+
+
+def _latest(s: Storage, log: list[_Write], before: int, where: str) -> tuple[int, _Write]:
+    """The last write before ``before`` touching ``s``, which must hold all of it."""
+    runs = _runs(s)
+    for i in range(before - 1, -1, -1):
+        entry = log[i]
+        if entry.storage.allocation != s.allocation:
+            continue
+        theirs = _runs(entry.storage)
+        if _overlaps(theirs, runs):
+            if not _contains(theirs, runs):
+                raise Refused("launch-diverged", f"{where}: {s} was partly overwritten by {entry.what or entry.call}")
+            return i, entry
+    raise Refused("launch-diverged", f"{where}: {s} holds nothing a planned call or a copy wrote this step")
+
+
+def _numel(s: Storage) -> int:
+    return math.prod(s.shape)
+
+
+def _rows(storages: Sequence[Storage], start: int, stop: int, where: str) -> list[Storage]:
+    """Rows ``start`` to ``stop`` of ``storages`` concatenated, a row being an index of the first dimension."""
+    out, at = [], 0
+    for s in storages:
+        n = s.shape[0] if s.shape else 1
+        lo, hi = max(start - at, 0), min(stop - at, n)
+        if lo < hi:
+            out.append(s if (lo, hi) == (0, n) else
+                       replace(s, offset=s.offset + lo * s.strides[0], shape=(hi - lo, *s.shape[1:])))
+        at += n
+    if at < stop:
+        raise Refused("launch-diverged", f"{where}: rows {start}:{stop} of a value of {at} rows")
+    return out
+
+
+def _sub(s: Storage, lo: int, hi: int) -> Storage | None:
+    """Elements ``lo`` to ``hi`` of ``s`` in row-major order, where one strided view holds them."""
+    if (lo, hi) == (0, _numel(s)):
+        return s
+    if not s.shape:
+        return None
+    inner = _numel(s) // s.shape[0] if s.shape[0] else 0
+    if inner and lo % inner == 0 and hi % inner == 0:
+        return replace(s, offset=s.offset + lo // inner * s.strides[0], shape=(hi // inner - lo // inner, *s.shape[1:]))
+    row = lo // inner if inner else 0
+    if inner and hi <= (row + 1) * inner:
+        inside = replace(s, offset=s.offset + row * s.strides[0], shape=s.shape[1:], strides=s.strides[1:])
+        return _sub(inside, lo - row * inner, hi - row * inner)
+    return None
+
+
+def _zip(got: Sequence[Storage], want: Sequence[tuple[Storage, Output]],
+         where: str) -> list[tuple[Storage, Storage, Output]]:
+    """``got`` and ``want`` cut at each other's boundaries into pairs of equal element counts."""
+    if sum(map(_numel, got)) != sum(_numel(s) for s, _ in want):
+        raise Refused("launch-diverged", f"{where}: reads {sum(map(_numel, got))} elements where its sources hold "
+                                         f"{sum(_numel(s) for s, _ in want)}")
+    out: list[tuple[Storage, Storage, Output]] = []
+    i = j = a = b = 0
+    while i < len(got) and j < len(want):
+        g, (w, piece) = got[i], want[j]
+        n = min(_numel(g) - a, _numel(w) - b)
+        x, y = _sub(g, a, a + n), _sub(w, b, b + n)
+        if x is None or y is None:
+            raise Refused("launch-diverged", f"{where}: a source's elements are no strided view of {g if x is None else w}")
+        if n:
+            out.append((x, y, piece))
+        a, b = a + n, b + n
+        if a == _numel(g):
+            i, a = i + 1, 0
+        if b == _numel(w):
+            j, b = j + 1, 0
+    return out
+
+
+def _itemsize(dtype: str) -> int:
+    if dtype not in ITEMSIZE:
+        raise Refused("launch-diverged", f"a tensor of dtype {dtype}, which alignment does not know")
+    return ITEMSIZE[dtype]
+
+
+@cache
+def _canonical(s: Storage) -> tuple[int, int, tuple[tuple[int, int], ...]]:
+    """``s``'s bytes as (allocation, first byte, (extent, byte stride) per dimension), dimensions merged where they
+    can be: two storages with one canonical form hold the same bytes in the same order."""
+    size = _itemsize(s.dtype)
+    if _numel(s) == 0:
+        return s.allocation, 0, ((0, 0),)
+    dims = [(n, t * size) for n, t in zip(s.shape, s.strides, strict=True) if n != 1] + [(size, 1)]
+    merged = [dims[-1]]
+    for n, t in reversed(dims[:-1]):
+        m, u = merged[0]
+        if t == m * u:
+            merged[0] = (n * m, u)
+        else:
+            merged.insert(0, (n, t))
+    return s.allocation, s.offset * size, tuple(merged)
+
+
+@cache
+def _runs(s: Storage) -> np.ndarray:
+    """The byte ranges ``s`` covers, sorted and merged, as rows (start, end); a canonical form's last dimension has
+    byte stride 1."""
+    _, first, dims = _canonical(s)
+    if dims == ((0, 0),):
+        return np.zeros((0, 2), dtype=np.int64)
+    (length, _), outer = dims[-1], dims[:-1]
+    starts = np.array([first], dtype=np.int64)
+    for n, t in outer:
+        starts = np.unique((starts[:, None] + np.arange(n, dtype=np.int64)[None, :] * t).ravel())
+    return _merge(np.stack([starts, starts + length], axis=1))
+
+
+def _merge(runs: np.ndarray) -> np.ndarray:
+    if len(runs) == 0:
+        return runs
+    runs = runs[np.argsort(runs[:, 0], kind="stable")]
+    reach = np.maximum.accumulate(runs[:, 1])
+    begins = np.concatenate([[True], runs[1:, 0] > reach[:-1]])
+    ends = np.concatenate([begins[1:], [True]])
+    return np.stack([runs[begins, 0], reach[ends]], axis=1)
+
+
+def _union(many: Sequence[np.ndarray]) -> np.ndarray:
+    return _merge(np.concatenate(many)) if many else np.zeros((0, 2), dtype=np.int64)
+
+
+def _overlaps(a: np.ndarray, b: np.ndarray) -> bool:
+    if len(a) == 0 or len(b) == 0:
+        return False
+    i = np.searchsorted(a[:, 1], b[:, 0], side="right")
+    inside = i < len(a)
+    return bool(np.any(a[np.minimum(i, len(a) - 1), 0][inside] < b[inside, 1]))
+
+
+def _contains(outer: np.ndarray, inner: np.ndarray) -> bool:
+    if len(inner) == 0:
+        return True
+    i = np.searchsorted(outer[:, 0], inner[:, 0], side="right") - 1
+    return bool(np.all(i >= 0) and np.all(outer[np.maximum(i, 0), 1] >= inner[:, 1]))

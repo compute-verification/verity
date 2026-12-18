@@ -82,26 +82,39 @@ class AsAdvice:
 
 @dataclass(frozen=True, kw_only=True)
 class Signature:
-    """What one launch must show: ``constants`` its compile-time arguments, ``writes`` the arguments it writes,
-    ``scratch`` those it uses as workspace, and ``hardware_order`` how an order the hardware decides is accounted for,
-    None where it decides none."""
+    """What one launch must show: ``constants`` its compile-time arguments, ``grid`` its grid (``()`` for a
+    dispatcher op or a Python entry), ``writes`` the arguments it writes, ``scratch`` those it uses as workspace, and
+    ``hardware_order`` how an order the hardware decides is accounted for, None where it decides none."""
 
     symbol: str
     entry: Entry
     constants: Mapping[str, int | bool | str]
     warps: int | None
-    grid: GridRule
+    grid: tuple[int, ...]
     writes: tuple[str, ...]
     scratch: tuple[str, ...]
     hardware_order: Canonical | AsAdvice | None
 
 
 @dataclass(frozen=True, kw_only=True)
+class Window:
+    """Elements of an argument in its own index space: the box from ``start`` of extent ``size``, its dimensions read
+    in the order ``order`` with those of extent 1 dropped, each index of the first read ``repeat`` times in a row (a
+    token's row for each of its routed pairs). A port's sources name the box's elements once each."""
+
+    start: tuple[int, ...]
+    size: tuple[int, ...]
+    order: tuple[int, ...]
+    repeat: int
+
+
+@dataclass(frozen=True, kw_only=True)
 class Arg:
-    """Where a port's value sits in its launch: the argument ``argument``, laid out by ``view``."""
+    """Where a port's value sits in its launch: the argument ``argument``, laid out by ``view``; ``rows`` a rule, or
+    the windows of it the call reads, concatenated."""
 
     argument: str
-    rows: Rows
+    rows: Rows | tuple[Window, ...]
     view: ViewRule
 
 
@@ -117,12 +130,14 @@ class Wired:
 
 @dataclass(frozen=True, kw_only=True)
 class Call:
-    """One call of an op circuit's Definition, bound at ``statics``, with where each port's value sits."""
+    """One call of an op circuit's Definition, bound at ``statics``, with where each port's value sits; ``rows`` are
+    the launch's rows (tokens, from 0) it computes, None for a call over whole values."""
 
     definition: FunctionDefinition
     statics: Mapping[str, StaticValue]
     inputs: Mapping[str, Arg | Wired]
     outputs: Mapping[str, Arg]
+    rows: range | None
 
 
 @dataclass(frozen=True, kw_only=True)
