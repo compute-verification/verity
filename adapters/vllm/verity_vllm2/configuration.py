@@ -1,0 +1,235 @@
+"""What is served, every part stated: the only way to get a `Configuration` is `load`, from supported.toml."""
+
+from __future__ import annotations
+
+import enum
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any, Literal
+
+from .errors import Refused
+
+SUPPORTED = Path(__file__).resolve().parent.parent / "supported.toml"
+CARDS = Path(__file__).resolve().parents[3] / "calibration" / "hardware" / "cards"
+
+KvFormat = Literal["bf16", "fp8"]
+Setting = int | str | bool
+
+
+class Mode(enum.Enum):
+    DEFAULT = "default"
+    BATCH_INVARIANT = "batch-invariant"
+
+
+@dataclass(frozen=True, kw_only=True)
+class Card:
+    """A GPU model as its data sheet states it; ``drivers`` are the names its driver reports for it."""
+
+    sku: str
+    arch: str
+    sms: int
+    drivers: tuple[str, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class Checkpoint:
+    """The served weights: ``revision`` is the repository's full commit, ``config_sha512`` its config.json's digest."""
+
+    repo: str
+    revision: str
+    config_sha512: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class Build:
+    """``vllm`` is the full commit of the vLLM that serves; ``libraries`` the version of each kernel library it loads."""
+
+    vllm: str
+    libraries: Mapping[str, str]
+
+
+@dataclass(frozen=True, kw_only=True)
+class Drafting:
+    """Speculative decoding: ``tokens`` drafted a step by ``method``."""
+
+    method: Literal["mtp"]
+    tokens: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class Configuration:
+    """``capture_sizes`` are the token counts CUDA graphs are captured at, () for eager serving; ``engine`` the engine
+    settings and ``environment`` the variables that change what vLLM computes; ``evidence`` the fixture ids in
+    artifacts.json of the recordings this configuration's support rests on."""
+
+    name: str
+    checkpoint: Checkpoint
+    card: Card
+    build: Build
+    mode: Mode
+    world: int
+    kv_cache_dtype: KvFormat
+    drafting: Drafting | None
+    capture_sizes: tuple[int, ...]
+    engine: Mapping[str, Setting]
+    environment: Mapping[str, str]
+    evidence: tuple[str, ...]
+
+
+def load(name: str) -> Configuration:
+    """The configuration ``name`` of supported.toml, its card read from its data sheet. Refused
+    ``unsupported-configuration`` for a name the file lacks, ``configuration-malformed`` naming the field otherwise."""
+    return read(name, SUPPORTED, CARDS)
+
+
+def read(name: str, supported: Path, cards: Path) -> Configuration:
+    """`load` from the file ``supported`` and the data sheets in ``cards``."""
+    entries = _toml(supported)
+    if name not in entries:
+        raise Refused("unsupported-configuration", f"{name!r}: {supported.name} lists {', '.join(sorted(entries)) or 'none'}")
+    entry = _table(entries, name, name)
+    _keys(entry, name, ("checkpoint", "card", "build", "mode", "world", "kv_cache_dtype", "drafting", "capture_sizes",
+                        "engine", "environment", "evidence"))
+    checkpoint = _table(entry, "checkpoint", name)
+    _keys(checkpoint, f"{name}.checkpoint", ("repo", "revision", "config_sha512"))
+    build = _table(entry, "build", name)
+    _keys(build, f"{name}.build", ("vllm", "libraries"))
+    return Configuration(
+        name=name,
+        checkpoint=Checkpoint(repo=_str(checkpoint, "repo", f"{name}.checkpoint"),
+                              revision=_hex(checkpoint, "revision", 40, f"{name}.checkpoint"),
+                              config_sha512=_hex(checkpoint, "config_sha512", 128, f"{name}.checkpoint")),
+        card=card(_str(entry, "card", name), cards),
+        build=Build(vllm=_hex(build, "vllm", 40, f"{name}.build"),
+                    libraries=_strings(_table(build, "libraries", f"{name}.build"), f"{name}.build.libraries")),
+        mode=_mode(entry, name),
+        world=_positive(entry, "world", name),
+        kv_cache_dtype=_kv(entry, name),
+        drafting=_drafting(entry, name),
+        capture_sizes=_sizes(entry, name),
+        engine=_settings(_table(entry, "engine", name), f"{name}.engine"),
+        environment=_strings(_table(entry, "environment", name), f"{name}.environment"),
+        evidence=_evidence(entry, name))
+
+
+def card(sku: str, cards: Path) -> Card:
+    """The card ``sku`` from its data sheet ``cards/<sku>.toml``: its architecture, SM count and driver names."""
+    where = f"card {sku}"
+    path = cards / f"{sku}.toml"
+    if not path.is_file():
+        raise Refused("configuration-malformed", f"{where}: no data sheet {path.name} in {cards}")
+    sheet = _toml(path)
+    if sheet.get("kind") != "gpu" or sheet.get("sku") != sku:
+        raise Refused("configuration-malformed", f"{where}: {path.name} is not the data sheet of the GPU {sku}")
+    sm = _table(sheet, "sm", where)
+    count = _table(sm, "count", f"{where}.sm")
+    drivers = sheet.get("driver")
+    if not isinstance(drivers, list) or not drivers or not all(isinstance(d, dict) and isinstance(d.get("value"), str)
+                                                                 for d in drivers):
+        raise Refused("configuration-malformed", f"{where}.driver: a list of {{ value, source }} naming the driver's names")
+    return Card(sku=sku, arch=_str(sheet, "arch", where), sms=_positive(count, "value", f"{where}.sm.count"),
+                drivers=tuple(d["value"] for d in drivers))
+
+
+def _toml(path: Path) -> dict[str, Any]:
+    try:
+        return tomllib.loads(path.read_text())
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        raise Refused("configuration-malformed", f"{path.name}: {e}") from e
+
+
+def _keys(table: Mapping[str, Any], where: str, keys: tuple[str, ...]) -> None:
+    missing, unknown = sorted(set(keys) - set(table)), sorted(set(table) - set(keys))
+    if missing or unknown:
+        said = "; ".join(x for x in (missing and f"missing {', '.join(missing)}", unknown and f"unknown {', '.join(unknown)}")
+                         if x)
+        raise Refused("configuration-malformed", f"{where}: {said}")
+
+
+def _table(table: Mapping[str, Any], key: str, where: str) -> dict[str, Any]:
+    value = table.get(key)
+    if not isinstance(value, dict):
+        raise Refused("configuration-malformed", f"{where}.{key}: a table")
+    return value
+
+
+def _str(table: Mapping[str, Any], key: str, where: str) -> str:
+    value = table.get(key)
+    if not isinstance(value, str) or not value:
+        raise Refused("configuration-malformed", f"{where}.{key}: a string")
+    return value
+
+
+def _hex(table: Mapping[str, Any], key: str, digits: int, where: str) -> str:
+    value = _str(table, key, where)
+    if len(value) != digits or value.strip("0123456789abcdef"):
+        raise Refused("configuration-malformed", f"{where}.{key}: {digits} lowercase hex digits")
+    return value
+
+
+def _positive(table: Mapping[str, Any], key: str, where: str) -> int:
+    value = table.get(key)
+    if type(value) is not int or value < 1:
+        raise Refused("configuration-malformed", f"{where}.{key}: a positive integer")
+    return value
+
+
+def _mode(entry: Mapping[str, Any], where: str) -> Mode:
+    value = entry.get("mode")
+    for mode in Mode:
+        if value == mode.value:
+            return mode
+    raise Refused("configuration-malformed", f"{where}.mode: one of {', '.join(m.value for m in Mode)}")
+
+
+def _kv(entry: Mapping[str, Any], where: str) -> KvFormat:
+    value = entry.get("kv_cache_dtype")
+    if value == "bf16":
+        return "bf16"
+    if value == "fp8":
+        return "fp8"
+    raise Refused("configuration-malformed", f"{where}.kv_cache_dtype: bf16 or fp8")
+
+
+def _drafting(entry: Mapping[str, Any], where: str) -> Drafting | None:
+    value = entry.get("drafting")
+    if value == "none":
+        return None
+    if not isinstance(value, dict):
+        raise Refused("configuration-malformed", f"{where}.drafting: \"none\" or a table of method and tokens")
+    _keys(value, f"{where}.drafting", ("method", "tokens"))
+    if value["method"] != "mtp":
+        raise Refused("configuration-malformed", f"{where}.drafting.method: mtp")
+    return Drafting(method="mtp", tokens=_positive(value, "tokens", f"{where}.drafting"))
+
+
+def _sizes(entry: Mapping[str, Any], where: str) -> tuple[int, ...]:
+    value = entry.get("capture_sizes")
+    if (not isinstance(value, list) or not all(type(v) is int and v > 0 for v in value)
+            or any(a >= b for a, b in zip(value, value[1:]))):
+        raise Refused("configuration-malformed", f"{where}.capture_sizes: positive integers in increasing order")
+    return tuple(value)
+
+
+def _strings(table: Mapping[str, Any], where: str) -> Mapping[str, str]:
+    bad = sorted(k for k, v in table.items() if not isinstance(v, str))
+    if bad:
+        raise Refused("configuration-malformed", f"{where}: {', '.join(bad)} not a string")
+    return MappingProxyType(dict(table))
+
+
+def _settings(table: Mapping[str, Any], where: str) -> Mapping[str, Setting]:
+    bad = sorted(k for k, v in table.items() if not isinstance(v, int | str | bool))
+    if bad:
+        raise Refused("configuration-malformed", f"{where}: {', '.join(bad)} not an integer, string or boolean")
+    return MappingProxyType(dict(table))
+
+
+def _evidence(entry: Mapping[str, Any], where: str) -> tuple[str, ...]:
+    value = entry.get("evidence")
+    if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value) or len(set(value)) != len(value):
+        raise Refused("configuration-malformed", f"{where}.evidence: a list of distinct fixture ids")
+    return tuple(value)

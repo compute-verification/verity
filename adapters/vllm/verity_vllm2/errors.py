@@ -1,0 +1,66 @@
+"""The adapter's one exception and the closed list of reasons it is raised for."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Literal
+
+Reason = Literal[
+    "unsupported-configuration",
+    "configuration-malformed",
+    "card-mismatch",
+    "build-mismatch",
+    "setting-mismatch",
+    "pin-missing",
+    "hook-site-missing",
+    "undescribed-model",
+    "indivisible",
+    "unmapped-parameter",
+    "no-kernel",
+    "advice-malformed",
+    "unseeded-sampling",
+    "advice-over-cap",
+    "unstatable-wiring",
+    "launch-diverged",
+    "epoch-open",
+    "unsupplied",
+]
+
+REASONS: Mapping[Reason, str] = {
+    "unsupported-configuration": "supported.toml has no configuration of this name",
+    "configuration-malformed": "a field of supported.toml or of a card's data sheet is missing, unknown or of the wrong type",
+    "card-mismatch": "the device that served is not the configuration's card",
+    "build-mismatch": "the vLLM build or a kernel library that served is not the configuration's",
+    "setting-mismatch": "the mode, ranks, KV format, drafting, capture sizes, an engine setting or the environment that served "
+                        "differs from the configuration's",
+    "pin-missing": "an engine pin the configuration needs was not armed while serving",
+    "hook-site-missing": "the installed vLLM lacks a site the adapter hooks at this build",
+    "undescribed-model": "config.json states a structure no architecture describes, or is not the checkpoint's",
+    "indivisible": "a width of the model does not divide among the configuration's ranks",
+    "unmapped-parameter": "a checkpoint parameter maps to no region of the registered weights",
+    "no-kernel": "no kernel computes an operation the model needs on this configuration",
+    "advice-malformed": "an advice line is not one record in its one spelling, or the records are out of order",
+    "unseeded-sampling": "a request that samples arrived without a seed",
+    "advice-over-cap": "the epoch's advice is longer than the registered compiler's cap",
+    "unstatable-wiring": "the plan reads a value in a form Core's circuit cannot state: a partial or strided read, a value "
+                         "carried across steps, or a slice received from another rank",
+    "launch-diverged": "a launch the second engine made differs from the one the plan names at that place",
+    "epoch-open": "the epoch's circuit was asked for before the epoch ended",
+    "unsupplied": "a block's values cannot be supplied",
+}
+
+
+class Refused(Exception):
+    """The adapter's one refusal: ``reason`` is a key of `REASONS`, ``detail`` names the object refused (a field, a
+    step, a rank, a launch, a parameter)."""
+
+    reason: Reason
+    detail: str
+
+    def __init__(self, reason: Reason, detail: str) -> None:
+        if reason not in REASONS:
+            raise ValueError(f"{reason!r} is not one of the adapter's reasons (errors.REASONS)")
+        super().__init__(f"{reason}: {detail}")
+        self.reason = reason
+        self.detail = detail
+

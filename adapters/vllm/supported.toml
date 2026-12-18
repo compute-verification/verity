@@ -1,0 +1,43 @@
+# Each supported configuration: what is served, all stated, and in `evidence` the fixture ids (artifacts.json) of the
+# recordings that show it runs as its plan says. A configuration whose evidence is empty is not yet supported.
+
+[glm53-fp8-b300-tp8-mtp5]
+card = "b300-sxm-270gb"
+mode = "default"
+world = 8
+kv_cache_dtype = "fp8"
+capture_sizes = [
+  6, 12, 18, 24, 36, 42, 48, 60, 66, 72, 84, 90, 96, 108, 114, 120, 132, 138, 144, 156, 162, 168, 180, 186, 192, 204,
+  210, 216, 228, 234, 240, 252, 258, 276, 288, 306, 324, 336, 354, 372, 384, 402, 420, 432, 450, 468, 480, 498, 516,
+  528, 546, 564, 576, 594, 612, 624, 642, 660, 672, 690, 708, 720, 738, 756, 768, 786, 804, 816, 834, 852, 864, 882,
+  900, 912, 930, 948, 960, 978, 996, 1008,
+]
+evidence = []
+
+[glm53-fp8-b300-tp8-mtp5.checkpoint]
+repo = "zai-org/GLM-5.3"
+revision = "aca966e4e02791568aa6a4ced368624b3d897f42"
+config_sha512 = "d7e78b360f9c7fac5b079d76bfa89e7ff4d8db1e8267852090b2d7c4dddc2fd54278343d303fe6f6897392ee8dc7e2fd1fe882602be15975c7a0b17a776b453d"
+
+[glm53-fp8-b300-tp8-mtp5.build]
+vllm = "d9105ea8001e0a6d77a96327d17515bb5791fb36"
+
+[glm53-fp8-b300-tp8-mtp5.build.libraries]
+torch = "2.13.0+cu129"
+flashinfer = "0.6.18"
+
+[glm53-fp8-b300-tp8-mtp5.drafting]
+method = "mtp"
+tokens = 5
+
+[glm53-fp8-b300-tp8-mtp5.engine]
+scheduler = "AsyncScheduler"
+max_num_seqs = 1024
+max_num_batched_tokens = 16384
+
+[glm53-fp8-b300-tp8-mtp5.environment]
+VLLM_USE_V2_MODEL_RUNNER = "1"
+VLLM_ENABLE_V1_MULTIPROCESSING = "0"
+VLLM_USE_FLASHINFER_SAMPLER = "0"
+VLLM_DISABLE_SHARED_EXPERTS_STREAM = "1"
+TORCHINDUCTOR_DYNAMIC_SCALE_RBLOCK = "0"
