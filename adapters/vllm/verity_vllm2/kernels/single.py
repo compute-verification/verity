@@ -116,7 +116,7 @@ SILU_MUL = single(
 
 ADD = single(
     sig("aten.add.Tensor", D, writes=()), b1.ResidualAdd, lambda s, m, c: {"N": s.features[1]},
-    {"x": o("self", "a"), "r": o("other", "b")}, {"out": o("result", "y")})
+    {"x": o("self", "a"), "r": o("other", "b")}, {"out": o("return", "y")})
 
 DRAFT_NORM = single(
     sig(EH_NORM, T, writes=("out_ptr",), warps=4), mtp_draft.MtpEhNorm,
@@ -144,9 +144,9 @@ MXF8_LINEAR = Held(kernel=Joined(parts=(MXF8_QUANT, MXF8_GEMM), wires=({}, {"xq"
 
 FLASHINFER_FP8_LINEAR_SMALL, FLASHINFER_FP8_LINEAR_LARGE = (single(
     sig("vllm.dynamic_flashinfer_deepgemm_blockscale_gemm.default", D, writes=(),
-        constants={"block": 128, "use_deep_gemm": True}),
+        constants={"group_size": 128, "use_deep_gemm_e8m0": True}),
     definition, lambda s, m, c: {"K": s.features[0], "N": s.features[1]},
-    {"x": o("input", "x"), "w": p("weight", "weight"), "ws": p("weight_scale", "weight_scale_inv")}, {"out": o("result", "y")})
+    {"x": o("input", "x"), "w": p("weight", "weight"), "ws": p("weight_scale", "weight_scale_inv")}, {"out": o("return", "y")})
     for definition in (deepgemm.FlashInferFp8Linear, deepgemm.DeepGemmFp8Linear))
 
 FLASHINFER_FP8_LINEAR_ROWS = 32

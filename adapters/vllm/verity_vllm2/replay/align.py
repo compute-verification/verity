@@ -289,9 +289,8 @@ def _hold(views: tuple[Storage, ...], pieces: tuple[Source, ...], plan: StepPlan
         for got, want, piece in _zip(views, _expected(pieces, ports, where), where):
             _live(got, want, piece, log, where)
         return
-    runs = _union([_runs(v) for v in views])
     for want, piece in _expected(tuple(local), ports, where):
-        if not _contains(runs, _runs(want)):
+        if not _contains(_union([_runs(v) for v in views if v.allocation == want.allocation]), _runs(want)):
             raise Refused("launch-diverged", f"{where}: {piece.port} of {piece.call} is not among the storage read")
         _live(want, want, piece, log, where)
 

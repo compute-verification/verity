@@ -187,8 +187,8 @@ def test_a_layers_operations_in_vllms_order() -> None:
         ("rmsnorm", p + "self_attn.q_a_layernorm"), ("latent_cache", p + "self_attn"),
         ("linear", p + "self_attn.q_b_proj"), ("batched_linear", p + "self_attn"), ("rope", p + "self_attn"),
         ("sparse_mla", p + "self_attn"), ("linear", p + "self_attn.o_proj"),
-        ("all_reduce_rmsnorm", p + "post_attention_layernorm"), ("shared_experts", p + "mlp.shared_experts"),
-        ("router", p + "mlp.gate"), ("routed_experts", p + "mlp"), ("add", p + "mlp")]
+        ("all_reduce_rmsnorm", p + "post_attention_layernorm"), ("router", p + "mlp.gate"),
+        ("shared_experts", p + "mlp.shared_experts"), ("routed_experts", p + "mlp"), ("add", p + "mlp")]
     assert ops[:2] == [("embedding", "model.embed_tokens"), ("all_reduce", "model.embed_tokens")]
     assert ops[-4:] == [("all_reduce_rmsnorm", "model.norm"), ("logits", "lm_head"), ("all_gather", "lm_head"),
                         ("sample", "sampler")]

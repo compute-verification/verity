@@ -21,9 +21,14 @@ SETTINGS = {Mode.DEFAULT: "defaults"}
 """The library's name for the setting its fused all-reduce captures ran at, by mode."""
 
 
-def _sig(symbol: str, writes: tuple[str, ...], order: Canonical | None) -> Signature:
-    return Signature(symbol=symbol, entry=Entry.DISPATCHER, constants={}, warps=None, grid=(), writes=writes,
-                     scratch=(), hardware_order=order)
+TP_GROUP = "tp:0"
+"""The name vLLM gives the tensor-parallel group of a single engine, which its collectives carry."""
+
+
+def _sig(symbol: str, writes: tuple[str, ...], order: Canonical | None,
+         constants: dict[str, int | bool | str] | None = None) -> Signature:
+    return Signature(symbol=symbol, entry=Entry.DISPATCHER, constants=constants or {}, warps=None, grid=(),
+                     writes=writes, scratch=(), hardware_order=order)
 
 
 def capability(configuration: Configuration) -> tuple[int, int]:
@@ -48,8 +53,9 @@ class AllReduce:
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         world = _world(model, "an all-reduce")
         f = b1_tp2.all_reduce(world, model.hidden)
-        return (Launch(signature=_sig("vllm.all_reduce.default", (), Canonical(pin=COLLECTIVE_PIN)), calls=(
-            Call(definition=f.defn, statics=f.bindings, inputs={"parts": o("tensor", "x")}, outputs={"out": o("result", "y")},
+        return (Launch(signature=_sig("vllm.all_reduce.default", (), Canonical(pin=COLLECTIVE_PIN),
+                                      {"group_name": TP_GROUP}), calls=(
+            Call(definition=f.defn, statics=f.bindings, inputs={"parts": o("tensor", "x")}, outputs={"out": o("return", "y")},
                  rows=range(tokens(shape))),)),)
 
 
@@ -89,6 +95,7 @@ class AllGather:
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         world = _world(model, "an all-gather")
         f = b1_tp2.all_gather(world, model.vocab_rows)
-        return (Launch(signature=_sig("vllm.all_gather.default", (), Canonical(pin=COLLECTIVE_PIN)), calls=(
-            Call(definition=f.defn, statics=f.bindings, inputs={"parts": o("tensor", "x")}, outputs={"out": o("result", "y")},
+        return (Launch(signature=_sig("vllm.all_gather.default", (), Canonical(pin=COLLECTIVE_PIN),
+                                      {"dim": -1, "group_name": TP_GROUP, "world_size": world}), calls=(
+            Call(definition=f.defn, statics=f.bindings, inputs={"parts": o("tensor", "x")}, outputs={"out": o("return", "y")},
                  rows=range(tokens(shape))),)),)

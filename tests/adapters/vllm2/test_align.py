@@ -1,45 +1,45 @@
-"""Alignment on the five recorded single-layer recordings, against plans written by hand from what a kernel states
-(argument names, windows, writes, the wiring between calls). The claim: alignment is total on each recording, and
-every call's port views hold the same elements, in the same order, as the old fold's operand views. A signature is
-taken from the observed launch it is planned for, so the constants, warps and grids are not what these plans test.
-The fixture is made by ``fixtures/make_recordings.py``."""
+"""Alignment on the four recorded single-layer MoE recordings, against the plan's own MoE program and the real kernels,
+built from what each recording's header states of its serving and the model's config.json alone. The claim:
+alignment is total on each recording, every call's Definition and statics are the old fold's, and its port views hold
+the same elements, in the same order, as the old fold's operand views. The recordings hold no tensor values, so no call
+is evaluated here. The fixture is made by ``fixtures/make_recordings.py``."""
 
 from __future__ import annotations
 
+import dataclasses
+import hashlib
 import json
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+import re
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from verity.circuits.defs import PrimitiveDefinition
-from verity.circuits.types import Value
+from verity.circuits.defs import bind
+from verity_vllm2.advice import Span
 from verity_vllm2.compiler.circuit import Instance
-from verity_vllm2.compiler.plan import CallId, Carried, Constant, Output, Planned, Slice, Source, StepPlan, Weights
+from verity_vllm2.compiler.plan import CallId, Constant, Planned, StepPlan, _ffn, _head, _Rank
+from verity_vllm2.configuration import CARDS, Build, Configuration, Mode, card, load
 from verity_vllm2.errors import Refused
-from verity_vllm2.kernels.kernel import (
-    Arg,
-    Call,
-    Entry,
-    Launch,
-    Operand,
-    Operation,
-    Rows,
-    Signature,
-    ViewRule,
-    Window,
-    Wired,
-)
+from verity_vllm2.kernels.dispatch import CHOICES, Dispatch, NoKernel
+from verity_vllm2.kernels.kernel import Entry, Operation, Signature, Wired
+from verity_vllm2.model.describe import describe
 from verity_vllm2.replay.align import ITEMSIZE, Alignment, Observed, Storage, align
 from verity_vllm2.replay.values import instance_values
 
-RECORDINGS = json.loads((Path(__file__).with_name("fixtures") / "recordings.json").read_text())
-GLM, LLAMA, Q235_0, Q235_7, Q30 = RECORDINGS
+FIXTURES = Path(__file__).with_name("fixtures")
+RECORDINGS = json.loads((FIXTURES / "recordings.json").read_text())
+GLM, Q235_0, Q235_7, Q30 = RECORDINGS
+CONFIGS = {"zai-org/GLM-5.3": "GLM53", "Qwen/Qwen3-235B-A22B": "QWEN3_235B_A22B", "Qwen/Qwen3-30B-A3B": "QWEN3_30B_A3B"}
+PINNED = load("glm53-fp8-b300-tp8-mtp5")
+UNSTATED = {GLM: ({"VLLM_USE_DEEP_GEMM": "1", "VLLM_USE_DEEP_GEMM_E8M0": "1", "VLLM_USE_FUSED_MOE_GROUPED_TOPK": "1"},
+                  {"deep_gemm": "recorded"})}
+"""What GLM-5.3's header leaves unstated and its launches show: DeepGEMM's UE8M0 scales in use (the shared experts'
+`use_deep_gemm_e8m0`, the routed experts' `scale_ue8m0`) and the fused grouped top-k."""
 BEFORE = Constant(words=(), bits=0)
-"""The layer's input, written before the recording began: no call of the recording wrote it."""
-ROW, PAGED = ViewRule.ROW_MAJOR, ViewRule.PAGED
+"""The layer's input, written before the recording began."""
+LL_BF16 = "vllm.model_executor.kernels.linear.cute_dsl.ll_bf16.ll_bf16_gemm"
 
 
 def storage(v: Sequence) -> Storage:
@@ -51,231 +51,64 @@ def observed(op: Mapping) -> Observed:
                     grid=tuple(op["grid"]), arguments={k: storage(v) for k, v in op["arguments"].items()})
 
 
-def stand_in(ports: Iterable[str]) -> PrimitiveDefinition:
-    """A Definition with the recorded one's input ports: alignment reads no more of it."""
-    return PrimitiveDefinition(name="StandIn", version=1, params=tuple((p, Value(16)) for p in ports), ret=Value(16),
-                               evaluate=lambda *_: 0, register=False)
+def configuration(name: str) -> Configuration:
+    """The serving ``name``'s header states, as a configuration: its card, mode, ranks, environment and engine."""
+    h = RECORDINGS[name]["header"]
+    assert PINNED.build.vllm.startswith(h["vllm"]) and h["quantization"] is None and h["enforce_eager"]
+    sku = next(p.stem for p in sorted(CARDS.glob("*.toml")) if f'"{h["gpu"]}"' in p.read_text())
+    environment, libraries = UNSTATED.get(name, ({}, {}))
+    data = (FIXTURES / "configs" / f"{CONFIGS[h['model']]}.config.json").read_bytes()
+    mode = Mode.BATCH_INVARIANT if h["environment"]["VLLM_BATCH_INVARIANT"] == "1" else Mode.DEFAULT
+    return dataclasses.replace(
+        PINNED, name=name, card=card(sku, CARDS), mode=mode, world=h["world"], kv_cache_dtype="bf16", drafting=None,
+        capture_sizes=(), engine=h["engine"], environment={**h["environment"], **environment}, evidence=(),
+        build=Build(vllm=PINNED.build.vllm, libraries={**PINNED.build.libraries, **libraries}),
+        checkpoint=dataclasses.replace(PINNED.checkpoint, repo=h["model"],
+                                       config_sha512=hashlib.sha512(data).hexdigest()))
 
 
-def arg(name: str, view: ViewRule = ROW) -> Arg:
-    return Arg(argument=name, rows=Rows.PER_TOKEN, view=view, holds=Operand(name=name))
+def plan(name: str, step: int) -> tuple[StepPlan, int]:
+    """Rank ``name``'s plan of the recorded layer's MoE block at the step's rows, and for the 235B recordings the
+    logits at the last row with their gather."""
+    c = configuration(name)
+    rank = int(re.search(r"rank(\d+)$", name)[1]) if "rank" in name else 0
+    index = int(re.search(r"_l(\d+)", name)[1])
+    data = (FIXTURES / "configs" / f"{CONFIGS[RECORDINGS[name]['header']['model']]}.config.json").read_bytes()
+    model = describe(data, c.checkpoint, c.world, rank)
+    dispatch = Dispatch(configuration=c, kernels={(x.operation, x.format): x.kernel for x in CHOICES
+                                                  if (x.architecture, x.mode) == (c.card.arch, c.mode)
+                                                  and not isinstance(x.kernel, NoKernel)})
+    rows = next(o["arguments"]["output"][2][0] for o in RECORDINGS[name]["steps"][str(step)]["observed"]
+                if o["symbol"] == "_moe_C.moe_sum.default")
+    p = _Rank(dispatch, model, step, rank, {})
+    p.run(_ffn(model, model.layers[index].ffn, f"model.layers.{index}.mlp", index), {"x": [BEFORE] * rows},
+          [(0, i) for i in range(rows)], (Span(request=0, start=0, length=rows),), 0)
+    if "235b" in name:
+        p.run(_head(model, Operation.SAMPLE, "greedy")[:2], {"x": [BEFORE]}, [(0, rows - 1)],
+              (Span(request=0, start=rows - 1, length=1),), 0)
+    return StepPlan(step=step, replay_block=0, emits={},
+                    launches=tuple(tuple(p.planned) if r == rank else () for r in range(c.world))), rank
 
 
-def win(name: str, start: tuple[int, ...], size: tuple[int, ...], order: tuple[int, ...] | None = None,
-        repeat: int = 1, view: ViewRule = ROW) -> Arg:
-    order = tuple(range(len(start))) if order is None else order
-    return Arg(argument=name, rows=(Window(start=start, size=size, order=order, repeat=repeat),), view=view,
-               holds=Operand(name=name))
-
-
-@dataclass
-class Plan:
-    """One rank's plan of one step of a recording, built launch by launch."""
-
-    name: str
-    step: int
-    rank: int
-    ranks: int
-    launches: list[Planned] = field(default_factory=list)
-    taken: dict[str, int] = field(default_factory=dict)
-
-    def ops(self) -> list[Mapping]:
-        return RECORDINGS[self.name]["steps"][str(self.step)]["observed"]
-
-    def launch(self, symbol: str, calls: Sequence[tuple[Mapping[str, tuple[Arg | Wired, tuple[Source, ...]]],
-                                                        Mapping[str, Arg]]] = (),
-               writes: tuple[str, ...] = (), op: Observed | None = None) -> int:
-        if op is None:
-            n = self.taken.get(symbol, 0)
-            self.taken[symbol] = n + 1
-            op = observed([o for o in self.ops() if o["symbol"] == symbol][n])
-        sig = Signature(symbol=op.symbol, entry=op.entry, constants=op.constants, warps=op.warps, grid=op.grid,
-                        writes=writes, scratch=(), hardware_order=None)
-        made = tuple(Call(definition=stand_in(i), statics={}, inputs={p: v[0] for p, v in i.items()}, outputs=o,
-                          rows=None) for i, o in calls)
-        self.launches.append(Planned(launch=Launch(signature=sig, calls=made), operation=Operation.LINEAR, layer=0,
-                                     sources=tuple({p: v[1] for p, v in i.items()} for i, _ in calls)))
-        return len(self.launches) - 1
-
-    def out(self, launch: int, port: str, call: int = 0, rows: Slice | None = None, rank: int | None = None) -> Output:
-        return Output(call=CallId(step=self.step, rank=self.rank if rank is None else rank, launch=launch, call=call),
-                      port=port, rows=rows, columns=None)
-
-    def peers(self, launch: int, port: str) -> tuple[Output, ...]:
-        return tuple(self.out(launch, port, rank=r) for r in range(self.ranks))
-
-    def plan(self) -> StepPlan:
-        mine = tuple(self.launches)
-        return StepPlan(step=self.step, replay_block=0, emits={},
-                        launches=tuple(mine if r == self.rank else () for r in range(self.ranks)))
-
-
-def glm(p: Plan, tokens: int) -> None:
-    """GLM-5.3's MoE layer: the bf16 gate, the fp8 shared expert, the sigmoid router and the fp8 routed experts."""
-    if tokens > 16:
-        gate = p.launch("aten.mm.dtype", [({"x": (arg("self"), (BEFORE,)),
-                                             "w": (win("mat2", (0, 0), (6144, 256), (1, 0)), (Weights(region="gate", rows=None),))},
-                                            {"out": arg("return")})], ("return",))
-    else:
-        gate = p.launch(LL_BF16, [({"x": (arg("hidden_states"), (BEFORE,)),
-                                     "w": (arg("router_weight"), (Weights(region="gate", rows=None),))}, {"out": arg("return")})],
-                        ("return",), op=gate_entry(p))
-    deepgemm = "vllm.dynamic_flashinfer_deepgemm_blockscale_gemm.default"
-    w = (Weights(region="w", rows=None),)
-    gu = p.launch(deepgemm, [({"x": (arg("input"), (BEFORE,)), "w": (arg("weight"), w), "ws": (arg("weight_scale"), w)},
-                              {"y": arg("return")})], ("return",))
-    act = p.launch("_C.silu_and_mul.default", [({"gu": (arg("input"), (p.out(gu, "y"),))}, {"out": arg("result")})],
-                   ("result",))
-    down = p.launch(deepgemm, [({"x": (arg("input"), (p.out(act, "out"),)), "w": (arg("weight"), w),
-                                 "ws": (arg("weight_scale"), w)}, {"y": arg("return")})], ("return",))
-    router = p.launch("_moe_C.grouped_topk.default",
-                      [({"logits": (arg("scores"), (p.out(gate, "out"),)), "bias": (arg("bias"), w)},
-                        {"weights": arg("return.0"), "ids": arg("return.1")})], ("return.0", "return.1"))
-    quant = p.launch("_C.per_token_group_fp8_quant.default", [({"x": (arg("input"), (BEFORE,))},
-                                                               {"q": arg("output_q"), "s": arg("output_s")})],
-                     ("output_q", "output_s"))
-    experts(p, router, tokens, 8, (p.out(quant, "q"), p.out(quant, "s")), (6144, 48))
-    up = len(p.launches) - 1
-    act = p.launch("_C.silu_and_mul.default", [({"gu": (arg("input"), (p.out(up, "out"),))}, {"out": arg("result")})],
-                   ("result",))
-    quant = p.launch("_C.per_token_group_fp8_quant.default", [({"x": (arg("input"), (p.out(act, "out"),))},
-                                                               {"q": arg("output_q"), "s": arg("output_s")})],
-                     ("output_q", "output_s"))
-    downs = p.launch(FUSED_MOE, [({"xq": (arg("a_ptr"), (p.out(quant, "q"),)), "sx": (arg("a_scale_ptr"), (p.out(quant, "s"),)),
-                                   "e": (Wired(launch=router, call=0, port="ids"), (p.out(router, "ids"),)),
-                                   "g": (arg("topk_weights_ptr"), (p.out(router, "weights"),)),
-                                   "w": (arg("b_ptr"), w), "ws": (arg("b_scale_ptr"), w)}, {"out": arg("c_ptr")})],
-                     ("c_ptr",))
-    total = p.launch("_moe_C.moe_sum.default", [({"y": (arg("input"), (p.out(downs, "out"),))}, {"out": arg("output")})],
-                     ("output",))
-    p.launch("aten.add.Tensor", [({"x": (arg("self"), (p.out(down, "y"),)), "r": (arg("other"), (p.out(total, "out"),))},
-                                  {"out": arg("return")})], ("return",))
-
-
-FUSED_MOE = "vllm.model_executor.layers.fused_moe.fused_moe.fused_moe_kernel"
-LL_BF16 = "vllm.model_executor.kernels.linear.cute_dsl.ll_bf16.ll_bf16_gemm"
-
-
-def gate_entry(p: Plan) -> Observed:
+def gate_entry(name: str, step: int) -> Observed:
     """The Python entry the observer must record where GLM-5.3's gate takes the CUTLASS DSL tier, which the recorder
     did not hook: its output is the allocation the gate's module makes, its input the layer's hidden states."""
-    ops = p.ops()
+    ops = RECORDINGS[name]["steps"][str(step)]["observed"]
     made = next(o for o in ops if o["module"].endswith(".mlp.gate") and o["symbol"] == "aten.empty.memory_format")
     hidden = next(o for o in ops if o["symbol"] == "vllm.dynamic_flashinfer_deepgemm_blockscale_gemm.default")
-    weight = [r for r in RECORDINGS[p.name]["fold"][str(p.step)] if r["id"].startswith("LlBf16")][0]["inputs"][1]["view"]
+    weight = [r for r in RECORDINGS[name]["fold"][str(step)] if r["id"].startswith("LlBf16")][0]["inputs"][1]["view"]
     return Observed(symbol=LL_BF16, entry=Entry.PYTHON, constants={}, warps=None, grid=(),
                     arguments={"hidden_states": storage(hidden["arguments"]["input"]), "router_weight": storage(weight),
                                "return": storage(made["arguments"]["return"])})
 
 
-def with_gate_entry(p: Plan) -> list[Observed]:
-    entry = gate_entry(p)
+def seen(name: str, step: int, entry: bool = True) -> list[Observed]:
     out = []
-    for o in p.ops():
-        if o["module"].endswith(".mlp.gate") and o["symbol"] == "aten.empty.memory_format":
-            out.append(entry)
-            continue
-        out.append(observed(o))
+    for o in RECORDINGS[name]["steps"][str(step)]["observed"]:
+        unhooked = o["module"].endswith(".mlp.gate") and o["symbol"] == "aten.empty.memory_format"
+        out.append(gate_entry(name, step) if entry and unhooked and o["arguments"]["return"][2][0] <= 16 and
+                   name == GLM else observed(o))
     return out
-
-
-def experts(p: Plan, router: int, tokens: int, k: int, activation: tuple[Source, ...], widths: tuple[int, ...]) -> None:
-    """The routed experts' first launch: ``moe_align_block_size`` past one token (the schedule, no call), then the
-    gate-up GEMM reading each token's row once for each of its ``k`` routed pairs."""
-    if tokens > 1:
-        p.launch("_moe_C.moe_align_block_size.default", (), ("sorted_token_ids", "experts_ids", "num_tokens_post_pad"))
-    w = (Weights(region="experts", rows=None),)
-    rows = {"xq": ("a_ptr", widths[0], activation[0])} if len(activation) == 2 else {"x": ("a_ptr", widths[0], activation[0])}
-    if len(activation) == 2:
-        rows["sx"] = ("a_scale_ptr", widths[1], activation[1])
-    inputs: dict[str, tuple[Arg | Wired, tuple[Source, ...]]] = {
-        port: (win(a, (0, 0), (tokens, n), repeat=k), (src,)) for port, (a, n, src) in rows.items()}
-    inputs["e"] = (Wired(launch=router, call=0, port="ids"), (p.out(router, "ids"),))
-    inputs["w"] = (arg("b_ptr"), w)
-    if len(activation) == 2:
-        inputs["ws"] = (arg("b_scale_ptr"), w)
-    p.launch(FUSED_MOE, [(inputs, {"out": arg("c_ptr")})], ("c_ptr",))
-
-
-def qwen(p: Plan, tokens: int, hidden: int, logits: int | None) -> None:
-    """Qwen3's MoE layer (bf16 gate, softmax router, bf16 routed experts, the all-reduce), and for the 235B recordings
-    the logits GEMM with its all-gather."""
-    matmul = "vllm.model_executor.determinism.batch_invariant.matmul_kernel_persistent"
-    gate = p.launch(matmul, [({"x": (arg("a_ptr"), (BEFORE,)),
-                               "w": (win("b_ptr", (0, 0), (hidden, 128), (1, 0)), (Weights(region="gate", rows=None),))},
-                              {"out": arg("c_ptr")})], ("c_ptr",))
-    router = p.launch("_moe_C.topk_softmax.default", [({"logits": (arg("gating_output"), (p.out(gate, "out"),))},
-                                                       {"weights": arg("topk_weights"), "ids": arg("topk_indices")})],
-                      ("topk_weights", "topk_indices", "token_expert_indices"))
-    experts(p, router, tokens, 8, (BEFORE,), (hidden,))
-    up = len(p.launches) - 1
-    act = p.launch("_C.silu_and_mul.default", [({"gu": (arg("input"), (p.out(up, "out"),))}, {"out": arg("result")})],
-                   ("result",))
-    w = (Weights(region="experts", rows=None),)
-    down = p.launch(FUSED_MOE, [({"x": (arg("a_ptr"), (p.out(act, "out"),)),
-                                  "e": (Wired(launch=router, call=0, port="ids"), (p.out(router, "ids"),)),
-                                  "g": (arg("topk_weights_ptr"), (p.out(router, "weights"),)), "w": (arg("b_ptr"), w)},
-                                 {"out": arg("c_ptr")})], ("c_ptr",))
-    total = p.launch("_moe_C.moe_sum.default", [({"y": (arg("input"), (p.out(down, "out"),))}, {"out": arg("output")})],
-                     ("output",))
-    p.launch("vllm.all_reduce.default", [({"parts": (arg("tensor"), p.peers(total, "out"))}, {"out": arg("return")})],
-             ("return",))
-    if logits is not None:
-        head = p.launch(matmul, [({"x": (arg("a_ptr"), (BEFORE,)),
-                                   "w": (win("b_ptr", (0, 0), (hidden, logits), (1, 0)), (Weights(region="head", rows=None),))},
-                                  {"out": arg("c_ptr")})], ("c_ptr",))
-        p.launch("vllm.all_gather.default", [({"parts": (arg("tensor"), p.peers(head, "out"))}, {"out": arg("return")})],
-                 ("return",))
-
-
-def llama(p: Plan) -> None:
-    """Llama 3.1 8B's int8 window attention: one KV quantisation call per (request, KV head) over the request's paged
-    slots, then one attention call per (token, head) over its request's causal prefix. Every window is what the
-    step's advice states: the requests in order, their lengths, block tables and positions."""
-    start = RECORDINGS[p.name]["steps"][str(p.step)]["start"]
-    order = list(dict.fromkeys(r for r, _ in start["rows"]))
-    lengths = {r: start["seq_lens"][r] for r in order}
-    kv = []
-    for i, r in enumerate(order):
-        block, n = start["block_tables"][r][0], lengths[r]
-        for h in range(8):
-            cache = (Carried(cache="kv", rank=p.rank, layer=0, request=i, rows=Slice(start=0, stop=n)),)
-            kv.append(({"k": (win("k_ptr", (block, 0, h, 0), (1, n, 1, 128), view=PAGED), cache),
-                        "v": (win("v_ptr", (block, 0, h, 0), (1, n, 1, 128), view=PAGED), cache),
-                        "sk": (win("ks_ptr", (h,), (1,)), (Weights(region="k_scale", rows=None),))},
-                       {o: win(f"{o}_ptr", (i, h, 0, 0), (1, 1, n, 128)) for o in ("kq", "vq")}
-                       | {o: win(f"{o}_ptr", (i, h, 0), (1, 1, 128)) for o in ("sv", "v0")}))
-    quant = p.launch("verity_vllm.engine.int8_attention_triton.kv_rows", kv, ("kq_ptr", "vq_ptr", "sv_ptr", "v0_ptr"))
-    rows = []
-    for t, (r, pos) in enumerate(start["rows"]):
-        i = order.index(r)
-        for h in range(32):
-            c, prefix = i * 8 + h // 4, Slice(start=0, stop=pos + 1)
-            rows.append(({"q": (win("q_ptr", (t, h, 0), (1, 1, 128)), (BEFORE,)),
-                          "kq": (win("k_ptr", (i, h // 4, 0, 0), (1, 1, pos + 1, 128)), (p.out(quant, "kq", c, prefix),)),
-                          "sk": (win("ks_ptr", (h // 4,), (1,)), (Weights(region="k_scale", rows=None),)),
-                          "vq": (win("v_ptr", (i, h // 4, 0, 0), (1, 1, pos + 1, 128)), (p.out(quant, "vq", c, prefix),)),
-                          "sv": (win("sv_ptr", (i, h // 4, 0), (1, 1, 128)), (p.out(quant, "sv", c),)),
-                          "v0": (win("v0_ptr", (i, h // 4, 0), (1, 1, 128)), (p.out(quant, "v0", c),))},
-                         {"out": win("o_ptr", (t, h, 0), (1, 1, 128))}))
-    p.launch("verity_vllm.engine.int8_attention_triton.lut_rows", rows, ("o_ptr",))
-
-
-CASES: dict[str, tuple[int, int, Callable[[Plan], None]]] = {
-    GLM: (0, 8, lambda p: glm(p, 256 if p.step == 0 else 1)),
-    LLAMA: (0, 1, llama),
-    Q235_0: (0, 8, lambda p: qwen(p, 256 if p.step == 0 else 1, 4096, 18992)),
-    Q235_7: (7, 8, lambda p: qwen(p, 256 if p.step == 0 else 1, 4096, 18992)),
-    Q30: (0, 2, lambda p: qwen(p, 256 if p.step == 0 else 1, 2048, None)),
-}
-
-
-def planned(name: str, step: int) -> tuple[Plan, list[Observed]]:
-    rank, ranks, build = CASES[name]
-    p = Plan(name=name, step=step, rank=rank, ranks=ranks)
-    build(p)
-    seen = with_gate_entry(p) if name == GLM and step == 1 else [observed(o) for o in p.ops()]
-    return p, seen
 
 
 def segments(storages: Iterable[Storage]) -> tuple[tuple[int, ...], str, np.ndarray]:
@@ -300,106 +133,122 @@ def segments(storages: Iterable[Storage]) -> tuple[tuple[int, ...], str, np.ndar
     return tuple(sorted(allocs)), "/".join(sorted(dtypes)), np.stack([runs[keep, 0], runs[ends, 1]], axis=1)
 
 
-def recorded(operand: Mapping) -> tuple[tuple[int, ...], str, np.ndarray]:
-    """The old fold's operand: a view, or the rows of a view it gathers."""
+def recorded(operand: Mapping, once: bool = False) -> tuple[tuple[int, ...], str, np.ndarray]:
+    """The old fold's operand: a view, or the rows of a view it gathers, each once where ``once`` (a wired port names
+    its writer's value, not the rows its launch repeats)."""
     v = storage(operand["view"])
     if "rows" not in operand:
         return segments([v])
     rows = [i for r in operand["rows"] for i in (r if isinstance(r, list) else [r])]
+    rows = list(dict.fromkeys(rows)) if once else rows
     return segments(Storage(allocation=v.allocation, offset=v.offset + i * v.strides[0], shape=v.shape[1:],
                             strides=v.strides[1:], dtype=v.dtype) for i in rows)
-
-
-def copies(seen: Sequence[Observed]) -> list[tuple[Storage, Storage]]:
-    return [(o.arguments["self"], o.arguments["src"]) for o in seen if o.symbol == "aten.copy_.default"]
-
-
-def through_copies(view: tuple[tuple[int, ...], str, np.ndarray], seen: Sequence[Observed]):
-    """``view`` read back through the copy whose destination holds it: the old fold names where an output was copied
-    to, alignment where its launch wrote it."""
-    (alloc,), dtype, at = view
-    for dst, src in copies(seen):
-        if dst.allocation == alloc and dst.shape == src.shape:
-            return (src.allocation,), dtype, at + (src.offset - dst.offset) * ITEMSIZE[dtype]
-    return view
-
-
-def views(p: Plan, alignment: Alignment) -> list[tuple[list, list]]:
-    out = []
-    for k, launch in enumerate(p.launches):
-        for c, call in enumerate(launch.launch.calls):
-            ports = alignment.ports[CallId(step=p.step, rank=p.rank, launch=k, call=c)]
-            out.append(([segments(ports[q]) for q in call.inputs], [segments(ports[q]) for q in call.outputs]))
-    return out
 
 
 def same(a, b) -> bool:
     return a[0] == b[0] and a[1] == b[1] and np.array_equal(a[2], b[2])
 
 
-@pytest.mark.parametrize(("name", "step"), [(n, s) for n in CASES for s in (0, 1)])
-def test_alignment_is_total_and_its_views_are_the_folds(name: str, step: int) -> None:
-    p, seen = planned(name, step)
-    alignment = align(p.plan(), p.rank, seen)
-    assert len(alignment.observed) == len(p.launches)
-    ours = views(p, alignment)
+CASES = [(n, s) for n in RECORDINGS for s in (0, 1)]
+
+
+@pytest.mark.parametrize(("name", "step"), CASES)
+def test_alignment_is_total_and_its_calls_are_the_folds(name: str, step: int) -> None:
+    p, rank = plan(name, step)
+    alignment = align(p, rank, seen(name, step))
+    launches = p.launches[rank]
+    assert len(alignment.observed) == len(launches)
     fold = RECORDINGS[name]["fold"][str(step)]
-    assert len(ours) == len(fold) > 0
-    unmatched = list(range(len(fold)))
-    for inputs, outputs in ours:
-        def matches(j: int) -> bool:
-            theirs = fold[j]
-            if len(inputs) != len(theirs["inputs"]):
-                return False
-            want = [(x, recorded(r)) for x, r in zip(inputs, theirs["inputs"], strict=True) if "view" in r]
-            got = [recorded(r) for r in theirs["outputs"] if r is not None]
-            return all(same(x, r) for x, r in want) and len(got) == len(outputs) and all(
-                same(x, r) or same(x, through_copies(r, seen)) for x, r in zip(outputs, got, strict=True))
-        j = next((j for j in unmatched if matches(j)), None)
-        assert j is not None, f"{name} step {step}: a call whose views no call of the old fold has"
-        if name != LLAMA:
-            assert j == unmatched[0], f"{name} step {step}: calls in another order than the old fold's"
-        unmatched.remove(j)
+    calls = [(k, c, call) for k, x in enumerate(launches) for c, call in enumerate(x.launch.calls)]
+    assert len(calls) == len(fold)
+    for (k, c, call), theirs in zip(calls, fold, strict=True):
+        assert bind(call.definition, **call.statics).id == theirs["id"]
+        ports = alignment.ports[CallId(step=step, rank=rank, launch=k, call=c)]
+        assert len(call.inputs) == len(theirs["inputs"])
+        for port, r in zip(call.inputs, theirs["inputs"], strict=True):
+            if "view" in r:
+                want = recorded(r, once=isinstance(call.inputs[port], Wired))
+                assert same(segments(ports[port]), want), (theirs["id"], port)
+        outputs = [r for r in theirs["outputs"] if r is not None]
+        assert [same(segments(ports[q]), recorded(r)) for q, r in zip(call.outputs, outputs, strict=True)] == \
+            [True] * len(outputs) == [True] * len(call.outputs)
 
 
 def test_the_gate_the_recorder_did_not_hook_diverges() -> None:
     """GLM-5.3's one-token gate leaves no dispatcher op: without the Python entry the observer must record, the plan's
     first launch is not made where it names it."""
-    p, _ = planned(GLM, 1)
+    p, rank = plan(GLM, 1)
     with pytest.raises(Refused) as e:
-        align(p.plan(), p.rank, [observed(o) for o in p.ops()])
+        align(p, rank, seen(GLM, 1, entry=False))
     assert e.value.reason == "launch-diverged" and e.value.detail.startswith("step 1 rank 0 launch 0:")
 
 
+def changed(p: StepPlan, rank: int, k: int, planned: Planned) -> StepPlan:
+    launches = list(p.launches[rank])
+    launches[k] = planned
+    return dataclasses.replace(p, launches=tuple(tuple(launches) if r == rank else x for r, x in enumerate(p.launches)))
+
+
 def test_a_changed_constant_diverges() -> None:
-    p, seen = planned(Q30, 0)
-    first = p.launches[0]
-    sig = first.launch.signature
-    changed = Signature(symbol=sig.symbol, entry=sig.entry, constants={**sig.constants, "BLOCK_SIZE_K": 32},
-                        warps=sig.warps, grid=sig.grid, writes=sig.writes, scratch=sig.scratch, hardware_order=None)
-    p.launches[0] = Planned(launch=Launch(signature=changed, calls=first.launch.calls), operation=first.operation,
-                            layer=first.layer, sources=first.sources)
+    p, rank = plan(Q30, 0)
+    first = p.launches[rank][0]
+    sig: Signature = first.launch.signature
+    wrong = dataclasses.replace(first, launch=dataclasses.replace(
+        first.launch, signature=dataclasses.replace(sig, constants={**sig.constants, "BLOCK_SIZE_K": 32})))
     with pytest.raises(Refused, match="step 0 rank 0 launch 0: constants"):
-        align(p.plan(), p.rank, seen)
+        align(changed(p, rank, 0, wrong), rank, seen(Q30, 0))
 
 
 def test_a_source_another_call_wrote_diverges() -> None:
-    """The silu after the experts' gate-up GEMM, planned to read the router's weights instead, is refused: the
-    storage it reads holds what the GEMM wrote."""
-    p, seen = planned(Q30, 0)
-    k = next(i for i, x in enumerate(p.launches) if x.launch.signature.symbol == "_C.silu_and_mul.default")
-    wrong = Planned(launch=p.launches[k].launch, operation=p.launches[k].operation, layer=0,
-                    sources=({"gu": (p.out(1, "weights"),)},))
-    p.launches[k] = wrong
-    with pytest.raises(Refused, match=f"launch {k} call 0 port gu"):
-        align(p.plan(), p.rank, seen)
+    """The all-reduce, planned to read the router's weights instead of the experts' sum, is refused: the storage it
+    reads holds the sum."""
+    p, rank = plan(Q30, 0)
+    launches = p.launches[rank]
+    k = next(i for i, x in enumerate(launches) if x.operation is Operation.ALL_REDUCE)
+    wrong = dataclasses.replace(launches[k], sources=({"parts": tuple(
+        dataclasses.replace(x, call=dataclasses.replace(x.call, launch=1), port="weights")
+        for x in launches[k].sources[0]["parts"])},))
+    with pytest.raises(Refused, match=f"launch {k} call 0 port parts"):
+        align(changed(p, rank, k, wrong), rank, seen(Q30, 0))
 
 
 def test_a_launch_left_over_diverges() -> None:
-    p, seen = planned(Q30, 1)
-    p.launches.pop()
+    p, rank = plan(Q30, 1)
+    short = dataclasses.replace(p, launches=tuple(x[:-1] if r == rank else x for r, x in enumerate(p.launches)))
     with pytest.raises(Refused, match="vllm.all_reduce.default is a launch the plan does not name"):
-        align(p.plan(), p.rank, seen)
+        align(short, rank, seen(Q30, 1))
+
+
+def test_a_shared_stream_left_on_is_refused() -> None:
+    c = configuration(GLM)
+    c = dataclasses.replace(c, environment={k: v for k, v in c.environment.items()
+                                            if k != "VLLM_DISABLE_SHARED_EXPERTS_STREAM"})
+    with pytest.raises(Refused, match="VLLM_DISABLE_SHARED_EXPERTS_STREAM unset"):
+        plan_with(GLM, c)
+
+
+@pytest.mark.parametrize(("engine", "environment", "match"), [
+    ({}, {}, "moe_backend is None"),
+    ({"moe_backend": "triton"}, {"VLLM_USE_DEEP_GEMM_E8M0": None}, "each must be stated 0 or 1"),
+    ({"moe_backend": "triton"}, {"VLLM_USE_FUSED_MOE_GROUPED_TOPK": None}, "VLLM_USE_FUSED_MOE_GROUPED_TOPK is None"),
+    ({"moe_backend": "triton"}, {"VLLM_TUNED_CONFIG_FOLDER": "/tables"}, "VLLM_TUNED_CONFIG_FOLDER is set"),
+    ({"moe_backend": "triton"}, {"VLLM_USE_DEEP_GEMM": "0"}, "fused activation quantization is not lifted"),
+])
+def test_what_the_triton_experts_cannot_decide_is_refused(engine: dict, environment: dict, match: str) -> None:
+    c = configuration(GLM)
+    env = {k: v for k, v in {**c.environment, **environment}.items() if v is not None}
+    with pytest.raises(Refused, match=match):
+        plan_with(GLM, dataclasses.replace(c, engine=engine, environment=env))
+
+
+def plan_with(name: str, c: Configuration) -> None:
+    data = (FIXTURES / "configs" / f"{CONFIGS[RECORDINGS[name]['header']['model']]}.config.json").read_bytes()
+    model = describe(data, c.checkpoint, c.world, 0)
+    dispatch = Dispatch(configuration=c, kernels={(x.operation, x.format): x.kernel for x in CHOICES
+                                                  if (x.architecture, x.mode) == (c.card.arch, c.mode)
+                                                  and not isinstance(x.kernel, NoKernel)})
+    _Rank(dispatch, model, 0, 0, {}).run(_ffn(model, model.layers[3].ffn, "model.layers.3.mlp", 3), {"x": [BEFORE] * 4},
+                                         [(0, i) for i in range(4)], (Span(request=0, start=0, length=4),), 0)
 
 
 class Memory:
@@ -416,19 +265,20 @@ class Memory:
 
 
 def test_values_follow_the_definition_and_leave_out_registered_inputs() -> None:
-    """The experts' down GEMM: its inputs in port order without the registered weights, an argument at its launch's
-    start, the wired expert ids at the router's end; its output at its launch's end."""
-    p, seen = planned(Q30, 0)
-    plan = p.plan()
-    alignment = align(plan, p.rank, seen)
-    k = max(i for i, x in enumerate(p.launches) if x.launch.signature.symbol == FUSED_MOE)
-    memory = Memory(seen, alignment)
+    """The experts' down GEMM: its inputs in port order without the registered weights, each wired input at its
+    writer's end; its output at its launch's end."""
+    p, rank = plan(Q30, 0)
+    observed_ = seen(Q30, 0)
+    alignment = align(p, rank, observed_)
+    launches = p.launches[rank]
+    k = max(i for i, x in enumerate(launches) if x.launch.signature.symbol.endswith("fused_moe_kernel"))
+    memory = Memory(observed_, alignment)
     inputs, outputs = instance_values(Instance(template="t", unit=0, replay_block=0, step=0, rank=0, launch=k, call=0),
-                                      plan, alignment, memory)
+                                      p, alignment, memory)
     assert list(inputs) == ["x", "e", "g"] and list(outputs) == ["out"]
     assert inputs["x"].dtype == np.uint16 and inputs["e"].dtype == np.uint32 and len(inputs["e"]) == 2048
-    assert memory.asked == [(k, "a_ptr", False), (1, "topk_indices", True), (k, "topk_weights_ptr", False),
+    assert memory.asked == [(k - 1, "result", True), (1, "topk_indices", True), (1, "topk_weights", True),
                             (k, "c_ptr", True)]
     with pytest.raises(Refused, match="unsupplied"):
-        instance_values(Instance(template="t", unit=0, replay_block=0, step=1, rank=0, launch=k, call=0), plan,
+        instance_values(Instance(template="t", unit=0, replay_block=0, step=1, rank=0, launch=k, call=0), p,
                         alignment, memory)

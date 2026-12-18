@@ -102,7 +102,8 @@ class MLP:
 @dataclass(frozen=True, kw_only=True)
 class MoE:
     """Routed experts, ``topk`` a token among ``experts``, their weights times ``scale``, with ``shared`` shared
-    experts; ``width`` is an expert's at the rank."""
+    experts; ``width`` is an expert's at the rank; ``reduces`` where the block sums its output across the ranks itself,
+    rather than leaving the sum to the norm after it."""
 
     experts: int
     topk: int
@@ -111,6 +112,7 @@ class MoE:
     shared: int
     renormalize: bool
     router: Literal["softmax", "sigmoid_bias"]
+    reduces: bool
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -313,7 +315,7 @@ def _moe(r: _Reader, world: int) -> MoE:
     assert r.arch.router is not None
     return MoE(experts=r.integer("experts"), topk=r.integer("topk"), scale=r.number("routed_scale"),
                width=_split(r.integer("moe_width"), world, "the experts' width"), shared=r.integer("shared"),
-               renormalize=r.flag("renormalize"), router=r.arch.router)
+               renormalize=r.flag("renormalize"), router=r.arch.router, reduces=r.flag("moe_reduces"))
 
 
 def describe(config_json: bytes, checkpoint: Checkpoint, world: int, rank: int) -> Model:

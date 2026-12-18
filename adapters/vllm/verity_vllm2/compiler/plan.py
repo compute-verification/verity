@@ -143,8 +143,6 @@ EMPTY = Carry(tokens=MappingProxyType({}), caches=MappingProxyType({}))
 BF16 = "bfloat16"
 TOKEN_BITS = 32
 POSITION_BITS = 64
-SHARED_STREAM_TOKENS = 256
-"""vLLM's VLLM_SHARED_EXPERTS_STREAM_TOKEN_THRESHOLD: a launch past it computes the router before the shared experts."""
 
 
 # The layer programs: what each layer kind computes, in vLLM's order, as operations on named values of the pass.
@@ -296,7 +294,10 @@ def _attention(model: Model, a: Attention, p: str, layer: int, kv: str) -> list[
     return ops
 
 
-def _ffn(model: Model, f: MLP | MoE, p: str, layer: int, launch_tokens: int) -> list[Op]:
+def _ffn(model: Model, f: MLP | MoE, p: str, layer: int) -> list[Op]:
+    """The block after attention. An MoE's order is vLLM's with the shared experts on the main stream: the gate, the
+    shared experts, the routed experts (their selection first), their sum, and the sum across ranks where the block
+    makes it."""
     wf, H = weight_format(model), model.hidden
 
     op = _at(layer)
@@ -304,14 +305,19 @@ def _ffn(model: Model, f: MLP | MoE, p: str, layer: int, launch_tokens: int) -> 
         return [op(Operation.LINEAR, f"{p}.gate_up_proj", wf, (H, 2 * f.width), {"x": _r("x")}, {"y": "gu"}),
                 op(Operation.ACTIVATION, f"{p}.act_fn", BF16, (2 * f.width, f.width), {"x": _r("gu")}, {"y": "m"}),
                 op(Operation.LINEAR, f"{p}.down_proj", wf, (f.width, H), {"x": _r("m")}, {"y": "ffn"})]
-    router = op(Operation.ROUTER, f"{p}.gate", BF16, (H, f.experts), {"x": _r("x")}, {"y": "router"})
-    routed = op(Operation.ROUTED_EXPERTS, p, wf, (H, H), {"x": _r("x"), "router": _r("router")},
-                {"y": "routed" if f.shared else "ffn"})
-    if not f.shared:
-        return [router, routed]
-    shared = op(Operation.SHARED_EXPERTS, f"{p}.shared_experts", wf, (H, H), {"x": _r("x")}, {"y": "shared"})
-    first = [router, shared] if launch_tokens > SHARED_STREAM_TOKENS else [shared, router]
-    return [*first, routed, op(Operation.ADD, p, BF16, (H, H), {"a": _r("shared"), "b": _r("routed")}, {"y": "ffn"})]
+    reduced = f.reduces and model.world > 1
+    if f.shared and reduced:
+        raise Refused("no-kernel", f"{p}: shared experts in a block that sums across ranks itself")
+    ops = [op(Operation.ROUTER, f"{p}.gate", BF16, (H, f.experts), {"x": _r("x")}, {"y": "router"})]
+    if f.shared:
+        ops.append(op(Operation.SHARED_EXPERTS, f"{p}.shared_experts", wf, (H, H), {"x": _r("x")}, {"y": "shared"}))
+    ops.append(op(Operation.ROUTED_EXPERTS, p, wf, (H, H), {"x": _r("x"), "router": _r("router")},
+                  {"y": "routed" if f.shared or reduced else "ffn"}))
+    if f.shared:
+        ops.append(op(Operation.ADD, p, BF16, (H, H), {"a": _r("shared"), "b": _r("routed")}, {"y": "ffn"}))
+    if reduced:
+        ops.append(op(Operation.ALL_REDUCE, p, BF16, (H, H), {"x": Gathered(key="routed")}, {"y": "ffn"}))
+    return ops
 
 
 def _layer(model: Model, layer: Layer, index: int, p: str, kv: str, first: bool, select: bool,
@@ -328,7 +334,7 @@ def _layer(model: Model, layer: Layer, index: int, p: str, kv: str, first: bool,
     else:
         ops += _attention(model, a, f"{p}.self_attn", index, kv)
     ops.append(_norm(model, f"{p}.post_attention_layernorm", index, "attn"))
-    return ops + _ffn(model, layer.ffn, f"{p}.mlp", index, launch_tokens)
+    return ops + _ffn(model, layer.ffn, f"{p}.mlp", index)
 
 
 def _head(model: Model, operation: Operation, fmt: str) -> list[Op]:

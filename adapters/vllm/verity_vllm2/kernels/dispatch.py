@@ -23,7 +23,7 @@ from .attention import (
 )
 from .collectives import AllGather, AllReduce, AllReduceRmsNorm
 from .kernel import Kernel, Operation
-from .moe import Router, RoutedExperts, SharedExperts
+from .moe import PersistentLinear, Router, RoutedExperts, SharedExperts, Tile, TritonExperts
 from .sampling import DraftSelect, GreedySample
 
 
@@ -50,6 +50,7 @@ class Choice:
 O, DEFAULT, INVARIANT = Operation, Mode.DEFAULT, Mode.BATCH_INVARIANT
 BF16, FP8_BLOCK, FP8 = "bfloat16", "fp8_block128", "fp8"
 GLM53_H200 = "glm53_tp8_moe_l3.rank0"
+QWEN3_RTX_PRO = ("qwen3_235b_a22b_tp8_moe_l47.rank0", "qwen3_235b_a22b_tp8_moe_l47.rank7", "qwen3_30b_a3b_tp2_moe_l24.rank0")
 
 BF16_LINEAR = S.cublas_linear(HopperBF16WgmmaDot16)
 ALL_REDUCE_RMSNORM = AllReduceRmsNorm(add_norm=S.ADD_RMSNORM_CUDA)
@@ -57,12 +58,24 @@ W_UK_T = BatchedLinear(batched=cublas_bf16.BatchedGemmWord, dot=HopperBF16WgmmaD
 W_UV = BatchedLinear(batched=cublas_bf16.BatchedGemmWord, dot=HopperBF16WgmmaDot16, parameter="W_UV")
 
 UNLIFTED_GQA = NoKernel(why="FlashAttention's per-row statics are not lifted into this package")
-UNLIFTED_TRITON_MOE = NoKernel(why="the Triton fused_moe_kernel's tuned tiles and per-pair Definitions are not lifted "
-                                   "into this package")
 UNLIFTED_PERSISTENT = NoKernel(why="the Triton persistent matmul's launch table is not lifted into this package")
 NO_FP8_INVARIANT = NoKernel(why="no block-FP8 linear is batch invariant")
 NO_SPARSE_INVARIANT = NoKernel(why="vLLM has no sparse-MLA backend under batch invariance")
 SEEDED = NoKernel(why="no op circuit computes the seeded sampler's temperature, top-k, top-p and Gumbel chain")
+
+TRITON_MOE_TILES: Mapping[tuple[str, int, int], Mapping[int, Tile]] = {
+    ("NVIDIA H200", 256, 256): {
+        1: Tile(m=8, n=32, k=128, group=1, warps=4), 2: Tile(m=8, n=32, k=128, group=1, warps=4),
+        4: Tile(m=8, n=64, k=128, group=1, warps=4), 8: Tile(m=16, n=64, k=128, group=32, warps=4),
+        16: Tile(m=16, n=128, k=128, group=16, warps=4), 24: Tile(m=16, n=128, k=128, group=16, warps=4),
+        32: Tile(m=16, n=128, k=128, group=16, warps=4), 48: Tile(m=16, n=128, k=128, group=64, warps=4),
+        64: Tile(m=16, n=128, k=128, group=64, warps=4), 96: Tile(m=16, n=128, k=128, group=16, warps=4),
+        128: Tile(m=16, n=128, k=128, group=32, warps=4), 256: Tile(m=16, n=128, k=128, group=32, warps=4),
+        512: Tile(m=16, n=128, k=128, group=16, warps=4), 1024: Tile(m=64, n=128, k=128, group=32, warps=4),
+        1536: Tile(m=64, n=128, k=128, group=32, warps=4), 2048: Tile(m=64, n=128, k=128, group=32, warps=4),
+        3072: Tile(m=64, n=128, k=128, group=32, warps=4), 4096: Tile(m=64, n=128, k=128, group=16, warps=4)},
+}
+"""vLLM's tuned `fused_moe` tables of block-FP8 [128, 128] experts (`TritonExperts.tiles`)."""
 
 KEYS: tuple[tuple[Operation, str], ...] = (
     (O.EMBEDDING, BF16), (O.RMSNORM, BF16), (O.ADD_RMSNORM, BF16), (O.ACTIVATION, BF16), (O.ADD, BF16),
@@ -116,29 +129,39 @@ def _hopper(arch: str) -> tuple[Choice, ...]:
     default = {
         **_shared(DEFAULT), (O.LINEAR, BF16): BF16_LINEAR, (O.LOGITS, BF16): BF16_LINEAR,
         (O.LINEAR, FP8_BLOCK): S.FLASHINFER_FP8_LINEAR, (O.ALL_REDUCE_RMSNORM, BF16): ALL_REDUCE_RMSNORM,
-        (O.ROUTER, BF16): Router(tier="sm90", dot=HopperBF16WgmmaDot16), (O.ROUTED_EXPERTS, FP8_BLOCK): UNLIFTED_TRITON_MOE,
-        (O.ROUTED_EXPERTS, BF16): UNLIFTED_TRITON_MOE,
+        (O.ROUTER, BF16): Router(tier="sm90", dot=HopperBF16WgmmaDot16),
+        (O.ROUTED_EXPERTS, FP8_BLOCK): TritonExperts(dot=HopperBF16WgmmaDot16, tiles=TRITON_MOE_TILES),
+        (O.ROUTED_EXPERTS, BF16): NoKernel(why="the Triton fused_moe_kernel's default tiles for bf16 experts are not "
+                                               "lifted into this package"),
         (O.SHARED_EXPERTS, FP8_BLOCK): SharedExperts(linear=S.FLASHINFER_FP8_LINEAR, activation=S.SILU_MUL),
         (O.SHARED_EXPERTS, BF16): SharedExperts(linear=BF16_LINEAR, activation=S.SILU_MUL)}
-    evidence = {k: (GLM53_H200,) for k in ((O.LINEAR, FP8_BLOCK), (O.ROUTER, BF16), (O.SHARED_EXPERTS, FP8_BLOCK))}
+    evidence = {k: (GLM53_H200,) for k in ((O.LINEAR, FP8_BLOCK), (O.ROUTER, BF16), (O.SHARED_EXPERTS, FP8_BLOCK),
+                                           (O.ROUTED_EXPERTS, FP8_BLOCK))}
     unlifted = NoKernel(why="FlashMLA's and FlashAttention 3's sparse MLA are not lifted into this package")
-    return (*_rows(arch, DEFAULT, default, evidence, unlifted), *_invariant(arch))
+    return (*_rows(arch, DEFAULT, default, evidence, unlifted), *_invariant(arch, {}, {}))
 
 
 def _consumer(arch: str) -> tuple[Choice, ...]:
+    """The persistent matmul at its default tile (no tuned table for the family) and the Triton experts."""
+    persistent = PersistentLinear(dot=HopperBF16WgmmaDot16)
+    lifted: dict[tuple[Operation, str], Kernel] = {(O.ROUTER, BF16): persistent, (O.LOGITS, BF16): persistent,
+              (O.ROUTED_EXPERTS, BF16): TritonExperts(dot=HopperBF16WgmmaDot16, tiles=TRITON_MOE_TILES)}
     return (*_rows(arch, DEFAULT, {}, {}, NoKernel(why=f"no default-mode serving on {arch} is recorded or asserted")),
-            *_invariant(arch))
+            *_invariant(arch, lifted, {k: QWEN3_RTX_PRO for k in lifted}))
 
 
-def _invariant(arch: str) -> tuple[Choice, ...]:
-    """Batch-invariant mode: the Triton norms and every all-reduce by NCCL; FlashInfer's fused all-reduce off."""
+def _invariant(arch: str, lifted: Mapping[tuple[Operation, str], Kernel],
+               evidence: Mapping[tuple[Operation, str], tuple[str, ...]]) -> tuple[Choice, ...]:
+    """Batch-invariant mode: the Triton norms and every all-reduce by NCCL; FlashInfer's fused all-reduce off;
+    ``lifted`` the architecture's own kernels."""
     given = {**_shared(INVARIANT), (O.LINEAR, FP8_BLOCK): NO_FP8_INVARIANT, (O.SHARED_EXPERTS, FP8_BLOCK): NO_FP8_INVARIANT,
-             (O.ROUTED_EXPERTS, FP8_BLOCK): NO_FP8_INVARIANT, (O.ROUTED_EXPERTS, BF16): UNLIFTED_TRITON_MOE,
-             (O.ALL_REDUCE_RMSNORM, BF16): NoKernel(why="batch invariance turns FlashInfer's fused all-reduce off")}
+             (O.ROUTED_EXPERTS, FP8_BLOCK): NO_FP8_INVARIANT,
+             (O.ROUTED_EXPERTS, BF16): NoKernel(why="the Triton experts' Definitions are recorded on no other card"),
+             **lifted, (O.ALL_REDUCE_RMSNORM, BF16): NoKernel(why="batch invariance turns FlashInfer's fused all-reduce off")}
     for key in KEYS:
         if key[0] in (O.LATENT_CACHE, O.INDEXER_KEYS, O.INDEXER, O.SPARSE_MLA) or key == (O.ROPE, FP8):
             given[key] = NO_SPARSE_INVARIANT
-    return _rows(arch, INVARIANT, given, {}, UNLIFTED_PERSISTENT)
+    return _rows(arch, INVARIANT, given, evidence, UNLIFTED_PERSISTENT)
 
 
 CHOICES: tuple[Choice, ...] = (*_blackwell_datacenter("sm_103a"), *_blackwell_datacenter("sm_100a"), *_hopper("sm_90a"),

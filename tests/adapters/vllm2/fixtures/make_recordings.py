@@ -1,5 +1,5 @@
-"""Writes recordings.json: the five single-layer recordings as the observer reports them, and the old fold's calls on
-each with their operand views.
+"""Writes recordings.json: the four single-layer MoE recordings as the observer reports them, what each one's header
+states of its serving, and the old fold's calls on each with their operand views.
 
 Run from the repository root as ``python tests/adapters/vllm2/fixtures/make_recordings.py RECORDINGS FOLDS``:
 RECORDINGS is the directory of the recorded logs (``*.jsonl.gz``), FOLDS that of the old fold's frozen output on them
@@ -13,8 +13,8 @@ import json
 import sys
 from pathlib import Path
 
-NAMES = ("glm53_tp8_moe_l3.rank0", "llama31_8b_int8_attn_l0", "qwen3_235b_a22b_tp8_moe_l47.rank0",
-         "qwen3_235b_a22b_tp8_moe_l47.rank7", "qwen3_30b_a3b_tp2_moe_l24.rank0")
+NAMES = ("glm53_tp8_moe_l3.rank0", "qwen3_235b_a22b_tp8_moe_l47.rank0", "qwen3_235b_a22b_tp8_moe_l47.rank7",
+         "qwen3_30b_a3b_tp2_moe_l24.rank0")
 
 
 def storage(v):
@@ -79,6 +79,18 @@ def observed(path):
     return {str(k): {"start": starts.get(k), "observed": v} for k, v in sorted(steps.items())}
 
 
+def header(path):
+    """The serving the recording's header states: the vLLM commit, the card, the ranks, the environment and engine."""
+    with gzip.open(path, "rt") as f:
+        profile = json.loads(f.readline())["profile"]
+    kwargs = profile["engine_kwargs"]
+    return {"vllm": profile["vllm"]["commit"], "gpu": profile["gpu"]["name"],
+            "compute_capability": profile["gpu"]["compute_capability"], "sms": profile["gpu"]["multi_processor_count"],
+            "world": profile["parallelism"]["tensor_parallel_size"], "quantization": profile["quantization"],
+            "environment": profile["engine_flags"], "engine": {k: kwargs[k] for k in ("moe_backend",) if k in kwargs},
+            "enforce_eager": kwargs["enforce_eager"], "model": profile["model"]["repo"]}
+
+
 def operand(x):
     if x is None:
         return None
@@ -108,8 +120,8 @@ def fold(path):
 
 
 def main(recordings: Path, folds: Path) -> None:
-    doc = {name: {"steps": observed(recordings / f"{name}.jsonl.gz"), "fold": fold(folds / f"{name}.fold.json")}
-           for name in NAMES}
+    doc = {name: {"header": header(recordings / f"{name}.jsonl.gz"), "steps": observed(recordings / f"{name}.jsonl.gz"),
+                  "fold": fold(folds / f"{name}.fold.json")} for name in NAMES}
     target = Path(__file__).with_name("recordings.json")
     target.write_text(json.dumps(doc, sort_keys=True, separators=(",", ":")) + "\n")
 
