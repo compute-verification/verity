@@ -173,8 +173,7 @@ class DsaTrtllmSparseMla:
             return unsupported(node, "trtllm-gen MLA page table is not the conversion's output", page_table=repr(bt),
                                established=ms.get("page_table"))
         tp = target_of(ctx)[0]
-        launch = "sparse_mla_fp8" if fp8 else "sparse_mla"
-        why = _targets().kernel_refusal(tp, launch, "trtllm_gen")
+        why = _targets().recognized(tp, "trtllm_gen", "attention.sparse_mla", "fp8_kv" if fp8 else "bf16")
         if why is not None:
             return unsupported(node, why)
         NS = ctas_kv(B, sms=int(tp.num_sms), max_seq_len=width, top_k=width)

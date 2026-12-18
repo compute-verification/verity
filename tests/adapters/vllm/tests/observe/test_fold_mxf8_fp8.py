@@ -111,7 +111,7 @@ def test_the_gemm_folds_to_the_rows_definition_over_the_served_bytes():
 @pytest.mark.parametrize("pattern, node", [(PackedFp8GroupQuant(), _quant(4, 256)), (DeepGemmMxf8Gemm(), _gemm(4, 256, 8))])
 def test_another_targets_fp8_kernel_refuses_both_by_name(pattern, node):
     r = pattern.match(node, _ctx(4, "h200"))
-    assert isinstance(r, Unsupported) and "fp8_block_linear" in r.reason and "deepgemm_mxf8" in r.reason, r
+    assert isinstance(r, Unsupported) and "linear fp8_block128" in r.reason and "deepgemm_mxf8" in r.reason, r
 
 
 def test_scales_that_are_neither_whole_words_nor_one_words_first_bytes_are_refused():
