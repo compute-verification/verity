@@ -78,6 +78,8 @@ STAND_INS: dict[Operation, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ..
     O.SAMPLE: (("logits",), (), ("tokens",), False),
     O.ACCEPT: (("logits", "drafts"), (), ("tokens",), False),
     O.DRAFT_SELECT: (("logits",), (), ("tokens",), False),
+    O.ATTENTION: (("q", "k", "v", "kv"), (), ("o", "kv"), True),
+    O.ADD_RMSNORM: (("x", "residual"), ("weight",), ("y", "residual"), False),
 }
 """The stand-ins whose launches a pin orders."""
 INDEXING: dict[Operation, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -343,7 +345,7 @@ def test_the_digest_covers_the_compilers_source_and_its_configuration() -> None:
 
 
 def test_stand_ins_cover_every_operation() -> None:
-    assert set(STAND_INS) == set(Operation) - {O.ATTENTION, O.ADD_RMSNORM}
+    assert set(STAND_INS) == set(Operation)
 
 
 def first_draft(plan: StepPlan, port: str, operation: Operation = O.EMBEDDING) -> Any:
@@ -394,3 +396,73 @@ def test_a_layer_of_a_structure_the_plan_has_no_program_for_is_refused() -> None
     layer = dataclasses.replace(m.layers[0], norms=4)
     with pytest.raises(Refused, match="no-program: model.layers.0: the plan has no program for a layer with 4 norms"):
         plan._layer(m, layer, 0, "model.layers.0", "fp8", True, 0)
+
+
+LLAMA = GLM.with_name("LLAMA32_1B.config.json")
+
+
+def dense(world: int) -> tuple[Configuration, tuple[Model, ...]]:
+    """Llama 3.2 1B cut to two layers, served batch-invariant on RTX PRO 6000 cards with a bf16 cache."""
+    from verity_vllm.configuration import CARDS, Mode, card
+
+    data = json.dumps(json.loads(LLAMA.read_bytes()) | {"num_hidden_layers": 2}).encode()
+    pin = Checkpoint(repo="meta-llama/Llama-3.2-1B", revision="0" * 40, config_sha512=hashlib.sha512(data).hexdigest())
+    c = dataclasses.replace(load("glm53-fp8-b300-tp8-mtp5"), name="llama", checkpoint=pin,
+                            card=card("rtx-pro-6000-server", CARDS), mode=Mode.BATCH_INVARIANT, world=world,
+                            kv_cache_dtype="bf16", drafting=None, capture_sizes=(), evidence=())
+    return c, tuple(describe(data, pin, world, r) for r in range(world))
+
+
+@pytest.mark.parametrize("world", [1, 2])
+def test_a_dense_decoder_is_refused_for_exactly_the_rows_no_evidence_fixes(world: int) -> None:
+    from verity_vllm.kernels.dispatch import Dispatch
+
+    c, models = dense(world)
+    with pytest.raises(Refused) as e:
+        Dispatch.of(c, models[0])
+    assert e.value.reason == "no-kernel"
+    assert [x.split(" on ")[0] for x in e.value.detail.split("; ")] == ["rope bfloat16", "attention bf16"]
+
+
+def test_a_dense_step_plans_through_the_real_kernels_in_vllms_order_and_its_calls_bind() -> None:
+    """With the rotation's kernel and a stand-in attention in the two missing rows, every other launch is the real
+    kernels', in LlamaDecoderLayer's order with each row-parallel projection summing the ranks itself."""
+    from verity.circuits.defs import bind
+    from verity_vllm.kernels.attention import Rotary
+    from verity_vllm.kernels.dispatch import CHOICES, Dispatch, NoKernel
+
+    c, models = dense(2)
+    kernels = {(x.operation, x.format): x.kernel for x in CHOICES
+               if (x.architecture, x.mode) == (c.card.arch, c.mode) and not isinstance(x.kernel, NoKernel)}
+    d = Dispatch(configuration=c, kernels={**kernels, (O.ROPE, "bfloat16"): Rotary(),
+                                           (O.ATTENTION, "bf16"): StandIn(O.ATTENTION)})
+    plan, _ = plan_step(d, models, REQUESTS, PREFILL, 0, EMPTY)
+    assert len({len(x) for x in plan.launches}) == 1
+    ops = [(p.operation.value, p.layer) for p in plan.launches[0]]
+    layer = ["rmsnorm", "linear", "rope", "attention", "linear", "all_reduce", "add_rmsnorm", "linear", "activation",
+             "linear", "all_reduce"]
+    assert [o for o, at in ops if at == 0] == layer
+    assert [o for o, at in ops if at == 1] == ["add_rmsnorm", *layer[1:]]
+    bound = 0
+    for planned in plan.launches[0]:
+        for call, sources in zip(planned.launch.calls, planned.sources):
+            assert set(sources) == set(call.inputs) and all(sources.values())
+            if call.definition is not None:
+                specialized = bind(call.definition, **call.statics)
+                assert set(call.inputs) == {name for name, _ in specialized.signature()[0]}, specialized.id
+                bound += 1
+    assert bound == sum(len(p.launch.calls) for p in plan.launches[0] if p.operation is not O.ATTENTION)
+
+
+@pytest.mark.parametrize("name, what", [("QWEN3_06B", "per-head query and key norm"),
+                                        ("B1", "biased attention projections")])
+def test_a_dense_layer_whose_facts_its_program_cannot_carry_is_refused(name: str, what: str) -> None:
+    data = GLM.with_name(f"{name}.config.json").read_bytes()
+    model = describe(data, Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(data).hexdigest()), 1, 0)
+    with pytest.raises(Refused) as e:
+        target_program(model, "bf16")
+    assert e.value.reason == "no-program" and what in e.value.detail
+
+
+def test_glm_plans_its_first_step_as_before() -> None:
+    assert [(len(x), sum(len(p.launch.calls) for p in x)) for x in FIRST.launches] == [(1125, 2682)] * WORLD

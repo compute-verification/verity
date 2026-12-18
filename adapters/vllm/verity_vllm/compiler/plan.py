@@ -6,10 +6,11 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
+from typing import NoReturn
 
 from ..advice import Arrive, Sampling, Span, Step
 from ..errors import Refused
-from ..kernels.dispatch import Dispatch
+from ..kernels.dispatch import Dispatch, activation
 from ..kernels.kernel import (
     Arg,
     Call,
@@ -200,25 +201,40 @@ def _cols(offset: int, width: int, stride: int = 0, count: int = 1) -> Columns:
     return Columns(offset=offset, width=width, stride=stride or width, count=count)
 
 
+def _module(model: Model, role: str, layer: int | None = None) -> str:
+    """The module holding the parameter of ``role``: the model's own, or decoder layer ``layer``'s."""
+    return parameter(model, role, layer).removesuffix(".weight").removesuffix(".")
+
+
+def _no_program(what: str) -> NoReturn:
+    raise Refused("no-program", f"the plan has no program for {what}")
+
+
 def _embedding(model: Model, out: str) -> list[Op]:
-    ops = [Op(operation=Operation.EMBEDDING, module="model.embed_tokens", format=BF16,
-              features=(model.vocab_rows, model.hidden), layer=None, reads={"tokens": _r("tokens")},
-              writes={"y": out})]
+    if model.embed_scale:
+        _no_program("an embedding scaled by sqrt(hidden)")
+    m = _module(model, "embed")
+    ops = [Op(operation=Operation.EMBEDDING, module=m, format=BF16, features=(model.vocab_rows, model.hidden),
+              layer=None, reads={"tokens": _r("tokens")}, writes={"y": out})]
     if model.world > 1:
-        ops.append(Op(operation=Operation.ALL_REDUCE, module="model.embed_tokens", format=BF16,
-                      features=(model.hidden, model.hidden), layer=None, reads={"x": Gathered(key=out)},
-                      writes={"y": out}))
+        ops.append(Op(operation=Operation.ALL_REDUCE, module=m, format=BF16, features=(model.hidden, model.hidden),
+                      layer=None, reads={"x": Gathered(key=out)}, writes={"y": out}))
     return ops
 
 
-def _sums(f: MLP | MoE) -> bool:
-    """Whether the block writes its output already summed across the ranks."""
-    return isinstance(f, MoE) and f.reduces
+def _summed(model: Model, block: Attention | SparseMLA | MLP | MoE, module: str, layer: int, out: str) -> list[Op]:
+    """The sum across the ranks of a block that makes it itself, of its output ``out``, at its module ``module``."""
+    if not (block.reduces and model.world > 1):
+        return []
+    return [Op(operation=Operation.ALL_REDUCE, module=module, format=BF16, features=(model.hidden, model.hidden),
+               layer=layer, reads={"x": Gathered(key=out)}, writes={"y": out})]
 
 
 def _norm(model: Model, module: str, layer: int | None, x: str | None, summed: bool) -> Op:
     """The norm before a block: of the residual stream alone where ``x`` is None, else of ``x`` added into it, summed
     across the ranks here unless ``summed``."""
+    if model.norm != "rms":
+        _no_program(f"a {model.norm} norm")
     h = (model.hidden, model.hidden)
     if x is None:
         return Op(operation=Operation.RMSNORM, module=module, format=BF16, features=h, layer=layer,
@@ -266,11 +282,16 @@ def _sparse_mla(model: Model, a: SparseMLA, p: str, layer: int, kv: str, index: 
                {"q": _r("q"), "mq": _r("mq"), "kv": Cache(name="kv"), "latent": _r("latent"),
                 "selection": _r("selection"), "rope": rope}, {"o": "o"}),
             op(Operation.LINEAR, f"{p}.o_proj", wf, (NH * a.v_head, H), {"x": _r("o")}, {"y": "attn"})]
-    return ops
+    return ops + _summed(model, a, f"{p}.o_proj", layer, "attn")
 
 
 def _attention(model: Model, a: Attention, p: str, layer: int, kv: str) -> list[Op]:
+    """Grouped-query attention; its kernels read the window, the cap and the scale from the layer."""
     wf, H, D = model.weights.format, model.hidden, a.head_dim
+    if a.bias or a.out_bias:
+        _no_program(f"{p}: biased attention projections")
+    if a.qk_norm == "head" or (a.qk_norm == "all" and model.world > 1):
+        _no_program(f"{p}: a {'per-head' if a.qk_norm == 'head' else 'gathered'} query and key norm")
     q, k, v = _cols(0, a.heads * D), _cols(a.heads * D, a.kv_heads * D), _cols((a.heads + a.kv_heads) * D,
                                                                                 a.kv_heads * D)
 
@@ -289,7 +310,7 @@ def _attention(model: Model, a: Attention, p: str, layer: int, kv: str) -> list[
                {"q": _r("qr"), "k": _r("kr"), "v": _r("qkv", v), "kv": Cache(name="kv")},
                {"o": "o", "kv": Cache(name="kv")}),
             op(Operation.LINEAR, f"{p}.o_proj", wf, (a.heads * D, H), {"x": _r("o")}, {"y": "attn"})]
-    return ops
+    return ops + _summed(model, a, f"{p}.o_proj", layer, "attn")
 
 
 def _ffn(model: Model, f: MLP | MoE, p: str, layer: int) -> list[Op]:
@@ -300,9 +321,13 @@ def _ffn(model: Model, f: MLP | MoE, p: str, layer: int) -> list[Op]:
 
     op = _at(layer)
     if isinstance(f, MLP):
+        if not f.gated or f.bias:
+            _no_program(f"{p}: an {'ungated' if not f.gated else 'biased'} MLP")
         return [op(Operation.LINEAR, f"{p}.gate_up_proj", wf, (H, 2 * f.width), {"x": _r("x")}, {"y": "gu"}),
-                op(Operation.ACTIVATION, f"{p}.act_fn", BF16, (2 * f.width, f.width), {"x": _r("gu")}, {"y": "m"}),
-                op(Operation.LINEAR, f"{p}.down_proj", wf, (f.width, H), {"x": _r("m")}, {"y": "ffn"})]
+                op(Operation.ACTIVATION, f"{p}.act_fn", activation(f), (2 * f.width, f.width), {"x": _r("gu")},
+                   {"y": "m"}),
+                op(Operation.LINEAR, f"{p}.down_proj", wf, (f.width, H), {"x": _r("m")}, {"y": "ffn"}),
+                *_summed(model, f, f"{p}.down_proj", layer, "ffn")]
     reduced = f.reduces and model.world > 1
     if f.shared and reduced:
         raise Refused("no-kernel", f"{p}: shared experts in a block that sums across ranks itself")
@@ -325,24 +350,27 @@ def _layer(model: Model, layer: Layer, index: int, p: str, kv: str, first: bool,
         raise Refused("no-program", f"{p}: the plan has no program for a layer with {layer.norms} norms"
                                     f"{' and parallel blocks' if layer.parallel else ''}")
     ops = [_norm(model, f"{p}.input_layernorm", index, None if first else "ffn",
-                 not first and _sums(model.layers[index - 1].ffn))]
+                 not first and model.layers[index - 1].ffn.reduces)]
     a = layer.attention
     if isinstance(a, SparseMLA):
         ops += _sparse_mla(model, a, f"{p}.self_attn", index, kv, indexes(layer, draft_pass))
     else:
         ops += _attention(model, a, f"{p}.self_attn", index, kv)
-    ops.append(_norm(model, f"{p}.post_attention_layernorm", index, "attn", False))
+    ops.append(_norm(model, f"{p}.post_attention_layernorm", index, "attn", a.reduces))
     return ops + _ffn(model, layer.ffn, f"{p}.mlp", index)
 
 
 def _head(model: Model, operation: Operation, fmt: str) -> list[Op]:
     """The logits of the pass's rows, gathered across the ranks and cut to the vocabulary, and ``operation`` choosing
     a token from each; verification also reads each row's input token, the draft it verifies."""
+    if model.logit_softcap is not None:
+        _no_program("capped logits")
     V = model.vocab_rows
-    ops = [Op(operation=Operation.LOGITS, module="model.embed_tokens" if model.tied_embeddings else "lm_head",
+    ops = [Op(operation=Operation.LOGITS, module=_module(model, "embed" if model.tied_embeddings else "lm_head"),
               format=BF16, features=(model.hidden, V), layer=None, reads={"x": _r("x")}, writes={"y": "logits"})]
     if model.world > 1:
-        ops.append(Op(operation=Operation.ALL_GATHER, module="lm_head", format=BF16, features=(V, V * model.world),
+        ops.append(Op(operation=Operation.ALL_GATHER, module=_module(model, "lm_head"), format=BF16,
+                      features=(V, V * model.world),
                       layer=None, reads={"x": Gathered(key="logits")}, writes={"y": "logits"}))
     cut = None if V * model.world == model.vocab else _cols(0, model.vocab)
     reads: dict[str, Read | Gathered | Cache] = {"logits": _r("logits", cut), "seeds": _r("seeds"),
@@ -357,8 +385,8 @@ def target_program(model: Model, kv: str) -> list[Op]:
     """The target model's pass up to its final norm: the embedding and every layer."""
     ops = _embedding(model, "hidden")
     for i, layer in enumerate(model.layers):
-        ops += _layer(model, layer, i, f"model.layers.{i}", kv, i == 0, 0)
-    return ops + [_norm(model, "model.norm", None, "ffn", _sums(model.layers[-1].ffn))]
+        ops += _layer(model, layer, i, _module(model, "layer", i), kv, i == 0, 0)
+    return ops + [_norm(model, _module(model, "norm"), None, "ffn", model.layers[-1].ffn.reduces)]
 
 
 def draft_program(model: Model, kv: str, draft_pass: int) -> list[Op]:
@@ -375,8 +403,7 @@ def draft_program(model: Model, kv: str, draft_pass: int) -> list[Op]:
                reads={"x": _r("eh")}, writes={"y": "hidden"})]
     block = parameter(model, "draft.ln1", n).removesuffix(".input_layernorm.weight")
     ops += _layer(model, model.draft, n, block, kv, True, draft_pass)
-    return ops + [_norm(model, parameter(model, "head_norm", n).removesuffix(".weight"), n, "ffn",
-                        _sums(model.draft.ffn))]
+    return ops + [_norm(model, _module(model, "head_norm", n), n, "ffn", model.draft.ffn.reduces)]
 
 
 # Planning a step: each rank runs the programs over the step's passes, asking each operation's kernel for its launches

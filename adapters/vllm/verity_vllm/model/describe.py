@@ -54,7 +54,8 @@ class WeightFormat:
 class Attention:
     """Grouped-query attention at the rank: its own ``heads`` and ``kv_heads``; ``bias`` on the q/k/v projection,
     ``out_bias`` on the output's; ``window`` the keys a query sees, None for all; ``softcap`` the logits' cap, None for
-    none; ``scale`` the logits' scale."""
+    none; ``scale`` the logits' scale; ``reduces`` where its output projection sums across the ranks itself, rather
+    than leaving the sum to the norm after it."""
 
     heads: int
     kv_heads: int
@@ -65,6 +66,7 @@ class Attention:
     window: int | None
     softcap: float | None
     scale: float
+    reduces: bool
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -82,7 +84,7 @@ class Indexer:
 
 @dataclass(frozen=True, kw_only=True)
 class SparseMLA:
-    """Multi-head latent attention over the keys its indexer selects, at the rank."""
+    """Multi-head latent attention over the keys its indexer selects, at the rank; ``reduces`` as `Attention`'s."""
 
     heads: int
     q_latent: int
@@ -92,16 +94,19 @@ class SparseMLA:
     v_head: int
     scale: float
     indexer: Indexer
+    reduces: bool
 
 
 @dataclass(frozen=True, kw_only=True)
 class MLP:
-    """``width`` at the rank; ``gated`` multiplies the activation of one projection by another."""
+    """``width`` at the rank; ``gated`` multiplies the activation of one projection by another; ``reduces`` where its
+    down projection sums across the ranks itself."""
 
     width: int
     activation: Literal["silu", "gelu", "gelu_tanh"]
     gated: bool
     bias: bool
+    reduces: bool
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -287,7 +292,8 @@ def _gqa(r: _Reader, world: int) -> Mapping[int, Attention]:
         return Attention(heads=_split(heads, world, "num_attention_heads"),
                          kv_heads=1 if kv < world and world % kv == 0 else _split(kv, world, "num_key_value_heads"),
                          head_dim=head_dim, qk_norm=r.arch.qk_norm, bias=r.flag("qkv_bias"), out_bias=r.flag("o_bias"),
-                         window=window if window and slides else None, softcap=softcap or None, scale=scale)
+                         window=window if window and slides else None, softcap=softcap or None, scale=scale,
+                         reduces=r.flag("attention_reduces"))
 
     return {layer: attention(layer) for layer in range(r.integer("layers"))}
 
@@ -302,7 +308,7 @@ def _sparse_mla(r: _Reader, world: int, layers: int) -> Mapping[int, SparseMLA]:
     nope, rope = r.integer("nope"), r.integer("rope")
     return {layer: SparseMLA(heads=_split(r.integer("heads"), world, "num_attention_heads"), q_latent=r.integer("q_latent"),
                              kv_latent=r.integer("kv_latent"), rope=rope, nope=nope, v_head=r.integer("v_head"),
-                             scale=(nope + rope) ** -0.5,
+                             scale=(nope + rope) ** -0.5, reduces=r.flag("attention_reduces"),
                              indexer=Indexer(heads=r.integer("index_heads"), dim=r.integer("index_dim"),
                                              topk=r.integer("index_topk"), own=own[layer],
                                              interleaved=r.flag("index_interleaved"), eps=r.number("index_eps")))
@@ -314,7 +320,7 @@ def _mlp(r: _Reader, world: int) -> MLP:
     if activation is None:
         _refuse(f"hidden activation {r.get('activation')!r}")
     return MLP(width=_split(r.integer("width"), world, "intermediate_size"), activation=activation, gated=r.arch.gated,
-               bias=r.flag("mlp_bias"))
+               bias=r.flag("mlp_bias"), reduces=r.flag("mlp_reduces"))
 
 
 def _moe(r: _Reader, world: int) -> MoE:
