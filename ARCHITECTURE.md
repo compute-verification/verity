@@ -331,5 +331,5 @@ Each difference's owner and day are in `tests/tree.toml` (its `[[not_yet]]` line
 
 ## Documentation
 
-- Specifications: the [program format](verity/circuits/PROTOCOL.md), the commitment scheme ([frame-v3](verity/commitments/frame_v3/PROTOCOL.md)), the protocols, stated in Lean (`security/`) with each one's README as its architecture on one screen (`README.template.md`), and Flock's verifier, stated in Lean (`verity/protocols/proof/flock/verifier/`), with [its outline](verity/protocols/proof/flock/prover/agreement/README.md).
+- Specifications: the [program format](verity/circuits/PROTOCOL.md), the commitment scheme ([frame-v3](verity/commitments/frame_v3/PROTOCOL.md)), the protocols, stated in Lean (`security/`) with each one's README as its architecture on one screen, and Flock's verifier, stated in Lean (`verity/protocols/proof/flock/verifier/`), with [its outline](verity/protocols/proof/flock/prover/agreement/README.md).
 - Each subprotocol's README; [AGENTS.md](AGENTS.md) for contributors (the map, the rules, how a change lands).
