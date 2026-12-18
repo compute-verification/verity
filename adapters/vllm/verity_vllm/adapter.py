@@ -282,7 +282,8 @@ class _Compiled(Log):
 
 def _compiler_files() -> list[Path]:
     package = Path(__file__).resolve().parent
-    return sorted([*(package / "program" / "predict").glob("*.py"), package / "engine" / "step_trace.py"])
+    return sorted([*(f for f in (package / "compiler").glob("*.py") if ".circuit-check" not in f.name),
+                   package / "recorder" / "step_trace.py"])
 
 
 class Adapter:

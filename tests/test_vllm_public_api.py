@@ -416,7 +416,7 @@ def test_the_allowlists_are_exact():
 
 
 def test_the_scan_sees_each_form_and_the_tree():
-    text = ("import verity_vllm.recorder.handle\nfrom verity_vllm import LLM, settings\nfrom verity_vllm.dispatch.config import _x\n"
+    text = ("import verity_vllm.recorder.handle\nfrom verity_vllm import LLM\nfrom verity_vllm.base import settings\nfrom verity_vllm.dispatch.config import _x\n"
             "importlib.import_module('verity_vllm.llm')\npytest.importorskip('verity_vllm.dispatch.config')\nX = 'verity_vllm.llm:LLM'\n"
             "import verity_flock\nM = ModuleType('verity_vllm.not_an_import')\n")
     got = {(s.module, s.name) for s in _sites_in("x.py", text)}
@@ -428,16 +428,16 @@ def test_the_scan_sees_each_form_and_the_tree():
 
 
 def test_the_scan_sees_a_name_taken_through_a_module():
-    text = ("import verity_vllm.recorder.handle\nimport verity_vllm.dispatch.config as c\nfrom verity_vllm import engine as e\n"
+    text = ("import verity_vllm.recorder.handle\nimport verity_vllm.dispatch.config as c\nfrom verity_vllm import recorder as e\n"
             "m = importlib.import_module('verity_vllm.llm')\n"
             "c.a.b()\nc._b = 1\ndel c.c\ngetattr(c, 'd')\nmonkeypatch.setattr(c, '_e', 2)\nmock.patch.object(c, 'f')\n"
             "hasattr(c, 'g')\nc.__name__\nprint(c)\ngetattr(c.a, 'h')\n"
-            "e.handle.i\ngetattr(e, 'hooks')\nverity_vllm.settings\nverity_vllm.engine.handle.j\nverity_vllm.LLM\nm.k\n"
+            "e.handle.i\ngetattr(e, 'hooks')\nverity_vllm.base.settings\nverity_vllm.recorder.handle.j\nverity_vllm.LLM\nm.k\n"
             "def f(c, m=1):\n    c.l\n    return [e.n for e in c] + [m.o for _ in c]\n"
             "def g():\n    c.p = 1\n    import verity_vllm.check as m\n    return m.q\n")
     names = {("verity_vllm.dispatch.config", n) for n in ("a", "_b", "c", "d", "_e", "f", "p")}
     assert {(s.module, s.name) for s in _sites_in("x.py", text)} == names | {
-        ("verity_vllm.recorder.handle", None), ("verity_vllm.dispatch.config", None), ("verity_vllm.engine", None), ("verity_vllm.llm", None),
+        ("verity_vllm.recorder.handle", None), ("verity_vllm.dispatch.config", None), ("verity_vllm.recorder", None), ("verity_vllm.llm", None),
         ("verity_vllm.recorder.handle", "i"), ("verity_vllm.recorder.hooks", None), ("verity_vllm.base.settings", None),
         ("verity_vllm.recorder.handle", "j"), ("verity_vllm", "LLM"), ("verity_vllm.llm", "k"), ("verity_vllm.check", None),
         ("verity_vllm.check", "q")}
