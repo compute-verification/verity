@@ -13,13 +13,12 @@ from typing import IO, Any
 from ..advice import served
 from ..configuration import Configuration, load
 from ..errors import Refused
-from ..pins import PINS, Pin
+from ..pins import PINS
 from ..store import Layout
 from . import hooks, pins
-from .api import VllmApi, of
 from .boundary import Boundaries
 from .builds import BUILDS
-from .hooks import HookSite
+from .pins import Serving
 from .trace import Trace, header, versions
 
 # the plugin's setting: a JSON object of the configuration's name, the store and the steps between two boundaries
@@ -40,18 +39,18 @@ def register() -> None:
         raise Refused("configuration-malformed", f"{ENV}: a JSON object of configuration, store and every_steps (a "
                                                  f"positive integer): {e}") from e
     configuration = load(doc["configuration"])
-    start(configuration, Path(doc["store"]), doc["every_steps"], os.environ, of(configuration.build.vllm, BUILDS), PINS,
-          hooks.SITES)
+    start(configuration, Path(doc["store"]), doc["every_steps"], os.environ,
+          Serving.at(configuration.build.vllm, BUILDS, PINS, hooks.SITES))
 
 
-def start(configuration: Configuration, store: Path, every_steps: int, environ: Mapping[str, str], api: VllmApi,
-          named: Sequence[Pin], sites: Sequence[HookSite]) -> Callable[[], None]:
-    """Arm ``configuration``'s pins of ``named`` at ``sites`` and hook the engine core through ``api``, which records
-    its epochs in ``store`` with a boundary every ``every_steps`` steps; the returned function undoes both. An engine
-    core refuses a device or build that is not the configuration's (`advice.served`)."""
-    disarm = pins.arm(configuration, named, sites)
-    recorder = Recorder(configuration, store, every_steps, environ, api, named, sites)
-    restore = hooks.install(sites, configuration.build.vllm, api.wrappers(recorder))
+def start(configuration: Configuration, store: Path, every_steps: int, environ: Mapping[str, str],
+          serving: Serving) -> Callable[[], None]:
+    """Arm ``serving``'s pins and hook the engine core through its API, which records its epochs in ``store`` with a
+    boundary every ``every_steps`` steps; the returned function undoes both. An engine core refuses a device or build
+    that is not the configuration's (`advice.served`)."""
+    disarm = pins.arm(configuration, serving)
+    recorder = Recorder(configuration, store, every_steps, environ, serving)
+    restore = hooks.install(serving.sites, serving.build, serving.api.wrappers(recorder))
 
     def stop() -> None:
         restore()
@@ -60,13 +59,13 @@ def start(configuration: Configuration, store: Path, every_steps: int, environ: 
 
 
 class Recorder:
-    """One process's engine core recording through ``api``: the open epoch's layout, lock and trace, and the
-    boundaries. The build's wrappers (`VllmApi.wrappers`) call it."""
+    """One process's engine core recording through ``serving``'s API: the open epoch's layout, lock and trace, and
+    the boundaries. The build's wrappers (`VllmApi.wrappers`) call it."""
 
     def __init__(self, configuration: Configuration, store: Path, every_steps: int, environ: Mapping[str, str],
-                 api: VllmApi, named: Sequence[Pin], sites: Sequence[HookSite]) -> None:
-        self.configuration, self.store, self.every, self.environ, self.api = configuration, store, every_steps, environ, api
-        self.named, self.sites = named, sites
+                 serving: Serving) -> None:
+        self.configuration, self.store, self.every, self.environ = configuration, store, every_steps, environ
+        self.serving, self.api = serving, serving.api
         self.core: Any = None
         self.boundaries: Boundaries | None = None
         self.layout: Layout | None = None
@@ -136,9 +135,8 @@ class Recorder:
         except OSError as e:
             advice.close()
             raise Refused("setting-mismatch", f"{layout.advice} is locked by another engine: {e}") from e
-        first = header(self.configuration, self.core, self.environ, versions(self.configuration, self.api), self.api,
-                       self.named, self.sites)
-        served(first, self.configuration, pins.required(self.configuration.build.vllm, self.named, self.sites))
+        first = header(self.configuration, self.core, self.environ, versions(self.configuration, self.api), self.serving)
+        served(first, self.configuration, [p.name for p in self.serving.pins])
         self.layout, self.advice, self.boundary_number, self.since = layout, advice, -1, 0
         self.trace = Trace(self.core.scheduler, layout, advice, first)
         return self.trace

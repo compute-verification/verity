@@ -23,7 +23,7 @@ from .extensions import Extensions
 from .model.describe import Model
 from .model.weights import Region
 from .recorder.boundary import INDEX, read_boundary, read_rows
-from .recorder.pins import cover, required
+from .recorder.pins import cover
 from .replay.align import align
 from .replay.engine import SecondEngine
 from .replay.values import Values, emitted, instance_values, keep
@@ -59,7 +59,7 @@ class Adapter:
 
     def __init__(self, configuration: Configuration, store: Path, checkpoint: Path, second_engine: SecondEngineOf,
                  advice_bits: int, extensions: Extensions) -> None:
-        extensions.api(configuration.build.vllm)
+        serving = extensions.serving(configuration.build.vllm)
         try:
             config_json = (checkpoint / "config.json").read_bytes()
         except OSError as e:
@@ -70,8 +70,8 @@ class Adapter:
         self._advice_bits = advice_bits
         self._dispatch = extensions.resolve(configuration, config_json)
         self.models = self._dispatch.models
-        cover(configuration.build.vllm, self._dispatch.pins, extensions.pins, extensions.sites)
-        self._required = required(configuration.build.vllm, extensions.pins, extensions.sites)
+        cover(serving, self._dispatch.pins)
+        self._required = tuple(p.name for p in serving.pins)
         self._last: Epoch | None = None
 
     @property

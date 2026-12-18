@@ -13,7 +13,6 @@ import numpy as np
 from ..advice import Arrive, Boundary, Header, Step
 from ..configuration import Configuration, Mode
 from ..errors import Refused
-from ..pins import Pin
 from ..recorder import boundary as kv
 from ..recorder import pins
 from ..recorder.api import VllmApi
@@ -67,8 +66,8 @@ class Engine:
     states does not arm here."""
 
     def __init__(self, header: Header, configuration: Configuration, extensions: Extensions) -> None:
-        build = configuration.build.vllm
-        self._api, self._sites = extensions.api(build), extensions.sites_at(build)
+        serving = extensions.serving(configuration.build.vllm)
+        self._api, self._sites = serving.api, serving.sites
         installed = versions(configuration, self._api)
         if (installed["vllm"], {k: v for k, v in installed.items() if k != "vllm"}) != (header.vllm,
                                                                                       dict(header.libraries)):
@@ -78,12 +77,11 @@ class Engine:
         os.environ[pins.BATCH_INVARIANT] = "1" if configuration.mode is Mode.BATCH_INVARIANT else "0"
         self._llm = self._api.engine({**arguments(configuration, self._api), **REPLAY})
         self._core = self._api.core(self._llm)
-        self._build = build
         self._layout: Layout | None = None
         self._kept: tuple[Mapping[Moment, np.ndarray | Refused], ...] = ()
         self._vllm: dict[int, str] = {}
         self._number: dict[str, int] = {}
-        for rank, names in enumerate(self._each(_prepare, configuration, extensions.pins, extensions.sites)):
+        for rank, names in enumerate(self._each(_prepare, configuration, serving)):
             if missing := sorted(set(header.pins) - set(names)):
                 raise Refused("pin-missing", f"rank {rank}: {', '.join(missing)} not armed in the replay")
         self._scheduled: dict[int, tuple[int, int]] = {}
@@ -186,11 +184,10 @@ def _worker(run: Callable[..., Any]) -> Callable[..., tuple[int, Refused | None,
     return wrapped
 
 
-def _prepare_in(worker: Any, api: VllmApi, configuration: Configuration, named: Sequence[Pin],
-                sites: Sequence[HookSite]) -> tuple[str, ...]:
-    """Arm ``named`` at their ``sites`` in this rank's process (`pins.arm`); those in force."""
-    pins.arm(configuration, named, sites)
-    return pins.armed(configuration.build.vllm, named, sites)
+def _prepare_in(worker: Any, api: VllmApi, configuration: Configuration, serving: pins.Serving) -> tuple[str, ...]:
+    """Arm ``serving``'s pins in this rank's process (`pins.arm`); those in force."""
+    pins.arm(configuration, serving)
+    return pins.armed(serving)
 
 
 def _load_in(worker: Any, api: VllmApi, directory: str, state: kv.KvState) -> None:

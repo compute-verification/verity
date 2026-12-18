@@ -12,6 +12,7 @@ import os
 import sys
 import weakref
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -20,6 +21,7 @@ from ..errors import Refused
 from ..configuration import Configuration
 from ..pins import Pin
 from . import hooks
+from .api import VllmApi, of
 from .hooks import HookSite
 
 
@@ -48,28 +50,38 @@ _TOPK_OPS = {"dsa-topk-prefill": "top_k_per_row_prefill", "dsa-topk-decode": "to
              "dsa-topk-persistent": "persistent_topk", "dsa-topk-cooperative": "cooperative_topk"}
 
 
-def required(build: str, named: Sequence[Pin], sites: Sequence[HookSite]) -> tuple[str, ...]:
-    """The pins of ``named`` serving at vLLM ``build`` must arm, which its header must state: those with sites at the
-    build."""
-    return tuple(p.name for p in named if _at_build(p, build, sites))
+@dataclass(frozen=True, kw_only=True)
+class Serving:
+    """vLLM at build ``build``: its API, its hook sites, and the pins it arms there, which its header must state:
+    those of a registry whose every role has a site at the build."""
+
+    build: str
+    api: VllmApi
+    sites: tuple[HookSite, ...]
+    pins: tuple[Pin, ...]
+
+    @classmethod
+    def at(cls, build: str, builds: Mapping[str, VllmApi], pins: Sequence[Pin], sites: Sequence[HookSite]) -> Serving:
+        """Refused ``hook-site-missing`` for a build ``builds`` holds no API of."""
+        sited = tuple(s for s in sites if s.build == build)
+        roles = {s.role for s in sited}
+        return cls(build=build, api=of(build, builds), sites=sited,
+                   pins=tuple(p for p in pins if set(p.roles) <= roles))
 
 
-def cover(build: str, kernels: Iterable[Pin], named: Sequence[Pin], sites: Sequence[HookSite]) -> None:
-    """Refuse ``pin-missing`` before serving where a kernel names a pin serving at ``build`` cannot arm: one outside
-    ``named``, or one with no sites at the build."""
-    armable = set(required(build, named, sites))
-    if missing := sorted({p.name for p in kernels if p not in named or p.name not in armable}):
-        raise Refused("pin-missing", f"kernels name {', '.join(missing)}; serving at vLLM {build} arms only "
-                                     f"{', '.join(sorted(armable)) or 'none'}")
+def cover(serving: Serving, kernels: Iterable[Pin]) -> None:
+    """Refuse ``pin-missing`` before serving where a kernel names a pin ``serving`` does not arm."""
+    if missing := sorted({p.name for p in kernels if p not in serving.pins}):
+        raise Refused("pin-missing", f"kernels name {', '.join(missing)}; serving at vLLM {serving.build} arms only "
+                                     f"{', '.join(sorted(p.name for p in serving.pins)) or 'none'}")
 
 
-def arm(configuration: Configuration, named: Sequence[Pin], sites: Sequence[HookSite]) -> Callable[[], None]:
-    """Arm `required`'s pins in this process, each by its wrapper factory (`Pin.wrappers`) called with
+def arm(configuration: Configuration, serving: Serving) -> Callable[[], None]:
+    """Arm ``serving``'s pins in this process, each by its wrapper factory (`Pin.wrappers`) called with
     ``configuration``; the returned function disarms them. Refused ``setting-mismatch`` where the environment sets a
     pin's variable otherwise, a factory's refusal (canonical-dsa-topk: ``pin-missing``, ``build-mismatch``), and
     ``hook-site-missing``, each before anything is armed."""
-    build = configuration.build.vllm
-    wanted = [p for p in named if p.name in set(required(build, named, sites))]
+    wanted = serving.pins
     setting = dict(pair for p in wanted for pair in p.environment)
     if clash := sorted(k for k, v in setting.items() if os.environ.get(k, v) != v):
         raise Refused("setting-mismatch", ", ".join(f"{k}={os.environ[k]!r}, which a pin sets to {setting[k]!r}"
@@ -77,7 +89,7 @@ def arm(configuration: Configuration, named: Sequence[Pin], sites: Sequence[Hook
     wrappers: dict[str, Callable[[Any], Any]] = {}
     for pin in wanted:
         wrappers.update(_factory(pin)(configuration))
-    restore = hooks.install(sites, build, wrappers)
+    restore = hooks.install(serving.sites, serving.build, wrappers)
     before = {k: os.environ.get(k) for k in setting}
     os.environ.update(setting)
 
@@ -91,15 +103,10 @@ def arm(configuration: Configuration, named: Sequence[Pin], sites: Sequence[Hook
     return disarm
 
 
-def armed(build: str, named: Sequence[Pin], sites: Sequence[HookSite]) -> tuple[str, ...]:
-    """The pins of ``named`` in force in this process at ``build``: their sites wrapped (`hooks.in_force`), their
-    variables set."""
-    return tuple(p.name for p in named if _at_build(p, build, sites) and hooks.in_force(sites, build, p.roles)
+def armed(serving: Serving) -> tuple[str, ...]:
+    """``serving``'s pins in force in this process: their sites wrapped (`hooks.in_force`), their variables set."""
+    return tuple(p.name for p in serving.pins if hooks.in_force(serving.sites, serving.build, p.roles)
                  and all(os.environ.get(k) == v for k, v in p.environment))
-
-
-def _at_build(pin: Pin, build: str, sites: Sequence[HookSite]) -> bool:
-    return all(any(s.build == build and s.role == r for s in sites) for r in pin.roles)
 
 
 def _factory(pin: Pin) -> Callable[[Configuration], Mapping[str, Callable[[Any], Any]]]:

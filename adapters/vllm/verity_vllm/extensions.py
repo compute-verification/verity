@@ -14,10 +14,10 @@ from .model.architectures import ARCHITECTURES, Architecture
 from .model.describe import describe
 from .model.weights import WALKERS, Walker
 from .pins import PINS, Pin
-from .recorder import api
 from .recorder.api import VllmApi
 from .recorder.builds import BUILDS
 from .recorder.hooks import SITES, HookSite
+from .recorder.pins import Serving
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -56,12 +56,9 @@ class Extensions:
         return Dispatch.of(configuration, models, choices=self.choices, programs=self.programs, drafters=self.drafters,
                            walkers=self.walkers)
 
-    def api(self, build: str) -> VllmApi:
-        """Refused ``hook-site-missing`` for a build with none."""
-        return api.of(build, self.builds)
-
-    def sites_at(self, build: str) -> tuple[HookSite, ...]:
-        return tuple(s for s in self.sites if s.build == build)
+    def serving(self, build: str) -> Serving:
+        """vLLM at ``build`` with these entries (`Serving.at`)."""
+        return Serving.at(build, self.builds, self.pins, self.sites)
 
 
 DEFAULT = Extensions(choices=CHOICES, programs=PROGRAMS, drafters=DRAFTERS, walkers=WALKERS, architectures=ARCHITECTURES,

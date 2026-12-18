@@ -4,17 +4,15 @@ from __future__ import annotations
 
 import importlib.metadata
 import struct
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any, BinaryIO, Literal
 
 from .. import advice
 from ..advice import Arrive, Boundary, Close, Device, Finish, Header, Span, Step
 from ..configuration import Configuration, Mode
 from ..errors import Refused
-from ..pins import Pin
 from ..store import Layout
 from . import pins
-from .hooks import HookSite
 
 if TYPE_CHECKING:
     from .api import Arrival, StepFacts, VllmApi
@@ -33,19 +31,19 @@ def versions(configuration: Configuration, api: VllmApi) -> Mapping[str, str]:
     return out
 
 
-def rank_facts(worker: Any, api: VllmApi, build: str, named: Sequence[Pin], sites: Sequence[HookSite]) \
-        -> tuple[int, Device, tuple[str, ...]]:
-    """In a worker, through the executor's ``collective_rpc``: its rank, its GPU and the pins of ``named`` in force in
-    its process."""
-    return api.rank(worker), api.device(worker), pins.armed(build, named, sites)
+def rank_facts(worker: Any, serving: pins.Serving) -> tuple[int, Device, tuple[str, ...]]:
+    """In a worker, through the executor's ``collective_rpc``: its rank, its GPU and ``serving``'s pins in force in its
+    process."""
+    return serving.api.rank(worker), serving.api.device(worker), pins.armed(serving)
 
 
 def header(configuration: Configuration, core: Any, environ: Mapping[str, str], built: Mapping[str, str],
-           api: VllmApi, named: Sequence[Pin], sites: Sequence[HookSite]) -> Header:
+           serving: pins.Serving) -> Header:
     """The header of engine core ``core`` serving in this process: its build (``built``, `versions`), devices,
-    settings and environment as vLLM, the workers and ``environ`` report them, and the pins of ``named`` its workers
+    settings and environment as vLLM, the workers and ``environ`` report them, and ``serving``'s pins its workers
     have armed."""
-    ranks = sorted(api.ranks(core, rank_facts, api, configuration.build.vllm, named, sites))
+    api = serving.api
+    ranks = sorted(api.ranks(core, rank_facts, serving))
     armed = set.intersection(*(set(r[2]) for r in ranks))
     served = api.served(core)
     return Header(
@@ -59,7 +57,7 @@ def header(configuration: Configuration, core: Any, environ: Mapping[str, str], 
         capture_sizes=served.capture_sizes,
         engine=served.engine,
         environment={k: environ[k] for k in sorted({*configuration.environment, *pins.VARIABLES}) if k in environ},
-        pins=tuple(p.name for p in named if p.name in armed))
+        pins=tuple(p.name for p in serving.pins if p.name in armed))
 
 
 def _mode(environ: Mapping[str, str]) -> Mode:

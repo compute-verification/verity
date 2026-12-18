@@ -95,28 +95,29 @@ def test_a_site_imported_later_is_wrapped_at_its_import(sites: ModuleType) -> No
 
 
 def test_a_pin_and_its_site_from_outside_arm_through_the_extensions(sites: ModuleType) -> None:
-    """A pin at a site the package does not list, both entered through `Extensions`, is required, covered and armed;
+    """A pin at a site the package does not list, both entered through `Extensions`, is served, covered and armed;
     one whose role has no site, or whose wrappers name nothing, is refused ``pin-missing``."""
     toy = R.Pin(name="toy", roles=("toy",), environment=(), wrappers="standin_pin:wrappers", why="a stand-in")
-    x = DEFAULT.with_(pins=(toy,), sites=(H.HookSite(build=BUILD, role="toy", module="standin_now",
-                                                     attribute="Thing.run", kind="pin"),))
-    assert P.required(BUILD, x.pins, x.sites) == ("toy",)
-    P.cover(BUILD, {toy}, x.pins, x.sites)
-    disarm = P.arm(AT_BUILD, x.pins, x.sites)
-    assert sites.Thing().run(1) == 6 and P.armed(BUILD, x.pins, x.sites) == ("toy",)
+    x = DEFAULT.with_(pins=(toy,), builds={BUILD: API}, sites=(H.HookSite(build=BUILD, role="toy", module="standin_now",
+                                                                         attribute="Thing.run", kind="pin"),))
+    serving = x.serving(BUILD)
+    assert serving.pins == (toy,)
+    P.cover(serving, {toy})
+    disarm = P.arm(AT_BUILD, serving)
+    assert sites.Thing().run(1) == 6 and P.armed(serving) == ("toy",)
     disarm()
-    assert sites.Thing().run(1) == 2 and P.armed(BUILD, x.pins, x.sites) == ()
+    assert sites.Thing().run(1) == 2 and P.armed(serving) == ()
     unsited = dataclasses.replace(toy, name="unsited", roles=("nowhere",))
     with pytest.raises(Refused, match="pin-missing: kernels name unsited;"):
-        P.cover(BUILD, {unsited}, x.with_(pins=(unsited,)).pins, x.sites)
+        P.cover(x.with_(pins=(unsited,)).serving(BUILD), {unsited})
     with pytest.raises(Refused, match="pin-missing: toy: no wrapper factory standin_pin:gone"):
-        P.arm(AT_BUILD, x.with_(pins=(dataclasses.replace(toy, wrappers="standin_pin:gone"),)).pins, x.sites)
+        P.arm(AT_BUILD, x.with_(pins=(dataclasses.replace(toy, wrappers="standin_pin:gone"),)).serving(BUILD))
 
 
 def test_every_pin_and_recorder_role_has_one_site_at_the_supported_build() -> None:
     keys = [(s.build, s.role) for s in H.SITES]
     assert len(keys) == len(set(keys))
-    assert set(P.required(CONFIGURATION.build.vllm, R.PINS, H.SITES)) == {p.name for p in R.PINS}
+    assert DEFAULT.serving(CONFIGURATION.build.vllm).pins == R.PINS
     for role in wrappers(None):
         assert H.site(H.SITES, CONFIGURATION.build.vllm, role).kind == "around"
 
@@ -244,7 +245,8 @@ def test_the_header_states_the_devices_pins_and_settings() -> None:
     """The real configuration, as a stand-in engine core serving it reports itself, is served."""
     c = CONFIGURATION
     major, minor = int(c.card.arch[3:-2]), int(c.card.arch[-2])
-    pins = P.required(c.build.vllm, R.PINS, H.SITES)
+    serving = DEFAULT.serving(c.build.vllm)
+    pins = tuple(p.name for p in serving.pins)
     device = A.Device(name=c.card.drivers[0], capability=(major, minor), sms=c.card.sms)
     facts = [(r, device, pins) for r in reversed(range(c.world))]
     e, mode = c.engine, NS(name=c.engine["compilation_config"]["mode"])  # type: ignore[index]
@@ -259,15 +261,15 @@ def test_the_header_states_the_devices_pins_and_settings() -> None:
         observability_config=NS(cudagraph_metrics=e["cudagraph_metrics"]), model_config=NS(dtype="torch.bfloat16")))
     environ = {**c.environment, "HOME": "/root"}
     built = {"vllm": c.build.vllm, **c.build.libraries}
-    got = T.header(c, core, environ, built, API, R.PINS, H.SITES)  # type: ignore[arg-type]
+    got = T.header(c, core, environ, built, serving)  # type: ignore[arg-type]
     assert got.pins == pins and "HOME" not in got.environment and len(got.devices) == c.world
     A.served(A.parse(A.write(got)), c, pins)  # type: ignore[arg-type]
     with pytest.raises(Refused, match="setting-mismatch"):
-        A.served(T.header(c, core, {**environ, "NCCL_P2P_DISABLE": "1"}, built, API, R.PINS, H.SITES), c, ())  # type: ignore[arg-type]
+        A.served(T.header(c, core, {**environ, "NCCL_P2P_DISABLE": "1"}, built, serving), c, ())  # type: ignore[arg-type]
     for dtype in ("fp8_e5m2", "fp8_ds_mla"):
         core.vllm_config.cache_config.cache_dtype = dtype
         with pytest.raises(Refused, match=f"setting-mismatch: KV cache {dtype}"):
-            T.header(c, core, environ, built, API, R.PINS, H.SITES)  # type: ignore[arg-type]
+            T.header(c, core, environ, built, serving)  # type: ignore[arg-type]
     with pytest.raises(Refused, match="setting-mismatch: VLLM_BATCH_INVARIANT='01'"):
         T._mode({"VLLM_BATCH_INVARIANT": "01"})
 
@@ -337,15 +339,15 @@ def test_the_supported_configuration_is_covered_exactly_when_every_pin_it_needs_
     c = CONFIGURATION
     needed, build = DEFAULT.resolve(c, GLM.read_bytes()).pins, c.build.vllm
     assert {R.NCCL_ALGORITHM, R.CANONICAL_DSA_TOPK} <= needed <= set(R.PINS)
-    P.cover(build, needed, R.PINS, H.SITES)
+    P.cover(DEFAULT.serving(build), needed)
     with pytest.raises(Refused, match="pin-missing: kernels name canonical-dsa-topk;"):
-        P.cover(build, needed - {R.CANONICAL_DSA_TOPK} | {dataclasses.replace(R.CANONICAL_DSA_TOPK, why="another")},
-                R.PINS, H.SITES)
+        P.cover(DEFAULT.serving(build),
+                needed - {R.CANONICAL_DSA_TOPK} | {dataclasses.replace(R.CANONICAL_DSA_TOPK, why="another")})
     sites = tuple(s for s in H.SITES if s.role != "dsa-topk-cooperative")
     with pytest.raises(Refused, match="pin-missing: kernels name canonical-dsa-topk;"):
-        P.cover(build, needed, R.PINS, sites)
+        P.cover(P.Serving.at(build, DEFAULT.builds, R.PINS, sites), needed)
     with pytest.raises(Refused, match="pin-missing: kernels name canonical-dsa-topk, nccl-algorithm;"):
-        P.cover(build, needed, tuple(p for p in R.PINS if p is not R.NCCL_ALGORITHM), sites)
+        P.cover(P.Serving.at(build, DEFAULT.builds, tuple(p for p in R.PINS if p is not R.NCCL_ALGORITHM), sites), needed)
 
 
 TOPK = ("top_k_per_row_prefill", "top_k_per_row_decode", "persistent_topk", "cooperative_topk")
@@ -392,7 +394,7 @@ def topk(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[NS, list[tupl
 
 
 def arm_supported() -> Any:
-    return P.arm(CONFIGURATION, R.PINS, H.SITES)
+    return P.arm(CONFIGURATION, DEFAULT.serving(CONFIGURATION.build.vllm))
 
 
 def test_the_dsa_pin_serves_every_top_k_op_by_the_configurations_selector_build(topk: tuple[NS, list[Any], Path]) -> None:
@@ -451,8 +453,11 @@ NCCL_SITES = (
                kind="pin"))
 
 
+NCCL_SERVING = P.Serving.at(BUILD, {BUILD: API}, R.PINS, NCCL_SITES)
+
+
 def arm_at() -> Any:
-    return P.arm(AT_BUILD, R.PINS, NCCL_SITES)
+    return P.arm(AT_BUILD, NCCL_SERVING)
 
 
 class Nccl:
@@ -485,12 +490,12 @@ def nccl(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
 def test_the_nccl_pin_sends_every_all_reduce_to_a_communicator_built_under_its_settings(nccl: ModuleType) -> None:
     before = Group(Nccl())
     disarm = arm_at()
-    assert P.armed(BUILD, R.PINS, NCCL_SITES) == ("nccl-algorithm",) and all(os.environ[k] == v for k, v in R.NCCL)
+    assert P.armed(NCCL_SERVING) == ("nccl-algorithm",) and all(os.environ[k] == v for k, v in R.NCCL)
     assert Group(Nccl()).all_reduce(3) == ("nccl", 3)
     with pytest.raises(Refused, match="pin-missing: nccl-algorithm: group tp:0"):
         before.all_reduce(3)
     disarm()
-    assert P.armed(BUILD, R.PINS, NCCL_SITES) == () and not any(k in os.environ for k, _ in R.NCCL)
+    assert P.armed(NCCL_SERVING) == () and not any(k in os.environ for k, _ in R.NCCL)
     assert Group(Nccl()).all_reduce(3) == ("custom", 3)
 
 
@@ -499,7 +504,7 @@ def test_a_variable_the_nccl_pin_sets_set_otherwise_is_refused_before_anything_i
     monkeypatch.setenv("NCCL_ALGO", "Ring")
     with pytest.raises(Refused, match="setting-mismatch: NCCL_ALGO='Ring'"):
         arm_at()
-    assert P.armed(BUILD, R.PINS, NCCL_SITES) == () and os.environ.get("NCCL_PROTO") is None
+    assert P.armed(NCCL_SERVING) == () and os.environ.get("NCCL_PROTO") is None
 
 
 def test_a_finish_inside_the_update_is_written_once(tmp_path: Path) -> None:

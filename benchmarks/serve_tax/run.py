@@ -206,7 +206,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from verity_vllm.replay.engine import Engine, arguments
 
     configuration = load(a.configuration)
-    served = serving(arguments(configuration, DEFAULT.api(configuration.build.vllm)), configuration.capture_sizes)
+    served = serving(arguments(configuration, DEFAULT.serving(configuration.build.vllm).api), configuration.capture_sizes)
     invariant = (BATCH_INVARIANT, "1" if configuration.mode is Mode.BATCH_INVARIANT else "0")
     requests = bodies(served["model"], a.requests, a.prompt_tokens, a.output_tokens, vocab(a.checkpoint), a.seed)
     a.out.mkdir(parents=True, exist_ok=True)
