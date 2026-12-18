@@ -191,7 +191,7 @@ def _encode(tp: Any, value: Any) -> Any:
 
 def _decode(tp: Any, value: Any, where: str) -> Any:
     origin, args = get_origin(tp), get_args(tp)
-    if dataclasses.is_dataclass(tp):
+    if isinstance(tp, type) and dataclasses.is_dataclass(tp):
         hints = typing.get_type_hints(tp)
         names = [f.name for f in dataclasses.fields(tp)]
         if not isinstance(value, dict) or sorted(value) != sorted(names):
