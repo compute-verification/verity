@@ -27,7 +27,7 @@ from verity_vllm import adapter as A
 from verity_vllm.engine import step_trace as ST
 from verity_vllm.pipeline import carried_pool as P
 from verity_vllm.pipeline import epoch_plugin as EP
-from verity_vllm.program.predict.epoch_circuit import Compiler
+from verity_vllm.program.predict.epoch_circuit import Compiler, compile_records
 from verity_vllm.program.predict.step_needs import workload_phi
 from verity_vllm.records import schema_ids as IDS
 
@@ -520,9 +520,11 @@ def test_release_values_stops_recording_and_replay_then_deletes_the_values_and_k
     epoch.release_values()
     epoch.release_values()
     assert not (tmp_path / EP.BOUNDARIES).exists()
-    # the advice stays, rid of its request values, and the description is the compiler's on it
+    # the advice stays, rid of its request values, and compiles to what it compiled to with them
     assert not any({"prompt", "tokens", "sampling"} & set(r) for r in epoch.advice)
-    assert list(epoch.circuit) == described == list(A.Epoch(tmp_path, Compiler(replayed.adapter.phi)).circuit)
+    assert list(epoch.circuit) == described
+    phi = replayed.adapter.phi
+    assert list(compile_records(phi, epoch.advice)) == list(compile_records(phi, ADVICE[:-1]))
 
 
 def test_the_registration_is_the_compilers_digest_and_the_weights_files_with_their_ranks(tmp_path: Path, phi) -> None:
