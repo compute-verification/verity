@@ -27,7 +27,7 @@
 | `../calibration/tc_probe_fp4/` | — | the FP4 path on Blackwell: conversions and multipliers | `verity calibrate tc_probe_fp4` |
 | `../calibration/native_peak/` | — | a card's measured dense-GEMM throughput for one datatype | `verity calibrate native_peak` |
 | `../calibration/tensor_duty/` | compute-research | the H200 tensor clock's falsification test by duty cycle | `verity calibrate tensor_duty` |
-| `one_stage/` | — | the one-stage audit end to end, to the audit record, with its negatives | its scripts' headers |
+| `one_stage/` | — | the served launcher and the audit drivers it runs, to the audit record | `served_verdicts.sh` |
 | `prove_path/` | — | a serve's class circuit and a served run's records audit, which the served launcher runs | `prove_path.py` |
 | `unit_walk/` | proofs | the device witness's host walk of a proof-block type's unit, by width | `verity bench unit_walk` |
 | `flock_s8_block/` | proofs | Flock --zk's price for a block of one int8 GEMM output row | `verity bench flock_s8_block` |
