@@ -26,6 +26,7 @@ from verity_torch.frontend.rules.common import (
     shape,
 )
 
+from op_circuits.registry.deepgemm import fp8_linear_branch
 from op_circuits.registry.fp8 import QUANT_GROUPS, weight_blocks
 from verity_vllm.dispatch import targets as T
 from verity_vllm.compiler.frontend.rules.bindings.elementwise import _C_op
@@ -106,7 +107,7 @@ class DynamicDeepGemmFp8LinearRule(OpRule):
             return f"output {osh} {ctx.dtype_of(node)}, expected {xs[:-1] + (N,)} bf16"
         if ctx.weight_of(w) is None or ctx.weight_of(ws) is None:
             return "weight / weight_scale are not declared weight operands"
-        role = "flashinfer_fp8_linear" if launch_tokens_of(node, xs[0]) < 32 else "deepgemm_fp8_linear"
+        role = ("flashinfer_fp8_linear", "deepgemm_fp8_linear")[fp8_linear_branch(launch_tokens_of(node, xs[0]))]
         if not ctx.vocab.has(role):
             return f"the vocabulary has no {role}"
         return True
@@ -116,7 +117,7 @@ class DynamicDeepGemmFp8LinearRule(OpRule):
         N, K = known(shape(ctx, w))
         rows, lead = rows_of(ctx.coll(x))
         M = launch_tokens_of(node, len(rows))
-        branch = "flashinfer" if M < 32 else "deepgemm"
+        branch = ("flashinfer", "deepgemm")[fp8_linear_branch(M)]
         fn = ctx.kind(f"{branch}_fp8_linear", node, K=K, N=N)
         calls = [
             ctx.call(fn, row, ctx.coll(w), ctx.coll(ws), node=node, rule=self, name=f"{ctx.hint_name(node)}[{i}]")

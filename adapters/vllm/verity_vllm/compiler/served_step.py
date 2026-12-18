@@ -196,7 +196,6 @@ class Step:
             dsa_topk_mask,
             mtp_draft,
             spec,
-            trtllm_moe_routed,
         )
         from op_circuits.registry import cuda_rmsnorm as C
         from op_circuits.registry import deepgemm as DG
@@ -228,7 +227,7 @@ class Step:
         self.uk = pid(s._kind("batched_gemm", B=s.mla.NH, K=s.mla.NOPE, N=s.mla.KVL, DOT=s.dot))
         self.uv = pid(s._kind("batched_gemm", B=s.mla.NH, K=s.mla.KVL, N=s.mla.VH, DOT=s.dot))
         long_ = TOPK + 1
-        self.logits_of = lambda T: pid(b(dsa.DsaMqaLogitsBlackwell, N=long_, H=s.mla.indexer.heads, D=s.mla.indexer.dim), N=T)
+        self.logits_of = lambda T: pid(s._logits(long_), N=T)
         self.topk = lambda T: pid(b(dsa_topk_mask.DsaTopKRow, N=long_, TOPK=TOPK), N=T)
         self.short = pid(b(dsa.DsaTopKShortRow, TOPK=TOPK))
         self.mask = lambda N: pid(b(dsa_topk_mask.DsaTopKMask, N=2 * TOPK, TOPK=TOPK), N=N)
@@ -238,7 +237,7 @@ class Step:
         self.sparse = lambda T, NS: pid(s._sparse_mla(TOPK, 1), T=T, NS=NS)
         self.silu = {width: pid(s._kind("silu_mul", I=width)) for width in (s.mlp.width, s.moe.width)}
         self.routed_quant = pid(b(DG.Fp8GroupQuantUe8m0, K=H, G=128))
-        self.moe = pid(b(trtllm_moe_routed.MoeFfnTrtllm, E=s.moe.E, TOPK=s.moe.topk, SCALE=s.moe.scale, H=H, I=s.moe.width))
+        self.moe = pid(s._routed())
         self.res_add = pid(b(b1.ResidualAdd, N=H))
         self.select = pid(b(b1.TokenSelect, V=s.V))
         self.accept = pid(b(spec.Accept, K=s.k))
