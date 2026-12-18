@@ -42,7 +42,8 @@ GEMM = "vllm.fp8_gemm_nt_op.default"
 PROFILES = {"b300": {"gpu": {"name": "NVIDIA B300 SXM6 AC", "compute_capability": [10, 3], "multi_processor_count": 148},
                      "target": {"compute_capability": [10, 3], "num_sms": 148, "batch_invariant": False}},
             "h200": {"gpu": {"name": "NVIDIA H200", "compute_capability": [9, 0], "multi_processor_count": 132,
-                             "tuned_gemm_arch_family": "hopper"}}}
+                             "tuned_gemm_arch_family": "hopper"},
+                     "target": {"compute_capability": [9, 0], "num_sms": 132, "batch_invariant": False}}}
 
 
 def view(alloc, shape, dtype, strides=None):
