@@ -12,7 +12,7 @@ from ..errors import Refused
 from ..kernels.dispatch import Dispatch
 from ..kernels.kernel import Arg, Call, Launch, Operand, Operation, Parameter, Rows, Shape, Wired
 from ..model.describe import MLP, Attention, Layer, Model, MoE, SparseMLA
-from ..model.weights import region_of
+from ..model.weights import parameter, regions
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -56,9 +56,11 @@ class Output:
 
 @dataclass(frozen=True, kw_only=True)
 class Weights:
-    """The registered weights' region named ``region`` (`model.weights.Region.name`), whole."""
+    """The registered weights' region named ``region`` (`model.weights.Region.name`), whole or its ``rows`` (a
+    table's, such as the rotary table's rows at the positions read)."""
 
     region: str
+    rows: Slice | None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -201,12 +203,12 @@ def _cols(offset: int, width: int, stride: int = 0, count: int = 1) -> Columns:
 
 
 def weight_format(model: Model) -> str:
-    """The dispatch format of a quantized linear's weights: ``bfloat16``, or ``fp8_block<rows>`` for block scales."""
+    """The dispatch format of a quantized linear's weights: their dtype, or ``fp8_block<rows>`` for block scales."""
     w = model.weights
-    if w.dtype == BF16:
-        return BF16
-    if w.block is None or w.block[0] != w.block[1]:
-        raise Refused("undescribed-model", f"{w.dtype} weights scaled in blocks of {w.block}")
+    if w.block is None:
+        return w.dtype
+    if w.block[0] != w.block[1]:
+        raise Refused("undescribed-model", f"float8 weights scaled in blocks of {w.block}")
     return f"fp8_block{w.block[0]}"
 
 
@@ -242,31 +244,31 @@ def _sparse_mla(model: Model, a: SparseMLA, p: str, layer: int, kv: str, index: 
     QL, W, NOPE, R, NH = a.q_latent, a.kv_latent + a.rope, a.nope, a.rope, a.heads
 
     op = _at(layer)
-    pos = _r("positions")
+    rope = _r("rope")
     ops = [op(Operation.LINEAR, f"{p}.fused_qkv_a_proj", wf, (H, QL + W), {"x": _r("x")}, {"y": "qkv"})]
     if index:
         ops.append(op(Operation.LINEAR, f"{p}.indexer.wk_weights_proj", BF16, (H, ID + IH), {"x": _r("x")},
                       {"y": "wk"}))
     ops += [op(Operation.RMSNORM, f"{p}.q_a_layernorm", BF16, (QL, QL), {"x": _r("qkv", _cols(0, QL))}, {"y": "qa"}),
-            op(Operation.LATENT_CACHE, f"{p}.kv_a_layernorm", kv, (W, W),
-               {"x": _r("qkv", _cols(QL, W)), "positions": pos}, {"kv": Cache(name="kv")})]
+            op(Operation.LATENT_CACHE, p, kv, (W, W), {"x": _r("qkv", _cols(QL, W)), "rope": rope},
+               {"kv": Cache(name="kv")})]
     if index:
-        ops.append(op(Operation.INDEXER_KEYS, f"{p}.indexer.k_norm", kv, (ID, ID),
-                      {"x": _r("wk", _cols(0, ID)), "positions": pos}, {"keys": Cache(name="indexer")}))
+        ops.append(op(Operation.INDEXER_KEYS, f"{p}.indexer", kv, (ID, ID), {"x": _r("wk", _cols(0, ID)), "rope": rope},
+                      {"keys": Cache(name="indexer")}))
     ops += [op(Operation.LINEAR, f"{p}.q_b_proj", wf, (QL, NH * (NOPE + R)), {"x": _r("qa")}, {"y": "q"}),
             op(Operation.BATCHED_LINEAR, p, BF16, (NH * NOPE, NH * a.kv_latent),
                {"x": _r("q", _cols(0, NOPE, NOPE + R, NH))}, {"y": "ql"})]
     if index:
         ops.append(op(Operation.LINEAR, f"{p}.indexer.wq_b", wf, (QL, IH * ID), {"x": _r("qa")}, {"y": "iq"}))
     ops.append(op(Operation.ROPE, p, kv, (NH * W, NH * W),
-                  {"x": _r("ql"), "pe": _r("q", _cols(NOPE, R, NOPE + R, NH)), "positions": pos}, {"y": "mq"}))
+                  {"x": _r("ql"), "pe": _r("q", _cols(NOPE, R, NOPE + R, NH)), "rope": rope}, {"y": "mq"}))
     if index:
         ops.append(op(Operation.INDEXER, f"{p}.indexer", kv, (IH * ID, a.indexer.topk),
-                      {"q": _r("iq"), "weights": _r("wk", _cols(ID, IH)), "positions": pos,
-                       "keys": Cache(name="indexer")}, {"selection": "selection"}))
+                      {"q": _r("iq"), "weights": _r("wk", _cols(ID, IH)), "rope": rope, "keys": Cache(name="indexer")},
+                      {"selection": "selection"}))
     ops += [op(Operation.SPARSE_MLA, p, kv, (NH * W, NH * a.v_head),
-               {"q": _r("q"), "mq": _r("mq"), "kv": Cache(name="kv"), "selection": _r("selection"),
-                "positions": pos}, {"o": "o"}),
+               {"q": _r("q"), "mq": _r("mq"), "kv": Cache(name="kv"), "selection": _r("selection"), "rope": rope},
+               {"o": "o"}),
             op(Operation.LINEAR, f"{p}.o_proj", wf, (NH * a.v_head, H), {"x": _r("o")}, {"y": "attn"})]
     return ops
 
@@ -286,9 +288,9 @@ def _attention(model: Model, a: Attention, p: str, layer: int, kv: str) -> list[
                 op(Operation.RMSNORM, f"{p}.k_norm", BF16, (width or a.kv_heads * D,) * 2, {"x": kr}, {"y": "kn"})]
         qr, kr = _r("qn"), _r("kn")
     ops += [op(Operation.ROPE, f"{p}.rotary_emb", BF16, (a.heads * D, a.kv_heads * D),
-               {"q": qr, "k": kr, "positions": _r("positions")}, {"q": "qr", "k": "kr"}),
+               {"q": qr, "k": kr, "rope": _r("rope")}, {"q": "qr", "k": "kr"}),
             op(Operation.ATTENTION, f"{p}.attn", kv, (a.heads * D, a.heads * D),
-               {"q": _r("qr"), "k": _r("kr"), "v": _r("qkv", v), "kv": Cache(name="kv"), "positions": _r("positions")},
+               {"q": _r("qr"), "k": _r("kr"), "v": _r("qkv", v), "kv": Cache(name="kv")},
                {"o": "o", "kv": Cache(name="kv")}),
             op(Operation.LINEAR, f"{p}.o_proj", wf, (a.heads * D, H), {"x": _r("o")}, {"y": "attn"})]
     return ops
@@ -312,10 +314,13 @@ def _ffn(model: Model, f: MLP | MoE, p: str, layer: int, launch_tokens: int) -> 
     return [*first, routed, op(Operation.ADD, p, BF16, (H, H), {"a": _r("shared"), "b": _r("routed")}, {"y": "ffn"})]
 
 
-def _layer(model: Model, layer: Layer, index: int, kv: str, first: bool, select: bool, launch_tokens: int) -> list[Op]:
-    """One decoder layer; ``first`` where the residual stream enters it unnormalized, ``select`` where a sparse
-    attention may run its own indexer."""
-    p = f"model.layers.{index}"
+def _layer(model: Model, layer: Layer, index: int, p: str, kv: str, first: bool, select: bool,
+           launch_tokens: int) -> list[Op]:
+    """Decoder layer ``index`` at vLLM's module ``p``; ``first`` where the residual stream enters it unnormalized,
+    ``select`` where a sparse attention may run its own indexer."""
+    if layer.norms != 2 or layer.parallel:
+        raise Refused("no-kernel", f"{p}: the plan has no program for a layer with {layer.norms} norms"
+                                   f"{' and parallel blocks' if layer.parallel else ''}")
     ops = [_norm(model, f"{p}.input_layernorm", index, None if first else "ffn")]
     a = layer.attention
     if isinstance(a, SparseMLA):
@@ -342,7 +347,7 @@ def target_program(model: Model, kv: str, launch_tokens: int) -> list[Op]:
     """The target model's pass up to its final norm: the embedding and every layer."""
     ops = _embedding(model, "hidden")
     for i, layer in enumerate(model.layers):
-        ops += _layer(model, layer, i, kv, i == 0, True, launch_tokens)
+        ops += _layer(model, layer, i, f"model.layers.{i}", kv, i == 0, True, launch_tokens)
     return ops + [_norm(model, "model.norm", None, "ffn")]
 
 
@@ -352,14 +357,15 @@ def draft_program(model: Model, kv: str, launch_tokens: int, first_pass: bool) -
     if model.draft is None:
         raise Refused("undescribed-model", "a drafting configuration on a model with no drafting layer")
     n = len(model.layers)
-    p, H = f"model.layers.{n}", model.hidden
+    p, H = parameter(model, "enorm", n).removesuffix(".enorm.weight"), model.hidden
     ops = _embedding(model, "embedded")
     ops += [Op(operation=Operation.DRAFT_NORM, module=p, format=BF16, features=(2 * H, 2 * H), layer=n,
                reads={"e": _r("embedded"), "h": _r("previous"), "positions": _r("positions")}, writes={"y": "eh"}),
             Op(operation=Operation.LINEAR, module=f"{p}.eh_proj", format=BF16, features=(2 * H, H), layer=n,
                reads={"x": _r("eh")}, writes={"y": "hidden"})]
-    ops += _layer(model, model.draft, n, kv, True, first_pass, launch_tokens)
-    return ops + [_norm(model, f"{p}.shared_head.norm", n, "ffn")]
+    block = parameter(model, "draft.ln1", n).removesuffix(".input_layernorm.weight")
+    ops += _layer(model, model.draft, n, block, kv, True, first_pass, launch_tokens)
+    return ops + [_norm(model, parameter(model, "head_norm", n).removesuffix(".weight"), n, "ffn")]
 
 
 # Planning a step: each rank runs the programs over the step's passes, asking each operation's kernel for its launches
@@ -467,6 +473,8 @@ class _Rank:
                  caches: dict[tuple[int, int, str, int], dict[int, Source]]) -> None:
         self.dispatch, self.model, self.step, self.rank, self.caches = dispatch, model, step, rank, caches
         self.planned: list[Planned] = []
+        self.regions = {r.parameter: r.name for r in regions(model)}
+        self.rope = self.regions[parameter(model, "cos_sin", None)]
 
     def inputs(self, rows: Sequence[Row], requests: Mapping[int, Arrive],
                tokens: Mapping[tuple[int, int], Mapping[int, Source]]) -> dict[str, Value]:
@@ -484,7 +492,14 @@ class _Rank:
             return got
         seeds: list[Source | None] = [Advised(rows=1) if r is None else  # a greedy request's seed is never read
                                       Constant(words=(requests[r[0]].seed or 0,), bits=POSITION_BITS) for r in rows]
-        return {"tokens": [token(r) for r in rows], "positions": _positions(rows), "seeds": seeds}
+        return {"tokens": [token(r) for r in rows], "seeds": seeds, **self.positions(rows)}
+
+    def positions(self, rows: Sequence[Row]) -> dict[str, Value]:
+        """Each row's position, and the rotary table's row at it."""
+        return {"positions": [Advised(rows=1) if r is None else Constant(words=(r[1],), bits=POSITION_BITS)
+                              for r in rows],
+                "rope": [Advised(rows=1) if r is None else
+                         Weights(region=self.rope, rows=Slice(start=r[1], stop=r[1] + 1)) for r in rows]}
 
     def draft(self, passes: int, rows: Sequence[Row], target: dict[str, Value], final: Value,
               cont: Mapping[int, tuple[int, int]], tokens: dict[tuple[int, int], dict[int, Source]],
@@ -500,8 +515,8 @@ class _Rank:
             Advised(rows=1) if r is None else
             tokens[(self.rank, r[0])][r[1] + 1] if at.get(i) == r[0] else
             given[i + 1] if i + 1 < real else Advised(rows=1) for i, r in enumerate(rows)]
-        env: dict[str, Value] = {"tokens": shifted, "positions": target["positions"], "seeds": target["seeds"],
-                                 "previous": final}
+        env: dict[str, Value] = {"tokens": shifted, "positions": target["positions"], "rope": target["rope"],
+                                 "seeds": target["seeds"], "previous": final}
         order = list(cont)
         heads = [cont[r][0] for r in order]
         current, launch = list(rows), len(rows)
@@ -521,7 +536,7 @@ class _Rank:
             nxt = {"tokens": drafted, "seeds": _pick(env["seeds"], heads), "previous": _pick(h["x"], range(len(order)))}
             if "selection" in env:
                 nxt["selection"] = _pick(env["selection"], heads)
-            env = {key: _padded(v, pad) for key, v in nxt.items()} | {"positions": _positions(current)}
+            env = {key: _padded(v, pad) for key, v in nxt.items()} | self.positions(current)
             heads = list(range(len(order)))
 
     def select(self, env: Mapping[str, Value], indices: Sequence[int]) -> dict[str, Value]:
@@ -534,7 +549,7 @@ class _Rank:
             shape = Shape(layer=op.layer, spans=spans, launch_tokens=len(rows), draft_pass=draft_pass,
                           module=op.module, features=op.features)
             kernel = self.dispatch.kernel(op.operation, op.format)
-            base, written = len(self.planned), {}
+            base, written = len(self.planned), dict[str, Value]()
             for li, launch in enumerate(kernel.launches(shape, self.model, self.dispatch.configuration)):
                 sources = []
                 for ci, call in enumerate(launch.calls):
@@ -554,7 +569,10 @@ class _Rank:
             who = CallId(step=self.step, rank=self.rank, launch=base + arg.launch, call=arg.call)
             return (Output(call=who, port=arg.port, rows=None, columns=None),)
         if isinstance(arg.holds, Parameter):
-            return (Weights(region=region_of(self.model, f"{op.module}.{arg.holds.name}").name),)
+            name = f"{op.module}.{arg.holds.name}"
+            if name not in self.regions:
+                raise Refused("unmapped-parameter", name)
+            return (Weights(region=self.regions[name], rows=None),)
         read = op.reads.get(arg.holds.name)
         if read is None:
             raise Refused("no-kernel", f"{op.module}: the kernel reads {arg.holds.name!r}, which "
@@ -562,9 +580,9 @@ class _Rank:
         span = call.rows if call.rows is not None else range(len(rows))
         if isinstance(read, Cache):
             ends: dict[int, int] = {}
-            for i in span:
-                if rows[i] is not None:
-                    request, position = rows[i]
+            for row in (rows[i] for i in span):
+                if row is not None:
+                    request, position = row
                     ends[request] = max(ends.get(request, 0), position + 1)
             return tuple(x for request, end in ends.items() for x in self.cache(op, read.name, request, end))
         own = self.value(op, read.key, None if isinstance(read, Gathered) else read.columns, env, span)
@@ -584,7 +602,7 @@ class _Rank:
         pieces = [v[i] for i in span]
         if any(x is None for x in pieces):
             raise Refused("unstatable-wiring", f"step {self.step}: {op.module} reads rows of {key!r} no call computed")
-        return _merge([replace(x, columns=columns) if isinstance(x, Output) else x for x in pieces if x is not None])
+        return tuple(_merge([replace(x, columns=columns) if isinstance(x, Output) else x for x in pieces if x is not None]))
 
     def cache(self, op: Op, name: str, request: int, end: int) -> list[Source]:
         assert op.layer is not None
@@ -611,8 +629,9 @@ class _Rank:
         if isinstance(target, Cache):
             assert op.layer is not None
             for i in span:
-                if rows[i] is not None:
-                    request, position = rows[i]
+                row = rows[i]
+                if row is not None:
+                    request, position = row
                     self.caches.setdefault((self.rank, op.layer, target.name, request), {})[position] = Output(
                         call=who, port=port, rows=Slice(start=i - first, stop=i - first + 1), columns=None)
             return
@@ -624,10 +643,6 @@ class _Rank:
             per = written[target] = [None] * len(rows)
         for i in span:
             per[i] = Output(call=who, port=port, rows=Slice(start=i - first, stop=i - first + 1), columns=None)
-
-
-def _positions(rows: Sequence[Row]) -> list[Source | None]:
-    return [Advised(rows=1) if r is None else Constant(words=(r[1],), bits=POSITION_BITS) for r in rows]
 
 
 def _pick(v: Value, indices: Sequence[int]) -> Value:
@@ -647,8 +662,8 @@ def _merge(pieces: Sequence[Source]) -> list[Source]:
         if (isinstance(x, Output) and isinstance(y, Output) and x.rows and y.rows and x.call == y.call
                 and x.port == y.port and x.columns == y.columns and y.rows.stop == x.rows.start):
             out[-1] = replace(y, rows=Slice(start=y.rows.start, stop=x.rows.stop))
-        elif (isinstance(x, (Tokens, Carried)) and type(x) is type(y) and replace(x, rows=y.rows) == y
-              and y.rows.stop == x.rows.start):
+        elif (isinstance(x, (Tokens, Carried, Weights)) and type(x) is type(y) and x.rows and y.rows
+              and replace(x, rows=y.rows) == y and y.rows.stop == x.rows.start):
             out[-1] = replace(y, rows=Slice(start=y.rows.start, stop=x.rows.stop))
         elif isinstance(x, Constant) and isinstance(y, Constant) and x.bits == y.bits:
             out[-1] = replace(y, words=y.words + x.words)
