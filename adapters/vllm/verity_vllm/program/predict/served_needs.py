@@ -32,6 +32,7 @@ from typing import Any
 
 from verity.circuits.defs import bind
 
+from verity_vllm.program.frontend import targets
 from verity_vllm.program.frontend.target_profile import TargetProfile
 
 __all__ = ["Need", "Request", "ServedNeeds", "Unexpressible", "capture_sizes", "step_requests"]
@@ -88,35 +89,6 @@ def kind(role: str, **statics: Any) -> Any:
         return kinds[role](**statics)
     except TypeError:
         raise Unexpressible(f"vocabulary 'b1-eager-v3' has no kind for role {role!r} with {statics}") from None
-
-
-def kernel_of(target: TargetProfile, launch: str) -> str:
-    """The kernel vLLM runs for ``launch`` on ``target`` (`GemmTarget.kernels`); a ValueError where the target registers none."""
-    from verity_vllm.program.frontend.gemm_targets import UnregisteredGemmTarget
-    try:
-        gt = target.gemm_target()
-    except UnregisteredGemmTarget as e:
-        raise ValueError(str(e)) from e
-    if launch not in gt.kernels:
-        raise ValueError(f"numerics_unregistered: no registered {launch} kernel on {gt.key} (cc {target.capability_str}; "
-                         f"GemmTarget.kernels)")
-    return gt.kernels[launch]
-
-
-def tensor_core_dot(target: TargetProfile) -> Any:
-    """The k16 step primitive of ``target``'s registered GEMM (`GemmTarget.dot`)."""
-    from verity.circuits.ops.prims import HopperBF16WgmmaDot16
-
-    from verity_vllm.definitions.registry import prims
-    from verity_vllm.program.frontend.gemm_targets import UnregisteredGemmTarget
-    try:
-        name = target.gemm_target().dot
-    except UnregisteredGemmTarget as e:
-        raise ValueError(str(e)) from e
-    dots = {"AmpereBF16TcDot16": prims.AmpereBF16TcDot16, "HopperBF16WgmmaDot16": HopperBF16WgmmaDot16}
-    if name not in dots:
-        raise ValueError(f"GEMM target {target.capability_str}: step {name!r} has no registered primitive")
-    return dots[name]
 
 
 def long_row_keys(n: int, topk: int) -> int:
@@ -222,7 +194,7 @@ class ServedNeeds:
         if int(c.get("num_nextn_predict_layers") or 0) != 1:
             raise Unexpressible(f"vocabulary cannot express: {c.get('num_nextn_predict_layers')} MTP layers (the draft layer is one)")
         self.VS = self.V // self.world
-        self.dot = tensor_core_dot(target)
+        self.dot = targets.tensor_core_dot(target)
         self._memo: dict[tuple, Need] = {}
         self._rows: dict[object, dict] = {}
 
@@ -308,14 +280,7 @@ class ServedNeeds:
         elif (G["NH"], G["DN"], G["DR"], G["DV"]) != (self.NH, self.NOPE, self.R, self.VH):
             route, why = "dsa-dense-prefill", f"dense MHA at {self.NH} heads of {self.NOPE} + {self.R}, v {self.VH}, not the ragged MHA's"
         else:
-            try:
-                got = kernel_of(self.tp, "dense_mha_prefill")
-            except ValueError as e:
-                route, why = "dsa-dense-prefill", str(e)
-            else:
-                if got != "trtllm_ragged":
-                    route, why = "dsa-dense-prefill", (f"numerics_unregistered: dense_mha_prefill on cc {self.tp.capability_str} runs "
-                                                       f"{got!r}, not 'trtllm_ragged' (GemmTarget.kernels)")
+            route, why = "dsa-dense-prefill", targets.kernel_refusal(self.tp, "dense_mha_prefill", "trtllm_ragged")
         if why is None:
             return Counter()
         return Counter({Need(route, _id("prefill", ROWS=r.rows, KEYS=r.start + r.rows), why, "no"): 1 for r in prefills})
@@ -506,18 +471,12 @@ class ServedNeeds:
         from verity_vllm.definitions.registry.bf16_gemm_check import (
             CUBLAS_ROUTES,
             DEFAULT_LL_BF16_FMA,
-            dispatch_sm90,
-            dispatch_sm100f,
         )
         memo = self._rows.setdefault("router", {})
         if M in memo:
             return memo[M]
         K, N = self.H, self.E
-        kernel = kernel_of(self.tp, "router_gemm")
-        tiers = {"cutedsl_ll_bf16": dispatch_sm90, "cutedsl_ll_bf16_cc10x": dispatch_sm100f}
-        if kernel not in tiers:
-            raise ValueError(f"router_gemm {kernel!r} on cc {self.tp.capability_str}: no registered dispatch table")
-        tier, st = tiers[kernel](M, K, N)
+        tier, st = targets.router_gemm_tier(self.tp, M, K, N)
         if tier == "cublas":
             # a shape with captured f32out routes of its own is a direct call, else `GateLinear`'s cuBLAS tier
             memo[M] = self._cublas(M, K, N, "f32out" if f"f32out {K} {N}" in CUBLAS_ROUTES["routes"] else "router")

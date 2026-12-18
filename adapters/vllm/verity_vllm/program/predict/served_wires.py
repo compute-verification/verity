@@ -31,7 +31,9 @@ from typing import Any
 
 from verity.circuits.types import Array, RecordType, Type
 
-from .served_needs import TOPK, Request, ServedNeeds, kernel_of
+from verity_vllm.program.frontend.targets import fp8_weight_scale_layout
+
+from .served_needs import TOPK, Request, ServedNeeds
 from .served_step import Shape, Step
 from .wiring import named
 from .wiring_emit import Emit
@@ -89,16 +91,9 @@ def weights_config(hf_config: Mapping[str, Any], world: int, kv_cache_dtype: str
 
 def registered_weight_fields(phi: Any, kv_cache_dtype: str) -> dict[str, tuple[int, int]]:
     """`weight_fields` of the weights φ registers at its rank (`program.model.mla_weights_type` over `weights_config`), its
-    block-FP8 scales in the layout the target's ``fp8_block_linear`` kernel stores them in (``f32_blocks`` where it
-    registers none)."""
+    block-FP8 scales in the layout the target's ``fp8_block_linear`` kernel stores them in (`fp8_weight_scale_layout`)."""
     from verity_vllm.program.model import mla_weights_type
-    tp = phi.target_profile()
-    try:
-        kernel_of(tp, "fp8_block_linear")
-    except ValueError:
-        layout = "f32_blocks"
-    else:
-        layout = tp.gemm_target().fp8_weight_scales
+    layout = fp8_weight_scale_layout(phi.target_profile())
     return weight_fields(mla_weights_type(weights_config(phi.hf_config, int(phi.tp["world"]), kv_cache_dtype, layout)))
 
 
