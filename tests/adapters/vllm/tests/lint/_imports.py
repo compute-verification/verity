@@ -1,4 +1,4 @@
-"""The integration's internal import graph and the layer map, for the P2/P4/P9 lints; and which modules of ``verity``
+"""The integration's internal import graph and the layer map, for the P4/P9 lints; and which modules of ``verity``
 are core (``core``, ``core_less_definitions``), for P1, ``conftest.py``'s guard and the boundary tests of ``tests/program``.
 
 An edge is one import statement in a library module that names another library module (``verity_vllm``'s, the
@@ -64,10 +64,6 @@ OPTIONAL: tuple[str, ...] = ()
 
 #: the packages whose modules are graph nodes
 LIBRARY_PACKAGES = ("verity_vllm",)
-
-#: The determinism value checks.
-VALUE_CHECK_MODULES = tuple(f"verity_vllm.{m}" for m in (
-    "check.oracle_compare", "check.match_oracle", "check.producers"))
 
 #: The verdict's names.
 VERDICT_MODULES = ("verity_vllm.check.verdict_names",)

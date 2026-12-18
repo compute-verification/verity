@@ -16,9 +16,7 @@ SURFACE = {
     "vllm:LLM": "the engine engine.build builds, as the tensor-parallel capture, commit and match drivers do",
     "vllm:EngineArgs": "the arguments engine.stock builds a stock in-process LLMEngine from",
     "vllm:SamplingParams": "a request's sampling parameters, which the adapter, the servers and served_match pass",
-    "vllm.sampling_params:RequestOutputKind": "DELTA outputs, which the arbitrary-request committer streams",
     "vllm.engine.arg_utils:EngineArgs": "vLLM's own engine config, which the meta-device frontend builds with no engine",
-    "vllm.entrypoints.openai.completion:protocol": "the OpenAI completion request and stream types serve_protocol speaks",
     "vllm.v1.engine.llm_engine:LLMEngine": "the in-process engine, which engine.handle walks to its scheduler and runner",
     "vllm.v1.engine.core:EngineCore": "the engine core, whose two steps engine.core_gate wraps for its edges",
     "vllm.v1.engine.core:EngineCoreProc": "the engine core process, whose input loop and has_work a gate holds",
@@ -34,7 +32,6 @@ SURFACE = {
     "vllm.v1.worker.gpu.model_runner:GPUModelRunner": "Model Runner V2, which engine.env.ENGINE selects, engine.handle returns and engine.kv_blocks patches",
     "vllm.v1.worker.gpu_input_batch:CachedRequestState": "the first model runner's state of a request, which "
                                                          "pipeline.carried_pool gives a rerun's runner for each request it resumes",
-    "vllm.v1.executor.multiproc_executor:WorkerProc": "the tensor-parallel worker process, which the TP lease hooks",
     # configuration and the platform
     "vllm.envs": "vLLM's environment switches, which engine.build, the inventory and the served facts read back",
     "vllm:envs": "vLLM's environment switches, which the MoE and RMSNorm sources read",
@@ -62,7 +59,6 @@ SURFACE = {
     "vllm.distributed:get_tensor_model_parallel_world_size": "the TP size, which the int8 attention backend shards by",
     "vllm.distributed:parallel_state": "the TP group, whose collectives the rank worker, the profile and the export hook",
     "vllm.distributed:tensor_model_parallel_all_reduce": "the all-reduce the export's TP ops stand in for",
-    "vllm.distributed.parallel_state:get_pp_group": "a PoUW H1 rank's pipeline-parallel rank",
     "vllm.distributed.parallel_state:get_tp_group": "the TP group: its device communicator, and a PoUW H1 rank's TP rank",
     "vllm.forward_context:is_forward_context_available": "whether a forward context is set, which the fused rope asks "
                                                          "before it reads the KV slots",
@@ -88,7 +84,6 @@ SURFACE = {
     "vllm.model_executor.layers.activation:SiluAndMul": "the silu-mul activation, which the int8 producers find by type "
                                                         "and patch",
     "vllm.model_executor.layers.attention:Attention": "the attention layer, whose implementation the frontend observes",
-    "vllm.model_executor.layers.attention.attention:Attention": "the attention layer, which served_match finds by type",
     "vllm.model_executor.layers.attention:MLAAttention": "the MLA layer, whose weight split loader parity and the "
                                                          "frontend read",
     "vllm.model_executor.layers.attention.mla_attention:_use_masked_mha": "the DSA prefill route's masked-MHA threshold, which "
@@ -103,24 +98,16 @@ SURFACE = {
     "vllm.model_executor.layers.fused_moe:RoutedExperts": "the routed experts layer the int8 recipe quantizes",
     "vllm.model_executor.layers.fused_moe:fused_moe": "the fused MoE module, whose kernels the MoE sources and the export "
                                                       "hook",
-    "vllm.model_executor.layers.fused_moe.fused_moe": "the fused MoE module, whose dispatch the MoE difftest calls",
-    "vllm.model_executor.layers.fused_moe.activation:MoEActivation": "the activation served_match checks a MoE layer for",
     "vllm.model_executor.layers.fused_moe.experts:triton_moe": "the Triton experts module, whose kernels the served "
                                                                "compiled source hooks",
-    "vllm.model_executor.layers.fused_moe.experts.triton_moe:TritonExperts": "the Triton experts served_match checks a MoE "
-                                                                             "layer for",
-    "vllm.model_executor.layers.fused_moe.router.fused_topk_router:FusedTopKRouter": "the softmax router served_match "
-                                                                                     "checks a MoE layer for",
     "vllm.model_executor.layers.fused_moe.runner.moe_runner:MoERunner": "the MoE runner, which served_match finds and the "
                                                                         "served compiled source hooks",
     "vllm.model_executor.layers.layernorm:RMSNorm": "the RMSNorm layer, which the int8 producers find by type and patch",
-    "vllm.model_executor.layers.linear": "the linear layers' module, whose collectives the rank worker hooks",
     "vllm.model_executor.layers.linear:LinearBase": "every linear layer, which PoUW, PoUS and the int8 recipe find by type",
     "vllm.model_executor.layers.linear:LinearMethodBase": "the base of the int8 linear method",
     "vllm.model_executor.layers.linear:UnquantizedLinearMethod": "the bf16 method of the layers the int8 recipe keeps",
     "vllm.model_executor.layers.linear:register_weight_loader_v2_supported_method": "registers the int8 linear method's "
                                                                                     "weight loader",
-    "vllm.model_executor.layers.logits_processor": "the logits processor's module, whose gathers the rank worker hooks",
     "vllm.model_executor.layers.logits_processor:LogitsProcessor": "the logits processor, whose logits the served compiled "
                                                                    "source records",
     "vllm.model_executor.layers.quantization:register_quantization_config": "registers the int8 quantization config",
@@ -128,7 +115,6 @@ SURFACE = {
     "vllm.model_executor.layers.quantization.utils.quant_utils:is_layer_skipped": "the layers the int8 recipe leaves bf16",
     "vllm.model_executor.layers.rotary_embedding.base:RotaryEmbedding": "the rotary embedding, whose CUDA forward the "
                                                                         "fused rope stands in for",
-    "vllm.model_executor.layers.vocab_parallel_embedding": "the embedding's module, whose all-reduce the rank worker hooks",
     "vllm.model_executor.layers.vocab_parallel_embedding:ParallelLMHead": "the LM head, which the int8 recipe keeps bf16",
     "vllm.model_executor.layers.vocab_parallel_embedding:VocabParallelEmbedding": "the embedding the export's TP ops bind",
     "vllm.model_executor.kernels.linear.cute_dsl.skinny_gemm:shape_dynamic_skinny_gemm":
@@ -138,8 +124,6 @@ SURFACE = {
     "vllm.model_executor.model_loader.utils:get_model_architecture": "a config's model class, for the inventory and the "
                                                                      "frontend",
     "vllm.model_executor.model_loader.utils:initialize_model": "a meta-device model, for the build inventory",
-    "vllm.model_executor.model_loader.weight_tying:_get_untied_lm_head": "an untied LM head, which loader parity checks "
-                                                                         "(private to vLLM)",
     "vllm.model_executor.models.llama:LlamaAttention": "Llama's attention, whose forward the fused rope reproduces and "
                                                        "the int8 producers require of a layer",
     "vllm.model_executor.models.llama:LlamaDecoderLayer": "Llama's decoder layer, whose forward the int8 producers "
@@ -164,6 +148,5 @@ SURFACE = {
     "vllm:_custom_ops": "vLLM's custom ops: the rotary embedding the RoPE difftests call",
     # sampling
     "vllm.v1.sample.ops:topk_topp_triton": "the Triton top-p kernels, whose split statistics the top-p probe reads",
-    "vllm.v1.sample.ops.topk_topp_triton": "the Triton top-p module, which topp_pin pins and its check installs",
     "vllm.v1.worker.gpu.sample.gumbel:apply_temperature": "the temperature kernel the top-p adapter and probe call",
 }
