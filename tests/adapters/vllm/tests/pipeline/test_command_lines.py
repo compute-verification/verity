@@ -1,0 +1,114 @@
+"""The command lines of `verity-vllm`'s commands, as it reads them (`cli.parse`):
+the field each flag is read into and its type, what a field is when its flag is left out, the flags a line may not leave out,
+and each flag's whole name.  Each row of `LINES` is one flag: its field, the flag on a line, what the field then holds, and
+what it holds without the flag (`NEEDED`: the line is refused without it)."""
+from __future__ import annotations
+
+import dataclasses
+import importlib
+from typing import Any
+
+import pytest
+
+from verity_vllm.pipeline import cli
+
+NEEDED = "a flag the line needs"
+
+LINES: dict[tuple[str, ...], list[tuple[str, list[str], Any, Any]]] = {
+    ("topp-split-probe", "produce"): [
+        ("out", ["--out", "o"], "o", NEEDED),
+        ("record", ["--record", "r.json"], "r.json", None),
+        ("seed", ["--seed", "7"], 7, 20260920),
+    ],
+    ("topp-split-probe", "check"): [
+        ("dir", ["--dir", "d"], "d", NEEDED),
+        ("record", ["--record", "r.json"], "r.json", None),
+        ("out", ["--out", "o.json"], "o.json", None),
+    ],
+    ("topp-split-probe", "manifest"): [
+        ("record", ["--record"], True, False),
+    ],
+}
+
+COMMANDS = sorted(LINES)
+FLAGS = [(command, field) for command in COMMANDS for field, flag, *_ in LINES[command] if flag[0].startswith("-")]
+NEEDS = [(command, field) for command in COMMANDS for field, _flag, _read, left_out in LINES[command] if left_out is NEEDED]
+NUMBERS = [(command, field) for command in COMMANDS for field, _flag, read, _left_out in LINES[command] if type(read) in (int, float)]
+
+
+def _id(value: Any) -> str:
+    return " ".join(value) if isinstance(value, tuple) else str(value)
+
+
+@pytest.fixture(autouse=True)
+def _in_a_directory_that_stores_no_workload(tmp_path, monkeypatch):
+    """A `--workload` is checked against its directory's stored digests as it is read; `w.json` here is in none."""
+    monkeypatch.chdir(tmp_path)
+
+
+def _read(command: tuple[str, ...], argv: list[str]) -> dict[str, Any]:
+    target = importlib.import_module(command[0]) if "." in command[0] else command[0]        # a module no command runs
+    options = cli.parse(target, [*command[1:], *argv], {})
+    assert getattr(options, "cmd", command[-1]) == command[-1]                 # a command's part says which it is, to its `main`
+    return {f.name: getattr(options, f.name) for f in dataclasses.fields(options) if f.init}
+
+
+def _same(got: dict[str, Any], want: dict[str, Any]) -> None:
+    assert got == want
+    assert {k: type(v) for k, v in got.items()} == {k: type(v) for k, v in want.items()}
+
+
+def _line(command: tuple[str, ...], *, but: str | None = None, needed_only: bool = False) -> list[str]:
+    return [word for field, flag, _read, left_out in LINES[command] if field != but and (left_out is NEEDED or not needed_only)
+            for word in flag]
+
+
+def _row(command: tuple[str, ...], field: str) -> tuple[list[str], Any, Any]:
+    return next((flag, read, left_out) for name, flag, read, left_out in LINES[command] if name == field)
+
+
+def _refusal(command: tuple[str, ...], argv: list[str], capsys: pytest.CaptureFixture[str]) -> str:
+    """What the command says of a line it refuses, after its usage: `error: ...`, the exit code 2."""
+    with pytest.raises(SystemExit) as refused:
+        _read(command, argv)
+    assert refused.value.code == 2
+    return capsys.readouterr().err.rpartition(f"{' '.join(command)}: error: ")[2]
+
+
+@pytest.mark.parametrize("command", COMMANDS, ids=_id)
+def test_a_line_that_gives_every_flag_is_read_field_by_field_each_in_its_type(command):
+    _same(_read(command, _line(command)), {field: read for field, _flag, read, _left_out in LINES[command]})
+
+
+@pytest.mark.parametrize("command", COMMANDS, ids=_id)
+def test_a_flag_that_is_left_out_leaves_its_field_what_the_table_says(command):
+    _same(_read(command, _line(command, needed_only=True)),
+          {field: read if left_out is NEEDED else left_out for field, _flag, read, left_out in LINES[command]})
+
+
+@pytest.mark.parametrize(("command", "field"), NEEDS, ids=_id)
+def test_a_line_without_a_flag_it_needs_is_refused_for_that_flag(command, field, capsys):
+    flag, _, _ = _row(command, field)
+    name = flag[0] if flag[0].startswith("-") else "ROW_OR_PATH"
+    assert _refusal(command, _line(command, but=field), capsys) == f"the following arguments are required: {name}\n"
+
+
+@pytest.mark.parametrize(("command", "field"), FLAGS, ids=_id)
+def test_a_flag_is_known_by_its_whole_name(command, field, capsys):
+    """A flag's first letters are read as the flag, so a line that spells one in full does not show its name; the refusal of a
+    flag given without its value (a switch: with one) does."""
+    flag, read, left_out = _row(command, field)
+    line = _line(command, but=field)
+    if type(read) is not bool:
+        assert _refusal(command, [*line, flag[0]], capsys) == f"argument {flag[0]}: expected one argument\n"
+        return
+    name = f"{flag[0].replace('--no-', '--', 1)}/{flag[0]}" if left_out is True else flag[0]      # a switch that is on unless its no form is given
+    assert _refusal(command, [*line, f"{flag[0]}=1"], capsys) == f"argument {name}: ignored explicit argument '1'\n"
+
+
+@pytest.mark.parametrize(("command", "field"), NUMBERS, ids=_id)
+def test_a_number_s_flag_refuses_a_value_that_is_not_of_its_type(command, field, capsys):
+    flag, read, _ = _row(command, field)
+    kind, value = ("int", "1.5") if type(read) is int else ("float", "much")
+    assert _refusal(command, [*_line(command, but=field), flag[0], value], capsys) == f"argument {flag[0]}: invalid {kind} value: '{value}'\n"
+

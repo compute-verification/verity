@@ -37,7 +37,11 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "advice": ("verity_vllm.pipeline.advice", "a served run's advice (I1) for the precommitted compiler, from its step trace and Commit record"),
     "block-counts": ("verity_vllm.program.predict.block_counts", "a day's (c, k)-inference blocks from its served windows' circuit records, judged against its declared n: the judgment public, the counts private"),
     "call-match": ("verity_vllm.check.match.call_match", "every Call of a stand-in capture evaluated on its operands and held to the capture (capture, check, merge)"),
+    "fp8-checkpoint": ("verity_vllm.engine.fp8_checkpoint", "make or re-make a block-FP8 checkpoint from a BF16 pin"),
+    "int8-checkpoint": ("verity_vllm.engine.int8_checkpoint", "make or re-make an int8 checkpoint (exact-int8 linears) from a BF16 or FP8-block pin"),
+    "meta-inventory": ("verity_vllm.engine.meta_inventory", "a checkpoint's modules on the meta device, from its config.json alone"),
     "predict": ("verity_vllm.program.predict.cli", "ahead-of-time Program prediction from φ, compared with the traced Builds; a switched row's Build"),
+    "topp-split-probe": ("verity_vllm.pipeline.topp_split_probe", "top-p split fixture"),
 }
 
 #: commands of the rows' route, refused by name: requests are committed through the window's circuit (`serve-openai --seal`)
@@ -61,14 +65,10 @@ DELETED: dict[str, str] = {
     "fa3-tap-apply": "the native taps are deleted",
     "fa3-tap-build": "the native taps are deleted",
     "router-tap-build": "the native taps are deleted",
-    "fp8-checkpoint": "no stage runs it; pod_bootstrap.sh makes a recipe pin through its module",
-    "int8-checkpoint": "the int8 engine is out; pod_bootstrap.sh makes a recipe pin through its module",
     "device-pin": "the probe it ran on deleted replay facts; call-match is the one probe",
-    "meta-inventory": "no stage runs it",
     "served-match": "the served row's Match is deleted with the old pipeline",
     "served-pin": "the served row's compile artifact is deleted with the old pipeline",
     "serving-rows": "the deferred Commit's rows are deleted with the old pipeline",
-    "topp-split-probe": "no stage runs it",
     "tp-register-tables": "the per-expert cut's tables are deleted with the old pipeline",
     "weights-tie": "the window weights' tie is deleted with the old pipeline",
     "workload-file": "no stage runs it",

@@ -10,7 +10,6 @@
   "verity_vllm.compiler.compile_slice_v7": "a Definition: CompileSlice_v7, which its circuit-check sidecar imports",
   "verity_vllm.compiler.served_statics": "a Definition: ServedStaticsTie_v1, which its circuit-check sidecar imports",
   "verity_vllm.compiler.served_tie": "a Definition: ServedRowsTie_v2, which its circuit-check sidecar imports",
-  "verity_vllm.pipeline.topp_split_probe": "the only generator of the stored fixture tests/adapters/vllm/tests/program/data/topp_split_fixture (artifacts.json), which test_topp_split_geometry_of_record holds TopPMask_v1 to",
   "verity_vllm.compiler": "a Definition's package: the scheduler's Boolean Definitions, whose circuit-check sidecars import its modules",
   "verity_vllm.compiler.compile_slice": "a Definition: CompileSlice_v1, which its circuit-check sidecar imports",
   "verity_vllm.compiler.replay_chain": "a Definition: the replay's state chain, which its circuit-check sidecar imports",

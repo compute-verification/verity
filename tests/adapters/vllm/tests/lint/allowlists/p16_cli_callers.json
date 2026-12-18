@@ -5,5 +5,10 @@
     "block-counts": "benchmarks/one_stage/served_verdicts.sh",
     "predict": "benchmarks/pouw/pearl_c_vllm/served_spec.sh"
   },
-  "entries": []
+  "entries": [
+    {"file": "verity_vllm/engine/fp8_checkpoint.py", "kind": "uncalled-command", "symbol": "<module>", "detail": "fp8-checkpoint"},
+    {"file": "verity_vllm/engine/int8_checkpoint.py", "kind": "uncalled-command", "symbol": "<module>", "detail": "int8-checkpoint"},
+    {"file": "verity_vllm/pipeline/topp_split_probe.py", "kind": "uncalled-command", "symbol": "<module>", "detail": "topp-split-probe"},
+    {"file": "verity_vllm/engine/meta_inventory.py", "kind": "uncalled-command", "symbol": "<module>", "detail": "meta-inventory"}
+  ]
 }
