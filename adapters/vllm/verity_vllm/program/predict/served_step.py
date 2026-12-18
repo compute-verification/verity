@@ -127,7 +127,7 @@ class Step:
         return Row(run, j - run.first)
 
     def rope(self, pos: Lin) -> tuple:
-        return ("wx", self.cos + pos * self.s.R, self.s.R)
+        return ("wx", self.cos + pos * self.s.mla.R, self.s.mla.R)
 
     def w(self, path: str, more: int = 0) -> tuple:
         base, leaves = self.f[path]
@@ -135,7 +135,7 @@ class Step:
 
     def grid(self, base: int, N: int, K: int) -> tuple:
         """TRT-LLM's shuffled BlockMajorK expert stack [E, N, K] at ``base`` as the routed experts read it."""
-        E = self.s.E
+        E = self.s.moe.E
         return ("w", base, E * N * K, ("grid", 128, 1, ((K // 128, 128 * N), (2, 1024), (8, 128), (N // 16, 2048), (E, N * K))), 0)
 
     def ring(self, at: At, n: int, merged: bool) -> tuple:
@@ -211,8 +211,8 @@ class Step:
             SparseMlaE4m3Trtllm,
         )
         s, b = self.s, self.s._bind
-        H, W = s.H, s.KVL + s.R
-        self.quant = {K: pid(b(DG.Fp8GroupQuantUe8m0Byte, K=K)) for K in (H, s.QL, s.KVL, s.NH * s.VH, s.I, s.SI)}
+        H, W = s.H, s.mla.KVL + s.mla.R
+        self.quant = {K: pid(b(DG.Fp8GroupQuantUe8m0Byte, K=K)) for K in (H, s.mla.QL, s.mla.KVL, s.mla.NH * s.mla.VH, s.mlp.width, s.moe.width)}
         self.mm: Callable[[int, int], str] = lambda K, N: pid(b(DG.ScaledMmMxf8Rows, K=K, N=N))
         self.shard = pid(s.shard(), **({"START": f"{s.VS}*r"} if "START=" in s.shard().id else {}))
         if s.world > 1:
@@ -224,19 +224,19 @@ class Step:
         self.first_norm = lambda M: pid(s._first_norm(M))
         self.arn = lambda M: pid(s._all_reduce_norm(M))
         self.add_norm = lambda M: pid(b(C.RMSNormFusedCudaVector8, N=H, EPS=s.EPS, BLOCK=C.launch_block(M, H, fused=True)))
-        self.rope_head = pid(b(RoPEHeadGptJV2, D=s.R))
+        self.rope_head = pid(b(RoPEHeadGptJV2, D=s.mla.R))
         self.ragged = lambda T: pid(b(RaggedMhaTrtllm, T=1, LSE=False, **RAGGED_MHA_TRTLLM_GLM53), T=T)
         self.cublas = lambda M, K, N: pid(s._cublas(M, K, N))
         self.router = lambda M: pid(s._router(M))
-        self.dsa_rms = pid(b(DsaRMSNorm, N=s.QL, EPS=s.EPS))
-        self.latent = pid(b(dsa_ds_mla.DsaLatentRowFp8, KVL=s.KVL, R=s.R, EPS=s.EPS))
-        self.k_row = pid(b(dsa.DsaIndexerKRow, D=s.ID, ROPE=s.R, EPS=INDEXER_K_EPS))
-        self.mqa_q = pid(b(dsa_e4m3.DsaMqaQCuteDsl, NH=s.NH, NOPE=s.KVL, R=s.R, SCALE=Q_SCALE))
-        self.index_q = pid(b(dsa_e4m3.DsaIndexerQCuteDsl, H=s.IH, D=s.ID, ROPE=s.R))
-        self.uk = pid(s._kind("batched_gemm", B=s.NH, K=s.NOPE, N=s.KVL, DOT=s.dot))
-        self.uv = pid(s._kind("batched_gemm", B=s.NH, K=s.KVL, N=s.VH, DOT=s.dot))
+        self.dsa_rms = pid(b(DsaRMSNorm, N=s.mla.QL, EPS=s.EPS))
+        self.latent = pid(b(dsa_ds_mla.DsaLatentRowFp8, KVL=s.mla.KVL, R=s.mla.R, EPS=s.EPS))
+        self.k_row = pid(b(dsa.DsaIndexerKRow, D=s.mla.indexer.dim, ROPE=s.mla.R, EPS=INDEXER_K_EPS))
+        self.mqa_q = pid(b(dsa_e4m3.DsaMqaQCuteDsl, NH=s.mla.NH, NOPE=s.mla.KVL, R=s.mla.R, SCALE=Q_SCALE))
+        self.index_q = pid(b(dsa_e4m3.DsaIndexerQCuteDsl, H=s.mla.indexer.heads, D=s.mla.indexer.dim, ROPE=s.mla.R))
+        self.uk = pid(s._kind("batched_gemm", B=s.mla.NH, K=s.mla.NOPE, N=s.mla.KVL, DOT=s.dot))
+        self.uv = pid(s._kind("batched_gemm", B=s.mla.NH, K=s.mla.KVL, N=s.mla.VH, DOT=s.dot))
         long_ = TOPK + 1
-        self.logits_of = lambda T: pid(b(dsa.DsaMqaLogitsBlackwell, N=long_, H=s.IH, D=s.ID), N=T)
+        self.logits_of = lambda T: pid(b(dsa.DsaMqaLogitsBlackwell, N=long_, H=s.mla.indexer.heads, D=s.mla.indexer.dim), N=T)
         self.topk = lambda T: pid(b(dsa_topk_mask.DsaTopKRow, N=long_, TOPK=TOPK), N=T)
         self.short = pid(b(dsa.DsaTopKShortRow, TOPK=TOPK))
         self.mask = lambda N: pid(b(dsa_topk_mask.DsaTopKMask, N=2 * TOPK, TOPK=TOPK), N=N)
@@ -244,9 +244,9 @@ class Step:
         self.rows_pad = lambda T, N: pid(b(dsa_topk_mask.DsaButterflyRowsPad, T=long_, N=2 * TOPK, K=TOPK, W=W, E=CACHE_BITS), T=T, N=N)
         self.rows_full = lambda N: pid(b(dsa_topk_mask.DsaButterflyRows, N=2 * TOPK, K=TOPK, W=W, E=CACHE_BITS), N=N)
         self.sparse = lambda T, NS: pid(b(SparseMlaE4m3Trtllm, T=TOPK, NS=1, **SPARSE_MLA_E4M3_TRTLLM_GLM53), T=T, NS=NS)
-        self.silu = {width: pid(s._kind("silu_mul", I=width)) for width in (s.I, s.SI)}
+        self.silu = {width: pid(s._kind("silu_mul", I=width)) for width in (s.mlp.width, s.moe.width)}
         self.routed_quant = pid(b(DG.Fp8GroupQuantUe8m0, K=H, G=128))
-        self.moe = pid(b(trtllm_moe_routed.MoeFfnTrtllm, E=s.E, TOPK=s.TOPK_E, SCALE=s.RSF, H=H, I=s.SI))
+        self.moe = pid(b(trtllm_moe_routed.MoeFfnTrtllm, E=s.moe.E, TOPK=s.moe.topk, SCALE=s.moe.scale, H=H, I=s.moe.width))
         self.res_add = pid(b(b1.ResidualAdd, N=H))
         self.select = pid(b(b1.TokenSelect, V=s.V))
         self.accept = pid(b(spec.Accept, K=s.k))
@@ -280,7 +280,7 @@ class Step:
         indexers = sorted(s.indexer_layers)
         for L in range(s.NL):
             e.section()
-            path = f"dense_layers.{L}" if s.dense > L else f"layers.{L - s.dense}"
+            path = f"dense_layers.{L}" if s.d.first_moe > L else f"layers.{L - s.d.first_moe}"
             ix = f"indexers.{indexers.index(L)}" if L in s.indexer_layers else None
 
             def site(op: str, rows: str = "M", real: bool = True, L: int = L) -> str:
@@ -306,7 +306,7 @@ class Step:
             got = self.attention(x, real, site, wf, iwf if ix else None, sel)
             sel = got["sel"]
             post = self.reduce_norm(got["o"], resid, wf("ln2"), site, "post_attention_layernorm")
-            out = self.moe_ffn(post, R, M, shape.launch, site, wf) if s.dense <= L else self.mlp(post, site, wf)
+            out = self.moe_ffn(post, R, M, shape.launch, site, wf) if s.d.first_moe <= L else self.mlp(post, site, wf)
             resid = (post, H, True)
         e.section()
         fin = self.reduce_norm(out, resid, self.w("norm"), lambda op, rows="M", real=True: f"{self.tee(op, rows, real)}{op}", "norm")
@@ -377,7 +377,7 @@ class Step:
         selection ``sel`` its indexer layer made; in a dense prefill the target's layers select none and every row attends
         to all its keys (`dense_rows`)."""
         s, e, M, R, launch = self.s, self.e, self.M, self.R, self.shape.launch
-        H, QL, KVL, RD, NOPE, NH, IH, ID = s.H, s.QL, s.KVL, s.R, s.NOPE, s.NH, s.IH, s.ID
+        H, QL, KVL, RD, NOPE, NH, IH, ID = s.H, s.mla.QL, s.mla.KVL, s.mla.R, s.mla.NOPE, s.mla.NH, s.mla.indexer.heads, s.mla.indexer.dim
         W = KVL + RD
         runs, z = self.runs, self.row0()
         q8 = self.padded(self.quant[H], lambda pad: site("fp8_quant"), real, M, lambda pad: [[H_] if pad else [Read(x(z), 0, H)]])
@@ -428,7 +428,7 @@ class Step:
         """A dense prefill's attention: each row's rotated query heads, the prompt's keys and values (kv_b_proj of its latent
         rows), and each row's ragged MHA over its rows so far, oldest first."""
         s, e, z = self.s, self.e, self.row0()
-        KVL, RD, NOPE, NH, VH = s.KVL, s.R, s.NOPE, s.NH, s.VH
+        KVL, RD, NOPE, NH, VH = s.mla.KVL, s.mla.R, s.mla.NOPE, s.mla.NH, s.mla.VH
         pe = [self.looped(self.runs, lambda row, h=h: [
             e.call(self.rope_head, f"t=N/layers.0/q_pe[h={h}]" if draft else site(f"q_pe[h={h}]", "n"),
                    [Read(qb(row), h * (NOPE + RD) + NOPE, RD)], [self.rope(self.keys(row) - 1)])])[0] for h in range(NH)]
@@ -477,7 +477,7 @@ class Step:
         """Each row's sparse MLA over its keys: a row of at most TOPK keys over its rows of the cache, a row past it over the
         TOPK rows the concentrator routes from its class at the settings ``sel`` (padded past its keys)."""
         e, s = self.e, self.s
-        KVL, RD, NH = s.KVL, s.R, s.NH
+        KVL, RD, NH = s.mla.KVL, s.mla.R, s.mla.NH
         W = KVL + RD
         NS = Lin.of("p2")
         pad: list[At] = []
@@ -504,7 +504,7 @@ class Step:
     def concentrate(self, T: Lin, settings: At, rows: list, pad: At, site: Callable[[], str]) -> At:
         """The TOPK rows the concentrator routes at ``settings`` from a row of T keys' class: its ``rows`` padded to the class
         with ``pad``'s, or unpadded where T fills it."""
-        e, W = self.e, self.s.KVL + self.s.R
+        e, W = self.e, self.s.mla.KVL + self.s.mla.R
         N = self.cls(T)
         sw = Read(settings, 0, f"sw({N},{TOPK})")
         at = At(e.sec, e.n)
@@ -515,16 +515,16 @@ class Step:
 
     def heads_of(self, wf: Callable[[str], Any], name: str, K: int, N: int) -> list:
         w = wf(name)
-        return [("w", w[1], K * N, (K, 1, N), h * K * N) for h in range(self.s.NH)]
+        return [("w", w[1], K * N, (K, 1, N), h * K * N) for h in range(self.s.mla.NH)]
 
     def out_proj(self, sp: Place, runs: Sequence[Run], n: Lin | int, M: Lin, site: Callable[..., str],
                  wf: Callable[[str], Any], uv_rows: str = "n", absorbed: bool = True) -> Place:
         """The values of a pass's n rows (``absorbed``: the attention's latent output through W_UV), and o_proj at its launch
         M (its padding rows' quant reads carried values)."""
         s, e = self.s, self.e
-        HV = s.NH * s.VH
-        uv = self.looped(runs, lambda row: [e.call(self.uv, site("W_UV", uv_rows), [Read(sp(row), 0, s.NH * s.KVL)],
-                                                   self.heads_of(wf, "w_uv", s.KVL, s.VH))])[0] if absorbed else sp
+        HV = s.mla.NH * s.mla.VH
+        uv = self.looped(runs, lambda row: [e.call(self.uv, site("W_UV", uv_rows), [Read(sp(row), 0, s.mla.NH * s.mla.KVL)],
+                                                   self.heads_of(wf, "w_uv", s.mla.KVL, s.mla.VH))])[0] if absorbed else sp
         z = Row(runs[0], Lin())
         oq = self.padded(self.quant[HV], lambda pad: site("fp8_quant", "Mq" if M is self.Mq else "M"), n, M,
                          lambda pad: [[H_] if pad else [Read(uv(z), 0, HV)]])
@@ -532,7 +532,7 @@ class Step:
                          [wf("o_w")], [wf("o_ws")], count=M)
 
     def mlp(self, post: Place, site: Callable[..., str], wf: Callable[[str], Any]) -> Place:
-        s, H, mid, M, z = self.s, self.s.H, self.s.I, self.M, self.row0()
+        s, H, mid, M, z = self.s, self.s.H, self.s.mlp.width, self.M, self.row0()
         q8 = self.padded(self.quant[H], lambda pad: site("fp8_quant"), self.R, M,
                          lambda pad: [[H_] if pad and not (self.unfused or s.world == 1) else [Read(post(z), 0, H)]])
         gu = self.wide(self.mm(H, 2 * mid), site("gate_up_proj"), [Read(q8(z), 0, H)], [Read(q8(z), H, H // 128)], [wf("gate_up_w")],
@@ -547,7 +547,7 @@ class Step:
         whose input is a call of the pass's rows read carried values in its padding rows (a launch past the fused norm's
         normalizes its padding rows too, as one rank does every launch's); a launch past `SHARED_STREAM_ROWS` routes its rows
         before its shared experts."""
-        H, SI, E, z = self.s.H, self.s.SI, self.s.E, self.row0()
+        H, SI, E, z = self.s.H, self.s.moe.width, self.s.moe.E, self.row0()
         rows = "Mq" if M is self.Mq else "M"
         full = self.s.world == 1 or self.unfused and M is not self.Mq
 
@@ -656,7 +656,7 @@ class Step:
         """A later draft pass's attention over its one row a request at the later launch, each reading the first pass's
         selection and latent rows for the row its request continues from."""
         s, e, q, Mq, z = self.s, self.e, self.q, self.Mq, self.row0()
-        H, QL, KVL, RD, NOPE, NH = s.H, s.QL, s.KVL, s.R, s.NOPE, s.NH
+        H, QL, KVL, RD, NOPE, NH = s.H, s.mla.QL, s.mla.KVL, s.mla.R, s.mla.NOPE, s.mla.NH
         W = KVL + RD
         q8 = self.wide(self.quant[H], site("fp8_quant"), [Read(x(z), 0, H)], count=Mq)
         qkv = self.wide(self.mm(H, QL + W), site("fused_qkv_a_proj"), [Read(q8(z), 0, H)], [Read(q8(z), H, H // 128)], [wf("qkv_a_w")],
@@ -694,8 +694,8 @@ class Step:
 
     def later_out(self, sp: list[At], site: Callable[..., str], wf: Callable[[str], Any]) -> Place:
         s, e, q, Mq = self.s, self.e, self.q, self.Mq
-        HV = s.NH * s.VH
-        uv = [e.call(self.uv, site("W_UV", "q"), [Read(sp[r], 0, s.NH * s.KVL)], self.heads_of(wf, "w_uv", s.KVL, s.VH)) for r in range(q)]
+        HV = s.mla.NH * s.mla.VH
+        uv = [e.call(self.uv, site("W_UV", "q"), [Read(sp[r], 0, s.mla.NH * s.mla.KVL)], self.heads_of(wf, "w_uv", s.mla.KVL, s.mla.VH)) for r in range(q)]
         oq = self.padded(self.quant[HV], lambda pad: site("fp8_quant"), q, Mq, lambda pad: [[H_] if pad else [Read(uv[0], 0, HV)]])
         z = self.row0()
         return self.wide(self.mm(HV, s.H), site("o_proj"), [Read(oq(z), 0, HV)], [Read(oq(z), HV, HV // 128)], [wf("o_w")], [wf("o_ws")],

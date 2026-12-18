@@ -29,13 +29,12 @@ A circuit record is one JSON object, of ``kind``:
   up to boundary k + 1.
 
 A unit is one call of its template's Definition and a stage-two block; a step's units of one template are in the order
-the engine launches them. The model is φ's description (`engine.profiles.model_description`). Each kernel is the one the
-registered launch runs eagerly at the step's tokens: for a dense decoder its batch-invariant launch at one rank
-(`program.predict.dense_needs.DenseNeeds`), for sparse latent attention `program.predict.step_needs.StepNeeds`, which
-counts what `predict.dsa` writes; or, where the advice's header states
-an engine drafting with its MTP layer over an fp8 cache, the one that served engine runs at the stated rank
-(`program.predict.served_needs.ServedNeeds`: its captured graphs' launches, its prompts' chunks and its draft passes, a
-step it does not count refused in place). The wires are stated for that served engine's steps
+the engine launches them. The model is φ's description (`engine.profiles.model_description`), whose blocks
+`program.predict.served_needs.ServedNeeds` walks.  Each kernel is the one the registered launch runs at the step's tokens:
+where the advice's header states an engine drafting with its MTP layer over an fp8 cache, the one that served engine runs
+at the stated rank (its captured graphs' launches, its prompts' chunks and its draft passes, a step it does not count
+refused in place); else the eager launch, whose sparse latent attention `program.predict.step_needs.StepNeeds` counts (what
+`predict.dsa` writes). The wires are stated for that served engine's steps
 (`program.predict.served_wires.ServedWires`, which says of a step it states none for why not).
 """
 from __future__ import annotations
@@ -44,10 +43,9 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
-from verity_vllm.engine.profiles.model_description import Attention, SparseMLA, describe
+from verity_vllm.engine.profiles.model_description import SparseMLA, describe
 from verity_vllm.engine.step_trace import record_line, sampling_kinds, split
 from verity_vllm.program.predict import served_needs
-from verity_vllm.program.predict.dense_needs import DenseNeeds
 from verity_vllm.program.predict.phi import Phi
 from verity_vllm.program.predict.served_needs import Need
 from verity_vllm.program.predict.served_wires import (
@@ -75,7 +73,6 @@ class Compiler:
         self.advice_bits, self.read_bits = advice_bits, 0
         self._split = True
         self.served: served_needs.ServedNeeds | None = None
-        self.dense: DenseNeeds | None = None
         self.wires: ServedWires | None = None
         self.named: set[str] = set()
         self.prompts: dict[str, int] = {}
@@ -123,24 +120,28 @@ class Compiler:
         """Take the served engine's needs where the advice's header states the engine they count: MTP drafting over an
         fp8 cache at any number of ranks, its CUDA graphs at vLLM's sizes for the stated limits."""
         spec = config.get("speculative")
-        if not isinstance(self.desc.layers[0].attention, SparseMLA) or not self.desc.draft:
+        if not isinstance(spec, Mapping) or spec.get("method") != "mtp":
             return
-        if not isinstance(spec, Mapping) or spec.get("method") != "mtp" or config.get("kv_cache_dtype") != "fp8":
+        if not self.desc.draft:
+            raise served_needs.Unexpressible(f"the advice's header states MTP drafting; {self.desc.model_type} has no draft layer")
+        if config.get("kv_cache_dtype") != "fp8":
             return
         k, tp = int(spec["num_speculative_tokens"]), self.phi.target_profile()
         sizes = served_needs.capture_sizes(k, int(config["max_num_seqs"]), int(config["max_num_batched_tokens"]))
-        ranks = [served_needs.ServedNeeds(self.phi.hf_config, world=self.ranks, rank=r, target=tp, capture_sizes=sizes, k=k)
+        ranks = [served_needs.ServedNeeds(self.desc, world=self.ranks, rank=r, target=tp, capture_sizes=sizes, k=k)
                  for r in range(self.ranks)]
         self.served, self._draft = ranks[int(self.phi.tp["rank"])], None
         self._shard, self._shards = self.served.shard(), [s.shard().id for s in ranks]
         self.wires = ServedWires(self.served, registered_weight_fields(self.phi, str(config["kv_cache_dtype"])))
 
     def _served_step(self, record: Mapping[str, Any], out: list[dict[str, Any]]) -> tuple[Counter[Need], dict[str, Any]]:
-        assert self.served is not None and self.wires is not None
+        assert self.served is not None
         greedy = {rid: kinds[0] == "greedy" for rid, kinds in self.sampling.items()}
         asked = served_needs.step_requests(record, self._previous, self.prompts, greedy)
         launch = self.served.launch(sum(r.rows for r in asked))
         need = self.served.step(asked, launch)
+        if self.wires is None:
+            return need, {"unwired": "the eager launch's wires are not stated"}
         why = self.wires.refusal(asked, launch)
         if why:
             return need, {"unwired": why}
@@ -182,13 +183,11 @@ class Compiler:
             rows = [(rid, int(start or 0), int(n)) for rid, start, n in record["rows"]]
             tokens = sum(n for _, _, n in rows)
             kinds = Counter(k for rid, _, _ in rows for k in self.sampling[rid])
+            if self.served is None and not any(isinstance(layer.attention, SparseMLA) for layer in self.desc.layers):
+                self.served = served_needs.ServedNeeds(self.desc, world=self.ranks, rank=int(self.phi.tp["rank"]),
+                                                       target=self.phi.target_profile())
             if self.served is not None:
                 need, wires = self._served_step(record, out)
-            elif all(isinstance(layer.attention, Attention) for layer in self.desc.layers):
-                if self.dense is None:
-                    self.dense = DenseNeeds(self.desc, self.phi.target_profile(), self.ranks)
-                need = self.dense.step([(start, n) for _, start, n in rows], [self.sampling[rid][0] == "greedy" for rid, _, _ in rows])
-                wires = {"unwired": "the dense decoder's wires are not stated"}
             else:
                 need = self._eager().step(tokens, tokens, [(n, start) for _, start, n in rows], [], len(rows), kinds,
                                        self.flashinfer_sampler)
