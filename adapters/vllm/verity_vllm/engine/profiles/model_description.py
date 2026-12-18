@@ -160,7 +160,7 @@ def describe(hf_config: Mapping[str, Any]) -> ModelDescription:
     """The description of the checkpoint whose `config.json` is ``hf_config``; `Undescribed` for a family or a structure no
     block describes, `KeyError` for a key its family's blocks read and the config lacks."""
     family = FAMILY_FACTS.get(str(hf_config.get("model_type", "")).lower())
-    by = _BY_ARCH.get((family or {}).get("arch"))
+    by = _BY_ARCH.get(str((family or {}).get("arch")))
     if family is None or by is None:
         raise Undescribed(f"model_type {hf_config.get('model_type')!r}: no description of its constructor")
     return by(hf_config, family)
