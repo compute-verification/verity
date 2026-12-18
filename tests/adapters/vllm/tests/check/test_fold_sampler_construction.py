@@ -1,5 +1,5 @@
 """The Match's fold binds the top-p select under the sampler construction the Build's Programs declare (`sampling_event.
-program_sampler_construction`, passed as `pipeline.match --program-dir`), never under the capture target's default alone.
+program_sampler_construction`), never under the capture target's default alone.
 
 A request Program's select is specialised on the registered split count (`GumbelTopPTokenSelect_v2{V,S}`, `registry.topp_words`),
 which has no shared-greedy form: it compares as the plain `GumbelTopPTokenSelect_v1{V}` (`split_selects.as_fold_selects`), so its fold
@@ -94,5 +94,3 @@ def test_a_declared_target_construction_still_holds_without_program_dirs():
     assert _fold_select(V, TokenSelectGumbelTopP(), tp) == bind(SM.GumbelTopPTokenSelect, V=V).id
     with pytest.raises(Refused, match="not one of"):
         with_sampler_construction(_profile(TokenSelectGumbelTopP()), "plain")
-
-

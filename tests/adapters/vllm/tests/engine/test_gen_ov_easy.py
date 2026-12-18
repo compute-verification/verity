@@ -8,12 +8,8 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
-import shlex
-import subprocess
 import sys
 from pathlib import Path
-
-import pytest
 
 from verity_vllm.config import workload_file
 from verity_vllm.definitions.registry import b1
@@ -23,7 +19,6 @@ from verity_vllm.observe.fold.profiles import gen_llama_patterns as GP
 from verity_vllm.observe.fold.profiles import profile_for_case, profile_module_for_case
 from verity_vllm.observe.fold.profiles import vllm_d9105ea80_sm89_eager as BASE
 from verity_vllm.observe.fold.profiles import vllm_d9105ea80_sm89_eager_qwen15 as Q15
-from verity_vllm.pipeline.report import workload_summary
 from verity_vllm.program import model as analytic
 
 L = importlib.import_module("verity_vllm.observe.fold.profiles.derived_LLAMA32_1B")
@@ -198,31 +193,6 @@ def test_workload_file():
     assert ids == q["requests"][0]["prompt_token_ids"] and r["prompt_text"] == q["requests"][0]["prompt_text"]
     assert r["request_id"] != q["requests"][0]["request_id"] and "c0382117ea329cdf" in doc["tokenizer_note"]
     assert "accepted_token_ids" not in r and "accepted_from" not in r and "accepted" not in doc    # the control run is the reference
-    s = workload_summary(str(path))
-    assert s["n_requests"] == 1 and s["prompt_lens"] == [32] and s["max_tokens"] == [16] and s["case"] == "B7"
-
-
-# --- the sealed driver resolves the case to the profile module; the engine arg reaches every GPU stage -----------------------
-
-@pytest.mark.slow
-def test_run_config_dry_run_resolves_b7_and_forwards_the_engine_arg():
-    out = subprocess.run([sys.executable, "-m", "verity_vllm.pipeline.cli", "match", "--case", "B7", "--workload", WORKLOAD, "--out", "/r/RUN",
-                          "--cards-dir", "/r/cards", "--python-gpu", "/pod/py311", "--python-cpu", "/pod/py312", "--checkpoint-dir", "/ck/snap",
-                          "--phase", "all", "--parallel", "8", "--engine-arg", "gpu_memory_utilization=0.95", "--seed", "7", "--dry-run"],
-                         capture_output=True, text=True, cwd=REPO, check=True).stdout
-    cmds = {}
-    for ln in out.splitlines():
-        if ln.startswith("[") and "]" in ln:
-            st, rest = ln[1:].split("]", 1)
-            cmds[st] = shlex.split(rest) if not rest.strip().startswith(("SKIP", "in-process", "write")) else [rest.strip()]
-    assert "snapshot_steps=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]" in out
-    for st in ("capture", "control"):
-        c = cmds[st]
-        assert c[c.index("--case") + 1] == "B7" and "--engine-arg=gpu_memory_utilization=0.95" in c, (st, c)
-    assert "--verify-weights" in cmds["capture"]
-    for st in ("resolve", "fold", "fold_2"):
-        c = cmds[st]
-        assert c[c.index("--profile") + 1] == "derived_B7", (st, c)
 
 
 # ---------------------------------------------------------------------------------------------------------

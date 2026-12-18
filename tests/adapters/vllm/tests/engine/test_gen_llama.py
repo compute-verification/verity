@@ -7,9 +7,6 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
-import shlex
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -212,7 +209,6 @@ def test_qwen05_plain_table_is_self_consistent():
 
 @pytest.mark.parametrize("case", sorted(MODULES))
 def test_workload_file(case):
-    from verity_vllm.pipeline.report import workload_summary
     mod = MODULES[case]
     path = workload_file(REPO / "workloads" / WORKLOADS[case])
     doc = json.loads(path.read_text())
@@ -225,33 +221,6 @@ def test_workload_file(case):
     assert len(ids) == r["prompt_len"] == 32 and r["max_tokens"] == 16 and r["index"] == 0
     assert all(isinstance(t, int) and 0 <= t < mod.C["V"] for t in ids) and len(set(ids)) > 16
     assert "accepted_token_ids" not in r and "accepted_from" not in r and "accepted" not in doc    # the control run is the reference
-    s = workload_summary(str(path))
-    assert s["n_requests"] == 1 and s["prompt_lens"] == [32] and s["max_tokens"] == [16] and s["case"] == case
-
-
-# --- the sealed driver resolves the case to the profile module and the brief's invocation is well-formed ----------------------
-
-@pytest.mark.parametrize("case, module_name", [("LLAMA32_1B", "derived_LLAMA32_1B"), ("QWEN05", "derived_QWEN05")])
-def test_run_config_dry_run_resolves_the_profile_from_the_case(case, module_name):
-    wl = f"workloads/{WORKLOADS[case]}"
-    out = subprocess.run([sys.executable, "-m", "verity_vllm.pipeline.cli", "match", "--case", case, "--workload", wl, "--out", "/r/RUN",
-                          "--cards-dir", "/r/cards", "--python-gpu", "/pod/py311", "--python-cpu", "/pod/py312", "--checkpoint-dir", "/ck/snap",
-                          "--phase", "all", "--parallel", "8", "--seed", "7", "--dry-run"],
-                         capture_output=True, text=True, cwd=REPO, check=True).stdout
-    cmds = {}
-    for ln in out.splitlines():
-        if ln.startswith("[") and "]" in ln:
-            st, rest = ln[1:].split("]", 1)
-            cmds[st] = shlex.split(rest) if not rest.strip().startswith(("SKIP", "in-process", "write")) else [rest.strip()]
-    assert "snapshot_steps=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]" in out       # every step of the 16-token workload
-    capture_cmd = cmds["capture"]
-    assert capture_cmd[capture_cmd.index("--case") + 1] == case and "--verify-weights" in capture_cmd and capture_cmd[capture_cmd.index("--workload") + 1] == wl
-    for st in ("resolve", "fold", "fold_2"):
-        c = cmds[st]
-        assert c[c.index("--profile") + 1] == module_name, (st, c)
-    fold = cmds["fold"]
-    assert fold[fold.index("--persist-dir") + 1] == "/r/RUN"                                        # D85: the frozen candidate files
-    assert f"/r/cards/{case}-{Path(wl).stem}.json" in cmds["gates"][0]
 
 
 # --- the specialization the LLAMA32_1B capture forced: vLLM's tuned sm_89 GEMM tiling for (N,K)=(2048,2048) ------------------

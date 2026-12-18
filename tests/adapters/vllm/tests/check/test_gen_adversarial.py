@@ -11,8 +11,6 @@ from __future__ import annotations
 import pytest
 
 from tests.check import adversarial as G
-from verity_vllm.check import gates
-from verity_vllm.observe.fold.resolver import spec_module
 
 
 @pytest.fixture(scope="module")
@@ -43,22 +41,6 @@ def test_premise_mutating_pattern_is_an_ordinary_pattern(toy):
     r, _ = _mutated(toy, "M01")
     assert r.errors == [] and len(r.instances) == len(toy.genuine.instances)
     assert r.digest != toy.genuine.digest                     # the Program changed
-
-
-# ---------------------------------------------------------------------------------------------------------
-# HOLE-3: "new semantics" are recognised by the SUBSTRING `quarantine` in the body's module.  A Definition authored in
-# any other author-writable module (a new profile module, a bench module) is not a quarantine spec: G4 demands no
-# differential tests and quarantine_lint never sees it.
-# ---------------------------------------------------------------------------------------------------------
-
-
-@pytest.mark.xfail(strict=True, reason="HOLE-3: a Definition outside verity_vllm.definitions.registry that is not under *.quarantine.* is not a quarantine spec for G4")
-def test_hole3_unregistered_definition_outside_quarantine_is_a_quarantine_spec(toy):
-    r, _ = _mutated(toy, "M06")
-    mods = {m["spec"]: spec_module(r.body.nodes[m["node"]].fn) for m in r.instances}
-    baked = {s: m for s, m in mods.items() if s.startswith("AdvBakedOutput")}
-    assert baked and all(not m.startswith("verity_vllm.definitions.registry") for m in baked.values())
-    assert gates.quarantine_specs({"spec_modules": mods, "by_spec": {s: {} for s in mods}}) != []
 
 
 # ---------------------------------------------------------------------------------------------------------

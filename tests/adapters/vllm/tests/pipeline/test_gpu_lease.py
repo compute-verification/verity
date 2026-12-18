@@ -1,9 +1,8 @@
 """A leased Commit (`pipeline.gpu_lease`): only the Commit process holds the GPU, from right before its engine to the end of its last
-run (or its exit, when it still needs the device), under the lease tool; the row and every other child see no CUDA device; a
-single-GPU row's Match holds the lease for its GPU phase only; an unleased row is unchanged."""
+run (or its exit, when it still needs the device), under the lease tool; the row and every other child see no CUDA device; an
+unleased row is unchanged."""
 from __future__ import annotations
 
-import ast
 import json
 import os
 import re
@@ -240,8 +239,6 @@ def test_a_queued_commit_writes_a_heartbeat_to_its_log_until_the_gpu_is_held(tmp
     assert log.read_text().count("waiting for a GPU lease") == 3
 
 
-
-
 PRO = "pleias-350m__bf16__rtxpro6000__tp1__b16__i256__o32__mixed__greedy__bi-eager"
 
 
@@ -259,12 +256,6 @@ def _toolchain(tmp_path: Path) -> tuple[str, str, Path]:
     (tree / "verity_vllm" / "acquire" / "tap.py").write_text("import triton\n\n\n@triton.jit\ndef k(x):\n    pass\n")
     (tree / "verity_vllm" / "row.py").write_text("STAGES = 1\n")
     return str(tmp_path / "venv" / "bin" / "python"), str(tmp_path / "cuda"), tree
-
-
-
-
-
-
 
 
 def _args(**kw):
@@ -420,29 +411,3 @@ def test_after_the_release_torch_sees_no_device():
     finally:
         p.uninstall()
     assert torch.cuda.is_available is was
-
-
-#: A stand-in `match`: a GPU phase takes the lease as `match.main` does, and each run notes its phase, its devices and the lease
-#: locks it holds in ``legs.jsonl``.
-MATCH_LEG = '''import json, os, sys
-from verity_vllm.pipeline import cli, gpu_lease as GL
-args = sys.argv[1:]
-phase = args[args.index("--phase") + 1]
-if phase in ("gpu", "all"):
-    cli.process_settings(os.environ)
-    GL.acquire()
-locks = sum(os.path.realpath("/proc/self/fd/" + f) == {lock!r} for f in os.listdir("/proc/self/fd"))
-with open({legs!r}, "a") as f:
-    f.write(json.dumps({{"phase": phase, "devices": os.environ.get("CUDA_VISIBLE_DEVICES"), "locks": locks}}) + "\\n")
-'''
-
-
-
-
-def test_the_match_takes_its_lease_in_a_gpu_phase_before_its_first_stage():
-    from verity_vllm.pipeline import match as M
-    src = Path(M.__file__).read_text()
-    main = ast.get_source_segment(src, next(n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == "main"))
-    assert main is not None
-    assert main.count("GL.acquire()") == 1 and main.index("GL.acquire()") < main.index("run_stage(")
-    assert re.search(r'if a\.phase in \("gpu", "all"\):\n\s+GL\.acquire\(\)', main)

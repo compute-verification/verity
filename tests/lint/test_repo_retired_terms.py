@@ -394,7 +394,7 @@ OWN_NAMES = {
          "vLLM's workload of record: retired_terms.md's row of \"row\" for a workload keeps \"row of record\" "
          "(`manifests/records.json`) in `adapters/vllm/` until vLLM's workloads move",
          tuple(_vllm(p) for p in (
-             "tests/pipeline/test_circuit_db.py", "tests/pipeline/test_done_source.py", "tests/program/test_compact.py",
+             "tests/pipeline/test_circuit_db.py", "tests/pipeline/test_done_source.py",
              "verity_vllm/config.py", "verity_vllm/pipeline/circuit_db.py", "verity_vllm/pipeline/config_record.py",
              "verity_vllm/pipeline/workload.py"))),
     ),

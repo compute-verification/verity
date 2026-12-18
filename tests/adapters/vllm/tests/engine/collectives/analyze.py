@@ -10,7 +10,7 @@
     python -m tests.engine.collectives.analyze determinism RUN_A RUN_B [--out]       run-to-run: snapshot sha256 of every collective's
                                                                                     operands/results aligned by (rank, step, op, ordinal),
                                                                                     plus every snapshot entry of every step
-    python -m tests.engine.collectives.analyze unsupported RES.json [RES.json ...]   the exact Unsupported list of `resolve_log` outputs
+    python -m tests.engine.collectives.analyze unsupported RES.json [RES.json ...]   the exact Unsupported list of fold resolution reports
 
 `RUN_DIR` is a `tp2_capture` output: `log.rank<r>.jsonl.gz`, `rank<r>/snapshots.json`, `rank<r>/values/<step>/<sha>.bin`.
 """

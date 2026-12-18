@@ -1,5 +1,5 @@
 """`records.global_match`: the global match's document loads as the typed Match result and dumps back to the same JSON; a missing or unknown
-field is refused by name.  A document the checker itself writes is held to the same in `tests/check/test_global_match.py`."""
+field is refused by name."""
 from __future__ import annotations
 
 import copy

@@ -2,15 +2,12 @@
 `target.moe_construction = padded`, the record's six MoE kernels (`vllm.moe_forward*`: topk_softmax -> align -> fused_moe_kernel x2
 -> silu_and_mul -> moe_sum) fold to ONE `MoeFfnFixedL_v1{E,TOPK,VPT,H,I}` Compute per token -- the Definition the frontend's
 `PaddedMoeSumRule` binds, so the global match compares Build and record in one vocabulary.  The construction is selected by the declaration
-(profile hook `with_moe_construction`, run_config `--moe-construction` from the manifest), never inferred from the trace; the
+(profile hook `with_moe_construction`), never inferred from the trace; the
 pairwise (MOE-01) reading's refusals are the padded reading's refusals, verbatim (same pins, same shape checks)."""
 
 from __future__ import annotations
 
 import importlib
-import json
-import sys
-import types
 
 import pytest
 from verity.circuits.defs import bind
@@ -114,7 +111,7 @@ def test_padded_scope_declines_exactly_as_the_pairwise_reading(kw, needle):
     assert pair[0].reason == res[0].reason                                              # the same refusal as the kernel-order router's, verbatim
 
 
-def test_the_construction_is_declared_and_selected_by_name_never_inferred(tmp_path):
+def test_the_construction_is_declared_and_selected_by_name_never_inferred():
     # the profile hook: undeclared / the default = the profile as is; padded swaps the scope pattern and nothing else
     assert OV.with_moe_construction(OV.PROFILE, None) is OV.PROFILE and OV.with_moe_construction(OV.PROFILE, "indexed-read-ordered") is OV.PROFILE
     assert isinstance(OV.PROFILE.patterns[1], MoEFusedExperts) and not isinstance(OV.PROFILE.patterns[1], MoEFusedExpertsPadded)
@@ -124,27 +121,3 @@ def test_the_construction_is_declared_and_selected_by_name_never_inferred(tmp_pa
     assert set(MOE_CONSTRUCTION_PATTERNS) == {"indexed-read", "padded", "indexed-read-ordered"}
     with pytest.raises(ValueError):
         ov_moe_patterns(C, gemm_constexprs={}, gemm_num_sms=1, moe_construction="fixed-slot")
-    # run_config reads the declaration from the row file (engine.target.moe_construction) and validates it by the frontend's table
-    from verity_vllm.pipeline.match_workload import _workload_moe_construction
-    base = {"schema": "x", "requests": [], "sampling": {}}
-    for name, target, want in (("none", None, None), ("pad", {"moe_construction": "padded"}, "padded"), ("ir", {"moe_construction": "indexed-read"}, "indexed-read")):
-        p = tmp_path / f"{name}.json"
-        p.write_text(json.dumps({**base, **({"engine": {"target": target}} if target else {})}))
-        assert _workload_moe_construction(str(p)) == want
-    p = tmp_path / "bad.json"
-    p.write_text(json.dumps({**base, "engine": {"target": {"moe_construction": "MOE-01"}}}))
-    with pytest.raises(SystemExit):
-        _workload_moe_construction(str(p))
-
-
-def test_fold_refuses_a_declared_construction_the_profile_cannot_fold():
-    """A `padded` declaration on a profile without the hook FAILS by name before the log is read: the MOE-01 fold is never a silent stand-in."""
-    from verity_vllm.pipeline.match import fold_summary_result
-    fake = types.ModuleType("verity_vllm.observe.fold.profiles._moe_test_nohook")
-    fake.__dict__.update(PROFILE=OV.PROFILE)
-    sys.modules["verity_vllm.observe.fold.profiles._moe_test_nohook"] = fake
-    try:
-        with pytest.raises(SystemExit, match="with_moe_construction"):
-            fold_summary_result("/nonexistent/log.jsonl.gz", "_moe_test_nohook", moe_construction="padded")
-    finally:
-        del sys.modules["verity_vllm.observe.fold.profiles._moe_test_nohook"]

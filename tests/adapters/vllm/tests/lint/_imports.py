@@ -70,9 +70,8 @@ LIBRARY_PACKAGES = ("verity_vllm",)
 VALUE_CHECK_MODULES = tuple(f"verity_vllm.{m}" for m in (
     "check.replay", "check.oracle_compare", "check.match_oracle", "check.producers"))
 
-#: The verdict and the rules it decides from (the Build gates).
-VERDICT_MODULES = ("verity_vllm.check.verdict", "verity_vllm.check.verdict_names",
-                   "verity_vllm.check.gates", "verity_vllm.check.gate_base", "verity_vllm.check.gate_rules")
+#: The verdict's names.
+VERDICT_MODULES = ("verity_vllm.check.verdict_names",)
 
 
 def layer_of(module: str) -> str:

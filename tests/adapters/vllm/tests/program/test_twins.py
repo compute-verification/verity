@@ -14,7 +14,7 @@ from verity_vllm.definitions.numerics import twins as TW
 
 FAMILIES = sorted(TW.FAMILIES)
 
-# every specialization present in the two logs the sweep covers (resolve_log `by_spec`): SmolLM2-135M (M1) and
+# every specialization present in the two logs the sweep covers: SmolLM2-135M (M1) and
 # Qwen2.5-1.5B (M6) — a twin must claim each (the CAPTURE_BIG test below evaluates M1's for real)
 M1_STATICS = {
     "Gemm_v1": [{"K": 576, "N": 960}, {"K": 576, "N": 576}, {"K": 576, "N": 3072}, {"K": 1536, "N": 576}, {"K": 576, "N": 49152}],

@@ -429,7 +429,7 @@ def _context_on_host(start, sample, sms, cc=(8, 9)):
 def test_gemm_num_sms_is_pinned_to_the_record_target_and_recorded():
     """[X-01] The NUM_SMS pin is the record target's SM count — the device the capture host recorded in the header — so a launch
     showing 142 on a 142-SM host resolves like the profile's own launches on a 128-SM host; the pin choice is counted in the step
-    scratch the fold / resolve_log report from.  The Compute is unchanged (digest semantics)."""
+    scratch the fold reports from.  The Compute is unchanged (digest semantics)."""
     from verity_vllm.observe.fold.patterns import X01_SCRATCH_KEY
     events, start = decode_step(num_sms=142)   # every persistent-GEMM launch of the step ran with the 142-CTA grid
     se = step_events(events)

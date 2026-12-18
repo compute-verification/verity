@@ -77,18 +77,6 @@ PROGRAM_CACHE_ENTRY_SCHEMA = "verity-vllm/program-cache-entry/v1"
 #: a generated workload's plan (`pipeline.workload.SWEEP_SCHEMA`), which `plan` returns; not a row's workload file,
 #: whose id `records.workload.SCHEMA` owns
 GENERATED_WORKLOAD_SCHEMA = "verity-sweep/workload/v1"
-# --- the Match's driver (`verity_vllm.pipeline`)
-#: a Match run's manifest, `run.json`, which `pipeline.match.write_manifest` writes
-MATCH_RUN_SCHEMA = "verity-gen/run/v1"
-#: a Match run's `stages.json`, which `pipeline.match.save_stages` writes
-MATCH_STAGES_SCHEMA = "verity-gen/stages/v1"
-#: the realized Program's `program.json` (`pipeline.match_fold.PROGRAM_SCHEMA`), which `persist_program` writes
-REALIZED_PROGRAM_SCHEMA = "verity-gen/program/v1"
-#: the head of the realized Program's `instances.jsonl` in its record form (`pipeline.match_fold.INSTANCES_SCHEMA`), which
-#: `persist_program` writes
-REALIZED_INSTANCES_SCHEMA = "verity-gen/instances/v1"
-#: the same head in the compact form, operand references as progressions (`pipeline.match_fold.INSTANCES_SCHEMA_V2`)
-REALIZED_INSTANCES_PROGRESSIONS_SCHEMA = "verity-gen/instances/v2"
 
 # --- the row driver (`verity_vllm.pipeline`)
 #: a row's `config_record.json` (`pipeline.config_record.SCHEMA`), which `record` writes
@@ -101,8 +89,6 @@ RECORDS_INDEX_SCHEMA = "verity-vllm/records-index/v1"
 EXPERIMENT_SPEC_SCHEMA = "verity-gen/spec/v1"
 #: a run's `experiment.json` (`pipeline.experiment.EXPERIMENT_SCHEMA`), which `build_experiment` writes
 EXPERIMENT_SCHEMA = "verity-gen/experiment/v1"
-#: the configuration card (`pipeline.report.CARD_SCHEMA`), which `build_card` writes
-CONFIGURATION_CARD_SCHEMA = "verity-gen/card/v1"
 #: one event of a row's `timeline.jsonl` (`pipeline.timeline.SCHEMA`), which `Timeline.event` writes; `report` writes
 #: it with `/report` appended
 TIMELINE_SCHEMA = "verity-sweep/timeline/v1"
@@ -145,12 +131,6 @@ BOUNDARY_LINKAGE_SCHEMA = "verity-sweep/boundary-linkage/v1"
 #: the Commit's token record, `commit/tokens_p<pair>.json` (`check.commit_tokens.CommitTokens.SCHEMA`), which
 #: `commit_tokens_record` writes and `link_to_commit_account` refuses any other than
 COMMIT_TOKENS_SCHEMA = "verity-vllm/commit-tokens/v1"
-#: the gates document, `gates.json` (`check.gates.GATES_SCHEMA`), which `gates_json` writes
-GATES_SCHEMA = "verity-gen/gates/v1"
-#: the fold summary, `fold_summary.json` (`check.gates.FOLD_SUMMARY_SCHEMA`), which `pipeline.match`'s fold writes
-FOLD_SUMMARY_SCHEMA = "verity-gen/fold-summary/v1"
-#: the query-use document, `query_use.json` (`check.gates.QUERY_USE_SCHEMA`); the partition gate refuses any other
-QUERY_USE_SCHEMA = "verity-ir/query-use/v1"
 #: the Commit's comparison with the Match record (`check.oracle_compare.SCHEMA`), which `oracle_compare` writes
 ORACLE_COMPARE_SCHEMA = "verity-sweep/oracle-compare/v1"
 #: the weights of record (`check.weights_of_record.SCHEMA`), which `weights_of_record` writes and `root_of_fields`
