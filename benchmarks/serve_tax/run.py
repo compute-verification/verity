@@ -4,6 +4,7 @@ same requests and seed; then the recorded epoch closed, the blocks asked for mat
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import math
 import os
@@ -152,7 +153,7 @@ def drive(port: int, requests: Sequence[Mapping[str, Any]], concurrency: int) ->
 def launch(arguments: Mapping[str, Any], env: Mapping[str, str], port: int, log: Path, startup_s: float) -> subprocess.Popen:
     argv = [sys.executable, "-m", "vllm.entrypoints.openai.api_server", "--port", str(port), *flags(arguments)]
     server = subprocess.Popen(argv, env=dict(env), stdout=log.open("w"), stderr=subprocess.STDOUT, start_new_session=True)
-    deadline = time.monotonic() + startup_s
+    deadline, unready = time.monotonic() + startup_s, "no answer"
     while time.monotonic() < deadline:
         if server.poll() is not None:
             raise RuntimeError(f"the server exited {server.returncode} before it was ready ({log})")
@@ -160,11 +161,12 @@ def launch(arguments: Mapping[str, Any], env: Mapping[str, str], port: int, log:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as r:
                 if r.status == 200:
                     return server
-        except OSError:
-            pass
+                unready = f"status {r.status}"
+        except OSError as e:
+            unready = str(e)
         time.sleep(1.0)
     stop(server)
-    raise RuntimeError(f"the server was not ready in {startup_s:g} s ({log})")
+    raise RuntimeError(f"the server was not ready in {startup_s:g} s: {unready} ({log})")
 
 
 def stop(server: subprocess.Popen, grace_s: float = 120.0) -> None:
@@ -175,10 +177,8 @@ def stop(server: subprocess.Popen, grace_s: float = 120.0) -> None:
         except subprocess.TimeoutExpired:
             server.kill()
             server.wait()
-    try:
+    with contextlib.suppress(ProcessLookupError):  # the group is already empty when every worker left with the server
         os.killpg(server.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
 
 
 def close(end_epoch: Callable[[], None], step: Callable[[], object], tries: int = 30) -> None:

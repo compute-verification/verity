@@ -34,7 +34,7 @@ key's value (``goal = "vllm/serving-cost-benchmark"``, ``GOAL``); the tree holds
 elsewhere still counts.  A word's other senses aren't counted: by the words about it (``OTHER_SENSES``: a power law,
 nvidia-smi's ``power.draw``, ``AUDIT_CAP``, ``cap_bits``, a memory cap, a compute capability), by the code around it
 (hypothesis's ``draw``), by the file's place (``OWN_CAPS``: PoUS's and PoUB's own caps, a row table's size, the live
-proof block's caps, a PoUW session's cap, Flock's caps, a request's length cap, a logit soft cap) and by the name it
+proof block's caps, a PoUW session's cap, Flock's caps, a logit soft cap) and by the name it
 stands in (``OWN_NAMES``: PoUS's ``Pous.Period``, its responder's ``B2Period`` and a party's ``Attest.Period``).  A key
 a stored record or format still carries is held only in the files its entry of ``HELD_KEYS`` names, where the key stands
 whole (the whole identifier, or for a plain word the whole quoted string); the same key in another file, the word in
@@ -305,25 +305,11 @@ _DOC_TERM = re.compile(rf"(?i:\b(?:(?:wrong|incorrect|isolation|replay){_SPACE}u
 _CODE = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[^\n]*$|(`+)[\s\S]*?(?<!`)\2(?!`)", re.M | re.S)
 
 
-def _vllm(path: str) -> str:
-    """The vLLM adapter's file at ``path`` as it names it: its tests (``tests/...``) are at ``tests/adapters/vllm/tests``."""
-    return f"tests/adapters/vllm/{path}" if path.startswith("tests/") else f"adapters/vllm/{path}"
-
-
-#: the vLLM adapter's files of a request's length cap, its ``max_tokens``, which name no Pearl term: the workload and executed
-#: prefix that declare it, whose ``CAP`` in capitals is the same cap
-REQUEST_CAPS = tuple(_vllm(p) for p in (
-    "verity_vllm/program/workload.py", "verity_vllm/commit/executed_prefix.py", "verity_vllm/commit/served_record.py"))
-#: the vLLM and torch adapters' files of a logit soft cap, which name no Pearl term: the softcapped attention chain's static ``CAP``
-#: (``AttentionSoftcap_v2{...,CAP}``) and the scalar ``cap`` its rules and tests pass
-SOFTCAP_CAPS = tuple(_vllm(p) for p in (
-    "verity_vllm/dispatch/targets.py", "verity_vllm/dispatch/vocab.py",
-    "verity_vllm/program/predict/build.py",
-    "tests/acquire/fa2_attn_oracle.py", "tests/program/test_fa2_softcap.py", "tests/circuits/test_boolean_softcap.py",
-    "tests/circuits/test_registered_value_chains.py",
-    "tests/properties/fa2_softcap_capture_gpu.py")) + ("adapters/torch/verity_torch/frontend/rules/common.py",)
+#: the torch adapter's file of a logit soft cap, which names no Pearl term: the softcapped attention chain's static ``CAP``
+#: (``AttentionSoftcap_v2{...,CAP}``) and the scalar ``cap`` its rules pass
+SOFTCAP_CAPS = ("adapters/torch/verity_torch/frontend/rules/common.py",)
 #: the files whose ``CAP`` and ``CAPS`` in capitals are their own too
-CAPITALS = LIVE_CAPS + REQUEST_CAPS + SOFTCAP_CAPS
+CAPITALS = LIVE_CAPS + SOFTCAP_CAPS
 #: the files whose "cap" is their own, by path prefix, with each reason; Pearl's spellings still count there, and
 #: ``PEARL_CAP`` too outside ``CAPITALS``
 OWN_CAPS = {
@@ -351,7 +337,6 @@ OWN_CAPS = {
     "security/Proofs/Flock/": "Flock's caps in its proofs: the Merkle cap, and its bounds on runs, tables and samples",
     "security/Definitions/Claims/": "the bound on an extractor's reruns that Flock's claims state (`Deploy.cap`, `Arg.cap`)",
     **dict.fromkeys(LIVE_CAPS, "the live proof block's caps, its requests' public `max_tokens`; a session's cap"),
-    **dict.fromkeys(REQUEST_CAPS, "a request's length cap, its `max_tokens`"),
     **dict.fromkeys(SOFTCAP_CAPS, "a logit soft cap, the softcapped attention chain's `CAP`"),
     **dict.fromkeys(("tools/verity/lean/", "tests/tools/verity/lean/", "tests/tools/check/test_lean_"),
                     "the Lean check's caps: the unread ratchet's on an area's wholly unread modules (`unread-caps.json`) "
@@ -388,15 +373,6 @@ OWN_NAMES = {
          "`PeriodRun`), in their two files only: elsewhere `PeriodRun` is compose's and `PeriodSound` PoUW's",
          ("security/Properties/Attest.lean", "security/Proofs/Properties/Pous/MemoryAttester/Attest.lean")),
     ),
-    "row of record": (
-        (r"row[\s_]+of[\s_]+record",
-         "vLLM's workload of record: retired_terms.md's row of \"row\" for a workload keeps \"row of record\" "
-         "(`manifests/records.json`) in `adapters/vllm/` until vLLM's workloads move",
-         tuple(_vllm(p) for p in (
-             "tests/pipeline/test_circuit_db.py", "tests/pipeline/test_done_source.py",
-             "verity_vllm/dispatch/config.py", "verity_vllm/pipeline/circuit_db.py", "verity_vllm/pipeline/config_record.py",
-             "verity_vllm/pipeline/workload.py"))),
-    ),
 }
 OWN_NAME = {term: tuple((re.compile(pattern), files) for pattern, _, files in names)
             for term, names in OWN_NAMES.items()}
@@ -409,10 +385,9 @@ OWN_NAME = {term: tuple((re.compile(pattern), files) for pattern, _, files in na
 #: refused as stale); when an owner writes a new key beside the old one, the entry's reason gets the day the old key stops
 #: being read.  A file's entry in the list falls by its held sites (``--prune``) and never rises for them.
 HELD_KEYS = {
-    "sampled-proofs:*": (("benchmarks/harness/specs/llama31-8b-fp8-1gpu-commit-served.toml",
-                          "tests/benchmarks/harness/test_bench.py", "benchmarks/harness/verity_bench/vllm/commit_arm.py"),
+    "sampled-proofs:*": (("benchmarks/harness/specs/llama31-8b-fp8-1gpu-commit-served.toml",),
                          "a stored run's arm key, vllm's"),
-    "coin_source": (("tests/benchmarks/harness/test_bench.py", "verity/protocols/accounting/compute/pouw/prover/serving/coins/challenger.py",
+    "coin_source": (("verity/protocols/accounting/compute/pouw/prover/serving/coins/challenger.py",
                      "verity/protocols/accounting/compute/pouw/prover/serving/pearl_c/window.py"),
                     "the PoUW commitment's key, compute-accounting's"),
 }
@@ -1097,26 +1072,6 @@ def test_a_session_s_cap_is_its_own_and_pearl_s_other_spellings_there_are_not() 
                                                             (3, "CAP"), *pearl]
 
 
-def test_a_request_s_length_cap_is_its_own_in_capitals_too_and_pearl_s_other_spellings_there_are_not() -> None:
-    """A request's length cap, its ``max_tokens``, in the adapter's continuation, workload and executed-prefix files and
-    their tests, ``CAP`` among them, and by its names anywhere; Pearl's spellings there still count, and so does every
-    "cap" of the same text in a file not listed."""
-    request = ("CAP = D_MAX + 1\n"
-               "return L.lift_request_component(component.fn, (17,), max_tokens=CAP, lag=0, boundary_prefix=BOUNDARY)\n")
-    pearls = "# Pearl's: capOK, Device.cap, an over-cap tile, the cap check\n"
-    pearl = [(3, "capOK"), (3, "Device.cap"), (3, "over-cap"), (3, "cap check")]
-    for path in REQUEST_CAPS:
-        assert Path(ROOT, path).is_file(), f"{path} is gone: move its line of REQUEST_CAPS with it"
-        assert said(request + pearls, path) == pearl
-    assert said(request + pearls, "adapters/vllm/verity_vllm/program/frontend/compile.py") == [(1, "CAP"), (2, "CAP"),
-                                                                                               *pearl]
-    names = ('assert (r1["served_output_len"], r1["executed_prefix_len"], r1["cap_exhausted"], r1["eos_stop"]) == '
-             '(32, 32, True, False)\nmax_tokens_cap: int | None = None  # stopped_before_cap\n')
-    assert said(names, "tests/adapters/vllm/tests/check/test_executed_prefix.py") == []
-    assert said(names + "# the response cap, cap_exhaust\n", "tests/adapters/vllm/tests/check/test_executed_prefix.py") == [
-        (3, "cap"), (3, "cap")]
-
-
 def test_a_logit_soft_cap_is_its_own_in_capitals_too_and_pearl_s_other_spellings_there_are_not() -> None:
     """A logit soft cap, the softcapped attention chain's static ``CAP`` and the scalar ``cap`` its rules and tests pass,
     in the adapter's files of it; Pearl's spellings there still count, and so does every "cap" of the same text in a
@@ -1334,20 +1289,13 @@ def test_network_attestation_s_period_keeps_the_word_and_a_bare_one_does_not() -
     assert period_sites("Period.check, PouwVerifier.Period, NetworkVerifier.Periods") == ["Period", "Period", "Periods"]
 
 
-def test_the_adapter_s_row_of_record_keeps_its_words_only_in_its_files() -> None:
-    """vLLM's "row of record" isn't a site in the adapter's files that name it, and is elsewhere."""
-    text = "the row of record and row_of_record"
-    for f in OWN_NAMES["row of record"][0][2]:
-        assert Path(ROOT, f).is_file(), f"{f} is gone: move its line of OWN_NAMES with it"
-        assert [w.split("'")[1] for _, w in sites(text, f)] == []
-    assert [w.split("'")[1] for _, w in sites(text, "verity/a.py")] == ["row of record", "row_of_record"]
-
-
 ARM_KEYS = ('bound_arm, _control = resolve_arms("sampled-proofs:hm96,stock-fp8")\n'
             'assert build_bound(bound_arm) == ("sampled-proofs:hm96",)\n'
             'live = _pearl_c_gate(Run(exact_y, coin_source="challenger", session=session, pass_index=0))\n')
 RECURSION = "benchmarks/recursion_e2e/"
 HARNESS = "benchmarks/harness/"
+SPEC = HARNESS + "specs/llama31-8b-fp8-1gpu-commit-served.toml"
+CHALLENGER = "verity/protocols/accounting/compute/pouw/prover/serving/coins/challenger.py"
 
 
 def retired(text: str, path: str) -> list[tuple[int, str]]:
@@ -1357,8 +1305,8 @@ def retired(text: str, path: str) -> list[tuple[int, str]]:
 def test_a_held_key_in_a_file_its_entry_doesn_t_name_still_counts() -> None:
     """A key is held only in the files its entry names: in a file beside them, and in a file another key's entry names,
     every site of it counts."""
-    assert retired(ARM_KEYS, HARNESS + "verity_bench/vllm/runner.py") == [(1, "sampled-proofs"), (2, "sampled-proofs")]
-    assert retired(ARM_KEYS, HARNESS + "verity_bench/vllm/commit_arm.py") == [(3, "coin_source")]
+    assert retired(ARM_KEYS, CHALLENGER) == [(1, "sampled-proofs"), (2, "sampled-proofs")]
+    assert retired(ARM_KEYS, SPEC) == [(3, "coin_source")]
     assert retired(ARM_KEYS, "benchmarks/one_stage/run.py") == [(1, "sampled-proofs"), (2, "sampled-proofs"),
                                                                 (3, "coin_source")]
 
@@ -1367,20 +1315,22 @@ def test_the_word_in_prose_or_in_a_new_name_in_a_listed_file_still_counts() -> N
     """In a file its entry names, a key is held only where it stands whole: the bare word, a plain word unquoted or quoted
     with more beside it, another spelling, and a longer name holding the key still count."""
     harness = ('# the coin source, coin_source_v2, c["coin_sources"]; the sampled proofs, "sampled-proofs", sampled-proofs:\n')
-    assert retired(harness, "tests/" + HARNESS + "test_bench.py") == [
-        (1, "coin source"), (1, "coin_source"), (1, "coin_sources"), (1, "sampled proofs"), (1, "sampled-proofs"),
-        (1, "sampled-proofs")]
+    for listed in (CHALLENGER, SPEC):
+        assert retired(harness, listed) == [
+            (1, "coin source"), (1, "coin_source"), (1, "coin_sources"), (1, "sampled proofs"), (1, "sampled-proofs"),
+            (1, "sampled-proofs")]
 
 
 def test_a_held_key_in_a_listed_file_is_not_a_site() -> None:
     """Each key where it stands whole in a file its entry names, quoted or as the identifier it is, in code or in a
     comment; a site beside it on the same line still counts."""
-    assert retired(ARM_KEYS, "tests/" + HARNESS + "test_bench.py") == []
+    arms, coin = ARM_KEYS.rsplit("\n", 2)[0] + "\n", ARM_KEYS.rsplit("\n", 2)[1] + "\n"
+    assert retired(arms, SPEC) == [] and retired(coin, CHALLENGER) == []
     coins = ('check.coins = ({"source": c["coin_source"]} if c.get("coin_source", "in-process") != "in-process"\n'
              "               else {}  # the firewall's coins\n")
-    assert retired(coins, HARNESS + "verity_bench/vllm/runner.py") == [(2, "firewall")]
+    assert retired(coins, CHALLENGER) == [(2, "firewall")]
     assert retired("A protocol arm (`pouw:SCHEME`, SPOT's key, `sampled-proofs:SCHEME`) runs; sampled-proofs alone\n",
-                   HARNESS + "specs/llama31-8b-fp8-1gpu-commit-served.toml") == [(1, "sampled-proofs")]
+                   SPEC) == [(1, "sampled-proofs")]
 
 
 def test_a_held_key_that_no_longer_stands_in_a_file_its_entry_names_is_refused_as_stale() -> None:
