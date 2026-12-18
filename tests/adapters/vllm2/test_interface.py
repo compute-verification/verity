@@ -141,8 +141,8 @@ def engines(monkeypatch: pytest.MonkeyPatch) -> list[Engine]:
     monkeypatch.setattr(M.Dispatch, "of", classmethod(lambda cls, c, m: object()))
     monkeypatch.setattr(M, "Compiler", Compiler)
     monkeypatch.setattr(M, "digest", lambda c: "d" * 128)
-    monkeypatch.setattr(M, "regions", lambda rank: (Region(name=f"r{rank}/w", rank=rank, parameter="w", leaf_bits=16,
-                                                           leaves=4),))
+    monkeypatch.setattr(M, "registered", lambda d, ranks: tuple(
+        Region(name=f"r{rank}/w", rank=rank, parameter="w", leaf_bits=16, leaves=4) for rank in ranks))
     monkeypatch.setattr(M, "required", lambda c: ())
     monkeypatch.setattr(M, "align", align)
     monkeypatch.setattr(M, "instance_values", instance_values)

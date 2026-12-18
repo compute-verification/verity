@@ -14,17 +14,16 @@ from ..model.describe import MLP, Model, MoE, SparseMLA
 from . import single as S
 from .attention import (
     BatchedLinear,
-    IndexerKeys,
-    LatentCache,
-    MlaRope,
+    FusedQ,
+    NormRope,
     RaggedAttention,
     SparseMla,
     SparseMlaIndexer,
 )
 from .collectives import AllGather, AllReduce, AllReduceRmsNorm
-from .kernel import Kernel, Operation
+from .kernel import Kernel, Operation, pins
 from .moe import PersistentLinear, Router, RoutedExperts, SharedExperts, Tile, TritonExperts
-from .sampling import DraftSelect, GreedySample
+from .sampling import DraftSelect, GreedySample, Verify
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -81,9 +80,10 @@ KEYS: tuple[tuple[Operation, str], ...] = (
     (O.EMBEDDING, BF16), (O.RMSNORM, BF16), (O.ADD_RMSNORM, BF16), (O.ACTIVATION, BF16), (O.ADD, BF16),
     (O.ALL_REDUCE, BF16), (O.ALL_REDUCE_RMSNORM, BF16), (O.ALL_GATHER, BF16), (O.DRAFT_NORM, BF16), (O.LOGITS, BF16),
     (O.SAMPLE, "greedy"), (O.SAMPLE, "seeded"), (O.DRAFT_SELECT, "greedy"), (O.LINEAR, BF16), (O.LINEAR, FP8_BLOCK),
-    (O.ROPE, BF16), (O.ATTENTION, BF16), (O.ATTENTION, FP8), (O.BATCHED_LINEAR, BF16), (O.LATENT_CACHE, FP8),
-    (O.INDEXER_KEYS, FP8), (O.ROPE, FP8), (O.INDEXER, FP8), (O.SPARSE_MLA, FP8), (O.LATENT_CACHE, BF16),
-    (O.INDEXER_KEYS, BF16), (O.INDEXER, BF16), (O.SPARSE_MLA, BF16), (O.ROUTER, BF16), (O.ROUTED_EXPERTS, FP8_BLOCK),
+    (O.ACCEPT, "greedy"), (O.ACCEPT, "seeded"),
+    (O.ROPE, BF16), (O.ATTENTION, BF16), (O.ATTENTION, FP8), (O.BATCHED_LINEAR, BF16), (O.NORM_ROPE, FP8),
+    (O.QUERY, FP8), (O.INDEXER, FP8), (O.SPARSE_MLA, FP8), (O.NORM_ROPE, BF16), (O.QUERY, BF16), (O.INDEXER, BF16),
+    (O.SPARSE_MLA, BF16), (O.ROUTER, BF16), (O.ROUTED_EXPERTS, FP8_BLOCK),
     (O.ROUTED_EXPERTS, BF16), (O.SHARED_EXPERTS, FP8_BLOCK), (O.SHARED_EXPERTS, BF16))
 """Every (operation, format) a choice is keyed by; each architecture and mode states a choice for each."""
 
@@ -101,7 +101,8 @@ def _shared(mode: Mode) -> dict[tuple[Operation, str], Kernel | NoKernel]:
     return {(O.EMBEDDING, BF16): S.EMBEDDING, (O.RMSNORM, BF16): rms, (O.ADD_RMSNORM, BF16): add_rms,
             (O.ACTIVATION, BF16): S.SILU_MUL, (O.ADD, BF16): S.ADD, (O.ALL_REDUCE, BF16): AllReduce(),
             (O.ALL_GATHER, BF16): AllGather(), (O.DRAFT_NORM, BF16): S.DRAFT_NORM, (O.SAMPLE, "greedy"): GreedySample(),
-            (O.SAMPLE, "seeded"): SEEDED, (O.DRAFT_SELECT, "greedy"): DraftSelect(), (O.ROPE, BF16): UNLIFTED_GQA,
+            (O.SAMPLE, "seeded"): SEEDED, (O.DRAFT_SELECT, "greedy"): DraftSelect(),
+            (O.ACCEPT, "greedy"): Verify(), (O.ACCEPT, "seeded"): SEEDED, (O.ROPE, BF16): UNLIFTED_GQA,
             (O.ATTENTION, BF16): UNLIFTED_GQA, (O.ATTENTION, FP8): UNLIFTED_GQA}
 
 
@@ -110,7 +111,7 @@ def _blackwell_datacenter(arch: str) -> tuple[Choice, ...]:
     default = {
         **_shared(DEFAULT), (O.LINEAR, BF16): BF16_LINEAR, (O.LOGITS, BF16): BF16_LINEAR, (O.LINEAR, FP8_BLOCK): S.MXF8_LINEAR,
         (O.ALL_REDUCE_RMSNORM, BF16): ALL_REDUCE_RMSNORM, (O.BATCHED_LINEAR, BF16): W_UK_T,
-        (O.LATENT_CACHE, FP8): LatentCache(), (O.INDEXER_KEYS, FP8): IndexerKeys(), (O.ROPE, FP8): MlaRope(),
+        (O.NORM_ROPE, FP8): NormRope(), (O.QUERY, FP8): FusedQ(),
         (O.INDEXER, FP8): SparseMlaIndexer(logits=dsa.DsaMqaLogitsBlackwell),
         (O.SPARSE_MLA, FP8): SparseMla(linear=S.MXF8_LINEAR, batched=W_UV, kv_dot=BlackwellE4m3QmmaDot32,
                                        ragged=RaggedAttention(dot=HopperBF16WgmmaDot16)),
@@ -159,7 +160,7 @@ def _invariant(arch: str, lifted: Mapping[tuple[Operation, str], Kernel],
              (O.ROUTED_EXPERTS, BF16): NoKernel(why="the Triton experts' Definitions are recorded on no other card"),
              **lifted, (O.ALL_REDUCE_RMSNORM, BF16): NoKernel(why="batch invariance turns FlashInfer's fused all-reduce off")}
     for key in KEYS:
-        if key[0] in (O.LATENT_CACHE, O.INDEXER_KEYS, O.INDEXER, O.SPARSE_MLA) or key == (O.ROPE, FP8):
+        if key[0] in (O.NORM_ROPE, O.QUERY, O.INDEXER, O.SPARSE_MLA):
             given[key] = NO_SPARSE_INVARIANT
     return _rows(arch, INVARIANT, given, evidence, UNLIFTED_PERSISTENT)
 
@@ -170,8 +171,8 @@ CHOICES: tuple[Choice, ...] = (*_blackwell_datacenter("sm_103a"), *_blackwell_da
 
 
 def needs(configuration: Configuration, model: Model) -> tuple[tuple[Operation, str], ...]:
-    """Every (operation, format) serving ``model`` on ``configuration`` computes, in first use; seeded sampling is
-    resolved when a step needs it."""
+    """Every (operation, format) serving ``model`` on ``configuration`` computes, in first use; seeded sampling and
+    verification are resolved when a step needs them."""
     weights = model.weights.dtype if model.weights.block is None else f"fp8_block{model.weights.block[0]}"
     kv = configuration.kv_cache_dtype
     out: list[tuple[Operation, str]] = [(O.EMBEDDING, BF16), (O.RMSNORM, BF16), (O.ADD_RMSNORM, BF16)]
@@ -179,9 +180,9 @@ def needs(configuration: Configuration, model: Model) -> tuple[tuple[Operation, 
         a = layer.attention
         out.append((O.LINEAR, weights))
         if isinstance(a, SparseMLA):
-            out += [(O.LATENT_CACHE, kv), (O.BATCHED_LINEAR, BF16), (O.ROPE, kv), (O.SPARSE_MLA, kv)]
+            out += [(O.NORM_ROPE, kv), (O.BATCHED_LINEAR, BF16), (O.QUERY, kv), (O.SPARSE_MLA, kv)]
             if a.indexer.own:
-                out += [(O.LINEAR, BF16), (O.INDEXER_KEYS, kv), (O.INDEXER, kv)]
+                out += [(O.LINEAR, BF16), (O.INDEXER, kv)]
         else:
             out += [(O.ROPE, BF16), (O.ATTENTION, kv)]
         if isinstance(layer.ffn, MoE):
@@ -195,7 +196,7 @@ def needs(configuration: Configuration, model: Model) -> tuple[tuple[Operation, 
     if model.world > 1:
         out += [(O.ALL_REDUCE, BF16), (O.ALL_REDUCE_RMSNORM, BF16), (O.ALL_GATHER, BF16)]
     if configuration.drafting is not None:
-        out += [(O.DRAFT_NORM, BF16), (O.LINEAR, BF16), (O.DRAFT_SELECT, "greedy")]
+        out += [(O.DRAFT_NORM, BF16), (O.LINEAR, BF16), (O.ACCEPT, "greedy"), (O.DRAFT_SELECT, "greedy")]
     return tuple(dict.fromkeys(out))
 
 
@@ -215,6 +216,11 @@ class Dispatch:
         here = {(c.operation, c.format): c.kernel for c in CHOICES
                 if (c.architecture, c.mode) == (configuration.card.arch, configuration.mode)}
         return cls(configuration=configuration, kernels={k: v for k, v in here.items() if not isinstance(v, NoKernel)})
+
+    @property
+    def pins(self) -> frozenset[str]:
+        """Every pin a launch of this configuration's kernels can name, which serving must arm (`recorder.pins.cover`)."""
+        return frozenset().union(*(pins(k) for k in self.kernels.values()))
 
     def kernel(self, operation: Operation, format: str) -> Kernel:
         """Total over what `of` resolved: no card or mode argument, so one step cannot mix two cards' kernels.

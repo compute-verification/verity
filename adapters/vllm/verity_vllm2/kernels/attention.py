@@ -3,9 +3,11 @@ absorption and rope, the indexer, and the attention with its dense prefills."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from typing import ClassVar
 
-from op_circuits.registry import dsa, dsa_ds_mla, dsa_e4m3, dsa_topk_mask, fp8_static, ragged_mha_trtllm
+from op_circuits.registry import dsa, dsa_ds_mla, dsa_e4m3, dsa_norm, dsa_topk_mask, fp8_static, ragged_mha_trtllm
 from op_circuits.registry.boolean_rope import RoPEHeadGptJV2
 from op_circuits.registry.sparse_mla_trtllm import SparseMlaE4m3Trtllm, ctas_kv
 from verity.circuits.defs import FunctionDefinition
@@ -27,11 +29,12 @@ from .kernel import (
     Signature,
     ViewRule,
     Wired,
+    indexes,
     layer,
     relabel,
     tokens,
 )
-from .single import o, p
+from .single import cols, o, p
 
 Q_SCALE = 1.0
 """The query's quantization scale over the fp8 latent cache."""
@@ -47,8 +50,6 @@ TOPK_PIN = "canonical-dsa-topk"
 that write its top-k set in ascending index order."""
 NORM_ROPE = "vllm.models.deepseek_v32.common.kernels._fused_norm_rope_kernel"
 FUSED_Q = "vllm.models.deepseek_v32.nvidia.ops.fused_q_cutedsl.fused_q_cutedsl"
-NORM_ROPE_CONSTANTS: dict[str, int | bool | str] = {"MLA_CACHE_FP8": True, "MLA_CACHE_DS_MLA": False,
-                                                     "INDEX_ROPE_INTERLEAVE": True}
 
 TOKEN, SHARED, WHOLE = Rows.PER_TOKEN, Rows.SHARED, Rows.WHOLE
 PAGED = ViewRule.PAGED
@@ -61,7 +62,7 @@ def _sig(symbol: str, entry: Entry, writes: tuple[str, ...], *, grid: tuple[int,
                      scratch=scratch, hardware_order=order)
 
 
-def _call(definition: FunctionDefinition, statics: dict[str, object], inputs: dict[str, Arg | Wired],
+def _call(definition: FunctionDefinition, statics: dict[str, object], inputs: Mapping[str, Arg | Wired],
           outputs: dict[str, Arg], rows: range | None) -> Call:
     return Call(definition=definition, statics=statics, inputs=inputs, outputs=outputs, rows=rows)
 
@@ -105,34 +106,33 @@ def split(shape: Shape, configuration: Configuration, topk: int) -> Split:
 
 
 @dataclass(frozen=True, kw_only=True)
-class LatentCache:
-    """The latent's norm and rope into the fp8 cache, in the fused norm-and-rope launch."""
+class NormRope:
+    """The fused norm-and-rope launch: the query latent's norm, the key latent's norm and rope into the fp8 cache, and,
+    where the layer indexes in this pass, the indexer key's norm, rope and quantization into its cache."""
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         a = sparse_mla(model, shape, configuration)
-        return (Launch(signature=_sig(NORM_ROPE, Entry.TRITON, ("kv_out_ptr", "mla_cache_ptr"),
-                                      grid=(shape.launch_tokens, 4), constants=NORM_ROPE_CONSTANTS, warps=4), calls=(
-            _call(dsa_ds_mla.DsaLatentRowFp8, {"KVL": a.kv_latent, "R": a.rope, "EPS": model.eps},
-                  {"kv": o("kv_ptr", "x"), "w": p("kv_weight", "kv_a_layernorm.weight"),
-                   "cs": o("kpe_rope_cos_sin_cache_ptr", "rope"), "scale": p("k_scale", "_k_scale")},
-                  {"latent": o("kv_out_ptr", "latent"), "cache": o("mla_cache_ptr", "kv", TOKEN, PAGED)},
-                  range(tokens(shape))),)),)
-
-
-@dataclass(frozen=True, kw_only=True)
-class IndexerKeys:
-    """The indexer's key norm, rope and fp8 quantization into its cache, in the fused norm-and-rope launch."""
-
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        a = sparse_mla(model, shape, configuration)
-        return (Launch(signature=_sig(NORM_ROPE, Entry.TRITON, ("indexer_cache_ptr", "indexer_cache_scale_ptr"),
-                                      grid=(shape.launch_tokens, 4), constants=NORM_ROPE_CONSTANTS, warps=4), calls=(
-            _call(dsa.DsaIndexerKRow, {"D": a.indexer.dim, "ROPE": a.rope, "EPS": a.indexer.eps},
-                  {"k": o("index_k_ptr", "x"), "w": p("index_k_norm_weight", "k_norm.weight"),
-                   "b": p("index_k_norm_bias", "k_norm.bias"), "cs": o("kpe_rope_cos_sin_cache_ptr", "rope")},
-                  {"k": o("indexer_cache_ptr", "keys", TOKEN, PAGED),
-                   "ks": o("indexer_cache_scale_ptr", "key_scales", TOKEN, PAGED)},
-                  range(tokens(shape))),)),)
+        every, ql, w = range(tokens(shape)), a.q_latent, a.kv_latent + a.rope
+        calls = [_call(dsa_norm.DsaRMSNorm, {"N": ql, "EPS": model.eps},
+                       {"x": o("q_c_ptr", "qkv", columns=cols(0, ql)), "w": p("q_rms_norm_w_ptr", "q_a_layernorm.weight")},
+                       {"out": o("q_c_out_ptr", "qa")}, every),
+                 _call(dsa_ds_mla.DsaLatentRowFp8, {"KVL": a.kv_latent, "R": a.rope, "EPS": model.eps},
+                       {"kv": o("kv_ptr", "qkv", columns=cols(ql, w)), "w": p("kv_rms_norm_w_ptr", "kv_a_layernorm.weight"),
+                        "cs": o("kpe_rope_cos_sin_cache_ptr", "rope"), "scale": p("mla_k_scale_ptr", "_k_scale")},
+                       {"latent": o("kv_out_ptr", "latent"), "cache": o("mla_cache_ptr", "kv", TOKEN, PAGED)}, every)]
+        writes = ["q_c_out_ptr", "kv_out_ptr", "kpe_out_ptr", "mla_cache_ptr"]
+        if indexes(layer(model, shape), shape.draft_pass):
+            ix = a.indexer
+            calls.append(_call(dsa.DsaIndexerKRow, {"D": ix.dim, "ROPE": a.rope, "EPS": ix.eps},
+                               {"k": o("index_k_ptr", "wk", columns=cols(0, ix.dim)),
+                                "w": p("index_k_layer_norm_w_ptr", "indexer.k_norm.weight"),
+                                "b": p("index_k_layer_norm_bias_ptr", "indexer.k_norm.bias"),
+                                "cs": o("index_k_rope_cos_sin_cache_ptr", "rope")},
+                               {"k": o("indexer_cache_ptr", "keys", TOKEN, PAGED),
+                                "ks": o("indexer_cache_scale_ptr", "key_scales", TOKEN, PAGED)}, every))
+            writes += ["indexer_cache_ptr", "indexer_cache_scale_ptr"]
+        return (Launch(signature=_sig(NORM_ROPE, Entry.TRITON, tuple(writes), grid=(shape.launch_tokens, 4), warps=4,
+                                      constants={"INDEX_ROPE_INTERLEAVE": a.indexer.interleaved}), calls=tuple(calls)),)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -153,34 +153,41 @@ class BatchedLinear:
 
 
 @dataclass(frozen=True, kw_only=True)
-class MlaRope:
-    """The absorbed query's rope and fp8 quantization, in the fused query launch."""
+class FusedQ:
+    """The fused query launch: the absorbed query's rope and fp8 quantization and, where the layer indexes in this
+    pass, the indexer query's rope and quantization and its head weights."""
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         a = sparse_mla(model, shape, configuration)
-        return (Launch(signature=_sig(FUSED_Q, Entry.PYTHON, ("mqa_output",)), calls=(
-            _call(dsa_e4m3.DsaMqaQCuteDsl, {"NH": a.heads, "NOPE": a.kv_latent, "R": a.rope, "SCALE": Q_SCALE},
-                  {"x": o("ql_nope", "x"), "pe": o("q_pe", "pe"), "cs": o("cos_sin_cache", "rope")},
-                  {"q": o("mqa_output", "y")}, range(tokens(shape))),)),)
+        every, d = range(tokens(shape)), a.nope + a.rope
+        calls = [_call(dsa_e4m3.DsaMqaQCuteDsl, {"NH": a.heads, "NOPE": a.kv_latent, "R": a.rope, "SCALE": Q_SCALE},
+                       {"x": o("ql_nope", "ql"), "pe": o("q_pe", "q", columns=cols(a.nope, a.rope, d, a.heads)),
+                        "cs": o("rope_cache", "rope")}, {"q": o("mqa_output", "mq")}, every)]
+        writes = ["mqa_output"]
+        if indexes(layer(model, shape), shape.draft_pass):
+            ix = a.indexer
+            calls.append(_call(dsa_e4m3.DsaIndexerQCuteDsl, {"H": ix.heads, "D": ix.dim, "ROPE": a.rope},
+                               {"q": o("idx_q", "iq"), "cs": o("idx_rope_cache", "rope"),
+                                "w": o("idx_weights", "wk", columns=cols(ix.dim, ix.heads))},
+                               {"iq": o("idx_q_fp8", "iq_fp8"), "iw": o("idx_weights_out", "iw")}, every))
+            writes += ["idx_q_fp8", "idx_weights_out"]
+        return (Launch(signature=_sig(FUSED_Q, Entry.PYTHON, tuple(writes)), calls=tuple(calls)),)
 
 
 @dataclass(frozen=True, kw_only=True)
 class SparseMlaIndexer:
-    """The indexer: its query's rope and quantization, each token's logits over its keys, and its top-k; for a row
-    past top-k keys, the mask at its size class and the concentrator's settings, which are the selection the attention
-    reads. ``logits`` is the library's DeepGEMM logits Definition for the card."""
+    """The indexer: each token's logits over its keys, and its top-k; for a row past top-k keys, the mask at its size
+    class and the concentrator's settings, which are the selection the attention reads. ``logits`` is the library's
+    DeepGEMM logits Definition for the card."""
 
     logits: FunctionDefinition
+    PINS: ClassVar[tuple[str, ...]] = (TOPK_PIN,)
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         a = sparse_mla(model, shape, configuration)
         ix = a.indexer
         rows = split(shape, configuration, ix.topk)
         b = Builder()
-        q = b.add((Launch(signature=_sig(FUSED_Q, Entry.PYTHON, ("idx_q_fp8", "idx_weights_out")), calls=(
-            _call(dsa_e4m3.DsaIndexerQCuteDsl, {"H": ix.heads, "D": ix.dim, "ROPE": a.rope},
-                  {"q": o("idx_q", "q"), "cs": o("cos_sin_cache", "rope"), "w": o("idx_weights", "weights")},
-                  {"iq": o("idx_q_fp8", "iq"), "iw": o("idx_weights_out", "iw")}, range(tokens(shape))),)),))
         decode, prefill = range(rows.sparse), range(rows.sparse, len(rows.keys))
         for part, (logits, topk) in ((prefill, ("vllm.utils.deep_gemm.fp8_fp4_mqa_logits", "top_k_per_row_prefill")),
                                      (decode, ("vllm.utils.deep_gemm.fp8_fp4_paged_mqa_logits", "persistent_topk"))):
@@ -191,7 +198,7 @@ class SparseMlaIndexer:
             at = len(b.launches)
             b.add((Launch(signature=_sig(logits, Entry.PYTHON, ("logits",)), calls=tuple(
                 _call(self.logits, {"N": rows.keys[t], "H": ix.heads, "D": ix.dim},
-                      {"q": q["iq"], "w": q["iw"], "k": o("kv_cache", "keys", WHOLE, PAGED),
+                      {"q": o("q_fp8", "iq_fp8"), "w": o("weights", "iw"), "k": o("kv_cache", "keys", WHOLE, PAGED),
                        "ks": o("kv_cache_scales", "keys", WHOLE, PAGED)},
                       {"logits": o("logits", "logits")}, range(t, t + 1)) for t in part)),))
             calls: list[Call] = []
@@ -278,7 +285,7 @@ class SparseMla:
                       {"out": o("query", "qr")}, range(n * a.heads)),)),))
             kv = self.linear.launches(replace(dense_shape, features=(a.kv_latent, a.heads * (a.nope + a.v_head))),
                                       model, configuration)
-            kvb = b.add(relabel(kv, "kv_b_proj.", {"x": "kv", "y": "kvb"}))
+            kvb = b.add(relabel(kv, "kv_b_proj.", {"x": "latent", "y": "kvb"}))
             wires = {"q": rot["out"], "k": kvb["out"], "v": kvb["out"]}
             if any(s.start for s in rows.prefills):
                 dq = b.add((Launch(signature=_sig("_C_cache_ops.gather_and_maybe_dequant_cache.default",
@@ -311,7 +318,9 @@ class SparseMla:
             calls.append(_call(SparseMlaE4m3Trtllm, {"T": min(keys, topk), "NS": ns, "NH": a.heads, "DR": a.rope,
                                                      "DV": a.kv_latent, "BN": TILE_KV, "DOT": self.kv_dot,
                                                      "SCALE": a.scale, "OSCALE": K_SCALE},
-                               {"q_nope": o("query", "mq"), "q_rope": o("query", "mq"), "kv": kv},
+                               {"q_nope": o("query", "mq", columns=cols(0, a.kv_latent, latent, a.heads)),
+                                "q_rope": o("query", "mq", columns=cols(a.kv_latent, a.rope, latent, a.heads)),
+                                "kv": kv},
                                {"out": o("out", "attended")}, one))
         return Launch(signature=_sig("flashinfer.decode.trtllm_batch_decode_with_kv_cache_mla", Entry.PYTHON, ("out",),
                                      scratch=("workspace_buffer",)), calls=tuple(calls))

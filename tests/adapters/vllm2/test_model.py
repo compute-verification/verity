@@ -15,7 +15,7 @@ from verity_vllm2.configuration import Checkpoint
 from verity_vllm2.errors import Refused
 from verity_vllm2.model.architectures import ARCHITECTURES
 from verity_vllm2.model.describe import MoE, Model, SparseMLA, describe
-from verity_vllm2.model.weights import parameter, region_of, regions
+from verity_vllm2.model.weights import ScaleLayout, parameter, region_of, regions
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 MODELS: dict[str, Any] = json.loads((FIXTURES / "models.json").read_text())
@@ -66,13 +66,13 @@ def words(m: Model) -> dict[str, Any]:
             "layers": runs, "draft": [] if m.draft is None else [layer(m.draft)]}
 
 
-def by_role(m: Model) -> dict[str, list[int]]:
+def by_role(m: Model, scales: ScaleLayout = ScaleLayout.F32_BLOCKS) -> dict[str, list[int]]:
     """[regions, leaves] by role, as `make_models.py` sums the old weights type."""
     names = [r for r in ARCHITECTURES[m.architecture].parameters if r not in ("layer", "draft")]
     role = {parameter(m, r, layer): r for r in [*names, *(f"draft.{r}" for r in names if m.draft is not None)]
             for r in (r, f"{r}_scales") for layer in (None, *range(len(m.layers) + 1))}
     out: dict[str, list[int]] = defaultdict(lambda: [0, 0])
-    for region in regions(m):
+    for region in regions(m, scales):
         out[role[region.parameter]][0] += 1
         out[role[region.parameter]][1] += region.leaves
     return dict(out)
@@ -87,15 +87,16 @@ def test_describes_as_the_old_description(name: str) -> None:
 @pytest.mark.parametrize("name", ["GLM53.config.json", "LLAMA32_1B.config.json", "OLMOE.config.json",
                                   "PYTHIA160M.config.json", "GEMMA2_2B_FP8.config.json", "QWEN3_30B_A3B_FP8.config.json"])
 def test_regions_have_the_old_layout(name: str) -> None:
-    """At one rank the regions hold, role by role, the old weights type's leaves; the fp8 cache's k scale is a region
-    of every sparse attention layer whatever the KV format."""
+    """At one rank the regions hold, role by role, the old weights type's leaves; the attention's k and q scales are
+    regions of every sparse attention layer whatever the KV format."""
     new = by_role(at(name, 1, 0))
-    new.pop("k_scale", None), new.pop("draft.k_scale", None)
+    for role in ("k_scale", "draft.k_scale", "q_scale", "draft.q_scale"):
+        new.pop(role, None)
     assert new == MODELS[name]["weights"]
 
 
 def test_glm_at_eight_ranks() -> None:
-    """GLM-5.3 at rank 3 of 8 has the old world-8 widths and, but for the scales' card-specific layout, its regions."""
+    """GLM-5.3 at rank 3 of 8 has the old world-8 widths and, its scales in DeepGEMM's UE8M0 rows, its regions."""
     m, old = at("GLM53.config.json", 8, 3), MODELS["GLM53.config.json"]["world8"]
     moe, dense = m.layers[-1].ffn, m.layers[0].ffn
     assert isinstance(moe, MoE) and not isinstance(dense, MoE)
@@ -103,24 +104,24 @@ def test_glm_at_eight_ranks() -> None:
         old["heads"], old["vocab_rows"], old["expert_width"], old["dense_width"], old["shared_width"])
     assert sum(isinstance(x.attention, SparseMLA) and x.attention.indexer.own for x in m.layers) == 21
     assert m.draft is not None and len(m.layers) == 78
-    new = by_role(m)
-    assert {k: v for k, v in new.items() if not k.endswith("_scales")} == {
-        k: v for k, v in old["weights"].items() if not k.endswith("_scales")}
+    new = by_role(m, ScaleLayout.UE8M0_ROWS)
+    new.pop("q_scale"), new.pop("draft.q_scale")
+    assert new == old["weights"]
 
 
 def test_regions_are_named_from_parameters() -> None:
     """Every region is ``r<rank>/`` and vLLM's parameter, one each, the same at every rank but for the prefix, and
     `region_of` finds it."""
     m0, m5 = at("GLM53.config.json", 8, 0), at("GLM53.config.json", 8, 5)
-    r0, r5 = regions(m0), regions(m5)
+    r0, r5 = regions(m0, ScaleLayout.F32_BLOCKS), regions(m5, ScaleLayout.F32_BLOCKS)
     assert len({r.parameter for r in r0}) == len(r0)
     assert [dataclasses.replace(r, name=r.name.removeprefix("r5/"), rank=0) for r in r5] == [
         dataclasses.replace(r, name=r.name.removeprefix("r0/")) for r in r0]
     assert all(r.name == f"r5/{r.parameter}" for r in r5)
-    q = region_of(m5, "model.layers.40.self_attn.q_b_proj.weight")
+    q = region_of(m5, ScaleLayout.F32_BLOCKS, "model.layers.40.self_attn.q_b_proj.weight")
     assert (q.leaf_bits, q.leaves) == (8, 8 * 256 * 2048)
     with pytest.raises(Refused) as e:
-        region_of(m5, "model.layers.40.self_attn.q_proj.weight")
+        region_of(m5, ScaleLayout.F32_BLOCKS, "model.layers.40.self_attn.q_proj.weight")
     assert e.value.reason == "unmapped-parameter"
 
 
@@ -145,6 +146,10 @@ def edited(name: str, **changes: Any) -> bytes:
     ("LLAMA32_1B.config.json", edited("LLAMA32_1B.config.json", rope_scaling={"rope_type": "yarn"}), 1,
      "undescribed-model", "yarn"),
     ("QWEN3_30B_A3B_FP8.config.json", None, 3, "indivisible", "num_attention_heads"),
+    ("GLM53.config.json", edited("GLM53.config.json", index_share_for_mtp_iteration=False), 1, "undescribed-model",
+     "index_share_for_mtp_iteration"),
+    ("QWEN3_30B_A3B.config.json", edited("QWEN3_30B_A3B.config.json", rope_theta=None), 1, "undescribed-model",
+     "rope_theta"),
 ])
 def test_refusals_name_what_is_refused(name: str, data: bytes | None, world: int, reason: str, named: str) -> None:
     """A structure no architecture describes is refused by name, as is a width that does not divide among the ranks."""
@@ -159,3 +164,33 @@ def test_only_the_checkpoints_config_describes() -> None:
     with pytest.raises(Refused) as e:
         describe(config("LLAMA32_1B.config.json"), pin, 1, 0)
     assert e.value.reason == "undescribed-model"
+
+
+def test_scales_are_held_in_the_kernels_layout() -> None:
+    """An FP8 linear's scales are the checkpoint's f32 blocks, or DeepGEMM's UE8M0 rows: a byte a K block for every
+    output row, in whole words."""
+    m = at("GLM53.config.json", 8, 5)
+    name = "model.layers.40.self_attn.q_b_proj.weight_scale_inv"
+    f32, rows = region_of(m, ScaleLayout.F32_BLOCKS, name), region_of(m, ScaleLayout.UE8M0_ROWS, name)
+    assert (f32.leaf_bits, f32.leaves) == (32, 16 * 16) and (rows.leaf_bits, rows.leaves) == (8, 2048 * 16)
+
+
+def test_the_drafter_is_named_as_the_v2_runner_holds_it() -> None:
+    """The draft layer's parameters are the speculator model's own, its attention reads its q scale, and it owns an
+    indexer whatever the skip rule says."""
+    m = at("GLM53.config.json", 8, 0)
+    names = {r.parameter for r in regions(m, ScaleLayout.F32_BLOCKS)}
+    assert {"model.layers.78.enorm.weight", "model.layers.78.shared_head.norm.weight",
+            "model.layers.78.mtp_block.self_attn._q_scale", "model.layers.0.self_attn._q_scale"} <= names
+    assert m.draft is not None and isinstance(m.draft.attention, SparseMLA) and m.draft.attention.indexer.own
+
+
+def test_fp8_blocks_are_vllms_rule() -> None:
+    """An unsplit input (kv_b's latent) and a merged linear's last part need not be whole blocks; an indexers_proj
+    entry, which names no vLLM module, may be listed or not."""
+    data = json.loads(config("GLM53.config.json"))
+    data["kv_lora_rank"] = 448
+    q = data["quantization_config"]
+    q["modules_to_not_convert"] = [x for x in q["modules_to_not_convert"] if "indexers_proj" not in x]
+    assert at("GLM53.config.json", 1, 0, json.dumps(data).encode()).layers[0].attention.kv_latent == 448
+

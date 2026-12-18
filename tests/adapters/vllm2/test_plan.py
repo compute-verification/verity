@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -20,16 +21,21 @@ from verity_vllm2.compiler.plan import (
     Carry,
     Constant,
     Output,
+    Slice,
     StepPlan,
     Tokens,
     Weights,
+    _head,
     plan_step,
+    target_program,
 )
 from verity_vllm2.configuration import Checkpoint, Configuration, load
 from verity_vllm2.errors import Refused
 from verity_vllm2.kernels.kernel import (
     Arg,
     Call,
+    Canonical,
+    Columns,
     Entry,
     Launch,
     Operand,
@@ -39,8 +45,10 @@ from verity_vllm2.kernels.kernel import (
     Shape,
     Signature,
     ViewRule,
+    indexes,
+    layer,
 )
-from verity_vllm2.model.describe import Model, describe
+from verity_vllm2.model.describe import Model, MoE, describe
 
 GLM = Path(__file__).resolve().parent / "fixtures" / "configs" / "GLM53.config.json"
 WORLD = 2
@@ -55,11 +63,11 @@ STAND_INS: dict[Operation, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ..
     O.ALL_REDUCE_RMSNORM: (("x", "residual"), ("weight",), ("y", "residual"), False),
     O.LINEAR: (("x",), ("weight",), ("y",), False),
     O.BATCHED_LINEAR: (("x",), ("W_UK_T",), ("y",), False),
-    O.LATENT_CACHE: (("x", "rope"), ("kv_a_layernorm.weight",), ("kv",), True),
-    O.INDEXER_KEYS: (("x", "rope"), ("k_norm.weight",), ("keys",), True),
-    O.ROPE: (("x", "pe", "rope"), (), ("y",), True),
-    O.INDEXER: (("q", "weights", "rope", "keys"), (), ("selection",), True),
-    O.SPARSE_MLA: (("mq", "kv", "selection"), ("W_UV",), ("o",), True),
+    O.NORM_ROPE: (("qkv", "rope"), ("kv_a_layernorm.weight",), ("qa", "latent", "kv"), True),
+    O.QUERY: (("ql", "q", "rope"), (), ("mq",), True),
+    O.ROPE: (("q", "k", "rope"), (), ("q", "k"), True),
+    O.INDEXER: (("iq_fp8", "iw", "positions", "keys"), (), ("selection",), True),
+    O.SPARSE_MLA: (("mq", "kv", "selection", "latent"), ("W_UV",), ("o",), True),
     O.ROUTER: (("x",), ("weight",), ("y",), False),
     O.SHARED_EXPERTS: (("x",), ("gate_up_proj.weight",), ("y",), False),
     O.ROUTED_EXPERTS: (("x", "router"), ("gate.e_score_correction_bias",), ("y",), False),
@@ -69,8 +77,14 @@ STAND_INS: dict[Operation, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ..
     O.DRAFT_NORM: (("e", "h", "positions"), ("enorm.weight",), ("y",), False),
     O.LOGITS: (("x",), ("weight",), ("y",), False),
     O.SAMPLE: (("logits",), (), ("tokens",), False),
+    O.ACCEPT: (("logits", "drafts"), (), ("tokens",), False),
     O.DRAFT_SELECT: (("logits",), (), ("tokens",), False),
 }
+ORDERED: dict[Operation, Canonical] = {}
+"""The stand-ins whose launches a pin orders."""
+INDEXING: dict[Operation, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    O.NORM_ROPE: (("wk",), ("keys",)), O.QUERY: (("iq", "wk"), ("iq_fp8", "iw"))}
+"""What a fused operation also reads and writes where its layer indexes in the pass."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -79,6 +93,8 @@ class StandIn:
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         reads, params, writes, per_row = STAND_INS[self.operation]
+        if self.operation in INDEXING and indexes(layer(model, shape), shape.draft_pass):
+            reads, writes = reads + INDEXING[self.operation][0], writes + INDEXING[self.operation][1]
 
         def arg(name: str, holds: Operand | Parameter) -> Arg:
             return Arg(argument=name, rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=holds)
@@ -90,7 +106,7 @@ class StandIn:
                            outputs=outputs, rows=range(i, i + 1) if per_row else None)
                       for i in (real if per_row else [0]))
         sig = Signature(symbol=self.operation.value, entry=Entry.DISPATCHER, constants={}, warps=None,
-                        grid=(), writes=(), scratch=(), hardware_order=None)
+                        grid=(), writes=(), scratch=(), hardware_order=ORDERED.get(self.operation))
         return (Launch(signature=sig, calls=calls),)
 
 
@@ -174,18 +190,17 @@ def test_a_layers_operations_in_vllms_order() -> None:
     p = "model.layers.0."
     assert [o for o in ops if o[1].startswith(p)] == [
         ("rmsnorm", p + "input_layernorm"), ("linear", p + "self_attn.fused_qkv_a_proj"),
-        ("linear", p + "self_attn.indexer.wk_weights_proj"), ("rmsnorm", p + "self_attn.q_a_layernorm"),
-        ("latent_cache", p + "self_attn"), ("indexer_keys", p + "self_attn.indexer"),
+        ("linear", p + "self_attn.indexer.wk_weights_proj"), ("norm_rope", p + "self_attn"),
         ("linear", p + "self_attn.q_b_proj"), ("batched_linear", p + "self_attn"),
-        ("linear", p + "self_attn.indexer.wq_b"), ("rope", p + "self_attn"), ("indexer", p + "self_attn.indexer"),
+        ("linear", p + "self_attn.indexer.wq_b"), ("query", p + "self_attn"), ("indexer", p + "self_attn.indexer"),
         ("sparse_mla", p + "self_attn"), ("linear", p + "self_attn.o_proj"),
         ("all_reduce_rmsnorm", p + "post_attention_layernorm"), ("linear", p + "mlp.gate_up_proj"),
         ("activation", p + "mlp.act_fn"), ("linear", p + "mlp.down_proj")]
     p = "model.layers.3."
     assert [o for o in ops if o[1].startswith(p)] == [
         ("all_reduce_rmsnorm", p + "input_layernorm"), ("linear", p + "self_attn.fused_qkv_a_proj"),
-        ("rmsnorm", p + "self_attn.q_a_layernorm"), ("latent_cache", p + "self_attn"),
-        ("linear", p + "self_attn.q_b_proj"), ("batched_linear", p + "self_attn"), ("rope", p + "self_attn"),
+        ("norm_rope", p + "self_attn"),
+        ("linear", p + "self_attn.q_b_proj"), ("batched_linear", p + "self_attn"), ("query", p + "self_attn"),
         ("sparse_mla", p + "self_attn"), ("linear", p + "self_attn.o_proj"),
         ("all_reduce_rmsnorm", p + "post_attention_layernorm"), ("router", p + "mlp.gate"),
         ("shared_experts", p + "mlp.shared_experts"), ("routed_experts", p + "mlp"), ("add", p + "mlp")]
@@ -194,11 +209,24 @@ def test_a_layers_operations_in_vllms_order() -> None:
                         ("sample", "sampler")]
 
 
+def test_a_norm_after_a_block_that_sums_itself_sums_nothing_again() -> None:
+    """An MoE that all-reduces its own output is followed by a norm that only adds it."""
+    def summing(layer: Any) -> Any:
+        f = layer.ffn
+        return dataclasses.replace(layer, ffn=dataclasses.replace(f, shared=0, reduces=True)) if isinstance(f, MoE) else layer
+    model = dataclasses.replace(MODELS[0], layers=tuple(summing(x) for x in MODELS[0].layers))
+    ops = [(o.operation, o.module) for o in target_program(model, C.kv_cache_dtype)]
+    p, q = "model.layers.3.", "model.layers.4."
+    assert ops[ops.index((O.ROUTED_EXPERTS, p + "mlp")) + 1:ops.index((O.ADD_RMSNORM, q + "input_layernorm")) + 1] == [
+        (O.ALL_REDUCE, p + "mlp"), (O.ADD_RMSNORM, q + "input_layernorm")]
+    assert ops[-1] == (O.ADD_RMSNORM, "model.norm")
+
+
 def test_a_decode_reads_the_cache_written_before_it() -> None:
     """In one replay block a decoding row's attention reads its request's positions the prefill wrote, then those this
     step wrote; after a boundary the prefix is carried."""
     m = "model.layers.3.self_attn"
-    assert len(by_module(FIRST, O.LATENT_CACHE, m)[0].launch.calls) == 7
+    assert len(by_module(FIRST, O.NORM_ROPE, m)[0].launch.calls) == 7
     kv = by_module(SECOND, O.SPARSE_MLA, m)[0].sources[1]["in_kv"]  # request 0's second row, at position 5
     assert [(x.call.step, x.port) for x in kv] == [(0, "out_kv")] * 4 + [(1, "out_kv")] * 2
     third = dataclasses.replace(DECODE, step=2, spans=(A.Span(request=0, start=6, length=3),), accepted={0: 0})
@@ -221,7 +249,7 @@ def test_tokens_flow_from_the_sampler_and_the_drafts() -> None:
 
 def test_rotary_rows_and_weights_are_registered_regions() -> None:
     """Parameters and the rotary table's rows read are regions named from vLLM's parameters at the rank."""
-    latent = by_module(FIRST, O.LATENT_CACHE, "model.layers.0.self_attn", rank=1)[0]
+    latent = by_module(FIRST, O.NORM_ROPE, "model.layers.0.self_attn", rank=1)[0]
     rope = latent.sources[2]["in_rope"]
     assert rope == (Weights(region="r1/model.layers.0.self_attn.rotary_emb.cos_sin_cache", rows=rope[0].rows),)
     assert latent.sources[0]["w_kv_a_layernorm.weight"] == (
@@ -307,10 +335,66 @@ def test_the_compiler_refuses_advice_past_its_cap_and_a_circuit_before_the_close
 def test_the_digest_covers_the_compilers_source_and_its_configuration() -> None:
     d = epoch.digest(C)
     assert len(d) == 128 and d == epoch.digest(C) and d != epoch.digest(dataclasses.replace(C, world=4))
-    sources = {str(p.relative_to(epoch.PACKAGE)) for p in epoch._closure(Path(epoch.__file__).resolve())}
-    assert {"compiler/plan.py", "compiler/circuit.py", "kernels/dispatch.py", "model/describe.py"} <= sources
+    sources = set(epoch._closure(Path(epoch.__file__).resolve()))
+    assert {"compiler/plan.py", "compiler/circuit.py", "kernels/dispatch.py", "model/describe.py",
+            "op_circuits.registry.dsa", "op_circuits.registry.spec", "verity.circuits.defs"} <= sources
 
 
 def test_stand_ins_cover_every_operation() -> None:
     assert set(STAND_INS) == set(Operation) - {O.ATTENTION, O.ADD_RMSNORM}
 
+
+def test_a_launch_ordered_by_a_pin_serving_did_not_arm_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A hardware-decided order a kernel states canonical by a pin is planned only where the header lists it armed."""
+    monkeypatch.setitem(ORDERED, O.ADD, Canonical(pin="p"))
+    records: list[A.Record] = [REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL]
+    armed = epoch.Compiler(C, D, MODELS, (), 1 << 20)
+    for r in [header(C, pins=("p",)), *records]:
+        armed.feed(r)
+    unarmed = epoch.Compiler(C, D, MODELS, (), 1 << 20)
+    with pytest.raises(Refused) as e:
+        for r in [header(C), *records]:
+            unarmed.feed(r)
+    assert e.value.reason == "pin-missing" and "'p'" in e.value.detail
+
+
+
+def first_draft(plan: StepPlan, port: str, operation: Operation = O.EMBEDDING) -> Any:
+    launches = plan.launches[0]
+    head = next(i for i, p in enumerate(launches) if p.operation in (O.SAMPLE, O.ACCEPT))
+    return next(p for p in launches[head:] if p.operation is operation).sources[0][port]
+
+
+def test_a_verifying_step_accepts_drafts_and_its_first_draft_pass_leaves_rejected_rows_as_advice() -> None:
+    """vLLM writes no token or position for a row past the accepted ones: the buffers' old values are advice."""
+    rejected = dataclasses.replace(DECODE, accepted={0: 0, 1: 2})
+    plan, _ = plan_step(D, MODELS, REQUESTS, rejected, 0, AFTER_FIRST)
+    assert O.ACCEPT in {p.operation for p in plan.launches[0]} and O.SAMPLE not in {p.operation for p in plan.launches[0]}
+    assert first_draft(plan, "in_tokens")[1] == Advised(rows=2)
+    assert first_draft(plan, "in_positions", O.DRAFT_NORM)[1] == Advised(rows=2)
+
+
+def test_a_prefill_chunk_before_the_last_drafts_from_its_next_prompt_token() -> None:
+    long = {**REQUESTS, 0: dataclasses.replace(REQUESTS[0], prompt_tokens=10)}
+    plan, after = plan_step(D, MODELS, long, PREFILL, 0, EMPTY)
+    assert first_draft(plan, "in_tokens")[0] == Tokens(request=0, rows=Slice(start=1, stop=5))
+    assert 4 not in after.tokens.get((0, 0), {})
+
+
+def test_logits_past_the_vocabulary_are_cut() -> None:
+    data = json.dumps(json.loads(GLM.read_bytes()) | {"vocab_size": 154881}).encode()
+    pin = dataclasses.replace(C.checkpoint, config_sha512=hashlib.sha512(data).hexdigest())
+    model = describe(data, pin, C.world, 0)
+    read = _head(model, O.SAMPLE, "greedy")[-1].reads["logits"]
+    assert model.vocab_rows * C.world > model.vocab and read.columns == Columns(offset=0, width=model.vocab, stride=model.vocab, count=1)
+
+
+def test_a_prefix_cache_hit_on_another_requests_rows_is_refused() -> None:
+    late = A.Arrive(request=2, before_step=1, prompt_tokens=4, sampling=A.Sampling.GREEDY, seed=None)
+    hit = A.Step(step=1, spans=(A.Span(request=2, start=2, length=2),), cached={2: 2}, preempted=(), launch_tokens=2,
+                 accepted={})
+    compiler = epoch.Compiler(C, D, MODELS, (), 1 << 20)
+    with pytest.raises(Refused) as e:
+        for r in [header(C), REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL, late, hit]:
+            compiler.feed(r)
+    assert e.value.reason == "unsupplied" and "request 2" in e.value.detail

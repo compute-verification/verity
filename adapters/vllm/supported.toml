@@ -7,10 +7,10 @@ mode = "default"
 world = 8
 kv_cache_dtype = "fp8"
 capture_sizes = [
-  6, 12, 18, 24, 36, 42, 48, 60, 66, 72, 84, 90, 96, 108, 114, 120, 132, 138, 144, 156, 162, 168, 180, 186, 192, 204,
-  210, 216, 228, 234, 240, 252, 258, 276, 288, 306, 324, 336, 354, 372, 384, 402, 420, 432, 450, 468, 480, 498, 516,
-  528, 546, 564, 576, 594, 612, 624, 642, 660, 672, 690, 708, 720, 738, 756, 768, 786, 804, 816, 834, 852, 864, 882,
-  900, 912, 930, 948, 960, 978, 996, 1008,
+  1, 2, 4, 6, 8, 12, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176,
+  184, 192, 200, 208, 216, 224, 232, 240, 248, 256, 272, 288, 304, 320, 336, 352, 368, 384, 400, 416, 432, 448, 464,
+  480, 496, 512, 528, 544, 560, 576, 592, 608, 624, 640, 656, 672, 688, 704, 720, 736, 752, 768, 784, 800, 816, 832,
+  848, 864, 880, 896, 912, 928, 944, 960, 976, 992, 1008, 1024,
 ]
 evidence = []
 
@@ -24,7 +24,7 @@ vllm = "d9105ea8001e0a6d77a96327d17515bb5791fb36"
 
 [glm53-fp8-b300-tp8-mtp5.build.libraries]
 torch = "2.13.0+cu129"
-flashinfer = "0.6.18"
+flashinfer-python = "0.6.18"
 
 [glm53-fp8-b300-tp8-mtp5.drafting]
 method = "mtp"
@@ -35,10 +35,14 @@ async_scheduling = true
 enable_prefix_caching = true
 max_num_seqs = 1024
 max_num_batched_tokens = 16384
+max_num_scheduled_tokens = 16384
+block_size = 32
+cudagraph_metrics = true
+compilation_config = { mode = "NONE", cudagraph_mode = "PIECEWISE" }
 
 [glm53-fp8-b300-tp8-mtp5.environment]
 VLLM_USE_V2_MODEL_RUNNER = "1"
 VLLM_ENABLE_V1_MULTIPROCESSING = "0"
 VLLM_USE_FLASHINFER_SAMPLER = "0"
 VLLM_DISABLE_SHARED_EXPERTS_STREAM = "1"
-TORCHINDUCTOR_DYNAMIC_SCALE_RBLOCK = "0"
+VLLM_USE_BREAKABLE_CUDAGRAPH = "1"

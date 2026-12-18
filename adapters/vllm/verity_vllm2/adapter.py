@@ -16,12 +16,12 @@ from verity.commitments.periods.interface import Circuit
 from .advice import Arrive, Boundary, Close, Finish, Header, Record, Step, parse
 from .compiler.circuit import Instance, ReplayBlock
 from .compiler.epoch import Compiler, digest
-from .compiler.plan import CallId
+from .compiler.plan import CallId, registered
 from .configuration import Configuration
 from .errors import Refused
 from .kernels.dispatch import Dispatch
 from .model.describe import describe
-from .model.weights import Region, regions
+from .model.weights import Region
 from .recorder.boundary import read_boundary, read_rows
 from .recorder.pins import required
 from .replay.align import align
@@ -64,7 +64,7 @@ class Adapter:
     @property
     def registration_inputs(self) -> RegistrationInputs:
         return RegistrationInputs(compiler=digest(self._configuration), advice_bits=self._advice_bits,
-                                  regions=tuple(r for model in self._models for r in regions(model)))
+                                  regions=registered(self._dispatch, self._models))
 
     def begin_epoch(self) -> Epoch:
         """The epoch serving records next: the first in the store not asked to stop. Refused ``epoch-open`` while
@@ -74,7 +74,7 @@ class Adapter:
         n = 0
         while (self._store / str(n) / "stop").exists():
             n += 1
-        compiler = Compiler(self._configuration, self._dispatch, self._models, required(self._configuration),
+        compiler = Compiler(self._configuration, self._dispatch, self._models, required(self._configuration.build.vllm),
                             self._advice_bits)
         self._last = Epoch(Layout(self._store / str(n)), Layout(self._store / str(n + 1)), self._configuration,
                            compiler, self._second_engine)

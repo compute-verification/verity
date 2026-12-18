@@ -4,7 +4,6 @@ device, pins and settings; and a boundary's index and rows read back as they wer
 
 from __future__ import annotations
 
-import dataclasses
 import struct
 import sys
 import tomllib
@@ -82,8 +81,8 @@ def test_a_site_imported_later_is_wrapped_at_its_import(sites: ModuleType) -> No
 def test_every_pin_and_recorder_role_has_one_site_at_the_supported_build() -> None:
     keys = [(s.build, s.role) for s in H.SITES]
     assert len(keys) == len(set(keys))
-    assert set(P.required(CONFIGURATION)) == {p.name for p in P.PINS}
-    for role in (*T._SCHEDULER_ROLES, "engine-core-init", "engine-core-step", "engine-core-step-batch-queue",
+    assert set(P.required(CONFIGURATION.build.vllm)) == {p.name for p in P.PINS}
+    for role in (*T._SCHEDULER_ROLES, "engine-core-add-request", "engine-core-step", "engine-core-step-batch-queue",
                  "block-pool-new-blocks"):
         assert H.site(CONFIGURATION.build.vllm, role).kind == "around"
 
@@ -122,6 +121,11 @@ def output(new: dict[str, int], cached: dict[str, int], scheduled: dict[str, int
               preempted_req_ids=None, scheduled_spec_decode_tokens=drafts or {})
 
 
+def ran(req_ids: list[str], sampled: list[list[int]], padded: int = 8, mode: str = "CUDAGraphMode.PIECEWISE") -> NS:
+    return NS(req_ids=req_ids, sampled_token_ids=sampled,
+              cudagraph_stats=NS(num_padded_tokens=padded, runtime_mode=mode))
+
+
 def emitted(*outs: tuple[str, list[int], int | None]) -> dict[int, NS]:
     return {0: NS(outputs=[NS(request_id=r, new_token_ids=t, finish_reason=f) for r, t, f in outs])}
 
@@ -142,9 +146,9 @@ def test_scheduler_calls_become_advice_that_reads_back(tmp_path: Path) -> None:
     s.add(s, request("a", [5, 6, 7]))
     s.add(s, request("b", [8, 9], temperature=0.7, seed=3))
     o = s.schedule(s, output({"a": 0, "b": 1}, {}, {"a": 3, "b": 1}))
-    s.update(s, o, NS(req_ids=["b", "a"], sampled_token_ids=[[1], [2]]), emitted(("a", [11], None), ("b", [12], 0)))
+    s.update(s, o, ran(["b", "a"], [[1], [2]]), emitted(("a", [11], None), ("b", [12], 0)))
     o = s.schedule(s, output({}, {"a": 3}, {"a": 1}))
-    s.update(s, o, NS(req_ids=["a"], sampled_token_ids=[[3]]), emitted(("a", [13], None)))
+    s.update(s, o, ran(["a"], [[3]], padded=1), emitted(("a", [13], None)))
     s.finish(s, ["a"], None, [NS(request_id="a", get_finished_reason=lambda: 2)])
     trace.close()
     out.close()
@@ -155,7 +159,7 @@ def test_scheduler_calls_become_advice_that_reads_back(tmp_path: Path) -> None:
         A.Step(step=0, spans=(A.Span(request=1, start=1, length=1), A.Span(request=0, start=0, length=3)),
                cached={1: 1}, preempted=(), launch_tokens=8, accepted={}),
         A.Finish(request=1, after_step=0, reason="stop"),
-        A.Step(step=1, spans=(A.Span(request=0, start=3, length=1),), cached={}, preempted=(), launch_tokens=8,
+        A.Step(step=1, spans=(A.Span(request=0, start=3, length=1),), cached={}, preempted=(), launch_tokens=1,
                accepted={}),
         A.Finish(request=0, after_step=1, reason="abort"),
         A.Close(before_step=2)]
@@ -179,22 +183,22 @@ def test_rows_outside_the_model_runners_order_are_refused(tmp_path: Path) -> Non
     s.add(s, request("b", [2]))
     o = s.schedule(s, output({"a": 0, "b": 0}, {}, {"a": 1, "b": 1}))
     with pytest.raises(Refused, match="advice-malformed: step 0"):
-        s.update(s, o, NS(req_ids=["a"], sampled_token_ids=[[1]]), emitted())
+        s.update(s, o, ran(["a"], [[1]]), emitted())
 
 
 def test_a_step_scheduled_before_drafts_were_checked_starts_at_the_accepted_count(tmp_path: Path) -> None:
-    """Under async scheduling the scheduler counts every draft token of the step in flight as accepted; a span past
-    the prompt verifies drafts, and accepted all it sampled but one."""
+    """Under async scheduling the scheduler counts every draft token of the step in flight as accepted; a span
+    scheduled with drafts verifies them, and accepted all it sampled but one."""
     layout, out, trace = epoch(tmp_path, C.Drafting(method="mtp", tokens=3))
     s = Scheduler(trace)
     trace.scheduler = s
     s.add(s, request("a", [1, 2]))
     o0 = s.schedule(s, output({"a": 0}, {}, {"a": 2}))
     o1 = s.schedule(s, output({}, {"a": 2}, {"a": 4}, drafts={"a": [0, 0, 0]}))
-    o2 = s.schedule(s, output({}, {"a": 6}, {"a": 4}))
-    s.update(s, o0, NS(req_ids=["a"], sampled_token_ids=[[1]]), emitted(("a", [1], None)))
-    s.update(s, o1, NS(req_ids=["a"], sampled_token_ids=[[1, 2]]), emitted(("a", [1, 2], None)))
-    s.update(s, o2, NS(req_ids=["a"], sampled_token_ids=[[1]]), emitted(("a", [3], None)))
+    o2 = s.schedule(s, output({}, {"a": 6}, {"a": 4}, drafts={"a": [0, 0, 0]}))
+    s.update(s, o0, ran(["a"], [[1]]), emitted(("a", [1], None)))
+    s.update(s, o1, ran(["a"], [[1, 2]]), emitted(("a", [1, 2], None)))
+    s.update(s, o2, ran(["a"], [[1]]), emitted(("a", [3], None)))
     trace.close()
     out.close()
     steps = [r for r in map(lambda x: A.parse(x + b"\n"), layout.advice.read_bytes().splitlines()) if isinstance(r, A.Step)]
@@ -203,24 +207,65 @@ def test_a_step_scheduled_before_drafts_were_checked_starts_at_the_accepted_coun
 
 
 def test_the_header_states_the_devices_pins_and_settings() -> None:
+    """The real configuration, as a stand-in engine core serving it reports itself, is served."""
     c = CONFIGURATION
     major, minor = int(c.card.arch[3:-2]), int(c.card.arch[-2])
-    facts = [(r, c.card.drivers[0], major, minor, c.card.sms, tuple(P.required(c))) for r in reversed(range(c.world))]
-    engine = {**c.engine, "block_size": 64, "enable_prefix_caching": True}
+    pins = P.required(c.build.vllm)
+    facts = [(r, c.card.drivers[0], major, minor, c.card.sms, pins) for r in reversed(range(c.world))]
+    e, mode = c.engine, NS(name=c.engine["compilation_config"]["mode"])  # type: ignore[index]
     core = NS(scheduler=None, model_executor=NS(collective_rpc=lambda f, args: facts), vllm_config=NS(
         speculative_config=NS(method="mtp", num_speculative_tokens=c.drafting.tokens) if c.drafting else None,
-        compilation_config=NS(cudagraph_mode=NS(name="FULL_AND_PIECEWISE"), cudagraph_capture_sizes=c.capture_sizes),
-        scheduler_config=NS(max_num_seqs=engine["max_num_seqs"], max_num_batched_tokens=engine["max_num_batched_tokens"],
-                            async_scheduling=engine["async_scheduling"]),
-        cache_config=NS(block_size=64, enable_prefix_caching=True, cache_dtype="fp8_e4m3"),
-        model_config=NS(dtype="torch.bfloat16")))
+        compilation_config=NS(mode=mode, cudagraph_mode=NS(name=e["compilation_config"]["cudagraph_mode"]),  # type: ignore[index]
+                              cudagraph_capture_sizes=list(reversed(c.capture_sizes))),
+        scheduler_config=NS(max_num_seqs=e["max_num_seqs"], max_num_batched_tokens=e["max_num_batched_tokens"],
+                            max_num_scheduled_tokens=e["max_num_scheduled_tokens"],
+                            async_scheduling=e["async_scheduling"]),
+        cache_config=NS(block_size=e["block_size"], enable_prefix_caching=e["enable_prefix_caching"], cache_dtype="fp8"),
+        observability_config=NS(cudagraph_metrics=e["cudagraph_metrics"]), model_config=NS(dtype="torch.bfloat16")))
     environ = {**c.environment, "HOME": "/root"}
-    got = T.header(c, core, environ, {"vllm": c.build.vllm, **c.build.libraries})  # type: ignore[arg-type]
-    assert got.pins == P.required(c) and "HOME" not in got.environment and len(got.devices) == c.world
-    A.served(got, dataclasses.replace(c, engine=engine), P.required(c))
+    built = {"vllm": c.build.vllm, **c.build.libraries}
+    got = T.header(c, core, environ, built)  # type: ignore[arg-type]
+    assert got.pins == pins and "HOME" not in got.environment and len(got.devices) == c.world
+    A.served(A.parse(A.write(got)), c, pins)  # type: ignore[arg-type]
     with pytest.raises(Refused, match="setting-mismatch"):
-        A.served(T.header(c, core, {**environ, "NCCL_ALGO": "Ring"}, {"vllm": c.build.vllm, **c.build.libraries}),
-                 dataclasses.replace(c, engine=engine), ())
+        A.served(T.header(c, core, {**environ, "NCCL_ALGO": "Ring"}, built), c, ())  # type: ignore[arg-type]
+    for dtype in ("fp8_e5m2", "fp8_ds_mla"):
+        core.vllm_config.cache_config.cache_dtype = dtype
+        with pytest.raises(Refused, match=f"setting-mismatch: KV cache {dtype}"):
+            T.header(c, core, environ, built)  # type: ignore[arg-type]
+    with pytest.raises(Refused, match="setting-mismatch: VLLM_BATCH_INVARIANT='01'"):
+        T._mode({"VLLM_BATCH_INVARIANT": "01"})
+
+
+def test_records_made_while_a_step_is_in_flight_follow_its_record(tmp_path: Path) -> None:
+    """Under async scheduling an arrival or an abort while a step runs is written after that step's record, in the
+    order the compiler reads them; a finish inside the update is the update's."""
+    layout, out, trace = epoch(tmp_path)
+    s = Scheduler(trace)
+    trace.scheduler = s
+    s.add(s, request("a", [1]))
+    o0 = s.schedule(s, output({"a": 0}, {}, {"a": 1}))
+    s.add(s, request("b", [2]))
+    s.finish(s, ["a"], None, [NS(request_id="a", get_finished_reason=lambda: 2)])
+    s.update(s, o0, ran(["a"], [[7]]), emitted())  # vLLM emits nothing for a request it no longer holds
+    trace.close()
+    out.close()
+    kinds = [(type(r).__name__, getattr(r, "request", None))
+             for r in map(lambda x: A.parse(x + b"\n"), layout.advice.read_bytes().splitlines())]
+    assert kinds[1:] == [("Arrive", 0), ("Step", None), ("Arrive", 1), ("Finish", 0), ("Close", None)]
+
+
+def test_a_step_without_its_launch_size_or_under_a_full_graph_is_refused(tmp_path: Path) -> None:
+    _, _, trace = epoch(tmp_path)
+    s = Scheduler(trace)
+    trace.scheduler = s
+    s.add(s, request("a", [1]))
+    o = s.schedule(s, output({"a": 0}, {}, {"a": 1}))
+    with pytest.raises(Refused, match="setting-mismatch: step 0 ran a CUDAGraphMode.FULL CUDA graph"):
+        s.update(s, o, ran(["a"], [[1]], mode="CUDAGraphMode.FULL"), emitted())
+    o = s.schedule(s, output({"a": 0}, {}, {"a": 1}))
+    with pytest.raises(Refused, match="no launch size"):
+        s.update(s, o, NS(req_ids=["a"], sampled_token_ids=[[1]], cudagraph_stats=None), emitted())
 
 
 def test_a_boundary_reads_back_as_it_was_copied_out(tmp_path: Path) -> None:
@@ -248,3 +293,26 @@ def test_the_plugins_setting_is_refused_by_name(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv(plugin.ENV, '{"configuration": "x", "store": "/s"}')
     with pytest.raises(Refused, match="configuration-malformed"):
         plugin.register()
+
+
+def test_a_pin_a_kernel_names_that_serving_cannot_arm_is_refused() -> None:
+    build = CONFIGURATION.build.vllm
+    P.cover(build, P.required(build))
+    with pytest.raises(Refused, match="pin-missing: kernels name nccl-algorithm"):
+        P.cover(build, ("nccl-algorithm", *P.required(build)))
+
+
+def test_a_finish_inside_the_update_is_written_once(tmp_path: Path) -> None:
+    layout, out, trace = epoch(tmp_path)
+    s = Scheduler(trace)
+    trace.scheduler = s
+    s.update = T.scheduler_wrappers(lambda _: trace)["scheduler-update-from-output"](
+        lambda sched, o, runner, outs: (s.finish(s, ["a"], None, [NS(request_id="a", get_finished_reason=lambda: 1)]),
+                                        outs)[1])
+    s.add(s, request("a", [1]))
+    o = s.schedule(s, output({"a": 0}, {}, {"a": 1}))
+    s.update(s, o, ran(["a"], [[7]]), emitted(("a", [7], 1)))
+    trace.close()
+    out.close()
+    records = [A.parse(x + b"\n") for x in layout.advice.read_bytes().splitlines()]
+    assert [r for r in records if isinstance(r, A.Finish)] == [A.Finish(request=0, after_step=0, reason="length")]

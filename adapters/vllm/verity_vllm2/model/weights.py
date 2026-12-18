@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import enum
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal
@@ -11,6 +12,14 @@ from .architectures import ARCHITECTURES
 from .describe import MLP, Attention, Layer, Model, MoE, SparseMLA, expert_block
 
 Bits = Literal[8, 16, 32]
+
+
+class ScaleLayout(enum.Enum):
+    """How the loaded model holds an FP8 linear's weight scales: the checkpoint's f32 blocks, or, after DeepGEMM's
+    relayout, one row of UE8M0 bytes an output row, a block's byte a K block, padded to whole 32-bit words."""
+
+    F32_BLOCKS = "f32_blocks"
+    UE8M0_ROWS = "ue8m0_rows"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -32,15 +41,18 @@ def _cdiv(a: int, b: int) -> int:
 class _Walk:
     """Yields (role, layer, leaf_bits, leaves) for every region of a model, in a fixed order."""
 
-    def __init__(self, model: Model) -> None:
-        self.model = model
+    def __init__(self, model: Model, scales: ScaleLayout) -> None:
+        self.model, self.scales = model, scales
         self.block = model.weights.block[0] if model.weights.block else 0
 
     def linear(self, role: str, layer: int | None, rows: int, cols: int,
                quantized: bool = True) -> Iterator[tuple[str, int | None, Bits, int]]:
         if self.block and quantized:
             yield role, layer, 8, rows * cols
-            yield role + "_scales", layer, 32, _cdiv(rows, self.block) * (cols // self.block)
+            if self.scales is ScaleLayout.UE8M0_ROWS:
+                yield role + "_scales", layer, 8, rows * 4 * _cdiv(_cdiv(cols, self.block), 4)
+            else:
+                yield role + "_scales", layer, 32, _cdiv(rows, self.block) * _cdiv(cols, self.block)
         else:
             yield role, layer, 16, rows * cols
 
@@ -80,7 +92,7 @@ class _Walk:
             # vLLM dequantizes kv_b into storage of its own at load; unquantized, the two are views of kv_b
             yield from (("w_uk_t", i, 16, a.heads * a.nope * a.kv_latent), ("w_uv", i, 16, a.heads * a.kv_latent * a.v_head))
         yield from self.linear("o", i, h, a.heads * a.v_head)
-        yield "k_scale", i, 32, 1
+        yield from (("k_scale", i, 32, 1), ("q_scale", i, 32, 1))
         x = a.indexer
         if x.own:
             yield from self.linear("index_wq_b", i, x.heads * x.dim, a.q_latent)
@@ -155,16 +167,17 @@ def parameter(model: Model, role: str, layer: int | None) -> str:
     return name + "_scale_inv" if role.endswith("_scales") else name
 
 
-def regions(model: Model) -> tuple[Region, ...]:
-    """Every region of ``model``'s rank, in a fixed order; the same for every epoch."""
+def regions(model: Model, scales: ScaleLayout) -> tuple[Region, ...]:
+    """Every region of ``model``'s rank, in a fixed order, its FP8 linears' scales in ``scales``, the layout of the
+    kernel the configuration dispatches; the same for every epoch."""
     return tuple(Region(name=f"r{model.rank}/{p}", rank=model.rank, parameter=p, leaf_bits=bits, leaves=leaves)
                  for p, bits, leaves in ((parameter(model, role, layer), bits, leaves)
-                                         for role, layer, bits, leaves in _Walk(model)))
+                                         for role, layer, bits, leaves in _Walk(model, scales)))
 
 
-def region_of(model: Model, vllm_parameter: str) -> Region:
+def region_of(model: Model, scales: ScaleLayout, vllm_parameter: str) -> Region:
     """The region vLLM's parameter ``vllm_parameter`` is read from. Refused ``unmapped-parameter``."""
-    for region in regions(model):
+    for region in regions(model, scales):
         if region.parameter == vllm_parameter:
             return region
     raise Refused("unmapped-parameter", vllm_parameter)

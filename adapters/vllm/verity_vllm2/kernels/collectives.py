@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import ClassVar
 
 from op_circuits.registry import b1_tp2
 from op_circuits.registry import tp_allreduce as AR
@@ -50,6 +51,8 @@ class AllReduce:
     """A rank's launch of the sum over ranks of its tokens' rows; the slices it receives from other ranks are wired by
     the plan, not computed here."""
 
+    PINS: ClassVar[tuple[str, ...]] = (COLLECTIVE_PIN,)
+
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         world = _world(model, "an all-reduce")
         f = b1_tp2.all_reduce(world, model.hidden)
@@ -65,6 +68,7 @@ class AllReduceRmsNorm:
     shot and cluster read from the library's captures of the card at the rows. Past them, the all-reduce, then
     ``add_norm`` (the fused add and norm) at the launch."""
 
+    PINS: ClassVar[tuple[str, ...]] = (COLLECTIVE_PIN,)
     add_norm: Kernel
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
@@ -91,6 +95,8 @@ class AllReduceRmsNorm:
 @dataclass(frozen=True, kw_only=True)
 class AllGather:
     """A rank's launch of the gather of every rank's slice of the logits' rows."""
+
+    PINS: ClassVar[tuple[str, ...]] = (COLLECTIVE_PIN,)
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         world = _world(model, "an all-gather")

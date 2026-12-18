@@ -12,9 +12,11 @@ from verity.circuits.defs import FunctionDefinition
 from ..configuration import Configuration
 from ..errors import Refused
 from ..model.describe import Model
+from ..model.weights import ScaleLayout
 from .kernel import (
     Arg,
     Chosen,
+    Columns,
     Entry,
     Held,
     Joined,
@@ -23,7 +25,6 @@ from .kernel import (
     Over,
     Parameter,
     Rows,
-    ScaleLayout,
     Shape,
     Signature,
     Single,
@@ -45,9 +46,13 @@ def sig(symbol: str, entry: Entry, *, writes: tuple[str, ...], constants: Mappin
                      scratch=scratch, hardware_order=None)
 
 
-def o(argument: str, name: str, rows: Rows = TOKEN, view: ViewRule = ROW) -> Arg:
-    """Argument ``argument`` holding the operation's operand ``name``."""
-    return Arg(argument=argument, rows=rows, view=view, holds=Operand(name=name))
+def o(argument: str, name: str, rows: Rows = TOKEN, view: ViewRule = ROW, columns: Columns | None = None) -> Arg:
+    """Argument ``argument`` holding the operation's operand ``name``, or its ``columns``."""
+    return Arg(argument=argument, rows=rows, view=view, holds=Operand(name=name, columns=columns))
+
+
+def cols(offset: int, width: int, stride: int = 0, count: int = 1) -> Columns:
+    return Columns(offset=offset, width=width, stride=stride or width, count=count)
 
 
 def p(argument: str, name: str, view: ViewRule = FLAT) -> Arg:

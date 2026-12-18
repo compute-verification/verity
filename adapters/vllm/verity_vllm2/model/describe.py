@@ -230,7 +230,8 @@ def _weights(r: _Reader, moe: bool) -> WeightFormat:
     kept = q.get("modules_to_not_convert") or []
     if not isinstance(kept, list):
         _refuse(f"modules_to_not_convert {kept!r}")
-    allowed = ("lm_head", "embed_tokens", "norm", "norm.bias", "e_score_correction_bias", *r.arch.unquantized)
+    allowed = ("lm_head", "embed_tokens", "norm", "norm.bias", "e_score_correction_bias", *r.arch.unquantized,
+               *r.arch.unbuilt)
     mixed = [m for m in kept if not (isinstance(m, str) and (m.endswith(allowed) or (moe and m.endswith("mlp.gate"))))]
     if mixed:
         _refuse(f"modules_to_not_convert keeps linears unquantized: {mixed[:3]}")
@@ -287,8 +288,8 @@ def _gqa(r: _Reader, world: int) -> Mapping[int, Attention]:
 
 
 def _sparse_mla(r: _Reader, world: int, layers: int) -> Mapping[int, SparseMLA]:
-    freq, offset = r.integer("index_freq"), r.integer("index_offset")
-    own = {layer: max(layer - offset + 1, 0) % freq == 0 for layer in range(layers)}
+    freq, offset, n = r.integer("index_freq"), r.integer("index_offset"), r.integer("layers")
+    own = {layer: layer >= n or max(layer - offset + 1, 0) % freq == 0 for layer in range(layers)}
     stated = r.get("indexer_types")
     if isinstance(stated, list) and [kind == "full" for kind in stated[:r.integer("layers")]] != [
             own[layer] for layer in range(r.integer("layers"))]:
@@ -344,6 +345,8 @@ def describe(config_json: bytes, checkpoint: Checkpoint, world: int, rank: int) 
     draft_layers = r.integer("draft_layers") if "draft_layers" in arch.keys else 0
     if draft_layers > 1:
         _refuse(f"{draft_layers} draft layers")
+    if draft_layers and not r.flag("index_share"):
+        _refuse("index_share_for_mtp_iteration unset: later draft passes would run their own indexer")
     attentions: Mapping[int, Attention | SparseMLA] = (
         _sparse_mla(r, world, n + draft_layers) if arch.attention == "sparse_mla" else _gqa(r, world))
     first_moe = n if arch.ffn == "mlp" else 0 if arch.ffn == "moe" else r.integer("dense_layers")
@@ -358,7 +361,9 @@ def describe(config_json: bytes, checkpoint: Checkpoint, world: int, rank: int) 
 
     weights = _weights(r, moe is not None)
     if weights.block is not None:
-        _fp8_divides(weights.block[0], r, attentions[0], mlp, moe)
+        _fp8_divides(weights.block[0], world, attentions[0], mlp, moe)
+        if moe is not None:
+            expert_block(weights.block[0], moe.width, r.integer("hidden"))
     vocab = r.integer("vocab")
     final = r.number("final_softcap") if "final_softcap" in arch.keys else 0.0
     return Model(architecture=arch.model_type, vocab=vocab, hidden=r.integer("hidden"),
@@ -368,20 +373,30 @@ def describe(config_json: bytes, checkpoint: Checkpoint, world: int, rank: int) 
                  logit_softcap=final or None, rope=_rope(r, attentions[0]), weights=weights, world=world, rank=rank)
 
 
-def _fp8_divides(block: int, r: _Reader, attention: Attention | SparseMLA, mlp: MLP | None, moe: MoE | None) -> None:
-    """vLLM's FP8 linear needs each input width at the rank to be a whole number of blocks."""
-    widths = {"hidden_size": r.integer("hidden")}
+def _fp8_divides(block: int, world: int, attention: Attention | SparseMLA, mlp: MLP | None, moe: MoE | None) -> None:
+    """vLLM's FP8 block rule: a row-split linear's input at the rank, and each output part of a column-split linear, or
+    of a merged unsplit one but its last, is a whole number of blocks."""
+    split = world > 1
+    rows: dict[str, int] = {}
+    parts: dict[str, tuple[int, ...]] = {}
     if isinstance(attention, SparseMLA):
-        widths |= {"q_lora_rank": attention.q_latent, "kv_lora_rank": attention.kv_latent,
-                   "the heads' values": attention.heads * attention.v_head}
+        a = attention
+        rows["o_proj"] = a.heads * a.v_head
+        parts["fused_qkv_a_proj"] = (a.q_latent, a.kv_latent + a.rope)
+        if split:
+            parts |= {"q_b_proj": (a.heads * (a.nope + a.rope),), "kv_b_proj": (a.heads * (a.nope + a.v_head),)}
     else:
-        widths["the heads' width"] = attention.heads * attention.head_dim
+        rows["o_proj"] = attention.heads * attention.head_dim
+        parts["qkv_proj"] = (attention.heads * attention.head_dim, *(2 * (attention.kv_heads * attention.head_dim,)))
     if mlp is not None:
-        widths["intermediate_size at the rank"] = mlp.width
+        rows["down_proj"] = mlp.width
+        parts["gate_up_proj"] = (mlp.width, mlp.width) if mlp.gated else (mlp.width,)
     if moe is not None and moe.shared:
-        widths["the shared experts' width at the rank"] = moe.width * moe.shared
-    for what, width in widths.items():
+        rows["shared_experts.down_proj"] = moe.width * moe.shared
+        parts["shared_experts.gate_up_proj"] = (moe.width * moe.shared,) * 2
+    checked = [(f"{name}'s input at the rank", width) for name, width in rows.items() if split]
+    checked += [(f"{name}'s output part", width) for name, sizes in parts.items()
+                for width in (sizes if split and name != "fused_qkv_a_proj" else sizes[:-1])]
+    for what, width in checked:
         if width % block:
             raise Refused("indivisible", f"{what} = {width} is not a whole number of FP8 blocks of {block}")
-    if moe is not None:
-        expert_block(block, moe.width, r.integer("hidden"))

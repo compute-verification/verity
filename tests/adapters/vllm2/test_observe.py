@@ -98,3 +98,13 @@ def test_a_missing_site_is_refused_before_anything_is_wrapped(fixture: types.Mod
     with pytest.raises(Refused, match="hook-site-missing"):
         Observer(BUILD, 0, ()).__enter__()
     assert fixture.forward is original
+
+
+def test_a_triton_run_without_grid_and_warmup_is_refused(fixture: types.ModuleType,
+                                                         monkeypatch: pytest.MonkeyPatch) -> None:
+    import verity_vllm2.replay.observe as O
+
+    fixture.Jit = type("Jit", (), {"run": lambda self, *args, **kwargs: None})
+    monkeypatch.setattr(O, "TRITON", (MODULE, "Jit.run"))
+    with pytest.raises(Refused, match="hook-site-missing: .*takes no grid and warmup"):
+        Observer(BUILD, 0, ()).__enter__()

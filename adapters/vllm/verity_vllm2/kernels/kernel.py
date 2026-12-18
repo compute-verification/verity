@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import enum
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, is_dataclass, replace
 from typing import Protocol
 
 from verity.circuits.defs import FunctionDefinition, StaticValue
@@ -12,7 +12,8 @@ from verity.circuits.defs import FunctionDefinition, StaticValue
 from ..advice import Span
 from ..configuration import Configuration
 from ..errors import Refused
-from ..model.describe import Layer, Model
+from ..model.describe import Layer, Model, SparseMLA
+from ..model.weights import ScaleLayout
 
 
 class Operation(enum.Enum):
@@ -25,9 +26,9 @@ class Operation(enum.Enum):
     BATCHED_LINEAR = "batched_linear"
     ROPE = "rope"
     ATTENTION = "attention"
-    LATENT_CACHE = "latent_cache"
+    NORM_ROPE = "norm_rope"
+    QUERY = "query"
     SPARSE_MLA = "sparse_mla"
-    INDEXER_KEYS = "indexer_keys"
     INDEXER = "indexer"
     ROUTER = "router"
     ROUTED_EXPERTS = "routed_experts"
@@ -40,6 +41,7 @@ class Operation(enum.Enum):
     DRAFT_NORM = "draft_norm"
     LOGITS = "logits"
     SAMPLE = "sample"
+    ACCEPT = "accept"
     DRAFT_SELECT = "draft_select"
 
 
@@ -76,13 +78,6 @@ class Canonical:
 
 
 @dataclass(frozen=True, kw_only=True)
-class AsAdvice:
-    """A hardware-decided order left as the hardware chose it, charged as ``bits`` bits of advice a launch."""
-
-    bits: int
-
-
-@dataclass(frozen=True, kw_only=True)
 class Signature:
     """What one launch must show: ``constants`` its compile-time arguments, ``grid`` its grid (``()`` for a
     dispatcher op or a Python entry), ``writes`` the arguments it writes, ``scratch`` those it uses as workspace, and
@@ -95,14 +90,26 @@ class Signature:
     grid: tuple[int, ...]
     writes: tuple[str, ...]
     scratch: tuple[str, ...]
-    hardware_order: Canonical | AsAdvice | None
+    hardware_order: Canonical | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class Columns:
+    """Within each row, ``count`` runs of ``width`` elements, ``stride`` apart, from element ``offset``."""
+
+    offset: int
+    width: int
+    stride: int
+    count: int
 
 
 @dataclass(frozen=True, kw_only=True)
 class Operand:
-    """An operation's input or output by its name in `OPERANDS`, which the plan wires between operations."""
+    """An operation's input or output by name, which the plan wires between operations: whole, or its ``columns``
+    where a port reads a column cut of it."""
 
     name: str
+    columns: Columns | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -185,6 +192,17 @@ class Kernel(Protocol):
         ...
 
 
+def pins(kernel: Kernel) -> frozenset[str]:
+    """Every pin ``kernel``'s launches can name in a `Canonical` order: its class's ``PINS``, with the pins of each kernel
+    it holds in a field. A `Chosen` kernel's choices are a function's, so a pinned kernel is never one of them."""
+    named = set(getattr(kernel, "PINS", ()))
+    held: list[str] = [f.name for f in fields(kernel)] if is_dataclass(kernel) else []
+    for name in held:
+        value = getattr(kernel, name)
+        named.update(*(pins(v) for v in (value if isinstance(value, tuple) else (value,)) if hasattr(v, "launches")))
+    return frozenset(named)
+
+
 class Over(enum.Enum):
     """The rows a one-launch kernel's call is applied to: every row of the launch, padding included; the step's tokens;
     one a request; or one call over whole values."""
@@ -229,13 +247,6 @@ class Chosen:
         return self.choose(shape, model, configuration).launches(shape, model, configuration)
 
 
-class ScaleLayout(enum.Enum):
-    """How the loader holds an FP8 linear's weight scales: the checkpoint's f32 blocks, or UE8M0 byte rows."""
-
-    F32_BLOCKS = "f32_blocks"
-    UE8M0_ROWS = "ue8m0_rows"
-
-
 @dataclass(frozen=True, kw_only=True)
 class Held:
     """A kernel whose FP8 linears read their weight scales (each role's ``<role>_scales`` region) in ``scales``; a kernel
@@ -257,7 +268,7 @@ class Joined:
     wires: tuple[Mapping[str, tuple[int, str]], ...]
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        built, outs = Builder(), []
+        built, outs = Builder(), list[dict[str, Wired]]()
         for part, wires in zip(self.parts, self.wires, strict=True):
             outs.append(built.add(part.launches(shape, model, configuration),
                                   {n: outs[j][p] for n, (j, p) in wires.items()}))
@@ -292,6 +303,13 @@ def layer(model: Model, shape: Shape) -> Layer:
     raise Refused("no-kernel", f"layer {shape.layer} of a model of {len(model.layers)} layers")
 
 
+def indexes(at: Layer, draft_pass: int) -> bool:
+    """Whether a sparse-attention layer runs its own indexer in this pass: a layer that owns one does in the target
+    pass and the first draft pass; later draft passes read the first pass's selection."""
+    a = at.attention
+    return isinstance(a, SparseMLA) and a.indexer.own and draft_pass <= 1
+
+
 class Builder:
     """One prediction's launches as they are appended, each part's inputs wired to earlier parts' outputs."""
 
@@ -321,12 +339,11 @@ def _shift(v: Arg | Wired, base: int) -> Arg | Wired:
 def relabel(launches: tuple[Launch, ...], prefix: str, operands: Mapping[str, str]) -> tuple[Launch, ...]:
     """``launches`` of a kernel run inside another: each parameter read under the submodule ``prefix``, each operand
     renamed by ``operands``."""
-    def arg(a: Arg | Wired) -> Arg | Wired:
-        if isinstance(a, Wired):
-            return a
+    def arg(a: Arg) -> Arg:
         if isinstance(a.holds, Parameter):
             return replace(a, holds=Parameter(name=prefix + a.holds.name))
-        return replace(a, holds=Operand(name=operands.get(a.holds.name, a.holds.name)))
-    return tuple(replace(launch, calls=tuple(replace(c, inputs={n: arg(v) for n, v in c.inputs.items()},
+        return replace(a, holds=replace(a.holds, name=operands.get(a.holds.name, a.holds.name)))
+    return tuple(replace(launch, calls=tuple(replace(c, inputs={n: v if isinstance(v, Wired) else arg(v)
+                                                                for n, v in c.inputs.items()},
                                                      outputs={n: arg(v) for n, v in c.outputs.items()})
                                              for c in launch.calls)) for launch in launches)
