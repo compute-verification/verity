@@ -344,7 +344,9 @@ def evaluate_many(ms: list[dict], operands: Any, run: Any, batch_bytes: int) -> 
     def flush() -> None:
         try:
             got = [{"ok": tw} for tw in run([ms[i] for i, _ in held], [x for _, x in held])]
-        except Exception:  # noqa: BLE001 - each Call again alone, so an error is its own Call's
+        except Exception as e:  # noqa: BLE001 - each Call again alone, so an error is its own Call's
+            logger.warning("%d Calls of %s evaluated together raised %s: each again alone", len(held), ms[0]["_spec"].id,
+                           f"{type(e).__name__}: {str(e)[:200]}")
             got = []
             for i, x in held:
                 try:
