@@ -38,6 +38,13 @@ def record_device(ctx: StepContext) -> str | None:
     return target_of_header(header).device_name
 
 
+def pin_device(ctx: StepContext) -> str | None:
+    """The device whose cuBLAS route pin a launch of the record reads: the Build's (`cublas_default.active_device_name`), else the
+    record's (`record_device`); None where neither names one."""
+    from verity_vllm.dispatch.cublas_default import active_device_name
+    return active_device_name() or record_device(ctx)
+
+
 def vocab_kind(ctx: StepContext, role: str, **statics):
     """The Definition the record target's vocabulary binds the Build's `role` to at `statics`: the Build's `ctx.kind`, so a Compute
     over it is the Build's Call."""

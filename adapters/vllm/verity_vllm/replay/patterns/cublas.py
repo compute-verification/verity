@@ -26,7 +26,7 @@ from verity_vllm.replay.patterns.resolutions import (
 )
 from verity_vllm.replay.patterns.target import (
     _targets,
-    record_device,
+    pin_device,
     target_of,
     vocab_kind,
 )
@@ -51,7 +51,6 @@ class CublasLinear:
         if tp.batch_invariant or _targets().recognized(tp, "cublas", "linear", "bf16") is not None:
             return None
         from op_circuits.registry import bf16_gemm_check
-        from verity_vllm.dispatch.cublas_default import active_device_name
 
         a = bound_args(node)
         x, w, bias = a.get("input", a.get("arg0")), a.get("weight", a.get("arg1")), a.get("bias", a.get("arg2"))
@@ -69,8 +68,10 @@ class CublasLinear:
         roots = ctx.roots_of(w)
         if not any(r.role == "weight" for r in roots):
             return unsupported(node, "the linear's weight is not a checkpoint parameter (weight Root)", w=repr(w))
+        if (device := pin_device(ctx)) is None:
+            return unsupported(node, "the record names no device, whose cuBLAS route pin the linear reads")
         try:
-            route = bf16_gemm_check.default_cublas_route("linear", M, K, N, active_device_name() or record_device(ctx))
+            route = bf16_gemm_check.default_cublas_route("linear", M, K, N, device)
         except KeyError as e:
             return unsupported(node, f"no cuBLAS route pin of the record's device: {e}")
         if route is None:
@@ -120,7 +121,12 @@ class CublasMmF32Out:
         roots = [r for r in ctx.roots_of(w) if r.role == "weight"]
         if not roots:
             return unsupported(node, "the mm's weight is not a checkpoint parameter (weight Root)", w=repr(w))
-        route = f32out_route(tp, M, K, N)
+        if (device := pin_device(ctx)) is None:
+            return unsupported(node, "the record names no device, whose cuBLAS route pin the mm reads")
+        try:
+            route = f32out_route(tp, M, K, N, device)
+        except KeyError as e:
+            return unsupported(node, f"no cuBLAS route pin of the record's device: {e}")
         if isinstance(route, str):
             return unsupported(node, route)
         _phase, role, statics = route

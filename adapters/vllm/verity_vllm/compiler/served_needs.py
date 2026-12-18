@@ -588,10 +588,14 @@ class ServedNeeds:
                        Need("sparse-mla", what, why, "at other statics"), 1)]
 
     def _cublas(self, M: int, K: int, N: int, phase: str = "linear") -> Need:
-        """cuBLAS's bf16 GEMM of M rows at the route the device pin names (`patterns.cublas`); refused where it names none."""
+        """cuBLAS's bf16 GEMM of M rows at the route the target's card's device pin names (`patterns.cublas`); refused where the
+        target names no card or its pin names no route."""
         from op_circuits.registry.bf16_gemm_check import (
             default_cublas_route,
         )
+        if self.tp.device_name is None:
+            return Need("cublas-bf16-gemm", _id(f"cublas-{phase}", K=K, N=N, M=M), "the target names no card, whose device pin the route is",
+                        "at other statics")
         try:
             route = default_cublas_route(phase, M, K, N, self.tp.device_name)
         except KeyError as e:

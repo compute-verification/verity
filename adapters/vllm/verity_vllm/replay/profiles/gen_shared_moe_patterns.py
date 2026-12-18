@@ -60,6 +60,7 @@ from verity_vllm.replay.patterns import (
     find_descendants,
     is_row_major,
     op_name,
+    pin_device,
     target_of,
     triton_name,
     unsupported,
@@ -250,7 +251,7 @@ def scope_gate(node: TreeNode, ctx: StepContext, gate: TreeNode | None, before: 
     if wname is None or w is None or w.shape != (E, H) or w.dtype != "bfloat16" or not is_row_major(w):
         return unsupported(node, f"the gate weight is not a bf16 [E,H] weight Root (<gate>.weight beside the {router} weight)", w=repr(w),
                            beside=beside)
-    got = gate_spec(H, E, M, tier) if gate_spec is not None else served_gate_spec(target_of(ctx), H, E, M, tier)
+    got = gate_spec(H, E, M, tier) if gate_spec is not None else served_gate_spec(target_of(ctx), H, E, M, tier, pin_device(ctx))
     if got is None:
         return unsupported(node, f"no registered bf16 x bf16 -> f32 gate Definition for the {tier} tier at K={H}, N={E}, M={M} "
                                  f"(the Build's bindings.bf16_gemm route, or the profile's gate_spec)", tier=tier, K=H, N=E, M=M)
@@ -489,12 +490,11 @@ class MoEFusedSharedExpertsFp8(MoEFusedExpertsFp8):
                 (q.id, dataclasses.replace(qr, hint=f"{hint}/w2_act_quant", attribution=(), pattern=self.name))]
 
 
-def served_gate_spec(tp, K: int, N: int, M: int, tier: str) -> tuple[Any, tuple[str, ...]] | None:
+def served_gate_spec(tp, K: int, N: int, M: int, tier: str, device: str | None) -> tuple[Any, tuple[str, ...]] | None:
     """The Build's gate Definition (`bindings.bf16_gemm.LlBf16GemmRule` / `CublasRouterRule`) at (K, N, M) on `tier`, or None
     when vLLM dispatches another tier there, the cuBLAS shape and M have no captured route, or the target registers no served
     `GateLinear` (`targets.router_gemm_tier`) or is batch-invariant."""
     from op_circuits.registry import bf16_gemm_check
-    from verity_vllm.dispatch.cublas_default import active_device_name
 
     if tp.batch_invariant or T.kernel_refusal(tp, "router_gemm") is not None:
         return None
@@ -506,7 +506,9 @@ def served_gate_spec(tp, K: int, N: int, M: int, tier: str) -> tuple[Any, tuple[
     dot = T.tensor_core_dot(tp)
     if kernel == "splitk":
         return bind(ll_bf16.LlBf16SplitKGemmWord, N=N, K=K, DOT=dot, **statics), ("ll_bf16_gemm",)
-    route = bf16_gemm_check.default_cublas_route("router", M, K, N, active_device_name())
+    if device is None:
+        return None
+    route = bf16_gemm_check.default_cublas_route("router", M, K, N, device)
     if route is None:
         return None
     if route[0] == "splitk":

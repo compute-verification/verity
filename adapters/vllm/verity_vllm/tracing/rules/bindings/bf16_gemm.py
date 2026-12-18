@@ -215,7 +215,7 @@ class CublasRouterRule(OpRule):
             return f"output {ys}, not {(rows_n, N)}"
         if _strides(x) != (K, 1) or _strides(wt) != (1, K) or _strides(node) != (N, 1):
             return f"noncanonical strides x={_strides(x)}, W.T={_strides(wt)}, output={_strides(node)}"
-        route = f32out_route(active_target_profile(), launch_tokens_of(node, rows_n), K, N)
+        route = f32out_route(active_target_profile(), launch_tokens_of(node, rows_n), K, N, active_device_name())
         if isinstance(route, str):
             return route
         if not ctx.vocab.has(route[1]):
@@ -226,7 +226,7 @@ class CublasRouterRule(OpRule):
         x, wt = node.args[:2]
         rows_n, K = known(shape(ctx, x))
         M, N = launch_tokens_of(node, rows_n), known(shape(ctx, wt))[1]
-        route = f32out_route(active_target_profile(), M, K, N)
+        route = f32out_route(active_target_profile(), M, K, N, active_device_name())
         assert not isinstance(route, str), route  # `applies` refused a launch with no route
         phase, role, statics = route
         kernel = "splitk" if role == "cublas_splitk_gemm_f32out" else "non_split"

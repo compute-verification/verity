@@ -40,7 +40,7 @@ from verity_vllm.replay.patterns.fp8 import (
     PackedFp8GroupQuant,
     PerTokenGroupFp8Quant,
 )
-from verity_vllm.replay.patterns.target import record_device
+from verity_vllm.replay.patterns.target import pin_device
 from verity_vllm.replay.profiles.gen_shared_moe_patterns import (
     GATE_CUBLAS,
     SHARED_OP,
@@ -99,16 +99,17 @@ def served_router_gate(ctx: StepContext):
     """The gate's bf16 x bf16 -> f32 Definition: on the cuBLAS tier from the record device's pinned f32-output route, None where the
     target registers no cuBLAS ``bf16_f32out`` or where the pin has no route at (M, K, N); on the cuteDSL tier `served_gate_spec`'s."""
     from op_circuits.registry import bf16_gemm_check
-    from verity_vllm.dispatch.cublas_default import active_device_name
 
     def spec(K: int, N: int, M: int, tier: str):
         tp = target_of(ctx)
         if tier != GATE_CUBLAS:
-            return served_gate_spec(tp, K, N, M, tier)
+            return served_gate_spec(tp, K, N, M, tier, pin_device(ctx))
         if T.recognized(tp, "cublas", "linear_f32out", "bf16") is not None:
             return None
         try:
-            route = bf16_gemm_check.default_cublas_route("router", M, K, N, active_device_name() or record_device(ctx))
+            if (device := pin_device(ctx)) is None:
+                return None
+            route = bf16_gemm_check.default_cublas_route("router", M, K, N, device)
         except KeyError:
             return None
         if route is None:
