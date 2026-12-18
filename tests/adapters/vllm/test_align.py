@@ -19,12 +19,14 @@ import pytest
 from verity.circuits.defs import bind
 from verity_vllm.advice import Span
 from verity_vllm.compiler.circuit import Instance
-from verity_vllm.compiler.plan import CallId, Constant, Planned, StepPlan, _ffn, _head, _Rank
+from verity_vllm.compiler.plan import CallId, Constant, Op, Pass, Planned, Rank, StepPlan
+from verity_vllm.compiler.programs import PROGRAMS
 from verity_vllm.configuration import CARDS, Build, Configuration, Mode, card, load
 from verity_vllm.errors import Refused
-from verity_vllm.kernels.dispatch import CHOICES, Dispatch, NoKernel
-from verity_vllm.kernels.kernel import Entry, Operation, Signature, Wired
-from verity_vllm.model.describe import describe
+from verity_vllm.kernels.dispatch import CHOICES, Dispatch
+from verity_vllm.kernels.kernel import Entry, Signature, Wired
+from verity_vllm.model.describe import Model, describe
+from verity_vllm.model.weights import REGIONS
 from verity_vllm.replay.align import ITEMSIZE, Alignment, Observed, Storage, align
 from verity_vllm.replay.values import instance_values
 
@@ -67,6 +69,21 @@ def configuration(name: str) -> Configuration:
                                        config_sha512=hashlib.sha512(data).hexdigest()))
 
 
+def at(c: Configuration, layer: int | None, tokens: int) -> Pass:
+    return Pass(programs=PROGRAMS, configuration=c, layer=layer, draft_pass=0, launch_tokens=tokens, verifies=False,
+                sampling="greedy")
+
+
+def rows_of(c: Configuration) -> Dispatch:
+    """The card's rows, unresolved against a whole model: the recordings serve one layer's MoE block."""
+    return Dispatch(configuration=c, kernels={x.ops: x.kernel for x in CHOICES if (x.architecture, x.mode) == (c.card.arch, c.mode)},
+                    programs=PROGRAMS, drafter=None, regions=REGIONS)
+
+
+def ffn(model: Model, c: Configuration, index: int, tokens: int) -> list[Op]:
+    return PROGRAMS[model.layers[index].ffn.kind](model, at(c, index, tokens))
+
+
 def plan(name: str, step: int) -> tuple[StepPlan, int]:
     """Rank ``name``'s plan of the recorded layer's MoE block at the step's rows, and for the 235B recordings the
     logits at the last row with their gather."""
@@ -75,17 +92,15 @@ def plan(name: str, step: int) -> tuple[StepPlan, int]:
     index = int(re.search(r"_l(\d+)", name)[1])
     data = (FIXTURES / "configs" / f"{CONFIGS[RECORDINGS[name]['header']['model']]}.config.json").read_bytes()
     model = describe(data, c.checkpoint, c.world, rank)
-    dispatch = Dispatch(configuration=c, kernels={(x.operation, x.format): x.kernel for x in CHOICES
-                                                  if (x.architecture, x.mode) == (c.card.arch, c.mode)
-                                                  and not isinstance(x.kernel, NoKernel)})
+    dispatch = rows_of(c)
     rows = next(o["arguments"]["output"][2][0] for o in RECORDINGS[name]["steps"][str(step)]["observed"]
                 if o["symbol"] == "_moe_C.moe_sum.default")
-    p = _Rank(dispatch, model, step, rank, {})
-    p.run(_ffn(model, model.layers[index].ffn, f"model.layers.{index}.mlp", index), {"x": [BEFORE] * rows},
-          [(0, i) for i in range(rows)], (Span(request=0, start=0, length=rows),), 0)
+    p = Rank(dispatch, model, step, rank, {})
+    p.run(ffn(model, c, index, rows), {"x": [BEFORE] * rows}, [(0, i) for i in range(rows)],
+          (Span(request=0, start=0, length=rows),))
     if "235b" in name:
-        p.run(_head(model, Operation.SAMPLE, "greedy")[:2], {"x": [BEFORE]}, [(0, rows - 1)],
-              (Span(request=0, start=rows - 1, length=1),), 0)
+        p.run(PROGRAMS["head"](model, at(c, None, 1))[:2], {"x": [BEFORE]}, [(0, rows - 1)],
+              (Span(request=0, start=rows - 1, length=1),))
     return StepPlan(step=step, replay_block=0, emits={},
                     launches=tuple(tuple(p.planned) if r == rank else () for r in range(c.world))), rank
 
@@ -204,7 +219,7 @@ def test_a_source_another_call_wrote_diverges() -> None:
     reads holds the sum."""
     p, rank = plan(Q30, 0)
     launches = p.launches[rank]
-    k = next(i for i, x in enumerate(launches) if x.operation is Operation.ALL_REDUCE)
+    k = next(i for i, x in enumerate(launches) if x.operation == "all_reduce")
     wrong = dataclasses.replace(launches[k], sources=({"parts": tuple(
         dataclasses.replace(x, call=dataclasses.replace(x.call, launch=1), port="weights")
         for x in launches[k].sources[0]["parts"])},))
@@ -244,11 +259,8 @@ def test_what_the_triton_experts_cannot_decide_is_refused(engine: dict, environm
 def plan_with(name: str, c: Configuration) -> None:
     data = (FIXTURES / "configs" / f"{CONFIGS[RECORDINGS[name]['header']['model']]}.config.json").read_bytes()
     model = describe(data, c.checkpoint, c.world, 0)
-    dispatch = Dispatch(configuration=c, kernels={(x.operation, x.format): x.kernel for x in CHOICES
-                                                  if (x.architecture, x.mode) == (c.card.arch, c.mode)
-                                                  and not isinstance(x.kernel, NoKernel)})
-    _Rank(dispatch, model, 0, 0, {}).run(_ffn(model, model.layers[3].ffn, "model.layers.3.mlp", 3), {"x": [BEFORE] * 4},
-                                         [(0, i) for i in range(4)], (Span(request=0, start=0, length=4),), 0)
+    Rank(rows_of(c), model, 0, 0, {}).run(ffn(model, c, 3, 4), {"x": [BEFORE] * 4},
+                                                      [(0, i) for i in range(4)], (Span(request=0, start=0, length=4),))
 
 
 class Memory:

@@ -56,9 +56,9 @@ class Build:
 
 @dataclass(frozen=True, kw_only=True)
 class Drafting:
-    """Speculative decoding: ``tokens`` drafted a step by ``method``."""
+    """Speculative decoding: ``tokens`` drafted a step by ``method``, a drafter's name (`compiler.programs.DRAFTERS`)."""
 
-    method: Literal["mtp"]
+    method: str
     tokens: int
 
 
@@ -207,9 +207,9 @@ def _drafting(entry: Mapping[str, Any], where: str) -> Drafting | None:
     if not isinstance(value, dict):
         raise Refused("configuration-malformed", f"{where}.drafting: \"none\" or a table of method and tokens")
     _keys(value, f"{where}.drafting", ("method", "tokens"))
-    if value["method"] != "mtp":
-        raise Refused("configuration-malformed", f"{where}.drafting.method: mtp")
-    return Drafting(method="mtp", tokens=_positive(value, "tokens", f"{where}.drafting"))
+    if not isinstance(value["method"], str) or not value["method"]:
+        raise Refused("configuration-malformed", f"{where}.drafting.method: a drafter's name")
+    return Drafting(method=value["method"], tokens=_positive(value, "tokens", f"{where}.drafting"))
 
 
 def _sizes(entry: Mapping[str, Any], where: str) -> tuple[int, ...]:

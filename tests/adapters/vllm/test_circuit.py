@@ -14,7 +14,7 @@ from verity_vllm.advice import Boundary
 from verity_vllm.compiler import circuit as C
 from verity_vllm.compiler.plan import (Advised, CallId, Carried, Output, Planned, Slice, StepPlan, Tokens, Weights)
 from verity_vllm.errors import Refused
-from verity_vllm.kernels.kernel import Call, Entry, Launch, Operation, Signature
+from verity_vllm.kernels.kernel import Call, Entry, Launch, Signature
 from verity_vllm.model.weights import Region
 
 GEMM16 = (G.Gemm, {"K": 16, "N": 256, **G.GEMM_AMPERE})
@@ -24,7 +24,7 @@ SIG = Signature(symbol="k", entry=Entry.DISPATCHER, constants={}, warps=None, gr
                 hardware_order=None)
 
 
-def planned(op: Operation, defn: tuple, *sources: dict) -> Planned:
+def planned(op: str, defn: tuple, *sources: dict) -> Planned:
     call = Call(definition=defn[0], statics=defn[1], inputs={}, outputs={}, rows=None)
     return Planned(launch=Launch(signature=SIG, calls=(call,) * len(sources)), operation=op, layer=0, sources=sources)
 
@@ -36,8 +36,8 @@ def rank_plan(step: int, rank: int, **edit: dict) -> tuple[Planned, ...]:
     gemm = {"x": (Tokens(request=0, rows=Slice(start=0, stop=1)),), "w": (Weights(region=f"r{rank}/up", rows=None),)}
     norm = {"parts": (out(0, 0), out(0, 1)), "res": (out(0, 1),), "w": (Weights(region=f"r{rank}/norm", rows=None),)}
     down = {"x": (out(1),), "w": (Weights(region=f"r{rank}/down", rows=None),)}
-    return (planned(Operation.LINEAR, GEMM16, gemm, gemm), planned(Operation.ALL_REDUCE_RMSNORM, NORM, {**norm, **edit}),
-            planned(Operation.LINEAR, GEMM8, down))
+    return (planned("linear", GEMM16, gemm, gemm), planned("all_reduce_rmsnorm", NORM, {**norm, **edit}),
+            planned("linear", GEMM8, down))
 
 
 def plans(steps: int, **edit: dict) -> list[StepPlan]:

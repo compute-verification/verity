@@ -34,7 +34,7 @@ from verity_vllm.compiler.plan import (EMPTY, Advised, CallId, Carried, Carry, C
 from verity_vllm.configuration import Configuration, read
 from verity_vllm.errors import Refused
 from verity_vllm.kernels import dispatch as D
-from verity_vllm.kernels.kernel import (Arg, Call, Entry, Launch, Operand, Operation, Over, Parameter, Rows, Shape,
+from verity_vllm.kernels.kernel import (Arg, Call, Entry, Launch, Operand, Over, Parameter, Rows, Shape,
                                          Signature, Single, ViewRule, Window, layer, tokens)
 from verity_vllm.model.describe import Model
 from verity_vllm.recorder import boundary as B
@@ -161,45 +161,45 @@ class ToyAttention:
         return Launch(signature=_sig("cache"), calls=(write,)), Launch(signature=_sig("attend"), calls=(attend,))
 
 
-def kernels(statable: bool) -> dict[tuple[Operation, str], Any]:
+def kernels(statable: bool) -> dict[tuple[str, str], Any]:
     """The toy model's kernels. ``statable``: the rope reads its whole table, and no kernel reads a column cut of qkv,
     so every read is one Core's circuit states."""
-    O, x = Operation, ("x", rows_in)
+    x = ("x", rows_in)
     rope_in: dict[str, tuple[Arg, Dims]] = {"table": (_p("cos_sin", "cos_sin_cache"),
                                                       lambda s, m: (m.rope.positions, m.rope.dim))}
     if not statable:
         rope_in = {"q": (_o("query", "q"), rows_in), "k": (_o("key", "k"), rows_out), **rope_in}
     out = {
-        (O.EMBEDDING, "bfloat16"): single("embedding", {"tok": (_o("input_ids", "tokens"), lambda s, m: (_n(s), 1)),
+        ("embedding", "bfloat16"): single("embedding", {"tok": (_o("input_ids", "tokens"), lambda s, m: (_n(s), 1)),
                                                         "table": (_p("weight", "weight"), table)},
                                           {"y": (_o("out", "y"), rows_out)}),
-        (O.RMSNORM, "bfloat16"): single("rms_norm", {"x": (_o("input", x[0]), rows_in),
+        ("rmsnorm", "bfloat16"): single("rms_norm", {"x": (_o("input", x[0]), rows_in),
                                                      "w": (_p("weight", "weight"), norm_weight)},
                                         {"y": (_o("result", "y"), rows_out)}),
-        (O.ADD_RMSNORM, "bfloat16"): single("add_rms_norm", {"x": (_o("input", "x"), rows_in),
+        ("add_rmsnorm", "bfloat16"): single("add_rms_norm", {"x": (_o("input", "x"), rows_in),
                                                              "residual": (_o("residual", "residual"), rows_in),
                                                              "w": (_p("weight", "weight"), norm_weight)},
                                             {"y": (_o("result", "y"), rows_out),
                                              "res": (_o("residual_out", "residual"), rows_out)}),
-        (O.LINEAR, "bfloat16"): single("linear", {"x": (_o("input", "x"), rows_in), "w": (_p("weight", "weight"), matrix)},
+        ("linear", "bfloat16"): single("linear", {"x": (_o("input", "x"), rows_in), "w": (_p("weight", "weight"), matrix)},
                                        {"y": (_o("result", "y"), rows_out)}),
-        (O.LOGITS, "bfloat16"): single("logits", {"x": (_o("input", "x"), rows_in), "w": (_p("weight", "weight"), table)},
+        ("logits", "bfloat16"): single("logits", {"x": (_o("input", "x"), rows_in), "w": (_p("weight", "weight"), table)},
                                        {"y": (_o("result", "y"), lambda s, m: (_n(s), m.vocab_rows))}),
-        (O.ACTIVATION, "silu_and_mul"): single("silu_and_mul", {"x": (_o("input", "x"), rows_in)},
+        ("activation", "silu_and_mul"): single("silu_and_mul", {"x": (_o("input", "x"), rows_in)},
                                            {"y": (_o("result", "y"), rows_out)}),
-        (O.ROPE, "bfloat16"): single("rope", rope_in, {"q": (_o("query_out", "q"), rows_in),
+        ("rope", "bfloat16"): single("rope", rope_in, {"q": (_o("query_out", "q"), rows_in),
                                                        "k": (_o("key_out", "k"), rows_out)}),
-        (O.ATTENTION, "bf16"): ToyAttention(value=not statable),
-        (O.SAMPLE, "greedy"): single("argmax", {"logits": (_o("logits", "logits"), lambda s, m: (_n(s), m.vocab)),
+        ("attention", "bf16"): ToyAttention(value=not statable),
+        ("sample", "greedy"): single("argmax", {"logits": (_o("logits", "logits"), lambda s, m: (_n(s), m.vocab)),
                                                 "positions": (_o("positions", "positions"), lambda s, m: (_n(s), 4))},
                                      {"tokens": (_o("sampled", "tokens"), lambda s, m: (_n(s), 1))}),
-        (O.ALL_REDUCE, "bfloat16"): single("all_reduce", {"x": (_o("input", "x"), gathered)},
+        ("all_reduce", "bfloat16"): single("all_reduce", {"x": (_o("input", "x"), gathered)},
                                            {"y": (_o("result", "y"), rows_out)}),
-        (O.ALL_REDUCE_RMSNORM, "bfloat16"): single("all_reduce_rms_norm", {
+        ("all_reduce_rmsnorm", "bfloat16"): single("all_reduce_rms_norm", {
             "x": (_o("input", "x"), gathered), "residual": (_o("residual", "residual"), rows_in),
             "w": (_p("weight", "weight"), norm_weight)},
             {"y": (_o("result", "y"), rows_out), "res": (_o("residual_out", "residual"), rows_out)}),
-        (O.ALL_GATHER, "bfloat16"): single("all_gather", {"x": (_o("input", "x"), gathered)},
+        ("all_gather", "bfloat16"): single("all_gather", {"x": (_o("input", "x"), gathered)},
                                            {"y": (_o("result", "y"), rows_out)}),
     }
     return out
@@ -246,7 +246,7 @@ def _inline(v: Mapping[str, Any]) -> str:
 def toy(monkeypatch: pytest.MonkeyPatch) -> Any:
     """The toy card's kernels in dispatch's table, and a vLLM build and devices for the recorder to read."""
     def install(statable: bool) -> None:
-        rows = tuple(D.Choice(architecture=ARCH, mode=D.DEFAULT, operation=op, format=f, kernel=k, evidence=())
+        rows = tuple(D.Choice(architecture=ARCH, mode=D.DEFAULT, ops=((op, f),), kernel=k, evidence=())
                      for (op, f), k in kernels(statable).items())
         monkeypatch.setattr(D, "CHOICES", D.CHOICES + rows)
     monkeypatch.setitem(sys.modules, "vllm", types.SimpleNamespace(__version__=f"0.0.1+g{BUILD[:9]}"))

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import enum
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, fields, is_dataclass, replace
 from typing import Protocol
 
@@ -12,38 +12,9 @@ from verity.circuits.defs import FunctionDefinition, StaticValue
 from ..advice import Span
 from ..configuration import Configuration
 from ..errors import Refused
-from ..model.describe import Layer, Model, SparseMLA
+from ..model.describe import Layer, Model
 from ..model.weights import ScaleLayout
 from ..pins import Pin
-
-
-class Operation(enum.Enum):
-    """What a model needs computed, before any kernel is chosen for it."""
-
-    EMBEDDING = "embedding"
-    RMSNORM = "rmsnorm"
-    ADD_RMSNORM = "add_rmsnorm"
-    LINEAR = "linear"
-    BATCHED_LINEAR = "batched_linear"
-    ROPE = "rope"
-    ATTENTION = "attention"
-    NORM_ROPE = "norm_rope"
-    QUERY = "query"
-    SPARSE_MLA = "sparse_mla"
-    INDEXER = "indexer"
-    ROUTER = "router"
-    ROUTED_EXPERTS = "routed_experts"
-    SHARED_EXPERTS = "shared_experts"
-    ACTIVATION = "activation"
-    ADD = "add"
-    ALL_REDUCE = "all_reduce"
-    ALL_REDUCE_RMSNORM = "all_reduce_rmsnorm"
-    ALL_GATHER = "all_gather"
-    DRAFT_NORM = "draft_norm"
-    LOGITS = "logits"
-    SAMPLE = "sample"
-    ACCEPT = "accept"
-    DRAFT_SELECT = "draft_select"
 
 
 class Entry(enum.Enum):
@@ -135,13 +106,16 @@ class Window:
 
 @dataclass(frozen=True, kw_only=True)
 class Arg:
-    """Where a port's value sits in its launch: the argument ``argument``, laid out by ``view``, holding ``holds``;
-    ``rows`` a rule, or the windows of it the call reads, concatenated."""
+    """Where a port's value sits in its launch: the argument ``argument``, laid out by ``view``, holding ``holds`` of
+    operation ``part`` of the run the kernel computes; ``rows`` a rule, or the windows of it the call reads,
+    concatenated. A ``stale`` input reads what the engine left in the argument, advice at the port's width."""
 
     argument: str
     rows: Rows | tuple[Window, ...]
     view: ViewRule
     holds: Operand | Parameter
+    part: int = 0
+    stale: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -175,15 +149,16 @@ class Launch:
 @dataclass(frozen=True, kw_only=True)
 class Shape:
     """All a kernel sees of one step: the ``spans`` it computes at ``layer`` (None outside the layers; the draft layer
-    is ``len(model.layers)``), launched at ``launch_tokens`` tokens, in draft pass ``draft_pass`` (0 for the step's
-    first pass), at vLLM's module ``module`` (its full name), ``features`` its (input, output) widths at the rank."""
+    is ``len(model.layers)``), launched at ``launch_tokens`` tokens, at vLLM's module ``module`` (its full name),
+    ``features`` its (input, output) widths at the rank, ``operands`` the names its operations read and write; of a
+    run's first operation."""
 
     layer: int | None
     spans: tuple[Span, ...]
     launch_tokens: int
-    draft_pass: int
     module: str
     features: tuple[int, int]
+    operands: frozenset[str]
 
 
 class Kernel(Protocol):
@@ -193,15 +168,26 @@ class Kernel(Protocol):
         ...
 
 
-def pins(kernel: Kernel) -> frozenset[Pin]:
-    """Every pin ``kernel``'s launches can name in a `Canonical` order: its class's ``PINS``, with the pins of each kernel
-    it holds in a field. A `Chosen` kernel's choices are a function's, so a pinned kernel is never one of them."""
-    named: set[Pin] = set(getattr(kernel, "PINS", ()))
-    held: list[str] = [f.name for f in fields(kernel)] if is_dataclass(kernel) else []
-    for name in held:
+def _held(kernel: Kernel) -> Iterator[Kernel]:
+    """``kernel`` and each kernel it holds in a field. A `Chosen` kernel's choices are a function's, so a pinned kernel
+    or one holding scales is never one of them."""
+    yield kernel
+    names: list[str] = [f.name for f in fields(kernel)] if is_dataclass(kernel) else []
+    for name in names:
         value = getattr(kernel, name)
-        named.update(*(pins(v) for v in (value if isinstance(value, tuple) else (value,)) if hasattr(v, "launches")))
-    return frozenset(named)
+        for v in value if isinstance(value, tuple) else (value,):
+            if hasattr(v, "launches"):
+                yield from _held(v)
+
+
+def pins(kernel: Kernel) -> frozenset[Pin]:
+    """Every pin ``kernel``'s launches can name in a `Canonical` order: each held kernel's class's ``PINS``."""
+    return frozenset(p for k in _held(kernel) for p in getattr(k, "PINS", ()))
+
+
+def layouts(kernel: Kernel) -> frozenset[ScaleLayout]:
+    """Every layout ``kernel``'s launches read block-FP8 weight scales in, where a held kernel states one."""
+    return frozenset(s for k in _held(kernel) if (s := getattr(k, "scales", None)) is not None)
 
 
 class Over(enum.Enum):
@@ -217,7 +203,8 @@ Statics = Callable[[Shape, Model, Configuration], Mapping[str, StaticValue]]
 
 @dataclass(frozen=True, kw_only=True)
 class Single:
-    """A kernel that is one launch making one call."""
+    """A kernel that is one launch making one call; ``grid`` its grid at a shape where it is not the signature's, and
+    ``scales`` the layout it reads block-FP8 weight scales in where it is not the checkpoint's."""
 
     signature: Signature
     definition: FunctionDefinition
@@ -225,12 +212,11 @@ class Single:
     inputs: Mapping[str, Arg]
     outputs: Mapping[str, Arg]
     over: Over
+    grid: Callable[[Shape], tuple[int, ...]] | None = None
+    scales: ScaleLayout | None = None
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        """A Triton launch's grid is one program a row of the launch."""
-        signature = self.signature
-        if signature.entry is Entry.TRITON:
-            signature = replace(signature, grid=(shape.launch_tokens,))
+        signature = self.signature if self.grid is None else replace(self.signature, grid=self.grid(shape))
         return (Launch(signature=signature, calls=(Call(
             definition=self.definition, statics=self.statics(shape, model, configuration), inputs=self.inputs,
             outputs=self.outputs, rows=rows(shape, self.over)),)),)
@@ -244,18 +230,6 @@ class Chosen:
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         return self.choose(shape, model, configuration).launches(shape, model, configuration)
-
-
-@dataclass(frozen=True, kw_only=True)
-class Held:
-    """A kernel whose FP8 linears read their weight scales (each role's ``<role>_scales`` region) in ``scales``; a kernel
-    not wrapped in one reads them as the checkpoint holds them, f32 blocks."""
-
-    kernel: Kernel
-    scales: ScaleLayout
-
-    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
-        return self.kernel.launches(shape, model, configuration)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -289,13 +263,6 @@ def layer(model: Model, shape: Shape) -> Layer:
     if shape.layer == len(model.layers) and model.draft is not None:
         return model.draft
     raise Refused("no-kernel", f"layer {shape.layer} of a model of {len(model.layers)} layers")
-
-
-def indexes(at: Layer, draft_pass: int) -> bool:
-    """Whether a sparse-attention layer runs its own indexer in this pass: a layer that owns one does in the target
-    pass and the first draft pass; later draft passes read the first pass's selection."""
-    a = at.attention
-    return isinstance(a, SparseMLA) and a.indexer.own and draft_pass <= 1
 
 
 class Builder:

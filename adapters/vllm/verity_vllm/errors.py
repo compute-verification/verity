@@ -44,7 +44,7 @@ REASONS: Mapping[Reason, str] = {
     "indivisible": "a width of the model does not divide among the configuration's ranks",
     "unmapped-parameter": "a checkpoint parameter maps to no region of the registered weights",
     "no-kernel": "no kernel computes an operation the model needs on this configuration",
-    "no-program": "the plan has no program for a layer of this structure",
+    "no-program": "the plan has no program for a layer of this structure, or no drafter for the drafting method",
     "advice-malformed": "an advice line is not one record in its one spelling, or the records are out of order",
     "unseeded-sampling": "a request that samples arrived without a seed",
     "unrecorded-sampling": "a request sets a sampling parameter the store does not hold away from vLLM's default",

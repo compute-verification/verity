@@ -128,7 +128,7 @@ def test_an_unknown_field_is_refused_by_name(tmp_path: Path, table: str) -> None
 @pytest.mark.parametrize(("field", "value"), [
     ("world", 0), ("world", "8"), ("world", True), ("mode", "eager"), ("kv_cache_dtype", "auto"), ("card", "no-such-card"),
     ("capture_sizes", [12, 6]), ("capture_sizes", [6, 6]), ("capture_sizes", [0]), ("evidence", ["a", "a"]),
-    ("evidence", "a"), ("drafting", None), ("drafting", {"method": "ngram", "tokens": 3}),
+    ("evidence", "a"), ("drafting", None), ("drafting", {"method": "", "tokens": 3}),
     ("drafting", {"method": "mtp", "tokens": 0}), ("checkpoint.revision", "aca966e4"),
     ("checkpoint.config_sha512", "D7" * 64), ("build.vllm", "d9105ea80"), ("build.libraries", {"torch": 2}),
     ("engine", {"max_num_seqs": 1.5}), ("environment", {"VLLM_USE_V2_MODEL_RUNNER": 1}),

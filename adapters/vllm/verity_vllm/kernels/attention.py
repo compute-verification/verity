@@ -31,7 +31,6 @@ from .kernel import (
     Signature,
     ViewRule,
     Wired,
-    indexes,
     layer,
     relabel,
     tokens,
@@ -128,7 +127,7 @@ def split(shape: Shape, configuration: Configuration, topk: int) -> Split:
 @dataclass(frozen=True, kw_only=True)
 class NormRope:
     """The fused norm-and-rope launch: the query latent's norm, the key latent's norm and rope into the fp8 cache, and,
-    where the layer indexes in this pass, the indexer key's norm, rope and quantization into its cache."""
+    where the operation has the indexer's keys, the indexer key's norm, rope and quantization into its cache."""
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         a = sparse_mla(model, shape, configuration)
@@ -141,7 +140,7 @@ class NormRope:
                         "cs": o("kpe_rope_cos_sin_cache_ptr", "rope"), "scale": p("mla_k_scale_ptr", "_k_scale")},
                        {"latent": o("kv_out_ptr", "latent"), "cache": o("mla_cache_ptr", "kv", TOKEN, PAGED)}, every)]
         writes = ["q_c_out_ptr", "kv_out_ptr", "kpe_out_ptr", "mla_cache_ptr"]
-        if indexes(layer(model, shape), shape.draft_pass):
+        if "wk" in shape.operands:
             ix = a.indexer
             calls.append(_call(dsa.DsaIndexerKRow, {"D": ix.dim, "ROPE": a.rope, "EPS": ix.eps},
                                {"k": o("index_k_ptr", "wk", columns=cols(0, ix.dim)),
@@ -174,8 +173,8 @@ class BatchedLinear:
 
 @dataclass(frozen=True, kw_only=True)
 class FusedQ:
-    """The fused query launch: the absorbed query's rope and fp8 quantization and, where the layer indexes in this
-    pass, the indexer query's rope and quantization and its head weights."""
+    """The fused query launch: the absorbed query's rope and fp8 quantization and, where the operation has the
+    indexer's query, the indexer query's rope and quantization and its head weights."""
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         a = sparse_mla(model, shape, configuration)
@@ -184,7 +183,7 @@ class FusedQ:
                        {"x": o("ql_nope", "ql"), "pe": o("q_pe", "q", columns=cols(a.nope, a.rope, d, a.heads)),
                         "cs": o("rope_cache", "rope")}, {"q": o("mqa_output", "mq")}, every)]
         writes = ["mqa_output"]
-        if indexes(layer(model, shape), shape.draft_pass):
+        if "iq" in shape.operands:
             ix = a.indexer
             calls.append(_call(dsa_e4m3.DsaIndexerQCuteDsl, {"H": ix.heads, "D": ix.dim, "ROPE": a.rope},
                                {"q": o("idx_q", "iq"), "cs": o("idx_rope_cache", "rope"),

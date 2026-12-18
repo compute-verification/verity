@@ -7,7 +7,7 @@ import json
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal, NoReturn
+from typing import ClassVar, Literal, NoReturn
 
 from ..configuration import Checkpoint
 from ..errors import Refused
@@ -57,6 +57,7 @@ class Attention:
     none; ``scale`` the logits' scale; ``reduces`` where its output projection sums across the ranks itself, rather
     than leaving the sum to the norm after it."""
 
+    kind: ClassVar[str] = "gqa"
     heads: int
     kv_heads: int
     head_dim: int
@@ -86,6 +87,7 @@ class Indexer:
 class SparseMLA:
     """Multi-head latent attention over the keys its indexer selects, at the rank; ``reduces`` as `Attention`'s."""
 
+    kind: ClassVar[str] = "sparse_mla"
     heads: int
     q_latent: int
     kv_latent: int
@@ -102,6 +104,7 @@ class MLP:
     """``width`` at the rank; ``gated`` multiplies the activation of one projection by another; ``reduces`` where its
     down projection sums across the ranks itself."""
 
+    kind: ClassVar[str] = "mlp"
     width: int
     activation: Literal["silu", "gelu", "gelu_tanh"]
     gated: bool
@@ -115,6 +118,7 @@ class MoE:
     experts; ``width`` is an expert's at the rank; ``reduces`` where the block sums its output across the ranks itself,
     rather than leaving the sum to the norm after it."""
 
+    kind: ClassVar[str] = "moe"
     experts: int
     topk: int
     scale: float
@@ -240,15 +244,16 @@ def _weights(r: _Reader, moe: bool) -> WeightFormat:
     kept = q.get("modules_to_not_convert") or []
     if not isinstance(kept, list):
         _refuse(f"modules_to_not_convert {kept!r}")
+    routers = (r.arch.parameters["router"].removesuffix(".weight"),) if moe else ()
     allowed = ("lm_head", "embed_tokens", "norm", "norm.bias", "e_score_correction_bias", *r.arch.unquantized,
-               *r.arch.unbuilt)
-    mixed = [m for m in kept if not (isinstance(m, str) and (m.endswith(allowed) or (moe and m.endswith("mlp.gate"))))]
+               *r.arch.unbuilt, *routers)
+    mixed = [m for m in kept if not (isinstance(m, str) and m.endswith(allowed))]
     if mixed:
         _refuse(f"modules_to_not_convert keeps linears unquantized: {mixed[:3]}")
     for suffix in r.arch.unquantized:
         if not any(isinstance(m, str) and m.endswith(suffix) for m in kept):
             _refuse(f"an FP8 {suffix}, which vLLM builds unquantized")
-    if moe and sum(1 for m in kept if isinstance(m, str) and m.endswith("mlp.gate")) < r.integer("layers") - (
+    if routers and sum(1 for m in kept if isinstance(m, str) and m.endswith(routers)) < r.integer("layers") - (
             r.integer("dense_layers") if r.arch.ffn == "mlp_then_moe" else 0):
         _refuse("an FP8 MoE router, which vLLM builds unquantized")
     return WeightFormat(dtype=dtype, block=(block[0], block[0]))

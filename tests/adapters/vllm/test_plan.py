@@ -20,15 +20,16 @@ from verity_vllm.compiler.plan import (
     Carried,
     Carry,
     Constant,
+    Op,
     Output,
+    Pass,
     Slice,
     StepPlan,
     Tokens,
     Weights,
-    _head,
     plan_step,
-    target_program,
 )
+from verity_vllm.compiler.programs import DRAFTERS, PROGRAMS
 from verity_vllm.configuration import Checkpoint, Configuration, load
 from verity_vllm.errors import Refused
 from verity_vllm.kernels.kernel import (
@@ -38,66 +39,64 @@ from verity_vllm.kernels.kernel import (
     Entry,
     Launch,
     Operand,
-    Operation,
     Parameter,
     Rows,
     Shape,
     Signature,
     ViewRule,
-    indexes,
-    layer,
 )
 from verity_vllm.model.describe import Model, MoE, describe
+from verity_vllm.model.weights import REGIONS
 
 GLM = Path(__file__).resolve().parent / "fixtures" / "configs" / "GLM53.config.json"
 WORLD = 2
-O = Operation
 
 # Each stand-in kernel's operands read, parameters read (relative to the operation's module), operands written, and
 # whether it makes one call a span's row (True) or one call over the launch.
-STAND_INS: dict[Operation, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], bool]] = {
-    O.EMBEDDING: (("tokens",), ("weight",), ("y",), False),
-    O.ALL_REDUCE: (("x",), (), ("y",), False),
-    O.RMSNORM: (("x",), ("weight",), ("y",), False),
-    O.ALL_REDUCE_RMSNORM: (("x", "residual"), ("weight",), ("y", "residual"), False),
-    O.LINEAR: (("x",), ("weight",), ("y",), False),
-    O.BATCHED_LINEAR: (("x",), ("W_UK_T",), ("y",), False),
-    O.NORM_ROPE: (("qkv", "rope"), ("kv_a_layernorm.weight",), ("qa", "latent", "kv"), True),
-    O.QUERY: (("ql", "q", "rope"), (), ("mq",), True),
-    O.ROPE: (("q", "k", "rope"), (), ("q", "k"), True),
-    O.INDEXER: (("iq_fp8", "iw", "positions", "keys"), (), ("selection",), True),
-    O.SPARSE_MLA: (("mq", "kv", "selection", "latent"), ("W_UV",), ("o",), True),
-    O.ROUTER: (("x",), ("weight",), ("y",), False),
-    O.SHARED_EXPERTS: (("x",), ("gate_up_proj.weight",), ("y",), False),
-    O.ROUTED_EXPERTS: (("x", "router"), ("gate.e_score_correction_bias",), ("y",), False),
-    O.ADD: (("a", "b"), (), ("y",), False),
-    O.ACTIVATION: (("x",), (), ("y",), False),
-    O.ALL_GATHER: (("x",), (), ("y",), False),
-    O.DRAFT_NORM: (("e", "h", "positions"), ("enorm.weight",), ("y",), False),
-    O.LOGITS: (("x",), ("weight",), ("y",), False),
-    O.SAMPLE: (("logits",), (), ("tokens",), False),
-    O.ACCEPT: (("logits", "drafts"), (), ("tokens",), False),
-    O.DRAFT_SELECT: (("logits",), (), ("tokens",), False),
-    O.ATTENTION: (("q", "k", "v", "kv"), (), ("o", "kv"), True),
-    O.ADD_RMSNORM: (("x", "residual"), ("weight",), ("y", "residual"), False),
+STAND_INS: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], bool]] = {
+    "embedding": (("tokens",), ("weight",), ("y",), False),
+    "all_reduce": (("x",), (), ("y",), False),
+    "rmsnorm": (("x",), ("weight",), ("y",), False),
+    "all_reduce_rmsnorm": (("x", "residual"), ("weight",), ("y", "residual"), False),
+    "linear": (("x",), ("weight",), ("y",), False),
+    "batched_linear": (("x",), ("W_UK_T",), ("y",), False),
+    "norm_rope": (("qkv", "rope"), ("kv_a_layernorm.weight",), ("qa", "latent", "kv"), True),
+    "query": (("ql", "q", "rope"), (), ("mq",), True),
+    "rope": (("q", "k", "rope"), (), ("q", "k"), True),
+    "indexer": (("iq_fp8", "iw", "positions", "keys"), (), ("selection",), True),
+    "sparse_mla": (("mq", "kv", "selection", "latent"), ("W_UV",), ("o",), True),
+    "router": (("x",), ("weight",), ("y",), False),
+    "shared_experts": (("x",), ("gate_up_proj.weight",), ("y",), False),
+    "routed_experts": (("x", "router"), ("gate.e_score_correction_bias",), ("y",), False),
+    "add": (("a", "b"), (), ("y",), False),
+    "activation": (("x",), (), ("y",), False),
+    "all_gather": (("x",), (), ("y",), False),
+    "draft_norm": (("e", "h", "positions"), ("enorm.weight",), ("y",), False),
+    "logits": (("x",), ("weight",), ("y",), False),
+    "sample": (("logits",), (), ("tokens",), False),
+    "accept": (("logits", "drafts"), (), ("tokens",), False),
+    "draft_select": (("logits",), (), ("tokens",), False),
+    "attention": (("q", "k", "v", "kv"), (), ("o", "kv"), True),
+    "add_rmsnorm": (("x", "residual"), ("weight",), ("y", "residual"), False),
 }
 """The stand-ins whose launches a pin orders."""
-INDEXING: dict[Operation, tuple[tuple[str, ...], tuple[str, ...]]] = {
-    O.NORM_ROPE: (("wk",), ("keys",)), O.QUERY: (("iq", "wk"), ("iq_fp8", "iw"))}
-"""What a fused operation also reads and writes where its layer indexes in the pass."""
+INDEXING: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "norm_rope": (("wk",), ("keys",)), "query": (("iq", "wk"), ("iq_fp8", "iw"))}
+"""What a fused operation also reads and writes where its operation has the indexer's operands."""
 
 
 @dataclasses.dataclass(frozen=True)
 class StandIn:
-    operation: Operation
+    operation: str
+    part: int = 0
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         reads, params, writes, per_row = STAND_INS[self.operation]
-        if self.operation in INDEXING and indexes(layer(model, shape), shape.draft_pass):
+        if self.operation in INDEXING and "wk" in shape.operands:
             reads, writes = reads + INDEXING[self.operation][0], writes + INDEXING[self.operation][1]
 
         def arg(name: str, holds: Operand | Parameter) -> Arg:
-            return Arg(argument=name, rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=holds)
+            return Arg(argument=name, rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=holds, part=self.part)
         inputs = {**{f"in_{n}": arg(n, Operand(name=n)) for n in reads},
                   **{f"w_{n}": arg(n, Parameter(name=n)) for n in params}}
         outputs = {f"out_{n}": arg(n, Operand(name=n)) for n in writes}
@@ -105,7 +104,7 @@ class StandIn:
         calls = tuple(Call(definition=None, statics={"module": shape.module}, inputs=inputs,  # type: ignore[arg-type]
                            outputs=outputs, rows=range(i, i + 1) if per_row else None)
                       for i in (real if per_row else [0]))
-        sig = Signature(symbol=self.operation.value, entry=Entry.DISPATCHER, constants={}, warps=None,
+        sig = Signature(symbol=self.operation, entry=Entry.DISPATCHER, constants={}, warps=None,
                         grid=(), writes=(), scratch=(), hardware_order=None)
         return (Launch(signature=sig, calls=calls),)
 
@@ -113,9 +112,17 @@ class StandIn:
 @dataclasses.dataclass(frozen=True)
 class StandInDispatch:
     configuration: Configuration
+    programs = PROGRAMS
+    drafter = DRAFTERS["mtp"]
+    regions = REGIONS
 
-    def kernel(self, operation: Operation, format: str) -> StandIn:
-        return StandIn(operation)
+    def match(self, program: list[Op], i: int) -> tuple[StandIn, int]:
+        return StandIn(program[i].operation), 1
+
+
+def at(c: Configuration, **change: Any) -> Pass:
+    return dataclasses.replace(Pass(programs=PROGRAMS, configuration=c, layer=None, draft_pass=0, launch_tokens=1,
+                                    verifies=False, sampling="greedy"), **change)
 
 
 def configuration() -> Configuration:
@@ -148,14 +155,14 @@ def target(plan: StepPlan) -> list[tuple[str, str]]:
     """Rank 0's target pass, up to its sampler, as (operation, module)."""
     out = []
     for p in plan.launches[0]:
-        out.append((p.operation.value, module(p)))
-        if p.operation is O.SAMPLE:
+        out.append((p.operation, module(p)))
+        if p.operation == "sample":
             return out
     raise AssertionError("no sampler")
 
 
-def by_module(plan: StepPlan, operation: Operation, name: str, rank: int = 0) -> list[Any]:
-    return [p for p in plan.launches[rank] if p.operation is operation and module(p) == name]
+def by_module(plan: StepPlan, operation: str, name: str, rank: int = 0) -> list[Any]:
+    return [p for p in plan.launches[rank] if p.operation == operation and module(p) == name]
 
 
 def test_every_input_port_is_wired() -> None:
@@ -172,12 +179,12 @@ def test_every_input_port_is_wired() -> None:
                     calls += 1
                     assert set(sources) == set(call.inputs)
                     for port, pieces in sources.items():
-                        assert pieces, f"step {plan.step} rank {rank} {planned.operation.value}.{port}"
+                        assert pieces, f"step {plan.step} rank {rank} {planned.operation}.{port}"
                         for x in pieces:
                             if isinstance(x, Output):
                                 held = plans[x.call.step].launches[x.call.rank][x.call.launch].launch.calls[x.call.call]
                                 assert x.call.step <= plan.step and x.port in held.outputs
-                if planned.operation in (O.ALL_REDUCE, O.ALL_REDUCE_RMSNORM, O.ALL_GATHER):
+                if planned.operation in ("all_reduce", "all_reduce_rmsnorm", "all_gather"):
                     ranks = [x.call.rank for x in planned.sources[0]["in_x"] if isinstance(x, Output)]
                     assert ranks == list(range(WORLD))
     assert calls > 1000
@@ -215,23 +222,23 @@ def test_a_norm_after_a_block_that_sums_itself_sums_nothing_again() -> None:
         f = layer.ffn
         return dataclasses.replace(layer, ffn=dataclasses.replace(f, shared=0, reduces=True)) if isinstance(f, MoE) else layer
     model = dataclasses.replace(MODELS[0], layers=tuple(summing(x) for x in MODELS[0].layers))
-    ops = [(o.operation, o.module) for o in target_program(model, C.kv_cache_dtype)]
+    ops = [(o.operation, o.module) for o in PROGRAMS["target"](model, at(C))]
     p, q = "model.layers.3.", "model.layers.4."
-    assert ops[ops.index((O.ROUTED_EXPERTS, p + "mlp")) + 1:ops.index((O.ADD_RMSNORM, q + "input_layernorm")) + 1] == [
-        (O.ALL_REDUCE, p + "mlp"), (O.ADD_RMSNORM, q + "input_layernorm")]
-    assert ops[-1] == (O.ADD_RMSNORM, "model.norm")
+    assert ops[ops.index(("routed_experts", p + "mlp")) + 1:ops.index(("add_rmsnorm", q + "input_layernorm")) + 1] == [
+        ("all_reduce", p + "mlp"), ("add_rmsnorm", q + "input_layernorm")]
+    assert ops[-1] == ("add_rmsnorm", "model.norm")
 
 
 def test_a_decode_reads_the_cache_written_before_it() -> None:
     """In one replay block a decoding row's attention reads its request's positions the prefill wrote, then those this
     step wrote; after a boundary the prefix is carried."""
     m = "model.layers.3.self_attn"
-    assert len(by_module(FIRST, O.NORM_ROPE, m)[0].launch.calls) == 7
-    kv = by_module(SECOND, O.SPARSE_MLA, m)[0].sources[1]["in_kv"]  # request 0's second row, at position 5
+    assert len(by_module(FIRST, "norm_rope", m)[0].launch.calls) == 7
+    kv = by_module(SECOND, "sparse_mla", m)[0].sources[1]["in_kv"]  # request 0's second row, at position 5
     assert [(x.call.step, x.port) for x in kv] == [(0, "out_kv")] * 4 + [(1, "out_kv")] * 2
     third = dataclasses.replace(DECODE, step=2, spans=(A.Span(request=0, start=6, length=3),), accepted={0: 0})
     plan, _ = plan_step(D, MODELS, REQUESTS, third, 1, Carry(tokens=AFTER.tokens, caches=EMPTY.caches))
-    kv = by_module(plan, O.SPARSE_MLA, m)[0].sources[0]["in_kv"]
+    kv = by_module(plan, "sparse_mla", m)[0].sources[0]["in_kv"]
     assert kv[0] == Carried(cache="kv", rank=0, layer=3, request=0, rows=kv[0].rows) and kv[0].rows.stop == 6
 
 
@@ -239,8 +246,8 @@ def test_tokens_flow_from_the_sampler_and_the_drafts() -> None:
     """A decode's first token is the target's sample at the row the step before continued from, its next ones the
     draft passes' tokens; prompt tokens are certified inputs and padding rows advice."""
     embed = SECOND.launches[0][0].sources[0]["in_tokens"]
-    sample = next(i for i, p in enumerate(FIRST.launches[0]) if p.operation is O.SAMPLE)
-    drafts = [i for i, p in enumerate(FIRST.launches[0]) if p.operation is O.DRAFT_SELECT]
+    sample = next(i for i, p in enumerate(FIRST.launches[0]) if p.operation == "sample")
+    drafts = [i for i, p in enumerate(FIRST.launches[0]) if p.operation == "draft_select"]
     assert [x.call.launch for x in embed[:3]] == [sample, *drafts]
     prompt = FIRST.launches[0][0].sources[0]["in_tokens"]
     assert prompt == (Tokens(request=0, rows=prompt[0].rows), Tokens(request=1, rows=prompt[1].rows), Advised(rows=1))
@@ -249,12 +256,12 @@ def test_tokens_flow_from_the_sampler_and_the_drafts() -> None:
 
 def test_rotary_rows_and_weights_are_registered_regions() -> None:
     """Parameters and the rotary table's rows read are regions named from vLLM's parameters at the rank."""
-    latent = by_module(FIRST, O.NORM_ROPE, "model.layers.0.self_attn", rank=1)[0]
+    latent = by_module(FIRST, "norm_rope", "model.layers.0.self_attn", rank=1)[0]
     rope = latent.sources[2]["in_rope"]
     assert rope == (Weights(region="r1/model.layers.0.self_attn.rotary_emb.cos_sin_cache", rows=rope[0].rows),)
     assert latent.sources[0]["w_kv_a_layernorm.weight"] == (
         Weights(region="r1/model.layers.0.self_attn.kv_a_layernorm.weight", rows=None),)
-    norm = [p for p in FIRST.launches[0] if p.operation is O.DRAFT_NORM][0]
+    norm = [p for p in FIRST.launches[0] if p.operation == "draft_norm"][0]
     assert norm.sources[0]["in_positions"][0] == Constant(words=(0, 1, 2, 3, 0, 1, 2), bits=64)
 
 
@@ -276,7 +283,7 @@ def test_a_token_never_generated_is_refused() -> None:
 
 
 def test_a_kernel_reading_an_operand_its_operation_lacks_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setitem(STAND_INS, O.ADD, (("a", "c"), (), ("y",), False))
+    monkeypatch.setitem(STAND_INS, "add", (("a", "c"), (), ("y",), False))
     with pytest.raises(Refused) as e:
         plan_step(D, MODELS, REQUESTS, PREFILL, 0, EMPTY)
     assert e.value.reason == "no-kernel" and "'c'" in e.value.detail
@@ -344,23 +351,19 @@ def test_the_digest_covers_the_compilers_source_and_its_configuration() -> None:
             "op_circuits.registry.dsa", "op_circuits.registry.spec", "verity.circuits.defs"} <= sources
 
 
-def test_stand_ins_cover_every_operation() -> None:
-    assert set(STAND_INS) == set(Operation)
-
-
-def first_draft(plan: StepPlan, port: str, operation: Operation = O.EMBEDDING) -> Any:
+def first_draft(plan: StepPlan, port: str, operation: str = "embedding") -> Any:
     launches = plan.launches[0]
-    head = next(i for i, p in enumerate(launches) if p.operation in (O.SAMPLE, O.ACCEPT))
-    return next(p for p in launches[head:] if p.operation is operation).sources[0][port]
+    head = next(i for i, p in enumerate(launches) if p.operation in ("sample", "accept"))
+    return next(p for p in launches[head:] if p.operation == operation).sources[0][port]
 
 
 def test_a_verifying_step_accepts_drafts_and_its_first_draft_pass_leaves_rejected_rows_as_advice() -> None:
     """vLLM writes no token or position for a row past the accepted ones: the buffers' old values are advice."""
     rejected = dataclasses.replace(DECODE, accepted={0: 0, 1: 2})
     plan, _ = plan_step(D, MODELS, REQUESTS, rejected, 0, AFTER_FIRST)
-    assert O.ACCEPT in {p.operation for p in plan.launches[0]} and O.SAMPLE not in {p.operation for p in plan.launches[0]}
+    assert "accept" in {p.operation for p in plan.launches[0]} and "sample" not in {p.operation for p in plan.launches[0]}
     assert first_draft(plan, "in_tokens")[1] == Advised(rows=2)
-    assert first_draft(plan, "in_positions", O.DRAFT_NORM)[1] == Advised(rows=2)
+    assert first_draft(plan, "in_positions", "draft_norm")[1] == Advised(rows=2)
 
 
 def test_a_prefill_chunk_before_the_last_drafts_from_its_next_prompt_token() -> None:
@@ -374,7 +377,7 @@ def test_logits_past_the_vocabulary_are_cut() -> None:
     data = json.dumps(json.loads(GLM.read_bytes()) | {"vocab_size": 154881}).encode()
     pin = dataclasses.replace(C.checkpoint, config_sha512=hashlib.sha512(data).hexdigest())
     model = describe(data, pin, C.world, 0)
-    read = _head(model, O.SAMPLE, "greedy")[-1].reads["logits"]
+    read = PROGRAMS["head"](model, at(C))[-1].reads["logits"]
     assert model.vocab_rows * C.world > model.vocab and read.columns == Columns(offset=0, width=model.vocab, stride=model.vocab, count=1)
 
 
@@ -390,12 +393,10 @@ def test_a_prefix_cache_hit_on_another_requests_rows_is_refused() -> None:
 
 
 def test_a_layer_of_a_structure_the_plan_has_no_program_for_is_refused() -> None:
-    from verity_vllm.compiler import plan
-
     m = MODELS[0]
-    layer = dataclasses.replace(m.layers[0], norms=4)
+    m = dataclasses.replace(m, layers=(dataclasses.replace(m.layers[0], norms=4), *m.layers[1:]))
     with pytest.raises(Refused, match="no-program: model.layers.0: the plan has no program for a layer with 4 norms"):
-        plan._layer(m, layer, 0, "model.layers.0", "fp8", True, 0)
+        PROGRAMS["layer"](m, at(C, layer=0))
 
 
 LLAMA = GLM.with_name("LLAMA32_1B.config.json")
@@ -425,20 +426,19 @@ def test_a_dense_decoder_is_refused_for_exactly_the_rows_no_evidence_fixes(world
 
 
 def test_a_dense_step_plans_through_the_real_kernels_in_vllms_order_and_its_calls_bind() -> None:
-    """With the rotation's kernel and a stand-in attention in the two missing rows, every other launch is the real
-    kernels', in LlamaDecoderLayer's order with each row-parallel projection summing the ranks itself."""
+    """With the rotation's kernel and a stand-in attention given for the two missing rows, every other launch is the
+    real kernels', in LlamaDecoderLayer's order with each row-parallel projection summing the ranks itself."""
     from verity.circuits.defs import bind
     from verity_vllm.kernels.attention import Rotary
-    from verity_vllm.kernels.dispatch import CHOICES, Dispatch, NoKernel
+    from verity_vllm.kernels.dispatch import Choice, Dispatch
 
     c, models = dense(2)
-    kernels = {(x.operation, x.format): x.kernel for x in CHOICES
-               if (x.architecture, x.mode) == (c.card.arch, c.mode) and not isinstance(x.kernel, NoKernel)}
-    d = Dispatch(configuration=c, kernels={**kernels, (O.ROPE, "bfloat16"): Rotary(),
-                                           (O.ATTENTION, "bf16"): StandIn(O.ATTENTION)})
+    rows = [Choice(architecture=c.card.arch, mode=c.mode, ops=(key,), kernel=kernel, evidence=())
+            for key, kernel in ((("rope", "bfloat16"), Rotary()), (("attention", "bf16"), StandIn("attention")))]
+    d = Dispatch.of(c, models[0], choices=rows)
     plan, _ = plan_step(d, models, REQUESTS, PREFILL, 0, EMPTY)
     assert len({len(x) for x in plan.launches}) == 1
-    ops = [(p.operation.value, p.layer) for p in plan.launches[0]]
+    ops = [(p.operation, p.layer) for p in plan.launches[0]]
     layer = ["rmsnorm", "linear", "rope", "attention", "linear", "all_reduce", "add_rmsnorm", "linear", "activation",
              "linear", "all_reduce"]
     assert [o for o, at in ops if at == 0] == layer
@@ -451,7 +451,129 @@ def test_a_dense_step_plans_through_the_real_kernels_in_vllms_order_and_its_call
                 specialized = bind(call.definition, **call.statics)
                 assert set(call.inputs) == {name for name, _ in specialized.signature()[0]}, specialized.id
                 bound += 1
-    assert bound == sum(len(p.launch.calls) for p in plan.launches[0] if p.operation is not O.ATTENTION)
+    assert bound == sum(len(p.launch.calls) for p in plan.launches[0] if p.operation != "attention")
+
+
+def dense_dispatch(*rows: tuple[tuple[tuple[str, str], ...], Any], **given: Any) -> tuple[Any, tuple[Model, ...]]:
+    from verity_vllm.kernels.attention import Rotary
+    from verity_vllm.kernels.dispatch import Choice, Dispatch
+
+    c, models = dense(1)
+    every = ((("rope", "bfloat16"),), Rotary()), ((("attention", "bf16"),), StandIn("attention")), *rows
+    return Dispatch.of(c, models[0], choices=[Choice(architecture=c.card.arch, mode=c.mode, ops=ops, kernel=kernel,
+                                                     evidence=()) for ops, kernel in every], **given), models
+
+
+def layer_ops(d: Any, models: tuple[Model, ...]) -> list[str]:
+    plan, _ = plan_step(d, models, REQUESTS, PREFILL, 0, EMPTY)
+    return [p.operation for p in plan.launches[0] if p.layer == 0]
+
+
+GATE_UP = ("linear", "bfloat16"), ("activation", "silu_and_mul")
+
+
+def test_a_fusion_row_plans_its_run_as_one_kernel() -> None:
+    from verity_vllm.kernels.kernel import Joined
+
+    fused = Joined(parts=(StandIn("linear"), StandIn("activation", part=1)), wires=({}, {"in_x": (0, "out_y")}))
+    ops = layer_ops(*dense_dispatch((GATE_UP, fused)))
+    assert ops[-3:] == ["linear+activation", "linear+activation", "linear"] and "activation" not in ops
+
+
+def test_a_fused_kernel_reading_unwired_what_its_run_computes_is_refused() -> None:
+    from verity_vllm.kernels.kernel import Joined
+
+    fused = Joined(parts=(StandIn("linear"), StandIn("activation", part=1)), wires=({}, {}))
+    with pytest.raises(Refused, match="no-kernel: .*mlp.act_fn: .*which an earlier operation of its run writes"):
+        layer_ops(*dense_dispatch((GATE_UP, fused)))
+
+
+def test_a_program_given_from_outside_plans_its_operations() -> None:
+    def gelu(model: Model, at: Pass) -> list[Op]:
+        return [dataclasses.replace(o, operation="gelu") if o.operation == "activation" else o
+                for o in PROGRAMS["mlp"](model, at)]
+
+    d, models = dense_dispatch(((("gelu", "silu_and_mul"),), StandIn("activation")), programs={"mlp": gelu})
+    assert layer_ops(d, models)[-2:] == ["gelu", "linear"]
+
+
+def test_a_program_naming_a_program_there_is_none_of_is_refused() -> None:
+    with pytest.raises(Refused, match="no-program: the plan has no program 'swiglu'"):
+        dense_dispatch(programs={"mlp": lambda model, at: at.program("swiglu")(model, at)})
+
+
+class Repeat:
+    """Drafts each request's sampled token again, with no pass of its own."""
+
+    def passes(self, model: Model, at: Pass) -> list[list[Op]]:
+        return []
+
+    def draft(self, rank: Any, at: Pass, rows: Any, requests: Any, target: Any, cont: Any, tokens: Any) -> None:
+        assert at.configuration.drafting is not None
+        for request, (i, position) in cont.items():
+            for k in range(at.configuration.drafting.tokens):
+                tokens.setdefault((rank.rank, request), {})[position + 2 + k] = tokens[(rank.rank, request)][position + 1]
+
+
+def repeating(method: str) -> Configuration:
+    c, _ = dense(1)
+    return dataclasses.replace(c, drafting=dataclasses.replace(C.drafting, method=method, tokens=2))
+
+
+def test_a_drafter_given_from_outside_drafts() -> None:
+    from verity_vllm.kernels.attention import Rotary
+    from verity_vllm.kernels.dispatch import Choice, Dispatch
+
+    c, (model,) = repeating("repeat"), dense(1)[1]
+    rows = [Choice(architecture=c.card.arch, mode=c.mode, ops=(key,), kernel=k, evidence=())
+            for key, k in ((("rope", "bfloat16"), Rotary()), (("attention", "bf16"), StandIn("attention")))]
+    d = Dispatch.of(c, model, choices=rows, drafters={"repeat": Repeat()})
+    _, carry = plan_step(d, (model,), REQUESTS, PREFILL, 0, EMPTY)
+    assert carry.tokens[(0, 0)][6] == carry.tokens[(0, 0)][5] == carry.tokens[(0, 0)][4]
+
+
+def test_a_drafting_method_no_drafter_is_is_refused() -> None:
+    from verity_vllm.kernels.dispatch import Dispatch
+
+    with pytest.raises(Refused, match="no-program: drafting by 'eagle', which no drafter is"):
+        Dispatch.of(repeating("eagle"), dense(1)[1][0])
+
+
+def test_a_walker_given_from_outside_states_its_blocks_regions() -> None:
+    from verity_vllm.compiler.plan import registered
+
+    def tied(w: Any, i: int, f: Any) -> Any:
+        yield from REGIONS["mlp"](w, i, f)
+        yield "down_bias", i, 16, model.hidden
+
+    d, (model,) = dense_dispatch(regions={"mlp": tied})
+    biases = [r for r in registered(d, [model]) if r.parameter.endswith("down_proj.bias")]
+    assert [(r.leaf_bits, r.leaves) for r in biases] == [(16, model.hidden)] * len(model.layers)
+
+
+def test_a_block_whose_regions_no_walker_states_is_refused() -> None:
+    from verity_vllm.model.weights import F32_BLOCKS, regions
+
+    with pytest.raises(Refused, match="unmapped-parameter: a gqa block, whose regions no walker states"):
+        regions(dense(1)[1][0], lambda name: F32_BLOCKS, {})
+
+
+@dataclasses.dataclass(frozen=True)
+class Leftover:
+    """The activation, reading what the engine left in its input."""
+
+    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        (launch,) = StandIn("activation").launches(shape, model, configuration)
+        call = launch.calls[0]
+        read = {"in_x": dataclasses.replace(call.inputs["in_x"], stale=True)}  # type: ignore[type-var]
+        return (dataclasses.replace(launch, calls=(dataclasses.replace(call, inputs=read),)),)
+
+
+def test_a_stale_read_is_advice_at_its_rows() -> None:
+    d, models = dense_dispatch(((GATE_UP[1],), Leftover()))
+    plan, _ = plan_step(d, models, REQUESTS, PREFILL, 0, EMPTY)
+    activation = next(p for p in plan.launches[0] if p.operation == "activation")
+    assert activation.sources[0]["in_x"] == (Advised(rows=PREFILL.launch_tokens),)
 
 
 @pytest.mark.parametrize("name, what", [("QWEN3_06B", "per-head query and key norm"),
@@ -460,7 +582,7 @@ def test_a_dense_layer_whose_facts_its_program_cannot_carry_is_refused(name: str
     data = GLM.with_name(f"{name}.config.json").read_bytes()
     model = describe(data, Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(data).hexdigest()), 1, 0)
     with pytest.raises(Refused) as e:
-        target_program(model, "bf16")
+        PROGRAMS["target"](model, at(C))
     assert e.value.reason == "no-program" and what in e.value.detail
 
 

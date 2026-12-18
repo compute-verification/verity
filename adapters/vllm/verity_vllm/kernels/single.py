@@ -12,13 +12,12 @@ from verity.circuits.defs import FunctionDefinition
 from ..configuration import Configuration
 from ..errors import Refused
 from ..model.describe import Model
-from ..model.weights import ScaleLayout
+from ..model.weights import ScaleLayout, cdiv
 from .kernel import (
     Arg,
     Chosen,
     Columns,
     Entry,
-    Held,
     Joined,
     Kernel,
     Operand,
@@ -61,8 +60,10 @@ def p(argument: str, name: str, view: ViewRule = FLAT) -> Arg:
 
 
 def single(signature: Signature, definition: FunctionDefinition, statics: Statics, inputs: Mapping[str, Arg],
-           outputs: Mapping[str, Arg], over: Over = Over.LAUNCH) -> Single:
-    return Single(signature=signature, definition=definition, statics=statics, inputs=inputs, outputs=outputs, over=over)
+           outputs: Mapping[str, Arg], over: Over = Over.LAUNCH, scales: ScaleLayout | None = None) -> Single:
+    grid = (lambda s: (s.launch_tokens,)) if signature.entry is T else None
+    return Single(signature=signature, definition=definition, statics=statics, inputs=inputs, outputs=outputs, over=over,
+                  grid=grid, scales=scales)
 
 
 def cublas_route(phase: str, shape: Shape, configuration: Configuration, k: int, n: int) -> tuple[str, dict[str, int]]:
@@ -139,14 +140,16 @@ MXF8_QUANT = single(
     deepgemm.Fp8GroupQuantUe8m0Byte, lambda s, m, c: {"K": s.features[0]},
     {"x": o("input", "x")}, {"x_q": o("output_q", "x_q"), "x_s": o("output_s_packed", "x_s")})
 
+UE8M0_ROWS = ScaleLayout(name="ue8m0_rows", bits=8, leaves=lambda rows, cols, block: rows * 4 * cdiv(cdiv(cols, block), 4))
+"""DeepGEMM's relayout at load: one row of UE8M0 bytes an output row, a block's byte a K block, in whole 32-bit words."""
+
 MXF8_GEMM = single(
     sig("vllm.fp8_gemm_nt_op.default", D, writes=("output",)), deepgemm.ScaledMmMxf8Rows,
     lambda s, m, c: {"K": s.features[0], "N": s.features[1]},
     {"xq": o("q_input", "x_q"), "sx": o("input_scale", "x_s"), "w": p("weight", "weight"),
-     "ws": p("weight_scale", "weight_scale_inv")}, {"out": o("output", "y")})
+     "ws": p("weight_scale", "weight_scale_inv")}, {"out": o("output", "y")}, scales=UE8M0_ROWS)
 
-MXF8_LINEAR = Held(kernel=Joined(parts=(MXF8_QUANT, MXF8_GEMM), wires=({}, {"xq": (0, "x_q"), "sx": (0, "x_s")})),
-                   scales=ScaleLayout.UE8M0_ROWS)
+MXF8_LINEAR = Joined(parts=(MXF8_QUANT, MXF8_GEMM), wires=({}, {"xq": (0, "x_q"), "sx": (0, "x_s")}))
 """DeepGEMM's block-FP8 linear: the activation's packed UE8M0 group quantization, then the GEMM over its rows."""
 
 FLASHINFER_FP8_LINEAR_SMALL, FLASHINFER_FP8_LINEAR_LARGE = (single(
