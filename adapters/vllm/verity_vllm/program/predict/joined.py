@@ -19,13 +19,16 @@ stays in its rank.
 Refused before any coin (`Refused`, each `Refusal` with its step, kind and how many calls it covers): a template no
 Definition states (``gap``), a step the description states no wires for (``unwired``), a step outside a closed stage-one
 block (``block``), a template the catalog does not resolve (``uncatalogued``), a step whose wires state another count of
-a template's calls than its units (``count``), and an operand whose sources the circuit has no declaration for
-(``source``: a value carried from an earlier step, an input, a part of a result, several sources that are not each a
-whole output field, a strided read, a call no template counts, a registered value of no stated size or other leaves).
+a template's calls than its units (``count``), a template whose ports are not whole rows of words (``layout``), two
+templates of one Definition (``template``), and an operand whose sources the circuit has no declaration for (``source``:
+a value carried from an earlier step, an input, a part of a result, several sources that are not each a whole output
+field, a strided read, a call no template counts, a registered value of no stated size or other leaves).
 """
 from __future__ import annotations
 
+import ast
 import hashlib
+import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -33,13 +36,15 @@ from types import MappingProxyType
 from typing import Any
 
 from verity.circuits import partition_object as PO
-from verity.circuits.codec import canonical_json
+from verity.circuits.codec import canonical_json, descriptor_id
+from verity.circuits.defs import REGISTRY, CompositeDefinition, bind
 from verity.commitments.periods import interface as I
 
 from .wiring import expand
 
 __all__ = ["WEIGHTS", "Call", "CallMap", "Joined", "Refusal", "Refused", "Source", "call_map", "translate"]
 
+_ID = re.compile(r"([A-Za-z][A-Za-z0-9]*_v[0-9]+)(?:\{(.*)\})?", re.S)
 #: a rank's registered value the wires' ``w`` sources read: the weights as the fold lays them out, ``r<rank>/`` before it
 WEIGHTS = "weights"
 
@@ -63,15 +68,16 @@ class Source:
 @dataclass(frozen=True)
 class Call:
     """A root call: on rank ``rank`` at engine step ``step``, unit ``unit`` of the description's template ``template``,
-    a call of ``definition``; each operand's sources in its parameter order, and each output field's leaves."""
+    a call of the Definition of descriptor id ``definition`` (the circuit's template); each output field's leaves, and
+    each operand's sources in its parameter order."""
 
     rank: int
     step: int
     template: int
     unit: int
     definition: str
-    operands: tuple[tuple[Source, ...], ...]
     results: tuple[int, ...]
+    operands: tuple[tuple[Source, ...], ...]
 
 
 @dataclass(frozen=True)
@@ -116,11 +122,56 @@ class Joined:
     map: CallMap
 
 
-def _definition(tid: str) -> Any:
+def _definition(did: str) -> Any:
+    """The catalog's Definition named ``did``, a descriptor id or a Definition's own id (`SpecializedDefinition.id`, as the
+    description names a template); ValueError for none."""
     from verity_vllm.definitions.registry.catalog import load
 
     load()
-    return I.resolve(tid)
+    try:
+        return I.resolve(did)
+    except ValueError:
+        fn = _bound(did)
+    I.catalog(fn)
+    return fn
+
+
+def _bound(did: str) -> Any:
+    m = _ID.fullmatch(did)
+    base = REGISTRY.resolve(m[1]) if m else None
+    if base is None:
+        raise ValueError(f"{did}: names no Definition of the registry")
+    if m[2] is None:
+        return bind(base) if isinstance(base, CompositeDefinition) else base
+    statics = {}
+    for part in _top(m[2]):
+        k, _, v = part.partition("=")
+        statics[k] = _static(v)
+    fn = bind(base, **statics)
+    if fn.id != did:
+        raise ValueError(f"{did}: binds to {fn.id}")
+    return fn
+
+
+def _top(text: str) -> list[str]:
+    """``text`` cut at its commas outside brackets."""
+    out, depth, at = [], 0, 0
+    for i, ch in enumerate(text):
+        depth += (ch in "([{") - (ch in ")]}")
+        if ch == "," and not depth:
+            out.append(text[at:i])
+            at = i + 1
+    return [*out, text[at:]] if text else out
+
+
+def _static(v: str) -> Any:
+    if v.startswith("(") and v.endswith(")"):
+        return tuple(_static(x) for x in _top(v[1:-1]))
+    if _ID.fullmatch(v):
+        return _bound(v)
+    if v.startswith("{"):
+        raise ValueError(f"a static {v} named by its digest alone")
+    return ast.literal_eval(v)
 
 
 def _fields(fn: Any) -> tuple[Any, ...]:
@@ -176,8 +227,9 @@ def call_map(records: Iterable[Mapping[str, Any]]) -> CallMap:
         tid = rec["id"] if "id" in rec else rec["ids"][rank]
         if tid not in defs:
             try:
-                defs[tid] = _definition(tid)
-            except ValueError:
+                fn = _definition(tid)
+                defs[tid] = (descriptor_id(fn), tuple(f.leaves for f in _fields(fn)))
+            except (TypeError, ValueError, SyntaxError):
                 defs[tid] = None
         return tid if defs[tid] is not None else None
 
@@ -253,11 +305,10 @@ def call_map(records: Iterable[Mapping[str, Any]]) -> CallMap:
             if place[(q, i)] is not None:
                 did, _, (t, unit) = local[q][i]
                 place[(q, i)] = len(calls)
-                fn = defs[did]
                 ops = tuple(tuple(replace(src, root=place[w]) if w is not None else src for src, w in zip(srcs, ws))
                             for srcs, ws in read[(q, i)])
                 roots[(q, t, unit)] = len(calls)
-                calls.append(Call(q, s, t, unit, did, ops, tuple(f.leaves for f in _fields(fn))))
+                calls.append(Call(q, s, t, unit, *defs[did], ops))
             nxt[q] = i + 1
         if bad:
             del calls[first:]
@@ -342,9 +393,14 @@ def translate(records: Iterable[Mapping[str, Any]], registered: Mapping[str, tup
     calls = m.calls
     refused: Counter[tuple[int | None, str, str]] = Counter({(r.step, r.kind, r.what): r.calls for r in m.refused})
     defs: dict[str, Any] = {}
+    rows: dict[str, tuple[Any, tuple[int, ...]] | str] = {}
     for c in calls:
         if c.definition not in defs:
-            defs[c.definition] = _definition(c.definition)
+            fn = defs[c.definition] = _definition(c.definition)
+            try:
+                rows[c.definition] = (fn.signature()[0], I.layout(fn).widths)
+            except ValueError as e:
+                rows[c.definition] = str(e)
     ranks = 1 + max((c.rank for c in calls), default=0)
     units: dict[str, list[int]] = {}
     for c in calls:
@@ -353,9 +409,10 @@ def translate(records: Iterable[Mapping[str, Any]], registered: Mapping[str, tup
     links: list[tuple[Call, int, str, list[tuple[int, int]], int]] = []
     loads: list[tuple[Call, str, str, int]] = []
     for c in calls:
-        fn = defs[c.definition]
-        params = fn.signature()[0]
-        widths = I.layout(fn).widths
+        if isinstance(rows[c.definition], str):
+            refused[(c.step, "layout", rows[c.definition])] += 1
+            continue
+        params, widths = rows[c.definition]
         if len(params) != len(c.operands):
             refused[(c.step, "source", f"{c.definition}: {len(c.operands)} operands, {len(params)} parameters")] += 1
             continue

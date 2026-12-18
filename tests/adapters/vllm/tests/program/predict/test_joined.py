@@ -19,17 +19,19 @@ from verity_vllm.pipeline import epoch_plugin as EP
 from verity_vllm.program.predict import joined as J
 from verity_vllm.program.predict.wiring import named
 
-G16 = descriptor_id(bind(G.Gemm, K=16, N=256, **G.GEMM_AMPERE))
-G8 = descriptor_id(bind(G.Gemm, K=256, N=8, **G.GEMM_AMPERE))
-NORM = descriptor_id(bind(AR.AllReduceRmsNormMnnvl, WORLD=2, N=256, SHOT=1, CLUSTER=1, EPS=1e-5, FMA=True))
+#: each Definition as the description names it (its own id) and as the circuit does (its descriptor id)
+DEFS = (bind(G.Gemm, K=16, N=256, **G.GEMM_AMPERE),
+        bind(AR.AllReduceRmsNormMnnvl, WORLD=2, N=256, SHOT=1, CLUSTER=1, EPS=1e-5, FMA=True),
+        bind(G.Gemm, K=256, N=8, **G.GEMM_AMPERE))
+(ID16, IDNORM, ID8), (G16, NORM, G8) = (fn.id for fn in DEFS), (descriptor_id(fn) for fn in DEFS)
 #: a rank's weights as the wires number them: the first GEMM's, its x, the norm's and the second GEMM's
 X, NW, W8, LEAVES = 4096, 4112, 4368, 6416
 REGISTERED = {f"r{r}/weights": (LEAVES, 16) for r in (0, 1)}
-SEGMENT = [[G16, "gemm", [[["w", X, 16, []]], [["w", 0, 4096, []]]], 1],
-           [NORM, "allreduce", [[["ring", ["n", 1, 0, 256, []], 256, 2, False]], [["n", 1, 0, 256, []]],
-                                [["w", NW, 256, []]]], 1],
-           [G8, "normed", [[["n", 1, 0, 256, []]], [["w", W8, 2048, []]]], 1],
-           [G8, "residual", [[["n", 2, 256, 256, []]], [["w", W8, 2048, []]]], 1]]
+SEGMENT = [[ID16, "gemm", [[["w", X, 16, []]], [["w", 0, 4096, []]]], 1],
+           [IDNORM, "allreduce", [[["ring", ["n", 1, 0, 256, []], 256, 2, False]], [["n", 1, 0, 256, []]],
+                                  [["w", NW, 256, []]]], 1],
+           [ID8, "normed", [[["n", 1, 0, 256, []]], [["w", W8, 2048, []]]], 1],
+           [ID8, "residual", [[["n", 2, 256, 256, []]], [["w", W8, 2048, []]]], 1]]
 WIRING = [[named(SEGMENT), []]]
 
 
@@ -43,7 +45,7 @@ def boundary(k: int) -> dict:
 
 
 HEAD = [{"kind": "header", "schema": "x", "ranks": 2},
-        *({"kind": "template", "template": t, "id": i} for t, i in enumerate((G16, NORM, G8))),
+        *({"kind": "template", "template": t, "id": i} for t, i in enumerate((ID16, IDNORM, ID8))),
         {"kind": "segment", "segment": named(SEGMENT), "units": SEGMENT},
         {"kind": "wiring", "wiring": named(WIRING), "items": WIRING}]
 FIRST = [*HEAD, boundary(0), step(0), boundary(1)]
