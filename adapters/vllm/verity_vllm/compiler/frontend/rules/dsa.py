@@ -51,9 +51,16 @@ from verity_torch.frontend.rules.common import known, refuse_cached_prefix, shap
 from verity_torch.frontend.strided_views import _tensor_type
 
 from op_circuits.registry import dsa
-from op_circuits.registry.sparse_mla import SPARSE_MLA_GLM53
 from op_circuits.registry.sparse_mla_split import launch_num_splits
 from verity_vllm.dispatch import targets as TG
+from verity_vllm.dispatch.dsa import (
+    DECODE_THRESHOLD,
+    DECODE_THRESHOLD_DEFAULT,
+    FA3_SPARSE_GEOMETRY,
+    MAX_LOGITS,
+    PAD_SCORE,
+    long_row_keys,
+)
 from verity_vllm.compiler.frontend.rules.bindings.observations import (
     _OBSERVED,
     active_target_profile,
@@ -65,13 +72,6 @@ from verity_vllm.compiler.frontend.rules.iface import iface
 
 aten = torch.ops.aten
 BF16, F32, E4M3 = torch.bfloat16, torch.float32, torch.float8_e4m3fn
-
-#: FA3's sparse MLA launch geometry by (rope, latent) width: kBlockN and the epilogue at hdim 64 / hdimv 512 (`registry.sparse_mla`)
-FA3_SPARSE_GEOMETRY = {(SPARSE_MLA_GLM53["DR"], SPARSE_MLA_GLM53["DV"]): {k: SPARSE_MLA_GLM53[k] for k in ("BN", "DOT", "INV")}}
-
-#: `FlashAttnMLASparseMetadataBuilder`'s decode threshold by query heads per rank, and its default (vLLM d9105ea80
-#: flashattn_mla_sparse.py:149; a speculative config only raises it): a call of more query rows is a prefill
-DECODE_THRESHOLD, DECODE_THRESHOLD_DEFAULT = {16: 128, 32: 128, 64: 256, 128: 256}, 256
 
 #: the roles the vocabulary may lack, and which kernel each states
 ROLE_KERNELS = {"dsa_rmsnorm": "q_a_layernorm / kv_a_layernorm in _fused_norm_rope_kernel (DsaRMSNorm_v1{N,EPS})",
@@ -99,18 +99,6 @@ ROLE_KERNELS = {"dsa_rmsnorm": "q_a_layernorm / kv_a_layernorm in _fused_norm_ro
                 "batched_gemm": "the latent absorption bmm, cuBLAS's batched bf16 GEMM (BatchedGemm_v1{B,K,N,DOT})",
                 "const": "a constant word"}
 
-#: the score of a key past a long row's own (`long_row_keys`): its `dsa_topk.topk_key` is 0, the least, and a real key it ties
-#: with has the lower index, so every real key precedes it and the top-TOPK set of a row of at least TOPK keys never holds one
-PAD_SCORE = 0xFFFFFFFF
-
-
-def long_row_keys(n: int, topk: int) -> int:
-    """The class a row of n > topk keys is selected over: n rounded up to a multiple of topk, so a request's rows past TOPK share
-    one specialization of the mask form per class (each of its Definitions' bodies grows with its N) at under TOPK keys more a
-    row.  The keys past n score `PAD_SCORE` and their history rows are zero: no output of the concentrator reads one."""
-    return -(-int(n) // int(topk)) * int(topk)
-
-
 #: the multiple a call's rows past TOPK round their keys up to in the batched form, a block's rows sharing one (`long_row_blocks`)
 BLOCK_KEYS = 256
 
@@ -129,12 +117,6 @@ def long_row_blocks(keys: list[int], topk: int) -> list[tuple[int, list[int]]]:
             else:
                 out.append((N, [i]))
     return out
-
-
-#: vLLM's indexer logits budget in f32 words: `VLLM_SPARSE_INDEXER_MAX_LOGITS_MB` (envs.py:60, 512 by default) MiB, which
-#: `split_indexer_prefill_chunks` (indexer.py:180) holds each launch's rows × keys to
-MAX_LOGITS_MB = 512
-MAX_LOGITS = MAX_LOGITS_MB * 1024 * 1024 // 4
 
 
 def emit_indexer(keys: list[int], blocks: list[tuple[int, list[int]]], logits: Callable[[int, int], Any],

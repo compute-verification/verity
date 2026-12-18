@@ -94,7 +94,7 @@ class Net:
         )
         from verity_vllm.models import model as analytic
         from verity_vllm.dispatch import targets as TG
-        from verity_vllm.compiler.frontend.rules.dsa import FA3_SPARSE_GEOMETRY
+        from verity_vllm.dispatch.dsa import FA3_SPARSE_GEOMETRY
         hf = phi.hf_config
         self.world, self.rank = int(phi.tp["world"]), int(phi.tp.get("rank", 0))
         try:
@@ -198,9 +198,7 @@ class Net:
         FlashMLA's sparse fp8 kernel takes every sparse row of a step in one mixed batch below MIN_HEADS_FOR_BF16_PREFILL heads a
         rank, over whole BN-row blocks of INDEX_TOPK rows (`FlashMlaV32Decode_v1`)."""
         from op_circuits.registry.flashmla_dsv32 import FLASHMLA_GLM53
-        from verity_vllm.compiler.frontend.rules.dsa_fp8 import (
-            MIN_HEADS_FOR_BF16_PREFILL,
-        )
+        from verity_vllm.dispatch.dsa import MIN_HEADS_FOR_BF16_PREFILL
         C, G = self.C, FLASHMLA_GLM53
         if self.kv_layout != "fp8_ds_mla":
             return [f"a KV cache in layout {self.kv_layout!r} (the decoder writes fp8_ds_mla's)"]

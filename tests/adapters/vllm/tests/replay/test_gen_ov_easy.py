@@ -209,7 +209,7 @@ LEAF_BASES = {"Attention_v3", "Embedding_v1", "Gemm_v1", "RMSNormFusedCuda_v2", 
 
 def _weights_intervals(C):
     """(lo, hi) of the `embed` and `lm_head` fields in the family's weights parameter (leaf space)."""
-    from verity_vllm.compiler.frontend.rules.family import _field_intervals
+    from verity_torch.frontend.rules.family import _field_intervals
     iv: dict[str, tuple[int, int]] = {}
     for lo, hi, name in _field_intervals(analytic.weights_type(C), ""):
         fld = name.split(".", 1)[0]
@@ -236,7 +236,7 @@ def test_an_untied_serve_v4_differs_from_the_tied_binding_only_at_the_lm_head_op
     every operand) except that its 16 lm_head Gemm leaves read the `lm_head` field where the tied one reads `embed`
     (`b1.lm_head_of`)."""
     from verity_vllm.replay.profiles import gen_ov_easy_family as F
-    from verity_vllm.compiler.frontend.rules.family import _runs, expand_leaves
+    from verity_torch.frontend.rules.family import _runs, expand_leaves
     LP, STEPS = 4, 2                                           # small statics: the same construction, seconds on the laptop
     C = {k: v for k, v in B7.C.items() if k != "BN"}
     untied = F.serve_family(B7.C, LP=LP, STEPS=STEPS)

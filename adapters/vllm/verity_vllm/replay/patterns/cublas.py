@@ -51,9 +51,7 @@ class CublasLinear:
         if tp.batch_invariant or _targets().recognized(tp, "cublas", "linear", "bf16") is not None:
             return None
         from op_circuits.registry import bf16_gemm_check
-        from verity_vllm.compiler.frontend.rules.bindings.observations import (
-            active_device_name,
-        )
+        from verity_vllm.dispatch.cublas_default import active_device_name
 
         a = bound_args(node)
         x, w, bias = a.get("input", a.get("arg0")), a.get("weight", a.get("arg1")), a.get("bias", a.get("arg2"))
@@ -102,9 +100,7 @@ class CublasMmF32Out:
         tp, _recorded = target_of(ctx)
         if tp.batch_invariant or _targets().recognized(tp, "cublas", "linear_f32out", "bf16") is not None:
             return None
-        from verity_vllm.compiler.frontend.rules.bindings.bf16_gemm import (
-            f32out_route,
-        )
+        from verity_vllm.dispatch.cublas_default import f32out_route
 
         a = bound_args(node)
         x, wt, outs = a.get("self", a.get("arg0")), a.get("mat2", a.get("arg1")), node.output_views()

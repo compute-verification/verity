@@ -69,7 +69,7 @@ from verity_vllm.replay.fold_sources import _storage_indices as _storage_indices
 from verity_vllm.replay.fold_sources import hf_safetensors_glob as hf_safetensors_glob
 from op_circuits.registry import b1
 from verity_vllm.replay.fold.fold import FoldResult
-from verity_vllm.compiler.frontend.rules.family import (
+from verity_torch.frontend.rules.family import (
     expand_leaves,
     match_program,
     node_leaf_id,

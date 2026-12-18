@@ -27,7 +27,7 @@ from verity_vllm.replay.events import ViewDesc
 from verity_vllm.replay.fold.fold import FoldResult, fold
 from verity_vllm.replay.fold.resolver import Profile
 from verity_vllm.replay.log import read_log
-from verity_vllm.compiler.frontend.rules.family import _field_intervals
+from verity_torch.frontend.rules.family import _field_intervals
 
 DEFAULT_COS_SIN = Path(str(resources.files(__package__) / "tables" / "B0-divergence-20260907T1604Z" / "cos_sin_cache.npy"))
 HF_GLOB = str(Path.home() / ".cache" / "huggingface" / "hub" / "models--HuggingFaceTB--SmolLM2-135M" / "snapshots" / "*" / "model.safetensors")

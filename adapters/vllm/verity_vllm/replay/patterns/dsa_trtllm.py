@@ -48,7 +48,7 @@ from verity_vllm.replay.fold.resolver import (
 )
 from verity_vllm.replay.fold.tree import TreeNode
 from verity_vllm.dispatch import dispatch
-from verity_vllm.compiler.frontend.rules.dsa import long_row_keys
+from verity_vllm.dispatch.dsa import long_row_keys
 
 #: the sparse decode's key budget a row (`sparse_mla_top_k`, the page table's width, which `DsaIndexShare` pins)
 TOPK = 2048

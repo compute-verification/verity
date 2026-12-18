@@ -17,6 +17,7 @@ from verity_torch.frontend.strided_views import _tensor_type
 from verity_torch.frontend.value_types import shape_of
 
 from op_circuits.registry import tp_allreduce, tp_allreduce_trtllm
+from verity_vllm.dispatch.vocab import ALLREDUCE_ROLES
 from verity_vllm.compiler.frontend.rules.bindings.observations import (
     active_allreduce_settings,
     active_target_profile,
@@ -177,15 +178,9 @@ def _coverage(parts, node, ctx, *, fused: bool = False):
     return {"captured": captured, "rows": rows, "M": M, "rows_n": n, "N": N, "setting": setting, "route": route}, None
 
 
-_ROUTE_KINDS = {"AllReduceMnnvl_v1": "all_reduce_mnnvl", "AllReduceMultimem_v1": "all_reduce_multimem", "AllReduceCustom_v1": "all_reduce_custom",
-                "AllReduceNcclTree_v1": "all_reduce_nccl_tree", "AllReduceTrtllm_v1": "all_reduce_trtllm",
-                "AllReduceNcclRing_v1": "all_reduce_nccl_ring", "AllReduceRmsNormMnnvl_v1": "all_reduce_rmsnorm_mnnvl",
-                "AllReduceRmsNormTrtllm_v1": "all_reduce_rmsnorm_trtllm"}
-
-
 def _allreduce_kind(ctx, node, plan, world: int):
     _defn, statics = tp_allreduce_trtllm.route_binding(plan["captured"], world, plan["M"], plan["N"], plan["rows_n"])
-    return ctx.kind(_ROUTE_KINDS[plan["captured"].definition], node, **statics)
+    return ctx.kind(ALLREDUCE_ROLES[plan["captured"].definition], node, **statics)
 
 
 class AllReduceRule(OpRule):
@@ -277,7 +272,7 @@ class FusedAllReduceRmsNormRule(OpRule):
         M, n, N, W = plan["M"], plan["rows_n"], plan["N"], len(parts)
         captured = plan["captured"]
         _defn, statics = tp_allreduce_trtllm.fused_binding(captured, W, M, N, eps, int(active_target_profile().num_sms))
-        fn = ctx.kind(_ROUTE_KINDS[captured.definition], node, **statics)
+        fn = ctx.kind(ALLREDUCE_ROLES[captured.definition], node, **statics)
         hint = _collective_hint(node, ctx)
         outs = [ctx.call(fn, array_of([rows[r][i] for r in range(W)]), residual_rows[i], weight,
                          node=node, rule=self, name=f"{hint}[{i}]/fused_all_reduce_rmsnorm") for i in range(n)]

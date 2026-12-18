@@ -91,12 +91,12 @@ from verity_vllm.replay.fold.resolver import (
     scratch_view,
 )
 from verity_vllm.replay.fold.tree import TreeNode
-from verity_vllm.compiler.frontend.rules.dsa import (
+from verity_vllm.dispatch.dsa import (
+    DS_MLA_TILE,
     MAX_LOGITS,
     PAD_SCORE,
     long_row_keys,
 )
-from verity_vllm.compiler.frontend.rules.dsa_fp8 import DS_MLA_TILE
 
 NORM_KERNEL = "_fused_norm_rope_kernel"
 Q_KERNEL = "_fused_q_kernel"

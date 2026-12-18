@@ -27,10 +27,15 @@ from verity_torch.frontend.derive import refuse
 from verity_torch.frontend.rules.base import RuleInfo, StateRule
 from verity_torch.frontend.rules.common import known, refuse_cached_prefix, shape
 
-from op_circuits.numerics import flashmla_twin
 from op_circuits.registry import dsa, dsa_ds_mla, flashmla
-from op_circuits.registry.flashmla_dsv32 import FLASHMLA_GLM53
 from verity_vllm.dispatch import targets as TG
+from verity_vllm.dispatch.dsa import (
+    DS_MLA_TILE,
+    FLASHMLA_FP8_GEOMETRY,
+    FP8_PADDED_HEADS,
+    MIN_HEADS_FOR_BF16_PREFILL,
+    decode_splits,
+)
 from verity_vllm.compiler.frontend.rules.bindings.observations import (
     _OBSERVED,
     active_target_profile,
@@ -59,29 +64,11 @@ from verity_vllm.compiler.frontend.rules.iface import iface
 
 #: the layout vLLM stores an FP8 KV cache in under FLASHMLA_SPARSE (`phi.STATED_KV_LAYOUT`), a layer's `kv_cache_dtype`
 DS_MLA = "fp8_ds_mla"
-#: the NoPE values one f32 scale of its row quantizes (kernels.py `_fused_norm_rope_kernel`: four tiles of the 512)
-DS_MLA_TILE = 128
 #: the implementation that reads the layout
 FLASHMLA_SPARSE_IMPL = "vllm.v1.attention.backends.mla.flashmla_sparse.FlashMLASparseImpl"
-#: flashmla_sparse.py: below this many query heads a rank the cache takes every sparse row of a step in one mixed batch (from it
-#: on a prefill upconverts the cache to bf16), its query padded to the decode kernel's 64 heads, the planner's h_q
-MIN_HEADS_FOR_BF16_PREFILL, FP8_PADDED_HEADS = 32, 64
-
-#: FlashMLA's sparse fp8 decode by (rope, latent) width: the NoPE values a scale, the rows a block and its k16 step
-FLASHMLA_FP8_GEOMETRY = {(FLASHMLA_GLM53["DR"], FLASHMLA_GLM53["DN"]): {k: FLASHMLA_GLM53[k] for k in ("QT", "BN", "DOT")}}
-
 FP8_ROLE_KERNELS = {**ROLE_KERNELS,
                     "dsa_latent_row_ds_mla": "_fused_norm_rope_kernel's row under fp8_ds_mla, with its cache row (DsaLatentRowDsMla_v1)",
                     "flashmla_v32_decode": "FlashMLA's sparse fp8 decode over a token's cache rows (FlashMlaV32Decode_v1)"}
-
-
-def decode_splits(tokens: int, topk: int, num_sms: int, block: int) -> tuple[int, ...]:
-    """SPLITS of each row of a FlashMLA fp8 call of `tokens` sparse rows (`_forward_fp8_kv_mixed_batch`): the planner cuts one
-    request of `topk` cache rows over num_sms / tokens / (FP8_PADDED_HEADS / 64) partitions (`get_mla_metadata` with
-    `num_q_tokens_per_head_k = tokens * FP8_PADDED_HEADS`), in blocks of `block` rows."""
-    metas, ns = flashmla_twin.sched_meta([topk], topk=topk, parts=flashmla_twin.num_sm_parts(FP8_PADDED_HEADS, s_q=tokens,
-                                                                                         num_sms=num_sms), block_size_n=block)
-    return flashmla_twin.request_splits(metas, ns, 0, topk // block)
 
 
 def _observed_flashmla(layer_name: str) -> str | None:

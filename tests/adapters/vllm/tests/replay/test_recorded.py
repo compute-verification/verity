@@ -176,7 +176,7 @@ def test_a_call_that_reads_what_no_device_holds_is_held_to_the_calls_that_made_i
     from op_circuits.registry import dsa_topk as T
     from op_circuits.registry import dsa_topk_mask as M
     from verity_vllm.replay.fold.resolver import Const
-    from verity_vllm.compiler.frontend.rules.dsa import PAD_SCORE
+    from verity_vllm.dispatch.dsa import PAD_SCORE
 
     n, NK, TOPK, WW, slots = 6, 8, 4, 2, (7, 2, 3, 9, 0, 5)
     g = np.random.default_rng(3)

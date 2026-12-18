@@ -738,7 +738,7 @@ def test_unsupported_dev_records_strict_raises(memory):
 
 
 def test_structure_matches_serve_v4_up_to_final_norm_rows(memory):
-    from verity_vllm.compiler.frontend.rules.family import match_program
+    from verity_torch.frontend.rules.family import match_program
     r = fold(toy_log(), toy_profile(), strict=True, with_program=False)
     fam = bind(b1.ServeV4, C=C, LP=2, STEPS=1, BN=BN)
     rep = match_program(r.body, fam, flat_weights_param=1, allow_extra=True, with_map=False)

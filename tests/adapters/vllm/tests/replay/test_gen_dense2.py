@@ -174,7 +174,7 @@ def test_check_normalizer_is_exact_and_reads_the_hand_value():
 
 
 def test_normalizer_field_is_one_bf16_leaf_after_every_existing_interval():
-    from verity_vllm.compiler.frontend.rules.family import _field_intervals
+    from verity_torch.frontend.rules.family import _field_intervals
 
     wt = analytic.weights_type(gemma.C)
     ivs = _field_intervals(wt, "")
@@ -186,7 +186,7 @@ def test_normalizer_field_is_one_bf16_leaf_after_every_existing_interval():
 
 def test_weight_source_serves_the_normalizer_word_without_a_checkpoint():
     from verity_vllm.check.fold_compare import WeightSource
-    from verity_vllm.compiler.frontend.rules.family import _field_intervals
+    from verity_torch.frontend.rules.family import _field_intervals
 
     wt = analytic.weights_type(gemma.C)
     ws = WeightSource(wt, safetensors=[], cos_sin=None, repo=None)   # no safetensors: only the analytic fields are servable
@@ -214,7 +214,7 @@ def test_weight_source_serves_gemma2_pre_and_post_mlp_norms_from_the_checkpoint_
                   "model.layers.3.post_feedforward_layernorm.weight": np.full(H, 0x4000, dtype=np.uint16)}
     assert ws._field_words("layers[3].ln_pre_mlp").tolist() == [0x3F80] * H
     assert ws._field_words("layers[3].ln_post_mlp").tolist() == [0x4000] * H
-    from verity_vllm.compiler.frontend.rules.family import _field_intervals
+    from verity_torch.frontend.rules.family import _field_intervals
     lo, hi, name = next((lo, hi, n) for lo, hi, n in _field_intervals(wt, "") if n == "layers[3].ln_pre_mlp")
     assert hi - lo == H and ws.words(lo, hi).tolist() == [0x3F80] * H
 

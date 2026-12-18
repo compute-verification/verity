@@ -61,10 +61,7 @@ class StepNeeds:
     reads no route gives its own, and a name it leaves out has its role's."""
 
     def __init__(self, phi: Phi, routes: Mapping[str, str] | None = None) -> None:
-        from verity_vllm.compiler.frontend.rules.dsa import (
-            DECODE_THRESHOLD,
-            DECODE_THRESHOLD_DEFAULT,
-        )
+        from verity_vllm.dispatch.dsa import DECODE_THRESHOLD, DECODE_THRESHOLD_DEFAULT
         self.phi, self.net = phi, Net(phi, 1, 8)
         if self.net.kv_layout is not None:
             raise Unexpressible(f"vocabulary cannot express: the needs of a step over an {self.net.kv_layout} cache (counted from "
@@ -152,7 +149,7 @@ class StepNeeds:
     def _sparse_mla(self, batch: list[int]) -> Any:
         """The sparse MLA's Need for a row of T selected keys in a launch of the key counts `batch`."""
         from op_circuits.registry.sparse_mla_split import launch_num_splits
-        from verity_vllm.compiler.frontend.rules.dsa import FA3_SPARSE_GEOMETRY
+        from verity_vllm.dispatch.dsa import FA3_SPARSE_GEOMETRY
         C = self.C
         KVL, R, NH, TOPK, scale = int(C["KV_LORA"]), int(C["QK_ROPE"]), int(C["NH"]), self.index_topk, float(C["ATTN_SCALE"])
         if self.net.route("sparse_mla") == "trtllm_gen":
@@ -178,11 +175,9 @@ class StepNeeds:
         from op_circuits.registry.bf16_gemm_check import (
             default_cublas_route,
         )
-        from verity_vllm.compiler.frontend.rules.bindings.bf16_gemm import (
-            _f32out_phase,
-        )
+        from verity_vllm.dispatch.cublas_default import f32out_phase
         N, K = self._shape[w]
-        phase = _f32out_phase(K, N) if f32 else "linear"
+        phase = f32out_phase(K, N) if f32 else "linear"
         try:
             route = default_cublas_route(phase, M, K, N, self.net.device)
         except KeyError as e:
@@ -209,9 +204,7 @@ class StepNeeds:
     def _all_reduce(self, M: int, n: int) -> Need:
         from op_circuits.registry import tp_allreduce as AR
         from op_circuits.registry import tp_allreduce_trtllm as TT
-        from verity_vllm.compiler.frontend.rules.bindings.collectives import (
-            _ROUTE_KINDS,
-        )
+        from verity_vllm.dispatch.vocab import ALLREDUCE_ROLES
         dev = AR.device_of(self.tp.compute_capability, self.tp.num_sms)
         try:
             setting, route = AR.served_route(self.net.settings, M, self.H, device=dev, world=self.W)
@@ -224,14 +217,12 @@ class StepNeeds:
             _, st = TT.route_binding(c, self.W, M, self.H, n)
         except ValueError as e:
             return Need("tp-allreduce", _id(f"allreduce-{route}", N=self.H, M=M), f"no capture: {e}", "at other statics")
-        return self.kind(_ROUTE_KINDS[c.definition], **st)
+        return self.kind(ALLREDUCE_ROLES[c.definition], **st)
 
     def _reduce_norm(self, M: int, n: int) -> list[tuple[Need, int]]:
         from op_circuits.registry import tp_allreduce as AR
         from op_circuits.registry import tp_allreduce_trtllm as TT
-        from verity_vllm.compiler.frontend.rules.bindings.collectives import (
-            _ROUTE_KINDS,
-        )
+        from verity_vllm.dispatch.vocab import ALLREDUCE_ROLES
         s = self.net.settings
         dev = AR.device_of(self.tp.compute_capability, self.tp.num_sms)
         if s["flashinfer"] and AR.fused_max_tokens(self.H, self.W, dev) >= M:
@@ -244,7 +235,7 @@ class StepNeeds:
                 return [(Need("fused-allreduce-rmsnorm", _id("allreduce-rmsnorm-fused", N=self.H, M=M), "no capture",
                               "at other statics"), n)]
             _, st = TT.fused_binding(c, self.W, M, self.H, self.EPS, int(self.tp.num_sms))
-            return [(self.kind(_ROUTE_KINDS[c.definition], **st), n)]
+            return [(self.kind(ALLREDUCE_ROLES[c.definition], **st), n)]
         return [(self._all_reduce(M, n), 1), (self.kind("rmsnorm_fused", N=self.H, EPS=self.EPS, TARGET=self.tp, M=M), n)]
 
     def _moe(self, M: int, n: int, L: int) -> list[tuple[Need, int]]:
@@ -282,7 +273,7 @@ class StepNeeds:
                 *self._fp8_linear(M, (L, "down_w"), n)]
 
     def _attention(self, M: int, keys: Counter[int], mla: Any, L: int, indexer: bool) -> list[tuple[Need, int]]:
-        from verity_vllm.compiler.frontend.rules.dsa import long_row_keys
+        from verity_vllm.dispatch.dsa import long_row_keys
         C = self.C
         QL, KVL, R, NOPE, VH, NH = (int(C[k]) for k in ("Q_LORA", "KV_LORA", "QK_ROPE", "QK_NOPE", "V_HEAD", "NH"))
         IH, ID = int(C["INDEX_HEADS"]), int(C["INDEX_HEAD_DIM"])

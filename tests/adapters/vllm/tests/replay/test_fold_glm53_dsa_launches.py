@@ -57,7 +57,7 @@ from verity_vllm.replay.fold.resolver import (
     spec_label,
 )
 from verity_vllm.replay.fold.tree import build_trees
-from verity_vllm.compiler.frontend.rules.dsa import PAD_SCORE
+from verity_vllm.dispatch.dsa import PAD_SCORE
 
 CUDA, LAYER = "cuda:0", "model.layers.0.self_attn"
 GATHER = ("_C_cache_ops::cp_gather_indexer_k_quant_cache(Tensor kv_cache, Tensor($0! -> ) dst_k, Tensor($1! -> ) dst_scale, "

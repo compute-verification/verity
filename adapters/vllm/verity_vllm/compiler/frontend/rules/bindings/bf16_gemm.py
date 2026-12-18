@@ -24,8 +24,8 @@ from verity_torch.frontend.rules.common import (
 
 from op_circuits.registry import bf16_gemm_check
 from verity_vllm.dispatch import targets
+from verity_vllm.dispatch.cublas_default import active_device_name, f32out_route
 from verity_vllm.compiler.frontend.rules.bindings.observations import (
-    active_device_name,
     active_target_profile,
     launch_tokens_of,
 )
@@ -177,26 +177,6 @@ class LlBf16GemmRule(OpRule):
             {"M": M, "K": K, "N": N, "kernel": kernel, **statics},
             emitted=f"{fn.id} x{rows_n}",
         )
-
-
-def _f32out_phase(K: int, N: int) -> str:
-    """The captured route family of a bf16 -> f32 ``torch.mm(x, W.T, out_dtype=float32)`` at (K, N): ``"f32out"``, a direct call,
-    when the shape has captured routes of its own, else ``"router"``, `GateLinear`'s cuBLAS tier, which vLLM dispatches only past
-    its cuteDSL tiers.  The two families' captured shapes are disjoint, so a shape binds only in the family it was captured in."""
-    return "f32out" if f"f32out {K} {N}" in bf16_gemm_check.CUBLAS_ROUTES["routes"] else "router"
-
-
-def f32out_route(target, M: int, K: int, N: int) -> tuple[str, str, dict[str, int]] | str:
-    """``aten.mm.dtype(x [M,K], W.T, float32)`` at M launch tokens on `target` (a `TargetProfile`): its route family
-    (`_f32out_phase`), the role it binds and the route's statics, or why vLLM runs no captured cuBLAS route there."""
-    phase = _f32out_phase(K, N)
-    kernel, _ = targets.router_gemm_tier(target, M, K, N)
-    if phase == "router" and kernel != "cublas":
-        return f"vLLM dispatches the {kernel} tier at M={M}, K={K}, N={N}, not aten.mm.dtype"
-    route = bf16_gemm_check.default_cublas_route(phase, M, K, N, active_device_name())
-    if route is None:
-        return f"no captured vLLM-default cuBLAS {phase} route for M={M}, K={K}, N={N}"
-    return phase, "cublas_splitk_gemm_f32out" if route[0] == "splitk" else "cublas_gemm_f32out", route[1]
 
 
 class CublasRouterRule(OpRule):

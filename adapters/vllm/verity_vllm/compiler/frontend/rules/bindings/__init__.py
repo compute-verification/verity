@@ -88,17 +88,16 @@ from verity_vllm.compiler.frontend.rules.bindings.norm_chain import (
     SquareRule,
     WidenBf16ToF32Rule,
 )
+from verity_vllm.dispatch.cublas_default import active_device_name, observe_device_name
 from verity_vllm.compiler.frontend.rules.bindings.observations import (
     _OBSERVED,
     active_allreduce_settings,
-    active_device_name,
     active_target_profile,
     clear_observations,
     declared_derived_accounting,
     observe_allreduce_settings,
     observe_attention_impls,
     observe_batched_form,
-    observe_device_name,
     observe_export_facts,
     observe_launch_context,
     observe_target_profile,

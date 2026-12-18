@@ -169,7 +169,7 @@ class _CosSin:
     weight is read from its snapshot."""
 
     def __init__(self, wtype: Any, path: Path) -> None:
-        from verity_vllm.compiler.frontend.rules.family import _field_intervals
+        from verity_torch.frontend.rules.family import _field_intervals
         self.path, self.intervals, self.w = path, _field_intervals(wtype, ""), None
 
     def available(self) -> bool:

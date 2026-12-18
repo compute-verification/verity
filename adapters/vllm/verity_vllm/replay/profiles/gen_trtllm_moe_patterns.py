@@ -99,9 +99,7 @@ def served_router_gate(ctx: StepContext):
     """The gate's bf16 x bf16 -> f32 Definition: on the cuBLAS tier from the record device's pinned f32-output route, None where the
     target registers no cuBLAS ``bf16_f32out`` or where the pin has no route at (M, K, N); on the cuteDSL tier `served_gate_spec`'s."""
     from op_circuits.registry import bf16_gemm_check
-    from verity_vllm.compiler.frontend.rules.bindings.observations import (
-        active_device_name,
-    )
+    from verity_vllm.dispatch.cublas_default import active_device_name
 
     def spec(K: int, N: int, M: int, tier: str):
         tp = target_of(ctx)[0]

@@ -31,7 +31,7 @@ from verity_vllm.replay.fold.resolver import (
     Transparent,
 )
 from verity_vllm.replay.fold.tree import TreeNode
-from verity_vllm.compiler.frontend.rules.dsa_fp8 import (
+from verity_vllm.dispatch.dsa import (
     FLASHMLA_FP8_GEOMETRY,
     FP8_PADDED_HEADS,
     decode_splits,

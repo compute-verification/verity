@@ -622,6 +622,12 @@ PROFILE_B1_EAGER_V3 = Vocabulary(
            "flashmla_prefill": "FlashMlaPrefill_v1{NH,NP,D,BN,DOT,SCALE}: FlashMLA's sparse prefill of one token over its gathered rows"})
 
 
+#: the role a captured all-reduce route's Definition binds in the profiles above
+ALLREDUCE_ROLES = {"AllReduceMnnvl_v1": "all_reduce_mnnvl", "AllReduceMultimem_v1": "all_reduce_multimem",
+                   "AllReduceCustom_v1": "all_reduce_custom", "AllReduceNcclTree_v1": "all_reduce_nccl_tree",
+                   "AllReduceTrtllm_v1": "all_reduce_trtllm", "AllReduceNcclRing_v1": "all_reduce_nccl_ring",
+                   "AllReduceRmsNormMnnvl_v1": "all_reduce_rmsnorm_mnnvl", "AllReduceRmsNormTrtllm_v1": "all_reduce_rmsnorm_trtllm"}
+
 
 def profile_records(vocab: Vocabulary) -> dict | None:
     """The `GEMM` / `ATTENTION` / `NORM`-maker records a v2-skeleton family (`Serve_v2`, `Serve_v3`) is bound with."""
