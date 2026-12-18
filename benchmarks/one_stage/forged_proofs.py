@@ -35,7 +35,7 @@ sys.path.insert(0, str(HERE))
 
 import a0  # noqa: E402
 from circuit_check import targets as TG  # noqa: E402
-from verity.circuits import population as PN
+from verity.circuits import population as PN  # noqa: E402
 from verity.circuits.codec import canonical_json, encode_program  # noqa: E402
 from verity.ports import free_port  # noqa: E402
 from verity.commitments.rowleaf import SCHEMA_HM96_SHA512_ROW_V2 as V2  # noqa: E402

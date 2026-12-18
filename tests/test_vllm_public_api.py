@@ -142,18 +142,11 @@ PUBLIC = {
                                                 "block's fresh bits), which benchmarks/inference_only prices",
     "verity_vllm.program.predict.window_weights": "I7: the window circuit's weights, the committer's registration and the "
                                                   "verifier's pins of it",
-    "verity_vllm.pipeline.expert_tables": "I7: the per-expert cut's tables, their layout and record, the committer's "
-                                          "registration of a TP rank's and the verifier's pin of it (tp-register-tables)",
     "verity_vllm.commit.history_tables": "I7: the committer's history tables of DSA's long rows by table reads, one a "
                                          "(request, layer), their switch, retention and roots (Histories), which "
                                          "benchmarks/commitments times",
     "verity_vllm.commit.history_tables_device": "I7: a history table on the GPU and its CPU twin (Table), which "
                                                 "benchmarks/commitments times",
-    "verity_vllm.program.predict.window_rows": "I7: a window's rows, the window circuit's units filled from a served window's "
-                                               "values",
-    "verity_vllm.program.predict.window_record": "I7: a served window's record, which the serve's close and prove_path's "
-                                                 "window commit both make: its sampling design, its slots and its units "
-                                                 "committed under the window's key",
     "verity_vllm.program.predict.scan_state": "I7: the network certifier's scan state as a window class's Programs read it: "
                                               "the registered value, its class, its words and a slot's bridge",
     "verity_vllm.program.predict.window_class": "I7: a window class, and the layouts of PoUW's tables a window circuit reads "
@@ -167,8 +160,6 @@ PUBLIC = {
                                                 "benchmarks/network_sim derives its served Program with",
     "verity_vllm.pipeline.workload_file": "I1: a workload file, fetched from the evidence store when absent and checked against "
                                           "its digest",
-    "verity_vllm.pipeline.edge": "I7: the edge between two Commit windows on the advice's side: the requests it holds, each "
-                                 "port's fields, and each carried request's, held to window_advice.follows",
     "verity_vllm.pipeline.boundary_rows": "I1: a served window's boundary commitment: each finished request's b.ingress "
                                           "and b.egress rows by size class, a class's layout, record and files (Layout, "
                                           "record, reopen), which benchmarks/serve_tax reads",
@@ -229,9 +220,6 @@ PUBLIC = {
     "verity_vllm.compiler.replay_chain": "I1: the replay chain's rows, windows and units (load, advance, close), which "
                                          "benchmarks/network_e2e and benchmarks/network_traces run over their windows",
     "verity_vllm.pipeline.advice_code.arith": "I1: the arithmetic coder advice v1's window code runs on",
-    "verity_vllm.pipeline.advice_code.by_class": "I1: advice v1's charge by class: each window's bits split by the field "
-                                                 "that put them there, and the fields a registration holds at 0 with "
-                                                 "the rules that do, which benchmarks/network_e2e reports",
     "verity_vllm.pipeline.advice_code.schedule_code": "I1: advice v1 to and from the replay's schedule, its entry for a "
                                                       "serve with a draft, which no I1 v0 says and "
                                                       "benchmarks/network_e2e holds to vLLM's traces",
@@ -241,10 +229,6 @@ PUBLIC = {
                                                           "(torch.compile and CUDA graphs), acquired with no Python hook inside "
                                                           "graph replay (ServedCompiledSource, linkage), which "
                                                           "benchmarks/served_commit and the harness's Commit arm time",
-    "verity_vllm.check.oracle_compare": "I7: the served C2's value correspondence by oracle compare, and the value checks' one "
-                                        "byte source, an opening verified against the run commitment of record before its bytes "
-                                        "are returned (OpenedReader), which benchmarks/one_stage and benchmarks/prove_path read a "
-                                        "Commit through",
     "verity_vllm.check.weights_of_record": "I7: the weights of record: a Commit's weights checked against the pinned "
                                            "checkpoint (build_record, check, compose), and the Program parameter the record "
                                            "is of (PARAM), which benchmarks/inference_only reads",
@@ -271,8 +255,6 @@ PUBLIC = {
                                                    "the harness's Commit arm and benchmarks/served_commit run",
     "verity_vllm.commit.committer.native_jit": "I7: the native collector's JIT build, keyed by what it compiles, and its CUDA "
                                                "flags (CUDA_CFLAGS), which benchmarks/served_commit's rows floor compiles under",
-    "verity_vllm.commit.index": "I7: vLLM's labels of a window's units (index.json): per member, each served row's unit and "
-                                "served identity (index_doc), which benchmarks/one_stage's A5 runs write",
     "verity_vllm.commit.row_tables": "I7: the row tables of a serving-rows window as serving commits them step by step "
                                      "(step_roots, StepRoots, table_key), which benchmarks/commitments times and "
                                      "benchmarks/one_stage registers",
@@ -283,8 +265,6 @@ PUBLIC = {
                                     "levels and roots (ROW_BYTES, KEY_BYTES, fresh_tensor_salts, tensor_root, run_program_digest), "
                                     "which benchmarks/served_commit times and benchmarks/serve_tax and benchmarks/one_stage "
                                     "commit under",
-    "verity_vllm.commit.store_dump": "I7: a GPU-tree committer's committed store on disk, and back as a CPU store that opens and "
-                                     "verifies like the committer (dump, load), which benchmarks/prove_path's served tie reads",
     "verity_vllm.correspondence.reader_for_query": "I7: the per-Call runtime correspondence of a derived Program for the query, "
                                                    "and a Call's name (call_name_of, parse_call_name), which "
                                                    "benchmarks/served_commit's granularity reads",
@@ -294,8 +274,6 @@ PUBLIC = {
                                          "(ChallengerGate), which benchmarks/one_stage's local Pearl+ run and benchmarks/pouw's "
                                          "Pearl-C arm take their coins from, and the salt pipes' names (SaltPipes), "
                                          "which benchmarks/pouw's run of Pearl+'s spec on a served epoch answers",
-    "verity_vllm.pipeline.replay_bundle": "I1: the replay bundle a sealed window leaves (MANIFEST, open_bundle), which "
-                                          "benchmarks/one_stage opens",
     "verity_vllm.pipeline.research_outputs": "I1: the names a run's public outputs never hold (PRIVATE), which "
                                              "benchmarks/serve_tax states and refuses a public write by",
     "verity_vllm.program.model": "I7: what a model configuration is, and the roots that are functions of it (config_of, "
@@ -321,15 +299,9 @@ PUBLIC = {
 
 #: Every other module of the package that outside code imports. Move its importers onto a public interface and delete it.
 KNOWN = frozenset({
-    "verity_vllm.check.fold_compare",
     "verity_vllm.commit.committer.host_retention",
     # the compile slice and its pieces (`verity_vllm.compiler`), which the network attester's drivers under `benchmarks/` import
     "verity_vllm.compiler.cache_step",
-    "verity_vllm.compiler.compile_slice",
-    "verity_vllm.compiler.compile_slice_v7",
-    "verity_vllm.compiler.served_rows",
-    "verity_vllm.compiler.served_statics",
-    "verity_vllm.compiler.served_tie",
     # the served circuits (`verity_vllm.definitions`), which code outside the adapter imports
     "verity_vllm.definitions.numerics.cublas_gemm_rows",
     "verity_vllm.definitions.numerics.deepgemm_twins",
@@ -345,14 +317,9 @@ KNOWN = frozenset({
     "verity_vllm.definitions.registry.b1",
     "verity_vllm.definitions.registry.b1_tp2",
     "verity_vllm.definitions.registry.bf16_gemm_check",
-    "verity_vllm.definitions.registry.boolean_attention",
     "verity_vllm.definitions.registry.boolean_dsa",
     "verity_vllm.definitions.registry.boolean_dsa_topk",
-    "verity_vllm.definitions.registry.boolean_dsa_topk_mask",
     "verity_vllm.definitions.registry.boolean_fp8",
-    "verity_vllm.definitions.registry.boolean_fp8_moe",
-    "verity_vllm.definitions.registry.boolean_int8",
-    "verity_vllm.definitions.registry.boolean_io_shell",
     "verity_vllm.definitions.registry.boolean_stop_rule",
     "verity_vllm.definitions.registry.cublas_bf16",
     "verity_vllm.definitions.registry.cuda_rmsnorm",
@@ -364,7 +331,6 @@ KNOWN = frozenset({
     "verity_vllm.definitions.registry.dsa_topk_reads",
     "verity_vllm.definitions.registry.flashmla",
     "verity_vllm.definitions.registry.fp8",
-    "verity_vllm.definitions.registry.fp8_moe",
     "verity_vllm.definitions.registry.fp8_moe_experts",
     "verity_vllm.definitions.registry.hopper",
     "verity_vllm.definitions.registry.int8_exact",
@@ -380,33 +346,24 @@ KNOWN = frozenset({
     "verity_vllm.definitions.registry.stop_rule",
     "verity_vllm.definitions.registry.tables",
     "verity_vllm.definitions.registry.topp_keep_builder",
-    "verity_vllm.definitions.registry.topp_stages",
     "verity_vllm.definitions.registry.topp_word_gates",
     "verity_vllm.definitions.registry.tp_allreduce",
     "verity_vllm.definitions.registry.tp_allreduce_check",
     "verity_vllm.definitions.replay",
     "verity_vllm.engine.build",
-    "verity_vllm.engine.engine_driver",
     "verity_vllm.engine.int8_attention",
     "verity_vllm.engine.int8_exact",
     "verity_vllm.engine.int8_fused",
     "verity_vllm.engine.profiles.engine_classes",
     "verity_vllm.engine.served",
-    "verity_vllm.engine.vllm_adapter",
     "verity_vllm.pipeline.advice",
     "verity_vllm.pipeline.advice_windows",
-    "verity_vllm.pipeline.build_instances",
     "verity_vllm.pipeline.chunk_rows",
-    "verity_vllm.pipeline.cpu_replay",
-    "verity_vllm.pipeline.deferred_rows",
     "verity_vllm.pipeline.serving_rows",
     "verity_vllm.pipeline.slice_rows",
     "verity_vllm.pipeline.window_advice",
     "verity_vllm.program.compact",
     "verity_vllm.program.frontend.derive_examples",
-    "verity_vllm.program.frontend.rules.family",
-    "verity_vllm.program.frontend.targets",
-    "verity_vllm.program.predict.batch",
     "verity_vllm.program.predict.build",
     "verity_vllm.program.predict.score",
     "verity_vllm.query.program_view",
@@ -415,20 +372,24 @@ KNOWN = frozenset({
 #: Every private name outside code takes from a module of the package, by an import or through the module. Move its
 #: readers off it and delete it.
 KNOWN_PRIVATE = frozenset({
-    ('verity_vllm.check.fold_compare', '_NP'),
-    ('verity_vllm.check.fold_compare', '_attach_specs'),
-    ('verity_vllm.compiler.served_tie', '_bits'),
-    ('verity_vllm.compiler.served_tie', '_int'),
-    ('verity_vllm.pipeline.serving_rows', '_bind'),
-    ('verity_vllm.pipeline.serving_rows', '_operand'),
-    ('verity_vllm.pipeline.serving_rows', '_read_s8'),
-    ('verity_vllm.program.frontend.rules.family', '_field_intervals'),
 })
 
 _SHARED_WORDS = "until the shared word primitives move below both adapters"
+_ROW_ROAD = "the row road's (serving_rows, deferred_rows, window_record, check.replay): deleted, so the import fails until the benchmark is retired"
 
 #: Single imports of a module neither PUBLIC nor KNOWN: (file, module) -> why it stands. Move the import and delete it.
 KNOWN_SITES = {
+    ("benchmarks/one_stage/a5.py", "verity_vllm.pipeline"): _ROW_ROAD,
+    ("benchmarks/one_stage/block_census.py", "verity_vllm.pipeline"): _ROW_ROAD,
+    ("benchmarks/one_stage/compose_circuit.py", "verity_vllm.pipeline"): _ROW_ROAD,
+    ("benchmarks/one_stage/m1_families.py", "verity_vllm.pipeline"): _ROW_ROAD,
+    ("benchmarks/one_stage/m1_unit.py", "verity_vllm.pipeline"): _ROW_ROAD,
+    ("benchmarks/prove_path/prove_path.py", "verity_vllm.pipeline"): _ROW_ROAD,
+    ("benchmarks/prove_path/prove_path.py", "verity_vllm.program.predict"): _ROW_ROAD,
+    ("benchmarks/prove_path/prove_path.py", "verity_vllm.program.predict.window_record"): _ROW_ROAD,
+    ("benchmarks/prove_path/prove_path.py", "verity_vllm.check.oracle_compare"): _ROW_ROAD,
+    ("benchmarks/prove_path/prove_path.py", "verity_vllm.check.replay.index"): _ROW_ROAD,
+    ("benchmarks/prove_path/prove_path.py", "verity_vllm.check.replay.opening"): _ROW_ROAD,
     ("tests/adapters/torch/tests/frontend/test_train_embedding.py", "verity_vllm.definitions.numerics.torch_kernels"): _SHARED_WORDS,
     ("tests/adapters/torch/tests/frontend/test_train_embedding.py", "verity_vllm.definitions.registry.torch_embedding_f32"): _SHARED_WORDS,
     ("tests/adapters/torch/tests/frontend/test_train_quant.py", "verity_vllm.definitions.numerics.torch_kernels"): _SHARED_WORDS,

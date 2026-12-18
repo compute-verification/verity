@@ -2,7 +2,6 @@
 and x + residual, and the soft-capped logits)."""
 from __future__ import annotations
 
-
 ONE, EPS, CAP = '{"f64":"0x1.0000000000000p+0"}', '{"f64":"0x1.0c6f7a0b5ed8dp-20"}', '{"f64":"0x1.e000000000000p+4"}'
 V, H, LP, T = 16, 8, 7, 2
 PF, IL, LG, EMB = "model.model.layers.0.post_feedforward_layernorm", "model.model.layers.1.input_layernorm", "model.logits_processor", "model.model.embed_tokens"

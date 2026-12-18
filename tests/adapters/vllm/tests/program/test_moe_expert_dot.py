@@ -4,7 +4,6 @@ cc 8.x keeps the `_v1` ids), with the Ampere step they are the `_v1` Definitions
 chain (and the step is observable), and the vocabulary and the VU export read the same families."""
 from __future__ import annotations
 
-import json
 
 import numpy as np
 import pytest
