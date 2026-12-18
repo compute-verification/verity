@@ -13,4 +13,6 @@ def test_dispatch_and_recognize_agree_on_every_row():
         for name in r.variants + r.calls + ((r.rule,) if r.rule else ()):
             D.resolve(name)
         D.kernel(r)
+        if r.pinned is not None:
+            D.pinned(r)
 

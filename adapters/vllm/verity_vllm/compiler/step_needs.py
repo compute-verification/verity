@@ -154,12 +154,12 @@ class StepNeeds:
         KVL, R, NH, TOPK, scale = int(C["KV_LORA"]), int(C["QK_ROPE"]), int(C["NH"]), self.index_topk, float(C["ATTN_SCALE"])
         if self.net.route("sparse_mla") == "trtllm_gen":
             from op_circuits.registry.sparse_mla_trtllm import (
-                SPARSE_MLA_TRTLLM_GLM53,
                 SparseMlaTrtllm,
                 ctas_kv,
             )
+            from verity_vllm.dispatch.dsa import SPARSE_MLA_TRTLLM
             NS = ctas_kv(len(batch), sms=int(self.tp.num_sms), heads=NH, max_seq_len=TOPK, top_k=TOPK, dim_v=KVL) if batch else 1
-            return lambda T: self.bound(SparseMlaTrtllm, T=T, NS=NS, **{**SPARSE_MLA_TRTLLM_GLM53, "SCALE": scale})
+            return lambda T: self.bound(SparseMlaTrtllm, T=T, NS=NS, **{**SPARSE_MLA_TRTLLM, "SCALE": scale})
         G = FA3_SPARSE_GEOMETRY[(R, KVL)]
         splits = dict(zip(batch, launch_num_splits(batch, int(self.tp.num_sms), TOPK, 0))) if batch else {}
         return lambda T: self.kind("sparse_mla_split", T=T, NS=splits[T], NH=NH, DR=R, DV=KVL, BN=G["BN"], DOT=G["DOT"], INV=G["INV"],

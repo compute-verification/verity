@@ -52,11 +52,10 @@ from verity_vllm.replay.fold.resolver import (
     Unsupported,
 )
 from verity_vllm.replay.fold.tree import TreeNode
-from verity_vllm.dispatch.dsa import long_row_keys
+from verity_vllm.dispatch.dsa import TOPK, long_row_keys
 
 MASKED_OP = PY_ENTRIES["masked_mha_prefill"]["op"]
 TOPK_MASK_OP = PY_ENTRIES["topk_mask"]["op"]
-TOPK = 2048
 KERNEL = PY_ENTRIES["masked_mha_prefill"]["kernel"]
 
 

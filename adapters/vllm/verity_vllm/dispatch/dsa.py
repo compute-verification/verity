@@ -3,11 +3,20 @@ indexer's logits budget and a long row's key class, which the compiler, replay a
 from __future__ import annotations
 
 from op_circuits.numerics import flashmla_twin
-from op_circuits.registry.flashmla_dsv32 import FLASHMLA_GLM53
-from op_circuits.registry.sparse_mla import SPARSE_MLA_GLM53
+
+from verity_vllm.dispatch.dispatch import dispatch, pinned
+
+#: vLLM's sparse_mla_top_k: the keys a sparse MLA row reads, the indexer's top-k (the page table's width)
+TOPK = 2048
+
+#: the pinned statics of FA3's sparse MLA, FlashMLA's sparse fp8 decode and TRT-LLM-gen's sparse MLA on the bf16 and the fp8 cache
+SPARSE_MLA_FA3 = pinned(dispatch("sm_90", "attention.sparse_mla", "bf16", "default"))
+SPARSE_MLA_FLASHMLA = pinned(dispatch("sm_90", "attention.sparse_mla", "fp8_kv", "default"))
+SPARSE_MLA_TRTLLM = pinned(dispatch("sm_103", "attention.sparse_mla", "bf16", "default"))
+SPARSE_MLA_TRTLLM_FP8 = pinned(dispatch("sm_103", "attention.sparse_mla", "fp8_kv", "default"))
 
 #: FA3's sparse MLA launch geometry by (rope, latent) width: kBlockN and the epilogue at hdim 64 / hdimv 512 (`registry.sparse_mla`)
-FA3_SPARSE_GEOMETRY = {(SPARSE_MLA_GLM53["DR"], SPARSE_MLA_GLM53["DV"]): {k: SPARSE_MLA_GLM53[k] for k in ("BN", "DOT", "INV")}}
+FA3_SPARSE_GEOMETRY = {(SPARSE_MLA_FA3["DR"], SPARSE_MLA_FA3["DV"]): {k: SPARSE_MLA_FA3[k] for k in ("BN", "DOT", "INV")}}
 
 #: `FlashAttnMLASparseMetadataBuilder`'s decode threshold by query heads per rank, and its default (vLLM d9105ea80
 #: flashattn_mla_sparse.py:149; a speculative config only raises it): a call of more query rows is a prefill
@@ -37,7 +46,7 @@ DS_MLA_TILE = 128
 MIN_HEADS_FOR_BF16_PREFILL, FP8_PADDED_HEADS = 32, 64
 
 #: FlashMLA's sparse fp8 decode by (rope, latent) width: the NoPE values a scale, the rows a block and its k16 step
-FLASHMLA_FP8_GEOMETRY = {(FLASHMLA_GLM53["DR"], FLASHMLA_GLM53["DN"]): {k: FLASHMLA_GLM53[k] for k in ("QT", "BN", "DOT")}}
+FLASHMLA_FP8_GEOMETRY = {(SPARSE_MLA_FLASHMLA["DR"], SPARSE_MLA_FLASHMLA["DN"]): {k: SPARSE_MLA_FLASHMLA[k] for k in ("QT", "BN", "DOT")}}
 
 
 def decode_splits(tokens: int, topk: int, num_sms: int, block: int) -> tuple[int, ...]:

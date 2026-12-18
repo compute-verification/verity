@@ -33,12 +33,11 @@ from verity.circuits.defs import bind
 
 from verity_vllm.models.model_description import MLP, Attention, Layer, ModelDescription, MoE, SparseMLA, describe
 from verity_vllm.dispatch import dispatch, targets
+from verity_vllm.dispatch.dsa import TOPK
 from verity_vllm.dispatch.target_profile import TargetProfile
 
 __all__ = ["Need", "Request", "ServedNeeds", "Unexpressible", "capture_sizes", "step_requests"]
 
-#: the TRT-LLM-gen sparse MLA's keys a row (vLLM's sparse_mla_top_k): the indexer's top-k
-TOPK = 2048
 #: vLLM's k_scale of an MLA layer, which no checkpoint sets: the FP8 cache's bmm2 scale
 MLA_K_SCALE = 1.0
 #: the bits of a word of the fp8 latent cache
@@ -352,12 +351,10 @@ class ServedNeeds:
     def _refusal(self, prefills: Sequence[Request]) -> Counter[Need]:
         """The prefills of a step this does not count, one gap each: of dense MHA, where some prefills have context and some
         have none (`patterns.dsa_dense` binds neither mix), or where the target or the model's heads are not the ragged MHA's."""
-        from op_circuits.registry.ragged_mha_trtllm import (
-            RAGGED_MHA_TRTLLM_GLM53 as G,
-        )
         if not prefills or self.mla is None:
             return Counter()
         a, ctx, why = self.mla, any(r.start for r in prefills), None
+        G = dispatch.pinned(dispatch.dispatch(dispatch.SERVED_MLA_ARCH, "attention.dense_prefill", "bf16", "default"))
         if max(r.start + r.rows for r in prefills) > TOPK:
             return Counter()
         if ctx and not all(r.start for r in prefills):

@@ -34,6 +34,8 @@ from verity_vllm.replay.fold.tree import TreeNode
 from verity_vllm.dispatch.dsa import (
     FLASHMLA_FP8_GEOMETRY,
     FP8_PADDED_HEADS,
+    SPARSE_MLA_FLASHMLA,
+    TOPK,
     decode_splits,
 )
 
@@ -90,8 +92,8 @@ class DsaFlashMlaDecode:
         q, kv, idx = a.get("q"), a.get("kv"), a.get("indices")
         if not (isinstance(q, ViewDesc) and isinstance(kv, ViewDesc) and isinstance(idx, ViewDesc)) or not outs:
             return unsupported(node, "FlashMLA sparse decode q/kv/indices/out pointers are not bound")
-        out, M, (DR, DN), TOPK = outs[0], len(ctx.start.rows), next(iter(FLASHMLA_FP8_GEOMETRY)), 2048
-        G, NH, NHP = FLASHMLA_FP8_GEOMETRY[(DR, DN)], 8, FP8_PADDED_HEADS
+        out, M, (DR, DN) = outs[0], len(ctx.start.rows), next(iter(FLASHMLA_FP8_GEOMETRY))
+        G, NH, NHP = FLASHMLA_FP8_GEOMETRY[(DR, DN)], SPARSE_MLA_FLASHMLA["NH"], FP8_PADDED_HEADS
         if q.shape != (1, M, NHP, DN + DR) or out.shape != (1, M, NHP, DN) or q.dtype != "bfloat16" or out.dtype != "bfloat16" \
                 or q.strides[3] != 1 or out.strides[3] != 1 or idx.shape != (1, M, TOPK) or idx.dtype != "int32":
             return unsupported(node, "FlashMLA sparse decode views differ from bf16 [1,M,64,576] into [1,M,64,512] over i32 [1,M,2048]",

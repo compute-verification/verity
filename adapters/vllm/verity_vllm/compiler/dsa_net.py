@@ -81,9 +81,6 @@ class Net:
 
     def __init__(self, phi: Phi, M: int, history: int) -> None:
         from op_circuits.registry import dsa
-        from op_circuits.registry.sparse_mla_trtllm import (
-            SPARSE_MLA_TRTLLM_GLM53 as TRTLLM,
-        )
         from op_circuits.registry.tp_allreduce import settings_of
         from verity_vllm.models import family_facts as FF
         from verity_vllm.dispatch.engine_classes import DSA_TOPK_ENV
@@ -94,7 +91,7 @@ class Net:
         )
         from verity_vllm.models import model as analytic
         from verity_vllm.dispatch import targets as TG
-        from verity_vllm.dispatch.dsa import FA3_SPARSE_GEOMETRY
+        from verity_vllm.dispatch.dsa import FA3_SPARSE_GEOMETRY, SPARSE_MLA_TRTLLM as TRTLLM
         hf = phi.hf_config
         self.world, self.rank = int(phi.tp["world"]), int(phi.tp.get("rank", 0))
         try:
@@ -197,9 +194,8 @@ class Net:
         are the DsaLatentRowDsMla split of a latent of 512 and a rope of 64 (`DsaLatentRowDsMla_v1`, `Fp8DsMlaUpconvertRow_v1`), and
         FlashMLA's sparse fp8 kernel takes every sparse row of a step in one mixed batch below MIN_HEADS_FOR_BF16_PREFILL heads a
         rank, over whole BN-row blocks of INDEX_TOPK rows (`FlashMlaV32Decode_v1`)."""
-        from op_circuits.registry.flashmla_dsv32 import FLASHMLA_GLM53
-        from verity_vllm.dispatch.dsa import MIN_HEADS_FOR_BF16_PREFILL
-        C, G = self.C, FLASHMLA_GLM53
+        from verity_vllm.dispatch.dsa import MIN_HEADS_FOR_BF16_PREFILL, SPARSE_MLA_FLASHMLA
+        C, G = self.C, SPARSE_MLA_FLASHMLA
         if self.kv_layout != "fp8_ds_mla":
             return [f"a KV cache in layout {self.kv_layout!r} (the decoder writes fp8_ds_mla's)"]
         facts = [why] if (why := self.unrouted("sparse_mla_fp8")) else []
@@ -241,8 +237,8 @@ class Net:
         [NL, C, KV_LORA], `prefix_scale` their f32 scales [NL, C, KV_LORA / 128] and `prefix_rope` the bf16 k_pe [NL, C, QK_ROPE]."""
         NI, KVL, R = len(self.indexers), int(self.C["KV_LORA"]), int(self.C["QK_ROPE"])
         if self.kv_layout is not None:
-            from op_circuits.registry.flashmla_dsv32 import FLASHMLA_GLM53
-            rows = [("prefix", _arr((self.NL, C, KVL), 8)), ("prefix_scale", _arr((self.NL, C, KVL // FLASHMLA_GLM53["QT"]), 32)),
+            from verity_vllm.dispatch.dsa import SPARSE_MLA_FLASHMLA
+            rows = [("prefix", _arr((self.NL, C, KVL), 8)), ("prefix_scale", _arr((self.NL, C, KVL // SPARSE_MLA_FLASHMLA["QT"]), 32)),
                     ("prefix_rope", _arr((self.NL, C, R), 16))]
         else:
             rows = [("prefix", _arr((self.NL, C, KVL + R), 16))]

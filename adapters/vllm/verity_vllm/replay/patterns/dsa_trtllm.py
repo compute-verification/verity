@@ -48,10 +48,7 @@ from verity_vllm.replay.fold.resolver import (
 )
 from verity_vllm.replay.fold.tree import TreeNode
 from verity_vllm.dispatch import dispatch
-from verity_vllm.dispatch.dsa import long_row_keys
-
-#: the sparse decode's key budget a row (`sparse_mla_top_k`, the page table's width, which `DsaIndexShare` pins)
-TOPK = 2048
+from verity_vllm.dispatch.dsa import TOPK, long_row_keys
 
 CUTE_Q_OP = PY_ENTRIES["fused_q"]["op"]
 TRTLLM_MLA_OP = "py.trtllm_batch_decode_with_kv_cache_mla.default"

@@ -21,7 +21,6 @@ from verity.circuits.defs import bind
 from op_circuits.registry import dsa, dsa_topk_mask
 from op_circuits.registry.boolean_rope import RoPEHeadGptJV2
 from op_circuits.registry.dsa_norm import DsaRMSNorm
-from op_circuits.registry.sparse_mla import SPARSE_MLA_GLM53
 from op_circuits.registry.sparse_mla_split import (
     SparseMlaSplit,
     launch_num_splits,
@@ -95,6 +94,8 @@ from verity_vllm.dispatch.dsa import (
     DS_MLA_TILE,
     MAX_LOGITS,
     PAD_SCORE,
+    SPARSE_MLA_FA3,
+    TOPK,
     long_row_keys,
 )
 
@@ -174,8 +175,8 @@ def _index_cache(k: ViewDesc, s: ViewDesc, block_size: Any, stride: Any, D: int)
 
 
 def _pin_topk(node: TreeNode, ctx: StepContext, topk: Any) -> Unsupported | None:
-    if not isinstance(topk, ViewDesc) or topk.dtype != "int32" or topk.rank != 2 or topk.shape[1] != 2048 or topk.strides != (2048, 1):
-        return unsupported(node, "topk_indices_ptr is not a contiguous i32 [capacity,2048] view", topk=repr(topk))
+    if not isinstance(topk, ViewDesc) or topk.dtype != "int32" or topk.rank != 2 or topk.shape[1] != TOPK or topk.strides != (TOPK, 1):
+        return unsupported(node, f"topk_indices_ptr is not a contiguous i32 [capacity,{TOPK}] view", topk=repr(topk))
     state = _state(ctx)
     old = state["topk"]
     identity = (topk.alloc, topk.offset, topk.shape[1], topk.strides)
@@ -189,7 +190,7 @@ def _topk_rows(node: TreeNode, ctx: StepContext, out: ViewDesc) -> slice | Unsup
     """The step rows a top-k launch writes: its output is rows [lo, lo + m) of the top-k allocation `_pin_topk` established (the
     prefill chunk's `topk_indices_buffer[token_start:token_end]`, the decodes' leading rows)."""
     est = _state(ctx)["topk"]
-    lo, rem = divmod(out.offset - est[1], 2048) if est is not None else (0, 1)
+    lo, rem = divmod(out.offset - est[1], TOPK) if est is not None else (0, 1)
     if est is None or (out.alloc, out.shape[1], out.strides) != (est[0], est[2], est[3]) or rem or not 0 <= lo <= len(ctx.start.rows) - out.shape[0]:
         return unsupported(node, "top-k output is not a run of the step's rows of the indexer layers' top-k allocation", output=repr(out),
                            established=est, step_rows=len(ctx.start.rows))
@@ -201,7 +202,7 @@ def _topk_rows(node: TreeNode, ctx: StepContext, out: ViewDesc) -> slice | Unsup
 NORM_PINS = {
     "bf16": {"Q_DIM": 2048, "Q_BLOCK_SIZE": 2048, "KV_DIM": 512, "KPE_HALF_ROT_DIM": 32,
             "MLA_CACHE_BLOCK_SIZE": 64, "MLA_CACHE_FP8": False, "MLA_CACHE_DS_MLA": False,
-            "MLA_NUM_TILES": 1, "MLA_TILE_DIM": 1, "TOPK": 2048, "TOPK_BLOCK_SIZE": 1024,
+            "MLA_NUM_TILES": 1, "MLA_TILE_DIM": 1, "TOPK": TOPK, "TOPK_BLOCK_SIZE": 1024,
             "INDEX_ROPE_INTERLEAVE": True},
 }
 NORM_PINS["ds_mla"] = {**NORM_PINS["bf16"], "MLA_CACHE_DS_MLA": True, "MLA_NUM_TILES": 512 // DS_MLA_TILE, "MLA_TILE_DIM": DS_MLA_TILE}
@@ -615,23 +616,23 @@ class DsaTopK:
         for i, (req, position) in enumerate(ctx.start.rows[rows]):
             n = int(position) + 1
             more: list[Compute] = []
-            if n <= 2048:
-                spec, ins = bind(dsa.DsaTopKShortRow, TOPK=2048), (Const(32, n, "len"),)
+            if n <= TOPK:
+                spec, ins = bind(dsa.DsaTopKShortRow, TOPK=TOPK), (Const(32, n, "len"),)
             elif op_parts(node.op)[0] != CANONICAL_TOPK_NS:
                 return unsupported(node, "DSA top-k row past TOPK keys from vLLM's own selector, which places it by atomics: only the "
-                                   f"canonical selectors ({CANONICAL_TOPK_NS}) are bound there", position=position, keys=n, TOPK=2048)
+                                   f"canonical selectors ({CANONICAL_TOPK_NS}) are bound there", position=position, keys=n, TOPK=TOPK)
             else:
                 ov = mqa.get(rows.start + i)
                 if not isinstance(ov, ViewDesc) or not isinstance(logits, ViewDesc) or ov.alloc != logits.alloc or ov.shape != (1, n):
                     return unsupported(node, "canonical top-k row's logits are not its MQA logits row", position=position, keys=n,
                                        logits=repr(logits), mqa_row=repr(ov))
-                spec, ins = bind(dsa_topk_mask.DsaTopKRow, N=n, TOPK=2048), (PerRow(ov),)
-                N = long_row_keys(n, 2048)
-                S = dsa_topk_mask.butterfly_switches(N, 2048)
+                spec, ins = bind(dsa_topk_mask.DsaTopKRow, N=n, TOPK=TOPK), (PerRow(ov),)
+                N = long_row_keys(n, TOPK)
+                S = dsa_topk_mask.butterfly_switches(N, TOPK)
                 mask, sw = scratch_rows(out, node.id, 0, at[0], 1, N), scratch_rows(out, node.id, 1, at[1], 1, S)
                 at = [at[0] + N, at[1] + S]
                 scores = Pieces(((ov, Const(32, PAD_SCORE, "pad", shared=True, count=N - n)),)) if n < N else PerRow(ov)
-                more = [Compute(bind(dsa_topk_mask.DsaTopKMask, N=N, TOPK=2048), 1, (scores,), (PerRow(mask),), (),
+                more = [Compute(bind(dsa_topk_mask.DsaTopKMask, N=N, TOPK=TOPK), 1, (scores,), (PerRow(mask),), (),
                                 hint=f"{_module(node)}/topk_mask[t={position}]", kernels=(kernel,),
                                 attribution=((req, int(position)),), pattern=self.name),
                         Compute(bind(dsa_topk_mask.DsaButterflySettings, N=N, K=2048), 1, (PerRow(mask),), (PerRow(sw),), (),
@@ -754,7 +755,7 @@ class DsaSparseMla:
         if int(tp.num_sms) not in record_sms():
             return unsupported(node, f"GLM-5.3 sparse split heuristic is pinned to the record target's "
                                      f"{' or '.join(map(str, record_sms()))}-SM launch", num_sms=tp.num_sms)
-        splits = launch_num_splits(valid, int(tp.num_sms), 2048, ns_arg)
+        splits = launch_num_splits(valid, int(tp.num_sms), TOPK, ns_arg)
         parts: list[Compute] = []
         for i, ((req, position), n, ns) in enumerate(zip(ctx.start.rows, valid, splits)):
             try:
@@ -763,8 +764,8 @@ class DsaSparseMla:
                 return unsupported(node, str(e), request=req, T=n)
             if slots.most() >= latent.shape[0]:
                 return unsupported(node, "a selected latent-cache slot is outside the cache", T=n, cache_slots=latent.shape[0])
-            spec = bind(SparseMlaSplit, T=n, NS=ns, NH=NH, DR=DR, DV=DV, BN=SPARSE_MLA_GLM53["BN"],
-                        DOT=SPARSE_MLA_GLM53["DOT"], INV=SPARSE_MLA_GLM53["INV"], SCALE=0.0625)
+            spec = bind(SparseMlaSplit, T=n, NS=ns, NH=NH, DR=DR, DV=DV, BN=SPARSE_MLA_FA3["BN"],
+                        DOT=SPARSE_MLA_FA3["DOT"], INV=SPARSE_MLA_FA3["INV"], SCALE=0.0625)
             kernels = ("FlashAttnFwdSm90",) + (("FlashAttnFwdCombine",) if ns > 1 else ())
             parts.append(Compute(spec, 1, (PerRow(_one_row(qv, i)), PerRow(_one_row(q, i)), GatherMany(latent, (slots,))),
                                  (PerRow(_one_row(out, i)),), (node.id,) if not parts else (),

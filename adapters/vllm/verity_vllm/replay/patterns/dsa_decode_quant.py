@@ -11,13 +11,11 @@ from dataclasses import dataclass
 
 from verity.circuits.defs import bind
 
-from op_circuits.registry.fp8_static import (
-    GLM53_QUERY_N,
-    Fp8StaticQuantCudaRow,
-)
+from op_circuits.registry.fp8_static import Fp8StaticQuantCudaRow
 from verity_vllm.replay.events import ViewDesc
 from verity_vllm.replay.patterns.dsa_cache import _module, _root, _state, mqa_rows
 from verity_vllm.replay.patterns.dsa_flashmla import concat_q_moves
+from verity_vllm.dispatch.dsa import SPARSE_MLA_TRTLLM_FP8 as _G
 from verity_vllm.replay.patterns.geometry import is_row_major
 from verity_vllm.replay.patterns.ops import op_name
 from verity_vllm.replay.patterns.resolutions import unsupported
@@ -29,6 +27,9 @@ from verity_vllm.replay.fold.resolver import (
     StepContext,
 )
 from verity_vllm.replay.fold.tree import TreeNode
+
+#: the width of a decode row's concatenated query, its heads' latent and rope, which the TRT-LLM-gen fp8 decode reads
+QUERY_N = _G["NH"] * (_G["DV"] + _G["DR"])
 
 QUANT_OP = "static_scaled_fp8_quant"
 
@@ -65,12 +66,12 @@ class DsaDecodeConcatQuant:
             return unsupported(node, "static fp8 quantisation output, input or scale is not bound")
         cat = staged.pop(x.alloc, None)
         D = x.shape[0] if x.rank == 2 else 0
-        if cat is None or (x.offset, x.shape, x.strides) != (cat.offset, (cat.shape[0], GLM53_QUERY_N), (GLM53_QUERY_N, 1)) \
+        if cat is None or (x.offset, x.shape, x.strides) != (cat.offset, (cat.shape[0], QUERY_N), (QUERY_N, 1)) \
                 or (out.shape, out.dtype) != (x.shape, "float8_e4m3fn") or not is_row_major(out) \
                 or scale.dtype != "float32" or scale.numel != 1:
             return unsupported(node, "static fp8 quantisation is not of the decode rows' concatenated query, bf16 [D,4608] into e4m3 "
                                "under one f32 scale", x=repr(x), out=repr(out), scale=repr(scale), concatenated=repr(cat))
-        return Compute(bind(Fp8StaticQuantCudaRow, N=GLM53_QUERY_N), D, (PerRow(x), Shared(scale)), (PerRow(out),),
+        return Compute(bind(Fp8StaticQuantCudaRow, N=QUERY_N), D, (PerRow(x), Shared(scale)), (PerRow(out),),
                        tuple(sorted(node.ids())), hint=f"{_module(node)}/decode_q", kernels=("scaled_fp8_quant_kernel_strided_group_shape",),
                        attribution=tuple(ctx.start.rows[:D]), pattern=self.name, roots=(None, _root(ctx, scale)))
 

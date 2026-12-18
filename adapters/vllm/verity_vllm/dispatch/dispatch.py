@@ -23,7 +23,8 @@ class Row:
     Definitions one of which a launch binds (the target's form first, or the one ``rule`` picks); ``rule`` the function that sets
     launch statics or picks a variant; ``statics`` the kernel's own launch statics (its tile, its step: ``DOT`` names a
     primitive of `verity.circuits.ops.prims`); ``step`` names the `GemmTarget` field holding a variant's DOT; ``scales`` is the layout the kernel stores
-    block-FP8 weight scales in."""
+    block-FP8 weight scales in; ``pinned`` names the mapping of the statics (heads and widths among them) its Definitions are
+    pinned at, the one geometry the row covers."""
     arch: str
     operation: str
     format: str
@@ -36,6 +37,7 @@ class Row:
     why: str | None = None
     step: str | None = None
     scales: str | None = None
+    pinned: str | None = None
     build: str = VLLM
 
     @property
@@ -67,8 +69,8 @@ ROWS: tuple[Row, ...] = (
     _r("sm_90", "router_linear", "bf16", "default", "cutedsl_ll_bf16", "ll_bf16.LlBf16DotprodGemmWord", "ll_bf16.LlBf16SplitKGemmWord",
        rule="bf16_gemm_check.dispatch_sm90"),
     _r("sm_90", "linear", "fp8_block128", "default", "flashinfer_deepgemm", "deepgemm.FlashInferFp8Linear", "deepgemm.DeepGemmFp8Linear"),
-    _r("sm_90", "attention.sparse_mla", "bf16", "default", "fa3"),
-    _r("sm_90", "attention.sparse_mla", "fp8_kv", "default", "flashmla"),
+    _r("sm_90", "attention.sparse_mla", "bf16", "default", "fa3", pinned="sparse_mla.SPARSE_MLA_GLM53"),
+    _r("sm_90", "attention.sparse_mla", "fp8_kv", "default", "flashmla", pinned="flashmla_dsv32.FLASHMLA_GLM53"),
     _r("sm_90", "attention.dense_prefill", "bf16", "default", "fa3"),
     _r("sm_90", "moe_experts.tuned_tile", "bf16", "default", "target_dot"),
     _r("sm_90", "moe_experts.tuned_tile", "fp8_block128", "default", "triton_mma_rule", rule="fp8_moe.sm90_dot"),
@@ -76,13 +78,16 @@ ROWS: tuple[Row, ...] = (
     # sm_103: B300
     # the TRT-LLM-gen kernels' tileSizeKv and UTCHMMA bf16 k16 / UTCQMMA e4m3 k32 steps; FA4's tile
     _r("sm_103", "attention.sparse_mla", "bf16", "default", "trtllm_gen", "sparse_mla_trtllm.SparseMlaTrtllm",
-       statics={"BN": 128, "DOT": "HopperBF16WgmmaDot16"}),
+       statics={"BN": 128, "DOT": "HopperBF16WgmmaDot16"}, pinned="sparse_mla_trtllm.SPARSE_MLA_TRTLLM_GLM53"),
     _r("sm_103", "attention.sparse_mla", "fp8_kv", "default", "trtllm_gen", "sparse_mla_trtllm.SparseMlaE4m3Trtllm",
-       rule="sparse_mla_trtllm.ctas_kv", statics={"BN": 128, "DOT": "BlackwellE4m3QmmaDot32"}),
+       rule="sparse_mla_trtllm.ctas_kv", statics={"BN": 128, "DOT": "BlackwellE4m3QmmaDot32"},
+       pinned="sparse_mla_trtllm.SPARSE_MLA_E4M3_TRTLLM_GLM53"),
     _r("sm_103", "attention.dense_prefill", "bf16", "default", "trtllm_ragged", "ragged_mha_trtllm.RaggedMhaTrtllm",
-       "ragged_mha_trtllm.RaggedMhaContextTrtllm", statics={"BN": 128, "DOT": "HopperBF16WgmmaDot16"}),
+       "ragged_mha_trtllm.RaggedMhaContextTrtllm", statics={"BN": 128, "DOT": "HopperBF16WgmmaDot16"},
+       pinned="ragged_mha_trtllm.RAGGED_MHA_TRTLLM_GLM53"),
     _r("sm_103", "attention.masked_prefill", "bf16", "default", "fa4_masked", "masked_mha_fa4.MaskedMhaFa4",
-       "masked_mha_fa4.MaskedMhaContextFa4", statics={"BN": 128, "DOT": "HopperBF16WgmmaDot16"}),
+       "masked_mha_fa4.MaskedMhaContextFa4", statics={"BN": 128, "DOT": "HopperBF16WgmmaDot16"},
+       pinned="masked_mha_fa4.MASKED_MHA_FA4_GLM53"),
     _r("sm_103", "linear", "fp8_block128", "default", "deepgemm_mxf8", calls=("deepgemm.Fp8GroupQuantUe8m0Byte", "deepgemm.ScaledMmMxf8Rows"),
        scales="ue8m0_rows"),
     _r("sm_103", "moe_experts.tuned_tile", "fp8_block128", "default", "triton_tcgen05_rule", rule="fp8_moe.tcgen05_dot"),
@@ -175,10 +180,17 @@ def kernel(row: Row) -> tuple[tuple[Any, ...], dict[str, Any]]:
     return tuple(resolve(v) for v in row.variants), {k: getattr(prims, v) if k == "DOT" else v for k, v in row.statics.items()}
 
 
+def pinned(row: Row) -> Mapping[str, Any]:
+    """The statics the row's Definitions are pinned at; `LookupError` where the row pins none."""
+    if row.pinned is None:
+        raise LookupError(f"dispatch row {row.key} pins no geometry")
+    return resolve(row.pinned)
+
+
 def resolve(name: str) -> Any:
     """A variant or rule named ``module.attribute`` under `OP_CIRCUITS`."""
     module, _, attr = name.rpartition(".")
     return getattr(importlib.import_module(f"{OP_CIRCUITS}.{module}"), attr)
 
 
-__all__ = ["LAUNCHES", "OP_CIRCUITS", "ROWS", "Row", "dispatch", "kernel", "recognize", "resolve"]
+__all__ = ["LAUNCHES", "OP_CIRCUITS", "ROWS", "Row", "dispatch", "kernel", "pinned", "recognize", "resolve"]
