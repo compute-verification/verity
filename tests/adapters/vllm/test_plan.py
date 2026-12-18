@@ -33,6 +33,7 @@ from verity_vllm.compiler.programs import DRAFTERS, PROGRAMS
 from verity_vllm.configuration import Checkpoint, Configuration, load
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT
+from verity_vllm.kernels.dispatch import Dispatch
 from verity_vllm.kernels.kernel import (
     Arg,
     Call,
@@ -115,6 +116,7 @@ class StandInDispatch:
     programs = PROGRAMS
     drafter = DRAFTERS["mtp"]
     walkers = WALKERS
+    runs = Dispatch.runs
 
     def match(self, program: list[Op], i: int) -> tuple[StandIn, int]:
         return StandIn(program[i].operation), 1

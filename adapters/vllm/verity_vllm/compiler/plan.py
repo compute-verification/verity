@@ -216,18 +216,6 @@ class Drafter(Protocol):
         ...
 
 
-def operations(configuration: Configuration, model: Model, programs: Mapping[str, Program],
-               drafter: Drafter | None) -> list[list[Op]]:
-    """Every pass's operations a step of ``configuration`` can run, seeded sampling aside: the target's, its head's,
-    and with drafting the verifying head's and the drafter's."""
-    at = Pass(programs=programs, configuration=configuration, layer=None, draft_pass=0, launch_tokens=1, verifies=False,
-              sampling="greedy")
-    out = [at.program("target")(model, at), at.program("head")(model, at)]
-    if drafter is not None:
-        out += [at.program("head")(model, replace(at, verifies=True)), *drafter.passes(model, at)]
-    return out
-
-
 # Planning a step: each rank runs the programs over the step's passes, asking each operation's kernel for its launches
 # and wiring every input port of every call to where its value comes from.
 
@@ -507,17 +495,11 @@ def _regions(dispatch: Dispatch, model: Model) -> tuple[Region, ...]:
 
     def layout(name: str) -> ScaleLayout:
         if not held:
-            for program in operations(dispatch.configuration, model, dispatch.programs, dispatch.drafter):
-                i = 0
-                while i < len(program):
-                    try:
-                        kernel, n = dispatch.match(program, i)
-                    except Refused:
-                        i += 1
-                        continue
-                    for op in program[i:i + n]:
-                        held.setdefault(op.module, set()).update(layouts(kernel))
-                    i += n
+            for run, kernel in dispatch.runs(model):
+                if isinstance(kernel, Refused):
+                    continue
+                for op in run:
+                    held.setdefault(op.module, set()).update(layouts(kernel))
         module = max((m for m in held if name.startswith(m + ".")), key=len, default="")
         found = held.get(module, set())
         if len(found) > 1:

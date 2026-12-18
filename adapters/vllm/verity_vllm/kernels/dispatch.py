@@ -3,13 +3,13 @@ mode, or why none does; and the dispatch of one configuration, its programs reso
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass, replace
 
 from op_circuits.registry import cublas_bf16, dsa
 from verity.circuits.ops.prims import BlackwellE4m3QmmaDot32, HopperBF16WgmmaDot16
 
-from ..compiler.plan import Drafter, Op, Program, operations
+from ..compiler.plan import Drafter, Op, Pass, Program
 from ..configuration import Configuration, Mode
 from ..errors import Refused
 from ..model.describe import Model
@@ -301,18 +301,31 @@ class Dispatch:
                 raise Refused("no-program", f"drafting by {configuration.drafting.method!r}, which no drafter is")
         d = cls(configuration=configuration, programs=programs, drafter=drafter, walkers=walkers,
                 kernels={c.ops: c.kernel for c in choices if (c.architecture, c.mode) == (arch, mode)})
-        missing = []
-        for program in operations(configuration, model, programs, drafter):
-            i = 0
-            while i < len(program):
-                try:
-                    i += d.match(program, i)[1]
-                except Refused as e:
-                    missing.append(e.detail)
-                    i += 1
+        missing = [k.detail for _, k in d.runs(model) if isinstance(k, Refused)]
         if missing:
             raise Refused("no-kernel", "; ".join(dict.fromkeys(missing)))
         return d
+
+    def runs(self, model: Model) -> Iterator[tuple[Sequence[Op], Kernel | Refused]]:
+        """Every run of operations a step can plan on ``model``, seeded sampling aside (the target's pass, its head,
+        and with drafting the verifying head and the drafter's passes), with its kernel; an operation that starts no
+        run with a kernel, alone with its refusal."""
+        at = Pass(programs=self.programs, configuration=self.configuration, layer=None, draft_pass=0, launch_tokens=1,
+                  verifies=False, sampling="greedy")
+        passes = [at.program("target")(model, at), at.program("head")(model, at)]
+        if self.drafter is not None:
+            passes += [at.program("head")(model, replace(at, verifies=True)), *self.drafter.passes(model, at)]
+        for program in passes:
+            i = 0
+            while i < len(program):
+                try:
+                    kernel, n = self.match(program, i)
+                except Refused as e:
+                    yield program[i:i + 1], e
+                    i += 1
+                    continue
+                yield program[i:i + n], kernel
+                i += n
 
     @property
     def pins(self) -> frozenset[Pin]:
