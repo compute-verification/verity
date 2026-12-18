@@ -32,7 +32,8 @@ class Architecture:
     """A model type as its vLLM class runs it. ``keys`` by `describe`'s field; ``requires`` the only values of a
     config.json key the class is described at (None: absent); ``parameters`` each region's vLLM parameter name by
     role, ``{layer}`` its decoder layer, ``layer`` and ``draft`` the prefixes of a layer's and the draft layer's
-    roles; ``unquantized`` the modules vLLM builds unquantized, which an FP8 checkpoint must list as not converted."""
+    roles; ``unquantized`` the modules vLLM builds unquantized, which an FP8 checkpoint must list as not converted;
+    ``unbuilt`` checkpoint modules vLLM builds nothing for, which modules_to_not_convert may list to no effect."""
 
     model_type: str
     vllm_class: str
@@ -50,6 +51,7 @@ class Architecture:
     requires: Mapping[str, tuple[object, ...]]
     parameters: Mapping[str, str]
     unquantized: tuple[str, ...]
+    unbuilt: tuple[str, ...]
 
 
 VOCAB_PADDING = 64
@@ -125,7 +127,7 @@ def _dense(model_type: str, vllm_class: str, keys: Mapping[str, Key], requires: 
     return Architecture(model_type=model_type, vllm_class=vllm_class, attention="gqa", ffn="mlp", norm="rms", norms=2,
                         qk_norm=qk_norm, router=None, window=window, gated=True, rope_interleaved=False,
                         embed_scale=False, keys={**_BASE, **keys}, requires={**_SILU, **requires},
-                        parameters=_LLAMA_PARAMETERS, unquantized=())
+                        parameters=_LLAMA_PARAMETERS, unquantized=(), unbuilt=())
 
 
 _SILU: Mapping[str, tuple[object, ...]] = {"hidden_act": ("silu",)}
@@ -136,6 +138,7 @@ _GLM_LAYER = {
     "q_b": "self_attn.q_b_proj.weight", "kv_a_norm": "self_attn.kv_a_layernorm.weight",
     "kv_b": "self_attn.kv_b_proj.weight", "w_uk_t": "self_attn.W_UK_T", "w_uv": "self_attn.W_UV",
     "o": "self_attn.o_proj.weight", "k_scale": "self_attn._k_scale",
+    "q_scale": "self_attn._q_scale",
     "index_wq_b": "self_attn.indexer.wq_b.weight", "index_wk": "self_attn.indexer.wk_weights_proj.weight",
     "index_k_norm": "self_attn.indexer.k_norm.weight", "index_k_norm_bias": "self_attn.indexer.k_norm.bias",
     "gate_up": "mlp.gate_up_proj.weight", "down": "mlp.down_proj.weight",
@@ -176,7 +179,7 @@ ARCHITECTURES: Mapping[str, Architecture] = {
               "softcap": _k("attn_logit_softcapping", fallback=0.0, source=f"{_GEMMA2}:202 attn_logits_soft_cap"),
               "final_softcap": _k("final_logit_softcapping", fallback=0.0, source=f"{_GEMMA2}:342-343 LogitsProcessor(soft_cap)"),
               "query_scalar": _k("query_pre_attn_scalar", source=f"{_GEMMA2}:129 scaling = query_pre_attn_scalar**-0.5")},
-        requires={"hidden_activation": ("gelu_pytorch_tanh",)}, unquantized=(),
+        requires={"hidden_activation": ("gelu_pytorch_tanh",)}, unquantized=(), unbuilt=(),
         parameters={**_LLAMA_PARAMETERS, "ln_pre_mlp": "pre_feedforward_layernorm.weight",
                     "ln_post_mlp": "post_feedforward_layernorm.weight", "normalizer": "model.normalizer"}),
     "gpt_neox": Architecture(
@@ -191,7 +194,7 @@ ARCHITECTURES: Mapping[str, Architecture] = {
               "o_bias": _k("attention_bias", fallback=True, source=f"{_NEOX}:87 dense bias=self.bias"),
               "mlp_bias": _fixed(True, f"{_NEOX}:128-139 dense_h_to_4h, dense_4h_to_h bias=True"),
               "parallel": _k("use_parallel_residual", source=f"{_NEOX}:158,181-186 x + attn(ln1(x)) + mlp(ln2(x))")},
-        requires={"sliding_window": (None,), "hidden_act": ("gelu",)}, unquantized=(),
+        requires={"sliding_window": (None,), "hidden_act": ("gelu",)}, unquantized=(), unbuilt=(),
         parameters={"embed": "gpt_neox.embed_in.weight", "norm": "gpt_neox.final_layer_norm.weight",
                     "norm_bias": "gpt_neox.final_layer_norm.bias", "lm_head": "embed_out.weight",
                     "cos_sin": "gpt_neox.layers.0.attention.rotary_emb.cos_sin_cache", "layer": "gpt_neox.layers.{layer}.",
@@ -214,13 +217,13 @@ ARCHITECTURES: Mapping[str, Architecture] = {
               "moe_width": _k("intermediate_size", source=f"{_OLMOE}:94-103 FusedMoE(intermediate_size)"),
               "shared": _fixed(0, f"{_OLMOE} OlmoeMoE: no shared expert"),
               "routed_scale": _fixed(1.0, f"{_OLMOE} OlmoeMoE: the top-k weights unscaled")},
-        requires={**_SILU, "sliding_window": (None,)}, unquantized=(), parameters=_MOE_PARAMETERS),
+        requires={**_SILU, "sliding_window": (None,)}, unquantized=(), unbuilt=(), parameters=_MOE_PARAMETERS),
     "qwen3_moe": Architecture(
         model_type="qwen3_moe", vllm_class="Qwen3MoeForCausalLM", attention="gqa", ffn="moe", norm="rms", norms=2,
         qk_norm="head", router="softmax", window="none", gated=True, rope_interleaved=False, embed_scale=False,
         keys={**_BASE,
-              "theta": _k("rope_theta", "rope_parameters.rope_theta", fallback=1_000_000.0,
-                          source=f"{_Q3MOE} set_default_rope_theta(config, 1000000)"),
+              "theta": _k("rope_theta", "rope_parameters.rope_theta",
+                          source=f"{_Q3MOE}:357-368 get_rope(rope_parameters) as config.json states them"),
               "qkv_bias": _k("attention_bias", fallback=False, source=f"{_Q3MOE}:368 getattr(config, 'attention_bias')"),
               "o_bias": _fixed(False, f"{_Q3MOE} o_proj bias=False"),
               "experts": _k("num_experts", source=f"{_Q3MOE}:198-210 FusedMoE(num_experts)"),
@@ -231,7 +234,7 @@ ARCHITECTURES: Mapping[str, Architecture] = {
               "routed_scale": _fixed(1.0, f"{_Q3MOE} FusedMoE: the top-k weights unscaled")},
         requires={**_SILU, "use_sliding_window": (None, False), "mlp_only_layers": (None, []),
                   "decoder_sparse_step": (None, 1), "shared_expert_intermediate_size": (None, 0)},
-        unquantized=(), parameters=_MOE_PARAMETERS),
+        unquantized=(), unbuilt=(), parameters=_MOE_PARAMETERS),
     "glm_moe_dsa": Architecture(
         model_type="glm_moe_dsa", vllm_class="GlmMoeDsaForCausalLM", attention="sparse_mla", ffn="mlp_then_moe",
         norm="rms", norms=2, qk_norm="none", router="sigmoid_bias", window="none", gated=True, rope_interleaved=True,
@@ -259,6 +262,9 @@ ARCHITECTURES: Mapping[str, Architecture] = {
               "shared": _k("n_shared_experts", source=f"{_DSV2}:355-368 shared_experts of moe_intermediate_size * n"),
               "routed_scale": _k("routed_scaling_factor", source=f"{_DSA}:98 the router scales the top-k weights"),
               "draft_layers": _k("num_nextn_predict_layers", fallback=0, source="vllm/models/deepseek_v32/nvidia/mtp.py"),
+              "index_share": _k("index_share_for_mtp_iteration", fallback=False,
+                                source="vllm/v1/worker/gpu/spec_decode/mtp/speculator.py:28-58 later draft passes reuse "
+                                       "the first pass's selection only where set"),
               "indexer_types": _k("indexer_types", fallback=Derived(rule="the skip_topk rule"),
                                   source=f"{_DSA_ATTN}:161-168 (vLLM reads the rule; the list must agree with it)")},
         requires={**_SILU, "n_group": (None, 1), "topk_group": (None, 1), "scoring_func": ("sigmoid",),
@@ -266,10 +272,10 @@ ARCHITECTURES: Mapping[str, Architecture] = {
                   "attention_bias": (None, False), "sliding_window": (None,)},
         parameters={"embed": "model.embed_tokens.weight", "norm": "model.norm.weight", "lm_head": "lm_head.weight",
                     "cos_sin": "model.layers.0.self_attn.rotary_emb.cos_sin_cache", "layer": "model.layers.{layer}.",
-                    **_GLM_LAYER, "draft": "drafter.model.layers.{layer}.mtp_block.",
-                    "enorm": "drafter.model.layers.{layer}.enorm.weight", "hnorm": "drafter.model.layers.{layer}.hnorm.weight",
-                    "eh_proj": "drafter.model.layers.{layer}.eh_proj.weight",
-                    "head_norm": "drafter.model.layers.{layer}.shared_head.norm.weight"},
-        unquantized=("self_attn.indexers_proj", "eh_proj")),
+                    **_GLM_LAYER, "draft": "model.layers.{layer}.mtp_block.",
+                    "enorm": "model.layers.{layer}.enorm.weight", "hnorm": "model.layers.{layer}.hnorm.weight",
+                    "eh_proj": "model.layers.{layer}.eh_proj.weight",
+                    "head_norm": "model.layers.{layer}.shared_head.norm.weight"},
+        unquantized=("eh_proj",), unbuilt=("self_attn.indexers_proj",)),
 }
 """Every architecture `describe` knows, by config.json's ``model_type``."""

@@ -39,6 +39,8 @@ from verity_vllm2.kernels.kernel import (
     Shape,
     Signature,
     ViewRule,
+    indexes,
+    layer,
 )
 from verity_vllm2.model.describe import Model, describe
 
@@ -55,11 +57,11 @@ STAND_INS: dict[Operation, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ..
     O.ALL_REDUCE_RMSNORM: (("x", "residual"), ("weight",), ("y", "residual"), False),
     O.LINEAR: (("x",), ("weight",), ("y",), False),
     O.BATCHED_LINEAR: (("x",), ("W_UK_T",), ("y",), False),
-    O.LATENT_CACHE: (("x", "rope"), ("kv_a_layernorm.weight",), ("kv",), True),
-    O.INDEXER_KEYS: (("x", "rope"), ("k_norm.weight",), ("keys",), True),
-    O.ROPE: (("x", "pe", "rope"), (), ("y",), True),
-    O.INDEXER: (("q", "weights", "rope", "keys"), (), ("selection",), True),
-    O.SPARSE_MLA: (("mq", "kv", "selection"), ("W_UV",), ("o",), True),
+    O.NORM_ROPE: (("qkv", "rope"), ("kv_a_layernorm.weight",), ("qa", "latent", "kv"), True),
+    O.QUERY: (("ql", "q", "rope"), (), ("mq",), True),
+    O.ROPE: (("q", "k", "rope"), (), ("q", "k"), True),
+    O.INDEXER: (("iq_fp8", "iw", "positions", "keys"), (), ("selection",), True),
+    O.SPARSE_MLA: (("mq", "kv", "selection", "latent"), ("W_UV",), ("o",), True),
     O.ROUTER: (("x",), ("weight",), ("y",), False),
     O.SHARED_EXPERTS: (("x",), ("gate_up_proj.weight",), ("y",), False),
     O.ROUTED_EXPERTS: (("x", "router"), ("gate.e_score_correction_bias",), ("y",), False),
@@ -69,8 +71,12 @@ STAND_INS: dict[Operation, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ..
     O.DRAFT_NORM: (("e", "h", "positions"), ("enorm.weight",), ("y",), False),
     O.LOGITS: (("x",), ("weight",), ("y",), False),
     O.SAMPLE: (("logits",), (), ("tokens",), False),
+    O.ACCEPT: (("logits", "drafts"), (), ("tokens",), False),
     O.DRAFT_SELECT: (("logits",), (), ("tokens",), False),
 }
+INDEXING: dict[Operation, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    O.NORM_ROPE: (("wk",), ("keys",)), O.QUERY: (("iq", "wk"), ("iq_fp8", "iw"))}
+"""What a fused operation also reads and writes where its layer indexes in the pass."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -79,6 +85,8 @@ class StandIn:
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         reads, params, writes, per_row = STAND_INS[self.operation]
+        if self.operation in INDEXING and indexes(layer(model, shape), shape.draft_pass):
+            reads, writes = reads + INDEXING[self.operation][0], writes + INDEXING[self.operation][1]
 
         def arg(name: str, holds: Operand | Parameter) -> Arg:
             return Arg(argument=name, rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=holds)
@@ -174,18 +182,17 @@ def test_a_layers_operations_in_vllms_order() -> None:
     p = "model.layers.0."
     assert [o for o in ops if o[1].startswith(p)] == [
         ("rmsnorm", p + "input_layernorm"), ("linear", p + "self_attn.fused_qkv_a_proj"),
-        ("linear", p + "self_attn.indexer.wk_weights_proj"), ("rmsnorm", p + "self_attn.q_a_layernorm"),
-        ("latent_cache", p + "self_attn"), ("indexer_keys", p + "self_attn.indexer"),
+        ("linear", p + "self_attn.indexer.wk_weights_proj"), ("norm_rope", p + "self_attn"),
         ("linear", p + "self_attn.q_b_proj"), ("batched_linear", p + "self_attn"),
-        ("linear", p + "self_attn.indexer.wq_b"), ("rope", p + "self_attn"), ("indexer", p + "self_attn.indexer"),
+        ("linear", p + "self_attn.indexer.wq_b"), ("query", p + "self_attn"), ("indexer", p + "self_attn.indexer"),
         ("sparse_mla", p + "self_attn"), ("linear", p + "self_attn.o_proj"),
         ("all_reduce_rmsnorm", p + "post_attention_layernorm"), ("linear", p + "mlp.gate_up_proj"),
         ("activation", p + "mlp.act_fn"), ("linear", p + "mlp.down_proj")]
     p = "model.layers.3."
     assert [o for o in ops if o[1].startswith(p)] == [
         ("all_reduce_rmsnorm", p + "input_layernorm"), ("linear", p + "self_attn.fused_qkv_a_proj"),
-        ("rmsnorm", p + "self_attn.q_a_layernorm"), ("latent_cache", p + "self_attn"),
-        ("linear", p + "self_attn.q_b_proj"), ("batched_linear", p + "self_attn"), ("rope", p + "self_attn"),
+        ("norm_rope", p + "self_attn"),
+        ("linear", p + "self_attn.q_b_proj"), ("batched_linear", p + "self_attn"), ("query", p + "self_attn"),
         ("sparse_mla", p + "self_attn"), ("linear", p + "self_attn.o_proj"),
         ("all_reduce_rmsnorm", p + "post_attention_layernorm"), ("shared_experts", p + "mlp.shared_experts"),
         ("router", p + "mlp.gate"), ("routed_experts", p + "mlp"), ("add", p + "mlp")]
@@ -198,7 +205,7 @@ def test_a_decode_reads_the_cache_written_before_it() -> None:
     """In one replay block a decoding row's attention reads its request's positions the prefill wrote, then those this
     step wrote; after a boundary the prefix is carried."""
     m = "model.layers.3.self_attn"
-    assert len(by_module(FIRST, O.LATENT_CACHE, m)[0].launch.calls) == 7
+    assert len(by_module(FIRST, O.NORM_ROPE, m)[0].launch.calls) == 7
     kv = by_module(SECOND, O.SPARSE_MLA, m)[0].sources[1]["in_kv"]  # request 0's second row, at position 5
     assert [(x.call.step, x.port) for x in kv] == [(0, "out_kv")] * 4 + [(1, "out_kv")] * 2
     third = dataclasses.replace(DECODE, step=2, spans=(A.Span(request=0, start=6, length=3),), accepted={0: 0})
@@ -221,7 +228,7 @@ def test_tokens_flow_from_the_sampler_and_the_drafts() -> None:
 
 def test_rotary_rows_and_weights_are_registered_regions() -> None:
     """Parameters and the rotary table's rows read are regions named from vLLM's parameters at the rank."""
-    latent = by_module(FIRST, O.LATENT_CACHE, "model.layers.0.self_attn", rank=1)[0]
+    latent = by_module(FIRST, O.NORM_ROPE, "model.layers.0.self_attn", rank=1)[0]
     rope = latent.sources[2]["in_rope"]
     assert rope == (Weights(region="r1/model.layers.0.self_attn.rotary_emb.cos_sin_cache", rows=rope[0].rows),)
     assert latent.sources[0]["w_kv_a_layernorm.weight"] == (

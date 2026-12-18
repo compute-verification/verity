@@ -14,9 +14,8 @@ from ..configuration import Configuration
 from ..errors import Refused
 from ..kernels.dispatch import Dispatch
 from ..model.describe import Model
-from ..model.weights import regions
 from .circuit import Emitted, Instance, ReplayBlock, circuit
-from .plan import EMPTY, Carry, StepPlan, plan_step
+from .plan import EMPTY, Carry, StepPlan, plan_step, registered
 
 PACKAGE = Path(__file__).resolve().parent.parent
 
@@ -121,8 +120,8 @@ class Compiler:
             raise Refused("epoch-open", self._configuration.name)
         if self._emitted is None:
             plans = [self._plans[s] for s in sorted(self._plans)]
-            held = [region for model in self._models for region in regions(model)]
-            self._emitted = circuit(self._configuration.name, plans, self._boundaries, held)
+            self._emitted = circuit(self._configuration.name, plans, self._boundaries,
+                                    registered(self._dispatch, self._models))
         return self._emitted
 
 

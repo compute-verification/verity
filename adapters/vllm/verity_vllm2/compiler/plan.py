@@ -10,9 +10,22 @@ from types import MappingProxyType
 from ..advice import Arrive, Sampling, Span, Step
 from ..errors import Refused
 from ..kernels.dispatch import Dispatch
-from ..kernels.kernel import Arg, Call, Launch, Operand, Operation, Parameter, Rows, Shape, Wired
+from ..kernels.kernel import (
+    Arg,
+    Call,
+    Columns,
+    Held,
+    Launch,
+    Operand,
+    Operation,
+    Parameter,
+    Rows,
+    Shape,
+    Wired,
+    indexes,
+)
 from ..model.describe import MLP, Attention, Layer, Model, MoE, SparseMLA
-from ..model.weights import parameter, regions
+from ..model.weights import Region, ScaleLayout, parameter, regions
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -31,16 +44,6 @@ class Slice:
 
     start: int
     stop: int
-
-
-@dataclass(frozen=True, kw_only=True)
-class Columns:
-    """Within each row, ``count`` runs of ``width`` elements, ``stride`` apart, from element ``offset``."""
-
-    offset: int
-    width: int
-    stride: int
-    count: int
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -124,8 +127,6 @@ class StepPlan:
     replay_block: int
     launches: tuple[tuple[Planned, ...], ...]
     emits: Mapping[int, tuple[Output, ...]]
-
-
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -214,7 +215,7 @@ def weight_format(model: Model) -> str:
 
 def _embedding(model: Model, out: str) -> list[Op]:
     ops = [Op(operation=Operation.EMBEDDING, module="model.embed_tokens", format=BF16,
-              features=(model.vocab // model.world, model.hidden), layer=None, reads={"tokens": _r("tokens")},
+              features=(model.vocab_rows, model.hidden), layer=None, reads={"tokens": _r("tokens")},
               writes={"y": out})]
     if model.world > 1:
         ops.append(Op(operation=Operation.ALL_REDUCE, module="model.embed_tokens", format=BF16,
@@ -239,36 +240,39 @@ def _norm(model: Model, module: str, layer: int | None, x: str | None) -> Op:
 
 def _sparse_mla(model: Model, a: SparseMLA, p: str, layer: int, kv: str, index: bool) -> list[Op]:
     """Multi-head latent attention over the keys its indexer selects; ``index`` is False where the layer reads the
-    selection an earlier layer or pass made."""
+    selection an earlier layer or pass made. The norms, the cache writes and the query's rope are the launch groups the
+    card fuses them into."""
     wf, H, ID, IH = weight_format(model), model.hidden, a.indexer.dim, a.indexer.heads
     QL, W, NOPE, R, NH = a.q_latent, a.kv_latent + a.rope, a.nope, a.rope, a.heads
 
     op = _at(layer)
     rope = _r("rope")
     ops = [op(Operation.LINEAR, f"{p}.fused_qkv_a_proj", wf, (H, QL + W), {"x": _r("x")}, {"y": "qkv"})]
+    norm_reads: dict[str, Read | Gathered | Cache] = {"qkv": _r("qkv"), "rope": rope}
+    norm_writes: dict[str, str | Cache] = {"qa": "qa", "latent": "latent", "kv": Cache(name="kv")}
+    query_reads: dict[str, Read | Gathered | Cache] = {"ql": _r("ql"), "q": _r("q"), "rope": rope}
+    query_writes: dict[str, str | Cache] = {"mq": "mq"}
     if index:
         ops.append(op(Operation.LINEAR, f"{p}.indexer.wk_weights_proj", BF16, (H, ID + IH), {"x": _r("x")},
                       {"y": "wk"}))
-    ops += [op(Operation.RMSNORM, f"{p}.q_a_layernorm", BF16, (QL, QL), {"x": _r("qkv", _cols(0, QL))}, {"y": "qa"}),
-            op(Operation.LATENT_CACHE, p, kv, (W, W), {"x": _r("qkv", _cols(QL, W)), "rope": rope},
-               {"kv": Cache(name="kv")})]
-    if index:
-        ops.append(op(Operation.INDEXER_KEYS, f"{p}.indexer", kv, (ID, ID), {"x": _r("wk", _cols(0, ID)), "rope": rope},
-                      {"keys": Cache(name="indexer")}))
-    ops += [op(Operation.LINEAR, f"{p}.q_b_proj", wf, (QL, NH * (NOPE + R)), {"x": _r("qa")}, {"y": "q"}),
+        norm_reads["wk"] = _r("wk")
+        norm_writes["keys"] = Cache(name="indexer")
+        query_reads |= {"iq": _r("iq"), "wk": _r("wk")}
+        query_writes |= {"iq_fp8": "iq_fp8", "iw": "iw"}
+    ops += [op(Operation.NORM_ROPE, p, kv, (QL + W, QL + W), norm_reads, norm_writes),
+            op(Operation.LINEAR, f"{p}.q_b_proj", wf, (QL, NH * (NOPE + R)), {"x": _r("qa")}, {"y": "q"}),
             op(Operation.BATCHED_LINEAR, p, BF16, (NH * NOPE, NH * a.kv_latent),
                {"x": _r("q", _cols(0, NOPE, NOPE + R, NH))}, {"y": "ql"})]
     if index:
         ops.append(op(Operation.LINEAR, f"{p}.indexer.wq_b", wf, (QL, IH * ID), {"x": _r("qa")}, {"y": "iq"}))
-    ops.append(op(Operation.ROPE, p, kv, (NH * W, NH * W),
-                  {"x": _r("ql"), "pe": _r("q", _cols(NOPE, R, NOPE + R, NH)), "rope": rope}, {"y": "mq"}))
+    ops.append(op(Operation.QUERY, p, kv, (NH * W, NH * W), query_reads, query_writes))
     if index:
         ops.append(op(Operation.INDEXER, f"{p}.indexer", kv, (IH * ID, a.indexer.topk),
-                      {"q": _r("iq"), "weights": _r("wk", _cols(ID, IH)), "rope": rope, "keys": Cache(name="indexer")},
-                      {"selection": "selection"}))
+                      {"iq_fp8": _r("iq_fp8"), "iw": _r("iw"), "positions": _r("positions"),
+                       "keys": Cache(name="indexer")}, {"selection": "selection"}))
     ops += [op(Operation.SPARSE_MLA, p, kv, (NH * W, NH * a.v_head),
-               {"q": _r("q"), "mq": _r("mq"), "kv": Cache(name="kv"), "selection": _r("selection"), "rope": rope},
-               {"o": "o"}),
+               {"q": _r("q"), "mq": _r("mq"), "kv": Cache(name="kv"), "latent": _r("latent"),
+                "selection": _r("selection"), "rope": rope}, {"o": "o"}),
             op(Operation.LINEAR, f"{p}.o_proj", wf, (NH * a.v_head, H), {"x": _r("o")}, {"y": "attn"})]
     return ops
 
@@ -314,17 +318,17 @@ def _ffn(model: Model, f: MLP | MoE, p: str, layer: int, launch_tokens: int) -> 
     return [*first, routed, op(Operation.ADD, p, BF16, (H, H), {"a": _r("shared"), "b": _r("routed")}, {"y": "ffn"})]
 
 
-def _layer(model: Model, layer: Layer, index: int, p: str, kv: str, first: bool, select: bool,
+def _layer(model: Model, layer: Layer, index: int, p: str, kv: str, first: bool, draft_pass: int,
            launch_tokens: int) -> list[Op]:
-    """Decoder layer ``index`` at vLLM's module ``p``; ``first`` where the residual stream enters it unnormalized,
-    ``select`` where a sparse attention may run its own indexer."""
+    """Decoder layer ``index`` at vLLM's module ``p`` in pass ``draft_pass``; ``first`` where the residual stream
+    enters it unnormalized."""
     if layer.norms != 2 or layer.parallel:
         raise Refused("no-kernel", f"{p}: the plan has no program for a layer with {layer.norms} norms"
                                    f"{' and parallel blocks' if layer.parallel else ''}")
     ops = [_norm(model, f"{p}.input_layernorm", index, None if first else "ffn")]
     a = layer.attention
     if isinstance(a, SparseMLA):
-        ops += _sparse_mla(model, a, f"{p}.self_attn", index, kv, select and a.indexer.own)
+        ops += _sparse_mla(model, a, f"{p}.self_attn", index, kv, indexes(layer, draft_pass))
     else:
         ops += _attention(model, a, f"{p}.self_attn", index, kv)
     ops.append(_norm(model, f"{p}.post_attention_layernorm", index, "attn"))
@@ -332,26 +336,32 @@ def _layer(model: Model, layer: Layer, index: int, p: str, kv: str, first: bool,
 
 
 def _head(model: Model, operation: Operation, fmt: str) -> list[Op]:
-    V = model.vocab // model.world
+    """The logits of the pass's rows, gathered across the ranks and cut to the vocabulary, and ``operation`` choosing
+    a token from each; verification also reads each row's input token, the draft it verifies."""
+    V = model.vocab_rows
     ops = [Op(operation=Operation.LOGITS, module="model.embed_tokens" if model.tied_embeddings else "lm_head",
               format=BF16, features=(model.hidden, V), layer=None, reads={"x": _r("x")}, writes={"y": "logits"})]
     if model.world > 1:
-        ops.append(Op(operation=Operation.ALL_GATHER, module="lm_head", format=BF16, features=(V, model.vocab),
+        ops.append(Op(operation=Operation.ALL_GATHER, module="lm_head", format=BF16, features=(V, V * model.world),
                       layer=None, reads={"x": Gathered(key="logits")}, writes={"y": "logits"}))
+    cut = None if V * model.world == model.vocab else _cols(0, model.vocab)
+    reads: dict[str, Read | Gathered | Cache] = {"logits": _r("logits", cut), "seeds": _r("seeds"),
+                                                 "positions": _r("positions")}
+    if operation is Operation.ACCEPT:
+        reads["drafts"] = _r("tokens")
     return ops + [Op(operation=operation, module="sampler", format=fmt, features=(model.vocab, 1), layer=None,
-                     reads={"logits": _r("logits"), "seeds": _r("seeds"), "positions": _r("positions")},
-                     writes={"tokens": "tokens"})]
+                     reads=reads, writes={"tokens": "tokens"})]
 
 
 def target_program(model: Model, kv: str, launch_tokens: int) -> list[Op]:
     """The target model's pass up to its final norm: the embedding and every layer."""
     ops = _embedding(model, "hidden")
     for i, layer in enumerate(model.layers):
-        ops += _layer(model, layer, i, f"model.layers.{i}", kv, i == 0, True, launch_tokens)
+        ops += _layer(model, layer, i, f"model.layers.{i}", kv, i == 0, 0, launch_tokens)
     return ops + [_norm(model, "model.norm", None, "ffn")]
 
 
-def draft_program(model: Model, kv: str, launch_tokens: int, first_pass: bool) -> list[Op]:
+def draft_program(model: Model, kv: str, launch_tokens: int, draft_pass: int) -> list[Op]:
     """A draft pass up to its final norm: the drafting layer reads the token embedding beside the previous pass's
     final hidden state ``previous``; a later pass reads the first pass's key selection."""
     if model.draft is None:
@@ -364,7 +374,7 @@ def draft_program(model: Model, kv: str, launch_tokens: int, first_pass: bool) -
             Op(operation=Operation.LINEAR, module=f"{p}.eh_proj", format=BF16, features=(2 * H, H), layer=n,
                reads={"x": _r("eh")}, writes={"y": "hidden"})]
     block = parameter(model, "draft.ln1", n).removesuffix(".input_layernorm.weight")
-    ops += _layer(model, model.draft, n, block, kv, True, first_pass, launch_tokens)
+    ops += _layer(model, model.draft, n, block, kv, True, draft_pass, launch_tokens)
     return ops + [_norm(model, parameter(model, "head_norm", n).removesuffix(".weight"), n, "ffn")]
 
 
@@ -395,6 +405,7 @@ def plan_step(dispatch: Dispatch, models: Sequence[Model], requests: Mapping[int
         raise Refused("advice-malformed", f"step {step.step}: {len(rows)} tokens launched at {step.launch_tokens}")
     rows += [None] * (step.launch_tokens - len(rows))
     head, cont = _heads(c.drafting is not None, requests, step)
+    verifies = c.drafting is not None and any(s.start >= requests[s.request].prompt_tokens for s in step.spans)
     fmt = "greedy" if all(requests[s.request].sampling is Sampling.GREEDY for s in step.spans) else "seeded"
     tokens = {k: dict(v) for k, v in carry.tokens.items()}
     caches = {k: dict(v) for k, v in carry.caches.items()}
@@ -406,19 +417,20 @@ def plan_step(dispatch: Dispatch, models: Sequence[Model], requests: Mapping[int
         p.run(target_program(model, c.kv_cache_dtype, step.launch_tokens), env, rows, step.spans, 0)
         final = env["x"]
         h = p.select(env, head)
-        p.run(_head(model, Operation.SAMPLE, fmt), h, [rows[i] for i in head], _spans(rows, head), 0)
+        p.run(_head(model, Operation.ACCEPT if verifies else Operation.SAMPLE, fmt), h, [rows[i] for i in head],
+              _spans(rows, head), 0)
         sampled = h["tokens"]
         assert isinstance(sampled, list)
         for j, i in enumerate(head):
             row = rows[i]
             assert row is not None
             request, position = row
-            if position <= cont[request][1]:
+            if position <= cont[request][1] and position + 1 >= requests[request].prompt_tokens:
                 tokens.setdefault((rank, request), {})[position + 1] = _one(sampled[j])
             if rank == 0:
                 emits[request] = (*emits.get(request, ()), _one(sampled[j]))
         if c.drafting is not None:
-            p.draft(c.drafting.tokens, rows, env, final, cont, tokens, c.capture_sizes)
+            p.draft(c.drafting.tokens, rows, requests, env, final, cont, tokens, c.capture_sizes)
         planned.append(tuple(p.planned))
     if len({len(x) for x in planned}) > 1:
         raise Refused("unstatable-wiring", f"step {step.step}: the ranks' kernels predict different launch counts")
@@ -473,7 +485,7 @@ class _Rank:
                  caches: dict[tuple[int, int, str, int], dict[int, Source]]) -> None:
         self.dispatch, self.model, self.step, self.rank, self.caches = dispatch, model, step, rank, caches
         self.planned: list[Planned] = []
-        self.regions = {r.parameter: r.name for r in regions(model)}
+        self.regions = {r.parameter: r.name for r in regions(model, scales(dispatch, model))}
         self.rope = self.regions[parameter(model, "cos_sin", None)]
 
     def inputs(self, rows: Sequence[Row], requests: Mapping[int, Arrive],
@@ -501,27 +513,41 @@ class _Rank:
                 "rope": [Advised(rows=1) if r is None else
                          Weights(region=self.rope, rows=Slice(start=r[1], stop=r[1] + 1)) for r in rows]}
 
-    def draft(self, passes: int, rows: Sequence[Row], target: dict[str, Value], final: Value,
-              cont: Mapping[int, tuple[int, int]], tokens: dict[tuple[int, int], dict[int, Source]],
+    def draft(self, passes: int, rows: Sequence[Row], requests: Mapping[int, Arrive], target: dict[str, Value],
+              final: Value, cont: Mapping[int, tuple[int, int]], tokens: dict[tuple[int, int], dict[int, Source]],
               capture_sizes: Sequence[int]) -> None:
-        """The draft passes: the first over the target's rows, each a token later than the target's with the
-        continuing row's next token, the later ones over one row a request continuing from the one before."""
+        """The draft passes: the first over the target's rows, each a token later than the target's, the continuing
+        row's being the next token (the next prompt token in a prefill chunk before the last), and the rows past it,
+        which vLLM writes neither token nor position of, holding what the buffers held; the later passes over one
+        row a request continuing from the one before."""
         kv, model = self.dispatch.configuration.kv_cache_dtype, self.model
         given = target["tokens"]
         assert isinstance(given, list)
-        real = sum(r is not None for r in rows)
         at = {i: request for request, (i, _) in cont.items()}
-        shifted: list[Source | None] = [
-            Advised(rows=1) if r is None else
-            tokens[(self.rank, r[0])][r[1] + 1] if at.get(i) == r[0] else
-            given[i + 1] if i + 1 < real else Advised(rows=1) for i, r in enumerate(rows)]
-        env: dict[str, Value] = {"tokens": shifted, "positions": target["positions"], "rope": target["rope"],
-                                 "seeds": target["seeds"], "previous": final}
+        stale = {i for i, r in enumerate(rows) if r is not None and r[1] > cont[r[0]][1]}
+
+        def shift(i: int, r: Row) -> Source | None:
+            if r is None or i in stale:
+                return Advised(rows=1)
+            request, position = r
+            if at.get(i) != request:
+                return given[i + 1]
+            if position + 1 < requests[request].prompt_tokens:
+                return Tokens(request=request, rows=Slice(start=position + 1, stop=position + 2))
+            return tokens[(self.rank, request)][position + 1]
+
+        def kept(key: str) -> Value:
+            v = target[key]
+            assert isinstance(v, list)
+            return [Advised(rows=1) if i in stale else x for i, x in enumerate(v)]
+
+        env: dict[str, Value] = {"tokens": [shift(i, r) for i, r in enumerate(rows)], "positions": kept("positions"),
+                                 "rope": kept("rope"), "seeds": target["seeds"], "previous": final}
         order = list(cont)
         heads = [cont[r][0] for r in order]
         current, launch = list(rows), len(rows)
         for k in range(passes):
-            self.run(draft_program(model, kv, launch, k == 0), env, current, _spans(current, range(len(current))),
+            self.run(draft_program(model, kv, launch, k + 1), env, current, _spans(current, range(len(current))),
                      k + 1)
             h = self.select(env, heads)
             self.run(_head(model, Operation.DRAFT_SELECT, "greedy"), h, [current[i] for i in heads],
@@ -585,7 +611,8 @@ class _Rank:
                     request, position = row
                     ends[request] = max(ends.get(request, 0), position + 1)
             return tuple(x for request, end in ends.items() for x in self.cache(op, read.name, request, end))
-        own = self.value(op, read.key, None if isinstance(read, Gathered) else read.columns, env, rows, span)
+        own = self.value(op, read.key, _within(None if isinstance(read, Gathered) else read.columns, arg.holds.columns,
+                                               op), env, rows, span)
         if isinstance(read, Read):
             return own
         return tuple(replace(x, call=replace(x.call, rank=r)) if isinstance(x, Output) else x
@@ -644,6 +671,29 @@ class _Rank:
             per = written[target] = [None] * len(rows)
         for i in span:
             per[i] = Output(call=who, port=port, rows=Slice(start=i - first, stop=i - first + 1), columns=None)
+
+
+def _within(outer: Columns | None, inner: Columns | None, op: Op) -> Columns | None:
+    """The columns ``inner`` of a value already cut to ``outer``, as columns of the whole value."""
+    if outer is None or inner is None:
+        return inner or outer
+    if outer.count != 1:
+        raise Refused("unstatable-wiring", f"{op.module}: a column cut of a strided cut of a value")
+    return Columns(offset=outer.offset + inner.offset, width=inner.width, stride=inner.stride, count=inner.count)
+
+
+def scales(dispatch: Dispatch, model: Model) -> ScaleLayout:
+    """The layout the configuration's FP8 linear kernel holds its weight scales in: what `Held` states, else the
+    checkpoint's f32 blocks."""
+    if model.weights.block is None:
+        return ScaleLayout.F32_BLOCKS
+    kernel = dispatch.kernel(Operation.LINEAR, weight_format(model))
+    return kernel.scales if isinstance(kernel, Held) else ScaleLayout.F32_BLOCKS
+
+
+def registered(dispatch: Dispatch, models: Sequence[Model]) -> tuple[Region, ...]:
+    """Every rank's regions, each rank's FP8 scales in the layout its kernels hold them in."""
+    return tuple(region for model in models for region in regions(model, scales(dispatch, model)))
 
 
 def _pick(v: Value, indices: Sequence[int]) -> Value:

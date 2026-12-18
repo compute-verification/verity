@@ -47,14 +47,11 @@ def test_every_call_binds_its_definition_at_its_ports() -> None:
 
 
 def test_the_op_circuits_are_the_old_compilers_but_for_named_differences() -> None:
-    """The Definitions and statics equal what the old compiler planned for this step but for: the query latent's norm,
-    which B300 fuses into the cache write (`DsaRMSNorm`) and the plan states as its own norm; the verification
-    (`Accept`), which the plan has no operation for; and the later draft passes, which this plan launches at two rows
-    (no capture sizes), so their router takes the dot-product tier, and whose positions past the step's rows the old
-    compiler did not plan."""
+    """The Definitions and statics equal what the old compiler planned for this step but for the later draft passes,
+    which this plan launches at two rows (no capture sizes), so their router takes the dot-product tier, and whose
+    positions past the step's rows the old compiler did not plan."""
     ours = {bind(call.definition, **call.statics).id for call in CALLS}
-    only_ours = {i for i in ours - OLD if not i.startswith(("DsaButterflyRowsPad_v1", "LlBf16DotprodGemm_v1",
-                                                            "RMSNormCudaVector8_v1{N=2048"))}
-    only_old = {i for i in OLD - ours if not i.startswith(("Accept_v1", "DsaRMSNorm_v1", "LlBf16SplitKGemm_v1"))}
+    only_ours = {i for i in ours - OLD if not i.startswith(("DsaButterflyRowsPad_v1", "LlBf16DotprodGemm_v1"))}
+    only_old = {i for i in OLD - ours if not i.startswith("LlBf16SplitKGemm_v1")}
     assert only_ours == set() and only_old == set()
-    assert len(ours & OLD) == 76
+    assert len(ours & OLD) == 78
