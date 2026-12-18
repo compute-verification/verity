@@ -39,7 +39,6 @@ class ViewRule(enum.Enum):
 
     ROW_MAJOR = "row_major"
     CONTIGUOUS = "contiguous"
-    TRANSPOSED = "transposed"
     UNLOCATED = "unlocated"
 
 

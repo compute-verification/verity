@@ -32,7 +32,7 @@ from .kernel import (
     relabel,
     tokens,
 )
-from .single import cublas_route
+from .single import cublas_route, transposed
 
 D, T, P = Entry.DISPATCHER, Entry.TRITON, Entry.PYTHON
 FUSED_MOE = "vllm.model_executor.layers.fused_moe.fused_moe.fused_moe_kernel"
@@ -53,12 +53,6 @@ def _whole(argument: str, name: str) -> Arg:
 
 def _param(argument: str, name: str) -> Arg:
     return Arg(argument=argument, rows=Rows.SHARED, view=ViewRule.CONTIGUOUS, holds=Parameter(name=name))
-
-
-def _transposed(argument: str, k: int, n: int) -> Arg:
-    """The [N, K] weight of a GEMM handed its [K, N] transposed view."""
-    return Arg(argument=argument, rows=(Window(start=(0, 0), size=(k, n), order=(1, 0), repeat=1),),
-               view=ViewRule.CONTIGUOUS, holds=Parameter(name="weight"))
 
 
 def _launch(signature: Signature, definition: FunctionDefinition, statics: Mapping[str, StaticValue],
@@ -99,7 +93,7 @@ class PersistentLinear:
                      "NUM_SMS": sms, "A_LARGE": m * k > 2**31, "B_LARGE": k * n > 2**31, "C_LARGE": m * n > 2**31}
         grid = (min(sms, cdiv(m, 128) * cdiv(n, 128)),)
         return (_launch(Signature(PERSISTENT, T, writes=("c_ptr",), constants=constants, warps=8, grid=grid), b1.GemmV2,
-                        {"K": k, "N": n, "DOT": self.dot}, {"x": _token("a_ptr", "x"), "w": _transposed("b_ptr", k, n)},
+                        {"K": k, "N": n, "DOT": self.dot}, {"x": _token("a_ptr", "x"), "w": transposed("b_ptr", k, n)},
                         {"out": _token("c_ptr", "y")}, range(m)),)
 
 
@@ -120,7 +114,7 @@ class Router:
             definition = cublas_bf16.CublasSplitKGemmF32OutWord if kind == "splitk" else cublas_bf16.GemmF32OutWord
             return (_launch(Signature("aten.mm.dtype", D, writes=(), constants={"out_dtype": "torch.float32"}),
                             definition, {"K": k, "N": n, **statics, "DOT": self.dot},
-                            {"x": _token("self", "x"), "w": _transposed("mat2", k, n)}, {"out": _token("return", "y")},
+                            {"x": _token("self", "x"), "w": transposed("mat2", k, n)}, {"out": _token("return", "y")},
                             range(m)),)
         if kind == "dotprod":
             definition, statics = ll_bf16.LlBf16DotprodGemmWord, {**statics, "FMA": bf16_gemm_check.DEFAULT_LL_BF16_FMA}

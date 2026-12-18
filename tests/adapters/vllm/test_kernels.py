@@ -18,7 +18,7 @@ from verity_vllm.configuration import Checkpoint, Configuration, load
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT
 from verity_vllm import pins
-from verity_vllm.kernels.kernel import Shape
+from verity_vllm.kernels.kernel import Arg, Shape
 from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.model.describe import Model, describe
 
@@ -65,6 +65,18 @@ def test_the_op_circuits_are_the_old_compilers_but_for_named_differences() -> No
     only_old = {i for i in OLD - ours if not i.startswith("LlBf16SplitKGemm_v1")}
     assert only_ours == set() and only_old == set()
     assert len(ours & OLD) == 78
+
+
+def test_a_launch_that_writes_no_argument_hands_its_outputs_back() -> None:
+    """The observer names what a launch returns `return`; a launch with no written argument has nowhere else for an
+    output to be."""
+    for launches in PLAN.launches.values() if isinstance(PLAN.launches, dict) else PLAN.launches:
+        for planned in launches:
+            signature = planned.launch.signature
+            if not signature.writes and not signature.scratch:
+                for call in planned.launch.calls:
+                    assert all(a.argument.startswith("return") for a in call.outputs.values() if isinstance(a, Arg)), \
+                        signature.symbol
 
 
 def test_the_step_keeps_its_launches_and_calls() -> None:

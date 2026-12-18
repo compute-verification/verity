@@ -47,7 +47,7 @@ def test_both_arms_send_the_same_requests_for_one_seed() -> None:
     one, two = R.bodies("m", 3, 5, 7, 100, 1), R.bodies("m", 3, 5, 7, 100, 1)
     assert one == two and one != R.bodies("m", 3, 5, 7, 100, 2)
     assert [b["seed"] for b in one] == [1, 2, 3]
-    assert all(len(b["prompt"]) == 5 and max(b["prompt"]) < 100 and b["max_tokens"] == b["min_tokens"] == 7 for b in one)
+    assert all(len(b["prompt"]) == 5 and max(b["prompt"]) < 100 and b["max_tokens"] == 7 and b["ignore_eos"] and "min_tokens" not in b for b in one)
 
 
 def test_the_figures_and_the_cost() -> None:

@@ -89,7 +89,7 @@ def bodies(model: str, count: int, prompt_tokens: int, output_tokens: int, vocab
     exactly ``output_tokens`` greedily under its own seed."""
     draw = random.Random(seed)
     return [{"model": model, "prompt": [draw.randrange(vocab) for _ in range(prompt_tokens)],
-             "max_tokens": output_tokens, "min_tokens": output_tokens, "ignore_eos": True, "temperature": 0.0,
+             "max_tokens": output_tokens, "ignore_eos": True, "temperature": 0.0,
              "seed": seed + i} for i in range(count)]
 
 
@@ -224,7 +224,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             result[arm] = drive(a.port, requests, a.concurrency)
             if arm == "recording":
                 start = time.monotonic()
-                close(epoch.end_epoch, lambda: post(a.port, {**requests[0], "max_tokens": 1, "min_tokens": 1}))
+                close(epoch.end_epoch, lambda: post(a.port, {**requests[0], "max_tokens": 1}))
                 result["end_epoch_s"] = time.monotonic() - start
         finally:
             stop(server)

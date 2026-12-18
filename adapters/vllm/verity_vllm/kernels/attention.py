@@ -169,7 +169,7 @@ class BatchedLinear:
         k, n = shape.features
         return (Launch(signature=Signature("aten.bmm.default", Entry.DISPATCHER, writes=()), calls=(
             _call(self.batched, {"B": heads, "K": k // heads, "N": n // heads, "DOT": self.dot},
-                  {"x": o("self", "x"), "w": p("mat2", self.parameter)}, {"out": o("result", "y")},
+                  {"x": o("self", "x"), "w": p("mat2", self.parameter)}, {"out": o("return", "y")},
                   range(tokens(shape))),)),)
 
 

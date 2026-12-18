@@ -30,6 +30,7 @@ from .kernel import (
     Single,
     Statics,
     ViewRule,
+    Window,
 )
 
 TOKEN, SHARED, WHOLE = Rows.PER_TOKEN, Rows.SHARED, Rows.WHOLE
@@ -48,6 +49,12 @@ def o(argument: str, name: str, rows: Rows = TOKEN, view: ViewRule | Paged = ROW
 def p(argument: str, name: str, view: ViewRule = FLAT) -> Arg:
     """Argument ``argument`` holding parameter ``name`` of the operation's module."""
     return Arg(argument=argument, rows=SHARED, view=view, holds=Parameter(name=name))
+
+
+def transposed(argument: str, k: int, n: int) -> Arg:
+    """The [N, K] weight of a GEMM handed its [K, N] transposed view."""
+    return Arg(argument=argument, rows=(Window(start=(0, 0), size=(k, n), order=(1, 0), repeat=1),), view=FLAT,
+               holds=Parameter(name="weight"))
 
 
 def single(signature: Signature, definition: FunctionDefinition, statics: Statics, inputs: Mapping[str, Arg],
@@ -100,7 +107,7 @@ ADD_RMSNORM_INVARIANT = single(
 
 EMBEDDING_WHOLE = single(
     Signature("aten.embedding.default", D, writes=()), b1.Embedding, lambda s, m, c: {"V": m.vocab, "H": m.hidden},
-    {"tok": o("indices", "tokens"), "table": p("weight", "weight")}, {"out": o("result", "y")})
+    {"tok": o("indices", "tokens"), "table": p("weight", "weight")}, {"out": o("return", "y")})
 
 EMBEDDING_SHARD = single(
     Signature("_C.vocab_parallel_embedding.default", D, writes=("out",)), b1_tp2.EmbeddingShard,
@@ -160,11 +167,11 @@ FLASHINFER_FP8_LINEAR = Chosen(choose=lambda s, m, c: FLASHINFER_FP8_LINEAR_SMAL
 def cublas_linear(dot: FunctionDefinition) -> Kernel:
     """`F.linear` of bf16 rows, observed as its `aten.mm`, on cuBLAS at the card's recorded route: split-K, or the
     serial chain."""
-    inputs = {"x": o("self", "x"), "w": p("mat2", "weight", ViewRule.TRANSPOSED)}
-    outputs = {"out": o("result", "y")}
+    outputs = {"out": o("return", "y")}
 
     def choose(s: Shape, m: Model, c: Configuration) -> Kernel:
         k, n = s.features
+        inputs = {"x": o("self", "x"), "w": transposed("mat2", k, n)}
         kind, statics = cublas_route("linear", s, c, k, n)
         if kind == "splitk":
             return single(Signature("aten.mm.default", D, writes=()), cublas_bf16.CublasSplitKGemmWord,
@@ -178,4 +185,4 @@ def cublas_linear(dot: FunctionDefinition) -> Kernel:
 
 TOKEN_SELECT = single(
     Signature("aten.argmax.default", D, writes=()), b1.TokenSelect, lambda s, m, c: {"V": m.vocab},
-    {"logits": o("self", "logits")}, {"token": o("result", "tokens")}, Over.TOKENS)
+    {"logits": o("self", "logits")}, {"token": o("return", "tokens")}, Over.TOKENS)
