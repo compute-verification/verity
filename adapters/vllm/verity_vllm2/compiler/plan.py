@@ -585,21 +585,22 @@ class _Rank:
                     request, position = row
                     ends[request] = max(ends.get(request, 0), position + 1)
             return tuple(x for request, end in ends.items() for x in self.cache(op, read.name, request, end))
-        own = self.value(op, read.key, None if isinstance(read, Gathered) else read.columns, env, span)
+        own = self.value(op, read.key, None if isinstance(read, Gathered) else read.columns, env, rows, span)
         if isinstance(read, Read):
             return own
         return tuple(replace(x, call=replace(x.call, rank=r)) if isinstance(x, Output) else x
                      for r in range(self.model.world) for x in own)
 
-    def value(self, op: Op, key: str, columns: Columns | None, env: Mapping[str, Value],
+    def value(self, op: Op, key: str, columns: Columns | None, env: Mapping[str, Value], rows: Sequence[Row],
               span: range) -> tuple[Source, ...]:
+        """``key`` at the rows ``span``; a padding row no call computed holds what the engine left there."""
         v = env.get(key)
         if v is None:
             raise Refused("unstatable-wiring", f"step {self.step}: {op.module} reads {key!r}, which no operation of "
                                                "the pass computed")
         if isinstance(v, Output):
             return (replace(v, columns=columns),)
-        pieces = [v[i] for i in span]
+        pieces = [Advised(rows=1) if v[i] is None and rows[i] is None else v[i] for i in span]
         if any(x is None for x in pieces):
             raise Refused("unstatable-wiring", f"step {self.step}: {op.module} reads rows of {key!r} no call computed")
         return tuple(_merge([replace(x, columns=columns) if isinstance(x, Output) else x for x in pieces if x is not None]))
