@@ -304,12 +304,13 @@ class V2Runner:
 
 
 def _kv_format(vc: Any) -> KvFormat:
-    """vLLM's KV cache dtype as the configuration names it: ``fp8`` itself, not another FP8 format."""
+    """vLLM's KV cache dtype as the configuration names it (`KV_CACHE_DTYPE`), ``auto`` over a bfloat16 model bf16."""
     dtype = str(vc.cache_config.cache_dtype)
-    if dtype == "fp8":
-        return "fp8"
-    if dtype == "bfloat16" or (dtype == "auto" and str(vc.model_config.dtype) == "torch.bfloat16"):
-        return "bf16"
+    if dtype == "auto" and str(vc.model_config.dtype) == "torch.bfloat16":
+        dtype = KV_CACHE_DTYPE["bf16"]
+    named = [k for k, v in KV_CACHE_DTYPE.items() if v == dtype]
+    if named:
+        return named[0]
     raise Refused("setting-mismatch", f"KV cache {dtype} with model dtype {vc.model_config.dtype}")
 
 

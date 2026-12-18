@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Literal
+from typing import Any, Literal, cast, get_args
 
 from .errors import Refused
 
@@ -198,11 +198,9 @@ def _mode(entry: Mapping[str, Any], where: str) -> Mode:
 
 def _kv(entry: Mapping[str, Any], where: str) -> KvFormat:
     value = entry.get("kv_cache_dtype")
-    if value == "bf16":
-        return "bf16"
-    if value == "fp8":
-        return "fp8"
-    raise Refused("configuration-malformed", f"{where}.kv_cache_dtype: bf16 or fp8")
+    if value not in get_args(KvFormat):
+        raise Refused("configuration-malformed", f"{where}.kv_cache_dtype: one of {', '.join(get_args(KvFormat))}")
+    return cast(KvFormat, value)
 
 
 def _drafting(entry: Mapping[str, Any], where: str) -> Drafting | None:
