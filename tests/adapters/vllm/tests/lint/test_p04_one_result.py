@@ -3,15 +3,14 @@
 Checked today, against ``allowlists/p04_one_result.json``:
 
 * ``verdict-import``: the import contract of the modules the verdict decides from (``_imports.VERDICT_MODULES``): they
-  import only ``check.result``, the verdict codes ``check.codes`` it carries, and the typed stage records the rules read
-  (``records``, which holds the property record as ``records.property_record`` and imports nothing else in
-  ``verity_vllm``) (``VERDICT_ALLOWED``).  Any other integration import they make is a violation.
+  import only the typed stage records (``records``, which holds the property record as ``records.property_record`` and
+  imports nothing else in ``verity_vllm``) (``VERDICT_ALLOWED``).  Any other integration import they make is a violation.
   One entry per (importer, imported) module pair.
 * ``g-identifier``: a ``G1`` to ``G8`` token in an identifier (names, attributes, defs, classes, arguments, keywords).
 * ``g-literal``: a string literal in code (docstrings excepted) that starts with a ``G1`` to ``G8`` token, as in a
   gate-keyed dict or a reason prefix.  Keyed by the token, counted per function.
 * ``reason-prefix``: ``startswith``/``endswith``/``in`` tests on a reason, detail or message field: prose used as a
-  code.  The result code is ``CheckResult.code``, a ``VerificationCode``.
+  code.
 """
 from __future__ import annotations
 
@@ -24,7 +23,7 @@ from . import _ratchet as R
 
 NAME = "p04_one_result"
 RULE = "P4 (one result type, one verdict)"
-VERDICT_ALLOWED: tuple[str, ...] = ("verity_vllm.check.result", "verity_vllm.check.codes", "verity_vllm.records")
+VERDICT_ALLOWED: tuple[str, ...] = ("verity_vllm.records",)
 G_TOKEN = re.compile(r"(?<![A-Z0-9])G[1-8](?![0-9])")
 G_LEADING = re.compile(r"^\W*(G[1-8])(?![0-9])")
 REASONY = re.compile(r"(?i)(reason|\bwhy\b|detail|message|\bmsg\b|\bnote|explan|\bcause|diagnos)")
@@ -86,7 +85,7 @@ def scan() -> tuple[R.Violation, ...]:
 
 def test_no_new_violations() -> None:
     R.assert_no_new(NAME, scan(), RULE,
-                    "Return CheckResult(name, code, evidence) with a VerificationCode, and read codes, not prose; "
+                    "Read codes, not prose; "
                     "\"G1\"..\"G8\" are not identifiers or keys.")
 
 
