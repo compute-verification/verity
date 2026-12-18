@@ -344,23 +344,3 @@ def test_arrival_loop_all_at_zero_equals_the_driver_shape():
     outs, timing = va.run_requests_arrivals(eng, [R("a", 2), R("b", 4)], lambda r: types.SimpleNamespace(max_tokens=r.max_tokens))
     assert eng.llm_engine.batches == [["a", "b"], ["a", "b"], ["b"], ["b"]]
     assert timing["engine_steps"] == 4 and timing["generated_tokens"] == 6 and timing["prompt_tokens"] == 2
-
-
-# ---------------------------------------------------------------------------------------------------------
-# gates: the control run's realized step count is the expectation
-# ---------------------------------------------------------------------------------------------------------
-
-
-def test_expected_steps_prefers_the_control_run(tmp_path):
-    from verity_vllm.check import gates as G
-
-    run = tmp_path
-    (run / G.ARTIFACTS["run"]).write_text(json.dumps({"workload": {"requests": [{"request_id": "x", "prompt_len": 5, "max_tokens": 16}]}}))
-    ra = G.RunArtifacts(run)
-    assert ra.expected_steps() == 16, "fallback: max(max_tokens)"
-    ctl = run / G.ARTIFACTS["control_tokens"]
-    ctl.parent.mkdir(parents=True, exist_ok=True)
-    ctl.write_text(json.dumps({"requests": [{"request_id": "x", "prompt_token_ids": [1] * 5, "max_tokens": 16}], "timing": {"engine_steps": 21}}))
-    assert G.RunArtifacts(run).expected_steps() == 21, "arrivals / chunking / EOS: the control run's realized steps"
-
-

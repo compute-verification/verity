@@ -27,9 +27,6 @@ finalize, its ranks off their devices first (``give_back`` is either release, ov
 A TP Match's capture and its control (`row_tp.TpRow.match`) each take all their GPUs the same way, right before their engine, and
 hold them to their exit (their record in ``match/lease/<stage>/``); the Match's check, its served-shape derives and its fold Match see
 no device and hold no lease.
-A single-GPU Match (`row_stages.SingleRow.match`) runs as its two phases: the GPU phase (``match --phase gpu``: the capture, the
-control and the rest of `match.GPU_STAGES`) takes the lease the same way and holds it to its exit (its record in ``match/lease/``),
-and the CPU phase over that record runs after it with no device and no lease.
 
 ``gpu_lease.json`` beside the row records the lease: requested and started (written by the Commit and the holder), released and the
 stage it was released after (``released_at``: the Commit's last run, or ``process.end`` with ``kept``, the reason), and the minutes

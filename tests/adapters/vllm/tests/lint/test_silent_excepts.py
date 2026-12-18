@@ -2,9 +2,8 @@
 
 These packages decide verdicts and write the record, and a guard never fails open (AGENTS.md).  A handler that skips a file it
 can't read, or puts a default in place of a value it couldn't get, shrinks the evidence a verdict is decided on and leaves no
-trace of it.  So a handler there either raises, or records what it caught: an ``error`` result or a reason the verdict reads
-(``check/gates.py``'s ``_gate``: "a gate never raises; a bug is an `error` result"), or an entry in the record such as
-``unreadable: <path>: <error>`` that the comparison sees.
+trace of it.  So a handler there either raises, or records what it caught: an ``error`` result or a reason the verdict reads,
+or an entry in the record such as ``unreadable: <path>: <error>`` that the comparison sees.
 
 Checked against ``allowlists/silent_excepts.json``, keyed ``(file, kind, symbol, detail)``:
 

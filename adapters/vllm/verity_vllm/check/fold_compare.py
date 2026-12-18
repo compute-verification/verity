@@ -1,8 +1,5 @@
 """verity_vllm/check/fold_compare.py — M4: the four comparisons of a folded observation log against the evidence and Serve_v4.
 
-    uv run verity-vllm fold-compare --log LOG.jsonl.gz --snapshots SNAPSHOTS_DIR \
-        --profile vllm_d9105ea80_sm89_eager --out out/capture/reports/compare.json
-
 Each comparison is a function returning a JSON-able dict with a `status` in {"pass", "fail", "skipped", "error"}:
 
 1. `compare_tokens`     — the sampled token ids the fold's TokenSelect instances stand for (`SampleEnd`) vs the
@@ -19,8 +16,7 @@ Each comparison is a function returning a JSON-able dict with a `status` in {"pa
                           grouped into named CLASSES (never forced to isomorphism), and node counts per specialization
                           id in the derived body vs the family's expanded leaves.
 
-Everything here is torch-free.  Resource discipline: every full-size run documents its footprint (the report's
-`max_rss_gb`), and comparison 3 deliberately excludes Embedding and lm_head
+Everything here is torch-free.  Comparison 3 deliberately excludes Embedding and lm_head
 instances, whose `FunctionCall.args` would materialise 28M-element tuples.  Snapshots: `<snapshots>/snapshots.json` is an index of entries
 `{event, arg, view: {"$v": [...]}, file, sha256, step?}` and each file holds the raw element bytes of the view in
 row-major logical order (a storage-order dump of the view's byte extent is also accepted).  Weights come from the
@@ -32,13 +28,9 @@ every name of it is handed on here, and other code reads it from `fold_compare`.
 """
 from __future__ import annotations
 
-import glob
-import json
-import sys
 import time
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -75,17 +67,15 @@ from verity_vllm.check.fold_sources import _moe_layer_fields as _moe_layer_field
 from verity_vllm.check.fold_sources import _qkv_neox_permute as _qkv_neox_permute
 from verity_vllm.check.fold_sources import _storage_indices as _storage_indices
 from verity_vllm.check.fold_sources import hf_safetensors_glob as hf_safetensors_glob
-from verity_vllm.config import option
 from verity_vllm.definitions.registry import b1
-from verity_vllm.observe.events import ViewDesc
-from verity_vllm.observe.fold.fold import FoldResult, summarize
+from verity_vllm.observe.fold.fold import FoldResult
 from verity_vllm.program.frontend.rules.family import (
     expand_leaves,
     match_program,
     node_leaf_id,
 )
 
-__all__ = ["Options", "SnapshotStore", "Values", "fold_log", "load_profile", "main"]
+__all__ = ["SnapshotStore", "Values", "fold_log", "load_profile"]
 
 # --- values by provenance ----------------------------------------------------------------------------------
 
@@ -494,78 +484,3 @@ def compare_structure(result: FoldResult, *, C=b1.B0_CONFIG, LP: int = 32, STEPS
         out["match_program_ids"] = {"flat": rep.get("flat_node_ids"), "family": rep.get("family_leaf_ids")}
     return out
 
-
-# --- CLI ------------------------------------------------------------------------------------------------------
-
-def _max_rss_gb() -> float:
-    import resource
-    r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return r / 2 ** 30 if sys.platform == "darwin" else r / 2 ** 20
-
-
-def _jsonable(x):
-    if isinstance(x, dict):
-        return {str(k): _jsonable(v) for k, v in x.items()}
-    if isinstance(x, (list, tuple)):
-        return [_jsonable(v) for v in x]
-    if isinstance(x, Counter):
-        return {str(k): v for k, v in x.items()}
-    if isinstance(x, ViewDesc):
-        return repr(x)
-    if isinstance(x, (np.integer,)):
-        return int(x)
-    if isinstance(x, Path):
-        return str(x)
-    return x
-
-
-@dataclass(frozen=True, kw_only=True)
-class Options:
-    log: str = option("--log")
-    snapshots: str | None = option("--snapshots", default=None, help="directory with snapshots.json, values/, tokens.json")
-    profile: str = option("--profile")
-    record: str | None = option("--record", default=None, help="accepted record dir with adapter/*/ru/*/boundary.json (default: none, no record comparison)")
-    out: str = option("--out")
-    strict: bool = option("--strict", default=False, action="store_true")
-    no_program: bool = option("--no-program", default=False, action="store_true", help="skip Program() (comparison 3 is then skipped)")
-    lp: int = option("--lp", type=int, default=32)
-    steps: int = option("--steps", type=int, default=15)
-    bn: int | None = option("--bn", type=int, default=None, help="Serve_v4 BN (default: the profile config's / the FA2 rule at D)")
-    safetensors: str | None = option("--safetensors", default=None, help="glob of the checkpoint's model*.safetensors (default: the HF cache of the profile's model)")
-    cos_sin: str | None = option("--cos-sin", default=None, help="uint16 .npy of the rotary cos_sin table (default: <snapshots>/cos_sin_cache.npy, else the B0 fixture)")
-
-
-def main(a: Options) -> int:
-    t0 = time.time()
-    profile = load_profile(a.profile)
-    case = (profile.notes or {}).get("case", "B0")
-    repo = (profile.config or {}).get("model")
-    record = Path(a.record) if a.record else None
-    result = fold_log(a.log, profile, strict=True if a.strict else None, with_program=not a.no_program)
-    report: dict[str, Any] = {"log": a.log, "profile": a.profile, "case": case, "model": repo, "fold": summarize(result),
-                              "digest": result.digest, "fold_seconds": round(time.time() - t0, 3)}
-    snaps = Path(a.snapshots) if a.snapshots else None
-    report["tokens"] = compare_tokens(result, snaps / "tokens.json" if snaps else None, record)
-    store = None
-    if snaps is not None and (snaps / "snapshots.json").exists():
-        store = SnapshotStore(snaps)
-        cos_sin = Path(a.cos_sin) if a.cos_sin else ((snaps / "cos_sin_cache.npy") if (snaps / "cos_sin_cache.npy").exists() else None)
-        weights = WeightSource(result.params[-1][1], [Path(p) for p in sorted(glob.glob(a.safetensors))] if a.safetensors else None,
-                               cos_sin, repo=repo, config=dict(profile.config or {}))   # family / dtype facts
-        report["weights_available"] = weights.available()
-        report["weights_source"] = {"safetensors": [str(p) for p in weights.paths], "cos_sin": str(weights.cos_sin_path)}
-        report["boundary"] = compare_boundary(result, store, weights)
-        report["subcircuits"] = compare_subcircuits(result, store, weights) if not a.no_program else {"status": "skipped", "reason": "--no-program"}
-    else:
-        report["boundary"] = {"status": "skipped", "reason": "no snapshots.json"}
-        report["subcircuits"] = {"status": "skipped", "reason": "no snapshots.json"}
-    report["structure"] = compare_structure(result, C=dict(profile.config), LP=a.lp, STEPS=a.steps, BN=a.bn)
-    report["seconds"] = round(time.time() - t0, 3)
-    report["max_rss_gb"] = round(_max_rss_gb(), 3)   # every full-size run documents its footprint
-    out = Path(a.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(_jsonable(report), indent=1, sort_keys=False))
-    for k in ("tokens", "boundary", "subcircuits", "structure"):
-        print(f"{k:12s} {report[k]['status']}", file=sys.stderr)
-    print(str(out))
-    return 0 if all(report[k]["status"] in ("pass", "skipped") for k in ("tokens", "boundary", "subcircuits", "structure")) else 1

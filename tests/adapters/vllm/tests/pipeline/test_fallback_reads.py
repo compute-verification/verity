@@ -11,7 +11,6 @@ import pytest
 from verity_vllm.pipeline import build as B
 from verity_vllm.pipeline import experiment as EXP
 from verity_vllm.pipeline import global_program as GP
-from verity_vllm.pipeline import match as RC
 
 NESTED = "[" * 100_000 + "]" * 100_000
 UNPARSED = pytest.mark.parametrize("text", ["{not JSON", NESTED], ids=["not JSON", "nested past the parser"])
@@ -21,14 +20,6 @@ UNPARSED = pytest.mark.parametrize("text", ["{not JSON", NESTED], ids=["not JSON
 def test_a_component_whose_result_cannot_be_parsed_carries_no_target_and_no_histogram(tmp_path: Path, text: str):
     (tmp_path / "result.json").write_text(text)
     assert GP.component_declared_target(str(tmp_path)) is None and GP.component_spec_histogram(str(tmp_path)) is None
-
-
-
-
-@UNPARSED
-def test_a_workload_that_cannot_be_parsed_is_no_workload(tmp_path: Path, text: str):
-    (tmp_path / "wl.json").write_text(text)
-    assert RC._workload_doc(str(tmp_path / "wl.json")) is None
 
 
 @UNPARSED
@@ -70,5 +61,3 @@ def test_write_spec_leaves_an_unreadable_spec_alone(tmp_path: Path):
     assert EXP.write_spec(tmp_path, {"digest": "d1"}) == {"written": False, "existing_digest": None, "would_be_digest": "d1",
                                                           "same": False}
     assert (tmp_path / "spec.json").read_text() == "{broken"
-
-

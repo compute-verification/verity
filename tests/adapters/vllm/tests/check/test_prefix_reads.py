@@ -177,13 +177,6 @@ def test_the_program_side_needs_its_layout_and_the_layer_order_it_names(tmp_path
         PX.load_layout(A, str(d))
 
 
-def test_the_fold_rows_global_match_loads_keep_what_a_link_reads(tmp_path):
-    from tests.check import test_global_match as T
-    _gp, oracle = T.assemble([T.R0, T.R1_LATE], tmp_path)
-    rows = C.load_oracle(oracle, "oracle").oracle_rows
-    assert all(r.keys() >= PX.FOLD_META for r in rows) and any(r["position"] for r in rows)
-
-
 def test_the_served_rows_are_the_first_scheduled_position_under_prefix_caching_only():
     steps = {0: {"rows": [("r0", 0), ("r0", 1), ("r0", 2)]}, 4: {"rows": [("r0", 7), ("r1", 2)]}, 5: {"rows": [("r0", 8), ("r1", 3)]}}
     on = {"profile": {"engine_kwargs": {"enable_prefix_caching": True}}}

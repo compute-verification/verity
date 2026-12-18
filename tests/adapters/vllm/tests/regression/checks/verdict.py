@@ -1,6 +1,6 @@
-"""(g) The verdict of record as typed checks (`verdict.json`, vllm-verdict/v1; `verity_vllm.check.verdict`) states the fixture's
+"""(g) The verdict of record as typed checks (`verdict.json`, vllm-verdict/v1) states the fixture's
 class: `outcome == PASS` iff `class = "GREEN"`, `compat.commit_pass` == the v1 `commit/verdict.json.commit_pass`, and every check
-GROUP whose v1 facts the record carries is graded the way those facts say -- lifted here INDEPENDENTLY of verdict.py, straight from
+GROUP whose v1 facts the record carries is graded the way those facts say -- lifted here INDEPENDENTLY of the check's rules, straight from
 runs.jsonl / commit/verdict.json / manifest_verify.json (`program_source_identity` from `extra.identity_check.ok`, `checkpoint_binding`
 from `weights_pin.result`, `boundary_linkage` from `boundary_linkage.result`, `local_replay` from `c2_sampled_replay.ok`,
 `required_value_coverage` from `binding.coverage.ok` / `coverage.ok` / `manifest_verify.ok`, `runtime_match` from `tokens_equal_ref`).
