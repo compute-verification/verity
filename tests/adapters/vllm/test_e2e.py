@@ -42,6 +42,7 @@ from verity_vllm.recorder import boundary as B
 from verity_vllm.recorder import plugin
 from verity_vllm.recorder.builds.v2_runner import UNRECORDED, V2Runner
 from verity_vllm.replay.align import Observed, Storage
+from verity_vllm.replay.engine import Engine
 from verity_vllm.replay.values import Moment
 from verity_vllm.store import Layout
 
@@ -773,6 +774,18 @@ def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, world:
         epoch.materialize_io(blocks[:1])
 
 
+def test_an_epoch_serving_has_not_opened_does_not_end(tmp_path: Path) -> None:
+    _, a = adapter(tmp_path, 1, extensions(True))
+    with pytest.raises(Refused, match="epoch-open: epoch .*: serving has not opened it"):
+        a.begin_epoch().end_epoch()
+
+
+def test_a_second_engine_core_in_the_served_process_is_refused(tmp_path: Path) -> None:
+    r = run(tmp_path, end=False)
+    with pytest.raises(Refused, match="setting-mismatch: a second engine core"):
+        r.vllm.recorder.adopt(object())
+
+
 def test_nothing_is_reachable_before_end_epoch(tmp_path: Path) -> None:
     """Before `end_epoch` returns, the circuit, the blocks, the values and their release are refused, and no second
     epoch begins; after it, the epoch serving opened next."""
@@ -826,34 +839,51 @@ def test_a_refusal_names_each_block_it_cannot_supply(tmp_path: Path) -> None:
     """Rather than leave a block out, `materialize_io` refuses ``unsupplied`` naming every one it cannot supply."""
     epoch = run(tmp_path).epoch
     known = next(b for b in epoch.blocks if isinstance(b, Instance))
-    stranger = replace(known, unit=999)
+    stranger, unplanned = replace(known, unit=999), replace(known, unit=998, replay_block=7)
     with pytest.raises(Refused) as e:
-        epoch.materialize_io([known, stranger, ReplayBlock(boundary=9, steps=range(9, 10))])
+        epoch.materialize_io([known, stranger, unplanned, ReplayBlock(boundary=9, steps=range(9, 10))])
     assert e.value.reason == "unsupplied"
     assert "unit 999" in e.value.detail and "replay block 9" in e.value.detail and f"unit {known.unit} " not in \
         e.value.detail
+    assert "unit 998 (step 0, rank 0): unsupplied: replay block 7" in e.value.detail
 
 
-def test_a_replayed_token_serving_did_not_emit_is_refused(tmp_path: Path) -> None:
-    """The replay's tokens are held to the emitted ones, and a difference refuses its block's instances."""
-    epoch = run(tmp_path).epoch
-    pairs = np.frombuffer(epoch.layout.emitted(0).read_bytes(), "<u4").copy()
+def _token_changed(data: bytes) -> bytes:
+    pairs = np.frombuffer(data, "<u4").copy()
     pairs[1] += 1
-    epoch.layout.emitted(0).write_bytes(pairs.tobytes())
+    return pairs.tobytes()
+
+
+@pytest.mark.parametrize(("edit", "detail"), [
+    pytest.param(_token_changed, "replay-diverged: step 0: request 0 replayed tokens", id="token"),
+    pytest.param(lambda data: data[:-1], "is not whole words", id="part-of-a-word"),
+    pytest.param(lambda data: data[:-4], "is not (step, token) pairs", id="odd-words"),
+])
+def test_a_replayed_token_serving_did_not_emit_is_refused(tmp_path: Path, edit: Any, detail: str) -> None:
+    """The replay's tokens are held to the emitted ones, read as (step, token) words; a difference refuses its block's
+    instances."""
+    epoch = run(tmp_path).epoch
+    epoch.layout.emitted(0).write_bytes(edit(epoch.layout.emitted(0).read_bytes()))
     with pytest.raises(Refused) as e:
         epoch.materialize_io([b for b in epoch.blocks if isinstance(b, Instance) and b.step == 0])
-    assert e.value.reason == "unsupplied" and "replay-diverged: step 0: request 0 replayed tokens" in e.value.detail
+    assert e.value.reason == "unsupplied" and detail in e.value.detail
 
 
-def test_a_diverged_replay_refuses_its_instances(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(("edit", "detail"), [
+    pytest.param(lambda ranks: tuple(seen[:-1] for seen in ranks), "launch-diverged: step 0 rank 0", id="a-launch-short"),
+    pytest.param(lambda ranks: ranks[:-1], "launch-diverged: step 0: 0 ranks replayed, the configuration has 1",
+                 id="a-rank-short"),
+])
+def test_a_diverged_replay_refuses_its_instances(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: Any,
+                                                 detail: str) -> None:
     """A replay that does not follow the plan supplies none of its block's instances, and says where it diverged."""
     epoch = run(tmp_path).epoch
     step = Second.step
-    monkeypatch.setattr(Second, "step", lambda self, *a: tuple(seen[:-1] for seen in step(self, *a)))
+    monkeypatch.setattr(Second, "step", lambda self, *a: edit(step(self, *a)))
     asked = [b for b in epoch.blocks if isinstance(b, Instance) and b.step == 0]
     with pytest.raises(Refused) as e:
         epoch.materialize_io(asked)
-    assert e.value.reason == "unsupplied" and e.value.detail.count("launch-diverged: step 0 rank 0") == len(asked)
+    assert e.value.reason == "unsupplied" and e.value.detail.count(detail) == len(asked)
 
 
 def test_a_store_that_does_not_delete_is_refused(tmp_path: Path) -> None:
@@ -921,3 +951,16 @@ def test_a_wrong_entry_from_outside_is_refused_by_name_before_serving(tmp_path: 
     with pytest.raises(Refused) as e:
         adapter(tmp_path / "b", 1, toy.with_(choices=(gap,)))
     assert e.value.reason == "no-kernel" and "the toy embedding is not lifted" in e.value.detail
+    c, checkpoint = configuration(tmp_path / "c", 1)
+    (checkpoint / "config.json").unlink()
+    with pytest.raises(Refused) as e:
+        M.Adapter(c, tmp_path / "c" / "store", checkpoint, Second, advice_bits=1, extensions=toy)
+    assert e.value.reason == "undescribed-model" and "config.json" in e.value.detail
+
+
+def test_a_second_engine_under_a_build_other_than_the_headers_is_refused(tmp_path: Path) -> None:
+    c, _ = configuration(tmp_path, 1)
+    served = Header(configuration=c.name, vllm="f" * 40, libraries={}, devices=(), mode=c.mode,
+                    kv_cache_dtype=c.kv_cache_dtype, drafting=None, capture_sizes=(), engine={}, environment={}, pins=())
+    with pytest.raises(Refused, match="build-mismatch"):
+        Engine(served, c, extensions(True))

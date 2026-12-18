@@ -24,6 +24,7 @@ from verity_vllm.compiler.plan import (
     Op,
     Output,
     Pass,
+    Read,
     Slice,
     StepPlan,
     Tokens,
@@ -295,8 +296,10 @@ def test_the_compiler_plans_each_step_and_charges_every_record_after_the_header(
     with pytest.raises(Refused, match="advice-over-cap"):
         for r in records:
             capped.feed(r)
-    with pytest.raises(Refused, match="unsupplied"):
+    with pytest.raises(Refused, match="unsupplied: step 2 was not fed"):
         compiler.plan(2)
+    with pytest.raises(Refused, match="unsupplied: the advice has no boundary 1"):
+        compiler.opening(1)
 
 
 @pytest.mark.parametrize("records, reason", [
@@ -307,6 +310,8 @@ def test_the_compiler_plans_each_step_and_charges_every_record_after_the_header(
     ([header(C, ()), REQUESTS[0], REQUESTS[0]], "advice-malformed"),
     ([header(C, ()), A.Boundary(boundary=1, before_step=0)], "advice-malformed"),
     ([header(C, ()), PREFILL], "advice-malformed"),
+    ([header(C, ()), REQUESTS[0], A.Boundary(boundary=0, before_step=0), A.Finish(request=1, after_step=0, reason="stop")],
+     "advice-malformed"),
     ([header(C, ()), A.Boundary(boundary=0, before_step=0), A.Close(before_step=0), A.Close(before_step=0)],
      "advice-malformed"),
 ])
@@ -320,6 +325,8 @@ def test_the_compiler_refuses_records_out_of_order(records: list[A.Record], reas
 
 def test_the_compiler_refuses_advice_past_its_cap_and_a_circuit_before_the_close() -> None:
     compiler = epoch.Compiler(D, (), 8 * len(A.write(REQUESTS[0])))
+    with pytest.raises(Refused, match="epoch-open: no header was fed"):
+        assert compiler.header
     compiler.feed(header(C, ()))
     compiler.feed(REQUESTS[0])
     with pytest.raises(Refused, match="epoch-open"):
@@ -385,6 +392,21 @@ def test_a_layer_of_a_structure_the_plan_has_no_program_for_is_refused() -> None
         PROGRAMS["layer"](m, at(C, layer=0))
 
 
+def test_shared_experts_in_a_block_that_sums_itself_are_refused() -> None:
+    m = MODELS[0]
+    moe = m.layers[3].ffn
+    assert isinstance(moe, MoE) and moe.shared
+    m = dataclasses.replace(m, layers=(*m.layers[:3], dataclasses.replace(m.layers[3], ffn=dataclasses.replace(
+        moe, reduces=True)), *m.layers[4:]))
+    with pytest.raises(Refused, match="no-kernel: model.layers.3.mlp: shared experts in a block that sums across ranks"):
+        BLOCKS["moe"].program(m, at(C, layer=3))
+
+
+def test_a_drafting_pass_of_a_model_with_no_drafting_layer_is_refused() -> None:
+    with pytest.raises(Refused, match="undescribed-model: a drafting configuration on a model with no drafting layer"):
+        PROGRAMS["mtp"](dataclasses.replace(MODELS[0], draft=None), at(C))
+
+
 LLAMA = GLM.with_name("LLAMA32_1B.config.json")
 
 
@@ -444,11 +466,11 @@ def test_the_digest_covers_the_source_of_entries_given_from_outside() -> None:
     assert epoch.digest(given.resolve(C, data)) == epoch.digest(given.with_().resolve(C, data))
 
 
-def dense_dispatch(*rows: tuple[tuple[tuple[str, str], ...], Any], **given: Any) -> Dispatch:
+def dense_dispatch(*rows: tuple[tuple[tuple[str, str], ...], Any], world: int = 1, **given: Any) -> Dispatch:
     from verity_vllm.kernels.attention import Rotary
     from verity_vllm.kernels.dispatch import Choice
 
-    c, data = dense(1)
+    c, data = dense(world)
     every = ((("rope", "bfloat16"),), Rotary()), ((("attention", "bf16"),), StandIn("attention")), *rows
     rows_ = [Choice(architecture=c.card.arch, mode=c.mode, ops=ops, kernel=kernel, evidence=()) for ops, kernel in every]
     return DEFAULT.with_(choices=rows_, **given).resolve(c, data)
@@ -476,6 +498,67 @@ def test_a_fused_kernel_reading_unwired_what_its_run_computes_is_refused() -> No
     fused = Joined(parts=(StandIn("linear"), StandIn("activation", part=1)), wires=({}, {}))
     with pytest.raises(Refused, match="no-kernel: .*mlp.act_fn: .*which an earlier operation of its run writes"):
         layer_ops(dense_dispatch((GATE_UP, fused)))
+
+
+@dataclasses.dataclass(frozen=True)
+class Edited:
+    """The stand-in activation, its launches edited by ``edit`` given the model."""
+
+    edit: Any
+
+    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        return self.edit(StandIn("activation").launches(shape, model, configuration), model)
+
+
+def first_row(launches: tuple[Launch, ...], model: Model) -> tuple[Launch, ...]:
+    return tuple(dataclasses.replace(x, calls=tuple(dataclasses.replace(c, rows=range(1)) for c in x.calls))
+                 for x in launches)
+
+
+def cut_read(columns: Columns) -> Any:
+    def mlp(model: Model, at: Pass) -> list[Op]:
+        return [dataclasses.replace(o, reads={k: dataclasses.replace(v, columns=columns) for k, v in o.reads.items()})
+                if o.operation == "activation" else o for o in BLOCKS["mlp"].program(model, at)]
+    return mlp
+
+
+def unwritten(model: Model, at: Pass) -> list[Op]:
+    return [dataclasses.replace(o, reads={k: Read(key="nowhere", columns=None) for k in o.reads})
+            if o.operation == "activation" else o for o in BLOCKS["mlp"].program(model, at)]
+
+
+def columns_of(launches: tuple[Launch, ...], model: Model) -> tuple[Launch, ...]:
+    (launch,) = launches
+    call = launch.calls[0]
+    x = dataclasses.replace(call.inputs["in_x"], holds=Operand(name="x", columns=Columns(offset=0, width=1, stride=1,
+                                                                                           count=1)))
+    return (dataclasses.replace(launch, calls=(dataclasses.replace(call, inputs={"in_x": x}),)),)
+
+
+STRIDED = Columns(offset=0, width=8, stride=16, count=2)
+
+
+@pytest.mark.parametrize(("kernel", "given", "match"), [
+    pytest.param(Edited(first_row), {}, "unstatable-wiring: step 0: model.layers.0.mlp.down_proj reads rows of 'm' no "
+                 "call computed", id="rows-no-call-computed"),
+    pytest.param(Edited(lambda x, model: x * (1 + model.rank)), {"world": 2},
+                 "unstatable-wiring: step 0: the ranks' kernels predict different launch counts", id="launch-counts"),
+    pytest.param(StandIn("activation", part=1), {}, "no-kernel: model.layers.0.mlp.act_fn: a port of part 1 of a run "
+                 "of 1 operations", id="part-outside-its-run"),
+    pytest.param(StandIn("activation"), {"blocks": {"mlp": dataclasses.replace(BLOCKS["mlp"], program=unwritten)}},
+                 "unstatable-wiring: step 0: model.layers.0.mlp.act_fn reads 'nowhere', which no operation", id="unwritten"),
+    pytest.param(Edited(columns_of), {"blocks": {"mlp": dataclasses.replace(BLOCKS["mlp"], program=cut_read(STRIDED))}},
+                 "unstatable-wiring: model.layers.0.mlp.act_fn: a column cut of a strided cut", id="cut-of-a-strided-cut"),
+])
+def test_a_step_the_plan_cannot_wire_is_refused(kernel: Any, given: dict[str, Any], match: str) -> None:
+    with pytest.raises(Refused, match=match):
+        layer_ops(dense_dispatch(((GATE_UP[1],), kernel), **given))
+
+
+def test_a_parameter_no_region_holds_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(STAND_INS, "activation", (("x",), ("bias",), ("y",), False))
+    with pytest.raises(Refused, match="unmapped-parameter: model.layers.0.mlp.act_fn.bias"):
+        layer_ops(dense_dispatch(((GATE_UP[1],), StandIn("activation"))))
 
 
 def test_a_program_given_from_outside_plans_its_operations() -> None:

@@ -158,6 +158,10 @@ def edited(name: str, **changes: Any) -> bytes:
      "index_share_for_mtp_iteration"),
     ("QWEN3_30B_A3B.config.json", edited("QWEN3_30B_A3B.config.json", rope_theta=None), 1, "undescribed-model",
      "rope_theta"),
+    ("QWEN3_30B_A3B_FP8.config.json", edited("QWEN3_30B_A3B_FP8.config.json", moe_intermediate_size=784), 1,
+     "indivisible", "the experts' width 784 at the rank has no FP8 scale block (gcd 16)"),
+    ("GLM53.config.json", edited("GLM53.config.json", intermediate_size=2000), 1, "indivisible",
+     "= 2000 is not a whole number of FP8 blocks of 128"),
 ])
 def test_refusals_name_what_is_refused(name: str, data: bytes | None, world: int, reason: str, named: str) -> None:
     """A structure no architecture describes is refused by name, as is a width that does not divide among the ranks."""
@@ -172,6 +176,8 @@ def test_only_the_checkpoints_config_describes() -> None:
     with pytest.raises(Refused) as e:
         describe(config("LLAMA32_1B.config.json"), pin, 1, 0, ARCHITECTURES, DESCRIBERS)
     assert e.value.reason == "undescribed-model"
+    with pytest.raises(Refused, match="configuration-malformed: rank 1 of 1"):
+        at("LLAMA32_1B.config.json", 1, 1)
 
 
 def test_scales_are_held_in_the_kernels_layout() -> None:

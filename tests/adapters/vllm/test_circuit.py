@@ -3,6 +3,7 @@ normed together, and a GEMM of the norm's output that emits the step's token."""
 
 from __future__ import annotations
 
+import importlib.machinery
 import importlib.util
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from verity_vllm.extensions import DEFAULT
 from verity_vllm.kernels.kernel import Call, Entry, Launch, Signature
 from verity_vllm.model.weights import Region
 
+FIND = importlib.util.find_spec
 GEMM16 = (G.Gemm, {"K": 16, "N": 256, **G.GEMM_AMPERE})
 NORM = (AR.AllReduceRmsNormMnnvl, {"WORLD": 2, "N": 256, "SHOT": 1, "CLUSTER": 1, "EPS": 1e-5, "FMA": True})
 GEMM8 = (G.Gemm, {"K": 256, "N": 8, **G.GEMM_AMPERE})
@@ -135,6 +137,20 @@ def test_advice_rows_are_named_free_and_a_step_outside_its_replay_block_is_refus
     assert e.value.reason == "advice-malformed"
 
 
+@pytest.mark.parametrize(("steps", "boundaries", "regions", "match"), [
+    pytest.param(plans(1), [Boundary(boundary=1, before_step=0)], REGIONS, "advice-malformed: boundaries .* are not "
+                 "numbered from 0", id="boundaries-misnumbered"),
+    pytest.param(plans(1) * 2, [Boundary(boundary=0, before_step=0)], REGIONS, "advice-malformed: a step is planned "
+                 "twice", id="step-twice"),
+    pytest.param(plans(1), [Boundary(boundary=0, before_step=0)], REGIONS[1:], "unmapped-parameter: r0/up is no "
+                 "region", id="region-missing"),
+])
+def test_an_epoch_its_advice_or_weights_cannot_hold_is_refused(steps: list[StepPlan], boundaries: list[Boundary],
+                                                               regions: tuple[Region, ...], match: str) -> None:
+    with pytest.raises(Refused, match=match):
+        C.circuit("epoch", steps, boundaries, regions)
+
+
 def test_the_compilers_digest_moves_with_cores_circuit_form_and_refuses_a_library_it_cannot_read(
         monkeypatch: pytest.MonkeyPatch) -> None:
     """The digest covers the source of Core's circuit form, which emits the circuit; a library module the compiler
@@ -149,3 +165,29 @@ def test_the_compilers_digest_moves_with_cores_circuit_form_and_refuses_a_librar
     with pytest.raises(Refused) as e:
         epoch.digest(d)
     assert e.value.reason == "build-mismatch" and I.__name__ in e.value.detail
+
+
+def _raises(module: str, *a: object) -> None:
+    raise ImportError(module)
+
+
+@pytest.mark.parametrize(("patch", "match"), [
+    pytest.param(lambda m, *a: _raises(m) if m == I.__name__ else FIND(m, *a), "which is not installed",
+                 id="not-installed"),
+    pytest.param(lambda m, *a: importlib.machinery.ModuleSpec(m, None, origin="/lib/interface.so") if m == I.__name__
+                 else FIND(m, *a), "interface.so, which has no source", id="no-source"),
+])
+def test_a_library_the_compiler_imports_without_a_source_is_refused(monkeypatch: pytest.MonkeyPatch, patch,
+                                                                     match: str) -> None:
+    d = DEFAULT.resolve(load("glm53-fp8-b300-tp8-mtp5"), (Path(__file__).parent / "fixtures/configs/GLM53.config.json").read_bytes())
+    monkeypatch.setattr(importlib.util, "find_spec", patch)
+    with pytest.raises(Refused, match=f"build-mismatch: the compiler imports {I.__name__}.*{match}"):
+        epoch.digest(d)
+
+
+def test_a_relative_import_with_no_source_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    d = DEFAULT.resolve(load("glm53-fp8-b300-tp8-mtp5"), (Path(__file__).parent / "fixtures/configs/GLM53.config.json").read_bytes())
+    source, read = Path(epoch.__file__).resolve(), Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes", lambda p: read(p) + (b"\nfrom .nowhere import x\n" if p == source else b""))
+    with pytest.raises(Refused, match=r"build-mismatch: .*epoch.py imports \.nowhere, which has no source"):
+        epoch.digest(d)

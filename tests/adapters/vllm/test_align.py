@@ -19,16 +19,17 @@ import pytest
 from verity.circuits.defs import bind
 from verity_vllm.advice import Span
 from verity_vllm.compiler.circuit import Instance
-from verity_vllm.compiler.plan import Advised, CallId, Constant, Dispatch, Op, Pass, Planned, Rank, StepPlan
+from verity_vllm.compiler.plan import (Advised, CallId, Constant, Dispatch, Op, Output, Pass, Planned, Rank, Slice,
+                                        StepPlan)
 from verity_vllm.compiler.programs import BLOCKS, PROGRAMS
 from verity_vllm.configuration import CARDS, Build, Configuration, Mode, card, load
 from verity_vllm.errors import Refused
 from verity_vllm.kernels.dispatch import CHOICES
-from verity_vllm.kernels.kernel import Entry, Signature, Wired
+from verity_vllm.kernels.kernel import Arg, Entry, Operand, Paged, Rows, Signature, ViewRule, Window, Wired
 from verity_vllm.model.describe import Model, describe
 from verity_vllm.model.architectures import ARCHITECTURES
-from verity_vllm.replay.align import ITEMSIZE, Alignment, Observed, Storage, align
-from verity_vllm.replay.values import instance_values
+from verity_vllm.replay.align import ITEMSIZE, Alignment, Observed, Storage, align, pages
+from verity_vllm.replay.values import emitted, instance_values
 
 FIXTURES = Path(__file__).with_name("fixtures")
 RECORDINGS = json.loads((FIXTURES / "recordings.json").read_text())
@@ -269,6 +270,7 @@ def test_a_shared_stream_left_on_is_refused() -> None:
     ({"moe_backend": "triton"}, {"VLLM_USE_FUSED_MOE_GROUPED_TOPK": None}, "VLLM_USE_FUSED_MOE_GROUPED_TOPK is None"),
     ({"moe_backend": "triton"}, {"VLLM_TUNED_CONFIG_FOLDER": "/tables"}, "VLLM_TUNED_CONFIG_FOLDER is set"),
     ({"moe_backend": "triton"}, {"VLLM_USE_DEEP_GEMM": "0"}, "fused activation quantization is not lifted"),
+    ({"moe_backend": "triton"}, {"VLLM_MOE_ROUTING_SIMULATION_STRATEGY": "uniform_random"}, "replaces the routing"),
 ])
 def test_what_the_triton_experts_cannot_decide_is_refused(engine: dict, environment: dict, match: str) -> None:
     c = configuration(GLM)
@@ -277,12 +279,43 @@ def test_what_the_triton_experts_cannot_decide_is_refused(engine: dict, environm
         plan_with(GLM, dataclasses.replace(c, engine=engine, environment=env))
 
 
-def plan_with(name: str, c: Configuration) -> None:
-    data = (FIXTURES / "configs" / f"{CONFIGS[RECORDINGS[name]['header']['model']]}.config.json").read_bytes()
+def test_a_card_with_no_tuned_experts_table_is_refused() -> None:
+    c = configuration(GLM)
+    with pytest.raises(Refused, match="no tuned fused_moe table of block-FP8 .* at E=256, N=256 on h200-sxm-141gb"):
+        plan_with(GLM, dataclasses.replace(c, engine={"moe_backend": "triton"},
+                                           card=dataclasses.replace(c.card, drivers=("another device",))))
+
+
+def test_what_topk_softmax_does_not_compute_is_refused() -> None:
+    c = configuration(Q30)
+    data = json.loads((FIXTURES / "configs" / "QWEN3_30B_A3B.config.json").read_bytes())
+    with pytest.raises(Refused, match="topk_softmax over 96 experts takes another kernel"):
+        plan_with(Q30, c, json.dumps(data | {"num_experts": 96}).encode())
+    with pytest.raises(Refused, match="topk_softmax routes the 4 padding rows by its is_padding mask"):
+        plan_with(Q30, c, launch=8)
+
+
+def test_trtllms_moe_refuses_a_router_other_than_deepseeks() -> None:
+    """OLMoE's softmax router, as a block-FP8 checkpoint on B300, where the routed experts are TRT-LLM's."""
+    data = json.loads((FIXTURES / "configs" / "OLMOE.config.json").read_bytes())
+    data["quantization_config"] = {
+        "quant_method": "fp8", "fmt": "e4m3", "activation_scheme": "dynamic", "weight_block_size": [128, 128],
+        "modules_to_not_convert": [f"model.layers.{i}.mlp.gate" for i in range(data["num_hidden_layers"])]}
+    with pytest.raises(Refused, match="TRT-LLM's MoE routes as DeepSeek-V3 does, not by softmax"):
+        plan_with(GLM, dataclasses.replace(PINNED, world=1, capture_sizes=(), drafting=None), json.dumps(data).encode())
+
+
+def plan_with(name: str, c: Configuration, data: bytes | None = None, launch: int = 4) -> None:
+    """Rank 0's plan of layer 3's FFN at four tokens launched as ``launch`` rows, of ``data`` or ``name``'s
+    config.json."""
+    if data is None:
+        data = (FIXTURES / "configs" / f"{CONFIGS[RECORDINGS[name]['header']['model']]}.config.json").read_bytes()
+    c = dataclasses.replace(c, checkpoint=dataclasses.replace(c.checkpoint,
+                                                              config_sha512=hashlib.sha512(data).hexdigest()))
     dispatch = rows_of(c, data)
     model = dispatch.models[0]
-    Rank(dispatch, 0, 0, {}).run(ffn(model, c, 3, 4), {"x": [BEFORE] * 4},
-                                                      [(0, i) for i in range(4)], (Span(request=0, start=0, length=4),))
+    Rank(dispatch, 0, 0, {}).run(ffn(model, c, 3, launch), {"x": [BEFORE] * launch},
+                                 [(0, i) for i in range(launch)], (Span(request=0, start=0, length=4),))
 
 
 class Memory:
@@ -316,3 +349,157 @@ def test_values_follow_the_definition_and_leave_out_registered_inputs() -> None:
     with pytest.raises(Refused, match="unsupplied"):
         instance_values(Instance(template="t", unit=0, replay_block=0, step=1, rank=0, launch=k, call=0), p,
                         alignment, memory)
+    whole = R(p, emits={0: (Output(call=CallId(step=0, rank=0, launch=k, call=0), port="out", rows=None,
+                                   columns=None),)})
+    with pytest.raises(Refused, match="unsupplied: step 0: request 0's token is [0-9]+ words"):
+        emitted(whole, 0, memory)
+
+
+
+def fill(s: Storage) -> Observed:
+    return Observed(symbol="aten.zero_.default", entry=Entry.DISPATCHER, constants={}, warps=None, grid=(),
+                    arguments={"self": s})
+
+
+def copy(src: Storage, dst: Storage) -> Observed:
+    return Observed(symbol="aten.copy_.default", entry=Entry.DISPATCHER, constants={}, warps=None, grid=(),
+                    arguments={"src": src, "self": dst})
+
+
+Q30_SEEN = seen(Q30, 0)
+MATMUL, TOPK, W13, ALL_REDUCE = 2, 7, 34, 39
+"""Q30's step 0 by index in what was observed: the gate's GEMM (launch 0), the router reading its output (launch 1),
+the experts' first GEMM reading registered weights (launch 3) and the all-reduce (launch 7)."""
+A_PTR, B_PTR = Q30_SEEN[MATMUL].arguments["a_ptr"], Q30_SEEN[MATMUL].arguments["b_ptr"]
+LOGITS, WEIGHTS = Q30_SEEN[TOPK].arguments["gating_output"], Q30_SEEN[W13].arguments["b_ptr"]
+
+
+def argument(i: int, name: str, s: Storage | None, ops: Sequence[Observed] = Q30_SEEN) -> list[Observed]:
+    out = list(ops)
+    args = {k: v for k, v in out[i].arguments.items() if k != name}
+    out[i] = dataclasses.replace(out[i], arguments=args if s is None else {**args, name: s})
+    return out
+
+
+def before(i: int, op: Observed) -> list[Observed]:
+    return [*Q30_SEEN[:i], op, *Q30_SEEN[i:]]
+
+
+R = dataclasses.replace
+
+
+@pytest.mark.parametrize(("ops", "match"), [
+    pytest.param(argument(MATMUL, "c_ptr", None), "launch 0: call 0 port out: .* has no tensor argument 'c_ptr'",
+                 id="argument-missing"),
+    pytest.param(argument(MATMUL, "a_ptr", R(A_PTR, shape=(128, 2048))), r"rows range\(0, 256\) outside a_ptr",
+                 id="rows-outside"),
+    pytest.param(argument(MATMUL, "a_ptr", R(A_PTR, strides=(4096, 2))), "a_ptr is not row_major", id="layout"),
+    pytest.param(argument(MATMUL, "b_ptr", R(B_PTR, shape=(2048, 64))), "window .* outside", id="window-outside"),
+    pytest.param(argument(TOPK, "gating_output", R(LOGITS, dtype="complex32")), "dtype complex32", id="dtype"),
+    pytest.param(argument(TOPK, "gating_output", R(LOGITS, allocation=-1)), "holds nothing a planned call or a copy",
+                 id="unwritten"),
+    pytest.param(before(TOPK, fill(LOGITS)), "reads what aten.zero_.default wrote, where the plan names out of",
+                 id="overwritten"),
+    pytest.param(before(TOPK, fill(R(LOGITS, shape=(128, 128)))), "partly overwritten by aten.zero_.default",
+                 id="partly-overwritten"),
+    pytest.param(before(TOPK, copy(R(LOGITS, allocation=-1, shape=(512, 128)), R(LOGITS, shape=(512, 128)))),
+                 r"reads part of a copy \(aten.copy_.default\)", id="part-of-a-copy"),
+    pytest.param(before(TOPK, copy(R(LOGITS, strides=(1, 256)), LOGITS)), "reads .*, where out of .* is",
+                 id="copied-out-of-order"),
+    pytest.param(before(W13, fill(WEIGHTS)), "launch 3: call 0 port w: reads registered weights a launch of this step "
+                 "wrote", id="weights-written"),
+])
+def test_a_read_not_where_its_source_was_written_diverges(ops: list[Observed], match: str) -> None:
+    p, rank = plan(Q30, 0)
+    with pytest.raises(Refused, match=match) as e:
+        align(p, rank, ops, NO_SLOTS)
+    assert e.value.reason == "launch-diverged"
+
+
+def call_changed(p: StepPlan, rank: int, k: int, port: str, place=None, sources=None) -> StepPlan:
+    planned = p.launches[rank][k]
+    call = planned.launch.calls[0]
+    if place is not None:
+        call = R(call, inputs={**call.inputs, port: place})
+    if sources is not None:
+        planned = R(planned, sources=({**planned.sources[0], port: sources},))
+    return changed(p, rank, k, R(planned, launch=R(planned.launch, calls=(call,))))
+
+
+def piece(p: StepPlan, rank: int, k: int, port: str, i: int = 0) -> Output:
+    return p.launches[rank][k].sources[0][port][i]
+
+
+def changed_plans() -> list:
+    p, rank = plan(Q30, 0)
+    x = p.launches[rank][0].launch.calls[0].inputs["x"]
+    logits, parts = piece(p, rank, 1, "logits"), p.launches[rank][7].sources[0]["parts"]
+    gate = p.launches[rank][1].launch.calls[0].inputs["logits"]
+    across = tuple(Window(start=a, size=n, order=(0, 1), repeat=1) for a, n in (((0, 0), (1, 64)), ((1, 0), (255, 128)),
+                                                                                ((0, 64), (1, 64))))
+    w2 = Output(call=R(logits.call, launch=5), port="out", rows=None, columns=None)
+    return [
+        pytest.param(call_changed(p, rank, 0, "x", place=R(x, view=ViewRule.UNLOCATED)), Q30_SEEN,
+                     "a KV cache whose slots the launch does not locate", id="unlocated"),
+        pytest.param(call_changed(p, rank, 4, "gu", sources=(Advised(rows=1),)), Q30_SEEN,
+                     "a wired port reads no output of this step and rank", id="wired-to-advice"),
+        pytest.param(call_changed(p, rank, 1, "logits", sources=(R(logits, rows=Slice(start=0, stop=512)),)), Q30_SEEN,
+                     "rows 0:512 of a value of 256 rows", id="rows-past-the-writer"),
+        pytest.param(call_changed(p, rank, 1, "logits", sources=(R(logits, rows=Slice(start=0, stop=128)),)), Q30_SEEN,
+                     "reads 32768 elements where its sources hold 16384", id="element-count"),
+        pytest.param(call_changed(p, rank, 1, "logits", place=R(gate, rows=across)), Q30_SEEN,
+                     "a source's elements are no strided view", id="cut-across-rows"),
+        pytest.param(call_changed(p, rank, 7, "parts", sources=(w2, *parts[1:])), Q30_SEEN,
+                     "a value of no rows, beside others", id="rows-of-no-rows"),
+        pytest.param(call_changed(p, rank, 7, "parts", sources=(parts[0], Advised(rows=256))),
+                     argument(ALL_REDUCE, "tensor", R(Q30_SEEN[ALL_REDUCE].arguments["tensor"], allocation=-1)),
+                     "out of .* is not among the storage read", id="local-piece-not-read"),
+    ]
+
+
+@pytest.mark.parametrize(("p", "ops", "match"), changed_plans())
+def test_a_plan_alignment_cannot_hold_is_refused(p: StepPlan, ops: list[Observed], match: str) -> None:
+    with pytest.raises(Refused, match=match):
+        align(p, 0, ops, NO_SLOTS)
+
+
+class Slots:
+    def __init__(self, slots: np.ndarray) -> None:
+        self.slots = slots
+
+    def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
+        assert argument == "slot_mapping"
+        return self.slots
+
+
+def paged(rows, width: int = 4, stride: int = 4, tables: tuple[int, ...] = ()) -> Arg:
+    return Arg(argument="kv", rows=rows, holds=Operand(name="kv"),
+               view=Paged(slots="slot_mapping", dim=1, start=0, stride=stride, width=width, tables=tables))
+
+
+def test_a_paged_row_no_strided_view_holds_diverges() -> None:
+    """Slot 1's six elements cross a row of the router's input, seen as blocks of sixteen slots of eight elements."""
+    p, rank = plan(Q30, 0)
+    logits = p.launches[rank][1].launch.calls[0].inputs["logits"]
+    ops = argument(TOPK, "gating_output", R(LOGITS, shape=(256, 16, 8), strides=(128, 8, 1)))
+    with pytest.raises(Refused, match="a row of gating_output is no strided view"):
+        align(call_changed(p, rank, 1, "logits", place=R(logits, view=R(paged(Rows.PER_TOKEN, 6, 6).view))), rank,
+              ops, Slots(np.ones(256, dtype=np.int64)))
+
+
+@pytest.mark.parametrize(("place", "rows", "shape", "slots", "match"), [
+    pytest.param(paged(Rows.PER_TOKEN), range(1), (2,), np.zeros(1), "no slot dimension 1", id="no-slot-dimension"),
+    pytest.param(paged((Window(start=(0, 0), size=(1, 4), order=(0, 1), repeat=1),)), None, (2, 8, 4),
+                 np.zeros((1, 2)), "1 windows over 0 table rows", id="windows-not-tables"),
+    pytest.param(paged((Window(start=(0, 2), size=(1, 4), order=(0, 1), repeat=1),), tables=(0,)), None, (2, 8, 4),
+                 np.zeros((1, 2)), "outside kv's rows of 4", id="window-past-the-row"),
+    pytest.param(paged(Rows.PER_TOKEN), range(5), (2, 8, 4), np.zeros(3), r"rows range\(0, 5\) past the 3 slots",
+                 id="rows-past-the-slots"),
+    pytest.param(paged(Rows.WHOLE), None, (2, 8, 4), np.zeros(1), "a paged port's rows are", id="rows-whole"),
+    pytest.param(paged(Rows.PER_TOKEN), range(1), (2, 8, 4), np.array([16]), "slot 16 outside kv",
+                 id="slot-outside"),
+])
+def test_a_paged_port_outside_its_cache_diverges(place: Arg, rows, shape, slots: np.ndarray, match: str) -> None:
+    with pytest.raises(Refused, match=match) as e:
+        pages(place, rows, shape, slots)
+    assert e.value.reason == "launch-diverged"

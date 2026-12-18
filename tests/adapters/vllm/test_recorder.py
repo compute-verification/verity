@@ -25,6 +25,7 @@ from verity_vllm import pins as R
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT
 from verity_vllm.recorder import boundary as B
+from verity_vllm.recorder.api import StepFacts
 from verity_vllm.recorder import hooks as H
 from verity_vllm.recorder import pins as P
 from verity_vllm.recorder import plugin
@@ -284,6 +285,8 @@ def test_records_made_while_a_step_is_in_flight_follow_its_record(tmp_path: Path
     o0 = s.schedule(s, output({"a": 0}, {}, {"a": 1}))
     s.add(s, request("b", [2]))
     s.finish(s, ["a"], None, [NS(request_id="a", get_finished_reason=lambda: 2)])
+    with pytest.raises(Refused, match="advice-malformed: a boundary while step 0 is in flight"):
+        trace.boundary(0)
     s.update(s, o0, ran(["a"], [[7]]), emitted())  # vLLM emits nothing for a request it no longer holds
     trace.close()
     out.close()
@@ -305,6 +308,16 @@ def test_a_step_without_its_launch_size_or_under_a_full_graph_is_refused(tmp_pat
         s.update(s, o, NS(req_ids=["a"], sampled_token_ids=[[1]], cudagraph_stats=None), emitted())
 
 
+def test_a_step_or_finish_the_advice_cannot_state_is_refused(tmp_path: Path) -> None:
+    _, _, trace = epoch(tmp_path)
+    facts = StepFacts(rows=("a",), scheduled={"a": 1}, start={}, first=(), preempted=(), drafts={}, sampled={},
+                        launch_tokens=1, full_graph=None)
+    with pytest.raises(Refused, match="advice-malformed: step 0: no first position for request a"):
+        trace.step(0, facts, {})
+    with pytest.raises(Refused, match="advice-malformed: request a finished for reason None after step 0"):
+        trace.finish("a", 0, None)
+
+
 def test_a_boundary_reads_back_as_it_was_copied_out(tmp_path: Path) -> None:
     """Both KV layouts vLLM allocates: one part of whole blocks (block-major) and one part a layer (layer-major)."""
     blocks = 6
@@ -324,6 +337,102 @@ def test_a_boundary_reads_back_as_it_was_copied_out(tmp_path: Path) -> None:
         rows = {(ids, part): data for ids, part, data in B.read_rows(layout, state, 0)}
         for part, view in enumerate(B.buffer_parts(caches, blocks)):
             assert rows[((1, 4), part)] == bytes(view[[1, 4]].numpy().tobytes())
+
+
+def test_a_kv_buffer_a_boundary_cannot_copy_out_is_refused() -> None:
+    blocks = 6
+    buffer = torch.arange(blocks * 2 * 8, dtype=torch.uint8)
+    halves = [buffer.view(blocks, 2, 8)[:, i] for i in range(2)]
+    for caches, refusal in (([], "the model runner holds no KV"),
+                            ([halves[0], torch.zeros(blocks, 8, dtype=torch.uint8)], "views of several allocations"),
+                            (halves[:1], "the layers' KV cover 8 bytes a block of a 96-byte buffer of 6 blocks")):
+        with pytest.raises(Refused, match=f"unrecordable-boundary: .*{refusal}"):
+            B.buffer_parts(caches, blocks)
+
+
+def test_a_boundary_the_store_does_not_hold_whole_is_refused(tmp_path: Path) -> None:
+    layout = Layout(tmp_path / "0")
+    with pytest.raises(Refused, match="unsupplied: .*index.json"):
+        B.read_boundary(layout, 0)
+    state = B.KvState(boundary=0, before_step=0, waiting=(), pool=B.Pool(blocks=2, null=0, hashes={}, cache=(), more={},
+                                                                         free=()), preempted=(), rows={1: 0}, parts=(8,))
+    with pytest.raises(Refused, match="unsupplied: .*rank-0"):
+        list(B.read_rows(layout, state, 0))
+    layout.boundary(0).mkdir(parents=True)
+    (layout.boundary(0) / "rank-0.json").write_text(json.dumps({"blocks": [1], "parts": [4, 4]}))
+    (layout.boundary(0) / "rank-0.bin").write_bytes(bytes(8))
+    with pytest.raises(Refused, match=r"unsupplied: .*rank-0: not the rows of blocks \[1\] in parts of \(8,\) bytes"):
+        list(B.read_rows(layout, state, 0))
+
+
+def boundaries(cache: tuple[tuple[str, int], ...], parts: list[list[int]]) -> B.Boundaries:
+    pool = object()
+    api = NS(block_pool=lambda core: pool, index=lambda p: B.Pool(blocks=8, null=0, hashes={}, cache=cache, more={},
+                                                                  free=()),
+             ranks=lambda core, run, *args: parts)
+    return B.Boundaries(None, api)  # type: ignore[arg-type]
+
+
+def test_a_boundary_whose_cache_or_ranks_it_cannot_account_for_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(Refused, match="unrecordable-boundary: boundary 0: cached block 5 was never handed out"):
+        boundaries((("ab", 5),), [[16]]).take(Layout(tmp_path / "a"), NS(requests=()), 0)  # type: ignore[arg-type]
+    b = boundaries((("ab", 5),), [[16], [8, 8]])
+    b.handed_out(b.pool, [5])
+    with pytest.raises(Refused, match=r"unrecordable-boundary: boundary 0: the ranks' KV buffers differ in layout"):
+        b.take(Layout(tmp_path / "b"), NS(requests=()), 0)  # type: ignore[arg-type]
+
+
+def stub(monkeypatch: pytest.MonkeyPatch, name: str, **attributes: Any) -> None:
+    """vLLM's module ``name`` holding ``attributes``, its parents empty where not already stubbed."""
+    parts = name.split(".")
+    for i in range(1, len(parts)):
+        if ".".join(parts[:i]) not in sys.modules:
+            monkeypatch.setitem(sys.modules, ".".join(parts[:i]), ModuleType(".".join(parts[:i])))
+    module = ModuleType(name)
+    vars(module).update(attributes)
+    monkeypatch.setitem(sys.modules, name, module)
+
+
+def test_a_vllm_whose_build_or_engine_the_runner_cannot_state_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    stub(monkeypatch, "vllm", __version__="0.11.0")
+    with pytest.raises(Refused, match="build-mismatch: vLLM 0.11.0 names no commit"):
+        API.commit()
+
+    @dataclasses.dataclass
+    class EngineArgs:
+        model: str = ""
+    stub(monkeypatch, "vllm.engine.arg_utils", EngineArgs=EngineArgs)
+    with pytest.raises(Refused, match="configuration-malformed: .*engine: .*: no vLLM engine argument"):
+        API.arguments(CONFIGURATION)
+    with pytest.raises(Refused, match="setting-mismatch: request a has no sampling parameters"):
+        API.arrival(NS(request_id="a", sampling_params=None))
+    sched = NS(scheduler_config=NS(policy="priority"), connector=None, skipped_waiting=[NS()])
+    core = NS(scheduler=sched, vllm_config=NS(parallel_config=NS(data_parallel_size=1)))
+    with pytest.raises(Refused, match="setting-mismatch: a boundary requeues .* the FCFS policy"):
+        API.block_pool(core)
+    with pytest.raises(Refused, match="unrecordable-boundary: requests outside the waiting queue"):
+        API.stop(core)
+
+
+def test_a_replay_unlike_its_serving_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    stub(monkeypatch, "vllm.v1.core.block_pool", BlockHashToBlockMap=dict)
+    stub(monkeypatch, "vllm.v1.core.kv_cache_utils", FreeKVCacheBlockQueue=list)
+    pool = NS(blocks=[NS(), NS()], null_block=NS(block_id=0), get_num_free_blocks=lambda: 1)
+    with pytest.raises(Refused, match=r"unsupplied: the replay's block pool \(2 blocks\) is not the served one \(3"):
+        API.restore(pool, B.Pool(blocks=3, null=0, hashes={}, cache=(), more={}, free=()))
+    stub(monkeypatch, "vllm.config", CUDAGraphMode=NS(NONE="NONE"))
+    stub(monkeypatch, "vllm.v1.worker.gpu.cudagraph_utils", BatchExecutionDescriptor=NS)
+    worker = NS(rank=1, model_runner=NS(cudagraph_manager=NS()))
+    API.pad(worker, 8)
+    assert worker.model_runner.cudagraph_manager.dispatch(1, 8, None, 0).num_tokens == 8
+    with pytest.raises(Refused, match="launch-diverged: rank 1: 9 tokens, served at 8"):
+        worker.model_runner.cudagraph_manager.dispatch(1, 9, None, 0)
+
+
+@pytest.mark.parametrize("role", ["dsa-forward", "dsa-draft-topk"])
+def test_a_dsa_site_without_the_code_its_wrapper_stands_in_for_is_refused(role: str) -> None:
+    with pytest.raises(Refused, match="hook-site-missing: the (DSA attention's forward|drafter's compact_topk_indices)"):
+        P.captured_kv_writes(CONFIGURATION)[role](double)
 
 
 def test_the_plugins_setting_is_refused_by_name(monkeypatch: pytest.MonkeyPatch) -> None:
