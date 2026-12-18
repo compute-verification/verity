@@ -54,11 +54,9 @@ worker_gb = 8
 workers = 14
 # In place of its dependencies' directories (`inputs_only`; `verity`'s brings the root's dev group, the whole workspace): the
 # packages that define Definitions and templates, with their sidecars (`sidecars.discover` searches every package root, so a
-# sidecar anywhere else is read outside these and fails the guard), and the modules they import. Test-only:
-# test_sampled_replay.py (test_circuit_check.py's request Program), with verity_vllm/records, which its replay modules import.
-# verity_vllm/engine/spec.py: what the package's lazy `EngineSpec` (in its `__all__`) imports when a session fixture resolves
-# the package's names. verity_vllm/engine/__init__.py and served_seed.py: program/frontend/seed_rule.py's sidecar builds the
-# served seed rule, whose domain tag and derivation are served_seed's.
+# sidecar anywhere else is read outside these and fails the guard), and the modules they import.
+# verity_vllm/recorder/served_seed.py: compiler/seed_rule.py's sidecar builds the served seed rule, whose domain tag and
+# derivation are served_seed's.
 # pouw/window.py: circuit/window_statement.py imports it (the statement on words and the entry row's layout), so building
 # its unit reads it, and the catalog's records digest it as an import site of the PoUW modules they hold
 # (`units._unchanged`).
