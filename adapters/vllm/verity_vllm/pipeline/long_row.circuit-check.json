@@ -1,7 +1,0 @@
-{
- "digests": {
-  "DsaTopKReadRowsCut_v1{N=12,TOPK=2,BLOCK=4,READ=EmbeddingRead_v2{V=16,H=1}}": {
-   "sha512": "b7664d1ca727a92e549b0592566d0681e57fc673bb3b3bb7e46da6b41d5b469a4afa41a0fcf675d4d7722a0152100e1b6ea30501e44eefed74314e946568e964"
-  }
- }
-}

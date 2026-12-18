@@ -1,5 +1,5 @@
 """The private names, `private_names.json` beside this file, and the one matcher over them: which files of a run no keeper
-keeps. `research_outputs` imports it; a keeper outside the adapter's environment (`benchmarks/poub_session/keep.py`) loads
+keeps. A keeper outside the adapter's environment (`benchmarks/poub_session/keep.py`) loads
 this file by path, so it needs only the standard library and imports nothing of `verity_vllm`."""
 from __future__ import annotations
 

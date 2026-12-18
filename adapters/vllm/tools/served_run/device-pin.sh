@@ -14,5 +14,5 @@ command -v gpu-lease > /dev/null || { lease=(env CUDA_VISIBLE_DEVICES="$CARD"); 
   || lease=(env CUDA_VISIBLE_DEVICES="$(cut -d, -f$((CARD + 1)) <<< "$CUDA_VISIBLE_DEVICES")"); }
 PYTHONPATH=$TREE:$TREE/adapters/vllm:$TREE/adapters/torch:$TREE/tools/config:$TREE/tools/research/src \
   "${lease[@]}" \
-  "$VENV/bin/python" -m verity_vllm.pipeline.cli device-pin probe ${LIKE:+--like "$LIKE"} --out "$OUT/device_pin.json" \
+  "$VENV/bin/python" -m verity_vllm.pipeline.device_pin probe ${LIKE:+--like "$LIKE"} --out "$OUT/device_pin.json" \
   --evidence "${RESEARCH_RUN_ID:?}"

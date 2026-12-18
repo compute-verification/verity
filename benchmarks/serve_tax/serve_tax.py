@@ -7,10 +7,6 @@ integration's pin, on the same node, workload and SLO.
                      [--tick-ms SAT,FREE | --tick-from STEP_TRACE|RECORD_ARM_DIR] --out DIR
     serve_tax.py run --arm ARM --model-id ID --client vllm-bench --loads NAME[=RUNG+RUNG...],... [--dataset NAME=FILE]
                      [--checkpoint DIR] [--reps 3] [--private DIR] --out DIR
-    serve_tax.py run --arm tick-certifier --model-id ID --client vllm-bench --loads NAME=RUNG --tick-ms SAT,FREE
-                     --side server [--front PORT] [--cells NAME=N,...] [--stop-at TIME] --out DIR
-    serve_tax.py run --arm tick-certifier --model-id ID --client vllm-bench --loads NAME=RUNG [--pass-prompts ...]
-                     --side client --attester-windows N --private DIR [--front PORT] [--cells NAME=N,...] [--reps 3] --out DIR
     serve_tax.py passes --loads NAME[=RUNG+RUNG...],... [--dataset NAME=FILE] [--fetch] [--arms "ARM ..." --model-id ID]
     serve_tax.py dataset LOAD [--fetch]
     serve_tax.py metrics DIR [--slo-ttft-s S --slo-tpot-s S]
@@ -50,50 +46,14 @@ The arms, each one engine configuration; each adds its change to the arm it name
 - ``bi-eager``: ``eager`` with ``VLLM_BATCH_INVARIANT=1``, the committing path's execution with nothing committed;
 - ``record``: the scheduler's step trace (`verity_vllm.engine.step_trace.StepTrace`, the recorder serve-openai uses), in
   the engine core, written by a thread of its own (`servetax_plugin`);
-- ``tick``: the certified tick (`verity.protocols.accounting.network.prover.admission.TickGate` under vLLM's server, `verity_vllm.pipeline.scheme_plugin`), τ_sat and
-  τ_free given or calibrated on a ``record`` trace (`tick`), the client standing in for the network attester (`corpus.StandIn`);
-- ``tokens``: each window's tokens committed: every prompt id and every sampled id, 4 bytes a token, in ``rows-sha512``
-  rows (`verity_vllm.commit.step_rows`), hashed off the engine loop at each window's close (`servetax_plugin.TokenCommit`).
-- ``tokens-only``: ``record`` with each Commit period's tokens committed as ``tokens`` commits them, without the tick;
-- ``boundary``: ``tokens-only`` with the boundary commitment at each replay block's edge (every ``--edges-every-s``
-  seconds of a load): the engine drains, the KV pool is hashed where it lies by the row-table kernels under its salts
-  and copied to pinned host memory (on the ranks ``--kv-copy`` names), and the scheduler's state and each rank's runner
-  rows and generators are taken, all kept until the next edge (`servetax_plugin.edges_of`, `boundary.rank_take`).
-- ``boundary-rows``: ``record`` with the two-stage audit's boundary commitment at serve, each window's finished
-  requests committed by size class (`verity_vllm.pipeline.boundary_rows`), vLLM's prefix cache left on, its object the
-  two-stage serve's (`ROWS`, with the model's check template, `Model.check`) or ``--boundary-rows``'s JSON instead
-  (``check``, ``per_prompt``, ``per_output``, ``drained``, ``inline``, ``verdicts``, ``ids``, ``tables`` for each span's
-  latent history tables (`servetax_plugin`) or ``stop``, the serve's stop rule, which has no tables), at ``--window-s``;
-  the server is held after its loads until its windows' commits account for every finished request (`await_commits`).
 - ``canonical-topk``: ``compiled`` with the canonical DSA top-k (`benchmarks/dsa_topk`'s vLLM plugin, `TOPK`), which
   rewrites only the indexer's rows of more than 2,048 keys, so it acts on long contexts alone;
-- ``two-stage``: the two-stage serve's launch line, everything its engine turns on over stock: ``boundary-rows``, the
-  canonical DSA top-k and one attention layer's latent history tables in the boundary commitment (`TABLES`), with
-  prefix caching off: a table holds its request's rows from position 0, and a request served from the cache computes
-  none before its hit's end (`BoundaryWindows.install` refuses the pair). The line is this arm's data and is stated
-  nowhere else: a job that serves the two-stage audit serves this arm. It serves ``sampled-proofs`` at ``levels`` 2
-  (`Arm.feature`), which is how a profile names it (``--feature sampled-proofs levels=2``).
-- ``two-stage-tick``: that launch line admitting on the certified tick, as ``tick`` does: the arm whose schedule is a
-  function of the certified arrivals, so its windows' advice holds no decision. It is made of ``two-stage``'s data,
-  and the corpus's client serves it, standing in for the network attester.
-- ``tick-certifier``: ``tick`` with the network attester itself in front, and vLLM's client behind it. The engine
-  admits on the certified tick from the network attester's own releases and watermark, and every request and every answer
-  crosses the network attester's cells. It is served by two commands (``--side``, `certified`): the server's on the node,
-  the engine and the id front before it (`certified_server`), and the client's where the network attester runs, a host of
-  the auditor's and never the node: the network attester, the shim that turns vLLM's client's completions into the
-  network attester's id requests (`cell_shim`) and the client's passes (`certified_client`). The network attester's schedule
-  (`CELLS`) paces every answer: one id a connection each bucket after a fixed delay, so the tokens a second this
-  arm serves are at most its lanes' (`ceiling`) whatever its engine does, and its cost over stock is the
-  schedule's and its engine's together, not GPU time a token alone (`cost_text` says so beside it). An id
-  request has no ``ignore_eos`` and the tick's server no route that empties the prefix cache, so the plugin holds
-  each request to its length and empties the cache for each pass's first request (`servetax_plugin`: ``to_length``,
-  ``idle_reset``).
 - ``prod``: ``published``'s server, as the stock arm the arms made from it are costed over, at the same settings
   (`STOCK`, `stock_of`);
 - ``prod-again``: ``prod`` in a second server lifetime, the noise floor of a cost over ``prod``;
 - ``prod-record``: ``prod`` with the scheduler's step trace, as ``record`` is ``compiled`` with it, each request's
   prompt ids and served ids kept (`servetax_plugin.ServedIds`), which a replay of a pass sent by vLLM's client is
-  given and compared with (`replay.window`), and the canonical DSA top-k, as ``two-stage`` has it: a row of more than
+  given and compared with (`replay.window`), and the canonical DSA top-k: a row of more than
   2,048 keys is then a function of its inputs, which a replay that is to give the served tokens needs (it runs under
   the same plugin and environment: `replay.served_under`);
 - ``prod-seeded`` and ``prod-trace``: what ``prod-record`` differs from ``prod`` by, apart. ``prod-seeded`` is
@@ -108,18 +68,6 @@ The arms, each one engine configuration; each adds its change to the arm it name
   each user's seed: ``prod-epoch`` less the record, so ``prod-epoch``'s cost over it (prod_repro's ``--stock
   prod-topk-kv-writes``) is the record's alone. Without the KV writes a replay of a captured graph writes no KV
   (`verity_vllm.engine.captured_kv_writes`), and its steps would not be the steps ``prod-epoch`` computes.
-- ``prod-all-on``: ``prod-record`` with admission on the certified tick and the edge snapshot, in one server, sent by
-  vLLM's client: what the serving cost's target counts for the tick, the canonical top-k, the snapshot and the step
-  record, on together. A stand-in release front on the node stands in for the network attester's release side
-  (`release_front`): it numbers each request as it comes and streams the watermark of its buckets, so admission is the
-  certified tick's while no answer is paced; the plugin empties the prefix cache for each pass after `IDLE_S` idle
-  (``idle_reset``). Each edge, every ``--edges-every-s`` seconds, drains, hashes every rank's KV cache where it lies
-  (its root is the snapshot's) and copies it to host memory on the ranks ``--kv-copy`` names, and is recorded with its
-  pause. What it leaves off (`Arm.off`, `parts_of`): the
-  network attester's egress pacing, useful-work kernels and commitment of values. Each pass records the counts a price
-  needs (``counts``): the requests the tick admitted and the steps each was held, and each process's canonical top-k
-  calls; the edges in a pass and each one's pause are its load's (`load_edges`).
-
 An arm is data (`Arm`): its server flags, the changes of `servetax_plugin` it turns on, the other vLLM general plugins
 its server loads, its environment and its boundary commitment's object. What an arm keeps on the node and never under
 its run's directory goes to ``--private`` (``{private}`` in its data): a boundary commitment's classes
@@ -239,8 +187,6 @@ AUTOTUNE_ENV = "VLLM_FLASHINFER_AUTOTUNE_CACHE_DIR"
 AUTOTUNE_FILE = "flashinfer_autotune.json"
 #: the line of a server's log naming the autotune file its engine read and wrote
 AUTOTUNE_LINE = "Using FlashInfer autotune cache file: "
-TICK_MIDDLEWARE = "verity_vllm.pipeline.scheme_plugin.Front"
-TICK_PLUGIN = ROOT / "adapters/vllm/verity_vllm/pipeline/scheme_plugin.py"
 #: two-sided 95% Student-t quantiles by degrees of freedom
 T95 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 10: 2.228, 20: 2.086,
        30: 2.042}
@@ -307,8 +253,6 @@ class Arm:
 BATCH_INVARIANT = {"VLLM_BATCH_INVARIANT": "1"}
 #: in an arm's data, the directory its run keeps on the node for what never leaves it (``--private``)
 PRIVATE = "{private}"
-# The two-stage serve's launch line, what its engine turns on over stock vLLM, is the next four values and the
-# ``two-stage`` arm made of them, stated here alone: a job that serves the two-stage audit serves that arm.
 #: the canonical DSA top-k: `benchmarks/dsa_topk`'s vLLM plugin on the server's path, switched on, its per-process
 #: counters kept on the node
 TOPK = (("verity_dsa_topk = dsa_topk:register", "benchmarks/dsa_topk"),)
@@ -371,8 +315,6 @@ ARMS = {
     "record": Arm("compiled", "+ the scheduler's step trace (StepTrace)", plugin=("record",)),
     "record-ids": Arm("record", "+ each request's prompt ids and served ids, which a replay of vLLM's client's pass reads",
                       plugin=("record", "ids")),
-    "tick": Arm("record", "+ admission on the certified tick", plugin=("record",), tick=True),
-    "tokens": Arm("tick", "+ each window's tokens committed (rows-sha512)", plugin=("record", "tokens"), tick=True),
     "restore-base": Arm("record", "+ seeded sampling, each sampled token's logprob returned", plugin=("record",),
                         sampling="seeded", logprobs=True),
     "restore-pause": Arm("restore-base", "+ a replay block's boundary state taken at each edge (drained, copied, hashed, "
@@ -383,21 +325,8 @@ ARMS = {
                    plugin=("record",), sampling="seeded", logprobs=True, edges=True),
     "restore-unseeded": Arm("restore", "the restore arm with requests that carry no seed",
                             plugin=("record",), sampling="unseeded", logprobs=True, edges=True),
-    "tokens-only": Arm("record", "+ each Commit period's tokens committed (rows-sha512), without the tick",
-                       plugin=("record", "tokens")),
-    "boundary": Arm("tokens-only", "+ the boundary commitment at each replay block's edge, as a server would take it: "
-                    "drained, the KV pool hashed by the row-table kernels and copied to host memory, the scheduler's "
-                    "state and each rank's runner rows and generators taken and kept; no leaf dump, no per-step timing",
-                    plugin=("record", "tokens"), edges=True, edge_dump=False, edge_busy=False),
-    "boundary-rows": Arm("record", "+ the two-stage boundary commitment at serve: each window's finished requests committed "
-                         "by size class (boundary_rows)", plugin=("record", "boundary_rows"), rows=ROWS),
     "canonical-topk": Arm("compiled", "+ the canonical DSA top-k (dsa_topk's plugin, VERITY_DSA_TOPK=canonical)",
                           env=TOPK_ENV, general=TOPK),
-    "two-stage": Arm("boundary-rows", "the two-stage serve's launch line: + the canonical DSA top-k and one attention "
-                     "layer's history tables in the boundary commitment, prefix caching off",
-                     ("--no-enable-prefix-caching",),
-                     plugin=("record", "boundary_rows"), env=TOPK_ENV, general=TOPK, rows=TWO_STAGE_ROWS,
-                     feature=Feature("sampled-proofs", (("levels", 2),))),
     "prod": Arm("published", "that server, as the stock arm the arms made from it are costed over", published=True),
     "prod-again": Arm("prod", "that server in a second lifetime: what two starts of its engine differ by",
                       published=True),
@@ -425,17 +354,6 @@ ARMS = {
                        "what a seed moves in vLLM's sampling, read apart", published=True, seeds=True),
     "prod-trace": Arm("prod", "+ the step trace and each request's ids, prod-record with the canonical top-k off: what "
                       "the canonical top-k moves, read apart", plugin=("record", "ids"), general=KV_WRITES, published=True),
-    "prod-tick": Arm("prod", "+ admission on the certified tick, its releases and watermark from a stand-in release "
-                     "front on the node: prod-all-on's tick with nothing recorded and no edge, its client sending each user's seed as "
-                     "prod-all-on's does", plugin=("idle_reset",), published=True, tick=True, seeds=True, off=("the network attester's egress pacing", "useful-work kernels",
-                                                     "commitment of values", "the record", "the edge snapshot")),
-    "prod-all-on": Arm("prod-record", "+ admission on the certified tick, its releases and watermark from a stand-in "
-                       "release front on the node (`release_front`: admission real, no answer paced), and the edge "
-                       "snapshot every --edges-every-s seconds as a server would take it, every rank's KV cache hashed "
-                       "and copied", plugin=("record", "ids", "idle_reset"), env=TOPK_ENV, general=(*TOPK, *KV_WRITES),
-                       published=True,
-                       tick=True, edges=True, edge_dump=False, edge_busy=False,
-                       off=("the network attester's egress pacing", "useful-work kernels", "commitment of values")),
     "prod-routes": Arm("prod-trace", "+ the route capture (benchmarks/route_capture): each step's launch-shape class and "
                        "CUDA-graph dispatch and the operators its graphs capture, in the arm's routes/",
                        plugin=("record", "ids"), general=(*ROUTES, *KV_WRITES), published=True),
@@ -469,16 +387,6 @@ ARMS = {
                              "what a seed on every request moves, with no record kept", env=TOPK_ENV,
                              general=(*TOPK, *ROUTES, *KV_WRITES), published=True, seeds=True),
 }
-#: Pearl+ on every linear block inside vLLM's own server, eager, as its scheme requests; at its declared settings'
-#: defaults, which `feature` fills through the component's own check
-PEARL_PLUS = Feature("pearl-plus")
-ARMS["pearl-plus"] = Arm("compiled", "+ Pearl+ on every linear block, turned on by name inside vLLM's own server, eager",
-                         ("--enforce-eager",), schemes=("pearl-plus",), feature=PEARL_PLUS)
-ARMS["prod-pearl-plus"] = replace(ARMS["pearl-plus"], parent="prod", published=True)
-ARMS["two-stage-tick"] = replace(ARMS["two-stage"], parent="two-stage", what="+ admission on the certified tick", tick=True)
-ARMS["tick-certifier"] = replace(ARMS["tick"], parent="tick", what="+ the network certifier in front: every request "
-                                 "released by it and every answer paced by its schedule, sent by vLLM's client",
-                                 plugin=("record", "to_length", "idle_reset"), attester=True)
 #: the stock arms, vLLM with no change of ours: an arm's cost is over the nearest of them above it (`stock_of`)
 STOCK = ("compiled", "published", "prod")
 #: the changes of ours an arm's engine can have on, each read from the arm's data: what a serving cost is made of, and
@@ -759,7 +667,6 @@ def entry_points(arm: Arm) -> list[str]:
     it (the tick's scheduler wrapper is then outside the step trace's, so the trace sees a request when the gate adds
     it), then the arm's others (`Arm.general`)."""
     return [*(["verity_serve_tax = servetax_plugin:register"] if arm.plugin or arm.tick else []),
-            *(["verity_schemes = verity_vllm.pipeline.scheme_plugin:register"] if arm.tick or arm.schemes else []),
             *(entry for entry, _ in arm.general)]
 
 
@@ -928,8 +835,7 @@ def server_argv(arm: Arm, model: Model, checkpoint: Path, port: int, num_gpu_blo
     published = (*dropped(model.published, arm.drops), *(("--tokenizer-mode", mode) if mode else ())) if arm.published else ()
     line = [sys.executable, "-m", *serve, "--served-model-name",
             model.served, "--host", "127.0.0.1", "--port", str(port), *model.args, *published, *base, *arm.args,
-            *(["--num-gpu-blocks-override", str(num_gpu_blocks)] if num_gpu_blocks else []),
-            *(["--middleware", TICK_MIDDLEWARE] if arm.tick else [])]
+            *(["--num-gpu-blocks-override", str(num_gpu_blocks)] if num_gpu_blocks else [])]
     added = tuple(added) if arm.published else ()
     flags = [x.split("=")[0] for x in added]
     twice = sorted({f for f in flags if f in line and f != "--seed" or flags.count(f) > 1})
@@ -2338,13 +2244,15 @@ PRIVATE_PATHS = "private-paths.json"
 def stated(private: Path) -> None:
     """``private`` added to the run's `PRIVATE_PATHS`, under research run where its directory is made:
     ``{"schema": "private-paths/v1", "private": [each private directory, absolute], "names": [...]}``, the names
-    the adapter's list (`verity_vllm.pipeline.research_outputs.PRIVATE`) calls private."""
+    the adapter's list (`verity_vllm.pipeline.private_names`) calls private."""
     held = SHARED.RESEARCH_RUN_DIR
     if not held or not Path(held).is_dir():
         return
     if str(ROOT / "adapters/vllm") not in sys.path:
         sys.path.insert(0, str(ROOT / "adapters/vllm"))
-    from verity_vllm.pipeline.research_outputs import PRIVATE
+    from verity_vllm.pipeline.private_names import load
+
+    PRIVATE = load()[1]
 
     f = Path(held) / PRIVATE_PATHS
     was = json.loads(f.read_text())["private"] if f.is_file() else []
@@ -2501,11 +2409,6 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
         meta["startup_s"] = round(time.monotonic() - t, 1)
         meta["autotune"] = keep_autotune(srv)
         print(f"[serve-tax] {a.arm}: up in {meta['startup_s']} s", flush=True)
-        if bench and arm.tick:
-            import release_front
-
-            front = release_front.Running(port, tick["bucket_us"] / 1e6)
-            sends_to = front.port
         finished = 0
 
         def send(name: str, tag: str, d: Path, busy: object | None, warm: bool = False) -> dict:
@@ -3155,9 +3058,6 @@ def tick_args(source: str | None, given_ms: str | None, load: str = "saturated",
     one releases the requests (the tick admits by the release bucket); τ_sat and τ_free the corpus's multiples of the
     mean busy cycle of a ``record`` step trace (a file, or a ``record`` arm's dir: its trace over ``load``'s first rep),
     or given as ``SAT,FREE`` ms."""
-    if not TICK_PLUGIN.is_file():
-        raise SystemExit(f"the tick arms need the certified tick ({TICK_PLUGIN.name}), which this tree lacks: run them "
-                         "from a tree that has --admit tick")
     C = corpus()
     bucket_us = (bucket_ms or C.TICK_BUCKET_MS) * 1000
     if (source is None) == (given_ms is None):
@@ -3582,12 +3482,12 @@ def tax(ref: dict, arm: dict) -> dict | None:
 
 # ---------------------------------------------------------------------------------------------------- the serving cost
 
-#: the arm the serving cost is of (the two-stage serve's launch line) and the arm it is over
-OURS, REFERENCE = "two-stage", "compiled"
+#: the arm the serving cost is of (the epoch's record the adapter's interface reads back) and the arm it is over
+OURS, REFERENCE = "prod-epoch", "compiled"
 UNIT = "percent of stock's serving compute"
 #: a sessions load's cost (`session_cost`): a pass's wall time at a few users, unsaturated
 SESSION_UNIT = "percent of stock's serving time"
-#: what a served engine of ours can change that the two-stage serve leaves off and no arm here turns on, so no cost
+#: what a served engine of ours can change that the costed serve leaves off and no arm here turns on, so no cost
 #: here counts it
 NO_ARM = (
     "the engine class's served limits (engine_classes.CLASS_G_SERVED)",
@@ -4995,19 +4895,6 @@ def refusals(name: str, rows: dict | None = None) -> list[dict]:
     if why := corpus_only(replace(arm, seeds=True)):
         out.append({"piece": "vLLM's client", "words": f"arm {name} needs the corpus client, not vLLM's: {why} "
                                                        f"(--client {CORPUS})", "change": None})
-    elif arm.tick and not sends_seed(arm):
-        from verity_vllm.pipeline.scheme_plugin import unseeded
-
-        out.append({"piece": "sampling", "words": unseeded(json.dumps({"stream": True}).encode()), "change": "seeded"})
-    rows = rows or arm.rows
-    if "boundary_rows" in arm.plugin and rows.get("tables") and "--no-enable-prefix-caching" not in arm.args:
-        from verity_vllm.pipeline.boundary_windows import BoundaryWindows
-
-        try:
-            BoundaryWindows.install(argparse.Namespace(tables=rows["tables"]),
-                                    argparse.Namespace(cache_config=argparse.Namespace(enable_prefix_caching=True)), None)
-        except ValueError as e:
-            out.append({"piece": "the cache", "words": str(e), "change": "prefix-cache-off"})
     return out
 
 

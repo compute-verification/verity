@@ -5,7 +5,7 @@
                   numerics profile, FA version knob): a target that names its card names the GPU vLLM's tuned configs are keyed
                   by (`TargetProfile.device_name`)
     Phi.tp        {"world", "rank"}
-    Phi.sampling  the row's declared sampling policy (`pipeline.build_sampling.sampling_policy` shape: greedy | stochastic)
+    Phi.sampling  the row's declared sampling policy (`build_sampling.sampling_policy` shape: greedy | stochastic)
     Phi.engine    the engine args (block_size, max_num_seqs, max_num_batched_tokens, chunked prefill, prefix caching,
                   disable_custom_all_reduce), the layout of an FP8 KV cache (`kv_cache_dtype`: `STATED_KV_LAYOUT`), the speculative
                   decoding it drafts under (`speculative`: `STATED_SPECULATIVE`) and the `env` its engines run under (the
@@ -120,7 +120,7 @@ def phi_of(rec: dict, *, hf_home: str | None = None, config: str | None = None) 
     checkpoint's `config.json` is `config`, else the pinned snapshot's under `hf_home`."""
     from verity_vllm.config import DTYPES, RowEngine, RowId
     from verity_vllm.engine.profiles.devices import card_sku, device_name_of_row
-    from verity_vllm.target_family import declared_profile
+    from verity_vllm.engine.profiles.row_device import declared_profile
 
     from .served_needs import Unexpressible
     rid = RowId.parse(rec["row"])
@@ -154,9 +154,9 @@ _POLICY_FIELDS = ("kind", "temperature", "top_p", "top_k", "seeded", "splits", "
 
 
 def sampling_of(w: dict, phi: Phi) -> dict:
-    """The row's sampling policy as the Build declares it (`pipeline.build_sampling.sampling_policy` over the workload manifest, then
+    """The row's sampling policy as the Build declares it (`build_sampling.sampling_policy` over the workload manifest, then
     `sampler_geometry` on the declared target: the registered split count)."""
-    from verity_vllm.pipeline.build_sampling import sampler_geometry, sampling_policy
+    from .build_sampling import sampler_geometry, sampling_policy
 
     from .served_needs import Unexpressible
     with tempfile.TemporaryDirectory() as td:

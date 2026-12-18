@@ -39,7 +39,6 @@ from types import ModuleType
 from typing import Any
 
 from verity_vllm import settings
-from verity_vllm.records import workload as workload_record
 
 #: The names the library's other modules read here.
 __all__ = [
@@ -414,7 +413,7 @@ def vllm_revision() -> str:
 
 #: A row file (``workloads/<row>.json``): the workload and its pinned ``engine`` block (:class:`RowConfig`), the typed record
 #: ``records.workload.Workload``.
-WORKLOAD_SCHEMA = workload_record.SCHEMA
+WORKLOAD_SCHEMA = "verity-vllm/workload/v2"
 
 
 #: The repository root: its ``artifacts.json`` registers each stored workload file by its art id.

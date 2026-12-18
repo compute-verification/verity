@@ -16,7 +16,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.observe.kernel_trace import kernels_of_trace_events, load_trace
+from kernel_trace import kernels_of_trace_events, load_trace  # noqa: E402 (beside this file)
 
 
 def ranks(capture: Path) -> dict[int, Path]:

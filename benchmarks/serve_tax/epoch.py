@@ -350,7 +350,7 @@ def through(adapter: Any, coin: bytes, n_one: int, n_two: int, write: Callable[[
     from verity.commitments.randomness import derive
     from verity_vllm.adapter import TEMPLATES, Epoch, StageOne, Unsupplied
     from verity_vllm.pipeline import epoch_plugin as EP
-    from verity_vllm.program.predict.common import Unexpressible
+    from verity_vllm.program.predict.served_needs import Unexpressible
 
     registration = adapter.registration_inputs
     context = bytes.fromhex(registration.compiler)

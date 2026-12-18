@@ -747,42 +747,37 @@ class KvPool:
         return torch.empty(self.nbytes, dtype=torch.uint8, pin_memory=True)
 
     def take(self, host: Any = None, fingerprint: bool = True) -> dict[str, Any]:
-        """The pool's root (the row-table kernels': one table a layer, one row a block, under its salts, `salted`),
-        unless ``fingerprint`` is false each block's fingerprint (int64 per block and layer, a fixed random linear form of its words: only to locate a difference),
-        and, with ``host``, its bytes copied there; all at once on three streams, waited on."""
+        """The pool's root (SHA-512 of its bytes, under its salts, `salted`, as one prefix), unless ``fingerprint`` is false each
+        block's fingerprint (int64 per block and layer, a fixed random linear form of its words: only to locate a difference),
+        and, with ``host``, its bytes copied there; the copy on a side stream, waited on."""
         if self.salts is None:
             raise RuntimeError("a pool is hashed under its salts: salted(path) first")
         import torch
 
-        from verity_vllm.commit import row_tables_device as RTD
-
         dev = self.storages[0].device
         cur = torch.cuda.current_stream(dev)
         out: dict[str, Any] = {}
-        pend = [RTD.step_roots(bytes(64), 0, call, salts=ys, timing=True) for call, ys in zip(self.calls, self.salts)]
-        copy_ms = None
-        if host is not None:
-            ready = torch.cuda.Event()
-            ready.record(cur)
-            side = torch.cuda.Stream(dev)
-            side.wait_event(ready)
-            marks = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
-            with torch.cuda.stream(side):
-                marks[0].record(side)
-                off = 0
-                for f in self.storages:
-                    host[off:off + f.numel()].copy_(f, non_blocking=True)
-                    off += f.numel()
-                marks[1].record(side)
+        held = host if host is not None else self.host()
+        ready = torch.cuda.Event()
+        ready.record(cur)
+        side = torch.cuda.Stream(dev)
+        side.wait_event(ready)
+        marks = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+        with torch.cuda.stream(side):
+            marks[0].record(side)
+            off = 0
+            for f in self.storages:
+                held[off:off + f.numel()].copy_(f, non_blocking=True)
+                off += f.numel()
+            marks[1].record(side)
         fp = fingerprints(self.rows) if self.rows and fingerprint else None
         torch.cuda.synchronize(dev)
-        if host is not None:
-            copy_ms = marks[0].elapsed_time(marks[1])
-        roots = [p.result() for p in pend]
-        out["root"] = hashlib.sha512(b"".join(r.root for r in roots)).hexdigest()
-        out["tables"] = [t[1].hex() for r in roots for t in r.tables]
-        out["hash_kernel_ms"] = round(sum(p.kernel_ms() for p in pend), 3)
-        out["copy_ms"] = round(copy_ms, 3) if copy_ms is not None else None
+        copy_ms = marks[0].elapsed_time(marks[1])
+        h = hashlib.sha512(b"".join(self.salts))
+        h.update(held.numpy().tobytes())
+        out["root"] = h.hexdigest()
+        out["hash_kernel_ms"] = None
+        out["copy_ms"] = round(copy_ms, 3) if host is not None else None
         out["bytes"] = self.nbytes
         out["fingerprint"] = fp.cpu().numpy() if fp is not None else None
         return out

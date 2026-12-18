@@ -21,7 +21,6 @@ from typing import Any
 from verity_vllm import settings
 from verity_vllm.config import CONTENT, checkpoint_digest, checkpoint_entries, checkpoints_hf_home
 from verity_vllm.engine import env, handle
-from verity_vllm.engine.fp8_checkpoint import snapshot_dir
 from verity_vllm.engine.profiles.cases import CASES
 from verity_vllm.log import init_logger
 from verity_vllm.records.schema_ids import ENGINE_PROFILE_SCHEMA
@@ -32,6 +31,10 @@ logger = init_logger(__name__)
 
 MAX_MODEL_LEN = 4096
 GPU_MEMORY_UTILIZATION = 0.80
+
+
+def snapshot_dir(hf_home: str, repo: str, revision: str) -> Path:
+    return Path(hf_home) / "hub" / f"models--{repo.replace('/', '--')}" / "snapshots" / revision
 
 
 def max_model_len_for(cp: dict[str, Any]) -> int:

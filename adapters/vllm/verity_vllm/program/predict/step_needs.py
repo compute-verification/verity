@@ -1,22 +1,21 @@
-"""What the DeepSeek sparse-attention decoder (`dsa`) calls for one served engine step at its launch, without building the Program:
-each Definition by id with its calls, and, where `dsa` would raise `Unexpressible`, the refusal counted in its place (`Need.gap`)
-while the rest of the step is still counted.
+"""What the DeepSeek sparse-attention decoder calls for one served engine step at its launch, without building the circuit: each
+Definition by id with its calls, and, where the vocabulary can't express one, the refusal counted in its place (`Need.gap`) while
+the rest of the step is still counted.
 
-Each selection is the one `dsa._Model` makes, through the same registry calls (the all-reduce's served route and the capture that
-covers it, the captured cuBLAS route of φ's device, the LL bf16 tier, the grouped top-k kernel, the fused-MoE tile, each kernel the target
-runs (`dsa.Net.route`) and the sparse MLA's split or CTA count over the launch's key counts) and the vocabulary's kind at the statics `dsa` passes (`common.kind`). Every token-count-dependent
-selection reads the step's launch: the tokens the CUDA-graph dispatch pads it to. A request's query rows past the decode threshold
-are one refusal per row and layer (the dense-MHA prefill backend while its sequence fits INDEX_TOPK keys, the sparse-MQA prefill past
-it). A row past INDEX_TOPK keys selects in the circuit at its class, as `dsa` writes it alone (its mask, the concentrator's settings
-and, at each layer, the rows the concentrator lists); under an engine that serves the kernels' own order past INDEX_TOPK
-(`dsa.Net.long_rows`) it refuses only its top-k, and its other Definitions are counted. Consts are not
-counted. Where `dsa` writes a request's calls in their own launch, this counts the step's: the grouped top-k kernel reads the
-launch's tokens, as the served kernel does. `tests/program/predict/test_step_needs.py` holds the counts to `dsa`'s own Program for
-an engine step it writes.
+Each selection goes through the registry calls (the all-reduce's served route and the capture that covers it, the captured cuBLAS
+route of φ's device, the LL bf16 tier, the grouped top-k kernel, the fused-MoE tile, each kernel the target runs (`dsa_net.Net.route`)
+and the sparse MLA's split or CTA count over the launch's key counts) and the vocabulary's kind at its statics (`dsa_net.kind`).
+Every token-count-dependent selection reads the step's launch: the tokens the CUDA-graph dispatch pads it to. A request's query rows
+past the decode threshold are one refusal per row and layer (the dense-MHA prefill backend while its sequence fits INDEX_TOPK keys,
+the sparse-MQA prefill past it). A row past INDEX_TOPK keys selects in the circuit at its class (its mask, the concentrator's
+settings and, at each layer, the rows the concentrator lists); under an engine that serves the kernels' own order past INDEX_TOPK
+(`dsa_net.Net.long_rows`) it refuses only its top-k, and its other Definitions are counted. Consts are not counted. The grouped
+top-k kernel reads the launch's tokens, as the served kernel does.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -25,8 +24,7 @@ from typing import Any
 from verity.circuits.defs import bind
 from verity_vllm.engine.profiles.devices import fused_moe_tile
 
-from . import dsa
-from .common import Unexpressible, _arr_shape, kind
+from .dsa_net import Net, Unexpressible, _arr_shape, kind
 from .phi import Phi, workload_phi
 from .served_needs import Need, _id
 
@@ -35,12 +33,20 @@ __all__ = ["Need", "StepNeeds", "workload_phi"]
 
 def _routes_of_definitions(repo: str, world: int, device: str | None) -> dict[str, str]:
     """Each Definition name (version dropped) -> its route in the `programs` of the capture map of `repo` at `world` ranks of
-    `device` (`capture_map.of_checkpoint`); `Unexpressible` where no map is."""
-    from verity_vllm.commit import capture_map as CM
-    cmap = CM.of_checkpoint(repo, world, device)
+    `device` (under the manifests' `capture-maps`); `Unexpressible` where no map is."""
+    from verity_vllm.config import MANIFESTS
+    found = []
+    for path in sorted((MANIFESTS / "capture-maps").glob("*.json")):
+        m = json.loads(path.read_text())
+        pin = (m.get("pins") or {}).get("checkpoint") or {}
+        if pin.get("repo") == repo and m["target"]["tensor_parallel_size"] == world and (device is None or m["target"].get("device") == device):
+            found.append(m)
+    if len(found) > 1:
+        raise ValueError(f"{len(found)} capture maps of {repo} at TP{world} on {device or 'an unnamed device'}: name the target's device")
+    cmap = found[0] if found else None
     if cmap is None:
         raise Unexpressible(f"vocabulary cannot express: no capture map of {repo} at TP{world} on {device!r} "
-                            f"(capture_map.of_checkpoint), whose programs name each Definition's route")
+                            f"(manifests/capture-maps), whose programs name each Definition's route")
     progs = cmap["programs"]
     out = {"GumbelTopPTokenSelectSharedGreedy": "token-select", "GumbelTopPTokenSelect": "token-select"}
     for route, p in progs.items():
@@ -59,7 +65,7 @@ class StepNeeds:
             DECODE_THRESHOLD,
             DECODE_THRESHOLD_DEFAULT,
         )
-        self.phi, self.net = phi, dsa.Net(phi, 1, 8)
+        self.phi, self.net = phi, Net(phi, 1, 8)
         if self.net.kv_layout is not None:
             raise Unexpressible(f"vocabulary cannot express: the needs of a step over an {self.net.kv_layout} cache (counted from "
                                 f"`dsa`'s Program, which this mirror does not write)")
@@ -88,7 +94,7 @@ class StepNeeds:
         return self._memo[key]
 
     def bound(self, fn: Any, **statics: object) -> Need:
-        """`fn`'s Definition at `statics`, one of a kernel only some targets run (`dsa._Calls.bound`)."""
+        """`fn`'s Definition at `statics`, one of a kernel only some targets run ."""
         key = (fn, repr(sorted(statics.items(), key=lambda kv: kv[0])))
         if key not in self._memo:
             f = bind(fn, **statics)
@@ -144,7 +150,7 @@ class StepNeeds:
         return [(self.kind("flashinfer_fp8_linear" if M < 32 else "deepgemm_fp8_linear", K=K, N=N), n)]
 
     def _sparse_mla(self, batch: list[int]) -> Any:
-        """The sparse MLA's Need for a row of T selected keys in a launch of the key counts `batch` (`dsa._Model.sparse_mla`)."""
+        """The sparse MLA's Need for a row of T selected keys in a launch of the key counts `batch`."""
         from op_circuits.registry.sparse_mla_split import launch_num_splits
         from verity_vllm.program.frontend.rules.vllm_dsa import FA3_SPARSE_GEOMETRY
         C = self.C

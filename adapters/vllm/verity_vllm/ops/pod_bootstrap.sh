@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Pod runtime for the Verity x vLLM integration (research/infra; no Verity semantics): ONE Python 3.12 environment (torch cu129, vLLM
-# d9105ea80, numpy, safetensors),
-# the native taps (FA2 matReq tap; FA3 on sm_90; the default-on workload taps), the pinned checkpoints, and a readiness record.
+# d9105ea80, numpy, safetensors), the pinned checkpoints, and a readiness record.
 #
 #   bash adapters/vllm/verity_vllm/ops/pod_bootstrap.sh --record-venv PATH   (record PATH, an environment made before the
 #     bootstrap recorded its own, as this user's pinned-vLLM environment, and exit: nothing else is touched)
@@ -9,19 +8,17 @@
 #
 # Idempotent: every step checks before it builds.  Runs from this directory (the shipped tree's adapters/vllm).  Fails closed with
 # a named class (BOOTSTRAP_FAIL_<step>) and exits 3; the readiness record (readiness.json) is written whether or not every check passed.
-# Env: WORK (/workspace), VENV ($WORK/venv312), HF_HOME ($WORK/hf), FA2 ($WORK/cp/fa2), RT ($WORK/cp/router_tap),
-# UV_CACHE_DIR ($WORK/.cache/uv), PIP_CACHE_DIR ($WORK/.cache/pip), FA2_TAP_HDIMS (64,96,128,256), MAX_JOBS (nproc), CUDA_HOME,
-# ROW_TAPS (1: build the taps a workload runs by default -- the guarded-max FA2 / FA3 builds and the router tap; 0 skips
-# them, and a workload on this pod then needs GUARDED_MAX_TAP=0 ROUTER_TAP=0).
+# Env: WORK (/workspace), VENV ($WORK/venv312), HF_HOME ($WORK/hf), UV_CACHE_DIR ($WORK/.cache/uv),
+# PIP_CACHE_DIR ($WORK/.cache/pip), CUDA_HOME.
 #
 # PROTOCOL SUMMARY (pod readiness; runs once per pod, before any row_pod.sh)
 #   Purpose: make a fresh pod able to run workloads from THIS shipped tree: venv312 (Python 3.12) + the sha256-pinned vLLM d9105ea80 cu129
-#     wheel + torch cu129, the pinned checkpoints (manifests/checkpoints.json: sha256 per safetensors shard), the native taps
-#     (FA2 matReq tap, FA3 tap on cc 9.0) and a mechanical readiness record.
+#     wheel + torch cu129, the pinned checkpoints (manifests/checkpoints.json: sha256 per safetensors shard) and a mechanical
+#     readiness record.
 #   Inputs: --cases B0[,B1] (checkpoint roles of checkpoints.json), --out DIR, --cpu | --gpu (force a mode), --dry-run; the env above.
 #   Modes: gpu (default when `nvidia-smi` is on PATH) runs every step.  cpu (`--cpu`, or auto-selected when `nvidia-smi` is absent)
-#     runs steps 1-3 unchanged, skips the native taps (step 4), and writes the same readiness record with the
-#     GPU checks (torch_cuda, fa2_tap_so, fa3_tap_so) replaced by torch_cpu, plus "mode": "cpu",
+#     runs steps 1-3 unchanged and writes the same readiness record with the
+#     GPU check (torch_cuda) replaced by torch_cpu, plus "mode": "cpu",
 #     "cuda_available": <torch.cuda.is_available()> and a cpu{nproc, model} measurement; `ok` = AND of the CPU checks.  The gpu-mode
 #     record is unchanged (no "mode" key = gpu).  `--dry-run` prints the resolved mode and the steps it would run, touches nothing, exits 0.
 #   Headers: in gpu mode, after step 2, the CUDA library headers torch reads that CUDA_HOME's toolkit lacks come from the
@@ -29,8 +26,8 @@
 #   Record: once vLLM is installed, the environment's path goes in ${XDG_STATE_HOME:-$HOME/.local/state}/verity-bench/venv
 #     (`record_venv`), which benchmarks/harness/env.sh reads where a launch names no environment.
 #   Outputs: $OUT/readiness.json (schema verity-vllm/readiness/v1: checks{ok, value|error}, identities, measurements network/disk/memory),
-#     $OUT/{pip,cuda_headers,checkpoints,fa2_tap,fa3_tap,fa2_tap_guarded,fa3_tap_guarded,router_tap}.log, $OUT/bootstrap.fail on a
-#     failure, $OUT/staged-<case> for a checkpoint this run staged (and its `staged` label in the store); the last stdout line is BOOTSTRAP-OK.
+#     $OUT/{pip,cuda_headers,checkpoints}.log, $OUT/bootstrap.fail on a failure, $OUT/staged-<case> for a checkpoint this run
+#     staged; the last stdout line is BOOTSTRAP-OK.
 #   Invariants: idempotent (every step checks before it builds); a failing step exits 3 with the named class BOOTSTRAP_FAIL_<STEP>;
 #     readiness.json is written BEFORE its verdict is taken (a failed check still leaves the record; `ok` = AND of the checks);
 #     every Verity package must import from this tree (verity_from_tree, verity_vllm_from_tree,
@@ -41,7 +38,6 @@ CORE=$(cd "$ROOT/../.." 2>/dev/null && pwd -P) || { echo "BOOTSTRAP_FAIL_TREE: n
 RESEARCH=$(cd "$ROOT/../../tools/research/src" 2>/dev/null && pwd -P) || { echo "BOOTSTRAP_FAIL_TREE: no tools/research/src beside $ROOT" >&2; exit 3; }
 [ -d "$CORE/verity/protocols/proof/spot" ] || { echo "BOOTSTRAP_FAIL_TREE: no verity/protocols/proof/spot beside $ROOT" >&2; exit 3; }
 export WORK=${WORK:-/workspace}; VENV=${VENV:-$WORK/venv312}; PY=$VENV/bin/python
-export FA2=${FA2:-$WORK/cp/fa2} RT=${RT:-$WORK/cp/router_tap}   # the taps' builds, which step 5 checks
 # The install's caches: under $WORK unless the caller names its own. Step 2 removes only those this run created: a cache
 # already at $WORK/.cache/{uv,pip} (another job's, on a shared WORK) is used and left.
 OWN_CACHES=()
@@ -70,13 +66,13 @@ if [ "$MODE" = auto ]; then
 fi
 if [ "$DRY_RUN" = 1 ]; then
   echo "mode=$MODE cases=$CASES out=$OUT venv=$VENV"
-  echo "steps: 1 venv312; 2 vLLM d9105ea80 + torch cu129$([ "$MODE" = gpu ] && echo ", then the CUDA library headers torch reads (the toolkit's, else the NVIDIA wheels')"); 3 checkpoints $CASES; $([ "$MODE" = gpu ] && echo "4 native taps (fa2_tap, fa3_tap on cc 9.0; row taps ROW_TAPS=${ROW_TAPS:-1}); " || echo '4 native taps SKIPPED (cpu mode); ')5 readiness.json ($MODE)"
+  echo "steps: 1 venv312; 2 vLLM d9105ea80 + torch cu129$([ "$MODE" = gpu ] && echo ", then the CUDA library headers torch reads (the toolkit's, else the NVIDIA wheels')"); 3 checkpoints $CASES; 4 readiness.json ($MODE)"
   echo BOOTSTRAP-DRY-RUN; exit 0
 fi
 mkdir -p "$OUT" "$WORK/wheels"
 log() { echo "[bootstrap] $(date -u +%FT%TZ) $*"; }
 fail() { echo "BOOTSTRAP_FAIL_$1: ${*:2}" | tee -a "$OUT/bootstrap.fail" >&2; exit 3; }
-# the fetches below and in the taps retry with `curl --retry`, which waits out a 429 from 7.66.0 on. `curl -V`'s first line
+# the fetches below retry with `curl --retry`, which waits out a 429 from 7.66.0 on. `curl -V`'s first line
 # must start `curl X.Y.Z` (a suffix such as -DEV after the three fields is allowed); anything else is refused, not guessed at.
 cv=$(curl -V 2> /dev/null | awk 'NR == 1')
 if ! [[ $cv =~ ^curl\ ([0-9]{1,6})\.([0-9]{1,6})\.[0-9]{1,6} ]] \
@@ -120,13 +116,9 @@ $PY -c "import ninja" 2>/dev/null || uv pip install --python "$PY" ninja >/dev/n
 uv pip show --python "$PY" torchcodec 2>/dev/null | grep -qx "Version: ${TORCHCODEC#*==}" \
   || uv pip install --python "$PY" --extra-index-url https://download.pytorch.org/whl/cu129 --index-strategy unsafe-best-match "$TORCHCODEC" \
   >>"$OUT/pip.log" 2>&1 || fail PIP "$TORCHCODEC: $(tail -1 "$OUT/pip.log")"
-# the `verity-vllm` launcher ([project.scripts] entry point); verity_vllm resolves from PYTHONPATH like every process on the pod
-# guarded as pip's are: a spawned child (serve-openai's seal process) imports it again as __mp_main__
-printf '#!%s\nimport sys\nfrom verity_vllm.pipeline.cli import main\nif __name__ == "__main__":\n    sys.exit(main())\n' "$PY" > "$VENV/bin/verity-vllm" \
-  && chmod +x "$VENV/bin/verity-vllm" || fail VENV "cannot write $VENV/bin/verity-vllm"
 record_venv "$VENV" >>"$OUT/pip.log" || fail VENV_RECORD "cannot record $VENV in $VENV_RECORD"
 [ "${#OWN_CACHES[@]}" -eq 0 ] || rm -rf "${OWN_CACHES[@]}"
-# the CUDA library headers torch reads, which every tap build below includes: the toolkit's, else the wheels just installed
+# the CUDA library headers torch reads, which a JIT extension includes: the toolkit's, else the wheels just installed
 if [ "$MODE" = gpu ]; then
   [ -n "${CUDA_HOME:-}" ] || fail CUDA "CUDA_HOME is not set: set it to the CUDA toolkit of torch's CUDA version (a node's placement entry names it)"
   export CUDA_HOME
@@ -136,8 +128,7 @@ if [ "$MODE" = gpu ]; then
 fi
 
 # ---- 3. pinned checkpoints (manifests/checkpoints.json; sha256 of every safetensors) --------------------------------------------
-# A checkpoint this run downloads and checks is staged: its staging event goes to the store (`verity-vllm records staged`) through
-# the run's custody key; with no key, the log names the command that records it.
+# A checkpoint this run downloads and checks is staged ($OUT/staged-<case>). A recipe pin (one no hub repo holds) is refused.
 IFS=, read -r -a CASE_LIST <<< "$CASES"
 for CASE in "${CASE_LIST[@]}"; do
   rm -f "$OUT/staged-$CASE"
@@ -164,17 +155,10 @@ if fetched:
     from huggingface_hub import snapshot_download
     fetch = lambda e: snapshot_download(e["repo"], revision=e["revision"], allow_patterns=["*.json", "*.safetensors", "*.txt", "*.model", "*.py"],
                                         cache_dir=os.path.join(os.environ["HF_HOME"], "hub"))
-    if ent.get("recipe"):          # no hub repo holds a recipe pin: made here from its BF16 pin (engine/fp8_checkpoint.py, int8_checkpoint.py)
-        from verity_vllm.engine import fp8_checkpoint as F, int8_checkpoint as I8
-        recipe = {r.id: r for r in (F.FP8, *I8.RECIPES.values())}[ent["recipe"]["id"]]
-        base = F.base_entry(ent, entries, recipe)
-        if not all((here(base) / f).exists() for f in base["safetensors_sha256"]):
-            print("downloaded", fetch(base), flush=True)
-        made, bad = F.remake(ent, entries, hf_home=hf_home, recipe=recipe)
-        print("made", made["local_path"], "mismatch", bad, flush=True)
-    else:
-        local = Path(fetch(ent))
-        print("downloaded", local, flush=True)
+    if ent.get("recipe"):
+        sys.exit(f"{case}: a recipe pin, which no hub repo holds, is made by no script in this tree")
+    local = Path(fetch(ent))
+    print("downloaded", local, flush=True)
 def digest(f):
     h = hashlib.sha256()
     with open(local / f, "rb") as fh:
@@ -191,44 +175,12 @@ if ok and fetched:
     staged.write_text(f"{ent['repo']} {ent['revision']} {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {local}\n")
 sys.exit(0 if ok else 1)
 EOF
-  if [ -s "$OUT/staged-$CASE" ]; then
-    read -r S_REPO S_REV S_AT S_DIR < "$OUT/staged-$CASE"
-    S_REF=${RESEARCH_RUN_ID:-$(hostname):$S_DIR}; S_BY=${RESEARCH_LANE:-pod-bootstrap}
-    C=${CUSTODY_DIR:-$(dirname "$(dirname "${RESEARCH_RUN_DIR:-/none/runs/x}")")/requests/${RESEARCH_RUN_ID:-none}/custody}
-    if [ -f "$C/cred.json" ] && (export RESEARCH_STORE_CONFIG=$C/store.toml && eval "$("$VENV/bin/verity-vllm" epoch custody-env "$C")" \
-        && "$VENV/bin/verity-vllm" records staged "$S_REPO" "$S_REV" --at "$S_AT" --ref "$S_REF" --by "$S_BY") >>"$OUT/checkpoints.log" 2>&1; then
-      log "staged $CASE at $S_AT: recorded on ckpt:$S_REPO@$S_REV"
-    else
-      log "STAGED-UNRECORDED $CASE: verity-vllm records staged $S_REPO $S_REV --at $S_AT --ref $S_REF --by $S_BY"
-    fi
-  fi
 done
 
-# ---- 4. native taps (built by the scripts the sweep already uses; VENV points them at the 3.12 environment) ----------------------
-if [ "$MODE" = gpu ]; then
-CC=$($PY -c "import torch; cc=torch.cuda.get_device_capability(0); print(f'{cc[0]}.{cc[1]}')" 2>/dev/null) || fail CUDA "torch sees no CUDA device ($($PY -c 'import torch;print(torch.__version__)' 2>&1))"
-export MAX_JOBS=${MAX_JOBS:-$(nproc)}
-VENV=$VENV FA2_TAP_HDIMS=${FA2_TAP_HDIMS:-64,96,128,256} bash verity_vllm/ops/pod_fa2_tap.sh >"$OUT/fa2_tap.log" 2>&1; grep -q '^FA2-TAP-OK' "$OUT/fa2_tap.log" || fail FA2_TAP "$(tail -2 "$OUT/fa2_tap.log")"
-log "$(grep '^FA2-TAP-OK' "$OUT/fa2_tap.log" | tail -1)"
-if [ "$CC" = "9.0" ]; then
-  VENV=$VENV bash verity_vllm/ops/pod_fa3_tap.sh >"$OUT/fa3_tap.log" 2>&1; grep -q '^FA3-TAP-OK' "$OUT/fa3_tap.log" || fail FA3_TAP "$(tail -2 "$OUT/fa3_tap.log")"
-  log "$(grep '^FA3-TAP-OK' "$OUT/fa3_tap.log" | tail -1)"
-fi
-if [ "${ROW_TAPS:-1}" = 1 ]; then       # the row taps, at their default build paths under /workspace/cp
-  VENV=$VENV FA2_TAP_ROW_GUARD=1 FA2_TAP_HDIMS=${FA2_TAP_HDIMS:-64,96,128,256} bash verity_vllm/ops/pod_fa2_tap.sh >"$OUT/fa2_tap_guarded.log" 2>&1; grep -q '^FA2-TAP-OK' "$OUT/fa2_tap_guarded.log" || fail FA2_TAP_GUARDED "$(tail -2 "$OUT/fa2_tap_guarded.log")"
-  log "$(grep '^FA2-TAP-OK' "$OUT/fa2_tap_guarded.log" | tail -1)"
-  if [ "$CC" = "9.0" ]; then
-    VENV=$VENV FA3_TAP_ROW_GUARD=1 bash verity_vllm/ops/pod_fa3_tap.sh >"$OUT/fa3_tap_guarded.log" 2>&1; grep -q '^FA3-TAP-OK' "$OUT/fa3_tap_guarded.log" || fail FA3_TAP_GUARDED "$(tail -2 "$OUT/fa3_tap_guarded.log")"
-    log "$(grep '^FA3-TAP-OK' "$OUT/fa3_tap_guarded.log" | tail -1)"
-  fi
-  VENV=$VENV bash verity_vllm/ops/pod_router_tap.sh >"$OUT/router_tap.log" 2>&1; grep -q '^ROUTER-TAP-OK' "$OUT/router_tap.log" || fail ROUTER_TAP "$(tail -2 "$OUT/router_tap.log")"
-  log "$(grep '^ROUTER-TAP-OK' "$OUT/router_tap.log" | tail -1)"
-fi
-else
-CC=""; log "cpu mode: native taps (fa2_tap, fa3_tap, row taps) skipped"
-fi
+CC=$([ "$MODE" = gpu ] && $PY -c "import torch; cc=torch.cuda.get_device_capability(0); print(f'{cc[0]}.{cc[1]}')" 2>/dev/null) \
+  || { [ "$MODE" = cpu ] || fail CUDA "torch sees no CUDA device"; }
 
-# ---- 5. readiness: prove the environment mechanically and record the identities --------------------------------------------------
+# ---- 4. readiness: prove the environment mechanically and record the identities --------------------------------------------------
 $PY - "$ROOT" "$CORE" "$OUT/readiness.json" "$CC" "$RESEARCH" "$MODE" <<'EOF' || fail READINESS "see $OUT/readiness.json"
 import hashlib, importlib, json, os, platform, subprocess, sys
 root, core, out, cc, research, mode = sys.argv[1:7]
@@ -268,16 +220,6 @@ def distributions_from_tree():
 check("distributions_from_tree", distributions_from_tree)
 check("numpy_import", lambda: __import__("numpy").__version__)
 check("no_old_tree_on_path", lambda: [p for p in sys.path if "/workspace/cp/veritor" in p or p.endswith("/vllm-poc")] == [] or (_ for _ in ()).throw(RuntimeError(str(sys.path))))
-fa2 = os.path.join(os.environ.get("FA2", "/workspace/cp/fa2"), "build/matReq/verity_fa2_matReq.so")
-def fa2_check():
-    import torch
-    torch.ops.load_library(fa2); ns = torch.ops.verity_fa2_matReq
-    return {"path": fa2, "sha256": sha(fa2), "tap_mode": int(ns.verity_tap_mode()), "hdims_mask": int(ns.verity_tap_hdims())}
-if gpu:
-    check("fa2_tap_so", fa2_check)
-if cc == "9.0":
-    fa3 = os.path.join(os.environ.get("FA2", "/workspace/cp/fa2"), "build/fa3_matReq/verity_fa3_matReq.so")
-    check("fa3_tap_so", lambda: {"path": fa3, "sha256": sha(fa3)})
 def nvsmi(q):
     if not gpu:  # cpu mode: a pod without nvidia-smi records null, it does not fail the readiness record
         try:
@@ -289,8 +231,7 @@ r["identities"] = {"python": sys.version.split()[0], "executable": sys.executabl
                    "torch": r["checks"]["torch_cuda" if gpu else "torch_cpu"].get("value"), "vllm": r["checks"]["vllm_import"].get("value"),
                    "driver": nvsmi("driver_version"), "gpu": nvsmi("name"), "cuda_home": os.environ.get("CUDA_HOME"),
                    "nvcc": subprocess.run(["bash", "-lc", "nvcc --version | tail -1"], capture_output=True, text=True).stdout.strip(),
-                   "tree": {"integration_root": root, "verity_core": core, "research": research},
-                   "native": {k: r["checks"][k].get("value") for k in ("fa2_tap_so", "fa3_tap_so") if k in r["checks"]}}
+                   "tree": {"integration_root": root, "verity_core": core, "research": research}}
 r["ok"] = all(c["ok"] for c in r["checks"].values())
 # ---- measurements: the pod's non-GPU admission resources, MEASURED at bootstrap and recorded beside the checks.  Advisory:
 # none fails the bootstrap (a slow or small pod can still compute); the launcher and the attempt's conditions read them.  Why each:

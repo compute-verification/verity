@@ -3,8 +3,7 @@
 Real vLLM V1 scheduler traces for network attestation's advice: what serving made unpredictable, step by step, under
 Poisson traffic. Plain vLLM's OpenAI server on one GPU (an RTX PRO 6000 or an H200), with the integration's
 batch-invariant eager engine (bi-eager) and FlashAttention 2 (`corpus.FA2`), or on a whole 8-GPU H200 node at TP8.
-`corpus.MODELS` lists the models: `llama32_1b` (unsloth/Llama-3.2-1B, bf16), `llama31_8b_int8`
-(`verity-int8/Llama-3.1-8B-INT8` with the int8_exact linears, `--quantization verity_int8`) and `glm53` (GLM-5.3,
+`corpus.MODELS` lists the models: `llama32_1b` (unsloth/Llama-3.2-1B, bf16) and `glm53` (GLM-5.3,
 block-FP8, at TP8 with vLLM's own kernels, at a rate given with `--rate`). A request stops on the checkpoint's
 end-of-text ids (`corpus.stop_ids`), which the corpus's meta.json records as `eos_token_ids`.
 
@@ -32,7 +31,3 @@ variables and resources. It writes each corpus to `OUT/corpus/<model>-<variant>/
 `requests.jsonl`, the corpus's `summary.json`, and a README that says what each field is (with `JOIN=0`, `join.sh` summarizes it later on a CPU node). `corpus.py`'s docstring has
 every trace, variant and subcommand, and each script's header has its command. A summarized corpus is published in the
 evidence store as `vllm-trace-corpus/v1`.
-
-For the 8B model, attention is vLLM's own, not the int8 attention: `verity_vllm.engine.int8_ops._requests` refuses a
-request whose query rows are neither its whole window nor one row. Every prefix-cache hit and every later prefill chunk is
-such a request.

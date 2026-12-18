@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from verity.site.device import gpu_card_reporting
 from verity_vllm.config import CARD_FILES, _gpu_cards, workload_file
-from verity_vllm.target_family import device_token_of_row
+from verity_vllm.engine.profiles.row_device import device_token_of_row
 
 __all__ = ["card_sku", "class_device_name", "device_name", "device_name_of_row", "fused_moe_config", "fused_moe_tile"]
 

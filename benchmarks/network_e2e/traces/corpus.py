@@ -21,8 +21,8 @@ one, with its seed and prefix-cache mode. If a request's output ids moved with t
 
 `CUT`'s traces serve honest's server and load with the carried pool's cut at every window edge
 (`verity_vllm.pipeline.cut_plugin`, configured by ``VERITY_CUT``): at each edge every running request is preempted and
-continues in the next window, hitting its own cached blocks. Each open request is held at what the server has sent of it
-(`cut_plugin.SentFeed`, a middleware inside the tick's, writes ``raw/sent.jsonl``). `compare` against ``honest`` shows
+continues in the next window, hitting its own cached blocks. Each open request is held at what the engine has emitted of
+it. `compare` against ``honest`` shows
 whether a cut moves any request's output ids, and each edge's record (``raw/cut.PID.jsonl``) holds its hold, its cut set
 and its cost.
 
@@ -39,7 +39,7 @@ TCP accept, headers and body in the API server, so that the order requests arriv
 the wire.
 
 ``--admit tick`` serves every trace of the run under the attested tick (`verity.protocols.accounting.network.prover.admission`, its
-``tick``): the server turns the network attester's scheme on by name (`verity_vllm.pipeline.scheme_plugin`), its
+``tick``; refused while no scheme plugin is in the tree): the server turns the network attester's scheme on by name, its
 `register` a general plugin beside the tracer, configured by ``VERITY_PROTOCOLS``, and its `Front` the outermost
 middleware, which writes the release headers and the watermark the server gets to its feed in ``raw/``, and each
 release and watermark end to the scheme's log there (``raw/tick.PID.jsonl``). In a `NETWORK_ATTESTER` trace they come from the
@@ -66,9 +66,6 @@ position. `MODELS`:
 * ``llama32_1b``: unsloth/Llama-3.2-1B in bf16, vLLM's own attention on FlashAttention 2 (`FA2`). On Hopper vLLM picks
   FlashAttention 3, whose tile depends on the step's longest query, so a row's attention changes with the step it is in
   even under batch invariance; FlashAttention 2's doesn't, and it is what vLLM picks below Hopper.
-* ``llama31_8b_int8``: the int8_exact linears (``--quantization verity_int8``) with vLLM's own attention on `FA2`. The
-  int8 attention (``attention_backend CUSTOM``) refuses a request whose query rows are neither its whole window nor one
-  row (`verity_vllm.engine.int8_ops._requests`), which is every prefix-cache hit and every later prefill chunk.
 * ``glm53``: GLM-5.3 (block-FP8 ``GlmMoeDsaForCausalLM``) at TP8 on an 8-GPU node, vLLM's own kernels, as the
   integration's GLM53 rows serve it (``VLLM_BATCH_INVARIANT=0``). Its rates are measured on its node, so `run` takes
   ``--rate``.
@@ -187,10 +184,6 @@ TICK_BUCKET_MS = 100
 TICK_SAT, TICK_FREE = 0.9, 1.1
 #: how long the gate waits on a released request that hasn't reached the engine, or on a silent watermark, before it goes on
 TICK_HOLD_MS = 5000
-#: `verity.protocols.accounting.network.prover.admission.FrontFeed`, the server's side of the release headers and the watermark (the network attester's or
-#: `StandIn`'s)
-TICK_MIDDLEWARE = "verity_vllm.pipeline.scheme_plugin.Front"
-CUT_MIDDLEWARE = "verity_vllm.pipeline.cut_plugin.SentFeed"
 
 
 @dataclass(frozen=True)
@@ -219,11 +212,6 @@ MODELS = {
                         "Llama-3.2-1B (G-A's LLAMA32_1B), bf16, the bi-eager engine, vLLM's own attention",
                         ("--dtype", "bfloat16", *FA2), {},
                         {"light": 4.0, "medium": 20.0, "heavy": 300.0, "chunked": 40.0, "smallkv": 10.0}),
-    # a decode step takes about 32 ms from 5 to 50 rows and whole prefills run at about 37k tokens/s
-    "llama31_8b_int8": Model("verity-int8/Llama-3.1-8B-INT8", "723d342ac443b040931242c768df342b0f6f15a7", "llama-3.1-8b-int8",
-                             "Llama-3.1-8B INT8 (int8_exact linears, `--quantization verity_int8`), the bi-eager engine, "
-                             "vLLM's own attention", ("--quantization", "verity_int8", *FA2), {"VERITY_INT8_PARTS": "linears"},
-                             {"light": 2.0, "medium": 10.0, "heavy": 100.0, "chunked": 20.0, "smallkv": 10.0}),
     "glm53": Model("zai-org/GLM-5.3", "aca966e4e02791568aa6a4ced368624b3d897f42", "glm-5.3",
                    "GLM-5.3 (the integration's GLM53, block-FP8 GlmMoeDsaForCausalLM) at TP8, eager, vLLM's own kernels "
                    "(not batch invariant)", ("--tensor-parallel-size", "8"), {"VLLM_BATCH_INVARIANT": "0"}, {}),
@@ -314,16 +302,13 @@ def plugin_site(site: Path, tick: bool = False, cut: bool = False) -> Path:
     """A directory whose .dist-info declares `vllm_adversarial_plugin.register` and `vllm_trace_plugin.register` as vLLM
     general plugins, in that order: vLLM calls them in the file's order, so the tracer wraps the adversary's `schedule`
     and records the step after the adversary has put back what it held. With `cut`, `cut_plugin.register` between them,
-    so that the tracer records the step after the cut. With `tick`, `scheme_plugin.register` too, whose gate wraps each
-    scheduler built after them, so that the tracer sees a request when the gate adds it, and adds it through the cut's
-    numbering in release order."""
+    so that the tracer records the step after the cut."""
     d = site / "verity_trace_corpus-0.0.dist-info"
     d.mkdir(parents=True, exist_ok=True)
     (d / "METADATA").write_text("Metadata-Version: 2.1\nName: verity-trace-corpus\nVersion: 0.0\n")
     (d / "entry_points.txt").write_text("[vllm.general_plugins]\nverity_adversary = vllm_adversarial_plugin:register\n" +
                                         ("verity_cut = verity_vllm.pipeline.cut_plugin:register\n" if cut else "") +
-                                        "verity_trace = vllm_trace_plugin:register\n" +
-                                        ("verity_schemes = verity_vllm.pipeline.scheme_plugin:register\n" if tick else ""))
+                                        "verity_trace = vllm_trace_plugin:register\n")
     return site
 
 
@@ -389,14 +374,13 @@ def stop(server: subprocess.Popen) -> None:
 
 
 def tick_modules():
-    """The network attester's `network.prover.admission` (the release headers and the watermark's path) and `scheme_plugin`
-    (the plugin and middleware), imported only for ``--admit tick``."""
+    """The network attester's `network.prover.admission` (the release headers and the watermark's path), imported only for
+    ``--admit tick``."""
     p = str(ROOT / "adapters/vllm")
     if p not in sys.path:
         sys.path.insert(0, p)
     from verity.protocols.accounting.network.prover import admission as network_admission
-    from verity_vllm.pipeline import scheme_plugin
-    return network_admission, scheme_plugin
+    return (network_admission,)
 
 
 async def drive(port: int, served: str, requests: list[dict], arrivals: list[float], ids: list[str], out: Path,
@@ -815,7 +799,7 @@ def run_trace(name: str, out: Path, model: Model, checkpoint: Path, requests: li
     adversary = {"VERITY_ADV_CACHE": hostile[0], "VERITY_ADV_SEED": str(hostile[1])} if hostile else {}
     if (cut := CUT.get(name)) is not None:
         raw = out / name / "raw"
-        adversary["VERITY_CUT"] = json.dumps({**cut, "log": str(raw), "feed": str(raw / "sent.jsonl")})
+        adversary["VERITY_CUT"] = json.dumps({**cut, "log": str(raw)})
     if base == "smallkv":
         server_args = [*server_args, "--kv-cache-memory-bytes", str(KV_SMALL_TOKENS * kv_bytes_per_token(checkpoint))]
     d = out / name
@@ -827,20 +811,13 @@ def run_trace(name: str, out: Path, model: Model, checkpoint: Path, requests: li
     port = free_port()
     argv = [sys.executable, "-m", "vllm.entrypoints.openai.api_server", "--model", str(checkpoint), "--served-model-name",
             model.served, "--host", "127.0.0.1", "--port", str(port), *model.args, *BASE_ARGS,
-            "--async-scheduling" if async_scheduling else "--no-async-scheduling", *server_args,
-            *(["--middleware", CUT_MIDDLEWARE] if cut is not None else []),
-            *(["--middleware", TICK_MIDDLEWARE] if tick else [])]
+            "--async-scheduling" if async_scheduling else "--no-async-scheduling", *server_args]
     engine_env = {**ENGINE_ENV, **model.env}
     env = dict(os.environ, **engine_env, **adversary, VERITY_TRACE_DIR=str(d / "raw"),
                PYTHONPATH=os.pathsep.join([str(site), str(HERE), str(ROOT / "adapters/vllm"), str(ROOT),
                                            *filter(None, [os.environ.get("PYTHONPATH")])]))
     if tick:
-        name = tick_modules()[0].scheme_name()
-        env["VERITY_PROTOCOLS"] = name
-        # the attester's admission keeps nothing across servers: its private directory is the job's scratch
-        env["VERITY_PROTOCOLS_CONFIG"] = json.dumps({"feed": str(d / "raw"), "out": str(d / "raw"),
-                                                     "private": tempfile.mkdtemp(prefix="verity-private-"), name: {
-            **{k: tick[k] for k in ("bucket_us", "sat_us", "free_us")}, "hold_ms": TICK_HOLD_MS, "log": str(d / "raw")}})
+        raise SystemExit("--admit tick: the certified tick's scheme plugin is not in this tree")
     arr = traffic.arrivals(requests, rate)
     ids = [request_id(r["i"]) for r in requests]
     cpus = cpu_plan(list(os.sched_getaffinity(0))) if delay is not None else None

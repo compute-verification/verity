@@ -13,21 +13,6 @@ directory its files go to, ``private``, the directory on the node for its files 
 - ``idle_reset``: `IdleReset`, the prefix cache emptied for a request that arrives after the scheduler has held none
   for `IDLE_RESET_S`, each reset a line of ``prefix_resets.PID.jsonl``: a load's passes each start from an empty
   cache on a server whose reset route the client can't reach (the certified tick's server answers its allow-list);
-- ``tokens``: `TokenCommit`, each window's tokens (every prompt id at its request's arrival and every sampled id) committed
-  in ``rows-sha512`` rows on a thread of its own when the window closes, its roots in ``tokens.PID.jsonl``;
-- ``boundary_rows`` (an object: ``check``, ``per_prompt``, ``per_output``, ``window_s``, ``drained``, ``inline``,
-  ``verdicts``, ``ids``): the
-  two-stage audit's boundary commitment (`verity_vllm.pipeline.boundary_windows.BoundaryWindows`), each window's finished
-  requests committed by size class as the window closes, each class's public part in ``boundary.PID.jsonl``. A class's
-  directory holds its requests' tokens and its salts, which are values: it goes under ``private``, the configuration's
-  directory for what never leaves the node (``private``/boundary/), and under ``out`` only where none is named. With
-  ``tables`` in it (``private``, ``layers``, ``capacity``, ``timeout_s``), each span's latent history tables too: rank 0
-  of Model Runner V2 reads each step's rows (`_tables_runner`) and builds each class's tables once the window assigns
-  its slots, keeping their rows and salts under the ``private`` it names, never under ``out`` or the run's directory. An
-  engine whose cache can't hold the tables' row is refused as it starts, when the runner binds its caches (`_tables_guard`).
-  With ``logits`` in it (``private``, ``timeout_s``), the logits each id of a class of ``ids`` was selected from too:
-  rank 0 of Model Runner V2 keeps each emitting request's row at its sampler (`_logits_runner`) and commits each class's
-  once the window sends it its spans, keeping their rows and salts under the ``private`` it names;
 - ``autotune``: every process reads and writes FlashInfer's autotune results (vLLM's `resolve_flashinfer_autotune_file`)
   in ``autotune_configs.json`` of vLLM's directory override (`AUTOTUNE_ENV`), whatever its config hash
   (`_autotune_file`): a replay's engine, whose hash is not the served one's, runs the tactics put there, the served
@@ -43,8 +28,6 @@ directory, /edge-K.state.pkl, beside the KV pool's salt file, `boundary.SALTS`),
 step's sampled tokens and their logprobs' bits go to ``private``/server/edges/outputs.PID.jsonl. With a tensor-parallel executor each
 rank keeps its part in its own process (`ranks_take`), copied to host memory on the ranks ``kv_copy`` names.
 
-The tick's plugin (`verity_vllm.pipeline.scheme_plugin`) is a separate entry point, loaded after this one, so its gate wraps
-the scheduler outside these.
 """
 from __future__ import annotations
 
@@ -137,58 +120,6 @@ def release_key(engine_id: str) -> tuple[str, int] | None:
     m = ENGINE_ID.match(engine_id)
     run, _, n = (m.group(1) if m else engine_id).rpartition("-")
     return (run, int(n)) if run and n.isdigit() else None
-
-
-class TokenCommit:
-    """Each window's tokens, 4 bytes each (little-endian u32) in the order the engine core saw them, committed as
-    ``rows-sha512`` rows under fresh salts (`step_rows.tensor_root`) on a thread of its own when the window
-    closes (`tick`, at the first schedule ``window_s`` after it opened, and at exit). ``sink`` gets each window's record."""
-
-    def __init__(self, window_s: float, sink: Callable[[dict], None], clock: Callable[[], float] = time.monotonic,
-                 commit: Callable[[int, bytes], bytes] | None = None) -> None:
-        self.window_s, self.sink, self.clock, self.commit = float(window_s), sink, clock, commit or rows_root
-        self.window = 0
-        self.opened = clock()
-        self.tokens: list[int] = []
-        self.jobs: queue.SimpleQueue = queue.SimpleQueue()
-        self.thread = threading.Thread(target=self._work, name="token-commit", daemon=True)
-        self.thread.start()
-
-    def prompt(self, request: Any) -> None:
-        self.tokens.extend(request.prompt_token_ids or ())
-
-    def sampled(self, outputs: Any) -> None:
-        for eco in (outputs or {}).values():
-            for o in getattr(eco, "outputs", None) or ():
-                if o.new_token_ids:
-                    self.tokens.extend(o.new_token_ids)
-
-    def tick(self) -> None:
-        if self.clock() - self.opened >= self.window_s:
-            self.close()
-
-    def close(self) -> None:
-        tokens, self.tokens = self.tokens, []
-        self.jobs.put((self.window, self.opened, self.clock(), tokens))
-        self.window += 1
-        self.opened = self.clock()
-
-    def _work(self) -> None:
-        import array
-
-        while (job := self.jobs.get()) is not None:
-            window, opened, closed, tokens = job
-            t = time.perf_counter()
-            data = array.array("I", tokens).tobytes()
-            root = self.commit(window, data)
-            self.sink({"window": window, "tokens": len(tokens), "bytes": len(data), "root": root.hex(), "open_s": opened,
-                       "close_s": closed, "hash_s": round(time.perf_counter() - t, 6)})
-
-    def stop(self) -> None:
-        if self.tokens:
-            self.close()
-        self.jobs.put(None)
-        self.thread.join()
 
 
 class ServedIds:
@@ -319,14 +250,6 @@ class RecordModes:
         self.files.append(path)
 
 
-def rows_root(window: int, data: bytes) -> bytes:
-    """``data``'s root as ``rows-sha512`` rows (`step_rows.tensor_root`) under fresh salts."""
-    from verity_vllm.commit import step_rows
-
-    entry = ["tokens", "u32", [len(data) // 4], len(data)]
-    return step_rows.tensor_root(bytes(step_rows.ID_BYTES), window, entry, data, step_rows.fresh_tensor_salts(len(data)))
-
-
 def _public(cfg: Mapping[str, Any]) -> tuple[Path, ...]:
     """The directories whose files leave the node: the serve's records and the run's own."""
     from verity_config.settings import SHARED
@@ -338,93 +261,6 @@ def _tp_rank() -> int:
     from vllm.distributed import get_tensor_model_parallel_rank
 
     return get_tensor_model_parallel_rank()
-
-
-def rank0_tables(runner: Any, cfg: Mapping[str, Any]) -> tuple[Any, Any, Any]:
-    """Rank 0's history tables on ``runner``: its step hook at the configured layers, the channel to the boundary
-    commitment and the builder that answers it on the runner's device, keeping each table's rows and salts."""
-    from verity_vllm.pipeline import boundary_tables as BT
-
-    tc, public = cfg["boundary_rows"]["tables"], _public(cfg)
-    hook = BT.StepHook(runner.model, layers=BT.layers_of(tc["layers"]))
-    keep = BT.Kept.of(tc, *public)
-    return hook, BT.Channel.of(tc, *public), BT.Builder(hook.latents, device=runner.device, keep=keep)
-
-
-def _tables_guard(initialize: Callable[..., Any], cfg: Mapping[str, Any],
-                  rank: Callable[[], int] = _tp_rank) -> Callable[..., Any]:
-    """Model Runner V2's ``initialize_kv_cache``, then, on rank 0, the history tables' guard on the caches it bound
-    (`boundary_tables.StepHook`'s: an MLA cache that doesn't hold the tables' row, a configured layer that is no MLA
-    layer). A refusal stops the engine as it starts, before it serves a request."""
-    def initialize_kv_cache(self: Any, *args: Any, **kwargs: Any) -> Any:
-        out = initialize(self, *args, **kwargs)
-        if getattr(self, "kv_caches", None) and rank() == 0:
-            from verity_vllm.pipeline import boundary_tables as BT
-
-            BT.StepHook(self.model, layers=BT.layers_of(cfg["boundary_rows"]["tables"]["layers"]))
-        return out
-    return initialize_kv_cache
-
-
-def _tables_runner(execute: Callable[..., Any], cfg: Mapping[str, Any], capturing: Callable[[], bool] | None = None,
-                   rank: Callable[[], int] = _tp_rank, start: bool = True) -> Callable[..., Any]:
-    """Model Runner V2's ``execute_model``, then, on rank 0, `boundary_tables.StepHook.after` on the step. Its tables
-    start at the first step with a KV cache outside a capture and a dummy run, as the edge's do, with the builder
-    answering the boundary commitment's channel on a thread of its own (``start``). A step whose tables can't start
-    raises, and so does every step after it: no step is served with the tables off."""
-    state: dict[str, Any] = {}
-    if capturing is None:
-        import torch
-
-        capturing = torch.cuda.is_current_stream_capturing
-
-    def execute_model(self: Any, scheduler_output: Any, *args: Any, **kwargs: Any) -> Any:
-        out = execute(self, scheduler_output, *args, **kwargs)
-        if kwargs.get("dummy_run") or not getattr(self, "kv_caches", None) or capturing():
-            return out
-        if "hook" not in state:
-            if rank() != 0:
-                state["hook"] = None
-            else:
-                hook, channel, builder = rank0_tables(self, cfg)
-                started = {"stop": channel.start(builder)} if start else {}
-                state.update(hook=hook, channel=channel, builder=builder, **started)
-        if state["hook"] is not None:
-            state["hook"].after(self, scheduler_output)
-        return out
-    execute_model.state = state  # type: ignore[attr-defined]
-    return execute_model
-
-
-def _logits_runner(execute: Callable[..., Any], cfg: Mapping[str, Any], capturing: Callable[[], bool] | None = None,
-                   rank: Callable[[], int] = _tp_rank, start: bool = True) -> Callable[..., Any]:
-    """Model Runner V2's ``execute_model``, on rank 0 with its sampler wrapped (`boundary_logits.SamplerHook`) from the
-    first step that schedules a token outside a capture and a dummy run, before that step runs: the engine's own
-    sampler runs at startup are never taken. The builder answers the boundary commitment's channel on a thread of its
-    own (``start``)."""
-    from verity_vllm.pipeline import boundary_logits as BL
-
-    state: dict[str, Any] = {}
-    if capturing is None:
-        import torch
-
-        capturing = torch.cuda.is_current_stream_capturing
-
-    def execute_model(self: Any, scheduler_output: Any, *args: Any, **kwargs: Any) -> Any:
-        if "hook" not in state and not kwargs.get("dummy_run") and getattr(self, "kv_caches", None) and not capturing() \
-                and int(getattr(scheduler_output, "total_num_scheduled_tokens", 0) or 0):
-            if rank() != 0:
-                state["hook"] = None
-            else:
-                lc, public = cfg["boundary_rows"]["logits"], _public(cfg)
-                hook = BL.SamplerHook.install(self, capturing)
-                builder = BL.Builder(hook.logits, BL.Kept.of(lc, *public))
-                channel = BL.Channel.of(lc, *public)
-                started = {"stop": channel.start(builder)} if start else {}
-                state.update(hook=hook, channel=channel, builder=builder, **started)
-        return execute(self, scheduler_output, *args, **kwargs)
-    execute_model.state = state  # type: ignore[attr-defined]
-    return execute_model
 
 
 def _kept(cfg: Mapping[str, Any], name: str) -> Path:
@@ -652,7 +488,7 @@ def ranks_take(core: Any, cfg: Mapping[str, Any], trace: Any, hooks: Any, at: li
                "requests": len(sched.requests), "running": len(sched.running), "waiting": len(sched.waiting),
                "kv": {"roots_equal": len(roots) == 1, "bytes": pool_bytes,
                       "copied_bytes": sum(r["copied_bytes"] for r in ranks),
-                      "hash_kernel_ms": max(r["hash_kernel_ms"] for r in ranks), "copy_ms": max(copied, default=None),
+                      "hash_kernel_ms": None, "copy_ms": max(copied, default=None),
                       "rank_kv_s": max(r["kv_s"] for r in ranks), "runner_s": max(r["runner_s"] for r in ranks)},
                "state_requests_bytes": len(kept["state"]["requests"]), "ranks": ranks}
         rec["pause_s"] = clock() - info["drained_t"]
@@ -745,40 +581,6 @@ def install(sched: Any, cfg: Mapping[str, Any]) -> list[Any]:
         hooks.wrap(sched, "add_request", fresh)
         hooks.wrap(sched, "update_from_output", stepped)
         done.append(idle)
-    if cfg.get("tokens"):
-        tc = TokenCommit(float(cfg.get("window_s", 600)), _lines(out / f"tokens.{pid}.jsonl"))
-
-        def add_request(orig):
-            def wrapped(request, *a, **kw):
-                tc.prompt(request)
-                return orig(request, *a, **kw)
-            return wrapped
-
-        def update_from_output(orig):
-            def wrapped(so, mro, *a, **kw):
-                outs = orig(so, mro, *a, **kw)
-                tc.sampled(outs)
-                return outs
-            return wrapped
-
-        def schedule(orig):
-            def wrapped(*a, **kw):
-                tc.tick()
-                return orig(*a, **kw)
-            return wrapped
-
-        hooks.wrap(sched, "add_request", add_request)
-        hooks.wrap(sched, "update_from_output", update_from_output)
-        hooks.wrap(sched, "schedule", schedule)
-        atexit.register(tc.stop)
-        done.append(tc)
-    if cfg.get("boundary_rows"):
-        from verity_vllm.pipeline.boundary_windows import BoundaryWindows
-
-        sink = _lines(out / f"boundary.{pid}.jsonl")
-        kept = Path(cfg["private"]) if cfg.get("private") else out
-        done.append(BoundaryWindows.of(cfg["boundary_rows"], kept / "boundary", sink, public=_public(cfg))
-                    .install(sched, hooks))
     done.append(hooks)
     return done
 
@@ -813,15 +615,6 @@ def register() -> None:
         _autotune_file(flashinfer_autotune_cache, os.environ)
     hooks = Hooks(tag="serve-tax")
     hooks.wrap(Scheduler, "__init__", lambda init: _init(init, cfg))
-    if (cfg.get("boundary_rows") or {}).get("tables"):
-        from vllm.v1.worker.gpu.model_runner import GPUModelRunner
-
-        hooks.wrap(GPUModelRunner, "initialize_kv_cache", lambda initialize: _tables_guard(initialize, cfg))
-        hooks.wrap(GPUModelRunner, "execute_model", lambda execute: _tables_runner(execute, cfg))
-    if (cfg.get("boundary_rows") or {}).get("logits"):
-        from vllm.v1.worker.gpu.model_runner import GPUModelRunner
-
-        hooks.wrap(GPUModelRunner, "execute_model", lambda execute: _logits_runner(execute, cfg))
     if cfg.get("edges_s") or cfg.get("every_s"):
         import boundary as B
         from vllm.v1.engine.core import EngineCore

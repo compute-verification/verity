@@ -1,6 +1,7 @@
 """A device's cuBLAS device pin, probed on it: the `definitions/registry/device_pins/<device>.json` a Build naming that device reads
 (`bf16_gemm_check.pinned_routes`), whose `conditions` hold a serving process on it (`bf16_gemm_check.route_departures`).  Run it on
-the device under the environment it serves in: the conditions are this process's own facts (`engine_facts_of_record`)."""
+the device under the environment it serves in (`python -m verity_vllm.pipeline.device_pin probe ...`): the conditions are
+this process's own facts (`cublas_routes.cublas_facts`)."""
 from __future__ import annotations
 
 import json
@@ -25,15 +26,14 @@ COMMANDS = {"probe": ProbeOptions}
 
 
 def probe(like: str, evidence: str) -> dict[str, Any]:
-    """This device's pin at `like`'s probed shapes: its routes (`served.probe_routes`) and the route conditions it ran under;
+    """This device's pin at `like`'s probed shapes: its routes (`cublas_routes.probe_routes`) and the route conditions it ran under;
     refused when a condition could not be read."""
-    from verity_vllm.acquire.served import probe_routes
-    from verity_vllm.check.replay.driver import engine_facts_of_record
+    from verity_vllm.pipeline.cublas_routes import cublas_facts, probe_routes
     from op_circuits.registry import bf16_gemm_check as BC
 
     shapes = [[int(v) for v in k.split(",")] for k in BC.device_pin(like)["cublas"]]
     got = probe_routes(shapes)
-    seen = engine_facts_of_record()["cublas"]
+    seen = cublas_facts()
     env = seen["env"] if isinstance(seen.get("env"), dict) else {}
     conditions = {k: seen.get(k) for k in BC.ROUTE_CONDITIONS if k != "env"} | {"env": {v: env.get(v) for v in BC.ROUTE_CONDITIONS["env"]}}
     unread = {k: v for k, v in conditions.items() if v is None or (isinstance(v, str) and v.startswith("unavailable"))}
@@ -54,3 +54,16 @@ def main(a: ProbeOptions) -> int:
 
 
 __all__ = ["COMMANDS", "main", "probe"]
+
+
+if __name__ == "__main__":
+    import argparse
+    import sys
+
+    parser = argparse.ArgumentParser(prog="python -m verity_vllm.pipeline.device_pin")
+    parser.add_argument("cmd", choices=list(COMMANDS))
+    parser.add_argument("--like", default=ROUTE_CONDITIONS["device"])
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--evidence", required=True)
+    args = parser.parse_args()
+    sys.exit(main(ProbeOptions(like=args.like, out=args.out, evidence=args.evidence)))

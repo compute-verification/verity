@@ -4,10 +4,8 @@ vLLM loads general plugins in every process it starts (the API server, the engin
 the engine core process too, where the scheduler lives, whatever the multiprocessing start method. `corpus.py` makes the
 entry point visible by writing a ``.dist-info`` beside this module on the server's PYTHONPATH.
 
-`register` reads two variables:
+`register` reads one variable:
 
-* ``VERITY_INT8_PARTS`` (``linears``): imports `verity_vllm.engine.int8_ranks`, which registers the int8_exact linear method
-  (``--quantization verity_int8``) in this process, as it does in a tensor-parallel engine's ranks.
 * ``VERITY_TRACE_DIR``: wraps `Scheduler.add_request`, `Scheduler.schedule`, `Scheduler.update_from_output` and
   `Scheduler._free_request` (the `AsyncScheduler` inherits them) so that the engine core appends to four files there,
   named with its pid:
@@ -41,7 +39,6 @@ import traceback
 from pathlib import Path
 
 TRACE_DIR = "VERITY_TRACE_DIR"
-INT8_PARTS = "VERITY_INT8_PARTS"
 _ENGINE_ID = re.compile(r"^(?:cmpl|chatcmpl)-(.+)-\d+-[0-9a-f]{8}$")
 MAX_ERRORS = 20
 
@@ -209,8 +206,6 @@ def install(cls) -> None:
 
 
 def register() -> None:
-    if os.environ.get(INT8_PARTS):
-        import verity_vllm.engine.int8_ranks  # noqa: F401  (registers what VERITY_INT8_PARTS names, on import)
     if os.environ.get(TRACE_DIR):
         from vllm.v1.core.sched.scheduler import Scheduler
         install(Scheduler)

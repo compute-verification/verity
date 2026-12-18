@@ -32,9 +32,8 @@ from typing import Any, Literal
 
 import numpy as np
 
-from verity_vllm.commit import challenge as CH
 from verity_vllm.config import option
-from verity_vllm.pipeline.cli import write
+from verity_vllm.log import write
 
 __all__ = ["COMMANDS", "main"]
 
@@ -75,7 +74,7 @@ def thread_lane(v: int, V: int, S: int, spt: int, block: int = 8192) -> int:
 
 
 def gen_random(seed: int, V: int) -> np.ndarray:
-    g = CH.generator(seed)
+    g = np.random.default_rng(seed)
     return bf16_round((g.standard_normal(V) * 3.0).astype(f32))
 
 
@@ -83,7 +82,7 @@ def gen_ties(seed: int, V: int, S: int, k: int, keep_frac: float, head: int = 8,
     """Row with `k` identical plateau logits at lanes spread over the S slices (+ boundary pairs), and the p that puts the top-p
     boundary `keep_frac` of the way into the plateau.  `group_bias` (0/1) puts every plateau lane on a thread of that Z group."""
     from op_circuits.registry.topp_geometry import spt_for
-    g = CH.generator(seed)
+    g = np.random.default_rng(seed)
     x = (g.standard_normal(V) * 1.0 - 6.0).astype(f32)             # tail: small mass
     slice_len = (V + S - 1) // S
     spt = spt_for(V, S)

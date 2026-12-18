@@ -32,7 +32,7 @@ from verity_vllm.engine.profiles.dense_generic import pinned_hf_config
 from verity_vllm.config import row_world, stored_workloads
 from verity_vllm.engine.profiles.devices import class_device_name
 from verity_vllm.errors import Refused
-from verity_vllm.target_family import device_token_of_row
+from verity_vllm.engine.profiles.row_device import device_token_of_row
 
 
 @cache

@@ -24,7 +24,7 @@ from verity_vllm.engine import env as engine_env
 from verity_vllm.engine import handle, served
 from verity_vllm.log import init_logger
 
-__all__ = ["Engine", "build_engine", "hooked", "refuse_async", "flash_attn_versions", "register_int8_parts", "resolved_async_scheduling",
+__all__ = ["Engine", "build_engine", "hooked", "refuse_async", "flash_attn_versions", "resolved_async_scheduling",
            "target_mismatches"]
 
 logger = init_logger(__name__)
@@ -51,8 +51,6 @@ class Engine:
     target: Any = None   # the declared `TargetProfile` the engine was built under (None = none declared: vLLM's own selection)
     execution: str | None = None   # the workload's declared execution label the engine was built FOR (bi-eager / bi-compiled / ...), None = undeclared
     effective: dict | None = None  # the execution the built engine actually realises (effective_execution_doc), None before LLM()
-    rope_cache: dict | None = None  # the fused rope and KV-cache write installed at the build (`rope_cache`), None when none
-    fused_producers: dict | None = None  # the int8 linears' fused producers installed at the build (`int8_producers`), None when none
     admission: Any = None  # the admission hook on the in-process scheduler (`hooked`), its steps' one emitter; None when the core is elsewhere
     exchange: Any = None  # the exchange this build answered (`messages.build`), which its callers put in scope (`messages.using`)
 
@@ -166,14 +164,6 @@ def parse_engine_args(items: list[str] | None) -> dict[str, Any]:
 prepare_compiled_process_cache = engine_env.prepare_compiled_process_cache
 
 
-def register_int8_parts(target: Any) -> None:
-    """Register what the target's `int8_exact` serves in vLLM's own registries, in this process, before vLLM resolves its config:
-    the int8 linear method (`quantization`) and the int8 attention backend (the CUSTOM slot); a tensor-parallel engine's ranks
-    register them from the environment (`engine.int8_ranks`)."""
-    from verity_vllm.engine import int8_ranks
-    int8_ranks.register(getattr(target, "int8_parts", ()))
-
-
 def engine_kwargs_for(checkpoints: str | Path = "manifests/checkpoints.json", *, max_num_seqs: int = 8, case: str = CASE,
                       engine_args: dict[str, Any] | None = None, target: Any = None, execution: str | None = None,
                       env: dict[str, str] | None = None) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
@@ -195,7 +185,6 @@ def engine_kwargs_for(checkpoints: str | Path = "manifests/checkpoints.json", *,
     if env:
         env_flags.update(engine_env.apply_target(env))
     env_flags = {**prof.apply_env(), **env_flags}
-    register_int8_parts(target)
     cp = prof.checkpoint_for(case, checkpoints)
     want_eager = served.execution(execution)[0]["enforce_eager"]
     kw = prof.engine_kwargs(cp, replay=False, seed=prof.ENGINE_SEED, enforce_eager=want_eager)
@@ -220,23 +209,16 @@ def engine_kwargs_for(checkpoints: str | Path = "manifests/checkpoints.json", *,
 
 
 def hooked(make: Callable[[], T]) -> tuple[T, Any, Callable[[], None]]:
-    """``make()``, a vLLM engine, built with the memory hook on (`kv_blocks.attach`) and, where its engine core is in this
-    process, the admission hook (`admission.install`) on its scheduler: the one emitter of its steps, which the memory
-    hook's events are stamped by.  Returns the engine, the admission hook (None for a core in another process, whose
-    process's plugin puts it on) and the removal of both."""
-    from verity_vllm.engine import admission, kv_blocks
-    detach = kv_blocks.attach()
-    try:
-        llm = make()
-        hook = admission.install(handle.scheduler(llm)) if handle.core_in_process(llm) else None
-    except BaseException:
-        detach()
-        raise
+    """``make()``, a vLLM engine, built with, where its engine core is in this process, the admission hook
+    (`admission.install`) on its scheduler: the one emitter of its steps.  Returns the engine, the admission hook (None for a
+    core in another process, whose process's plugin puts it on) and its removal."""
+    from verity_vllm.engine import admission
+    llm = make()
+    hook = admission.install(handle.scheduler(llm)) if handle.core_in_process(llm) else None
 
     def off() -> None:
         if hook is not None:
             hook.uninstall()
-        detach()
     return llm, hook, off
 
 
@@ -302,16 +284,6 @@ def build_engine(checkpoints: str | Path = "manifests/checkpoints.json", *, max_
         bad = target_mismatches(eng)
         if bad:
             raise RuntimeError("engine does not realise the declared TargetProfile: " + "; ".join(bad))
-    if model is not None:  # the fused rope patches the in-process model's layers; a tensor-parallel world's are in its ranks
-        from verity_vllm.engine import rope_cache
-        eng.rope_cache = rope_cache.install(model)
-        if eng.rope_cache is not None:
-            logger.info("%s: %s", rope_cache.ENV, json.dumps(eng.rope_cache))
-    if model is not None:  # as the fused rope: the producers are patched on the in-process model's layers
-        from verity_vllm.engine import int8_producers
-        eng.fused_producers = int8_producers.install(model)
-        if eng.fused_producers is not None:
-            logger.info("%s: %s", int8_producers.ENV, json.dumps(eng.fused_producers))
     return eng
 
 
