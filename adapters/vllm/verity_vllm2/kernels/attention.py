@@ -43,8 +43,9 @@ K_SCALE = 1.0
 CACHE_BITS = 8
 TILE_KV = 128
 """The TRT-LLM-gen kernels' key tile."""
+MAX_LOGITS_MB = "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB"
 MAX_LOGITS = 512 * 1024 * 1024 // 4
-"""vLLM's indexer logits budget in f32 words (`VLLM_SPARSE_INDEXER_MAX_LOGITS_MB`, 512 MiB by default)."""
+"""vLLM's indexer logits budget in f32 words: `MAX_LOGITS_MB` unset, 512 MiB."""
 TOPK_PIN = "canonical-dsa-topk"
 """The serving pin that replaces vLLM's top-k selectors, which place a row past top-k keys by atomics, with selectors
 that write its top-k set in ascending index order."""
@@ -184,6 +185,8 @@ class SparseMlaIndexer:
     PINS: ClassVar[tuple[str, ...]] = (TOPK_PIN,)
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        if MAX_LOGITS_MB in configuration.environment:
+            raise Refused("no-kernel", f"layer {shape.layer}: {MAX_LOGITS_MB} is set; the plan splits at its default")
         a = sparse_mla(model, shape, configuration)
         ix = a.indexer
         rows = split(shape, configuration, ix.topk)

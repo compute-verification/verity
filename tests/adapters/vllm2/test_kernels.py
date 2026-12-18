@@ -24,12 +24,13 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 OLD = set(json.loads((FIXTURES / "kernels.json").read_text()))
 
 
-def plan(world: int = 8, layers: int | None = None):
+def plan(world: int = 8, layers: int | None = None, environment: dict[str, str] | None = None):
     data = (FIXTURES / "configs" / "GLM53.config.json").read_bytes()
     if layers is not None:
         data = json.dumps(json.loads(data) | {"num_hidden_layers": layers}).encode()
     c = load("glm53-fp8-b300-tp8-mtp5")
-    c = dataclasses.replace(c, world=world, capture_sizes=(), checkpoint=dataclasses.replace(
+    c = dataclasses.replace(c, world=world, capture_sizes=(), environment={**c.environment, **(environment or {})},
+                            checkpoint=dataclasses.replace(
         c.checkpoint, config_sha512=hashlib.sha512(data).hexdigest()))
     models = tuple(describe(data, c.checkpoint, c.world, r) for r in range(c.world))
     requests = {r: A.Arrive(request=r, before_step=0, prompt_tokens=64, sampling=A.Sampling.GREEDY, seed=None)
@@ -90,3 +91,8 @@ def test_a_route_kind_no_kernel_lifts_is_refused(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(single.bf16_gemm_check, "default_cublas_route", lambda *a: ("streamk", {}))
     with pytest.raises(Refused, match="no-kernel: cuBLAS linear: route kind 'streamk'"):
         single.cublas_route("linear", NS(launch_tokens=1), load("glm53-fp8-b300-tp8-mtp5"), 1, 1)  # type: ignore[arg-type]
+
+
+def test_an_indexer_budget_the_configuration_changes_is_refused() -> None:
+    with pytest.raises(Refused, match="no-kernel: layer 0: VLLM_SPARSE_INDEXER_MAX_LOGITS_MB is set"):
+        plan(layers=1, environment={"VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "1024"})
