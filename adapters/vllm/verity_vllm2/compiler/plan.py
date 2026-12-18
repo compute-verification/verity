@@ -31,13 +31,24 @@ class Slice:
 
 
 @dataclass(frozen=True, kw_only=True)
+class Columns:
+    """Within each row, ``count`` runs of ``width`` elements, ``stride`` apart, from element ``offset``."""
+
+    offset: int
+    width: int
+    stride: int
+    count: int
+
+
+@dataclass(frozen=True, kw_only=True)
 class Output:
-    """Output port ``port`` of call ``call``, or its rows ``rows``; the call may be another rank's or an earlier step's
-    of the same replay block."""
+    """Output port ``port`` of call ``call``, whole or its ``rows`` and ``columns``; the call may be another rank's or
+    an earlier step's of the same replay block."""
 
     call: CallId
     port: str
     rows: Slice | None
+    columns: Columns | None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -100,12 +111,13 @@ class Planned:
 @dataclass(frozen=True, kw_only=True)
 class StepPlan:
     """Step ``step``'s launches, ``launches[rank]`` in the order that rank's engine makes them, in replay block
-    ``replay_block``; ``emits[request]`` is the output that holds the tokens the step emits for that request."""
+    ``replay_block``; ``emits[request]`` are the target's tokens at that request's logits rows, of which the step emits
+    the first ``accepted`` + 1."""
 
     step: int
     replay_block: int
     launches: tuple[tuple[Planned, ...], ...]
-    emits: Mapping[int, Output]
+    emits: Mapping[int, tuple[Output, ...]]
 
 
 def plan_step(dispatch: Dispatch, models: Sequence[Model], requests: Mapping[int, Arrive], step: Step,

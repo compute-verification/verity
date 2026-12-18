@@ -10,6 +10,7 @@ from typing import Protocol
 from verity.circuits.defs import FunctionDefinition, StaticValue
 
 from ..advice import Span
+from ..configuration import Configuration
 from ..model.describe import Model
 
 
@@ -97,12 +98,28 @@ class Signature:
 
 
 @dataclass(frozen=True, kw_only=True)
+class Operand:
+    """An operation's input or output by its name in `OPERANDS`, which the plan wires between operations."""
+
+    name: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class Parameter:
+    """The parameter ``name`` of the module the operation runs at (``weight``, ``weight_scale_inv``, ``bias``): read
+    from the registered weights."""
+
+    name: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class Arg:
-    """Where a port's value sits in its launch: the argument ``argument``, laid out by ``view``."""
+    """Where a port's value sits in its launch: the argument ``argument``, laid out by ``view``, holding ``holds``."""
 
     argument: str
     rows: Rows
     view: ViewRule
+    holds: Operand | Parameter
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -117,12 +134,14 @@ class Wired:
 
 @dataclass(frozen=True, kw_only=True)
 class Call:
-    """One call of an op circuit's Definition, bound at ``statics``, with where each port's value sits."""
+    """One call of an op circuit's Definition, bound at ``statics``, with where each port's value sits; ``rows`` are
+    the launch's rows (tokens, from 0) it computes, None for a call over whole values."""
 
     definition: FunctionDefinition
     statics: Mapping[str, StaticValue]
     inputs: Mapping[str, Arg | Wired]
     outputs: Mapping[str, Arg]
+    rows: range | None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -133,17 +152,20 @@ class Launch:
 
 @dataclass(frozen=True, kw_only=True)
 class Shape:
-    """All a kernel sees of one step: the ``spans`` it computes at ``layer`` (None outside the layers), launched at
-    ``launch_tokens`` tokens, in draft pass ``draft_pass`` (0 for the step's first pass)."""
+    """All a kernel sees of one step: the ``spans`` it computes at ``layer`` (None outside the layers; the draft layer
+    is ``len(model.layers)``), launched at ``launch_tokens`` tokens, in draft pass ``draft_pass`` (0 for the step's
+    first pass), at vLLM's module ``module`` (its full name), ``features`` its (input, output) widths at the rank."""
 
     layer: int | None
     spans: tuple[Span, ...]
     launch_tokens: int
     draft_pass: int
+    module: str
+    features: tuple[int, int]
 
 
 class Kernel(Protocol):
-    def launches(self, shape: Shape, model: Model) -> tuple[Launch, ...]:
+    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         """The launches, in order, that compute this kernel's operation at ``shape``. Refused ``no-kernel`` where the
         shape or the layer is not one it computes."""
         ...
@@ -159,5 +181,5 @@ class Single:
     inputs: Mapping[str, Arg]
     outputs: Mapping[str, Arg]
 
-    def launches(self, shape: Shape, model: Model) -> tuple[Launch, ...]:
+    def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         raise NotImplementedError

@@ -41,9 +41,9 @@ RECORDS: list[A.Record] = [
     A.Arrive(request=1, before_step=1, prompt_tokens=8, sampling=A.Sampling.RANDOM, seed=3),
     A.Arrive(request=2, before_step=1, prompt_tokens=8, sampling=A.Sampling.GREEDY, seed=0),
     A.Boundary(boundary=0, before_step=0),
-    A.Step(step=0, spans=(A.Span(request=0, start=0, length=40),), cached={}, preempted=(), launch_tokens=42),
+    A.Step(step=0, spans=(A.Span(request=0, start=0, length=40),), cached={}, preempted=(), launch_tokens=42, accepted={}),
     A.Step(step=1, spans=(A.Span(request=0, start=40, length=6), A.Span(request=1, start=16, length=8)),
-           cached={1: 16}, preempted=(2,), launch_tokens=18),
+           cached={1: 16}, preempted=(2,), launch_tokens=18, accepted={0: 3}),
     A.Finish(request=0, after_step=1, reason="length"),
     A.Close(before_step=2),
 ]

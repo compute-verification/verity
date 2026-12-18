@@ -76,13 +76,15 @@ class Span:
 @dataclass(frozen=True, kw_only=True)
 class Step:
     """One engine step: ``spans`` in the model runner's order, ``cached`` each request's positions taken from the
-    prefix cache, ``preempted`` the requests it evicts, ``launch_tokens`` the token count it is launched at."""
+    prefix cache, ``preempted`` the requests it evicts, ``launch_tokens`` the token count it is launched at, and
+    ``accepted`` the draft tokens the step accepted of each span that verifies drafts."""
 
     step: int
     spans: tuple[Span, ...]
     cached: Mapping[int, int]
     preempted: tuple[int, ...]
     launch_tokens: int
+    accepted: Mapping[int, int]
 
 
 @dataclass(frozen=True, kw_only=True)
