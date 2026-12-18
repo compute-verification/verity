@@ -1,6 +1,4 @@
 {
-  "rule": "P3 (one evaluator interface, one challenge derivation)",
-  "entries": [
-    {"file": "verity_vllm/definitions/numerics/twins.py", "kind": "rng", "symbol": "admit", "detail": "numpy.random.default_rng"}
-  ]
+  "rule": "P3 (one evaluator interface, no challenge randomness in the adapter)",
+  "entries": []
 }

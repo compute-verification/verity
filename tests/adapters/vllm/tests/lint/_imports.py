@@ -39,13 +39,6 @@ OPTIONAL: tuple[str, ...] = ()
 #: the packages whose modules are graph nodes
 LIBRARY_PACKAGES = ("verity_vllm",)
 
-#: The replay drivers (check/replay/) and the determinism value checks.
-VALUE_CHECK_MODULES = tuple(f"verity_vllm.{m}" for m in (
-    "check.replay", "check.oracle_compare", "check.match_oracle", "check.producers"))
-
-#: The verdict's names.
-VERDICT_MODULES = ("verity_vllm.check.verdict_names",)
-
 
 def layer_of(module: str) -> str:
     parts = module.split(".")
