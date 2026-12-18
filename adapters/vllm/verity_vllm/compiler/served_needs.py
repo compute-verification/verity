@@ -282,11 +282,34 @@ class ServedNeeds:
         return [self._bind(f, **{k: v for k, v in given.items() if k in f.statics})
                 for f in tuple(dispatch.resolve(c) for c in row.calls) or (fns[variant],)]
 
+    def _call(self, operation: str, fmt: str, **statics: object) -> Need:
+        """The target's one call of ``operation`` on ``fmt`` at ``statics`` (`_served`), or the refusal naming it."""
+        need, = self._served(operation, fmt, 0, **statics)
+        return need
+
     def _sparse_mla(self, T: int, NS: int | None) -> Need:
         a = self._mla()
-        need, = self._served("attention.sparse_mla", "fp8_kv", 0, T=T, **({} if NS is None else {"NS": NS}), NH=a.NH, DR=a.R, DV=a.KVL,
-                             SCALE=a.scale, OSCALE=MLA_K_SCALE)
-        return need
+        return self._call("attention.sparse_mla", "fp8_kv", T=T, **({} if NS is None else {"NS": NS}), NH=a.NH, DR=a.R, DV=a.KVL,
+                          SCALE=a.scale, OSCALE=MLA_K_SCALE)
+
+    def _latent(self) -> Need:
+        """The latent cache row of a token, in the target's cache layout."""
+        a = self._mla()
+        return self._call("attention.latent_cache", "fp8_kv", KVL=a.KVL, R=a.R, EPS=self.EPS)
+
+    def _mqa_q(self) -> Need:
+        """The decode query's quantisation for the target's sparse MLA."""
+        a = self._mla()
+        return self._call("attention.query_quant", "fp8_kv", NH=a.NH, NOPE=a.KVL, R=a.R, SCALE=Q_SCALE)
+
+    def _index_q(self) -> Need:
+        """The indexer query's quantisation and head weights."""
+        a = self._mla()
+        return self._call("indexer.query_quant", "fp8", H=a.indexer.heads, D=a.indexer.dim, ROPE=a.R)
+
+    def _routed_quant(self) -> Need:
+        """The routed experts' input quantisation."""
+        return self._call("moe_experts.input_quant", "fp8_block128", K=self.H, G=128)
 
     def _ragged_mha(self, C: int, T: int) -> Need:
         """The ragged MHA of a prefill row over its first T new rows, or with C context rows over them and its context."""
@@ -464,19 +487,17 @@ class ServedNeeds:
         """A layer's sparse latent attention over pass ``p`` but each row's own calls: the projections at its launch, the latent
         row, the query and the indexer's projections of each row, the absorbed values of the rows sparse MLA reads, and its dense
         prefills' calls of the pass's rows."""
-        from op_circuits.registry import dsa, dsa_ds_mla, dsa_e4m3
+        from op_circuits.registry import dsa
         from op_circuits.registry.dsa_norm import DsaRMSNorm
         a, M, n = self._mla(), p.M, p.n
         NH, KVL, R, ix = a.NH, a.KVL, a.R, a.indexer
         out = [*self._linear(M, self.H, a.QL + KVL + R), *self._linear(M, a.QL, NH * (a.NOPE + R)), *self._linear(M, NH * a.VH, self.H),
                (self._kind("batched_gemm", B=NH, K=a.NOPE, N=KVL, DOT=self.dot), M),
-               (self._bind(DsaRMSNorm, N=a.QL, EPS=self.EPS), n), (self._bind(dsa_ds_mla.DsaLatentRowFp8, KVL=KVL, R=R, EPS=self.EPS), n),
-               (self._bind(dsa_e4m3.DsaMqaQCuteDsl, NH=NH, NOPE=KVL, R=R, SCALE=Q_SCALE), n),
+               (self._bind(DsaRMSNorm, N=a.QL, EPS=self.EPS), n), (self._latent(), n), (self._mqa_q(), n),
                (self._kind("batched_gemm", B=NH, K=KVL, N=a.VH, DOT=self.dot), len(p.sparse))]
         if indexer:
             out += [*self._linear(M, a.QL, ix.heads * ix.dim), *self._linear(M, self.H, ix.dim + ix.heads, "bf16"),
-                    (self._bind(dsa.DsaIndexerKRow, D=ix.dim, ROPE=R, EPS=INDEXER_K_EPS), n),
-                    (self._bind(dsa_e4m3.DsaIndexerQCuteDsl, H=ix.heads, D=ix.dim, ROPE=R), n)]
+                    (self._bind(dsa.DsaIndexerKRow, D=ix.dim, ROPE=R, EPS=INDEXER_K_EPS), n), (self._index_q(), n)]
         return out + self._dense(p) if p.dense else out
 
     def _mla(self) -> SparseMLA:
@@ -501,13 +522,12 @@ class ServedNeeds:
     def _logits(self, T: int) -> Need:
         """The target's indexer logits of one query over T keys."""
         ix = self._mla().indexer
-        need, = self._served("indexer.logits", "fp8", 0, N=T, H=ix.heads, D=ix.dim)
-        return need
+        return self._call("indexer.logits", "fp8", N=T, H=ix.heads, D=ix.dim)
 
     def _sparse(self, keys: tuple[int | range, ...], *, indexer: bool) -> list[tuple[Need, int]]:
         """The TRT-LLM-gen sparse MLA of rows of ``keys`` keys each (a range of the counts a row may have where the advice does not
-        state it), at the launch's CTA bound for that many rows, each row past TOPK reading its selected rows through the
-        concentrator."""
+        state it), at the launch's CTA bound for that many rows, each row past TOPK reading its selected rows of the target's cache
+        through the concentrator; where the target has no such row, its refusal alone."""
         from op_circuits.registry import dsa_topk_mask
         if not keys:
             return []
@@ -523,7 +543,7 @@ class ServedNeeds:
                 N = long_row_keys(T, TOPK) if T > TOPK else 0
                 rows = (self._bind(dsa_topk_mask.DsaButterflyRowsPad, T=T, N=N, K=TOPK, W=W, E=CACHE_BITS) if T < N else
                         self._bind(dsa_topk_mask.DsaButterflyRows, N=N, K=TOPK, W=W, E=CACHE_BITS),) if N else ()
-                calls = memo[T] = (*rows, self._sparse_mla(min(T, TOPK), NS))
+                calls = memo[T] = (*(rows if row else ()), self._sparse_mla(min(T, TOPK), NS))
             out += [(nd, 1) for nd in calls]
         return out
 
@@ -533,17 +553,13 @@ class ServedNeeds:
         context its rows read back from the fp8 cache; beside them the other rows' absorbed query and its quantization
         (`patterns.dsa_decode_quant.DsaDecodeConcatQuant`)."""
         from op_circuits.registry.boolean_rope import RoPEHeadGptJV2
-        from op_circuits.registry.fp8_static import (
-            Fp8KvDequantRow,
-            Fp8StaticQuantCudaRow,
-        )
         a, S = self._mla(), len(p.sparse)
         NH, KVL, R = a.NH, a.KVL, a.R
         out = [(self._bind(RoPEHeadGptJV2, D=R), NH * p.n), *self._linear(sum(rows for _, rows in p.dense), KVL, NH * (a.NOPE + a.VH)),
-               (self._bind(Fp8KvDequantRow, N=KVL + R), sum(C for C, _ in p.dense))]
+               (self._call("attention.cache_dequant", "fp8_kv", N=KVL + R), sum(C for C, _ in p.dense))]
         if S:
             out += [(self._kind("batched_gemm", B=NH, K=a.NOPE, N=KVL, DOT=self.dot), S),
-                    (self._bind(Fp8StaticQuantCudaRow, N=NH * (KVL + R)), S)]
+                    (self._call("attention.decode_quant", "fp8_kv", N=NH * (KVL + R)), S)]
         return out
 
     def _ragged(self, dense: tuple[tuple[int, int], ...]) -> list[tuple[Need, int]]:
@@ -644,15 +660,12 @@ class ServedNeeds:
     def _routed(self) -> Need:
         """The target's routed experts of a block-FP8 MoE."""
         e = self._moe_block()
-        need, = self._served("moe_experts", "fp8_block128", 0, E=e.E, TOPK=e.topk, SCALE=e.scale, H=self.H, I=e.width)
-        return need
+        return self._call("moe_experts", "fp8_block128", E=e.E, TOPK=e.topk, SCALE=e.scale, H=self.H, I=e.width)
 
     def _moe(self, M: int) -> list[tuple[Need, int]]:
         from op_circuits.registry import b1
-        from op_circuits.registry import deepgemm as DG
         e = self._moe_block()
-        return [(self._router(M), M), (self._routed(), M),
-                (self._bind(DG.Fp8GroupQuantUe8m0, K=self.H, G=128), M), *self._fp8_linear(M, self.H, 2 * e.width),
+        return [(self._router(M), M), (self._routed(), M), (self._routed_quant(), M), *self._fp8_linear(M, self.H, 2 * e.width),
                 (self._kind("silu_mul", I=e.width), M), *self._fp8_linear(M, e.width, self.H), (self._bind(b1.ResidualAdd, N=self.H), M)]
 
     def _mlp(self, M: int) -> list[tuple[Need, int]]:
