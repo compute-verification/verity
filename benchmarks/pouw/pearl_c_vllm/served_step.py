@@ -35,7 +35,6 @@ import bisect
 import contextlib
 import functools
 import json
-import os
 import statistics
 import sys
 import time
@@ -140,27 +139,7 @@ def undeclared(entries) -> str | None:
 
 
 def _engine(spec_name: str, arm_id: str):
-    from verity_bench.vllm.arms import resolve_arms
-    from verity_bench.vllm.presets import load_spec, resolve_spec, served
-    from verity_bench.vllm.engine import _VllmEngine, arm_execution
-    from verity_vllm.engine.env import INDUCTOR_DIR_MARK
-    spec = load_spec(spec_name)
-    preset, eager = served(resolve_spec(spec_name).preset, spec.eager)
-    names = list(spec.arms) + ([arm_id] if arm_id not in spec.arms else [])
-    arms = resolve_arms(names, spec.arm_modules, {k: v for k, v in spec.arm_settings.items() if k in names})
-    arm = next(x for x in arms if x.id == arm_id)
-    if why := undeclared(arm.protocols):
-        raise SystemExit(f"served_step.py: {why}")
-    if settings.PEARLC_CHALLENGER_GATE and "pearl-plus" in arm.protocols:
-        raise SystemExit("served_step.py: PEARLC_CHALLENGER_GATE is set, but an engine attaches Pearl+ with its coins "
-                         "in-process and no challenger gate; unset it here, or serve a live session with served_passes.py serve")
-    preset, eager = arm_execution(arm, preset, eager)
-    if preset.engine_settings.get("serving_defaults") and not settings.get(INDUCTOR_DIR_MARK):
-        import tempfile
-        os.environ["TORCHINDUCTOR_CACHE_DIR"] = tempfile.mkdtemp(prefix="served_step_inductor_")
-        os.environ[INDUCTOR_DIR_MARK] = "1"
-    _patch_pearl()
-    return spec, arm, _VllmEngine(arm, preset, False, eager)
+    raise SystemExit("the served engine was the harness's verity_bench.vllm.engine, which went with the old vLLM adapter")
 
 
 def run(a) -> int:
