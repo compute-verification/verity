@@ -45,7 +45,6 @@ ALLOWED = {
     "benchmarks/pous/p2_v1/scale.py": "memory-accounting: P2's store held beside a stock vllm.LLM serving",
     **dict.fromkeys(("benchmarks/poub_session/engine.py", "benchmarks/poub_session/serve.py"),
                     "memory-accounting: an in-process LLMEngine under PoUB's binder"),
-    "benchmarks/network_traces/record.py": "network-accounting: per-token timing of served requests (SamplingParams)",
     # the stock kernels a benchmark times or gates against
     **dict.fromkeys(("benchmarks/kernels/exactlin/kbench.py", "benchmarks/kernels/exactlin/kgate.py",
                      "benchmarks/kernels/exactlin/ksweep.py"),
