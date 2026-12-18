@@ -22,6 +22,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from verity.circuits.defs import bind
+from verity_vllm.dispatch import dispatch
 from verity_vllm.dispatch.devices import fused_moe_tile
 
 from .dsa_net import Net, Unexpressible, _arr_shape, kind
@@ -141,9 +142,9 @@ class StepNeeds:
 
     def _fp8_linear(self, M: int, w: tuple[int, str], n: int) -> list[tuple[Need, int]]:
         N, K = self._shape[w]
-        if self.net.route("fp8_block_linear") == "deepgemm_mxf8":
-            from op_circuits.registry import deepgemm as DG
-            return [(self.bound(DG.Fp8GroupQuantUe8m0Byte, K=K), n), (self.bound(DG.ScaledMmMxf8Rows, K=K, N=N), n)]
+        if (row := self.net.row("fp8_block_linear")).calls:
+            quant, mm = (dispatch.resolve(c) for c in row.calls)
+            return [(self.bound(quant, K=K), n), (self.bound(mm, K=K, N=N), n)]
         return [(self.kind("flashinfer_fp8_linear" if M < 32 else "deepgemm_fp8_linear", K=K, N=N), n)]
 
     def _sparse_mla(self, batch: list[int]) -> Any:
@@ -152,24 +153,19 @@ class StepNeeds:
         from verity_vllm.dispatch.dsa import FA3_SPARSE_GEOMETRY
         C = self.C
         KVL, R, NH, TOPK, scale = int(C["KV_LORA"]), int(C["QK_ROPE"]), int(C["NH"]), self.index_topk, float(C["ATTN_SCALE"])
-        if self.net.route("sparse_mla") == "trtllm_gen":
-            from op_circuits.registry.sparse_mla_trtllm import (
-                SparseMlaTrtllm,
-                ctas_kv,
-            )
-            from verity_vllm.dispatch.dsa import SPARSE_MLA_TRTLLM
+        if (row := self.net.row("sparse_mla")).variants:
+            from op_circuits.registry.sparse_mla_trtllm import ctas_kv
+            (fn,), pins = dispatch.kernel(row)[0], dispatch.pinned(row)
             NS = ctas_kv(len(batch), sms=int(self.tp.num_sms), heads=NH, max_seq_len=TOPK, top_k=TOPK, dim_v=KVL) if batch else 1
-            return lambda T: self.bound(SparseMlaTrtllm, T=T, NS=NS, **{**SPARSE_MLA_TRTLLM, "SCALE": scale})
+            return lambda T: self.bound(fn, T=T, NS=NS, **{**pins, "SCALE": scale})
         G = FA3_SPARSE_GEOMETRY[(R, KVL)]
         splits = dict(zip(batch, launch_num_splits(batch, int(self.tp.num_sms), TOPK, 0))) if batch else {}
         return lambda T: self.kind("sparse_mla_split", T=T, NS=splits[T], NH=NH, DR=R, DV=KVL, BN=G["BN"], DOT=G["DOT"], INV=G["INV"],
                                    SM_SCALE=scale)
 
     def _mqa_logits(self, N: int, H: int, D: int) -> Need:
-        if self.net.route("dsa_mqa_logits") == "deepgemm_blackwell":
-            from op_circuits.registry import dsa as DSA
-            return self.bound(DSA.DsaMqaLogitsBlackwell, N=N, H=H, D=D)
-        return self.kind("dsa_mqa_logits", N=N, H=H, D=D)
+        (fn,), _ = dispatch.kernel(self.net.row("dsa_mqa_logits"))
+        return self.bound(fn, N=N, H=H, D=D)
 
     def _cublas(self, M: int, w: object, f32: bool = False) -> Need:
         from op_circuits.registry.bf16_gemm_check import (

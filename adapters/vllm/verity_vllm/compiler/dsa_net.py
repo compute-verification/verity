@@ -189,6 +189,12 @@ class Net:
             _refuse(why)
         return str(self.kernels[launch])
 
+    def row(self, launch: str) -> Any:
+        """The target's dispatch row for `launch`, the one `route` names."""
+        from verity_vllm.dispatch import targets as TG
+        self.route(launch)
+        return TG.served_row(self.tp, launch)
+
     def _kv_layout_facts(self) -> list[str]:
         """What of an `fp8_ds_mla` cache (`phi.STATED_KV_LAYOUT`) the calls `_Model.attention` writes over it do not hold: its rows
         are the DsaLatentRowDsMla split of a latent of 512 and a rope of 64 (`DsaLatentRowDsMla_v1`, `Fp8DsMlaUpconvertRow_v1`), and
