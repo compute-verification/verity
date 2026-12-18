@@ -218,7 +218,7 @@ def test_an_epoch_goes_through_the_four_steps(adapter, tmp_path: Path) -> None:
     again = E.through(A.Adapter(tmp_path, adapter.phi, tmp_path / "checkpoint"), b"\1" * 32, 2, 5, lambda o: None)
     assert again["stage_one"]["sampled"] != [] and again["stage_one_commit"]["root"] != one["root"]
     assert "no second engine" in again["stage_two"][0]["refused"] and again["passed"] is False
-    epoch.release()
+    epoch.release_values()
     assert not (tmp_path / EP.ADVICE).exists()
 
 

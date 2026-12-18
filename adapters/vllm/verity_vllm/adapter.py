@@ -2,14 +2,14 @@
 values. Only the prover's code calls it; the adapter commits, samples, proves and decides nothing.
 
     adapter = Adapter(directory, phi, checkpoint, second=..., advice_bits=...)
-    adapter.registration                 # the compiler, by digest, its advice's format and length limit; the
+    adapter.registration_inputs          # the compiler, by digest, its advice's format and length limit; the
                                          # registered values and the ranks holding each
-    epoch = adapter.open_epoch()
+    epoch = adapter.begin_epoch()
     epoch.advice.more()                  # the advice appended since the last call: everything the compiler reads
     epoch.circuit.more()                 # the circuit description appended since: compiler(advice)
-    epoch.close()                        # serving stops appending at its next boundary
-    epoch.rematerialize_io(blocks)       # {block: (inputs, outputs)}
-    epoch.release()                      # deletes what the adapter kept of the epoch's values
+    epoch.end_epoch()                    # serving stops appending at its next boundary
+    epoch.materialize_io(blocks)         # {block: (inputs, outputs)}
+    epoch.release_values()               # deletes what the adapter kept of the epoch's values
 
 An epoch is a stored record, a directory another process reads too: the serving engine core writes its advice, the
 request values beside it and the K/V cache at each boundary there (`pipeline.epoch_plugin`, under vLLM's own server),
@@ -71,7 +71,7 @@ from verity_vllm.program.predict.phi import Phi
 from verity_vllm.program.predict.wiring import digest, expand, first_difference
 from verity_vllm.records.schema_ids import EPOCH_ADVICE_SCHEMA as ADVICE_SCHEMA
 
-__all__ = ["TEMPLATES", "Adapter", "Block", "Epoch", "Log", "Registration", "StageOne", "StageTwo", "Values", "digest",
+__all__ = ["TEMPLATES", "Adapter", "Block", "Epoch", "Log", "RegistrationInputs", "StageOne", "StageTwo", "Values", "digest",
            "expand", "first_difference"]
 
 #: a block's input or output values by name: an array of words (K/V rows, a call's operand or result) or, for what the
@@ -118,7 +118,7 @@ Block = StageOne | StageTwo
 
 
 @dataclass(frozen=True)
-class Registration:
+class RegistrationInputs:
     """What is registered before an epoch: the compiler by ``compiler``, the SHA-512 of the engine it compiles for
     (`Phi`) and of its code's files, with the name of the advice's format it reads (``advice``, the schema the advice
     log's header states) and the public advice length limit (``advice_bits``, the most bits of advice it compiles; None:
@@ -221,16 +221,16 @@ class Adapter:
         self._epoch: Epoch | None = None
 
     @property
-    def registration(self) -> Registration:
+    def registration_inputs(self) -> RegistrationInputs:
         h = hashlib.sha512(json.dumps(self.phi.to_json(), sort_keys=True, separators=(",", ":")).encode())
         package = Path(__file__).resolve().parent
         for p in _compiler_files():
             h.update(str(p.relative_to(package)).encode() + b"\0" + p.read_bytes())
         ranks = tuple(range(int(self.phi.tp["world"])))
-        return Registration(h.hexdigest(), {p.name: (p, ranks) for p in sorted(self.checkpoint.glob("*.safetensors"))},
+        return RegistrationInputs(h.hexdigest(), {p.name: (p, ranks) for p in sorted(self.checkpoint.glob("*.safetensors"))},
                             ADVICE_SCHEMA, self.advice_bits)
 
-    def open_epoch(self) -> Epoch:
+    def begin_epoch(self) -> Epoch:
         """The epoch the serving engine core records. An engine core records one."""
         if self._epoch is not None:
             raise RuntimeError("the serving engine core records one epoch, and it is open: a second epoch needs an "
@@ -259,7 +259,7 @@ class Epoch:
         self._warm: set[int] = set()
         self._interiors: dict[int, tuple[tuple[int, ...] | None, dict[int, tuple[dict[str, Any], Any]]]] = {}
 
-    def close(self) -> None:
+    def end_epoch(self) -> None:
         """Ask serving to stop appending: its engine core takes the epoch's last boundary at its next step."""
         (self.dir / plugin.CLOSE).touch()
 
@@ -275,7 +275,7 @@ class Epoch:
         last = tail[:-1].rsplit(b"\n", 1)[-1] if tail.endswith(b"\n") else b""
         return last.startswith(b"{") and json.loads(last).get("kind") == "close"
 
-    def release(self) -> None:
+    def release_values(self) -> None:
         """Delete what the adapter kept of the epoch's values: the K/V at each boundary, the request values, the advice
         (which an epoch recorded as one log holds them in) and the replays' records. The description, which holds none,
         stays."""
@@ -611,7 +611,7 @@ class Epoch:
                     out[b] = (got["inputs"], got["outputs"])
         return out
 
-    def rematerialize_io(self, blocks: Iterable[Block]) -> dict[Block, tuple[Values, Values]]:
+    def materialize_io(self, blocks: Iterable[Block]) -> dict[Block, tuple[Values, Values]]:
         """Each of ``blocks`` with its input and its output values (the module's docstring): a stage-one block's from
         storage, a stage-two block's from replays of the stage-one block that holds it, but for one that is no Call
         or whose values the replays do not hold (`found`)."""
