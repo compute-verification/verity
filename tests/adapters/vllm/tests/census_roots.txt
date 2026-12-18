@@ -39,6 +39,8 @@ verity_vllm.commit.history_tables_device  # benchmarks/commitments/table_read_co
 verity_vllm.commit.row_tables  # benchmarks/commitments/step_root_cost.py, benchmarks/commitments/step_root_gpu.py (+1)
 verity_vllm.commit.row_tables_device  # benchmarks/commitments/step_root_gpu.py, benchmarks/commitments/table_read_commit.py (+1)
 verity_vllm.commit.step_rows  # benchmarks/serve_tax/servetax_plugin.py, benchmarks/served_commit/prof_arm.py (+1)
+verity_vllm.compiler.cache_step  # benchmarks/network_e2e/encodings/cache_vectors.py
+verity_vllm.compiler.replay_step  # benchmarks/network_e2e/encodings/replay_vectors.py
 verity_vllm.engine.arrivals  # benchmarks/harness/verity_bench/vllm/engine.py
 verity_vllm.engine.build  # benchmarks/poub_session/serve.py, benchmarks/ppl/int8_kscale_gpu.py (+1)
 verity_vllm.engine.captured_kv_writes  # benchmarks/serve_tax/kv_writes.py
@@ -69,12 +71,15 @@ verity_vllm.observe.fold.profiles.generic  # benchmarks/fold_widths/run.py
 verity_vllm.observe.kernel_trace  # benchmarks/route_capture/routes.py
 verity_vllm.observe.log  # benchmarks/fold_widths/run.py
 verity_vllm.pipeline  # benchmarks/one_stage/a5.py, benchmarks/one_stage/compose_circuit.py (+2)
+verity_vllm.pipeline.advice_code.arith  # benchmarks/network_e2e/encodings/arith_vectors.py, benchmarks/network_e2e/encodings/code_v1.py
+verity_vllm.pipeline.advice_code.codec  # benchmarks/network_e2e/encodings/arith_vectors.py, benchmarks/network_e2e/encodings/v1.py
 verity_vllm.pipeline.advice_code.derived  # benchmarks/network_e2e/encodings/derived.py
 verity_vllm.pipeline.advice_code.format  # benchmarks/network_e2e/chain.py, benchmarks/network_e2e/encodings/derived.py (+1)
 verity_vllm.pipeline.advice_code.kept  # benchmarks/network_e2e/encodings/replay.py
 verity_vllm.pipeline.advice_code.pool  # benchmarks/network_e2e/encodings/replay.py
 verity_vllm.pipeline.advice_code.replay  # benchmarks/network_e2e/encodings/replay.py
 verity_vllm.pipeline.advice_code.schedule  # benchmarks/mempool/pool_ram.py, benchmarks/network_e2e/encodings/replay.py
+verity_vllm.pipeline.advice_code.schedule_code  # benchmarks/network_e2e/encodings/v1.py
 verity_vllm.pipeline.advice_code.window_code  # benchmarks/network_e2e/encodings/replay.py
 verity_vllm.pipeline.advice_windows  # adapters/vllm/tools/served_run/inputs.py
 verity_vllm.pipeline.boundary_logits  # benchmarks/serve_tax/servetax_plugin.py
@@ -106,5 +111,5 @@ verity_vllm.program.predict.window_weights  # benchmarks/one_stage/inference_onl
 verity_vllm.protocols  # benchmarks/harness/verity_bench/vllm/arms.py
 verity_vllm.protocols.linear.api  # benchmarks/pouw/pearl_c_vllm/bench_arm.py, benchmarks/pouw/pearl_c_vllm/e2e.py
 verity_vllm.protocols.linear.vllm_site  # benchmarks/pouw/pearl_c_vllm/bench_arm.py, benchmarks/pouw/pearl_c_vllm/e2e.py
-verity_vllm.query.program_view  # benchmarks/one_stage/m1_unit.py
 verity_vllm.protocols.spot  # imported by name for the `sampled-proofs` protocol (config.PROTOCOLS), which verity_vllm.LLM runs: benchmarks/harness/verity_bench/vllm/arms.py
+verity_vllm.query.program_view  # benchmarks/one_stage/m1_unit.py

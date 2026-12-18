@@ -117,6 +117,7 @@
   "art:5f469df0920b86cf745da873d833a08666bffce8f055f7e817ac755724e9af2c": "tests/verity/circuits/ops/fixtures/tc-sm120-mxf4-2026-10-01",
   "art:abb6201df38b08720d8251b836f523ed34396391c7977fa2a434f0a84ea86e4c": "tests/calibration/tc_probe_fp4/fixtures/tc-sm100-f8-2026-10-19.json",
   "art:132eb7d0c8e242f7e4253523152ea88e7de07e26200d9fe3720adbb358b7cd83": "tests/adapters/vllm/tests/program/data/fp8_block_operands.npz",
+  "art:85fba674558e464a36b5ca3e9110762cb36749e736a0f94c0b2f2e5cc6a18403": "tests/adapters/vllm/tests/properties/fixtures/dsv4_q_norm_commit_20261021.json",
   "art:71dfa3cefbe4e4d42f33f018c9d0cb0650e8ea6d48c35c61cb23b53c797b1066": "tests/adapters/vllm/tests/check/fixtures/glm_moe_dsa/inventory-tp8-rank0.json",
   "art:593cc61980fa4b1500031f845e322eb5eb777d4dfabf75767270a09a5a90fda3": "tests/adapters/vllm/tests/program/data/fp8_saved_operands.npz",
   "art:d1642f5d9fd7c25468cfc1ec7ac29e6f85d7b61bea27713a8ebd527eb29767c7": "tests/adapters/vllm/tests/program/data/fp8_production_row_l0_qkv.npz",

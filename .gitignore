@@ -110,6 +110,7 @@ adapters/vllm/data/logs/m6/log.jsonl.gz
 tests/adapters/vllm/tests/program/data/topp_split_fixture/fixture.npz
 tests/adapters/vllm/tests/program/data/topp_split_fixture/fstoch01_rows.npz
 tests/adapters/vllm/tests/program/data/fp8_block_operands.npz
+tests/adapters/vllm/tests/properties/fixtures/dsv4_q_norm_commit_20261021.json
 tests/adapters/vllm/tests/check/fixtures/glm_moe_dsa/inventory-tp8-rank0.json
 tests/adapters/vllm/tests/program/data/fp8_saved_operands.npz
 tests/adapters/vllm/tests/program/data/fp8_production_row_l0_qkv.npz

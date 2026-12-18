@@ -23,6 +23,7 @@ CALLERS: dict[str, str] = {
     "adapters/vllm/verity_vllm/pipeline/boundary_rows.py": "new-run",
     "benchmarks/flock_s8_block/program.py": "new-run",
     "benchmarks/one_stage/a2.py": "new-run",
+    "benchmarks/one_stage/forged_proofs.py": "new-run",
     "benchmarks/one_stage/r2_population.py": "both",
     "benchmarks/one_stage/replay.py": "replay",
     "benchmarks/one_stage/served_cases.py": "replay",

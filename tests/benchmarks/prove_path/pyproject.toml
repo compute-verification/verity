@@ -33,6 +33,7 @@ inputs = ["calibration/hardware/cards", "verity", "adapters/vllm", "adapters/tor
           # served_session and auditor read on import; and serve.py, which the challenger's ledgers test_records_audit
           # signs with auditor read
           "benchmarks/network_traces/attester_piece.py", "benchmarks/network_traces/served_session.py",
+          "benchmarks/network_traces/network_attester_chain.py",
           "benchmarks/network_traces/settings.py",
           "verity/protocols/accounting/network/attester/network_attester_serve.py",
           "verity/protocols/accounting/network/attester/connection_rows_run.py",

@@ -102,6 +102,7 @@
   "benchmarks/network_traces/demo_stub.py": 2,
   "benchmarks/network_traces/leak_bounds.py": 4,
   "benchmarks/network_traces/leak_guard.py": 1,
+  "benchmarks/network_traces/network_attester_chain.py": 6,
   "benchmarks/numerical/python/verity_numerical/bench/unit_costs.py": 1,
   "benchmarks/one_stage/inference_only.py": 1,
   "benchmarks/one_stage/pearlplus_local_e2e.py": 2,
