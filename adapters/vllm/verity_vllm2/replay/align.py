@@ -245,11 +245,12 @@ def _window(s: Storage, w: Window, where: str) -> Storage:
 
 
 def _repeat(s: Storage, k: int) -> Storage:
-    """Each index of ``s``'s first dimension read ``k`` times, then the dimensions of extent 1 dropped."""
+    """Each index of ``s``'s first dimension read ``k`` times, then the dimensions of extent 1 dropped; read once, the
+    first stays, since a piece's rows are counted in it."""
     if not s.shape:
         return s
     dims = [(s.shape[0], s.strides[0]), (k, 0), *zip(s.shape[1:], s.strides[1:], strict=True)]
-    kept = [(n, t) for n, t in dims if n != 1]
+    kept = [(n, t) for i, (n, t) in enumerate(dims) if n != 1 or (i == 0 and k == 1)]
     return replace(s, shape=tuple(n for n, _ in kept), strides=tuple(t for _, t in kept))
 
 

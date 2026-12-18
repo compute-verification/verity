@@ -71,10 +71,15 @@ UNSTATABLE: Mapping[str, str] = {
 
 @dataclass(frozen=True)
 class _Template:
+    """``outs`` names each output port's row, ``o<j>``: by that name or a record's field's; a single output by any name."""
+
     fn: Any
     tid: str
     layout: I.RowLayout | None
     outs: Mapping[str, str]
+
+    def out(self, port: str) -> str | None:
+        return "o0" if self.layout is not None and len(self.layout.outs) == 1 else self.outs.get(port)
 
 
 @dataclass(frozen=True)
@@ -89,10 +94,13 @@ class _Port:
 
 @dataclass(frozen=True)
 class _Unit:
+    """``rows`` the launch rows the call computes, None for a call over whole values."""
+
     template: _Template
     rank: int
     local: int
     replay_block: int
+    rows: int | None
 
 
 def circuit(name: str, plans: Sequence[StepPlan], boundaries: Sequence[Boundary], regions: Sequence[Region]) -> Emitted:
@@ -109,8 +117,8 @@ def circuit(name: str, plans: Sequence[StepPlan], boundaries: Sequence[Boundary]
             for li, planned in enumerate(launches):
                 for ci, call in enumerate(planned.launch.calls):
                     t = _template(call, templates)
-                    units[CallId(step=p.step, rank=rank, launch=li, call=ci)] = _Unit(t, rank, counts[t.tid, rank],
-                                                                                       p.replay_block)
+                    units[CallId(step=p.step, rank=rank, launch=li, call=ci)] = _Unit(
+                        t, rank, counts[t.tid, rank], p.replay_block, None if call.rows is None else len(call.rows))
                     counts[t.tid, rank] += 1
     w = _Wiring(units, {r.name: r for r in regions})
     for p in plans:
@@ -228,15 +236,17 @@ class _Wiring:
 
     def _wire(self, at: CallId, u: _Unit, port: _Port, pieces: Sequence[Output]) -> str | None:
         k, writers = len(pieces), [self.units[s.call] for s in pieces]
-        sizes = {dict(w.template.layout.outs).get(w.template.outs.get(s.port, "")) if w.template.layout else None
+        sizes = {dict(w.template.layout.outs).get(w.template.out(s.port) or "") if w.template.layout else None
                  for s, w in zip(pieces, writers)}
-        if any(s.rows is not None or s.columns is not None for s in pieces) or sizes != {port.words // k} or port.words % k or port.outer % k:
+        whole = all(s.columns is None and (s.rows is None or (s.rows.start, s.rows.stop) == (0, w.rows))
+                    for s, w in zip(pieces, writers))
+        if not whole or sizes != {port.words // k} or port.words % k or port.outer % k:
             return "partial"
         if self.cuts.setdefault(u.template.tid, {}).setdefault(port.name, k) != k:
             return "cut"
         for q, (s, w) in enumerate(zip(pieces, writers)):
             self.wires.setdefault(u.rank, []).append(I.Wire(
-                u.template.tid, port.name, w.template.tid, w.template.outs[s.port], at=u.local, radix=(1,), base=w.local,
+                u.template.tid, port.name, w.template.tid, w.template.out(s.port), at=u.local, radix=(1,), base=w.local,
                 step=(1,), cut=(q, 1) if k > 1 else (0, 1)))
             self.writers.setdefault(at, set()).add(s.call)
         return None
@@ -266,7 +276,7 @@ def _assemble(name: str, plans: Sequence[StepPlan], blocks: tuple[ReplayBlock, .
     cuts = {tid: ps for tid, ps in cuts.items() if ps}
     order = _order(units, w.writers)
     external = {f"{t}/{p}" for g in w.ingress.values() for t, p, _, _ in g}
-    external |= {f"{units[o.call].template.tid}/{units[o.call].template.outs[o.port]}" for p in plans
+    external |= {f"{units[o.call].template.tid}/{units[o.call].template.out(o.port)}" for p in plans
                  for emits in p.emits.values() for o in emits}
     own, joined = [], []
     for r in range(ranks):

@@ -105,19 +105,28 @@ class Epoch:
             raise Refused("epoch-open", f"epoch {self.layout.directory} has not ended")
         return self._circuit
 
+    @property
+    def blocks(self) -> tuple[Block, ...]:
+        """The circuit's blocks: its replay blocks, then its units in the circuit's order. Refused ``epoch-open`` before
+        `end_epoch` returns."""
+        self.circuit  # noqa: B018 -- refuses before end_epoch
+        return self._compiler.blocks
+
     def end_epoch(self) -> None:
-        """Stop serving at its next boundary, wait for the advice's close and compile it, the header held to the
-        configuration first (`Compiler.feed`). Refused ``unsupplied`` where serving ended without a close."""
+        """Ask serving to stop at its next boundary and, once it has closed the epoch, compile the advice, the header
+        held to the configuration first (`Compiler.feed`). Refused ``epoch-open`` while serving has not opened or not
+        yet closed the epoch (it closes at its next step; call again), ``unsupplied`` where it ended without a close."""
         if self._circuit is not None:
             return
-        self.layout.directory.mkdir(parents=True, exist_ok=True)
+        if not self.advice.exists():
+            raise Refused("epoch-open", f"epoch {self.layout.directory}: serving has not opened it")
         self.layout.stop.touch()
-        try:
-            with self.advice.open("rb") as f:
-                fcntl.flock(f, fcntl.LOCK_SH)
-                data = f.read()
-        except FileNotFoundError as e:
-            raise Refused("unsupplied", f"epoch {self.layout.directory}: serving recorded no advice") from e
+        with self.advice.open("rb") as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError as e:
+                raise Refused("epoch-open", f"epoch {self.layout.directory}: serving has not closed it yet") from e
+            data = f.read()
         *lines, tail = data.split(b"\n")
         records = tuple(parse(line + b"\n") for line in lines)
         if tail or not records or not isinstance(records[-1], Close):

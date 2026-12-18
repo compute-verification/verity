@@ -117,6 +117,11 @@ class Compiler:
         """The epoch's circuit. Refused ``epoch-open`` before the close is fed."""
         return self._emit().circuit
 
+    @property
+    def blocks(self) -> tuple[ReplayBlock | Instance, ...]:
+        emitted = self._emit()
+        return (*emitted.replay_blocks, *emitted.instances)
+
     def replay_block(self, boundary: int) -> ReplayBlock:
         for block in self._emit().replay_blocks:
             if block.boundary == boundary:
