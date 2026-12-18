@@ -12,7 +12,7 @@ import json
 
 import numpy as np
 
-from verity_vllm.check import fold_compare as cmp
+from verity_vllm.replay import fold_sources as cmp
 from verity_vllm.replay.events import ViewDesc
 
 

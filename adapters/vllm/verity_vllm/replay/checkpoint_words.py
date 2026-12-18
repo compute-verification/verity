@@ -1,4 +1,4 @@
-"""Checkpoint words for `fold_compare.WeightSource`: raw word views of safetensors shards, and the checkpoint sources of the
+"""Checkpoint words for `fold_sources.WeightSource`: raw word views of safetensors shards, and the checkpoint sources of the
 `mla-moe` weights Record's layer fields (`analytic.mla_weights_type`, GLM-4.7-Flash)."""
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from verity.circuits.types import Array, RecordType, Type
 def load_safetensors_words(paths: Iterable[Path]) -> tuple[dict[str, np.ndarray], dict[str, str]]:
     """`correspondence.load_safetensors` for checkpoints that are not bf16: memory-mapped raw uint16 views of every BF16 / F16
     tensor across the shards plus the stored dtype per tensor (Pythia's checkpoint is F16; vLLM loads it into bf16 parameters,
-    see `fold_compare._f16_words_to_bf16`).  F32 tensors get raw uint32 views (an f32 Record field such as GLM-4.7-Flash's
+    see `fold_sources._f16_words_to_bf16`).  F32 tensors get raw uint32 views (an f32 Record field such as GLM-4.7-Flash's
     `e_score_correction_bias`).  Tensors of any other dtype are listed in the dtype map but get no words view (asking for one
     raises KeyError).  Pythia's checkpoint also carries the HF-era buffers `attention.bias` (U8 causal mask),
     `attention.masked_bias` and `rotary_emb.inv_freq`, which vLLM's `load_weights` skips and no Record field names."""

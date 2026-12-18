@@ -15,12 +15,15 @@ from verity.circuits.evaluation.reference import evaluate_region
 from verity.circuits.program import Program
 from verity.circuits.types import Array
 
-from verity_vllm.check.fold_compare import _component_ranges, _in_place
 from verity_vllm.replay.events import ViewDesc
 from verity_vllm.replay.fold.views import rows_view
+from verity_vllm.replay.values import component_ranges, in_place
 
-__all__ = ["ascending_runs", "call_twin", "constant_words", "embedding_operands", "gemm_rows", "gemm_rows_twin", "later_snapshots", "operand",
-           "operands", "producer_words", "write_events"]
+__all__ = ["ROWS", "ROWS_OVER", "alone", "ascending_runs", "call_twin", "constant_words", "embedding_operands", "evaluate_call", "gemm_rows",
+           "gemm_rows_twin", "later_snapshots", "operand", "operands", "producer_words", "write_events"]
+
+#: a one-row GEMM of more output rows is evaluated on a sample of this many rows, beside its argmax row
+ROWS_OVER, ROWS = 16384, 256
 
 _CONSTANTS: dict[str, np.ndarray] = {}
 
@@ -45,7 +48,7 @@ def producer_words(m: dict | None, store: Any, lo: int, hi: int, idx: int,
     logits), else from the one at the Call's event."""
     if m is None:
         raise LookupError(f"node {idx} has no instance record")
-    comps, views = _component_ranges(m), m["output_views"]
+    comps, views = component_ranges(m), m["output_views"]
     spec = m["_spec"]
     if not spec.signature()[0]:
         return constant_words(spec)[lo:hi]
@@ -79,7 +82,7 @@ def operand(res: Any, store: Any, vals: Any, m: dict, k: int, first: str = "snap
     view = m["operand_views"][k] if k < len(m["operand_views"]) else None
 
     def read(v: Any) -> np.ndarray:
-        s = store.find(v, before=m["event"] if _in_place(m) else m["event"] + 1)
+        s = store.find(v, before=m["event"] if in_place(m) else m["event"] + 1)
         if s is None:
             raise LookupError(f"operand {k}: no snapshot of {v!r} before event {m['event']}")
         return np.asarray(store.extract(s, v)).astype(np.uint64)
@@ -117,9 +120,9 @@ def ascending_runs(rows: Any) -> list[tuple[int, int]]:
     return [(lo, hi) for lo, hi in out]
 
 
-def operands(res: Any, store: Any, vals: Any, m: dict, first: str = "snapshot", upto: int | None = None) -> list[np.ndarray]:
-    """Each operand's words (`operand`), of the first ``upto`` operands alone where it is given."""
-    return [operand(res, store, vals, m, k, first) for k in range(len(res.body.nodes[m["node"]].args[:upto]))]
+def operands(res: Any, store: Any, vals: Any, m: dict, first: str = "snapshot") -> list[np.ndarray]:
+    """Each operand's words (`operand`)."""
+    return [operand(res, store, vals, m, k, first) for k in range(len(res.body.nodes[m["node"]].args))]
 
 
 def embedding_operands(store: Any, m: dict, tok: np.ndarray) -> tuple[Any, list[np.ndarray]]:
@@ -215,7 +218,7 @@ def call_twin(store: Any, m: dict, got: list, writes: dict[int, list[int]] | Non
     own event's snapshot (the MoE router's gate GEMM; the DSA indexer's logits, which hold them only at the top-k's event):
     with ``writes`` (`write_events`), a component that disagrees there is held to the first later snapshot of its allocation,
     before any other Call writes it, that holds it (``late``, its event)."""
-    comps, views = _component_ranges(m), m["output_views"]
+    comps, views = component_ranges(m), m["output_views"]
     if len(views) > len(comps):
         return {"compared": 0, "agree": False, "why": f"{len(views)} output views for {len(comps)} return components"}
     compared, diff, held, late = 0, [], [], {}
@@ -244,3 +247,26 @@ def call_twin(store: Any, m: dict, got: list, writes: dict[int, list[int]] | Non
         return {"compared": 0, "agree": None, "why": "no output snapshot"}
     return {"compared": compared, "of": len(got), "components": held, "of_components": len(comps),
             "agree": (not diff) if compared else None, "first_diff": diff[:4], **({"late": late} if late else {})}
+
+
+def alone(spec: Any) -> bool:
+    """Whether `evaluate_call` evaluates a Call of ``spec`` on other operands than its own: an Embedding on its token's row,
+    a one-row GEMM of more than `ROWS_OVER` output rows on a sample of them."""
+    return spec.name == "Embedding" or bool(gemm_rows(spec) and spec.bindings["N"] > ROWS_OVER)
+
+
+def evaluate_call(res: Any, store: Any, vals: Any, m: dict, writes: dict[int, list[int]], evaluate: Any = None) -> dict:
+    """The Call ``m``'s Definition evaluated on its operands and held to its results (`call_twin`); an Embedding on its
+    token's row (`embedding_operands`), a wide one-row GEMM on `ROWS` sampled rows (`gemm_rows_twin`). ``evaluate`` stands
+    in for `evaluate_batch`."""
+    if evaluate is None:
+        from verity.circuits.evaluation import evaluate_batch as evaluate
+    spec = m["_spec"]
+    if gemm_rows(spec) and spec.bindings["N"] > ROWS_OVER:
+        return gemm_rows_twin(store, m, operand(res, store, vals, m, 0), ROWS, 0, evaluate)
+    if spec.name == "Embedding":
+        spec, args = embedding_operands(store, m, operand(res, store, vals, m, 0))
+    else:
+        args = operands(res, store, vals, m)
+    got = np.asarray(evaluate(spec, *[w.reshape(1, -1) for w in args])).reshape(-1)
+    return call_twin(store, m, [int(x) for x in got], writes)

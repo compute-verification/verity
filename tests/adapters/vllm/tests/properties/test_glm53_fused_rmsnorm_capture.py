@@ -17,7 +17,7 @@ from tests.properties import glm53_fused_rmsnorm_capture_gpu as X
 from op_circuits.numerics import derived_rows as DR
 from op_circuits.numerics import dsa_norm_rows as NR
 from op_circuits.registry import dsa_norm as DN
-from verity_vllm.check.property_record import REGISTRY, digest_of
+from tests.properties.property_record import REGISTRY, digest_of
 
 WIDTHS = [N for _, N, _, _ in X.NORMS]
 FAKE_PTX = (".version 8.7\n.target sm_90a\n.visible .entry _fused_norm_rope_kernel(\n)\n.reqntid 128\n{\n"

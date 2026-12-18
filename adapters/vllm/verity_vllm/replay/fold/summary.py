@@ -6,8 +6,7 @@ from typing import Any
 
 from verity_vllm.replay.fold.resolver import spec_label
 
-#: the fail-closed reference-integrity rule id (definition and evaluation over persisted summaries:
-#: `verity_vllm.check.gates.REF_INTEGRITY_RULE` / `gates.fold_integrity`); quoted in `summarize()` so every fold summary names it
+#: the fail-closed reference-integrity rule id, quoted in `summarize()` so every fold summary names it
 REFERENCE_INTEGRITY_RULE = "R1/2026-09-18"
 
 

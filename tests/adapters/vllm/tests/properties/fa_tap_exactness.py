@@ -52,7 +52,7 @@ from typing import Any
 # functions that read them, never here: a Definition enters the Definition table (`verity.circuits.defs.REGISTRY`) as its
 # module loads, and a reader of the table by id (`verity.commitments.periods.interface.resolve`) answers for it from then
 # on.  Importing this module loads neither the evaluator nor a module of `op_circuits`.
-from verity_vllm.check.property_record import REGISTRY
+from tests.properties.property_record import REGISTRY
 
 SCHEMA = REGISTRY["fa_tap_exactness"].schema
 RECORD = "fa_tap_exactness.json"

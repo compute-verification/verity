@@ -1,6 +1,4 @@
 {
   "rule": "Recorded outcomes (in check/, a caught exception is recorded, never dropped)",
-  "entries": [
-    {"file": "verity_vllm/check/property_record.py", "kind": "silent-except", "symbol": "PropertyRecord.load", "detail": "except (OSError, ValueError): doc = {}"}
-  ]
+  "entries": []
 }

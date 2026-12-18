@@ -12,7 +12,7 @@ import pytest
 
 from tests.properties import glm53_index_share_capture_gpu as IS
 from op_circuits.numerics import dsa_norm_rows as NR
-from verity_vllm.check.property_record import REGISTRY, digest_of, seal
+from tests.properties.property_record import REGISTRY, digest_of, seal
 
 FR = IS.FR
 FAKE_PTX = ".version 8.7\n.target sm_90a\n.visible .entry {k}(\n)\n.maxntid 128\n{{\n\tret;\n}}\n"

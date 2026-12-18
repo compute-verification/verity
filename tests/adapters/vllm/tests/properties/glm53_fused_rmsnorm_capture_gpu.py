@@ -60,7 +60,7 @@ from op_circuits.numerics import derived_rows as DR
 from op_circuits.numerics import dsa_norm_rows as NR
 from op_circuits.registry import dsa_norm as DN
 from op_circuits.registry.prims import bits_of
-from verity_vllm.check.property_record import seal as seal_record
+from tests.properties.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/glm53-fused-rmsnorm-capture/v2"
 RECORD = "glm53_fused_rmsnorm_capture.json"

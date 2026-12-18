@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests.properties import fa_tap_exactness
-from verity_vllm.check.property_record import (
+from tests.properties.property_record import (
     BY_SCHEMA,
     REGISTRY,
     PropertyRecord,
@@ -51,7 +51,7 @@ def _harness_schemas() -> dict[str, tuple[str, bool]]:
         if p.name.startswith("test_"):
             continue
         tree = ast.parse(p.read_text(encoding="utf-8"))
-        seals = any(isinstance(n, ast.ImportFrom) and n.module == "verity_vllm.check.property_record"
+        seals = any(isinstance(n, ast.ImportFrom) and n.module == "tests.properties.property_record"
                     and {a.name for a in n.names} & {"seal", "digest_of"} for n in ast.walk(tree))
         for n in tree.body:
             if isinstance(n, ast.Assign) and [getattr(t, "id", None) for t in n.targets] == ["SCHEMA"]:

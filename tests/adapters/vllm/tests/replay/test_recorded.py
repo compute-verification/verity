@@ -14,7 +14,8 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate_batch
 from verity.circuits.refs import Affine, Concat
 
-from verity_vllm.check.fold_compare import SnapshotStore, Values
+from verity_vllm.replay.fold_sources import SnapshotStore
+from verity_vllm.replay.values import Values
 from verity_vllm.replay import recorded as R
 from op_circuits.registry import cublas_bf16 as CB
 from op_circuits.registry import hopper

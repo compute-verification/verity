@@ -18,7 +18,7 @@ from op_circuits.registry import ref_prims as RP
 from op_circuits.registry import sparse_mla as M
 from op_circuits.registry import sparse_mla_trtllm as TR
 from verity_vllm.recorder.env import SERVED_DEFAULTS
-from verity_vllm.check.property_record import REGISTRY, digest_of, seal
+from tests.properties.property_record import REGISTRY, digest_of, seal
 
 PAIRS = [(a, b) for fs in (G.L_FORMS, G.H_FORMS) for i, a in enumerate(fs) for b in fs[i + 1:]]
 

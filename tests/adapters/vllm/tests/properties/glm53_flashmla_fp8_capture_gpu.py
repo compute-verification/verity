@@ -78,7 +78,7 @@ from tests.properties import fa_tap_exactness_gpu as G
 from op_circuits.numerics import derived_rows as DRW
 from op_circuits.numerics import flashmla_dsv32_twin as V
 from op_circuits.numerics import flashmla_twin as T
-from verity_vllm.check.property_record import seal as seal_record
+from tests.properties.property_record import seal as seal_record
 
 #: the floating-point SASS opcodes `sass_census` counts
 FP_OP = re.compile(r"(?:HMMA|HFMA|HMUL|HADD|HMNMX|FADD|FFMA|FMUL|FMNMX|FSET|FCHK|F2F|MUFU|DADD|DFMA|DMUL)")
