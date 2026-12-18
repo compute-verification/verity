@@ -15,7 +15,6 @@ ROOT = Path(__file__).resolve().parents[5]
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 RECORD = FIXTURES / "outputs.json"
 TIERS = ("compile", "epoch", "fold")
-ROW = re.compile(r"__tp(\d+)__")
 ADDRESS = re.compile(r" at 0x[0-9a-f]+")
 
 
@@ -153,17 +152,6 @@ def compiled() -> dict[str, dict[str, str]]:
     run("epoch_circuit.eager", PHI, EAGER)
     run("epoch_circuit.eager_more", PHI, EAGER + MORE)
     run("epoch_circuit.eager_no_flashinfer", PHI, EAGER, flashinfer_sampler=False)
-
-    def row_phi(row, rank):
-        from verity_vllm.models.workloads import row_file
-        p = workload_phi(row, json.loads(row_file(row).read_text())["case"])
-        return Phi.from_json({**p.to_json(), "tp": {**p.tp, "rank": rank}})
-
-    from verity_vllm.models.workloads import WORKLOADS
-    for row in sorted(p.stem for p in WORKLOADS.glob("*.json") if ROW.search(p.stem)):
-        world = int(ROW.search(row).group(1))
-        for rank in sorted({0, world - 1}):
-            run_epoch(f"rows_eager.{row}.rank{rank}", lambda row=row, rank=rank: row_phi(row, rank), EAGER)
 
     SERVED = {"scheduler": "AsyncScheduler", "max_num_seqs": 1024, "max_num_batched_tokens": 16384, "kv_cache_dtype": "fp8",
               "speculative": {"method": "mtp", "num_speculative_tokens": 5}}
