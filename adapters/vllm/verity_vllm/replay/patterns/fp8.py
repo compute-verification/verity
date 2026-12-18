@@ -260,6 +260,12 @@ def _mxf8_refusal(ctx: StepContext) -> str | None:
     return _targets().recognized(target_of(ctx)[0], "deepgemm_mxf8", "linear", "fp8_block128")
 
 
+def _mxf8_calls(ctx: StepContext) -> tuple[Any, ...]:
+    """The Definitions of the record target's `deepgemm_mxf8` row, in call order (the quantiser, the GEMM); after `_mxf8_refusal`."""
+    row = dispatch.recognize(target_of(ctx)[0].sm_arch, "deepgemm_mxf8", "linear", "fp8_block128")
+    return tuple(dispatch.resolve(c) for c in row.calls)
+
+
 @dataclass
 class PackedFp8GroupQuant:
     """`_C.per_token_group_fp8_quant_packed(x[M,K] bf16, x_q![M,K] e4m3, x_s![M,cdiv(K/128,4)] int32, 128, 1e-10, -448, 448)`: the
@@ -292,7 +298,7 @@ class PackedFp8GroupQuant:
         if s is None:
             return unsupported(node, "output_s_packed is not int32 [M, cdiv(K/128, 4)] holding whole words or one word's first bytes",
                                xs=repr(xs), M=M, K=K)
-        return Compute(bind(deepgemm.Fp8GroupQuantUe8m0Byte, K=K), M, (PerRow(x),), (PerRow(xq), PerRow(s)), (node.id,),
+        return Compute(bind(_mxf8_calls(ctx)[0], K=K), M, (PerRow(x),), (PerRow(xq), PerRow(s)), (node.id,),
                        hint=hint_of(node, "fp8_quant"), kernels=("per_token_group_quant_8bit_packed_kernel",),
                        attribution=attribution_for(ctx, M, node.phase), pattern=self.name)
 
@@ -334,6 +340,6 @@ class DeepGemmMxf8Gemm:
         if not any(r.role == "weight" for r in wroots) or not any(r.role == "weight" for r in sroots):
             return unsupported(node, "weight / weight_scale are not checkpoint parameters (weight Roots)", w=repr(w), ws=repr(ws))
         wname, sname = wroots[0].name, sroots[0].name
-        return Compute(bind(deepgemm.ScaledMmMxf8Rows, K=K, N=N), M, (PerRow(xq), PerRow(s), Shared(w), Shared(le_bytes(ws))),
+        return Compute(bind(_mxf8_calls(ctx)[1], K=K, N=N), M, (PerRow(xq), PerRow(s), Shared(w), Shared(le_bytes(ws))),
                        (PerRow(out),), (node.id,), hint=hint_of(node, wname), kernels=("fp8_gemm_nt",),
                        attribution=attribution_for(ctx, M, node.phase), pattern=self.name, roots=(None, None, wname, sname))
