@@ -285,7 +285,8 @@ def header(c: Configuration, **change: Any) -> A.Header:
                  devices=tuple(A.Device(name=c.card.drivers[0], capability=(10, 3), sms=c.card.sms)
                                for _ in range(c.world)),
                  mode=c.mode, kv_cache_dtype=c.kv_cache_dtype, drafting=c.drafting, capture_sizes=c.capture_sizes,
-                 engine=dict(c.engine), environment=dict(c.environment), pins=())
+                 engine=dict(c.engine), environment=dict(c.environment), pins=(),
+                 selectors=c.build.selectors)
     return dataclasses.replace(h, **change)
 
 

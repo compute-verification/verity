@@ -32,7 +32,8 @@ class Device:
 @dataclass(frozen=True, kw_only=True)
 class Header:
     """What served, read from vLLM, the devices and the process, never asked of an operator: the first record.
-    ``vllm`` is the full commit of the build, ``devices`` one a rank, ``pins`` the engine pins armed."""
+    ``vllm`` is the full commit of the build, ``devices`` one a rank, ``pins`` the engine pins armed, ``selectors``
+    the sources' digest of the canonical top-k selectors every rank armed, None where none did."""
 
     configuration: str
     vllm: str
@@ -45,6 +46,7 @@ class Header:
     engine: Mapping[str, Setting]
     environment: Mapping[str, str]
     pins: tuple[str, ...]
+    selectors: str | None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -136,8 +138,9 @@ def parse(line: bytes) -> Record:
 
 
 def served(header: Header, configuration: Configuration, pins: Collection[str]) -> None:
-    """Refuse a header that is not ``configuration`` served with every one of ``pins`` armed: ``card-mismatch``,
-    ``build-mismatch``, ``setting-mismatch`` or ``pin-missing``, naming the first difference."""
+    """Refuse a header that is not ``configuration`` served with every one of ``pins`` armed, and the canonical top-k
+    selectors, where armed, of its build: ``card-mismatch``, ``build-mismatch``, ``setting-mismatch`` or
+    ``pin-missing``, naming the first difference."""
     c = configuration
     if header.configuration != c.name:
         raise Refused("setting-mismatch", f"the header names configuration {header.configuration!r}, not {c.name!r}")
@@ -163,6 +166,9 @@ def served(header: Header, configuration: Configuration, pins: Collection[str]) 
     missing = sorted(set(pins) - set(header.pins))
     if missing:
         raise Refused("pin-missing", ", ".join(missing))
+    if header.selectors is not None and header.selectors != c.build.selectors:
+        raise Refused("build-mismatch", f"the canonical top-k selectors of sources {header.selectors} served, the "
+                                        f"configuration's are {c.build.selectors}")
 
 
 def _encode(tp: Any, value: Any) -> Any:

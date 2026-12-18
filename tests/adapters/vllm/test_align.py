@@ -62,7 +62,8 @@ def configuration(name: str) -> Configuration:
     return dataclasses.replace(
         PINNED, name=name, card=card(sku, CARDS), mode=mode, world=h["world"], kv_cache_dtype="bf16", drafting=None,
         capture_sizes=(), engine=h["engine"], environment={**h["environment"], **environment}, evidence=(),
-        build=Build(vllm=PINNED.build.vllm, libraries={**PINNED.build.libraries, **libraries}),
+        build=Build(vllm=PINNED.build.vllm, libraries={**PINNED.build.libraries, **libraries},
+                    selectors=PINNED.build.selectors),
         checkpoint=dataclasses.replace(PINNED.checkpoint, repo=h["model"],
                                        config_sha512=hashlib.sha512(data).hexdigest()))
 

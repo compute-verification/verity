@@ -15,6 +15,7 @@ addopts = "-q -p no:cacheprovider"
 
 [tool.verity.tests]
 # test_layout.py and test_refusals.py parse every file of the package; test_configuration.py reads every card's data sheet
-# and the fixture registry; test_layout.py reads the data sheets for the names no code may spell
-inputs = ["adapters/vllm/verity_vllm", "adapters/vllm/supported.toml", "calibration/hardware/cards", "artifacts.json",
-          "verity", "library/circuits/op_circuits"]
+# and the fixture registry; test_layout.py reads the data sheets for the names no code may spell; test_dsa_topk.py,
+# test_configuration.py and test_recorder.py read the serving kernels
+inputs = ["adapters/vllm/verity_vllm", "adapters/vllm/supported.toml", "adapters/vllm/serving_kernels",
+          "calibration/hardware/cards", "artifacts.json", "verity", "library/circuits/op_circuits"]

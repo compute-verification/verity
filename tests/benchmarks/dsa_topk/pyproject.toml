@@ -1,12 +1,11 @@
-# The DSA indexer's canonical top-k (README.md). Not a package: the plugin and the stress run in a node's pinned vLLM venv;
-# the suite tests the canonical row against the registered relation, the torch reference against it, the wrappers'
-# dispatch on stand-in ops, and, where Triton is importable, the kernels in Triton's interpreter.
+# The DSA top-k's measuring side (README.md). Not a package: the stress runs in a node's pinned vLLM venv; the suite
+# tests what the stress reads of the registered relation and the units' records.
 [tool.pytest.ini_options]
 testpaths = ["."]
 markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 
 [tool.verity.tests]
-# test_dsa_topk holds the canonical row to the registered relation's top-k set (op_circuits.registry.dsa_topk)
+# test_stress holds what stress.py reads of the registered relation's top-k set (op_circuits.registry.dsa_topk) to it
 inputs = [
           # the card files whose compute capability the Definitions' evidence citations resolve (`evidence.card_of`)
           "calibration/hardware/cards",
@@ -17,7 +16,7 @@ inputs = [
           "library/circuits/op_circuits/registry/__init__.py",
           "library/circuits/op_circuits/registry/dsa_topk.py",
           "library/circuits/op_circuits/registry/prims.py",
-          "verity/circuits/ops", "verity/circuits/silicon", "benchmarks/dsa_topk",
+          "verity/circuits/ops", "verity/circuits/silicon", "benchmarks/dsa_topk", "adapters/vllm/serving_kernels/dsa_topk",
           "benchmarks/prod_repro/priced.py",
           # priced.py imports serve_tax.py (production.toml through verity_config) and verity.site.device's card reader
           "benchmarks/serve_tax/serve_tax.py", "benchmarks/production.toml", "tools/config/verity_config",

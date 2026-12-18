@@ -52,7 +52,7 @@ fi
 # the selectors and the device pin need no checkpoint, so they run while it stages
 if [ "${TOPK_EXT:-0}" = 1 ]; then
   VERITY_DSA_TOPK_EXT=$(mktemp -d "${VENV%/*}/verity-dsa-topk-ext.XXXXXX") && made+=("$VERITY_DSA_TOPK_EXT")
-  "$VENV/bin/python" benchmarks/dsa_topk/build_ext.py --out "$VERITY_DSA_TOPK_EXT" > "$OUT/build_ext.log" 2>&1 &
+  "$VENV/bin/python" adapters/vllm/serving_kernels/dsa_topk/build_ext.py --out "$VERITY_DSA_TOPK_EXT" > "$OUT/build_ext.log" 2>&1 &
   extp=$!
 fi
 pin() { CARD=0 CORES=${CORES:-0} bash adapters/vllm/tools/served_run/device-pin.sh > "$OUT/device_pin.log" 2>&1; }

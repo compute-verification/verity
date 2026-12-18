@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import json
 import os
 import struct
 import sys
@@ -87,7 +88,7 @@ def test_a_site_imported_later_is_wrapped_at_its_import(sites: ModuleType) -> No
 def test_every_pin_and_recorder_role_has_one_site_at_the_supported_build() -> None:
     keys = [(s.build, s.role) for s in H.SITES]
     assert len(keys) == len(set(keys))
-    assert set(P.required(CONFIGURATION.build.vllm)) == {p.name for p in P.PINS if p.unarmable is None}
+    assert set(P.required(CONFIGURATION.build.vllm)) == {p.name for p in P.PINS}
     for role in (*T._SCHEDULER_ROLES, "engine-core-add-request", "engine-core-step", "engine-core-step-batch-queue",
                  "block-pool-new-blocks"):
         assert H.site(CONFIGURATION.build.vllm, role).kind == "around"
@@ -97,7 +98,7 @@ def first(capture_sizes: tuple[int, ...] = (8, 16), drafting: C.Drafting | None 
     c = CONFIGURATION
     return A.Header(configuration=c.name, vllm=c.build.vllm, libraries={}, devices=(), mode=c.mode,
                     kv_cache_dtype=c.kv_cache_dtype, drafting=drafting, capture_sizes=capture_sizes, engine={},
-                    environment={}, pins=())
+                    environment={}, pins=(), selectors=None)
 
 
 class Scheduler:
@@ -217,7 +218,7 @@ def test_the_header_states_the_devices_pins_and_settings() -> None:
     c = CONFIGURATION
     major, minor = int(c.card.arch[3:-2]), int(c.card.arch[-2])
     pins = P.required(c.build.vllm)
-    facts = [(r, c.card.drivers[0], major, minor, c.card.sms, pins) for r in reversed(range(c.world))]
+    facts = [(r, c.card.drivers[0], major, minor, c.card.sms, pins, c.build.selectors) for r in reversed(range(c.world))]
     e, mode = c.engine, NS(name=c.engine["compilation_config"]["mode"])  # type: ignore[index]
     core = NS(scheduler=None, model_executor=NS(collective_rpc=lambda f, args: facts), vllm_config=NS(
         speculative_config=NS(method="mtp", num_speculative_tokens=c.drafting.tokens) if c.drafting else None,
@@ -233,6 +234,10 @@ def test_the_header_states_the_devices_pins_and_settings() -> None:
     got = T.header(c, core, environ, built)  # type: ignore[arg-type]
     assert got.pins == pins and "HOME" not in got.environment and len(got.devices) == c.world
     A.served(A.parse(A.write(got)), c, pins)  # type: ignore[arg-type]
+    facts[3] = (*facts[3][:6], None)
+    with pytest.raises(Refused, match="build-mismatch: the ranks armed the canonical top-k selectors of sources "):
+        T.header(c, core, environ, built)  # type: ignore[arg-type]
+    facts[3] = (*facts[3][:6], c.build.selectors)
     with pytest.raises(Refused, match="setting-mismatch"):
         A.served(T.header(c, core, {**environ, "NCCL_P2P_DISABLE": "1"}, built), c, ())  # type: ignore[arg-type]
     for dtype in ("fp8_e5m2", "fp8_ds_mla"):
@@ -310,18 +315,114 @@ def test_the_supported_configuration_is_covered_exactly_when_every_pin_it_needs_
     c = dataclasses.replace(c, checkpoint=dataclasses.replace(c.checkpoint, config_sha512=hashlib.sha512(data).hexdigest()))
     needed, build = Dispatch.of(c, describe(data, c.checkpoint, c.world, 0)).pins, c.build.vllm
     assert {R.NCCL_ALGORITHM, R.CANONICAL_DSA_TOPK} <= needed <= set(P.PINS)
-    with pytest.raises(Refused, match="pin-missing: kernels name canonical-dsa-topk;.*canonical-dsa-topk: vLLM's selectors"):
-        P.cover(build, needed)
-    armable = dataclasses.replace(R.CANONICAL_DSA_TOPK, roles=("dsa-topk",), unarmable=None)
-    monkeypatch.setattr(H, "SITES", (*H.SITES, H.HookSite(build=build, role="dsa-topk", module="m", attribute="f",
-                                                          kind="pin")))
-    monkeypatch.setattr(P, "PINS", tuple(armable if p is R.CANONICAL_DSA_TOPK else p for p in P.PINS))
-    P.cover(build, {armable if p is R.CANONICAL_DSA_TOPK else p for p in needed})
+    P.cover(build, needed)
+    with pytest.raises(Refused, match="pin-missing: kernels name canonical-dsa-topk;"):
+        P.cover(build, needed - {R.CANONICAL_DSA_TOPK} | {dataclasses.replace(R.CANONICAL_DSA_TOPK, why="another")})
+    monkeypatch.setattr(H, "SITES", tuple(s for s in H.SITES if s.role != "dsa-topk-cooperative"))
     with pytest.raises(Refused, match="pin-missing: kernels name canonical-dsa-topk;"):
         P.cover(build, needed)
     monkeypatch.setattr(P, "PINS", tuple(p for p in P.PINS if p is not R.NCCL_ALGORITHM))
-    with pytest.raises(Refused, match="pin-missing: kernels name nccl-algorithm;"):
-        P.cover(build, {armable if p is R.CANONICAL_DSA_TOPK else p for p in needed} | {R.NCCL_ALGORITHM})
+    with pytest.raises(Refused, match="pin-missing: kernels name canonical-dsa-topk, nccl-algorithm;"):
+        P.cover(build, needed)
+
+
+TOPK = ("top_k_per_row_prefill", "top_k_per_row_decode", "persistent_topk", "cooperative_topk")
+
+
+class Op:
+    """One of vLLM's `_C` ops as the pin sees it: called, and holding its overload."""
+
+    def __init__(self, name: str, calls: list[tuple[str, str, tuple[Any, ...]]]) -> None:
+        self.name, self.calls, self.default = name, calls, object()
+
+    def __call__(self, *args: Any) -> None:
+        self.calls.append(("vllm", self.name, args[-2:]))
+
+    def overloads(self) -> list[str]:
+        return ["default"]
+
+
+@pytest.fixture
+def topk(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[NS, list[tuple[str, str, tuple[Any, ...]]], Path]:
+    """vLLM's `_C` top-k ops on a stand-in of the module the DSA pin's sites are in, a selector build of the supported
+    configuration's sources for its card in a directory `P.SELECTORS` names, and the build's ops standing in for the
+    library: their calls, and the build's directory."""
+    calls: list[tuple[str, str, tuple[Any, ...]]] = []
+    ops = NS(**{name: Op(name, calls) for name in TOPK})
+    cuda = ModuleType("vllm.platforms.cuda")
+    cuda.torch = NS(ops=NS(_C=ops))  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, cuda.__name__, cuda)
+    for k, _ in R.NCCL:
+        monkeypatch.delenv(k, raising=False)
+    major, minor = CONFIGURATION.card.capability
+    library = tmp_path / f"cc{major}.{minor}" / "verity_dsa_topk.so"
+    library.parent.mkdir()
+    library.write_bytes(b"the canonical selectors")
+    (tmp_path / "manifest.json").write_text(json.dumps({"builds": {f"cc{major}.{minor}": {
+        "library": f"cc{major}.{minor}/verity_dsa_topk.so", "sha256": hashlib.sha256(library.read_bytes()).hexdigest(),
+        "digest": CONFIGURATION.build.selectors}}}))
+    monkeypatch.setenv(P.SELECTORS, str(tmp_path))
+    built = NS(**{name: (lambda name: lambda *args: calls.append(("built", name, args[-2:])))(name)
+                  for name in ("top_k_per_row_prefill", "persistent_topk")})
+    monkeypatch.setattr(P._serving_kernel("dsa_topk"), "extension",
+                        lambda d: lambda device: built if device.type == "cuda" else None)
+    return ops, calls, tmp_path
+
+
+def arm_supported() -> Any:
+    return arm_at(CONFIGURATION.build.vllm)
+
+
+def test_the_dsa_pin_serves_every_top_k_op_by_the_configurations_selector_build(topk: tuple[NS, list[Any], Path]) -> None:
+    ops, calls, _ = topk
+    vllms = dict(vars(ops))
+    disarm = arm_supported()
+    assert hooks_in_force() and P.selectors() == CONFIGURATION.build.selectors
+    logits = NS(device=NS(type="cuda"), shape=(2, 5000))
+    ops.top_k_per_row_prefill(logits, None, None, None, 2, 5000, 1, 2048)
+    ops.persistent_topk(logits, None, None, None, 2048, 4000)
+    ops.cooperative_topk(logits, None, None, None, 2048, 4000)
+    ops.top_k_per_row_decode(NS(device=NS(type="cuda"), shape=(1, 8)), 1, None, None, 1, 8, 1, 2048)
+    assert calls == [("built", "top_k_per_row_prefill", (1, 2048)), ("built", "persistent_topk", (2048, 4000)),
+                     ("built", "persistent_topk", (2048, 5000)), ("vllm", "top_k_per_row_decode", (1, 2048))]
+    assert all(getattr(ops, name).default is vllms[name].default for name in TOPK)
+    with pytest.raises(Refused, match="pin-missing: canonical-dsa-topk: .* no selector build for"):
+        ops.persistent_topk(NS(device=NS(type="cpu"), shape=(2, 5000)), None, None, None, 2048, 4000)
+    disarm()
+    assert dict(vars(ops)) == vllms and P.selectors() is None and not hooks_in_force()
+
+
+def hooks_in_force() -> bool:
+    return H.in_force(CONFIGURATION.build.vllm, R.CANONICAL_DSA_TOPK.roles)
+
+
+@pytest.mark.parametrize(("change", "refusal"), [
+    ("unset", "pin-missing: canonical-dsa-topk: VERITY_VLLM_SELECTORS names no selector build"),
+    ("no build for the card", "pin-missing: canonical-dsa-topk: .* enters no selector build for cc10.3"),
+    ("other sources", "build-mismatch: canonical-dsa-topk: .* build is of sources 00"),
+    ("another library", "build-mismatch: canonical-dsa-topk: .* is not the library"),
+])
+def test_a_missing_or_other_selector_build_is_refused_before_anything_is_armed(
+        topk: tuple[NS, list[Any], Path], monkeypatch: pytest.MonkeyPatch, change: str, refusal: str) -> None:
+    ops, _, directory = topk
+    manifest = json.loads((directory / "manifest.json").read_text())
+    if change == "unset":
+        monkeypatch.delenv(P.SELECTORS)
+    elif change == "no build for the card":
+        manifest["builds"] = {"cc9.0": manifest["builds"]["cc10.3"]}
+    elif change == "other sources":
+        manifest["builds"]["cc10.3"]["digest"] = "0" * 128
+    else:
+        (directory / "cc10.3" / "verity_dsa_topk.so").write_bytes(b"another library")
+    (directory / "manifest.json").write_text(json.dumps(manifest))
+    vllms = dict(vars(ops))
+    with pytest.raises(Refused, match=refusal):
+        arm_supported()
+    assert dict(vars(ops)) == vllms and P.selectors() is None and not any(k in os.environ for k, _ in R.NCCL)
+
+
+def arm_at(build: str) -> Any:
+    return P.arm(build, CONFIGURATION.build.selectors, CONFIGURATION.card.capability)
 
 
 class Nccl:
@@ -358,7 +459,7 @@ def nccl(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
 
 def test_the_nccl_pin_sends_every_all_reduce_to_a_communicator_built_under_its_settings(nccl: ModuleType) -> None:
     before = Group(Nccl())
-    disarm = P.arm(BUILD)
+    disarm = arm_at(BUILD)
     assert P.armed(BUILD) == ("nccl-algorithm",) and all(os.environ[k] == v for k, v in R.NCCL)
     assert Group(Nccl()).all_reduce(3) == ("nccl", 3)
     with pytest.raises(Refused, match="pin-missing: nccl-algorithm: group tp:0"):
@@ -372,7 +473,7 @@ def test_a_variable_the_nccl_pin_sets_set_otherwise_is_refused_before_anything_i
         nccl: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NCCL_ALGO", "Ring")
     with pytest.raises(Refused, match="setting-mismatch: NCCL_ALGO='Ring'"):
-        P.arm(BUILD)
+        arm_at(BUILD)
     assert P.armed(BUILD) == () and os.environ.get("NCCL_PROTO") is None
 
 
