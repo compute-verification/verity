@@ -42,7 +42,6 @@ untraced = [
     "pipeline/test_tp_gpu_lease.py",
     "program/predict/test_predict.py",
     "program/predict/test_row_floor_door.py",
-    "program/predict/test_window_steps.py",
     "program/test_derive_transfer.py",
     "protocols/poub/test_commit_session.py",
     "tools/test_ratchet_gate.py",
@@ -70,7 +69,6 @@ untraced = [
 # rules' sources.
 # tests/protocols/test_pous_served.py runs the memory attester, which reads the configuration hashes the verity command
 # commits (tools/verity/cli/verity_cli/configurations.toml).
-# tests/program/predict/test_window_rows.py serves through network accounting's tests' driver (its scan_traffic.py).
 # A TargetProfile that names its card reads the card's architecture file (target_profile.card_facts).
 # The one sender and the door (`inputs.sender`, `serves`) read the input datasets (input_datasets).
 inputs_only = true
@@ -228,10 +226,6 @@ tests = [
     "program/predict/test_window_circuit_int8.py",
 ]
 paths = ["verity/circuits/ops"]
-
-[[tool.verity.tests.reads]]
-tests = ["program/predict/test_window_rows.py"]
-paths = ["verity/protocols/accounting/network"]
 
 [[tool.verity.tests.reads]]
 tests = ["program/test_compiled_relations_warm_vml.py"]

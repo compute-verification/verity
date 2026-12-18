@@ -15,7 +15,6 @@ import json
 import os
 import pkgutil
 import subprocess
-import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -23,69 +22,14 @@ import verity
 from verity.circuits.codec import descriptor_id
 
 import verity_vllm
-from verity_vllm.config import DTYPES, RowEngine, RowId
-from verity_vllm.engine.profiles.devices import card_sku, device_name_of_row
 from verity_vllm.program import workload as W
-from verity_vllm.target_family import declared_profile
 
 from .build import BuildResult, Unexpressible, build_program
-from .phi import Phi
+from .phi import Phi, hf_config_path, phi_of, sampling_of
 
-__all__ = ["request_component"]
+__all__ = ["hf_config_path", "phi_of", "request_component", "sampling_of"]
 
 # ------------------------------------------------------------------------------------------------------------------- φ of a row
-
-
-def hf_config_path(hf_home: str, repo: str, revision: str) -> str:
-    return os.path.join(hf_home, "models--" + repo.replace("/", "--"), "snapshots", revision, "config.json")
-
-
-def phi_of(rec: dict, *, hf_home: str | None = None, config: str | None = None) -> Phi:
-    """φ from a row's declared inputs: never a Build output (the traced Programs are what φ's prediction is scored against).  The
-    checkpoint's `config.json` is `config`, else the pinned snapshot's under `hf_home`."""
-    rid = RowId.parse(rec["row"])
-    w = rec.get("workload")
-    if not w:
-        raise Unexpressible(f"row {rec['row']}: no declared workload manifest at {rec.get('workload_path')}")
-    repo = w.get("model")
-    rev: Any = RowEngine.of(w).revision   # a row that pins none names no snapshot dir: without `config`, os.path.join's TypeError
-    cp = config or hf_config_path(str(hf_home), repo, rev)
-    if not os.path.exists(cp):
-        raise Unexpressible(f"no config.json for {repo}@{rev} under {hf_home}")
-    with open(cp) as f:
-        hf = json.load(f)
-    declared = w.get("requests")   # a manifest that states no requests declares none
-    reqs = [{"request_id": q.get("request_id"), "index": q.get("index", i), "prompt_len": q.get("prompt_len") or q.get("prompt_token_ids"),
-             "max_tokens": q.get("max_tokens"), "arrive_step": q.get("arrive_step", 0), "n": q.get("n"), "seed": q.get("seed")}
-            for i, q in enumerate(declared)] if declared else []
-    target = declared_profile(rec["row"], w)
-    if (device := device_name_of_row(rec["row"])) is not None:
-        target["card"] = card_sku(device)
-    eng = RowEngine.of(w)
-    phi = Phi(model={"repo": repo, "revision": rev, "hf_config": hf, "dtype": DTYPES.get(rid.dtype, rid.dtype)}, target=target,
-              tp={"world": rid.world, "rank": 0}, engine={**eng.args, **({"env": dict(eng.env)} if eng.env else {})},
-              workload={"requests": reqs}, execution=rid.execution, profile=target.get("numerics_profile") or "b1-eager-v3")
-    phi.sampling = sampling_of(w, phi)
-    return phi
-
-
-#: the policy fields a component Program reads (`vllm_meta.make_wrapper`); the rest of the Build's policy record is provenance
-_POLICY_FIELDS = ("kind", "temperature", "top_p", "top_k", "seeded", "splits", "rid")
-
-
-def sampling_of(w: dict, phi: Phi) -> dict:
-    """The row's sampling policy as the Build declares it (`pipeline.build_sampling.sampling_policy` over the workload manifest, then
-    `sampler_geometry` on the declared target: the registered split count)."""
-    from verity_vllm.pipeline.build_sampling import sampler_geometry, sampling_policy
-    with tempfile.TemporaryDirectory() as td:
-        path = os.path.join(td, "workload.json")
-        with open(path, "w") as f:
-            json.dump(w, f)
-        pol = sampling_policy(None, path)
-        refusal = sampler_geometry(pol, phi.target_profile()) if pol.get("kind") == "stochastic" else None
-    if refusal is not None:
-        raise Unexpressible(f"sampling: the Build refuses the policy ({refusal.get('hint')})")
-    return {k: pol[k] for k in _POLICY_FIELDS if k in pol}
 
 
 # ------------------------------------------------------------------------------------------------------------------- the workload Program

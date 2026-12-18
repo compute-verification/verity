@@ -40,19 +40,22 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from verity_vllm.engine.step_trace import record_line, sampling_kinds, split
 from verity_vllm.program.predict import served_needs
 from verity_vllm.program.predict.phi import Phi
+from verity_vllm.program.predict.served_needs import Need
 from verity_vllm.program.predict.served_wires import (
     ServedWires,
     registered_weight_fields,
 )
-from verity_vllm.program.predict.step_needs import Need, StepNeeds
 from verity_vllm.program.predict.wiring import named
 from verity_vllm.records.schema_ids import EPOCH_ADVICE_SCHEMA as ADVICE_SCHEMA
 from verity_vllm.records.schema_ids import EPOCH_CIRCUIT_SCHEMA as SCHEMA
+
+if TYPE_CHECKING:
+    from verity_vllm.program.predict.step_needs import StepNeeds
 
 __all__ = ["SCHEMA", "Compiler", "compile_records", "sampling_kinds", "unit_at"]
 
@@ -62,7 +65,8 @@ class Compiler:
     many it has read."""
 
     def __init__(self, phi: Phi, *, flashinfer_sampler: bool = True, advice_bits: int | None = None) -> None:
-        self.phi, self.needs = phi, StepNeeds(phi, routes={})
+        self.phi = phi
+        self.needs: StepNeeds | None = None
         self.advice_bits, self.read_bits = advice_bits, 0
         self._split = True
         self.served: served_needs.ServedNeeds | None = None
@@ -70,7 +74,7 @@ class Compiler:
         self.named: set[str] = set()
         self.prompts: dict[str, int] = {}
         self._previous: Mapping[str, Any] | None = None
-        self.ranks = self.needs.W
+        self.ranks = int(phi.tp["world"])
         self.flashinfer_sampler = flashinfer_sampler
         self.block = -1
         self.templates: dict[Need | str, int] = {}
@@ -78,14 +82,24 @@ class Compiler:
         self.sampling: dict[str, tuple[str, ...]] = {}
         self._finished: list[str] = []
         self._opened = False
-        V, H = int(self.needs.C["V"]), self.needs.H
-        self._shard = self.needs.kind("embedding_shard", VS=V, H=H, START=self.needs.net.rank * V)
-        doc = phi.to_json()
-        self._shards = [StepNeeds(Phi.from_json({**doc, "tp": {**doc["tp"], "rank": r}}), routes={}).kind(
-            "embedding_shard", VS=V, H=H, START=r * V).id for r in range(self.ranks)]
+        self._shard: Need | None = None
+        self._shards: list[str] = []
         spec = (phi.engine or {}).get("speculative")
         self._draft = Need("mtp-draft", f"draft{{{','.join(f'{k}={v}' for k, v in sorted(spec.items()))}}}",
                            "speculative decoding's draft", "no") if spec else None
+
+    def _eager(self) -> StepNeeds:
+        """The needs of the launch φ registers, run eagerly (`step_needs.StepNeeds`), made at the first step the advice's
+        header states no served engine for."""
+        if self.needs is None:
+            from verity_vllm.program.predict.step_needs import StepNeeds
+            self.needs = StepNeeds(self.phi, routes={})
+            V, H = int(self.needs.C["V"]), self.needs.H
+            self._shard = self.needs.kind("embedding_shard", VS=V, H=H, START=self.needs.net.rank * V)
+            doc = self.phi.to_json()
+            self._shards = [StepNeeds(Phi.from_json({**doc, "tp": {**doc["tp"], "rank": r}}), routes={}).kind(
+                "embedding_shard", VS=V, H=H, START=r * V).id for r in range(self.ranks)]
+        return self.needs
 
     def _template(self, need: Need, out: list[dict[str, Any]]) -> int:
         # a Definition is one template, whichever of the decoder's calls runs it
@@ -95,7 +109,7 @@ class Compiler:
             t = self.templates[key] = len(self.units)
             self.units.append(0)
             named = ({"gap": need.gap, "route": need.route, "what": need.id} if need.gap else
-                     {"ids": self._shards} if need.id == self._shard.id else {"id": need.id})
+                     {"ids": self._shards} if self._shard is not None and need.id == self._shard.id else {"id": need.id})
             out.append({"kind": "template", "template": t, **named})
         return t
 
@@ -163,7 +177,7 @@ class Compiler:
             if self.served is not None:
                 need, wires = self._served_step(record, out)
             else:
-                need = self.needs.step(tokens, tokens, [(n, start) for _, start, n in rows], [], len(rows), kinds,
+                need = self._eager().step(tokens, tokens, [(n, start) for _, start, n in rows], [], len(rows), kinds,
                                        self.flashinfer_sampler)
                 wires = {"unwired": "the eager launch, whose wires are not stated"}
             self._previous = record

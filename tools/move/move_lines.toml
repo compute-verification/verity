@@ -793,7 +793,6 @@ hand = [
     "security/Properties/Verity/README.md",
     "security/README.md",
     "tests/adapters/vllm/tests/pipeline/test_registration_log.py",
-    "tests/adapters/vllm/tests/program/predict/test_block_counts.py",
     "tests/adapters/vllm/tests/program/predict/test_node.py",
     "tests/benchmarks/one_stage/test_inference_only.py",
     "tests/benchmarks/one_stage/test_served_verdicts.py",

@@ -19,9 +19,6 @@ is defaulted.  The package imports nothing else from `verity_vllm`, so every sta
 * `boundary_tables` -- a two-stage window's two private messages between its boundary commitment and rank 0: a class's
   assignment of its spans' slots (`verity-vllm/boundary-tables/assign/v1`) and rank 0's history tables' entries
   (`verity-vllm/boundary-tables/roots/v1`); each `of` refuses an unknown field and `dump` writes it back.
-* `inference_blocks` -- the inference-block table's public statement (`verity-vllm/inference-blocks/v1`): its budgets, padded
-  counts and hiding root, as B emits it beside the window circuit (`program.predict.inference_blocks.commit`); its `of` refuses an
-  unknown field and `dump` writes it.
 * `logits_capture` -- what a replay at the served step shapes took at the sampler (`verity-vllm/logits-capture/v1`): each
   sampled request's logits rows, tokens and steps; its `of` refuses an unknown field and `dump` writes it.
 * `pearl_served` -- a Pearl+ served run's document's schema id (`verity-pouw/pearl-c-served-passes/v1`, ``served.json``) and

@@ -29,7 +29,6 @@ verity_vllm.program.predict.window_circuit      # the window class circuit: a li
 verity_vllm/pipeline/advice_code/      # advice v1, network attestation's code: a library entry point, read by benchmarks/network_e2e and through Registered.code by predict.steps
 verity_vllm.program.predict.window_rows      # a window's rows: a library entry point (`Rows`, `weight_values`), for benchmarks/prove_path's window-commit
 verity_vllm.program.predict.window_weights      # the window circuit's weights: a library entry point (the committer's `weights_registration`, the verifier's `weights_record` and `registration_pins`), called from outside the package
-verity_vllm.program.predict.inference_blocks      # B's partition of a window circuit into inference blocks: a library entry point (`commit`, with `records.inference_blocks` its public statement), for the window commit and network certification's audit
 verity_vllm.program.predict.step_needs      # one served engine step's needs: a library entry point (`StepNeeds`, `workload_phi`), for benchmarks/route_capture's gap
 verity_vllm.program.predict.served_needs      # one served decode step's needs under MTP drafting: a library entry point (`ServedNeeds`), for the epoch compiler of a φ that drafts over an fp8 cache
 verity_vllm.observe.kernel_trace      # a Kineto trace's device kernels: a library entry point (`kernels_of_trace_events`, `load_trace`), read by benchmarks/route_capture/routes.py
