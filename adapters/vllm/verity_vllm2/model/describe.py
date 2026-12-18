@@ -226,7 +226,8 @@ def _weights(r: _Reader, moe: bool) -> WeightFormat:
             and block[0] > 0 and block[0] % 32 == 0):
         _refuse(f"weight_block_size {block!r} is not a square block of a multiple of 32")
     kept = q.get("modules_to_not_convert") or []
-    assert isinstance(kept, list)
+    if not isinstance(kept, list):
+        _refuse(f"modules_to_not_convert {kept!r}")
     allowed = ("lm_head", "embed_tokens", "norm", "norm.bias", "e_score_correction_bias", *r.arch.unquantized)
     mixed = [m for m in kept if not (isinstance(m, str) and (m.endswith(allowed) or (moe and m.endswith("mlp.gate"))))]
     if mixed:
@@ -240,7 +241,7 @@ def _weights(r: _Reader, moe: bool) -> WeightFormat:
     return WeightFormat(dtype=dtype, block=(block[0], block[0]))
 
 
-def _rope(r: _Reader, head_dim: int) -> Rope:
+def _rope(r: _Reader, attention: Attention | SparseMLA) -> Rope:
     scaling = r.raw("rope_scaling") or r.raw("rope_parameters")
     kind = scaling.get("rope_type", scaling.get("type", "default")) if isinstance(scaling, Mapping) else "default"
     llama3 = None
@@ -254,12 +255,12 @@ def _rope(r: _Reader, head_dim: int) -> Rope:
         llama3 = Llama3Scaling(factor=factor, low_freq_factor=low, high_freq_factor=high, original_positions=original)
     elif kind != "default":
         _refuse(f"rope_type {kind!r}")
-    dim = r.integer("rope") if r.arch.attention == "sparse_mla" else int(head_dim * r.number("rope_fraction"))
+    dim = attention.rope if isinstance(attention, SparseMLA) else int(attention.head_dim * r.number("rope_fraction"))
     return Rope(base=r.number("theta"), dim=dim, interleaved=r.arch.rope_interleaved, positions=r.integer("positions"),
                 scaling=llama3)
 
 
-def _gqa(r: _Reader, world: int) -> tuple[Attention, ...]:
+def _gqa(r: _Reader, world: int) -> Mapping[int, Attention]:
     heads, kv = r.integer("heads"), r.integer("kv_heads")
     derived = r.get("head_dim")
     head_dim = r.integer("hidden") // heads if isinstance(derived, Derived) else r.integer("head_dim")
@@ -267,6 +268,8 @@ def _gqa(r: _Reader, world: int) -> tuple[Attention, ...]:
     scale = (r.number("query_scalar") if "query_scalar" in r.arch.keys else head_dim) ** -0.5
     window = r.integer("window") if r.arch.window != "none" else 0
     types = r.raw("layer_types")
+    if isinstance(types, list) and len(types) < r.integer("layers"):
+        _refuse(f"layer_types has {len(types)} entries for {r.integer('layers')} layers")
 
     def attention(layer: int) -> Attention:
         if isinstance(types, list):
@@ -278,9 +281,7 @@ def _gqa(r: _Reader, world: int) -> tuple[Attention, ...]:
                          head_dim=head_dim, qk_norm=r.arch.qk_norm, bias=r.flag("qkv_bias"), out_bias=r.flag("o_bias"),
                          window=window if window and slides else None, softcap=softcap or None, scale=scale)
 
-    if isinstance(types, list) and len(types) < r.integer("layers"):
-        _refuse(f"layer_types has {len(types)} entries for {r.integer('layers')} layers")
-    return tuple(attention(layer) for layer in range(r.integer("layers")))
+    return {layer: attention(layer) for layer in range(r.integer("layers"))}
 
 
 def _sparse_mla(r: _Reader, world: int, layers: int) -> Mapping[int, SparseMLA]:
@@ -341,14 +342,9 @@ def describe(config_json: bytes, checkpoint: Checkpoint, world: int, rank: int) 
     draft_layers = r.integer("draft_layers") if "draft_layers" in arch.keys else 0
     if draft_layers > 1:
         _refuse(f"{draft_layers} draft layers")
-    attentions: Mapping[int, Attention | SparseMLA]
-    if arch.attention == "sparse_mla":
-        attentions = _sparse_mla(r, world, n + draft_layers)
-        head_dim = 0
-    else:
-        attentions = dict(enumerate(_gqa(r, world)))
-        head_dim = next(iter(attentions.values())).head_dim  # type: ignore[union-attr]
-    first_moe = {"mlp": n, "moe": 0, "mlp_then_moe": r.integer("dense_layers") if arch.ffn == "mlp_then_moe" else 0}[arch.ffn]
+    attentions: Mapping[int, Attention | SparseMLA] = (
+        _sparse_mla(r, world, n + draft_layers) if arch.attention == "sparse_mla" else _gqa(r, world))
+    first_moe = n if arch.ffn == "mlp" else 0 if arch.ffn == "moe" else r.integer("dense_layers")
     mlp = _mlp(r, world) if first_moe else None
     moe = _moe(r, world) if first_moe < n or draft_layers else None
     parallel = r.flag("parallel") if "parallel" in arch.keys else False
@@ -367,7 +363,7 @@ def describe(config_json: bytes, checkpoint: Checkpoint, world: int, rank: int) 
                  vocab_rows=_split(-(-vocab // VOCAB_PADDING) * VOCAB_PADDING, world, "the padded vocabulary"),
                  layers=tuple(layer(i) for i in range(n)), draft=layer(n) if draft_layers else None,
                  tied_embeddings=r.flag("tied"), eps=r.number("eps"), norm=arch.norm, embed_scale=arch.embed_scale,
-                 logit_softcap=final or None, rope=_rope(r, head_dim), weights=weights, world=world, rank=rank)
+                 logit_softcap=final or None, rope=_rope(r, attentions[0]), weights=weights, world=world, rank=rank)
 
 
 def _fp8_divides(block: int, r: _Reader, attention: Attention | SparseMLA, mlp: MLP | None, moe: MoE | None) -> None:
