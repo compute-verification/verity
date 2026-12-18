@@ -8,21 +8,27 @@ import hashlib
 import json
 from pathlib import Path
 
+import pytest
+
 from verity.circuits.defs import bind
 from verity_vllm2 import advice as A
 from verity_vllm2.compiler.plan import EMPTY, Carry, Constant, plan_step
 from verity_vllm2.configuration import load
+from verity_vllm2.errors import Refused
 from verity_vllm2.kernels.dispatch import Dispatch
 from verity_vllm2.model.describe import describe
+from verity_vllm2.recorder import pins
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 OLD = set(json.loads((FIXTURES / "kernels.json").read_text()))
 
 
-def plan():
-    c = load("glm53-fp8-b300-tp8-mtp5")
+def plan(world: int = 8, layers: int | None = None):
     data = (FIXTURES / "configs" / "GLM53.config.json").read_bytes()
-    c = dataclasses.replace(c, capture_sizes=(), checkpoint=dataclasses.replace(
+    if layers is not None:
+        data = json.dumps(json.loads(data) | {"num_hidden_layers": layers}).encode()
+    c = load("glm53-fp8-b300-tp8-mtp5")
+    c = dataclasses.replace(c, world=world, capture_sizes=(), checkpoint=dataclasses.replace(
         c.checkpoint, config_sha512=hashlib.sha512(data).hexdigest()))
     models = tuple(describe(data, c.checkpoint, c.world, r) for r in range(c.world))
     requests = {r: A.Arrive(request=r, before_step=0, prompt_tokens=64, sampling=A.Sampling.GREEDY, seed=None)
@@ -32,10 +38,11 @@ def plan():
                   preempted=(), launch_tokens=12, accepted={0: 5, 1: 3})
     tokens = {(rank, r): {q: Constant(words=(0,), bits=32) for q in range(s, s + 6)}
               for rank in range(c.world) for r, s in starts.items()}
-    return plan_step(Dispatch.of(c, models[0]), models, requests, step, 0, Carry(tokens=tokens, caches=EMPTY.caches))[0]
+    dispatch = Dispatch.of(c, models[0])
+    return plan_step(dispatch, models, requests, step, 0, Carry(tokens=tokens, caches=EMPTY.caches))[0], dispatch
 
 
-PLAN = plan()
+PLAN, DISPATCH = plan()
 CALLS = [call for planned in PLAN.launches[0] for call in planned.launch.calls]
 
 
@@ -55,3 +62,22 @@ def test_the_op_circuits_are_the_old_compilers_but_for_named_differences() -> No
     only_old = {i for i in OLD - ours if not i.startswith("LlBf16SplitKGemm_v1")}
     assert only_ours == set() and only_old == set()
     assert len(ours & OLD) == 78
+
+
+def test_one_rank_plans_a_glm_step_whose_calls_all_bind() -> None:
+    """GLM-5.3 on one rank, its layers cut to four (three dense, one MoE): every call binds."""
+    one, _ = plan(world=1, layers=4)
+    calls = [call for planned in one.launches[0] for call in planned.launch.calls]
+    assert len(calls) > 300
+    for call in calls:
+        bind(call.definition, **call.statics)
+
+
+def test_the_dispatch_lists_every_pin_its_launches_name_and_serving_arms_none_of_them() -> None:
+    named = {p.launch.signature.hardware_order.pin for p in PLAN.launches[0] if p.launch.signature.hardware_order}
+    assert named <= DISPATCH.pins == {"nccl-algorithm", "canonical-dsa-topk"}
+    build = DISPATCH.configuration.build.vllm
+    with pytest.raises(Refused) as e:
+        pins.cover(build, DISPATCH.pins)
+    assert e.value.reason == "pin-missing"
+

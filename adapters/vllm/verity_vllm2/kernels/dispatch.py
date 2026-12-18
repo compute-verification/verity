@@ -21,7 +21,7 @@ from .attention import (
     SparseMlaIndexer,
 )
 from .collectives import AllGather, AllReduce, AllReduceRmsNorm
-from .kernel import Kernel, Operation
+from .kernel import Kernel, Operation, pins
 from .moe import Router, RoutedExperts, SharedExperts
 from .sampling import DraftSelect, GreedySample, Verify
 
@@ -193,6 +193,11 @@ class Dispatch:
         here = {(c.operation, c.format): c.kernel for c in CHOICES
                 if (c.architecture, c.mode) == (configuration.card.arch, configuration.mode)}
         return cls(configuration=configuration, kernels={k: v for k, v in here.items() if not isinstance(v, NoKernel)})
+
+    @property
+    def pins(self) -> frozenset[str]:
+        """Every pin a launch of this configuration's kernels can name, which serving must arm (`recorder.pins.cover`)."""
+        return frozenset().union(*(pins(k) for k in self.kernels.values()))
 
     def kernel(self, operation: Operation, format: str) -> Kernel:
         """Total over what `of` resolved: no card or mode argument, so one step cannot mix two cards' kernels.

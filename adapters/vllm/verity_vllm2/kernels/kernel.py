@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import enum
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, is_dataclass, replace
 from typing import Protocol
 
 from verity.circuits.defs import FunctionDefinition, StaticValue
@@ -190,6 +190,17 @@ class Kernel(Protocol):
         """The launches, in order, that compute this kernel's operation at ``shape``. Refused ``no-kernel`` where the
         shape or the layer is not one it computes."""
         ...
+
+
+def pins(kernel: Kernel) -> frozenset[str]:
+    """Every pin ``kernel``'s launches can name in a `Canonical` order: its class's ``PINS``, with the pins of each kernel
+    it holds in a field. A `Chosen` kernel's choices are a function's, so a pinned kernel is never one of them."""
+    named = set(getattr(kernel, "PINS", ()))
+    held: list[str] = [f.name for f in fields(kernel)] if is_dataclass(kernel) else []
+    for name in held:
+        value = getattr(kernel, name)
+        named.update(*(pins(v) for v in (value if isinstance(value, tuple) else (value,)) if hasattr(v, "launches")))
+    return frozenset(named)
 
 
 class Over(enum.Enum):

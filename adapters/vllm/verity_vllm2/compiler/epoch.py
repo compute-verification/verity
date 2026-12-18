@@ -32,6 +32,7 @@ class Compiler:
         self._bits = 0
         self._header: Header | None = None
         self._open: dict[int, Arrive] = {}
+        self._computed: dict[int, int] = {}
         self._carry: Carry = EMPTY
         self._plans: dict[int, StepPlan] = {}
         self._boundaries: list[Boundary] = []
@@ -72,10 +73,13 @@ class Compiler:
             raise Refused("advice-malformed", f"a {type(record).__name__.lower()} record before the first boundary")
         elif isinstance(record, Step):
             self._at(record.step, "step")
+            self._hits(record)
             plan, self._carry = plan_step(self._dispatch, self._models, self._open, record, len(self._boundaries) - 1,
                                           self._carry)
             _ordered(plan, self._header.pins)
             self._plans[record.step] = plan
+            for span in record.spans:
+                self._computed[span.request] = max(self._computed.get(span.request, 0), span.start + span.length)
             self._next = record.step + 1
         elif isinstance(record, Finish):
             if self._open.pop(record.request, None) is None or record.after_step + 1 != self._next:
@@ -83,6 +87,16 @@ class Compiler:
         else:
             self._at(record.before_step, "close")
             self._close = record
+
+    def _hits(self, step: Step) -> None:
+        # A prefix-cache hit of a request that arrived inside the replay block reads rows another request computed,
+        # which the plan would carry as the request's own.
+        start = self._boundaries[-1].before_step
+        for request, n in step.cached.items():
+            arrive = self._open.get(request)
+            if n and arrive is not None and arrive.before_step > start and n > self._computed.get(request, 0):
+                raise Refused("unsupplied", f"step {step.step}: request {request}'s first {n} positions are a prefix-cache "
+                                            f"hit on rows another request computed")
 
     def _at(self, step: int, what: str) -> None:
         if self._next is not None and step != self._next:

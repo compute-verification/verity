@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from typing import ClassVar
 
 from op_circuits.registry import dsa, dsa_ds_mla, dsa_e4m3, dsa_norm, dsa_topk_mask, fp8_static, ragged_mha_trtllm
 from op_circuits.registry.boolean_rope import RoPEHeadGptJV2
@@ -180,6 +181,7 @@ class SparseMlaIndexer:
     DeepGEMM logits Definition for the card."""
 
     logits: FunctionDefinition
+    PINS: ClassVar[tuple[str, ...]] = (TOPK_PIN,)
 
     def launches(self, shape: Shape, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         a = sparse_mla(model, shape, configuration)

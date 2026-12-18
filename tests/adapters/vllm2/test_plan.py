@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -20,9 +21,11 @@ from verity_vllm2.compiler.plan import (
     Carry,
     Constant,
     Output,
+    Slice,
     StepPlan,
     Tokens,
     Weights,
+    _head,
     plan_step,
 )
 from verity_vllm2.configuration import Checkpoint, Configuration, load
@@ -31,6 +34,7 @@ from verity_vllm2.kernels.kernel import (
     Arg,
     Call,
     Canonical,
+    Columns,
     Entry,
     Launch,
     Operand,
@@ -339,3 +343,44 @@ def test_a_launch_ordered_by_a_pin_serving_did_not_arm_is_refused(monkeypatch: p
             unarmed.feed(r)
     assert e.value.reason == "pin-missing" and "'p'" in e.value.detail
 
+
+
+def first_draft(plan: StepPlan, port: str, operation: Operation = O.EMBEDDING) -> Any:
+    launches = plan.launches[0]
+    head = next(i for i, p in enumerate(launches) if p.operation in (O.SAMPLE, O.ACCEPT))
+    return next(p for p in launches[head:] if p.operation is operation).sources[0][port]
+
+
+def test_a_verifying_step_accepts_drafts_and_its_first_draft_pass_leaves_rejected_rows_as_advice() -> None:
+    """vLLM writes no token or position for a row past the accepted ones: the buffers' old values are advice."""
+    rejected = dataclasses.replace(DECODE, accepted={0: 0, 1: 2})
+    plan, _ = plan_step(D, MODELS, REQUESTS, rejected, 0, AFTER_FIRST)
+    assert O.ACCEPT in {p.operation for p in plan.launches[0]} and O.SAMPLE not in {p.operation for p in plan.launches[0]}
+    assert first_draft(plan, "in_tokens")[1] == Advised(rows=2)
+    assert first_draft(plan, "in_positions", O.DRAFT_NORM)[1] == Advised(rows=2)
+
+
+def test_a_prefill_chunk_before_the_last_drafts_from_its_next_prompt_token() -> None:
+    long = {**REQUESTS, 0: dataclasses.replace(REQUESTS[0], prompt_tokens=10)}
+    plan, after = plan_step(D, MODELS, long, PREFILL, 0, EMPTY)
+    assert first_draft(plan, "in_tokens")[0] == Tokens(request=0, rows=Slice(start=1, stop=5))
+    assert 4 not in after.tokens.get((0, 0), {})
+
+
+def test_logits_past_the_vocabulary_are_cut() -> None:
+    data = json.dumps(json.loads(GLM.read_bytes()) | {"vocab_size": 154881}).encode()
+    pin = dataclasses.replace(C.checkpoint, config_sha512=hashlib.sha512(data).hexdigest())
+    model = describe(data, pin, C.world, 0)
+    read = _head(model, O.SAMPLE, "greedy")[-1].reads["logits"]
+    assert model.vocab_rows * C.world > model.vocab and read.columns == Columns(offset=0, width=model.vocab, stride=model.vocab, count=1)
+
+
+def test_a_prefix_cache_hit_on_another_requests_rows_is_refused() -> None:
+    late = A.Arrive(request=2, before_step=1, prompt_tokens=4, sampling=A.Sampling.GREEDY, seed=None)
+    hit = A.Step(step=1, spans=(A.Span(request=2, start=2, length=2),), cached={2: 2}, preempted=(), launch_tokens=2,
+                 accepted={})
+    compiler = epoch.Compiler(C, D, MODELS, (), 1 << 20)
+    with pytest.raises(Refused) as e:
+        for r in [header(C), REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL, late, hit]:
+            compiler.feed(r)
+    assert e.value.reason == "unsupplied" and "request 2" in e.value.detail
