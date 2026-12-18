@@ -802,7 +802,7 @@ def test_end_epoch_returns_only_once_the_following_boundary_0_is_written(tmp_pat
     following, during = Layout(tmp_path / "store" / "1").boundary(0), []
 
     def rpc(fn: Any, args: tuple[Any, ...] = ()) -> list[Any]:
-        if args[1:] and Path(args[1]) == following:
+        if fn is B.copy_rank and Path(args[1]) == following:
             with pytest.raises(Refused) as e:
                 epoch.end_epoch()
             during.append(e.value.reason)

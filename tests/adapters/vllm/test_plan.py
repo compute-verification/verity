@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from test_advice import header
 from verity_vllm import advice as A
 from verity_vllm.compiler import epoch
 from verity_vllm.compiler.plan import (
@@ -282,18 +283,9 @@ def test_a_kernel_reading_an_operand_its_operation_lacks_is_refused(monkeypatch:
     assert e.value.reason == "no-kernel" and "'c'" in e.value.detail
 
 
-def header(c: Configuration, **change: Any) -> A.Header:
-    h = A.Header(configuration=c.name, vllm=c.build.vllm, libraries=dict(c.build.libraries),
-                 devices=tuple(A.Device(name=c.card.drivers[0], capability=(10, 3), sms=c.card.sms)
-                               for _ in range(c.world)),
-                 mode=c.mode, kv_cache_dtype=c.kv_cache_dtype, drafting=c.drafting, capture_sizes=c.capture_sizes,
-                 engine=dict(c.engine), environment=dict(c.environment), pins=())
-    return dataclasses.replace(h, **change)
-
-
 def test_the_compiler_plans_each_step_and_charges_every_record_after_the_header() -> None:
     compiler = epoch.Compiler(D, (), 1 << 20)
-    records: list[A.Record] = [header(C), REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL,
+    records: list[A.Record] = [header(C, ()), REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL,
                                DECODE, A.Finish(request=1, after_step=1, reason="stop"), A.Close(before_step=2)]
     for r in records:
         compiler.feed(r)
@@ -308,14 +300,14 @@ def test_the_compiler_plans_each_step_and_charges_every_record_after_the_header(
 
 
 @pytest.mark.parametrize("records, reason", [
-    ([header(C, vllm="0" * 40)], "build-mismatch"),
+    ([header(C, (), vllm="0" * 40)], "build-mismatch"),
     ([REQUESTS[0]], "advice-malformed"),
-    ([header(C), header(C)], "advice-malformed"),
-    ([header(C), REQUESTS[0], A.Boundary(boundary=0, before_step=0), DECODE], "advice-malformed"),
-    ([header(C), REQUESTS[0], REQUESTS[0]], "advice-malformed"),
-    ([header(C), A.Boundary(boundary=1, before_step=0)], "advice-malformed"),
-    ([header(C), PREFILL], "advice-malformed"),
-    ([header(C), A.Boundary(boundary=0, before_step=0), A.Close(before_step=0), A.Close(before_step=0)],
+    ([header(C, ()), header(C, ())], "advice-malformed"),
+    ([header(C, ()), REQUESTS[0], A.Boundary(boundary=0, before_step=0), DECODE], "advice-malformed"),
+    ([header(C, ()), REQUESTS[0], REQUESTS[0]], "advice-malformed"),
+    ([header(C, ()), A.Boundary(boundary=1, before_step=0)], "advice-malformed"),
+    ([header(C, ()), PREFILL], "advice-malformed"),
+    ([header(C, ()), A.Boundary(boundary=0, before_step=0), A.Close(before_step=0), A.Close(before_step=0)],
      "advice-malformed"),
 ])
 def test_the_compiler_refuses_records_out_of_order(records: list[A.Record], reason: str) -> None:
@@ -328,7 +320,7 @@ def test_the_compiler_refuses_records_out_of_order(records: list[A.Record], reas
 
 def test_the_compiler_refuses_advice_past_its_cap_and_a_circuit_before_the_close() -> None:
     compiler = epoch.Compiler(D, (), 8 * len(A.write(REQUESTS[0])))
-    compiler.feed(header(C))
+    compiler.feed(header(C, ()))
     compiler.feed(REQUESTS[0])
     with pytest.raises(Refused, match="epoch-open"):
         compiler.circuit()
@@ -381,7 +373,7 @@ def test_a_prefix_cache_hit_on_another_requests_rows_is_refused() -> None:
                  accepted={})
     compiler = epoch.Compiler(D, (), 1 << 20)
     with pytest.raises(Refused) as e:
-        for r in [header(C), REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL, late, hit]:
+        for r in [header(C, ()), REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL, late, hit]:
             compiler.feed(r)
     assert e.value.reason == "unstatable-wiring" and "request 2" in e.value.detail
 

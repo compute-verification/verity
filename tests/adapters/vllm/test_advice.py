@@ -21,22 +21,19 @@ CONFIGURATION = C.load(next(iter(tomllib.loads(C.SUPPORTED.read_text()))))
 PINS = ("first-pin", "second-pin")
 
 
-def header(**edit: Any) -> A.Header:
-    c = CONFIGURATION
-    arch = re.fullmatch(r"sm_(\d+)(\d)a?", c.card.arch)
-    assert arch is not None
-    major, minor = int(arch[1]), int(arch[2])
-    fields = {"configuration": c.name, "vllm": c.build.vllm, "libraries": dict(c.build.libraries),
-              "devices": tuple(A.Device(name=c.card.drivers[0], capability=(major, minor), sms=c.card.sms)
+def header(c: C.Configuration = CONFIGURATION, pins: tuple[str, ...] = PINS, **edit: Any) -> A.Header:
+    """The header of ``c`` served with ``pins`` armed, ``edit`` changed."""
+    h = A.Header(configuration=c.name, vllm=c.build.vllm, libraries=dict(c.build.libraries),
+                 devices=tuple(A.Device(name=c.card.drivers[0], capability=c.card.capability, sms=c.card.sms)
                                for _ in range(c.world)),
-              "mode": c.mode, "kv_cache_dtype": c.kv_cache_dtype, "drafting": c.drafting, "capture_sizes": c.capture_sizes,
-              "engine": dict(c.engine), "environment": dict(c.environment), "pins": PINS}
-    return A.Header(**(fields | edit))
+                 mode=c.mode, kv_cache_dtype=c.kv_cache_dtype, drafting=c.drafting, capture_sizes=c.capture_sizes,
+                 engine=dict(c.engine), environment=dict(c.environment), pins=pins)
+    return dataclasses.replace(h, **edit)
 
 
 RECORDS: list[A.Record] = [
     header(),
-    header(drafting=None, capture_sizes=(), engine={}, environment={}, libraries={}, pins=()),
+    header(pins=(), drafting=None, capture_sizes=(), engine={}, environment={}, libraries={}),
     A.Arrive(request=0, before_step=0, prompt_tokens=40, sampling=A.Sampling.GREEDY, seed=None),
     A.Arrive(request=1, before_step=1, prompt_tokens=8, sampling=A.Sampling.RANDOM, seed=3),
     A.Arrive(request=2, before_step=1, prompt_tokens=8, sampling=A.Sampling.GREEDY, seed=0),
