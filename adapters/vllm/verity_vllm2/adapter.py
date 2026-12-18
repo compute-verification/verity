@@ -23,7 +23,7 @@ from .kernels.dispatch import Dispatch
 from .model.describe import describe
 from .model.weights import Region
 from .recorder.boundary import read_boundary, read_rows
-from .recorder.pins import required
+from .recorder.pins import cover, required
 from .replay.align import align
 from .replay.engine import SecondEngine
 from .replay.values import Values, emitted, instance_values, keep
@@ -46,7 +46,7 @@ class RegistrationInputs:
 class Adapter:
     """vLLM serving ``configuration`` from the checkpoint in ``checkpoint``, recording its epochs in ``store``;
     ``second_engine`` builds the engine that replays a block from the served engine's header. Refused here, before
-    serving, for a model the configuration cannot compile."""
+    serving, for a model the configuration cannot compile or a pin its kernels name that serving cannot arm."""
 
     def __init__(self, configuration: Configuration, store: Path, checkpoint: Path,
                  second_engine: Callable[[Header, Configuration], SecondEngine], advice_bits: int) -> None:
@@ -59,6 +59,7 @@ class Adapter:
         self._models = tuple(describe(config_json, configuration.checkpoint, configuration.world, rank)
                              for rank in range(configuration.world))
         self._dispatch = Dispatch.of(configuration, self._models[0])
+        cover(configuration.build.vllm, self._dispatch.pins)
         self._last: Epoch | None = None
 
     @property
@@ -68,8 +69,8 @@ class Adapter:
 
     def begin_epoch(self) -> Epoch:
         """The epoch serving records next: the first in the store not asked to stop. Refused ``epoch-open`` while
-        this adapter's last epoch is not."""
-        if self._last is not None and not self._last.layout.stop.exists():
+        serving has not closed this adapter's last epoch."""
+        if self._last is not None and not self._last.closed:
             raise Refused("epoch-open", f"epoch {self._last.layout.directory} has not ended")
         n = 0
         while (self._store / str(n) / "stop").exists():
@@ -83,9 +84,11 @@ class Adapter:
 
 class Epoch:
     """One epoch in the store: ``advice`` is the advice's file. Serving closes it with no last boundary: its last
-    replay block closes at boundary 0 of the epoch ``following``, which carries the requests still open."""
+    replay block closes at boundary 0 of the epoch ``following``, which carries the requests still open. ``closed`` once
+    `end_epoch` has read what serving closed."""
 
     advice: Path
+    closed: bool
 
     def __init__(self, layout: Layout, following: Layout, configuration: Configuration, compiler: Compiler,
                  second_engine: Callable[[Header, Configuration], SecondEngine]) -> None:
@@ -97,6 +100,7 @@ class Epoch:
         self._circuit: Circuit | None = None
         self._second: SecondEngine | None = None
         self._released = False
+        self.closed = False
 
     @property
     def circuit(self) -> Circuit:
@@ -127,6 +131,7 @@ class Epoch:
             except BlockingIOError as e:
                 raise Refused("epoch-open", f"epoch {self.layout.directory}: serving has not closed it yet") from e
             data = f.read()
+        self.closed = True
         *lines, tail = data.split(b"\n")
         records = tuple(parse(line + b"\n") for line in lines)
         if tail or not records or not isinstance(records[-1], Close):

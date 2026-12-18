@@ -47,7 +47,7 @@ class Choice:
 
 
 O, DEFAULT, INVARIANT = Operation, Mode.DEFAULT, Mode.BATCH_INVARIANT
-BF16, FP8_BLOCK, FP8 = "bfloat16", "fp8_block128", "fp8"
+BF16, FP8_BLOCK, FP8, KV_BF16 = "bfloat16", "fp8_block128", "fp8", "bf16"
 GLM53_H200 = "glm53_tp8_moe_l3.rank0"
 QWEN3_RTX_PRO = ("qwen3_235b_a22b_tp8_moe_l47.rank0", "qwen3_235b_a22b_tp8_moe_l47.rank7", "qwen3_30b_a3b_tp2_moe_l24.rank0")
 
@@ -81,11 +81,12 @@ KEYS: tuple[tuple[Operation, str], ...] = (
     (O.ALL_REDUCE, BF16), (O.ALL_REDUCE_RMSNORM, BF16), (O.ALL_GATHER, BF16), (O.DRAFT_NORM, BF16), (O.LOGITS, BF16),
     (O.SAMPLE, "greedy"), (O.SAMPLE, "seeded"), (O.DRAFT_SELECT, "greedy"), (O.LINEAR, BF16), (O.LINEAR, FP8_BLOCK),
     (O.ACCEPT, "greedy"), (O.ACCEPT, "seeded"),
-    (O.ROPE, BF16), (O.ATTENTION, BF16), (O.ATTENTION, FP8), (O.BATCHED_LINEAR, BF16), (O.NORM_ROPE, FP8),
-    (O.QUERY, FP8), (O.INDEXER, FP8), (O.SPARSE_MLA, FP8), (O.NORM_ROPE, BF16), (O.QUERY, BF16), (O.INDEXER, BF16),
-    (O.SPARSE_MLA, BF16), (O.ROUTER, BF16), (O.ROUTED_EXPERTS, FP8_BLOCK),
+    (O.ROPE, BF16), (O.ATTENTION, KV_BF16), (O.ATTENTION, FP8), (O.BATCHED_LINEAR, BF16), (O.NORM_ROPE, FP8),
+    (O.QUERY, FP8), (O.INDEXER, FP8), (O.SPARSE_MLA, FP8), (O.NORM_ROPE, KV_BF16), (O.QUERY, KV_BF16),
+    (O.INDEXER, KV_BF16), (O.SPARSE_MLA, KV_BF16), (O.ROUTER, BF16), (O.ROUTED_EXPERTS, FP8_BLOCK),
     (O.ROUTED_EXPERTS, BF16), (O.SHARED_EXPERTS, FP8_BLOCK), (O.SHARED_EXPERTS, BF16))
-"""Every (operation, format) a choice is keyed by; each architecture and mode states a choice for each."""
+"""Every (operation, format) a choice is keyed by; each architecture and mode states a choice for each. An operation
+over the KV cache is keyed by its `KvFormat`."""
 
 
 def _rows(arch: str, mode: Mode, given: Mapping[tuple[Operation, str], Kernel | NoKernel],
@@ -103,7 +104,7 @@ def _shared(mode: Mode) -> dict[tuple[Operation, str], Kernel | NoKernel]:
             (O.ALL_GATHER, BF16): AllGather(), (O.DRAFT_NORM, BF16): S.DRAFT_NORM, (O.SAMPLE, "greedy"): GreedySample(),
             (O.SAMPLE, "seeded"): SEEDED, (O.DRAFT_SELECT, "greedy"): DraftSelect(),
             (O.ACCEPT, "greedy"): Verify(), (O.ACCEPT, "seeded"): SEEDED, (O.ROPE, BF16): UNLIFTED_GQA,
-            (O.ATTENTION, BF16): UNLIFTED_GQA, (O.ATTENTION, FP8): UNLIFTED_GQA}
+            (O.ATTENTION, KV_BF16): UNLIFTED_GQA, (O.ATTENTION, FP8): UNLIFTED_GQA}
 
 
 def _blackwell_datacenter(arch: str) -> tuple[Choice, ...]:

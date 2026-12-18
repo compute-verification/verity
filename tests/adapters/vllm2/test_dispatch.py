@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from verity_vllm2.adapter import Adapter
 from verity_vllm2.configuration import Mode, load
 from verity_vllm2.errors import Refused
 from verity_vllm2.kernels.dispatch import CHOICES, KEYS, Dispatch, NoKernel, needs
@@ -59,3 +60,20 @@ def test_refusals_name_the_operation() -> None:
         Dispatch.of(c, model).kernel(Operation.SAMPLE, "seeded")
     assert e.value.reason == "no-kernel" and "seeded" in e.value.detail
     assert all(c.why for c in (x.kernel for x in CHOICES) if isinstance(c, NoKernel))
+
+
+def test_every_key_a_bf16_kv_cache_needs_is_one_dispatch_states() -> None:
+    """An operation over the cache is keyed by the cache's format, so a bf16 cache's needs are keys of the table."""
+    c, model = supported()
+    assert set(needs(dataclasses.replace(c, kv_cache_dtype="bf16"), model)) <= set(KEYS)
+
+
+def test_the_supported_configuration_is_refused_for_the_pins_serving_cannot_arm(tmp_path: Path) -> None:
+    """Its kernels name the two engine pins, which have no hook sites at its vLLM build: the adapter refuses before
+    serving."""
+    c, _ = supported()
+    (tmp_path / "config.json").write_bytes(GLM.read_bytes())
+    with pytest.raises(Refused) as e:
+        Adapter(c, tmp_path / "store", tmp_path, lambda h, conf: None, advice_bits=1)  # type: ignore[arg-type,return-value]
+    assert e.value.reason == "pin-missing"
+    assert "captured-kv-writes" in e.value.detail and "topp-splits" in e.value.detail

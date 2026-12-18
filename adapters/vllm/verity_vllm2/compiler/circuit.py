@@ -236,17 +236,19 @@ class _Wiring:
 
     def _wire(self, at: CallId, u: _Unit, port: _Port, pieces: Sequence[Output]) -> str | None:
         k, writers = len(pieces), [self.units[s.call] for s in pieces]
-        sizes = {dict(w.template.layout.outs).get(w.template.out(s.port) or "") if w.template.layout else None
-                 for s, w in zip(pieces, writers)}
-        whole = all(s.columns is None and (s.rows is None or (s.rows.start, s.rows.stop) == (0, w.rows))
+        outs = [w.template.out(s.port) for s, w in zip(pieces, writers)]
+        sizes = {dict(w.template.layout.outs).get(o) if w.template.layout and o else None
+                 for o, w in zip(outs, writers)}
+        whole = None not in outs and all(s.columns is None and (s.rows is None or (s.rows.start, s.rows.stop) == (0, w.rows))
                     for s, w in zip(pieces, writers))
         if not whole or sizes != {port.words // k} or port.words % k or port.outer % k:
             return "partial"
         if self.cuts.setdefault(u.template.tid, {}).setdefault(port.name, k) != k:
             return "cut"
-        for q, (s, w) in enumerate(zip(pieces, writers)):
+        for q, (s, w, o) in enumerate(zip(pieces, writers, outs)):
+            assert o is not None
             self.wires.setdefault(u.rank, []).append(I.Wire(
-                u.template.tid, port.name, w.template.tid, w.template.out(s.port), at=u.local, radix=(1,), base=w.local,
+                u.template.tid, port.name, w.template.tid, o, at=u.local, radix=(1,), base=w.local,
                 step=(1,), cut=(q, 1) if k > 1 else (0, 1)))
             self.writers.setdefault(at, set()).add(s.call)
         return None

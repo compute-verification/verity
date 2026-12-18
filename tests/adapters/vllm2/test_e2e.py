@@ -647,59 +647,170 @@ def registered_value(circuit: Any, regions: Mapping[str, np.ndarray], i: Instanc
     return regions[param]
 
 
-def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, toy: Any) -> None:
-    toy(statable=True)
+@dataclass
+class Run:
+    adapter: M.Adapter
+    epoch: M.Epoch
+    vllm: Vllm
+    second: list[Second]
+    aligned: list[tuple[int, int, int, int]]
+
+
+def run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: bool = True) -> Run:
+    """The statable toy served for one epoch through the real recorder; ``end``: and ended."""
     c, checkpoint = configuration(tmp_path, world=1)
     second: list[Second] = []
+    aligned: list[tuple[int, int, int, int]] = []
+    real = M.align
+
+    def align(plan: StepPlan, rank: int, seen: Sequence[Observed]) -> Any:
+        a = real(plan, rank, seen)
+        aligned.append((plan.step, rank, len(a.observed), len(plan.launches[rank])))
+        return a
 
     def engine(header: Header, conf: Configuration) -> Second:
         second.append(Second(header, conf, adapter._models))
         return second[-1]
 
+    monkeypatch.setattr(M, "align", align)
     adapter = M.Adapter(c, tmp_path / "store", checkpoint, engine, advice_bits=1 << 20)
-    assert adapter.registration_inputs.regions
     epoch = adapter.begin_epoch()
-    with pytest.raises(Refused, match="epoch-open"):
-        epoch.circuit  # noqa: B018
 
     def stopped() -> None:
         with pytest.raises(Refused) as e:
             epoch.end_epoch()
-        assert e.value.reason == "epoch-open"
+        assert e.value.reason == "epoch-open" and "not closed it yet" in e.value.detail
 
     vllm = serve(tmp_path, c, adapter._models, stopped)
-    epoch.end_epoch()
-    blocks = epoch.blocks
+    if end:
+        epoch.end_epoch()
+    return Run(adapter=adapter, epoch=epoch, vllm=vllm, second=second, aligned=aligned)
+
+
+def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, toy: Any,
+                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    """The header is accepted and the compiler takes the advice; both replay blocks and every instance are supplied,
+    alignment total on each replayed rank and step; each instance's Definition applied to its inputs gives its outputs;
+    the replayed tokens are the served ones; release leaves no value."""
+    toy(statable=True)
+    r = run(tmp_path, monkeypatch)
+    epoch, blocks = r.epoch, r.epoch.blocks
+    assert sorted(x.name for x in r.adapter.registration_inputs.regions) == sorted(r.vllm.regions)
     replays = [b for b in blocks if isinstance(b, ReplayBlock)]
     instances = [b for b in blocks if isinstance(b, Instance)]
     assert [(b.boundary, b.steps) for b in replays] == [(0, range(0, 2)), (1, range(2, 4))]
     assert {i.step for i in instances} == {0, 1, 2, 3}
     values = epoch.materialize_io(blocks)
     assert set(values) == set(blocks)
+    assert [(s, rank) for s, rank, _, _ in r.aligned] == [(s, 0) for s in range(4)]
+    assert all(seen == planned for _, _, seen, planned in r.aligned)
     circuit, checked = epoch.circuit, 0
     for i in instances:
         ins, outs = values[i]
         fn = circuit.template(i.template)
-        args = [ins[p] if p in ins else registered_value(circuit, vllm.regions, i, p) for p, _ in fn.signature()[0]]
+        args = [ins[p] if p in ins else registered_value(circuit, r.vllm.regions, i, p) for p, _ in fn.signature()[0]]
         words = np.concatenate([outs[p].ravel() for p in outs])
         assert tuple(int(w) for w in words) == tuple(evaluate(fn, *[a.ravel().tolist() for a in args]))
         checked += 1
     assert checked == len(instances) == 14 * 4
-    served = {r: np.frombuffer((tmp_path / "store" / "0" / "emitted" / str(r)).read_bytes(), "<u4").reshape(-1, 2)
-              for r in (0, 1)}
+    served = {q: np.frombuffer(epoch.layout.emitted(q).read_bytes(), "<u4").reshape(-1, 2) for q in (0, 1)}
+    compared = 0
     for b in replays:
-        ins, outs = values[b]
-        for r in (0, 1):
-            if f"emitted/{r}" in outs:
-                want = served[r][(served[r][:, 0] >= b.steps.start) & (served[r][:, 0] < b.steps.stop), 1]
-                assert outs[f"emitted/{r}"].tolist() == want.tolist()
-    assert second[0].steps == [0, 1, 2, 3] and len(served[0]) == 2
+        _, outs = values[b]
+        for q in (0, 1):
+            if f"emitted/{q}" in outs:
+                want = served[q][(served[q][:, 0] >= b.steps.start) & (served[q][:, 0] < b.steps.stop), 1]
+                assert outs[f"emitted/{q}"].tolist() == want.tolist()
+                compared += len(want)
+    assert compared == sum(map(len, served.values())) == 4
+    assert r.second[0].steps == [0, 1, 2, 3]
     epoch.release_values()
-    assert not any(p.exists() for p in epoch.layout.values) and second[0].closed
+    assert not any(p.exists() for p in epoch.layout.values) and r.second[0].closed
+    assert epoch.advice.exists() and epoch.circuit is circuit
     with pytest.raises(Refused, match="released"):
         epoch.materialize_io(blocks[:1])
-    del vllm
 
+
+def test_nothing_is_reachable_before_end_epoch(tmp_path: Path, toy: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Before `end_epoch` returns, the circuit, the blocks, the values and their release are refused, and no second
+    epoch begins; after it, the epoch serving opened next."""
+    toy(statable=True)
+    r = run(tmp_path, monkeypatch, end=False)
+    for reach in (lambda: r.epoch.circuit, lambda: r.epoch.blocks, lambda: r.epoch.materialize_io([]),
+                  r.epoch.release_values, r.adapter.begin_epoch):
+        with pytest.raises(Refused) as e:
+            reach()
+        assert e.value.reason == "epoch-open"
+    r.epoch.end_epoch()
+    assert r.adapter.begin_epoch().layout.directory.name == "1"
+
+
+def test_a_refusal_names_each_block_it_cannot_supply(tmp_path: Path, toy: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Rather than leave a block out, `materialize_io` refuses ``unsupplied`` naming every one it cannot supply."""
+    toy(statable=True)
+    epoch = run(tmp_path, monkeypatch).epoch
+    known = next(b for b in epoch.blocks if isinstance(b, Instance))
+    stranger = replace(known, unit=999)
+    with pytest.raises(Refused) as e:
+        epoch.materialize_io([known, stranger, ReplayBlock(boundary=9, steps=range(9, 10))])
+    assert e.value.reason == "unsupplied"
+    assert "unit 999" in e.value.detail and "replay block 9" in e.value.detail and f"unit {known.unit} " not in \
+        e.value.detail
+
+
+def test_a_replayed_token_serving_did_not_emit_is_refused(tmp_path: Path, toy: Any,
+                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    """The replay's tokens are held to the emitted ones, and a difference refuses its block's instances."""
+    toy(statable=True)
+    epoch = run(tmp_path, monkeypatch).epoch
+    pairs = np.frombuffer(epoch.layout.emitted(0).read_bytes(), "<u4").copy()
+    pairs[1] += 1
+    epoch.layout.emitted(0).write_bytes(pairs.tobytes())
+    with pytest.raises(Refused) as e:
+        epoch.materialize_io([b for b in epoch.blocks if isinstance(b, Instance) and b.step == 0])
+    assert e.value.reason == "unsupplied" and "step 0: request 0 replayed tokens" in e.value.detail
+
+
+def test_a_diverged_replay_refuses_its_instances(tmp_path: Path, toy: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A replay that does not follow the plan supplies none of its block's instances, and says where it diverged."""
+    toy(statable=True)
+    epoch = run(tmp_path, monkeypatch).epoch
+    step = Second.step
+    monkeypatch.setattr(Second, "step", lambda self, *a: tuple(seen[:-1] for seen in step(self, *a)))
+    asked = [b for b in epoch.blocks if isinstance(b, Instance) and b.step == 0]
+    with pytest.raises(Refused) as e:
+        epoch.materialize_io(asked)
+    assert e.value.reason == "unsupplied" and e.value.detail.count("launch-diverged: step 0 rank 0") == len(asked)
+
+
+def test_a_store_that_does_not_delete_is_refused(tmp_path: Path, toy: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    toy(statable=True)
+    epoch = run(tmp_path, monkeypatch).epoch
+
+    def fail(path: Path) -> None:
+        raise PermissionError(path)
+
+    monkeypatch.setattr(M.shutil, "rmtree", fail)
+    with pytest.raises(Refused) as e:
+        epoch.release_values()
+    assert e.value.reason == "unreleased"
+
+
+@pytest.mark.parametrize("edit, reason", [
+    (lambda lines: lines[:-1], "unsupplied"),
+    (lambda lines: [lines[0].replace(BUILD.encode(), b"f" * 40), *lines[1:]], "build-mismatch")])
+def test_an_advice_serving_did_not_close_or_not_under_the_configuration_is_refused(
+        tmp_path: Path, toy: Any, monkeypatch: pytest.MonkeyPatch, edit: Any, reason: str) -> None:
+    """An advice that ends without its close, or whose header is not the configuration's, is refused before anything
+    is compiled, and the next epoch can begin."""
+    toy(statable=True)
+    r = run(tmp_path, monkeypatch, end=False)
+    lines = r.epoch.advice.read_bytes().splitlines(keepends=True)
+    r.epoch.advice.write_bytes(b"".join(edit(lines)))
+    with pytest.raises(Refused) as e:
+        r.epoch.end_epoch()
+    assert e.value.reason == reason
+    assert r.adapter.begin_epoch().layout.directory.name == "1"
 
 
 def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_name(tmp_path: Path, toy: Any) -> None:
