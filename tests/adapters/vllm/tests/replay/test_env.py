@@ -9,7 +9,7 @@ import pytest
 
 from verity_vllm.recorder import env
 
-PINNED = sorted({*env.ENGINE, *env.EXPORT, "HF_HOME", "HF_HUB_OFFLINE"})
+PINNED = sorted({*env.ENGINE, "HF_HOME", "HF_HUB_OFFLINE"})
 RBLOCK = "TORCHINDUCTOR_DYNAMIC_SCALE_RBLOCK"
 
 
@@ -21,10 +21,11 @@ def clean(monkeypatch):
 
 
 def test_pin_fills_what_is_unset_and_keeps_what_the_operator_exported(clean) -> None:
+    pins = {"VLLM_USE_LAYERNAME": "0", "VLLM_LOGGING_LEVEL": "WARNING"}
     clean.setenv("VLLM_LOGGING_LEVEL", "DEBUG")
-    got = env.pin(env.EXPORT)
-    assert got == {**env.EXPORT, "VLLM_LOGGING_LEVEL": "DEBUG"}
-    assert {k: os.environ[k] for k in env.EXPORT} == got
+    got = env.pin(pins)
+    assert got == {**pins, "VLLM_LOGGING_LEVEL": "DEBUG"}
+    assert {k: os.environ[k] for k in pins} == got
 
 
 def test_apply_engine_pins_the_profile_and_the_checkpoint_store(clean, tmp_path) -> None:
@@ -53,20 +54,13 @@ def test_a_step_gets_the_stage_rpc_bound_unless_the_operator_set_one(monkeypatch
     assert env.step_timeout(1800.0) == {"VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS": "60"}
 
 
-def test_hidden_devices_override_what_the_process_inherited(monkeypatch) -> None:
-    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0,1")
-    env.hide_devices()
-    assert os.environ["CUDA_VISIBLE_DEVICES"] == ""
-
-
 def test_a_capture_at_served_defaults_never_pins_a_switch_back() -> None:
-    """A capture that clears `SERVED_DEFAULTS` imports no module that pins the engine's switches (`vllm_meta` pins `EXPORT` at
-    import, batch invariance among it; `engine_profile` pins `ENGINE`) and calls no pinning function, at any level of its code."""
+    """A capture that clears `SERVED_DEFAULTS` imports no module that pins the engine's switches (`engine_profile` pins
+    `ENGINE`) and calls no pinning function, at any level of its code."""
     import ast
     from pathlib import Path
 
-    pinning = {"verity_vllm.tracing.meta", "verity_vllm.tracing.export_compat",
-               "verity_vllm.replay.engine_profile", "pin", "apply_engine", "apply_target", "apply_env"}
+    pinning = {"verity_vllm.replay.engine_profile", "pin", "apply_engine", "apply_target", "apply_env"}
     captures = [p for p in sorted((Path(__file__).parents[1] / "properties").glob("*_gpu.py")) if "served_defaults" in p.read_text()]
     assert len(captures) >= 7
     for p in captures:
@@ -93,8 +87,6 @@ def test_the_engine_profile_reads_this_table(clean, tmp_path) -> None:
                           "VLLM_DISABLE_SHARED_EXPERTS_STREAM": "1", RBLOCK: "0"}
     assert set(env.REASONS) == set(env.ENGINE) and all(env.REASONS.values())
     assert set(env.FIXED) <= set(env.ENGINE)
-    assert env.EXPORT == {"VLLM_USE_LAYERNAME": "0", "VLLM_DISABLE_SHARED_EXPERTS_STREAM": "1",
-                          "HF_HUB_OFFLINE": "1", "VLLM_LOGGING_LEVEL": "WARNING", "TOKENIZERS_PARALLELISM": "false"}
 
 
 def test_a_checkpoint_not_on_this_host_is_refused_by_name(tmp_path) -> None:
@@ -232,7 +224,7 @@ def test_two_pins_are_refused_before_a_snapshot_is_looked_for(tmp_path) -> None:
 def test_serving_and_the_build_put_a_shared_expert_on_one_stream() -> None:
     """A Build orders a shared expert on the main stream, so a served run must run it there too: on two streams, its log's order
     is not the execution order the fold takes it to be."""
-    assert env.ENGINE["VLLM_DISABLE_SHARED_EXPERTS_STREAM"] == env.EXPORT["VLLM_DISABLE_SHARED_EXPERTS_STREAM"] == "1"
+    assert env.ENGINE["VLLM_DISABLE_SHARED_EXPERTS_STREAM"] == "1"
 
 
 def test_every_engine_runs_a_reduction_kernel_at_its_static_tiling(clean) -> None:

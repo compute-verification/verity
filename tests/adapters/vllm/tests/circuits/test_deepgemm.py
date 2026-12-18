@@ -30,7 +30,7 @@ from verity.circuits.evaluation import bits as BS
 from verity.circuits.evaluation import evaluate
 from verity.circuits.ops.boolean import versions as SW
 
-from tests.tracing.test_boolean_fp8 import _flat, _inputs
+from tests.circuits.test_boolean_fp8 import _flat, _inputs
 from tests.circuits.test_dsa import (
     _ceil_ftz,
     _e4m3,

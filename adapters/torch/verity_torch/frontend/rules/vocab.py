@@ -4,8 +4,7 @@ A rule never names a kind directly; it asks `ctx.kind(role, **statics)`. The voc
 answers with a bound registered definition or `None` (-> `Unsupported(numerics_unregistered)`). Provenance records
 the vocabulary's name and version, so "which kernels does this program claim" is pinned per derivation.
 
-`Vocabulary` is one vocabulary and `REFERENCE_CPU_F32` reference mode's. A profile's vocabulary is an adapter's, which adds it to
-`PROFILES` (the vLLM adapter's profiles: `verity_vllm.dispatch.vocab`); `vocabulary_for` looks it up there.
+`Vocabulary` is one vocabulary and `REFERENCE_CPU_F32` reference mode's; a caller passes any other mode's to `derive`.
 """
 
 from __future__ import annotations
@@ -100,17 +99,11 @@ REFERENCE_CPU_F32 = Vocabulary(
     })
 
 
-#: profile -> its vocabulary; empty until an adapter adds its profiles
-PROFILES: dict[str | None, Vocabulary] = {}
-
-
 def vocabulary_for(mode: str, profile: str | None) -> Vocabulary:
+    """Reference mode's vocabulary; any other mode's is its caller's, passed to `derive` as `vocabulary`."""
     if mode == "reference":
         return REFERENCE_CPU_F32
-    v = PROFILES.get(profile)
-    if v is None:
-        raise ValueError(f"unknown profile {profile!r}; known: {sorted(k for k in PROFILES if k)}")
-    return v
+    raise ValueError(f"mode {mode!r} (profile {profile!r}) has no vocabulary here: pass derive's `vocabulary`")
 
 
-__all__ = ["Vocabulary", "REFERENCE_CPU_F32", "PROFILES", "vocabulary_for"]
+__all__ = ["Vocabulary", "REFERENCE_CPU_F32", "vocabulary_for"]

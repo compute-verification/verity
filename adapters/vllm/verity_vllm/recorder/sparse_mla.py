@@ -10,9 +10,7 @@ global, so FA3's dense prefill and every other caller keep vLLM's arguments.  Ev
 before the model's first forward (a CUDA graph captures the call's arguments).
 Importing this module `arm`\\ s the pin: it is installed when the backend module is imported, and nothing is imported for it, so a
 process that loads this module without serving (a committer, a CPU test) imports no vLLM.  The driver (`replay.build.build_engine`) arms it
-before vLLM builds the model (a forked rank inherits the armed finder), and the meta inventory `install`\\ s it outright.
-`num_splits` reads the switch back from the process: `meta_inventory`'s selections, which the capture map's ``target.switches``
-holds.
+before vLLM builds the model (a forked rank inherits the armed finder).
 """
 from __future__ import annotations
 
@@ -90,12 +88,6 @@ def uninstall() -> None:
     _PIN = None
 
 
-def num_splits() -> int | None:
-    """The split count this process serves FA3's sparse MLA with: `SPLITS` while the pin is installed, None (vLLM's heuristic)
-    otherwise."""
-    return SPLITS if _PIN is not None and _PIN.installed else None
-
-
 arm()
 
-__all__ = ["ENV", "NAME", "SITE", "SPLITS", "arm", "install", "num_splits", "uninstall", "wanted"]
+__all__ = ["ENV", "NAME", "SITE", "SPLITS", "arm", "install", "uninstall", "wanted"]

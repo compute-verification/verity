@@ -88,38 +88,6 @@ def test_fa2_check_inf_attention_scale_input(masked_from):
     assert _const_id(scale) not in _held(new)
 
 
-@pytest.mark.slow
-def test_derive_registered_values_evaluates_like_the_constants_program():
-    """A tiny greedy serve derived with `registered_values`: the norms' eps and the attention scale are the fields of the registered
-    `values` parameter, held as no constant, and the Program computes what the constants derivation's flat Program computes."""
-    import torch
-
-    from op_circuits.numerics.serve3_reference import materialize
-    from verity_vllm.tracing import derive_examples as ex
-    from verity_vllm.tracing.derive import derive_report
-
-    C = {**b1.B0_CONFIG, "H": 64, "NH": 4, "KVH": 2, "D": 16, "I": 128, "QKV": 128, "GU": 256, "NL": 1, "V": 32, "MAX_POS": 64}
-    with torch.device("meta"):
-        m = ex.GreedyServe(C, 1)
-    inputs = (torch.empty(3, dtype=torch.int32, device="meta"),)
-    const = derive_report(m, inputs, mode="profile", profile="b1-eager", config=C, name="Serve")
-    reg = derive_report(m, inputs, mode="profile", profile="b1-eager", config=C, name="Serve", registered_values=True)
-    assert const.ok and reg.ok, reg.unsupported
-    eps, scale = P.bits_of(np.float32(C["EPS"])), b1.scale_log2_bits(C["D"])
-    fields = reg.provenance["supplied"]["registration"]["fields"]
-    assert [(f["name"], f["width"], int(f["bits"], 16)) for f in fields] == [("eps", 32, eps), ("scale_log2_d16", 32, scale)]
-    prog, twin = reg.program, Program(const.flat_definition)
-    assert [n for n, _ in prog.fn.body.params] == ["prompt", "values", "weights"]
-    assert prog.bindings == ("run", "registration", "run")
-    assert {n.fn.base_id for n in reg.flat_definition.body.nodes} >= {"RMSNormTriton_v3", "RMSNormFusedCuda_v4", "Attention_v10"}
-    assert not {_const_id(eps), _const_id(scale)} & _held(prog.fn)
-    rng = np.random.default_rng(5)
-    prompt = [int(v) for v in rng.integers(0, C["V"], 3)]
-    w = _bf16(rng, twin.input_coll(1).type.leaves, 0.05)
-    a, b = materialize(twin, [prompt, w]), materialize(prog, [prompt, [eps, scale], w])
-    assert [b[g] for g in prog.circuit.root_outputs()] == [a[g] for g in twin.circuit.root_outputs()]
-
-
 def test_target_profile_registered_values_is_declared_true_or_absent():
     from verity_vllm.dispatch.target_profile import TargetProfile
 
@@ -129,31 +97,3 @@ def test_target_profile_registered_values_is_declared_true_or_absent():
         TargetProfile.default().with_overrides(registered_values=False)
     both = TargetProfile.default().with_overrides(registered_values=True, ir="boolean").to_json()
     assert both["registered_values"] is True and both["ir"] == "boolean"
-
-
-@pytest.mark.slow
-def test_derive_registered_values_on_bits_reads_the_values_through_boolean_definitions():
-    """The tiny registered-values serve on bits: every Call has a Boolean version (the norms with eps an input, `Attention_v14`),
-    the lift is σ of the word function, and the `values` parameter is the fields' bits."""
-    import torch
-    from verity.circuits import boolean as BL
-    from verity.circuits.ops.boolean import versions as BB
-
-    from verity_vllm.tracing import derive_examples as ex
-    from verity_vllm.tracing.derive import derive_report
-
-    C = {**b1.B0_CONFIG, "H": 64, "NH": 4, "KVH": 2, "D": 16, "I": 128, "QKV": 128, "GU": 256, "NL": 1, "V": 32, "MAX_POS": 64}
-    with torch.device("meta"):
-        m = ex.GreedyServe(C, 1)
-    inputs = (torch.empty(3, dtype=torch.int32, device="meta"),)
-    reg = derive_report(m, inputs, mode="profile", profile="b1-eager", config=C, name="Serve", registered_values=True)
-    assert reg.ok, reg.unsupported
-    assert BB.dry_run(reg.program)["gaps"] == []
-    bits = BB.lift(reg.program.fn)
-    assert BB.sigma_check(reg.program.fn, bits)["ok"]
-    called = {n.fn.base_id for n in bits.body.nodes}
-    assert {"RMSNormTriton_v4", "RMSNormFusedCuda_v5", "Attention_v14"} <= called
-    assert all(BL.is_boolean(n.fn) for n in bits.body.nodes if n.fn.base_id in {"RMSNormTriton_v4", "RMSNormFusedCuda_v5",
-                                                                                 "Attention_v14"})
-    (_, values), = [p for p in bits.signature()[0] if p[0] == "values"]
-    assert values == BL.bit_type(dict(reg.program.fn.signature()[0])["values"])

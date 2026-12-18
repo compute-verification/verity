@@ -450,7 +450,7 @@ def ScaledMmFp8BlockSharedScale(B, S, xq, sx, w, ws):
 # the same five Definitions, version 3, over the GEMM target's e4m3 k32 step `DOT` (a declared static, as `DotE4m3_v2` and
 # `ScaledMmFp8NoSwap_v1` lift the per-tensor chain).  `targets.scaled_mm_fp8_block_spec` binds them where the GEMM target's
 # `fp8_block_dot` is another step than Hopper's; at DOT = HopperE4m3QgmmaDot32 they are the v1 forms' function
-# (tests/tracing/test_fp8_block_dot.py), and hopper keeps binding the v1 forms, so its Programs keep their digests.
+# (tests/adapters/vllm/tests/dispatch/test_fp8_block_dot.py), and hopper keeps binding the v1 forms, so its Programs keep their digests.
 # ---------------------------------------------------------------------------------------------------------
 
 _BLOCK_DOT_CONF = ("exact-model-tested; at DOT = HopperE4m3QgmmaDot32_v1 the function of the version 1 form (tests/program/"

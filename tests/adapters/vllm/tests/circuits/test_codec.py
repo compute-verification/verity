@@ -20,7 +20,7 @@ from verity.circuits import (
 from verity.circuits.codec import IdentityConflict
 from verity.circuits.defs import CompositeDefinition
 
-from tests.tracing.test_running_example import (
+from tests.circuits.test_running_example import (
     Add16,
     Dot,
     Id16,

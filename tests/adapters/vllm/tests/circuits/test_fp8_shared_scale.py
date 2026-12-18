@@ -2,13 +2,11 @@
 its G coordinates.  The same function and signature as `ScaledMmFp8Block_v1` -- the same circuit once the G - 1 copies of each product are
 merged, bit-equal under the reference evaluator on e4m3 / f32 edge words (NaN, +-inf, +-0, subnormals, saturation, products that
 overflow or underflow) -- and under `Q_word_v1{16,32,no-recompute}` no violation: the partition commits the N/G * K/G products.  It is the
-one binding (`TargetProfile.fp8_scale_construction`, None = shared-per-block, its one value) of the vocabulary and the frontend rule.
-The Match pattern's binding: tests/program/test_fp8_profile.py."""
+one binding (`TargetProfile.fp8_scale_construction`, None = shared-per-block, its one value) of the vocabulary."""
 from __future__ import annotations
 
 import random
 import re
-import types
 
 import pytest
 from verity.circuits import word as W
@@ -132,113 +130,6 @@ def test_the_vocabulary_binds_the_construction_it_is_given():
 
     new = V.kind("scaled_mm_fp8_block", K=256, N=384, G=128, SCALE="shared-per-block")
     assert new == bind(fp8.ScaledMmFp8BlockSharedScale, K=256, N=384, G=128)
-    assert V.kind("scaled_mm_fp8_block", K=256, N=384, G=128) is None             # the rule always states the construction
+    assert V.kind("scaled_mm_fp8_block", K=256, N=384, G=128) is None             # a binding always states the construction
 
 
-class _Ctx:
-    """The derive context `CutlassScaledMmFp8BlockRule.emit` reads: asks the b1-eager-v3 vocabulary, records the Calls and the facts."""
-
-    def __init__(self):
-        from verity_vllm.dispatch.vocab import PROFILE_B1_EAGER_V3
-
-        self.vocab, self.calls, self.records = PROFILE_B1_EAGER_V3, [], []
-
-    def kind(self, role, node, **statics):
-        return self.vocab.kind(role, **statics)
-
-    def call(self, fn, *args, **kw):
-        self.calls.append(fn)
-        return fn
-
-    def coll(self, v):
-        return v
-
-    def hint_name(self, node):
-        return "model.layers.0.self_attn.qkv_proj"
-
-    def bind_weight_role(self, *a, **kw):
-        pass
-
-    def rebind(self, *a, **kw):
-        pass
-
-    def record(self, rule, node, facts, emitted):
-        self.records.append((facts, emitted))
-
-
-@pytest.mark.parametrize("scale", [None, "shared-per-block"])
-def test_the_frontend_rule_binds_the_active_targets_construction(monkeypatch, scale):
-    from verity_vllm.tracing.rules.bindings import (
-        clear_observations,
-        observe_target_profile,
-    )
-    from verity_vllm.tracing.rules.bindings import fp8 as R
-
-    K, N = 256, 384
-    monkeypatch.setattr(R, "shape", lambda ctx, v: (K, N))
-    monkeypatch.setattr(R, "_untransposed", lambda ctx, v, a, b, name: name)
-    monkeypatch.setattr(R, "rows_of", lambda coll: ([coll, coll], ()))
-    monkeypatch.setattr(R, "from_rows", lambda outs, lead: outs)
-    clear_observations()
-    try:
-        observe_target_profile(DEFAULT_TARGET.with_overrides(compute_capability=(9, 0), fp8_scale_construction=scale))
-        ctx = _Ctx()
-        R.CutlassScaledMmFp8BlockRule().emit(types.SimpleNamespace(args=("out", "a", "b", "a_s", "b_s")), ctx)
-    finally:
-        clear_observations()
-    fn = bind(fp8.ScaledMmFp8BlockSharedScale, K=K, N=N, G=128)
-    assert ctx.calls == [fn] * 2
-    (facts, emitted), = ctx.records
-    assert facts["scale"] == (scale or "shared-per-block") and emitted == f"{fn.id} x2"
-
-
-def test_the_frontend_rule_binds_a_ragged_n(monkeypatch):
-    """GLM-5.3's `fused_qkv_a_proj` (K = 6144, N = 2048 + 576 = 2624): the rule applies with b_scales [K/G, cdiv(N, G)] = [48, 21],
-    reads `weight_scale_inv` as the [21, 48] matrix b_scales views, and binds the Definition at N = 2624.  A b_scales of N // G = 20
-    columns and a K that ends mid-group are refused."""
-    import torch
-    from verity_torch.frontend.derive import Alloc
-
-    from verity_vllm.tracing.rules.bindings import (
-        clear_observations,
-        observe_target_profile,
-    )
-    from verity_vllm.tracing.rules.bindings import fp8 as R
-
-    K, N, G = 6144, 2624, 128
-    g = torch.fx.Graph()
-    out, a, b, a_s, b_s = (g.placeholder(n) for n in ("out", "a", "b", "a_s", "b_s"))
-    dtypes = {out: torch.bfloat16, a: R.FP8_E4M3, b: R.FP8_E4M3, a_s: torch.float32, b_s: torch.float32}
-
-    def derive_ctx(k=K, nb=21):
-        shapes = {out: (3, N), a: (3, k), b: (k, N), a_s: (3, k // G), b_s: (k // G, nb)}
-        return types.SimpleNamespace(val=lambda v: Alloc(None, v), dtype_of=dtypes.get, shape_of_node=shapes.get, weight_of=lambda v: "w")
-
-    node, rule = types.SimpleNamespace(args=(out, a, b, a_s, b_s), kwargs={}), R.CutlassScaledMmFp8BlockRule()
-    clear_observations()
-    try:
-        observe_target_profile(DEFAULT_TARGET.with_overrides(compute_capability=(9, 0)))
-        assert rule.applies(node, derive_ctx()) is True
-        assert "b_scales (48, 20) (want [48, 21])" in rule.applies(node, derive_ctx(nb=20))
-        assert "K=6208 is not a multiple" in rule.applies(node, derive_ctx(k=K + 64))
-    finally:
-        clear_observations()
-
-    seen = []
-
-    def untransposed(ctx, v, k, n, name):
-        seen.append((name.rsplit("/", 1)[1], k, n))
-        return name
-    monkeypatch.setattr(R, "shape", lambda ctx, v: (K, N))
-    monkeypatch.setattr(R, "_untransposed", untransposed)
-    monkeypatch.setattr(R, "rows_of", lambda coll: ([coll, coll], ()))
-    monkeypatch.setattr(R, "from_rows", lambda outs, lead: outs)
-    clear_observations()
-    try:
-        observe_target_profile(DEFAULT_TARGET.with_overrides(compute_capability=(9, 0)))
-        ctx = _Ctx()
-        rule.emit(types.SimpleNamespace(args=("out", "a", "b", "a_s", "b_s")), ctx)
-    finally:
-        clear_observations()
-    assert seen == [("w", K, N), ("ws", K // G, 21)]
-    assert ctx.calls == [bind(fp8.ScaledMmFp8BlockSharedScale, K=K, N=N, G=G)] * 2

@@ -459,10 +459,9 @@ def test_gemm_num_sms_other_than_the_target_is_unsupported(host_sms, launch_sms)
     assert len(uns) == (1 if pinned == 128 else 5)
 
 
-def test_gemm_target_profile_is_the_same_object_the_builder_pins():
+def test_gemm_target_profile_is_the_record_devices():
     """[X-01 portability] One TargetProfile fact: the eager resolver's pin for a record captured on a 142-SM device equals
-    `TargetProfile.from_gpu_document(header.gpu).num_sms`, which is what `TargetProfile.from_device()` yields on that host and what
-    Bet A's `gemm_pins_for` pins (`NUM_SMS == active TargetProfile.num_sms`, see tests/tracing/test_vllm_bindings_pins.py)."""
+    `TargetProfile.from_gpu_document(header.gpu).num_sms`, which is what `TargetProfile.from_device()` yields on that host."""
     from verity_vllm.replay.patterns import target_of
     from verity_vllm.dispatch.target_profile import TargetProfile
     events, start = decode_step(num_sms=142)
@@ -764,7 +763,7 @@ def test_silu_is_the_builders_silu_mul_kind_under_the_record_targets_numerics_pr
     doc = {**ctx.header.profile, "target": TargetProfile.default().with_overrides(numerics_profile=numerics).to_json()}
     ctx = dataclasses.replace(ctx, header=dataclasses.replace(ctx.header, profile=doc))
     (s,) = [c for k, v in by_spec(resolve_step(se, ctx)).items() if k.startswith("SiluMul") for c in v]
-    assert s.spec is vocabulary_for("profile", numerics).kind("silu_mul", I=INTER)
+    assert s.spec is vocabulary_for(numerics).kind("silu_mul", I=INTER)
     assert s.spec.base_id == {"b1-eager-v3": "SiluMul_v2", "b1-eager": "SiluMul_v1"}[numerics]
 
 

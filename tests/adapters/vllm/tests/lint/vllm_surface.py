@@ -17,7 +17,6 @@ SURFACE = {
     "vllm:EngineArgs": "the arguments engine.stock builds a stock in-process LLMEngine from",
     "vllm:SamplingParams": "a request's sampling parameters, which the adapter, the servers and served_match pass",
     "vllm.sampling_params:RequestOutputKind": "DELTA outputs, which the arbitrary-request committer streams",
-    "vllm.engine.arg_utils:EngineArgs": "vLLM's own engine config, which the meta-device frontend builds with no engine",
     "vllm.entrypoints.openai.completion:protocol": "the OpenAI completion request and stream types serve_protocol speaks",
     "vllm.v1.engine.llm_engine:LLMEngine": "the in-process engine, which engine.handle walks to its scheduler and runner",
     "vllm.v1.engine.core:EngineCore": "the engine core, whose two steps engine.core_gate wraps for its edges",
@@ -39,34 +38,24 @@ SURFACE = {
     "vllm.envs": "vLLM's environment switches, which engine.build, the inventory and the served facts read back",
     "vllm:envs": "vLLM's environment switches, which the MoE and RMSNorm sources read",
     "vllm.config:get_current_vllm_config": "the model config, which the int8 attention backend reads",
-    "vllm.config:set_current_vllm_config": "the config the meta-device frontend builds its model under",
     "vllm.config:CompilationMode": "the compilation modes, by name: the mode of the served engine, which "
                                    "pipeline.window_rerun has a rerun's eager runner size its batches under",
     "vllm.config:CUDAGraphMode": "the CUDA graph modes, by name: the served engine's, whose graph sizes "
                                  "pipeline.window_rerun has a rerun's eager runner pad its batches to",
     "vllm.usage.usage_lib:UsageContext": "OPENAI_API_SERVER, the context vLLM's server makes its engine configuration "
                                          "under, which pipeline.window_rerun reads a served line's compilation from",
-    "vllm.platforms:current_platform": "the platform, whose device capability the frontend's profile pins and facts record",
     "vllm.platforms.interface:DeviceCapability": "a compute capability, to ask vLLM's tuned GEMM arch family for a device",
-    "vllm.utils:deep_gemm": "vLLM's DeepGEMM: its verdict, which the build inventory records",
-    "vllm.utils:flashinfer": "vLLM's FlashInfer verdict, which the build inventory records",
     "vllm.utils.flashinfer:has_flashinfer": "vLLM's FlashInfer verdict for this process, which engine.build records",
     "vllm.utils.platform_utils:num_compute_units": "the SM count that fixes the top-p split's launch geometry",
-    "vllm.utils.torch_utils:set_default_torch_dtype": "the dtype a meta-device model is built under",
-    "vllm.ir": "vLLM's IR ops, which the frontend makes torch-wrapped so that its export sees through them",
     # distributed
-    "vllm.distributed:ensure_model_parallel_initialized": "a one-rank model-parallel group for the meta-device frontend",
-    "vllm.distributed:init_distributed_environment": "a one-rank process group for the meta-device frontend",
     "vllm.distributed:get_tensor_model_parallel_rank": "the TP rank, which served facts, the inventory and the TP target "
                                                        "key on",
     "vllm.distributed:get_tensor_model_parallel_world_size": "the TP size, which the int8 attention backend shards by",
     "vllm.distributed:parallel_state": "the TP group, whose collectives the rank worker, the profile and the export hook",
-    "vllm.distributed:tensor_model_parallel_all_reduce": "the all-reduce the export's TP ops stand in for",
     "vllm.distributed.parallel_state:get_pp_group": "a PoUW H1 rank's pipeline-parallel rank",
     "vllm.distributed.parallel_state:get_tp_group": "the TP group: its device communicator, and a PoUW H1 rank's TP rank",
     "vllm.forward_context:is_forward_context_available": "whether a forward context is set, which the fused rope asks "
                                                          "before it reads the KV slots",
-    "vllm.forward_context:set_forward_context": "a forward context with no attention metadata, for the frontend's export",
     "vllm.forward_context:get_forward_context": "the step's attention metadata and slot mapping, which captured_kv_writes "
                                                 "hands the DSA attention's KV writes in a breakable capture",
     # compilation and CUDA graphs
@@ -76,33 +65,19 @@ SURFACE = {
                                                                       "the only time captured_kv_writes changes the KV writes",
     "vllm.compilation.breakable_cudagraph:eager_break_during_capture": "the decorator captured_kv_writes puts back around the "
                                                                        "attention's eager segment it wraps",
-    "vllm.v1.worker:workspace": "the engine's persistent MoE workspace, which export_compat resets",
     "vllm.v1.worker.gpu:cudagraph_utils": "CudaGraphManager, whose captures the served compiled source hooks",
     "vllm.v1.worker.gpu:model_runner": "the V2 model runner, whose CUDA graph dispatch the served compiled source hooks",
     # determinism
-    "vllm.model_executor.determinism:batch_invariant": "batch-invariant mode, which replay facts, the RMSNorm source and "
-                                                       "the frontend read",
     "vllm.model_executor.determinism.batch_invariant_configs:_get_tuned_matmul_arch_family":
         "vLLM's tuned GEMM arch family for a device, which the GEMM targets and the profile record (private to vLLM)",
     # layers
     "vllm.model_executor.layers.activation:SiluAndMul": "the silu-mul activation, which the int8 producers find by type "
                                                         "and patch",
-    "vllm.model_executor.layers.attention:Attention": "the attention layer, whose implementation the frontend observes",
     "vllm.model_executor.layers.attention.attention:Attention": "the attention layer, which served_match finds by type",
-    "vllm.model_executor.layers.attention:MLAAttention": "the MLA layer, whose weight split loader parity and the "
-                                                         "frontend read",
-    "vllm.model_executor.layers.attention.mla_attention:_use_masked_mha": "the DSA prefill route's masked-MHA threshold, which "
-                                                                          "rules.vllm_dsa_dense binds per step",
-    "vllm.model_executor.layers.attention.sparse_mla_attention:_masked_mha_workspace_fits": "the masked-MHA workspace check of the "
-                                                                                             "DSA prefill route (rules.vllm_dsa_dense)",
-    "vllm.model_executor.layers.attention.sparse_mla_attention:GLOBAL_TOPK_MASK_MAX_BYTES": "the masked-MHA top-k mask's byte limit, which "
-                                                                                            "rules.vllm_dsa_dense's route reads",
     "vllm.model_executor.layers.attention:attention": "the attention module, whose forward the served compiled source hooks",
     "vllm.model_executor.layers.fused_moe:FusedMoEMethodBase": "the base of the int8 experts method",
     "vllm.model_executor.layers.fused_moe:FusedMoeWeightScaleSupported": "the per-channel kind of the int8 experts' scales",
     "vllm.model_executor.layers.fused_moe:RoutedExperts": "the routed experts layer the int8 recipe quantizes",
-    "vllm.model_executor.layers.fused_moe:fused_moe": "the fused MoE module, whose kernels the MoE sources and the export "
-                                                      "hook",
     "vllm.model_executor.layers.fused_moe.fused_moe": "the fused MoE module, whose dispatch the MoE difftest calls",
     "vllm.model_executor.layers.fused_moe.activation:MoEActivation": "the activation served_match checks a MoE layer for",
     "vllm.model_executor.layers.fused_moe.experts:triton_moe": "the Triton experts module, whose kernels the served "
@@ -130,14 +105,6 @@ SURFACE = {
                                                                         "fused rope stands in for",
     "vllm.model_executor.layers.vocab_parallel_embedding": "the embedding's module, whose all-reduce the rank worker hooks",
     "vllm.model_executor.layers.vocab_parallel_embedding:ParallelLMHead": "the LM head, which the int8 recipe keeps bf16",
-    "vllm.model_executor.layers.vocab_parallel_embedding:VocabParallelEmbedding": "the embedding the export's TP ops bind",
-    "vllm.model_executor.kernels.linear.cute_dsl.skinny_gemm:shape_dynamic_skinny_gemm":
-        "the GLM low-latency GEMM's CuTe kernel, whose availability engine.meta_inventory's selections record",
-    "vllm.model_executor.kernels.linear.scaled_mm.flashinfer:FlashInferFp8DeepGEMMDynamicBlockScaledKernel":
-        "the FP8 block-scaled linear kernel export_compat makes the default",
-    "vllm.model_executor.model_loader.utils:get_model_architecture": "a config's model class, for the inventory and the "
-                                                                     "frontend",
-    "vllm.model_executor.model_loader.utils:initialize_model": "a meta-device model, for the build inventory",
     "vllm.model_executor.model_loader.weight_tying:_get_untied_lm_head": "an untied LM head, which loader parity checks "
                                                                          "(private to vLLM)",
     "vllm.model_executor.models.llama:LlamaAttention": "Llama's attention, whose forward the fused rope reproduces and "
@@ -154,8 +121,6 @@ SURFACE = {
                                              "pins and whose implementation it patches",
     "vllm.v1.attention.backends.flash_attn:FlashAttentionBackend": "the base of the int8 attention backend",
     "vllm.v1.attention.backends.flash_attn:FlashAttentionImpl": "the base of the int8 attention implementation",
-    "vllm.v1.attention.backends.registry:AttentionBackendEnum": "the backends' names: CUSTOM for the int8 backend, and the "
-                                                                "frontend's profile knob",
     "vllm.v1.attention.backends.registry:register_backend": "registers the int8 attention backend as CUSTOM",
     "vllm.v1.kv_cache_interface:is_quantized_kv_cache": "whether the KV cache is quantized in any of vLLM's modes, which "
                                                         "the int8 attention backend refuses",

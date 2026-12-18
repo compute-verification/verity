@@ -114,3 +114,10 @@ def test_no_cache_dir_raises_rather_than_scanning_nothing(monkeypatch):
     monkeypatch.setitem(sys.modules, "torch._inductor.runtime.runtime_utils", None)
     with pytest.raises(ImportError):
         KI.inductor_cache_dir()
+
+
+def test_a_scan_of_no_cache_is_a_kernel_identity_record_under_its_id(tmp_path):
+    doc = KI.collect(str(tmp_path / "no-inductor"), None)
+    assert doc["schema"] == "verity-vllm/kernel-identity/v1"
+    assert doc["wrappers"] == [] and doc["kernels"] == {} and doc["cubins"] == []
+    assert KI.collect(None)["schema"] == "verity-vllm/kernel-identity/v1"

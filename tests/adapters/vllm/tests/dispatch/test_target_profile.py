@@ -358,21 +358,18 @@ def test_moe_construction_is_a_declared_and_bound_static_never_applied_to_the_en
     (`engine_args` unchanged), NOT judged by `profile_mismatches` (nothing is read back: never attested), and one spelling only."""
     e = TargetProfile.default()
     assert "moe_construction" not in e.to_json() and TargetProfile.from_json(e.to_json()).digest() == e.digest()
-    assert e.effective_moe_construction() == "indexed-read-ordered" and e.moe_construction_declaration()["declared_explicitly"] is False
     p = e.with_overrides(moe_construction="padded")
     assert p.to_json()["moe_construction"] == "padded" and p.digest() != e.digest() and TargetProfile.from_json(p.to_json()) == p
-    assert p.effective_moe_construction() == "padded" and p.execution_label == e.execution_label == "bi-eager"   # not another execution
+    assert p.execution_label == e.execution_label == "bi-eager"   # not another execution
     assert p.engine_args() == e.engine_args() and p.modelled_engine() == e.modelled_engine()                     # never applied to vLLM
     assert p.lag() == e.lag() == 1                                                                                  # orthogonal to LAG
-    d = p.moe_construction_declaration()
-    assert d["value"] == "padded" and d["declared_explicitly"] is True and d["attested"] is False
-    assert "MoeFfnFixedL_v1{E,TOPK,VPT,H,I}" in d["definitions"] and d["profile_digest"] == p.digest()
-    assert "MoeExpertGemm_v1{E,K,N}" in e.moe_construction_declaration()["definitions"]
+    assert "MoeFfnFixedL_v1{E,TOPK,VPT,H,I}" in p.MOE_CONSTRUCTIONS["padded"]["definitions"]
+    assert "MoeExpertGemm_v1{E,K,N}" in e.MOE_CONSTRUCTIONS[e.DEFAULT_MOE_CONSTRUCTION]["definitions"]
     # explicit indexed-read-ordered: the same construction as undeclared, a different (explicit) digest; explicit indexed-read keeps the old router
     o = e.with_overrides(moe_construction="indexed-read-ordered")
-    assert o.effective_moe_construction() == "indexed-read-ordered" and o.to_json()["moe_construction"] == "indexed-read-ordered" and o.digest() != e.digest()
+    assert o.to_json()["moe_construction"] == "indexed-read-ordered" and o.digest() != e.digest()
     i = e.with_overrides(moe_construction="indexed-read")
-    assert i.effective_moe_construction() == "indexed-read" and i.moe_construction_declaration()["definitions"][0] == "MoeRouterTopK_v1{E,TOPK,VPT}"
+    assert i.to_json()["moe_construction"] == "indexed-read" and i.digest() not in (e.digest(), o.digest())
     for bad in ("MOE-01", "fixed-slot", "Padded", True, 1):
         with pytest.raises(ValueError):
             TargetProfile.default().with_overrides(moe_construction=bad)

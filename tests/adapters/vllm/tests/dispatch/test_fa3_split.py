@@ -26,7 +26,6 @@ from op_circuits.registry import fa3_split as F
 from op_circuits.registry import hopper
 from op_circuits.registry import sparse_mla_split as W
 from verity_vllm.dispatch import targets as TG
-from verity_vllm.tracing.rules import dsa_dense as vllm_dsa_dense
 from verity_vllm.dispatch.vocab import PROFILE_B1_EAGER_V3 as VOCAB
 from verity_vllm.dispatch.target_profile import TargetProfile
 
@@ -57,12 +56,11 @@ def _run(fn, q, k, v) -> list[int]:
                                              (640, 3, 3, (1, 3)), (1024, 2, 2, (1, 7)), (1664, 5, 2, (1, 11)), (1665, 1, 1, None),
                                              (2048, 1, 1, None)])
 def test_glm53s_dense_prefill_splits_from_321_to_1664_rows(T, static, ns, per) -> None:
-    """GLM-5.3 TP8's head-256 prefill at 8 heads on the H200 (BM 128, BN 80): the launch's bound and the sequence's count, which
-    `DsaDenseMha` binds, and the blocks a split of the first and the last tile; at most 5 splits reach a row, within the combine's
+    """GLM-5.3 TP8's head-256 prefill at 8 heads on the H200 (BM 128, BN 80): the launch's bound and the sequence's count,
+    and the blocks a split of the first and the last tile; at most 5 splits reach a row, within the combine's
     32 lanes."""
     assert (TG.fa3_tile_m(256, T, 1), TG.fa3_kblock_n(256, T, 1)) == (128, 80)
     assert fa3_model.split_plan([T], 8, 8, 256, num_sms=132, Dv=256) == (static, [ns])
-    assert vllm_dsa_dense._dense_splits(H200, T, 8, 256) == ns
     if ns > 1:
         pers = [F.split_per(T, r, 128, 80, ns) for r in range(T)]
         assert (min(pers), max(pers)) == per

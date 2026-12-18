@@ -190,8 +190,7 @@ def test_call_interface_vs_boundary():
 
 
 def test_repeated_references_in_interface():
-    # `@composite` registers globally: these names must not collide with the frontend examples' `F_v1`/`Top_v1`
-    # (one id, one body — verity_vllm.tracing.check_identity)
+    # `@composite` registers globally: these names must not collide with another test's `F_v1`/`Top_v1` (one id, one body)
     @composite("FRepeated", 1, [], lambda S: ((("a", V16), ("b", V16)), Tuple(V16, V16, V16)))
     def F(B, S, a, b):
         from verity.circuits import tuple_of

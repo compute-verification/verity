@@ -16,21 +16,6 @@
     {"file": "tests/properties/glm53_dsa_capture_gpu.py", "kind": "arg-type", "symbol": "gpu", "detail": ""},
     {"file": "tests/properties/glm53_dsa_capture_gpu.py", "kind": "misc", "symbol": "phase_logits", "detail": ""},
     {"file": "tests/properties/glm53_dsa_capture_gpu.py", "kind": "no-redef", "symbol": "prefill_calls", "detail": ""},
-    {"file": "tests/properties/sigmoid_router_capture_gpu.py", "kind": "arg-type", "symbol": "run", "detail": "", "count": 2},
-    {"file": "verity_vllm/tracing/meta_inventory.py", "kind": "arg-type", "symbol": "build", "detail": ""},
-    {"file": "verity_vllm/tracing/export_compat.py", "kind": "assignment", "symbol": "_AnswerCudaFinder.find_spec", "detail": ""},
-    {"file": "verity_vllm/tracing/export_compat.py", "kind": "attr-defined", "symbol": "tensor_data_as_detach.fget", "detail": ""},
-    {"file": "verity_vllm/tracing/export_compat.py", "kind": "attr-defined", "symbol": "tensor_data_as_detach.fset", "detail": ""},
-    {"file": "verity_vllm/tracing/export_compat.py", "kind": "no-redef", "symbol": "default_fp8_linear_leaf", "detail": ""},
-    {"file": "verity_vllm/tracing/export_ops.py", "kind": "arg-type", "symbol": "bind_vocab_parallel_embeddings", "detail": ""},
-    {"file": "verity_vllm/tracing/export_ops.py", "kind": "arg-type", "symbol": "embedding_shard_of", "detail": ""},
-    {"file": "verity_vllm/tracing/export_ops.py", "kind": "attr-defined", "symbol": "embedding_shard_of", "detail": ""},
-    {"file": "verity_vllm/tracing/rules/bindings/bf16_gemm.py", "kind": "misc", "symbol": "CublasLinearRule.emit", "detail": ""},
-    {"file": "verity_vllm/tracing/triton_capture.py", "kind": "arg-type", "symbol": "_make_run.run", "detail": ""},
-    {"file": "verity_vllm/tracing/meta.py", "kind": "override", "symbol": "CachedGreedyRequest.forward", "detail": ""},
-    {"file": "verity_vllm/tracing/meta.py", "kind": "override", "symbol": "CachedStochasticRequest.forward", "detail": ""},
-    {"file": "verity_vllm/tracing/meta.py", "kind": "override", "symbol": "SeedRuleWithPeers.forward", "detail": ""},
-    {"file": "verity_vllm/tracing/meta.py", "kind": "override", "symbol": "SeededWithPeers.forward", "detail": ""},
-    {"file": "verity_vllm/tracing/meta.py", "kind": "union-attr", "symbol": "attention_impls", "detail": ""}
+    {"file": "tests/properties/sigmoid_router_capture_gpu.py", "kind": "arg-type", "symbol": "run", "detail": "", "count": 2}
   ]
 }

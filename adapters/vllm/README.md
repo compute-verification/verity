@@ -7,8 +7,7 @@ prover asks for by replaying them on a second engine. It commits, samples, prove
 The guarantee: none of its own; it holds what completeness rests on, and its completeness tests
 (`tests/adapters/vllm/tests/properties/`) hold its circuits to what the engine computes.
 
-Not yet: one place for dispatch by family (`dispatch/` and the `tracing/` rules both choose); `base/messages.py` is a
-second interface to the prover beside `adapter.py`.
+Not yet: `base/messages.py` is a second interface to the prover beside `adapter.py`.
 
 ## Pieces
 
@@ -23,7 +22,6 @@ second interface to the prover beside `adapter.py`.
 | the compiler | the registered compiler: a workload's facts φ, and the advice compiled into the circuit description | `verity_vllm/compiler/` |
 | the replay | a second engine that re-runs a block from its first boundary, and the fold of its log into Calls | `verity_vllm/replay/` |
 | the checks | completeness checks: each Call evaluated on its captured operands and held to its results | `verity_vllm/check/` |
-| the tracer | the vLLM half of the PyTorch-to-circuit translator; no piece imports it | `verity_vllm/tracing/` |
 | its circuits | the Definitions the compiler names | `library/circuits/op_circuits/` |
 | its tests | one directory per piece, the lints in `lint/` | `tests/adapters/vllm/tests/` |
 

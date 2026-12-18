@@ -79,9 +79,6 @@ PUBLIC = {
                                           "replay and rebuild take",
     "verity_vllm.recorder.core_gate": "I2: the engine core's one seam between steps (EngineCoreGate): gates that hold its "
                                     "input loop and edges that act between two steps once nothing is in flight",
-    "verity_vllm.tracing.meta_inventory": "I2: a serving rank's kernel inventory (rank_inventory): its loaded model's modules "
-                                         "and kernel attributes, the device facts vLLM answers and the process-wide kernel "
-                                         "switches, which benchmarks/route_capture writes beside its capture",
     "verity_vllm.recorder.admission": "I2: the admission and release hook on a scheduler (install), which a tick gate admits by",
     "verity_vllm.recorder.hooks": "I2: the one owner of runtime patches: the patches one component installs on an engine and puts "
                                 "back (Hooks, Patch, patch, wrap, patched, triton_launch), a hook run at a module's import "
@@ -115,9 +112,6 @@ PUBLIC = {
     "verity_vllm.dispatch.kernel_readback": "I7: what a built model's layers execute, read back: the int8 scope "
                                                     "(int8_exact_of), the FP8 linear kernel and the experts class, each one "
                                                     "value over the layers",
-    "verity_vllm.tracing.derive": "I7: a Program derived under the vLLM adapter's rules, its profiles' vocabulary "
-                                                "and its served seed and length rules (derive, derive_report), which "
-                                                "benchmarks/network_sim derives its served Program with",
     "verity_vllm.check.workload_file": "I1: a workload file, fetched from the evidence store when absent and checked against "
                                           "its digest",
     "verity_vllm.recorder.carried_pool": "I1: the carried pool at each of the cut's window edges under vLLM's own OpenAI server: its "
@@ -162,7 +156,6 @@ KNOWN = frozenset({
     "verity_vllm.check.fold_compare",
     "verity_vllm.replay.build",
     "verity_vllm.dispatch.engine_classes",
-    "verity_vllm.tracing.derive_examples",
 })
 
 #: Every private name outside code takes from a module of the package, by an import or through the module. Move its

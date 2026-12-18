@@ -1,21 +1,8 @@
-"""vLLM's default cuBLAS route at a bf16 GEMM: the device whose route pin a Build reads (`observe_device_name`), and an
-f32-output ``torch.mm``'s route family and route (`f32out_phase`, `f32out_route`)."""
+"""vLLM's default cuBLAS route at a bf16 GEMM: an f32-output ``torch.mm``'s route family and route (`f32out_phase`, `f32out_route`)."""
 from __future__ import annotations
 
 from op_circuits.registry import bf16_gemm_check
 from verity_vllm.dispatch import targets
-
-_DEVICE: dict[str, str | None] = {"name": None}
-
-
-def observe_device_name(name: str | None) -> None:
-    """The device the Build answers for (vLLM's `current_platform.get_device_name()`: the declared one, else the host's), whose
-    cuBLAS device pin the bf16 GEMM routes read (`bf16_gemm_check.default_cublas_route`); None: the route scan's device (`ROUTE_CONDITIONS["device"]`)."""
-    _DEVICE["name"] = name
-
-
-def active_device_name() -> str | None:
-    return _DEVICE["name"]
 
 
 def f32out_phase(K: int, N: int) -> str:
@@ -32,7 +19,7 @@ def f32out_route(target, M: int, K: int, N: int) -> tuple[str, str, dict[str, in
     kernel, _ = targets.router_gemm_tier(target, M, K, N)
     if phase == "router" and kernel != "cublas":
         return f"vLLM dispatches the {kernel} tier at M={M}, K={K}, N={N}, not aten.mm.dtype"
-    route = bf16_gemm_check.default_cublas_route(phase, M, K, N, active_device_name())
+    route = bf16_gemm_check.default_cublas_route(phase, M, K, N)
     if route is None:
         return f"no captured vLLM-default cuBLAS {phase} route for M={M}, K={K}, N={N}"
     return phase, "cublas_splitk_gemm_f32out" if route[0] == "splitk" else "cublas_gemm_f32out", route[1]

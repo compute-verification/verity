@@ -51,7 +51,6 @@ class CublasLinear:
         if tp.batch_invariant or _targets().recognized(tp, "cublas", "linear", "bf16") is not None:
             return None
         from op_circuits.registry import bf16_gemm_check
-        from verity_vllm.dispatch.cublas_default import active_device_name
 
         a = bound_args(node)
         x, w, bias = a.get("input", a.get("arg0")), a.get("weight", a.get("arg1")), a.get("bias", a.get("arg2"))
@@ -70,7 +69,7 @@ class CublasLinear:
         if not any(r.role == "weight" for r in roots):
             return unsupported(node, "the linear's weight is not a checkpoint parameter (weight Root)", w=repr(w))
         try:
-            route = bf16_gemm_check.default_cublas_route("linear", M, K, N, active_device_name() or record_device(ctx))
+            route = bf16_gemm_check.default_cublas_route("linear", M, K, N, record_device(ctx))
         except KeyError as e:
             return unsupported(node, f"no cuBLAS route pin of the record's device: {e}")
         if route is None:

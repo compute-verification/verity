@@ -494,7 +494,6 @@ def served_gate_spec(tp, K: int, N: int, M: int, tier: str) -> tuple[Any, tuple[
     when vLLM dispatches another tier there, the cuBLAS shape and M have no captured route, or the target registers no served
     `GateLinear` (`targets.router_gemm_tier`) or is batch-invariant."""
     from op_circuits.registry import bf16_gemm_check
-    from verity_vllm.dispatch.cublas_default import active_device_name
 
     if tp.batch_invariant or T.kernel_refusal(tp, "router_gemm") is not None:
         return None
@@ -506,7 +505,7 @@ def served_gate_spec(tp, K: int, N: int, M: int, tier: str) -> tuple[Any, tuple[
     dot = T.tensor_core_dot(tp)
     if kernel == "splitk":
         return bind(ll_bf16.LlBf16SplitKGemmWord, N=N, K=K, DOT=dot, **statics), ("ll_bf16_gemm",)
-    route = bf16_gemm_check.default_cublas_route("router", M, K, N, active_device_name())
+    route = bf16_gemm_check.default_cublas_route("router", M, K, N)
     if route is None:
         return None
     if route[0] == "splitk":

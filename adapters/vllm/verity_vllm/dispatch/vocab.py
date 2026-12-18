@@ -1,6 +1,5 @@
-"""The vLLM adapter's kind vocabularies: its eager profiles (`b1-eager`, `-v2`, `-v3`, `dense2-eager-v1`), added to
-`verity_torch.frontend.rules.vocab.PROFILES`, which `vocabulary_for` reads; `Vocabulary`, reference mode's vocabulary and
-`vocabulary_for` are `verity_torch.frontend.rules.vocab`'s.
+"""The vLLM adapter's kind vocabularies: its eager profiles (`b1-eager`, `-v2`, `-v3`, `dense2-eager-v1`) in `PROFILES`, which
+`vocabulary_for` reads; `Vocabulary` is `verity_torch.frontend.rules.vocab`'s.
 """
 
 from __future__ import annotations
@@ -9,12 +8,7 @@ from collections.abc import Callable
 
 from verity.circuits.defs import bind as ir_bind
 from verity_torch import dsa_table as _dsa_table
-from verity_torch.frontend.rules.vocab import (
-    PROFILES,
-    REFERENCE_CPU_F32,
-    Vocabulary,
-    vocabulary_for,
-)
+from verity_torch.frontend.rules.vocab import Vocabulary
 
 from op_circuits.registry import act as _act
 from op_circuits.registry import b1
@@ -629,13 +623,6 @@ ALLREDUCE_ROLES = {"AllReduceMnnvl_v1": "all_reduce_mnnvl", "AllReduceMultimem_v
                    "AllReduceRmsNormMnnvl_v1": "all_reduce_rmsnorm_mnnvl", "AllReduceRmsNormTrtllm_v1": "all_reduce_rmsnorm_trtllm"}
 
 
-def profile_records(vocab: Vocabulary) -> dict | None:
-    """The `GEMM` / `ATTENTION` / `NORM`-maker records a v2-skeleton family (`Serve_v2`, `Serve_v3`) is bound with."""
-    if vocab.name == "b1-eager-v2":
-        return {"GEMM": b1.GEMM_AMPERE, "ATTENTION": b1.ATTENTION_FA2, "NORM": b1.norm_bundle}
-    return None
-
-
 # -- profile "dense2-eager-v1" (Gemma-2 head-to-head): b1-eager-v3 + the generic elementwise / activation / softcap
 # kinds the eager `gen_dense2_gemma2_2b` profile binds. Those kinds are now part of `b1-eager-v3` itself (`_dense_kinds`):
 # this name is kept for the head-to-head artifacts and binds exactly the same kinds. --------------------------------------------
@@ -643,8 +630,17 @@ PROFILE_DENSE2_EAGER_V1 = Vocabulary("dense2-eager-v1", "profile", "dense2-eager
                                      kinds=dict(PROFILE_B1_EAGER_V3.kinds), notes=dict(PROFILE_B1_EAGER_V3.notes))
 
 
-PROFILES.update({"b1-eager": PROFILE_B1_EAGER, "b1-eager-v2": PROFILE_B1_EAGER_V2, "b1-eager-v3": PROFILE_B1_EAGER_V3,
-            "dense2-eager-v1": PROFILE_DENSE2_EAGER_V1, None: PROFILE_B1_EAGER})
+#: profile -> its vocabulary
+PROFILES: dict[str | None, Vocabulary] = {"b1-eager": PROFILE_B1_EAGER, "b1-eager-v2": PROFILE_B1_EAGER_V2,
+                                          "b1-eager-v3": PROFILE_B1_EAGER_V3, "dense2-eager-v1": PROFILE_DENSE2_EAGER_V1,
+                                          None: PROFILE_B1_EAGER}
 
 
-__all__ = ["Vocabulary", "PROFILE_B1_EAGER", "PROFILE_B1_EAGER_V3", "REFERENCE_CPU_F32", "vocabulary_for", "PROFILES"]
+def vocabulary_for(profile: str | None) -> Vocabulary:
+    v = PROFILES.get(profile)
+    if v is None:
+        raise ValueError(f"unknown profile {profile!r}; known: {sorted(k for k in PROFILES if k)}")
+    return v
+
+
+__all__ = ["Vocabulary", "PROFILE_B1_EAGER", "PROFILE_B1_EAGER_V3", "vocabulary_for", "PROFILES"]

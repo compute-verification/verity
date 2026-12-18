@@ -460,9 +460,7 @@ def _load_library(path: str):
 
 # ------------------------------------------------------------------------------------------------------------------- selection
 def distributed(work: Path) -> None:
-    """vLLM's TP and PP groups at world size 1 (`ReplicatedLinear` reads the TP group's rank), under the current vLLM config.  Not
-    `vllm_meta.ensure_distributed`: importing that module pins `recorder.env.EXPORT` (test_env holds every capture that clears
-    `SERVED_DEFAULTS` to importing no pinning module)."""
+    """vLLM's TP and PP groups at world size 1 (`ReplicatedLinear` reads the TP group's rank), under the current vLLM config."""
     from vllm.distributed import (
         ensure_model_parallel_initialized,
         init_distributed_environment,

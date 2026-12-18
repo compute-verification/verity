@@ -40,7 +40,7 @@ def test_off_leaves_the_heuristic_and_arms_nothing(clean, value) -> None:
         clean.setenv(sparse_mla.ENV, value)
     m = _backend()
     assert sparse_mla.wanted() is None
-    assert sparse_mla.install(m) is None and m.flash_attn_varlen_func is _fa3 and sparse_mla.num_splits() is None
+    assert sparse_mla.install(m) is None and m.flash_attn_varlen_func is _fa3
     sparse_mla.arm("fake_never_imported_site")
     assert not any(isinstance(f, sparse_mla._OnImport) for f in sys.meta_path)
 
@@ -55,10 +55,10 @@ def test_the_pin_passes_one_split_and_uninstall_restores_the_module(on) -> None:
     m = _backend()
     p = sparse_mla.install(m)
     assert m.flash_attn_varlen_func(q=None) == 1 and m.flash_attn_varlen_func(q=None, num_splits=0) == 1
-    assert p.original is _fa3 and sparse_mla.num_splits() == 1
+    assert p.original is _fa3
     assert sparse_mla.install(m) is p
     sparse_mla.uninstall()
-    assert m.flash_attn_varlen_func is _fa3 and sparse_mla.num_splits() is None
+    assert m.flash_attn_varlen_func is _fa3
 
 
 def test_arm_installs_when_the_backend_is_imported_and_imports_nothing_itself(on, tmp_path) -> None:
@@ -71,11 +71,11 @@ def test_arm_installs_when_the_backend_is_imported_and_imports_nothing_itself(on
     try:
         sparse_mla.arm(site)
         sparse_mla.arm(site)
-        assert site not in sys.modules and sparse_mla.num_splits() is None
+        assert site not in sys.modules
         assert sum(isinstance(f, sparse_mla._OnImport) and f.site == site for f in sys.meta_path) == 1
         import fake_vllm_pkg.sparse as backend
 
-        assert backend.flash_attn_varlen_func(q=None) == 1 and sparse_mla.num_splits() == 1
+        assert backend.flash_attn_varlen_func(q=None) == 1
         sparse_mla.uninstall()
         assert backend.flash_attn_varlen_func(q=None) == 0
         sparse_mla.arm(site)

@@ -44,7 +44,7 @@ def test_the_reads_are_the_history_rows_at_their_positions():
 def test_reads_at_a_counted_masks_index_are_the_rows_the_rows_network_routes(T, N, TOPK):
     """A row of T keys at its class N: the history read at the index of its counted mask (its own top-TOPK of T scores, PAD_SCORE
     past them) is the rows network's read of the same mask over its T history rows and N - T zero rows, row for row."""
-    from verity_vllm.tracing.rules.dsa import PAD_SCORE
+    from verity_vllm.dispatch.dsa import PAD_SCORE
 
     W, rng = 3, random.Random(T * N + TOPK)
     counted, index = bind(M.DsaTopKMaskCounted, N=N, TOPK=TOPK), bind(DT.DsaTopKIndex, N=N, TOPK=TOPK)

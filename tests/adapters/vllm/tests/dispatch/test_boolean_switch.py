@@ -6,7 +6,7 @@
 * `lift` re-emits a derived function's Calls on bits, every word run mapped to the bits it occupies (affine, strided, explicit,
   concatenated and `PartLog`-cut operands, a record of mixed widths), and computes the word function's outputs (bit-sliced
   evaluation of the lift against the plain-integer reference of the word function);
-* a Definition with no Boolean version is refused by name, at `lift` and at derive, and so is a named version (`family`) that
+* a Definition with no Boolean version is refused by name, at `lift`, and so is a named version (`family`) that
   does not name the word, where a reader of a Program asks for the version that Program names and not the newest (a Boolean
   primitive is its own version under its own family only);
 * `purity` counts the not-Boolean Definitions a Program reaches: zero for the lift, every one for the word Program;
@@ -235,27 +235,6 @@ def test_a_definition_with_no_boolean_version_is_refused_by_name():
     dry = BB.dry_run(Program(word))
     assert dry["gaps"] == ["LonelyWord_v1"]
     assert {r["id"] for r in dry["non_boolean"]["list"]} == {"LonelyWord_v1", "Root[Derived[Tiny]_v1]"}
-
-
-def test_derive_refuses_a_call_with_no_boolean_version_by_name():
-    pytest.importorskip("torch")
-    import torch
-    from verity_torch.frontend.boolean import derived
-
-    from verity_vllm.tracing.derive import derive_report
-
-    class M(torch.nn.Module):
-        def forward(self, x, y):
-            return x * y + x
-
-    ex = [torch.empty(4, dtype=torch.float32, device="meta")] * 2
-    word = derive_report(M(), ex, mode="reference")
-    assert word.ok and "ir" not in word.provenance
-    rep = derived(word)
-    assert not rep.ok and rep.unsupported.reason == "numerics_unregistered"
-    assert sorted(rep.unsupported.detail["missing"]) == ['AddRef_v1{N=4,DT="f32"}', 'MulRef_v1{N=4,DT="f32"}']
-    assert rep.provenance["ir"] == {"ir": "boolean", "word_root": word.root, "word_digest": word.digest}
-    assert derived(rep) is rep
 
 
 def test_bit_offsets_are_the_prefix_sums_of_the_leaf_widths():

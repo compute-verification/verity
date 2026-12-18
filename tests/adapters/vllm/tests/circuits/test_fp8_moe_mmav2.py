@@ -24,7 +24,7 @@ from verity.circuits.ops.boolean import versions as SW
 from verity.circuits.ops.prims import HopperE4m3MmaV2Dot32 as MV
 from verity.circuits.ops.prims import HopperE4m3QgmmaDot32 as HP
 
-from tests.tracing.test_boolean_fp8 import _flat, _inputs
+from tests.circuits.test_boolean_fp8 import _flat, _inputs
 from tests.dispatch.test_fp8_moe import (
     _bf16,
     _ffma,

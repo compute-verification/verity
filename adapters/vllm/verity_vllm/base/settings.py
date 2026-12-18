@@ -263,7 +263,7 @@ SETTINGS: dict[str, Setting] = _declare(
     S("CUDA_HOME", str, None, WHERE, "the CUDA toolkit torch's extension builds use; a tap build refuses without it"),
     S("CUDA_VISIBLE_DEVICES", str, None, WHERE, "the devices this process may use; empty, none", empty=True),
     S("HF_HOME", str, None, WHERE, "Hugging Face's cache root; unset, ~/.cache/huggingface"),
-    S("HF_HUB_OFFLINE", str, None, WHERE, "1: Hugging Face reads only its cache (`engine.env.EXPORT` and an engine's pins set it); a "
+    S("HF_HUB_OFFLINE", str, None, WHERE, "1: Hugging Face reads only its cache (an engine's pins set it); a "
       "Build records it"),
     S("MAX_JOBS", str, None, VALUE, "parallel compile jobs of torch's extension builds; a tap build sets its own default"),
     S("NCCL_ALGO", str, None, VALUE, "the algorithms NCCL may use (its family's role, as the six below); an engine profile's TP "
@@ -283,7 +283,7 @@ SETTINGS: dict[str, Setting] = _declare(
       "where `--sha` names none and a row's records carry"),
     S("RUNPOD_POD_ID", str, None, WHERE, "the RunPod pod this process runs in, which an engine profile's GPU record names as its pod; "
       "unset, the node's name"),
-    S("TOKENIZERS_PARALLELISM", str, None, WHERE, "the tokenizers library's threads, true or false (`engine.env.EXPORT` sets false); "
+    S("TOKENIZERS_PARALLELISM", str, None, WHERE, "the tokenizers library's threads, true or false; "
       "a Build records it"),
     S("TORCHINDUCTOR_CACHE_DIR", str, None, WHERE, "Inductor's output-code cache; unset, torch's default"),
     S("TORCHINDUCTOR_DYNAMIC_SCALE_RBLOCK", str, None, VALUE, "1, torch's default: Inductor picks a reduction kernel's tiling per "
@@ -298,10 +298,10 @@ SETTINGS: dict[str, Setting] = _declare(
       "dependencies record it"),
     S("VLLM_DISABLE_COMPILE_CACHE", str, None, VALUE, "1: vLLM compiles afresh instead of loading its compile cache; the compiled "
       "records say which"),
-    S("VLLM_LOGGING_LEVEL", str, None, DEBUG, "vLLM's log level (`engine.env.EXPORT` sets WARNING); a Build records it"),
+    S("VLLM_LOGGING_LEVEL", str, None, DEBUG, "vLLM's log level; a Build records it"),
     S("VLLM_USE_DEEP_GEMM", str, None, VALUE, "vLLM's DeepGEMM kernels for block-scaled FP8 (the target profile's `fp8_block_gemm` "
       "sets it); a Build records it"),
-    S("VLLM_USE_LAYERNAME", str, None, VALUE, "vLLM's layer-name custom ops, read when vLLM is imported (`engine.env.EXPORT` sets 0); "
+    S("VLLM_USE_LAYERNAME", str, None, VALUE, "vLLM's layer-name custom ops, read when vLLM is imported; "
       "a Build records it"),
 )
 del S

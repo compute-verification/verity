@@ -52,11 +52,11 @@ def test_ties_go_to_the_lower_expert_in_both():
 
 def test_the_statement_is_the_default_and_the_kernel_order_router_stays_declarable():
     base = TargetProfile.default()
-    assert "moe_construction" not in base.to_json() and base.effective_moe_construction() == "indexed-read-ordered"
-    assert base.moe_construction_declaration()["definitions"][0] == "MoeRouterTopKOrdered_v1{E,TOPK,VPT}"
+    assert "moe_construction" not in base.to_json() and base.DEFAULT_MOE_CONSTRUCTION == "indexed-read-ordered"
+    assert base.MOE_CONSTRUCTIONS["indexed-read-ordered"]["definitions"][0] == "MoeRouterTopKOrdered_v1{E,TOPK,VPT}"
     kernel_order = base.with_overrides(moe_construction="indexed-read")
     assert kernel_order.digest() != base.digest()
-    assert kernel_order.moe_construction_declaration()["definitions"][0] == "MoeRouterTopK_v1{E,TOPK,VPT}"
+    assert base.MOE_CONSTRUCTIONS["indexed-read"]["definitions"][0] == "MoeRouterTopK_v1{E,TOPK,VPT}"
 
 
 def test_the_fold_states_the_declared_router():

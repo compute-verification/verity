@@ -42,7 +42,7 @@ def record_device(ctx: StepContext) -> str | None:
 def vocab_kind(ctx: StepContext, role: str, **statics):
     """The Definition the record target's vocabulary binds the Build's `role` to at `statics`: the Build's `ctx.kind`, so a Compute
     over it is the Build's Call."""
-    spec = vocabulary_for("profile", target_of(ctx)[0].numerics_profile).kind(role, **statics)
+    spec = vocabulary_for(target_of(ctx)[0].numerics_profile).kind(role, **statics)
     if spec is None:
         raise ValueError(f"the record target's vocabulary binds no {role!r}")
     return spec

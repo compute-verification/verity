@@ -1,7 +1,6 @@
 {
   "rule": "P10 (size ratchet)",
   "entries": [
-    {"file": "verity_vllm/replay/fold/fold.py", "kind": "module", "symbol": "<module>", "detail": "lines", "count": 1273},
-    {"file": "verity_vllm/tracing/rules/moe.py", "kind": "module", "symbol": "<module>", "detail": "lines", "count": 865}
+    {"file": "verity_vllm/replay/fold/fold.py", "kind": "module", "symbol": "<module>", "detail": "lines", "count": 1273}
   ]
 }

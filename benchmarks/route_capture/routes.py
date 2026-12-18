@@ -2,7 +2,7 @@
 
     routes.py summary CAPTURE_DIR     # JSON: every class's steps and tokens, its step time (the gap to the next
                                       # step), its CUDA-graph dispatches, its profiled steps, and the kernels those ran
-    routes.py inventory SERVER_DIR       # JSON: every recording rank's kernel selections, the log's and the top-k's
+    routes.py inventory SERVER_DIR       # JSON: every recording rank's engine record, the log's selections and the top-k's
 """
 from __future__ import annotations
 
@@ -118,28 +118,14 @@ def topk_steps(server: Path) -> dict[str, Any]:
     return {d: dict(c) for d, c in sorted(by.items())}
 
 
-def kernel_groups(inv: dict[str, Any]) -> list[dict[str, Any]]:
-    """Each module group of a model's inventory that selects a kernel or branches on a flag, with what it selects."""
-    return [{k: g[k] for k in ("pattern", "type", "layers", "kernels", "flags") if g.get(k)}
-            for g in inv.get("groups", []) if g.get("kernels") or g.get("flags")]
-
-
 def inventory(server: Path) -> dict[str, Any]:
     """One served run's kernel inventory from its server directory: per recording rank, the engine record (runner, versions,
-    attention, kernel, compilation and speculative configs), the settings and patches applied, and each module group's kernel
-    selection, the draft model's too under speculative decoding; each rank's selection lines from the server log; and the
+    attention, kernel, compilation and speculative configs); each rank's selection lines from the server log; and the
     canonical top-k's counters."""
     capture = server / "routes"
     by: dict[str, dict[str, Any]] = defaultdict(dict)
     for f in sorted(capture.glob("engine.rank*.json")):
         by[f.name.split(".")[1].removeprefix("rank")]["engine"] = json.loads(f.read_text())
-    for f in sorted(capture.glob("inventory.rank*.json")):
-        inv = json.loads(f.read_text())
-        r = by[f.name.split(".")[1].removeprefix("rank")]
-        r["selections"], r["applied"], r["module_types"] = inv.get("selections"), inv.get("applied"), inv.get("module_types")
-        r["kernels"] = kernel_groups(inv)
-        if inv.get("drafter"):
-            r["drafter"] = {"module_types": inv["drafter"].get("module_types"), "kernels": kernel_groups(inv["drafter"])}
     log = server / "server.log"
     return {"ranks": dict(sorted(by.items(), key=lambda kv: int(kv[0]))),
             "log_selections": log_selections(log) if log.is_file() else None,
@@ -152,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("summary", help="every class's steps, tokens, dispatches and kernels")
     s.add_argument("capture", type=Path)
     s.add_argument("--rank", type=int)
-    i = sub.add_parser("inventory", help="every recording rank's kernel selections, the server log's and the top-k's")
+    i = sub.add_parser("inventory", help="every recording rank's engine record, the server log's selections and the top-k's")
     i.add_argument("server", type=Path, help="an arm's server directory (server.log, routes/, dsa_topk_steps.*.jsonl)")
     a = ap.parse_args(argv)
     json.dump(summary(a.capture, a.rank) if a.cmd == "summary" else inventory(a.server), sys.stdout, indent=1)

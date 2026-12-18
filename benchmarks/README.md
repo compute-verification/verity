@@ -53,7 +53,7 @@
 | `network_traces/` | network-accounting | the network attester's runs in front of a served endpoint and their proofs | `verity bench network_traces` |
 | `network_e2e/` | — | the network chain's steps after N2 on fakes and recorded endpoint runs | `chain.py` |
 | `certifier_term/` | — | the network attester's term for GLM-5.3 at a node, a datacenter and the world | `verity bench certifier_term` |
-| `network_sim/` | — | the workload's Programs: a Boolean MLP and vLLM's serving Program | its modules |
+| `network_sim/` | — | the workload's Programs: a Boolean MLP | its modules |
 | `../calibration/attester_timing/` | network-accounting | the bits an interval moves through when the attester releases bytes | `verity calibrate attester_timing` |
 | `attester_load/` | network-accounting | what the network attester costs the requests it carries | `verity bench attester_load` |
 | `mempool/` | — | vLLM's page pool as memory-checked RAM, held to vLLM's own pool | `difftest.py` |

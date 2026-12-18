@@ -1,21 +1,35 @@
 """The blockwise FP8 linear over its GEMM target's e4m3 k32 step, and its activation quant at G = 64.
 
 * `ScaledMmFp8Block_v3{K,N,G,DOT}` and the shared-scale form's version 3 Definitions are the version 1 forms with the step lifted: at
-  DOT = HopperE4m3QgmmaDot32 the same circuit gate for gate (so every word equal), at DOT = BlackwellE4m3QmmaDot32 another function;
-  their version 4 forms are Boolean, agree with their word views, and are what the switch maps them to.
-* `frontend.targets.scaled_mm_fp8_block_spec` binds by `GemmTarget.fp8_block_dot`: the version 1 forms on hopper (its Programs keep
+  DOT = BlackwellE4m3QmmaDot32 another function; their version 4 forms are Boolean, agree with their word views, and are what the
+  switch maps them to.
+* `dispatch.targets.scaled_mm_fp8_block_spec` binds by `GemmTarget.fp8_block_dot`: the version 1 forms on hopper (its Programs keep
   their digests), the version 3 forms over another target's step (blackwell_consumer's, which cites the cc 12.0 capture), and a refusal
-  by name where a target records none.  The frontend rule and the fold's pattern ask it instead of comparing the compute capability with 9.
+  by name where a target records none.  The fold's pattern asks it instead of comparing the compute capability with 9.
 * `Fp8GroupQuant_v1{K,G}` at G = 64 (`fp8.QUANT_GROUPS`): a group's words are those of the G = 128 form over that group padded with
-  zeros, and the rule and the fold bind it."""
+  zeros, and the fold binds it."""
 from __future__ import annotations
 
 import dataclasses
-import types
 
 import numpy as np
 import pytest
-import torch
+from op_circuits.registry import boolean_fp8 as BF
+from op_circuits.registry import fp8 as F
+from op_circuits.registry import fp8_vocab
+from verity_vllm.dispatch import gemm_targets as GT
+from verity_vllm.dispatch import targets as TG
+from verity_vllm.dispatch.target_profile import TargetProfile
+from verity_vllm.dispatch.vocab import PROFILE_B1_EAGER_V3 as V
+from verity_vllm.replay.fold.resolver import Compute, Unsupported, spec_label
+from verity_vllm.replay.patterns.fp8 import (
+    CutlassScaledMmFp8Block,
+    PerTokenGroupFp8Quant,
+)
+
+from tests.circuits.test_boolean_fp8 import BF16_SPECIALS, _flat, _inputs
+from tests.circuits.test_fp8_shared_scale import _canon
+from tests.replay import test_fp8_profile as FP
 from verity.circuits import boolean as BL
 from verity.circuits import evaluation as E
 from verity.circuits.boolean import trace as TR
@@ -25,29 +39,6 @@ from verity.circuits.evaluation import evaluate
 from verity.circuits.ops.boolean import gemm as BG
 from verity.circuits.ops.boolean import versions as SW
 from verity.circuits.ops.prims import BlackwellE4m3QmmaDot32, HopperE4m3QgmmaDot32
-from verity_torch.frontend.derive import Alloc
-
-from tests.replay import test_fp8_profile as FP
-from tests.tracing.test_boolean_fp8 import BF16_SPECIALS, _flat, _inputs
-from tests.tracing.test_fp8_shared_scale import _canon, _Ctx
-from op_circuits.registry import boolean_fp8 as BF
-from op_circuits.registry import deepgemm as DG
-from op_circuits.registry import fp8 as F
-from op_circuits.registry import fp8_vocab
-from verity_vllm.replay.patterns.fp8 import (
-    CutlassScaledMmFp8Block,
-    PerTokenGroupFp8Quant,
-)
-from verity_vllm.replay.fold.resolver import Compute, Unsupported, spec_label
-from verity_vllm.dispatch import gemm_targets as GT
-from verity_vllm.dispatch import targets as TG
-from verity_vllm.tracing.rules.bindings import (
-    clear_observations,
-    observe_target_profile,
-)
-from verity_vllm.tracing.rules.bindings import fp8 as R
-from verity_vllm.dispatch.vocab import PROFILE_B1_EAGER_V3 as V
-from verity_vllm.dispatch.target_profile import DEFAULT_TARGET, TargetProfile
 
 ONE, MINUS_ONE = 0x38, 0xB8          # e4m3 1.0, -1.0
 F32_ONE = 0x3F800000
@@ -60,6 +51,8 @@ def _word(defn, *args) -> int:
 
 
 # ---------------------------------------------------------------- the version 3 forms
+
+
 
 
 def _v1_v3(K: int, N: int, G: int, dot=HopperE4m3QgmmaDot32):
@@ -189,60 +182,6 @@ def test_the_vocabulary_binds_the_step_it_is_given() -> None:
     assert got == bind(F.ScaledMmFp8BlockSharedScaleV3, K=256, N=384, G=128, DOT=BlackwellE4m3QmmaDot32)
 
 
-# ---------------------------------------------------------------- the frontend rule
-
-
-def _gate(tp):
-    clear_observations()
-    try:
-        observe_target_profile(tp)
-        return R.CutlassScaledMmFp8BlockRule().applies(types.SimpleNamespace(args=(), kwargs={}), None)
-    finally:
-        clear_observations()
-
-
-@pytest.mark.parametrize("cc", [(8, 9), (10, 0)])
-def test_the_rule_refuses_a_target_without_a_blockwise_step(cc) -> None:
-    reason = _gate(DEFAULT_TARGET.with_overrides(compute_capability=cc))
-    assert reason.startswith("numerics_unregistered: ")
-    if cc != (10, 0):
-        assert "blockwise FP8 linear on ada (8.9)" in reason and "no registered Definition" in reason
-
-
-def test_the_rule_passes_the_gate_where_a_step_is_recorded() -> None:
-    """On cc 12.0, `VLLM_USE_DEEP_GEMM=0` also selects `CutlassFp8BlockScaledMMKernel`, whose `_C.cutlass_scaled_mm` is that target's
-    own blockwise kernel: the kernel-class read-back cannot tell it from Hopper's, so the GEMM target decides."""
-    assert _gate(DEFAULT_TARGET.with_overrides(compute_capability=(9, 0))) == "unexpected operator arity"
-    assert _gate(DEFAULT_TARGET.with_overrides(compute_capability=(12, 0))) == "unexpected operator arity"
-
-
-@pytest.mark.parametrize("scale", [None, "shared-per-block"])
-def test_the_rule_binds_the_targets_step(monkeypatch, scale) -> None:
-    from verity_vllm.tracing.rules.bindings import (
-        clear_observations,
-        observe_target_profile,
-    )
-    from verity_vllm.tracing.rules.bindings import fp8 as R
-
-    K, N = 256, 384
-    monkeypatch.setattr(R, "shape", lambda ctx, v: (K, N))
-    monkeypatch.setattr(R, "_untransposed", lambda ctx, v, a, b, name: name)
-    monkeypatch.setattr(R, "rows_of", lambda coll: ([coll, coll], ()))
-    monkeypatch.setattr(R, "from_rows", lambda outs, lead: outs)
-    facts = {}
-    for cc in ((9, 0), (12, 0)):
-        clear_observations()
-        try:
-            observe_target_profile(DEFAULT_TARGET.with_overrides(compute_capability=cc, fp8_scale_construction=scale))
-            ctx = _Ctx()
-            R.CutlassScaledMmFp8BlockRule().emit(types.SimpleNamespace(args=("out", "a", "b", "a_s", "b_s")), ctx)
-        finally:
-            clear_observations()
-        (facts[cc], _emitted), = ctx.records
-        assert ctx.calls == [fp8_vocab.block_gemm(K, N, 128, scale or "shared-per-block", None if cc == (9, 0) else BlackwellE4m3QmmaDot32)] * 2
-    assert "dot" not in facts[(9, 0)] and facts[(12, 0)]["dot"] == "BlackwellE4m3QmmaDot32_v1"
-
-
 # ---------------------------------------------------------------- the fold's pattern
 
 
@@ -290,35 +229,6 @@ def test_a_64_group_is_the_128_group_over_it_padded_with_zeros() -> None:
     assert np.array_equal(s64.reshape(-1), s128)
     assert len(np.unique(s64)) > rows                                       # scales of every magnitude, not one saturated word
     assert F.QUANT_GROUPS == (64, 128)
-
-
-def _quant_rule_ctx(K: int, G: int):
-    g = torch.fx.Graph()
-    x, xq, xs = (g.placeholder(n) for n in ("x", "x_q", "x_s"))
-    dtypes = {x: torch.bfloat16, xq: R.FP8_E4M3, xs: torch.float32}
-    shapes = {x: (3, K), xq: (3, K), xs: (3, K // G)}
-    ctx = types.SimpleNamespace(val=lambda v: Alloc(None, v), dtype_of=dtypes.get, shape_of_node=shapes.get)
-    return (x, xq, xs), ctx
-
-
-@pytest.mark.parametrize("G", [64, 128])
-@pytest.mark.parametrize("ue8m0", [False, True])
-def test_the_quant_rule_binds_every_registered_group(G: int, ue8m0: bool) -> None:
-    """`use_ue8m0` selects the Definition the rule emits: False `fp8_group_quant` (Fp8GroupQuant_v1), True `fp8_group_quant_ue8m0`
-    (Fp8GroupQuantUe8m0_v1, registry.deepgemm) -- the MoE experts' input quant when DeepGEMM is on, vLLM's sm_90 default."""
-    (x, xq, xs), ctx = _quant_rule_ctx(6144, G)
-    node = types.SimpleNamespace(args=(x, xq, xs, G, 1e-10, -448.0, 448.0, ue8m0, False, False), kwargs={})
-    assert R.PerTokenGroupFp8QuantRule().applies(node, ctx) is True
-    assert V.kind("fp8_group_quant", K=6144, G=G) == bind(F.Fp8GroupQuant, K=6144, G=G)
-    assert V.kind("fp8_group_quant_ue8m0", K=6144, G=G) == bind(DG.Fp8GroupQuantUe8m0, K=6144, G=G)
-
-
-@pytest.mark.parametrize("G", [32, 96, 256, True])
-def test_the_quant_rule_refuses_every_other_group(G) -> None:
-    (x, xq, xs), ctx = _quant_rule_ctx(6144, 64)
-    node = types.SimpleNamespace(args=(x, xq, xs, G, 1e-10, -448.0, 448.0, False, False, False), kwargs={})
-    assert R.PerTokenGroupFp8QuantRule().applies(node, ctx) == (
-        f"numerics_unregistered: group_size={G!r}; Fp8GroupQuant_v1 is registered for the groups [64, 128]")
 
 
 def _quant(group: int, G: int):

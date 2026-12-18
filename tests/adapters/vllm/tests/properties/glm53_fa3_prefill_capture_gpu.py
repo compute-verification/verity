@@ -24,8 +24,7 @@ The device gate runs first and nothing else runs when it fails (exit 3):
            the twin flags non-finite takes the reference evaluator's words.  A row of a served sequence the plan runs as NS > 1
            splits (`classes.served_split`) against the split twin (`fa3_split_twins.head_split_rows` at its tile's PER,
            `fa3_split.split_per`), on `SAMPLE` rows also the reference evaluator on one head (`AttentionHeadSplit_v1`) and the
-           vocabulary's binding at that PER, and for a one-sequence launch `DsaDenseMha[vllm-dsa]`'s split count (a varlen launch's
-           plan reads every sequence, which the rule refuses to assume).
+           vocabulary's binding at that PER.
 
 GO = the gate, the selection, MUFU, every launch, every backend launch's words the served launch's, and every row of the pinned
 launches, of the served sequences the plan runs as one split and of those it splits equal to its twin, with every sampled check.
@@ -282,7 +281,6 @@ def _compare(job: dict[str, Any]) -> dict[str, Any]:
     from op_circuits.numerics import fa2_relation
     from op_circuits.numerics import fa3_model as FM
     from verity_vllm.dispatch import targets as TG
-    from verity_vllm.tracing.rules import dsa_dense as vllm_dsa_dense
     from verity_vllm.dispatch.vocab import PROFILE_B1_EAGER_V3
     from verity_vllm.dispatch.target_profile import TargetProfile
 
@@ -320,8 +318,6 @@ def _compare(job: dict[str, Any]) -> dict[str, Any]:
             rec["sampled_rows"] += 1
             if split:
                 spec = PROFILE_B1_EAGER_V3.kind("attention_dot", T=T, NH=NH, KVH=NH, D=D, BN=BN, MASKED_FROM=mf, **split, **fa3)
-                if job["launch_seqs"] == 1:
-                    rec["binding_mismatch"] += vllm_dsa_dense._dense_splits(profile, L, NH, D) != ns
             else:
                 vec, vnf = DR.attention_rows(np.ascontiguousarray(q[r]), k[:T], v[:T], BN, masked_from=mf, **twin)
                 fin = ~(vnf | flagged[i])
