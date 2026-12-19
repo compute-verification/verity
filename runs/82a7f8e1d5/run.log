@@ -1,0 +1,19 @@
+Traceback (most recent call last):
+  File "/tmp/verity-RCPIy6/tree/benchmarks/recording_overhead/session.py", line 290, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/tmp/verity-RCPIy6/tree/benchmarks/recording_overhead/session.py", line 285, in main
+    return serve(a.marks, a.run[1:] if a.run[:1] == ["--"] else a.run)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/verity-RCPIy6/tree/benchmarks/recording_overhead/session.py", line 229, in serve
+    return run.main(list(argv))
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/verity-RCPIy6/tree/benchmarks/recording_overhead/run.py", line 378, in main
+    server = launch(stock(served) if arm == "plain" else served, env, a.port, a.out / f"{arm}.log", a.startup_s)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/verity-RCPIy6/tree/benchmarks/recording_overhead/session.py", line 208, in wrapped
+    out = fn(*a, **kw)
+          ^^^^^^^^^^^^
+  File "/tmp/verity-RCPIy6/tree/benchmarks/recording_overhead/run.py", line 298, in launch
+    raise RuntimeError(f"the server {how} before it was ready: {first_error(log) or 'no traceback'} ({log})")
+RuntimeError: the server lost its engine core before it was ready: ValueError: No common block size for 32. (at utils.py:394 in select_common_block_size) (/tmp/verity-session.jXZQqM/overhead/recording.log)

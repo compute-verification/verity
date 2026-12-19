@@ -1,0 +1,8 @@
+{"stage": "adapter", "event": "start", "t": 1797659026.1827455}
+{"stage": "adapter", "event": "end", "t": 1797659026.1856754, "value": null}
+{"stage": "serve", "event": "start", "t": 1797659026.185999}
+{"stage": "serve", "event": "end", "t": 1797659481.6801546, "value": null}
+{"stage": "serve", "event": "start", "t": 1797659481.6841323}
+{"stage": "serve", "event": "end", "t": 1797659482.340539, "value": null}
+{"stage": "serve", "event": "start", "t": 1797659489.2330146}
+{"stage": "serve", "event": "failed", "t": 1797659541.656532, "reason": "RuntimeError", "detail": "the server lost its engine core before it was ready: ValueError: No common block size for 32. (at utils.py:394 in select_common_block_size) (/tmp/verity-session.jXZQqM/overhead/recording.log)"}

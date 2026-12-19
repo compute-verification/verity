@@ -1,0 +1,78 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "steps": [
+  {
+   "step": "cpu_suite",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 248.0
+  },
+  {
+   "step": "build_selectors",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 65.0
+  },
+  {
+   "step": "selector_ties",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 36.0
+  },
+  {
+   "step": "stage_checkpoint",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 57.0
+  },
+  {
+   "step": "adapter",
+   "ran": true,
+   "pass": true,
+   "reason": null,
+   "detail": null,
+   "seconds": 0.0
+  },
+  {
+   "step": "serve",
+   "ran": true,
+   "pass": false,
+   "reason": "RuntimeError",
+   "detail": "the server lost its engine core before it was ready: ValueError: No common block size for 32. (at utils.py:394 in select_common_block_size) (/tmp/verity-session.jXZQqM/overhead/recording.log)",
+   "seconds": 515.5
+  },
+  {
+   "step": "close_epoch",
+   "ran": false,
+   "pass": null,
+   "reason": null,
+   "detail": null,
+   "seconds": null
+  },
+  {
+   "step": "replay_figure",
+   "ran": false,
+   "pass": null,
+   "reason": null,
+   "detail": null,
+   "seconds": null
+  },
+  {
+   "step": "precheck_figure",
+   "ran": false,
+   "pass": null,
+   "reason": null,
+   "detail": null,
+   "seconds": null
+  }
+ ],
+ "ok": false
+}

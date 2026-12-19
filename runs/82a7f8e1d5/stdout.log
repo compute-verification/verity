@@ -1,0 +1,6 @@
+session: cpu_suite
+session: build_selectors
+session: selector_ties
+session: stage_checkpoint
+session: run.py
+session: FAILED serve: RuntimeError: the server lost its engine core before it was ready: ValueError: No common block size for 32. (at utils.py:394 in select_common_block_size) (/tmp/verity-session.jXZQqM/overhead/recording.log)
