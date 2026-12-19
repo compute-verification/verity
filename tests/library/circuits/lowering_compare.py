@@ -3,9 +3,10 @@ AND count and its circuit-type digest, circuit-check's pinned ``type`` (`circuit
 
     python tests/library/circuits/lowering_compare.py 'SiluMul_v4{I=8}' 'GatedActivation_v1{width=8,activation="silu",routine="cuda_expf",gated=True,quantization=None}'
 
-A target is ``Name_vN`` with its statics in braces, each a Python literal or a registered id; with one target it prints that
-target's lowering.  ``sigma:Name_vN{...}`` is σ of a word composite with no Boolean version (`sigma_lift`, each callee
-without one lifted first).  Exit 0 when the two digests are equal.
+A target is ``Name_vN`` with its statics in braces, each a Python literal or a registered id, or ``sigma:target`` (also
+``sigma(target)``): a word Definition on bits, each Call the Boolean version of its Definition and, where it has none, that
+Definition lifted likewise (`sigma`).  With one target it prints that target's lowering.  Exit 0 when the two digests are
+equal.
 """
 from __future__ import annotations
 
@@ -61,40 +62,44 @@ def _value(text: str, table) -> Any:
     return ast.literal_eval(text)
 
 
-_LIFTED: dict[int, Any] = {}
+def sigma(fn: Any, memo: dict | None = None) -> Any:
+    """The word Definition ``fn`` on bits: each Call the Boolean version of its Definition, and a composite that has none
+    lifted the same way, once per descriptor id."""
+    from verity.circuits import boolean as BL
+    from verity.circuits.defs import CompositeDefinition, bind
+    from verity.circuits.codec import descriptor_id
+    from verity.circuits.ops.boolean.versions import NoBooleanVersion, boolean_version, lift
 
+    memo = {} if memo is None else memo
+    fn = bind(fn) if isinstance(fn, CompositeDefinition) else fn
 
-def sigma(target: Any) -> Any:
-    """σ of the bound word composite ``target`` (`sigma_lift`, version 100 above its own), each composite it Calls that has no
-    Boolean version lifted first, the same way."""
-    from verity.circuits.defs import bind
-    from verity.circuits.evaluation.reference import resolve
-    from verity.circuits.ops.boolean import versions as V
-
-    t = resolve(target)
-    for node in t.body.nodes:
-        if node.form == "primitive":
-            continue
+    def callee(f: Any) -> Any:
+        if BL.is_boolean(f):
+            return None
         try:
-            V.boolean_version(node.fn)
-        except V.NoBooleanVersion:
-            sigma(node.fn)
-    d = _LIFTED.get(id(t.defn))
-    if d is None:
-        d = _LIFTED[id(t.defn)] = V.sigma_lift(t.defn, t.version + 100)
-        V._TABLE.clear()
-        V._VERSIONS.clear()
-    return bind(d, **t.bindings) if t.bindings else bind(d)
+            boolean_version(f)
+            return None
+        except NoBooleanVersion:
+            if not hasattr(f, "body"):
+                raise
+        fid = descriptor_id(f)
+        if fid not in memo:
+            memo[fid] = lift(f, callee)
+        return memo[fid]
+
+    return lift(fn, callee)
 
 
 def parse(spec: str, table=None) -> Any:
-    """The Definition ``spec`` names, bound at its statics (``sigma:`` first: its σ)."""
+    """The Definition ``spec`` names, bound at its statics, or its σ."""
     from verity.circuits.defs import bind
 
     table = table or registry()
     spec = spec.replace(" ", "")
     if spec.startswith("sigma:"):
         return sigma(parse(spec.removeprefix("sigma:"), table))
+    if spec.startswith("sigma(") and spec.endswith(")"):
+        return sigma(parse(spec[6:-1], table))
     m = _TARGET.match(spec)
     if not m:
         raise ValueError(f"{spec!r}: a target is Name_vN or Name_vN{{K=V,...}}")

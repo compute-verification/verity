@@ -1,0 +1,61 @@
+"""The token embedding: the table's row at a token, the whole table's or one rank's slice of it.
+
+    TokenEmbedding_v1{rows, width, start}   (token: 32 bits, table: rows x width bf16) -> width bf16
+
+start None: the table is the whole vocabulary, and a token outside [0, rows) (a negative one included) selects 0x7FFF in every
+column, `GatherBf16x{rows}_v2`'s fill. start s: the table is rows s .. s + rows - 1 of a vocabulary split over ranks, and a
+token outside them selects +0, the row another rank holds; an all-reduce of the ranks' rows is the whole row. The reference is
+`embedding_reference`.
+"""
+from __future__ import annotations
+
+from verity.circuits import boolean as BL
+from verity.circuits.defs import CompositeDefinition
+from verity.circuits.ops.boolean import elementwise as EW
+from verity.circuits.ops.boolean import scalar as SC
+from verity.circuits.refs import Coll, concat, strided_view
+from verity.circuits.types import Array
+
+__all__ = ["TokenEmbedding", "launch"]
+
+BF16 = Array(16, BL.BIT)
+TOKEN = Array(32, BL.BIT)
+
+
+def _gather(V: int):
+    """`GatherBf16x{V}_v2`, the gather's Definition."""
+    from op_circuits.registry.boolean_gather import gather_bf16
+
+    return gather_bf16(V)
+
+
+def _signature(S):
+    if S.rows < 1 or S.width < 1 or (S.start is not None and not 0 <= S.start < 1 << 31):
+        raise ValueError(f"TokenEmbedding: rows={S.rows} of width={S.width} from start={S.start} (None, or 0 <= start < 2^31)")
+    return (("token", TOKEN), ("table", Array(S.rows, Array(S.width, BF16)))), Array(S.width, BF16)
+
+
+def _body(B, S, token, table):
+    """Column j is `GatherBf16x{rows}_v2` of column j of the table by the token (start s: by token - s, and +0 unless
+    s <= token <= s + rows - 1)."""
+    L, V, H = BF16.leaves, S.rows, S.width
+    cols = Coll(Array(H, Array(V, BF16)), concat([strided_view(table, L * j, L, L * H, 1, L * V) for j in range(H)]))
+    if S.start is None:
+        return B.batch(_gather(V), token, cols, axes=(None, 0))
+    local = B.call(EW.I32Add, token, B.call(SC.const_word(32, -S.start % (1 << 32))))
+    ge = B.call(SC.I32Le, B.call(SC.const_word(32, S.start)), token)
+    le = B.call(SC.I32Le, token, B.call(SC.const_word(32, S.start + V - 1)))
+    row = B.batch(_gather(V), local, cols, axes=(None, 0))
+    zero = B.call(SC.const_word(16, 0))
+    lo = B.batch(SC.SelectBf16, ge, row, zero, axes=(None, 0, None))
+    return B.batch(SC.SelectBf16, le, lo, zero, axes=(None, 0, None))
+
+
+TokenEmbedding = CompositeDefinition("TokenEmbedding", 1, ("rows", "width", "start"), _signature, _body, doc=_body.__doc__,
+                                     conformance="exact-model-tested")
+
+
+def launch(vocab_rows: int, hidden: int, world: int, rank: int) -> dict:
+    """The statics of a launch over a table of ``vocab_rows`` rows of ``hidden`` columns on rank ``rank`` of ``world``: the whole
+    table at world 1, else rank ``rank``'s slice of equal slices."""
+    return {"rows": vocab_rows, "width": hidden, "start": None if world == 1 else rank * vocab_rows}
