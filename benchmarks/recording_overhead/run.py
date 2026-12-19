@@ -1,55 +1,130 @@
 """What recording costs, how much of the replay aligns with the plan, and how many calls the proof backend's precheck
-accepts: one supported configuration served by vLLM's OpenAI server plain and with the adapter recording, on the same
-requests and seed; then the recorded epoch closed, every replay block replayed and aligned against its plans, each
-call's template prechecked, the Program's size and the blocks asked for materialized where the circuit is stated, and the
-values released."""
+accepts, one command a phase: ``plain`` and ``record`` serve a list of small workloads on one engine start each, the
+plain arm stock vLLM and the recording arm with the adapter, each workload its own epoch; ``close`` compiles each
+recorded epoch from the store's files alone; ``replay`` replays and aligns each on a second engine, writing its launch
+stream, which ``align`` aligns again with no engine; ``figures`` puts them together. Each writes ``OUT/<command>.json``,
+a row a workload or epoch: ran, pass, reason, detail, seconds; it continues past a refused one, and exits 1 where any
+was."""
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import fcntl
 import json
 import math
 import os
 import random
 import re
+import shutil
 import signal
+import socket
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
 import urllib.request
-from collections.abc import Callable, Collection, Mapping, MutableMapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, MutableMapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
-ARMS = ("plain", "recording")
+WORKLOAD = re.compile(r"(\d+)x(\d+)x(\d+)(?:@(\d+))?(?:/(\d+))?")
+WORKLOADS = "1x8x2,4x64x16,2x16x24/8,8x64x128@8"
+"""The default list, smallest first: one request of 8 prompt tokens decoding 2; four of 64 decoding 16; two crossing
+recorder boundaries every 8 steps; eight at once decoding 128."""
+EVERY_STEPS = 256
 
 
-def parse(argv: Sequence[str]) -> argparse.Namespace:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--configuration", required=True, help="a name in adapters/vllm/supported.toml")
-    ap.add_argument("--checkpoint", type=Path, required=True, help="the configuration's checkpoint directory")
-    ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--requests", type=int, default=64)
-    ap.add_argument("--concurrency", type=int, default=16)
-    ap.add_argument("--prompt-tokens", type=int, default=512)
-    ap.add_argument("--output-tokens", type=int, default=128)
-    ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--every-steps", type=int, default=256, help="the recorder's steps between two boundaries")
-    ap.add_argument("--advice-bits", type=int, default=1 << 32, help="the registered cap on an epoch's advice")
-    ap.add_argument("--blocks", default="0", help="the epoch's blocks to materialize, by index: I,J,... or all")
-    ap.add_argument("--port", type=int, default=8000)
-    ap.add_argument("--startup-s", type=float, default=3600.0)
-    ap.add_argument("--stock-topk", type=Path, default=None,
-                    help="vLLM's own cooperative top-k built for the card (build_ext.py --stock --out DIR), which the "
-                         "plain arm routes cooperative_topk to: the pin's wheel holds no image of it for a B300")
-    a = ap.parse_args(argv)
-    for name in ("requests", "concurrency", "prompt_tokens", "output_tokens", "every_steps", "advice_bits"):
-        if getattr(a, name) < 1:
-            ap.error(f"--{name.replace('_', '-')} is a positive integer")
-    return a
+class Workload(NamedTuple):
+    """``requests`` completions of ``prompt_tokens`` token ids each decoding ``output_tokens``, ``concurrency`` at a
+    time, recorded with a boundary every ``every_steps`` steps; written ``RxPxO[@C][/E]``."""
+
+    requests: int
+    prompt_tokens: int
+    output_tokens: int
+    concurrency: int
+    every_steps: int
+
+    @property
+    def name(self) -> str:
+        return f"{self.requests}x{self.prompt_tokens}x{self.output_tokens}@{self.concurrency}/{self.every_steps}"
+
+
+def workloads(text: str) -> list[Workload]:
+    """The comma-separated list ``text``; ValueError naming an entry that is not ``RxPxO[@C][/E]`` of positive
+    integers."""
+    out = []
+    for item in text.split(","):
+        m = WORKLOAD.fullmatch(item.strip())
+        if m is None or not all(int(g) > 0 for g in m.groups() if g is not None):
+            raise ValueError(f"workload {item!r}: REQUESTSxPROMPTxOUTPUT[@CONCURRENCY][/EVERY_STEPS], positive integers")
+        r, p, o, c, e = m.groups()
+        out.append(Workload(int(r), int(p), int(o), int(c or r), int(e or EVERY_STEPS)))
+    return out
+
+
+def write_json(path: Path, value: Any) -> None:
+    """``value`` into ``path`` whole or not at all: a reader never sees half of it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    with os.fdopen(fd, "w") as f:
+        f.write(json.dumps(value, indent=1, sort_keys=True) + "\n")
+    os.replace(tmp, path)
+
+
+def refusal(log: Path, rc: object, start: int = 0) -> tuple[str, str]:
+    """The last refusal ``log`` names past byte ``start``, as (reason, detail), else (``exit rc``, its last line)."""
+    from verity_vllm.errors import REASONS
+
+    text = ""
+    if log.is_file():
+        with log.open("rb") as f:
+            f.seek(start)
+            text = f.read().decode(errors="replace")
+    lines = [line.rstrip() for line in text.splitlines() if line.strip()]
+    pattern = re.compile(rf"Refused: ({'|'.join(map(re.escape, REASONS))}): (.*)")
+    hits = [m for line in lines if (m := pattern.search(line))]
+    if hits:
+        return hits[-1][1], hits[-1][2][:2000]
+    return f"exit {rc}", (lines[-1] if lines else "no output")[:2000]
+
+
+def row(name: str, passed: bool | None, reason: str | None = None, detail: str | None = None,
+        seconds: float | None = None, **more: Any) -> dict[str, Any]:
+    """A phase's, workload's or epoch's outcome: ``passed`` None where it did not run."""
+    return {"name": name, "ran": passed is not None, "pass": passed, "reason": reason, "detail": detail,
+            "seconds": None if seconds is None else round(seconds, 1), **more}
+
+
+def free_port() -> int:
+    """A port no process listens on now, so jobs side by side serve on their own."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class Server:
+    """A served engine on ``port``: its process group, stopped by `stop`."""
+
+    def __init__(self, process: subprocess.Popen, port: int) -> None:
+        self.process, self.port = process, port
+
+    def post(self, body: Mapping[str, Any]) -> dict:
+        return post(self.port, body)
+
+    def alive(self) -> bool:
+        if self.process.poll() is not None:
+            return False
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/health", timeout=10) as r:
+                return r.status == 200
+        except OSError:
+            return False
+
+    def stop(self) -> None:
+        stop(self.process)
 
 
 def flags(arguments: Mapping[str, Any]) -> list[str]:
@@ -156,10 +231,10 @@ def replaying(configuration: str) -> str:
 
 
 def bodies(model: str, count: int, prompt_tokens: int, output_tokens: int, vocab: int, seed: int) -> list[dict]:
-    """The workload: ``count`` completion requests of ``prompt_tokens`` token ids drawn from ``seed``, each decoding
+    """The workload: ``count`` completion requests of ``prompt_tokens`` token ids generated from ``seed``, each decoding
     exactly ``output_tokens`` greedily under its own seed."""
-    draw = random.Random(seed)
-    return [{"model": model, "prompt": [draw.randrange(vocab) for _ in range(prompt_tokens)],
+    rng = random.Random(seed)
+    return [{"model": model, "prompt": [rng.randrange(vocab) for _ in range(prompt_tokens)],
              "max_tokens": output_tokens, "ignore_eos": True, "temperature": 0.0,
              "seed": seed + i} for i in range(count)]
 
@@ -207,14 +282,6 @@ def prechecked(share: Any) -> dict[str, Any]:
             "calls": share.calls, "refused": dict(share.refused), "messages": dict(share.messages)}
 
 
-def figures(result: Mapping[str, Any]) -> dict[str, float]:
-    """The figures a run is tracked by; the Program's bytes where the circuit is stated."""
-    return {"recording_throughput_ratio": result["cost"]["throughput_ratio"],
-            "aligned_launches_ratio": result["aligned"]["ratio"],
-            "prechecked_calls_ratio": result["prechecked"]["ratio"],
-            **({"program_bytes": result["program"]["bytes"]} if "program" in result else {})}
-
-
 def chosen(text: str, count: int) -> list[int]:
     """The block indices ``text`` names (``all``, or ``I,J,...``) among ``count``; ValueError for one out of range."""
     if text == "all":
@@ -236,10 +303,10 @@ def post(port: int, body: Mapping[str, Any]) -> dict:
         return json.loads(r.read())
 
 
-def drive(port: int, requests: Sequence[Mapping[str, Any]], concurrency: int) -> dict[str, float]:
+def drive(server: Server, requests: Sequence[Mapping[str, Any]], concurrency: int) -> dict[str, float]:
     def one(body: Mapping[str, Any]) -> tuple[float, int]:
         start = time.monotonic()
-        tokens = post(port, body)["usage"]["completion_tokens"]
+        tokens = server.post(body)["usage"]["completion_tokens"]
         return time.monotonic() - start, tokens
 
     start = time.monotonic()
@@ -284,7 +351,7 @@ def died(log: Path, at: int) -> tuple[bool, int]:
     return ENGINE_DIED.encode() in data, max(at - len(ENGINE_DIED), 0) + len(data)
 
 
-def launch(arguments: Mapping[str, Any], env: Mapping[str, str], port: int, log: Path, startup_s: float) -> subprocess.Popen:
+def launch(arguments: Mapping[str, Any], env: Mapping[str, str], port: int, log: Path, startup_s: float) -> Server:
     """The server, once it answers its health check. Refused, its process group killed, where it exits or its engine
     core dies first, naming the first exception its log holds, or where it is not ready in ``startup_s``."""
     argv = [sys.executable, "-m", "vllm.entrypoints.openai.api_server", "--port", str(port), *flags(arguments)]
@@ -299,7 +366,7 @@ def launch(arguments: Mapping[str, Any], env: Mapping[str, str], port: int, log:
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as r:
                 if r.status == 200:
-                    return server
+                    return Server(server, port)
                 unready = f"status {r.status}"
         except OSError as e:
             unready = str(e)
@@ -321,91 +388,485 @@ def stop(server: subprocess.Popen, grace_s: float = 120.0) -> None:
 
 
 UNSTATED = ("wiring-inexpressible", "prefix-unattributed", "circuit-malformed")
-"""The refusals of an epoch's circuit after its plans are made."""
+"""The refusals of an epoch's circuit after its plans are made: they leave the plans measurable."""
 
 
-def close(end_epoch: Callable[[], None], step: Callable[[], object], tries: int = 30) -> str | None:
-    """End the epoch: serving closes it at its next step, so one request is sent each time it is still open. The
-    refusal of its circuit, None where it is stated; a refusal of the wiring leaves the plans measurable."""
+def closed(layout: Any, following: Any) -> bool:
+    """Whether serving has closed ``layout``'s epoch: its advice unlocked and ``following``'s boundary 0 written."""
+    from verity_vllm.recorder.boundary import INDEX
+
+    with layout.advice.open("rb") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+    return (following.boundary(0) / INDEX).exists()
+
+
+def served_close(server: Server, layout: Any, following: Any, poke: Mapping[str, Any], tries: int = 30) -> None:
+    """Ask serving to close ``layout``'s epoch and wait until it has, sending ``poke`` while it is open: serving closes
+    it at its next step. Nothing is compiled here (`close` does that from the files)."""
+    layout.stop.touch()
+    for _ in range(tries):
+        if closed(layout, following):
+            return
+        server.post(poke)
+    raise RuntimeError(f"serving did not close epoch {layout.directory} in {tries} steps")
+
+
+def named(name: str) -> Any:
+    """supported.toml's configuration ``name``."""
+    from verity_vllm.configuration import load
+
+    return load(name)
+
+
+def registries() -> Any:
+    """The `Extensions` the adapter is given: the package's own."""
+    from verity_vllm.extensions import DEFAULT
+
+    return DEFAULT
+
+
+def setup(name: str, checkpoint: Path) -> tuple[Any, dict[str, Any]]:
+    """The configuration ``name`` and the engine arguments it serves ``checkpoint`` with."""
+    from verity_vllm.replay.engine import arguments
+
+    configuration = named(name)
+    api = registries().serving(configuration.build.vllm).api
+    return configuration, serving(arguments(configuration, api, checkpoint), configuration.capture_sizes)
+
+
+def clean_environment() -> None:
+    """Unset what an arm or the second engine sets itself (`unset`)."""
+    from verity_vllm.pins import PINS
+    from verity_vllm.recorder.arming import BATCH_INVARIANT, REPLAY, VARIABLES, serving_kernel
+    from verity_vllm.recorder.plugin import ENV
+
+    topk = serving_kernel("dsa_topk")
+    unset(os.environ, {*VARIABLES, *(k for p in PINS for k, _ in p.environment), BATCH_INVARIANT, ENV, REPLAY,
+                       topk.ENV, topk.LOG_ENV, topk.EXT_ENV, topk.STEPS_ENV})
+
+
+def adapter_site(out: Path) -> str:
+    import verity_vllm
+
+    return str(plugin_site(out / "site", Path(verity_vllm.__file__).resolve().parents[1] / "pyproject.toml"))
+
+
+def first_free(store: Path) -> int:
+    n = 0
+    while (store / str(n)).exists():
+        n += 1
+    return n
+
+
+def serve(arm: str, a: argparse.Namespace) -> int:
+    """``a.workloads`` served by arm ``arm``, each its own row: on one engine start (the recording arm: one a boundary
+    interval, in the list's order), the recording arm's each its own epoch, closed by serving before the next. A
+    refused workload leaves the rest to run; an engine that died or did not close an epoch ends the list."""
+    from verity_vllm.configuration import Mode
+    from verity_vllm.recorder.arming import BATCH_INVARIANT
+    from verity_vllm.recorder.plugin import ENV
+    from verity_vllm.store import Layout
+
+    a.out.mkdir(parents=True, exist_ok=True)
+    clean_environment()
+    configuration, served = setup(a.configuration, a.checkpoint)
+    site = adapter_site(a.out)
+    plain = stock_topk(a.out / "site-plain", a.stock_topk, os.environ) if arm == "plain" and a.stock_topk else None
+    invariant = (BATCH_INVARIANT, "1" if configuration.mode is Mode.BATCH_INVARIANT else "0")
+    listed = workloads(a.workloads)
+    rows: list[dict[str, Any]] = []
+    result: dict[str, Any] = {"configuration": configuration.name, "arm": arm, "workloads": rows}
+    store: Path | None = None
+    if arm == "record":
+        store = a.store
+        store.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(a.checkpoint / "config.json", store / "config.json")
+        result["store"] = str(store)
+    groups: dict[int, list[Workload]] = {}
+    for w in listed:
+        groups.setdefault(w.every_steps if arm == "record" else 0, []).append(w)
+    vocab_size = vocab(a.checkpoint)
+
+    def save() -> None:
+        write_json(a.out / f"{arm}.json", result)
+        if store is not None:
+            write_json(store / "record.json", result)
+            posted(store, a.out / "store")
+
+    ended: str | None = None
+    for k, (every, group) in enumerate(groups.items()):
+        if ended is not None:
+            rows += [row(w.name, None, "not run", ended, workload=w._asdict()) for w in group]
+            continue
+        log = a.out / f"{arm}-{k}.log"
+        record = None if store is None else recording(configuration.name, store, every)
+        env = environment(os.environ, configuration.environment, invariant, ENV, record, site, plain)
+        start = time.monotonic()
+        try:
+            server = launch(stock(served) if arm == "plain" else served, env, a.port or free_port(), log, a.startup_s)
+        except Exception as e:  # noqa: BLE001 -- the engine's own refusal, if its log names one, else what launch raised
+            told = refusal(log, 1)
+            reason, detail = told if not told[0].startswith("exit ") else (type(e).__name__, str(e)[:2000])
+            rows.append(row(group[0].name, False, reason, detail, time.monotonic() - start, workload=group[0]._asdict()))
+            rows += [row(w.name, None, "not run", "its engine did not start", workload=w._asdict()) for w in group[1:]]
+            ended = "an earlier engine did not start"
+            save()
+            continue
+        n = first_free(store) if store is not None else None
+        try:
+            for w in group:
+                if ended is not None:
+                    rows.append(row(w.name, None, "not run", ended, workload=w._asdict()))
+                    continue
+                requests = bodies(served["model"], w.requests, w.prompt_tokens, w.output_tokens, vocab_size, a.seed)
+                at = log.stat().st_size if log.exists() else 0
+                start, failed, more = time.monotonic(), None, {}
+                try:
+                    more["served"] = drive(server, requests, w.concurrency)
+                except Exception as e:  # noqa: BLE001 -- a refused request: the server's refusal names it
+                    told = refusal(log, 1, at)
+                    failed = told if not told[0].startswith("exit ") else (type(e).__name__, str(e)[:2000])
+                if store is not None and n is not None:
+                    layout, following = Layout(store / str(n)), Layout(store / str(n + 1))
+                    if layout.advice.exists():
+                        more["epoch"] = n
+                        try:
+                            t = time.monotonic()
+                            poke = {**requests[0], "prompt": requests[0]["prompt"][:1], "max_tokens": 1}
+                            served_close(server, layout, following, poke)
+                            more["close_s"] = round(time.monotonic() - t, 1)
+                            n += 1
+                        except Exception as e:  # noqa: BLE001 -- serving that cannot close ends the list
+                            failed = failed or (type(e).__name__, str(e)[:2000])
+                            ended = f"serving did not close epoch {n}"
+                    elif failed is None:
+                        try:
+                            recorded(layout.advice, log)
+                        except RuntimeError as e:
+                            failed, ended = ("no recorder", str(e)), "the engine ran no recorder"
+                if ended is None and not server.alive():
+                    ended = f"the engine died serving {w.name}"
+                    failed = failed or ("engine died", refusal(log, 1, at)[1])
+                rows.append(row(w.name, failed is None, *(failed or (None, None)), time.monotonic() - start,
+                                workload=w._asdict(), engine=k, **more))
+                save()
+        finally:
+            server.stop()
+    save()
+    return 0 if all(r["pass"] for r in rows) else 1
+
+
+POSTED = re.compile(r"(config|record|close|replay)\.json|\d+/(advice|stop|emitted/\d+|boundaries/0/index\.json)"
+                    r"|launches/\d+\.jsonl")
+"""A store's files `close` and `align` read: its advice, the emitted tokens, each following boundary 0's index and
+what the phases wrote. No KV state, prompts or weights."""
+
+
+def posted(store: Path, out: Path) -> None:
+    """The store's `POSTED` files copied into ``out``, where a run's output carries them off the node."""
+    for p in sorted(store.rglob("*")):
+        rel = p.relative_to(store).as_posix()
+        if p.is_file() and POSTED.fullmatch(rel):
+            (out / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(p, out / rel)
+
+
+@contextlib.contextmanager
+def view(store: Path, n: int) -> Iterator[Path]:
+    """A store whose first epoch is ``store``'s epoch ``n`` and whose second its following one, as an adapter's
+    `begin_epoch` finds them, without ``n``'s stop: links, nothing copied."""
+    with tempfile.TemporaryDirectory(prefix="verity-view.") as tmp:
+        root = Path(tmp)
+        (root / "0").mkdir()
+        for entry in (store / str(n)).iterdir():
+            if entry.name != "stop":
+                (root / "0" / entry.name).symlink_to(entry.resolve())
+        if (store / str(n + 1)).exists():
+            (root / "1").symlink_to((store / str(n + 1)).resolve())
+        yield root
+
+
+def epochs(store: Path) -> list[tuple[int, str | None]]:
+    """The store's epochs serving closed, each with the workload record.json names for it."""
+    names = {}
+    if (store / "record.json").is_file():
+        names = {r["epoch"]: r["name"] for r in json.loads((store / "record.json").read_text())["workloads"]
+                 if r.get("epoch") is not None}
+    found = sorted(int(p.parent.name) for p in store.glob("*/stop") if p.parent.name.isdigit())
+    return [(n, names.get(n)) for n in found if (store / str(n) / "advice").is_file()]
+
+
+def configuration_of(store: Path, name: str | None) -> str:
+    if name:
+        return name
+    return json.loads((store / "record.json").read_text())["configuration"]
+
+
+def no_engine(*a: Any) -> Any:
+    raise RuntimeError("closing an epoch builds no second engine")
+
+
+@contextlib.contextmanager
+def closing(store: Path, n: int, configuration: Any, checkpoint: Path, second: Callable[..., Any], advice_bits: int,
+            ) -> Iterator[tuple[Any, str | None]]:
+    """Epoch ``n`` of ``store`` ended from its files, with its circuit's refusal (None where it is stated); a refusal
+    before its plans are made is raised."""
+    from verity_vllm import Adapter
     from verity_vllm.errors import Refused
 
-    for _ in range(tries):
+    with view(store, n) as root:
+        epoch = Adapter(configuration, root, checkpoint, second, advice_bits, registries()).begin_epoch()
+        refused = None
         try:
-            end_epoch()
-            return None
+            epoch.end_epoch()
         except Refused as e:
-            if e.reason in UNSTATED:
-                return str(e)
-            if e.reason != "epoch-open":
+            if e.reason not in UNSTATED:
                 raise
-        step()
-    raise RuntimeError(f"serving did not close the epoch in {tries} steps")
+            refused = str(e)
+        yield epoch, refused
+
+
+def close(a: argparse.Namespace) -> int:
+    """Each epoch of ``a.store`` serving closed, compiled from its files alone (the advice and the following boundary
+    0's index, `POSTED`): its plans, the precheck of each call's template, and the Program's size where its circuit
+    is stated. Needs no GPU."""
+    from verity_vllm import adapter as A
+    from verity_vllm.errors import Refused
+
+    configuration = named(configuration_of(a.store, a.configuration))
+    rows: list[dict[str, Any]] = []
+    result = {"configuration": configuration.name, "store": str(a.store), "epochs": rows}
+    for n, name in epochs(a.store):
+        start = time.monotonic()
+        try:
+            with closing(a.store, n, configuration, a.store, no_engine, a.advice_bits) as (epoch, refused):
+                more: dict[str, Any] = {"circuit_refused": refused, "prechecked": prechecked(A.prechecked(epoch))}
+                if refused is None:
+                    nodes, size = A.size(epoch)
+                    more["program"] = {"nodes": nodes, "bytes": size, "blocks": len(epoch.blocks),
+                                       "applications": sum(isinstance(b, A.Application) for b in epoch.blocks)}
+            note = refused and f"the circuit is refused ({refused}); the plans are measured"
+            rows.append(row(name or str(n), True, None, note, time.monotonic() - start, epoch=n, **more))
+        except Refused as e:
+            rows.append(row(name or str(n), False, e.reason, e.detail, time.monotonic() - start, epoch=n))
+        except Exception as e:  # noqa: BLE001 -- one epoch's crash is its row; the next is closed all the same
+            rows.append(row(name or str(n), False, type(e).__name__, str(e)[:2000], time.monotonic() - start, epoch=n))
+        write_json(a.out / "close.json", result)
+    write_json(a.out / "close.json", result)
+    write_json(a.store / "close.json", result)
+    return 0 if all(r["pass"] for r in rows) else 1
+
+
+def alignment(epoch: Any) -> tuple[dict[str, Any], tuple[str, str] | None]:
+    """The epoch's `aligned` figure and its first failure: a divergence, else a step whose tokens differ."""
+    from verity_vllm import adapter as A
+
+    rows = A.aligned(epoch)
+    got = aligned(rows)
+    if (first := got["first_divergence"]) is not None:
+        return got, (first["reason"], f"step {first['step']} rank {first['rank']}: {first['detail']}")
+    if wrong := [r for r in rows if not r.tokens]:
+        return got, ("replay-diverged", f"step {wrong[0].step}: the replayed tokens are not the served ones")
+    return got, None
+
+
+def replay(a: argparse.Namespace) -> int:
+    """Each epoch of ``a.store`` (``a.epochs``, else every one serving closed) replayed on one second engine and
+    aligned against its plans, each a row, writing the launch stream to ``OUT/launches/N.jsonl``; where its circuit
+    is stated, each block of ``a.blocks`` materialized alone."""
+    from verity_vllm.errors import Refused
+    from verity_vllm.recorder.arming import REPLAY
+    from verity_vllm.replay.stream import Recording
+
+    a.out.mkdir(parents=True, exist_ok=True)
+    clean_environment()
+    configuration = named(configuration_of(a.store, a.configuration))
+    site = adapter_site(a.out)
+    sys.path.insert(0, site)        # the second engine's processes, this one among them, load the plugin as they start
+    os.environ["PYTHONPATH"] = on_path(os.environ, site)
+    os.environ[REPLAY] = replaying(configuration.name)
+    shared: list[Any] = []
+    stream: list[Any] = []
+
+    def second(header: Any, conf: Any, checkpoint: Path, x: Any) -> Any:
+        if shared and isinstance(shared[0], Exception):     # built once: its refusal stands for every epoch
+            raise shared[0]
+        if not shared:
+            try:
+                shared.append(second_engine(header, conf, checkpoint, x))
+            except Exception as e:
+                shared.append(e)
+                raise
+        return Recording(shared[0], stream[-1])
+
+    rows: list[dict[str, Any]] = []
+    result = {"configuration": configuration.name, "store": str(a.store), "epochs": rows}
+    picked = [n for n, _ in epochs(a.store) if a.epochs is None or n in a.epochs]
+    names = dict(epochs(a.store))
+    launches = a.out / "launches"
+    launches.mkdir(exist_ok=True)
+    try:
+        for n in picked:
+            start, more, failed = time.monotonic(), {}, None
+            with (launches / f"{n}.jsonl").open("w") as f:
+                stream.append(f)
+                try:
+                    with closing(a.store, n, configuration, a.checkpoint, second, a.advice_bits) as (epoch, refused):
+                        more["aligned"], failed = alignment(epoch)
+                        if refused is None:
+                            more["materialize"] = materialize(epoch, a.blocks)
+                            failed = failed or next(((m["reason"], f"block {m['name']}: {m['detail']}")
+                                                     for m in more["materialize"] if not m["pass"]), None)
+                except Refused as e:
+                    failed = (e.reason, e.detail)
+                except Exception as e:  # noqa: BLE001 -- one epoch's crash is its row; the next is replayed
+                    failed = (type(e).__name__, str(e)[:2000])
+            (a.store / "launches").mkdir(exist_ok=True)
+            shutil.copyfile(launches / f"{n}.jsonl", a.store / "launches" / f"{n}.jsonl")
+            rows.append(row(names.get(n) or str(n), failed is None, *(failed or (None, None)), time.monotonic() - start,
+                            epoch=n, launches=str(launches / f"{n}.jsonl"), **more))
+            write_json(a.out / "replay.json", result)
+    finally:
+        if shared and not isinstance(shared[0], Exception):
+            shared[0].close()
+    write_json(a.out / "replay.json", result)
+    write_json(a.store / "replay.json", result)
+    return 0 if all(r["pass"] for r in rows) else 1
+
+
+def second_engine(*a: Any) -> Any:
+    """The second engine `replay` builds once and replays every epoch on."""
+    from verity_vllm.replay.engine import Engine
+
+    return Engine(*a)
+
+
+def materialize(epoch: Any, text: str) -> list[dict[str, Any]]:
+    """Each block ``text`` names (`chosen`) materialized alone, each a row."""
+    from verity_vllm.errors import Refused
+
+    blocks = epoch.blocks
+    out = []
+    for i in chosen(text, len(blocks)):
+        start = time.monotonic()
+        try:
+            epoch.materialize_io([blocks[i]])
+            out.append(row(str(i), True, seconds=time.monotonic() - start))
+        except Refused as e:
+            out.append(row(str(i), False, e.reason, e.detail, time.monotonic() - start))
+    return out
+
+
+def align_again(a: argparse.Namespace) -> int:
+    """Epoch ``a.epoch`` of ``a.store`` aligned against the launch stream ``a.launches`` that `replay` wrote, with no
+    engine: what `replay` aligned, again from the files (`POSTED`)."""
+    from verity_vllm.errors import Refused
+    from verity_vllm.replay.stream import Replayed
+
+    configuration = named(configuration_of(a.store, a.configuration))
+    n = a.epoch if a.epoch is not None else int(a.launches.stem)
+    start, more, failed = time.monotonic(), {}, None
+    try:
+        with closing(a.store, n, configuration, a.store, lambda *x: Replayed(a.launches), a.advice_bits) as (epoch, _):
+            more["aligned"], failed = alignment(epoch)
+    except Refused as e:
+        failed = (e.reason, e.detail)
+    out = row(str(n), failed is None, *(failed or (None, None)), time.monotonic() - start, epoch=n, **more)
+    write_json(a.out / "align.json", {"configuration": configuration.name, "store": str(a.store), "epochs": [out]})
+    print(json.dumps({k: out[k] for k in ("name", "pass", "reason", "detail")}))
+    return 0 if out["pass"] else 1
+
+
+def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None, closed_: Mapping[str, Any] | None,
+               replayed: Mapping[str, Any] | None) -> dict[str, dict[str, Any]]:
+    """Each workload's figures from what the phases wrote: the cost where both arms served it, the replay's and the
+    precheck's ratios and the Program's bytes where its epoch was closed and replayed."""
+    by = {k: {r["name"]: r for r in (doc or {}).get(key, ())} for k, doc, key in (
+        ("plain", plain, "workloads"), ("record", record, "workloads"), ("close", closed_, "epochs"),
+        ("replay", replayed, "epochs"))}
+    out: dict[str, dict[str, Any]] = {}
+    for name in dict.fromkeys([*by["plain"], *by["record"]]):
+        p, r, c, x = (by[k].get(name) for k in ("plain", "record", "close", "replay"))
+        f: dict[str, Any] = {}
+        if p and r and p.get("served") and r.get("served"):
+            f["recording_throughput_ratio"] = cost(p["served"], r["served"])["throughput_ratio"]
+        if x and x.get("aligned"):
+            f["aligned_launches_ratio"] = x["aligned"]["ratio"]
+        if c and c.get("prechecked"):
+            f["prechecked_calls_ratio"] = c["prechecked"]["ratio"]
+        if c and c.get("program"):
+            f["program_bytes"] = c["program"]["bytes"]
+        out[name] = f
+    return out
+
+
+def figures(a: argparse.Namespace) -> int:
+    def read(path: Path | None) -> Any:
+        return json.loads(path.read_text()) if path is not None and path.is_file() else None
+
+    store = a.store
+    got = figures_of(read(a.plain), *(read(store / f"{k}.json") if store else None for k in ("record", "close", "replay")))
+    write_json(a.out / "result.json", got)
+    print(json.dumps(got, sort_keys=True))
+    return 0
+
+
+def parse(argv: Sequence[str]) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description=__doc__)
+    sub = ap.add_subparsers(dest="command", required=True)
+    for arm in ("plain", "record"):
+        s = sub.add_parser(arm, help=f"serve the workloads {'stock' if arm == 'plain' else 'recording'}")
+        s.add_argument("--configuration", required=True, help="a name in adapters/vllm/supported.toml")
+        s.add_argument("--checkpoint", type=Path, required=True, help="the configuration's checkpoint directory")
+        s.add_argument("--workloads", default=WORKLOADS, help="RxPxO[@C][/E],...: requests x prompt tokens x output "
+                                                               "tokens, @ concurrency, / steps between boundaries")
+        s.add_argument("--seed", type=int, default=0)
+        s.add_argument("--port", type=int, default=0, help="0: a free one")
+        s.add_argument("--startup-s", type=float, default=3600.0)
+        if arm == "plain":
+            s.add_argument("--stock-topk", type=Path, default=None,
+                           help="vLLM's own cooperative top-k built for the card (build_ext.py --stock --out DIR), "
+                                "which the plain arm routes cooperative_topk to: the pin's wheel holds no image of it "
+                                "for a B300")
+        else:
+            s.add_argument("--store", type=Path, required=True, help="the store the epochs are recorded in")
+    s = sub.add_parser("close", help="compile each closed epoch of a store from its files; no GPU")
+    s = sub.add_parser("replay", help="replay and align each closed epoch of a store on a second engine")
+    s.add_argument("--checkpoint", type=Path, required=True)
+    s.add_argument("--blocks", default="0", help="each epoch's blocks to materialize, by index: I,J,... or all")
+    s.add_argument("--epochs", type=lambda t: [int(x) for x in t.split(",")], default=None)
+    s = sub.add_parser("align", help="align an epoch against the launch stream replay wrote; no GPU")
+    s.add_argument("--launches", type=Path, required=True)
+    s.add_argument("--epoch", type=int, default=None, help="default: the stream's file name")
+    s = sub.add_parser("figures", help="each workload's figures from what the phases wrote")
+    s.add_argument("--plain", type=Path, default=None, help="plain's plain.json")
+    for name in ("close", "replay", "align", "figures"):
+        s = sub.choices[name]
+        s.add_argument("--store", type=Path, required=name != "figures")
+        s.add_argument("--configuration", default=None, help="default: the one record.json names")
+    for s in sub.choices.values():
+        s.add_argument("--out", type=Path, required=True)
+        s.add_argument("--advice-bits", type=int, default=1 << 32,
+                       help="the registered bound on an epoch's advice, in bits")
+    a = ap.parse_args(argv)
+    if a.command in ("plain", "record"):
+        try:
+            workloads(a.workloads)
+        except ValueError as e:
+            ap.error(str(e))
+    return a
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     a = parse(sys.argv[1:] if argv is None else argv)
-    import verity_vllm
-    from verity_vllm import Adapter
-    from verity_vllm import adapter as A
-    from verity_vllm.configuration import Mode, load
-    from verity_vllm.extensions import DEFAULT
-    from verity_vllm.pins import PINS
-    from verity_vllm.recorder.arming import BATCH_INVARIANT, REPLAY, VARIABLES, serving_kernel
-    from verity_vllm.recorder.plugin import ENV
-    from verity_vllm.replay.engine import Engine, arguments
-
-    a.out.mkdir(parents=True, exist_ok=True)
-    site = str(plugin_site(a.out / "site", Path(verity_vllm.__file__).resolve().parents[1] / "pyproject.toml"))
-    topk = serving_kernel("dsa_topk")
-    unset(os.environ, {*VARIABLES, *(k for p in PINS for k, _ in p.environment), BATCH_INVARIANT, ENV, REPLAY,
-                       topk.ENV, topk.LOG_ENV, topk.EXT_ENV, topk.STEPS_ENV})
-    plain = stock_topk(a.out / "site-plain", a.stock_topk, os.environ) if a.stock_topk else None
-    configuration = load(a.configuration)
-    served = serving(arguments(configuration, DEFAULT.serving(configuration.build.vllm).api, a.checkpoint),
-                     configuration.capture_sizes)
-    invariant = (BATCH_INVARIANT, "1" if configuration.mode is Mode.BATCH_INVARIANT else "0")
-    requests = bodies(served["model"], a.requests, a.prompt_tokens, a.output_tokens, vocab(a.checkpoint), a.seed)
-    store = a.out / "store"
-    adapter = Adapter(configuration, store, a.checkpoint, Engine, a.advice_bits,
-                      DEFAULT)
-    epoch = adapter.begin_epoch()
-    result: dict[str, Any] = {"configuration": configuration.name, "workload": {
-        k: getattr(a, k) for k in ("requests", "concurrency", "prompt_tokens", "output_tokens", "seed")}}
-    refused: str | None = "the epoch was not ended"
-    for arm in ARMS:
-        record = None if arm == "plain" else recording(configuration.name, store, a.every_steps)
-        env = environment(os.environ, configuration.environment, invariant, ENV, record, site, plain)
-        server = launch(stock(served) if arm == "plain" else served, env, a.port, a.out / f"{arm}.log", a.startup_s)
-        try:
-            result[arm] = drive(a.port, requests, a.concurrency)
-            if arm == "recording":
-                recorded(epoch.layout.advice, a.out / f"{arm}.log")
-                start = time.monotonic()
-                refused = close(epoch.end_epoch, lambda: post(a.port, {**requests[0], "max_tokens": 1}))
-                result["end_epoch_s"] = time.monotonic() - start
-        finally:
-            stop(server)
-    result["cost"] = cost(result["plain"], result["recording"])
-    sys.path.insert(0, site)        # the second engine's processes, this one among them, load the plugin as they start
-    os.environ["PYTHONPATH"] = on_path(os.environ, site)
-    os.environ[REPLAY] = replaying(configuration.name)
-    result["aligned"] = aligned(A.aligned(epoch))
-    result["prechecked"] = prechecked(A.prechecked(epoch))
-    result["circuit_refused"] = refused
-    if refused is None:
-        nodes, size = A.size(epoch)
-        blocks = epoch.blocks
-        result["program"] = {"nodes": nodes, "bytes": size, "applications": sum(isinstance(b, A.Application)
-                                                                                for b in blocks)}
-        picked = [blocks[i] for i in chosen(a.blocks, len(blocks))]
-        start = time.monotonic()
-        epoch.materialize_io(picked)
-        result["materialize"] = {"blocks": len(blocks), "materialized": len(picked), "seconds": time.monotonic() - start}
-        epoch.release_values()
-    result["figures"] = figures(result)
-    (a.out / "result.json").write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")
-    print(json.dumps(result["figures"], sort_keys=True))
-    return 0
+    if argv is None:    # a phase ended from outside still stops the servers it launched, which have their own groups
+        signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(143))
+    if a.command in ("plain", "record"):
+        return serve(a.command, a)
+    return {"close": close, "replay": replay, "align": align_again, "figures": figures}[a.command](a)
 
 
 if __name__ == "__main__":

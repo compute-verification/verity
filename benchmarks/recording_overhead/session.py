@@ -1,33 +1,66 @@
-"""session.sh's Python: the checkpoint's staging or generation, the selector build's digest, run.py with its stages marked, and
-the summary of every step from the step rows and the marks."""
+"""session.sh's Python: a job's phases, each in its own process and time box, over a work directory that persists
+between jobs (builds kept by digest, the checkpoint by configuration, each record by the job that made it); and the
+summary of every phase."""
 
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import functools
 import hashlib
 import importlib.util
 import json
-import re
+import os
 import shutil
+import signal
+import subprocess
 import sys
 import tempfile
 import time
 import tomllib
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-SHELL = ("cpu_suite", "build_selectors", "selector_ties", "stage_checkpoint")
-RUN = ("adapter", "serve", "close_epoch", "replay_figure", "precheck_figure")
-STEPS = SHELL + RUN
-# the functions each of run.py's stages is timed by: (module, attribute, stage)
-TIMED = (("run", "launch", "serve"), ("run", "drive", "serve"), ("run", "recorded", "serve"),
-         ("run", "close", "close_epoch"), ("verity_vllm", "Adapter", "adapter"),
-         ("verity_vllm.adapter", "aligned", "replay_figure"), ("verity_vllm.adapter", "prechecked", "precheck_figure"))
+PHASES = ("cpu", "build", "ties", "checkpoint", "plain", "record", "close", "replay", "figures")
+DEFAULT = PHASES[1:]
+MINUTES = {"cpu": 15, "build": 40, "ties": 15, "checkpoint": 40, "plain": 60, "record": 60, "close": 20, "replay": 60,
+           "figures": 5}
+"""Each phase's time box, in minutes, unless TIMEOUTS gives another."""
+GRACE_S = 180.0
+"""How long a phase told to end has to stop the servers it launched (run.py's `stop` gives each 120 s) before its group
+is killed."""
+KINDS = ("selectors", "stock")
+"""The two builds: the canonical selectors, and vLLM's own cooperative top-k for the plain arm."""
+
+
+def module(name: str, path: Path) -> Any:
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+@functools.cache
+def run_py() -> Any:
+    return module("recording_overhead_run", HERE / "run.py")
+
+
+@functools.cache
+def build_ext() -> Any:
+    return module("dsa_topk_build_ext", ROOT / "adapters/vllm/serving_kernels/dsa_topk/build_ext.py")
+
+
+@functools.cache
+def generator() -> Any:
+    """checkpoint.py, which writes a generated checkpoint."""
+    return module("recording_overhead_checkpoint", HERE / "checkpoint.py")
 
 
 def supported() -> dict[str, Any]:
@@ -42,86 +75,130 @@ def configuration(name: str) -> str:
     sys.exit(f"CONFIGURATION={name!r}: name one of {names}")
 
 
-def refusal(log: Path, rc: object) -> tuple[str, str]:
-    """The last refusal of the adapter's ``log`` names, as (reason, detail), else (``exit rc``, its last line)."""
-    from verity_vllm.errors import REASONS
-
-    lines = [line.rstrip() for line in log.open(errors="replace") if line.strip()] if log.exists() else []
-    pattern = re.compile(rf"Refused: ({'|'.join(map(re.escape, REASONS))}): (.*)")
-    hits = [m for line in lines if (m := pattern.search(line))]
-    if hits:
-        return hits[-1][1], hits[-1][2][:2000]
-    return f"exit {rc}", (lines[-1] if lines else "no output")[:2000]
+@contextlib.contextmanager
+def locked(path: Path) -> Iterator[None]:
+    """Held while another job holding ``path`` waits: one job makes a thing in WORK at a time."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
 
 
-def row(step: str, passed: bool | None, reason: str | None = None, detail: str | None = None,
-        seconds: float | None = None) -> dict[str, Any]:
-    return {"step": step, "ran": passed is not None, "pass": passed, "reason": reason, "detail": detail,
-            "seconds": None if seconds is None else round(seconds, 1)}
+def put(made: Path, final: Path) -> None:
+    """``made`` (beside ``final``) renamed to ``final``, what stood there removed: a reader finds the old whole or the
+    new whole."""
+    if final.exists():
+        stale = final.parent / f".stale-{final.name}-{os.getpid()}"
+        final.rename(stale)
+        shutil.rmtree(stale)
+    made.rename(final)
 
 
-def run_rows(marks: Sequence[dict[str, Any]], rc: int | None, out: Path) -> list[dict[str, Any]]:
-    """run.py's stages as steps, from its marks and its exit ``rc`` (None while it runs or where the job ended inside
-    it), up to the first that did not pass. A stage's failure is its refusal: for ``serve`` the one a server's log
-    names, else the one it raised, else run.log's."""
-    rows = []
-    for stage in RUN:
-        ms = [m for m in marks if m["stage"] == stage]
-        if not ms:
-            if rc is None:
-                rows.append(row(stage, False, "killed", "the job ended inside it"))
-            elif rc:
-                rows.append(row(stage, False, *refusal(out / "run.log", rc)))
-            break
-        failed = next((m for m in ms if m["event"] == "failed"), None)
-        seconds = ms[-1]["t"] - ms[0]["t"]
-        if failed is not None:
-            told = [refusal(out / log, rc) for log in ("recording.log", "plain.log")] if stage == "serve" else []
-            reason, detail = next((t for t in told if not t[0].startswith("exit ")), (failed["reason"], failed["detail"]))
-            rows.append(row(stage, False, reason, detail, seconds))
-        elif ms[-1]["event"] == "start":
-            rows.append(row(stage, False, "killed", "the job ended inside it", None) if rc is None
-                        else row(stage, False, *refusal(out / "run.log", rc), seconds))
-        else:
-            unstated = next((m["value"] for m in ms if isinstance(m.get("value"), str)), None)
-            rows.append(row(stage, True, None, unstated and f"the circuit is refused ({unstated}); the plans are measured",
-                            seconds))
-        if not rows[-1]["pass"]:
-            break
-    return rows
+# ---- builds -------------------------------------------------------------------------------------------------------
+
+def digests() -> dict[str, str]:
+    k = build_ext()
+    return {"selectors": k.digest(), "stock": k.stock_digest()}
 
 
-def summary(steps: Path, out: Path, configuration: str, current: str, rc: int | None) -> dict[str, Any]:
-    """Every step: the shell's rows in ``steps``, run.py's from ``out``'s marks once it ran (``current`` ``run`` while
-    it runs, else its exit ``rc``), ``current`` killed where the job ended inside it, the rest not reached."""
-    got = {r["step"]: r for r in map(json.loads, steps.read_text().splitlines())} if steps.exists() else {}
-    marks = out / "stages.jsonl"
-    if current == "run" or rc is not None:
-        ms = [json.loads(m) for m in marks.read_text().splitlines()] if marks.exists() else []
-        got |= {r["step"]: r for r in run_rows(ms, rc, out)}
-    if current in SHELL and current not in got:
-        got[current] = row(current, False, "killed", "the job ended inside it")
-    rows = [got.get(s, row(s, None)) for s in STEPS]
-    return {"configuration": configuration, "steps": rows, "ok": all(r["pass"] for r in rows)}
+def build_name(kind: str, digest: str, capability: str) -> str:
+    return f"{kind}-{digest[:16]}-cc{capability}"
 
 
-@functools.cache
-def generator() -> Any:
-    """checkpoint.py, which writes a generated checkpoint."""
-    spec = importlib.util.spec_from_file_location("recording_overhead_checkpoint", HERE / "checkpoint.py")
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def held(directory: Path, digest: str, capability: str) -> str | None:
+    """Why ``directory`` is not a build of ``digest`` for ``capability``, None where it is."""
+    manifest = directory / "manifest.json"
+    if not manifest.is_file():
+        return f"{directory} holds no manifest.json"
+    entry = json.loads(manifest.read_text())["builds"].get(f"cc{capability}")
+    if entry is None:
+        return f"{manifest} holds no cc{capability} build"
+    if entry["digest"] != digest:
+        return f"{manifest}'s cc{capability} build is of sources {entry['digest'][:16]}, these are {digest[:16]}"
+    library = directory / entry["library"]
+    if not library.is_file() or hashlib.sha256(library.read_bytes()).hexdigest() != entry["sha256"]:
+        return f"{library} is not the library its manifest names"
+    return None
 
+
+def compile_build(out: Path, kind: str, src: Path | None) -> None:
+    """build_ext.py into ``out``."""
+    argv = [sys.executable, str(ROOT / "adapters/vllm/serving_kernels/dsa_topk/build_ext.py"), "--out", str(out)]
+    subprocess.run(argv + (["--stock"] if kind == "stock" else []) + (["--src", str(src)] if src else []), check=True)
+
+
+def vllm_sources() -> Path | None:
+    """The installed vLLM's own tree, where it holds the selectors' sources; else None, and build_ext.py fetches them."""
+    spec = importlib.util.find_spec("vllm")
+    if spec is None or spec.origin is None:
+        return None
+    src = Path(spec.origin).parents[1]
+    return src if (src / "csrc/libtorch_stable/topk.cu").is_file() else None
+
+
+def capability_of_card() -> str:
+    k = build_ext()
+    major, minor = k.target(k.card(None))[1]
+    return f"{major}.{minor}"
+
+
+def build(builds: Path, name: str, out: Path, capability: str | None = None) -> dict[str, Any]:
+    """Each of `KINDS` for this card in ``builds``: the one there of these sources' digest, else built and put there,
+    saying why. Refused, building nothing, where the selectors' sources are not the digest supported.toml names."""
+    want = supported()[name].get("build", {}).get("extensions", {}).get("canonical-dsa-topk")
+    want = want or supported()[supported()[name]["like"]]["build"]["extensions"]["canonical-dsa-topk"]
+    made = digests()
+    if made["selectors"] != want:
+        sys.exit(f"the selectors' sources are digest {made['selectors'][:16]}, supported.toml's {name} names "
+                 f"{want[:16]}: nothing built")
+    capability = capability or capability_of_card()
+    result: dict[str, Any] = {}
+    for kind in KINDS:
+        final = builds / build_name(kind, made[kind], capability)
+        with locked(builds / f".{final.name}.lock"):
+            why = held(final, made[kind], capability) if final.exists() else f"WORK holds no {final.name}"
+            if why is None:
+                print(f"{kind}: reused {final}")
+                result[kind] = {"path": str(final), "reused": True}
+                continue
+            others = sorted(p.name for p in builds.glob(f"{kind}-*-cc{capability}") if p != final)
+            print(f"{kind}: {why}; building digest {made[kind][:16]}"
+                  + (f" (WORK also holds {', '.join(others)}, of other sources)" if others else ""))
+            tmp = builds / f".tmp-{final.name}-{os.getpid()}"
+            shutil.rmtree(tmp, ignore_errors=True)
+            compile_build(tmp, kind, vllm_sources())
+            if (bad := held(tmp, made[kind], capability)) is not None:
+                sys.exit(f"{kind}: the build is not what it was asked for: {bad}")
+            put(tmp, final)
+            result[kind] = {"path": str(final), "reused": False}
+    run_py().write_json(out, result)
+    return result
+
+
+def found(builds: Path, kind: str, capability: Callable[[], str]) -> Path | None:
+    """The build of ``kind`` in ``builds`` of these sources' digest: the one there, else the one for this card."""
+    digest = digests()[kind]
+    there = sorted(builds.glob(f"{kind}-{digest[:16]}-cc*"))
+    if len(there) > 1:
+        there = [p for p in there if p.name == build_name(kind, digest, capability())]
+    return there[0] if len(there) == 1 else None
+
+
+def nvidia_capability() -> str:
+    out = subprocess.run(["nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader", "-i", "0"],
+                         capture_output=True, text=True, check=True)
+    return out.stdout.strip()
+
+
+# ---- the checkpoint -----------------------------------------------------------------------------------------------
 
 def pin(repo: str, revision: str) -> dict[str, Any]:
     """adapters/vllm/manifests/checkpoints.json's entry for ``repo`` at ``revision``; exits where it has none."""
-    found = next((c for c in json.loads((ROOT / "adapters/vllm/manifests/checkpoints.json").read_text())["checkpoints"]
-                  if (c["repo"], c["revision"]) == (repo, revision)), None)
-    if found is None:
+    found_ = next((c for c in json.loads((ROOT / "adapters/vllm/manifests/checkpoints.json").read_text())["checkpoints"]
+                   if (c["repo"], c["revision"]) == (repo, revision)), None)
+    if found_ is None:
         sys.exit(f"adapters/vllm/manifests/checkpoints.json pins no {repo}@{revision}")
-    return found
+    return found_
 
 
 def stage(directory: Path, name: str, present: bool) -> None:
@@ -187,103 +264,303 @@ def generated(directory: Path, c: Any, present: bool) -> None:
     k.check(json.loads(data), directory)
 
 
-def selectors(manifest: Path, configuration: str) -> None:
-    """Refuse a selector build in ``manifest`` whose sources' digest is not the one the configuration names."""
-    from verity_vllm.configuration import load
+def kept(directory: Path, name: str) -> None:
+    """The checkpoint of ``name`` at ``directory`` in WORK: the one there where it passes its check, else staged beside
+    it and put there, saying why."""
+    with locked(directory.parent / f".{directory.name}.lock"):
+        if directory.exists():
+            try:
+                stage(directory, name, present=True)
+                print(f"reused {directory}")
+                return
+            except SystemExit as e:
+                print(f"{directory} fails its check ({e}): staging it again")
+        tmp = directory.parent / f".tmp-{directory.name}-{os.getpid()}"
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir(parents=True)
+        stage(tmp, name, present=False)
+        put(tmp, directory)
 
-    want = load(configuration).build.extensions["canonical-dsa-topk"]
-    for key, build in json.loads(manifest.read_text())["builds"].items():
-        if build["digest"] != want:
-            sys.exit(f"the {key} build is of sources {build['digest']}, supported.toml names {want}")
+
+# ---- the job ------------------------------------------------------------------------------------------------------
+
+class Killed(Exception):
+    """The job was asked to end (SIGTERM or SIGINT)."""
 
 
-def timed(marks: Path, stage: str, fn: Callable[..., Any]) -> Callable[..., Any]:
-    def mark(event: str, **kw: Any) -> None:
-        with marks.open("a") as f:
-            f.write(json.dumps({"stage": stage, "event": event, "t": time.time(), **kw}) + "\n")
+def ask_to_end(signum: int, frame: Any) -> None:
+    raise Killed(signal.Signals(signum).name)
 
-    def wrapped(*a: Any, **kw: Any) -> Any:
-        mark("start")
+
+def run(argv: Sequence[str], log: Path, seconds: float, env: Mapping[str, str]) -> int | None:
+    """``argv`` into ``log`` in a process group of its own; its exit, None where it outran ``seconds`` and its group
+    was killed. A `Killed` job kills it first."""
+    with log.open("w") as f:
+        p = subprocess.Popen(list(argv), stdout=f, stderr=subprocess.STDOUT, env=dict(env), cwd=ROOT,
+                             start_new_session=True)
         try:
-            out = fn(*a, **kw)
-        except BaseException as e:
-            mark("failed", reason=getattr(e, "reason", type(e).__name__), detail=str(getattr(e, "detail", e))[:2000])
-            raise
-        mark("end", value=out if isinstance(out, str) else None)
-        return out
-    return wrapped
+            return p.wait(seconds)
+        except subprocess.TimeoutExpired:
+            f.write(f"\nsession: the phase outran its {seconds:g} s and is killed\n")
+            return None
+        finally:
+            if p.poll() is None:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(p.pid, signal.SIGTERM)
+                try:
+                    p.wait(GRACE_S)
+                except subprocess.TimeoutExpired:
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(p.pid, signal.SIGKILL)
+                    p.wait()
 
 
-def serve(marks: Path, argv: Sequence[str]) -> int:
-    """run.py's main on ``argv``, each stage of `TIMED` marked in ``marks``."""
-    import verity_vllm
-    import verity_vllm.adapter
+@dataclass
+class Job:
+    """One job's phases: their outputs in ``out``, what persists in ``work`` (None: the job's ``scratch`` alone)."""
 
-    spec = importlib.util.spec_from_file_location("recording_overhead_run", HERE / "run.py")
-    assert spec is not None and spec.loader is not None
-    run = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(run)
-    modules = {"run": run, "verity_vllm": verity_vllm, "verity_vllm.adapter": verity_vllm.adapter}
-    for module, name, stage in TIMED:
-        setattr(modules[module], name, timed(marks, stage, getattr(modules[module], name)))
-    return run.main(list(argv))
+    out: Path
+    scratch: Path
+    work: Path | None
+    name: str
+    configuration: str
+    phases: Sequence[str]
+    workloads: str
+    blocks: str
+    record: str | None = None
+    checkpoint: Path | None = None
+    stage_dir: Path | None = None
+    cpu_python: str = sys.executable
+    minutes: Mapping[str, float] = field(default_factory=dict)
+    capability: Callable[[], str] = nvidia_capability
+    rows: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    @property
+    def keep(self) -> Path:
+        return self.work if self.work is not None else self.scratch
+
+    def build(self, kind: str) -> Path | None:
+        if (self.out / "build.json").is_file():
+            return Path(json.loads((self.out / "build.json").read_text())[kind]["path"])
+        return found(self.keep / "builds", kind, self.capability)
+
+    def staged(self) -> Path:
+        """Where the checkpoint is: CHECKPOINT, else WORK's for the configuration, else the job's own."""
+        if self.checkpoint is not None:
+            return self.checkpoint
+        if self.work is not None:
+            return self.work / "checkpoints" / self.configuration
+        return self.stage_dir or self.scratch / "checkpoint"
+
+    def store(self) -> Path | None:
+        """The store ``close``, ``replay`` and ``figures`` read: RECORD's, else this job's, else WORK's newest."""
+        records = self.keep / "records"
+        for name in (self.record, self.name):
+            if name and (records / name / "store" / "record.json").is_file():
+                return records / name / "store"
+        newest = sorted(records.glob("*/store/record.json"))
+        return newest[-1].parent if newest and not self.record else None
+
+    def plain(self) -> Path:
+        return self.keep / "plain" / f"{self.configuration}.json"
+
+    def phase(self, name: str) -> tuple[list[str], dict[str, str], list[Path]] | str:
+        """Phase ``name``'s command, its environment beyond the job's and what it leaves in WORK; else what it needs
+        and no job has left."""
+        py, script = sys.executable, str(HERE / "run.py")
+        selectors, stock, checkpoint = self.build("selectors"), self.build("stock"), self.staged()
+        serving = {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
+                   **({"VERITY_VLLM_SELECTORS": str(selectors)} if selectors else {})}
+        have_checkpoint = (checkpoint / "config.json").is_file()
+        if name == "cpu":
+            return [self.cpu_python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/adapters/vllm"], {}, []
+        if name == "build":
+            return [py, str(HERE / "session.py"), "build", str(self.keep / "builds"), self.configuration,
+                    str(self.out / "build.json")], {}, [self.keep / "builds"]
+        if name == "checkpoint":
+            how = ["--present"] if self.checkpoint is not None else ["--keep"] if self.work is not None else []
+            return [py, str(HERE / "session.py"), "stage", *how, str(checkpoint), self.configuration], {}, \
+                [checkpoint] if self.work is not None else []
+        if name == "ties":
+            if selectors is None:
+                return "the selectors' build (phase build)"
+            return [py, str(ROOT / "benchmarks/dsa_topk/stress.py"), "ties", "--out", str(self.out / "ties"), "--ext",
+                    str(selectors)], {}, []
+        if not have_checkpoint and name in ("plain", "record", "replay"):
+            return f"the checkpoint at {checkpoint} (phase checkpoint)"
+        if name == "plain":
+            if stock is None:
+                return "vLLM's cooperative top-k built for the card (phase build)"
+            return [py, script, "plain", "--configuration", self.configuration, "--checkpoint", str(checkpoint),
+                    "--stock-topk", str(stock), "--workloads", self.workloads, "--out", str(self.out / "plain")], \
+                serving, [self.plain()]
+        if name == "record":
+            if selectors is None:
+                return "the selectors' build (phase build)"
+            store = self.keep / "records" / self.name / "store"
+            return [py, script, "record", "--configuration", self.configuration, "--checkpoint", str(checkpoint),
+                    "--workloads", self.workloads, "--store", str(store), "--out", str(self.out / "record")], \
+                serving, [store]
+        store = self.store()
+        if store is None and name != "figures":
+            return f"a record in {self.keep / 'records'} (phase record{', RECORD=' + self.record if self.record else ''})"
+        if name == "close":
+            return [py, script, "close", "--store", str(store), "--out", str(self.out / "close")], {}, \
+                [store / "close.json"]
+        if name == "replay":
+            if selectors is None:
+                return "the selectors' build (phase build)"
+            return [py, script, "replay", "--store", str(store), "--checkpoint", str(checkpoint), "--blocks",
+                    self.blocks, "--out", str(self.out / "replay")], serving, [store / "replay.json"]
+        return [py, script, "figures", *(["--store", str(store)] if store else []), "--plain", str(self.plain()),
+                "--out", str(self.out)], {}, []
+
+    def items(self, name: str) -> list[dict[str, Any]]:
+        """The rows phase ``name`` wrote, a workload or epoch each."""
+        path = self.out / name / f"{name}.json"
+        if not path.is_file():
+            return []
+        doc = json.loads(path.read_text())
+        return doc.get("workloads") or doc.get("epochs") or []
+
+    def go(self, name: str, env: Mapping[str, str]) -> dict[str, Any]:
+        got = self.phase(name)
+        if isinstance(got, str):
+            return run_py().row(name, False, "unmet", f"needs {got}")
+        argv, more, leaves = got
+        log = self.out / f"{name}.log"
+        (self.out / name).mkdir(parents=True, exist_ok=True)
+        minutes = self.minutes.get(name, MINUTES[name])
+        start = time.monotonic()
+        print(f"session: {name} (at most {minutes:g} min)", flush=True)
+        self.rows[name] = run_py().row(name, False, "killed", "the job ended inside it")
+        rc = RUN(argv, log, minutes * 60, {**env, **more})
+        seconds = time.monotonic() - start
+        items = self.items(name)
+        if name == "plain" and (self.out / "plain" / "plain.json").is_file():
+            shutil.copyfile(self.out / "plain" / "plain.json", self.out / "plain.json")
+            run_py().write_json(self.plain(), json.loads((self.out / "plain.json").read_text()))
+        left = [str(p) for p in leaves if p.exists() and self.work is not None and p.is_relative_to(self.work)]
+        if rc is None:
+            return run_py().row(name, False, "timeout", f"over {minutes:g} min", seconds, items=items, left=left)
+        if rc == 0:
+            return run_py().row(name, True, None, None, seconds, items=items, left=left)
+        bad = next((i for i in items if i["pass"] is False), None)
+        if bad is not None:
+            return run_py().row(name, False, bad["reason"], f"{bad['name']}: {bad['detail']}", seconds, items=items,
+                                left=left)
+        return run_py().row(name, False, *run_py().refusal(log, rc), seconds, items=items, left=left)
+
+    def summary(self) -> dict[str, Any]:
+        rows = [self.rows.get(p, run_py().row(p, None)) for p in self.phases]
+        s = {"configuration": self.configuration, "job": self.name, "work": str(self.work) if self.work else None,
+             "phases": rows, "ok": all(r["pass"] for r in rows)}
+        run_py().write_json(self.out / "summary.json", s)
+        return s
+
+    def __call__(self, env: Mapping[str, str]) -> int:
+        try:
+            for name in self.phases:
+                self.rows[name] = self.go(name, env)
+                self.summary()
+        except Killed:
+            print(last(self.summary(), self.out))
+            return 143
+        s = self.summary()
+        print(last(s, self.out))
+        return 0 if s["ok"] else 1
+
+
+RUN: Callable[[Sequence[str], Path, float, Mapping[str, str]], int | None] = run
+"""How a phase's process runs: `run`."""
+
+
+def last(s: Mapping[str, Any], out: Path) -> str:
+    """The job's last line: its first failure, else that every phase passed."""
+    failed = next((r for r in s["phases"] if r["pass"] is False), None)
+    if failed is not None:
+        return f"session: FAILED {failed['name']}: {failed['reason']}: {failed['detail']}"
+    return f"session: every phase passed ({', '.join(r['name'] for r in s['phases'])}); {out}"
+
+
+def minutes(text: str) -> dict[str, float]:
+    """TIMEOUTS, ``phase=minutes,...``."""
+    out = {}
+    for item in filter(None, text.split(",")):
+        name, _, value = item.partition("=")
+        if name not in PHASES:
+            sys.exit(f"TIMEOUTS: {name!r} is not one of {PHASES}")
+        out[name] = float(value)
+    return out
+
+
+def phases(text: str) -> list[str]:
+    listed = [p for p in text.replace(",", " ").split() if p] or list(DEFAULT)
+    if bad := [p for p in listed if p not in PHASES]:
+        sys.exit(f"PHASES: {bad} are not phases; they are {' '.join(PHASES)}")
+    return listed
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="command", required=True)
-    s = sub.add_parser("record", help="append a shell step's row: its exit and its log's refusal")
-    s.add_argument("steps", type=Path)
-    s.add_argument("step", choices=SHELL)
-    s.add_argument("rc", type=int)
-    s.add_argument("log", type=Path)
-    s.add_argument("seconds", type=float)
-    s = sub.add_parser("summary", help="write OUT/summary.json")
-    s.add_argument("steps", type=Path)
-    s.add_argument("out", type=Path)
+    s = sub.add_parser("job", help="run the phases")
+    s.add_argument("--out", type=Path, required=True)
+    s.add_argument("--job", required=True, help="this job's name: its record in WORK is records/NAME")
+    s.add_argument("--configuration", default="")
+    s.add_argument("--work", type=Path, default=None)
+    s.add_argument("--phases", default="")
+    s.add_argument("--workloads", default=None)
+    s.add_argument("--blocks", default="0")
+    s.add_argument("--record", default=None)
+    s.add_argument("--checkpoint", type=Path, default=None)
+    s.add_argument("--checkpoint-stage", type=Path, default=Path("/dev/shm"))
+    s.add_argument("--cpu-python", default=sys.executable)
+    s.add_argument("--timeouts", default="")
+    s = sub.add_parser("build", help="the builds for this card in BUILDS, reused by digest or built")
+    s.add_argument("builds", type=Path)
     s.add_argument("configuration")
-    s.add_argument("--current", default="")
-    s.add_argument("--rc", type=int, default=None, help="run.py's exit, once it has exited")
-    s.add_argument("--report", action="store_true", help="print the first step that failed, or that all passed")
-    s = sub.add_parser("configuration", help="print the configuration the run serves")
-    s.add_argument("name", nargs="?", default="")
-    s = sub.add_parser("stage")
+    s.add_argument("out", type=Path)
+    s = sub.add_parser("stage", help="the checkpoint staged into DIRECTORY and checked")
     s.add_argument("directory", type=Path)
     s.add_argument("configuration")
-    s.add_argument("--present", action="store_true", help="check the shards already there, fetching nothing")
-    s.add_argument("--took", type=Path, default=None, help="write the seconds the staging took here, passed or not")
-    s = sub.add_parser("selectors")
-    s.add_argument("manifest", type=Path)
-    s.add_argument("configuration")
-    s = sub.add_parser("serve", help="run.py's arguments follow --")
-    s.add_argument("marks", type=Path)
-    s.add_argument("run", nargs=argparse.REMAINDER)
+    g = s.add_mutually_exclusive_group()
+    g.add_argument("--present", action="store_true", help="check the checkpoint already there, fetching nothing")
+    g.add_argument("--keep", action="store_true", help="WORK's: reuse the one there where it passes its check")
+    s = sub.add_parser("configuration", help="print the configuration the job serves")
+    s.add_argument("name", nargs="?", default="")
     a = ap.parse_args(argv)
-    if a.command == "record":
-        r = row(a.step, a.rc == 0, *(refusal(a.log, a.rc) if a.rc else (None, None)), a.seconds)
-        with a.steps.open("a") as f:
-            f.write(json.dumps(r) + "\n")
-    elif a.command == "summary":
-        s = summary(a.steps, a.out, a.configuration, a.current, a.rc)
-        (a.out / "summary.json").write_text(json.dumps(s, indent=1) + "\n")
-        failed = next((r for r in s["steps"] if r["pass"] is False), None)
-        if a.report:
-            print(f"session: FAILED {failed['step']}: {failed['reason']}: {failed['detail']}" if failed else
-                  f"session: {'every step passed' if s['ok'] else 'stopped before every step ran'}; {a.out}")
-    elif a.command == "stage":
-        start = time.monotonic()
-        try:
-            stage(a.directory, a.configuration, a.present)
-        finally:
-            if a.took is not None:
-                a.took.write_text(f"{time.monotonic() - start:.1f}\n")
-    elif a.command == "configuration":
+    if a.command == "configuration":
         print(configuration(a.name))
-    elif a.command == "selectors":
-        selectors(a.manifest, a.configuration)
+    elif a.command == "build":
+        build(a.builds, a.configuration, a.out)
+    elif a.command == "stage":
+        (kept if a.keep else lambda d, n: stage(d, n, a.present))(a.directory, a.configuration)
     else:
-        return serve(a.marks, a.run[1:] if a.run[:1] == ["--"] else a.run)
+        return job(a)
     return 0
+
+
+def job(a: argparse.Namespace) -> int:
+    a.out.mkdir(parents=True, exist_ok=True)
+    name = configuration(a.configuration)
+    listed = phases(a.phases)
+    scratch = Path(tempfile.mkdtemp(prefix="verity-session."))
+    made = [scratch]
+    stage_dir = None
+    if a.checkpoint is None and a.work is None:
+        stage_dir = Path(tempfile.mkdtemp(prefix="verity-checkpoint.", dir=a.checkpoint_stage))
+        made.append(stage_dir)
+    signal.signal(signal.SIGTERM, ask_to_end)
+    signal.signal(signal.SIGINT, ask_to_end)
+    try:
+        return Job(out=a.out, scratch=scratch, work=a.work, name=a.job, configuration=name, phases=listed,
+                   workloads=a.workloads or run_py().WORKLOADS, blocks=a.blocks, record=a.record,
+                   checkpoint=a.checkpoint, stage_dir=stage_dir, cpu_python=a.cpu_python,
+                   minutes=minutes(a.timeouts))(os.environ)
+    finally:
+        for p in made:
+            shutil.rmtree(p, ignore_errors=True)
 
 
 if __name__ == "__main__":

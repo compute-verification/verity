@@ -42,7 +42,7 @@ step again on a second engine and checks each launch against the plan; the first
 | `kernels/` | what each GPU routine launches, and the circuit it computes |
 | `compiler/` | advice to plan to circuit |
 | `recorder/` | the vLLM plugin that writes an epoch's advice |
-| `replay/` | the second engine, aligned against the plan |
+| `replay/` | the second engine, aligned against the plan; its launch stream as a file (`stream.py`), aligned again with no engine |
 | `extensions.py` | every table the parts read, as one value |
 
 Each part imports only the parts above it (`tests/adapters/vllm/test_layout.py`).
