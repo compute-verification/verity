@@ -1679,7 +1679,7 @@ def test_a_waiting_request_without_its_sampling_values_is_refused(tmp_path: Path
     edit(p.layout.sampling(1))
     with pytest.raises(Refused) as e:
         p.engine().restore(p.layout, p.boundaries[1], (p.arrivals[1],))
-    assert e.value.reason == "values-unavailable" and "request 1's sampling values" in e.value.detail
+    assert e.value.reason == "values-unavailable" and "sampling/1: " in e.value.detail
 
 
 def test_emitted_tokens_that_are_not_step_token_pairs_are_refused(tmp_path: Path,
@@ -1688,7 +1688,7 @@ def test_emitted_tokens_that_are_not_step_token_pairs_are_refused(tmp_path: Path
     p.layout.emitted(1).write_bytes(np.arange(3, dtype="<u4").tobytes())
     with pytest.raises(Refused) as e:
         p.engine().restore(p.layout, p.boundaries[1], (p.arrivals[1],))
-    assert e.value.reason == "values-unavailable" and "3 words, not groups of 2" in e.value.detail
+    assert e.value.reason == "values-unavailable" and "12 bytes, not groups of 2 words" in e.value.detail
 
 
 def test_a_kv_buffer_unlike_the_boundarys_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

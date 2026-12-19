@@ -218,8 +218,8 @@ class Epoch:
         opening = self._compiler.opening(block.boundary)
         closing, requests = opening.closing, opening.requests
         inputs = {**self._kv(self.layout, block.boundary),
-                  **{f"prompt/{r}": self._words(self.layout.prompt(r)) for r in requests},
-                  **{f"sampling/{r}": self._words(self.layout.sampling(r)) for r in requests}}
+                  **{f"prompt/{r}": self.layout.read_prompt(r) for r in requests},
+                  **{f"sampling/{r}": self.layout.read_sampling(r) for r in requests}}
         after = self._kv(self.layout, closing) if closing is not None else self._kv(self._following, 0)
         outputs = {**after, **{f"emitted/{r}": self._emitted(r, block.steps) for r in requests}}
         return inputs, outputs
@@ -260,24 +260,12 @@ class Epoch:
         return {"kv/blocks": np.asarray(blocks, WORD_DTYPE),
                 **{name: np.frombuffer(b"".join(data), np.uint8) for name, data in rows.items()}}
 
-    def _words(self, path: Path) -> np.ndarray:
-        data = path.read_bytes()
-        if len(data) % WORD_DTYPE.itemsize:
-            raise Refused("values-unavailable", f"{path} is not whole words")
-        return np.frombuffer(data, WORD_DTYPE)
-
-    def _pairs(self, request: int) -> np.ndarray:
-        pairs = self._words(self.layout.emitted(request))
-        if len(pairs) % 2:
-            raise Refused("values-unavailable", f"{self.layout.emitted(request)} is not (step, token) pairs")
-        return pairs.reshape(-1, 2)
-
     def _emitted(self, request: int, steps: range) -> np.ndarray:
-        pairs = self._pairs(request)
+        pairs = self.layout.read_emitted(request)
         return pairs[(pairs[:, 0] >= steps.start) & (pairs[:, 0] < steps.stop), 1]
 
     def _served(self, request: int, step: int) -> tuple[int, ...]:
-        pairs = self._pairs(request)
+        pairs = self.layout.read_emitted(request)
         return tuple(int(t) for t in pairs[pairs[:, 0] == step, 1])
 
 

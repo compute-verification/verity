@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import struct
 from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
@@ -23,7 +22,7 @@ from ..recorder import arming
 from ..recorder.api import VllmApi
 from ..recorder.hooks import HookSite
 from ..recorder.trace import versions
-from ..store import Layout
+from ..store import Layout, sampling_values
 from .align import Observed
 from .values import Moment
 
@@ -65,11 +64,11 @@ class SecondEngine(Protocol):
 class Engine:
     """vLLM, built from the header ``header`` (held to ``configuration`` when its advice was compiled) with
     ``configuration``'s build, settings and environment through the build's API of ``extensions``, loading the
-    checkpoint in ``checkpoint``, run without CUDA graphs at the launch sizes serving reported. It names a request by the advice's number; vLLM's own id for it is
-    kept in `_add` alone. Refused ``build-mismatch`` where the installed vLLM or a library is not the header's,
-    ``configuration-malformed`` for an engine setting vLLM has no argument for, ``pin-missing`` where the process does not
-    set `arming.REPLAY` or a rank has not armed a pin the header states, ``setting-mismatch`` where `arming.REPLAY`
-    names another configuration or other extensions."""
+    checkpoint in ``checkpoint``, run without CUDA graphs at the launch sizes serving reported. It names a request by
+    the advice's number; vLLM's own id for it is kept in `_add` alone. Refused ``build-mismatch`` where the installed
+    vLLM or a library is not the header's, ``configuration-malformed`` for an engine setting vLLM has no argument for,
+    ``pin-missing`` where the process does not set `arming.REPLAY` or a rank has not armed a pin the header states,
+    ``setting-mismatch`` where `arming.REPLAY` names another configuration or other extensions."""
 
     def __init__(self, header: Header, configuration: Configuration, checkpoint: Path, extensions: Extensions) -> None:
         serving = extensions.serving(configuration.build.vllm)
@@ -110,7 +109,7 @@ class Engine:
         self._api.restore(self._api.block_pool(self._core), state.pool)
         self._each(_load, str(layout.directory), state)
         for arrive in waiting:
-            self._add(arrive, [t for s, t in _pairs(layout.emitted(arrive.request)) if s < boundary.before_step])
+            self._add(arrive, [int(t) for s, t in layout.read_emitted(arrive.request) if s < boundary.before_step])
 
     def step(self, step: Step, joining: Sequence[Arrive], finished: Collection[int],
              keep: Sequence[Collection[Moment]]) -> tuple[tuple[Observed, ...], ...]:
@@ -149,11 +148,8 @@ class Engine:
         """Add ``arrive``'s request, which finishes only when the advice says: no stop and no length of its own. vLLM
         names it by an id of its own, which this keeps beside the advice's number."""
         assert self._layout is not None, "restore comes before the first step"
-        prompt = [t for (t,) in _words(self._layout.prompt(arrive.request), 1)]
-        try:
-            sampling = struct.unpack("<fiff", self._layout.sampling(arrive.request).read_bytes())
-        except (OSError, struct.error) as e:
-            raise Refused("values-unavailable", f"request {arrive.request}'s sampling values: {e}") from e
+        prompt = self._layout.read_prompt(arrive.request).tolist()
+        sampling = sampling_values(self._layout.read_sampling(arrive.request))
         internal = self._api.add(self._llm, str(arrive.request), prompt, sampling, arrive.seed, emitted)
         self._vllm[arrive.request], self._number[internal] = internal, arrive.request
 
@@ -215,17 +211,6 @@ def fit(configuration: Configuration, config_json: bytes) -> None:
         if sum(held.values()) > c.card.memory:
             raise Refused("memory-exceeded", f"{c.name} rank {rank}: {', '.join(f'{k} {v} B' for k, v in held.items())}, "
                                              f"{sum(held.values())} B in all, past the {c.card.sku}'s {c.card.memory} B")
-
-
-def _words(path: Path, width: int) -> list[tuple[int, ...]]:
-    data = np.fromfile(path, dtype="<u4")
-    if data.size % width:
-        raise Refused("values-unavailable", f"{path}: {data.size} words, not groups of {width}")
-    return [tuple(int(w) for w in row) for row in data.reshape(-1, width)]
-
-
-def _pairs(path: Path) -> list[tuple[int, int]]:
-    return [(s, t) for s, t in _words(path, 2)]
 
 
 def _worker(run: Callable[..., Any]) -> Callable[..., tuple[int, Refused | None, Any]]:
