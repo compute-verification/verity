@@ -23,6 +23,7 @@ def _boolean_roots() -> list[Any]:
         bind(E.TokenEmbeddingGradientKey, rows=2),
         bind(E.TokenEmbeddingGradientSlot, width=1),
         *(bind(E.TokenEmbeddingGradientMove, shift_width=14, width=1, bit=j) for j in range(12)),
+        *(bind(E.TokenEmbeddingGradientMove, shift_width=2, width=1, bit=j) for j in range(2)),
     ]
 
 
