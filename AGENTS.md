@@ -123,6 +123,7 @@ spot_flock and the audits on those, and the two lists last; no protocol imports 
 uv sync --all-packages --extra torch-cpu        # the whole workspace, editable, with CPU-only torch (GPU work: a member's `torch` extra)
 uv run tools/check/suites.py             # the suites whose inputs changed; --quick: no slow tests
 uv run --extra torch-cpu verity check           # the whole check
+uv run verity bench [NAME]; uv run verity figures  # the benchmarks (benchmarks/README.md); the bounds per period
 ~~~
 
 The team's agents run these remotely (the team skill).

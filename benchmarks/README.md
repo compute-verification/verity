@@ -1,35 +1,47 @@
 # Benchmarks
 
-`benchmarks/` holds measurement only: each directory measures something or holds the data measurements are computed against, and nothing outside it reads it. `verity bench NAME [ARGS]` runs a directory's `run.py` or `run.sh`; `verity calibrate NAME` runs `calibration/NAME/`'s; `verity-bench` is the shared harness's own command ([`harness/`](harness/README.md)).
+A benchmark is one question about Verity, answered with one or two numbers against a stated baseline, measured only
+where its guard holds (the verifier accepted the honest run measured, or a stated equality held). Each is a directory
+here with a `benchmark.py` binding `BENCHMARK` (`bench.py`'s `Benchmark`); serving reads its requests through
+`workload.py`, an input dataset of `library/datasets` under a timing rule. One that cannot run on the machine refuses
+by name with what it needs, and writes no record.
 
-| directory | owner | what it measures | command |
+| benchmark | measures | relative to | needs |
 | --- | --- | --- | --- |
-| `harness/` | benchmarks | verity-bench: recorded served runs against stock vLLM, the served table, the kit | `verity-bench --help` |
-| `runs/` | vllm | the configurations `verity run` reads ([`runs/`](runs/README.md)) | `verity run CONFIG` |
-| `dsa_topk/` | proofs | the stress of the canonical DSA top-k and its units, which the serving benchmark runs | `stress.py` |
-| `bench.py`, `workload.py`, `serving/`, `profile/`, `quality/`, `verifier/`, `proving/`, `memory/`, `pouw/benchmark.py` | vllm | the one interface (`bench.py`) and its rows, each a directory with a `benchmark.py`; serving holds the vLLM adapter's node session (`serving/session.sh`) | `verity bench NAME` |
-| `../calibration/training/` | training | a training step's matrix products and circuit size beside its slowdown trace | `verity calibrate training` |
-| `kernels/` | kernels | the ship frame every build sources (`ship.sh`) and the machine's record the builds and the kit read (`machine.py`) | each script's header |
-| `pouw/` | — | the PoUW benchmark's harness (`harness/`), the Pearl-C arms the served overhead reads, the hidden-ZK and served-ZK controls Flock's agreement runs, and H1's known-rows writer | each script's header |
-| `../calibration/tc_probe/` | circuits | tensor-core instructions bit for bit against their silicon models | `verity calibrate tc_probe` |
-| `../calibration/tc_probe_fp4/` | — | the FP4 path on Blackwell: conversions and multipliers | `verity calibrate tc_probe_fp4` |
-| `../calibration/native_peak/` | — | a card's measured dense-GEMM throughput for one datatype | `verity calibrate native_peak` |
-| `../calibration/tensor_duty/` | compute-research | the H200 tensor clock's falsification test by duty cycle | `verity calibrate tensor_duty` |
-| `one_stage/` | — | the proof server's steady rate and the composite case files the served rows and Flock's smoke read | its scripts' headers |
-| `served_units/` | circuits | the stager the harness's steady-state rows stage a served proof-block type with | `stage.py` |
-| `proof_throughput/` | proofs | the GEMM coordinate hillclimb and its slowdown, which Flock's GEMM pods run | `gemm_hill.py`, `gemm_slowdown.py` |
-| `commitments/` | proofs | the commitment schemes' cost: leaves, trees, hiding leaves, row tables | `tool.py` |
-| `../calibration/sampling_plan/` | — | a served workload's sampling plan: ε at δ over verification overhead (a model) | `glm53.py` |
-| `spot_figures/` | — | the hash card the figures command (`tools/verity/figures`) reads (`cards/commitment.all.json`) | none |
-| `verifier_cost/` | proofs | a verifier's time against the size of the circuit it reads | `verity bench verifier_cost` |
-| `../calibration/circuit_properties/` | training | structural properties of a Boolean circuit's counted operations | `verity calibrate circuit_properties` |
-| `../calibration/machine_model/` | compute-accounting | the ACCEL model of each measured card and a design's ε | `verity calibrate machine_model` |
-| `../calibration/attester_timing/` | network-accounting | the bits an interval moves through when the attester releases bytes | `verity calibrate attester_timing` |
-| `../calibration/bandwidth/` | memory-accounting | the device ceilings PoUB's timing cites, and a node's interface report | `verity calibrate bandwidth` |
-| `poub_session/` | — | PoUB's session runner: verifier and prover over TCP, end to end, which the memory row runs | `run.sh` |
-| `../calibration/rate_squaring/` | memory-accounting | squaring rates modulo the codec's primes on the GPU and host IFMA | `verity calibrate rate_squaring` |
-| `../calibration/f32_exhaustive/` | — | correctly rounded f32 primitives against MPFR on all 2^32 words | `verity calibrate f32_exhaustive` |
-| `numerical/` | — | the bench spine Flock and the tensor-core probe import, and the per-unit-type cost inventory | its modules |
-| `landing/` | ci | mark to main over the last 7 days, by queue class | `verity bench landing` |
-| `communication/` | top | minutes from a Linear comment to each rung lane's answer | `response.py` |
-| `../calibration/census/` | — | data: the fixed quantities benchmarks are computed against | none |
+| `serving` | an arm's throughput and p90 latency; arms `stock`, `recording`, `commitments`, `pouw`, `memory`, `attester`, `all` | stock vLLM on the same requests, interleaved, with a stock-against-stock control | the configuration's cards and the pinned vLLM |
+| `pouw` | the share of GPU time that stays useful work | the fastest stock kernel, paired, with a stock-against-twin control | an sm_90 card, Nsight Systems, the scheme's cubin |
+| `proving` | prover GPU-seconds per served GPU-second | serving's recording arm on the same epoch | GPUs and Flock's CUDA prover |
+| `verifier` | seconds per description byte, and growth with the unrolled circuit | the check at the sweep's smallest point | Lean's built policy verifier |
+| `quality` | perplexity with Verity's matmul path | the same checkpoint with its linears as shipped | an H100 or H200 and Pearl-C's cubin |
+| `memory` | throughput while PoUB's prover passes over the store | the same engines before the audit | an NVIDIA GPU, nvcc, Lean, vLLM |
+| `profile` | the worst block's unregistered input bits, description bytes per token | none: read off an honest epoch's Program | a CPU |
+
+## Run one
+
+~~~sh
+verity bench                                            # every benchmark: its question, numbers, baseline and guard
+verity bench NAME --configuration C [--PARAMETER V ...] [--out DIR]
+~~~
+
+The record is `DIR/result.json` (`Result`): each number's mean and 95% interval over its repetitions, the guard, the
+commit, the machine, the GPU binaries' digests and the input dataset's identity. Exit 0: the guard held; 1: it failed
+and no number is written; 2: refused. On a node, serving's phases run as `serving/session.sh` (its README).
+
+## Add one
+
+A directory `NAME/` with `benchmark.py` binding `BENCHMARK`: a question, one or two `Number`s, the baseline, the guard,
+default parameters and `measure(configuration, parameters, out) -> Measured`, which raises `Refused` naming what is
+missing. The seam that needs hardware is one function its tests fake; tests are `tests/benchmarks/NAME/`, at the
+smallest size.
+
+## The rest of this directory
+
+Kept because another owner's code runs or reads it: `harness/` (the kit calibration's runners import, the served
+table the research console reads, `env.sh`, and its profiles beside it), `runs/` (`verity run`'s configurations),
+`dsa_topk/` (the top-k stress serving's session runs), `kernels/` (the ship frame the PoUW and PoUS builds source),
+`pouw/` (beside its benchmark, PoUW's harness it runs and the controls Flock's agreement runs), `one_stage/`,
+`served_units/`, `proof_throughput/` and `numerical/` (Flock's pods and bench spine), `commitments/` (the research
+tools' cost scripts), `spot_figures/` (the hash card `verity figures` reads), `verifier_cost/` (the Lean timing mains
+Flock and SPOT name), `poub_session/` (PoUB's session harness the memory benchmark runs), `landing/` and
+`communication/` (ci's metrics), and `recording_overhead/session.sh` (the old path of serving's session, which execs
+it).

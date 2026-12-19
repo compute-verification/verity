@@ -32,7 +32,7 @@ greedily."""
 
 
 def spelled(text: str, vocabulary: int, seed: int) -> input_datasets.Dataset | None:
-    """The dataset ``text`` spells (`SPELLED`), its token ids below ``vocabulary`` drawn from ``seed``; None where it
+    """The dataset ``text`` spells (`SPELLED`), its token ids below ``vocabulary`` generated from ``seed``; None where it
     spells none."""
     m = SPELLED.fullmatch(text)
     if m is None:

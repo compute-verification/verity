@@ -56,7 +56,7 @@ class Workload(NamedTuple):
 
     def requests(self, model: str, vocabulary: int, seed: int) -> tuple[str, list[dict[str, Any]]]:
         """The dataset's identity and its requests' bodies for ``model``; a spelled one's ids below ``vocabulary``
-        drawn from ``seed``."""
+        generated from ``seed``."""
         w = W.workload({**W.PARAMETERS, "dataset": self.dataset, "split": self.split}, vocabulary, seed)
         return w.identity, [{**body, "model": model} for _, body in w.requests]
 
@@ -947,7 +947,7 @@ def binaries(directories: Sequence[str]) -> dict[str, str]:
 PARAMETERS: dict[str, Parameter] = {
     "arm": "recording", "checkpoint": "", "selectors": "", "stock_topk": "", **W.PARAMETERS, "concurrency": 0,
     "every_steps": EVERY_STEPS, "passes": 3, "seed": 0, "advice_bits": 1 << 32, "blocks": "0", "startup_s": 3600.0}
-"""``dataset`` is an input dataset's name or `W.SPELLED`, whose ids are drawn from ``seed``; ``concurrency`` 0 sends
+"""``dataset`` is an input dataset's name or `W.SPELLED`, whose ids are generated from ``seed``; ``concurrency`` 0 sends
 all of a pass's requests at once."""
 
 

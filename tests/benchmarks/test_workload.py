@@ -19,7 +19,7 @@ def test_the_default_is_one_request_of_eight_tokens_and_two_outputs_at_once() ->
     assert w == W.workload(W.PARAMETERS)
 
 
-def test_a_rate_draws_its_arrivals_from_its_seed() -> None:
+def test_a_rate_generates_its_arrivals_from_its_seed() -> None:
     p = {**W.PARAMETERS, "timing": "rate", "rate": 4.0, "timing_seed": 3}
     w = W.workload(p)
     assert w == W.workload(p) and w.requests[0][0] > 0 and w.identity.endswith("|timed:rate,rate=4.0,seed=3")
