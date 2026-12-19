@@ -6,6 +6,7 @@ recorder and replays as the second engine."""
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import os
 import sys
@@ -25,11 +26,11 @@ from verity.circuits.evaluation.reference import evaluate
 from verity.circuits.ops.argmax import U16Add
 from verity.circuits.refs import array_of, record_of
 from verity.circuits.types import RecordType
-from verity.commitments.periods import interface as I
 
 from verity_vllm import adapter as M
 from verity_vllm.advice import Arrive, Boundary, Device, Header, Sampling, Span, Step, parse
-from verity_vllm.compiler.circuit import Instance, ReplayBlock
+from verity_vllm.compiler.circuit import REFUSED, ReplayBlock
+from verity_vllm.compiler.description import CircuitDescription, Instance, Literal, Origin, Output as Made
 from verity_vllm.compiler.plan import (EMPTY, Advised, CallId, Carry, Constant, Output, StepPlan, Tokens,
                                         Weights, plan_step)
 from verity_vllm import configuration as C
@@ -118,7 +119,7 @@ def single_launch(symbol: str, inputs: Mapping[str, tuple[Argument, Dims]], outp
                 "OUT": tuple((p, *d(shape, model)) for p, (_, d) in outputs.items())}
     return SingleLaunch(signature=_sig(symbol), definition=Toy, statics=statics,
                   inputs={p: a for p, (a, _) in inputs.items()}, outputs={p: a for p, (a, _) in outputs.items()},
-                  over=CallRows.TOKENS)
+                  over=CallRows.TOKENS, per_row=False)
 
 
 def rows_in(shape: Invocation, model: Model) -> tuple[int, int]:
@@ -167,20 +168,20 @@ class ToyAttention:
         write_in = {"k": _o("key", "k")} | ({"v": _o("value", "v")} if self.value else {})
         write = Call(definition=Toy, statics={"OP": "cache", "IN": tuple((p, n, width) for p in write_in),
                                               "OUT": (("kv", n, width),)},
-                     inputs=write_in, outputs={"kv": cache(Rows.PER_TOKEN, "slot_mapping")}, rows=range(n))
+                     inputs=write_in, outputs={"kv": cache(Rows.PER_TOKEN, "slot_mapping")}, rows=range(n), per_row=False)
         attend = Call(definition=Toy, statics={"OP": "attend", "IN": (("q", n, a.heads * a.head_dim), ("kv", keys, width)),
                                                "OUT": (("o", n, a.heads * a.head_dim),)},
                       inputs={"q": _o("query", "q"), "kv": cache(every, "block_table")}, outputs={"o": _o("output", "o")},
-                      rows=range(n))
+                      rows=range(n), per_row=False)
         return Launch(signature=_sig("cache"), calls=(write,)), Launch(signature=_sig("attend"), calls=(attend,))
 
 
-def kernels(expressible: bool) -> dict[tuple[str, str], Any]:
-    """The toy model's kernels. ``expressible``: the rope reads only its table's rows at the positions, and no kernel
-    reads a column cut of qkv, so every read is one Core's circuit states."""
+def kernels(plain: bool) -> dict[tuple[str, str], Any]:
+    """The toy model's kernels. ``plain``: the rope reads only its table's rows at the positions, and no kernel reads a
+    column cut of qkv; else as vLLM would run it."""
     x = ("x", rows_in)
     rope_in: dict[str, tuple[Argument, Dims]] = {"table": (_o("cos_sin_cache", "rope"), lambda s, m: (_n(s), m.rope.dim))}
-    if not expressible:
+    if not plain:
         rope_in = {"q": (_o("query", "q"), rows_in), "k": (_o("key", "k"), rows_out), **rope_in}
     out = {
         ("embedding", "bfloat16"): single_launch("embedding", {"tok": (_o("input_ids", "tokens"), lambda s, m: (_n(s), 1)),
@@ -202,7 +203,7 @@ def kernels(expressible: bool) -> dict[tuple[str, str], Any]:
                                            {"y": (_o("result", "y"), rows_out)}),
         ("rope", "bfloat16"): single_launch("rope", rope_in, {"q": (_o("query_out", "q"), rows_in),
                                                        "k": (_o("key_out", "k"), rows_out)}),
-        ("attention", "bf16"): ToyAttention(value=not expressible),
+        ("attention", "bf16"): ToyAttention(value=not plain),
         ("sample", "greedy"): single_launch("argmax", {"logits": (_o("logits", "logits"), lambda s, m: (_n(s), m.vocab)),
                                                 "positions": (_o("positions", "positions"), lambda s, m: (_n(s), 4))},
                                      {"tokens": (_o("sampled", "tokens"), lambda s, m: (_n(s), 1))}),
@@ -269,11 +270,11 @@ class ToyApi(V2Runner):
 API = ToyApi()
 
 
-def extensions(expressible: bool, grids: Mapping[tuple[str, str], tuple[int, ...]] = {}) -> Extensions:
+def extensions(plain: bool, grids: Mapping[tuple[str, str], tuple[int, ...]] = {}) -> Extensions:
     """The package's registries with the toy card's kernels and the toy build's API; ``grids``: the signatures of
     these kernels name these grids, which no launch of the simulated vLLM shows."""
     ks = {op: replace(k, signature=replace(k.signature, grid=grids[op])) if op in grids else k
-          for op, k in kernels(expressible).items()}
+          for op, k in kernels(plain).items()}
     return DEFAULT.with_(choices=tuple(D.Choice(architecture=ARCH, mode=D.DEFAULT, ops=((op, f),), kernel=k,
                                                 evidence=()) for (op, f), k in ks.items()),
                          builds={BUILD: API})
@@ -405,6 +406,8 @@ class Machine:
         local = [p for p in pieces if isinstance(p, Output) and (p.call.step, p.call.rank) == (plan.step, rank)]
         if len(pieces) == 1 and local and local[0].rows is None and local[0].columns is None:
             return self.outputs[local[0].call][local[0].port]
+        if len(pieces) == 1 and local and local[0].columns is not None:
+            return self.columns(local[0])
         values = [self.value(p, dims[1]) for p in pieces]
         s = self.tensor(np.concatenate(values).reshape(dims))
         row = 0
@@ -419,6 +422,15 @@ class Machine:
                                                     warps=None, grid=(), arguments={"self": dst, "src": src}))
             row += len(value)
         return s
+
+    def columns(self, piece: Output) -> Storage:
+        """A column cut of an output's rows, as a view of it: how a split of vLLM's fused tensor reaches a kernel."""
+        src, cut = self.outputs[piece.call][piece.port], piece.columns
+        assert cut is not None
+        first, n = (piece.rows.start, piece.rows.stop - piece.rows.start) if piece.rows else (0, src.shape[0])
+        shape, strides = ((n, cut.width), (src.strides[0], 1)) if cut.count == 1 else \
+            ((n, cut.count, cut.width), (src.strides[0], cut.stride, 1))
+        return replace(src, offset=src.offset + first * src.strides[0] + cut.offset, shape=shape, strides=strides)
 
     def value(self, piece: Any, width: int) -> np.ndarray:
         if isinstance(piece, Output):
@@ -580,7 +592,7 @@ class Vllm:
         for r in out.num_scheduled_tokens:
             (piece,) = plan.emits[self.number[r]]
             s = self.machine.outputs[piece.call][piece.port]
-            sampled[r] = [int(self.machine.view(s)[0, 0])]
+            sampled[r] = [int(self.machine.view(s)[piece.rows.start if piece.rows else 0, 0])]
         self.last_plan = plan
         self.step_number += 1
         return NS(req_ids=list(out.num_scheduled_tokens), sampled_token_ids=[sampled[r] for r in out.num_scheduled_tokens],
@@ -633,15 +645,19 @@ class Second:
         self.layout, self.vllm = layout, Vllm(self.c, self.x)
         self.vllm.step_number = boundary.before_step
         for a in waiting:
-            self.join(a)
+            pairs = np.frombuffer(layout.emitted(a.request).read_bytes(), "<u4").reshape(-1, 2) \
+                if boundary.before_step else ()
+            self.join(a, [int(t) for s, t in pairs if s < boundary.before_step])
 
-    def join(self, a: Arrive) -> None:
+    def join(self, a: Arrive, emitted: Sequence[int] = ()) -> None:
+        """Request ``a`` with its prompt and the tokens it emitted before the boundary, as the real engine adds it; the
+        simulated runner, which plans its own steps, takes them all as its prompt."""
         assert self.vllm is not None
-        prompt = list(np.frombuffer(self.layout.prompt(a.request).read_bytes(), "<u4"))
-        r = Request(request_id=str(a.request), all_token_ids=[int(t) for t in prompt], prompt=a.prompt_tokens,
-                    max_tokens=1 << 20, sampling_params=None)
+        prompt = [int(t) for t in np.frombuffer(self.layout.prompt(a.request).read_bytes(), "<u4")] + list(emitted)
+        r = Request(request_id=str(a.request), all_token_ids=prompt, prompt=len(prompt), max_tokens=1 << 20,
+                    sampling_params=None)
         self.vllm.number[r.request_id] = a.request
-        self.vllm.prompts[a.request] = list(r.all_token_ids)
+        self.vllm.prompts[a.request] = prompt
         self.vllm.requests[r.request_id] = r
         self.vllm.waiting.append(r)
 
@@ -688,13 +704,64 @@ def serve(tmp_path: Path, c: Configuration, x: Extensions, stopped: Any) -> Vllm
     return vllm
 
 
-def registered_value(circuit: Any, regions: Mapping[str, np.ndarray], i: Instance, port: str) -> np.ndarray:
-    """Unit ``i``'s port ``port`` as the circuit's registered reads name it (Core's `Read.source`), from the weights
-    serving loaded."""
-    (read,) = [r for r in circuit.reads if (r.reader, r.port) == (i.template, port)
-               and r.at <= i.unit < r.at + r.reader_units]
-    base = int(read.source(np.array([i.unit - read.at]))[0])
-    return regions[read.param][base:base + dict(I.layout(circuit.template(i.template)).rows)[port]]
+def bits_of(words: np.ndarray) -> int:
+    """A value's 16-bit words as one integer, word 0 lowest."""
+    return int.from_bytes(np.asarray(words, np.uint16).astype("<u2").tobytes(), "little")
+
+
+def taken(value: int, s: Any) -> int:
+    """The bits slice ``s`` reads of a source holding ``value``, concatenated low first."""
+    out, n = 0, 0
+    for at in itertools.product(*(range(count) for count, _ in s.axes)):
+        offset = s.start + sum(i * stride for i, (_, stride) in zip(at, s.axes))
+        out |= (value >> offset & ((1 << s.bits) - 1)) << n
+        n += s.bits
+    return out
+
+
+def wired(d: CircuitDescription, values: Mapping[Any, Any], sources: Mapping[str, int], fn_of: Callable[[Instance], Any]
+          ) -> int:
+    """Every instance's input ports read back through the description's slices: each slice of an instance's output,
+    a registered or ingress slot or a literal holds, at its place in the port, the bits the replay supplied, or for a
+    registered port, the bits the instance is evaluated on. Each instance's Definition applied to them gives its
+    outputs. Returns the slices held to a value."""
+    made = {i.path: [bits_of(v) for v in values[i][1].values()] for i in d.instances}
+    held = 0
+    for i in d.instances:
+        ins, outs = values[i]
+        fn = fn_of(i)
+        args = []
+        for (p, ty), port in zip(fn.signature()[0], i.inputs, strict=True):
+            at, value = 0, bits_of(ins[p]) if p in ins else 0
+            for s in port:
+                src = s.source
+                got = (made[src.instance][src.port] if isinstance(src, Made) else src.value if isinstance(src, Literal)
+                       else sources.get(src))
+                if got is not None:
+                    piece = taken(got, s)
+                    if p in ins:
+                        assert value >> at & ((1 << s.length(1 << 62)) - 1) == piece, (i.path, p, s)
+                    else:
+                        value |= piece << at
+                    held += 1
+                at += s.length(1 << 62)
+            args.append([value >> (16 * k) & 0xFFFF for k in range(at // 16)])
+        words = np.concatenate([o.ravel() for o in outs.values()])
+        assert tuple(int(w) for w in words) == tuple(evaluate(fn, *args)), i.path
+    return held
+
+
+def sources(r: Run) -> dict[str, int]:
+    """The registered and ingress slots' values: the weights serving loaded and each prompt's tokens, 16-bit."""
+    return {**{n: bits_of(v) for n, v in r.vllm.regions.items()},
+            **{f"prompt/{q}": bits_of(np.asarray(t)) for q, t in r.vllm.prompts.items()}}
+
+
+def fn_of(epoch: M.Epoch) -> Callable[[Instance], Any]:
+    def bound(i: Instance) -> Any:
+        call = epoch._compiler.plan(i.step).launches[i.rank][i.launch].launch.calls[i.call]
+        return bind(call.definition, **call.statics)
+    return bound
 
 
 @dataclass
@@ -720,7 +787,7 @@ def adapter(tmp_path: Path, world: int, x: Extensions, second: list[Second] | No
 
 
 def run(tmp_path: Path, end: bool = True, world: int = 1) -> Run:
-    """The expressible toy at ``world`` ranks served for one epoch through the real recorder; ``end``: and ended."""
+    """The plain toy at ``world`` ranks served for one epoch through the real recorder; ``end``: and ended."""
     second: list[Second] = []
     c, a = adapter(tmp_path, world, extensions(True), second)
     epoch = a.begin_epoch()
@@ -753,18 +820,15 @@ def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, world:
     assert {i.step for i in instances} == {0, 1, 2, 3}
     values = epoch.materialize_io(blocks)
     assert set(values) == set(blocks)
-    circuit, checked = epoch.circuit, 0
-    for i in instances:
-        ins, outs = values[i]
-        fn = circuit.template(i.template)
-        args = [ins[p] if p in ins else registered_value(circuit, r.vllm.regions, i, p) for p, _ in fn.signature()[0]]
-        words = np.concatenate([outs[p].ravel() for p in outs])
-        assert tuple(int(w) for w in words) == tuple(evaluate(fn, *[a.ravel().tolist() for a in args]))
-        checked += 1
-    assert checked == len(instances) == len(r.vllm.last_plan.launches[0]) * 4 * world
-    assert (len(circuit.wires) > sum(q.wires for q in circuit.ranks.of)) == (world > 1)
-    rope = [x for x in circuit.reads if x.param.endswith("cos_sin_cache")]
-    assert rope and max(x.span()[1] for x in rope) > 0
+    d = epoch.circuit
+    assert tuple(instances) == d.instances == tuple(sorted(d.instances, key=lambda i: (i.step, i.launch, i.rank, i.call)))
+    held = wired(d, values, sources(r), fn_of(epoch))
+    assert len(instances) == len(r.vllm.last_plan.launches[0]) * 4 * world and held > len(instances)
+    reads = [(s.source, x.rank) for x in d.instances for port in x.inputs for s in port if isinstance(s.source, Made)]
+    assert any(x.instance[1] != rank for x, rank in reads) == (world > 1)
+    rope = [s for x in d.instances for port in x.inputs for s in port if str(s.source).endswith("cos_sin_cache")]
+    assert rope and max(s.start for s in rope) > 0
+    assert {d.origins[n] for n, _ in d.inputs} == {Origin.REGISTERED, Origin.INGRESS}
     served = {q: np.frombuffer(epoch.layout.emitted(q).read_bytes(), "<u4").reshape(-1, 2) for q in (0, 1)}
     compared = 0
     for b in replays:
@@ -778,7 +842,7 @@ def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, world:
     assert r.second[0].steps == [0, 1, 2, 3]
     epoch.release_values()
     assert not any(p.exists() for p in epoch.layout.values) and r.second[0].closed
-    assert epoch.advice.exists() and epoch.circuit is circuit
+    assert epoch.advice.exists() and epoch.circuit is d
     with pytest.raises(Refused, match="released"):
         epoch.materialize_io(blocks[:1])
 
@@ -848,13 +912,13 @@ def test_a_refusal_names_each_block_it_cannot_supply(tmp_path: Path) -> None:
     """Rather than leave a block out, `materialize_io` refuses ``values-unavailable`` naming every one it cannot supply."""
     epoch = run(tmp_path).epoch
     known = next(b for b in epoch.blocks if isinstance(b, Instance))
-    stranger, unplanned = replace(known, unit=999), replace(known, unit=998, replay_block=7)
+    stranger, unplanned = replace(known, call=999), replace(known, call=998, replay_block=7)
     with pytest.raises(Refused) as e:
         epoch.materialize_io([known, stranger, unplanned, ReplayBlock(boundary=9, steps=range(9, 10))])
     assert e.value.reason == "values-unavailable"
-    assert "unit 999" in e.value.detail and "replay block 9" in e.value.detail and f"unit {known.unit} " not in \
-        e.value.detail
-    assert "unit 998 (step 0, rank 0): values-unavailable: replay block 7" in e.value.detail
+    assert f"{stranger.path}: values-unavailable: not an instance" in e.value.detail and "replay block 9" in \
+        e.value.detail and f"{known.path}" not in e.value.detail
+    assert f"{unplanned.path}: values-unavailable: replay block 7" in e.value.detail
 
 
 def _token_changed(data: bytes) -> bytes:
@@ -910,25 +974,28 @@ def test_a_store_that_does_not_delete_is_refused(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("edit, reason", [
     (lambda lines: lines[:-1], "values-unavailable"),
-    (lambda lines: [lines[0].replace(BUILD.encode(), b"f" * 40), *lines[1:]], "build-mismatch")])
+    (lambda lines: [lines[0].replace(BUILD.encode(), b"f" * 40), *lines[1:]], "build-mismatch"),
+    (lambda lines: [*lines[:2], lines[1], *lines[2:]], "advice-malformed")])
 def test_an_advice_serving_did_not_close_or_not_under_the_configuration_is_refused(
         tmp_path: Path, edit: Any, reason: str) -> None:
-    """An advice that ends without its close, or whose header is not the configuration's, is refused before anything
-    is compiled, and the next epoch can begin."""
+    """An advice that ends without its close, whose header is not the configuration's or that repeats a record is
+    refused, a second call repeats the refusal, and the next epoch can begin."""
     r = run(tmp_path, end=False)
     lines = r.epoch.advice.read_bytes().splitlines(keepends=True)
     r.epoch.advice.write_bytes(b"".join(edit(lines)))
     with pytest.raises(Refused) as e:
         r.epoch.end_epoch()
-    assert e.value.reason == reason
+    with pytest.raises(Refused) as again:
+        r.epoch.end_epoch()
+    assert e.value.reason == reason and str(again.value) == str(e.value)
     assert r.adapter.begin_epoch().layout.directory.name == "1"
 
 
-def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_name(tmp_path: Path) -> None:
+def test_the_toy_as_vllm_would_run_it_is_stated_whole(tmp_path: Path) -> None:
     """The toy as vLLM would run it: three ranks summing across each other, the rope and attention reading column cuts of
     qkv, the rope reading its table's rows at each token's position, a prompt and a decode token in one step, and both
-    requests carried across a boundary. Serving and the advice pass; the circuit is refused before any coin, naming
-    each form."""
+    requests carried across a boundary. The description is stated and checked; a value computed in the first replay
+    block is read in the second from the instance that computed it; every block is supplied, and its wiring holds the replayed values."""
     x = extensions(False)
     c, a = adapter(tmp_path, 3, x)
     epoch = a.begin_epoch()
@@ -941,33 +1008,35 @@ def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_nam
     with pytest.raises(Refused, match="epoch-open"):
         epoch.end_epoch()
     vllm.step()
-    with pytest.raises(Refused) as e:
-        epoch.end_epoch()
-    assert e.value.reason == "wiring-inexpressible"
-    share = M.expressible(epoch)
-    assert set(share.inexpressible) == {"carried", "mixed", "partial", "registered-rows"}, e.value.detail
-    for kind, n in share.inexpressible.items():
-        assert f"{kind}: {n}, first" in e.value.detail
-    assert share.calls == 216
+    epoch.end_epoch()
+    d = epoch.circuit
+    assert len(d.instances) == 216 and epoch.blocks[2:] == d.instances
+    crossing = {(s.source.instance, x.path) for x in d.instances if x.replay_block == 1 for port in x.inputs
+                for s in port if isinstance(s.source, Made) and s.source.instance[0] < 3}
+    assert crossing and any(s.axes for x in d.instances for port in x.inputs for s in port)
+    values = epoch.materialize_io(epoch.blocks)
+    assert set(values) == set(epoch.blocks)
+    assert wired(d, values, sources(Run(adapter=a, epoch=epoch, vllm=vllm, second=[])), fn_of(epoch)) > len(d.instances)
     rows = M.aligned(epoch)
     assert {(a.replay_block, a.step, a.rank) for a in rows} == {(b, s, q) for b, s in ((0, 0), (0, 1), (0, 2), (1, 3))
                                                                for q in range(3)}
-    assert all(0 <= a.aligned <= a.planned and (a.reason is None) == (a.aligned == a.planned) for a in rows)
+    assert all(a.aligned == a.planned and a.reason is None for a in rows)
 
 
 @pytest.mark.parametrize("world", [1, 3])
-def test_the_toy_replays_from_its_plans_with_every_launch_aligned_and_its_circuit_expressible(
+def test_the_toy_replays_from_its_plans_with_every_launch_aligned_and_every_call_prechecked(
         tmp_path: Path, world: int) -> None:
     """The replay figures come from the plans alone, by the replay `materialize_io` runs, which still supplies every
-    block after them; the expressible share counts every call, none refused."""
+    block after them; the precheck counts every call, accepted or refused by a named condition with its message."""
     r = run(tmp_path, world=world)
     rows = M.aligned(r.epoch)
     assert [(a.replay_block, a.step, a.rank) for a in rows] == [(b, s, q) for b, s in ((0, 0), (0, 1), (1, 2), (1, 3))
                                                                for q in range(world)]
     assert all(a.aligned == a.planned == len(r.vllm.last_plan.launches[0]) and a.reason is None and a.detail is None
                and a.tokens for a in rows)
-    share = M.expressible(r.epoch)
-    assert share.calls == len(r.epoch.blocks) - 2 and share.inexpressible == {}
+    share = M.prechecked(r.epoch)
+    assert share.calls == len(r.epoch.blocks) - 2 == share.accepted + sum(share.refused.values())
+    assert set(share.refused) <= set(REFUSED) and all(share.messages.values())
     assert set(r.epoch.materialize_io(r.epoch.blocks)) == set(r.epoch.blocks)
     r.epoch.release_values()
     with pytest.raises(Refused, match="released"):

@@ -39,7 +39,7 @@ class Verify:
                                   outputs={"verdict": operand("sampled", "verdict", Rows.WHOLE),
                                            "accepted": operand("num_sampled", "accepted", Rows.WHOLE),
                                            "appended": operand("sampled", "appended", Rows.WHOLE)},
-                                  rows=range(row + 1, row + s.length)))
+                                  rows=range(row + 1, row + s.length), per_row=False))
             row += s.length
         blocks, resample = ceil_div(model.vocab, VOCAB_BLOCK), ceil_div(model.vocab, RESAMPLE_BLOCK)
         return (_bare("_compute_local_logits_stats_kernel", (logits, blocks)),

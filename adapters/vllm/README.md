@@ -14,7 +14,7 @@ adapter = Adapter(load("glm53-fp8-b300-tp8-mtp5"), store, checkpoint, second_eng
 
 epoch = adapter.begin_epoch()                       # vLLM serves; the plugin records
 epoch.end_epoch()                                   # the advice closes and compiles
-epoch.circuit                                       # one circuit, in Verity's form
+epoch.circuit                                       # the circuit's description: templates, instances, slots
 values = epoch.materialize_io(epoch.blocks[:2])     # {block: (inputs, outputs)}
 epoch.release_values()
 ~~~
@@ -67,7 +67,7 @@ You add an entry. You do not edit the plan, the circuit emitter, the alignment o
 | a card, a configuration or a KV format | a card file, a table in `supported.toml`, a `KvFormat` | `configuration-malformed`, `card-mismatch` |
 
 An entry moves three figures, which `benchmarks/recording_overhead` measures on the cards: what recording costs, the
-launches the replay aligns, and the reads Verity's circuit form cannot state.
+launches the replay aligns, and the calls whose template the proof backend's precheck accepts.
 
 Entries from outside the package go in one value, which the adapter and vLLM's processes all read. `DEFAULT` is
 `verity_vllm.extensions:DEFAULT`.
@@ -88,4 +88,5 @@ Verity's.
 
 - Supported: `glm53-fp8-b300-tp8-mtp5` (GLM-5.3, FP8, eight B300s, MTP drafting), the one table in `supported.toml`.
 - Not yet: nothing has served on a GPU.
-- Not yet: a real model's circuit is refused `wiring-inexpressible` until Verity's circuit form can state its wiring.
+- `compiler/description.py` holds the description's types and its structural check: the one file that changes when
+  Verity holds them.

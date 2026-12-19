@@ -374,15 +374,18 @@ def test_logits_past_the_vocabulary_are_cut() -> None:
     assert model.vocab_rows * C.world > model.vocab and read.columns == Columns(offset=0, width=model.vocab, stride=model.vocab, count=1)
 
 
-def test_a_prefix_cache_hit_on_another_requests_rows_is_refused() -> None:
+def test_a_prefix_cache_hit_reads_the_cached_rows_as_carried() -> None:
+    """A request that arrived in the epoch with two cached positions reads them as carried rows of its own, which the
+    description resolves to a writer or refuses (`test_circuit`)."""
     late = A.Arrive(request=2, before_step=1, prompt_tokens=4, sampling=A.Sampling.GREEDY, seed=None)
     hit = A.Step(step=1, spans=(A.Span(request=2, start=2, length=2),), cached={2: 2}, preempted=(), launch_tokens=2,
                  accepted={})
     compiler = epoch.Compiler(D, (), 1 << 20)
-    with pytest.raises(Refused) as e:
-        for r in [header(C, ()), REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL, late, hit]:
-            compiler.feed(r)
-    assert e.value.reason == "wiring-inexpressible" and "request 2" in e.value.detail
+    for r in [header(C, ()), REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL, late, hit]:
+        compiler.feed(r)
+    carried = {(p.request, p.rows.start, p.rows.stop) for x in compiler.plan(1).launches[0] for sources in x.sources
+               for pieces in sources.values() for p in pieces if isinstance(p, Carried)}
+    assert carried and all(start == 0 and request == 2 for request, start, _ in carried)
 
 
 def test_a_layer_of_a_structure_the_plan_has_no_program_for_is_refused() -> None:

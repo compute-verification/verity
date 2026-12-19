@@ -1,5 +1,5 @@
 """The adapter's interface with Core: what is registered, and each epoch's advice, circuit and block values; and how much
-of an epoch's plans the replay aligns and Core's circuit form states."""
+of an epoch's plans the replay aligns and the proof backend's precheck accepts."""
 
 from __future__ import annotations
 
@@ -12,10 +12,9 @@ from pathlib import Path
 
 import numpy as np
 
-from verity.commitments.periods.interface import Circuit
-
 from .advice import Close, Header, parse
-from .compiler.circuit import Expressible, Instance, ReplayBlock
+from .compiler.circuit import Prechecked, ReplayBlock
+from .compiler.description import CircuitDescription, Instance
 from .compiler.epoch import Compiler, digest
 from .compiler.plan import CallId, StepPlan
 from .configuration import Configuration
@@ -53,7 +52,7 @@ class Adapter:
     ``second_engine`` builds the engine that replays a block from the served engine's header. ``models`` are the
     model's ranks. Refused here, before serving, for a build with no vLLM API, a model the configuration does not
     describe, an operation no kernel of the configuration computes, or a pin its kernels name that serving cannot arm.
-    A step whose shape or schedule a kernel or the circuit's form refuses is known only once served, and is refused by
+    A step whose shape or schedule a kernel or the plan refuses is known only once served, and is refused by
     `Epoch.end_epoch`."""
 
     models: tuple[Model, ...]
@@ -106,13 +105,14 @@ class Epoch:
                  second_engine: Callable[[Header], SecondEngine]) -> None:
         self.layout, self.advice, self._following = layout, layout.advice, following
         self._configuration, self._compiler, self._second_engine = configuration, compiler, second_engine
-        self._circuit: Circuit | None = None
+        self._circuit: CircuitDescription | None = None
+        self._refused: Refused | None = None
         self._second: SecondEngine | None = None
         self._released = False
         self.closed = False
 
     @property
-    def circuit(self) -> Circuit:
+    def circuit(self) -> CircuitDescription:
         """Refused ``epoch-open`` before `end_epoch` returns."""
         if self._circuit is None:
             raise Refused("epoch-open", f"epoch {self.layout.directory} has not ended")
@@ -120,8 +120,8 @@ class Epoch:
 
     @property
     def blocks(self) -> tuple[Block, ...]:
-        """The circuit's blocks: its replay blocks, then its units in the circuit's order. Refused ``epoch-open`` before
-        `end_epoch` returns."""
+        """The circuit's blocks: its replay blocks, then its instances in the description's order. Refused ``epoch-open``
+        before `end_epoch` returns."""
         self.circuit  # noqa: B018 -- refuses before end_epoch
         return self._compiler.blocks
 
@@ -130,9 +130,11 @@ class Epoch:
         held to the configuration first (`Compiler.feed`). Serving releases the epoch only once the following epoch's
         boundary 0 is written (`Layout`). Refused ``epoch-open`` while serving has not opened or not yet closed the
         epoch (it closes at its next step; call again), ``values-unavailable`` where it ended without a close or without the
-        following boundary 0."""
+        following boundary 0. A refusal of the advice or its circuit is final: a later call repeats it."""
         if self._circuit is not None:
             return
+        if self._refused is not None:
+            raise self._refused
         if not self.advice.exists():
             raise Refused("epoch-open", f"epoch {self.layout.directory}: serving has not opened it")
         self.layout.stop.touch()
@@ -149,9 +151,13 @@ class Epoch:
             raise Refused("values-unavailable", f"epoch {self.layout.directory}: serving ended without a close")
         if not (self._following.boundary(0) / INDEX).exists():
             raise Refused("values-unavailable", f"epoch {self._following.directory}: serving ended without its boundary 0")
-        for record in records:
-            self._compiler.feed(record)
-        self._circuit = self._compiler.circuit()
+        try:
+            for record in records:
+                self._compiler.feed(record)
+            self._circuit = self._compiler.circuit()
+        except Refused as e:
+            self._refused = e
+            raise
 
     def materialize_io(self, blocks: Iterable[Block]) -> dict[Block, tuple[Values, Values]]:
         """Each of ``blocks`` with its input and output values: a replay block's from the store, an instance's from a
@@ -217,7 +223,7 @@ class Epoch:
         for i in instances:
             try:
                 if i.step not in block.steps or not self._compiler.held(i):
-                    raise Refused("values-unavailable", "not a unit of this epoch's circuit")
+                    raise Refused("values-unavailable", "not an instance of this epoch's circuit")
                 steps[i.step].append(i)
             except Refused as e:
                 why[i] = str(e)
@@ -314,10 +320,10 @@ def aligned(epoch: Epoch) -> tuple[Aligned, ...]:
     return tuple(out)
 
 
-def expressible(epoch: Epoch) -> Expressible:
-    """How much of ``epoch``'s circuit Core's form states, counted where `Epoch.end_epoch` refuses
-    ``wiring-inexpressible``. Refused ``epoch-open`` before serving closed the epoch."""
-    return epoch._compiler.expressible()
+def prechecked(epoch: Epoch) -> Prechecked:
+    """``epoch``'s calls whose template the proof backend's precheck accepts, from the plans alone: where the circuit is
+    refused too. Refused ``epoch-open`` before serving closed the epoch."""
+    return epoch._compiler.prechecked()
 
 
 def _row(block: ReplayBlock, step: int, rank: int, planned: int, n: int, diverged: Refused | None,
@@ -358,4 +364,4 @@ def _tokens(epoch: Epoch, plan: StepPlan, engine: SecondEngine) -> str | None:
 def _name(block: Block) -> str:
     if isinstance(block, ReplayBlock):
         return f"replay block {block.boundary}"
-    return f"{block.template} unit {block.unit} (step {block.step}, rank {block.rank})"
+    return f"{block.template} at {block.path}"

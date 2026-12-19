@@ -145,13 +145,15 @@ class Wired:
 @dataclass(frozen=True, kw_only=True)
 class Call:
     """One call of an op circuit's Definition, bound at ``statics``, with where each port's value sits; ``rows`` are
-    the launch's rows (tokens, from 0) it computes, None for a call over whole values."""
+    the launch's rows (tokens, from 0) it computes, None for a call over whole values. ``per_row``: the Definition is
+    applied to each of ``rows`` alone, a `Rows.PER_TOKEN` or wired port one row of it; else once, to them all."""
 
     definition: FunctionDefinition
     statics: Mapping[str, StaticValue]
     inputs: Mapping[str, Argument | Wired]
     outputs: Mapping[str, Argument]
     rows: range | None
+    per_row: bool = True
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -218,8 +220,9 @@ Statics = Callable[[Invocation, Model, Configuration], Mapping[str, StaticValue]
 
 @dataclass(frozen=True, kw_only=True)
 class SingleLaunch:
-    """A kernel that is one launch making one call; ``grid`` its grid at an invocation where it is not the signature's, and
-    ``scales`` the layout it reads block-FP8 weight scales in where it is not the checkpoint's."""
+    """A kernel that is one launch making one call; ``grid`` its grid at an invocation where it is not the signature's,
+    ``scales`` the layout it reads block-FP8 weight scales in where it is not the checkpoint's, and ``per_row`` as a
+    `Call`'s."""
 
     signature: Signature
     definition: FunctionDefinition
@@ -229,12 +232,13 @@ class SingleLaunch:
     over: CallRows
     grid: Callable[[Invocation], tuple[int, ...]] | None = None
     scales: ScaleLayout | None = None
+    per_row: bool = True
 
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         signature = self.signature if self.grid is None else replace(self.signature, grid=self.grid(invocation))
         return (Launch(signature=signature, calls=(Call(
             definition=self.definition, statics=self.statics(invocation, model, configuration), inputs=self.inputs,
-            outputs=self.outputs, rows=computed_rows(invocation, self.over)),)),)
+            outputs=self.outputs, rows=computed_rows(invocation, self.over), per_row=self.per_row),)),)
 
 
 @dataclass(frozen=True, kw_only=True)

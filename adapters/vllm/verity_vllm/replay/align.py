@@ -20,7 +20,7 @@ import numpy as np
 
 from ..compiler.plan import CallId, Output, Planned, Source, StepPlan, Weights
 from ..errors import Refused, where
-from ..kernels.kernel import Argument, Entry, Paged, Rows, ViewRule, Window
+from ..kernels.kernel import Argument, Columns, Entry, Paged, Rows, ViewRule, Window
 from .torch_ops import ALLOCATIONS, COPIES, FILLS, METADATA, VIEWS
 
 
@@ -323,8 +323,20 @@ def _expected(pieces: tuple[Source, ...], ports: Mapping[CallId, Mapping[str, tu
         if written is None:
             raise Refused("launch-diverged", f"reads {piece.port} of {piece.call}, which no aligned call wrote")
         chosen = list(written) if piece.rows is None else _rows(written, piece.rows.start, piece.rows.stop)
-        out.extend((s, piece) for s in chosen)
+        out.extend((_columns(s, piece.columns), piece) for s in chosen)
     return out
+
+
+def _columns(s: Storage, cut: Columns | None) -> Storage:
+    """The columns ``cut`` of each row of ``s``, whose rows' elements lie one after another."""
+    if cut is None:
+        return s
+    if not s.shape or not _laid_out(s, ViewRule.ROW_MAJOR):
+        raise Refused("launch-diverged", f"a column cut of {s}, whose rows are not laid out in order")
+    shape, strides = (cut.count, cut.width), (cut.stride, 1)
+    keep = [i for i, n in enumerate(shape) if n != 1 or i == 1]
+    return replace(s, offset=s.offset + cut.offset, shape=(s.shape[0], *(shape[i] for i in keep)),
+                   strides=(s.strides[0], *(strides[i] for i in keep)))
 
 
 def _wired(pieces: tuple[Source, ...], plan: StepPlan, rank: int,

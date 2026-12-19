@@ -1,7 +1,7 @@
-"""What recording costs, how much of the replay aligns with the plan, and how much of the circuit Verity's form states:
-one supported configuration served by vLLM's OpenAI server plain and with the adapter recording, on the same requests
-and seed; then the recorded epoch closed, every replay block replayed and aligned against its plans, the circuit's
-expressible share counted, the blocks asked for materialized where the circuit is stated, and the values released."""
+"""What recording costs, how much of the replay aligns with the plan, and how many calls the proof backend's precheck
+accepts: one supported configuration served by vLLM's OpenAI server plain and with the adapter recording, on the same
+requests and seed; then the recorded epoch closed, every replay block replayed and aligned against its plans, each
+call's template prechecked, the blocks asked for materialized where the circuit is stated, and the values released."""
 
 from __future__ import annotations
 
@@ -139,18 +139,18 @@ def aligned(rows: Sequence[Any]) -> dict[str, Any]:
             "first_divergence": first, "rows": [dict(vars(r)) for r in rows]}
 
 
-def expressible(share: Any) -> dict[str, Any]:
-    """The reads and calls Verity's circuit form cannot state, in all and by kind, beside the calls
-    (`verity_vllm.compiler.circuit.Expressible`)."""
-    return {"inexpressible": sum(share.inexpressible.values()), "calls": share.calls,
-            "kinds": dict(share.inexpressible)}
+def prechecked(share: Any) -> dict[str, Any]:
+    """Calls whose template the precheck accepts over calls, with the calls refused by each condition and each refused
+    template's message (`verity_vllm.compiler.circuit.Prechecked`)."""
+    return {"ratio": share.accepted / share.calls if share.calls else 1.0, "accepted": share.accepted,
+            "calls": share.calls, "refused": dict(share.refused), "messages": dict(share.messages)}
 
 
 def figures(result: Mapping[str, Any]) -> dict[str, float]:
     """The three figures a run is tracked by."""
     return {"recording_throughput_ratio": result["cost"]["throughput_ratio"],
             "aligned_launches_ratio": result["aligned"]["ratio"],
-            "inexpressible": result["expressible"]["inexpressible"]}
+            "prechecked_calls_ratio": result["prechecked"]["ratio"]}
 
 
 def chosen(text: str, count: int) -> list[int]:
@@ -217,18 +217,22 @@ def stop(server: subprocess.Popen, grace_s: float = 120.0) -> None:
         os.killpg(server.pid, signal.SIGKILL)
 
 
-def close(end_epoch: Callable[[], None], step: Callable[[], object], tries: int = 30) -> bool:
-    """End the epoch: serving closes it at its next step, so one request is sent each time it is still open. Whether
-    its circuit is stated: False where it is refused ``wiring-inexpressible``, which leaves the plans measurable."""
+UNSTATED = ("wiring-inexpressible", "prefix-unattributed", "circuit-malformed")
+"""The refusals of an epoch's circuit after its plans are made."""
+
+
+def close(end_epoch: Callable[[], None], step: Callable[[], object], tries: int = 30) -> str | None:
+    """End the epoch: serving closes it at its next step, so one request is sent each time it is still open. The
+    refusal of its circuit, None where it is stated; a refusal of the wiring leaves the plans measurable."""
     from verity_vllm.errors import Refused
 
     for _ in range(tries):
         try:
             end_epoch()
-            return True
+            return None
         except Refused as e:
-            if e.reason == "wiring-inexpressible":
-                return False
+            if e.reason in UNSTATED:
+                return str(e)
             if e.reason != "epoch-open":
                 raise
         step()
@@ -255,7 +259,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     epoch = adapter.begin_epoch()
     result: dict[str, Any] = {"configuration": configuration.name, "workload": {
         k: getattr(a, k) for k in ("requests", "concurrency", "prompt_tokens", "output_tokens", "seed")}}
-    stated = False
+    refused: str | None = "the epoch was not ended"
     for arm in ARMS:
         record = None if arm == "plain" else recording(configuration.name, store, a.every_steps)
         env = environment(os.environ, configuration.environment, invariant, ENV, record)
@@ -264,15 +268,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             result[arm] = drive(a.port, requests, a.concurrency)
             if arm == "recording":
                 start = time.monotonic()
-                stated = close(epoch.end_epoch, lambda: post(a.port, {**requests[0], "max_tokens": 1}))
+                refused = close(epoch.end_epoch, lambda: post(a.port, {**requests[0], "max_tokens": 1}))
                 result["end_epoch_s"] = time.monotonic() - start
         finally:
             stop(server)
     result["cost"] = cost(result["plain"], result["recording"])
     os.environ[REPLAY] = replaying(configuration.name)
     result["aligned"] = aligned(A.aligned(epoch))
-    result["expressible"] = expressible(A.expressible(epoch))
-    if stated:
+    result["prechecked"] = prechecked(A.prechecked(epoch))
+    result["circuit_refused"] = refused
+    if refused is None:
         blocks = epoch.blocks
         picked = [blocks[i] for i in chosen(a.blocks, len(blocks))]
         start = time.monotonic()

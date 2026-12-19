@@ -10,7 +10,8 @@ import numpy as np
 
 from verity.circuits.defs import FunctionDefinition, bind
 
-from ..compiler.circuit import Instance
+from ..compiler.circuit import applications
+from ..compiler.description import Instance
 from ..compiler.plan import CallId, Output, StepPlan, Weights
 from ..errors import Refused, where
 from ..kernels.kernel import Argument, Paged, Rows
@@ -28,7 +29,8 @@ was when that launch began (False) or ended (True): a storage names memory, whic
 def instance_values(instance: Instance, plan: StepPlan, alignment: Alignment, reader: Reader) -> tuple[Values, Values]:
     """``instance``'s inputs then outputs, in its Definition's port order; a registered value is no value of the block
     and is left out. An output is read at its launch's end, a wired input at its writer's end, any other input at its
-    launch's start. Refused ``values-unavailable`` for an instance ``alignment`` does not cover."""
+    launch's start; of a per-row call, a row-wise port's row ``instance.row``. Refused ``values-unavailable`` for an
+    instance ``alignment`` does not cover."""
     cid = CallId(step=instance.step, rank=instance.rank, launch=instance.launch, call=instance.call)
     if (plan.step, alignment.step, alignment.rank) != (instance.step, instance.step, instance.rank) or \
             cid not in alignment.ports:
@@ -36,12 +38,17 @@ def instance_values(instance: Instance, plan: StepPlan, alignment: Alignment, re
                                     f"{instance.call} is not in the alignment of step {alignment.step} rank "
                                     f"{alignment.rank}")
     call = plan.launches[cid.rank][cid.launch].launch.calls[cid.call]
+    n = applications(call)
+
+    def row(value: np.ndarray, place: Argument | None) -> np.ndarray:
+        return value.reshape(n, -1)[instance.row] if n > 1 and (place is None or place.rows is Rows.PER_TOKEN) else value
+
     inputs: dict[str, np.ndarray] = {}
     for port, read in _reads(plan, cid).items():
         place = call.inputs[port]
-        inputs[port] = _port(reader, cid.rank, read, place, call.rows) if isinstance(place, Argument) else \
-            np.concatenate([_written(plan, p, reader) for p in read])
-    outputs = {port: _port(reader, cid.rank, (cid.launch, place.argument, True), place, call.rows).ravel()
+        inputs[port] = row(_port(reader, cid.rank, read, place, call.rows), place) if isinstance(place, Argument) else \
+            row(np.concatenate([_written(plan, p, reader) for p in read]), None)
+    outputs = {port: row(_port(reader, cid.rank, (cid.launch, place.argument, True), place, call.rows), place).ravel()
                for port, place in call.outputs.items()}
     return {k: v.ravel() for k, v in inputs.items()}, outputs
 
@@ -102,12 +109,16 @@ def _moment(plan: StepPlan, piece: Output) -> tuple[int, Moment]:
 
 
 def _written(plan: StepPlan, piece: Output, reader: Reader) -> np.ndarray:
-    """What ``piece``'s writer wrote, its rows ``piece.rows``."""
+    """What ``piece``'s writer wrote, its rows ``piece.rows`` and of each its columns ``piece.columns``."""
     c = piece.call
     writer = plan.launches[c.rank][c.launch].launch.calls[c.call]
     value = _port(reader, c.rank, (c.launch, writer.outputs[piece.port].argument, True), writer.outputs[piece.port],
                   writer.rows)
-    return (value if piece.rows is None else value[piece.rows.start:piece.rows.stop]).ravel()
+    value = value if piece.rows is None else value[piece.rows.start:piece.rows.stop]
+    if (cut := piece.columns) is not None:
+        value = value.reshape(len(value), -1)[:, [cut.offset + i * cut.stride + j for i in range(cut.count)
+                                                  for j in range(cut.width)]]
+    return value.ravel()
 
 
 def _port(reader: Reader, rank: int, moment: Moment, place: Argument, rows: range | None) -> np.ndarray:
