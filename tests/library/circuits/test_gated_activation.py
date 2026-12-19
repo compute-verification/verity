@@ -1,4 +1,4 @@
-"""`GatedAct_v1`: its reference against the Definitions it replaces, its gates against its reference, and its lowering against
+"""`GatedActivation_v1`: its reference against the Definitions it replaces, its gates against its reference, and its lowering against
 the replaced Boolean Definitions' pinned digests."""
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation.bits import evaluate_words
 
 from operations.activation import gated as G
-from operations.activation import gated_eval as R
+from operations.activation import gated_reference as R
 from tests.library.circuits import lowering_compare as L
 
 OLD = Path(__file__).parents[3] / "library/circuits/op_circuits/registry"
@@ -34,34 +34,34 @@ def _old_word(act: str, math: str):
     from op_circuits.registry import dense as D
     from op_circuits.registry import prims as P
 
-    return {("silu", "rn"): P.SiluMulBf16.evaluate, ("silu", "expf"): A.SiluMulBf16.evaluate,
+    return {("silu", "correctly_rounded"): P.SiluMulBf16.evaluate, ("silu", "cuda_expf"): A.SiluMulBf16.evaluate,
             ("gelu_tanh", "cuda"): D.GeluTanhMulBf16.evaluate, ("gelu_erf", "cuda"): lambda g, _u: A.GeluErfBf16.evaluate(g)}[(act, math)]
 
 
-@pytest.mark.parametrize("act,math", [("silu", "rn"), ("silu", "expf"), ("gelu_tanh", "cuda"), ("gelu_erf", "cuda")])
+@pytest.mark.parametrize("act,math", [("silu", "correctly_rounded"), ("silu", "cuda_expf"), ("gelu_tanh", "cuda"), ("gelu_erf", "cuda")])
 def test_reference_is_the_replaced_word_definitions(act, math):
     g, u = _words(), _words()[::-1].copy()
     up = None if act == "gelu_erf" else u
-    got = R.gated_act(act, math, g, up)
+    got = R.gated_activation(act, math, g, up)
     old = _old_word(act, math)
     want = np.array([old(int(a), int(b)) for a, b in zip(g, u)], dtype=np.uint16)
     assert np.array_equal(got, want)
 
 
-@pytest.mark.parametrize("act,math,up", [("silu", "rn", True), ("silu", "expf", True), ("gelu_erf", "cuda", False)])
+@pytest.mark.parametrize("act,math,up", [("silu", "correctly_rounded", True), ("silu", "cuda_expf", True), ("gelu_erf", "cuda", False)])
 def test_gates_are_the_reference(act, math, up):
     n, I = 64, 8
     g, u = _words(n * I).reshape(n, I), _words(n * I)[::-1].reshape(n, I)
-    t = bind(G.GatedAct, I=I, ACT=act, MATH=math, UP=up, QUANT=None)
+    t = bind(G.GatedActivation, width=I, activation=act, routine=math, gated=up, quantization=None)
     got = evaluate_words(t, g, u) if up else evaluate_words(t, g)
-    assert np.array_equal(got, R.gated_act(act, math, g, u if up else None))
+    assert np.array_equal(got, R.gated_activation(act, math, g, u if up else None))
 
 
 @pytest.mark.parametrize("old,module,key,statics", [
-    ("SiluMulBf16_v4", "act", "SiluMulBf16_v4", dict(I=1, ACT="silu", MATH="expf", UP=True)),
-    ("SiluMulBf16_v3", "boolean_silu", "SiluMulBf16_v3", dict(I=1, ACT="silu", MATH="rn", UP=True)),
-    ("GeluErfBf16_v2", "boolean_gelu_erf", "GeluErfBf16_v2", dict(I=1, ACT="gelu_erf", MATH="cuda", UP=False)),
+    ("SiluMulBf16_v4", "act", "SiluMulBf16_v4", dict(width=1, activation="silu", routine="cuda_expf", gated=True)),
+    ("SiluMulBf16_v3", "boolean_silu", "SiluMulBf16_v3", dict(width=1, activation="silu", routine="correctly_rounded", gated=True)),
+    ("GeluErfBf16_v2", "boolean_gelu_erf", "GeluErfBf16_v2", dict(width=1, activation="gelu_erf", routine="cuda", gated=False)),
 ])
 def test_lowering_is_the_replaced_definitions(old, module, key, statics):
-    got = L.lower(bind(G.GatedAct, QUANT=None, **statics))
+    got = L.lower(bind(G.GatedActivation, quantization=None, **statics))
     assert (got.ands, got.type) == (_pin(module, key)["and"], _pin(module, key)["type"]), old
