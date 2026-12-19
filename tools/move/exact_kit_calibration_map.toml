@@ -1,0 +1,27 @@
+# `benchmarks/pouw/exact_kit`, the exact checkers PoUW's theory scripts run, becomes `calibration/pouw/exact_kit`, beside
+# those scripts, with its tests: what `tools/move/layout.py --map tools/move/exact_kit_calibration_map.toml` moves and
+# rewrites. The format is `layout_map.toml`'s.
+
+[roots]
+old = { verity = "verity", exact_kit = "benchmarks/pouw/exact_kit/exact_kit" }
+new = { verity = "verity", exact_kit = "calibration/pouw/exact_kit/exact_kit" }
+
+[paths]
+"benchmarks/pouw/exact_kit/" = "calibration/pouw/exact_kit/"
+"tests/benchmarks/pouw/exact_kit/" = "tests/calibration/pouw/exact_kit/"
+
+[retired]
+paths = ["benchmarks/pouw/exact_kit/", "tests/benchmarks/pouw/exact_kit/"]
+
+[drop]
+paths = []
+
+[rewrite]
+exclude = ["fixtures/**", "**/fixtures/**", "**/*vectors*.json", "**/*vectors*.txt.gz", "**/CHANGELOG.md", "*.patch",
+           "**/TRUSTED.sha256", "**/lake-manifest.json.lock", "tools/move/**", "archive/**",
+           "tools/check/tests/test_move_check.py", "tools/check/move_check.py",
+           "tools/research/src/research/store/moves.json", "security/**", "**/*.lean", "**/lean-audit.json"]
+
+[modules]
+"benchmarks.pouw.exact_kit" = "calibration.pouw.exact_kit"
+"tests.benchmarks.pouw.exact_kit" = "tests.calibration.pouw.exact_kit"
