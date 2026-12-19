@@ -3,7 +3,7 @@
 Makes the indexer's top-k of DeepSeek Sparse Attention (DSA) a function of its logits.
 
 vLLM's selectors place a row of more than `k` keys by shared-memory atomics, so its order varies run to run, and at a
-tie at the k-th key so does its set. These write the registered selection (`op_circuits.registry.dsa_topk`) in
+tie at the k-th key so does its set. These write the registered selection (`operations.select.topk`'s `TopK_v1`) in
 ascending index order, with a tie going to the smaller index. A row of at most `k` keys stays as vLLM writes it.
 
 ~~~sh

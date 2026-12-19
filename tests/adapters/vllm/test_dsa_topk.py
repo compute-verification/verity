@@ -1,5 +1,5 @@
 """The canonical top-k row (`dsa_topk.reference`): rows of at most k keys are vLLM's, a longer row takes the registered
-relation's top-k set (`topk_set`: the fast kernels' key, ties to the smaller index) in ascending order; the torch
+relation's top-k set (`TopK_v1`'s row: the fast kernels' key, ties to the smaller index) in ascending order; the torch
 reference agrees with it; the wrappers run the real op first and the pass only on calls that can hold a row longer than k, in
 the right row mode; install wraps once; the plugin is off unless asked; a process's kept counters are in its file after
 every call, by one write, and outlive its kill; and, where Triton is importable, its kernels (in Triton's interpreter)
@@ -42,11 +42,11 @@ def test_ordered_is_the_fast_kernels_key():
     keys = [dsa_topk.ordered(signed(w)) for w in WORDS]
     assert keys == sorted(set(keys))
     assert all(-(1 << 31) <= k < (1 << 31) for k in keys)
-    assert [k + (1 << 31) for k in keys] == [registered().topk_key(w) for w in WORDS]
+    assert [k + (1 << 31) for k in keys] == [int(registered().key([w])[0]) for w in WORDS]
 
 
 def registered():
-    from op_circuits.registry import dsa_topk as T
+    from operations.select import topk_reference as T
 
     return T
 
@@ -77,7 +77,7 @@ def test_reference_is_the_registered_relations_set(dist):
             continue
         got = dsa_topk.reference(vals, k)
         words = [struct.unpack("<I", struct.pack("<f", v))[0] for v in vals]
-        assert set(got) == T.topk_set(words, k) and T.order_ok(words, got, k) == 1
+        assert T.check(words, got, k) == 1
 
 
 def rows_case(seed: int, rows: int, cols: int, k: int, dist: str):
