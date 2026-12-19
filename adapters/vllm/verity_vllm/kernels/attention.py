@@ -481,18 +481,22 @@ def _select(topk: int, keys: int, t: int, logits: Wired, mask: Wired, out: Argum
     class and its settings read from the mask, ``mask`` being where that call lands. The selectors read a row's first ``keys`` logits only: at a larger
     size class the mask counts them, and the scores past them are advice."""
     one = range(t, t + 1)
+
+    def kept(name: str) -> Argument:
+        # the selectors keep the mask and the settings read from it in no argument: their scratch is their own
+        return operand(name, name, view=ViewRule.UNSTORED)
     if keys <= topk:
         return (_call(top_k.TopK, _topk(topk, topk, "short_row"), {"length": n}, {"indices": out}, one),)
     size = long_row_keys(keys, topk)
     masked = _call(top_k.TopK, _topk(size, topk, "mask"), {"x": logits},
-                   {"mask": operand("workspace", "mask")}, one) if keys == size else \
+                   {"mask": kept("mask")}, one) if keys == size else \
         _call(top_k.TopK, _topk(size, topk, "mask", counted=True), {"x": replace(logits, rest=Advice()), "x_length": n},
-              {"mask": operand("workspace", "mask")}, one)
+              {"mask": kept("mask")}, one)
     return (_call(top_k.TopK, _topk(keys, topk, "row"), {"x": logits},
                   {"indices": replace(out, holds=Operand(name="indices"))}, one),
             masked,
             _call(gather.GatherSettings, {"size": size, "k": topk}, {"mask": mask},
-                  {"settings": operand("workspace", "selection")}, one))
+                  {"settings": kept("selection")}, one))
 
 
 @dataclass(frozen=True, kw_only=True)

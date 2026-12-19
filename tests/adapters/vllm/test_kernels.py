@@ -19,7 +19,7 @@ from verity_vllm.configuration import Checkpoint, Configuration, Hub, load
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT
 from verity_vllm import pins
-from verity_vllm.kernels.kernel import Argument, Invocation
+from verity_vllm.kernels.kernel import Argument, Invocation, ViewRule
 from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.model.describe import Model, describe
 
@@ -335,6 +335,24 @@ def test_the_indexer_names_the_logits_entries_where_the_replay_observes_them(at:
     logits = launches[-2]
     assert logits.signature.symbol in {f"{s.module}.{s.attribute}" for s in SITES if s.kind == "entry"}
     assert {p.argument for c in logits.calls for p in (*c.inputs.values(), *c.outputs.values())} <= arguments
+
+
+def test_a_row_past_the_selections_width_keeps_its_mask_and_settings_in_no_argument() -> None:
+    """A prefill of 3,000 keys and a decode over 3,000: each row past 2,048 keys is masked and its settings read, and
+    neither selector has an argument that holds them (`top_k_per_row_prefill` has no workspace at all)."""
+    launches = DISPATCH.kernel(("indexer", "fp8")).launches(shape((3000, 1), (0, 3000)), MODEL, C8)
+    selectors = [x for x in launches if x.signature.symbol.split(".")[-2] in ("top_k_per_row_prefill", "persistent_topk")]
+    assert {x.signature.symbol.split(".")[-2] for x in selectors} == {"top_k_per_row_prefill", "persistent_topk"}
+    seen = set()
+    for x in selectors:
+        for c in x.calls:
+            for port, p in c.outputs.items():
+                if port in ("mask", "settings"):
+                    seen.add(port)
+                    assert p.view is ViewRule.UNSTORED, (x.signature.symbol, port)
+                else:
+                    assert p.argument in ("indices", "output")
+    assert seen == {"mask", "settings"}
 
 
 def test_the_decodes_selector_states_its_width_and_writes_its_output() -> None:
