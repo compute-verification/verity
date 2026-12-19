@@ -1,0 +1,5 @@
+| path | what it is | who calls it | proposed destination |
+| --- | --- | --- | --- |
+| `unplaced/memory/session/` (`run.sh`, `node.sh`, `node.py`, `engine.py`, `lease.py`, `keep.py`, `verdict.py`, `store_layout.py`) | PoUB's session on a node: the launcher of the prover's and the verifier's processes, the vLLM engine under PoUB's binder, the GPU lease, the records keeper and the run's exit verdict | `benchmarks/memory/benchmark.py` runs `run.sh`; `tests/unplaced/memory/session/` | PoUB's prover (`verity/protocols/accounting/memory/poub/prover/poub_session/`), the launcher with the runtime, `engine.py` to `adapters/vllm/` |
+| `unplaced/memory/session/sheets.py` | a node's figures from its data sheets, which the auditor's verifier pins by digest | the auditor host's packaging (`tools/research/src/research/pods/nebius/verifier/`), PoUB's verifier's refusals, `run.sh` | beside the node files' readers (`verity/site/`); it loads `calibration/rate_squaring/gamma.py` by path |
+| `unplaced/one_stage/toolkit.sh` | finds or unpacks a CUDA 13.3 toolkit | `verity/protocols/proof/flock/prover/pod/62-circuit-gpu-smoke.sh` | Flock's `prover/pod/`, beside `cuda-13.3.sh` |

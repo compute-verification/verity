@@ -208,7 +208,7 @@ def test_the_land_verdicts_gate_reads_lowrisk_excludes_but_verdict_plain_and_add
     ("library/circuits/op_circuits/__init__.py", "__init__.py"),
     ("tools/agent-guard/shell_hook.py", "tools/agent-guard/"),
     ("infra/README.md", "infra/"),
-    ("benchmarks/one_stage/server_rate.py", None),
+    ("benchmarks/one_stage/composite.py", None),
     ("verity/protocols/accounting/network/attester/network_attester_serve.py", None),
     ("tools/move/restack.py", "tools/move/"),
     ("verity/circuits/program.py", None),

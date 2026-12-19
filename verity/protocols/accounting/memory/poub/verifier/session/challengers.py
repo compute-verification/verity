@@ -27,7 +27,7 @@ window root R, each window's sample's coins after its last root. Its `reason` is
 session's `complete` (the gate's end's, and `Serve`'s read of the same signed log) is whether the challenger released
 every coin it committed to: a session reserves only the families it uses (`coins.families`), so an honest session
 that ran to its end is complete and one cut short is not. A gate session's record names the `peer` it reserved for
-(`--challenger-peer`), which `benchmarks/memory/session/auditor_line.py` holds the ledger's reserve and open to.
+(`--challenger-peer`), which `unplaced/memory/session/auditor_line.py` holds the ledger's reserve and open to.
 
 A served or gate session's signatures are checked with the `verify` its caller hands in (`challenger.Verify`, LMS at
 the key's parameters: `verifier_process.lms_verify`), as `challenger.session_of` takes it: a verifier reads no

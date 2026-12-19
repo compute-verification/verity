@@ -1,6 +1,4 @@
-# What the proof server's steady-state rows are timed with (`server_rate.py`, which `verity_bench.steady_spec` runs) and
-# what it reads: the case files (`case_files.py`), the composed circuit (`compose_circuit.py`) and the composite's
-# onsite and remote cases (`composite.py`, on a stub executable). Not a package.
+# The composite's onsite and remote cases (`composite.py`), on a stub executable. Not a package.
 [tool.pytest.ini_options]
 testpaths = ["."]
 pythonpath = ["../../.."]   # the repository root
