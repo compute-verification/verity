@@ -5,13 +5,16 @@
 
 **One job for when your eight-card step ends** (queue it whenever suits you; it is one card and about 15 minutes):
 
-6. Record, close and replay, tiny, at `9674625c988e` of `ideal/main`:
+6. Record, close and replay, tiny, at `03ce3dd1be62` of `ideal/main`:
    `--max-min 40 --env PHASES="record close replay" --env WORKLOADS=1x8x2 --env TIMEOUTS=record=15,replay=20 -- bash benchmarks/recording_overhead/session.sh`
 
-`9674625c988e` fixes what job 3 showed: the replay's observer now marks which launches belong to the model's passes, and
+`03ce3dd1be62` fixes what job 3 showed: the replay's observer now marks which launches belong to the model's passes, and
 its allocation numbers no longer collide (job 3's stream cannot be trusted for storages, so the record must be redone
 at this commit). Replay is expected to diverge again, further in: the launch it stops at is the result. Send
 `out/replay/` whole (`launches/0.jsonl`, `replay.json`) and `out/record/store/`.
+
+(Job 6's commit moved once since first posted: a second round of the same fix, so replay should get further. If you
+already submitted it at the earlier commit, let it run and post it; then run it once more at this one.)
 
 Nothing else of ours is queued.
 
