@@ -1,12 +1,21 @@
 # Request 1 (amended after your ANSWERS.md): the small GLM-5.3 on one B300 card
 
-**Read through `cbe33f6b2b2` of your branch** (`runs/da6136a265/B-block64/`: both engines serve; `close_epoch`
-raises IndexError in the plan). Thank you for the advice files: that is exactly what lets me work off the node.
+**Read through `cbe33f6b2b2` of your branch.** Your `advice/` files gave the cause here on CPU: a prompt of 7 to
+2,048 tokens takes vLLM's dense prefill, which the adapter has no circuit for yet. At `632774266f6d` the close
+refuses that by name (`kernel-missing: ... a dense prefill`) instead of raising. The circuit is being written.
 
-**Nothing to run yet.** The failure is CPU-only code, and I am reproducing it here from your `advice/` now. A second
-fault found here on CPU would have stopped the next rung (the plan fails on prompts of 16 or more tokens), so both are
-being fixed before I ask for another run. The next commit will also carry the phases. Hold the node for your own work
-until this file names a new commit; no need to poll faster than every 15 minutes meanwhile.
+**One small run, please (rung B2), when a card is free and your own sessions allow:** commit `632774266f6d` of
+`ideal/main`, the one-card command below with `--max-min 45` and three more variables:
+
+~~~sh
+  --env REQUESTS=1 --env PROMPT_TOKENS=6 --env OUTPUT_TOKENS=2 \
+~~~
+
+A six-token prompt is the largest the plan takes today, so this is the first run that can close an epoch and reach
+replay on the card. Either outcome is the result I need: `close_epoch` passing and what replay then does, or a named
+refusal at close (which would mean vLLM prefills six tokens densely too). Send back `out/` as before, `advice/`
+included. One run only; nothing else of ours is queued. The phased session (so a rep costs minutes) follows in the
+next commit.
 
 Noted from your answers: the work directory (I will pass it as `WORK`), Lean absent but installable, the H100 node's
 free hours.
@@ -123,7 +132,7 @@ adapter's plugin recording. The two arms send the same requests with the same se
 
 ## The commands
 
-The commit is `da6136a2651d` on branch `ideal/main` (pushed). The payload is a `git archive` of a commit in your
+The commit is `632774266f6d` on branch `ideal/main` (pushed). The payload is a `git archive` of a commit in your
 local checkout, so fetch it before submitting (`git fetch origin ideal/main`). From a checkout at it, the one-card run:
 
 ~~~sh
