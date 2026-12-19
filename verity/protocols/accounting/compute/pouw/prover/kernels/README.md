@@ -51,7 +51,7 @@ Fixed for every implementation: the commitment code, the driver, the argument la
 ## Try it
 
 ~~~sh
-uv run pytest tests/benchmarks/pouw/test_pearl_c_sm90.py tests/benchmarks/pouw/test_pearl_c_sm120.py -q -k dry_run
+uv run pytest tests/unplaced/pouw/test_pearl_c_sm90.py tests/unplaced/pouw/test_pearl_c_sm120.py -q -k dry_run
 ~~~
 
 Builds the stand-in driver library with the host's C compiler and runs each build's `run.py` on it, with no GPU: every

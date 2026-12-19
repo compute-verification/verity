@@ -35,7 +35,6 @@ import time
 from pathlib import Path
 
 import numpy as np
-import run_result
 from verity.circuits.silicon.models import BLACKWELL_SM120_E4M3_M16N8K32, HOPPER_E4M3_K32
 
 # ---- E4M3 codec -------------------------------------------------------------------------------------------------------
@@ -763,10 +762,6 @@ def main() -> None:
            "seconds": round(time.time() - t0, 1)}
     out = Path(args.out)
     out.write_text(json.dumps(doc, indent=1) + "\n")
-    ok = bad == 0 and worst <= 1 / 400
-    run_result.write(out, ok, "pearlc-census", f"worst in-domain {key} {worst:.5f} (threshold 0.0025)",
-                     [("compute-accounting/pearlc-census.worst-in-domain-skippable-share", worst, "fraction"),
-                      ("max_double_rounding_differs", max(r["double_rounding_differs"] for r in rows_out), "fraction")])
     print(json.dumps({k: v for k, v in doc.items() if k != "cells"}))
 
 

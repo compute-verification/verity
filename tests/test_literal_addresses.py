@@ -56,7 +56,7 @@ ALLOWED: dict[str, int] = {
     "tests/tools/research/test_retention.py": 2,
     "tests/tools/research/test_slack.py": 36,
     # addresses and instance ids that benchmarks, examples and their tests record or run against
-    "tests/benchmarks/pouw/fixtures/challenger-key.json": 1,
+    "tests/unplaced/pouw/fixtures/challenger-key.json": 1,
     "tests/calibration/tc_probe_fp4/fixtures/tc-sm100-f8-2026-10-19.json": 1,
     "tests/verity/circuits/ops/fixtures/tc-sm100-f8-2026-10-19/records.json": 1,
     # stand-ins that predate the documentation ranges

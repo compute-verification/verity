@@ -7,7 +7,7 @@ stand-in for the CUDA driver. It measures nothing, has no runner, and touches no
 ## Try it
 
 ~~~sh
-uv run pytest tests/benchmarks/pouw/test_pearl_c_hash_host.py -q
+uv run pytest tests/unplaced/pouw/test_pearl_c_hash_host.py -q
 ~~~
 
 This builds the hashing for the host with g++ and holds it to the scheme's bytes. It prints `48 passed`.

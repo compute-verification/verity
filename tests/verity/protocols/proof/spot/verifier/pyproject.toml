@@ -44,4 +44,4 @@ inputs = [
           # the RTX PRO 6000's card, which the vLLM adapter's definitions registry reads in test_proofs
           "calibration/hardware/cards/rtx-pro-6000-server.toml",
           "verity/protocols/proof/flock/prover/agreement/zk_mutants.py",
-          "benchmarks/pouw/settings.py", "tools/config/verity_config"]
+          "unplaced/pouw/settings.py", "tools/config/verity_config"]

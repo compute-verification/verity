@@ -8,7 +8,7 @@
 #   bash verity/protocols/proof/flock/prover/agreement/zk_server_finish_agree.sh
 #   (a job run from the source tree, 16 CPUs, 48 GB, keeping out/*)
 # Every round in a device round's place is the loop's own (`Flock.ZkServer.Frames`: `Skeleton.rounds`, then `Drive.openStep`).
-# The builds, the staging and their cache are benchmarks/pouw/hidden_zk/job.sh's (HZ_CACHE); the statement is one of its
+# The builds, the staging and their cache are unplaced/pouw/hidden_zk/job.sh's (HZ_CACHE); the statement is one of its
 # configs (FF_CONFIG, default hidden:256: a hiding tile, whose rows are a form the soundness proof covers, where a plain
 # tile's are refused) over FF_N instances (default 1), all sampled. Results in
 # $RESEARCH_RUN_DIR/out: result.json, the session's logs, the requests' sizes; never a request or a proof.
@@ -17,8 +17,8 @@ SRC=$(pwd)
 CFG=${FF_CONFIG:-hidden:256}
 export HZ_CONFIGS=$CFG HZ_N=${FF_N:-1} HZ_MEM_GB=${HZ_MEM_GB:-48}
 export HZ_CACHE=${HZ_CACHE:-/workspace/research/cache/pouw-hidden-zk}
-# shellcheck source=../../../../../../benchmarks/pouw/hidden_zk/job.sh
-source "$SRC/benchmarks/pouw/hidden_zk/job.sh"
+# shellcheck source=../../../../../../unplaced/pouw/hidden_zk/job.sh
+source "$SRC/unplaced/pouw/hidden_zk/job.sh"
 setup
 ZK_SERVER=${LEAN%/verity-verify-proof}/flock-zk-server
 [ -x "$ZK_SERVER" ] || { log "missing: $ZK_SERVER"; exit 1; }
