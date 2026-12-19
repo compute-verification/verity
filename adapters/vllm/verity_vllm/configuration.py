@@ -102,7 +102,8 @@ class Configuration:
 
 
 def load(name: str) -> Configuration:
-    """The configuration ``name`` of supported.toml, its card read from its data sheet. Refused
+    """The configuration ``name`` of supported.toml, its card read from its data sheet. An entry with ``like`` is the
+    entry it names with its own fields in place of that one's. Refused
     ``configuration-unsupported`` for a name the file lacks, ``configuration-malformed`` naming the field otherwise."""
     return read(name, SUPPORTED, CARDS)
 
@@ -113,8 +114,15 @@ def read(name: str, supported: Path, cards: Path) -> Configuration:
     if name not in entries:
         raise Refused("configuration-unsupported", f"{name!r}: {supported.name} lists {', '.join(sorted(entries)) or 'none'}")
     entry = _table(entries, name, name)
-    _keys(entry, name, ("checkpoint", "card", "build", "mode", "world", "kv_cache_dtype", "drafting", "capture_sizes",
-                        "engine", "environment"))
+    fields = ("checkpoint", "card", "build", "mode", "world", "kv_cache_dtype", "drafting", "capture_sizes", "engine",
+              "environment")
+    if "like" in entry:
+        like = _str(entry, "like", name)
+        if like not in entries or "like" in _table(entries, like, f"{name}.like"):
+            raise Refused("configuration-malformed", f"{name}.like: {like!r} is no entry of its own")
+        _keys({k: v for k, v in entry.items() if k != "like"}, name, tuple(k for k in fields if k in entry))
+        entry = {**entries[like], **{k: v for k, v in entry.items() if k != "like"}}
+    _keys(entry, name, fields)
     build = _table(entry, "build", name)
     built = _table(build, "extensions", f"{name}.build")
     _keys(build, f"{name}.build", ("vllm", "libraries", "extensions"))

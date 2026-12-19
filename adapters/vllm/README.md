@@ -86,9 +86,8 @@ Verity's.
 
 ## Status
 
-- Supported: `glm53-fp8-b300-tp8-mtp5` (GLM-5.3, FP8, eight B300s, MTP drafting), and its rehearsals
-  `glm53-standin-b300-tp1`, `-tp2` and `-tp8`: seven layers on one, two and eight cards, each rank a full-model rank, from
-  weights `benchmarks/recording_overhead/checkpoint.py` writes on a CPU.
-- Not yet: on two cards a step is refused `kernel-missing`: no fused all-reduce norm is captured at two ranks.
+- Supported: `glm53-fp8-b300-tp8-mtp5` (GLM-5.3, FP8, eight B300s, MTP drafting), and a small GLM-5.3 on one and on
+  eight cards, `glm53-7l-fp8-b300-tp1-mtp5` and `glm53-7l-fp8-b300-tp8-mtp5`: seven layers, each rank a full-model rank,
+  with weights `benchmarks/recording_overhead/checkpoint.py` writes on a CPU.
 - Not yet: nothing has served on a GPU.
 - Not yet: a real model's circuit is refused `wiring-inexpressible` until Verity's circuit form can state its wiring.

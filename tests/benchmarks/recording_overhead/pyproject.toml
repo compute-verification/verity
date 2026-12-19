@@ -1,9 +1,13 @@
-# The recording overhead's arithmetic and argument handling; its engine launch needs vLLM on a GPU and is not run here.
+# The recording overhead's arithmetic, argument handling, session.sh's Python and the checkpoint generator; its engine
+# launch needs vLLM on a GPU and is not run here.
 [tool.pytest.ini_options]
 testpaths = ["."]
 
 [tool.verity.tests]
-# test_checkpoint.py constructs the adapter on each generated configuration from GLM-5.3's config.json, its base
-inputs = ["benchmarks/recording_overhead", "adapters/vllm/verity_vllm", "adapters/vllm/supported.toml",
-          "adapters/vllm/serving_kernels", "calibration/hardware/cards", "artifacts.json", "verity",
-          "library/circuits/op_circuits", "tests/adapters/vllm/fixtures/configs/GLM53.config.json"]
+# the plugin site reads the adapter's pyproject.toml; session.py reads supported.toml, the checkpoints' pins and the
+# adapter's configurations; test_checkpoint.py constructs the adapter on each generated configuration from GLM-5.3's
+# config.json, its base
+inputs = ["benchmarks/recording_overhead", "adapters/vllm/pyproject.toml", "adapters/vllm/supported.toml",
+          "adapters/vllm/manifests/checkpoints.json", "adapters/vllm/verity_vllm", "adapters/vllm/serving_kernels",
+          "calibration/hardware/cards", "artifacts.json", "verity", "library/circuits/op_circuits",
+          "tests/adapters/vllm/fixtures/configs/GLM53.config.json"]

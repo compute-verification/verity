@@ -15,8 +15,9 @@ import signal
 import subprocess
 import sys
 import time
+import tomllib
 import urllib.request
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, MutableMapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -71,13 +72,58 @@ def serving(arguments: Mapping[str, Any], capture_sizes: Sequence[int]) -> dict[
     return {**arguments, "compilation_config": {**compilation, "cudagraph_capture_sizes": list(capture_sizes)}}
 
 
+STOCK = ("model", "tensor_parallel_size", "kv_cache_dtype", "speculative_config", "seed")
+"""The engine arguments the plain arm serves with: the model's own, every other setting vLLM's default."""
+
+
+def stock(arguments: Mapping[str, Any]) -> dict[str, Any]:
+    """The plain arm's engine arguments: what a developer serves without Verity, ``arguments``' `STOCK` alone."""
+    return {k: arguments[k] for k in STOCK if k in arguments}
+
+
+def on_path(environ: Mapping[str, str], site: str) -> str:
+    """``environ``'s PYTHONPATH with ``site`` first."""
+    return os.pathsep.join(p for p in (site, environ.get("PYTHONPATH")) if p)
+
+
 def environment(base: Mapping[str, str], configured: Mapping[str, str], invariant: tuple[str, str], plugin: str,
-                record: str | None) -> dict[str, str]:
-    """An arm's server environment: ``base`` with the configuration's variables and its batch-invariance setting, and
-    the recorder plugin's variable ``plugin`` set to ``record``, or unset for the plain arm."""
-    env = {**base, **configured, invariant[0]: invariant[1]}
-    env.pop(plugin, None)
-    return env if record is None else {**env, plugin: record}
+                record: str | None, site: str) -> dict[str, str]:
+    """An arm's server environment. The plain arm's (``record`` None) is ``base``, with no plugin; the recording
+    arm's adds the configuration's variables, its batch-invariance setting, the recorder plugin's variable ``plugin``
+    set to ``record`` and ``site``, which declares the plugin, first on PYTHONPATH."""
+    env = {k: v for k, v in base.items() if k != plugin}
+    if record is None:
+        return env
+    return {**env, **configured, invariant[0]: invariant[1], plugin: record, "PYTHONPATH": on_path(env, site)}
+
+
+def plugin_site(directory: Path, pyproject: Path) -> Path:
+    """``directory`` made a site that declares the distribution ``pyproject`` names with its entry points, so vLLM
+    finds the adapter's plugin where the adapter is imported from this tree and not installed."""
+    project = tomllib.loads(pyproject.read_text())["project"]
+    name, version = project["name"], project["version"]
+    info = directory / f"{name.replace('-', '_')}-{version}.dist-info"
+    info.mkdir(parents=True, exist_ok=True)
+    (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n")
+    (info / "entry_points.txt").write_text("".join(
+        f"[{group}]\n" + "".join(f"{k} = {v}\n" for k, v in points.items()) + "\n"
+        for group, points in project["entry-points"].items()))
+    return directory
+
+
+def unset(environ: MutableMapping[str, str], variables: Collection[str]) -> None:
+    """Remove ``variables`` from ``environ``: the plain arm serves without them, and the recording arm and the second
+    engine set the configuration's own, so the header states those alone."""
+    for k in variables:
+        environ.pop(k, None)
+
+
+def recorded(advice: Path, log: Path) -> None:
+    """Refuse a recording arm whose engine core ran no recorder: the recorder opens the epoch's ``advice`` at its first
+    request."""
+    if not advice.exists():
+        raise RuntimeError(f"the recording arm served with no recorder: no {advice} after its requests, so vLLM did "
+                           f"not load the plugin verity_vllm (vllm.general_plugins; VLLM_PLUGINS) ({log})")
 
 
 EXTENSIONS = "verity_vllm.extensions:DEFAULT"
@@ -237,39 +283,47 @@ def close(end_epoch: Callable[[], None], step: Callable[[], object], tries: int 
 
 def main(argv: Sequence[str] | None = None) -> int:
     a = parse(sys.argv[1:] if argv is None else argv)
+    import verity_vllm
     from verity_vllm import Adapter
     from verity_vllm import adapter as A
     from verity_vllm.configuration import Mode, load
     from verity_vllm.extensions import DEFAULT
-    from verity_vllm.recorder.arming import BATCH_INVARIANT, REPLAY
+    from verity_vllm.pins import PINS
+    from verity_vllm.recorder.arming import BATCH_INVARIANT, REPLAY, VARIABLES
     from verity_vllm.recorder.plugin import ENV
     from verity_vllm.replay.engine import Engine, arguments
 
+    a.out.mkdir(parents=True, exist_ok=True)
+    site = str(plugin_site(a.out / "site", Path(verity_vllm.__file__).resolve().parents[1] / "pyproject.toml"))
+    unset(os.environ, {*VARIABLES, *(k for p in PINS for k, _ in p.environment), BATCH_INVARIANT, ENV, REPLAY})
     configuration = load(a.configuration)
     served = serving(arguments(configuration, DEFAULT.serving(configuration.build.vllm).api, a.checkpoint),
                      configuration.capture_sizes)
     invariant = (BATCH_INVARIANT, "1" if configuration.mode is Mode.BATCH_INVARIANT else "0")
     requests = bodies(served["model"], a.requests, a.prompt_tokens, a.output_tokens, vocab(a.checkpoint), a.seed)
-    a.out.mkdir(parents=True, exist_ok=True)
     store = a.out / "store"
-    adapter = Adapter(configuration, store, a.checkpoint, Engine, a.advice_bits, DEFAULT)
+    adapter = Adapter(configuration, store, a.checkpoint, Engine, a.advice_bits,
+                      DEFAULT)
     epoch = adapter.begin_epoch()
     result: dict[str, Any] = {"configuration": configuration.name, "workload": {
         k: getattr(a, k) for k in ("requests", "concurrency", "prompt_tokens", "output_tokens", "seed")}}
     stated = False
     for arm in ARMS:
         record = None if arm == "plain" else recording(configuration.name, store, a.every_steps)
-        env = environment(os.environ, configuration.environment, invariant, ENV, record)
-        server = launch(served, env, a.port, a.out / f"{arm}.log", a.startup_s)
+        env = environment(os.environ, configuration.environment, invariant, ENV, record, site)
+        server = launch(stock(served) if arm == "plain" else served, env, a.port, a.out / f"{arm}.log", a.startup_s)
         try:
             result[arm] = drive(a.port, requests, a.concurrency)
             if arm == "recording":
+                recorded(epoch.layout.advice, a.out / f"{arm}.log")
                 start = time.monotonic()
                 stated = close(epoch.end_epoch, lambda: post(a.port, {**requests[0], "max_tokens": 1}))
                 result["end_epoch_s"] = time.monotonic() - start
         finally:
             stop(server)
     result["cost"] = cost(result["plain"], result["recording"])
+    sys.path.insert(0, site)        # the second engine's processes, this one among them, load the plugin as they start
+    os.environ["PYTHONPATH"] = on_path(os.environ, site)
     os.environ[REPLAY] = replaying(configuration.name)
     result["aligned"] = aligned(A.aligned(epoch))
     result["expressible"] = expressible(A.expressible(epoch))

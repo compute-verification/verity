@@ -636,3 +636,73 @@ def test_a_boundary_with_a_block_held_is_refused() -> None:
     held = NS(block_id=3, ref_cnt=1, is_null=False)
     with pytest.raises(Refused, match="boundary-unrecordable: 1 blocks are held"):
         API.index(NS(blocks=[NS(block_id=0, ref_cnt=0, is_null=True), held]))
+
+
+BUFFERS = '''
+import torch
+
+
+class UvaBuffer:
+    def __init__(self, size, dtype):
+        self.cpu = torch.zeros(size, dtype=dtype)
+        self.np = self.cpu.numpy()
+        self.uva = self.cpu
+
+
+class UvaBufferPool:
+    def __init__(self, size, dtype, max_concurrency=2):
+        self.max_concurrency = max_concurrency
+        self._uva_bufs = [UvaBuffer(size, dtype) for _ in range(max_concurrency)]
+        self._curr = 0
+
+    def copy_to_uva(self, x):
+        self._curr = (self._curr + 1) % self.max_concurrency
+        buf = self._uva_bufs[self._curr]
+        dst = buf.cpu if isinstance(x, torch.Tensor) else buf.np
+        n = len(x)
+        dst[:n] = x
+        return buf.uva[:n]
+'''
+STAGING_SITES = (
+    H.HookSite(build=BUILD, role="uva-buffer", module="standin_buffers", attribute="UvaBuffer.__init__", kind="pin"),
+    H.HookSite(build=BUILD, role="uva-buffer-pool", module="standin_buffers", attribute="UvaBufferPool.copy_to_uva",
+               kind="pin"))
+STAGING_SERVING = P.Serving.at(BUILD, {BUILD: API}, R.PINS, STAGING_SITES)
+
+
+@pytest.fixture
+def buffers(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
+    """vLLM's staging buffers, in which the device reads the pinned buffer itself (here the buffer is the CPU tensor
+    ``uva`` aliases), on the path as a module imported later, with the staging pin's sites at `BUILD`."""
+    (tmp_path / "standin_buffers.py").write_text(BUFFERS)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(P, "STAGING_DEVICE", "cpu")
+    yield tmp_path
+    sys.modules.pop("standin_buffers", None)
+
+
+def test_the_staging_pin_hands_the_device_a_copy_of_what_vllm_staged(buffers: Path) -> None:
+    disarm = P.arm(AT_BUILD, STAGING_SERVING)
+    try:
+        assert P.armed(STAGING_SERVING) == ("device-staged-inputs",)
+        import standin_buffers  # type: ignore[import-not-found]
+
+        pool = standin_buffers.UvaBufferPool(4, torch.int32, max_concurrency=1)
+        staged = pool.copy_to_uva([5, 6, 7])
+        buf = pool._uva_bufs[0]
+        assert staged.tolist() == [5, 6, 7] and staged.untyped_storage().data_ptr() != buf.cpu.untyped_storage().data_ptr()
+        buf.cpu[:3] = 0
+        assert staged.tolist() == [5, 6, 7]
+        assert pool.copy_to_uva(torch.tensor([9], dtype=torch.int32)).tolist() == [9]
+    finally:
+        disarm()
+    assert P.armed(STAGING_SERVING) == ()
+
+
+def test_a_staging_that_returns_other_than_the_buffers_rows_is_refused(buffers: Path) -> None:
+    (buffers / "standin_buffers.py").write_text(BUFFERS.replace("return buf.uva[:n]", "return buf.cpu[:n]"))
+    import standin_buffers
+
+    with pytest.raises(Refused, match="hook-site-missing: UvaBufferPool.copy_to_uva does not `return buf.uva"):
+        P.arm(AT_BUILD, STAGING_SERVING)
+    assert not hasattr(standin_buffers.UvaBuffer.__init__, "verity_role")

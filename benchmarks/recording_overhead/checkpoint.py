@@ -184,6 +184,23 @@ def write(cfg: Mapping[str, Any], seed: int, out: Path) -> int:
     return total
 
 
+def check(cfg: Mapping[str, Any], out: Path) -> None:
+    """Refuse ``out`` unless its index lists ``cfg``'s tensors and each shard is as long as its tensors make it."""
+    listed = list(tensors(cfg))
+    index = json.loads((out / "model.safetensors.index.json").read_text())["weight_map"]
+    if sorted(index) != sorted(t[0] for t in listed):
+        raise ValueError(f"{out}: its index does not list the configuration's tensors")
+    held: dict[str, int] = {}
+    for t in listed:
+        held[index[t[0]]] = held.get(index[t[0]], 0) + size(t)
+    for shard, data in sorted(held.items()):
+        path = out / shard
+        with path.open("rb") as f:
+            length = int.from_bytes(f.read(8), "little")
+        if path.stat().st_size != 8 + length + data:
+            raise ValueError(f"{path}: {path.stat().st_size} bytes, not the {8 + length + data} its tensors make")
+
+
 def generate(name: str, base: Path, out: Path) -> int:
     """The configuration ``name``'s checkpoint in ``out`` from its base's checkpoint directory ``base``; the bytes of
     weights written. ValueError where ``name``'s checkpoint is not generated, ``base`` is not its base's or the config.json
@@ -207,7 +224,9 @@ def generate(name: str, base: Path, out: Path) -> int:
     for file in COPIED:
         if (base / file).is_file():
             shutil.copyfile(base / file, out / file)
-    return write(json.loads(made), c.checkpoint.source.seed, out)
+    total = write(json.loads(made), c.checkpoint.source.seed, out)
+    check(json.loads(made), out)
+    return total
 
 
 def main(argv: Sequence[str] | None = None) -> int:

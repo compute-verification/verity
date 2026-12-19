@@ -1,4 +1,5 @@
-# Each supported configuration: what is served, all stated.
+# Each supported configuration: what is served, all stated. An entry with `like` states only what differs from the
+# entry it names.
 
 [glm53-fp8-b300-tp8-mtp5]
 card = "b300-sxm-270gb"
@@ -48,149 +49,22 @@ VLLM_USE_FLASHINFER_SAMPLER = "0"
 VLLM_DISABLE_SHARED_EXPERTS_STREAM = "1"
 VLLM_USE_BREAKABLE_CUDAGRAPH = "1"
 
-[glm53-standin-b300-tp1]
-card = "b300-sxm-270gb"
-mode = "default"
+[glm53-7l-fp8-b300-tp1-mtp5]
+like = "glm53-fp8-b300-tp8-mtp5"
 world = 1
-kv_cache_dtype = "fp8"
-capture_sizes = [
-  1, 2, 4, 6, 8, 12, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176,
-  184, 192, 200, 208, 216, 224, 232, 240, 248, 256, 272, 288, 304, 320, 336, 352, 368, 384, 400, 416, 432, 448, 464,
-  480, 496, 512, 528, 544, 560, 576, 592, 608, 624, 640, 656, 672, 688, 704, 720, 736, 752, 768, 784, 800, 816, 832,
-  848, 864, 880, 896, 912, 928, 944, 960, 976, 992, 1008, 1024,
-]
 
-[glm53-standin-b300-tp1.checkpoint]
+[glm53-7l-fp8-b300-tp1-mtp5.checkpoint]
 config_sha512 = "59290bc92622b49fad8076063eb3558d3a7f60a684ea71e7c0705b2ee498e8af3cf5f23b836b80ccafca42128db0595f9d802c268949ddeb71d217c2d15d6c6e"
 base = "glm53-fp8-b300-tp8-mtp5"
 seed = 0
 sizes = { num_hidden_layers = 7, num_attention_heads = 8, num_key_value_heads = 8, intermediate_size = 1536, moe_intermediate_size = 256 }
 
-[glm53-standin-b300-tp1.build]
-vllm = "d9105ea8001e0a6d77a96327d17515bb5791fb36"
-
-[glm53-standin-b300-tp1.build.extensions]
-canonical-dsa-topk = "2a67e2a623abf78ad506f6cd8354a82409f43cb095b10f82b1d8d5881e255bdc6e09152e957f49dffc0226b41af46b3813ab39f3653844bfeb724d2d7bcdfbf0"
-
-[glm53-standin-b300-tp1.build.libraries]
-torch = "2.13.0+cu129"
-flashinfer-python = "0.6.18"
-
-[glm53-standin-b300-tp1.drafting]
-method = "mtp"
-tokens = 5
-
-[glm53-standin-b300-tp1.engine]
-async_scheduling = true
-enable_prefix_caching = true
-max_num_seqs = 1024
-max_num_batched_tokens = 16384
-max_num_scheduled_tokens = 16384
-block_size = 32
-cudagraph_metrics = true
-compilation_config = { mode = "NONE", cudagraph_mode = "PIECEWISE" }
-
-[glm53-standin-b300-tp1.environment]
-VLLM_USE_V2_MODEL_RUNNER = "1"
-VLLM_ENABLE_V1_MULTIPROCESSING = "0"
-VLLM_USE_FLASHINFER_SAMPLER = "0"
-VLLM_DISABLE_SHARED_EXPERTS_STREAM = "1"
-VLLM_USE_BREAKABLE_CUDAGRAPH = "1"
-
-[glm53-standin-b300-tp2]
-card = "b300-sxm-270gb"
-mode = "default"
-world = 2
-kv_cache_dtype = "fp8"
-capture_sizes = [
-  1, 2, 4, 6, 8, 12, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176,
-  184, 192, 200, 208, 216, 224, 232, 240, 248, 256, 272, 288, 304, 320, 336, 352, 368, 384, 400, 416, 432, 448, 464,
-  480, 496, 512, 528, 544, 560, 576, 592, 608, 624, 640, 656, 672, 688, 704, 720, 736, 752, 768, 784, 800, 816, 832,
-  848, 864, 880, 896, 912, 928, 944, 960, 976, 992, 1008, 1024,
-]
-
-[glm53-standin-b300-tp2.checkpoint]
-config_sha512 = "1e3cf23e4b1f262487afbafcfa075e913f7ac0b1147eca4ccf5db9fc54a9a22cc65dfe81ccd88824885e834e68d56b73ec61159b109ac4c2c726cda10bb20ea5"
-base = "glm53-fp8-b300-tp8-mtp5"
-seed = 0
-sizes = { num_hidden_layers = 7, num_attention_heads = 16, num_key_value_heads = 16, intermediate_size = 3072, moe_intermediate_size = 512 }
-
-[glm53-standin-b300-tp2.build]
-vllm = "d9105ea8001e0a6d77a96327d17515bb5791fb36"
-
-[glm53-standin-b300-tp2.build.extensions]
-canonical-dsa-topk = "2a67e2a623abf78ad506f6cd8354a82409f43cb095b10f82b1d8d5881e255bdc6e09152e957f49dffc0226b41af46b3813ab39f3653844bfeb724d2d7bcdfbf0"
-
-[glm53-standin-b300-tp2.build.libraries]
-torch = "2.13.0+cu129"
-flashinfer-python = "0.6.18"
-
-[glm53-standin-b300-tp2.drafting]
-method = "mtp"
-tokens = 5
-
-[glm53-standin-b300-tp2.engine]
-async_scheduling = true
-enable_prefix_caching = true
-max_num_seqs = 1024
-max_num_batched_tokens = 16384
-max_num_scheduled_tokens = 16384
-block_size = 32
-cudagraph_metrics = true
-compilation_config = { mode = "NONE", cudagraph_mode = "PIECEWISE" }
-
-[glm53-standin-b300-tp2.environment]
-VLLM_USE_V2_MODEL_RUNNER = "1"
-VLLM_ENABLE_V1_MULTIPROCESSING = "0"
-VLLM_USE_FLASHINFER_SAMPLER = "0"
-VLLM_DISABLE_SHARED_EXPERTS_STREAM = "1"
-VLLM_USE_BREAKABLE_CUDAGRAPH = "1"
-
-[glm53-standin-b300-tp8]
-card = "b300-sxm-270gb"
-mode = "default"
+[glm53-7l-fp8-b300-tp8-mtp5]
+like = "glm53-fp8-b300-tp8-mtp5"
 world = 8
-kv_cache_dtype = "fp8"
-capture_sizes = [
-  1, 2, 4, 6, 8, 12, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176,
-  184, 192, 200, 208, 216, 224, 232, 240, 248, 256, 272, 288, 304, 320, 336, 352, 368, 384, 400, 416, 432, 448, 464,
-  480, 496, 512, 528, 544, 560, 576, 592, 608, 624, 640, 656, 672, 688, 704, 720, 736, 752, 768, 784, 800, 816, 832,
-  848, 864, 880, 896, 912, 928, 944, 960, 976, 992, 1008, 1024,
-]
 
-[glm53-standin-b300-tp8.checkpoint]
+[glm53-7l-fp8-b300-tp8-mtp5.checkpoint]
 config_sha512 = "1b6e289e474bbb3ff47754165865a7adc402dce35df6aa50d234fb707154c4085eab8307804acbae4c225b190f040ea753950d9fb049a2e565e49be26c6218dc"
 base = "glm53-fp8-b300-tp8-mtp5"
 seed = 0
 sizes = { num_hidden_layers = 7, num_attention_heads = 64, num_key_value_heads = 64, intermediate_size = 12288, moe_intermediate_size = 2048 }
-
-[glm53-standin-b300-tp8.build]
-vllm = "d9105ea8001e0a6d77a96327d17515bb5791fb36"
-
-[glm53-standin-b300-tp8.build.extensions]
-canonical-dsa-topk = "2a67e2a623abf78ad506f6cd8354a82409f43cb095b10f82b1d8d5881e255bdc6e09152e957f49dffc0226b41af46b3813ab39f3653844bfeb724d2d7bcdfbf0"
-
-[glm53-standin-b300-tp8.build.libraries]
-torch = "2.13.0+cu129"
-flashinfer-python = "0.6.18"
-
-[glm53-standin-b300-tp8.drafting]
-method = "mtp"
-tokens = 5
-
-[glm53-standin-b300-tp8.engine]
-async_scheduling = true
-enable_prefix_caching = true
-max_num_seqs = 1024
-max_num_batched_tokens = 16384
-max_num_scheduled_tokens = 16384
-block_size = 32
-cudagraph_metrics = true
-compilation_config = { mode = "NONE", cudagraph_mode = "PIECEWISE" }
-
-[glm53-standin-b300-tp8.environment]
-VLLM_USE_V2_MODEL_RUNNER = "1"
-VLLM_ENABLE_V1_MULTIPROCESSING = "0"
-VLLM_USE_FLASHINFER_SAMPLER = "0"
-VLLM_DISABLE_SHARED_EXPERTS_STREAM = "1"
-VLLM_USE_BREAKABLE_CUDAGRAPH = "1"

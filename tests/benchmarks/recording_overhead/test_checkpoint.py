@@ -1,9 +1,8 @@
-"""The generated configurations: each states the config.json its sizes make and is its base in all else but its ranks,
-each rank holds a rank of the base's blocks, the adapter constructs on it and plans a step, and the generator writes
-the same safetensors from the same seed."""
+"""The configurations whose checkpoint is generated: each states the config.json its sizes make, each rank holds a
+rank of the base's blocks, the adapter constructs on it and plans a step, and the generator writes the same safetensors
+from the same seed."""
 from __future__ import annotations
 
-import dataclasses
 import hashlib
 import importlib.util
 import json
@@ -19,7 +18,6 @@ from verity_vllm.adapter import Adapter
 from verity_vllm.compiler.plan import EMPTY, plan_step
 from verity_vllm.compiler.programs import BLOCKS
 from verity_vllm.configuration import SUPPORTED, Generated, load
-from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT
 from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.model.describe import describe
@@ -41,18 +39,17 @@ def made(name: str) -> bytes:
     return K.config(BASE.read_bytes(), source.sizes)
 
 
-def test_one_two_and_eight_cards() -> None:
-    assert [load(n).world for n in GENERATED] == [1, 2, 8]
+def test_one_and_eight_cards() -> None:
+    assert [load(n).world for n in GENERATED] == [1, 8]
 
 
 @pytest.mark.parametrize("name", GENERATED)
-def test_a_generated_configuration_is_its_base_at_its_ranks(name: str) -> None:
+def test_a_generated_checkpoint_states_the_config_its_sizes_make(name: str) -> None:
     c = load(name)
     assert isinstance(c.checkpoint.source, Generated)
     base = load(c.checkpoint.source.base)
     assert hashlib.sha512(BASE.read_bytes()).hexdigest() == base.checkpoint.config_sha512
     assert hashlib.sha512(made(name)).hexdigest() == c.checkpoint.config_sha512
-    assert dataclasses.replace(c, name=base.name, world=base.world, checkpoint=base.checkpoint) == base
 
 
 @pytest.mark.parametrize("name", GENERATED)
@@ -77,7 +74,6 @@ DECODE = A.Step(step=1, spans=(A.Span(request=0, start=4, length=6), A.Span(requ
 
 @pytest.mark.parametrize("name", GENERATED)
 def test_the_adapter_constructs_and_plans_a_prefill_and_a_decode(tmp_path: Path, name: str) -> None:
-    """At two ranks the fused all-reduce norm has no capture on the card, which eight ranks have."""
     c, data = load(name), made(name)
     (tmp_path / "config.json").write_bytes(data)
     Adapter(c, tmp_path / "store", tmp_path, Engine, 1 << 20, DEFAULT)
@@ -86,10 +82,6 @@ def test_the_adapter_constructs_and_plans_a_prefill_and_a_decode(tmp_path: Path,
         # every FP8 weight written is one the adapter registers, but the indexer's wk, which vLLM dequantizes at load
         fp8 = sum(math.prod(s) for n, t, s in K.tensors(json.loads(data)) if t == "F8_E4M3" and ".indexer.wk." not in n)
         assert fp8 == sum(r.leaves for r in dispatch.registered if r.leaf_bits == 8 and not r.parameter.endswith("_scale_inv"))
-    if c.world == 2:
-        with pytest.raises(Refused, match="kernel-missing: fused all-reduce norm of 8 rows of 6144 over 2 ranks"):
-            plan_step(dispatch, REQUESTS, PREFILL, 0, EMPTY)
-        return
     first, state = plan_step(dispatch, REQUESTS, PREFILL, 0, EMPTY)
     second, _ = plan_step(dispatch, REQUESTS, DECODE, 0, state)
     assert len(first.launches) == len(second.launches) == c.world
