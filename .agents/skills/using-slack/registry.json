@@ -469,7 +469,6 @@
         "benchmarks/memory/",
         "benchmarks/poub_session/",
         "benchmarks/pous/",
-        "benchmarks/property_redteam/",
         "calibration/rate_squaring/",
         "benchmarks/vllm_encoded/",
         "benchmarks/word_codec/",

@@ -145,8 +145,6 @@
   "benchmarks/pouw/served_zk/of_record_lean.py": 1,
   "benchmarks/pouw/served_zk/served_commit_run.py": 1,
   "benchmarks/pouw/served_zk/statement_torch.py": 1,
-  "benchmarks/property_redteam/demo.py": 1,
-  "benchmarks/property_redteam/squaring.py": 1,
   "benchmarks/spot_figures/cards.py": 1,
   "benchmarks/spot_figures/figure1.py": 1,
   "benchmarks/verifier_cost/ledger_replay/replays.py": 1,

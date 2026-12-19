@@ -51,7 +51,6 @@
 | `kv_filler/` | — | the filler top-up beside vLLM serving, and its cost to inference | `bench.py` |
 | `word_codec/` | — | the store's Sloth codecs: reference, CUDA kernel and benchmark | `verity bench word_codec` |
 | `codec_tensor/` | — | PoUB's receipts and tree on the GPU, and the tensor-core wide-word codec | `verity bench codec_tensor` |
-| `property_redteam/` | — | attacks on the stacking property and the gate model's counts | `demo.py` |
 | `../calibration/rate_squaring/` | memory-accounting | squaring rates modulo the codec's primes on the GPU and host IFMA | `verity calibrate rate_squaring` |
 | `ppl/` | compute-accounting | the perplexity an intervention on served matmuls or attention costs | `verity bench ppl` |
 | `../calibration/f32_exhaustive/` | — | correctly rounded f32 primitives against MPFR on all 2^32 words | `verity calibrate f32_exhaustive` |
