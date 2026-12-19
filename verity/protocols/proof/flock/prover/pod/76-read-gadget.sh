@@ -40,9 +40,9 @@ L=$FW/cache/pc-read-gadget; mkdir -p $L || exit 1
 unset CARGO_TARGET_DIR
 { lscpu | grep -E 'Model name|^CPU\(s\)'; echo "pinned=$RG_PINNED rayon=$RAYON_NUM_THREADS slices=${SLICES:-} slice_wait_s=${SLICE_WAIT_S:-}"
   free -g | head -2; cat /proc/loadavg; } > $O/host.txt 2>&1
-python3 benchmarks/proof_throughput/gemm_slowdown.py sample --pgid $(ps -o pgid= $$ | tr -d ' ') --out $O/others_cores.txt --every 10 &
+python3 unplaced/proof_throughput/gemm_slowdown.py sample --pgid $(ps -o pgid= $$ | tr -d ' ') --out $O/others_cores.txt --every 10 &
 SAMPLER=$!
-python3 benchmarks/proof_throughput/gemm_hill.py cores --cpus $RG_PINNED --out $O/slice_cores.tsv --every 10 &
+python3 unplaced/proof_throughput/gemm_hill.py cores --cpus $RG_PINNED --out $O/slice_cores.tsv --every 10 &
 CORES=$!
 trap 'kill $SAMPLER $CORES 2>/dev/null; rm -rf $S' EXIT
 [ -x /usr/bin/time ] || { apt-get install -y -qq time >/dev/null 2>&1 || { apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq time >/dev/null 2>&1; }; }
@@ -85,7 +85,7 @@ B=$BIN/flock-circuit; sha256sum $B | tee $O/binary.sha256
 UV=$(command -v uv || echo $HOME/.local/bin/uv)
 [ -x $UV ] || { curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null 2>&1; UV=$HOME/.local/bin/uv; }
 [ -x $W/py/bin/python ] || { $UV venv -q --python 3.12 $W/py && $UV pip install -q --python $W/py/bin/python numpy blake3; } || exit 1
-export PATH=$W/py/bin:$PATH PYTHONPATH=$REPO:$REPO/benchmarks/numerical/python:$REPO/verity/protocols/proof/flock/prover/python:$REPO/adapters/vllm:$REPO/adapters/torch
+export PATH=$W/py/bin:$PATH PYTHONPATH=$REPO:$REPO/unplaced/numerical/python:$REPO/verity/protocols/proof/flock/prover/python:$REPO/adapters/vllm:$REPO/adapters/torch
 CHALLENGER_PY=python3
 challenger_built || exit 1
 G="python3 verity/protocols/proof/flock/prover/pod/read_gadget.py"

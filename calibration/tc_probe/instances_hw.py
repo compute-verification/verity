@@ -26,8 +26,8 @@ to run the same words through another architecture's instruction of the same sha
     bench-instances-fp8-hopper/v1/vu-k1536-fp8-hopper     FP8_HOPPER_WGMMA (sm90.wgmma.m64n8k32.e4m3)  4,096 inputs x 48 E4M3 steps from
                                                                        seed 20260922, HOPPER_E4M3_K32 accumulators, bare FP32 word
 
-``bench-instances/v1`` is loaded from ``--root`` (the built arrays; ``python -m verity_numerical.bench.instances build``) after every
-array's sha256 is checked against the pinned ``--manifest`` (default the repository's ``benchmarks/numerical/bench-instances/v1/manifest.json``);
+``bench-instances/v1`` is loaded from ``--root`` (the built arrays; ``python calibration/tc_probe/instances.py build``) after every
+array's sha256 is checked against the pinned ``--manifest`` (default ``bench-instances/v1/manifest.json`` beside this file);
 the manifest's own sha256 is the recorded ``manifest_sha256``.  The synthetic sets have no files: their ``manifest_sha256`` is
 ``instances_digest(n)`` (a digest of the recipe: relation, seed, n, K), as the chain benches record it.
 
@@ -152,7 +152,7 @@ def load_bench_instances(tier: str, root: Path | None, manifest_path: Path, lo: 
     """``bench-instances/v1`` tier from the built arrays under ``root`` (committed files may also be read from the manifest's own
     directory), every array digest-checked against the pinned manifest first."""
 
-    from verity_numerical.bench import instances as I
+    import instances as I
 
     manifest = json.loads(manifest_path.read_text())
     if manifest["dataset"] != BENCH_INSTANCES or tier not in manifest["tiers"]:
@@ -165,7 +165,7 @@ def load_bench_instances(tier: str, root: Path | None, manifest_path: Path, lo: 
         cands = [root / name] + ([manifest_path.parent / name] if rec["committed"] else [])
         p = next((c for c in cands if c.is_file()), None)
         if p is None:
-            raise FileNotFoundError(f"{name} not found under {root} (built arrays: python -m verity_numerical.bench.instances build --out {root})")
+            raise FileNotFoundError(f"{name} not found under {root} (built arrays: python calibration/tc_probe/instances.py build --out {root})")
         if _sha256(p) != rec["sha256"]:
             bad.append(name)
         where[name] = p
@@ -383,7 +383,7 @@ def load_instances(spec: str, args: argparse.Namespace) -> ProbeInputSet:
         lo, hi = int(lo_s), int(hi_s)
     only = [int(t) for t in args.only_ids.split(",") if t] if args.only_ids else None
     if dataset == BENCH_INSTANCES:
-        manifest = Path(args.manifest) if args.manifest else REPO / "benchmarks" / "numerical" / "bench-instances" / "v1" / "manifest.json"
+        manifest = Path(args.manifest) if args.manifest else Path(__file__).resolve().parent / "bench-instances" / "v1" / "manifest.json"
         return load_bench_instances(tier, Path(args.root) if args.root else None, manifest, lo, hi, only)
     if spec in SYNTHETIC:
         return load_synthetic(SYNTHETIC[spec], lo, hi, only, procs=args.procs)
@@ -552,7 +552,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--instances", required=True, metavar="DATASET/TIER", help=", ".join(DATASETS))
     ap.add_argument("--instruction", default=None, help="instruction id (default: the set's target's; see tc_probe.INSTRUCTIONS)")
     ap.add_argument("--root", default=None, help="bench-instances/v1 directory holding the built arrays (default: the manifest's directory)")
-    ap.add_argument("--manifest", default=None, help="the pinned bench-instances/v1 manifest (default benchmarks/numerical/bench-instances/v1/manifest.json)")
+    ap.add_argument("--manifest", default=None, help="the pinned bench-instances/v1 manifest (default calibration/tc_probe/bench-instances/v1/manifest.json)")
     ap.add_argument("--range", default=None, metavar="LO:HI", help="instance ids [LO, HI) (default: the whole tier)")
     ap.add_argument("--only-ids", default=None, metavar="ID,ID,...", help="re-run these instances alone")
     ap.add_argument("--repeat", type=int, default=1, help="run the replay this many times and count words that differ between repetitions")

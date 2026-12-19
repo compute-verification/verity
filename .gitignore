@@ -98,7 +98,7 @@ tests/verity/protocols/accounting/network/verifier/fixtures/cache_step_vectors.j
 tests/verity/protocols/accounting/network/verifier/fixtures/replay_step_vectors.json
 fixtures/lean-vectors
 verity/circuits/silicon/captures/autoproof-probe-vectors.json
-tests/benchmarks/numerical/checker/fixtures/typed-obligation-v0/stage2--qkv-proj-decode-0-k1536.json
+tests/unplaced/numerical/checker/fixtures/typed-obligation-v0/stage2--qkv-proj-decode-0-k1536.json
 adapters/vllm/data/logs/m1.jsonl.gz
 adapters/vllm/data/logs/m6/log.jsonl.gz
 tests/adapters/vllm/tests/circuits/data/topp_split_fixture/fixture.npz

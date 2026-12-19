@@ -16,7 +16,7 @@
 # toolkit path reproduces the cubins, and so does one after a source or a header only moved (ship_nvcc.sh's header).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-. "$HERE/../../../../../../../../benchmarks/kernels/ship.sh"
+. "$HERE/../../../../../../../../unplaced/kernels/ship.sh"
 OUT=${1:-${OUT:?usage: build.sh OUT}}
 if [ -z "${ARCH:-}" ]; then
   ROOT=$(cd "$HERE/../../../../../../../.." && pwd)

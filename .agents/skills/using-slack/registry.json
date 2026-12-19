@@ -127,7 +127,7 @@
         "benchmarks/memory/",
         "verity/protocols/run/verifier/live_challenger/",
         "benchmarks/verifier_cost/",
-        "benchmarks/proof_throughput/",
+        "unplaced/proof_throughput/",
         "calibration/sampling_plan/",
         "benchmarks/route_capture/",
         "benchmarks/spot_proved/",
@@ -236,7 +236,6 @@
       "linear": "CIR",
       "owns": [
         "adapters/",
-        "benchmarks/served_units/",
         "benchmarks/served_commit/",
         "benchmarks/compile_cost/",
         "benchmarks/fold_widths/",
@@ -303,7 +302,7 @@
         "verity/protocols/accounting/compute/pouw/prover/clear/",
         "calibration/machine_model/",
         "verity/protocols/accounting/compute/pouw/verifier/receipts/",
-        "benchmarks/numerical/",
+        "unplaced/numerical/",
         "calibration/perplexity/",
         ".agents/skills/kernel-engineering/",
         "verity/protocols/accounting/compute/pouw/prover/kernels/pouw_cuda/",
@@ -317,7 +316,7 @@
         "adapters/torch/verity_torch/pouw/pearl_c/screen.py",
         "adapters/torch/verity_torch/pouw/pearl_c/screen_kernels.py",
         "adapters/torch/verity_torch/pouw/pearl_c/whole.py",
-        "benchmarks/numerical/bench-instances/",
+        "calibration/tc_probe/bench-instances/",
         "calibration/census/",
         "security/Definitions/Pouw/CoinFlow.lean",
         "security/Definitions/Pouw/Filler.lean",
@@ -896,7 +895,7 @@
       "usergroup": "S0CAYGG5BDW",
       "linear": "HASH",
       "owns": [
-        "benchmarks/kernels/"
+        "unplaced/kernels/"
       ],
       "branch_suffixes": [
         "15ad",

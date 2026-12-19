@@ -115,7 +115,7 @@ def test_chip_with_no_toolkit_given_is_refused_in_one_line_before_anything_is_bu
     done = chip(tmp_path, CARD="rtx-pro-6000", **env)
     assert (done.returncode, done.stdout) == (3, "")
     assert done.stderr == ("REFUSED: chip: no CUDA toolkit given: set CUDA_HOME to its directory (the machine's own: "
-                           "python3 benchmarks/kernels/machine.py toolkit)\n")
+                           "python3 unplaced/kernels/machine.py toolkit)\n")
     assert not list((tmp_path / "out").iterdir())
 
 

@@ -24,9 +24,9 @@ sq() {
 set -x
 export O=${RESEARCH_RUN_DIR:?}/out; mkdir -p "$O"
 [ -n "${CARD:-}" ] || { echo "sq: CARD is not given: the short name of the card's file under calibration/hardware/cards" >&2; exit 3; }
-CARD_ARCH=$(python3 benchmarks/kernels/machine.py card-arch "$CARD") || exit 3
-GENCODE=$(python3 benchmarks/kernels/machine.py gencode "$CARD_ARCH") || exit 3
-CUDA_HOME=$(python3 benchmarks/kernels/machine.py toolkit 13.0) || exit 3
+CARD_ARCH=$(python3 unplaced/kernels/machine.py card-arch "$CARD") || exit 3
+GENCODE=$(python3 unplaced/kernels/machine.py gencode "$CARD_ARCH") || exit 3
+CUDA_HOME=$(python3 unplaced/kernels/machine.py toolkit 13.0) || exit 3
 export PATH=$CUDA_HOME/bin:$PATH
 export D=calibration/rate_squaring
 export B; B=$(mktemp -d /tmp/rate-squaring.XXXXXX); trap 'rm -rf "$B"' EXIT

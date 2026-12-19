@@ -17,7 +17,7 @@ export LEAN_ABORT_ON_PANIC=1  # one_stage/settings.py's ABORT_ON_PANIC: a Lean p
 export HZ_CONFIGS=zk-sessions HZ_MEM_GB=${ZS_MEM_GB:-32}
 [ -n "${ZS_CACHE:-}" ] && export HZ_CACHE=$ZS_CACHE
 source benchmarks/pouw/hidden_zk/job.sh
-export PYTHONPATH=$SRC:$SRC/verity/protocols/proof/flock/prover/python:$SRC/adapters/vllm:$SRC/adapters/torch:$SRC/benchmarks/numerical/python
+export PYTHONPATH=$SRC:$SRC/verity/protocols/proof/flock/prover/python:$SRC/adapters/vllm:$SRC/adapters/torch:$SRC/unplaced/numerical/python
 STATEMENT=verity/flock-circuit+seed-injection
 setup
 FIX=$OUT/fixture

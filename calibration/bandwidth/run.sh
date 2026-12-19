@@ -50,7 +50,7 @@ if [ "${1:-}" = leased ]; then
   NAME=$(nvidia-smi -i "$UUID" --query-gpu=name --format=csv,noheader | head -1)
   nvidia-smi -i "$UUID" --query-gpu=index,uuid,name,pci.bus_id,clocks.sm,clocks.max.sm,clocks.mem,power.draw,temperature.gpu \
     --format=csv > "$O/gpu.txt"
-  HAS=$(python3 ../../benchmarks/kernels/machine.py arch "$NAME" 2>&1) || { echo "REFUSED: GPU $UUID is '$NAME': $HAS"; exit 3; }
+  HAS=$(python3 ../../unplaced/kernels/machine.py arch "$NAME" 2>&1) || { echo "REFUSED: GPU $UUID is '$NAME': $HAS"; exit 3; }
   [ "$HAS" = "$ARCH" ] || { echo "REFUSED: GPU $UUID is '$NAME', whose card file states $HAS, not the $ARCH of CARD=$CARD that bwchip is built for"; exit 3; }
   rc=0
   "$S/bwchip" --out "$O" --ptx "$S/ptx" ${ONLY:+--only "$ONLY"} > /dev/null || rc=$?
@@ -65,9 +65,9 @@ if [ "${1:-}" = leased ]; then
 fi
 
 CUDA=${CUDA:-${CUDA_HOME:-}}
-[ -n "$CUDA" ] || { echo "REFUSED: chip: no CUDA toolkit given: set CUDA_HOME to its directory (the machine's own: python3 benchmarks/kernels/machine.py toolkit)" >&2; exit 3; }
+[ -n "$CUDA" ] || { echo "REFUSED: chip: no CUDA toolkit given: set CUDA_HOME to its directory (the machine's own: python3 unplaced/kernels/machine.py toolkit)" >&2; exit 3; }
 [ -n "${CARD:-}" ] || { echo "REFUSED: chip: CARD is not given: the short name of the card's file under calibration/hardware/cards" >&2; exit 3; }
-ARCH=$(python3 ../../benchmarks/kernels/machine.py card-arch "$CARD") || exit 3
+ARCH=$(python3 ../../unplaced/kernels/machine.py card-arch "$CARD") || exit 3
 export CARD ARCH
 S=$(mktemp -d); trap 'rm -rf "$S"' EXIT
 # Built for the plain architecture, the card's `arch` without its `a` suffix (sm_120 on an RTX PRO 6000, sm_90 on Hopper),
@@ -123,9 +123,9 @@ set -uxo pipefail
 export O=${OUT:?run under research run}; mkdir -p "$O"
 BW=$PWD/calibration/bandwidth
 export B=$(mktemp -d /tmp/bwwrite.XXXXXX); trap 'rm -rf "$B"' EXIT
-NVCC=${NVCC:-$(python3 benchmarks/kernels/machine.py toolkit 13.0)/bin/nvcc} || { echo 3 > "$O/rc.txt"; exit 3; }
+NVCC=${NVCC:-$(python3 unplaced/kernels/machine.py toolkit 13.0)/bin/nvcc} || { echo 3 > "$O/rc.txt"; exit 3; }
 [ -n "${CARD:-}" ] || { echo "write_gpu: CARD is not given: the short name of the card's file under calibration/hardware/cards" >&2; echo 3 > "$O/rc.txt"; exit 3; }
-ARCH=$(python3 benchmarks/kernels/machine.py card-arch "$CARD") || { echo 3 > "$O/rc.txt"; exit 3; }
+ARCH=$(python3 unplaced/kernels/machine.py card-arch "$CARD") || { echo 3 > "$O/rc.txt"; exit 3; }
 # Built for the plain architecture, the card's `arch` without its `a` suffix (sm_120 on an RTX PRO 6000, sm_90 on Hopper),
 # on purpose: every record cited was built so, and the `a` target's build is other bytes (compile-only, both ways, toolkit
 # 13.0: r20261118-083832-a37a).

@@ -39,7 +39,7 @@ while [ $# -gt 0 ]; do
     *) break ;;
   esac
 done
-CUDA_HOME=$(python3 "$D/../../benchmarks/kernels/machine.py" toolkit 13.0) \
+CUDA_HOME=$(python3 "$D/../../unplaced/kernels/machine.py" toolkit 13.0) \
   || { echo "tensor_duty: no CUDA 13.0 (machine.py, above)" >&2; exit 2; }
 export PATH=$CUDA_HOME/bin:$PATH CUDA_MODULE_LOADING=EAGER
 export ARMS=${ARMS:-wg_s8 wg_e4m3 sync_s8} FILLS=${FILLS:-idle alu} SECS=${SECS:-1.2} WARM_S=${WARM_S:-20}

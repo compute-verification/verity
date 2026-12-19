@@ -1168,7 +1168,7 @@ def _eval_zero_alternatives(args: tuple[np.ndarray, np.ndarray, np.ndarray]) -> 
     """For zero accumulators: the word the source-close evaluator gives when the zero is carried at exponent -126 / -127 instead of
     E_ZERO (the two arrays returned).  Elements with a nonzero accumulator get the ordinary result in both."""
 
-    from verity_numerical.reference import hawkeye_close as H
+    import hawkeye_close as H
 
     A, Bt, C = args
     n, M, _ = A.shape
@@ -1400,7 +1400,7 @@ def replay_instances(probe: Probe, root: Path, manifest_path: Path | None = None
     epilogue is not a tensor-core operation), with ``vu-k1536.y.u16``.  Before anything runs, every array's sha256 is checked
     against ``manifest_path`` (default ``<root>/manifest.json``): a replay of arrays other than the pinned ones is refused."""
 
-    from verity_numerical.bench import instances as I
+    import instances as I
 
     from verity.circuits.silicon.cast import f32_to_bf16_word
 

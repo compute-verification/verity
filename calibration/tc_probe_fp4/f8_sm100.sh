@@ -14,7 +14,7 @@ OUT=${OUT:?OUT names the output directory}
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 export PYTHONPATH="$(cd "$HERE/../.." && pwd)" PYTHONDONTWRITEBYTECODE=1
 PY=${PYTHON:-python3}
-MACHINE="$PYTHONPATH/benchmarks/kernels/machine.py"
+MACHINE="$PYTHONPATH/unplaced/kernels/machine.py"
 
 if [ "${1:-}" = eval ]; then
   SCR=${2:?f8_sm100.sh eval SCRATCH}

@@ -113,7 +113,7 @@ CUDA = re.compile(r"(?<![\w.-])(?:/usr/local/cuda|/opt/cuda)"
                   r"|site-packages/nvidia/cu\d")
 #: the machine record's reader and the toolkit fetcher it points at: where a toolkit's directory is written down
 KIT = ("benchmarks/harness/verity_bench/kit.py", "benchmarks/harness/verity_bench/kit_report.py",
-       "benchmarks/kernels/machine.py", "verity/protocols/proof/flock/prover/pod/cuda-13.3.sh")
+       "unplaced/kernels/machine.py", "verity/protocols/proof/flock/prover/pod/cuda-13.3.sh")
 #: where a class of `verity.hooks` can be named, the first that holds a path; `verity` is the rest of `verity/`
 AREAS = (("adapter", "adapters/"),
          ("compute", "verity/protocols/accounting/compute/"),
@@ -194,7 +194,7 @@ SECOND = {
 }
 CEILINGS = ("lean_old_names", "second_descriptions")
 TOOLKIT = ("the machine's record of its toolkits, read by one function: `verity_bench.kit.toolkit(version)` "
-           "(`benchmarks/kernels/machine.py toolkit 13.0` from a shell); under `verity/` and `adapters/` a script takes "
+           "(`unplaced/kernels/machine.py toolkit 13.0` from a shell); under `verity/` and `adapters/` a script takes "
            "`CUDA_HOME` as given and refuses without it")
 #: {ratchet: the interface its offenders go through}
 INTERFACE = {
@@ -205,7 +205,7 @@ INTERFACE = {
                           "field or a port of its `Scheme`",
     "toolkit_paths": TOOLKIT,
     "card_names_in_code": "`verity.site.device.load_card` and the card, node and architecture files under `calibration/hardware/` "
-                          "(from a shell: `benchmarks/kernels/machine.py arch CARD`, then `gencode ARCH`)",
+                          "(from a shell: `unplaced/kernels/machine.py arch CARD`, then `gencode ARCH`)",
     "lean_reexports": "the core's own name (`Verity.X`, `Hash.X`), read where it is defined",
     "lean_old_names": "the core's own name (`Hash.Msg`, `Hash.Collision`, `Verity.Game`, `Verity.Scheme`, the core's "
                       "partition)",
@@ -559,7 +559,7 @@ def _flagged(ratchet: str, files: dict[str, str]) -> dict[str, int]:
      "from verity.protocols.accounting import scheme\nfrom verity.protocols.run import schemes\n", 0),
     ("scheme_package_imports", "verity/a.py", "from verity.protocols.accounting.compute import pouw\n", 0),
     ("toolkit_paths", "benchmarks/run.sh", "export PATH=/usr/local/cuda/bin:$PATH\n", 1),
-    ("toolkit_paths", "benchmarks/run.sh", 'nvcc="$(python3 benchmarks/kernels/machine.py toolkit 13.0)/bin/nvcc"\n', 0),
+    ("toolkit_paths", "benchmarks/run.sh", 'nvcc="$(python3 unplaced/kernels/machine.py toolkit 13.0)/bin/nvcc"\n', 0),
     ("toolkit_paths", "benchmarks/run.sh", "export CUDA_HOME=/workspace/jobs/cuda-12.9\nT=$ROOT/cuda-$V\n", 2),
     ("toolkit_paths", "benchmarks/run.sh", "bash pod/cuda-13.3.sh\nP=$VENV/lib/site-packages/nvidia/cu13\n", 1),
     ("toolkit_paths", f"{HARDWARE}nodes/x.toml", 'toolkit = "/usr/local/cuda-13.0"\n', 0),
@@ -572,8 +572,8 @@ def _flagged(ratchet: str, files: dict[str, str]) -> dict[str, int]:
      'nvcc -gencode arch=compute_120a,code=sm_120a x.cu\ncase $A in sm_90a) F=sm90 ;; esac\n[ "$ARCH" = sm_100a ] || exit 2\n', 3),
     ("card_names_in_code", "benchmarks/run.sh", 'case $name in "NVIDIA H100"*|"NVIDIA H200"*) ;; esac\nG="RTX PRO 6000 Blackwell"\n', 2),
     ("card_names_in_code", "benchmarks/run.sh",
-     '# an H100 only: sm_90a\nA=$(python3 benchmarks/kernels/machine.py arch h100-sxm-80gb)\n'
-     'G=$(python3 benchmarks/kernels/machine.py gencode "$A")\nnvcc $G pearl_c_sm90/sm90_wgmma.cu\n', 0),
+     '# an H100 only: sm_90a\nA=$(python3 unplaced/kernels/machine.py arch h100-sxm-80gb)\n'
+     'G=$(python3 unplaced/kernels/machine.py gencode "$A")\nnvcc $G pearl_c_sm90/sm90_wgmma.cu\n', 0),
     ("card_names_in_code", "benchmarks/cards/run.sh", "nvcc -gencode arch=compute_90a,code=sm_90a x.cu\n", 0),
     ("card_names_in_code", "benchmarks/run.sh",
      'FLAGS=(-gencode "arch=compute_$SM,code=sm_$SM")\nOUT=${1:-/tmp/pearl-c-sm120-ship}\nS=pearl-c-h100-v1-h3\n', 1),

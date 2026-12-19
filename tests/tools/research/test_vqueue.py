@@ -1720,7 +1720,7 @@ def test_decide_reads_no_clock_files_or_randomness(monkeypatch):
 
 # ---- the red team's cases ----------------------------------------------------------------------------------------------------
 
-HAWKEYE = "tests/benchmarks/numerical/reference/test_hawkeye_close.py"
+HAWKEYE = "tests/calibration/tc_probe/test_hawkeye_close.py"
 
 
 #: a tree's member that stands for the records a records commit regenerated (`Play`)
