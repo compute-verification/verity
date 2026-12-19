@@ -85,6 +85,20 @@ def test_an_unknown_name_an_unknown_split_and_a_changed_byte_are_refused_by_name
                                                       f"{digest}; fetch it again with `research data fetch-fixtures r.jsonl`")
 
 
+def test_a_gzipped_jsonl_and_a_bare_json_array_read_as_their_records(monkeypatch, tmp_path):
+    import gzip
+
+    (tmp_path / "d.jsonl.gz").write_bytes(gzip.compress(b'{"text": "a"}\n{"text": "b"}\n'))
+    (tmp_path / "l.json").write_bytes(b'["a", "", "b"]')
+    held = {f: hashlib.sha256((tmp_path / f).read_bytes()).hexdigest() for f in ("d.jsonl.gz", "l.json")}
+    _define(monkeypatch, tmp_path,
+            d=f'kind = "text"\n[recorded]\nsource = "art:00"\npath = "d.jsonl.gz"\nsha256 = "{held["d.jsonl.gz"]}"\n'
+              'format = "jsonl.gz"\n',
+            l=f'kind = "text"\n[recorded]\nsource = "art:00"\npath = "l.json"\nsha256 = "{held["l.json"]}"\nformat = "json"\n')
+    assert list(D.open("d")) == [{"text": "a"}, {"text": "b"}] and D.open("d").identity.endswith(":jsonl.gz")
+    assert list(D.open("l")) == ["a", "", "b"] and D.open("l").identity == f"recorded:sha256={held['l.json']}:json"
+
+
 def test_the_recorded_workload_reads_as_its_requests():
     """Through the fixture's fetch: the runner fetches the file, an entry of artifacts.json under the suite's inputs."""
     ds = D.open("qwen05_32x16_1req")
@@ -119,3 +133,46 @@ def test_a_timed_view_pairs_each_record_with_its_time_and_is_timed_once(monkeypa
         with pytest.raises(D.Refused) as e:
             again.timed("at-once")
         assert (e.value.name, str(e.value)) == ("timed-twice", f"{again.identity} is timed already: time the dataset it was timed from")
+
+
+TOKENS = """kind = "completion-requests"
+[generated]
+generator = "token-requests"
+version = 1
+seed = {seed}
+[generated.parameters]
+count = 6
+token_ids = [5, 9]
+prompt_tokens = [{prompt}]
+output_tokens = [2, 4]
+sampling = {{ temperature = 0.5, top_p = 0.9 }}
+"""
+
+
+def test_token_requests_draw_lengths_and_ids_in_their_ranges_from_the_seed(monkeypatch, tmp_path):
+    _define(monkeypatch, tmp_path, a=TOKENS.format(seed=1, prompt="3, 7"), b=TOKENS.format(seed=2, prompt="3, 7"),
+            bad=TOKENS.format(seed=1, prompt="7, 3"))
+    records = list(D.open("a"))
+    assert records == list(D.open("a")) and records != list(D.open("b")) and len(records) == 6
+    for r in records:
+        assert set(r) == {"prompt", "max_tokens", "seed", "temperature", "top_p"} and (r["temperature"], r["top_p"]) == (0.5, 0.9)
+        assert 3 <= len(r["prompt"]) <= 7 and set(r["prompt"]) <= set(range(5, 9)) and 2 <= r["max_tokens"] <= 4
+    assert len({len(r["prompt"]) for r in records}) > 1
+    with pytest.raises(ValueError, match="prompt_tokens \\[7, 3\\]"):
+        list(D.open("bad"))
+
+
+def test_the_smallest_glm53_load_is_one_greedy_request_of_eight_ids_and_two_outputs():
+    ds = D.open("glm53_requests_1_8_2")
+    [record] = list(ds)
+    assert ds.kind == "completion-requests" and ds.identity.startswith("generated:token-requests/v1:seed=0:")
+    assert (len(record["prompt"]), record["max_tokens"], record["temperature"], record["ignore_eos"]) == (8, 2, 0.0, True)
+    assert all(0 <= t < 154820 for t in record["prompt"])
+
+
+def test_a_generated_table_given_in_place_reads_as_the_definition_holding_it():
+    import tomllib
+
+    d = tomllib.loads((D.DEFINITIONS / "glm53_requests_1_8_2.toml").read_text())
+    ds = D.generated(d["kind"], d["generated"])
+    assert (ds.kind, ds.identity, list(ds)) == (lambda n: (n.kind, n.identity, list(n)))(D.open("glm53_requests_1_8_2"))

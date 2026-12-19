@@ -15,14 +15,13 @@ from .attention import (
     BatchedLinear,
     FusedQ,
     NormRope,
-    RaggedAttention,
     SparseMla,
     SparseMlaIndexer,
 )
 from .collectives import AllGather, AllReduce, AllReduceRmsNorm
 from .kernel import Kernel
 from .moe import PersistentLinear, Router, RoutedExperts, SharedExperts, Tile, TritonExperts
-from .sampling import GumbelSample, Stage, Verify
+from .sampling import DraftInputs, DraftPositions, Gather, GumbelSample, Stage, Verify
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -77,7 +76,7 @@ BF16, FP8_BLOCK, FP8, KV_BF16 = "bfloat16", "fp8_block128", "fp8", "bf16"
 BF16_LINEAR = S.cublas_linear(HopperBF16WgmmaDot16)
 ALL_REDUCE_RMSNORM = AllReduceRmsNorm(add_norm=S.ADD_RMSNORM_CUDA)
 BATCHED_W_UK_T = BatchedLinear(batched=cublas_bf16.BatchedGemmWord, dot=HopperBF16WgmmaDot16, parameter="W_UK_T")
-BATCHED_W_UV = BatchedLinear(batched=cublas_bf16.BatchedGemmWord, dot=HopperBF16WgmmaDot16, parameter="W_UV")
+BATCHED_W_UV = BatchedLinear(batched=cublas_bf16.BatchedGemmWord, dot=HopperBF16WgmmaDot16, parameter="W_UV", into=True)
 
 NO_GQA_CIRCUIT = NoKernel(why="FlashAttention's per-row statics have no circuit in this package")
 NO_NEOX_RECORDING = NoKernel(why="`_C.rotary_embedding`'s NeoX instantiation (`attention.Rotary`) has no difftest at this "
@@ -197,7 +196,9 @@ def _shared(mode: Mode) -> dict[OperationKey, Kernel | NoKernel]:
             ("activation", SILU_AND_MUL): S.SILU_MUL, ("add", BF16): S.ADD, ("all_reduce", BF16): AllReduce(),
             ("all_gather", BF16): AllGather(), ("draft_norm", BF16): S.DRAFT_NORM, ("sample", "greedy"): GREEDY_SAMPLE,
             ("sample", "seeded"): NO_SEEDED_SAMPLER, ("draft_select", "greedy"): S.DRAFT_SELECT,
-            ("accept", "greedy"): GREEDY_VERIFY, ("accept", "seeded"): NO_SEEDED_SAMPLER, ("rope", BF16): NO_NEOX_RECORDING,
+            ("accept", "greedy"): GREEDY_VERIFY,
+            ("rows", BF16): Gather(), ("rows", "int32"): Gather(), ("draft_positions", "int64"): DraftPositions(),
+            ("draft_inputs", BF16): DraftInputs(), ("accept", "seeded"): NO_SEEDED_SAMPLER, ("rope", BF16): NO_NEOX_RECORDING,
             ("attention", KV_BF16): NO_GQA_CIRCUIT, ("attention", FP8): NO_GQA_CIRCUIT}
 
 
@@ -208,8 +209,8 @@ def _blackwell_datacenter(arch: str) -> tuple[Table, ...]:
         ("all_reduce_rmsnorm", BF16): ALL_REDUCE_RMSNORM, ("batched_linear", BF16): BATCHED_W_UK_T,
         ("norm_rope", FP8): NormRope(), ("query", FP8): FusedQ(),
         ("indexer", FP8): SparseMlaIndexer(logits=dsa.DsaMqaLogitsBlackwell),
-        ("sparse_mla", FP8): SparseMla(linear=S.MXF8_LINEAR, batched=BATCHED_W_UV, kv_dot=BlackwellE4m3QmmaDot32,
-                                       ragged=RaggedAttention(dot=HopperBF16WgmmaDot16)),
+        ("sparse_mla", FP8): SparseMla(batched=BATCHED_W_UV, kv_dot=BlackwellE4m3QmmaDot32, linear=S.MXF8_LINEAR,
+                                       dot=HopperBF16WgmmaDot16),
         ("router", BF16): Router(tier="sm100f", dot=HopperBF16WgmmaDot16), ("routed_experts", FP8_BLOCK): RoutedExperts(),
         ("routed_experts", BF16): NoKernel(why="no capture of the bf16 fused_moe_kernel admits a Definition"),
         ("shared_experts", FP8_BLOCK): SharedExperts(linear=S.MXF8_LINEAR, activation=S.SILU_MUL),
@@ -272,6 +273,13 @@ def _rows(tables: Sequence[Table]) -> tuple[Choice, ...]:
                  for arch, mode, given, rest, evidence in tables for key in keys)
 
 
-CHOICES: tuple[Choice, ...] = _rows((*_blackwell_datacenter("sm_103a"), *_blackwell_datacenter("sm_100a"),
-                                     *_hopper("sm_90a"), *_consumer("sm_120a")))
+FUSED: Mapping[tuple[OperationKey, ...], Kernel] = {
+    (("embedding", BF16), ("rmsnorm", BF16)): S.EMBED_NORM, (("embedding", BF16), ("draft_norm", BF16)): S.EMBED_EH_NORM}
+"""The runs vLLM fuses into one launch, each where the rank holds the whole embedding table, the only place the run
+occurs (with more ranks an all-reduce follows the embedding)."""
+
+TABLES = (*_blackwell_datacenter("sm_103a"), *_blackwell_datacenter("sm_100a"), *_hopper("sm_90a"), *_consumer("sm_120a"))
+
+CHOICES: tuple[Choice, ...] = (*_rows(TABLES), *(Choice(architecture=arch, mode=mode, ops=ops, kernel=kernel, evidence=())
+                                                 for arch, mode, *_ in TABLES for ops, kernel in FUSED.items()))
 """Every choice; no two share an architecture, mode and run."""

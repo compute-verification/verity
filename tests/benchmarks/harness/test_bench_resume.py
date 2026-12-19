@@ -4,7 +4,6 @@ from __future__ import annotations
 import calendar
 import json
 import subprocess
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -12,12 +11,7 @@ from bench_standins import CPUS, FakeFactory, inputs, on_stand_in_machine
 
 import verity_bench.cli as cli
 from verity_bench import jobs
-from verity_bench.cli import main
 from verity_bench.vllm import result as result_format
-from verity_bench.vllm.presets import (
-    expand_sweep,
-    resolve_spec,
-)
 from verity_bench.vllm.runner import (
     run_benchmark,
 )
@@ -53,52 +47,6 @@ def _attempt(run, identity, repo, *, validation="passed", rc=0, dirty=False, tre
             "key_params": ["identity"], "conditions": {}, "key_conditions": [], "source": source, "closure": None,
             "execution": {"start_utc": f"{run[1:5]}-{run[5:7]}-{run[7:9]}T{run[10:12]}:{run[12:14]}:{run[14:16]}Z"},
             "cost": None, "status": {"state": "done", "rc": rc, "validation": validation}, "outputs": {}, "telemetry": None}
-
-
-def test_resume_counts_only_a_clean_exited_passing_run_of_the_same_identity_and_commit(tmp_path):
-    """Validation comes from result.json alone, so a run killed after writing it (rc 143,
-    preempted) read as passed, and so did a run from a dirty tree, whose code its commit doesn't name."""
-
-    from research.store.local import LocalStore
-
-    (repo, commit), ident = _repo(tmp_path), "f" * 64
-    store, config = _stores(tmp_path, [_attempt("r20261021-130000-0001", ident, repo),
-                                       _attempt("r20261021-140000-0002", ident, repo),
-                                       _attempt("r20261021-150000-0003", ident, repo, rc=143),
-                                       _attempt("r20261021-160000-0004", ident, repo, dirty=True),
-                                       _attempt("r20261021-170000-0005", ident, repo, validation="failed", rc=3),
-                                       _attempt("r20261021-180000-0006", ident, repo, tree="b" * 40),
-                                       _attempt("r20261021-190000-0007", "e" * 64, repo),
-                                       _attempt("r20261021-200000-0008", ident, repo, tool="something_else")])
-    assert jobs.StoreCompletion(LocalStore(store, config_path=config), root=repo)(ident, commit) == "r20261021-140000-0002"
-
-    root = Path(__file__).resolve().parents[3]
-    spec = resolve_spec("llama31-8b-fp8-1gpu")
-    pins = jobs.toolchain(root, spec, commit=commit)
-    point = expand_sweep("quick")[0]
-    identity = jobs.point_identity(spec.config_sha256, pins, point)
-    assert identity != jobs.point_identity(spec.config_sha256, replace(pins, vllm_pin="0" * 40), point)
-    assert identity != jobs.point_identity("0" * 64, pins, point)
-
-
-def test_a_trial_is_never_a_points_passing_run_and_a_trial_run_passes_it_to_its_point(tmp_path, monkeypatch):
-    """A trial is the run's (`research run --env VERITY_BENCH_TRIAL=1`): the point runs in that environment, and its
-    command neither sets nor clears it."""
-
-    from research.store.local import LocalStore
-
-    (repo, commit), ident = _repo(tmp_path), "f" * 64
-    store, config = _stores(tmp_path, [_attempt("r20261021-130000-0001", ident, repo),
-                                       _attempt("r20261021-140000-0002", ident, repo, run_env={"VERITY_BENCH_TRIAL": "1"})])
-    assert jobs.StoreCompletion(LocalStore(store, config_path=config), root=repo)(ident, commit) == "r20261021-130000-0001"
-    root = Path(__file__).resolve().parents[3]
-    monkeypatch.setattr(jobs, "lease_host", lambda: False)
-    plan = jobs.make_plan("llama31-8b-fp8-1gpu", root=root, commit="a" * 40, lookup=lambda identity, commit: None)
-    for trial in (None, "1"):
-        if trial:
-            monkeypatch.setenv("VERITY_BENCH_TRIAL", trial)
-        command = jobs.point_command(plan, "llama31-8b-fp8-1gpu", plan.points[0], root)
-        assert not any(token.startswith("VERITY_BENCH_TRIAL") for token in command)
 
 
 def _stores(tmp_path, remote_attempts):
@@ -189,25 +137,6 @@ def test_without_a_remote_the_lookup_refuses_unless_told_to_read_the_catalog_alo
     with pytest.raises(jobs.NoCatalog, match="--local-only"):
         jobs.StoreCompletion(store, root=repo)("1" * 64, commit)
     assert jobs.StoreCompletion(store, root=repo, local_only=True)("1" * 64, commit) is None
-
-
-def test_check_on_a_fresh_store_counts_the_points_the_remote_holds(tmp_path, monkeypatch, capsys):
-    repo, commit = _repo(tmp_path)
-    monkeypatch.setenv("RESEARCH_SOURCE_SHA", commit)
-    monkeypatch.chdir(repo)
-    points = jobs.make_plan("llama31-8b-fp8-1gpu", root=repo, lookup=lambda identity, commit: None).points
-    ran = [_attempt(f"r20261021-13000{i}-000{i}", item.identity, repo) for i, item in enumerate(points[1:])]
-    store, config = _stores(tmp_path, ran)
-    monkeypatch.setenv("RESEARCH_STORE", str(store))
-    monkeypatch.setenv("RESEARCH_STORE_CONFIG", str(config))
-
-    assert main(["check", "llama31-8b-fp8-1gpu", "--local-only"]) == 1
-    assert f"0/{len(points)} points" in capsys.readouterr().out
-    assert main(["check", "llama31-8b-fp8-1gpu"]) == 1
-    out = capsys.readouterr().out
-    assert f"{len(points) - 1}/{len(points)} points" in out
-    assert f"{points[0].point.id}\t{points[0].identity}\tmissing" in out
-    assert all(f"{item.identity}\t{run['id']}" in out for item, run in zip(points[1:], ran))
 
 
 def test_a_requeued_point_deletes_its_earlier_attempts_verdict_before_it_runs(tmp_path, monkeypatch):

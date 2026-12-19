@@ -31,8 +31,6 @@ untraced = [
     "test_pearl_c_sm120.py",
     "test_pearl_c_sm90.py",
     "test_pearl_c_sm90_prefill.py",
-    "test_pearl_c_vllm.py",
-    "test_receipts_adopters.py",
     "test_salt_bind.py",
     "test_sass_census_dump.py",
     "test_served_zk.py",
@@ -50,25 +48,17 @@ untraced = [
 # tests import, in place of those trees; the Lean the served challenger's `lake build` reads is keyed by the binaries it
 # builds (`artifacts`), and the C++ the tests compile is this suite's own but for the SHA-512 pearl_c/sha512.cuh includes
 # (verity/commitments/cuda/sha512.cuh). verity/protocols/accounting/compute/pouw/verifier/receipts, filler and
-# machine_model are suites of their own, which this suite's tests read (test_receipts_adopters, test_opcode_probe),
-# so they're named here. The theory scripts (`theory/`) import the exact kit's package. test_contents reads the README,
-# which holds no table (`contents.py` prints them).
-# test_served_units_summarize runs served_units' summarize.py, which scores the hidden_zk controls its job.sh sources.
+# machine_model are suites of their own, which this suite's tests read (test_opcode_probe), so they're named here. The
+# theory scripts (`theory/`) import the exact kit's package.
 # pouw_h1 imports its table commits' module and pouw_h1_served its word encodings' module, each named at its path
 # before and after vllm's layout move. bench_arm's live coins open their session through verity_vllm.pipeline.commit_coins.
 # test_pearl_c_sm90_overhead_arm reads the overhead door's schemes and linears (verity_bench's overhead.py), which name
 # pearl_c_sm90's arm, and the kernel scheme Pearl+ declares on a card (verity_bench's schemes.py, over the declarations).
-# test_proved_ticks_placed places PoUW's compiled Program on a block of the datacenter model (benchmarks/datacenter's
-# package, on pytest's `pythonpath`), with what that package imports of core: the registration log (registration.py, over
-# site and wire) and PoUB's block size (its codec.py); its census imports the Boolean versions' lookup
-# (op_circuits' boolean.py), which loads no registry module for a Program already Boolean.
-# test_pearl_c_vllm holds a Pearl+ answer's named assumption to its def in Definitions/Pouw/Assumptions/PearlC/TTOutRev1.lean
-# and the H100's record of it in Proofs/Pouw/PearlC/Records.lean.
 # test_pearl_c_sm90_grouped imports verity_torch.pouw's packages and its Pearl-C device run (run_device, lanes_device,
 # served_y_device); hidden_zk's stage.py imports verity.protocols.experimental's package files above the modules named below.
 # test_salt_bind's served window reads vLLM's registered Definitions (op_circuits) whole.
 inputs_only = true
-inputs = ["verity/lean_process.py", "verity/__init__.py", "tools/config/verity_config/verity_settings.py", "verity/errors.py", 
+inputs = ["benchmarks/bench.py", "verity/lean_process.py", "verity/__init__.py", "tools/config/verity_config/verity_settings.py", "verity/errors.py", 
           "verity/protocols/proof/spot/verifier/profile.py", "verity/protocols/accounting/compute/pouw/verifier", "verity/protocols/proof/spot",
           "verity/protocols/accounting/compute/pouw/prover", "verity/protocols/accounting/network/prover",
           "verity/protocols/accounting/network",
@@ -122,13 +112,13 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "tools/config/verity_c
           "tools/research/src/research/store", "tools/research/src/research/store/private_names.json", "tools/research/src/research/telemetry",
           "security/Definitions/Pouw", "security/Proofs/Pouw", "security/Proofs/Properties/Pouw", "security/lean-audit.json",
           "security/Proofs/ResourceAccounting/Gates/Rows.lean",
-          "benchmarks/pouw/exact_kit/exact_kit", "verity/protocols/accounting/compute/pouw/verifier/receipts", "benchmarks/pouw/filler", "verity/protocols/accounting/compute/pouw/prover/kernels/filler",
-          "calibration/machine_model", "benchmarks/pouw/README.md",
+          "calibration/pouw/exact_kit/exact_kit", "verity/protocols/accounting/compute/pouw/verifier/receipts", "verity/protocols/accounting/compute/pouw/prover/kernels/filler",
+          "calibration/machine_model",
           # ../../../benchmarks/pouw/hidden_zk/stage.py loads Pearl-C4's scheme and circuit
           "verity/protocols/experimental/pearl_c4", "verity/protocols/experimental/__init__.py",
-          "benchmarks/served_units/summarize.py", "benchmarks/harness/verity_bench/overhead.py", "benchmarks/harness/verity_bench/kit.py", "benchmarks/harness/verity_bench/kit_report.py", "benchmarks/harness/verity_bench/settings.py",
+          "benchmarks/harness/verity_bench/overhead.py", "benchmarks/harness/verity_bench/kit.py", "benchmarks/harness/verity_bench/kit_report.py", "benchmarks/harness/verity_bench/settings.py",
           "verity/circuits/ops", "verity/circuits/silicon", "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/compute/__init__.py", "verity/protocols/accounting/memory/__init__.py",
-          "verity/protocols/accounting/compute/pouw/__init__.py", "benchmarks/datacenter/datacenter",
+          "verity/protocols/accounting/compute/pouw/__init__.py",
           "verity/protocols/registration/__init__.py", "verity/protocols/registration/verifier/__init__.py",
           "verity/protocols/registration/verifier/registration.py", "verity/protocols/registration/verifier/site_log.py",
           "verity/protocols/accounting/memory/poub/__init__.py", "verity/site/__init__.py", "verity/site/device.py",
@@ -167,8 +157,7 @@ artifacts = ["verity/protocols/accounting/compute/pouw/verifier/lean/check/.lake
 
 [tool.pytest.ini_options]
 testpaths = ["."]
-# test_proved_ticks_placed imports `datacenter` (not an installed package) by path.
-pythonpath = ["../../../benchmarks/datacenter"]
+pythonpath = ["../../.."]   # the repository root, for the row (`benchmarks.pouw.benchmark`)
 markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 
 # What these test files read that their source doesn't name (a tree a test walks, a module it loads by a name it computes,
@@ -196,11 +185,7 @@ paths = ["tests/verity/protocols/accounting/compute/pouw/verifier"]
 
 [[tool.verity.tests.reads]]
 tests = ["test_pearl_c_sm90_prefill.py"]
-paths = ["benchmarks/pouw/pearl_c_sm120", "verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c_sm120"]
-
-[[tool.verity.tests.reads]]
-tests = ["test_receipts_adopters.py"]
-paths = ["benchmarks/pouw/filler", "verity/protocols/accounting/compute/pouw/prover/kernels/filler"]
+paths = ["verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c_sm120"]
 
 [[tool.verity.tests.reads]]
 tests = ["test_salt_bind.py"]

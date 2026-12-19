@@ -1,8 +1,7 @@
 """A credited linear of C as Pearl+'s product (`pearl_plus_credited`): its grid's units of `PearlPlusTileCoreWords_v5`,
 each a top level of maps over its noise's lines and Gram rows and one wired core, the units C's laying makes of it, each
 unit the scheme's block whose amount is its credited MACs, each unit's public row, the noise the unit derives inside, and
-the unit on C's words beside the core fed that noise. That one drawn unit goes through the door is
-``benchmarks/pouw/credited_in_c.py``'s run."""
+the unit on C's words beside the core fed that noise."""
 from __future__ import annotations
 
 import random

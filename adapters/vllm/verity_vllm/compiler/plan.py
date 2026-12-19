@@ -144,10 +144,12 @@ LENGTH_BITS = 32
 
 @dataclass(frozen=True, kw_only=True)
 class Read:
-    """The pass's value ``key``, or its ``columns``."""
+    """The pass's value ``key``, or its ``columns``; with ``prefix``, at each row's request's rows of the launch up to
+    the row (the keys a causal row of a step's new tokens attends to) rather than at the row."""
 
     key: str
     columns: Columns | None
+    prefix: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -512,8 +514,9 @@ class RankPlanner:
     def source(self, run: Sequence[Op], call: Call, arg: Place, env: Mapping[str, PassValue], rows: Sequence[LaunchRow],
                base: int) -> tuple[Source, ...]:
         if isinstance(arg, Wired):
+            cut = None if arg.rows is None else Slice(start=arg.rows.start, stop=arg.rows.stop)
             return (*(Output(call=CallId(step=self.step, rank=self.rank, launch=base + arg.launch, call=k), port=arg.port,
-                             rows=None, columns=None) for k in arg.calls),
+                             rows=cut, columns=arg.columns) for k in arg.calls),
                     *((Advised(rows=1, choice=arg.rest),) if arg.rest is not None else ()))
         span = call.rows if call.rows is not None else range(len(rows))
         if isinstance(arg, Advice):
@@ -538,6 +541,8 @@ class RankPlanner:
                     request, position = row
                     ends[request] = max(ends.get(request, 0), position + 1)
             return tuple(x for request, end in ends.items() for x in self.cache(op, read.name, request, end))
+        if isinstance(read, Read) and read.prefix:
+            return self.value(op, read.key, _within(read.columns, arg.holds.columns, op), env, rows, _prefix(rows, span))
         own = self.value(op, read.key, _within(None if isinstance(read, Gathered) else read.columns, arg.holds.columns,
                                                op), env, rows, span)
         if isinstance(read, Read):
@@ -546,7 +551,7 @@ class RankPlanner:
                      for r in range(self.model.world) for x in own)
 
     def value(self, op: Op, key: str, columns: Columns | None, env: Mapping[str, PassValue], rows: Sequence[LaunchRow],
-              span: range) -> tuple[Source, ...]:
+              span: Sequence[int]) -> tuple[Source, ...]:
         """``key`` at the rows ``span``; a padding row no call computed holds what the engine left there."""
         v = env.get(key)
         if v is None:
@@ -605,6 +610,15 @@ def _within(outer: Columns | None, inner: Columns | None, op: Op) -> Columns | N
     if outer.count != 1:
         raise Refused("wiring-inexpressible", f"{op.module}: a column cut of a strided cut of a value")
     return Columns(offset=outer.offset + inner.offset, width=inner.width, stride=inner.stride, count=inner.count)
+
+
+def _prefix(rows: Sequence[LaunchRow], span: range) -> list[int]:
+    """The launch rows of each request of ``span``'s rows at its positions up to the row's, in launch order."""
+    ends: dict[int, int] = {}
+    for row in (rows[i] for i in span):
+        if row is not None:
+            ends[row[0]] = max(ends.get(row[0], -1), row[1])
+    return [i for i, row in enumerate(rows) if row is not None and row[1] <= ends.get(row[0], -1)]
 
 
 def _part(run: Sequence[Op], arg: Argument) -> Op:

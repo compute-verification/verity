@@ -36,7 +36,7 @@ W = module("watchers")
 NOW = float(calendar.timegm((2026, 11, 14, 12, 0, 0)))
 DAY, DAY_MS = 86400, 86_400_000
 CPU = "research run --on auto --project verity --source . --cwd source --store-read -- uv run python benchmarks/compute/run.py"
-GPU = "research run --on NODE --source . --cwd source -- bash benchmarks/recording_overhead/run.sh --model glm53"
+GPU = "research run --on NODE --source . --cwd source -- bash benchmarks/serving/run.sh --model glm53"
 RUNNING = ("running", None, True)
 
 
@@ -511,7 +511,7 @@ def test_a_dry_run_says_what_it_would_launch_and_why_and_launches_nothing(tmp_pa
 
 
 def test_a_gpu_command_runs_only_on_a_machine_the_plan_lists_for_it_now(tmp_path):
-    cfg = setup(tmp_path, {"benchmarks/recording_overhead": [row("vllm/serving-cost-glm53", GPU)],
+    cfg = setup(tmp_path, {"benchmarks/serving": [row("vllm/serving-cost-glm53", GPU)],
                            "benchmarks/gpu": [row("vllm/other", "research run --gpus 1 --on auto -- bash benchmarks/gpu/run.sh")]})
     pod = Pod()
     state, _ = run(cfg, pod, dry_run=True)
@@ -522,7 +522,7 @@ def test_a_gpu_command_runs_only_on_a_machine_the_plan_lists_for_it_now(tmp_path
     cfg.plan.write_text(free("vy-h200-1", ["vllm/serving-cost-glm53"]))
     state, _ = run(cfg, pod)
     assert pod.launched == [["research", "run", "--on", "vy-h200-1", "--project", "verity", "--source", ".", "--cwd", "source",
-                             "--", "bash", "benchmarks/recording_overhead/run.sh", "--model", "glm53"]]
+                             "--", "bash", "benchmarks/serving/run.sh", "--model", "glm53"]]
     assert any(ln.startswith("skip vllm/other: vllm/other has no reading; but it asks for GPUs, and the plan") for ln in pod.lines)
     cfg.plan.write_text(free("vy-h200-1", ["vllm/serving-cost-glm53", "vllm/other"]))
     run(cfg, pod, state)
@@ -531,14 +531,14 @@ def test_a_gpu_command_runs_only_on_a_machine_the_plan_lists_for_it_now(tmp_path
 
 def test_a_plan_row_applies_only_to_the_numbers_it_names(tmp_path):
     lease = row("kernels/lease", "research run --on NODE --mem-gb 128 -- bash benchmarks/lease/run.sh")
-    cfg = setup(tmp_path, {"benchmarks/lease": [lease], "benchmarks/recording_overhead": [row("vllm/serving-cost-glm53", GPU)]})
+    cfg = setup(tmp_path, {"benchmarks/lease": [lease], "benchmarks/serving": [row("vllm/serving-cost-glm53", GPU)]})
     cfg.plan.write_text(free("vy-h200-1"))
     pod = Pod()
     run(cfg, pod)
     assert pod.launched == [] and "the plan's row for vy-h200-1 names no metrics, so it is free for none" in pod.lines
     cfg.plan.write_text(free("vy-h200-1", ["vllm/serving-cost-glm53"]))
     run(cfg, pod)
-    assert [a[3] for a in pod.launched] == ["vy-h200-1"] and "benchmarks/recording_overhead/run.sh" in pod.launched[0]
+    assert [a[3] for a in pod.launched] == ["vy-h200-1"] and "benchmarks/serving/run.sh" in pod.launched[0]
 
 
 def test_a_row_naming_a_machine_goes_there_only_by_the_plans_row_for_that_machine(tmp_path):
@@ -935,7 +935,7 @@ def test_a_command_naming_a_cpu_node_runs_there_without_the_plan(tmp_path):
     cfg = setup(tmp_path, {"infra/dashboard": [row("console/top-goals-running", "research run --on vy-nebius-cpu-9 --project "
                                                    "verity --source . --cwd source -- uv run python infra/dashboard/run.py",
                                                    every="1d")],
-                           "benchmarks/recording_overhead": [row("vllm/serving-cost-glm53", GPU)],
+                           "benchmarks/serving": [row("vllm/serving-cost-glm53", GPU)],
                            "benchmarks/x": [row("benchmarks/x", "research run --on vy-nebius-cpu-5 -- bash benchmarks/x/run.sh")]})
     pod = Pod()
     state, _ = run(cfg, pod)
@@ -1022,7 +1022,7 @@ def test_a_run_whose_state_cannot_be_read_stays_in_flight(tmp_path):
 
 
 def test_a_plan_row_past_its_until_lists_nothing(tmp_path):
-    cfg = setup(tmp_path, {"benchmarks/recording_overhead": [row("vllm/serving-cost-glm53", GPU)]})
+    cfg = setup(tmp_path, {"benchmarks/serving": [row("vllm/serving-cost-glm53", GPU)]})
     cfg.plan.write_text(free("vy-h200-1", ["vllm/serving-cost-glm53"], start="2026-11-13T00:00:00Z", until="2026-11-14T12:00:00Z"))
     pod = Pod()
     run(cfg, pod)
@@ -1030,7 +1030,7 @@ def test_a_plan_row_past_its_until_lists_nothing(tmp_path):
 
 
 def test_a_launch_waiting_for_its_slot_keeps_its_machine_busy(tmp_path):
-    cfg = setup(tmp_path, {"benchmarks/recording_overhead": [row("vllm/serving-cost-glm53", GPU)],
+    cfg = setup(tmp_path, {"benchmarks/serving": [row("vllm/serving-cost-glm53", GPU)],
                            "benchmarks/gpu": [row("vllm/other", "research run --gpus 1 --on NODE -- bash benchmarks/gpu/run.sh")]})
     cfg.plan.write_text(free("vy-h200-1", ["vllm/serving-cost-glm53", "vllm/other"]))
     pod = Pod(states={run_id(1): ("waiting", None, False)})
@@ -1089,7 +1089,7 @@ def test_never_auto_nor_a_small_disk_machine(tmp_path, capsys):
         with pytest.raises(SystemExit):
             R.parse([*args, bad])
         assert f"{bad} is refused" in capsys.readouterr().err
-    cfg = setup(tmp_path, {"benchmarks/recording_overhead": [row("vllm/serving-cost-glm53", GPU)],
+    cfg = setup(tmp_path, {"benchmarks/serving": [row("vllm/serving-cost-glm53", GPU)],
                            "benchmarks/x": [row("benchmarks/x", "research run --on vy-nebius-cpu-6 -- bash benchmarks/x/run.sh")]})
     cfg.plan.write_text(free("vy-nebius-cpu-5", ["vllm/serving-cost-glm53"]) + free("vy-nebius-cpu-6", ["benchmarks/x"]))
     pod = Pod()
@@ -1182,7 +1182,7 @@ def test_the_census_classifies_each_number_from_the_files_alone(tmp_path):
     cfg = setup(tmp_path, {"benchmarks/compute": [row("compute-accounting/a", CPU)],
                            "benchmarks/landing": [row("ci/landing", "research run -- bash benchmarks/landing/run.sh")],
                            "benchmarks/serving_cost": [row("benchmarks/priced", PRICED)],
-                           "benchmarks/recording_overhead": [row("vllm/serving-cost-glm53", GPU)],
+                           "benchmarks/serving": [row("vllm/serving-cost-glm53", GPU)],
                            "benchmarks/r": [{**row("benchmarks/r", RECURSION, "30d"), "goal": "top/parked"}],
                            "benchmarks/big": [row("benchmarks/big", "research run --on auto --mem-gb 900 -- bash benchmarks/big/x.sh")],
                            "benchmarks/bad": [row("benchmarks/bad", "research run --on auto --gpu-host -- bash benchmarks/bad/x.sh")],

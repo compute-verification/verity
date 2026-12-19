@@ -52,7 +52,7 @@ Parts:
   the TS model's prefill ε and γ against adopted P·V's at a one-hot P row, with the zero-instance routes.
 
 Run from the repository root: `uv run --no-project --with numpy --with python-sat --with-editable
-benchmarks/pouw/exact_kit python -B calibration/pouw/theory/checked_strip.py --mutations` (`--full` adds the 2×2
+calibration/pouw/exact_kit python -B calibration/pouw/theory/checked_strip.py --mutations` (`--full` adds the 2×2
 block's SAT case: 12 products, model checked, and 11 under a conflict budget, which so far leaves it undecided).
 `tests/benchmarks/pouw/test_theory_checked_strip.py` runs it in the pouw suite.
 """

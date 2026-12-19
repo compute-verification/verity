@@ -1,0 +1,251 @@
+"""benchmark.py's phases on the simulated vLLM of tests/adapters/vllm (its toy configuration, recorder and second engine):
+the workload list on one engine start, a refused workload, closing and aligning from the store's files alone, and
+session.py's job running the phases over a work directory shared by two jobs."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+import threading
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tests/adapters/vllm"))
+import test_e2e as E  # noqa: E402
+
+from verity_vllm.recorder import plugin  # noqa: E402
+
+ENV = plugin.ENV
+
+
+def load(name: str, path: Path) -> Any:
+    spec = importlib.util.spec_from_file_location(name, path)
+    m = importlib.util.module_from_spec(spec)
+    sys.modules[name] = m
+    spec.loader.exec_module(m)
+    return m
+
+
+R = load("serving_benchmark", ROOT / "benchmarks/serving/benchmark.py")
+F = load("serving_session", ROOT / "benchmarks/serving/session.py")
+LONGEST = 6
+"""The simulated server refuses a prompt longer than this, and serves on."""
+
+
+class Simulated:
+    """The simulated vLLM behind a server: a request is added and the engine stepped until it finishes; the recording
+    arm's recorder as its setting in the environment states it."""
+
+    def __init__(self, c: Any, x: Any, env: dict[str, str]) -> None:
+        setting = json.loads(env[plugin.ENV]) if plugin.ENV in env else None
+        recorder = E.IDLE if setting is None else plugin.Recorder(c, Path(setting["store"]), setting["every_steps"], {},
+                                                                    x.serving(E.BUILD))
+        self.vllm, self.lock, self.n, self.env = E.Vllm(c, x, recorder), threading.Lock(), 0, env
+
+    def post(self, body: dict[str, Any]) -> dict:
+        if len(body["prompt"]) > LONGEST:
+            raise RuntimeError(f"HTTP Error 400: the prompt is longer than {LONGEST} tokens")
+        with self.lock:
+            rid, self.n = f"r{self.n}", self.n + 1
+            self.vllm.add(rid, list(body["prompt"]), body["max_tokens"])
+        while True:
+            with self.lock:
+                if rid not in self.vllm.requests:
+                    return {"usage": {"completion_tokens": body["max_tokens"]}}
+                self.vllm.step()
+
+    def alive(self) -> bool:
+        return True
+
+    def stop(self) -> None:
+        pass
+
+
+@pytest.fixture
+def toy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    c, checkpoint = E.configuration(tmp_path / "toy", 1)
+    x = E.extensions(True)
+    launched: list[Simulated] = []
+
+    def launch(arguments: Any, env: dict[str, str], port: int, log: Path, startup_s: float) -> Simulated:
+        log.write_text("")
+        launched.append(Simulated(c, x, env))
+        return launched[-1]
+
+    monkeypatch.setattr(R, "setup", lambda name, ck: (c, {"model": str(ck)}))
+    monkeypatch.setattr(R, "named", lambda name: c)
+    monkeypatch.setattr(R, "registries", lambda: x)
+    monkeypatch.setattr(R, "clean_environment", lambda: None)
+    monkeypatch.setattr(R, "launch", launch)
+    monkeypatch.setattr(R, "second_engine", lambda *a: E.Second(*a))
+    monkeypatch.setattr(R.os, "environ", dict(R.os.environ))
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    return {"c": c, "checkpoint": checkpoint, "launched": launched}
+
+
+def record(toy: dict[str, Any], out: Path, store: Path, listed: str) -> tuple[int, dict]:
+    rc = R.main(["record", "--configuration", "toy", "--checkpoint", str(toy["checkpoint"]), "--store", str(store),
+                 "--workloads", listed, "--out", str(out)])
+    return rc, json.loads((out / "record.json").read_text())
+
+
+def test_the_list_runs_each_workload_as_its_own_epoch_on_one_engine_per_boundary_interval(toy, tmp_path: Path) -> None:
+    rc, got = record(toy, tmp_path / "out", tmp_path / "store", "1x1x2,2x2x3,1x1x4/2")
+    assert rc == 0 and len(toy["launched"]) == 2
+    assert [(r["name"], r["pass"], r["epoch"], r["engine"]) for r in got["workloads"]] == [
+        ("1x1x2@1/256", True, 0, 0), ("2x2x3@2/256", True, 1, 0), ("1x1x4@1/2", True, 3, 1)]
+    assert [r["served"]["output_tokens"] for r in got["workloads"]] == [2, 6, 4]
+    assert all(r["dataset"].startswith("generated:token-requests/v1:seed=0:") for r in got["workloads"])
+    store = tmp_path / "store"
+    assert [n for n, _ in R.epochs(store)] == [0, 1, 3]
+    assert json.loads((store / "record.json").read_text()) == got
+    posted = tmp_path / "out" / "store"
+    assert (posted / "0" / "advice").is_file() and (posted / "1" / "boundaries" / "0" / "index.json").is_file()
+    assert not list(posted.rglob("prompts")) and not list(posted.rglob("*.bin"))
+
+
+def test_a_refused_workload_does_not_stop_the_next(toy, tmp_path: Path) -> None:
+    rc, got = record(toy, tmp_path / "out", tmp_path / "store", f"1x1x2,1x{LONGEST + 1}x2,1x1x3")
+    rows = got["workloads"]
+    assert rc == 1 and [(r["pass"], r.get("epoch")) for r in rows] == [(True, 0), (False, 1), (True, 2)]
+    assert rows[1]["reason"] == "RuntimeError" and "longer than" in rows[1]["detail"]
+    assert len(toy["launched"]) == 1
+
+
+def test_a_store_closes_from_its_posted_files_alone(toy, tmp_path: Path) -> None:
+    """`close` on the copy record leaves in its output, which holds no KV state, prompts or weights, gives what it
+    gives on the store itself."""
+    record(toy, tmp_path / "out", tmp_path / "store", "1x1x2,2x2x3")
+    assert R.main(["close", "--store", str(tmp_path / "store"), "--out", str(tmp_path / "here")]) == 0
+    assert R.main(["close", "--store", str(tmp_path / "out" / "store"), "--out", str(tmp_path / "there")]) == 0
+    here, there = (json.loads((tmp_path / d / "close.json").read_text())["epochs"] for d in ("here", "there"))
+    strip = lambda rows: [{k: v for k, v in r.items() if k != "seconds"} for r in rows]  # noqa: E731
+    assert strip(here) == strip(there) and [r["name"] for r in here] == ["1x1x2@1/256", "2x2x3@2/256"]
+    assert all(r["pass"] and r["prechecked"]["calls"] > 0 for r in here)
+
+
+def test_replay_writes_a_launch_stream_that_align_reproduces_with_no_engine(toy, tmp_path: Path) -> None:
+    record(toy, tmp_path / "out", tmp_path / "store", "1x1x2,1x1x3/2")
+    assert R.main(["replay", "--store", str(tmp_path / "store"), "--checkpoint", str(toy["checkpoint"]), "--out",
+                   str(tmp_path / "replay")]) == 0
+    replayed = json.loads((tmp_path / "replay" / "replay.json").read_text())["epochs"]
+    assert [r["pass"] for r in replayed] == [True, True] and all(r["aligned"]["ratio"] == 1.0 for r in replayed)
+    assert all(m["pass"] for r in replayed for m in r["materialize"])
+    R.posted(tmp_path / "store", tmp_path / "posted")
+    for r in replayed:
+        stream = tmp_path / "posted" / "launches" / f"{r['epoch']}.jsonl"
+        assert R.main(["align", "--launches", str(stream), "--store", str(tmp_path / "posted"), "--out",
+                       str(tmp_path / "align")]) == 0
+        (again,) = json.loads((tmp_path / "align" / "align.json").read_text())["epochs"]
+        assert again["aligned"] == r["aligned"]
+
+
+def test_align_from_a_stream_names_a_wrong_signature_as_the_replay_does(toy, tmp_path: Path, monkeypatch) -> None:
+    """A kernel `Signature` the stream's launch does not show diverges at that launch, from the file as in process: so
+    a wrong signature is fixed and checked again with no engine."""
+    record(toy, tmp_path / "out", tmp_path / "store", "1x1x2")
+    R.main(["replay", "--store", str(tmp_path / "store"), "--checkpoint", str(toy["checkpoint"]), "--out",
+            str(tmp_path / "replay")])
+    wrong = E.extensions(True, {("rmsnorm", "bfloat16"): (2,)})
+    monkeypatch.setattr(R, "registries", lambda: wrong)
+    assert R.main(["align", "--launches", str(tmp_path / "replay" / "launches" / "0.jsonl"), "--store",
+                   str(tmp_path / "store"), "--out", str(tmp_path / "align")]) == 1
+    (got,) = json.loads((tmp_path / "align" / "align.json").read_text())["epochs"]
+    assert got["reason"] == "launch-diverged" and "grid () where the plan names (2,)" in got["detail"]
+
+
+def test_figures_put_each_workloads_phases_together(toy, tmp_path: Path) -> None:
+    store = tmp_path / "store"
+    record(toy, tmp_path / "out", store, "1x1x2")
+    R.main(["plain", "--configuration", "toy", "--checkpoint", str(toy["checkpoint"]), "--workloads", "1x1x2",
+            "--out", str(tmp_path / "plain")])
+    R.main(["close", "--store", str(store), "--out", str(tmp_path / "close")])
+    R.main(["replay", "--store", str(store), "--checkpoint", str(toy["checkpoint"]), "--out", str(tmp_path / "r")])
+    assert R.main(["figures", "--store", str(store), "--plain", str(tmp_path / "plain" / "plain.json"), "--out",
+                   str(tmp_path)]) == 0
+    got = json.loads((tmp_path / "result.json").read_text())["1x1x2@1/256"]
+    assert set(got) == {"recording_throughput_ratio", "aligned_launches_ratio", "prechecked_calls_ratio",
+                        "program_bytes"} and got["aligned_launches_ratio"] == 1.0
+
+
+def test_the_benchmark_interleaves_stock_the_arm_and_the_control_and_records_each_pass_as_its_own_epoch(
+        toy, tmp_path: Path) -> None:
+    m = R.measure("toy", {**R.PARAMETERS, "checkpoint": str(toy["checkpoint"]), "dataset": "1x1x2", "passes": 2},
+                  tmp_path)
+    assert m.guard.held, m.guard
+    assert {k: len(v) for k, v in m.samples.items()} == {"throughput_ratio": 2, "latency_p90_ratio": 2}
+    assert [ENV in e.env for e in toy["launched"]] == [False, True, False, True, False, False]
+    recorded = [r["epoch"] for r in json.loads((tmp_path / "store" / "record.json").read_text())["workloads"]]
+    assert len(recorded) == 2 and [r["epoch"] for r in json.loads((tmp_path / "close" / "close.json").read_text())[
+        "epochs"]] == recorded
+    parts = json.loads((tmp_path / "parts.json").read_text())
+    assert {k: len(v) for k, v in parts.items()} == {"stock": 2, "recording": 2, "control": 2}
+    assert all(s["wall_s"] > 0 for s in parts["recording"])
+    assert "stock against stock" in m.guard.checked
+    assert m.dataset.startswith("generated:token-requests/v1:seed=0:")
+
+
+def test_the_stock_arm_is_stock_against_stock_and_records_nothing(toy, tmp_path: Path) -> None:
+    m = R.measure("toy", {**R.PARAMETERS, "arm": "stock", "checkpoint": str(toy["checkpoint"]), "dataset": "1x1x2",
+                          "passes": 1}, tmp_path)
+    assert m.guard.held and m.guard.checked.startswith("every pass served by every run"), m.guard
+    assert len(toy["launched"]) == 2 and not any(ENV in e.env for e in toy["launched"])
+    assert not (tmp_path / "store").exists() and not (tmp_path / "close").exists()
+
+
+def in_process(toy: dict[str, Any]) -> Any:
+    """session.py's phase runner calling benchmark.py's main in this process, on the simulated vLLM."""
+    def run(argv: list[str], log: Path, seconds: float, env: dict[str, str]) -> int:
+        assert Path(argv[1]).name == "benchmark.py", argv
+        return R.main(argv[2:])
+    return run
+
+
+def test_two_jobs_share_a_work_directory_each_its_own_record(toy, tmp_path: Path, monkeypatch) -> None:
+    """Two jobs on one WORK: each records into its own name and closes and replays its own; a third job with no
+    record phase replays the newest, or the one RECORD names."""
+    monkeypatch.setattr(F, "RUN", in_process(toy))
+    monkeypatch.setattr(F, "benchmark", lambda: R)
+    work = tmp_path / "work"
+    (work / "checkpoints").mkdir(parents=True)
+    (work / "checkpoints" / "toy").symlink_to(toy["checkpoint"])
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+
+    def job(name: str, phases: list[str], record: str | None = None) -> dict:
+        j = F.Job(out=tmp_path / name, scratch=tmp_path / f"scratch-{name}", work=work, name=name, configuration="toy",
+                  phases=phases, workloads="1x1x2", blocks="0", record=record)
+        (tmp_path / name).mkdir()
+        j({})
+        return json.loads((tmp_path / name / "summary.json").read_text())
+
+    one = job("r1", ["record", "close", "replay"])
+    two = job("r2", ["record", "close", "replay"])
+    for s, name in ((one, "r1"), (two, "r2")):
+        assert s["ok"], s
+        assert s["phases"][0]["left"] == [str(work / "records" / name / "store")]
+        assert s["phases"][1]["items"][0]["epoch"] == 0
+    third = job("r3", ["close", "replay"], record="r1")
+    assert third["ok"] and json.loads((tmp_path / "r3" / "close" / "close.json").read_text())["store"] == \
+        str(work / "records" / "r1" / "store")
+    unmet = job("r4", ["replay"], record="no-such")
+    assert unmet["phases"][0]["reason"] == "unmet" and "RECORD=no-such" in unmet["phases"][0]["detail"]
+
+
+def test_a_second_engine_that_does_not_build_is_tried_once_and_names_its_refusal_for_every_epoch(
+        toy, tmp_path: Path, monkeypatch) -> None:
+    from verity_vllm.errors import Refused
+
+    tried: list[int] = []
+
+    def refuse(*a: Any) -> Any:
+        tried.append(1)
+        raise Refused("pin-missing", "rank 0: canonical-dsa-topk not armed in the replay")
+    monkeypatch.setattr(R, "second_engine", refuse)
+    record(toy, tmp_path / "out", tmp_path / "store", "1x1x2,1x1x3")
+    assert R.main(["replay", "--store", str(tmp_path / "store"), "--checkpoint", str(toy["checkpoint"]), "--out",
+                   str(tmp_path / "replay")]) == 1
+    rows = json.loads((tmp_path / "replay" / "replay.json").read_text())["epochs"]
+    assert tried == [1] and [(r["epoch"], r["reason"]) for r in rows] == [(0, "pin-missing"), (1, "pin-missing")]

@@ -33,8 +33,6 @@
   "art:4f366f8dc159047d337d29e0069db6af2b428eaba50830cf1fd8b8c8de886be3": "tests/adapters/vllm/tests/regression/expected/qwen3-4b__bf16__h100__tp1__b8__i1024__o128__mixed__greedy__bi-eager.json",
   "art:67f611682f489222d26ee0af3be4eb026fe57860f622f24be20af0667cef1379": "tests/adapters/vllm/tests/protocols/fixtures/challenger_periods",
   "art:b9cc903cef2f33e1034814e305ebb8bb96ca47cb27038d32c4ca0e783195d8c2": "tests/verity/protocols/proof/flock/prover/fixtures/zk-sessions",
-  "art:5a029694eb35f29f9babee787dc9a2d875575e305788eaf59e0356524c9be2ff": "tests/benchmarks/network_e2e/encodings/fixtures",
-  "art:ec57810bfc93888b6911fddb9315bc7e840658398e43446d8c4f3bf603f2f850": "tests/benchmarks/network_e2e/data/endpoint_carry/advice_trace.jsonl",
   "art:e58f171c9b16e2c6b4b5b5ea561b0549300217757ecfce37aecab69ad2b7f8e6": "tests/verity/protocols/accounting/network/attester/fixtures/weights-v1-h200-digests.json",
   "art:844ad075fdd79a0e8723ed46a765d7422847d4edf1edb6ab70b3af3a5f2d0c7c": "tests/verity/protocols/accounting/network/verifier/fixtures/cache_step_vectors.json",
   "art:70f4d6ec7fc238d2dee69c6b90b832660934f67c2631d7884eaadc46b360fb75": "tests/verity/protocols/accounting/network/verifier/fixtures/replay_step_vectors.json",
@@ -157,8 +155,6 @@
   "art:d351a150a5b589d8ab65ab0ba90502150193d4bd84992e177db38c578bf8e1fd": "verity/circuits/silicon/discrepancy_log.json",
   "art:7dd1c98def937458596a43889730245b4b2dff3c71af75cec5ae9e8dee0e9190": "tests/verity/protocols/accounting/network/verifier/fixtures/arith_encode_vectors.json",
   "art:4a1acc582ca22768ad4a658b6a9f5bb3c512ae49db3b50a1e48271b6ef9970b2": "calibration/training/data/v3-selection.json",
-  "art:1881d170c2833e3de28fa41662946272c99ca3e7edd13f10a3219b51bc657892": "tests/benchmarks/network_e2e/encodings/fixtures_draft",
-  "art:f164ac2c74b1dfdcc4835c72b8d6dfaa9a051c9621af7a13239c0a8b52058742": "tests/benchmarks/one_stage/fixtures/guard.tar.xz",
   "art:3b4e100e16ec5f11bccadf73cab4d002d370ffe50815ac9eb4f3d37cbd36ec57": "tests/library/circuits/fixtures/fa2_train_bwd_sm120.npz",
   "toys": {
     "tests/verity/protocols/proof/flock/prover/fixtures/f1-gate": "witness files of two recursion runs of a toy circuit at 2 instances, on generated values",
@@ -227,9 +223,6 @@
       "art:d0158e94e1964b37d698d880ee8c6944f7271b3dcc48bda55ea0741e3e557073",
       "art:22fbef314a3ba3e417b9e49bfa30fe460a364913f1dbcc926768c7a254c5b50c"
     ],
-    "art:f164ac2c74b1dfdcc4835c72b8d6dfaa9a051c9621af7a13239c0a8b52058742": [
-      "art:24eb213c31a789dfd2c989daa9ac64b9b55a37435b9ad6c18e9a11ce2eddbc81"
-    ],
     "art:3b4e100e16ec5f11bccadf73cab4d002d370ffe50815ac9eb4f3d37cbd36ec57": [
       "art:cf13269bc59422f20c20c1a664879559b050c88054bba8b0d1e5b2e81bcbbedd",
       "art:253bd5f4d35790a0f729bb2be897f0a72ca690e9a78c18b3aafa28b1c7d0a494"
@@ -270,5 +263,7 @@
     "art:fe832ea47edd381c681c33f736b997f7514bd0dd929616369baef8a75407ada1": [
       "art:425f686027a8995ec4a328c617473de659f9c07678d6f7002bd18b3761d0657d"
     ]
-  }
+  },
+  "art:4f1d50dbe8fcd38c898cc0999dfbaf2a824719406ea0243c1496fe8dfe8a501b": "fixtures/text/c4-validation.00000-of-00008.json.gz",
+  "art:9146c691f144f88cf77c498fe2974fe1b4606cbd3cc3bb3854a964e63a61d999": "fixtures/text/wikitext-2-raw-v1-test.json"
 }

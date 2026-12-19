@@ -7,14 +7,14 @@ NaN, V2's token follows its Triton reductions' order, which no Definition states
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from verity.circuits.defs import FunctionDefinition, StaticValue
 
 from ..configuration import Configuration
 from ..model.describe import Model
 from ..model.weights import ceil_div
-from .kernel import (Argument, Call, Entry, Invocation, Launch, Operand, Rows, Signature, ViewRule, Window, Wired,
+from .kernel import (Argument, Call, Copied, Entry, Indexed, Invocation, Launch, Operand, Rows, Signature, ViewRule, Window, Wired,
                      tokens)
 
 GPU = "vllm.v1.worker.gpu."
@@ -167,3 +167,42 @@ def _triton(kernel: str, writes: tuple[str, ...], constants: Mapping[str, int | 
 def _counts(requests: int, calls: tuple[Call, ...]) -> Launch:
     return Launch(signature=Signature(COUNTS, Entry.TRITON, writes=("num_sampled_ptr", "num_rejected_ptr"),
                                       warps=TRITON_WARPS, grid=(requests,)), calls=calls)
+
+
+SPECULATOR = GPU + "spec_decode.autoregressive.speculator."
+
+
+@dataclass(frozen=True)
+class Gather:
+    """An indexing of rows by the engine's own indices (`aten.index`): pure wiring, which no call computes."""
+
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        return (replace(_index(), copies=(Indexed(source="self", into="return", index="indices.0"),)),)
+
+
+@dataclass(frozen=True)
+class DraftPositions:
+    """The first draft pass's positions, each continuing row's taken at its last token, and the sampling key one past
+    it: public positions, which no call computes."""
+
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        return (_index(), Launch(signature=Signature("aten.add.Tensor", Entry.DISPATCHER, writes=(), constants={"other": 1}),
+                                 calls=()))
+
+
+@dataclass(frozen=True)
+class DraftInputs:
+    """A later draft pass's copy of its drafted tokens and hidden states into the next pass's inputs: pure wiring. The
+    last pass's copies nothing (`_update_draft_inputs_kernel` returns at the last step), its output width 0."""
+
+    def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        assert configuration.drafting is not None
+        k, H = configuration.drafting.tokens, model.hidden
+        copies = (Copied(source="hidden_states_ptr", into="next_input_hidden_states_ptr", rows=tokens(invocation)),)
+        return (Launch(signature=Signature(SPECULATOR + "_update_draft_inputs_kernel", Entry.TRITON, writes=(
+            "input_ids_ptr", "next_input_hidden_states_ptr", "output_draft_tokens_ptr", "positions_ptr",
+            "sample_src_positions_ptr", "seq_lens_ptr"), constants={
+                "ADVANCE_DRAFT_POSITIONS": True, "BLOCK_SIZE": 1024, "hidden_size": H, "hidden_states_stride": H,
+                "max_model_len": int(configuration.engine["max_model_len"]), "next_input_hidden_states_stride": H,
+                "num_speculative_steps": k, "output_draft_tokens_stride": k},
+            warps=TRITON_WARPS, grid=(tokens(invocation),)), calls=(), copies=copies if invocation.features[1] else ()),)

@@ -72,11 +72,11 @@ class Rule:
 
 #: research -> root. Every variable-argument form goes through vy-sudo or vy-seal-runs, which check what sudoers can't.
 ALLOW = (
-    Rule("/usr/local/sbin/vy-sudo", "renice *", "journal n1 926 `renice -n -N -p N` (benchmarks/network_traces/active_replay.py:1115, "
+    Rule("/usr/local/sbin/vy-sudo", "renice *", "journal n1 926 `renice -n -N -p N` ("
          "its own threads); vy-sudo: own pids only"),
     Rule("/usr/local/sbin/vy-sudo", "taskset *", "journal n2 491 + n1 217 `taskset -pc|-apc CPUS PID`; vy-sudo: own pid only"),
     Rule("/usr/local/sbin/vy-sudo", "systemd-run *", "journal n1 43 + n2 31 `systemd-run --scope ... --slice=`, n1 6 `--uid= --pipe` "
-         "(jobuser.py unit_argv, benchmarks/pouw/hidden_zk/scope.sh:14); vy-sudo: runs as the caller or a job user"),
+         "(jobuser.py unit_argv); vy-sudo: runs as the caller or a job user"),
     Rule("/usr/local/sbin/vy-sudo", "env *", "journal n2 48 `env PATH=* systemd-run --quiet --scope` (provers.sh:8, pous_quiet.sh:8, "
          "device.sh:17, fill_runner.py:472)"),
     Rule("/usr/local/sbin/vy-sudo", "systemctl *", "journal n2 2 `systemctl stop hidden-zk-*.scope` (scope.sh:18), fill_runner.py:399 "
@@ -154,8 +154,8 @@ EXCLUDED = {
     "vy-lean-build-setup, vy-device-cores": "setup that creates users or edits boot config: vy-admin's",
     "apt-get": "remote.py's wake-time upgrade of the trust store asks only on a node that still trusts a distrusted root, which a "
                "set-up node never is (vm_setup.sh's 52vy-trust keeps those packages current); any other install is vy-admin's",
-    "ip netns, ip -n, ip link, tcpdump": "CPU nodes: network namespaces and captures as root (benchmarks/network_sim, captures by "
-                                         "hand): a namespace's command is any command; they run where research keeps root, or "
+    "ip netns, ip -n, ip link, tcpdump": "CPU nodes: network namespaces and captures as root (captures by hand)"
+                                         ": a namespace's command is any command; they run where research keeps root, or "
                                          "their owner asks for a form",
     "tail, rsync --server, python3 FILE, sh -c (a service's tree under /root or /opt)": "CPU nodes: a service driven over research's "
         "ssh that reads and writes as root is root by another name; it becomes a root unit or its own account before its node "

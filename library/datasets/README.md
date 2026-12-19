@@ -13,6 +13,8 @@ any dataset.
 ## API
 
 - `open(name, split=None)`: the dataset `definitions/NAME.toml`, or its split.
+- `generated(kind, generation)`: the dataset a definition of `kind` and the `[generated]` table `generation` would
+  read, with its identity, where a caller spells a dataset by its parameters.
 - `Dataset.kind`: one word, what a record is (nothing checks a record against it).
 - `Dataset.identity`: a string that pins what is read: `recorded:sha256=HEX:FORMAT`, or
   `generated:GENERATOR/vVERSION:seed=SEED:parameters-sha256=HEX`; a split, a sample or a shuffle appends
@@ -34,7 +36,8 @@ One TOML file under `definitions/`, its stem the dataset's name, holding `kind` 
 
 - `[recorded]`: `source`, where the bytes are (an `art:` id of the evidence store, an entry of `artifacts.json`);
   `path`, where `research data fetch-fixtures PATH` puts them in the checkout, which is where they are read; `sha256` or
-  `sha512`; `format`, `jsonl` (a record a line) or `json` with `records`, the member holding the array of records. An
+  `sha512`; `format`, `jsonl` (a record a line), `jsonl.gz` (the same, gzipped) or `json` (an array of records, or with
+  `records`, the member holding it). An
   external source (a Hugging Face dataset at a revision) is to be another `source` with its digest; only `art:` is read
   so far.
 - `[generated]`: `generator` and `version` (a key of `GENERATORS`), `seed`, and `[generated.parameters]`.

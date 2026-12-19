@@ -42,7 +42,7 @@ step again on a second engine and checks each launch against the plan; the first
 | `kernels/` | what each GPU routine launches, and the circuit it computes |
 | `compiler/` | advice to plan to circuit |
 | `recorder/` | the vLLM plugin that writes an epoch's advice |
-| `replay/` | the second engine, aligned against the plan |
+| `replay/` | the second engine, aligned against the plan; its launch stream as a file (`stream.py`), aligned again with no engine |
 | `extensions.py` | every table the parts read, as one value |
 
 Each part imports only the parts above it (`tests/adapters/vllm/test_layout.py`).
@@ -62,13 +62,13 @@ You add an entry. You do not edit the plan, the circuit emitter, the alignment o
 | another drafter or pass order | a `Drafter`, a program | `program-missing` |
 | vLLM's API moved | a build's `VllmApi` in `recorder/builds/`, and its `HookSite`s | `hook-site-missing` |
 | an output the engine keeps nowhere | `ViewRule.UNSTORED`, or the `Argument.live` count of its written rows: the replay computes the rest from the call's inputs | the row's evidence test |
-| an input no call computes and the engine keeps nowhere | an `Advice` port, or a `Wired` port's `rest`, with the canonical choice its Definition admits: the epoch's advice holds it and `advice_bits` charges it | `advice-too-long` |
+| an input no call computes and the engine keeps nowhere | an `Advice` port, or a `Wired` port's `rest`, with the canonical choice its Definition admits: the epoch's advice holds it; `advice_bits` charges every advice input at its width, a launch's padding rows included | `advice-too-long` |
 | a value the hardware decides | a `Pin`, in `pins.py` | `pin-missing`, before serving |
 | a setting that changes what is computed | a variable in `recorder/arming.py`, or the configuration's `environment` | `setting-mismatch` |
 | a torch operation that computes nothing | a row of `replay/torch_ops.py` | `launch-diverged` |
 | a card, a configuration or a KV format | a card file, a table in `supported.toml`, a `KvFormat` | `configuration-malformed`, `card-mismatch` |
 
-An entry moves three figures, which `benchmarks/recording_overhead` measures on the cards: what recording costs, the
+An entry moves three figures, which `benchmarks/serving` measures on the cards: what recording costs, the
 launches the replay aligns, and the calls whose template the proof backend's precheck accepts.
 
 Entries from outside the package go in one value, which the adapter and vLLM's processes all read. `DEFAULT` is
@@ -90,5 +90,5 @@ Verity's.
 
 - Supported: `glm53-fp8-b300-tp8-mtp5` (GLM-5.3, FP8, eight B300s, MTP drafting), and a small GLM-5.3 on one and on
   eight cards, `glm53-7l-fp8-b300-tp1-mtp5` and `glm53-7l-fp8-b300-tp8-mtp5`: seven layers, each rank a full-model rank,
-  with weights `benchmarks/recording_overhead/checkpoint.py` writes on a CPU.
+  with weights `benchmarks/serving/checkpoint.py` writes on a CPU.
 - Not yet: nothing has served on a GPU.

@@ -112,7 +112,7 @@ class Router:
         if kind == "cublas":
             kind, statics = cublas_route("router", invocation, configuration, k, n)
             definition = cublas_bf16.CublasSplitKGemmF32OutWord if kind == "splitk" else cublas_bf16.GemmF32OutWord
-            return (_launch(Signature("aten.mm.dtype", D, writes=(), constants={"out_dtype": "torch.float32"}),
+            return (_launch(Signature("aten.mm.dtype", D, writes=(), constants={"out_dtype": "float32"}),
                             definition, {"K": k, "N": n, **statics, "DOT": self.dot},
                             {"x": _token("self", "x"), "w": transposed("mat2", k, n)}, {"out": _token("return", "y")},
                             range(m)),)
@@ -120,7 +120,7 @@ class Router:
             definition, statics = ll_bf16.LlBf16DotprodGemmWord, {**statics, "FMA": bf16_gemm_check.DEFAULT_LL_BF16_FMA}
         else:
             definition, statics = ll_bf16.LlBf16SplitKGemmWord, {**statics, "DOT": self.dot}
-        return (_launch(Signature(LL_BF16, P, writes=()), definition, {"N": n, "K": k, **statics},
+        return (_launch(Signature(LL_BF16, P, writes=(), constants={"output_dtype": "float32"}), definition, {"N": n, "K": k, **statics},
                         {"x": _token("hidden_states", "x"), "w": _param("router_weight", "weight")},
                         {"out": _token("return", "y")}, range(m)),)
 
@@ -176,8 +176,24 @@ class RoutedExperts:
                 ("w13", "gemm1_weights", "w13_weight"), ("s13", "gemm1_weights_scale", "w13_weight_scale_inv"),
                 ("w2", "gemm2_weights", "w2_weight"), ("s2", "gemm2_weights_scale", "w2_weight_scale_inv"))}}
         return (_quant(h, True, _token("input", "x"), rows),
-                _launch(Signature(TRTLLM_MOE, P, writes=()), trtllm_moe_routed.MoeFfnTrtllm, statics, inputs,
-                        {"out": _token("return", "y")}, rows))
+                _launch(Signature(TRTLLM_MOE, P, writes=(), constants=trtllm_moe_constants(f, configuration)),
+                        trtllm_moe_routed.MoeFfnTrtllm, statics, inputs, {"out": _token("return", "y")}, rows))
+
+
+TRTLLM_MOE_DEFAULTS: Mapping[str, int | bool | str] = {"activation_type": 3, "do_finalize": True, "norm_topk_prob": True}
+"""The arguments of the build's FlashInfer `trtllm_fp8_block_scale_moe` vLLM's block-FP8 path leaves at their defaults
+(SwiGLU, the sum finalized, the top-k weights renormalized)."""
+
+
+def trtllm_moe_constants(f: MoE, configuration: Configuration) -> dict[str, int | bool | str]:
+    """What vLLM's TRT-LLM FP8 experts pass for 128-square weight blocks (`_apply_block_scale`): DeepSeek-V3 routing in
+    one expert group, DeepSeek FP8 (1), shuffled weights in block-major K layout (2), all experts at the rank, and an
+    autotuning bound of the engine's batched tokens, at least FlashInfer's 8192."""
+    return {**TRTLLM_MOE_DEFAULTS, "num_experts": f.experts, "local_num_experts": f.experts, "local_expert_offset": 0,
+            "top_k": f.topk, "n_group": 1, "topk_group": 1, "intermediate_size": f.width,
+            "routed_scaling_factor": repr(float(f.scale)), "routing_method_type": 2, "fp8_quantization_type": 1,
+            "use_shuffled_weight": True, "weight_layout": 2,
+            "tune_max_num_tokens": max(int(configuration.engine["max_num_batched_tokens"]), 8192)}
 
 
 @dataclass(frozen=True, kw_only=True)

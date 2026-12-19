@@ -240,5 +240,4 @@ def test_the_scan_sees_each_kind_and_catches_a_dangling_one():
     seen = {(p, k, m + (f":{a}" if a else "")) for p, k, m, a in scan()}
     registry = "tools/research/src/research/store/tools_registry.py"
     assert {(registry, "attr", "tools.check.tool:CHECK"), ("tools/research/pyproject.toml", "attr", "research.cli:main"),
-            ("tests/adapters/vllm/tests/replay/test_cov_difr_b0.py", "import", "verity_vllm.replay.profiles.derived_B0_ovs"),
-            ("benchmarks/numerical/python/verity_numerical/bench/drivers/c_interactive.py", "main", "verity_flock.register")} <= seen
+            ("tests/adapters/vllm/tests/replay/test_cov_difr_b0.py", "import", "verity_vllm.replay.profiles.derived_B0_ovs")} <= seen

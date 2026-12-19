@@ -106,7 +106,7 @@ def test_a_launch_that_writes_no_argument_hands_its_outputs_back() -> None:
 
 
 def test_the_step_keeps_its_launches_and_calls() -> None:
-    assert (len(PLAN.launches[0]), len(CALLS)) == (1977, 4941)
+    assert (len(PLAN.launches[0]), len(CALLS)) == (2068, 4941)
 
 
 def test_one_rank_plans_a_glm_step_whose_calls_all_bind() -> None:
@@ -116,6 +116,15 @@ def test_one_rank_plans_a_glm_step_whose_calls_all_bind() -> None:
     assert len(calls) > 300
     for call in calls:
         bind(call.definition, **call.statics)
+
+
+def test_one_rank_gathers_and_norms_each_embedding_in_one_launch() -> None:
+    """Where the rank holds the whole table, the embedding and the norm after it are one launch, the draft's too."""
+    one, _ = plan(world=1, layers=4)
+    fused = [x.launch for x in one.launches[0] if "fused_embed" in x.launch.signature.symbol]
+    assert [x.signature.symbol.rsplit(".", 1)[1] for x in fused[:2]] == ["_fused_embed_norm_kernel",
+                                                                          "_fused_embed_eh_norm_kernel"]
+    assert all([c.definition.id for c in x.calls][0] == "Embedding_v1" for x in fused)
 
 
 def test_the_dispatch_names_the_pins_its_kernels_need() -> None:
@@ -163,20 +172,16 @@ def llama(**rope: object) -> Model:
     return dataclasses.replace(m, rope=dataclasses.replace(m.rope, **rope))
 
 
-def topk(n: int) -> Model:
-    a = MODEL.layers[0].attention
-    a = dataclasses.replace(a, indexer=dataclasses.replace(a.indexer, topk=n))  # type: ignore[union-attr]
-    return dataclasses.replace(MODEL, layers=(dataclasses.replace(MODEL.layers[0], attention=a), *MODEL.layers[1:]))
-
-
 @pytest.mark.parametrize(("kernel", "at", "model", "c", "match"), [
-    pytest.param(("sparse_mla", "fp8"), shape((100, 1), (0, 64)), MODEL, C8,
+    pytest.param(("sparse_mla", "fp8"), shape((100, 1), (0, 200)), MODEL, C8,
                  "decodes beside a dense prefill quantize the query at a static scale", id="decode-beside-prefill"),
-    pytest.param(("sparse_mla", "fp8"), shape((0, 64), (100, 1)), MODEL, C8,
+    pytest.param(("sparse_mla", "fp8"), shape((0, 200), (100, 1)), MODEL, C8,
                  "a prefill before a decode in the batch's order", id="prefill-before-decode"),
+    pytest.param(("sparse_mla", "fp8"), shape((100, 200)), MODEL, C8, "a dense prefill with context",
+                 id="dense-prefill-with-context"),
     pytest.param(("sparse_mla", "fp8"), shape((100, 1)), MODEL, dataclasses.replace(C8, kv_cache_dtype="bf16"),
                  "sparse MLA over a bf16 latent cache", id="bf16-cache"),
-    pytest.param(("indexer", "fp8"), shape((0, 16384)), topk(16384), C8,
+    pytest.param(("indexer", "fp8"), shape((0, 16384)), MODEL, C8,
                  "prefill logits past one launch's budget", id="logits-budget"),
     pytest.param(("all_reduce_rmsnorm", "bfloat16"), shape((0, 1)), MODEL,
                  dataclasses.replace(C8, card=dataclasses.replace(C8.card, sms=1)), "no capture on b300",
@@ -186,6 +191,113 @@ def test_a_launch_the_kernel_has_no_circuit_for_is_refused(kernel: tuple[str, st
                                                       c: Configuration, match: str) -> None:
     with pytest.raises(Refused, match=f"kernel-missing: .*{match}"):
         DISPATCH.kernel(kernel).launches(at, model, c)
+
+
+NORM_ROPE_SEEN = {
+    "HAS_INDEXER": True, "INDEX_K_BLOCK_SIZE": 128, "INDEX_K_DIM": 128, "INDEX_K_HALF_ROT_DIM": 32,
+    "INDEX_ROPE_INTERLEAVE": True, "KPE_HALF_ROT_DIM": 32, "KV_DIM": 512, "MLA_CACHE_BLOCK_SIZE": 64,
+    "MLA_CACHE_DS_MLA": False, "MLA_CACHE_FP8": True, "MLA_NUM_TILES": 1, "MLA_TILE_DIM": 1, "Q_BLOCK_SIZE": 2048,
+    "Q_DIM": 2048, "TOPK": 2048, "TOPK_BLOCK_SIZE": 1024, "USE_PDL": True, "index_k_layer_norm_eps": "1e-06",
+    "index_k_out_stride": 0, "index_k_rope_cos_sin_cache_stride": 64, "index_k_stride": 160,
+    "indexer_cache_block_size": 64, "indexer_cache_stride": 132, "kpe_out_stride": 64,
+    "kpe_rope_cos_sin_cache_stride": 64, "kpe_stride": 2624, "kv_out_stride": 512, "kv_rms_eps": "1e-05",
+    "kv_stride": 2624, "mla_cache_block_stride": 36864, "mla_cache_entry_stride": 576, "q_c_out_stride": 2048,
+    "q_c_stride": 2624, "q_rms_eps": "1e-05", "topk_indices_stride": 2048}
+SHARED = {"HAS_INDEXER": False, "INDEX_K_BLOCK_SIZE": 1, "INDEX_K_DIM": 1, "index_k_stride": 1,
+          "indexer_cache_block_size": 1, "indexer_cache_stride": 0}
+
+
+@pytest.mark.parametrize(("operands", "rows", "differs"), [
+    pytest.param({"wk"}, 8, {}, id="indexer"),
+    pytest.param(set(), 8, SHARED, id="shared-indexer"),
+    pytest.param(set(), 1, {**SHARED, "q_c_out_stride": 2624, "kv_out_stride": 2624, "kpe_out_stride": 2624},
+                 id="one-row"),
+])
+def test_the_norm_rope_launch_states_the_constants_vllm_passes(operands: set[str], rows: int, differs: dict) -> None:
+    """GLM-5.3's three forms of `_fused_norm_rope_kernel` as a B300 launched them."""
+    from verity_vllm.kernels.attention import NormRope
+
+    at = dataclasses.replace(shape((0, rows)), operands=frozenset(operands))
+    (launch,) = NormRope().launches(at, MODEL, C8)
+    assert dict(launch.signature.constants) == NORM_ROPE_SEEN | differs
+
+
+@pytest.mark.parametrize(("operands", "seen"), [
+    pytest.param({"iq"}, {"has_indexer": True, "idx_weights_head_scale": "0.1767766952966369",
+                          "idx_weights_softmax_scale": "0.08838834764831845", "index_rope_interleave": True},
+                 id="indexer"),
+    pytest.param(set(), {"has_indexer": False, "idx_weights_head_scale": "0.0", "idx_weights_softmax_scale": "0.0",
+                         "index_rope_interleave": True}, id="shared-indexer"),
+])
+def test_the_fused_query_entry_states_the_constants_vllm_passes(operands: set[str], seen: dict) -> None:
+    from verity_vllm.kernels.attention import FusedQ
+
+    (launch,) = FusedQ().launches(dataclasses.replace(shape((0, 8)), operands=frozenset(operands)), MODEL, C8)
+    assert dict(launch.signature.constants) == seen
+
+
+@pytest.mark.parametrize(("at", "made", "arguments"), [
+    pytest.param(shape((0, 8)), ["cp_gather_indexer_k_quant_cache", "fp8_fp4_mqa_logits", "top_k_per_row_prefill"],
+                 {"q.0", "kv.0", "kv.1", "weights", "cu_seqlen_ks", "cu_seqlen_ke", "return"}, id="prefill"),
+    pytest.param(shape((100, 1)), ["fp8_fp4_paged_mqa_logits", "persistent_topk"],
+                 {"q.0", "kv_cache", "weights", "context_lens", "block_tables", "schedule_metadata", "return"},
+                 id="decode"),
+])
+def test_the_indexer_names_the_logits_entries_where_the_replay_observes_them(at: Invocation, made: list[str],
+                                                                             arguments: set[str]) -> None:
+    """A prefill gathers its keys out of the paged cache before its logits; the logits' ports are arguments of the
+    DeepGEMM function the indexer calls, observed at the hook site that binds it."""
+    from verity_vllm.recorder.hooks import SITES
+
+    launches = DISPATCH.kernel(("indexer", "fp8")).launches(at, MODEL, C8)
+    assert [x.signature.symbol.split(".")[-2 if x.signature.entry.value == "dispatcher" else -1]
+            for x in launches] == made
+    logits = launches[-2]
+    assert logits.signature.symbol in {f"{s.module}.{s.attribute}" for s in SITES if s.kind == "entry"}
+    assert {p.argument for c in logits.calls for p in (*c.inputs.values(), *c.outputs.values())} <= arguments
+
+
+def test_the_decodes_selector_states_its_width_and_writes_its_output() -> None:
+    """`persistent_topk(logits, lengths, output, workspace, k, max_seq_len)`, the logits max_model_len wide."""
+    selector = DISPATCH.kernel(("indexer", "fp8")).launches(shape((100, 1)), MODEL, C8)[-1]
+    assert (dict(selector.signature.constants), selector.signature.writes) == ({"k": 2048, "max_seq_len": 16384},
+                                                                               ("output",))
+    assert {p.argument for c in selector.calls for p in (*c.inputs.values(), *c.outputs.values())
+            if hasattr(p, "argument")} <= {"logits", "lengths", "output", "workspace"}
+
+
+def test_the_sparse_attention_maps_its_selection_to_slots_and_absorbs_into_the_layers_buffer() -> None:
+    """vLLM's FlashInfer sparse backend maps the top-k to cache slots (one tile a row, compacted, counted) before its
+    attention, which returns its output; the value absorption writes into the layer's output (`bmm(..., out=)`)."""
+    launches = DISPATCH.kernel(("sparse_mla", "fp8")).launches(shape((100, 1)), MODEL, C8)
+    slots, attention, absorbed = (x.signature for x in launches)
+    assert (slots.symbol.rsplit(".", 2)[1], slots.grid, slots.warps, launches[0].calls) == (
+        "ConvertReqIndexToGlobalIndexKernel", (1, 1), 8, ())
+    assert {k: slots.constants[k] for k in ("BLOCK_N", "BLOCK_SIZE", "SINGLE_TILE", "bt_stride0")} == {
+        "BLOCK_N": 2048, "BLOCK_SIZE": 64, "SINGLE_TILE": True, "bt_stride0": 256}
+    assert ({k: attention.constants[k] for k in ("bmm1_scale", "max_seq_len", "uses_shared_paged_kv_idx")},
+            attention.writes) == ({"bmm1_scale": "0.0625", "max_seq_len": 2048, "uses_shared_paged_kv_idx": True}, ())
+    assert (absorbed.symbol, absorbed.writes, launches[2].calls[0].outputs["out"].argument) == ("aten.bmm.out",
+                                                                                              ("out",), "out")
+
+
+def test_the_routed_experts_state_what_vllm_passes_flashinfer() -> None:
+    """`trtllm_fp8_block_scale_moe`'s constants on GLM-5.3 as a B300 launched them, and the router's f32 output."""
+    at = dataclasses.replace(shape((0, 6)), layer=3, module="model.layers.3.mlp")
+    moe = DISPATCH.kernel(("routed_experts", "fp8_block128")).launches(at, MODEL, C8)[-1].signature
+    assert dict(moe.constants) == {
+        "activation_type": 3, "do_finalize": True, "fp8_quantization_type": 1, "intermediate_size": 256,
+        "local_expert_offset": 0, "local_num_experts": 256, "n_group": 1, "norm_topk_prob": True, "num_experts": 256,
+        "routed_scaling_factor": "2.5", "routing_method_type": 2, "top_k": 8, "topk_group": 1,
+        "tune_max_num_tokens": 16384, "use_shuffled_weight": True, "weight_layout": 2}
+
+
+def test_a_cuda_norm_states_the_models_epsilon() -> None:
+    from verity_vllm.kernels.single_launch import ADD_RMSNORM_CUDA, RMSNORM_CUDA
+
+    for kernel in (ADD_RMSNORM_CUDA, RMSNORM_CUDA):
+        (launch,) = kernel.launches(shape((0, 6)), MODEL, C8)
+        assert launch.signature.constants == {"epsilon": "1e-05"}
 
 
 def test_a_rotation_or_a_sum_the_kernel_does_not_compute_is_refused() -> None:
@@ -207,6 +319,25 @@ def test_a_draft_pass_selects_its_token_by_torchs_argmax() -> None:
     for p in selects:
         assert (p.launch.signature.symbol, p.launch.signature.constants) == ("aten.argmax.default", {"dim": -1})
         assert [c.definition.name for c in p.launch.calls] == ["TokenSelectNanFirst"]
+
+
+def test_the_passes_name_the_engines_wiring_launches_where_vllm_makes_them() -> None:
+    """The target's and the first draft pass's row gathers before the logits; the first draft pass's positions before
+    its embedding; each later draft pass's input update after its token. The selection's compaction runs outside the
+    draft pass (`on_prefill_end`), so no pass names it. None computes: each is wiring."""
+    named = [(p.operation, p.launch.signature.symbol.rsplit(".", 1)[-1]) for p in PLAN.launches[0]
+             if p.operation in ("rows", "draft_positions", "draft_inputs")]
+    assert named == [("rows", "Tensor"), ("draft_positions", "Tensor"), ("draft_positions", "Tensor"),
+                     ("rows", "Tensor"), *[("draft_inputs", "_update_draft_inputs_kernel")] * 4]
+    ops = [p.operation for p in PLAN.launches[0]]
+    assert ops[ops.index("draft_positions") + 2].startswith("embedding")
+    first, logits = ops.index("draft_select"), [k for k, o in enumerate(ops) if o == "logits"]
+    assert all(ops[k - 1] == "rows" for k in logits[:2]) and ops[logits[2] - 1] != "rows"
+    assert ops[first + 1] != "rows"
+    assert all(ops[k - 1] == "draft_select" for k, o in enumerate(ops) if o == "draft_inputs")
+    assert all(not p.launch.calls for p in PLAN.launches[0] if p.operation in ("rows", "draft_positions", "draft_inputs"))
+    updates = [p.launch.copies for p in PLAN.launches[0] if p.operation == "draft_inputs"]
+    assert all(len(c) == 1 for c in updates[:-1]) and updates[-1] == ()
 
 
 def test_the_rejection_sampler_states_each_rows_token_and_each_requests_acceptance_where_v2_holds_them() -> None:

@@ -38,7 +38,7 @@ inputs = [
           "security/Proofs/lean-toolchain", "verity/circuits", "verity/circuits/kernels",
           # the scripts under `benchmarks/` the window's audit from its records (`benchmarks/prove_path/records_audit.py`), which
           # two tests here load, still loads off `sys.path`
-          "benchmarks/one_stage", "benchmarks/network_traces",
+          "benchmarks/one_stage",
           # the vLLM adapter, which test_proofs and test_served_select load, and the PyTorch adapter it loads
           "adapters/vllm/verity_vllm", "adapters/torch/verity_torch",
           # the RTX PRO 6000's card, which the vLLM adapter's definitions registry reads in test_proofs

@@ -145,6 +145,7 @@ def _sparse_mla(model: Model, at: Pass) -> list[Op]:
                        {"selection": "selection"}))
     ops += [_op(at, "sparse_mla", p, kv, (NH * W, NH * a.v_head),
                 {"q": _r("q"), "mq": _r("mq"), "kv": Cache(name="kv"), "latent": _r("latent"),
+                 "k_pe": Read(key="latent", columns=column_runs(a.kv_latent, R), prefix=True),
                  "selection": _r("selection"), "rope": rope}, {"o": "o"}),
             _op(at, "linear", o_proj, wf, (NH * a.v_head, H), {"x": _r("o")}, {"y": "attn"})]
     return ops + _summed(model, at, a.reduces, o_proj, "attn")
@@ -245,7 +246,9 @@ def _head(model: Model, at: Pass) -> list[Op]:
     if model.logit_softcap is not None:
         _no_program("capped logits")
     V = model.vocab_rows
-    ops = [Op(operation="logits", module=_module(model, "embed" if model.tied_embeddings else "lm_head"),
+    ops = [] if at.draft_pass > 1 else [Op(operation="rows", module="logits_indices", format=BF16, features=(model.hidden,) * 2,
+                                           layer=None, reads={"x": _r("x")}, writes={})]
+    ops += [Op(operation="logits", module=_module(model, "embed" if model.tied_embeddings else "lm_head"),
               format=BF16, features=(model.hidden, V), layer=None, reads={"x": _r("x")}, writes={"y": "logits"})]
     if model.world > 1:
         ops.append(Op(operation="all_gather", module=_module(model, "lm_head"), format=BF16,
@@ -257,8 +260,14 @@ def _head(model: Model, at: Pass) -> list[Op]:
     if at.verifies:
         reads["drafts"] = _r("tokens")
     sampler = "draft_select" if at.draft_pass else "accept" if at.verifies else "sample"
-    return ops + [Op(operation=sampler, module="sampler", format=at.sampling, features=(model.vocab, 1), layer=None,
-                     reads=reads, writes={"tokens": "tokens"})]
+    ops.append(Op(operation=sampler, module="sampler", format=at.sampling, features=(model.vocab, 1), layer=None,
+                  reads=reads, writes={"tokens": "tokens"}))
+    if at.draft_pass > 1:
+        last = at.configuration.drafting is not None and at.draft_pass >= at.configuration.drafting.tokens
+        ops.append(Op(operation="draft_inputs", module="speculator", format=BF16,
+                      features=(model.hidden, 0 if last else model.hidden), layer=None,
+                      reads={"tokens": _r("tokens"), "x": _r("x")}, writes={}))
+    return ops
 
 
 def _mtp_pass(model: Model, at: Pass) -> list[Op]:
@@ -268,7 +277,9 @@ def _mtp_pass(model: Model, at: Pass) -> list[Op]:
         raise Refused("model-undescribed", "a drafting configuration on a model with no drafting layer")
     n, H = len(model.layers), model.hidden
     at = replace(at, layer=n)
-    ops = _embedding(model, "embedded")
+    ops = [] if at.draft_pass > 1 else [Op(operation="draft_positions", module="speculator", format="int64",
+                                           features=(1, 1), layer=None, reads={"positions": _r("positions")}, writes={})]
+    ops += _embedding(model, "embedded")
     ops += [_op(at, "draft_norm", _parent(_module(model, "enorm", n)), BF16, (2 * H, 2 * H),
                 {"e": _r("embedded"), "h": _r("previous"), "positions": _r("positions")}, {"y": "eh"}),
             _op(at, "linear", _module(model, "eh_proj", n), BF16, (2 * H, H), {"x": _r("eh")}, {"y": "hidden"})]

@@ -212,7 +212,7 @@ def test_band12_segment_at_the_registered_point():
 def test_segment_tags_are_salt_then_u64_segment():
     """`tag_s = salt ‖ u64 s` (Lean `segDom`, `PousDenseReCert.tag`): the 24-byte salt, then the segment index, little
     endian, injective in `s` over all 2^64 segments (`segDom_inj`).  The GPU path builds the same bytes
-    (`verity_vllm.engine.pous.codec.segment_tags`; `benchmarks/pous` gates it against these)."""
+    (`verity_vllm.engine.pous.codec.segment_tags`)."""
     seen = set()
     for s in (0, 1, 2, 511, 512, 2**32, 2**64 - 1):
         t = tag(salt_value(SALT), s).to_bytes(32, "little")

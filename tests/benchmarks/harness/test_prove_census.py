@@ -79,22 +79,6 @@ def census_art(s: Store, requests: dict[str, dict], model: str = ONE_B.model) ->
     return art
 
 
-def gemm_rated(s: Store, tmp: Path, run: str = "r20261117-000000-0001") -> str:
-    """A run whose proof server rate rates `GEMM` at one prover, labelled the workload's steady-state record."""
-
-    row = {"type": "gemm-s8", "provers": 1, "n": 4096, "warm": 1, "sessions": 12,
-           "stage": {"definition": "ScaledMmS8Coordinate_v1{K=2048}", "word": GEMM, "k_log": 23, "blocks": 4096, "full": 4096},
-           "exits": {"verifier-gemm-s8": 0, "prover-gpu0": 0}, "accepted": 13, "refused_n": 0,
-           "warm_per_prover": {"prover-gpu0": 1}, "unfiled": 0, "gpus": 1, "flat": True, "statements_per_s": 0.25,
-           "throttled": {"nr_throttled": 0, "throttled_usec": 0}, "idle_provers": 0, "verify_s": 3.0}
-    files = tmp / "run-files" / run
-    (files / R.RATES).parent.mkdir(parents=True)
-    (files / R.RATES).write_text(json.dumps([row]))
-    s.ran(run, files)
-    s.label(run, R.RUN_OF_RECORD, ONE_B.record(R.STEADY))
-    return run
-
-
 def run(monkeypatch, capsys, *argv: str, within: Path | None = None) -> tuple[int, str]:
     if within is not None:
         monkeypatch.setenv("RESEARCH_RUN_DIR", str(within))
@@ -125,69 +109,6 @@ def test_the_requests_sum_to_the_row_as_served():
     assert {b.name: b.per_token for b in whole.blocks} == pytest.approx({GEMM: 44 / 11, NORM: 11 / 11, ATTN: 16 / 11})
     assert whole.served_macs_per_token == pytest.approx(2000) and whole.macs_in_blocks == pytest.approx(0.75)
     assert REQUESTS["r0"]["definitions"][GEMM]["prefill"] == 20
-
-
-def test_the_command_prints_the_census_and_refuses_the_ratio_by_name(tmp_path, monkeypatch, capsys):
-    """With only the census and a steady rate of one block type labelled, the command prints each block type's blocks
-    in each request and summed, which type is rated, each gap as a gap, and refuses the totals naming each type with no
-    rate, each gap and each unlabelled slot with its label; it exits 1, and under a research run writes the census
-    table as a measurement file and no measurement."""
-
-    s = Store(tmp_path)
-    art = census_art(s, REQUESTS)
-    rated = gemm_rated(s, tmp_path)
-    monkeypatch.setenv("RESEARCH_STORE", str(tmp_path / "reader"))
-    monkeypatch.setenv("RESEARCH_STORE_CONFIG", str(s.config))
-    code, out = run(monkeypatch, capsys, "--system", "spot", "--workload", "llama32-1b")
-    assert code == 1 and out.startswith("# verity bench prove: spot on llama32-1b (Llama-3.2-1B)\n\n## The census of record\n")
-    assert (f"{art} (`run_of_record=prove-llama32-1b-census`, run r20261117-000000-0000), 2 requests, summed: the row "
-            "as served.") in out
-    assert "| r0 | 5 | 3 | 40 |\n| r1 | 2 | 1 | 31 |\n| summed | 7 | 4 | 71 |\n" in out
-    assert (f"| `{GEMM}` | 1 | 23 | 273,417 | 32 | 12 | 44 | 12,030,348 | `gemm-s8` at 1 prover(s), 24 cores ({rated}) |"
-            in out)
-    assert f"| `{ATTN}` | 1 | 27 | 37,433,280 | 0 | 16 | 16 | 598,932,480 | none |" in out
-    assert "a block may be at most 2^27." in out and "System `spot`: only the refusal's `spot-sampling` slot" in out
-    assert "Rated: 1 of 3 block types, 44 of 71 proof blocks." in out
-    assert f"| `{EMBED}` | 1 | its rows alone need a 2^39 block | 4,202,739,712 | 8 | 3 | 11 |" in out
-    assert f"| `{SELECT}` | 1 | its rows alone need a 2^28 block | 22,603,069 | 4 | 2 | 6 |" in out
-    refusal = out.split("## Prover GPUs per serving GPU: refused\n", 1)[1]
-    assert refusal.startswith("\nNo total is given while any of these stands:\n\n- 2 block type(s) with blocks and no "
-                              "steady-state rate at 1 prover(s) and 10 cores or more (label each run of its rate: "
-                              "`research data label TARGET run_of_record prove-llama32-1b-flock-steady --by LANE`), "
-                              "each with its proof blocks a served token, a served token being a prompt or a decoded "
-                              "token (as GLM-5.3's table counts it), and runs as above:\n"
-                              f"  - `{ATTN}`, 1.455 blocks a served token\n  - `{NORM}`, 1 block a served token\n"
-                              "- 2 gaps, Definitions with 17 served rows no block holds, by family and reason; each is "
-                              "named, with its served rows and why, in the gaps table above and in the census table kept "
-                              "as `out/prove-census.json` under a research run (`refusal.gaps`; `--json` prints it):\n"
-                              "  - `Embedding_v1`, its rows alone need a 2^39 block: 1 Definition, 11 served rows\n"
-                              "  - `TokenSelect_v4`, its rows alone need a 2^28 block: 1 Definition, 6 served rows\n")
-    for slot, what in (("cut", "cut"), ("flock-single", "single-session card"), ("spot-sampling", "sampling plan")):
-        assert (f"- {slot} (`prove-llama32-1b-{slot}`): no {what} of record: nothing in the store carries "
-                f"`run_of_record=prove-llama32-1b-{slot}`") in refusal
-    for slot, what in (("lean-verify", "Lean verifier run"), ("flock-warm", "warm-session run")):
-        assert (f"- {slot} (`prove-llama32-1b-{slot}`): no {what} of record: no run labelled "
-                f"`run_of_record=prove-llama32-1b-{slot}` that is not superseded") in refusal
-    for slot in ("cut", "flock-single", "spot-sampling", "lean-verify", "flock-warm"):
-        assert f"(label one: `research data label TARGET run_of_record prove-llama32-1b-{slot} --by LANE`)" in refusal
-    assert "gpus_per_serving_gpu" not in out
-
-    code, out = run(monkeypatch, capsys, "--system", "spot", "--workload", "llama32-1b", "--json")
-    doc = json.loads(out)
-    assert code == 1 and "totals" not in doc and [m["block"] for m in doc["refusal"]["no_rate"]] == [ATTN, NORM]
-    assert [g["block"] for g in doc["refusal"]["gaps"]] == [EMBED, SELECT]
-
-    monkeypatch.setenv("RESEARCH_RUN_ID", "r20261117-000000-0002")
-    monkeypatch.setattr(kit, "host_stamp", lambda: {"card": "none", "gpus": [], "driver": None, "cuda": None,
-                                                    "node": "cpu-node-0", "commit": "c" * 40, "why": "no nvidia-smi"})
-    within = tmp_path / "run"
-    code, printed = run(monkeypatch, capsys, "--system", "spot", "--workload", "llama32-1b", within=within)
-    result = json.loads((within / kit.RESULT).read_text())
-    assert code == 1 and printed.startswith("# verity bench prove: spot on llama32-1b")
-    assert result["measurement_files"] == [PC.CENSUS_TABLE] and result.get("measurements", []) == []
-    kept = json.loads((within / PC.CENSUS_TABLE).read_text())
-    assert kept["census"]["blocks"] == {"r0": 40, "r1": 31} and kept["refusal"] == doc["refusal"]
-    assert not (within / R.TABLE).exists()
 
 
 def census_page(found: dict, refusal: dict | None = None) -> list[str]:

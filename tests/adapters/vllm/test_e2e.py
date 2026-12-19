@@ -43,10 +43,10 @@ from verity_vllm.configuration import Configuration, read
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT, Extensions
 from verity_vllm.kernels import dispatch as D
-from verity_vllm.kernels.kernel import (Advice, Argument, Call, Entry, Launch, Operand, CallRows, Parameter, Rows, Invocation,
+from verity_vllm.kernels.kernel import (Advice, Argument, Call, Copied, Entry, Indexed, Launch, Operand, CallRows, Parameter, Rows, Invocation,
                                          Paged, Signature, SingleLaunch, ViewRule, Window, Wired, layer,
                                          tokens)
-from verity_vllm.kernels.sampling import GumbelSample, Stage, Verify
+from verity_vllm.kernels.sampling import Gather, GumbelSample, Stage, Verify
 from verity_vllm.model.describe import Model
 from verity_vllm.recorder import boundary as B
 from verity_vllm.recorder import plugin
@@ -266,6 +266,7 @@ def kernels(plain: bool) -> dict[tuple[str, str], Any]:
                                                        "k": (_o("key_out", "k"), rows_out)}),
         ("attention", "bf16"): ToyAttention(value=not plain),
         ("sample", "greedy"): GREEDY,
+        ("rows", "bfloat16"): Gather(),
         ("all_reduce", "bfloat16"): single_launch("all_reduce", {"x": (_g("input", "x"), gathered)},
                                            {"y": (_o("result", "y"), rows_out)}),
         ("all_reduce_rmsnorm", "bfloat16"): single_launch("all_reduce_rms_norm", {
@@ -337,15 +338,15 @@ def v2_launches(op: str, rows: int, requests: int, vocab: int, padded: int, draf
 
 def config_json(world: int) -> bytes:
     return json.dumps({
-        "model_type": "llama", "architectures": ["LlamaForCausalLM"], "hidden_size": 96, "head_dim": 64, "num_hidden_layers": 1,
-        "num_attention_heads": 3, "num_key_value_heads": 3, "intermediate_size": 192, "vocab_size": 192,
+        "model_type": "llama", "architectures": ["LlamaForCausalLM"], "hidden_size": 48, "head_dim": 16, "num_hidden_layers": 1,
+        "num_attention_heads": 3, "num_key_value_heads": 3, "intermediate_size": 48, "vocab_size": 192,
         "rms_norm_eps": 1e-5, "rope_theta": 10000.0, "max_position_embeddings": 8, "tie_word_embeddings": True,
         "dtype": "bfloat16", "hidden_act": "silu"}, sort_keys=True).encode()
 
 
 BLOCKS = 4
 ENGINE = {"async_scheduling": False, "max_num_seqs": 4, "max_num_batched_tokens": 64, "max_num_scheduled_tokens": 64,
-          "block_size": 16, "enable_prefix_caching": False, "cudagraph_metrics": True,
+          "max_model_len": 64, "num_gpu_blocks_override": BLOCKS, "block_size": 16, "enable_prefix_caching": False, "cudagraph_metrics": True,
           "compilation_config": {"mode": "NONE", "cudagraph_mode": "NONE"}}
 
 
@@ -582,6 +583,12 @@ class Machine:
                     args[place.argument] = s = self.argument(plan, rank, place, pieces, dims[port])
                     flat += [int(w) for w in self.view(s).ravel()]
             inputs.append(flat)
+        for copy in planned.launch.copies:
+            n = copy.rows if isinstance(copy, Copied) else len(self.rows)
+            args[copy.source] = self.tensor(np.arange(n, dtype=np.uint16).reshape(n, 1))
+            args[copy.into] = self.tensor(np.arange(n, dtype=np.uint16).reshape(n, 1))
+            if isinstance(copy, Indexed):
+                args[copy.index] = self.vector(range(n))
         for written in planned.launch.signature.writes:
             args.setdefault(written, self.tensor(np.zeros(len(self.tables), np.uint16)))
         index = self.at[rank]
@@ -733,13 +740,13 @@ class Vllm:
         self.recorder = recorder
         self.batch_queue = None
         self.vllm_config = NS(
-            speculative_config=None, model_config=NS(dtype="torch.bfloat16"),
+            speculative_config=None, model_config=NS(dtype="torch.bfloat16", max_model_len=ENGINE["max_model_len"]),
             compilation_config=NS(cudagraph_mode=NS(name="NONE"), mode=NS(name="NONE"), cudagraph_capture_sizes=[]),
             scheduler_config=NS(async_scheduling=ENGINE["async_scheduling"], max_num_seqs=ENGINE["max_num_seqs"],
                                 max_num_batched_tokens=ENGINE["max_num_batched_tokens"],
                                 max_num_scheduled_tokens=ENGINE["max_num_scheduled_tokens"], policy="fcfs"),
             cache_config=NS(block_size=ENGINE["block_size"], enable_prefix_caching=ENGINE["enable_prefix_caching"],
-                            cache_dtype="auto"),
+                            num_gpu_blocks_override=BLOCKS, cache_dtype="auto"),
             observability_config=NS(cudagraph_metrics=True), parallel_config=NS(data_parallel_size=1))
         self.pool = _pool(BLOCKS)
         self.scheduler = NS(requests=self.requests, waiting=self.waiting, running=self.running, skipped_waiting=[],
@@ -1151,13 +1158,13 @@ def test_advice_is_the_epochs_canonical_choice_charged_and_supplied_to_the_block
         ins = values[a][0]
         assert ins["pad"].tolist() == [0] * tokens[a.call] * PAD if "pad" in ins else ins["y"][-PAD:].tolist() == [0] * PAD
     records = r.epoch.advice.read_bytes().splitlines(keepends=True)
-    charged = 8 * sum(map(len, records[1:])) + sum(c.width * c.count for v in e.advice.values() for c in v)
+    charged = 8 * sum(map(len, records[1:])) + e.advice_bits
     for cap in (charged - 1, charged):
         compiler = Compiler(r.epoch._compiler._dispatch, (), cap)
         for line in records:
             compiler.feed(parse(line))
         if cap < charged:
-            with pytest.raises(Refused, match=f"advice-too-long: {charged} bits of advice with its canonical choices"):
+            with pytest.raises(Refused, match=f"advice-too-long: {charged} bits of advice with its advice inputs"):
                 compiler.emitted()
         else:
             assert compiler.emitted().advice == e.advice

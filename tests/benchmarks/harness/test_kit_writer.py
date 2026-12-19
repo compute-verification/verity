@@ -468,7 +468,7 @@ def test_a_measurement_names_its_parameters_and_calibration_each_only_where_give
                 {"": {"value": 1, "from": "a"}}, {"epsilon": {"value": 1, "from": "a", "basis": ""}}):
         with pytest.raises(ValueError, match="parameter"):
             w.measurement("vllm/z", 1.0, "s", mark="measured", parameters=bad)
-    for bad in ([], "calibration/census/hardware.json", [{"path": "benchmarks/slowdown/data/reference.toml", "key": "k"}],
+    for bad in ([], "calibration/census/hardware.json", [{"path": "calibration/slowdown/data/reference.toml", "key": "k"}],
                 [{"path": "calibration/../x", "key": "k"}], [{"path": "calibration/x.toml"}],
                 [{"path": "calibration/x.toml", "key": " "}], CALIBRATION[0]):
         with pytest.raises(ValueError, match="calibration is a list of"):

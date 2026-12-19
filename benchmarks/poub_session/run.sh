@@ -156,7 +156,7 @@ trap '[ -n "$SV" ] && kill -- "-$SV" 2> /dev/null; rm -rf "$B"' EXIT
 export B RS GIB=${GIB:-16}
 # The codec a card's session registers and its kv.so is built for: CODEC, default the deployed one, read here from
 # the codec's module and written nowhere in this script (CPU= defaults to p512/k2 below). kv.cu's build fixes the width and masking, the registration's key the
-# rounds. p1024 squares by FOLD 6 as the paged build does (benchmarks/vllm_encoded/stack.sh's KVDEFS); p512 is kv.cu's
+# rounds. p1024 squares by FOLD 6; p512 is kv.cu's
 # plain build. Each build of the session's kv.so reads KV_DEFS, node.sh's too.
 DEPLOYED=$("$PY" -c 'from verity.protocols.accounting.memory.poub.verifier import codec; print(codec.DEFAULT.name)') ||
   refuse "$PY cannot read the deployed codec (verifier/codec.py's DEFAULT)"

@@ -1,0 +1,15 @@
+# 1 request of 8 prompt token ids and 2 output tokens for zai-org/GLM-5.3, greedy, each decoding its whole budget.
+# The ids are drawn below 154820, its config.json's first eos_token_id, of a vocabulary of 154880.
+kind = "completion-requests"
+
+[generated]
+generator = "token-requests"
+version = 1
+seed = 0
+
+[generated.parameters]
+count = 1
+token_ids = [0, 154820]
+prompt_tokens = [8, 8]
+output_tokens = [2, 2]
+sampling = { temperature = 0.0, top_p = 1.0, ignore_eos = true }

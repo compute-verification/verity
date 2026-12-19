@@ -1,0 +1,15 @@
+# The figures (`tools/verity/figures`): the interface on a hand-made census and SPOT's cryptographic error at hand-checked
+# points. Not a package: the repository root is on the path, for `tools.verity.figures`.
+[tool.pytest.ini_options]
+testpaths = ["."]
+pythonpath = ["../../../.."]
+
+[tool.verity.tests]
+# The figures read the census's reference fleets and the monitoring periods (`verity.protocol`, which imports the wire);
+# SPOT's figure reads its parameters from the Lean verifier, the proofs, the composer, remote's configuration and the
+# commitment card.
+inputs = ["tools/verity/figures", "calibration/census/deployments.json", "calibration/census/adversary.json", "verity",
+          "tools/config/verity_config", "security/Proofs/Properties/Verity/Sampled/Instance.lean",
+          "security/Proofs/Flock/Claims/NumbersTable.lean", "security/Properties/Verity/Game.lean",
+          "security/Proofs/Flock/Soundness/Discharge/ZkBind/Rate.lean", "benchmarks/runs/remote.toml",
+          "benchmarks/spot_figures/cards/commitment.all.json"]

@@ -36,6 +36,3 @@ paths = ["benchmarks/numerical/python/verity_numerical/bench", "verity/protocols
 tests = ["bench/test_lowerings.py"]
 paths = ["verity/commitments", "verity/commitments/crypto", "verity/protocols/proof/flock/prover/python/verity_flock"]
 
-[[tool.verity.tests.reads]]
-tests = ["bench/test_bench_judge.py"]
-paths = ["benchmarks/numerical/python/verity_numerical/bench/judge.py"]

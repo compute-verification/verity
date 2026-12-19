@@ -55,7 +55,7 @@ selection rule, 0 at 100% sampling. Each term is a fraction of honest time.
 A design is one file in data/designs/, read on top of its `base` and of data/designs.toml (`design`): its name (with
 the names it had before as `aliases`), the noise on each product (`[noise]`, a leaf of
 NOISE for each of PRODUCTS), the fold, the filler, the proof block, the coins and its perplexity arm (`ppl`, a spec in
-benchmarks/ppl/specs/), with the ε terms' accounting beside them.
+calibration/perplexity/specs/), with the ε terms' accounting beside them.
 
 - **The MMA forms** are census kinds, each priced on every row by its own line; a row a form has no line on (VF3q-16's
   EFFMA rows, every row before VF3n-16) reads the generic MMA's there. The generic MMA itself is no route: honest's
@@ -256,7 +256,7 @@ class Design:
     title: str = ""              # its display name (Dither-1S)
     aliases: tuple[str, ...] = ()    # the names it had before
     base: str = ""               # the design this one varies
-    ppl: str = ""                # its perplexity arm, benchmarks/ppl/specs/PPL.toml; "": none on main
+    ppl: str = ""                # its perplexity arm, calibration/perplexity/specs/PPL.toml; "": none on main
     noise: dict[str, str] | None = None   # each of PRODUCTS: a leaf of NOISE
     sums: str = "vsum"           # a peel's sums kernel, a key of SUMS
     unit: str = ""               # the proof block, a table of data/adapt.toml

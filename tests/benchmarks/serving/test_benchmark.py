@@ -1,0 +1,280 @@
+"""The serving benchmark's pure parts: the arguments, its refusals, the server's flags and environment, the workload,
+the figures, the numbers and the guard."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from benchmarks import bench as B
+from benchmarks.serving import benchmark as R
+
+
+@pytest.mark.parametrize(("parameters", "refusal"), [
+    *(({"arm": arm}, f"--arm {arm} needs {R.REFUSED[arm]}") for arm in R.REFUSED),
+    ({"arm": "nothing"}, "--arm nothing: one of stock, recording, commitments, pouw, memory, attester, all"),
+    ({}, "--checkpoint"),
+    ({"checkpoint": "/ck", "passes": 0}, "--passes: a positive integer"),
+    ({"checkpoint": "/ck", "dataset": "8x2"}, "--dataset 8x2 --split '': workload '8x2/256'"),
+    ({"checkpoint": "/ck", "dataset": "nope"}, "--dataset nope --split '': workload 'nope/256': no input dataset"),
+    ({"checkpoint": "/ck", "timing": "rate"}, "--timing rate: serving sends each pass's requests at once"),
+])
+def test_an_arm_with_no_driver_and_a_missing_or_empty_size_are_refused_by_name(
+        tmp_path: Path, parameters: dict, refusal: str) -> None:
+    with pytest.raises(B.Refused, match=refusal):
+        B.run("serving", R.BENCHMARK, "c", parameters, tmp_path)
+    assert not (tmp_path / "result.json").exists()
+
+
+def test_the_numbers_one_sample_a_pass_and_the_guard() -> None:
+    plain = R.summary([(1.0, 10), (2.0, 10), (3.0, 10)], 2.0)
+    recorded = R.summary([(1.5, 10), (3.0, 10), (4.5, 10)], 2.5)
+    s = R.samples([plain, plain], [recorded, plain])
+    assert s["throughput_ratio"] == [pytest.approx(0.8), 1.0]
+    assert s["latency_p90_ratio"] == [pytest.approx(4.2 / 2.8), 1.0]
+    assert set(s) == {n.name for n in R.BENCHMARK.numbers}
+    figure = {"aligned": 33, "planned": 40, "steps": 2, "steps_tokens_equal": 2}
+    served, closed = [R.row("w", True)], [R.row("w", True, epoch=0)]
+    control = {"throughput_ratio": [1.0, 0.98], "latency_p90_ratio": [1.01, 1.0]}
+    said = "stock against stock: throughput ratio 1, 0.98; latency p90 ratio 1.01, 1"
+    assert R.guard(served, closed, [R.row("w", True, aligned=figure)], control) == B.Guard(
+        True, "1 recorded epochs closed and their replay aligned 33 of 40 planned launches; 2 of 2 steps replayed the "
+              f"served tokens; {said}")
+    assert R.guard(served, None, [], control) == B.Guard(True, f"every pass served by every run; {said}")
+    assert not R.guard(served, closed, [R.row("w", False, aligned={**figure, "planned": 0})], control).held
+    assert not R.guard(served, closed, [], control).held and not R.guard(served, [], [], control).held
+    assert R.guard(served, [R.row("w", False, "circuit-malformed", "why", epoch=0)], [], control) == B.Guard(
+        False, "epoch 0 did not close: circuit-malformed: why")
+    assert R.guard([R.row("w", False, "engine died", "log")], closed, [], control).checked == \
+        "pass w was not served: engine died: log"
+
+
+def test_each_pass_serves_stock_the_arm_and_stock_again_each_first_in_turn() -> None:
+    assert R.order("recording", 3) == [(0, "stock"), (0, "recording"), (0, "control"), (1, "recording"),
+                                       (1, "control"), (1, "stock"), (2, "control"), (2, "stock"), (2, "recording")]
+    assert R.order("stock", 2) == [(0, "stock"), (0, "control"), (1, "control"), (1, "stock")]
+    assert set(R.ARMS) == {*R.PHASE, *R.REFUSED}
+
+
+
+def test_the_arguments_and_the_workload_list() -> None:
+    a = R.parse(["record", "--configuration", "c", "--checkpoint", "/ck", "--store", "/s", "--out", "/o"])
+    assert (a.configuration, a.checkpoint, a.store, a.port) == ("c", Path("/ck"), Path("/s"), 0)
+    assert [w.name for w in R.workloads(a.workloads)][:2] == ["1x8x2@1/256", "4x64x16@4/256"]
+    assert R.workloads("2x16x24@1/8") == [R.Workload("2x16x24", "", 1, 8)]
+    assert R.workloads("glm53_requests_1_8_2,glm53_requests_64_512_128@16") == [
+        R.Workload("glm53_requests_1_8_2", "", 1, 256), R.Workload("glm53_requests_64_512_128", "", 16, 256)]
+    assert R.parse(["replay", "--store", "/s", "--checkpoint", "/ck", "--out", "/o", "--epochs", "0,2"]).epochs == [0, 2]
+    for argv in ([], ["plain", "--configuration", "c", "--checkpoint", "/ck", "--out", "/o", "--workloads", "0x8x2"],
+                 ["record", "--configuration", "c", "--checkpoint", "/ck", "--out", "/o", "--workloads", "8x2"],
+                 ["record", "--configuration", "c", "--checkpoint", "/ck", "--out", "/o", "--workloads", "1x8x2:head"],
+                 ["plain", "--configuration", "c", "--checkpoint", "/ck", "--out", "/o", "--workloads", "nope@2"]):
+        with pytest.raises(SystemExit):
+            R.parse(argv)
+
+
+def test_engine_arguments_become_the_servers_flags() -> None:
+    assert R.flags({"tensor_parallel_size": 8, "enable_prefix_caching": True, "async_scheduling": False,
+                    "speculative_config": None, "compilation_config": {"mode": "NONE", "cudagraph_mode": "PIECEWISE"}}) == [
+        "--tensor-parallel-size", "8", "--enable-prefix-caching", "--no-async-scheduling", "--compilation-config",
+        '{"cudagraph_mode": "PIECEWISE", "mode": "NONE"}']
+
+
+def test_serving_captures_graphs_at_the_configurations_sizes_or_runs_eager() -> None:
+    base = {"model": "m", "compilation_config": {"mode": "NONE"}}
+    assert R.serving(base, (1, 2, 4))["compilation_config"] == {"mode": "NONE", "cudagraph_capture_sizes": [1, 2, 4]}
+    assert R.serving(base, ())["enforce_eager"] is True and base == {"model": "m", "compilation_config": {"mode": "NONE"}}
+
+
+def test_the_plain_arm_is_stock_vllm_and_only_the_recording_arm_has_the_adapters_settings() -> None:
+    """The plain arm: the launch's environment with no plugin, and the model's own engine arguments alone."""
+    base = {"PATH": "/bin", "REC": "left over", "PYTHONPATH": "/tree"}
+    plain = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", None, "/site")
+    recording = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", R.recording("c", Path("/s"), 64), "/site")
+    assert plain == {"PATH": "/bin", "PYTHONPATH": "/tree"}
+    assert json.loads(recording.pop("REC")) == {"configuration": "c", "store": "/s", "every_steps": 64,
+                                                 "extensions": "verity_vllm.extensions:DEFAULT"}
+    assert recording == {"PATH": "/bin", "V": "1", "BI": "0", "PYTHONPATH": "/site:/tree"}
+    served = {"model": "/ck", "tensor_parallel_size": 8, "kv_cache_dtype": "fp8", "seed": 0,
+              "speculative_config": {"method": "mtp"}, "async_scheduling": True, "block_size": 32,
+              "compilation_config": {"mode": "NONE"}}
+    assert R.stock(served) == {k: served[k] for k in R.STOCK}
+
+
+def test_both_arms_send_the_same_requests_for_one_seed_a_spelled_workload_a_token_requests_dataset() -> None:
+    (w,) = R.workloads("3x5x7")
+    (identity, one), (_, two) = w.requests("m", 100, 1), w.requests("m", 100, 1)
+    assert one == two and one != w.requests("m", 100, 2)[1]
+    assert identity.startswith("generated:token-requests/v1:seed=1:")
+    assert all(len(b["prompt"]) == 5 and max(b["prompt"]) < 100 and b["max_tokens"] == 7 and b["ignore_eos"]
+               and b["temperature"] == 0.0 and b["model"] == "m" for b in one)
+    (named,) = R.workloads("glm53_requests_1_8_2")
+    (spelled,) = R.workloads("1x8x2")
+    assert named.requests("m", 154820, 0) == spelled.requests("m", 154820, 0)
+
+
+def test_the_figures_and_the_cost() -> None:
+    plain = R.summary([(1.0, 10), (2.0, 10), (3.0, 10)], 2.0)
+    assert plain == {"requests": 3, "output_tokens": 30, "wall_s": 2.0, "tokens_per_s": 15.0, "latency_p50_s": 2.0,
+                     "latency_p90_s": pytest.approx(2.8), "latency_max_s": 3.0}
+    recorded = R.summary([(1.5, 10), (3.0, 10), (4.5, 10)], 2.5)
+    c = R.cost(plain, recorded)
+    assert c["throughput_ratio"] == pytest.approx(0.8) and c["extra_percent"] == pytest.approx(25.0)
+    assert c["latency_p50_ratio"] == pytest.approx(1.5)
+
+
+def test_blocks_are_chosen_by_index() -> None:
+    assert R.chosen("all", 3) == [0, 1, 2] and R.chosen("2,0", 3) == [2, 0]
+    with pytest.raises(ValueError, match="3 blocks"):
+        R.chosen("3", 3)
+
+
+def test_the_replay_and_precheck_figures_with_their_parts() -> None:
+    def row(step: int, rank: int, planned: int, done: int, reason: str | None = None, tokens: bool = True) -> SimpleNamespace:
+        return SimpleNamespace(replay_block=0, step=step, rank=rank, planned=planned, aligned=done, reason=reason,
+                               detail=None if reason is None else "launch 3", tokens=tokens)
+    rows = [row(0, 0, 10, 10), row(0, 1, 10, 3, "launch-diverged"), row(1, 0, 10, 10, tokens=False), row(1, 1, 10, 10)]
+    a = R.aligned(rows)
+    assert (a["ratio"], a["aligned"], a["planned"], a["steps"], a["steps_tokens_equal"]) == (0.825, 33, 40, 2, 2)
+    assert a["first_divergence"] == {**vars(rows[1])} and len(a["rows"]) == 4
+    assert R.aligned([])["ratio"] == 1.0 and R.aligned([])["first_divergence"] is None
+    e = R.prechecked(SimpleNamespace(calls=8, accepted=3, refused={"size": 3, "small": 2}, messages={"t": "why"}))
+    assert e == {"ratio": 0.375, "accepted": 3, "calls": 8, "refused": {"size": 3, "small": 2}, "messages": {"t": "why"}}
+    served = R.summary([(1.0, 10)], 1.0)
+    got = R.figures_of({"workloads": [R.row("w", True, served=served)]},
+                       {"workloads": [R.row("w", True, served={**served, "tokens_per_s": 9.0})]},
+                       {"epochs": [R.row("w", True, prechecked=e, program={"bytes": 512})]},
+                       {"epochs": [R.row("w", True, aligned=a)]})
+    assert got == {"w": {"recording_throughput_ratio": 0.9, "aligned_launches_ratio": 0.825,
+                         "prechecked_calls_ratio": 0.375, "program_bytes": 512}}
+    assert R.figures_of(None, {"workloads": [R.row("w", False, "engine died")]}, None, None) == {"w": {}}
+
+
+def test_the_second_engine_is_set_to_replay_the_configuration_with_the_recorders_extensions() -> None:
+    assert json.loads(R.replaying("c")) == {"configuration": "c", "extensions": json.loads(R.recording("c", Path("/s"), 1))["extensions"]}
+
+
+def test_the_plugin_site_declares_the_adapters_entry_points_as_its_pyproject_states(tmp_path: Path) -> None:
+    """vLLM finds general plugins by `importlib.metadata`: the site holds the adapter's distribution with the entry
+    points adapters/vllm/pyproject.toml declares."""
+    import importlib.metadata
+    import tomllib
+
+    pyproject = Path(__file__).resolve().parents[3] / "adapters/vllm/pyproject.toml"
+    site = R.plugin_site(tmp_path / "site", pyproject)
+    (dist,) = importlib.metadata.distributions(path=[str(site)])
+    want = tomllib.loads(pyproject.read_text())["project"]
+    assert (dist.metadata["Name"], dist.version) == (want["name"], want["version"])
+    assert {(e.group, e.name, e.value) for e in dist.entry_points} == {
+        (g, k, v) for g, points in want["entry-points"].items() for k, v in points.items()}
+    assert ("vllm.general_plugins", "verity_vllm", "verity_vllm.recorder.plugin:register") in {
+        (e.group, e.name, e.value) for e in dist.entry_points}
+
+
+def test_the_launch_unsets_what_the_header_states_and_refuses_an_arm_that_ran_no_recorder(tmp_path: Path) -> None:
+    environ = {"PATH": "/bin", "NCCL_ALGO": "ring", "VLLM_USE_V2_MODEL_RUNNER": "0"}
+    R.unset(environ, {"NCCL_ALGO", "VLLM_USE_V2_MODEL_RUNNER", "VERITY_VLLM_RECORD"})
+    assert environ == {"PATH": "/bin"}
+    advice = tmp_path / "store" / "0" / "advice"
+    with pytest.raises(RuntimeError, match="no recorder.*did not load the plugin verity_vllm"):
+        R.recorded(advice, tmp_path / "recording.log")
+    advice.parent.mkdir(parents=True)
+    advice.write_bytes(b"")
+    R.recorded(advice, tmp_path / "recording.log")
+
+
+def test_the_plain_arm_routes_cooperative_topk_to_vllms_own_rebuilt_and_nothing_else(tmp_path: Path) -> None:
+    """The plain arm's one setting beside stock vLLM: the DSA top-k plugin first on its path in ``stock-rebuilt``, which
+    routes cooperative_topk alone (the pinned wheel has no sm_103 image of it); the recording arm gets none of it."""
+    import importlib.metadata
+
+    base = {"PATH": "/bin", "PYTHONPATH": "/tree"}
+    plain_topk = R.stock_topk(tmp_path / "site-plain", tmp_path / "stock", base)
+    assert plain_topk == {"VERITY_DSA_TOPK": "stock-rebuilt", "VERITY_DSA_TOPK_EXT": str(tmp_path / "stock"),
+                          "PYTHONPATH": f"{tmp_path / 'site-plain'}:/tree"}
+    (dist,) = importlib.metadata.distributions(path=[str(tmp_path / "site-plain")])
+    assert {(e.group, e.value) for e in dist.entry_points} == {("vllm.general_plugins", "dsa_topk:register")}
+    assert (tmp_path / "site-plain" / "dsa_topk.py").is_file()
+    plain = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", None, "/site", plain_topk)
+    recording = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", "{}", "/site", plain_topk)
+    assert plain == {"PATH": "/bin", **plain_topk}
+    assert not {"VERITY_DSA_TOPK", "VERITY_DSA_TOPK_EXT"} & set(recording)
+    assert R.parse(["plain", "--configuration", "c", "--checkpoint", "/ck", "--out", "/o", "--stock-topk", "/st"]
+                   ).stock_topk == Path("/st")
+
+
+ENGINE_LOG = """\
+(EngineCore pid=7) WARNING 12-19 04:30:00 [cuda.py:235] Failed to import from vllm._C_stable_libtorch: x
+(APIServer pid=6) Traceback (most recent call last):
+(APIServer pid=6)   File "/v/vllm/utils.py", line 3, in probe
+(APIServer pid=6) ImportError: an earlier, harmless one
+(EngineCore pid=7) ERROR 12-19 04:37:49 [core.py:1385] EngineCore failed to start.
+(EngineCore pid=7) ERROR 12-19 04:37:49 [core.py:1385] Traceback (most recent call last):
+(EngineCore pid=7) ERROR 12-19 04:37:49 [core.py:1385]   File "/v/vllm/model_executor/layers/sparse_attn_indexer.py", \
+line 635, in sparse_attn_indexer
+(EngineCore pid=7) ERROR 12-19 04:37:49 [core.py:1385]     torch.ops._C.cooperative_topk(
+(EngineCore pid=7) ERROR 12-19 04:37:49 [core.py:1385] RuntimeError: cooperative_topk launch failed: no kernel image \
+is available for execution on the device
+(APIServer pid=6) Traceback (most recent call last):
+(APIServer pid=6)   File "/v/vllm/v1/engine/utils.py", line 1320, in wait_for_engine_startup
+(APIServer pid=6) RuntimeError: Engine core initialization failed. See root cause above. Failed core proc(s): {}
+"""
+
+
+def test_a_server_whose_engine_dies_is_refused_at_once_naming_the_engines_error(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The cause a dead engine's log names is the engine core's first exception, not the API server's last line; a
+    server whose engine core died is refused at its next poll and its process group killed, though it has not exited."""
+    log = tmp_path / "plain.log"
+    log.write_text(ENGINE_LOG)
+    want = ("RuntimeError: cooperative_topk launch failed: no kernel image is available for execution on the device "
+            "(at sparse_attn_indexer.py:635 in sparse_attn_indexer)")
+    assert R.first_error(log) == want
+    assert R.first_error(tmp_path / "none.log") is None
+    assert R.died(log, 0) == (True, len(ENGINE_LOG.encode()))
+    assert R.died(log, len(ENGINE_LOG.encode())) == (False, len(ENGINE_LOG.encode()))
+
+    class Hung:
+        pid, returncode, signals = 4242, None, []
+
+        def __init__(self, argv, stdout, **kw):
+            stdout.write(ENGINE_LOG)
+            stdout.flush()
+
+        def poll(self):
+            return self.returncode
+
+        def send_signal(self, s):
+            self.signals.append(s)
+            self.returncode = -s
+
+        def wait(self, timeout=None):
+            return self.returncode
+
+    polls = []
+
+    def health(url, timeout):
+        polls.append(url)
+        raise OSError("refused")
+    killed = []
+    monkeypatch.setattr(R.subprocess, "Popen", Hung)
+    monkeypatch.setattr(R.urllib.request, "urlopen", health)
+    monkeypatch.setattr(R, "time", SimpleNamespace(monotonic=lambda: 0.0, sleep=lambda s: pytest.fail("it waited")))
+    monkeypatch.setattr(R.os, "killpg", lambda pid, s: killed.append(pid))
+    with pytest.raises(RuntimeError, match="lost its engine core before it was ready: RuntimeError: cooperative_topk"):
+        R.launch({"model": "/ck"}, {}, 8000, tmp_path / "served.log", 3600.0)
+    assert Hung.signals and killed == [4242] and polls == []
+
+
+def test_the_command_refuses_an_arm_with_no_driver(tmp_path: Path) -> None:
+    """`verity bench serving` runs bench.py as a module: a refusal raised in the benchmark is the command's exit 2."""
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[3]
+    module = ".".join(B.HERE.relative_to(root).parts) + ".bench"
+    p = subprocess.run([sys.executable, "-m", module, "serving", "--configuration", "c", "--arm", "memory", "--out",
+                        str(tmp_path)], cwd=root, capture_output=True, text=True)
+    assert (p.returncode, p.stderr) == (2, f"verity bench serving: refused: --arm memory needs {R.REFUSED['memory']}\n")

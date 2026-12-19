@@ -70,6 +70,29 @@ def test_every_entry_states_a_kv_block_size_the_sparse_indexers_backend_takes(na
     assert C.load(name).engine["block_size"] in attention.INDEXER_KV_BLOCKS
 
 
+@pytest.mark.parametrize("name", sorted(SUPPORTED))
+def test_every_entry_keeps_the_indexers_decode_logits_inside_what_vllm_profiles(name: str) -> None:
+    from verity_vllm.kernels import attention
+
+    assert attention.decode_logits(C.load(name)) <= attention.MAX_LOGITS
+
+
+def test_the_model_s_own_length_makes_the_indexer_ask_for_24_gib() -> None:
+    from verity_vllm.kernels import attention
+
+    c = C.load("glm53-7l-fp8-b300-tp1-mtp5")
+    served = dataclasses.replace(c, engine={**c.engine, "max_model_len": 1 << 20})
+    assert (attention.decode_logits(c), 4 * attention.decode_logits(served)) == (6144 * 16384, 24 << 30)
+
+
+@pytest.mark.parametrize("name", sorted(SUPPORTED))
+def test_every_entry_states_a_kv_pool_holding_a_request_of_its_length(name: str) -> None:
+    # Stated, not measured: the replay's eager engine profiles no CUDA graphs and would size another pool than the
+    # served one, which `VllmApi.restore` refuses.
+    e = C.load(name).engine
+    assert e["num_gpu_blocks_override"] > -(-e["max_model_len"] // e["block_size"])
+
+
 def test_the_glm53_entry() -> None:
     c = C.load(NAME)
     assert (c.mode, c.world, c.kv_cache_dtype, c.drafting) == (C.Mode.DEFAULT, 8, "fp8", C.Drafting(method="mtp", tokens=5))

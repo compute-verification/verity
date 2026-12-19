@@ -31,7 +31,7 @@ ORDER = (
     ("kernels",),
     ("compiler",),
     ("replay.align", "replay.torch_ops", "replay.values"),
-    ("recorder", "replay.engine", "replay.observe", "extensions"),
+    ("recorder", "replay.engine", "replay.observe", "replay.stream", "extensions"),
     ("adapter", ""),
 )
 EDGE = ("recorder", "replay.engine", "replay.observe")

@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from test_advice import header
+from test_circuit import walk_once
 from verity_vllm import advice as A
 from verity_vllm.compiler import epoch
 from verity_vllm.compiler.plan import (
@@ -87,6 +88,9 @@ STAND_INS: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], bo
     "sample": (("logits",), (), ("tokens",), False),
     "accept": (("logits", "drafts"), (), ("tokens",), False),
     "draft_select": (("logits",), (), ("tokens",), False),
+    "rows": ((), (), (), False),
+    "draft_positions": ((), (), (), False),
+    "draft_inputs": ((), (), (), False),
     "attention": (("q", "k", "v", "kv"), (), ("o", "kv"), True),
     "add_rmsnorm": (("x", "residual"), ("weight",), ("y", "residual"), False),
 }
@@ -214,8 +218,8 @@ def test_a_layers_operations_in_vllms_order() -> None:
         ("all_reduce_rmsnorm", p + "post_attention_layernorm"), ("router", p + "mlp.gate"),
         ("shared_experts", p + "mlp.shared_experts"), ("routed_experts", p + "mlp"), ("add", p + "mlp")]
     assert ops[:2] == [("embedding", "model.embed_tokens"), ("all_reduce", "model.embed_tokens")]
-    assert ops[-4:] == [("all_reduce_rmsnorm", "model.norm"), ("logits", "lm_head"), ("all_gather", "lm_head"),
-                        ("sample", "sampler")]
+    assert ops[-5:] == [("all_reduce_rmsnorm", "model.norm"), ("rows", "logits_indices"), ("logits", "lm_head"),
+                        ("all_gather", "lm_head"), ("sample", "sampler")]
 
 
 def test_a_norm_after_a_block_that_sums_itself_sums_nothing_again() -> None:
@@ -342,7 +346,8 @@ def test_the_compiler_refuses_advice_past_its_cap_and_a_circuit_before_the_close
         compiler.feed(REQUESTS[1])
 
 
-def test_the_digest_covers_the_compilers_source_and_its_configuration() -> None:
+def test_the_digest_covers_the_compilers_source_and_its_configuration(monkeypatch: pytest.MonkeyPatch) -> None:
+    walk_once(monkeypatch)
     d = epoch.digest(DEFAULT.resolve(C, GLM.read_bytes()))
     assert len(d) == 128 and d == epoch.digest(DEFAULT.resolve(C, GLM.read_bytes()))
     assert d != epoch.digest(DEFAULT.resolve(dataclasses.replace(C, world=4), GLM.read_bytes()))
@@ -469,8 +474,9 @@ def test_a_dense_step_plans_through_the_real_kernels_in_vllms_order_and_its_call
     assert bound == sum(len(p.launch.calls) for p in plan.launches[0] if p.operation != "attention")
 
 
-def test_the_digest_covers_the_source_of_entries_given_from_outside() -> None:
+def test_the_digest_covers_the_source_of_entries_given_from_outside(monkeypatch: pytest.MonkeyPatch) -> None:
     """An entry defined in this file puts this file's source in the digest: a changed entry is a changed compiler."""
+    walk_once(monkeypatch)
     given, data = DEFAULT.with_(blocks={"mlp": dataclasses.replace(BLOCKS["mlp"], program=lambda model, at: BLOCKS["mlp"].program(model, at))}), GLM.read_bytes()
     assert epoch.digest(given.resolve(C, data)) != epoch.digest(DEFAULT.resolve(C, data))
     assert epoch.digest(given.resolve(C, data)) == epoch.digest(given.with_().resolve(C, data))
@@ -664,4 +670,4 @@ def test_a_dense_layer_whose_facts_its_program_cannot_carry_is_refused(name: str
 
 
 def test_glm_plans_its_first_step_as_before() -> None:
-    assert [(len(x), sum(len(p.launch.calls) for p in x)) for x in FIRST.launches] == [(1125, 2682)] * WORLD
+    assert [(len(x), sum(len(p.launch.calls) for p in x)) for x in FIRST.launches] == [(1129, 2686)] * WORLD

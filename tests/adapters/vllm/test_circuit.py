@@ -151,6 +151,17 @@ def wiring(e: C.Emitted) -> Wiring:
     return Wiring(e)
 
 
+@cache
+def _walked(closure: Any = epoch._closure) -> dict[str, Path]:
+    return closure(Path(epoch.__file__).resolve())
+
+
+def walk_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`epoch.digest` reads the compiler's import closure as walked once for the session: for a test of the digest's
+    other inputs."""
+    monkeypatch.setattr(epoch, "_closure", lambda start: dict(_walked()))
+
+
 def at(e: C.Emitted, step: int, rank: int, launch: int, call: int = 0, row: int = 0) -> C.Application:
     return next(a for a in e.applications if a.call == CallId(step=step, rank=rank, launch=launch, call=call)
                 and a.row == row)
@@ -312,9 +323,12 @@ def test_the_compilers_digest_moves_with_the_libraries_it_imports_and_refuses_a_
     them; one with no source to read is refused rather than left out."""
     d = DEFAULT.resolve(load("glm53-fp8-b300-tp8-mtp5"), (Path(__file__).parent / "fixtures/configs/GLM53.config.json").read_bytes())
     form = Path(I.__file__).resolve()
-    before, read = epoch.digest(d), Path.read_bytes
+    read, closure = Path.read_bytes, epoch._closure
+    walk_once(monkeypatch)
+    before = epoch.digest(d)
     monkeypatch.setattr(Path, "read_bytes", lambda p: read(p) + (b"\n" if p == form else b""))
     assert epoch.digest(d) != before
+    monkeypatch.setattr(epoch, "_closure", closure)
     find = importlib.util.find_spec
     monkeypatch.setattr(importlib.util, "find_spec", lambda m, *a: None if m == CODEC else find(m, *a))
     with pytest.raises(Refused) as e:

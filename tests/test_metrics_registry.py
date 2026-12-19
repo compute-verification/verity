@@ -292,40 +292,39 @@ def test_no_row_sits_in_the_retired_shared_file() -> None:
 
 
 def test_a_row_that_breaks_a_rule_is_refused() -> None:
-    good = {"id": "vllm/x", "title": "Serving cost over stock", "owner": "vllm", "unit": "s",
+    good = {"id": "ci/x", "title": "Serving cost over stock", "owner": "ci", "unit": "s",
             "axis": "Seconds to serve one request.", "better": "lower",
-            "command": "python3 benchmarks/demo_minutes/onsite_minutes.py", "every": "7d"}
-    here = "benchmarks/demo_minutes"
-    assert _problems(good, {"vllm"}, here) == ["nothing under benchmarks/demo_minutes/ records a measurement named 'vllm/x'"]
-    assert _problems({**good, "id": "vllm/onsite-demo-minutes"}, {"vllm"}, here) == []
-    bad = {**good, "id": "infra/onsite-demo-minutes", "better": "smaller", "every": "weekly", "floor": "3", "colour": 1,
+            "command": "bash benchmarks/landing/run.sh", "every": "7d"}
+    here = "benchmarks/landing"
+    assert _problems(good, {"ci"}, here) == ["nothing under benchmarks/landing/ records a measurement named 'ci/x'"]
+    assert _problems({**good, "id": "ci/plain-mark-to-main-p90"}, {"ci"}, here) == []
+    bad = {**good, "id": "infra/run-minutes", "better": "smaller", "every": "weekly", "floor": "3", "colour": 1,
            "runs": "node"}
-    assert _problems(bad, {"vllm", "infra"}, here) == [
-        "has unknown key colour", "id 'infra/onsite-demo-minutes' is not under its owner's prefix vllm/",
+    assert _problems(bad, {"ci", "infra"}, here) == [
+        "has unknown key colour", "id 'infra/run-minutes' is not under its owner's prefix ci/",
         "better is 'smaller', not lower or higher",
         "every is 'weekly', not a count of minutes, hours or days such as 5m, 12h or 7d",
         "floor is '3', not a number",
         "runs is 'node', not 'control': give runs = 'control' for a row only the control pod can run, and none for one a "
         "node runs",
-        "nothing under benchmarks/demo_minutes/ records a measurement named 'infra/onsite-demo-minutes'"]
-    assert _problems({**good, "id": "vllm/onsite-demo-minutes", "runs": "control"}, {"vllm"}, here) == []
-    assert _problems({**good, "owner": "nobody", "command": "echo"}, {"vllm"}, here) == [
+        "nothing under benchmarks/landing/ records a measurement named 'infra/run-minutes'"]
+    assert _problems({**good, "id": "ci/plain-mark-to-main-p90", "runs": "control"}, {"ci"}, here) == []
+    assert _problems({**good, "owner": "nobody", "command": "echo"}, {"ci"}, here) == [
         f"owner 'nobody' is no handle in {HANDLES}",
         "its command names no script under benchmarks/, calibration/, infra/ or tools/"]
-    assert _problems({**good, "id": "vllm/onsite-demo-minutes"}, {"vllm"}, "benchmarks/landing") == [
-        "nothing under benchmarks/landing/ records a measurement named 'vllm/onsite-demo-minutes'"]
-
+    assert _problems({**good, "id": "ci/plain-mark-to-main-p90"}, {"ci"}, "benchmarks/communication") == [
+        "nothing under benchmarks/communication/ records a measurement named 'ci/plain-mark-to-main-p90'"]
 
 WORDS = {"title": "Prover GPUs per serving GPU", "unit": "prover GPUs a serving GPU",
          "axis": "GPUs proving for each GPU serving GLM-5.3, under SPOT at its chosen sampling plan."}
 
 
 def test_a_row_without_an_axis_is_refused() -> None:
-    row = {"id": "vllm/x", "owner": "vllm", "better": "lower", "command": "python3 benchmarks/demo_minutes/onsite_minutes.py",
+    row = {"id": "ci/x", "owner": "ci", "better": "lower", "command": "bash benchmarks/landing/run.sh",
            "every": "7d", **WORDS}
     assert _words(row) == []
     del row["axis"]
-    assert _problems(row, {"vllm"}, "benchmarks/demo_minutes")[0] == (
+    assert _problems(row, {"ci"}, "benchmarks/landing")[0] == (
         "lacks axis: add it, as this file's docstring says")
     assert _words(row) == []
 
@@ -361,12 +360,12 @@ def test_an_axis_is_one_sentence() -> None:
 
 
 def test_a_row_sits_beside_the_code_that_records_it() -> None:
-    row = {"id": "vllm/run-minutes", "title": "Run time to verdicts", "owner": "vllm", "unit": "minutes",
-           "axis": "Minutes from the start of one run to its verdicts.", "better": "lower",
-           "command": "research run --cwd clone -- uv run python benchmarks/runs/run.py CONFIG", "every": "1d"}
-    assert _problems(row, {"vllm"}, "benchmarks/runs") == []
-    assert _problems(row, {"vllm"}, "benchmarks/demo_minutes") == [
-        "nothing under benchmarks/demo_minutes/ records a measurement named 'vllm/run-minutes'"]
+    row = {"id": "ci/plain-mark-to-main-p90", "title": "Plain mark to main", "owner": "ci", "unit": "minutes",
+           "axis": "Minutes from a ready mark to main.", "better": "lower",
+           "command": "research run --cwd source -- bash benchmarks/landing/run.sh", "every": "1d"}
+    assert _problems(row, {"ci"}, "benchmarks/landing") == []
+    assert _problems(row, {"ci"}, "benchmarks/communication") == [
+        "nothing under benchmarks/communication/ records a measurement named 'ci/plain-mark-to-main-p90'"]
 
 
 def test_a_row_a_loop_sends_sits_beside_the_loop_and_may_be_due_in_minutes() -> None:
@@ -397,8 +396,8 @@ def test_a_row_under_calibration_is_found_and_held_to_the_same_rules(tmp_path: P
 
 
 def test_a_row_in_a_file_another_handle_owns_is_refused() -> None:
-    f = "benchmarks/recording_overhead/metrics.toml"
-    reg = {"handles": [{"handle": "proofs", "owns": ["benchmarks/recording_overhead/"]},
+    f = "benchmarks/serving/metrics.toml"
+    reg = {"handles": [{"handle": "proofs", "owns": ["benchmarks/serving/"]},
                        {"handle": "vllm", "owns": ["benchmarks/demo_minutes/"]}]}
     fix = f"add {f!r} to @vllm's `owns` there"
     assert _unowned(f, {"owner": "proofs"}, reg) == []
@@ -420,9 +419,6 @@ PINNED_FIX = ("take the node, the card and the cores as parameters (`research ru
               "--cores CORES`) and take the lease through the runner, so the command is typed for any node and card")
 #: {metrics.toml: its commands that name a machine or take a bare gpu-lease}; an entry only falls
 ALLOWED = {
-    "benchmarks/attester_load/metrics.toml": 3,  # network-accounting
-    "benchmarks/dsa_topk/metrics.toml": 1,  # proofs
-    "benchmarks/flock_s8_block/metrics.toml": 1,  # proofs
     "infra/dashboard/metrics.toml": 1,  # console
 }
 

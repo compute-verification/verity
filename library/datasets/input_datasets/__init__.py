@@ -1,6 +1,7 @@
 """Input datasets: what a workload reads its circuits' inputs from, each a definition under `definitions/`, read in order."""
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import random
@@ -16,6 +17,7 @@ DEFINITIONS = Path(__file__).resolve().parents[1] / "definitions"
 #: `artifacts.json` at its path
 CACHE = Path(__file__).resolve().parents[3]
 DIGESTS = ("sha256", "sha512")
+FORMATS = ("jsonl", "jsonl.gz", "json")
 
 
 class Refused(Exception):
@@ -98,8 +100,8 @@ def _recorded(name: str, r: Mapping[str, Any]) -> tuple[str, Callable[[], list[A
         raise ValueError(f"{name}: source {r['source']!r} is not an `art:` id, the one source read so far")
     algorithm = next(a for a in DIGESTS if a in r)
     path, want, fetch = CACHE / r["path"], r[algorithm], f"research data fetch-fixtures {r['path']}"
-    if r["format"] not in ("jsonl", "json"):
-        raise ValueError(f"{name}: format {r['format']!r} is not jsonl or json")
+    if r["format"] not in FORMATS:
+        raise ValueError(f"{name}: format {r['format']!r} is not one of {', '.join(FORMATS)}")
 
     def read() -> list[Any]:
         if not path.is_file():
@@ -108,12 +110,13 @@ def _recorded(name: str, r: Mapping[str, Any]) -> tuple[str, Callable[[], list[A
         if (got := hashlib.new(algorithm, data).hexdigest()) != want:
             raise Refused("digest", f"input dataset {name!r}: {r['path']} has {algorithm} {got}, not its definition's "
                                     f"{want}; fetch it again with `{fetch}`")
-        text = data.decode()
-        if r["format"] == "jsonl":
+        text = (gzip.decompress(data) if r["format"] == "jsonl.gz" else data).decode()
+        if r["format"] != "json":
             return [json.loads(line) for line in text.splitlines() if line.strip()]
-        return json.loads(text)[r["records"]]
+        value = json.loads(text)
+        return value[r["records"]] if "records" in r else value
 
-    shape = r["format"] + (f":{r['records']}" if r["format"] == "json" else "")
+    shape = r["format"] + (f":{r['records']}" if "records" in r else "")
     return f"recorded:{algorithm}={want}:{shape}", read
 
 
@@ -125,6 +128,13 @@ def _generated(name: str, g: Mapping[str, Any]) -> tuple[str, Callable[[], list[
     digest = hashlib.sha256(_canonical(params).encode()).hexdigest()
     return (f"generated:{g['generator']}/v{g['version']}:seed={_canonical(seed)}:parameters-sha256={digest}",
             lambda: fn(seed, params))
+
+
+def generated(kind: str, generation: Mapping[str, Any]) -> Dataset:
+    """The dataset a definition holding ``kind`` and the ``[generated]`` table ``generation`` reads, with that
+    definition's identity, for a dataset spelled by its parameters rather than named."""
+    identity, read = _generated(str(generation["generator"]), generation)
+    return Dataset(kind, identity, read)
 
 
 def open(name: str, split: str | None = None) -> Dataset:
