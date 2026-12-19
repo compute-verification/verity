@@ -145,7 +145,8 @@ class EmbedNorm:
         eps = repr(float(model.eps))
         rows = computed_rows(invocation, CallRows.LAUNCH)
         gather = Call(definition=b1.Embedding, statics={"V": model.vocab, "H": h},
-                      inputs={"tok": operand("ids_ptr", "tokens"), "table": parameter("table_ptr", "weight")},
+                      inputs={"tok": replace(operand("ids_ptr", "tokens"), carried=self.draft),
+                              "table": parameter("table_ptr", "weight")},
                       outputs={"out": operand("out_ptr", "y", view=ViewRule.UNSTORED) if self.draft else
                                operand("out_ptr", "y")}, rows=rows)
         row = Wired(launch=0, calls=(0,), port="out")
@@ -205,7 +206,8 @@ MXF8_GEMM = single_launch(
     deepgemm.ScaledMmMxf8Rows,
     lambda s, m, c: {"K": s.features[0], "N": s.features[1]},
     {"xq": operand("q_input", "x_q"), "sx": operand("input_scale", "x_s"), "w": parameter("weight", "weight"),
-     "ws": parameter("weight_scale", "weight_scale_inv")}, {"out": operand("output", "y")}, scales=UE8M0_ROWS)
+     "ws": parameter("weight_scale", "weight_scale_inv", view=ViewRule.STRIDED)}, {"out": operand("output", "y")},
+    scales=UE8M0_ROWS)
 
 MXF8_LINEAR = Chain(parts=(MXF8_QUANT, MXF8_GEMM), wires=({}, {"xq": (0, "x_q"), "sx": (0, "x_s")}))
 """DeepGEMM's block-FP8 linear: the activation's packed UE8M0 group quantization, then the GEMM over its rows."""

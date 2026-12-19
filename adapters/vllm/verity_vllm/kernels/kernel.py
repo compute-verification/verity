@@ -37,7 +37,7 @@ class ViewRule(enum.Enum):
     """How a port's elements lie in its argument's storage; ``STRIDED``: in index order at any strides (a scale block
     laid out column by column); ``UNLOCATED``: in a KV cache's slots that no argument of the launch locates, which
     alignment refuses; ``UNSTORED``: in no argument, a value the engine computes and keeps nowhere, which alignment
-    locates as nothing and the replay computes from the call's inputs."""
+    locates as nothing and the replay computes from the call's inputs, or, of an input, the plan's constants."""
 
     ROW_MAJOR = "row_major"
     CONTIGUOUS = "contiguous"
@@ -52,7 +52,9 @@ class Paged:
     ``dim`` has, and in a block's elements, in index order, slot ``i``'s row is the ``width`` elements from ``start + i *
     stride``. The rows' slots are read from the launch's argument ``slots``: a slot mapping's, one a launch row
     (`Rows.PER_TOKEN`); or under the port's window ``k``, whose first index is a position of a request and its second a
-    column of the row, that position's slot in row ``tables[k]`` of the block table ``slots``."""
+    column of the row, that position's slot in row ``tables[k]`` of the block table ``slots``; with ``direct``, of a
+    table of slots, one a position. ``dtype``: the argument's bytes seen as elements of it, where the launch passes the
+    cache as other elements (bytes)."""
 
     slots: str
     dim: int
@@ -60,13 +62,15 @@ class Paged:
     stride: int
     width: int
     tables: tuple[int, ...]
+    direct: bool = False
+    dtype: str | None = None
 
 
 @dataclass(frozen=True)
 class Signature:
     """What one launch must show: ``writes`` the arguments it writes, ``constants`` its compile-time arguments,
-    ``grid`` its grid (``()`` for a dispatcher op or a Python entry) and ``scratch`` the arguments it uses as
-    workspace."""
+    ``grid`` its grid (``()`` for a dispatcher op or a Python entry), ``scratch`` the arguments it uses as
+    workspace and ``strides`` those of its constants that are a stride of an argument: by name, (argument, dimension)."""
 
     symbol: str
     entry: Entry
@@ -76,6 +80,7 @@ class Signature:
     warps: int | None = None
     grid: tuple[int, ...] = ()
     scratch: tuple[str, ...] = ()
+    strides: Mapping[str, tuple[str, int]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -130,7 +135,12 @@ class Argument:
     is read there as that launch began, an output as it ended. ``live``: an argument of that launch, read at the same
     moment, whose element at each window's first index counts the window's leading elements the engine wrote; the
     replay computes an output's elements past them from the call's inputs. ``bits``: each element's low ``bits`` bits
-    are the port's element and the rest are zero, which reading it holds."""
+    are the port's element and the rest are zero, which reading it holds. ``joined``: arguments whose rows continue each
+    row of ``argument``'s, in order, where the launch takes one row-wise port's column slices as separate arguments.
+    ``rows_dim``: the argument's dimension that counts the port's rows, where not its first; the argument is read with
+    it moved first. ``cut``: of each of the argument's rows, the port's columns, where it reads not the whole row.
+    ``carried``: its sources reach it through launches outside the passes, which alignment does not follow; it holds
+    each output piece of the step by value, row by row, as its writer's port held it as that launch ended."""
 
     argument: str
     rows: Rows | tuple[Window, ...]
@@ -140,6 +150,10 @@ class Argument:
     launch: int | None = None
     live: str | None = None
     bits: int | None = None
+    joined: tuple[str, ...] = ()
+    rows_dim: int = 0
+    cut: Columns | None = None
+    carried: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -184,9 +198,46 @@ class Call:
 
 
 @dataclass(frozen=True, kw_only=True)
+class Gather:
+    """A launch's copy of a paged cache's rows into argument ``into``, a row each: row ``i`` is position ``i - s[b]`` of
+    the request ``b`` whose span of the argument ``starts`` (``s``) holds ``i``, at its slot in row ``b`` of the block
+    table ``table``; in the bytes of that slot's block of argument ``cache`` (dimension 1 counting its slots), ``into``'s
+    row of bytes from ``start + slot * stride``."""
+
+    cache: str
+    into: str
+    table: str
+    starts: str
+    start: int
+    stride: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class Indexed:
+    """A launch's copy of rows of argument ``source`` into argument ``into``: row ``i`` of it is row ``index[i]``, the
+    argument ``index`` read as the launch began."""
+
+    source: str
+    into: str
+    index: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class Copied:
+    """A launch's copy of the first ``rows`` rows of argument ``source`` into argument ``into``, row for row."""
+
+    source: str
+    into: str
+    rows: int
+
+
+@dataclass(frozen=True, kw_only=True)
 class Launch:
+    """``copies``: what a launch of no call copies, which alignment follows as copies."""
+
     signature: Signature
     calls: tuple[Call, ...]
+    copies: tuple[Gather | Indexed | Copied, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -43,7 +43,7 @@ from verity_vllm.configuration import Configuration, read
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT, Extensions
 from verity_vllm.kernels import dispatch as D
-from verity_vllm.kernels.kernel import (Advice, Argument, Call, Entry, Launch, Operand, CallRows, Parameter, Rows, Invocation,
+from verity_vllm.kernels.kernel import (Advice, Argument, Call, Copied, Entry, Indexed, Launch, Operand, CallRows, Parameter, Rows, Invocation,
                                          Paged, Signature, SingleLaunch, ViewRule, Window, Wired, layer,
                                          tokens)
 from verity_vllm.kernels.sampling import Gather, GumbelSample, Stage, Verify
@@ -583,6 +583,12 @@ class Machine:
                     args[place.argument] = s = self.argument(plan, rank, place, pieces, dims[port])
                     flat += [int(w) for w in self.view(s).ravel()]
             inputs.append(flat)
+        for copy in planned.launch.copies:
+            n = copy.rows if isinstance(copy, Copied) else len(self.rows)
+            args[copy.source] = self.tensor(np.arange(n, dtype=np.uint16).reshape(n, 1))
+            args[copy.into] = self.tensor(np.arange(n, dtype=np.uint16).reshape(n, 1))
+            if isinstance(copy, Indexed):
+                args[copy.index] = self.vector(range(n))
         for written in planned.launch.signature.writes:
             args.setdefault(written, self.tensor(np.zeros(len(self.tables), np.uint16)))
         index = self.at[rank]

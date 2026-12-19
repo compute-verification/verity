@@ -262,20 +262,12 @@ def _head(model: Model, at: Pass) -> list[Op]:
     sampler = "draft_select" if at.draft_pass else "accept" if at.verifies else "sample"
     ops.append(Op(operation=sampler, module="sampler", format=at.sampling, features=(model.vocab, 1), layer=None,
                   reads=reads, writes={"tokens": "tokens"}))
-    drafting = at.configuration.drafting
-    if at.draft_pass == 1 and drafting is not None and drafting.tokens > 1 and _indexes(model, len(model.layers)):
-        ops.append(Op(operation="rows", module="topk_indices_buffer", format="int32", features=(1, 1), layer=None,
-                      reads={"selection": _r("selection")}, writes={}))
     if at.draft_pass > 1:
-        ops.append(Op(operation="draft_inputs", module="speculator", format=BF16, features=(model.hidden,) * 2, layer=None,
+        last = at.configuration.drafting is not None and at.draft_pass >= at.configuration.drafting.tokens
+        ops.append(Op(operation="draft_inputs", module="speculator", format=BF16,
+                      features=(model.hidden, 0 if last else model.hidden), layer=None,
                       reads={"tokens": _r("tokens"), "x": _r("x")}, writes={}))
     return ops
-
-
-def _indexes(model: Model, at: int) -> bool:
-    """Whether decoder layer ``at`` runs its own indexer."""
-    a = layer(model, at).attention
-    return isinstance(a, SparseMLA) and a.indexer.own
 
 
 def _mtp_pass(model: Model, at: Pass) -> list[Op]:
