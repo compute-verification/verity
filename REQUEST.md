@@ -1,0 +1,142 @@
+# Request 1: the small GLM-5.3 on one B300 card
+
+Run the one-card command below at commit `20ce35a25f80` (branch `ideal/main`), with `<placement VENV>` and
+`<placement CC_SHIM>` taken from your `placement.toml`'s `[node.vcf-b300-cc-1]`. It needs one free card, not the node.
+Put the run's `out/` text files and Slurm's `out.txt`/`err.txt` in `runs/20ce35a25f/` on `cursor/ideal-runs`, after
+checking them for secrets. The first thing to read is whether the recording arm's tokens equal the plain arm's: that
+is the test of the `device-staged-inputs` pin on this confidential VM. Do not run the eight-card or full-model
+commands yet; each will be its own request. Answers to the open questions go in `ANSWERS.md` on the same branch.
+
+Everything below is the brief.
+
+# The rebuilt vLLM adapter's first GPU runs on vcf-b300-cc-1
+
+## What the run is
+
+`adapters/vllm/verity_vllm` records what vLLM's scheduler chose while it serves, compiles that into one circuit, and
+replays steps on a second engine to check each GPU launch against its plan. It has run only on CPU, against a simulated
+vLLM. These jobs are its first runs on GPUs, in three sizes, each a smoke test with 4 greedy requests of 64 prompt
+tokens and 16 output tokens. Each stops at the first step that fails, proves nothing and produces no proof.
+
+1. **One card first:** `glm53-7l-fp8-b300-tp1-mtp5`, a small GLM-5.3: seven layers and the MTP layer, each rank a
+   full-model rank, weights generated on the node's CPU from GLM-5.3's config.json (13.3 GiB, about a minute).
+2. **Then eight cards, small:** `glm53-7l-fp8-b300-tp8-mtp5`, the same at eight ranks (54.3 GiB, about 4 minutes).
+3. **Then the full model:** `glm53-fp8-b300-tp8-mtp5`, GLM-5.3 on eight B300s (704 GiB staged from the hub).
+
+Each run has two arms. **Plain** is stock vLLM: the same build and checkpoint directory, the model's own arguments
+(model, tensor parallel size, KV dtype, MTP drafting, seed) and vLLM's defaults for everything else, with none of the
+adapter's environment, engine settings, pins or plugin. **Recording** is the configuration exactly as stated, with the
+adapter's plugin recording. The two arms send the same requests with the same seeds.
+
+## Open questions (answer before submitting)
+
+1. **The model runner.** The recording arm serves the V2 runner (`VLLM_USE_V2_MODEL_RUNNER = "1"`, the only runner the
+   recorder has a build for) with the `device-staged-inputs` pin armed, which makes the runner read its staged inputs
+   by copy. On this confidential VM 6f04 saw the pinned V2 runner serve wrong tokens. Whether the pin removes them is
+   what the one-card run shows first: compare the recording arm's tokens with the plain arm's (`result.json`, and
+   `aligned.tokens`). `--env` cannot change the runner: a different value is refused `setting-mismatch`.
+2. What is `CUDA_HOME` on the node? No tracked file names it; 6f04 passes it as `CUDA_HOME_ON_NODE`.
+3. Is `<placement VENV>` still there, with vLLM `+gd9105ea80`, torch `2.13.0+cu129`,
+   flashinfer-python `0.6.18`, `huggingface_hub` and numpy? Is `<placement CC_SHIM>`?
+4. Was the venv's vLLM installed from a source tree? If so, `build_selectors` uses its `csrc/`. If not, the build
+   fetches from `raw.githubusercontent.com`. If neither works, the build fails.
+5. For the full model: how long does staging 704 GiB (141 shards) into `/dev/shm` take? Is there a staged copy to
+   reuse (`CHECKPOINT`)? How long is a cold GLM-5.3 engine start? The job starts three.
+6. Does GLM-5.3's `generation_config.json` set a field listed in `UNRECORDED` (`recorder/builds/v2_runner.py`), such
+   as `repetition_penalty`? If it does, vLLM's server applies it and the recorder refuses with `sampling-unrecorded`.
+   The small model copies the same file, so the one-card run answers this too.
+7. When can the eight-card jobs run alone on the node? The one-card job needs no more than one free card.
+8. Can a job on the node fetch `config.json` and the tokenizer files of `zai-org/GLM-5.3` from the hub (the small
+   model's only download), and does that need a token?
+
+## The commands
+
+The commit is `20ce35a25f80` on branch `ideal/main` (pushed). The payload is a `git archive` of a commit in your
+local checkout, so fetch it before submitting (`git fetch origin ideal/main`). From a checkout at it, the one-card run:
+
+~~~sh
+uv run research run --on vcf-b300-cc-1 --project verity --cwd source \
+  --gpus 1 --cpus 12 --mem-gb 96 --max-min 90 \
+  --env CONFIGURATION=glm53-7l-fp8-b300-tp1-mtp5 \
+  --env VERITY_BENCH_VENV=<placement VENV> \
+  --env CC_SHIM=<placement CC_SHIM> \
+  --env CUDA_HOME=<the node's CUDA toolkit> \
+  -- bash benchmarks/recording_overhead/session.sh
+~~~
+
+Why these: the generated checkpoint is 13.3 GiB, written into `/dev/shm`, which counts against the job's memory; one
+engine runs at a time (plain, recording, then the replay's second engine), and each holds the weights once more on the
+host while loading, so 96 GiB leaves room. 12 CPUs is the full model's 96 over eight cards, for the generator, the
+selector build's nvcc and torch.compile. 90 minutes: the CPU suite takes about 6, the selector build a few, the
+checkpoint about 1, and three small engine starts with cold JIT and graph capture are the unknown.
+
+Then the eight-card small run: the same command with `--gpus 8 --cpus 96 --mem-gb 880 --max-min 120` and
+`CONFIGURATION=glm53-7l-fp8-b300-tp8-mtp5` (54.3 GiB generated).
+
+Then the full model: `--gpus 8 --cpus 96 --mem-gb 880 --max-min 240` and `CONFIGURATION=glm53-fp8-b300-tp8-mtp5`.
+These values are 6f04's `placement.toml` `[node.vcf-b300-cc-1.research] serve`; `slurm.py` keeps 10 of the minutes
+for `uv sync` (`SETUP_MIN`). Ask for the full 240 minutes: its wall time is not known.
+
+| input | where its value comes from |
+| --- | --- |
+| `CONFIGURATION` (required) | one of the three above, entries of `adapters/vllm/supported.toml` |
+| `VERITY_BENCH_VENV` (required) | 6f04 placement `VENV`: the pinned vLLM's environment |
+| `CC_SHIM` | 6f04 placement: first on PATH, because DeepGEMM's JIT does not compile against the node's gcc 15 headers |
+| `CUDA_HOME` (required) | open question 2 |
+
+Optional: `CHECKPOINT=DIR`, a checkpoint directory already on the node (checked; nothing is fetched or removed), else
+one is staged under `CHECKPOINT_STAGE` (default `/dev/shm`) and removed at the end; `REQUESTS` (4), `PROMPT_TOKENS`
+(64), `OUTPUT_TOKENS` (16), `EVERY_STEPS` (256). Engine caches default to `$VERITY_BENCH_VENV/cache/...`.
+
+## What to send back
+
+The whole `out/` directory from the run directory, plus Slurm's `out.txt` and `err.txt`. `out/` holds `summary.json`
+(each step's `ran`, `pass`, `reason`, `detail`, `seconds`; `ok`), `steps.jsonl`, `stages.jsonl`, `node.txt` (versions,
+GPUs, `conf-compute`), each step's `<step>.log`, `ties/`, `run.log`, `plain.log`, `recording.log`, `result.json` and
+`advice/`. The job's last line is `session: FAILED <step>: <reason>: <detail>` or `session: every step passed; ...`.
+
+## The steps
+
+A refusal prints as `<reason>: <detail>`, with `reason` from `adapters/vllm/verity_vllm/errors.py`. With no refusal,
+`reason` is `exit N` and `detail` the log's last line. A step the job ended inside shows `killed`.
+
+1. **cpu_suite**: `pytest tests/adapters/vllm` in the job's `uv sync` venv. Fail: a test (environment or tree bug).
+2. **build_selectors**: `build_ext.py --out SEL` for GPU 0's card, from the venv's vLLM sources if they hold
+   `csrc/libtorch_stable/topk.cu`, else fetched; each build's digest is compared with `canonical-dsa-topk`.
+   Pass: `BUILD-OK SEL/cc10.3/verity_dsa_topk.so ...`. Fail: `<file>: sha256 X, not vLLM d9105ea80's Y`, a curl or
+   nvcc error, or `the cc10.3 build is of sources X, supported.toml names Y`.
+3. **selector_ties**: `benchmarks/dsa_topk/stress.py ties --ext SEL`. Pass: `TIES OK ...`. Fail: `TIES FAIL ... bad
+   [...]`, or `manifest.json holds no build for compute capability ...`.
+4. **stage_checkpoint**: starts in the background before step 1.
+   - Small: fetches only GLM-5.3's `config.json` and tokenizer files at the pinned revision, runs
+     `benchmarks/recording_overhead/checkpoint.py` into the stage directory and checks each shard's length.
+     Pass: `DIR: generated from glm53-fp8-b300-tp8-mtp5's config.json, in N s`. Fail: `<configuration>: <why>`.
+   - Full: downloads the repo at its revision and checks each shard's sha256 against
+     `adapters/vllm/manifests/checkpoints.json`. Pass: `DIR: 141 shards the pin's, in N s`. Fail: `shards not the
+     pin's: [...]`, or the hub's error.
+5. **adapter** (steps 5 to 9 run inside run.py): `Adapter(...)` against the checkpoint. Fail: `model-undescribed`,
+   `parameter-unmapped`, `program-missing`, `kernel-missing`, `pin-missing`, `hook-site-missing`, `width-indivisible`,
+   `configuration-malformed`, `card-mismatch`; `exit 1` with `No module named 'vllm'` means the venv is wrong.
+6. **serve**: vLLM's OpenAI server serves the checkpoint directory, plain arm first, then recording; each must answer
+   every request. Fail, with the server's refusal from `recording.log` or `plain.log`: `build-mismatch`,
+   `card-mismatch`, `setting-mismatch`, `pin-missing`, `hook-site-missing`, `sampling-unrecorded` or
+   `boundary-unrecordable`; or run.py's `the server exited N before it was ready`, `the server was not ready in
+   3600 s`, or `the recording arm served with no recorder ...` (vLLM did not load the plugin from `OUT/site`).
+7. **close_epoch**: `Epoch.end_epoch`, one request per try while the epoch is `epoch-open`. Pass: the epoch closes; where its circuit
+   is refused, `detail` names the refusal and the plans are still measured. Fail: `serving did not close the epoch in 30
+   steps`, `values-unavailable`, `advice-malformed`, or `kernel-missing` for a step's shape.
+8. **replay_figure**: `adapter.aligned(epoch)` on a second engine from the same directory. Fail while building it:
+   `build-mismatch`, `pin-missing` or `setting-mismatch`. A refusal inside a step becomes a row: read
+   `aligned.first_divergence` in `result.json` (`launch-diverged`, `kernel-missing`) and its `tokens` field.
+9. **precheck_figure**: `adapter.prechecked(epoch)`: the share of calls whose circuit the proof backend's precheck
+   accepts. It refuses nothing; expect a share below 1.
+
+The three figures print last in `run.log`: `recording_throughput_ratio`, `aligned_launches_ratio` and
+`prechecked_calls_ratio`. The throughput ratio compares recording with stock vLLM.
+
+## What was checked here, and what was not
+
+Checked on CPU (no GPU, no vLLM): the adapter's and the benchmark's suites, including the adapter constructed and a
+prefill and a decode planned on both small configurations; the generator writing the one-card checkpoint (byte-identical
+on a rerun) and its check; `session.py stage` for a generated configuration against a fake hub (only config.json and
+tokenizer files fetched; a cut shard refused). Never run: anything on a GPU or in vLLM, a hub fetch, `research run`.
