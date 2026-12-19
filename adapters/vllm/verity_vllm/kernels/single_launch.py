@@ -5,6 +5,7 @@ names them, a Triton or Python launch's as its parameters; a launch's symbol is 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 
 from op_circuits.registry import (act, b1, b1_tp2, bf16_gemm_check, cublas_bf16, cuda_rmsnorm, deepgemm, mtp_draft,
                                   token_select_nan_first)
@@ -184,12 +185,9 @@ def cublas_linear(dot: FunctionDefinition) -> Kernel:
 
 # ---- the head ----------------------------------------------------------------------------------------------------------
 
-TOKEN_SELECT = single_launch(
-    Signature("aten.argmax.default", D, writes=()), b1.TokenSelect, lambda s, m, c: {"V": m.vocab},
-    {"logits": operand("self", "logits")}, {"token": operand("return", "tokens")}, CallRows.TOKENS)
-
 DRAFT_SELECT = single_launch(
     Signature("aten.argmax.default", D, writes=(), constants={"dim": -1}), token_select_nan_first.TokenSelectNanFirst,
-    lambda s, m, c: {"V": m.vocab}, {"logits": operand("self", "logits")}, {"token": operand("return", "tokens")},
+    lambda s, m, c: {"V": m.vocab}, {"logits": operand("self", "logits")}, {"token": replace(operand("return", "tokens"), bits=32)},
     CallRows.TOKENS)
-"""A draft pass's selection: torch's argmax over each row of bf16 logits, the first NaN where a row holds one."""
+"""A draft pass's selection: torch's argmax over each row of bf16 logits, the first NaN where a row holds one; the
+int64 it returns holds the token in its low word."""

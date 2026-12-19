@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Collection, Mapping
 from functools import partial
 from typing import Any
@@ -13,7 +14,7 @@ from verity.circuits.defs import FunctionDefinition, bind
 from ..compiler.circuit import Instance
 from ..compiler.plan import CallId, Output, StepPlan, Weights
 from ..errors import Refused, where
-from ..kernels.kernel import Argument, Paged, Rows
+from ..kernels.kernel import Argument, Paged, Rows, ViewRule
 from .align import Alignment, Reader, pages
 
 Values = Mapping[str, np.ndarray]
@@ -25,10 +26,18 @@ Moment = tuple[int, str, bool]
 was when that launch began (False) or ended (True): a storage names memory, which a step reuses and rewrites."""
 
 
+class Unwritten(Refused):
+    """``values-unavailable``: rows of a port that the engine wrote nothing into (`Argument.live`)."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__("values-unavailable", detail)
+
+
 def instance_values(instance: Instance, plan: StepPlan, alignment: Alignment, reader: Reader) -> tuple[Values, Values]:
     """``instance``'s inputs then outputs, in its Definition's port order; a registered value is no value of the block
     and is left out. An output is read at its launch's end, a wired input at its writer's end, any other input at its
-    launch's start. Refused ``values-unavailable`` for an instance ``alignment`` does not cover."""
+    launch's start, each at the launch that holds it. Refused ``values-unavailable`` for an instance ``alignment`` does
+    not cover, or a port the engine keeps in no argument or wrote only in part."""
     cid = CallId(step=instance.step, rank=instance.rank, launch=instance.launch, call=instance.call)
     if (plan.step, alignment.step, alignment.rank) != (instance.step, instance.step, instance.rank) or \
             cid not in alignment.ports:
@@ -39,10 +48,13 @@ def instance_values(instance: Instance, plan: StepPlan, alignment: Alignment, re
     inputs: dict[str, np.ndarray] = {}
     for port, read in _reads(plan, cid).items():
         place = call.inputs[port]
-        inputs[port] = _port(reader, cid.rank, read, place, call.rows) if isinstance(place, Argument) else \
-            np.concatenate([_written(plan, p, reader) for p in read])
-    outputs = {port: _port(reader, cid.rank, (cid.launch, place.argument, True), place, call.rows).ravel()
-               for port, place in call.outputs.items()}
+        with where(f"step {cid.step} rank {cid.rank} launch {cid.launch} call {cid.call} port {port}"):
+            inputs[port] = _whole(reader, cid.rank, read, place, call.rows) if isinstance(place, Argument) else \
+                np.concatenate([_written(plan, p, reader) for p in read])
+    outputs = {}
+    for port, place in call.outputs.items():
+        with where(f"step {cid.step} rank {cid.rank} launch {cid.launch} call {cid.call} port {port}"):
+            outputs[port] = _whole(reader, cid.rank, _at(place, cid.launch, True), place, call.rows).ravel()
     return {k: v.ravel() for k, v in inputs.items()}, outputs
 
 
@@ -53,17 +65,18 @@ def keep(plan: StepPlan, asked: Collection[CallId]) -> tuple[frozenset[Moment], 
     for cid in asked:
         call = plan.launches[cid.rank][cid.launch].launch.calls[cid.call]
         for port, read in _reads(plan, cid).items():
-            if isinstance(call.inputs[port], Argument):
-                out[cid.rank].add(read)
+            if isinstance(place := call.inputs[port], Argument):
+                out[cid.rank].update(_moments(place, read))
             else:
-                for rank, moment in map(partial(_moment, plan), read):
-                    out[rank].add(moment)
-        out[cid.rank].update((cid.launch, place.argument, True) for place in call.outputs.values())
-    for rank, moment in (_moment(plan, p) for pieces in plan.emits.values() for p in pieces):
-        out[rank].add(moment)
+                for rank, moments in map(partial(_moment, plan), read):
+                    out[rank].update(moments)
+        for place in call.outputs.values():
+            out[cid.rank].update(_moments(place, _at(place, cid.launch, True)))
+    for rank, moments in (_moment(plan, p) for pieces in plan.emits.values() for p in pieces):
+        out[rank].update(moments)
     for rank, launches in enumerate(plan.launches):
         for k, planned in enumerate(launches):
-            out[rank].update((k, a.view.slots, False) for call in planned.launch.calls
+            out[rank].update((k if a.launch is None else a.launch, a.view.slots, False) for call in planned.launch.calls
                              for a in (*call.inputs.values(), *call.outputs.values())
                              if isinstance(a, Argument) and isinstance(a.view, Paged))
     return tuple(frozenset(m) for m in out)
@@ -71,10 +84,14 @@ def keep(plan: StepPlan, asked: Collection[CallId]) -> tuple[frozenset[Moment], 
 
 def emitted(plan: StepPlan, request: int, reader: Reader) -> tuple[int, ...]:
     """The tokens ``plan`` predicts at ``request``'s logits rows, as the replay computed them; the step emits
-    a prefix of them. Refused ``values-unavailable`` for a row that is not one token."""
+    a prefix of them, up to the first the engine wrote nothing for. Refused ``values-unavailable`` for a row that is
+    not one token."""
     out = []
     for piece in plan.emits.get(request, ()):
-        value = _written(plan, piece, reader)
+        try:
+            value = _written(plan, piece, reader)
+        except Unwritten:
+            break
         if value.size != 1:
             raise Refused("values-unavailable", f"step {plan.step}: request {request}'s token is {value.size} words")
         out.append(int(value[0]))
@@ -90,24 +107,69 @@ def _reads(plan: StepPlan, cid: CallId) -> dict[str, Any]:
     for port in _inputs(call.definition, call.statics):
         place, pieces = call.inputs[port], sources[port]
         if not all(isinstance(p, Weights) for p in pieces):
-            out[port] = (cid.launch, place.argument, False) if isinstance(place, Argument) else \
+            out[port] = _at(place, cid.launch, False) if isinstance(place, Argument) else \
                 tuple(p for p in pieces if isinstance(p, Output))
     return out
 
 
-def _moment(plan: StepPlan, piece: Output) -> tuple[int, Moment]:
-    """The rank of ``piece``'s writer, and the moment it wrote it."""
+def _at(place: Argument, launch: int, end: bool) -> Moment:
+    """The moment ``place`` is read at, of a call at ``launch``."""
+    return (launch if place.launch is None else place.launch, place.argument, end)
+
+
+def _moments(place: Argument, moment: Moment) -> set[Moment]:
+    """``moment`` and its count of written rows, of a port the engine stores."""
+    if place.view is ViewRule.UNSTORED:
+        return set()
+    return {moment} | ({(moment[0], place.live, moment[2])} if place.live is not None else set())
+
+
+def _moment(plan: StepPlan, piece: Output) -> tuple[int, set[Moment]]:
+    """The rank of ``piece``'s writer, and the moments it is read at."""
     c = piece.call
-    return c.rank, (c.launch, plan.launches[c.rank][c.launch].launch.calls[c.call].outputs[piece.port].argument, True)
+    place = plan.launches[c.rank][c.launch].launch.calls[c.call].outputs[piece.port]
+    return c.rank, _moments(place, _at(place, c.launch, True))
 
 
 def _written(plan: StepPlan, piece: Output, reader: Reader) -> np.ndarray:
     """What ``piece``'s writer wrote, its rows ``piece.rows``."""
     c = piece.call
     writer = plan.launches[c.rank][c.launch].launch.calls[c.call]
-    value = _port(reader, c.rank, (c.launch, writer.outputs[piece.port].argument, True), writer.outputs[piece.port],
-                  writer.rows)
-    return (value if piece.rows is None else value[piece.rows.start:piece.rows.stop]).ravel()
+    place = writer.outputs[piece.port]
+    rows = slice(None) if piece.rows is None else slice(piece.rows.start, piece.rows.stop)
+    return _whole(reader, c.rank, _at(place, c.launch, True), place, writer.rows, rows).ravel()
+
+
+def _whole(reader: Reader, rank: int, moment: Moment, place: Argument, rows: range | None,
+           chosen: slice = slice(None)) -> np.ndarray:
+    """`_port`'s rows ``chosen``, each element its low ``place.bits`` bits. Refused `Unwritten` for a row the engine
+    wrote nothing into, ``values-unavailable`` for a port it stores nowhere or an element past its bits."""
+    if place.view is ViewRule.UNSTORED:
+        raise Refused("values-unavailable", f"the engine keeps {place.argument} in no argument")
+    value = _port(reader, rank, moment, place, rows)[chosen]
+    if place.live is not None:
+        written = _written_rows(reader, rank, moment, place)[chosen]
+        if not written.all():
+            raise Unwritten(f"rows {np.flatnonzero(~written).tolist()} of {place.argument} at launch {moment[0]}, past "
+                            f"the counts in {place.live}")
+    if place.bits is not None:
+        low = value & np.array((1 << place.bits) - 1, dtype=value.dtype)
+        if (low != value).any():
+            raise Refused("values-unavailable", f"{place.argument} at launch {moment[0]} holds an element past its "
+                                                f"low {place.bits} bits")
+        value = low.astype(f"<u{place.bits // 8}")
+    return value
+
+
+def _written_rows(reader: Reader, rank: int, moment: Moment, place: Argument) -> np.ndarray:
+    """Whether the engine wrote each row of a port of windows, in `_port`'s order: a window's first ``n`` elements,
+    ``n`` the element of ``place.live`` at the window's first index."""
+    assert place.live is not None
+    if not isinstance(place.rows, tuple):
+        raise Refused("values-unavailable", f"{place.argument}: a port whose written rows are counted is one of windows")
+    counts = reader.read(rank, moment[0], place.live, moment[2]).reshape(-1)
+    return np.concatenate([np.arange(math.prod(n for n in w.size if n != 1)) < int(counts[w.start[0]])
+                           for w in place.rows])
 
 
 def _port(reader: Reader, rank: int, moment: Moment, place: Argument, rows: range | None) -> np.ndarray:

@@ -82,7 +82,7 @@ def test_a_launch_that_writes_no_argument_hands_its_outputs_back() -> None:
 
 
 def test_the_step_keeps_its_launches_and_calls() -> None:
-    assert (len(PLAN.launches[0]), len(CALLS)) == (1974, 4941)
+    assert (len(PLAN.launches[0]), len(CALLS)) == (1977, 4941)
 
 
 def test_one_rank_plans_a_glm_step_whose_calls_all_bind() -> None:
@@ -183,3 +183,22 @@ def test_a_draft_pass_selects_its_token_by_torchs_argmax() -> None:
     for p in selects:
         assert (p.launch.signature.symbol, p.launch.signature.constants) == ("aten.argmax.default", {"dim": -1})
         assert [c.definition.name for c in p.launch.calls] == ["TokenSelectNanFirst"]
+
+
+def test_the_rejection_sampler_states_each_rows_token_and_each_requests_acceptance_where_v2_holds_them() -> None:
+    """V2's eight launches; a request's TokenSelect reads the logits at the statistics kernel and writes its slots of
+    `sampled` at the insertion, the low word of each int64, live up to `num_sampled`; its Accept reads the drafts at the
+    rejection kernel, its count accepted there, and keeps no verdict."""
+    group = [(k, p) for k, p in enumerate(PLAN.launches[0]) if p.operation == "accept"]
+    assert [p.launch.signature.symbol.rsplit(".", 1)[-1] for _, p in group] == [
+        "Tensor", "Tensor", "Tensor", "_compute_local_logits_stats_kernel", "_rejection_kernel", "_resample_kernel",
+        "_insert_resampled_kernel", "_get_num_sampled_and_rejected_kernel"]
+    (first, _), (insert, selects), (_, accepts) = group[0], group[6], group[7]
+    assert [c.definition.name for c in selects.launch.calls] == ["TokenSelect"] * 2
+    assert [c.definition.name for c in accepts.launch.calls] == ["Accept"] * 2
+    for call in selects.launch.calls:
+        logits, token = call.inputs["logits"], call.outputs["token"]
+        assert isinstance(logits, Argument) and (logits.argument, logits.launch) == ("target_logits_ptr", first + 3)
+        assert (token.argument, token.launch, token.live, token.bits) == ("sampled_ptr", insert, "num_sampled_ptr", 32)
+    for call in accepts.launch.calls:
+        assert call.outputs["accepted"].launch == first + 4 and call.outputs["verdict"].view.value == "unstored"

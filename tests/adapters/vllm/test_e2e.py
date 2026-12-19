@@ -40,7 +40,7 @@ from verity_vllm.kernels import dispatch as D
 from verity_vllm.kernels.kernel import (Argument, Call, Entry, Launch, Operand, CallRows, Parameter, Rows, Invocation,
                                          Paged, Signature, SingleLaunch, ViewRule, Window, Wired, layer,
                                          tokens)
-from verity_vllm.kernels.sampling import GumbelSample, Stage
+from verity_vllm.kernels.sampling import GumbelSample, Stage, Verify
 from verity_vllm.model.describe import Model
 from verity_vllm.recorder import boundary as B
 from verity_vllm.recorder import plugin
@@ -217,33 +217,60 @@ def kernels(expressible: bool) -> dict[tuple[str, str], Any]:
     return out
 
 
-def _stage(op: str, ins: Callable[[int, Model], tuple[tuple[str, int, int], ...]],
-           outs: Callable[[int, Model], tuple[tuple[str, int, int], ...]]) -> Stage:
-    return Stage(definition=Toy, statics=lambda s, m: {"OP": op, "IN": ins(_n(s), m), "OUT": outs(_n(s), m)})
+SELECT = Stage(definition=Toy, statics=lambda n, m: {"OP": "select", "IN": (("logits", n, m.vocab),),
+                                                     "OUT": (("token", n, 1),)})
+"""The toy's token of a logits row: its first word, which `Machine` takes for the row's argmax."""
+ACCEPT = Stage(definition=Toy, statics=lambda k, m: {
+    "OP": "accept", "IN": (("cand", k, 1), ("argmax", k + 1, 1)),
+    "OUT": (("verdict", k, 1), ("accepted", 1, 1), ("appended", k + 1, 1))})
+GREEDY = GumbelSample(select=SELECT, bits=None)
+VERIFY = Verify(select=SELECT, accept=ACCEPT, bits=None)
+"""The toy's samplers: V2's launches, with the toy's selection and acceptance; the toy's words are its tokens."""
+DEAD = 0xBEEF
+"""What a slot of ``sampled`` the rejection sampler leaves unwritten holds in `Machine`."""
 
 
-GREEDY = GumbelSample(
-    block=_stage("block", lambda n, m: (("logits", n, m.vocab),), lambda n, m: (("max", n, m.vocab), ("index", n, m.vocab))),
-    argmax=_stage("argmax", lambda n, m: (("max", n, m.vocab),), lambda n, m: (("block", n, m.vocab),)),
-    gather=_stage("gather", lambda n, m: (("index", n, m.vocab), ("block", n, m.vocab)), lambda n, m: (("token", n, 1),)))
-"""The toy's greedy sampler: V2's launches, each computing stage a toy Definition whose ports are a row of the
-vocabulary's width, so that a proof block holds each."""
-
-
-def v2_greedy_sampler(rows: int, requests: int, vocab: int, padded: int) -> tuple[Observed, ...]:
-    """What vLLM V2's sampler launches for ``rows`` logits rows of all-greedy requests (``Sampler.__call__``,
-    ``gumbel_sample``), as the observer reports it, without arguments."""
-    blocks, gpu = -(-vocab // 1024), "vllm.v1.worker.gpu"
-    gumbel = {"local_argmax_stride": blocks, "local_max_stride": blocks, "logits_cache_stride_0": 0,
-              "logits_cache_stride_1": 0, "logits_stride": padded, "vocab_size": vocab, "BLOCK_SIZE": 1024,
-              "IS_DRAFTING": False, "APPLY_TEMPERATURE": False, "USE_FP64": False, "PER_TOKEN_COL": False}
-    launches = [("aten.index.Tensor", Entry.DISPATCHER, {}, None, ()),
-                ("aten.index.Tensor", Entry.DISPATCHER, {}, None, ()),
-                (f"{gpu}.sample.gumbel._gumbel_sample_kernel", Entry.TRITON, gumbel, 4, (rows, blocks)),
+def v2_launches(op: str, rows: int, requests: int, vocab: int, padded: int, drafts: int
+                ) -> list[tuple[str, Entry, dict[str, Any], int | None, tuple[int, ...]]]:
+    """What vLLM V2 launches for ``op`` over ``rows`` logits rows of ``requests`` all-greedy requests, ``drafts`` the
+    configuration's (`Sampler.__call__` and `gumbel_sample`; `RejectionSampler.__call__` and `rejection_sample`), as
+    the observer reports each: symbol, entry, constants, warps and grid."""
+    gpu, rs = "vllm.v1.worker.gpu.", "vllm.v1.worker.gpu.spec_decode.rejection_sampler_utils."
+    index: list[tuple[str, Entry, dict[str, Any], int | None, tuple[int, ...]]] = [
+        ("aten.index.Tensor", Entry.DISPATCHER, {}, None, ())] * 2
+    counts = (gpu + "input_batch._get_num_sampled_and_rejected_kernel", Entry.TRITON, {}, 4, (requests,))
+    if op == "sample":
+        g = -(-vocab // 1024)
+        return [*index, (gpu + "sample.gumbel._gumbel_sample_kernel", Entry.TRITON, {
+                    "local_argmax_stride": g, "local_max_stride": g, "logits_cache_stride_0": 0,
+                    "logits_cache_stride_1": 0, "logits_stride": padded, "vocab_size": vocab, "BLOCK_SIZE": 1024,
+                    "IS_DRAFTING": False, "APPLY_TEMPERATURE": False, "USE_FP64": False, "PER_TOKEN_COL": False},
+                 4, (rows, g)),
                 ("aten.argmax.default", Entry.DISPATCHER, {"dim": -1, "keepdim": True}, None, ()),
-                ("aten.gather.default", Entry.DISPATCHER, {"dim": -1}, None, ()),
-                (f"{gpu}.input_batch._get_num_sampled_and_rejected_kernel", Entry.TRITON, {}, 4, (requests,))]
-    return tuple(Observed(symbol=s, entry=e, constants=c, warps=w, grid=g, arguments={}) for s, e, c, w, g in launches)
+                ("aten.gather.default", Entry.DISPATCHER, {"dim": -1}, None, ()), counts]
+    b, r = -(-vocab // 8192), -(-vocab // 1024)
+    p2b, p2r = 1 << (b - 1).bit_length(), 1 << (r - 1).bit_length()
+    no = {"draft_logits_stride_0": 0, "draft_logits_stride_1": 0}
+    return [*index, ("aten.sub.Tensor", Entry.DISPATCHER, {"other": 0}, None, ()),
+            (rs + "_compute_local_logits_stats_kernel", Entry.TRITON, {
+                "target_local_argmax_stride": b, "target_local_max_stride": b, "target_local_sumexp_stride": b,
+                "draft_local_max_stride": b, "draft_local_sumexp_stride": b, "target_logits_stride": padded, **no,
+                "vocab_size": vocab, "num_speculative_steps": drafts, "BLOCK_SIZE": 8192, "HAS_DRAFT_LOGITS": False},
+             4, (rows, b)),
+            (rs + "_rejection_kernel", Entry.TRITON, {
+                "sampled_stride": drafts + 1, "target_logits_stride": padded, "target_local_argmax_stride": b,
+                "target_local_max_stride": b, "target_local_sumexp_stride": b, **no, "draft_local_max_stride": b,
+                "draft_local_sumexp_stride": b, "local_residual_mass_stride": 0, "vocab_num_blocks": b,
+                "PADDED_VOCAB_NUM_BLOCKS": p2b, "HAS_DRAFT_LOGITS": False, "SYNTHETIC_MODE": False,
+                "USE_BLOCK_VERIFICATION": False}, 1, (requests,)),
+            (rs + "_resample_kernel", Entry.TRITON, {
+                "resampled_local_argmax_stride": r, "resampled_local_max_stride": r, "target_logits_stride": padded,
+                **no, "vocab_size": vocab, "BLOCK_SIZE": 1024, "HAS_DRAFT_LOGITS": False, "USE_FP64": False,
+                "USE_BLOCK_VERIFICATION": False}, 4, (requests, r)),
+            (rs + "_insert_resampled_kernel", Entry.TRITON, {
+                "sampled_stride": drafts + 1, "resampled_local_argmax_stride": r, "resampled_local_max_stride": r,
+                "resample_num_blocks": r, "PADDED_RESAMPLE_NUM_BLOCKS": p2r}, 4, (requests,)),
+            counts]
 
 
 # ---- the toy configuration ------------------------------------------------------------------------------------------
@@ -328,8 +355,9 @@ class Machine:
     cache the ``[B, N, H, D]`` view of ``kv_cache.transpose(1, 2).split(D, -1)[0]``."""
 
     def __init__(self, models: Sequence[Model], regions: Mapping[str, np.ndarray], prompts: Mapping[int, Sequence[int]],
-                 kv: Sequence[torch.Tensor]) -> None:
+                 kv: Sequence[torch.Tensor], drafts: int = 0) -> None:
         self.world, self.models, self.regions, self.prompts = len(models), models, regions, prompts
+        self.drafts = drafts
         self.memory: dict[int, np.ndarray] = {}
         self.outputs: dict[CallId, dict[str, Storage]] = {}
         self.observed: list[list[Observed]] = []
@@ -360,16 +388,110 @@ class Machine:
         launch row's request and position, ``tables`` each span's blocks."""
         self.observed = [[] for _ in range(self.world)]
         self.moments = [{} for _ in range(self.world)]
+        self.at = [0] * self.world
         self.rows, self.tables = rows, tables
-        model = self.models[0]
-        self.sampler = v2_greedy_sampler(len(tables), len(tables), model.vocab, model.vocab_rows * model.world)
-        self.sampled = [0] * self.world
         for k in range(len(plan.launches[0])):
             for rank in range(self.world):
-                self.launch(plan, rank, k)
-        for rank in range(self.world):
-            if self.sampled[rank]:
-                self.observed[rank] += self.sampler[self.sampled[rank]:]
+                planned = plan.launches[rank][k]
+                if planned.operation not in ("sample", "accept"):
+                    self.launch(plan, rank, k)
+                elif k == 0 or plan.launches[rank][k - 1].operation != planned.operation:
+                    self.v2(plan, rank, k)
+
+    def observe(self, rank: int, launch: tuple[str, Entry, Mapping[str, Any], int | None, tuple[int, ...]],
+                args: Mapping[str, Storage], run: Callable[[], None] = lambda: None) -> None:
+        """One launch the rank makes: ``args`` as it begins, ``run``, then as it ends."""
+        k = self.at[rank]
+        self.moments[rank].update({(k, a, False): self.view(s).copy() for a, s in args.items()})
+        run()
+        self.moments[rank].update({(k, a, True): self.view(s).copy() for a, s in args.items()})
+        symbol, entry, constants, warps, grid = launch
+        self.observed[rank].append(Observed(symbol=symbol, entry=entry, constants=dict(constants), warps=warps,
+                                            grid=grid, arguments=dict(args)))
+        self.at[rank] += 1
+
+    def vector(self, value: Sequence[int]) -> Storage:
+        k = len(self.memory)
+        self.memory[k] = np.asarray(value, dtype=np.uint16).copy()
+        return Storage(allocation=k, offset=0, shape=(len(value),), strides=(1,), dtype="uint16")
+
+    def v2(self, plan: StepPlan, rank: int, k0: int) -> None:
+        """V2's sampler or rejection sampler, whatever the plan names, at the run of launches of one operation from
+        ``k0``: the token of a row is its logits' first word; a request's drafts are accepted while each is its row's
+        token; every planned output of the operation's tokens is set to the tokens at its rows."""
+        launches = plan.launches[rank]
+        op = launches[k0].operation
+        group = list(range(k0, next((k for k in range(k0, len(launches)) if launches[k].operation != op), len(launches))))
+        calls = [(k, c, call) for k in group for c, call in enumerate(launches[k].launch.calls)]
+        model = self.models[rank]
+
+        def reading(name: str) -> list[tuple[int, int, Call, str, Argument]]:
+            return [(k, c, call, port, place) for k, c, call in calls for port, place in call.inputs.items()
+                    if isinstance(place, Argument) and isinstance(place.holds, Operand) and place.holds.name == name]
+
+        selects = reading("logits")
+        pieces = tuple(x for k, c, _, port, _ in selects for x in launches[k].sources[c][port])
+        rows = sum(len(call.rows or ()) for _, _, call, _, _ in selects)
+        logits = self.argument(plan, rank, selects[0][4], pieces, (rows, model.vocab))
+        token = [int(w) for w in self.view(logits)[:, 0]]
+        spans = [call.rows or range(0) for _, _, call, _, _ in selects] if op == "accept" else \
+            [range(i, i + 1) for i in range(rows)]
+        drafts = self.drafts
+        spec = iter(v2_launches(op, rows, len(spans), model.vocab, model.vocab_rows * model.world, drafts))
+        zero = self.vector([0] * len(spans))
+        self.observe(rank, next(spec), {"return": self.vector([0] * rows)})
+        if op == "sample":
+            tokens = self.tensor(np.asarray(token, np.uint16).reshape(-1, 1))
+            self.observe(rank, next(spec), {"return": self.vector([0] * rows)})
+            self.observe(rank, next(spec), {"logits_ptr": logits, "local_argmax_ptr": self.vector([0] * rows),
+                                            "local_max_ptr": self.vector([0] * rows)})
+            self.observe(rank, next(spec), {"self": self.vector([0] * rows), "return": self.vector([0] * rows)})
+            self.observe(rank, next(spec), {"self": self.vector([0] * rows), "return": tokens})
+            self.observe(rank, next(spec), {"num_sampled_ptr": self.vector([1] * rows), "num_rejected_ptr": zero})
+        else:
+            drafted = [0] * rows
+            for k, c, call, port, _ in reading("drafts"):
+                words = np.concatenate([self.value(x, 1) for x in launches[k].sources[c][port]]).ravel()
+                for i, w in zip(call.rows or (), words, strict=True):
+                    drafted[i] = int(w)
+            accepted = []
+            for span in spans:
+                a = 0
+                while a < len(span) - 1 and drafted[span.start + a + 1] == token[span.start + a]:
+                    a += 1
+                accepted.append(a)
+            d = self.vector(drafted)
+            sampled = self.tensor(np.full((len(spans), drafts + 1), DEAD, np.uint16))
+            num = self.vector([0] * len(spans))
+
+            def reject() -> None:
+                for r, span in enumerate(spans):
+                    for i in range(min(accepted[r] + 1, len(span) - 1)):
+                        self.view(sampled)[r, i] = token[span.start + i]
+                    self.view(num)[r] = accepted[r]
+
+            def insert() -> None:
+                for r, span in enumerate(spans):
+                    if accepted[r] == len(span) - 1:
+                        self.view(sampled)[r, accepted[r]] = token[span.stop - 1]
+                    self.view(num)[r] = accepted[r] + 1
+
+            self.observe(rank, next(spec), {"return": self.vector([0] * rows)})
+            self.observe(rank, next(spec), {"self": zero, "return": self.vector([0] * (len(spans) + 1))})
+            self.observe(rank, next(spec), {"target_logits_ptr": logits, "target_local_argmax_ptr": self.vector([0] * rows),
+                                            "target_local_max_ptr": self.vector([0] * rows)})
+            self.observe(rank, next(spec), {"sampled_ptr": sampled, "rejected_steps_ptr": num, "draft_sampled_ptr": d,
+                                            "target_logits_ptr": logits, "target_rejected_logsumexp_ptr": zero,
+                                            "draft_rejected_logsumexp_ptr": zero}, reject)
+            self.observe(rank, next(spec), {"resampled_local_argmax_ptr": zero, "resampled_local_max_ptr": zero})
+            self.observe(rank, next(spec), {"sampled_ptr": sampled, "num_sampled_ptr": num}, insert)
+            self.observe(rank, next(spec), {"num_sampled_ptr": num, "num_rejected_ptr": zero})
+        for k, c, call in calls:
+            for port, place in call.outputs.items():
+                if place.holds == Operand(name="tokens"):
+                    taken = [token[i] for i in call.rows or ()]
+                    self.outputs.setdefault(CallId(step=plan.step, rank=rank, launch=k, call=c), {})[port] = \
+                        self.tensor(np.asarray(taken, np.uint16).reshape(-1, 1))
 
     def launch(self, plan: StepPlan, rank: int, k: int) -> None:
         planned = plan.launches[rank][k]
@@ -397,7 +519,8 @@ class Machine:
             inputs.append(flat)
         for written in planned.launch.signature.writes:
             args.setdefault(written, self.tensor(np.zeros(len(self.tables), np.uint16)))
-        start = {(k, a, False): self.view(s).copy() for a, s in args.items()}
+        index = self.at[rank]
+        start = {(index, a, False): self.view(s).copy() for a, s in args.items()}
         for c, call in enumerate(planned.launch.calls):
             words = np.asarray(evaluate(bind(call.definition, **call.statics), *self.split(call, inputs[c])), np.uint16)
             at = 0
@@ -411,20 +534,17 @@ class Machine:
                     args["slot_mapping"] = self.tensor(np.asarray(slots, np.uint16))
                     for row, slot in zip(value, slots, strict=True):
                         self.view(s)[slot // n, slot % n] = row.reshape(self.view(s).shape[2:])
-                    start[k, "slot_mapping", False] = self.view(args["slot_mapping"]).copy()
+                    start[index, "slot_mapping", False] = self.view(args["slot_mapping"]).copy()
                     dense = self.tensor(value)
                 else:
                     dense = args[place.argument] = self.tensor(value)
                 self.outputs.setdefault(CallId(step=plan.step, rank=rank, launch=k, call=c), {})[port] = dense
         sig = planned.launch.signature
-        seen = Observed(symbol=sig.symbol, entry=sig.entry, constants=sig.constants, warps=sig.warps, grid=sig.grid,
-                        arguments=dict(args))
-        if planned.operation == "sample":   # vLLM launches V2's sampler whatever the plan says
-            seen = replace(self.sampler[self.sampled[rank]], arguments=dict(args))
-            self.sampled[rank] += 1
-        self.observed[rank].append(seen)
+        self.observed[rank].append(Observed(symbol=sig.symbol, entry=sig.entry, constants=sig.constants,
+                                            warps=sig.warps, grid=sig.grid, arguments=dict(args)))
         self.moments[rank].update(start)
-        self.moments[rank].update({(k, a, True): self.view(s).copy() for a, s in args.items()})
+        self.moments[rank].update({(index, a, True): self.view(s).copy() for a, s in args.items()})
+        self.at[rank] += 1
 
     def spans(self, rows: range | None, n: int) -> list[tuple[int, int]]:
         """Each launch row's span index and position."""
@@ -527,7 +647,8 @@ class Vllm:
                    for _ in range(c.world)]
         self.free = list(range(1, BLOCKS))
         self.blocks: dict[str, list[int]] = {}
-        self.machine = Machine(models, self.regions, self.prompts, self.kv)
+        self.machine = Machine(models, self.regions, self.prompts, self.kv,
+                               c.drafting.tokens if c.drafting is not None else 0)
         self.requests: dict[str, Request] = {}
         self.number: dict[str, int] = {}
         self.waiting, self.running = Waiting(), []
@@ -707,7 +828,10 @@ class Second:
 
     def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
         assert self.vllm is not None
-        return self.vllm.machine.moments[rank][launch, argument, end]
+        kept = self.vllm.machine.moments[rank].get((launch, argument, end))
+        if kept is None:
+            raise Refused("values-unavailable", f"rank {rank}: argument {argument} of launch {launch} was not kept")
+        return kept
 
     def close(self) -> None:
         self.closed = True
@@ -990,7 +1114,7 @@ def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_nam
     assert set(share.inexpressible) == {"carried", "mixed", "partial", "registered-rows"}, e.value.detail
     for kind, n in share.inexpressible.items():
         assert f"{kind}: {n}, first" in e.value.detail
-    assert share.calls == 240
+    assert share.calls == 216
     rows = M.aligned(epoch)
     assert {(a.replay_block, a.step, a.rank) for a in rows} == {(b, s, q) for b, s in ((0, 0), (0, 1), (0, 2), (1, 3))
                                                                for q in range(3)}
@@ -1364,3 +1488,79 @@ def test_a_moment_the_replay_did_not_keep_is_refused(tmp_path: Path, monkeypatch
         engine.read(*moment)
     assert e.value.reason == "values-unavailable"
     assert f"rank {rank}: argument {argument} of launch {launch} at its start was not kept" in e.value.detail
+
+
+def verifying(tmp_path: Path, accept: Any) -> tuple[StepPlan, Machine, Any]:
+    """A prefill step, then one verifying two drafts a request (each the token sampled, repeated), the target's sampler
+    the toy's and its rejection sampler ``accept``, on the simulated vLLM, which launches V2's sampler and rejection
+    sampler: the verifying step's plan, the machine and its moments' reader. Every launch of the prefill aligns."""
+    from test_plan import Repeat
+    from verity_vllm.configuration import Drafting
+    from verity_vllm.replay.align import align
+
+    c, _ = configuration(tmp_path, 1)
+    c = replace(c, drafting=Drafting(method="repeat", tokens=2))
+    x = extensions(True).with_(choices=(D.Choice(architecture=ARCH, mode=D.DEFAULT, ops=(("accept", "greedy"),),
+                                                 kernel=accept, evidence=()),), drafters={"repeat": Repeat()})
+    d = x.resolve(c, config_json(1))
+    regions = {r.name: weights(r.name, r.leaves) for r in d.registered}
+    prompts = {0: [5, 6], 1: [9, 3]}
+    a = d.models[0].layers[0].attention
+    kv = [torch.zeros((BLOCKS, a.kv_heads * ENGINE["block_size"] * 2 * a.head_dim * 2), dtype=torch.uint8)]
+    machine = Machine(d.models, regions, prompts, kv, drafts=2)
+    requests = {r: Arrive(request=r, before_step=0, prompt_tokens=2, sampling=Sampling.GREEDY, seed=None) for r in prompts}
+    reader = NS(read=lambda rank, launch, argument, end: machine.moments[rank][launch, argument, end])
+    carry = EMPTY
+    for step, start, length in ((0, 0, 2), (1, 2, 3)):
+        spans = tuple(Span(request=r, start=start, length=length) for r in prompts)
+        plan, carry = plan_step(d, requests, Step(step=step, spans=spans, cached={}, preempted=(), launch_tokens=4 + step * 2,
+                                                  accepted={r: 0 for r in prompts} if step else {}), 0, carry)
+        machine.run(plan, [(s.request, s.start + i) for s in spans for i in range(s.length)], [[1], [2]])
+        if not step:
+            assert len(align(plan, 0, machine.observed[0], reader).observed) == len(plan.launches[0])
+    return plan, machine, reader
+
+
+def test_both_samplers_align_as_v2_launches_them_and_read_only_what_the_engine_wrote(tmp_path: Path) -> None:
+    """Every launch of a step verifying drafts aligns (`verifying`). Of the rejection
+    sampler, a request's tokens up to its first rejected draft are read where the insertion leaves them and are its
+    selection's outputs, a row past it and the acceptance (whose verdict the engine keeps nowhere) are refused
+    ``values-unavailable``, and the step emits the tokens read."""
+    from verity_vllm.compiler.circuit import Instance
+    from verity_vllm.replay.align import align
+    from verity_vllm.replay.values import emitted, instance_values
+
+    plan, machine, reader = verifying(tmp_path, VERIFY)
+    assert len(align(plan, 0, machine.observed[0], reader).observed) == len(plan.launches[0])
+    rejection = [k for k, p in enumerate(plan.launches[0]) if p.operation == "accept"]
+    assert [plan.launches[0][k].launch.signature.symbol.rsplit(".", 1)[-1] for k in rejection] == [
+        "Tensor", "Tensor", "Tensor", "_compute_local_logits_stats_kernel", "_rejection_kernel", "_resample_kernel",
+        "_insert_resampled_kernel", "_get_num_sampled_and_rejected_kernel"]
+    insert, counts = rejection[-2], rejection[-1]
+    live = machine.moments[0][insert, "num_sampled_ptr", True]
+    for c_, call in enumerate(plan.launches[0][insert].launch.calls):
+        one = Instance(template="", unit=0, replay_block=0, step=1, rank=0, launch=insert, call=c_)
+        if live[c_] == len(call.rows or ()):
+            ins, outs = instance_values(one, plan, align(plan, 0, machine.observed[0], reader), reader)
+            assert outs["token"].tolist() == [int(w) for w in ins["logits"].reshape(len(call.rows or ()), -1)[:, 0]]
+        else:
+            with pytest.raises(Refused, match="values-unavailable: .*port token: rows .* past the counts"):
+                instance_values(one, plan, align(plan, 0, machine.observed[0], reader), reader)
+        token = machine.view(machine.outputs[CallId(step=1, rank=0, launch=insert, call=c_)]["token"]).ravel()
+        assert emitted(plan, c_, reader) == tuple(int(t) for t in token[:live[c_]])
+    for c_ in range(len(plan.launches[0][counts].launch.calls)):
+        one = Instance(template="", unit=0, replay_block=0, step=1, rank=0, launch=counts, call=c_)
+        with pytest.raises(Refused, match="values-unavailable"):
+            instance_values(one, plan, align(plan, 0, machine.observed[0], reader), reader)
+
+
+def test_a_rejection_sampler_planned_as_one_launch_diverges_at_v2s_first(tmp_path: Path) -> None:
+    from verity_vllm.replay.align import align
+
+    one = single_launch("accept", {"logits": (_o("target_logits", "logits"), lambda s, m: (_n(s), m.vocab)),
+                                   "drafts": (_o("draft_sampled", "drafts"), lambda s, m: (_n(s), 1))},
+                        {"tokens": (_o("sampled", "tokens"), lambda s, m: (_n(s), 1))})
+    plan, machine, reader = verifying(tmp_path, one)
+    at = [p.operation for p in plan.launches[0]].index("accept")
+    with pytest.raises(Refused, match=f"launch-diverged: step 1 rank 0 launch {at}: symbol 'aten.index.Tensor'"):
+        align(plan, 0, machine.observed[0], reader)

@@ -35,11 +35,13 @@ class Rows(enum.Enum):
 
 class ViewRule(enum.Enum):
     """How a port's elements lie in its argument's storage; ``UNLOCATED``: in a KV cache's slots that no argument of
-    the launch locates, which alignment refuses."""
+    the launch locates, which alignment refuses; ``UNSTORED``: in no argument, a value the engine computes and keeps
+    nowhere, which alignment locates as nothing and reading it is refused ``values-unavailable``."""
 
     ROW_MAJOR = "row_major"
     CONTIGUOUS = "contiguous"
     UNLOCATED = "unlocated"
+    UNSTORED = "unstored"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -122,7 +124,12 @@ class Window:
 class Argument:
     """Where a port's value sits in its launch: the argument ``argument``, laid out by ``view``, holding ``holds`` of
     operation ``part`` of the run the kernel computes; ``rows`` a rule, or the windows of it the call reads,
-    concatenated. A ``stale`` input reads what the engine left in the argument, advice at the port's width."""
+    concatenated. A ``stale`` input reads what the engine left in the argument, advice at the port's width.
+    ``launch``: the launch of the kernel's prediction whose arguments hold the port, where not the call's own: an input
+    is read there as that launch began, an output as it ended. ``live``: an argument of that launch, read at the same
+    moment, whose element at each window's first index counts the window's leading elements the engine wrote; one past
+    them is refused ``values-unavailable`` when read. ``bits``: each element's low ``bits`` bits are the port's element
+    and the rest are zero, which reading it holds."""
 
     argument: str
     rows: Rows | tuple[Window, ...]
@@ -130,6 +137,9 @@ class Argument:
     holds: Operand | Parameter
     part: int = 0
     stale: bool = False
+    launch: int | None = None
+    live: str | None = None
+    bits: int | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -291,9 +301,10 @@ class Builder:
         shifted past the launches before them. Returns each output port's place, its last call's that writes it."""
         base, made = len(self.launches), {}
         for i, launch in enumerate(launches):
-            calls = tuple(replace(c, inputs={n: wires[n] if wires and n in wires else _shift(v, base)
-                                             for n, v in c.inputs.items()}) for c in launch.calls)
-            self.launches.append(replace(launch, calls=calls))
+            moved = shifted(launch, base)
+            calls = tuple(replace(c, inputs={n: wires[n] if wires and n in wires else v for n, v in c.inputs.items()})
+                          for c in moved.calls)
+            self.launches.append(replace(moved, calls=calls))
             for k, c in enumerate(calls):
                 made.update({p: Wired(launch=base + i, call=k, port=p) for p in c.outputs})
         return made
@@ -303,7 +314,17 @@ class Builder:
 
 
 def _shift(v: Argument | Wired, base: int) -> Argument | Wired:
-    return replace(v, launch=v.launch + base) if isinstance(v, Wired) else v
+    return v if isinstance(v, Argument) and v.launch is None else replace(v, launch=v.launch + base)  # type: ignore[operator]
+
+
+def shifted(launch: Launch, base: int, wired: bool = True) -> Launch:
+    """``launch`` with every launch its ports name counted ``base`` further, its `Wired` ports' only with ``wired``: a
+    kernel's prediction placed after ``base`` launches."""
+    def move(v: Argument | Wired) -> Argument | Wired:
+        return v if isinstance(v, Wired) and not wired else _shift(v, base)
+    return replace(launch, calls=tuple(replace(c, inputs={n: move(v) for n, v in c.inputs.items()},
+                                               outputs={n: move(v) for n, v in c.outputs.items()})  # type: ignore[misc]
+                                       for c in launch.calls))
 
 
 def relabel(launches: tuple[Launch, ...], prefix: str, operands: Mapping[str, str]) -> tuple[Launch, ...]:

@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from op_circuits.registry import cublas_bf16, dsa
+from op_circuits.registry import b1, cublas_bf16, dsa, spec
 from verity.circuits.ops.prims import BlackwellE4m3QmmaDot32, HopperBF16WgmmaDot16
 
 from ..configuration import Mode
@@ -22,7 +22,7 @@ from .attention import (
 from .collectives import AllGather, AllReduce, AllReduceRmsNorm
 from .kernel import Kernel
 from .moe import PersistentLinear, Router, RoutedExperts, SharedExperts, Tile, TritonExperts
-from .sampling import Verify
+from .sampling import GumbelSample, Stage, Verify
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -88,6 +88,10 @@ NO_FP8_INVARIANT = NoKernel(why="no block-FP8 linear is batch invariant")
 NO_SPARSE_INVARIANT = NoKernel(why="vLLM has no sparse-MLA backend under batch invariance")
 NO_SEEDED_SAMPLER = NoKernel(why="V2 samples a seeded request through the greedy sampler's launches with Gumbel noise, and "
                                  "verifies its drafts by a probability test: no op circuit states those launches")
+
+SELECT = Stage(definition=b1.TokenSelect, statics=lambda n, m: {"V": m.vocab})
+GREEDY_SAMPLE = GumbelSample(select=SELECT)
+GREEDY_VERIFY = Verify(select=SELECT, accept=Stage(definition=spec.Accept, statics=lambda k, m: {"K": k}))
 
 TRITON_MOE_TILES: Mapping[tuple[str, int, int], Mapping[int, Tile]] = {
     ("NVIDIA H200", 256, 256): {
@@ -191,9 +195,9 @@ def _shared(mode: Mode) -> dict[OperationKey, Kernel | NoKernel]:
     rms, add_rms = (S.RMSNORM_CUDA, S.ADD_RMSNORM_CUDA) if mode is DEFAULT else (S.RMSNORM_TRITON, S.ADD_RMSNORM_INVARIANT)
     return {("embedding", BF16): S.EMBEDDING, ("rmsnorm", BF16): rms, ("add_rmsnorm", BF16): add_rms,
             ("activation", SILU_AND_MUL): S.SILU_MUL, ("add", BF16): S.ADD, ("all_reduce", BF16): AllReduce(),
-            ("all_gather", BF16): AllGather(), ("draft_norm", BF16): S.DRAFT_NORM, ("sample", "greedy"): S.TOKEN_SELECT,
+            ("all_gather", BF16): AllGather(), ("draft_norm", BF16): S.DRAFT_NORM, ("sample", "greedy"): GREEDY_SAMPLE,
             ("sample", "seeded"): NO_SEEDED_SAMPLER, ("draft_select", "greedy"): S.DRAFT_SELECT,
-            ("accept", "greedy"): Verify(), ("accept", "seeded"): NO_SEEDED_SAMPLER, ("rope", BF16): NO_NEOX_RECORDING,
+            ("accept", "greedy"): GREEDY_VERIFY, ("accept", "seeded"): NO_SEEDED_SAMPLER, ("rope", BF16): NO_NEOX_RECORDING,
             ("attention", KV_BF16): NO_GQA_CIRCUIT, ("attention", FP8): NO_GQA_CIRCUIT}
 
 

@@ -13,7 +13,8 @@ from ..advice import Arrive, Sampling, Span, Step
 from ..configuration import Configuration
 from ..errors import Refused
 from ..kernels.dispatch import Choice, OperationKey, NoKernel
-from ..kernels.kernel import Argument, Call, Columns, Kernel, Launch, Operand, Parameter, Rows, Invocation, Wired, layouts, pins
+from ..kernels.kernel import (Argument, Call, Columns, Kernel, Launch, Operand, Parameter, Rows, Invocation, Wired, layouts,
+                              pins, shifted)
 from ..model.describe import Describer, Model
 from ..model.weights import F32_BLOCKS, Region, ScaleLayout, BlockRegions, parameter, regions
 from ..pins import Pin
@@ -99,9 +100,9 @@ Source = Output | Weights | Tokens | Carried | Constant | Advised
 
 @dataclass(frozen=True, kw_only=True)
 class Planned:
-    """One launch of the plan: the kernel's ``launch``, made for ``operation`` (a fused run's joined by ``+``) at
-    ``layer`` (None outside the layers), and ``sources[i]`` where each input port of its call ``i`` comes from, the
-    pieces concatenated by rows in order."""
+    """One launch of the plan: the kernel's ``launch``, each launch its arguments name counted in the step, made for
+    ``operation`` (a fused run's joined by ``+``) at ``layer`` (None outside the layers), and ``sources[i]`` where each
+    input port of its call ``i`` comes from, the pieces concatenated by rows in order."""
 
     launch: Launch
     operation: str
@@ -490,6 +491,7 @@ class RankPlanner:
                           features=run[0].features, operands=frozenset(k for op in run for k in (*op.reads, *op.writes)))
             base, written = len(self.planned), dict[str, PassValue]()
             for li, launch in enumerate(kernel.launches(invocation, self.model, self.dispatch.configuration)):
+                launch = shifted(launch, base, wired=False)
                 sources = []
                 for ci, call in enumerate(launch.calls):
                     who = CallId(step=self.step, rank=self.rank, launch=base + li, call=ci)
@@ -581,7 +583,7 @@ class RankPlanner:
                     self.caches.setdefault((self.rank, op.layer, target.name, request), {})[position] = Output(
                         call=who, port=port, rows=Slice(start=i - first, stop=i - first + 1), columns=None)
             return
-        if out.rows is not Rows.PER_TOKEN:
+        if out.rows is not Rows.PER_TOKEN and not isinstance(out.rows, tuple):
             written[target] = Output(call=who, port=port, rows=None, columns=None)
             return
         per = written.get(target)
