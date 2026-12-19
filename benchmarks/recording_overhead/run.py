@@ -12,6 +12,7 @@ import json
 import math
 import os
 import random
+import re
 import signal
 import subprocess
 import sys
@@ -247,13 +248,54 @@ def drive(port: int, requests: Sequence[Mapping[str, Any]], concurrency: int) ->
     return summary(served, time.monotonic() - start)
 
 
+#: what vLLM's engine core logs as it dies starting (vllm/v1/engine/core.py run_engine_core)
+ENGINE_DIED = "EngineCore failed to start"
+_PREFIX = re.compile(r"^(\([A-Za-z]+ pid=\d+\)\s*)?([A-Z]+ \S+ \S+ \[[^]]+\]\s?)?")
+_RAISED = re.compile(r"^[A-Za-z_][\w.]*(Error|Exception|Interrupt|Exit)\b(:.*)?$")
+_FRAME = re.compile(r'^\s*File "([^"]+)", line (\d+), in (\S+)')
+
+
+def first_error(log: Path) -> str | None:
+    """The exception a server's ``log`` names as its cause, with the frame it was raised in and its process and level
+    prefixes removed: the first raised after the engine core's `ENGINE_DIED`, else the last; None for no traceback."""
+    if not log.is_file():
+        return None
+    lines = [_PREFIX.sub("", line.rstrip()) for line in log.open(errors="replace")]
+    raised: list[tuple[int, str]] = []
+    frame, inside = None, False
+    for i, line in enumerate(lines):
+        if line.startswith("Traceback (most recent call last)"):
+            inside, frame = True, None
+        elif inside and (m := _FRAME.match(line)):
+            frame = f"{Path(m[1]).name}:{m[2]} in {m[3]}"
+        elif inside and _RAISED.match(line):
+            raised.append((i, line[:1000] + (f" (at {frame})" if frame else "")))
+            inside = False
+    died_at = next((i for i, line in enumerate(lines) if ENGINE_DIED in line), None)
+    after = [r for i, r in raised if died_at is not None and i > died_at]
+    return after[0] if after else raised[-1][1] if raised else None
+
+
+def died(log: Path, at: int) -> tuple[bool, int]:
+    """Whether ``log`` past byte ``at`` says the engine core died starting, and the byte read to."""
+    with log.open("rb") as f:
+        f.seek(max(at - len(ENGINE_DIED), 0))
+        data = f.read()
+    return ENGINE_DIED.encode() in data, max(at - len(ENGINE_DIED), 0) + len(data)
+
+
 def launch(arguments: Mapping[str, Any], env: Mapping[str, str], port: int, log: Path, startup_s: float) -> subprocess.Popen:
+    """The server, once it answers its health check. Refused, its process group killed, where it exits or its engine
+    core dies first, naming the first exception its log holds, or where it is not ready in ``startup_s``."""
     argv = [sys.executable, "-m", "vllm.entrypoints.openai.api_server", "--port", str(port), *flags(arguments)]
     server = subprocess.Popen(argv, env=dict(env), stdout=log.open("w"), stderr=subprocess.STDOUT, start_new_session=True)
-    deadline, unready = time.monotonic() + startup_s, "no answer"
+    deadline, unready, read = time.monotonic() + startup_s, "no answer", 0
     while time.monotonic() < deadline:
-        if server.poll() is not None:
-            raise RuntimeError(f"the server exited {server.returncode} before it was ready ({log})")
+        dead, read = died(log, read)
+        if server.poll() is not None or dead:
+            how = f"exited {server.returncode}" if server.poll() is not None else "lost its engine core"
+            stop(server, grace_s=10.0)
+            raise RuntimeError(f"the server {how} before it was ready: {first_error(log) or 'no traceback'} ({log})")
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as r:
                 if r.status == 200:

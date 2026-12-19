@@ -143,3 +143,65 @@ def test_the_plain_arm_routes_cooperative_topk_to_vllms_own_rebuilt_and_nothing_
     session = (Path(__file__).resolve().parents[3] / "benchmarks/recording_overhead/session.sh").read_text()
     assert 'build_ext.py --stock --out "$STOCK"' in session and '--stock-topk "$STOCK"' in session
 
+
+ENGINE_LOG = """\
+(EngineCore pid=7) WARNING 12-19 04:30:00 [cuda.py:235] Failed to import from vllm._C_stable_libtorch: x
+(APIServer pid=6) Traceback (most recent call last):
+(APIServer pid=6)   File "/v/vllm/utils.py", line 3, in probe
+(APIServer pid=6) ImportError: an earlier, harmless one
+(EngineCore pid=7) ERROR 12-19 04:37:49 [core.py:1385] EngineCore failed to start.
+(EngineCore pid=7) ERROR 12-19 04:37:49 [core.py:1385] Traceback (most recent call last):
+(EngineCore pid=7) ERROR 12-19 04:37:49 [core.py:1385]   File "/v/vllm/model_executor/layers/sparse_attn_indexer.py", \
+line 635, in sparse_attn_indexer
+(EngineCore pid=7) ERROR 12-19 04:37:49 [core.py:1385]     torch.ops._C.cooperative_topk(
+(EngineCore pid=7) ERROR 12-19 04:37:49 [core.py:1385] RuntimeError: cooperative_topk launch failed: no kernel image \
+is available for execution on the device
+(APIServer pid=6) Traceback (most recent call last):
+(APIServer pid=6)   File "/v/vllm/v1/engine/utils.py", line 1320, in wait_for_engine_startup
+(APIServer pid=6) RuntimeError: Engine core initialization failed. See root cause above. Failed core proc(s): {}
+"""
+
+
+def test_a_server_whose_engine_dies_is_refused_at_once_naming_the_engines_error(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The cause a dead engine's log names is the engine core's first exception, not the API server's last line; a
+    server whose engine core died is refused at its next poll and its process group killed, though it has not exited."""
+    log = tmp_path / "plain.log"
+    log.write_text(ENGINE_LOG)
+    want = ("RuntimeError: cooperative_topk launch failed: no kernel image is available for execution on the device "
+            "(at sparse_attn_indexer.py:635 in sparse_attn_indexer)")
+    assert R.first_error(log) == want
+    assert R.first_error(tmp_path / "none.log") is None
+    assert R.died(log, 0) == (True, len(ENGINE_LOG.encode()))
+    assert R.died(log, len(ENGINE_LOG.encode())) == (False, len(ENGINE_LOG.encode()))
+
+    class Hung:
+        pid, returncode, signals = 4242, None, []
+
+        def __init__(self, argv, stdout, **kw):
+            stdout.write(ENGINE_LOG)
+            stdout.flush()
+
+        def poll(self):
+            return self.returncode
+
+        def send_signal(self, s):
+            self.signals.append(s)
+            self.returncode = -s
+
+        def wait(self, timeout=None):
+            return self.returncode
+
+    polls = []
+
+    def health(url, timeout):
+        polls.append(url)
+        raise OSError("refused")
+    killed = []
+    monkeypatch.setattr(R.subprocess, "Popen", Hung)
+    monkeypatch.setattr(R.urllib.request, "urlopen", health)
+    monkeypatch.setattr(R, "time", SimpleNamespace(monotonic=lambda: 0.0, sleep=lambda s: pytest.fail("it waited")))
+    monkeypatch.setattr(R.os, "killpg", lambda pid, s: killed.append(pid))
+    with pytest.raises(RuntimeError, match="lost its engine core before it was ready: RuntimeError: cooperative_topk"):
+        R.launch({"model": "/ck"}, {}, 8000, tmp_path / "served.log", 3600.0)
+    assert Hung.signals and killed == [4242] and polls == []
