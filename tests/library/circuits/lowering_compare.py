@@ -4,7 +4,8 @@ AND count and its circuit-type digest, circuit-check's pinned ``type`` (`circuit
     python tests/library/circuits/lowering_compare.py 'SiluMul_v4{I=8}' 'GatedAct_v1{I=8,ACT="silu",MATH="expf"}'
 
 A target is ``Name_vN`` with its statics in braces, each a Python literal or a registered id; with one target it prints that
-target's lowering.  Exit 0 when the two digests are equal.
+target's lowering.  ``sigma:`` before a word target lowers σ of it: its body on bits, each Call the Boolean version of its
+Definition, or that Definition σ-lifted the same way where it has none.  Exit 0 when the two digests are equal.
 """
 from __future__ import annotations
 
@@ -60,11 +61,27 @@ def _value(text: str, table) -> Any:
     return ast.literal_eval(text)
 
 
+def sigma(word: Any) -> Any:
+    """σ of the word binding ``word``, each callee with no Boolean version σ-lifted in turn."""
+    from verity.circuits.defs import CompositeDefinition
+    from verity.circuits.ops.boolean.versions import NoBooleanVersion, boolean_version, lift
+
+    def override(fn):
+        try:
+            boolean_version(fn)
+            return None
+        except NoBooleanVersion:
+            return lift(fn, override) if isinstance(getattr(fn, "defn", None), CompositeDefinition) else None
+    return lift(word, override)
+
+
 def parse(spec: str, table=None) -> Any:
-    """The Definition ``spec`` names, bound at its statics."""
+    """The Definition ``spec`` names, bound at its statics (``sigma:``, σ of it)."""
     from verity.circuits.defs import bind
 
     table = table or registry()
+    if spec.startswith("sigma:"):
+        return sigma(parse(spec[len("sigma:"):], table))
     m = _TARGET.match(spec.replace(" ", ""))
     if not m:
         raise ValueError(f"{spec!r}: a target is Name_vN or Name_vN{{K=V,...}}")
