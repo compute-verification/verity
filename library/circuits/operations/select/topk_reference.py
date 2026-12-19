@@ -7,7 +7,7 @@ import numpy as np
 from operations.select import gather_reference as G
 
 M32 = 0xFFFFFFFF
-OUTS = ("mask", "row", "short_row", "check")
+OUTS = ("mask", "row", "members", "short_row", "check")
 
 
 def key(scores) -> np.ndarray:
@@ -40,7 +40,12 @@ def mask(scores, K: int, n=None) -> np.ndarray:
 
 def row(scores, K: int) -> np.ndarray:
     """(..., N) f32 words -> (..., K) u32: the top-K set's indices, ascending."""
-    m = mask(scores, K)
+    return members(mask(scores, K), K)
+
+
+def members(m, K: int) -> np.ndarray:
+    """(..., N) bits, K of them set -> (..., K) u32: the set bits' indices, ascending."""
+    m = np.asarray(m, dtype=np.uint8)
     N = m.shape[-1]
     idx = np.broadcast_to(np.arange(N, dtype=np.uint32)[:, None], (*m.shape, 1))
     return G.gather_rows(G.gather_settings(m, K), idx, size=N, k=K, network="butterfly")[..., 0]

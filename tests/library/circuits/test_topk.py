@@ -54,7 +54,7 @@ def test_reference_is_the_replaced_definitions():
     assert np.array_equal(R.short_row(lengths, 16), evaluate_words(bind(D.DsaTopKShortRowV2, TOPK=16), lengths))
 
 
-@pytest.mark.parametrize("out,counted", [("mask", False), ("mask", True), ("row", False), ("check", False)])
+@pytest.mark.parametrize("out,counted", [("mask", False), ("mask", True), ("row", False), ("members", False), ("check", False)])
 def test_gates_are_the_reference(out, counted):
     N, K, rows = 12, 5, 24
     s = _scores(rows, N)
@@ -66,6 +66,10 @@ def test_gates_are_the_reference(out, counted):
         assert np.array_equal(evaluate_words(t, s).reshape(-1), _bits(R.mask(s, K)))
     elif out == "row":
         assert np.array_equal(evaluate_words(t, s), R.row(s, K))
+    elif out == "members":
+        m = R.mask(s, K, RNG.integers(K, N + 2, size=rows).astype(np.uint32))
+        want = np.array([np.flatnonzero(r) for r in m], np.uint32)
+        assert np.array_equal(evaluate_words(t, _bits(m)), want) and np.array_equal(R.members(m, K), want)
     else:
         order = R.row(s, K)
         order[::3, [0, 1]] = order[::3, [1, 0]]
@@ -92,6 +96,6 @@ def test_lowering_is_the_replaced_definitions(module, key, statics):
 
 def test_launch():
     assert T.launch(2048, 2048) == (dict(keys=2048, k=2048, output="short_row", counted=False),)
-    assert T.launch(5000, 2048) == (dict(keys=5000, k=2048, output="row", counted=False),
-                                    dict(keys=6144, k=2048, output="mask", counted=True))
-    assert T.launch(4096, 2048)[1] == dict(keys=4096, k=2048, output="mask", counted=False)
+    assert T.launch(5000, 2048) == T.launch(4097, 2048) == (dict(keys=6144, k=2048, output="mask", counted=True),
+                                                            dict(keys=6144, k=2048, output="members", counted=False))
+    assert T.launch(4096, 2048)[0] == dict(keys=4096, k=2048, output="mask", counted=False)

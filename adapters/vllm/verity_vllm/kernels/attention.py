@@ -432,7 +432,7 @@ class SparseMlaIndexer:
         calls: list[Call] = []
         for i, t in enumerate(ports):
             calls += _select(ix.topk, rows.keys[t], t, Wired(launch=0, calls=(i,), port="logits"),
-                             Wired(launch=1, calls=(len(calls) + 1,), port="mask"), selected[t], length)
+                             Wired(launch=1, calls=(len(calls),), port="mask"), selected[t], length)
         return scores, Launch(signature=selector, calls=tuple(calls))
 
 
@@ -477,9 +477,10 @@ def _topk(keys: int, k: int, output: str, counted: bool = False) -> dict[str, ob
 
 
 def _select(topk: int, keys: int, t: int, logits: Wired, mask: Wired, out: Argument, n: Argument) -> tuple[Call, ...]:
-    """Token ``t``'s selection into its place ``out`` of the selector's output; a row past ``topk`` keys is also masked at its size
-    class and its settings read from the mask, ``mask`` being where that call lands. The selectors read a row's first ``keys`` logits only: at a larger
-    size class the mask counts them, and the scores past them are advice."""
+    """Token ``t``'s selection into its place ``out`` of the selector's output. A row past ``topk`` keys is masked at its
+    size class, so the rows of a class share their templates, and its indices and its settings are read from the mask,
+    ``mask`` being where that call lands. The selectors read a row's first ``keys`` logits only: at a larger size class
+    the mask counts them, and the scores past them are advice."""
     one = range(t, t + 1)
 
     def kept(name: str) -> Argument:
@@ -488,13 +489,10 @@ def _select(topk: int, keys: int, t: int, logits: Wired, mask: Wired, out: Argum
     if keys <= topk:
         return (_call(top_k.TopK, _topk(topk, topk, "short_row"), {"length": n}, {"indices": out}, one),)
     size = long_row_keys(keys, topk)
-    masked = _call(top_k.TopK, _topk(size, topk, "mask"), {"x": logits},
-                   {"mask": kept("mask")}, one) if keys == size else \
-        _call(top_k.TopK, _topk(size, topk, "mask", counted=True), {"x": replace(logits, rest=Advice()), "x_length": n},
-              {"mask": kept("mask")}, one)
-    return (_call(top_k.TopK, _topk(keys, topk, "row"), {"x": logits},
+    scores: dict[str, Place] = {"x": logits} if keys == size else {"x": replace(logits, rest=Advice()), "x_length": n}
+    return (_call(top_k.TopK, _topk(size, topk, "mask", counted=keys != size), scores, {"mask": kept("mask")}, one),
+            _call(top_k.TopK, _topk(size, topk, "members"), {"mask": mask},
                   {"indices": replace(out, holds=Operand(name="indices"))}, one),
-            masked,
             _call(gather.GatherSettings, {"size": size, "k": topk}, {"mask": mask},
                   {"settings": kept("selection")}, one))
 

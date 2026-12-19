@@ -98,12 +98,13 @@ FAMILIES = {"Accept_v1": "SpeculativeAccept_v1", "AllGather_v1": "AllGather_v1",
 
 def test_the_calls_are_the_old_compilers_family_by_family_but_for_named_differences() -> None:
     """Each family the old compiler planned for this step has the library's in its place, with as many bindings, but
-    for the draft passes' token, which they select by torch's argmax. The later draft passes attend to the keys the
-    first pass selected, so their gathers are the step's rows' own."""
+    for the draft passes' token, which they select by torch's argmax, and the selections of the rows past the
+    selection's width, which share their size class's template where the old compiler had one a row. The later draft
+    passes attend to the keys the first pass selected, so their gathers are the step's rows' own."""
     ours = Counter(bind(call.definition, **call.statics).id.split("{")[0]
                    for call in {bind(c.definition, **c.statics).id: c for c in CALLS}.values())
     theirs = Counter(FAMILIES[i.split("{")[0]] for i in OLD)
-    assert ours - theirs == Counter({"ArgmaxIndex_v1": 1}) and theirs - ours == Counter()
+    assert ours - theirs == Counter({"ArgmaxIndex_v1": 1}) and theirs - ours == Counter({"TopK_v1": 10})
 
 
 def test_a_launch_that_writes_no_argument_hands_its_outputs_back() -> None:
@@ -353,6 +354,15 @@ def test_a_row_past_the_selections_width_keeps_its_mask_and_settings_in_no_argum
                 else:
                     assert p.argument in ("indices", "output")
     assert seen == {"mask", "settings"}
+
+
+def test_the_rows_of_a_size_class_share_their_selections_templates() -> None:
+    """A prefill of 3,000 keys: each of its 952 rows past 2,048 keys is masked at 4,096 keys, counted, and its indices
+    are the mask's members."""
+    launches = DISPATCH.kernel(("indexer", "fp8")).launches(shape((0, 3000)), MODEL, C8)
+    long = Counter((c.statics["output"], c.statics["keys"], c.statics["counted"], tuple(c.inputs))
+                   for x in launches for c in x.calls if c.statics.get("output") in ("row", "mask", "members"))
+    assert long == {("mask", 4096, True, ("x", "x_length")): 952, ("members", 4096, False, ("mask",)): 952}
 
 
 def test_the_decodes_selector_states_its_width_and_writes_its_output() -> None:

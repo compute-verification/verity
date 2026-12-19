@@ -75,18 +75,18 @@ def test_the_indexer_reads_its_keys_and_their_scales_as_the_fields_of_the_key_ro
 
 
 def test_the_top_k_reads_the_logits_launch_and_counts_its_keys_at_the_size_class(step: C.Emitted) -> None:
-    """Row 0's top-k reads its logits; its mask at the size class 6144 counts the 4097 keys, the logits buffer's rest
-    being advice; its settings read the mask."""
+    """Row 0's mask at the size class 6144 reads its logits and counts the 4097 keys, the logits buffer's rest being
+    advice; its indices and its settings read the mask."""
     logits = first(step, "IndexerLogits").call.launch
     top = first(step, "TopK", logits).call.launch
     assert top == logits + 1
     scores = at(step, logits).path
-    assert reads(step, top, 0) == ((scores, 0, KEYS * 32),)
-    (counted, (advice, _, rest)) = reads(step, top, 0, call=1)
+    (counted, (advice, _, rest)) = reads(step, top, 0)
     assert counted == (scores, 0, KEYS * 32) and (advice, rest) == ("advice/1", (6144 - KEYS) * 32)
-    assert step.advice[at(step, top, call=1).call, "x", 1] == (C.Chosen(leaf=0, width=1, count=(6144 - KEYS) * 32),)
-    assert reads(step, top, 1, call=1) == constant(KEYS, 32)
-    assert reads(step, top, 0, call=2) == ((at(step, top, call=1).path, 0, 6144),)
+    assert step.advice[at(step, top).call, "x", 1] == (C.Chosen(leaf=0, width=1, count=(6144 - KEYS) * 32),)
+    assert reads(step, top, 1) == constant(KEYS, 32)
+    mask = ((at(step, top).path, 0, 6144),)
+    assert reads(step, top, 0, call=1) == reads(step, top, 0, call=2) == mask
 
 
 def test_the_size_class_pad_is_advice_and_the_value_absorption_reads_every_rows_attention(step: C.Emitted) -> None:

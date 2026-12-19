@@ -5,6 +5,8 @@ is set and its sign set otherwise (`topk_reference.key`).
         output "mask":      (x: keys f32[, x_length: u32 when counted]) -> keys bits   bit j: j is in the set (of the first
                                                                                    x_length keys)
         output "row":       (x: keys f32) -> k u32                                  the set's indices, ascending
+        output "members":   (mask: keys bits) -> k u32                              the indices a mask of k members sets,
+                                                                                   ascending
         output "short_row": (length: i32) -> k u32                                  a row of at most k keys (keys = k): slot i
                                                                                    is i when i < length, else -1
         output "check":     (x: keys f32, order: k u32) -> bit                      order is the "row" output
@@ -16,8 +18,8 @@ a_j = eq_j AND e_j, cnt = popcount(a), p = (cnt >= r) is the threshold's bit, r 
 (a_j AND NOT p), eq_j <- eq_j AND (e_j = p). Then m_j = gt_j OR (eq_j AND #{i < j : eq_i} < r). ``counted`` starts eq at
 j < x_length (`TopKRowValid_v1`), so no key from there on is counted.
 
-"row" is the mask, the butterfly's settings for it (`gather.GatherSettings_v1`) and the butterfly over the indices
-(`gather.GatherRows_v1`). "check" decodes each slot to one bit a key (`TopKOneHot_v1`), XORs the decodings per key into the
+"members" is the butterfly's settings for the mask (`gather.GatherSettings_v1`) and the butterfly over the indices
+(`gather.GatherRows_v1`); "row" is the mask and its members. "check" decodes each slot to one bit a key (`TopKOneHot_v1`), XORs the decodings per key into the
 members, and holds their count to k and the last member to precede the first non-member (`TopKVerdict_v1`), and the slots
 to ascend (`TopKAscending_v1`): the count is k exactly when the slots are in range and distinct.
 """
@@ -140,7 +142,10 @@ def _constant_words(B, values, width: int = 32):
 
 
 def _row(B, S, scores):
-    mask = B.call(bind(TopK, keys=S.keys, k=S.k, output="mask", counted=False), scores)
+    return _members(B, S, B.call(bind(TopK, keys=S.keys, k=S.k, output="mask", counted=False), scores))
+
+
+def _members(B, S, mask):
     sw = B.call(bind(G.GatherSettings, size=S.keys, k=S.k), mask)
     idx = Coll(Array(S.keys, Array(1, I32)), _constant_words(B, range(S.keys)))
     return Coll(Array(S.k, I32), B.call(bind(G.GatherRows, rows=S.keys, size=S.keys, k=S.k, width=1, word_bits=32, network="butterfly"), sw, idx).refs)
@@ -258,7 +263,7 @@ def _refuse(b: dict) -> str | None:
             return f"a row of N keys selects 1 <= K <= N (keys={N}, k={K})"
         if out == "short_row" and N != K:
             return f"a short row has at most K keys: N = K (keys={N}, k={K})"
-        if out == "row" and N < 2:
+        if out in ("row", "members") and N < 2:
             return f"a row of N >= 2 keys (keys={N})"
     return None
 
@@ -269,6 +274,8 @@ def _signature(S):
         return ((scores, ("x_length", I32)) if S.counted else (scores,)), Array(S.keys, BIT)
     if S.output == "row":
         return (scores,), Array(S.k, I32)
+    if S.output == "members":
+        return (("mask", Array(S.keys, BIT)),), Array(S.k, I32)
     if S.output == "short_row":
         return (("length", I32),), Array(S.k, I32)
     return (scores, ("order", Array(S.k, I32))), BIT
@@ -279,6 +286,8 @@ def _body(B, S, *ports):
         return _mask(B, S, *ports)
     if S.output == "row":
         return _row(B, S, *ports)
+    if S.output == "members":
+        return _members(B, S, *ports)
     if S.output == "short_row":
         return B.call(bind(TopKShortRow, k=S.k), *ports)
     return _check(B, S, *ports)
@@ -310,9 +319,9 @@ CUTS = {"TopK_v1": mask_cut}
 
 def launch(keys: int, topk: int) -> tuple[dict, ...]:
     """The `TopK_v1` statics a row of ``keys`` keys selects ``topk`` with: a short row up to ``topk`` keys; past it, its
-    ascending indices over its keys and its mask at its size class (its keys rounded up to a multiple of ``topk``), counted
-    when the class is larger, which `gather.launch` routes the row's history by."""
+    mask at its size class (its keys rounded up to a multiple of ``topk``), counted when the class is larger, and the
+    mask's members, so every row of a class shares its templates; `gather.launch` routes the row's history by the mask."""
     if keys <= topk:
         return (dict(keys=topk, k=topk, output="short_row", counted=False),)
     size = -(-keys // topk) * topk
-    return dict(keys=keys, k=topk, output="row", counted=False), dict(keys=size, k=topk, output="mask", counted=keys < size)
+    return dict(keys=size, k=topk, output="mask", counted=keys < size), dict(keys=size, k=topk, output="members", counted=False)
