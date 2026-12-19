@@ -1,5 +1,21 @@
 {
  "definitions": {
+  "MlaDecodeCombineValues_v1{splits=2,columns=4}": {
+   "and": 32268,
+   "type": "60fb0c76f336e00840f4a5d8256d208251d47e87db9ad36a6b9d0fbad8884adc134352f54f9585f8394f41392ef978bf47764793444fe0d82290ea5697c23ab2"
+  },
+  "MlaDecodeExponent_v1": {
+   "and": 6139,
+   "type": "9afea2802415e847e75ae1fdf4d9b992ef25aefe91dcf2b47e0d0c43af5c09a3bb8028d897df9ac35524a33916887e528ef650a33ef27999195f6bb57ca9aaaa"
+  },
+  "MlaDecodeGate_v1": {
+   "and": 20,
+   "type": "c5d4ad65312a30b3013d0c05a0012fa2c58acdafdb1c6cbb1557bc0ce5f7c593297d3dd73ffc2b34dd63faee9437c9d65632eceb80c0e23eb66515e07cb0c6c7"
+  },
+  "MlaDecodeOutput_v1": {
+   "and": 3023,
+   "type": "0769826a9dd3d76b028f6162b35fdb6a218ddc4165bcd6170f18449acf174b664b7a66cbf6bbfb1e4ee4d7069763c85bb955197402ef1876e6e5f0e0301ce72c"
+  },
   "MlaDecodeRowValid_v1": {
    "and": 64,
    "type": "4e9597d0d5f63cc94c733b42ef277e0659e9d577e0fefaceba6f77782517ce5601d94f10816ce25bb2b69e5889ddf70ae065aa065551289689236c39a50507c2"
@@ -7,6 +23,34 @@
   "MlaDecodeRow_v1{nope_size=16,rope_size=16,group_size=8}": {
    "and": 12556,
    "type": "7fd3523a4187c59d35c8c91188056f692f353492a6e806d1747e268f85c739b6ccc5675d80a5ee77fc283188ed1a6085889486c55d50069624afefaf4c42499d"
+  },
+  "MlaDecodeRow_v1{routine='flashmla',nope_size=16,rope_size=16,group_size=8}": {
+   "and": 12556,
+   "type": "7fd3523a4187c59d35c8c91188056f692f353492a6e806d1747e268f85c739b6ccc5675d80a5ee77fc283188ed1a6085889486c55d50069624afefaf4c42499d"
+  },
+  "MlaDecodeRow_v1{routine='flashmla_prefill',nope_size=16,rope_size=16,group_size=8}": {
+   "and": 10004,
+   "type": "e3961443c4325fcadf17df3c7ed682e229513cb5f0b4648370d4d04230bb02eb7676ef9cab187eb057127e4226561f255d82c23f485588972984a608723ad08c"
+  },
+  "MlaDecodeRow_v1{routine='flashmla_v32',nope_size=16,rope_size=16,group_size=8}": {
+   "and": 13779,
+   "type": "16969e3f1fcbdf573e294512a91a1fe3408e860b6754ce587f3c7343c56cb291d0126bfbc75de98a77763102ae017c6158da74f8f49cc13f74b6c8666cad50ee"
+  },
+  "MlaDecodeRow_v1{routine='flashmla_v32',nope_size=8,rope_size=8,group_size=8}": {
+   "and": 6905,
+   "type": "eec41e60254482e460b35dc392fd308d5c863d866137b25f6011450ebe66efde04ef607495e6f89d810f479a1073036b132f34e353943901c1a18f02007227ca"
+  },
+  "MlaDecodeScoreScale_v1": {
+   "and": 2398,
+   "type": "dd2cdf0a1c367b8c32dc0c540e61728dee4fdceb792d324604df11281b6671054114964ad395228d70f7d0457e766b46db119eb89ca66fd6bb49cf12ce3b4d70"
+  },
+  "MlaDecodeScore_v1{head_size=32,instruction='hopper_wgmma'}": {
+   "and": 17843,
+   "type": "7a27557a72c86004f6e418b7a3756b44636b5e899860fb2f319f200d324cec1667450021329a939a5a86e8026d66e0930285429bc1e2aec4d314249874fee2e8"
+  },
+  "MlaDecodeWorkspaceValid_v1": {
+   "and": 66,
+   "type": "5516f0e22c02ccf938bf8ca93fa35111fb479ccb2a34b955cf7e4f0616ec6209ca37bc8581e96f81c70503373cf8aa83ad019f06997e3e9a07cdc7af7b8948cc"
   }
  }
 }

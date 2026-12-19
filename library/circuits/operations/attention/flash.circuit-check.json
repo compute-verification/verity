@@ -4,6 +4,10 @@
    "and": 947,
    "type": "69089fe76484cba1dd1671e3fcb3b48cec76979659f5355751f70e526a48be316687a9d66306c8ad46b2489015fc665278b4e769963243847d78b0e60b863797"
   },
+  "FlashAttentionSplitEnd_v1{head_size=16,routine='fa2'}": {
+   "and": 50040,
+   "type": "8ff5d83a7de499c1988e87de842d27716b4bc09eebaa999c54bd9ac727853f4b2cfebcb40ce9d11d94cd1ab7650fa5afe9a678d4a20c0c5185e72256d32117ff"
+  },
   "FlashAttentionStepShared_v1{instruction='ampere_mma',width=1,accumulate=False}": {
    "and": 49,
    "type": "3da184707aa49ec7889a0678f52e1822fe777ee5eb69b81fe06ba2de450e26ad5a05a5b7ad2d2a2a26934b3251cdeb7db2ef972a5e4940d0c0740104fd4cc5be"
@@ -59,6 +63,18 @@
   "FlashAttentionTile_v1{head_size=16,visible=1,first=True,tile=16,instruction='hopper_wgmma',routine='fa3',checked=True,softcap=False}": {
    "and": 37850,
    "type": "d1ac148d46fc1893af86e6140f7a113b30ba1e3126b826bb7baabb8811c6a5053069833110ec81a96ab027bf482b6524bd7e8a1062be8713260c9e1d71ba3c4c"
+  },
+  "LutAttentionOutput_v1": {
+   "and": 8536,
+   "type": "1f3453b7a02f7517baf50bdbcb82de6b1139b4f9d28e8d6251692f4871c426de1e687543d574bbedab1864c8c3b4299b03fafd91892edd247a581068d6797340"
+  },
+  "LutAttentionScale_v1": {
+   "and": 17482,
+   "type": "a2a44769151c3e03c3ccf25f4cc12f2083f83c0e7d161e8320237470d17a4e6f4cedf1c801fb6b497ae70e3ee54c8e6be4e0f3d630f7ca5e395e2e7c2226f887"
+  },
+  "LutAttentionSoftmax_v1{keys=3}": {
+   "and": 10286,
+   "type": "2c29940302cbc442d0595b933c7eff873a9d725a62a160228a5202a355395631eeb2c79e777facc9fc3f13e4f3146bf5714ef5f61ce6475fb6670e7c7708bf6d"
   }
  }
 }
