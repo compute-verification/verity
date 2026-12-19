@@ -36,7 +36,7 @@ def unobserved(d: Mapping[str, Any]) -> Observed:
                     grid=tuple(d["grid"]), arguments={k: Storage(allocation=a, offset=o, shape=tuple(sh),
                                                                  strides=tuple(st), dtype=dt)
                                                       for k, (a, o, sh, st, dt) in d["arguments"].items()},
-                    outside=d.get("outside", False))
+                    outside=d["outside"])
 
 
 def _plain(value: Any) -> Any:
@@ -46,16 +46,14 @@ def _plain(value: Any) -> Any:
     raise TypeError(f"{type(value).__name__} in a launch's signature is not a scalar")
 
 
-def refused(record: Mapping[str, Any]) -> Refused:
-    """The refusal ``record`` holds, as the replay raised it: launch-diverged and values-unavailable as they were, any
-    other as values-unavailable naming it."""
-    reason, detail = record["refused"]
-    if reason == "launch-diverged":
-        return Refused("launch-diverged", detail)
-    return Refused("values-unavailable", detail if reason == "values-unavailable" else f"{reason}: {detail}")
+def _refusal(record: Mapping[str, Any]) -> Refused:
+    """The refusal ``record`` holds, as the engine raised it: its reason is read here, not spelled, and `Refused`
+    holds it to its list."""
+    rebuild, (reason, detail) = Refused, record["refused"]
+    return rebuild(reason, detail)
 
 
-class Recording:
+class Recorded:
     """``engine``, each step's launches and each argument read from it written to ``out`` as they happen."""
 
     def __init__(self, engine: SecondEngine, out: IO[str]) -> None:
@@ -98,7 +96,7 @@ class Recording:
             self._write({"read": at, "refused": ["values-unavailable", f"{value.nbytes} bytes, {len(packed)} compressed, "
                                                                        "more than the stream holds of one value"]})
         else:
-            self._write({"read": at, "dtype": value.dtype.str, "shape": list(value.shape), "zlib": True,
+            self._write({"read": at, "dtype": value.dtype.str, "shape": list(value.shape),
                          "data": base64.b64encode(packed).decode()})
         return value
 
@@ -109,7 +107,7 @@ class Recording:
 class Replayed:
     """A second engine that answers from a launch stream ``path`` in its order: each step's launches as observed and
     each read as made. Refused ``launch-diverged`` for a step the stream holds elsewhere, ``values-unavailable`` for a
-    read it does not hold."""
+    read it does not hold, and as the engine was for a step or a read the stream holds refused."""
 
     def __init__(self, path: Path) -> None:
         self._records = [json.loads(line) for line in path.read_text().splitlines() if line]
@@ -144,7 +142,7 @@ class Replayed:
         if record is None or record["step"] != step.step:
             raise Refused("launch-diverged", f"step {step.step}: the stream holds {here} here")
         if "refused" in record:
-            raise refused(record)
+            raise _refusal(record)
         return tuple(tuple(unobserved(o) for o in rank) for rank in record["launches"])
 
     def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
@@ -152,10 +150,9 @@ class Replayed:
         if record is None:
             raise Refused("values-unavailable", f"rank {rank}: argument {argument} of launch {launch} is not in the stream")
         if "refused" in record:
-            raise refused(record)
-        data = base64.b64decode(record["data"])
-        return np.frombuffer(zlib.decompress(data) if record.get("zlib") else data,
-                             np.dtype(record["dtype"])).reshape(record["shape"])
+            raise _refusal(record)
+        data = zlib.decompress(base64.b64decode(record["data"]))
+        return np.frombuffer(data, np.dtype(record["dtype"])).reshape(record["shape"])
 
     def close(self) -> None:
         pass

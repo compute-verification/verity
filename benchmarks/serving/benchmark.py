@@ -691,7 +691,7 @@ def replay(a: argparse.Namespace) -> int:
     is stated, each block of ``a.blocks`` materialized alone."""
     from verity_vllm.errors import Refused
     from verity_vllm.recorder.arming import REPLAY
-    from verity_vllm.replay.stream import Recording
+    from verity_vllm.replay.stream import Recorded
 
     a.out.mkdir(parents=True, exist_ok=True)
     clean_environment()
@@ -712,7 +712,7 @@ def replay(a: argparse.Namespace) -> int:
             except Exception as e:
                 shared.append(e)
                 raise
-        return Recording(shared[0], stream[-1])
+        return Recorded(shared[0], stream[-1])
 
     rows: list[dict[str, Any]] = []
     result = {"configuration": configuration.name, "store": str(a.store), "epochs": rows}
