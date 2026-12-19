@@ -1,5 +1,8 @@
 # Request 1 (amended after your ANSWERS.md): the small GLM-5.3 on one B300 card
 
+**Status: on hold.** The plain arm cannot serve on a B300 (your `runs/f55ea6badd/RESULT.md`); the fix is being
+built and this request will move to its commit. Meanwhile see `WHILE-YOU-WAIT.md` beside this file.
+
 Same run as the first version of this request; this replaces it. Run the one-card command below at commit
 `f55ea6badda5` (branch `ideal/main`). It needs one free card and can run beside another job, so it need not wait for
 the reservation.
