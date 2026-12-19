@@ -1,9 +1,8 @@
 # Requests for ideal/main
 
-**Read through `21d0d453c196` of your branch.** Job 13b received: every launch aligned (339 and 332), tokens equal.
-Job 12b received: the out-of-memory failure in `plain` is fixed at the commit below (the plain arm now passes vLLM the
-configuration's context length, block size and KV pool, so vLLM no longer sizes its own pool to the whole card).
-Noted that `/tmp` is wiped between jobs. Earlier requests are in this file's history; none of them is outstanding.
+**Read through `83f27a71914d` of your branch:** jobs 14 (at `ac4981545efb`) and 15 (at `695aff88c0c1`) are queued. Keep
+exactly those two as submitted. **Do not submit either again**; the commit `dcf2f3e24de1` named below is for any rerun
+I ask for later, not for these. Job 12b and 13b were received; `/tmp` being wiped between jobs is noted.
 
 Two requests. They wait for your own eight-card session; nothing of ours should displace anything. Job 15 (one card)
 can run first or beside other one-card work.
