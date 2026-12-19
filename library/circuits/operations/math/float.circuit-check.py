@@ -23,4 +23,5 @@ def _boolean_roots() -> list[Any]:
         bind(F.ConvertF32ToF16, routine="nearest_even"),
         *(bind(F.ConvertF32ToBf16, routine=r) for r in F.BF16_ROUTINES),
         *(bind(F.ConvertE8m0ToBf16, routine=r) for r in F.E8M0_ROUTINES),
+        *(bind(F.WarpReduceF32, operation=o) for o in F.WARP_OPERATIONS),
     ]

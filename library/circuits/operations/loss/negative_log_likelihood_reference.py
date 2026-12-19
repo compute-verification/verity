@@ -8,7 +8,7 @@ from op_circuits.numerics import torch_kernels as TK
 U32 = np.uint32
 
 
-def nll_loss(log_probability, target, width: int, reduction: str) -> np.ndarray:
+def nll_loss(log_probability, target, width: int, aggregation: str) -> np.ndarray:
     """(R, 2): the loss and total_weight of each set of rows (R, rows)."""
     from operations.loss.negative_log_likelihood import nll_threads
 
@@ -23,4 +23,4 @@ def nll_loss(log_probability, target, width: int, reduction: str) -> np.ndarray:
         sh[:, :stride] = TK.add(sh[:, :stride], sh[:, stride:2 * stride])
         stride //= 2
     tw = np.asarray((t < width).sum(1), np.float32).view(U32)
-    return np.stack([TK.div(sh[:, 0], tw) if reduction == "mean" else sh[:, 0], tw], 1)
+    return np.stack([TK.div(sh[:, 0], tw) if aggregation == "mean" else sh[:, 0], tw], 1)

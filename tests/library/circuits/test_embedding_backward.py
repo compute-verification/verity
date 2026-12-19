@@ -1,4 +1,4 @@
-"""`TokenEmbeddingGradient_v1`: its reference against the kernels' model it replaces, its gates against its reference on both
+"""`TokenEmbeddingBackward_v1`: its reference against the kernels' model it replaces, its gates against its reference on both
 formats and routines, its Calls' lowerings against the replaced Boolean Definitions' pinned digests, the forward as
 `TokenEmbedding_v1` on each token, and the launch rule."""
 from __future__ import annotations
@@ -54,7 +54,7 @@ def test_reference_is_the_kernels_model(fmt, routine):
 @pytest.mark.parametrize("routine,M", [("feature_kernel", 70), ("partial_sums", 25)])
 def test_f32_gates_are_the_reference(routine, M):
     t, g = _case(M, 5, 2, "f32", M)
-    d = bind(E.TokenEmbeddingGradient, tokens=M, rows=5, width=2, format="f32", routine=routine)
+    d = bind(E.TokenEmbeddingBackward, tokens=M, rows=5, width=2, format="f32", routine=routine)
     got = evaluate_batch(d, t[None], g[None], kernel="reference")
     assert np.array_equal(np.asarray(got, np.uint32).reshape(5, 2), R.gradient(t, g, 5, routine))
 
@@ -62,23 +62,23 @@ def test_f32_gates_are_the_reference(routine, M):
 @pytest.mark.parametrize("routine,M", [("feature_kernel", 40), ("partial_sums", 23)])
 def test_bf16_gates_are_the_reference(routine, M):
     t, g = _case(M, 4, 1, "bf16", M)
-    d = bind(E.TokenEmbeddingGradient, tokens=M, rows=4, width=1, format="bf16", routine=routine)
+    d = bind(E.TokenEmbeddingBackward, tokens=M, rows=4, width=1, format="bf16", routine=routine)
     got = evaluate_words(d, t[None], g.reshape(1, -1))
     assert np.array_equal(np.asarray(got).reshape(4, 1), R.gradient(t, g, 4, routine))
 
 
 @pytest.mark.parametrize("key,new", [
-    ("EmbeddingBackwardKey_v1{V=9}", (E.TokenEmbeddingGradientKey, dict(rows=9))),
-    ("EmbeddingBackwardSwap_v1{KB=10,H=3}", (E.TokenEmbeddingGradientSwap, dict(key_width=10, width=3))),
-    ("EmbeddingBackwardMove_v1{NS=14,H=1,J=11}", (E.TokenEmbeddingGradientMove, dict(shift_width=14, width=1, bit=11))),
-    ("EmbeddingBackwardSlot_v1{H=3}", (E.TokenEmbeddingGradientSlot, dict(width=3))),
+    ("EmbeddingBackwardKey_v1{V=9}", (E.TokenEmbeddingBackwardKey, dict(rows=9))),
+    ("EmbeddingBackwardSwap_v1{KB=10,H=3}", (E.TokenEmbeddingBackwardSwap, dict(key_width=10, width=3))),
+    ("EmbeddingBackwardMove_v1{NS=14,H=1,J=11}", (E.TokenEmbeddingBackwardMove, dict(shift_width=14, width=1, bit=11))),
+    ("EmbeddingBackwardSlot_v1{H=3}", (E.TokenEmbeddingBackwardSlot, dict(width=3))),
     ("EmbeddingBackwardSegmentRun_v1{N=12,V=9,NP=4,FEATURE=0}",
-     (E.TokenEmbeddingGradientFlags, dict(tokens=12, rows=9, position_width=4, routine="partial_sums"))),
+     (E.TokenEmbeddingBackwardFlags, dict(tokens=12, rows=9, position_width=4, routine="partial_sums"))),
     ("EmbeddingBackwardSegmentStep_v1{V=9,NP=6,FEATURE=1}",
-     (E.TokenEmbeddingGradientFlagsElement, dict(rows=9, position_width=6, routine="feature_kernel"))),
-    ("EmbeddingBackwardSortedStep_v1{FEATURE=0}", (E.TokenEmbeddingGradientSumElement, dict(routine="partial_sums"))),
-    ("EmbeddingBackwardSortedStep_v1{FEATURE=1}", (E.TokenEmbeddingGradientSumElement, dict(routine="feature_kernel"))),
-    ("EmbeddingBackwardRoute_v1{M=40,V=9,H=3}", (E.TokenEmbeddingGradientRoute, dict(tokens=40, rows=9, width=3))),
+     (E.TokenEmbeddingBackwardFlagsElement, dict(rows=9, position_width=6, routine="feature_kernel"))),
+    ("EmbeddingBackwardSortedStep_v1{FEATURE=0}", (E.TokenEmbeddingBackwardSumElement, dict(routine="partial_sums"))),
+    ("EmbeddingBackwardSortedStep_v1{FEATURE=1}", (E.TokenEmbeddingBackwardSumElement, dict(routine="feature_kernel"))),
+    ("EmbeddingBackwardRoute_v1{M=40,V=9,H=3}", (E.TokenEmbeddingBackwardRoute, dict(tokens=40, rows=9, width=3))),
 ])
 def test_lowering_is_the_replaced_definitions(key, new):
     got = L.lower(bind(new[0], **new[1]))
@@ -102,7 +102,7 @@ def test_launch():
     assert E.launch("aten.embedding", (1000, 64), 7, 1000, "bfloat16") == (
         "TokenEmbedding_v1", {"rows": 1000, "width": 64, "start": None})
     assert E.launch("aten.embedding_dense_backward", (4, 256, 576), 1024, 49152, "float32", capability=(12, 0)) == (
-        "TokenEmbeddingGradient_v1", {"tokens": 1024, "rows": 49152, "width": 576, "format": "f32", "routine": "feature_kernel"})
+        "TokenEmbeddingBackward_v1", {"tokens": 1024, "rows": 49152, "width": 576, "format": "f32", "routine": "feature_kernel"})
     assert E.launch("aten.embedding_dense_backward", (4096, 576), 4096, 49152, "bfloat16", capability=(9, 0))[1]["routine"] == (
         "partial_sums")
     assert E.launch("aten.embedding_dense_backward", (8, 4), 8, 10, "float32") is None
@@ -111,12 +111,12 @@ def test_launch():
 
 
 @pytest.mark.parametrize("d,statics", [
-    (E.TokenEmbeddingGradient, dict(tokens=0, rows=8, width=4, format="f32", routine="partial_sums")),
-    (E.TokenEmbeddingGradient, dict(tokens=8, rows=8, width=4, format="f16", routine="partial_sums")),
-    (E.TokenEmbeddingGradient, dict(tokens=8, rows=8, width=4, format="bf16", routine="atomic")),
-    (E.TokenEmbeddingGradient, dict(tokens=1 << 16, rows=1 << 16, width=1, format="f32", routine="partial_sums")),
-    (E.TokenEmbeddingGradientMove, dict(shift_width=4, width=1, bit=4)),
-    (E.TokenEmbeddingGradientFlagsElementF32, dict(rows=1 << 16, position_width=20, routine="partial_sums")),
+    (E.TokenEmbeddingBackward, dict(tokens=0, rows=8, width=4, format="f32", routine="partial_sums")),
+    (E.TokenEmbeddingBackward, dict(tokens=8, rows=8, width=4, format="f16", routine="partial_sums")),
+    (E.TokenEmbeddingBackward, dict(tokens=8, rows=8, width=4, format="bf16", routine="atomic")),
+    (E.TokenEmbeddingBackward, dict(tokens=1 << 16, rows=1 << 16, width=1, format="f32", routine="partial_sums")),
+    (E.TokenEmbeddingBackwardMove, dict(shift_width=4, width=1, bit=4)),
+    (E.TokenEmbeddingBackwardFlagsElementF32, dict(rows=1 << 16, position_width=20, routine="partial_sums")),
 ], ids=lambda a: getattr(a, "name", repr(a)))
 def test_bind_refuses_statics_outside_the_range(d, statics):
     with pytest.raises(ValueError, match="refuses this binding"):

@@ -19,10 +19,10 @@ def _sigmoid() -> tuple[np.ndarray, np.ndarray]:
     return s, TK.add(ONE, TK.neg(s))
 
 
-def silu_backward(gradient, gate, math: str) -> np.ndarray:
-    """bf16(RN(RN(gradient s) t)), t = 1 + gate RN(1 - s): one FMA under math "fma", else a multiply then an add."""
+def silu_backward(gradient, gate, contraction: str) -> np.ndarray:
+    """bf16(RN(RN(gradient s) t)), t = 1 + gate RN(1 - s): one FMA under contraction "fma", else a multiply then an add."""
     s, oms = _sigmoid()
     i = np.asarray(gate, np.int64)
     g32 = TK.f32(gate)
-    t = TK.fma(g32, oms[i], ONE) if math == "fma" else TK.add(ONE, TK.mul(g32, oms[i]))
+    t = TK.fma(g32, oms[i], ONE) if contraction == "fma" else TK.add(ONE, TK.mul(g32, oms[i]))
     return TK.bf16(TK.mul(TK.mul(TK.f32(gradient), s[i]), t)).astype(np.uint16)

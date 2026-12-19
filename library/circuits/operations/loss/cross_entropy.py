@@ -5,7 +5,7 @@ computes it (`log_softmax`'s pieces).
     CrossEntropyRowEnd_v1         (tile_max, tile_sum: 32 f32, x_target: bf16) -> (max, logsum, log_probability: f32)
 
 The row runs `LogSoftmaxTileMax_v1` and `LogSoftmaxTileSumExp_v1` on each of its 32 tiles; `CrossEntropyRowEnd_v1` reduces
-the tiles' maxes and sums (``WarpReduceMax``, ``WarpReduceSum``), takes ``logsum = logf(sum)`` (`LogF32_v1{cuda_logf}`) and
+the tiles' maxes and sums (`WarpReduceF32_v1{max}`, `WarpReduceF32_v1{add}`), takes ``logsum = logf(sum)`` (`LogF32_v1{cuda_logf}`) and
 the target's `LogSoftmaxElement_v1`, x_target `Gather_v1{rows=width, format="bf16"}` of the row (0x7FFF for a target not
 below ``width`` unsigned). Max and logsum are what the backward reads (`cross_entropy_backward`); the loss over the rows is
 `negative_log_likelihood`'s. The numpy reference is `cross_entropy_reference`."""
@@ -17,7 +17,6 @@ from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.refs import Coll, concat
 from verity.circuits.types import Array, Tuple
 
-from op_circuits.registry.torch_loss import WarpReduceMax, WarpReduceSum
 from operations.loss.log_softmax import (
     BF16,
     F32,
@@ -32,6 +31,7 @@ from operations.loss.log_softmax import (
     tiles,
     width_refusal,
 )
+from operations.math.float import WarpReduceF32
 from operations.math.libdevice import LogF32
 from operations.select.gather import Gather
 
@@ -40,9 +40,13 @@ __all__ = ["CrossEntropyRow", "CrossEntropyRowEnd", "launch"]
 _LOGF = bind(LogF32, routine="cuda_logf")
 
 
+_WARP_MAX = bind(WarpReduceF32, operation="max")
+_WARP_SUM = bind(WarpReduceF32, operation="add")
+
+
 def _row_end(B, S, tile_max, tile_sum, x_target):
-    mx = B.call(WarpReduceMax, tile_max)
-    ls = B.call(_LOGF, B.call(WarpReduceSum, tile_sum))
+    mx = B.call(_WARP_MAX, tile_max)
+    ls = B.call(_LOGF, B.call(_WARP_SUM, tile_sum))
     lp = B.call(LogSoftmaxElement, x_target, mx, ls)
     return Coll(Tuple(F32, F32, F32), concat([mx.refs, ls.refs, lp.refs]))
 
@@ -51,7 +55,7 @@ CrossEntropyRowEnd = CompositeDefinition(
     "CrossEntropyRowEnd", 1, (),
     lambda S: ((("tile_max", Array(LANES, F32)), ("tile_sum", Array(LANES, F32)), ("x_target", BF16)),
                Tuple(F32, F32, F32)), _row_end,
-    doc="(max, logsum, the target's log-probability) from the 32 tiles' maxes and sums: WarpReduceMax, WarpReduceSum, "
+    doc="(max, logsum, the target's log-probability) from the 32 tiles' maxes and sums: WarpReduceF32_v1{max}, WarpReduceF32_v1{add}, "
         "LogF32{cuda_logf}, LogSoftmaxElement.", conformance=TORCH)
 
 

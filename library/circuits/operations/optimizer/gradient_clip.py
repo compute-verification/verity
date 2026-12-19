@@ -33,7 +33,7 @@ from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple, Type
 
 from op_circuits.registry import host_f64 as H
-from op_circuits.registry.torch_loss import WarpReduceSum
+from operations.math.float import WarpReduceF32
 from operations.math.libdevice import SqrtF32ToBf16
 from operations.pointwise import Pointwise
 
@@ -58,6 +58,9 @@ TOTAL_MAX = 255 * THREADS
 SQUARES_MAX = 65
 WIDTH_MAX = 1 << 31
 TILES_MAX = WIDTH_MAX // TILE
+
+
+_WARP_SUM = bind(WarpReduceF32, operation="add")
 
 
 def _refusal(k: str, v: Any, lo: int, hi: int) -> str | None:
@@ -152,10 +155,10 @@ def _block_reduce_sum(B, v: Coll) -> Coll:
     full, part = divmod(T, WARP)
     sums = []
     if full:
-        sums.append(B.batch(WarpReduceSum, v[:WARP * full].reshape(Array(full, Array(WARP, F32))), axes=(0,)))
+        sums.append(B.batch(_WARP_SUM, v[:WARP * full].reshape(Array(full, Array(WARP, F32))), axes=(0,)))
     if part:
-        sums.append(B.call(WarpReduceSum, _pad(B, v[WARP * full:], WARP)).reshape(Array(1, F32)))
-    return B.call(WarpReduceSum, _pad(B, Coll(Array(full + bool(part), F32), concat([s.refs for s in sums])), WARP))
+        sums.append(B.call(_WARP_SUM, _pad(B, v[WARP * full:], WARP)).reshape(Array(1, F32)))
+    return B.call(_WARP_SUM, _pad(B, Coll(Array(full + bool(part), F32), concat([s.refs for s in sums])), WARP))
 
 
 def _tile(B, S, x):
@@ -240,11 +243,11 @@ def _halves(B, v: Coll) -> Coll:
     if n == 1:
         return v[0]
     if n <= WARP:
-        return B.call(WarpReduceSum, _pad(B, v, WARP))
+        return B.call(_WARP_SUM, _pad(B, v, WARP))
     m = n // WARP
     g = v.reshape(Array(m, Array(WARP, F32)))
     groups = Coll(Array(WARP, Array(WARP, F32)), concat([_pad(B, g.take(1, i), WARP).refs for i in range(WARP)]))
-    return B.call(WarpReduceSum, B.batch(WarpReduceSum, groups, axes=(0,)))
+    return B.call(_WARP_SUM, B.batch(_WARP_SUM, groups, axes=(0,)))
 
 
 def _total(B, S, h):

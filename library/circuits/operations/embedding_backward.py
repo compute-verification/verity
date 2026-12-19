@@ -1,7 +1,7 @@
 """The token embedding's backward, the table's gradient (its forward is `embedding.TokenEmbedding_v1` on each token):
 ``embedding_dense_backward`` on CUDA (``padding_idx`` -1, no ``scale_grad_by_freq``).
 
-    TokenEmbeddingGradient_v1{tokens, rows, width, format, routine}
+    TokenEmbeddingBackward_v1{tokens, rows, width, format, routine}
         (token: tokens x 32 bits, gradient: tokens x width words) -> rows x width words
 
 Row v is the sum of the gradient rows of the tokens whose id is v, in the kernel's order; a row no token has is +0, and a token
@@ -25,14 +25,33 @@ from __future__ import annotations
 from typing import Any
 
 from verity.circuits import boolean as BL
-from verity.circuits.boolean.forms import NOT, ONE, OR, add, and_reduce, const_bits, mux, or_reduce, sub
+from verity.circuits.boolean.forms import (
+    NOT,
+    ONE,
+    OR,
+    add,
+    and_reduce,
+    const_bits,
+    mux,
+    or_reduce,
+    sub,
+)
 from verity.circuits.defs import CompositeDefinition, bind, composite
 from verity.circuits.ops import fp32 as W
 from verity.circuits.ops.boolean.elementwise import specialized
 from verity.circuits.ops.boolean.scalar import gt_u
 from verity.circuits.ops.fp32 import F32AddV2
 from verity.circuits.ops.prims import const
-from verity.circuits.ops.scalar import BitAnd, BitNot, BitOr, I32Add, I32Eq, I32Le, SelectF32, SelectI32
+from verity.circuits.ops.scalar import (
+    BitAnd,
+    BitNot,
+    BitOr,
+    I32Add,
+    I32Eq,
+    I32Le,
+    SelectF32,
+    SelectI32,
+)
 from verity.circuits.refs import (
     Affine,
     Coll,
@@ -51,7 +70,7 @@ from op_circuits.registry.dsa import I32Sub, U32And
 from op_circuits.registry.flashmla import U32Ge
 from op_circuits.registry.torch_attention import transpose, transposes
 
-__all__ = ["ROUTINES", "TokenEmbeddingGradient", "launch", "sort_network"]
+__all__ = ["ROUTINES", "TokenEmbeddingBackward", "launch", "sort_network"]
 
 BIT = BL.BIT
 F32 = Array(32, BIT)
@@ -230,8 +249,8 @@ def _key(S: Any):
     return lambda C, t: mux(C, gt_u(C, const_bits(S.rows, 32), t), t[:NV], const_bits(S.rows, NV))
 
 
-TokenEmbeddingGradientKey = specialized(
-    "TokenEmbeddingGradientKey", 1, ("rows",), _key,
+TokenEmbeddingBackwardKey = specialized(
+    "TokenEmbeddingBackwardKey", 1, ("rows",), _key,
     lambda S: ((("token", U32),), Array(id_width(_check(S, "rows").rows), BIT)),
     doc="a token's id as the sort reads it: the token when below rows, else rows", refuse=_refuse("rows"))
 
@@ -253,8 +272,8 @@ def _swap_signature(S: Any):
     return (("a", k), ("b", k), ("x", r), ("y", r)), Tuple(k, k, r, r)
 
 
-TokenEmbeddingGradientSwap = specialized(
-    "TokenEmbeddingGradientSwap", 1, ("key_width", "width"), _swap, _swap_signature,
+TokenEmbeddingBackwardSwap = specialized(
+    "TokenEmbeddingBackwardSwap", 1, ("key_width", "width"), _swap, _swap_signature,
     doc="one comparator of the sort: keys a and b with rows x and y, swapped when a > b (unsigned)",
     refuse=_refuse("key_width", "width"))
 
@@ -262,11 +281,11 @@ TokenEmbeddingGradientSwap = specialized(
 def _sort(B, S, token, gradient):
     M, H, NP = S.tokens, S.width, position_width(S.tokens)
     KB = NP + id_width(S.rows)
-    ids = B.batch(bind(TokenEmbeddingGradientKey, rows=S.rows), token, axes=(0,))
+    ids = B.batch(bind(TokenEmbeddingBackwardKey, rows=S.rows), token, axes=(0,))
     bit = _bits(B)
     keys = [Coll(Array(KB, BIT), concat([Explicit(tuple(bit[(k >> i) & 1] for i in range(NP))), ids[k].refs])) for k in range(M)]
     rows = [gradient[k] for k in range(M)]
-    swap = bind(TokenEmbeddingGradientSwap, key_width=KB, width=H)
+    swap = bind(TokenEmbeddingBackwardSwap, key_width=KB, width=H)
     for stage in sort_network(M):
         o = B.batch(swap, *(_gather([c[p[e]] for p in stage]) for c, e in ((keys, 0), (keys, 1), (rows, 0), (rows, 1))),
                     axes=(0,) * 4)
@@ -283,8 +302,8 @@ def _sort_signature(S: Any):
             Tuple(Array(M, Array(position_width(M) + id_width(S.rows), BIT)), Array(M, Array(H, BF16))))
 
 
-TokenEmbeddingGradientSort = CompositeDefinition(
-    "TokenEmbeddingGradientSort", 1, ("tokens", "rows", "width"), _sort_signature, _sort,
+TokenEmbeddingBackwardSort = CompositeDefinition(
+    "TokenEmbeddingBackwardSort", 1, ("tokens", "rows", "width"), _sort_signature, _sort,
     doc="the tokens' gradient rows sorted by (id, position), each with its key, the position's bits then the id's: a Swap on "
         "each comparator of sort_network(tokens), a batch a stage", refuse=_refuse("tokens", "rows", "width"))
 
@@ -324,8 +343,8 @@ def _flags_element_signature(S: Any):
              ("end", P1)), Tuple(carry, out))
 
 
-TokenEmbeddingGradientFlagsElement = specialized(
-    "TokenEmbeddingGradientFlagsElement", 1, _FLAGS, _flags_element, _flags_element_signature,
+TokenEmbeddingBackwardFlagsElement = specialized(
+    "TokenEmbeddingBackwardFlagsElement", 1, _FLAGS, _flags_element, _flags_element_signature,
     doc="one sorted token's flags from its position, its id, the next token's id and end (the last token): seg, start, mark "
         "and its shift (the unmarked tokens before it, then its id less the marked tokens before it); the carry holds whether a "
         "token came before, its id, the count mod 10 (partial_sums) or position (feature_kernel), and the two counts",
@@ -339,10 +358,10 @@ def _flags_signature(S: Any):
     return ((p, carry),) + tuple((n, Array(S.tokens, t)) for n, t in xs), Tuple(carry, Array(S.tokens, out))
 
 
-TokenEmbeddingGradientFlags = CompositeDefinition(
-    "TokenEmbeddingGradientFlags", 1, ("tokens", *_FLAGS), _flags_signature,
+TokenEmbeddingBackwardFlags = CompositeDefinition(
+    "TokenEmbeddingBackwardFlags", 1, ("tokens", *_FLAGS), _flags_signature,
     lambda B, S, carry, *xs: B.scan(
-        bind(TokenEmbeddingGradientFlagsElement, rows=S.rows, position_width=S.position_width, routine=S.routine), carry, xs=xs),
+        bind(TokenEmbeddingBackwardFlagsElement, rows=S.rows, position_width=S.position_width, routine=S.routine), carry, xs=xs),
     doc="consecutive sorted tokens' flags: FlagsElement's scan from carry", refuse=_refuse("tokens", *_FLAGS))
 
 
@@ -375,8 +394,8 @@ def _sum_element_signature(S: Any):
     return (("carry", carry), ("flags", FLAGS), ("gradient", BF16)), Tuple(carry, BF16)
 
 
-TokenEmbeddingGradientSumElement = specialized(
-    "TokenEmbeddingGradientSumElement", 1, ("routine",), _sum_element, _sum_element_signature,
+TokenEmbeddingBackwardSumElement = specialized(
+    "TokenEmbeddingBackwardSumElement", 1, ("routine",), _sum_element, _sum_element_signature,
     doc="one sorted token of one feature, its flags (seg, start) and gradient g. partial_sums: at start the total += p and "
         "p = +0 + g, else p += g, the total +0 at seg, out bf16(total + p). feature_kernel: at start the chunk sum s = g and "
         "acc = the last out (+0 at seg), else s += g, out bf16(acc + bf16(s)). At its id's last token out is the row's word",
@@ -388,9 +407,9 @@ def _sum_signature(S: Any):
     return (("carry", carry), ("flags", Array(N, FLAGS)), ("gradient", Array(N, BF16))), Tuple(carry, Array(N, BF16))
 
 
-TokenEmbeddingGradientSum = CompositeDefinition(
-    "TokenEmbeddingGradientSum", 1, ("tokens", "routine"), _sum_signature,
-    lambda B, S, carry, f, g: B.scan(bind(TokenEmbeddingGradientSumElement, routine=S.routine), carry, xs=(f, g)),
+TokenEmbeddingBackwardSum = CompositeDefinition(
+    "TokenEmbeddingBackwardSum", 1, ("tokens", "routine"), _sum_signature,
+    lambda B, S, carry, f, g: B.scan(bind(TokenEmbeddingBackwardSumElement, routine=S.routine), carry, xs=(f, g)),
     doc="consecutive sorted tokens of one feature: SumElement's scan from carry, each token's out",
     refuse=_refuse("tokens", "routine"))
 
@@ -410,12 +429,12 @@ def _move_signature(S: Any):
     return (("pa", P1), ("sa", s), ("xa", r), ("pb", P1), ("sb", s), ("xb", r)), Tuple(P1, s, r)
 
 
-TokenEmbeddingGradientMove = specialized(
-    "TokenEmbeddingGradientMove", 1, ("shift_width", "width", "bit"), _move, _move_signature,
+TokenEmbeddingBackwardMove = specialized(
+    "TokenEmbeddingBackwardMove", 1, ("shift_width", "width", "bit"), _move, _move_signature,
     doc="one place of a routing stage: item a there and item b, each (present p, shift s, row x); b when b is present and "
         "moves (s's bit), else a, present when it stays", refuse=_refuse("shift_width", "width"))
-TokenEmbeddingGradientSlot = specialized(
-    "TokenEmbeddingGradientSlot", 1, ("width",), lambda S: lambda C, p, *x: [[C.AND(p[0], b) for b in w] for w in x],
+TokenEmbeddingBackwardSlot = specialized(
+    "TokenEmbeddingBackwardSlot", 1, ("width",), lambda S: lambda C, p, *x: [[C.AND(p[0], b) for b in w] for w in x],
     lambda S: ((("present", P1), ("x", Array(_check(S, "width").width, BF16))), Array(S.width, BF16)),
     doc="a row's words: x when an item is present, else +0", refuse=_refuse("width"))
 
@@ -428,7 +447,7 @@ def _route(B, S, p, s, x):
         return tuple(Coll(t, broadcast(*zero, t.leaves)) for t in (P1, Array(ns, BIT), Array(H, BF16)))
 
     def stage(items, src, ns: int, j: int) -> list:
-        o = B.batch(bind(TokenEmbeddingGradientMove, shift_width=ns, width=H, bit=j),
+        o = B.batch(bind(TokenEmbeddingBackwardMove, shift_width=ns, width=H, bit=j),
                     *(_gather([it[f] for it in items]) for f in range(3)), *(_gather([it[f] for it in src]) for f in range(3)),
                     axes=(0,) * 6)
         return [tuple(o[m]) for m in range(len(items))]
@@ -447,7 +466,7 @@ def _route(B, S, p, s, x):
         for k, it in zip(live, out):
             items[k], held[k] = it, True
     live = [k for k in range(V) if held[k]]
-    rows = B.batch(bind(TokenEmbeddingGradientSlot, width=H), _gather([items[k][0] for k in live]),
+    rows = B.batch(bind(TokenEmbeddingBackwardSlot, width=H), _gather([items[k][0] for k in live]),
                    _gather([items[k][2] for k in live]), axes=(0, 0))
     at = dict(zip(live, range(len(live))))
     return _gather([rows[at[k]] if k in at else gone[2] for k in range(V)])
@@ -460,8 +479,8 @@ def _route_signature(S: Any):
              ("x", Array(M, Array(H, BF16)))), Array(V, Array(H, BF16)))
 
 
-TokenEmbeddingGradientRoute = CompositeDefinition(
-    "TokenEmbeddingGradientRoute", 1, ("tokens", "rows", "width"), _route_signature, _route,
+TokenEmbeddingBackwardRoute = CompositeDefinition(
+    "TokenEmbeddingBackwardRoute", 1, ("tokens", "rows", "width"), _route_signature, _route,
     doc="the present items, each with its row x, moved down by their shift's low position_width(tokens) bits (lowest first) "
         "and up by its id_width(rows) high bits (highest first) to rows places, a Move a stage, then Slot: +0 where no item "
         "lands", refuse=_refuse("tokens", "rows", "width"))
@@ -471,7 +490,7 @@ def _gradient_bf16(B, S, t, g):
     M, V, H, F = S.tokens, S.rows, S.width, _feature(S)
     NP, NV = position_width(M), id_width(V)
     KB, runs = NP + NV, [(a, min(RUN, M - a)) for a in range(0, M, RUN)]
-    srt = B.call(bind(TokenEmbeddingGradientSort, tokens=M, rows=V, width=H), t, g)
+    srt = B.call(bind(TokenEmbeddingBackwardSort, tokens=M, rows=V, width=H), t, g)
     keys, rows = srt[0], srt[1]
     bit = _bits(B)
     ids = Coll(Array(M, Array(NV, BIT)), strided_view(keys, NP, NV, KB, 1, NV * M))
@@ -480,7 +499,7 @@ def _gradient_bf16(B, S, t, g):
           Coll(Array(M, P1), concat([broadcast(*bit[0], M - 1), Explicit((bit[1],))]) if M > 1 else Explicit((bit[1],))))
     carry, segs = _zeros(B, _flags_types(V, NP, F)[0]), []
     for a, n in runs:
-        o = B.call(bind(TokenEmbeddingGradientFlags, tokens=n, rows=V, position_width=NP, routine=S.routine), carry,
+        o = B.call(bind(TokenEmbeddingBackwardFlags, tokens=n, rows=V, position_width=NP, routine=S.routine), carry,
                    *(c[a:a + n] for c in xs))
         carry = o[0]
         segs.append(o[1])
@@ -490,11 +509,11 @@ def _gradient_bf16(B, S, t, g):
     for k, (a, n) in enumerate(runs):
         f = _fields([segs[k]], n, 0, 2, FLAGS)
         g_run = cols if len(runs) == 1 else Coll(Array(H, Array(n, BF16)), concat([cols[h][a:a + n].refs for h in range(H)]))
-        o = B.batch(bind(TokenEmbeddingGradientSum, tokens=n, routine=S.routine), carry, f, g_run, axes=(0, None, 0))
+        o = B.batch(bind(TokenEmbeddingBackwardSum, tokens=n, routine=S.routine), carry, f, g_run, axes=(0, None, 0))
         carry = _fields([o], H, 0, cw, _sum_carry(F))
         outs.append(transposes(B, o, H, n, (cw // BF16.leaves,), (cw + n * BF16.leaves) // BF16.leaves)[0])
     out = outs[0] if len(outs) == 1 else Coll(Array(M, Array(H, BF16)), concat([c.refs for c in outs]))
-    return B.call(bind(TokenEmbeddingGradientRoute, tokens=M, rows=V, width=H), _fields(segs, M, 2, 1, P1),
+    return B.call(bind(TokenEmbeddingBackwardRoute, tokens=M, rows=V, width=H), _fields(segs, M, 2, 1, P1),
                   _fields(segs, M, 3, KB, Array(KB, BIT)), out)
 
 
@@ -505,10 +524,10 @@ def _row(S: Any):
     return Array(_check(S, "width").width, WORD)
 
 
-@composite("TokenEmbeddingGradientSwapF32", 1, ["width"],
+@composite("TokenEmbeddingBackwardSwapF32", 1, ["width"],
            lambda S: ((("a", WORD), ("b", WORD), ("x", _row(S)), ("y", _row(S))), Tuple(WORD, WORD, _row(S), _row(S))),
            refuse=_refuse("width"))
-def TokenEmbeddingGradientSwapF32(B, S, a, b, x, y):
+def TokenEmbeddingBackwardSwapF32(B, S, a, b, x, y):
     """One comparator of the sort: keys a and b with rows x and y, swapped when a > b (signed)."""
     s = B.call(BitNot, B.call(I32Le, a, b))
     return tuple_of(B.call(SelectI32, s, b, a), B.call(SelectI32, s, a, b), B.batch(SelectF32, s, y, x, axes=(None, 0, 0)),
@@ -529,11 +548,11 @@ def _words_check(S: Any) -> Any:
     return _check(S, "tokens", "rows", "width", words=True)
 
 
-@composite("TokenEmbeddingGradientSortF32", 1, ["tokens", "rows", "width"],
+@composite("TokenEmbeddingBackwardSortF32", 1, ["tokens", "rows", "width"],
            lambda S: ((("token", Array(_words_check(S).tokens, WORD)), ("gradient", Array(S.tokens, _row(S)))),
                       Tuple(Array(S.tokens, WORD), Array(S.tokens, _row(S)))),
            refuse=_refuse("tokens", "rows", "width", words=True))
-def TokenEmbeddingGradientSortF32(B, S, token, gradient):
+def TokenEmbeddingBackwardSortF32(B, S, token, gradient):
     """The tokens' gradient rows sorted by (id, position), each with its key id · 2^position_width + position, an id at or
     above rows (unsigned, `U32Ge_v1`) as rows: SwapF32 on each comparator of sort_network(tokens), a batch a stage."""
     v = _c(B, S.rows)
@@ -542,7 +561,7 @@ def TokenEmbeddingGradientSortF32(B, S, token, gradient):
         k = B.batch(I32Add, k, k, axes=(0, 0))
     k = B.batch(I32Add, k, _iota(B, S.tokens), axes=(0, 0))
     keys, rows = [k[i] for i in range(S.tokens)], [gradient[i] for i in range(S.tokens)]
-    swap = bind(TokenEmbeddingGradientSwapF32, width=S.width)
+    swap = bind(TokenEmbeddingBackwardSwapF32, width=S.width)
     for stage in sort_network(S.tokens):
         o = B.batch(swap, *(_gather([c[p[e]] for p in stage]) for c, e in ((keys, 0), (keys, 1), (rows, 0), (rows, 1))),
                     axes=(0,) * 4)
@@ -557,9 +576,9 @@ def _flags_element_f32_signature(S: Any):
     return (("carry", SEGMENT_CARRY), ("key", WORD), ("next", WORD)), Tuple(SEGMENT_CARRY, SEGMENT)
 
 
-@composite("TokenEmbeddingGradientFlagsElementF32", 1, list(_FLAGS), _flags_element_f32_signature,
+@composite("TokenEmbeddingBackwardFlagsElementF32", 1, list(_FLAGS), _flags_element_f32_signature,
            refuse=_refuse(*_FLAGS, words=True))
-def TokenEmbeddingGradientFlagsElementF32(B, S, carry, k, nx):
+def TokenEmbeddingBackwardFlagsElementF32(B, S, carry, k, nx):
     """One sorted token from its key and the next token's key (0xFFFFFFFF after the last): its flags (seg, start), mark and
     shift z + (e << position_width). The carry: the token before's id bits (0xFFFFFFFF before the first), the count mod 10 or
     chunk, z and the marked count << position_width."""
@@ -587,11 +606,11 @@ def _word_carry(feature: int):
     return Tuple(WORD, WORD, WORD) if feature else Tuple(WORD, WORD)
 
 
-@composite("TokenEmbeddingGradientSumElementF32", 1, ["routine"],
+@composite("TokenEmbeddingBackwardSumElementF32", 1, ["routine"],
            lambda S: ((("carry", _word_carry(_feature(_check(S, "routine")))), ("flags", FLAGS), ("gradient", WORD)),
                       Tuple(_word_carry(_feature(S)), WORD)),
            refuse=_refuse("routine"))
-def TokenEmbeddingGradientSumElementF32(B, S, carry, f, g):
+def TokenEmbeddingBackwardSumElementF32(B, S, carry, f, g):
     """SumElement on f32 words: partial_sums out total + p, feature_kernel out acc + s."""
     seg, start, zero = f[0], f[1], _c(B, 0)
     if _feature(S):
@@ -607,20 +626,20 @@ def TokenEmbeddingGradientSumElementF32(B, S, carry, f, g):
     return tuple_of(tuple_of(tot, p), B.call(F32AddV2, tot, p))
 
 
-@composite("TokenEmbeddingGradientSumF32", 1, ["tokens", "routine"],
+@composite("TokenEmbeddingBackwardSumF32", 1, ["tokens", "routine"],
            lambda S: ((("carry", _word_carry(_feature(_check(S, "tokens", "routine")))), ("flags", Array(S.tokens, FLAGS)),
                        ("gradient", Array(S.tokens, WORD))), Tuple(_word_carry(_feature(S)), Array(S.tokens, WORD))),
            refuse=_refuse("tokens", "routine"))
-def TokenEmbeddingGradientSumF32(B, S, carry, f, g):
+def TokenEmbeddingBackwardSumF32(B, S, carry, f, g):
     """Consecutive sorted tokens of one feature: SumElementF32's scan from carry, each token's out."""
-    return B.scan(bind(TokenEmbeddingGradientSumElementF32, routine=S.routine), carry, xs=(f, g))
+    return B.scan(bind(TokenEmbeddingBackwardSumElementF32, routine=S.routine), carry, xs=(f, g))
 
 
-@composite("TokenEmbeddingGradientMoveF32", 1, ["width"],
+@composite("TokenEmbeddingBackwardMoveF32", 1, ["width"],
            lambda S: ((("bit", WORD), ("pa", WBIT), ("sa", WORD), ("xa", _row(S)), ("pb", WBIT), ("sb", WORD), ("xb", _row(S))),
                       Tuple(WBIT, WORD, _row(S))),
            refuse=_refuse("width"))
-def TokenEmbeddingGradientMoveF32(B, S, m, pa, sa, xa, pb, sb, xb):
+def TokenEmbeddingBackwardMoveF32(B, S, m, pa, sa, xa, pb, sb, xb):
     """One place of a routing stage: b when b is present and moves (s & bit is not 0), else a, present when it stays."""
     zero = _c(B, 0)
 
@@ -631,25 +650,25 @@ def TokenEmbeddingGradientMoveF32(B, S, m, pa, sa, xa, pb, sb, xb):
     return tuple_of(p, B.call(SelectI32, go, sb, sa), B.batch(SelectF32, go, xb, xa, axes=(None, 0, 0)))
 
 
-@composite("TokenEmbeddingGradientSlotF32", 1, ["width"], lambda S: ((("present", WBIT), ("x", _row(S))), _row(S)),
+@composite("TokenEmbeddingBackwardSlotF32", 1, ["width"], lambda S: ((("present", WBIT), ("x", _row(S))), _row(S)),
            refuse=_refuse("width"))
-def TokenEmbeddingGradientSlotF32(B, S, p, x):
+def TokenEmbeddingBackwardSlotF32(B, S, p, x):
     """A row's words: x when an item is present, else +0, each word ANDed with p's mask (`U32And_v1`)."""
     return B.batch(U32And, B.call(SelectI32, p, _c(B, M32), _c(B, 0)), x, axes=(None, 0))
 
 
-@composite("TokenEmbeddingGradientRouteF32", 1, ["tokens", "rows", "width"],
+@composite("TokenEmbeddingBackwardRouteF32", 1, ["tokens", "rows", "width"],
            lambda S: ((("present", Array(_words_check(S).tokens, WBIT)), ("shift", Array(S.tokens, WORD)),
                        ("x", Array(S.tokens, _row(S)))), Array(S.rows, _row(S))),
            refuse=_refuse("tokens", "rows", "width", words=True))
-def TokenEmbeddingGradientRouteF32(B, S, p, s, x):
+def TokenEmbeddingBackwardRouteF32(B, S, p, s, x):
     """Route on words: the present items moved down by the shift's low position_width(tokens) bits and up by the bits above,
     MoveF32 a stage, then SlotF32."""
     M, V, H, NP = S.tokens, S.rows, S.width, position_width(S.tokens)
     zero = _c(B, 0)
     # absent is computed: a 1-bit constant's Boolean version is the bare primitive, which the bits compiler doesn't price
     gone = (B.call(I32Eq, zero, _c(B, 1)), zero, Coll(Array(H, WORD), broadcast(*zero.refs[0], H)))
-    move = bind(TokenEmbeddingGradientMoveF32, width=H)
+    move = bind(TokenEmbeddingBackwardMoveF32, width=H)
 
     def stage(items, src, j: int) -> list:
         o = B.batch(move, _c(B, 1 << j), *(_gather([it[f] for it in items]) for f in range(3)),
@@ -669,7 +688,7 @@ def TokenEmbeddingGradientRouteF32(B, S, p, s, x):
         for k, it in zip(live, out):
             items[k], held[k] = it, True
     live = [k for k in range(V) if held[k]]
-    rows = B.batch(bind(TokenEmbeddingGradientSlotF32, width=H), _gather([items[k][0] for k in live]),
+    rows = B.batch(bind(TokenEmbeddingBackwardSlotF32, width=H), _gather([items[k][0] for k in live]),
                    _gather([items[k][2] for k in live]), axes=(0, 0))
     at = dict(zip(live, range(len(live))))
     return _gather([rows[at[k]] if k in at else gone[2] for k in range(V)])
@@ -677,18 +696,18 @@ def TokenEmbeddingGradientRouteF32(B, S, p, s, x):
 
 def _gradient_f32(B, S, t, g):
     M, V, H, NP, F = S.tokens, S.rows, S.width, position_width(S.tokens), _feature(S)
-    srt = B.call(bind(TokenEmbeddingGradientSortF32, tokens=M, rows=V, width=H), t, g)
+    srt = B.call(bind(TokenEmbeddingBackwardSortF32, tokens=M, rows=V, width=H), t, g)
     keys, rows = srt[0], srt[1]
     zero, none = _c(B, 0), _c(B, M32)
     nx = Coll(keys.type, concat([keys.refs.slice(1, M), none.refs]))
-    seg = B.scan(bind(TokenEmbeddingGradientFlagsElementF32, rows=V, position_width=NP, routine=S.routine),
+    seg = B.scan(bind(TokenEmbeddingBackwardFlagsElementF32, rows=V, position_width=NP, routine=S.routine),
                  tuple_of(none, zero, zero, zero), xs=(keys, nx))[1]
     cw, r = _word_carry(F).leaves, rows.refs
-    o = B.batch(bind(TokenEmbeddingGradientSumF32, tokens=M, routine=S.routine),
+    o = B.batch(bind(TokenEmbeddingBackwardSumF32, tokens=M, routine=S.routine),
                 Coll(Array(H, _word_carry(F)), broadcast(*zero.refs[0], H * cw)), _fields([seg], M, 0, 2, FLAGS),
                 Coll(Array(H, Array(M, WORD)), Strided(r.space, r.idx, r.base, M, 1, H, H * M)), axes=(0, None, 0)).refs
     out = Coll(Array(M, Array(H, WORD)), Strided(o.space, o.idx, o.base + cw, H, 1, cw + M, H * M))
-    return B.call(bind(TokenEmbeddingGradientRouteF32, tokens=M, rows=V, width=H), _fields([seg], M, 2, 1, WBIT),
+    return B.call(bind(TokenEmbeddingBackwardRouteF32, tokens=M, rows=V, width=H), _fields([seg], M, 2, 1, WBIT),
                   _fields([seg], M, 3, 1, WORD), out)
 
 
@@ -705,8 +724,8 @@ def _signature(S: Any):
     return (("token", Array(M, WORD)), ("gradient", Array(M, Array(H, WORD)))), Array(V, Array(H, WORD))
 
 
-TokenEmbeddingGradient = CompositeDefinition(
-    "TokenEmbeddingGradient", 1, _STATICS, _signature,
+TokenEmbeddingBackward = CompositeDefinition(
+    "TokenEmbeddingBackward", 1, _STATICS, _signature,
     lambda B, S, t, g: (_gradient_bf16 if S.format == "bf16" else _gradient_f32)(B, S, t, g),
     doc="the table's gradient over the tokens: Sort, Flags over the sorted ids, Sum on each feature's column of the sorted "
         "rows in the routine's order, then Route of each id's last token's out to row id (the F32 Calls on f32 words)",
@@ -729,4 +748,4 @@ def launch(operation: str, gradient_shape: tuple[int, ...], token_count: int, ro
     if fmt is None:
         return None
     routine = "feature_kernel" if token_count <= FEATURE_MAX else "partial_sums"
-    return "TokenEmbeddingGradient_v1", {"tokens": token_count, "rows": rows, "width": width, "format": fmt, "routine": routine}
+    return "TokenEmbeddingBackward_v1", {"tokens": token_count, "rows": rows, "width": width, "format": fmt, "routine": routine}

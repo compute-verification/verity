@@ -36,23 +36,23 @@ def _inputs(rng, rows: int, sets: int = 4):
     return lp, t
 
 
-@pytest.mark.parametrize("reduction", L.REDUCTIONS)
-def test_the_reference_is_the_replaced_numerics(reduction):
+@pytest.mark.parametrize("aggregation", L.AGGREGATIONS)
+def test_the_reference_is_the_replaced_numerics(aggregation):
     from op_circuits.numerics import torch_kernels as TK
 
     lp, t = _inputs(np.random.default_rng(1), 40)
-    _same(R.nll_loss(lp, t, V, reduction), [TK.nll_loss(a, b, V, reduction == "mean") for a, b in zip(lp, t)])
+    _same(R.nll_loss(lp, t, V, aggregation), [TK.nll_loss(a, b, V, aggregation == "mean") for a, b in zip(lp, t)])
 
 
-@pytest.mark.parametrize("reduction", L.REDUCTIONS)
-def test_the_gates_are_the_reference(reduction):
+@pytest.mark.parametrize("aggregation", L.AGGREGATIONS)
+def test_the_gates_are_the_reference(aggregation):
     lp, t = _inputs(np.random.default_rng(4), 16)
-    _same(evaluate_words(bind(L.NllLoss, rows=16, width=V, reduction=reduction), lp, t), R.nll_loss(lp, t, V, reduction))
+    _same(evaluate_words(bind(L.NegativeLogLikelihood, rows=16, width=V, aggregation=aggregation), lp, t), R.nll_loss(lp, t, V, aggregation))
 
 
 @pytest.mark.parametrize("old,new", [
-    ("NllLossTorch_v1{M=16,V=12288,MEAN=0}", bind(L.NllLoss, rows=16, width=V, reduction="sum")),
-    ("NllLossTorch_v1{M=16,V=12288,MEAN=1}", bind(L.NllLoss, rows=16, width=V, reduction="mean")),
+    ("NllLossTorch_v1{M=16,V=12288,MEAN=0}", bind(L.NegativeLogLikelihood, rows=16, width=V, aggregation="sum")),
+    ("NllLossTorch_v1{M=16,V=12288,MEAN=1}", bind(L.NegativeLogLikelihood, rows=16, width=V, aggregation="mean")),
 ], ids=str)
 def test_lowering_is_the_replaced_definitions(old, new):
     got = LC.lower(new)
@@ -60,14 +60,14 @@ def test_lowering_is_the_replaced_definitions(old, new):
 
 
 def test_the_launch_rule():
-    assert L.launch((256, 49152), device="cuda") == bind(L.NllLoss, rows=256, width=49152, reduction="mean")
+    assert L.launch((256, 49152), device="cuda") == bind(L.NegativeLogLikelihood, rows=256, width=49152, aggregation="mean")
     for shape, kw in (((8, V), {}), ((16, V), {"reduction": 0}), ((16, V), {"ignore_index": 3}), ((16, V), {"weighted": True})):
         with pytest.raises(ValueError):
             L.launch(shape, device="cuda", **kw)
 
 
-@pytest.mark.parametrize("d,statics", [(L.NllLoss, {"rows": 15, "width": V, "reduction": "mean"}),
-                                       (L.NllLoss, {"rows": 16, "width": V, "reduction": "none"})], ids=lambda a: getattr(a, "name", repr(a)))
+@pytest.mark.parametrize("d,statics", [(L.NegativeLogLikelihood, {"rows": 15, "width": V, "aggregation": "mean"}),
+                                       (L.NegativeLogLikelihood, {"rows": 16, "width": V, "aggregation": "none"})], ids=lambda a: getattr(a, "name", repr(a)))
 def test_the_refusals(d, statics):
     with pytest.raises(ValueError):
         bind(d, **statics).signature()

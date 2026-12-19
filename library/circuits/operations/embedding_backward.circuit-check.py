@@ -12,18 +12,18 @@ def _boolean_roots() -> list[Any]:
     from operations import embedding_backward as E
 
     return [
-        bind(E.TokenEmbeddingGradientSort, tokens=40, rows=9, width=3),
-        bind(E.TokenEmbeddingGradientRoute, tokens=40, rows=9, width=3),
-        bind(E.TokenEmbeddingGradientFlags, tokens=12, rows=9, position_width=4, routine="partial_sums"),
-        bind(E.TokenEmbeddingGradientFlags, tokens=40, rows=9, position_width=6, routine="feature_kernel"),
-        bind(E.TokenEmbeddingGradientFlagsElement, rows=2, position_width=12, routine="partial_sums"),
-        bind(E.TokenEmbeddingGradientSum, tokens=12, routine="partial_sums"),
-        bind(E.TokenEmbeddingGradientSum, tokens=12, routine="feature_kernel"),
-        bind(E.TokenEmbeddingGradientSwap, key_width=14, width=1),
-        bind(E.TokenEmbeddingGradientKey, rows=2),
-        bind(E.TokenEmbeddingGradientSlot, width=1),
-        *(bind(E.TokenEmbeddingGradientMove, shift_width=14, width=1, bit=j) for j in range(12)),
-        *(bind(E.TokenEmbeddingGradientMove, shift_width=2, width=1, bit=j) for j in range(2)),
+        bind(E.TokenEmbeddingBackwardSort, tokens=40, rows=9, width=3),
+        bind(E.TokenEmbeddingBackwardRoute, tokens=40, rows=9, width=3),
+        bind(E.TokenEmbeddingBackwardFlags, tokens=12, rows=9, position_width=4, routine="partial_sums"),
+        bind(E.TokenEmbeddingBackwardFlags, tokens=40, rows=9, position_width=6, routine="feature_kernel"),
+        bind(E.TokenEmbeddingBackwardFlagsElement, rows=2, position_width=12, routine="partial_sums"),
+        bind(E.TokenEmbeddingBackwardSum, tokens=12, routine="partial_sums"),
+        bind(E.TokenEmbeddingBackwardSum, tokens=12, routine="feature_kernel"),
+        bind(E.TokenEmbeddingBackwardSwap, key_width=14, width=1),
+        bind(E.TokenEmbeddingBackwardKey, rows=2),
+        bind(E.TokenEmbeddingBackwardSlot, width=1),
+        *(bind(E.TokenEmbeddingBackwardMove, shift_width=14, width=1, bit=j) for j in range(12)),
+        *(bind(E.TokenEmbeddingBackwardMove, shift_width=2, width=1, bit=j) for j in range(2)),
     ]
 
 
@@ -33,8 +33,8 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
     from operations import embedding_backward as E
 
     return [
-        ("TokenEmbeddingGradient_v1/f32", lambda: bind(E.TokenEmbeddingGradient, tokens=40, rows=9, width=3, format="f32",
+        ("TokenEmbeddingBackward_v1/f32", lambda: bind(E.TokenEmbeddingBackward, tokens=40, rows=9, width=3, format="f32",
                                                         routine="feature_kernel")),
-        ("TokenEmbeddingGradient_v1/f32/partial_sums",
-         lambda: bind(E.TokenEmbeddingGradient, tokens=3073, rows=2, width=1, format="f32", routine="partial_sums")),
+        ("TokenEmbeddingBackward_v1/f32/partial_sums",
+         lambda: bind(E.TokenEmbeddingBackward, tokens=3073, rows=2, width=1, format="f32", routine="partial_sums")),
     ]

@@ -1,10 +1,10 @@
 {
  "definitions": {
-  "NllLoss_v1{rows=16,width=12288,reduction='mean'}": {
+  "NegativeLogLikelihood_v1{rows=16,width=12288,aggregation='mean'}": {
    "and": 32346,
    "type": "85c5f998419407cdf1ac75cea684d9d6bc4e6494f75d3c99c9dfba99d6e6d901e6eab602fbaace89b8a315649cc48539e0bb552c00d35815a5ca98d1eebf5969"
   },
-  "NllLoss_v1{rows=16,width=12288,reduction='sum'}": {
+  "NegativeLogLikelihood_v1{rows=16,width=12288,aggregation='sum'}": {
    "and": 30873,
    "type": "e2dd07f70c34f0d7a959059f8af9df080f6c872a7042662528a393b80eb97b4e1c4f90586dc8144bda799c0a45be9514936269d02e2099fc6e83f78d5a434240"
   }

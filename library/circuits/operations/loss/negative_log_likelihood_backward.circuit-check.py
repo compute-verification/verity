@@ -9,4 +9,4 @@ def _boolean_roots() -> list[Any]:
 
     from operations.loss import negative_log_likelihood_backward as L
 
-    return [bind(L.NllLossBackward, reduction="mean"), bind(L.NllLossBackward, reduction="sum")]
+    return [bind(L.NegativeLogLikelihoodBackward, aggregation="mean"), bind(L.NegativeLogLikelihoodBackward, aggregation="sum")]

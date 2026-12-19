@@ -9,5 +9,5 @@ def _boolean_roots() -> list[Any]:
 
     from operations.loss import cross_entropy_backward as L
 
-    return [bind(L.CrossEntropyTargets, width=12288), bind(L.CrossEntropyTileBackward, width=12288),
-            bind(L.CrossEntropyRowBackward, width=12288)]
+    return [bind(L.CrossEntropyBackwardTargets, width=12288), bind(L.CrossEntropyBackwardTile, width=12288),
+            bind(L.CrossEntropyBackwardRow, width=12288)]

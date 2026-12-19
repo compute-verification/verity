@@ -33,9 +33,9 @@ def test_references_are_the_old_models():
     assert np.array_equal(REF.rms_norm_backward(g, x, w, rstd, 32), NS.rms_backward(g, x, np.broadcast_to(w, x.shape), rstd, 32))
     for rows in (64, 1024, 4096):
         g, h = _words(rng, 8, rows), _words(rng, 8, rows)
-        blocks = RB.column_blocks(rows, 576, TT.SM120_SMS, TT.SM120_THREADS)
-        assert blocks == TT.column_ctas(rows, 576)
-        assert np.array_equal(REF.rms_norm_weight_gradient(g, h, blocks), NS.weight_grad(g, h, rows, 576))
+        splits = RB.column_splits(rows, 576, TT.SM120_SMS, TT.SM120_THREADS)
+        assert splits == TT.column_ctas(rows, 576)
+        assert np.array_equal(REF.rms_norm_weight_gradient(g, h, splits), NS.weight_grad(g, h, rows, 576))
 
 
 def test_forward_reference_is_the_gpu():
@@ -58,7 +58,7 @@ def test_normed_gates_are_the_reference():
 def test_weight_gradient_gates_are_the_reference():
     rng = np.random.default_rng(9)
     g, h = _words(rng, 8, 64), _words(rng, 8, 64)
-    assert np.array_equal(evaluate_words(bind(RB.RmsNormWeightGradient, rows=64, blocks=1), g, h),
+    assert np.array_equal(evaluate_words(bind(RB.RmsNormBackwardWeight, rows=64, splits=1), g, h),
                           REF.rms_norm_weight_gradient(g, h, 1))
 
 
@@ -79,7 +79,7 @@ def test_forward_and_backward_gates_are_the_references():
 def test_launch():
     assert R.launch("aten", 256, 576, None) == {"width": 576, "routine": "aten", "block": 32, "warps": None, "residual": None}
     assert RB.launch(rows=4096, width=576, multiprocessors=188, threads=1536) == (
-        {"width": 576, "block": 32}, {"rows": 4096, "blocks": 64})
+        {"width": 576, "block": 32}, {"rows": 4096, "splits": 64})
     for bad in (lambda: R.launch("aten", 256, 64, None), lambda: RB.launch(rows=32, width=576, multiprocessors=188, threads=1536)):
         with pytest.raises(ValueError):
             bad()

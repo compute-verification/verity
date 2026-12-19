@@ -10,9 +10,9 @@
 The kernel is ``cunn_SoftMaxForward<4>`` on 1024 threads, ``width`` a multiple of 4,096 from 12,288: thread t's load k holds
 columns 4(t + 1024k) + j, so the threads of warp w hold the *tile* w, columns 4096k + 128w + c in that order
 (`tile_columns`). The max: each thread folds ``fmaxf`` from -FLT_MAX over its ``vectors`` = width / 4096 loads
-(`LogSoftmaxGroupMax_v1`), then the warp's tree and the 32 warps' (``WarpReduceMax``): `LogSoftmaxTileMax_v1`. The sum: each
+(`LogSoftmaxGroupMax_v1`), then the warp's tree and the 32 warps' (`WarpReduceF32_v1{max}`): `LogSoftmaxTileMax_v1`. The sum: each
 thread folds ``sum + expf(x - max)`` from +0 (`LogSoftmaxGroupSumExp_v1`, ``expf`` `ExpF32_v1{cuda_expf}`'s stages), then the
-trees (``WarpReduceSum``): `LogSoftmaxTileSumExp_v1`, which reduces the 32 tiles' maxes itself. An element's log-probability
+trees (`WarpReduceF32_v1{add}`): `LogSoftmaxTileSumExp_v1`, which reduces the 32 tiles' maxes itself. An element's log-probability
 is ``(x - max) - logsum``, two FADDs. Every f32 NaN is 0x7FFFFFFF, nothing flushed. No Definition holds a row's whole
 output: cross-entropy reads it only at the target (`cross_entropy`).
 
@@ -35,10 +35,9 @@ from verity.circuits.silicon import fp
 from verity.circuits.types import Array
 
 from op_circuits.registry import ref_prims as RP
-from op_circuits.registry.torch_loss import WarpReduceMax, WarpReduceSum
+from operations.math.float import WarpReduceF32, fmaxf
 from operations.math.libdevice import ExpF32Reduction, ExpF32Scale
-from operations.moe.router import _fmaxf
-from operations.reference import FORMATS, _narrow, _sum, _widen
+from operations.reference import FORMATS, narrow, sum_f32, widen
 
 __all__ = ["LogSoftmaxElement", "LogSoftmaxGroupMax", "LogSoftmaxGroupSumExp", "LogSoftmaxTileMax", "LogSoftmaxTileSumExp",
            "ReferenceLogSoftmax", "launch", "tile_columns", "tiles"]
@@ -56,6 +55,10 @@ SPAN = VECTOR * THREADS
 VECTORS = (3, 1 << 10)
 TORCH = "exact-model-tested: torch's CUDA kernels on a cc 12.0 GPU, 0 mismatches"
 _REFERENCE = "reference-defined: the evaluator is the definition; torch CPU agrees on a measured domain only"
+
+
+_WARP_MAX = bind(WarpReduceF32, operation="max")
+_WARP_SUM = bind(WarpReduceF32, operation="add")
 
 
 def width_refusal(width: Any) -> str | None:
@@ -115,7 +118,7 @@ def element(C, x, mx, ls):
 def _group_max(C, *xs):
     m = const_bits(LOWEST, 32)
     for x in xs:
-        m = _fmaxf(C, m, fp.bf16_to_f32(x))
+        m = fmaxf(C, m, fp.bf16_to_f32(x))
     return m
 
 
@@ -150,24 +153,24 @@ LogSoftmaxGroupSumExp = specialized(
 
 def _tile_max(B, S, x):
     groups = B.batch(bind(LogSoftmaxGroupMax, vectors=S.width // SPAN), _group_view(x, S.width), axes=(1,))
-    return B.call(WarpReduceMax, groups)
+    return B.call(_WARP_MAX, groups)
 
 
 def _tile_sum_exp(B, S, x, tile_max):
-    mx = B.call(WarpReduceMax, tile_max)
+    mx = B.call(_WARP_MAX, tile_max)
     groups = B.batch(bind(LogSoftmaxGroupSumExp, vectors=S.width // SPAN), _group_view(x, S.width), mx, axes=(1, None))
-    return B.call(WarpReduceSum, groups)
+    return B.call(_WARP_SUM, groups)
 
 
 LogSoftmaxTileMax = CompositeDefinition(
     "LogSoftmaxTileMax", 1, ("width",), lambda S: ((("x", tile_type(S)),), F32), _tile_max,
-    doc="A tile's max in a row of width logits: LogSoftmaxGroupMax on each thread's logits, then WarpReduceMax.",
+    doc="A tile's max in a row of width logits: LogSoftmaxGroupMax on each thread's logits, then WarpReduceF32_v1{max}.",
     conformance=TORCH, refuse=refusal)
 LogSoftmaxTileSumExp = CompositeDefinition(
     "LogSoftmaxTileSumExp", 1, ("width",), lambda S: ((("x", tile_type(S)), ("tile_max", Array(LANES, F32))), F32),
     _tile_sum_exp,
-    doc="A tile's sum: the row's max (WarpReduceMax of the 32 tiles'), LogSoftmaxGroupSumExp on each thread's logits, then "
-        "WarpReduceSum.", conformance=TORCH, refuse=refusal)
+    doc="A tile's sum: the row's max (WarpReduceF32_v1{max} of the 32 tiles'), LogSoftmaxGroupSumExp on each thread's logits, then "
+        "WarpReduceF32_v1{add}.", conformance=TORCH, refuse=refusal)
 LogSoftmaxElement = definition(
     "LogSoftmaxElement", 1, element, (("x", BF16), ("max", F32), ("logsum", F32)), F32,
     doc="One logit's log-probability: (f32(x) - max) - logsum, two FADDs.", conformance=TORCH)
@@ -176,14 +179,14 @@ LogSoftmaxElement = definition(
 # --- the reference -------------------------------------------------------------------------------------------------------------
 
 def _reference(B, S, x):
-    xf = _widen(B, x, S.format)
+    xf = widen(B, x, S.format)
     m = xf[0]
     for i in range(1, S.width):
         m = B.call(RP.F32MaxRef, m, xf[i])
     d = B.batch(RP.F32Sub, xf, m, axes=(0, None))
     e = B.batch(RP.F32ExpRn, d, axes=(0,))
-    s = _sum(B, [e[i] for i in range(S.width)])
-    return _narrow(B, B.batch(RP.F32Sub, d, B.call(RP.F32LogRn, s), axes=(0, None)), S.format)
+    s = sum_f32(B, [e[i] for i in range(S.width)])
+    return narrow(B, B.batch(RP.F32Sub, d, B.call(RP.F32LogRn, s), axes=(0, None)), S.format)
 
 
 def _reference_signature(S):

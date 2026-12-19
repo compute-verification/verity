@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import numpy as np
 from verity.circuits import boolean as BL
-from verity.circuits.boolean.forms import NOT, ONE, OR, ZERO, add, and_reduce, const_bits, mux, or_reduce
+from verity.circuits.boolean.forms import NOT, ONE, OR, ZERO, and_reduce, const_bits, mux, or_reduce
 from verity.circuits.boolean.trace import part
 from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.ops.boolean import elementwise as EW
@@ -29,6 +29,8 @@ from verity.circuits.ops.boolean import softmax as SM
 from verity.circuits.refs import array_of, tuple_of
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
+
+from operations.math.float import fmaxf, nan_bit, unsigned_less, zero_merged_key
 
 __all__ = ["ExpertRouter", "ExpertRouterRowNormalize", "ExpertRouterRowRenormalize", "ExpertRouterElement", "ExpertRouterElementIn", "ExpertRouterElementMid",
            "ExpertRouterElementOut", "ExpertRouterRowShift", "ExpertRouterRowSelect", "ROUTINES", "router_launch"]
@@ -61,16 +63,6 @@ def _f32(x: float) -> list:
 
 # --- f32 words compared --------------------------------------------------------------------------------------------------------
 
-def _nan(C, w):
-    return C.AND(and_reduce(C, w[23:31]), or_reduce(C, w[:23]))
-
-
-def _order_key(C, w):
-    """w's place in f32's order as an unsigned number, +0 and -0 at one place (a NaN's is no place)."""
-    neg = C.AND(w[31], or_reduce(C, w[:31]))
-    return [b ^ neg for b in w[:31]] + [NOT(neg)]
-
-
 def _twiddle_key(C, w):
     """``TwiddleIn(w)``: sign ? ~w : w | 2^31, -0 below +0, a NaN with its sign clear above +inf."""
     return [b ^ w[31] for b in w[:31]] + [NOT(w[31])]
@@ -78,11 +70,6 @@ def _twiddle_key(C, w):
 
 def _key_of(bits: int) -> int:
     return ~bits & 0xFFFFFFFF if bits >> 31 and bits & 0x7FFFFFFF else (bits | 0x80000000) & 0xFFFFFFFF
-
-
-def _less(C, a, b, tie=ZERO):
-    """``a < b`` as unsigned numbers, or ``a == b`` and ``tie``: the borrow of ``a - b - tie``."""
-    return NOT(add(C, a, [NOT(x) for x in b], cin=NOT(tie), width=len(a), carry_out=True)[-1])
 
 
 def _eq_word(C, w, c: int):
@@ -120,17 +107,6 @@ def _lane0_sum(C, z: list, op):
 
 # --- the softmax's probabilities -----------------------------------------------------------------------------------------------
 
-def _fmaxf(C, a, b):
-    """``fmaxf``: the larger by f32's order, +0 over -0; a NaN operand yields the other, two NaNs 0x7FFFFFFF."""
-    na, nb = _nan(C, a), _nan(C, b)
-    take_a = _less(C, _order_key(C, b), _order_key(C, a))
-    zeros = C.AND(NOT(or_reduce(C, a[:31])), NOT(or_reduce(C, b[:31])))
-    m = mux(C, take_a, a, b)
-    m = m[:31] + [m[31] ^ C.AND(zeros, m[31] ^ C.AND(a[31], b[31]))]
-    m = mux(C, nb, a, mux(C, na, b, m))
-    return mux(C, C.AND(na, nb), const_bits(F32_NAN_PTX, 32), m)
-
-
 def _threads(S, vals: list) -> list[list]:
     if S.experts % S.values_per_thread:
         raise ValueError(f"ExpertRouter: experts must be a multiple of values_per_thread (experts={S.experts}, values_per_thread={S.values_per_thread})")
@@ -144,9 +120,9 @@ def _shift(C, S, *logits):
     for vs in _threads(S, x):
         m = vs[0]
         for v in vs[1:]:
-            m = _fmaxf(C, m, v)
+            m = fmaxf(C, m, v)
         tmax.append(m)
-    rmax = _butterfly(C, _fmaxf, tmax)
+    rmax = _butterfly(C, fmaxf, tmax)
     return [fp.f32_sub(C, v, rmax) for v in x]
 
 
@@ -178,7 +154,7 @@ def _renormalize(C, S, *w):
     acc = _plus_zero(C, w[0])
     for v in w[1:]:
         acc = fp.f32_add(C, acc, v)
-    pos = C.AND(NOT(acc[31]), C.AND(or_reduce(C, acc[:31]), NOT(_nan(C, acc))))
+    pos = C.AND(NOT(acc[31]), C.AND(or_reduce(C, acc[:31]), NOT(nan_bit(C, acc))))
     scale = fp.f32_div(C, _f32(1.0), mux(C, pos, acc, _f32(1.0)))
     return [fp.f32_mul(C, v, scale) for v in w]
 
@@ -210,14 +186,14 @@ def _score_in(C, S, x):
         return SM.f32_mul_ftz_gpu(C, x, _f32(0.5))
     h = fp.f32_mul(C, x, _f32(0.5))
     mag = list(h[:31])
-    t_big = C.AND(_less(C, const_bits(0x3F199999, 31), mag), NOT(_less(C, const_bits(0x7F800000, 31), mag)))
+    t_big = C.AND(unsigned_less(C, const_bits(0x3F199999, 31), mag), NOT(unsigned_less(C, const_bits(0x7F800000, 31), mag)))
     s = fp.f32_mul(C, h, h)
     p = fp.f32_fma(C, s, const_bits(0x3C80F082, 32), const_bits(0xBD563CAE, 32))
     p = fp.f32_fma(C, s, p, const_bits(0x3E085941, 32))
     p = fp.f32_fma(C, s, p, const_bits(0xBEAAA9ED, 32))
     small = fp.f32_fma(C, h, fp.f32_fma(C, s, p, _f32(0.0)), h)
     return [fp.f32_mul(C, mag + [ZERO], const_bits(0x4038AA3B, 32)), small,
-            [t_big, _less(C, const_bits(0x41102CB3, 31), mag), h[31], NOT(and_reduce(C, x[23:31]))]]
+            [t_big, unsigned_less(C, const_bits(0x41102CB3, 31), mag), h[31], NOT(and_reduce(C, x[23:31]))]]
 
 
 def _score_mid(C, e):
@@ -265,7 +241,7 @@ def _argmax(C, E: int, nb: int, keys, ok=None):
     """The first strict maximum's index, entry j taking part where ``ok[j]``."""
     best, idx = keys[0], [ZERO] * nb
     for j in range(1, E):
-        gt = _less(C, best, keys[j]) if ok is None else C.AND(ok[j], _less(C, best, keys[j]))
+        gt = unsigned_less(C, best, keys[j]) if ok is None else C.AND(ok[j], unsigned_less(C, best, keys[j]))
         best, idx = mux(C, gt, keys[j], best), mux(C, gt, const_bits(j, nb), idx)
     return idx
 
@@ -287,15 +263,15 @@ def _softmax_topk(C, S, *p):
     round k-1's (p, id) in the kernel's order (the others masked to -10000.f), each weight p[id]."""
     E, nb = S.experts, max(1, (S.experts - 1).bit_length())
     masked = const_bits(_key_of(MASKED), 32)
-    nan = [_nan(C, v) for v in p]
-    key = [_order_key(C, v) for v in p]
+    nan = [nan_bit(C, v) for v in p]
+    key = [zero_merged_key(C, v) for v in p]
     ok = [NOT(n) for n in nan]
     ids = [_argmax(C, E, nb, [[OR(C, nan[0], b) for b in key[0]]] + key[1:], ok)]
     sel = [_pick(C, list(p), ids[0])]
     for _ in range(1, S.k):
         w, e = sel[-1], ids[-1]
-        kw, okw = _order_key(C, w), NOT(_nan(C, w))
-        q = [mux(C, C.AND(C.AND(okw, ok[i]), _less(C, key[i], kw, _less(C, e, const_bits(i, nb)))), key[i], masked)
+        kw, okw = zero_merged_key(C, w), NOT(nan_bit(C, w))
+        q = [mux(C, C.AND(C.AND(okw, ok[i]), unsigned_less(C, key[i], kw, unsigned_less(C, e, const_bits(i, nb)))), key[i], masked)
              for i in range(E)]
         ids.append(_argmax(C, E, nb, q, [ONE] * E))
         sel.append(_pick(C, list(p), ids[-1]))
@@ -311,7 +287,7 @@ def _slots(C, E: int, T: int, nb: int, s, v, key_of):
     picked = [_pick(C, rows, ids[0])]
     for _ in range(1, T):
         kw, e = key_of(C, picked[-1][:32]), ids[-1]
-        ids.append(_argmax(C, E, nb, [[C.AND(_less(C, key[i], kw, _less(C, e, const_bits(i, nb))), b) for b in key[i]]
+        ids.append(_argmax(C, E, nb, [[C.AND(unsigned_less(C, key[i], kw, unsigned_less(C, e, const_bits(i, nb))), b) for b in key[i]]
                                       for i in range(E)]))
         picked.append(_pick(C, rows, ids[-1]))
     return ids, [(r[:32], r[32:]) for r in picked]
@@ -322,7 +298,7 @@ def _sigmoid_topk(C, S, *sv):
     biases, "vllm_warp", the sigmoid then s - v): ``z_k`` the slot's sigmoid where its score is not -inf, else 0, then
     ``z_k * (scale / (sum + 1e-20))`` (+0 for a slot at -inf), or 1 / k in every slot when none is finite."""
     E, T, nb = S.experts, S.k, max(1, (S.experts - 1).bit_length())
-    ids, picked = _slots(C, E, T, nb, sv[:E], sv[E:], _order_key)
+    ids, picked = _slots(C, E, T, nb, sv[:E], sv[E:], zero_merged_key)
     fin = [NOT(_eq_word(C, w, NEG_INF)) for w, _ in picked]
     u = [list(vk) if S.routine == "vllm_block" else fp.f32_sub(C, w, vk) for w, vk in picked]
     z = [[C.AND(fin[k], b) for b in u[k]] for k in range(T)]

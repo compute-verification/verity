@@ -26,28 +26,28 @@ def _pin(key: str) -> dict:
     return json.loads((OLD / "torch_loss.circuit-check.json").read_text())["definitions"][key]
 
 
-@pytest.mark.parametrize("reduction", ["mean", "sum"])
-def test_the_gates_and_the_reference_are_the_replaced_numerics(reduction):
+@pytest.mark.parametrize("aggregation", ["mean", "sum"])
+def test_the_gates_and_the_reference_are_the_replaced_numerics(aggregation):
     from op_circuits.numerics import torch_kernels as TK
 
-    want = [TK.nll_loss_backward(a, b, reduction == "mean") for a, b in zip(GRADIENT, WEIGHT)]
-    assert np.array_equal(R.nll_loss_backward(GRADIENT, WEIGHT, reduction), np.asarray(want, np.uint32))
-    args = (GRADIENT, WEIGHT) if reduction == "mean" else (GRADIENT,)
-    got = np.asarray(evaluate_words(bind(L.NllLossBackward, reduction=reduction), *args), np.uint64).reshape(-1)
+    want = [TK.nll_loss_backward(a, b, aggregation == "mean") for a, b in zip(GRADIENT, WEIGHT)]
+    assert np.array_equal(R.nll_loss_backward(GRADIENT, WEIGHT, aggregation), np.asarray(want, np.uint32))
+    args = (GRADIENT, WEIGHT) if aggregation == "mean" else (GRADIENT,)
+    got = np.asarray(evaluate_words(bind(L.NegativeLogLikelihoodBackward, aggregation=aggregation), *args), np.uint64).reshape(-1)
     assert np.array_equal(got, np.asarray(want, np.uint64))
 
 
-@pytest.mark.parametrize("old,reduction", [("NllLossTorchBackward_v1{MEAN=0}", "sum"), ("NllLossTorchBackward_v1{MEAN=1}", "mean")])
-def test_lowering_is_the_replaced_definitions(old, reduction):
-    got = LC.lower(bind(L.NllLossBackward, reduction=reduction))
+@pytest.mark.parametrize("old,aggregation", [("NllLossTorchBackward_v1{MEAN=0}", "sum"), ("NllLossTorchBackward_v1{MEAN=1}", "mean")])
+def test_lowering_is_the_replaced_definitions(old, aggregation):
+    got = LC.lower(bind(L.NegativeLogLikelihoodBackward, aggregation=aggregation))
     assert (got.ands, got.type) == (_pin(old)["and"], _pin(old)["type"]), old
 
 
 def test_the_launch_rule_and_the_refusals():
-    assert L.launch(device="cuda") == bind(L.NllLossBackward, reduction="mean")
-    assert L.launch(device="cuda", reduction=2) == bind(L.NllLossBackward, reduction="sum")
+    assert L.launch(device="cuda") == bind(L.NegativeLogLikelihoodBackward, aggregation="mean")
+    assert L.launch(device="cuda", reduction=2) == bind(L.NegativeLogLikelihoodBackward, aggregation="sum")
     for kw in ({"device": "cpu"}, {"device": "cuda", "reduction": 0}, {"device": "cuda", "ignore_index": 0}):
         with pytest.raises(ValueError):
             L.launch(**kw)
     with pytest.raises(ValueError):
-        bind(L.NllLossBackward, reduction=1).signature()
+        bind(L.NegativeLogLikelihoodBackward, aggregation=1).signature()

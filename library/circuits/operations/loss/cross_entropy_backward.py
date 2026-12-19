@@ -1,17 +1,17 @@
 """Cross-entropy's backward on a row of bf16 logits: the negative log-likelihood's gradient scattered to the target, then
 log-softmax's backward and ``.float()``'s rounding to bf16, as torch's CUDA kernels compute them fused.
 
-    CrossEntropyRowBackward_v1{width}       (x: width bf16, target: u32, max, logsum, gradient: f32) -> width bf16
-    CrossEntropyTargets_v1{width}           (target: u32, gradient: f32) -> (position: 32 u32, sum: f32)
-    CrossEntropyTileBackward_v1{width}      (x: width/32 bf16, position: u32, max, logsum, sum, gradient: f32) -> width/32 bf16
-    CrossEntropyElementBackward_v1          (x: bf16, hit: bit, max, logsum, sum, gradient: f32) -> bf16
+    CrossEntropyBackwardRow_v1{width}       (x: width bf16, target: u32, max, logsum, gradient: f32) -> width bf16
+    CrossEntropyBackwardTargets_v1{width}           (target: u32, gradient: f32) -> (position: 32 u32, sum: f32)
+    CrossEntropyBackwardTile_v1{width}      (x: width/32 bf16, position: u32, max, logsum, sum, gradient: f32) -> width/32 bf16
+    CrossEntropyBackwardElement_v1          (x: bf16, hit: bit, max, logsum, sum, gradient: f32) -> bf16
 
 ``nll_loss_backward`` writes the gradient into the target's entry of a zeroed row; ``cunn_SoftMaxBackward`` sums the row to s
 and writes ``gI_j = fma(-expf(out_j), s, gO_j)``. Only one gO_j is nonzero, so every order of the sum gives s = +0 + gradient
 for a valid target (+0 for a target not below ``width`` unsigned). ``out_j`` is the forward's ``(x_j - max) - logsum``
 recomputed, so the f32 log-probabilities are never committed. It is one Definition because no framework call computes the
 log-softmax backward of this row apart from the scatter: the zeroed row with one entry is never a value.
-`CrossEntropyTargets_v1` places the target in its tile (0xFFFFFFFF in the others) and gives s; `CrossEntropyTileBackward_v1`
+`CrossEntropyBackwardTargets_v1` places the target in its tile (0xFFFFFFFF in the others) and gives s; `CrossEntropyBackwardTile_v1`
 decodes the position (`TopKOneHot_v1`) and runs the element on each logit of its tile (`log_softmax.tile_columns`). The numpy
 reference is `cross_entropy_backward_reference`."""
 from __future__ import annotations
@@ -49,8 +49,8 @@ from operations.loss.log_softmax import (
 )
 from operations.select.topk import TopKOneHot
 
-__all__ = ["NO_POSITION", "CrossEntropyElementBackward", "CrossEntropyRowBackward", "CrossEntropyTargets",
-           "CrossEntropyTileBackward", "launch"]
+__all__ = ["NO_POSITION", "CrossEntropyBackwardElement", "CrossEntropyBackwardRow", "CrossEntropyBackwardTargets",
+           "CrossEntropyBackwardTile", "launch"]
 
 #: a tile position no logit has: the target is not in the tile
 NO_POSITION = 0xFFFFFFFF
@@ -75,34 +75,34 @@ def _element_backward(C, x, hit, mx, ls, s, g):
     return fp.f32_to_bf16(C, fp.f32_fma(C, fp.f32_neg(e), s, go, nan_word=NAN), W.BF16_NAN_F2FP)
 
 
-CrossEntropyTargets = specialized(
-    "CrossEntropyTargets", 1, ("width",), lambda S: lambda C, t, g: _targets(C, S, t, g),
+CrossEntropyBackwardTargets = specialized(
+    "CrossEntropyBackwardTargets", 1, ("width",), lambda S: lambda C, t, g: _targets(C, S, t, g),
     lambda S: ((("target", U32), ("gradient", F32)), Tuple(Array(LANES, U32), F32)),
     doc="A row's target as each tile reads it: its position in its tile, 0xFFFFFFFF in the others (all 32 for an invalid "
         "target), and the row's gradient sum +0 + gradient (+0 for an invalid target).", refuse=refusal, conformance=TORCH)
-CrossEntropyElementBackward = definition(
-    "CrossEntropyElementBackward", 1, _element_backward,
+CrossEntropyBackwardElement = definition(
+    "CrossEntropyBackwardElement", 1, _element_backward,
     (("x", BF16), ("hit", BIT), ("max", F32), ("logsum", F32), ("sum", F32), ("gradient", F32)), BF16,
     doc="One logit's gradient: bf16(fma(-expf((f32(x) - max) - logsum), sum, hit ? gradient : +0)).", conformance=TORCH)
 
 
 def _tile_backward(B, S, x, position, mx, ls, s, g):
     hits = B.call(bind(TopKOneHot, keys=S.width // LANES), position)
-    return B.batch(CrossEntropyElementBackward, x, hits, mx, ls, s, g, axes=(0, 0, None, None, None, None))
+    return B.batch(CrossEntropyBackwardElement, x, hits, mx, ls, s, g, axes=(0, 0, None, None, None, None))
 
 
-CrossEntropyTileBackward = CompositeDefinition(
-    "CrossEntropyTileBackward", 1, ("width",),
+CrossEntropyBackwardTile = CompositeDefinition(
+    "CrossEntropyBackwardTile", 1, ("width",),
     lambda S: ((("x", tile_type(S)), ("position", U32), ("max", F32), ("logsum", F32), ("sum", F32), ("gradient", F32)),
                tile_type(S)), _tile_backward,
-    doc="A tile's gradient: TopKOneHot of the target's position, then CrossEntropyElementBackward on each logit.",
+    doc="A tile's gradient: TopKOneHot of the target's position, then CrossEntropyBackwardElement on each logit.",
     conformance=TORCH, refuse=refusal)
 
 
 def _row_backward(B, S, x, target, mx, ls, g):
     width, L, run = S.width, BF16.leaves, LANES * VECTOR
-    tg = B.call(bind(CrossEntropyTargets, width=width), target, g)
-    d = B.batch(bind(CrossEntropyTileBackward, width=width), tiles(width, x), tg[0], mx, ls, tg[1], g,
+    tg = B.call(bind(CrossEntropyBackwardTargets, width=width), target, g)
+    d = B.batch(bind(CrossEntropyBackwardTile, width=width), tiles(width, x), tg[0], mx, ls, tg[1], g,
                 axes=(0, 0, None, None, None, None))
     return Coll(Array(width, BF16), concat([strided_view(d, L * run * k, L * run, L * width // LANES, 1, L * SPAN)
                                             for k in range(width // SPAN)]))
@@ -112,11 +112,11 @@ def _row_type(S) -> Array:
     return Array(checked(S).width, BF16)
 
 
-CrossEntropyRowBackward = CompositeDefinition(
-    "CrossEntropyRowBackward", 1, ("width",),
+CrossEntropyBackwardRow = CompositeDefinition(
+    "CrossEntropyBackwardRow", 1, ("width",),
     lambda S: ((("x", _row_type(S)), ("target", U32), ("max", F32), ("logsum", F32), ("gradient", F32)), _row_type(S)),
     _row_backward,
-    doc="A row's backward: CrossEntropyTargets, then CrossEntropyTileBackward on each tile, the gradient in column order.",
+    doc="A row's backward: CrossEntropyBackwardTargets, then CrossEntropyBackwardTile on each tile, the gradient in column order.",
     conformance=TORCH, refuse=refusal)
 
 
@@ -127,5 +127,5 @@ def launch(shape: tuple[int, ...], dtype: str, *, device: str, source_dtype: str
     width = shape[-1]
     r = width_refusal(width)
     if device != "cuda" or dtype != "float32" or source_dtype != "bfloat16" or r:
-        raise ValueError(f"CrossEntropyRowBackward: f32 logits widened from bf16 on CUDA; {r or 'got otherwise'}")
-    return bind(CrossEntropyRowBackward, width=width)
+        raise ValueError(f"CrossEntropyBackwardRow: f32 logits widened from bf16 on CUDA; {r or 'got otherwise'}")
+    return bind(CrossEntropyBackwardRow, width=width)

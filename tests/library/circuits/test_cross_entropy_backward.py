@@ -61,7 +61,7 @@ def test_the_targets_and_an_elements_gradient_are_the_reference():
     t = np.array([0, 127, 128, 4095, 4096, 4096 + 128 * 5 + 3, V - 1, V, INVALID, 0xFFFFFFFF], np.uint32)
     g = np.full(len(t), 0xB9800000, np.uint32)
     g[1:4] = [0x80000000, 0x7FC00001, 0]
-    _same(_ev(bind(L.CrossEntropyTargets, width=V), t, g), R.targets(t, g, V))
+    _same(_ev(bind(L.CrossEntropyBackwardTargets, width=V), t, g), R.targets(t, g, V))
     for w in (0, 5):
         cols = LS.tile_columns(V, w)
         assert all(p == R.NO_POSITION or cols[p] == x for p, x in zip(R.targets(t, g, V)[:, w], t))
@@ -71,7 +71,7 @@ def test_the_targets_and_an_elements_gradient_are_the_reference():
     hit = rng.integers(0, 2, n).astype(np.uint8)
     mx, ls = rng.choice(np.array([0x40A00000, 0x41000000, 0x7F800000], np.uint32), n), np.full(n, 0x41140000, np.uint32)
     s, gr = rng.choice(F32_SPECIALS, n), np.full(n, 0xB9800000, np.uint32)
-    _same(_ev(L.CrossEntropyElementBackward, x, hit, mx, ls, s, gr).reshape(-1), R.element_backward(x, hit, mx, ls, s, gr))
+    _same(_ev(L.CrossEntropyBackwardElement, x, hit, mx, ls, s, gr).reshape(-1), R.element_backward(x, hit, mx, ls, s, gr))
 
 
 @pytest.mark.slow
@@ -82,12 +82,12 @@ def test_a_tiles_gradient_is_the_reference():
     g = np.array([0xB9800000, 0xB9800000], np.uint32)
     mx, ls = np.array([0x40A00000, 0x41000000], np.uint32), np.full(2, 0x41140000, np.uint32)
     tg = R.targets(t, g, V)
-    got = _ev(bind(L.CrossEntropyTileBackward, width=V), LR.tiles(x)[:, 7], tg[:, 7], mx, ls, tg[:, 32], g)
+    got = _ev(bind(L.CrossEntropyBackwardTile, width=V), LR.tiles(x)[:, 7], tg[:, 7], mx, ls, tg[:, 32], g)
     _same(got, LR.tiles(R.row_backward(x, t, mx, ls, g))[:, 7])
 
 
-@pytest.mark.parametrize("old,new", [("LogSoftmaxNllSlots_v1{V=12288}", bind(L.CrossEntropyTargets, width=V)),
-                                     ("LogSoftmaxNllBackwardElem_v1", L.CrossEntropyElementBackward)], ids=str)
+@pytest.mark.parametrize("old,new", [("LogSoftmaxNllSlots_v1{V=12288}", bind(L.CrossEntropyBackwardTargets, width=V)),
+                                     ("LogSoftmaxNllBackwardElem_v1", L.CrossEntropyBackwardElement)], ids=str)
 def test_lowering_is_the_replaced_definitions(old, new):
     got = LC.lower(new)
     assert (got.ands, got.type) == (_pin(old)["and"], _pin(old)["type"]), old
@@ -95,14 +95,14 @@ def test_lowering_is_the_replaced_definitions(old, new):
 
 def test_the_launch_rule():
     cuda = {"device": "cuda", "source_dtype": "bfloat16"}
-    assert L.launch((256, 49152), "float32", **cuda) == bind(L.CrossEntropyRowBackward, width=49152)
+    assert L.launch((256, 49152), "float32", **cuda) == bind(L.CrossEntropyBackwardRow, width=49152)
     for shape, kw in (((8, 4096), cuda), ((8, V), {"device": "cuda"})):
         with pytest.raises(ValueError):
             L.launch(shape, "float32", **kw)
 
 
-@pytest.mark.parametrize("d,statics", [(L.CrossEntropyTargets, {"width": 100}), (L.CrossEntropyRowBackward, {"width": 12289}),
-                                       (L.CrossEntropyTileBackward, {"width": 4096})], ids=lambda a: getattr(a, "name", repr(a)))
+@pytest.mark.parametrize("d,statics", [(L.CrossEntropyBackwardTargets, {"width": 100}), (L.CrossEntropyBackwardRow, {"width": 12289}),
+                                       (L.CrossEntropyBackwardTile, {"width": 4096})], ids=lambda a: getattr(a, "name", repr(a)))
 def test_the_refusals(d, statics):
     with pytest.raises(ValueError):
         bind(d, **statics).signature()

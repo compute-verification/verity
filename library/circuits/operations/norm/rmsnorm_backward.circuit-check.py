@@ -9,4 +9,4 @@ def _boolean_roots() -> list[Any]:
 
     from operations.norm import rmsnorm_backward as R
 
-    return [bind(R.RmsNormBackward, width=128, block=32), bind(R.RmsNormWeightGradient, rows=64, blocks=1)]
+    return [bind(R.RmsNormBackward, width=128, block=32), bind(R.RmsNormBackwardWeight, rows=64, splits=1)]
