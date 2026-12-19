@@ -1,4 +1,4 @@
-"""`scaled_gemm.ScaledGemm`'s reference on words in numpy: each output word from the word Definitions of its steps and its
+"""`scaled_gemm.ScaledMatmul`'s reference on words in numpy: each output word from the word Definitions of its steps and its
 epilogue's roundings, one column at a time."""
 from __future__ import annotations
 
@@ -25,24 +25,24 @@ def _chain(dot, acc: int, x, w, k: int, lo: int, hi: int, scales=None) -> int:
 
 
 def _column(S, x, sx, w, sw, extra) -> int:
-    dot = _word(S["DOT"])
-    K, G = S["K"], S["G"]
-    if S["SCALES"] == "tensor":
+    dot = _word(S["step"])
+    K, G = S["depth"], S["group_size"]
+    if S["scales"] == "tensor":
         acc = _chain(dot, 0, x, w, 32, 0, K)
-        inner, outer = (sx, sw) if S["SWAP"] else (sw, sx)
+        inner, outer = (sx, sw) if S["scale_order"] == "activation_first" else (sw, sx)
         t = W.F32Mul.evaluate(int(inner), acc)
-        y = W.F32Fma.evaluate(int(outer), t, W.bf16_to_f32_bits(int(extra))) if S["BIAS"] else W.F32Mul.evaluate(int(outer), t)
+        y = W.F32Fma.evaluate(int(outer), t, W.bf16_to_f32_bits(int(extra))) if S["bias"] else W.F32Mul.evaluate(int(outer), t)
         return _f2fp(y)
-    if S["SCALES"] == "channel":
+    if S["scales"] == "channel":
         acc = P.S32ToF32Rn.evaluate(_chain(dot, 0, x, w, 32, 0, K))
         return _f2fp(W.F32MulV2.evaluate(W.F32MulV2.evaluate(acc, int(sx)), int(sw)))
-    if S["FORMAT"] == "e4m3":
+    if S["format"] == "e4m3":
         acc = 0
         for kb in range(K // G):
             temp = _chain(dot, 0, x, w, 32, kb * G, (kb + 1) * G)
             acc = W.F32Fma.evaluate(temp, W.F32Mul.evaluate(int(sx[kb]), int(sw[kb])), acc)
         return _f2fp(acc)
-    if S["FORMAT"] == "mxf8":
+    if S["format"] == "mxf8":
         return _f2fp(_chain(dot, 0, x, w, 32, 0, K, lambda s: (int(sx[s // G]), int(sw[s // G]))))
     per = 64 // G
     acc = _chain(dot, 0, x, w, 64, 0, K, lambda s: (*map(int, sx[s // G:s // G + per]), *map(int, sw[s // G:s // G + per])))
@@ -50,21 +50,21 @@ def _column(S, x, sx, w, sw, extra) -> int:
 
 
 def scaled_gemm(S: dict, x, x_scale, weight, weight_scale, extra=None) -> np.ndarray:
-    """``ScaledGemm_v1`` at the statics ``S`` (H None) on one row: ``weight`` [N, K] words, ``weight_scale`` as the Definition
-    lays it out, ``extra`` the bias [N] (tensor) or alpha; returns the N bf16 words."""
-    if (S["FORMAT"], S["SCALES"]) not in LAYOUTS:
-        raise ValueError(f"scaled_gemm: no layout {S['SCALES']!r} of {S['FORMAT']!r}")
-    K, N, G = S["K"], S["N"], S["G"]
+    """``ScaledMatmul_v1`` at the statics ``S`` (groups None) on one row: ``weight`` [width, depth] words, ``weight_scale`` as the Definition
+    lays it out, ``extra`` the bias [N] (tensor) or out_scale; returns the width bf16 words."""
+    if (S["format"], S["scales"]) not in LAYOUTS:
+        raise ValueError(f"scaled_gemm: no layout {S['scales']!r} of {S['format']!r}")
+    K, N, G = S["depth"], S["width"], S["group_size"]
     out = np.zeros(N, dtype=np.uint16)
     for n in range(N):
         sw = weight_scale
-        if S["SCALES"] == "channel":
+        if S["scales"] == "channel":
             sw = weight_scale[n]
-        elif S["SCALES"] == "block":
+        elif S["scales"] == "block":
             sw = weight_scale[n // G]
             assert len(weight_scale) == weight_blocks(N, G)
-        elif S["SCALES"] == "rows":
+        elif S["scales"] == "rows":
             sw = weight_scale[n][:K // G]
-        e = extra[n] if S["SCALES"] == "tensor" and S["BIAS"] else extra
+        e = extra[n] if S["scales"] == "tensor" and S["bias"] else extra
         out[n] = _column(S, x, x_scale, weight[n], sw, e)
     return out

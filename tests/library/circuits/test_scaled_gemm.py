@@ -19,7 +19,7 @@ from tests.library.circuits import lowering_compare as L
 OLD = Path(__file__).parents[3] / "library/circuits/op_circuits/registry"
 RNG = np.random.default_rng(11)
 HOPPER, BLACKWELL = BG.HopperE4m3QgmmaDot32, BG.BlackwellE4m3QmmaDot32
-NONE = dict(SWAP=None, BIAS=False)
+NONE = dict(scale_order=None, bias=False)
 
 
 def _pin(module: str, key: str) -> dict:
@@ -36,8 +36,8 @@ def _e4m3(shape) -> np.ndarray:
 
 
 def _operands(st: dict):
-    """x, x_scale, weight, weight_scale and the bias or alpha of one row at the statics ``st``."""
-    K, N, G, f, sc = st["K"], st["N"], st["G"], st["FORMAT"], st["SCALES"]
+    """x, x_scale, weight, weight_scale and the bias or out_scale of one row at the statics ``st``."""
+    K, N, G, f, sc = st["depth"], st["width"], st["group_size"], st["format"], st["scales"]
     if f == "nvfp4":
         x, w = RNG.integers(0, 16, K, dtype=np.uint8), RNG.integers(0, 16, (N, K), dtype=np.uint8)
         sx, sw = RNG.integers(0x30, 0x40, K // G, dtype=np.uint8), RNG.integers(0x30, 0x40, (N, K // G), dtype=np.uint8)
@@ -46,7 +46,7 @@ def _operands(st: dict):
         return RNG.integers(0, 256, K, dtype=np.uint8), _f32(()), RNG.integers(0, 256, (N, K), dtype=np.uint8), _f32(N), None
     x, w = _e4m3(K), _e4m3((N, K))
     if sc == "tensor":
-        return x, _f32(()), w, _f32(()), (_f32(N) >> 16).astype(np.uint16) if st["BIAS"] else None
+        return x, _f32(()), w, _f32(()), (_f32(N) >> 16).astype(np.uint16) if st["bias"] else None
     if f == "mxf8":
         nk = K // G
         sx = RNG.integers(120, 135, nk, dtype=np.uint8)
@@ -60,12 +60,12 @@ def _ints(a):
 
 
 CASES = {
-    "tensor_swap": dict(K=64, N=3, FORMAT="e4m3", G=None, SCALES="tensor", SWAP=True, DOT=HOPPER, BIAS=False),
-    "tensor_bias": dict(K=64, N=3, FORMAT="e4m3", G=None, SCALES="tensor", SWAP=False, DOT=BLACKWELL, BIAS=True),
-    "block": dict(K=64, N=3, FORMAT="e4m3", G=32, SCALES="block", DOT=HOPPER, **NONE),
-    "mxf8_rows": dict(K=256, N=2, FORMAT="mxf8", G=128, SCALES="rows", DOT=BG.E4m3Mxf8Dot32, **NONE),
-    "nvfp4": dict(K=64, N=2, FORMAT="nvfp4", G=16, SCALES="rows", DOT=BG.BlackwellNvf4OmmaDot64, **NONE),
-    "int8": dict(K=32, N=2, FORMAT="int8", G=None, SCALES="channel", DOT=BG.BlackwellS8ImmaDot32, **NONE),
+    "tensor_activation_first": dict(depth=64, width=3, format="e4m3", group_size=None, scales="tensor", scale_order="activation_first", step=HOPPER, bias=False),
+    "tensor_bias": dict(depth=64, width=3, format="e4m3", group_size=None, scales="tensor", scale_order="weight_first", step=BLACKWELL, bias=True),
+    "block": dict(depth=64, width=3, format="e4m3", group_size=32, scales="block", step=HOPPER, **NONE),
+    "mxf8_rows": dict(depth=256, width=2, format="mxf8", group_size=128, scales="rows", step=BG.E4m3Mxf8Dot32, **NONE),
+    "nvfp4": dict(depth=64, width=2, format="nvfp4", group_size=16, scales="rows", step=BG.BlackwellNvf4OmmaDot64, **NONE),
+    "int8": dict(depth=32, width=2, format="int8", group_size=None, scales="channel", step=BG.BlackwellS8ImmaDot32, **NONE),
 }
 
 
@@ -76,11 +76,11 @@ def _old(case: str, st: dict):
 
     from op_circuits.registry import deepgemm, fp8, nvfp4
 
-    K, N = st["K"], st["N"]
+    K, N = st["depth"], st["width"]
     return {
-        "tensor_swap": lambda: bind(fp8.ScaledMmFp8, K=K, N=N, BIAS=False),
+        "tensor_activation_first": lambda: bind(fp8.ScaledMmFp8, K=K, N=N, BIAS=False),
         "tensor_bias": lambda: bind(fp8.ScaledMmFp8NoSwap, K=K, N=N, BIAS=True, DOT=P.BlackwellE4m3QmmaDot32),
-        "block": lambda: bind(fp8.ScaledMmFp8BlockSharedScale, K=K, N=N, G=st["G"]),
+        "block": lambda: bind(fp8.ScaledMmFp8BlockSharedScale, K=K, N=N, G=st["group_size"]),
         "mxf8_rows": lambda: bind(deepgemm.ScaledMmMxf8Rows, K=K, N=N),
         "nvfp4": lambda: bind(nvfp4.ScaledMmNvfp4, K=K, N=N, DOT=P.BlackwellNvf4OmmaDot64),
         "int8": lambda: bind(GEMM.ScaledMmS8, K=K, N=N, DOT=P.BlackwellS8ImmaDot32),
@@ -101,7 +101,7 @@ def test_reference_is_the_replaced_word_definitions(case):
 def test_gates_are_the_reference(case):
     st = CASES[case]
     rows = [_operands(st) for _ in range(4)]
-    t = bind(S.ScaledGemm, H=None, **st)
+    t = bind(S.ScaledMatmul, groups=None, **st)
     ports = [np.stack([np.asarray(r[i]) for r in rows]) for i in range(5 if rows[0][4] is not None else 4)]
     got = evaluate_words(t, *ports)
     for j, r in enumerate(rows):
@@ -109,13 +109,13 @@ def test_gates_are_the_reference(case):
 
 
 @pytest.mark.parametrize("old,module,new", [
-    ("DotE4m3_v3{K=32}", "boolean_fp8", bind(S.ScaledGemmDot, K=32, DOT=HOPPER)),
+    ("DotE4m3_v3{K=32}", "boolean_fp8", bind(S.ScaledMatmulAccumulator, depth=32, step=HOPPER)),
     ("ScaledMmFp8_v2{K=32,N=2,BIAS=False}", "boolean_fp8",
-     bind(S.ScaledGemm, K=32, N=2, FORMAT="e4m3", G=None, SCALES="tensor", SWAP=True, DOT=HOPPER, BIAS=False, H=None)),
+     bind(S.ScaledMatmul, depth=32, width=2, format="e4m3", group_size=None, scales="tensor", scale_order="activation_first", step=HOPPER, bias=False, groups=None)),
     ("ScaledMmFp8BlockCoordinateGivenScale_v2{K=64,G=32}", "boolean_fp8",
-     bind(S.ScaledGemmColumn, K=64, FORMAT="e4m3", G=32, SCALES="block", DOT=HOPPER, **NONE)),
+     bind(S.ScaledMatmulElement, depth=64, format="e4m3", group_size=32, scales="block", step=HOPPER, **NONE)),
     ("ScaledMmFp8BlockSharedScale_v2{K=64,N=2,G=32}", "boolean_fp8",
-     bind(S.ScaledGemm, K=64, N=2, FORMAT="e4m3", G=32, SCALES="block", DOT=HOPPER, H=None, **NONE)),
+     bind(S.ScaledMatmul, depth=64, width=2, format="e4m3", group_size=32, scales="block", step=HOPPER, groups=None, **NONE)),
 ])
 def test_lowering_is_the_replaced_definitions(old, module, new):
     got = L.lower(new)
@@ -123,10 +123,10 @@ def test_lowering_is_the_replaced_definitions(old, module, new):
 
 
 def test_launch_rule():
-    assert S.launch("dynamic_flashinfer_deepgemm_blockscale_gemm", (9, 0), 6144, 4, tokens=31)["QUANTIZATION"] == "flashinfer"
-    assert S.launch("dynamic_flashinfer_deepgemm_blockscale_gemm", (9, 0), 6144, 4, tokens=32)["QUANTIZATION"] == "ue8m0"
-    assert S.launch("cutlass_scaled_mm", (9, 0), 1536, 2048)["SWAP"] is True
-    assert S.launch("cutlass_scaled_mm", (12, 0), 4096, 1280, bias=True)["DOT"] is BLACKWELL
+    assert S.launch("dynamic_flashinfer_deepgemm_blockscale_gemm", (9, 0), 6144, 4, tokens=31)["quantization"] == "flashinfer"
+    assert S.launch("dynamic_flashinfer_deepgemm_blockscale_gemm", (9, 0), 6144, 4, tokens=32)["quantization"] == "ue8m0"
+    assert S.launch("cutlass_scaled_mm", (9, 0), 1536, 2048)["scale_order"] == "activation_first"
+    assert S.launch("cutlass_scaled_mm", (12, 0), 4096, 1280, bias=True)["step"] is BLACKWELL
     for op in ("cutlass_scaled_mm_blockwise", "fp8_gemm_nt", "cutlass_scaled_fp4_mm", "int8_scaled_mm"):
         st = S.launch(op, (10, 0) if op == "fp8_gemm_nt" else (12, 0), 256, 4)
-        bind(S.ScaledGemm, H=None, **st).signature()
+        bind(S.ScaledMatmul, groups=None, **st).signature()
