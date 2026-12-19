@@ -343,13 +343,13 @@ def test_values_follow_the_definition_and_leave_out_registered_inputs() -> None:
     launches = p.launches[rank]
     k = max(i for i, x in enumerate(launches) if x.launch.signature.symbol.endswith("fused_moe_kernel"))
     memory = Memory(observed_, alignment)
-    inputs, outputs = application_values(applied(0, k), p, alignment, memory)
+    inputs, outputs = application_values(applied(0, k), p, alignment, memory, {})
     assert list(inputs) == ["x", "e", "g"] and list(outputs) == ["out"]
     assert inputs["x"].dtype == np.uint16 and inputs["e"].dtype == np.uint32 and len(inputs["e"]) == 2048
     assert memory.asked == [(k - 1, "result", True), (1, "topk_indices", True), (1, "topk_weights", True),
                             (k, "c_ptr", True)]
     with pytest.raises(Refused, match="values-unavailable"):
-        application_values(applied(1, k), p, alignment, memory)
+        application_values(applied(1, k), p, alignment, memory, {})
     whole = R(p, emits={0: (Output(call=CallId(step=0, rank=0, launch=k, call=0), port="out", rows=None,
                                    columns=None),)})
     with pytest.raises(Refused, match="values-unavailable: step 0: request 0's token is [0-9]+ words"):

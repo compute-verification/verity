@@ -25,7 +25,7 @@ from verity.commitments.periods import interface as I
 
 from ..advice import Boundary
 from ..errors import Refused
-from ..kernels.kernel import Argument, Call, Rows, Wired
+from ..kernels.kernel import Advice, Argument, Call, Rows, Wired
 from ..model.weights import Region
 from .plan import Advised, CallId, Carried, Constant, Output, Source, StepPlan, Tokens, Weights
 
@@ -68,14 +68,29 @@ class Held:
 
 
 @dataclass(frozen=True, kw_only=True)
+class Chosen:
+    """``count`` leaves of ``width`` bits, each ``leaf``: a run of an advised piece's canonical choice."""
+
+    leaf: int
+    width: int
+    count: int
+
+
+Canonical = Mapping[tuple[CallId, str, int], tuple[Chosen, ...]]
+"""The canonical advice of an epoch's plans: by call, input port and piece (its index among the port's sources), each
+advised piece's leaves that hold a `kernel.Advice`'s choice."""
+
+
+@dataclass(frozen=True, kw_only=True)
 class Emitted:
-    """The program function ``fn``, its parameters bound at registration ``registered``, the replay blocks and the
-    applications in the root's order."""
+    """The program function ``fn``, its parameters bound at registration ``registered``, the replay blocks, the
+    applications in the root's order and the canonical ``advice`` its advice inputs hold."""
 
     fn: SpecializedDefinition
     registered: tuple[str, ...]
     replay_blocks: tuple[ReplayBlock, ...]
     applications: tuple[Application, ...]
+    advice: Canonical = field(hash=False)
 
     @cached_property
     def program(self) -> Program:
@@ -141,8 +156,8 @@ def size(e: Emitted) -> tuple[int, int]:
 
 def prechecked(plans: Sequence[StepPlan]) -> Prechecked:
     """Each call's Definition held to the proof backend's precheck, which neither refuses nor changes the circuit."""
-    seen: dict[int, _Template] = {}
-    calls = Counter(_template(c, seen).tid for p in plans for launches in p.launches for x in launches for c in x.launch.calls)
+    seen: dict[int, Template] = {}
+    calls = Counter(template(c, seen).tid for p in plans for launches in p.launches for x in launches for c in x.launch.calls)
     templates = {t.tid: t for t in seen.values()}
     refused: Counter[str] = Counter()
     messages = {}
@@ -154,7 +169,7 @@ def prechecked(plans: Sequence[StepPlan]) -> Prechecked:
                       refused=dict(sorted(refused.items())), messages=messages)
 
 
-def _precheck(t: _Template) -> tuple[str, str] | None:
+def _precheck(t: Template) -> tuple[str, str] | None:
     """The condition the precheck refuses ``t`` on and its message. A Definition of more than 2^K_MAX bits in or out is
     refused on ``size`` by `proof_block_k_log` alone: the precheck counts a port's leaves one by one."""
     if max(sum(t.inputs), sum(t.outputs)) > 1 << I.K_MAX:
@@ -211,7 +226,7 @@ def applications(call: Call) -> int:
 
 
 @dataclass(frozen=True)
-class _Template:
+class Template:
     """A bound Definition: ``params`` its input ports and ``types`` their types, ``inputs`` and ``outputs`` its ports'
     bits; ``ret`` its return, ``outs`` each output's index by a record's field names and ``o<j>``, ``otypes`` and
     ``starts`` each output's type and first leaf in ``ret``; ``elements`` each output's leaf width (None where its
@@ -247,7 +262,7 @@ class _Template:
         return j, 0, self.outputs[j], self.elements[j]
 
 
-def _template(call: Call, seen: dict[int, _Template]) -> _Template:
+def template(call: Call, seen: dict[int, Template]) -> Template:
     """The template of ``call``'s bound Definition; `bind` returns one object a binding, which ``seen`` keeps alive."""
     fn = call.definition if isinstance(call.definition, PrimitiveDefinition) else \
         bind(cast(CompositeDefinition, call.definition), **call.statics)
@@ -257,7 +272,7 @@ def _template(call: Call, seen: dict[int, _Template]) -> _Template:
         out = tuple(f[1] if isinstance(f, tuple) else f for f in fields)
         names = {f"o{j}": j for j in range(len(out))} | {f[0]: j for j, f in enumerate(fields) if isinstance(f, tuple)}
         starts = field_starts(ret)[:-1] if isinstance(ret, RecordType) else (0,)
-        t = seen[id(fn)] = _Template(fn, descriptor_id(fn), tuple(p for p, _ in params), tuple(ty for _, ty in params),
+        t = seen[id(fn)] = Template(fn, descriptor_id(fn), tuple(p for p, _ in params), tuple(ty for _, ty in params),
                                      tuple(bits(ty) for _, ty in params), tuple(map(bits, out)), ret, names, out, starts,
                                      tuple(ty.homogeneous_width() for ty in out), tuple(map(_fields, out)))
     return t
@@ -380,13 +395,14 @@ class _Known:
 @dataclass(frozen=True)
 class _Rows:
     """``rows`` rows from row ``first`` of input slot ``slot`` in group ``group`` (of advice where None, its piece
-    ``piece``'s own rows), each as wide as the reading port leaves."""
+    ``piece``'s own rows, holding ``choice`` where it is canonical), each as wide as the reading port leaves."""
 
     slot: str | None
     group: Any
     first: int
     rows: int
     piece: int
+    choice: Advice | None = None
 
 
 _Unit = _Known | _Rows
@@ -398,7 +414,7 @@ class _App:
     ``ports[i][row]`` each port's units for each member (one where not mapped)."""
 
     cid: CallId
-    t: _Template
+    t: Template
     n: int
     block: int
     layer: int | None
@@ -448,7 +464,7 @@ _LAYER = re.compile(r"(?<![^./])layers\.(\d+)\.")
 class _Emitter:
     def __init__(self, plans: Sequence[StepPlan], regions: Mapping[str, Region], held: Held) -> None:
         self.plans, self.regions, self.held = {p.step: p for p in plans}, regions, held
-        self.templates: dict[int, _Template] = {}
+        self.templates: dict[int, Template] = {}
         self.apps: list[_App] = []
         self.at: dict[CallId, int] = {}
         self.registered: set[str] = set()
@@ -457,6 +473,7 @@ class _Emitter:
         self.extent: dict[str, dict[Any, int]] = {}
         self.positions: dict[tuple[int, int | None, str, int], list[int]] = {}
         self.emits: list[tuple[list[Unit], Type]] = []
+        self.advice: dict[tuple[CallId, str, int], list[Chosen]] = {}
 
     # -- the ports, as units ----------------------------------------------------------------------------------------
 
@@ -464,7 +481,7 @@ class _Emitter:
         plan = self.plans[at.step]
         planned = plan.launches[at.rank][at.launch]
         call, sources = planned.launch.calls[at.call], planned.sources[at.call]
-        t = _template(call, self.templates)
+        t = template(call, self.templates)
         where = f"step {at.step} rank {at.rank} launch {at.launch} call {at.call} {t.tid}"
         if set(sources) != set(t.params):
             raise Refused("circuit-malformed", f"{where}: sources for {sorted(sources)}, ports {sorted(t.params)}")
@@ -492,7 +509,7 @@ class _Emitter:
             else:
                 per = [[u for units in pieces for u in units]]
                 mapped.append(False)
-            app.ports.append([self.port(units, ty, size, f"{where} {name}", group) for units in per])
+            app.ports.append([self.port(units, ty, size, f"{where} {name}", group, (at, name)) for units in per])
         app.mapped = tuple(mapped)
 
     def emit(self, units: Sequence[_Unit], where: str) -> None:
@@ -513,9 +530,10 @@ class _Emitter:
                 types.append(_part(ty, first, count))
         self.emits.append((out, Tuple(*types)))
 
-    def port(self, units: Sequence[_Unit], ty: Type, size: int, where: str, group: Any) -> list[Unit]:
+    def port(self, units: Sequence[_Unit], ty: Type, size: int, where: str, group: Any, key: tuple[CallId, str]
+             ) -> list[Unit]:
         """``units`` as the leaves of a port of type ``ty`` (``size`` bits), each row of a slot as wide as the bits the
-        known rows leave."""
+        known rows leave; each canonical advised piece's leaves into ``advice`` under ``key`` and its index."""
         known = sum(u.bits for u in units if isinstance(u, _Known))
         unknown = sum(u.rows for u in units if isinstance(u, _Rows))
         width = 0
@@ -554,6 +572,12 @@ class _Emitter:
                 held = self.extent.setdefault(slot, {})
                 first = held.get(g, 0)
                 held[g] = first + n
+                if u.choice is not None:
+                    if not 0 <= u.choice.leaf < 1 << got[2]:
+                        raise Refused("circuit-malformed", f"{where}: advice of {got[2]}-bit leaves chosen as "
+                                                           f"{u.choice.leaf}")
+                    self.advice.setdefault((*key, u.piece), []).append(Chosen(leaf=u.choice.leaf, width=got[2],
+                                                                              count=got[1]))
             elif slot not in self.registered:
                 if self.rowbits.setdefault(slot, width) != width:
                     raise Refused("circuit-malformed", f"{where}: {slot} read in rows of {width} bits and of "
@@ -602,7 +626,7 @@ class _Emitter:
         if isinstance(piece, Constant):
             return [_Known(piece.bits, ((("c", piece.bits, w), 0, piece.bits, ()),)) for w in piece.words]
         if isinstance(piece, Advised):
-            return [_Rows(None, None, 0, piece.rows, k)]
+            return [_Rows(None, None, 0, piece.rows, k, piece.choice)]
         if isinstance(piece, Tokens):
             if piece.request not in self.held.prompts:
                 raise Refused("circuit-malformed", f"{where}: the prompt of request {piece.request}, which never arrived")
@@ -670,7 +694,7 @@ class _Emitter:
         if not 0 <= c.call < len(calls) or c not in self.at:
             raise Refused("circuit-malformed", f"{c} {piece.port}: no planned call before its reader")
         call = calls[c.call]
-        t = _template(call, self.templates)
+        t = template(call, self.templates)
         out = t.out(call, piece.port)
         if out is None:
             raise Refused("circuit-malformed", f"{c} {piece.port}: no output of {t.tid}")
@@ -742,7 +766,7 @@ class _Emitter:
             for m, path in enumerate(self.paths[a]):
                 out.append(Application(path, app.cid, m, app.block, app.t.tid))
         return Emitted(fn=fn, registered=tuple(n for n in names if n in self.registered), replay_blocks=blocks,
-                       applications=tuple(out))
+                       applications=tuple(out), advice={k: tuple(v) for k, v in self.advice.items()})
 
     def bases(self, name: str) -> dict[Any, int]:
         """Each group's first leaf in slot ``name``: the groups in step and layer order."""
@@ -1082,4 +1106,5 @@ def _order(g: Any) -> tuple:
 
 
 def _each_row(u: _Unit) -> list[_Unit]:
-    return [u] if isinstance(u, _Known) else [_Rows(u.slot, u.group, u.first + i, 1, u.piece) for i in range(u.rows)]
+    return [u] if isinstance(u, _Known) else [_Rows(u.slot, u.group, u.first + i, 1, u.piece, u.choice)
+                                              for i in range(u.rows)]

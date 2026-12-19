@@ -244,7 +244,7 @@ class Epoch:
             if (diverged := _tokens(self, plan, engine)) is not None:
                 raise Refused("replay-diverged", diverged)
             for i, held in steps.get(plan.step, ()):
-                out[i] = application_values(held, plan, alignments[held.call.rank], engine)
+                out[i] = application_values(held, plan, alignments[held.call.rank], engine, self._closed.advice)
         return out
 
     def _kv(self, layout: Layout, boundary: int) -> dict[str, np.ndarray]:

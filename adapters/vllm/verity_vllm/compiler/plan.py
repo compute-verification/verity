@@ -13,8 +13,8 @@ from ..advice import Arrive, Sampling, Span, Step
 from ..configuration import Configuration
 from ..errors import Refused
 from ..kernels.dispatch import Choice, OperationKey, NoKernel
-from ..kernels.kernel import (Argument, Call, Columns, Kernel, Launch, Operand, Parameter, Rows, Invocation, Wired, layouts,
-                              pins, shifted)
+from ..kernels.kernel import (Advice, Argument, Call, Columns, Kernel, Launch, Operand, Parameter, Place, Rows, Invocation,
+                              Wired, layouts, pins, shifted)
 from ..model.describe import Describer, Model
 from ..model.weights import F32_BLOCKS, Region, ScaleLayout, BlockRegions, parameter, regions
 from ..pins import Pin
@@ -88,10 +88,12 @@ class Constant:
 
 @dataclass(frozen=True, kw_only=True)
 class Advised:
-    """``rows`` rows no operation computed, which hold what the engine left there (a launch's padding): advice at the
-    reading port's row width."""
+    """``rows`` rows no operation computed: advice at the reading port's row width. Without a ``choice``, what the
+    engine left there (a launch's padding), read where it is stored; with one, rows the engine keeps nowhere, which hold
+    its canonical choice."""
 
     rows: int
+    choice: Advice | None = None
 
 
 Source = Output | Weights | Tokens | Carried | Constant | Advised
@@ -507,15 +509,16 @@ class RankPlanner:
                                             layer=run[0].layer, sources=tuple(sources)))
             env.update(written)
 
-    def source(self, run: Sequence[Op], call: Call, arg: Argument | Wired, env: Mapping[str, PassValue], rows: Sequence[LaunchRow],
+    def source(self, run: Sequence[Op], call: Call, arg: Place, env: Mapping[str, PassValue], rows: Sequence[LaunchRow],
                base: int) -> tuple[Source, ...]:
         if isinstance(arg, Wired):
             return (*(Output(call=CallId(step=self.step, rank=self.rank, launch=base + arg.launch, call=k), port=arg.port,
-                             rows=None, columns=None) for k in arg.calls), *((Advised(rows=1),) if arg.rest else ()))
-        op = _part(run, arg)
+                             rows=None, columns=None) for k in arg.calls),
+                    *((Advised(rows=1, choice=arg.rest),) if arg.rest is not None else ()))
         span = call.rows if call.rows is not None else range(len(rows))
-        if arg.stale:
-            return (Advised(rows=len(span)),)
+        if isinstance(arg, Advice):
+            return (Advised(rows=len(span), choice=arg),)
+        op = _part(run, arg)
         if isinstance(arg.holds, Parameter):
             name = f"{op.module}.{arg.holds.name}"
             if name not in self.regions:
@@ -629,8 +632,8 @@ def _merge(pieces: Sequence[Source]) -> list[Source]:
             out[-1] = replace(y, rows=Slice(start=y.rows.start, stop=x.rows.stop))
         elif isinstance(x, Constant) and isinstance(y, Constant) and x.bits == y.bits:
             out[-1] = replace(y, words=y.words + x.words)
-        elif isinstance(x, Advised) and isinstance(y, Advised):
-            out[-1] = Advised(rows=y.rows + x.rows)
+        elif isinstance(x, Advised) and isinstance(y, Advised) and x.choice == y.choice:
+            out[-1] = replace(y, rows=y.rows + x.rows)
         else:
             out.append(x)
     return out

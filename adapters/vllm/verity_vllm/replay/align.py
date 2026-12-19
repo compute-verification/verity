@@ -18,9 +18,9 @@ from typing import Protocol
 
 import numpy as np
 
-from ..compiler.plan import CallId, Output, Planned, Source, StepPlan, Weights
+from ..compiler.plan import Advised, CallId, Output, Planned, Source, StepPlan, Weights
 from ..errors import Refused, where
-from ..kernels.kernel import Argument, Columns, Entry, Paged, Rows, ViewRule, Window
+from ..kernels.kernel import Argument, Columns, Entry, Paged, Rows, ViewRule, Window, Wired
 from .torch_ops import ALLOCATIONS, COPIES, FILLS, METADATA, VIEWS
 
 
@@ -211,8 +211,10 @@ def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, launched: Launche
                     held = log if place.launch in (None, k) else log[:mark]
                     _hold(_place(place, call.rows, there, at_slots, repeat=False), pieces, plan, rank, held, ports)
                     views[port] = _place(place, call.rows, there, at_slots, repeat=True)
-                else:
+                elif isinstance(place, Wired):
                     views[port] = _wired(pieces, plan, rank, ports)
+                else:
+                    views[port] = ()
         for port, place in call.outputs.items():
             with where(f"call {c} port {port}"):
                 there, at_slots, _ = launched(k if place.launch is None else place.launch)
@@ -365,9 +367,11 @@ def _columns(s: Storage, cut: Columns | None) -> Storage:
 
 def _wired(pieces: tuple[Source, ...], plan: StepPlan, rank: int,
            ports: Mapping[CallId, Mapping[str, tuple[Storage, ...]]]) -> tuple[Storage, ...]:
-    if not pieces or not all(_local(p, plan, rank) for p in pieces):
+    """A wired port's storages: its writers', in order, past which its rest is advice."""
+    written = tuple(p for p in pieces if not isinstance(p, Advised))
+    if not written or not all(_local(p, plan, rank) for p in written):
         raise Refused("launch-diverged", "a wired port reads no output of this step and rank")
-    return tuple(s for s, _ in _expected(pieces, ports))
+    return tuple(s for s, _ in _expected(written, ports))
 
 
 def _hold(views: tuple[Storage, ...], pieces: tuple[Source, ...], plan: StepPlan, rank: int, log: list[_Write],

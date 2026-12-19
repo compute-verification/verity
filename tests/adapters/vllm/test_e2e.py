@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -21,9 +22,13 @@ import pytest
 import torch
 
 from verity.circuits import Array, Value, bind, composite
-from verity.circuits.defs import catalog_package
+from verity.circuits.boolean import BIT
+from verity.circuits.boolean.forms import NOT, const_bits, mux, or_reduce
+from verity.circuits.boolean.trace import definition
+from verity.circuits.defs import catalog_package, primitive
 from verity.circuits.evaluation.reference import evaluate
 from verity.circuits.ops.argmax import U16Add
+from verity.circuits.ops.prims import const
 from verity.circuits.refs import array_of, record_of
 from verity.circuits.types import RecordType, field_types
 
@@ -38,7 +43,7 @@ from verity_vllm.configuration import Configuration, read
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT, Extensions
 from verity_vllm.kernels import dispatch as D
-from verity_vllm.kernels.kernel import (Argument, Call, Entry, Launch, Operand, CallRows, Parameter, Rows, Invocation,
+from verity_vllm.kernels.kernel import (Advice, Argument, Call, Entry, Launch, Operand, CallRows, Parameter, Rows, Invocation,
                                          Paged, Signature, SingleLaunch, ViewRule, Window, Wired, layer,
                                          tokens)
 from verity_vllm.kernels.sampling import GumbelSample, Stage, Verify
@@ -87,6 +92,60 @@ def Toy(B: Any, S: Any, *xs: Any) -> Any:
             out.append(array_of(words))
         made[name] = array_of(out)
     return next(iter(made.values())) if len(made) == 1 else record_of(**made)
+
+
+@primitive("ToyU16Eq", 1, [("a", U16), ("b", U16)], U16)
+def ToyU16Eq(a: int, b: int) -> int:
+    return int(a == b)
+
+
+@primitive("ToyU16And", 1, [("a", U16), ("b", U16)], U16)
+def ToyU16And(a: int, b: int) -> int:
+    return a & b
+
+
+@primitive("ToyU16Live", 1, [("live", U16), ("x", U16)], U16)
+def ToyU16Live(live: int, x: int) -> int:
+    """``x`` where ``live``, else every bit set."""
+    return x if live else 0xFFFF
+
+
+BITS = Array(16, BIT)
+definition("ToyU16Eq", 2, lambda C, a, b: [NOT(or_reduce(C, [x ^ y for x, y in zip(a, b, strict=True)])),
+                                           *const_bits(0, 15)], (("a", BITS), ("b", BITS)), BITS, word=ToyU16Eq)
+definition("ToyU16And", 2, lambda C, a, b: [C.AND(x, y) for x, y in zip(a, b, strict=True)], (("a", BITS), ("b", BITS)),
+           BITS, word=ToyU16And)
+definition("ToyU16Live", 2, lambda C, live, x: mux(C, or_reduce(C, live), list(x), const_bits(0xFFFF, 16)),
+           (("live", BITS), ("x", BITS)), BITS, word=ToyU16Live)
+"""The toy acceptance's words on bits, which the Program's Boolean map reads."""
+
+
+def _accept_signature(S: Any) -> Any:
+    return ((("cand", _port(S.K, 1)), ("argmax", _port(S.K + 1, 1))),
+            RecordType(("verdict", _port(S.K, 1)), ("accepted", _port(1, 1)), ("appended", _port(S.K + 1, 1))))
+
+
+@composite("ToyAccept", 1, ["K"], _accept_signature)
+def ToyAccept(B: Any, S: Any, cand: Any, argmax: Any) -> Any:
+    """`spec.Accept` on the toy's tokens: draft ``p`` is accepted while it and every draft before it is its row's
+    token; ``appended`` is each row's token up to the first rejection and the one after it, then every bit set."""
+    live = B.call(const(16, 1))
+    verdict, appended = [], [B.call(ToyU16Live, live, argmax[0][0])]
+    for p in range(S.K):
+        live = B.call(ToyU16And, live, B.call(ToyU16Eq, cand[p][0], argmax[p][0]))
+        verdict.append(live)
+        appended.append(B.call(ToyU16Live, live, argmax[p + 1][0]))
+    accepted = verdict[0]
+    for v in verdict[1:]:
+        accepted = B.call(U16Add, accepted, v)
+    return record_of(verdict=array_of([array_of([v]) for v in verdict]), accepted=array_of([array_of([accepted])]),
+                     appended=array_of([array_of([a]) for a in appended]))
+
+
+@composite("ToyZero", 1, ["V"], lambda S: ((("logits", _port(1, S.V)),), _port(1, 1)))
+def ToyZero(B: Any, S: Any, logits: Any) -> Any:
+    """A selection that takes token 0 whatever the logits: every draft of a drafter that repeats it is accepted."""
+    return array_of([array_of([B.call(const(16, 0))])])
 
 
 # ---- the toy kernels: what each launch reads, as (argument, operand or parameter, rows of the port, width) ----------
@@ -222,12 +281,11 @@ def kernels(plain: bool) -> dict[tuple[str, str], Any]:
 SELECT = Stage(definition=Toy, statics=lambda n, m: {"OP": "select", "IN": (("logits", n, m.vocab),),
                                                      "OUT": (("token", n, 1),)})
 """The toy's token of a logits row: its first word, which `Machine` takes for the row's argmax."""
-ACCEPT = Stage(definition=Toy, statics=lambda k, m: {
-    "OP": "accept", "IN": (("cand", k, 1), ("argmax", k + 1, 1)),
-    "OUT": (("verdict", k, 1), ("accepted", 1, 1), ("appended", k + 1, 1))})
+ACCEPT = Stage(definition=ToyAccept, statics=lambda k, m: {"K": k})
 GREEDY = GumbelSample(select=SELECT, bits=None)
 VERIFY = Verify(select=SELECT, accept=ACCEPT, bits=None)
 """The toy's samplers: V2's launches, with the toy's selection and acceptance; the toy's words are its tokens."""
+ZERO = Stage(definition=ToyZero, statics=lambda n, m: {"V": m.vocab})
 DEAD = 0xBEEF
 """What a slot of ``sampled`` the rejection sampler leaves unwritten holds in `Machine`."""
 
@@ -419,7 +477,8 @@ class Machine:
 
     def v2(self, plan: StepPlan, rank: int, k0: int) -> None:
         """V2's sampler or rejection sampler, whatever the plan names, at the run of launches of one operation from
-        ``k0``: the token of a row is its logits' first word; a request's drafts are accepted while each is its row's
+        ``k0``: the token of a row is its selection's Definition applied to its logits (a call over every row: their
+        first word); a request's drafts are accepted while each is its row's
         token; every planned output of the operation's tokens is set to the tokens at its rows."""
         launches = plan.launches[rank]
         op = launches[k0].operation
@@ -435,7 +494,9 @@ class Machine:
         pieces = tuple(x for k, c, _, port, _ in selects for x in launches[k].sources[c][port])
         rows = sum(len(call.rows or ()) for _, _, call, _, _ in selects)
         logits = self.argument(plan, rank, selects[0][4], pieces, (rows, model.vocab))
-        token = [int(w) for w in self.view(logits)[:, 0]]
+        select = bind(selects[0][2].definition, **selects[0][2].statics)
+        token = [int(evaluate(select, [int(w) for w in row])[0]) if selects[0][2].per_row else int(row[0])
+                 for row in self.view(logits)]
         spans = [call.rows or range(0) for _, _, call, _, _ in selects] if op == "accept" else \
             [range(i, i + 1) for i in range(rows)]
         drafts = self.drafts
@@ -505,9 +566,11 @@ class Machine:
             flat: list[int] = []
             for port, _ in fn.signature()[0]:
                 place, pieces = call.inputs[port], planned.sources[c][port]
-                if isinstance(place, Wired):
-                    (piece,) = pieces
-                    flat += [int(w) for w in self.view(self.outputs[piece.call][piece.port]).ravel()]
+                if isinstance(place, (Wired, Advice)):
+                    got = [int(w) for p in pieces if isinstance(p, Output) for w in
+                           self.view(self.outputs[p.call][p.port]).ravel()]
+                    choice = place if isinstance(place, Advice) else place.rest
+                    flat += got + [0 if choice is None else choice.leaf] * (math.prod(dims[port]) - len(got))
                 elif isinstance(place.view, Paged):
                     args[place.argument] = s = self.keys[rank][planned.layer]
                     args["block_table"] = self.tensor(np.asarray(self.tables, np.uint16))
@@ -974,10 +1037,12 @@ def adapter(tmp_path: Path, world: int, x: Extensions, second: list[Second] | No
     return c, M.Adapter(c, tmp_path / "store", checkpoint, engine, advice_bits=1 << 20, extensions=x)
 
 
-def run(tmp_path: Path, end: bool = True, world: int = 1) -> Run:
-    """The plain toy at ``world`` ranks served for one epoch through the real recorder; ``end``: and ended."""
+def run(tmp_path: Path, end: bool = True, world: int = 1, x: Extensions | None = None) -> Run:
+    """The plain toy at ``world`` ranks, its registries ``x``, served for one epoch through the real recorder; ``end``:
+    and ended."""
+    x = extensions(True) if x is None else x
     second: list[Second] = []
-    c, a = adapter(tmp_path, world, extensions(True), second)
+    c, a = adapter(tmp_path, world, x, second)
     epoch = a.begin_epoch()
 
     def stopped() -> None:
@@ -985,7 +1050,7 @@ def run(tmp_path: Path, end: bool = True, world: int = 1) -> Run:
             epoch.end_epoch()
         assert e.value.reason == "epoch-open" and "not closed it yet" in e.value.detail
 
-    vllm = serve(tmp_path, c, extensions(True), stopped)
+    vllm = serve(tmp_path, c, x, stopped)
     if end:
         epoch.end_epoch()
     return Run(adapter=a, epoch=epoch, vllm=vllm, second=second)
@@ -1038,6 +1103,68 @@ def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, world:
     assert epoch.advice.exists() and epoch._compiler.emitted() is e
     with pytest.raises(Refused, match="released"):
         epoch.materialize_io(blocks[:1])
+
+
+PAD = 3
+"""The advice words a row of `Advising`'s first launch reads, and its second reads past the first's output."""
+
+
+@dataclass(frozen=True)
+class Advising:
+    """The activation in two launches, each reading advice: the first a port of its own beside its input, the second
+    the first's output and, past it, the rest of its port."""
+
+    def launches(self, shape: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
+        n, (w_in, w_out) = _n(shape), shape.features
+        pad = Call(definition=Toy, statics={"OP": "pad", "IN": (("x", n, w_in), ("pad", n, PAD)), "OUT": (("y", n, w_out),)},
+                   inputs={"x": _o("input", "x"), "pad": Advice()}, outputs={"y": _o("padded", "padded")},
+                   rows=range(n), per_row=False)
+        rest = Call(definition=Toy, statics={"OP": "rest", "IN": (("y", 1, n * w_out + PAD),), "OUT": (("y", n, w_out),)},
+                    inputs={"y": Wired(launch=0, calls=(0,), port="y", rest=Advice())}, outputs={"y": _o("result", "y")},
+                    rows=range(n), per_row=False)
+        return Launch(signature=_sig("pad"), calls=(pad,)), Launch(signature=_sig("rest"), calls=(rest,))
+
+
+def test_advice_is_the_epochs_canonical_choice_charged_and_supplied_to_the_block_that_reads_it(tmp_path: Path) -> None:
+    """An advice port and the rest of a wired port past its writer's output are the epoch's canonical advice, zeros,
+    whose bits count against the cap with the records'; the replay supplies those leaves to the blocks that read them,
+    whose Definitions applied to them give their outputs."""
+    from verity_vllm.compiler.circuit import Chosen
+    from verity_vllm.compiler.epoch import Compiler
+
+    x = extensions(True).with_(choices=(D.Choice(architecture=ARCH, mode=D.DEFAULT, ops=(("activation", "silu_and_mul"),),
+                                                 kernel=Advising(), evidence=()),))
+    r = run(tmp_path, x=x)
+    e = r.epoch._compiler.emitted()
+    pads = {k: v for k, v in e.advice.items() if k[1] == "pad"}
+    rests = {k: v for k, v in e.advice.items() if k[1] == "y"}
+    assert len(pads) == len(rests) == 4 and set(e.advice) == set(pads) | set(rests)
+    assert {k[2] for k in pads} == {0} and {k[2] for k in rests} == {1}
+    tokens = {k[0]: len(_call_of(r, k[0]).rows or ()) for k in pads}
+    assert all(v == (Chosen(leaf=0, width=16, count=tokens[k[0]] * PAD),) for k, v in pads.items())
+    assert all(v == (Chosen(leaf=0, width=16, count=PAD),) for v in rests.values())
+    values = r.epoch.materialize_io(r.epoch.blocks)
+    assert wired(e, values, sources(r, e), fn_of(r.epoch)) > len(e.applications)
+    read = [a for a in e.applications if (a.call, "pad", 0) in e.advice or (a.call, "y", 1) in e.advice]
+    assert len(read) == 8
+    for a in read:
+        ins = values[a][0]
+        assert ins["pad"].tolist() == [0] * tokens[a.call] * PAD if "pad" in ins else ins["y"][-PAD:].tolist() == [0] * PAD
+    records = r.epoch.advice.read_bytes().splitlines(keepends=True)
+    charged = 8 * sum(map(len, records[1:])) + sum(c.width * c.count for v in e.advice.values() for c in v)
+    for cap in (charged - 1, charged):
+        compiler = Compiler(r.epoch._compiler._dispatch, (), cap)
+        for line in records:
+            compiler.feed(parse(line))
+        if cap < charged:
+            with pytest.raises(Refused, match=f"advice-too-long: {charged} bits of advice with its canonical choices"):
+                compiler.emitted()
+        else:
+            assert compiler.emitted().advice == e.advice
+
+
+def _call_of(r: Run, cid: CallId) -> Call:
+    return r.epoch._compiler.plan(cid.step).launches[cid.rank][cid.launch].launch.calls[cid.call]
 
 
 def test_an_epoch_serving_has_not_opened_does_not_end(tmp_path: Path) -> None:
@@ -1596,19 +1723,57 @@ def test_a_moment_the_replay_did_not_keep_is_refused(tmp_path: Path, monkeypatch
     assert f"rank {rank}: argument {argument} of launch {launch} at its start was not kept" in e.value.detail
 
 
-def verifying(tmp_path: Path, accept: Any) -> tuple[StepPlan, Machine, Any, Any, list[StepPlan]]:
+@dataclass
+class Verifying:
+    """An epoch verifying drafts on the simulated vLLM, as it left each step: the plans, the machine, the dispatch, the
+    registered weights, the prompts, and each step's launches and moments on its one rank."""
+
+    plans: list[StepPlan]
+    machine: Machine
+    dispatch: Any
+    regions: dict[str, np.ndarray]
+    prompts: dict[int, list[int]]
+    steps: list[tuple[list[Observed], dict[Moment, np.ndarray]]]
+
+    def reader(self, step: int) -> Any:
+        moments = self.steps[step][1]
+        return NS(read=lambda rank, launch, argument, end: moments[launch, argument, end])
+
+    def circuit(self) -> Emitted:
+        held = CC.Held(prompts={r: len(p) for r, p in self.prompts.items()}, before=frozenset(self.prompts), written={})
+        return CC.circuit(self.plans, [Boundary(boundary=0, before_step=0)], self.dispatch.registered, held)
+
+    def bound(self, a: Application) -> Any:
+        c = a.call
+        call = self.plans[c.step].launches[c.rank][c.launch].launch.calls[c.call]
+        return bind(call.definition, **call.statics)
+
+    def supplied(self, e: Emitted) -> dict[Application, Any]:
+        """Every application of ``e``, its values as `Epoch.materialize_io` supplies them."""
+        from verity_vllm.replay.align import align
+        from verity_vllm.replay.values import application_values
+
+        out = {}
+        for step, plan in enumerate(self.plans):
+            aligned = align(plan, 0, self.steps[step][0], self.reader(step))
+            out |= {a: application_values(a, plan, aligned, self.reader(step), e.advice) for a in e.applications
+                    if a.call.step == step}
+        return out
+
+
+def verifying(tmp_path: Path, accept: Any, sample: Any = GREEDY) -> Verifying:
     """A prefill step, then one verifying two drafts a request (each the token sampled, repeated), the target's sampler
-    the toy's and its rejection sampler ``accept``, on the simulated vLLM, which launches V2's sampler and rejection
-    sampler: the verifying step's plan, the machine, its moments' reader, the dispatch and both steps' plans. Every
-    launch of the prefill aligns."""
+    ``sample`` and its rejection sampler ``accept``, on the simulated vLLM, which launches V2's sampler and rejection
+    sampler. Every launch of the prefill aligns."""
     from test_plan import Repeat
     from verity_vllm.configuration import Drafting
     from verity_vllm.replay.align import align
 
     c, _ = configuration(tmp_path, 1)
     c = replace(c, drafting=Drafting(method="repeat", tokens=2))
-    x = extensions(True).with_(choices=(D.Choice(architecture=ARCH, mode=D.DEFAULT, ops=(("accept", "greedy"),),
-                                                 kernel=accept, evidence=()),), drafters={"repeat": Repeat()})
+    x = extensions(True).with_(choices=tuple(D.Choice(architecture=ARCH, mode=D.DEFAULT, ops=((op, "greedy"),), kernel=k,
+                                                      evidence=()) for op, k in (("sample", sample), ("accept", accept))),
+                               drafters={"repeat": Repeat()})
     d = x.resolve(c, config_json(1))
     regions = {r.name: weights(r.name, r.leaves) for r in d.registered}
     prompts = {0: [5, 6], 1: [9, 3]}
@@ -1616,65 +1781,89 @@ def verifying(tmp_path: Path, accept: Any) -> tuple[StepPlan, Machine, Any, Any,
     kv = [torch.zeros((BLOCKS, a.kv_heads * ENGINE["block_size"] * 2 * a.head_dim * 2), dtype=torch.uint8)]
     machine = Machine(d.models, regions, prompts, kv, drafts=2)
     requests = {r: Arrive(request=r, before_step=0, prompt_tokens=2, sampling=Sampling.GREEDY, seed=None) for r in prompts}
-    reader = NS(read=lambda rank, launch, argument, end: machine.moments[rank][launch, argument, end])
-    carry, plans = EMPTY, []
+    carry, plans, steps = EMPTY, [], []
     for step, start, length in ((0, 0, 2), (1, 2, 3)):
         spans = tuple(Span(request=r, start=start, length=length) for r in prompts)
         plan, carry = plan_step(d, requests, Step(step=step, spans=spans, cached={}, preempted=(), launch_tokens=4 + step * 2,
                                                   accepted={r: 0 for r in prompts} if step else {}), 0, carry)
         plans.append(plan)
         machine.run(plan, [(s.request, s.start + i) for s in spans for i in range(s.length)], [[1], [2]])
-        if not step:
-            assert len(align(plan, 0, machine.observed[0], reader).observed) == len(plan.launches[0])
-    return plan, machine, reader, d, plans
+        steps.append((machine.observed[0], machine.moments[0]))
+    v = Verifying(plans=plans, machine=machine, dispatch=d, regions=regions, prompts=prompts, steps=steps)
+    assert len(align(plans[0], 0, steps[0][0], v.reader(0)).observed) == len(plans[0].launches[0])
+    return v
 
 
-def test_both_samplers_align_as_v2_launches_them_and_read_only_what_the_engine_wrote(tmp_path: Path) -> None:
-    """Every launch of a step verifying drafts aligns (`verifying`). Of the rejection sampler, each row's token up to a
-    request's first rejected draft is read where the insertion leaves it and is its selection's output, a row past it
-    and the acceptance (whose verdict the engine keeps nowhere) are refused ``values-unavailable``, and the step emits
-    the tokens read."""
+def _launch(plan: StepPlan, symbol: str) -> int:
+    return next(k for k, p in enumerate(plan.launches[0]) if p.launch.signature.symbol.endswith(symbol))
+
+
+def test_both_samplers_align_as_v2_launches_them_and_emit_what_the_engine_wrote(tmp_path: Path) -> None:
+    """Every launch of a step verifying drafts aligns (`verifying`), in V2's order, and the step emits each request's
+    tokens up to the first rejected draft, as the insertion leaves them."""
     from verity_vllm.replay.align import align
-    from verity_vllm.replay.values import application_values, emitted
+    from verity_vllm.replay.values import emitted
 
-    plan, machine, reader, _, _ = verifying(tmp_path, VERIFY)
-    aligned = align(plan, 0, machine.observed[0], reader)
-    assert len(aligned.observed) == len(plan.launches[0])
+    v = verifying(tmp_path, VERIFY)
+    plan, reader = v.plans[1], v.reader(1)
+    assert len(align(plan, 0, v.steps[1][0], reader).observed) == len(plan.launches[0])
     rejection = [k for k, p in enumerate(plan.launches[0]) if p.operation == "accept"]
     assert [plan.launches[0][k].launch.signature.symbol.rsplit(".", 1)[-1] for k in rejection] == [
         "Tensor", "Tensor", "Tensor", "_compute_local_logits_stats_kernel", "_rejection_kernel", "_resample_kernel",
         "_insert_resampled_kernel", "_get_num_sampled_and_rejected_kernel"]
-    insert, counts = rejection[-2], rejection[-1]
-    live = machine.moments[0][insert, "num_sampled_ptr", True]
-    read = 0
-    for c_, call in enumerate(plan.launches[0][insert].launch.calls):
-        token = machine.view(machine.outputs[CallId(step=1, rank=0, launch=insert, call=c_)]["token"]).ravel()
-        for i in range(len(call.rows or ())):
-            one = Application((), CallId(step=1, rank=0, launch=insert, call=c_), i, 0, "")
-            if i < live[c_]:
-                ins, outs = application_values(one, plan, aligned, reader)
-                assert outs["token"].tolist() == [int(ins["logits"].ravel()[0])] == [int(token[i])]
-                read += 1
-            else:
-                with pytest.raises(Refused, match="values-unavailable: .*port token: rows .* past the counts"):
-                    application_values(one, plan, aligned, reader)
-        assert emitted(plan, c_, reader) == tuple(int(t) for t in token[:live[c_]])
-    assert read == sum(live)
-    for c_ in range(len(plan.launches[0][counts].launch.calls)):
-        one = Application((), CallId(step=1, rank=0, launch=counts, call=c_), 0, 0, "")
-        with pytest.raises(Refused, match="values-unavailable"):
-            application_values(one, plan, aligned, reader)
+    insert = rejection[-2]
+    live, sampled = (v.steps[1][1][insert, a, True] for a in ("num_sampled_ptr", "sampled_ptr"))
+    for r in range(len(plan.launches[0][insert].launch.calls)):
+        assert emitted(plan, r, reader) == tuple(int(t) for t in sampled[r, :live[r]])
+
+
+@pytest.mark.parametrize("sample, verify, accepted", [
+    (GREEDY, VERIFY, 0),
+    (GumbelSample(select=ZERO, bits=None), Verify(select=ZERO, accept=ACCEPT, bits=None), 2)],
+    ids=["first-draft-rejected", "every-draft-accepted"])
+def test_every_application_of_a_verifying_epoch_is_supplied(tmp_path: Path, sample: Any, verify: Any,
+                                                            accepted: int) -> None:
+    """Every application of an epoch verifying drafts is supplied, each acceptance and each row's selection among
+    them: what the engine wrote is read, and what it keeps no copy of (the verdict, a row past the counts, `appended`
+    past the first rejection) is its Definition applied to its inputs, which the Program's wiring carries into its
+    readers. With every draft accepted, the bonus row's token is the insertion's and the acceptance reads every row."""
+    v = verifying(tmp_path, verify, sample)
+    insert = _launch(v.plans[1], "_insert_resampled_kernel")
+    moments = v.steps[1][1]
+    assert moments[insert, "num_sampled_ptr", True].tolist() == [accepted + 1] * 2
+    e = v.circuit()
+    values = v.supplied(e)
+    assert set(values) == set(e.applications)
+    r = NS(vllm=NS(regions=v.regions, prompts=v.prompts))
+    assert wired(e, values, sources(r, e), v.bound) > len(e.applications)  # type: ignore[arg-type]
+    accepts = [a for a in e.applications if a.definition.startswith("ToyAccept")]
+    assert len(accepts) == 2 and all(values[a][1]["accepted"].tolist() == [accepted] for a in accepts)
+    past = [a for a in e.applications if (a.call.step, a.call.launch) == (1, insert) and a.row > accepted]
+    assert len(past) == 2 * (2 - accepted)
+    for a in past:
+        assert moments[insert, "sampled_ptr", True][a.call.call, a.row] == DEAD != values[a][1]["token"][0]
+
+
+def test_a_stored_output_that_disagrees_with_its_definition_is_read_not_computed(tmp_path: Path) -> None:
+    """A row's token the engine wrote is read from the engine, never computed: one that is not its selection's
+    output reaches the block as the engine wrote it, for the check to find."""
+    v = verifying(tmp_path, VERIFY)
+    insert = _launch(v.plans[1], "_insert_resampled_kernel")
+    v.steps[1][1][insert, "sampled_ptr", True][0, 0] ^= 1
+    e = v.circuit()
+    one = next(a for a in e.applications if (a.call.step, a.call.launch, a.call.call, a.row) == (1, insert, 0, 0))
+    ins, outs = v.supplied(e)[one]
+    assert outs["token"].tolist() == [int(v.steps[1][1][insert, "sampled_ptr", True][0, 0])]
+    assert outs["token"].tolist() != list(evaluate(v.bound(one), [int(w) for w in ins["logits"]]))
 
 
 def test_the_acceptance_reads_each_rows_selection_in_the_program(tmp_path: Path) -> None:
     """In the verifying step's Program, the selection over a request's rows is an application a row, and the
     acceptance's ``argmax`` reads those applications' tokens, each row's selection in row order."""
-    _, _, _, d, plans = verifying(tmp_path, VERIFY)
-    held = CC.Held(prompts={0: 2, 1: 2}, before=frozenset({0, 1}), written={})
-    e = CC.circuit(plans, [Boundary(boundary=0, before_step=0)], d.registered, held)
+    e = verifying(tmp_path, VERIFY).circuit()
     w = Wiring(e)
     selects = {a.path: a for a in e.applications if '"select"' in a.definition}
-    accepts = [a for a in e.applications if '"accept"' in a.definition]
+    accepts = [a for a in e.applications if a.definition.startswith("ToyAccept")]
     assert accepts and {a.row for a in selects.values()} >= {0, 1, 2}
     for a in accepts:
         port = [n for n, _ in w.scope(a.path).spec.body.params].index("argmax")
@@ -1688,7 +1877,8 @@ def test_a_rejection_sampler_planned_as_one_launch_diverges_at_v2s_first(tmp_pat
     one = single_launch("accept", {"logits": (_o("target_logits", "logits"), lambda s, m: (_n(s), m.vocab)),
                                    "drafts": (_o("draft_sampled", "drafts"), lambda s, m: (_n(s), 1))},
                         {"tokens": (_o("sampled", "tokens"), lambda s, m: (_n(s), 1))})
-    plan, machine, reader, _, _ = verifying(tmp_path, one)
+    v = verifying(tmp_path, one)
+    plan = v.plans[1]
     at = [p.operation for p in plan.launches[0]].index("accept")
     with pytest.raises(Refused, match=f"launch-diverged: step 1 rank 0 launch {at}: symbol 'aten.index.Tensor'"):
-        align(plan, 0, machine.observed[0], reader)
+        align(plan, 0, v.steps[1][0], v.reader(1))

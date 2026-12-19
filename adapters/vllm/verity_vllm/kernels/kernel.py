@@ -36,7 +36,7 @@ class Rows(enum.Enum):
 class ViewRule(enum.Enum):
     """How a port's elements lie in its argument's storage; ``UNLOCATED``: in a KV cache's slots that no argument of
     the launch locates, which alignment refuses; ``UNSTORED``: in no argument, a value the engine computes and keeps
-    nowhere, which alignment locates as nothing and reading it is refused ``values-unavailable``."""
+    nowhere, which alignment locates as nothing and the replay computes from the call's inputs."""
 
     ROW_MAJOR = "row_major"
     CONTIGUOUS = "contiguous"
@@ -124,33 +124,44 @@ class Window:
 class Argument:
     """Where a port's value sits in its launch: the argument ``argument``, laid out by ``view``, holding ``holds`` of
     operation ``part`` of the run the kernel computes; ``rows`` a rule, or the windows of it the call reads,
-    concatenated. A ``stale`` input reads what the engine left in the argument, advice at the port's width.
-    ``launch``: the launch of the kernel's prediction whose arguments hold the port, where not the call's own: an input
+    concatenated. ``launch``: the launch of the kernel's prediction whose arguments hold the port, where not the call's own: an input
     is read there as that launch began, an output as it ended. ``live``: an argument of that launch, read at the same
-    moment, whose element at each window's first index counts the window's leading elements the engine wrote; one past
-    them is refused ``values-unavailable`` when read. ``bits``: each element's low ``bits`` bits are the port's element
-    and the rest are zero, which reading it holds."""
+    moment, whose element at each window's first index counts the window's leading elements the engine wrote; the
+    replay computes an output's elements past them from the call's inputs. ``bits``: each element's low ``bits`` bits
+    are the port's element and the rest are zero, which reading it holds."""
 
     argument: str
     rows: Rows | tuple[Window, ...]
     view: ViewRule | Paged
     holds: Operand | Parameter
     part: int = 0
-    stale: bool = False
     launch: int | None = None
     live: str | None = None
     bits: int | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
+class Advice:
+    """Leaves of a port that the engine keeps nowhere and no call computes: advice, charged at their width. Each holds
+    ``leaf``, the canonical choice the epoch's advice holds and the replay supplies: 0 unless the port's Definition
+    constrains them, then a value that satisfies it."""
+
+    leaf: int = 0
+
+
+@dataclass(frozen=True, kw_only=True)
 class Wired:
     """A port whose value is output ``port`` of the calls ``calls`` of launch ``launch``, concatenated, launches
-    counted within one kernel's prediction; ``rest``: then, to the port's width, what the engine left past it, advice."""
+    counted within one kernel's prediction; ``rest``: then, to the port's width, advice."""
 
     launch: int
     calls: tuple[int, ...]
     port: str
-    rest: bool = False
+    rest: Advice | None = None
+
+
+Place = Argument | Wired | Advice
+"""Where an input port's value comes from."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -161,7 +172,7 @@ class Call:
 
     definition: FunctionDefinition
     statics: Mapping[str, StaticValue]
-    inputs: Mapping[str, Argument | Wired]
+    inputs: Mapping[str, Place]
     outputs: Mapping[str, Argument]
     rows: range | None
     per_row: bool = True
@@ -319,14 +330,16 @@ class Builder:
         return tuple(self.launches)
 
 
-def _shift(v: Argument | Wired, base: int) -> Argument | Wired:
-    return v if isinstance(v, Argument) and v.launch is None else replace(v, launch=v.launch + base)  # type: ignore[operator]
+def _shift(v: Place, base: int) -> Place:
+    if isinstance(v, Advice) or isinstance(v, Argument) and v.launch is None:
+        return v
+    return replace(v, launch=v.launch + base)  # type: ignore[operator]
 
 
 def shifted(launch: Launch, base: int, wired: bool = True) -> Launch:
     """``launch`` with every launch its ports name counted ``base`` further, its `Wired` ports' only with ``wired``: a
     kernel's prediction placed after ``base`` launches."""
-    def move(v: Argument | Wired) -> Argument | Wired:
+    def move(v: Place) -> Place:
         return v if isinstance(v, Wired) and not wired else _shift(v, base)
     return replace(launch, calls=tuple(replace(c, inputs={n: move(v) for n, v in c.inputs.items()},
                                                outputs={n: move(v) for n, v in c.outputs.items()})  # type: ignore[misc]
@@ -340,7 +353,7 @@ def relabel(launches: tuple[Launch, ...], prefix: str, operands: Mapping[str, st
         if isinstance(a.holds, Parameter):
             return replace(a, holds=Parameter(name=prefix + a.holds.name))
         return replace(a, holds=replace(a.holds, name=operands.get(a.holds.name, a.holds.name)))
-    return tuple(replace(launch, calls=tuple(replace(c, inputs={n: v if isinstance(v, Wired) else arg(v)
+    return tuple(replace(launch, calls=tuple(replace(c, inputs={n: arg(v) if isinstance(v, Argument) else v
                                                                 for n, v in c.inputs.items()},
                                                      outputs={n: arg(v) for n, v in c.outputs.items()})
                                              for c in launch.calls)) for launch in launches)
