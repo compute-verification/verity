@@ -15,18 +15,17 @@ python benchmarks/serving/benchmark.py figures --store STORE --plain OUT/plain.j
 `verity bench serving --configuration C --checkpoint DIR [--arm A --dataset D --passes N --selectors BUILD
 --stock-topk BUILD]` serves each of N passes of one workload three times, interleaved and each first in turn: stock,
 the arm, and stock again as the control. It reports `throughput_ratio` and `latency_p90_ratio` (the arm's over stock's,
-a sample a pass) where its guard holds; the guard states the control's ratios, and `OUT/parts.json` holds each
-run's passes (what `verity bench proving --served OUT` reads). Arms (`ARMS`):
-`stock` (the control alone); `recording` (each recorded pass its own epoch, then closed and replayed: the guard also asks
-each epoch closed and its replay over a planned launch); `commitments`, `pouw`, `memory`, `attester` and `all`, which
-refuse by name with what each needs (`REFUSED`).
+a sample a pass) where its guard holds; the guard states the control's ratios, and `OUT/parts.json` holds each run's
+passes (what `verity bench proving --served OUT` reads). Arms (`ARMS`): `stock` (the control alone); `recording` (each
+recorded pass its own epoch, then closed and replayed: the guard also asks each epoch closed and its replay over a
+planned launch); `commitments`, `pouw`, `memory`, `attester` and `all`, which refuse by name with what each needs
+(`REFUSED`).
 
 `plain` and `record` serve a list of workloads (`DATASET[:SPLIT][@C][/E]`: an input dataset by name, or `RxPxO`, a
 token-requests dataset of R requests of P prompt tokens decoding O, read through `benchmarks/workload.py`;
 concurrency, all of its requests by default; steps between recorder boundaries; default smallest first, `1x8x2,...`)
-on one engine start, the recording arm one a
-boundary interval, each workload its own epoch closed by serving before the next; a refused workload leaves the rest to
-run, an engine that died ends the list. `close` compiles each epoch from the store's files alone; `replay` replays each
+on one engine start, the recording arm one a boundary interval, each workload its own epoch closed by serving before
+the next; a refused workload leaves the rest to run, an engine that died ends the list. `close` compiles each epoch from the store's files alone; `replay` replays each
 on one second engine and writes its launch stream (`launches/N.jsonl`: each launch's signature and storages, and the
 few arguments alignment and the tokens read); `align` aligns from that stream with no engine. Each writes
 `OUT/<command>.json`, a row a workload or epoch (ran, pass, reason, detail, seconds), and `record` copies the store's
