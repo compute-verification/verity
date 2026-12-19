@@ -28,18 +28,13 @@ def _ints(a) -> list[int]:
 
 
 def test_the_softmax_rows_are_the_reference():
-    x = _f32(2, 2)
-    got = evaluate_words(bind(E.SoftmaxWarp, width=2), x)
-    assert [_ints(r) for r in got] == [R.softmax(r.tolist()) for r in x]
     s, n = _bf16(2, 2, scale=4.0), np.array([[1], [2]], np.uint64)
     got = evaluate_words(bind(E.EagerAttentionSoftmaxRow, keys=2, width=64), s, n)
     assert [_ints(r) for r in got] == [sum(R.softmax_row(s[i].tolist(), int(n[i, 0]), 64), []) for i in range(2)]
 
 
 def test_the_backward_rows_are_the_reference():
-    g, y = _f32(2, 2), np.array([R.softmax(r.tolist()) for r in _f32(2, 2)], np.uint64)
-    got = evaluate_words(bind(EB.SoftmaxWarpBackward, width=2), g, y)
-    assert [_ints(r) for r in got] == [R.softmax_backward(a.tolist(), b.tolist()) for a, b in zip(g, y)]
+    y = np.array([R.softmax_warp(r.tolist()) for r in _f32(2, 2)], np.uint64)
     dp = _bf16(2, 2)
     got = evaluate_words(bind(EB.EagerAttentionBackwardSoftmaxRow, keys=2, width=64), dp, y)
     assert [_ints(r) for r in got] == [R.softmax_row_backward(dp[i].tolist(), y[i].tolist(), 64) for i in range(2)]

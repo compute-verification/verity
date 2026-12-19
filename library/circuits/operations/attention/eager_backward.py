@@ -7,7 +7,7 @@
 dP is dO's row against V's rows; `EagerAttentionBackwardSoftmaxRow_v1` gives each (row, head)'s score gradient dS; dV, dQ and dK
 are the bmm's of Pᵀ's row against dOᵀ, dS's row against Kᵀ and dSᵀ's row against Qᵀ; `EagerAttentionBackwardHeadSum_v1` sums
 the dK and dV of each KV head's query heads (none at heads = kv_heads). dq and dk are gradients of the rotary-embedded q and k.
-`SoftmaxWarpBackward_v1` is torch's f32 warp softmax backward the row runs. The reference is `eager_reference`.
+The row's softmax gradient is `SoftmaxBackward_v1`'s (`softmax_backward.softmax_backward_gates`). The reference is `eager_reference`.
 """
 from __future__ import annotations
 
@@ -22,14 +22,11 @@ from operations.attention.eager import (
     MAX_BACKWARD,
     MAX_REPEATS,
     STATICS,
-    _NAN,
     add,
     bf16,
     bmm,
     checked,
     heads_of,
-    lane_sums,
-    lanes,
     mul,
     ranges,
     refuse,
@@ -37,18 +34,12 @@ from operations.attention.eager import (
     transposes,
 )
 from operations.attention.flash import head_scale
+from operations.softmax_backward import softmax_backward_gates
 
-__all__ = ["EagerAttentionBackward", "EagerAttentionBackwardHeadSum", "EagerAttentionBackwardSoftmaxRow", "SoftmaxWarpBackward"]
+__all__ = ["EagerAttentionBackward", "EagerAttentionBackwardHeadSum", "EagerAttentionBackwardSoftmaxRow"]
 
 BF16 = Array(16, BL.BIT)
 F32 = Array(32, BL.BIT)
-
-
-def softmax_backward_gates(C, gs, ys):
-    """`softmax_warp_backward` after ``tmp = g y``: the lane sums (padded with +0), then fma(-y, sum, tmp)."""
-    tmp = [mul(C, g, y) for g, y in zip(gs, ys, strict=True)]
-    total = lane_sums(C, lanes(tmp, 0))
-    return [fp.f32_fma(C, fp.f32_neg(y), total, t, nan_word=_NAN) for y, t in zip(ys, tmp)]
 
 
 def softmax_row_backward_gates(C, D, dps, ys):
@@ -73,14 +64,8 @@ def head_sum_gates(C, R, D, gs):
     return out
 
 
-_SOFTMAX = ranges(width=(1, MAX_BACKWARD))
 _ROW = ranges(keys=(1, MAX_BACKWARD), width=(2, 1 << 16, True))
 _HEAD_SUM = ranges(repeats=(2, MAX_REPEATS), width=(1, 1 << 20))
-
-
-def _softmax_signature(S):
-    checked(_SOFTMAX, S, "width")
-    return (("g", Array(S.width, F32)), ("y", Array(S.width, F32))), Array(S.width, F32)
 
 
 def _row_signature(S):
@@ -93,9 +78,6 @@ def _head_sum_signature(S):
     return (("g", Array(S.repeats, Array(S.width, BF16))),), Array(S.width, BF16)
 
 
-SoftmaxWarpBackward = EW.specialized(
-    "SoftmaxWarpBackward", 1, ("width",), lambda S: lambda C, *w: softmax_backward_gates(C, w[:S.width], w[S.width:]),
-    _softmax_signature, doc="torch's softmax_warp_backward on an f32 row: " + softmax_backward_gates.__doc__, refuse=_SOFTMAX)
 EagerAttentionBackwardSoftmaxRow = EW.specialized(
     "EagerAttentionBackwardSoftmaxRow", 1, ("keys", "width"),
     lambda S: lambda C, *w: softmax_row_backward_gates(C, S.width, w[:S.keys], w[S.keys:]), _row_signature,

@@ -11,10 +11,6 @@
   "EagerAttentionBackwardSoftmaxRow_v1{keys=6,width=64}": {
    "and": 45401,
    "type": "e3de696a5a697cbbc82f1f7a7749a73724b767bd6f5574ad48f20e3d743b0ab1a6c45851ec883f06894a7a645e9fd25d8c20d182b0b9f1df5a02e170e7f0d217"
-  },
-  "SoftmaxWarpBackward_v1{width=6}": {
-   "and": 49055,
-   "type": "68b1020219794451ff4832f0c6e324dddd8afd2baf76f7cc3484ef0fb3b81383eea305343469a0b9d9203570b7d4161e51b16178fb0568bd1e04e06a346d358d"
   }
  }
 }

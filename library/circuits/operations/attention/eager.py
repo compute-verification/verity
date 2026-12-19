@@ -7,32 +7,30 @@ width^-0.5, saving what its backward reads.
 
 q and k arrive with the rotary embedding applied. Query head h reads KV head h // (heads / kv_heads). Per query row: the scores'
 bmm over the heads (`BatchedGemm_v2`), `EagerAttentionSoftmaxRow_v1` on each head's row (row i sees n[i] keys): y the f32
-softmax row, p its bf16 copy; then P's row against Vᵀ (`Transpose_v1` tiles). `SoftmaxWarp_v1` is torch's f32 warp softmax
-the row runs (the block kernel is `Softmax_v1`). The backward is `eager_backward`; the reference is `eager_reference`.
+softmax row, p its bf16 copy; then P's row against Vᵀ (`Transpose_v1` tiles). The row's softmax is `Softmax_v1`'s warp kernel
+(`softmax.softmax_gates`). The backward is `eager_backward`; the reference is `eager_reference`.
 """
 from __future__ import annotations
 
 from typing import Any
 
 from verity.circuits import boolean as BL
-from verity.circuits.boolean.forms import NOT, const_bits, mux, or_reduce
+from verity.circuits.boolean.forms import const_bits, mux
 from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.ops import fp32 as W
 from verity.circuits.ops.boolean import elementwise as EW
-from verity.circuits.ops.boolean.mufu import mufu_ex2
 from verity.circuits.ops.boolean.scalar import gt_u
-from verity.circuits.ops.boolean.softmax import f32_gt
 from verity.circuits.ports import In, Ports
 from verity.circuits.refs import Coll, concat, strided_view, tuple_of
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
 from op_circuits.registry import cublas_bf16 as CB
-from op_circuits.registry.boolean_moe import nv_expf_in, nv_expf_out
 from op_circuits.registry.torch_train import Transpose
 from operations.attention.flash import head_scale
+from operations.softmax import softmax_gates
 
-__all__ = ["EagerAttention", "EagerAttentionSoftmaxRow", "SoftmaxWarp"]
+__all__ = ["EagerAttention", "EagerAttentionSoftmaxRow"]
 
 BIT = BL.BIT
 BF16 = Array(16, BIT)
@@ -48,67 +46,19 @@ BF16_MIN = 0xFF7F
 QNAN = 0x7FC00000
 #: a `Transpose_v1` tile's most rows and columns
 TRANSPOSE_TILE = 128
-_NAN = fp.F32_NAN_PTX
+NAN = fp.F32_NAN_PTX
 
 
 def add(C, a, b):
-    return fp.f32_add(C, a, b, nan_word=_NAN)
+    return fp.f32_add(C, a, b, nan_word=NAN)
 
 
 def mul(C, a, b):
-    return fp.f32_mul(C, a, b, nan_word=_NAN)
+    return fp.f32_mul(C, a, b, nan_word=NAN)
 
 
 def bf16(C, x):
     return fp.f32_to_bf16(C, x, W.BF16_NAN_F2FP)
-
-
-def lanes(xs, pad):
-    """A row of N in a warp of min(P, 32) lanes, P the least power of two >= N: lane l holds x_{l + i lanes}, ``pad`` past N."""
-    p = 1 << (len(xs) - 1).bit_length()
-    ws = min(p, 32)
-    return [[xs[l + i * ws] if l + i * ws < len(xs) else const_bits(pad, 32) for i in range(p // ws)] for l in range(ws)]
-
-
-def lane_sums(C, rows):
-    """Each lane's sum from +0 in order, then the xor butterfly's, as lane 0 makes it."""
-    s = []
-    for e in rows:
-        acc = fp.f32_const(0)
-        for v in e:
-            acc = add(C, acc, v)
-        s.append(acc)
-    while len(s) > 1:
-        h = len(s) // 2
-        s = [add(C, s[l], s[l + h]) for l in range(h)]
-    return s[0]
-
-
-def _expf(C, x):
-    f, L = nv_expf_in(C, x)
-    return nv_expf_out(C, mufu_ex2(C, f), L)
-
-
-def softmax_gates(C, xs):
-    """`softmax_warp_forward`: each lane's max folds ``m > e ? m : e`` from its first element, the xor butterfly ``a < b ? b :
-    a`` with a its own, so each lane keeps its own max; e = expf(x - m); the lane sums; out ``sum == 0 ? qNaN : e / sum``."""
-    el = lanes(xs, NEG_INF)
-    m = []
-    for e in el:
-        v = e[0]
-        for x in e[1:]:
-            v = mux(C, f32_gt(C, v, x)[0], v, x)
-        m.append(v)
-    off = len(m) // 2
-    while off:
-        m = [mux(C, f32_gt(C, m[l ^ off], m[l])[0], m[l ^ off], m[l]) for l in range(len(m))]
-        off //= 2
-    ex = [[_expf(C, add(C, x, fp.f32_neg(m[l]))) for x in e] for l, e in enumerate(el)]
-    total = lane_sums(C, ex)
-    zero = NOT(or_reduce(C, total[:31]))
-    ws = len(el)
-    return [mux(C, zero, const_bits(QNAN, 32), fp.f32_div(C, ex[j % ws][j // ws], total, nan_word=_NAN))
-            for j in range(len(xs))]
 
 
 def softmax_row_gates(C, D, ss, n):
@@ -139,14 +89,8 @@ def checked(refuse, S, *names):
         raise ValueError(r)
 
 
-_SOFTMAX = ranges(width=(1, MAX_FORWARD))
 _ROW = ranges(keys=(1, MAX_FORWARD), width=(2, 1 << 16, True))
 _POSITION = Ports(params={"n": In(kind="position")})
-
-
-def _softmax_signature(S):
-    checked(_SOFTMAX, S, "width")
-    return (("x", Array(S.width, F32)),), Array(S.width, F32)
 
 
 def _row_signature(S):
@@ -154,9 +98,6 @@ def _row_signature(S):
     return (("s", Array(S.keys, BF16)), ("n", U16)), Tuple(Array(S.keys, F32), Array(S.keys, BF16))
 
 
-SoftmaxWarp = EW.specialized(
-    "SoftmaxWarp", 1, ("width",), lambda S: lambda C, *xs: softmax_gates(C, xs), _softmax_signature,
-    doc="torch's softmax_warp_forward on an f32 row: " + softmax_gates.__doc__, refuse=_SOFTMAX)
 EagerAttentionSoftmaxRow = EW.specialized(
     "EagerAttentionSoftmaxRow", 1, ("keys", "width"), lambda S: lambda C, *w: softmax_row_gates(C, S.width, w[:-1], w[-1]),
     _row_signature, doc="A row that sees n keys: " + softmax_row_gates.__doc__, refuse=_ROW, ports=_POSITION)

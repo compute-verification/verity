@@ -1,67 +1,19 @@
-"""`eager.EagerAttention`'s and `eager_backward.EagerAttentionBackward`'s rows on bf16 and f32 words in numpy: torch's
-softmax kernels and the rows around them (`flash_reference.I`)."""
+"""`eager.EagerAttention`'s and `eager_backward.EagerAttentionBackward`'s rows on bf16 and f32 words in numpy, around
+`softmax_reference.softmax_warp` and `softmax_backward_reference.softmax_backward` (`flash_reference.I`)."""
 from __future__ import annotations
 
+from operations.attention.flash_reference import I, head_scale
+from operations.softmax_backward_reference import softmax_backward
+from operations.softmax_reference import softmax_warp
 
-from operations.attention.flash_reference import I, NEG_INF, _head_value, head_scale
-
-QNAN, BF16_MIN = 0x7FC00000, 0xFF7F
-
-
-def _gt(a: int, b: int) -> bool:
-    return bool(_head_value(a) > _head_value(b))
-
-
-def _warp(xs, pad):
-    p = 1 << (len(xs) - 1).bit_length()
-    ws = min(p, 32)
-    return [[xs[l + i * ws] if l + i * ws < len(xs) else pad for i in range(p // ws)] for l in range(ws)]
-
-
-def _sum(lanes):
-    s = []
-    for e in lanes:
-        acc = 0
-        for x in e:
-            acc = I.add(acc, x)
-        s.append(acc)
-    while len(s) > 1:
-        h = len(s) // 2
-        s = [I.add(s[l], s[l + h]) for l in range(h)]
-    return s[0]
-
-
-def softmax(xs):
-    """torch's softmax_warp_forward on an f32 row."""
-    el = _warp(list(xs), NEG_INF)
-    m = []
-    for e in el:
-        x = e[0]
-        for y in e[1:]:
-            x = x if _gt(x, y) else y
-        m.append(x)
-    off = len(m) // 2
-    while off:
-        m = [m[l ^ off] if _gt(m[l ^ off], m[l]) else m[l] for l in range(len(m))]
-        off //= 2
-    ex = [I.exp([I.add(x, I.neg(m[l])) for x in e]) for l, e in enumerate(el)]
-    total = _sum(ex)
-    ws = len(el)
-    return [QNAN if total & 0x7FFFFFFF == 0 else I.div(ex[j % ws][j // ws], total) for j in range(len(xs))]
-
-
-def softmax_backward(g, y):
-    """torch's softmax_warp_backward on an f32 row: I.fma(-y, sum(g y), g y)."""
-    tmp = [I.mul(a, b) for a, b in zip(g, y)]
-    total = _sum(_warp(tmp, 0))
-    return [I.fma(I.neg(b), total, t) for b, t in zip(y, tmp)]
+BF16_MIN = 0xFF7F
 
 
 def softmax_row(s, n: int, D: int):
     """An eager row of bf16 scores seeing n keys: (y f32, p bf16)."""
     xs = [I.f32(I.bf16(I.add(I.f32(I.bf16(I.mul(I.f32(x), head_scale(D)))), I.f32(0 if n > j else BF16_MIN))))
           for j, x in enumerate(s)]
-    y = softmax(xs)
+    y = softmax_warp(xs)
     return y, [I.bf16(x) for x in y]
 
 
