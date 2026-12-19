@@ -1757,7 +1757,7 @@ def main(argv: Sequence[str] | None = None, *, verify: Verify | None = None,
     figures = None
     if a.figures is None and a.close is None:
         ap.error("--figures FILE: the node's figures, which every ledger term reads, are handed in "
-                 "(`calibration/node_figures/sheets.py NODE` writes them from the node's data sheets)")
+                 "(`benchmarks/memory/session/sheets.py NODE` writes them from the node's data sheets)")
     if a.figures is not None:
         try:
             figures = timing.Figures.of_json(json.loads(a.figures.read_text()))

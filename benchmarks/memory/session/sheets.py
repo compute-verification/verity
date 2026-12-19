@@ -11,16 +11,16 @@ import sys
 from pathlib import Path
 
 if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "calibration/rate_squaring"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "calibration/rate_squaring"))
 
 import gamma
 from verity.site.device import load_card, load_node, node_kinds, number
 from verity.protocols.accounting.memory.poub.verifier import timing
 
-CARD_FILES = Path(__file__).resolve().parents[2] / "calibration/hardware/cards"
-NODE_FILES = Path(__file__).resolve().parents[2] / "calibration/hardware/nodes"
+CARD_FILES = Path(__file__).resolve().parents[3] / "calibration/hardware/cards"
+NODE_FILES = Path(__file__).resolve().parents[3] / "calibration/hardware/nodes"
 
 UNSHEETED = {
     "rtx-pro-6000-server-x8": {

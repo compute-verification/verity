@@ -11,7 +11,7 @@
 # was requested at: host.py refuses one whose pin moved. Rerunning it for an installed COMMIT skips the unpack and reads no TAR,
 # and writes the figures and logs the pin again.
 #
-#   git archive COMMIT verity calibration/node_figures calibration/hardware calibration/rate_squaring/gamma.py \
+#   git archive COMMIT verity benchmarks/memory/session/sheets.py calibration/hardware calibration/rate_squaring/gamma.py \
 #     tools/research/src/research \
 #     tools/research/store.pod.toml | ssh vy-admin@HOST sudo vy-verifier-pin COMMIT
 set -euo pipefail
@@ -27,7 +27,7 @@ install -d -m 0755 -o root -g root "$O"
 if [ ! -d "$T" ]; then
   tmp=$(mktemp -d "$O/.pin.XXXXXX")
   tar -x -C "$tmp" --no-same-owner --no-same-permissions
-  for f in verity/protocols/accounting/memory/poub/attester/live_verifier/host.py verity/protocols/accounting/memory/poub/verifier/poub_session/verifier_process.py tools/research/src/research/store/cli.py calibration/node_figures/sheets.py; do
+  for f in verity/protocols/accounting/memory/poub/attester/live_verifier/host.py verity/protocols/accounting/memory/poub/verifier/poub_session/verifier_process.py tools/research/src/research/store/cli.py benchmarks/memory/session/sheets.py; do
     [ -f "$tmp/$f" ] || { rm -rf "$tmp"; die "the archive has no $f"; }
   done
   chown -R root:root "$tmp"

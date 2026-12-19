@@ -244,9 +244,9 @@ if [ "$ROLE" != prover ] && [ -z "${CLOSE:-}" ]; then
       NODE_KIND=${NODE_KIND#local/} NODE_KIND=${NODE_KIND%/*}
     fi
     [ -n "${NODE_KIND:-}" ] || refuse "the verifier reads the audited node's figures: set NODE_KIND (a node file under" \
-      "calibration/hardware/nodes) or FIGURES (their JSON, calibration/node_figures/sheets.py NODE)"
+      "calibration/hardware/nodes) or FIGURES (their JSON, benchmarks/memory/session/sheets.py NODE)"
     FIGURES=$O/figures.json
-    "$PY" calibration/node_figures/sheets.py "$NODE_KIND" > "$FIGURES" || refuse "no figures for NODE_KIND=$NODE_KIND"
+    "$PY" benchmarks/memory/session/sheets.py "$NODE_KIND" > "$FIGURES" || refuse "no figures for NODE_KIND=$NODE_KIND"
   fi
   VERIFY+=(--figures "$FIGURES")
 fi

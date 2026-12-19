@@ -1,8 +1,0 @@
-# A node's figures from its data sheets (calibration/node_figures/sheets.py), as PoUB's verifier reads them.
-[tool.pytest.ini_options]
-testpaths = ["."]
-markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
-
-[tool.verity.tests]
-inputs = ["calibration/node_figures", "calibration/hardware/cards", "calibration/hardware/nodes", "calibration/rate_squaring/gamma.py",
-          "verity"]

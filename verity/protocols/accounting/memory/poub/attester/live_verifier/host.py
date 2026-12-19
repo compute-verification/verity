@@ -325,7 +325,7 @@ def verifier_argv(host: Host, run: str, req: dict, settings: dict, *, python: st
     ch, node = settings["challenger"], settings["peers"][req["peer"]]
     if "figures" not in node or "figures_sha512" not in node:
         raise Refused(f"the peer {req['peer']!r} names no figures in /etc/vy/verifier.json (its `figures`, the file "
-                      "`calibration/node_figures/sheets.py NODE` writes for its node, and `figures_sha512`, their "
+                      "`benchmarks/memory/session/sheets.py NODE` writes for its node, and `figures_sha512`, their "
                       "`timing.Figures.sha512`): the verifier reads them and holds the file to the digest")
     if "ingress_bytes_per_s" not in node:
         raise Refused(f"the peer {req['peer']!r} names no ingress_bytes_per_s in /etc/vy/verifier.json: the read "

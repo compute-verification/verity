@@ -1,6 +1,6 @@
 {
  "card_names_in_code": {
-  "calibration/node_figures/sheets.py": 2,
+  "benchmarks/memory/session/sheets.py": 2,
   "benchmarks/pouw/harness/native/build.sh": 1,
   "calibration/machine_model/verity_machine_model/cover.py": 1,
   "calibration/machine_model/verity_machine_model/lean_headline_dc.py": 2,
@@ -61,7 +61,7 @@
  "scheme_package_imports": {
   "benchmarks/numerical/python/verity_numerical/bench/unit_costs.py": 1,
   "benchmarks/memory/session/node.py": 2,
-  "calibration/node_figures/sheets.py": 1,
+  "benchmarks/memory/session/sheets.py": 1,
   "benchmarks/memory/session/store_layout.py": 1,
   "benchmarks/pouw/harness/ledger.py": 1,
   "benchmarks/pouw/hidden_zk/stage.py": 3,

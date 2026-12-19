@@ -146,7 +146,7 @@ untraced = [
 # layout.py and restack.py: test_queue_moves_carry commits them into its origin and restacks a head across the moves they make;
 # restack.py reads its move_lines.toml beside it (`MOVE_LINES`) when test_queue_cross crosses a head. calibration/hardware:
 # test_nebius_check holds pods/nebius/check.py's figures to the RTX PRO 6000 node file and card, and
-# test_nebius_verifier_packaging holds the verifier template's figures_sha512 to what calibration/node_figures/sheets.py, which it
+# test_nebius_verifier_packaging holds the verifier template's figures_sha512 to what benchmarks/memory/session/sheets.py, which it
 # runs, makes from the data sheets.
 # tools/agent-guard/pre_push.py: test_queue_identity holds the one identity the hook lets through beside a checkout's own to
 # the identity a crossing's commits carry (`queue.IDENTITY`).
@@ -167,7 +167,7 @@ inputs = ["tools/research", ".agents/skills", "verity/README.md", ".gitignore", 
           "tools/verity/graph/verity_graph/__init__.py",
           # the cards' registry, which pods/nebius/fleet.py reads by path for each platform's machine class and
           # launch.sh, through verity_config's reader, for a clock-locking platform's card file
-          "tools/config/verity_config", "calibration/hardware", "calibration/node_figures/sheets.py", "calibration/rate_squaring/gamma.py",
+          "tools/config/verity_config", "calibration/hardware", "benchmarks/memory/session/sheets.py", "calibration/rate_squaring/gamma.py",
           "tools/check/merge_map.py", "tools/check/merge_rows.py",
           "tools/check/added_lines.py", "tests/lint/retired_terms.md", "tests/lint/test_repo_lane_text.py",
           "tests/lint/test_repo_retired_terms.py"]
