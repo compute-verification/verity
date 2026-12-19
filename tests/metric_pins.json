@@ -24,7 +24,5 @@
  "top/lead-asks-open-over-30-min": {"version": 1, "unit": "asks"},
  "top/lead-response-p90-minutes": {"version": 1, "unit": "minutes"},
  "training/library-least-slowdown": {"version": 1, "unit": "slowdown factor"},
- "training/smallest-product-subcircuit": {"version": 1, "unit": "Boolean gates"},
- "vllm/run-minutes": {"version": 1, "unit": "minutes"},
- "vllm/run-verdicts-accepted": {"version": 1, "unit": "verdicts"}
+ "training/smallest-product-subcircuit": {"version": 1, "unit": "Boolean gates"}
 }
