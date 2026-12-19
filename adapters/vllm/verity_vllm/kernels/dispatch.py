@@ -15,7 +15,6 @@ from .attention import (
     BatchedLinear,
     FusedQ,
     NormRope,
-    RaggedAttention,
     SparseMla,
     SparseMlaIndexer,
 )
@@ -208,8 +207,7 @@ def _blackwell_datacenter(arch: str) -> tuple[Table, ...]:
         ("all_reduce_rmsnorm", BF16): ALL_REDUCE_RMSNORM, ("batched_linear", BF16): BATCHED_W_UK_T,
         ("norm_rope", FP8): NormRope(), ("query", FP8): FusedQ(),
         ("indexer", FP8): SparseMlaIndexer(logits=dsa.DsaMqaLogitsBlackwell),
-        ("sparse_mla", FP8): SparseMla(linear=S.MXF8_LINEAR, batched=BATCHED_W_UV, kv_dot=BlackwellE4m3QmmaDot32,
-                                       ragged=RaggedAttention(dot=HopperBF16WgmmaDot16)),
+        ("sparse_mla", FP8): SparseMla(batched=BATCHED_W_UV, kv_dot=BlackwellE4m3QmmaDot32),
         ("router", BF16): Router(tier="sm100f", dot=HopperBF16WgmmaDot16), ("routed_experts", FP8_BLOCK): RoutedExperts(),
         ("routed_experts", BF16): NoKernel(why="no capture of the bf16 fused_moe_kernel admits a Definition"),
         ("shared_experts", FP8_BLOCK): SharedExperts(linear=S.MXF8_LINEAR, activation=S.SILU_MUL),
