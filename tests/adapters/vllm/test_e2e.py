@@ -38,8 +38,9 @@ from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT, Extensions
 from verity_vllm.kernels import dispatch as D
 from verity_vllm.kernels.kernel import (Argument, Call, Entry, Launch, Operand, CallRows, Parameter, Rows, Invocation,
-                                         Paged, Signature, SingleLaunch, ViewRule, Window, layer,
+                                         Paged, Signature, SingleLaunch, ViewRule, Window, Wired, layer,
                                          tokens)
+from verity_vllm.kernels.sampling import GumbelSample, Stage
 from verity_vllm.model.describe import Model
 from verity_vllm.recorder import boundary as B
 from verity_vllm.recorder import plugin
@@ -203,9 +204,7 @@ def kernels(expressible: bool) -> dict[tuple[str, str], Any]:
         ("rope", "bfloat16"): single_launch("rope", rope_in, {"q": (_o("query_out", "q"), rows_in),
                                                        "k": (_o("key_out", "k"), rows_out)}),
         ("attention", "bf16"): ToyAttention(value=not expressible),
-        ("sample", "greedy"): single_launch("argmax", {"logits": (_o("logits", "logits"), lambda s, m: (_n(s), m.vocab)),
-                                                "positions": (_o("positions", "positions"), lambda s, m: (_n(s), 4))},
-                                     {"tokens": (_o("sampled", "tokens"), lambda s, m: (_n(s), 1))}),
+        ("sample", "greedy"): GREEDY,
         ("all_reduce", "bfloat16"): single_launch("all_reduce", {"x": (_g("input", "x"), gathered)},
                                            {"y": (_o("result", "y"), rows_out)}),
         ("all_reduce_rmsnorm", "bfloat16"): single_launch("all_reduce_rms_norm", {
@@ -216,6 +215,35 @@ def kernels(expressible: bool) -> dict[tuple[str, str], Any]:
                                            {"y": (_o("result", "y"), rows_out)}),
     }
     return out
+
+
+def _stage(op: str, ins: Callable[[int, Model], tuple[tuple[str, int, int], ...]],
+           outs: Callable[[int, Model], tuple[tuple[str, int, int], ...]]) -> Stage:
+    return Stage(definition=Toy, statics=lambda s, m: {"OP": op, "IN": ins(_n(s), m), "OUT": outs(_n(s), m)})
+
+
+GREEDY = GumbelSample(
+    block=_stage("block", lambda n, m: (("logits", n, m.vocab),), lambda n, m: (("max", n, m.vocab), ("index", n, m.vocab))),
+    argmax=_stage("argmax", lambda n, m: (("max", n, m.vocab),), lambda n, m: (("block", n, m.vocab),)),
+    gather=_stage("gather", lambda n, m: (("index", n, m.vocab), ("block", n, m.vocab)), lambda n, m: (("token", n, 1),)))
+"""The toy's greedy sampler: V2's launches, each computing stage a toy Definition whose ports are a row of the
+vocabulary's width, so that a proof block holds each."""
+
+
+def v2_greedy_sampler(rows: int, requests: int, vocab: int, padded: int) -> tuple[Observed, ...]:
+    """What vLLM V2's sampler launches for ``rows`` logits rows of all-greedy requests (``Sampler.__call__``,
+    ``gumbel_sample``), as the observer reports it, without arguments."""
+    blocks, gpu = -(-vocab // 1024), "vllm.v1.worker.gpu"
+    gumbel = {"local_argmax_stride": blocks, "local_max_stride": blocks, "logits_cache_stride_0": 0,
+              "logits_cache_stride_1": 0, "logits_stride": padded, "vocab_size": vocab, "BLOCK_SIZE": 1024,
+              "IS_DRAFTING": False, "APPLY_TEMPERATURE": False, "USE_FP64": False, "PER_TOKEN_COL": False}
+    launches = [("aten.index.Tensor", Entry.DISPATCHER, {}, None, ()),
+                ("aten.index.Tensor", Entry.DISPATCHER, {}, None, ()),
+                (f"{gpu}.sample.gumbel._gumbel_sample_kernel", Entry.TRITON, gumbel, 4, (rows, blocks)),
+                ("aten.argmax.default", Entry.DISPATCHER, {"dim": -1, "keepdim": True}, None, ()),
+                ("aten.gather.default", Entry.DISPATCHER, {"dim": -1}, None, ()),
+                (f"{gpu}.input_batch._get_num_sampled_and_rejected_kernel", Entry.TRITON, {}, 4, (requests,))]
+    return tuple(Observed(symbol=s, entry=e, constants=c, warps=w, grid=g, arguments={}) for s, e, c, w, g in launches)
 
 
 # ---- the toy configuration ------------------------------------------------------------------------------------------
@@ -301,7 +329,7 @@ class Machine:
 
     def __init__(self, models: Sequence[Model], regions: Mapping[str, np.ndarray], prompts: Mapping[int, Sequence[int]],
                  kv: Sequence[torch.Tensor]) -> None:
-        self.world, self.regions, self.prompts = len(models), regions, prompts
+        self.world, self.models, self.regions, self.prompts = len(models), models, regions, prompts
         self.memory: dict[int, np.ndarray] = {}
         self.outputs: dict[CallId, dict[str, Storage]] = {}
         self.observed: list[list[Observed]] = []
@@ -333,9 +361,15 @@ class Machine:
         self.observed = [[] for _ in range(self.world)]
         self.moments = [{} for _ in range(self.world)]
         self.rows, self.tables = rows, tables
+        model = self.models[0]
+        self.sampler = v2_greedy_sampler(len(tables), len(tables), model.vocab, model.vocab_rows * model.world)
+        self.sampled = [0] * self.world
         for k in range(len(plan.launches[0])):
             for rank in range(self.world):
                 self.launch(plan, rank, k)
+        for rank in range(self.world):
+            if self.sampled[rank]:
+                self.observed[rank] += self.sampler[self.sampled[rank]:]
 
     def launch(self, plan: StepPlan, rank: int, k: int) -> None:
         planned = plan.launches[rank][k]
@@ -347,8 +381,10 @@ class Machine:
             flat: list[int] = []
             for port, _ in fn.signature()[0]:
                 place, pieces = call.inputs[port], planned.sources[c][port]
-                assert isinstance(place, Argument)
-                if isinstance(place.view, Paged):
+                if isinstance(place, Wired):
+                    (piece,) = pieces
+                    flat += [int(w) for w in self.view(self.outputs[piece.call][piece.port]).ravel()]
+                elif isinstance(place.view, Paged):
                     args[place.argument] = s = self.keys[rank][planned.layer]
                     args["block_table"] = self.tensor(np.asarray(self.tables, np.uint16))
                     n = s.shape[1]
@@ -359,6 +395,8 @@ class Machine:
                     args[place.argument] = s = self.argument(plan, rank, place, pieces, dims[port])
                     flat += [int(w) for w in self.view(s).ravel()]
             inputs.append(flat)
+        for written in planned.launch.signature.writes:
+            args.setdefault(written, self.tensor(np.zeros(len(self.tables), np.uint16)))
         start = {(k, a, False): self.view(s).copy() for a, s in args.items()}
         for c, call in enumerate(planned.launch.calls):
             words = np.asarray(evaluate(bind(call.definition, **call.statics), *self.split(call, inputs[c])), np.uint16)
@@ -379,8 +417,12 @@ class Machine:
                     dense = args[place.argument] = self.tensor(value)
                 self.outputs.setdefault(CallId(step=plan.step, rank=rank, launch=k, call=c), {})[port] = dense
         sig = planned.launch.signature
-        self.observed[rank].append(Observed(symbol=sig.symbol, entry=sig.entry, constants=sig.constants,
-                                            warps=sig.warps, grid=sig.grid, arguments=dict(args)))
+        seen = Observed(symbol=sig.symbol, entry=sig.entry, constants=sig.constants, warps=sig.warps, grid=sig.grid,
+                        arguments=dict(args))
+        if planned.operation == "sample":   # vLLM launches V2's sampler whatever the plan says
+            seen = replace(self.sampler[self.sampled[rank]], arguments=dict(args))
+            self.sampled[rank] += 1
+        self.observed[rank].append(seen)
         self.moments[rank].update(start)
         self.moments[rank].update({(k, a, True): self.view(s).copy() for a, s in args.items()})
 
@@ -761,7 +803,7 @@ def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, world:
         words = np.concatenate([outs[p].ravel() for p in outs])
         assert tuple(int(w) for w in words) == tuple(evaluate(fn, *[a.ravel().tolist() for a in args]))
         checked += 1
-    assert checked == len(instances) == len(r.vllm.last_plan.launches[0]) * 4 * world
+    assert checked == len(instances) == sum(len(p.launch.calls) for p in r.vllm.last_plan.launches[0]) * 4 * world
     assert (len(circuit.wires) > sum(q.wires for q in circuit.ranks.of)) == (world > 1)
     rope = [x for x in circuit.reads if x.param.endswith("cos_sin_cache")]
     assert rope and max(x.span()[1] for x in rope) > 0
@@ -948,7 +990,7 @@ def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_nam
     assert set(share.inexpressible) == {"carried", "mixed", "partial", "registered-rows"}, e.value.detail
     for kind, n in share.inexpressible.items():
         assert f"{kind}: {n}, first" in e.value.detail
-    assert share.calls == 216
+    assert share.calls == 240
     rows = M.aligned(epoch)
     assert {(a.replay_block, a.step, a.rank) for a in rows} == {(b, s, q) for b, s in ((0, 0), (0, 1), (0, 2), (1, 3))
                                                                for q in range(3)}
@@ -989,6 +1031,27 @@ def test_a_kernel_signature_the_replay_does_not_show_diverges_at_its_launch(tmp_
     for row in rows:
         assert (row.aligned, row.reason, row.tokens) == (at, "launch-diverged", True)
         assert row.detail == f"step {row.step} rank 0 launch {at}: grid () where the plan names (2,)"
+
+
+def test_a_greedy_sampler_planned_as_one_argmax_diverges_at_v2s_first_sampler_launch(tmp_path: Path) -> None:
+    """Planned as one argmax from the logits to the tokens, the greedy sampler diverges where V2 launches its first
+    gather; the toy's own row, V2's launches, aligns (the end-to-end tests)."""
+    argmax = single_launch("argmax", {"logits": (_o("logits", "logits"), lambda s, m: (_n(s), m.vocab))},
+                           {"tokens": (_o("sampled", "tokens"), lambda s, m: (_n(s), 1))})
+    old = extensions(True).with_(choices=(D.Choice(architecture=ARCH, mode=D.DEFAULT, ops=(("sample", "greedy"),),
+                                                   kernel=argmax, evidence=()),))
+    c, checkpoint = configuration(tmp_path, 1)
+    a = M.Adapter(c, tmp_path / "store", checkpoint, lambda h, conf, x: Second(h, conf, old), advice_bits=1 << 20,
+                  extensions=old)
+    epoch = a.begin_epoch()
+    vllm = serve(tmp_path, c, old, lambda: pytest.raises(Refused, epoch.end_epoch))
+    epoch.end_epoch()
+    at = [p.operation for p in vllm.last_plan.launches[0]].index("sample")
+    rows = M.aligned(epoch)
+    assert [a.step for a in rows] == [0, 1, 2, 3]
+    for row in rows:
+        assert (row.aligned, row.reason) == (at, "launch-diverged"), row.detail
+        assert "aten.index.Tensor" in row.detail, row.detail
 
 
 def test_a_wrong_entry_from_outside_is_refused_by_name_before_serving(tmp_path: Path) -> None:
