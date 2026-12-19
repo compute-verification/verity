@@ -92,6 +92,9 @@ def test_first_tile_lowers_as_the_replaced_block():
 @pytest.mark.parametrize("old,module,new", [
     ("FlashMlaKvRow_v2{DN=16,DR=16,QT=8}", "boolean_flashmla", bind(M.MlaDecodeRow, routine="flashmla", nope_size=16, rope_size=16, group_size=8)),
     ("FlashMlaRowValid_v2", "boolean_flashmla", bind(M.MlaDecodeRowValid)),
+    ("FlashMlaGatherRow_v2{DN=16,DR=16,QT=8}", "boolean_flashmla_prefill",
+     bind(M.MlaDecodeRow, routine="flashmla_prefill", nope_size=16, rope_size=16, group_size=8)),
+    ("FlashMlaPrefillValid_v2", "boolean_flashmla_prefill", bind(M.MlaDecodeWorkspaceValid)),
 ])
 def test_mla_rows_lower_as_the_replaced_definitions(old, module, new):
     got = L.lower(new)
@@ -277,3 +280,31 @@ def test_mla_v32_row_lowers_as_the_lifted_word_definition(old, new):
     a = L.lower(bind(sigma_lift(getattr(V, old), 2, register=False), DN=16, DR=16, QT=8))
     b = L.lower(bind(M.MlaDecodeRow, **new))
     assert (b.ands, b.type) == (a.ands, a.type)
+
+
+@pytest.mark.parametrize("pairs", [1, 2])
+def test_mla_prefill_reference_is_the_replaced_word_definition(pairs):
+    from verity.circuits.ops import prims as P
+
+    from op_circuits.registry import flashmla as FM
+    from op_circuits.registry import flashmla_prefill as FP
+
+    NH, D, BN = 1, 32, 16
+    N = 2 * pairs * BN
+    q, kv = _bf16((NH, D)), _bf16((N, D))
+    index = RNG.integers(-2, 40, N).astype(np.int64) & 0xFFFFFFFF
+    length, rows, sink = N - 5, 36, [_f32(0.2)]
+    old = bind(FP.FlashMlaPrefill, NH=NH, NP=pairs, D=D, BN=BN, DOT=P.HopperBF16WgmmaDot16, SCALE=0.25)
+    want = evaluate(old, q.ravel().tolist(), kv.ravel().tolist(), index.tolist(), length, rows, sink)
+    got = MR.mla_prefill(q, kv, index, length, rows, sink, FM.scale_log2_bits(0.25), tile=BN)
+    assert np.array_equal(np.array(want, np.uint16).reshape(NH, D), got)
+
+
+def test_mla_gather_reference_is_the_replaced_word_definition():
+    from op_circuits.registry import flashmla_prefill as FP
+
+    nope, scales = RNG.integers(0, 0x78, (4, 16)).astype(np.uint8), RNG.integers(120, 130, (4, 2)).astype(np.uint8)
+    rope = _bf16((4, 16))
+    for r in range(4):
+        want = evaluate(bind(FP.FlashMlaGatherRow, DN=16, DR=16, QT=8), nope[r].tolist(), scales[r].tolist(), rope[r].tolist())
+        assert list(want) == MR.gather_row(nope[r], scales[r], rope[r], 8)

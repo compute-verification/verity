@@ -15,7 +15,7 @@ from operations.attention.mla_decode import F_MAX_INIT, F_NINF, F_ONE, F_PINF, L
 @cache
 def _op(name: str):
     """The word operation ``name`` (the libm pieces are the math operations' word Definitions)."""
-    from op_circuits.registry import flashmla as F
+    from op_circuits.registry import flashmla_prefill as F
 
     d = F.WORD[name]
     if hasattr(d, "evaluate"):
@@ -30,6 +30,7 @@ def _f(name):
 add, mul, fma, fmax, eq, sel = _f("add"), _f("mul"), _f("fma"), _f("fmax"), _f("eq"), _f("sel")
 ex2f, log2f, rcp1, cvt, guard = _f("exp2"), _f("log2"), _f("rcp1"), _f("cvt"), _f("guard")
 e4m3, e8m0, bmul, bsel = _f("e4m3"), _f("e8m0"), _f("bmul"), _f("bsel")
+div, shl = _f("div"), _f("shl")
 
 
 def neg(x: int) -> int:
@@ -153,3 +154,84 @@ def mla_decode_triton(q, kv, scale: int, *, nope_size: int) -> np.ndarray:
     from op_circuits.registry import mla_check
 
     return mla_check.decode_rows(np.asarray(q, np.uint16), np.asarray(kv, np.uint16), 1, scale, DL=nope_size)["o"]
+
+
+def gather_row(nope, scales, rope, group_size: int) -> list[int]:
+    """flashmla_prefill's gather of one cache row: bf16(e4m3) * (the e8m0 byte << 7), then the RoPE elements."""
+    return [bmul(cvt(e4m3(int(n))), shl(int(scales[d // group_size]))) for d, n in enumerate(nope)] + [int(r) for r in rope]
+
+
+def _dot(q, k):
+    acc = 0
+    for t in range(0, len(q), 16):
+        acc = P.HopperBF16WgmmaDot16.evaluate(acc, *q[t:t + 16], *k[t:t + 16])
+    return acc
+
+
+def _lanes(p, tile):
+    out = []
+    for t in range(4):
+        pairs = [add(p[8 * j + 2 * t], p[8 * j + 2 * t + 1]) for j in range(tile // 8)]
+        acc = pairs[0]
+        for x in pairs[1:]:
+            acc = add(acc, x)
+        out.append(acc)
+    return out
+
+
+def _pv(acc, pb, rows, cols):
+    for k0 in range(0, len(pb), 16):
+        acc = [P.HopperBF16WgmmaDot16.evaluate(a, *pb[k0:k0 + 16], *[rows[k0 + j][d] for j in range(16)]) for a, d in zip(acc, cols)]
+    return acc
+
+
+def mla_prefill(q, kv, index, length: int, rows_total: int, sink, scale: int, *, tile: int) -> np.ndarray:
+    """flashmla_prefill: q heads x D, kv: the token's N gathered rows, index: N i32; length and rows_total i32; sink: heads f32.
+    Returns heads x D bf16 words."""
+    N, D = kv.shape
+    H = D // 2
+    valid = []
+    for r in range(N):
+        i = np.int32(np.uint32(int(index[r]) & 0xFFFFFFFF))
+        valid.append(int(0 <= i < np.int32(np.uint32(rows_total)) and r < np.int32(np.uint32(length))))
+    rows = [[int(x) if v else 0 for x in kv[r]] for r, v in enumerate(valid)]
+    out = []
+    for h in range(len(q)):
+        qh = [int(x) for x in q[h]]
+        qr = qh[H:] + qh[:H]
+        m = F_MAX_INIT
+        lanes, lo, hi = None, [0] * H, [0] * (D - H)
+        for j in range(N // (2 * tile)):
+            r0, r1 = 2 * j * tile, (2 * j + 1) * tile
+            s0 = [_dot(qh, rows[r0 + c]) if valid[r0 + c] else F_NINF for c in range(tile)]
+            s1 = [_dot(qr, rows[r1 + c][H:] + rows[r1 + c][:H]) if valid[r1 + c] else F_NINF for c in range(tile)]
+            cur = []
+            for s in (s0, s1):
+                mx = F_NINF
+                for x in s:
+                    mx = fmax(mx, x)
+                cur.append(mul(mx, scale))
+            m0 = fmax(m, cur[0])
+            m1 = fmax(m0, cur[1])
+            sf = ex2f(add(m0, neg(m1)))
+            p0 = [ex2f(fma(x, scale, neg(m0))) for x in s0]
+            p1 = [ex2f(fma(x, scale, neg(m1))) for x in s1]
+            u0, u1 = _lanes(p0, tile), _lanes(p1, tile)
+            if j == 0:
+                l0, l1 = [mul(u, sf) for u in u0], u1
+            else:
+                so0, so1 = ex2f(add(m, neg(m0))), ex2f(add(m, neg(m1)))
+                l0 = [mul(fma(lanes[t], so0, u0[t]), sf) for t in range(4)]
+                l1 = [fma(lanes[4 + t], so1, u1[t]) for t in range(4)]
+                lo, hi = [mul(x, so0) for x in lo], [mul(x, so1) for x in hi]
+            pb0, pb1 = [cvt(x) for x in p0], [cvt(x) for x in p1]
+            lo = _pv(lo, pb0, rows[r0:r1], range(H))
+            lo = _pv([mul(x, sf) for x in lo], pb1, rows[r1:r1 + tile], range(H))
+            hi = _pv(hi, pb1, rows[r1:r1 + tile], range(H, D))
+            hi = _pv(hi, [cvt(mul(x, sf)) for x in p0], rows[r0:r1], range(H, D))
+            m, lanes = m1, l0 + l1
+        total = add(add(add(lanes[0], lanes[1]), add(lanes[2], lanes[3])), add(add(lanes[4], lanes[5]), add(lanes[6], lanes[7])))
+        den = add(total, ex2f(add(mul(int(sink[h]), L2E), neg(m))))
+        weight = sel(eq(total, 0), 0, div(F_ONE, den))
+        out.append([cvt(mul(x, weight)) for x in lo + hi])
+    return np.array(out, dtype=np.uint16)
