@@ -1,1 +1,0 @@
-/tmp/claude-0/s/912047678080/scratchpad/cut/wt/rest/.venv/bin/python: can't open file '/tmp/claude-0/s/912047678080/scratchpad/cut/wt/i-circuit/vocab.py': [Errno 2] No such file or directory
