@@ -420,7 +420,7 @@ R = dataclasses.replace
                  id="unwritten"),
     pytest.param(before(TOPK, fill(LOGITS)), "reads what aten.zero_.default wrote, where the plan names out of",
                  id="overwritten"),
-    pytest.param(before(TOPK, fill(R(LOGITS, shape=(128, 128)))), "partly overwritten by aten.zero_.default",
+    pytest.param(before(TOPK, fill(R(LOGITS, shape=(1, 64)))), "partly overwritten by aten.zero_.default",
                  id="partly-overwritten"),
     pytest.param(before(TOPK, copy(R(LOGITS, allocation=-1, shape=(512, 128)), R(LOGITS, shape=(512, 128)))),
                  r"reads part of a copy \(aten.copy_.default\)", id="part-of-a-copy"),
@@ -600,3 +600,132 @@ def test_the_replay_reads_a_joined_or_heads_first_port_as_alignment_places_it() 
     heads = Argument(argument="self", rows=Rows.PER_TOKEN, view=ViewRule.STRIDED, holds=Operand(name="x"), rows_dim=1)
     assert _port(Reader(), 0, (5, "self", False), heads, range(1, 2)).tolist() == [[[4, 5, 6, 7], [12, 13, 14, 15],
                                                                                   [20, 21, 22, 23]]]
+
+
+def op_of(**arguments: Storage) -> Observed:
+    return Observed(symbol="k", entry=Entry.TRITON, constants={}, warps=4, grid=(), arguments=arguments)
+
+
+def copied_rows(writes: list) -> list[tuple[int, int]]:
+    return [(w.storage.offset, w.source.offset) for w in writes]
+
+
+def test_a_launch_of_no_call_copies_rows_alignment_follows() -> None:
+    """`_update_draft_inputs_kernel`'s hidden states, `aten.index`'s rows, and the indexer's gather of a request's keys
+    from its blocks (`cp_gather_indexer_k_quant_cache`): each a row copied from where its index or slot says."""
+    from verity_vllm.kernels.kernel import Copied, Gather, Indexed
+    from verity_vllm.replay.align import _copied, _gathered, _indexed
+
+    a = Storage(allocation=1, offset=0, shape=(4, 3), strides=(3, 1), dtype="bfloat16")
+    b = Storage(allocation=2, offset=0, shape=(4, 3), strides=(3, 1), dtype="bfloat16")
+    assert copied_rows(_copied(Copied(source="a", into="b", rows=2), op_of(a=a, b=b))) == [(0, 0), (3, 3)]
+    index = {"i": np.array([3, 0])}
+    two = R(b, shape=(2, 3))
+    assert copied_rows(_indexed(Indexed(source="a", into="b", index="i"), op_of(a=a, b=two), index.__getitem__)) == \
+        [(0, 9), (3, 0)]
+    with pytest.raises(Refused, match="is no rows of a"):
+        _indexed(Indexed(source="a", into="b", index="i"), op_of(a=a, b=b), index.__getitem__)
+    cache = Storage(allocation=3, offset=0, shape=(4, 2, 8), strides=(16, 8, 1), dtype="uint8")
+    keys = Storage(allocation=4, offset=0, shape=(3, 2), strides=(2, 1), dtype="uint16")
+    tables = {"t": np.array([[2, 1], [0, 0]]), "s": np.array([0, 3, 3])}
+    got = _gathered(Gather(cache="c", into="k", table="t", starts="s", start=4, stride=4), op_of(c=cache, k=keys),
+                    tables.__getitem__)
+    assert copied_rows(got) == [(0, (32 + 4) // 2), (2, (32 + 8) // 2), (4, (16 + 4) // 2)]
+
+
+def test_a_constant_that_is_an_arguments_stride_is_held_to_it() -> None:
+    """The prefill top-k's `stride0` and `stride1`, its logits' strides, which the planner cannot know."""
+    from verity_vllm.compiler.plan import Planned
+    from verity_vllm.kernels.kernel import Launch
+    from verity_vllm.replay.align import _signature
+
+    logits = Storage(allocation=1, offset=0, shape=(4, 8), strides=(16, 1), dtype="float32")
+    sig = Signature("k", Entry.TRITON, writes=(), constants={"topK": 2}, warps=4, strides={"stride0": ("l", 0)})
+    planned = Planned(operation="", layer=None, launch=Launch(signature=sig, calls=()), sources=())
+    seen = dataclasses.replace(op_of(l=logits), constants={"topK": 2, "stride0": 16})
+    _signature(planned, seen)
+    with pytest.raises(Refused, match="constant stride0 8 where the plan names l's stride 0"):
+        _signature(planned, dataclasses.replace(seen, constants={"topK": 2, "stride0": 8}))
+
+
+def test_a_cache_passed_as_bytes_is_read_as_its_elements_at_the_slots_its_table_names() -> None:
+    """The decode logits read the indexer cache's fp8 keys and float32 scales, passed as one byte tensor; the sparse
+    attention's keys are a table of slots, one a selected position."""
+    from verity_vllm.replay.align import _retyped
+
+    cache = Storage(allocation=1, offset=8, shape=(4, 64, 132), strides=(8448, 132, 1), dtype="uint8")
+    assert _retyped(cache, "float32") == Storage(allocation=1, offset=2, shape=(4, 64, 33), strides=(2112, 33, 1),
+                                                 dtype="float32")
+    with pytest.raises(Refused, match="seen as float32"):
+        _retyped(R(cache, offset=1), "float32")
+    w = (Window(start=(0, 0), size=(2, 4), order=(0, 1), repeat=1),)
+    direct = Argument(argument="kv", rows=w, view=Paged(slots="t", dim=1, start=0, stride=4, width=4, tables=(0,),
+                                                        direct=True), holds=Operand(name="kv"))
+    assert pages(direct, None, (4, 64, 4), np.array([[130, 5]])) == [(2, 8, 12), (0, 20, 24)]
+    assert pages(R(direct, view=R(direct.view, direct=False)), None, (4, 64, 4), np.array([[3]])) == \
+        [(3, 0, 4), (3, 4, 8)]
+
+
+def test_rows_each_copied_apart_are_held_row_by_row() -> None:
+    """`aten.index` copies a row of a gathered tensor at a time; a read of two rows holds each to its own copy."""
+    from verity_vllm.replay.align import _live, _Write
+
+    out = Storage(allocation=1, offset=0, shape=(4, 3), strides=(3, 1), dtype="bfloat16")
+    into = Storage(allocation=2, offset=0, shape=(2, 3), strides=(3, 1), dtype="bfloat16")
+    cid = CallId(step=0, rank=0, launch=0, call=0)
+    log = [_Write(out, cid, "y", None, ""),
+           *(_Write(R(into, offset=3 * i, shape=(1, 3)), None, "", R(out, offset=3 * (i + 1), shape=(1, 3)), "")
+             for i in range(2))]
+    piece = Output(call=cid, port="y", rows=None, columns=None)
+    _live(into, R(out, offset=3, shape=(2, 3)), piece, log)
+    with pytest.raises(Refused, match="reads"):
+        _live(into, R(out, shape=(2, 3)), piece, log)
+
+
+def test_a_column_cut_of_each_row_is_the_port() -> None:
+    """The trtllm decode's query: of each row, the latent columns, or the rope columns, of one tensor."""
+    from verity_vllm.kernels.kernel import Columns
+    from verity_vllm.replay.align import _place
+
+    q = Storage(allocation=1, offset=0, shape=(2, 576), strides=(576, 1), dtype="bfloat16")
+    place = Argument(argument="q", rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=Operand(name="q"),
+                     cut=Columns(offset=512, width=64, stride=64, count=1))
+    (got,) = _place(place, range(2), op_of(q=q), NO_SLOTS, repeat=False)
+    assert (got.offset, got.shape, got.strides) == (512, (2, 64), (576, 1))
+
+
+def test_an_input_kept_in_no_argument_is_its_constants() -> None:
+    """The prefill selector's `lengths`, which the top-k kernel reads from its constants alone."""
+    from verity_vllm.replay.values import _stated
+
+    assert _stated((Constant(words=(3, 5), bits=32),)).tolist() == [3, 5]
+    with pytest.raises(Refused, match="not the plan's constants"):
+        _stated((Advised(rows=1),))
+
+
+def test_a_carried_port_holds_each_output_row_by_value() -> None:
+    """A draft pass's token ids reach its embedding through launches outside the passes; its rows hold the prompt's
+    tokens, then the token the step sampled, its low word."""
+    from types import SimpleNamespace
+
+    from verity_vllm.compiler.plan import Tokens
+    from verity_vllm.replay.align import _by_value
+
+    out = Argument(argument="sampled", rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=Operand(name="t"), bits=32)
+    writer = SimpleNamespace(rows=range(0, 2), outputs={"token": out})
+    plan = SimpleNamespace(step=0, launches=[[SimpleNamespace(launch=SimpleNamespace(calls=(writer,)))]])
+    ids = Argument(argument="ids", rows=Rows.PER_TOKEN, view=ViewRule.ROW_MAJOR, holds=Operand(name="t"), carried=True)
+    pieces = (Tokens(request=0, rows=Slice(start=0, stop=2)),
+              Output(call=CallId(step=0, rank=0, launch=0, call=0), port="token", rows=Slice(start=1, stop=2),
+                     columns=None))
+
+    class Reader:
+        def __init__(self, third: int) -> None:
+            self.third = third
+
+        def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
+            return np.array([7, 8, self.third]) if argument == "ids" else np.array([5, 9 + (1 << 32)], np.int64)
+
+    _by_value(plan, 0, 1, ids, range(3), pieces, Reader(9))
+    with pytest.raises(Refused, match="rows 2:3 of carried ids hold"):
+        _by_value(plan, 0, 1, ids, range(3), pieces, Reader(5))

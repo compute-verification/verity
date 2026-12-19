@@ -15,10 +15,10 @@ from verity.circuits.evaluation.reference import evaluate
 from verity.circuits.types import Type
 
 from ..compiler.circuit import Application, Canonical, Template, applications, template
-from ..compiler.plan import Advised, CallId, Output, Source, StepPlan, Weights, output
+from ..compiler.plan import Advised, CallId, Constant, Output, Source, StepPlan, Weights, output
 from ..errors import Refused, where
-from ..kernels.kernel import Argument, Call, Columns, Paged, Rows, ViewRule, Wired
-from .align import Alignment, Reader, pages
+from ..kernels.kernel import Argument, Call, Columns, Gather, Indexed, Paged, Rows, ViewRule, Wired
+from .align import ITEMSIZE, Alignment, Reader, pages
 
 Values = Mapping[str, np.ndarray]
 """A block's values by port: each an array of words, its Definition's leaves as unsigned integers."""
@@ -55,8 +55,8 @@ def application_values(application: Application, plan: StepPlan, alignment: Alig
 
 def keep(plan: StepPlan, asked: Collection[CallId]) -> tuple[frozenset[Moment], ...]:
     """By rank, the moments `application_values` reads for the ``asked`` calls of ``plan`` (a call it computes, every
-    input of it), those `emitted` reads, and every paged view's slots, which alignment reads: what the second engine
-    keeps of the step."""
+    input of it), those `emitted` reads, and every paged view's slots, copy's indices and carried port, which alignment
+    reads: what the second engine keeps of the step."""
     out: list[set[Moment]] = [set() for _ in plan.launches]
     todo, seen = list(asked), set()
     while todo:
@@ -85,6 +85,17 @@ def keep(plan: StepPlan, asked: Collection[CallId]) -> tuple[frozenset[Moment], 
             out[rank].update((k if a.launch is None else a.launch, a.view.slots, False) for call in planned.launch.calls
                              for a in (*call.inputs.values(), *call.outputs.values())
                              if isinstance(a, Argument) and isinstance(a.view, Paged))
+            for call, sources in zip(planned.launch.calls, planned.sources, strict=True):
+                for port, a in call.inputs.items():
+                    if isinstance(a, Argument) and a.carried:
+                        out[rank].add(_at(a, k, False))
+                        for piece in sources[port]:
+                            if isinstance(piece, Output):
+                                writer, moments = _moment(plan, piece)
+                                out[writer].update(moments)
+            out[rank].update((k, name, False) for c in planned.launch.copies
+                             for name in ((c.table, c.starts) if isinstance(c, Gather) else
+                                          (c.index,) if isinstance(c, Indexed) else ()))
     return tuple(frozenset(m) for m in out)
 
 
@@ -125,6 +136,9 @@ class _Step:
         for port in _ports(self.plan, cid, registered):
             place = call.inputs[port]
             with where(f"step {cid.step} rank {cid.rank} launch {cid.launch} call {cid.call} port {port}"):
+                if isinstance(place, Argument) and place.view is ViewRule.UNSTORED:
+                    out[port] = _stated(_sources(self.plan, cid)[port])
+                    continue
                 if isinstance(place, Argument):
                     out[port] = _whole(self.reader, cid.rank, _at(place, cid.launch, False), place, call.rows,
                                        _row(place, n, row, False)).ravel()
@@ -204,6 +218,13 @@ class _Step:
         if runs is None:
             raise Refused("values-unavailable", f"piece {piece} is advice with no canonical choice in the epoch's advice")
         return np.concatenate([np.full(c.count, c.leaf, _word(c.width)) for c in runs])
+
+
+def _stated(pieces: Sequence[Source]) -> np.ndarray:
+    """An input the engine keeps in no argument: its constants. Refused ``values-unavailable`` for any other piece."""
+    if not all(isinstance(p, Constant) for p in pieces):
+        raise Refused("values-unavailable", "an input kept in no argument whose sources are not the plan's constants")
+    return np.concatenate([np.array(p.words, dtype=_word(p.bits)) for p in pieces if isinstance(p, Constant)])
 
 
 def _call(plan: StepPlan, cid: CallId) -> Call:
@@ -367,10 +388,18 @@ def _written_rows(reader: Reader, rank: int, moment: Moment, place: Argument) ->
 def _port(reader: Reader, rank: int, moment: Moment, place: Argument, rows: range | None) -> np.ndarray:
     """The elements of ``moment`` on rank ``rank`` that ``place`` names, as `align` places them: its windows
     concatenated by rows; a paged port's rows each a row."""
+    value = _uncut(reader, rank, moment, place, rows)
+    return value if place.cut is None else _columns(value, place.cut)
+
+
+def _uncut(reader: Reader, rank: int, moment: Moment, place: Argument, rows: range | None) -> np.ndarray:
     argument = reader.read(rank, *moment)
     if place.rows_dim:
         argument = np.moveaxis(argument, place.rows_dim, 0)
     if isinstance(place.view, Paged):
+        if place.view.dtype is not None:
+            word = np.dtype(f"<u{ITEMSIZE[place.view.dtype]}")
+            argument = np.ascontiguousarray(argument).view(word)
         slots = reader.read(rank, moment[0], place.view.slots, False)
         with where(f"rank {rank} launch {moment[0]} {place.argument}"):
             found = pages(place, rows, argument.shape, slots)

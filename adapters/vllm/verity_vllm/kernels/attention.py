@@ -28,6 +28,7 @@ from .kernel import (
     Builder,
     Call,
     Entry,
+    Gather,
     Launch,
     Paged,
     Place,
@@ -90,6 +91,19 @@ def _slot_rows(width: int) -> Paged:
     """A cache whose slots hold ``width`` elements each from a block's first, written at the fused norm-rope kernel's
     slot mapping: its ``slot_idx // block_size`` block at ``slot_idx % block_size`` entries."""
     return Paged(slots=SLOTS, dim=1, start=0, stride=width, width=width, tables=())
+
+
+def _cut(place: Argument) -> Argument:
+    """``place``, an argument holding every column of its operand, reading the columns its operand names."""
+    return replace(place, cut=place.holds.columns)
+
+
+def _selected(t: int, keys: int, width: int) -> Argument:
+    """Launch row ``t``'s first ``keys`` cache rows of ``width`` elements, at the slots `to_slots` wrote into row ``t``
+    of the attention's page table, in the selection's order: a short row's selection is its positions in order."""
+    return Argument(argument="kv_cache", rows=(Window(start=(0, 0), size=(keys, width), order=(0, 1), repeat=1),),
+                    view=Paged(slots="block_tables", dim=2, start=0, stride=width, width=width, tables=(t,), direct=True),
+                    holds=Operand(name="kv"))
 
 
 def _slot_scales(block: int, width: int) -> Paged:
@@ -309,32 +323,80 @@ class SparseMlaIndexer:
             if part is prefill:
                 if sum(rows.keys[t] for t in part) > MAX_LOGITS:
                     raise Refused("kernel-missing", f"layer {invocation.layer}: prefill logits past one launch's budget")
-                b.add((Launch(signature=Signature(GATHER_KEYS, Entry.DISPATCHER, writes=("dst_k", "dst_scale")), calls=()),))
-                keys, constants = ("kv.0", "kv.1"), {"clean_logits": False}
+                block = int(configuration.engine["block_size"])
+                gathers = tuple(Gather(cache="kv_cache", into=into, table="block_table", starts="cu_seq_lens", start=start,
+                                       stride=stride) for into, start, stride in (("dst_k", 0, ix.dim),
+                                                                                  ("dst_scale", block * ix.dim, 4)))
+                b.add((Launch(signature=Signature(GATHER_KEYS, Entry.DISPATCHER, writes=("dst_k", "dst_scale")), calls=(),
+                              copies=gathers),))
+                first = _gathered_rows(rows)
+                ports = {t: ({"k": _rows_of("kv.0", "keys", first[t], rows.keys[t], ix.dim),
+                              "ks": _rows_of("kv.1", "key_scales", first[t], rows.keys[t], None)},
+                             _rows_of("return", "logits", t, 1, (first[t], rows.keys[t]))) for t in part}
+                constants = {"clean_logits": False}
             else:
-                keys = ("kv_cache", "kv_cache")
+                block = int(configuration.engine["block_size"])
+                ports = {t: ({"k": _paged(t, rows.keys[t], ix.dim, 0, ix.dim, "keys", "float8_e4m3fn"),
+                              "ks": _paged(t, rows.keys[t], 1, block * ix.dim // 4, 1, "key_scales", "float32")},
+                             _rows_of("return", "logits", t, 1, (0, rows.keys[t]))) for t in part}
                 constants = {"clean_logits": False, "max_model_len": int(configuration.engine["max_model_len"])}
             scores = Launch(signature=Signature(logits, Entry.PYTHON, writes=(), constants=constants), calls=tuple(
                 _call(self.logits, {"N": rows.keys[t], "H": ix.heads, "D": ix.dim},
-                      {"q": operand("q.0", "iq_fp8"), "w": operand("weights", "iw"), "k": operand(keys[0], "keys", WHOLE, UNLOCATED),
-                       "ks": operand(keys[1], "key_scales", WHOLE, UNLOCATED)},
-                      {"logits": operand("return", "logits")}, range(t, t + 1)) for t in part))
+                      {"q": operand("q.0", "iq_fp8"), "w": operand("weights", "iw"), **ports[t][0]},
+                      {"logits": ports[t][1]}, range(t, t + 1)) for t in part))
             calls: list[Call] = []
+            # the prefill's selector derives a row's length from its starts and ends: the plan's constant
+            length = operand("lengths", "lengths", view=ViewRule.UNSTORED if part is prefill else ViewRule.ROW_MAJOR)
             for i, t in enumerate(part):
                 calls += _select(ix.topk, rows.keys[t], t, Wired(launch=0, calls=(i,), port="logits"),
-                                 Wired(launch=1, calls=(len(calls) + 1,), port="mask"), out)
-            # the decode's logits are max_model_len wide; the prefill's row stride is DeepGEMM's, which no plan states
-            selected = {"k": ix.topk, "max_seq_len": int(configuration.engine["max_model_len"])} if part is decode else {}
+                                 Wired(launch=1, calls=(len(calls) + 1,), port="mask"), out, length)
+            if part is decode:
+                selected = {"k": ix.topk, "max_seq_len": int(configuration.engine["max_model_len"])}
+                strides = {}
+            else:
+                selected = {"numRows": len(part), "topK": ix.topk}
+                strides = {"stride0": ("logits", 0), "stride1": ("logits", 1)}
             b.add((scores, Launch(signature=Signature(f"verity_dsa_topk.{topk}.default", Entry.DISPATCHER, writes=(out,),
-                                                      constants=selected), calls=tuple(calls))))
+                                                      constants=selected, strides=strides), calls=tuple(calls))))
         return b.done()
 
 
-def _select(topk: int, keys: int, t: int, logits: Wired, mask: Wired, out: str) -> tuple[Call, ...]:
+def _gathered_rows(rows: Split) -> dict[int, int]:
+    """Each prefill token's request's first row in the indexer's gathered keys: the prefills' keys, request by request."""
+    out, at, t = {}, 0, rows.decode
+    for s in rows.prefills:
+        for _ in range(s.length):
+            out[t], t = at, t + 1
+        at += s.start + s.length
+    return out
+
+
+def _paged(t: int, keys: int, width: int, start: int, stride: int, name: str, dtype: str) -> Argument:
+    """The decode indexer's cache (bytes, `[blocks, slots, 1, row]`) at launch row ``t``'s first ``keys`` positions by
+    its own row of the block table: in a block seen as ``dtype``, a slot's ``width`` elements from ``start + slot *
+    stride``."""
+    return Argument(argument="kv_cache", rows=(Window(start=(0, 0), size=(keys, width), order=(0, 1), repeat=1),),
+                    view=Paged(slots="block_tables", dim=1, start=start, stride=stride, width=width, tables=(t,),
+                               dtype=dtype), holds=Operand(name=name))
+
+
+def _rows_of(argument: str, name: str, first: int, count: int, columns: int | tuple[int, int] | None) -> Argument:
+    """Rows ``first`` to ``first + count`` of ``argument``, each of ``columns`` elements (a vector where None); with a
+    pair (start, width), row ``first`` alone, its columns from start."""
+    if isinstance(columns, tuple):
+        box = Window(start=(first, columns[0]), size=(count, columns[1]), order=(0, 1), repeat=1)
+    elif columns is None:
+        box = Window(start=(first,), size=(count,), order=(0,), repeat=1)
+    else:
+        box = Window(start=(first, 0), size=(count, columns), order=(0, 1), repeat=1)
+    return Argument(argument=argument, rows=(box,), view=ViewRule.ROW_MAJOR, holds=Operand(name=name))
+
+
+def _select(topk: int, keys: int, t: int, logits: Wired, mask: Wired, out: str, n: Argument) -> tuple[Call, ...]:
     """Token ``t``'s selection into the selector's argument ``out``; a row past ``topk`` keys is also masked at its size
     class and its settings read from the mask, ``mask`` being where that call lands. The selectors read a row's first ``keys`` logits only: at a larger
     size class the mask counts them, and the scores past them are advice."""
-    one, n = range(t, t + 1), operand("lengths", "lengths")
+    one = range(t, t + 1)
     if keys <= topk:
         return (_call(dsa.DsaTopKShortRow, {"TOPK": topk}, {"len": n}, {"indices": operand(out, "selection")}, one),)
     size = long_row_keys(keys, topk)
@@ -422,7 +484,7 @@ class SparseMla:
         calls: list[Call] = []
         for t in sparse:
             keys, one = rows.keys[t], range(t, t + 1)
-            kv: Argument | Wired = operand("kv_cache", "kv", WHOLE, UNLOCATED)
+            kv: Argument | Wired = operand("kv_cache", "kv", WHOLE, UNLOCATED) if keys > topk else _selected(t, keys, latent)
             if keys > topk:
                 size = long_row_keys(keys, topk)
                 sw = operand("block_tables", "selection")
@@ -436,8 +498,8 @@ class SparseMla:
             calls.append(_call(SparseMlaE4m3Trtllm, {"T": min(keys, topk), "NS": ns, "NH": a.heads, "DR": a.rope,
                                                      "DV": a.kv_latent, "BN": TILE_KV, "DOT": self.kv_dot,
                                                      "SCALE": a.scale, "OSCALE": K_SCALE},
-                               {"q_nope": operand("query", "mq", columns=column_runs(0, a.kv_latent, latent, a.heads)),
-                                "q_rope": operand("query", "mq", columns=column_runs(a.kv_latent, a.rope, latent, a.heads)),
+                               {"q_nope": _cut(operand("query", "mq", columns=column_runs(0, a.kv_latent, latent, a.heads))),
+                                "q_rope": _cut(operand("query", "mq", columns=column_runs(a.kv_latent, a.rope, latent, a.heads))),
                                 "kv": kv},
                                {"out": operand("return", "attended")}, one))
         return Launch(signature=Signature("flashinfer.decode.trtllm_batch_decode_with_kv_cache_mla", Entry.PYTHON, writes=(),

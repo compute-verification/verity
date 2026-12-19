@@ -670,4 +670,4 @@ def test_a_dense_layer_whose_facts_its_program_cannot_carry_is_refused(name: str
 
 
 def test_glm_plans_its_first_step_as_before() -> None:
-    assert [(len(x), sum(len(p.launch.calls) for p in x)) for x in FIRST.launches] == [(1130, 2687)] * WORLD
+    assert [(len(x), sum(len(p.launch.calls) for p in x)) for x in FIRST.launches] == [(1129, 2686)] * WORLD
