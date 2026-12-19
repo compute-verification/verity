@@ -17,7 +17,7 @@ OUT=${RESEARCH_RUN_DIR:?run under research run}/out; mkdir -p "$OUT"
 : "${VERITY_BENCH_VENV:?pass --env VERITY_BENCH_VENV=the pinned vLLM environment}"
 : "${CUDA_HOME:?pass --env CUDA_HOME=the CUDA toolkit}"
 SYS_PY=$PWD/.venv/bin/python   # the job's uv sync: pytest, no vLLM
-. benchmarks/harness/env.sh    # $VENV, CUDA on PATH, the tree on PYTHONPATH
+. adapters/vllm/ops/env.sh    # $VENV, CUDA on PATH, the tree on PYTHONPATH
 PY=$VENV/bin/python; export PATH=${CC_SHIM:+$CC_SHIM:}$PATH
 CACHE=$VENV/cache
 export VLLM_CACHE_ROOT=${VLLM_CACHE_ROOT:-$CACHE/vllm} FLASHINFER_WORKSPACE_BASE=${FLASHINFER_WORKSPACE_BASE:-$CACHE} \

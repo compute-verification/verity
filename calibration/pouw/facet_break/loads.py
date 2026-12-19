@@ -431,34 +431,32 @@ METRIC = "compute-research/largest-facet-load"
 
 
 def record(out: Path, programs: list[dict], epoch: str | None, failed: str | None) -> None:
-    """Writes the run's validation and, when `failed` is None and a program was timed, the largest load any program puts
-    on any row as `METRIC`, its member the card's `short`; no value where no card record names the run's card or it
-    isn't the card of the census the loads are priced on."""
-    from verity_bench import kit
+    """Writes the run's `Result`: its guard (`failed` is None, a program was timed and loads a row, and the run's card is
+    the card of the census the loads are priced on) and, where it holds, the largest load any program puts on any row
+    as `METRIC`, at the card's `short`."""
+    from verity_measure import hardware
+    from verity_measure import result as R
 
-    w = kit.writer(out)
-    why = failed or (None if programs else "no program was timed")
-    w.validation("failed" if why else "passed", "probe.py gate and run",
-                 why or f"{len(programs)} programs gated and timed")
-    if why:
-        return
+    def write(card: str, why: str | None, value: float | None = None, **parameters: str | int) -> None:
+        R.record(out, "facet_break", card, {"epoch": epoch or "", "programs": len(programs), **parameters},
+                 R.Guard(why is None, why or f"{len(programs)} programs gated and timed"),
+                 [] if value is None else [R.Value(METRIC, "load", value)])
+
+    name = hardware.card() or "none"
+    if why := failed or (None if programs else "no program was timed"):
+        return write(name, why)
     try:
-        card = kit.card_short(w.stamp["card"])
+        card = hardware.card_short(name)
     except SystemExit as refused:
-        w.measurement(METRIC, None, "load", mark="measured", why=str(refused), extra={"epoch": epoch})
-        return
+        return write(name, str(refused))
     if card != (priced := model_card()["short"]):
-        w.measurement(METRIC, None, "load", mark="measured", member=card, extra={"epoch": epoch},
-                      why=f"the loads are priced on {data_device()}'s census, of the {priced}, and the run's card is the {card}")
-        return
+        return write(card, f"the loads are priced on {data_device()}'s census, of the {priced}, and the run's card is "
+                           f"the {card}")
     pairs = [(v, r, p) for p in programs for r, v in p["load"].items()]
     if not pairs:
-        w.measurement(METRIC, None, "load", mark="measured", why="no timed program loads a row", member=card,
-                      extra={"epoch": epoch, "programs": len(programs)})
-        return
+        return write(card, "no timed program loads a row")
     v, r, p = max(pairs, key=lambda t: t[0])
-    w.measurement(METRIC, v, "load", mark="measured", member=card,
-                  extra={"row": r, "probe": p["probe"], "epoch": epoch, "programs": len(programs)})
+    write(card, None, v, row=r, probe=p["probe"])
 
 
 def cmd_summary(a: argparse.Namespace) -> int:
@@ -749,7 +747,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.choices["summary"].add_argument("--json", action="store_true")
     sub.choices["summary"].add_argument("--worst", action="store_true", help="only the worst program of each row")
     sub.choices["summary"].add_argument("--record", type=Path, metavar="OUT",
-                                        help="also write the run's result, with the largest load, through the kit")
+                                        help="also write the run's result, with the largest load")
     sub.choices["summary"].add_argument("--failed", metavar="WHY",
                                         help="with --record: a gate failed, so the result holds no measurement")
     sub.choices["refit"].add_argument("--row", required=True)

@@ -15,7 +15,7 @@ The registry is a directory with one TOML file per machine, `<dir>/<name>.toml`,
 `deadline` fleet.py's sampler copies from its /etc/research/deadline, and its `unreachable_since` while no sample reads it; `stopped_since`,
 which `research pods stopped` writes; `lane`, the lane whose budget line pays for it, infra when
 unset) plus who registered it and when, and last its `[properties]` table, what a job may do there, each with the command that
-read it (`verity_bench.kit.machine_properties`), which a re-registration of the same binding and fleet.py's marks keep.  A machine marked `stopped_since`, or `unreachable_since` for UNREACHABLE_OUT_MIN, is out
+read it (`verity_measure.hardware.machine_properties`), which a re-registration of the same binding and fleet.py's marks keep.  A machine marked `stopped_since`, or `unreachable_since` for UNREACHABLE_OUT_MIN, is out
 of placement (`left_out`): `research run --on auto` asks it nothing and `research deploy` writes it into no list of machines, and
 it is still reached by name.  A `provider = "slurm"` machine, a node of a cluster that is not ours, is reached only through
 batch jobs its `via` machine submits, and its file holds no address (research.pods.slurm says what it holds).  Two

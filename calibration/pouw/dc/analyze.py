@@ -346,32 +346,34 @@ METRIC = "compute-research/fastest-tensor-form-over-honest"
 
 
 def record(where: Path, out: dict, failed: str | None) -> int:
-    """Writes the run's validation and, when `failed` is None, `METRIC`: the most slots a SM a clock any timed tensor form
-    with data writes, over the honest form's, its member the card's `short`, or no value where no card record names the
-    run's card. Returns 1 when `failed`."""
-    from verity_bench import kit
+    """Writes the run's `Result`: its guard (`failed` is None, a card record names the run's card and an honest form was
+    timed) and, where it holds, `METRIC`: the most slots a SM a clock any timed tensor form with data writes, over the
+    honest form's, at the card's `short`. Returns 1 when `failed`."""
+    from verity_measure import hardware
+    from verity_measure import result as R
 
-    w = kit.writer(where)
-    w.validation("failed" if failed else "passed", "probe.py gate and run, dgemm gate",
-                 failed or f"{len(out['forms'])} forms timed")
+    def write(card: str, parameters: dict, why: str | None, value: float | None = None) -> None:
+        R.record(where, "dc", card, parameters, R.Guard(why is None, why or f"{len(out['forms'])} forms gated and timed"),
+                 [] if value is None else [R.Value(METRIC, "times honest", value)])
+
+    name = hardware.card() or "none"
     if failed:
+        write(name, {"family": out["family"]}, failed)
         return 1
     try:
-        member = kit.card_short(w.stamp["card"])
+        card = hardware.card_short(name)
     except SystemExit as refused:
-        w.measurement(METRIC, None, "times honest", mark="measured", why=str(refused), extra={"family": out["family"]})
+        write(name, {"family": out["family"]}, str(refused))
         return 0
     forms, names = out["forms"], archs.of_family(out["family"]).honest_forms
     honest = next((forms[n] for n in names if n in forms), None)
     best = max((f for f in forms.values() if f.get("slots") and not f.get("zero_data")), key=lambda f: f["slots"],
                default=None)
-    extra = {"family": out["family"], "form": best and best["form"], "honest_form": honest and honest["form"]}
+    parameters = {"family": out["family"], "form": best["form"] if best else "", "honest_form": honest["form"] if honest else ""}
     if honest and best and honest.get("slots"):
-        w.measurement(METRIC, best["slots"] / honest["slots"], "times honest", mark="measured", member=member,
-                      extra=extra)
+        write(card, parameters, None, best["slots"] / honest["slots"])
     else:
-        w.measurement(METRIC, None, "times honest", mark="measured", why=f"the run timed none of {', '.join(names)}",
-                      member=member, extra=extra)
+        write(card, parameters, f"the run timed none of {', '.join(names)}")
     return 0
 
 
@@ -385,7 +387,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("family", choices=archs.FAMILIES)
     p.add_argument("dir", type=Path)
     p.add_argument("--json", type=Path)
-    p.add_argument("--record", type=Path, metavar="OUT", help="also write the run's result through the kit (`record`)")
+    p.add_argument("--record", type=Path, metavar="OUT", help="also write the run's result (`record`)")
     p.add_argument("--failed", metavar="WHY", help="with --record: a gate failed, so the result holds no measurement")
     a = p.parse_args(argv)
     out = analyze(a.family, a.dir)

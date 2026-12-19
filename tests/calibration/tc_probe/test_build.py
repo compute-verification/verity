@@ -49,10 +49,10 @@ def test_an_instruction_of_another_architecture_is_refused_by_name() -> None:
 
 
 def test_a_card_no_instruction_is_for_and_a_host_with_no_gpu_are_refused_by_name(monkeypatch) -> None:
-    from verity_bench import kit
+    from verity_measure import hardware
     with pytest.raises(SystemExit, match="no GPU here: --card names the card"):
         tc_probe.card_target("none", ["sm90.mma.m16n8k16.bf16"])
-    monkeypatch.setattr(kit, "card_arch", lambda name, **k: "sm_103a")
+    monkeypatch.setattr(hardware, "card_arch", lambda name, **k: "sm_103a")
     with pytest.raises(SystemExit, match="no instruction is for the card 'NVIDIA B300' \\(sm_103a\\)"):
         tc_probe.card_target("NVIDIA B300", ["sm100.mma.m16n8k16.bf16"])
 

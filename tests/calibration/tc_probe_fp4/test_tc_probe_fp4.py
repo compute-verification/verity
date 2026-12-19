@@ -625,11 +625,11 @@ def test_the_card_the_run_opened_gives_the_compiler_the_line_sm_120a_gave_it(mon
 
 
 def test_a_card_of_another_architecture_and_a_host_with_no_gpu_are_refused_by_name(monkeypatch) -> None:
-    from verity_bench import kit
+    from verity_measure import hardware
     assert P.target(RTX_PRO, "f1_rates.py") == (RTX_PRO, "sm_120a") and P.target(B200, "tcgen05_fp4.cu") == (B200, "sm_100a")
     with pytest.raises(SystemExit, match=r"the card 'NVIDIA H200' is sm_90a, and mma_fp4\.cu's kernels are sm_120a"):
         P.target(H200, "mma_fp4.cu")
-    monkeypatch.setattr(kit, "host_stamp", lambda: {"card": "none"})
+    monkeypatch.setattr(hardware, "card", lambda: None)
     with pytest.raises(SystemExit, match="no GPU here: --card names the card a --sass-only or --fake-silicon build is for"):
         P.target(None, "w1_price.cu")
 
@@ -824,34 +824,18 @@ def test_offline_sass_gates(tmp_path: Path) -> None:
 
 
 
-class Writer:
-    def __init__(self) -> None:
-        self.members = []
-
-    def measurement(self, name, value, unit, *a, member=None, extra=None, **k) -> dict:
-        self.members.append(member)
-        return {"name": name, "value": value, "unit": unit, "member": member, **(extra or {})}
-
-
-def writer(monkeypatch: pytest.MonkeyPatch) -> Writer:
-    from verity_bench import kit
-    w = Writer()
-    monkeypatch.setattr(kit, "writer", lambda out, *a, **k: w)
-    return w
-
 SWEEP = {"sweep": {"gated_elements": 64, "total_mismatches_vs_model": {"m": 0}}}
 
 
 @pytest.mark.parametrize("card, member", [(H200, "f8f6f4-h200"), (H100, "f8f6f4-h100")])
-def test_a_member_names_the_card_records_short(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, card: str,
-                                               member: str) -> None:
-    w = writer(monkeypatch)
+def test_the_result_is_at_the_instruction_on_the_card_records_short(tmp_path, capsys, card, member) -> None:
     P.record(tmp_path, "f8f6f4", card, SWEEP, "m")
-    assert w.members == [member]
+    doc = json.loads((tmp_path / P.RECORD / "result.json").read_text())
+    assert doc["configuration"] == member and doc["guard"]["held"] and doc["parameters"]["words_compared"] == 64
+    assert [(v["name"], v["value"]) for v in doc["numbers"]] == [(P.METRIC, 0)]
 
 
-def test_a_card_no_record_names_writes_no_point_and_is_named(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    w = writer(monkeypatch)
+def test_a_card_no_record_names_writes_no_result_and_is_named(tmp_path) -> None:
     with pytest.raises(SystemExit, match=re.escape(repr(UNKNOWN))):
         P.record(tmp_path, "f8f6f4", UNKNOWN, SWEEP, "m")
-    assert w.members == []
+    assert not (tmp_path / P.RECORD).exists()

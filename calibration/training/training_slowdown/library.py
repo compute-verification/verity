@@ -253,24 +253,21 @@ METRIC = "training/library-least-slowdown"
 
 
 def write_metric(out: Path, rows: list[dict], one: bool = False) -> None:
-    """The least slowdown over the rows that have one, written into the run's result under `METRIC` in its row's unit
-    and printed as one line: partial where a row has none, since the least is then over part of the library. Written
-    for a run of every entry at the registered starts, and, with `one`, for a run of one named entry there: partial,
-    for that entry (`member`), with its start as the point's `model`."""
+    """The run's `Result`: the least slowdown over the rows that have one, under `METRIC` in its row's unit, at the whole
+    library or, with `one`, at the one named entry; its guard, which says how many rows have one, fails where none
+    does."""
     import tomllib
 
-    from verity_bench import kit
+    from verity_measure import result as R
 
     rows_of = tomllib.loads((Path(__file__).parents[1] / "metrics.toml").read_text())["metric"]
     unit = next(m["unit"] for m in rows_of if m["id"] == METRIC)
     priced = [r for r in rows if r["slowdown"] is not None]
-    least = min((r["slowdown"] for r in priced), default=None)
-    m = kit.writer(out).measurement(METRIC, least, unit, mark="measured" if len(priced) == len(rows) and not one
-                                    else "partial", why=None if priced else "no entry has a slowdown",
-                                    member=rows[0]["entry"] if one else None,
-                                    extra={"model": rows[0]["start"]} if one else None)
-    print(json.dumps({k: m[k] for k in ("name", "value", "unit", "mark", "member", "model") if k in m}
-                     | {"card": m["host"].get("card")}), flush=True)
+    r = R.record(out, "training_slowdown", rows[0]["entry"] if one else "library",
+                 {"entries": len(rows), **({"model": rows[0]["start"]} if one else {})},
+                 R.Guard(bool(priced), f"{len(priced)} of {len(rows)} entries have a slowdown"),
+                 [R.Value(METRIC, unit, min(r["slowdown"] for r in priced))] if priced else [])
+    print(R.report(r, out), flush=True)
 
 
 if __name__ == "__main__":

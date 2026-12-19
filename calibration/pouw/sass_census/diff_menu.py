@@ -276,31 +276,30 @@ def unpriced_counts(family: str, census: dict) -> dict[str, int]:
 
 
 def record(out: Path) -> int:
-    """Writes dump.sh's run result from OUT: its validation (every binary of corpus.tsv counted, none in failed.txt) and,
-    when it passed, `METRIC`, the (family, dotted opcode) pairs in `UNPRICED` over the families with a device census,
-    with the binaries whose count was read from the cache (cached.tsv). Returns 1 when the validation failed."""
-    from verity_bench import kit
+    """Writes dump.sh's run's `Result` from OUT: its guard (every binary of corpus.tsv counted, none in failed.txt, and a
+    binary holds SASS of a family with a device census) and, where it holds, `METRIC`, the (family, dotted opcode)
+    pairs in `UNPRICED` over the families with a device census. Returns 1 when a binary failed or went uncounted."""
+    from verity_measure import result as R
 
-    w = kit.writer(out)
+    def write(why: str | None, value: int | None = None) -> None:
+        R.record(out, "sass_census", "", {"binaries": len(corpus), "from_cache": len(from_cache)},
+                 R.Guard(why is None, why or f"{len(corpus)} binaries counted"),
+                 [] if value is None else [R.Value(METRIC, "opcodes", value)])
+
     corpus = [ln.split("\t")[0] for ln in (out / "corpus.tsv").read_text().splitlines() if ln]
     cached = (out / "cached.tsv").read_text().splitlines() if (out / "cached.tsv").exists() else []
     from_cache = sorted(Path(ln.split("\t")[1]).name + "@" + ln.split("\t")[0] for ln in cached if ln)
     failed = (out / "failed.txt").read_text().splitlines() if (out / "failed.txt").exists() else []
     uncounted = [sha for sha in corpus if not (out / "counts" / f"{sha}.json").is_file()]
     if failed or uncounted or not corpus:
-        w.validation("failed", "dump.sh", f"{len(failed)} binaries failed and {len(uncounted)} uncounted of "
-                     f"{len(corpus)}", ["failed.txt"] if failed else [])
+        write(f"{len(failed)} binaries failed and {len(uncounted)} uncounted of {len(corpus)}")
         return 1
-    w.validation("passed", "dump.sh", f"{len(corpus)} binaries counted")
     census = json.loads((out / "census.json").read_text())
     by = {f: unpriced_counts(f, census) for f in sorted(devices()) if f in census}
-    unit = "opcodes"
     if not by:
-        w.measurement(METRIC, None, unit, mark="measured", why="no binary holds SASS of a family with a device census",
-                      extra={"binaries": len(corpus), "from_cache": from_cache})
+        write("no binary holds SASS of a family with a device census")
     else:
-        w.measurement(METRIC, sum(map(sum, (c.values() for c in by.values()))), unit, mark="measured",
-                      extra={"binaries": len(corpus), "by_family": by, "from_cache": from_cache})
+        write(None, sum(map(sum, (c.values() for c in by.values()))))
     return 0
 
 

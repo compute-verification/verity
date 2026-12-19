@@ -214,10 +214,3 @@ def test_the_plain_arm_is_given_vllms_own_top_k_built_for_the_card(tmp_path: Pat
     argv, env, _ = j.phase("plain")
     assert argv[argv.index("--stock-topk") + 1] == str(tmp_path / "stock")
     assert env["VERITY_VLLM_SELECTORS"] == str(tmp_path / "selectors")
-
-
-def test_the_old_session_path_runs_this_one() -> None:
-    """Jobs queued before the move name benchmarks/recording_overhead/session.sh."""
-    shim = (ROOT / "benchmarks/recording_overhead/session.sh").read_text().splitlines()
-    assert len(shim) == 2 and shim[1].startswith('exec bash benchmarks/serving/session.sh "$@"')
-    assert (ROOT / shim[1].split()[2]).is_file()

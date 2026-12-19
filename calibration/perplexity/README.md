@@ -24,46 +24,7 @@ verity bench ppl report DIR/results.json...                                     
 verity bench ppl baseline [DIR/results.json...]                                   # the locked baseline (and a check)
 verity bench ppl steps | specs                                                    # what an arm can be made of
 verity bench ppl tables [steps|arms|windows|models|baseline]...                   # this file's tables, as Markdown
-verity bench ppl metrics DIR/results.json                                         # its metrics, through the kit
 ~~~
-
-**On one H200**, from a clone, Llama 3.2 1B on C4 at 2048, as shipped and with its
-linears as Pearl-C's served kernel computes them (`pearl-c-linears`), reported as `metrics.toml`'s three metrics:
-
-~~~text
-research run --on NODE --gpus 1 --project verity --source . --cwd source --timeout 90m -- env WORK=/workspace bash calibration/perplexity/h200.sh
-~~~
-
-`h200.sh` takes an idle H100 or H200 (under `gpu-lease` where the node has it), its venv and HF cache
-(`$WORK/venv312`, bootstrapped when absent; `$WORK/hf`, where the
-checkpoint is fetched once, 2.5 GB), builds the sm_90a cubin (`benchmarks/harness/setup/pearl_c_sm90.sh`) and, for
-`pearl-c-linears`, whose salt is the in-process challenger's coin, `pouw-verifier-difftest` with elan's `lake`, fetches the
-C4 shard from the hub into the same cache (its sha256 held to `datasets.json`'s), runs `run.py eval ... pearl-c-linears`
-and then `run.py metrics`. `env GPU=I CORES=A-B` pins its lease to card I and those cores, for which the command drops
-`--gpus 1` (research's own lease would take any card and leave the script none to pin). `SET=wikitext2` measures
-WikiText-2 instead, built from the hub's parquet of its test split into the bench's pinned file, with pyarrow installed
-beside the venv (`$WORK/ppl-pyarrow`) if it lacks one. `ARMS` runs other arms beside `pearl-c-linears` in the same eval,
-e.g. `fp8-linears`, the same linears in plain E4M3 with no noise, and `PPL_OUT` names the output directory. Only
-C4 at 2048, `metrics.toml`'s axis, writes the metrics: `run.py metrics` refuses another set, and `SET=wikitext2` writes
-its table alone.
-
-`pearl-c-linears` is the compute benchmark's served arithmetic (Pearl-C's `pearl-c-h100-v1-h3`): its one step, `linear.pearl_c`, calls the
-served engine's own kernel, `verity_torch.pouw.PearlCDeviceRun.gemm` on the sm_90a cubin, with x and W in BF16, so
-every decoder linear is the FP8 E4M3 forming with Pearl's noise, the K32 chain and the noise peeled off that serving
-runs; `lm_head` and attention stay bf16, as served (PoUW's executor sits at vLLM's `LinearBase` only). The bench keeps
-q, k and v, and gate and up, as separate products, where vLLM fuses them: each output column's arithmetic is the same,
-and the noise's seeds differ. No quantizer here is reused for it: the `fp` and `pc-fp8-*` arms scale by amax / 448 with
-no noise and no peel, which is not Pearl-C. Its gate, `pearl_c`, holds every call of `linear.pearl_c` to the served
-kernel's y being finite.
-
-`run.py metrics RESULTS.json` (`report.metrics`) reports a passed run of `pearl-c-linears` through the benchmark kit:
-`ppl.json`, and in the run's `result.json` `compute-accounting/perplexity-shipped` (the bf16 reference),
-`compute-accounting/perplexity-pearl-c` (the mean over its seeds) and `compute-accounting/perplexity-cost-pearl-c`
-(their difference in percent of bf16's), each with the model, its revision, the card, the set and the context as
-fields, and as its `member` the model and the card the eval ran on (`llama-3.2-1b-h200`), the card's `short` from the
-one card record whose `driver` holds the name the driver reports (`kit.card_short`), which the Metrics tab shows beside
-the point. A run whose gates failed reports none, nor does one on a card no card record holds, and a results file of
-another run is a reprint, which writes none.
 
 This file holds no table: `run.py tables` (`tables.py`) prints each one from the code and data it describes, the
 registered steps, the arms in `specs/`, the window lists, the models and the locked baseline, so a new step, arm,

@@ -5,6 +5,7 @@ over its perplexity with every linear computed as shipped."""
 from __future__ import annotations
 
 import contextlib
+from collections import defaultdict
 import json
 import math
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -142,11 +143,46 @@ def shipped(m: Any) -> Product:
     return lambda x: torch.nn.functional.linear(x, m.weight)
 
 
+class _Exchange:
+    """A benchmark's exchange with no engine: each hook's subscribers in order, and the requests filed."""
+
+    def __init__(self) -> None:
+        self.subscribers: dict[str, list[Callable[[Any], None]]] = defaultdict(list)
+        self.requests: list[tuple[str, Any]] = []
+
+    def subscribe(self, name: str, hook: str, fn: Callable[[Any], None], takes: object = None) -> None:
+        self.subscribers[hook].append(fn)
+
+    def request(self, name: str, request: Any) -> None:
+        self.requests.append((name, request))
+
+    def emit(self, event: Any) -> None:
+        for fn in tuple(self.subscribers[event.hook]):
+            fn(event)
+
+
+def attached(name: str, weights: dict, given: dict) -> Any:
+    """What scheme ``name``'s ``attach`` returned on an exchange with no engine: ``weights`` registered by key, phase 0 open."""
+    from verity import hooks as H
+    from verity.protocols.accounting import scheme as registry
+    from verity.protocols.run import schemes as declarations
+
+    scheme = declarations.get(name)
+    exchange = _Exchange()
+    ctx = {"settings": registry.settings(scheme, given), "gate": None, "private": None}
+    on = scheme.attach(exchange, ctx)
+    for r in scheme.requests(ctx):
+        if (scheme.name, r) not in exchange.requests:
+            exchange.request(scheme.name, r)
+    exchange.emit(H.RegisteredValues(tuple((str(k), w) for k, w in weights.items()), operands={str(k): k for k in weights}))
+    exchange.emit(H.PhaseOpened(0, 0))
+    return on
+
+
 def pearl_c(m: Any, p: Mapping[str, Parameter]) -> Product:
     """The linear as PoUW's served engine computes it: one Pearl-C run on the sm_90a kernel, its salt an in-process
     challenger's coin, each call its own pass."""
     import torch
-    from verity_bench.schemes import attached
 
     kernel = str(p["kernel"]) or str(Path(__file__).resolve().parents[2]
                                      / "verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c_sm90")
@@ -202,7 +238,7 @@ def measure(configuration: str, p: Mapping[str, Parameter], out: Path) -> Measur
             raise Refused({"checkpoint": "--checkpoint: the model's checkpoint directory",
                            "dataset": "--dataset: an input dataset of text or of tokenized windows (library/datasets)",
                            "cubin": "--cubin: Pearl-C's sm_90a cubin, which "
-                                    "benchmarks/harness/setup/pearl_c_sm90.sh builds"}[key])
+                                    "its kernel's build.sh builds (verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c_sm90)"}[key])
     if bad := [k for k in ("windows", "context", "repetitions") if int(p[k]) < 1]:
         raise Refused(f"{', '.join('--' + k for k in bad)}: a positive integer")
     import input_datasets

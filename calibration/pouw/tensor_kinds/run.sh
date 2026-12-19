@@ -16,7 +16,7 @@ set -uo pipefail
 OUT=${OUT:?run under research run}
 SRC=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$SRC/../../..
-PY=(env "PYTHONPATH=$ROOT:$ROOT/benchmarks/harness:$ROOT/tools/config${PYTHONPATH:+:$PYTHONPATH}" python3)
+PY=(env "PYTHONPATH=$ROOT:$ROOT/tools/measure:$ROOT/tools/config${PYTHONPATH:+:$PYTHONPATH}" python3)
 . "$SRC/../nvcc.sh"
 CUOBJDUMP=$(dirname "$NVCC")/cuobjdump
 CARD=$(nvidia-smi ${GPU_LEASE_UUID:+--id="$GPU_LEASE_UUID"} --query-gpu=name --format=csv,noheader | sort -u | paste -sd, | sed 's/,/, /g')

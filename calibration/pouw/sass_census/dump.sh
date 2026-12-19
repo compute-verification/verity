@@ -126,6 +126,6 @@ done <"$WORK/fresh"
 python3 "$HERE/sass_count.py" merge "$OUT"/counts/*.json >"$OUT/census.json"
 python3 "$HERE/sass_count.py" summary "$OUT/census.json" | tee "$OUT/summary.txt"
 ROOT=$HERE/../../..
-PYTHONPATH="$ROOT/benchmarks/harness:$ROOT/tools/config${PYTHONPATH:+:$PYTHONPATH}" \
+PYTHONPATH="$ROOT/tools/measure:$ROOT/tools/config${PYTHONPATH:+:$PYTHONPATH}" \
   python3 "$HERE/diff_menu.py" record "$OUT"
 echo "dump: done in ${SECONDS}s"

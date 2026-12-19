@@ -116,7 +116,6 @@
         "verity/",
         "verity/protocols/proof/spot/",
         "benchmarks/one_stage/",
-        "benchmarks/recording_overhead/",
         "benchmarks/bench.py",
         "benchmarks/workload.py",
         "benchmarks/serving/",
@@ -727,7 +726,7 @@
         "tools/research/src/research/queue.py",
         "tools/research/src/research/quick_tier.py",
         "tools/research/src/research/merge.py",
-        "benchmarks/landing/"
+        "infra/metrics/landing/"
       ],
       "branch_suffixes": [
         "4292",
@@ -834,7 +833,7 @@
         "tools/verity/configurations/README.md",
         "tools/verity/configurations/remote.toml",
         "tools/verity/configurations/onsite_full.toml",
-        "benchmarks/communication/",
+        "infra/metrics/communication/",
         "pyproject.toml",
         "uv.lock",
         ".gitattributes",
@@ -874,7 +873,7 @@
       "usergroup": "S0C9ZLL7T88",
       "linear": "BENCH",
       "owns": [
-        "benchmarks/harness/",
+        "tools/measure/",
         "benchmarks/README.md"
       ],
       "branch_suffixes": [

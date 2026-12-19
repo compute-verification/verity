@@ -109,20 +109,19 @@ METRIC = "training/smallest-product-subcircuit"
 
 
 def write_metric(out: str, rows: list[dict], model: str | None = None) -> None:
-    """s_×, the least over the circuits of `rows` (the Boolean GEMM and each configuration's layer), written into the
-    run's result under `METRIC` in its row's unit, an exact count on the circuits it builds, and printed as one line:
-    measured for a run of every configuration; for a run of one, partial, with that configuration's `model`."""
+    """The run's `Result`: s_×, the least over the circuits of `rows` (the Boolean GEMM and each configuration's layer),
+    under `METRIC` in its row's unit, an exact count on the circuits it builds, at every configuration or the one
+    `model`."""
     import tomllib
 
-    from verity_bench import kit
+    from verity_measure import result as R
 
     rows_of = tomllib.loads(Path(__file__).with_name("metrics.toml").read_text())["metric"]
     unit = next(m["unit"] for m in rows_of if m["id"] == METRIC)
-    m = kit.writer(out).measurement(METRIC, min(r["s_x"] for r in rows), unit,
-                                    mark="measured" if model is None else "partial",
-                                    extra=None if model is None else {"model": model})
-    print(json.dumps({k: m[k] for k in ("name", "value", "unit", "mark", "model") if k in m}
-                     | {"card": m["host"].get("card")}), flush=True)
+    r = R.record(Path(out), "circuit_properties", model or "every configuration", {"circuits": len(rows)},
+                 R.Guard(True, f"an exact count on each of the {len(rows)} circuits built"),
+                 [R.Value(METRIC, unit, min(r["s_x"] for r in rows))])
+    print(R.report(r, Path(out)), flush=True)
 
 
 if __name__ == "__main__":

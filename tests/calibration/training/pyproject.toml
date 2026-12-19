@@ -22,9 +22,9 @@ untraced = ["test_command.py", "test_grade.py", "test_job_shell.py", "test_repea
 # training-step frontend whose step test_program_reading reads as a Program, which `adapters/vllm/verity_vllm`
 # imports; and
 # `calibration/circuit_properties/circuit_properties`, the reading of a Program's work it holds beside a trace's. The
-# library writes its metric into the run's result with the harness kit's writer (`benchmarks/harness/verity_bench`)
-inputs = ["benchmarks/harness/verity_bench/__init__.py", "benchmarks/harness/verity_bench/kit.py", "benchmarks/harness/verity_bench/kit_report.py",
-          "benchmarks/harness/verity_bench/settings.py",
+# library writes its metric into the run's result with the measurement record's writer (`tools/measure`)
+inputs = ["tools/measure",
+          
           "verity", "adapters/vllm/verity_vllm", "adapters/torch/verity_torch",
           "tests/adapters/torch/tests/frontend/train_step_lf.py",
           "tests/adapters/vllm/tests/__init__.py",

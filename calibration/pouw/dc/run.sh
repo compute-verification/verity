@@ -132,7 +132,7 @@ record=(--record "$OUT")
 [ $prc = 0 ] || record+=(--failed "probe.py run refused or failed a binary")
 [ $exact = 1 ] || record=(--record "$OUT" --failed "a dgemm gate is not exact")
 ROOT=$HERE/../../..
-[ "${DC_JBREAK:-}" = 1 ] || PYTHONPATH="$ROOT/benchmarks/harness:$ROOT/tools/config${PYTHONPATH:+:$PYTHONPATH}" \
+[ "${DC_JBREAK:-}" = 1 ] || PYTHONPATH="$ROOT/tools/measure:$ROOT/tools/config${PYTHONPATH:+:$PYTHONPATH}" \
   python3 "$HERE/analyze.py" "$FAM" "$OUT" --json "$OUT/analysis.json" "${record[@]}" | tee "$OUT/verdict.json"
 [ $exact = 1 ] || exit 4
 [ $prc = 0 ] || exit 1

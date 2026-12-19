@@ -27,38 +27,14 @@ Keys (a row with any other key, or without a required one, is refused):
 - `under = "OWNER/ID"`: a breakdown of that main number, one level deep. `kind`: `system` (default) or `platform`.
   `needs`: `parameter` where the value depends on a security parameter, `calibration` where it uses a calibration
   number; each measurement then names them (`parameters` as `{NAME: {value, from, basis}}`, `calibration` as
-  `[{path, key}]` under `calibration/`), by `kit_report.NEEDS`, which must equal the rows.
+  `[{path, key}]` under `calibration/`).
 - `runs = "control"`: the command reads what only the control pod reaches (its state, GitHub, the Linear app's keys); the
   rerun loop (`infra/control/metrics_rerun.py`) runs it there once infra lists it. Other rows run on a machine.
 - No `metrics.toml` sits directly under `benchmarks/`.
 - The site's reader takes `version`, `changed`, `was`, `under`, `kind`, `needs`, `runs`; a key it does not take is held
   back (`SITE_TAKES_*`).
 
-Core benchmarks (`[tool.verity.interface] core = "verity bench NAME"` in the directory's `pyproject.toml`) end in
-`kit.report(name, text, doc, measured, ran_with=, accepted=, why=, made_up=, withdrawn=, from_run=)`, which
-`tests/benchmarks/harness/test_interface.py` holds them to, with the README headings `## What you may change`, `## What
-is fixed`, `## How a cheating change is refused`, and a row with a `goal` for each measurement name:
-1. Takes `--from DIR` (a run's directory: `job.json`, `out/`), read with nothing of ours; a run id only where `research` is
-   installed, fetched first past the store's withdrawals (a run withdrawn whole, or in a file the command reads, is refused).
-2. Prints `ran with: coins COINS; parameters PARAMETERS (DETAIL)` on the line after the first, from `kit.ran_with`: COINS is
-   `deployed challenger`, `local challenger` or `in-process`; PARAMETERS `deployed` or `development`. `verified=True` only
-   where the command checked the challenger's signature against a pinned key; otherwise `coins by the record's own word,
-   not checked`. A record without the field prints `ran with: not stated`.
-3. A number only from a run the Lean verifier accepted: the first line opens `NAME:`; `accepted=False, why=WHY` prints `NAME:
-   no number: WHY`, writes `value` null, and returns exit 1.
-4. `audit: true` only for coins the deployed challenger flipped, verified, at `deployed` parameters; else `a measurement,
-   not an audit`. The kit derives it.
-5. Every printed number is a measurement of a metric of the directory, written once by the run that measured it; a reprint of
-   another run passes `from_run=RUN` and writes none. A fixture passes `made_up=True`: printed as made up, marked `modeled`.
-6. A trial (`VERITY_BENCH_TRIAL` set, not 0) writes `out/trial-measurements.json` and no measurement; it is never of record.
-
 Not enforced here:
-- Marks: each measurement carries a `mark`, `measured`, `modeled` or `partial` (`kit.MARKS`), written first among its
-  `inputs`; a sent reading carries `mark` itself, which the site requires.
-- A value over a span names `period` and `over`, and a value for one line of a metric its `member` (`kit.py`'s docstring).
-  The writer keys on all three. The tab's value is the last one written that names no member (else the last written); the
-  members of the newest run that wrote any are listed beside it. A benchmark writing several periods, scopes or members
-  writes the metric's own (the one its `title`, `unit` and `axis` are for) last.
 - A loop's reading names the `command`, never a run; the tab shows the readings naming no `period`, `over` or `member` of
   the last 62 days (each of the last day, then one in three hours), and the newest of each member line.
 - The tab lists a number under every top goal its `goal` is or sits under (a top goal: nothing waits on it, but
@@ -66,10 +42,9 @@ Not enforced here:
 - A `runs = "control"` row's local `research run` takes no `--on`, `--pool`, `--cpus`, `--mem-gb`, `--gpus` or
   `--store-read`, and keeps of the pod's stripped keys (`JOBS_TOKEN`, `SLACK_*`, `LINEAR_*`; `LEFT_OUT`) only those its list
   entry names. A row's owner reruns it within its `every`.
-- A command that declares `core` has its `kit.report` call and headings held only by `test_interface.py`, not here."""
+"""
 from __future__ import annotations
 
-import ast
 import json
 import re
 import sys
@@ -91,8 +66,6 @@ RUNS = "control"
 #: each row's version and unit as last pinned, so a unit changes only with its version
 PINS = "tests/metric_pins.json"
 PIN = "uv run python tests/test_metrics_registry.py --pin"
-VERSIONS_AT = "benchmarks/harness/verity_bench/kit_report.py"
-KIT_AT = "benchmarks/harness/verity_bench/kit.py"
 VERSION_KEYS = ("version", "changed", "was")
 #: whether the site's reader (infra's) takes `VERSION_KEYS`: the site refuses a metric with a key its reader doesn't
 #: take, so until it does no row may carry one; set True once it takes them
@@ -294,9 +267,9 @@ def test_no_row_sits_in_the_retired_shared_file() -> None:
 def test_a_row_that_breaks_a_rule_is_refused() -> None:
     good = {"id": "ci/x", "title": "Serving cost over stock", "owner": "ci", "unit": "s",
             "axis": "Seconds to serve one request.", "better": "lower",
-            "command": "bash benchmarks/landing/run.sh", "every": "7d"}
-    here = "benchmarks/landing"
-    assert _problems(good, {"ci"}, here) == ["nothing under benchmarks/landing/ records a measurement named 'ci/x'"]
+            "command": "bash infra/metrics/landing/run.sh", "every": "7d"}
+    here = "infra/metrics/landing"
+    assert _problems(good, {"ci"}, here) == ["nothing under infra/metrics/landing/ records a measurement named 'ci/x'"]
     assert _problems({**good, "id": "ci/plain-mark-to-main-p90"}, {"ci"}, here) == []
     bad = {**good, "id": "infra/run-minutes", "better": "smaller", "every": "weekly", "floor": "3", "colour": 1,
            "runs": "node"}
@@ -307,24 +280,24 @@ def test_a_row_that_breaks_a_rule_is_refused() -> None:
         "floor is '3', not a number",
         "runs is 'node', not 'control': give runs = 'control' for a row only the control pod can run, and none for one a "
         "node runs",
-        "nothing under benchmarks/landing/ records a measurement named 'infra/run-minutes'"]
+        "nothing under infra/metrics/landing/ records a measurement named 'infra/run-minutes'"]
     assert _problems({**good, "id": "ci/plain-mark-to-main-p90", "runs": "control"}, {"ci"}, here) == []
     assert _problems({**good, "owner": "nobody", "command": "echo"}, {"ci"}, here) == [
         f"owner 'nobody' is no handle in {HANDLES}",
         "its command names no script under benchmarks/, calibration/, infra/ or tools/"]
-    assert _problems({**good, "id": "ci/plain-mark-to-main-p90"}, {"ci"}, "benchmarks/communication") == [
-        "nothing under benchmarks/communication/ records a measurement named 'ci/plain-mark-to-main-p90'"]
+    assert _problems({**good, "id": "ci/plain-mark-to-main-p90"}, {"ci"}, "infra/metrics/communication") == [
+        "nothing under infra/metrics/communication/ records a measurement named 'ci/plain-mark-to-main-p90'"]
 
 WORDS = {"title": "Prover GPUs per serving GPU", "unit": "prover GPUs a serving GPU",
          "axis": "GPUs proving for each GPU serving GLM-5.3, under SPOT at its chosen sampling plan."}
 
 
 def test_a_row_without_an_axis_is_refused() -> None:
-    row = {"id": "ci/x", "owner": "ci", "better": "lower", "command": "bash benchmarks/landing/run.sh",
+    row = {"id": "ci/x", "owner": "ci", "better": "lower", "command": "bash infra/metrics/landing/run.sh",
            "every": "7d", **WORDS}
     assert _words(row) == []
     del row["axis"]
-    assert _problems(row, {"ci"}, "benchmarks/landing")[0] == (
+    assert _problems(row, {"ci"}, "infra/metrics/landing")[0] == (
         "lacks axis: add it, as this file's docstring says")
     assert _words(row) == []
 
@@ -362,10 +335,10 @@ def test_an_axis_is_one_sentence() -> None:
 def test_a_row_sits_beside_the_code_that_records_it() -> None:
     row = {"id": "ci/plain-mark-to-main-p90", "title": "Plain mark to main", "owner": "ci", "unit": "minutes",
            "axis": "Minutes from a ready mark to main.", "better": "lower",
-           "command": "research run --cwd source -- bash benchmarks/landing/run.sh", "every": "1d"}
-    assert _problems(row, {"ci"}, "benchmarks/landing") == []
-    assert _problems(row, {"ci"}, "benchmarks/communication") == [
-        "nothing under benchmarks/communication/ records a measurement named 'ci/plain-mark-to-main-p90'"]
+           "command": "research run --cwd source -- bash infra/metrics/landing/run.sh", "every": "1d"}
+    assert _problems(row, {"ci"}, "infra/metrics/landing") == []
+    assert _problems(row, {"ci"}, "infra/metrics/communication") == [
+        "nothing under infra/metrics/communication/ records a measurement named 'ci/plain-mark-to-main-p90'"]
 
 
 def test_a_row_a_loop_sends_sits_beside_the_loop_and_may_be_due_in_minutes() -> None:
@@ -374,8 +347,8 @@ def test_a_row_a_loop_sends_sits_beside_the_loop_and_may_be_due_in_minutes() -> 
            "command": "sh infra/control/store_index.sh", "every": "5m"}
     assert _problems(row, {"infra"}, "infra/control") == [
         "nothing under infra/control/ records a measurement named 'infra/no-such-loop-number'"]
-    assert _problems(row, {"infra"}, "benchmarks/landing") == [
-        "nothing under benchmarks/landing/ records a measurement named 'infra/no-such-loop-number'"]
+    assert _problems(row, {"infra"}, "infra/metrics/landing") == [
+        "nothing under infra/metrics/landing/ records a measurement named 'infra/no-such-loop-number'"]
     assert _problems({**row, "every": "30s"}, {"infra"}, "infra/control")[0] == (
         "every is '30s', not a count of minutes, hours or days such as 5m, 12h or 7d")
 
@@ -559,40 +532,6 @@ def test_a_former_id_names_no_row_and_is_listed_once() -> None:
         "  g: vllm/two: was names vllm/old, which vllm/new names too: one row takes a former id"]
 
 
-def _kit_literal(name: str) -> dict:
-    tree = ast.parse((ROOT / VERSIONS_AT).read_text(encoding="utf-8"))
-    return next(ast.literal_eval(s.value) for s in tree.body if isinstance(s, ast.AnnAssign) and s.value is not None
-                and isinstance(s.target, ast.Name) and s.target.id == name)
-
-
-def _kit_versions() -> dict[str, int]:
-    return _kit_literal("VERSIONS")
-
-
-def _versions_off(rows: list[tuple[str, dict]], versions: dict[str, int]) -> list[str]:
-    tree = {str(m.get("id")): m.get("version", 1) for _, m in rows}
-    out = [f"  add the line {i!r}: {v}," for i, v in tree.items() if v != 1 and versions.get(i) != v]
-    return out + [f"  delete the line {i!r}: {v}, (its row's version is {tree.get(i, 'gone')})"
-                  for i, v in sorted(versions.items()) if tree.get(i) != v or v == 1]
-
-
-def test_the_kits_versions_are_the_rows_above_version_one() -> None:
-    off = _versions_off(_metrics(_files())[0], _kit_versions())
-    assert not off, f"{VERSIONS_AT}'s VERSIONS, which the kit stamps each measurement's version from, holds exactly the " \
-                    "rows whose version is above 1:\n" + "\n".join(off)
-
-
-def test_versions_hold_a_raised_row_and_nothing_else() -> None:
-    row, raised = {"id": "vllm/x"}, {"id": "vllm/y", "version": 2}
-    assert _versions_off([("f", row), ("g", raised)], {"vllm/y": 2}) == []
-    assert _versions_off([("f", row), ("g", raised)], {}) == ["  add the line 'vllm/y': 2,"]
-    assert _versions_off([("f", row), ("g", raised)], {"vllm/y": 2, "vllm/x": 1, "vllm/gone": 3}) == [
-        "  delete the line 'vllm/gone': 3, (its row's version is gone)",
-        "  delete the line 'vllm/x': 1, (its row's version is 1)"]
-    assert _versions_off([("g", {**raised, "version": 3})], {"vllm/y": 2}) == [
-        "  add the line 'vllm/y': 3,", "  delete the line 'vllm/y': 2, (its row's version is 3)"]
-
-
 def _site_refused(rows: list[tuple[str, dict]], takes: bool = SITE_TAKES_VERSIONS,
                   keys: tuple[str, ...] = VERSION_KEYS) -> list[str]:
     return [] if takes else [f"  {f}: {m.get('id')}: {k}" for f, m in rows for k in keys if k in m]
@@ -652,37 +591,6 @@ def test_a_kind_is_system_or_platform_and_needs_lists_a_parameter_or_a_calibrati
             f"needs is {bad!r}, not a list of parameter and/or calibration, each once: what the result depends on (a "
             "security parameter) or uses (a calibration number)"], bad
 
-
-def _needs_off(rows: list[tuple[str, dict]], needs: dict[str, tuple[str, ...]]) -> list[str]:
-    tree = {str(m.get("id")): tuple(m["needs"]) for _, m in rows if m.get("needs")}
-    out = [f"  set the line {i!r}: {n!r}," for i, n in tree.items() if needs.get(i) != n]
-    return out + [f"  delete the line {i!r}: {n!r}, (its row needs {tree[i] if i in tree else 'nothing'})"
-                  for i, n in sorted(needs.items()) if tree.get(i) != n]
-
-
-def test_the_kits_needs_are_the_rows_needs() -> None:
-    off = _needs_off(_metrics(_files())[0], _kit_literal("NEEDS"))
-    assert not off, f"{VERSIONS_AT}'s NEEDS, which the kit refuses a measurement naming none of what its row needs " \
-                    "by, holds exactly each row's needs:\n" + "\n".join(off)
-
-
-def test_needs_hold_each_needing_row_and_nothing_else() -> None:
-    rows = [("f", {"id": "vllm/x"}), ("g", {"id": "vllm/y", "needs": ["parameter", "calibration"]})]
-    assert _needs_off(rows, {"vllm/y": ("parameter", "calibration")}) == []
-    assert _needs_off(rows, {}) == ["  set the line 'vllm/y': ('parameter', 'calibration'),"]
-    assert _needs_off(rows, {"vllm/y": ("parameter", "calibration"), "vllm/x": ("parameter",)}) == [
-        "  delete the line 'vllm/x': ('parameter',), (its row needs nothing)"]
-    assert _needs_off(rows, {"vllm/y": ("parameter",)}) == [
-        "  set the line 'vllm/y': ('parameter', 'calibration'),",
-        "  delete the line 'vllm/y': ('parameter',), (its row needs ('parameter', 'calibration'))"]
-
-
-
-def test_what_a_row_may_need_is_what_the_kit_asks_a_measurement_for() -> None:
-    tree = ast.parse((ROOT / KIT_AT).read_text(encoding="utf-8"))
-    needed = next(ast.literal_eval(s.value) for s in tree.body if isinstance(s, ast.Assign)
-                  and any(isinstance(t, ast.Name) and t.id == "NEEDED" for t in s.targets))
-    assert tuple(needed) == NEEDS, f"{KIT_AT}'s NEEDED is {tuple(needed)}, this test's NEEDS {NEEDS}: make them one list"
 
 def test_no_row_carries_under_kind_or_needs_until_the_site_takes_them() -> None:
     held = _site_refused(_metrics(_files())[0], SITE_TAKES_STRUCTURE, STRUCTURE_KEYS)

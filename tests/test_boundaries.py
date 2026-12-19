@@ -817,7 +817,7 @@ def test_nothing_outside_benchmarks_imports_it() -> None:
     """``benchmarks/`` is measurement only: no file outside it imports a module
     of it, by name or by path, apart from ``BENCHMARKS_IMPORTERS``, which only shrinks."""
     packages = _benchmarks_packages()
-    assert {"verity_bench", "verity_numerical"} <= packages, packages
+    assert {"verity_numerical"} <= packages, packages
     found = _benchmarks_importers(_tracked_python(), packages)
     offenders = [f"{f}:{hit}" for f, hits in found.items() if f not in BENCHMARKS_IMPORTERS for hit in hits]
     assert not offenders, ("benchmarks/ is measurement only, and nothing outside it imports it: move the code you need out "

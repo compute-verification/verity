@@ -47,7 +47,7 @@ card (`build_ext.py --stock`, `dsa_topk`'s `stock-rebuilt`), because the pinned 
 The replay and the precheck are measured from the plans alone (`verity_vllm.adapter.aligned`, `prechecked`), so they
 run where the circuit is refused (`circuit_refused`); the blocks asked for (`--blocks`) are materialized, each alone,
 only where it is not. It needs vLLM on the configuration's cards and the tree on `PYTHONPATH`
-(`benchmarks/harness/env.sh`), not `verity-vllm` installed: `OUT/site` declares the adapter's plugin to vLLM, and a
+(`adapters/vllm/ops/env.sh`), not `verity-vllm` installed: `OUT/site` declares the adapter's plugin to vLLM, and a
 recording arm whose engine core ran no recorder is refused.
 
 On the configuration's node, `session.sh` runs the phases `PHASES` names (`cpu build ties checkpoint plain record close
