@@ -34,12 +34,14 @@ class Rows(enum.Enum):
 
 
 class ViewRule(enum.Enum):
-    """How a port's elements lie in its argument's storage; ``UNLOCATED``: in a KV cache's slots that no argument of
-    the launch locates, which alignment refuses; ``UNSTORED``: in no argument, a value the engine computes and keeps
-    nowhere, which alignment locates as nothing and the replay computes from the call's inputs."""
+    """How a port's elements lie in its argument's storage; ``STRIDED``: in index order at any strides (a scale block
+    laid out column by column); ``UNLOCATED``: in a KV cache's slots that no argument of the launch locates, which
+    alignment refuses; ``UNSTORED``: in no argument, a value the engine computes and keeps nowhere, which alignment
+    locates as nothing and the replay computes from the call's inputs."""
 
     ROW_MAJOR = "row_major"
     CONTIGUOUS = "contiguous"
+    STRIDED = "strided"
     UNLOCATED = "unlocated"
     UNSTORED = "unstored"
 

@@ -40,6 +40,7 @@ def _served() -> list[tuple[str, Any]]:
         (cuda_rmsnorm.RMSNormCudaVector8, {"N": 6144, "EPS": 1e-5, "BLOCK": 256}),
         (cuda_rmsnorm.RMSNormFusedCudaVector8, {"N": 6144, "EPS": 1e-5, "BLOCK": 256}),
         (dsa_norm.DsaRMSNorm, {"N": 512, "EPS": 1e-5}),
+        (dsa_norm.TritonBlockRMSNorm, {"N": 256, "BLOCK": 256, "WARPS": 4, "EPS": 1e-5}),
         (mtp_draft.MtpEhNorm, {"H": 256, "BLOCK": 512, "WARPS": 1, "EPS": 1e-5}),
         (b1.ResidualAdd, {"N": 16}),
         (act.SiluMul, {"I": 8}),

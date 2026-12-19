@@ -18,7 +18,7 @@ from torch.utils._python_dispatch import TorchDispatchMode
 from ..errors import Refused
 from ..kernels.kernel import Entry
 from ..recorder.hooks import HookSite
-from .align import Observed, Storage, computes
+from .align import Observed, Storage, planned
 from .torch_ops import ALLOCATIONS
 from .values import Moment
 
@@ -38,7 +38,8 @@ class _Frame:
 
 class Observer:
     """While entered on rank ``rank``, records in order each launch that computes inside a phase of ``sites`` (one
-    build's), and copies each argument at each moment ``keep`` names; ``triton`` is the module and attribute every
+    build's), marking each made outside every pass of ``sites`` (`Observed.outside`; with no pass site, a phase is
+    one), and copies each argument at each moment ``keep`` names; ``triton`` is the module and attribute every
     direct Triton launch passes, with its arguments, grid and options. Refused ``hook-site-missing`` on entry where a
     site is not on the installed vLLM, before anything is wrapped.
 
@@ -48,7 +49,7 @@ class Observer:
     uninitialized allocations and ops that write no tensor are not observed; an op with a re-entry site is observed as
     the launches its registered body makes; a dispatcher op inside which a launch is observed is observed as that
     launch alone; inside a Python entry nothing but the entry is observed. A moment's launch counts only the observed
-    operations that compute (`align.computes`), so it is the index of the planned launch it aligns with."""
+    operations that compute inside a pass (`align.planned`), so it is the index of the planned launch it aligns with."""
 
     def __init__(self, sites: Sequence[HookSite], triton: tuple[str, str], rank: int, keep: Collection[Moment]) -> None:
         self._sites, self._triton, self._rank, self._keep = sites, triton, rank, frozenset(keep)
@@ -57,17 +58,21 @@ class Observer:
         self._kept: dict[Moment, np.ndarray] = {}
         self._frames: list[_Frame] = []
         self._active = 0
+        self._passes = 0
+        self._whole = True
         self._entries = 0
         self._reenter: dict[str, Callable[..., Any]] = {}
         self._computes: dict[Any, bool] = {}
         self._allocations: dict[int, tuple[int, weakref.ref[Any]]] = {}
+        self._numbered = 0
         self._restore: list[Callable[[], None]] = []
 
     def __enter__(self) -> Observer:
-        sites = [s for s in self._sites if s.kind in ("phase", "entry", "reenter")]
+        sites = [s for s in self._sites if s.kind in ("phase", "pass", "entry", "reenter")]
         if not any(s.kind == "phase" for s in sites):
             raise Refused("hook-site-missing", "the build names no phase the replay observes")
         found = {(s.module, s.attribute): _resolve(s.module, s.attribute) for s in sites}
+        self._whole = not any(s.kind == "pass" for s in sites)
         run_owner, run = _resolve(*self._triton)
         if not {"grid", "warmup"} <= set(inspect.signature(run).parameters):
             raise Refused("hook-site-missing", f"{'.'.join(self._triton)} takes no grid and warmup")
@@ -76,7 +81,8 @@ class Observer:
             if s.kind == "reenter":
                 self._reenter[s.role] = original
                 continue
-            wrapper = self._phase(original) if s.kind == "phase" else self._entry(f"{s.module}.{s.attribute}", original)
+            wrapper = self._phase(original) if s.kind == "phase" else self._pass(original) if s.kind == "pass" else \
+                self._entry(f"{s.module}.{s.attribute}", original)
             self._swap(owner, s.attribute.rpartition(".")[2], wrapper)
         self._swap(run_owner, self._triton[1].rpartition(".")[2], self._launch(run))
         return self
@@ -106,7 +112,8 @@ class Observer:
         held = tensor.untyped_storage()
         seen = self._allocations.get(held.data_ptr())
         if seen is None or seen[1]() is not held:
-            seen = (len(self._allocations) + 1, weakref.ref(held))
+            self._numbered += 1
+            seen = (self._numbered, weakref.ref(held))
             self._allocations[held.data_ptr()] = seen
         return Storage(allocation=seen[0], offset=int(tensor.storage_offset()), shape=tuple(tensor.shape),
                        strides=tuple(tensor.stride()), dtype=str(tensor.dtype).removeprefix("torch."))
@@ -128,6 +135,16 @@ class Observer:
             finally:
                 self._active -= 1
         return phase
+
+    def _pass(self, original: Callable[..., Any]) -> Callable[..., Any]:
+        @functools.wraps(original)
+        def within(*args: Any, **kwargs: Any) -> Any:
+            self._passes += 1
+            try:
+                return original(*args, **kwargs)
+            finally:
+                self._passes -= 1
+        return within
 
     def _entry(self, symbol: str, original: Callable[..., Any]) -> Callable[..., Any]:
         signature = inspect.signature(original)
@@ -192,6 +209,7 @@ class Observer:
         for outer in self._frames:
             outer.inner = True
         frame = _Frame(index=self._computed)
+        outside = not self._whole and not self._passes
         before = dict(_tensors(named))
         frame.before = {a: _copy(t) for a, t in before.items() if (frame.index, a, False) in self._keep}
         self._frames.append(frame)
@@ -203,9 +221,9 @@ class Observer:
             return out
         tensors = before | dict(_tensors({"return": out}))
         observed = Observed(symbol=symbol, entry=entry, constants=dict(_constants(named)), warps=warps(), grid=grid,
-                            arguments={a: self.storage(t) for a, t in tensors.items()})
+                            arguments={a: self.storage(t) for a, t in tensors.items()}, outside=outside)
         self._launches.append(observed)
-        if computes(observed):
+        if planned(observed):
             self._computed += 1
             for argument, words in frame.before.items():
                 self._kept[frame.index, argument, False] = words

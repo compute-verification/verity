@@ -27,14 +27,15 @@ READ_LIMIT = 1 << 16
 def observed(o: Observed) -> dict[str, Any]:
     return {"symbol": o.symbol, "entry": o.entry.value, "constants": dict(o.constants), "warps": o.warps,
             "grid": list(o.grid), "arguments": {k: [s.allocation, s.offset, list(s.shape), list(s.strides), s.dtype]
-                                                for k, s in o.arguments.items()}}
+                                                for k, s in o.arguments.items()}, "outside": o.outside}
 
 
 def unobserved(d: Mapping[str, Any]) -> Observed:
     return Observed(symbol=d["symbol"], entry=Entry(d["entry"]), constants=d["constants"], warps=d["warps"],
                     grid=tuple(d["grid"]), arguments={k: Storage(allocation=a, offset=o, shape=tuple(sh),
                                                                  strides=tuple(st), dtype=dt)
-                                                      for k, (a, o, sh, st, dt) in d["arguments"].items()})
+                                                      for k, (a, o, sh, st, dt) in d["arguments"].items()},
+                    outside=d.get("outside", False))
 
 
 def _plain(value: Any) -> Any:

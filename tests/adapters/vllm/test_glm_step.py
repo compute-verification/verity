@@ -115,7 +115,7 @@ def test_every_input_has_one_role_its_bits_the_parameters_and_the_advice_the_epo
     assert all(p.region is not None for i in step.inputs if i.role == "registration" for p in i.parts)
     assert {i.role for i in step.inputs} == {"registration", "prior", "advice"}
     canonical = sum(c.width * c.count for runs in step.advice.values() for c in runs)
-    assert step.advice_bits == sum(i.bits for i in step.inputs if i.role == "advice") == canonical + 1_778_048
+    assert step.advice_bits == sum(i.bits for i in step.inputs if i.role == "advice") == canonical + 1_384_960
 
 
 def prefill(prompt: int, requests: int) -> StepPlan:

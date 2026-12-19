@@ -39,7 +39,9 @@ class Storage:
 class Observed:
     """One operation the engine ran on the rank that writes: a dispatcher op with no launch observed inside it (copies
     and fills among them), a Triton launch or a Python entry. ``arguments`` are its tensors by schema name, a result
-    named ``return`` (one) or ``return.i``; ``constants`` its other arguments, a float as its ``repr``."""
+    named ``return`` (one) or ``return.i``; ``constants`` its other arguments, a float as its ``repr``; ``outside``,
+    made outside every pass of the step: the engine's bookkeeping between passes (its inputs, attention metadata, its
+    request state), which no plan names."""
 
     symbol: str
     entry: Entry
@@ -47,6 +49,7 @@ class Observed:
     warps: int | None
     grid: tuple[int, ...]
     arguments: Mapping[str, Storage]
+    outside: bool = False
 
 
 class Reader(Protocol):
@@ -114,6 +117,9 @@ def aligning(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader
             if not computes(op):
                 log.extend(_aliases(op))
                 continue
+            if op.outside:
+                log.extend(_bookkeeping(op))
+                continue
             if k == len(planned):
                 raise Refused("launch-diverged", f"{op.symbol} is a launch the plan does not name")
             _signature(planned[k], op)
@@ -145,8 +151,7 @@ def _launch(reader: Reader, rank: int, at: Sequence[tuple[Observed, int]], k: in
 
 
 def computes(op: Observed) -> bool:
-    """Whether ``op`` is a launch the plan names: anything but a view, an allocation, a fill, metadata or a copy that
-    keeps the dtype. A launch's index among those of its step and rank is its planned index (a `values.Moment`'s)."""
+    """Whether ``op`` computes: anything but a view, an allocation, a fill, metadata or a copy that keeps the dtype."""
     if op.entry is not Entry.DISPATCHER:
         return True
     name = op.symbol.rsplit(".", 1)[0]
@@ -156,6 +161,25 @@ def computes(op: Observed) -> bool:
         source, destination = (op.arguments.get(k) for k in COPIES[name])
         return source is None or destination is None or source.dtype != destination.dtype
     return True
+
+
+def planned(op: Observed) -> bool:
+    """Whether ``op`` is a launch the plan names: one that computes (`computes`), made inside a pass. Every other
+    observed operation alignment reads only for what it leaves in storage. A launch's index among those of its step
+    and rank is its planned index (a `values.Moment`'s)."""
+    return computes(op) and not op.outside
+
+
+def _bookkeeping(op: Observed) -> list[_Write]:
+    """What ``op``, a launch outside every pass, may have written, each as written by no call: a dispatcher op's results,
+    its ``out`` arguments and the ``self`` of an in-place op; every tensor argument of a Triton launch or a Python
+    entry, whose writes the observer does not know."""
+    what = f"{op.symbol}, outside the passes"
+    if op.entry is not Entry.DISPATCHER:
+        return [_Write(s, None, "", None, what) for s in op.arguments.values()]
+    name = op.symbol.rsplit(".", 1)[0]
+    return [_Write(s, None, "", None, what) for key, s in op.arguments.items()
+            if key.split(".")[0] in ("return", "out") or (key == "self" and name.endswith("_"))]
 
 
 def _aliases(op: Observed) -> list[_Write]:
@@ -195,7 +219,8 @@ def _signature(planned: Planned, op: Observed) -> None:
 def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, launched: Launched, log: list[_Write],
           ports: dict[CallId, dict[str, tuple[Storage, ...]]]) -> None:
     """Locate every port of the launch's calls, hold each input to its sources as its launch began, then enter the
-    launch's writes, but for an output an earlier launch holds, which is no write of this one."""
+    launch's writes, but for an output an earlier launch holds, which is no write of this one. A wired port may read
+    an earlier call of the same launch."""
     sig = planned.launch.signature
     op, slots, _ = launched(k)
     found: list[tuple[CallId, dict[str, tuple[Storage, ...]]]] = []
@@ -212,7 +237,7 @@ def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, launched: Launche
                     _hold(_place(place, call.rows, there, at_slots, repeat=False), pieces, plan, rank, held, ports)
                     views[port] = _place(place, call.rows, there, at_slots, repeat=True)
                 elif isinstance(place, Wired):
-                    views[port] = _wired(pieces, plan, rank, ports)
+                    views[port] = _wired(pieces, plan, rank, {**ports, **dict(found)})
                 else:
                     views[port] = ()
         for port, place in call.outputs.items():
@@ -304,6 +329,8 @@ def pages(place: Argument, rows: range | None, shape: Sequence[int], slots: np.n
 
 
 def _laid_out(s: Storage, view: ViewRule) -> bool:
+    if view is ViewRule.STRIDED:
+        return True
     dims = list(zip(s.shape, s.strides, strict=True))
     if view is ViewRule.ROW_MAJOR:
         dims = dims[1:]

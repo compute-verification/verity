@@ -271,6 +271,13 @@ def _rows(tables: Sequence[Table]) -> tuple[Choice, ...]:
                  for arch, mode, given, rest, evidence in tables for key in keys)
 
 
-CHOICES: tuple[Choice, ...] = _rows((*_blackwell_datacenter("sm_103a"), *_blackwell_datacenter("sm_100a"),
-                                     *_hopper("sm_90a"), *_consumer("sm_120a")))
+FUSED: Mapping[tuple[OperationKey, ...], Kernel] = {
+    (("embedding", BF16), ("rmsnorm", BF16)): S.EMBED_NORM, (("embedding", BF16), ("draft_norm", BF16)): S.EMBED_EH_NORM}
+"""The runs vLLM fuses into one launch, each where the rank holds the whole embedding table, the only place the run
+occurs (with more ranks an all-reduce follows the embedding)."""
+
+TABLES = (*_blackwell_datacenter("sm_103a"), *_blackwell_datacenter("sm_100a"), *_hopper("sm_90a"), *_consumer("sm_120a"))
+
+CHOICES: tuple[Choice, ...] = (*_rows(TABLES), *(Choice(architecture=arch, mode=mode, ops=ops, kernel=kernel, evidence=())
+                                                 for arch, mode, *_ in TABLES for ops, kernel in FUSED.items()))
 """Every choice; no two share an architecture, mode and run."""

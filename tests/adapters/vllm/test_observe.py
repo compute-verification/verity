@@ -90,6 +90,25 @@ def test_keeps_the_moments_asked(fixture: types.ModuleType) -> None:
         o.read(0, "return", True)
 
 
+def test_an_address_taken_again_numbers_a_new_allocation() -> None:
+    """Two empty storages share the null address; the allocation seen after them is a third, not the second again."""
+    o = observer()
+    a, b, c = torch.empty(0), torch.empty(0), torch.empty(4)
+    assert [o.storage(t).allocation for t in (a, b, c)] == [1, 2, 3]
+
+
+def test_launches_outside_every_pass_are_marked(fixture: types.ModuleType) -> None:
+    """With a pass site, a launch of the phase outside it is marked outside and counts in no moment."""
+    fixture.inner = lambda c: torch.mm(c, c)
+    fixture.forward = lambda a, b: fixture.inner(torch.mm(a, b)) * 3
+
+    with observer(((0, "self", False),), (*SITES, site("pass", "inner", "pass"))) as o:
+        fixture.forward(torch.ones(2, 3), torch.ones(3, 2))
+    assert [(x.symbol, x.outside) for x in o.launches()] == [
+        ("aten.mm.default", True), ("aten.mm.default", False), ("aten.mul.Tensor", True)]
+    assert o.read(0, "self", False).shape == (2, 2)
+
+
 def test_outside_a_phase_nothing_is_observed_and_sites_are_restored(fixture: types.ModuleType) -> None:
     original = fixture.forward
     with observer() as o:
