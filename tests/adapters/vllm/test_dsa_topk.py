@@ -336,6 +336,44 @@ def test_extension_gives_no_ops_off_cuda_or_without_a_build(tmp_path):
     assert dsa_topk.extension(str(tmp_path / "none"))(SimpleNamespace(type="cpu")) is None
 
 
+def test_stock_rebuilt_routes_cooperative_topk_alone_to_vllms_own_where_built(monkeypatch, tmp_path):
+    """``stock-rebuilt`` replaces no op but ``cooperative_topk``, which runs the stock build's op of that name with the
+    call's own arguments where the device has a build and vLLM's elsewhere; it needs ``VERITY_DSA_TOPK_EXT``, refuses a
+    manifest of the canonical selectors, and routes once."""
+    ran = []
+
+    def op(name):
+        return lambda *a: ran.append((name, a))
+    ns = SimpleNamespace(**{name: op(name) for name in dsa_topk.OPS})
+    before = dict(vars(ns))
+    built = SimpleNamespace(cooperative_topk=op("stock.cooperative"))
+    has = [True]
+    dsa_topk.route_stock(lambda device: built if has[0] else None, ns)
+    dsa_topk.route_stock(lambda device: None, ns)
+    assert {n: getattr(ns, n) for n in dsa_topk.OPS if n != "cooperative_topk"} == \
+        {n: f for n, f in before.items() if n != "cooperative_topk"}
+    x = logits(4, 9000)
+    for has[0] in (True, False):
+        ns.cooperative_topk(x, "lengths", "out", "ws", 2048, 5000)
+    assert ran == [("stock.cooperative", (x, "lengths", "out", "ws", 2048, 5000)),
+                   ("cooperative_topk", (x, "lengths", "out", "ws", 2048, 5000))]
+
+    routed = []
+    monkeypatch.setattr(dsa_topk, "route_stock", lambda ext, ns=None: routed.append(ext))
+    monkeypatch.setattr(dsa_topk, "install", lambda **kw: pytest.fail("stock-rebuilt installs no canonical pass"))
+    monkeypatch.setenv(dsa_topk.ENV, dsa_topk.STOCK_MODE)
+    monkeypatch.delenv(dsa_topk.EXT_ENV, raising=False)
+    with pytest.raises(ValueError, match="--stock"):
+        dsa_topk.register()
+    monkeypatch.setenv(dsa_topk.EXT_ENV, str(tmp_path))
+    (tmp_path / "manifest.json").write_text(json.dumps({"name": dsa_topk.EXT_NAME, "builds": {}}))
+    with pytest.raises(ValueError, match=f"not {dsa_topk.STOCK_NAME}"):
+        dsa_topk.register()
+    (tmp_path / "manifest.json").write_text(json.dumps({"name": dsa_topk.STOCK_NAME, "builds": {}}))
+    dsa_topk.register()
+    assert len(routed) == 1 and routed[0](SimpleNamespace(type="cpu")) is None
+
+
 def logits(rows: int, cols: int):
     """A call's logits as far as a wrapper reads them: their shape, strides and device."""
     return SimpleNamespace(shape=(rows, cols), stride=lambda i: (cols, 1)[i], device=SimpleNamespace(type="cpu"))

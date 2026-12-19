@@ -17,6 +17,7 @@ VERITY_VLLM_SELECTORS=DIR VERITY_VLLM_RECORD=... vllm serve ...
 | `build_ext.py` | builds them as an extension of their own and records its sources' `digest` in `DIR/manifest.json` |
 | `dsa_topk.py` | wraps vLLM's four top-k ops with the extension; `reference` is the definition in Python |
 | `dsa_topk_kernels.py` | the Triton pass that rewrites decode rows past `k` keys |
+| `stock_bindings.cpp` | binds vLLM's own `cooperative_topk`, unpatched, for `build_ext.py --stock`: the image a card the pinned wheel lacks one for (a B300) needs for stock vLLM to serve (`VERITY_DSA_TOPK=stock-rebuilt`) |
 
 A configuration names its build by that digest (`build.extensions`, under the pin's name, in `supported.toml`). The pin `canonical-dsa-topk`
 installs the wrappers and refuses a missing build (`pin-missing`) or another digest (`build-mismatch`).

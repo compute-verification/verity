@@ -10,7 +10,9 @@ It prints the three and writes them, each with its parts, to `OUT/result.json`; 
 
 The plain arm is stock vLLM: the configuration's build and checkpoint with the model's own arguments (tensor
 parallel size, KV dtype, drafting) and vLLM's defaults for the rest, with none of the adapter's environment, engine
-settings, pins or plugin.
+settings, pins or plugin. With `--stock-topk DIR` (`session.sh` gives it) its `cooperative_topk` is vLLM's own,
+unmodified, compiled for the card (`build_ext.py --stock`, `dsa_topk`'s `stock-rebuilt`), because the pinned wheel
+holds no image of it for a B300 (compute capability 10.3), on which stock vLLM's engine dies in its warm-up.
 
 | figure | is | its parts in `OUT/result.json` |
 | --- | --- | --- |
@@ -25,8 +27,9 @@ is not. Both engines serve the `--checkpoint` directory. It needs vLLM on the co
 vLLM, and a recording arm whose engine core ran no recorder is refused.
 
 On the configuration's node, `session.sh` runs every step of a session and stops at the first that fails: the
-adapter's CPU suite, the canonical selectors built (from the installed vLLM's sources where it has them) and
-tie-checked, the checkpoint staged and checked (or `CHECKPOINT`'s), then `run.py`. A generated checkpoint is written
+adapter's CPU suite, the canonical selectors and the plain arm's cooperative top-k built (from the installed vLLM's
+sources where it has them), the selectors tie-checked, the checkpoint staged and checked (or `CHECKPOINT`'s), then
+`run.py`. A generated checkpoint is written
 there by `checkpoint.py`, of its base fetching only config.json and the tokenizer files. Its header lists its inputs;
 `OUT/summary.json` holds each step's pass or refusal.
 

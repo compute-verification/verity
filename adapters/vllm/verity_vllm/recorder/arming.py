@@ -327,7 +327,7 @@ def canonical_dsa_topk(configuration: Configuration) -> Mapping[str, Callable[[A
                                         f"configuration's {digest}")
     if not library.is_file() or hashlib.sha256(library.read_bytes()).hexdigest() != built:
         raise Refused("build-mismatch", f"canonical-dsa-topk: {library} is not the library {manifest} enters")
-    module = _serving_kernel("dsa_topk")
+    module = serving_kernel("dsa_topk")
     loaded = module.extension(directory)
 
     def ops(device: Any) -> Any:
@@ -350,7 +350,7 @@ def canonical_dsa_topk(configuration: Configuration) -> Mapping[str, Callable[[A
     return {role: replace(op) for role, op in _TOPK_OPS.items()}
 
 
-def _serving_kernel(name: str) -> ModuleType:
+def serving_kernel(name: str) -> ModuleType:
     """The module ``name`` of `SERVING_KERNELS`, loaded from its file once in this process."""
     key = f"verity_vllm_serving_{name}"
     if key not in sys.modules:

@@ -497,7 +497,7 @@ def topk(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[NS, list[tupl
     monkeypatch.setenv(P.SELECTORS, str(tmp_path))
     built = NS(**{name: (lambda name: lambda *args: calls.append(("built", name, args[-2:])))(name)
                   for name in ("top_k_per_row_prefill", "persistent_topk")})
-    monkeypatch.setattr(P._serving_kernel("dsa_topk"), "extension",
+    monkeypatch.setattr(P.serving_kernel("dsa_topk"), "extension",
                         lambda d: lambda device: built if device.type == "cuda" else None)
     return ops, calls, tmp_path
 

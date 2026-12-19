@@ -120,3 +120,26 @@ def test_the_launch_unsets_what_the_header_states_and_refuses_an_arm_that_ran_no
     advice.parent.mkdir(parents=True)
     advice.write_bytes(b"")
     R.recorded(advice, tmp_path / "recording.log")
+
+
+def test_the_plain_arm_routes_cooperative_topk_to_vllms_own_rebuilt_and_nothing_else(tmp_path: Path) -> None:
+    """The plain arm's one setting beside stock vLLM: the DSA top-k plugin first on its path in ``stock-rebuilt``, which
+    routes cooperative_topk alone (the pinned wheel has no sm_103 image of it); the recording arm gets none of it."""
+    import importlib.metadata
+
+    base = {"PATH": "/bin", "PYTHONPATH": "/tree"}
+    plain_topk = R.stock_topk(tmp_path / "site-plain", tmp_path / "stock", base)
+    assert plain_topk == {"VERITY_DSA_TOPK": "stock-rebuilt", "VERITY_DSA_TOPK_EXT": str(tmp_path / "stock"),
+                          "PYTHONPATH": f"{tmp_path / 'site-plain'}:/tree"}
+    (dist,) = importlib.metadata.distributions(path=[str(tmp_path / "site-plain")])
+    assert {(e.group, e.value) for e in dist.entry_points} == {("vllm.general_plugins", "dsa_topk:register")}
+    assert (tmp_path / "site-plain" / "dsa_topk.py").is_file()
+    plain = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", None, "/site", plain_topk)
+    recording = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", "{}", "/site", plain_topk)
+    assert plain == {"PATH": "/bin", **plain_topk}
+    assert not {"VERITY_DSA_TOPK", "VERITY_DSA_TOPK_EXT"} & set(recording)
+    assert R.parse(["--configuration", "c", "--checkpoint", "/ck", "--out", "/o", "--stock-topk", "/st"]).stock_topk \
+        == Path("/st")
+    session = (Path(__file__).resolve().parents[3] / "benchmarks/recording_overhead/session.sh").read_text()
+    assert 'build_ext.py --stock --out "$STOCK"' in session and '--stock-topk "$STOCK"' in session
+

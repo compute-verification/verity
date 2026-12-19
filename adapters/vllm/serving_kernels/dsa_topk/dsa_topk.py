@@ -35,6 +35,10 @@ three decode selectors: keys ``[0, length)``).
 selectors made canonical (`extension`, built by ``build_ext.py``) in place of the prefill and decode selectors, with no
 pass after them, and ``canonical`` elsewhere.
 
+``VERITY_DSA_TOPK=stock-rebuilt`` with ``VERITY_DSA_TOPK_EXT=DIR`` is not canonical: it routes ``cooperative_topk`` alone,
+on a device ``DIR`` holds a build for, to vLLM's own, unmodified, compiled for that device (``build_ext.py --stock``), and
+wraps nothing else (`route_stock`): stock vLLM on a card the pin's wheel holds no ``cooperative_topk`` image for.
+
 ``VERITY_DSA_TOPK_LOG=DIR`` keeps, per process, ``DIR/dsa_topk.PID.json`` (`log_to`), from the plugin's load on and
 whatever ends the process: each op's calls and canonicalizing launches as of its last call, and the rows rewritten,
 those with a tie across the k-th key, and those bisected or refined, as its devices counted them when they were last read.
@@ -64,6 +68,12 @@ MODES = {"canonical": {}, "canonical-refine": {"fast": False}, "canonical-bisect
 EXT_MODE = "canonical-ext"
 #: the canonical selectors' op namespace and the ops of `OPS` they replace
 EXT_NAME = "verity_dsa_topk"
+#: the mode that routes ``cooperative_topk`` to vLLM's own rebuilt for the device (`route_stock`), and that build's
+#: op namespace (``build_ext.py --stock``)
+STOCK_MODE = "stock-rebuilt"
+STOCK_NAME = "verity_dsa_topk_stock"
+#: an op each build's library defines, by its namespace: whether the library is loaded
+LIBRARY_OP = {EXT_NAME: "persistent_topk", STOCK_NAME: "cooperative_topk"}
 EXT_OPS = ("top_k_per_row_prefill", "persistent_topk", "cooperative_topk")
 #: `dsa_topk_kernels`' kernels `Canon.run` launches
 KERNELS = ("sort_row", "canon_row", "count_seg", "emit_seg", "fix_find", "fix_count", "fix_emit")
@@ -337,13 +347,17 @@ def cooperative_built(device: Any) -> bool:
 _EXT: dict[Any, Any] = {}
 
 
-def extension(d: str) -> Callable[[Any], Any]:
-    """The canonical selectors' ops for a device: the build of ``d/manifest.json`` (`build_ext`) for its compute
-    capability, loaded on first use and checked by its sha256; None for a device none is built for."""
+def extension(d: str, name: str = EXT_NAME) -> Callable[[Any], Any]:
+    """The ops of build ``name`` (`build_ext`; the canonical selectors by default) for a device: the build of
+    ``d/manifest.json`` for its compute capability, loaded on first use and checked by its sha256; None for a device
+    none is built for. ValueError where the manifest enters another build's."""
     import hashlib
 
     manifest = Path(d) / "manifest.json"
-    builds = json.loads(manifest.read_text())["builds"] if manifest.is_file() else {}
+    doc = json.loads(manifest.read_text()) if manifest.is_file() else {"name": name, "builds": {}}
+    if doc.get("name", EXT_NAME) != name:
+        raise ValueError(f"{manifest} enters {doc.get('name')} builds, not {name}")
+    builds = doc["builds"]
 
     def ops(device: Any) -> Any:
         if device.type != "cuda":
@@ -360,9 +374,9 @@ def extension(d: str) -> Callable[[Any], Any]:
                 so = Path(d) / build["library"]
                 if hashlib.sha256(so.read_bytes()).hexdigest() != build["sha256"]:
                     raise ValueError(f"{so}: not the build {manifest} names (sha256 {build['sha256']})")
-                if not hasattr(torch.ops, EXT_NAME) or not hasattr(getattr(torch.ops, EXT_NAME), "persistent_topk"):
+                if not hasattr(torch.ops, name) or not hasattr(getattr(torch.ops, name), LIBRARY_OP[name]):
                     torch.ops.load_library(str(so))
-                _EXT[key] = getattr(torch.ops, EXT_NAME)
+                _EXT[key] = getattr(torch.ops, name)
         return _EXT[key]
     return ops
 
@@ -466,6 +480,30 @@ def install(ns: Any = None, canon: Canon | None = None, ext: Callable[[Any], Any
             setattr(fn, o, getattr(real, o))
         setattr(ns, name, fn)
     return canon
+
+
+def route_stock(ext: Callable[[Any], Any], ns: Any = None) -> None:
+    """``cooperative_topk`` on ``ns`` (default ``torch.ops._C``) runs ``ext``'s op of that name (`extension` of a
+    ``--stock`` build) on a device it gives one for, and vLLM's own elsewhere; it keeps the real op's overloads as
+    attributes. Nothing else is wrapped, and routing twice routes once."""
+    if ns is None:
+        import torch
+
+        import vllm._custom_ops  # noqa: F401  (loads the _C ops)
+
+        ns = torch.ops._C
+    real = getattr(ns, "cooperative_topk", None)
+    if real is None or getattr(real, "dsa_topk_stock", False):
+        return
+
+    def cooperative_topk(logits, lengths, output, workspace, k, max_seq_len):
+        x = ext(logits.device)
+        (real if x is None else x.cooperative_topk)(logits, lengths, output, workspace, k, max_seq_len)
+    cooperative_topk.dsa_topk_stock = True  # type: ignore[attr-defined]
+    cooperative_topk.real = real  # type: ignore[attr-defined]
+    for o in getattr(real, "overloads", lambda: [])():
+        setattr(cooperative_topk, o, getattr(real, o))
+    setattr(ns, "cooperative_topk", cooperative_topk)
 
 
 def log_to(canon: Canon, d: str) -> None:
@@ -614,18 +652,21 @@ def ext_setting() -> str:
 
 def register() -> None:
     """The plugin: with ``VERITY_DSA_TOPK`` one of `MODES`, `install` that pass on ``torch.ops._C`` in this process
-    (under `EXT_MODE`, with the canonical selectors of ``VERITY_DSA_TOPK_EXT``)."""
+    (under `EXT_MODE`, with the canonical selectors of ``VERITY_DSA_TOPK_EXT``); with `STOCK_MODE`, `route_stock` to
+    the stock build of ``VERITY_DSA_TOPK_EXT``."""
     mode, log = settings()
     if mode in ("", "0"):
         return
-    if mode not in MODES:
-        raise ValueError(f"{ENV}: one of {', '.join(map(repr, MODES))} or unset, not {mode!r}")
-    ext = None
-    if mode == EXT_MODE:
-        if not ext_setting():
-            raise ValueError(f"{ENV}={EXT_MODE} reads the canonical selectors' build from {EXT_ENV}: set it "
-                             "(adapters/vllm/serving_kernels/dsa_topk/build_ext.py --out DIR)")
-        ext = extension(ext_setting())
+    if mode not in (*MODES, STOCK_MODE):
+        raise ValueError(f"{ENV}: one of {', '.join(map(repr, (*MODES, STOCK_MODE)))} or unset, not {mode!r}")
+    if mode in (EXT_MODE, STOCK_MODE) and not ext_setting():
+        raise ValueError(f"{ENV}={mode} reads its build from {EXT_ENV}: set it "
+                         f"(adapters/vllm/serving_kernels/dsa_topk/build_ext.py --out DIR"
+                         f"{' --stock' if mode == STOCK_MODE else ''})")
+    if mode == STOCK_MODE:
+        route_stock(extension(ext_setting(), STOCK_NAME))
+        return
+    ext = extension(ext_setting()) if mode == EXT_MODE else None
     canon = install(canon=Canon(**MODES[mode]), ext=ext)
     if log:
         log_to(canon, log)

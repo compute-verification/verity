@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # One session of the vLLM adapter on its configuration's node, from the tree's root under `research run --cwd source`:
-# the adapter's CPU suite, the canonical selectors built and tie-checked on the card, the checkpoint staged (a generated
-# one written from its base's config.json and tokenizer files) and checked,
-# then run.py (the adapter, both arms served, the epoch closed, the replay and circuit figures). It stops at the first
-# step that fails and keeps $RESEARCH_RUN_DIR/out/summary.json: each step's ran, pass, reason, detail and seconds.
+# the adapter's CPU suite, the canonical selectors and the plain arm's vLLM cooperative top-k built for the card, the
+# selectors tie-checked, the checkpoint staged (a generated one written from its base's config.json and tokenizer files)
+# and checked, then run.py (the adapter, both arms served, the epoch closed, the replay and circuit figures). It stops
+# at the first step that fails and keeps $RESEARCH_RUN_DIR/out/summary.json: each step's ran, pass, reason, detail and
+# seconds.
 # Inputs: VERITY_BENCH_VENV (the pinned vLLM's environment), CUDA_HOME and CONFIGURATION (a supported.toml entry),
 # required; CC_SHIM (a directory put first on PATH); CHECKPOINT (a checkpoint directory already there, else
 # one is staged under CHECKPOINT_STAGE, default /dev/shm, and removed at the end); REQUESTS, PROMPT_TOKENS,
@@ -22,7 +23,7 @@ export VLLM_CACHE_ROOT=${VLLM_CACHE_ROOT:-$CACHE/vllm} FLASHINFER_WORKSPACE_BASE
 helper() { "$SYS_PY" benchmarks/recording_overhead/session.py "$@"; }
 CONF=$(helper configuration "${CONFIGURATION:-}") || exit 2
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/verity-session.XXXXXX"); made=("$SCRATCH")
-SEL=$SCRATCH/selectors; STEPS=$OUT/steps.jsonl; : > "$STEPS"; CURRENT='' RC='' stagep=''
+SEL=$SCRATCH/selectors STOCK=$SCRATCH/stock-topk; STEPS=$OUT/steps.jsonl; : > "$STEPS"; CURRENT='' RC='' stagep=''
 
 summary() { helper summary "$STEPS" "$OUT" "$CONF" --current "$CURRENT" ${RC:+--rc "$RC"} "$@"; }
 cleanup() { [ -z "$stagep" ] || kill "$stagep" 2>/dev/null; summary --report; rm -rf "${made[@]}"; }
@@ -45,10 +46,12 @@ staged() {
   if [ -z "$stagep" ]; then "$PY" benchmarks/recording_overhead/session.py stage --present "$CHECKPOINT" "$CONF"; return; fi
   local rc; wait "$stagep"; rc=$?; stagep=; cat "$SCRATCH/stage.log"; return "$rc"
 }
-build_selectors() {  # from the installed vLLM's own sources where it has them, else build_ext.py fetches them
+build_selectors() {  # from the installed vLLM's own sources where it has them, else build_ext.py fetches them: the
+  # canonical selectors, and vLLM's own cooperative top-k for the plain arm
   local src; src=$("$PY" -c 'import importlib.util, pathlib; print(pathlib.Path(importlib.util.find_spec("vllm").origin).parents[1])')
   [ -f "$src/csrc/libtorch_stable/topk.cu" ] && set -- --src "$src"
-  "$PY" adapters/vllm/serving_kernels/dsa_topk/build_ext.py --out "$SEL" "$@" && helper selectors "$SEL/manifest.json" "$CONF"
+  "$PY" adapters/vllm/serving_kernels/dsa_topk/build_ext.py --out "$SEL" "$@" && helper selectors "$SEL/manifest.json" "$CONF" \
+    && "$PY" adapters/vllm/serving_kernels/dsa_topk/build_ext.py --stock --out "$STOCK" "$@"
 }
 
 step cpu_suite "$SYS_PY" -m pytest -q -p no:cacheprovider tests/adapters/vllm
@@ -59,7 +62,8 @@ step stage_checkpoint staged
 export VERITY_VLLM_SELECTORS=$SEL HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
 CURRENT=run; echo "session: run.py"
 "$PY" benchmarks/recording_overhead/session.py serve "$OUT/stages.jsonl" -- --configuration "$CONF" \
-  --checkpoint "$CHECKPOINT" --out "$SCRATCH/overhead" --requests "${REQUESTS:-4}" --concurrency "${REQUESTS:-4}" \
+  --checkpoint "$CHECKPOINT" --out "$SCRATCH/overhead" --stock-topk "$STOCK" \
+  --requests "${REQUESTS:-4}" --concurrency "${REQUESTS:-4}" \
   --prompt-tokens "${PROMPT_TOKENS:-64}" --output-tokens "${OUTPUT_TOKENS:-16}" --every-steps "${EVERY_STEPS:-256}" \
   > "$OUT/run.log" 2>&1
 RC=$?; CURRENT=

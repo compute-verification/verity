@@ -250,3 +250,50 @@ def test_a_build_names_the_digest_it_was_asked_for_though_torch_extends_the_flag
     monkeypatch.setattr(b, "sources", lambda src, dst: None)
     entry = b.build(tmp_path, b.card(SUPPORTED[NAME]["card"]), None)
     assert entry["digest"] == digest == b.digest()
+
+
+def test_the_stock_build_is_vllms_cooperative_topk_unpatched_with_a_digest_of_its_own(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The plain arm's build compiles vLLM's cooperative top-k from the pinned files with no patch applied (the
+    canonical selectors' patch changes the histogram header the cooperative one includes, so the two cannot share a
+    tree), declares the op as the pin does, and is entered under its own name and digest; an --out of the other
+    build's is refused."""
+    import re
+    import subprocess
+
+    import torch.utils.cpp_extension as cpp
+
+    b = build_ext()
+    patched = set(re.findall(r"^diff --git a/(\S+) ", b.PATCH.read_text(), re.M))
+    assert "csrc/libtorch_stable/topk_histogram_4096.cuh" in patched & set(b.STOCK_SOURCES)
+    copied: list[dict[str, str]] = []
+    monkeypatch.setattr(b, "copy", lambda src, dst, pinned: copied.append(pinned))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: pytest.fail(f"the stock tree is patched: {a}"))
+    (tmp_path / "tree" / "csrc" / "libtorch_stable").mkdir(parents=True)
+    b.stock_sources(None, tmp_path / "tree")
+    assert copied == [b.STOCK_SOURCES]
+    assert (tmp_path / "tree" / b.STOCK_COMPILED[1]).read_bytes() == b.STOCK_BINDINGS.read_bytes()
+    monkeypatch.undo()
+    assert {rel: b.SOURCES[rel] for rel in b.STOCK_SOURCES if rel in b.SOURCES} == \
+        {rel: h for rel, h in b.STOCK_SOURCES.items() if rel in b.SOURCES}
+    assert "-DVLLM_ENABLE_COOPERATIVE_TOPK=1" in b.STOCK_DEFINES and b.STOCK_COMPILED[0].endswith("cooperative_topk.cu")
+    loads: list[dict[str, Any]] = []
+
+    def load(name: str, build_directory: str, **kw: Any) -> None:
+        loads.append({"name": name, **kw})
+        (Path(build_directory) / f"{name}.so").write_bytes(b"built")
+
+    trees: list[str] = []
+    monkeypatch.setattr(cpp, "load", load)
+    monkeypatch.setattr(b, "sources", lambda src, dst: trees.append("patched"))
+    monkeypatch.setattr(b, "stock_sources", lambda src, dst: trees.append("stock"))
+    c = b.card(SUPPORTED[NAME]["card"])
+    entry = b.build(tmp_path / "stock", c, None, stock=True)
+    assert trees == ["stock"] and loads[0]["name"] == b.STOCK_NAME
+    assert [Path(s).name for s in loads[0]["sources"]] == ["cooperative_topk.cu", "stock_bindings.cpp"]
+    assert "-DVLLM_ENABLE_COOPERATIVE_TOPK=1" in loads[0]["extra_cflags"]
+    assert entry["digest"] == b.stock_digest() != b.digest() and "patch_sha256" not in entry
+    assert json.loads((tmp_path / "stock" / "manifest.json").read_text())["name"] == b.STOCK_NAME
+    with pytest.raises(SystemExit, match="its own --out"):
+        b.build(tmp_path / "stock", c, None)
+    assert b.build(tmp_path / "canonical", c, None)["digest"] == b.digest() and trees == ["stock", "patched"]

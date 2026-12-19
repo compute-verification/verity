@@ -41,6 +41,9 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
     ap.add_argument("--blocks", default="0", help="the epoch's blocks to materialize, by index: I,J,... or all")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--startup-s", type=float, default=3600.0)
+    ap.add_argument("--stock-topk", type=Path, default=None,
+                    help="vLLM's own cooperative top-k built for the card (build_ext.py --stock --out DIR), which the "
+                         "plain arm routes cooperative_topk to: the pin's wheel holds no image of it for a B300")
     a = ap.parse_args(argv)
     for name in ("requests", "concurrency", "prompt_tokens", "output_tokens", "every_steps", "advice_bits"):
         if getattr(a, name) < 1:
@@ -88,13 +91,13 @@ def on_path(environ: Mapping[str, str], site: str) -> str:
 
 
 def environment(base: Mapping[str, str], configured: Mapping[str, str], invariant: tuple[str, str], plugin: str,
-                record: str | None, site: str) -> dict[str, str]:
-    """An arm's server environment. The plain arm's (``record`` None) is ``base``, with no plugin; the recording
-    arm's adds the configuration's variables, its batch-invariance setting, the recorder plugin's variable ``plugin``
-    set to ``record`` and ``site``, which declares the plugin, first on PYTHONPATH."""
+                record: str | None, site: str, plain: Mapping[str, str] | None = None) -> dict[str, str]:
+    """An arm's server environment. The plain arm's (``record`` None) is ``base`` with no plugin but ``plain``
+    (`stock_topk`); the recording arm's adds the configuration's variables, its batch-invariance setting, the recorder
+    plugin's variable ``plugin`` set to ``record`` and ``site``, which declares the plugin, first on PYTHONPATH."""
     env = {k: v for k, v in base.items() if k != plugin}
     if record is None:
-        return env
+        return {**env, **(plain or {})}
     return {**env, **configured, invariant[0]: invariant[1], plugin: record, "PYTHONPATH": on_path(env, site)}
 
 
@@ -110,6 +113,16 @@ def plugin_site(directory: Path, pyproject: Path) -> Path:
         f"[{group}]\n" + "".join(f"{k} = {v}\n" for k, v in points.items()) + "\n"
         for group, points in project["entry-points"].items()))
     return directory
+
+
+def stock_topk(site: Path, build: Path, environ: Mapping[str, str]) -> dict[str, str]:
+    """The plain arm's one setting beside stock vLLM: the DSA top-k plugin declared in ``site``, first on PYTHONPATH,
+    routing ``cooperative_topk`` to vLLM's own compiled for the card in ``build`` (``dsa_topk``'s ``stock-rebuilt``)."""
+    from verity_vllm.recorder.arming import serving_kernel
+
+    k = serving_kernel("dsa_topk")
+    k.site(site)
+    return {k.ENV: k.STOCK_MODE, k.EXT_ENV: str(build), "PYTHONPATH": on_path(environ, str(site))}
 
 
 def unset(environ: MutableMapping[str, str], variables: Collection[str]) -> None:
@@ -295,13 +308,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     from verity_vllm.configuration import Mode, load
     from verity_vllm.extensions import DEFAULT
     from verity_vllm.pins import PINS
-    from verity_vllm.recorder.arming import BATCH_INVARIANT, REPLAY, VARIABLES
+    from verity_vllm.recorder.arming import BATCH_INVARIANT, REPLAY, VARIABLES, serving_kernel
     from verity_vllm.recorder.plugin import ENV
     from verity_vllm.replay.engine import Engine, arguments
 
     a.out.mkdir(parents=True, exist_ok=True)
     site = str(plugin_site(a.out / "site", Path(verity_vllm.__file__).resolve().parents[1] / "pyproject.toml"))
-    unset(os.environ, {*VARIABLES, *(k for p in PINS for k, _ in p.environment), BATCH_INVARIANT, ENV, REPLAY})
+    topk = serving_kernel("dsa_topk")
+    unset(os.environ, {*VARIABLES, *(k for p in PINS for k, _ in p.environment), BATCH_INVARIANT, ENV, REPLAY,
+                       topk.ENV, topk.LOG_ENV, topk.EXT_ENV, topk.STEPS_ENV})
+    plain = stock_topk(a.out / "site-plain", a.stock_topk, os.environ) if a.stock_topk else None
     configuration = load(a.configuration)
     served = serving(arguments(configuration, DEFAULT.serving(configuration.build.vllm).api, a.checkpoint),
                      configuration.capture_sizes)
@@ -316,7 +332,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     refused: str | None = "the epoch was not ended"
     for arm in ARMS:
         record = None if arm == "plain" else recording(configuration.name, store, a.every_steps)
-        env = environment(os.environ, configuration.environment, invariant, ENV, record, site)
+        env = environment(os.environ, configuration.environment, invariant, ENV, record, site, plain)
         server = launch(stock(served) if arm == "plain" else served, env, a.port, a.out / f"{arm}.log", a.startup_s)
         try:
             result[arm] = drive(a.port, requests, a.concurrency)
