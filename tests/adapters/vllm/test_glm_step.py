@@ -19,20 +19,24 @@ from verity_vllm.extensions import DEFAULT
 START, ROWS, LAUNCH, PROMPT, KEYS = 4096, 6, 8, 64, 4097
 
 
-@pytest.fixture(scope="module")
-def step() -> C.Emitted:
+def emitted(start: int, world: int = 8) -> C.Emitted:
     data = (Path(__file__).parent / "fixtures/configs/GLM53.config.json").read_bytes()
     c = load("glm53-fp8-b300-tp8-mtp5")
-    c = dataclasses.replace(c, capture_sizes=(), checkpoint=dataclasses.replace(
+    c = dataclasses.replace(c, world=world, capture_sizes=(), checkpoint=dataclasses.replace(
         c.checkpoint, config_sha512=hashlib.sha512(data).hexdigest()))
     requests = {0: A.Arrive(request=0, before_step=0, prompt_tokens=PROMPT, sampling=A.Sampling.GREEDY, seed=None)}
-    record = A.Step(step=0, spans=(A.Span(request=0, start=START, length=ROWS),), cached={}, preempted=(),
+    record = A.Step(step=0, spans=(A.Span(request=0, start=start, length=ROWS),), cached={}, preempted=(),
                     launch_tokens=LAUNCH, accepted={0: 3})
-    tokens = {(rank, 0): {q: Constant(words=(0,), bits=32) for q in range(START, START + ROWS)} for rank in range(c.world)}
+    tokens = {(rank, 0): {q: Constant(words=(0,), bits=32) for q in range(start, start + ROWS)} for rank in range(c.world)}
     dispatch = DEFAULT.resolve(c, data)
     plan = plan_step(dispatch, requests, record, 0, Carry(tokens=tokens, caches=EMPTY.caches))[0]
     held = C.Held(prompts={0: PROMPT}, before=frozenset({0}), written={})
     return C.circuit([plan], [A.Boundary(boundary=0, before_step=0)], dispatch.registered, held)
+
+
+@pytest.fixture(scope="module")
+def step() -> C.Emitted:
+    return emitted(START)
 
 
 def at(e: C.Emitted, template: str) -> int:
@@ -86,3 +90,11 @@ def test_the_size_class_pad_is_advice_and_the_value_absorption_reads_every_rows_
                                                          bits=2047 * 4608),)
     for r in range(ROWS):
         assert port(step, (0, 0, absorb, 0, r), 0) == (out(0, pad, 2 * r + 1, 0, bits=8 * 512 * 16),)
+
+
+def test_a_row_of_at_most_top_k_keys_is_selected_by_its_length() -> None:
+    """At position 100 every row's keys are fewer than top-k: its selection reads its keys, the position plus one."""
+    e = emitted(100, world=1)
+    short = at(e, "DsaTopKShortRow")
+    for r in range(ROWS):
+        assert port(e, (0, 0, short, r, 0), 0) == (D.Slice(source=D.Literal(bits=32, value=101 + r), start=0, bits=32),)

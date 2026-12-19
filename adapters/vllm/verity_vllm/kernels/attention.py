@@ -236,13 +236,13 @@ def _select(topk: int, keys: int, t: int, logits: Wired, mask: Wired) -> tuple[C
     """Token ``t``'s selection; a row past ``topk`` keys is also masked at its size class and its settings read from
     the mask, ``mask`` being where that call lands. The selectors read a row's first ``keys`` logits only: at a larger
     size class the mask counts them, and the logits buffer's rest is what the engine left there."""
-    one, n = range(t, t + 1), {"n": operand("lengths", "lengths")}
+    one, n = range(t, t + 1), operand("lengths", "lengths")
     if keys <= topk:
-        return (_call(dsa.DsaTopKShortRow, {"TOPK": topk}, n, {"indices": operand("indices", "selection")}, one),)
+        return (_call(dsa.DsaTopKShortRow, {"TOPK": topk}, {"len": n}, {"indices": operand("indices", "selection")}, one),)
     size = long_row_keys(keys, topk)
     masked = _call(dsa_topk_mask.DsaTopKMask, {"N": size, "TOPK": topk}, {"scores": logits},
                    {"mask": operand("workspace", "mask")}, one) if keys == size else \
-        _call(dsa_topk_mask.DsaTopKMaskCounted, {"N": size, "TOPK": topk}, {"scores": replace(logits, rest=True), **n},
+        _call(dsa_topk_mask.DsaTopKMaskCounted, {"N": size, "TOPK": topk}, {"scores": replace(logits, rest=True), "n": n},
               {"mask": operand("workspace", "mask")}, one)
     return (_call(dsa_topk_mask.DsaTopKRow, {"N": keys, "TOPK": topk}, {"scores": logits},
                   {"indices": operand("indices", "indices")}, one),
