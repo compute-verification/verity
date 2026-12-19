@@ -51,8 +51,6 @@
     {"file": "library/circuits/op_circuits/registry/b1.py", "kind": "superseded", "symbol": "Serve", "detail": "Serve_v2"},
     {"file": "library/circuits/op_circuits/registry/b1.py", "kind": "superseded", "symbol": "SiluMul", "detail": "SiluMul_v1"},
     {"file": "library/circuits/op_circuits/registry/b1.py", "kind": "superseded", "symbol": "TokenSelect", "detail": "TokenSelect_v1"},
-    {"file": "library/circuits/op_circuits/registry/b1.py", "kind": "superseded", "symbol": "TokenSelectChunk", "detail": "TokenSelectChunk_v1"},
-    {"file": "library/circuits/op_circuits/registry/b1.py", "kind": "superseded", "symbol": "TokenSelectCombine", "detail": "TokenSelectCombine_v1"},
     {"file": "library/circuits/op_circuits/registry/boolean_attention.py", "kind": "superseded", "symbol": "Attention", "detail": "Attention_v6"},
     {"file": "library/circuits/op_circuits/registry/boolean_attention.py", "kind": "superseded", "symbol": "Attention", "detail": "Attention_v7"},
     {"file": "library/circuits/op_circuits/registry/boolean_attention.py", "kind": "superseded", "symbol": "Attention", "detail": "Attention_v8"},

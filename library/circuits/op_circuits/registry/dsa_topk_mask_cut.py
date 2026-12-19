@@ -17,7 +17,7 @@ with it must supply (TOPK before round 0).  Round k is
   digit's bits leave.  Round 3's pick returns the threshold's key and, per block, how many of its keys equal to that key the set
   takes: r less those of the blocks before it, at least 0.
 
-Then ``DsaTopKMaskBlock_v1{N,AT,TOPK}``, per block: its keys j < n above the threshold's key and, of those equal to it, the first
+Then ``DsaTopKMaskBlock_v2{N,AT,TOPK}``, per block: its keys j < n above the threshold's key and, of those equal to it, the first
 r_b by index (`DsaRadixTies_v1`), the block's part of `DsaRadixTies_v1`'s mask over the row, since its equal keys come after
 those of the blocks before it.  Every unit reads its own block of the scores and n, the Call's operands; each other input is
 one whole output row of a unit before it (`Unit.wires`), each port's own: the prefix and r of the pick before, a block's counts,

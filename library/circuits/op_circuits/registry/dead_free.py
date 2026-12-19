@@ -10,9 +10,7 @@ switch serves names one of these as its word (`boolean_attention`'s `AttnBlockFi
 * `GumbelTopPTokenSelectSharedGreedy_v2`: `GumbelTopPTokenSelectSharedGreedy_v1` over `TopPMask_v3` and
   `GumbelSelectF32GivenGreedy_v2`.
 * `TokenSelect_v4`: `TokenSelect_v1` from its V-chunks of `CHUNK` logits, each one SHA-512 block of bf16 words: a chunk's
-  partial by `TokenSelectChunk_v2` (`b1.TokenSelectChunk_v1` with its last lane's unread index increment gone), reduced with
-  logits[0] by `TokenSelectCombine_v2` (`b1.TokenSelectCombine_v1` with each select's branches swapped, as the chunk step's
-  are).  Flat, v1 and v3 lower to circuits quadratic in V; this one is linear.
+  partial by `TokenSelectChunk_v2`, reduced with logits[0] by `TokenSelectCombine_v2`.  Flat, v1 and v3 lower to circuits quadratic in V; this one is linear.
 * `TokenSelectGroups_v1{C,G}`: `TokenSelectChunk_v2{G}` over each group of G of its C logits, the groups' bests as one array
   and their indices as another, for `TokenSelectCombine_v2{V,G}`.  A unit's output rows then hold a word or two per group, so
   they pass the 111 bytes Flock needs in some row of every unit, where a chunk's partial alone is 2 and 4 bytes.
