@@ -21,7 +21,7 @@ from verity_vllm.configuration import SUPPORTED, Generated, load
 from verity_vllm.extensions import DEFAULT
 from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.model.describe import describe
-from verity_vllm.replay.engine import Engine
+from verity_vllm.replay.engine import Engine, allocations, fit
 
 ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location("serving_checkpoint", ROOT / "benchmarks/serving/checkpoint.py")
@@ -41,6 +41,18 @@ def made(name: str) -> bytes:
 
 def test_one_and_eight_cards() -> None:
     assert [load(n).world for n in GENERATED] == [1, 8]
+
+
+@pytest.mark.parametrize("name", GENERATED)
+def test_each_rank_s_stated_allocations_fit_its_card(name: str) -> None:
+    c = load(name)
+    fit(c, made(name))
+    held = allocations(c, describe(made(name), c.checkpoint, c.world, c.world - 1, ARCHITECTURES, DESCRIBERS))
+    # a rank's pool and indexer buffers are one card's whatever the world: only its weights divide
+    assert {k: v for k, v in held.items() if k != "weights"} == {
+        "KV pool": 16386 * 64 * 5268, "indexer decode logits": 24 << 30, "indexer prefill logits": 512 << 20,
+        "indexer prefill keys": 40 * (1 << 20) * 132, "top-k buffers": 2 * 16384 * 2048 * 4}
+    assert sum(held.values()) < 45 << 30
 
 
 @pytest.mark.parametrize("name", GENERATED)
