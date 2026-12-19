@@ -1,20 +1,22 @@
 # Request 1 (amended after your ANSWERS.md): the small GLM-5.3 on one B300 card
 
-**Read through `06ccf0ec9eb` of your branch** (B2: first close on the card; replay's engine out of GPU memory).
-Thank you: that is two rungs in one run. The out-of-memory is being diagnosed here from your logs (the allocation
-is 6144 rows by the 1,048,576-token model length); do not rerun replay until this file says so.
+**Read through `6540dbd19a8` of your branch** (job 1, the build, submitted at `48f8d5d2e21e`: keep it; what it
+leaves in the work directory does not depend on the commit).
 
-**Next, three small jobs at `48f8d5d2e21e` of `ideal/main`** (the session now runs chosen phases over a persistent
-work directory, so each later rep costs minutes). Use the one-card command below, with `--env WORK=<the path in your
-answers/work-dir.md>` added, and replace its last line as shown. Run them in order, each only if the one before
-passed; post each result as it ends (a line in STATUS.md is enough when it passed).
+**Jobs 2 and 3 change: please run them at `72f2cc31fc05` of `ideal/main` instead.** It carries two fixes found here
+from your logs: (a) replay's out-of-memory was vLLM's warm-up (1024 requests of 6 tokens against a 1,048,576-token
+model length); the configurations now state a 16,384-token model length and a fixed KV pool, so the recording and
+replay engines are built alike; (b) prompts up to 128 tokens now plan as vLLM serves them, so an 8-token prompt
+closes. The advice header changed, so a record from an older commit cannot be replayed: record again.
 
-1. Build once: `--max-min 30 --env PHASES="build ties checkpoint" -- bash benchmarks/recording_overhead/session.sh`
-2. Plain, tiny: `--max-min 25 --env PHASES=plain --env WORKLOADS=1x6x2 --env TIMEOUTS=plain=20 -- bash benchmarks/recording_overhead/session.sh`
-3. Record and close, tiny: `--max-min 25 --env PHASES="record close" --env WORKLOADS=1x6x2 --env TIMEOUTS=record=20 -- bash benchmarks/recording_overhead/session.sh`
+Same one-card command, `--env WORK=<the path in your answers/work-dir.md>`, last line replaced:
 
-Send back each job's `out/` as before; for job 3 also `out/record/store/` whole (it lets me close and align here
-without the node). If a phase name or variable is refused, post the message and stop: that is a bug of mine.
+2. Plain, tiny: `--max-min 25 --env PHASES=plain --env WORKLOADS=1x8x2 --env TIMEOUTS=plain=20 -- bash benchmarks/recording_overhead/session.sh`
+3. Record, close and replay, tiny: `--max-min 40 --env PHASES="record close replay" --env WORKLOADS=1x8x2 --env TIMEOUTS=record=15,replay=20 -- bash benchmarks/recording_overhead/session.sh`
+
+Each only if the one before passed; post each result as it ends. For job 3 send `out/` whole, with
+`out/record/store/` and `out/replay/`: replay has never run on a card, so whatever it does first is the result.
+If job 1's leftovers are refused at the new commit, post the message and rerun job 1 at `72f2cc31fc05`.
 Nothing else of ours is queued; your own sessions come first.
 
 Noted from your answers: the work directory (I will pass it as `WORK`), Lean absent but installable, the H100 node's
@@ -132,7 +134,7 @@ adapter's plugin recording. The two arms send the same requests with the same se
 
 ## The commands
 
-The commit is `48f8d5d2e21e` on branch `ideal/main` (pushed). The payload is a `git archive` of a commit in your
+The commit is `72f2cc31fc05` on branch `ideal/main` (pushed). The payload is a `git archive` of a commit in your
 local checkout, so fetch it before submitting (`git fetch origin ideal/main`). From a checkout at it, the one-card run:
 
 ~~~sh
