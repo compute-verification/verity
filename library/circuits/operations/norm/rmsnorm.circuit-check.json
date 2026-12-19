@@ -1,5 +1,21 @@
 {
  "definitions": {
+  "RmsNormBlockApply_v1{G=8}": {
+   "and": 24418,
+   "type": "1b3b6393c1c9bad6ef64985c73c2ff330a464a32f644138937922f07490d6b338b60fc0c7ce368a4fef3e698631054f2cd30714b9f38d695872f2aead496dfd8"
+  },
+  "RmsNormBlockOutput_v1": {
+   "and": 3048,
+   "type": "70502bfe71e4273ee01ae48943801d79d86e0a8a5bd26327b8b492e2e84b27ec5d6d4f7f477ab947d70ff8ebcbb9e41bdc0cad155e47df8f6a9ba25a4ff947de"
+  },
+  "RmsNormBlockScaleGates_v1": {
+   "and": 34,
+   "type": "23ab31b973fdb6803dfa8c02676c6791542113827f2238f5f7cb7b217b2483958f0f6aab936fe2667f8721a6dfd8bd99063bb31c0cc690cb577f6e519c88331c"
+  },
+  "RmsNormBlockScale_v1{N=128}": {
+   "and": 4277,
+   "type": "3c1dc0b96b57111b2a3a97ddcd92d2fcafd2c8a49f2f0b10bf26a84f188463b46546a37b4bb81604107a4328ab4835914b5dbb7ca8e5998bb7f297d1b15bb08a"
+  },
   "RmsNormEightSquares_v1": {
    "and": 14950,
    "type": "392aa91664788bdc9a3987ff1426b084a09b906df0fc7976143f58be766dc19f574493a9d3b1ed4e7639e9eb5743653d52761ebfae2ce5d477b56dfa85855e18"
@@ -28,23 +44,23 @@
    "and": 16444,
    "type": "fb7f2f045e4e76e451bf46b8682d0fa0a35020a7b1988775652860d7cd225cc3148bc0d9eb0eb7521492ff96cc1381668aed59ebfb25cce74a76cccacbb73808"
   },
-  "RmsNormLanes_v1{N=16,REDUCTION='cuda_scalar',BLOCK=16,RESIDUAL='add'}": {
+  "RmsNormLanes_v1{N=16,REDUCTION='cuda_scalar',BLOCK=16,WARPS=None,RESIDUAL='add'}": {
    "and": 21520,
    "type": "6ea549fadcdd2998a35a25db3005a29105fad4295610fd5eccd0a5f6996464eea3fe4606bd0ff32685e6b2fe26bbb26a92a4b0fdfd6b94250011c3fb6ef81c07"
   },
-  "RmsNormLanes_v1{N=16,REDUCTION='cuda_scalar',BLOCK=4,RESIDUAL='none'}": {
+  "RmsNormLanes_v1{N=16,REDUCTION='cuda_scalar',BLOCK=4,WARPS=None,RESIDUAL='none'}": {
    "and": 27064,
    "type": "499721949a47916aca593100a278c1f4ddb6ef3c44a47c77a2a0741f8ccc460fd50dc1608b800336ead936fb0370f2a0a317217c6fad63b45e050aaf0e5f35e7"
   },
-  "RmsNormLanes_v1{N=16,REDUCTION='cuda_vector',BLOCK=16,RESIDUAL='add'}": {
+  "RmsNormLanes_v1{N=16,REDUCTION='cuda_vector',BLOCK=16,WARPS=None,RESIDUAL='add'}": {
    "and": 32888,
    "type": "19706710e0aa2ac8997604c1d17bd1d97f4c857110ba096dd7c8c134876c976fdfe227dce4787ae80dff7fe4ef3dd2b8c8d4bfeff6f50b8ef21f692552fa0a92"
   },
-  "RmsNormLanes_v1{N=16,REDUCTION='cuda_vector',BLOCK=2,RESIDUAL='none'}": {
+  "RmsNormLanes_v1{N=16,REDUCTION='cuda_vector',BLOCK=2,WARPS=None,RESIDUAL='none'}": {
    "and": 29900,
    "type": "ac06b0029548442a657600af807e2962dbaec79678b2aa1b40f286929b66256a5c67aa18bf841ba986e9bccf5aeda1829bb8c02d8115e1cd97bc8a7ce16e340d"
   },
-  "RmsNormLanes_v1{N=16,REDUCTION='triton',BLOCK=1024,RESIDUAL='none'}": {
+  "RmsNormLanes_v1{N=16,REDUCTION='triton_chunked',BLOCK=1024,WARPS=4,RESIDUAL='none'}": {
    "and": 29900,
    "type": "bf3ff1cf9764d43e633547aabb50357cfddd083f131ebbcc980e377d6fcc80be83553b596460a273367ee6eb44b4cfc75536ce8f9d3d96dbfdc803cd3e909fb0"
   },
@@ -63,6 +79,14 @@
   "RmsNormOutput_v1{ROUTINE='triton'}": {
    "and": 2386,
    "type": "3bc2084371f4f5856a54c090856f076b2ccd1a0ba45cf9407894f94e6c72253704ac9bd257dcb8b9803a9d2ba96843238e4a7e3306c355f0534280f064b2b2d0"
+  },
+  "RmsNormRegisterSquareAccumulate_v1": {
+   "and": 3093,
+   "type": "694d30131f3acd5d749657de68b3b151f3afe9afaa8629983f26b28f9a9be6e21dce6677466cc88f71987e1765474dc185df1a7587334cd6289091bab85e7759"
+  },
+  "RmsNormRegisterSquares_v1": {
+   "and": 3927,
+   "type": "d9d4c2bbf35f1c6d34c69a5026951aa861f29f529fbae346d6e64b41c78c86028b4c963bd2e277d26ed3af509c8d2a69c3bff3fd611070435ebd621cc04c9f68"
   },
   "RmsNormScaleGates_v1{ROUTINE='cuda'}": {
    "and": 50,

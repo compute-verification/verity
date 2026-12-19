@@ -6,7 +6,7 @@ import numpy as np
 from verity.circuits.ops import fp32 as W
 from verity.circuits.ops import mufu as MW
 
-from operations.norm.rmsnorm import REDUCTIONS, TRITON_COLUMNS, TRITON_THREADS, VECTOR, WARP
+from operations.norm.rmsnorm import REDUCTIONS, TRITON_COLUMNS, TRITON_THREADS, VECTOR, WARP, _layout
 
 ONE = 0x3F800000
 
@@ -63,10 +63,26 @@ def _warp_xor(p: list[int]) -> int | None:
     return lanes[0]
 
 
-def _row(reduction: str, block: int, added: bool, x: list[int], w: list[int], eps: int) -> list[int]:
+def _halving(vals: list[int]) -> int:
+    while len(vals) > 1:
+        h = len(vals) // 2
+        vals = [_add(vals[t], vals[t + h]) for t in range(h)]
+    return vals[0]
+
+
+def _row(reduction: str, block: int, warps, added: bool, x: list[int], w: list[int], eps: int) -> list[int]:
     routine, unit, _ = REDUCTIONS[reduction]
     N = len(x)
     xf = [_f(v) for v in x]
+    if routine == "block":
+        lanes = []
+        for regs in _layout(block, WARP * warps):
+            v = [xf[i] if i < N else 0 for i in regs]
+            lanes.append(_chain_triton(v))
+        total = _halving([_halving(lanes[g:g + WARP]) for g in range(0, len(lanes), WARP)])
+        n = W.bits_of(float(N))
+        r = MW.RsqrtApprox.evaluate(_fma(MW.DivFullScaleA.evaluate(total, n), MW.DivFullRcp.evaluate(n), eps))
+        return [W.f32_to_bf16_rn_bits(_mul(_mul(r, a), _f(b)), W.BF16_NAN_F2FP) for a, b in zip(xf, w)]
     if routine == "triton":
         partials = [_chain_triton(xf[c:c + TRITON_COLUMNS]) for c in range(0, N, TRITON_COLUMNS)]
         warps = [_warp_xor(partials[i:i + WARP]) for i in range(0, len(partials), WARP)]
@@ -96,14 +112,15 @@ def _chain_triton(v: list[int]) -> int:
     return acc
 
 
-def rms_norm(reduction: str, block: int, x: np.ndarray, w: np.ndarray, eps: int, residual: np.ndarray | None = None):
-    """``RmsNorm_v1{N, reduction, block, RESIDUAL}`` on rows of bf16 words ``x`` (shape (..., N)), the weights ``w`` (N), the f32
+def rms_norm(reduction: str, block: int, x: np.ndarray, w: np.ndarray, eps: int, residual: np.ndarray | None = None,
+             warps: int | None = None):
+    """``RmsNorm_v1{N, reduction, block, warps, RESIDUAL}`` on rows of bf16 words ``x`` (shape (..., N)), the weights ``w`` (N), the f32
     word ``eps``: y, or (y, residual') with ``residual``."""
     x = np.asarray(x, np.uint16)
     rows = x.reshape(-1, x.shape[-1])
     if residual is not None:
         res = np.asarray(residual, np.uint16).reshape(rows.shape)
         rows = np.array([[W.Bf16AddF2fp.evaluate(int(a), int(b)) for a, b in zip(r, q)] for r, q in zip(rows, res)], np.uint16)
-    y = np.array([_row(reduction, block, residual is not None, [int(v) for v in r], [int(v) for v in w], int(eps)) for r in rows], np.uint16)
+    y = np.array([_row(reduction, block, warps, residual is not None, [int(v) for v in r], [int(v) for v in w], int(eps)) for r in rows], np.uint16)
     y = y.reshape(x.shape)
     return y if residual is None else (y, rows.reshape(x.shape))

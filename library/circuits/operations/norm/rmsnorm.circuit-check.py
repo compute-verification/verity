@@ -10,9 +10,11 @@ def _boolean_roots() -> list[Any]:
     from operations.norm import rmsnorm as R
 
     return [
-        bind(R.RmsNorm, N=16, REDUCTION="cuda_scalar", BLOCK=16, RESIDUAL="add"),
-        bind(R.RmsNorm, N=16, REDUCTION="cuda_scalar", BLOCK=4, RESIDUAL="none"),
-        bind(R.RmsNorm, N=16, REDUCTION="cuda_vector", BLOCK=2, RESIDUAL="none"),
-        bind(R.RmsNorm, N=16, REDUCTION="cuda_vector", BLOCK=16, RESIDUAL="add"),
-        bind(R.RmsNorm, N=16, REDUCTION="triton", BLOCK=1024, RESIDUAL="none"),
+        bind(R.RmsNorm, N=16, REDUCTION="cuda_scalar", BLOCK=16, WARPS=None, RESIDUAL="add"),
+        bind(R.RmsNorm, N=16, REDUCTION="cuda_scalar", BLOCK=4, WARPS=None, RESIDUAL="none"),
+        bind(R.RmsNorm, N=16, REDUCTION="cuda_vector", BLOCK=2, WARPS=None, RESIDUAL="none"),
+        bind(R.RmsNorm, N=16, REDUCTION="cuda_vector", BLOCK=16, WARPS=None, RESIDUAL="add"),
+        bind(R.RmsNorm, N=16, REDUCTION="triton_chunked", BLOCK=1024, WARPS=4, RESIDUAL="none"),
+        bind(R.RmsNorm, N=128, REDUCTION="triton_block", BLOCK=128, WARPS=1, RESIDUAL="none"),
+        bind(R.RmsNormBlockApply, G=8),
     ]
