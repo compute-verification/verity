@@ -65,7 +65,7 @@ def keep(plan: StepPlan, asked: Collection[CallId]) -> tuple[frozenset[Moment], 
             continue
         seen.add(cid)
         call = _call(plan, cid)
-        for port in _ports(plan, cid, _computes(call)):
+        for port in _ports(plan, cid, _recomputed(call)):
             place = call.inputs[port]
             if isinstance(place, Argument):
                 out[cid.rank].update(_moments(place, _at(place, cid.launch, False)))
@@ -74,7 +74,7 @@ def keep(plan: StepPlan, asked: Collection[CallId]) -> tuple[frozenset[Moment], 
                 if isinstance(piece, Output):
                     rank, moments = _moment(plan, piece)
                     out[rank].update(moments)
-                    if _computes(_call(plan, piece.call)):
+                    if _recomputed(_call(plan, piece.call)):
                         todo.append(piece.call)
         for place in call.outputs.values():
             out[cid.rank].update(_moments(place, _at(place, cid.launch, True)))
@@ -231,7 +231,7 @@ def _call(plan: StepPlan, cid: CallId) -> Call:
     return plan.launches[cid.rank][cid.launch].launch.calls[cid.call]
 
 
-def _computes(call: Call) -> bool:
+def _recomputed(call: Call) -> bool:
     """Whether the engine may keep no copy of some of ``call``'s outputs, which the replay then computes."""
     return any(p.view is ViewRule.UNSTORED or p.live is not None for p in call.outputs.values())
 
