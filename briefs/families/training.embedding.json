@@ -1,0 +1,465 @@
+{
+"destination": "library/circuits/operations/training/embedding.py",
+"definitions": [
+{
+"id": "EmbeddingBackwardEntry_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 284,
+"statics": [
+"M",
+"H"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardFeature_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 255,
+"statics": [
+"M"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardFeatureChunk_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 247,
+"statics": [
+"N"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "EmbeddingBackward (generated lowering)",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardKey_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 414,
+"statics": [
+"V"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "EmbeddingBackward (generated lowering)",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardMove_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 593,
+"statics": [
+"NS",
+"H",
+"J"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "EmbeddingBackward (generated lowering)",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardRoute_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 605,
+"statics": [
+"M",
+"V",
+"H"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardSegmentRun_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 526,
+"statics": [
+"N",
+"V",
+"NP",
+"FEATURE"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardSegmentStep_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 508,
+"statics": [
+"V",
+"NP",
+"FEATURE"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "EmbeddingBackward (generated lowering)",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardSlot_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 598,
+"statics": [
+"H"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "EmbeddingBackward (generated lowering)",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardSort_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 443,
+"statics": [
+"M",
+"V",
+"H"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardSortEnd_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 216,
+"statics": [],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "EmbeddingBackward (generated lowering)",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardSortRun_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 221,
+"statics": [
+"N"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardSortStep_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 211,
+"statics": [],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "EmbeddingBackward (generated lowering)",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardSortedRun_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 574,
+"statics": [
+"N",
+"FEATURE"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardSortedStep_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 558,
+"statics": [
+"FEATURE"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "EmbeddingBackward (generated lowering)",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardSwap_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 437,
+"statics": [
+"KB",
+"H"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "EmbeddingBackward (generated lowering)",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardTied_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 303,
+"statics": [
+"M",
+"V",
+"H"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardTied_v2",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 652,
+"statics": [
+"M",
+"V",
+"H"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingBackwardTorch_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 232,
+"statics": [
+"M"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingGradF32_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding_f32.py",
+"line": 307,
+"statics": [
+"M",
+"V",
+"H"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingGradF32Move_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding_f32.py",
+"line": 245,
+"statics": [
+"H"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingGradF32Route_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding_f32.py",
+"line": 268,
+"statics": [
+"M",
+"V",
+"H"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingGradF32Run_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding_f32.py",
+"line": 231,
+"statics": [
+"N",
+"FEATURE"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingGradF32SegmentStep_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding_f32.py",
+"line": 177,
+"statics": [
+"V",
+"NP",
+"FEATURE"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingGradF32Slot_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding_f32.py",
+"line": 261,
+"statics": [
+"H"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingGradF32Sort_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding_f32.py",
+"line": 139,
+"statics": [
+"M",
+"V",
+"H"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingGradF32Step_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding_f32.py",
+"line": 209,
+"statics": [
+"FEATURE"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingGradF32Swap_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding_f32.py",
+"line": 117,
+"statics": [
+"H"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+},
+{
+"id": "EmbeddingTorch_v1",
+"module": "library/circuits/op_circuits/registry/torch_embedding.py",
+"line": 322,
+"statics": [
+"M",
+"V",
+"H"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "EmbeddingBackward",
+"kernels": []
+}
+]
+}

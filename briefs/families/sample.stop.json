@@ -1,0 +1,131 @@
+{
+"destination": "library/circuits/operations/sample/stop.py",
+"definitions": [
+{
+"id": "GreedyStopCheck_v1",
+"module": "library/circuits/op_circuits/registry/greedy_stop.py",
+"line": 92,
+"statics": [
+"V",
+"N",
+"T",
+"STOP",
+"MAX_TOKENS",
+"PROMPT_LEN",
+"MAX_MODEL_LEN",
+"FINISH"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "StopRule",
+"kernels": []
+},
+{
+"id": "GreedyStopCheckClass_v1",
+"module": "library/circuits/op_circuits/registry/greedy_stop.py",
+"line": 132,
+"statics": [
+"V",
+"N",
+"P",
+"T",
+"STOP",
+"MAX_MODEL_LEN"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "StopRule",
+"kernels": []
+},
+{
+"id": "StopCheck_v1",
+"module": "library/circuits/op_circuits/registry/stop_check.py",
+"line": 52,
+"statics": [
+"T",
+"STOP",
+"MAX_TOKENS",
+"PROMPT_LEN",
+"MAX_MODEL_LEN",
+"FINISH"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "StopRule",
+"kernels": []
+},
+{
+"id": "StopRule_v1",
+"module": "library/circuits/op_circuits/registry/stop_rule.py",
+"line": 171,
+"statics": [
+"T",
+"NSTOP"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "StopRule",
+"kernels": []
+},
+{
+"id": "StopRule_v2",
+"module": "library/circuits/op_circuits/registry/boolean_stop_rule.py",
+"line": 62,
+"statics": [
+"T",
+"NSTOP"
+],
+"generated": true,
+"word": "<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "StopRule (generated lowering)",
+"kernels": []
+},
+{
+"id": "StopRule16_v1",
+"module": "library/circuits/op_circuits/registry/stop_rule.py",
+"line": 183,
+"statics": [
+"T",
+"NSTOP"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "StopRule",
+"kernels": []
+},
+{
+"id": "StopRule16_v2",
+"module": "library/circuits/op_circuits/registry/boolean_stop_rule.py",
+"line": 65,
+"statics": [
+"T",
+"NSTOP"
+],
+"generated": true,
+"word": "<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "StopRule (generated lowering)",
+"kernels": []
+}
+]
+}

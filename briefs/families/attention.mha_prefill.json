@@ -1,0 +1,214 @@
+{
+"destination": "library/circuits/operations/attention/mha_prefill.py",
+"definitions": [
+{
+"id": "MaskedMhaContextFa4_v1",
+"module": "library/circuits/op_circuits/registry/masked_mha_fa4.py",
+"line": 200,
+"statics": [
+"C",
+"T",
+"NH",
+"DN",
+"DR",
+"DV",
+"BN",
+"DOT",
+"SCALE"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "MhaPrefill",
+"kernels": []
+},
+{
+"id": "MaskedMhaEndFa4_v1",
+"module": "library/circuits/op_circuits/registry/masked_mha_fa4.py",
+"line": 162,
+"statics": [
+"DV",
+"SCALE",
+"LSE"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "level",
+"why": "an inner Call of its operation (kept only where a partition cuts there)",
+"dest_op": "MhaPrefill",
+"kernels": []
+},
+{
+"id": "MaskedMhaFa4_v1",
+"module": "library/circuits/op_circuits/registry/masked_mha_fa4.py",
+"line": 191,
+"statics": [
+"T",
+"NH",
+"DN",
+"DR",
+"DV",
+"BN",
+"DOT",
+"SCALE",
+"LSE"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "MhaPrefill",
+"kernels": []
+},
+{
+"id": "MaskedMhaHeadFa4_v1",
+"module": "library/circuits/op_circuits/registry/masked_mha_fa4.py",
+"line": 184,
+"statics": [
+"T",
+"DN",
+"DR",
+"DV",
+"BN",
+"DOT",
+"SCALE",
+"LSE"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "level",
+"why": "an inner Call of its operation (kept only where a partition cuts there)",
+"dest_op": "MhaPrefill",
+"kernels": []
+},
+{
+"id": "MaskedMhaSoftmaxFa4_v1",
+"module": "library/circuits/op_circuits/registry/masked_mha_fa4.py",
+"line": 149,
+"statics": [
+"NVIS",
+"FIRST",
+"BN",
+"SCALE"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "MhaPrefill",
+"kernels": []
+},
+{
+"id": "RaggedMhaContextTrtllm_v1",
+"module": "library/circuits/op_circuits/registry/ragged_mha_trtllm.py",
+"line": 255,
+"statics": [
+"C",
+"T",
+"NH",
+"DN",
+"DR",
+"DV",
+"BN",
+"DOT",
+"SCALE"
+],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "MhaPrefill",
+"kernels": [
+"attention.py"
+]
+},
+{
+"id": "RaggedMhaHeadTrtllm_v1",
+"module": "library/circuits/op_circuits/registry/ragged_mha_trtllm.py",
+"line": 193,
+"statics": [
+"T",
+"DN",
+"DR",
+"DV",
+"BN",
+"DOT",
+"SCALE",
+"LSE"
+],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "level",
+"why": "an inner Call of its operation (kept only where a partition cuts there)",
+"dest_op": "MhaPrefill",
+"kernels": []
+},
+{
+"id": "RaggedMhaLseEndTrtllm_v1",
+"module": "library/circuits/op_circuits/registry/ragged_mha_trtllm.py",
+"line": 136,
+"statics": [
+"DV",
+"SCALE"
+],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "level",
+"why": "an inner Call of its operation (kept only where a partition cuts there)",
+"dest_op": "MhaPrefill",
+"kernels": []
+},
+{
+"id": "RaggedMhaSoftmaxTrtllm_v1",
+"module": "library/circuits/op_circuits/registry/ragged_mha_trtllm.py",
+"line": 117,
+"statics": [
+"NVIS",
+"FIRST",
+"BN",
+"SCALE"
+],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "MhaPrefill",
+"kernels": []
+},
+{
+"id": "RaggedMhaTrtllm_v1",
+"module": "library/circuits/op_circuits/registry/ragged_mha_trtllm.py",
+"line": 225,
+"statics": [
+"T",
+"NH",
+"DN",
+"DR",
+"DV",
+"BN",
+"DOT",
+"SCALE",
+"LSE"
+],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "MhaPrefill",
+"kernels": [
+"attention.py"
+]
+}
+]
+}

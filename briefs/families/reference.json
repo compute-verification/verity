@@ -1,0 +1,349 @@
+{
+"destination": "library/circuits/operations/reference.py",
+"definitions": [
+{
+"id": "AddRef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 613,
+"statics": [
+"N",
+"DT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "ArgmaxRef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 722,
+"statics": [
+"V",
+"DT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "DotRef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 321,
+"statics": [
+"K"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "EagerAttentionHeadRef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 545,
+"statics": [
+"T",
+"D",
+"DT",
+"SCALE_OP"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "EagerAttentionRef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 575,
+"statics": [
+"T",
+"NH",
+"KVH",
+"D",
+"DT",
+"SCALE_OP"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "EmbeddingRef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 601,
+"statics": [
+"V",
+"H",
+"DT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "GeluRef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 443,
+"statics": [
+"N",
+"DT",
+"APPROX"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "GeluRefElem_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 422,
+"statics": [
+"APPROX"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "LayerNormRef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 389,
+"statics": [
+"N",
+"EPS",
+"DT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "LayerNormRef_v2",
+"module": "library/circuits/op_circuits/registry/value_inputs.py",
+"line": 48,
+"statics": [
+"N",
+"DT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "LinearRef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 340,
+"statics": [
+"K",
+"N",
+"DT",
+"BIAS"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "MulRef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 621,
+"statics": [
+"N",
+"DT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "RMSNormRef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 363,
+"statics": [
+"N",
+"EPS",
+"DT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "RMSNormRef_v2",
+"module": "library/circuits/op_circuits/registry/value_inputs.py",
+"line": 40,
+"statics": [
+"N",
+"DT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "ReluRef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 631,
+"statics": [
+"N",
+"DT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "RoPEHeadsRef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 529,
+"statics": [
+"NHEADS",
+"D",
+"DT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "RoPEInterleavedRef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 642,
+"statics": [
+"D",
+"DT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "RoPERef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 506,
+"statics": [
+"D",
+"DT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "SiluRef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 461,
+"statics": [
+"N",
+"DT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "SiluRefElem_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 452,
+"statics": [],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+},
+{
+"id": "SoftmaxRef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 468,
+"statics": [
+"N",
+"DT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "test-oracle",
+"why": "a reference the tests compare against; not a circuit a workload calls",
+"dest_op": "(reference vocabulary)",
+"kernels": []
+}
+]
+}

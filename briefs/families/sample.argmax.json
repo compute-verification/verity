@@ -1,0 +1,448 @@
+{
+"destination": "library/circuits/operations/sample/argmax.py",
+"definitions": [
+{
+"id": "ArgmaxLeaf_v1",
+"module": "library/circuits/op_circuits/registry/sampling_boolean.py",
+"line": 164,
+"statics": [
+"G",
+"FIRST",
+"FINAL"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "lowering",
+"why": "the hand Boolean lowering of a word Definition",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "ArgmaxMerge_v1",
+"module": "library/circuits/op_circuits/registry/sampling_boolean.py",
+"line": 164,
+"statics": [
+"G",
+"IW",
+"FINAL"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "lowering",
+"why": "the hand Boolean lowering of a word Definition",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "ArgmaxStep_v1",
+"module": "library/circuits/op_circuits/registry/b1.py",
+"line": 507,
+"statics": [],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "level",
+"why": "an inner Call of its operation (kept only where a partition cuts there)",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "ArgmaxStep_v2",
+"module": "library/circuits/op_circuits/registry/sampling_boolean.py",
+"line": 74,
+"statics": [],
+"generated": true,
+"word": "ArgmaxStep_v1",
+"reached": true,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "Argmax (generated lowering)",
+"kernels": []
+},
+{
+"id": "ArgmaxStepF32_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 709,
+"statics": [],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "ArgmaxStepF32_v2",
+"module": "library/circuits/op_circuits/registry/boolean_sigma.py",
+"line": 71,
+"statics": [],
+"generated": true,
+"word": "ArgmaxStepF32_v1",
+"reached": true,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "Argmax (generated lowering)",
+"kernels": []
+},
+{
+"id": "GreedyChunk_v2",
+"module": "library/circuits/op_circuits/registry/greedy_stages.py",
+"line": 171,
+"statics": [
+"N",
+"OFF"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "GreedyCombine_v2",
+"module": "library/circuits/op_circuits/registry/greedy_stages.py",
+"line": 193,
+"statics": [
+"V",
+"N"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "level",
+"why": "an inner Call of its operation (kept only where a partition cuts there)",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "GreedyCombineFirst_v1",
+"module": "library/circuits/op_circuits/registry/greedy_stages.py",
+"line": 335,
+"statics": [
+"V",
+"N",
+"O",
+"STOP",
+"MAX_MODEL_LEN"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "GreedyCombineLive_v1",
+"module": "library/circuits/op_circuits/registry/greedy_stages.py",
+"line": 345,
+"statics": [
+"V",
+"N",
+"O",
+"STOP",
+"MAX_MODEL_LEN"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "GreedyCombineToken_v1",
+"module": "library/circuits/op_circuits/registry/greedy_stages.py",
+"line": 216,
+"statics": [
+"V",
+"N"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "GreedySelect_v1",
+"module": "library/circuits/op_circuits/registry/greedy_stages.py",
+"line": 419,
+"statics": [
+"V",
+"N"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "LogitAtStep_v1",
+"module": "library/circuits/op_circuits/registry/sampled_accept.py",
+"line": 346,
+"statics": [],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "TokenSelect_v1",
+"module": "library/circuits/op_circuits/registry/b1.py",
+"line": 520,
+"statics": [
+"V"
+],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "Argmax",
+"kernels": [
+"sampling.py",
+"single_launch.py"
+]
+},
+{
+"id": "TokenSelect_v2",
+"module": "library/circuits/op_circuits/registry/sampling_boolean.py",
+"line": 258,
+"statics": [
+"V"
+],
+"generated": false,
+"word": "_token_select_word",
+"reached": false,
+"disposition": "lowering",
+"why": "the hand Boolean lowering of a word Definition",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "TokenSelect_v3",
+"module": "library/circuits/op_circuits/registry/dead_free.py",
+"line": 149,
+"statics": [
+"V"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "duplicate",
+"why": "another word version of TokenSelect (re-cut into finer Calls)",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "TokenSelect_v4",
+"module": "library/circuits/op_circuits/registry/dead_free.py",
+"line": 263,
+"statics": [
+"V"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "duplicate",
+"why": "another word version of TokenSelect (re-cut into finer Calls)",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "TokenSelectChunk_v1",
+"module": "library/circuits/op_circuits/registry/b1.py",
+"line": 553,
+"statics": [
+"C"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "duplicate",
+"why": "another word version of TokenSelectChunk (callee or option re-versioned)",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "TokenSelectChunk_v2",
+"module": "library/circuits/op_circuits/registry/dead_free.py",
+"line": 205,
+"statics": [
+"C"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "level",
+"why": "an inner Call of its operation (kept only where a partition cuts there)",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "TokenSelectChunkStep_v1",
+"module": "library/circuits/op_circuits/registry/b1.py",
+"line": 540,
+"statics": [],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "level",
+"why": "an inner Call of its operation (kept only where a partition cuts there)",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "TokenSelectCombine_v1",
+"module": "library/circuits/op_circuits/registry/b1.py",
+"line": 567,
+"statics": [
+"V",
+"C"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "duplicate",
+"why": "another word version of TokenSelectCombine (callee or option re-versioned)",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "TokenSelectCombine_v2",
+"module": "library/circuits/op_circuits/registry/dead_free.py",
+"line": 220,
+"statics": [
+"V",
+"C"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "level",
+"why": "an inner Call of its operation (kept only where a partition cuts there)",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "TokenSelectGroups_v1",
+"module": "library/circuits/op_circuits/registry/dead_free.py",
+"line": 243,
+"statics": [
+"C",
+"G"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "TokenSelectNanFirst_v1",
+"module": "library/circuits/op_circuits/registry/token_select_nan_first.py",
+"line": 99,
+"statics": [
+"V"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "TokenSelectNanFirstChunk_v1",
+"module": "library/circuits/op_circuits/registry/token_select_nan_first.py",
+"line": 63,
+"statics": [
+"C"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "level",
+"why": "an inner Call of its operation (kept only where a partition cuts there)",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "TokenSelectNanFirstChunkStep_v1",
+"module": "library/circuits/op_circuits/registry/token_select_nan_first.py",
+"line": 49,
+"statics": [],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "level",
+"why": "an inner Call of its operation (kept only where a partition cuts there)",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "TokenSelectNanFirstCombine_v1",
+"module": "library/circuits/op_circuits/registry/token_select_nan_first.py",
+"line": 81,
+"statics": [
+"V",
+"C"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "level",
+"why": "an inner Call of its operation (kept only where a partition cuts there)",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "TokenSelectStage_v1",
+"module": "library/circuits/op_circuits/registry/sampling_boolean.py",
+"line": 210,
+"statics": [
+"V",
+"L"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "lowering",
+"why": "the hand Boolean lowering of a word Definition",
+"dest_op": "Argmax",
+"kernels": []
+},
+{
+"id": "WarpReduceMax_v1",
+"module": "library/circuits/op_circuits/registry/torch_loss.py",
+"line": 247,
+"statics": [],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "Argmax (generated lowering)",
+"kernels": []
+}
+]
+}

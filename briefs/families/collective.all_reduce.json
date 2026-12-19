@@ -1,0 +1,710 @@
+{
+"destination": "library/circuits/operations/collective/all_reduce.py",
+"definitions": [
+{
+"id": "AllGather_v1",
+"module": "library/circuits/op_circuits/registry/b1_tp2.py",
+"line": 156,
+"statics": [
+"WORLD",
+"N"
+],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": [
+"collectives.py (b1_tp2.all_gather)"
+]
+},
+{
+"id": "AllGather_v2",
+"module": "library/circuits/op_circuits/registry/boolean_sigma.py",
+"line": 50,
+"statics": [
+"WORLD",
+"N"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": true,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "AllReduce (generated lowering)",
+"kernels": []
+},
+{
+"id": "AllGather2_v1",
+"module": "library/circuits/op_circuits/registry/b1_tp2.py",
+"line": 110,
+"statics": [
+"N"
+],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": [
+"collectives.py (b1_tp2.all_gather, world 2)"
+]
+},
+{
+"id": "AllGatherTail_v1",
+"module": "library/circuits/op_circuits/registry/b1_tp2.py",
+"line": 164,
+"statics": [
+"WORLD",
+"N",
+"TAIL",
+"TN"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduce_v2",
+"module": "library/circuits/op_circuits/registry/b1_tp2.py",
+"line": 137,
+"statics": [
+"WORLD",
+"N"
+],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": [
+"collectives.py (b1_tp2.all_reduce)"
+]
+},
+{
+"id": "AllReduce2_v1",
+"module": "library/circuits/op_circuits/registry/b1_tp2.py",
+"line": 99,
+"statics": [
+"N"
+],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": [
+"collectives.py (b1_tp2.all_reduce, world 2)"
+]
+},
+{
+"id": "AllReduceCustom_v1",
+"module": "library/circuits/op_circuits/registry/tp_allreduce.py",
+"line": 685,
+"statics": [
+"WORLD",
+"SIZE",
+"STAGE"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceCustom_v2",
+"module": "library/circuits/op_circuits/registry/boolean_tp_allreduce.py",
+"line": 151,
+"statics": [
+"WORLD",
+"SIZE",
+"STAGE"
+],
+"generated": false,
+"word": "on_bits.<locals>.<lambda>",
+"reached": false,
+"disposition": "lowering",
+"why": "the hand Boolean lowering of a word Definition",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceCustomCoordinate_v1",
+"module": "library/circuits/op_circuits/registry/tp_allreduce.py",
+"line": 671,
+"statics": [
+"WORLD",
+"START"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "level",
+"why": "an inner Call of its operation (kept only where a partition cuts there)",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceCustomCoordinate_v2",
+"module": "library/circuits/op_circuits/registry/boolean_tp_allreduce.py",
+"line": 134,
+"statics": [
+"WORLD",
+"START"
+],
+"generated": true,
+"word": "<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "AllReduce (generated lowering)",
+"kernels": []
+},
+{
+"id": "AllReduceCustomRow_v1",
+"module": "library/circuits/op_circuits/registry/tp_combine.py",
+"line": 146,
+"statics": [
+"WORLD",
+"N",
+"ROWS",
+"ROW",
+"STAGE"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceCustomRow_v2",
+"module": "library/circuits/op_circuits/registry/boolean_tp_combine.py",
+"line": 24,
+"statics": [
+"WORLD",
+"N",
+"ROWS",
+"ROW",
+"STAGE"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "AllReduce (generated lowering)",
+"kernels": []
+},
+{
+"id": "AllReduceMnnvl_v1",
+"module": "library/circuits/op_circuits/registry/tp_allreduce.py",
+"line": 545,
+"statics": [
+"WORLD",
+"N",
+"SHOT"
+],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceMnnvl_v2",
+"module": "library/circuits/op_circuits/registry/boolean_tp_allreduce.py",
+"line": 141,
+"statics": [
+"WORLD",
+"N",
+"SHOT"
+],
+"generated": false,
+"word": "on_bits.<locals>.<lambda>",
+"reached": true,
+"disposition": "lowering",
+"why": "the hand Boolean lowering of a word Definition",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceMnnvlCoordinate_v1",
+"module": "library/circuits/op_circuits/registry/tp_allreduce.py",
+"line": 535,
+"statics": [
+"WORLD",
+"SHOT"
+],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "level",
+"why": "an inner Call of its operation (kept only where a partition cuts there)",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceMnnvlCoordinate_v2",
+"module": "library/circuits/op_circuits/registry/boolean_tp_allreduce.py",
+"line": 128,
+"statics": [
+"WORLD",
+"SHOT"
+],
+"generated": true,
+"word": "<lambda>",
+"reached": true,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "AllReduce (generated lowering)",
+"kernels": []
+},
+{
+"id": "AllReduceMultimem_v1",
+"module": "library/circuits/op_circuits/registry/tp_allreduce.py",
+"line": 734,
+"statics": [
+"WORLD",
+"SIZE",
+"TREES",
+"FTZ"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceMultimem_v2",
+"module": "library/circuits/op_circuits/registry/boolean_tp_allreduce.py",
+"line": 184,
+"statics": [
+"WORLD",
+"SIZE",
+"TREES",
+"FTZ"
+],
+"generated": false,
+"word": "on_bits.<locals>.<lambda>",
+"reached": false,
+"disposition": "lowering",
+"why": "the hand Boolean lowering of a word Definition",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceMultimemCoordinate_v1",
+"module": "library/circuits/op_circuits/registry/tp_allreduce.py",
+"line": 706,
+"statics": [
+"WORLD",
+"TREE",
+"FTZ"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "level",
+"why": "an inner Call of its operation (kept only where a partition cuts there)",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceMultimemCoordinate_v2",
+"module": "library/circuits/op_circuits/registry/boolean_tp_allreduce.py",
+"line": 166,
+"statics": [
+"WORLD",
+"TREE",
+"FTZ"
+],
+"generated": true,
+"word": "<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "AllReduce (generated lowering)",
+"kernels": []
+},
+{
+"id": "AllReduceMultimemRow_v1",
+"module": "library/circuits/op_circuits/registry/tp_combine.py",
+"line": 125,
+"statics": [
+"WORLD",
+"N",
+"ROWS",
+"ROW",
+"TREES",
+"FTZ"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceMultimemRow_v2",
+"module": "library/circuits/op_circuits/registry/boolean_tp_combine.py",
+"line": 23,
+"statics": [
+"WORLD",
+"N",
+"ROWS",
+"ROW",
+"TREES",
+"FTZ"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "AllReduce (generated lowering)",
+"kernels": []
+},
+{
+"id": "AllReduceMultimemVector_v1",
+"module": "library/circuits/op_circuits/registry/tp_allreduce.py",
+"line": 723,
+"statics": [
+"WORLD",
+"TREE",
+"FTZ"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceMultimemVector_v2",
+"module": "library/circuits/op_circuits/registry/boolean_tp_allreduce.py",
+"line": 173,
+"statics": [
+"WORLD",
+"TREE",
+"FTZ"
+],
+"generated": false,
+"word": "on_bits.<locals>.<lambda>",
+"reached": false,
+"disposition": "lowering",
+"why": "the hand Boolean lowering of a word Definition",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceNcclRing_v1",
+"module": "library/circuits/op_circuits/registry/tp_allreduce_ring.py",
+"line": 113,
+"statics": [
+"WORLD",
+"SIZE",
+"RING",
+"CHANNELS"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceNcclTree_v1",
+"module": "library/circuits/op_circuits/registry/tp_allreduce.py",
+"line": 778,
+"statics": [
+"WORLD",
+"SIZE",
+"CHAIN"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceNcclTree_v2",
+"module": "library/circuits/op_circuits/registry/boolean_tp_allreduce.py",
+"line": 220,
+"statics": [
+"WORLD",
+"SIZE",
+"CHAIN"
+],
+"generated": false,
+"word": "on_bits.<locals>.<lambda>",
+"reached": false,
+"disposition": "lowering",
+"why": "the hand Boolean lowering of a word Definition",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceNcclTreeCoordinate_v1",
+"module": "library/circuits/op_circuits/registry/tp_allreduce.py",
+"line": 765,
+"statics": [
+"WORLD",
+"CHAIN"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "level",
+"why": "an inner Call of its operation (kept only where a partition cuts there)",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceNcclTreeCoordinate_v2",
+"module": "library/circuits/op_circuits/registry/boolean_tp_allreduce.py",
+"line": 213,
+"statics": [
+"WORLD",
+"CHAIN"
+],
+"generated": true,
+"word": "<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "AllReduce (generated lowering)",
+"kernels": []
+},
+{
+"id": "AllReduceResidualMnnvl_v1",
+"module": "library/circuits/op_circuits/registry/tp_allreduce.py",
+"line": 584,
+"statics": [
+"WORLD",
+"N",
+"SHOT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceResidualMnnvl_v2",
+"module": "library/circuits/op_circuits/registry/boolean_sigma.py",
+"line": 53,
+"statics": [
+"WORLD",
+"N",
+"SHOT"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "AllReduce (generated lowering)",
+"kernels": []
+},
+{
+"id": "AllReduceResidualMnnvlAt_v1",
+"module": "library/circuits/op_circuits/registry/tp_combine.py",
+"line": 77,
+"statics": [
+"WORLD",
+"N",
+"C",
+"AT",
+"SHOT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceResidualMnnvlAt_v2",
+"module": "library/circuits/op_circuits/registry/boolean_tp_combine.py",
+"line": 22,
+"statics": [
+"WORLD",
+"N",
+"C",
+"AT",
+"SHOT"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "AllReduce (generated lowering)",
+"kernels": []
+},
+{
+"id": "AllReduceResidualMnnvlCoordinate_v1",
+"module": "library/circuits/op_circuits/registry/tp_combine.py",
+"line": 55,
+"statics": [
+"WORLD",
+"SHOT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceResidualMnnvlCoordinate_v2",
+"module": "library/circuits/op_circuits/registry/boolean_tp_combine.py",
+"line": 21,
+"statics": [
+"WORLD",
+"SHOT"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "AllReduce (generated lowering)",
+"kernels": []
+},
+{
+"id": "AllReduceRmsNormMnnvl_v1",
+"module": "library/circuits/op_circuits/registry/tp_allreduce.py",
+"line": 566,
+"statics": [
+"WORLD",
+"N",
+"SHOT",
+"CLUSTER",
+"EPS",
+"FMA"
+],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": [
+"collectives.py (tp_allreduce_trtllm.fused_binding)"
+]
+},
+{
+"id": "AllReduceRmsNormMnnvl_v2",
+"module": "library/circuits/op_circuits/registry/boolean_sigma.py",
+"line": 52,
+"statics": [
+"WORLD",
+"N",
+"SHOT",
+"CLUSTER",
+"EPS",
+"FMA"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": true,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "AllReduce (generated lowering)",
+"kernels": []
+},
+{
+"id": "AllReduceRmsNormTrtllm_v1",
+"module": "library/circuits/op_circuits/registry/tp_allreduce_trtllm.py",
+"line": 165,
+"statics": [
+"WORLD",
+"N",
+"SHOT",
+"CLUSTER",
+"EPS",
+"FMA"
+],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": [
+"collectives.py (tp_allreduce_trtllm.fused_binding)"
+]
+},
+{
+"id": "AllReduceTrtllm_v1",
+"module": "library/circuits/op_circuits/registry/tp_allreduce_trtllm.py",
+"line": 154,
+"statics": [
+"WORLD",
+"N",
+"SHOT",
+"FP32ACC"
+],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "variant",
+"why": "one variant of its operation: becomes a parameter value",
+"dest_op": "AllReduce",
+"kernels": []
+},
+{
+"id": "AllReduceTrtllmCoordinate_v1",
+"module": "library/circuits/op_circuits/registry/tp_allreduce_trtllm.py",
+"line": 142,
+"statics": [
+"WORLD",
+"SHOT",
+"FP32ACC"
+],
+"generated": false,
+"word": null,
+"reached": true,
+"disposition": "level",
+"why": "an inner Call of its operation (kept only where a partition cuts there)",
+"dest_op": "AllReduce",
+"kernels": []
+}
+]
+}

@@ -1,0 +1,619 @@
+{
+"destination": "library/circuits/operations/training/attention.py",
+"definitions": [
+{
+"id": "EagerAttentionTorch_v1",
+"module": "library/circuits/op_circuits/registry/torch_attention.py",
+"line": 445,
+"statics": [
+"N",
+"NH",
+"KVH",
+"D"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "TrainAttention",
+"kernels": []
+},
+{
+"id": "EagerAttentionTorchBackward_v1",
+"module": "library/circuits/op_circuits/registry/torch_attention.py",
+"line": 461,
+"statics": [
+"N",
+"NH",
+"KVH",
+"D"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "TrainAttention",
+"kernels": []
+},
+{
+"id": "EagerSoftmax_v1",
+"module": "library/circuits/op_circuits/registry/torch_attention.py",
+"line": 353,
+"statics": [
+"N",
+"D"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "EagerSoftmaxBackward_v1",
+"module": "library/circuits/op_circuits/registry/torch_attention.py",
+"line": 358,
+"statics": [
+"N",
+"D"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "Fa2TrainBlock_v1",
+"module": "library/circuits/op_circuits/registry/fa2_train.py",
+"line": 206,
+"statics": [
+"D",
+"BN"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "TrainAttention",
+"kernels": []
+},
+{
+"id": "Fa2TrainBlock_v2",
+"module": "library/circuits/op_circuits/registry/boolean_fa2_train.py",
+"line": 17,
+"statics": [
+"D",
+"BN"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "Fa2TrainBwdDkDv_v1",
+"module": "library/circuits/op_circuits/registry/fa2_train_bwd.py",
+"line": 208,
+"statics": [
+"D"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "TrainAttention",
+"kernels": []
+},
+{
+"id": "Fa2TrainBwdDkDv_v2",
+"module": "library/circuits/op_circuits/registry/boolean_fa2_train_bwd.py",
+"line": 20,
+"statics": [
+"D"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "Fa2TrainBwdDq_v1",
+"module": "library/circuits/op_circuits/registry/fa2_train_bwd.py",
+"line": 217,
+"statics": [
+"D",
+"NP",
+"NS"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "TrainAttention",
+"kernels": []
+},
+{
+"id": "Fa2TrainBwdDq_v2",
+"module": "library/circuits/op_circuits/registry/boolean_fa2_train_bwd.py",
+"line": 21,
+"statics": [
+"D",
+"NP",
+"NS"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "Fa2TrainBwdHead_v1",
+"module": "library/circuits/op_circuits/registry/fa2_train_bwd.py",
+"line": 240,
+"statics": [
+"T",
+"D",
+"BM",
+"BN",
+"NS"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "TrainAttention",
+"kernels": []
+},
+{
+"id": "Fa2TrainBwdHead_v2",
+"module": "library/circuits/op_circuits/registry/boolean_fa2_train_bwd.py",
+"line": 22,
+"statics": [
+"T",
+"D",
+"BM",
+"BN",
+"NS"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "Fa2TrainBwdKey_v1",
+"module": "library/circuits/op_circuits/registry/fa2_train_bwd.py",
+"line": 201,
+"statics": [
+"D",
+"BM"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "TrainAttention",
+"kernels": []
+},
+{
+"id": "Fa2TrainBwdKey_v2",
+"module": "library/circuits/op_circuits/registry/boolean_fa2_train_bwd.py",
+"line": 19,
+"statics": [
+"D",
+"BM"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "Fa2TrainBwdKeyFirst_v1",
+"module": "library/circuits/op_circuits/registry/fa2_train_bwd.py",
+"line": 193,
+"statics": [
+"D",
+"BM"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "TrainAttention",
+"kernels": []
+},
+{
+"id": "Fa2TrainBwdKeyFirst_v2",
+"module": "library/circuits/op_circuits/registry/boolean_fa2_train_bwd.py",
+"line": 18,
+"statics": [
+"D",
+"BM"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "Fa2TrainBwdPre_v1",
+"module": "library/circuits/op_circuits/registry/fa2_train_bwd.py",
+"line": 140,
+"statics": [
+"D"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "TrainAttention",
+"kernels": []
+},
+{
+"id": "Fa2TrainBwdPre_v2",
+"module": "library/circuits/op_circuits/registry/boolean_fa2_train_bwd.py",
+"line": 16,
+"statics": [
+"D"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "Fa2TrainBwdRow_v1",
+"module": "library/circuits/op_circuits/registry/fa2_train_bwd.py",
+"line": 162,
+"statics": [
+"D",
+"BN",
+"NVIS"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "TrainAttention",
+"kernels": []
+},
+{
+"id": "Fa2TrainBwdRow_v2",
+"module": "library/circuits/op_circuits/registry/boolean_fa2_train_bwd.py",
+"line": 17,
+"statics": [
+"D",
+"BN",
+"NVIS"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "Fa2TrainCombine_v1",
+"module": "library/circuits/op_circuits/registry/fa2_train.py",
+"line": 250,
+"statics": [
+"D"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "TrainAttention",
+"kernels": []
+},
+{
+"id": "Fa2TrainCombine_v2",
+"module": "library/circuits/op_circuits/registry/boolean_fa2_train.py",
+"line": 21,
+"statics": [
+"D"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "Fa2TrainFirst_v1",
+"module": "library/circuits/op_circuits/registry/fa2_train.py",
+"line": 199,
+"statics": [
+"D",
+"BN",
+"NVIS"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "TrainAttention",
+"kernels": []
+},
+{
+"id": "Fa2TrainFirst_v2",
+"module": "library/circuits/op_circuits/registry/boolean_fa2_train.py",
+"line": 16,
+"statics": [
+"D",
+"BN",
+"NVIS"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "Fa2TrainHead_v1",
+"module": "library/circuits/op_circuits/registry/fa2_train.py",
+"line": 227,
+"statics": [
+"T",
+"D",
+"BN"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "TrainAttention",
+"kernels": []
+},
+{
+"id": "Fa2TrainHead_v2",
+"module": "library/circuits/op_circuits/registry/boolean_fa2_train.py",
+"line": 19,
+"statics": [
+"T",
+"D",
+"BN"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "Fa2TrainPart_v1",
+"module": "library/circuits/op_circuits/registry/fa2_train.py",
+"line": 240,
+"statics": [
+"D",
+"BN",
+"NVIS"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "TrainAttention",
+"kernels": []
+},
+{
+"id": "Fa2TrainPart_v2",
+"module": "library/circuits/op_circuits/registry/boolean_fa2_train.py",
+"line": 20,
+"statics": [
+"D",
+"BN",
+"NVIS"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "Fa2TrainRow_v1",
+"module": "library/circuits/op_circuits/registry/fa2_train.py",
+"line": 212,
+"statics": [
+"D",
+"BN",
+"NB",
+"NVIS"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "TrainAttention",
+"kernels": []
+},
+{
+"id": "Fa2TrainRow_v2",
+"module": "library/circuits/op_circuits/registry/boolean_fa2_train.py",
+"line": 18,
+"statics": [
+"D",
+"BN",
+"NB",
+"NVIS"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "Fa2TrainSplitHead_v1",
+"module": "library/circuits/op_circuits/registry/fa2_train.py",
+"line": 284,
+"statics": [
+"T",
+"D",
+"BN"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "TrainAttention",
+"kernels": []
+},
+{
+"id": "Fa2TrainSplitHead_v2",
+"module": "library/circuits/op_circuits/registry/boolean_fa2_train.py",
+"line": 23,
+"statics": [
+"T",
+"D",
+"BN"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "Fa2TrainSplitRow_v1",
+"module": "library/circuits/op_circuits/registry/fa2_train.py",
+"line": 268,
+"statics": [
+"D",
+"BN",
+"NS",
+"NVIS"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "TrainAttention",
+"kernels": []
+},
+{
+"id": "Fa2TrainSplitRow_v2",
+"module": "library/circuits/op_circuits/registry/boolean_fa2_train.py",
+"line": 22,
+"statics": [
+"D",
+"BN",
+"NS",
+"NVIS"
+],
+"generated": true,
+"word": "sigma_lift.<locals>.<lambda>",
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "RepeatKvBackward_v1",
+"module": "library/circuits/op_circuits/registry/torch_attention.py",
+"line": 372,
+"statics": [
+"NREP",
+"N"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "SoftmaxTorch_v1",
+"module": "library/circuits/op_circuits/registry/torch_attention.py",
+"line": 342,
+"statics": [
+"N"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+},
+{
+"id": "SoftmaxTorchBackward_v1",
+"module": "library/circuits/op_circuits/registry/torch_attention.py",
+"line": 347,
+"statics": [
+"N"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "TrainAttention (generated lowering)",
+"kernels": []
+}
+]
+}
