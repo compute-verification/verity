@@ -23,15 +23,16 @@ export VLLM_CACHE_ROOT=${VLLM_CACHE_ROOT:-$CACHE/vllm} FLASHINFER_WORKSPACE_BASE
 helper() { "$SYS_PY" benchmarks/recording_overhead/session.py "$@"; }
 CONF=$(helper configuration "${CONFIGURATION:-}") || exit 2
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/verity-session.XXXXXX"); made=("$SCRATCH")
-SEL=$SCRATCH/selectors STOCK=$SCRATCH/stock-topk; STEPS=$OUT/steps.jsonl; : > "$STEPS"; CURRENT='' RC='' stagep=''
+SEL=$SCRATCH/selectors STOCK=$SCRATCH/stock-topk; STEPS=$OUT/steps.jsonl; : > "$STEPS"; CURRENT='' RC='' stagep='' took=''
 
 summary() { helper summary "$STEPS" "$OUT" "$CONF" --current "$CURRENT" ${RC:+--rc "$RC"} "$@"; }
 cleanup() { [ -z "$stagep" ] || kill "$stagep" 2>/dev/null; summary --report; rm -rf "${made[@]}"; }
 trap cleanup EXIT; trap 'exit 143' TERM INT
-step() {  # NAME CMD...: CMD into $OUT/NAME.log, its row recorded; the job stops where it fails
-  local name=$1 t0=$SECONDS rc; shift; CURRENT=$name; echo "session: $name"
+step() {  # NAME CMD...: CMD into $OUT/NAME.log, its row recorded (its seconds CMD's own `took` where it sets one, as
+  # a step run in the background does); the job stops where it fails
+  local name=$1 t0=$SECONDS rc; shift; CURRENT=$name; took=; echo "session: $name"
   "$@" > "$OUT/$name.log" 2>&1; rc=$?
-  helper record "$STEPS" "$name" $rc "$OUT/$name.log" $((SECONDS - t0)); CURRENT=; summary
+  helper record "$STEPS" "$name" $rc "$OUT/$name.log" "${took:-$((SECONDS - t0))}"; CURRENT=; summary
   [ $rc = 0 ] || exit 1
 }
 { echo "venv $VENV"; "$PY" -c 'import vllm, torch, importlib.metadata as m; print("vllm", vllm.__version__, "torch",
@@ -40,11 +41,13 @@ step() {  # NAME CMD...: CMD into $OUT/NAME.log, its row recorded; the job stops
 
 if [ -z "${CHECKPOINT:-}" ]; then   # staged while the selectors build
   CHECKPOINT=$(mktemp -d "${CHECKPOINT_STAGE:-/dev/shm}/verity-checkpoint.XXXXXX") || exit 2; made+=("$CHECKPOINT")
-  "$PY" benchmarks/recording_overhead/session.py stage "$CHECKPOINT" "$CONF" > "$SCRATCH/stage.log" 2>&1 & stagep=$!
+  "$PY" benchmarks/recording_overhead/session.py stage --took "$SCRATCH/stage.took" "$CHECKPOINT" "$CONF" \
+    > "$SCRATCH/stage.log" 2>&1 & stagep=$!
 fi
-staged() {
+staged() {  # its step's seconds are the staging's own, which ran beside the steps before it
   if [ -z "$stagep" ]; then "$PY" benchmarks/recording_overhead/session.py stage --present "$CHECKPOINT" "$CONF"; return; fi
-  local rc; wait "$stagep"; rc=$?; stagep=; cat "$SCRATCH/stage.log"; return "$rc"
+  local rc; wait "$stagep"; rc=$?; stagep=; took=$(cat "$SCRATCH/stage.took" 2>/dev/null); cat "$SCRATCH/stage.log"
+  return "$rc"
 }
 build_selectors() {  # from the installed vLLM's own sources where it has them, else build_ext.py fetches them: the
   # canonical selectors, and vLLM's own cooperative top-k for the plain arm

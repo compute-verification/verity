@@ -152,3 +152,23 @@ def test_a_generated_checkpoint_fetches_only_its_bases_config_and_tokenizer(tmp_
     shard.write_bytes(shard.read_bytes()[:-1])
     with pytest.raises(SystemExit, match=f"{SMALL}: "):
         F.stage(out, SMALL, present=True)
+
+
+def test_a_background_stagings_step_takes_the_seconds_it_took_passed_or_not(tmp_path: Path, monkeypatch) -> None:
+    """session.sh stages beside the steps before it and waits for it at its own step, so that step's seconds are the
+    ones the staging writes (``--took``), not the wait's."""
+    ticks = iter([100.0, 152.5, 200.0, 207.0])
+    monkeypatch.setattr(F.time, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(F, "stage", lambda directory, name, present: None)
+    took = tmp_path / "stage.took"
+    F.main(["stage", "--took", str(took), str(tmp_path), "c"])
+    assert took.read_text() == "52.5\n"
+
+    def refused(directory: Path, name: str, present: bool) -> None:
+        sys.exit("shards not the pin's")
+    monkeypatch.setattr(F, "stage", refused)
+    with pytest.raises(SystemExit):
+        F.main(["stage", "--took", str(took), str(tmp_path), "c"])
+    assert took.read_text() == "7.0\n"
+    session = (Path(__file__).resolve().parents[3] / "benchmarks/recording_overhead/session.sh").read_text()
+    assert 'stage --took "$SCRATCH/stage.took"' in session and '"${took:-$((SECONDS - t0))}"' in session

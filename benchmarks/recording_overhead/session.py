@@ -251,6 +251,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("directory", type=Path)
     s.add_argument("configuration")
     s.add_argument("--present", action="store_true", help="check the shards already there, fetching nothing")
+    s.add_argument("--took", type=Path, default=None, help="write the seconds the staging took here, passed or not")
     s = sub.add_parser("selectors")
     s.add_argument("manifest", type=Path)
     s.add_argument("configuration")
@@ -270,7 +271,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"session: FAILED {failed['step']}: {failed['reason']}: {failed['detail']}" if failed else
                   f"session: {'every step passed' if s['ok'] else 'stopped before every step ran'}; {a.out}")
     elif a.command == "stage":
-        stage(a.directory, a.configuration, a.present)
+        start = time.monotonic()
+        try:
+            stage(a.directory, a.configuration, a.present)
+        finally:
+            if a.took is not None:
+                a.took.write_text(f"{time.monotonic() - start:.1f}\n")
     elif a.command == "configuration":
         print(configuration(a.name))
     elif a.command == "selectors":
