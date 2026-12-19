@@ -186,6 +186,16 @@ def stock(arguments: Mapping[str, Any]) -> dict[str, Any]:
     return {k: arguments[k] for k in STOCK if k in arguments}
 
 
+def provenance(configuration: str, arguments: Mapping[str, Any], seed: int) -> dict[str, Any]:
+    """What two arms must share for one's figures to be set against the other's: the commit, the configuration, the
+    requests' seed and every engine argument both serve with but the checkpoint's path."""
+    from verity_measure.result import commit
+
+    head, dirty = commit()
+    return {"commit": head, "dirty": dirty, "configuration": configuration, "seed": seed,
+            "engine": {k: v for k, v in stock(arguments).items() if k != "model"}}
+
+
 def on_path(environ: Mapping[str, str], site: str) -> str:
     """``environ``'s PYTHONPATH with ``site`` first."""
     return os.pathsep.join(p for p in (site, environ.get("PYTHONPATH")) if p)
@@ -494,7 +504,8 @@ def serve(arm: str, a: argparse.Namespace) -> int:
     invariant = (BATCH_INVARIANT, "1" if configuration.mode is Mode.BATCH_INVARIANT else "0")
     listed = workloads(a.workloads)
     rows: list[dict[str, Any]] = []
-    result: dict[str, Any] = {"configuration": configuration.name, "arm": arm, "workloads": rows}
+    result: dict[str, Any] = {"configuration": configuration.name, "arm": arm,
+                              "provenance": provenance(configuration.name, served, a.seed), "workloads": rows}
     store: Path | None = None
     if arm == "record":
         store = a.store
@@ -796,26 +807,51 @@ def align_again(a: argparse.Namespace) -> int:
     return 0 if out["pass"] else 1
 
 
+class Unmatched(ValueError):
+    """The two arms' files are not of one run's settings and requests, so no figure sets one against the other."""
+
+
+def trials(doc: Mapping[str, Any] | None, key: str = "workloads") -> dict[str, list[dict[str, Any]]]:
+    """A phase's rows by workload, each workload's repeats in the order served."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for r in (doc or {}).get(key, ()):
+        out.setdefault(r["name"], []).append(r)
+    return out
+
+
 def figures_of(plain: Mapping[str, Any] | None, record: Mapping[str, Any] | None, closed_: Mapping[str, Any] | None,
                replayed: Mapping[str, Any] | None) -> dict[str, dict[str, Any]]:
-    """Each workload's figures from what the phases wrote: the cost where both arms served it, the replay's and the
-    precheck's ratios and the Program's bytes where its epoch was closed and replayed."""
-    by = {k: {r["name"]: r for r in (doc or {}).get(key, ())} for k, doc, key in (
-        ("plain", plain, "workloads"), ("record", record, "workloads"), ("close", closed_, "epochs"),
-        ("replay", replayed, "epochs"))}
+    """Each workload's figures from what the phases wrote, a trial each time it was served: the cost where both arms
+    served that trial, the replay's and the precheck's ratios and the Program's bytes of the trial's epoch.
+    ``recording_throughput_ratio`` is the trials' median. `Unmatched` where the arms' provenance differs, or a trial's
+    two arms served other requests or another number of output tokens."""
+    if plain and record and (plain.get("provenance") is None or plain.get("provenance") != record.get("provenance")):
+        raise Unmatched(f"plain's provenance {plain.get('provenance')} is not record's {record.get('provenance')}")
+    plains, records = trials(plain), trials(record)
+    by_epoch = {k: {r["epoch"]: r for r in (doc or {}).get("epochs", ())} for k, doc in (
+        ("close", closed_), ("replay", replayed))}
     out: dict[str, dict[str, Any]] = {}
-    for name in dict.fromkeys([*by["plain"], *by["record"]]):
-        p, r, c, x = (by[k].get(name) for k in ("plain", "record", "close", "replay"))
-        f: dict[str, Any] = {}
-        if p and r and p.get("served") and r.get("served"):
-            f["recording_throughput_ratio"] = cost(p["served"], r["served"])["throughput_ratio"]
-        if x and x.get("aligned"):
-            f["aligned_launches_ratio"] = x["aligned"]["ratio"]
-        if c and c.get("prechecked"):
-            f["prechecked_calls_ratio"] = c["prechecked"]["ratio"]
-        if c and c.get("program"):
-            f["program_bytes"] = c["program"]["bytes"]
-        out[name] = f
+    for name in dict.fromkeys([*plains, *records]):
+        ps, rs, each = plains.get(name, []), records.get(name, []), []
+        for i in range(max(len(ps), len(rs))):
+            p, r = (xs[i] if i < len(xs) else None for xs in (ps, rs))
+            c, x = (by_epoch[k].get(r.get("epoch")) if r else None for k in ("close", "replay"))
+            f: dict[str, Any] = {}
+            if p and r and p.get("served") and r.get("served"):
+                same = [k for k, a, b in (("dataset", p.get("dataset"), r.get("dataset")), (
+                    "output_tokens", p["served"]["output_tokens"], r["served"]["output_tokens"])) if a != b]
+                if same:
+                    raise Unmatched(f"{name} trial {i}: plain and record differ in {', '.join(same)}")
+                f["recording_throughput_ratio"] = cost(p["served"], r["served"])["throughput_ratio"]
+            if x and x.get("aligned"):
+                f["aligned_launches_ratio"] = x["aligned"]["ratio"]
+            if c and c.get("prechecked"):
+                f["prechecked_calls_ratio"] = c["prechecked"]["ratio"]
+            if c and c.get("program"):
+                f["program_bytes"] = c["program"]["bytes"]
+            each.append(f)
+        ratios = [f["recording_throughput_ratio"] for f in each if "recording_throughput_ratio" in f]
+        out[name] = {**({"recording_throughput_ratio": quantile(ratios, 0.5)} if ratios else {}), "trials": each}
     return out
 
 
@@ -824,7 +860,12 @@ def figures(a: argparse.Namespace) -> int:
         return json.loads(path.read_text()) if path is not None and path.is_file() else None
 
     store = a.store
-    got = figures_of(read(a.plain), *(read(store / f"{k}.json") if store else None for k in ("record", "close", "replay")))
+    try:
+        got = figures_of(read(a.plain), *(read(store / f"{k}.json") if store else None
+                                          for k in ("record", "close", "replay")))
+    except Unmatched as e:
+        print(f"figures: {e}", file=sys.stderr)
+        return 1
     write_json(a.out / "result.json", got)
     print(json.dumps(got, sort_keys=True))
     return 0

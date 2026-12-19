@@ -30,7 +30,9 @@ on one second engine and writes its launch stream (`launches/N.jsonl`: each laun
 few arguments alignment and the tokens read); `align` aligns from that stream with no engine. Each writes
 `OUT/<command>.json`, a row a workload or epoch (ran, pass, reason, detail, seconds), and `record` copies the store's
 files `close` and `align` read (advice, emitted tokens, each following boundary 0's index; `POSTED`) into `OUT/store`.
-`figures` writes each workload's figures to `OUT/result.json`; each is 1 at its best.
+`figures` writes each workload's figures to `OUT/result.json`, a trial each time the workload was served; each is 1 at its best.
+It refuses arms whose provenance (commit, configuration, seed, engine sizes) differs, and a trial whose two arms served other
+requests or another number of output tokens.
 
 The plain arm is stock vLLM: the configuration's build and checkpoint with the model's own arguments (tensor
 parallel size, KV dtype, drafting), the configuration's sizes the memory rule reads (context length, KV block size
@@ -58,7 +60,7 @@ kept between jobs: the two builds (the canonical selectors and the plain arm's t
 card, reused while their manifest and library match and rebuilt saying why where not; the checkpoint by configuration,
 reused while it passes its check (a generated one is written by `checkpoint.py`, of its base fetching only config.json
 and the tokenizer files); each job's record as `records/<job>/store`. A phase reads what an earlier job left, so one
-job can run one phase (`RECORD` names the record to close or replay; default the newest). Jobs side by side share
+job can run one phase (`RECORD` and `PLAIN` name the job whose record and plain rows it reads; default its own). Jobs side by side share
 `WORK`: each serves on a free port, records under its own name, and makes a build or the checkpoint under a lock,
 beside its place, then renames it there. Without `WORK` all of it is the job's and removed. Its header lists its
 inputs; `OUT/summary.json` holds each phase's row with its workloads' or epochs', and what it left in `WORK`.

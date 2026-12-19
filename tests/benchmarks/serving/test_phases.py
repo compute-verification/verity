@@ -167,8 +167,14 @@ def test_figures_put_each_workloads_phases_together(toy, tmp_path: Path) -> None
     assert R.main(["figures", "--store", str(store), "--plain", str(tmp_path / "plain" / "plain.json"), "--out",
                    str(tmp_path)]) == 0
     got = json.loads((tmp_path / "result.json").read_text())["1x1x2@1/256"]
-    assert set(got) == {"recording_throughput_ratio", "aligned_launches_ratio", "prechecked_calls_ratio",
-                        "program_bytes"} and got["aligned_launches_ratio"] == 1.0
+    (trial,) = got["trials"]
+    assert set(trial) == {"recording_throughput_ratio", "aligned_launches_ratio", "prechecked_calls_ratio",
+                          "program_bytes"} and trial["aligned_launches_ratio"] == 1.0
+    assert got["recording_throughput_ratio"] == trial["recording_throughput_ratio"]
+    R.main(["plain", "--configuration", "toy", "--checkpoint", str(toy["checkpoint"]), "--workloads", "1x1x2",
+            "--seed", "1", "--out", str(tmp_path / "other")])
+    assert R.main(["figures", "--store", str(store), "--plain", str(tmp_path / "other" / "plain.json"), "--out",
+                   str(tmp_path / "refused")]) == 1
 
 
 def test_the_benchmark_interleaves_stock_the_arm_and_the_control_and_records_each_pass_as_its_own_epoch(
@@ -206,7 +212,7 @@ def in_process(toy: dict[str, Any]) -> Any:
 
 def test_two_jobs_share_a_work_directory_each_its_own_record(toy, tmp_path: Path, monkeypatch) -> None:
     """Two jobs on one WORK: each records into its own name and closes and replays its own; a third job with no
-    record phase replays the newest, or the one RECORD names."""
+    record phase replays the one RECORD names."""
     monkeypatch.setattr(F, "RUN", in_process(toy))
     monkeypatch.setattr(F, "benchmark", lambda: R)
     work = tmp_path / "work"

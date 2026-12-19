@@ -8,8 +8,8 @@
 # first failure. Inputs: VERITY_BENCH_VENV (the pinned vLLM's environment), CUDA_HOME and CONFIGURATION (a
 # supported.toml entry), required; WORK (a directory on the node's shared filesystem kept between jobs; unset,
 # everything is the job's and removed); PHASES; WORKLOADS (benchmark.py's list, DATASET[:SPLIT][@C][/E],...; DATASET a
-# name or RxPxO); RECORD (the record in WORK close, replay and figures read, by the job name record printed; default
-# this job's, else the newest); BLOCKS (replay's, I,J or all); TIMEOUTS (phase=minutes,...); CHECKPOINT (a checkpoint
+# name or RxPxO); RECORD and PLAIN (the job whose record close, replay and figures read, and whose plain rows figures
+# reads; default this job's, never another's); BLOCKS (replay's, I,J or all); TIMEOUTS (phase=minutes,...); CHECKPOINT (a checkpoint
 # directory already there); CHECKPOINT_STAGE (where a job with no WORK stages one, default /dev/shm); CC_SHIM (a
 # directory put first on PATH).
 set -uo pipefail
@@ -29,4 +29,4 @@ export VLLM_CACHE_ROOT=${VLLM_CACHE_ROOT:-$CACHE/vllm} FLASHINFER_WORKSPACE_BASE
 exec "$PY" benchmarks/serving/session.py job --out "$OUT" --job "$(basename "$RESEARCH_RUN_DIR")" \
   --configuration "${CONFIGURATION:-}" --cpu-python "$SYS_PY" --phases "${PHASES:-}" --blocks "${BLOCKS:-0}" \
   --timeouts "${TIMEOUTS:-}" --checkpoint-stage "${CHECKPOINT_STAGE:-/dev/shm}" ${WORK:+--work "$WORK"} \
-  ${WORKLOADS:+--workloads "$WORKLOADS"} ${RECORD:+--record "$RECORD"} ${CHECKPOINT:+--checkpoint "$CHECKPOINT"}
+  ${WORKLOADS:+--workloads "$WORKLOADS"} ${RECORD:+--record "$RECORD"} ${PLAIN:+--plain "$PLAIN"} ${CHECKPOINT:+--checkpoint "$CHECKPOINT"}
