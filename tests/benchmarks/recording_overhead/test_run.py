@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -10,13 +11,18 @@ import pytest
 
 spec = importlib.util.spec_from_file_location("recording_overhead_run", Path(__file__).resolve().parents[3] / "benchmarks/recording_overhead/run.py")
 R = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = R
 spec.loader.exec_module(R)
 
 
-def test_the_arguments_need_a_configuration_and_positive_sizes() -> None:
-    a = R.parse(["--configuration", "c", "--checkpoint", "/ck", "--out", "/o"])
-    assert (a.configuration, a.checkpoint, a.blocks, a.requests) == ("c", Path("/ck"), "0", 64)
-    for argv in ([], ["--configuration", "c", "--checkpoint", "/ck", "--out", "/o", "--requests", "0"]):
+def test_the_arguments_and_the_workload_list() -> None:
+    a = R.parse(["record", "--configuration", "c", "--checkpoint", "/ck", "--store", "/s", "--out", "/o"])
+    assert (a.configuration, a.checkpoint, a.store, a.port) == ("c", Path("/ck"), Path("/s"), 0)
+    assert [w.name for w in R.workloads(a.workloads)][:2] == ["1x8x2@1/256", "4x64x16@4/256"]
+    assert R.workloads("2x16x24@1/8") == [R.Workload(2, 16, 24, 1, 8)]
+    assert R.parse(["replay", "--store", "/s", "--checkpoint", "/ck", "--out", "/o", "--epochs", "0,2"]).epochs == [0, 2]
+    for argv in ([], ["plain", "--configuration", "c", "--checkpoint", "/ck", "--out", "/o", "--workloads", "0x8x2"],
+                 ["record", "--configuration", "c", "--checkpoint", "/ck", "--out", "/o", "--workloads", "8x2"]):
         with pytest.raises(SystemExit):
             R.parse(argv)
 
@@ -83,10 +89,14 @@ def test_the_replay_and_precheck_figures_with_their_parts() -> None:
     assert R.aligned([])["ratio"] == 1.0 and R.aligned([])["first_divergence"] is None
     e = R.prechecked(SimpleNamespace(calls=8, accepted=3, refused={"size": 3, "small": 2}, messages={"t": "why"}))
     assert e == {"ratio": 0.375, "accepted": 3, "calls": 8, "refused": {"size": 3, "small": 2}, "messages": {"t": "why"}}
-    assert R.figures({"cost": {"throughput_ratio": 0.9}, "aligned": a, "prechecked": e}) == {
-        "recording_throughput_ratio": 0.9, "aligned_launches_ratio": 0.825, "prechecked_calls_ratio": 0.375}
-    assert R.figures({"cost": {"throughput_ratio": 0.9}, "aligned": a, "prechecked": e,
-                      "program": {"nodes": 4, "bytes": 512, "applications": 9}})["program_bytes"] == 512
+    served = R.summary([(1.0, 10)], 1.0)
+    got = R.figures_of({"workloads": [R.row("w", True, served=served)]},
+                       {"workloads": [R.row("w", True, served={**served, "tokens_per_s": 9.0})]},
+                       {"epochs": [R.row("w", True, prechecked=e, program={"bytes": 512})]},
+                       {"epochs": [R.row("w", True, aligned=a)]})
+    assert got == {"w": {"recording_throughput_ratio": 0.9, "aligned_launches_ratio": 0.825,
+                         "prechecked_calls_ratio": 0.375, "program_bytes": 512}}
+    assert R.figures_of(None, {"workloads": [R.row("w", False, "engine died")]}, None, None) == {"w": {}}
 
 
 def test_the_second_engine_is_set_to_replay_the_configuration_with_the_recorders_extensions() -> None:
@@ -138,10 +148,8 @@ def test_the_plain_arm_routes_cooperative_topk_to_vllms_own_rebuilt_and_nothing_
     recording = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", "{}", "/site", plain_topk)
     assert plain == {"PATH": "/bin", **plain_topk}
     assert not {"VERITY_DSA_TOPK", "VERITY_DSA_TOPK_EXT"} & set(recording)
-    assert R.parse(["--configuration", "c", "--checkpoint", "/ck", "--out", "/o", "--stock-topk", "/st"]).stock_topk \
-        == Path("/st")
-    session = (Path(__file__).resolve().parents[3] / "benchmarks/recording_overhead/session.sh").read_text()
-    assert 'build_ext.py --stock --out "$STOCK"' in session and '--stock-topk "$STOCK"' in session
+    assert R.parse(["plain", "--configuration", "c", "--checkpoint", "/ck", "--out", "/o", "--stock-topk", "/st"]
+                   ).stock_topk == Path("/st")
 
 
 ENGINE_LOG = """\

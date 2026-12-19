@@ -1,6 +1,8 @@
-"""session.sh's Python on fake logs and marks: each step's row, the refusal it names, and the summary."""
+"""session.py: the builds reused by digest or rebuilt saying why, the checkpoint staged or reused, and a job's phases
+with what each needs, its time box and the summary's last line."""
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import sys
@@ -9,95 +11,25 @@ from pathlib import Path
 
 import pytest
 
-spec = importlib.util.spec_from_file_location("session", Path(__file__).resolve().parents[3] / "benchmarks/recording_overhead/session.py")
-F = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(F)
+ROOT = Path(__file__).resolve().parents[3]
 
-BASE = Path(__file__).resolve().parents[3] / "tests/adapters/vllm/fixtures/configs/GLM53.config.json"
+
+def load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    m = importlib.util.module_from_spec(spec)
+    sys.modules[name] = m
+    spec.loader.exec_module(m)
+    return m
+
+
+F = load("recording_overhead_session", ROOT / "benchmarks/recording_overhead/session.py")
+R = F.run_py()
+BASE = ROOT / "tests/adapters/vllm/fixtures/configs/GLM53.config.json"
 TRACEBACK = """INFO starting
 Traceback (most recent call last):
   File "run.py", line 9, in main
 verity_vllm.errors.Refused: pin-missing: rank 3: nccl-algorithm not armed
 """
-
-
-def marks(path: Path, *events: tuple[str, str, dict]) -> None:
-    path.write_text("".join(json.dumps({"stage": s, "event": e, "t": float(i), **kw}) + "\n"
-                            for i, (s, e, kw) in enumerate(events)))
-
-
-def test_a_log_names_its_last_refusal_else_the_exit_and_its_last_line(tmp_path: Path) -> None:
-    log = tmp_path / "x.log"
-    log.write_text(TRACEBACK)
-    assert F.refusal(log, 1) == ("pin-missing", "rank 3: nccl-algorithm not armed")
-    log.write_text("Refused: no-such-reason: x\nnvcc fatal: no sm_103\n\n")
-    assert F.refusal(log, 2) == ("exit 2", "nvcc fatal: no sm_103")
-    assert F.refusal(tmp_path / "absent.log", 3) == ("exit 3", "no output")
-
-
-def test_a_shell_steps_row_and_the_summary_of_every_step(tmp_path: Path) -> None:
-    steps, log = tmp_path / "steps.jsonl", tmp_path / "build_selectors.log"
-    F.main(["record", str(steps), "cpu_suite", "0", str(tmp_path / "cpu_suite.log"), "12"])
-    log.write_text("BUILD started\nbuild_ext.py: csrc/x.cu: sha256 0f, not vLLM d9105ea80's 1a\n")
-    F.main(["record", str(steps), "build_selectors", "1", str(log), "3"])
-    F.main(["summary", str(steps), str(tmp_path), "c", "--current", "selector_ties", "--report"])
-    s = json.loads((tmp_path / "summary.json").read_text())
-    assert [(r["step"], r["ran"], r["pass"]) for r in s["steps"][:4]] == [
-        ("cpu_suite", True, True), ("build_selectors", True, False), ("selector_ties", True, False),
-        ("stage_checkpoint", False, None)]
-    assert s["steps"][1]["reason"] == "exit 1" and "not vLLM d9105ea80's" in s["steps"][1]["detail"]
-    assert s["steps"][2]["reason"] == "killed" and s["configuration"] == "c" and not s["ok"]
-    assert len(s["steps"]) == len(F.STEPS)
-
-
-def test_runs_stages_pass_with_a_refused_circuit_noted(tmp_path: Path) -> None:
-    marks(tmp_path / "stages.jsonl", ("adapter", "start", {}), ("adapter", "end", {}), ("serve", "start", {}),
-          ("serve", "end", {}), ("serve", "start", {}), ("serve", "end", {}), ("close_epoch", "start", {}),
-          ("close_epoch", "end", {"value": "prefix-unattributed: why"}), ("replay_figure", "start", {}), ("replay_figure", "end", {}),
-          ("precheck_figure", "start", {}), ("precheck_figure", "end", {}))
-    shell = [F.row(s, True, seconds=1) for s in F.SHELL]
-    (tmp_path / "steps.jsonl").write_text("".join(json.dumps(r) + "\n" for r in shell))
-    s = F.summary(tmp_path / "steps.jsonl", tmp_path, "c", "", 0)
-    assert s["ok"] and [r["seconds"] for r in s["steps"][len(F.SHELL):]] == [1, 3, 1, 1, 1]
-    assert "prefix-unattributed: why" in s["steps"][F.STEPS.index("close_epoch")]["detail"]
-
-
-def test_a_serve_failure_takes_the_servers_refusal(tmp_path: Path) -> None:
-    marks(tmp_path / "stages.jsonl", ("adapter", "start", {}), ("adapter", "end", {}), ("serve", "start", {}),
-          ("serve", "failed", {"reason": "RuntimeError", "detail": "the server exited 1 before it was ready"}))
-    (tmp_path / "recording.log").write_text("(EngineCore pid=7) " + TRACEBACK.splitlines()[-1].replace(
-        "pin-missing: rank 3: nccl-algorithm not armed", "setting-mismatch: environment: {} served"))
-    rows = F.run_rows([json.loads(m) for m in (tmp_path / "stages.jsonl").read_text().splitlines()], 1, tmp_path)
-    assert [(r["step"], r["pass"], r["reason"]) for r in rows] == [
-        ("adapter", True, None), ("serve", False, "setting-mismatch")]
-    (tmp_path / "recording.log").unlink()
-    rows = F.run_rows([json.loads(m) for m in (tmp_path / "stages.jsonl").read_text().splitlines()], 1, tmp_path)
-    assert (rows[-1]["reason"], rows[-1]["detail"]) == ("RuntimeError", "the server exited 1 before it was ready")
-
-
-def test_a_failure_before_a_stages_mark_is_run_logs_and_an_open_stage_is_killed(tmp_path: Path) -> None:
-    (tmp_path / "run.log").write_text(TRACEBACK)
-    assert F.run_rows([], 1, tmp_path) == [F.row("adapter", False, "pin-missing", "rank 3: nccl-algorithm not armed")]
-    assert F.run_rows([], None, tmp_path) == [F.row("adapter", False, "killed", "the job ended inside it")]
-    assert F.run_rows([], 0, tmp_path) == []
-    killed = F.summary(tmp_path / "steps.jsonl", tmp_path, "c", "run", None)["steps"]
-    assert [r["reason"] for r in killed if r["ran"]] == ["killed"]
-    opened = [{"stage": "adapter", "event": "start", "t": 0.0}]
-    assert F.run_rows(opened, None, tmp_path)[0]["reason"] == "killed"
-    assert F.run_rows(opened, 139, tmp_path)[0]["reason"] == "pin-missing"
-
-
-def test_a_stage_marks_its_refusal_and_raises_it(tmp_path: Path) -> None:
-    from verity_vllm.errors import Refused
-
-    def refuse() -> None:
-        raise Refused("epoch-open", "epoch 0 has not ended")
-    with pytest.raises(Refused):
-        F.timed(tmp_path / "m", "close_epoch", refuse)()
-    assert F.timed(tmp_path / "m", "close_epoch", lambda: "why")() == "why"
-    got = [json.loads(m) for m in (tmp_path / "m").read_text().splitlines()]
-    assert [(m["event"], m.get("reason"), m.get("value")) for m in got] == [
-        ("start", None, None), ("failed", "epoch-open", None), ("start", None, None), ("end", None, "why")]
 
 
 def generated(name: str) -> bool:
@@ -108,19 +40,64 @@ HUB = next(n for n in sorted(F.supported()) if not generated(n))
 SMALL = next(n for n in sorted(F.supported()) if generated(n))
 
 
-def test_the_configuration_and_its_selector_build(tmp_path: Path) -> None:
+def test_a_log_names_its_last_refusal_past_an_offset_else_the_exit_and_its_last_line(tmp_path: Path) -> None:
+    log = tmp_path / "x.log"
+    log.write_text(TRACEBACK)
+    assert R.refusal(log, 1) == ("pin-missing", "rank 3: nccl-algorithm not armed")
+    assert R.refusal(log, 1, len(TRACEBACK.encode())) == ("exit 1", "no output")
+    log.write_text("Refused: no-such-reason: x\nnvcc fatal: no sm_103\n\n")
+    assert R.refusal(log, 2) == ("exit 2", "nvcc fatal: no sm_103")
+    assert R.refusal(tmp_path / "absent.log", 3) == ("exit 3", "no output")
+
+
+def test_the_configuration_and_the_phases_and_time_boxes_named(tmp_path: Path) -> None:
     names = sorted(F.supported())
     assert F.configuration(HUB) == HUB and (len(names) > 1 or F.configuration("") == HUB)
     with pytest.raises(SystemExit, match="name one of"):
         F.configuration("no-such")
-    manifest = tmp_path / "manifest.json"
-    want = F.supported()[HUB]["build"]["extensions"]["canonical-dsa-topk"]
-    manifest.write_text(json.dumps({"builds": {"cc10.3": {"digest": want}}}))
-    for name in (HUB, SMALL):
-        F.selectors(manifest, name)
-    manifest.write_text(json.dumps({"builds": {"cc10.3": {"digest": "0" * 128}}}))
-    with pytest.raises(SystemExit, match="cc10.3 build is of sources 000"):
-        F.selectors(manifest, SMALL)
+    assert F.phases("") == list(F.DEFAULT) and "cpu" not in F.DEFAULT and F.phases("build, record") == ["build", "record"]
+    with pytest.raises(SystemExit, match="'serve'"):
+        F.phases("build serve")
+    assert F.minutes("record=5,replay=0.5") == {"record": 5.0, "replay": 0.5}
+    with pytest.raises(SystemExit, match="TIMEOUTS"):
+        F.minutes("run=5")
+
+
+@pytest.fixture
+def builds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """build_ext.py replaced by one that enters its digest's build for cc0.0 in a manifest, as build_ext.py does."""
+    made: list[str] = []
+
+    def compile_build(out: Path, kind: str, src: Path | None) -> None:
+        made.append(kind)
+        (out / "cc0.0").mkdir(parents=True)
+        (out / "cc0.0" / "lib.so").write_bytes(kind.encode())
+        (out / "manifest.json").write_text(json.dumps({"builds": {"cc0.0": {
+            "digest": F.digests()[kind], "library": "cc0.0/lib.so", "sha256": hashlib.sha256(kind.encode()).hexdigest()}}}))
+    monkeypatch.setattr(F, "compile_build", compile_build)
+    return made
+
+
+def test_a_build_of_these_sources_is_reused_and_another_rebuilt_saying_why(tmp_path: Path, builds, capsys) -> None:
+    out, there = tmp_path / "build.json", tmp_path / "builds"
+    first = F.build(there, SMALL, out, "0.0")
+    assert builds == ["selectors", "stock"] and not any(v["reused"] for v in first.values())
+    assert json.loads(out.read_text()) == first
+    assert F.build(there, SMALL, out, "0.0") == {k: {**v, "reused": True} for k, v in first.items()}
+    assert builds == ["selectors", "stock"] and "selectors: reused" in capsys.readouterr().out
+    (Path(first["stock"]["path"]) / "cc0.0" / "lib.so").write_bytes(b"other")
+    F.build(there, SMALL, out, "0.0")
+    assert builds[2:] == ["stock"] and "lib.so is not the library its manifest names" in capsys.readouterr().out
+    assert sorted(p.name for p in there.iterdir() if not p.name.startswith(".")) == sorted(
+        Path(v["path"]).name for v in first.values())
+    assert F.found(there, "stock", lambda: pytest.fail("one build: no card asked")) == Path(first["stock"]["path"])
+
+
+def test_sources_not_the_configurations_digest_build_nothing(tmp_path: Path, builds, monkeypatch) -> None:
+    monkeypatch.setattr(F, "digests", lambda: {"selectors": "0" * 128, "stock": "1" * 128})
+    with pytest.raises(SystemExit, match="selectors' sources are digest 0000000000000000, supported.toml's .* names"):
+        F.build(tmp_path / "builds", SMALL, tmp_path / "build.json", "0.0")
+    assert builds == [] and not (tmp_path / "build.json").exists()
 
 
 def test_a_checkpoint_directory_without_the_pins_shards_is_refused(tmp_path: Path) -> None:
@@ -128,9 +105,10 @@ def test_a_checkpoint_directory_without_the_pins_shards_is_refused(tmp_path: Pat
         F.stage(tmp_path, HUB, present=True)
 
 
-def test_a_generated_checkpoint_fetches_only_its_bases_config_and_tokenizer(tmp_path: Path, monkeypatch) -> None:
+def test_a_generated_checkpoint_fetches_only_its_bases_config_and_tokenizer_and_is_kept(tmp_path: Path, monkeypatch,
+                                                                                        capsys) -> None:
     """The base's files the generator reads are the only ones fetched; the written checkpoint passes ``--present``
-    and a cut shard does not."""
+    and a cut shard does not; in WORK it is reused while it passes and staged again where it does not."""
     fetched: list[list[str]] = []
 
     def snapshot_download(repo: str, revision: str, local_dir: Path, allow_patterns: list[str]) -> None:
@@ -141,34 +119,72 @@ def test_a_generated_checkpoint_fetches_only_its_bases_config_and_tokenizer(tmp_
     monkeypatch.setitem(sys.modules, "huggingface_hub", types.SimpleNamespace(snapshot_download=snapshot_download))
     monkeypatch.setattr(F.generator(), "tensors", lambda cfg: iter([("lm_head.weight", "BF16", (4, 8)),
                                                                     ("model.norm.weight", "BF16", (8,))]))
-    out = tmp_path / "stage"
-    out.mkdir()
-    F.stage(out, SMALL, present=False)
+    out = tmp_path / "checkpoints" / SMALL
+    F.kept(out, SMALL)
     assert fetched == [["config.json", *F.generator().COPIED]]
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["stage"]
+    assert sorted(p.name for p in out.parent.iterdir() if not p.name.startswith(".")) == [SMALL]
     assert (out / "tokenizer.json").read_text() == "{}"
-    F.stage(out, SMALL, present=True)
+    F.kept(out, SMALL)
+    assert len(fetched) == 1 and f"reused {out}" in capsys.readouterr().out
     shard = next(out.glob("model-*.safetensors"))
     shard.write_bytes(shard.read_bytes()[:-1])
     with pytest.raises(SystemExit, match=f"{SMALL}: "):
         F.stage(out, SMALL, present=True)
+    F.kept(out, SMALL)
+    assert len(fetched) == 2 and "fails its check" in capsys.readouterr().out
 
 
-def test_a_background_stagings_step_takes_the_seconds_it_took_passed_or_not(tmp_path: Path, monkeypatch) -> None:
-    """session.sh stages beside the steps before it and waits for it at its own step, so that step's seconds are the
-    ones the staging writes (``--took``), not the wait's."""
-    ticks = iter([100.0, 152.5, 200.0, 207.0])
-    monkeypatch.setattr(F.time, "monotonic", lambda: next(ticks))
-    monkeypatch.setattr(F, "stage", lambda directory, name, present: None)
-    took = tmp_path / "stage.took"
-    F.main(["stage", "--took", str(took), str(tmp_path), "c"])
-    assert took.read_text() == "52.5\n"
+def job(tmp_path: Path, phases: list[str], **kw) -> F.Job:
+    (tmp_path / "out").mkdir(exist_ok=True)
+    return F.Job(out=tmp_path / "out", scratch=tmp_path / "scratch", work=tmp_path / "work", name="j1",
+                 configuration=SMALL, phases=phases, workloads="1x8x2", blocks="0", **kw)
 
-    def refused(directory: Path, name: str, present: bool) -> None:
-        sys.exit("shards not the pin's")
-    monkeypatch.setattr(F, "stage", refused)
-    with pytest.raises(SystemExit):
-        F.main(["stage", "--took", str(took), str(tmp_path), "c"])
-    assert took.read_text() == "7.0\n"
-    session = (Path(__file__).resolve().parents[3] / "benchmarks/recording_overhead/session.sh").read_text()
-    assert 'stage --took "$SCRATCH/stage.took"' in session and '"${took:-$((SECONDS - t0))}"' in session
+
+def test_a_phase_whose_inputs_no_job_left_is_unmet_and_the_rest_run(tmp_path: Path, monkeypatch, capsys) -> None:
+    ran: list[str] = []
+    monkeypatch.setattr(F, "RUN", lambda argv, log, seconds, env: ran.append(argv[2]) or 0)
+    monkeypatch.setattr(F, "digests", lambda: {"selectors": "a" * 128, "stock": "b" * 128})
+    j = job(tmp_path, ["ties", "record", "close", "figures"])
+    assert j({}) == 1
+    s = json.loads((tmp_path / "out" / "summary.json").read_text())
+    assert [(r["name"], r["pass"], r["reason"]) for r in s["phases"]] == [
+        ("ties", False, "unmet"), ("record", False, "unmet"), ("close", False, "unmet"), ("figures", True, None)]
+    assert "the selectors' build (phase build)" in s["phases"][0]["detail"]
+    assert "the checkpoint at" in s["phases"][1]["detail"] and ran == ["figures"]
+    assert capsys.readouterr().out.splitlines()[-1].startswith("session: FAILED ties: unmet: needs the selectors'")
+
+
+def test_a_phase_past_its_time_box_is_killed_and_named_and_a_failed_items_refusal_is_the_phases(
+        tmp_path: Path, monkeypatch, capsys) -> None:
+    j = job(tmp_path, ["close", "replay"], minutes={"close": 0.5}, checkpoint=tmp_path / "ck")
+    (tmp_path / "ck").mkdir()
+    (tmp_path / "ck" / "config.json").write_text("{}")
+    monkeypatch.setattr(F.Job, "build", lambda self, kind: tmp_path / kind)
+    store = tmp_path / "work" / "records" / "j0" / "store"
+    store.mkdir(parents=True)
+    (store / "record.json").write_text("{}")
+    asked: list[float] = []
+
+    def run(argv, log, seconds, env) -> int | None:
+        asked.append(seconds)
+        if argv[2] == "close":
+            return None
+        R.write_json(tmp_path / "out" / "replay" / "replay.json", {"epochs": [
+            R.row("1x8x2@1/256", True), R.row("4x64x16@4/256", False, "launch-diverged", "step 3 rank 0: grid")]})
+        return 1
+    monkeypatch.setattr(F, "RUN", run)
+    assert j({}) == 1
+    s = json.loads((tmp_path / "out" / "summary.json").read_text())
+    assert asked == [30.0, F.MINUTES["replay"] * 60]
+    assert [(r["name"], r["reason"]) for r in s["phases"]] == [("close", "timeout"), ("replay", "launch-diverged")]
+    assert s["phases"][1]["detail"] == "4x64x16@4/256: step 3 rank 0: grid" and len(s["phases"][1]["items"]) == 2
+    assert capsys.readouterr().out.splitlines()[-1] == "session: FAILED close: timeout: over 0.5 min"
+
+
+def test_a_job_asked_to_end_marks_its_phase_killed(tmp_path: Path, monkeypatch) -> None:
+    def ended(argv, log, seconds, env):
+        raise F.Killed("SIGTERM")
+    monkeypatch.setattr(F, "RUN", ended)
+    assert job(tmp_path, ["figures"])({}) == 143
+    s = json.loads((tmp_path / "out" / "summary.json").read_text())
+    assert (s["phases"][0]["reason"], s["ok"]) == ("killed", False)
