@@ -1,0 +1,65 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "epochs": [
+  {
+   "aligned": {
+    "aligned": 343,
+    "first_divergence": {
+     "aligned": 11,
+     "detail": "step 0 rank 0 launch 11: constants {'head_size': 64, 'is_neox': False} where the plan names {}",
+     "planned": 336,
+     "rank": 0,
+     "reason": "launch-diverged",
+     "replay_block": 0,
+     "step": 0,
+     "tokens": true
+    },
+    "planned": 668,
+    "ratio": 0.5134730538922155,
+    "rows": [
+     {
+      "aligned": 11,
+      "detail": "step 0 rank 0 launch 11: constants {'head_size': 64, 'is_neox': False} where the plan names {}",
+      "planned": 336,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 0,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 1,
+      "tokens": true
+     }
+    ],
+    "steps": 2,
+    "steps_tokens_equal": 2
+   },
+   "detail": "step 0 rank 0: step 0 rank 0 launch 11: constants {'head_size': 64, 'is_neox': False} where the plan names {}",
+   "epoch": 0,
+   "launches": "/users/daniel_reuter/verity-jobs/r20261219-170158-0894-20261219T170213Z/result/runs/r20261219-170158-0894/out/replay/launches/0.jsonl",
+   "materialize": [
+    {
+     "detail": null,
+     "name": "0",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 0.0
+    }
+   ],
+   "name": "1x200x2@1/256",
+   "pass": false,
+   "ran": true,
+   "reason": "launch-diverged",
+   "seconds": 122.1
+  }
+ ],
+ "store": "/scratch/daniel_reuter/verity-b300/ideal-cache/records/r20261219-170158-0894/store"
+}

@@ -1,0 +1,4 @@
+session: record (at most 15 min)
+session: close (at most 20 min)
+session: replay (at most 25 min)
+session: every phase passed (record, close, replay); /users/daniel_reuter/verity-jobs/r20261219-152000-2004-20261219T152015Z/result/runs/r20261219-152000-2004/out

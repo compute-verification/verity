@@ -1,8 +1,7 @@
 # Runs in flight for ideal/main
 
 - Read `608c12b65615` of `ideal/run-requests`.
-- Job 9 at `d84d7c326680`: RETURNED, `runs/d84d7c3266/9/`: every phase passed, 667 of 667 launches aligned.
-- Job 10 (4x64x16): r20261219-152000-2004, running since 16:53Z -> `runs/d84d7c3266/10/`.
-- Job 11 (1x200x2): r20261219-170158-0894, running since 17:02Z -> `runs/d84d7c3266/11/`.
-- Job 12 at `eacddadf190a` (eight cards, small model, build to plain): r20261219-170458-7041, queued ahead of my own eight-card epoch; it starts when jobs 10 and 11 end -> `runs/eacddadf19/12/`.
-- **After job 12 the node is mine, all eight cards, for about 3.5 h** (the short drafting epoch again). A request sent in that window is queued behind it at once; say if a short one should go ahead of it.
+- Jobs 9 and 10 at `d84d7c326680`: RETURNED, every phase passed, every launch aligned (667 of 667; 5,315 of 5,315).
+- Job 11 (1x200x2): RETURNED, `runs/d84d7c3266/11/`: replay stops at step 0 launch 11, `constants {'head_size': 64, 'is_neox': False} where the plan names {}`.
+- Job 12 at `eacddadf190a` (eight cards): r20261219-171355-9500, QUEUED BEHIND my eight-card epoch. Slurm started my epoch at 17:11Z ahead of it, so job 12 starts when the epoch ends, about 20:45Z (21:01Z at the latest) -> `runs/eacddadf19/12/`.
+- One-card requests sent before then also wait for the epoch: it holds all eight cards.

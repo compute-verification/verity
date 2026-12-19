@@ -1,0 +1,196 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "epochs": [
+  {
+   "aligned": {
+    "aligned": 5315,
+    "first_divergence": null,
+    "planned": 5315,
+    "ratio": 1.0,
+    "rows": [
+     {
+      "aligned": 335,
+      "detail": null,
+      "planned": 335,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 0,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 1,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 2,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 3,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 4,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 5,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 6,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 7,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 8,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 9,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 10,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 11,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 12,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 13,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 14,
+      "tokens": true
+     },
+     {
+      "aligned": 332,
+      "detail": null,
+      "planned": 332,
+      "rank": 0,
+      "reason": null,
+      "replay_block": 0,
+      "step": 15,
+      "tokens": true
+     }
+    ],
+    "steps": 16,
+    "steps_tokens_equal": 16
+   },
+   "detail": null,
+   "epoch": 0,
+   "launches": "/users/daniel_reuter/verity-jobs/r20261219-152000-2004-20261219T152015Z/result/runs/r20261219-152000-2004/out/replay/launches/0.jsonl",
+   "materialize": [
+    {
+     "detail": null,
+     "name": "0",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 0.0
+    }
+   ],
+   "name": "4x64x16@4/256",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 626.2
+  }
+ ],
+ "store": "/scratch/daniel_reuter/verity-b300/ideal-cache/records/r20261219-152000-2004/store"
+}
