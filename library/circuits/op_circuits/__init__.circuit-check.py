@@ -61,6 +61,7 @@ def _served() -> list[tuple[str, Any]]:
         (dsa_topk_mask.DsaTopKMaskCounted, {"N": 20, "TOPK": 16}),
         (sparse_mla_trtllm.SparseMlaE4m3Trtllm, {"T": 129, "NS": 8, **sparse_mla_trtllm.SPARSE_MLA_E4M3_TRTLLM_GLM53}),
         (ragged_mha_trtllm.RaggedMhaTrtllm, {"T": 129, "LSE": False, **ragged_mha_trtllm.RAGGED_MHA_TRTLLM_GLM53}),
+        (ragged_mha_trtllm.RaggedMhaPartsTrtllm, {"T": 129, "LSE": False, **ragged_mha_trtllm.RAGGED_MHA_TRTLLM_GLM53}),
         (ragged_mha_trtllm.RaggedMhaContextTrtllm, {"C": 129, "T": 129, **ragged_mha_trtllm.RAGGED_MHA_TRTLLM_GLM53}),
         (moe.MoeRouterSigmoidBias, {"E": 256, "TOPK": 8, "SCALE": 2.5, "KERNEL": moe.ROUTER_KERNELS[0]}),
         (moe.MoeRouterTopKOrdered, router),
