@@ -1,0 +1,65 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "epochs": [
+  {
+   "aligned": {
+    "aligned": 0,
+    "first_divergence": {
+     "aligned": 0,
+     "detail": "step 0 rank 0 launch 0: symbol 'aten.detach_.default' where the plan names 'aten.embedding.default'",
+     "planned": 316,
+     "rank": 0,
+     "reason": "launch-diverged",
+     "replay_block": 0,
+     "step": 0,
+     "tokens": false
+    },
+    "planned": 634,
+    "ratio": 0.0,
+    "rows": [
+     {
+      "aligned": 0,
+      "detail": "step 0 rank 0 launch 0: symbol 'aten.detach_.default' where the plan names 'aten.embedding.default'",
+      "planned": 316,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 0,
+      "tokens": false
+     },
+     {
+      "aligned": 0,
+      "detail": "step 1 rank 0 launch 0: symbol 'vllm.v1.worker.gpu.input_batch._expand_idx_mapping_kernel' where the plan names 'aten.embedding.default'",
+      "planned": 318,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 1,
+      "tokens": false
+     }
+    ],
+    "steps": 2,
+    "steps_tokens_equal": 0
+   },
+   "detail": "step 0 rank 0: step 0 rank 0 launch 0: symbol 'aten.detach_.default' where the plan names 'aten.embedding.default'",
+   "epoch": 0,
+   "launches": "/users/daniel_reuter/verity-jobs/r20261219-074029-f053-20261219T074044Z/result/runs/r20261219-074029-f053/out/replay/launches/0.jsonl",
+   "materialize": [
+    {
+     "detail": null,
+     "name": "0",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 0.0
+    }
+   ],
+   "name": "1x8x2@1/256",
+   "pass": false,
+   "ran": true,
+   "reason": "launch-diverged",
+   "seconds": 129.1
+  }
+ ],
+ "store": "/scratch/daniel_reuter/verity-b300/ideal-cache/records/r20261219-074029-f053/store"
+}
