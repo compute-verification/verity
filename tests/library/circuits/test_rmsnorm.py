@@ -117,6 +117,9 @@ PIECES = [
     ("DsaRMSNormScale_v1", "boolean_dsa_norm", "RmsNormBlockScaleGates_v1"),
     ("DsaRMSNormOut_v1", "boolean_dsa_norm", "RmsNormBlockOutput_v1"),
     ("DsaRMSNormApply_v3{G=8}", "boolean_dsa_norm", "RmsNormBlockApply_v1{G=8}"),
+    ("RMSNormDecodeCuda_v1", "boolean_norms_split", "RmsNormDecode_v1"),
+    ("RMSNormApplyCudaVector8_v2{G=8}", "boolean_norms_split", "RmsNormApply_v1{G=8,RESIDUAL='none'}"),
+    ("RMSNormFusedApplyCudaVector8_v2{G=8}", "boolean_norms_split", "RmsNormApply_v1{G=8,RESIDUAL='add'}"),
 ]
 
 
@@ -165,3 +168,23 @@ def test_launch_rule_of_the_other_kernels():
                                                                 RESIDUAL="none")
     assert N.launch("triton_block", 1, 6144, "none", warps=4) == dict(N=6144, REDUCTION="triton_block", BLOCK=8192, WARPS=4,
                                                                       RESIDUAL="none")
+
+
+@pytest.mark.parametrize("reduction,block,residual", [("cuda_vector", 2, "none"), ("cuda_scalar", 16, "add")])
+def test_the_scale_and_apply_cut_is_the_norm(reduction, block, residual):
+    n, g, rows = 16, 8, 4
+    x, w, res = _words(rows, n), _words(n), _words(rows, n)
+    eps = np.full(rows, EPS_BITS, np.uint32)
+    st = dict(N=n, REDUCTION=reduction, BLOCK=block, WARPS=None, RESIDUAL=residual)
+    ins = (x, eps) + ((res,) if residual == "add" else ())
+    scale = np.asarray(evaluate_words(bind(N.RmsNormScale, **st), *ins)).reshape(rows)
+    want = R.rms_norm(reduction, block, x, w, EPS_BITS, res if residual == "add" else None)
+    apply = bind(N.RmsNormApply, G=g, RESIDUAL=residual)
+    for j in range(n // g):
+        cols = slice(j * g, (j + 1) * g)
+        part = (x[:, cols],) + ((res[:, cols],) if residual == "add" else ()) + (np.broadcast_to(w[cols], (rows, g)), scale)
+        got = np.asarray(evaluate_words(apply, *part)).reshape(rows, -1)
+        if residual == "add":
+            assert np.array_equal(got[:, :g], want[0][:, cols]) and np.array_equal(got[:, g:], want[1][:, cols])
+        else:
+            assert np.array_equal(got, want[:, cols])

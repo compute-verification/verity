@@ -33,7 +33,7 @@ from verity.circuits.types import Array, Tuple
 from op_circuits.registry.boolean_dsa import bit_ops, own_gates, replayed
 from op_circuits.registry.traced_parts import replay, split
 
-__all__ = ["REDUCTIONS", "RmsNorm", "RmsNormBlockApply", "launch"]
+__all__ = ["REDUCTIONS", "RmsNorm", "RmsNormApply", "RmsNormBlockApply", "RmsNormScale", "launch"]
 
 BIT = BL.BIT
 F32 = Array(32, BIT)
@@ -188,6 +188,33 @@ def _output_row_call(B, routine: str, n: int, row: Coll, decodes: Coll, scale: C
     if routine == "cuda":
         return B.call(d, row, decodes, scale, gates, w)
     return B.call(d, scale, gates, row, decodes, w)
+
+
+RmsNormDecode = _traced("RmsNormDecode", (), lambda S: ((("z", BF16),), _bits(_decode_bits("cuda"))),
+                        lambda S: _output_parts("cuda")[1],
+                        "z's decode for the CUDA `RmsNormOutput_v1` without its square, for a cut whose squares another Call "
+                        "computes.")
+
+
+def _apply_signature(S):
+    if S.RESIDUAL not in ("none", "add"):
+        raise ValueError(f"RmsNormApply: RESIDUAL none or add, not {S.RESIDUAL!r}")
+    row = Array(S.G, BF16)
+    ins = (("x", row),) + ((("residual", row),) if S.RESIDUAL == "add" else ()) + (("w", row), ("scale", F32))
+    return ins, (row if S.RESIDUAL == "none" else Tuple(row, row))
+
+
+def _apply(B, S, x, *rest):
+    """A CUDA norm cut at its scale: G output words from the scale, each element decoded here (`RmsNormDecode_v1`), under
+    RESIDUAL "add" after its residual add, returned beside them."""
+    residual, w, scale = rest if S.RESIDUAL == "add" else (None, *rest)
+    r = x if residual is None else B.batch(EW.Bf16AddF2fp, x, residual, axes=(0, 0))
+    y = _output_row_call(B, "cuda", S.G, r, B.batch(RmsNormDecode, r, axes=(0,)), scale, w)
+    return y if residual is None else tuple_of(y, r)
+
+
+RmsNormApply = CompositeDefinition("RmsNormApply", 1, ("G", "RESIDUAL"), _apply_signature, _apply, doc=_apply.__doc__,
+                                   conformance="exact-model-tested")
 
 
 # --- the squares, each returning its element's decode ----------------------------------------------------------------------------
@@ -617,28 +644,48 @@ def _signature(S):
     return ins + (("residual", row),), Tuple(row, row)
 
 
-def _body(B, S, x, w, eps, residual=None):
-    """`RmsNormLanes_v1`, `RmsNormWarps_v1` of their partials, `RmsNormVariance_v1` with eps; CUDA's scale is rsqrt.approx of it,
-    the chunked Triton kernel's ``div.full(1, sqrt.approx.ftz(.))`` as its two MUFU pieces and their product; then
-    `RmsNormOutputRow_v1`. A Triton block kernel: its registers' squares, trees and `RmsNormBlockScale_v1`, then
-    `RmsNormBlockApply_v1` of the row."""
+def _scale(B, S, x, eps, residual=None) -> tuple[Coll | None, Coll | None, Coll]:
+    """(the normed row, its decodes, the scale): `RmsNormLanes_v1`, `RmsNormWarps_v1` of their partials, `RmsNormVariance_v1`
+    with eps; CUDA's scale is rsqrt.approx of it, the chunked Triton kernel's ``div.full(1, sqrt.approx.ftz(.))`` as its two MUFU
+    pieces and their product. A Triton block kernel's is `_block_scale`, with no row or decodes."""
     routine, _unit = _check(S)
     if routine == "block":
-        return B.call(bind(RmsNormBlockApply, G=S.N), x, w, _block_scale(B, S, x, eps))
+        return None, None, _block_scale(B, S, x, eps)
     lanes = bind(RmsNormLanes, N=S.N, REDUCTION=S.REDUCTION, BLOCK=S.BLOCK, WARPS=S.WARPS, RESIDUAL=S.RESIDUAL)
     out = B.call(lanes, x) if residual is None else B.call(lanes, x, residual)
     T = _threads(S)
-    nw = -(-T // WARP)
-    partials, decodes = (out[0], out[1]) if routine == "triton" else (out[2], out[1])
+    partials, decodes, row = (out[0], out[1], x) if routine == "triton" else (out[2], out[1], out[0])
     sums = B.call(bind(RmsNormWarps, T=T, SHUFFLE="down" if routine == "cuda" else "xor"), partials)
-    var = B.call(bind(RmsNormVariance, N=S.N, NW=nw, ROUTINE=routine), sums, eps)
+    var = B.call(bind(RmsNormVariance, N=S.N, NW=-(-T // WARP), ROUTINE=routine), sums, eps)
     if routine == "cuda":
-        scale = B.call(MU.RsqrtApprox, var)
-        y = _output_row_call(B, routine, S.N, out[0], decodes, scale, w)
-        return y if residual is None else tuple_of(y, out[0])
+        return row, decodes, B.call(MU.RsqrtApprox, var)
     rms = B.call(MU.MufuSqrtFtz, var)
-    inv = B.call(EW.F32Mul, B.call(MU.DivFullScaleA, _Consts(B)(_f32(1.0)), rms), B.call(MU.DivFullRcp, rms))
-    return _output_row_call(B, routine, S.N, x, decodes, inv, w)
+    return row, decodes, B.call(EW.F32Mul, B.call(MU.DivFullScaleA, _Consts(B)(_f32(1.0)), rms), B.call(MU.DivFullRcp, rms))
+
+
+def _body(B, S, x, w, eps, residual=None):
+    """The row's scale (`_scale`), then `RmsNormOutputRow_v1` over the row and the decodes its lanes returned; a Triton block
+    kernel's `RmsNormBlockApply_v1` of the row."""
+    row, decodes, scale = _scale(B, S, x, eps, residual)
+    if row is None:
+        return B.call(bind(RmsNormBlockApply, G=S.N), x, w, scale)
+    y = _output_row_call(B, REDUCTIONS[S.REDUCTION][0], S.N, row, decodes, scale, w)
+    return y if residual is None else tuple_of(y, row)
+
+
+def _scale_signature(S):
+    _check(S)
+    row = Array(S.N, BF16)
+    return (("x", row), ("eps", F32)) + ((("residual", row),) if S.RESIDUAL == "add" else ()), F32
+
+
+def _scale_body(B, S, x, eps, residual=None):
+    """`RmsNorm_v1` cut at its scale, the one word every output reads (`RmsNormApply_v1` and `RmsNormBlockApply_v1` take it)."""
+    return _scale(B, S, x, eps, residual)[2]
+
+
+RmsNormScale = CompositeDefinition("RmsNormScale", 1, ("N", "REDUCTION", "BLOCK", "WARPS", "RESIDUAL"), _scale_signature,
+                                   _scale_body, doc=_scale_body.__doc__, conformance="exact-model-tested")
 
 
 RmsNorm = CompositeDefinition("RmsNorm", 1, ("N", "REDUCTION", "BLOCK", "WARPS", "RESIDUAL"), _signature, _body, doc=_body.__doc__,

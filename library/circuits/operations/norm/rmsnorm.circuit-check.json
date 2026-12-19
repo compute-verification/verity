@@ -1,5 +1,13 @@
 {
  "definitions": {
+  "RmsNormApply_v1{G=8,RESIDUAL='add'}": {
+   "and": 24890,
+   "type": "ff2d0bd833d5809ef0419cdc66ef93730ca850eb3310481a3d0916d85e39a1c0eab09b8c09119cd43abe0cfb9da5ec30e2da63cf668365e8d9a5e54bcc45f5c6"
+  },
+  "RmsNormApply_v1{G=8,RESIDUAL='none'}": {
+   "and": 19154,
+   "type": "626b7c8d88fb198cd27d975b7fb0a717ccb4974df89c42eadb452c9bfa039ac094302f1af1b6a5a0d328899b8b03cc2497b056e213babc0fccdcca5c302714ce"
+  },
   "RmsNormBlockApply_v1{G=8}": {
    "and": 24418,
    "type": "1b3b6393c1c9bad6ef64985c73c2ff330a464a32f644138937922f07490d6b338b60fc0c7ce368a4fef3e698631054f2cd30714b9f38d695872f2aead496dfd8"
@@ -15,6 +23,10 @@
   "RmsNormBlockScale_v1{N=128}": {
    "and": 4277,
    "type": "3c1dc0b96b57111b2a3a97ddcd92d2fcafd2c8a49f2f0b10bf26a84f188463b46546a37b4bb81604107a4328ab4835914b5dbb7ca8e5998bb7f297d1b15bb08a"
+  },
+  "RmsNormDecode_v1": {
+   "and": 18,
+   "type": "5c5af312b1cfe126298aaf0b3d110e18f9359a4f90d2edff27a018aad18fb6bcf776240453fe1e4412d36a68a07e1cc055285a969c6add142a42cc9e2aac64af"
   },
   "RmsNormEightSquares_v1": {
    "and": 14950,
@@ -72,6 +84,10 @@
    "and": 38176,
    "type": "ed4d45cbe9e08ceb2a00d7d207b6adbb90984ca3872cb996cb10db6c08891e3ca3ec7a95256ce40009646eed2b45c95218e328098797d661cd78a4efca53be12"
   },
+  "RmsNormOutputRow_v1{N=8,ROUTINE='cuda'}": {
+   "and": 18960,
+   "type": "d7c058a48f57d48c5c413108edba70a009d594d683d2b155ad01dac6af2bed392e0c853b815bdc9266500e633760bcc2914bc24e0704f6e4fc4f1b5dde93ced2"
+  },
   "RmsNormOutput_v1{ROUTINE='cuda'}": {
    "and": 2370,
    "type": "0c40602890d88bc480a0ce80ee16107ae8b9340c37fcaebe628f1de49ed7c4a8d3ec16fb2392d82d11214627b55b086f4560ca73541f9ad13eb0084dd769fa7b"
@@ -95,6 +111,10 @@
   "RmsNormScaleGates_v1{ROUTINE='triton'}": {
    "and": 34,
    "type": "39ae3a6ff6b65313086d9f4408a81ed91387c8beaf2fdd5e14ad520659ae832f62be7b82a652d9fbf6d71b364ec63b0502e8a609e3aca1f8c2042ee291830b33"
+  },
+  "RmsNormScale_v1{N=16,REDUCTION='cuda_vector',BLOCK=2,WARPS=None,RESIDUAL='none'}": {
+   "and": 33591,
+   "type": "db4f96815e28f56fe2b2b8aaba9e5055c3fe4fd2f6de9aaa19db169408710a22259a7410883c0f501fc3059809a71af98fd2ea878c1530781e084127098b44ae"
   },
   "RmsNormSquareAccumulate_v1": {
    "and": 2046,
