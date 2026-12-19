@@ -171,7 +171,7 @@ class RoutedExperts:
         statics = {"E": f.experts, "TOPK": f.topk, "SCALE": f.scale, "H": h, "I": f.width}
         inputs: dict[str, Argument | Wired] = {
             "logits": _token("routing_logits", "router"), "bias": _param("routing_bias", "gate.e_score_correction_bias"),
-            "x": Wired(launch=0, call=0, port="o0"), "sx": Wired(launch=0, call=0, port="o1"),
+            "x": Wired(launch=0, calls=(0,), port="o0"), "sx": Wired(launch=0, calls=(0,), port="o1"),
             **{p: _param(a, EXPERTS + n) for p, a, n in (
                 ("w13", "gemm1_weights", "w13_weight"), ("s13", "gemm1_weights_scale", "w13_weight_scale_inv"),
                 ("w2", "gemm2_weights", "w2_weight"), ("s2", "gemm2_weights_scale", "w2_weight_scale_inv"))}}
@@ -233,11 +233,11 @@ class TritonExperts:
                                {"out": _whole("c_ptr", "pairs")}, None))
 
         route = add(_route(invocation, f, c))
-        ids, weights = Wired(launch=route, call=0, port="o1"), Wired(launch=route, call=0, port="o0")
+        ids, weights = Wired(launch=route, calls=(0,), port="o1"), Wired(launch=route, calls=(0,), port="o0")
         if g:
             first = add(_quant(h, True, _token("input", "x"), range(m)))
-            x: Mapping[str, Argument | Wired] = {"xq": Wired(launch=first, call=0, port="o0"),
-                                             "sx": Wired(launch=first, call=0, port="o1")}
+            x: Mapping[str, Argument | Wired] = {"xq": Wired(launch=first, calls=(0,), port="o0"),
+                                             "sx": Wired(launch=first, calls=(0,), port="o1")}
         else:
             x = {"x": Argument(argument="a_ptr", rows=(Window(start=(0, 0), size=(m, h), order=(0, 1), repeat=topk),),
                           view=ViewRule.ROW_MAJOR, holds=Operand(name="x"))}
@@ -247,14 +247,14 @@ class TritonExperts:
                                            constants={"block_size": tile.m, "num_experts": e}), calls=()))
         up = gemm(h, 2 * w, {**x, "e": ids}, "w13_weight", False)
         silu = add(_launch(Signature("_C.silu_and_mul.default", D, writes=("result",)), act.SiluMul, {"I": w},
-                           {"gu": Wired(launch=up, call=0, port="out")}, {"out": _whole("result", "act")}, None))
-        x = {"x": Wired(launch=silu, call=0, port="out")}
+                           {"gu": Wired(launch=up, calls=(0,), port="out")}, {"out": _whole("result", "act")}, None))
+        x = {"x": Wired(launch=silu, calls=(0,), port="out")}
         if g:
             second = add(_quant(w, True, x["x"], None))
-            x = {"xq": Wired(launch=second, call=0, port="o0"), "sx": Wired(launch=second, call=0, port="o1")}
+            x = {"xq": Wired(launch=second, calls=(0,), port="o0"), "sx": Wired(launch=second, calls=(0,), port="o1")}
         down = gemm(w, h, {**x, "e": ids, "g": weights}, "w2_weight", True)
         add(_launch(Signature("_moe_C.moe_sum.default", D, writes=("output",)), moe.MoeSum, {"TOPK": topk, "H": h},
-                    {"y": Wired(launch=down, call=0, port="out")}, {"out": _token("output", "y")}, range(m)))
+                    {"y": Wired(launch=down, calls=(0,), port="out")}, {"out": _token("output", "y")}, range(m)))
         return tuple(launches)
 
     def tile(self, c: Configuration, e: int, n: int, m: int, g: int) -> Tile:

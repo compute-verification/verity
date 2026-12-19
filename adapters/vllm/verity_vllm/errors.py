@@ -24,6 +24,8 @@ Reason = Literal[
     "sampling-unrecorded",
     "advice-too-long",
     "wiring-inexpressible",
+    "prefix-unattributed",
+    "circuit-malformed",
     "launch-diverged",
     "replay-diverged",
     "boundary-unrecordable",
@@ -50,8 +52,12 @@ REASONS: Mapping[Reason, str] = {
     "sampling-unseeded": "a request that samples arrived without a seed",
     "sampling-unrecorded": "a request sets a sampling parameter the store does not hold away from vLLM's default",
     "advice-too-long": "the epoch's advice is longer than the registered compiler's cap",
-    "wiring-inexpressible": "the plan reads a value in a form Core's circuit cannot state: a partial or strided read, a value "
-                         "carried across steps, or a slice received from another rank",
+    "wiring-inexpressible": "the plan cannot state where a port's value comes from: a value or rows no call computed, a column "
+                            "cut of a strided cut, ranks predicting different launches, or a registered region read at "
+                            "another leaf width, which needs a conversion",
+    "prefix-unattributed": "a prefix-cache hit reads cache rows another request computed, which the advice does not name",
+    "circuit-malformed": "the circuit description the plan gives fails its structural check: a port's slices do not make "
+                         "its bit length, or read outside their source, an undeclared slot or no earlier instance",
     "launch-diverged": "a launch the second engine made differs from the one the plan names at that place",
     "replay-diverged": "the second engine emitted tokens serving did not",
     "boundary-unrecordable": "serving reached a boundary whose KV state the store cannot hold",

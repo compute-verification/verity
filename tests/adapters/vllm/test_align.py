@@ -18,11 +18,11 @@ import pytest
 
 from verity.circuits.defs import bind
 from verity_vllm.advice import Span
-from verity_vllm.compiler.circuit import Instance
+from verity_vllm.compiler.description import Instance
 from verity_vllm.compiler.plan import (Advised, CallId, Constant, Dispatch, Op, Output, Pass, Planned, RankPlanner, Slice,
                                         StepPlan)
 from verity_vllm.compiler.programs import BLOCKS, PROGRAMS
-from verity_vllm.configuration import CARDS, Build, Configuration, Mode, card, load
+from verity_vllm.configuration import CARDS, Build, Checkpoint, Configuration, Hub, Mode, card, load
 from verity_vllm.errors import Refused
 from verity_vllm.kernels.dispatch import CHOICES
 from verity_vllm.kernels.kernel import Argument, Entry, Operand, Paged, Rows, Signature, ViewRule, Window, Wired
@@ -77,8 +77,7 @@ def configuration(name: str) -> Configuration:
         capture_sizes=(), engine=h["engine"], environment={**h["environment"], **environment},
         build=Build(vllm=PINNED.build.vllm, libraries={**PINNED.build.libraries, **libraries},
                     extensions=PINNED.build.extensions),
-        checkpoint=dataclasses.replace(PINNED.checkpoint, repo=h["model"],
-                                       config_sha512=hashlib.sha512(data).hexdigest()))
+        checkpoint=Checkpoint(config_sha512=hashlib.sha512(data).hexdigest(), source=Hub(repo=h["model"], revision="0" * 40)))
 
 
 def at(c: Configuration, layer: int | None, tokens: int) -> Pass:
@@ -340,14 +339,14 @@ def test_values_follow_the_definition_and_leave_out_registered_inputs() -> None:
     launches = p.launches[rank]
     k = max(i for i, x in enumerate(launches) if x.launch.signature.symbol.endswith("fused_moe_kernel"))
     memory = Memory(observed_, alignment)
-    inputs, outputs = instance_values(Instance(template="t", unit=0, replay_block=0, step=0, rank=0, launch=k, call=0),
+    inputs, outputs = instance_values(Instance(template="t", replay_block=0, step=0, rank=0, launch=k, call=0, row=0, inputs=()),
                                       p, alignment, memory)
     assert list(inputs) == ["x", "e", "g"] and list(outputs) == ["out"]
     assert inputs["x"].dtype == np.uint16 and inputs["e"].dtype == np.uint32 and len(inputs["e"]) == 2048
     assert memory.asked == [(k - 1, "result", True), (1, "topk_indices", True), (1, "topk_weights", True),
                             (k, "c_ptr", True)]
     with pytest.raises(Refused, match="values-unavailable"):
-        instance_values(Instance(template="t", unit=0, replay_block=0, step=1, rank=0, launch=k, call=0), p,
+        instance_values(Instance(template="t", replay_block=0, step=1, rank=0, launch=k, call=0, row=0, inputs=()), p,
                         alignment, memory)
     whole = R(p, emits={0: (Output(call=CallId(step=0, rank=0, launch=k, call=0), port="out", rows=None,
                                    columns=None),)})

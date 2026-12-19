@@ -140,6 +140,31 @@ def test_a_mistyped_field_is_refused_by_name(tmp_path: Path, field: str, value: 
     assert key in e.detail or str(value) in e.detail
 
 
+GENERATED = next(n for n, e in SUPPORTED.items() if "base" in e["checkpoint"])
+
+
+@pytest.mark.parametrize(("field", "value", "named"), [
+    ("checkpoint.seed", -1, "seed"), ("checkpoint.seed", "0", "seed"),
+    ("checkpoint.sizes", {"num_hidden_layers": 0}, "sizes.num_hidden_layers"), ("checkpoint.base", "", "base"),
+    ("checkpoint.repo", "r", "unknown repo"),
+])
+def test_a_mistyped_generated_checkpoint_is_refused_by_name(tmp_path: Path, field: str, value: Any, named: str) -> None:
+    entries = copy.deepcopy(SUPPORTED)
+    table, key = at(entries, f"{GENERATED}.{field}")
+    table[key] = value
+    assert named in refused("configuration-malformed", read, tmp_path, entries, GENERATED).detail
+
+
+def test_an_entry_like_another_is_that_one_with_its_own_fields(tmp_path: Path) -> None:
+    c = C.load(GENERATED)
+    assert c == dataclasses.replace(C.load(NAME), name=GENERATED, world=c.world, checkpoint=c.checkpoint)
+    other = next(n for n, e in SUPPORTED.items() if "like" in e and n != GENERATED)
+    for like in ("no-such", other):
+        entries = copy.deepcopy(SUPPORTED)
+        entries[GENERATED]["like"] = like
+        assert "is no entry of its own" in refused("configuration-malformed", read, tmp_path, entries, GENERATED).detail
+
+
 def test_no_drafting_is_stated_as_none(tmp_path: Path) -> None:
     entries = copy.deepcopy(SUPPORTED)
     entries[NAME]["drafting"] = "none"

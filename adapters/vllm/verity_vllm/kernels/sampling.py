@@ -30,7 +30,8 @@ TOKEN_BITS = 32
 
 @dataclass(frozen=True, kw_only=True)
 class Stage:
-    """A call's Definition, bound at ``statics`` of its count (a selection's rows, an acceptance's drafts)."""
+    """A call's Definition, bound at ``statics`` of its count: a selection is applied to each row alone (count 1), an
+    acceptance once to its request's drafts."""
 
     definition: FunctionDefinition
     statics: Callable[[int, Model], Mapping[str, StaticValue]]
@@ -69,7 +70,7 @@ class GumbelSample:
                   "logits_cache_stride_1": 0, "logits_stride": model.vocab_rows * model.world, "vocab_size": model.vocab,
                   "BLOCK_SIZE": GUMBEL_BLOCK, "IS_DRAFTING": False, "APPLY_TEMPERATURE": False, "USE_FP64": False,
                   "PER_TOKEN_COL": False}
-        select = Call(definition=self.select.definition, statics=self.select.statics(n, model),
+        select = Call(definition=self.select.definition, statics=self.select.statics(1, model),
                       inputs={"logits": _row("logits_ptr", "logits", 2)},
                       outputs={"token": _row("return", "tokens", 4, self.bits)}, rows=range(n))
         return (_index(), _index(),
@@ -109,7 +110,7 @@ class Verify:
         accepts: list[Call] = []
         row = 0
         for r, s in enumerate(invocation.spans):
-            selects.append(Call(definition=self.select.definition, statics=self.select.statics(s.length, model),
+            selects.append(Call(definition=self.select.definition, statics=self.select.statics(1, model),
                                 inputs={"logits": _row("target_logits_ptr", "logits", 3)},
                                 outputs={"token": _slots("sampled_ptr", "tokens", r, s.length, 6, "num_sampled_ptr",
                                                          self.bits)},
@@ -118,12 +119,12 @@ class Verify:
                 accepts.append(Call(
                     definition=self.accept.definition, statics=self.accept.statics(s.length - 1, model),
                     inputs={"cand": _row("draft_sampled_ptr", "drafts", 4, self.bits),
-                            "argmax": Wired(launch=6, call=len(selects) - 1, port="token")},
+                            "argmax": Wired(launch=6, calls=(len(selects) - 1,), port="token")},
                     outputs={"verdict": Argument(argument="verdict", rows=Rows.WHOLE, view=ViewRule.UNSTORED,
                                                  holds=Operand(name="verdict")),
                              "accepted": _slots("rejected_steps_ptr", "accepted", r, 0, 4, None, None),
                              "appended": _slots("sampled_ptr", "appended", r, s.length, 6, "num_sampled_ptr", self.bits)},
-                    rows=range(row + 1, row + s.length)))
+                    rows=range(row + 1, row + s.length), per_row=False))
             row += s.length
         none = {"draft_logits_stride_0": 0, "draft_logits_stride_1": 0}
         return (

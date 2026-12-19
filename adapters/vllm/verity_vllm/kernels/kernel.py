@@ -144,24 +144,27 @@ class Argument:
 
 @dataclass(frozen=True, kw_only=True)
 class Wired:
-    """A port whose value is output ``port`` of call ``call`` of launch ``launch``, launches counted within one kernel's
-    prediction."""
+    """A port whose value is output ``port`` of the calls ``calls`` of launch ``launch``, concatenated, launches
+    counted within one kernel's prediction; ``rest``: then, to the port's width, what the engine left past it, advice."""
 
     launch: int
-    call: int
+    calls: tuple[int, ...]
     port: str
+    rest: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
 class Call:
     """One call of an op circuit's Definition, bound at ``statics``, with where each port's value sits; ``rows`` are
-    the launch's rows (tokens, from 0) it computes, None for a call over whole values."""
+    the launch's rows (tokens, from 0) it computes, None for a call over whole values. ``per_row``: the Definition is
+    applied to each of ``rows`` alone, a `Rows.PER_TOKEN` or wired port one row of it; else once, to them all."""
 
     definition: FunctionDefinition
     statics: Mapping[str, StaticValue]
     inputs: Mapping[str, Argument | Wired]
     outputs: Mapping[str, Argument]
     rows: range | None
+    per_row: bool = True
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -228,8 +231,9 @@ Statics = Callable[[Invocation, Model, Configuration], Mapping[str, StaticValue]
 
 @dataclass(frozen=True, kw_only=True)
 class SingleLaunch:
-    """A kernel that is one launch making one call; ``grid`` its grid at an invocation where it is not the signature's, and
-    ``scales`` the layout it reads block-FP8 weight scales in where it is not the checkpoint's."""
+    """A kernel that is one launch making one call; ``grid`` its grid at an invocation where it is not the signature's,
+    ``scales`` the layout it reads block-FP8 weight scales in where it is not the checkpoint's, and ``per_row`` as a
+    `Call`'s."""
 
     signature: Signature
     definition: FunctionDefinition
@@ -239,12 +243,13 @@ class SingleLaunch:
     over: CallRows
     grid: Callable[[Invocation], tuple[int, ...]] | None = None
     scales: ScaleLayout | None = None
+    per_row: bool = True
 
     def launches(self, invocation: Invocation, model: Model, configuration: Configuration) -> tuple[Launch, ...]:
         signature = self.signature if self.grid is None else replace(self.signature, grid=self.grid(invocation))
         return (Launch(signature=signature, calls=(Call(
             definition=self.definition, statics=self.statics(invocation, model, configuration), inputs=self.inputs,
-            outputs=self.outputs, rows=computed_rows(invocation, self.over)),)),)
+            outputs=self.outputs, rows=computed_rows(invocation, self.over), per_row=self.per_row),)),)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -298,15 +303,16 @@ class Builder:
 
     def add(self, launches: tuple[Launch, ...], wires: Mapping[str, Wired] | None = None) -> dict[str, Wired]:
         """Appends ``launches``, every input of theirs named in ``wires`` read from there; their own `Wired` inputs are
-        shifted past the launches before them. Returns each output port's place, its last call's that writes it."""
+        shifted past the launches before them. Returns each output port's place: every call of the last launch that
+        writes it."""
         base, made = len(self.launches), {}
         for i, launch in enumerate(launches):
             moved = shifted(launch, base)
             calls = tuple(replace(c, inputs={n: wires[n] if wires and n in wires else v for n, v in c.inputs.items()})
                           for c in moved.calls)
             self.launches.append(replace(moved, calls=calls))
-            for k, c in enumerate(calls):
-                made.update({p: Wired(launch=base + i, call=k, port=p) for p in c.outputs})
+            for p in dict.fromkeys(p for c in calls for p in c.outputs):
+                made[p] = Wired(launch=base + i, calls=tuple(k for k, c in enumerate(calls) if p in c.outputs), port=p)
         return made
 
     def done(self) -> tuple[Launch, ...]:

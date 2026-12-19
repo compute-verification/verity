@@ -12,12 +12,11 @@ from dataclasses import dataclass, fields, is_dataclass
 from pathlib import Path
 from types import ModuleType
 
-from verity.commitments.periods.interface import Circuit
-
 from ..advice import Arrive, Boundary, Close, Finish, Header, Record, Step, check_served, write
 from ..errors import Refused
-from .circuit import Emitted, Expressible, Instance, ReplayBlock, circuit, expressible, replay_blocks
-from .plan import EMPTY, Carry, Dispatch, StepPlan, plan_step
+from .circuit import Emitted, Held, Prechecked, ReplayBlock, circuit, prechecked, replay_blocks
+from .description import CircuitDescription, Instance
+from .plan import EMPTY, Carry, Dispatch, Source, StepPlan, plan_step
 
 PACKAGE = Path(__file__).resolve().parent.parent
 
@@ -53,7 +52,8 @@ class Compiler:
         self._bits = 0
         self._header: Header | None = None
         self._open: dict[int, Arrive] = {}
-        self._computed: dict[int, int] = {}
+        self._prompts: dict[int, int] = {}
+        self._written: dict[tuple[int, int | None, str, int], dict[int, list[tuple[int, Source]]]] = {}
         self._carry: Carry = EMPTY
         self._plans: dict[int, StepPlan] = {}
         self._boundaries: list[Boundary] = []
@@ -65,7 +65,7 @@ class Compiler:
         self._next: int | None = None
         self._close: Close | None = None
         self._emitted: Emitted | None = None
-        self._kernels_within: dict[int | tuple[str, int], ReplayBlock | Instance] = {}
+        self._kernels_within: dict[int | tuple[int, ...], ReplayBlock | Instance] = {}
 
     @property
     def header(self) -> Header:
@@ -100,26 +100,25 @@ class Compiler:
             self._live.append({})
             self._joining, self._finished = [], set()
             self._next = record.before_step
+            self._fold()
             self._carry = Carry(tokens=self._carry.tokens, caches=EMPTY.caches)
         elif isinstance(record, Arrive):
             self._at(record.before_step, "arrival")
             if record.request in self._open:
                 raise Refused("advice-malformed", f"request {record.request} arrives twice")
             self._open[record.request] = record
+            self._prompts[record.request] = record.prompt_tokens
             self._joining.append(record)
         elif not self._boundaries:
             raise Refused("advice-malformed", f"a {type(record).__name__.lower()} record before the first boundary")
         elif isinstance(record, Step):
             self._at(record.step, "step")
-            self._hits(record)
             plan, self._carry = plan_step(self._dispatch, self._open, record, len(self._boundaries) - 1, self._carry)
             self._plans[record.step] = plan
             self._scheduled[record.step] = Scheduled(step=record, joining=tuple(self._joining),
                                                      finished=frozenset(self._finished))
             self._live[-1].update(dict.fromkeys(self._open))
             self._joining, self._finished = [], set()
-            for span in record.spans:
-                self._computed[span.request] = max(self._computed.get(span.request, 0), span.start + span.length)
             self._next = record.step + 1
         elif isinstance(record, Finish):
             if self._open.pop(record.request, None) is None or record.after_step + 1 != self._next:
@@ -129,15 +128,12 @@ class Compiler:
             self._at(record.before_step, "close")
             self._close = record
 
-    def _hits(self, step: Step) -> None:
-        # A prefix-cache hit of a request that arrived inside the replay block reads rows another request computed,
-        # which the plan would carry as the request's own.
-        start = self._boundaries[-1].before_step
-        for request, n in step.cached.items():
-            arrive = self._open.get(request)
-            if n and arrive is not None and arrive.before_step > start and n > self._computed.get(request, 0):
-                raise Refused("wiring-inexpressible", f"step {step.step}: request {request}'s first {n} positions are a "
-                                                  f"prefix-cache hit on rows another request computed")
+    def _fold(self) -> None:
+        """The cache rows the closing replay block wrote, each its last writer there, into the epoch's."""
+        block = len(self._boundaries) - 2
+        for key, rows in self._carry.caches.items():
+            for position, source in rows.items():
+                self._written.setdefault(key, {}).setdefault(position, []).append((block, source))
 
     def _at(self, step: int, what: str) -> None:
         if self._next is not None and step != self._next:
@@ -161,13 +157,13 @@ class Compiler:
         return Opening(boundary=self._boundaries[boundary], waiting=self._waiting[boundary],
                        requests=tuple(self._live[boundary]), closing=closing)
 
-    def circuit(self) -> Circuit:
-        """The epoch's circuit. Refused ``epoch-open`` before the close is fed."""
-        return self._emit().circuit
+    def circuit(self) -> CircuitDescription:
+        """The epoch's circuit description. Refused ``epoch-open`` before the close is fed."""
+        return self._emit().description
 
     @property
     def blocks(self) -> tuple[ReplayBlock | Instance, ...]:
-        """The replay blocks, then the units in the circuit's order."""
+        """The replay blocks, then the instances in the description's order."""
         self._emit()
         return tuple(self._kernels_within.values())
 
@@ -187,9 +183,9 @@ class Compiler:
             raise Refused("values-unavailable", f"replay block {boundary}")
         return blocks[boundary]
 
-    def expressible(self) -> Expressible:
-        """How much of the epoch's circuit Core's form states, counted as `circuit` counts before it refuses."""
-        return expressible(self._closed(), self._dispatch.registered)
+    def prechecked(self) -> Prechecked:
+        """The epoch's calls held to the proof backend's precheck, from the plans alone."""
+        return prechecked(self._closed())
 
     def _closed(self) -> list[StepPlan]:
         """The plans, in step order. Refused ``epoch-open`` before the close is fed."""
@@ -200,19 +196,22 @@ class Compiler:
     def _emit(self) -> Emitted:
         plans = self._closed()
         if self._emitted is None:
-            self._emitted = circuit(self._configuration.name, plans, self._boundaries, self._dispatch.registered)
-            blocks: tuple[ReplayBlock | Instance, ...] = (*self._emitted.replay_blocks, *self._emitted.instances)
+            held = Held(prompts=self._prompts, before=frozenset(a.request for a in self._waiting[0] if self._waiting),
+                        written={k: {p: tuple(w) for p, w in v.items()} for k, v in self._written.items()})
+            self._emitted = circuit(plans, self._boundaries, self._dispatch.registered, held)
+            blocks: tuple[ReplayBlock | Instance, ...] = (*self._emitted.replay_blocks,
+                                                          *self._emitted.description.instances)
             self._kernels_within = {_key(b): b for b in blocks}
         return self._emitted
 
 
-def _key(block: ReplayBlock | Instance) -> int | tuple[str, int]:
-    return block.boundary if isinstance(block, ReplayBlock) else (block.template, block.unit)
+def _key(block: ReplayBlock | Instance) -> int | tuple[int, ...]:
+    return block.boundary if isinstance(block, ReplayBlock) else block.path
 
 
 LIBRARIES = ("op_circuits", "verity.circuits", "verity.commitments")
 """The libraries whose source decides the circuit the compiler emits: the op circuits' Definitions, their statics'
-rules and tables, the circuit language, and Core's circuit form."""
+rules and tables, the circuit language, and Core's proof-block precheck."""
 
 
 def digest(dispatch: Dispatch) -> str:

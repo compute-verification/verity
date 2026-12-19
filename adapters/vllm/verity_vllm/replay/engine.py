@@ -59,14 +59,14 @@ class SecondEngine(Protocol):
 
 class Engine:
     """vLLM, built from the header ``header`` (held to ``configuration`` when its advice was compiled) with
-    ``configuration``'s build, settings and environment through the build's API of ``extensions``, run without CUDA
-    graphs at the launch sizes serving reported. It names a request by the advice's number; vLLM's own id for it is
+    ``configuration``'s build, settings and environment through the build's API of ``extensions``, loading the
+    checkpoint in ``checkpoint``, run without CUDA graphs at the launch sizes serving reported. It names a request by the advice's number; vLLM's own id for it is
     kept in `_add` alone. Refused ``build-mismatch`` where the installed vLLM or a library is not the header's,
     ``configuration-malformed`` for an engine setting vLLM has no argument for, ``pin-missing`` where the process does not
     set `arming.REPLAY` or a rank has not armed a pin the header states, ``setting-mismatch`` where `arming.REPLAY`
     names another configuration or other extensions."""
 
-    def __init__(self, header: Header, configuration: Configuration, extensions: Extensions) -> None:
+    def __init__(self, header: Header, configuration: Configuration, checkpoint: Path, extensions: Extensions) -> None:
         serving = extensions.serving(configuration.build.vllm)
         self._api, self._sites = serving.api, serving.sites
         installed = versions(configuration, self._api)
@@ -77,7 +77,7 @@ class Engine:
         arming.replaying(os.environ, configuration, extensions)
         os.environ.update(configuration.environment)
         os.environ[arming.BATCH_INVARIANT] = "1" if configuration.mode is Mode.BATCH_INVARIANT else "0"
-        self._llm = self._api.engine({**arguments(configuration, self._api), **REPLAY})
+        self._llm = self._api.engine({**arguments(configuration, self._api, checkpoint), **REPLAY})
         self._core = self._api.core(self._llm)
         self._layout: Layout | None = None
         self._kept: tuple[Mapping[Moment, np.ndarray | Refused], ...] = ()
@@ -161,9 +161,10 @@ class Engine:
         return [value for _, _, value in out]
 
 
-def arguments(configuration: Configuration, api: VllmApi) -> dict[str, Any]:
-    """vLLM's engine arguments for ``configuration`` (`VllmApi.arguments`), its generators seeded at `SEED`."""
-    return {**api.arguments(configuration), "seed": SEED}
+def arguments(configuration: Configuration, api: VllmApi, checkpoint: Path) -> dict[str, Any]:
+    """vLLM's engine arguments for ``configuration`` from the checkpoint in ``checkpoint`` (`VllmApi.arguments`), its
+    generators seeded at `SEED`."""
+    return {**api.arguments(configuration, checkpoint), "seed": SEED}
 
 
 def _words(path: Path, width: int) -> list[tuple[int, ...]]:

@@ -34,14 +34,19 @@ def test_serving_captures_graphs_at_the_configurations_sizes_or_runs_eager() -> 
     assert R.serving(base, ())["enforce_eager"] is True and base == {"model": "m", "compilation_config": {"mode": "NONE"}}
 
 
-def test_only_the_recording_arm_sets_the_plugins_variable() -> None:
-    base = {"PATH": "/bin", "REC": "left over"}
-    plain = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", None)
-    recording = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", R.recording("c", Path("/s"), 64))
-    assert plain == {"PATH": "/bin", "V": "1", "BI": "0"}
+def test_the_plain_arm_is_stock_vllm_and_only_the_recording_arm_has_the_adapters_settings() -> None:
+    """The plain arm: the launch's environment with no plugin, and the model's own engine arguments alone."""
+    base = {"PATH": "/bin", "REC": "left over", "PYTHONPATH": "/tree"}
+    plain = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", None, "/site")
+    recording = R.environment(base, {"V": "1"}, ("BI", "0"), "REC", R.recording("c", Path("/s"), 64), "/site")
+    assert plain == {"PATH": "/bin", "PYTHONPATH": "/tree"}
     assert json.loads(recording.pop("REC")) == {"configuration": "c", "store": "/s", "every_steps": 64,
                                                  "extensions": "verity_vllm.extensions:DEFAULT"}
-    assert recording == plain
+    assert recording == {"PATH": "/bin", "V": "1", "BI": "0", "PYTHONPATH": "/site:/tree"}
+    served = {"model": "/ck", "tensor_parallel_size": 8, "kv_cache_dtype": "fp8", "seed": 0,
+              "speculative_config": {"method": "mtp"}, "async_scheduling": True, "block_size": 32,
+              "compilation_config": {"mode": "NONE"}}
+    assert R.stock(served) == {k: served[k] for k in R.STOCK}
 
 
 def test_both_arms_send_the_same_requests_for_one_seed() -> None:
@@ -67,7 +72,7 @@ def test_blocks_are_chosen_by_index() -> None:
         R.chosen("3", 3)
 
 
-def test_the_replay_and_expressible_figures_with_their_parts() -> None:
+def test_the_replay_and_precheck_figures_with_their_parts() -> None:
     def row(step: int, rank: int, planned: int, done: int, reason: str | None = None, tokens: bool = True) -> SimpleNamespace:
         return SimpleNamespace(replay_block=0, step=step, rank=rank, planned=planned, aligned=done, reason=reason,
                                detail=None if reason is None else "launch 3", tokens=tokens)
@@ -76,11 +81,40 @@ def test_the_replay_and_expressible_figures_with_their_parts() -> None:
     assert (a["ratio"], a["aligned"], a["planned"], a["steps"], a["steps_tokens_equal"]) == (0.825, 33, 40, 2, 2)
     assert a["first_divergence"] == {**vars(rows[1])} and len(a["rows"]) == 4
     assert R.aligned([])["ratio"] == 1.0 and R.aligned([])["first_divergence"] is None
-    e = R.expressible(SimpleNamespace(calls=8, inexpressible={"carried": 3, "partial": 2}))
-    assert e == {"inexpressible": 5, "calls": 8, "kinds": {"carried": 3, "partial": 2}}
-    assert R.figures({"cost": {"throughput_ratio": 0.9}, "aligned": a, "expressible": e}) == {
-        "recording_throughput_ratio": 0.9, "aligned_launches_ratio": 0.825, "inexpressible": 5}
+    e = R.prechecked(SimpleNamespace(calls=8, accepted=3, refused={"size": 3, "small": 2}, messages={"t": "why"}))
+    assert e == {"ratio": 0.375, "accepted": 3, "calls": 8, "refused": {"size": 3, "small": 2}, "messages": {"t": "why"}}
+    assert R.figures({"cost": {"throughput_ratio": 0.9}, "aligned": a, "prechecked": e}) == {
+        "recording_throughput_ratio": 0.9, "aligned_launches_ratio": 0.825, "prechecked_calls_ratio": 0.375}
 
 
 def test_the_second_engine_is_set_to_replay_the_configuration_with_the_recorders_extensions() -> None:
     assert json.loads(R.replaying("c")) == {"configuration": "c", "extensions": json.loads(R.recording("c", Path("/s"), 1))["extensions"]}
+
+
+def test_the_plugin_site_declares_the_adapters_entry_points_as_its_pyproject_states(tmp_path: Path) -> None:
+    """vLLM finds general plugins by `importlib.metadata`: the site holds the adapter's distribution with the entry
+    points adapters/vllm/pyproject.toml declares."""
+    import importlib.metadata
+    import tomllib
+
+    pyproject = Path(__file__).resolve().parents[3] / "adapters/vllm/pyproject.toml"
+    site = R.plugin_site(tmp_path / "site", pyproject)
+    (dist,) = importlib.metadata.distributions(path=[str(site)])
+    want = tomllib.loads(pyproject.read_text())["project"]
+    assert (dist.metadata["Name"], dist.version) == (want["name"], want["version"])
+    assert {(e.group, e.name, e.value) for e in dist.entry_points} == {
+        (g, k, v) for g, points in want["entry-points"].items() for k, v in points.items()}
+    assert ("vllm.general_plugins", "verity_vllm", "verity_vllm.recorder.plugin:register") in {
+        (e.group, e.name, e.value) for e in dist.entry_points}
+
+
+def test_the_launch_unsets_what_the_header_states_and_refuses_an_arm_that_ran_no_recorder(tmp_path: Path) -> None:
+    environ = {"PATH": "/bin", "NCCL_ALGO": "ring", "VLLM_USE_V2_MODEL_RUNNER": "0"}
+    R.unset(environ, {"NCCL_ALGO", "VLLM_USE_V2_MODEL_RUNNER", "VERITY_VLLM_RECORD"})
+    assert environ == {"PATH": "/bin"}
+    advice = tmp_path / "store" / "0" / "advice"
+    with pytest.raises(RuntimeError, match="no recorder.*did not load the plugin verity_vllm"):
+        R.recorded(advice, tmp_path / "recording.log")
+    advice.parent.mkdir(parents=True)
+    advice.write_bytes(b"")
+    R.recorded(advice, tmp_path / "recording.log")

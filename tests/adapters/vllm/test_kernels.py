@@ -14,13 +14,19 @@ import pytest
 from verity.circuits.defs import bind
 from verity_vllm import advice as A
 from verity_vllm.compiler.plan import EMPTY, Carry, Constant, plan_step
-from verity_vllm.configuration import Checkpoint, Configuration, load
+from verity_vllm.configuration import Checkpoint, Configuration, Hub, load
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT
 from verity_vllm import pins
 from verity_vllm.kernels.kernel import Argument, Invocation
 from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.model.describe import Model, describe
+
+
+def pinned(data: bytes) -> Checkpoint:
+    """A hub checkpoint whose config.json is ``data``."""
+    return Checkpoint(config_sha512=hashlib.sha512(data).hexdigest(), source=Hub(repo="r", revision="0" * 40))
+
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 OLD = set(json.loads((FIXTURES / "kernels.json").read_text()))
@@ -59,14 +65,14 @@ def test_every_call_binds_its_definition_at_its_ports() -> None:
 def test_the_op_circuits_are_the_old_compilers_but_for_named_differences() -> None:
     """The Definitions and statics equal what the old compiler planned for this step but for the later draft passes,
     which this plan launches at two rows (no capture sizes), so their router takes the dot-product tier, and whose
-    positions past the step's rows the old compiler did not plan, and for the draft passes' token, which they select
-    by torch's argmax."""
+    positions past the step's rows the old compiler did not plan; a row short of its size class, whose mask counts
+    its keys; and the draft passes' token, which they select by torch's argmax."""
     ours = {bind(call.definition, **call.statics).id for call in CALLS}
-    only_ours = {i for i in ours - OLD
-                 if not i.startswith(("DsaButterflyRowsPad_v1", "LlBf16DotprodGemm_v1", "TokenSelectNanFirst_v1"))}
-    only_old = {i for i in OLD - ours if not i.startswith("LlBf16SplitKGemm_v1")}
+    only_ours = {i for i in ours - OLD if not i.startswith(("DsaButterflyRowsPad_v1", "LlBf16DotprodGemm_v1",
+                                                            "DsaTopKMaskCounted_v1", "TokenSelectNanFirst_v1"))}
+    only_old = {i for i in OLD - ours if not i.startswith(("LlBf16SplitKGemm_v1", "DsaTopKMask_v1"))}
     assert only_ours == set() and only_old == set()
-    assert len(ours & OLD) == 78
+    assert len(ours & OLD) == 76
 
 
 def test_a_launch_that_writes_no_argument_hands_its_outputs_back() -> None:
@@ -134,7 +140,7 @@ def shape(*spans: tuple[int, int]) -> Invocation:
 
 def llama(**rope: object) -> Model:
     data = (FIXTURES / "configs" / "LLAMA32_1B.config.json").read_bytes()
-    m = describe(data, Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(data).hexdigest()), 1, 0,
+    m = describe(data, pinned(data), 1, 0,
                  ARCHITECTURES, {kind: b.describe for kind, b in DEFAULT.blocks.items()})
     return dataclasses.replace(m, rope=dataclasses.replace(m.rope, **rope))
 
