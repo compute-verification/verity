@@ -663,7 +663,7 @@ def key_blocks(DR: int, DV: int, G: int) -> int:
     if G == DV + DR:
         return 1
     if G < 1 or DV % G or DR % G:
-        raise ValueError(f"key rows of DV + DR = {DV} + {DR} columns are not whole column blocks of columns={columns}")
+        raise ValueError(f"key rows of DV + DR = {DV} + {DR} columns are not whole column blocks of columns={G}")
     return (DV + DR) // G
 
 
