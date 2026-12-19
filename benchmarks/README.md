@@ -31,8 +31,8 @@ and no number is written; 2: refused. On a node, serving's phases run as `servin
 
 A directory `NAME/` with `benchmark.py` binding `BENCHMARK`: a question, one or two `Number`s, the baseline, the guard,
 default parameters and `measure(configuration, parameters, out) -> Measured`, which raises `Refused` naming what is
-missing. The seam that needs hardware is one function its tests fake; tests are `tests/benchmarks/NAME/`, at the
-smallest size.
+missing. The seam that needs hardware is one function its tests fake; tests are `tests/benchmarks/NAME/`, a suite of
+its own, at the smallest size; `bench.py`'s and `workload.py`'s are `tests/benchmarks/bench/`.
 
 ## The rest of this directory
 

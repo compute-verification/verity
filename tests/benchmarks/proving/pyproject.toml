@@ -1,0 +1,9 @@
+# proving's arithmetic and refusals on a CPU.
+[tool.pytest.ini_options]
+testpaths = ["."]
+# the repository root, for `benchmarks`
+pythonpath = ["../../.."]
+markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
+
+[tool.verity.tests]
+inputs = ["benchmarks/bench.py", "benchmarks/workload.py", "benchmarks/proving", "library/datasets", "AGENTS.md"]

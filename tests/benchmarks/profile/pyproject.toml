@@ -1,0 +1,12 @@
+# profile, whole on a CPU: it plans an epoch of the seven-layer one-card configuration from its config.json.
+[tool.pytest.ini_options]
+testpaths = ["."]
+# the repository root, for `benchmarks`
+pythonpath = ["../../.."]
+markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
+
+[tool.verity.tests]
+inputs = ["benchmarks/bench.py", "benchmarks/workload.py", "benchmarks/profile",
+          "adapters/vllm/pyproject.toml", "adapters/vllm/supported.toml", "adapters/vllm/manifests/checkpoints.json",
+          "adapters/vllm/verity_vllm", "adapters/vllm/serving_kernels", "calibration/hardware/cards", "artifacts.json",
+          "verity", "library/circuits/op_circuits", "library/datasets"]

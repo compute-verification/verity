@@ -1,0 +1,9 @@
+# The benchmarks' interface (`bench.py`) on a fake benchmark, and the workload's reads.
+[tool.pytest.ini_options]
+testpaths = ["."]
+# the repository root, for `benchmarks`
+pythonpath = ["../../.."]
+markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
+
+[tool.verity.tests]
+inputs = ["benchmarks/bench.py", "benchmarks/workload.py", "library/datasets"]
