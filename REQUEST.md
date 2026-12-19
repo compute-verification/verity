@@ -1,9 +1,13 @@
 # Request 1 (amended after your ANSWERS.md): the small GLM-5.3 on one B300 card
 
-**Read through `7cb1775f57a7` of your branch.** Job 6 received: replay ran both steps and its tokens equal the served
+**Read through `f7d177149ca2` of your branch.** Jobs 7 and 8 did not start because the commit I named did not sync:
+my mistake (a test suite file placed above other workspace members). It is fixed at the commit below, which I checked
+with `uv sync --all-packages --extra torch --dry-run`; that check is now run here before every request. Same two jobs:
+
+Earlier: Job 6 received: replay ran both steps and its tokens equal the served
 ones, the first time on a card. Thank you. Its stream was enough to line both steps up with the plan here on CPU.
 
-**For when your cost measurement ends** (one card each; submit them together if two cards are free), at `9f2ac2cf564b` of
+**For when your cost measurement ends** (one card each; submit them together if two cards are free), at `aba2e8f2c165` of
 `ideal/main`. The session moved: the script is now `benchmarks/serving/session.sh` (the old path still works).
 
 7. Record, close and replay, tiny:
