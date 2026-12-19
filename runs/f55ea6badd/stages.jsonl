@@ -1,0 +1,4 @@
+{"stage": "adapter", "event": "start", "t": 1797654798.7472305}
+{"stage": "adapter", "event": "end", "t": 1797654798.7504973, "value": null}
+{"stage": "serve", "event": "start", "t": 1797654798.7508688}
+{"stage": "serve", "event": "failed", "t": 1797655077.063305, "reason": "RuntimeError", "detail": "the server exited 1 before it was ready (/tmp/verity-session.wGkBkE/overhead/plain.log)"}
