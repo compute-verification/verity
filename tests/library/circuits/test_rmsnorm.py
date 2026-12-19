@@ -38,24 +38,24 @@ def _old(d, *rows, outs: int = 1) -> list[np.ndarray]:
     return [np.array(r[i * n:(i + 1) * n], np.uint16) for i in range(outs)]
 
 
-@pytest.mark.parametrize("reduction,n,block,residual", [
-    ("cuda_scalar", 48, 48, "add"), ("cuda_vector", 48, 4, "none"), ("cuda_vector", 64, 2, "none"),
-    ("cuda_vector", 48, 4, "add"), ("cuda_vector", 64, 8, "add"), ("triton_chunked", 64, 1024, "none"), ("triton_chunked", 2112, 1024, "none"),
+@pytest.mark.parametrize("routine,n,block,residual", [
+    ("cuda_scalar", 48, 48, "add"), ("cuda_vector", 48, 4, None), ("cuda_vector", 64, 2, None),
+    ("cuda_vector", 48, 4, "add"), ("cuda_vector", 64, 8, "add"), ("triton_chunked", 64, 1024, None), ("triton_chunked", 2112, 1024, None),
 ])
-def test_reference_is_the_replaced_word_definitions(reduction, n, block, residual):
+def test_reference_is_the_replaced_word_definitions(routine, n, block, residual):
     from op_circuits.registry import b1
     from op_circuits.registry import cuda_rmsnorm as CR
 
     x, w, res = _words(n), _words(n), _words(n)
-    if reduction == "cuda_scalar":
+    if routine == "cuda_scalar":
         old = _old(bind(b1.RMSNormFusedCuda, N=n, EPS=EPS), x, res, w, outs=2)
-    elif reduction == "triton_chunked":
+    elif routine == "triton_chunked":
         old = _old(bind(b1.RMSNormTriton, N=n, EPS=EPS), x, w)
     elif residual == "add":
         old = _old(bind(CR.RMSNormFusedCudaVector8, N=n, EPS=EPS, BLOCK=block), x, res, w, outs=2)
     else:
         old = _old(bind(CR.RMSNormCudaVector8, N=n, EPS=EPS, BLOCK=block), x, w)
-    got = R.rms_norm(reduction, block, x, w, EPS_BITS, res if residual == "add" else None)
+    got = R.rms_norm(routine, block, x, w, EPS_BITS, res if residual == "add" else None)
     got = list(got) if residual == "add" else [got]
     assert all(np.array_equal(a, b) for a, b in zip(got, old))
 
@@ -70,19 +70,19 @@ def test_block_reference_is_the_replaced_word_definitions(n, block, warps):
     assert np.array_equal(R.rms_norm("triton_block", block, x, w, EPS_BITS, warps=warps), old[0])
 
 
-@pytest.mark.parametrize("reduction,n,block,residual", [
-    ("triton_block", 64, 64, "none"),
-    ("cuda_scalar", 16, 16, "add"), ("cuda_scalar", 16, 4, "none"), ("cuda_vector", 16, 2, "none"), ("cuda_vector", 16, 2, "add"),
-    ("triton_chunked", 16, 1024, "none"),
+@pytest.mark.parametrize("routine,n,block,residual", [
+    ("triton_block", 64, 64, None),
+    ("cuda_scalar", 16, 16, "add"), ("cuda_scalar", 16, 4, None), ("cuda_vector", 16, 2, None), ("cuda_vector", 16, 2, "add"),
+    ("triton_chunked", 16, 1024, None),
 ])
-def test_gates_are_the_reference(reduction, n, block, residual):
+def test_gates_are_the_reference(routine, n, block, residual):
     rows = 8
     x, w, res = _words(rows, n), _words(n), _words(rows, n)
     eps = np.full(rows, EPS_BITS, np.uint32)
-    warps = {"triton_chunked": 4, "triton_block": 1}.get(reduction)
-    t = bind(N.RmsNorm, N=n, REDUCTION=reduction, BLOCK=block, WARPS=warps, RESIDUAL=residual)
+    warps = {"triton_chunked": 4, "triton_block": 1}.get(routine)
+    t = bind(N.RmsNorm, width=n, routine=routine, block=block, warps=warps, residual=residual)
     ws = np.broadcast_to(w, (rows, n))
-    want = R.rms_norm(reduction, block, x, w, EPS_BITS, res if residual == "add" else None, warps=warps)
+    want = R.rms_norm(routine, block, x, w, EPS_BITS, res if residual == "add" else None, warps=warps)
     if residual == "add":
         got = np.asarray(evaluate_words(t, x, ws, eps, res)).reshape(rows, 2 * n)
         assert np.array_equal(got[:, :n], want[0]) and np.array_equal(got[:, n:], want[1])
@@ -94,32 +94,32 @@ def test_gates_are_the_reference(reduction, n, block, residual):
 PIECES = [
     ("RMSNormSquare_v1", "boolean_norms", "RmsNormSquare_v1"),
     ("RMSNormSquareFma_v1", "boolean_norms", "RmsNormSquareAccumulate_v1"),
-    ("RMSNormScaleCuda_v1", "boolean_norms", "RmsNormScaleGates_v1{ROUTINE='cuda'}"),
-    ("RMSNormInvTriton_v1", "boolean_norms", "RmsNormScaleGates_v1{ROUTINE='triton'}"),
-    ("RMSNormOutCuda_v1", "boolean_norms", "RmsNormOutput_v1{ROUTINE='cuda'}"),
-    ("RMSNormOutTriton_v1", "boolean_norms", "RmsNormOutput_v1{ROUTINE='triton'}"),
+    ("RMSNormScaleCuda_v1", "boolean_norms", "RmsNormScaleGates_v1{routine='cuda'}"),
+    ("RMSNormInvTriton_v1", "boolean_norms", "RmsNormScaleGates_v1{routine='triton'}"),
+    ("RMSNormOutCuda_v1", "boolean_norms", "RmsNormElement_v1{routine='cuda'}"),
+    ("RMSNormOutTriton_v1", "boolean_norms", "RmsNormElement_v1{routine='triton'}"),
     ("RMSNormThreadTriton_v1", "boolean_norms", "RmsNormEightSquares_v1"),
-    ("RMSNormLaneCuda_v1{J=2}", "boolean_norms", "RmsNormLane_v1{J=2,SUM='chain',RESIDUAL='add'}"),
-    ("RMSNormVectorLaneCuda_v1{J=2}", "boolean_norms", "RmsNormLane_v1{J=16,SUM='chain',RESIDUAL='none'}"),
-    ("RMSNormFusedVectorLaneCuda_v1{J=2}", "boolean_norms", "RmsNormLane_v1{J=16,SUM='pairs',RESIDUAL='add'}"),
-    ("RMSNormLanesCuda_v1{N=16,BLOCK=1024}", "boolean_norms", "RmsNormLanes_v1{N=16,REDUCTION='cuda_scalar',BLOCK=1024,WARPS=None,RESIDUAL='add'}"),
+    ("RMSNormLaneCuda_v1{J=2}", "boolean_norms", "RmsNormLane_v1{width=2,summation='chain',residual='add'}"),
+    ("RMSNormVectorLaneCuda_v1{J=2}", "boolean_norms", "RmsNormLane_v1{width=16,summation='chain',residual=None}"),
+    ("RMSNormFusedVectorLaneCuda_v1{J=2}", "boolean_norms", "RmsNormLane_v1{width=16,summation='pairs',residual='add'}"),
+    ("RMSNormLanesCuda_v1{N=16,BLOCK=1024}", "boolean_norms", "RmsNormLanes_v1{width=16,routine='cuda_scalar',block=1024,warps=None,residual='add'}"),
     ("RMSNormVectorLanesCuda_v1{N=24,BLOCK=2,FUSED=False}", "boolean_norms",
-     "RmsNormLanes_v1{N=24,REDUCTION='cuda_vector',BLOCK=2,WARPS=None,RESIDUAL='none'}"),
+     "RmsNormLanes_v1{width=24,routine='cuda_vector',block=2,warps=None,residual=None}"),
     ("RMSNormVectorLanesCuda_v1{N=24,BLOCK=2,FUSED=True}", "boolean_norms",
-     "RmsNormLanes_v1{N=24,REDUCTION='cuda_vector',BLOCK=2,WARPS=None,RESIDUAL='add'}"),
-    ("RMSNormThreadsTriton_v1{N=16}", "boolean_norms", "RmsNormLanes_v1{N=16,REDUCTION='triton_chunked',BLOCK=1024,WARPS=4,RESIDUAL='none'}"),
-    ("RMSNormWarpCuda_v1{L=16}", "boolean_norms", "RmsNormWarp_v1{L=16,SHUFFLE='down'}"),
-    ("RMSNormWarpsTriton_v1{N=16}", "boolean_norms", "RmsNormWarps_v1{T=2,SHUFFLE='xor'}"),
-    ("RMSNormOutRowCuda_v1{N=8}", "boolean_norms", "RmsNormOutputRow_v1{N=8,ROUTINE='cuda'}"),
-    ("RMSNormOutRowTriton_v1{N=16}", "boolean_norms", "RmsNormOutputRow_v1{N=16,ROUTINE='triton'}"),
+     "RmsNormLanes_v1{width=24,routine='cuda_vector',block=2,warps=None,residual='add'}"),
+    ("RMSNormThreadsTriton_v1{N=16}", "boolean_norms", "RmsNormLanes_v1{width=16,routine='triton_chunked',block=1024,warps=4,residual=None}"),
+    ("RMSNormWarpCuda_v1{L=16}", "boolean_norms", "RmsNormWarp_v1{lanes=16,shuffle='down'}"),
+    ("RMSNormWarpsTriton_v1{N=16}", "boolean_norms", "RmsNormWarps_v1{threads=2,shuffle='xor'}"),
+    ("RMSNormOutRowCuda_v1{N=8}", "boolean_norms", "RmsNormElementRow_v1{width=8,routine='cuda'}"),
+    ("RMSNormOutRowTriton_v1{N=16}", "boolean_norms", "RmsNormElementRow_v1{width=16,routine='triton'}"),
     ("DsaRMSNormSquares_v1", "boolean_dsa_norm", "RmsNormRegisterSquares_v1"),
     ("DsaRMSNormSquareFma_v1", "boolean_dsa_norm", "RmsNormRegisterSquareAccumulate_v1"),
     ("DsaRMSNormScale_v1", "boolean_dsa_norm", "RmsNormBlockScaleGates_v1"),
-    ("DsaRMSNormOut_v1", "boolean_dsa_norm", "RmsNormBlockOutput_v1"),
-    ("DsaRMSNormApply_v3{G=8}", "boolean_dsa_norm", "RmsNormBlockApply_v1{G=8}"),
+    ("DsaRMSNormOut_v1", "boolean_dsa_norm", "RmsNormBlockElement_v1"),
+    ("DsaRMSNormApply_v3{G=8}", "boolean_dsa_norm", "RmsNormBlockApply_v1{width=8}"),
     ("RMSNormDecodeCuda_v1", "boolean_norms_split", "RmsNormDecode_v1"),
-    ("RMSNormApplyCudaVector8_v2{G=8}", "boolean_norms_split", "RmsNormApply_v1{G=8,RESIDUAL='none'}"),
-    ("RMSNormFusedApplyCudaVector8_v2{G=8}", "boolean_norms_split", "RmsNormApply_v1{G=8,RESIDUAL='add'}"),
+    ("RMSNormApplyCudaVector8_v2{G=8}", "boolean_norms_split", "RmsNormApply_v1{width=8,residual=None}"),
+    ("RMSNormFusedApplyCudaVector8_v2{G=8}", "boolean_norms_split", "RmsNormApply_v1{width=8,residual='add'}"),
 ]
 
 
@@ -133,7 +133,7 @@ def test_pieces_lower_to_the_replaced_definitions(old, module, new):
 @pytest.mark.slow
 def test_triton_norm_is_the_replaced_eps_input_norm():
     old = "RMSNormTriton_v4{N=16,SQRT=MufuSqrtFtz_v2,SCALEA=DivFullScaleA_v3,RCP=DivFullRcp_v2}"
-    a, b = L.compare(old, "RmsNorm_v1{N=16,REDUCTION='triton_chunked',BLOCK=1024,WARPS=4,RESIDUAL='none'}")
+    a, b = L.compare(old, "RmsNorm_v1{width=16,routine='triton_chunked',block=1024,warps=4,residual=None}")
     assert (a.ands, a.type) == (b.ands, b.type)
 
 
@@ -142,7 +142,7 @@ def test_cuda_norm_is_the_replaced_eps_input_norm_up_to_port_order():
     row = Array(16, N.BF16)
 
     def body(B, S, x, res, w, eps):
-        return B.call(bind(N.RmsNorm, N=16, REDUCTION="cuda_scalar", BLOCK=1024, WARPS=None, RESIDUAL="add"), x, w, eps, res)
+        return B.call(bind(N.RmsNorm, width=16, routine="cuda_scalar", block=1024, warps=None, residual="add"), x, w, eps, res)
 
     ports = CompositeDefinition("RmsNormInOldPortOrder", 1, (),
                                 lambda S: ((("x", row), ("res", row), ("w", row), ("eps", N.F32)), Tuple(row, row)), body,
@@ -152,34 +152,34 @@ def test_cuda_norm_is_the_replaced_eps_input_norm_up_to_port_order():
     assert (a.ands, a.type) == (b.ands, b.type)
 
 
-@pytest.mark.parametrize("tokens,n,residual", [(1, 6144, "none"), (300, 6144, "none"), (1, 6144, "add"), (300, 7168, "add"),
-                                               (1, 64, "none")])
+@pytest.mark.parametrize("tokens,n,residual", [(1, 6144, None), (300, 6144, None), (1, 6144, "add"), (300, 7168, "add"),
+                                               (1, 64, None)])
 def test_launch_rule_is_the_vector_kernels(tokens, n, residual):
     from op_circuits.registry import cuda_rmsnorm as CR
 
-    assert N.launch("cuda_vector", tokens, n, residual)["BLOCK"] == CR.launch_block(tokens, n, fused=residual == "add")
+    assert N.launch("cuda_vector", tokens, n, residual)["block"] == CR.launch_block(tokens, n, fused=residual == "add")
 
 
 def test_launch_rule_of_the_other_kernels():
     from op_circuits.registry import b1
 
-    assert N.launch("cuda_scalar", 300, 6144, "add")["BLOCK"] == min(6144, b1.FUSED_RMS_BLOCK)
-    assert N.launch("triton_chunked", 1, 6144, "none") == dict(N=6144, REDUCTION="triton_chunked", BLOCK=1024, WARPS=4,
-                                                                RESIDUAL="none")
-    assert N.launch("triton_block", 1, 6144, "none", warps=4) == dict(N=6144, REDUCTION="triton_block", BLOCK=8192, WARPS=4,
-                                                                      RESIDUAL="none")
+    assert N.launch("cuda_scalar", 300, 6144, "add")["block"] == min(6144, b1.FUSED_RMS_BLOCK)
+    assert N.launch("triton_chunked", 1, 6144, None) == dict(width=6144, routine="triton_chunked", block=1024, warps=4,
+                                                                residual=None)
+    assert N.launch("triton_block", 1, 6144, None, warps=4) == dict(width=6144, routine="triton_block", block=8192, warps=4,
+                                                                      residual=None)
 
 
-@pytest.mark.parametrize("reduction,block,residual", [("cuda_vector", 2, "none"), ("cuda_scalar", 16, "add")])
-def test_the_scale_and_apply_cut_is_the_norm(reduction, block, residual):
+@pytest.mark.parametrize("routine,block,residual", [("cuda_vector", 2, None), ("cuda_scalar", 16, "add")])
+def test_the_scale_and_apply_cut_is_the_norm(routine, block, residual):
     n, g, rows = 16, 8, 4
     x, w, res = _words(rows, n), _words(n), _words(rows, n)
     eps = np.full(rows, EPS_BITS, np.uint32)
-    st = dict(N=n, REDUCTION=reduction, BLOCK=block, WARPS=None, RESIDUAL=residual)
+    st = dict(width=n, routine=routine, block=block, warps=None, residual=residual)
     ins = (x, eps) + ((res,) if residual == "add" else ())
     scale = np.asarray(evaluate_words(bind(N.RmsNormScale, **st), *ins)).reshape(rows)
-    want = R.rms_norm(reduction, block, x, w, EPS_BITS, res if residual == "add" else None)
-    apply = bind(N.RmsNormApply, G=g, RESIDUAL=residual)
+    want = R.rms_norm(routine, block, x, w, EPS_BITS, res if residual == "add" else None)
+    apply = bind(N.RmsNormApply, width=g, residual=residual)
     for j in range(n // g):
         cols = slice(j * g, (j + 1) * g)
         part = (x[:, cols],) + ((res[:, cols],) if residual == "add" else ()) + (np.broadcast_to(w[cols], (rows, g)), scale)

@@ -1,12 +1,12 @@
 """RMSNorm of one bf16 row, optionally after a residual add: ``y = bf16((x * rsqrt(mean(x^2) + eps)) * w)``.
 
-    RmsNorm_v1{N, REDUCTION, BLOCK, RESIDUAL}
-        RESIDUAL "none": (x: N bf16, w: N bf16, eps: f32) -> y: N bf16
-        RESIDUAL "add":  (x: N bf16, w: N bf16, eps: f32, residual: N bf16) -> (y: N bf16, residual': N bf16),
-                         residual' = bf16(x + residual) the row normed
+    RmsNorm_v1{width, routine, block, warps, residual}
+        residual None:  (x: width bf16, weight: width bf16, eps: f32) -> y: width bf16
+        residual "add": (x, weight, eps, residual: width bf16) -> (y, residual': width bf16),
+                        residual' = bf16(x + residual) the row normed
 
-``REDUCTION`` is the kernel's order of the sum of squares and of its epilogue (`REDUCTIONS`); ``BLOCK`` its launch's block,
-threads for CUDA, columns for Triton; ``WARPS`` a Triton launch's warps (None for CUDA); `launch` binds them. The pieces are Calls a served Program can
+``routine`` is the kernel family, which fixes the order of the sum of squares and the epilogue (`ROUTINES`); ``block`` its launch's block,
+threads for CUDA, columns for Triton; ``warps`` a Triton launch's warps (None for CUDA); `launch` binds them. The pieces are Calls a served Program can
 hold: one lane per thread (its squares, and each element's decode for the output, so no element is decoded twice), the
 warps' shuffles, the warp sums with ``eps``, the MUFU, then the output row. The reference is `rmsnorm_reference`.
 """
@@ -33,7 +33,7 @@ from verity.circuits.types import Array, Tuple
 from op_circuits.registry.boolean_dsa import bit_ops, own_gates, replayed
 from op_circuits.registry.traced_parts import replay, split
 
-__all__ = ["REDUCTIONS", "RmsNorm", "RmsNormApply", "RmsNormBlockApply", "RmsNormScale", "launch"]
+__all__ = ["ROUTINES", "RmsNorm", "RmsNormApply", "RmsNormBlockApply", "RmsNormScale", "launch"]
 
 BIT = BL.BIT
 F32 = Array(32, BIT)
@@ -44,32 +44,32 @@ WARP, VECTOR, TRITON_COLUMNS, TRITON_THREADS = 32, 8, 8, 128
 #: CUDA's largest block, its block from SMALL_FROM_TOKENS tokens on; Triton's column block
 LARGE_BLOCK, SMALL_BLOCK, SMALL_FROM_TOKENS, TRITON_BLOCK = 1024, 256, 256, 1024
 
-#: REDUCTION -> (the routine of its shared pieces, the elements a thread's step reads, the residual choices)
-REDUCTIONS = {
-    "cuda_scalar": ("cuda", 1, ("none", "add")),
-    "cuda_vector": ("cuda", VECTOR, ("none", "add")),
-    "triton_chunked": ("triton", TRITON_COLUMNS, ("none",)),
-    "triton_block": ("block", 1, ("none",)),
+#: routine -> (the family of its shared pieces' routine, the elements a thread's step reads, the residual choices)
+ROUTINES = {
+    "cuda_scalar": ("cuda", 1, (None, "add")),
+    "cuda_vector": ("cuda", VECTOR, (None, "add")),
+    "triton_chunked": ("triton", TRITON_COLUMNS, (None,)),
+    "triton_block": ("block", 1, (None,)),
 }
 
 
-def launch(reduction: str, tokens: int, n: int, residual: str, warps: int | None = None) -> dict:
+def launch(routine: str, tokens: int, n: int, residual: str | None, warps: int | None = None) -> dict:
     """`RmsNorm_v1`'s statics for a launch over ``tokens`` rows of ``n`` columns. ``BLOCK``: vLLM's CUDA kernels take
     min(their work items, 1024), the vector kernels 256 from 256 tokens on (a work item: an element, or without residual a
     vector of 8); the chunked Triton kernel its 1024 columns on 4 warps; a Triton block kernel the power of two at least n
     on the launch's ``warps``."""
-    if reduction not in REDUCTIONS or tokens < 1 or n < 1:
-        raise ValueError(f"RmsNorm: no launch of {reduction!r} over {tokens} rows of {n}")
-    if reduction == "triton_chunked":
+    if routine not in ROUTINES or tokens < 1 or n < 1:
+        raise ValueError(f"RmsNorm: no launch of {routine!r} over {tokens} rows of {n}")
+    if routine == "triton_chunked":
         block, warps = TRITON_BLOCK, TRITON_THREADS // WARP
-    elif reduction == "triton_block":
+    elif routine == "triton_block":
         if warps is None:
             raise ValueError("RmsNorm: a Triton block launch names its warps")
         block = 1 << (n - 1).bit_length()
     else:
-        unit = VECTOR if reduction == "cuda_vector" and residual == "none" else 1
-        block, warps = min(n // unit, LARGE_BLOCK if reduction == "cuda_scalar" or tokens < SMALL_FROM_TOKENS else SMALL_BLOCK), None
-    return {"N": n, "REDUCTION": reduction, "BLOCK": block, "WARPS": warps, "RESIDUAL": residual}
+        unit = VECTOR if routine == "cuda_vector" and residual is None else 1
+        block, warps = min(n // unit, LARGE_BLOCK if routine == "cuda_scalar" or tokens < SMALL_FROM_TOKENS else SMALL_BLOCK), None
+    return {"width": n, "routine": routine, "block": block, "warps": warps, "residual": residual}
 
 
 def _f32(x: float) -> int:
@@ -114,9 +114,9 @@ def _traced(name: str, statics: tuple[str, ...], sig: Callable, make: Callable[.
 
 
 def _routine(S) -> str:
-    if S.ROUTINE not in ("cuda", "triton"):
-        raise ValueError(f"RmsNorm: no routine {S.ROUTINE!r} (routines: cuda, triton)")
-    return S.ROUTINE
+    if S.routine not in ("cuda", "triton"):
+        raise ValueError(f"RmsNorm: no routine {S.routine!r} (routines: cuda, triton)")
+    return S.routine
 
 
 # --- the output word, split: the scale's own gates, the element's own gates (its decode), the rest ----------------------------
@@ -149,8 +149,8 @@ def _decode_bits(routine: str) -> int:
 
 
 RmsNormScaleGates = _traced(
-    "RmsNormScaleGates", ("ROUTINE",), lambda S: ((("scale", F32),), _bits(_scale_bits(_routine(S)))),
-    lambda S: _output_parts(S.ROUTINE)[0], "The gates of an output word that read only the scale, once per row.")
+    "RmsNormScaleGates", ("routine",), lambda S: ((("scale", F32),), _bits(_scale_bits(_routine(S)))),
+    lambda S: _output_parts(S.routine)[0], "The gates of an output word that read only the scale, once per row.")
 
 
 def _output_signature(S):
@@ -160,7 +160,7 @@ def _output_signature(S):
     return (element + scale if r == "cuda" else scale + element) + (("weight", BF16),), BF16
 
 
-RmsNormOutput = _traced("RmsNormOutput", ("ROUTINE",), _output_signature, lambda S: _output_parts(S.ROUTINE)[2],
+RmsNormElement = _traced("RmsNormElement", ("routine",), _output_signature, lambda S: _output_parts(S.routine)[2],
                         "One output word from the element's decode and the scale's (`RmsNormScaleGates_v1`): the gates that "
                         "read the element or the weight.")
 
@@ -168,52 +168,52 @@ RmsNormOutput = _traced("RmsNormOutput", ("ROUTINE",), _output_signature, lambda
 def _output_row_signature(S):
     params, ret = _output_signature(S)
     row = {"element", "element_decode", "weight"}
-    return tuple((n, Array(S.N, t) if n in row else t) for n, t in params), Array(S.N, ret)
+    return tuple((n, Array(S.width, t) if n in row else t) for n, t in params), Array(S.width, ret)
 
 
 def _output_row(B, S, *ports):
-    """`RmsNormOutput_v1` of every element of the row."""
+    """`RmsNormElement_v1` of every element of the row."""
     names = [n for n, _ in _output_signature(S)[0]]
     axes = tuple(0 if n in ("element", "element_decode", "weight") else None for n in names)
-    return B.batch(bind(RmsNormOutput, ROUTINE=S.ROUTINE), *ports, axes=axes)
+    return B.batch(bind(RmsNormElement, routine=S.routine), *ports, axes=axes)
 
 
-RmsNormOutputRow = CompositeDefinition("RmsNormOutputRow", 1, ("N", "ROUTINE"), _output_row_signature, _output_row,
+RmsNormElementRow = CompositeDefinition("RmsNormElementRow", 1, ("width", "routine"), _output_row_signature, _output_row,
                                        doc=_output_row.__doc__, conformance="exact-model-tested")
 
 
 def _output_row_call(B, routine: str, n: int, row: Coll, decodes: Coll, scale: Coll, w: Coll) -> Coll:
-    gates = B.call(bind(RmsNormScaleGates, ROUTINE=routine), scale)
-    d = bind(RmsNormOutputRow, N=n, ROUTINE=routine)
+    gates = B.call(bind(RmsNormScaleGates, routine=routine), scale)
+    d = bind(RmsNormElementRow, width=n, routine=routine)
     if routine == "cuda":
         return B.call(d, row, decodes, scale, gates, w)
     return B.call(d, scale, gates, row, decodes, w)
 
 
-RmsNormDecode = _traced("RmsNormDecode", (), lambda S: ((("z", BF16),), _bits(_decode_bits("cuda"))),
+RmsNormDecode = _traced("RmsNormDecode", (), lambda S: ((("x", BF16),), _bits(_decode_bits("cuda"))),
                         lambda S: _output_parts("cuda")[1],
-                        "z's decode for the CUDA `RmsNormOutput_v1` without its square, for a cut whose squares another Call "
+                        "z's decode for the CUDA `RmsNormElement_v1` without its square, for a cut whose squares another Call "
                         "computes.")
 
 
 def _apply_signature(S):
-    if S.RESIDUAL not in ("none", "add"):
-        raise ValueError(f"RmsNormApply: RESIDUAL none or add, not {S.RESIDUAL!r}")
-    row = Array(S.G, BF16)
-    ins = (("x", row),) + ((("residual", row),) if S.RESIDUAL == "add" else ()) + (("w", row), ("scale", F32))
-    return ins, (row if S.RESIDUAL == "none" else Tuple(row, row))
+    if S.residual not in (None, "add"):
+        raise ValueError(f"RmsNormApply: RESIDUAL none or add, not {S.residual!r}")
+    row = Array(S.width, BF16)
+    ins = (("x", row),) + ((("residual", row),) if S.residual == "add" else ()) + (("weight", row), ("scale", F32))
+    return ins, (row if S.residual is None else Tuple(row, row))
 
 
 def _apply(B, S, x, *rest):
     """A CUDA norm cut at its scale: G output words from the scale, each element decoded here (`RmsNormDecode_v1`), under
     RESIDUAL "add" after its residual add, returned beside them."""
-    residual, w, scale = rest if S.RESIDUAL == "add" else (None, *rest)
+    residual, w, scale = rest if S.residual == "add" else (None, *rest)
     r = x if residual is None else B.batch(EW.Bf16AddF2fp, x, residual, axes=(0, 0))
-    y = _output_row_call(B, "cuda", S.G, r, B.batch(RmsNormDecode, r, axes=(0,)), scale, w)
+    y = _output_row_call(B, "cuda", S.width, r, B.batch(RmsNormDecode, r, axes=(0,)), scale, w)
     return y if residual is None else tuple_of(y, r)
 
 
-RmsNormApply = CompositeDefinition("RmsNormApply", 1, ("G", "RESIDUAL"), _apply_signature, _apply, doc=_apply.__doc__,
+RmsNormApply = CompositeDefinition("RmsNormApply", 1, ("width", "residual"), _apply_signature, _apply, doc=_apply.__doc__,
                                    conformance="exact-model-tested")
 
 
@@ -245,16 +245,16 @@ def _eight_signature(S):
     return (("x", Array(TRITON_COLUMNS, BF16)),), Tuple(F32, Array(TRITON_COLUMNS, _bits(_decode_bits("triton"))))
 
 
-RmsNormSquare = _traced("RmsNormSquare", (), lambda S: ((("z", BF16),), _square_return()),
+RmsNormSquare = _traced("RmsNormSquare", (), lambda S: ((("x", BF16),), _square_return()),
                         lambda S: TR.trace(_square, [BF16], _square_return()),
-                        "(f32(z) * f32(z), z's decode for the CUDA `RmsNormOutput_v1`): a thread's first square.")
-RmsNormSquareAccumulate = _traced("RmsNormSquareAccumulate", (), lambda S: ((("z", BF16), ("acc", F32)), _square_return()),
+                        "(f32(z) * f32(z), z's decode for the CUDA `RmsNormElement_v1`): a thread's first square.")
+RmsNormSquareAccumulate = _traced("RmsNormSquareAccumulate", (), lambda S: ((("x", BF16), ("acc", F32)), _square_return()),
                                   lambda S: TR.trace(_square_accumulate, [BF16, F32], _square_return()),
-                                  "(fma(f32(z), f32(z), acc), z's decode for the CUDA `RmsNormOutput_v1`): a thread's next square.")
+                                  "(fma(f32(z), f32(z), acc), z's decode for the CUDA `RmsNormElement_v1`): a thread's next square.")
 RmsNormEightSquares = _traced("RmsNormEightSquares", (), _eight_signature,
                               lambda S: TR.trace(_eight_squares, [Array(TRITON_COLUMNS, BF16)], _eight_signature(S)[1]),
                               "One Triton thread's 8 columns: x1 * x1, then fma of x0, x2, ..., x7, and each column's decode "
-                              "for the Triton `RmsNormOutput_v1`.")
+                              "for the Triton `RmsNormElement_v1`.")
 
 
 # --- one CUDA thread --------------------------------------------------------------------------------------------------------------
@@ -265,12 +265,12 @@ SUMS = ("chain", "pairs")
 
 
 def _lane_signature(S):
-    if S.SUM not in SUMS or S.RESIDUAL not in ("none", "add") or (S.SUM, S.RESIDUAL) == ("pairs", "none"):
-        raise ValueError(f"RmsNormLane: no lane SUM={S.SUM!r}, RESIDUAL={S.RESIDUAL!r}")
-    if S.J < 1 or S.SUM == "pairs" and S.J % VECTOR:
-        raise ValueError(f"RmsNormLane: J={S.J} elements (pairs: a multiple of {VECTOR})")
-    row, dec = Array(S.J, BF16), Array(S.J, _bits(_decode_bits("cuda")))
-    if S.RESIDUAL == "none":
+    if S.summation not in SUMS or S.residual not in (None, "add") or (S.summation, S.residual) == ("pairs", None):
+        raise ValueError(f"RmsNormLane: no lane summation={S.summation!r}, residual={S.residual!r}")
+    if S.width < 1 or S.summation == "pairs" and S.width % VECTOR:
+        raise ValueError(f"RmsNormLane: width={S.width} elements (pairs: a multiple of {VECTOR})")
+    row, dec = Array(S.width, BF16), Array(S.width, _bits(_decode_bits("cuda")))
+    if S.residual is None:
         return (("x", row),), Tuple(dec, F32)
     return (("x", row), ("residual", row)), Tuple(row, dec, F32)
 
@@ -280,12 +280,12 @@ def _lane(B, S, x, residual=None):
     each element's decode. Returns ([r,] decodes, partial)."""
     r = x if residual is None else B.batch(EW.Bf16AddF2fp, x, residual, axes=(0, 0))
     dec, acc = [], None
-    if S.SUM == "chain":
+    if S.summation == "chain":
         for z in r:
             sq = B.call(RmsNormSquare, z) if acc is None else B.call(RmsNormSquareAccumulate, z, acc)
             acc, dec = sq[0], dec + [sq[1]]
     else:
-        for v in range(S.J // VECTOR):
+        for v in range(S.width // VECTOR):
             pairs = []
             for j in range(0, VECTOR, 2):
                 a, b = B.call(RmsNormSquare, r[VECTOR * v + j]), B.call(RmsNormSquare, r[VECTOR * v + j + 1])
@@ -298,7 +298,7 @@ def _lane(B, S, x, residual=None):
     return tuple_of(array_of(dec), acc) if residual is None else tuple_of(r, array_of(dec), acc)
 
 
-RmsNormLane = CompositeDefinition("RmsNormLane", 1, ("J", "SUM", "RESIDUAL"), _lane_signature, _lane, doc=_lane.__doc__,
+RmsNormLane = CompositeDefinition("RmsNormLane", 1, ("width", "summation", "residual"), _lane_signature, _lane, doc=_lane.__doc__,
                                   conformance="exact-model-tested")
 
 
@@ -319,39 +319,39 @@ def _thread_runs(items: int, block: int) -> list[tuple[int, int, int]]:
 
 
 def _check(S) -> tuple[str, int]:
-    if S.REDUCTION not in REDUCTIONS:
-        raise ValueError(f"RmsNorm: no reduction {S.REDUCTION!r} (reductions: {sorted(REDUCTIONS)})")
-    routine, unit, residuals = REDUCTIONS[S.REDUCTION]
-    if S.RESIDUAL not in residuals:
-        raise ValueError(f"RmsNorm: {S.REDUCTION} takes RESIDUAL in {residuals}, not {S.RESIDUAL!r}")
-    if S.N < unit or S.N % unit:
-        raise ValueError(f"RmsNorm: {S.REDUCTION} reads N in whole steps of {unit} (N={S.N})")
-    if routine == "triton" and (S.BLOCK, S.WARPS) != (TRITON_BLOCK, TRITON_THREADS // WARP):
+    if S.routine not in ROUTINES:
+        raise ValueError(f"RmsNorm: no routine {S.routine!r} (routines: {sorted(ROUTINES)})")
+    routine, unit, residuals = ROUTINES[S.routine]
+    if S.residual not in residuals:
+        raise ValueError(f"RmsNorm: {S.routine} takes RESIDUAL in {residuals}, not {S.residual!r}")
+    if S.width < unit or S.width % unit:
+        raise ValueError(f"RmsNorm: {S.routine} reads width in whole steps of {unit} (width={S.width})")
+    if routine == "triton" and (S.block, S.warps) != (TRITON_BLOCK, TRITON_THREADS // WARP):
         raise ValueError(f"RmsNorm: triton_chunked's column block is {TRITON_BLOCK} on {TRITON_THREADS // WARP} warps, not "
-                         f"BLOCK={S.BLOCK}, WARPS={S.WARPS}")
-    if routine == "cuda" and S.WARPS is not None:
-        raise ValueError(f"RmsNorm: a CUDA block is its threads, BLOCK; WARPS is None, not {S.WARPS}")
+                         f"block={S.block}, warps={S.warps}")
+    if routine == "cuda" and S.warps is not None:
+        raise ValueError(f"RmsNorm: a CUDA block is its threads, BLOCK; WARPS is None, not {S.warps}")
     if routine == "block":
-        _live_registers(S.N, S.BLOCK, S.WARPS)
-    if routine == "cuda" and not 1 <= S.BLOCK <= LARGE_BLOCK:
-        raise ValueError(f"RmsNorm: a CUDA block has 1 to {LARGE_BLOCK} threads, not {S.BLOCK}")
+        _live_registers(S.width, S.block, S.warps)
+    if routine == "cuda" and not 1 <= S.block <= LARGE_BLOCK:
+        raise ValueError(f"RmsNorm: a CUDA block has 1 to {LARGE_BLOCK} threads, not {S.block}")
     return routine, unit
 
 
 def _threads(S) -> int:
     """The threads holding a partial."""
-    if S.REDUCTION == "triton_chunked":
-        return S.N // TRITON_COLUMNS
-    return min(S.N // REDUCTIONS[S.REDUCTION][1], S.BLOCK)
+    if S.routine == "triton_chunked":
+        return S.width // TRITON_COLUMNS
+    return min(S.width // ROUTINES[S.routine][1], S.block)
 
 
 def _lanes_signature(S):
     routine, _unit = _check(S)
     if routine == "block":
         raise ValueError("RmsNormLanes: a Triton block kernel's registers are batches of the row's body, not lanes")
-    row = Array(S.N, BF16)
-    ins = (("x", row),) if S.RESIDUAL == "none" else (("x", row), ("residual", row))
-    dec = Array(S.N, _bits(_decode_bits(routine)))
+    row = Array(S.width, BF16)
+    ins = (("x", row),) if S.residual is None else (("x", row), ("residual", row))
+    dec = Array(S.width, _bits(_decode_bits(routine)))
     if routine == "triton":
         return ins, Tuple(Array(_threads(S), F32), dec)
     return ins, Tuple(row, dec, Array(_threads(S), F32))
@@ -361,22 +361,22 @@ def _lanes(B, S, x, residual=None):
     """Every thread's partial and every element's decode: CUDA's (row, decodes, partials), the row r = bf16(x + residual) under
     RESIDUAL "add" and x without, one batch of `RmsNormLane_v1` per run of threads holding as many items; Triton's (partials,
     decodes), one batch of `RmsNormEightSquares_v1`."""
-    if S.REDUCTION == "triton_chunked":
-        n = S.N // TRITON_COLUMNS
+    if S.routine == "triton_chunked":
+        n = S.width // TRITON_COLUMNS
         out = B.batch(RmsNormEightSquares, x.reshape(Array(n, Array(TRITON_COLUMNS, BF16))), axes=(0,))
         return tuple_of(array_of([out[t][0] for t in range(n)]),
                         array_of([out[t][1][j] for t in range(n) for j in range(TRITON_COLUMNS)]))
-    unit = REDUCTIONS[S.REDUCTION][1]
-    sum_ = "pairs" if unit == VECTOR and S.RESIDUAL == "add" else "chain"
+    unit = ROUTINES[S.routine][1]
+    sum_ = "pairs" if unit == VECTOR and S.residual == "add" else "chain"
     T = _threads(S)
     row: dict[int, Coll] = {}
     dec: dict[int, Coll] = {}
     partials: list[Coll] = []
-    for t0, t1, J in _thread_runs(S.N // unit, S.BLOCK):
+    for t0, t1, J in _thread_runs(S.width // unit, S.block):
         M = t1 - t0
         els = [unit * (t0 + m + k * T) + j for m in range(M) for k in range(J) for j in range(unit)]
         shape = Array(M, Array(unit * J, BF16))
-        lane = bind(RmsNormLane, J=unit * J, SUM=sum_, RESIDUAL=S.RESIDUAL)
+        lane = bind(RmsNormLane, width=unit * J, summation=sum_, residual=S.residual)
         xs = coll_concat(shape, [x[e] for e in els])
         out = (B.batch(lane, xs, axes=(0,)) if residual is None
                else B.batch(lane, xs, coll_concat(shape, [residual[e] for e in els]), axes=(0, 0)))
@@ -389,10 +389,10 @@ def _lanes(B, S, x, residual=None):
                 e = els[m * unit * J + q]
                 row[e], dec[e] = values[q], decoded[q]
             partials.append(partial)
-    return tuple_of(array_of([row[e] for e in range(S.N)]), array_of([dec[e] for e in range(S.N)]), array_of(partials))
+    return tuple_of(array_of([row[e] for e in range(S.width)]), array_of([dec[e] for e in range(S.width)]), array_of(partials))
 
 
-RmsNormLanes = CompositeDefinition("RmsNormLanes", 1, ("N", "REDUCTION", "BLOCK", "WARPS", "RESIDUAL"), _lanes_signature, _lanes,
+RmsNormLanes = CompositeDefinition("RmsNormLanes", 1, ("width", "routine", "block", "warps", "residual"), _lanes_signature, _lanes,
                                    doc=_lanes.__doc__, conformance="exact-model-tested")
 
 
@@ -411,15 +411,15 @@ def _add0(B, a: Coll | None, b: Coll | None) -> Coll | None:
 
 
 def _warp_signature(S):
-    if S.SHUFFLE not in SHUFFLES or not 1 <= S.L <= WARP:
-        raise ValueError(f"RmsNormWarp: SHUFFLE in {SHUFFLES} over 1 to {WARP} lanes (SHUFFLE={S.SHUFFLE!r}, L={S.L})")
-    return (("partials", Array(S.L, F32)),), F32
+    if S.shuffle not in SHUFFLES or not 1 <= S.lanes <= WARP:
+        raise ValueError(f"RmsNormWarp: shuffle in {SHUFFLES} over 1 to {WARP} lanes (shuffle={S.shuffle!r}, lanes={S.lanes})")
+    return (("partials", Array(S.lanes, F32)),), F32
 
 
 def _warp(B, S, p):
     """Lane 0's sum of the L partials after the warp's shuffles (`SHUFFLES`)."""
-    if S.SHUFFLE == "down":
-        lanes = {i: p[i] for i in range(S.L)}
+    if S.shuffle == "down":
+        lanes = {i: p[i] for i in range(S.lanes)}
         for off in (1, 2, 4, 8, 16):
             lanes = {i: (B.call(EW.F32Add, v, lanes[i + off]) if i + off in lanes else v)
                      for i, v in lanes.items() if i % (2 * off) == 0}
@@ -429,7 +429,7 @@ def _warp(B, S, p):
 
     def lane(k: int, i: int) -> Coll | None:
         if k == 0:
-            return p[i] if i < S.L else None
+            return p[i] if i < S.lanes else None
         if (k, i) not in memo:
             memo[(k, i)] = _add0(B, lane(k - 1, i), lane(k - 1, i ^ masks[k - 1]))
         return memo[(k, i)]
@@ -437,24 +437,24 @@ def _warp(B, S, p):
     return lane(len(masks), 0)
 
 
-RmsNormWarp = CompositeDefinition("RmsNormWarp", 1, ("L", "SHUFFLE"), _warp_signature, _warp, doc=_warp.__doc__,
+RmsNormWarp = CompositeDefinition("RmsNormWarp", 1, ("lanes", "shuffle"), _warp_signature, _warp, doc=_warp.__doc__,
                                   conformance="exact-model-tested")
 
 
 def _warps(B, S, p):
     """Each warp's `RmsNormWarp_v1` of the T partials, 32 a warp, the last warp possibly partial."""
-    full, rest = divmod(S.T, WARP)
+    full, rest = divmod(S.threads, WARP)
     sums: list[Coll] = []
     if full:
-        out = B.batch(bind(RmsNormWarp, L=WARP, SHUFFLE=S.SHUFFLE), p[:WARP * full].reshape(Array(full, Array(WARP, F32))), axes=(0,))
+        out = B.batch(bind(RmsNormWarp, lanes=WARP, shuffle=S.shuffle), p[:WARP * full].reshape(Array(full, Array(WARP, F32))), axes=(0,))
         sums += [out[i] for i in range(full)]
     if rest:
-        sums.append(B.call(bind(RmsNormWarp, L=rest, SHUFFLE=S.SHUFFLE), p[WARP * full:]))
+        sums.append(B.call(bind(RmsNormWarp, lanes=rest, shuffle=S.shuffle), p[WARP * full:]))
     return array_of(sums)
 
 
-RmsNormWarps = CompositeDefinition("RmsNormWarps", 1, ("T", "SHUFFLE"),
-                                   lambda S: ((("partials", Array(S.T, F32)),), Array(-(-S.T // WARP), F32)), _warps,
+RmsNormWarps = CompositeDefinition("RmsNormWarps", 1, ("threads", "shuffle"),
+                                   lambda S: ((("partials", Array(S.threads, F32)),), Array(-(-S.threads // WARP), F32)), _warps,
                                    doc=_warps.__doc__, conformance="exact-model-tested")
 
 
@@ -466,12 +466,12 @@ def _rcp_n(N: int) -> int:
 
 
 def _eps_cuda(S):
-    n = fp.f32_const(_f32(float(S.N)))
+    n = fp.f32_const(_f32(float(S.width)))
     return TR.trace(lambda C, v, e: fp.f32_add(C, fp.f32_div(C, v, n, ir_nan=True), e, ir_nan=True), [F32, F32], F32)
 
 
 def _eps_triton(S):
-    r = fp.f32_const(_rcp_n(S.N))
+    r = fp.f32_const(_rcp_n(S.width))
     return TR.trace(lambda C, t, e: fp.f32_fma(C, r, t, e), [F32, F32], F32)
 
 
@@ -480,8 +480,8 @@ def _eps_signature(S):
     return (("total", F32), ("eps", F32)), F32
 
 
-RmsNormEps = _traced("RmsNormEps", ("N", "ROUTINE"), _eps_signature,
-                     lambda S: (_eps_cuda if S.ROUTINE == "cuda" else _eps_triton)(S),
+RmsNormEps = _traced("RmsNormEps", ("width", "routine"), _eps_signature,
+                     lambda S: (_eps_cuda if S.routine == "cuda" else _eps_triton)(S),
                      "The mean plus eps on bits, N folded: CUDA's div.rn(total, N) + eps, Triton's fma(rcp(N), total, eps).")
 
 
@@ -490,18 +490,18 @@ def _variance(B, S, s, eps):
     ``(w0 + w2) + (w1 + w3)`` per column block (idle warps +0), the blocks added in order; then `RmsNormEps_v1`."""
     if _routine(S) == "cuda":
         total = s[0]
-        for i in range(1, S.NW):
+        for i in range(1, S.warps):
             total = B.call(EW.F32Add, total, s[i])
     else:
         warps, total = TRITON_THREADS // WARP, None
-        for c0 in range(0, S.NW, warps):
-            w = [s[c0 + i] if c0 + i < S.NW else None for i in range(warps)]
+        for c0 in range(0, S.warps, warps):
+            w = [s[c0 + i] if c0 + i < S.warps else None for i in range(warps)]
             total = _add0(B, total, _add0(B, _add0(B, w[0], w[2]), _add0(B, w[1], w[3])))
-    return B.call(bind(RmsNormEps, N=S.N, ROUTINE=S.ROUTINE), total, eps)
+    return B.call(bind(RmsNormEps, width=S.width, routine=S.routine), total, eps)
 
 
-RmsNormVariance = CompositeDefinition("RmsNormVariance", 1, ("N", "NW", "ROUTINE"),
-                                      lambda S: ((("warps", Array(S.NW, F32)), ("eps", F32)), F32), _variance,
+RmsNormVariance = CompositeDefinition("RmsNormVariance", 1, ("width", "warps", "routine"),
+                                      lambda S: ((("sums", Array(S.warps, F32)), ("eps", F32)), F32), _variance,
                                       doc=_variance.__doc__, conformance="exact-model-tested")
 
 
@@ -520,11 +520,11 @@ def _live_registers(N: int, block: int, warps) -> list[bool]:
     if not (isinstance(warps, int) and warps > 0 and warps & (warps - 1) == 0 and block >= 2 * WARP * warps
             and block & (block - 1) == 0 and 0 < N <= block):
         raise ValueError(f"RmsNorm: a Triton block is a power of two of at least two columns a thread on a power-of-two warp "
-                         f"count, holding N (N={N}, BLOCK={block}, WARPS={warps})")
+                         f"count, holding the row (width={N}, block={block}, warps={warps})")
     regs = _layout(block, WARP * warps)
     live = [regs[-1][k] < N for k in range(len(regs[0]))]
     if any((regs[0][k] < N) != live[k] for k in range(len(live))) or not (live[0] and live[1]):
-        raise ValueError(f"RmsNorm: N={N} leaves a register of BLOCK={block} on {warps} warps live in some threads and masked "
+        raise ValueError(f"RmsNorm: width={N} leaves a register of block={block} on {warps} warps live in some threads and masked "
                          "in others")
     return live
 
@@ -557,16 +557,16 @@ def _block_scale_body(B, S, total, eps):
     """``rsqrt.approx.ftz(fma(DivFullScaleA(sum, N), DivFullRcp(N), eps))``, ptxas's contraction of ``eps + div.full(sum, N)``,
     N folded."""
     o = bit_ops(B)
-    n = o.word(W.bits_of(float(S.N)))
+    n = o.word(W.bits_of(float(S.width)))
     return o.rsqrt(o.fma(o.scale_a(total, n), o.rcp(n), eps))
 
 
 RmsNormRegisterSquares = _piece("RmsNormRegisterSquares", (), lambda S: ((("x0", BF16), ("x1", BF16)), F32), _register_squares)
 RmsNormRegisterSquareAccumulate = _piece("RmsNormRegisterSquareAccumulate", (), lambda S: ((("x", BF16), ("s", F32)), F32),
                                          _register_square_accumulate)
-RmsNormBlockScale = _piece("RmsNormBlockScale", ("N",), lambda S: ((("sum", F32), ("eps", F32)), F32), _block_scale_body)
+RmsNormBlockScale = _piece("RmsNormBlockScale", ("width",), lambda S: ((("sum", F32), ("eps", F32)), F32), _block_scale_body)
 
-_ELEMENT = (("x", BF16), ("w", BF16), ("r", F32))
+_ELEMENT = (("x", BF16), ("weight", BF16), ("scale", F32))
 
 
 def _block_element(B, S, x, w, r):
@@ -577,26 +577,26 @@ def _block_element(B, S, x, w, r):
 
 
 def _block_element_gates(C, *elements):
-    inner = CompositeDefinition("RmsNormBlockOutput", 1, (), lambda S: (_ELEMENT, BF16), _block_element,
+    inner = CompositeDefinition("RmsNormBlockElement", 1, (), lambda S: (_ELEMENT, BF16), _block_element,
                                 doc=_block_element.__doc__, conformance="exact-model-tested", register=False)
     return replayed(inner, (), lambda S: (_ELEMENT, BF16))(None)(C, *elements)
 
 
-RmsNormBlockScaleGates, RmsNormBlockOutput = EW.shared_operand(
-    ("RmsNormBlockScaleGates", "RmsNormBlockOutput"), 1, _block_element_gates, _ELEMENT, BF16, 2,
-    ("The gates of bf16(r * f32(x) * f32(w)) that read only the scale r, once for the elements that share it.",
-     "bf16(r * f32(x) * f32(w)), one output word, from r's own gates rd (`RmsNormBlockScaleGates_v1`)."))
+RmsNormBlockScaleGates, RmsNormBlockElement = EW.shared_operand(
+    ("RmsNormBlockScaleGates", "RmsNormBlockElement"), 1, _block_element_gates, _ELEMENT, BF16, 2,
+    ("The gates of bf16(scale * f32(x) * f32(weight)) that read only the scale, once for the elements that share it.",
+     "bf16(scale * f32(x) * f32(weight)), one output word, from the scale's own gates scaled (`RmsNormBlockScaleGates_v1`)."))
 RmsNormBlockScaleGates.build = own_gates(RmsNormBlockScaleGates)  # type: ignore[attr-defined]
-RmsNormBlockOutput.build = own_gates(RmsNormBlockOutput)  # type: ignore[attr-defined]
+RmsNormBlockElement.build = own_gates(RmsNormBlockElement)  # type: ignore[attr-defined]
 
 
 def _block_apply(B, S, x, w, r):
-    """G output words from the scale r: `RmsNormBlockScaleGates_v1` once, then a batch of `RmsNormBlockOutput_v1`."""
-    return B.batch(RmsNormBlockOutput, x, w, r, B.call(RmsNormBlockScaleGates, r), axes=(0, 0, None, None))
+    """width output words from the scale: `RmsNormBlockScaleGates_v1` once, then a batch of `RmsNormBlockElement_v1`."""
+    return B.batch(RmsNormBlockElement, x, w, r, B.call(RmsNormBlockScaleGates, r), axes=(0, 0, None, None))
 
 
-RmsNormBlockApply = CompositeDefinition("RmsNormBlockApply", 1, ("G",),
-                                        lambda S: ((("x", Array(S.G, BF16)), ("w", Array(S.G, BF16)), ("r", F32)), Array(S.G, BF16)),
+RmsNormBlockApply = CompositeDefinition("RmsNormBlockApply", 1, ("width",),
+                                        lambda S: ((("x", Array(S.width, BF16)), ("weight", Array(S.width, BF16)), ("scale", F32)), Array(S.width, BF16)),
                                         _block_apply, doc=_block_apply.__doc__, conformance="exact-model-tested")
 
 
@@ -604,9 +604,9 @@ def _block_scale(B, S, x, eps):
     """The row's scale: register k of every thread one row of a batch of `RmsNormRegisterSquares_v1` (k = 0, 1) or
     `RmsNormRegisterSquareAccumulate_v1` (+0 where masked), each warp's xor butterfly and the warp sums' as halving trees,
     then `RmsNormBlockScale_v1`."""
-    threads = WARP * S.WARPS
-    live = _live_registers(S.N, S.BLOCK, S.WARPS)
-    regs = _layout(S.BLOCK, threads)
+    threads = WARP * S.warps
+    live = _live_registers(S.width, S.block, S.warps)
+    regs = _layout(S.block, threads)
     step = regs[1][0] - regs[0][0]
 
     def register(k: int) -> Coll:
@@ -621,8 +621,8 @@ def _block_scale(B, S, x, eps):
             plus0 = plus0 or B.call(boolean_version(const(16, 0)))
             s = B.batch(RmsNormRegisterSquareAccumulate, plus0, s, axes=(None, 0))
     add = bit_ops(B).add
-    warps = [_halving_tree([s[t] for t in range(WARP * g, WARP * (g + 1))], add) for g in range(S.WARPS)]
-    return B.call(bind(RmsNormBlockScale, N=S.N), _halving_tree(warps, add), eps)
+    warps = [_halving_tree([s[t] for t in range(WARP * g, WARP * (g + 1))], add) for g in range(S.warps)]
+    return B.call(bind(RmsNormBlockScale, width=S.width), _halving_tree(warps, add), eps)
 
 
 def _halving_tree(vals: list, op):
@@ -637,9 +637,9 @@ def _halving_tree(vals: list, op):
 
 def _signature(S):
     _check(S)
-    row = Array(S.N, BF16)
-    ins = (("x", row), ("w", row), ("eps", F32))
-    if S.RESIDUAL == "none":
+    row = Array(S.width, BF16)
+    ins = (("x", row), ("weight", row), ("eps", F32))
+    if S.residual is None:
         return ins, row
     return ins + (("residual", row),), Tuple(row, row)
 
@@ -651,12 +651,12 @@ def _scale(B, S, x, eps, residual=None) -> tuple[Coll | None, Coll | None, Coll]
     routine, _unit = _check(S)
     if routine == "block":
         return None, None, _block_scale(B, S, x, eps)
-    lanes = bind(RmsNormLanes, N=S.N, REDUCTION=S.REDUCTION, BLOCK=S.BLOCK, WARPS=S.WARPS, RESIDUAL=S.RESIDUAL)
+    lanes = bind(RmsNormLanes, width=S.width, routine=S.routine, block=S.block, warps=S.warps, residual=S.residual)
     out = B.call(lanes, x) if residual is None else B.call(lanes, x, residual)
     T = _threads(S)
     partials, decodes, row = (out[0], out[1], x) if routine == "triton" else (out[2], out[1], out[0])
-    sums = B.call(bind(RmsNormWarps, T=T, SHUFFLE="down" if routine == "cuda" else "xor"), partials)
-    var = B.call(bind(RmsNormVariance, N=S.N, NW=-(-T // WARP), ROUTINE=routine), sums, eps)
+    sums = B.call(bind(RmsNormWarps, threads=T, shuffle="down" if routine == "cuda" else "xor"), partials)
+    var = B.call(bind(RmsNormVariance, width=S.width, warps=-(-T // WARP), routine=routine), sums, eps)
     if routine == "cuda":
         return row, decodes, B.call(MU.RsqrtApprox, var)
     rms = B.call(MU.MufuSqrtFtz, var)
@@ -664,19 +664,19 @@ def _scale(B, S, x, eps, residual=None) -> tuple[Coll | None, Coll | None, Coll]
 
 
 def _body(B, S, x, w, eps, residual=None):
-    """The row's scale (`_scale`), then `RmsNormOutputRow_v1` over the row and the decodes its lanes returned; a Triton block
+    """The row's scale (`_scale`), then `RmsNormRow_v1` over the row and the decodes its lanes returned; a Triton block
     kernel's `RmsNormBlockApply_v1` of the row."""
     row, decodes, scale = _scale(B, S, x, eps, residual)
     if row is None:
-        return B.call(bind(RmsNormBlockApply, G=S.N), x, w, scale)
-    y = _output_row_call(B, REDUCTIONS[S.REDUCTION][0], S.N, row, decodes, scale, w)
+        return B.call(bind(RmsNormBlockApply, width=S.width), x, w, scale)
+    y = _output_row_call(B, ROUTINES[S.routine][0], S.width, row, decodes, scale, w)
     return y if residual is None else tuple_of(y, row)
 
 
 def _scale_signature(S):
     _check(S)
-    row = Array(S.N, BF16)
-    return (("x", row), ("eps", F32)) + ((("residual", row),) if S.RESIDUAL == "add" else ()), F32
+    row = Array(S.width, BF16)
+    return (("x", row), ("eps", F32)) + ((("residual", row),) if S.residual == "add" else ()), F32
 
 
 def _scale_body(B, S, x, eps, residual=None):
@@ -684,9 +684,9 @@ def _scale_body(B, S, x, eps, residual=None):
     return _scale(B, S, x, eps, residual)[2]
 
 
-RmsNormScale = CompositeDefinition("RmsNormScale", 1, ("N", "REDUCTION", "BLOCK", "WARPS", "RESIDUAL"), _scale_signature,
+RmsNormScale = CompositeDefinition("RmsNormScale", 1, ("width", "routine", "block", "warps", "residual"), _scale_signature,
                                    _scale_body, doc=_scale_body.__doc__, conformance="exact-model-tested")
 
 
-RmsNorm = CompositeDefinition("RmsNorm", 1, ("N", "REDUCTION", "BLOCK", "WARPS", "RESIDUAL"), _signature, _body, doc=_body.__doc__,
+RmsNorm = CompositeDefinition("RmsNorm", 1, ("width", "routine", "block", "warps", "residual"), _signature, _body, doc=_body.__doc__,
                               conformance="exact-model-tested")
