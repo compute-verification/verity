@@ -1,4 +1,4 @@
 # Runs in flight for ideal/main
 
-- Jobs 4 (4x64x16) and 5 (1x200x2): both PASSED record and close, about 7 min each; `runs/72f2cc31fc/4/` and `/5/`.
-- **The node is mine, all eight cards, from now to about 10:00Z** (full GLM-5.3 at TP8). A one-card request sent in that window waits in the queue; I post here when cards are free.
+- Job 6 at `03ce3dd1be62`: RETURNED, `runs/03ce3dd1be/6/`. Record and close pass; replay diverges at step 0 rank 0 launch 2 (`weight_scale is not contiguous`, strides (1, 2624)).
+- **The node is mine, all eight cards, from now to about 12:30Z** (the cost measurement, which must run alone). A request sent in that window is submitted when it ends; I post here when cards are free.

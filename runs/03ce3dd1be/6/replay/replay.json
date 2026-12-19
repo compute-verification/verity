@@ -1,0 +1,65 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "epochs": [
+  {
+   "aligned": {
+    "aligned": 4,
+    "first_divergence": {
+     "aligned": 2,
+     "detail": "step 0 rank 0 launch 2: call 0 port ws: weight_scale is not contiguous (Storage(allocation=119, offset=0, shape=(2624, 12), strides=(1, 2624), dtype='int32'))",
+     "planned": 336,
+     "rank": 0,
+     "reason": "launch-diverged",
+     "replay_block": 0,
+     "step": 0,
+     "tokens": true
+    },
+    "planned": 669,
+    "ratio": 0.005979073243647235,
+    "rows": [
+     {
+      "aligned": 2,
+      "detail": "step 0 rank 0 launch 2: call 0 port ws: weight_scale is not contiguous (Storage(allocation=119, offset=0, shape=(2624, 12), strides=(1, 2624), dtype='int32'))",
+      "planned": 336,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 0,
+      "tokens": true
+     },
+     {
+      "aligned": 2,
+      "detail": "step 1 rank 0 launch 2: call 0 port ws: weight_scale is not contiguous (Storage(allocation=95, offset=0, shape=(2624, 12), strides=(1, 2624), dtype='int32'))",
+      "planned": 333,
+      "rank": 0,
+      "reason": "launch-diverged",
+      "replay_block": 0,
+      "step": 1,
+      "tokens": true
+     }
+    ],
+    "steps": 2,
+    "steps_tokens_equal": 2
+   },
+   "detail": "step 0 rank 0: step 0 rank 0 launch 2: call 0 port ws: weight_scale is not contiguous (Storage(allocation=119, offset=0, shape=(2624, 12), strides=(1, 2624), dtype='int32'))",
+   "epoch": 0,
+   "launches": "/users/daniel_reuter/verity-jobs/r20261219-094307-94cb-20261219T094323Z/result/runs/r20261219-094307-94cb/out/replay/launches/0.jsonl",
+   "materialize": [
+    {
+     "detail": null,
+     "name": "0",
+     "pass": true,
+     "ran": true,
+     "reason": null,
+     "seconds": 0.0
+    }
+   ],
+   "name": "1x8x2@1/256",
+   "pass": false,
+   "ran": true,
+   "reason": "launch-diverged",
+   "seconds": 62.4
+  }
+ ],
+ "store": "/scratch/daniel_reuter/verity-b300/ideal-cache/records/r20261219-094307-94cb/store"
+}
