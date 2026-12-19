@@ -26,8 +26,8 @@ GREEDY_BELOW = 1e-5
 UNRECORDED: Mapping[str, Any] = {
     "n": 1, "presence_penalty": 0.0, "frequency_penalty": 0.0, "repetition_penalty": 1.0, "min_tokens": 0,
     "logprobs": None, "prompt_logprobs": None, "logprob_token_ids": None, "structured_outputs": None,
-    "logit_bias": None, "allowed_token_ids": None, "bad_words": None, "extra_args": None,
-    "thinking_token_budget": None}
+    "logit_bias": None, "allowed_token_ids": None, "extra_args": None, "thinking_token_budget": None,
+    "bad_words": []}  # `SamplingParams.__post_init__` makes an unset bad_words []
 KV_CACHE_DTYPE: Mapping[KvFormat, str] = {"bf16": "bfloat16", "fp8": "fp8"}
 
 

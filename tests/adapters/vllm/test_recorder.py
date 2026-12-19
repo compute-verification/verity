@@ -211,6 +211,16 @@ def test_a_request_that_sets_an_unrecorded_sampling_parameter_is_refused(tmp_pat
         s.add(s, request("a", [1], repetition_penalty=1.1))
 
 
+def test_a_request_with_no_bad_words_is_recorded_as_vllm_normalises_it(tmp_path: Path) -> None:
+    """vLLM's `SamplingParams.__post_init__` turns an unset ``bad_words`` into ``[]``, so every request the engine core
+    is given has a list there."""
+    _, _, trace = epoch(tmp_path)
+    s = Scheduler(trace)
+    s.add(s, request("a", [1], bad_words=[]))
+    with pytest.raises(Refused, match="sampling-unrecorded: request b sets bad_words"):
+        s.add(s, request("b", [1], bad_words=["x"]))
+
+
 def test_rows_outside_the_model_runners_order_are_refused(tmp_path: Path) -> None:
     _, _, trace = epoch(tmp_path)
     s = Scheduler(trace)
