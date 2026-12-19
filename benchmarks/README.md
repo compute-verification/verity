@@ -11,7 +11,6 @@
 | `dsa_topk/` | proofs | the DSA indexer's top-k as a function of its logits: determinism and cost | `verity bench dsa_topk` |
 | `recording_overhead/` | vllm | the vLLM adapter on a supported configuration: what recording costs over plain vLLM, the launches its replay aligns, the reads Verity's circuit form cannot state | `verity bench recording_overhead` |
 | `next/` | vllm | the one interface (`bench.py`): `serving`, what an arm of Verity costs vLLM's serving; `profile`, what an honest epoch's Program looks like to Verity: each block's unregistered input by kind, its description and what crosses blocks | `verity bench serving`, `verity bench profile` |
-| `vllm_encoded/` | — | Llama-3.1-8B in vLLM with weights and KV cache as codec words, receipted by PoUB | `stack.sh` |
 | `slowdown/` | training | the min-cut bound, the physical model and the registry the training and inference-only benchmarks price a policy with | its modules |
 | `../calibration/training/` | training | a training step's matrix products and circuit size beside its slowdown trace | `verity calibrate training` |
 | `kernels/` | kernels | the served path's exact kernels and the ship frame every build sources | each script's header |
@@ -44,8 +43,6 @@
 | `poub_session/` | — | PoUB's session harness: verifier and prover over TCP, end to end | `verity bench poub_session` |
 | `memory/` | memory-accounting | the memory audit's number: the share of a node's read rate left uncertified | `verity bench memory` |
 | `kv_filler/` | — | the filler top-up beside vLLM serving, and its cost to inference | `bench.py` |
-| `word_codec/` | — | the store's Sloth codecs: reference, CUDA kernel and benchmark | `verity bench word_codec` |
-| `codec_tensor/` | — | PoUB's receipts and tree on the GPU, and the tensor-core wide-word codec | `verity bench codec_tensor` |
 | `../calibration/rate_squaring/` | memory-accounting | squaring rates modulo the codec's primes on the GPU and host IFMA | `verity calibrate rate_squaring` |
 | `ppl/` | compute-accounting | the perplexity an intervention on served matmuls or attention costs | `verity bench ppl` |
 | `../calibration/f32_exhaustive/` | — | correctly rounded f32 primitives against MPFR on all 2^32 words | `verity calibrate f32_exhaustive` |

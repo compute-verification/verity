@@ -69,10 +69,7 @@ inputs = [
     "adapters/torch/verity_torch/pouw/pearl_c/whole.py",
     "adapters/torch/verity_torch/pouw/pearl_c/whole_calls.py",
     "verity/protocols/accounting/compute/pouw/prover/kernels/pouw_cuda",
-    "benchmarks/vllm_encoded/bench_arm.py",
-    "benchmarks/vllm_encoded/step_spans.py",
     "verity/protocols/accounting/memory/poub/prover/word_codec/paged.cu",
-    "benchmarks/codec_tensor/wt.cu",
     "verity/protocols/accounting/memory/poub/prover/codec_tensor/reader.cu",
     "benchmarks/kv_filler/topup.cu",
     # a direct point's command must pass a slot-only node's launcher rule (research's slot_only.through_slot), which a

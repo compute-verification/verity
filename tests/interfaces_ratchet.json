@@ -69,7 +69,6 @@
   "verity/site/device.py": 1
  },
  "scheme_package_imports": {
-  "benchmarks/codec_tensor/wide.py": 2,
   "benchmarks/datacenter/datacenter/memory.py": 1,
   "benchmarks/memory/run.py": 2,
   "benchmarks/numerical/python/verity_numerical/bench/unit_costs.py": 1,
@@ -107,10 +106,6 @@
   "benchmarks/pouw/served_zk/served_commit_run.py": 1,
   "benchmarks/pouw/served_zk/statement_torch.py": 1,
   "benchmarks/verifier_cost/ledger_replay/replays.py": 1,
-  "benchmarks/vllm_encoded/paged_gate.py": 2,
-  "benchmarks/vllm_encoded/rekey_gate.py": 2,
-  "benchmarks/word_codec/codec.py": 2,
-  "benchmarks/word_codec/wide.py": 1,
   "calibration/attester_timing/parties.py": 2,
   "calibration/pouw/theory/cpw_floor.py": 1,
   "calibration/pouw/theory/fold_min.py": 1,

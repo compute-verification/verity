@@ -38,9 +38,6 @@ ALLOWED = {
     "benchmarks/pouw/harness/torch_baselines.py":
         "compute-accounting: the FP8 GEMMs vLLM serves with (cutlass_scaled_mm, DeepGEMM, fp8_utils) as Pearl-C's baselines",
     # served arms that replace a layer's kernels inside a stock engine
-    **dict.fromkeys(("benchmarks/vllm_encoded/kernels.py", "benchmarks/vllm_encoded/stack.py"),
-                    "memory-accounting: the encoded-weights stack inside vLLM, its linears, attention and KV append in "
-                    "place of vLLM's"),
     # vLLM general plugins and the engine-core internals they patch
     "benchmarks/dsa_topk/stress.py": "proofs: the stress of the canonical DSA top-k (adapters/vllm/serving_kernels) "
                                       "against vLLM's own selectors",

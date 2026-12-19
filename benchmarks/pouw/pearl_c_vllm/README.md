@@ -49,5 +49,5 @@ by where they go (its `seconds`); `report.json` names the tiles opened and the m
 the run is accepted with every run inside it, and `Device.statement` gives the same bytes on the CPU test's epoch as the
 device it replaces. The target: the run after serving takes no longer than the serve (`report.json`'s `served`).
 
-`flashinfer_env.sh` is sourced by `setup`, `window` and `served_profile`, and by `benchmarks/vllm_encoded/stack.sh`;
+`flashinfer_env.sh` is sourced by `setup`, `window` and `served_profile`;
 it is not a job.
