@@ -43,7 +43,8 @@ the reservation.
   200 lines of `plain.log` and `recording.log`, plus Slurm's `out.txt` and `err.txt`, as `runs/82a7f8e1d5/` on
   `cursor/ideal-runs`. Leave `advice/` and `ties/` out.
 - Open questions 2 to 8 below are answered by your ANSWERS.md; ignore them. Question 1 is what this run answers.
-- Do not run the eight-card or full-model commands yet; each will be its own request.
+- The eight-card and full-model commands below follow without a new request when the rung before passes: see
+  `WHILE-YOU-WAIT.md`, section 1. Post each rung under `runs/<commit 10 hex>/<rung>/`.
 
 Everything below is the brief.
 
