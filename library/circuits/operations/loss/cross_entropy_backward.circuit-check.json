@@ -1,0 +1,12 @@
+{
+ "definitions": {
+  "CrossEntropyElementBackward_v1": {
+   "and": 17499,
+   "type": "db3f488f548c29ebdd1c9878e9a4d066b6d48d22e0fc6d9077e7d4600a8a4639bcc04fa0d7e911bd962c944037883cd4dc1c457b91d4fd5563f9e701424a8906"
+  },
+  "CrossEntropyTargets_v1{width=12288}": {
+   "and": 1744,
+   "type": "425bed86b8341f9201aa743171234395730625d3e4a5ddd2b33f267e51ff8203237aa3ab94b96667f7d9eec2f503f264b9a2afa93ba3ee9ccb6e38849f7d4b88"
+  }
+ }
+}
