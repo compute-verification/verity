@@ -53,11 +53,13 @@ class Guard:
 @dataclass(frozen=True)
 class Measured:
     """What `Benchmark.measure` returns: each number's samples, one a repetition; the guard; and the SHA-512 of each
-    GPU binary the measured run loaded (`digests`)."""
+    GPU binary the measured run loaded (`digests`); and the identity of the input dataset it read (`workload.py`), or
+    "" where it read none."""
 
     samples: Mapping[str, Sequence[float]]
     guard: Guard
     binaries: Mapping[str, str]
+    dataset: str = ""
 
 
 @dataclass(frozen=True)
@@ -107,6 +109,7 @@ class Result:
     binaries: Mapping[str, str]
     guard: Guard
     numbers: tuple[Value, ...]
+    dataset: str = ""
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=1, sort_keys=True) + "\n"
@@ -177,7 +180,8 @@ def run(name: str, benchmark: Benchmark, configuration: str, parameters: Mapping
     held = measured.guard.held
     sha, dirty = commit()
     result = Result(name, configuration, chosen, sha, dirty, machine(), dict(measured.binaries), measured.guard,
-                    tuple(value(n, measured.samples[n.name]) for n in benchmark.numbers) if held else ())
+                    tuple(value(n, measured.samples[n.name]) for n in benchmark.numbers) if held else (),
+                    measured.dataset)
     (out / "result.json").write_text(result.to_json())
     return result
 
