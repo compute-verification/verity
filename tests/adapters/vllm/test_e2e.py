@@ -49,7 +49,7 @@ from verity_vllm.recorder.hooks import HookSite
 from verity_vllm.recorder import arming
 from verity_vllm.recorder.arming import BATCH_INVARIANT
 from verity_vllm.replay.align import Observed, Storage
-from verity_vllm.replay.engine import Engine
+from verity_vllm.replay.engine import REPLAY, Engine, arguments
 from verity_vllm.replay.values import Moment
 from verity_vllm.store import Layout
 
@@ -1084,7 +1084,7 @@ def test_a_second_engine_under_a_build_other_than_the_headers_is_refused(tmp_pat
     served = Header(configuration=c.name, vllm="f" * 40, libraries={}, devices=(), mode=c.mode,
                     kv_cache_dtype=c.kv_cache_dtype, drafting=None, capture_sizes=(), engine={}, environment={}, pins=())
     with pytest.raises(Refused, match="build-mismatch"):
-        Engine(served, c, extensions(True))
+        Engine(served, c, extensions(True), checkpoint=tmp_path / "checkpoint")
 
 
 # ---- the second engine through the build's API ----------------------------------------------------------------------
@@ -1146,13 +1146,16 @@ class ReplayApi(ToyApi):
 
     def __init__(self, kv: Sequence[torch.Tensor]) -> None:
         self.kv_buffers = kv
+        self.built: dict[str, Any] = {}
         self.llm: Llm | None = None
         self.disarm: Callable[[], None] | None = None
 
     def arguments(self, configuration: Configuration) -> dict[str, Any]:
-        return dict(configuration.engine)
+        return {**configuration.engine, "model": configuration.checkpoint.repo,
+                "revision": configuration.checkpoint.revision}
 
     def engine(self, arguments: Mapping[str, Any]) -> Any:
+        self.built = dict(arguments)
         self.disarm = arming.replay(os.environ)         # vLLM loads its plugins in a process before it builds anything
         self.llm = Llm(self.kv_buffers)
         return self.llm
@@ -1199,6 +1202,7 @@ class Replayed:
     configuration: Configuration
     extensions: Extensions
     api: ReplayApi
+    checkpoint: Path
     layout: Layout
     header: Header
     boundaries: dict[int, Boundary]
@@ -1206,7 +1210,7 @@ class Replayed:
     steps: dict[int, Step]
 
     def engine(self) -> Engine:
-        return Engine(self.header, self.configuration, self.extensions)
+        return Engine(self.header, self.configuration, self.extensions, checkpoint=self.checkpoint)
 
 
 def replayed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kv_bytes: int | None = None) -> Replayed:
@@ -1226,7 +1230,7 @@ def replayed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kv_bytes: int | No
     monkeypatch.setattr(C, "CARDS", tmp_path / "cards")
     monkeypatch.setenv(arming.REPLAY, json.dumps({"configuration": "toy", "extensions": f"{__name__}:REPLAYING"}))
     return Replayed(configuration=read("toy", tmp_path / "supported.toml", tmp_path / "cards"), extensions=x, api=api,
-                    layout=r.epoch.layout, header=header,
+                    checkpoint=tmp_path / "checkpoint", layout=r.epoch.layout, header=header,
                     boundaries={x.boundary: x for x in records if isinstance(x, Boundary)},
                     arrivals={x.request: x for x in records if isinstance(x, Arrive)},
                     steps={x.step: x for x in records if isinstance(x, Step)})
@@ -1236,9 +1240,12 @@ def test_the_second_engine_reruns_sampled_steps_and_hands_on_their_launches(tmp_
                                                                            monkeypatch: pytest.MonkeyPatch) -> None:
     """Through the build's API: restored at boundary 1 with request 1 waiting, added with its stored prompt and sampling
     values, steps 2 and 3 run as served, each launched at its served size and its one launch observed, its kept
-    moments read back."""
+    moments read back. vLLM is built from the arguments serving is (`arguments`): the checkpoint's directory, its
+    repository's revision beside it."""
     p = replayed(tmp_path, monkeypatch)
     engine = p.engine()
+    assert p.api.built == {**arguments(p.configuration, p.api, p.checkpoint), **REPLAY}
+    assert (p.api.built["model"], p.api.built["revision"]) == (str(p.checkpoint), p.configuration.checkpoint.revision)
     engine.restore(p.layout, p.boundaries[1], (p.arrivals[1],))
     assert p.api.llm is not None
     llm = p.api.llm
@@ -1278,7 +1285,7 @@ def test_a_pin_the_header_states_that_does_not_arm_in_the_replay_is_refused(tmp_
                                                                            monkeypatch: pytest.MonkeyPatch) -> None:
     p = replayed(tmp_path, monkeypatch)
     with pytest.raises(Refused) as e:
-        Engine(replace(p.header, pins=("topp-splits",)), p.configuration, p.extensions)
+        Engine(replace(p.header, pins=("topp-splits",)), p.configuration, p.extensions, checkpoint=p.checkpoint)
     assert e.value.reason == "pin-missing" and "rank 0: topp-splits not armed" in e.value.detail
 
 

@@ -50,5 +50,12 @@ CANONICAL_DSA_TOPK = Pin(
         "score going to the smaller index: the canonical selectors the configuration's build names replace vLLM's, "
         "whose rows past top-k keys are placed by shared-memory atomics")
 
-PINS: tuple[Pin, ...] = (TOPP_SPLITS, CAPTURED_KV_WRITES, NCCL_ALGORITHM, CANONICAL_DSA_TOPK)
+DEVICE_STAGED_INPUTS = Pin(
+    name="device-staged-inputs", roles=("uva-buffer", "uva-buffer-pool"), environment=(),
+    wrappers=f"{_ARM}device_staged_inputs",
+    why="the device reads every input the model runner stages from a device copy of the pinned host buffer, made by "
+        "DMA when vLLM stages it, never through a device view of host memory, which a confidential-computing device "
+        "can read stale")
+
+PINS: tuple[Pin, ...] = (TOPP_SPLITS, CAPTURED_KV_WRITES, NCCL_ALGORITHM, CANONICAL_DSA_TOPK, DEVICE_STAGED_INPUTS)
 """Every engine pin: a kernel names one of these, and the header states the armed ones by name."""
