@@ -13,16 +13,16 @@ def _boolean_roots() -> list[Any]:
     def triton(**s):
         return bind(X.ExpertMatmul, routine="triton", quantization=None, **s)
 
-    bf16 = dict(format="bf16", dot=BG.HopperBF16WgmmaDot16, group_size=None, k_tile=None, swap_operands=None)
-    e4m3 = dict(experts=None, n=1, format="e4m3")
-    trtllm = dict(experts=None, k=128, format="e4m3", routine="trtllm", routed_weight=False, dot=None, group_size=128, k_tile=None, swap_operands=None)
-    chunk = dict(experts=3, k=64, k_tile=32, dot=BG.HopperE4m3MmaV2Dot32, first=False)
+    bf16 = dict(format="bf16", step=BG.HopperBF16WgmmaDot16, group_size=None, depth_tile=None, swap_operands=None)
+    e4m3 = dict(experts=None, width=1, format="e4m3")
+    trtllm = dict(experts=None, depth=128, format="e4m3", routine="trtllm", routed_weight=False, step=None, group_size=128, depth_tile=None, swap_operands=None)
+    chunk = dict(experts=3, depth=64, depth_tile=32, step=BG.HopperE4m3MmaV2Dot32, first=False)
     return [
-        triton(experts=2, k=16, n=2, routed_weight=False, **bf16),
-        triton(experts=2, k=16, n=2, routed_weight=True, **bf16),
-        triton(k=64, routed_weight=False, dot=BG.BlackwellE4m3QmmaDot32, group_size=32, k_tile=32, swap_operands=False, **e4m3),
-        triton(k=64, routed_weight=False, dot=BG.HopperE4m3MmaV2Dot32, group_size=32, k_tile=32, swap_operands=False, **e4m3),
-        triton(k=128, routed_weight=True, dot=BG.HopperE4m3MmaV2Dot32, group_size=128, k_tile=128, swap_operands=True, **e4m3),
+        triton(experts=2, depth=16, width=2, routed_weight=False, **bf16),
+        triton(experts=2, depth=16, width=2, routed_weight=True, **bf16),
+        triton(depth=64, routed_weight=False, step=BG.BlackwellE4m3QmmaDot32, group_size=32, depth_tile=32, swap_operands=False, **e4m3),
+        triton(depth=64, routed_weight=False, step=BG.HopperE4m3MmaV2Dot32, group_size=32, depth_tile=32, swap_operands=False, **e4m3),
+        triton(depth=128, routed_weight=True, step=BG.HopperE4m3MmaV2Dot32, group_size=128, depth_tile=128, swap_operands=True, **e4m3),
         bind(X.ExpertMatmulTile, group_size=32, swap_operands=False, last=False, **chunk),
         bind(X.ExpertMatmulTile, group_size=64, swap_operands=True, last=True, **chunk),
         bind(X.ExpertMatmulElement, **trtllm),

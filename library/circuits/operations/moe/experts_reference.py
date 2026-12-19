@@ -68,17 +68,17 @@ def _gather(stack: np.ndarray, expert: np.ndarray, fmt: str) -> np.ndarray:
 
 
 def _triton_e4m3(S, x, x_scale, weight, weight_scale):
-    k_step, step = STEPS[S["dot"]]
+    k_step, step = STEPS[S["step"]]
     o = _ops()
     P, N, K = weight.shape
     rows = np.arange(N) // S["group_size"]
     acc = np.zeros((P, N), dtype=np.uint32)
-    for t in range(K // S["k_tile"]):
+    for t in range(K // S["depth_tile"]):
         d = np.zeros((P, N), dtype=np.uint32)
-        for st in range(S["k_tile"] // k_step):
-            lo = t * S["k_tile"] + k_step * st
+        for st in range(S["depth_tile"] // k_step):
+            lo = t * S["depth_tile"] + k_step * st
             d = step(d, x[:, None, lo:lo + k_step], weight[:, :, lo:lo + k_step])
-        kb = t * S["k_tile"] // S["group_size"]
+        kb = t * S["depth_tile"] // S["group_size"]
         a, b = np.broadcast_to(x_scale[:, kb, None], (P, N)), weight_scale[:, rows, kb]
         first, second = (b, a) if S["swap_operands"] else (a, b)
         acc = o["fma"](o["mul"](d, first), second, acc)
@@ -140,7 +140,7 @@ def experts(S: dict, *ports: np.ndarray):
         acc = _trtllm(S, x, x_scale, weight, weight_scale)
         return quantize_groups(acc) if S["quantization"] else satfinite(acc)
     if S["format"] == "bf16":
-        k_step, step = STEPS[S["dot"]]
+        k_step, step = STEPS[S["step"]]
         acc = np.zeros(weight.shape[:2], dtype=np.uint32)
         for lo in range(0, weight.shape[2], k_step):
             acc = step(acc, x[:, None, lo:lo + k_step], weight[:, :, lo:lo + k_step])
