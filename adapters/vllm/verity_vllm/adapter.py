@@ -1,5 +1,5 @@
 """The adapter's interface with Core: what is registered, and each epoch's advice, circuit and block values; and how much
-of an epoch's plans the replay aligns and Core's circuit form states."""
+of an epoch's plans the replay aligns and the proof backend's precheck accepts."""
 
 from __future__ import annotations
 
@@ -12,10 +12,11 @@ from pathlib import Path
 
 import numpy as np
 
-from verity.commitments.periods.interface import Circuit
+from verity.circuits.program import Program
 
 from .advice import Close, Header, parse
-from .compiler.circuit import Expressible, Instance, ReplayBlock
+from .compiler.circuit import Application, Emitted, Prechecked, ReplayBlock
+from .compiler.circuit import size as circuit_size
 from .compiler.epoch import Compiler, digest
 from .compiler.plan import CallId, StepPlan
 from .configuration import Configuration
@@ -27,10 +28,10 @@ from .recorder.boundary import INDEX, read_boundary, read_rows
 from .recorder.arming import cover
 from .replay.align import Observed, align, aligning
 from .replay.engine import SecondEngine
-from .replay.values import Values, emitted, instance_values, keep
+from .replay.values import Values, application_values, emitted, keep
 from .store import Layout
 
-Block = ReplayBlock | Instance
+Block = ReplayBlock | Application
 WORD_DTYPE = np.dtype("<u4")
 
 
@@ -44,7 +45,7 @@ class RegistrationInputs:
     regions: tuple[Region, ...]
 
 
-SecondEngineFactory = Callable[[Header, Configuration, Extensions], SecondEngine]
+SecondEngineFactory = Callable[[Header, Configuration, Path, Extensions], SecondEngine]
 
 
 class Adapter:
@@ -53,7 +54,7 @@ class Adapter:
     ``second_engine`` builds the engine that replays a block from the served engine's header. ``models`` are the
     model's ranks. Refused here, before serving, for a build with no vLLM API, a model the configuration does not
     describe, an operation no kernel of the configuration computes, or a pin its kernels name that serving cannot arm.
-    A step whose shape or schedule a kernel or the circuit's form refuses is known only once served, and is refused by
+    A step whose shape or schedule a kernel or the plan refuses is known only once served, and is refused by
     `Epoch.end_epoch`."""
 
     models: tuple[Model, ...]
@@ -67,7 +68,7 @@ class Adapter:
             raise Refused("model-undescribed", f"{checkpoint}: {e}") from e
         self._configuration, self._store = configuration, store
         self._second_engine: Callable[[Header], SecondEngine] = \
-            lambda header: second_engine(header, configuration, extensions)
+            lambda header: second_engine(header, configuration, checkpoint, extensions)
         self._advice_bits = advice_bits
         self._dispatch = extensions.resolve(configuration, config_json)
         self.models = self._dispatch.models
@@ -106,23 +107,29 @@ class Epoch:
                  second_engine: Callable[[Header], SecondEngine]) -> None:
         self.layout, self.advice, self._following = layout, layout.advice, following
         self._configuration, self._compiler, self._second_engine = configuration, compiler, second_engine
-        self._circuit: Circuit | None = None
+        self._circuit: Emitted | None = None
+        self._refused: Refused | None = None
         self._second: SecondEngine | None = None
         self._released = False
         self.closed = False
 
     @property
-    def circuit(self) -> Circuit:
-        """Refused ``epoch-open`` before `end_epoch` returns."""
+    def circuit(self) -> Program:
+        """The epoch's Program, built on first read (its Boolean map builds every Definition it reaches). Refused
+        ``epoch-open`` before `end_epoch` returns."""
+        return self._closed.program
+
+    @property
+    def _closed(self) -> Emitted:
         if self._circuit is None:
             raise Refused("epoch-open", f"epoch {self.layout.directory} has not ended")
         return self._circuit
 
     @property
     def blocks(self) -> tuple[Block, ...]:
-        """The circuit's blocks: its replay blocks, then its units in the circuit's order. Refused ``epoch-open`` before
-        `end_epoch` returns."""
-        self.circuit  # noqa: B018 -- refuses before end_epoch
+        """The circuit's blocks: its replay blocks, then its applications in the root's order. Refused ``epoch-open``
+        before `end_epoch` returns."""
+        self._closed  # noqa: B018 -- refuses before end_epoch
         return self._compiler.blocks
 
     def end_epoch(self) -> None:
@@ -130,9 +137,11 @@ class Epoch:
         held to the configuration first (`Compiler.feed`). Serving releases the epoch only once the following epoch's
         boundary 0 is written (`Layout`). Refused ``epoch-open`` while serving has not opened or not yet closed the
         epoch (it closes at its next step; call again), ``values-unavailable`` where it ended without a close or without the
-        following boundary 0."""
+        following boundary 0. A refusal of the advice or its circuit is final: a later call repeats it."""
         if self._circuit is not None:
             return
+        if self._refused is not None:
+            raise self._refused
         if not self.advice.exists():
             raise Refused("epoch-open", f"epoch {self.layout.directory}: serving has not opened it")
         self.layout.stop.touch()
@@ -149,22 +158,26 @@ class Epoch:
             raise Refused("values-unavailable", f"epoch {self.layout.directory}: serving ended without a close")
         if not (self._following.boundary(0) / INDEX).exists():
             raise Refused("values-unavailable", f"epoch {self._following.directory}: serving ended without its boundary 0")
-        for record in records:
-            self._compiler.feed(record)
-        self._circuit = self._compiler.circuit()
+        try:
+            for record in records:
+                self._compiler.feed(record)
+            self._circuit = self._compiler.emitted()
+        except Refused as e:
+            self._refused = e
+            raise
 
     def materialize_io(self, blocks: Iterable[Block]) -> dict[Block, tuple[Values, Values]]:
-        """Each of ``blocks`` with its input and output values: a replay block's from the store, an instance's from a
+        """Each of ``blocks`` with its input and output values: a replay block's from the store, an application's from a
         replay of its replay block. Refused ``values-unavailable`` naming every block it cannot supply, rather than leave one
         out."""
-        self.circuit  # noqa: B018 -- refuses before end_epoch
+        self._closed  # noqa: B018 -- refuses before end_epoch
         out: dict[Block, tuple[Values, Values]] = {}
         why: dict[Block, str] = {}
-        replays: dict[int, list[Instance]] = defaultdict(list)
+        replays: dict[int, list[Application]] = defaultdict(list)
         for block in dict.fromkeys(blocks):
             if self._released:
                 why[block] = "the epoch's values are released"
-            elif isinstance(block, Instance):
+            elif isinstance(block, Application):
                 replays[block.replay_block].append(block)
             else:
                 try:
@@ -187,7 +200,7 @@ class Epoch:
     def release_values(self) -> None:
         """Delete the epoch's values and replays; the advice and the circuit stay. Refused ``values-unreleased`` where the
         store does not delete them."""
-        self.circuit  # noqa: B018 -- refuses before end_epoch
+        self._closed  # noqa: B018 -- refuses before end_epoch
         self._released = True
         if self._second is not None:
             self._second.close()
@@ -200,7 +213,7 @@ class Epoch:
                 raise Refused("values-unreleased", f"{path}: {e}") from e
 
     def _stored(self, block: ReplayBlock) -> tuple[Values, Values]:
-        if not self._compiler.held(block):
+        if self._compiler.held(block) is None:
             raise Refused("values-unavailable", "not a replay block of this epoch's circuit")
         opening = self._compiler.opening(block.boundary)
         closing, requests = opening.closing, opening.requests
@@ -211,26 +224,27 @@ class Epoch:
         outputs = {**after, **{f"emitted/{r}": self._emitted(r, block.steps) for r in requests}}
         return inputs, outputs
 
-    def _replay(self, k: int, instances: Sequence[Instance], why: dict[Block, str]) -> dict[Block, tuple[Values, Values]]:
+    def _replay(self, k: int, asked: Sequence[Application], why: dict[Block, str]) -> dict[Block, tuple[Values, Values]]:
         block = self._compiler.replay_block(k)
-        steps: dict[int, list[Instance]] = defaultdict(list)
-        for i in instances:
+        steps: dict[int, list[tuple[Application, Application]]] = defaultdict(list)
+        for i in asked:
             try:
-                if i.step not in block.steps or not self._compiler.held(i):
-                    raise Refused("values-unavailable", "not a unit of this epoch's circuit")
-                steps[i.step].append(i)
+                held = self._compiler.held(i)
+                if not isinstance(held, Application) or held.call.step not in block.steps:
+                    raise Refused("values-unavailable", "not an application of this epoch's circuit")
+                steps[held.call.step].append((i, held))
             except Refused as e:
                 why[i] = str(e)
         if not steps:
             return {}
-        asked = {s: [CallId(step=s, rank=i.rank, launch=i.launch, call=i.call) for i in at] for s, at in steps.items()}
+        calls = {s: [held.call for _, held in at] for s, at in steps.items()}
         out: dict[Block, tuple[Values, Values]] = {}
-        for plan, seen, engine in _replaying(self, block, range(block.steps.start, max(steps) + 1), asked):
+        for plan, seen, engine in _replaying(self, block, range(block.steps.start, max(steps) + 1), calls):
             alignments = [align(plan, rank, seen[rank], engine) for rank in range(len(seen))]
             if (diverged := _tokens(self, plan, engine)) is not None:
                 raise Refused("replay-diverged", diverged)
-            for i in steps.get(plan.step, ()):
-                out[i] = instance_values(i, plan, alignments[i.rank], engine)
+            for i, held in steps.get(plan.step, ()):
+                out[i] = application_values(held, plan, alignments[held.call.rank], engine)
         return out
 
     def _kv(self, layout: Layout, boundary: int) -> dict[str, np.ndarray]:
@@ -314,10 +328,17 @@ def aligned(epoch: Epoch) -> tuple[Aligned, ...]:
     return tuple(out)
 
 
-def expressible(epoch: Epoch) -> Expressible:
-    """How much of ``epoch``'s circuit Core's form states, counted where `Epoch.end_epoch` refuses
-    ``wiring-inexpressible``. Refused ``epoch-open`` before serving closed the epoch."""
-    return epoch._compiler.expressible()
+def prechecked(epoch: Epoch) -> Prechecked:
+    """``epoch``'s calls whose template the proof backend's precheck accepts, from the plans alone: where the circuit is
+    refused too. Refused ``epoch-open`` before serving closed the epoch."""
+    return epoch._compiler.prechecked()
+
+
+def size(epoch: Epoch) -> tuple[int, int]:
+    """``epoch``'s Program description: the nodes of the program function and of the composites the adapter states,
+    and the bytes of their canonical entries (`compiler.circuit.size`). Refused ``epoch-open`` before `end_epoch`
+    returns."""
+    return circuit_size(epoch._closed)
 
 
 def _row(block: ReplayBlock, step: int, rank: int, planned: int, n: int, diverged: Refused | None,
@@ -358,4 +379,4 @@ def _tokens(epoch: Epoch, plan: StepPlan, engine: SecondEngine) -> str | None:
 def _name(block: Block) -> str:
     if isinstance(block, ReplayBlock):
         return f"replay block {block.boundary}"
-    return f"{block.template} unit {block.unit} (step {block.step}, rank {block.rank})"
+    return f"{block.definition} at {block.path}"

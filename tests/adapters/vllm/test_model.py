@@ -12,13 +12,19 @@ from typing import Any
 
 import pytest
 
-from verity_vllm.configuration import Checkpoint
+from verity_vllm.configuration import Checkpoint, Hub
 from verity_vllm.errors import Refused
 from verity_vllm.model.architectures import ARCHITECTURES
 from verity_vllm.model.describe import MoE, Model, SparseMLA, describe
 from verity_vllm.kernels.single_launch import UE8M0_ROWS
 from verity_vllm.compiler.programs import BLOCKS
 from verity_vllm.model.weights import F32_BLOCKS, ScaleLayout, parameter, regions
+
+
+def pinned(data: bytes) -> Checkpoint:
+    """A hub checkpoint whose config.json is ``data``."""
+    return Checkpoint(config_sha512=hashlib.sha512(data).hexdigest(), source=Hub(repo="r", revision="0" * 40))
+
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 BLOCK_REGIONS = {kind: b.regions for kind, b in BLOCKS.items()}
@@ -35,7 +41,7 @@ def config(name: str) -> bytes:
 
 def at(name: str, world: int, rank: int, data: bytes | None = None) -> Model:
     data = config(name) if data is None else data
-    return describe(data, Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(data).hexdigest()), world, rank, ARCHITECTURES, DESCRIBERS)
+    return describe(data, pinned(data), world, rank, ARCHITECTURES, DESCRIBERS)
 
 
 def words(m: Model) -> dict[str, Any]:
@@ -172,7 +178,7 @@ def test_refusals_name_what_is_refused(name: str, data: bytes | None, world: int
 
 def test_only_the_checkpoints_config_describes() -> None:
     """A config.json whose digest is not the checkpoint's is refused before it is read."""
-    pin = Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(b"other").hexdigest())
+    pin = pinned(b"other")
     with pytest.raises(Refused) as e:
         describe(config("LLAMA32_1B.config.json"), pin, 1, 0, ARCHITECTURES, DESCRIBERS)
     assert e.value.reason == "model-undescribed"

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 from ..advice import Device, Sampling
@@ -133,9 +134,9 @@ class VllmApi(Protocol):
         """In a worker: each layer's KV cache view and the buffer's blocks."""
         ...
 
-    def arguments(self, configuration: Configuration) -> dict[str, Any]:
-        """vLLM's engine arguments for ``configuration``, without its capture sizes. Refused
-        ``configuration-malformed`` for an engine setting vLLM has no argument for."""
+    def arguments(self, configuration: Configuration, checkpoint: Path) -> dict[str, Any]:
+        """vLLM's engine arguments for ``configuration`` from the checkpoint in ``checkpoint``, without its capture sizes.
+        Refused ``configuration-malformed`` for an engine setting vLLM has no argument for."""
         ...
 
     def engine(self, arguments: Mapping[str, Any]) -> Any:

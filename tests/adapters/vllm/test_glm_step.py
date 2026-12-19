@@ -1,0 +1,98 @@
+"""One planned step of the seven-layer GLM-5.3 on one card: one request's verified token and five drafts at position
+4096, launched at eight tokens, read against the state before the epoch; each port read back through the Program's gate
+layout (`test_circuit.Wiring`)."""
+
+from __future__ import annotations
+
+import dataclasses
+from pathlib import Path
+
+import pytest
+
+from test_circuit import Run, port
+from verity_vllm import advice as A
+from verity_vllm.compiler import circuit as C
+from verity_vllm.compiler.plan import EMPTY, Carry, Constant, plan_step
+from verity_vllm.configuration import load
+from verity_vllm.extensions import DEFAULT
+
+START, ROWS, LAUNCH, PROMPT, KEYS = 4096, 6, 8, 64, 4097
+CONFIG = Path(__file__).parent / "fixtures/configs/GLM53-7l-tp1.config.json"
+
+
+def emitted(start: int) -> C.Emitted:
+    c = dataclasses.replace(load("glm53-7l-fp8-b300-tp1-mtp5"), capture_sizes=())
+    requests = {0: A.Arrive(request=0, before_step=0, prompt_tokens=PROMPT, sampling=A.Sampling.GREEDY, seed=None)}
+    record = A.Step(step=0, spans=(A.Span(request=0, start=start, length=ROWS),), cached={}, preempted=(),
+                    launch_tokens=LAUNCH, accepted={0: 3})
+    tokens = {(0, 0): {q: Constant(words=(0,), bits=32) for q in range(start, start + ROWS)}}
+    dispatch = DEFAULT.resolve(c, CONFIG.read_bytes())
+    plan = plan_step(dispatch, requests, record, 0, Carry(tokens=tokens, caches=EMPTY.caches))[0]
+    held = C.Held(prompts={0: PROMPT}, before=frozenset({0}), written={})
+    return C.circuit([plan], [A.Boundary(boundary=0, before_step=0)], dispatch.registered, held)
+
+
+@pytest.fixture(scope="module")
+def step() -> C.Emitted:
+    return emitted(START)
+
+
+def first(e: C.Emitted, definition: str, after: int = -1) -> C.Application:
+    """The first application of ``definition`` in a launch after ``after``."""
+    return next(a for a in e.applications if a.call.launch > after and a.definition.startswith(definition + "_v"))
+
+
+def at(e: C.Emitted, launch: int, call: int = 0, row: int = 0) -> C.Application:
+    return next(a for a in e.applications if (a.call.launch, a.call.call, a.row) == (launch, call, row))
+
+
+def reads(e: C.Emitted, launch: int, k: int, call: int = 0, row: int = 0) -> tuple[Run, ...]:
+    return port(e, at(e, launch, call, row), k)
+
+
+def test_the_indexer_reads_its_keys_and_their_scales_as_the_fields_of_the_key_row(step: C.Emitted) -> None:
+    """The logits of row 0 read the cached keys and, for this step's position, the key row's first field; its scales
+    read the cached scales and the row's second field."""
+    row = first(step, "DsaIndexerKRow").path
+    logits = first(step, "DsaMqaLogitsBlackwell").call.launch
+    assert reads(step, logits, 2) == (("prior/r0/indexer/0", 0, START * 128), (row, 0, 128))
+    assert reads(step, logits, 3) == (("prior/r0/indexer_scales/0", 0, START), (row, 128, 1))
+
+
+def test_the_top_k_reads_the_logits_launch_and_counts_its_keys_at_the_size_class(step: C.Emitted) -> None:
+    """Row 0's top-k reads its logits; its mask at the size class 6144 counts the 4097 keys, the logits buffer's rest
+    being advice; its settings read the mask."""
+    logits, top = first(step, "DsaMqaLogitsBlackwell").call.launch, first(step, "DsaTopKRow").call.launch
+    assert top == logits + 1
+    scores = at(step, logits).path
+    assert reads(step, top, 0) == ((scores, 0, KEYS),)
+    (counted, (advice, _, rest)) = reads(step, top, 0, call=1)
+    assert counted == (scores, 0, KEYS) and (advice, rest) == ("advice/32", 6144 - KEYS)
+    assert reads(step, top, 1, call=1) == ((f"Const32[0x{KEYS:08x}]", 0, 1),)
+    assert reads(step, top, 0, call=2) == ((at(step, top, call=1).path, 0, 6144),)
+
+
+def test_the_size_class_pad_is_advice_and_the_value_absorption_reads_every_rows_attention(step: C.Emitted) -> None:
+    """The pad of row 0 to the size class is advice of the rows past its keys; the value absorption's row r reads row
+    r's attention."""
+    pad = first(step, "DsaButterflyRowsPad").call.launch
+    absorb = first(step, "BatchedGemm", pad).call.launch
+    assert reads(step, pad, 2) == (("advice/8", 0, (6144 - KEYS) * 576),)
+    for r in range(ROWS):
+        assert reads(step, absorb, 0, row=r) == ((at(step, pad, 2 * r + 1).path, 0, 4096),)
+
+
+def test_a_row_of_at_most_top_k_keys_is_selected_by_its_length() -> None:
+    """At position 100 every row's keys are fewer than top-k: its selection reads its keys, the position plus one."""
+    e = emitted(100)
+    short = first(e, "DsaTopKShortRow").call.launch
+    for r in range(ROWS):
+        assert reads(e, short, 0, call=r) == ((f"Const32[0x{101 + r:08x}]", 0, 1),)
+
+
+def test_the_acceptance_reads_the_target_token_of_each_row(step: C.Emitted) -> None:
+    """Accept's argmax reads the six rows' TokenSelect applications, a token each, in row order."""
+    accept = first(step, "Accept")
+    rows = {a.path: a.row for a in step.applications if a.definition.startswith("TokenSelect_v")}
+    reads_ = port(step, accept, 1)
+    assert [rows[src] for src, _, _ in reads_] == list(range(ROWS)) and {n for _, _, n in reads_} == {1}

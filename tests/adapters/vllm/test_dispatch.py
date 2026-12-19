@@ -104,7 +104,7 @@ def test_the_supported_configuration_constructs_an_adapter(tmp_path: Path) -> No
     """Every pin its kernels name, the canonical DSA top-k's included, is one serving arms at its vLLM build."""
     c, _ = supported()
     (tmp_path / "config.json").write_bytes(GLM.read_bytes())
-    Adapter(c, tmp_path / "store", tmp_path, lambda h, conf, x: None, advice_bits=1,  # type: ignore[arg-type,return-value]
+    Adapter(c, tmp_path / "store", tmp_path, lambda h, conf, at, x: None, advice_bits=1,  # type: ignore[arg-type,return-value]
             extensions=DEFAULT)
 
 

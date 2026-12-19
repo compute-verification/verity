@@ -128,7 +128,7 @@ def _sparse_mla(model: Model, at: Pass) -> list[Op]:
     if index:
         ops.append(_op(at, "linear", wk, BF16, (H, ID + IH), {"x": _r("x")}, {"y": "wk"}))
         norm_reads["wk"] = _r("wk")
-        norm_writes["keys"] = Cache(name="indexer")
+        norm_writes |= {"keys": Cache(name="indexer"), "key_scales": Cache(name="indexer_scales")}
         query_reads |= {"iq": _r("iq"), "wk": _r("wk")}
         query_writes |= {"iq_fp8": "iq_fp8", "iw": "iw"}
     ops += [_op(at, "norm_rope", p, kv, (QL + W, QL + W), norm_reads, norm_writes),
@@ -140,8 +140,9 @@ def _sparse_mla(model: Model, at: Pass) -> list[Op]:
     ops.append(_op(at, "query", p, kv, (NH * W, NH * W), query_reads, query_writes))
     if index:
         ops.append(_op(at, "indexer", _parent(wk), kv, (IH * ID, a.indexer.topk),
-                       {"iq_fp8": _r("iq_fp8"), "iw": _r("iw"), "positions": _r("positions"),
-                        "keys": Cache(name="indexer")}, {"selection": "selection"}))
+                       {"iq_fp8": _r("iq_fp8"), "iw": _r("iw"), "lengths": _r("lengths"),
+                        "keys": Cache(name="indexer"), "key_scales": Cache(name="indexer_scales")},
+                       {"selection": "selection"}))
     ops += [_op(at, "sparse_mla", p, kv, (NH * W, NH * a.v_head),
                 {"q": _r("q"), "mq": _r("mq"), "kv": Cache(name="kv"), "latent": _r("latent"),
                  "selection": _r("selection"), "rope": rope}, {"o": "o"}),
@@ -330,7 +331,7 @@ class Mtp:
             return [Advised(rows=1) if i in stale else x for i, x in enumerate(v)]
 
         env: dict[str, PassValue] = {"tokens": [shift(i, r) for i, r in enumerate(rows)], "positions": kept("positions"),
-                                 "rope": kept("rope"), "seeds": target["seeds"], "previous": target["x"]}
+                                 "lengths": kept("lengths"), "rope": kept("rope"), "seeds": target["seeds"], "previous": target["x"]}
         order = list(cont)
         heads = [cont[r][0] for r in order]
         current: list[LaunchRow] = list(rows)

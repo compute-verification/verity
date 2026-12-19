@@ -41,11 +41,11 @@ SOURCES = {
 COMPILED = ("csrc/libtorch_stable/topk.cu", "csrc/libtorch_stable/sampler.cu",
             "csrc/libtorch_stable/verity_topk_bindings.cpp")
 #: as the pin builds _C_stable_libtorch: the C-shim's CUDA calls, and the stable ABI of torch 2.11 on
-DEFINES = ["-DUSE_CUDA", "-DTORCH_TARGET_VERSION=0x020B000000000000ULL"]
+DEFINES = ("-DUSE_CUDA", "-DTORCH_TARGET_VERSION=0x020B000000000000ULL")
 #: the pin's _C_stable_libtorch defines the same C++ functions: each op calls its own library's
-LDFLAGS = ["-Wl,-Bsymbolic"]
-CFLAGS = ["-O3", "-std=c++17"]
-CUDA_FLAGS = ["--expt-relaxed-constexpr"]
+LDFLAGS = ("-Wl,-Bsymbolic",)
+CFLAGS = ("-O3", "-std=c++17")
+CUDA_FLAGS = ("--expt-relaxed-constexpr",)
 
 
 def sha256(data: bytes) -> str:
@@ -108,7 +108,7 @@ def build(out: Path, c: dict, src: Path | None) -> dict:
     cuda = [*CFLAGS, f"-gencode={gencode}", *CUDA_FLAGS, *DEFINES]
     t0 = time.monotonic()
     load(name=NAME, sources=[str(tree / f) for f in COMPILED], extra_cflags=[*CFLAGS, *DEFINES],
-         extra_cuda_cflags=cuda, extra_ldflags=LDFLAGS, build_directory=str(d), is_python_module=False,
+         extra_cuda_cflags=cuda, extra_ldflags=[*LDFLAGS], build_directory=str(d), is_python_module=False,
          extra_include_paths=[str(tree / "csrc"), str(tree / "csrc" / "libtorch_stable")], verbose=True)
     seconds = round(time.monotonic() - t0, 1)
     so = d / f"{NAME}.so"

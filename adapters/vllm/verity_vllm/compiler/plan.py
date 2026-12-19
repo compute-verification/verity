@@ -13,7 +13,8 @@ from ..advice import Arrive, Sampling, Span, Step
 from ..configuration import Configuration
 from ..errors import Refused
 from ..kernels.dispatch import Choice, OperationKey, NoKernel
-from ..kernels.kernel import Argument, Call, Columns, Kernel, Launch, Operand, Parameter, Rows, Invocation, Wired, layouts, pins
+from ..kernels.kernel import (Argument, Call, Columns, Kernel, Launch, Operand, Parameter, Rows, Invocation, Wired, layouts,
+                              pins, shifted)
 from ..model.describe import Describer, Model
 from ..model.weights import F32_BLOCKS, Region, ScaleLayout, BlockRegions, parameter, regions
 from ..pins import Pin
@@ -99,9 +100,9 @@ Source = Output | Weights | Tokens | Carried | Constant | Advised
 
 @dataclass(frozen=True, kw_only=True)
 class Planned:
-    """One launch of the plan: the kernel's ``launch``, made for ``operation`` (a fused run's joined by ``+``) at
-    ``layer`` (None outside the layers), and ``sources[i]`` where each input port of its call ``i`` comes from, the
-    pieces concatenated by rows in order."""
+    """One launch of the plan: the kernel's ``launch``, each launch its arguments name counted in the step, made for
+    ``operation`` (a fused run's joined by ``+``) at ``layer`` (None outside the layers), and ``sources[i]`` where each
+    input port of its call ``i`` comes from, the pieces concatenated by rows in order."""
 
     launch: Launch
     operation: str
@@ -134,6 +135,7 @@ class Carry:
 EMPTY = Carry(tokens=MappingProxyType({}), caches=MappingProxyType({}))
 
 POSITION_BITS = 64
+LENGTH_BITS = 32
 
 
 # The programs' vocabulary: operations on named values of a pass, in vLLM's order.
@@ -469,9 +471,10 @@ class RankPlanner:
         return {"tokens": [token(r) for r in rows], "seeds": seeds, **self.positions(rows)}
 
     def positions(self, rows: Sequence[LaunchRow]) -> dict[str, PassValue]:
-        """Each row's position, and the rotary table's row at it."""
+        """Each row's position, its request's keys through it, and the rotary table's row at it."""
         return {"positions": [Advised(rows=1) if r is None else Constant(words=(r[1],), bits=POSITION_BITS)
                               for r in rows],
+                "lengths": [Advised(rows=1) if r is None else Constant(words=(r[1] + 1,), bits=LENGTH_BITS) for r in rows],
                 "rope": [Advised(rows=1) if r is None else
                          Weights(region=self.rope, rows=Slice(start=r[1], stop=r[1] + 1)) for r in rows]}
 
@@ -490,6 +493,7 @@ class RankPlanner:
                           features=run[0].features, operands=frozenset(k for op in run for k in (*op.reads, *op.writes)))
             base, written = len(self.planned), dict[str, PassValue]()
             for li, launch in enumerate(kernel.launches(invocation, self.model, self.dispatch.configuration)):
+                launch = shifted(launch, base, wired=False)
                 sources = []
                 for ci, call in enumerate(launch.calls):
                     who = CallId(step=self.step, rank=self.rank, launch=base + li, call=ci)
@@ -506,8 +510,8 @@ class RankPlanner:
     def source(self, run: Sequence[Op], call: Call, arg: Argument | Wired, env: Mapping[str, PassValue], rows: Sequence[LaunchRow],
                base: int) -> tuple[Source, ...]:
         if isinstance(arg, Wired):
-            who = CallId(step=self.step, rank=self.rank, launch=base + arg.launch, call=arg.call)
-            return (Output(call=who, port=arg.port, rows=None, columns=None),)
+            return (*(Output(call=CallId(step=self.step, rank=self.rank, launch=base + arg.launch, call=k), port=arg.port,
+                             rows=None, columns=None) for k in arg.calls), *((Advised(rows=1),) if arg.rest else ()))
         op = _part(run, arg)
         span = call.rows if call.rows is not None else range(len(rows))
         if arg.stale:
@@ -581,7 +585,7 @@ class RankPlanner:
                     self.caches.setdefault((self.rank, op.layer, target.name, request), {})[position] = Output(
                         call=who, port=port, rows=Slice(start=i - first, stop=i - first + 1), columns=None)
             return
-        if out.rows is not Rows.PER_TOKEN:
+        if out.rows is not Rows.PER_TOKEN and not isinstance(out.rows, tuple):
             written[target] = Output(call=who, port=port, rows=None, columns=None)
             return
         per = written.get(target)

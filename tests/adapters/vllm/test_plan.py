@@ -33,7 +33,7 @@ from verity_vllm.compiler.plan import (
     plan_step,
 )
 from verity_vllm.compiler.programs import BLOCKS, DRAFTERS, PROGRAMS
-from verity_vllm.configuration import Checkpoint, Configuration, load
+from verity_vllm.configuration import Checkpoint, Configuration, Hub, load
 from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT
 from verity_vllm.kernels.kernel import (
@@ -52,6 +52,12 @@ from verity_vllm.kernels.kernel import (
 from verity_vllm.model.describe import Model, MoE, describe
 from verity_vllm.model.architectures import ARCHITECTURES
 
+
+def pinned(data: bytes) -> Checkpoint:
+    """A hub checkpoint whose config.json is ``data``."""
+    return Checkpoint(config_sha512=hashlib.sha512(data).hexdigest(), source=Hub(repo="r", revision="0" * 40))
+
+
 GLM = Path(__file__).resolve().parent / "fixtures" / "configs" / "GLM53.config.json"
 WORLD = 2
 
@@ -67,7 +73,7 @@ STAND_INS: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], bo
     "norm_rope": (("qkv", "rope"), ("kv_a_layernorm.weight",), ("qa", "latent", "kv"), True),
     "query": (("ql", "q", "rope"), (), ("mq",), True),
     "rope": (("q", "k", "rope"), (), ("q", "k"), True),
-    "indexer": (("iq_fp8", "iw", "positions", "keys"), (), ("selection",), True),
+    "indexer": (("iq_fp8", "iw", "lengths", "keys", "key_scales"), (), ("selection",), True),
     "sparse_mla": (("mq", "kv", "selection", "latent"), ("W_UV",), ("o",), True),
     "router": (("x",), ("weight",), ("y",), False),
     "shared_experts": (("x",), ("gate_up_proj.weight",), ("y",), False),
@@ -374,15 +380,18 @@ def test_logits_past_the_vocabulary_are_cut() -> None:
     assert model.vocab_rows * C.world > model.vocab and read.columns == Columns(offset=0, width=model.vocab, stride=model.vocab, count=1)
 
 
-def test_a_prefix_cache_hit_on_another_requests_rows_is_refused() -> None:
+def test_a_prefix_cache_hit_reads_the_cached_rows_as_carried() -> None:
+    """A request that arrived in the epoch with two cached positions reads them as carried rows of its own, which the
+    compiler resolves to a writer or refuses (`test_circuit`)."""
     late = A.Arrive(request=2, before_step=1, prompt_tokens=4, sampling=A.Sampling.GREEDY, seed=None)
     hit = A.Step(step=1, spans=(A.Span(request=2, start=2, length=2),), cached={2: 2}, preempted=(), launch_tokens=2,
                  accepted={})
     compiler = epoch.Compiler(D, (), 1 << 20)
-    with pytest.raises(Refused) as e:
-        for r in [header(C, ()), REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL, late, hit]:
-            compiler.feed(r)
-    assert e.value.reason == "wiring-inexpressible" and "request 2" in e.value.detail
+    for r in [header(C, ()), REQUESTS[0], REQUESTS[1], A.Boundary(boundary=0, before_step=0), PREFILL, late, hit]:
+        compiler.feed(r)
+    carried = {(p.request, p.rows.start, p.rows.stop) for x in compiler.plan(1).launches[0] for sources in x.sources
+               for pieces in sources.values() for p in pieces if isinstance(p, Carried)}
+    assert carried and all(start == 0 and request == 2 for request, start, _ in carried)
 
 
 def test_a_layer_of_a_structure_the_plan_has_no_program_for_is_refused() -> None:
@@ -415,7 +424,7 @@ def dense(world: int) -> tuple[Configuration, bytes]:
     from verity_vllm.configuration import CARDS, Mode, card
 
     data = json.dumps(json.loads(LLAMA.read_bytes()) | {"num_hidden_layers": 2}).encode()
-    pin = Checkpoint(repo="meta-llama/Llama-3.2-1B", revision="0" * 40, config_sha512=hashlib.sha512(data).hexdigest())
+    pin = pinned(data)
     c = dataclasses.replace(load("glm53-fp8-b300-tp8-mtp5"), name="llama", checkpoint=pin,
                             card=card("rtx-pro-6000-server", CARDS), mode=Mode.BATCH_INVARIANT, world=world,
                             kv_cache_dtype="bf16", drafting=None, capture_sizes=())
@@ -648,7 +657,7 @@ def test_a_stale_read_is_advice_at_its_rows() -> None:
                                         ("B1", "biased attention projections")])
 def test_a_dense_layer_whose_facts_its_program_cannot_carry_is_refused(name: str, what: str) -> None:
     data = GLM.with_name(f"{name}.config.json").read_bytes()
-    model = describe(data, Checkpoint(repo="r", revision="v", config_sha512=hashlib.sha512(data).hexdigest()), 1, 0, ARCHITECTURES, DESCRIBERS)
+    model = describe(data, pinned(data), 1, 0, ARCHITECTURES, DESCRIBERS)
     with pytest.raises(Refused) as e:
         PROGRAMS["target"](model, at(C))
     assert e.value.reason == "program-missing" and what in e.value.detail

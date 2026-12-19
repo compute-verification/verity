@@ -460,7 +460,7 @@ def describe(config_json: bytes, checkpoint: Checkpoint, world: int, rank: int,
     ``describers`` each block kind. Refused ``model-undescribed`` for a config.json that is not ``checkpoint``'s or
     that no architecture describes, naming the key, and ``width-indivisible`` naming the width."""
     if hashlib.sha512(config_json).hexdigest() != checkpoint.config_sha512:
-        _refuse(f"config.json is not {checkpoint.repo}'s at {checkpoint.revision}")
+        _refuse(f"config.json is not the checkpoint's, {checkpoint.source}")
     if not 0 <= rank < world:
         raise Refused("configuration-malformed", f"rank {rank} of {world}")
     try:

@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sys
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -24,12 +25,12 @@ from verity.circuits.defs import catalog_package
 from verity.circuits.evaluation.reference import evaluate
 from verity.circuits.ops.argmax import U16Add
 from verity.circuits.refs import array_of, record_of
-from verity.circuits.types import RecordType
-from verity.commitments.periods import interface as I
+from verity.circuits.types import RecordType, field_types
 
 from verity_vllm import adapter as M
 from verity_vllm.advice import Arrive, Boundary, Device, Header, Sampling, Span, Step, parse
-from verity_vllm.compiler.circuit import Instance, ReplayBlock
+from verity_vllm.compiler import circuit as CC
+from verity_vllm.compiler.circuit import REFUSED, Application, Emitted, ReplayBlock, applications
 from verity_vllm.compiler.plan import (EMPTY, Advised, CallId, Carry, Constant, Output, StepPlan, Tokens,
                                         Weights, plan_step)
 from verity_vllm import configuration as C
@@ -38,8 +39,9 @@ from verity_vllm.errors import Refused
 from verity_vllm.extensions import DEFAULT, Extensions
 from verity_vllm.kernels import dispatch as D
 from verity_vllm.kernels.kernel import (Argument, Call, Entry, Launch, Operand, CallRows, Parameter, Rows, Invocation,
-                                         Paged, Signature, SingleLaunch, ViewRule, Window, layer,
+                                         Paged, Signature, SingleLaunch, ViewRule, Window, Wired, layer,
                                          tokens)
+from verity_vllm.kernels.sampling import GumbelSample, Stage, Verify
 from verity_vllm.model.describe import Model
 from verity_vllm.recorder import boundary as B
 from verity_vllm.recorder import plugin
@@ -48,8 +50,9 @@ from verity_vllm.recorder.hooks import HookSite
 from verity_vllm.recorder import arming
 from verity_vllm.recorder.arming import BATCH_INVARIANT
 from verity_vllm.replay.align import Observed, Storage
-from verity_vllm.replay.engine import Engine
+from verity_vllm.replay.engine import REPLAY, Engine, arguments
 from verity_vllm.replay.values import Moment
+from test_circuit import Wiring
 from verity_vllm.store import Layout
 
 U16 = Value(16)
@@ -118,7 +121,7 @@ def single_launch(symbol: str, inputs: Mapping[str, tuple[Argument, Dims]], outp
                 "OUT": tuple((p, *d(shape, model)) for p, (_, d) in outputs.items())}
     return SingleLaunch(signature=_sig(symbol), definition=Toy, statics=statics,
                   inputs={p: a for p, (a, _) in inputs.items()}, outputs={p: a for p, (a, _) in outputs.items()},
-                  over=CallRows.TOKENS)
+                  over=CallRows.TOKENS, per_row=False)
 
 
 def rows_in(shape: Invocation, model: Model) -> tuple[int, int]:
@@ -167,20 +170,20 @@ class ToyAttention:
         write_in = {"k": _o("key", "k")} | ({"v": _o("value", "v")} if self.value else {})
         write = Call(definition=Toy, statics={"OP": "cache", "IN": tuple((p, n, width) for p in write_in),
                                               "OUT": (("kv", n, width),)},
-                     inputs=write_in, outputs={"kv": cache(Rows.PER_TOKEN, "slot_mapping")}, rows=range(n))
+                     inputs=write_in, outputs={"kv": cache(Rows.PER_TOKEN, "slot_mapping")}, rows=range(n), per_row=False)
         attend = Call(definition=Toy, statics={"OP": "attend", "IN": (("q", n, a.heads * a.head_dim), ("kv", keys, width)),
                                                "OUT": (("o", n, a.heads * a.head_dim),)},
                       inputs={"q": _o("query", "q"), "kv": cache(every, "block_table")}, outputs={"o": _o("output", "o")},
-                      rows=range(n))
+                      rows=range(n), per_row=False)
         return Launch(signature=_sig("cache"), calls=(write,)), Launch(signature=_sig("attend"), calls=(attend,))
 
 
-def kernels(expressible: bool) -> dict[tuple[str, str], Any]:
-    """The toy model's kernels. ``expressible``: the rope reads only its table's rows at the positions, and no kernel
-    reads a column cut of qkv, so every read is one Core's circuit states."""
+def kernels(plain: bool) -> dict[tuple[str, str], Any]:
+    """The toy model's kernels. ``plain``: the rope reads only its table's rows at the positions, and no kernel reads a
+    column cut of qkv; else as vLLM would run it."""
     x = ("x", rows_in)
     rope_in: dict[str, tuple[Argument, Dims]] = {"table": (_o("cos_sin_cache", "rope"), lambda s, m: (_n(s), m.rope.dim))}
-    if not expressible:
+    if not plain:
         rope_in = {"q": (_o("query", "q"), rows_in), "k": (_o("key", "k"), rows_out), **rope_in}
     out = {
         ("embedding", "bfloat16"): single_launch("embedding", {"tok": (_o("input_ids", "tokens"), lambda s, m: (_n(s), 1)),
@@ -202,10 +205,8 @@ def kernels(expressible: bool) -> dict[tuple[str, str], Any]:
                                            {"y": (_o("result", "y"), rows_out)}),
         ("rope", "bfloat16"): single_launch("rope", rope_in, {"q": (_o("query_out", "q"), rows_in),
                                                        "k": (_o("key_out", "k"), rows_out)}),
-        ("attention", "bf16"): ToyAttention(value=not expressible),
-        ("sample", "greedy"): single_launch("argmax", {"logits": (_o("logits", "logits"), lambda s, m: (_n(s), m.vocab)),
-                                                "positions": (_o("positions", "positions"), lambda s, m: (_n(s), 4))},
-                                     {"tokens": (_o("sampled", "tokens"), lambda s, m: (_n(s), 1))}),
+        ("attention", "bf16"): ToyAttention(value=not plain),
+        ("sample", "greedy"): GREEDY,
         ("all_reduce", "bfloat16"): single_launch("all_reduce", {"x": (_g("input", "x"), gathered)},
                                            {"y": (_o("result", "y"), rows_out)}),
         ("all_reduce_rmsnorm", "bfloat16"): single_launch("all_reduce_rms_norm", {
@@ -216,6 +217,62 @@ def kernels(expressible: bool) -> dict[tuple[str, str], Any]:
                                            {"y": (_o("result", "y"), rows_out)}),
     }
     return out
+
+
+SELECT = Stage(definition=Toy, statics=lambda n, m: {"OP": "select", "IN": (("logits", n, m.vocab),),
+                                                     "OUT": (("token", n, 1),)})
+"""The toy's token of a logits row: its first word, which `Machine` takes for the row's argmax."""
+ACCEPT = Stage(definition=Toy, statics=lambda k, m: {
+    "OP": "accept", "IN": (("cand", k, 1), ("argmax", k + 1, 1)),
+    "OUT": (("verdict", k, 1), ("accepted", 1, 1), ("appended", k + 1, 1))})
+GREEDY = GumbelSample(select=SELECT, bits=None)
+VERIFY = Verify(select=SELECT, accept=ACCEPT, bits=None)
+"""The toy's samplers: V2's launches, with the toy's selection and acceptance; the toy's words are its tokens."""
+DEAD = 0xBEEF
+"""What a slot of ``sampled`` the rejection sampler leaves unwritten holds in `Machine`."""
+
+
+def v2_launches(op: str, rows: int, requests: int, vocab: int, padded: int, drafts: int
+                ) -> list[tuple[str, Entry, dict[str, Any], int | None, tuple[int, ...]]]:
+    """What vLLM V2 launches for ``op`` over ``rows`` logits rows of ``requests`` all-greedy requests, ``drafts`` the
+    configuration's (`Sampler.__call__` and `gumbel_sample`; `RejectionSampler.__call__` and `rejection_sample`), as
+    the observer reports each: symbol, entry, constants, warps and grid."""
+    gpu, rs = "vllm.v1.worker.gpu.", "vllm.v1.worker.gpu.spec_decode.rejection_sampler_utils."
+    index: list[tuple[str, Entry, dict[str, Any], int | None, tuple[int, ...]]] = [
+        ("aten.index.Tensor", Entry.DISPATCHER, {}, None, ())] * 2
+    counts = (gpu + "input_batch._get_num_sampled_and_rejected_kernel", Entry.TRITON, {}, 4, (requests,))
+    if op == "sample":
+        g = -(-vocab // 1024)
+        return [*index, (gpu + "sample.gumbel._gumbel_sample_kernel", Entry.TRITON, {
+                    "local_argmax_stride": g, "local_max_stride": g, "logits_cache_stride_0": 0,
+                    "logits_cache_stride_1": 0, "logits_stride": padded, "vocab_size": vocab, "BLOCK_SIZE": 1024,
+                    "IS_DRAFTING": False, "APPLY_TEMPERATURE": False, "USE_FP64": False, "PER_TOKEN_COL": False},
+                 4, (rows, g)),
+                ("aten.argmax.default", Entry.DISPATCHER, {"dim": -1, "keepdim": True}, None, ()),
+                ("aten.gather.default", Entry.DISPATCHER, {"dim": -1}, None, ()), counts]
+    b, r = -(-vocab // 8192), -(-vocab // 1024)
+    p2b, p2r = 1 << (b - 1).bit_length(), 1 << (r - 1).bit_length()
+    no = {"draft_logits_stride_0": 0, "draft_logits_stride_1": 0}
+    return [*index, ("aten.sub.Tensor", Entry.DISPATCHER, {"other": 0}, None, ()),
+            (rs + "_compute_local_logits_stats_kernel", Entry.TRITON, {
+                "target_local_argmax_stride": b, "target_local_max_stride": b, "target_local_sumexp_stride": b,
+                "draft_local_max_stride": b, "draft_local_sumexp_stride": b, "target_logits_stride": padded, **no,
+                "vocab_size": vocab, "num_speculative_steps": drafts, "BLOCK_SIZE": 8192, "HAS_DRAFT_LOGITS": False},
+             4, (rows, b)),
+            (rs + "_rejection_kernel", Entry.TRITON, {
+                "sampled_stride": drafts + 1, "target_logits_stride": padded, "target_local_argmax_stride": b,
+                "target_local_max_stride": b, "target_local_sumexp_stride": b, **no, "draft_local_max_stride": b,
+                "draft_local_sumexp_stride": b, "local_residual_mass_stride": 0, "vocab_num_blocks": b,
+                "PADDED_VOCAB_NUM_BLOCKS": p2b, "HAS_DRAFT_LOGITS": False, "SYNTHETIC_MODE": False,
+                "USE_BLOCK_VERIFICATION": False}, 1, (requests,)),
+            (rs + "_resample_kernel", Entry.TRITON, {
+                "resampled_local_argmax_stride": r, "resampled_local_max_stride": r, "target_logits_stride": padded,
+                **no, "vocab_size": vocab, "BLOCK_SIZE": 1024, "HAS_DRAFT_LOGITS": False, "USE_FP64": False,
+                "USE_BLOCK_VERIFICATION": False}, 4, (requests, r)),
+            (rs + "_insert_resampled_kernel", Entry.TRITON, {
+                "sampled_stride": drafts + 1, "resampled_local_argmax_stride": r, "resampled_local_max_stride": r,
+                "resample_num_blocks": r, "PADDED_RESAMPLE_NUM_BLOCKS": p2r}, 4, (requests,)),
+            counts]
 
 
 # ---- the toy configuration ------------------------------------------------------------------------------------------
@@ -269,11 +326,11 @@ class ToyApi(V2Runner):
 API = ToyApi()
 
 
-def extensions(expressible: bool, grids: Mapping[tuple[str, str], tuple[int, ...]] = {}) -> Extensions:
+def extensions(plain: bool, grids: Mapping[tuple[str, str], tuple[int, ...]] = {}) -> Extensions:
     """The package's registries with the toy card's kernels and the toy build's API; ``grids``: the signatures of
     these kernels name these grids, which no launch of the simulated vLLM shows."""
     ks = {op: replace(k, signature=replace(k.signature, grid=grids[op])) if op in grids else k
-          for op, k in kernels(expressible).items()}
+          for op, k in kernels(plain).items()}
     return DEFAULT.with_(choices=tuple(D.Choice(architecture=ARCH, mode=D.DEFAULT, ops=((op, f),), kernel=k,
                                                 evidence=()) for (op, f), k in ks.items()),
                          builds={BUILD: API})
@@ -300,8 +357,9 @@ class Machine:
     cache the ``[B, N, H, D]`` view of ``kv_cache.transpose(1, 2).split(D, -1)[0]``."""
 
     def __init__(self, models: Sequence[Model], regions: Mapping[str, np.ndarray], prompts: Mapping[int, Sequence[int]],
-                 kv: Sequence[torch.Tensor]) -> None:
-        self.world, self.regions, self.prompts = len(models), regions, prompts
+                 kv: Sequence[torch.Tensor], drafts: int = 0) -> None:
+        self.world, self.models, self.regions, self.prompts = len(models), models, regions, prompts
+        self.drafts = drafts
         self.memory: dict[int, np.ndarray] = {}
         self.outputs: dict[CallId, dict[str, Storage]] = {}
         self.observed: list[list[Observed]] = []
@@ -332,10 +390,110 @@ class Machine:
         launch row's request and position, ``tables`` each span's blocks."""
         self.observed = [[] for _ in range(self.world)]
         self.moments = [{} for _ in range(self.world)]
+        self.at = [0] * self.world
         self.rows, self.tables = rows, tables
         for k in range(len(plan.launches[0])):
             for rank in range(self.world):
-                self.launch(plan, rank, k)
+                planned = plan.launches[rank][k]
+                if planned.operation not in ("sample", "accept"):
+                    self.launch(plan, rank, k)
+                elif k == 0 or plan.launches[rank][k - 1].operation != planned.operation:
+                    self.v2(plan, rank, k)
+
+    def observe(self, rank: int, launch: tuple[str, Entry, Mapping[str, Any], int | None, tuple[int, ...]],
+                args: Mapping[str, Storage], run: Callable[[], None] = lambda: None) -> None:
+        """One launch the rank makes: ``args`` as it begins, ``run``, then as it ends."""
+        k = self.at[rank]
+        self.moments[rank].update({(k, a, False): self.view(s).copy() for a, s in args.items()})
+        run()
+        self.moments[rank].update({(k, a, True): self.view(s).copy() for a, s in args.items()})
+        symbol, entry, constants, warps, grid = launch
+        self.observed[rank].append(Observed(symbol=symbol, entry=entry, constants=dict(constants), warps=warps,
+                                            grid=grid, arguments=dict(args)))
+        self.at[rank] += 1
+
+    def vector(self, value: Sequence[int]) -> Storage:
+        k = len(self.memory)
+        self.memory[k] = np.asarray(value, dtype=np.uint16).copy()
+        return Storage(allocation=k, offset=0, shape=(len(value),), strides=(1,), dtype="uint16")
+
+    def v2(self, plan: StepPlan, rank: int, k0: int) -> None:
+        """V2's sampler or rejection sampler, whatever the plan names, at the run of launches of one operation from
+        ``k0``: the token of a row is its logits' first word; a request's drafts are accepted while each is its row's
+        token; every planned output of the operation's tokens is set to the tokens at its rows."""
+        launches = plan.launches[rank]
+        op = launches[k0].operation
+        group = list(range(k0, next((k for k in range(k0, len(launches)) if launches[k].operation != op), len(launches))))
+        calls = [(k, c, call) for k in group for c, call in enumerate(launches[k].launch.calls)]
+        model = self.models[rank]
+
+        def reading(name: str) -> list[tuple[int, int, Call, str, Argument]]:
+            return [(k, c, call, port, place) for k, c, call in calls for port, place in call.inputs.items()
+                    if isinstance(place, Argument) and isinstance(place.holds, Operand) and place.holds.name == name]
+
+        selects = reading("logits")
+        pieces = tuple(x for k, c, _, port, _ in selects for x in launches[k].sources[c][port])
+        rows = sum(len(call.rows or ()) for _, _, call, _, _ in selects)
+        logits = self.argument(plan, rank, selects[0][4], pieces, (rows, model.vocab))
+        token = [int(w) for w in self.view(logits)[:, 0]]
+        spans = [call.rows or range(0) for _, _, call, _, _ in selects] if op == "accept" else \
+            [range(i, i + 1) for i in range(rows)]
+        drafts = self.drafts
+        spec = iter(v2_launches(op, rows, len(spans), model.vocab, model.vocab_rows * model.world, drafts))
+        zero = self.vector([0] * len(spans))
+        self.observe(rank, next(spec), {"return": self.vector([0] * rows)})
+        if op == "sample":
+            tokens = self.tensor(np.asarray(token, np.uint16).reshape(-1, 1))
+            self.observe(rank, next(spec), {"return": self.vector([0] * rows)})
+            self.observe(rank, next(spec), {"logits_ptr": logits, "local_argmax_ptr": self.vector([0] * rows),
+                                            "local_max_ptr": self.vector([0] * rows)})
+            self.observe(rank, next(spec), {"self": self.vector([0] * rows), "return": self.vector([0] * rows)})
+            self.observe(rank, next(spec), {"self": self.vector([0] * rows), "return": tokens})
+            self.observe(rank, next(spec), {"num_sampled_ptr": self.vector([1] * rows), "num_rejected_ptr": zero})
+        else:
+            drafted = [0] * rows
+            for k, c, call, port, _ in reading("drafts"):
+                words = np.concatenate([self.value(x, 1) for x in launches[k].sources[c][port]]).ravel()
+                for i, w in zip(call.rows or (), words, strict=True):
+                    drafted[i] = int(w)
+            accepted = []
+            for span in spans:
+                a = 0
+                while a < len(span) - 1 and drafted[span.start + a + 1] == token[span.start + a]:
+                    a += 1
+                accepted.append(a)
+            d = self.vector(drafted)
+            sampled = self.tensor(np.full((len(spans), drafts + 1), DEAD, np.uint16))
+            num = self.vector([0] * len(spans))
+
+            def reject() -> None:
+                for r, span in enumerate(spans):
+                    for i in range(min(accepted[r] + 1, len(span) - 1)):
+                        self.view(sampled)[r, i] = token[span.start + i]
+                    self.view(num)[r] = accepted[r]
+
+            def insert() -> None:
+                for r, span in enumerate(spans):
+                    if accepted[r] == len(span) - 1:
+                        self.view(sampled)[r, accepted[r]] = token[span.stop - 1]
+                    self.view(num)[r] = accepted[r] + 1
+
+            self.observe(rank, next(spec), {"return": self.vector([0] * rows)})
+            self.observe(rank, next(spec), {"self": zero, "return": self.vector([0] * (len(spans) + 1))})
+            self.observe(rank, next(spec), {"target_logits_ptr": logits, "target_local_argmax_ptr": self.vector([0] * rows),
+                                            "target_local_max_ptr": self.vector([0] * rows)})
+            self.observe(rank, next(spec), {"sampled_ptr": sampled, "rejected_steps_ptr": num, "draft_sampled_ptr": d,
+                                            "target_logits_ptr": logits, "target_rejected_logsumexp_ptr": zero,
+                                            "draft_rejected_logsumexp_ptr": zero}, reject)
+            self.observe(rank, next(spec), {"resampled_local_argmax_ptr": zero, "resampled_local_max_ptr": zero})
+            self.observe(rank, next(spec), {"sampled_ptr": sampled, "num_sampled_ptr": num}, insert)
+            self.observe(rank, next(spec), {"num_sampled_ptr": num, "num_rejected_ptr": zero})
+        for k, c, call in calls:
+            for port, place in call.outputs.items():
+                if place.holds == Operand(name="tokens"):
+                    taken = [token[i] for i in call.rows or ()]
+                    self.outputs.setdefault(CallId(step=plan.step, rank=rank, launch=k, call=c), {})[port] = \
+                        self.tensor(np.asarray(taken, np.uint16).reshape(-1, 1))
 
     def launch(self, plan: StepPlan, rank: int, k: int) -> None:
         planned = plan.launches[rank][k]
@@ -347,8 +505,10 @@ class Machine:
             flat: list[int] = []
             for port, _ in fn.signature()[0]:
                 place, pieces = call.inputs[port], planned.sources[c][port]
-                assert isinstance(place, Argument)
-                if isinstance(place.view, Paged):
+                if isinstance(place, Wired):
+                    (piece,) = pieces
+                    flat += [int(w) for w in self.view(self.outputs[piece.call][piece.port]).ravel()]
+                elif isinstance(place.view, Paged):
                     args[place.argument] = s = self.keys[rank][planned.layer]
                     args["block_table"] = self.tensor(np.asarray(self.tables, np.uint16))
                     n = s.shape[1]
@@ -359,7 +519,10 @@ class Machine:
                     args[place.argument] = s = self.argument(plan, rank, place, pieces, dims[port])
                     flat += [int(w) for w in self.view(s).ravel()]
             inputs.append(flat)
-        start = {(k, a, False): self.view(s).copy() for a, s in args.items()}
+        for written in planned.launch.signature.writes:
+            args.setdefault(written, self.tensor(np.zeros(len(self.tables), np.uint16)))
+        index = self.at[rank]
+        start = {(index, a, False): self.view(s).copy() for a, s in args.items()}
         for c, call in enumerate(planned.launch.calls):
             words = np.asarray(evaluate(bind(call.definition, **call.statics), *self.split(call, inputs[c])), np.uint16)
             at = 0
@@ -373,7 +536,7 @@ class Machine:
                     args["slot_mapping"] = self.tensor(np.asarray(slots, np.uint16))
                     for row, slot in zip(value, slots, strict=True):
                         self.view(s)[slot // n, slot % n] = row.reshape(self.view(s).shape[2:])
-                    start[k, "slot_mapping", False] = self.view(args["slot_mapping"]).copy()
+                    start[index, "slot_mapping", False] = self.view(args["slot_mapping"]).copy()
                     dense = self.tensor(value)
                 else:
                     dense = args[place.argument] = self.tensor(value)
@@ -382,7 +545,8 @@ class Machine:
         self.observed[rank].append(Observed(symbol=sig.symbol, entry=sig.entry, constants=sig.constants,
                                             warps=sig.warps, grid=sig.grid, arguments=dict(args)))
         self.moments[rank].update(start)
-        self.moments[rank].update({(k, a, True): self.view(s).copy() for a, s in args.items()})
+        self.moments[rank].update({(index, a, True): self.view(s).copy() for a, s in args.items()})
+        self.at[rank] += 1
 
     def spans(self, rows: range | None, n: int) -> list[tuple[int, int]]:
         """Each launch row's span index and position."""
@@ -405,6 +569,8 @@ class Machine:
         local = [p for p in pieces if isinstance(p, Output) and (p.call.step, p.call.rank) == (plan.step, rank)]
         if len(pieces) == 1 and local and local[0].rows is None and local[0].columns is None:
             return self.outputs[local[0].call][local[0].port]
+        if len(pieces) == 1 and local and local[0].columns is not None:
+            return self.columns(local[0])
         values = [self.value(p, dims[1]) for p in pieces]
         s = self.tensor(np.concatenate(values).reshape(dims))
         row = 0
@@ -419,6 +585,15 @@ class Machine:
                                                     warps=None, grid=(), arguments={"self": dst, "src": src}))
             row += len(value)
         return s
+
+    def columns(self, piece: Output) -> Storage:
+        """A column cut of an output's rows, as a view of it: how a split of vLLM's fused tensor reaches a kernel."""
+        src, cut = self.outputs[piece.call][piece.port], piece.columns
+        assert cut is not None
+        first, n = (piece.rows.start, piece.rows.stop - piece.rows.start) if piece.rows else (0, src.shape[0])
+        shape, strides = ((n, cut.width), (src.strides[0], 1)) if cut.count == 1 else \
+            ((n, cut.count, cut.width), (src.strides[0], cut.stride, 1))
+        return replace(src, offset=src.offset + first * src.strides[0] + cut.offset, shape=shape, strides=strides)
 
     def value(self, piece: Any, width: int) -> np.ndarray:
         if isinstance(piece, Output):
@@ -485,7 +660,8 @@ class Vllm:
                    for _ in range(c.world)]
         self.free = list(range(1, BLOCKS))
         self.blocks: dict[str, list[int]] = {}
-        self.machine = Machine(models, self.regions, self.prompts, self.kv)
+        self.machine = Machine(models, self.regions, self.prompts, self.kv,
+                               c.drafting.tokens if c.drafting is not None else 0)
         self.requests: dict[str, Request] = {}
         self.number: dict[str, int] = {}
         self.waiting, self.running = Waiting(), []
@@ -580,7 +756,7 @@ class Vllm:
         for r in out.num_scheduled_tokens:
             (piece,) = plan.emits[self.number[r]]
             s = self.machine.outputs[piece.call][piece.port]
-            sampled[r] = [int(self.machine.view(s)[0, 0])]
+            sampled[r] = [int(self.machine.view(s)[piece.rows.start if piece.rows else 0, 0])]
         self.last_plan = plan
         self.step_number += 1
         return NS(req_ids=list(out.num_scheduled_tokens), sampled_token_ids=[sampled[r] for r in out.num_scheduled_tokens],
@@ -619,7 +795,7 @@ class Second:
     """The simulated vLLM as the second engine: restored at a boundary, stepped as the advice says, its launches
     observed and every moment kept."""
 
-    def __init__(self, header: Header, c: Configuration, x: Extensions) -> None:
+    def __init__(self, header: Header, c: Configuration, checkpoint: Path, x: Extensions) -> None:
         self.c, self.x = c, x
         self.vllm: Vllm | None = None
         self.closed = False
@@ -633,15 +809,19 @@ class Second:
         self.layout, self.vllm = layout, Vllm(self.c, self.x)
         self.vllm.step_number = boundary.before_step
         for a in waiting:
-            self.join(a)
+            pairs = np.frombuffer(layout.emitted(a.request).read_bytes(), "<u4").reshape(-1, 2) \
+                if boundary.before_step else ()
+            self.join(a, [int(t) for s, t in pairs if s < boundary.before_step])
 
-    def join(self, a: Arrive) -> None:
+    def join(self, a: Arrive, emitted: Sequence[int] = ()) -> None:
+        """Request ``a`` with its prompt and the tokens it emitted before the boundary, as the real engine adds it; the
+        simulated runner, which plans its own steps, takes them all as its prompt."""
         assert self.vllm is not None
-        prompt = list(np.frombuffer(self.layout.prompt(a.request).read_bytes(), "<u4"))
-        r = Request(request_id=str(a.request), all_token_ids=[int(t) for t in prompt], prompt=a.prompt_tokens,
-                    max_tokens=1 << 20, sampling_params=None)
+        prompt = [int(t) for t in np.frombuffer(self.layout.prompt(a.request).read_bytes(), "<u4")] + list(emitted)
+        r = Request(request_id=str(a.request), all_token_ids=prompt, prompt=len(prompt), max_tokens=1 << 20,
+                    sampling_params=None)
         self.vllm.number[r.request_id] = a.request
-        self.vllm.prompts[a.request] = list(r.all_token_ids)
+        self.vllm.prompts[a.request] = prompt
         self.vllm.requests[r.request_id] = r
         self.vllm.waiting.append(r)
 
@@ -665,7 +845,10 @@ class Second:
 
     def read(self, rank: int, launch: int, argument: str, end: bool) -> np.ndarray:
         assert self.vllm is not None
-        return self.vllm.machine.moments[rank][launch, argument, end]
+        kept = self.vllm.machine.moments[rank].get((launch, argument, end))
+        if kept is None:
+            raise Refused("values-unavailable", f"rank {rank}: argument {argument} of launch {launch} was not kept")
+        return kept
 
     def close(self) -> None:
         self.closed = True
@@ -688,13 +871,85 @@ def serve(tmp_path: Path, c: Configuration, x: Extensions, stopped: Any) -> Vllm
     return vllm
 
 
-def registered_value(circuit: Any, regions: Mapping[str, np.ndarray], i: Instance, port: str) -> np.ndarray:
-    """Unit ``i``'s port ``port`` as the circuit's registered reads name it (Core's `Read.source`), from the weights
-    serving loaded."""
-    (read,) = [r for r in circuit.reads if (r.reader, r.port) == (i.template, port)
-               and r.at <= i.unit < r.at + r.reader_units]
-    base = int(read.source(np.array([i.unit - read.at]))[0])
-    return regions[read.param][base:base + dict(I.layout(circuit.template(i.template)).rows)[port]]
+def bits_of(words: np.ndarray) -> int:
+    """A value's 16-bit words as one integer, word 0 lowest."""
+    return int.from_bytes(np.asarray(words, np.uint16).astype("<u2").tobytes(), "little")
+
+
+def leaves(value: int, ty: Any) -> list[int]:
+    out, at = [], 0
+    for w in ty.leaf_widths():
+        out.append(value >> at & ((1 << w) - 1))
+        at += w
+    return out
+
+
+def wired(e: Emitted, values: Mapping[Any, Any], sources: Mapping[str, Sequence[int]], fn_of: Callable[[Application], Any]
+          ) -> int:
+    """Every application's input ports read back through the Program's gate layout: each run of an application's
+    output, a registered or ingress input node or a constant is, at its place in the port, the leaves the replay
+    supplied, or for a registered port, the leaves the application is evaluated on. Each application's Definition
+    applied to them gives its outputs. Returns the runs held to a value."""
+    w = Wiring(e)
+    made = {}
+    for a in e.applications:
+        ret, outs = fn_of(a).signature()[1], values[a][1]
+        fields = (ret,) if len(outs) == 1 else field_types(ret)
+        made[a.path] = [x for ty, v in zip(fields, outs.values(), strict=True) for x in leaves(bits_of(v), ty)]
+    held = 0
+    for a in e.applications:
+        ins, outs = values[a]
+        fn = fn_of(a)
+        args = []
+        for k, (p, ty) in enumerate(fn.signature()[0]):
+            supplied = leaves(bits_of(ins[p]), ty) if p in ins else [0] * ty.leaves
+            at = 0
+            for source, first, n in w.port(a.path, k):
+                got = (made[source][first:first + n] if source in made else sources[source][first:first + n]
+                       if source in sources else [int(source[source.index("[") + 1:-1], 16)] * n
+                       if str(source).startswith("Const") else None)
+                if got is not None:
+                    if p in ins:
+                        assert supplied[at:at + n] == got, (a.path, p, at, source, first)
+                    else:
+                        supplied[at:at + n] = got
+                    held += 1
+                at += n
+            args.append(words(supplied, ty))
+        out = np.concatenate([o.ravel() for o in outs.values()])
+        assert tuple(int(x) for x in out) == tuple(evaluate(fn, *args)), a.path
+    return held
+
+
+def words(leaf: list[int], ty: Any) -> list[int]:
+    value, at = 0, 0
+    for x, width in zip(leaf, ty.leaf_widths()):
+        value |= x << at
+        at += width
+    return [value >> (16 * k) & 0xFFFF for k in range((at + 15) // 16)]
+
+
+def sources(r: Run, e: Emitted) -> dict[str, list[int]]:
+    """The registered and ingress input nodes' leaves: each region serving loaded in its group's order, a layer's
+    regions stacked in layer order, and each prompt's tokens."""
+    held = {n: np.asarray(v) for n, v in r.vllm.regions.items()} | {
+        f"prompt/{q}": np.asarray(t, np.uint16) for q, t in r.vllm.prompts.items()}
+    out = {}
+    for name, ty in e.fn.signature()[0]:
+        group = sorted((int(m[1]), n) for n in held if (m := re.search(r"layers\.(\d+)\.", n)) and
+                       n.replace(m[0], "layers.*.", 1) == name) if "*" in name else [(0, name)] * (name in held)
+        width = ty.elem.w
+        out.update({name: [x for _, n in group for x in leaves(bits_of(held[n]), Array(len(held[n]) * 16 // width,
+                                                                                         Value(width)))]} if group else {})
+    return out
+
+
+def fn_of(epoch: M.Epoch) -> Callable[[Application], Any]:
+    def bound(a: Application) -> Any:
+        c = a.call
+        call = epoch._compiler.plan(c.step).launches[c.rank][c.launch].launch.calls[c.call]
+        return bind(call.definition, **call.statics)
+    return bound
 
 
 @dataclass
@@ -711,8 +966,8 @@ def adapter(tmp_path: Path, world: int, x: Extensions, second: list[Second] | No
     ``second``."""
     c, checkpoint = configuration(tmp_path, world=world)
 
-    def engine(header: Header, conf: Configuration, x: Extensions) -> Second:
-        made = Second(header, conf, x)
+    def engine(header: Header, conf: Configuration, checkpoint: Path, x: Extensions) -> Second:
+        made = Second(header, conf, checkpoint, x)
         (second if second is not None else []).append(made)
         return made
 
@@ -720,7 +975,7 @@ def adapter(tmp_path: Path, world: int, x: Extensions, second: list[Second] | No
 
 
 def run(tmp_path: Path, end: bool = True, world: int = 1) -> Run:
-    """The expressible toy at ``world`` ranks served for one epoch through the real recorder; ``end``: and ended."""
+    """The plain toy at ``world`` ranks served for one epoch through the real recorder; ``end``: and ended."""
     second: list[Second] = []
     c, a = adapter(tmp_path, world, extensions(True), second)
     epoch = a.begin_epoch()
@@ -748,23 +1003,25 @@ def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, world:
     epoch, blocks = r.epoch, r.epoch.blocks
     assert sorted(x.name for x in r.adapter.registration_inputs.regions) == sorted(r.vllm.regions)
     replays = [b for b in blocks if isinstance(b, ReplayBlock)]
-    instances = [b for b in blocks if isinstance(b, Instance)]
+    applied = [b for b in blocks if isinstance(b, Application)]
     assert [(b.boundary, b.steps) for b in replays] == [(0, range(0, 2)), (1, range(2, 4))]
-    assert {i.step for i in instances} == {0, 1, 2, 3}
+    assert {a.call.step for a in applied} == {0, 1, 2, 3}
     values = epoch.materialize_io(blocks)
     assert set(values) == set(blocks)
-    circuit, checked = epoch.circuit, 0
-    for i in instances:
-        ins, outs = values[i]
-        fn = circuit.template(i.template)
-        args = [ins[p] if p in ins else registered_value(circuit, r.vllm.regions, i, p) for p, _ in fn.signature()[0]]
-        words = np.concatenate([outs[p].ravel() for p in outs])
-        assert tuple(int(w) for w in words) == tuple(evaluate(fn, *[a.ravel().tolist() for a in args]))
-        checked += 1
-    assert checked == len(instances) == len(r.vllm.last_plan.launches[0]) * 4 * world
-    assert (len(circuit.wires) > sum(q.wires for q in circuit.ranks.of)) == (world > 1)
-    rope = [x for x in circuit.reads if x.param.endswith("cos_sin_cache")]
-    assert rope and max(x.span()[1] for x in rope) > 0
+    e = epoch._compiler.emitted()
+    assert tuple(applied) == e.applications
+    held = wired(e, values, sources(r, e), fn_of(epoch))
+    assert len(applied) == sum(map(applications, (c for p in r.vllm.last_plan.launches[0] for c in p.launch.calls))) \
+        * 4 * world and held > len(applied)
+    w = Wiring(e)
+    ranks = {a.path: a.call.rank for a in applied}
+    across = {ranks[src] != a.call.rank for a in applied for k in range(len(w.scope(a.path).spec.body.params))
+              for src, _, _ in w.port(a.path, k) if src in ranks}
+    assert (True in across) == (world > 1)
+    rope = [first for a in applied for k in range(len(w.scope(a.path).spec.body.params))
+            for src, first, _ in w.port(a.path, k) if str(src).endswith("cos_sin_cache")]
+    assert rope and max(rope) > 0
+    assert set(e.registered) and {n for n, _ in e.fn.signature()[0]} - set(e.registered) == {"prompt/0", "prompt/1"}
     served = {q: np.frombuffer(epoch.layout.emitted(q).read_bytes(), "<u4").reshape(-1, 2) for q in (0, 1)}
     compared = 0
     for b in replays:
@@ -778,7 +1035,7 @@ def test_one_epoch_runs_end_to_end_through_the_real_parts(tmp_path: Path, world:
     assert r.second[0].steps == [0, 1, 2, 3]
     epoch.release_values()
     assert not any(p.exists() for p in epoch.layout.values) and r.second[0].closed
-    assert epoch.advice.exists() and epoch.circuit is circuit
+    assert epoch.advice.exists() and epoch._compiler.emitted() is e
     with pytest.raises(Refused, match="released"):
         epoch.materialize_io(blocks[:1])
 
@@ -847,14 +1104,14 @@ def test_end_epoch_returns_only_once_the_following_boundary_0_is_written(tmp_pat
 def test_a_refusal_names_each_block_it_cannot_supply(tmp_path: Path) -> None:
     """Rather than leave a block out, `materialize_io` refuses ``values-unavailable`` naming every one it cannot supply."""
     epoch = run(tmp_path).epoch
-    known = next(b for b in epoch.blocks if isinstance(b, Instance))
-    stranger, unplanned = replace(known, unit=999), replace(known, unit=998, replay_block=7)
+    known = next(b for b in epoch.blocks if isinstance(b, Application))
+    stranger, unplanned = replace(known, path=((999, 0),)), replace(known, path=((998, 0),), replay_block=7)
     with pytest.raises(Refused) as e:
         epoch.materialize_io([known, stranger, unplanned, ReplayBlock(boundary=9, steps=range(9, 10))])
     assert e.value.reason == "values-unavailable"
-    assert "unit 999" in e.value.detail and "replay block 9" in e.value.detail and f"unit {known.unit} " not in \
-        e.value.detail
-    assert "unit 998 (step 0, rank 0): values-unavailable: replay block 7" in e.value.detail
+    assert f"{stranger.path}: values-unavailable: not an application" in e.value.detail and "replay block 9" in \
+        e.value.detail and f"{known.path}" not in e.value.detail
+    assert f"{unplanned.path}: values-unavailable: replay block 7" in e.value.detail
 
 
 def _token_changed(data: bytes) -> bytes:
@@ -870,11 +1127,11 @@ def _token_changed(data: bytes) -> bytes:
 ])
 def test_a_replayed_token_serving_did_not_emit_is_refused(tmp_path: Path, edit: Any, detail: str) -> None:
     """The replay's tokens are held to the emitted ones, read as (step, token) words; a difference refuses its block's
-    instances."""
+    applications."""
     epoch = run(tmp_path).epoch
     epoch.layout.emitted(0).write_bytes(edit(epoch.layout.emitted(0).read_bytes()))
     with pytest.raises(Refused) as e:
-        epoch.materialize_io([b for b in epoch.blocks if isinstance(b, Instance) and b.step == 0])
+        epoch.materialize_io([b for b in epoch.blocks if isinstance(b, Application) and b.call.step == 0])
     assert e.value.reason == "values-unavailable" and detail in e.value.detail
 
 
@@ -883,13 +1140,13 @@ def test_a_replayed_token_serving_did_not_emit_is_refused(tmp_path: Path, edit: 
     pytest.param(lambda ranks: ranks[:-1], "launch-diverged: step 0: 0 ranks replayed, the configuration has 1",
                  id="a-rank-short"),
 ])
-def test_a_diverged_replay_refuses_its_instances(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: Any,
+def test_a_diverged_replay_refuses_its_applications(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: Any,
                                                  detail: str) -> None:
-    """A replay that does not follow the plan supplies none of its block's instances, and says where it diverged."""
+    """A replay that does not follow the plan supplies none of its block's applications, and says where it diverged."""
     epoch = run(tmp_path).epoch
     step = Second.step
     monkeypatch.setattr(Second, "step", lambda self, *a: edit(step(self, *a)))
-    asked = [b for b in epoch.blocks if isinstance(b, Instance) and b.step == 0]
+    asked = [b for b in epoch.blocks if isinstance(b, Application) and b.call.step == 0]
     with pytest.raises(Refused) as e:
         epoch.materialize_io(asked)
     assert e.value.reason == "values-unavailable" and e.value.detail.count(detail) == len(asked)
@@ -910,25 +1167,29 @@ def test_a_store_that_does_not_delete_is_refused(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("edit, reason", [
     (lambda lines: lines[:-1], "values-unavailable"),
-    (lambda lines: [lines[0].replace(BUILD.encode(), b"f" * 40), *lines[1:]], "build-mismatch")])
+    (lambda lines: [lines[0].replace(BUILD.encode(), b"f" * 40), *lines[1:]], "build-mismatch"),
+    (lambda lines: [*lines[:2], lines[1], *lines[2:]], "advice-malformed")])
 def test_an_advice_serving_did_not_close_or_not_under_the_configuration_is_refused(
         tmp_path: Path, edit: Any, reason: str) -> None:
-    """An advice that ends without its close, or whose header is not the configuration's, is refused before anything
-    is compiled, and the next epoch can begin."""
+    """An advice that ends without its close, whose header is not the configuration's or that repeats a record is
+    refused, a second call repeats the refusal, and the next epoch can begin."""
     r = run(tmp_path, end=False)
     lines = r.epoch.advice.read_bytes().splitlines(keepends=True)
     r.epoch.advice.write_bytes(b"".join(edit(lines)))
     with pytest.raises(Refused) as e:
         r.epoch.end_epoch()
-    assert e.value.reason == reason
+    with pytest.raises(Refused) as again:
+        r.epoch.end_epoch()
+    assert e.value.reason == reason and str(again.value) == str(e.value)
     assert r.adapter.begin_epoch().layout.directory.name == "1"
 
 
-def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_name(tmp_path: Path) -> None:
+def test_the_toy_as_vllm_would_run_it_is_stated_whole(tmp_path: Path) -> None:
     """The toy as vLLM would run it: three ranks summing across each other, the rope and attention reading column cuts of
     qkv, the rope reading its table's rows at each token's position, a prompt and a decode token in one step, and both
-    requests carried across a boundary. Serving and the advice pass; the circuit is refused before any coin, naming
-    each form."""
+    requests carried across a boundary. The Program is stated and checked; a value computed in the first replay
+    block is read in the second from the application that computed it; every block is supplied, and its wiring holds the
+    replayed values."""
     x = extensions(False)
     c, a = adapter(tmp_path, 3, x)
     epoch = a.begin_epoch()
@@ -941,33 +1202,38 @@ def test_where_the_real_path_stops_each_form_core_cannot_state_is_refused_by_nam
     with pytest.raises(Refused, match="epoch-open"):
         epoch.end_epoch()
     vllm.step()
-    with pytest.raises(Refused) as e:
-        epoch.end_epoch()
-    assert e.value.reason == "wiring-inexpressible"
-    share = M.expressible(epoch)
-    assert set(share.inexpressible) == {"carried", "mixed", "partial", "registered-rows"}, e.value.detail
-    for kind, n in share.inexpressible.items():
-        assert f"{kind}: {n}, first" in e.value.detail
-    assert share.calls == 216
+    epoch.end_epoch()
+    e = epoch._compiler.emitted()
+    assert len(e.applications) == 225 and epoch.blocks[2:] == e.applications
+    w = Wiring(e)
+    early = {a.path for a in e.applications if a.replay_block == 0}
+    assert any(src in early for a in e.applications if a.replay_block == 1
+               for k in range(len(w.scope(a.path).spec.body.params)) for src, _, _ in w.port(a.path, k))
+    assert {a.definition.split('"')[1] for a in e.applications if a.row} == {"select"}
+    values = epoch.materialize_io(epoch.blocks)
+    assert set(values) == set(epoch.blocks)
+    r = Run(adapter=a, epoch=epoch, vllm=vllm, second=[])
+    assert wired(e, values, sources(r, e), fn_of(epoch)) > len(e.applications)
     rows = M.aligned(epoch)
     assert {(a.replay_block, a.step, a.rank) for a in rows} == {(b, s, q) for b, s in ((0, 0), (0, 1), (0, 2), (1, 3))
                                                                for q in range(3)}
-    assert all(0 <= a.aligned <= a.planned and (a.reason is None) == (a.aligned == a.planned) for a in rows)
+    assert all(a.aligned == a.planned and a.reason is None for a in rows)
 
 
 @pytest.mark.parametrize("world", [1, 3])
-def test_the_toy_replays_from_its_plans_with_every_launch_aligned_and_its_circuit_expressible(
+def test_the_toy_replays_from_its_plans_with_every_launch_aligned_and_every_call_prechecked(
         tmp_path: Path, world: int) -> None:
     """The replay figures come from the plans alone, by the replay `materialize_io` runs, which still supplies every
-    block after them; the expressible share counts every call, none refused."""
+    block after them; the precheck counts every call, accepted or refused by a named condition with its message."""
     r = run(tmp_path, world=world)
     rows = M.aligned(r.epoch)
     assert [(a.replay_block, a.step, a.rank) for a in rows] == [(b, s, q) for b, s in ((0, 0), (0, 1), (1, 2), (1, 3))
                                                                for q in range(world)]
     assert all(a.aligned == a.planned == len(r.vllm.last_plan.launches[0]) and a.reason is None and a.detail is None
                and a.tokens for a in rows)
-    share = M.expressible(r.epoch)
-    assert share.calls == len(r.epoch.blocks) - 2 and share.inexpressible == {}
+    share = M.prechecked(r.epoch)
+    assert share.calls == len(r.epoch.blocks) - 2 == share.accepted + sum(share.refused.values())
+    assert set(share.refused) <= set(REFUSED) and all(share.messages.values())
     assert set(r.epoch.materialize_io(r.epoch.blocks)) == set(r.epoch.blocks)
     r.epoch.release_values()
     with pytest.raises(Refused, match="released"):
@@ -978,7 +1244,7 @@ def test_a_kernel_signature_the_replay_does_not_show_diverges_at_its_launch(tmp_
     """The adapter's rms_norm names a grid the simulated vLLM's launch does not show: on every step the launches before
     it align and the first divergence is that launch; the replayed tokens are still the served ones."""
     c, checkpoint = configuration(tmp_path, 1)
-    a = M.Adapter(c, tmp_path / "store", checkpoint, lambda h, conf, x: Second(h, conf, extensions(True)),
+    a = M.Adapter(c, tmp_path / "store", checkpoint, lambda h, conf, at, x: Second(h, conf, at, extensions(True)),
                   advice_bits=1 << 20, extensions=extensions(True, {("rmsnorm", "bfloat16"): (2,)}))
     epoch = a.begin_epoch()
     vllm = serve(tmp_path, c, extensions(True), lambda: pytest.raises(Refused, epoch.end_epoch))
@@ -989,6 +1255,27 @@ def test_a_kernel_signature_the_replay_does_not_show_diverges_at_its_launch(tmp_
     for row in rows:
         assert (row.aligned, row.reason, row.tokens) == (at, "launch-diverged", True)
         assert row.detail == f"step {row.step} rank 0 launch {at}: grid () where the plan names (2,)"
+
+
+def test_a_greedy_sampler_planned_as_one_argmax_diverges_at_v2s_first_sampler_launch(tmp_path: Path) -> None:
+    """Planned as one argmax from the logits to the tokens, the greedy sampler diverges where V2 launches its first
+    gather; the toy's own row, V2's launches, aligns (the end-to-end tests)."""
+    argmax = single_launch("argmax", {"logits": (_o("logits", "logits"), lambda s, m: (_n(s), m.vocab))},
+                           {"tokens": (_o("sampled", "tokens"), lambda s, m: (_n(s), 1))})
+    old = extensions(True).with_(choices=(D.Choice(architecture=ARCH, mode=D.DEFAULT, ops=(("sample", "greedy"),),
+                                                   kernel=argmax, evidence=()),))
+    c, checkpoint = configuration(tmp_path, 1)
+    a = M.Adapter(c, tmp_path / "store", checkpoint, lambda h, conf, ck, x: Second(h, conf, ck, old), advice_bits=1 << 20,
+                  extensions=old)
+    epoch = a.begin_epoch()
+    vllm = serve(tmp_path, c, old, lambda: pytest.raises(Refused, epoch.end_epoch))
+    epoch.end_epoch()
+    at = [p.operation for p in vllm.last_plan.launches[0]].index("sample")
+    rows = M.aligned(epoch)
+    assert [a.step for a in rows] == [0, 1, 2, 3]
+    for row in rows:
+        assert (row.aligned, row.reason) == (at, "launch-diverged"), row.detail
+        assert "aten.index.Tensor" in row.detail, row.detail
 
 
 def test_a_wrong_entry_from_outside_is_refused_by_name_before_serving(tmp_path: Path) -> None:
@@ -1015,7 +1302,7 @@ def test_a_second_engine_under_a_build_other_than_the_headers_is_refused(tmp_pat
     served = Header(configuration=c.name, vllm="f" * 40, libraries={}, devices=(), mode=c.mode,
                     kv_cache_dtype=c.kv_cache_dtype, drafting=None, capture_sizes=(), engine={}, environment={}, pins=())
     with pytest.raises(Refused, match="build-mismatch"):
-        Engine(served, c, extensions(True))
+        Engine(served, c, tmp_path / "checkpoint", extensions(True))
 
 
 # ---- the second engine through the build's API ----------------------------------------------------------------------
@@ -1077,13 +1364,15 @@ class ReplayApi(ToyApi):
 
     def __init__(self, kv: Sequence[torch.Tensor]) -> None:
         self.kv_buffers = kv
+        self.built: dict[str, Any] = {}
         self.llm: Llm | None = None
         self.disarm: Callable[[], None] | None = None
 
-    def arguments(self, configuration: Configuration) -> dict[str, Any]:
-        return dict(configuration.engine)
+    def arguments(self, configuration: Configuration, checkpoint: Path) -> dict[str, Any]:
+        return {**configuration.engine, "model": str(checkpoint)}
 
     def engine(self, arguments: Mapping[str, Any]) -> Any:
+        self.built = dict(arguments)
         self.disarm = arming.replay(os.environ)         # vLLM loads its plugins in a process before it builds anything
         self.llm = Llm(self.kv_buffers)
         return self.llm
@@ -1130,6 +1419,7 @@ class Replayed:
     configuration: Configuration
     extensions: Extensions
     api: ReplayApi
+    checkpoint: Path
     layout: Layout
     header: Header
     boundaries: dict[int, Boundary]
@@ -1137,7 +1427,7 @@ class Replayed:
     steps: dict[int, Step]
 
     def engine(self) -> Engine:
-        return Engine(self.header, self.configuration, self.extensions)
+        return Engine(self.header, self.configuration, self.checkpoint, self.extensions)
 
 
 def replayed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kv_bytes: int | None = None) -> Replayed:
@@ -1157,7 +1447,7 @@ def replayed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kv_bytes: int | No
     monkeypatch.setattr(C, "CARDS", tmp_path / "cards")
     monkeypatch.setenv(arming.REPLAY, json.dumps({"configuration": "toy", "extensions": f"{__name__}:REPLAYING"}))
     return Replayed(configuration=read("toy", tmp_path / "supported.toml", tmp_path / "cards"), extensions=x, api=api,
-                    layout=r.epoch.layout, header=header,
+                    checkpoint=tmp_path / "checkpoint", layout=r.epoch.layout, header=header,
                     boundaries={x.boundary: x for x in records if isinstance(x, Boundary)},
                     arrivals={x.request: x for x in records if isinstance(x, Arrive)},
                     steps={x.step: x for x in records if isinstance(x, Step)})
@@ -1167,9 +1457,12 @@ def test_the_second_engine_reruns_sampled_steps_and_hands_on_their_launches(tmp_
                                                                            monkeypatch: pytest.MonkeyPatch) -> None:
     """Through the build's API: restored at boundary 1 with request 1 waiting, added with its stored prompt and sampling
     values, steps 2 and 3 run as served, each launched at its served size and its one launch observed, its kept
-    moments read back."""
+    moments read back. vLLM is built from the arguments serving is (`arguments`): the checkpoint's directory, its
+    repository's revision beside it."""
     p = replayed(tmp_path, monkeypatch)
     engine = p.engine()
+    assert p.api.built == {**arguments(p.configuration, p.api, p.checkpoint), **REPLAY}
+    assert p.api.built["model"] == str(p.checkpoint) and "revision" not in p.api.built
     engine.restore(p.layout, p.boundaries[1], (p.arrivals[1],))
     assert p.api.llm is not None
     llm = p.api.llm
@@ -1209,7 +1502,7 @@ def test_a_pin_the_header_states_that_does_not_arm_in_the_replay_is_refused(tmp_
                                                                            monkeypatch: pytest.MonkeyPatch) -> None:
     p = replayed(tmp_path, monkeypatch)
     with pytest.raises(Refused) as e:
-        Engine(replace(p.header, pins=("topp-splits",)), p.configuration, p.extensions)
+        Engine(replace(p.header, pins=("topp-splits",)), p.configuration, p.checkpoint, p.extensions)
     assert e.value.reason == "pin-missing" and "rank 0: topp-splits not armed" in e.value.detail
 
 
@@ -1301,3 +1594,101 @@ def test_a_moment_the_replay_did_not_keep_is_refused(tmp_path: Path, monkeypatch
         engine.read(*moment)
     assert e.value.reason == "values-unavailable"
     assert f"rank {rank}: argument {argument} of launch {launch} at its start was not kept" in e.value.detail
+
+
+def verifying(tmp_path: Path, accept: Any) -> tuple[StepPlan, Machine, Any, Any, list[StepPlan]]:
+    """A prefill step, then one verifying two drafts a request (each the token sampled, repeated), the target's sampler
+    the toy's and its rejection sampler ``accept``, on the simulated vLLM, which launches V2's sampler and rejection
+    sampler: the verifying step's plan, the machine, its moments' reader, the dispatch and both steps' plans. Every
+    launch of the prefill aligns."""
+    from test_plan import Repeat
+    from verity_vllm.configuration import Drafting
+    from verity_vllm.replay.align import align
+
+    c, _ = configuration(tmp_path, 1)
+    c = replace(c, drafting=Drafting(method="repeat", tokens=2))
+    x = extensions(True).with_(choices=(D.Choice(architecture=ARCH, mode=D.DEFAULT, ops=(("accept", "greedy"),),
+                                                 kernel=accept, evidence=()),), drafters={"repeat": Repeat()})
+    d = x.resolve(c, config_json(1))
+    regions = {r.name: weights(r.name, r.leaves) for r in d.registered}
+    prompts = {0: [5, 6], 1: [9, 3]}
+    a = d.models[0].layers[0].attention
+    kv = [torch.zeros((BLOCKS, a.kv_heads * ENGINE["block_size"] * 2 * a.head_dim * 2), dtype=torch.uint8)]
+    machine = Machine(d.models, regions, prompts, kv, drafts=2)
+    requests = {r: Arrive(request=r, before_step=0, prompt_tokens=2, sampling=Sampling.GREEDY, seed=None) for r in prompts}
+    reader = NS(read=lambda rank, launch, argument, end: machine.moments[rank][launch, argument, end])
+    carry, plans = EMPTY, []
+    for step, start, length in ((0, 0, 2), (1, 2, 3)):
+        spans = tuple(Span(request=r, start=start, length=length) for r in prompts)
+        plan, carry = plan_step(d, requests, Step(step=step, spans=spans, cached={}, preempted=(), launch_tokens=4 + step * 2,
+                                                  accepted={r: 0 for r in prompts} if step else {}), 0, carry)
+        plans.append(plan)
+        machine.run(plan, [(s.request, s.start + i) for s in spans for i in range(s.length)], [[1], [2]])
+        if not step:
+            assert len(align(plan, 0, machine.observed[0], reader).observed) == len(plan.launches[0])
+    return plan, machine, reader, d, plans
+
+
+def test_both_samplers_align_as_v2_launches_them_and_read_only_what_the_engine_wrote(tmp_path: Path) -> None:
+    """Every launch of a step verifying drafts aligns (`verifying`). Of the rejection sampler, each row's token up to a
+    request's first rejected draft is read where the insertion leaves it and is its selection's output, a row past it
+    and the acceptance (whose verdict the engine keeps nowhere) are refused ``values-unavailable``, and the step emits
+    the tokens read."""
+    from verity_vllm.replay.align import align
+    from verity_vllm.replay.values import application_values, emitted
+
+    plan, machine, reader, _, _ = verifying(tmp_path, VERIFY)
+    aligned = align(plan, 0, machine.observed[0], reader)
+    assert len(aligned.observed) == len(plan.launches[0])
+    rejection = [k for k, p in enumerate(plan.launches[0]) if p.operation == "accept"]
+    assert [plan.launches[0][k].launch.signature.symbol.rsplit(".", 1)[-1] for k in rejection] == [
+        "Tensor", "Tensor", "Tensor", "_compute_local_logits_stats_kernel", "_rejection_kernel", "_resample_kernel",
+        "_insert_resampled_kernel", "_get_num_sampled_and_rejected_kernel"]
+    insert, counts = rejection[-2], rejection[-1]
+    live = machine.moments[0][insert, "num_sampled_ptr", True]
+    read = 0
+    for c_, call in enumerate(plan.launches[0][insert].launch.calls):
+        token = machine.view(machine.outputs[CallId(step=1, rank=0, launch=insert, call=c_)]["token"]).ravel()
+        for i in range(len(call.rows or ())):
+            one = Application((), CallId(step=1, rank=0, launch=insert, call=c_), i, 0, "")
+            if i < live[c_]:
+                ins, outs = application_values(one, plan, aligned, reader)
+                assert outs["token"].tolist() == [int(ins["logits"].ravel()[0])] == [int(token[i])]
+                read += 1
+            else:
+                with pytest.raises(Refused, match="values-unavailable: .*port token: rows .* past the counts"):
+                    application_values(one, plan, aligned, reader)
+        assert emitted(plan, c_, reader) == tuple(int(t) for t in token[:live[c_]])
+    assert read == sum(live)
+    for c_ in range(len(plan.launches[0][counts].launch.calls)):
+        one = Application((), CallId(step=1, rank=0, launch=counts, call=c_), 0, 0, "")
+        with pytest.raises(Refused, match="values-unavailable"):
+            application_values(one, plan, aligned, reader)
+
+
+def test_the_acceptance_reads_each_rows_selection_in_the_program(tmp_path: Path) -> None:
+    """In the verifying step's Program, the selection over a request's rows is an application a row, and the
+    acceptance's ``argmax`` reads those applications' tokens, each row's selection in row order."""
+    _, _, _, d, plans = verifying(tmp_path, VERIFY)
+    held = CC.Held(prompts={0: 2, 1: 2}, before=frozenset({0, 1}), written={})
+    e = CC.circuit(plans, [Boundary(boundary=0, before_step=0)], d.registered, held)
+    w = Wiring(e)
+    selects = {a.path: a for a in e.applications if '"select"' in a.definition}
+    accepts = [a for a in e.applications if '"accept"' in a.definition]
+    assert accepts and {a.row for a in selects.values()} >= {0, 1, 2}
+    for a in accepts:
+        port = [n for n, _ in w.scope(a.path).spec.body.params].index("argmax")
+        rows = [selects[src].row for src, _, _ in w.port(a.path, port)]
+        assert rows == sorted(rows) and len(rows) == 3
+
+
+def test_a_rejection_sampler_planned_as_one_launch_diverges_at_v2s_first(tmp_path: Path) -> None:
+    from verity_vllm.replay.align import align
+
+    one = single_launch("accept", {"logits": (_o("target_logits", "logits"), lambda s, m: (_n(s), m.vocab)),
+                                   "drafts": (_o("draft_sampled", "drafts"), lambda s, m: (_n(s), 1))},
+                        {"tokens": (_o("sampled", "tokens"), lambda s, m: (_n(s), 1))})
+    plan, machine, reader, _, _ = verifying(tmp_path, one)
+    at = [p.operation for p in plan.launches[0]].index("accept")
+    with pytest.raises(Refused, match=f"launch-diverged: step 1 rank 0 launch {at}: symbol 'aten.index.Tensor'"):
+        align(plan, 0, machine.observed[0], reader)

@@ -6,6 +6,7 @@ import dataclasses
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from ...advice import Device, Sampling
@@ -206,7 +207,7 @@ class V2Runner:
         runner = worker.model_runner
         return list(runner.kv_caches), int(runner.kv_cache_config.num_blocks)
 
-    def arguments(self, configuration: Configuration) -> dict[str, Any]:
+    def arguments(self, configuration: Configuration, checkpoint: Path) -> dict[str, Any]:
         from vllm.engine.arg_utils import EngineArgs
 
         c = configuration
@@ -215,7 +216,7 @@ class V2Runner:
         drafting = None if c.drafting is None else {"method": c.drafting.method,
                                                     "num_speculative_tokens": c.drafting.tokens}
         engine: dict[str, Setting] = {k: dict(v) if isinstance(v, Mapping) else v for k, v in c.engine.items()}
-        return {**engine, "model": c.checkpoint.repo, "revision": c.checkpoint.revision, "tensor_parallel_size": c.world,
+        return {**engine, "model": str(checkpoint), "tensor_parallel_size": c.world,
                 "kv_cache_dtype": KV_CACHE_DTYPE[c.kv_cache_dtype], "speculative_config": drafting}
 
     def engine(self, arguments: Mapping[str, Any]) -> Any:

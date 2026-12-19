@@ -20,7 +20,7 @@ import numpy as np
 
 from ..compiler.plan import CallId, Output, Planned, Source, StepPlan, Weights
 from ..errors import Refused, where
-from ..kernels.kernel import Argument, Entry, Paged, Rows, ViewRule, Window
+from ..kernels.kernel import Argument, Columns, Entry, Paged, Rows, ViewRule, Window
 from .torch_ops import ALLOCATIONS, COPIES, FILLS, METADATA, VIEWS
 
 
@@ -107,6 +107,7 @@ def aligning(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader
     log: list[_Write] = []
     ports: dict[CallId, dict[str, tuple[Storage, ...]]] = {}
     observed: list[int] = []
+    at: list[tuple[Observed, int]] = []
     for index, op in enumerate(seen):
         k = len(observed)
         with where(f"step {plan.step} rank {rank} launch {k}"):
@@ -116,7 +117,8 @@ def aligning(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader
             if k == len(planned):
                 raise Refused("launch-diverged", f"{op.symbol} is a launch the plan does not name")
             _signature(planned[k], op)
-            _bind(plan, rank, k, planned[k], op, partial(_slots, reader, rank, k), log, ports)
+            at.append((op, len(log)))
+            _bind(plan, rank, k, planned[k], partial(_launch, reader, rank, at), log, ports)
         observed.append(index)
         yield k
     if len(observed) < len(planned):
@@ -128,6 +130,18 @@ def aligning(plan: StepPlan, rank: int, seen: Sequence[Observed], reader: Reader
 
 def _slots(reader: Reader, rank: int, launch: int, argument: str) -> np.ndarray:
     return reader.read(rank, launch, argument, False)
+
+
+Launched = Callable[[int], tuple[Observed, Slots, int]]
+"""An aligned launch of the step by its planned index: what was observed, its slots, and the log's length as it
+began."""
+
+
+def _launch(reader: Reader, rank: int, at: Sequence[tuple[Observed, int]], k: int) -> tuple[Observed, Slots, int]:
+    if not 0 <= k < len(at):
+        raise Refused("launch-diverged", f"a port at launch {k}, which is not this launch or an earlier one")
+    op, mark = at[k]
+    return op, partial(_slots, reader, rank, k), mark
 
 
 def computes(op: Observed) -> bool:
@@ -178,10 +192,12 @@ def _signature(planned: Planned, op: Observed) -> None:
             raise Refused("launch-diverged", f"{field} {got!r} where the plan names {want!r}")
 
 
-def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, op: Observed, slots: Slots, log: list[_Write],
+def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, launched: Launched, log: list[_Write],
           ports: dict[CallId, dict[str, tuple[Storage, ...]]]) -> None:
-    """Locate every port of the launch's calls, hold each input to its sources, then enter the launch's writes."""
+    """Locate every port of the launch's calls, hold each input to its sources as its launch began, then enter the
+    launch's writes, but for an output an earlier launch holds, which is no write of this one."""
     sig = planned.launch.signature
+    op, slots, _ = launched(k)
     found: list[tuple[CallId, dict[str, tuple[Storage, ...]]]] = []
     for c, call in enumerate(planned.launch.calls):
         cid = CallId(step=plan.step, rank=rank, launch=k, call=c)
@@ -191,19 +207,23 @@ def _bind(plan: StepPlan, rank: int, k: int, planned: Planned, op: Observed, slo
             with where(f"call {c} port {port}"):
                 pieces = sources[port]
                 if isinstance(place, Argument):
-                    _hold(_place(place, call.rows, op, slots, repeat=False), pieces, plan, rank, log, ports)
-                    views[port] = _place(place, call.rows, op, slots, repeat=True)
+                    there, at_slots, mark = launched(k if place.launch is None else place.launch)
+                    held = log if place.launch in (None, k) else log[:mark]
+                    _hold(_place(place, call.rows, there, at_slots, repeat=False), pieces, plan, rank, held, ports)
+                    views[port] = _place(place, call.rows, there, at_slots, repeat=True)
                 else:
                     views[port] = _wired(pieces, plan, rank, ports)
         for port, place in call.outputs.items():
             with where(f"call {c} port {port}"):
-                views[port] = _place(place, call.rows, op, slots, repeat=True)
+                there, at_slots, _ = launched(k if place.launch is None else place.launch)
+                views[port] = _place(place, call.rows, there, at_slots, repeat=True)
         found.append((cid, views))
     for name in (*sig.writes, *sig.scratch):
         log.append(_Write(_need(op.arguments, name, op), None, "", None, f"{sig.symbol} {name}"))
     for (cid, views), call in zip(found, planned.launch.calls, strict=True):
-        for port in call.outputs:
-            log.extend(_Write(s, cid, port, None, "") for s in views[port])
+        for port, place in call.outputs.items():
+            if place.launch in (None, k):
+                log.extend(_Write(s, cid, port, None, "") for s in views[port])
         ports[cid] = views
 
 
@@ -211,7 +231,11 @@ def _place(place: Argument, rows: range | None, op: Observed, slots: Slots, *, r
     """The storages of ``place`` in ``op``'s arguments, each held to ``place.view``; a window's rows repeated only
     with ``repeat``, as the port reads them, and once each as its sources name them without; a paged port's a storage
     a row, of one row."""
+    if place.view is ViewRule.UNSTORED:
+        return ()
     s = _need(op.arguments, place.argument, op)
+    if place.live is not None:
+        _need(op.arguments, place.live, op)
     if isinstance(place.view, Paged):
         out = []
         for block, lo, hi in pages(place, rows, s.shape, slots(place.view.slots)):
@@ -323,8 +347,20 @@ def _expected(pieces: tuple[Source, ...], ports: Mapping[CallId, Mapping[str, tu
         if written is None:
             raise Refused("launch-diverged", f"reads {piece.port} of {piece.call}, which no aligned call wrote")
         chosen = list(written) if piece.rows is None else _rows(written, piece.rows.start, piece.rows.stop)
-        out.extend((s, piece) for s in chosen)
+        out.extend((_columns(s, piece.columns), piece) for s in chosen)
     return out
+
+
+def _columns(s: Storage, cut: Columns | None) -> Storage:
+    """The columns ``cut`` of each row of ``s``, whose rows' elements lie one after another."""
+    if cut is None:
+        return s
+    if not s.shape or not _laid_out(s, ViewRule.ROW_MAJOR):
+        raise Refused("launch-diverged", f"a column cut of {s}, whose rows are not laid out in order")
+    shape, strides = (cut.count, cut.width), (cut.stride, 1)
+    keep = [i for i, n in enumerate(shape) if n != 1 or i == 1]
+    return replace(s, offset=s.offset + cut.offset, shape=(s.shape[0], *(shape[i] for i in keep)),
+                   strides=(s.strides[0], *(strides[i] for i in keep)))
 
 
 def _wired(pieces: tuple[Source, ...], plan: StepPlan, rank: int,
