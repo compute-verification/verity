@@ -22,11 +22,22 @@ def _normed(x: np.ndarray, weight: np.ndarray, eps: int, qk_norm: tuple[int, int
     return DR.mul_rn(DR.mul_rn(xf, rstd[:, None]), DR.bf16_to_f32_words(weight)).reshape(x.shape)
 
 
+def _aten(x: np.ndarray, cs: np.ndarray) -> np.ndarray:
+    from op_circuits.numerics import torch_kernels as TK
+
+    R = x.shape[-1] // 2
+    c, s = np.concatenate([cs[..., :R]] * 2, -1), np.concatenate([cs[..., R:]] * 2, -1)
+    r = np.concatenate([x[..., R:] ^ np.uint16(0x8000), x[..., :R]], -1)
+    return TK.bf16_add(TK.bf16_mul(x, c), TK.bf16_mul(r, s)).astype(np.uint16)
+
+
 def rotary_embedding(x, cos_sin, *, pairing: str, routine: str, norm=None, weight=None, eps=None) -> np.ndarray:
     """x (..., heads, width) and cos_sin (..., width) bf16 words, the cache row broadcast over the heads
     -> (..., heads, width) bf16 words."""
     x, cs = np.asarray(x, dtype=np.uint16), np.asarray(cos_sin, dtype=np.uint16)
     R = x.shape[-1] // 2
+    if routine == "aten":
+        return _aten(x, cs[..., None, :])
     xf = DR.bf16_to_f32_words(x) if norm is None else _normed(x, np.asarray(weight, dtype=np.uint16), eps, norm)
     c, s = DR.bf16_to_f32_words(cs[..., None, :R]), DR.bf16_to_f32_words(cs[..., None, R:])
     store = STORES[routine]

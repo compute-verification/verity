@@ -1,0 +1,311 @@
+{
+"destination": "library/circuits/operations/training/layers.py",
+"definitions": [
+{
+"id": "LayerNormAten_v1",
+"module": "library/circuits/op_circuits/registry/layer_norm.py",
+"line": 139,
+"statics": [
+"N",
+"EPS"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "(training layers)",
+"kernels": []
+},
+{
+"id": "LayerNormAten_v2",
+"module": "library/circuits/op_circuits/registry/layer_norm.py",
+"line": 159,
+"statics": [
+"N"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "(training layers)",
+"kernels": []
+},
+{
+"id": "LinearTorch_v1",
+"module": "library/circuits/op_circuits/registry/torch_step.py",
+"line": 147,
+"statics": [
+"M",
+"K",
+"N",
+"ROUTE"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "(training layers)",
+"kernels": []
+},
+{
+"id": "LinearTorchDw_v1",
+"module": "library/circuits/op_circuits/registry/torch_step.py",
+"line": 160,
+"statics": [
+"M",
+"K",
+"N",
+"ROUTE"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "(training layers)",
+"kernels": []
+},
+{
+"id": "LinearTorchDx_v1",
+"module": "library/circuits/op_circuits/registry/torch_step.py",
+"line": 153,
+"statics": [
+"M",
+"K",
+"N",
+"ROUTE"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "(training layers)",
+"kernels": []
+},
+{
+"id": "RmsNormTorch_v1",
+"module": "library/circuits/op_circuits/registry/torch_train.py",
+"line": 308,
+"statics": [
+"H",
+"LANES",
+"EPS",
+"RSQRT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "(training layers)",
+"kernels": []
+},
+{
+"id": "RmsNormTorchBackward_v1",
+"module": "library/circuits/op_circuits/registry/torch_train.py",
+"line": 217,
+"statics": [
+"H",
+"LANES"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "(training layers) (generated lowering)",
+"kernels": []
+},
+{
+"id": "RmsNormTorchIn_v1",
+"module": "library/circuits/op_circuits/registry/torch_train.py",
+"line": 260,
+"statics": [
+"H",
+"LANES",
+"EPS"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "(training layers) (generated lowering)",
+"kernels": []
+},
+{
+"id": "RmsNormTorchOut_v1",
+"module": "library/circuits/op_circuits/registry/torch_train.py",
+"line": 272,
+"statics": [
+"H"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "(training layers) (generated lowering)",
+"kernels": []
+},
+{
+"id": "RmsNormTorchWeightGrad_v1",
+"module": "library/circuits/op_circuits/registry/torch_train.py",
+"line": 394,
+"statics": [
+"M",
+"H"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "(training layers) (generated lowering)",
+"kernels": []
+},
+{
+"id": "RopeHf_v1",
+"module": "library/circuits/op_circuits/registry/torch_attention.py",
+"line": 364,
+"statics": [
+"D"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "(training layers) (generated lowering)",
+"kernels": []
+},
+{
+"id": "RopeHfBackward_v1",
+"module": "library/circuits/op_circuits/registry/torch_attention.py",
+"line": 368,
+"statics": [
+"D"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "(training layers) (generated lowering)",
+"kernels": []
+},
+{
+"id": "SiluTorch_v1",
+"module": "library/circuits/op_circuits/registry/torch_train.py",
+"line": 496,
+"statics": [
+"N",
+"EX2"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "(training layers)",
+"kernels": []
+},
+{
+"id": "SiluTorchBackward_v1",
+"module": "library/circuits/op_circuits/registry/torch_train.py",
+"line": 510,
+"statics": [
+"N",
+"EX2",
+"CONTRACT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "(training layers)",
+"kernels": []
+},
+{
+"id": "SiluTorchBackwardOut_v1",
+"module": "library/circuits/op_circuits/registry/torch_train.py",
+"line": 475,
+"statics": [
+"N",
+"CONTRACT"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "(training layers) (generated lowering)",
+"kernels": []
+},
+{
+"id": "SiluTorchIn_v1",
+"module": "library/circuits/op_circuits/registry/torch_train.py",
+"line": 447,
+"statics": [
+"N"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "(training layers) (generated lowering)",
+"kernels": []
+},
+{
+"id": "SiluTorchOut_v1",
+"module": "library/circuits/op_circuits/registry/torch_train.py",
+"line": 457,
+"statics": [
+"N"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "(training layers) (generated lowering)",
+"kernels": []
+},
+{
+"id": "TrainStep_v1",
+"module": "library/circuits/op_circuits/registry/torch_step.py",
+"line": 412,
+"statics": [
+"L",
+"B",
+"S"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "(training layers)",
+"kernels": []
+},
+{
+"id": "TrainStepConstants_v1",
+"module": "library/circuits/op_circuits/registry/torch_step.py",
+"line": 250,
+"statics": [],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "(training layers)",
+"kernels": []
+}
+]
+}

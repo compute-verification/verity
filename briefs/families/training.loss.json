@@ -1,0 +1,212 @@
+{
+"destination": "library/circuits/operations/training/loss.py",
+"definitions": [
+{
+"id": "LogSoftmaxAt_v1",
+"module": "library/circuits/op_circuits/registry/torch_loss.py",
+"line": 286,
+"statics": [],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "Loss (generated lowering)",
+"kernels": []
+},
+{
+"id": "LogSoftmaxLaneMax_v1",
+"module": "library/circuits/op_circuits/registry/torch_loss.py",
+"line": 255,
+"statics": [
+"KL"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "Loss (generated lowering)",
+"kernels": []
+},
+{
+"id": "LogSoftmaxLaneSumExp_v1",
+"module": "library/circuits/op_circuits/registry/torch_loss.py",
+"line": 259,
+"statics": [
+"KL"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "Loss (generated lowering)",
+"kernels": []
+},
+{
+"id": "LogSoftmaxNllBackwardElem_v1",
+"module": "library/circuits/op_circuits/registry/torch_loss.py",
+"line": 333,
+"statics": [],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "Loss (generated lowering)",
+"kernels": []
+},
+{
+"id": "LogSoftmaxNllBackwardRow_v1",
+"module": "library/circuits/op_circuits/registry/torch_loss.py",
+"line": 383,
+"statics": [
+"V"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "Loss",
+"kernels": []
+},
+{
+"id": "LogSoftmaxNllBackwardWarp_v1",
+"module": "library/circuits/op_circuits/registry/torch_loss.py",
+"line": 340,
+"statics": [
+"V"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "Loss",
+"kernels": []
+},
+{
+"id": "LogSoftmaxNllSlots_v1",
+"module": "library/circuits/op_circuits/registry/torch_loss.py",
+"line": 326,
+"statics": [
+"V"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "Loss (generated lowering)",
+"kernels": []
+},
+{
+"id": "LogSoftmaxRef_v1",
+"module": "library/circuits/op_circuits/registry/ref_prims.py",
+"line": 485,
+"statics": [
+"N",
+"DT"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "Loss",
+"kernels": []
+},
+{
+"id": "LogSoftmaxRow_v1",
+"module": "library/circuits/op_circuits/registry/torch_loss.py",
+"line": 368,
+"statics": [
+"V"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "Loss",
+"kernels": []
+},
+{
+"id": "LogSoftmaxRowEnd_v1",
+"module": "library/circuits/op_circuits/registry/torch_loss.py",
+"line": 291,
+"statics": [],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "Loss",
+"kernels": []
+},
+{
+"id": "LogSoftmaxWarpMax_v1",
+"module": "library/circuits/op_circuits/registry/torch_loss.py",
+"line": 265,
+"statics": [
+"V"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "Loss",
+"kernels": []
+},
+{
+"id": "LogSoftmaxWarpSumExp_v1",
+"module": "library/circuits/op_circuits/registry/torch_loss.py",
+"line": 270,
+"statics": [
+"V"
+],
+"generated": false,
+"word": null,
+"reached": false,
+"disposition": "training",
+"why": "a training step operation (torch adapter)",
+"dest_op": "Loss",
+"kernels": []
+},
+{
+"id": "NllLossTorch_v1",
+"module": "library/circuits/op_circuits/registry/torch_loss.py",
+"line": 315,
+"statics": [
+"M",
+"V",
+"MEAN"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "Loss (generated lowering)",
+"kernels": []
+},
+{
+"id": "NllLossTorchBackward_v1",
+"module": "library/circuits/op_circuits/registry/torch_loss.py",
+"line": 322,
+"statics": [
+"MEAN"
+],
+"generated": true,
+"word": null,
+"reached": false,
+"disposition": "generated",
+"why": "made by a verity factory (trace, sigma_lift, elementwise, rolled); no file",
+"dest_op": "Loss (generated lowering)",
+"kernels": []
+}
+]
+}

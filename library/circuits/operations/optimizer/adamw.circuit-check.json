@@ -1,0 +1,20 @@
+{
+ "definitions": {
+  "AdamWStepScalarsWords_v1": {
+   "and": 31400,
+   "type": "de785407f0f366011061c6c1ed6c28dcb8468466b7689da616d091cf993093508bbbeb4f92bbd7511ee2861c508f89b4806498ccad7412a5c92a3bbad1ae9da2"
+  },
+  "AdamWStep_v1{width=1,contraction='fma',copy='bf16'}": {
+   "and": 28668,
+   "type": "3947b8c1fe99151c63b985765ef4caa585601981b30da83dd23087339aa514029d39e9ad7e513021738b7054f70f6f3af385234872c70b59f5d4d0b696f4e8a0"
+  },
+  "AdamWStep_v1{width=1,contraction='fma',copy=None}": {
+   "and": 28602,
+   "type": "aff8e0e89734b5296eba1f70c2dead0887f1381aa344f5012bbd434e6ddcd9f01f0b93dfe194d9b21b8a7acb258a1e8668fa5caa3fc3ebfca806899db46711db"
+  },
+  "AdamWStep_v1{width=1,contraction='mul_add',copy='bf16'}": {
+   "and": 30344,
+   "type": "1565273f912cbd808906cdbf74b45d3827dfc1037f0988f3753c8dacfaa773db05823931db6ac9791aef9b0aedf6b0a1e1a0884110538047ed1016f3648132d9"
+  }
+ }
+}

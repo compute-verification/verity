@@ -1,0 +1,16 @@
+{
+ "definitions": {
+  "EagerAttentionBackwardHeadSum_v1{repeats=2,width=16}": {
+   "and": 46384,
+   "type": "eda1131e67f39cae0069a8aabe328247e78a2791afa7238250e70dcd691bd4bc8ce3fb27e02f16023561af29bdc03ba482eb593130c991f708d5b070260b50c3"
+  },
+  "EagerAttentionBackwardHeadSum_v1{repeats=3,width=4}": {
+   "and": 15632,
+   "type": "0c7097ec48646edbddab895c0093785e7306016bb373878673914b345f8e29448cfa20658d06098227afb917220d1336142df164017e447427b75d488de5f84a"
+  },
+  "EagerAttentionBackwardSoftmaxRow_v1{keys=6,width=64}": {
+   "and": 45401,
+   "type": "e3de696a5a697cbbc82f1f7a7749a73724b767bd6f5574ad48f20e3d743b0ab1a6c45851ec883f06894a7a645e9fd25d8c20d182b0b9f1df5a02e170e7f0d217"
+  }
+ }
+}

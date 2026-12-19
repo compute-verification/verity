@@ -23,13 +23,7 @@ value its lanes share), `SampleNoise_v1{width}` (lanes in groups of 64, `SampleG
 of three pieces) and the argmax operation's f32 stages. Lane ``v = lo + 64 hi`` reads its index only through round 0's ``v *
 ROUND_A``, added up from constants: ``lo * ROUND_A``, which the groups share, and ``hi * ROUND_A``, which a group's lanes share;
 round 2's counter word 2 has six low bits that read only the key and ``lo``, so their part of its product is the setup's.
-
-    Softmax_v1{width}  (logits: width f32) -> width f32
-
-is torch's ``softmax(x, -1, dtype=float32)`` by ``cunn_SoftMaxForward<4>`` (width at least 12,256, a multiple of 4): each of
-1024 threads folds ``fmaxf`` from -FLT_MAX over its 4-vectors t, t + 1024, ... then its tail elements (`SoftmaxLane_v1{vectors,
-tail, fold}`, a scan of `SoftmaxStep_v1{fold}`), each warp's tree and the 32 warps' (``WarpReduceMax``), then likewise the sum
-of ``expf(x - max)``, then ``expf(x - max) / sum`` an element (`SoftmaxElement_v1`). `stochastic_reference` is the function."""
+`stochastic_reference` is the function."""
 from __future__ import annotations
 
 from verity.circuits import boolean as BL
@@ -38,17 +32,17 @@ from verity.circuits.boolean.trace import part
 from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.ops.boolean.scalar import select
 from verity.circuits.ops.boolean.softmax import f32_add_ftz
-from verity.circuits.refs import Coll, Explicit, concat, strided_view
-from verity.circuits.silicon import fp
+from verity.circuits.refs import Coll, Explicit, concat
 from verity.circuits.types import Array, Tuple
 
 from operations.sample import random as P
 from operations.sample.random_reference import KEY_A, KEY_B, ROUND_A, ROUND_B
+from operations.softmax import Softmax
 
 __all__ = ["GREEDY", "NOISES", "NUCLEI", "TEMPERATURES", "Sample", "SampleNucleusExp", "SampleNucleusHead",
            "SampleNucleusProbabilities", "SampleNucleusSelect", "SampleNucleusStep", "SampleTemperature",
            "SampleTemperatureElement", "SampleGroup", "SampleLane", "SampleLaneHead", "SampleLaneRounds", "SampleLaneTail", "SampleNoise",
-           "SampleSetup", "Softmax", "SoftmaxElement", "SoftmaxLane", "SoftmaxStep", "launch"]
+           "SampleSetup", "launch"]
 
 BIT = BL.BIT
 U32 = F32 = I32 = Array(32, BIT)
@@ -195,116 +189,6 @@ def lane_products(call, width: int) -> tuple[Coll, Coll]:
     return Coll(Array(-(-width // GROUP), HA), hi), Coll(Array(GROUP, LA), lo)
 
 
-# --- torch's softmax row ---------------------------------------------------------------------------------------------------------
-
-LOWEST = 0xFF7FFFFF
-THREADS, VECTOR = 1024, 4
-SPAN = VECTOR * THREADS
-SOFTMAX_MIN = 12256
-_L = F32.leaves
-_TORCH = ("model-untested: read from torch v2.15.0's SoftMax.cu (cunn_SoftMaxForward<4>) and block_reduce.cuh; held word for "
-          "word to `stochastic_reference`")
-
-
-def _add(C, a, b):
-    return fp.f32_add(C, a, b, nan_word=fp.F32_NAN_PTX)
-
-
-def _expf(C, x):
-    from op_circuits.registry.torch_attention import nv_expf
-
-    return nv_expf(C, x)
-
-
-def _step(C, S, acc, x, *mx):
-    if S.fold == "max":
-        from op_circuits.registry.boolean_moe import _fmaxf
-
-        acc = _fmaxf(C, acc, x)
-    else:
-        acc = _add(C, acc, _expf(C, _add(C, x, fp.f32_neg(mx[0]))))
-    return [acc, acc]
-
-
-def _step_signature(S):
-    if S.fold not in ("max", "sum"):
-        raise ValueError(f"SoftmaxStep: fold is max or sum, not {S.fold!r}")
-    return ((("acc", F32), ("x", F32)) + ((("max", F32),) if S.fold == "sum" else ())), Tuple(F32, F32)
-
-
-SoftmaxStep = part("SoftmaxStep", ("fold",), _step_signature, _step,
-                   "One element of a thread's fold: fmaxf(acc, x), or acc + expf(x - max) (FADD, libdevice expf, FADD); twice.",
-                   conformance=_TORCH)
-SoftmaxElement = part("SoftmaxElement", (), lambda S: ((("x", F32), ("max", F32), ("sum", F32)), F32),
-                      lambda C, S, x, mx, s: fp.f32_div(C, _expf(C, _add(C, x, fp.f32_neg(mx))), s, nan_word=fp.F32_NAN_PTX),
-                      "The epilogue on one element: expf(x - max) / sum (div.rn.f32).", conformance=_TORCH)
-
-
-def _lane_signature(S):
-    if S.fold not in ("max", "sum") or not (1 <= S.vectors and 0 <= S.tail <= VECTOR):
-        raise ValueError(f"SoftmaxLane: fold max or sum, vectors >= 1, tail 0..4 (got {S.fold!r}, {S.vectors}, {S.tail})")
-    ins = (("x", Array(S.vectors, Array(VECTOR, F32))),) + ((("tail", Array(S.tail, F32)),) if S.tail else ())
-    return ins + ((("max", F32),) if S.fold == "sum" else ()), F32
-
-
-def _softmax_lane(B, S, *w):
-    xs = w if S.fold == "max" else w[:-1]
-    row = Coll(Array(S.vectors * VECTOR + S.tail, F32), concat([c.refs for c in xs]))
-    start = P._thread_words(B, [LOWEST if S.fold == "max" else 0])[0]
-    step = bind(SoftmaxStep, fold=S.fold)
-    if S.fold == "max":
-        return B.scan(step, start, xs=(row,))[0]
-    return B.scan(step, start, xs=(row,), shared=(w[-1],))[0]
-
-
-SoftmaxLane = CompositeDefinition("SoftmaxLane", 1, ("vectors", "tail", "fold"), _lane_signature, _softmax_lane,
-                                  doc="One thread's fold over its 4-vectors then its tail elements, in order: a scan of "
-                                      "SoftmaxStep_v1 from -FLT_MAX (max) or +0 (sum).", conformance=_TORCH)
-
-
-def softmax_groups(width: int) -> list[tuple[int, int, int]]:
-    """The threads by their tail: (first thread, threads, tail elements each)."""
-    last = width % SPAN
-    tail, r = -(-last // THREADS), last % THREADS
-    return [(0, THREADS, tail)] if r == 0 else [(0, r, tail), (r, THREADS - r, tail - 1)]
-
-
-def _views(width: int, x: Coll, t0: int, n: int, tail: int) -> list[Coll]:
-    vectors = width // SPAN
-    vec = Coll(Array(vectors, Array(n, Array(VECTOR, F32))),
-               strided_view(x, _L * VECTOR * t0, _L * VECTOR * n, _L * SPAN, 1, _L * VECTOR * n * vectors))
-    if not tail:
-        return [vec]
-    return [vec, Coll(Array(tail, Array(n, F32)), strided_view(x, _L * (vectors * SPAN + t0), _L * n, _L * THREADS, 1, _L * n * tail))]
-
-
-def _softmax(B, S, x):
-    """Each thread's max (`SoftmaxLane_v1`), the warps' trees, each thread's sum, the trees, then `SoftmaxElement_v1`."""
-    from op_circuits.registry.torch_loss import WarpReduceMax, WarpReduceSum
-
-    vectors = S.width // SPAN
-    groups = [(_views(S.width, x, t0, n, tail), tail) for t0, n, tail in softmax_groups(S.width)]
-
-    def block(tree, lanes):
-        v = Coll(Array(32, Array(32, F32)), concat([c.refs for c in lanes]))
-        return B.call(tree, B.batch(tree, v, axes=(0,)))
-
-    m = [B.batch(bind(SoftmaxLane, vectors=vectors, tail=t, fold="max"), *v, axes=(1,) * len(v)) for v, t in groups]
-    mx = block(WarpReduceMax, m)
-    s = [B.batch(bind(SoftmaxLane, vectors=vectors, tail=t, fold="sum"), *v, mx, axes=(1,) * len(v) + (None,)) for v, t in groups]
-    return B.batch(SoftmaxElement, x, mx, block(WarpReduceSum, s), axes=(0, None, None))
-
-
-def _softmax_signature(S):
-    if not (SOFTMAX_MIN <= S.width <= 1 << 30 and S.width % VECTOR == 0):
-        raise ValueError(f"Softmax: width in [{SOFTMAX_MIN}, 2^30], a multiple of 4, the block kernel's (got {S.width})")
-    return (("logits", Array(S.width, F32)),), Array(S.width, F32)
-
-
-Softmax = CompositeDefinition("Softmax", 1, ("width",), _softmax_signature, _softmax, doc=_softmax.__doc__, conformance=_TORCH)
-
-
-
 # --- temperature ---------------------------------------------------------------------------------------------------------------
 
 BF16 = Array(16, BIT)
@@ -373,7 +257,9 @@ def _nucleus(name: str, statics: tuple[str, ...], old: str, renamed: dict, doc: 
     from verity.circuits.ops.boolean.versions import lift_body
 
     def word(S):
-        from op_circuits.registry import boolean_topp_stages  # noqa: F401  (registers the word gates' Boolean versions)
+        from op_circuits.registry import (
+            boolean_topp_stages,  # noqa: F401  (registers the word gates' Boolean versions)
+        )
         from op_circuits.registry import topp_stages as T
 
         return bind(getattr(T, old), **{renamed[k]: getattr(S, k) for k in statics})
@@ -448,7 +334,7 @@ def _signature(S):
                          f"logits and split divides the temperature (got {S.noise!r}, {S.temperature!r}, {S.nucleus!r})")
     row = ("logits", Array(S.width, BF16 if S.temperature == "divided" else F32))
     if S.noise == "exponential":
-        _softmax_signature(S)
+        bind(Softmax, width=S.width).signature()
         return (row, ("noise", Array(S.width, F32))), I32
     gumbel = (("seed", U64), ("position", U64), ("temperature", F32))
     if S.nucleus == "split":

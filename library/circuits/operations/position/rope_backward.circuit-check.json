@@ -1,0 +1,16 @@
+{
+ "definitions": {
+  "RotaryEmbeddingBackward_v1{heads=2,width=8}": {
+   "and": 36704,
+   "type": "61790df8f6e5829e70a27306164d6355008eaefa9401268afec283852d4a24a80fb518d0aa112bce96dd42a5a11b04000310f8474df1ce3bb1f15d7c45f56838"
+  },
+  "RotaryEmbeddingHeadBackward_v1{width=16}": {
+   "and": 36704,
+   "type": "9b965ea7272b9f3099166437e277f60a8f4de14aed52c0db390b79aecece110c674b3aaa4ce91f010d4a9db4f4b91b9e375b301bd1f786b24a8101959a1be1b2"
+  },
+  "RotaryEmbeddingHeadBackward_v1{width=8}": {
+   "and": 18352,
+   "type": "8a1ede218a91154dc3e184984701e733f4510e14dc34443bd0f07833ad5220c416c1f70af8403f180fafc97de198eb7bff6158ea0db4a98f5f23c3ed86c5a65d"
+  }
+ }
+}

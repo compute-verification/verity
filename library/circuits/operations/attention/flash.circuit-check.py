@@ -1,7 +1,9 @@
 """circuit-check's bindings of `operations.attention.flash`, at the smallest statics that run each arm: a first tile alone; one
 head of 17 keys (a full tile, then a tile of one key) under each routine, its first tile unchecked, and under fa3 in two splits
 with its lse; each routine's split end and combine (fa3's with its lse); the merge of two heads; and the LUT attention over
-three keys with its pieces."""
+three keys with its pieces; and the causal head without flush at width 16 and tiles of 16: a diagonal tile of 5 keys, a full
+tile after it, a row over those two, a split of 5 keys, the combine, a row over two of four splits, and heads of 16 keys and of
+64 in four splits."""
 from __future__ import annotations
 
 from typing import Any
@@ -30,4 +32,12 @@ def _boolean_roots() -> list[Any]:
         bind(F.LutAttentionOutput),
         bind(F.LutAttentionScale, scale=32 ** -0.5),
         bind(F.LutAttention, width=32, keys=3, scale=32 ** -0.5),
+        bind(F.FlashAttentionHeadTile, width=16, tile=16, visible=5, first=True),
+        bind(F.FlashAttentionHeadTile, width=16, tile=16, visible=16, first=False),
+        bind(F.FlashAttentionHeadRow, width=16, tile=16, tiles=2, visible=5, split=None),
+        bind(F.FlashAttentionHeadSplit, width=16, tile=16, visible=5),
+        bind(F.FlashAttentionHeadCombine, width=16),
+        bind(F.FlashAttentionHeadRow, width=16, tile=16, tiles=2, visible=5, split=(4, 1)),
+        bind(F.FlashAttentionHead, keys=16, width=16, tile=16, split=None),
+        bind(F.FlashAttentionHead, keys=64, width=16, tile=16, split=(4, 1)),
     ]

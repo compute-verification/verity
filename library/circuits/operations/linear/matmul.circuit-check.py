@@ -27,6 +27,8 @@ def _boolean_roots() -> list[Any]:
         mm(64, 3, H3, ("split_k", 4, "bf16"), "bf16"),
         mm(64, 3, H3, ("split_k", 4, None), "bf16"),
         mm(64, 3, H3, ("split_k", 3, "bf16", 8, 16), "bf16"),
+        mm(64, 1, H3, ("split_k", 4, "bf16"), "bf16"),
+        mm(64, 1, H3, ("split_k", 3, "bf16", 8, 16), "bf16"),
         mm(64, 2, None, ("lanes", 16, 1, "fma"), "bf16"),
         mm(101, 1, None, ("lanes", 32, 2, "fma"), "f32"),
         mm(128, 2, None, ("lanes", 64, 2, "mul_add"), "f32"),

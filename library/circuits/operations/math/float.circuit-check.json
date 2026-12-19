@@ -135,6 +135,14 @@
   "SubtractF32_v1{nan='gpu'}": {
    "and": 781,
    "type": "c568ce3d2ab577fb3597669b8a1f937156dcd4bad7642ba5467a7bde527fe55107fcea66e51e3d0dedd6a7215a225cdb0c039c74a4694fd7c3e5a9c9c183e09d"
+  },
+  "WarpReduceF32_v1{operation='add'}": {
+   "and": 24211,
+   "type": "509d5734f79a603607d00dc4d9b953872351c106509b8b7ec09d875e10e4156529763d354a2084eb56e5f30a807ef92232771713c92aaf56c38c8be617fb84a6"
+  },
+  "WarpReduceF32_v1{operation='max'}": {
+   "and": 5735,
+   "type": "2b3895e8c57a6dc15fb84e1f201942507097c44a5c78f53efab87c88027d986d6e73bcd82f19ef0ac71a5f347c5e47a186c392782a9a1535e26b3e4d8770dbe2"
   }
  }
 }

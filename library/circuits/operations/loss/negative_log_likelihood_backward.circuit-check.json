@@ -1,0 +1,12 @@
+{
+ "definitions": {
+  "NegativeLogLikelihoodBackward_v1{aggregation='mean'}": {
+   "and": 2485,
+   "type": "06fc4e65ffc3250709377fac180cf16745166258d8c8e8b8b1fbc9efa2a07e52b6967903b65a1806aacb65cb906d2349511aea77f3c4bdb944e8bab3e539eb77"
+  },
+  "NegativeLogLikelihoodBackward_v1{aggregation='sum'}": {
+   "and": 0,
+   "type": "52a55f837389018827a6375d11bf733dec7bb12e07582e98299360d3ca00ab5a1b22d05fbd6d52431858943a85fff107c155e66a1b254d0f8072e1c59ed0dcc8"
+  }
+ }
+}

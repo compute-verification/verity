@@ -48,19 +48,19 @@ def _shaped(t, leaf):
     return leaf if not isinstance(t, Array) else Array(t.n, _shaped(t.elem, leaf))
 
 
-def _widen(B, x: Coll, format: str) -> Coll:
+def widen(B, x: Coll, format: str) -> Coll:
     if format == "f32":
         return x
     return B.batch(P.Bf16ToF32, x.reshape(Array(x.type.leaves, BF16)), axes=(0,)).reshape(_shaped(x.type, F32))
 
 
-def _narrow(B, y: Coll, format: str) -> Coll:
+def narrow(B, y: Coll, format: str) -> Coll:
     if format == "f32":
         return y
     return B.batch(P.F32ToBf16Rn, y.reshape(Array(y.type.leaves, F32)), axes=(0,)).reshape(_shaped(y.type, BF16))
 
 
-def _sum(B, terms) -> Coll:
+def sum_f32(B, terms) -> Coll:
     acc = B.call(b1.ZERO32)
     for t in terms:
         acc = B.call(P.F32Add, acc, t)
@@ -95,10 +95,10 @@ def _linear_signature(S):
 
 def _linear(B, S, x, weight, bias=None):
     """``y[n] = format(ReferenceDot(x, weight[n]) (+ bias[n]))``: the bias joins the f32 accumulator before the one rounding."""
-    acc = B.batch(bind(ReferenceDot, depth=S.depth), _widen(B, x, S.format), _widen(B, weight, S.format), axes=(None, 0))
+    acc = B.batch(bind(ReferenceDot, depth=S.depth), widen(B, x, S.format), widen(B, weight, S.format), axes=(None, 0))
     if S.bias:
-        acc = B.batch(P.F32Add, acc, _widen(B, bias, S.format), axes=(0, 0))
-    return _narrow(B, acc, S.format)
+        acc = B.batch(P.F32Add, acc, widen(B, bias, S.format), axes=(0, 0))
+    return narrow(B, acc, S.format)
 
 
 ReferenceLinear = _definition("ReferenceLinear", ("depth", "width", "format", "bias"), _linear_signature, _linear)
@@ -139,11 +139,11 @@ def _pointwise(B, S, x, y=None):
     if S.operation == "add":
         return B.batch(P.Bf16Add if f == "bf16" else P.F32Add, x, y, axes=(0, 0))
     if S.operation == "multiply":
-        return _narrow(B, B.batch(P.F32Mul, _widen(B, x, f), _widen(B, y, f), axes=(0, 0)), f)
+        return narrow(B, B.batch(P.F32Mul, widen(B, x, f), widen(B, y, f), axes=(0, 0)), f)
     if S.operation == "relu":
         zero = B.call(b1.f32c(0.0))
-        return _narrow(B, B.batch(W.F32MaxRef, _widen(B, x, f), zero, axes=(0, None)), f)
-    return _narrow(B, B.batch(bind(ReferencePointwiseElement, operation=S.operation), _widen(B, x, f), axes=(0,)), f)
+        return narrow(B, B.batch(W.F32MaxRef, widen(B, x, f), zero, axes=(0, None)), f)
+    return narrow(B, B.batch(bind(ReferencePointwiseElement, operation=S.operation), widen(B, x, f), axes=(0,)), f)
 
 
 ReferencePointwise = _definition("ReferencePointwise", ("width", "format", "operation"), _pointwise_signature, _pointwise)
@@ -155,12 +155,12 @@ def _rms_norm(B, S, x, weight, epsilon):
     """``rs = 1 / sqrt(mean(x²) + epsilon)``, two roundings; ``y = format(weight * format(x * rs))``: the weight multiplies after
     the rounding."""
     N, f = S.width, S.format
-    xf = _widen(B, x, f)
+    xf = widen(B, x, f)
     sq = B.batch(P.F32Mul, xf, xf, axes=(0, 0))
-    mean = B.call(P.F32Div, _sum(B, [sq[i] for i in range(N)]), B.call(b1.f32c(float(N))))
+    mean = B.call(P.F32Div, sum_f32(B, [sq[i] for i in range(N)]), B.call(b1.f32c(float(N))))
     rs = B.call(P.F32Div, B.call(b1.f32c(1.0)), B.call(W.F32Sqrt, B.call(P.F32Add, mean, epsilon)))
-    h = _widen(B, _narrow(B, B.batch(P.F32Mul, xf, rs, axes=(0, None)), f), f)
-    return _narrow(B, B.batch(P.F32Mul, _widen(B, weight, f), h, axes=(0, 0)), f)
+    h = widen(B, narrow(B, B.batch(P.F32Mul, xf, rs, axes=(0, None)), f), f)
+    return narrow(B, B.batch(P.F32Mul, widen(B, weight, f), h, axes=(0, 0)), f)
 
 
 ReferenceRmsNorm = _definition(
@@ -174,15 +174,15 @@ def _layer_norm(B, S, x, weight, bias, epsilon):
     """Two passes, biased variance: ``d = x - mean``, ``rstd = 1 / sqrt(mean(d²) + epsilon)``,
     ``y = format((d * rstd) * weight + bias)``."""
     N, f = S.width, S.format
-    xf = _widen(B, x, f)
+    xf = widen(B, x, f)
     n = B.call(b1.f32c(float(N)))
-    mean = B.call(P.F32Div, _sum(B, [xf[i] for i in range(N)]), n)
+    mean = B.call(P.F32Div, sum_f32(B, [xf[i] for i in range(N)]), n)
     d = B.batch(W.F32Sub, xf, mean, axes=(0, None))
     sq = B.batch(P.F32Mul, d, d, axes=(0, 0))
-    var = B.call(P.F32Div, _sum(B, [sq[i] for i in range(N)]), n)
+    var = B.call(P.F32Div, sum_f32(B, [sq[i] for i in range(N)]), n)
     rstd = B.call(P.F32Div, B.call(b1.f32c(1.0)), B.call(W.F32Sqrt, B.call(P.F32Add, var, epsilon)))
-    y = B.batch(P.F32Mul, B.batch(P.F32Mul, d, rstd, axes=(0, None)), _widen(B, weight, f), axes=(0, 0))
-    return _narrow(B, B.batch(P.F32Add, y, _widen(B, bias, f), axes=(0, 0)), f)
+    y = B.batch(P.F32Mul, B.batch(P.F32Mul, d, rstd, axes=(0, None)), widen(B, weight, f), axes=(0, 0))
+    return narrow(B, B.batch(P.F32Add, y, widen(B, bias, f), axes=(0, 0)), f)
 
 
 ReferenceLayerNorm = _definition(
@@ -197,13 +197,13 @@ ReferenceLayerNorm = _definition(
 def _softmax(B, S, x):
     """``m`` the NaN-propagating max fold, ``e = exp(x - m)``, ``r = 1 / sum(e)``, ``y = format(e * r)``."""
     N, f = S.width, S.format
-    xf = _widen(B, x, f)
+    xf = widen(B, x, f)
     m = xf[0]
     for i in range(1, N):
         m = B.call(W.F32MaxRef, m, xf[i])
     e = B.batch(W.F32ExpRn, B.batch(W.F32Sub, xf, m, axes=(0, None)), axes=(0,))
-    r = B.call(P.F32Div, B.call(b1.f32c(1.0)), _sum(B, [e[i] for i in range(N)]))
-    return _narrow(B, B.batch(P.F32Mul, e, r, axes=(0, None)), f)
+    r = B.call(P.F32Div, B.call(b1.f32c(1.0)), sum_f32(B, [e[i] for i in range(N)]))
+    return narrow(B, B.batch(P.F32Mul, e, r, axes=(0, None)), f)
 
 
 ReferenceSoftmax = _definition(
@@ -217,13 +217,13 @@ def _rotary_head(B, S, x, cos, sin):
     """``x * cos + rotate_half(x) * sin`` with R = width/2, every product and the sum rounded to the format: three roundings."""
     D, f = S.width, S.format
     R = D // 2
-    xf, cf, sf = _widen(B, x, f), _widen(B, cos, f), _widen(B, sin, f)
-    a = _widen(B, _narrow(B, B.batch(P.F32Mul, xf, cf, axes=(0, 0)), f), f)
-    p = _widen(B, _narrow(B, B.batch(P.F32Mul, xf[R:D], sf[0:R], axes=(0, 0)), f), f)
-    q = _widen(B, _narrow(B, B.batch(P.F32Mul, xf[0:R], sf[R:D], axes=(0, 0)), f), f)
+    xf, cf, sf = widen(B, x, f), widen(B, cos, f), widen(B, sin, f)
+    a = widen(B, narrow(B, B.batch(P.F32Mul, xf, cf, axes=(0, 0)), f), f)
+    p = widen(B, narrow(B, B.batch(P.F32Mul, xf[R:D], sf[0:R], axes=(0, 0)), f), f)
+    q = widen(B, narrow(B, B.batch(P.F32Mul, xf[0:R], sf[R:D], axes=(0, 0)), f), f)
     lo = B.batch(W.F32Sub, a[0:R], p, axes=(0, 0))
     hi = B.batch(P.F32Add, a[R:D], q, axes=(0, 0))
-    return _narrow(B, Coll(Array(D, F32), concat([lo.refs, hi.refs])), f)
+    return narrow(B, Coll(Array(D, F32), concat([lo.refs, hi.refs])), f)
 
 
 def _rotary_head_signature(S):
@@ -256,15 +256,15 @@ def _attention_head(B, S, query, key, value):
     if S.scale not in SCALES:
         raise ValueError(f"ReferenceAttention: scale is one of {SCALES}, got {S.scale!r}")
     T, D, f = S.keys, S.width, S.format
-    qf, kf, vf = _widen(B, query, f), _widen(B, key, f), _widen(B, value, f)
-    s = _widen(B, _narrow(B, B.batch(bind(ReferenceDot, depth=D), qf, kf, axes=(None, 0)), f), f)
+    qf, kf, vf = widen(B, query, f), widen(B, key, f), widen(B, value, f)
+    s = widen(B, narrow(B, B.batch(bind(ReferenceDot, depth=D), qf, kf, axes=(None, 0)), f), f)
     if S.scale == "multiply":
         t = B.batch(P.F32Mul, s, B.call(b1.f32c(float(D) ** -0.5)), axes=(0, None))
     else:
         t = B.batch(P.F32Div, s, B.call(b1.f32c(float(D) ** 0.5)), axes=(0, None))
-    p = _widen(B, B.call(bind(ReferenceSoftmax, width=T, format=f), _narrow(B, t, f)), f)
+    p = widen(B, B.call(bind(ReferenceSoftmax, width=T, format=f), narrow(B, t, f)), f)
     columns = Coll(Array(D, Array(T, F32)), strided_view(vf, 0, T, 1, D, T * D))
-    return _narrow(B, B.batch(bind(ReferenceDot, depth=T), p, columns, axes=(None, 0)), f)
+    return narrow(B, B.batch(bind(ReferenceDot, depth=T), p, columns, axes=(None, 0)), f)
 
 
 def _attention_head_signature(S):

@@ -1,4 +1,4 @@
-"""`Sample_v1` and `Softmax_v1`: the reference against the replaced word Definitions and twin, and the lowering of the
+"""`Sample_v1`: the reference against the replaced word Definition, and the lowering of the
 pieces against the replaced Boolean Definitions' pinned digests."""
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ from verity.circuits.evaluation import evaluate_batch
 from operations.sample import stochastic as S
 from operations.sample import stochastic_reference as R
 from tests.library.circuits import lowering_compare as L
-from tests.library.circuits import torch_sampler_twins as TW
 
 OLD = Path(__file__).parents[3] / "library/circuits/op_circuits/registry"
 RNG = np.random.default_rng(3)
@@ -38,17 +37,9 @@ def test_gumbel_reference_is_the_replaced_word_definition():
         assert got == int(np.asarray(want).reshape(-1)[0])
 
 
-def test_softmax_reference_is_the_replaced_twin():
-    x = RNG.normal(scale=4, size=(2, 12256 + 4 * 37)).astype(np.float32).view(np.uint32)
-    x[0, 5] = 0xFF800000
-    assert np.array_equal(R.softmax(x), TW.softmax_rows(x))
-
-
 @pytest.mark.parametrize("module,old,new", [
     ("gumbel_boolean", "GumbelSetup_v1{N=2}", bind(S.SampleSetup, offsets=2)),
     ("gumbel_boolean", "GumbelLaneHead_v1", bind(S.SampleLaneHead)),
-    ("torch_sampler", "SoftmaxF32MaxStep_v1", bind(S.SoftmaxStep, fold="max")),
-    ("torch_sampler", "SoftmaxF32LaneMax_v1{KL=2,T=3}", bind(S.SoftmaxLane, vectors=2, tail=3, fold="max")),
 ])
 def test_lowering_is_the_replaced_definitions(module, old, new):
     got = L.lower(new)

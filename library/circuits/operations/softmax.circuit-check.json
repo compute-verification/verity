@@ -1,0 +1,28 @@
+{
+ "definitions": {
+  "SoftmaxElement_v1": {
+   "and": 14637,
+   "type": "6ff786e2793d71994165c5efe7fff2175beef9a4d00bb17e9d4b957975cf71367b1382ef41242a2668b65534f8e75a6f85d065381dd42251a38fa92785922a69"
+  },
+  "SoftmaxLane_v1{vectors=2,tail=3,fold='max'}": {
+   "and": 2594,
+   "type": "6dbc3e0a06a8755e0a2bb622e62c736bee160f7589deab5c8e7574d7b2b6ae76a3fc68c1a8ed8564b88999ab869071f232eacb1365c4e419a9e2845cb5a09b87"
+  },
+  "SoftmaxLane_v1{vectors=2,tail=4,fold='max'}": {
+   "and": 2842,
+   "type": "157e3a5a8d81111bee6f4bdeea99cef1e0a9528d9c73b015f0c98033566be597e382302edfb3b8decab689aa6bdef339cd9b9a92d3c183a2b2d47ac8ef22ca54"
+  },
+  "SoftmaxLane_v1{vectors=3,tail=1,fold='max'}": {
+   "and": 3090,
+   "type": "45167f774f64d0555db1c7912f5a19e497268e50bcb0b64d7021d5833f36bce19332045e22b147c76c28c0574e62008cf494ecfe884adefa9fce6304a497c9e8"
+  },
+  "SoftmaxStep_v1{fold='max'}": {
+   "and": 248,
+   "type": "2f17b8e897c7a3da5d26d29c627c68e6cd7b97d65dbb81d9e1f17d89988788e51d2b2719e081081b4570a5f703976153ed6df3bcd77c9a1a8382a9358960c42a"
+  },
+  "SoftmaxStep_v1{fold='sum'}": {
+   "and": 12933,
+   "type": "a9ad462b910eb2c11f972a1c0b31dd3c16b469dbcd2ea3dc690d96a8f1f88b5c43f268a7a751c60ef2dc99c20ef69b3af9c9f9e263a7930f1e8b29e103270b40"
+  }
+ }
+}

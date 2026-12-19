@@ -27,8 +27,11 @@
     PowerOfTwoCeilF32_v1                        (y: f32) -> f32                  the power of two at or above max(|y|, 1e-10)
     PowerOfTwoCeilExponentF32_v1                (s: f32) -> u8                   bits 23..30 of bits(s) + 0x7FFFFF
     IsNanBf16_v1                                (x: bf16) -> bit                 its word body on bits
+    WarpReduceF32_v1{operation}                 (v: 32 f32) -> f32               lane 0 after shfl_down 16 .. 1: add, max
 
-``nan`` names the word a NaN result takes: canonical 0x7FC00000, gpu 0x7FFFFFFF. ``flush_to_zero`` True is the one form
+`WarpReduceF32_v1` is ``cuda_utils::WarpReduce`` at lane 0, ``s_l = op(s_l, s_{l+h})`` for h = 16 .. 1: ``operation`` "add"
+is FADD (a NaN 0x7FFFFFFF), "max" is ``a < b ? b : a`` with a the lane's own (NaN compares false, +0 and -0 equal, so both
+keep a). ``nan`` names the word a NaN result takes: canonical 0x7FC00000, gpu 0x7FFFFFFF. ``flush_to_zero`` True is the one form
 each routine that takes it has. The reference is `float_reference`.
 """
 from __future__ import annotations
@@ -62,16 +65,17 @@ from verity.circuits.silicon import fp
 from verity.circuits.types import Array
 
 from op_circuits.registry.boolean_deepgemm import _ceil as _power_of_two_ceil_body
-from operations.replay import replayed
 from op_circuits.registry.token_select_nan_first import Bf16IsNan as _is_nan_bf16_words
 from operations.math.routines import body, build, choose, gates, routines
+from operations.replay import replayed
 
 __all__ = ["AddZeroF32", "BF16_ROUTINES", "COMPARISONS", "CeilF32", "CompareZeroF32", "ConvertE8m0ToBf16", "ConvertF16ToF32",
            "ConvertF32ToBf16", "ConvertF32ToF16", "ConvertF32ToI64", "ConvertF32ToOrderKey", "ConvertF32ToS8",
            "ConvertF32ToU32LowByte", "ConvertF64ToU32", "ConvertOrderKeyToF32", "DivisionScaleF32", "E8M0_ROUTINES", "FLUSH",
            "FmaF32", "GreaterOrEqualUnorderedF32", "GreaterThanF32", "IsNanBf16", "LessThanF32", "MaxF32", "MulConstantF32",
            "MulF64", "MulWideF32", "NANS", "PowerOfTwoCeilExponentF32", "PowerOfTwoCeilF32", "RintF32", "SqrtF32",
-           "SubtractF32"]
+           "SubtractF32", "WARP_OPERATIONS", "WarpReduceF32", "fmaxf", "nan_bit", "unsigned_less",
+           "zero_merged_key"]
 
 BIT = BL.BIT
 U8 = E8M0 = Array(8, BIT)
@@ -403,3 +407,53 @@ PowerOfTwoCeilExponentF32 = _plain("PowerOfTwoCeilExponentF32", (), _sig((("s", 
 IsNanBf16 = routines("IsNanBf16", (), _sig((("x", BF16),), BIT),
                      lambda S: body(lambda B, S, x: lift_body(bind(_is_nan_bf16_words))(B, S, x)),
                      "1 iff x is a bf16 NaN: neither below +inf nor above -inf", builder=False)
+
+
+# --- a warp's reduction ---------------------------------------------------------------------------------------------------------
+
+WARP_OPERATIONS = {
+    "add": lambda C, a, b: fp.f32_add(C, a, b, nan_word=fp.F32_NAN_PTX),
+    "max": lambda C, a, b: mux(C, f32_gt(C, b, a)[0], b, a),
+}
+
+
+def _warp_reduce(C, S, *v):
+    op = choose(S, "operation", WARP_OPERATIONS)
+    v = list(v)
+    while len(v) > 1:
+        h = len(v) // 2
+        v = [op(C, v[lane], v[lane + h]) for lane in range(h)]
+    return v[0]
+
+
+WarpReduceF32 = _plain("WarpReduceF32", ("operation",), _sig((("v", Array(32, F32)),), F32), _warp_reduce,
+                       "cuda_utils::WarpReduce at lane 0: s_l = op(s_l, s_{l+h}) for h = 16 .. 1, op FADD or a < b ? b : a")
+
+
+# --- fmaxf and the order it reads --------------------------------------------------------------------------------------------
+
+def nan_bit(C, w):
+    """w is an f32 NaN."""
+    return C.AND(and_reduce(C, w[23:31]), or_reduce(C, w[:23]))
+
+
+def zero_merged_key(C, w):
+    """w's place in f32's order as an unsigned number, +0 and -0 at one place (a NaN's is no place)."""
+    neg = C.AND(w[31], or_reduce(C, w[:31]))
+    return [b ^ neg for b in w[:31]] + [NOT(neg)]
+
+
+def unsigned_less(C, a, b, tie=ZERO):
+    """``a < b`` as unsigned numbers, or ``a == b`` and ``tie``: the borrow of ``a - b - tie``."""
+    return NOT(add(C, a, [NOT(x) for x in b], cin=NOT(tie), width=len(a), carry_out=True)[-1])
+
+
+def fmaxf(C, a, b):
+    """``fmaxf``: the larger by f32's order, +0 over -0; a NaN operand yields the other, two NaNs 0x7FFFFFFF."""
+    na, nb = nan_bit(C, a), nan_bit(C, b)
+    take_a = unsigned_less(C, zero_merged_key(C, b), zero_merged_key(C, a))
+    zeros = C.AND(NOT(or_reduce(C, a[:31])), NOT(or_reduce(C, b[:31])))
+    m = mux(C, take_a, a, b)
+    m = m[:31] + [m[31] ^ C.AND(zeros, m[31] ^ C.AND(a[31], b[31]))]
+    m = mux(C, nb, a, mux(C, na, b, m))
+    return mux(C, C.AND(na, nb), const_bits(fp.F32_NAN_PTX, 32), m)
