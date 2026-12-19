@@ -57,7 +57,6 @@
   "verity/site/device.py": 1
  },
  "scheme_package_imports": {
-  "benchmarks/numerical/python/verity_numerical/bench/unit_costs.py": 1,
   "unplaced/memory/session/node.py": 2,
   "unplaced/memory/session/sheets.py": 1,
   "unplaced/memory/session/store_layout.py": 1,

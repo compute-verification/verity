@@ -3191,7 +3191,7 @@ _COLD_PREFIXES = ("verity/circuits/", "verity/circuits/ops/", "verity/circuits/s
                   "verity/commitments/merkle.py", "verity/commitments/multiproof.py", "tests/verity/commitments/pyproject.toml",
                   "verity/commitments/row_table.py", "verity/commitments/rowleaf.py", "verity/commitments/scheme.py",
                   "verity/commitments/window.py",
-                  "verity/circuits/private_circuits/", "benchmarks/numerical/python/")
+                  "verity/circuits/private_circuits/", "unplaced/numerical/python/")
 
 
 def contained_first(entries: dict[int, Entry]) -> list[int]:

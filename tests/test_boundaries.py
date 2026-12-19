@@ -147,7 +147,7 @@ BENCHMARKS_IMPORTERS = {
         "verity/protocols/proof/flock/prover/pod/read_gadget.py",
         "verity/protocols/proof/flock/prover/python/verity_flock/circuit_bench.py",
         "verity/protocols/proof/flock/prover/python/verity_flock/register.py",
-    ), "proofs: `verity_numerical.bench` (`benchmarks/numerical`)'s contract, interaction, generator suites and frozen instances"),
+    ), "proofs: `verity_numerical.bench` (`unplaced/numerical`)'s contract, interaction and generator suites"),
     # research's registry of measuring tools
     **dict.fromkeys(("tools/research/src/research/store/tools_registry.py", "tests/tools/research/test_store_prov.py"),
                     "infra: the store's tool registry names `benchmarks.<probe>.tool` modules (tc_probe, tc_probe_fp4, "

@@ -1,7 +1,7 @@
 """The synthetic input sets these tests read, committed under ``fixtures/synthetic_sets/<subcircuit id>/``: each is the set
 `verity_flock.synthetic` writes for one (subcircuit, n, seed), with the provenance naming its run cleared, and its manifest's
 recipe (template, parameters, samplers, n, seed) is what finds it. The command that adds one and the test holding these sets
-to the generator are the bench's (``benchmarks/numerical``, ``verity_numerical.bench.fixture_sets``)."""
+to the generator are the bench's (``unplaced/numerical``, ``verity_numerical.bench.fixture_sets``)."""
 from __future__ import annotations
 
 import inspect

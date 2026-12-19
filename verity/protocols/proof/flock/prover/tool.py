@@ -27,7 +27,7 @@ def parse_class_sweep(argv: list[str]) -> dict:
 FLOCK_CLASS_SWEEP = Tool(
     name="flock_class_sweep", version="1",
     command=["bash", "verity/protocols/proof/flock/prover/pod/70-class-sweep.sh"],
-    closure=["verity/protocols/proof/flock/prover/**", "verity/protocols/proof/flock/prover/pod/**", "verity/protocols/proof/flock/prover/agreement/**", "verity/protocols/proof/flock/prover/tool.py", "verity/protocols/proof/flock/verifier/**", "benchmarks/numerical/python/**", *CORE,
+    closure=["verity/protocols/proof/flock/prover/**", "verity/protocols/proof/flock/prover/pod/**", "verity/protocols/proof/flock/prover/agreement/**", "verity/protocols/proof/flock/prover/tool.py", "verity/protocols/proof/flock/verifier/**", "unplaced/numerical/python/**", *CORE,
              "adapters/vllm/verity_vllm/**", "tools/verity/circuit_check/src/**"],
     key_params=list(CLASS_SWEEP_KEYS),
     param_artifacts=["GRAPH", "DEFS", "SHAPES"],

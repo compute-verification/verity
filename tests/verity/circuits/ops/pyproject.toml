@@ -10,12 +10,12 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 # guard can't see, so every ref outside this directory is listed here (its test_every_evidence_path_is_an_input_of_this_suite fails on one that isn't).
 inputs = ["verity", "security", "verity/circuits/kernels", "adapters/vllm/verity_vllm/base/settings.py", "adapters/vllm/verity_vllm/__init__.py",
           "adapters/vllm/verity_vllm/check", "calibration/tc_probe", "calibration/tc_probe_fp4/probe.py",
-          "benchmarks/numerical/python/verity_numerical/reference/hawkeye_close.py",
-          "tests/benchmarks/numerical/checker/test_fp8.py",
-          "tests/benchmarks/numerical/reference/hawkeye_harness.cpp",
-          "tests/benchmarks/numerical/reference/test_hawkeye_close.py",
-          "tests/benchmarks/numerical/reference/test_normalisation_d3.py",
-          "benchmarks/numerical/python/verity_numerical/__init__.py", "benchmarks/numerical/python/verity_numerical/reference/__init__.py",
+          "calibration/tc_probe/hawkeye_close.py",
+          "tests/unplaced/numerical/checker/test_fp8.py",
+          "tests/calibration/tc_probe/hawkeye_harness.cpp",
+          "tests/calibration/tc_probe/test_hawkeye_close.py",
+          "tests/calibration/tc_probe/test_normalisation_d3.py",
+          "unplaced/numerical/python/verity_numerical/__init__.py",
           # `verity`'s settings registry, whose opt-in flags (`VERITY_ML_*`) some tests read, with the package it sits in
           "tools/config/verity_config/verity_settings.py", "tools/config/verity_config"]
 parallel = true

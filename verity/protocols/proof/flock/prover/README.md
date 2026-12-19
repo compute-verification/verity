@@ -10,7 +10,7 @@ Flock proves a committed relation, the commitment's hash leaves included, in one
   binaries and the live-coin session; `live/PROTOCOL.md` says what each side of the outer prover computes.
 - `*.patch`, `cuda_*_patch.py`, `cuda/`: what the pod scripts apply to the upstream checkout, for the GPU architecture
   `SM` names (90 or 120; `GPU=0` builds for the CPU).
-- `pod/`: the pod scripts, run through `research run`; `74-gemm-hill.sh`'s header and `benchmarks/proof_throughput/gemm_hill.py` are the GPU session procedure.
+- `pod/`: the pod scripts, run through `research run`; `74-gemm-hill.sh`'s header and `unplaced/proof_throughput/gemm_hill.py` are the GPU session procedure.
 - `agreement/`: the Lean verifier held to upstream's Rust verifier.
 
 Python returns no accept of its own: each verdict is the Lean verifier's (`../verifier/`, `verity-verify-proof`), and a

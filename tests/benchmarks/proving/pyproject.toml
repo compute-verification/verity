@@ -1,4 +1,4 @@
-# proving's arithmetic and refusals on a CPU.
+# The proving benchmark on a CPU: its arithmetic, guard and refusals, and under `slow` Flock's CPU prover.
 [tool.pytest.ini_options]
 testpaths = ["."]
 # the repository root, for `benchmarks`
@@ -6,4 +6,7 @@ pythonpath = ["../../.."]
 markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 
 [tool.verity.tests]
-inputs = ["benchmarks/bench.py", "benchmarks/workload.py", "benchmarks/proving", "library/datasets", "AGENTS.md"]
+# test_proving.py starts bash on a stand-in prover and, under `slow`, Flock's build and its binary
+untraced = ["test_proving.py"]
+inputs = ["benchmarks/bench.py", "benchmarks/proving", "library/circuits/op_circuits", "verity/circuits",
+          "verity/commitments", "verity/protocols/proof/flock/prover", "verity/protocols/proof/flock/verifier/lakefile.toml"]

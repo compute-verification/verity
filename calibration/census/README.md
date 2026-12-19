@@ -22,7 +22,7 @@ This prints each hardware line's id and its dense peak in FLOP per second, from 
 ## The files
 
 Each file is a JSON array of entries, and each entry validates against its file's JSON Schema (draft 2020-12) under
-`schemas/`, as `tests/benchmarks/numerical/bench/test_census_data.py` checks.
+`schemas/`, as `tests/unplaced/numerical/bench/test_census_data.py` checks.
 
 | File | Entries |
 | --- | --- |

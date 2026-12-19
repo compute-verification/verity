@@ -14,13 +14,13 @@ set -uxo pipefail
 : "${O:?}" "${B:?}" "${RS:?}" "${PY:?}" "${VPY:?}" "${PORT:?}" "${PLAN:?}"
 IFS=, read -ra DEVS <<< "${CUDA_VISIBLE_DEVICES:?}"
 "$PY" $RS/lease.py "${#DEVS[@]}" || exit 3
-SESSION_NODE=${SESSION_NODE:-$("$PY" benchmarks/kernels/machine.py session-node \
+SESSION_NODE=${SESSION_NODE:-$("$PY" tools/measure/machine.py session-node \
   "$(nvidia-smi --query-gpu=name --format=csv,noheader -i "${DEVS[0]}" | head -1)" serving)} || exit 3
 nvidia-smi --query-gpu=index,uuid,name,clocks.sm,clocks.max.sm,power.draw,temperature.gpu,memory.used,memory.total \
   --format=csv,noheader -i "${GPU_LEASE_UUID:-$CUDA_VISIBLE_DEVICES}" >> "$O/gpu.txt" 2>&1
-ARCH=$("$PY" benchmarks/kernels/machine.py arch \
+ARCH=$("$PY" tools/measure/machine.py arch \
   "$(nvidia-smi --query-gpu=name --format=csv,noheader -i "${DEVS[0]}" | head -1)" 2>&1) &&
-  GENCODE=$("$PY" benchmarks/kernels/machine.py gencode "$ARCH" 2>&1) ||
+  GENCODE=$("$PY" tools/measure/machine.py gencode "$ARCH" 2>&1) ||
   { echo "node.sh: no build target for the leased cards: ${GENCODE:-$ARCH}"; exit 4; }
 FLAGS=(-O3 -gencode "$GENCODE" -std=c++17 -Xcompiler -fPIC -shared -Xptxas -v)
 nvcc "${FLAGS[@]}" -o "$B/session.so" verity/protocols/accounting/memory/poub/prover/poub_session/session.cu > "$O/session.ptxas" 2>&1 & S=$!

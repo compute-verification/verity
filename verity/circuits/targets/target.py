@@ -73,7 +73,7 @@ Outside FIRST
 * **Kernel-level accumulation order.** The target fixes the chain the *relation* checks (ascending ``k``, one
   accumulator).  Whether a given GEMM kernel launch (split-K, stream-K, different tile orders) realises exactly this
   chain is a frontend binding question; the K = 1536 conformance vector
-  (``tests/benchmarks/numerical/checker/fixtures/typed-obligation-v0/stage2--qkv-proj-decode-0-k1536.json``, a fetched
+  (``tests/unplaced/numerical/checker/fixtures/typed-obligation-v0/stage2--qkv-proj-decode-0-k1536.json``, a fetched
   fixture) is one captured case where it did.
 
 Draft targets

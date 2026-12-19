@@ -147,7 +147,7 @@ PY=${PY:-$(first_of -x "$ENV_DIR/gpu312-torch2.14.0-cu130/bin/python" ${VPY:+"$V
   refuse "no torch venv: PY is not set, and $ENV_DIR/gpu312-torch2.14.0-cu130/bin/python is not there"
 [ -x "$PY" ] || refuse "PY=$PY is not an executable"
 export PY PYTORCH_CUDA_ALLOC_CONF=${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}
-export CUDA_HOME=${CUDA_HOME:-$(python3 benchmarks/kernels/machine.py toolkit 13.0)}
+export CUDA_HOME=${CUDA_HOME:-$(python3 tools/measure/machine.py toolkit 13.0)}
 export PATH=$CUDA_HOME/bin:$(dirname "$PY"):$PATH
 [ -x "$HOME/.elan/bin/lake" ] && export PATH="$HOME/.elan/bin:$PATH"
 B=$(mktemp -d "${TMPDIR:-/tmp}/remote-session.XXXXXX") || exit 3
@@ -239,7 +239,7 @@ fi
 if [ "$ROLE" != prover ] && [ -z "${CLOSE:-}" ]; then
   if [ -z "${FIGURES:-}" ]; then
     if [ -z "${NODE_KIND:-}" ] && [ "$ROLE" = both ] && [ -z "${CPU:-}" ]; then
-      NODE_KIND=$(python3 benchmarks/kernels/machine.py session-node "$(nvidia-smi --query-gpu=name --format=csv,noheader \
+      NODE_KIND=$(python3 tools/measure/machine.py session-node "$(nvidia-smi --query-gpu=name --format=csv,noheader \
         | head -1)" 0) || refuse "no node file for this machine's card: $NODE_KIND"
       NODE_KIND=${NODE_KIND#local/} NODE_KIND=${NODE_KIND%/*}
     fi
@@ -356,15 +356,15 @@ fi
 "${LEASE[@]}" bash -c '
   if [ -n "$CPU" ]; then
     DEV=(--cpu "$CPU" --codec "$CODEC")
-    SNODE=$(python3 benchmarks/kernels/machine.py session-node cpu 0)
+    SNODE=$(python3 tools/measure/machine.py session-node cpu 0)
   else
-    SNODE=$(python3 benchmarks/kernels/machine.py session-node "$(nvidia-smi --query-gpu=name --format=csv,noheader \
+    SNODE=$(python3 tools/measure/machine.py session-node "$(nvidia-smi --query-gpu=name --format=csv,noheader \
       -i "${GPU_LEASE_UUID%%,*}" | head -1)" "$(nvidia-smi --query-gpu=index --format=csv,noheader -i "${GPU_LEASE_UUID%%,*}" \
       | head -1)" 2>&1) || { echo "run.sh: no node for the session to register: $SNODE"; exit 3; }
     nvidia-smi --query-gpu=index,uuid,name,clocks.sm,clocks.max.sm,power.draw,temperature.gpu,memory.used,memory.total \
       --format=csv,noheader -i "$GPU_LEASE_UUID" >> "$O/gpu.txt" 2>&1
-    ARCH=$(python3 benchmarks/kernels/machine.py arch "$(nvidia-smi --query-gpu=name --format=csv,noheader \
-      -i "${GPU_LEASE_UUID%%,*}" | head -1)" 2>&1) && GENCODE=$(python3 benchmarks/kernels/machine.py gencode "$ARCH" 2>&1) ||
+    ARCH=$(python3 tools/measure/machine.py arch "$(nvidia-smi --query-gpu=name --format=csv,noheader \
+      -i "${GPU_LEASE_UUID%%,*}" | head -1)" 2>&1) && GENCODE=$(python3 tools/measure/machine.py gencode "$ARCH" 2>&1) ||
       { echo "run.sh: no build target for the leased card: ${GENCODE:-$ARCH}"; exit 4; }
     FLAGS=(-O3 -gencode "$GENCODE" -std=c++17 -Xcompiler -fPIC -shared -Xptxas -v)
     nvcc "${FLAGS[@]}" -o "$B/session.so" verity/protocols/accounting/memory/poub/prover/poub_session/session.cu > "$O/session.ptxas" 2>&1 & S=$!

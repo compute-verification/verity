@@ -176,7 +176,7 @@ paths = ["tests/verity/protocols/accounting/compute/pouw/verifier", "tests/verit
 tests = ["test_keyed.py"]
 paths = [
     "*/pyproject.toml",
-    "benchmarks/numerical/python/verity_numerical",
+    "unplaced/numerical/python/verity_numerical",
     "adapters/vllm/verity_vllm",
     "tools/config/verity_config",
     "tools/research/src/research",

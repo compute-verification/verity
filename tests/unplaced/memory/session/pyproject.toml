@@ -38,7 +38,7 @@ inputs = ["verity/lean_process.py", "verity/protocols/accounting/memory/poub/pro
           "tools/difftest/python",
           # engine.py's kv.so (test_store_layout imports it) opens through the benchmarks' one loader
           "verity/protocols/accounting/memory/poub/prover/word_codec/cuda_lib.py",
-          "tools/research/src/research/pods/sh/gpu_lease.sh", "benchmarks/kernels/machine.py",
+          "tools/research/src/research/pods/sh/gpu_lease.sh", "tools/measure/machine.py",
           # sheets.py: the node's figures, read from its node file and cards
           "verity/site/__init__.py", "verity/site/device.py", "calibration/hardware/cards", "calibration/hardware/nodes",
           # sheets.py: each GPU's maximum squaring rate from the reference, its clock and the host's rate
