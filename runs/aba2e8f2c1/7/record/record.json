@@ -1,0 +1,34 @@
+{
+ "arm": "record",
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "store": "/scratch/daniel_reuter/verity-b300/ideal-cache/records/r20261219-121542-1dfb/store",
+ "workloads": [
+  {
+   "close_s": 0.1,
+   "dataset": "generated:token-requests/v1:seed=0:parameters-sha256=dd4b20b98ccdbd9d6631a73253cbac989d2ba4a196c4205d316b670fe20f4ede|timed:at-once",
+   "detail": null,
+   "engine": 0,
+   "epoch": 0,
+   "name": "1x8x2@1/256",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 0.3,
+   "served": {
+    "latency_max_s": 0.16902944399043918,
+    "latency_p50_s": 0.16902944399043918,
+    "latency_p90_s": 0.16902944399043918,
+    "output_tokens": 2,
+    "requests": 1,
+    "tokens_per_s": 11.678461412689398,
+    "wall_s": 0.17125543591100723
+   },
+   "workload": {
+    "concurrency": 1,
+    "dataset": "1x8x2",
+    "every_steps": 256,
+    "split": ""
+   }
+  }
+ ]
+}
