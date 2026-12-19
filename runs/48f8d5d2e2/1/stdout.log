@@ -1,0 +1,4 @@
+session: build (at most 40 min)
+session: ties (at most 15 min)
+session: checkpoint (at most 40 min)
+session: every phase passed (build, ties, checkpoint); /users/daniel_reuter/verity-jobs/r20261219-071531-8988-20261219T071546Z/result/runs/r20261219-071531-8988/out

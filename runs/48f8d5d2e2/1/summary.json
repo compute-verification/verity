@@ -1,0 +1,42 @@
+{
+ "configuration": "glm53-7l-fp8-b300-tp1-mtp5",
+ "job": "r20261219-071531-8988",
+ "ok": true,
+ "phases": [
+  {
+   "detail": null,
+   "items": [],
+   "left": [
+    "/scratch/daniel_reuter/verity-b300/ideal-cache/builds"
+   ],
+   "name": "build",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 71.0
+  },
+  {
+   "detail": null,
+   "items": [],
+   "left": [],
+   "name": "ties",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 44.9
+  },
+  {
+   "detail": null,
+   "items": [],
+   "left": [
+    "/scratch/daniel_reuter/verity-b300/ideal-cache/checkpoints/glm53-7l-fp8-b300-tp1-mtp5"
+   ],
+   "name": "checkpoint",
+   "pass": true,
+   "ran": true,
+   "reason": null,
+   "seconds": 55.3
+  }
+ ],
+ "work": "/scratch/daniel_reuter/verity-b300/ideal-cache"
+}

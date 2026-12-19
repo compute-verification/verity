@@ -1,0 +1,6 @@
+downloading uv 0.14.0 x86_64-unknown-linux-gnu
+research run: no usable remote (no /tmp/verity-FwV4hN/home/.research/store.toml, and R2_ENDPOINT / R2_BUCKET are unset); --local-only: VCF's cluster holds no store key: vcf-job-run.sh publishes the run dir with its custody
+research: run r20261219-071531-8988 -> /users/daniel_reuter/verity-jobs/r20261219-071531-8988-20261219T071546Z/result/runs/r20261219-071531-8988  cwd=/tmp/verity-FwV4hN/tree
+[tele run] run: rc=0 class=SUCCESS (established) -- exit status 0
+research: attempt published: 2 outputs drv=drv:102448e09eee6bde218cdca22bc2e29bf8f2862392c60f6b722cc43663311cf5 reuse=-  local only (no remote configured; `research data push r20261219-071531-8988` with credentials preserves it)
+research: run r20261219-071531-8988 done rc=0 class=SUCCESS result=absent (looked for /users/daniel_reuter/verity-jobs/r20261219-071531-8988-20261219T071546Z/result/runs/r20261219-071531-8988/result.json: write $RESEARCH_RUN_DIR/result.json)  (research inspect r20261219-071531-8988)
