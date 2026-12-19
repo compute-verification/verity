@@ -1,4 +1,4 @@
-"""`gemm.MatrixMultiply`'s reference in numpy: rows of x (M, K) against w (N, K), words in and words out."""
+"""`gemm.Matmul`'s reference in numpy: rows of x (m, k) against the weight (n, k), words in and words out."""
 from __future__ import annotations
 
 import numpy as np
@@ -75,36 +75,36 @@ def _tf32(u):
     return np.where(nonfinite, high | ((u & 0x7FFFFF) != 0), ((u + 0xFFF + (high & 1)) & 0xFFFFFFFF) >> 13)
 
 
-def step(DOT, acc, a, b):
-    """One DOT step on every coordinate: acc (...), a and b (..., k) operand words."""
-    model = word_of(DOT).silicon
+def step(step_, acc, a, b):
+    """One step on every coordinate: acc (...), a and b (..., k-step) operand words."""
+    model = word_of(step_).silicon
     shape = np.shape(acc)
     a, b = np.broadcast_arrays(a, b)
-    k = a.shape[-1]
+    width = a.shape[-1]
     if model.dtype == "tf32":
         a, b = _tf32(a), _tf32(b)
-    r, _ = CK.group_sum_total_batch(model, np.asarray(acc, U32).reshape(-1), a.reshape(-1, k), b.reshape(-1, k))
+    r, _ = CK.group_sum_total_batch(model, np.asarray(acc, U32).reshape(-1), a.reshape(-1, width), b.reshape(-1, width))
     return r.reshape(shape)
 
 
-def chain(DOT, x, w):
-    """The DOT chain from +0 over K, x and w padded with +0 words to whole steps: f32 words (M, N)."""
-    k = G._step_width(DOT)
-    pad = -x.shape[1] % k
+def chain(step_, x, w):
+    """The step chain from +0 over k, x and w padded with +0 words to whole steps: f32 words (m, n)."""
+    width = G._step_width(step_)
+    pad = -x.shape[1] % width
     x, w = (np.pad(a, ((0, 0), (0, pad))) for a in (x, w))
     acc = np.zeros((x.shape[0], w.shape[0]), U32)
-    for s in range(0, x.shape[1], k):
-        acc = step(DOT, acc, x[:, None, s:s + k], w[None, :, s:s + k])
+    for s in range(0, x.shape[1], width):
+        acc = step(step_, acc, x[:, None, s:s + width], w[None, :, s:s + width])
     return acc
 
 
-def _chunks(K, SCHEDULE):
-    """Each chunk's columns of K, -1 a +0 word."""
-    if len(SCHEDULE) == 3:
-        return [np.arange(lo, hi) for lo, hi in G.split_bounds(K, SCHEDULE[1])]
+def _chunks(k, routine):
+    """Each chunk's columns of k, -1 a +0 word."""
+    if len(routine) == 3:
+        return [np.arange(lo, hi) for lo, hi in G.split_bounds(k, routine[1])]
     out = []
-    for lo, hi in G.aligned_bounds(K, SCHEDULE[1], SCHEDULE[3]):
-        r, z = G.residue_first(lo, hi, SCHEDULE[4])
+    for lo, hi in G.aligned_bounds(k, routine[1], routine[3]):
+        r, z = G.residue_first(lo, hi, routine[4])
         out.append(np.concatenate([np.arange(lo, lo + r), np.full(z, -1), np.arange(lo + r, hi)]))
     return out
 
@@ -120,32 +120,32 @@ def _ordered_sum(parts):
     return out
 
 
-def _accumulate(x, w, K, DOT, SCHEDULE):
-    """The routine's words before OUT's rounding: (y, whether y still takes it)."""
-    kind = G._kind(SCHEDULE)
-    if kind == "tile":
-        return chain(DOT, x, w), True
-    if kind == "splitk":
-        parts = [chain(DOT, _take(x, c), _take(w, c)) for c in _chunks(K, SCHEDULE)]
-        if SCHEDULE[2] == "none":
+def _accumulate(x, w, k, step_, routine):
+    """The routine's words before output's rounding: (y, whether y still takes it)."""
+    kind = G._kind(routine)
+    if kind == "tiled":
+        return chain(step_, x, w), True
+    if kind == "split_k":
+        parts = [chain(step_, _take(x, c), _take(w, c)) for c in _chunks(k, routine)]
+        if routine[2] is None:
             out = None
             for p in parts:
                 out = bf16(p if out is None else add(p, widen(out)))
             return out, False
-        if SCHEDULE[2] == "bf16":
+        if routine[2] == "bf16":
             parts = [widen(bf16(p)) for p in parts]
         acc = parts[0]
         for p in parts[1:]:
             acc = add(acc, p)
         return acc, True
     if kind == "lanes":
-        _, lanes, vec, math = SCHEDULE
+        _, lanes, vector, math = routine
         xf, wf = widen(x), widen(w)
         chains = []
-        for ks in G.lane_order(K, lanes, vec):
+        for ks in G.lane_order(k, lanes, vector):
             acc = np.zeros((x.shape[0], w.shape[0]), U32)
-            for k in ks:
-                a, b = xf[:, None, k], wf[None, :, k]
+            for j in ks:
+                a, b = xf[:, None, j], wf[None, :, j]
                 acc = fma(a, b, acc) if math == "fma" else add(acc, mul(a, b))
             chains.append(acc)
         warp = min(lanes, G.WARP)
@@ -158,30 +158,30 @@ def _accumulate(x, w, K, DOT, SCHEDULE):
                 o //= 2
             sums.append(vals[0])
         return _ordered_sum(sums), True
-    _, s, tile_k, warps = SCHEDULE
-    tiles, blocks = K // tile_k, tile_k // 16
+    _, splits, tile, warps = routine
+    tiles, blocks = k // tile, tile // 16
     ranks = []
-    for z in range(s):
+    for z in range(splits):
         parts = []
         for j in range(warps):
-            cols = np.concatenate([np.arange(16) + tile_k * t + 16 * (j + warps * ki)
-                                   for t in range(z, tiles, s) for ki in range(blocks // warps)])
-            parts.append(chain(DOT, x[:, cols], w[:, cols]))
+            cols = np.concatenate([np.arange(16) + tile * t + 16 * (j + warps * ki)
+                                   for t in range(z, tiles, splits) for ki in range(blocks // warps)])
+            parts.append(chain(step_, x[:, cols], w[:, cols]))
         ranks.append(_ordered_sum(parts))
     return _ordered_sum(ranks), True
 
 
-def matrix_multiply(x, w, b=None, *, K, N, DOT, SCHEDULE, OUT, BIAS=False, B=None):
-    """`MatrixMultiply_v1` at these statics of every row of x (M, K) against w (N, K), b (N,): words (M, N). With B, x is
-    (B, M, K), w (B, N, K) and b (B, N), each member its own."""
-    if B is not None:
-        return np.stack([matrix_multiply(x[i], w[i], None if b is None else b[i], K=K, N=N, DOT=DOT, SCHEDULE=SCHEDULE,
-                                         OUT=OUT, BIAS=BIAS) for i in range(B)])
-    why = G._refuse(dict(K=K, N=N, B=None, DOT=DOT, SCHEDULE=SCHEDULE, OUT=OUT, BIAS=BIAS))
+def matmul(x, weight, bias=None, *, k, n, step, routine, output, biased=False, batch=None):
+    """`Matmul_v1` at these statics of every row of x (m, k) against weight (n, k), bias (n,): words (m, n). With batch, x is
+    (batch, m, k), weight (batch, n, k) and bias (batch, n), each member its own."""
+    if batch is not None:
+        return np.stack([matmul(x[i], weight[i], None if bias is None else bias[i], k=k, n=n, step=step, routine=routine,
+                                output=output, biased=biased) for i in range(batch)])
+    why = G._refuse(dict(k=k, n=n, batch=None, step=step, routine=routine, output=output, biased=biased))
     if why:
         raise ValueError(why)
-    x, w = np.atleast_2d(x), np.asarray(w)
-    y, rounds = _accumulate(x, w, K, DOT, SCHEDULE)
-    if rounds and OUT == "bf16":
+    x, weight = np.atleast_2d(x), np.asarray(weight)
+    y, rounds = _accumulate(x, weight, k, step, routine)
+    if rounds and output == "bf16":
         y = bf16(y)
-    return bf16_add(y, np.asarray(b, np.uint16)[None, :]) if BIAS else y
+    return bf16_add(y, np.asarray(bias, np.uint16)[None, :]) if biased else y

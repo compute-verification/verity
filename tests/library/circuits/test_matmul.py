@@ -1,4 +1,4 @@
-"""`MatrixMultiply_v1`: its reference against the replaced numpy models, its gates against its reference, and its lowering
+"""`Matmul_v1`: its reference against the replaced numpy models, its gates against its reference, and its lowering
 against the replaced Boolean Definitions' pinned digests."""
 from __future__ import annotations
 
@@ -50,20 +50,20 @@ def _old_models():
 
 
 @pytest.mark.parametrize("route,statics", [
-    ({"kernel": "nosplit"}, dict(K=64, N=5, OUT="bf16")),
-    ({"kernel": "splitk", "SPLIT_K": 4}, dict(K=256, N=5, OUT="bf16")),
-    ({"kernel": "splitk", "SPLIT_K": 3, "partial": "bf16"}, dict(K=192, N=5, OUT="bf16")),
-    ({"kernel": "serialk", "SPLIT_K": 3}, dict(K=192, N=5, OUT="bf16")),
-    ({"kernel": "splitk", "SPLIT_K": 3, "partial": "bf16", "align": 8, "tile_k": 32}, dict(K=200, N=5, OUT="bf16")),
-    ({"kernel": "serialk", "SPLIT_K": 3, "align": 8, "tile_k": 32}, dict(K=200, N=5, OUT="bf16")),
-    ({"kernel": "gemv", "LANES": 16}, dict(K=64, N=5, OUT="bf16")),
+    ({"kernel": "nosplit"}, dict(k=64, n=5, output="bf16")),
+    ({"kernel": "splitk", "SPLIT_K": 4}, dict(k=256, n=5, output="bf16")),
+    ({"kernel": "splitk", "SPLIT_K": 3, "partial": "bf16"}, dict(k=192, n=5, output="bf16")),
+    ({"kernel": "serialk", "SPLIT_K": 3}, dict(k=192, n=5, output="bf16")),
+    ({"kernel": "splitk", "SPLIT_K": 3, "partial": "bf16", "align": 8, "tile_k": 32}, dict(k=200, n=5, output="bf16")),
+    ({"kernel": "serialk", "SPLIT_K": 3, "align": 8, "tile_k": 32}, dict(k=200, n=5, output="bf16")),
+    ({"kernel": "gemv", "LANES": 16}, dict(k=64, n=5, output="bf16")),
 ])
 def test_reference_is_the_replaced_cublas_models(route, statics):
     C = _old_models()
-    x, w = _bf16((3, statics["K"])), _bf16((statics["N"], statics["K"]), -10, 2)
+    x, w = _bf16((3, statics["k"])), _bf16((statics["n"], statics["k"]), -10, 2)
     want = C.cublas_route_rows(route, x, w)
-    s = G.launch_statics(route, DOT=H2, **statics)
-    assert _same(R.matrix_multiply(x, w, **s), want)
+    s = G.launch_statics(route, step=H2, **statics)
+    assert _same(R.matmul(x, w, **s), want)
 
 
 @pytest.mark.parametrize("kind,st", [("dotprod", dict(BS=64, VEC=2, FMA=1)), ("dotprod", dict(BS=32, VEC=8, FMA=0)),
@@ -75,8 +75,8 @@ def test_reference_is_the_replaced_router_models(kind, st):
         want = C.dotprod_rows(x, w, st["BS"], st["VEC"], st["FMA"])
     else:
         want = C.splitk_rows(x, w, st["SPLIT_K"], st["TILE_K"], st["WARPS"])
-    s = G.launch_statics({"kernel": kind, **st}, K=256, N=3, DOT=H2, OUT="f32")
-    assert _same(R.matrix_multiply(x, w, **s), want)
+    s = G.launch_statics({"kernel": kind, **st}, k=256, n=3, step=H2, output="f32")
+    assert _same(R.matmul(x, w, **s), want)
 
 
 def test_reference_is_the_replaced_tf32_words():
@@ -88,44 +88,45 @@ def test_reference_is_the_replaced_tf32_words():
     w[1, 3] = 0x7F800001
     want = [tf32_dot_total(tf32_dot_total(0, [int(v) for v in x[0, :8]], [int(v) for v in w[n, :8]]),
                            [int(v) for v in x[0, 8:]], [int(v) for v in w[n, 8:]]) for n in range(2)]
-    got = R.matrix_multiply(x, w, K=16, N=2, DOT=TF32, SCHEDULE="tile", OUT="f32")[0]
+    got = R.matmul(x, w, k=16, n=2, step=TF32, routine="tiled", output="f32")[0]
     assert [int(v) for v in got] == want
 
 
-@pytest.mark.parametrize("DOT,SCHEDULE,OUT,K,N,BIAS", [
-    (H2, "tile", "f32", 32, 3, False),
-    (H3, "tile", "bf16", 40, 2, False),
-    (BG.AmpereBF16TcDot16, "tile", "bf16", 16, 2, True),
-    (H2, ("splitk", 2, "bf16"), "bf16", 64, 2, False),
-    (H3, ("splitk", 3, "none", 8, 16), "bf16", 64, 2, False),
+@pytest.mark.parametrize("step,routine,output,k,n,biased", [
+    (H2, "tiled", "f32", 32, 3, False),
+    (H3, "tiled", "bf16", 40, 2, False),
+    (BG.AmpereBF16TcDot16, "tiled", "bf16", 16, 2, True),
+    (H2, ("split_k", 2, "bf16"), "bf16", 64, 2, False),
+    (H3, ("split_k", 3, None, 8, 16), "bf16", 64, 2, False),
     (None, ("lanes", 16, 1, "fma"), "bf16", 48, 2, False),
     (None, ("lanes", 32, 2, "mul_add"), "f32", 101, 2, False),
-    (H2, ("cluster", 2, 32, 2), "f32", 128, 2, False),
+    (H2, ("cluster_split_k", 2, 32, 2), "f32", 128, 2, False),
 ])
-def test_gates_are_the_reference(DOT, SCHEDULE, OUT, K, N, BIAS):
-    M = 6
-    x, w, b = _bf16((M, K)), _bf16((N, K), -10, 2), _bf16((N,))
-    t = bind(G.MatrixMultiply, K=K, N=N, B=None, DOT=DOT, SCHEDULE=SCHEDULE, OUT=OUT, BIAS=BIAS)
-    ws = np.broadcast_to(w, (M, N, K))
-    got = evaluate_words(t, x, ws, np.broadcast_to(b, (M, N))) if BIAS else evaluate_words(t, x, ws)
-    assert np.array_equal(got, R.matrix_multiply(x, w, b if BIAS else None, K=K, N=N, DOT=DOT, SCHEDULE=SCHEDULE, OUT=OUT,
-                                                  BIAS=BIAS))
+def test_gates_are_the_reference(step, routine, output, k, n, biased):
+    m = 6
+    x, w, b = _bf16((m, k)), _bf16((n, k), -10, 2), _bf16((n,))
+    t = bind(G.Matmul, k=k, n=n, batch=None, step=step, routine=routine, output=output, biased=biased)
+    ws = np.broadcast_to(w, (m, n, k))
+    got = evaluate_words(t, x, ws, np.broadcast_to(b, (m, n))) if biased else evaluate_words(t, x, ws)
+    want = R.matmul(x, w, b if biased else None, k=k, n=n, step=step, routine=routine, output=output, biased=biased)
+    assert np.array_equal(got, want)
 
 
 @pytest.mark.parametrize("module,key,statics", [
-    ("cublas_bf16", "GemmF32Out_v2{K=16,N=3,DOT=HopperBF16WgmmaDot16_v2}", dict(K=16, N=3, DOT=H2, SCHEDULE="tile", OUT="f32")),
+    ("cublas_bf16", "GemmF32Out_v2{K=16,N=3,DOT=HopperBF16WgmmaDot16_v2}",
+     dict(k=16, n=3, step=H2, routine="tiled", output="f32")),
     ("cublas_bf16", "GemmPad_v2{T=40,K=48,N=3,DOT=HopperBF16WgmmaDot16_v3}",
-     dict(K=40, N=3, DOT=H3, SCHEDULE="tile", OUT="bf16")),
+     dict(k=40, n=3, step=H3, routine="tiled", output="bf16")),
     ("ll_bf16", "LlBf16FmaStep_v1", None),
 ])
 def test_lowering_is_the_replaced_definitions(module, key, statics):
-    t = bind(G.MatrixMultiplyStep, STEP="fma") if statics is None else bind(G.MatrixMultiply, B=None, BIAS=False, **statics)
+    t = bind(G.MatmulStep, step="fma") if statics is None else bind(G.Matmul, batch=None, biased=False, **statics)
     got = L.lower(t)
     assert (got.ands, got.type) == (_pin(module, key)["and"], _pin(module, key)["type"])
 
 
 def test_launch_statics():
-    assert G.launch_statics({"kernel": "gemv", "LANES": 32}, K=64, N=4, DOT=H2)["SCHEDULE"] == ("lanes", 32, 1, "fma")
-    assert G.launch_statics({"kernel": "serialk", "SPLIT_K": 5}, K=12288, N=8, DOT=H2)["SCHEDULE"] == ("splitk", 5, "none")
+    assert G.launch_statics({"kernel": "gemv", "LANES": 32}, k=64, n=4, step=H2)["routine"] == ("lanes", 32, 1, "fma")
+    assert G.launch_statics({"kernel": "serialk", "SPLIT_K": 5}, k=12288, n=8, step=H2)["routine"] == ("split_k", 5, None)
     with pytest.raises(ValueError, match="tail"):
-        G.launch_statics({"kernel": "skinny", "BS": 64, "VEC": 8}, K=600, N=2)
+        G.launch_statics({"kernel": "skinny", "BS": 64, "VEC": 8}, k=600, n=2)
