@@ -135,40 +135,34 @@ def _on_bits(word, **statics):
 
 
 def _dots(DR: int, DN: int, NK: int, DOT):
-    from op_circuits.registry.sparse_mla_trtllm import SparseMlaDotsTrtllm
+    from operations.attention.sparse_mla import SparseMlaAttentionTileScores
 
-    return _on_bits(SparseMlaDotsTrtllm, DR=DR, DV=DN, NK=NK, DOT=_word(DOT))
+    return bind(SparseMlaAttentionTileScores, rope_width=DR, latent_width=DN, keys=NK, step=DOT, format="bf16")
 
 
 def _values(NVIS: int, FIRST: bool, BN: int, DOT, DV: int):
-    from op_circuits.registry.sparse_mla_trtllm import SparseMlaValuesTrtllm
+    from operations.attention.sparse_mla import SparseMlaAttentionValues
 
-    return _on_bits(SparseMlaValuesTrtllm, NVIS=NVIS, FIRST=FIRST, BN=BN, DOT=_word(DOT), G=DV, C=0)
+    return bind(SparseMlaAttentionValues, visible=NVIS, first=FIRST, tile=BN, step=DOT, columns=DV, column_block=0,
+                routine="trtllm", format="bf16")
 
 
 def _end_trtllm(DV: int):
-    from op_circuits.registry.sparse_mla_trtllm import SparseMlaEndTrtllm
+    from operations.attention.sparse_mla import SparseMlaAttentionEnd
 
-    return _on_bits(SparseMlaEndTrtllm, NL=1, DV=DV)
+    return bind(SparseMlaAttentionEnd, latent_width=DV, lanes=1, routine="trtllm", format="bf16", output_scale=None)
 
 
 def _merge(NH: int, DV: int):
-    from op_circuits.registry.merge_attn_states import MergeAttnStates
+    from operations.attention.flash import MergeAttentionStates
 
-    return _on_bits(MergeAttnStates, NH=NH, D=DV)
+    return bind(MergeAttentionStates, heads=NH, width=DV)
 
 
 def _ex2_polynomial():
     from op_circuits.registry.masked_mha_fa4 import Ex2Poly3
 
     return _on_bits(Ex2Poly3)
-
-
-def _word(dot):
-    """The word Definition of the Boolean k16 step ``dot``."""
-    from verity.circuits.boolean.trace import word_of
-
-    return word_of(dot)
 
 
 def scale_log2_bits(scale: float) -> int:
