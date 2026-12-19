@@ -1,6 +1,5 @@
 {
  "card_names_in_code": {
-  "unplaced/memory/session/sheets.py": 2,
   "calibration/machine_model/verity_machine_model/cover.py": 1,
   "calibration/machine_model/verity_machine_model/lean_headline_dc.py": 2,
   "calibration/machine_model/verity_machine_model/skip.py": 1,
@@ -10,6 +9,7 @@
   "calibration/pouw/theory/fold_routes.py": 5,
   "infra/control/top_watch.py": 1,
   "tools/research/src/research/pods/nebius/common.sh": 1,
+  "unplaced/memory/session/sheets.py": 2,
   "verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c_sm120/build.sh": 1,
   "verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c_sm120/run.py": 1,
   "verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c_sm90/build.sh": 1,
@@ -56,6 +56,11 @@
   "verity/site/device.py": 1
  },
  "scheme_package_imports": {
+  "benchmarks/pouw/benchmark.py": 6,
+  "calibration/attester_timing/parties.py": 2,
+  "calibration/pouw/theory/cpw_floor.py": 1,
+  "calibration/pouw/theory/fold_min.py": 1,
+  "calibration/pouw/theory/fold_routes.py": 1,
   "unplaced/memory/session/node.py": 2,
   "unplaced/memory/session/sheets.py": 1,
   "unplaced/memory/session/store_layout.py": 1,
@@ -64,10 +69,6 @@
   "unplaced/pouw/pearl_c_vllm/volunteer_pass.py": 5,
   "unplaced/pouw/served_zk/of_record_lean.py": 1,
   "unplaced/pouw/served_zk/served_commit_run.py": 1,
-  "calibration/attester_timing/parties.py": 2,
-  "calibration/pouw/theory/cpw_floor.py": 1,
-  "calibration/pouw/theory/fold_min.py": 1,
-  "calibration/pouw/theory/fold_routes.py": 1,
   "verity/protocols/accounting/compute/pouw/prover/clear/fast_tile.py": 3,
   "verity/protocols/accounting/compute/pouw/prover/clear/verify_run.py": 13
  },
